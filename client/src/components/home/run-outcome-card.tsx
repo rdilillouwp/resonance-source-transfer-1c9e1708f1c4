@@ -11,7 +11,8 @@
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { AlertTriangle, Lock, Download, RotateCcw } from "lucide-react";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { AlertTriangle, Lock, Download, RotateCcw, Send } from "lucide-react";
 import {
   FAIL_CLOSED_CONTRACT_ROW,
   lookupContractRow,
@@ -22,6 +23,7 @@ import {
   buildIncidentReceiptTxt,
   buildIncidentReceiptPdf,
   incidentReceiptFilename,
+  sanitizeString,
 } from "@/lib/buildIncidentReceipt";
 import type { PublicStatus } from "@/components/home/types";
 
@@ -65,37 +67,66 @@ function downloadBlob(content: string, filename: string, mime: string) {
 }
 
 export interface RunOutcomeCardProps {
-  status: PublicStatus;
+  status?: PublicStatus | null;
   userInput: string;
   sessionId: number | null;
   onRetry?: () => void;
+  onSendReport?: () => void;
 }
 
-export function RunOutcomeCard({ status, userInput, sessionId, onRetry }: RunOutcomeCardProps) {
-  const row = resolveContractRow(status);
+export function RunOutcomeCard({ status, userInput, sessionId, onRetry, onSendReport }: RunOutcomeCardProps) {
+  // Fail-closed: an absent status object resolves to the withheld-safe row.
+  const safeStatus: PublicStatus = (status ?? {}) as PublicStatus;
+  const row = resolveContractRow(safeStatus);
   const band = BAND_STYLES[row.bandColor];
-  const integrity = typeof status.integrityScore === "number" ? status.integrityScore : null;
-  const confidence = typeof status.confidenceScore === "number" ? status.confidenceScore : null;
+  const integrity = typeof safeStatus.integrityScore === "number" ? safeStatus.integrityScore : null;
+  const confidence = typeof safeStatus.confidenceScore === "number" ? safeStatus.confidenceScore : null;
+
+  // Every user-rendered string is run through the same forbidden-token
+  // scrubber the Incident Receipt uses. A leak in either surface fails
+  // the red-team test.
+  const scrub = (s: string | null | undefined): string => sanitizeString(s).value;
+  const scrubList = (xs: unknown): string[] =>
+    Array.isArray(xs)
+      ? xs
+          .map((x) => (typeof x === "string" ? sanitizeString(x) : { value: "", redacted: true }))
+          .filter((r) => !r.redacted && r.value.length > 0)
+          .map((r) => r.value)
+      : [];
 
   // Only render slot contents when the contract row allows it AND data exists.
-  const failureSummary =
-    typeof status.failureSummary === "string" && status.failureSummary.length > 0
-      ? status.failureSummary
+  const rawFailureSummary =
+    typeof safeStatus.failureSummary === "string" && safeStatus.failureSummary.length > 0
+      ? safeStatus.failureSummary
       : row.subline;
-  const failureReasons = Array.isArray(status.failureReasons) ? status.failureReasons : [];
-  const partialAnswer =
+  const failureSummary = scrub(rawFailureSummary) || row.subline;
+  const failureReasons = scrubList(safeStatus.failureReasons);
+  const rawPartial =
     row.partialAllowed &&
-    status.deliverable?.type === "user_partial_answer" &&
-    typeof status.deliverable.body === "string"
-      ? status.deliverable.body
+    safeStatus.deliverable?.type === "user_partial_answer" &&
+    typeof safeStatus.deliverable.body === "string"
+      ? safeStatus.deliverable.body
       : null;
-  const scenarios = row.scenariosAllowed && Array.isArray(status.scenarios) ? status.scenarios : [];
-  const nextSteps = row.nextStepsAllowed && Array.isArray(status.nextSteps) ? status.nextSteps : [];
+  const partialScrub = rawPartial ? sanitizeString(rawPartial) : null;
+  const partialAnswer = partialScrub && !partialScrub.redacted ? partialScrub.value : null;
+  const scenarios =
+    row.scenariosAllowed && Array.isArray(safeStatus.scenarios)
+      ? safeStatus.scenarios
+          .map((s: any) => {
+            const label = sanitizeString(s?.label);
+            const condition = sanitizeString(s?.condition);
+            const outcome = sanitizeString(s?.outcome);
+            if (label.redacted || condition.redacted || outcome.redacted) return null;
+            return { label: label.value, condition: condition.value, outcome: outcome.value };
+          })
+          .filter((s): s is { label: string; condition: string; outcome: string } => s !== null)
+      : [];
+  const nextSteps = row.nextStepsAllowed ? scrubList(safeStatus.nextSteps) : [];
 
   const handleDownloadReceipt = () => {
     if (!row.receiptEligible) return;
     try {
-      const receipt = buildIncidentReceipt(status, userInput, sessionId);
+      const receipt = buildIncidentReceipt(safeStatus, userInput, sessionId);
       const txt = buildIncidentReceiptTxt(receipt);
       downloadBlob(txt, incidentReceiptFilename(receipt, "txt"), "text/plain;charset=utf-8");
     } catch (err) {
@@ -106,7 +137,7 @@ export function RunOutcomeCard({ status, userInput, sessionId, onRetry }: RunOut
   const handleDownloadReceiptPdf = async () => {
     if (!row.receiptEligible) return;
     try {
-      const receipt = buildIncidentReceipt(status, userInput, sessionId);
+      const receipt = buildIncidentReceipt(safeStatus, userInput, sessionId);
       const blob = await buildIncidentReceiptPdf(receipt);
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
@@ -217,17 +248,43 @@ export function RunOutcomeCard({ status, userInput, sessionId, onRetry }: RunOut
 
         {/* Slot 8: confidence + integrity chip + action row */}
         <div className="flex items-center justify-between flex-wrap gap-3 pt-2 border-t border-white/5">
-          <div className="flex items-center gap-3 text-[11px] font-mono text-white/55">
-            {integrity != null && (
-              <span data-testid="chip-integrity">Integrity: {integrity}%</span>
-            )}
-            {confidence != null && (
-              <span data-testid="chip-confidence">Confidence: {confidence}%</span>
-            )}
-            {status.runId && (
-              <span data-testid="chip-run-id">Run: {status.runId}</span>
-            )}
-          </div>
+          <TooltipProvider delayDuration={150}>
+            <div className="flex items-center gap-3 text-[11px] font-mono text-white/55">
+              {integrity != null && (
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <span
+                      data-testid="chip-integrity"
+                      className="cursor-help underline-offset-2 underline decoration-dotted decoration-white/25"
+                    >
+                      Integrity: {integrity}%
+                    </span>
+                  </TooltipTrigger>
+                  <TooltipContent side="top" className="max-w-[260px] text-xs">
+                    Integrity measures how well each step of the analysis is grounded in the prior step's evidence. Higher means stronger end-to-end traceability.
+                  </TooltipContent>
+                </Tooltip>
+              )}
+              {confidence != null && (
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <span
+                      data-testid="chip-confidence"
+                      className="cursor-help underline-offset-2 underline decoration-dotted decoration-white/25"
+                    >
+                      Confidence: {confidence}%
+                    </span>
+                  </TooltipTrigger>
+                  <TooltipContent side="top" className="max-w-[260px] text-xs">
+                    Confidence reflects how strongly the model's own consistency checks support a single, coherent conclusion. Higher means fewer internal contradictions.
+                  </TooltipContent>
+                </Tooltip>
+              )}
+              {safeStatus.runId && (
+                <span data-testid="chip-run-id">Run: {safeStatus.runId}</span>
+              )}
+            </div>
+          </TooltipProvider>
           <div className="flex items-center gap-2">
             {row.actionRowVariant === "withheld_with_retry_only" && onRetry && (
               <Button
@@ -259,6 +316,32 @@ export function RunOutcomeCard({ status, userInput, sessionId, onRetry }: RunOut
                 >
                   <Download className="w-3.5 h-3.5 mr-1.5" />
                   Incident Receipt (PDF)
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    if (onSendReport) {
+                      onSendReport();
+                      return;
+                    }
+                    // Default: open the user's mail client with the
+                    // Incident Receipt body. No internal IDs are
+                    // included beyond what already lives in the
+                    // receipt itself.
+                    try {
+                      const receipt = buildIncidentReceipt(safeStatus, userInput, sessionId);
+                      const body = encodeURIComponent(buildIncidentReceiptTxt(receipt));
+                      const subject = encodeURIComponent(`Incident Receipt — Run ${receipt.runId}`);
+                      window.location.href = `mailto:?subject=${subject}&body=${body}`;
+                    } catch (err) {
+                      console.error("[RunOutcomeCard] send-report failed", err);
+                    }
+                  }}
+                  data-testid="button-send-incident-report"
+                >
+                  <Send className="w-3.5 h-3.5 mr-1.5" />
+                  Send report
                 </Button>
               </>
             )}

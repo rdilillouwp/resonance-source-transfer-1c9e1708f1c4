@@ -567,7 +567,11 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
                 </span>
               );
             })()}
-            {synthesizing && (
+            {/* Task #888 — synthesizing chrome is suppressed on every
+                terminal run state. Once the run is locked, the Run
+                Outcome card is the single source of truth for the
+                user-facing verdict. */}
+            {synthesizing && runState !== "completed" && runState !== "hardlocked" && runState !== "knowledge_gap" && runState !== "completed_with_errors" && runState !== "failed" && runState !== "error" && (
               <span className="inline-flex items-center gap-1 text-[12px] font-mono px-1.5 py-0.5 rounded animate-pulse"
                 style={{ background: "rgba(0,229,255,0.08)", border: "1px solid rgba(0,229,255,0.30)", color: "rgba(0,229,255,0.92)" }}
                 data-testid="badge-synthesizing">
@@ -1070,9 +1074,10 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
           if (isHonestComplete && status?.publicState === "certified") return null;
           return (
             <RunOutcomeCard
-              status={status ?? ({} as any)}
+              status={status ?? null}
               userInput={userInput ?? ""}
               sessionId={sessionId}
+              onRetry={() => retrySynthesisMutation.mutate()}
             />
           );
         })()}
@@ -1089,7 +1094,13 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
       })()}
 
 
-      {showSection("actions") && (runState === "completed" || runState === "hardlocked" || runState === "knowledge_gap" || runState === "completed_with_errors" || runState === "hardlocked_reviewable" || runState === "failed" || runState === "error") && sessionId && (
+      {/* Task #888 — Full-report exports are gated to honest, certified
+          completions only. For non-certified terminal runs the public
+          export surface is the Incident Receipt (TXT/PDF) inside the
+          Run Outcome card above; the full-report path is suppressed
+          here so internal content cannot be smuggled out via that
+          channel. */}
+      {showSection("actions") && runState === "completed" && status?.outputStatus === "delivered" && (status?.qualityGatePassed ?? ((status?.integrityScore ?? 0) >= 70)) && status?.publicState === "certified" && sessionId && (
         <div className="flex flex-col gap-2" data-testid="results-actions">
           <button
             data-testid="button-export-full-report-pdf"

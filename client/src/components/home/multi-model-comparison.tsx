@@ -47,6 +47,12 @@ export function MultiModelComparisonView({
           const isHardlocked = session.status === "hardlocked";
           const isCompleted = session.status === "completed";
           const isKnowledgeGap = session.status === "knowledge_gap";
+          // Task #888 — terminal-state guard. Once a session reaches
+          // any terminal class, all in-flight progress chrome (loaders,
+          // "Generating…" text, step counters) must be suppressed so
+          // the Run Outcome card is the single source of truth for the
+          // user-facing verdict.
+          const isTerminal = isFailed || isHardlocked || isCompleted || isKnowledgeGap;
           const progress = session.routePhaseCount > 0 ? session.completedCount / session.routePhaseCount : 0;
 
           return (
@@ -116,7 +122,7 @@ export function MultiModelComparisonView({
                         )}
                       </div>
                     );
-                  })() : session.standardLoading ? (
+                  })() : session.standardLoading && !isTerminal ? (
                     <div className="flex items-center gap-2 text-[12px] text-white/55 m-auto font-mono">
                       <Loader2 className="w-3 h-3 animate-spin" />Generating...
                     </div>

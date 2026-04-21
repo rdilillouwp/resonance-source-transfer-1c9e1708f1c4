@@ -352,10 +352,16 @@ export function AnalysisSpine({
             textAlign: "center",
             width: "90%",
           }}>
-            <div className="font-orbitron text-[8px] tabular-nums" style={{ color: "rgba(0,229,255,0.50)" }} data-testid="spine-phase-count">
-              {completedCount}/{routePhaseCount}
-            </div>
-            {activeStep && (
+            {/* Task #888 — on terminal runs the spine collapses to a
+                static count and hides the live "current step" label so
+                no progress chrome contradicts the locked Run Outcome
+                card below. */}
+            {runState === "running" && (
+              <div className="font-orbitron text-[8px] tabular-nums" style={{ color: "rgba(0,229,255,0.50)" }} data-testid="spine-phase-count">
+                {completedCount}/{routePhaseCount}
+              </div>
+            )}
+            {activeStep && runState === "running" && (
               <div
                 className="font-mono text-[7px] leading-tight mt-0.5 break-words"
                 style={{ color: "rgba(0,229,255,0.38)", maxWidth: "100%" }}

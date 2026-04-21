@@ -19,6 +19,9 @@ export default defineConfig({
     setupFiles: ["tests/setup-unit.ts"],
     pool: "threads",
   },
+  esbuild: {
+    jsx: "automatic",
+  },
   resolve: {
     alias: {
       "@shared": path.resolve(__dirname, "shared"),

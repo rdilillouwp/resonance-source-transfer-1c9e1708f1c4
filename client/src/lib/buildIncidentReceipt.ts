@@ -72,7 +72,7 @@ export interface IncidentReceipt {
   redactedFieldCount: number;
 }
 
-function sanitizeString(raw: string | null | undefined): { value: string; redacted: boolean } {
+export function sanitizeString(raw: string | null | undefined): { value: string; redacted: boolean } {
   if (typeof raw !== "string" || raw.length === 0) {
     return { value: "", redacted: false };
   }
