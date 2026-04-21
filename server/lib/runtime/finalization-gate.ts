@@ -50,19 +50,25 @@ async function persistCanonicalTerminalState(
   const derivedTerminal = terminalStateFromFinalStatus(finalStatus, outputStatus);
   const derivedPublic = derivedTerminal ? translateToPublic(derivedTerminal).publicationState : null;
 
-  // Write-once terminal-state lock. Once a session has a non-null canonical
-  // terminalState stamped, the contract is immutable: subsequent calls that
-  // try to stamp a DIFFERENT state are refused (idempotent same-state calls
-  // are tolerated to keep the helper safe to call from multiple terminal
-  // write sites within a single finalization invocation).
+  // Write-once terminal-state lock. Once a session has been locked
+  // (terminalStateLocked === true), the canonical record is IMMUTABLE: any
+  // subsequent call — including a fail-closed/null write — is refused, and
+  // the existing canonical state is returned. Idempotent same-state calls
+  // also short-circuit here. This is the contract immutability guarantee.
   try {
     const existingSession = await storage.getSession(sessionId);
     const existingAi = (existingSession?.adaptiveIntelligence as Record<string, unknown> | null) || {};
     const existingTerminal = existingAi.terminalState as InternalTerminalState | null | undefined;
+    const existingPublic = (existingAi.publicationState as string | null | undefined) ?? null;
     const existingLocked = existingAi.terminalStateLocked === true;
-    if (existingLocked && existingTerminal && derivedTerminal && existingTerminal !== derivedTerminal) {
+    if (existingLocked) {
+      // Idempotent same-state call: silently allow.
+      if (derivedTerminal && existingTerminal === derivedTerminal) {
+        return { terminalState: existingTerminal, publicationState: existingPublic };
+      }
+      // Any other write attempt against a locked session is refused.
       console.warn(
-        `[GOVERNANCE-CONTRACT] Session ${sessionId}: terminal state already locked to '${existingTerminal}'; refusing rewrite to '${derivedTerminal}'`,
+        `[GOVERNANCE-CONTRACT] Session ${sessionId}: terminal state already locked to '${existingTerminal}'; refusing rewrite to '${derivedTerminal ?? "null"}'`,
       );
       try {
         await storage.createAuditLog({
@@ -76,10 +82,7 @@ async function persistCanonicalTerminalState(
           },
         });
       } catch { /* non-fatal */ }
-      return {
-        terminalState: existingTerminal,
-        publicationState: (existingAi.publicationState as string | null) ?? null,
-      };
+      return { terminalState: existingTerminal ?? null, publicationState: existingPublic };
     }
   } catch (e) {
     console.warn(`[GOVERNANCE-CONTRACT] Session ${sessionId}: lock-check read failed — proceeding without lock enforcement (${(e as Error).message})`);
@@ -106,7 +109,7 @@ async function persistCanonicalTerminalState(
 
   if (!validation.valid) {
     console.warn(
-      `[GOVERNANCE-CONTRACT] Session ${sessionId}: run-state inconsistency — failing closed. ${validation.violations.join(" | ")}`,
+      `[GOVERNANCE-CONTRACT] Session ${sessionId}: run-state inconsistency — converging to HARDLOCK. ${validation.violations.join(" | ")}`,
     );
     try {
       await storage.createAuditLog({
@@ -124,11 +127,22 @@ async function persistCanonicalTerminalState(
     } catch (e) {
       console.warn(`[GOVERNANCE-CONTRACT] Session ${sessionId}: audit-log of violation failed — ${(e as Error).message}`);
     }
-    // Fail closed: persist null canonical fields plus a violation marker so
-    // no observer can mistake an inconsistent run for a contract-certified one.
+    // Fail-closed-as-HARDLOCK: when the consistency contract cannot be
+    // satisfied, transition to a valid canonical terminal state (HARDLOCK)
+    // with a synthesized HardlockJustification. This guarantees the
+    // canonical record is always one of the four legal states — never
+    // null — and that the lock is set so no further write can mutate it.
+    const hardlockTranslation = translateToPublic("HARDLOCK");
+    const hardlockJustification = synthesizeHardlockJustification({
+      category: "structural_validators_failed" as HardlockCategory,
+      subsystem: "finalization-gate",
+      reasonCode: "GOVERNANCE_CONTRACT_VIOLATION",
+    });
     await storage.updateSessionAdaptiveIntelligence(sessionId, {
-      terminalState: null,
-      publicationState: null,
+      terminalState: "HARDLOCK",
+      publicationState: hardlockTranslation.publicationState,
+      terminalStateLocked: true,
+      hardlockJustification,
       governanceContractStampedAt: new Date().toISOString(),
       governanceContractViolation: {
         attemptedTerminalState: derivedTerminal,
@@ -138,7 +152,7 @@ async function persistCanonicalTerminalState(
       },
       ...extra,
     });
-    return { terminalState: null, publicationState: null };
+    return { terminalState: "HARDLOCK", publicationState: hardlockTranslation.publicationState };
   }
 
   await storage.updateSessionAdaptiveIntelligence(sessionId, {

@@ -406,20 +406,19 @@ describe("Governance contract — route-family-aware delivery gate", () => {
     // produce byte-identical outputs across N calls. This is the patent
     // claim of "deterministic governance translation" — any drift would
     // mean the public verdict depends on hidden state.
-    const baseScore = computeIntegrityScore({
-      passedPhases: 7,
-      totalPhases: 9,
-      contradictionPenalty: 0.1,
-      hardlockPenalty: 0,
-    });
+    const fixedInputs = {
+      phaseCompletionRatio: 7 / 9,
+      contradictionResolutionScore: 0.85,
+      evidenceSupportScore: 0.7,
+    };
+    const baseScore = computeIntegrityScore(fixedInputs);
     const baseTranslation = translateToPublic("VALID_DECISION");
+    // Sanity: the formula is non-trivial under the locked weights
+    // (0.4/0.3/0.3) — score must be >0 and <100.
+    expect(baseScore.score).toBeGreaterThan(0);
+    expect(baseScore.score).toBeLessThan(100);
     for (let i = 0; i < 50; i++) {
-      const score = computeIntegrityScore({
-        passedPhases: 7,
-        totalPhases: 9,
-        contradictionPenalty: 0.1,
-        hardlockPenalty: 0,
-      });
+      const score = computeIntegrityScore(fixedInputs);
       expect(score).toEqual(baseScore);
       const t = translateToPublic("VALID_DECISION");
       expect(t).toEqual(baseTranslation);
