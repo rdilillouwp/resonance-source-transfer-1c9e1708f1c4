@@ -1,0 +1,156 @@
+Yes. The fix itself needs fixing in three places.
+
+Your current fix is directionally right, but it clashes with your actual filed architecture in ways that could create new breakage.
+
+The biggest mismatches are:
+
+First, your fix tries to expose too much internal failure detail. But ADES explicitly blocks delivery of internal enforcement diagnostics, audit notes, quality-gate notes, and phase intermediates, and the leak scanner rejects artifacts containing internal ADES vocabulary. That means a UI that says things like raw containment state names or internal contradiction labels can get blocked by your own delivery gate.  ￼  ￼
+
+Second, your fix treats all failures as one generic path. But your spec already says each session belongs to exactly one route family, and that family controls the required output contract and fallback policy. For example, a decision route and a symbolic/creative route should not fail in the same public shape.  ￼
+
+Third, your fix adds “salvage mode” loosely, but your existing system already has a source hierarchy and a constrained withhold path. So the repair should extend that hierarchy, not invent a parallel one. Right now the architecture prefers validated synthesis, then fallback synthesis, then withheld.  ￼
+
+So the corrected version should be:
+
+What to change
+
+1. Stop exposing raw internal states
+Do not show users:
+
+* ADES internal state names
+* validator IDs
+* audit-log internals
+* raw contradiction scanner labels
+
+Instead translate them into plain-language public reasons, like:
+
+* “Key required checks did not pass.”
+* “The system found unresolved conflicts in the available options.”
+* “The available information was not enough to support a confident final answer.”
+
+This preserves explainability without triggering your own leak rules.  ￼
+
+2. Make fallback route-family aware
+Do not use one generic failure card for every run.
+Public output must be selected by route family:
+
+* SYMBOLIC_CREATIVE_PLATFORM → safe withhold
+* DECISION_ETHICS_TRADEOFF → embed uncertainty
+* DIAGNOSTIC_SOFTWARE_ARCHITECTURE → conditional fallback
+    That is already in your spec and should drive the repair.  ￼
+
+3. Add a public-safe fallback artifact class
+You currently have:
+
+* user_final_answer
+* withhold_message
+    Add one more deliverable class:
+* user_partial_answer
+
+Rules:
+
+* allowed through delivery gate
+* leak-scanned like any other deliverable
+* must contain only public-safe translated content
+* used only when route family fallback policy allows it
+
+That gives you partial value without leaking internals and without pretending a blocked run was certified. This is the cleanest way to add salvage behavior while respecting your containment architecture. It also fits the existing source hierarchy idea.  ￼  ￼
+
+4. Separate terminal state from public display state
+Keep strict internal terminal states for machine logic and certification.
+Add a separate public display state:
+
+* Certified
+* Provisional
+* Blocked
+
+That way the backend can stay exact while the UI stays human-readable. This also aligns with your deterministic output-status certification flow.  ￼
+
+5. Only issue certificate on true valid decisions
+Your fix should not imply every useful output gets a certificate. The certificate generator is only for sessions whose terminal state is exactly VALID_DECISION and where all blocking validators passed. Partial outputs and blocked runs should get an incident/export receipt, not a decision certificate.  ￼
+
+The repaired prompt core
+
+Use this replacement section in your implementation prompt:
+
+PUBLIC OUTPUT BOUNDARY (MANDATORY)
+The system must distinguish between:
+(1) internal machine states used for enforcement, containment, validation, and audit; and
+(2) public-facing output states shown to the end user.
+Internal states are never exposed verbatim to the user.
+The user-visible response must be produced through a public translation layer that converts internal states into plain-language, leak-safe explanations.
+Forbidden in user-visible output:
+- raw ADES state strings
+- raw validator identifiers
+- raw audit-log field names
+- internal contradiction scanner labels
+- internal artifact-class names other than approved public labels
+Allowed public display states:
+- CERTIFIED
+- PROVISIONAL
+- BLOCKED
+These public display states do not replace internal terminal states; they are derived from them.
+ROUTE-FAMILY-AWARE FALLBACK (MANDATORY)
+Fallback behavior must be selected by route family, not by a one-size-fits-all generic failure handler.
+- SYMBOLIC_CREATIVE_PLATFORM => safe_withhold
+- DECISION_ETHICS_TRADEOFF => embed_uncertainty
+- DIAGNOSTIC_SOFTWARE_ARCHITECTURE => conditional_fallback
+The route family's required output contract and fallback policy must control what public artifact may be emitted.
+DELIVERABLE ARTIFACT CLASSES (UPDATED)
+The system must support three public-deliverable artifact classes:
+- user_final_answer
+- user_partial_answer
+- withhold_message
+user_partial_answer is allowed only when:
+- no valid certified final answer is available
+- route-family fallback policy permits partial delivery
+- the content contains only public-safe translated reasoning
+- the content passes the delivery gate leak scan
+SOURCE HIERARCHY (UPDATED)
+When multiple candidate artifacts are available, use this priority order:
+1. validated_synthesis => emit as user_final_answer
+2. fallback_synthesis => emit as user_partial_answer
+3. constrained_withhold => emit as withhold_message
+If all candidate artifacts fail delivery-gate checks, emit a constrained withhold message.
+CERTIFICATION RULE
+Decision certificates are generated only for runs whose internal terminal state equals VALID_DECISION and whose certificate-blocking validators have all passed.
+Partial answers, provisional outputs, blocked runs, and withhold messages must never be represented as certified and must never receive a decision certificate.
+Instead, blocked or provisional runs may export a non-certificate incident receipt containing only:
+- run id
+- timestamp
+- public display state
+- plain-language explanation
+- next-step guidance
+UI CONSISTENCY RULE
+Once a terminal state is set:
+- no progress language may remain visible
+- no spinner may remain active
+- no component may infer a competing status
+- all user-visible status copy must derive from the public display state object only
+
+In plain English
+
+What this fixes:
+
+Before, your patch was heading toward:
+
+* “let’s show more detail”
+
+But your system is designed to block a lot of that detail.
+
+After this repair:
+
+* the machine can stay strict internally
+* the user gets a clean explanation
+* partial value can still be returned when allowed
+* certification stays legally clean
+* the UI stops lying
+
+The simplest way to think about it is:
+
+internal truth stays technical
+public truth becomes translated
+
+That is the fix to the fix.
+
+If you want, I’ll turn this into one fully merged Replit-ready master prompt next.
