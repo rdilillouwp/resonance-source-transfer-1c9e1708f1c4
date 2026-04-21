@@ -936,3 +936,15 @@ id = "BzvG9tshyKmZGFl-PCRAp"
 uri = "file://attached_assets/lodge-west-oaks-review/run-meta.json"
 type = "unspecified"
 title = "Run metadata"
+
+[[outputs]]
+id = "3hgV9wmXa25FVVV7GPwn8"
+uri = "file://exports/live-run-2026-04-21/run-result.md"
+type = "text"
+title = "Live run result (RUN-10266) — what the user actually got"
+
+[[outputs]]
+id = "4WWml9IRMI9A5-DIP5LMa"
+uri = "file://exports/live-run-2026-04-21/bug-and-visual-report.md"
+type = "text"
+title = "Bugs & visual issues observed during the run"
