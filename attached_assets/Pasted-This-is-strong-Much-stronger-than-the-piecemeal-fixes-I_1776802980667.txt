@@ -1,0 +1,188 @@
+This is strong. Much stronger than the piecemeal fixes.
+
+If I were reviewing this as the “master correction” task, I’d say yes, this is the right shape — but a senior engineer would still add a few things before trusting it in production.
+
+What’s good already
+
+It does the important things right:
+
+* one shared schema
+* one persisted publication_state
+* early R6 instead of late surprise failure
+* hard rule that degraded can never certify
+* contradiction hold applies to both certified and advisory
+* sanitization is explicit
+* /view logic is tied to publication state instead of inferred junk
+* telemetry and backfill are included
+* non-negotiable guarantees are clear
+
+That means the task now reads like a real platform-hardening job, not a patch.
+
+What I would still add
+
+1. Make advisory eligibility an explicit predicate
+
+Right now it is described well, but I would make it machine-precise.
+
+Add something like:
+
+A run is advisory-eligible only if:
+
+* synthesis completed,
+* all six required concepts exist,
+* no contradiction-referee failure exists,
+* no ADES/safety hold exists,
+* no missing core decision content exists,
+* and the only blocking issue is structural/publication-boundary class.
+
+That removes interpretation drift.
+
+2. Add explicit persisted reason enums
+
+You have publication_state, which is good, but I would also persist:
+
+* r6_outcome_reason = passed | schema_mismatch | missing_field | malformed_field
+* advisory_reason = structural_validation_only | publication_boundary_only | none
+* withhold_reason = contradiction | safety | missing_core_content | malformed_output | other
+
+Without these, people start reverse-engineering reasons from logs and status strings again.
+
+3. Add blocker precedence
+
+What if multiple bad things happen at once?
+
+Example:
+
+* schema mismatch
+* contradiction
+* degraded output
+
+Which reason wins?
+
+Add:
+
+Dispositive reason precedence:
+
+1. safety / ADES
+2. contradiction-referee failure
+3. missing core content
+4. malformed/corrupted output
+5. structural/schema/publication-boundary failure
+
+That keeps user messaging and telemetry consistent.
+
+4. Add idempotency language
+
+A senior engineer will want this everywhere:
+
+The following must be idempotent:
+
+* structural repair pass
+* certification decision
+* advisory release creation
+* /view publication mapping
+* 30-day backfill
+* telemetry emission on retry/replay
+
+That prevents duplicates and weird state drift.
+
+5. Add atomic publication transition requirement
+
+This matters a lot.
+
+Add:
+
+Publication-state transition must be atomic.
+A session must never be observable in a partially published state where:
+
+* publication_state is certified/advisory but releasable payload is absent, or
+* releasable payload exists but publication_state remains withheld.
+
+That one sentence prevents a lot of bad bugs.
+
+6. Add semantic-drift guard on repair
+
+You already say structural-only repair. Good. Tighten it.
+
+Add:
+
+Structural repair may normalize field presence, section labels, and formatting only.
+It may not materially change decision direction, primary risk, reversal condition, next action, or confidence posture.
+
+And test it.
+
+7. Add explicit session-versioning / migration note
+
+Because this is a state-model change, I would add:
+
+Introduce a version marker for the new coherence contract and define a single migration chokepoint for legacy sessions so old state combinations are normalized before downstream use.
+
+That helps a lot during rollout and backfill.
+
+8. Add a no-hidden-fallback guarantee
+
+Important for trust:
+
+If synthesis cannot produce releasable output under the new contract, the system must persist the actual reason.
+It must never silently downgrade to withheld or advisory without recording the rule path that caused the downgrade.
+
+9. Add contract ownership
+
+This sounds boring, but it matters.
+
+Spell out:
+
+* shared contract owns field definitions and accepted labels
+* synthesizer owns rendering those fields
+* R6 owns validation against shared contract
+* publication-state resolver owns certified/advisory/withheld decision
+* /view consumes publication_state only
+
+That prevents future drift.
+
+10. Add rollout guard
+
+A major production team would usually add:
+
+Ship behind a feature flag for the new coherence resolver and backfill path.
+Enable progressively; keep old path only as rollback protection, not as parallel truth source.
+
+The biggest missing line
+
+If I could add only one thing, it would be this:
+
+Substantive integrity blockers always outrank structural/publication-boundary blockers.
+Advisory is never allowed when a contradiction, safety hold, or core-content failure exists.
+
+That protects the whole model.
+
+My overall verdict
+
+This is now a real master task.
+I’d call it about 90–95% of what a senior engineer would want.
+
+To make it truly “ship with confidence” grade, I’d add:
+
+* explicit advisory predicate
+* persisted reason enums
+* blocker precedence
+* idempotency
+* atomic transitions
+* semantic-drift repair guard
+* rollout/migration note
+
+The 6 lines I would literally paste into the task
+
+Advisory release is permitted only when the failure is structural/publication-boundary scoped and no substantive integrity blocker exists.
+
+Persist explicit r6_outcome_reason, advisory_reason, and withhold_reason enums; do not infer reasons from legacy status combinations.
+
+Dispositive blocker precedence must be deterministic, with safety/contradiction/core-content failures outranking schema/publication-boundary failures.
+
+Structural repair, publication transition, advisory creation, telemetry emission, and backfill must all be idempotent.
+
+Publication transitions must be atomic so /view cannot observe partially published state.
+
+Structural repair may normalize fields and formatting only; it may not materially alter recommendation substance.
+
+If you want, I can rewrite #933 with those amendments baked directly into the plan text.

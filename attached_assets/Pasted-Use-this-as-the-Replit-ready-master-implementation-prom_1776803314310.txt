@@ -1,0 +1,707 @@
+Use this as the Replit-ready master implementation prompt for #933.
+
+Task #933 — Master System Coherence Enforcement
+
+You are modifying the existing RESONANCE TypeScript codebase.
+
+Do not summarize this spec back to me.
+Do not ask clarifying questions unless the referenced modules truly do not exist.
+Inspect the current code, implement the changes surgically, preserve existing decision logic, and then report exact files changed, exact invariants enforced, and test results.
+
+This is a system correction, not a feature.
+Implement exactly as specified.
+
+⸻
+
+PRIMARY OBJECTIVE
+
+Enforce a single, system-wide coherence contract so that every completed run resolves to exactly one publication outcome:
+
+* certified
+* advisory
+* withheld
+
+Those states must be logically consistent across:
+
+* synthesis
+* structural repair
+* R6 validation
+* contradiction enforcement
+* sanitization
+* certification
+* publication payload persistence
+* public /view release behavior
+* telemetry
+* backfill
+
+The current problem is not missing components.
+The problem is that existing components do not always agree.
+
+This task fixes that.
+
+⸻
+
+NON-NEGOTIABLE GUARANTEES
+
+After this change, all of the following must be true:
+
+1. No valid output is ever discarded.
+2. No degraded run is ever certified.
+3. No contradictory reasoning is ever published.
+4. No corrupted output is ever returned.
+5. No schema drift can occur silently.
+6. Substantive integrity blockers (safety, contradiction, missing core content) always outrank structural/publication-boundary blockers.
+7. No silent downgrade: every non-certified terminal state has a persisted reason.
+8. No partially published state is ever observable.
+
+If any implementation choice would weaken one of those guarantees, do not take that path.
+
+⸻
+
+STATE MODEL (MANDATORY)
+
+Persist and use these explicit enums rather than inferring behavior from legacy status combinations:
+
+1. publication_state
+
+* certified
+* advisory
+* withheld
+
+2. r6_outcome_reason
+
+* passed
+* schema_mismatch
+* missing_field
+* malformed_field
+
+3. advisory_reason
+
+* structural_validation_only
+* publication_boundary_only
+* none
+
+4. withhold_reason
+
+* contradiction
+* safety
+* missing_core_content
+* malformed_output
+* other
+
+These are first-class persisted values.
+Do not reverse-engineer them later from free-form status strings.
+
+⸻
+
+SINGLE SOURCE OF TRUTH
+
+Create or enforce one canonical shared decision-output contract in shared/.
+
+The contract defines these six required fields:
+
+* decision
+* primary_risk
+* why
+* reversal_condition
+* next_action
+* confidence
+
+For each field define:
+
+* canonical key
+* accepted header forms
+* minimum content rule
+* extraction/normalization behavior
+
+Both:
+
+* synthesizer-side rendering/normalization
+* R6 validation
+
+must import this same shared contract.
+
+No duplicate field sets.
+No inline alternate schemas.
+No second hidden contract.
+
+Add a build-time guard that fails if another module redefines the field set or accepted labels outside the shared contract.
+
+Introduce a coherence-contract version marker and persist it where needed for storage, telemetry, and backfill.
+
+⸻
+
+CONTRACT OWNERSHIP BOUNDARIES
+
+Enforce these ownership rules:
+
+* shared contract owns field definitions and accepted labels
+* synthesizer owns rendering those fields
+* R6 owns validation against the shared contract
+* publication-state resolver owns certified/advisory/withheld decision
+* /view consumes publication_state only
+
+Document and assert these boundaries at module level where practical.
+Do not let future modules smuggle in alternate truth sources.
+
+⸻
+
+SYNTHESIZER OUTPUT GUARANTEE
+
+The final-answer synthesizer must always emit all six required fields.
+
+If any required field is missing or malformed:
+
+* run exactly one structural-only repair pass
+
+The repair pass may only:
+
+* normalize field presence
+* normalize section labels
+* normalize formatting
+
+It may not materially change:
+
+* decision direction
+* primary risk
+* reversal condition
+* next action
+* confidence posture
+
+Add a semantic-drift guard:
+
+* compare pre-repair and post-repair substance
+* if substance changes materially, reject the repair
+* treat that as failed repair
+
+If still incomplete after the single allowed repair:
+
+* mark incomplete_output
+* skip certification
+* continue into advisory/withheld evaluation under the rules below
+
+Repair must be idempotent.
+
+⸻
+
+EARLY R6 VALIDATION
+
+Run R6 certificate precondition validation immediately after synthesis and after the one allowed structural repair pass.
+
+Do NOT wait until late pipeline finalization.
+
+On failure:
+
+* persist r6_outcome_reason as one of:
+    * schema_mismatch
+    * missing_field
+    * malformed_field
+* terminate certification path immediately
+* continue into advisory/withheld evaluation
+
+On success:
+
+* persist r6_outcome_reason = passed
+
+Important:
+Telemetry may be bucketed more coarsely than persistence if needed, but if so document it explicitly.
+Preferred: include malformed_field as a first-class telemetry bucket as well.
+
+⸻
+
+PUBLICATION STATE MACHINE
+
+publication_state is the single persisted downstream publication truth.
+
+Every completed run must resolve to exactly one:
+
+* certified
+* advisory
+* withheld
+
+Every downstream consumer must use publication_state:
+
+* storage serializers
+* public response assembly
+* /view endpoint
+* telemetry
+* backfill
+
+Remove inference from ad hoc status combinations.
+If legacy fields exist, normalize them at one migration chokepoint only.
+
+⸻
+
+HARD-LOCK CERTIFICATION RULE
+
+A run may be certified only when ALL are true:
+
+* output is complete
+* no validation errors exist
+* no contradiction-referee failure exists
+* no degraded status exists
+
+If any of those fail:
+
+* certification is disqualified
+* route deterministically to advisory or withheld according to the advisory eligibility predicate and blocker-precedence rules
+
+Add guards/assertions so these states are impossible:
+
+* degraded + certified
+* inconsistent run/output/final/publication tuple
+* certified without releasable payload
+* withheld with public release
+
+If such a state is encountered:
+
+* fail the run
+* log it
+* do not publish
+
+⸻
+
+EXPLICIT ADVISORY ELIGIBILITY PREDICATE
+
+A run is advisory-eligible only when ALL of the following are true:
+
+* synthesis completed
+* all six required concepts exist
+* concept existence is determined by successful extraction through the shared decision-output schema
+* each extracted field satisfies its minimum content rule
+* no contradiction-referee failure exists
+* no ADES/safety hold exists
+* no missing core decision content exists
+* the only blocking issue is structural/publication-boundary class
+
+If any substantive integrity blocker exists:
+
+* advisory is forbidden
+* result must be withheld
+
+Persist advisory_reason:
+
+* structural_validation_only
+* publication_boundary_only
+* none
+
+Advisory must:
+
+* include the full recommendation
+* be clearly marked as not fully verified
+* never present as certified
+
+⸻
+
+WITHHELD RULE
+
+Withhold when:
+
+* core decision logic is unreliable
+* required concepts are missing
+* contradiction exists
+* safety/ADES rule fails
+* malformed/corrupted output exists
+* or any other non-advisory-eligible blocker applies
+
+Persist withhold_reason:
+
+* contradiction
+* safety
+* missing_core_content
+* malformed_output
+* other
+
+User-facing withheld copy must be:
+
+* plain language
+* no technical jargon
+* actionable next step included
+
+Internal operator codes and enums go to logs/telemetry, not the end-user prose.
+
+⸻
+
+DISPOSITIVE BLOCKER PRECEDENCE
+
+When multiple blockers fire, choose one dispositive reason using this fixed precedence:
+
+1. safety / ADES
+2. contradiction-referee failure
+3. missing core content
+4. malformed/corrupted output
+5. structural/schema/publication-boundary failure
+
+This precedence determines:
+
+* persisted reason enums
+* user-facing message basis
+* telemetry classification
+* backfill disposition
+
+Substantive blockers always outrank structural/publication-boundary blockers.
+
+⸻
+
+NO-HIDDEN-FALLBACK GUARANTEE
+
+If the system cannot produce releasable output under the new contract:
+
+* it must persist the actual rule-path reason
+* it must never silently downgrade to advisory or withheld without recording why
+
+Add an audit assertion:
+
+* every non-certified terminal state must have a populated reason enum
+
+⸻
+
+CROSS-PHASE TRUTH ENFORCEMENT
+
+Wire the cross-phase contradiction referee so any unresolved disagreement on:
+
+* dominant constraint
+* decision
+* risk framing
+
+blocks both certification and advisory and forces withheld.
+
+No silent conflicts may publish.
+
+Use the existing contradiction referee machinery.
+Do not weaken it.
+Do not bypass it for “otherwise good” answers.
+
+Add integration coverage proving contradiction still outranks structural/schema eligibility.
+
+⸻
+
+OUTPUT SANITIZATION GATE
+
+Before any output is stored or returned:
+
+* sanitize it
+* remove debug markers
+* remove %P%-style tokens
+* remove similar artifacts
+* ensure clean termination
+* ensure readable formatting
+
+If corruption is detected:
+
+* mark run degraded
+* block certification
+* set withhold_reason = malformed_output, subject to blocker precedence
+
+No corrupted output may be stored or returned as releasable payload.
+
+⸻
+
+INTERNAL SIMPLIFICATION
+
+Simplify assembled output to reduce failure surface.
+
+Collapse:
+
+* duplicate decision sections
+* repeated frameworks restating the same conclusion
+* unnecessary expansion layers
+
+Keep:
+
+* one coherent reasoning structure
+* one decision block
+* one supporting analysis
+
+Do not change decision logic.
+Do not remove any of the six required decision fields.
+Do not change substance under the guise of simplification.
+
+⸻
+
+CONSISTENCY LOCK ACROSS STATUS FIELDS
+
+Ensure these can never disagree:
+
+* run status
+* output status
+* final status
+* publication_state
+
+Create one resolver that derives a coherent tuple.
+
+Add a guard that:
+
+* logs and fails the run if an inconsistent combination appears
+
+Legacy fields may still exist, but they must not be independent truth sources after normalization.
+
+⸻
+
+ATOMIC PUBLICATION TRANSITIONS
+
+Publication-state transitions must be atomic.
+
+A session must never be observable in a partially published state where:
+
+* publication_state is certified/advisory but releasable payload is absent
+    OR
+* releasable payload exists but publication_state remains withheld
+
+Use one transactional write or equivalent guarded commit for state + payload.
+
+Add a test that simulates a mid-transition read and proves partial state is not observable.
+
+⸻
+
+IDEMPOTENCY EVERYWHERE
+
+The following must be idempotent:
+
+* structural repair pass
+* certification decision
+* advisory release creation
+* /view publication mapping
+* telemetry emission on retry/replay
+* 30-day backfill
+
+Re-running any of these on the same session:
+
+* must produce the same persisted state
+* must not duplicate events
+* must not duplicate releases
+* must not increment counters twice
+
+⸻
+
+/VIEW ENDPOINT RULE
+
+The public /view endpoint may return content only when:
+
+* publication_state = certified
+    OR
+* publication_state = advisory
+
+If publication_state = withheld:
+
+* return 403
+* include plain-language reason and actionable next step in response body
+* include internal operator reason code only in logs/telemetry
+
+Do not infer releasability from legacy status fields.
+
+Also add integration coverage proving:
+
+* safety/ADES still outranks schema/publication eligibility
+* withheld sessions never advisory-release through /view
+
+⸻
+
+TELEMETRY
+
+Emit for every run:
+
+* publication_outcome
+* R6_outcome
+* reason enums
+
+Preferred R6_outcome buckets:
+
+* passed
+* schema_mismatch
+* missing_field
+* malformed_field
+
+If you intentionally keep telemetry coarser than persisted reasons, document that explicitly in code and reporting.
+
+Add a regression alert:
+
+* if post-repair schema_mismatch count is non-zero over a rolling window
+
+Telemetry emission must be idempotent on retry/replay.
+
+⸻
+
+CONTROLLED 30-DAY BACKFILL
+
+Build an idempotent, versioned backfill over the last 30 days of sessions.
+
+For each eligible session:
+
+* run through the new resolver
+* certify, downgrade to advisory, or withhold according to the new rules
+
+Eligibility and decisions must respect:
+
+* contradiction checks
+* advisory predicate
+* blocker precedence
+* sanitization
+* shared schema extraction rules
+
+Stamp each processed session with the coherence-contract version so reruns are no-ops.
+
+Log for every changed session:
+
+* session_id
+* old_state
+* new_state
+* reason
+
+Backfill must be safe to re-run and must not emit duplicate telemetry or duplicate release artifacts.
+
+Rollback must not cause already-migrated sessions to fall back to legacy inference.
+
+⸻
+
+ROLLOUT GUARD
+
+Ship the new coherence resolver and backfill behind a feature flag with progressive enablement.
+
+The prior path may remain only as rollback protection.
+It may NOT remain as a parallel truth source.
+
+Document inline:
+
+* feature flag purpose
+* cutover behavior
+* rollback procedure
+* guarantee that rollback does not invalidate already-migrated session state
+
+⸻
+
+TESTS REQUIRED
+
+Add or extend tests covering all of the following:
+
+1. schema-drift build/typecheck failure
+2. synthesizer single-repair success path
+3. synthesizer single-repair failure path
+4. semantic-drift guard rejection of substance-changing repair
+5. early R6 with:
+    * passed
+    * schema_mismatch
+    * missing_field
+    * malformed_field
+6. contradiction forces withheld
+7. degraded never certified guard
+8. blocker-precedence ordering when multiple blockers fire
+9. sanitization of %P%-style tokens and debug markers
+10. atomic publication transition — no observable partial state
+11. /view 403 plain-language body on withheld
+12. persisted reason-enum population
+13. telemetry emission of both outcomes and reason enums
+14. idempotency of:
+
+* repair
+* certification
+* advisory creation
+* /view mapping
+* telemetry on replay
+* backfill
+
+15. backfill idempotency on fixture set
+16. safety/ADES blocker outranks schema/publication-boundary eligibility
+17. certified payload and public payload remain aligned for certified releases
+
+Do not fake passing tests.
+Do not weaken assertions to get green.
+
+⸻
+
+OUT OF SCOPE
+
+* new phases
+* new reasoning algorithms
+* changing decision/risk algorithms
+* auth changes
+* billing changes
+* unrelated routes
+* reprocessing sessions older than 30 days
+* UI redesign beyond minimal state-distinction changes needed for certified/advisory/withheld display
+
+⸻
+
+RELEVANT FILES TO INSPECT FIRST
+
+shared/publication-contract.ts
+shared/governance-contract.ts
+shared/hardlock-public-contract.ts
+shared/canonical-types.ts
+shared/delivery-tier.ts
+shared/public-mappings.ts
+shared/schema.ts
+server/lib/runtime/final-answer-synthesizer.ts
+server/lib/runtime/final-answer-resolver.ts
+server/lib/runtime/synthesis-normalization.ts
+server/lib/runtime/synthesis-correction-layer.ts
+server/lib/runtime/synthesis-correction-cache.ts
+server/lib/runtime/certificate-required-fields.ts
+server/lib/runtime/certificate-normalizer.ts
+server/lib/runtime/decision-certificate-generator.ts
+server/lib/runtime/decision-validity-certifier.ts
+server/lib/runtime/decision-validators.ts
+server/lib/runtime/decision-state.ts
+server/lib/runtime/decision-serializers.ts
+server/lib/runtime/publication-state.ts
+server/lib/runtime/finalization-gate.ts
+server/lib/runtime/finalization-rescue.ts
+server/lib/runtime/delivery-gate.ts
+server/lib/runtime/quality-gate.ts
+server/lib/runtime/cross-phase-contradiction-referee.ts
+server/lib/runtime/corruption-detector.ts
+server/lib/runtime/output-tail-cleanup.ts
+server/lib/runtime/output-bundle-assembler.ts
+server/lib/runtime/output/public-response-assembler.ts
+server/lib/runtime/output/public-response-for-session.ts
+server/lib/runtime/audit-logger.ts
+server/lib/runtime/phase-controller.ts
+server/lib/runtime/feature-flags.ts
+server/routes.ts
+server/routers/index.ts
+server/routers/verify.ts
+server/storage.ts
+tests/unit/synthesis-normalization.test.ts
+tests/unit/certificate-normalizer.test.ts
+tests/unit/certificate-required-fields.test.ts
+tests/unit/publication-state.test.ts
+tests/integration/cross-phase-referee.test.ts
+tests/integration/public-response-live.test.ts
+tests/integration/safety-affirmation-suite.test.ts
+
+⸻
+
+IMPLEMENTATION RULES
+
+* Make surgical changes.
+* Preserve decision logic.
+* Prefer one resolver/chokepoint over scattered fixes.
+* Do not create parallel truth sources.
+* Do not add hidden fallback behavior.
+* Do not bypass enforcement to “save” good-looking outputs.
+* Keep the integrity model strong.
+* Optimize for correctness, consistency, and auditability over convenience.
+
+⸻
+
+FINAL REPORT REQUIRED
+
+When done, report:
+
+1. exact files created
+2. exact files modified
+3. exact persisted enums/states added
+4. exact coherence resolver behavior
+5. exact advisory eligibility predicate implemented
+6. exact blocker precedence enforcement
+7. exact sanitization behavior
+8. exact atomicity/idempotency protections added
+9. exact backfill/versioning/feature-flag behavior
+10. full test list and pass/fail status
+11. any assumptions made because the codebase lacked a single obvious truth source
+
+Success condition:
+The system no longer has “mostly right pieces that disagree.”
+It has one coherent publication contract, one release-state machine, one set of persisted reasons, and one trustworthy public behavior model.
+
+If you want, I can also turn this into a shorter PM-facing version you can drop into your tracker, while keeping this one as the implementation spec.
