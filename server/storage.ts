@@ -95,6 +95,10 @@ import { eq, desc, asc, and, or, gte, gt, count, lt, sql, isNotNull, ne, isNull,
 import { randomBytes, randomUUID, createHash } from "crypto";
 import { isCanonicalCombination, isLegalSessionTransition, NON_TERMINAL_SESSION_STATUSES, type SessionStatus } from "@shared/session-state-machine";
 import { PROTECTED_TERMINAL_STATUSES, NON_TERMINAL_TARGETS } from "./lib/runtime/session-state-guards";
+import {
+  deriveTerminalAssessmentFromSession,
+  type TerminalAssessmentSourceRow,
+} from "./lib/runtime/terminal-assessment-helpers";
 
 // SQL fragment derived from PROTECTED_TERMINAL_STATUSES so the DB-level
 // guards in updateSessionStatus stay in lock-step with the helper used by
@@ -2535,10 +2539,45 @@ export class DatabaseStorage implements IStorage {
     // are also setting status (knowledge_gap path), validate against that;
     // otherwise validate against the existing status to make sure the new
     // (finalStatus, outputStatus) tuple is compatible with it.
-    const [existingForGuard] = await db.select({ status: sessions.status }).from(sessions).where(eq(sessions.id, sessionId));
+    //
+    // Task #936: also fetch the fields needed to derive the canonical
+    // TerminalAssessment so we can persist it atomically with the status
+    // transition. This means /status and /view never need to compute it
+    // on the fly for sessions completed after this change.
+    const [existingForGuard] = await db.select({
+      status: sessions.status,
+      synthesizedOutput: sessions.synthesizedOutput,
+      standardOutput: sessions.standardOutput,
+      adaptiveIntelligence: sessions.adaptiveIntelligence,
+      terminalTruthSnapshot: sessions.terminalTruthSnapshot,
+    }).from(sessions).where(eq(sessions.id, sessionId));
     const effectiveStatus = shouldSetStatus ? finalStatus : existingForGuard?.status ?? null;
     if (effectiveStatus && !NON_TERMINAL_SESSION_STATUSES.has(effectiveStatus as SessionStatus)) {
       assertCanonicalCombination(`updateSessionFinalizationStatus(${sessionId})`, effectiveStatus, finalStatus, outputStatus);
+    }
+
+    // Task #936: derive the assessment from the about-to-be-written row state.
+    // We pass the NEW finalStatus/outputStatus (not the stale ones) so the
+    // derivation is consistent with what the row will look like after this
+    // UPDATE. Wrapped in try/catch so a derivation bug never blocks finalization.
+    let terminalAssessmentToWrite: import("@shared/delivery-tier").TerminalAssessment | null = null;
+    if (existingForGuard) {
+      try {
+        const source: TerminalAssessmentSourceRow = {
+          outputStatus,
+          finalStatus,
+          synthesizedOutput: existingForGuard.synthesizedOutput,
+          standardOutput: existingForGuard.standardOutput,
+          adaptiveIntelligence: existingForGuard.adaptiveIntelligence,
+          terminalTruthSnapshot: existingForGuard.terminalTruthSnapshot,
+        };
+        terminalAssessmentToWrite = deriveTerminalAssessmentFromSession(source);
+      } catch (e) {
+        console.warn(
+          `[terminalAssessment] derive failed during finalization for session ${sessionId}; will rely on read-time fallback:`,
+          e,
+        );
+      }
     }
 
     await db.update(sessions)
@@ -2548,6 +2587,7 @@ export class DatabaseStorage implements IStorage {
         failureReason: failureReason ?? null,
         updatedAt: new Date(),
         ...(shouldSetStatus ? { status: finalStatus } : {}),
+        ...(terminalAssessmentToWrite ? { terminalAssessment: terminalAssessmentToWrite } : {}),
       })
       .where(eq(sessions.id, sessionId));
   }
