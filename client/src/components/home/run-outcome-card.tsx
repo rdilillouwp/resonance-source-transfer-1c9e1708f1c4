@@ -33,7 +33,7 @@ import type { PublicStatus } from "@/components/home/types";
 // the FAILED rows (K/L/M) in the canonical contract are reachable.
 // The distinction is driven only by signals already present in the
 // public payload — no internal vocabulary is exposed to the user.
-function pickInternalState(status: PublicStatus): "VALID_DECISION" | "DEGRADED_DECISION" | "HARDLOCK" | "FAILED" | null {
+function pickInternalState(status: Partial<PublicStatus>): "VALID_DECISION" | "DEGRADED_DECISION" | "HARDLOCK" | "FAILED" | null {
   if (!status.publicState) return null;
   if (status.publicState === "certified") return "VALID_DECISION";
   if (status.publicState === "advisory") return "DEGRADED_DECISION";
@@ -52,7 +52,7 @@ function pickInternalState(status: PublicStatus): "VALID_DECISION" | "DEGRADED_D
   return "HARDLOCK";
 }
 
-function resolveContractRow(status: PublicStatus): HardlockPublicContractRow {
+function resolveContractRow(status: Partial<PublicStatus>): HardlockPublicContractRow {
   const internal = pickInternalState(status);
   if (!internal) return FAIL_CLOSED_CONTRACT_ROW;
   // Without a deliverable.type from #889, fall back to the canonical
@@ -97,7 +97,10 @@ export interface RunOutcomeCardProps {
 
 export function RunOutcomeCard({ status, userInput, sessionId, onRetry, onSendReport }: RunOutcomeCardProps) {
   // Fail-closed: an absent status object resolves to the withheld-safe row.
-  const safeStatus: PublicStatus = (status ?? {}) as PublicStatus;
+  // We treat the input as Partial<PublicStatus> because every consumer below
+  // already type-guards each field individually, and the contract row picker
+  // accepts a partial public payload.
+  const safeStatus: Partial<PublicStatus> = status ?? {};
   const row = resolveContractRow(safeStatus);
   const band = BAND_STYLES[row.bandColor];
   const integrity = typeof safeStatus.integrityScore === "number" ? safeStatus.integrityScore : null;
@@ -133,7 +136,7 @@ export function RunOutcomeCard({ status, userInput, sessionId, onRetry, onSendRe
   const scenarios =
     row.scenariosAllowed && Array.isArray(safeStatus.scenarios)
       ? safeStatus.scenarios
-          .map((s: any) => {
+          .map((s) => {
             const label = sanitizeString(s?.label);
             const condition = sanitizeString(s?.condition);
             const outcome = sanitizeString(s?.outcome);

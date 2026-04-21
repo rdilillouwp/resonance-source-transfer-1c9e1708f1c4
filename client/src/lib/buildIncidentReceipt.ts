@@ -103,7 +103,7 @@ function sanitizeStringList(raw: string[] | null | undefined): { values: string[
 }
 
 export function buildIncidentReceipt(
-  status: PublicStatus,
+  status: Partial<PublicStatus>,
   userInput: string,
   sessionId: number | null,
 ): IncidentReceipt {

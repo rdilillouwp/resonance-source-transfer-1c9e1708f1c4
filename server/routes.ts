@@ -15872,21 +15872,24 @@ Be specific about content differences, not process details. Do not mention inter
             const out = xs.map(scrub).filter((x): x is string => x !== null);
             return out.length > 0 ? out : null;
           };
-          const scrubScenarios = (xs: unknown) => {
+          type Scenario = { label: string; condition: string; outcome: string };
+          const scrubScenarios = (xs: unknown): Scenario[] | null => {
             if (!Array.isArray(xs)) return null;
-            const out: any[] = [];
+            const out: Scenario[] = [];
             for (const s of xs) {
               if (!s || typeof s !== "object") continue;
-              const label = scrub((s as any).label);
-              const condition = scrub((s as any).condition);
-              const outcome = scrub((s as any).outcome);
+              const r = s as Record<string, unknown>;
+              const label = scrub(r.label);
+              const condition = scrub(r.condition);
+              const outcome = scrub(r.outcome);
               if (label && condition && outcome) out.push({ label, condition, outcome });
             }
             return out.length > 0 ? out : null;
           };
-          const scrubDeliverable = (d: unknown) => {
+          const scrubDeliverable = (d: unknown): { type: string; body: string | null } | null => {
             if (!d || typeof d !== "object") return null;
-            const t = (d as any).type;
+            const r = d as Record<string, unknown>;
+            const t = r.type;
             const allowedTypes = new Set([
               "validated_public_decision_output",
               "provisional_baseline_fallback",
@@ -15895,7 +15898,7 @@ Be specific about content differences, not process details. Do not mention inter
               "system_error",
             ]);
             if (typeof t !== "string" || !allowedTypes.has(t)) return null;
-            const body = scrub((d as any).body);
+            const body = scrub(r.body);
             return { type: t, body };
           };
           return {
