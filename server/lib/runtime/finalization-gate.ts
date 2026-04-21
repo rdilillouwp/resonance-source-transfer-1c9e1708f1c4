@@ -1148,6 +1148,21 @@ export async function applyFinalizationGate(sessionId: number): Promise<Finaliza
     },
   });
 
+  // Task #961: build the typed ArtifactDocument from real run state and
+  // persist it (along with discrete falsifiability fields) atomically with
+  // the finalized status. Callers — public-response endpoint, verify page,
+  // share page, exporters — read the persisted document directly instead of
+  // rebuilding on every fetch. The builder is fail-closed: any error here is
+  // swallowed so it never blocks the gate's own terminal write. A null
+  // return from the builder simply leaves the column NULL and downstream
+  // surfaces fall back to building lazily, then to the legacy renderer.
+  try {
+    const { buildArtifactDocumentForSession } = await import("./output/artifact-for-session");
+    await buildArtifactDocumentForSession(sessionId);
+  } catch (artifactErr) {
+    console.warn(`[ARTIFACT-CONTRACT] Session ${sessionId}: artifact build failed at finalization — ${(artifactErr as Error).message}`);
+  }
+
   // Task #905: emit the authoritative `failed` terminal event for the
   // structured progress stream when finalization concludes the run is
   // failed or hardlocked. Successful delivery already emits delivery_ready

@@ -68,6 +68,14 @@ export async function buildArtifactDocumentForSession(
   const session = await storage.getSession(sessionId);
   if (!session) return null;
 
+  // Task #961: prefer the persisted artifact when finalization already wrote
+  // one. Live finalization writes the document atomically with status; later
+  // reads return that exact bytes-stable document instead of rebuilding.
+  const persisted = (session as Record<string, unknown>).artifactDocument as ArtifactDocument | null | undefined;
+  if (persisted && typeof persisted === "object" && persisted.executiveVerdict) {
+    return persisted;
+  }
+
   const ai = (session.adaptiveIntelligence as Record<string, unknown> | null) || {};
   const finalAnswer = asString(ai.finalPublicAnswer) ?? asString(session.synthesizedOutput);
   if (!finalAnswer) return null;
@@ -128,26 +136,20 @@ export async function buildArtifactDocumentForSession(
     return null;
   }
 
-  // Task #960 — persist falsifiability as discrete keys on adaptiveIntelligence
-  // so they are queryable later (condition / timeframe / conclusion-id).
-  // Idempotent: only writes when the value differs from what is already stored.
+  // Task #961 — persist the typed ArtifactDocument and discrete falsifiability
+  // fields atomically. Subsequent reads will short-circuit on the persisted
+  // document above, so the lazy rebuild path runs at most once per session.
+  // Persistence is best-effort: failing to persist must not block returning
+  // the document the caller already needs.
   const f = document.executiveVerdict.falsifiability;
-  const desired = {
-    falsifiabilityCondition: f?.condition ?? null,
-    falsifiabilityTimeframe: f?.timeframe ?? null,
-    falsifiabilityConclusionId: f?.conclusionId ?? null,
-  };
-  const needsWrite =
-    (ai as Record<string, unknown>).falsifiabilityCondition !== desired.falsifiabilityCondition
-    || (ai as Record<string, unknown>).falsifiabilityTimeframe !== desired.falsifiabilityTimeframe
-    || (ai as Record<string, unknown>).falsifiabilityConclusionId !== desired.falsifiabilityConclusionId;
-  if (needsWrite) {
-    try {
-      await storage.updateSessionAdaptiveIntelligence(sessionId, desired);
-    } catch {
-      // Persistence is best-effort. The document is already built; failing
-      // to persist must not block returning it.
-    }
+  try {
+    await storage.updateSessionArtifactDocument(sessionId, document, {
+      condition: f?.condition ?? null,
+      timeframe: f?.timeframe ?? null,
+      conclusionId: f?.conclusionId ?? null,
+    });
+  } catch {
+    // ignore — the document is still returned to the caller
   }
 
   return document;

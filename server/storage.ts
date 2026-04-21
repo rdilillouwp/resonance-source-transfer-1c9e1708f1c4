@@ -615,6 +615,14 @@ export interface IStorage {
   deleteAdaptiveMemoryEntry(id: number): Promise<void>;
 
   updateSessionAdaptiveIntelligence(sessionId: number, data: Record<string, unknown>): Promise<void>;
+  // Task #961: persist the typed ArtifactDocument and its discrete
+  // falsifiability fields atomically. `falsifiability` may be null when the
+  // artifact carries no falsifiability statement.
+  updateSessionArtifactDocument(
+    sessionId: number,
+    document: import("./../shared/artifact-contract").ArtifactDocument,
+    falsifiability: { condition: string | null; timeframe: string | null; conclusionId: string | null },
+  ): Promise<void>;
 
   getMemoryProfile(inviteCodeId: number): Promise<UserMemoryProfile | undefined>;
   upsertMemoryProfile(inviteCodeId: number, updates: Partial<InsertUserMemoryProfile>): Promise<UserMemoryProfile>;
@@ -4574,6 +4582,23 @@ export class DatabaseStorage implements IStorage {
     }
     const merged = { ...existing, ...incoming };
     await db.update(sessions).set({ adaptiveIntelligence: merged, updatedAt: new Date() }).where(eq(sessions.id, sessionId));
+  }
+
+  // Task #961: persist the typed ArtifactDocument and its discrete
+  // falsifiability fields atomically. Idempotent: callers may invoke this
+  // repeatedly with identical content; the row simply re-writes.
+  async updateSessionArtifactDocument(
+    sessionId: number,
+    document: import("./../shared/artifact-contract").ArtifactDocument,
+    falsifiability: { condition: string | null; timeframe: string | null; conclusionId: string | null },
+  ): Promise<void> {
+    await db.update(sessions).set({
+      artifactDocument: document,
+      falsifiabilityCondition: falsifiability.condition,
+      falsifiabilityTimeframe: falsifiability.timeframe,
+      falsifiabilityConclusionId: falsifiability.conclusionId,
+      updatedAt: new Date(),
+    }).where(eq(sessions.id, sessionId));
   }
 
   async getMemoryProfile(inviteCodeId: number): Promise<UserMemoryProfile | undefined> {

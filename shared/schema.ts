@@ -140,6 +140,17 @@ export const sessions = pgTable("sessions", {
   publicationReasonCode: text("publication_reason_code"),
   r6OutcomeReason: text("r6_outcome_reason"),
   synthValidationState: text("synth_validation_state"),
+  // Task #961: persisted ArtifactDocument (shared/artifact-contract.ts) built
+  // by the deterministic builder at finalization time. NULL on legacy rows
+  // and on runs the builder cannot defensibly serve; readers fall back to
+  // building it lazily, then back to the legacy public-response renderer.
+  artifactDocument: jsonb("artifact_document").$type<import("./artifact-contract").ArtifactDocument>(),
+  // Task #961: discrete falsifiability fields lifted out of the artifact JSON
+  // so they are independently queryable by admin/report tooling. Mirror the
+  // values in `artifactDocument.executiveVerdict.falsifiability`.
+  falsifiabilityCondition: text("falsifiability_condition"),
+  falsifiabilityTimeframe: text("falsifiability_timeframe"),
+  falsifiabilityConclusionId: text("falsifiability_conclusion_id"),
   // Task #933: Master coherence contract — narrow reason enums set ONLY when
   // the matching publication_state applies (advisory_reason iff "advisory",
   // withhold_reason iff "withheld"). Resolver guarantees mutual exclusivity.
