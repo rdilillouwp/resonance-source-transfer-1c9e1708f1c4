@@ -45,6 +45,7 @@ import { detectPhaseCorruption, buildCorruptionRetryContext, createRunIntegrity,
 import { isEnhancingPhase } from "./sufficiency-gate";
 import type { DeliveryState } from "./delivery-gate";
 import { evaluateTerminalExitDecision } from "./execution-governor";
+import { benchKillSwitches } from "./feature-flags";
 import { shouldSkipPhase as governorShouldSkipPhase, classifyInput as governorClassifyInput, mapLegacyTier, type PhaseSkipDecision, type GovernorTier } from "./execution-governor";
 import { createActiveModeFromAI, shouldSkipGoalValidation, shouldSkipEcpe, shouldSkipEcpeIntake, shouldSkipSpineExtraction, buildAuditEntry, type InevitableDecisionModeState } from "./inevitable-decision-mode";
 import { DECISION_OVERRIDE_ALLOWED_FAMILIES, DECISION_OVERRIDE_ROUTE_PROFILE } from "./inevitability-evaluator";
@@ -4940,7 +4941,7 @@ async function advanceSessionInner(
           error: string | null;
           variant: "with-hypotheses" | "meta-only" | "skipped";
         };
-        const consequenceSimPromise: Promise<ConsequenceSimOutcome> = (async () => {
+        const startConsequenceSim = (): Promise<ConsequenceSimOutcome> => (async () => {
           if (hypothesisResult && hypothesisResult.hypotheses.length > 0) {
             try {
               const r = await generateConsequenceSimulation(userInput, problemModel, hypothesisResult, metaConclusionText);
@@ -4961,6 +4962,13 @@ async function advanceSessionInner(
           }
           return { result: null, error: null, variant: "skipped" };
         })();
+        // kill-switch: BENCH_DISABLE_PARALLEL — see benchmarks/CONTRACT.md
+        // When set, defer launching the consequence-sim LLM call until AFTER
+        // the synchronous knowledge-confidence + evidence-grounding work has
+        // finished, eliminating the latency overlap between the two paths.
+        const parallelDisabled = benchKillSwitches.parallelDisabled;
+        const consequenceSimPromise: Promise<ConsequenceSimOutcome> | null =
+          parallelDisabled ? null : startConsequenceSim();
 
         let knowledgeConfidence: KnowledgeConfidence | null = null;
         try {
@@ -4976,9 +4984,11 @@ async function advanceSessionInner(
         }
 
         // Await the parallel consequence-simulation result and apply same status side-effects
-        // as the original sequential path.
+        // as the original sequential path. When the kill switch is set the
+        // promise was never started — launch it now and await synchronously
+        // so the run is provably sequential for the A/B comparison.
         let consequenceSimulation: ConsequenceSimulationResult | null = null;
-        const csOutcome = await consequenceSimPromise;
+        const csOutcome = await (consequenceSimPromise ?? startConsequenceSim());
         if (csOutcome.variant === "skipped") {
           cognitiveBlockers.push("Consequence simulation skipped: no hypotheses or meta-conclusion available");
         } else if (csOutcome.error) {
@@ -6245,7 +6255,11 @@ async function advanceSessionInner(
 
   const priorContextForHash = Object.values(augmentedPriorOutputs).join("");
   const phaseInputHash = getPhaseInputHash(currentPhase.id, processedInput, priorContextForHash);
-  const cachedOutput = getCachedPhaseResult(phaseInputHash);
+  // kill-switch: BENCH_DISABLE_CACHING — see benchmarks/CONTRACT.md
+  // When set, skip both cache lookup and store so the benchmark harness
+  // can capture an A/B pair without redeploying.
+  const cachingDisabled = benchKillSwitches.cachingDisabled;
+  const cachedOutput = cachingDisabled ? null : getCachedPhaseResult(phaseInputHash);
 
   let result: PhaseExecutionResult;
   if (cachedOutput && session.executionMode === "benchmark") {
@@ -6259,7 +6273,7 @@ async function advanceSessionInner(
   } else {
     result = await executePhase(ctx);
     // Do not cache timed-out phase output — timeout messages are not valid reusable results.
-    if (result.status === "passed" && result.output && result.output.length > 50) {
+    if (!cachingDisabled && result.status === "passed" && result.output && result.output.length > 50) {
       setCachedPhaseResult(phaseInputHash, result.output);
     }
   }

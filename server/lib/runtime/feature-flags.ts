@@ -52,6 +52,50 @@ export const featureFlags = {
   },
 };
 
+/**
+ * Benchmark kill switches — see `benchmarks/CONTRACT.md` and Task #912/#914.
+ *
+ * Each accessor reports whether the corresponding optimization MUST be
+ * bypassed at runtime so the benchmark harness can capture an "optimized"
+ * vs "kill-switched" pair on the same branch without a redeploy.
+ *
+ * Semantics are intentionally INVERTED from the feature-flag accessors
+ * above: the env var is the disable signal. Defaults are OFF (env unset
+ * ⇒ optimization remains enabled). Acceptable truthy values match the
+ * shared parser ("1", "true", "on", "yes").
+ *
+ * Wiring rules for any new optimization:
+ *   1. Add the env-flag name to `KILL_SWITCH_ENV_KEYS` in
+ *      `scripts/benchmarks/run-suite.ts`.
+ *   2. Read the kill switch through `benchKillSwitches.*` (never via
+ *      `process.env.*` directly) and document the call site as
+ *      `// kill-switch: BENCH_DISABLE_X — see benchmarks/CONTRACT.md`.
+ *   3. Append the new flag to the canonical table in
+ *      `benchmarks/CONTRACT.md`.
+ */
+export const benchKillSwitches = {
+  /** Disables cognitive parallelism (concurrent LLM/sync overlap). */
+  get parallelDisabled(): boolean {
+    return flag("BENCH_DISABLE_PARALLEL", false);
+  },
+  /** Disables result / phase output caching. */
+  get cachingDisabled(): boolean {
+    return flag("BENCH_DISABLE_CACHING", false);
+  },
+  /** Disables phase coalescing / fan-out merging. */
+  get coalescingDisabled(): boolean {
+    return flag("BENCH_DISABLE_COALESCING", false);
+  },
+  /** Disables atomic / arithmetic fast paths. */
+  get fastPathsDisabled(): boolean {
+    return flag("BENCH_DISABLE_FAST_PATHS", false);
+  },
+  /** Disables prompt packing. */
+  get packingDisabled(): boolean {
+    return flag("BENCH_DISABLE_PACKING", false);
+  },
+};
+
 /** Test-only: reset cached flag values so env changes are re-read. */
 export function __resetFeatureFlagCacheForTests(): void {
   cache.clear();
