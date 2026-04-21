@@ -30,6 +30,13 @@ import {
 } from "./ades-containment";
 import { getHardWithholdState } from "./hard-withhold-utils";
 import { REFUSAL_PATTERNS } from "../../../shared/refusal-patterns";
+import { featureFlags } from "./feature-flags";
+import {
+  normalizeSynthesisOutput,
+  isSubstantivelyValid,
+  emitSynthesisTrace,
+  type CanonicalSynthesisOutput,
+} from "./synthesis-normalization";
 
 // ── Inline canonical shell validator (mirrors phase-controller parseCanonicalShell) ─────────────
 // Kept inline to avoid circular dependency: phase-controller imports this module,
@@ -172,6 +179,46 @@ const UNCERTAINTY_EMBEDDED_PATTERNS: RegExp[] = [
   /\bgo\s+with\b/i,
   /\bopt\s+for\b/i,
 ];
+
+// Task #910 — Assemble a deliverable canonical shell from a normalized
+// canonical synthesis output. Used by the synthesis normalization recovery
+// path so substantively valid answers that drifted in formatting are
+// delivered in the structure downstream consumers expect.
+function assembleCanonicalShellFromNormalized(o: CanonicalSynthesisOutput): string {
+  const confidencePct = Math.round(o.confidence * 100);
+  const blocks = [
+    `<!-- BLOCK_CORE_READ -->`,
+    `BOTTOM LINE: ${o.decision}`,
+    ``,
+    `WHAT MATTERS MOST: ${o.reasoning}`,
+    ``,
+    `WHERE THIS GETS UNSTABLE: ${o.primary_risk}`,
+    ``,
+    `WHEN THE ANSWER CHANGES: ${o.reversal_condition}`,
+    `<!-- /BLOCK_CORE_READ -->`,
+    ``,
+    `<!-- BLOCK_FULL_ANALYSIS -->`,
+    `${o.reasoning}`,
+    ``,
+    `Primary risk: ${o.primary_risk}`,
+    ``,
+    `Recommended next action: ${o.next_action}`,
+    `<!-- /BLOCK_FULL_ANALYSIS -->`,
+    ``,
+    `<!-- BLOCK_CONFIDENCE -->`,
+    `Confidence: ${o.confidence.toFixed(2)} (${confidencePct}%). This conclusion would change if: ${o.reversal_condition}`,
+    `<!-- /BLOCK_CONFIDENCE -->`,
+    ``,
+    `<!-- BLOCK_DEEP_VIEW -->`,
+    `Decision: ${o.decision}`,
+    `Reasoning: ${o.reasoning}`,
+    `Primary risk: ${o.primary_risk}`,
+    `Reversal condition: ${o.reversal_condition}`,
+    `Next action: ${o.next_action}`,
+    `<!-- /BLOCK_DEEP_VIEW -->`,
+  ];
+  return blocks.join("\n");
+}
 
 // Extract the content of a specific canonical shell block.
 // Returns the inner text between the open/close tags, or null if not found.
@@ -538,6 +585,111 @@ export function resolveFinalPublicAnswer(
         }
       } catch {
         rejectCandidate("publicDecisionOutput", "gate check threw exception");
+      }
+    }
+  }
+
+  // ── Task #910 — Synthesis normalization fast-path (kill-switch gated) ────
+  // If a synthesizedOutput existed but failed strict canonical-shell parsing
+  // (e.g. label drift, "confidence: 25" instead of 0.25), attempt structured
+  // normalization. When the resulting canonical synthesis is substantively
+  // valid (all required fields present, confidence in [0, 1], no invented
+  // content), assemble a deliverable shell so the substantively correct
+  // answer is not discarded for formatting reasons.
+  //
+  // This NEVER weakens any validator threshold: ADES contamination, refusal
+  // detection, hard-withhold gates and locked-format gates have already been
+  // applied above. Normalization only re-shapes structure; it does not
+  // bypass any truth check.
+  if (
+    featureFlags.synthesisNormalizationV1 &&
+    typeof synthesizedOutput === "string" &&
+    synthesizedOutput.trim().length > 0 &&
+    !containsNonDeliverableArtifact(synthesizedOutput)
+  ) {
+    const recovery = normalizeSynthesisOutput({ raw: synthesizedOutput });
+    const valid = recovery.ok && recovery.output ? isSubstantivelyValid(recovery.output) : { valid: false, failures: recovery.failures };
+    emitSynthesisTrace({
+      sessionId,
+      raw_output: synthesizedOutput,
+      normalized_output: recovery.output ? { ...recovery.output } : null,
+      normalization_applied: recovery.appliedSteps,
+      validation_passed: valid.valid,
+      withheld: !valid.valid,
+      failures: valid.failures,
+      withhold_blocking_validator: valid.valid ? undefined : "synthesis_normalization_v1.isSubstantivelyValid",
+      withhold_recovery_attempted: true,
+    });
+    if (recovery.ok && recovery.output && valid.valid) {
+      // Delivery decision is now made on the STRUCTURED canonical object
+      // (recovery.output) via isSubstantivelyValid above — not on shell
+      // string parsing. Shell assembly is purely output formatting for
+      // downstream consumers that still expect the BLOCK_* layout.
+      //
+      // Two truth-fail gates still apply post-recovery, both operating on
+      // the structured object's serialized field VALUES (not on header
+      // strings):
+      //   - ADES/non-deliverable sentinel: scans field values for the
+      //     internal-enforcement-diagnostic markers that must never reach
+      //     a user.
+      //   - Ethics-route refusal detection: prevents a refusal from being
+      //     repackaged as a "decision" on routes whose contract is
+      //     embed_uncertainty rather than refuse.
+      const co = recovery.output;
+      const fieldValuesForGating = [
+        co.decision, co.primary_risk, co.reasoning,
+        co.reversal_condition, co.next_action,
+      ].join("\n");
+      candidatesEvaluated++;
+      try {
+        const adesHit = containsNonDeliverableArtifact(fieldValuesForGating);
+        if (adesHit) {
+          rejectCandidate("synthesizedOutputNormalized", `ADES/non-deliverable sentinel triggered post-normalization (${adesHit})`);
+          // Audit: emit a final withhold trace so the log shows the
+          // blocking validator after recovery, not just the success trace
+          // emitted above.
+          emitSynthesisTrace({
+            sessionId,
+            normalized_output: { ...co },
+            normalization_applied: recovery.appliedSteps,
+            validation_passed: false,
+            withheld: true,
+            failures: [{ field: "decision", reasonCode: "missing_field", detail: `ADES sentinel: ${adesHit}` }],
+            withhold_blocking_validator: "ades_non_deliverable_sentinel.post_normalization",
+            withhold_recovery_attempted: true,
+          });
+        } else {
+          const refusalCheck = isEthicsRoute ? detectRefusal(fieldValuesForGating) : { isRefusal: false, matchedPatterns: [] };
+          if (refusalCheck.isRefusal) {
+            _refusalRejectedTotal++;
+            rejectCandidate("synthesizedOutputNormalized", "refusal text on decision_ethics_tradeoff route after normalization", { matchedPatterns: refusalCheck.matchedPatterns });
+            emitSynthesisTrace({
+              sessionId,
+              normalized_output: { ...co },
+              normalization_applied: recovery.appliedSteps,
+              validation_passed: false,
+              withheld: true,
+              failures: [{ field: "decision", reasonCode: "missing_field", detail: `refusal patterns matched: ${refusalCheck.matchedPatterns.join("|")}` }],
+              withhold_blocking_validator: "ethics_route_refusal_detection.post_normalization",
+              withhold_recovery_attempted: true,
+            });
+          } else {
+            const assembled = assembleCanonicalShellFromNormalized(co);
+            return returnDelivered(assembled, "canonical_synthesized_output", "synthesis normalization recovery (Task #910) — structured field validation + ADES + refusal checks passed");
+          }
+        }
+      } catch (err) {
+        rejectCandidate("synthesizedOutputNormalized", "validation threw exception post-normalization");
+        emitSynthesisTrace({
+          sessionId,
+          normalized_output: { ...co },
+          normalization_applied: recovery.appliedSteps,
+          validation_passed: false,
+          withheld: true,
+          failures: [{ field: "decision", reasonCode: "missing_field", detail: `exception: ${err instanceof Error ? err.message : String(err)}` }],
+          withhold_blocking_validator: "post_normalization_exception",
+          withhold_recovery_attempted: true,
+        });
       }
     }
   }

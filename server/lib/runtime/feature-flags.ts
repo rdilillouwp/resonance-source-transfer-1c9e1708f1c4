@@ -50,6 +50,21 @@ export const featureFlags = {
   get adaptiveRoutingV2(): boolean {
     return flag("ADAPTIVE_ROUTING_V2", true);
   },
+  /**
+   * SYNTHESIS_NORMALIZATION_V1 — Task #910 kill switch.
+   *
+   * Gates the canonical synthesis schema + normalization layer + delivery
+   * guarantee fast-path. Default OFF.
+   *
+   * Unlike the cached flags above, this flag is read from the environment
+   * on EVERY access (non-cached). That makes the kill switch toggleable at
+   * runtime without a process restart — operators can flip
+   * `SYNTHESIS_NORMALIZATION_V1=0` and the next request observes the
+   * change immediately, neutralizing a regression without a redeploy.
+   */
+  get synthesisNormalizationV1(): boolean {
+    return readBoolEnv("SYNTHESIS_NORMALIZATION_V1", false);
+  },
 };
 
 /**
