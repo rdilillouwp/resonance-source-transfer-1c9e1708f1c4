@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import type { ModelMessage, ModelCallResult, ContentBlock } from "./openai";
+import { sharedFetchInit } from "./keepalive-transport";
 
 function toGeminiParts(content: string | ContentBlock[]) {
   if (typeof content === "string") return [{ text: content }];
@@ -36,6 +37,7 @@ export async function callGemini(
 
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${userApiKey}`;
 
+  // Task #907 — sharedFetchInit() adds keepalive: true for connection reuse.
   const response = await fetch(url, {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -44,6 +46,7 @@ export async function callGemini(
       contents,
       generationConfig: { maxOutputTokens: 8192 },
     }),
+    ...sharedFetchInit(),
   });
 
   if (!response.ok) {

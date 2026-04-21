@@ -455,6 +455,12 @@ export async function executeWithRetry(
           maxTokens: phaseMainTokenBudget,
           userApiKey: ctx.userApiKey,
           skipInspection: false,
+          // Task #907 — coalescing scope: phase + attempt so retries
+          // remain independent samples and cross-phase prompt overlap
+          // never collides on the same fingerprint.
+          phaseId: phase.id,
+          subcallType: "phase_main",
+          attempt,
         }),
         PHASE_CALL_TIMEOUT_MS,
         phase.id
@@ -513,6 +519,11 @@ export async function executeWithRetry(
             maxTokens: continuationBudget,
             userApiKey: ctx.userApiKey,
             skipInspection: true,
+            // Task #907 — phase + attempt + continuation index keep
+            // each continuation call distinct from the parent.
+            phaseId: phase.id,
+            subcallType: `phase_continuation_${continuations}`,
+            attempt,
           }),
           PHASE_CALL_TIMEOUT_MS,
           phase.id
@@ -618,6 +629,10 @@ export async function executeWithRetry(
                 maxTokens: fallbackMainBudget,
                 userApiKey: ctx.userApiKey,
                 skipInspection: false,
+                // Task #907 — failover branch is its own subcall scope.
+                phaseId: phase.id,
+                subcallType: "phase_main_failover",
+                attempt,
               }),
               PHASE_CALL_TIMEOUT_MS,
               phase.id
@@ -679,6 +694,10 @@ export async function executeWithRetry(
                   maxTokens: continuationBudget,
                   userApiKey: ctx.userApiKey,
                   skipInspection: true,
+                  // Task #907 — failover continuation gets its own subcall key.
+                  phaseId: phase.id,
+                  subcallType: `phase_continuation_failover_${continuations}`,
+                  attempt,
                 }),
                 PHASE_CALL_TIMEOUT_MS,
                 phase.id

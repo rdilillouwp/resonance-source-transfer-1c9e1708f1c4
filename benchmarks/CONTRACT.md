@@ -89,7 +89,7 @@ If a downstream task adds a new optimization, it must:
 | --- | --- |
 | `BENCH_DISABLE_PARALLEL` | Cognitive parallelism |
 | `BENCH_DISABLE_CACHING` | Result / phase output caching |
-| `BENCH_DISABLE_COALESCING` | Phase coalescing / fan-out merging |
+| `BENCH_DISABLE_COALESCING` | In-flight provider request coalescing (Task #907); identical concurrent calls share one upstream execution. Also disabled by `COALESCING_DISABLED=1` for runtime ops toggling. |
 | `BENCH_DISABLE_FAST_PATHS` | Atomic / arithmetic fast paths |
 | `BENCH_DISABLE_PACKING` | Prompt packing |
 | `BENCH_DISABLE_DYNAMIC_TOKENS` | Per-phase dynamic max-token budget (Task #902); reverts to flat 25 000 main / 16 000 continuation reservation |

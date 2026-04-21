@@ -187,6 +187,10 @@ export async function runAdversarialChallenge(
     ],
     maxTokens: 2000,
     skipInspection: true,
+    // Task #907 — adversarial probes deliberately solicit independent
+    // model samples; coalescing two concurrent probes would weaken the
+    // protocol by reusing one execution as if it were two perspectives.
+    noCoalesce: true,
   });
 
   // Task #856: aggregate provider receipts across primary + all multi-angle calls.
@@ -551,6 +555,8 @@ async function runMultiAngleAttacks(
     ],
     maxTokens: 2000,
     skipInspection: true,
+    // Task #907 — multi-angle attacks must remain independent samples.
+    noCoalesce: true,
   });
 
   let parsed: { attacks?: unknown[] };

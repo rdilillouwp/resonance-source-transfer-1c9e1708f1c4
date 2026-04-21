@@ -4,6 +4,19 @@ import { callAnthropic } from "./anthropic";
 import { callGemini } from "./gemini";
 import { inspectOutgoingPrompt } from "../prompt-inspector";
 import { withConcurrencyThrottle } from "../concurrency-throttle";
+import { computeRequestFingerprint, deriveCredentialScope } from "./request-fingerprint";
+import { coalesceInFlight, type CoalesceOutcome } from "./coalescer";
+
+// Task #907 — re-export the coalescer surface so observability consumers
+// (admin telemetry, benchmark harness) have one canonical import path.
+export {
+  getCoalescerMetrics,
+  resetCoalescerMetrics,
+  getInFlightCount,
+  type CoalescerMetrics,
+} from "./coalescer";
+export { isKeepAliveEnabled } from "./keepalive-transport";
+export { computeRequestFingerprint, type ProviderRequestFingerprint } from "./request-fingerprint";
 
 // Task #765 — per-session LLM-call counter implemented with AsyncLocalStorage so
 // concurrent sessions never contaminate each other's counts. callModel() bumps
@@ -62,6 +75,12 @@ export function getAdminIntegratedProviders(): string[] {
  * NON-NEGOTIABLE: Never hardcode a model string in a baseline sidecar call site.
  * Always call getDefaultModelForProvider() and update this table if the UI model labels change.
  */
+// User-visible default model labels per provider. NOT a parity table
+// against per-provider dispatch defaults — Task #907 instead enforces
+// safety by having `callModel` resolve `effectiveModel` exactly once
+// (using this table) and passing it EXPLICITLY into dispatch, so the
+// per-function dispatch defaults are unreachable from `callModel` and
+// cannot diverge from the fingerprint. See `dispatchProviderCall`.
 export const PROVIDER_DEFAULT_MODELS: Record<ProviderName, string> = {
   openai: "gpt-4o",
   anthropic: "claude-3-5-sonnet-latest",
@@ -79,10 +98,64 @@ export interface ProviderCallOptions {
   maxTokens?: number;
   userApiKey?: string;
   skipInspection?: boolean;
+  /**
+   * Task #907 — optional phase / subcall context narrows the coalescing
+   * fingerprint so two calls from different phases never collide even if
+   * their prompt content happens to align. Omit when the call is a
+   * one-off helper (e.g. baseline sidecar) — then prompt content alone
+   * scopes the fingerprint.
+   */
+  phaseId?: string;
+  subcallType?: string;
+  /**
+   * Task #907 — explicit attempt index for retry paths. Identical
+   * prompts on consecutive attempts must remain independent samples;
+   * the retry-manager threads its loop counter through here. Defaults
+   * to 0 for one-off callers.
+   */
+  attempt?: number;
+  /**
+   * Task #907 — opt-out of in-flight coalescing for this call site. Used
+   * by call sites where a per-attempt independent execution is part of
+   * the protocol identity (e.g. adversarial-challenge probes that must
+   * each be a fresh sample). Default false — coalescing is the safe
+   * choice for everything else.
+   */
+  noCoalesce?: boolean;
+}
+
+// Task #907 — `effectiveModel` is the single source of truth: callers may
+// pass `model: undefined`, but exactly one resolution happens (in
+// `callModel`) and that resolved value is what BOTH the fingerprint and
+// the dispatch layer see. Provider modules must always receive an
+// explicit model string here so their per-function string defaults can
+// never silently substitute a different model than the fingerprint
+// recorded.
+async function dispatchProviderCall(
+  options: ProviderCallOptions,
+  effectiveModel: string,
+): Promise<ModelCallResult> {
+  const { provider, messages, maxTokens, userApiKey } = options;
+  switch (provider) {
+    case "openai":
+      return callOpenAI(messages, effectiveModel, maxTokens);
+    case "anthropic": {
+      const apiKey = resolveServerApiKey(provider) ?? userApiKey;
+      if (!apiKey) throw new Error("Anthropic is not available: no server API key is configured and no user API key was provided.");
+      return callAnthropic(messages, apiKey, effectiveModel);
+    }
+    case "gemini": {
+      const apiKey = resolveServerApiKey(provider) ?? userApiKey;
+      if (!apiKey) throw new Error("Gemini is not available: no server API key is configured and no user API key was provided.");
+      return callGemini(messages, apiKey, effectiveModel);
+    }
+    default:
+      throw new Error(`Provider not configured: ${provider}`);
+  }
 }
 
 export async function callModel(options: ProviderCallOptions): Promise<ModelCallResult> {
-  const { provider, messages, model, maxTokens, userApiKey, skipInspection } = options;
+  const { provider, messages, model, maxTokens, userApiKey, skipInspection, phaseId, subcallType, attempt, noCoalesce } = options;
 
   if (!skipInspection) {
     inspectOutgoingPrompt(messages);
@@ -91,24 +164,49 @@ export async function callModel(options: ProviderCallOptions): Promise<ModelCall
   _globalLlmCallCount++;
   const ctx = llmCounterStore.getStore();
   if (ctx) ctx.count++;
-  return withConcurrencyThrottle(async () => {
-    switch (provider) {
-      case "openai":
-        return callOpenAI(messages, model, maxTokens);
-      case "anthropic": {
-        const apiKey = resolveServerApiKey(provider) ?? userApiKey;
-        if (!apiKey) throw new Error("Anthropic is not available: no server API key is configured and no user API key was provided.");
-        return callAnthropic(messages, apiKey, model);
-      }
-      case "gemini": {
-        const apiKey = resolveServerApiKey(provider) ?? userApiKey;
-        if (!apiKey) throw new Error("Gemini is not available: no server API key is configured and no user API key was provided.");
-        return callGemini(messages, apiKey, model);
-      }
-      default:
-        throw new Error(`Provider not configured: ${provider}`);
-    }
-  });
+
+  // Task #907 — wrap the actual upstream dispatch with the in-flight
+  // coalescer. The coalescer is a pure execution optimization: it never
+  // alters semantics, and on settle the originator's outcome (success
+  // OR failure) is propagated identically to every waiter.
+  //
+  // SECURITY: the fingerprint is derived from the *effective* credential
+  // identity (server key vs. specific BYOK material). Two BYOK callers
+  // with byte-identical prompts but different end-user keys will get
+  // different fingerprints and therefore distinct upstream executions —
+  // preventing any cross-tenant request collapse. Credential material
+  // is hashed (sha256), never stored or logged in raw form.
+  const effectiveServerKey = resolveServerApiKey(provider);
+  const credentialScope = deriveCredentialScope(
+    provider,
+    effectiveServerKey ?? userApiKey,
+  );
+  // Single-source-of-truth model resolution — used by BOTH the
+  // fingerprint and the dispatcher so they cannot disagree.
+  const effectiveModel = model ?? getDefaultModelForProvider(provider);
+  const fingerprint = noCoalesce
+    ? null
+    : computeRequestFingerprint({
+        provider,
+        model: effectiveModel,
+        maxTokens,
+        messages,
+        phaseId,
+        subcallType,
+        credentialScope,
+        attempt,
+      });
+
+  // Coalesce BEFORE the throttle so that:
+  //  - waiters do not consume a concurrency slot (only the originator does),
+  //  - duplicates that arrive while the originator is queued still find the
+  //    in-flight entry and join it, maximizing dedupe under back-pressure.
+  // The throttle still bounds the number of *distinct* upstream calls.
+  const outcome: CoalesceOutcome = await coalesceInFlight(
+    fingerprint,
+    () => withConcurrencyThrottle(() => dispatchProviderCall(options, effectiveModel)),
+  );
+  return outcome.result;
 }
 
 export type ProviderStatus = "ACTIVE" | "BYOK" | "UNAVAILABLE";

@@ -1,4 +1,5 @@
 import type { ModelMessage, ModelCallResult, ContentBlock } from "./openai";
+import { sharedFetchInit } from "./keepalive-transport";
 
 function toAnthropicContent(content: string | ContentBlock[]) {
   if (typeof content === "string") return content;
@@ -36,6 +37,8 @@ export async function callAnthropic(
     throw new Error("Anthropic requires at least one non-system message");
   }
 
+  // Task #907 — sharedFetchInit() adds keepalive: true so the underlying
+  // undici dispatcher reuses the connection for subsequent calls.
   const response = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
     headers: {
@@ -49,6 +52,7 @@ export async function callAnthropic(
       ...(system ? { system } : {}),
       messages: anthropicMessages,
     }),
+    ...sharedFetchInit(),
   });
 
   if (!response.ok) {

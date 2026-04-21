@@ -85,8 +85,11 @@ describe("benchmark kill-switch wiring contract", () => {
   // This contract test enforces that coupling so the wiring rule documented
   // in `feature-flags.ts` (point 2) cannot silently regress.
   describe("pending kill-switch wiring (Task #919)", () => {
+    // Task #907 — BENCH_DISABLE_COALESCING is now wired (see
+    // server/lib/runtime/providers/coalescer.ts) so it has been removed
+    // from the pending set. The remaining entries stay until their
+    // optimizations land.
     const PENDING: ReadonlyArray<{ env: string; getter: string }> = [
-      { env: "BENCH_DISABLE_COALESCING", getter: "coalescingDisabled" },
       { env: "BENCH_DISABLE_FAST_PATHS", getter: "fastPathsDisabled" },
       { env: "BENCH_DISABLE_PACKING", getter: "packingDisabled" },
     ];
