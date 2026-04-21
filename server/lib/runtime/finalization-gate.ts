@@ -651,9 +651,16 @@ export async function computeFinalizationGate(sessionId: number): Promise<Finali
       // EARLY RETURN: Return degraded/withheld result immediately.
       // This prevents subsequent in-function reasoning from using pre-overwrite finalOutputText
       // or pre-overwrite output-presence booleans, eliminating contradictory-state risk.
+      // Canonical mapping: finalStatus='degraded' + outputStatus='withheld' maps via
+      // terminalStateFromFinalStatus's special rule to DEGRADED_DECISION with
+      // publicationState='withheld' — matching the artifact actually delivered
+      // (the withhold message). Stamping outputStatus='degraded' here would
+      // produce an advisory/provisional public state that contradicts the
+      // delivered withhold artifact and would (correctly) be rejected by the
+      // strict validator, converging the run to HARDLOCK.
       const withheldResult: FinalizationResult = {
         finalStatus: "degraded",
-        outputStatus: "degraded",
+        outputStatus: "withheld",
         failureReason: deliveryGateFailReason,
         details: {
           completedPhases,
