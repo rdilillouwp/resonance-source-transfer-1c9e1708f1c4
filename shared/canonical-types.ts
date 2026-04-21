@@ -199,8 +199,65 @@ export interface PublicResponse {
   whyImLeaningThisWay?: string[];
   whatWeakensThisAnswer?: string[];
   whatYouMayBeGettingWrong?: string[];
+  /**
+   * Task #964: Optional "Internal Disagreement" block. Surfaces only when
+   * material disagreement exists between two viable conclusions. Renders
+   * between `whatYouMayBeGettingWrong` and `whatWouldChangeThisAnswer`.
+   */
+  disagreement?: DisagreementRecord;
   whatWouldChangeThisAnswer?: string[];
   whatINeedFromYouNext?: string[];
+}
+
+// ---------------------------------------------------------------------------
+// Disagreement registry contract (task #964)
+//
+// The detector emits a DisagreementRecord ONLY when:
+//   - two viable candidate conclusions exist with materially different
+//     decisions (different actions / different recommendations),
+//   - both paths pass validation,
+//   - the confidence gap is below the dominance threshold,
+//   - no decisive-factor dominance has already collapsed the decision.
+//
+// The resolution must name the decisive factor in plain decision-consequence
+// language. Vague phrasings ("stronger", "more compelling", "better overall",
+// "just feels right") are rejected — when the resolution can't be clearly
+// explained, the entire block is suppressed and the response downgrades via
+// the honest-failure path.
+// ---------------------------------------------------------------------------
+
+export type DisagreementDecisiveFactor =
+  | "risk"
+  | "timing"
+  | "reversibility"
+  | "cost"
+  | "evidence";
+
+export interface DisagreementCandidate {
+  /** One-sentence statement of the action this path recommends. */
+  decision: string;
+  /** Short, public-safe rationale for this path. */
+  reasoning: string;
+  /** 0..1 — the path's own confidence in itself. */
+  confidence: number;
+  /** Whether this candidate cleared validation. Both must be true to surface. */
+  passesValidation: boolean;
+  /** Optional: factor that decisively favors this path, if known. */
+  decisiveFactor?: DisagreementDecisiveFactor | null;
+}
+
+export interface DisagreementRecord {
+  /** First viable path. */
+  pathA: { decision: string; reasoning: string };
+  /** Second viable path (materially different decision). */
+  pathB: { decision: string; reasoning: string };
+  /**
+   * Plain decision-consequence explanation of which path was chosen and
+   * why — must name the decisive factor (risk / timing / reversibility /
+   * cost / evidence). Vague language is rejected by the detector.
+   */
+  resolution: string;
+  decisiveFactor: DisagreementDecisiveFactor;
 }
 
 // ---------------------------------------------------------------------------
@@ -242,6 +299,12 @@ export interface InternalAssessment {
   rejectedAlternatives?: string[];
   /** "Why other paths collapse: …" → whatYouMayBeGettingWrong (only when paths actually collapse). */
   inevitabilityNotes?: string[];
+  /**
+   * Task #964: Top two viable candidate conclusions preserved before the
+   * single-conclusion collapse. The disagreement detector inspects this
+   * field; absence ≡ no candidates ≡ no disagreement block.
+   */
+  topTwoCandidates?: DisagreementCandidate[];
 }
 
 // ---------------------------------------------------------------------------

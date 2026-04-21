@@ -123,6 +123,8 @@ describe("Contract: PublicResponseCard renders no internal labels", () => {
       BLOCK_TITLES.why,
       BLOCK_TITLES.weakens,
       CHALLENGE_BLOCK_LABEL_DEFAULT,
+      // disagreement block sits between challenge and change — only renders
+      // when the optional `disagreement` field is present (task #964).
       BLOCK_TITLES.change,
       BLOCK_TITLES.next,
     ].map((s) => s.replace(/'/g, "&#x27;"));
@@ -174,6 +176,34 @@ describe("Contract: PublicResponseCard renders no internal labels", () => {
     const posture = html.indexOf(BLOCK_TITLES.posture);
     expect(banner).toBeGreaterThanOrEqual(0);
     expect(posture).toBeGreaterThan(banner);
+  });
+
+  it("disagreement block (task #964) renders between challenge and change blocks", () => {
+    const fixture = PUBLIC_RESPONSE_FIXTURES.find((f) => f.id === "edge-disagreement")!;
+    const html = render(fixture.response);
+    const ordered = [
+      `${BLOCK_TITLES.posture}:`,
+      BLOCK_TITLES.weakens,
+      BLOCK_TITLES.disagreement,
+      BLOCK_TITLES.change,
+    ].map((s) => s.replace(/'/g, "&#x27;"));
+    let cursor = 0;
+    for (const heading of ordered) {
+      const idx = html.indexOf(heading, cursor);
+      expect(idx, `expected "${heading}" after pos ${cursor}`).toBeGreaterThanOrEqual(0);
+      cursor = idx + heading.length;
+    }
+    // Both paths and the resolution must be in the rendered DOM.
+    expect(html).toContain("Path A");
+    expect(html).toContain("Path B");
+    expect(html).toContain("Resolution");
+    assertCleanHtml(html, "disagreement-fixture");
+  });
+
+  it("disagreement block is OMITTED when the field is absent (rare-signal rule)", () => {
+    const fixture = PUBLIC_RESPONSE_FIXTURES.find((f) => f.id === "qualified-business")!;
+    const html = render(fixture.response);
+    expect(html).not.toContain(BLOCK_TITLES.disagreement);
   });
 
   it("challenge block uses the configured label", () => {

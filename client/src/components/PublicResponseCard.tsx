@@ -2,7 +2,7 @@ import * as React from "react";
 import type { PublicResponse, ConfidencePosture } from "@shared/canonical-types";
 import type { ArtifactDocument } from "@shared/artifact-contract";
 import { ArtifactView } from "@/components/artifact/ArtifactView";
-import { CheckCircle2, AlertTriangle, HelpCircle, Lightbulb, Compass, ListChecks, MessagesSquare, Sparkles } from "lucide-react";
+import { CheckCircle2, AlertTriangle, HelpCircle, Lightbulb, Compass, ListChecks, MessagesSquare, Sparkles, GitFork } from "lucide-react";
 
 /**
  * PublicResponseCard (task #775)
@@ -37,6 +37,7 @@ export const BLOCK_TITLES = {
   why: "Why I'm leaning this way",
   weakens: "What weakens this answer",
   challenge: CHALLENGE_BLOCK_LABEL_DEFAULT,
+  disagreement: "Internal disagreement",
   change: "What would change this answer",
   next: "What I need from you next",
 } as const;
@@ -268,6 +269,60 @@ function ChallengeBlock({ items, label }: { items: string[]; label: string }) {
   );
 }
 
+function DisagreementBlock({ record }: { record: NonNullable<PublicResponse["disagreement"]> }) {
+  const borderColor = "rgba(244,114,182,0.3)";
+  const accent = "rgba(249,168,212,0.95)";
+  return (
+    <section
+      className="rounded-xl overflow-hidden"
+      style={{
+        background: "rgba(244,114,182,0.05)",
+        border: `1px solid ${borderColor}`,
+      }}
+      data-testid="block-disagreement"
+    >
+      <header
+        className="px-4 py-2.5 flex items-center gap-2"
+        style={{
+          borderBottom: `1px solid ${borderColor}`,
+          background: "rgba(244,114,182,0.04)",
+        }}
+      >
+        <GitFork className="w-3.5 h-3.5" style={{ color: accent }} aria-hidden="true" />
+        <h3
+          className="font-orbitron text-xs tracking-[0.18em] uppercase"
+          style={{ color: accent }}
+          data-testid="block-disagreement-title"
+        >
+          {BLOCK_TITLES.disagreement}
+        </h3>
+      </header>
+      <div className="p-4 text-sm leading-relaxed space-y-3" style={{ color: "rgba(253,232,243,0.95)" }}>
+        <div data-testid="disagreement-path-a">
+          <div className="font-semibold mb-1" style={{ color: accent }}>
+            Path A:
+          </div>
+          <div className="whitespace-pre-wrap">{record.pathA.decision}</div>
+          <div className="mt-1 opacity-80 whitespace-pre-wrap">{record.pathA.reasoning}</div>
+        </div>
+        <div data-testid="disagreement-path-b">
+          <div className="font-semibold mb-1" style={{ color: accent }}>
+            Path B:
+          </div>
+          <div className="whitespace-pre-wrap">{record.pathB.decision}</div>
+          <div className="mt-1 opacity-80 whitespace-pre-wrap">{record.pathB.reasoning}</div>
+        </div>
+        <div data-testid="disagreement-resolution">
+          <div className="font-semibold mb-1" style={{ color: accent }}>
+            Resolution ({record.decisiveFactor}):
+          </div>
+          <div className="whitespace-pre-wrap">{record.resolution}</div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
 function HeldBackBanner({ reason }: { reason?: string }) {
   return (
     <section
@@ -363,6 +418,12 @@ export function PublicResponseCard({
       {/* 5. What you may be getting wrong (challenge block) */}
       {nonEmptyList(response.whatYouMayBeGettingWrong) && (
         <ChallengeBlock items={response.whatYouMayBeGettingWrong} label={challengeLabel} />
+      )}
+
+      {/* 5b. Internal disagreement (task #964) — rare; surfaces only when
+          two viable conclusions remained materially in tension. */}
+      {response.disagreement && (
+        <DisagreementBlock record={response.disagreement} />
       )}
 
       {/* 6. What would change this answer — emphasized in failure mode. */}

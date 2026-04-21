@@ -30,6 +30,7 @@ import {
   containsNakedEstimate,
   type FilterReport,
 } from "./banned-language-filter";
+import { detectMaterialDisagreement } from "./disagreement-detector";
 
 export type ResponseMode = "honest_failure" | "qualified" | "strong";
 
@@ -163,6 +164,7 @@ export function applyContentFilters(
 export function assemblePublicResponse(
   assessment: InternalAssessment,
   synthesizedAnswer: string | null,
+  options?: { disagreementResolution?: { resolution?: string | null; decisiveFactor?: import("@shared/canonical-types").DisagreementDecisiveFactor | null } },
 ): PublicResponse | null {
   if (!featureFlags.publicResponseV2) return null;
   const mode = selectResponseMode(assessment);
@@ -172,6 +174,7 @@ export function assemblePublicResponse(
   // Defensive: ensure posture matches mode regardless of generator output.
   draft.confidencePosture = MODE_TO_POSTURE[mode];
   const { response } = applyContentFilters(draft);
+  attachDisagreementIfWarranted(response, assessment, options?.disagreementResolution);
   return response;
 }
 
@@ -183,13 +186,43 @@ export function assemblePublicResponse(
 export function assemblePublicResponseUnflagged(
   assessment: InternalAssessment,
   synthesizedAnswer: string | null,
+  options?: { disagreementResolution?: { resolution?: string | null; decisiveFactor?: import("@shared/canonical-types").DisagreementDecisiveFactor | null } },
 ): PublicResponse {
   const mode = selectResponseMode(assessment);
   const generator = generators.get(mode)!;
   const draft = generator.generate(assessment, synthesizedAnswer);
   draft.confidencePosture = MODE_TO_POSTURE[mode];
   const { response } = applyContentFilters(draft);
+  attachDisagreementIfWarranted(response, assessment, options?.disagreementResolution);
   return response;
+}
+
+/**
+ * Task #964: Run the disagreement detector against the assessment's preserved
+ * top-two candidates and attach the resulting block to the response when the
+ * detector returns a sanitized record. The block is suppressed silently in
+ * every other case (rare-signal rule). Disagreement attachment alone never
+ * downgrades publication tier — the assembler's existing collapse rule is
+ * what handles unpublishable answers.
+ */
+function attachDisagreementIfWarranted(
+  response: PublicResponse,
+  assessment: InternalAssessment,
+  resolutionInput?: { resolution?: string | null; decisiveFactor?: import("@shared/canonical-types").DisagreementDecisiveFactor | null },
+): void {
+  // Only consider disagreement when an answer is actually being published.
+  if (!response.answer || response.answer.trim().length === 0) return;
+  const candidates = assessment.topTwoCandidates;
+  if (!candidates || candidates.length === 0) return;
+  const detection = detectMaterialDisagreement({
+    candidates,
+    finalAnswer: response.answer,
+    resolution: resolutionInput?.resolution ?? null,
+    decisiveFactor: resolutionInput?.decisiveFactor ?? null,
+  });
+  if (detection.record) {
+    response.disagreement = detection.record;
+  }
 }
 
 export type { PublicResponse, ConfidencePosture, InternalAssessment };

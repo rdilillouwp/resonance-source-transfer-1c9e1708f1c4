@@ -231,6 +231,89 @@ describe("assemblePublicResponse — feature flag gating", () => {
   });
 });
 
+describe("assembler — disagreement attachment (task #964)", () => {
+  const candidates = [
+    {
+      decision: "Renegotiate scope within three days.",
+      reasoning: "Preserves optionality; failure mode is bounded.",
+      confidence: 0.62,
+      passesValidation: true,
+    },
+    {
+      decision: "Walk away from the engagement now.",
+      reasoning: "Frees the team to pursue replacement revenue.",
+      confidence: 0.55,
+      passesValidation: true,
+    },
+  ];
+  const resolution =
+    "Choose Path A because reversibility favors it: Path B cannot be undone once the client is told. Reversibility is the decisive factor.";
+
+  test("attaches a sanitized disagreement record when criteria are met", () => {
+    const r = assemblePublicResponseUnflagged(
+      baseAssessment({ answerability: "qualified", topTwoCandidates: candidates }),
+      "Renegotiate scope within three days, then revisit if the client refuses.",
+      { disagreementResolution: { resolution, decisiveFactor: "reversibility" } },
+    );
+    expect(r.disagreement).toBeDefined();
+    expect(r.disagreement!.decisiveFactor).toBe("reversibility");
+    expect(r.disagreement!.pathA.decision).toMatch(/Renegotiate/);
+  });
+
+  test("does NOT attach when no candidates are present (rare-signal rule)", () => {
+    const r = assemblePublicResponseUnflagged(
+      baseAssessment({ answerability: "qualified" }),
+      "Renegotiate scope within three days, then revisit.",
+    );
+    expect(r.disagreement).toBeUndefined();
+  });
+
+  test("does NOT attach when the answer was suppressed (collapsed to honest_failure)", () => {
+    const r = assemblePublicResponseUnflagged(
+      baseAssessment({ answerability: "low", topTwoCandidates: candidates }),
+      "anything",
+      { disagreementResolution: { resolution, decisiveFactor: "reversibility" } },
+    );
+    // honest_failure has no answer — disagreement must not surface.
+    expect(r.answer).toBeUndefined();
+    expect(r.disagreement).toBeUndefined();
+  });
+
+  test("suppresses the block (no partial render) when sanitization would strip content", () => {
+    const r = assemblePublicResponseUnflagged(
+      baseAssessment({
+        answerability: "qualified",
+        topTwoCandidates: [
+          { ...candidates[0], reasoning: "Performance is guaranteed for reversibility on this path." },
+          candidates[1],
+        ],
+      }),
+      "Renegotiate scope within three days.",
+      { disagreementResolution: { resolution, decisiveFactor: "reversibility" } },
+    );
+    expect(r.disagreement).toBeUndefined();
+  });
+
+  test("suppresses the block when the resolution is vague", () => {
+    const r = assemblePublicResponseUnflagged(
+      baseAssessment({ answerability: "qualified", topTwoCandidates: candidates }),
+      "Renegotiate scope within three days.",
+      { disagreementResolution: { resolution: "Path A is stronger and feels right.", decisiveFactor: "reversibility" } },
+    );
+    expect(r.disagreement).toBeUndefined();
+  });
+
+  test("attaching disagreement does not downgrade publication tier", () => {
+    const r = assemblePublicResponseUnflagged(
+      baseAssessment({ answerability: "strong", topTwoCandidates: candidates }),
+      "Renegotiate scope within three days, then revisit if the client refuses.",
+      { disagreementResolution: { resolution, decisiveFactor: "reversibility" } },
+    );
+    expect(r.confidencePosture).toBe("strongly_supported");
+    expect(r.disagreement).toBeDefined();
+  });
+});
+
 describe("assembler — banned language regression test", () => {
   test("response containing a naked percentage is filtered", () => {
     const r = assemblePublicResponseUnflagged(

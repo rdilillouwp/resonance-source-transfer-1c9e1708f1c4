@@ -18,7 +18,8 @@ export interface PublicResponseFixture {
     | "band:low"
     | "edge:missing"
     | "edge:long"
-    | "edge:many-challenges";
+    | "edge:many-challenges"
+    | "edge:disagreement";
   description: string;
   response: PublicResponse;
 }
@@ -133,6 +134,48 @@ export const PUBLIC_RESPONSE_FIXTURES: PublicResponseFixture[] = [
         "Stabilization compounds: the forecast you produce in week one is the input to every week-two decision.",
       ],
       whatINeedFromYouNext: ["The cash number."],
+    },
+  },
+  {
+    id: "edge-disagreement",
+    title: "Edge: internal disagreement surfaced",
+    category: "edge:disagreement",
+    description:
+      "Two viable conclusions remained materially in tension; the internal-disagreement block surfaces with a clear decisive factor.",
+    response: {
+      answer:
+        "Negotiate first; walking is the wrong default. Open a three-day window to renegotiate scope before declaring the engagement over.",
+      confidencePosture: "useful_but_conditional",
+      confidenceReason:
+        "Both paths cleared validation. The renegotiate path wins on reversibility — it preserves the option to walk if the conversation goes nowhere.",
+      whyImLeaningThisWay: [
+        "Three days is short enough to bound the cost of trying.",
+        "An attempted renegotiation creates the paper trail you'll want either way.",
+      ],
+      whatWeakensThisAnswer: [
+        "If the relationship is already past repair, the three days are wasted runway.",
+      ],
+      disagreement: {
+        pathA: {
+          decision: "Renegotiate scope and price within three days.",
+          reasoning:
+            "Preserves the relationship and keeps the walk-away option open. Cheap to attempt; small downside if it fails.",
+        },
+        pathB: {
+          decision: "Walk away from the engagement now.",
+          reasoning:
+            "Removes the distraction and frees the team to chase replacement revenue immediately.",
+        },
+        resolution:
+          "Choose Path A because it is the more reversible move: a three-day renegotiation window can still collapse into Path B, but Path B cannot be unwalked once the client is told. The decisive factor is reversibility.",
+        decisiveFactor: "reversibility",
+      },
+      whatWouldChangeThisAnswer: [
+        "Evidence the client is already in conversation with a competitor would flip the call to Path B.",
+      ],
+      whatINeedFromYouNext: [
+        "Whether the client has already signaled an alternative supplier.",
+      ],
     },
   },
   {

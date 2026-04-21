@@ -24,7 +24,11 @@ import { storage } from "../../../storage";
 import { featureFlags } from "../feature-flags";
 import { buildInternalAssessment } from "./assessment-orchestrator";
 import { assemblePublicResponse } from "./public-response-assembler";
-import type { PublicResponse } from "@shared/canonical-types";
+import type {
+  PublicResponse,
+  DisagreementCandidate,
+  DisagreementDecisiveFactor,
+} from "@shared/canonical-types";
 
 export async function buildPublicResponseForSession(
   sessionId: number,
@@ -151,5 +155,51 @@ export async function buildPublicResponseForSession(
     },
   });
 
-  return assemblePublicResponse(assessment, synthesized);
+  // Task #964: surface preserved top-two candidates + their resolution from
+  // adaptive intelligence so the assembler can run the disagreement detector.
+  const topTwoCandidates = readTopTwoCandidates(ai);
+  if (topTwoCandidates) assessment.topTwoCandidates = topTwoCandidates;
+  const disagreementResolution = readDisagreementResolution(ai);
+
+  return assemblePublicResponse(assessment, synthesized, { disagreementResolution });
+}
+
+function readTopTwoCandidates(
+  ai: Record<string, unknown>,
+): DisagreementCandidate[] | null {
+  const raw = ai.topTwoCandidates;
+  if (!Array.isArray(raw) || raw.length === 0) return null;
+  const out: DisagreementCandidate[] = [];
+  for (const c of raw) {
+    if (!c || typeof c !== "object") continue;
+    const o = c as Record<string, unknown>;
+    const decision = typeof o.decision === "string" ? o.decision : null;
+    const reasoning = typeof o.reasoning === "string" ? o.reasoning : null;
+    const confidence = typeof o.confidence === "number" ? o.confidence : null;
+    if (!decision || !reasoning || confidence === null) continue;
+    out.push({
+      decision,
+      reasoning,
+      confidence,
+      passesValidation: o.passesValidation === true,
+      decisiveFactor: isDecisiveFactor(o.decisiveFactor) ? o.decisiveFactor : null,
+    });
+  }
+  return out.length > 0 ? out : null;
+}
+
+function readDisagreementResolution(
+  ai: Record<string, unknown>,
+): { resolution?: string | null; decisiveFactor?: DisagreementDecisiveFactor | null } | undefined {
+  const raw = ai.disagreementResolution;
+  if (!raw || typeof raw !== "object") return undefined;
+  const o = raw as Record<string, unknown>;
+  return {
+    resolution: typeof o.resolution === "string" ? o.resolution : null,
+    decisiveFactor: isDecisiveFactor(o.decisiveFactor) ? o.decisiveFactor : null,
+  };
+}
+
+function isDecisiveFactor(v: unknown): v is DisagreementDecisiveFactor {
+  return v === "risk" || v === "timing" || v === "reversibility" || v === "cost" || v === "evidence";
 }
