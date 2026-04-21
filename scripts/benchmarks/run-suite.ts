@@ -14,6 +14,12 @@
 //     [--base-url http://localhost:5000] \
 //     [--scaffold]              # write structurally-valid placeholders only
 //     [--invite-code <CODE>]    # invite code for HTTP session creation
+//     [--only id1,id2,...]      # only run the listed fixture ids; other
+//                               # fixtures' existing run files are preserved
+//                               # so the aggregate stays complete
+//     [--skip-captured]         # reuse any per-run file whose
+//                               # capture_status is already "captured"
+//                               # (re-runs only scaffold/failed records)
 //
 // Environment kill switches (per task §6 — disabled by default; downstream
 // optimization tasks turn these on for A/B verification):
@@ -54,6 +60,8 @@ interface CliArgs {
   baseUrl: string;
   scaffold: boolean;
   inviteCode?: string;
+  onlyIds?: Set<string>;
+  skipCaptured: boolean;
 }
 
 function parseArgs(argv: string[]): CliArgs {
@@ -62,6 +70,7 @@ function parseArgs(argv: string[]): CliArgs {
     outputDir: "benchmarks/baseline",
     baseUrl: "http://localhost:5000",
     scaffold: false,
+    skipCaptured: false,
   };
   for (let i = 2; i < argv.length; i++) {
     const a = argv[i];
@@ -70,6 +79,10 @@ function parseArgs(argv: string[]): CliArgs {
     else if (a === "--base-url") args.baseUrl = argv[++i];
     else if (a === "--scaffold") args.scaffold = true;
     else if (a === "--invite-code") args.inviteCode = argv[++i];
+    else if (a === "--only") {
+      args.onlyIds = new Set(argv[++i].split(",").map((s) => s.trim()).filter(Boolean));
+    }
+    else if (a === "--skip-captured") args.skipCaptured = true;
     else if (a === "--help" || a === "-h") {
       console.log("See file header for usage.");
       process.exit(0);
@@ -187,43 +200,120 @@ async function runFixtureLive(
 
   const startMs = Date.now();
 
-  const tokenRes = await httpJson(args.baseUrl, "POST", "/api/redeem-invite", {
-    code: inviteCode,
-  });
+  // Bootstrap a CSRF token: every non-safe /api request requires the
+  // resonance_csrf cookie value to be echoed in the x-csrf-token header.
+  const bootstrap = await httpJson(args.baseUrl, "GET", "/api/health");
+  const csrfToken = extractCookie(bootstrap.setCookie, "resonance_csrf");
+  if (!csrfToken) {
+    throw new Error("Failed to bootstrap CSRF cookie from /api/health");
+  }
+  const csrfHeaders = {
+    "x-csrf-token": csrfToken,
+    Cookie: `resonance_csrf=${csrfToken}`,
+  };
+
+  const tokenRes = await httpJson(
+    args.baseUrl,
+    "POST",
+    "/api/public/invite/redeem",
+    { code: inviteCode, termsAccepted: true },
+    csrfHeaders,
+  );
   const token: string | undefined = tokenRes.body?.token;
-  if (!token) throw new Error(`Failed to redeem invite code: ${JSON.stringify(tokenRes.body)}`);
+  if (!token) throw new Error(`Failed to redeem invite code (status ${tokenRes.status}): ${JSON.stringify(tokenRes.body)}`);
 
   const createRes = await httpJson(
     args.baseUrl,
     "POST",
-    "/api/sessions",
+    "/api/public/run",
     {
       input: prompt,
-      analysisType: fixture.mode === "Analyze" ? "analyze" : "express",
-      routeProfile: fixture.route,
+      executionMode: fixture.mode === "Analyze" ? "analyze" : "express",
     },
-    { Authorization: `Bearer ${token}` },
+    {
+      ...csrfHeaders,
+      "x-session-token": token,
+      Cookie: `resonance_csrf=${csrfToken}; resonance_session=${token}`,
+    },
   );
-  const sessionId: number | undefined = createRes.body?.session?.id ?? createRes.body?.id;
-  if (!sessionId) throw new Error(`Failed to create session: ${JSON.stringify(createRes.body)}`);
+  const sessionId: number | undefined =
+    createRes.body?.sessionId ?? createRes.body?.session?.id ?? createRes.body?.id;
+  if (!sessionId) throw new Error(`Failed to create session (status ${createRes.status}): ${JSON.stringify(createRes.body)}`);
 
-  // Poll until terminal.
-  const TERMINAL = new Set(["completed", "failed", "hardlocked", "hardlocked_reviewable", "knowledge_gap"]);
+  // Poll until terminal. The public auto-run-status endpoint exposes the
+  // session's status without requiring admin auth — same data path used by
+  // the runtime UI.
+  const TERMINAL = new Set(["completed", "completed_with_errors", "failed", "hardlocked", "hardlocked_reviewable", "knowledge_gap", "cancelled"]);
   const POLL_DEADLINE_MS = startMs + 15 * 60 * 1000;
-  let sessionBody: any = null;
+  const pollHeaders = {
+    "x-session-token": token,
+    Cookie: `resonance_csrf=${csrfToken}; resonance_session=${token}`,
+  };
+  let lastStatus: string | undefined;
   while (Date.now() < POLL_DEADLINE_MS) {
     await sleep(2000);
-    const statusRes = await httpJson(args.baseUrl, "GET", `/api/sessions/${sessionId}`, undefined, {
-      Authorization: `Bearer ${token}`,
-    });
-    sessionBody = statusRes.body;
-    const status: string | undefined = sessionBody?.status;
-    if (status && TERMINAL.has(status)) break;
+    const statusRes = await httpJson(
+      args.baseUrl,
+      "GET",
+      `/api/public/sessions/${sessionId}/auto-run-status`,
+      undefined,
+      pollHeaders,
+    );
+    lastStatus = statusRes.body?.status;
+    if (lastStatus && TERMINAL.has(lastStatus)) break;
   }
-  if (!sessionBody) throw new Error(`Session ${sessionId} never returned a body before deadline`);
+  if (!lastStatus) throw new Error(`Session ${sessionId} never returned a status before deadline`);
+
+  // Pull the per-phase execution detail (also a public, owner-scoped endpoint).
+  // The endpoint returns { phaseOutputs: [...] } where each entry exposes
+  // phaseId plus optional timing fields. Status >= 400 is non-fatal — phase
+  // timing is diagnostic, not gating, but we surface a warning so the run
+  // record's empty phase_timings is traceable.
+  const phasesRes = await httpJson(
+    args.baseUrl,
+    "GET",
+    `/api/public/sessions/${sessionId}/phases`,
+    undefined,
+    pollHeaders,
+  );
+  let phaseExecs: any[] = [];
+  if (phasesRes.status >= 400) {
+    console.warn(`[bench] /phases returned ${phasesRes.status} for session ${sessionId} — phase_timings will be empty`);
+  } else {
+    const body: any = phasesRes.body;
+    phaseExecs = Array.isArray(body?.phaseOutputs)
+      ? body.phaseOutputs
+      : Array.isArray(body?.phases)
+        ? body.phases
+        : Array.isArray(body)
+          ? body
+          : [];
+  }
+
+  // The output bundle endpoint returns the synthesized output + final status —
+  // everything the canonical-final-report extractor needs. A non-2xx response
+  // here means we cannot extract canonical fields, so log and continue with an
+  // empty body (record will reflect that via the canonical extractor).
+  const bundleRes = await httpJson(
+    args.baseUrl,
+    "GET",
+    `/api/sessions/${sessionId}/output-bundle`,
+    undefined,
+    pollHeaders,
+  );
+  if (bundleRes.status >= 400) {
+    console.warn(`[bench] /output-bundle returned ${bundleRes.status} for session ${sessionId} — canonical fields may be empty`);
+  }
+  const sessionBody: any = {
+    status: lastStatus,
+    phaseExecutions: phaseExecs,
+    synthesizedOutput: bundleRes.body?.synthesizedOutput ?? bundleRes.body?.output ?? "",
+    finalStatus: bundleRes.body?.finalStatus ?? bundleRes.body?.status ?? lastStatus,
+    deliveryTier: bundleRes.body?.deliveryTier ?? null,
+    objectiveScores: bundleRes.body?.objectiveScores ?? null,
+  };
 
   const total_duration_ms = Date.now() - startMs;
-  const phaseExecs: any[] = sessionBody?.phaseExecutions ?? [];
   const phase_timings: PhaseTimingRecord[] = phaseExecs.map((p: any) => ({
     phase_id: String(p.phaseId ?? "unknown"),
     cognitive_duration_ms: numOrNull(p.cognitiveDurationMs ?? p.cognitive_duration_ms),
@@ -299,6 +389,7 @@ function sleep(ms: number): Promise<void> {
 interface HttpResult {
   status: number;
   body: any;
+  setCookie: string[];
 }
 
 async function httpJson(
@@ -321,7 +412,25 @@ async function httpJson(
   let parsed: any;
   const text = await res.text();
   try { parsed = JSON.parse(text); } catch { parsed = text; }
-  return { status: res.status, body: parsed };
+  // Node fetch exposes set-cookie via getSetCookie() (Undici). Fall back to
+  // headers.get("set-cookie") for older runtimes; result is best-effort.
+  let setCookie: string[] = [];
+  const anyHeaders = res.headers as any;
+  if (typeof anyHeaders.getSetCookie === "function") {
+    setCookie = anyHeaders.getSetCookie();
+  } else {
+    const raw = res.headers.get("set-cookie");
+    if (raw) setCookie = [raw];
+  }
+  return { status: res.status, body: parsed, setCookie };
+}
+
+function extractCookie(setCookie: string[], name: string): string | undefined {
+  for (const c of setCookie) {
+    const m = c.match(new RegExp(`(?:^|;\\s*)${name}=([^;]+)`));
+    if (m) return m[1];
+  }
+  return undefined;
 }
 
 function buildAggregate(
@@ -389,6 +498,32 @@ async function main(): Promise<void> {
   const records: PerRunRecord[] = [];
 
   for (const fixture of idx.fixtures) {
+    if (args.onlyIds && !args.onlyIds.has(fixture.id)) {
+      // Preserve any existing record so the aggregate stays complete.
+      const existingPath = path.join(args.outputDir, "runs", `${fixture.id}.json`);
+      if (fs.existsSync(existingPath)) {
+        try {
+          records.push(JSON.parse(fs.readFileSync(existingPath, "utf8")));
+          console.log(`[bench] kept existing ${existingPath}`);
+        } catch (e) {
+          console.warn(`[bench] could not load existing ${existingPath}: ${(e as Error).message}`);
+        }
+      }
+      continue;
+    }
+    if (args.skipCaptured) {
+      const existingPath = path.join(args.outputDir, "runs", `${fixture.id}.json`);
+      if (fs.existsSync(existingPath)) {
+        try {
+          const prior = JSON.parse(fs.readFileSync(existingPath, "utf8"));
+          if (prior.capture_status === "captured") {
+            records.push(prior);
+            console.log(`[bench] skipped already-captured ${fixture.id}`);
+            continue;
+          }
+        } catch { /* fall through to re-run */ }
+      }
+    }
     const prompt = readPromptBody(args.fixturesDir, fixture);
     let record: PerRunRecord;
 

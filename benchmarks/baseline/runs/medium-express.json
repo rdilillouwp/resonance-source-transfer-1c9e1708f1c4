@@ -5,20 +5,20 @@
   "complexity_tier": "medium",
   "mode": "Express",
   "fixtures_version": "v1",
-  "git_sha": "7d07a740194a6ac8252a3857d9590948559bfefa",
-  "captured_at_iso": "2026-04-21T17:33:45.599Z",
-  "total_duration_ms": 0,
+  "git_sha": "e9096d6a38f710fdd24bf8670682968cea3f8f23",
+  "captured_at_iso": "2026-04-21T19:00:37.685Z",
+  "total_duration_ms": 115242,
   "phase_timings": [],
   "retry_count": 0,
   "timeout_count": 0,
   "continuation_count": 0,
-  "delivery_tier": null,
+  "delivery_tier": "completed",
   "canonical_final_report": {
     "required_fields_present": {
       "core_read_or_decision": false,
       "reasoning_substance": false,
       "confidence_band": false,
-      "publication_outcome": false
+      "publication_outcome": true
     },
     "validator_outcomes": [],
     "delivery_tier": null,
@@ -29,6 +29,5 @@
     "next_action_present": false
   },
   "kill_switches_active": {},
-  "capture_status": "scaffold_pending_regeneration",
-  "capture_error": "scaffold mode — run without --scaffold against a live server to capture real numbers"
+  "capture_status": "captured"
 }
