@@ -13,7 +13,7 @@
  *   - audit-event writer is invoked for both failure and recovery dispatches
  *   - audit-event throws are swallowed (best-effort)
  */
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect, vi, beforeEach } from "vitest";
 
 // We intentionally do NOT mock logRoute — its console output is harmless.
 import {
