@@ -641,7 +641,7 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
                 </div>
               )}
             </div>
-          ) : synthesizing ? (
+          ) : synthesizing && !isTerminal ? (
             (() => {
               const steps = status?.synthesisProgressSteps ?? [];
               const completedSteps = steps.filter(s => s.status === "complete").length;
@@ -988,7 +988,7 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
                 color: mobileTab === "protocol" ? "rgba(0,229,255,0.92)" : "rgba(255,255,255,0.55)",
               }}
             >
-              {synthesizing ? "SYNTHESIZING..." : (status?.outputStatus === "withheld" || status?.outputStatus === "missing" || status?.outputStatus === "partial") ? (status?.outputStatus === "withheld" ? "WITHHELD" : status?.outputStatus === "partial" ? "PARTIAL" : "INCOMPLETE") : status?.protocolComplete ? "COMPLETE" : "DEEP ANALYSIS"}
+              {synthesizing && !isTerminal ? "SYNTHESIZING..." : (status?.outputStatus === "withheld" || status?.outputStatus === "missing" || status?.outputStatus === "partial") ? (status?.outputStatus === "withheld" ? "WITHHELD" : status?.outputStatus === "partial" ? "PARTIAL" : "INCOMPLETE") : status?.protocolComplete ? "COMPLETE" : "DEEP ANALYSIS"}
             </button>
           </div>
 
