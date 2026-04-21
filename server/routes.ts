@@ -12077,7 +12077,21 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
       const phaseOutputs = logs
         .filter(l => l.action === "phase_passed" && l.output)
         .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())
-        .map(l => ({ phaseId: l.details && l.details.phaseId, output: l.output, createdAt: l.createdAt }));
+        // Task #902 — surface phaseTimings on the public phases endpoint so
+        // the benchmark harness (`scripts/benchmarks/run-suite.ts`) can ingest
+        // structured per-phase wall-clock data without a separate audit-log
+        // round trip. Field is omitted when the underlying audit detail is
+        // absent so legacy/cached results stay backward compatible.
+        .map(l => {
+          const details = (l.details as Record<string, unknown> | null | undefined) ?? undefined;
+          const phaseIdRaw = details?.phaseId;
+          return {
+            phaseId: typeof phaseIdRaw === "string" ? phaseIdRaw : undefined,
+            output: l.output,
+            createdAt: l.createdAt,
+            phaseTimings: details?.phaseTimings,
+          };
+        });
       const phasesIsAdmin = await checkAdminToken(req);
 
       const phaseAiData = (session.adaptiveIntelligence as Record<string, unknown>) || {};
@@ -12098,6 +12112,10 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
               phaseId: po.phaseId ? sanitizePhaseId(po.phaseId, session.routeProfile as string | undefined) : po.phaseId,
               output: sanitizedOutput,
               createdAt: po.createdAt,
+              // Task #902 — phaseTimings are non-sensitive wall-clock metadata
+              // (durations, retry/continuation counts, route type) used by the
+              // benchmark harness; safe to surface to the public sanitized view.
+              phaseTimings: po.phaseTimings,
             };
           });
 

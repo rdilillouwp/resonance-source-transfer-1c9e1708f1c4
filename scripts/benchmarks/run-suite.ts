@@ -28,6 +28,12 @@
 //   BENCH_DISABLE_COALESCING=1   disables phase coalescing
 //   BENCH_DISABLE_FAST_PATHS=1   disables atomic / arithmetic fast paths
 //   BENCH_DISABLE_PACKING=1      disables prompt packing
+//   BENCH_DISABLE_DYNAMIC_TOKENS=1
+//                                reverts to flat 25 000 main / 16 000
+//                                continuation token reservation (Task #902)
+//   BENCH_DISABLE_PER_PHASE_COGNITIVE=1
+//                                forces cognitive pipeline ENABLED for every
+//                                phase regardless of override (Task #902)
 // The harness records the active kill-switch set on every report so A/B
 // runs are unambiguously labelled.
 // ═══════════════════════════════════════════════════════════════════════════
@@ -52,6 +58,9 @@ const KILL_SWITCH_ENV_KEYS = [
   "BENCH_DISABLE_COALESCING",
   "BENCH_DISABLE_FAST_PATHS",
   "BENCH_DISABLE_PACKING",
+  // Task #902 additions:
+  "BENCH_DISABLE_DYNAMIC_TOKENS",
+  "BENCH_DISABLE_PER_PHASE_COGNITIVE",
 ] as const;
 
 interface CliArgs {

@@ -492,6 +492,45 @@ export async function executePhase(
 
   const durationMs = Date.now() - startTime;
 
+  // Task #902 — attach structured per-phase timings to the result so the
+  // benchmark harness can map them into `PhaseTimingRecord`. We record only
+  // what is cheaply and reliably observable at the executor layer:
+  //   - totalPhaseDurationMs: end-to-end wall clock for the phase
+  //   - retryCount, continuationCount: from the retry-manager result
+  //   - timeoutHit: whether the heartbeat backstop fired
+  // Sub-component timings (cognitiveDurationMs, llmDurationMs,
+  // validationDurationMs) are intentionally left undefined here — the
+  // harness treats absent fields as "not measured" rather than zero. A
+  // future task may instrument those at lower layers without changing
+  // this contract.
+  const continuationCountFromReceipts = Array.isArray(result.providerReceipts)
+    ? Math.max(0, result.providerReceipts.length - 1)
+    : 0;
+  // Route type and cognitive-enabled flag are derived from session
+  // adaptive-intelligence state — both already loaded above.
+  const routeTypeForTiming = (session?.routeProfile as string | undefined) ?? "standard";
+  const sessionAI = (session?.adaptiveIntelligence as Record<string, unknown> | undefined) ?? {};
+  const cognitiveEnabledForTiming = Boolean(sessionAI.cognitiveModelingResult);
+  // Task #902 — structured per-phase timing contract. Snake-case field
+  // names mirror `PhaseTimingRecord` in `scripts/benchmarks/types.ts` so
+  // the benchmark harness can ingest the audit-log payload directly.
+  // Sub-component durations (cognitive/llm/validation) are emitted as
+  // `null` per the harness contract until follow-up #932 instruments
+  // them at the lower layers.
+  result.phaseTimings = {
+    session_id: ctx.sessionId,
+    phase_id: phase.id,
+    route_type: routeTypeForTiming,
+    cognitive_enabled: cognitiveEnabledForTiming,
+    cognitive_duration_ms: null,
+    llm_duration_ms: null,
+    validation_duration_ms: null,
+    continuation_count: continuationCountFromReceipts,
+    retry_count: typeof result.retries === "number" ? result.retries : 0,
+    timeout_hit: finalStatus === "timed_out",
+    total_phase_duration_ms: durationMs,
+  };
+
   // Always record phase timing — parseRunId is nullable so protocol sessions record too
   try {
     await storage.createParsePhaseEvent({

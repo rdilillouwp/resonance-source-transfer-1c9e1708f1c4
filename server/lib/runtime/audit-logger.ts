@@ -486,6 +486,11 @@ export async function logPhaseExecution(
       toneCodeSelected: toneAttachment?.toneCode,
       toneClassifierVersion: toneAttachment?.classifierVersion,
       phaseFamily: phaseFamilyLabel,
+      // Task #902 — structured per-phase wall-clock timings consumed by the
+      // benchmark harness (`scripts/benchmarks/run-suite.ts`) to populate
+      // `PhaseTimingRecord` aggregate reports. Optional; absence is treated
+      // by the harness as "not measured".
+      phaseTimings: result.phaseTimings,
       failureLocation: {
         file: "server/lib/runtime/executors/phase-executor.ts",
         function: "executePhase",

@@ -46,6 +46,7 @@ import { isEnhancingPhase } from "./sufficiency-gate";
 import type { DeliveryState } from "./delivery-gate";
 import { evaluateTerminalExitDecision } from "./execution-governor";
 import { benchKillSwitches } from "./feature-flags";
+import { isCognitivePipelineEnabledForPhase } from "./cognitive-pipeline-config";
 import { shouldSkipPhase as governorShouldSkipPhase, classifyInput as governorClassifyInput, mapLegacyTier, type PhaseSkipDecision, type GovernorTier } from "./execution-governor";
 import { createActiveModeFromAI, shouldSkipGoalValidation, shouldSkipEcpe, shouldSkipEcpeIntake, shouldSkipSpineExtraction, buildAuditEntry, type InevitableDecisionModeState } from "./inevitable-decision-mode";
 import { DECISION_OVERRIDE_ALLOWED_FAMILIES, DECISION_OVERRIDE_ROUTE_PROFILE } from "./inevitability-evaluator";
@@ -4825,7 +4826,13 @@ async function advanceSessionInner(
 
   const cognitiveResultMissing = !sessionAI.cognitiveModelingResult;
   const cognitiveRequired = governorTier === "MEDIUM" || governorTier === "HIGH";
-  if (cognitiveResultMissing && (currentPhaseIndex === 0 || cognitiveRequired)) {
+  // Task #902 — per-phase cognitive-pipeline override. Default behavior is
+  // unchanged (every phase returns true); this seam lets a future task opt
+  // a clearly-lightweight phase out without touching the controller.
+  // kill-switch: BENCH_DISABLE_PER_PHASE_COGNITIVE — see benchmarks/CONTRACT.md
+  const currentPhaseId = phases[currentPhaseIndex]?.id ?? "";
+  const cognitiveAllowedForPhase = isCognitivePipelineEnabledForPhase(currentPhaseId);
+  if (cognitiveResultMissing && cognitiveAllowedForPhase && (currentPhaseIndex === 0 || cognitiveRequired)) {
     // Task #836: cognitive routing intentionally does NOT consume tone deltas.
     // Tone is a delivery/packaging signal — never an analytical-path signal.
     // The only ingress-driven exception is TC5, which forces the existing

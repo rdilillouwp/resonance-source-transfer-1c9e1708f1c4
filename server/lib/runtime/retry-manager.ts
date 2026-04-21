@@ -21,6 +21,15 @@ import { storage } from "../../storage";
 import { ProtocolLeakageError } from "./prompt-inspector";
 import { classifyCorrectionsAsExternalConstraint } from "./external-constraint-classifier";
 import { detectKnowledgeGap } from "./knowledge-gap-detector";
+// Task #902 — per-phase dynamic token budget (kill-switched via
+// BENCH_DISABLE_DYNAMIC_TOKENS). Replaces the legacy flat 25 000 main /
+// 16 000 continuation reservation that contributed to wall-clock latency
+// on reasoning models.
+import {
+  getPhaseMaxTokenBudget,
+  getContinuationTokenBudget,
+} from "./phase-token-budget";
+import { classifyContinuationReason } from "./continuation-reason";
 
 const PHASE_CALL_TIMEOUT_MS = 180_000;
 
@@ -434,12 +443,16 @@ export async function executeWithRetry(
     let callError: string | undefined;
 
     try {
+      // Task #902 — dynamic, per-phase max-token budget. Falls back to the
+      // legacy flat 25 000 reservation when BENCH_DISABLE_DYNAMIC_TOKENS=1.
+      // kill-switch: BENCH_DISABLE_DYNAMIC_TOKENS — see benchmarks/CONTRACT.md
+      const phaseMainTokenBudget = getPhaseMaxTokenBudget(phase.id);
       const callResult = await withCallTimeout(
         callModel({
           provider: activeProvider,
           messages: currentMessages,
           model: ctx.model,
-          maxTokens: 25000,
+          maxTokens: phaseMainTokenBudget,
           userApiKey: ctx.userApiKey,
           skipInspection: false,
         }),
@@ -457,7 +470,6 @@ export async function executeWithRetry(
       }
 
       const MAX_CONTINUATIONS = 3;
-      const CONTINUATION_TOKENS = 16000;
       const CONTINUATION_TAIL_CHARS = 6000;
       const isTruncated = (reason: string) =>
         reason === "length" || reason === "max_tokens" || reason === "MAX_TOKENS";
@@ -475,12 +487,30 @@ export async function executeWithRetry(
             content: "Continue exactly where you left off. Output only the continuation with no preamble, repeated content, or commentary.",
           },
         ];
+        // Task #902 — size each continuation to the remaining headroom of
+        // the phase budget instead of a flat 16k. Falls back to legacy 16k
+        // under BENCH_DISABLE_DYNAMIC_TOKENS=1.
+        // kill-switch: BENCH_DISABLE_DYNAMIC_TOKENS — see benchmarks/CONTRACT.md
+        const continuationBudget = getContinuationTokenBudget(phase.id, completionTokens);
+        // Structured continuation reason — purely diagnostic, fire-and-forget.
+        // Classifier returns one of: hit_max_tokens | partial_json |
+        // incomplete_section_marker | other (see continuation-reason.ts).
+        const reasonClass = classifyContinuationReason(lastFinishReason, output);
+        logSessionEvent(ctx.sessionId, "phase_continuation", {
+          phaseId: phase.id,
+          attempt,
+          continuationIndex: continuations,
+          finishReason: lastFinishReason,
+          reasonClass,
+          continuationTokenBudget: continuationBudget,
+          completionTokensSoFar: completionTokens,
+        }).catch(() => { /* advisory */ });
         const cont = await withCallTimeout(
           callModel({
             provider: activeProvider,
             messages: continuationMessages,
             model: ctx.model,
-            maxTokens: CONTINUATION_TOKENS,
+            maxTokens: continuationBudget,
             userApiKey: ctx.userApiKey,
             skipInspection: true,
           }),
@@ -493,6 +523,28 @@ export async function executeWithRetry(
         pushReceipt(cont.providerRequestId, cont.providerResponseBody);
         lastFinishReason = cont.finishReason;
         continuations++;
+      }
+      // Per task §3 — exceeding the continuation cap must fail loudly, never
+      // silently truncate. We log the structured `phase_continuation_cap_hit`
+      // event for the benchmark harness, then throw a typed error so the
+      // surrounding retry-manager attempt classifies this as a phase failure
+      // rather than allowing a truncated output to flow through validation.
+      // The thrown error is caught by the existing attempt loop and routes
+      // through the same retry semantics as any other model error — i.e.,
+      // retry behavior is unchanged, but the *outcome* is "explicit failure"
+      // instead of "silent partial output".
+      if (isTruncated(lastFinishReason) && continuations >= MAX_CONTINUATIONS) {
+        await logSessionEvent(ctx.sessionId, "phase_continuation_cap_hit", {
+          phaseId: phase.id,
+          attempt,
+          continuations,
+          finishReason: lastFinishReason,
+          completionTokensTotal: completionTokens,
+        }).catch(() => { /* advisory */ });
+        throw new Error(
+          `Phase ${phase.id} exceeded continuation cap (${MAX_CONTINUATIONS}) ` +
+          `with finish_reason=${lastFinishReason}; refusing to emit truncated output.`
+        );
       }
     } catch (error: unknown) {
       const errorMessage = error instanceof Error ? error.message : String(error);
@@ -557,11 +609,13 @@ export async function executeWithRetry(
           }).catch((e: unknown) => console.warn(`[TELEMETRY] Event log failed:`, (e instanceof Error ? e.message : String(e))));
 
           try {
+            // kill-switch: BENCH_DISABLE_DYNAMIC_TOKENS — see benchmarks/CONTRACT.md
+            const fallbackMainBudget = getPhaseMaxTokenBudget(phase.id);
             const fallbackResult = await withCallTimeout(
               callModel({
                 provider: fallbackProvider,
                 messages: currentMessages,
-                maxTokens: 25000,
+                maxTokens: fallbackMainBudget,
                 userApiKey: ctx.userApiKey,
                 skipInspection: false,
               }),
@@ -588,7 +642,6 @@ export async function executeWithRetry(
             }).catch((e: unknown) => console.warn(`[TELEMETRY] Event log failed:`, (e instanceof Error ? e.message : String(e))));
 
             const MAX_CONTINUATIONS = 3;
-            const CONTINUATION_TOKENS = 16000;
             const CONTINUATION_TAIL_CHARS = 6000;
             const isTruncated = (reason: string) =>
               reason === "length" || reason === "max_tokens" || reason === "MAX_TOKENS";
@@ -606,11 +659,24 @@ export async function executeWithRetry(
                   content: "Continue exactly where you left off. Output only the continuation with no preamble, repeated content, or commentary.",
                 },
               ];
+              // kill-switch: BENCH_DISABLE_DYNAMIC_TOKENS — see benchmarks/CONTRACT.md
+              const continuationBudget = getContinuationTokenBudget(phase.id, completionTokens);
+              const reasonClass = classifyContinuationReason(lastFinishReason, output);
+              logSessionEvent(ctx.sessionId, "phase_continuation", {
+                phaseId: phase.id,
+                attempt,
+                continuationIndex: continuations,
+                finishReason: lastFinishReason,
+                reasonClass,
+                continuationTokenBudget: continuationBudget,
+                completionTokensSoFar: completionTokens,
+                viaFailover: true,
+              }).catch(() => { /* advisory */ });
               const cont = await withCallTimeout(
                 callModel({
                   provider: activeProvider,
                   messages: continuationMessages,
-                  maxTokens: CONTINUATION_TOKENS,
+                  maxTokens: continuationBudget,
                   userApiKey: ctx.userApiKey,
                   skipInspection: true,
                 }),
@@ -623,6 +689,22 @@ export async function executeWithRetry(
               pushReceipt(cont.providerRequestId, cont.providerResponseBody);
               lastFinishReason = cont.finishReason;
               continuations++;
+            }
+            // Mirror the main-path cap-hit enforcement on the failover
+            // continuation loop — must fail loudly, never silently truncate.
+            if (isTruncated(lastFinishReason) && continuations >= MAX_CONTINUATIONS) {
+              await logSessionEvent(ctx.sessionId, "phase_continuation_cap_hit", {
+                phaseId: phase.id,
+                attempt,
+                continuations,
+                finishReason: lastFinishReason,
+                completionTokensTotal: completionTokens,
+                viaFailover: true,
+              }).catch(() => { /* advisory */ });
+              throw new Error(
+                `Phase ${phase.id} exceeded continuation cap (${MAX_CONTINUATIONS}) ` +
+                `via failover with finish_reason=${lastFinishReason}; refusing to emit truncated output.`
+              );
             }
 
             break;

@@ -92,6 +92,28 @@ export interface PhaseExecutionResult {
   routeCompatibility?: "allowed" | "optional" | "suppressed";
   selectionReason?: string;
   suppressionReason?: string;
+  /**
+   * Task #902 — structured per-phase wall-clock timings, surfaced on the
+   * `phase_passed` audit log so the benchmark harness can map them into
+   * `PhaseTimingRecord` for aggregate reports. Snake-case field names
+   * mirror `PhaseTimingRecord` in `scripts/benchmarks/types.ts` so the
+   * harness can ingest the audit-log payload directly without a name
+   * remap. Unknown sub-component durations are emitted as `null` (not
+   * omitted) per the harness contract. All durations are milliseconds.
+   */
+  phaseTimings?: {
+    session_id?: number;
+    phase_id: string;
+    route_type: string;
+    cognitive_enabled: boolean;
+    cognitive_duration_ms: number | null;
+    llm_duration_ms: number | null;
+    validation_duration_ms: number | null;
+    continuation_count: number;
+    retry_count: number;
+    timeout_hit: boolean;
+    total_phase_duration_ms: number;
+  };
 }
 
 export interface HardlockEvent {

@@ -139,6 +139,9 @@ describe("benchmark kill-switch wiring contract", () => {
       "BENCH_DISABLE_COALESCING",
       "BENCH_DISABLE_FAST_PATHS",
       "BENCH_DISABLE_PACKING",
+      // Task #902 additions:
+      "BENCH_DISABLE_DYNAMIC_TOKENS",
+      "BENCH_DISABLE_PER_PHASE_COGNITIVE",
     ];
     for (const env of required) {
       expect(
@@ -153,8 +156,77 @@ describe("benchmark kill-switch wiring contract", () => {
       "coalescingDisabled",
       "fastPathsDisabled",
       "packingDisabled",
+      "dynamicTokensDisabled",
+      "perPhaseCognitiveDisabled",
     ]) {
       expect(featureFlagsSrc).toContain(getter);
     }
+  });
+
+  // Task #902 — wiring contract for the new kill switches.
+  describe("Task #902 kill-switch wiring", () => {
+    const RETRY_MANAGER_PATH = path.join(
+      process.cwd(),
+      "server/lib/runtime/retry-manager.ts",
+    );
+    const TOKEN_BUDGET_PATH = path.join(
+      process.cwd(),
+      "server/lib/runtime/phase-token-budget.ts",
+    );
+    const COG_CONFIG_PATH = path.join(
+      process.cwd(),
+      "server/lib/runtime/cognitive-pipeline-config.ts",
+    );
+
+    it("BENCH_DISABLE_DYNAMIC_TOKENS is consumed by phase-token-budget", () => {
+      const src = fs.readFileSync(TOKEN_BUDGET_PATH, "utf8");
+      expect(src).toMatch(/benchKillSwitches\.dynamicTokensDisabled/);
+    });
+
+    it("retry-manager wires the dynamic token budget at the canonical sites", () => {
+      const src = fs.readFileSync(RETRY_MANAGER_PATH, "utf8");
+      expect(src).toMatch(
+        /\/\/\s*kill-switch:\s*BENCH_DISABLE_DYNAMIC_TOKENS\s*—\s*see benchmarks\/CONTRACT\.md/,
+      );
+      expect(src).toMatch(/getPhaseMaxTokenBudget\(/);
+      expect(src).toMatch(/getContinuationTokenBudget\(/);
+      // Legacy flat 25000 / 16000 reservations must no longer be hard-coded
+      // as the maxTokens argument — the budget helpers replace them.
+      expect(src).not.toMatch(/maxTokens:\s*25000/);
+      expect(src).not.toMatch(/CONTINUATION_TOKENS\s*=\s*16000/);
+    });
+
+    it("BENCH_DISABLE_PER_PHASE_COGNITIVE is consumed by cognitive-pipeline-config", () => {
+      const src = fs.readFileSync(COG_CONFIG_PATH, "utf8");
+      expect(src).toMatch(/benchKillSwitches\.perPhaseCognitiveDisabled/);
+    });
+
+    it("phase-controller consults isCognitivePipelineEnabledForPhase at the cognitive entry", () => {
+      expect(controllerSrc).toMatch(
+        /import\s*\{\s*isCognitivePipelineEnabledForPhase\s*\}\s*from\s*["']\.\/cognitive-pipeline-config["']/,
+      );
+      expect(controllerSrc).toMatch(/isCognitivePipelineEnabledForPhase\(/);
+      expect(controllerSrc).toMatch(
+        /\/\/\s*kill-switch:\s*BENCH_DISABLE_PER_PHASE_COGNITIVE\s*—\s*see benchmarks\/CONTRACT\.md/,
+      );
+    });
+
+    it("run-suite registers the new kill switches in KILL_SWITCH_ENV_KEYS", () => {
+      const runSuite = fs.readFileSync(
+        path.join(process.cwd(), "scripts/benchmarks/run-suite.ts"),
+        "utf8",
+      );
+      expect(runSuite).toContain("BENCH_DISABLE_DYNAMIC_TOKENS");
+      expect(runSuite).toContain("BENCH_DISABLE_PER_PHASE_COGNITIVE");
+    });
+
+    it("CONTRACT.md documents the new kill switches", () => {
+      const contract = fs.readFileSync(
+        path.join(process.cwd(), "benchmarks/CONTRACT.md"),
+        "utf8",
+      );
+      expect(contract).toContain("BENCH_DISABLE_DYNAMIC_TOKENS");
+      expect(contract).toContain("BENCH_DISABLE_PER_PHASE_COGNITIVE");
+    });
   });
 });

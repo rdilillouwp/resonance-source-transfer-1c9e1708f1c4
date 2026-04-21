@@ -129,6 +129,22 @@ export const benchKillSwitches = {
   get packingDisabled(): boolean {
     return flag("BENCH_DISABLE_PACKING", false);
   },
+  /**
+   * Task #902 — disables the per-phase dynamic max-token budget so the
+   * retry-manager reverts to the legacy flat 25 000 main / 16 000
+   * continuation reservation. Used by the benchmark harness for A/B.
+   */
+  get dynamicTokensDisabled(): boolean {
+    return flag("BENCH_DISABLE_DYNAMIC_TOKENS", false);
+  },
+  /**
+   * Task #902 — forces the cognitive pipeline ENABLED for every phase
+   * regardless of `cognitive-pipeline-config.ts` overrides. Lets the
+   * benchmark harness confirm no opt-out has crept in.
+   */
+  get perPhaseCognitiveDisabled(): boolean {
+    return flag("BENCH_DISABLE_PER_PHASE_COGNITIVE", false);
+  },
 };
 
 /** Test-only: reset cached flag values so env changes are re-read. */
