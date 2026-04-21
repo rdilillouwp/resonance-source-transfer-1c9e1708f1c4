@@ -35,6 +35,46 @@ export function isEmailConfigured(): boolean {
   return !!(process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS);
 }
 
+// Task #873 — operator-facing alert dispatch.
+//
+// Sends a system-level (no session context) email to the operator address
+// configured via `OPS_ALERT_EMAIL` (preferred) or `ADMIN_EMAIL` (fallback).
+// Used by background workers that need to surface persistent failures —
+// e.g. the Gemini receipt-body archive scheduler when N consecutive ticks
+// have failed. The function never throws; it returns a NotificationResult
+// describing why a send was skipped so the caller can record an audit row.
+export async function sendOpsAlert(options: {
+  subject: string;
+  htmlBody: string;
+  textBody: string;
+  recipientEmail?: string | null;
+}): Promise<NotificationResult> {
+  const mailer = getTransporter();
+  if (!mailer) {
+    return { sent: false, reason: "SMTP not configured" };
+  }
+  const recipient =
+    options.recipientEmail ||
+    process.env.OPS_ALERT_EMAIL ||
+    process.env.ADMIN_EMAIL ||
+    null;
+  if (!recipient) {
+    return { sent: false, reason: "No operator alert recipient configured (set OPS_ALERT_EMAIL or ADMIN_EMAIL)" };
+  }
+  try {
+    await mailer.sendMail({
+      from: getFromAddress(),
+      to: recipient,
+      subject: options.subject,
+      text: options.textBody,
+      html: options.htmlBody,
+    });
+    return { sent: true, email: recipient };
+  } catch (err) {
+    return { sent: false, reason: `Send failed: ${err instanceof Error ? err.message : String(err)}` };
+  }
+}
+
 // Task #752: every email no-op (SMTP missing, no recipient, or send failure) writes a
 // per-run audit trail row so admins can trace which sessions were affected and why,
 // rather than relying on a single boot-time warning.

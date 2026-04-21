@@ -16,6 +16,12 @@ vi.mock("../../server/lib/runtime/audit-logger", () => ({
 vi.mock("../../server/lib/background", () => ({
   registerWorker: vi.fn(),
 }));
+vi.mock("../../server/lib/email-service", () => ({
+  sendOpsAlert: vi.fn(),
+}));
+vi.mock("../../server/storage", () => ({
+  storage: { createAuditLog: vi.fn().mockResolvedValue({}) },
+}));
 
 const { archiveOldGeminiReceiptBodies: archiveMock, vacuumAuditLogs: vacuumMock } = await import(
   "../../server/lib/runtime/audit-logger"
@@ -26,9 +32,16 @@ const { archiveOldGeminiReceiptBodies: archiveMock, vacuumAuditLogs: vacuumMock 
 const { registerWorker: registerWorkerMock } = await import(
   "../../server/lib/background"
 ) as unknown as { registerWorker: ReturnType<typeof vi.fn> };
+const { sendOpsAlert: sendOpsAlertMock } = await import(
+  "../../server/lib/email-service"
+) as unknown as { sendOpsAlert: ReturnType<typeof vi.fn> };
+const { storage: storageMock } = await import(
+  "../../server/storage"
+) as unknown as { storage: { createAuditLog: ReturnType<typeof vi.fn> } };
 
 import {
   resolveArchiveIntervalMs,
+  resolveAlertThreshold,
   startReceiptArchiveScheduler,
   runReceiptArchiveOnce,
   getReceiptArchiveMetrics,
@@ -39,6 +52,10 @@ beforeEach(() => {
   archiveMock.mockReset();
   vacuumMock.mockReset();
   registerWorkerMock.mockReset();
+  sendOpsAlertMock.mockReset();
+  sendOpsAlertMock.mockResolvedValue({ sent: true, email: "ops@example.com" });
+  storageMock.createAuditLog.mockReset();
+  storageMock.createAuditLog.mockResolvedValue({});
   // Default: vacuum succeeds when invoked
   vacuumMock.mockResolvedValue({ ok: true, durationMs: 12 });
 });
@@ -46,6 +63,7 @@ beforeEach(() => {
 afterEach(() => {
   delete process.env.PROVIDER_RECEIPT_BODY_ARCHIVE_INTERVAL_MS;
   delete process.env.PROVIDER_RECEIPT_BODY_ARCHIVE_VACUUM;
+  delete process.env.PROVIDER_RECEIPT_BODY_ARCHIVE_ALERT_THRESHOLD;
 });
 
 describe("resolveArchiveIntervalMs", () => {
@@ -224,5 +242,170 @@ describe("startReceiptArchiveScheduler — disabled path (#868)", () => {
     expect(m.intervalMs).toBe(0);
     // runReceiptArchiveOnce is a no-op under this configuration.
     await expect(mod.runReceiptArchiveOnce()).resolves.toBeNull();
+  });
+});
+
+describe("resolveAlertThreshold (#873)", () => {
+  it("defaults to 3 when unset", () => {
+    expect(resolveAlertThreshold(undefined)).toBe(3);
+  });
+  it("uses an explicit value when valid", () => {
+    expect(resolveAlertThreshold("5")).toBe(5);
+  });
+  it("returns <=0 to indicate disabled alerting", () => {
+    expect(resolveAlertThreshold("0")).toBe(0);
+    expect(resolveAlertThreshold("-1")).toBe(-1);
+  });
+  it("falls back to default for non-finite values", () => {
+    expect(resolveAlertThreshold("not-a-number")).toBe(3);
+  });
+});
+
+describe("operator alerting on consecutive failures (#873)", () => {
+  // Use a separate isolated module so internal counters start at zero. The
+  // outer describe blocks share state across describe blocks, which would make
+  // assertions about consecutiveFailures brittle.
+  async function loadFreshModule(envThreshold?: string) {
+    vi.resetModules();
+    if (envThreshold === undefined) {
+      delete process.env.PROVIDER_RECEIPT_BODY_ARCHIVE_ALERT_THRESHOLD;
+    } else {
+      process.env.PROVIDER_RECEIPT_BODY_ARCHIVE_ALERT_THRESHOLD = envThreshold;
+    }
+    vi.doMock("../../server/lib/runtime/audit-logger", () => ({
+      archiveOldGeminiReceiptBodies: vi.fn(),
+      vacuumAuditLogs: vi.fn().mockResolvedValue({ ok: true, durationMs: 1 }),
+      PROVIDER_RECEIPT_BODY_ARCHIVE_AGE_DAYS: 30,
+    }));
+    vi.doMock("../../server/lib/background", () => ({ registerWorker: vi.fn() }));
+    const sendOpsAlert = vi.fn().mockResolvedValue({ sent: true, email: "ops@example.com" });
+    vi.doMock("../../server/lib/email-service", () => ({ sendOpsAlert }));
+    const createAuditLog = vi.fn().mockResolvedValue({});
+    vi.doMock("../../server/storage", () => ({ storage: { createAuditLog } }));
+    const mod = await import("../../server/lib/runtime/receipt-archive-scheduler");
+    const audit = (await import("../../server/lib/runtime/audit-logger")) as unknown as {
+      archiveOldGeminiReceiptBodies: ReturnType<typeof vi.fn>;
+    };
+    return { mod, sendOpsAlert, createAuditLog, archiveMock: audit.archiveOldGeminiReceiptBodies };
+  }
+
+  it("does NOT dispatch an alert below the configured threshold", async () => {
+    const { mod, sendOpsAlert, archiveMock: am } = await loadFreshModule("3");
+    am.mockRejectedValue(new Error("boom-1"));
+    await expect(mod.runReceiptArchiveOnce()).rejects.toThrow();
+    await expect(mod.runReceiptArchiveOnce()).rejects.toThrow();
+    expect(sendOpsAlert).not.toHaveBeenCalled();
+    const m = mod.getReceiptArchiveMetrics();
+    expect(m.consecutiveFailures).toBe(2);
+    expect(m.alertActive).toBe(false);
+    expect(m.lastAlert).toBeNull();
+  });
+
+  it("dispatches exactly once when the threshold is crossed and stays armed", async () => {
+    const { mod, sendOpsAlert, createAuditLog, archiveMock: am } = await loadFreshModule("3");
+    am.mockRejectedValue(new Error("kaboom"));
+    await expect(mod.runReceiptArchiveOnce()).rejects.toThrow();
+    await expect(mod.runReceiptArchiveOnce()).rejects.toThrow();
+    expect(sendOpsAlert).not.toHaveBeenCalled();
+    await expect(mod.runReceiptArchiveOnce()).rejects.toThrow();
+    expect(sendOpsAlert).toHaveBeenCalledTimes(1);
+    const arg = sendOpsAlert.mock.calls[0][0];
+    expect(arg.subject).toMatch(/3 consecutive failures/);
+    expect(arg.textBody).toContain("kaboom");
+    expect(arg.textBody).toContain("/api/system/status");
+    // Subsequent failure ticks must NOT re-dispatch.
+    await expect(mod.runReceiptArchiveOnce()).rejects.toThrow();
+    await expect(mod.runReceiptArchiveOnce()).rejects.toThrow();
+    expect(sendOpsAlert).toHaveBeenCalledTimes(1);
+    const m = mod.getReceiptArchiveMetrics();
+    expect(m.alertActive).toBe(true);
+    expect(m.consecutiveFailures).toBe(5);
+    expect(m.lastAlert?.kind).toBe("failure");
+    expect(m.lastAlert?.dispatched).toBe(true);
+    // Audit row recorded for the failure dispatch.
+    const failureAudit = createAuditLog.mock.calls.find(
+      (c: unknown[]) => (c[0] as { action: string }).action === "archive_alert_dispatched",
+    );
+    expect(failureAudit).toBeTruthy();
+  });
+
+  it("clears the alarm and dispatches a recovery notification on next success", async () => {
+    const { mod, sendOpsAlert, createAuditLog, archiveMock: am } = await loadFreshModule("2");
+    am.mockRejectedValueOnce(new Error("e1"));
+    am.mockRejectedValueOnce(new Error("e2"));
+    am.mockResolvedValueOnce({
+      cutoffIso: "2026-04-20T00:00:00.000Z",
+      sessionsScanned: 0,
+      rowsScanned: 0,
+      rowsUpdated: 0,
+      bodiesArchived: 0,
+      bytesReclaimed: 0,
+      dryRun: false,
+    });
+    await expect(mod.runReceiptArchiveOnce()).rejects.toThrow();
+    await expect(mod.runReceiptArchiveOnce()).rejects.toThrow();
+    expect(sendOpsAlert).toHaveBeenCalledTimes(1);
+    expect(sendOpsAlert.mock.calls[0][0].subject).toMatch(/failing/);
+    await mod.runReceiptArchiveOnce();
+    expect(sendOpsAlert).toHaveBeenCalledTimes(2);
+    expect(sendOpsAlert.mock.calls[1][0].subject).toMatch(/recovered/);
+    const m = mod.getReceiptArchiveMetrics();
+    expect(m.alertActive).toBe(false);
+    expect(m.consecutiveFailures).toBe(0);
+    expect(m.lastAlert?.kind).toBe("recovery");
+    const recoveryAudit = createAuditLog.mock.calls.find(
+      (c: unknown[]) => (c[0] as { action: string }).action === "archive_alert_cleared",
+    );
+    expect(recoveryAudit).toBeTruthy();
+  });
+
+  it("treats threshold <= 0 as disabled and never dispatches", async () => {
+    const { mod, sendOpsAlert, archiveMock: am } = await loadFreshModule("0");
+    am.mockRejectedValue(new Error("boom"));
+    await expect(mod.runReceiptArchiveOnce()).rejects.toThrow();
+    await expect(mod.runReceiptArchiveOnce()).rejects.toThrow();
+    await expect(mod.runReceiptArchiveOnce()).rejects.toThrow();
+    expect(sendOpsAlert).not.toHaveBeenCalled();
+    const m = mod.getReceiptArchiveMetrics();
+    expect(m.consecutiveFailures).toBe(3);
+    expect(m.alertActive).toBe(false);
+  });
+
+  it("records the skip-reason on lastAlert when SMTP/recipient is missing and leaves the alarm un-armed for retry", async () => {
+    const { mod, sendOpsAlert, archiveMock: am } = await loadFreshModule("1");
+    sendOpsAlert.mockResolvedValueOnce({ sent: false, reason: "SMTP not configured" });
+    am.mockRejectedValueOnce(new Error("first"));
+    await expect(mod.runReceiptArchiveOnce()).rejects.toThrow();
+    expect(sendOpsAlert).toHaveBeenCalledTimes(1);
+    const m = mod.getReceiptArchiveMetrics();
+    // Critical: a failed send must NOT arm the alarm, otherwise a transient
+    // SMTP outage at threshold-crossing would silence operator alerts forever.
+    expect(m.alertActive).toBe(false);
+    expect(m.lastAlert?.dispatched).toBe(false);
+    expect(m.lastAlert?.reason).toBe("SMTP not configured");
+  });
+
+  it("retries the failure-alert dispatch on subsequent failing ticks until it succeeds", async () => {
+    const { mod, sendOpsAlert, archiveMock: am } = await loadFreshModule("2");
+    // Threshold = 2: send fails on the first 2 attempts (ticks 2 and 3),
+    // then succeeds on tick 4 — proving the streak isn't silenced.
+    sendOpsAlert
+      .mockResolvedValueOnce({ sent: false, reason: "SMTP not configured" })
+      .mockResolvedValueOnce({ sent: false, reason: "SMTP not configured" })
+      .mockResolvedValueOnce({ sent: true, email: "ops@example.com" });
+    am.mockRejectedValue(new Error("persistent"));
+    await expect(mod.runReceiptArchiveOnce()).rejects.toThrow(); // tick 1: below threshold
+    expect(sendOpsAlert).not.toHaveBeenCalled();
+    await expect(mod.runReceiptArchiveOnce()).rejects.toThrow(); // tick 2: try, fail
+    await expect(mod.runReceiptArchiveOnce()).rejects.toThrow(); // tick 3: retry, fail
+    await expect(mod.runReceiptArchiveOnce()).rejects.toThrow(); // tick 4: retry, success
+    expect(sendOpsAlert).toHaveBeenCalledTimes(3);
+    const m = mod.getReceiptArchiveMetrics();
+    expect(m.alertActive).toBe(true);
+    expect(m.consecutiveFailures).toBe(4);
+    expect(m.lastAlert?.dispatched).toBe(true);
+    // Subsequent failing ticks must NOT re-spam now that the alarm is armed.
+    await expect(mod.runReceiptArchiveOnce()).rejects.toThrow();
+    expect(sendOpsAlert).toHaveBeenCalledTimes(3);
   });
 });
