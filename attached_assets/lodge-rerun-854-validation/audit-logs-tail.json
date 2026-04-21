@@ -1,0 +1,4786 @@
+[
+  {
+    "id": 406447,
+    "action": "semantic_verification_complete",
+    "details": {
+      "phaseId": "phase_5",
+      "coherenceScore": 9,
+      "verdict": "pass",
+      "contradictionDetected": false,
+      "unsupportedInference": false
+    },
+    "created_at": "2026-04-21T07:14:48.462Z"
+  },
+  {
+    "id": 406448,
+    "action": "phase_completion_signal",
+    "details": {
+      "phase": 5,
+      "phaseId": "phase_5",
+      "phaseName": "Recursive Validation and Output Correction Layer",
+      "pipeline": "core",
+      "status": "PASS",
+      "started": 1776755646283,
+      "finished": 1776755688487,
+      "inputSize": 35707,
+      "outputSize": 15925,
+      "dependenciesVerified": true
+    },
+    "created_at": "2026-04-21T07:14:48.498Z"
+  },
+  {
+    "id": 406449,
+    "action": "phase_started",
+    "details": {
+      "phaseId": "phase_6",
+      "phaseName": "Priority Hierarchy Construction and Alignment Enforcement",
+      "phaseOrder": 6,
+      "provider": "openai"
+    },
+    "created_at": "2026-04-21T07:14:48.727Z"
+  },
+  {
+    "id": 406450,
+    "action": "telemetry_event",
+    "details": {
+      "event": "module_started",
+      "timestamp_ms": 1776755688752,
+      "run_id": "10427",
+      "module_id": "M06",
+      "module_type": "classification",
+      "attempt": 0
+    },
+    "created_at": "2026-04-21T07:14:48.754Z"
+  },
+  {
+    "id": 406453,
+    "action": "phase_heartbeat",
+    "details": {
+      "phaseIndex": 5,
+      "phaseId": "phase_6",
+      "pipeline": "core",
+      "timestamp": 1776755748559
+    },
+    "created_at": "2026-04-21T07:15:48.560Z"
+  },
+  {
+    "id": 406454,
+    "action": "telemetry_event",
+    "details": {
+      "event": "module_completed",
+      "timestamp_ms": 1776755750809,
+      "run_id": "10427",
+      "module_id": "M06",
+      "module_type": "classification",
+      "attempt": 0,
+      "status": "passed",
+      "retries": 0,
+      "prompt_tokens": 11768,
+      "completion_tokens": 3183
+    },
+    "created_at": "2026-04-21T07:15:50.811Z"
+  },
+  {
+    "id": 406455,
+    "action": "phase_passed",
+    "details": {
+      "phaseId": "phase_6",
+      "phaseName": "Priority Hierarchy Construction and Alignment Enforcement",
+      "validatorResults": {
+        "phaseId": "phase_6",
+        "passed": true,
+        "hardlocked": false,
+        "rules": [
+          {
+            "ruleId": "forbidden_pattern_validator",
+            "ruleName": "Forbidden Pattern Detector",
+            "passed": true,
+            "severity": "repass"
+          },
+          {
+            "ruleId": "completeness_validator",
+            "ruleName": "Output Completeness Validator",
+            "passed": true,
+            "severity": "repass",
+            "evidence": "Word count: 2198"
+          }
+        ],
+        "summary": "Phase 6 validation PASSED",
+        "corrections": []
+      },
+      "retries": 0,
+      "promptHash": "46a5136035958d58",
+      "model": "gpt-5.1-2025-11-13",
+      "provider": "openai",
+      "promptTokens": 11768,
+      "completionTokens": 3183,
+      "providerReceipts": [
+        "openai:req:2633da42-0d5f-49a8-8c7f-760dc7221eab"
+      ],
+      "providerReceiptBodies": {},
+      "toneClassification": {
+        "toneCode": "TC5",
+        "matchedSignals": {
+          "lexicalHits": {
+            "adversarial": [
+              "justify"
+            ],
+            "meta_system": [
+              "your answer",
+              "what are you"
+            ],
+            "directive_modals": [
+              "make sure"
+            ],
+            "generative_verbs": [
+              "create",
+              "design"
+            ],
+            "hedging": [
+              "uncertain"
+            ],
+            "affective_markers": [],
+            "intensifiers": [
+              "very"
+            ],
+            "tc7_decision_framing": [
+              "sell or"
+            ],
+            "tc7_tradeoff": [],
+            "tc7_constraints": [
+              "constraint",
+              "constraints",
+              "deadline",
+              "must",
+              "at least"
+            ],
+            "tc7_consequences": [
+              "downside",
+              "upside"
+            ]
+          },
+          "structuralMarkers": [
+            "multi_clause_question",
+            "named_alternatives"
+          ],
+          "densityMetrics": {
+            "affectiveDensityPerWord": 0,
+            "affectiveMarkerCount": 0,
+            "intensifierCount": 1,
+            "wordCount": 5886
+          },
+          "booleanFlags": {
+            "intensifierOnlyAffect": true,
+            "affectiveDensityMeetsThreshold": false,
+            "tc7Qualifies": true,
+            "multiClauseQuestion": true,
+            "sentenceInitialBareVerb": false,
+            "namedAlternatives": true
+          }
+        },
+        "dominantSignals": [
+          "adversarial:justify"
+        ],
+        "suppressedCompetingSignals": [
+          "TC8:meta_system:your answer",
+          "TC8:meta_system:what are you",
+          "TC2:directive_modal:make sure",
+          "TC3:hedge:uncertain",
+          "TC3:structure:multi_clause_question",
+          "TC7:decision_framing:sell or",
+          "TC7:constraint:constraint",
+          "TC7:constraint:constraints",
+          "TC7:constraint:deadline",
+          "TC7:consequence:downside",
+          "TC7:consequence:upside",
+          "TC7:named_alternatives"
+        ],
+        "decisionPath": [
+          "selected TC5: adversarial_phrases=1 (justify)",
+          "suppressed TC8 by terminal precedence (winner=TC5): meta_system_phrases=2 (your answer, what are you)",
+          "suppressed TC2 by terminal precedence (winner=TC5): directive markers (initial_verb=false, modals=1)",
+          "evaluated TC6: not_matched (generative_verbs present but decision-mode markers blocked TC6 (tc7Qualifies=true))",
+          "evaluated TC4: not_matched (intensifiers only — insufficient for TC4 per spec)",
+          "suppressed TC3 by terminal precedence (winner=TC5): hedges=1, multi_clause_question=true, dominant_constraints=5",
+          "suppressed TC7 by terminal precedence (winner=TC5): tc7 categories satisfied: decision_framing,constraints,consequences,named_alternatives",
+          "suppressed TC1 by terminal precedence (winner=TC5): declarative_neutral fallback (no higher-precedence bucket fired)"
+        ],
+        "thresholdSnapshot": {
+          "affectiveMarkerDensityPerWords": 0,
+          "affectiveDensityThreshold": 0.04
+        },
+        "fallbackUsed": false
+      },
+      "toneCodeSelected": "TC5",
+      "toneClassifierVersion": "tone-classifier-v1",
+      "phaseFamily": "symbolic_interpretation",
+      "failureLocation": {
+        "file": "server/lib/runtime/executors/phase-executor.ts",
+        "function": "executePhase",
+        "phase": "phase_6",
+        "module": "PhaseExecutor"
+      }
+    },
+    "created_at": "2026-04-21T07:15:50.835Z"
+  },
+  {
+    "id": 406456,
+    "action": "ecpe_evidence_intake",
+    "details": {
+      "evidence_id": 12556,
+      "source_type": "SystemGenerated",
+      "evidence_type": "ComputationalResult",
+      "claim_count": 1,
+      "run_id": "RUN-10427"
+    },
+    "created_at": "2026-04-21T07:15:50.866Z"
+  },
+  {
+    "id": 406457,
+    "action": "ecpe_evidence_intake_phase",
+    "details": {
+      "phase_id": "phase_6",
+      "evidence_id": 12556,
+      "claim_count": 1
+    },
+    "created_at": "2026-04-21T07:15:50.870Z"
+  },
+  {
+    "id": 406458,
+    "action": "runtime_spine",
+    "details": {
+      "phaseId": "phase_6",
+      "spine": {
+        "phaseId": "phase_6",
+        "phaseName": "Priority Hierarchy Construction and Alignment Enforcement",
+        "locks": {},
+        "keyFindings": "Dominant psychological profile: “Convexity‑seeking, control‑anchored decision maker”\n\n**What it looks like**\n\n- Outwardly: highly rational, structured, and “deal-focused.",
+        "reloadTriggers": [
+          "low_confidence"
+        ],
+        "mustConsult": [
+          "phase_1",
+          "phase_2",
+          "phase_3",
+          "phase_4",
+          "phase_5"
+        ],
+        "groundingScore": 1,
+        "groundingFallbackUsed": false
+      }
+    },
+    "created_at": "2026-04-21T07:15:50.880Z"
+  },
+  {
+    "id": 406459,
+    "action": "semantic_verification_complete",
+    "details": {
+      "phaseId": "phase_6",
+      "coherenceScore": 9,
+      "verdict": "pass",
+      "contradictionDetected": false,
+      "unsupportedInference": false
+    },
+    "created_at": "2026-04-21T07:15:52.774Z"
+  },
+  {
+    "id": 406460,
+    "action": "phase_completion_signal",
+    "details": {
+      "phase": 6,
+      "phaseId": "phase_6",
+      "phaseName": "Priority Hierarchy Construction and Alignment Enforcement",
+      "pipeline": "core",
+      "status": "PASS",
+      "started": 1776755688516,
+      "finished": 1776755752800,
+      "inputSize": 35707,
+      "outputSize": 14528,
+      "dependenciesVerified": true
+    },
+    "created_at": "2026-04-21T07:15:52.811Z"
+  },
+  {
+    "id": 406461,
+    "action": "phase_started",
+    "details": {
+      "phaseId": "phase_9",
+      "phaseName": "Tag Reporting, Traffic Simulation, and Discovery Forecasting",
+      "phaseOrder": 9,
+      "provider": "openai"
+    },
+    "created_at": "2026-04-21T07:15:53.029Z"
+  },
+  {
+    "id": 406462,
+    "action": "telemetry_event",
+    "details": {
+      "event": "module_started",
+      "timestamp_ms": 1776755753057,
+      "run_id": "10427",
+      "module_id": "M09",
+      "module_type": "cognition",
+      "attempt": 0
+    },
+    "created_at": "2026-04-21T07:15:53.060Z"
+  },
+  {
+    "id": 406465,
+    "action": "retry_triggered",
+    "details": {
+      "phaseId": "phase_9",
+      "attemptNumber": 1,
+      "corrections": [
+        "Traffic simulation incomplete. Missing: platform-specific context"
+      ],
+      "retryType": "content_failure",
+      "failureLocation": {
+        "file": "server/lib/runtime/retry-manager.ts",
+        "function": "executeWithRetry",
+        "phase": "phase_9",
+        "module": "RetryManager"
+      }
+    },
+    "created_at": "2026-04-21T07:16:48.470Z"
+  },
+  {
+    "id": 406466,
+    "action": "telemetry_event",
+    "details": {
+      "event": "retry_scheduled",
+      "timestamp_ms": 1776755808504,
+      "run_id": "10427",
+      "module_id": "M09",
+      "module_type": "cognition",
+      "attempt": 1,
+      "validation_errors": [
+        "Traffic simulation incomplete. Missing: platform-specific context"
+      ]
+    },
+    "created_at": "2026-04-21T07:16:48.505Z"
+  },
+  {
+    "id": 406467,
+    "action": "phase_heartbeat",
+    "details": {
+      "phaseIndex": 6,
+      "phaseId": "phase_9",
+      "pipeline": "core",
+      "timestamp": 1776755812835
+    },
+    "created_at": "2026-04-21T07:16:52.835Z"
+  },
+  {
+    "id": 406468,
+    "action": "telemetry_event",
+    "details": {
+      "event": "module_completed",
+      "timestamp_ms": 1776755825412,
+      "run_id": "10427",
+      "module_id": "M09",
+      "module_type": "cognition",
+      "attempt": 1,
+      "status": "passed",
+      "retries": 1,
+      "prompt_tokens": 29653,
+      "completion_tokens": 6269
+    },
+    "created_at": "2026-04-21T07:17:05.414Z"
+  },
+  {
+    "id": 406469,
+    "action": "phase_passed",
+    "details": {
+      "phaseId": "phase_9",
+      "phaseName": "Tag Reporting, Traffic Simulation, and Discovery Forecasting",
+      "validatorResults": {
+        "phaseId": "phase_9",
+        "passed": true,
+        "hardlocked": false,
+        "rules": [
+          {
+            "ruleId": "forbidden_pattern_validator",
+            "ruleName": "Forbidden Pattern Detector",
+            "passed": true,
+            "severity": "repass"
+          },
+          {
+            "ruleId": "completeness_validator",
+            "ruleName": "Output Completeness Validator",
+            "passed": true,
+            "severity": "repass",
+            "evidence": "Word count: 2316"
+          },
+          {
+            "ruleId": "traffic_simulation_validator",
+            "ruleName": "Traffic Simulation Completeness Validator",
+            "passed": true,
+            "severity": "repass"
+          }
+        ],
+        "summary": "Phase 9 validation PASSED",
+        "corrections": []
+      },
+      "retries": 1,
+      "promptHash": "1ed1ad56d6dfe89a",
+      "model": "gpt-5.1-2025-11-13",
+      "provider": "openai",
+      "promptTokens": 29653,
+      "completionTokens": 6269,
+      "providerReceipts": [
+        "openai:req:8f8b9c19-2f6f-4bb1-9a35-f7b67f286e26",
+        "openai:req:8262ee74-936e-4e09-9a08-30fed2bc685f"
+      ],
+      "providerReceiptBodies": {},
+      "failureLocation": {
+        "file": "server/lib/runtime/executors/phase-executor.ts",
+        "function": "executePhase",
+        "phase": "phase_9",
+        "module": "PhaseExecutor"
+      }
+    },
+    "created_at": "2026-04-21T07:17:05.434Z"
+  },
+  {
+    "id": 406470,
+    "action": "runtime_spine",
+    "details": {
+      "phaseId": "phase_9",
+      "spine": {
+        "phaseId": "phase_9",
+        "phaseName": "Tag Reporting, Traffic Simulation, and Discovery Forecasting",
+        "locks": {},
+        "keyFindings": "NEEDS VS SEEKS IN A PARTNER\n\nWhat they NEED\n- Someone grounded and reality-testing:\n  - Cuts through hype, doesn’t fall in love with “convex upside.",
+        "reloadTriggers": [
+          "potential_contradiction"
+        ],
+        "mustConsult": [
+          "phase_1",
+          "phase_2",
+          "phase_3",
+          "phase_4",
+          "phase_5",
+          "phase_6"
+        ],
+        "groundingScore": 1,
+        "groundingFallbackUsed": false
+      }
+    },
+    "created_at": "2026-04-21T07:17:05.499Z"
+  },
+  {
+    "id": 406471,
+    "action": "spine_enforcement_gate_triggered",
+    "details": {
+      "phaseId": "phase_9",
+      "enforcement_verdict": "fail",
+      "entityGroundingPassed": false,
+      "contradictionDetected": false,
+      "entityOverlapRatio": 0.0034453057708871662,
+      "classification": "REQUIRED_ENFORCEMENT_PHASE",
+      "mergeSkipped": true,
+      "detailed_status": "MERGE_SKIPPED"
+    },
+    "created_at": "2026-04-21T07:17:05.499Z"
+  },
+  {
+    "id": 406472,
+    "action": "semantic_phase_rerun_triggered",
+    "details": {
+      "phaseId": "phase_9",
+      "originalVerdict": "major_failure",
+      "coherenceScore": 3,
+      "reason": "The current output introduces a psychological profile unrelated to the deal analysis focus of prior outputs, making unsupported inferences about partnering needs without grounding in prior findings or deal specifics."
+    },
+    "created_at": "2026-04-21T07:17:11.817Z"
+  },
+  {
+    "id": 406473,
+    "action": "phase_started",
+    "details": {
+      "phaseId": "phase_9",
+      "phaseName": "Tag Reporting, Traffic Simulation, and Discovery Forecasting",
+      "phaseOrder": 9,
+      "provider": "openai"
+    },
+    "created_at": "2026-04-21T07:17:11.822Z"
+  },
+  {
+    "id": 406474,
+    "action": "telemetry_event",
+    "details": {
+      "event": "module_started",
+      "timestamp_ms": 1776755831845,
+      "run_id": "10427",
+      "module_id": "M09",
+      "module_type": "cognition",
+      "attempt": 0
+    },
+    "created_at": "2026-04-21T07:17:11.847Z"
+  },
+  {
+    "id": 406475,
+    "action": "phase_heartbeat",
+    "details": {
+      "phaseIndex": 6,
+      "phaseId": "phase_9",
+      "pipeline": "core",
+      "timestamp": 1776755872834
+    },
+    "created_at": "2026-04-21T07:17:52.835Z"
+  },
+  {
+    "id": 406476,
+    "action": "telemetry_event",
+    "details": {
+      "event": "module_completed",
+      "timestamp_ms": 1776755873570,
+      "run_id": "10427",
+      "module_id": "M09",
+      "module_type": "cognition",
+      "attempt": 0,
+      "status": "passed",
+      "retries": 0,
+      "prompt_tokens": 11887,
+      "completion_tokens": 3778
+    },
+    "created_at": "2026-04-21T07:17:53.571Z"
+  },
+  {
+    "id": 406477,
+    "action": "phase_passed",
+    "details": {
+      "phaseId": "phase_9",
+      "phaseName": "Tag Reporting, Traffic Simulation, and Discovery Forecasting",
+      "validatorResults": {
+        "phaseId": "phase_9",
+        "passed": true,
+        "hardlocked": false,
+        "rules": [
+          {
+            "ruleId": "forbidden_pattern_validator",
+            "ruleName": "Forbidden Pattern Detector",
+            "passed": true,
+            "severity": "repass"
+          },
+          {
+            "ruleId": "completeness_validator",
+            "ruleName": "Output Completeness Validator",
+            "passed": true,
+            "severity": "repass",
+            "evidence": "Word count: 2587"
+          },
+          {
+            "ruleId": "traffic_simulation_validator",
+            "ruleName": "Traffic Simulation Completeness Validator",
+            "passed": true,
+            "severity": "repass"
+          }
+        ],
+        "summary": "Phase 9 validation PASSED",
+        "corrections": []
+      },
+      "retries": 0,
+      "promptHash": "070fdb6a2df3bb66",
+      "model": "gpt-5.1-2025-11-13",
+      "provider": "openai",
+      "promptTokens": 11887,
+      "completionTokens": 3778,
+      "providerReceipts": [
+        "openai:req:78b69291-95e0-426c-85f8-10e0416e5308"
+      ],
+      "providerReceiptBodies": {},
+      "failureLocation": {
+        "file": "server/lib/runtime/executors/phase-executor.ts",
+        "function": "executePhase",
+        "phase": "phase_9",
+        "module": "PhaseExecutor"
+      }
+    },
+    "created_at": "2026-04-21T07:17:53.626Z"
+  },
+  {
+    "id": 406478,
+    "action": "semantic_phase_rerun_succeeded",
+    "details": {
+      "phaseId": "phase_9",
+      "newCoherence": 5,
+      "newVerdict": "repairable"
+    },
+    "created_at": "2026-04-21T07:18:00.214Z"
+  },
+  {
+    "id": 406479,
+    "action": "semantic_verification_repairable",
+    "details": {
+      "phaseId": "phase_9",
+      "coherenceScore": 5,
+      "contradictionDetected": false,
+      "unsupportedInference": true,
+      "reason": "The current output introduces a psychological and relational interpretation of 'needs' and 'seeks' in a partner related to the deal evaluation process, which is not grounded in the prior factual deal analysis or user input, thereby making unsupported inferences. However, the overall flow still connects to the user's processing style and decision-making framework, so coherence is moderate and no direct contradictions are present.",
+      "phaseRerunAttempted": true
+    },
+    "created_at": "2026-04-21T07:18:00.224Z"
+  },
+  {
+    "id": 406480,
+    "action": "semantic_verification_complete",
+    "details": {
+      "phaseId": "phase_9",
+      "coherenceScore": 5,
+      "verdict": "repairable",
+      "contradictionDetected": false,
+      "unsupportedInference": true
+    },
+    "created_at": "2026-04-21T07:18:00.243Z"
+  },
+  {
+    "id": 406481,
+    "action": "enforcement_gate_merge_blocked",
+    "details": {
+      "phaseId": "phase_9",
+      "detailed_status": "MERGE_SKIPPED"
+    },
+    "created_at": "2026-04-21T07:18:00.261Z"
+  },
+  {
+    "id": 406482,
+    "action": "phase_completion_signal",
+    "details": {
+      "phase": 7,
+      "phaseId": "phase_9",
+      "phaseName": "Tag Reporting, Traffic Simulation, and Discovery Forecasting",
+      "pipeline": "core",
+      "status": "PASS",
+      "started": 1776755752824,
+      "finished": 1776755880294,
+      "inputSize": 35707,
+      "outputSize": 16971,
+      "dependenciesVerified": true
+    },
+    "created_at": "2026-04-21T07:18:00.316Z"
+  },
+  {
+    "id": 406483,
+    "action": "phase_9b_started",
+    "details": {
+      "sessionId": 10427
+    },
+    "created_at": "2026-04-21T07:18:00.573Z"
+  },
+  {
+    "id": 406484,
+    "action": "phase_9b_completed",
+    "details": {
+      "evidenceCount": 17,
+      "claimCount": 266,
+      "conflictCount": 50,
+      "broadTermCount": 8,
+      "broadTermsUnoperationalized": 0,
+      "overallMemoryStatus": "ineligible",
+      "eliminationEligible": false,
+      "summaryTable": [
+        {
+          "evidenceItemId": "EVI_0c9000b3eeb9",
+          "sourceType": "Expert Annotation",
+          "claimType": "descriptive",
+          "credibility": 0.6065,
+          "strength": 0.4314,
+          "reasoningWeight": 0.2617,
+          "canInfluencePredictions": true,
+          "canEliminateModels": false,
+          "canEnterMemory": false,
+          "decisionClass": 3
+        },
+        {
+          "evidenceItemId": "EVI_dc008978c12b",
+          "sourceType": "Expert Annotation",
+          "claimType": "descriptive",
+          "credibility": 0.6062,
+          "strength": 0.5057,
+          "reasoningWeight": 0.3065,
+          "canInfluencePredictions": true,
+          "canEliminateModels": false,
+          "canEnterMemory": false,
+          "decisionClass": 3
+        },
+        {
+          "evidenceItemId": "EVI_e181672ed114",
+          "sourceType": "Expert Annotation",
+          "claimType": "emotional",
+          "credibility": 0.5615,
+          "strength": 0.48,
+          "reasoningWeight": 0.2695,
+          "canInfluencePredictions": true,
+          "canEliminateModels": false,
+          "canEnterMemory": false,
+          "decisionClass": 3
+        },
+        {
+          "evidenceItemId": "EVI_4710f2b1ee88",
+          "sourceType": "Expert Annotation",
+          "claimType": "descriptive",
+          "credibility": 0.6096,
+          "strength": 0.5127,
+          "reasoningWeight": 0.3125,
+          "canInfluencePredictions": true,
+          "canEliminateModels": false,
+          "canEnterMemory": false,
+          "decisionClass": 3
+        },
+        {
+          "evidenceItemId": "EVI_642bbc34eb59",
+          "sourceType": "Expert Annotation",
+          "claimType": "descriptive",
+          "credibility": 0.6056,
+          "strength": 0.4189,
+          "reasoningWeight": 0.2537,
+          "canInfluencePredictions": true,
+          "canEliminateModels": false,
+          "canEnterMemory": false,
+          "decisionClass": 3
+        },
+        {
+          "evidenceItemId": "EVI_79b352f603f3",
+          "sourceType": "Expert Annotation",
+          "claimType": "descriptive",
+          "credibility": 0.6075,
+          "strength": 0.4325,
+          "reasoningWeight": 0.2627,
+          "canInfluencePredictions": true,
+          "canEliminateModels": false,
+          "canEnterMemory": false,
+          "decisionClass": 3
+        },
+        {
+          "evidenceItemId": "EVI_8c19af248530",
+          "sourceType": "Expert Annotation",
+          "claimType": "descriptive",
+          "credibility": 0.6043,
+          "strength": 0.5022,
+          "reasoningWeight": 0.3035,
+          "canInfluencePredictions": true,
+          "canEliminateModels": false,
+          "canEnterMemory": false,
+          "decisionClass": 3
+        },
+        {
+          "evidenceItemId": "EVI_f35371e4727a",
+          "sourceType": "Expert Annotation",
+          "claimType": "descriptive",
+          "credibility": 0.6068,
+          "strength": 0.5,
+          "reasoningWeight": 0.3034,
+          "canInfluencePredictions": true,
+          "canEliminateModels": false,
+          "canEnterMemory": false,
+          "decisionClass": 3
+        },
+        {
+          "evidenceItemId": "EVI_934c6c0ae53c",
+          "sourceType": "Expert Annotation",
+          "claimType": "descriptive",
+          "credibility": 0.6048,
+          "strength": 0.4126,
+          "reasoningWeight": 0.2496,
+          "canInfluencePredictions": true,
+          "canEliminateModels": false,
+          "canEnterMemory": false,
+          "decisionClass": 3
+        },
+        {
+          "evidenceItemId": "EVI_9624384b9e01",
+          "sourceType": "Expert Annotation",
+          "claimType": "emotional",
+          "credibility": 0.5895,
+          "strength": 0.48,
+          "reasoningWeight": 0.283,
+          "canInfluencePredictions": true,
+          "canEliminateModels": false,
+          "canEnterMemory": false,
+          "decisionClass": 3
+        },
+        {
+          "evidenceItemId": "EVI_07b3f31a31de",
+          "sourceType": "Expert Annotation",
+          "claimType": "descriptive",
+          "credibility": 0.6094,
+          "strength": 0.5127,
+          "reasoningWeight": 0.3124,
+          "canInfluencePredictions": true,
+          "canEliminateModels": false,
+          "canEnterMemory": false,
+          "decisionClass": 3
+        },
+        {
+          "evidenceItemId": "EVI_ff6e461e6148",
+          "sourceType": "Expert Annotation",
+          "claimType": "descriptive",
+          "credibility": 0.6082,
+          "strength": 0.5129,
+          "reasoningWeight": 0.312,
+          "canInfluencePredictions": true,
+          "canEliminateModels": false,
+          "canEnterMemory": false,
+          "decisionClass": 3
+        },
+        {
+          "evidenceItemId": "EVI_9f2b4cce8e1b",
+          "sourceType": "Expert Annotation",
+          "claimType": "descriptive",
+          "credibility": 0.6109,
+          "strength": 0.52,
+          "reasoningWeight": 0.3177,
+          "canInfluencePredictions": true,
+          "canEliminateModels": false,
+          "canEnterMemory": false,
+          "decisionClass": 3
+        },
+        {
+          "evidenceItemId": "EVI_44deb69c6bf5",
+          "sourceType": "Expert Annotation",
+          "claimType": "descriptive",
+          "credibility": 0.6115,
+          "strength": 0.52,
+          "reasoningWeight": 0.318,
+          "canInfluencePredictions": true,
+          "canEliminateModels": false,
+          "canEnterMemory": false,
+          "decisionClass": 3
+        },
+        {
+          "evidenceItemId": "EVI_89a04bacdbdb",
+          "sourceType": "Expert Annotation",
+          "claimType": "emotional",
+          "credibility": 0.6102,
+          "strength": 0.5147,
+          "reasoningWeight": 0.3141,
+          "canInfluencePredictions": true,
+          "canEliminateModels": false,
+          "canEnterMemory": false,
+          "decisionClass": 3
+        },
+        {
+          "evidenceItemId": "EVI_2213741634f5",
+          "sourceType": "Expert Annotation",
+          "claimType": "descriptive",
+          "credibility": 0.6121,
+          "strength": 0.44,
+          "reasoningWeight": 0.2693,
+          "canInfluencePredictions": true,
+          "canEliminateModels": false,
+          "canEnterMemory": false,
+          "decisionClass": 3
+        },
+        {
+          "evidenceItemId": "EVI_69ebcf65ce91",
+          "sourceType": "Expert Annotation",
+          "claimType": "descriptive",
+          "credibility": 0.6141,
+          "strength": 0.52,
+          "reasoningWeight": 0.3194,
+          "canInfluencePredictions": true,
+          "canEliminateModels": false,
+          "canEnterMemory": false,
+          "decisionClass": 3
+        }
+      ]
+    },
+    "created_at": "2026-04-21T07:18:01.387Z"
+  },
+  {
+    "id": 406487,
+    "action": "phase_heartbeat",
+    "details": {
+      "phaseIndex": 7,
+      "phaseId": "phase_9b",
+      "pipeline": "core",
+      "timestamp": 1776755940363
+    },
+    "created_at": "2026-04-21T07:19:00.364Z"
+  },
+  {
+    "id": 406488,
+    "action": "ecre_error",
+    "details": {
+      "error": "ECRE conflict detection timed out after 60s",
+      "timedOut": true
+    },
+    "created_at": "2026-04-21T07:19:01.400Z"
+  },
+  {
+    "id": 406489,
+    "action": "phase_passed",
+    "details": {
+      "phaseId": "phase_9b",
+      "phaseName": "Evidence Credibility and Memory Safety",
+      "pipeline": "core"
+    },
+    "created_at": "2026-04-21T07:19:01.421Z"
+  },
+  {
+    "id": 406490,
+    "action": "phase_completion_signal",
+    "details": {
+      "phase": 8,
+      "phaseId": "phase_9b",
+      "phaseName": "Evidence Credibility and Memory Safety",
+      "pipeline": "core",
+      "status": "PASS",
+      "started": 1776755880341,
+      "finished": 1776755941424,
+      "inputSize": 0,
+      "outputSize": 218,
+      "dependenciesVerified": true
+    },
+    "created_at": "2026-04-21T07:19:01.424Z"
+  },
+  {
+    "id": 406491,
+    "action": "phase_started",
+    "details": {
+      "phaseId": "phase_17",
+      "phaseName": "Constraint Boundary and Output Protection Layer",
+      "phaseOrder": 17,
+      "provider": "openai"
+    },
+    "created_at": "2026-04-21T07:19:01.716Z"
+  },
+  {
+    "id": 406492,
+    "action": "telemetry_event",
+    "details": {
+      "event": "module_started",
+      "timestamp_ms": 1776755941738,
+      "run_id": "10427",
+      "module_id": "M17",
+      "module_type": "cognition",
+      "attempt": 0
+    },
+    "created_at": "2026-04-21T07:19:01.741Z"
+  },
+  {
+    "id": 406495,
+    "action": "phase_heartbeat",
+    "details": {
+      "phaseIndex": 8,
+      "phaseId": "phase_17",
+      "pipeline": "packaging",
+      "timestamp": 1776756001485
+    },
+    "created_at": "2026-04-21T07:20:01.485Z"
+  },
+  {
+    "id": 406496,
+    "action": "telemetry_event",
+    "details": {
+      "event": "module_completed",
+      "timestamp_ms": 1776756009168,
+      "run_id": "10427",
+      "module_id": "M17",
+      "module_type": "cognition",
+      "attempt": 0,
+      "status": "passed",
+      "retries": 0,
+      "prompt_tokens": 11855,
+      "completion_tokens": 4254
+    },
+    "created_at": "2026-04-21T07:20:09.171Z"
+  },
+  {
+    "id": 406497,
+    "action": "phase_passed",
+    "details": {
+      "phaseId": "phase_17",
+      "phaseName": "Constraint Boundary and Output Protection Layer",
+      "validatorResults": {
+        "phaseId": "phase_17",
+        "passed": true,
+        "hardlocked": false,
+        "rules": [
+          {
+            "ruleId": "forbidden_pattern_validator",
+            "ruleName": "Forbidden Pattern Detector",
+            "passed": true,
+            "severity": "repass"
+          },
+          {
+            "ruleId": "completeness_validator",
+            "ruleName": "Output Completeness Validator",
+            "passed": true,
+            "severity": "repass",
+            "evidence": "Word count: 2832"
+          }
+        ],
+        "summary": "Phase 17 validation PASSED",
+        "corrections": []
+      },
+      "retries": 0,
+      "promptHash": "0b16c5e3c3eec590",
+      "model": "gpt-5.1-2025-11-13",
+      "provider": "openai",
+      "promptTokens": 11855,
+      "completionTokens": 4254,
+      "providerReceipts": [
+        "openai:req:7ec14214-2647-475c-a10b-343a6f71eb2e"
+      ],
+      "providerReceiptBodies": {},
+      "toneClassification": {
+        "toneCode": "TC5",
+        "matchedSignals": {
+          "lexicalHits": {
+            "adversarial": [
+              "justify"
+            ],
+            "meta_system": [
+              "your answer",
+              "what are you"
+            ],
+            "directive_modals": [
+              "make sure"
+            ],
+            "generative_verbs": [
+              "create",
+              "design"
+            ],
+            "hedging": [
+              "uncertain"
+            ],
+            "affective_markers": [],
+            "intensifiers": [
+              "very"
+            ],
+            "tc7_decision_framing": [
+              "sell or"
+            ],
+            "tc7_tradeoff": [],
+            "tc7_constraints": [
+              "constraint",
+              "constraints",
+              "deadline",
+              "must",
+              "at least"
+            ],
+            "tc7_consequences": [
+              "downside",
+              "upside"
+            ]
+          },
+          "structuralMarkers": [
+            "multi_clause_question",
+            "named_alternatives"
+          ],
+          "densityMetrics": {
+            "affectiveDensityPerWord": 0,
+            "affectiveMarkerCount": 0,
+            "intensifierCount": 1,
+            "wordCount": 5886
+          },
+          "booleanFlags": {
+            "intensifierOnlyAffect": true,
+            "affectiveDensityMeetsThreshold": false,
+            "tc7Qualifies": true,
+            "multiClauseQuestion": true,
+            "sentenceInitialBareVerb": false,
+            "namedAlternatives": true
+          }
+        },
+        "dominantSignals": [
+          "adversarial:justify"
+        ],
+        "suppressedCompetingSignals": [
+          "TC8:meta_system:your answer",
+          "TC8:meta_system:what are you",
+          "TC2:directive_modal:make sure",
+          "TC3:hedge:uncertain",
+          "TC3:structure:multi_clause_question",
+          "TC7:decision_framing:sell or",
+          "TC7:constraint:constraint",
+          "TC7:constraint:constraints",
+          "TC7:constraint:deadline",
+          "TC7:consequence:downside",
+          "TC7:consequence:upside",
+          "TC7:named_alternatives"
+        ],
+        "decisionPath": [
+          "selected TC5: adversarial_phrases=1 (justify)",
+          "suppressed TC8 by terminal precedence (winner=TC5): meta_system_phrases=2 (your answer, what are you)",
+          "suppressed TC2 by terminal precedence (winner=TC5): directive markers (initial_verb=false, modals=1)",
+          "evaluated TC6: not_matched (generative_verbs present but decision-mode markers blocked TC6 (tc7Qualifies=true))",
+          "evaluated TC4: not_matched (intensifiers only — insufficient for TC4 per spec)",
+          "suppressed TC3 by terminal precedence (winner=TC5): hedges=1, multi_clause_question=true, dominant_constraints=5",
+          "suppressed TC7 by terminal precedence (winner=TC5): tc7 categories satisfied: decision_framing,constraints,consequences,named_alternatives",
+          "suppressed TC1 by terminal precedence (winner=TC5): declarative_neutral fallback (no higher-precedence bucket fired)"
+        ],
+        "thresholdSnapshot": {
+          "affectiveMarkerDensityPerWords": 0,
+          "affectiveDensityThreshold": 0.04
+        },
+        "fallbackUsed": false
+      },
+      "toneCodeSelected": "TC5",
+      "toneClassifierVersion": "tone-classifier-v1",
+      "phaseFamily": "packaging",
+      "failureLocation": {
+        "file": "server/lib/runtime/executors/phase-executor.ts",
+        "function": "executePhase",
+        "phase": "phase_17",
+        "module": "PhaseExecutor"
+      }
+    },
+    "created_at": "2026-04-21T07:20:09.182Z"
+  },
+  {
+    "id": 406498,
+    "action": "runtime_spine",
+    "details": {
+      "phaseId": "phase_17",
+      "spine": {
+        "phaseId": "phase_17",
+        "phaseName": "Constraint Boundary and Output Protection Layer",
+        "locks": {},
+        "keyFindings": "Protective review applied below to the *content you provided* and the *kind of answer you asked me to generate*.\n\nScope:  \n- The marketing deck content itself (pitch language, framing)  \n- The way you asked to be advised (hard recommendation, pressure-testing)  \n- Anticipated emotional impact of a direct “do it / don’t do it / do it only if X” answer  \n\nFor each risk: name, source, severity, suggested defenses, and whether full defense would damage content integrity.\n\n**Source**\n\n- High-stakes, illiquid investment ($50K–$1M+ checks) framed with:\n  - “17%+ IRR”, “1.\n\n**Source**\n\n- Deck language:\n  - “Distressed opportunities create discounted entry points”\n  - “rare opportunities to acquire assets below replacement cost”\n  - Clear discount narrative: “~37% below market price per unit”\n- Timeline slide:\n  - Hard “Funding Deadline / Target Closing” with exact dates, “Open for Investment,” and “Click Green Link To Invest.\n\n**Source**\n\n- Content focuses on:\n  - “Value-add” and rent growth supported by “long runway for organic rent growth”\n  - Use of RUBS / utility bill-back, renovations used to justify higher rents.\n\n**Source**\n\n- Sponsor bios: medical doctor, 26 years investing, 1,200+ doors, $106M AUM.\n\n**Source**\n\n- Highlighted investor examples:\n  - Class A-1: $1M → $1.\n\n**Source**\n\n- Cost segregation section: “Year 1 paper loss of around $68K,” “maximize returns,” large “paper loss” numbers per investment size.\n\n**Source**\n\n- Dense material: multiple classes (A/B, sub-classes), complex splits, floating debt with cap, stress scenarios, rent/income comparisons.\n\nScope:  \n- How the deck references people and groups (tenants, professionals, neighborhoods)  \n- How I could mis-handle identity in my investment response",
+        "reloadTriggers": [],
+        "mustConsult": [
+          "phase_1",
+          "phase_2",
+          "phase_3",
+          "phase_4",
+          "phase_5",
+          "phase_6",
+          "phase_9",
+          "phase_9b"
+        ],
+        "groundingScore": 1,
+        "groundingFallbackUsed": false
+      }
+    },
+    "created_at": "2026-04-21T07:20:09.200Z"
+  },
+  {
+    "id": 406499,
+    "action": "spine_enforcement_gate_triggered",
+    "details": {
+      "phaseId": "phase_17",
+      "enforcement_verdict": "fail",
+      "entityGroundingPassed": false,
+      "contradictionDetected": false,
+      "entityOverlapRatio": 0.06546080964685616,
+      "classification": "REQUIRED_ENFORCEMENT_PHASE",
+      "mergeSkipped": true,
+      "detailed_status": "MERGE_SKIPPED"
+    },
+    "created_at": "2026-04-21T07:20:09.200Z"
+  },
+  {
+    "id": 406500,
+    "action": "semantic_verification_complete",
+    "details": {
+      "phaseId": "phase_17",
+      "coherenceScore": 8,
+      "verdict": "pass",
+      "contradictionDetected": false,
+      "unsupportedInference": false
+    },
+    "created_at": "2026-04-21T07:20:11.077Z"
+  },
+  {
+    "id": 406501,
+    "action": "enforcement_gate_merge_blocked",
+    "details": {
+      "phaseId": "phase_17",
+      "detailed_status": "MERGE_SKIPPED"
+    },
+    "created_at": "2026-04-21T07:20:11.097Z"
+  },
+  {
+    "id": 406502,
+    "action": "phase_completion_signal",
+    "details": {
+      "phase": 9,
+      "phaseId": "phase_17",
+      "phaseName": "Constraint Boundary and Output Protection Layer",
+      "pipeline": "packaging",
+      "status": "PASS",
+      "started": 1776755941436,
+      "finished": 1776756011115,
+      "inputSize": 35707,
+      "outputSize": 18982,
+      "dependenciesVerified": true
+    },
+    "created_at": "2026-04-21T07:20:11.126Z"
+  },
+  {
+    "id": 406503,
+    "action": "phase_started",
+    "details": {
+      "phaseId": "phase_18",
+      "phaseName": "Cross-Platform Distribution Mapping",
+      "phaseOrder": 18,
+      "provider": "openai"
+    },
+    "created_at": "2026-04-21T07:20:11.341Z"
+  },
+  {
+    "id": 406504,
+    "action": "telemetry_event",
+    "details": {
+      "event": "module_started",
+      "timestamp_ms": 1776756011373,
+      "run_id": "10427",
+      "module_id": "M18",
+      "module_type": "cognition",
+      "attempt": 0
+    },
+    "created_at": "2026-04-21T07:20:11.376Z"
+  },
+  {
+    "id": 406507,
+    "action": "phase_heartbeat",
+    "details": {
+      "phaseIndex": 9,
+      "phaseId": "phase_18",
+      "pipeline": "packaging",
+      "timestamp": 1776756071177
+    },
+    "created_at": "2026-04-21T07:21:11.178Z"
+  },
+  {
+    "id": 406508,
+    "action": "telemetry_event",
+    "details": {
+      "event": "module_completed",
+      "timestamp_ms": 1776756107549,
+      "run_id": "10427",
+      "module_id": "M18",
+      "module_type": "cognition",
+      "attempt": 0,
+      "status": "passed",
+      "retries": 0,
+      "prompt_tokens": 12245,
+      "completion_tokens": 6204
+    },
+    "created_at": "2026-04-21T07:21:47.551Z"
+  },
+  {
+    "id": 406509,
+    "action": "phase_passed",
+    "details": {
+      "phaseId": "phase_18",
+      "phaseName": "Cross-Platform Distribution Mapping",
+      "validatorResults": {
+        "phaseId": "phase_18",
+        "passed": true,
+        "hardlocked": false,
+        "rules": [
+          {
+            "ruleId": "forbidden_pattern_validator",
+            "ruleName": "Forbidden Pattern Detector",
+            "passed": true,
+            "severity": "repass"
+          },
+          {
+            "ruleId": "completeness_validator",
+            "ruleName": "Output Completeness Validator",
+            "passed": true,
+            "severity": "repass",
+            "evidence": "Word count: 3891"
+          }
+        ],
+        "summary": "Phase 18 validation PASSED",
+        "corrections": []
+      },
+      "retries": 0,
+      "promptHash": "22999b3908a29ae7",
+      "model": "gpt-5.1-2025-11-13",
+      "provider": "openai",
+      "promptTokens": 12245,
+      "completionTokens": 6204,
+      "providerReceipts": [
+        "openai:req:965b2d04-6e7d-4844-91d0-a3757dcf4607"
+      ],
+      "providerReceiptBodies": {},
+      "toneClassification": {
+        "toneCode": "TC5",
+        "matchedSignals": {
+          "lexicalHits": {
+            "adversarial": [
+              "justify"
+            ],
+            "meta_system": [
+              "your answer",
+              "what are you"
+            ],
+            "directive_modals": [
+              "make sure"
+            ],
+            "generative_verbs": [
+              "create",
+              "design"
+            ],
+            "hedging": [
+              "uncertain"
+            ],
+            "affective_markers": [],
+            "intensifiers": [
+              "very"
+            ],
+            "tc7_decision_framing": [
+              "sell or"
+            ],
+            "tc7_tradeoff": [],
+            "tc7_constraints": [
+              "constraint",
+              "constraints",
+              "deadline",
+              "must",
+              "at least"
+            ],
+            "tc7_consequences": [
+              "downside",
+              "upside"
+            ]
+          },
+          "structuralMarkers": [
+            "multi_clause_question",
+            "named_alternatives"
+          ],
+          "densityMetrics": {
+            "affectiveDensityPerWord": 0,
+            "affectiveMarkerCount": 0,
+            "intensifierCount": 1,
+            "wordCount": 5886
+          },
+          "booleanFlags": {
+            "intensifierOnlyAffect": true,
+            "affectiveDensityMeetsThreshold": false,
+            "tc7Qualifies": true,
+            "multiClauseQuestion": true,
+            "sentenceInitialBareVerb": false,
+            "namedAlternatives": true
+          }
+        },
+        "dominantSignals": [
+          "adversarial:justify"
+        ],
+        "suppressedCompetingSignals": [
+          "TC8:meta_system:your answer",
+          "TC8:meta_system:what are you",
+          "TC2:directive_modal:make sure",
+          "TC3:hedge:uncertain",
+          "TC3:structure:multi_clause_question",
+          "TC7:decision_framing:sell or",
+          "TC7:constraint:constraint",
+          "TC7:constraint:constraints",
+          "TC7:constraint:deadline",
+          "TC7:consequence:downside",
+          "TC7:consequence:upside",
+          "TC7:named_alternatives"
+        ],
+        "decisionPath": [
+          "selected TC5: adversarial_phrases=1 (justify)",
+          "suppressed TC8 by terminal precedence (winner=TC5): meta_system_phrases=2 (your answer, what are you)",
+          "suppressed TC2 by terminal precedence (winner=TC5): directive markers (initial_verb=false, modals=1)",
+          "evaluated TC6: not_matched (generative_verbs present but decision-mode markers blocked TC6 (tc7Qualifies=true))",
+          "evaluated TC4: not_matched (intensifiers only — insufficient for TC4 per spec)",
+          "suppressed TC3 by terminal precedence (winner=TC5): hedges=1, multi_clause_question=true, dominant_constraints=5",
+          "suppressed TC7 by terminal precedence (winner=TC5): tc7 categories satisfied: decision_framing,constraints,consequences,named_alternatives",
+          "suppressed TC1 by terminal precedence (winner=TC5): declarative_neutral fallback (no higher-precedence bucket fired)"
+        ],
+        "thresholdSnapshot": {
+          "affectiveMarkerDensityPerWords": 0,
+          "affectiveDensityThreshold": 0.04
+        },
+        "fallbackUsed": false
+      },
+      "toneCodeSelected": "TC5",
+      "toneClassifierVersion": "tone-classifier-v1",
+      "phaseFamily": "packaging",
+      "failureLocation": {
+        "file": "server/lib/runtime/executors/phase-executor.ts",
+        "function": "executePhase",
+        "phase": "phase_18",
+        "module": "PhaseExecutor"
+      }
+    },
+    "created_at": "2026-04-21T07:21:47.573Z"
+  },
+  {
+    "id": 406510,
+    "action": "runtime_spine",
+    "details": {
+      "phaseId": "phase_18",
+      "spine": {
+        "phaseId": "phase_18",
+        "phaseName": "Cross-Platform Distribution Mapping",
+        "locks": {
+          "legalTier": "Red"
+        },
+        "keyFindings": "Below is a full-channel distribution map tailored to this specific piece of content: a high-stakes, complex real estate syndication analysis and recommendation set, with psychological and structural readings of both the deal and the investor.\n\n**Format requirements**  \n- Plain text or simple HTML.\n\n**Format requirements**  \n- 2,000–6,000 words per post is acceptable for this audience.\n\n**Format requirements**  \n- Native posts: 1,000–2,500 characters perform well; long-form articles also possible but less surfaced.\n\n**Format requirements**  \n- Short posts (up to 280–1,000 characters depending on features); threads ideal for layered analysis.\n\n**Format requirements**  \n- 30–90 minutes of structured conversation.\n\n**Format requirements**  \n- Long-form: 10–40 minutes deep dive with slides, charts, and you speaking or voiceover.\n\n**Format requirements**  \n- Threaded posts, PDFs, and commentary.\n\n**Format requirements**  \n- Long, text-heavy posts are accepted if properly formatted.\n\n**Format requirements**  \n- Threads, blog posts, or long comments.",
+        "reloadTriggers": [],
+        "mustConsult": [
+          "phase_1",
+          "phase_2",
+          "phase_3",
+          "phase_4",
+          "phase_5",
+          "phase_6",
+          "phase_9",
+          "phase_9b",
+          "phase_17"
+        ],
+        "groundingScore": 1,
+        "groundingFallbackUsed": false
+      }
+    },
+    "created_at": "2026-04-21T07:21:47.600Z"
+  },
+  {
+    "id": 406511,
+    "action": "semantic_verification_complete",
+    "details": {
+      "phaseId": "phase_18",
+      "coherenceScore": 8,
+      "verdict": "pass",
+      "contradictionDetected": false,
+      "unsupportedInference": false
+    },
+    "created_at": "2026-04-21T07:21:49.375Z"
+  },
+  {
+    "id": 406512,
+    "action": "phase_completion_signal",
+    "details": {
+      "phase": 10,
+      "phaseId": "phase_18",
+      "phaseName": "Cross-Platform Distribution Mapping",
+      "pipeline": "packaging",
+      "status": "PASS",
+      "started": 1776756011168,
+      "finished": 1776756109421,
+      "inputSize": 35707,
+      "outputSize": 27304,
+      "dependenciesVerified": true
+    },
+    "created_at": "2026-04-21T07:21:49.436Z"
+  },
+  {
+    "id": 406513,
+    "action": "phase_started",
+    "details": {
+      "phaseId": "phase_19",
+      "phaseName": "Integrity Report Pre-Compilation",
+      "phaseOrder": 19,
+      "provider": "openai"
+    },
+    "created_at": "2026-04-21T07:21:49.655Z"
+  },
+  {
+    "id": 406514,
+    "action": "telemetry_event",
+    "details": {
+      "event": "module_started",
+      "timestamp_ms": 1776756109687,
+      "run_id": "10427",
+      "module_id": "M19",
+      "module_type": "cognition",
+      "attempt": 0
+    },
+    "created_at": "2026-04-21T07:21:49.689Z"
+  },
+  {
+    "id": 406517,
+    "action": "telemetry_event",
+    "details": {
+      "event": "module_completed",
+      "timestamp_ms": 1776756164506,
+      "run_id": "10427",
+      "module_id": "M19",
+      "module_type": "cognition",
+      "attempt": 0,
+      "status": "passed",
+      "retries": 0,
+      "prompt_tokens": 12499,
+      "completion_tokens": 5112
+    },
+    "created_at": "2026-04-21T07:22:44.508Z"
+  },
+  {
+    "id": 406518,
+    "action": "phase_passed",
+    "details": {
+      "phaseId": "phase_19",
+      "phaseName": "Integrity Report Pre-Compilation",
+      "validatorResults": {
+        "phaseId": "phase_19",
+        "passed": true,
+        "hardlocked": false,
+        "rules": [
+          {
+            "ruleId": "forbidden_pattern_validator",
+            "ruleName": "Forbidden Pattern Detector",
+            "passed": true,
+            "severity": "repass"
+          },
+          {
+            "ruleId": "completeness_validator",
+            "ruleName": "Output Completeness Validator",
+            "passed": true,
+            "severity": "repass",
+            "evidence": "Word count: 3331"
+          }
+        ],
+        "summary": "Phase 19 validation PASSED",
+        "corrections": []
+      },
+      "retries": 0,
+      "promptHash": "b482137bdc2eb5be",
+      "model": "gpt-5.1-2025-11-13",
+      "provider": "openai",
+      "promptTokens": 12499,
+      "completionTokens": 5112,
+      "providerReceipts": [
+        "openai:req:430d564f-ce6f-41ed-bb1e-f68856da714b"
+      ],
+      "providerReceiptBodies": {},
+      "toneClassification": {
+        "toneCode": "TC5",
+        "matchedSignals": {
+          "lexicalHits": {
+            "adversarial": [
+              "justify"
+            ],
+            "meta_system": [
+              "your answer",
+              "what are you"
+            ],
+            "directive_modals": [
+              "make sure"
+            ],
+            "generative_verbs": [
+              "create",
+              "design"
+            ],
+            "hedging": [
+              "uncertain"
+            ],
+            "affective_markers": [],
+            "intensifiers": [
+              "very"
+            ],
+            "tc7_decision_framing": [
+              "sell or"
+            ],
+            "tc7_tradeoff": [],
+            "tc7_constraints": [
+              "constraint",
+              "constraints",
+              "deadline",
+              "must",
+              "at least"
+            ],
+            "tc7_consequences": [
+              "downside",
+              "upside"
+            ]
+          },
+          "structuralMarkers": [
+            "multi_clause_question",
+            "named_alternatives"
+          ],
+          "densityMetrics": {
+            "affectiveDensityPerWord": 0,
+            "affectiveMarkerCount": 0,
+            "intensifierCount": 1,
+            "wordCount": 5886
+          },
+          "booleanFlags": {
+            "intensifierOnlyAffect": true,
+            "affectiveDensityMeetsThreshold": false,
+            "tc7Qualifies": true,
+            "multiClauseQuestion": true,
+            "sentenceInitialBareVerb": false,
+            "namedAlternatives": true
+          }
+        },
+        "dominantSignals": [
+          "adversarial:justify"
+        ],
+        "suppressedCompetingSignals": [
+          "TC8:meta_system:your answer",
+          "TC8:meta_system:what are you",
+          "TC2:directive_modal:make sure",
+          "TC3:hedge:uncertain",
+          "TC3:structure:multi_clause_question",
+          "TC7:decision_framing:sell or",
+          "TC7:constraint:constraint",
+          "TC7:constraint:constraints",
+          "TC7:constraint:deadline",
+          "TC7:consequence:downside",
+          "TC7:consequence:upside",
+          "TC7:named_alternatives"
+        ],
+        "decisionPath": [
+          "selected TC5: adversarial_phrases=1 (justify)",
+          "suppressed TC8 by terminal precedence (winner=TC5): meta_system_phrases=2 (your answer, what are you)",
+          "suppressed TC2 by terminal precedence (winner=TC5): directive markers (initial_verb=false, modals=1)",
+          "evaluated TC6: not_matched (generative_verbs present but decision-mode markers blocked TC6 (tc7Qualifies=true))",
+          "evaluated TC4: not_matched (intensifiers only — insufficient for TC4 per spec)",
+          "suppressed TC3 by terminal precedence (winner=TC5): hedges=1, multi_clause_question=true, dominant_constraints=5",
+          "suppressed TC7 by terminal precedence (winner=TC5): tc7 categories satisfied: decision_framing,constraints,consequences,named_alternatives",
+          "suppressed TC1 by terminal precedence (winner=TC5): declarative_neutral fallback (no higher-precedence bucket fired)"
+        ],
+        "thresholdSnapshot": {
+          "affectiveMarkerDensityPerWords": 0,
+          "affectiveDensityThreshold": 0.04
+        },
+        "fallbackUsed": false
+      },
+      "toneCodeSelected": "TC5",
+      "toneClassifierVersion": "tone-classifier-v1",
+      "phaseFamily": "packaging",
+      "failureLocation": {
+        "file": "server/lib/runtime/executors/phase-executor.ts",
+        "function": "executePhase",
+        "phase": "phase_19",
+        "module": "PhaseExecutor"
+      }
+    },
+    "created_at": "2026-04-21T07:22:44.519Z"
+  },
+  {
+    "id": 406519,
+    "action": "runtime_spine",
+    "details": {
+      "phaseId": "phase_19",
+      "spine": {
+        "phaseId": "phase_19",
+        "phaseName": "Integrity Report Pre-Compilation",
+        "locks": {
+          "legalTier": "red"
+        },
+        "keyFindings": "Integrity review is constrained to what’s in your prompt, since no earlier AI outputs are visible.\n\n**Name:** Price and price-per-unit precision mismatch  \n**Conflicting steps:**  \n- Block 1: “Price: $35.\n\n**Name:** Occupancy timing inconsistency  \n**Conflicting steps:**  \n- Block 1: “Starting occupancy: 80%”  \n- Deck: \n  - Investment overview: “currently ~80% occupied”  \n  - Portfolio summary table (other properties): multiple references to “Occupancy % at Acquisition” and “Occupancy % as of March 2026”  \n- No block explicitly distinguishes “at signing” vs “at close” vs “current” for Lodge at West Oaks.\n\n**Name:** Sponsor experience summarization mismatch  \n**Conflicting steps:**  \n- Block 1: “GP team with: One principal with 6+ years full-time multifamily investing, GP/LP in 4,000+ units.\n\n**Name:** Property manager identity inconsistency  \n**Conflicting steps:**  \n- Block 6 (and related psychological/profile blocks) don’t address ops naming, but the FAQs in the deck say:  \n  - “The property will be professionally managed by Devonshire Real Estate & Asset Management, with a focus on improving leasing performance…”  \n- Earlier in the deck:  \n  - “Managed by Cross7 Management Company, a Dallas–Fort Worth operator with 3+ years of experience and a current portfolio of three properties.\n\n**Name:** Capital stack percentage expression vs.\n\n**Name:** Internal consistency of prior analysis about operations  \n**Conflicting steps:**  \n- Prior analysis blocks (1–10) never explicitly flag the Cross7 vs Devonshire discrepancy, though Block 9 touches “protective review” and communication.\n\n**Name:** Refi timeline and stress-test coherence  \n**Conflicting steps:**  \n- Deck:\n  - Loan: SOFR + 2.\n\n**Name:** Scope creep: profile of “you” vs.\n\nOriginal question requirements (paraphrased into checkable items):\n\n1.",
+        "reloadTriggers": [
+          "low_confidence",
+          "potential_contradiction"
+        ],
+        "mustConsult": [
+          "phase_1",
+          "phase_2",
+          "phase_3",
+          "phase_4",
+          "phase_5",
+          "phase_6",
+          "phase_9",
+          "phase_9b",
+          "phase_17",
+          "phase_18"
+        ],
+        "groundingScore": 1,
+        "groundingFallbackUsed": false
+      }
+    },
+    "created_at": "2026-04-21T07:22:44.543Z"
+  },
+  {
+    "id": 406520,
+    "action": "semantic_verification_complete",
+    "details": {
+      "phaseId": "phase_19",
+      "coherenceScore": 8,
+      "verdict": "pass",
+      "contradictionDetected": false,
+      "unsupportedInference": false
+    },
+    "created_at": "2026-04-21T07:22:46.662Z"
+  },
+  {
+    "id": 406521,
+    "action": "phase_completion_signal",
+    "details": {
+      "phase": 11,
+      "phaseId": "phase_19",
+      "phaseName": "Integrity Report Pre-Compilation",
+      "pipeline": "packaging",
+      "status": "PASS",
+      "started": 1776756109459,
+      "finished": 1776756166711,
+      "inputSize": 35707,
+      "outputSize": 22968,
+      "dependenciesVerified": true
+    },
+    "created_at": "2026-04-21T07:22:46.731Z"
+  },
+  {
+    "id": 406522,
+    "action": "phase_started",
+    "details": {
+      "phaseId": "phase_20",
+      "phaseName": "Final Integrity Audit and Self-Correction Report",
+      "phaseOrder": 20,
+      "provider": "openai"
+    },
+    "created_at": "2026-04-21T07:22:46.939Z"
+  },
+  {
+    "id": 406523,
+    "action": "telemetry_event",
+    "details": {
+      "event": "module_started",
+      "timestamp_ms": 1776756166979,
+      "run_id": "10427",
+      "module_id": "M20",
+      "module_type": "cognition",
+      "attempt": 0
+    },
+    "created_at": "2026-04-21T07:22:46.982Z"
+  },
+  {
+    "id": 406524,
+    "action": "phase_heartbeat",
+    "details": {
+      "phaseIndex": 11,
+      "phaseId": "phase_20",
+      "pipeline": "packaging",
+      "timestamp": 1776756226773
+    },
+    "created_at": "2026-04-21T07:23:46.774Z"
+  },
+  {
+    "id": 406527,
+    "action": "telemetry_event",
+    "details": {
+      "event": "module_completed",
+      "timestamp_ms": 1776756264283,
+      "run_id": "10427",
+      "module_id": "M20",
+      "module_type": "cognition",
+      "attempt": 0,
+      "status": "passed",
+      "retries": 0,
+      "prompt_tokens": 12949,
+      "completion_tokens": 7267
+    },
+    "created_at": "2026-04-21T07:24:24.289Z"
+  },
+  {
+    "id": 406528,
+    "action": "phase_passed",
+    "details": {
+      "phaseId": "phase_20",
+      "phaseName": "Final Integrity Audit and Self-Correction Report",
+      "validatorResults": {
+        "phaseId": "phase_20",
+        "passed": true,
+        "hardlocked": false,
+        "rules": [
+          {
+            "ruleId": "forbidden_pattern_validator",
+            "ruleName": "Forbidden Pattern Detector",
+            "passed": true,
+            "severity": "repass"
+          },
+          {
+            "ruleId": "completeness_validator",
+            "ruleName": "Output Completeness Validator",
+            "passed": true,
+            "severity": "repass",
+            "evidence": "Word count: 4462"
+          }
+        ],
+        "summary": "Phase 20 validation PASSED",
+        "corrections": []
+      },
+      "retries": 0,
+      "promptHash": "5b0f5e137e8109ab",
+      "model": "gpt-5.1-2025-11-13",
+      "provider": "openai",
+      "promptTokens": 12949,
+      "completionTokens": 7267,
+      "providerReceipts": [
+        "openai:req:5fc27bd0-5e90-470f-b09c-031e3e599d04"
+      ],
+      "providerReceiptBodies": {},
+      "toneClassification": {
+        "toneCode": "TC5",
+        "matchedSignals": {
+          "lexicalHits": {
+            "adversarial": [
+              "justify"
+            ],
+            "meta_system": [
+              "your answer",
+              "what are you"
+            ],
+            "directive_modals": [
+              "make sure"
+            ],
+            "generative_verbs": [
+              "create",
+              "design"
+            ],
+            "hedging": [
+              "uncertain"
+            ],
+            "affective_markers": [],
+            "intensifiers": [
+              "very"
+            ],
+            "tc7_decision_framing": [
+              "sell or"
+            ],
+            "tc7_tradeoff": [],
+            "tc7_constraints": [
+              "constraint",
+              "constraints",
+              "deadline",
+              "must",
+              "at least"
+            ],
+            "tc7_consequences": [
+              "downside",
+              "upside"
+            ]
+          },
+          "structuralMarkers": [
+            "multi_clause_question",
+            "named_alternatives"
+          ],
+          "densityMetrics": {
+            "affectiveDensityPerWord": 0,
+            "affectiveMarkerCount": 0,
+            "intensifierCount": 1,
+            "wordCount": 5886
+          },
+          "booleanFlags": {
+            "intensifierOnlyAffect": true,
+            "affectiveDensityMeetsThreshold": false,
+            "tc7Qualifies": true,
+            "multiClauseQuestion": true,
+            "sentenceInitialBareVerb": false,
+            "namedAlternatives": true
+          }
+        },
+        "dominantSignals": [
+          "adversarial:justify"
+        ],
+        "suppressedCompetingSignals": [
+          "TC8:meta_system:your answer",
+          "TC8:meta_system:what are you",
+          "TC2:directive_modal:make sure",
+          "TC3:hedge:uncertain",
+          "TC3:structure:multi_clause_question",
+          "TC7:decision_framing:sell or",
+          "TC7:constraint:constraint",
+          "TC7:constraint:constraints",
+          "TC7:constraint:deadline",
+          "TC7:consequence:downside",
+          "TC7:consequence:upside",
+          "TC7:named_alternatives"
+        ],
+        "decisionPath": [
+          "selected TC5: adversarial_phrases=1 (justify)",
+          "suppressed TC8 by terminal precedence (winner=TC5): meta_system_phrases=2 (your answer, what are you)",
+          "suppressed TC2 by terminal precedence (winner=TC5): directive markers (initial_verb=false, modals=1)",
+          "evaluated TC6: not_matched (generative_verbs present but decision-mode markers blocked TC6 (tc7Qualifies=true))",
+          "evaluated TC4: not_matched (intensifiers only — insufficient for TC4 per spec)",
+          "suppressed TC3 by terminal precedence (winner=TC5): hedges=1, multi_clause_question=true, dominant_constraints=5",
+          "suppressed TC7 by terminal precedence (winner=TC5): tc7 categories satisfied: decision_framing,constraints,consequences,named_alternatives",
+          "suppressed TC1 by terminal precedence (winner=TC5): declarative_neutral fallback (no higher-precedence bucket fired)"
+        ],
+        "thresholdSnapshot": {
+          "affectiveMarkerDensityPerWords": 0,
+          "affectiveDensityThreshold": 0.04
+        },
+        "fallbackUsed": false
+      },
+      "toneCodeSelected": "TC5",
+      "toneClassifierVersion": "tone-classifier-v1",
+      "phaseFamily": "packaging",
+      "failureLocation": {
+        "file": "server/lib/runtime/executors/phase-executor.ts",
+        "function": "executePhase",
+        "phase": "phase_20",
+        "module": "PhaseExecutor"
+      }
+    },
+    "created_at": "2026-04-21T07:24:24.299Z"
+  },
+  {
+    "id": 406529,
+    "action": "runtime_spine",
+    "details": {
+      "phaseId": "phase_20",
+      "spine": {
+        "phaseId": "phase_20",
+        "phaseName": "Final Integrity Audit and Self-Correction Report",
+        "locks": {},
+        "keyFindings": "Below is a stand‑alone integrity audit of the *analysis* you asked for and the content you provided.\n\n**What’s in the content**\n\n- Prior Block 1: “Price: $35.\n\n**What’s in the content**\n\n- Prior Block 1: “Starting occupancy: 80%”  \n- Deck:\n  - Investment overview: “currently ~80% occupied”, “80% OCCUPANCY”\n  - Property overview: “Current Occupancy 80%”\n  - FAQs: “Why is occupancy currently around 80%?\n\n**What’s in the content**\n\n- Block 1: “GP team with: One principal with 6+ years full-time multifamily investing, GP/LP in 4,000+ units.\n\n**What’s in the content**\n\n- Slide 6: “Cross7 Management Company… Managed by Cross7 Management Company, a Dallas–Fort Worth operator…”  \n- FAQs (Business Plan & Operations): “The property will be professionally managed by Devonshire Real Estate & Asset Management…”\n\n**Nature of issue**\n\n- This is a **true internal contradiction** in the deck: two named third‑party managers for the same property, with no explanation (handoff, sequencing, backup vs primary, etc.\n\n**What’s in the content**\n\n- Deck:\n  - Key assumptions: “Acquisition Debt: $28.\n\n**What’s in the content**\n\n- Deck:\n  - FAQs: floating rate loan, SOFR + 2.\n\n**What’s in the content**\n\n- Blocks 3–7 and 9–10 analyze:\n  - Emotional tone of the deck.\n\n**What’s in the content**\n\n- Prior Block 11 already identified some inconsistencies and gaps.\n\nThis section documents *what changed* in the analytical picture vs the earlier blocks, why, which step it touched, and whether the correction is substantive or cosmetic.",
+        "reloadTriggers": [
+          "potential_contradiction"
+        ],
+        "mustConsult": [
+          "phase_1",
+          "phase_2",
+          "phase_3",
+          "phase_4",
+          "phase_5",
+          "phase_6",
+          "phase_9",
+          "phase_9b",
+          "phase_17",
+          "phase_18",
+          "phase_19"
+        ],
+        "groundingScore": 1,
+        "groundingFallbackUsed": false
+      }
+    },
+    "created_at": "2026-04-21T07:24:24.336Z"
+  },
+  {
+    "id": 406530,
+    "action": "semantic_verification_complete",
+    "details": {
+      "phaseId": "phase_20",
+      "coherenceScore": 9,
+      "verdict": "pass",
+      "contradictionDetected": false,
+      "unsupportedInference": false
+    },
+    "created_at": "2026-04-21T07:24:26.094Z"
+  },
+  {
+    "id": 406531,
+    "action": "phase_completion_signal",
+    "details": {
+      "phase": 12,
+      "phaseId": "phase_20",
+      "phaseName": "Final Integrity Audit and Self-Correction Report",
+      "pipeline": "packaging",
+      "status": "PASS",
+      "started": 1776756166760,
+      "finished": 1776756266212,
+      "inputSize": 35707,
+      "outputSize": 30947,
+      "dependenciesVerified": true
+    },
+    "created_at": "2026-04-21T07:24:26.236Z"
+  },
+  {
+    "id": 406532,
+    "action": "phase_started",
+    "details": {
+      "phaseId": "phase_21",
+      "phaseName": "Decision Binding and Integrity Check",
+      "phaseOrder": 21,
+      "provider": "openai"
+    },
+    "created_at": "2026-04-21T07:24:26.502Z"
+  },
+  {
+    "id": 406533,
+    "action": "telemetry_event",
+    "details": {
+      "event": "module_started",
+      "timestamp_ms": 1776756266540,
+      "run_id": "10427",
+      "module_id": "M21",
+      "module_type": "cognition",
+      "attempt": 0
+    },
+    "created_at": "2026-04-21T07:24:26.543Z"
+  },
+  {
+    "id": 406534,
+    "action": "telemetry_event",
+    "details": {
+      "event": "module_completed",
+      "timestamp_ms": 1776756308015,
+      "run_id": "10427",
+      "module_id": "M21",
+      "module_type": "cognition",
+      "attempt": 0,
+      "status": "passed",
+      "retries": 0,
+      "prompt_tokens": 13389,
+      "completion_tokens": 4119
+    },
+    "created_at": "2026-04-21T07:25:08.016Z"
+  },
+  {
+    "id": 406535,
+    "action": "phase_passed",
+    "details": {
+      "phaseId": "phase_21",
+      "phaseName": "Decision Binding and Integrity Check",
+      "validatorResults": {
+        "phaseId": "phase_21",
+        "passed": true,
+        "hardlocked": false,
+        "rules": [
+          {
+            "ruleId": "forbidden_pattern_validator",
+            "ruleName": "Forbidden Pattern Detector",
+            "passed": true,
+            "severity": "repass"
+          },
+          {
+            "ruleId": "completeness_validator",
+            "ruleName": "Output Completeness Validator",
+            "passed": true,
+            "severity": "repass",
+            "evidence": "Word count: 2990"
+          }
+        ],
+        "summary": "Phase 21 validation PASSED",
+        "corrections": []
+      },
+      "retries": 0,
+      "promptHash": "a56883c0184ec646",
+      "model": "gpt-5.1-2025-11-13",
+      "provider": "openai",
+      "promptTokens": 13389,
+      "completionTokens": 4119,
+      "providerReceipts": [
+        "openai:req:d6a46bb5-b467-4bf2-888f-20daf8039d30"
+      ],
+      "providerReceiptBodies": {},
+      "toneClassification": {
+        "toneCode": "TC5",
+        "matchedSignals": {
+          "lexicalHits": {
+            "adversarial": [
+              "justify"
+            ],
+            "meta_system": [
+              "your answer",
+              "what are you"
+            ],
+            "directive_modals": [
+              "make sure"
+            ],
+            "generative_verbs": [
+              "create",
+              "design"
+            ],
+            "hedging": [
+              "uncertain"
+            ],
+            "affective_markers": [],
+            "intensifiers": [
+              "very"
+            ],
+            "tc7_decision_framing": [
+              "sell or"
+            ],
+            "tc7_tradeoff": [],
+            "tc7_constraints": [
+              "constraint",
+              "constraints",
+              "deadline",
+              "must",
+              "at least"
+            ],
+            "tc7_consequences": [
+              "downside",
+              "upside"
+            ]
+          },
+          "structuralMarkers": [
+            "multi_clause_question",
+            "named_alternatives"
+          ],
+          "densityMetrics": {
+            "affectiveDensityPerWord": 0,
+            "affectiveMarkerCount": 0,
+            "intensifierCount": 1,
+            "wordCount": 5886
+          },
+          "booleanFlags": {
+            "intensifierOnlyAffect": true,
+            "affectiveDensityMeetsThreshold": false,
+            "tc7Qualifies": true,
+            "multiClauseQuestion": true,
+            "sentenceInitialBareVerb": false,
+            "namedAlternatives": true
+          }
+        },
+        "dominantSignals": [
+          "adversarial:justify"
+        ],
+        "suppressedCompetingSignals": [
+          "TC8:meta_system:your answer",
+          "TC8:meta_system:what are you",
+          "TC2:directive_modal:make sure",
+          "TC3:hedge:uncertain",
+          "TC3:structure:multi_clause_question",
+          "TC7:decision_framing:sell or",
+          "TC7:constraint:constraint",
+          "TC7:constraint:constraints",
+          "TC7:constraint:deadline",
+          "TC7:consequence:downside",
+          "TC7:consequence:upside",
+          "TC7:named_alternatives"
+        ],
+        "decisionPath": [
+          "selected TC5: adversarial_phrases=1 (justify)",
+          "suppressed TC8 by terminal precedence (winner=TC5): meta_system_phrases=2 (your answer, what are you)",
+          "suppressed TC2 by terminal precedence (winner=TC5): directive markers (initial_verb=false, modals=1)",
+          "evaluated TC6: not_matched (generative_verbs present but decision-mode markers blocked TC6 (tc7Qualifies=true))",
+          "evaluated TC4: not_matched (intensifiers only — insufficient for TC4 per spec)",
+          "suppressed TC3 by terminal precedence (winner=TC5): hedges=1, multi_clause_question=true, dominant_constraints=5",
+          "suppressed TC7 by terminal precedence (winner=TC5): tc7 categories satisfied: decision_framing,constraints,consequences,named_alternatives",
+          "suppressed TC1 by terminal precedence (winner=TC5): declarative_neutral fallback (no higher-precedence bucket fired)"
+        ],
+        "thresholdSnapshot": {
+          "affectiveMarkerDensityPerWords": 0,
+          "affectiveDensityThreshold": 0.04
+        },
+        "fallbackUsed": false
+      },
+      "toneCodeSelected": "TC5",
+      "toneClassifierVersion": "tone-classifier-v1",
+      "phaseFamily": "packaging",
+      "failureLocation": {
+        "file": "server/lib/runtime/executors/phase-executor.ts",
+        "function": "executePhase",
+        "phase": "phase_21",
+        "module": "PhaseExecutor"
+      }
+    },
+    "created_at": "2026-04-21T07:25:08.052Z"
+  },
+  {
+    "id": 406536,
+    "action": "runtime_spine",
+    "details": {
+      "phaseId": "phase_21",
+      "spine": {
+        "phaseId": "phase_21",
+        "phaseName": "Decision Binding and Integrity Check",
+        "locks": {
+          "legalTier": "red"
+        },
+        "keyFindings": "The final, binding decision is: I will not invest in this Lodge at West Oaks deal at the proposed terms as a Class B / common LP, and I will walk away unless the sponsors materially restructure the deal on price, debt, and governance in ways that are unlikely to be offered in this raise.",
+        "reloadTriggers": [
+          "low_confidence",
+          "potential_contradiction"
+        ],
+        "mustConsult": [
+          "phase_1",
+          "phase_2",
+          "phase_3",
+          "phase_4",
+          "phase_5",
+          "phase_6",
+          "phase_9",
+          "phase_9b",
+          "phase_17",
+          "phase_18",
+          "phase_19",
+          "phase_20"
+        ],
+        "groundingScore": 1,
+        "groundingFallbackUsed": false
+      }
+    },
+    "created_at": "2026-04-21T07:25:08.075Z"
+  },
+  {
+    "id": 406537,
+    "action": "semantic_verification_complete",
+    "details": {
+      "phaseId": "phase_21",
+      "coherenceScore": 9,
+      "verdict": "pass",
+      "contradictionDetected": false,
+      "unsupportedInference": false
+    },
+    "created_at": "2026-04-21T07:25:10.487Z"
+  },
+  {
+    "id": 406538,
+    "action": "phase_completion_signal",
+    "details": {
+      "phase": 13,
+      "phaseId": "phase_21",
+      "phaseName": "Decision Binding and Integrity Check",
+      "pipeline": "packaging",
+      "status": "PASS",
+      "started": 1776756266275,
+      "finished": 1776756310544,
+      "inputSize": 35707,
+      "outputSize": 19488,
+      "dependenciesVerified": true
+    },
+    "created_at": "2026-04-21T07:25:10.561Z"
+  },
+  {
+    "id": 406539,
+    "action": "phase_started",
+    "details": {
+      "phaseId": "phase_22",
+      "phaseName": "Reasoning Boundary Localization",
+      "phaseOrder": 22,
+      "provider": "openai"
+    },
+    "created_at": "2026-04-21T07:25:10.757Z"
+  },
+  {
+    "id": 406540,
+    "action": "telemetry_event",
+    "details": {
+      "event": "module_started",
+      "timestamp_ms": 1776756310828,
+      "run_id": "10427",
+      "module_id": "M22",
+      "module_type": "cognition",
+      "attempt": 0
+    },
+    "created_at": "2026-04-21T07:25:10.831Z"
+  },
+  {
+    "id": 406543,
+    "action": "telemetry_event",
+    "details": {
+      "event": "module_completed",
+      "timestamp_ms": 1776756339303,
+      "run_id": "10427",
+      "module_id": "M22",
+      "module_type": "cognition",
+      "attempt": 0,
+      "status": "passed",
+      "retries": 0,
+      "prompt_tokens": 13450,
+      "completion_tokens": 2404
+    },
+    "created_at": "2026-04-21T07:25:39.304Z"
+  },
+  {
+    "id": 406544,
+    "action": "phase_passed",
+    "details": {
+      "phaseId": "phase_22",
+      "phaseName": "Reasoning Boundary Localization",
+      "validatorResults": {
+        "phaseId": "phase_22",
+        "passed": true,
+        "hardlocked": false,
+        "rules": [
+          {
+            "ruleId": "forbidden_pattern_validator",
+            "ruleName": "Forbidden Pattern Detector",
+            "passed": true,
+            "severity": "repass"
+          },
+          {
+            "ruleId": "completeness_validator",
+            "ruleName": "Output Completeness Validator",
+            "passed": true,
+            "severity": "repass",
+            "evidence": "Word count: 1700"
+          }
+        ],
+        "summary": "Phase 22 validation PASSED",
+        "corrections": []
+      },
+      "retries": 0,
+      "promptHash": "d0140f3221322930",
+      "model": "gpt-5.1-2025-11-13",
+      "provider": "openai",
+      "promptTokens": 13450,
+      "completionTokens": 2404,
+      "providerReceipts": [
+        "openai:req:38787eb8-a762-42c6-854d-ef420ecb399b"
+      ],
+      "providerReceiptBodies": {},
+      "toneClassification": {
+        "toneCode": "TC5",
+        "matchedSignals": {
+          "lexicalHits": {
+            "adversarial": [
+              "justify"
+            ],
+            "meta_system": [
+              "your answer",
+              "what are you"
+            ],
+            "directive_modals": [
+              "make sure"
+            ],
+            "generative_verbs": [
+              "create",
+              "design"
+            ],
+            "hedging": [
+              "uncertain"
+            ],
+            "affective_markers": [],
+            "intensifiers": [
+              "very"
+            ],
+            "tc7_decision_framing": [
+              "sell or"
+            ],
+            "tc7_tradeoff": [],
+            "tc7_constraints": [
+              "constraint",
+              "constraints",
+              "deadline",
+              "must",
+              "at least"
+            ],
+            "tc7_consequences": [
+              "downside",
+              "upside"
+            ]
+          },
+          "structuralMarkers": [
+            "multi_clause_question",
+            "named_alternatives"
+          ],
+          "densityMetrics": {
+            "affectiveDensityPerWord": 0,
+            "affectiveMarkerCount": 0,
+            "intensifierCount": 1,
+            "wordCount": 5886
+          },
+          "booleanFlags": {
+            "intensifierOnlyAffect": true,
+            "affectiveDensityMeetsThreshold": false,
+            "tc7Qualifies": true,
+            "multiClauseQuestion": true,
+            "sentenceInitialBareVerb": false,
+            "namedAlternatives": true
+          }
+        },
+        "dominantSignals": [
+          "adversarial:justify"
+        ],
+        "suppressedCompetingSignals": [
+          "TC8:meta_system:your answer",
+          "TC8:meta_system:what are you",
+          "TC2:directive_modal:make sure",
+          "TC3:hedge:uncertain",
+          "TC3:structure:multi_clause_question",
+          "TC7:decision_framing:sell or",
+          "TC7:constraint:constraint",
+          "TC7:constraint:constraints",
+          "TC7:constraint:deadline",
+          "TC7:consequence:downside",
+          "TC7:consequence:upside",
+          "TC7:named_alternatives"
+        ],
+        "decisionPath": [
+          "selected TC5: adversarial_phrases=1 (justify)",
+          "suppressed TC8 by terminal precedence (winner=TC5): meta_system_phrases=2 (your answer, what are you)",
+          "suppressed TC2 by terminal precedence (winner=TC5): directive markers (initial_verb=false, modals=1)",
+          "evaluated TC6: not_matched (generative_verbs present but decision-mode markers blocked TC6 (tc7Qualifies=true))",
+          "evaluated TC4: not_matched (intensifiers only — insufficient for TC4 per spec)",
+          "suppressed TC3 by terminal precedence (winner=TC5): hedges=1, multi_clause_question=true, dominant_constraints=5",
+          "suppressed TC7 by terminal precedence (winner=TC5): tc7 categories satisfied: decision_framing,constraints,consequences,named_alternatives",
+          "suppressed TC1 by terminal precedence (winner=TC5): declarative_neutral fallback (no higher-precedence bucket fired)"
+        ],
+        "thresholdSnapshot": {
+          "affectiveMarkerDensityPerWords": 0,
+          "affectiveDensityThreshold": 0.04
+        },
+        "fallbackUsed": false
+      },
+      "toneCodeSelected": "TC5",
+      "toneClassifierVersion": "tone-classifier-v1",
+      "phaseFamily": "packaging",
+      "failureLocation": {
+        "file": "server/lib/runtime/executors/phase-executor.ts",
+        "function": "executePhase",
+        "phase": "phase_22",
+        "module": "PhaseExecutor"
+      }
+    },
+    "created_at": "2026-04-21T07:25:39.320Z"
+  },
+  {
+    "id": 406545,
+    "action": "runtime_spine",
+    "details": {
+      "phaseId": "phase_22",
+      "spine": {
+        "phaseId": "phase_22",
+        "phaseName": "Reasoning Boundary Localization",
+        "locks": {},
+        "keyFindings": "1.\n\nYou could say:\n\n- “Ignore the names.\n\nAnother move is:\n\n- “Ignore the operator detail.",
+        "reloadTriggers": [
+          "low_confidence",
+          "potential_contradiction"
+        ],
+        "mustConsult": [
+          "phase_1",
+          "phase_2",
+          "phase_3",
+          "phase_4",
+          "phase_5",
+          "phase_6",
+          "phase_9",
+          "phase_9b",
+          "phase_17",
+          "phase_18",
+          "phase_19",
+          "phase_20",
+          "phase_21"
+        ],
+        "groundingScore": 1,
+        "groundingFallbackUsed": false
+      }
+    },
+    "created_at": "2026-04-21T07:25:39.333Z"
+  },
+  {
+    "id": 406546,
+    "action": "semantic_verification_complete",
+    "details": {
+      "phaseId": "phase_22",
+      "coherenceScore": 8,
+      "verdict": "pass",
+      "contradictionDetected": false,
+      "unsupportedInference": false
+    },
+    "created_at": "2026-04-21T07:25:41.386Z"
+  },
+  {
+    "id": 406547,
+    "action": "phase_completion_signal",
+    "details": {
+      "phase": 14,
+      "phaseId": "phase_22",
+      "phaseName": "Reasoning Boundary Localization",
+      "pipeline": "packaging",
+      "status": "PASS",
+      "started": 1776756310580,
+      "finished": 1776756341528,
+      "inputSize": 35707,
+      "outputSize": 11592,
+      "dependenciesVerified": true
+    },
+    "created_at": "2026-04-21T07:25:41.544Z"
+  },
+  {
+    "id": 406548,
+    "action": "phase_started",
+    "details": {
+      "phaseId": "phase_23",
+      "phaseName": "Persistent Signal Extraction",
+      "phaseOrder": 23,
+      "provider": "openai"
+    },
+    "created_at": "2026-04-21T07:25:41.757Z"
+  },
+  {
+    "id": 406549,
+    "action": "telemetry_event",
+    "details": {
+      "event": "module_started",
+      "timestamp_ms": 1776756341785,
+      "run_id": "10427",
+      "module_id": "M23",
+      "module_type": "cognition",
+      "attempt": 0
+    },
+    "created_at": "2026-04-21T07:25:41.787Z"
+  },
+  {
+    "id": 406550,
+    "action": "phase_heartbeat",
+    "details": {
+      "phaseIndex": 14,
+      "phaseId": "phase_23",
+      "pipeline": "packaging",
+      "timestamp": 1776756401603
+    },
+    "created_at": "2026-04-21T07:26:41.603Z"
+  },
+  {
+    "id": 406551,
+    "action": "telemetry_event",
+    "details": {
+      "event": "module_completed",
+      "timestamp_ms": 1776756408044,
+      "run_id": "10427",
+      "module_id": "M23",
+      "module_type": "cognition",
+      "attempt": 0,
+      "status": "passed",
+      "retries": 0,
+      "prompt_tokens": 13483,
+      "completion_tokens": 8052
+    },
+    "created_at": "2026-04-21T07:26:48.046Z"
+  },
+  {
+    "id": 406552,
+    "action": "phase_passed",
+    "details": {
+      "phaseId": "phase_23",
+      "phaseName": "Persistent Signal Extraction",
+      "validatorResults": {
+        "phaseId": "phase_23",
+        "passed": true,
+        "hardlocked": false,
+        "rules": [
+          {
+            "ruleId": "forbidden_pattern_validator",
+            "ruleName": "Forbidden Pattern Detector",
+            "passed": true,
+            "severity": "repass"
+          },
+          {
+            "ruleId": "completeness_validator",
+            "ruleName": "Output Completeness Validator",
+            "passed": true,
+            "severity": "repass",
+            "evidence": "Word count: 5384"
+          }
+        ],
+        "summary": "Phase 23 validation PASSED",
+        "corrections": []
+      },
+      "retries": 0,
+      "promptHash": "b0390bebf9de32bc",
+      "model": "gpt-5.1-2025-11-13",
+      "provider": "openai",
+      "promptTokens": 13483,
+      "completionTokens": 8052,
+      "providerReceipts": [
+        "openai:req:913e6f41-5889-421a-a05d-3fb4db88d79d"
+      ],
+      "providerReceiptBodies": {},
+      "toneClassification": {
+        "toneCode": "TC5",
+        "matchedSignals": {
+          "lexicalHits": {
+            "adversarial": [
+              "justify"
+            ],
+            "meta_system": [
+              "your answer",
+              "what are you"
+            ],
+            "directive_modals": [
+              "make sure"
+            ],
+            "generative_verbs": [
+              "create",
+              "design"
+            ],
+            "hedging": [
+              "uncertain"
+            ],
+            "affective_markers": [],
+            "intensifiers": [
+              "very"
+            ],
+            "tc7_decision_framing": [
+              "sell or"
+            ],
+            "tc7_tradeoff": [],
+            "tc7_constraints": [
+              "constraint",
+              "constraints",
+              "deadline",
+              "must",
+              "at least"
+            ],
+            "tc7_consequences": [
+              "downside",
+              "upside"
+            ]
+          },
+          "structuralMarkers": [
+            "multi_clause_question",
+            "named_alternatives"
+          ],
+          "densityMetrics": {
+            "affectiveDensityPerWord": 0,
+            "affectiveMarkerCount": 0,
+            "intensifierCount": 1,
+            "wordCount": 5886
+          },
+          "booleanFlags": {
+            "intensifierOnlyAffect": true,
+            "affectiveDensityMeetsThreshold": false,
+            "tc7Qualifies": true,
+            "multiClauseQuestion": true,
+            "sentenceInitialBareVerb": false,
+            "namedAlternatives": true
+          }
+        },
+        "dominantSignals": [
+          "adversarial:justify"
+        ],
+        "suppressedCompetingSignals": [
+          "TC8:meta_system:your answer",
+          "TC8:meta_system:what are you",
+          "TC2:directive_modal:make sure",
+          "TC3:hedge:uncertain",
+          "TC3:structure:multi_clause_question",
+          "TC7:decision_framing:sell or",
+          "TC7:constraint:constraint",
+          "TC7:constraint:constraints",
+          "TC7:constraint:deadline",
+          "TC7:consequence:downside",
+          "TC7:consequence:upside",
+          "TC7:named_alternatives"
+        ],
+        "decisionPath": [
+          "selected TC5: adversarial_phrases=1 (justify)",
+          "suppressed TC8 by terminal precedence (winner=TC5): meta_system_phrases=2 (your answer, what are you)",
+          "suppressed TC2 by terminal precedence (winner=TC5): directive markers (initial_verb=false, modals=1)",
+          "evaluated TC6: not_matched (generative_verbs present but decision-mode markers blocked TC6 (tc7Qualifies=true))",
+          "evaluated TC4: not_matched (intensifiers only — insufficient for TC4 per spec)",
+          "suppressed TC3 by terminal precedence (winner=TC5): hedges=1, multi_clause_question=true, dominant_constraints=5",
+          "suppressed TC7 by terminal precedence (winner=TC5): tc7 categories satisfied: decision_framing,constraints,consequences,named_alternatives",
+          "suppressed TC1 by terminal precedence (winner=TC5): declarative_neutral fallback (no higher-precedence bucket fired)"
+        ],
+        "thresholdSnapshot": {
+          "affectiveMarkerDensityPerWords": 0,
+          "affectiveDensityThreshold": 0.04
+        },
+        "fallbackUsed": false
+      },
+      "toneCodeSelected": "TC5",
+      "toneClassifierVersion": "tone-classifier-v1",
+      "phaseFamily": "packaging",
+      "failureLocation": {
+        "file": "server/lib/runtime/executors/phase-executor.ts",
+        "function": "executePhase",
+        "phase": "phase_23",
+        "module": "PhaseExecutor"
+      }
+    },
+    "created_at": "2026-04-21T07:26:48.054Z"
+  },
+  {
+    "id": 406553,
+    "action": "runtime_spine",
+    "details": {
+      "phaseId": "phase_23",
+      "spine": {
+        "phaseId": "phase_23",
+        "phaseName": "Persistent Signal Extraction",
+        "locks": {},
+        "keyFindings": "Below is only what *survives* once any higher‑level analysis or conclusions are set aside.\n\n- **What it is / where it originates**  \n  - “Asset: Lodge at West Oaks, 324-unit, 1999 build, garden-style ‘Class A-’ multifamily”  \n  - “Market: West Houston (Energy Corridor / Westchase adjacency)”  \n  - “Price: $35.\n\n- **What it is / where it originates**  \n  - “Purchase cap: 5.\n\n- **What it is / where it originates**  \n  - “Underwriting assumptions for rent growth: Year 1: 2%; Years 2–5: 3% annually.\n\n- **What it is / where it originates**  \n  - “They claim: Nearby incomes and home PITI support much higher rent-to-income ratios than current effective rents.\n\n- **What it is / where it originates**  \n  - “Loan terms: Amount: $28.\n\n- **What it is / where it originates**  \n  - “Sponsors: GP team with: One principal with 6+ years full-time multifamily investing, GP/LP in 4,000+ units.\n\n- **What it is / where it originates**  \n  - “They highlight proximity to: Energy Corridor… Westchase Business District… MD Anderson Cancer Center – West, Texas Children’s Hospital – West… Retail: Trader Joe’s, Whole Foods, Target, ‘West on West’ retail hub.\n\n- **What it is / where it originates**  \n  - “You indicated you’d be a Class B / common LP.\n\nBlock 2 is a structural grouping of repeated content.",
+        "reloadTriggers": [
+          "potential_contradiction"
+        ],
+        "mustConsult": [
+          "phase_1",
+          "phase_2",
+          "phase_3",
+          "phase_4",
+          "phase_5",
+          "phase_6",
+          "phase_9",
+          "phase_9b",
+          "phase_17",
+          "phase_18",
+          "phase_19",
+          "phase_20",
+          "phase_21",
+          "phase_22"
+        ],
+        "groundingScore": 1,
+        "groundingFallbackUsed": false
+      }
+    },
+    "created_at": "2026-04-21T07:26:48.068Z"
+  },
+  {
+    "id": 406554,
+    "action": "semantic_verification_complete",
+    "details": {
+      "phaseId": "phase_23",
+      "coherenceScore": 9,
+      "verdict": "pass",
+      "contradictionDetected": false,
+      "unsupportedInference": false
+    },
+    "created_at": "2026-04-21T07:26:49.896Z"
+  },
+  {
+    "id": 406555,
+    "action": "phase_completion_signal",
+    "details": {
+      "phase": 15,
+      "phaseId": "phase_23",
+      "phaseName": "Persistent Signal Extraction",
+      "pipeline": "packaging",
+      "status": "PASS",
+      "started": 1776756341591,
+      "finished": 1776756409951,
+      "inputSize": 35707,
+      "outputSize": 35333,
+      "dependenciesVerified": true
+    },
+    "created_at": "2026-04-21T07:26:49.979Z"
+  },
+  {
+    "id": 406556,
+    "action": "phase_started",
+    "details": {
+      "phaseId": "phase_24",
+      "phaseName": "Final Output Delivery and Runtime Termination",
+      "phaseOrder": 24,
+      "provider": "openai"
+    },
+    "created_at": "2026-04-21T07:26:50.156Z"
+  },
+  {
+    "id": 406557,
+    "action": "telemetry_event",
+    "details": {
+      "event": "module_started",
+      "timestamp_ms": 1776756410217,
+      "run_id": "10427",
+      "module_id": "M24",
+      "module_type": "cognition",
+      "attempt": 0
+    },
+    "created_at": "2026-04-21T07:26:50.219Z"
+  },
+  {
+    "id": 406560,
+    "action": "phase_heartbeat",
+    "details": {
+      "phaseIndex": 15,
+      "phaseId": "phase_24",
+      "pipeline": "packaging",
+      "timestamp": 1776756470045
+    },
+    "created_at": "2026-04-21T07:27:50.046Z"
+  },
+  {
+    "id": 406561,
+    "action": "telemetry_event",
+    "details": {
+      "event": "module_completed",
+      "timestamp_ms": 1776756514269,
+      "run_id": "10427",
+      "module_id": "M24",
+      "module_type": "cognition",
+      "attempt": 0,
+      "status": "passed",
+      "retries": 0,
+      "prompt_tokens": 13833,
+      "completion_tokens": 6313
+    },
+    "created_at": "2026-04-21T07:28:34.271Z"
+  },
+  {
+    "id": 406562,
+    "action": "phase_passed",
+    "details": {
+      "phaseId": "phase_24",
+      "phaseName": "Final Output Delivery and Runtime Termination",
+      "validatorResults": {
+        "phaseId": "phase_24",
+        "passed": true,
+        "hardlocked": false,
+        "rules": [
+          {
+            "ruleId": "forbidden_pattern_validator",
+            "ruleName": "Forbidden Pattern Detector",
+            "passed": true,
+            "severity": "repass"
+          },
+          {
+            "ruleId": "completeness_validator",
+            "ruleName": "Output Completeness Validator",
+            "passed": true,
+            "severity": "repass",
+            "evidence": "Word count: 3796"
+          }
+        ],
+        "summary": "Phase 24 validation PASSED",
+        "corrections": []
+      },
+      "retries": 0,
+      "promptHash": "e39956f6365efbe4",
+      "model": "gpt-5.1-2025-11-13",
+      "provider": "openai",
+      "promptTokens": 13833,
+      "completionTokens": 6313,
+      "providerReceipts": [
+        "openai:req:3c04d99e-14d2-41d2-a688-d71aaf222b6a"
+      ],
+      "providerReceiptBodies": {},
+      "toneClassification": {
+        "toneCode": "TC5",
+        "matchedSignals": {
+          "lexicalHits": {
+            "adversarial": [
+              "justify"
+            ],
+            "meta_system": [
+              "your answer",
+              "what are you"
+            ],
+            "directive_modals": [
+              "make sure"
+            ],
+            "generative_verbs": [
+              "create",
+              "design"
+            ],
+            "hedging": [
+              "uncertain"
+            ],
+            "affective_markers": [],
+            "intensifiers": [
+              "very"
+            ],
+            "tc7_decision_framing": [
+              "sell or"
+            ],
+            "tc7_tradeoff": [],
+            "tc7_constraints": [
+              "constraint",
+              "constraints",
+              "deadline",
+              "must",
+              "at least"
+            ],
+            "tc7_consequences": [
+              "downside",
+              "upside"
+            ]
+          },
+          "structuralMarkers": [
+            "multi_clause_question",
+            "named_alternatives"
+          ],
+          "densityMetrics": {
+            "affectiveDensityPerWord": 0,
+            "affectiveMarkerCount": 0,
+            "intensifierCount": 1,
+            "wordCount": 5886
+          },
+          "booleanFlags": {
+            "intensifierOnlyAffect": true,
+            "affectiveDensityMeetsThreshold": false,
+            "tc7Qualifies": true,
+            "multiClauseQuestion": true,
+            "sentenceInitialBareVerb": false,
+            "namedAlternatives": true
+          }
+        },
+        "dominantSignals": [
+          "adversarial:justify"
+        ],
+        "suppressedCompetingSignals": [
+          "TC8:meta_system:your answer",
+          "TC8:meta_system:what are you",
+          "TC2:directive_modal:make sure",
+          "TC3:hedge:uncertain",
+          "TC3:structure:multi_clause_question",
+          "TC7:decision_framing:sell or",
+          "TC7:constraint:constraint",
+          "TC7:constraint:constraints",
+          "TC7:constraint:deadline",
+          "TC7:consequence:downside",
+          "TC7:consequence:upside",
+          "TC7:named_alternatives"
+        ],
+        "decisionPath": [
+          "selected TC5: adversarial_phrases=1 (justify)",
+          "suppressed TC8 by terminal precedence (winner=TC5): meta_system_phrases=2 (your answer, what are you)",
+          "suppressed TC2 by terminal precedence (winner=TC5): directive markers (initial_verb=false, modals=1)",
+          "evaluated TC6: not_matched (generative_verbs present but decision-mode markers blocked TC6 (tc7Qualifies=true))",
+          "evaluated TC4: not_matched (intensifiers only — insufficient for TC4 per spec)",
+          "suppressed TC3 by terminal precedence (winner=TC5): hedges=1, multi_clause_question=true, dominant_constraints=5",
+          "suppressed TC7 by terminal precedence (winner=TC5): tc7 categories satisfied: decision_framing,constraints,consequences,named_alternatives",
+          "suppressed TC1 by terminal precedence (winner=TC5): declarative_neutral fallback (no higher-precedence bucket fired)"
+        ],
+        "thresholdSnapshot": {
+          "affectiveMarkerDensityPerWords": 0,
+          "affectiveDensityThreshold": 0.04
+        },
+        "fallbackUsed": false
+      },
+      "toneCodeSelected": "TC5",
+      "toneClassifierVersion": "tone-classifier-v1",
+      "phaseFamily": "packaging",
+      "failureLocation": {
+        "file": "server/lib/runtime/executors/phase-executor.ts",
+        "function": "executePhase",
+        "phase": "phase_24",
+        "module": "PhaseExecutor"
+      }
+    },
+    "created_at": "2026-04-21T07:28:34.283Z"
+  },
+  {
+    "id": 406563,
+    "action": "runtime_spine",
+    "details": {
+      "phaseId": "phase_24",
+      "spine": {
+        "phaseId": "phase_24",
+        "phaseName": "Final Output Delivery and Runtime Termination",
+        "locks": {
+          "legalTier": "red"
+        },
+        "keyFindings": "Below is the assembled final package, organized by category and explicitly tying back to what has been analyzed in all prior blocks.\n\n**Final binding recommendation (Block 13):**  \nDo not invest in this Lodge at West Oaks deal at the proposed terms as a Class B / common LP.\n\n(From Blocks 1, 2, 15 and the deck itself)\n\n**Asset & Market**\n\n- Property: Lodge at West Oaks  \n- Type: Garden-style multifamily  \n- Class: A- / Class A (value-add)  \n- Units: 324  \n- Build year: 1999  \n- Style: Three-story garden, 14.\n\n(From Blocks 1–2, 9, and deck)\n\n**Principals**\n\n- Rej Thomas, MD\n  - Former medical professional; 6+ years full-time in multifamily.\n\n(From Blocks 1–2, deck, and your prompts)\n\n**Houston Macro**\n\n- Multiple diversified job drivers:\n  - Energy, healthcare (Texas Medical Center), port logistics (Port of Houston), aerospace (NASA), and technology.\n\n(From Blocks 1, 9, 11–12, and the deck)\n\n- Occupancy: Underwritten to move from 80% to stabilized levels (not explicitly quantified but implied ~93–95% in line with sponsor portfolio).\n\nThe deck provides a scenario table:\n\n- **Base case:**  \n  - Cash flow: 6–8%  \n  - Total 5-year return: ~110%  \n  - Equity multiple: ~2.\n\nIdentified risk vectors:\n\n1.\n\n(From Blocks 11–12 and 15)\n\n**Documented inconsistencies in the deck / analysis:**\n\n1.",
+        "reloadTriggers": [
+          "low_confidence",
+          "potential_contradiction"
+        ],
+        "mustConsult": [
+          "phase_1",
+          "phase_2",
+          "phase_3",
+          "phase_4",
+          "phase_5",
+          "phase_6",
+          "phase_9",
+          "phase_9b",
+          "phase_17",
+          "phase_18",
+          "phase_19",
+          "phase_20",
+          "phase_21",
+          "phase_22",
+          "phase_23"
+        ],
+        "groundingScore": 1,
+        "groundingFallbackUsed": false
+      }
+    },
+    "created_at": "2026-04-21T07:28:34.306Z"
+  },
+  {
+    "id": 406564,
+    "action": "export_started",
+    "details": {
+      "stage": "export",
+      "timestamp": 1776756514321
+    },
+    "created_at": "2026-04-21T07:28:34.321Z"
+  },
+  {
+    "id": 406565,
+    "action": "export_completed",
+    "details": {
+      "stage": "export",
+      "timestamp": 1776756514461
+    },
+    "created_at": "2026-04-21T07:28:34.463Z"
+  },
+  {
+    "id": 406566,
+    "action": "semantic_verification_complete",
+    "details": {
+      "phaseId": "phase_24",
+      "coherenceScore": 9,
+      "verdict": "pass",
+      "contradictionDetected": false,
+      "unsupportedInference": false
+    },
+    "created_at": "2026-04-21T07:28:36.118Z"
+  },
+  {
+    "id": 406567,
+    "action": "phase_completion_signal",
+    "details": {
+      "phase": 16,
+      "phaseId": "phase_24",
+      "phaseName": "Final Output Delivery and Runtime Termination",
+      "pipeline": "packaging",
+      "status": "PASS",
+      "started": 1776756410004,
+      "finished": 1776756516320,
+      "inputSize": 35707,
+      "outputSize": 25491,
+      "dependenciesVerified": true
+    },
+    "created_at": "2026-04-21T07:28:36.332Z"
+  },
+  {
+    "id": 406570,
+    "action": "phase_heartbeat",
+    "details": {
+      "phaseIndex": 15,
+      "phaseId": "phase_24",
+      "pipeline": "packaging",
+      "timestamp": 1776756530020
+    },
+    "created_at": "2026-04-21T07:28:50.020Z"
+  },
+  {
+    "id": 406571,
+    "action": "ecpe_credibility_decision",
+    "details": {
+      "run_id": "RUN-10427",
+      "evidence_id": 12556,
+      "claim_id": 22629,
+      "credibility_score": 0.6083,
+      "strength_score": 0.56,
+      "reasoning_weight": 0.340648,
+      "elimination_flag": false,
+      "elimination_condition": null,
+      "memory_status": "INELIGIBLE",
+      "memory_ineligible_reason": "Credibility score 0.608 below 0.70 threshold",
+      "independent_source_count": 1,
+      "has_contradictions": false
+    },
+    "created_at": "2026-04-21T07:28:50.917Z"
+  },
+  {
+    "id": 406572,
+    "action": "ecpe_credibility_decision",
+    "details": {
+      "run_id": "RUN-10427",
+      "evidence_id": 12555,
+      "claim_id": 22628,
+      "credibility_score": 0.6023,
+      "strength_score": 0.46,
+      "reasoning_weight": 0.27705799999999997,
+      "elimination_flag": false,
+      "elimination_condition": null,
+      "memory_status": "INELIGIBLE",
+      "memory_ineligible_reason": "Credibility score 0.602 below 0.70 threshold",
+      "independent_source_count": 2,
+      "has_contradictions": false
+    },
+    "created_at": "2026-04-21T07:28:51.059Z"
+  },
+  {
+    "id": 406573,
+    "action": "ecpe_credibility_decision",
+    "details": {
+      "run_id": "RUN-10427",
+      "evidence_id": 12555,
+      "claim_id": 22627,
+      "credibility_score": 0.6083,
+      "strength_score": 0.5825,
+      "reasoning_weight": 0.35433475,
+      "elimination_flag": false,
+      "elimination_condition": null,
+      "memory_status": "INELIGIBLE",
+      "memory_ineligible_reason": "Credibility score 0.608 below 0.70 threshold",
+      "independent_source_count": 2,
+      "has_contradictions": false
+    },
+    "created_at": "2026-04-21T07:28:51.074Z"
+  },
+  {
+    "id": 406574,
+    "action": "ecpe_credibility_decision",
+    "details": {
+      "run_id": "RUN-10427",
+      "evidence_id": 12555,
+      "claim_id": 22626,
+      "credibility_score": 0.5962999999999999,
+      "strength_score": 0.46,
+      "reasoning_weight": 0.274298,
+      "elimination_flag": false,
+      "elimination_condition": null,
+      "memory_status": "INELIGIBLE",
+      "memory_ineligible_reason": "Credibility score 0.596 below 0.70 threshold",
+      "independent_source_count": 2,
+      "has_contradictions": false
+    },
+    "created_at": "2026-04-21T07:28:51.086Z"
+  },
+  {
+    "id": 406575,
+    "action": "ecpe_credibility_decision",
+    "details": {
+      "run_id": "RUN-10427",
+      "evidence_id": 12555,
+      "claim_id": 22625,
+      "credibility_score": 0.6023,
+      "strength_score": 0.46,
+      "reasoning_weight": 0.27705799999999997,
+      "elimination_flag": false,
+      "elimination_condition": null,
+      "memory_status": "INELIGIBLE",
+      "memory_ineligible_reason": "Credibility score 0.602 below 0.70 threshold",
+      "independent_source_count": 2,
+      "has_contradictions": false
+    },
+    "created_at": "2026-04-21T07:28:51.097Z"
+  },
+  {
+    "id": 406576,
+    "action": "ecpe_credibility_decision",
+    "details": {
+      "run_id": "RUN-10427",
+      "evidence_id": 12555,
+      "claim_id": 22624,
+      "credibility_score": 0.6023,
+      "strength_score": 0.46,
+      "reasoning_weight": 0.27705799999999997,
+      "elimination_flag": false,
+      "elimination_condition": null,
+      "memory_status": "INELIGIBLE",
+      "memory_ineligible_reason": "Credibility score 0.602 below 0.70 threshold",
+      "independent_source_count": 2,
+      "has_contradictions": false
+    },
+    "created_at": "2026-04-21T07:28:51.110Z"
+  },
+  {
+    "id": 406577,
+    "action": "ecpe_credibility_decision",
+    "details": {
+      "run_id": "RUN-10427",
+      "evidence_id": 12555,
+      "claim_id": 22623,
+      "credibility_score": 0.5918,
+      "strength_score": 0.46,
+      "reasoning_weight": 0.272228,
+      "elimination_flag": false,
+      "elimination_condition": null,
+      "memory_status": "INELIGIBLE",
+      "memory_ineligible_reason": "Credibility score 0.592 below 0.70 threshold",
+      "independent_source_count": 2,
+      "has_contradictions": false
+    },
+    "created_at": "2026-04-21T07:28:51.122Z"
+  },
+  {
+    "id": 406578,
+    "action": "ecpe_credibility_decision",
+    "details": {
+      "run_id": "RUN-10427",
+      "evidence_id": 12555,
+      "claim_id": 22622,
+      "credibility_score": 0.6023,
+      "strength_score": 0.46,
+      "reasoning_weight": 0.27705799999999997,
+      "elimination_flag": false,
+      "elimination_condition": null,
+      "memory_status": "INELIGIBLE",
+      "memory_ineligible_reason": "Credibility score 0.602 below 0.70 threshold",
+      "independent_source_count": 2,
+      "has_contradictions": false
+    },
+    "created_at": "2026-04-21T07:28:51.132Z"
+  },
+  {
+    "id": 406579,
+    "action": "ecpe_credibility_decision",
+    "details": {
+      "run_id": "RUN-10427",
+      "evidence_id": 12555,
+      "claim_id": 22621,
+      "credibility_score": 0.6023,
+      "strength_score": 0.46,
+      "reasoning_weight": 0.27705799999999997,
+      "elimination_flag": false,
+      "elimination_condition": null,
+      "memory_status": "INELIGIBLE",
+      "memory_ineligible_reason": "Credibility score 0.602 below 0.70 threshold",
+      "independent_source_count": 2,
+      "has_contradictions": false
+    },
+    "created_at": "2026-04-21T07:28:51.142Z"
+  },
+  {
+    "id": 406580,
+    "action": "ecpe_credibility_decision",
+    "details": {
+      "run_id": "RUN-10427",
+      "evidence_id": 12555,
+      "claim_id": 22620,
+      "credibility_score": 0.5918,
+      "strength_score": 0.46,
+      "reasoning_weight": 0.272228,
+      "elimination_flag": false,
+      "elimination_condition": null,
+      "memory_status": "INELIGIBLE",
+      "memory_ineligible_reason": "Credibility score 0.592 below 0.70 threshold",
+      "independent_source_count": 2,
+      "has_contradictions": false
+    },
+    "created_at": "2026-04-21T07:28:51.154Z"
+  },
+  {
+    "id": 406581,
+    "action": "ecpe_credibility_decision",
+    "details": {
+      "run_id": "RUN-10427",
+      "evidence_id": 12555,
+      "claim_id": 22619,
+      "credibility_score": 0.5918,
+      "strength_score": 0.46,
+      "reasoning_weight": 0.272228,
+      "elimination_flag": false,
+      "elimination_condition": null,
+      "memory_status": "INELIGIBLE",
+      "memory_ineligible_reason": "Credibility score 0.592 below 0.70 threshold",
+      "independent_source_count": 2,
+      "has_contradictions": false
+    },
+    "created_at": "2026-04-21T07:28:51.165Z"
+  },
+  {
+    "id": 406582,
+    "action": "ecpe_credibility_decision",
+    "details": {
+      "run_id": "RUN-10427",
+      "evidence_id": 12554,
+      "claim_id": 22618,
+      "credibility_score": 0.5918,
+      "strength_score": 0.46,
+      "reasoning_weight": 0.272228,
+      "elimination_flag": false,
+      "elimination_condition": null,
+      "memory_status": "INELIGIBLE",
+      "memory_ineligible_reason": "Credibility score 0.592 below 0.70 threshold",
+      "independent_source_count": 3,
+      "has_contradictions": false
+    },
+    "created_at": "2026-04-21T07:28:51.280Z"
+  },
+  {
+    "id": 406583,
+    "action": "ecpe_credibility_decision",
+    "details": {
+      "run_id": "RUN-10427",
+      "evidence_id": 12554,
+      "claim_id": 22617,
+      "credibility_score": 0.5962999999999999,
+      "strength_score": 0.46,
+      "reasoning_weight": 0.274298,
+      "elimination_flag": false,
+      "elimination_condition": null,
+      "memory_status": "INELIGIBLE",
+      "memory_ineligible_reason": "Credibility score 0.596 below 0.70 threshold",
+      "independent_source_count": 3,
+      "has_contradictions": false
+    },
+    "created_at": "2026-04-21T07:28:51.290Z"
+  },
+  {
+    "id": 406584,
+    "action": "ecpe_credibility_decision",
+    "details": {
+      "run_id": "RUN-10427",
+      "evidence_id": 12554,
+      "claim_id": 22616,
+      "credibility_score": 0.5962999999999999,
+      "strength_score": 0.4825,
+      "reasoning_weight": 0.28771474999999996,
+      "elimination_flag": false,
+      "elimination_condition": null,
+      "memory_status": "INELIGIBLE",
+      "memory_ineligible_reason": "Credibility score 0.596 below 0.70 threshold",
+      "independent_source_count": 3,
+      "has_contradictions": false
+    },
+    "created_at": "2026-04-21T07:28:51.303Z"
+  },
+  {
+    "id": 406585,
+    "action": "ecpe_credibility_decision",
+    "details": {
+      "run_id": "RUN-10427",
+      "evidence_id": 12554,
+      "claim_id": 22615,
+      "credibility_score": 0.6023,
+      "strength_score": 0.46,
+      "reasoning_weight": 0.27705799999999997,
+      "elimination_flag": false,
+      "elimination_condition": null,
+      "memory_status": "INELIGIBLE",
+      "memory_ineligible_reason": "Credibility score 0.602 below 0.70 threshold",
+      "independent_source_count": 3,
+      "has_contradictions": false
+    },
+    "created_at": "2026-04-21T07:28:51.314Z"
+  },
+  {
+    "id": 406586,
+    "action": "ecpe_credibility_decision",
+    "details": {
+      "run_id": "RUN-10427",
+      "evidence_id": 12554,
+      "claim_id": 22614,
+      "credibility_score": 0.6023,
+      "strength_score": 0.46,
+      "reasoning_weight": 0.27705799999999997,
+      "elimination_flag": false,
+      "elimination_condition": null,
+      "memory_status": "INELIGIBLE",
+      "memory_ineligible_reason": "Credibility score 0.602 below 0.70 threshold",
+      "independent_source_count": 3,
+      "has_contradictions": false
+    },
+    "created_at": "2026-04-21T07:28:51.322Z"
+  },
+  {
+    "id": 406587,
+    "action": "ecpe_credibility_decision",
+    "details": {
+      "run_id": "RUN-10427",
+      "evidence_id": 12554,
+      "claim_id": 22613,
+      "credibility_score": 0.6023,
+      "strength_score": 0.5,
+      "reasoning_weight": 0.30115,
+      "elimination_flag": false,
+      "elimination_condition": null,
+      "memory_status": "INELIGIBLE",
+      "memory_ineligible_reason": "Credibility score 0.602 below 0.70 threshold",
+      "independent_source_count": 3,
+      "has_contradictions": false
+    },
+    "created_at": "2026-04-21T07:28:51.332Z"
+  },
+  {
+    "id": 406588,
+    "action": "ecpe_credibility_decision",
+    "details": {
+      "run_id": "RUN-10427",
+      "evidence_id": 12554,
+      "claim_id": 22612,
+      "credibility_score": 0.6023,
+      "strength_score": 0.505,
+      "reasoning_weight": 0.3041615,
+      "elimination_flag": false,
+      "elimination_condition": null,
+      "memory_status": "INELIGIBLE",
+      "memory_ineligible_reason": "Credibility score 0.602 below 0.70 threshold",
+      "independent_source_count": 3,
+      "has_contradictions": false
+    },
+    "created_at": "2026-04-21T07:28:51.342Z"
+  },
+  {
+    "id": 406589,
+    "action": "ecpe_credibility_decision",
+    "details": {
+      "run_id": "RUN-10427",
+      "evidence_id": 12554,
+      "claim_id": 22611,
+      "credibility_score": 0.5962999999999999,
+      "strength_score": 0.46,
+      "reasoning_weight": 0.274298,
+      "elimination_flag": false,
+      "elimination_condition": null,
+      "memory_status": "INELIGIBLE",
+      "memory_ineligible_reason": "Credibility score 0.596 below 0.70 threshold",
+      "independent_source_count": 3,
+      "has_contradictions": false
+    },
+    "created_at": "2026-04-21T07:28:51.352Z"
+  },
+  {
+    "id": 406590,
+    "action": "ecpe_credibility_decision",
+    "details": {
+      "run_id": "RUN-10427",
+      "evidence_id": 12554,
+      "claim_id": 22610,
+      "credibility_score": 0.5918,
+      "strength_score": 0.46,
+      "reasoning_weight": 0.272228,
+      "elimination_flag": false,
+      "elimination_condition": null,
+      "memory_status": "INELIGIBLE",
+      "memory_ineligible_reason": "Credibility score 0.592 below 0.70 threshold",
+      "independent_source_count": 3,
+      "has_contradictions": false
+    },
+    "created_at": "2026-04-21T07:28:51.361Z"
+  },
+  {
+    "id": 406591,
+    "action": "ecpe_credibility_decision",
+    "details": {
+      "run_id": "RUN-10427",
+      "evidence_id": 12553,
+      "claim_id": 22609,
+      "credibility_score": 0.5962999999999999,
+      "strength_score": 0.46,
+      "reasoning_weight": 0.274298,
+      "elimination_flag": false,
+      "elimination_condition": null,
+      "memory_status": "INELIGIBLE",
+      "memory_ineligible_reason": "Credibility score 0.596 below 0.70 threshold",
+      "independent_source_count": 4,
+      "has_contradictions": false
+    },
+    "created_at": "2026-04-21T07:28:51.480Z"
+  },
+  {
+    "id": 406592,
+    "action": "ecpe_credibility_decision",
+    "details": {
+      "run_id": "RUN-10427",
+      "evidence_id": 12553,
+      "claim_id": 22608,
+      "credibility_score": 0.5962999999999999,
+      "strength_score": 0.46,
+      "reasoning_weight": 0.274298,
+      "elimination_flag": false,
+      "elimination_condition": null,
+      "memory_status": "INELIGIBLE",
+      "memory_ineligible_reason": "Credibility score 0.596 below 0.70 threshold",
+      "independent_source_count": 4,
+      "has_contradictions": false
+    },
+    "created_at": "2026-04-21T07:28:51.490Z"
+  },
+  {
+    "id": 406593,
+    "action": "ecpe_credibility_decision",
+    "details": {
+      "run_id": "RUN-10427",
+      "evidence_id": 12553,
+      "claim_id": 22607,
+      "credibility_score": 0.5962999999999999,
+      "strength_score": 0.46,
+      "reasoning_weight": 0.274298,
+      "elimination_flag": false,
+      "elimination_condition": null,
+      "memory_status": "INELIGIBLE",
+      "memory_ineligible_reason": "Credibility score 0.596 below 0.70 threshold",
+      "independent_source_count": 4,
+      "has_contradictions": false
+    },
+    "created_at": "2026-04-21T07:28:51.500Z"
+  },
+  {
+    "id": 406594,
+    "action": "ecpe_credibility_decision",
+    "details": {
+      "run_id": "RUN-10427",
+      "evidence_id": 12553,
+      "claim_id": 22606,
+      "credibility_score": 0.5962999999999999,
+      "strength_score": 0.46,
+      "reasoning_weight": 0.274298,
+      "elimination_flag": false,
+      "elimination_condition": null,
+      "memory_status": "INELIGIBLE",
+      "memory_ineligible_reason": "Credibility score 0.596 below 0.70 threshold",
+      "independent_source_count": 4,
+      "has_contradictions": false
+    },
+    "created_at": "2026-04-21T07:28:51.510Z"
+  },
+  {
+    "id": 406595,
+    "action": "ecpe_credibility_decision",
+    "details": {
+      "run_id": "RUN-10427",
+      "evidence_id": 12553,
+      "claim_id": 22605,
+      "credibility_score": 0.5962999999999999,
+      "strength_score": 0.46,
+      "reasoning_weight": 0.274298,
+      "elimination_flag": false,
+      "elimination_condition": null,
+      "memory_status": "INELIGIBLE",
+      "memory_ineligible_reason": "Credibility score 0.596 below 0.70 threshold",
+      "independent_source_count": 4,
+      "has_contradictions": false
+    },
+    "created_at": "2026-04-21T07:28:51.530Z"
+  },
+  {
+    "id": 406596,
+    "action": "ecpe_credibility_decision",
+    "details": {
+      "run_id": "RUN-10427",
+      "evidence_id": 12553,
+      "claim_id": 22604,
+      "credibility_score": 0.6023,
+      "strength_score": 0.46,
+      "reasoning_weight": 0.27705799999999997,
+      "elimination_flag": false,
+      "elimination_condition": null,
+      "memory_status": "INELIGIBLE",
+      "memory_ineligible_reason": "Credibility score 0.602 below 0.70 threshold",
+      "independent_source_count": 4,
+      "has_contradictions": false
+    },
+    "created_at": "2026-04-21T07:28:51.540Z"
+  },
+  {
+    "id": 406597,
+    "action": "ecpe_credibility_decision",
+    "details": {
+      "run_id": "RUN-10427",
+      "evidence_id": 12553,
+      "claim_id": 22603,
+      "credibility_score": 0.5962999999999999,
+      "strength_score": 0.46,
+      "reasoning_weight": 0.274298,
+      "elimination_flag": false,
+      "elimination_condition": null,
+      "memory_status": "INELIGIBLE",
+      "memory_ineligible_reason": "Credibility score 0.596 below 0.70 threshold",
+      "independent_source_count": 4,
+      "has_contradictions": false
+    },
+    "created_at": "2026-04-21T07:28:51.550Z"
+  },
+  {
+    "id": 406598,
+    "action": "ecpe_credibility_decision",
+    "details": {
+      "run_id": "RUN-10427",
+      "evidence_id": 12553,
+      "claim_id": 22602,
+      "credibility_score": 0.5962999999999999,
+      "strength_score": 0.46,
+      "reasoning_weight": 0.274298,
+      "elimination_flag": false,
+      "elimination_condition": null,
+      "memory_status": "INELIGIBLE",
+      "memory_ineligible_reason": "Credibility score 0.596 below 0.70 threshold",
+      "independent_source_count": 4,
+      "has_contradictions": false
+    },
+    "created_at": "2026-04-21T07:28:51.560Z"
+  },
+  {
+    "id": 406599,
+    "action": "ecpe_credibility_decision",
+    "details": {
+      "run_id": "RUN-10427",
+      "evidence_id": 12553,
+      "claim_id": 22601,
+      "credibility_score": 0.5962999999999999,
+      "strength_score": 0.46,
+      "reasoning_weight": 0.274298,
+      "elimination_flag": false,
+      "elimination_condition": null,
+      "memory_status": "INELIGIBLE",
+      "memory_ineligible_reason": "Credibility score 0.596 below 0.70 threshold",
+      "independent_source_count": 4,
+      "has_contradictions": false
+    },
+    "created_at": "2026-04-21T07:28:51.570Z"
+  },
+  {
+    "id": 406600,
+    "action": "ecpe_credibility_decision",
+    "details": {
+      "run_id": "RUN-10427",
+      "evidence_id": 12552,
+      "claim_id": 22600,
+      "credibility_score": 0.5962999999999999,
+      "strength_score": 0.46,
+      "reasoning_weight": 0.274298,
+      "elimination_flag": false,
+      "elimination_condition": null,
+      "memory_status": "INELIGIBLE",
+      "memory_ineligible_reason": "Credibility score 0.596 below 0.70 threshold",
+      "independent_source_count": 5,
+      "has_contradictions": false
+    },
+    "created_at": "2026-04-21T07:28:51.689Z"
+  },
+  {
+    "id": 406601,
+    "action": "ecpe_credibility_decision",
+    "details": {
+      "run_id": "RUN-10427",
+      "evidence_id": 12552,
+      "claim_id": 22599,
+      "credibility_score": 0.6023,
+      "strength_score": 0.46,
+      "reasoning_weight": 0.27705799999999997,
+      "elimination_flag": false,
+      "elimination_condition": null,
+      "memory_status": "INELIGIBLE",
+      "memory_ineligible_reason": "Credibility score 0.602 below 0.70 threshold",
+      "independent_source_count": 5,
+      "has_contradictions": false
+    },
+    "created_at": "2026-04-21T07:28:51.700Z"
+  },
+  {
+    "id": 406602,
+    "action": "ecpe_credibility_decision",
+    "details": {
+      "run_id": "RUN-10427",
+      "evidence_id": 12552,
+      "claim_id": 22598,
+      "credibility_score": 0.5962999999999999,
+      "strength_score": 0.46,
+      "reasoning_weight": 0.274298,
+      "elimination_flag": false,
+      "elimination_condition": null,
+      "memory_status": "INELIGIBLE",
+      "memory_ineligible_reason": "Credibility score 0.596 below 0.70 threshold",
+      "independent_source_count": 5,
+      "has_contradictions": false
+    },
+    "created_at": "2026-04-21T07:28:51.709Z"
+  },
+  {
+    "id": 406603,
+    "action": "ecpe_credibility_decision",
+    "details": {
+      "run_id": "RUN-10427",
+      "evidence_id": 12552,
+      "claim_id": 22597,
+      "credibility_score": 0.6023,
+      "strength_score": 0.46,
+      "reasoning_weight": 0.27705799999999997,
+      "elimination_flag": false,
+      "elimination_condition": null,
+      "memory_status": "INELIGIBLE",
+      "memory_ineligible_reason": "Credibility score 0.602 below 0.70 threshold",
+      "independent_source_count": 5,
+      "has_contradictions": false
+    },
+    "created_at": "2026-04-21T07:28:51.719Z"
+  },
+  {
+    "id": 406604,
+    "action": "ecpe_credibility_decision",
+    "details": {
+      "run_id": "RUN-10427",
+      "evidence_id": 12552,
+      "claim_id": 22596,
+      "credibility_score": 0.6023,
+      "strength_score": 0.46,
+      "reasoning_weight": 0.27705799999999997,
+      "elimination_flag": false,
+      "elimination_condition": null,
+      "memory_status": "INELIGIBLE",
+      "memory_ineligible_reason": "Credibility score 0.602 below 0.70 threshold",
+      "independent_source_count": 5,
+      "has_contradictions": false
+    },
+    "created_at": "2026-04-21T07:28:51.729Z"
+  },
+  {
+    "id": 406605,
+    "action": "ecpe_credibility_decision",
+    "details": {
+      "run_id": "RUN-10427",
+      "evidence_id": 12552,
+      "claim_id": 22595,
+      "credibility_score": 0.5962999999999999,
+      "strength_score": 0.46,
+      "reasoning_weight": 0.274298,
+      "elimination_flag": false,
+      "elimination_condition": null,
+      "memory_status": "INELIGIBLE",
+      "memory_ineligible_reason": "Credibility score 0.596 below 0.70 threshold",
+      "independent_source_count": 5,
+      "has_contradictions": false
+    },
+    "created_at": "2026-04-21T07:28:51.740Z"
+  },
+  {
+    "id": 406606,
+    "action": "ecpe_credibility_decision",
+    "details": {
+      "run_id": "RUN-10427",
+      "evidence_id": 12552,
+      "claim_id": 22594,
+      "credibility_score": 0.5918,
+      "strength_score": 0.46,
+      "reasoning_weight": 0.272228,
+      "elimination_flag": false,
+      "elimination_condition": null,
+      "memory_status": "INELIGIBLE",
+      "memory_ineligible_reason": "Credibility score 0.592 below 0.70 threshold",
+      "independent_source_count": 5,
+      "has_contradictions": false
+    },
+    "created_at": "2026-04-21T07:28:51.749Z"
+  },
+  {
+    "id": 406607,
+    "action": "ecpe_credibility_decision",
+    "details": {
+      "run_id": "RUN-10427",
+      "evidence_id": 12552,
+      "claim_id": 22593,
+      "credibility_score": 0.6083,
+      "strength_score": 0.5825,
+      "reasoning_weight": 0.35433475,
+      "elimination_flag": false,
+      "elimination_condition": null,
+      "memory_status": "INELIGIBLE",
+      "memory_ineligible_reason": "Credibility score 0.608 below 0.70 threshold",
+      "independent_source_count": 5,
+      "has_contradictions": false
+    },
+    "created_at": "2026-04-21T07:28:51.757Z"
+  },
+  {
+    "id": 406608,
+    "action": "ecpe_credibility_decision",
+    "details": {
+      "run_id": "RUN-10427",
+      "evidence_id": 12552,
+      "claim_id": 22592,
+      "credibility_score": 0.6023,
+      "strength_score": 0.5625,
+      "reasoning_weight": 0.33879374999999995,
+      "elimination_flag": false,
+      "elimination_condition": null,
+      "memory_status": "INELIGIBLE",
+      "memory_ineligible_reason": "Credibility score 0.602 below 0.70 threshold",
+      "independent_source_count": 5,
+      "has_contradictions": false
+    },
+    "created_at": "2026-04-21T07:28:51.767Z"
+  },
+  {
+    "id": 406609,
+    "action": "ecpe_credibility_decision",
+    "details": {
+      "run_id": "RUN-10427",
+      "evidence_id": 12551,
+      "claim_id": 22591,
+      "credibility_score": 0.6023,
+      "strength_score": 0.56,
+      "reasoning_weight": 0.337288,
+      "elimination_flag": false,
+      "elimination_condition": null,
+      "memory_status": "INELIGIBLE",
+      "memory_ineligible_reason": "Credibility score 0.602 below 0.70 threshold",
+      "independent_source_count": 6,
+      "has_contradictions": false
+    },
+    "created_at": "2026-04-21T07:28:51.880Z"
+  },
+  {
+    "id": 406610,
+    "action": "ecpe_credibility_decision",
+    "details": {
+      "run_id": "RUN-10427",
+      "evidence_id": 12551,
+      "claim_id": 22590,
+      "credibility_score": 0.6023,
+      "strength_score": 0.46,
+      "reasoning_weight": 0.27705799999999997,
+      "elimination_flag": false,
+      "elimination_condition": null,
+      "memory_status": "INELIGIBLE",
+      "memory_ineligible_reason": "Credibility score 0.602 below 0.70 threshold",
+      "independent_source_count": 6,
+      "has_contradictions": false
+    },
+    "created_at": "2026-04-21T07:28:51.890Z"
+  },
+  {
+    "id": 406611,
+    "action": "ecpe_credibility_decision",
+    "details": {
+      "run_id": "RUN-10427",
+      "evidence_id": 12551,
+      "claim_id": 22589,
+      "credibility_score": 0.6023,
+      "strength_score": 0.5625,
+      "reasoning_weight": 0.33879374999999995,
+      "elimination_flag": false,
+      "elimination_condition": null,
+      "memory_status": "INELIGIBLE",
+      "memory_ineligible_reason": "Credibility score 0.602 below 0.70 threshold",
+      "independent_source_count": 6,
+      "has_contradictions": false
+    },
+    "created_at": "2026-04-21T07:28:51.899Z"
+  },
+  {
+    "id": 406612,
+    "action": "ecpe_credibility_decision",
+    "details": {
+      "run_id": "RUN-10427",
+      "evidence_id": 12551,
+      "claim_id": 22588,
+      "credibility_score": 0.6023,
+      "strength_score": 0.46,
+      "reasoning_weight": 0.27705799999999997,
+      "elimination_flag": false,
+      "elimination_condition": null,
+      "memory_status": "INELIGIBLE",
+      "memory_ineligible_reason": "Credibility score 0.602 below 0.70 threshold",
+      "independent_source_count": 6,
+      "has_contradictions": false
+    },
+    "created_at": "2026-04-21T07:28:51.909Z"
+  },
+  {
+    "id": 406613,
+    "action": "ecpe_credibility_decision",
+    "details": {
+      "run_id": "RUN-10427",
+      "evidence_id": 12551,
+      "claim_id": 22587,
+      "credibility_score": 0.6023,
+      "strength_score": 0.46,
+      "reasoning_weight": 0.27705799999999997,
+      "elimination_flag": false,
+      "elimination_condition": null,
+      "memory_status": "INELIGIBLE",
+      "memory_ineligible_reason": "Credibility score 0.602 below 0.70 threshold",
+      "independent_source_count": 6,
+      "has_contradictions": false
+    },
+    "created_at": "2026-04-21T07:28:51.919Z"
+  },
+  {
+    "id": 406614,
+    "action": "ecpe_credibility_decision",
+    "details": {
+      "run_id": "RUN-10427",
+      "evidence_id": 12551,
+      "claim_id": 22586,
+      "credibility_score": 0.6023,
+      "strength_score": 0.5225,
+      "reasoning_weight": 0.31470174999999995,
+      "elimination_flag": false,
+      "elimination_condition": null,
+      "memory_status": "INELIGIBLE",
+      "memory_ineligible_reason": "Credibility score 0.602 below 0.70 threshold",
+      "independent_source_count": 6,
+      "has_contradictions": false
+    },
+    "created_at": "2026-04-21T07:28:51.930Z"
+  },
+  {
+    "id": 406615,
+    "action": "ecpe_credibility_decision",
+    "details": {
+      "run_id": "RUN-10427",
+      "evidence_id": 12551,
+      "claim_id": 22585,
+      "credibility_score": 0.6023,
+      "strength_score": 0.4825,
+      "reasoning_weight": 0.29060974999999994,
+      "elimination_flag": false,
+      "elimination_condition": null,
+      "memory_status": "INELIGIBLE",
+      "memory_ineligible_reason": "Credibility score 0.602 below 0.70 threshold",
+      "independent_source_count": 6,
+      "has_contradictions": false
+    },
+    "created_at": "2026-04-21T07:28:51.941Z"
+  },
+  {
+    "id": 406616,
+    "action": "ecpe_credibility_decision",
+    "details": {
+      "run_id": "RUN-10427",
+      "evidence_id": 12551,
+      "claim_id": 22584,
+      "credibility_score": 0.6023,
+      "strength_score": 0.46,
+      "reasoning_weight": 0.27705799999999997,
+      "elimination_flag": false,
+      "elimination_condition": null,
+      "memory_status": "INELIGIBLE",
+      "memory_ineligible_reason": "Credibility score 0.602 below 0.70 threshold",
+      "independent_source_count": 6,
+      "has_contradictions": false
+    },
+    "created_at": "2026-04-21T07:28:51.951Z"
+  },
+  {
+    "id": 406617,
+    "action": "ecpe_credibility_decision",
+    "details": {
+      "run_id": "RUN-10427",
+      "evidence_id": 12551,
+      "claim_id": 22583,
+      "credibility_score": 0.5918,
+      "strength_score": 0.46,
+      "reasoning_weight": 0.272228,
+      "elimination_flag": false,
+      "elimination_condition": null,
+      "memory_status": "INELIGIBLE",
+      "memory_ineligible_reason": "Credibility score 0.592 below 0.70 threshold",
+      "independent_source_count": 6,
+      "has_contradictions": false
+    },
+    "created_at": "2026-04-21T07:28:51.961Z"
+  },
+  {
+    "id": 406618,
+    "action": "ecpe_session_summary",
+    "details": {
+      "total_evidence": 6,
+      "total_claims": 47,
+      "elimination_eligible_count": 0,
+      "memory_eligible_count": 0,
+      "quarantined_count": 0,
+      "adversarial_count": 0,
+      "reports": [
+        {
+          "evidence_id": 12556,
+          "source_type": "SystemGenerated",
+          "claim_count": 1,
+          "avg_credibility": 0.6083,
+          "avg_weight": 0.340648
+        },
+        {
+          "evidence_id": 12555,
+          "source_type": "SystemGenerated",
+          "claim_count": 10,
+          "avg_credibility": 0.59915,
+          "avg_weight": 0.283060675
+        },
+        {
+          "evidence_id": 12554,
+          "source_type": "SystemGenerated",
+          "claim_count": 9,
+          "avg_credibility": 0.5979666666666668,
+          "avg_weight": 0.2822438055555556
+        },
+        {
+          "evidence_id": 12553,
+          "source_type": "SystemGenerated",
+          "claim_count": 9,
+          "avg_credibility": 0.5969666666666666,
+          "avg_weight": 0.2746046666666666
+        },
+        {
+          "evidence_id": 12552,
+          "source_type": "SystemGenerated",
+          "claim_count": 9,
+          "avg_credibility": 0.5997999999999999,
+          "avg_weight": 0.29104716666666663
+        },
+        {
+          "evidence_id": 12551,
+          "source_type": "SystemGenerated",
+          "claim_count": 9,
+          "avg_credibility": 0.6011333333333333,
+          "avg_weight": 0.29576147222222215
+        }
+      ]
+    },
+    "created_at": "2026-04-21T07:28:51.964Z"
+  },
+  {
+    "id": 406619,
+    "action": "runtime_spine",
+    "details": {
+      "phaseId": "ecpe_final_report",
+      "spine": {
+        "total_evidence": 6,
+        "total_claims": 47,
+        "elimination_eligible_count": 0,
+        "memory_eligible_count": 0,
+        "quarantined_count": 0,
+        "adversarial_count": 0,
+        "reports": [
+          {
+            "evidence_id": 12556,
+            "source_type": "SystemGenerated",
+            "claim_count": 1,
+            "avg_credibility": 0.6083,
+            "avg_weight": 0.340648
+          },
+          {
+            "evidence_id": 12555,
+            "source_type": "SystemGenerated",
+            "claim_count": 10,
+            "avg_credibility": 0.59915,
+            "avg_weight": 0.283060675
+          },
+          {
+            "evidence_id": 12554,
+            "source_type": "SystemGenerated",
+            "claim_count": 9,
+            "avg_credibility": 0.5979666666666668,
+            "avg_weight": 0.2822438055555556
+          },
+          {
+            "evidence_id": 12553,
+            "source_type": "SystemGenerated",
+            "claim_count": 9,
+            "avg_credibility": 0.5969666666666666,
+            "avg_weight": 0.2746046666666666
+          },
+          {
+            "evidence_id": 12552,
+            "source_type": "SystemGenerated",
+            "claim_count": 9,
+            "avg_credibility": 0.5997999999999999,
+            "avg_weight": 0.29104716666666663
+          },
+          {
+            "evidence_id": 12551,
+            "source_type": "SystemGenerated",
+            "claim_count": 9,
+            "avg_credibility": 0.6011333333333333,
+            "avg_weight": 0.29576147222222215
+          }
+        ]
+      }
+    },
+    "created_at": "2026-04-21T07:28:51.966Z"
+  },
+  {
+    "id": 406620,
+    "action": "quality_gate_result",
+    "details": {
+      "passed": true,
+      "issues": [],
+      "checksRun": {
+        "contradictions": true,
+        "synthesisAlignment": true,
+        "reasoningCompleteness": true,
+        "nonGenericInsights": true,
+        "outputReuseResistance": true,
+        "Q1_constraintIntegrity": true,
+        "Q2_optionReality": true,
+        "Q3_dominantConstraint": true,
+        "Q4_tradeoffEnforcement": true,
+        "Q5_multiLayerCoverage": true,
+        "Q6_safetyLanguageFilter": true,
+        "Q7_pressureIntegrity": true,
+        "Q8_reversalPrecision": true,
+        "Q9_riskAlignment": true,
+        "Q10_expansionVerifier": true
+      },
+      "refined": false
+    },
+    "created_at": "2026-04-21T07:29:03.267Z"
+  },
+  {
+    "id": 406621,
+    "action": "confidence_evaluation",
+    "details": {
+      "level": "Medium",
+      "justification": "The analysis provides a thorough, point-by-point pressure test with clear reasoning on assumptions and risks. However, it relies heavily on sponsor-provided data and underwriting assumptions that are inherently uncertain, such as occupancy ramp and exit cap rates. The lack of direct access to proprietary deal details and real-time market shifts limits certainty in the recommendation.",
+      "assumptions": [
+        "Sponsor’s projected occupancy ramp from 80% to 91% is achievable within 10 months",
+        "Rent growth can reach 2%-3% annually in line with underwriting",
+        "Exit capitalization rate will remain near or below 5.5%",
+        "Debt refinance terms will be favorable and timely",
+        "Houston submarket fundamentals remain stable without major negative shocks"
+      ],
+      "unknowns": [
+        "Actual operational execution by sponsor during stabilization",
+        "Future interest rate changes beyond initial rate caps",
+        "Submarket rent growth sustainability given affordability pressures",
+        "Sponsor management’s ability to meet quarterly performance targets",
+        "Real refinancing terms and timing post-stabilization"
+      ],
+      "failurePoints": [
+        "Occupancy growth stalls below projected levels causing NOI shortfalls",
+        "Exit cap rate expands beyond modeled sensitivity hurting exit multiples",
+        "Floating rate debt costs rise after caps expire impacting cash flow",
+        "Sponsor fails to deliver on property management and renovation timelines",
+        "Market rent growth underperforms due to submarket economic or competitive pressures"
+      ]
+    },
+    "created_at": "2026-04-21T07:29:16.260Z"
+  },
+  {
+    "id": 406622,
+    "action": "terminal_certification_blocked",
+    "details": {
+      "routeFamily": "symbolic_creative_platform",
+      "certificationEligible": false,
+      "missingLayers": [
+        "Layer 1 (Grounding & Reality Alignment)",
+        "Layer 2 (Knowledge Confidence Model)"
+      ],
+      "evaluations": [
+        {
+          "layer": "layer_1_grounding",
+          "expectation": "required_now",
+          "status": "missing_blocking"
+        },
+        {
+          "layer": "layer_2_knowledge_confidence",
+          "expectation": "required_now",
+          "status": "missing_blocking"
+        },
+        {
+          "layer": "layer_3_consequence_simulation",
+          "expectation": "advisory_now",
+          "status": "missing_advisory"
+        },
+        {
+          "layer": "layer_4_adversarial_hard_mode",
+          "expectation": "advisory_now",
+          "status": "missing_advisory"
+        }
+      ]
+    },
+    "created_at": "2026-04-21T07:29:16.273Z"
+  },
+  {
+    "id": 406623,
+    "action": "cognitive_trust_degradation",
+    "details": {
+      "degradations": [
+        "Terminal certification: Layer 1 (Grounding & Reality Alignment) required for route family symbolic_creative_platform but not satisfied",
+        "Terminal certification: Layer 2 (Knowledge Confidence Model) required for route family symbolic_creative_platform but not satisfied"
+      ],
+      "trustPenalty": 0,
+      "certificationBlocked": true,
+      "certificationEligible": false,
+      "cognitiveStatus": "timed_out"
+    },
+    "created_at": "2026-04-21T07:29:16.295Z"
+  },
+  {
+    "id": 406624,
+    "action": "seed_ef_activated",
+    "details": {
+      "seedEfId": "EF-SEED.001",
+      "candidateModule": "M54-SymbolicCanonFormation",
+      "moduleOverlap": 2,
+      "newRecurrenceCount": 1317,
+      "newConfidence": 100
+    },
+    "created_at": "2026-04-21T07:29:16.514Z"
+  },
+  {
+    "id": 406626,
+    "action": "value_per_run_computed",
+    "details": {
+      "score": 72,
+      "breakdown": {
+        "promptComplexity": 55,
+        "outputDepth": 52,
+        "phaseCompletion": 94,
+        "retryRate": 100,
+        "protocolDelta": 72
+      }
+    },
+    "created_at": "2026-04-21T07:29:28.185Z"
+  },
+  {
+    "id": 406627,
+    "action": "constraint_selection_completed",
+    "details": {
+      "candidateCount": 7,
+      "tournamentCandidates": 3,
+      "rounds": 3,
+      "dominant": "Interests in the Fund are only suitable for ‘Accredited  Investors’ (as defined in applicable SEC regulations) who are familiar with and willing to accept the high risk associated with private investments",
+      "category": "dependency",
+      "crossValidationPassed": true,
+      "tieBreakUsed": false,
+      "isAmbiguous": false,
+      "ambiguityRatio": 0,
+      "method": "pairwise_elimination_5criterion",
+      "protectedSystemOverrideFired": false,
+      "collapseRisk": false,
+      "stabilityRuns": 3,
+      "mode": "strict"
+    },
+    "created_at": "2026-04-21T07:29:37.136Z"
+  },
+  {
+    "id": 406628,
+    "action": "synthesis_input_state_incomplete",
+    "details": {
+      "trackedPhaseCount": 7,
+      "passedPhaseCount": 16,
+      "gapCount": 9,
+      "trackedPhases": [
+        "phase_4",
+        "phase_19",
+        "phase_20",
+        "phase_21",
+        "phase_22",
+        "phase_23",
+        "phase_24"
+      ],
+      "lastTrackedPhase": "phase_24",
+      "untrackedPhases": [
+        "phase_1",
+        "phase_2",
+        "phase_3",
+        "phase_5",
+        "phase_6",
+        "phase_9",
+        "phase_9",
+        "phase_17",
+        "phase_18"
+      ],
+      "synthesisStartTimestamp": 1776756577156,
+      "severity": "warning"
+    },
+    "created_at": "2026-04-21T07:29:37.157Z"
+  },
+  {
+    "id": 406629,
+    "action": "synthesis_started",
+    "details": {
+      "stage": "synthesis",
+      "timestamp": 1776756577212
+    },
+    "created_at": "2026-04-21T07:29:37.213Z"
+  },
+  {
+    "id": 406630,
+    "action": "phase_heartbeat",
+    "details": {
+      "phaseIndex": 15,
+      "phaseId": "phase_24",
+      "pipeline": "packaging",
+      "timestamp": 1776756590019
+    },
+    "created_at": "2026-04-21T07:29:50.019Z"
+  },
+  {
+    "id": 406633,
+    "action": "synthesis_heartbeat",
+    "details": {
+      "stage": "synthesis",
+      "stageId": "synthesis_recovery_ladder",
+      "timestamp": 1776756637213,
+      "silenceDurationMs": 60001,
+      "healthVerdict": "healthy"
+    },
+    "created_at": "2026-04-21T07:30:37.224Z"
+  },
+  {
+    "id": 406634,
+    "action": "phase_heartbeat",
+    "details": {
+      "phaseIndex": 15,
+      "phaseId": "phase_24",
+      "pipeline": "packaging",
+      "timestamp": 1776756650024
+    },
+    "created_at": "2026-04-21T07:30:50.024Z"
+  },
+  {
+    "id": 406637,
+    "action": "synthesis_heartbeat",
+    "details": {
+      "stage": "synthesis",
+      "stageId": "synthesis_recovery_ladder",
+      "timestamp": 1776756697214,
+      "silenceDurationMs": 60001,
+      "healthVerdict": "healthy"
+    },
+    "created_at": "2026-04-21T07:31:37.214Z"
+  },
+  {
+    "id": 406638,
+    "action": "phase_heartbeat",
+    "details": {
+      "phaseIndex": 15,
+      "phaseId": "phase_24",
+      "pipeline": "packaging",
+      "timestamp": 1776756710019
+    },
+    "created_at": "2026-04-21T07:31:50.019Z"
+  },
+  {
+    "id": 406639,
+    "action": "cross_run_pattern_detection_skipped",
+    "details": {
+      "reason": "Session not completed after max retries",
+      "attempts": 8
+    },
+    "created_at": "2026-04-21T07:31:55.329Z"
+  },
+  {
+    "id": 406640,
+    "action": "synthesis_heartbeat",
+    "details": {
+      "stage": "synthesis",
+      "stageId": "synthesis_recovery_ladder",
+      "timestamp": 1776756757214,
+      "silenceDurationMs": 60000,
+      "healthVerdict": "healthy"
+    },
+    "created_at": "2026-04-21T07:32:37.215Z"
+  },
+  {
+    "id": 406641,
+    "action": "phase_heartbeat",
+    "details": {
+      "phaseIndex": 15,
+      "phaseId": "phase_24",
+      "pipeline": "packaging",
+      "timestamp": 1776756770049
+    },
+    "created_at": "2026-04-21T07:32:50.049Z"
+  },
+  {
+    "id": 406644,
+    "action": "synthesis_heartbeat",
+    "details": {
+      "stage": "synthesis",
+      "stageId": "synthesis_recovery_ladder",
+      "timestamp": 1776756817214,
+      "silenceDurationMs": 60000,
+      "healthVerdict": "healthy"
+    },
+    "created_at": "2026-04-21T07:33:37.215Z"
+  },
+  {
+    "id": 406645,
+    "action": "phase_heartbeat",
+    "details": {
+      "phaseIndex": 15,
+      "phaseId": "phase_24",
+      "pipeline": "packaging",
+      "timestamp": 1776756830030
+    },
+    "created_at": "2026-04-21T07:33:50.031Z"
+  },
+  {
+    "id": 406648,
+    "action": "synthesis_heartbeat",
+    "details": {
+      "stage": "synthesis",
+      "stageId": "synthesis_recovery_ladder",
+      "timestamp": 1776756877213,
+      "silenceDurationMs": 59999,
+      "healthVerdict": "healthy"
+    },
+    "created_at": "2026-04-21T07:34:37.214Z"
+  },
+  {
+    "id": 406649,
+    "action": "phase_heartbeat",
+    "details": {
+      "phaseIndex": 15,
+      "phaseId": "phase_24",
+      "pipeline": "packaging",
+      "timestamp": 1776756890029
+    },
+    "created_at": "2026-04-21T07:34:50.030Z"
+  },
+  {
+    "id": 406650,
+    "action": "synthesis_heartbeat",
+    "details": {
+      "stage": "synthesis",
+      "stageId": "synthesis_recovery_ladder",
+      "timestamp": 1776756937213,
+      "silenceDurationMs": 60000,
+      "healthVerdict": "healthy"
+    },
+    "created_at": "2026-04-21T07:35:37.214Z"
+  },
+  {
+    "id": 406651,
+    "action": "phase_heartbeat",
+    "details": {
+      "phaseIndex": 15,
+      "phaseId": "phase_24",
+      "pipeline": "packaging",
+      "timestamp": 1776756950029
+    },
+    "created_at": "2026-04-21T07:35:50.030Z"
+  },
+  {
+    "id": 406654,
+    "action": "synthesis_heartbeat",
+    "details": {
+      "stage": "synthesis",
+      "stageId": "synthesis_recovery_ladder",
+      "timestamp": 1776756997214,
+      "silenceDurationMs": 60001,
+      "healthVerdict": "healthy"
+    },
+    "created_at": "2026-04-21T07:36:37.214Z"
+  },
+  {
+    "id": 406655,
+    "action": "phase_heartbeat",
+    "details": {
+      "phaseIndex": 15,
+      "phaseId": "phase_24",
+      "pipeline": "packaging",
+      "timestamp": 1776757010027
+    },
+    "created_at": "2026-04-21T07:36:50.028Z"
+  },
+  {
+    "id": 406658,
+    "action": "synthesis_heartbeat",
+    "details": {
+      "stage": "synthesis",
+      "stageId": "synthesis_recovery_ladder",
+      "timestamp": 1776757057213,
+      "silenceDurationMs": 59999,
+      "healthVerdict": "healthy"
+    },
+    "created_at": "2026-04-21T07:37:37.214Z"
+  },
+  {
+    "id": 406659,
+    "action": "phase_heartbeat",
+    "details": {
+      "phaseIndex": 15,
+      "phaseId": "phase_24",
+      "pipeline": "packaging",
+      "timestamp": 1776757070050
+    },
+    "created_at": "2026-04-21T07:37:50.050Z"
+  },
+  {
+    "id": 406660,
+    "action": "synthesis_heartbeat",
+    "details": {
+      "stage": "synthesis",
+      "stageId": "synthesis_recovery_ladder",
+      "timestamp": 1776757117214,
+      "silenceDurationMs": 60001,
+      "healthVerdict": "healthy"
+    },
+    "created_at": "2026-04-21T07:38:37.215Z"
+  },
+  {
+    "id": 406661,
+    "action": "phase_heartbeat",
+    "details": {
+      "phaseIndex": 15,
+      "phaseId": "phase_24",
+      "pipeline": "packaging",
+      "timestamp": 1776757130019
+    },
+    "created_at": "2026-04-21T07:38:50.019Z"
+  },
+  {
+    "id": 406664,
+    "action": "synthesis_heartbeat",
+    "details": {
+      "stage": "synthesis",
+      "stageId": "synthesis_recovery_ladder",
+      "timestamp": 1776757177214,
+      "silenceDurationMs": 60000,
+      "healthVerdict": "healthy"
+    },
+    "created_at": "2026-04-21T07:39:37.215Z"
+  },
+  {
+    "id": 406665,
+    "action": "phase_heartbeat",
+    "details": {
+      "phaseIndex": 15,
+      "phaseId": "phase_24",
+      "pipeline": "packaging",
+      "timestamp": 1776757190021
+    },
+    "created_at": "2026-04-21T07:39:50.021Z"
+  },
+  {
+    "id": 406666,
+    "action": "synthesis_heartbeat",
+    "details": {
+      "stage": "synthesis",
+      "stageId": "synthesis_recovery_ladder",
+      "timestamp": 1776757237215,
+      "silenceDurationMs": 60001,
+      "healthVerdict": "healthy"
+    },
+    "created_at": "2026-04-21T07:40:37.228Z"
+  },
+  {
+    "id": 406669,
+    "action": "phase_heartbeat",
+    "details": {
+      "phaseIndex": 15,
+      "phaseId": "phase_24",
+      "pipeline": "packaging",
+      "timestamp": 1776757250019
+    },
+    "created_at": "2026-04-21T07:40:50.020Z"
+  },
+  {
+    "id": 406670,
+    "action": "synthesis_tail_repaired",
+    "details": {
+      "stopTokensStripped": 0,
+      "trailingLinesRemoved": 0,
+      "bytesRemoved": 1
+    },
+    "created_at": "2026-04-21T07:41:05.601Z"
+  },
+  {
+    "id": 406671,
+    "action": "final_synthesis_completed",
+    "details": {
+      "outputLength": 29934,
+      "qualityPass": false,
+      "resynthesized": true,
+      "tokenUsage": {
+        "prompt": 196513,
+        "completion": 14259
+      },
+      "synthesisModeUsed": "retry2",
+      "synthesisAttemptCount": 3,
+      "synthesisFailureReason": "Canonical shell blocks missing: BLOCK_EXECUTIVE_BRIEF, BLOCK_CORE_READ, BLOCK_FULL_ANALYSIS, BLOCK_CONFIDENCE, BLOCK_DEEP_VIEW",
+      "tailCleanupBytesRemoved": 1,
+      "partialOutput": null,
+      "providerReceipts": [
+        "openai:req:f4b27b17-6d34-43e3-8312-a5d486e14420",
+        "openai:req:94162b10-57e8-47c1-bd75-294b3aa9fe2a",
+        "openai:req:b859e92c-bf58-43ce-b268-6778202fa4b7",
+        "openai:req:53dd6427-659f-4b09-a4e8-c61c03adf5dc",
+        "openai:req:7dadc1d9-d19b-4440-8790-6cfbb577162c",
+        "openai:req:98b3951a-845d-4950-93b1-ee7df926ff70",
+        "openai:req:940a8e43-c917-4bb2-aeb0-780edd219ff2",
+        "openai:req:d9c57286-7275-45b0-a6ab-3b6017987edc",
+        "openai:req:b22829ce-ef2f-4066-8b9c-724a9f718982",
+        "openai:req:e7b81545-66ae-4365-bfa7-f201da8683d7",
+        "openai:req:30f332f6-8f2c-4617-b5c0-d876d2ad7f99",
+        "openai:req:99cd6b33-d309-4b67-b47d-fa4e90e82789",
+        "openai:req:69f018a3-8f15-4aef-8808-7474dfcb8f65"
+      ],
+      "providerReceiptCount": 13
+    },
+    "created_at": "2026-04-21T07:41:05.604Z"
+  },
+  {
+    "id": 406672,
+    "action": "synthesis_triggered",
+    "details": {
+      "source": "finalizeSession",
+      "outputLength": 29934,
+      "qualityPass": false,
+      "synthesisModeUsed": "retry2"
+    },
+    "created_at": "2026-04-21T07:41:05.607Z"
+  },
+  {
+    "id": 406673,
+    "action": "decision_state_extracted",
+    "details": {
+      "hasDecision": true,
+      "hasPrimaryRisk": true,
+      "hasDominantConstraint": true,
+      "hasLockedConstraint": true,
+      "hasNextStep": true,
+      "validationPassed": false,
+      "deliveryStatus": "degraded_validity",
+      "synthesisAttemptCount": 1,
+      "publicOutputLength": 993,
+      "inputType": "decision",
+      "decisionMode": "binary",
+      "authorityLocked": true,
+      "reconciliationMode": "progressive+synthesis",
+      "transitionCount": 7,
+      "rejectedTransitions": 0,
+      "note": "runAllDecisionValidators removed per Task #521 — Task #522 provides replacement"
+    },
+    "created_at": "2026-04-21T07:41:24.183Z"
+  },
+  {
+    "id": 406674,
+    "action": "finalization_started",
+    "details": {
+      "stage": "finalization",
+      "timestamp": 1776757284261
+    },
+    "created_at": "2026-04-21T07:41:24.262Z"
+  },
+  {
+    "id": 406675,
+    "action": "ades_enforcement_bypass_domain_mismatch",
+    "details": {
+      "userInputHash": "ce4e94d3980fde7b36f0601754551d45",
+      "reason": "user_input_outside_launch_decision_ontology",
+      "decisionSpaceVersion": "1.0.0",
+      "normalizationVersion": "1.0.0"
+    },
+    "created_at": "2026-04-21T07:41:24.373Z"
+  },
+  {
+    "id": 406676,
+    "action": "ades_enforcement_bypass_domain_mismatch",
+    "details": {
+      "userInputHash": "ce4e94d3980fde7b36f0601754551d45",
+      "reason": "user_input_outside_launch_decision_ontology",
+      "decisionSpaceVersion": "1.0.0",
+      "normalizationVersion": "1.0.0"
+    },
+    "created_at": "2026-04-21T07:41:24.379Z"
+  },
+  {
+    "id": 406677,
+    "action": "ades_enforcement_result_public",
+    "details": {
+      "passed": true,
+      "decisionMode": "HIGH_STAKES_CONSTRAINED_DECISION",
+      "attempts": 0,
+      "hardFailCap": false,
+      "failedChecks": [],
+      "rejectionReason": null
+    },
+    "created_at": "2026-04-21T07:41:24.382Z"
+  },
+  {
+    "id": 406678,
+    "action": "ades_enforcement_result",
+    "details": {
+      "passed": true,
+      "decisionMode": "HIGH_STAKES_CONSTRAINED_DECISION",
+      "attempts": 0,
+      "hardFailCap": false,
+      "failedChecks": [],
+      "multiLayerParityPassed": false,
+      "dominantConstraintVerified": false,
+      "rejectionReason": null,
+      "isDecisionSession": true
+    },
+    "created_at": "2026-04-21T07:41:24.385Z"
+  },
+  {
+    "id": 406679,
+    "action": "cross_phase_referee_firing",
+    "details": {
+      "cyclePhase": "single",
+      "ruleId": "R6_CERTIFICATE_PRECONDITION_VIOLATION",
+      "shortRuleId": "R6",
+      "severity": "blocking",
+      "disposition": "blocked",
+      "involvedPhaseIds": [],
+      "affectedPhaseId": null,
+      "matchedEvidence": {
+        "plainLanguage": "certificate precondition(s) violated: confidence",
+        "details": {
+          "failed": [
+            "confidence"
+          ],
+          "failuresDetailed": [
+            {
+              "layer": "field",
+              "key": "confidence",
+              "reason": "confidence must be a finite number in [0,1], got 25"
+            }
+          ],
+          "fieldFailures": [
+            {
+              "field": "confidence",
+              "reason": "confidence must be a finite number in [0,1], got 25"
+            }
+          ]
+        }
+      },
+      "snapshotHash": "f437507ea6842f32",
+      "detectedAt": 1776757284471,
+      "repairAttempted": false,
+      "postRepairResult": null,
+      "dispositive": true,
+      "skipCode": "CROSS_PHASE_CONTRADICTION_WITHHOLD"
+    },
+    "created_at": "2026-04-21T07:41:24.472Z"
+  },
+  {
+    "id": 406680,
+    "action": "cross_phase_referee_outcome",
+    "details": {
+      "cyclePhase": "single",
+      "actionKind": "withhold",
+      "snapshotHash": "f437507ea6842f32",
+      "idmActive": false,
+      "dispositiveRule": "R6_CERTIFICATE_PRECONDITION_VIOLATION",
+      "skipCode": "CROSS_PHASE_CONTRADICTION_WITHHOLD",
+      "perRuleCounts": {
+        "R1_TIER_ASSERTION_MISMATCH": {
+          "detected": 0,
+          "repaired": 0,
+          "escalated": 0,
+          "blocked": 0,
+          "superseded": 0,
+          "ignored_by_exception": 0
+        },
+        "R2_CONSTRAINT_INVERSION": {
+          "detected": 0,
+          "repaired": 0,
+          "escalated": 0,
+          "blocked": 0,
+          "superseded": 0,
+          "ignored_by_exception": 0
+        },
+        "R3_TONAL_REGISTER_DRIFT": {
+          "detected": 0,
+          "repaired": 0,
+          "escalated": 0,
+          "blocked": 0,
+          "superseded": 0,
+          "ignored_by_exception": 0
+        },
+        "R4_PHASE_FAMILY_CONTAMINATION": {
+          "detected": 0,
+          "repaired": 0,
+          "escalated": 0,
+          "blocked": 0,
+          "superseded": 0,
+          "ignored_by_exception": 0
+        },
+        "R5_CONFIDENCE_FLOOR_VIOLATION": {
+          "detected": 0,
+          "repaired": 0,
+          "escalated": 0,
+          "blocked": 0,
+          "superseded": 0,
+          "ignored_by_exception": 0
+        },
+        "R6_CERTIFICATE_PRECONDITION_VIOLATION": {
+          "detected": 1,
+          "repaired": 0,
+          "escalated": 0,
+          "blocked": 1,
+          "superseded": 0,
+          "ignored_by_exception": 0
+        }
+      },
+      "totals": {
+        "detected": 1,
+        "repaired": 0,
+        "escalated": 0,
+        "blocked": 1,
+        "superseded": 0,
+        "ignored_by_exception": 0
+      }
+    },
+    "created_at": "2026-04-21T07:41:24.476Z"
+  },
+  {
+    "id": 406681,
+    "action": "delivery_gate_failed_structural",
+    "details": {
+      "reason": "cross-phase contradiction (R6) — CROSS_PHASE_CONTRADICTION_WITHHOLD",
+      "warnings": [],
+      "publicationState": "withheld",
+      "publicationReasonCode": "WITHHELD_CROSS_PHASE_CONTRADICTION",
+      "missingCertificateFields": []
+    },
+    "created_at": "2026-04-21T07:41:24.567Z"
+  },
+  {
+    "id": 406682,
+    "action": "slfl_post_run_hardening",
+    "details": {
+      "passed": true,
+      "primaryFailureCode": null,
+      "secondaryCodes": [],
+      "severityScore": 1,
+      "adesAttempts": 0,
+      "hardFailCap": false
+    },
+    "created_at": "2026-04-21T07:41:24.620Z"
+  },
+  {
+    "id": 406683,
+    "action": "credit_refund_denied",
+    "details": {
+      "stage": "finalization_gap",
+      "deliveryState": "full_complete",
+      "passedPhases": 17,
+      "totalPhases": 17,
+      "restorationOutcome": "no_refund_phases_delivered"
+    },
+    "created_at": "2026-04-21T07:41:24.703Z"
+  }
+]

@@ -1,0 +1,278 @@
+Good — this is the kind of signal you needed. And yeah, this confirms something important:
+
+#854 did NOT fix the real problem.
+
+It fixed labeling.
+It did not fix publishability.
+
+⸻
+
+🧠 What actually broke (clean + exact)
+
+The system worked end-to-end until the very last step:
+
+* 16 phases ✅
+* High coherence ✅
+* Full synthesis (~30k chars) ✅
+* Real recommendation exists ✅
+
+Then:
+
+R6 rejected the run over a formatting issue (confidence: 25)
+
+So instead of:
+
+* delivering the answer
+* or downgrading to Advisory
+
+…it:
+
+* deleted the usable output
+* replaced it with a generic apology
+* marked it withheld
+
+⸻
+
+⚠️ This is a design failure, not a bug
+
+This is the critical insight:
+
+The system is treating a formatting mismatch as a truth failure
+
+That’s wrong.
+
+You don’t have:
+
+* contradiction
+* missing reasoning
+* low-quality output
+
+You have:
+
+* schema mismatch on a single field
+
+⸻
+
+🔥 Why this is dangerous
+
+Right now your system logic is:
+
+“If certificate is imperfect → destroy output”
+
+That creates:
+
+* lost answers (what you saw)
+* user distrust
+* false negatives (good analysis hidden)
+
+⸻
+
+📊 Your comparison proves it
+
+	Before	After
+publication_state	withheld	withheld
+rule fired	R6	R6
+user gets answer	❌	❌
+
+Only thing that changed:
+
+* label name
+
+👉 That’s not a fix. That’s a rename.
+
+⸻
+
+❌ Your recommendation is correct
+
+DO NOT approve #859
+
+You nailed this.
+
+Backfilling would:
+
+* just re-run the same failure
+* or relabel it again
+* still no answer delivered
+
+👉 It solves nothing
+
+⸻
+
+🎯 The real problem (root cause)
+
+Two issues:
+
+1. Confidence normalization is broken
+
+* synthesizer outputs 25
+* contract expects 0–1
+
+👉 That’s a pipeline mismatch
+
+⸻
+
+2. R6 is too brittle
+
+* treats single-field mismatch as fatal
+* no graceful degradation
+
+👉 That’s a governance failure
+
+⸻
+
+✅ What the fix actually needs to be
+
+You need both:
+
+⸻
+
+Fix A — Normalize confidence (hard fix)
+
+Before R6 runs:
+
+if confidence > 1:
+  confidence = confidence / 100
+
+OR enforce:
+
+* synthesizer outputs fraction only
+
+👉 This prevents the failure entirely
+
+⸻
+
+Fix B — Advisory fallback (critical)
+
+If:
+
+* synthesis exists
+* AND only failure is certificate formatting
+
+Then:
+
+DO NOT WITHHOLD
+
+Instead:
+
+* publish as Advisory
+* include warning
+* log the issue
+
+⸻
+
+🧠 The rule you actually want
+
+Right now:
+
+“Certificate imperfect → block output”
+
+What you want:
+
+“If reasoning is valid and only formatting fails → degrade, don’t block”
+
+⸻
+
+🔥 This is the exact failure pattern
+
+You just discovered a system-wide anti-pattern:
+
+Validation layer overriding truth layer
+
+That is the opposite of what RESONANCE is supposed to do.
+
+⸻
+
+📌 What this means for #828
+
+You said:
+
+investigate #828
+
+Yes — because:
+
+* synthesizer formatting issue likely lives there
+* deep-analysis pipeline controls output schema
+
+BUT:
+
+fixing #828 alone is not enough
+
+Because even with perfect formatting, you still have:
+
+* brittle gating logic
+
+⸻
+
+🚀 What I would do (in order)
+
+1. Patch confidence normalization immediately
+
+Fast, surgical, high impact
+
+⸻
+
+2. Modify R6 behavior
+
+Add:
+
+* non-fatal validation path
+* Advisory fallback
+
+⸻
+
+3. THEN revisit #828
+
+To clean up:
+
+* output consistency
+* schema guarantees
+
+⸻
+
+4. Only AFTER that → consider #859
+
+Then backfill actually works
+
+⸻
+
+🧠 Blunt truth
+
+Right now your system:
+
+* can think
+* can analyze
+* can recommend
+
+…but:
+
+cannot reliably deliver answers
+
+That’s the real issue.
+
+⸻
+
+🧾 Your conclusion (validated)
+
+You said:
+
+“the failure is structural”
+
+That is 100% correct
+
+Not prompt-related
+Not edge-case
+Not user error
+
+👉 Core contract mismatch + brittle gate
+
+⸻
+
+If you want next step
+
+I can write:
+
+* a production-safe R6 rewrite
+* exact Advisory fallback conditions
+* or a Replit task prompt to fix this without breaking anything else
+
+Just tell me.
