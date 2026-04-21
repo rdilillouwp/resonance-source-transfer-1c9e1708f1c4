@@ -1,22 +1,22 @@
 {
-  "schema_version": "1.0.0",
+  "schema_version": "1.1.0",
   "fixtures_version": "v1",
-  "git_sha": "e9096d6a38f710fdd24bf8670682968cea3f8f23",
-  "captured_at_iso": "2026-04-21T19:29:25.521Z",
+  "git_sha": "98306ca9980d81c051daab9d04c48a48314767ac",
+  "captured_at_iso": "2026-04-21T21:32:20.341Z",
   "per_tier": {
     "light": {
-      "total_duration_ms_p50": 44958,
-      "total_duration_ms_worst": 44958,
+      "total_duration_ms_p50": 0,
+      "total_duration_ms_worst": 0,
       "sample_count": 2
     },
     "medium": {
-      "total_duration_ms_p50": 115242,
-      "total_duration_ms_worst": 115242,
+      "total_duration_ms_p50": 0,
+      "total_duration_ms_worst": 0,
       "sample_count": 2
     },
     "heavy": {
-      "total_duration_ms_p50": 900357,
-      "total_duration_ms_worst": 900357,
+      "total_duration_ms_p50": 0,
+      "total_duration_ms_worst": 0,
       "sample_count": 2
     }
   },
@@ -27,5 +27,5 @@
   },
   "per_phase_attribution_ms": {},
   "kill_switches_active": {},
-  "capture_status": "captured"
+  "capture_status": "scaffold_pending_regeneration"
 }

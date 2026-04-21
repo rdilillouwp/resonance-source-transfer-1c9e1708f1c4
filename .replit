@@ -61,6 +61,10 @@ args = "verify-migrations"
 task = "workflow.run"
 args = "test:contracts"
 
+[[workflows.workflow.tasks]]
+task = "workflow.run"
+args = "bench-capture"
+
 [[workflows.workflow]]
 name = "Start application"
 author = "agent"
@@ -160,6 +164,17 @@ args = "npx vitest run --config vitest.integration.config.ts"
 
 [workflows.workflow.metadata]
 outputType = "console"
+
+[[workflows.workflow]]
+name = "bench-capture"
+author = "agent"
+
+[workflows.workflow.metadata]
+outputType = "console"
+
+[[workflows.workflow.tasks]]
+task = "shell.exec"
+args = "DELIVERY_TIERS_V1=1 BENCH_INVITE_CODE=BETA35 npx tsx scripts/benchmarks/run-suite.ts --fixtures benchmarks/fixtures/v1 --output benchmarks/baseline"
 
 [agent]
 integrations = ["javascript_openai_ai_integrations:2.0.0"]

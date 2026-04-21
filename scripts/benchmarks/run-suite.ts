@@ -320,17 +320,36 @@ async function runFixtureLive(
   if (bundleRes.status >= 400) {
     console.warn(`[bench] /output-bundle returned ${bundleRes.status} for session ${sessionId} — canonical fields may be empty`);
   }
+
+  // Task #937 — pull the canonical TerminalAssessment + delivery tier from
+  // the live /status payload (the only surface that emits the canonical
+  // three-tier label when DELIVERY_TIERS_V1=1 is set on the running server).
+  // Falling back to bundle/auto-run-status fields preserves behaviour when
+  // the kill switch is off or the endpoint is unavailable.
+  const statusRes2 = await httpJson(
+    args.baseUrl,
+    "GET",
+    `/api/public/status/${sessionId}`,
+    undefined,
+    pollHeaders,
+  );
+  if (statusRes2.status >= 400) {
+    console.warn(`[bench] /status returned ${statusRes2.status} for session ${sessionId} — terminal_assessment may be null`);
+  }
+  const statusBody: any = statusRes2.body ?? {};
+
   const sessionBody: any = {
     status: lastStatus,
     phaseExecutions: phaseExecs,
-    synthesizedOutput: bundleRes.body?.synthesizedOutput ?? bundleRes.body?.output ?? "",
-    finalStatus: bundleRes.body?.finalStatus ?? bundleRes.body?.status ?? lastStatus,
-    deliveryTier: bundleRes.body?.deliveryTier ?? null,
-    // Task #924 — canonical TerminalAssessment surfaced from /status. Used
-    // by buildCanonicalReportFromSession to record the new three-tier label
-    // alongside the legacy free-form delivery_tier string.
-    terminalAssessment: bundleRes.body?.terminalAssessment ?? null,
-    objectiveScores: bundleRes.body?.objectiveScores ?? null,
+    synthesizedOutput: statusBody?.synthesizedOutput ?? bundleRes.body?.synthesizedOutput ?? bundleRes.body?.output ?? "",
+    finalStatus: statusBody?.finalStatus ?? statusBody?.status ?? bundleRes.body?.finalStatus ?? bundleRes.body?.status ?? lastStatus,
+    deliveryTier: statusBody?.deliveryTier ?? bundleRes.body?.deliveryTier ?? null,
+    // Task #937 — canonical TerminalAssessment from /status payload, which
+    // is the surface that computes the canonical three-tier label. Used by
+    // buildCanonicalReportFromSession to record the new tier alongside the
+    // legacy free-form delivery_tier string.
+    terminalAssessment: statusBody?.terminalAssessment ?? bundleRes.body?.terminalAssessment ?? null,
+    objectiveScores: statusBody?.objectiveScores ?? bundleRes.body?.objectiveScores ?? null,
   };
 
   const total_duration_ms = Date.now() - startMs;

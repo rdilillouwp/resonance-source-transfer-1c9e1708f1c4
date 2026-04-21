@@ -5,34 +5,31 @@
   "complexity_tier": "heavy",
   "mode": "Analyze",
   "fixtures_version": "v1",
-  "git_sha": "e9096d6a38f710fdd24bf8670682968cea3f8f23",
-  "captured_at_iso": "2026-04-21T19:15:38.043Z",
-  "total_duration_ms": 900357,
+  "git_sha": "98306ca9980d81c051daab9d04c48a48314767ac",
+  "captured_at_iso": "2026-04-21T21:32:20.339Z",
+  "total_duration_ms": 0,
   "phase_timings": [],
   "retry_count": 0,
   "timeout_count": 0,
   "continuation_count": 0,
-  "delivery_tier": "completed_with_errors",
+  "delivery_tier": null,
   "canonical_final_report": {
     "required_fields_present": {
       "core_read_or_decision": false,
       "reasoning_substance": false,
       "confidence_band": false,
-      "publication_outcome": true
+      "publication_outcome": false
     },
     "validator_outcomes": [],
     "delivery_tier": null,
+    "terminal_assessment": null,
     "publication_outcome": "UNKNOWN",
     "confidence_band": "unknown",
     "core_risk_present": false,
     "reasoning_present": false,
-    "next_action_present": false,
-    "terminal_assessment": {
-      "delivery_tier": "PROVISIONAL",
-      "usable_answer_exists": true,
-      "certification_passed": false
-    }
+    "next_action_present": false
   },
   "kill_switches_active": {},
-  "capture_status": "captured"
+  "capture_status": "scaffold_pending_regeneration",
+  "capture_error": "fetch failed"
 }

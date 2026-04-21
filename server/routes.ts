@@ -5,6 +5,8 @@ import { storage } from "./storage";
 import { renderOgCardSvg } from "./lib/share-og-tags";
 import type { CrossRunPattern, PhaseExecution, AuditLog, Session, InsertBenchmarkCase, BenchmarkCaseCategory, BenchmarkCaseVerdict, BenchmarkCaseConfidence, BenchmarkCaseProtocolStatus, BenchmarkCaseSourceType, InviteCode } from "@shared/schema";
 import type { OutputBundle } from "@shared/canonical-types";
+import * as pubContractModule from "@shared/publication-contract";
+import * as governanceContractModule from "@shared/governance-contract";
 import { sessions, auditLogs, crossRunPatterns, resonancePatterns, organizations, inviteCodes, userSessions, evidenceClaims, billingOrganizations, creditsLedger, phaseExecutions } from "@shared/schema";
 import { db, startPoolHealthCheck, startPoolMetricsLogging } from "./db";
 import { sql, eq, and, or, desc, ilike, gte, lte } from "drizzle-orm";
@@ -15974,7 +15976,7 @@ Be specific about content differences, not process details. Do not mention inter
         ...((): Record<string, unknown> => {
           const ai = session.adaptiveIntelligence as Record<string, unknown> | null;
           // Lazily import to avoid a hot-path require cycle.
-          const pub = require("@shared/publication-contract");
+          const pub = pubContractModule;
           const FORBIDDEN_RX = /\b(VALID_DECISION|DEGRADED_DECISION|HARDLOCK|breachType|ruleId|phaseId|phaseName|executionHash|terminalState|reasonCode|ades_[a-z_]+|decision_space_contradiction[a-z_]*|cross_phase_contradiction[a-z_]*|delivery_gate_[a-z_]+|ethics_contract_failure|missing_required_phases|structural_validators_failed|infrastructure_failure)\b/;
           const scrub = (s: unknown): string | null => {
             if (typeof s !== "string" || s.length === 0) return null;
@@ -16034,7 +16036,7 @@ Be specific about content differences, not process details. Do not mention inter
           const internal = ai?.terminalState as string | undefined;
           if (!internal) return null;
           try {
-            const { isInternalTerminalState, translateToPublic } = require("@shared/governance-contract");
+            const { isInternalTerminalState, translateToPublic } = governanceContractModule;
             if (!isInternalTerminalState(internal)) return null;
             // Task #888 (4th-pass review fix): translateToPublic() returns
             // `publicationState` (the canonical name on PublicVerdict in
