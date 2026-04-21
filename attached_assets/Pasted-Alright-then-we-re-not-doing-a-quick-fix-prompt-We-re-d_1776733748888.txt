@@ -1,0 +1,420 @@
+Alright — then we’re not doing a “quick fix prompt.”
+We’re doing a patent-safe, production-grade system rewrite prompt that:
+
+* eliminates ambiguity
+* enforces consistency
+* defines behavior under failure (this is critical for patent defensibility)
+* aligns UX, backend, and system identity
+* removes all contradiction vectors
+
+This is written so Replit (or any engineer) can build it exactly without interpretation gaps.
+
+⸻
+
+🔒 MASTER IMPLEMENTATION PROMPT
+
+Hardlock, Failure Architecture, and Trust System (Patent-Ready)
+
+⸻
+
+SYSTEM ROLE
+
+You are modifying a production AI system called RESONANCE.
+
+This system performs structured analysis and produces decision outputs.
+It includes:
+
+* multi-phase reasoning
+* integrity scoring
+* delivery gating (certified / provisional / failed)
+* output withholding under failure conditions
+
+Your task is to fully redesign failure handling, hardlock behavior, and user-facing trust architecture so that:
+
+1. No contradictory states can occur
+2. All failures are explainable and actionable
+3. The system always returns value (even when blocked)
+4. Output states are legally and logically defensible (patent-safe)
+5. UI, backend, and system logic remain fully synchronized
+
+⸻
+
+⚠️ NON-NEGOTIABLE SYSTEM RULES
+
+1. SINGLE SOURCE OF TRUTH (CRITICAL)
+
+Create a TerminalState object that is immutable once set.
+
+type TerminalState = {
+  status: "CERTIFIED" | "PROVISIONAL" | "FAILED" | "HARDLOCKED"
+  integrityScore: number
+  confidenceScore: number
+  failureReasonCodes?: string[]
+  failureSummary?: string
+  timestamp: string
+}
+
+RULES:
+
+* Once set → cannot be modified
+* All UI must derive from this object only
+* No component may independently infer status
+
+⸻
+
+2. NO CONTRADICTIONS (ENFORCEMENT)
+
+At no point can the system display:
+
+* “in progress” after terminal state
+* “pass” + “fail” simultaneously
+* mismatched integrity vs status
+
+Add guard:
+
+if (terminalStateLocked) {
+  blockAllStateMutations()
+}
+
+⸻
+
+3. EVERY RUN RETURNS VALUE (MANDATORY)
+
+Even FAILED or HARDLOCKED runs must return:
+
+* failure explanation
+* partial insights (if available)
+* next-step guidance
+
+No empty responses allowed.
+
+⸻
+
+🧠 FAILURE ARCHITECTURE
+
+⸻
+
+1. FAILURE CLASSIFICATION SYSTEM
+
+Define structured failure codes:
+
+type FailureCode =
+  | "MISSING_EVIDENCE"
+  | "CONTRADICTION_UNRESOLVED"
+  | "INSUFFICIENT_PHASE_COVERAGE"
+  | "LOW_CONFIDENCE_SYNTHESIS"
+  | "TIMEOUT"
+  | "INVALID_INPUT"
+
+⸻
+
+2. FAILURE SEVERITY TIERS
+
+type FailureSeverity = "SOFT" | "MEDIUM" | "HARD"
+
+Mapping:
+
+* SOFT → incomplete data → allow provisional output
+* MEDIUM → contradictions → return scenarios
+* HARD → no viable output → hardlock
+
+⸻
+
+3. FAILURE SUMMARY GENERATOR
+
+System must produce:
+
+failureSummary: string
+
+Rules:
+
+* Plain English
+* No internal jargon
+* One sentence max
+
+Example:
+
+“The system could not reach a reliable conclusion because key assumptions could not be validated.”
+
+⸻
+
+🔁 SALVAGE MODE (CRITICAL FEATURE)
+
+⸻
+
+ALWAYS ATTEMPT PARTIAL OUTPUT
+
+type SalvageOutput = {
+  availableInsights: string[]
+  unresolvedAreas: string[]
+  partialConclusions: string[]
+}
+
+Rules:
+
+* Only include validated signals
+* Must explicitly label uncertainty
+* Must not fabricate conclusions
+
+⸻
+
+🔀 SCENARIO FALLBACK SYSTEM
+
+⸻
+
+If synthesis fails but analysis exists:
+
+Return:
+
+type ScenarioOutput = {
+  scenarioA: { description: string; implications: string }
+  scenarioB: { description: string; implications: string }
+}
+
+This prevents dead-end failures.
+
+⸻
+
+🧭 NEXT BEST QUESTION GENERATOR
+
+⸻
+
+Generate:
+
+type NextStep = {
+  question: string
+  purpose: string
+}
+
+Rules:
+
+* Max 3 questions
+* Must reduce ambiguity
+* Must directly address failure cause
+
+⸻
+
+🧾 INCIDENT RECEIPT EXPORT (REQUIRED)
+
+⸻
+
+Even FAILED runs must export:
+
+type IncidentReport = {
+  runId: string
+  timestamp: string
+  userInput: string
+  status: string
+  integrityScore: number
+  failureSummary: string
+  failureReasonCodes: string[]
+  suggestedNextSteps: string[]
+}
+
+Export formats:
+
+* PDF
+* TXT
+
+⸻
+
+🖥️ UI SYSTEM (STRICT RULES)
+
+⸻
+
+1. SINGLE FAILURE CARD
+
+Replace ALL failure UI with ONE component:
+
+“Run Blocked” Card
+
+Must include:
+
+* Status label
+* Failure summary
+* Bullet list of failure reasons
+* Salvage output (if available)
+* Next-step questions
+* Export button
+* Retry button
+
+⸻
+
+2. TERMINAL STATE BEHAVIOR
+
+When terminal:
+
+* Remove all spinners
+* Replace “in progress” with “Stopped”
+* Freeze progress indicators
+
+⸻
+
+3. CONFIDENCE VS INTEGRITY SPLIT
+
+Display separately:
+
+* Confidence → quality of answer
+* Integrity → protocol completion
+
+Never combine.
+
+⸻
+
+4. COUNTER CONSISTENCY
+
+Use ONE format only:
+
+* “Step X of Y”
+
+No mixing with phase counts.
+
+⸻
+
+🧪 ADMIN DIAGNOSTICS (REQUIRED)
+
+⸻
+
+Add internal-only panel:
+
+type DiagnosticLog = {
+  phaseTimeline: { phase: string; durationMs: number }[]
+  failureTriggerPhase: string
+  rawScores: Record<string, number>
+  retryHistory: string[]
+}
+
+Must NOT be shown to users.
+
+⸻
+
+🧠 FAILURE MEMORY SYSTEM
+
+⸻
+
+Persist:
+
+type FailureMemory = {
+  inputPattern: string
+  failureCode: FailureCode
+  resolutionSuccess: boolean
+}
+
+Use for:
+
+* improving future prompts
+* identifying common failure patterns
+
+⸻
+
+⏱️ TIMEOUT HANDLING
+
+⸻
+
+Each phase must have timeout:
+
+if (phaseTime > MAX_TIME) {
+  markPhaseAs("TIMEOUT")
+}
+
+Timeout ≠ failure
+Timeout = degraded signal
+
+⸻
+
+🔍 CONSISTENCY VALIDATOR
+
+⸻
+
+Before finalizing:
+
+Run:
+
+validateRunState({
+  terminalState,
+  integrityScore,
+  confidenceScore
+})
+
+Must ensure:
+
+* no logical conflicts
+* no mismatched flags
+* no invalid transitions
+
+⸻
+
+🧾 LANGUAGE LAYER (TRUST FIX)
+
+⸻
+
+Replace harsh system language:
+
+Old	New
+OUTPUT WITHHELD	Run Blocked
+Integrity: 0%	Integrity checks not met
+FAILED	Could not complete analysis
+
+⸻
+
+🧬 SYSTEM IDENTITY ALIGNMENT
+
+⸻
+
+Define system clearly as:
+
+“A structured decision analysis engine that evaluates inputs through multi-phase reasoning, validates integrity, and delivers outputs only when confidence and consistency thresholds are met.”
+
+All messaging must reflect this identity.
+
+⸻
+
+✅ ACCEPTANCE CRITERIA (MANDATORY)
+
+⸻
+
+System is complete ONLY if:
+
+* No contradictory UI states can occur
+* All failed runs return meaningful output
+* Hardlocked runs are explainable
+* Export works in ALL states
+* Salvage mode always attempts output
+* Scenario fallback triggers when applicable
+* Admin diagnostics fully implemented
+* Terminal state is immutable
+* Confidence and integrity are separated
+* UI uses single failure card
+* System language is human-readable
+
+⸻
+
+🚫 OUT OF SCOPE
+
+* Do NOT modify core analysis logic
+* Do NOT reduce rigor of integrity gating
+* Do NOT remove withholding behavior
+
+⸻
+
+🧠 FINAL NOTE (IMPORTANT)
+
+This system must behave like:
+
+“An expert that refuses to guess — but always explains why, and helps you move forward.”
+
+Not:
+
+“A system that fails silently or blocks without explanation.”
+
+⸻
+
+If you want next level after this, I can:
+
+* turn this into database schema + API routes + React components
+* or generate a test suite that proves patent defensibility
+
+But this prompt right here is strong enough to:
+👉 fix your current issue
+👉 prevent future contradictions
+👉 and hold up under scrutiny this week

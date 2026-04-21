@@ -954,3 +954,9 @@ id = "Hz663Z094s56czUpUrxo2"
 uri = "file://exports/live-run-2026-04-21/why-was-it-withheld.md"
 type = "text"
 title = "Why RUN-10266 was withheld"
+
+[[outputs]]
+id = "BSCga5mEoxqMq-9W9aBbE"
+uri = "file://exports/all-three-tasks.md"
+type = "text"
+title = "All three tasks (governance + UX + failure architecture)"

@@ -1,0 +1,316 @@
+Good—because the task you have now fixes the surface failure, but not the deeper system risks that will keep recreating it.
+
+I’m going to push you a bit:
+Right now your fix is UX repair, but what you actually need is failure architecture + product trust system.
+
+Here’s what a senior engineer / product lead / investor would add on top of your current task:
+
+⸻
+
+1. Separate “WHY it failed” from “WHAT it means”
+
+Right now you’re mixing technical failure with user meaning.
+
+Add two layers:
+
+A. System Failure (internal truth)
+
+* Phase coverage failure
+* Integrity threshold not met
+* Contradiction unresolved
+* Evidence missing
+
+B. User Meaning (translated)
+
+* “The system could not confidently reach a decision”
+* “Key assumptions could not be validated”
+* “Your question is too broad / conflicting”
+
+👉 This prevents the product from sounding like a broken machine and instead sounds like a thinking system that hit a boundary
+
+⸻
+
+2. Add a “Salvage Mode” (this is huge)
+
+Right now: hardlock = nothing
+
+That’s wrong.
+
+Even when you withhold final output, you still HAVE usable signal.
+
+Add:
+
+PROVISIONAL INSIGHT BLOCK (always attempt)
+
+* What WAS successfully analyzed
+* What signals were strong
+* What partial conclusions exist (clearly labeled as incomplete)
+
+Example:
+
+* “Strong signal: X is high risk”
+* “Unresolved: long-term impact unclear”
+* “Missing: financial constraints”
+
+👉 This turns failure into value instead of frustration
+👉 This alone will massively increase perceived intelligence
+
+⸻
+
+3. Add a “Next Best Question Generator”
+
+Don’t just say retry—guide it.
+
+When a run fails, auto-generate:
+
+* 2–3 improved prompts
+* Narrowed versions of the user’s input
+* Clarifying questions
+
+Example:
+
+* “What is your budget range?”
+* “Is speed or cost more important?”
+* “Are you deciding between A and B specifically?”
+
+👉 This converts failure → forward momentum
+👉 This is what executives LOVE because it feels like thinking assistance
+
+⸻
+
+4. Add a Failure Severity System
+
+Not all failures are equal.
+
+Right now everything = 0% integrity → dead
+
+Instead:
+
+Severity	Meaning	UX
+Soft Fail	Missing info	Show provisional answer
+Medium Fail	Contradictions	Show scenarios
+Hard Fail	No viable path	Block + explain
+
+👉 This aligns with your existing CERTIFIED / PROVISIONAL / FAILED idea
+👉 But applied to failure states themselves
+
+⸻
+
+5. Add a “Why Withheld” Transparency Toggle
+
+Power users (and investors) will want to see inside.
+
+Add expandable section:
+
+* Phase breakdown
+* Integrity computation trace
+* Which gates failed
+* Confidence distribution
+
+👉 This becomes your “AI that shows its work” advantage
+
+⸻
+
+6. Add Admin Diagnostics Layer (critical)
+
+Your current task ignores operators.
+
+You NEED:
+
+* Phase timeline (ms per phase)
+* Which gate triggered hardlock
+* Raw scoring values
+* Retry history
+* Input normalization result
+
+👉 Without this, you will never debug future regressions
+
+⸻
+
+7. Add Consistency Guard (system-level fix)
+
+Your earlier issue:
+
+PASS + FAIL + 100% integrity in same run
+
+That’s not UI—that’s architecture.
+
+Add:
+
+* Single source of truth for run status
+* Immutable terminal state object
+* Lock after finalization
+
+if (terminalStateLocked) {
+  blockAllFurtherWrites()
+}
+
+👉 Prevents contradictions permanently
+
+⸻
+
+8. Add Failure Memory (learning loop)
+
+Every failed run should teach the system something.
+
+Store:
+
+* Input pattern
+* Failure type
+* Missing data patterns
+* Retry success/failure
+
+Then:
+
+* Suggest better prompts over time
+* Detect common failure shapes
+
+👉 This is how you evolve into a learning system, not static logic
+
+⸻
+
+9. Add User Trust Copy System (non-trivial impact)
+
+Right now tone is robotic and harsh.
+
+Replace:
+
+* “OUTPUT WITHHELD”
+* “Integrity: 0%”
+
+With:
+
+* “We couldn’t safely complete this analysis”
+* “Some required checks didn’t pass”
+
+👉 Same truth, radically better perception
+
+⸻
+
+10. Add Timeout + Partial Completion Handling
+
+You already saw stalls in earlier tasks.
+
+Add:
+
+* Max phase timeouts
+* Graceful fallback
+* Mark phases as “timed out” not failed
+
+👉 Prevents false hardlocks
+
+⸻
+
+11. Add Scenario Fallback (your system already supports this)
+
+If synthesis fails:
+
+Instead of nothing → return:
+
+Scenario A / Scenario B
+
+* Best-case interpretation
+* Worst-case interpretation
+* Tradeoffs
+
+👉 This matches your earlier audit requirement and avoids dead ends
+
+⸻
+
+12. Add “Was this helpful?” feedback ONLY on failure
+
+Not just for success.
+
+Collect:
+
+* “What were you trying to do?”
+* “Did this help at all?”
+
+👉 This is gold for improving failure paths
+
+⸻
+
+13. Add Export Types Based on State
+
+Right now: export = all or nothing
+
+Make it dynamic:
+
+State	Export
+Certified	Full report
+Provisional	Partial report
+Failed	Incident report
+
+👉 This aligns product with reality
+
+⸻
+
+14. Add Language Simplification Layer
+
+You have two audiences:
+
+* Engineers
+* Normal humans
+
+Add toggle:
+
+* “Simple explanation”
+* “Technical breakdown”
+
+👉 This is a CEO-level product decision
+
+⸻
+
+15. Biggest One: Align Identity of the System
+
+I’m going to be blunt here:
+
+You currently have two competing identities:
+
+* Emotional symbolic engine (this doc)
+* Decision analysis system (product behavior)
+
+That mismatch is creating confusion everywhere:
+
+* UI language
+* failure behavior
+* user expectations
+* patent framing
+
+You need to decide:
+
+👉 Is this:
+
+1. A decision intelligence engine
+    OR
+2. A symbolic/emotional cognition system
+
+Then make everything consistent.
+
+Right now, the failure UX feels broken because the system identity is split
+
+⸻
+
+If I had to rank the most important additions:
+
+1. Salvage Mode (partial value)
+2. Next Best Question Generator
+3. Failure severity tiers
+4. Admin diagnostics
+5. Consistency guard (no contradictions)
+6. Scenario fallback
+7. Identity alignment
+
+⸻
+
+If you want next step, I can:
+
+* Turn ALL of this into a single Replit build prompt
+* Or convert it into clean engineering tickets with schema + UI + logic
+
+But directionally:
+
+👉 You’re not fixing a bug
+👉 You’re defining how your system behaves when it cannot think clearly
+
+That’s one of the most important product decisions you’ll make.
