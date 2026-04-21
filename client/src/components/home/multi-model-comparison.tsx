@@ -1,7 +1,7 @@
 import { Loader2, Shield, Lock, CheckCircle2, AlertCircle, ArrowLeftRight, Zap, AlertTriangle, KeyRound, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { ComparisonGroupStatus, CrossModelSummary } from "./types";
-import { PROVIDER_LIST } from "./types";
+import { PROVIDER_LIST, isTerminalRunState } from "./types";
 
 export function MultiModelComparisonView({
   groupStatus, elapsedSeconds, crossModelSummary, onRequestSummary, summaryLoading,
@@ -47,12 +47,15 @@ export function MultiModelComparisonView({
           const isHardlocked = session.status === "hardlocked";
           const isCompleted = session.status === "completed";
           const isKnowledgeGap = session.status === "knowledge_gap";
-          // Task #888 — terminal-state guard. Once a session reaches
-          // any terminal class, all in-flight progress chrome (loaders,
-          // "Generating…" text, step counters) must be suppressed so
-          // the Run Outcome card is the single source of truth for the
-          // user-facing verdict.
-          const isTerminal = isFailed || isHardlocked || isCompleted || isKnowledgeGap;
+          // Task #888 — terminal-state guard. Delegated to the canonical
+          // isTerminalRunState() helper in ./types so every surface
+          // (comparison-panels, multi-model card, AnalysisSpine) shares
+          // the same definition of "the run is over." Once a session
+          // reaches any terminal class, all in-flight progress chrome
+          // (loaders, "Generating…" text, step counters) must be
+          // suppressed so the Run Outcome card is the single source of
+          // truth for the user-facing verdict.
+          const isTerminal = isTerminalRunState(session.status);
           const progress = session.routePhaseCount > 0 ? session.completedCount / session.routePhaseCount : 0;
 
           return (

@@ -13,7 +13,7 @@ import { PhaseBreakdownSection } from "./phase-components";
 import { StructureStreamPanel } from "./live-structure-stream";
 import { RunOutcomeCard } from "./run-outcome-card";
 import type { PublicStatus, RunState, PhaseTimelineEntry, ResultTab, StructureInteractionSignal } from "./types";
-import { TOTAL_PHASES } from "./types";
+import { TOTAL_PHASES, isTerminalRunState } from "./types";
 import type { EtaResult } from "./shared-ui";
 import { REFUSAL_PATTERNS } from "@shared/refusal-patterns";
 
@@ -426,7 +426,7 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
     }
   })();
 
-  const isTerminal = runState === "completed" || runState === "completed_with_errors" || runState === "hardlocked" || runState === "hardlocked_reviewable" || runState === "knowledge_gap" || runState === "failed" || runState === "error";
+  const isTerminal = isTerminalRunState(runState);
   const showSection = (tab: ResultTab) => !activeTab || activeTab === tab;
 
   const baselinePanel = (
@@ -571,7 +571,7 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
                 terminal run state. Once the run is locked, the Run
                 Outcome card is the single source of truth for the
                 user-facing verdict. */}
-            {synthesizing && runState !== "completed" && runState !== "hardlocked" && runState !== "knowledge_gap" && runState !== "completed_with_errors" && runState !== "failed" && runState !== "error" && (
+            {synthesizing && !isTerminal && (
               <span className="inline-flex items-center gap-1 text-[12px] font-mono px-1.5 py-0.5 rounded animate-pulse"
                 style={{ background: "rgba(0,229,255,0.08)", border: "1px solid rgba(0,229,255,0.30)", color: "rgba(0,229,255,0.92)" }}
                 data-testid="badge-synthesizing">
@@ -1003,7 +1003,7 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
         </>
       )}
 
-      {showSection("results") && (runState === "completed" || runState === "hardlocked" || runState === "knowledge_gap") && (() => {
+      {showSection("results") && isTerminal && (() => {
         const s = status?.integrityScore ?? 0;
         const qualityPassed = status?.qualityGatePassed ?? (s >= 70);
         const isCompleted = runState === "completed";
@@ -1064,7 +1064,7 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
           certified seal above is suppressed for non-certified runs so
           this card is the sole surface. */}
       {showSection("results")
-        && (runState === "completed" || runState === "hardlocked" || runState === "knowledge_gap")
+        && isTerminal
         && (() => {
           const s = status?.integrityScore ?? 0;
           const qualityPassed = status?.qualityGatePassed ?? (s >= 70);
@@ -1082,7 +1082,7 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
           );
         })()}
 
-      {showSection("results") && (runState === "completed" || runState === "hardlocked" || runState === "knowledge_gap") && (
+      {showSection("results") && isTerminal && (
         <p className="text-[11px] text-center italic leading-relaxed px-4" style={{ color: "rgba(255,255,255,0.35)" }} data-testid="text-ai-disclaimer-home">
           This system is built for high-confidence decisions. As with all AI systems, rare imperfections are possible, but checks are in place to surface them before you act.
         </p>
@@ -1156,7 +1156,7 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
         </div>
       )}
 
-      {showSection("certification") && (runState === "completed" || runState === "hardlocked" || runState === "knowledge_gap") && status?.phaseTimeline && (
+      {showSection("certification") && isTerminal && status?.phaseTimeline && (
         <PhaseBreakdownSection phaseTimeline={status.phaseTimeline} isAdmin={!!isAdmin} />
       )}
 

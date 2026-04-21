@@ -27,24 +27,45 @@ import {
 } from "@/lib/buildIncidentReceipt";
 import type { PublicStatus } from "@/components/home/types";
 
-const STATE_TO_INTERNAL = {
-  certified: "VALID_DECISION",
-  advisory: "DEGRADED_DECISION",
-  withheld: "HARDLOCK",
-} as const;
+// Map public state → internal terminal class. For withheld runs we
+// further distinguish HARDLOCK (governance held back the result) from
+// FAILED (infrastructure / cancellation / knowledge-gap dropouts) so
+// the FAILED rows (K/L/M) in the canonical contract are reachable.
+// The distinction is driven only by signals already present in the
+// public payload — no internal vocabulary is exposed to the user.
+function pickInternalState(status: PublicStatus): "VALID_DECISION" | "DEGRADED_DECISION" | "HARDLOCK" | "FAILED" | null {
+  if (!status.publicState) return null;
+  if (status.publicState === "certified") return "VALID_DECISION";
+  if (status.publicState === "advisory") return "DEGRADED_DECISION";
+  // withheld: split HARDLOCK vs FAILED
+  const tc = (status.terminalClass ?? "").toUpperCase();
+  const dt = status.deliverable?.type ?? "";
+  if (
+    dt === "system_error" ||
+    tc.startsWith("FAILED") ||
+    tc === "INFRASTRUCTURE_FAILURE" ||
+    tc === "USER_CANCELLED" ||
+    status.knowledgeGapDetected === true
+  ) {
+    return "FAILED";
+  }
+  return "HARDLOCK";
+}
 
 function resolveContractRow(status: PublicStatus): HardlockPublicContractRow {
-  if (!status.publicState) return FAIL_CLOSED_CONTRACT_ROW;
-  const internal = STATE_TO_INTERNAL[status.publicState];
+  const internal = pickInternalState(status);
+  if (!internal) return FAIL_CLOSED_CONTRACT_ROW;
   // Without a deliverable.type from #889, fall back to the canonical
   // deliverable for the public state. fail-closed if anything mismatches.
   const deliverableType =
     status.deliverable?.type ??
-    (status.publicState === "withheld"
-      ? "withhold_message"
-      : status.publicState === "advisory"
+    (internal === "VALID_DECISION"
+      ? "validated_public_decision_output"
+      : internal === "DEGRADED_DECISION"
       ? "provisional_baseline_fallback"
-      : "validated_public_decision_output");
+      : internal === "FAILED"
+      ? "system_error"
+      : "withhold_message");
   return lookupContractRow(internal, deliverableType) ?? FAIL_CLOSED_CONTRACT_ROW;
 }
 

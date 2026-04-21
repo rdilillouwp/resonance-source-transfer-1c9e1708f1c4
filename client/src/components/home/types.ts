@@ -10,6 +10,23 @@ export const TOTAL_PHASES = 36;
 export const DEFAULT_SECS_PER_PHASE = 15;
 
 export type RunState = "idle" | "running" | "completed" | "completed_with_errors" | "hardlocked" | "hardlocked_reviewable" | "knowledge_gap" | "error" | "failed" | "reconnecting" | "recovery-failed" | "awaiting_clarification";
+
+// Task #888 — single canonical terminal-state predicate. Used by every
+// surface (comparison-panels, multi-model card, AnalysisSpine) so the
+// "stop the spinner / show the Run Outcome card" decision is unified.
+export const TERMINAL_RUN_STATES: ReadonlySet<RunState> = new Set<RunState>([
+  "completed",
+  "completed_with_errors",
+  "hardlocked",
+  "hardlocked_reviewable",
+  "knowledge_gap",
+  "failed",
+  "error",
+  "recovery-failed",
+]);
+export function isTerminalRunState(s: RunState | string | null | undefined): boolean {
+  return typeof s === "string" && TERMINAL_RUN_STATES.has(s as RunState);
+}
 export type StageState = "pending" | "processing" | "complete" | "retry" | "hardlock" | "skipped" | "timed_out";
 export type Section = "runtime" | "execution";
 export type ResultTab = "results" | "analysis" | "certification" | "actions";

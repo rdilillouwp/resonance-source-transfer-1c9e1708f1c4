@@ -55,17 +55,23 @@ describe("buildIncidentReceipt", () => {
     expect(r.failureReasons).toEqual(["ok bullet", "another ok bullet"]);
   });
 
-  it("includes partialAnswer only when deliverable.type is user_partial_answer", () => {
-    const without = buildIncidentReceipt(baseStatus() as any, "prompt", null);
-    expect(without.partialAnswer).toBeNull();
-    const withPartial = buildIncidentReceipt(
+  it("does not include a partialAnswer field on the minimal receipt", () => {
+    // Task #888 4th-pass remediation: the Incident Receipt is the minimal
+    // public record (runId, verifyId, timestamp, prompt, public state,
+    // integrity, confidence, failureSummary, reasons, next steps, footer).
+    // Partial answers, when present, live on the Run Outcome card only;
+    // they must never be embedded in the receipt artifact.
+    const r = buildIncidentReceipt(
       baseStatus({
         deliverable: { type: "user_partial_answer", body: "Here is some partial text." },
       }) as any,
       "prompt",
       null,
     );
-    expect(withPartial.partialAnswer).toBe("Here is some partial text.");
+    expect((r as any).partialAnswer).toBeUndefined();
+    const txt = buildIncidentReceiptTxt(r);
+    expect(txt).not.toContain("Here is some partial text.");
+    expect(txt.toLowerCase()).not.toContain("partial answer");
   });
 
   it("emits the locked footer string", () => {

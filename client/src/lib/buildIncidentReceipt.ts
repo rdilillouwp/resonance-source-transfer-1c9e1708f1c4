@@ -65,7 +65,6 @@ export interface IncidentReceipt {
   confidenceScore: number | null;
   failureSummary: string;
   failureReasons: string[];
-  partialAnswer: string | null;
   nextSteps: string[];
   footer: string;
   /** Internal: how many fields were redacted by the forbidden-token scan. */
@@ -138,13 +137,6 @@ export function buildIncidentReceipt(
   const reasonsResult = sanitizeStringList(status.failureReasons ?? null);
   redactedFieldCount += reasonsResult.redactedCount;
 
-  const partialSource =
-    status.deliverable?.type === "user_partial_answer" && typeof status.deliverable.body === "string"
-      ? status.deliverable.body
-      : null;
-  const partialResult = partialSource ? sanitizeString(partialSource) : { value: "", redacted: false };
-  if (partialResult.redacted) redactedFieldCount += 1;
-
   const stepsResult = sanitizeStringList(status.nextSteps ?? null);
   redactedFieldCount += stepsResult.redactedCount;
 
@@ -162,7 +154,6 @@ export function buildIncidentReceipt(
     confidenceScore: typeof status.confidenceScore === "number" ? status.confidenceScore : null,
     failureSummary: summaryResult.value || copy.line,
     failureReasons: reasonsResult.values,
-    partialAnswer: partialResult.value.length > 0 ? partialResult.value : null,
     nextSteps: stepsResult.values,
     footer: INCIDENT_RECEIPT_FOOTER,
     redactedFieldCount,
@@ -242,11 +233,6 @@ export function buildIncidentReceiptTxt(receipt: IncidentReceipt): string {
     lines.push("");
     lines.push("Reasons:");
     for (const r of receipt.failureReasons) lines.push(`  - ${r}`);
-  }
-  if (receipt.partialAnswer) {
-    lines.push("---");
-    lines.push("Partial answer (not a verified call):");
-    lines.push(receipt.partialAnswer);
   }
   if (receipt.nextSteps.length > 0) {
     lines.push("---");
