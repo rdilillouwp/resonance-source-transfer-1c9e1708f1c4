@@ -1,0 +1,200 @@
+# 960 - Artifact Quality Overhaul
+
+## What & Why
+
+Today the public result of a RESONANCE run is structurally correct but inconsistent as a real-world artifact. The chip + plain-language copy contract from Task #888 already covers the withheld/advisory failure path, but successful (certified/advisory) runs still read like an analysis surface rather than a decision document. A user cannot confidently send the result to a boss, client, lawyer, or partner without explanation.
+
+This task redesigns the user-facing artifact so every completed run answers, in this exact order:
+
+1. What is the conclusion?
+2. Can I trust it?
+3. Why should I believe it?
+4. What should I do with it?
+
+The product is the artifact. If the artifact does not stand on its own, the system has not delivered.
+
+## Done looks like
+
+- A first-time user reading a completed run understands the verdict in under 10 seconds.
+- The on-screen result is organized into six fixed sections, in this exact order: Executive Verdict, Confidence & Trust, Core Answer, Decision/Action Guidance, Supporting Proof, Export.
+- The Executive Verdict block sits above everything else and contains: the state label (CERTIFIED / ADVISORY / WITHHELD), one plain-English sentence stating the conclusion, and one plain-English sentence explaining why. No jargon, no hedging, readable in 3 seconds.
+- The Confidence & Trust panel shows a High / Moderate / Low level, a one-to-two sentence reason, and any limiting factors (missing data, assumptions, uncertainty). Confidence wording never appears overconfident relative to the actual run state.
+- The Core Answer is broken into four labeled sub-sections in plain English: "What it is", "What holds up", "What doesn't", "Key insight". No internal phase names, validator names, or system jargon appear in any heading or body.
+- The Decision/Action Guidance section gives a concrete recommended action when applicable, alternative options when uncertainty exists, and what to verify before acting. No vague “this analysis suggests” language.
+- The Supporting Proof section is collapsible (or placed below the main answer) and lists the key validation checks performed, contradiction-check pass/fail summary, and any major assumptions. Concise. It reinforces trust without overwhelming.
+- The Export section provides a clean copyable text version and a downloadable report generated locally that mirrors the on-screen structure. Exports contain no UI artifacts (no buttons, no logs, no internal IDs beyond Run ID / Verify ID), and look professional when pasted into an email.
+- A shared sanitizer rejects internal vocabulary (phase names, validator names, “ades”, “schema”, “precondition”, “pipeline”, retry-limit language, hash strings, etc.) from any field rendered in any of the six sections or in any export. Same banned-word policy as Task #888, applied to the certified/advisory path as well.
+- A user reading only the exported PDF/text, with no access to the app, can understand the verdict, reasoning, and recommended action without further explanation.
+
+## Artifact strictness rules (mandatory)
+
+- Executive Verdict:
+  - Max 2 sentences total
+  - Each sentence must be short and declarative
+  - No hedging words like “may”, “might”, “could”, “appears”
+- Confidence & Trust:
+  - Max 3 sentences or 3 bullets
+  - Must include at least one explicit limitation when uncertainty exists
+- Core Answer:
+  - Each subsection must stay concise
+  - Use bullets where helpful
+  - No wall-of-text paragraphs
+- Decision/Action Guidance:
+  - Must contain at least one direct action statement
+  - Must include at least one conditional when uncertainty exists
+- Supporting Proof:
+  - Max 5 proof items
+  - Each item should be one sentence when possible
+
+If any section exceeds these standards or becomes bloated, downgrade publication state rather than publishing a weak artifact.
+
+## Hard fail conditions
+
+Downgrade from CERTIFIED to ADVISORY if any of the following are true:
+
+- Executive Verdict is missing, vague, or hedged
+- No clear action recommendation is present
+- Confidence level contradicts the actual limitations
+- Any section contains banned internal vocabulary
+- Core Answer does not clearly separate strengths from weaknesses
+- Output requires prior app context to understand
+
+Downgrade to WITHHELD if:
+
+- No defensible conclusion can be formed
+- Contradictions remain unresolved
+- Required inputs are missing such that the four required questions cannot be answered honestly
+
+System must never fabricate content to satisfy the contract.
+
+## Banned language patterns
+
+Strip or reject these patterns in public artifact fields and exports:
+
+- “this analysis suggests”
+- “it appears that”
+- “based on the information provided”
+- “overall”
+- “in conclusion”
+- “it is important to note”
+
+Target voice:
+A competent professional explaining a decision, not an AI narrating an analysis.
+
+## Out of scope
+
+- Internal pipeline changes (phase routing, validators, coalescing, telemetry)
+- Performance and infrastructure tasks
+- Admin tooling, admin telemetry, kill switches
+- Changes to the withheld/advisory failure-path copy contract from Task #888
+- New AI providers or new analysis modes
+
+## Steps
+
+1. Define the public artifact contract.
+   - Specify, in shared types, the exact six-section shape every completed run produces.
+   - Include verdict label, verdict sentence, why sentence, confidence level + reason + limits, core-answer subsections, action guidance, proof items, and assumptions.
+   - Include the banned-vocabulary list reused from the existing public-language scanner.
+
+2. Wire the synthesizer to populate the contract.
+   - Update the final-answer synthesis path so every certified/advisory finalization fills all six sections from run state.
+   - If a section cannot be filled with plain-English content, fail closed: downgrade the publication state rather than emit placeholders or empty sections.
+
+3. Redesign the result UI to render the six sections in fixed order.
+   - Replace the current public response presentation with a single component tree that always renders:
+     Executive Verdict → Confidence & Trust → Core Answer → Decision/Action Guidance → Supporting Proof → Export
+   - Keep the existing chip color/copy from Task #888 for the verdict label.
+
+4. Apply tone and language rules end-to-end.
+   - Run all six section payloads through the public-language scanner before render and before export.
+   - Strip internal phase names, validator names, and hedging filler.
+   - Ensure short, decisive sentences in the verdict and action sections.
+
+5. Rebuild the export pipeline to match.
+   - Regenerate the downloadable report locally from the same six-section contract so what the user sees on screen is exactly what they get in the file.
+   - Support local generation of:
+     - PDF export
+     - Plain text export
+   - Remove UI chrome.
+   - Ensure consistent typography.
+   - Include only Run ID and Verify ID as identifiers.
+   - The generated files must be saved locally in the app/runtime environment during testing so the developer can inspect them directly.
+
+6. Add a hard fail-closed gate.
+   - Before a session is allowed to publish as CERTIFIED, verify all four required answers (conclusion, trust, reasoning, action) are present and pass the banned-vocabulary scanner.
+   - If any are missing or contaminated, downgrade to ADVISORY with a plain-English reason rather than ship a broken artifact.
+
+7. Add automated tests and local artifact generation verification.
+   - Build automated tests into this task. Do not treat testing as optional.
+   - Add tests that generate the export files locally as part of the test run and verify the outputs directly.
+   - At minimum include:
+     - One CERTIFIED sample run
+     - One ADVISORY sample run
+     - One WITHHELD sample run
+     - One route-family sample for each major route family currently supported
+   - For each test case, assert:
+     - the six sections exist in exact order
+     - Executive Verdict is present and concise
+     - Confidence & Trust is present and consistent with run state
+     - Core Answer contains all four required subsections
+     - Decision/Action Guidance contains a concrete action
+     - Supporting Proof exists and stays concise
+     - exported PDF/text are generated locally
+     - exported files mirror on-screen section order and content structure
+     - no banned internal vocabulary appears in any rendered or exported field
+     - only allowed identifiers appear in export
+     - CERTIFIED cannot publish if any required answer is missing
+     - contaminated artifacts downgrade instead of publishing cleanly
+
+8. Add a local developer verification command.
+   - Provide a single local command or script that:
+     - runs the artifact tests
+     - generates the sample export files locally
+     - writes them to a predictable local directory
+     - prints pass/fail results plus output file paths
+   - This command must be documented in the task result so a developer can run it immediately after implementation.
+
+9. End-to-end verification.
+   - Run the representative sample sessions through the new pipeline locally.
+   - Confirm:
+     - on-screen artifact is readable in under 10 seconds
+     - exported PDF stands on its own
+     - exported text stands on its own
+     - no internal vocabulary leaks
+     - verdict and action are unambiguous
+
+## Required test outputs
+
+The implementation is not complete until the local test run produces inspectable artifact files, stored in a predictable folder such as:
+
+- tmp/artifact-quality/
+- test-output/artifact-quality/
+- or another clearly documented local path
+
+That folder must contain:
+- at least one certified PDF
+- at least one advisory PDF
+- at least one withheld text export
+- representative sample artifacts used by the tests
+
+## Relevant files
+
+- client/src/components/PublicResponseCard.tsx
+- client/src/components/home/run-outcome-card.tsx
+- client/src/components/home/comparison-panels.tsx
+- client/src/components/shared/session-result-components.tsx
+- client/src/pages/public/session-view.tsx
+- client/src/pages/public/verify.tsx
+- server/lib/runtime/final-answer-synthesizer.ts
+- server/lib/runtime/final-answer-resolver.ts
+- server/lib/runtime/final-language-sharpening.ts
+- server/lib/runtime/coherence-resolver.ts
+- server/lib/runtime/publication-state.ts
+- server/lib/runtime/finalization-gate.ts
+- server/lib/full-report-generator.ts
+- server/lib/certificate-generator.ts
+- shared/coherence-contract.ts
+
+## Final rule
+
+If the implementation does not include automated tests that locally generate and verify the downloadable artifact files, the task is not done.
