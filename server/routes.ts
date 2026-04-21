@@ -4721,6 +4721,55 @@ export async function registerRoutes(
     }
   });
 
+  // Task #887: canonical audit-trace endpoint. Admin-only. Reassembles the
+  // ordered governance trace for a session by combining the in-session
+  // adaptiveIntelligence.auditTrace ring with the persisted audit_logs rows.
+  // This is the single endpoint that exposes the patent's "audit trail"
+  // surface to inspectors.
+  app.get("/api/admin/sessions/:id/audit-trace", async (req, res) => {
+    if (!(await requireAdminToken(req, res))) return;
+    try {
+      const sessionId = Number(req.params.id);
+      if (!Number.isFinite(sessionId)) {
+        return res.status(400).json({ message: "Invalid session id" });
+      }
+      const session = await storage.getSession(sessionId);
+      if (!session) {
+        return res.status(404).json({ message: "Session not found" });
+      }
+      const ai = (session.adaptiveIntelligence as Record<string, unknown> | null) ?? {};
+      const inSessionTrace = Array.isArray(ai.auditTrace) ? (ai.auditTrace as unknown[]) : [];
+      const persistedLogs = await storage.getAuditLogs(sessionId);
+      const { translateToPublic, isInternalTerminalState, SYSTEM_VERSION } = await import("@shared/governance-contract");
+      const internalTerminalState = ai.terminalState as string | undefined;
+      const publicVerdict = isInternalTerminalState(internalTerminalState)
+        ? translateToPublic(internalTerminalState)
+        : null;
+      res.json({
+        sessionId,
+        systemVersion: SYSTEM_VERSION,
+        internalTerminalState: internalTerminalState ?? null,
+        publicVerdict,
+        publicationState: session.publicationState ?? null,
+        publicationReasonCode: session.publicationReasonCode ?? null,
+        finalStatus: session.finalStatus ?? null,
+        outputStatus: session.outputStatus ?? null,
+        status: session.status ?? null,
+        routeFamily: session.routeFamily ?? null,
+        inSessionTrace,
+        persistedAuditLogs: persistedLogs.map(l => ({
+          id: l.id,
+          action: l.action,
+          createdAt: l.createdAt,
+          details: l.details,
+        })),
+      });
+    } catch (err: any) {
+      logApiError(req, err);
+      res.status(500).json({ message: "Internal server error." });
+    }
+  });
+
   app.get("/api/admin/ades-monitor", async (req, res) => {
     if (!(await requireAdminToken(req, res))) return;
     try {

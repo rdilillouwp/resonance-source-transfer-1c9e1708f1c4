@@ -38,6 +38,7 @@ export type RouteFamilyId =
 
 export type ArtifactClass =
   | "user_final_answer"
+  | "user_partial_answer"
   | "internal_enforcement_diagnostic"
   | "audit_note"
   | "quality_gate_note"
@@ -45,9 +46,18 @@ export type ArtifactClass =
   | "withhold_message"
   | "system_error_template";
 
+// `user_partial_answer` is conditionally deliverable: only when the active
+// route family's fallbackPolicy permits embedded uncertainty or conditional
+// framing. The unconditional set below remains the safe default; route-family
+// aware checks must use `isDeliverableForRouteFamily` to decide.
 export const DELIVERABLE_ARTIFACT_CLASSES: Set<ArtifactClass> = new Set([
   "user_final_answer",
   "withhold_message",
+]);
+
+// Artifact classes that are deliverable only when route-family policy permits.
+export const CONDITIONALLY_DELIVERABLE_ARTIFACT_CLASSES: Set<ArtifactClass> = new Set([
+  "user_partial_answer",
 ]);
 
 export const NON_DELIVERABLE_ARTIFACT_CLASSES: Set<ArtifactClass> = new Set([
@@ -57,6 +67,28 @@ export const NON_DELIVERABLE_ARTIFACT_CLASSES: Set<ArtifactClass> = new Set([
   "phase_intermediate",
   "system_error_template",
 ]);
+
+// Route-family-aware deliverability check. user_partial_answer is allowed only
+// when the active family's fallbackPolicy is "embed_uncertainty" or
+// "conditional"; ethics ("embed_uncertainty") may emit it with caveats, while
+// "safe_withhold" routes must always withhold instead.
+export function isDeliverableForRouteFamily(
+  artifactClass: ArtifactClass,
+  routeFamily: RouteFamilyId,
+): boolean {
+  if (DELIVERABLE_ARTIFACT_CLASSES.has(artifactClass)) return true;
+  if (!CONDITIONALLY_DELIVERABLE_ARTIFACT_CLASSES.has(artifactClass)) return false;
+  const familyDef = ROUTE_FAMILIES[routeFamily];
+  if (!familyDef) return false;
+  if (artifactClass === "user_partial_answer") {
+    return (
+      familyDef.fallbackPolicy === "embed_uncertainty" ||
+      familyDef.fallbackPolicy === "conditional" ||
+      familyDef.fallbackPolicy === "open"
+    );
+  }
+  return false;
+}
 
 // Canonical source identifiers for all tagged artifacts produced by the resolver pipeline.
 // These map directly to FinalPublicAnswerSource in final-answer-resolver.ts.

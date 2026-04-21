@@ -18,11 +18,115 @@ import { runEthicsQualityGate } from "./ethics-quality-gate";
 import {
   checkAdesDiagnosticLeak,
   runArtifactDeliveryGate,
+  runRouteFamilyAwareDeliveryGate,
   selectFinalAnswerBySourceHierarchy,
   tagArtifact,
   buildWithholdArtifact,
 } from "./ades-containment";
+import {
+  terminalStateFromFinalStatus,
+  translateToPublic,
+  validateRunStateConsistency,
+  synthesizeHardlockJustification,
+  type InternalTerminalState,
+  type HardlockCategory,
+} from "@shared/governance-contract";
 import type { AuditLog } from "../../../shared/schema";
+
+/**
+ * Task #887 wiring: derive canonical {terminalState, publicationState} from a
+ * finalization result, run the run-state consistency validator as a
+ * non-throwing diagnostic, and persist the canonical record to
+ * adaptiveIntelligence. Returns the canonical fields so callers can also
+ * stamp them into audit-log payloads.
+ */
+async function persistCanonicalTerminalState(
+  sessionId: number,
+  status: string | null | undefined,
+  finalStatus: string,
+  outputStatus: string,
+  extra: Record<string, unknown> = {},
+): Promise<{ terminalState: InternalTerminalState | null; publicationState: string | null }> {
+  const derivedTerminal = terminalStateFromFinalStatus(finalStatus, outputStatus);
+  const derivedPublic = derivedTerminal ? translateToPublic(derivedTerminal).publicationState : null;
+
+  // Run validator in strict mode against the FULL tuple. The validator is
+  // the contract enforcement boundary — if it rejects, we fail closed and
+  // persist null canonical fields plus a violation marker, so downstream
+  // observers see "contract refused to certify this run" instead of a
+  // contradictory canonical record. This is the chokepoint that prevents
+  // the RUN-10266 bug class (and the resolver-forced-withhold variant).
+  const validation = derivedTerminal
+    ? validateRunStateConsistency(
+        {
+          internalTerminalState: derivedTerminal,
+          status,
+          finalStatus,
+          outputStatus,
+          publicationState: derivedPublic,
+        },
+        { strict: true },
+      )
+    : { valid: false, violations: [`finalStatus='${finalStatus}' outputStatus='${outputStatus}' did not map to any canonical internal terminal state`] };
+
+  if (!validation.valid) {
+    console.warn(
+      `[GOVERNANCE-CONTRACT] Session ${sessionId}: run-state inconsistency — failing closed. ${validation.violations.join(" | ")}`,
+    );
+    try {
+      await storage.createAuditLog({
+        sessionId,
+        action: "governance_contract_violation",
+        details: {
+          attemptedTerminalState: derivedTerminal,
+          attemptedPublicationState: derivedPublic,
+          sessionStatus: status ?? null,
+          finalStatus,
+          outputStatus,
+          violations: validation.violations,
+        },
+      });
+    } catch (e) {
+      console.warn(`[GOVERNANCE-CONTRACT] Session ${sessionId}: audit-log of violation failed — ${(e as Error).message}`);
+    }
+    // Fail closed: persist null canonical fields plus a violation marker so
+    // no observer can mistake an inconsistent run for a contract-certified one.
+    await storage.updateSessionAdaptiveIntelligence(sessionId, {
+      terminalState: null,
+      publicationState: null,
+      governanceContractStampedAt: new Date().toISOString(),
+      governanceContractViolation: {
+        attemptedTerminalState: derivedTerminal,
+        attemptedPublicationState: derivedPublic,
+        violations: validation.violations,
+        at: new Date().toISOString(),
+      },
+      ...extra,
+    });
+    return { terminalState: null, publicationState: null };
+  }
+
+  await storage.updateSessionAdaptiveIntelligence(sessionId, {
+    terminalState: derivedTerminal,
+    publicationState: derivedPublic,
+    governanceContractStampedAt: new Date().toISOString(),
+    ...extra,
+  });
+  return { terminalState: derivedTerminal, publicationState: derivedPublic };
+}
+
+/** Heuristic mapping from a hardlock failure reason to the structural category. */
+function deriveHardlockCategory(reason: string | null | undefined): HardlockCategory {
+  const r = (reason || "").toLowerCase();
+  if (r.includes("contradiction")) return "cross_phase_contradiction_blocking";
+  if (r.includes("decision space")) return "decision_space_contradiction_unrepairable";
+  if (r.includes("delivery gate")) return "delivery_gate_no_deliverable_artifact";
+  if (r.includes("ades")) return "ades_diagnostic_leak_unrecoverable";
+  if (r.includes("ethics")) return "ethics_contract_failure";
+  if (r.includes("missing") && r.includes("phase")) return "missing_required_phases";
+  if (r.includes("infrastructure") || r.includes("timeout")) return "infrastructure_failure";
+  return "structural_validators_failed";
+}
 
 // Task #602: "delivered" is the correct delivery-state vocab; "certified" kept for compat with old DB rows.
 export type OutputStatus = "delivered" | "certified" | "degraded" | "failed" | "hardlocked" | "withheld";
@@ -246,10 +350,26 @@ export async function computeFinalizationGate(sessionId: number): Promise<Finali
   }
 
   if (session.status === "hardlocked" || session.status === "hardlocked_reviewable") {
+    const failureReason = `Session hardlocked: ${session.standardError || "integrity violation"}`;
+    // Task #887 Step 8: synthesize a canonical HardlockJustification when
+    // observing a hardlocked session, so every hardlocked record carries
+    // structural justification (category + canonical user message).
+    try {
+      const justification = synthesizeHardlockJustification({
+        category: deriveHardlockCategory(session.standardError ?? failureReason),
+        subsystem: "finalization-gate",
+        reasonCode: "HARDLOCK_OBSERVED_AT_FINALIZATION",
+      });
+      await persistCanonicalTerminalState(sessionId, session.status, "hardlocked", "hardlocked", {
+        hardlockJustification: justification,
+      });
+    } catch (e) {
+      console.warn(`[GOVERNANCE-CONTRACT] Session ${sessionId}: hardlock-justification stamp failed — ${(e as Error).message}`);
+    }
     return {
       finalStatus: "hardlocked",
       outputStatus: "hardlocked",
-      failureReason: `Session hardlocked: ${session.standardError || "integrity violation"}`,
+      failureReason,
       details: emptyDetails,
     };
   }
@@ -394,7 +514,14 @@ export async function computeFinalizationGate(sessionId: number): Promise<Finali
   ].filter(Boolean) as import("./ades-containment").TaggedArtifact[];
 
   if (candidateArtifacts.length > 0) {
-    const deliveryGateResult = runArtifactDeliveryGate(candidateArtifacts);
+    // Task #887 Step 5: prefer route-family-aware delivery gate when the
+    // session's route family is known; falls back to the family-agnostic
+    // gate otherwise (back-compat).
+    const _routeFamilyForGate =
+      (_sessionDomainFamilyForExclusion as RouteFamilyId | null) ?? null;
+    const deliveryGateResult = _routeFamilyForGate
+      ? runRouteFamilyAwareDeliveryGate(candidateArtifacts, _routeFamilyForGate)
+      : runArtifactDeliveryGate(candidateArtifacts);
     const validatedArtifact = deliveryGateResult.approved && deliveryGateResult.selectedArtifact
       ? deliveryGateResult.selectedArtifact
       : null;
@@ -452,6 +579,17 @@ export async function computeFinalizationGate(sessionId: number): Promise<Finali
         certificationForbiddenReasons: [deliveryGateFailReason],
         forcedDegradedReasons: [deliveryGateFailReason],
       });
+      // Task #887 Steps 2/7: stamp canonical terminal state + run validator.
+      try {
+        await persistCanonicalTerminalState(
+          sessionId,
+          session.status,
+          withheldResult.finalStatus,
+          withheldResult.outputStatus,
+        );
+      } catch (e) {
+        console.warn(`[GOVERNANCE-CONTRACT] Session ${sessionId}: terminal-state stamp failed (withhold path) — ${(e as Error).message}`);
+      }
       return withheldResult;
     } else {
       // Delivery gate approved — run full source hierarchy selection with validated artifact
@@ -840,6 +978,37 @@ export async function applyFinalizationGate(sessionId: number): Promise<Finaliza
       certificationForbiddenReasons: result.details.certificationForbiddenReasons,
       forcedDegradedReasons: result.details.forcedDegradedReasons,
     });
+  }
+
+  // Task #887 Steps 2/7: stamp canonical {terminalState, publicationState}
+  // and run the run-state consistency validator as a non-throwing diagnostic.
+  // This is the last write before the function returns, so any subsequent
+  // observer (audit-trace endpoint, certificate generator, public payload
+  // serializer) sees the canonical record alongside the legacy status fields.
+  let _canonicalTerminal: { terminalState: InternalTerminalState | null; publicationState: string | null } = {
+    terminalState: null,
+    publicationState: null,
+  };
+  try {
+    const _hardlockExtra =
+      result.finalStatus === "hardlocked"
+        ? {
+            hardlockJustification: synthesizeHardlockJustification({
+              category: deriveHardlockCategory(result.failureReason),
+              subsystem: "finalization-gate",
+              reasonCode: "HARDLOCK_AT_FINAL_WRITE",
+            }),
+          }
+        : {};
+    _canonicalTerminal = await persistCanonicalTerminalState(
+      sessionId,
+      session?.status,
+      result.finalStatus,
+      result.outputStatus,
+      _hardlockExtra,
+    );
+  } catch (e) {
+    console.warn(`[GOVERNANCE-CONTRACT] Session ${sessionId}: terminal-state stamp failed (final write) — ${(e as Error).message}`);
   }
 
   if (shouldAllowUpgrade && (result.outputStatus === "delivered" || result.outputStatus === "certified") && session?.status === "completed_with_errors") {

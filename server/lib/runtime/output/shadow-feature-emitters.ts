@@ -35,12 +35,18 @@ const HIDDEN_TOKEN_PATTERNS: RegExp[] = [
   /\b(layer|module)\s*[:#]?\s*\w+/i,
 ];
 
+// Task #887: extend with canonical terminal-state leak patterns from the
+// governance contract so emitter-side scrubbing can never disagree with the
+// delivery-gate scanner about what counts as a structural leak.
+import { INTERNAL_TERMINAL_STATE_LEAK_PATTERNS as _GC_TERMINAL_LEAK } from "@shared/governance-contract";
+
 const INTERNAL_LEAK_PATTERNS: Array<{ re: RegExp; replacement: string }> = [
   { re: /run[_-]?id\s*[:=]\s*[\w-]+/gi, replacement: "" },
   { re: /session[_-]?id\s*[:=]\s*\d+/gi, replacement: "" },
   { re: /\b[a-f0-9]{32,}\b/gi, replacement: "" },
   { re: /(\/[\w.-]+){2,}\.[a-z]{1,4}/g, replacement: "" },
   { re: /\bat\s+\w+\s+\([^)]+:\d+:\d+\)/g, replacement: "" },
+  ..._GC_TERMINAL_LEAK.map((re) => ({ re, replacement: "" })),
 ];
 
 const MAX_ENTRY_CHARS = 220;

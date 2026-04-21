@@ -193,6 +193,9 @@ function isStructurallyCorrupt(output: string): boolean {
 
 // Task #607: ADES diagnostic leak patterns — these internal enforcement state strings must
 // never appear in a user-facing deliverable. Presence = structural contamination.
+// Task #887: extended via canonical INTERNAL_TERMINAL_STATE_LEAK_PATTERNS so the
+// governance contract is the single source of truth for terminal-state leakage.
+import { INTERNAL_TERMINAL_STATE_LEAK_PATTERNS as _GC_TERMINAL_LEAK } from "@shared/governance-contract";
 const ADES_DIAGNOSTIC_LEAK_PATTERNS: RegExp[] = [
   /ades_ok/gi,
   /ades_warning_recoverable/gi,
@@ -204,6 +207,7 @@ const ADES_DIAGNOSTIC_LEAK_PATTERNS: RegExp[] = [
   /internal_enforcement_diagnostic/gi,
   /route_contamination_detected/gi,
   /decision_space_repair_attempted/gi,
+  ..._GC_TERMINAL_LEAK,
 ];
 
 function containsAdesDiagnosticLeak(output: string): string | null {

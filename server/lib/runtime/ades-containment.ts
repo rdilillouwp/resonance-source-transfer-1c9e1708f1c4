@@ -24,8 +24,9 @@
 // All other classes are non-deliverable by class before any text-pattern checks.
 // ═══════════════════════════════════════════════════════════════════════════
 
-import type { ArtifactClass, ArtifactSource } from "./route-families";
-import { DELIVERABLE_ARTIFACT_CLASSES } from "./route-families";
+import type { ArtifactClass, ArtifactSource, RouteFamilyId } from "./route-families";
+import { DELIVERABLE_ARTIFACT_CLASSES, isDeliverableForRouteFamily } from "./route-families";
+import { INTERNAL_TERMINAL_STATE_LEAK_PATTERNS } from "@shared/governance-contract";
 export type { ArtifactSource };
 
 export type AdesContainmentState =
@@ -57,6 +58,10 @@ export const ADES_DIAGNOSTIC_LEAK_PATTERNS: RegExp[] = [
   /decision_space_repair_attempted/gi,
   /route_contamination_detected/gi,
   /internal_enforcement_diagnostic/gi,
+  // Task #887: extend with InternalTerminalState identifiers from the
+  // canonical governance contract. Adding a new internal terminal state
+  // automatically extends this leak scanner — single source of truth.
+  ...INTERNAL_TERMINAL_STATE_LEAK_PATTERNS,
 ];
 
 export interface TaggedArtifact {
@@ -86,6 +91,63 @@ export interface DeliveryGateArtifactResult {
   overwritePrevented: boolean;
   overwritePreventedCount: number;
   auditLog: string[];
+}
+
+// Task #887: route-family-aware delivery gate. A thin wrapper around
+// runArtifactDeliveryGate that admits the conditionally-deliverable
+// `user_partial_answer` class when the active family's fallbackPolicy
+// permits. Existing callers may keep using runArtifactDeliveryGate; new
+// callers that need partial-answer support pass the routeFamily here.
+export function runRouteFamilyAwareDeliveryGate(
+  candidates: TaggedArtifact[],
+  routeFamily: RouteFamilyId,
+): DeliveryGateArtifactResult {
+  const rejectedArtifacts: Array<{ artifact: TaggedArtifact; reason: string }> = [];
+  const approvedArtifacts: TaggedArtifact[] = [];
+  const auditLog: string[] = [];
+
+  for (const artifact of candidates) {
+    if (!isDeliverableForRouteFamily(artifact.artifactClass, routeFamily)) {
+      rejectedArtifacts.push({
+        artifact,
+        reason: `Artifact class '${artifact.artifactClass}' not deliverable under route family '${routeFamily}' fallback policy`,
+      });
+      auditLog.push(
+        `BLOCKED [${artifact.artifactClass}] from source '${artifact.source}' — route-family policy rejects class`,
+      );
+      continue;
+    }
+    const leakCheck = checkAdesDiagnosticLeak(artifact.content);
+    if (leakCheck.hasLeak) {
+      rejectedArtifacts.push({
+        artifact,
+        reason: `Artifact contains ADES diagnostic text leak: ${leakCheck.leakedPatterns.join(", ")}`,
+      });
+      auditLog.push(
+        `BLOCKED [${artifact.artifactClass}] from source '${artifact.source}' — ADES diagnostic leak detected`,
+      );
+      continue;
+    }
+    approvedArtifacts.push(artifact);
+    auditLog.push(`APPROVED [${artifact.artifactClass}] from source '${artifact.source}' (route=${routeFamily})`);
+  }
+
+  const overwritePrevented = rejectedArtifacts.length > 0;
+  const selectedArtifact = approvedArtifacts.length > 0 ? approvedArtifacts[0] : null;
+  if (overwritePrevented && approvedArtifacts.length === 0) {
+    auditLog.push(
+      "final_output_overwrite_prevented: all candidates rejected — no deliverable artifact available for route family",
+    );
+  }
+
+  return {
+    approved: approvedArtifacts.length > 0,
+    selectedArtifact,
+    rejectedArtifacts,
+    overwritePrevented,
+    overwritePreventedCount: rejectedArtifacts.length,
+    auditLog,
+  };
 }
 
 export function runArtifactDeliveryGate(candidates: TaggedArtifact[]): DeliveryGateArtifactResult {
