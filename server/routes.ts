@@ -4373,14 +4373,121 @@ export async function registerRoutes(
   // session does not sit in `finalizing` indefinitely waiting for the next
   // restart. Distinct from the stuck-session-watchdog above, which targets
   // dead phase-execution loops via restart-from-phase logic.
-  bindGate.then(() => registerWorker({
-    name: "finalization-rescue-watchdog",
-    intervalMs: 60 * 1000,
-    task: async () => {
-      const { runFinalizationRescueTick } = await import("./lib/runtime/finalization-rescue");
-      await runFinalizationRescueTick();
-    },
-  }));
+  // Task #877 — adopt the shared `createFailureAlarm` helper so a recurring
+  // top-level failure of the finalization-rescue tick (e.g. the underlying
+  // `getSessionsByStatuses` query throwing for several minutes) escalates to
+  // the same operator-alert pipeline as the receipt-archive job. The alarm
+  // wraps the existing tick — behavior on a healthy tick is unchanged.
+  bindGate.then(async () => {
+    const { runFinalizationRescueTick } = await import("./lib/runtime/finalization-rescue");
+    const { createFailureAlarm } = await import("./lib/background/failure-alarm");
+    const { sendOpsAlert } = await import("./lib/email-service");
+    const FINALIZATION_RESCUE_WORKER = "finalization-rescue-watchdog";
+    const escAlertHtml = (s: string) =>
+      s
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    const finalizationRescueAlarm = createFailureAlarm({
+      workerName: FINALIZATION_RESCUE_WORKER,
+      threshold: (() => {
+        const raw = process.env.FINALIZATION_RESCUE_ALERT_THRESHOLD;
+        if (typeof raw !== "string" || raw.length === 0) return 5;
+        const n = Number(raw);
+        return Number.isFinite(n) ? Math.floor(n) : 5;
+      })(),
+      sendFailureAlert: async (ctx) => {
+        const errMessage = ctx.lastError?.message ?? "(unknown error)";
+        return sendOpsAlert({
+          subject: `[RESONANCE] Finalization-rescue worker failing — ${ctx.consecutiveFailures} consecutive failures`,
+          textBody: [
+            "RESONANCE operator alert",
+            "",
+            `The finalization-rescue worker (${ctx.workerName}) has failed for ${ctx.consecutiveFailures} consecutive ticks.`,
+            "",
+            `Last error: ${errMessage}`,
+            `Last error at: ${ctx.lastError?.at ?? ctx.at}`,
+            "",
+            "Sessions stuck in `finalizing` status will not be auto-rescued until this worker recovers.",
+            "Inspect via GET /api/system/status (admin).",
+            "",
+            "This alert will not re-fire until the next successful tick resets it.",
+          ].join("\n"),
+          htmlBody: `<pre style="font-family:monospace;">[RESONANCE] Finalization-rescue worker failing\n\nWorker: ${escAlertHtml(ctx.workerName)}\nConsecutive failures: ${ctx.consecutiveFailures}\nLast error: ${escAlertHtml(errMessage)}</pre>`,
+        });
+      },
+      sendRecoveryAlert: async (ctx) => {
+        return sendOpsAlert({
+          subject: `[RESONANCE] Finalization-rescue worker recovered`,
+          textBody: [
+            "RESONANCE operator alert (cleared)",
+            "",
+            `The finalization-rescue worker (${ctx.workerName}) has run successfully and the failure alarm has been cleared.`,
+            "",
+            `Failures before recovery: ${ctx.failuresBeforeRecovery}`,
+            `Recovered at: ${ctx.at}`,
+          ].join("\n"),
+          htmlBody: `<pre style="font-family:monospace;">[RESONANCE] Finalization-rescue worker recovered\n\nWorker: ${escAlertHtml(ctx.workerName)}\nFailures before recovery: ${ctx.failuresBeforeRecovery}</pre>`,
+        });
+      },
+      recordAuditEvent: async (kind, ctx, result) => {
+        // Branch on the discriminator so each branch narrows ctx to the
+        // correct alert-context type — avoids ad-hoc shape casts.
+        if (kind === "failure") {
+          await storage.createAuditLog({
+            sessionId: null,
+            action: "finalization_rescue_alert_dispatched",
+            details: {
+              worker: ctx.workerName,
+              kind,
+              dispatched: result.sent,
+              reason: result.sent ? null : result.reason ?? null,
+              consecutiveFailures: ctx.consecutiveFailures,
+              timestamp: Date.now(),
+            },
+          });
+        } else {
+          await storage.createAuditLog({
+            sessionId: null,
+            action: "finalization_rescue_alert_cleared",
+            details: {
+              worker: ctx.workerName,
+              kind,
+              dispatched: result.sent,
+              reason: result.sent ? null : result.reason ?? null,
+              failuresBeforeRecovery: ctx.failuresBeforeRecovery,
+              timestamp: Date.now(),
+            },
+          });
+        }
+      },
+    });
+
+    registerWorker({
+      name: FINALIZATION_RESCUE_WORKER,
+      intervalMs: 60 * 1000,
+      task: async () => {
+        try {
+          const result = await runFinalizationRescueTick();
+          // The tick swallows per-session errors and returns a counter; treat
+          // a tick that produced any error AND zero successful rescues as a
+          // failed tick for alarm purposes. A tick that rescued at least one
+          // session is considered healthy even if a sibling session errored.
+          if (result.errors > 0 && result.rescued === 0) {
+            await finalizationRescueAlarm.recordError(
+              new Error(`finalization-rescue tick reported ${result.errors} error(s)`),
+            );
+          } else {
+            await finalizationRescueAlarm.recordSuccess();
+          }
+        } catch (err) {
+          // Unexpected throw from the tick wrapper itself — the alarm captures it.
+          await finalizationRescueAlarm.recordError(err);
+        }
+      },
+    });
+  });
 
   bindGate.then(() => registerWorker({
     name: "ghost-session-watchdog",
