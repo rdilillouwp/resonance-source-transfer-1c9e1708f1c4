@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { queryClient } from "@/lib/queryClient";
 import { WolfPageHeader } from "@/components/wolf-page-header";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Settings, BookOpen, ShieldCheck, Database, CheckCircle2, AlertTriangle, RefreshCw } from "lucide-react";
+import { Settings, BookOpen, ShieldCheck, Database, CheckCircle2, AlertTriangle, RefreshCw, Archive } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 
 import AdminSettings from "@/pages/admin/settings";
@@ -135,6 +135,244 @@ function SchemaHealthPanel() {
   );
 }
 
+interface ReceiptArchiveStatus {
+  receiptArchive?: {
+    enabled: boolean;
+    disabledReason?: string;
+    intervalMs: number;
+    ageDays: number;
+    totalRuns: number;
+    totalErrors: number;
+    lifetime: { rowsUpdated: number; bodiesArchived: number; bytesReclaimed: number };
+    lastRun: {
+      startedAt: string;
+      finishedAt: string;
+      durationMs: number;
+      cutoffIso: string;
+      sessionsScanned: number;
+      rowsScanned: number;
+      rowsUpdated: number;
+      bodiesArchived: number;
+      bytesReclaimed: number;
+    } | null;
+    lastError: { at: string; message: string } | null;
+    lastVacuum: {
+      at: string;
+      ok: boolean;
+      durationMs: number;
+      error?: string;
+      skipped?: "no_rows_updated" | "disabled";
+    } | null;
+  };
+}
+
+function formatBytes(n: number): string {
+  if (!Number.isFinite(n) || n <= 0) return "0 B";
+  const units = ["B", "KB", "MB", "GB", "TB"];
+  let v = n;
+  let i = 0;
+  while (v >= 1024 && i < units.length - 1) {
+    v /= 1024;
+    i += 1;
+  }
+  return `${v.toFixed(v >= 100 || i === 0 ? 0 : v >= 10 ? 1 : 2)} ${units[i]}`;
+}
+
+function formatInterval(ms: number): string {
+  if (!Number.isFinite(ms) || ms <= 0) return "—";
+  const sec = Math.floor(ms / 1000);
+  if (sec < 60) return `${sec}s`;
+  const min = Math.floor(sec / 60);
+  if (min < 60) return `${min}m`;
+  const hr = Math.floor(min / 60);
+  if (hr < 24) return `${hr}h`;
+  const d = Math.floor(hr / 24);
+  return `${d}d`;
+}
+
+function ReceiptArchivePanel() {
+  const { data, isLoading } = useQuery<ReceiptArchiveStatus>({
+    queryKey: ["/api/system/status"],
+    refetchInterval: 30_000,
+  });
+
+  if (isLoading) {
+    return (
+      <div className="glass-panel rounded-xl p-6" style={{ border: "1px solid rgba(0,229,255,0.10)" }} data-testid="receipt-archive-panel">
+        <div className="text-sm font-mono text-white/40">Loading audit-log archive status...</div>
+      </div>
+    );
+  }
+
+  const ra = data?.receiptArchive;
+  if (!ra) {
+    return (
+      <div className="glass-panel rounded-xl p-6" style={{ border: "1px solid rgba(0,229,255,0.10)" }} data-testid="receipt-archive-panel">
+        <div className="text-sm font-mono text-white/40">Unable to fetch audit-log archive status.</div>
+      </div>
+    );
+  }
+
+  const enabled = ra.enabled;
+  const accent = enabled
+    ? ra.lastError
+      ? "rgba(234,179,8,0.85)"
+      : "rgba(0,229,255,0.85)"
+    : "rgba(229,233,240,0.55)";
+  const borderAccent = enabled
+    ? ra.lastError
+      ? "rgba(234,179,8,0.25)"
+      : "rgba(0,229,255,0.15)"
+    : "rgba(229,233,240,0.15)";
+
+  return (
+    <div
+      className="glass-panel rounded-xl p-6 space-y-4"
+      style={{ border: `1px solid ${borderAccent}` }}
+      data-testid="receipt-archive-panel"
+    >
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-2">
+          <Archive className="w-4 h-4" style={{ color: accent }} />
+          <span className="font-orbitron text-sm tracking-wider font-bold" style={{ color: accent }}>
+            Audit-Log Archive
+          </span>
+        </div>
+        <Badge
+          className={
+            enabled
+              ? ra.lastError
+                ? "bg-yellow-500/15 text-yellow-400 border-yellow-500/30"
+                : "bg-emerald-500/15 text-emerald-400 border-emerald-500/30"
+              : "bg-white/10 text-white/60 border-white/20"
+          }
+          data-testid="receipt-archive-status"
+        >
+          {enabled ? (
+            ra.lastError ? (
+              <span className="flex items-center gap-1"><AlertTriangle className="w-3 h-3" /> Error</span>
+            ) : (
+              <span className="flex items-center gap-1"><CheckCircle2 className="w-3 h-3" /> Scheduled</span>
+            )
+          ) : (
+            <span className="flex items-center gap-1">Disabled</span>
+          )}
+        </Badge>
+      </div>
+
+      {!enabled && (
+        <div className="text-xs font-mono text-white/50" data-testid="receipt-archive-disabled-reason">
+          {ra.disabledReason ?? "Scheduler disabled."}
+        </div>
+      )}
+
+      <div className="grid grid-cols-2 md:grid-cols-3 gap-3 text-xs font-mono">
+        <div data-testid="receipt-archive-cadence">
+          <div className="text-white/35 uppercase tracking-wider mb-0.5">Cadence</div>
+          <div className="text-white/80">{enabled ? formatInterval(ra.intervalMs) : "—"}</div>
+        </div>
+        <div data-testid="receipt-archive-age-threshold">
+          <div className="text-white/35 uppercase tracking-wider mb-0.5">Age threshold</div>
+          <div className="text-white/80">{ra.ageDays > 0 ? `${ra.ageDays}d` : "—"}</div>
+        </div>
+        <div data-testid="receipt-archive-total-runs">
+          <div className="text-white/35 uppercase tracking-wider mb-0.5">Runs / Errors</div>
+          <div className="text-white/80">
+            {ra.totalRuns.toLocaleString()} / <span className={ra.totalErrors > 0 ? "text-red-400/80" : "text-white/80"}>{ra.totalErrors.toLocaleString()}</span>
+          </div>
+        </div>
+        <div data-testid="receipt-archive-lifetime-rows">
+          <div className="text-white/35 uppercase tracking-wider mb-0.5">Lifetime rows updated</div>
+          <div className="text-white/80">{ra.lifetime.rowsUpdated.toLocaleString()}</div>
+        </div>
+        <div data-testid="receipt-archive-lifetime-bodies">
+          <div className="text-white/35 uppercase tracking-wider mb-0.5">Lifetime bodies archived</div>
+          <div className="text-white/80">{ra.lifetime.bodiesArchived.toLocaleString()}</div>
+        </div>
+        <div data-testid="receipt-archive-lifetime-bytes">
+          <div className="text-white/35 uppercase tracking-wider mb-0.5">Lifetime bytes reclaimed</div>
+          <div className="text-white/80">{formatBytes(ra.lifetime.bytesReclaimed)}</div>
+        </div>
+      </div>
+
+      <div className="border-t border-white/5 pt-3">
+        <div className="text-xs font-mono text-white/35 uppercase tracking-wider mb-2">Last run</div>
+        {ra.lastRun ? (
+          <div className="grid grid-cols-2 md:grid-cols-3 gap-3 text-xs font-mono">
+            <div data-testid="receipt-archive-last-run-at">
+              <div className="text-white/35 mb-0.5">Finished</div>
+              <div className="text-white/80">{new Date(ra.lastRun.finishedAt).toLocaleString()}</div>
+            </div>
+            <div data-testid="receipt-archive-last-run-duration">
+              <div className="text-white/35 mb-0.5">Duration</div>
+              <div className="text-white/80">{ra.lastRun.durationMs.toLocaleString()} ms</div>
+            </div>
+            <div data-testid="receipt-archive-last-run-cutoff">
+              <div className="text-white/35 mb-0.5">Cutoff</div>
+              <div className="text-white/80">{new Date(ra.lastRun.cutoffIso).toLocaleString()}</div>
+            </div>
+            <div data-testid="receipt-archive-last-run-rows-updated">
+              <div className="text-white/35 mb-0.5">Rows updated</div>
+              <div className="text-white/80">{ra.lastRun.rowsUpdated.toLocaleString()}</div>
+            </div>
+            <div data-testid="receipt-archive-last-run-bodies">
+              <div className="text-white/35 mb-0.5">Bodies archived</div>
+              <div className="text-white/80">{ra.lastRun.bodiesArchived.toLocaleString()}</div>
+            </div>
+            <div data-testid="receipt-archive-last-run-bytes">
+              <div className="text-white/35 mb-0.5">Bytes reclaimed</div>
+              <div className="text-white/80">{formatBytes(ra.lastRun.bytesReclaimed)}</div>
+            </div>
+          </div>
+        ) : (
+          <div className="text-xs font-mono text-white/40" data-testid="receipt-archive-last-run-empty">
+            No runs have completed yet.
+          </div>
+        )}
+      </div>
+
+      <div className="border-t border-white/5 pt-3">
+        <div className="text-xs font-mono text-white/35 uppercase tracking-wider mb-2">Last vacuum</div>
+        {ra.lastVacuum ? (
+          <div className="text-xs font-mono text-white/80" data-testid="receipt-archive-last-vacuum">
+            {ra.lastVacuum.skipped ? (
+              <span className="text-white/55">
+                Skipped ({ra.lastVacuum.skipped === "no_rows_updated" ? "no rows updated" : "disabled"}) at{" "}
+                {new Date(ra.lastVacuum.at).toLocaleString()}
+              </span>
+            ) : ra.lastVacuum.ok ? (
+              <span>
+                <span className="text-emerald-400/80">OK</span> · {ra.lastVacuum.durationMs.toLocaleString()} ms · {new Date(ra.lastVacuum.at).toLocaleString()}
+              </span>
+            ) : (
+              <span className="text-red-400/80">
+                Failed at {new Date(ra.lastVacuum.at).toLocaleString()}: {ra.lastVacuum.error ?? "unknown error"}
+              </span>
+            )}
+          </div>
+        ) : (
+          <div className="text-xs font-mono text-white/40" data-testid="receipt-archive-last-vacuum-empty">
+            No vacuum has run yet.
+          </div>
+        )}
+      </div>
+
+      {ra.lastError && (
+        <div
+          className="rounded-lg p-3 text-xs font-mono"
+          style={{ background: "rgba(239,68,68,0.06)", border: "1px solid rgba(239,68,68,0.20)" }}
+          data-testid="receipt-archive-last-error"
+        >
+          <div className="text-red-400/70 uppercase tracking-wider mb-1 flex items-center gap-1">
+            <AlertTriangle className="w-3 h-3" /> Last error · {new Date(ra.lastError.at).toLocaleString()}
+          </div>
+          <div className="text-red-300/80 whitespace-pre-wrap break-words">{ra.lastError.message}</div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 const TABS = [
   { value: "general", label: "General", icon: Settings },
   { value: "rules", label: "Run Rules", icon: BookOpen },
@@ -214,8 +452,9 @@ export default function SettingsHub() {
         <TabsContent value="protection" className="mt-6">
           <ProtocolShield embedded />
         </TabsContent>
-        <TabsContent value="schema" className="mt-6">
+        <TabsContent value="schema" className="mt-6 space-y-6">
           <SchemaHealthPanel />
+          <ReceiptArchivePanel />
         </TabsContent>
       </Tabs>
     </div>
