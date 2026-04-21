@@ -1,0 +1,67 @@
+{
+  "state": "ADVISORY",
+  "decisionStrength": "WEAK",
+  "confidenceLevel": "LOW",
+  "routeFamily": "decision",
+  "generatedAt": "2026-04-21T23:22:55.018Z",
+  "identifiers": {
+    "runId": "run-100001",
+    "verifyId": "v-abc123"
+  },
+  "executiveVerdict": {
+    "state": "ADVISORY",
+    "decisionStrength": "WEAK",
+    "conclusionSentence": "Proceed with the acquisition of Northwind Logistics.",
+    "whySentence": "the financial diligence cleared and supplier risk is contained.",
+    "shareLine": "Proceed with signing the term sheet this week because the financial diligence cleared and supplier risk is contained, but verify supplier contract renewals are confirmed.",
+    "falsifiability": {
+      "condition": "the warehouse supplier fails to renew",
+      "timeframe": "30 days",
+      "conclusionId": "run-100001#conclusion",
+      "rendered": "This conclusion would likely be wrong if the warehouse supplier fails to renew occurs within 30 days."
+    }
+  },
+  "confidenceAndTrust": {
+    "confidenceLevel": "LOW",
+    "decisionStrength": "WEAK",
+    "reason": [
+      "Adversarial review surfaced an unresolved attack on the conclusion."
+    ],
+    "limitingFactors": [
+      "Unresolved contradiction: The financial diligence and the supplier review disagree on margins",
+      "Adversary attack on the conclusion was not fully rebutted."
+    ]
+  },
+  "coreAnswer": {
+    "whatItIs": "Proceed with the acquisition of Northwind Logistics. The financial diligence cleared and supplier risk is contained.",
+    "whatHoldsUp": "Direct reasoning from the inputs supports this conclusion.",
+    "whatDoesnt": "No material weaknesses surfaced after review.",
+    "keyInsight": "The decision turns on the financial diligence cleared and supplier risk is contained."
+  },
+  "decisionGuidance": {
+    "recommendedAction": "Proceed with signing the term sheet this week.",
+    "alternatives": [
+      "Delay 30 days for additional supplier confirmations"
+    ],
+    "verifyBeforeActing": [
+      "supplier contract renewals are confirmed"
+    ],
+    "conditional": "If supplier contract renewals are confirmed, then proceed; otherwise hold."
+  },
+  "supportingProof": {
+    "validationChecks": [
+      "Cross-phase contradiction check passed.",
+      "Decision-route gate passed.",
+      "Confidence evaluator returned 88%."
+    ],
+    "contradictionCheck": "Cross-check flagged 1 unresolved contradiction(s).",
+    "assumptions": [
+      "Supplier renewal closes on schedule"
+    ],
+    "adversary": {
+      "attack": "An unresolved contradiction in the inputs (The financial diligence and the supplier review disagree on margins) directly undermines the conclusion.",
+      "rebuttal": "No supporting signal is strong enough to defeat the contradiction on the available evidence.",
+      "landed": true
+    }
+  }
+}

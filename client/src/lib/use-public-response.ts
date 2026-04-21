@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import type { PublicResponse } from "@shared/canonical-types";
+import type { ArtifactDocument } from "@shared/artifact-contract";
 
 /**
  * Frontend feature-flag detection for the new PublicResponse path
@@ -8,7 +9,7 @@ import type { PublicResponse } from "@shared/canonical-types";
  * the legacy renderer when the query lands without data.
  */
 export function usePublicResponse(sessionId: number | null | undefined) {
-  return useQuery<{ publicResponse: PublicResponse } | null>({
+  return useQuery<{ publicResponse: PublicResponse; artifactDocument?: ArtifactDocument | null } | null>({
     queryKey: ["/api/sessions", sessionId, "public-response"],
     queryFn: async () => {
       if (sessionId == null || Number.isNaN(sessionId)) return null;

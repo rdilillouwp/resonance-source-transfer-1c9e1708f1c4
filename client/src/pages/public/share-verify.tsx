@@ -159,7 +159,10 @@ export default function ShareVerifyPage() {
 
       {publicResponseEnvelope?.publicResponse && (
         <div data-testid="section-share-public-response">
-          <PublicResponseCard response={publicResponseEnvelope.publicResponse} />
+          <PublicResponseCard
+            response={publicResponseEnvelope.publicResponse}
+            artifactDocument={publicResponseEnvelope.artifactDocument ?? null}
+          />
         </div>
       )}
 

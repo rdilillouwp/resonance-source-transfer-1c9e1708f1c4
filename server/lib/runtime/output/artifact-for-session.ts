@@ -1,0 +1,170 @@
+// ═══════════════════════════════════════════════════════════════════════════
+// ARTIFACT FOR SESSION — Task #960
+//
+// Builds a typed `ArtifactDocument` from a persisted session. Mirrors the
+// integration shape of `buildPublicResponseForSession`: read session state
+// + audit logs, derive a public-safe `RunContext`, hand off to the
+// deterministic builder in `server/lib/artifact-quality/build-artifact.ts`,
+// and return the validated document (or null when we cannot defensibly
+// produce one).
+//
+// Notes:
+//   - This helper is read-only.
+//   - When the session does not exist, has no resolved final answer, or
+//     the artifact builder rejects the inputs (fail-closed), this returns
+//     null and callers fall back to the legacy public-response renderer.
+//   - Deliberately conservative: missing signals → ADVISORY/WITHHELD, never
+//     fabricated CERTIFIED.
+// ═══════════════════════════════════════════════════════════════════════════
+
+import { storage } from "../../../storage";
+import { buildArtifact, type RunContext } from "../../artifact-quality/build-artifact";
+import type { ArtifactDocument, PublicationState } from "../../../../shared/artifact-contract";
+
+function asString(v: unknown): string | null {
+  return typeof v === "string" && v.trim().length > 0 ? v.trim() : null;
+}
+function asNumber(v: unknown): number | null {
+  return typeof v === "number" && Number.isFinite(v) ? v : null;
+}
+function asStringArray(v: unknown): string[] {
+  if (!Array.isArray(v)) return [];
+  return v.filter(x => typeof x === "string" && x.trim().length > 0) as string[];
+}
+
+function deriveRouteFamily(routeProfile: string | null): string {
+  switch (routeProfile) {
+    case "decision_ethics_tradeoff": return "ethics_tradeoff";
+    case "ethics": return "ethics_tradeoff";
+    case "structured_uncertainty":
+    case "structured_uncertainty_resolution": return "structured_uncertainty";
+    case "factual_lookup":
+    case "factual": return "factual";
+    case "decision_recommendation":
+    case "decision": return "decision";
+    default: return routeProfile ?? "decision";
+  }
+}
+
+function derivePublicationState(ai: Record<string, unknown>): PublicationState {
+  const raw = asString(ai.publicationState) ?? asString(ai.coherenceState);
+  if (raw === "certified") return "CERTIFIED";
+  if (raw === "advisory") return "ADVISORY";
+  if (raw === "withheld") return "WITHHELD";
+  const finalSource = asString(ai.finalPublicAnswerSource);
+  if (finalSource === "withhold_message") return "WITHHELD";
+  if (finalSource === "provisional_baseline_fallback") return "ADVISORY";
+  if (finalSource === "canonical_synthesized_output"
+      || finalSource === "validated_public_decision_output") {
+    return "CERTIFIED";
+  }
+  return "WITHHELD";
+}
+
+export async function buildArtifactDocumentForSession(
+  sessionId: number,
+): Promise<ArtifactDocument | null> {
+  if (!Number.isFinite(sessionId)) return null;
+  const session = await storage.getSession(sessionId);
+  if (!session) return null;
+
+  const ai = (session.adaptiveIntelligence as Record<string, unknown> | null) || {};
+  const finalAnswer = asString(ai.finalPublicAnswer) ?? asString(session.synthesizedOutput);
+  if (!finalAnswer) return null;
+
+  const publicationState = derivePublicationState(ai);
+  const routeProfile = asString(ai.routeProfile);
+  const routeFamily = deriveRouteFamily(routeProfile);
+
+  // Conclusion + why are best-effort extracted from canonical shell blocks
+  // when present; otherwise we fall back to the first/second sentences.
+  const conclusion =
+    asString((ai as Record<string, unknown>).publicConclusionSentence)
+    ?? extractFirstSentence(finalAnswer)
+    ?? "Decision not available.";
+  const why =
+    asString((ai as Record<string, unknown>).publicWhySentence)
+    ?? extractSecondSentence(finalAnswer)
+    ?? "Reason not available.";
+  const recommendedAction =
+    asString((ai as Record<string, unknown>).publicRecommendedAction)
+    ?? asString((ai as Record<string, unknown>).recommendedAction)
+    ?? extractAction(finalAnswer)
+    ?? "Hold pending further review.";
+
+  const confidenceScore =
+    asNumber(ai.confidenceScore) ?? asNumber(ai.confidence) ?? 0.5;
+
+  const ctx: RunContext = {
+    runId: String(session.id),
+    verifyId: asString((session as Record<string, unknown>).verifyId)
+      ?? asString((session as Record<string, unknown>).certificateHash)
+      ?? `run-${session.id}`,
+    routeFamily,
+    publicationState,
+    conclusion,
+    why,
+    recommendedAction,
+    alternatives: asStringArray((ai as Record<string, unknown>).alternatives),
+    verifyBeforeActing: asStringArray((ai as Record<string, unknown>).verifyBeforeActing),
+    confidenceScore,
+    missingInputs: asStringArray((ai as Record<string, unknown>).insufficiencyNotes),
+    supportSignals: asStringArray((ai as Record<string, unknown>).supportSignals),
+    weaknessSignals: asStringArray((ai as Record<string, unknown>).weaknessSignals),
+    unresolvedContradictions: asStringArray((ai as Record<string, unknown>).unresolvedContradictions),
+    assumptions: asStringArray((ai as Record<string, unknown>).assumptions),
+    validationChecks: asStringArray((ai as Record<string, unknown>).validationChecks),
+    futureDependent: !!(ai as Record<string, unknown>).futureDependent,
+    falsifiabilityCondition: asString((ai as Record<string, unknown>).falsifiabilityCondition) ?? undefined,
+    falsifiabilityTimeframe: asString((ai as Record<string, unknown>).falsifiabilityTimeframe) ?? undefined,
+  };
+
+  let document: ArtifactDocument | null = null;
+  try {
+    document = buildArtifact(ctx).artifact;
+  } catch {
+    // Fail-closed: never throw out of this builder; callers treat null as
+    // "use the legacy renderer".
+    return null;
+  }
+
+  // Task #960 — persist falsifiability as discrete keys on adaptiveIntelligence
+  // so they are queryable later (condition / timeframe / conclusion-id).
+  // Idempotent: only writes when the value differs from what is already stored.
+  const f = document.executiveVerdict.falsifiability;
+  const desired = {
+    falsifiabilityCondition: f?.condition ?? null,
+    falsifiabilityTimeframe: f?.timeframe ?? null,
+    falsifiabilityConclusionId: f?.conclusionId ?? null,
+  };
+  const needsWrite =
+    (ai as Record<string, unknown>).falsifiabilityCondition !== desired.falsifiabilityCondition
+    || (ai as Record<string, unknown>).falsifiabilityTimeframe !== desired.falsifiabilityTimeframe
+    || (ai as Record<string, unknown>).falsifiabilityConclusionId !== desired.falsifiabilityConclusionId;
+  if (needsWrite) {
+    try {
+      await storage.updateSessionAdaptiveIntelligence(sessionId, desired);
+    } catch {
+      // Persistence is best-effort. The document is already built; failing
+      // to persist must not block returning it.
+    }
+  }
+
+  return document;
+}
+
+function extractFirstSentence(text: string): string | null {
+  const m = text.replace(/<!--[\s\S]*?-->/g, " ").match(/[^.!?]{8,200}[.!?]/);
+  return m ? m[0].trim() : null;
+}
+
+function extractSecondSentence(text: string): string | null {
+  const cleaned = text.replace(/<!--[\s\S]*?-->/g, " ");
+  const matches = cleaned.match(/[^.!?]{8,200}[.!?]/g);
+  return matches && matches.length > 1 ? matches[1].trim() : null;
+}
+
+function extractAction(text: string): string | null {
+  const m = text.match(/(?:next action|recommended next action|recommended action)[:\s-]+([^\n.!?]+[.!?])/i);
+  return m ? m[1].trim() : null;
+}

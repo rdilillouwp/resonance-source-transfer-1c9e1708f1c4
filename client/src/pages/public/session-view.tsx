@@ -2957,7 +2957,10 @@ export default function SessionView() {
             named blocks are the user's first surface. */}
         {publicResponseEnvelope?.publicResponse && (
           <div className="mb-6" data-testid="section-public-response">
-            <PublicResponseCard response={publicResponseEnvelope.publicResponse} />
+            <PublicResponseCard
+              response={publicResponseEnvelope.publicResponse}
+              artifactDocument={publicResponseEnvelope.artifactDocument ?? null}
+            />
           </div>
         )}
 

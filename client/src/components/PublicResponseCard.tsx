@@ -1,5 +1,7 @@
 import * as React from "react";
 import type { PublicResponse, ConfidencePosture } from "@shared/canonical-types";
+import type { ArtifactDocument } from "@shared/artifact-contract";
+import { ArtifactView } from "@/components/artifact/ArtifactView";
 import { CheckCircle2, AlertTriangle, HelpCircle, Lightbulb, Compass, ListChecks, MessagesSquare, Sparkles } from "lucide-react";
 
 /**
@@ -45,6 +47,13 @@ export interface PublicResponseCardProps {
   testId?: string;
   /** Override label for the challenge block. */
   challengeLabel?: string;
+  /**
+   * Task #960 — when an `ArtifactDocument` is supplied, the new
+   * six-section ArtifactView is rendered instead of the legacy seven-block
+   * layout. Falls back to the legacy renderer when this prop is absent or
+   * null so existing surfaces keep working during rollout.
+   */
+  artifactDocument?: ArtifactDocument | null;
 }
 
 const POSTURE_LABEL: Record<ConfidencePosture, string> = {
@@ -294,7 +303,20 @@ export function PublicResponseCard({
   response,
   testId = "public-response-card",
   challengeLabel = CHALLENGE_BLOCK_LABEL_DEFAULT,
+  artifactDocument,
 }: PublicResponseCardProps) {
+  // Task #960 — when the typed ArtifactDocument is present, render the new
+  // six-section view. The legacy seven-block layout below remains as the
+  // fallback for sessions where the new builder cannot defensibly produce
+  // a document (and for pre-rollout sessions).
+  if (artifactDocument) {
+    return (
+      <div data-testid={testId} data-posture={response.confidencePosture}>
+        <ArtifactView doc={artifactDocument} />
+      </div>
+    );
+  }
+
   const isFailure = response.confidencePosture === "not_enough_signal";
 
   return (

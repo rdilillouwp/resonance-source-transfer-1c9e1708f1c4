@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { PatentNoticeFooter } from "@/components/patent-notice";
 import { NarrationSidebar } from "@/components/shared/narration-sidebar";
 import type { NarrationEntry, PublicResponse } from "@shared/canonical-types";
+import type { ArtifactDocument } from "@shared/artifact-contract";
 import { PublicResponseCard } from "@/components/PublicResponseCard";
 
 export default function VerifyPage() {
@@ -26,6 +27,7 @@ export default function VerifyPage() {
   // Task #775: typed PublicResponse from the verified session (server-side
   // gated by PUBLIC_RESPONSE_V2; absent ⇒ legacy verify card stays sole UI).
   const [publicResponse, setPublicResponse] = useState<PublicResponse | null>(null);
+  const [artifactDocument, setArtifactDocument] = useState<ArtifactDocument | null>(null);
 
   const runVerification = async (proofData: { chain: any; rootHash: string; steps: any[]; proofVersion?: number }, meta?: { runId?: string; protocolVersion?: string }) => {
     const verifyRes = await fetch("/v1/verify", {
@@ -58,6 +60,7 @@ export default function VerifyPage() {
     setProofMeta(null);
     setNarration([]);
     setPublicResponse(null);
+    setArtifactDocument(null);
     setWithheldEnvelope(null);
 
     const rawId = sessionId.trim();
@@ -114,6 +117,7 @@ export default function VerifyPage() {
         if (prRes.ok) {
           const body = await prRes.json();
           if (body?.publicResponse) setPublicResponse(body.publicResponse as PublicResponse);
+          if (body?.artifactDocument) setArtifactDocument(body.artifactDocument as ArtifactDocument);
         }
       } catch { /* feature-flagged, optional */ }
 
@@ -394,7 +398,7 @@ export default function VerifyPage() {
 
         {verifyState === "valid" && publicResponse && (
           <div className="mb-6" data-testid="section-verify-public-response">
-            <PublicResponseCard response={publicResponse} />
+            <PublicResponseCard response={publicResponse} artifactDocument={artifactDocument} />
           </div>
         )}
 

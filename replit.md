@@ -97,6 +97,33 @@ The application implements a two-tier role system (User and Admin) and comprises
     - **Reward System**: Grants bonus uses on invite codes.
     - **Live Input Telemetry Aggregation**: Admin Insights → "Live Input" tab aggregates `live_input_telemetry` rows in `audit_logs`.
 
+## Artifact Quality Contract (Task #960)
+
+The public-facing result of every completed run is rendered from a typed
+`ArtifactDocument` (see `shared/artifact-contract.ts`). Six fixed sections in
+this exact order: Executive Verdict → Confidence & Trust → Core Answer →
+Decision/Action Guidance → Supporting Proof → Export. The document is built
+deterministically from run state by `server/lib/artifact-quality/build-artifact.ts`
+and validated by a fail-closed gate that downgrades CERTIFIED to ADVISORY (or
+WITHHELD) rather than fabricate. A deterministic adversary pass attaches a
+strongest counter-argument and rebuttal to Supporting Proof; if the attack
+lands, the run cannot publish as CERTIFIED. Decision Strength
+(STRONG/MODERATE/WEAK/INSUFFICIENT) is independent of publication state and
+is computed from confidence + missing inputs + contradictions + adversary
+outcome. Falsifiability statements are persisted with discrete condition,
+timeframe, and conclusion-id fields.
+
+UI is rendered by `client/src/components/artifact/ArtifactView.tsx`.
+Local PDF + plain-text exports come from `server/lib/artifact-quality/export-pdf.ts`
+and `export-text.ts` and mirror the on-screen sections exactly.
+
+Local verification:
+
+    npx tsx scripts/artifact-quality-verify.ts
+
+Runs the artifact-quality test suite and writes inspectable PDF/text/json
+fixtures into `test-output/artifact-quality/`.
+
 ## Master Coherence Contract (Task #933)
 
 System-wide single chokepoint for the publication outcome. Every finalized

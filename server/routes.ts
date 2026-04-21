@@ -9666,14 +9666,74 @@ Rules:
       // in `assessment-orchestrator.ts`, which is the single source of
       // truth exercised by the E2E validation suites.
       const { buildPublicResponseForSession } = await import("./lib/runtime/output/public-response-for-session");
-      const publicResponse = await buildPublicResponseForSession(sessionId);
+      const { buildArtifactDocumentForSession } = await import("./lib/runtime/output/artifact-for-session");
+      const [publicResponse, artifactDocument] = await Promise.all([
+        buildPublicResponseForSession(sessionId),
+        buildArtifactDocumentForSession(sessionId),
+      ]);
       if (!publicResponse) {
         return res.status(503).json({ message: "PublicResponse unavailable" });
       }
-      return res.json({ publicResponse });
+      return res.json({ publicResponse, artifactDocument });
     } catch (err) {
       logApiError(req, err, "public-response");
       return res.status(500).json({ message: "Failed to assemble public response" });
+    }
+  });
+
+  // Task #960 — live artifact exports. Both endpoints reuse the same
+  // deterministic builder + gate that powers the on-screen artifact, so
+  // the downloaded file is byte-identical to what the user sees.
+  async function loadArtifactForExport(req: any, res: any): Promise<{ document: any; sessionId: number } | null> {
+    const isAdmin = await checkAdminToken(req);
+    if (!isAdmin) {
+      if (!(await requireSessionToken(req, res))) return null;
+    }
+    const sessionId = Number(req.params.id);
+    if (isNaN(sessionId)) { res.status(404).json({ message: "Session not found" }); return null; }
+    const session = await storage.getSession(sessionId);
+    if (!session) { res.status(404).json({ message: "Session not found" }); return null; }
+    if (!isAdmin) {
+      const token = getSessionToken(req) as string;
+      const userSession = await storage.getUserSessionByToken(token);
+      const owns =
+        (session.userSessionId && userSession?.id === session.userSessionId)
+        || (session.inviteCodeId && userSession?.inviteCodeId === session.inviteCodeId);
+      if (!owns) { res.status(404).json({ message: "Session not found" }); return null; }
+    }
+    const { buildArtifactDocumentForSession } = await import("./lib/runtime/output/artifact-for-session");
+    const document = await buildArtifactDocumentForSession(sessionId);
+    if (!document) { res.status(503).json({ message: "Artifact unavailable" }); return null; }
+    return { document, sessionId };
+  }
+
+  app.get("/api/sessions/:id/artifact.txt", async (req, res) => {
+    try {
+      const loaded = await loadArtifactForExport(req, res);
+      if (!loaded) return;
+      const { renderArtifactAsText } = await import("./lib/artifact-quality/export-text");
+      const body = renderArtifactAsText(loaded.document);
+      res.setHeader("Content-Type", "text/plain; charset=utf-8");
+      res.setHeader("Content-Disposition", `attachment; filename="resonance-run-${loaded.sessionId}.txt"`);
+      return res.send(body);
+    } catch (err) {
+      logApiError(req, err, "artifact-export-text");
+      return res.status(500).json({ message: "Failed to export artifact text" });
+    }
+  });
+
+  app.get("/api/sessions/:id/artifact.pdf", async (req, res) => {
+    try {
+      const loaded = await loadArtifactForExport(req, res);
+      if (!loaded) return;
+      const { renderArtifactAsPdf } = await import("./lib/artifact-quality/export-pdf");
+      const buf = await renderArtifactAsPdf(loaded.document);
+      res.setHeader("Content-Type", "application/pdf");
+      res.setHeader("Content-Disposition", `attachment; filename="resonance-run-${loaded.sessionId}.pdf"`);
+      return res.send(buf);
+    } catch (err) {
+      logApiError(req, err, "artifact-export-pdf");
+      return res.status(500).json({ message: "Failed to export artifact pdf" });
     }
   });
 
