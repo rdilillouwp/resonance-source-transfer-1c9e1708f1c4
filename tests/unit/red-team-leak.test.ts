@@ -98,13 +98,34 @@ describe("red-team leak surface (Task #888)", () => {
   });
 
   it("RunOutcomeCard rendered DOM contains no forbidden tokens after a poisoned payload", () => {
-    const html = renderToStaticMarkup(
-      React.createElement(RunOutcomeCard, {
-        status: poisonedStatus,
-        userInput: `User prompt with ${POISONED_STRING}`,
-        sessionId: 9999,
-      }),
-    );
+    let html: string;
+    try {
+      html = renderToStaticMarkup(
+        React.createElement(RunOutcomeCard, {
+          status: poisonedStatus,
+          userInput: `User prompt with ${POISONED_STRING}`,
+          sessionId: 9999,
+        }),
+      );
+    } catch (err) {
+      throw new Error(
+        `RunOutcomeCard render crashed — security leak coverage lost. ` +
+          `Original error: ${err instanceof Error ? err.stack ?? err.message : String(err)}`,
+      );
+    }
+    // Guard against silent coverage loss: if the component renders to an
+    // empty string or omits its stable card marker, the forbidden-token
+    // scan below would trivially pass without actually inspecting the
+    // card DOM. Fail loudly in that case.
+    expect(
+      typeof html === "string" && html.length > 0,
+      "RunOutcomeCard rendered to an empty string — render produced no DOM to scan",
+    ).toBe(true);
+    expect(
+      html.includes("run-outcome-card-"),
+      "RunOutcomeCard rendered DOM is missing the stable 'run-outcome-card-' test id marker — " +
+        "the forbidden-token scan would be vacuous",
+    ).toBe(true);
     for (const token of FORBIDDEN_TOKENS) {
       // "Certificate" is allowed only inside the Incident Receipt footer
       // string. The receipt footer is not part of the card DOM, so the
