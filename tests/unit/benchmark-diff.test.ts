@@ -40,6 +40,11 @@ function makeRecord(over: Partial<PerRunRecord> = {}): PerRunRecord {
       },
       validator_outcomes: [{ phase_id: "phase_1", passed: true }],
       delivery_tier: "standard",
+      terminal_assessment: {
+        delivery_tier: "CERTIFIED",
+        usable_answer_exists: true,
+        certification_passed: true,
+      },
       publication_outcome: "CERTIFIED",
       confidence_band: "high",
       core_risk_present: true,

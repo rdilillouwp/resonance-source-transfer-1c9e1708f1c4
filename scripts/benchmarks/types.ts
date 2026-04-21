@@ -7,7 +7,7 @@
 // and silent shape changes break the contract.
 // ═══════════════════════════════════════════════════════════════════════════
 
-export const REPORT_SCHEMA_VERSION = "1.0.0";
+export const REPORT_SCHEMA_VERSION = "1.1.0";
 
 export type ComplexityTier = "light" | "medium" | "heavy";
 export type FixtureMode = "Analyze" | "Express";
@@ -59,6 +59,18 @@ export interface CanonicalFinalReport {
   };
   validator_outcomes: Array<{ phase_id: string; passed: boolean }>;
   delivery_tier: string | null;
+  /**
+   * Task #924 — canonical three-tier delivery assessment recorded at
+   * capture time. Mirrors the per-run `terminal_assessment` field; kept on
+   * the canonical report so the diff tool can compare structural tier
+   * outcomes without reaching into the per-run envelope. `null` on legacy
+   * captures from before schema_version 1.1.0.
+   */
+  terminal_assessment: {
+    delivery_tier: "CERTIFIED" | "PROVISIONAL" | "FAILED";
+    usable_answer_exists: boolean;
+    certification_passed: boolean;
+  } | null;
   publication_outcome: "CERTIFIED" | "PROVISIONAL" | "FAILED" | "WITHHELD" | "UNKNOWN";
   confidence_band: "high" | "medium" | "low" | "unknown";
   core_risk_present: boolean;

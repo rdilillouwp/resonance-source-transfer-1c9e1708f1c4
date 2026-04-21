@@ -296,6 +296,13 @@ export interface IStorage {
   updateSessionRuntimeLayers(sessionId: number, layers: any): Promise<void>;
   updateSessionObjectiveScores(sessionId: number, scores: any): Promise<void>;
   updateSessionFinalizationStatus(sessionId: number, finalStatus: string, outputStatus: string, failureReason: string | null): Promise<void>;
+  /**
+   * Task #924 — persist the canonical TerminalAssessment on a session row.
+   * Best-effort: callers must not block request flow on this; the /status
+   * and /view endpoints fall back to on-the-fly derivation when the column
+   * is NULL.
+   */
+  updateSessionTerminalAssessment(sessionId: number, assessment: import("@shared/delivery-tier").TerminalAssessment): Promise<void>;
   countRecentWithheldSessionsByInviteCode(inviteCodeId: number, cutoff: Date): Promise<number>;
   getAdesMonitorData(days?: number): Promise<{
     repeatAlerts: Array<{ id: number; sessionId: number | null; inviteCodeId: number; withholdCount: number; windowMinutes: number; createdAt: string }>;
@@ -2542,6 +2549,18 @@ export class DatabaseStorage implements IStorage {
         updatedAt: new Date(),
         ...(shouldSetStatus ? { status: finalStatus } : {}),
       })
+      .where(eq(sessions.id, sessionId));
+  }
+
+  async updateSessionTerminalAssessment(
+    sessionId: number,
+    assessment: import("@shared/delivery-tier").TerminalAssessment,
+  ): Promise<void> {
+    // Task #924 — persist the canonical assessment so /status and /view
+    // can read it directly. updatedAt intentionally NOT bumped: this is a
+    // derived-cache write, not a content change.
+    await db.update(sessions)
+      .set({ terminalAssessment: assessment })
       .where(eq(sessions.id, sessionId));
   }
 

@@ -115,6 +115,12 @@ export const sessions = pgTable("sessions", {
   // Task #650: Terminal Truth Contract — immutable persisted snapshot (jsonb for binary storage + operators)
   terminalTruthSnapshot: jsonb("terminal_truth_snapshot"),
   snapshotStatus: text("snapshot_status"),
+  // Task #924: persisted canonical TerminalAssessment for completed sessions.
+  // Computed once at completion time (or by the one-time backfill migration)
+  // and read by /status and /view so the hot endpoints do not re-derive on
+  // every request. NULL on legacy rows that pre-date the backfill OR on
+  // non-completed sessions; consumers fall back to on-the-fly assessment.
+  terminalAssessment: jsonb("terminal_assessment").$type<import("./delivery-tier").TerminalAssessment>(),
   // Task #681: Clarification pause — question text and deadline for awaiting_clarification status
   clarificationQuestion: text("clarification_question"),
   clarificationDeadline: timestamp("clarification_deadline"),

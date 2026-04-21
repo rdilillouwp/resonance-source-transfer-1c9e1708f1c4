@@ -123,7 +123,8 @@ import { registerAuthRoutes, getAuthenticatedAccount, requireAdminAccount, check
 import { serializeBundleForPublic, serializeSessionViewForPublic, serializeSessionStatusForPublic, serializeObjectiveScoresForPublic, serializeReportForPublic, serializeProofPayloadForPublic, serializeComparativeAnalysisForPublic, serializeAiSummaryForPublic } from "./lib/admin-access-control/public-serializers";
 import { detectMultipleQuestions, MULTI_QUESTION_REJECTION_MESSAGE } from "./lib/system-boundary";
 import { computeReportState, computeReportStateSnapshotFirst, extractReportStateFromSnapshot, deriveAnswerQuality, deriveVerdictLabel, deriveReportSummary, deriveCertificationDepth, normalizeOutputStatus, normalizeOutputStatusSnapshotFirst } from "./lib/runtime/report-state";
-import { assessDeliveryTier } from "../shared/delivery-tier";
+import { assessDeliveryTier, type TerminalAssessment } from "../shared/delivery-tier";
+import { isCompletedForAssessment } from "./lib/runtime/terminal-assessment-helpers";
 import { featureFlags as runtimeFeatureFlags } from "./lib/runtime/feature-flags";
 import { hasRequiredPhaseDegradation, getRequiredFallenBackLayers, summarizeDegradationsForUser } from "./lib/runtime/phase-degradation-tracker";
 
@@ -15738,8 +15739,15 @@ Be specific about content differences, not process details. Do not mention inter
         // kill switch is OFF — clients fall back to legacy heuristic.
         terminalAssessment: runtimeFeatureFlags.deliveryTiersV1
           ? (() => {
+              // Task #924: prefer the persisted assessment when present so
+              // the hot endpoint avoids re-derivation on every poll. Fall
+              // back to on-the-fly computation for legacy rows that pre-date
+              // the backfill OR for in-flight runs that have not yet been
+              // persisted, then write through best-effort.
+              const stored = session.terminalAssessment as TerminalAssessment | null;
+              if (stored) return stored;
               const ai = session.adaptiveIntelligence as Record<string, unknown> | null;
-              return assessDeliveryTier({
+              const computed = assessDeliveryTier({
                 resolvedOutputStatus: derivedOutputStatus,
                 finalPublicAnswerSource: resolvedFinalPublicAnswerSource,
                 finalPublicAnswer: protocolOutput,
@@ -15753,6 +15761,12 @@ Be specific about content differences, not process details. Do not mention inter
                 synthesizedOutput: session.synthesizedOutput || null,
                 standardOutput: session.standardOutput || null,
               });
+              if (isCompletedForAssessment(status)) {
+                void storage
+                  .updateSessionTerminalAssessment(session.id, computed)
+                  .catch((e) => console.warn(`[terminalAssessment] persist failed for session ${session.id}:`, e));
+              }
+              return computed;
             })()
           : null,
         proof: truthRuleProof,
@@ -16565,25 +16579,36 @@ Be specific about content differences, not process details. Do not mention inter
         // PDFs all read the same tier. null when DELIVERY_TIERS_V1 kill
         // switch is OFF — clients fall back to legacy heuristic.
         terminalAssessment: runtimeFeatureFlags.deliveryTiersV1
-          ? assessDeliveryTier({
-              resolvedOutputStatus: resolvedFinalPublicAnswerSource === "withhold_message"
-                ? "withheld"
-                : (normalizeOutputStatusSnapshotFirst(viewTerminalSnapshot, session.outputStatus, viewSessionSnapshotStatus)
-                  || (normalizedStatus === "completed" && (protocolOutput || compressedStandardOutput) ? "delivered" : null)),
-              finalPublicAnswerSource: resolvedFinalPublicAnswerSource,
-              finalPublicAnswer: protocolOutput,
-              finalPublicAnswerClass: resolvedFinalPublicAnswerSource === "withhold_message"
-                ? "withhold_message" : "user_final_answer",
-              certificationStatus: viewReportState.certificationStatus,
-              terminalClass: (aiData.terminalClass as string | null) ?? null,
-              isHardWithheld: !!(aiData.isHardWithheld as boolean | null)
-                || aiData.terminalClass === "FAILED_PHASE_GATE"
-                || aiData.terminalClass === "FAILED_INTEGRITY_GATE",
-              withholdReasonCode: (aiData.withholdReasonCode as string | null) ?? null,
-              withholdReasonDetail: (aiData.withholdReasonDetail as string | null) ?? null,
-              synthesizedOutput: session.synthesizedOutput || null,
-              standardOutput: session.standardOutput || null,
-            })
+          ? (() => {
+              // Task #924: prefer the persisted assessment when present.
+              const stored = session.terminalAssessment as TerminalAssessment | null;
+              if (stored) return stored;
+              const computed = assessDeliveryTier({
+                resolvedOutputStatus: resolvedFinalPublicAnswerSource === "withhold_message"
+                  ? "withheld"
+                  : (normalizeOutputStatusSnapshotFirst(viewTerminalSnapshot, session.outputStatus, viewSessionSnapshotStatus)
+                    || (normalizedStatus === "completed" && (protocolOutput || compressedStandardOutput) ? "delivered" : null)),
+                finalPublicAnswerSource: resolvedFinalPublicAnswerSource,
+                finalPublicAnswer: protocolOutput,
+                finalPublicAnswerClass: resolvedFinalPublicAnswerSource === "withhold_message"
+                  ? "withhold_message" : "user_final_answer",
+                certificationStatus: viewReportState.certificationStatus,
+                terminalClass: (aiData.terminalClass as string | null) ?? null,
+                isHardWithheld: !!(aiData.isHardWithheld as boolean | null)
+                  || aiData.terminalClass === "FAILED_PHASE_GATE"
+                  || aiData.terminalClass === "FAILED_INTEGRITY_GATE",
+                withholdReasonCode: (aiData.withholdReasonCode as string | null) ?? null,
+                withholdReasonDetail: (aiData.withholdReasonDetail as string | null) ?? null,
+                synthesizedOutput: session.synthesizedOutput || null,
+                standardOutput: session.standardOutput || null,
+              });
+              if (isCompletedForAssessment(normalizedStatus)) {
+                void storage
+                  .updateSessionTerminalAssessment(session.id, computed)
+                  .catch((e) => console.warn(`[terminalAssessment] persist failed for session ${session.id}:`, e));
+              }
+              return computed;
+            })()
           : null,
         phaseCompletionRatio: (aiData.phaseCompletionRatio as number | null) ?? null,
         passedPhaseCount: (aiData.passedPhaseCount as number | null) ?? null,

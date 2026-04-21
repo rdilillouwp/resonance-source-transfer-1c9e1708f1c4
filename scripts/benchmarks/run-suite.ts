@@ -137,6 +137,7 @@ function emptyCanonicalReport(): CanonicalFinalReport {
     },
     validator_outcomes: [],
     delivery_tier: null,
+    terminal_assessment: null,
     publication_outcome: "UNKNOWN",
     confidence_band: "unknown",
     core_risk_present: false,
@@ -319,6 +320,10 @@ async function runFixtureLive(
     synthesizedOutput: bundleRes.body?.synthesizedOutput ?? bundleRes.body?.output ?? "",
     finalStatus: bundleRes.body?.finalStatus ?? bundleRes.body?.status ?? lastStatus,
     deliveryTier: bundleRes.body?.deliveryTier ?? null,
+    // Task #924 — canonical TerminalAssessment surfaced from /status. Used
+    // by buildCanonicalReportFromSession to record the new three-tier label
+    // alongside the legacy free-form delivery_tier string.
+    terminalAssessment: bundleRes.body?.terminalAssessment ?? null,
     objectiveScores: bundleRes.body?.objectiveScores ?? null,
   };
 
@@ -379,10 +384,24 @@ function buildCanonicalReportFromSession(session: any, phaseExecs: any[]): Canon
   else if (/med/.test(confRaw)) confidence_band = "medium";
   else if (/low/.test(confRaw)) confidence_band = "low";
 
+  // Task #924: capture the canonical TerminalAssessment alongside the
+  // legacy free-form delivery_tier string. Recorded as null when the
+  // DELIVERY_TIERS_V1 kill switch was OFF on the captured run so the diff
+  // tool can distinguish "tier not yet emitted" from "tier flipped".
+  const ta = session?.terminalAssessment ?? null;
+  const terminal_assessment = ta && typeof ta === "object" && typeof ta.delivery_tier === "string"
+    ? {
+        delivery_tier: ta.delivery_tier as "CERTIFIED" | "PROVISIONAL" | "FAILED",
+        usable_answer_exists: !!ta.usable_answer_exists,
+        certification_passed: !!ta.certification_passed,
+      }
+    : null;
+
   return {
     required_fields_present,
     validator_outcomes,
     delivery_tier: session?.deliveryTier ?? null,
+    terminal_assessment,
     publication_outcome,
     confidence_band,
     core_risk_present: /risk|caution|tradeoff/i.test(synth),

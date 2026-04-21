@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.0.0",
+  "schema_version": "1.1.0",
   "fixture_id": "light-analyze",
   "route": "focused",
   "complexity_tier": "light",
@@ -26,7 +26,12 @@
     "confidence_band": "unknown",
     "core_risk_present": false,
     "reasoning_present": false,
-    "next_action_present": false
+    "next_action_present": false,
+    "terminal_assessment": {
+      "delivery_tier": "CERTIFIED",
+      "usable_answer_exists": true,
+      "certification_passed": true
+    }
   },
   "kill_switches_active": {},
   "capture_status": "captured"

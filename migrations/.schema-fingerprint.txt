@@ -1003,6 +1003,7 @@ col sessions.standard_output type=text/text null=YES default=
 col sessions.status type=text/text null=NO default=
 col sessions.symbol_stack type=json/json null=YES default=
 col sessions.synthesized_output type=text/text null=YES default=
+col sessions.terminal_assessment type=jsonb/jsonb null=YES default=
 col sessions.terminal_truth_snapshot type=jsonb/jsonb null=YES default=
 col sessions.tone_code type=json/json null=YES default=
 col sessions.updated_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
