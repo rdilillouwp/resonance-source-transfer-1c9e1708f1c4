@@ -30,6 +30,13 @@ import {
   getContinuationTokenBudget,
 } from "./phase-token-budget";
 import { classifyContinuationReason } from "./continuation-reason";
+import { benchKillSwitches } from "./feature-flags";
+import {
+  runValidatorFastPaths,
+  phaseExpectsJson,
+  fastPathToValidationResult,
+  type FastPathResult,
+} from "./validator-fastpath";
 
 const PHASE_CALL_TIMEOUT_MS = 180_000;
 
@@ -441,6 +448,10 @@ export async function executeWithRetry(
 
     let output = "";
     let callError: string | undefined;
+    // Task #909 — captured once the model call (and any continuation loop)
+    // settles, then read by the validator fast-path battery below to
+    // classify provider-side truncation (`length` / `max_tokens`).
+    let finishReasonForValidation: string = "stop";
 
     try {
       // Task #902 — dynamic, per-phase max-token budget. Falls back to the
@@ -557,6 +568,7 @@ export async function executeWithRetry(
           `with finish_reason=${lastFinishReason}; refusing to emit truncated output.`
         );
       }
+      finishReasonForValidation = lastFinishReason;
     } catch (error: unknown) {
       const errorMessage = error instanceof Error ? error.message : String(error);
       if (error instanceof ProtocolLeakageError) {
@@ -726,6 +738,7 @@ export async function executeWithRetry(
               );
             }
 
+            finishReasonForValidation = lastFinishReason;
             break;
           } catch (fallbackError: unknown) {
             const fallbackErrMsg = fallbackError instanceof Error ? fallbackError.message : String(fallbackError);
@@ -889,7 +902,84 @@ export async function executeWithRetry(
         attempt,
       });
     } catch { /* progress event is advisory */ }
-    const validation = validatePhaseOutput(output, phase, ctx.inputContentType ?? "factual", ctx.analysisType, { shielded: true, userInput: ctx.userInput, isAdminTestMode: ctx.isAdminRun === true });
+
+    // ─── Task #909: deterministic format / truncation fast-paths ──────────
+    //
+    // Run a small, finite, deterministic battery of format/truncation
+    // checks. If any fires, synthesize the same shape of validation result
+    // the real validator would produce on the same broken output and SKIP
+    // the expensive full validator suite — the next retry attempt will
+    // re-invoke the validator on the recovered output, so the real
+    // validator stays the final word on acceptance. Fast-paths NEVER mark
+    // output as accepted, override the validator on a recovered output,
+    // change retry counts, or alter publication/withhold behavior.
+    //
+    // kill-switch: BENCH_DISABLE_FAST_PATHS — see benchmarks/CONTRACT.md
+    const fastPathDisabled = benchKillSwitches.fastPathsDisabled;
+    let fastPathResult: FastPathResult = { fired: false, latencyMs: 0 };
+    if (!fastPathDisabled) {
+      fastPathResult = runValidatorFastPaths({
+        output,
+        finishReason: finishReasonForValidation,
+        phaseId: phase.id,
+        // Sourced from phase metadata via `phaseExpectsJson()` (the single
+        // coupling point with phase definitions). Today no protocol phase
+        // opts in, so this resolves to `false` for the entire current
+        // protocol; a future phase opts in by adding `"json_schema"` to its
+        // `validators` array or a `:json` suffix on a required output.
+        expectsJson: phaseExpectsJson(phase),
+      });
+    }
+
+    let validation: ReturnType<typeof validatePhaseOutput>;
+    if (fastPathResult.fired) {
+      // Explicit per-recovery routing. The retry-manager has three existing
+      // recovery paths and each fast-path kind maps to exactly one; the
+      // synthesized ValidationResult message is shaped to match what each
+      // path expects so retry classification, publication, and delivery
+      // tier semantics stay identical to the pre-task baseline.
+      switch (fastPathResult.recovery) {
+        case "continuation":
+          // hard_truncation / incomplete_finish — corrections phrasing
+          // mirrors the in-attempt continuation user-message so the next
+          // repair attempt produces the same continuation behavior.
+          validation = fastPathToValidationResult(fastPathResult, phase.id, phase.order);
+          break;
+        case "repair_retry":
+          // schema_invalid / empty_required — corrections phrasing routes
+          // through buildRepairPrompt verbatim.
+          validation = fastPathToValidationResult(fastPathResult, phase.id, phase.order);
+          break;
+        case "refusal_retry":
+          // provider_refusal — corrections phrasing carries the literal
+          // word "refusal" so classifyCorrectionsAsExternalConstraint
+          // picks it up via the existing refusal classification path.
+          validation = fastPathToValidationResult(fastPathResult, phase.id, phase.order);
+          break;
+      }
+    } else {
+      validation = validatePhaseOutput(output, phase, ctx.inputContentType ?? "factual", ctx.analysisType, { shielded: true, userInput: ctx.userInput, isAdminTestMode: ctx.isAdminRun === true });
+    }
+
+    // Per-attempt fast-path instrumentation — fire-and-forget; the
+    // emitted shape is the canonical Task #909 surface that downstream
+    // benchmark aggregation reads.
+    logSessionEvent(ctx.sessionId, "validator_fastpath", {
+      phaseId: phase.id,
+      attempt,
+      fastpath_fired: fastPathResult.fired,
+      fastpath_kind: fastPathResult.fired ? fastPathResult.kind : null,
+      fastpath_recovery: fastPathResult.fired ? fastPathResult.recovery : null,
+      fastpath_latency_ms: fastPathResult.latencyMs,
+      validator_skipped_reason: fastPathResult.fired
+        ? `fastpath-${fastPathResult.kind}`
+        : "",
+      saved_validator_work_estimate_ms: fastPathResult.fired
+        ? fastPathResult.savedValidatorWorkEstimateMs
+        : 0,
+      kill_switch_active: fastPathDisabled,
+    }).catch(() => { /* advisory */ });
+
     lastValidation = validation;
 
     const frdrRule = validation.rules.find(r => r.ruleId === "frdr_section_validator");

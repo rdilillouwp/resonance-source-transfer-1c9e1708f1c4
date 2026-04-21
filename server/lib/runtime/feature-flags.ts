@@ -158,9 +158,18 @@ export const benchKillSwitches = {
   get coalescingDisabled(): boolean {
     return flag("BENCH_DISABLE_COALESCING", false);
   },
-  /** Disables atomic / arithmetic fast paths. */
+  /**
+   * Task #909 — disables the deterministic validator format/truncation
+   * fast-paths (see `validator-fastpath.ts`). When set, every phase output
+   * goes straight to the full validator. Non-cached so the harness and
+   * operators can flip it without a redeploy. Honors both the canonical
+   * bench env (`BENCH_DISABLE_FAST_PATHS`) and the operator alias
+   * `VALIDATOR_FASTPATHS_DISABLED`.
+   */
   get fastPathsDisabled(): boolean {
-    return flag("BENCH_DISABLE_FAST_PATHS", false);
+    if (readBoolEnv("BENCH_DISABLE_FAST_PATHS", false)) return true;
+    if (readBoolEnv("VALIDATOR_FASTPATHS_DISABLED", false)) return true;
+    return false;
   },
   /** Disables prompt packing. */
   get packingDisabled(): boolean {

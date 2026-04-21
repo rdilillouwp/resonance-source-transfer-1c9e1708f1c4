@@ -117,9 +117,15 @@ describe("benchmark kill-switch wiring contract", () => {
     // server/lib/runtime/inter-phase-packer.ts) so it has been removed
     // from the pending set. The remaining entries stay until their
     // optimizations land.
-    const PENDING: ReadonlyArray<{ env: string; getter: string }> = [
-      { env: "BENCH_DISABLE_FAST_PATHS", getter: "fastPathsDisabled" },
-    ];
+    // Task #909 — BENCH_DISABLE_FAST_PATHS is now wired (see
+    // server/lib/runtime/retry-manager.ts and
+    // server/lib/runtime/validator-fastpath.ts) so it has been removed
+    // from the pending set.
+    const PENDING: ReadonlyArray<{ env: string; getter: string }> = [];
+
+    it("(no pending kill switches — every contract flag is wired)", () => {
+      expect(PENDING).toEqual([]);
+    });
 
     function walk(dir: string, acc: string[] = []): string[] {
       for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -248,6 +254,15 @@ describe("benchmark kill-switch wiring contract", () => {
       );
       expect(runSuite).toContain("BENCH_DISABLE_DYNAMIC_TOKENS");
       expect(runSuite).toContain("BENCH_DISABLE_PER_PHASE_COGNITIVE");
+    });
+
+    it("CONTRACT.md documents the Task #909 fast-path wiring", () => {
+      const contract = fs.readFileSync(
+        path.join(process.cwd(), "benchmarks/CONTRACT.md"),
+        "utf8",
+      );
+      expect(contract).toContain("BENCH_DISABLE_FAST_PATHS");
+      expect(contract).toMatch(/Task #909/);
     });
 
     it("CONTRACT.md documents the new kill switches", () => {

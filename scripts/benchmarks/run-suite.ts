@@ -26,7 +26,8 @@
 //   BENCH_DISABLE_PARALLEL=1     disables cognitive parallelism
 //   BENCH_DISABLE_CACHING=1      disables result caching
 //   BENCH_DISABLE_COALESCING=1   disables phase coalescing
-//   BENCH_DISABLE_FAST_PATHS=1   disables atomic / arithmetic fast paths
+//   BENCH_DISABLE_FAST_PATHS=1   disables the deterministic validator
+//                                format/truncation fast-paths (Task #909)
 //   BENCH_DISABLE_PACKING=1      disables prompt packing
 //   BENCH_DISABLE_DYNAMIC_TOKENS=1
 //                                reverts to flat 25 000 main / 16 000
