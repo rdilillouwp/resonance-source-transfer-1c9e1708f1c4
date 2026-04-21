@@ -469,10 +469,27 @@ export function selectFinalAnswerBySourceHierarchy(params: {
   fallbackSynthesisArtifact: TaggedArtifact | null;
   withheldArtifact: TaggedArtifact | null;
   diagnosticArtifacts: TaggedArtifact[];
+  /**
+   * Optional route family. When provided, the route-family-aware
+   * deliverability rule is used instead of the bare class check, so
+   * `user_partial_answer` artifacts that the upstream route-family delivery
+   * gate has already approved survive into hierarchy selection. Without
+   * this, partial artifacts would be silently dropped here.
+   */
+  routeFamily?: import("./route-families").RouteFamilyId | null;
 }): FinalAnswerSourceHierarchyResult {
   const auditLog: string[] = [];
   const rejectedSources: string[] = [];
   let overwritePrevented = false;
+  const isDeliverableHere = (a: TaggedArtifact): boolean => {
+    if (isDeliverableArtifact(a)) return true;
+    if (params.routeFamily) {
+      const { isDeliverableForRouteFamily } = require("./route-families") as
+        typeof import("./route-families");
+      return isDeliverableForRouteFamily(a.artifactClass, params.routeFamily);
+    }
+    return false;
+  };
 
   if (params.diagnosticArtifacts.length > 0) {
     for (const d of params.diagnosticArtifacts) {
@@ -482,7 +499,7 @@ export function selectFinalAnswerBySourceHierarchy(params: {
     auditLog.push(`final_output_overwrite_prevented: ${params.diagnosticArtifacts.length} diagnostic/non-deliverable artifacts rejected`);
   }
 
-  if (params.validatedSynthesisArtifact && isDeliverableArtifact(params.validatedSynthesisArtifact)) {
+  if (params.validatedSynthesisArtifact && isDeliverableHere(params.validatedSynthesisArtifact)) {
     const leakCheck = checkAdesDiagnosticLeak(params.validatedSynthesisArtifact.content);
     if (!leakCheck.hasLeak) {
       auditLog.push("Selected: validated_synthesis_artifact");

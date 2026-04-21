@@ -4745,12 +4745,22 @@ export async function registerRoutes(
       const publicVerdict = isInternalTerminalState(internalTerminalState)
         ? translateToPublic(internalTerminalState)
         : null;
+      // Read publicationState from the canonical adaptiveIntelligence record
+      // (the source persistCanonicalTerminalState writes), not the legacy
+      // top-level session column. The two can disagree during a resolver-
+      // forced-withhold incident; the canonical field is the trust source.
+      const canonicalPublicationState = (ai.publicationState as string | null | undefined) ?? null;
       res.json({
         sessionId,
         systemVersion: SYSTEM_VERSION,
         internalTerminalState: internalTerminalState ?? null,
         publicVerdict,
-        publicationState: session.publicationState ?? null,
+        publicationState: canonicalPublicationState,
+        publicationStateLegacy: session.publicationState ?? null,
+        terminalStateLocked: ai.terminalStateLocked === true,
+        hardlockJustification: ai.hardlockJustification ?? null,
+        governanceContractViolation: ai.governanceContractViolation ?? null,
+        governanceContractStampedAt: ai.governanceContractStampedAt ?? null,
         publicationReasonCode: session.publicationReasonCode ?? null,
         finalStatus: session.finalStatus ?? null,
         outputStatus: session.outputStatus ?? null,

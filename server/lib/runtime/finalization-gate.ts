@@ -62,8 +62,43 @@ async function persistCanonicalTerminalState(
     const existingPublic = (existingAi.publicationState as string | null | undefined) ?? null;
     const existingLocked = existingAi.terminalStateLocked === true;
     if (existingLocked) {
-      // Idempotent same-state call: silently allow.
+      // Even on locked sessions we MUST revalidate the incoming tuple
+      // against the locked canonical state. If a downstream caller has
+      // mutated finalStatus/outputStatus after the lock such that the
+      // tuple is no longer consistent (e.g., legacy fields drifted), we
+      // emit a `governance_contract_late_inconsistency` audit log so the
+      // drift is observable. The lock itself still holds — we never
+      // mutate canonical state here — but observers see the divergence.
       if (derivedTerminal && existingTerminal === derivedTerminal) {
+        const lockedValidation = validateRunStateConsistency(
+          {
+            internalTerminalState: existingTerminal,
+            status,
+            finalStatus,
+            outputStatus,
+            publicationState: existingPublic,
+          },
+          { strict: true },
+        );
+        if (!lockedValidation.valid) {
+          console.warn(
+            `[GOVERNANCE-CONTRACT] Session ${sessionId}: late tuple inconsistency on locked session — ${lockedValidation.violations.join(" | ")}`,
+          );
+          try {
+            await storage.createAuditLog({
+              sessionId,
+              action: "governance_contract_late_inconsistency",
+              details: {
+                lockedTerminalState: existingTerminal,
+                lockedPublicationState: existingPublic,
+                attemptedFinalStatus: finalStatus,
+                attemptedOutputStatus: outputStatus,
+                attemptedSessionStatus: status ?? null,
+                violations: lockedValidation.violations,
+              },
+            });
+          } catch { /* non-fatal */ }
+        }
         return { terminalState: existingTerminal, publicationState: existingPublic };
       }
       // Any other write attempt against a locked session is refused.
@@ -597,6 +632,7 @@ export async function computeFinalizationGate(sessionId: number): Promise<Finali
         fallbackSynthesisArtifact: null,
         withheldArtifact,
         diagnosticArtifacts: [],
+        routeFamily: _routeFamilyForGate,
       });
       const deliveryGateFailReason = `Artifact delivery gate rejected all candidates — class-gate or ADES leak blocked delivery (${deliveryGateResult.rejectedArtifacts.map(r => r.reason).slice(0, 2).join("; ")})`;
 
@@ -664,6 +700,7 @@ export async function computeFinalizationGate(sessionId: number): Promise<Finali
         fallbackSynthesisArtifact: null,
         withheldArtifact: null,
         diagnosticArtifacts: [],
+        routeFamily: _routeFamilyForGate,
       });
 
       // Persist selected artifact as canonical output regardless of which candidate was selected.
