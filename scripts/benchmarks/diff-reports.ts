@@ -125,6 +125,22 @@ function compareCanonical(
     });
   }
 
+  // Terminal assessment delivery tier (Task #924 canonical three-tier label) must match exactly.
+  // Catches silent CERTIFIED ↔ PROVISIONAL ↔ FAILED flips that would not surface via the
+  // legacy free-form `delivery_tier` string.
+  const baseTerminalTier = base.terminal_assessment?.delivery_tier ?? null;
+  const candTerminalTier = cand.terminal_assessment?.delivery_tier ?? null;
+  if (baseTerminalTier !== candTerminalTier) {
+    diffs.push({
+      fixture_id: fixtureId,
+      severity: "strict",
+      field: "terminal_assessment.delivery_tier",
+      baseline: baseTerminalTier,
+      candidate: candTerminalTier,
+      message: `terminal_assessment.delivery_tier flipped`,
+    });
+  }
+
   // Delivery tier must match exactly.
   if (base.delivery_tier !== cand.delivery_tier) {
     diffs.push({

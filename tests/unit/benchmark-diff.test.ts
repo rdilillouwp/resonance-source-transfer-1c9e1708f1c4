@@ -120,6 +120,24 @@ describe("benchmark diff tool", () => {
     expect(r.code).toBe(1);
   });
 
+  it("exits 1 when terminal_assessment.delivery_tier flips (Task #924 canonical three-tier label)", () => {
+    const a = tmp(); const b = tmp();
+    writeBundle(a, [makeRecord()]);
+    writeBundle(b, [makeRecord({
+      canonical_final_report: {
+        ...makeRecord().canonical_final_report,
+        terminal_assessment: {
+          delivery_tier: "PROVISIONAL",
+          usable_answer_exists: true,
+          certification_passed: false,
+        },
+      },
+    })]);
+    const r = runDiff(a, b);
+    expect(r.code).toBe(1);
+    expect(r.stdout + r.stderr).toMatch(/terminal_assessment\.delivery_tier/);
+  });
+
   it("exits 2 when baseline contains scaffold records", () => {
     const a = tmp(); const b = tmp();
     writeBundle(a, [makeRecord({ capture_status: "scaffold_pending_regeneration", capture_error: "test" })]);
