@@ -356,6 +356,17 @@ export interface PublicStatus {
   certificationStatusLabel?: string | null;
   certificationStatusDetail?: string | null;
   certificationPendingChecks?: string[] | null;
+  // Task #911: canonical three-tier delivery assessment. Present when the
+  // DELIVERY_TIERS_V1 server kill switch is on. Single source of truth for
+  // the delivery banner shown on every completed-run surface.
+  terminalAssessment?: {
+    usable_answer_exists: boolean;
+    certification_passed: boolean;
+    answer_critical_failures: string[];
+    non_answer_critical_failures: string[];
+    blocking_failures: string[];
+    delivery_tier: "CERTIFIED" | "PROVISIONAL" | "FAILED";
+  } | null;
   // Task #672: Hard withhold enforcement
   terminalClass?: string | null;
   isHardWithheld?: boolean | null;

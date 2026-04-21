@@ -92,6 +92,8 @@ const SESSION_VIEW_ALLOWED_KEYS = new Set([
   "verificationId",
   "isPublic",
   "publicShowPrompt",
+  // Task #911: canonical three-tier delivery assessment (CERTIFIED/PROVISIONAL/FAILED)
+  "terminalAssessment",
   // Task #834: required-sections gap signal (advisory, non-blocking)
   "partialOutput",
   // Task #888: canonical public-facing fields driven by the structural
@@ -205,6 +207,8 @@ const SESSION_STATUS_ALLOWED_KEYS = new Set([
   "scenarios",
   "nextSteps",
   "runId",
+  // Task #911: canonical three-tier delivery assessment (CERTIFIED/PROVISIONAL/FAILED)
+  "terminalAssessment",
   "verificationId",
 ]);
 

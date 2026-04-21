@@ -37,6 +37,11 @@ import {
   emitSynthesisTrace,
   type CanonicalSynthesisOutput,
 } from "./synthesis-normalization";
+import {
+  assessDeliveryTier,
+  hasUsableAnswerText,
+  type TerminalAssessment,
+} from "../../../shared/delivery-tier";
 
 // ── Inline canonical shell validator (mirrors phase-controller parseCanonicalShell) ─────────────
 // Kept inline to avoid circular dependency: phase-controller imports this module,
@@ -143,6 +148,10 @@ export interface FinalAnswerResolverResult {
   terminalClass?: string | null;
   withholdReasonCode?: string | null;
   withholdReasonDetail?: string | null;
+  /** Task #911 — canonical three-tier delivery assessment. Populated only
+   *  when featureFlags.deliveryTiersV1 is ON; null otherwise so consumers
+   *  can detect the flag-off fallback path explicitly. */
+  terminalAssessment?: TerminalAssessment | null;
 }
 
 // Internal diagnostic string patterns — Session #86 failure class.
@@ -437,7 +446,7 @@ export function resolveFinalPublicAnswer(
         withholdReasonDetail: hardGateState.reasonDetail,
       });
       const withholdArtifact = buildWithholdArtifact();
-      return {
+      const hardWithheldResult: FinalAnswerResolverResult = {
         finalPublicAnswer: PLAIN_LANGUAGE_WITHHOLD_MESSAGE,
         finalPublicAnswerSource: "withhold_message",
         finalPublicAnswerClass: "withhold_message",
@@ -451,6 +460,7 @@ export function resolveFinalPublicAnswer(
         withholdReasonCode: hardGateState.reasonCode,
         withholdReasonDetail: hardGateState.reasonDetail,
       };
+      return attachTerminalAssessment(hardWithheldResult, { synthesizedOutput, standardOutput });
     }
   }
 
@@ -476,7 +486,7 @@ export function resolveFinalPublicAnswer(
       isLegacyContext,
     });
     const artifact = tagArtifact(text, "user_final_answer", source);
-    return {
+    const delivered: FinalAnswerResolverResult = {
       finalPublicAnswer: text,
       finalPublicAnswerSource: source,
       finalPublicAnswerClass: "user_final_answer",
@@ -487,6 +497,7 @@ export function resolveFinalPublicAnswer(
       candidatesEvaluated,
       candidatesRejected,
     };
+    return attachTerminalAssessment(delivered, { synthesizedOutput, standardOutput });
   }
 
   // Helper: reject a candidate and log it.
@@ -702,8 +713,63 @@ export function resolveFinalPublicAnswer(
       fallback.candidatesEvaluated = candidatesEvaluated;
       fallback.candidatesRejected = candidatesRejected;
       fallback.resolverReasons = [...resolverReasons, ...fallback.resolverReasons];
-      return fallback;
+      return attachTerminalAssessment(fallback, { synthesizedOutput, standardOutput });
     }
+  }
+
+  // ── Task #911: Usable-answer rescue (kill-switch gated) ─────────────────
+  // Before falling through to the canned withhold message, check whether a
+  // substantively usable answer exists in the synthesizedOutput. The resolver
+  // may have rejected it for non-answer-critical reasons (e.g. canonical
+  // shell parse failure on a structurally healthy session, ethics-route
+  // refusal NOT detected but format gates failed, etc.). Surfacing it as
+  // PROVISIONAL — rather than erasing it with the apology canned message —
+  // is the central regression fix this task addresses.
+  //
+  // Hard-withhold gate trips earlier in this function and short-circuits
+  // before we ever reach here, so this rescue NEVER overrides a hard
+  // withhold. It also runs strictly AFTER tryProvisionalFallback so the
+  // certified standardOutput baseline path remains preferred when eligible.
+  //
+  // Ethics routes preserve their refusal contract: rescue refuses to fire
+  // when routeProfile === "decision_ethics_tradeoff" since refusal there is
+  // a contract output, not a non-answer-critical formatting glitch.
+  if (
+    featureFlags.deliveryTiersV1 &&
+    !isEthicsRoute &&
+    typeof synthesizedOutput === "string" &&
+    hasUsableAnswerText(synthesizedOutput) &&
+    !containsNonDeliverableArtifact(synthesizedOutput)
+  ) {
+    const rescueText = synthesizedOutput.trim();
+    _sourceDistribution.provisional_baseline_fallback =
+      (_sourceDistribution.provisional_baseline_fallback ?? 0) + 1;
+    resolverReasons.push(
+      "task_911_usable_answer_rescue: surfaced synthesizedOutput as PROVISIONAL instead of withhold (substantive content present, certification path incomplete)",
+    );
+    emitResolverEvent("FINAL_PUBLIC_ANSWER_RESOLVED", {
+      sessionId,
+      chosenSource: "provisional_baseline_fallback",
+      resolvedOutputStatus: "delivered_provisional",
+      resolverVersion: FINAL_ANSWER_RESOLVER_VERSION,
+      routeProfile,
+      isLegacyContext,
+      reason: "task_911_usable_answer_rescue:synthesizedOutput",
+      rescueLength: rescueText.length,
+    });
+    const artifact = tagArtifact(rescueText, "user_final_answer", "provisional_baseline_fallback");
+    const rescued: FinalAnswerResolverResult = {
+      finalPublicAnswer: rescueText,
+      finalPublicAnswerSource: "provisional_baseline_fallback",
+      finalPublicAnswerClass: "user_final_answer",
+      resolvedOutputStatus: "delivered_provisional",
+      selectedArtifact: artifact,
+      resolverReasons,
+      resolverVersion: FINAL_ANSWER_RESOLVER_VERSION,
+      candidatesEvaluated,
+      candidatesRejected,
+    };
+    return attachTerminalAssessment(rescued, { synthesizedOutput, standardOutput });
   }
 
   // ── Candidate 3: Withhold message ─────────────────────────────────────────
@@ -722,7 +788,7 @@ export function resolveFinalPublicAnswer(
   });
 
   const withholdArtifact = buildWithholdArtifact();
-  return {
+  const withheldResult: FinalAnswerResolverResult = {
     finalPublicAnswer: PLAIN_LANGUAGE_WITHHOLD_MESSAGE,
     finalPublicAnswerSource: "withhold_message",
     finalPublicAnswerClass: "withhold_message",
@@ -733,4 +799,31 @@ export function resolveFinalPublicAnswer(
     candidatesEvaluated,
     candidatesRejected,
   };
+  return attachTerminalAssessment(withheldResult, { synthesizedOutput, standardOutput });
+}
+
+// Task #911 — Kill-switch-gated wrapper that attaches the canonical
+// three-tier delivery assessment to a resolver result. When the flag is
+// off, returns the result unchanged so legacy consumers see no shape change.
+function attachTerminalAssessment(
+  result: FinalAnswerResolverResult,
+  raw: { synthesizedOutput?: string | null; standardOutput?: string | null },
+): FinalAnswerResolverResult {
+  if (!featureFlags.deliveryTiersV1) {
+    return { ...result, terminalAssessment: null };
+  }
+  const assessment = assessDeliveryTier({
+    resolvedOutputStatus: result.resolvedOutputStatus,
+    finalPublicAnswerSource: result.finalPublicAnswerSource,
+    finalPublicAnswer: result.finalPublicAnswer,
+    finalPublicAnswerClass: result.finalPublicAnswerClass,
+    resolverReasons: result.resolverReasons,
+    terminalClass: result.terminalClass ?? null,
+    withholdReasonCode: result.withholdReasonCode ?? null,
+    withholdReasonDetail: result.withholdReasonDetail ?? null,
+    isHardWithheld: result.resolvedOutputStatus === "withheld" && !!result.terminalClass,
+    synthesizedOutput: raw.synthesizedOutput ?? null,
+    standardOutput: raw.standardOutput ?? null,
+  });
+  return { ...result, terminalAssessment: assessment };
 }

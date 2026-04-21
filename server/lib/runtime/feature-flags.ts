@@ -65,6 +65,26 @@ export const featureFlags = {
   get synthesisNormalizationV1(): boolean {
     return readBoolEnv("SYNTHESIS_NORMALIZATION_V1", false);
   },
+  /**
+   * DELIVERY_TIERS_V1 — Task #911 kill switch.
+   *
+   * Gates the canonical three-tier delivery classification (CERTIFIED /
+   * PROVISIONAL / FAILED) and the "preserve usable answer instead of
+   * silent withhold" surfacing path. Default OFF — banner copy must be
+   * signed off by product before this is flipped on.
+   *
+   * Non-cached: re-read from env on every access so operators can flip
+   * the switch at runtime without a process restart, neutralizing a
+   * regression without a redeploy. Mirrors the synthesisNormalizationV1
+   * pattern.
+   *
+   * With the flag OFF, every consumer path (resolver, status response,
+   * client report, banners, exports) falls back to the pre-task
+   * publication behavior — binary deliver-or-withhold.
+   */
+  get deliveryTiersV1(): boolean {
+    return readBoolEnv("DELIVERY_TIERS_V1", false);
+  },
 };
 
 /**

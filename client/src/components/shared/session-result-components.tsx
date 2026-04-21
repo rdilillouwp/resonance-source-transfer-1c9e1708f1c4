@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Shield, Lock, CheckCircle2, AlertTriangle, Info, AlertCircle, ArrowLeftRight, RotateCcw, ChevronDown, ChevronUp } from "lucide-react";
 import type { RunState } from "@/lib/buildFullRunReport";
+import { getDeliveryTierBanner } from "@shared/delivery-tier";
 
 interface PhaseTimelineEntry {
   phaseNumber: number | string;
@@ -192,6 +193,13 @@ interface CertificationSealData {
   reportState?: ReportState | null;
   reportSummary?: string | null;
   runState?: RunState | null;
+  /** Task #911 — when present, banner tier and copy come from this canonical
+   *  assessment instead of the legacy heuristic. */
+  terminalAssessment?: {
+    delivery_tier: "CERTIFIED" | "PROVISIONAL" | "FAILED";
+    usable_answer_exists: boolean;
+    certification_passed: boolean;
+  } | null;
   answerPathComplete?: boolean;
   certificationPathComplete?: boolean;
   // Task #753: degradation propagation — when this run took a fail-open at any
@@ -235,8 +243,10 @@ export function CertificationSeal({
 }) {
   const score = data.integrityScore ?? 0;
 
-  // Prefer explicit runState; fall back to legacy derivation for pre-674 sessions.
-  const runState: RunState = data.runState
+  // Task #911 — canonical assessment is the sole authority when present.
+  // Falls back to the explicit runState prop, then to the pre-674 heuristic.
+  const runState: RunState = data.terminalAssessment?.delivery_tier
+    ?? data.runState
     ?? (() => {
       const rs = data.reportState;
       const isCompleted = data.status === "completed";
@@ -291,17 +301,26 @@ export function CertificationSeal({
     ? "rgba(245,158,11,0.9)"
     : "hsl(var(--destructive))";
 
-  const titleText = isCertified
-    ? "Certified Result"
-    : isProvisional
-    ? "Provisional Result"
-    : "Run Failed";
+  // Task #911 — when the canonical assessment is present, banner title
+  // and subtitle come exclusively from the shared DELIVERY_TIER_BANNERS
+  // table (via getDeliveryTierBanner) so every surface — seal, view page,
+  // PDF, exports — shows identical wording. Falls back to legacy strings
+  // only when the kill switch is off.
+  const usingCanonicalAssessment = !!data.terminalAssessment;
+  const banner = usingCanonicalAssessment ? getDeliveryTierBanner(runState) : null;
+  const titleText = banner
+    ? banner.headline
+    : (isCertified ? "Certified Result"
+      : isProvisional ? "Provisional Result"
+      : "Run Failed");
 
-  const subtitleText = isCertified
-    ? "Full reasoning and validation completed successfully."
-    : isProvisional
-    ? "A usable answer was reached, but full protocol validation did not complete."
-    : "The system did not reach a trustworthy result.";
+  const subtitleText = banner
+    ? banner.explanation
+    : (isCertified
+        ? "Full reasoning and validation completed successfully."
+        : isProvisional
+        ? "A usable answer was reached, but full protocol validation did not complete."
+        : "The system did not reach a trustworthy result.");
 
   const confidenceColor = answerConfidence === "HIGH"
     ? "#22c55e"

@@ -123,6 +123,8 @@ import { registerAuthRoutes, getAuthenticatedAccount, requireAdminAccount, check
 import { serializeBundleForPublic, serializeSessionViewForPublic, serializeSessionStatusForPublic, serializeObjectiveScoresForPublic, serializeReportForPublic, serializeProofPayloadForPublic, serializeComparativeAnalysisForPublic, serializeAiSummaryForPublic } from "./lib/admin-access-control/public-serializers";
 import { detectMultipleQuestions, MULTI_QUESTION_REJECTION_MESSAGE } from "./lib/system-boundary";
 import { computeReportState, computeReportStateSnapshotFirst, extractReportStateFromSnapshot, deriveAnswerQuality, deriveVerdictLabel, deriveReportSummary, deriveCertificationDepth, normalizeOutputStatus, normalizeOutputStatusSnapshotFirst } from "./lib/runtime/report-state";
+import { assessDeliveryTier } from "../shared/delivery-tier";
+import { featureFlags as runtimeFeatureFlags } from "./lib/runtime/feature-flags";
 import { hasRequiredPhaseDegradation, getRequiredFallenBackLayers, summarizeDegradationsForUser } from "./lib/runtime/phase-degradation-tracker";
 
 import type { Request, Response } from "express";
@@ -15711,6 +15713,30 @@ Be specific about content differences, not process details. Do not mention inter
         })(),
         finalPublicAnswerSource: resolvedFinalPublicAnswerSource,
         finalPublicAnswerResolverVersion: resolvedFinalPublicAnswerResolverVersion,
+        // Task #911 — canonical three-tier delivery assessment. Computed
+        // once at serialization time from the same signals every other
+        // surface uses, so result view, exports, PDFs, session detail, and
+        // diff panels all read the same tier. null when DELIVERY_TIERS_V1
+        // kill switch is OFF — clients fall back to legacy heuristic.
+        terminalAssessment: runtimeFeatureFlags.deliveryTiersV1
+          ? (() => {
+              const ai = session.adaptiveIntelligence as Record<string, unknown> | null;
+              return assessDeliveryTier({
+                resolvedOutputStatus: derivedOutputStatus,
+                finalPublicAnswerSource: resolvedFinalPublicAnswerSource,
+                finalPublicAnswer: protocolOutput,
+                finalPublicAnswerClass: resolvedFinalPublicAnswerSource === "withhold_message"
+                  ? "withhold_message" : "user_final_answer",
+                certificationStatus: statusReportState.certificationStatus,
+                terminalClass: (ai?.terminalClass as string | null) ?? null,
+                isHardWithheld: isHardWithheldForStatusGuard,
+                withholdReasonCode: (ai?.withholdReasonCode as string | null) ?? null,
+                withholdReasonDetail: (ai?.withholdReasonDetail as string | null) ?? null,
+                synthesizedOutput: session.synthesizedOutput || null,
+                standardOutput: session.standardOutput || null,
+              });
+            })()
+          : null,
         proof: truthRuleProof,
         estimatedCostUsd: (status === "completed" || status === "hardlocked" || status === "hardlocked_reviewable" || status === "knowledge_gap") ? estimatedCostUsd : null,
         estimatedWaterMl: (status === "completed" || status === "hardlocked" || status === "hardlocked_reviewable" || status === "knowledge_gap") ? estimatedWaterMl : null,
@@ -16516,6 +16542,31 @@ Be specific about content differences, not process details. Do not mention inter
         })(),
         withholdReasonCode: (aiData.withholdReasonCode as string | null) ?? null,
         withholdReasonDetail: (aiData.withholdReasonDetail as string | null) ?? null,
+        // Task #911: canonical three-tier delivery assessment for the /view
+        // endpoint. Mirrors the /status payload so detail page, exports, and
+        // PDFs all read the same tier. null when DELIVERY_TIERS_V1 kill
+        // switch is OFF — clients fall back to legacy heuristic.
+        terminalAssessment: runtimeFeatureFlags.deliveryTiersV1
+          ? assessDeliveryTier({
+              resolvedOutputStatus: resolvedFinalPublicAnswerSource === "withhold_message"
+                ? "withheld"
+                : (normalizeOutputStatusSnapshotFirst(viewTerminalSnapshot, session.outputStatus, viewSessionSnapshotStatus)
+                  || (normalizedStatus === "completed" && (protocolOutput || compressedStandardOutput) ? "delivered" : null)),
+              finalPublicAnswerSource: resolvedFinalPublicAnswerSource,
+              finalPublicAnswer: protocolOutput,
+              finalPublicAnswerClass: resolvedFinalPublicAnswerSource === "withhold_message"
+                ? "withhold_message" : "user_final_answer",
+              certificationStatus: viewReportState.certificationStatus,
+              terminalClass: (aiData.terminalClass as string | null) ?? null,
+              isHardWithheld: !!(aiData.isHardWithheld as boolean | null)
+                || aiData.terminalClass === "FAILED_PHASE_GATE"
+                || aiData.terminalClass === "FAILED_INTEGRITY_GATE",
+              withholdReasonCode: (aiData.withholdReasonCode as string | null) ?? null,
+              withholdReasonDetail: (aiData.withholdReasonDetail as string | null) ?? null,
+              synthesizedOutput: session.synthesizedOutput || null,
+              standardOutput: session.standardOutput || null,
+            })
+          : null,
         phaseCompletionRatio: (aiData.phaseCompletionRatio as number | null) ?? null,
         passedPhaseCount: (aiData.passedPhaseCount as number | null) ?? null,
         totalRoutePhases: (aiData.totalRoutePhases as number | null) ?? null,

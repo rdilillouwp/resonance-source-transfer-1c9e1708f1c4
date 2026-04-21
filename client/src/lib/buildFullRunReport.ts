@@ -2,6 +2,7 @@ import type { PublicStatus, RunState as EngineRunState, PhaseTimelineEntry } fro
 import { toAsciiSafe } from "./export-utils";
 import { adaptLegacyRunToSections } from "./normalize-sections";
 import { isAnswerCriticalPhase } from "@/components/resonance/wheelConfig";
+import { type TerminalAssessment, type DeliveryTier, getDeliveryTierBanner } from "@shared/delivery-tier";
 
 /** Task #674: canonical run result state type. */
 export type RunState = "CERTIFIED" | "PROVISIONAL" | "FAILED";
@@ -69,6 +70,10 @@ export function deriveRunStateLabel(params: {
     runStatus?: string;
     answerQuality?: string;
   } | null;
+  /** Task #911 — when present, this canonical assessment is the SOLE
+   *  authority for the displayed tier. Heuristic derivation below is
+   *  preserved only for the kill-switch-off fallback path. */
+  terminalAssessment?: TerminalAssessment | null;
 }): RunState {
   const {
     integrityScore,
@@ -77,11 +82,19 @@ export function deriveRunStateLabel(params: {
     answerPathComplete,
     certificationPathComplete,
     reportState,
+    terminalAssessment,
     // engineRunState is accepted for API compatibility but delivery now requires explicit status
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
     engineRunState: _engineRunState,
   } = params;
   const score = integrityScore ?? 0;
+
+  // Task #911 — when the canonical assessment is present (kill switch on),
+  // it is the SOLE authority. Heuristic logic below is reachable only when
+  // the server omitted the assessment (kill switch off / legacy session).
+  if (terminalAssessment) {
+    return terminalAssessment.delivery_tier;
+  }
 
   const rs = reportState;
   if (rs?.runStatus === "failed") return "FAILED";
@@ -227,6 +240,13 @@ export interface FullRunReport {
   runtimeVersion: string;
   durationMs: number | null;
   runState: RunState;
+  /** Task #911 — canonical three-tier delivery assessment. Single source
+   *  of truth for the displayed banner across every export surface. null
+   *  when the server kill switch is off (legacy heuristic in use). */
+  terminalAssessment: TerminalAssessment | null;
+  /** Task #911 — proposed banner copy for the displayed delivery tier.
+   *  Subject to product sign-off before flipping the kill switch on. */
+  deliveryTier: DeliveryTier;
   answerPathComplete: boolean;
   certificationPathComplete: boolean;
   sessionMetadata: {
@@ -391,6 +411,8 @@ export function buildFullRunReport(params: {
     answerPathComplete,
     certificationPathComplete,
     engineRunState: runState,
+    reportState: status?.reportState ?? null,
+    terminalAssessment: status?.terminalAssessment ?? null,
   });
 
   // ── Comparison ─────────────────────────────────────────────────────────────
@@ -536,6 +558,8 @@ export function buildFullRunReport(params: {
     runtimeVersion: proof?.protocolVersion ?? "v1",
     durationMs,
     runState: runStateLabel,
+    terminalAssessment: status?.terminalAssessment ?? null,
+    deliveryTier: runStateLabel,
     answerPathComplete,
     certificationPathComplete,
     sessionMetadata: {
@@ -617,6 +641,22 @@ export function buildTxtFromReport(report: FullRunReport): string {
   if (report.sessionMetadata.qualityGatePassed !== null) lines.push(`Quality Gate:      ${report.sessionMetadata.qualityGatePassed ? "PASS" : "FAIL"}`);
   if (report.sessionMetadata.outputStatus) lines.push(`Output Status:     ${report.sessionMetadata.outputStatus.toUpperCase()}`);
   lines.push("");
+
+  // ── Delivery Tier (Task #911) ───────────────────────────────────────────────
+  // Canonical three-tier classification: CERTIFIED / PROVISIONAL / FAILED.
+  // Sourced from the same TerminalAssessment that drives the seal and PDF so
+  // every export surface displays identical tier + banner copy.
+  if (report.terminalAssessment) {
+    const banner = getDeliveryTierBanner(report.terminalAssessment.delivery_tier);
+    lines.push("=== DELIVERY TIER ===");
+    lines.push("");
+    lines.push(`Tier:    ${report.terminalAssessment.delivery_tier}`);
+    lines.push(`Status:  ${banner.headline}`);
+    lines.push(`Detail:  ${banner.explanation}`);
+    lines.push(`Usable Answer:        ${report.terminalAssessment.usable_answer_exists ? "Yes" : "No"}`);
+    lines.push(`Certification Passed: ${report.terminalAssessment.certification_passed ? "Yes" : "No"}`);
+    lines.push("");
+  }
 
   // ── Certification Status (Task #747) ───────────────────────────────────────
   // Plain-language certification depth: "Fully certified" vs "Preliminary — …"

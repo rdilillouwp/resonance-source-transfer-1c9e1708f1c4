@@ -2,6 +2,7 @@ import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 import type { FullRunReport, FullRunReportScorecardFactor, ObjectiveScoreResult, VerdictClass } from "./buildFullRunReport";
 import { adaptLegacyRunToSections, type NormalizedSection, type CanonicalSectionKey } from "./normalize-sections";
+import { getDeliveryTierBanner } from "@shared/delivery-tier";
 
 // ── Dark theme palette (matches exportScorecardPdf.ts) ───────────────────────
 const C = {
@@ -439,6 +440,55 @@ export function exportFullRunPdf(report: FullRunReport): void {
   }
 
   y += Math.ceil(metaCells.length / 4) * (cellH + 2) + 5;
+
+  // ── Delivery Tier Banner (Task #911) ────────────────────────────────────────
+  // Three-tier classification: CERTIFIED / PROVISIONAL / FAILED. Driven by the
+  // canonical TerminalAssessment when present (server kill switch on); otherwise
+  // falls back to the heuristic runState already on the report. Renders BEFORE
+  // the certification banner so users see the headline delivery state first.
+  // Banner copy is read from the shared DELIVERY_TIER_BANNERS table when the
+  // canonical assessment is present, so seal/view/PDF/exports all match.
+  {
+    const tier = report.deliveryTier ?? report.runState;
+    const hasCanonical = !!report.terminalAssessment;
+    const tierAccent: [number, number, number] =
+      tier === "CERTIFIED" ? C.CYAN
+      : tier === "PROVISIONAL" ? C.YELLOW
+      : C.RED;
+    const sharedBanner = hasCanonical ? getDeliveryTierBanner(tier) : null;
+    const tierTitle = sharedBanner
+      ? sharedBanner.headline
+      : (tier === "CERTIFIED" ? "Certified Result"
+        : tier === "PROVISIONAL" ? "Provisional Result"
+        : "Run Failed");
+    const tierSubtitle = sharedBanner
+      ? sharedBanner.explanation
+      : (tier === "CERTIFIED"
+          ? "Full reasoning and validation completed successfully."
+          : tier === "PROVISIONAL"
+          ? "A usable answer was reached, but full protocol validation did not complete."
+          : "The system did not reach a trustworthy result.");
+
+    const subLines = doc.splitTextToSize(tierSubtitle, CONTENT_W - 8);
+    const bannerH = 8 + subLines.length * 4.2 + 4;
+    y = checkPageBreak(doc, y, bannerH + 6);
+    setFill(doc, C.PANEL_ALT);
+    setDraw(doc, tierAccent);
+    doc.setLineWidth(0.4);
+    doc.roundedRect(MARGIN, y, CONTENT_W, bannerH, 1.5, 1.5, "FD");
+
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(9);
+    setTextColor(doc, tierAccent);
+    doc.text(`${tierTitle}  [${tier}]`, MARGIN + 4, y + 6);
+
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(7.5);
+    setTextColor(doc, C.TEXT_MUTED);
+    doc.text(subLines, MARGIN + 4, y + 11);
+
+    y += bannerH + 5;
+  }
 
   // ── Certification Status (Task #747) ────────────────────────────────────────
   // Plain-language certification depth — mirrors the on-screen Attestation Summary

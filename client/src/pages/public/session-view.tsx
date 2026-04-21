@@ -24,6 +24,7 @@ import { DiffPanel } from "@/components/diff-panel";
 import { AdminReportPanel } from "@/components/admin-report-panel";
 import { normalizeHeadingLabel, resolveCanonicalKey, CANONICAL_ORDER } from "@/lib/normalize-sections";
 import { computePathBooleans, deriveRunStateLabel } from "@/lib/buildFullRunReport";
+import type { TerminalAssessment } from "@shared/delivery-tier";
 import { PublicResponseCard } from "@/components/PublicResponseCard";
 import { usePublicResponse } from "@/lib/use-public-response";
 
@@ -126,6 +127,8 @@ interface PublicSessionViewData {
     releaseStatus: "released" | "advisory_only" | "withheld";
   } | null;
   reportSummary?: string | null;
+  // Task #911: canonical three-tier delivery assessment from server.
+  terminalAssessment?: TerminalAssessment | null;
   // Task #746: plain-language certification depth
   certificationDepth?: "full" | "preliminary" | "none" | null;
   certificationStatusLabel?: string | null;
@@ -1648,6 +1651,9 @@ function PlainAIOutput({ text, testId }: { text: string; testId: string }) {
 function CompactHeader({ data }: { data: PublicSessionViewData }) {
   // Task #674: compute canonical three-state run result label from phase trace + report fields.
   const { answerPathComplete, certificationPathComplete } = computePathBooleans(data.phaseTimeline ?? []);
+  // Task #911 — terminalAssessment (when present) is the canonical authority
+  // for the displayed tier; passed to both the derivation helper and the seal.
+  const canonicalAssessment = data.terminalAssessment ?? null;
   const runStateLabel = deriveRunStateLabel({
     integrityScore: data.integrityScore ?? null,
     qualityGatePassed: data.trustSignals?.qualityGatePassed ?? null,
@@ -1656,6 +1662,7 @@ function CompactHeader({ data }: { data: PublicSessionViewData }) {
     certificationPathComplete,
     engineRunState: data.status as "completed" | "hardlocked",
     reportState: data.reportState ?? null,
+    terminalAssessment: canonicalAssessment,
   });
   const sealData = {
     ...data,
@@ -1670,6 +1677,7 @@ function CompactHeader({ data }: { data: PublicSessionViewData }) {
     reportState: data.reportState,
     reportSummary: data.reportSummary,
     runState: runStateLabel,
+    terminalAssessment: canonicalAssessment,
     // Task #753: trust degradation surfaced in the seal (read straight from
     // the public status payload — the API serializes these fields).
     trustClass: (data as unknown as Record<string, unknown>).trustClass as "certified" | "degraded" | null | undefined,
@@ -2689,6 +2697,8 @@ export default function SessionView() {
     certificationPathComplete: svCertPath,
     engineRunState: effectiveData.status as "completed" | "hardlocked",
     reportState: effectiveData.reportState ?? null,
+    // Task #911 — canonical assessment is sole authority when present.
+    terminalAssessment: effectiveData.terminalAssessment ?? null,
   });
 
   return (
