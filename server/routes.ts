@@ -8794,6 +8794,31 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
       const isDelivered = deliveryState === "delivered" || deliveryState === "post_processing"
         || deliveryState === "complete" || deliveryState === "complete_with_warnings";
 
+      // Task #905: piggyback the structured progress event stream + timing
+      // milestones onto the existing 3s status poll. The `since` query param
+      // lets the client request only events after a given monotonicMs cursor
+      // so the payload stays bounded across long sessions.
+      let progressEvents: unknown[] = [];
+      let progressTimings: unknown = null;
+      let progressTerminal = false;
+      let draftSynthesis: unknown = null;
+      try {
+        const { progressStream } = await import("./lib/runtime/progress-stream");
+        const { getDraftSynthesisState } = await import("./lib/runtime/synthesis-warm-start");
+        const sinceRaw = req.query.since;
+        const since = typeof sinceRaw === "string" ? Number(sinceRaw) : undefined;
+        const sinceSafe = Number.isFinite(since) ? (since as number) : undefined;
+        progressEvents = progressStream.getEvents(sessionId, sinceSafe);
+        progressTimings = progressStream.getTimings(sessionId);
+        progressTerminal = progressStream.isTerminal(sessionId);
+        // Draft synthesis is *preview only*. The route surfaces it under a
+        // distinct `draftSynthesis` field so the frontend cannot accidentally
+        // bind it to the canonical final-answer field.
+        draftSynthesis = getDraftSynthesisState(sessionId);
+      } catch (streamErr) {
+        console.warn(`[PUBLIC] progress stream attach failed for session ${sessionId}:`, streamErr);
+      }
+
       res.json({
         sessionId,
         loopActive: activeSequentialLoops.has(sessionId),
@@ -8809,6 +8834,12 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
         isDelivered,
         queue: getConcurrencyStats(),
         ...(certData ? { decisionValidityCertification: certData } : {}),
+        progress: {
+          events: progressEvents,
+          timings: progressTimings,
+          terminalReached: progressTerminal,
+        },
+        draftSynthesis,
       });
     } catch (err: any) {
       console.error("[PUBLIC] Error fetching auto-run status:", err);

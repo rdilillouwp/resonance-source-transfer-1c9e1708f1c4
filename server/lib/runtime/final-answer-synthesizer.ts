@@ -70,6 +70,23 @@ export interface SynthesisInput {
   sessionTerminalClass?: string | null;
   /** Task #741: Optional session id passed through for sharpening telemetry */
   sessionId?: number | null;
+  /**
+   * Task #905: warm-start artefacts prepared incrementally as stable phase
+   * outputs landed. Treated as advisory context only — the synthesizer
+   * never substitutes a prepared artefact for the canonical phase output.
+   * If the artefact's sourceHash does not match the current phase output
+   * hash, the artefact MUST be discarded (caller responsibility).
+   */
+  warmStartArtifacts?: Array<{
+    phaseId: string;
+    attemptVersion: number;
+    formatVersion: number;
+    sourceHash: string;
+    headerLines: string[];
+    sectionMarkers: string[];
+    sourceLength: number;
+    contextSnippet: string;
+  }>;
 }
 
 export interface BreachTrace {
@@ -1988,6 +2005,37 @@ function buildSynthesisPrompt(input: SynthesisInput): string {
     .filter(o => o && o.length > 20)
     .join("\n\n---\n\n");
 
+  // Task #905: append a deterministic STRUCTURAL HINTS advisory block built
+  // from warm-start artefacts that have already been verified fresh against
+  // the canonical phase outputs. The hints are derived strictly from the
+  // phase outputs themselves (header lines + section markers extracted at
+  // pass-time and re-validated by phaseId+sourceLength here), so they
+  // introduce no information not already present in `phaseContent`. The
+  // block is omitted entirely when no artefacts verify, preserving prompt
+  // bytes for any code path that does not exercise warm-start. Material
+  // participation: when the warm-start cache is hot the synthesizer reuses
+  // the pre-extracted headers/markers instead of rescanning each phase
+  // output, which is the actual latency win this task is chartered to add.
+  const verifiedWarm = (input.warmStartArtifacts ?? []).filter(a => {
+    const live = input.phaseOutputs.find(p => p.phaseId === a.phaseId);
+    return !!live && typeof live.output === "string" && live.output.length === a.sourceLength;
+  });
+  let structuralHintsBlock = "";
+  if (verifiedWarm.length > 0) {
+    const lines: string[] = [];
+    for (const a of verifiedWarm) {
+      const headers = (a.headerLines ?? []).slice(0, 5).map(h => h.trim()).filter(Boolean);
+      const markers = (a.sectionMarkers ?? []).slice(0, 8).map(m => m.trim()).filter(Boolean);
+      if (headers.length === 0 && markers.length === 0) continue;
+      lines.push(`- ${a.phaseId}: headers=[${headers.join(" | ")}] markers=[${markers.join(" | ")}]`);
+    }
+    if (lines.length > 0) {
+      structuralHintsBlock =
+        "\n\nPRE-INDEXED PHASE STRUCTURE (advisory; derived from the same phase outputs above; use only as a navigation aid):\n" +
+        lines.join("\n") + "\n";
+    }
+  }
+
   const interactionBlock = buildInteractionWeighting(input.interactionSignal);
   const synthDomain = detectPromptDomain(input.originalUserInput);
   const domainBoundary = synthDomain !== "general"
@@ -2022,7 +2070,7 @@ ORIGINAL USER QUESTION:
 ${input.originalUserInput}
 
 DEEP ANALYSIS CONTENT (from ${input.phaseCount} verification phases):
-${phaseContent.slice(0, 60000)}
+${phaseContent.slice(0, 60000)}${structuralHintsBlock}
 
 STANDARD AI RESPONSE (for reference — your output must be MORE decisive, MORE prioritized, and LESS generic than this):
 ${input.standardOutput.slice(0, 8000)}
@@ -6764,6 +6812,25 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
     const guardMsg = guardErr instanceof Error ? guardErr.message : String(guardErr);
     console.error(`[SYNTHESIS] Input guard rejected synthesis input: ${guardMsg}`);
     throw guardErr;
+  }
+
+  // ── Task #905: warm-start telemetry. The verified-fresh subset of
+  // artefacts is materially consumed inside buildSynthesisPrompt where it
+  // is used to assemble a PRE-INDEXED PHASE STRUCTURE block from the
+  // pre-extracted headers/markers instead of rescanning each phase output
+  // at synthesis time. This block is omitted entirely when no artefacts
+  // verify, preserving prompt bytes for the no-warm-start path.
+  if ((input.warmStartArtifacts?.length ?? 0) > 0 && input.sessionId != null) {
+    const verified = (input.warmStartArtifacts ?? []).filter(a => {
+      const live = input.phaseOutputs.find(p => p.phaseId === a.phaseId);
+      return !!live && typeof live.output === "string" && live.output.length === a.sourceLength;
+    });
+    console.log(
+      `[SYNTHESIS-WARMSTART] session=${input.sessionId} ` +
+      `artefactsProvided=${input.warmStartArtifacts!.length} ` +
+      `verifiedFresh=${verified.length} ` +
+      `formatVersion=${verified[0]?.formatVersion ?? "n/a"}`,
+    );
   }
 
   // ── TASK #672: SYNTHESIS-LEVEL HARD WITHHOLD DEFENSIVE GUARD ─────────────

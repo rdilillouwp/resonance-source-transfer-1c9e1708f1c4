@@ -1148,5 +1148,27 @@ export async function applyFinalizationGate(sessionId: number): Promise<Finaliza
     },
   });
 
+  // Task #905: emit the authoritative `failed` terminal event for the
+  // structured progress stream when finalization concludes the run is
+  // failed or hardlocked. Successful delivery already emits delivery_ready
+  // or withheld at the delivery boundary in phase-controller; this branch
+  // covers the no-delivery failure paths so the client always reaches a
+  // terminal latch. The terminal latch in progress-stream is sticky, so
+  // late-arriving successful events cannot un-fail a failed terminal.
+  if (result.finalStatus === "failed" || result.finalStatus === "hardlocked") {
+    try {
+      const { progressStream } = await import("./progress-stream");
+      progressStream.emit_(sessionId, "failed", {
+        meta: {
+          finalStatus: result.finalStatus,
+          outputStatus: result.outputStatus,
+          failureReason: result.failureReason ?? null,
+        },
+      });
+    } catch (streamErr) {
+      console.warn(`[PROGRESS-STREAM] Failed-terminal emit failed for session ${sessionId}:`, streamErr);
+    }
+  }
+
   return result;
 }

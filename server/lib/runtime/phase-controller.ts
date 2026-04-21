@@ -1677,6 +1677,54 @@ Return ONLY the question text, nothing else.`,
       // Task #856: capture provider receipts emitted by every callSynthesis
       // invocation inside synthesizeFinalAnswer (and any nested helpers).
       let synthProviderReceipts: string[] = [];
+      // Task #905: record true-speed final synthesis wall-clock so the
+      // streaming benchmark can report perceived vs. true speed separately,
+      // emit explicit synthesis_started + final_validation_started events
+      // (decoupled from the audit-action mapper to guarantee they appear
+      // exactly at the authoritative runtime boundary), and consume any
+      // warm-start artefacts whose sourceHash matches the canonical phase
+      // output. Mismatched artefacts are discarded so a stale prep entry
+      // can never influence the final answer substance.
+      let _t905WarmArtifacts: Array<{
+        phaseId: string;
+        attemptVersion: number;
+        formatVersion: number;
+        sourceHash: string;
+        headerLines: string[];
+        sectionMarkers: string[];
+        sourceLength: number;
+        contextSnippet: string;
+      }> = [];
+      try {
+        const { progressStream } = await import("./progress-stream");
+        // Synthesis IS actually starting on the next line; emit only the
+        // synthesis_started boundary here. final_validation_started is
+        // emitted from the validator entrypoint after synthesis returns,
+        // when post-synthesis validation actually begins (see below).
+        progressStream.emit_(sessionId, "synthesis_started", { meta: { stage: "final_synthesis" } });
+        const { getPreparedArtifacts, computeRuntimeVersion } = await import("./synthesis-warm-start");
+        const { createHash } = await import("node:crypto");
+        const all = getPreparedArtifacts(sessionId);
+        const currentRuntimeVersion = computeRuntimeVersion();
+        const liveHashByPhase = new Map<string, string>();
+        const typedOutputs: Array<{ phaseId: string; output: string }> = synthPhaseOutputsWithDiscard;
+        for (const po of typedOutputs) {
+          if (po && typeof po.output === "string") {
+            liveHashByPhase.set(
+              po.phaseId,
+              createHash("sha256").update(po.output).digest("hex"),
+            );
+          }
+        }
+        // Discard any artefact whose runtimeVersion no longer matches the
+        // current process's runtime (model/config swap), in addition to
+        // sourceHash drift. Both checks must pass.
+        _t905WarmArtifacts = all.filter(a =>
+          a.runtimeVersion === currentRuntimeVersion &&
+          liveHashByPhase.get(a.phaseId) === a.sourceHash,
+        );
+      } catch { /* warm-start advisory only */ }
+      const _t905SynthStart = Date.now();
       try {
         const { withSynthesisReceiptCollection } = await import("./final-answer-synthesizer");
         const collected = await withSynthesisReceiptCollection(() => synthesizeFinalAnswer({
@@ -1693,11 +1741,17 @@ Return ONLY the question text, nothing else.`,
           adesRecovery: synthAdesRecovery,
           outputStatus: (synthSession?.outputStatus as string | null) ?? null,
           sessionTerminalClass: (synthCurrentAI.terminalClass as string | null) ?? null,
+          warmStartArtifacts: _t905WarmArtifacts,
         }));
         synthResult = collected.result;
         synthProviderReceipts = collected.providerReceipts;
       } finally {
         clearInterval(synthHeartbeatInterval);
+        // Task #905: emit synthesis duration into progress stream (best-effort).
+        try {
+          const { progressStream } = await import("./progress-stream");
+          progressStream.recordFinalSynthesisDuration(sessionId, Date.now() - _t905SynthStart);
+        } catch { /* non-fatal */ }
       }
 
       _synthSucceeded = true;
@@ -3356,6 +3410,29 @@ Return ONLY the question text, nothing else.`,
     finalPublicAnswerLength: finalPublicAnswer.length,
   });
 
+  // Task #905: emit the authoritative terminal event for the structured
+  // progress stream EXACTLY at the delivery boundary, distinct from the
+  // generic audit-action mirror. "withhold_message" is the only path that
+  // legitimately produces a withheld terminal here; everything else is a
+  // delivery-ready terminal. The terminal latch in progress-stream ensures
+  // the client transitions exactly once.
+  try {
+    const { progressStream } = await import("./progress-stream");
+    const terminalType = finalPublicAnswerSource === "withhold_message"
+      ? "withheld" as const
+      : "delivery_ready" as const;
+    progressStream.emit_(sessionId, terminalType, {
+      meta: { finalPublicAnswerSource, deliveredAt },
+    });
+    // Clear warm-start state once delivery is confirmed — defends against
+    // any stale prep being mistaken for the final answer if the same
+    // session id is somehow reused in long-lived processes.
+    const { clearWarmStart } = await import("./synthesis-warm-start");
+    clearWarmStart(sessionId);
+  } catch (streamErr) {
+    console.warn(`[PROGRESS-STREAM] Terminal emit failed for session ${sessionId}:`, streamErr);
+  }
+
   // ── TASK #521: POST-DELIVERY BACKGROUND PROCESSING ────────────────────────
   // All remaining work runs fire-and-forget after delivery is confirmed.
   // These jobs MUST NOT erase or replace the frozen delivered payload.
@@ -4056,6 +4133,16 @@ async function runTerminalConvergence(
     };
   }
 
+  // Task #905: post-synthesis validation actually starts here. Emit the
+  // structured `final_validation_started` boundary so the client sees
+  // validation begin at the real stage transition (not earlier, when
+  // synthesis was about to be called).
+  try {
+    const { progressStream } = await import("./progress-stream");
+    progressStream.emit_(sessionId, "final_validation_started", {
+      meta: { stage: "decision_completion_truth" },
+    });
+  } catch { /* progress event is advisory */ }
   const completionTruth = validateDecisionCompletionTruth(
     strictResult,
     outputForTruth,

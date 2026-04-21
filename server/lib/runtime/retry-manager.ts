@@ -777,6 +777,17 @@ export async function executeWithRetry(
       }
     }
 
+    // Task #905: emit a structured "validation in progress" signal to the
+    // client before the (potentially expensive) validator suite runs. This
+    // is purely additive — it does not influence validator outcomes, retry
+    // semantics, or phase ordering. Routed through the audit logger so it
+    // is mirrored into the progress stream as `validation_in_progress`.
+    try {
+      logSessionEvent(ctx.sessionId, "validation_started", {
+        phaseId: phase.id,
+        attempt,
+      });
+    } catch { /* progress event is advisory */ }
     const validation = validatePhaseOutput(output, phase, ctx.inputContentType ?? "factual", ctx.analysisType, { shielded: true, userInput: ctx.userInput, isAdminTestMode: ctx.isAdminRun === true });
     lastValidation = validation;
 

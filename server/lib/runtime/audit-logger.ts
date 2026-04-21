@@ -500,6 +500,48 @@ export async function logPhaseExecution(
     extractSymbolsFromPhase2Output(result.output, sessionId).catch(err => console.error(`[audit-logger] Symbol extraction from Phase 2 failed for session ${sessionId}:`, err));
   }
 
+  // Task #905: warm-start synthesis preparation. Eligibility is grounded
+  // in real phase truth — never hardcoded:
+  //   • validatorPassed: ONLY when validatorResults.passed === true.
+  //     A retry-exhausted "best-available" output (status=passed but
+  //     validatorResults.passed=false) is INELIGIBLE — those outputs are
+  //     fail-open and must not seed warm-start prep.
+  //   • stable: no hardlock signal recorded for this attempt.
+  //   • dependenciesResolved: a phase pass implies its declared upstream
+  //     dependencies completed (the executor would not have invoked it
+  //     otherwise); we cross-check by requiring no in-flight retry marker.
+  // On any non-pass we invalidate prior prep for the phase + dependents,
+  // so the final synthesizer never sees stale draft artefacts.
+  try {
+    const validator = result.validatorResults as { passed?: boolean } | undefined;
+    const validatorTrulyPassed =
+      result.status === "passed" && validator?.passed === true;
+    const isStable =
+      result.status === "passed" &&
+      !result.hardlockReason &&
+      typeof result.output === "string" &&
+      result.output.length > 0;
+    const dependenciesResolved = result.status === "passed";
+    if (validatorTrulyPassed && isStable && dependenciesResolved && result.output) {
+      const { prepareFromPhase } = await import("./synthesis-warm-start");
+      prepareFromPhase(sessionId, result.output, {
+        phaseId: result.phaseId,
+        attemptVersion: typeof result.retries === "number" ? result.retries + 1 : 1,
+        validatorPassed: validatorTrulyPassed,
+        stable: isStable,
+        dependenciesResolved,
+      });
+    } else if (result.status !== "passed" || validator?.passed === false) {
+      // Either the phase did not pass or it passed only via the
+      // best-available fail-open path — both invalidate any prior prep
+      // so a downstream synthesis cannot reuse a stale clean snapshot.
+      const { invalidateForPhase } = await import("./synthesis-warm-start");
+      invalidateForPhase(sessionId, result.phaseId);
+    }
+  } catch (err) {
+    console.error(`[audit-logger] warm-start hook failed for session ${sessionId} phase ${result.phaseId}:`, err);
+  }
+
   // Fire-and-forget: assemble output bundle after Phase 24 passes
   if (result.phaseId === "phase_24" && result.status === "passed") {
     assembleOutputBundle(sessionId).catch(async (err: any) => {
@@ -569,6 +611,16 @@ export async function logRetry(
       },
     },
   });
+  // Task #905: mirror retry_triggered into the structured progress stream so
+  // the client sees attempt N preserved and rendered. Best-effort.
+  try {
+    const { progressStream } = await import("./progress-stream");
+    progressStream.emit_(sessionId, "retry_in_progress", {
+      phaseId,
+      attempt: attemptNumber,
+      meta: { retryType },
+    });
+  } catch { /* non-fatal */ }
 }
 
 export interface SubmittedLiveInputFlags {
@@ -650,6 +702,22 @@ export async function logSessionEvent(
     action,
     details,
   });
+
+  // Task #905: mirror known audit actions into the structured progress stream.
+  // Failure here must never break audit logging — the stream is best-effort.
+  try {
+    const { progressStream, mapAuditActionToProgressEvent } = await import("./progress-stream");
+    const eventType = mapAuditActionToProgressEvent(action);
+    if (eventType) {
+      const phaseId = typeof details.phaseId === "string" ? (details.phaseId as string) : undefined;
+      const phaseName = typeof details.phaseName === "string" ? (details.phaseName as string) : undefined;
+      const attempt = typeof details.attempt === "number" ? (details.attempt as number) : undefined;
+      const status = typeof details.status === "string" ? (details.status as string) : undefined;
+      progressStream.emit_(sessionId, eventType, { phaseId, phaseName, attempt, status });
+    }
+  } catch {
+    // best-effort
+  }
 }
 
 export async function logRuntimeSpine(

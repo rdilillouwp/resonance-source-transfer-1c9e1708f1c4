@@ -431,6 +431,34 @@ export default function SessionRunner() {
     executingCount?: number;
     serverStartedAt?: number;
     serverCompletedAt?: number | null;
+    progress?: {
+      events: Array<{
+        eventType: string;
+        timestamp: string;
+        monotonicMs: number;
+        phaseId?: string;
+        phaseName?: string;
+        status?: string;
+        attempt?: number;
+        timingMs?: number;
+      }>;
+      timings: {
+        firstEventMs: number | null;
+        firstPhaseCompleteMs: number | null;
+        firstPartialVisibleMs: number | null;
+        synthesisPrepDurationMs: number;
+        finalSynthesisDurationMs: number | null;
+        totalDurationMs: number | null;
+      } | null;
+      terminalReached: boolean;
+    };
+    draftSynthesis?: {
+      status: "draft";
+      preparedFromPhases: string[];
+      sections: Record<string, unknown>;
+      invalidated: boolean;
+      updatedAt: number;
+    } | null;
   } | null>({
     queryKey: ["/api/public/sessions", sessionId, "auto-run-status"],
     queryFn: async () => {
@@ -443,7 +471,13 @@ export default function SessionRunner() {
     retry: 1,
   });
 
-  const isAutoRunning = autoRunStatus?.loopActive === true;
+  // Task #905: the structured progress stream's terminal latch is sticky
+  // and authoritative for delivered/withheld/failed terminal states. Treat
+  // a reached terminal as "no longer running" even if loopActive polling
+  // hasn't caught up yet, so the UI stops the "generating" affordance the
+  // moment a terminal event lands.
+  const terminalReached = autoRunStatus?.progress?.terminalReached === true;
+  const isAutoRunning = autoRunStatus?.loopActive === true && !terminalReached;
 
   const { data: inviteCodeData } = useQuery<InviteCodeInfo | null>({
     queryKey: [api.admin.invites.list.path, session?.inviteCodeId],
@@ -1404,6 +1438,68 @@ export default function SessionRunner() {
                   </div>
                 )}
               </div>
+            </CardContent>
+          </Card>
+        )}
+
+        {/* Task #905: live progress event feed (real backend events only).
+            Renders the most recent backend events surfaced by the structured
+            progress stream. The draft synthesis card below is hard-labelled
+            "preview only" and never replaces the canonical final answer. */}
+        {isAutoRunning && autoRunStatus?.progress?.events && autoRunStatus.progress.events.length > 0 && (
+          <Card className="glass-panel border-cyan-500/20 mb-4" data-testid="card-progress-stream">
+            <CardContent className="p-4 space-y-2">
+              <div className="flex items-center justify-between">
+                <p className="text-cyan-300/90 font-mono text-xs uppercase tracking-widest" data-testid="text-progress-stream-title">
+                  Live Activity
+                </p>
+                {autoRunStatus.progress.timings?.firstPhaseCompleteMs != null && (
+                  <p className="text-[10px] text-cyan-300/50 font-mono" data-testid="text-progress-first-phase">
+                    First step in {(autoRunStatus.progress.timings.firstPhaseCompleteMs / 1000).toFixed(1)}s
+                  </p>
+                )}
+              </div>
+              <div className="max-h-40 overflow-y-auto space-y-1 pr-1">
+                {autoRunStatus.progress.events.slice(-12).reverse().map((evt, idx) => (
+                  <div
+                    key={`${evt.monotonicMs}-${idx}`}
+                    className="flex items-center gap-2 text-[11px] font-mono text-cyan-100/70"
+                    data-testid={`row-progress-event-${idx}`}
+                  >
+                    <span className="text-cyan-400/60 w-12 shrink-0">
+                      {(evt.monotonicMs / 1000).toFixed(1)}s
+                    </span>
+                    <span className="text-cyan-200/80 shrink-0" data-testid={`text-event-type-${idx}`}>
+                      {evt.eventType}
+                    </span>
+                    {evt.phaseName && (
+                      <span className="text-cyan-100/50 truncate">· {evt.phaseName}</span>
+                    )}
+                    {typeof evt.attempt === "number" && evt.attempt > 1 && (
+                      <span className="text-amber-400/70 shrink-0">attempt {evt.attempt}</span>
+                    )}
+                    {typeof evt.timingMs === "number" && (
+                      <span className="text-cyan-300/40 shrink-0 ml-auto">
+                        {(evt.timingMs / 1000).toFixed(1)}s
+                      </span>
+                    )}
+                  </div>
+                ))}
+              </div>
+              {autoRunStatus.draftSynthesis && autoRunStatus.draftSynthesis.preparedFromPhases.length > 0 && (
+                <div
+                  className="mt-2 p-2 rounded border border-amber-500/30 bg-amber-500/5"
+                  data-testid="card-draft-synthesis-preview"
+                >
+                  <p className="text-amber-300 text-[10px] font-mono uppercase tracking-widest" data-testid="text-draft-preview-label">
+                    Draft synthesis · preview only · not the final answer
+                  </p>
+                  <p className="text-amber-100/70 text-[11px] font-mono mt-1" data-testid="text-draft-preview-count">
+                    Prepared from {autoRunStatus.draftSynthesis.preparedFromPhases.length} stable phase output{autoRunStatus.draftSynthesis.preparedFromPhases.length === 1 ? "" : "s"}
+                    {autoRunStatus.draftSynthesis.invalidated ? " · recomputing after retry" : ""}
+                  </p>
+                </div>
+              )}
             </CardContent>
           </Card>
         )}
