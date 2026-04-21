@@ -638,6 +638,21 @@ async function main(): Promise<void> {
   const aggPath = path.join(args.outputDir, "aggregate.json");
   fs.writeFileSync(aggPath, JSON.stringify(aggregate, null, 2) + "\n");
   console.log(`[bench] wrote ${aggPath} (${aggregate.capture_status})`);
+
+  // Task #949 — concurrent-coalescing stress scenario. Runs a hermetic,
+  // mocked-provider workload that exercises the in-flight coalescer under
+  // realistic multi-session concurrent identical phase calls and asserts
+  // (a) coalesced & kill-switched runs produce the SAME output stream and
+  // (b) the kill-switched run issues strictly MORE upstream calls. Output
+  // is written next to aggregate.json so the bench-capture workflow ships
+  // it as part of the standard bench output.
+  try {
+    const { runAndWriteCoalescingStress } = await import("./coalescing-stress");
+    await runAndWriteCoalescingStress(args.outputDir, { gitSha });
+  } catch (e) {
+    console.error(`[bench] coalescing-stress scenario failed: ${(e as Error).message}`);
+    process.exitCode = 1;
+  }
 }
 
 main().catch((e) => {
