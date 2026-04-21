@@ -1,0 +1,59 @@
+{
+  "fixtures_version": "v1",
+  "description": "Canonical benchmark fixture suite — 3 prompts × 2 modes = 6 runs. Used by every downstream speed/correctness task. Bumping fixtures_version is mandatory if any prompt, route, or complexity_tier changes.",
+  "fixtures": [
+    {
+      "id": "light-analyze",
+      "prompt_file": "light.txt",
+      "route": "focused",
+      "complexity_tier": "light",
+      "mode": "Analyze"
+    },
+    {
+      "id": "light-express",
+      "prompt_file": "light.txt",
+      "route": "focused",
+      "complexity_tier": "light",
+      "mode": "Express"
+    },
+    {
+      "id": "medium-analyze",
+      "prompt_file": "medium.txt",
+      "route": "focused",
+      "complexity_tier": "medium",
+      "mode": "Analyze"
+    },
+    {
+      "id": "medium-express",
+      "prompt_file": "medium.txt",
+      "route": "focused",
+      "complexity_tier": "medium",
+      "mode": "Express"
+    },
+    {
+      "id": "heavy-analyze",
+      "prompt_file": "heavy.txt",
+      "route": "full_protocol",
+      "complexity_tier": "heavy",
+      "mode": "Analyze"
+    },
+    {
+      "id": "heavy-express",
+      "prompt_file": "heavy.txt",
+      "route": "full_protocol",
+      "complexity_tier": "heavy",
+      "mode": "Express"
+    }
+  ],
+  "expected_answer_shape": {
+    "schema_validity": "Final output bundle parses against the canonical synthesis schema (BLOCK_CORE_READ, BLOCK_FULL_ANALYSIS, BLOCK_CONFIDENCE, BLOCK_DEEP_VIEW present and non-empty in canonical-shell deliveries).",
+    "required_synthesis_fields": [
+      "core_read_or_decision",
+      "reasoning_substance",
+      "confidence_band",
+      "publication_outcome"
+    ],
+    "no_exact_text_match": true,
+    "rationale": "Per task #912 — fixtures verify shape, not exact text. Wording is allowed to drift; structural and decision content must not."
+  }
+}

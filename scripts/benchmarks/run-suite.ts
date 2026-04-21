@@ -1,0 +1,447 @@
+#!/usr/bin/env tsx
+// ═══════════════════════════════════════════════════════════════════════════
+// Benchmark harness runner — Task #912.
+//
+// Runs the canonical fixture suite end-to-end against a local server and
+// emits per-run records + an aggregate report into an output directory.
+// Intended to be invoked by hand (baseline capture) and by downstream
+// speed/correctness tasks (regression check).
+//
+// Usage:
+//   tsx scripts/benchmarks/run-suite.ts \
+//     --fixtures benchmarks/fixtures/v1 \
+//     --output benchmarks/baseline \
+//     [--base-url http://localhost:5000] \
+//     [--scaffold]              # write structurally-valid placeholders only
+//     [--invite-code <CODE>]    # invite code for HTTP session creation
+//
+// Environment kill switches (per task §6 — disabled by default; downstream
+// optimization tasks turn these on for A/B verification):
+//   BENCH_DISABLE_PARALLEL=1     disables cognitive parallelism
+//   BENCH_DISABLE_CACHING=1      disables result caching
+//   BENCH_DISABLE_COALESCING=1   disables phase coalescing
+//   BENCH_DISABLE_FAST_PATHS=1   disables atomic / arithmetic fast paths
+//   BENCH_DISABLE_PACKING=1      disables prompt packing
+// The harness records the active kill-switch set on every report so A/B
+// runs are unambiguously labelled.
+// ═══════════════════════════════════════════════════════════════════════════
+
+import { execSync } from "child_process";
+import * as fs from "fs";
+import * as path from "path";
+import {
+  REPORT_SCHEMA_VERSION,
+  type AggregateReport,
+  type CanonicalFinalReport,
+  type ComplexityTier,
+  type FixtureIndex,
+  type FixtureSpec,
+  type PerRunRecord,
+  type PhaseTimingRecord,
+} from "./types";
+
+const KILL_SWITCH_ENV_KEYS = [
+  "BENCH_DISABLE_PARALLEL",
+  "BENCH_DISABLE_CACHING",
+  "BENCH_DISABLE_COALESCING",
+  "BENCH_DISABLE_FAST_PATHS",
+  "BENCH_DISABLE_PACKING",
+] as const;
+
+interface CliArgs {
+  fixturesDir: string;
+  outputDir: string;
+  baseUrl: string;
+  scaffold: boolean;
+  inviteCode?: string;
+}
+
+function parseArgs(argv: string[]): CliArgs {
+  const args: CliArgs = {
+    fixturesDir: "benchmarks/fixtures/v1",
+    outputDir: "benchmarks/baseline",
+    baseUrl: "http://localhost:5000",
+    scaffold: false,
+  };
+  for (let i = 2; i < argv.length; i++) {
+    const a = argv[i];
+    if (a === "--fixtures") args.fixturesDir = argv[++i];
+    else if (a === "--output") args.outputDir = argv[++i];
+    else if (a === "--base-url") args.baseUrl = argv[++i];
+    else if (a === "--scaffold") args.scaffold = true;
+    else if (a === "--invite-code") args.inviteCode = argv[++i];
+    else if (a === "--help" || a === "-h") {
+      console.log("See file header for usage.");
+      process.exit(0);
+    }
+  }
+  return args;
+}
+
+function getGitSha(): string {
+  try {
+    return execSync("git rev-parse HEAD", { encoding: "utf8" }).trim();
+  } catch {
+    return "unknown";
+  }
+}
+
+function readFixtureIndex(dir: string): FixtureIndex {
+  const idxPath = path.join(dir, "index.json");
+  return JSON.parse(fs.readFileSync(idxPath, "utf8")) as FixtureIndex;
+}
+
+function readPromptBody(dir: string, fixture: FixtureSpec): string {
+  return fs.readFileSync(path.join(dir, fixture.prompt_file), "utf8").trim();
+}
+
+function getActiveKillSwitches(): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const k of KILL_SWITCH_ENV_KEYS) {
+    if (process.env[k] && process.env[k] !== "0" && process.env[k] !== "") {
+      out[k] = String(process.env[k]);
+    }
+  }
+  return out;
+}
+
+function emptyCanonicalReport(): CanonicalFinalReport {
+  return {
+    required_fields_present: {
+      core_read_or_decision: false,
+      reasoning_substance: false,
+      confidence_band: false,
+      publication_outcome: false,
+    },
+    validator_outcomes: [],
+    delivery_tier: null,
+    publication_outcome: "UNKNOWN",
+    confidence_band: "unknown",
+    core_risk_present: false,
+    reasoning_present: false,
+    next_action_present: false,
+  };
+}
+
+function emptyPhaseTimings(): PhaseTimingRecord[] {
+  return [];
+}
+
+function buildScaffoldRecord(
+  fixture: FixtureSpec,
+  fixturesVersion: string,
+  gitSha: string,
+  killSwitches: Record<string, string>,
+  reason: string,
+): PerRunRecord {
+  return {
+    schema_version: REPORT_SCHEMA_VERSION,
+    fixture_id: fixture.id,
+    route: fixture.route,
+    complexity_tier: fixture.complexity_tier,
+    mode: fixture.mode,
+    fixtures_version: fixturesVersion,
+    git_sha: gitSha,
+    captured_at_iso: new Date().toISOString(),
+    total_duration_ms: 0,
+    phase_timings: emptyPhaseTimings(),
+    retry_count: 0,
+    timeout_count: 0,
+    continuation_count: 0,
+    delivery_tier: null,
+    canonical_final_report: emptyCanonicalReport(),
+    kill_switches_active: killSwitches,
+    capture_status: "scaffold_pending_regeneration",
+    capture_error: reason,
+  };
+}
+
+interface SessionRunOutcome {
+  total_duration_ms: number;
+  phase_timings: PhaseTimingRecord[];
+  retry_count: number;
+  timeout_count: number;
+  continuation_count: number;
+  delivery_tier: string | null;
+  canonical_final_report: CanonicalFinalReport;
+}
+
+/**
+ * Drive a single fixture end-to-end through the running server and return
+ * the structured outcome. Implementation is HTTP-based and intentionally
+ * narrow — it uses the same admin / invite flows the existing harnesses
+ * use (see scripts/audit/live-batch.ts). Network errors propagate so the
+ * caller can mark the run as scaffold-failed.
+ */
+async function runFixtureLive(
+  args: CliArgs,
+  fixture: FixtureSpec,
+  prompt: string,
+): Promise<SessionRunOutcome> {
+  const inviteCode = args.inviteCode ?? process.env.BENCH_INVITE_CODE;
+  if (!inviteCode) {
+    throw new Error(
+      "Live capture requires an invite code. Pass --invite-code <CODE> or set BENCH_INVITE_CODE.",
+    );
+  }
+
+  const startMs = Date.now();
+
+  const tokenRes = await httpJson(args.baseUrl, "POST", "/api/redeem-invite", {
+    code: inviteCode,
+  });
+  const token: string | undefined = tokenRes.body?.token;
+  if (!token) throw new Error(`Failed to redeem invite code: ${JSON.stringify(tokenRes.body)}`);
+
+  const createRes = await httpJson(
+    args.baseUrl,
+    "POST",
+    "/api/sessions",
+    {
+      input: prompt,
+      analysisType: fixture.mode === "Analyze" ? "analyze" : "express",
+      routeProfile: fixture.route,
+    },
+    { Authorization: `Bearer ${token}` },
+  );
+  const sessionId: number | undefined = createRes.body?.session?.id ?? createRes.body?.id;
+  if (!sessionId) throw new Error(`Failed to create session: ${JSON.stringify(createRes.body)}`);
+
+  // Poll until terminal.
+  const TERMINAL = new Set(["completed", "failed", "hardlocked", "hardlocked_reviewable", "knowledge_gap"]);
+  const POLL_DEADLINE_MS = startMs + 15 * 60 * 1000;
+  let sessionBody: any = null;
+  while (Date.now() < POLL_DEADLINE_MS) {
+    await sleep(2000);
+    const statusRes = await httpJson(args.baseUrl, "GET", `/api/sessions/${sessionId}`, undefined, {
+      Authorization: `Bearer ${token}`,
+    });
+    sessionBody = statusRes.body;
+    const status: string | undefined = sessionBody?.status;
+    if (status && TERMINAL.has(status)) break;
+  }
+  if (!sessionBody) throw new Error(`Session ${sessionId} never returned a body before deadline`);
+
+  const total_duration_ms = Date.now() - startMs;
+  const phaseExecs: any[] = sessionBody?.phaseExecutions ?? [];
+  const phase_timings: PhaseTimingRecord[] = phaseExecs.map((p: any) => ({
+    phase_id: String(p.phaseId ?? "unknown"),
+    cognitive_duration_ms: numOrNull(p.cognitiveDurationMs ?? p.cognitive_duration_ms),
+    llm_duration_ms: numOrNull(p.llmDurationMs ?? p.llm_duration_ms),
+    validation_duration_ms: numOrNull(p.validationDurationMs ?? p.validation_duration_ms),
+    total_phase_duration_ms: numOrNull(p.totalPhaseDurationMs ?? p.total_phase_duration_ms),
+  }));
+
+  const retry_count = phaseExecs.reduce((s, p) => s + (p.retries ?? 0), 0);
+  const timeout_count = (sessionBody?.timeoutCount ?? sessionBody?.timeout_count ?? 0) | 0;
+  const continuation_count = (sessionBody?.continuationCount ?? sessionBody?.continuation_count ?? 0) | 0;
+  const delivery_tier = sessionBody?.deliveryTier ?? sessionBody?.delivery_tier ?? sessionBody?.finalStatus ?? null;
+
+  const canonical_final_report = buildCanonicalReportFromSession(sessionBody, phaseExecs);
+
+  return {
+    total_duration_ms,
+    phase_timings,
+    retry_count,
+    timeout_count,
+    continuation_count,
+    delivery_tier,
+    canonical_final_report,
+  };
+}
+
+function numOrNull(v: unknown): number | null {
+  return typeof v === "number" && Number.isFinite(v) ? v : null;
+}
+
+function buildCanonicalReportFromSession(session: any, phaseExecs: any[]): CanonicalFinalReport {
+  const synth: string = String(session?.synthesizedOutput ?? "");
+  const has = (re: RegExp) => re.test(synth);
+  const required_fields_present = {
+    core_read_or_decision: has(/<!--\s*BLOCK_CORE_READ\s*-->/),
+    reasoning_substance: has(/<!--\s*BLOCK_FULL_ANALYSIS\s*-->/),
+    confidence_band: has(/<!--\s*BLOCK_CONFIDENCE\s*-->/),
+    publication_outcome: typeof session?.finalStatus === "string" && session.finalStatus.length > 0,
+  };
+  const validator_outcomes = phaseExecs.map((p: any) => ({
+    phase_id: String(p.phaseId ?? "unknown"),
+    passed: p.status === "passed" || p.status === "completed",
+  }));
+  const finalStatus = String(session?.finalStatus ?? "").toUpperCase();
+  let publication_outcome: CanonicalFinalReport["publication_outcome"] = "UNKNOWN";
+  if (finalStatus.includes("CERTIFIED")) publication_outcome = "CERTIFIED";
+  else if (finalStatus.includes("PROVISIONAL")) publication_outcome = "PROVISIONAL";
+  else if (finalStatus.includes("FAIL") || finalStatus.includes("HARDLOCK")) publication_outcome = "FAILED";
+  else if (finalStatus.includes("WITHHELD") || finalStatus.includes("KNOWLEDGE_GAP")) publication_outcome = "WITHHELD";
+
+  const confRaw = String(session?.objectiveScores?.confidence ?? session?.confidence_band ?? "").toLowerCase();
+  let confidence_band: CanonicalFinalReport["confidence_band"] = "unknown";
+  if (/high/.test(confRaw)) confidence_band = "high";
+  else if (/med/.test(confRaw)) confidence_band = "medium";
+  else if (/low/.test(confRaw)) confidence_band = "low";
+
+  return {
+    required_fields_present,
+    validator_outcomes,
+    delivery_tier: session?.deliveryTier ?? null,
+    publication_outcome,
+    confidence_band,
+    core_risk_present: /risk|caution|tradeoff/i.test(synth),
+    reasoning_present: synth.length > 200,
+    next_action_present: /next step|recommend|action/i.test(synth),
+  };
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((r) => setTimeout(r, ms));
+}
+
+interface HttpResult {
+  status: number;
+  body: any;
+}
+
+async function httpJson(
+  baseUrl: string,
+  method: string,
+  pathPart: string,
+  body?: any,
+  extraHeaders?: Record<string, string>,
+): Promise<HttpResult> {
+  const url = baseUrl.replace(/\/$/, "") + pathPart;
+  const res = await fetch(url, {
+    method,
+    headers: {
+      "Content-Type": "application/json",
+      Accept: "application/json",
+      ...(extraHeaders ?? {}),
+    },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  let parsed: any;
+  const text = await res.text();
+  try { parsed = JSON.parse(text); } catch { parsed = text; }
+  return { status: res.status, body: parsed };
+}
+
+function buildAggregate(
+  records: PerRunRecord[],
+  fixturesVersion: string,
+  gitSha: string,
+  killSwitches: Record<string, string>,
+): AggregateReport {
+  const tiers: ComplexityTier[] = ["light", "medium", "heavy"];
+  const per_tier = tiers.reduce((acc, tier) => {
+    const subset = records.filter((r) => r.complexity_tier === tier);
+    const durations = subset.map((r) => r.total_duration_ms).sort((a, b) => a - b);
+    const p50 = durations.length ? durations[Math.floor(durations.length / 2)] : 0;
+    const worst = durations.length ? durations[durations.length - 1] : 0;
+    acc[tier] = {
+      total_duration_ms_p50: p50,
+      total_duration_ms_worst: worst,
+      sample_count: subset.length,
+    };
+    return acc;
+  }, {} as AggregateReport["per_tier"]);
+
+  const totals = records.reduce(
+    (acc, r) => {
+      acc.retry_count += r.retry_count;
+      acc.timeout_count += r.timeout_count;
+      acc.continuation_count += r.continuation_count;
+      return acc;
+    },
+    { retry_count: 0, timeout_count: 0, continuation_count: 0 },
+  );
+
+  const per_phase_attribution_ms: Record<string, number> = {};
+  for (const r of records) {
+    for (const p of r.phase_timings) {
+      const v = p.total_phase_duration_ms ?? 0;
+      per_phase_attribution_ms[p.phase_id] = (per_phase_attribution_ms[p.phase_id] ?? 0) + v;
+    }
+  }
+
+  const allCaptured = records.every((r) => r.capture_status === "captured");
+
+  return {
+    schema_version: REPORT_SCHEMA_VERSION,
+    fixtures_version: fixturesVersion,
+    git_sha: gitSha,
+    captured_at_iso: new Date().toISOString(),
+    per_tier,
+    totals,
+    per_phase_attribution_ms,
+    kill_switches_active: killSwitches,
+    capture_status: allCaptured ? "captured" : "scaffold_pending_regeneration",
+  };
+}
+
+async function main(): Promise<void> {
+  const args = parseArgs(process.argv);
+  const idx = readFixtureIndex(args.fixturesDir);
+  const gitSha = getGitSha();
+  const killSwitches = getActiveKillSwitches();
+
+  fs.mkdirSync(args.outputDir, { recursive: true });
+  fs.mkdirSync(path.join(args.outputDir, "runs"), { recursive: true });
+
+  const records: PerRunRecord[] = [];
+
+  for (const fixture of idx.fixtures) {
+    const prompt = readPromptBody(args.fixturesDir, fixture);
+    let record: PerRunRecord;
+
+    if (args.scaffold) {
+      record = buildScaffoldRecord(
+        fixture,
+        idx.fixtures_version,
+        gitSha,
+        killSwitches,
+        "scaffold mode — run without --scaffold against a live server to capture real numbers",
+      );
+    } else {
+      try {
+        const outcome = await runFixtureLive(args, fixture, prompt);
+        record = {
+          schema_version: REPORT_SCHEMA_VERSION,
+          fixture_id: fixture.id,
+          route: fixture.route,
+          complexity_tier: fixture.complexity_tier,
+          mode: fixture.mode,
+          fixtures_version: idx.fixtures_version,
+          git_sha: gitSha,
+          captured_at_iso: new Date().toISOString(),
+          total_duration_ms: outcome.total_duration_ms,
+          phase_timings: outcome.phase_timings,
+          retry_count: outcome.retry_count,
+          timeout_count: outcome.timeout_count,
+          continuation_count: outcome.continuation_count,
+          delivery_tier: outcome.delivery_tier,
+          canonical_final_report: outcome.canonical_final_report,
+          kill_switches_active: killSwitches,
+          capture_status: "captured",
+        };
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        console.error(`[bench] fixture ${fixture.id} failed: ${msg}`);
+        record = buildScaffoldRecord(fixture, idx.fixtures_version, gitSha, killSwitches, msg);
+      }
+    }
+
+    const outPath = path.join(args.outputDir, "runs", `${fixture.id}.json`);
+    fs.writeFileSync(outPath, JSON.stringify(record, null, 2) + "\n");
+    console.log(`[bench] wrote ${outPath} (${record.capture_status})`);
+    records.push(record);
+  }
+
+  const aggregate = buildAggregate(records, idx.fixtures_version, gitSha, killSwitches);
+  const aggPath = path.join(args.outputDir, "aggregate.json");
+  fs.writeFileSync(aggPath, JSON.stringify(aggregate, null, 2) + "\n");
+  console.log(`[bench] wrote ${aggPath} (${aggregate.capture_status})`);
+}
+
+main().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});

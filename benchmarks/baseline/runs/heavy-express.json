@@ -1,0 +1,34 @@
+{
+  "schema_version": "1.0.0",
+  "fixture_id": "heavy-express",
+  "route": "full_protocol",
+  "complexity_tier": "heavy",
+  "mode": "Express",
+  "fixtures_version": "v1",
+  "git_sha": "7d07a740194a6ac8252a3857d9590948559bfefa",
+  "captured_at_iso": "2026-04-21T17:33:45.602Z",
+  "total_duration_ms": 0,
+  "phase_timings": [],
+  "retry_count": 0,
+  "timeout_count": 0,
+  "continuation_count": 0,
+  "delivery_tier": null,
+  "canonical_final_report": {
+    "required_fields_present": {
+      "core_read_or_decision": false,
+      "reasoning_substance": false,
+      "confidence_band": false,
+      "publication_outcome": false
+    },
+    "validator_outcomes": [],
+    "delivery_tier": null,
+    "publication_outcome": "UNKNOWN",
+    "confidence_band": "unknown",
+    "core_risk_present": false,
+    "reasoning_present": false,
+    "next_action_present": false
+  },
+  "kill_switches_active": {},
+  "capture_status": "scaffold_pending_regeneration",
+  "capture_error": "scaffold mode — run without --scaffold against a live server to capture real numbers"
+}

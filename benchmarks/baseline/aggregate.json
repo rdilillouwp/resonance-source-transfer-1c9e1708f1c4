@@ -1,0 +1,31 @@
+{
+  "schema_version": "1.0.0",
+  "fixtures_version": "v1",
+  "git_sha": "7d07a740194a6ac8252a3857d9590948559bfefa",
+  "captured_at_iso": "2026-04-21T17:33:45.602Z",
+  "per_tier": {
+    "light": {
+      "total_duration_ms_p50": 0,
+      "total_duration_ms_worst": 0,
+      "sample_count": 2
+    },
+    "medium": {
+      "total_duration_ms_p50": 0,
+      "total_duration_ms_worst": 0,
+      "sample_count": 2
+    },
+    "heavy": {
+      "total_duration_ms_p50": 0,
+      "total_duration_ms_worst": 0,
+      "sample_count": 2
+    }
+  },
+  "totals": {
+    "retry_count": 0,
+    "timeout_count": 0,
+    "continuation_count": 0
+  },
+  "per_phase_attribution_ms": {},
+  "kill_switches_active": {},
+  "capture_status": "scaffold_pending_regeneration"
+}
