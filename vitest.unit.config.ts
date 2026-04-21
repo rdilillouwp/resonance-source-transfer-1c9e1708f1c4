@@ -1,31 +1,18 @@
-import { defineConfig } from "vitest/config";
-import path from "path";
+import { defineConfig, mergeConfig } from "vitest/config";
+import { sharedVitestConfig, SHARED_EXCLUDES } from "./vitest.shared";
 
 // Unit test config: pure logic, no DB / no network / no filesystem fixtures.
 // Target: full unit suite under 30s. Used as part of the pre-deploy gate.
-export default defineConfig({
-  test: {
-    globals: true,
-    environment: "node",
-    include: ["tests/unit/**/*.test.ts"],
-    exclude: [
-      "**/node_modules/**",
-      // Pre-existing failing test (route wiring incomplete): kept under unit
-      // for code-locality but excluded until task #613 lands.
-      "**/canonical-final-answer.test.ts",
-    ],
-    testTimeout: 10_000,
-    hookTimeout: 10_000,
-    setupFiles: ["tests/setup-unit.ts"],
-    pool: "threads",
-  },
-  esbuild: {
-    jsx: "automatic",
-  },
-  resolve: {
-    alias: {
-      "@shared": path.resolve(__dirname, "shared"),
-      "@": path.resolve(__dirname, "client/src"),
+//
+// Shared settings (esbuild JSX, resolve aliases, setup files, timeouts, pool,
+// env, common excludes) live in `vitest.shared.ts`. Do NOT redeclare them
+// here — that is exactly the drift this file is designed to prevent.
+export default mergeConfig(
+  sharedVitestConfig,
+  defineConfig({
+    test: {
+      include: ["tests/unit/**/*.test.ts"],
+      exclude: [...SHARED_EXCLUDES],
     },
-  },
-});
+  }),
+);
