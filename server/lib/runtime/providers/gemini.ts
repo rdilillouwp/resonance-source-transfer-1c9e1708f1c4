@@ -37,7 +37,9 @@ export async function callGemini(
 
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${userApiKey}`;
 
-  // Task #907 — sharedFetchInit() adds keepalive: true for connection reuse.
+  // Task #907 / #950 — sharedFetchInit() adds keepalive: true; the
+  // explicit undici Agent in keepalive-transport.ts handles pooling
+  // (tunable via PROVIDER_KEEPALIVE_* env vars).
   const response = await fetch(url, {
     method: "POST",
     headers: { "content-type": "application/json" },

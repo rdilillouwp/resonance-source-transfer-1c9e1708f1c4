@@ -37,8 +37,10 @@ export async function callAnthropic(
     throw new Error("Anthropic requires at least one non-system message");
   }
 
-  // Task #907 — sharedFetchInit() adds keepalive: true so the underlying
-  // undici dispatcher reuses the connection for subsequent calls.
+  // Task #907 / #950 — sharedFetchInit() adds keepalive: true and the
+  // explicit undici Agent installed in keepalive-transport.ts pools the
+  // resulting socket for subsequent calls. Pool size and timeouts are
+  // tunable via PROVIDER_KEEPALIVE_* env vars.
   const response = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
     headers: {

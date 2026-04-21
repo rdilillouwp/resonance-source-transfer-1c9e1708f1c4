@@ -1,26 +1,89 @@
-// Task #907 — provider transport optimizations.
+// Task #907 / #950 — provider transport optimizations.
 //
 // Goal: eliminate repeated TLS handshake / TCP setup overhead by reusing
-// HTTP connections across provider calls. No prompt content changes; no
-// semantics changes.
+// HTTP connections across provider calls, with explicit, documented,
+// tunable pool parameters instead of relying on undici defaults.
 //
-// Notes on Node 20+ runtime:
-//   * The OpenAI SDK's modern client uses the platform `fetch`. Node's
-//     native fetch is implemented via undici, which already pools and
-//     keeps HTTP/1.1 + HTTP/2 connections alive by default. So the
-//     practical savings come from (a) using a single shared SDK client
-//     instance per credential — already true in `openai.ts` —
-//     and (b) avoiding per-call client construction in fan-out paths.
-//   * For provider modules that issue raw `fetch()` calls (Anthropic,
-//     Gemini), we surface a `keepalive: true` request flag and reuse
-//     the global undici dispatcher. The flag is honored by undici and
-//     keeps the connection alive past the response body for short bursts.
+// Design (Task #950):
 //
-// This module exposes a small `sharedFetchInit` helper so each provider
-// adds the same options without duplicating the rationale comment.
+//   * We install ONE `undici.Agent` as the global dispatcher. Node's
+//     built-in `fetch` (and any provider module that issues a raw
+//     `fetch()` call) routes through this dispatcher automatically, so
+//     callers do not need to thread it explicitly.
+//
+//   * The agent maintains a per-origin `Pool` of keep-alive connections.
+//     Pool size, idle timeout, and per-request timeouts are all set
+//     here from documented constants (overridable by env). This is the
+//     **only** place those values live — see `KeepAlivePoolConfig`.
+//
+//   * Metrics: we wrap the `factory` so we keep a registry of every
+//     Pool the agent creates. `getKeepAlivePoolMetrics()` then aggregates
+//     `pool.stats` across origins (connected, free, pending, queued,
+//     running, size) so admin telemetry and the bench harness can
+//     observe socket pressure directly.
+//
+//   * Kill switch: `PROVIDER_KEEPALIVE_DISABLED=1` bypasses BOTH the
+//     custom dispatcher install AND the `keepalive: true` flag on raw
+//     fetch calls — falling back fully to Node's defaults. This is the
+//     emergency disable; it must produce no behavioural difference
+//     beyond losing the perf benefit.
+//
+// Public surface (used by other modules):
+//   * `sharedFetchInit()`         — RequestInit fragment for raw-fetch providers
+//   * `isKeepAliveEnabled()`      — boolean status
+//   * `getKeepAlivePoolConfig()`  — the resolved tunables (for admin readout)
+//   * `getKeepAlivePoolMetrics()` — live aggregate socket counts
+//
+// No prompt content changes; no semantics changes. The dispatcher is a
+// pure transport-layer optimization.
 
-let _initialized = false;
-let _sharedKeepAlive = true;
+import { Agent, Pool, setGlobalDispatcher } from "undici";
+
+export interface KeepAlivePoolConfig {
+  /** Max concurrent connections per origin. */
+  connections: number;
+  /** Idle keep-alive timeout (ms) before a socket is closed. */
+  keepAliveTimeoutMs: number;
+  /** Hard upper bound for keep-alive (ms); server hints cannot exceed this. */
+  keepAliveMaxTimeoutMs: number;
+  /** Max time (ms) to wait for response headers. */
+  headersTimeoutMs: number;
+  /** Max time (ms) to wait for the response body to finish. LLM calls can be slow. */
+  bodyTimeoutMs: number;
+  /** HTTP/1.1 pipelining factor. 1 = no pipelining, the safe default for LLM APIs. */
+  pipelining: number;
+}
+
+export interface KeepAlivePoolMetrics {
+  /** Number of distinct origins (host:port) the agent has connected to. */
+  origins: number;
+  /** Connections currently established and assigned to a request. */
+  connected: number;
+  /** Idle, kept-alive connections available for reuse. */
+  free: number;
+  /** Requests dispatched but not yet sent (waiting on a free socket). */
+  pending: number;
+  /** Requests queued in the pool (over connection limit). */
+  queued: number;
+  /** Requests currently in flight. */
+  running: number;
+  /** Total socket count (connected + free + connecting). */
+  size: number;
+}
+
+// Documented defaults. These are tuned for fan-out workloads against a
+// small number of LLM origins (openai, anthropic, gemini): high
+// per-origin connection ceiling so one slow request does not block
+// others, generous keep-alive so bursts amortize TLS, and a long body
+// timeout because LLM completions legitimately take tens of seconds.
+const DEFAULT_CONFIG: KeepAlivePoolConfig = {
+  connections: 64,
+  keepAliveTimeoutMs: 60_000,
+  keepAliveMaxTimeoutMs: 600_000,
+  headersTimeoutMs: 30_000,
+  bodyTimeoutMs: 300_000,
+  pipelining: 1,
+};
 
 function readEnvBool(name: string, defaultValue: boolean): boolean {
   const raw = process.env[name];
@@ -28,19 +91,92 @@ function readEnvBool(name: string, defaultValue: boolean): boolean {
   return /^(1|true|on|yes)$/i.test(raw.trim());
 }
 
+function readEnvInt(name: string, defaultValue: number): number {
+  const raw = process.env[name];
+  if (raw === undefined || raw === null || raw === "") return defaultValue;
+  const n = Number.parseInt(raw.trim(), 10);
+  if (!Number.isFinite(n) || n <= 0) return defaultValue;
+  return n;
+}
+
+function resolveConfig(): KeepAlivePoolConfig {
+  return {
+    connections: readEnvInt("PROVIDER_KEEPALIVE_CONNECTIONS", DEFAULT_CONFIG.connections),
+    keepAliveTimeoutMs: readEnvInt("PROVIDER_KEEPALIVE_TIMEOUT_MS", DEFAULT_CONFIG.keepAliveTimeoutMs),
+    keepAliveMaxTimeoutMs: readEnvInt("PROVIDER_KEEPALIVE_MAX_TIMEOUT_MS", DEFAULT_CONFIG.keepAliveMaxTimeoutMs),
+    headersTimeoutMs: readEnvInt("PROVIDER_KEEPALIVE_HEADERS_TIMEOUT_MS", DEFAULT_CONFIG.headersTimeoutMs),
+    bodyTimeoutMs: readEnvInt("PROVIDER_KEEPALIVE_BODY_TIMEOUT_MS", DEFAULT_CONFIG.bodyTimeoutMs),
+    pipelining: readEnvInt("PROVIDER_KEEPALIVE_PIPELINING", DEFAULT_CONFIG.pipelining),
+  };
+}
+
+let _initialized = false;
+let _sharedKeepAlive = true;
+let _config: KeepAlivePoolConfig = DEFAULT_CONFIG;
+const _pools = new Map<string, Pool>();
+let _agent: Agent | null = null;
+
+function originKey(origin: unknown): string {
+  if (typeof origin === "string") return origin;
+  if (origin instanceof URL) return origin.origin;
+  return String(origin);
+}
+
 /**
  * Initialise transport-level optimizations exactly once. Idempotent —
  * safe to invoke from each provider module's top-level scope.
  *
- * Currently a no-op beyond reading the kill switch, because Node's
- * native fetch already pools connections. Reserved for future
- * refinements (custom undici Agent with explicit pool size, HTTP/2
- * sticky sessions, etc.) without forcing every call site to change.
+ * When the kill switch is OFF (the default) this installs an explicit
+ * `undici.Agent` as the global dispatcher with the documented pool
+ * settings. When ON, the agent is not installed and Node's default
+ * dispatcher remains in use.
  */
 export function initKeepAliveTransport(): void {
   if (_initialized) return;
   _initialized = true;
   _sharedKeepAlive = !readEnvBool("PROVIDER_KEEPALIVE_DISABLED", false);
+  if (!_sharedKeepAlive) return;
+
+  _config = resolveConfig();
+
+  _agent = new Agent({
+    connections: _config.connections,
+    keepAliveTimeout: _config.keepAliveTimeoutMs,
+    keepAliveMaxTimeout: _config.keepAliveMaxTimeoutMs,
+    headersTimeout: _config.headersTimeoutMs,
+    bodyTimeout: _config.bodyTimeoutMs,
+    pipelining: _config.pipelining,
+    factory: (origin, opts) => {
+      const pool = new Pool(origin as string | URL, opts);
+      _pools.set(originKey(origin), pool);
+      return pool;
+    },
+  });
+
+  try {
+    setGlobalDispatcher(_agent);
+  } catch {
+    // Defensive: if undici refuses to install (e.g. test env mocked it),
+    // we fall back to defaults rather than crashing the server. We also
+    // flip the public flag to false so observability accurately reflects
+    // that the explicit pool is NOT in effect — otherwise admin readouts
+    // would claim keep-alive is on while metrics stay at zero.
+    _agent = null;
+    _sharedKeepAlive = false;
+  }
+}
+
+/**
+ * Test-only reset hook. Resets singleton state so a subsequent
+ * `initKeepAliveTransport()` call re-reads env vars. Never call from
+ * production code.
+ */
+export function __resetKeepAliveTransportForTests(): void {
+  _initialized = false;
+  _sharedKeepAlive = true;
+  _config = DEFAULT_CONFIG;
+  _agent = null;
+  _pools.clear();
 }
 
 initKeepAliveTransport();
@@ -56,4 +192,39 @@ export function sharedFetchInit(): { keepalive?: boolean } {
 
 export function isKeepAliveEnabled(): boolean {
   return _sharedKeepAlive;
+}
+
+/** Returns the resolved pool tunables in effect for this process. */
+export function getKeepAlivePoolConfig(): KeepAlivePoolConfig {
+  return { ..._config };
+}
+
+/**
+ * Aggregate socket / queue stats across all per-origin pools managed by
+ * the explicit dispatcher. Returns zeros when the kill switch is on
+ * (no dispatcher installed → nothing to measure here).
+ */
+export function getKeepAlivePoolMetrics(): KeepAlivePoolMetrics {
+  const m: KeepAlivePoolMetrics = {
+    origins: 0,
+    connected: 0,
+    free: 0,
+    pending: 0,
+    queued: 0,
+    running: 0,
+    size: 0,
+  };
+  if (!_sharedKeepAlive || !_agent) return m;
+  for (const pool of _pools.values()) {
+    const s = pool.stats;
+    if (!s) continue;
+    m.origins += 1;
+    m.connected += s.connected ?? 0;
+    m.free += s.free ?? 0;
+    m.pending += s.pending ?? 0;
+    m.queued += s.queued ?? 0;
+    m.running += s.running ?? 0;
+    m.size += s.size ?? 0;
+  }
+  return m;
 }

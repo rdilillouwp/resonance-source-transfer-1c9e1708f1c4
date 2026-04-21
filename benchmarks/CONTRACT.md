@@ -95,6 +95,27 @@ If a downstream task adds a new optimization, it must:
 | `BENCH_DISABLE_DYNAMIC_TOKENS` | Per-phase dynamic max-token budget (Task #902); reverts to flat 25 000 main / 16 000 continuation reservation |
 | `BENCH_DISABLE_PER_PHASE_COGNITIVE` | Per-phase cognitive-pipeline toggle (Task #902); forces cognitive pipeline enabled for every phase regardless of override |
 | `BENCH_DISABLE_PHASE_REUSE` | Same-session phase result reuse on retry/resume (Task #906); also disabled by `PHASE_REUSE_DISABLED=1` and the legacy `BENCH_DISABLE_CACHING=1` |
+| `PROVIDER_KEEPALIVE_DISABLED` | Explicit undici Agent / global dispatcher install (Task #950); falls back to Node's default dispatcher and removes the `keepalive: true` flag from raw provider fetches. |
+
+### Provider keep-alive pool tunables (Task #950)
+
+These are **not** kill switches — they are tunables for the explicit
+`undici.Agent` installed in `server/lib/runtime/providers/keepalive-transport.ts`.
+All values are read at process start (one source of truth lives in that
+module's `DEFAULT_CONFIG`). Set `PROVIDER_KEEPALIVE_DISABLED=1` to
+disable the pool entirely.
+
+| Env var | Default | Meaning |
+| --- | --- | --- |
+| `PROVIDER_KEEPALIVE_CONNECTIONS` | `64` | Max concurrent connections per origin. |
+| `PROVIDER_KEEPALIVE_TIMEOUT_MS` | `60000` | Idle keep-alive timeout before a socket is closed. |
+| `PROVIDER_KEEPALIVE_MAX_TIMEOUT_MS` | `600000` | Hard upper bound for keep-alive negotiated with the server. |
+| `PROVIDER_KEEPALIVE_HEADERS_TIMEOUT_MS` | `30000` | Max wait for response headers. |
+| `PROVIDER_KEEPALIVE_BODY_TIMEOUT_MS` | `300000` | Max wait for response body (LLM completions can be slow). |
+| `PROVIDER_KEEPALIVE_PIPELINING` | `1` | HTTP/1.1 pipelining factor. `1` = no pipelining (safe default). |
+
+Live socket pressure can be observed via `getKeepAlivePoolMetrics()`
+exported from `server/lib/runtime/providers`.
 
 ## Provider coalescer telemetry (Task #907 / #948)
 

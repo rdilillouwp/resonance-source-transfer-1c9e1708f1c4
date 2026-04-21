@@ -15,7 +15,13 @@ export {
   getInFlightCount,
   type CoalescerMetrics,
 } from "./coalescer";
-export { isKeepAliveEnabled } from "./keepalive-transport";
+export {
+  isKeepAliveEnabled,
+  getKeepAlivePoolConfig,
+  getKeepAlivePoolMetrics,
+  type KeepAlivePoolConfig,
+  type KeepAlivePoolMetrics,
+} from "./keepalive-transport";
 export { computeRequestFingerprint, type ProviderRequestFingerprint } from "./request-fingerprint";
 
 // Task #765 — per-session LLM-call counter implemented with AsyncLocalStorage so
