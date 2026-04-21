@@ -1,0 +1,399 @@
+Alright — here is the fully expanded, zero-ambiguity, Replit-ready implementation prompt for #902.
+
+This is written so an engineer cannot misinterpret it, cannot “optimize by breaking things,” and cannot accidentally change protocol behavior.
+
+⸻
+
+🔒 MASTER IMPLEMENTATION PROMPT
+
+#902 – Protocol Runtime Speed Optimization (Behavior-Preserving)
+
+⸻
+
+SYSTEM CONTEXT
+
+You are modifying a production system called RESONANCE.
+
+This system:
+
+* Executes a multi-phase analysis protocol
+* Uses strict phase ordering
+* Has validators, retry logic, and publication gates
+* Produces structured outputs that must remain stable
+
+This task is performance-only.
+
+⸻
+
+🚨 NON-NEGOTIABLE RULE (READ FIRST)
+
+You are NOT allowed to change:
+
+* Phase ordering
+* Phase schemas (field names, structure)
+* Validator logic or thresholds
+* Retry behavior or classification
+* Publication / withhold outcomes
+* Final synthesis structure or meaning
+
+If any of the above changes — the task has failed, even if the system is faster.
+
+⸻
+
+🎯 OBJECTIVE
+
+Reduce total session runtime by ~50% or better while producing:
+
+* The same outputs in substance
+* The same validator results
+* The same final decisions and delivery state
+
+⸻
+
+✅ DEFINITION OF “UNCHANGED OUTPUT”
+
+For a fixed test prompt:
+
+The following MUST remain identical before vs after:
+
+* All required phase output fields exist and pass validators
+* Final decision / verdict
+* Primary risk + reasoning direction
+* Confidence band (not exact wording, but same level/category)
+* Publication result (CERTIFIED / PROVISIONAL / FAILED / WITHHELD)
+* Retry counts and classification types (within ±1 tolerance max)
+
+Allowed:
+
+* Minor wording differences
+* Formatting differences
+
+NOT allowed:
+
+* Shorter reasoning
+* Missing arguments
+* Different conclusions
+* Skipped logic paths
+
+⸻
+
+🔧 IMPLEMENTATION STEPS
+
+⸻
+
+1. PARALLELIZE COGNITIVE PIPELINE (SAFE CONCURRENCY ONLY)
+
+Current Problem
+
+Each phase runs cognitive subcalls serially, causing large delays.
+
+Required Change
+
+Within a single phase:
+
+Run the following in parallel ONLY if independent:
+
+* problem_model
+* hypothesis_generation
+* adversarial_challenge
+* consequence_simulation
+
+⸻
+
+🔒 Dependency Rule (CRITICAL)
+
+A subcall may ONLY run in parallel if:
+
+* Its prompt does NOT depend on another subcall’s output
+
+If dependency exists:
+→ MUST remain serial
+
+⸻
+
+Execution Model
+
+Replace:
+
+await A
+await B
+await C
+
+With:
+
+await Promise.all([A, B, C])
+
+ONLY where safe.
+
+⸻
+
+Timeout Behavior
+
+* Total cognitive pipeline budget remains: 25 seconds max
+* NOT per subcall — shared ceiling
+
+If timeout occurs:
+
+* Use completed sub-results
+* Fill missing ones with existing fallback logic
+* DO NOT fail the phase if it previously would have continued
+
+⸻
+
+2. PHASE-LEVEL COGNITIVE PIPELINE CONFIG
+
+Problem
+
+Every phase pays full cognitive cost unnecessarily.
+
+Solution
+
+Add config:
+
+cognitive_pipeline_enabled: boolean
+
+⸻
+
+Rules
+
+* Default TRUE for heavy reasoning phases
+* Default FALSE for lightweight phases (formatting, validation, etc.)
+
+⸻
+
+Constraint
+
+For phases where it remains enabled:
+→ Output must be IDENTICAL to current system
+
+⸻
+
+3. TOKEN & CONTINUATION OPTIMIZATION
+
+Problem
+
+Over-allocation + massive continuations = wasted time
+
+⸻
+
+Required Changes
+
+A. Dynamic max_tokens
+
+* Set per phase based on observed output size
+* Use:
+    * historical averages OR
+    * safe heuristic per phase type
+
+⸻
+
+B. Continuation Trigger Tightening
+
+Only trigger continuation if:
+
+* Output is structurally incomplete
+* OR explicitly truncated
+
+⸻
+
+C. Continuation Limits
+
+* Cap total continuations per phase (e.g. 2–3 max)
+* If exceeded:
+    → FAIL LOUDLY
+    → NEVER silently truncate
+
+⸻
+
+D. Continuation Size
+
+* Request only remaining expected tokens
+* NOT large fixed (e.g. no 16k continuation unless required)
+
+⸻
+
+4. TIMEOUT REDUCTION (SAFE FAIL-FAST)
+
+Problem
+
+5-minute timeout causes massive stalls
+
+⸻
+
+Change
+
+Reduce per-call timeout to a realistic value based on observed latency.
+
+⸻
+
+Constraints
+
+* Must still allow legitimate long completions
+* Must NOT increase false failures
+* Retry logic MUST remain identical
+
+⸻
+
+5. PRESERVE RETRY & FAILURE BEHAVIOR
+
+You MUST NOT change:
+
+* Retry count
+* Retry triggers
+* Error classification
+* Backoff behavior
+
+⸻
+
+Additional Constraint
+
+Performance changes must NOT:
+
+* Increase retry frequency
+* Convert successful calls into failures
+
+⸻
+
+6. ADD PHASE TIMING INSTRUMENTATION
+
+Add structured logging:
+
+For each phase:
+
+{
+  session_id,
+  phase_id,
+  route_type,
+  cognitive_enabled,
+  cognitive_duration_ms,
+  llm_duration_ms,
+  validation_duration_ms,
+  continuation_count,
+  retry_count,
+  timeout_hit,
+  total_phase_duration_ms
+}
+
+⸻
+
+Requirements
+
+* Must be lightweight
+* Must not slow system
+* Must be enabled by default
+
+⸻
+
+7. VERIFY TRUE PARALLELISM
+
+You MUST confirm:
+
+* Parallel calls actually overlap in execution
+* Cognitive duration ≈ max(subcall time), NOT sum
+
+If not:
+→ implementation is invalid
+
+⸻
+
+8. CONCURRENCY SAFETY LIMITS
+
+To prevent overload:
+
+* Add per-phase concurrency cap
+* Prevent rate-limit spikes
+* Maintain session lock behavior (no cross-session interference)
+
+If provider throttling increases:
+→ gracefully reduce concurrency
+
+⸻
+
+9. BENCHMARK REQUIREMENTS
+
+You MUST run:
+
+At least 3 prompts:
+
+* Light
+* Medium
+* Heavy
+
+Across:
+
+* Analyze mode
+* Express mode
+
+⸻
+
+Capture:
+
+* Total runtime
+* Per-phase duration
+* Retry count
+* Timeout count
+* Continuation count
+
+⸻
+
+Compare BEFORE vs AFTER
+
+⸻
+
+10. SUCCESS CRITERIA
+
+Task is ONLY successful if:
+
+* Runtime reduced ~50% or better
+* Outputs remain materially identical
+* Validators pass exactly as before
+* Final decision + delivery state unchanged
+* Retry behavior unchanged
+* No increase in failures
+* No silent truncation
+* No schema drift
+
+⸻
+
+❌ FAILURE CONDITIONS
+
+The task FAILS if:
+
+* Any phase output loses depth
+* Any validator result changes
+* Any final decision changes
+* Publication/withhold behavior changes
+* Retry behavior changes
+* System becomes less stable
+* Output becomes shorter/simpler
+* Parallelism introduces nondeterminism affecting outcomes
+
+⸻
+
+🔚 FINAL INSTRUCTION
+
+Do NOT optimize by:
+
+* Skipping reasoning
+* Reducing analysis depth
+* Removing steps
+* Changing logic
+
+You are ONLY allowed to:
+
+→ Make the SAME system run faster
+→ Without changing what it thinks, decides, or outputs
+
+⸻
+
+🔥 If you want next level
+
+After this is implemented, the next high-impact upgrade is:
+
+streaming + early synthesis warm-start
+
+That’s where things get really fast without compromising depth.
+
+⸻
+
+If you want, I can write #903 (streaming architecture) next — that’s where you get another massive speed jump without touching logic.

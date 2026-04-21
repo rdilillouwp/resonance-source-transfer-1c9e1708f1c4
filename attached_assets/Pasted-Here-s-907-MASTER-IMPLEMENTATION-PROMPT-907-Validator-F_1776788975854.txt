@@ -1,0 +1,718 @@
+Here’s #907.
+
+🔒 MASTER IMPLEMENTATION PROMPT
+
+#907 – Validator Fast-Paths + Cheap Prechecks Before Expensive Model Retries
+
+This task improves speed and cost by preventing unnecessary expensive retries when a failure can be detected, classified, or repaired through cheap deterministic checks first. In RESONANCE, structural rigor is part of the product, so fast-paths must preserve validator truth, retry semantics, and final delivery behavior rather than quietly loosening standards.  ￼
+
+⸻
+
+SYSTEM CONTEXT
+
+You are modifying a production system called RESONANCE.
+
+This system:
+
+* executes a strict multi-phase protocol
+* validates outputs against schemas and structural rules
+* retries failed or incomplete work
+* may run expensive model retries when validators fail
+* gates final publication and delivery on downstream truth conditions
+
+This task is a runtime efficiency and validation architecture task.
+
+It is not a protocol rewrite.
+
+⸻
+
+NON-NEGOTIABLE RULES
+
+You are NOT allowed to change:
+
+* phase ordering
+* phase semantics
+* phase schemas
+* validator logic or thresholds
+* retry classification semantics
+* publication / withhold behavior
+* certificate logic
+* final synthesis meaning
+* session lock behavior
+* required output rigor
+
+If fast-paths or prechecks change any of the above, the task fails.
+
+⸻
+
+OBJECTIVE
+
+Reduce wasted expensive retries by introducing:
+
+1. cheap deterministic prechecks before launching model retries
+2. validator fast-path classification for common failure shapes
+3. targeted repair paths when a defect is narrow and recoverable
+4. early hard-fail detection when a retry cannot possibly help
+5. structured observability so savings and behavior preservation can be proven
+
+The goal is to keep the same truth standard while avoiding unnecessary full re-generation.
+
+⸻
+
+CORE PRINCIPLE
+
+Detect cheaply. Retry narrowly. Escalate only when needed.
+
+You may:
+
+* run cheap schema/shape/completeness checks first
+* distinguish retryable vs non-retryable failures earlier
+* use targeted repair prompts when the defect is narrow
+* skip hopeless expensive retries when deterministic checks prove they cannot succeed
+
+You may NOT:
+
+* silently downgrade validator strictness
+* convert hard failures into soft passes
+* accept malformed outputs that previously failed
+* bypass required re-generation when substantive reasoning is missing
+* change the meaning of retry classifications to make the metrics look better
+
+⸻
+
+SUCCESS CRITERIA
+
+This task is only successful if all are true:
+
+* unnecessary expensive retries are reduced measurably
+* total runtime and provider cost decrease measurably
+* validator outcomes remain unchanged
+* final decisions and delivery states remain unchanged
+* retry classifications remain semantically equivalent
+* targeted repairs succeed where appropriate without broad re-generation
+* hopeless retry loops are reduced
+* observability clearly shows why retries were avoided, repaired, or escalated
+
+⸻
+
+DEFINITIONS
+
+Cheap precheck
+
+A deterministic or very low-cost check run before expensive retry logic, such as:
+
+* JSON/schema parseability
+* required field presence
+* truncation indicators
+* section completeness
+* forbidden empty placeholders
+* known malformed response patterns
+
+Validator fast-path
+
+A shortcut classification path that identifies a known failure shape quickly and routes it correctly without needing a full expensive retry by default.
+
+Targeted repair
+
+A narrow correction step aimed only at the defect, such as:
+
+* adding missing closing braces
+* reformatting malformed structured output
+* regenerating one missing field
+* repairing a single invalid section under original constraints
+
+Hopeless retry
+
+A retry that deterministic evidence suggests cannot fix the problem, such as:
+
+* wrong schema family entirely
+* missing substantive reasoning content
+* incompatible phase contract
+* repeated same-class failure with no new information
+
+⸻
+
+1. MAP CURRENT VALIDATOR FAILURE MODES FIRST
+
+Before changing anything, inspect and document validator failure modes across the runtime.
+
+At minimum classify failures into buckets such as:
+
+* parse failure
+* schema shape mismatch
+* missing required fields
+* placeholder / empty-field failure
+* truncation / incomplete tail
+* section ordering failure
+* type mismatch
+* reasoning substance missing
+* contradiction / semantic inconsistency
+* certificate/precondition missing
+* non-recoverable structural failure
+
+For each failure type, identify:
+
+* current validator
+* current retry behavior
+* whether the defect is cheap-detectable
+* whether it is repairable deterministically
+* whether it requires targeted repair
+* whether it must force full regeneration
+* whether repeated retries usually help
+
+Do not add fast-paths blindly.
+
+⸻
+
+2. ADD A FORMAL FAILURE CLASSIFICATION LAYER BEFORE EXPENSIVE RETRY
+
+Introduce an explicit pre-retry failure classification stage.
+
+Suggested categories:
+
+* pass
+* cheap_repairable
+* retryable_targeted
+* retryable_full_regen
+* non_retryable_hard_fail
+
+Example conceptual shape:
+
+type ValidationFailureClass =
+  | "pass"
+  | "cheap_repairable"
+  | "retryable_targeted"
+  | "retryable_full_regen"
+  | "non_retryable_hard_fail";
+
+Rules:
+
+* classification must be deterministic and auditable
+* it must not weaken existing validator truth
+* it must guide execution path without changing pass/fail semantics
+
+⸻
+
+3. RUN CHEAP PRECHECKS BEFORE MODEL RETRIES
+
+Before any expensive retry, run low-cost checks such as:
+
+* can the output be parsed at all
+* is the schema family correct
+* are required top-level keys present
+* is output obviously truncated
+* are missing fields narrow or pervasive
+* are there placeholder values like "TODO", "N/A", empty strings, or nulls where forbidden
+* is the structure reparsable with deterministic cleanup
+* is this the same failure class as the prior attempt
+
+These checks must be fast and deterministic.
+
+Rule:
+Do not launch a full expensive retry before asking whether the failure is merely formatting, narrow omission, or hopeless structural absence.
+
+⸻
+
+4. ADD DETERMINISTIC CHEAP REPAIR PATHS FOR NARROW DEFECTS
+
+For defects that are narrow and non-substantive, add cheap repair paths.
+
+Examples that may be eligible:
+
+* malformed JSON with otherwise intact content
+* missing closing delimiter
+* section header mismatch when content is clearly present and mappable
+* whitespace/formatting issues
+* single missing required field that can be deterministically extracted from existing output
+* canonicalization of synonymous field labels when policy allows and meaning is unambiguous
+
+Rules:
+
+* repair must not invent missing reasoning
+* repair must not fabricate absent evidence
+* repair must not reinterpret ambiguous text as certainty
+* repaired output must still pass the same canonical validator
+
+If a repair would require guessing:
+→ do not repair deterministically
+→ escalate
+
+⸻
+
+5. DISTINGUISH FORMAT FAILURES FROM SUBSTANCE FAILURES
+
+This is critical.
+
+Examples of format failures:
+
+* invalid JSON but all content seems present
+* wrong section ordering
+* parseable content with wrapper noise
+* field naming mismatch where mapping is unambiguous and policy-approved
+
+Examples of substance failures:
+
+* reasoning missing
+* required risk analysis absent
+* contradiction handling absent
+* reversal condition absent conceptually, not just mislabeled
+* recommendation unsupported by content
+* core certificate reasoning absent
+
+Format failures may be repairable or target-retryable.
+
+Substance failures usually require full regeneration or targeted substantive retry.
+
+Do not treat missing substance as a formatting problem.
+
+⸻
+
+6. ADD TARGETED REPAIR PROMPTS FOR NARROW MODEL-ASSISTED FIXES
+
+When deterministic repair is insufficient but the defect is still narrow, add targeted repair prompts.
+
+Examples:
+
+* “regenerate only missing field X using the original output and constraints”
+* “repair output into canonical schema without changing reasoning content”
+* “complete truncated final section only”
+* “rewrite only certificate block from already-produced validated reasoning”
+
+Rules:
+
+* targeted repair prompts must preserve original task identity and constraints
+* they must be narrower than full regeneration
+* they must not allow silent reasoning drift in unrelated sections
+* they must be separately validated after repair
+
+If narrow repair repeatedly fails:
+→ escalate to full regeneration or hard fail per policy
+
+⸻
+
+7. ADD EARLY HARD-FAIL DETECTION FOR NON-RETRYABLE CASES
+
+Some failures should not trigger repeated expensive retries.
+
+Examples:
+
+* output is in completely wrong schema family
+* phase returned fundamentally wrong contract
+* core reasoning absent, not merely malformed
+* repeated same-class failures show no improvement
+* dependency input is invalid upstream, making downstream retry pointless
+* precondition for success is absent outside the model output itself
+
+In these cases:
+
+* classify as non_retryable_hard_fail
+* stop wasting retries
+* return the same semantic failure path the system would ultimately have reached anyway
+
+Rule:
+Skipping a hopeless retry is allowed only when deterministic evidence shows that retry would not reasonably help.
+
+⸻
+
+8. ADD REPEATED-FAILURE ESCALATION RULES
+
+Track repeated failure class across attempts.
+
+If the same attempt repeatedly hits the same failure class with no material improvement, escalate intelligently.
+
+Example policy:
+
+* attempt 1: cheap repair or targeted retry
+* attempt 2: full retry if still plausibly recoverable
+* attempt 3: hard fail or upstream invalidation if failure class unchanged
+
+Rules:
+
+* escalation policy must be explicit
+* do not loop endlessly through equivalent failure shapes
+* preserve current retry ceilings unless explicitly and safely tuned
+
+⸻
+
+9. DO NOT CHANGE RETRY SEMANTICS—ONLY ROUTING EFFICIENCY
+
+Important distinction:
+
+You may change how the system routes toward the same retry outcome more efficiently.
+
+You may NOT change:
+
+* what counts as retryable vs non-retryable in substance
+* what final failure state is produced
+* the truth thresholds for passing
+
+This task is about avoiding unnecessary full model reruns, not relaxing correctness.
+
+⸻
+
+10. ADD FIELD-LEVEL COMPLETENESS CHECKS BEFORE REGENERATION
+
+Before deciding to re-run an entire phase, inspect field-level completeness.
+
+Examples:
+
+* if 9/10 required fields are present and valid, do not immediately full-regenerate
+* if one field is missing but all supporting evidence exists, targeted repair may be enough
+* if all fields exist but one is empty placeholder text, repair or narrow retry may be better than full retry
+
+Rule:
+Use field-level evidence to avoid overly broad reruns.
+
+But:
+If the missing field depends on absent reasoning not present elsewhere, this is not narrow.
+
+⸻
+
+11. ADD TRUNCATION-SPECIFIC FAST-PATHS
+
+Truncation is common and often misrouted.
+
+Detect truncation using indicators such as:
+
+* unfinished JSON/object tail
+* abruptly cut section
+* missing expected closing block
+* provider stop reason if available
+* validator-detected incomplete final required section
+
+Routing rules:
+
+* if output is otherwise valid and only truncated at tail → continuation or targeted completion
+* if truncation likely corrupted core structure broadly → full regen or stricter continuation
+* do not treat obvious truncation as a generic schema failure
+
+This can save many unnecessary broad retries.
+
+⸻
+
+12. ADD SCHEMA-NORMALIZATION FAST-PATHS WHERE POLICY ALLOWS
+
+If the content is semantically present but lightly off-spec, a normalization pass may be cheaper than retry.
+
+Examples:
+
+* synonymous key names mapped to canonical names
+* wrapped content extracted from surrounding prose
+* simple section markers normalized to canonical labels
+* arrays/objects normalized when meaning is unambiguous
+
+Rules:
+
+* normalization must be explicitly allowed and versioned
+* ambiguous mappings are not allowed
+* normalized output must still pass canonical validator
+* do not use normalization to hide substantive absence
+
+⸻
+
+13. PRESERVE VALIDATOR AS THE SOURCE OF TRUTH
+
+Cheap prechecks and fast-paths may route execution, but they do not replace the validator.
+
+Rules:
+
+* final acceptance still depends on canonical validation
+* repair success must still pass canonical validators
+* fast-paths are advisory/routing layers, not alternate truth engines
+
+Do not create a second validator system that quietly diverges.
+
+⸻
+
+14. ADD OBSERVABILITY FOR FAILURE ROUTING
+
+You must be able to prove savings and correctness.
+
+Log structured metrics for each validation/retry event:
+
+* session_id
+* phase_id
+* attempt_number
+* failure_class
+* failure_reason_code
+* precheck_result
+* repair_path_used
+* targeted_retry_used
+* full_retry_used
+* hard_fail_short_circuit boolean
+* validator_name/version
+* estimated_time_saved_ms if available
+* final_outcome_for_attempt
+
+Example concept:
+
+{
+  "session_id": "s_123",
+  "phase_id": "P10",
+  "attempt_number": 2,
+  "failure_class": "cheap_repairable",
+  "failure_reason_code": "missing_closing_brace",
+  "repair_path_used": "json_tail_repair",
+  "full_retry_used": false,
+  "hard_fail_short_circuit": false
+}
+
+Also log aggregate metrics:
+
+* expensive retries avoided
+* cheap repairs attempted/succeeded/failed
+* targeted retries attempted/succeeded/failed
+* hard-fail short-circuits triggered
+* repeated-failure loops prevented
+
+⸻
+
+15. ADD VERSIONING FOR REPAIR AND NORMALIZATION LOGIC
+
+If you introduce:
+
+* schema normalization
+* deterministic repair transforms
+* failure classification rules
+
+Version them.
+
+Why:
+
+* behavior must be auditable
+* caches and benchmarks need stable interpretation
+* future changes must not silently alter routing semantics
+
+Suggested versions:
+
+* failure_classifier_version
+* repair_rules_version
+* normalization_rules_version
+
+⸻
+
+16. KEEP TARGETED REPAIR NARROW AND TYPE-SAFE
+
+Targeted repair prompts must be phase-aware and defect-aware.
+
+Bad:
+
+* “Please fix everything and return the correct output.”
+
+Good:
+
+* “Return only the missing reversal_condition field in canonical schema using the already-produced reasoning; do not alter any other fields.”
+
+Rules:
+
+* require explicit response schema for repair output
+* merge repaired fragment deterministically
+* revalidate full reconstructed output after merge
+* never let targeted repair mutate unrelated validated fields silently
+
+⸻
+
+17. INTERACT SAFELY WITH CACHING, CONTINUATIONS, AND STREAMING
+
+This task must work cleanly with prior optimizations.
+
+Rules:
+
+* repaired outputs that pass validation may be cached only with correct versioning/provenance
+* continuation routing must recognize truncation-specific fast-paths
+* streaming must report retry/repair states truthfully
+* resume logic must treat repaired output as canonical only after full validation
+* request coalescing must fingerprint repair requests distinctly from full retries
+
+Keep these layers separate:
+
+1. validator fast-path classification
+2. deterministic repair
+3. targeted repair prompt
+4. full retry
+5. canonical validation
+6. cached canonical phase result
+
+⸻
+
+18. ADD FEATURE FLAGS / SAFE ROLLBACK
+
+Introduce flags so routing changes can be tuned or disabled safely.
+
+At minimum:
+
+* global validator fast-paths on/off
+* deterministic repair on/off
+* targeted repair prompts on/off
+* truncation fast-path on/off
+* hard-fail short-circuit on/off
+* per-phase override if needed
+
+If a fast-path harms correctness or quality, operators must be able to disable it selectively.
+
+⸻
+
+19. FALL BACK CLEANLY TO FULL RETRY WHEN UNCERTAIN
+
+If classification is ambiguous:
+
+* do not over-optimize
+* route to the existing broader retry path
+
+Correctness takes priority over saving one call.
+
+Rule:
+When uncertainty is high, prefer full retry over clever misclassification.
+
+⸻
+
+20. DO NOT HIDE SYSTEMIC FAILURES WITH REPAIR GLUE
+
+Fast-paths must not become a bandage for deeper bugs.
+
+If many outputs require the same repair repeatedly:
+
+* log it clearly
+* preserve evidence of the underlying generation defect
+* do not let normalization/repair hide that the upstream prompt or provider behavior is broken
+
+This task should reduce waste, not obscure root causes.
+
+⸻
+
+21. REQUIRED TESTS
+
+Add tests for at least the following:
+
+Failure classification
+
+* parse failure routes correctly
+* truncation routes correctly
+* narrow missing-field failure routes to targeted repair where appropriate
+* non-retryable hard-fail cases short-circuit correctly
+
+Deterministic repair
+
+* simple malformed structured output is repaired and validated correctly
+* ambiguous malformed output does not repair incorrectly
+* repaired output never invents absent reasoning
+
+Targeted repair
+
+* targeted repair only changes allowed fields/sections
+* merged output revalidates fully
+* failed targeted repair escalates correctly
+
+Behavior preservation
+
+* validator pass/fail outcomes remain unchanged on fixtures
+* final decision/delivery state remains unchanged
+* retry classification meaning remains equivalent
+
+Loop prevention
+
+* repeated same-class failures escalate correctly
+* hopeless retry loops are reduced without changing terminal truth
+
+Observability
+
+* failure_class and routing metrics emitted correctly
+* feature flags disable paths cleanly
+
+⸻
+
+22. BENCHMARK REQUIREMENTS
+
+Run before/after benchmarks on representative workloads including:
+
+* normal successful run
+* truncation scenario
+* malformed-JSON/schema scenario
+* single-missing-field scenario
+* repeated-failure scenario
+* true hard-fail scenario
+
+Capture:
+
+* total session duration
+* expensive full retries count
+* targeted repair count
+* deterministic repair count
+* retries avoided
+* validator outcomes
+* final terminal outcomes
+* estimated time/provider savings
+
+Also report:
+
+* repair success rate
+* targeted retry success rate
+* classes most responsible for wasted retries before optimization
+* any phases kept on full-retry-only behavior and why
+
+If results are noisy, report medians or multiple samples honestly.
+
+⸻
+
+23. FAILURE CONDITIONS
+
+This task fails if it introduces any of the following:
+
+* malformed outputs passing when they previously failed
+* substantive reasoning absence hidden by “repair”
+* retry semantics meaning changed
+* validator outcomes changed
+* final decisions or delivery states changed
+* narrow repair mutates unrelated validated content
+* hard-fail short-circuit suppresses a case that should have remained retryable
+* systemic upstream defects become invisible because repairs mask them
+* canonical validator ceases to be the final truth source
+
+⸻
+
+24. IMPLEMENTATION ORDER
+
+Follow this order unless code structure forces a safer equivalent:
+
+1. map validator failure modes
+2. add structured precheck/classification layer
+3. implement deterministic cheap repairs
+4. implement truncation-specific routing
+5. add targeted repair prompts for narrow cases
+6. add repeated-failure escalation rules
+7. add observability + versioning
+8. add feature flags
+9. run fixture comparisons
+10. benchmark and tune
+11. disable any aggressive path that changes behavior
+
+⸻
+
+25. DELIVERABLES
+
+When finished, provide:
+
+1. summary of changes
+2. files modified
+3. failure classification taxonomy
+4. repair/normalization rule summary
+5. per-phase routing policy notes if applicable
+6. benchmark results before vs after
+7. correctness validation results
+8. failure classes intentionally left on full-retry path and why
+9. remaining risks / recommended next steps
+
+⸻
+
+26. FINAL INSTRUCTION
+
+Avoid expensive retries aggressively.
+
+Preserve validator truth even more aggressively.
+
+Detect cheaply.
+Repair narrowly.
+Retry only when it can actually help.
+Never let optimization lower the bar for correctness.
+
+The next strong one after this is #908 – Synthesis boundary hardening + output assembly fast-paths, because a lot of perceived slowness and fragility usually sits right at the end of the run.

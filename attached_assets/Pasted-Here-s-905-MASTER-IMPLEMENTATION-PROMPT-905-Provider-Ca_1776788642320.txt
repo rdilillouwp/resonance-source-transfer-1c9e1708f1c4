@@ -1,0 +1,664 @@
+Here’s #905.
+
+🔒 MASTER IMPLEMENTATION PROMPT
+
+#905 – Provider Call Batching + Request Coalescing (Without Changing Protocol Behavior)
+
+This task speeds up RESONANCE by reducing avoidable provider overhead: duplicated calls, fragmented subrequests, repeated setup cost, and wasteful near-identical work. It must preserve the protocol’s structure, which is part of the product, not incidental implementation detail.  ￼
+
+⸻
+
+SYSTEM CONTEXT
+
+You are modifying a production system called RESONANCE.
+
+This system:
+
+* executes a strict multi-phase analysis protocol
+* preserves phase order
+* runs provider calls for cognitive work, phase work, continuations, and synthesis
+* validates outputs at multiple points
+* retries on failure
+* gates final publication/delivery
+
+This task is a runtime efficiency task.
+
+It is not a protocol rewrite.
+
+⸻
+
+NON-NEGOTIABLE RULES
+
+You are NOT allowed to change:
+
+* phase ordering
+* phase semantics
+* phase schemas
+* validator logic or thresholds
+* retry behavior/classification
+* publication / withhold behavior
+* certificate logic
+* final synthesis meaning
+* session lock behavior
+
+If batching/coalescing changes any of the above, the task fails.
+
+⸻
+
+OBJECTIVE
+
+Reduce runtime and provider overhead by introducing:
+
+1. request coalescing for duplicate or near-simultaneous identical work
+2. safe batching of provider subrequests where protocol behavior is unchanged
+3. shared in-flight deduplication so identical calls are not repeated concurrently
+4. transport/setup overhead reduction where possible
+5. structured observability to prove savings
+
+The goal is to make the same protocol cheaper and faster without changing what it does.
+
+⸻
+
+CORE PRINCIPLE
+
+Combine transport, not truth.
+
+You may:
+
+* combine provider requests when they are semantically independent and outputs can still be separated cleanly
+* deduplicate repeated identical work
+* reuse the same in-flight promise for identical concurrent calls
+
+You may NOT:
+
+* merge logically distinct protocol decisions into one ambiguous blob
+* collapse validator boundaries
+* weaken independence of adversarial or reasoning branches if separation matters
+* create hidden coupling between outputs that must remain independently generated
+
+⸻
+
+SUCCESS CRITERIA
+
+This task is only successful if all are true:
+
+* duplicate or redundant provider calls are reduced measurably
+* runtime improves on benchmark runs
+* token/provider overhead drops measurably where expected
+* outputs remain materially unchanged
+* validator outcomes remain unchanged
+* final delivery state remains unchanged
+* batching failures degrade safely and transparently
+* request coalescing never returns stale or wrong-context output
+
+⸻
+
+DEFINITIONS
+
+Request coalescing
+
+If multiple identical requests are made concurrently or nearly concurrently, they share one provider execution rather than launching duplicates.
+
+In-flight deduplication
+
+If request A is already running and request B is identical, B attaches to A’s promise instead of starting a second call.
+
+Safe batching
+
+Sending multiple logically independent subtasks in one provider call while preserving task boundaries and output parsing.
+
+Unsafe batching
+
+Combining tasks whose independence affects reasoning quality, validation, or protocol truth.
+
+⸻
+
+1. MAP CURRENT PROVIDER CALL SURFACE FIRST
+
+Before implementing anything, inspect and document all provider call sites, including at minimum:
+
+* cognitive subcalls
+* main phase LLM calls
+* continuation calls
+* synthesis preparation calls if any
+* final synthesis calls
+* repair/retry helper calls
+* extraction/parsing helper calls
+
+For each call site, classify:
+
+* purpose
+* inputs
+* expected output shape
+* validator dependency
+* retry semantics
+* whether it is safe to deduplicate
+* whether it is safe to batch
+* whether it must remain isolated
+
+Do not start batching blindly.
+
+⸻
+
+2. ADD REQUEST IDENTITY / FINGERPRINTING
+
+You need a robust way to determine when two requests are truly identical for coalescing.
+
+Create a request fingerprint that includes all material inputs:
+
+* provider/model identity
+* normalized system prompt
+* normalized user prompt
+* tool/function mode if applicable
+* temperature / sampling params if relevant
+* response format/schema
+* route type if relevant
+* phase id / subcall purpose
+* dependency outputs included in prompt
+* continuation context if this is a continuation
+* versioned runtime flags that affect output meaning
+
+Suggested shape:
+
+type ProviderRequestFingerprint = {
+  provider_key: string;
+  model_key: string;
+  phase_id?: string;
+  subcall_type?: string;
+  prompt_hash: string;
+  response_schema_version?: string;
+  sampling_fingerprint?: string;
+  runtime_version?: string;
+};
+
+Rule:
+If two calls are not materially identical, they must not be coalesced.
+
+⸻
+
+3. IMPLEMENT IN-FLIGHT REQUEST COALESCING
+
+Required behavior
+
+If an identical provider request is already in progress:
+
+* do not launch a second one
+* return/join the existing in-flight promise
+
+Use cases:
+
+* duplicated retries accidentally initiated from overlapping internal paths
+* concurrent consumers asking for same preprocessing/extraction subcall
+* same-session overlapping resume logic
+* repeated synthesis prep requests for the same stable phase bundle
+
+Requirements:
+
+* coalescing only applies while the original request is still in flight
+* once completed, normal cache policy rules apply separately
+* if the original in-flight call fails, all attached callers receive the same failure outcome unless local policy requires recompute
+
+Do not let coalescing mask failure.
+
+⸻
+
+4. ADD SAFE POST-COMPLETION REQUEST REUSE LAYER ONLY WHERE VALID
+
+Separate this from in-flight coalescing.
+
+If the exact same request was completed very recently and reuse is valid under existing cache/invalidation rules, allow cheap reuse.
+
+Rules:
+
+* must obey phase/result cache truth rules from prior tasks
+* must not bypass validation/version checks
+* must not confuse request reuse with phase truth reuse
+* should be conservative and bounded by TTL
+
+This is optional if a robust cache layer already exists.
+
+⸻
+
+5. DEFINE BATCHING ELIGIBILITY POLICY
+
+Not all provider calls should be batched.
+
+Create explicit classification:
+
+* isolated_only
+* coalesce_only
+* batch_safe
+* batch_safe_with_limits
+
+Suggested config:
+
+type ProviderCallPolicy = {
+  coalescing: "off" | "inflight_only" | "inflight_and_recent_reuse";
+  batching: "isolated_only" | "batch_safe" | "batch_safe_with_limits";
+};
+
+Do not use hidden heuristics only.
+
+⸻
+
+6. SAFE BATCHING RULES
+
+A set of subtasks may be batched only if all are true:
+
+* they are logically independent
+* they do not require separate random exploration for protocol truth
+* they do not depend on each other’s outputs
+* they can be represented as clearly separated subtasks in one structured request
+* their outputs can be parsed back into distinct canonical results
+* a failure in one can be isolated without corrupting the others
+* validators can still run per subtask result as required
+
+Examples that may be batch-safe:
+
+* multiple cheap extraction subtasks from the same stable source
+* multiple independent formatting or classification helpers
+* same-shape low-risk preprocessing passes
+* grouped cognitive branches only if branch independence is preserved and output parsing is explicit
+
+Examples likely not batch-safe unless proven otherwise:
+
+* adversarial + supportive reasoning branches that should remain independently generated
+* multi-step reasoning where one branch’s style can contaminate another
+* final synthesis mixed with unrelated tasks
+* calls whose retries/validators must remain isolated for correctness
+
+⸻
+
+7. BATCH USING EXPLICIT MULTI-TASK STRUCTURE, NOT LOOSE PROMPTING
+
+If you batch multiple subtasks into one provider request, the prompt must clearly instruct the provider to return separated outputs in a structured format.
+
+Example conceptual output shape:
+
+{
+  "tasks": [
+    { "task_id": "problem_model", "status": "ok", "result": {...} },
+    { "task_id": "hypotheses", "status": "ok", "result": {...} },
+    { "task_id": "consequence_simulation", "status": "ok", "result": {...} }
+  ]
+}
+
+Requirements:
+
+* every subtask has a stable task_id
+* every subtask result is individually parseable
+* partial failure is representable
+* batch parser must validate each task separately
+
+Do not accept freeform blended text for batched independent subtasks.
+
+⸻
+
+8. PRESERVE SUBTASK INDEPENDENCE INSIDE BATCHES
+
+This is critical.
+
+If subtasks are batched, preserve independence by:
+
+* giving each subtask its own instructions/constraints
+* asking for separated outputs
+* explicitly forbidding cross-contamination or reference between subtasks where needed
+* parsing and validating each result independently
+
+If quality degrades because the model “bleeds” across subtasks:
+
+* that call type is not batch-safe
+* revert it to isolated or coalesce-only
+
+⸻
+
+9. HANDLE PARTIAL BATCH FAILURE SAFELY
+
+If one item in a batch fails but others succeed:
+
+Allowed:
+
+* accept and use only individually valid successful subtask outputs
+* retry only failed subtasks, either isolated or in a smaller follow-up batch
+
+Not allowed:
+
+* discard valid subtask outputs without reason
+* mark whole batch successful if required subtasks are missing
+* let failed subtask contaminate successful outputs silently
+
+Batch response model should support per-subtask statuses:
+
+* ok
+* invalid
+* truncated
+* failed
+* retry_needed
+
+⸻
+
+10. RETRY SEMANTICS MUST REMAIN EQUIVALENT
+
+Batching must not distort retry behavior.
+
+Rules:
+
+* a failed batched subtask should retry with semantics equivalent to how that subtask would have retried alone
+* avoid retrying already-valid siblings unnecessarily
+* do not multiply retries because one batch failure causes redundant reruns of already successful work
+* preserve failure classification
+
+If batching makes retry semantics too messy for a call type:
+
+* do not batch that call type
+
+⸻
+
+11. CONTINUATIONS MUST STAY CONTEXT-CORRECT
+
+Continuation requests are dangerous to batch/coalesce incorrectly.
+
+Rules:
+
+* continuations must include the exact original response context they are extending
+* a continuation can only be coalesced with another continuation if fingerprint is truly identical
+* do not batch unrelated continuations together
+* do not let continuation optimization cross wires between phases or attempts
+
+Default posture:
+
+* continuations are usually coalesce_only, not batch_safe
+
+⸻
+
+12. ADD PROVIDER TRANSPORT OPTIMIZATIONS WHERE SAFE
+
+Without changing semantics, reduce fixed overhead where possible:
+
+* connection reuse / keep-alive
+* shared client instances
+* reduced repeated setup
+* efficient serialization for structured requests
+* minimized duplicated prompt boilerplate where exact meaning is unchanged
+
+Do not change semantic prompt content merely to reduce bytes unless it is provably identical in effect.
+
+⸻
+
+13. ADD LOCAL AGGREGATION WINDOW FOR COALESCING
+
+For some repeated near-simultaneous requests, a very short coalescing window can prevent duplicates.
+
+Example:
+
+* 10–50 ms window to gather identical requests before launch
+
+Rules:
+
+* keep window small
+* do not introduce meaningful added latency
+* only for call types where duplicate bursts are common
+* window must not reorder protocol execution or hide causal timing
+
+This is optional but useful.
+
+⸻
+
+14. ADD BATCH SIZE LIMITS
+
+Bigger batches are not always better.
+
+For batch-safe calls, define:
+
+* max subtask count per batch
+* max prompt size / token budget
+* max estimated response size
+* max allowed heterogeneity per batch
+
+If limits exceeded:
+
+* split into smaller batches
+* or revert to isolated calls
+
+Goal:
+avoid giant brittle batches that fail or degrade quality.
+
+⸻
+
+15. ADD LATENCY / COST / QUALITY OBSERVABILITY
+
+You must be able to prove batching/coalescing helped and did not harm behavior.
+
+Log structured metrics per provider call:
+
+* request_fingerprint hash
+* phase_id / subcall_type
+* coalesced: true/false
+* coalesced_waiter_count
+* batched: true/false
+* batch_size
+* provider_latency_ms
+* parse_latency_ms
+* validator_latency_ms
+* retry_count
+* token/request size estimates if available
+* failure classification
+* fallback path used if any
+
+Also log aggregate metrics:
+
+* duplicate requests prevented
+* batch hit rate
+* provider call count before vs after
+* estimated time saved
+* estimated token/setup overhead saved
+
+⸻
+
+16. DO NOT CREATE DUAL TRUTH SOURCES
+
+Batched outputs and coalesced requests are only execution optimizations.
+
+They must still resolve into:
+
+* the same canonical phase outputs
+* the same canonical completed-run object
+* the same validator and terminal logic path
+
+Do not create an alternate “batched truth” representation used by UI/export paths directly.
+
+⸻
+
+17. ADD CIRCUIT BREAKERS / FEATURE FLAGS
+
+Introduce flags so batching/coalescing can be disabled selectively.
+
+At minimum:
+
+* global coalescing on/off
+* per-call-type batching on/off
+* max batch size config
+* enable/disable local aggregation window
+* safe fallback to isolated execution
+
+If a batch-safe assumption proves false in production, operators must be able to disable it without code surgery.
+
+⸻
+
+18. FALL BACK CLEANLY TO ISOLATED EXECUTION
+
+If batch parsing fails, quality degrades, or provider behavior becomes unstable:
+
+* fall back to isolated execution for that call type or attempt
+* log why fallback occurred
+* preserve output correctness over efficiency
+
+Never let a batching optimization become a hard dependency for correctness.
+
+⸻
+
+19. INTERACT SAFELY WITH CACHING AND RESUME LOGIC
+
+Batching/coalescing must work cleanly with prior caching/resume improvements.
+
+Rules:
+
+* in-flight coalescing is not the same as cache reuse
+* do not hand a caller a cached response unless cache policy says it is valid
+* if a resumed run requests identical work already in flight, coalescing is allowed
+* if a phase is resumed from cache, downstream provider requests must use the canonical reused output as input, not stale pre-batch artifacts
+
+Keep these layers conceptually separate:
+
+1. in-flight coalescing
+2. short-lived request reuse
+3. phase/result cache reuse
+
+⸻
+
+20. SPECIAL WARNING: DO NOT BLEND ADVERSARIAL INDEPENDENCE AWAY
+
+If the protocol relies on distinct perspectives or branches for quality/truth, do not batch them just because they are “similar.”
+
+Examples of suspicious cases:
+
+* adversarial challenge vs supportive hypothesis generation
+* consequence simulation vs neutral extraction
+* competing candidate generation whose independence matters
+
+These branches may look batchable but can contaminate each other.
+
+Default posture:
+
+* isolate unless proven safe by tests and output comparison
+
+⸻
+
+21. REQUIRED TESTS
+
+Add tests for at least the following:
+
+In-flight coalescing
+
+* identical concurrent requests share one provider execution
+* non-identical requests do not coalesce
+* failure propagates correctly to all coalesced waiters
+
+Safe batching
+
+* batch-safe subtasks return separately parseable outputs
+* each subtask validates independently
+* partial batch failure retries only failed subtasks
+* batch size limits are enforced
+
+Safety / correctness
+
+* batching does not change validator outcomes on fixtures
+* batching does not change final terminal state
+* isolated-only call types never batch
+* continuation calls do not cross-contaminate context
+
+Fallback behavior
+
+* parser failure falls back to isolated execution where configured
+* feature flags disable batching/coalescing cleanly
+
+Observability
+
+* structured metrics emitted correctly
+* duplicate prevented count increments correctly
+* batch/coalesced flags reflect real execution
+
+⸻
+
+22. BENCHMARK REQUIREMENTS
+
+Run before/after benchmarks on representative workloads including:
+
+* light run
+* medium run
+* heavy run
+* retry scenario
+* rerun/resume scenario if relevant
+
+Capture:
+
+* total session duration
+* provider call count
+* duplicate request count prevented
+* batch count and average batch size
+* provider latency totals
+* retry counts
+* continuation counts
+* final terminal outcomes
+
+Also compare:
+
+* output preservation
+* validator outcomes
+* final decision/delivery equality
+
+If results are noisy, report medians or multiple samples honestly.
+
+⸻
+
+23. FAILURE CONDITIONS
+
+This task fails if it introduces any of the following:
+
+* coalescing returns output for the wrong context
+* non-identical requests are merged
+* batch output cannot be safely separated into canonical subtasks
+* retry behavior changes materially
+* validator outcomes change
+* final decision/delivery state changes
+* adversarial or reasoning independence is weakened
+* giant brittle batches increase instability
+* batching/coalescing becomes required for correctness
+* canonical final object stops being the only truth source
+
+⸻
+
+24. IMPLEMENTATION ORDER
+
+Follow this order unless code realities force a safer equivalent:
+
+1. map provider call sites
+2. define fingerprinting
+3. implement in-flight coalescing
+4. add observability
+5. classify call types by batching policy
+6. implement one narrow batch-safe path first
+7. add partial-failure handling + fallback
+8. test behavior preservation
+9. expand cautiously to other safe call types
+10. benchmark and tune limits
+
+⸻
+
+25. DELIVERABLES
+
+When finished, provide:
+
+1. summary of changes
+2. files modified
+3. request fingerprint design
+4. per-call-type batching/coalescing policy table
+5. benchmark results before vs after
+6. correctness validation results
+7. any call types intentionally left isolated and why
+8. remaining risks / recommended next steps
+
+⸻
+
+26. FINAL INSTRUCTION
+
+Reduce provider waste aggressively.
+
+Preserve protocol truth even more aggressively.
+
+Deduplicate what is identical.
+Batch only what remains independent.
+Fall back to isolation whenever correctness is uncertain.
+
+If you want, I can keep going and write #906 – Prompt compaction + context packing without semantic loss.
