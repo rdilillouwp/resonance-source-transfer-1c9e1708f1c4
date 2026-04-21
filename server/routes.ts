@@ -4043,10 +4043,101 @@ export async function registerRoutes(
 
   // --- PERIODIC: consolidated stuck session watchdog + stall detector (every 90 seconds) ---
   // Overlap protection is handled by registerWorker; the inner watchdogInFlight flag is removed.
-  bindGate.then(() => registerWorker({
-    name: "stuck-session-watchdog",
+  // Task #880 — adopt the shared createFailureAlarm helper so a recurring
+  // top-level failure of the stuck-session tick (e.g. detectStuckSessions
+  // throwing for several minutes) escalates to the operator-alert pipeline.
+  // Per-session errors continue to be swallowed by the inner try/catch
+  // blocks; only a top-level throw of the wrapped task counts as a failed
+  // tick.
+  bindGate.then(async () => {
+    const { createFailureAlarm: createStuckAlarm } = await import("./lib/background/failure-alarm");
+    const { sendOpsAlert: sendStuckOpsAlert } = await import("./lib/email-service");
+    const STUCK_SESSION_WORKER = "stuck-session-watchdog";
+    const escStuckHtml = (s: string) =>
+      s
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    const stuckSessionAlarm = createStuckAlarm({
+      workerName: STUCK_SESSION_WORKER,
+      threshold: (() => {
+        const raw = process.env.STUCK_SESSION_ALERT_THRESHOLD;
+        if (typeof raw !== "string" || raw.length === 0) return 5;
+        const n = Number(raw);
+        return Number.isFinite(n) ? Math.floor(n) : 5;
+      })(),
+      sendFailureAlert: async (ctx) => {
+        const errMessage = ctx.lastError?.message ?? "(unknown error)";
+        return sendStuckOpsAlert({
+          subject: `[RESONANCE] Stuck-session watchdog failing — ${ctx.consecutiveFailures} consecutive failures`,
+          textBody: [
+            "RESONANCE operator alert",
+            "",
+            `The stuck-session watchdog (${ctx.workerName}) has failed for ${ctx.consecutiveFailures} consecutive ticks.`,
+            "",
+            `Last error: ${errMessage}`,
+            `Last error at: ${ctx.lastError?.at ?? ctx.at}`,
+            "",
+            "Sessions stuck in `in_progress` may not be auto-restarted or auto-failed until this worker recovers.",
+            "Inspect via GET /api/system/status (admin) → backgroundAlarms.",
+            "",
+            "This alert will not re-fire until the next successful tick resets it.",
+          ].join("\n"),
+          htmlBody: `<pre style="font-family:monospace;">[RESONANCE] Stuck-session watchdog failing\n\nWorker: ${escStuckHtml(ctx.workerName)}\nConsecutive failures: ${ctx.consecutiveFailures}\nLast error: ${escStuckHtml(errMessage)}</pre>`,
+        });
+      },
+      sendRecoveryAlert: async (ctx) => {
+        return sendStuckOpsAlert({
+          subject: `[RESONANCE] Stuck-session watchdog recovered`,
+          textBody: [
+            "RESONANCE operator alert (cleared)",
+            "",
+            `The stuck-session watchdog (${ctx.workerName}) has run successfully and the failure alarm has been cleared.`,
+            "",
+            `Failures before recovery: ${ctx.failuresBeforeRecovery}`,
+            `Recovered at: ${ctx.at}`,
+          ].join("\n"),
+          htmlBody: `<pre style="font-family:monospace;">[RESONANCE] Stuck-session watchdog recovered\n\nWorker: ${escStuckHtml(ctx.workerName)}\nFailures before recovery: ${ctx.failuresBeforeRecovery}</pre>`,
+        });
+      },
+      recordAuditEvent: async (kind, ctx, result) => {
+        if (kind === "failure") {
+          await storage.createAuditLog({
+            sessionId: null,
+            action: "stuck_session_alert_dispatched",
+            details: {
+              worker: ctx.workerName,
+              kind,
+              dispatched: result.sent,
+              reason: result.sent ? null : result.reason ?? null,
+              consecutiveFailures: ctx.consecutiveFailures,
+              timestamp: Date.now(),
+            },
+          });
+        } else {
+          await storage.createAuditLog({
+            sessionId: null,
+            action: "stuck_session_alert_cleared",
+            details: {
+              worker: ctx.workerName,
+              kind,
+              dispatched: result.sent,
+              reason: result.sent ? null : result.reason ?? null,
+              failuresBeforeRecovery: ctx.failuresBeforeRecovery,
+              timestamp: Date.now(),
+            },
+          });
+        }
+      },
+    });
+
+    registerWorker({
+    name: STUCK_SESSION_WORKER,
     intervalMs: 90 * 1000,
     task: async () => {
+    let tickFailed = false;
+    let tickError: unknown = null;
     try {
       // ── TASK #681: CLARIFICATION TIMEOUT CHECK ──────────────────────────────
       // Delegated to runClarificationWatchdogTick() (exported for testability).
@@ -4357,9 +4448,25 @@ export async function registerRoutes(
       }
     } catch (err) {
       console.error("[WATCHDOG] Stuck session detection error:", err);
+      tickFailed = true;
+      tickError = err;
+    }
+    // Task #880 — feed the alarm. A tick that fell into the outer catch
+    // (a hard DB / runtime failure) counts as a failed tick; otherwise
+    // the tick is recorded as success. Per-session/per-stall errors are
+    // intentionally not escalated — they have their own audit-log paths.
+    try {
+      if (tickFailed) {
+        await stuckSessionAlarm.recordError(tickError);
+      } else {
+        await stuckSessionAlarm.recordSuccess();
+      }
+    } catch (alarmErr) {
+      console.error("[WATCHDOG] stuck-session alarm bookkeeping failed:", alarmErr);
     }
     },
-  }));
+  });
+  });
 
   // --- PERIODIC: finalization rescue watchdog (every 60 seconds) ---
   // Task #834: focused rescue path for sessions stuck in `finalizing` state
@@ -4489,10 +4596,100 @@ export async function registerRoutes(
     });
   });
 
-  bindGate.then(() => registerWorker({
-    name: "ghost-session-watchdog",
+  // Task #880 — adopt the shared createFailureAlarm helper for the
+  // ghost-session watchdog. A top-level throw of the wrapped task
+  // (e.g. the candidate-sessions DB query throwing for several minutes)
+  // escalates to the operator-alert pipeline; per-session/credit-restore
+  // errors continue to be swallowed by their existing try/catch blocks.
+  bindGate.then(async () => {
+    const { createFailureAlarm: createGhostAlarm } = await import("./lib/background/failure-alarm");
+    const { sendOpsAlert: sendGhostOpsAlert } = await import("./lib/email-service");
+    const GHOST_SESSION_WORKER = "ghost-session-watchdog";
+    const escGhostHtml = (s: string) =>
+      s
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    const ghostSessionAlarm = createGhostAlarm({
+      workerName: GHOST_SESSION_WORKER,
+      threshold: (() => {
+        const raw = process.env.GHOST_SESSION_ALERT_THRESHOLD;
+        if (typeof raw !== "string" || raw.length === 0) return 5;
+        const n = Number(raw);
+        return Number.isFinite(n) ? Math.floor(n) : 5;
+      })(),
+      sendFailureAlert: async (ctx) => {
+        const errMessage = ctx.lastError?.message ?? "(unknown error)";
+        return sendGhostOpsAlert({
+          subject: `[RESONANCE] Ghost-session watchdog failing — ${ctx.consecutiveFailures} consecutive failures`,
+          textBody: [
+            "RESONANCE operator alert",
+            "",
+            `The ghost-session watchdog (${ctx.workerName}) has failed for ${ctx.consecutiveFailures} consecutive ticks.`,
+            "",
+            `Last error: ${errMessage}`,
+            `Last error at: ${ctx.lastError?.at ?? ctx.at}`,
+            "",
+            "Newly-created sessions that fail to receive input or stall before any phase execution may not be auto-failed and credits may not be auto-refunded until this worker recovers.",
+            "Inspect via GET /api/system/status (admin) → backgroundAlarms.",
+            "",
+            "This alert will not re-fire until the next successful tick resets it.",
+          ].join("\n"),
+          htmlBody: `<pre style="font-family:monospace;">[RESONANCE] Ghost-session watchdog failing\n\nWorker: ${escGhostHtml(ctx.workerName)}\nConsecutive failures: ${ctx.consecutiveFailures}\nLast error: ${escGhostHtml(errMessage)}</pre>`,
+        });
+      },
+      sendRecoveryAlert: async (ctx) => {
+        return sendGhostOpsAlert({
+          subject: `[RESONANCE] Ghost-session watchdog recovered`,
+          textBody: [
+            "RESONANCE operator alert (cleared)",
+            "",
+            `The ghost-session watchdog (${ctx.workerName}) has run successfully and the failure alarm has been cleared.`,
+            "",
+            `Failures before recovery: ${ctx.failuresBeforeRecovery}`,
+            `Recovered at: ${ctx.at}`,
+          ].join("\n"),
+          htmlBody: `<pre style="font-family:monospace;">[RESONANCE] Ghost-session watchdog recovered\n\nWorker: ${escGhostHtml(ctx.workerName)}\nFailures before recovery: ${ctx.failuresBeforeRecovery}</pre>`,
+        });
+      },
+      recordAuditEvent: async (kind, ctx, result) => {
+        if (kind === "failure") {
+          await storage.createAuditLog({
+            sessionId: null,
+            action: "ghost_session_alert_dispatched",
+            details: {
+              worker: ctx.workerName,
+              kind,
+              dispatched: result.sent,
+              reason: result.sent ? null : result.reason ?? null,
+              consecutiveFailures: ctx.consecutiveFailures,
+              timestamp: Date.now(),
+            },
+          });
+        } else {
+          await storage.createAuditLog({
+            sessionId: null,
+            action: "ghost_session_alert_cleared",
+            details: {
+              worker: ctx.workerName,
+              kind,
+              dispatched: result.sent,
+              reason: result.sent ? null : result.reason ?? null,
+              failuresBeforeRecovery: ctx.failuresBeforeRecovery,
+              timestamp: Date.now(),
+            },
+          });
+        }
+      },
+    });
+
+    registerWorker({
+    name: GHOST_SESSION_WORKER,
     intervalMs: 60 * 1000,
     task: async () => {
+    let tickFailed = false;
+    let tickError: unknown = null;
     try {
       const now = Date.now();
       const ghostCutoff = 30 * 1000;
@@ -4619,9 +4816,23 @@ export async function registerRoutes(
       }
     } catch (err) {
       console.error("[GHOST-WATCHDOG] Ghost session detection error:", err);
+      tickFailed = true;
+      tickError = err;
+    }
+    // Task #880 — alarm bookkeeping. Same pattern as the stuck-session
+    // watchdog: only a top-level catch counts as a failed tick.
+    try {
+      if (tickFailed) {
+        await ghostSessionAlarm.recordError(tickError);
+      } else {
+        await ghostSessionAlarm.recordSuccess();
+      }
+    } catch (alarmErr) {
+      console.error("[GHOST-WATCHDOG] ghost-session alarm bookkeeping failed:", alarmErr);
     }
     },
-  }));
+  });
+  });
 
   // --- PROTOCOLS ---
   app.get(api.protocols.list.path, async (req, res) => {

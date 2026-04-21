@@ -8,6 +8,7 @@ import {
   runReceiptArchiveOnce,
 } from "../lib/runtime/receipt-archive-scheduler";
 import { PROVIDER_RECEIPT_BODY_ARCHIVE_AGE_DAYS } from "../lib/runtime/audit-logger";
+import { getRegisteredFailureAlarmSnapshots } from "../lib/background/failure-alarm";
 
 export const systemHealthRouter: Router = Router();
 
@@ -62,6 +63,12 @@ systemHealthRouter.get("/api/system/status", async (req, res) => {
       // run counter / last-run snapshot so operators can see how many bodies
       // were archived per run without tailing logs.
       receiptArchive: getReceiptArchiveMetrics(),
+      // Task #881: enumerate every background-worker failure alarm
+      // (auto-registered via createFailureAlarm) so admins can see at a
+      // glance which jobs are currently in alarm. The receiptArchive block
+      // above already exposes its own alarm fields — both views read from
+      // the same alarm instance, so there is no duplicated state.
+      backgroundAlarms: getRegisteredFailureAlarmSnapshots(),
     });
   } catch (err) {
     logRouteError(req, err, "SYSTEM-STATUS");

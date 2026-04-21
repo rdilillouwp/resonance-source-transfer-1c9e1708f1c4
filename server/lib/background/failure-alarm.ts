@@ -107,6 +107,40 @@ export interface FailureAlarm {
   reset(): void;
 }
 
+// ─── Task #881 — process-wide registry of background-worker failure alarms ───
+// Every alarm created via `createFailureAlarm` auto-registers itself by
+// `workerName` so admins can see "which background jobs are currently in
+// alarm" at a glance through GET /api/system/status. The registry holds
+// references to the live alarms (not copies) so each call to
+// `getRegisteredFailureAlarmSnapshots()` returns an up-to-date snapshot.
+//
+// Re-creating an alarm with the same workerName replaces the previous
+// entry — this keeps the list deterministic in tests and reflects the
+// only-one-instance-per-worker invariant in production (workers register
+// at module load / bind time exactly once).
+const registry = new Map<string, FailureAlarm>();
+
+/** Number of alarms currently registered. Useful for tests. */
+export function getRegisteredFailureAlarmCount(): number {
+  return registry.size;
+}
+
+/**
+ * Returns a snapshot of every registered alarm, sorted by workerName for
+ * stable ordering. Each snapshot is a defensive copy via the alarm's own
+ * `snapshot()` method — callers cannot mutate internal state.
+ */
+export function getRegisteredFailureAlarmSnapshots(): FailureAlarmSnapshot[] {
+  return Array.from(registry.values())
+    .map((a) => a.snapshot())
+    .sort((a, b) => a.workerName.localeCompare(b.workerName));
+}
+
+/** Test helper — clears every registered alarm. NOT for production code. */
+export function __resetFailureAlarmRegistryForTests(): void {
+  registry.clear();
+}
+
 export function createFailureAlarm(opts: CreateFailureAlarmOptions): FailureAlarm {
   const state: FailureAlarmSnapshot = {
     workerName: opts.workerName,
@@ -257,7 +291,7 @@ export function createFailureAlarm(opts: CreateFailureAlarmOptions): FailureAlar
     await safeAuditWriteRecovery(ctx, result);
   }
 
-  return {
+  const alarm: FailureAlarm = {
     async recordSuccess() {
       const failuresBeforeRecovery = state.consecutiveFailures;
       state.consecutiveFailures = 0;
@@ -289,4 +323,10 @@ export function createFailureAlarm(opts: CreateFailureAlarmOptions): FailureAlar
       state.lastAlert = null;
     },
   };
+
+  // Task #881 — register on creation so /api/system/status can enumerate
+  // every alarm without each worker having to wire itself up to the route.
+  registry.set(opts.workerName, alarm);
+
+  return alarm;
 }

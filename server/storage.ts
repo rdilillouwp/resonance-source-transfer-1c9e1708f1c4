@@ -2170,7 +2170,9 @@ export class DatabaseStorage implements IStorage {
           .where(eq(accounts.id, userSession.accountId));
         if (!acct) return { ok: false, reason: "Account not found." };
         if (acct.runBalance <= 0) {
-          return { ok: false, reason: "No runs remaining. Purchase a run pack to continue.", viewOnly: true };
+          // Pre-flight block: nothing was deducted. Make the message explicit
+          // so users understand they have not been charged for an attempted run.
+          return { ok: false, reason: "No runs remaining. Purchase a run pack to continue. No run was used for this attempt.", viewOnly: true };
         }
         await tx.update(userSessions)
           .set({ hasRun: false })
@@ -2187,13 +2189,18 @@ export class DatabaseStorage implements IStorage {
 
       if (invite.creditGrant > 0) {
         if (remaining < creditCost) {
-          return { ok: false, reason: "Not enough credits remaining on this invite code.", viewOnly: remaining === 0 };
+          // Pre-flight block. The use is NOT deducted because the request never reached the run pipeline.
+          return { ok: false, reason: "Not enough credits remaining on this invite code. No credits were taken for this attempt.", viewOnly: remaining === 0 };
         }
         const requiredCredits = requiredUses * creditCost;
         if (remaining < requiredCredits) {
           return {
             ok: false,
-            reason: `You need ${requiredCredits} uses for this run (${requiredUses} comparison runs), but only ${remaining} credits remain.`,
+            // Multi-credit prompts (e.g. comparison / multi-question runs) cost
+            // more than 1 credit. When a user has fewer credits than the run
+            // needs, the request is rejected before any deduction — surface
+            // that explicitly so users know their balance is unchanged.
+            reason: `This run needs ${requiredCredits} credits (${requiredUses} sub-runs at ${creditCost} each), but only ${remaining} remain on your invite code. No credits were taken — you can retry with a smaller run or obtain a new invite code.`,
             viewOnly: remaining < creditCost,
           };
         }
@@ -2204,12 +2211,16 @@ export class DatabaseStorage implements IStorage {
       }
 
       if (remaining <= 0) {
-        return { ok: false, reason: "No remaining uses on this invite code.", viewOnly: true };
+        return { ok: false, reason: "No remaining uses on this invite code. No use was taken for this attempt.", viewOnly: true };
       }
       if (remaining < requiredUses) {
         return {
           ok: false,
-          reason: `You need ${requiredUses} uses to run with comparison, but only ${remaining} remain on your invite code. Disable the comparison or obtain a new invite code.`,
+          // Multi-use prompts (e.g. comparison / multi-question runs) consume
+          // multiple uses. When the invite code lacks enough remaining uses,
+          // the request is rejected before any deduction — surface that
+          // explicitly so users know their balance is unchanged.
+          reason: `This run needs ${requiredUses} uses (multi-question/comparison run), but only ${remaining} remain on your invite code. No uses were taken — disable the comparison/multi-question option or obtain a new invite code.`,
           viewOnly: remaining === 0,
         };
       }

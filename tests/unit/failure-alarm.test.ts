@@ -16,7 +16,12 @@
 import { describe, it, expect, vi } from "vitest";
 
 // We intentionally do NOT mock logRoute — its console output is harmless.
-import { createFailureAlarm } from "../../server/lib/background/failure-alarm";
+import {
+  createFailureAlarm,
+  getRegisteredFailureAlarmCount,
+  getRegisteredFailureAlarmSnapshots,
+  __resetFailureAlarmRegistryForTests,
+} from "../../server/lib/background/failure-alarm";
 
 function makeAlarm(opts: {
   threshold: number;
@@ -202,5 +207,77 @@ describe("createFailureAlarm — reset()", () => {
     expect(s.alertActive).toBe(false);
     expect(s.lastError).toBeNull();
     expect(s.lastAlert).toBeNull();
+  });
+});
+
+// ─── Task #881 — process-wide failure-alarm registry ─────────────────────────
+describe("failure-alarm registry (Task #881)", () => {
+  it("auto-registers each alarm on creation and exposes live snapshots", async () => {
+    __resetFailureAlarmRegistryForTests();
+    expect(getRegisteredFailureAlarmCount()).toBe(0);
+
+    const { alarm: a1 } = makeAlarm({ threshold: 2 });
+    // makeAlarm uses workerName="test-worker"; create a second alarm with a
+    // distinct workerName by calling createFailureAlarm directly.
+    const a2 = createFailureAlarm({
+      workerName: "another-worker",
+      threshold: 2,
+      sendFailureAlert: async () => ({ sent: true }),
+      sendRecoveryAlert: async () => ({ sent: true }),
+    });
+
+    expect(getRegisteredFailureAlarmCount()).toBe(2);
+
+    // Snapshot reflects live state — exercise a1, then re-snapshot.
+    await a1.recordError(new Error("boom"));
+    const snaps = getRegisteredFailureAlarmSnapshots();
+    expect(snaps.map((s) => s.workerName).sort()).toEqual([
+      "another-worker",
+      "test-worker",
+    ]);
+    const t = snaps.find((s) => s.workerName === "test-worker")!;
+    expect(t.consecutiveFailures).toBe(1);
+    expect(t.totalErrors).toBe(1);
+    expect(t.lastError?.message).toBe("boom");
+
+    // The second alarm is unaffected.
+    const o = snaps.find((s) => s.workerName === "another-worker")!;
+    expect(o.consecutiveFailures).toBe(0);
+    expect(o.alertActive).toBe(false);
+    void a2; // referenced for clarity
+  });
+
+  it("re-creating an alarm with the same workerName replaces the prior entry", () => {
+    __resetFailureAlarmRegistryForTests();
+    createFailureAlarm({
+      workerName: "dup",
+      threshold: 1,
+      sendFailureAlert: async () => ({ sent: true }),
+      sendRecoveryAlert: async () => ({ sent: true }),
+    });
+    createFailureAlarm({
+      workerName: "dup",
+      threshold: 7,
+      sendFailureAlert: async () => ({ sent: true }),
+      sendRecoveryAlert: async () => ({ sent: true }),
+    });
+    expect(getRegisteredFailureAlarmCount()).toBe(1);
+    const [snap] = getRegisteredFailureAlarmSnapshots();
+    expect(snap.workerName).toBe("dup");
+    expect(snap.threshold).toBe(7);
+  });
+
+  it("returns defensive snapshots — mutating the array does not affect internal state", async () => {
+    __resetFailureAlarmRegistryForTests();
+    const { alarm } = makeAlarm({ threshold: 5 });
+    await alarm.recordError(new Error("e1"));
+
+    const snaps = getRegisteredFailureAlarmSnapshots();
+    snaps[0].consecutiveFailures = 999;
+    snaps[0].lastError = null;
+
+    const fresh = getRegisteredFailureAlarmSnapshots();
+    expect(fresh[0].consecutiveFailures).toBe(1);
+    expect(fresh[0].lastError?.message).toBe("e1");
   });
 });
