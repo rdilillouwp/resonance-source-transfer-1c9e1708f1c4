@@ -69,7 +69,7 @@ function isEmptyStr(v: string | undefined | null) {
 function HardlockReportView({ report }: { report: HardlockReport }) {
   return (
     <div className="max-w-3xl" data-testid="view-hardlock-report">
-      <ForensicPanel report={report} />
+      <ForensicPanel report={report} isAdmin={true} />
     </div>
   );
 }

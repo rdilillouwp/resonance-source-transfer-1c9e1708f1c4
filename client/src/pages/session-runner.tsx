@@ -1007,7 +1007,7 @@ export default function SessionRunner() {
           {isLocked && (
             hardlockReport ? (
               <div className="mb-4" data-testid="card-hardlocked">
-                <ForensicPanel report={hardlockReport} />
+                <ForensicPanel report={hardlockReport} isAdmin={false} />
               </div>
             ) : isHardlockReportLoading ? (
               <div className={`p-4 rounded-lg border mb-4 ${isReviewableGate ? "border-orange-500/40 bg-orange-950/10" : "border-red-500/40 bg-red-950/10"}`} data-testid="card-hardlocked">

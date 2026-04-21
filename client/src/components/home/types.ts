@@ -347,6 +347,29 @@ export interface PublicStatus {
   phaseCompletionRatio?: number | null;
   passedPhaseCount?: number | null;
   totalRoutePhases?: number | null;
+  // Task #888: canonical public-facing fields driven by the Structural
+  // Governance Layer (#887). All optional — older sessions and
+  // pre-#889 runs may have any subset null/empty. The Run Outcome card
+  // gracefully hides any block whose source data is missing.
+  publicState?: "certified" | "advisory" | "withheld" | null;
+  confidenceScore?: number | null;
+  failureSummary?: string | null;
+  failureReasons?: string[] | null;
+  deliverable?: {
+    type:
+      | "validated_public_decision_output"
+      | "provisional_baseline_fallback"
+      | "user_partial_answer"
+      | "withhold_message"
+      | "system_error"
+      | string;
+    body?: string | null;
+    metadata?: Record<string, unknown> | null;
+  } | null;
+  scenarios?: Array<{ label: string; condition: string; outcome: string }> | null;
+  nextSteps?: string[] | null;
+  runId?: string | null;
+  verificationId?: string | null;
 }
 
 export interface ComparisonSessionResult {

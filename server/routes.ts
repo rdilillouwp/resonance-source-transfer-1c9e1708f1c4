@@ -15850,6 +15850,66 @@ Be specific about content differences, not process details. Do not mention inter
           const ai = session.adaptiveIntelligence as Record<string, unknown> | null;
           return (ai?.partialOutput as Record<string, unknown> | null) ?? null;
         })(),
+        // Task #888: canonical public verdict for the Run Outcome card.
+        // publicState is derived from the Structural Governance Layer
+        // (#887) and is the single 3-state public-facing classification.
+        // Fail-closed: any inconsistency yields null and the UI renders
+        // the withheld-safe card.
+        publicState: (() => {
+          const ai = session.adaptiveIntelligence as Record<string, unknown> | null;
+          const internal = ai?.terminalState as string | undefined;
+          if (!internal) return null;
+          try {
+            const { isInternalTerminalState, translateToPublic } = require("@shared/governance-contract");
+            if (!isInternalTerminalState(internal)) return null;
+            return translateToPublic(internal).publicState;
+          } catch {
+            return null;
+          }
+        })(),
+        runId: (() => {
+          const ai = session.adaptiveIntelligence as Record<string, unknown> | null;
+          const proof = ai?.publicProof as Record<string, unknown> | null;
+          return (proof?.runId as string | null) ?? null;
+        })(),
+        verificationId: (() => {
+          const ai = session.adaptiveIntelligence as Record<string, unknown> | null;
+          const proof = ai?.publicProof as Record<string, unknown> | null;
+          const hash = proof?.executionHash as string | null | undefined;
+          return hash ? hash.slice(0, 16) : null;
+        })(),
+        confidenceScore: (() => {
+          const ai = session.adaptiveIntelligence as Record<string, unknown> | null;
+          const v = ai?.confidenceScore;
+          return typeof v === "number" ? v : null;
+        })(),
+        // failureSummary, failureReasons, deliverable, scenarios, nextSteps
+        // are populated by Task #889. Surface raw values when present so the
+        // Run Outcome card can render the optional blocks; gracefully null
+        // otherwise.
+        failureSummary: (() => {
+          const ai = session.adaptiveIntelligence as Record<string, unknown> | null;
+          return (ai?.failureSummary as string | null) ?? null;
+        })(),
+        failureReasons: (() => {
+          const ai = session.adaptiveIntelligence as Record<string, unknown> | null;
+          const v = ai?.failureReasons;
+          return Array.isArray(v) ? (v as string[]) : null;
+        })(),
+        deliverable: (() => {
+          const ai = session.adaptiveIntelligence as Record<string, unknown> | null;
+          return (ai?.deliverable as Record<string, unknown> | null) ?? null;
+        })(),
+        scenarios: (() => {
+          const ai = session.adaptiveIntelligence as Record<string, unknown> | null;
+          const v = ai?.scenarios;
+          return Array.isArray(v) ? v : null;
+        })(),
+        nextSteps: (() => {
+          const ai = session.adaptiveIntelligence as Record<string, unknown> | null;
+          const v = ai?.nextSteps;
+          return Array.isArray(v) ? (v as string[]) : null;
+        })(),
       };
 
       if (statusIsTerminal) {

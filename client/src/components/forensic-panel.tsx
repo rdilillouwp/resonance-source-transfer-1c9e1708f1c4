@@ -21,7 +21,11 @@ export function isHardlockReport(data: any): data is HardlockReport {
   return data && data.hardlockReport === true;
 }
 
-export function ForensicPanel({ report }: { report: HardlockReport }) {
+export function ForensicPanel({ report, isAdmin = false }: { report: HardlockReport; isAdmin?: boolean }) {
+  // Task #888 — non-admin containment. The forensic report contains
+  // ruleId / breachType / phaseId / phaseName tokens that must not leak
+  // into public-facing UI. Render nothing for non-admin viewers.
+  if (!isAdmin) return null;
   const isTerminal = report.status === "terminal";
 
   return (

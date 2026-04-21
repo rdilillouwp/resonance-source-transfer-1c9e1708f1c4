@@ -94,6 +94,19 @@ const SESSION_VIEW_ALLOWED_KEYS = new Set([
   "publicShowPrompt",
   // Task #834: required-sections gap signal (advisory, non-blocking)
   "partialOutput",
+  // Task #888: canonical public-facing fields driven by the structural
+  // governance layer. publicState is the 3-state public verdict from
+  // translateToPublic. failureSummary / failureReasons / deliverable /
+  // scenarios / nextSteps / confidenceScore drive the Run Outcome card
+  // and the Incident Receipt. All are public-translated server-side.
+  "publicState",
+  "confidenceScore",
+  "failureSummary",
+  "failureReasons",
+  "deliverable",
+  "scenarios",
+  "nextSteps",
+  "runId",
 ]);
 
 const SESSION_STATUS_ALLOWED_KEYS = new Set([
@@ -183,6 +196,16 @@ const SESSION_STATUS_ALLOWED_KEYS = new Set([
   "degradationSummary",
   // Task #834: required-sections gap signal (advisory, non-blocking)
   "partialOutput",
+  // Task #888: canonical public-facing fields (mirror of view allowlist).
+  "publicState",
+  "confidenceScore",
+  "failureSummary",
+  "failureReasons",
+  "deliverable",
+  "scenarios",
+  "nextSteps",
+  "runId",
+  "verificationId",
 ]);
 
 const OBJECTIVE_SCORES_ALLOWED_KEYS = new Set([

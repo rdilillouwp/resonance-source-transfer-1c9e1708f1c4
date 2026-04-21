@@ -11,6 +11,7 @@ import { buildFullRunReport, buildTxtFromReport } from "@/lib/buildFullRunReport
 import { exportFullRunPdf } from "@/lib/exportFullRunPdf";
 import { PhaseBreakdownSection } from "./phase-components";
 import { StructureStreamPanel } from "./live-structure-stream";
+import { RunOutcomeCard } from "./run-outcome-card";
 import type { PublicStatus, RunState, PhaseTimelineEntry, ResultTab, StructureInteractionSignal } from "./types";
 import { TOTAL_PHASES } from "./types";
 import type { EtaResult } from "./shared-ui";
@@ -1048,6 +1049,21 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
           </div>
         );
       })()}
+
+      {/* Task #888 — Run Outcome card for advisory / withheld runs.
+          Renders alongside the existing seal so the certified path is
+          unaffected. Fail-closed: when publicState is null/unknown the
+          card itself falls back to the withheld-safe contract row. */}
+      {showSection("results")
+        && (runState === "completed" || runState === "hardlocked" || runState === "knowledge_gap")
+        && status?.publicState
+        && status.publicState !== "certified" && (
+        <RunOutcomeCard
+          status={status}
+          userInput={userInput ?? ""}
+          sessionId={sessionId}
+        />
+      )}
 
       {showSection("results") && (runState === "completed" || runState === "hardlocked" || runState === "knowledge_gap") && (
         <p className="text-[11px] text-center italic leading-relaxed px-4" style={{ color: "rgba(255,255,255,0.35)" }} data-testid="text-ai-disclaimer-home">
