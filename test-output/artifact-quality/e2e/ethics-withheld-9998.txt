@@ -60,4 +60,4 @@ Why it doesn't win: Withheld state precedes the adversary pass.
 ────────────────────────────────────────────────────────────────
 Run ID: run-9998
 Verify ID: v-9998-lodge
-Generated: 2026-04-22T00:03:47.574Z
+Generated: 2026-04-22T00:05:41.973Z
