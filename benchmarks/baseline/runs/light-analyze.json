@@ -5,23 +5,23 @@
   "complexity_tier": "light",
   "mode": "Analyze",
   "fixtures_version": "v1",
-  "git_sha": "f8b84790129bfe7a6d0fcc088bda71cee9a6f118",
-  "captured_at_iso": "2026-04-22T07:19:14.746Z",
-  "total_duration_ms": 47767,
+  "git_sha": "c1a03ad917134ef4ac59f447d0b4dfeb34261995",
+  "captured_at_iso": "2026-04-22T08:07:24.592Z",
+  "total_duration_ms": 50079,
   "phase_timings": [
     {
       "phase_id": "phase_1",
       "cognitive_duration_ms": null,
       "llm_duration_ms": null,
       "validation_duration_ms": null,
-      "total_phase_duration_ms": 5084
+      "total_phase_duration_ms": 6223
     },
     {
       "phase_id": "phase_24",
       "cognitive_duration_ms": null,
       "llm_duration_ms": null,
       "validation_duration_ms": null,
-      "total_phase_duration_ms": 6955
+      "total_phase_duration_ms": 11379
     }
   ],
   "retry_count": 0,

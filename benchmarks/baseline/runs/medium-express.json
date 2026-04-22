@@ -6,78 +6,71 @@
   "mode": "Express",
   "fixtures_version": "v1",
   "git_sha": "f8b84790129bfe7a6d0fcc088bda71cee9a6f118",
-  "captured_at_iso": "2026-04-22T06:47:39.419Z",
-  "total_duration_ms": 332180,
+  "captured_at_iso": "2026-04-22T07:29:25.660Z",
+  "total_duration_ms": 338417,
   "phase_timings": [
     {
       "phase_id": "phase_1",
       "cognitive_duration_ms": null,
       "llm_duration_ms": null,
       "validation_duration_ms": null,
-      "total_phase_duration_ms": 5206
+      "total_phase_duration_ms": 8792
     },
     {
       "phase_id": "phase_2",
       "cognitive_duration_ms": null,
       "llm_duration_ms": null,
       "validation_duration_ms": null,
-      "total_phase_duration_ms": 17050
+      "total_phase_duration_ms": 12192
     },
     {
       "phase_id": "phase_3",
       "cognitive_duration_ms": null,
       "llm_duration_ms": null,
       "validation_duration_ms": null,
-      "total_phase_duration_ms": 8244
+      "total_phase_duration_ms": 17959
     },
     {
       "phase_id": "phase_5",
       "cognitive_duration_ms": null,
       "llm_duration_ms": null,
       "validation_duration_ms": null,
-      "total_phase_duration_ms": 21004
+      "total_phase_duration_ms": 13786
     },
     {
       "phase_id": "phase_6",
       "cognitive_duration_ms": null,
       "llm_duration_ms": null,
       "validation_duration_ms": null,
-      "total_phase_duration_ms": 16719
+      "total_phase_duration_ms": 20638
     },
     {
       "phase_id": "phase_15",
       "cognitive_duration_ms": null,
       "llm_duration_ms": null,
       "validation_duration_ms": null,
-      "total_phase_duration_ms": 20562
-    },
-    {
-      "phase_id": "phase_15",
-      "cognitive_duration_ms": null,
-      "llm_duration_ms": null,
-      "validation_duration_ms": null,
-      "total_phase_duration_ms": 11516
+      "total_phase_duration_ms": 78419
     },
     {
       "phase_id": "phase_16",
       "cognitive_duration_ms": null,
       "llm_duration_ms": null,
       "validation_duration_ms": null,
-      "total_phase_duration_ms": 85406
+      "total_phase_duration_ms": 49110
     },
     {
       "phase_id": "phase_23",
       "cognitive_duration_ms": null,
       "llm_duration_ms": null,
       "validation_duration_ms": null,
-      "total_phase_duration_ms": 8644
+      "total_phase_duration_ms": 14667
     },
     {
       "phase_id": "phase_24",
       "cognitive_duration_ms": null,
       "llm_duration_ms": null,
       "validation_duration_ms": null,
-      "total_phase_duration_ms": 49854
+      "total_phase_duration_ms": 53946
     }
   ],
   "retry_count": 0,
@@ -110,10 +103,6 @@
       },
       {
         "phase_id": "Hierarchy Construction",
-        "passed": false
-      },
-      {
-        "phase_id": "Quality Benchmarking",
         "passed": false
       },
       {
