@@ -6,7 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
 import {
   CheckCircle2, XCircle, Clock, User, Mail, Building2, FileText,
@@ -196,6 +196,7 @@ export default function ApiRequests() {
                 <Eye className="w-5 h-5" />
                 Request from {selectedDetail.request.fullName}
               </DialogTitle>
+              <DialogDescription className="sr-only">Detailed view of the API access request, including approval and rejection actions.</DialogDescription>
             </DialogHeader>
 
             <div className="space-y-4">
@@ -302,6 +303,7 @@ export default function ApiRequests() {
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Approve API Access</DialogTitle>
+            <DialogDescription>Choose a tier and monthly credit allowance for this API key.</DialogDescription>
           </DialogHeader>
           <div className="space-y-4">
             <div>
@@ -347,6 +349,7 @@ export default function ApiRequests() {
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Reject API Access Request</DialogTitle>
+            <DialogDescription>Optionally include a reason that will be sent to the requester.</DialogDescription>
           </DialogHeader>
           <div>
             <label className="text-sm font-medium">Reason (optional)</label>

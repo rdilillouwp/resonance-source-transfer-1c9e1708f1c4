@@ -16,6 +16,7 @@ import {
   DialogHeader,
   DialogTitle,
   DialogFooter,
+  DialogDescription,
 } from "@/components/ui/dialog";
 
 interface EvidenceObject {
@@ -294,6 +295,7 @@ function ClaimCard({ claim }: { claim: ClaimWithScores }) {
         <DialogContent className="bg-zinc-900 border-zinc-700">
           <DialogHeader>
             <DialogTitle>Adjust Credibility Score: Claim #{claim.id}</DialogTitle>
+            <DialogDescription>Manually override the system-assigned credibility score for this claim.</DialogDescription>
           </DialogHeader>
           <div className="space-y-3">
             <div>
@@ -468,6 +470,7 @@ function EvidenceRow({ evidence }: { evidence: EvidenceObject }) {
         <DialogContent className="bg-zinc-900 border-zinc-700">
           <DialogHeader>
             <DialogTitle>Set Aside Evidence #{evidence.id}</DialogTitle>
+            <DialogDescription>Quarantine this evidence with a reason; it will be excluded from analysis until restored.</DialogDescription>
           </DialogHeader>
           <Input
             placeholder="Why should this be set aside?"
@@ -553,6 +556,7 @@ function MemoryPatternRow({ pattern }: { pattern: MemoryPattern }) {
         <DialogContent className="bg-zinc-900 border-zinc-700">
           <DialogHeader>
             <DialogTitle>Remove Corrupted Pattern #{pattern.id}</DialogTitle>
+            <DialogDescription>Permanently remove this pattern from the registry. Provide a reason for the audit log.</DialogDescription>
           </DialogHeader>
           <Input
             placeholder="Removal reason..."

@@ -29,6 +29,7 @@ import {
   DialogContent,
   DialogHeader,
   DialogTitle,
+  DialogDescription,
 } from "@/components/ui/dialog";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 
@@ -309,6 +310,7 @@ function CaseFormDialog({
       <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto bg-[#0a0f18] border-white/10">
         <DialogHeader>
           <DialogTitle className="font-mono text-white/80">{mode === "create" ? "Create Benchmark Case" : "Edit Benchmark Case"}</DialogTitle>
+          <DialogDescription className="sr-only">Form to {mode === "create" ? "create a new" : "edit the"} benchmark case definition.</DialogDescription>
         </DialogHeader>
         <div className="space-y-4">
           <div className="grid grid-cols-2 gap-3">
