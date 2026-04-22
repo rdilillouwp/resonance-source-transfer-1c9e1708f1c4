@@ -1032,3 +1032,9 @@ id = "Vnx11lbMXq-Z5UJwS7G6V"
 uri = "file://attached_assets/stress-suite-real/_bundle/p1-p5-combined-rerun.md"
 type = "text"
 title = "Re-run on Task #989 — Prompts 1–5 combined"
+
+[[outputs]]
+id = "ufeU-CJ7jEpKcAE_dDrHC"
+uri = "file://attached_assets/Task-994-Stress-Rerun-Bundle.pdf"
+type = "pdf"
+title = "Task #994 — 7-Prompt Stress Rerun (full bundle)"
