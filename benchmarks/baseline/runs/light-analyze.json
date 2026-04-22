@@ -6,22 +6,22 @@
   "mode": "Analyze",
   "fixtures_version": "v1",
   "git_sha": "f8b84790129bfe7a6d0fcc088bda71cee9a6f118",
-  "captured_at_iso": "2026-04-22T06:40:47.982Z",
-  "total_duration_ms": 63002,
+  "captured_at_iso": "2026-04-22T07:19:14.746Z",
+  "total_duration_ms": 47767,
   "phase_timings": [
     {
       "phase_id": "phase_1",
       "cognitive_duration_ms": null,
       "llm_duration_ms": null,
       "validation_duration_ms": null,
-      "total_phase_duration_ms": 4498
+      "total_phase_duration_ms": 5084
     },
     {
       "phase_id": "phase_24",
       "cognitive_duration_ms": null,
       "llm_duration_ms": null,
       "validation_duration_ms": null,
-      "total_phase_duration_ms": 16446
+      "total_phase_duration_ms": 6955
     }
   ],
   "retry_count": 0,
