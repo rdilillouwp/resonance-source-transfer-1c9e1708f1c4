@@ -430,7 +430,7 @@ function buildCanonicalReportFromSession(session: any, phaseExecs: any[]): Canon
   const finalStatus = String(session?.finalStatus ?? "").toUpperCase();
   let publication_outcome: CanonicalFinalReport["publication_outcome"] = "unknown";
   if (finalStatus.includes("CERTIFIED")) publication_outcome = "certified";
-  else if (finalStatus.includes("PROVISIONAL")) publication_outcome = "advisory";
+  else if (finalStatus.includes("ADVISORY") || finalStatus.includes("PROVISIONAL")) publication_outcome = "advisory";
   else if (
     finalStatus.includes("FAIL") ||
     finalStatus.includes("HARDLOCK") ||

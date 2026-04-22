@@ -53,6 +53,23 @@ SET terminal_assessment =
 WHERE terminal_assessment IS NOT NULL
   AND terminal_assessment->>'delivery_tier' = 'FAILED';
 
+-- 4. Catch-all for any other historical noncanonical token ever written
+-- (e.g. transitional values like "degraded" or stray casing). These are
+-- collapsed to `withheld` + technical_failure_code="legacy_unknown_state"
+-- so the column is guaranteed canonical-only after this migration applies.
+UPDATE sessions
+SET terminal_assessment =
+  jsonb_set(
+    jsonb_set(terminal_assessment, '{delivery_tier}', '"withheld"'::jsonb, false),
+    '{technical_failure_code}',
+    '"legacy_unknown_state"'::jsonb,
+    true
+  )
+WHERE terminal_assessment IS NOT NULL
+  AND terminal_assessment ? 'delivery_tier'
+  AND terminal_assessment->>'delivery_tier' NOT IN
+    ('certified', 'advisory', 'withheld');
+
 -- ── ROLLBACK (manual; commented) ───────────────────────────────────────────
 --
 -- UPDATE sessions
