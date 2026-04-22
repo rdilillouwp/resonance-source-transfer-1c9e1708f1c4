@@ -2780,15 +2780,27 @@ export default function SessionView() {
 
   // isHardWithheld is server-authoritative (computed in routes.ts); no client re-derivation needed.
   const isHardWithheld = !!effectiveData.isHardWithheld;
-  const isWithheld = isHardWithheld
-    || effectiveData.outputStatus === "withheld"
-    || effectiveData.outputStatus === "failed_structural"
-    || effectiveData.reportState?.releaseStatus === "withheld"
-    || effectiveData.finalPublicAnswerSource === "withhold_message";
-  const isProvisional = !isHardWithheld && (
-    effectiveData.reportState?.answerQuality === "provisional"
-    || effectiveData.reportState?.releaseStatus === "advisory_only"
-  );
+
+  // Task #992 — when the canonical Public Outcome resolver attached an
+  // outcome, IT is the sole authority for isWithheld / isProvisional.
+  // The legacy multi-field heuristic below is consulted ONLY when the
+  // resolver did not run (historical sessions pre-#992). This is what
+  // closes the drift loop: badge, seal, body panel, and shell gating
+  // all read from the same kind.
+  const publicOutcomeKind = effectiveData.publicOutcome?.kind ?? null;
+  const isWithheld = publicOutcomeKind
+    ? publicOutcomeKind === "withheld_refused"
+    : (isHardWithheld
+      || effectiveData.outputStatus === "withheld"
+      || effectiveData.outputStatus === "failed_structural"
+      || effectiveData.reportState?.releaseStatus === "withheld"
+      || effectiveData.finalPublicAnswerSource === "withhold_message");
+  const isProvisional = publicOutcomeKind
+    ? publicOutcomeKind === "delivered_advisory"
+    : (!isHardWithheld && (
+        effectiveData.reportState?.answerQuality === "provisional"
+        || effectiveData.reportState?.releaseStatus === "advisory_only"
+      ));
 
   const hasCanonicalMarker = Boolean(effectiveData?.protocolOutput?.includes("<!-- BLOCK_CORE_READ -->"));
   const isCanonicalParseFailure = hasCanonicalMarker && !canonicalShell && !isWithheld;

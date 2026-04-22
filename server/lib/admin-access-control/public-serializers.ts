@@ -109,6 +109,15 @@ const SESSION_VIEW_ALLOWED_KEYS = new Set([
   "scenarios",
   "nextSteps",
   "runId",
+  // Task #992: canonical Public Outcome — single source of truth for the
+  // three user-visible terminal kinds (delivered_certified /
+  // delivered_advisory / withheld_refused). Both the in-memory shape
+  // (publicOutcome) and the export-block shape (public_outcome) must
+  // survive non-admin serialization, otherwise the resolver is invisible
+  // to the actual public surface and every downstream surface drifts
+  // back to legacy heuristics.
+  "publicOutcome",
+  "public_outcome",
 ]);
 
 const SESSION_STATUS_ALLOWED_KEYS = new Set([
@@ -210,6 +219,11 @@ const SESSION_STATUS_ALLOWED_KEYS = new Set([
   // Task #911: canonical three-tier delivery assessment (CERTIFIED/PROVISIONAL/FAILED)
   "terminalAssessment",
   "verificationId",
+  // Task #992: canonical Public Outcome must also survive non-admin
+  // status-endpoint serialization so live-polling surfaces stay aligned
+  // with the /view payload's outcome resolution.
+  "publicOutcome",
+  "public_outcome",
 ]);
 
 const OBJECTIVE_SCORES_ALLOWED_KEYS = new Set([

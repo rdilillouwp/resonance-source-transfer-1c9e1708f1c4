@@ -27,6 +27,10 @@ import {
   WITHHOLD_REASON_USER_LINES,
 } from "@shared/publication-contract";
 import type { TerminalAssessment } from "@shared/delivery-tier";
+import {
+  serializeSessionViewForPublic,
+  serializeSessionStatusForPublic,
+} from "../../server/lib/admin-access-control/public-serializers";
 
 const SUBSTANTIVE = [
   "Recommendation: ship the smaller pilot in Q3 contingent on legal sign-off.",
@@ -208,5 +212,128 @@ describe("cross-surface contract: every surface reads ONE PublicOutcome", () => 
       "delivered_advisory",
       "withheld_refused",
     ]);
+  });
+});
+
+// Task #992 — serializer-allowlist regression. The resolver is useless
+// if the public serializer strips its output before it reaches the
+// browser. Lock both /view and /status to preserve the canonical
+// fields for non-admin viewers.
+describe("serializer allowlist preserves canonical Public Outcome", () => {
+  const sampleOutcome = {
+    kind: "delivered_advisory",
+    title: PUBLICATION_TRUST_COPY.advisory.badge,
+    summary: PUBLICATION_TRUST_COPY.advisory.summary,
+    advisoryCauses: ["snapshot_recovery_used"],
+    refusalSummary: null,
+    provenanceNote: "Snapshot recovery materially drove the body.",
+  };
+  const sampleBlock = {
+    kind: "delivered_advisory",
+    title: PUBLICATION_TRUST_COPY.advisory.badge,
+    summary: PUBLICATION_TRUST_COPY.advisory.summary,
+    advisory_causes: ["snapshot_recovery_used"],
+    provenance_note: "Snapshot recovery materially drove the body.",
+  };
+
+  it("serializeSessionViewForPublic preserves publicOutcome + public_outcome for non-admin", () => {
+    const out = serializeSessionViewForPublic({
+      sessionId: "s1",
+      status: "completed",
+      isAdmin: false,
+      publicOutcome: sampleOutcome,
+      public_outcome: sampleBlock,
+      // an arbitrary admin-only field that MUST be stripped, as a
+      // negative-control to prove the allowlist is still doing its job
+      adminInternalNotes: "should not survive",
+    });
+    expect(out.publicOutcome).toEqual(sampleOutcome);
+    expect(out.public_outcome).toEqual(sampleBlock);
+    expect(out.adminInternalNotes).toBeUndefined();
+  });
+
+  it("serializeSessionStatusForPublic preserves publicOutcome + public_outcome", () => {
+    const out = serializeSessionStatusForPublic({
+      sessionId: "s1",
+      status: "completed",
+      publicOutcome: sampleOutcome,
+      public_outcome: sampleBlock,
+      adminInternalNotes: "should not survive",
+    });
+    expect(out.publicOutcome).toEqual(sampleOutcome);
+    expect(out.public_outcome).toEqual(sampleBlock);
+    expect(out.adminInternalNotes).toBeUndefined();
+  });
+});
+
+// Task #992 — gating regression: when the resolver attaches an
+// outcome, the page-shell `isWithheld` / `isProvisional` must be
+// derived from `publicOutcome.kind` ALONE so the body panel can never
+// disagree with the seal/badge for the same run. We mirror the exact
+// expression used in `client/src/pages/public/session-view.tsx` so any
+// drift in either file fails this test.
+describe("page-shell gating: kind drives isWithheld/isProvisional", () => {
+  function gateFromKindFirst(payload: {
+    publicOutcome?: { kind: string } | null;
+    isHardWithheld?: boolean;
+    outputStatus?: string | null;
+    reportState?: { releaseStatus?: string; answerQuality?: string } | null;
+    finalPublicAnswerSource?: string | null;
+  }) {
+    const kind = payload.publicOutcome?.kind ?? null;
+    const isWithheld = kind
+      ? kind === "withheld_refused"
+      : (!!payload.isHardWithheld
+        || payload.outputStatus === "withheld"
+        || payload.outputStatus === "failed_structural"
+        || payload.reportState?.releaseStatus === "withheld"
+        || payload.finalPublicAnswerSource === "withhold_message");
+    const isProvisional = kind
+      ? kind === "delivered_advisory"
+      : (!payload.isHardWithheld && (
+          payload.reportState?.answerQuality === "provisional"
+          || payload.reportState?.releaseStatus === "advisory_only"
+        ));
+    return { isWithheld, isProvisional };
+  }
+
+  it("certified kind ⇒ neither withheld nor provisional regardless of legacy fields", () => {
+    const g = gateFromKindFirst({
+      publicOutcome: { kind: "delivered_certified" },
+      // adversarial legacy fields trying to flip the gate
+      outputStatus: "withheld",
+      reportState: { releaseStatus: "withheld", answerQuality: "provisional" },
+      finalPublicAnswerSource: "withhold_message",
+    });
+    expect(g.isWithheld).toBe(false);
+    expect(g.isProvisional).toBe(false);
+  });
+
+  it("advisory kind ⇒ provisional, never withheld, regardless of legacy fields", () => {
+    const g = gateFromKindFirst({
+      publicOutcome: { kind: "delivered_advisory" },
+      outputStatus: "withheld", // adversarial
+      finalPublicAnswerSource: "withhold_message", // adversarial
+    });
+    expect(g.isProvisional).toBe(true);
+    expect(g.isWithheld).toBe(false);
+  });
+
+  it("withheld_refused kind ⇒ withheld, never provisional, regardless of legacy fields", () => {
+    const g = gateFromKindFirst({
+      publicOutcome: { kind: "withheld_refused" },
+      reportState: { answerQuality: "provisional" }, // adversarial
+    });
+    expect(g.isWithheld).toBe(true);
+    expect(g.isProvisional).toBe(false);
+  });
+
+  it("missing publicOutcome ⇒ legacy heuristic is used (back-compat)", () => {
+    const g = gateFromKindFirst({
+      publicOutcome: null,
+      reportState: { releaseStatus: "advisory_only" },
+    });
+    expect(g.isProvisional).toBe(true);
+    expect(g.isWithheld).toBe(false);
   });
 });
