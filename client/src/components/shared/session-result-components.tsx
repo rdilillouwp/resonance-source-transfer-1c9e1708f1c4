@@ -200,6 +200,19 @@ interface CertificationSealData {
     usable_answer_exists: boolean;
     certification_passed: boolean;
   } | null;
+  /** Task #992 — canonical Public Outcome. When present this is the
+   *  authoritative source for banner kind, summary, advisory causes, and
+   *  the optional provenance line. Every non-canonical fallback is kept
+   *  only for runs that pre-date the resolver wiring. */
+  publicOutcome?: {
+    kind: "delivered_certified" | "delivered_advisory" | "withheld_refused";
+    title: string;
+    summary: string;
+    advisoryCauses: string[];
+    provenanceNote?: string;
+    refusalReasonCode?: string | null;
+    refusalSummary?: string;
+  } | null;
   answerPathComplete?: boolean;
   certificationPathComplete?: boolean;
   // Task #753: degradation propagation — when this run took a fail-open at any
@@ -243,9 +256,23 @@ export function CertificationSeal({
 }) {
   const score = data.integrityScore ?? 0;
 
-  // Task #911 — canonical assessment is the sole authority when present.
-  // Falls back to the explicit runState prop, then to the pre-674 heuristic.
-  const runState: RunState = data.terminalAssessment?.delivery_tier
+  // Task #992 — canonical Public Outcome is the sole authority when
+  // present. It collapses to one of three kinds and we map kind →
+  // RunState here so downstream styling continues to work without
+  // duplicating the resolver logic on the client.
+  //   delivered_certified → CERTIFIED
+  //   delivered_advisory  → PROVISIONAL
+  //   withheld_refused    → FAILED
+  // Task #911 fallback (terminalAssessment) preserved for runs that
+  // pre-date the /view publicOutcome wiring.
+  const outcomeKind = data.publicOutcome?.kind;
+  const runState: RunState = (
+    outcomeKind === "delivered_certified" ? "CERTIFIED" :
+    outcomeKind === "delivered_advisory" ? "PROVISIONAL" :
+    outcomeKind === "withheld_refused" ? "FAILED" :
+    null
+  )
+    ?? data.terminalAssessment?.delivery_tier
     ?? data.runState
     ?? (() => {
       const rs = data.reportState;
@@ -308,19 +335,22 @@ export function CertificationSeal({
   // only when the kill switch is off.
   const usingCanonicalAssessment = !!data.terminalAssessment;
   const banner = usingCanonicalAssessment ? getDeliveryTierBanner(runState) : null;
-  const titleText = banner
-    ? banner.headline
-    : (isCertified ? "Certified Result"
-      : isProvisional ? "Provisional Result"
-      : "Run Failed");
+  // Task #992: when the canonical Public Outcome is on the payload, its
+  // title/summary copy wins. Falls back through the same chain used
+  // before for older runs.
+  const titleText = data.publicOutcome?.title
+    ?? (banner ? banner.headline
+      : (isCertified ? "Certified Result"
+        : isProvisional ? "Provisional Result"
+        : "Run Failed"));
 
-  const subtitleText = banner
-    ? banner.explanation
-    : (isCertified
-        ? "Full reasoning and validation completed successfully."
-        : isProvisional
-        ? "A usable answer was reached, but full protocol validation did not complete."
-        : "The system did not reach a trustworthy result.");
+  const subtitleText = data.publicOutcome?.summary
+    ?? (banner ? banner.explanation
+      : (isCertified
+          ? "Full reasoning and validation completed successfully."
+          : isProvisional
+          ? "A usable answer was reached, but full protocol validation did not complete."
+          : "The system did not reach a trustworthy result."));
 
   const confidenceColor = answerConfidence === "HIGH"
     ? "#22c55e"
@@ -407,6 +437,24 @@ export function CertificationSeal({
               ))}
             </ul>
           )}
+        </div>
+      )}
+
+      {/* Task #992 — Public Outcome provenance line. Renders ONLY when the
+          canonical resolver attached one (snapshot recovery materially drove
+          the body AND the run would otherwise be withheld). Suppressed in
+          every other case so cosmetic snapshot reads never leak into UI. */}
+      {data.publicOutcome?.provenanceNote && (
+        <div
+          className="px-4 py-2 text-xs"
+          style={{
+            borderTop: `1px solid ${borderColor}`,
+            background: "rgba(245,158,11,0.03)",
+            color: "rgba(255,255,255,0.6)",
+          }}
+          data-testid="seal-provenance-line"
+        >
+          {data.publicOutcome.provenanceNote}
         </div>
       )}
 

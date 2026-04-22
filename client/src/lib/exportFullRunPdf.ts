@@ -456,18 +456,21 @@ export function exportFullRunPdf(report: FullRunReport): void {
       : tier === "PROVISIONAL" ? C.YELLOW
       : C.RED;
     const sharedBanner = hasCanonical ? getDeliveryTierBanner(tier) : null;
-    const tierTitle = sharedBanner
-      ? sharedBanner.headline
-      : (tier === "CERTIFIED" ? "Certified Result"
-        : tier === "PROVISIONAL" ? "Provisional Result"
-        : "Run Failed");
-    const tierSubtitle = sharedBanner
-      ? sharedBanner.explanation
-      : (tier === "CERTIFIED"
-          ? "Full reasoning and validation completed successfully."
-          : tier === "PROVISIONAL"
-          ? "A usable answer was reached, but full protocol validation did not complete."
-          : "The system did not reach a trustworthy result.");
+    // Task #992 — when the server attached a Public Outcome, its title +
+    // summary win over the per-tier banner copy so the PDF cover banner
+    // matches the on-screen seal letter for letter.
+    const tierTitle = report.publicOutcome?.title
+      ?? (sharedBanner ? sharedBanner.headline
+        : (tier === "CERTIFIED" ? "Certified Result"
+          : tier === "PROVISIONAL" ? "Provisional Result"
+          : "Run Failed"));
+    const tierSubtitle = report.publicOutcome?.summary
+      ?? (sharedBanner ? sharedBanner.explanation
+        : (tier === "CERTIFIED"
+            ? "Full reasoning and validation completed successfully."
+            : tier === "PROVISIONAL"
+            ? "A usable answer was reached, but full protocol validation did not complete."
+            : "The system did not reach a trustworthy result."));
 
     const subLines = doc.splitTextToSize(tierSubtitle, CONTENT_W - 8);
     const bannerH = 8 + subLines.length * 4.2 + 4;

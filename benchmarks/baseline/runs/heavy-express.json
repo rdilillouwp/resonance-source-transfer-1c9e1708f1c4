@@ -6,111 +6,21 @@
   "mode": "Express",
   "fixtures_version": "v1",
   "git_sha": "7e7ec278c7f55d33ac3b80baccd6b7cacddc1432",
-  "captured_at_iso": "2026-04-22T17:30:22.724Z",
-  "total_duration_ms": 515331,
-  "phase_timings": [
-    {
-      "phase_id": "phase_1",
-      "cognitive_duration_ms": null,
-      "llm_duration_ms": null,
-      "validation_duration_ms": null,
-      "total_phase_duration_ms": 20807
-    },
-    {
-      "phase_id": "phase_2",
-      "cognitive_duration_ms": null,
-      "llm_duration_ms": null,
-      "validation_duration_ms": null,
-      "total_phase_duration_ms": 26685
-    },
-    {
-      "phase_id": "phase_3",
-      "cognitive_duration_ms": null,
-      "llm_duration_ms": null,
-      "validation_duration_ms": null,
-      "total_phase_duration_ms": 38578
-    },
-    {
-      "phase_id": "phase_5",
-      "cognitive_duration_ms": null,
-      "llm_duration_ms": null,
-      "validation_duration_ms": null,
-      "total_phase_duration_ms": 29769
-    },
-    {
-      "phase_id": "phase_6",
-      "cognitive_duration_ms": null,
-      "llm_duration_ms": null,
-      "validation_duration_ms": null,
-      "total_phase_duration_ms": 49962
-    },
-    {
-      "phase_id": "phase_9",
-      "cognitive_duration_ms": null,
-      "llm_duration_ms": null,
-      "validation_duration_ms": null,
-      "total_phase_duration_ms": 22985
-    },
-    {
-      "phase_id": "phase_23",
-      "cognitive_duration_ms": null,
-      "llm_duration_ms": null,
-      "validation_duration_ms": null,
-      "total_phase_duration_ms": 58029
-    },
-    {
-      "phase_id": "phase_24",
-      "cognitive_duration_ms": null,
-      "llm_duration_ms": null,
-      "validation_duration_ms": null,
-      "total_phase_duration_ms": 24757
-    }
-  ],
+  "captured_at_iso": "2026-04-22T18:17:34.844Z",
+  "total_duration_ms": 0,
+  "phase_timings": [],
   "retry_count": 0,
   "timeout_count": 0,
   "continuation_count": 0,
-  "delivery_tier": "degraded",
+  "delivery_tier": null,
   "canonical_final_report": {
     "required_fields_present": {
       "core_read_or_decision": false,
       "reasoning_substance": false,
       "confidence_band": false,
-      "publication_outcome": true
+      "publication_outcome": false
     },
-    "validator_outcomes": [
-      {
-        "phase_id": "Input Cataloguing",
-        "passed": false
-      },
-      {
-        "phase_id": "Signal Decomposition",
-        "passed": false
-      },
-      {
-        "phase_id": "Sentiment Calibration",
-        "passed": false
-      },
-      {
-        "phase_id": "Recursive Validation",
-        "passed": false
-      },
-      {
-        "phase_id": "Hierarchy Construction",
-        "passed": false
-      },
-      {
-        "phase_id": "Consistency Review",
-        "passed": false
-      },
-      {
-        "phase_id": "Signal Extraction",
-        "passed": false
-      },
-      {
-        "phase_id": "Output Delivery",
-        "passed": false
-      }
-    ],
+    "validator_outcomes": [],
     "delivery_tier": null,
     "terminal_assessment": null,
     "publication_outcome": "UNKNOWN",
@@ -120,5 +30,6 @@
     "next_action_present": false
   },
   "kill_switches_active": {},
-  "capture_status": "captured"
+  "capture_status": "scaffold_pending_regeneration",
+  "capture_error": "fetch failed"
 }

@@ -247,6 +247,20 @@ export interface FullRunReport {
   /** Task #911 — proposed banner copy for the displayed delivery tier.
    *  Subject to product sign-off before flipping the kill switch on. */
   deliveryTier: DeliveryTier;
+  /** Task #992 — canonical Public Outcome attached by the server. When
+   *  present this is the authoritative source for the front-page banner
+   *  copy and the JSON-block exporters; it collapses every run to one
+   *  of three kinds (delivered_certified | delivered_advisory |
+   *  withheld_refused). null only on legacy runs (no resolver wired). */
+  publicOutcome: {
+    kind: "delivered_certified" | "delivered_advisory" | "withheld_refused";
+    title: string;
+    summary: string;
+    advisoryCauses: string[];
+    provenanceNote?: string;
+    refusalReasonCode?: string | null;
+    refusalSummary?: string;
+  } | null;
   answerPathComplete: boolean;
   certificationPathComplete: boolean;
   sessionMetadata: {
@@ -560,6 +574,8 @@ export function buildFullRunReport(params: {
     runState: runStateLabel,
     terminalAssessment: status?.terminalAssessment ?? null,
     deliveryTier: runStateLabel,
+    // Task #992 — pass the canonical Public Outcome through unchanged.
+    publicOutcome: (status as { publicOutcome?: FullRunReport["publicOutcome"] })?.publicOutcome ?? null,
     answerPathComplete,
     certificationPathComplete,
     sessionMetadata: {
@@ -641,6 +657,34 @@ export function buildTxtFromReport(report: FullRunReport): string {
   if (report.sessionMetadata.qualityGatePassed !== null) lines.push(`Quality Gate:      ${report.sessionMetadata.qualityGatePassed ? "PASS" : "FAIL"}`);
   if (report.sessionMetadata.outputStatus) lines.push(`Output Status:     ${report.sessionMetadata.outputStatus.toUpperCase()}`);
   lines.push("");
+
+  // ── Public Outcome (Task #992) ─────────────────────────────────────────────
+  // Canonical three-kind collapse: delivered_certified | delivered_advisory
+  // | withheld_refused. When present, this block is the authoritative
+  // user-facing summary of the run and is rendered ABOVE the legacy tier
+  // block so every export surface leads with the same copy as the seal.
+  if (report.publicOutcome) {
+    lines.push("=== PUBLIC OUTCOME ===");
+    lines.push("");
+    lines.push(`Kind:    ${report.publicOutcome.kind}`);
+    lines.push(`Title:   ${report.publicOutcome.title}`);
+    lines.push(`Summary: ${report.publicOutcome.summary}`);
+    if (report.publicOutcome.advisoryCauses.length > 0) {
+      lines.push(`Causes:  ${report.publicOutcome.advisoryCauses.join(", ")}`);
+    }
+    if (report.publicOutcome.provenanceNote) {
+      lines.push(`Provenance: ${report.publicOutcome.provenanceNote}`);
+    }
+    if (report.publicOutcome.kind === "withheld_refused") {
+      if (report.publicOutcome.refusalReasonCode) {
+        lines.push(`Refusal Code:    ${report.publicOutcome.refusalReasonCode}`);
+      }
+      if (report.publicOutcome.refusalSummary) {
+        lines.push(`Refusal Summary: ${report.publicOutcome.refusalSummary}`);
+      }
+    }
+    lines.push("");
+  }
 
   // ── Delivery Tier (Task #911) ───────────────────────────────────────────────
   // Canonical three-tier classification: CERTIFIED / PROVISIONAL / FAILED.

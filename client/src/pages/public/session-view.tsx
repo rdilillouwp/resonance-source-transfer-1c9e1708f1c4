@@ -130,6 +130,17 @@ interface PublicSessionViewData {
   reportSummary?: string | null;
   // Task #911: canonical three-tier delivery assessment from server.
   terminalAssessment?: TerminalAssessment | null;
+  // Task #992: canonical Public Outcome attached by /view payload. When
+  // present this is the authoritative source for banner + refusal copy.
+  publicOutcome?: {
+    kind: "delivered_certified" | "delivered_advisory" | "withheld_refused";
+    title: string;
+    summary: string;
+    advisoryCauses: string[];
+    provenanceNote?: string;
+    refusalReasonCode?: string | null;
+    refusalSummary?: string;
+  } | null;
   // Task #746: plain-language certification depth
   certificationDepth?: "full" | "preliminary" | "none" | null;
   certificationStatusLabel?: string | null;
@@ -754,16 +765,21 @@ function sanitizeFailureReason(reason: string | null): string | null {
 function WithheldStatePanel({
   failureReason,
   withholdReason,
+  publicOutcomeRefusalSummary,
 }: {
   failureReason: string | null;
   withholdReason?: string | null;
+  /** Task #992 — when the canonical Public Outcome resolved this run as
+   *  withheld_refused, prefer its already-resolved refusal summary line so
+   *  every surface (badge, in-page panel, exports) shows identical copy. */
+  publicOutcomeRefusalSummary?: string | null;
 }) {
   const displayReason = sanitizeFailureReason(failureReason);
-  // Task #946: when the session carries a canonical withholdReason, render the
-  // matching "why we held this back" line from the shared contract so the
-  // in-page panel mirrors the badge shown by the 403 surface. Falls back to
-  // today's generic copy when no reason is present.
-  const reasonLine = withholdReason ? withholdReasonLine(withholdReason) : null;
+  // Task #992 → Task #946 fallback chain: prefer the resolver's refusal
+  // summary (already routed through withholdReasonLine), then fall back
+  // to a local lookup, then to the legacy displayReason.
+  const reasonLine = publicOutcomeRefusalSummary
+    ?? (withholdReason ? withholdReasonLine(withholdReason) : null);
   return (
     <div
       className="rounded-xl px-6 py-8 text-center space-y-4"
@@ -937,6 +953,7 @@ function CanonicalShellView({
   failureReason,
   confidenceLevel,
   qualityGatePassed,
+  publicOutcomeRefusalSummary,
 }: {
   shell: CanonicalShell | null;
   isProvisional: boolean;
@@ -951,6 +968,7 @@ function CanonicalShellView({
   failureReason: string | null;
   confidenceLevel?: string;
   qualityGatePassed?: boolean;
+  publicOutcomeRefusalSummary?: string | null;
 }) {
   if (isHardWithheld) {
     const derivedTerminalClass = hardTerminalClass
@@ -1006,7 +1024,13 @@ function CanonicalShellView({
     );
   }
   if (isWithheld) {
-    return <WithheldStatePanel failureReason={failureReason} withholdReason={withholdReason ?? null} />;
+    return (
+      <WithheldStatePanel
+        failureReason={failureReason}
+        withholdReason={withholdReason ?? null}
+        publicOutcomeRefusalSummary={publicOutcomeRefusalSummary ?? null}
+      />
+    );
   }
 
   if (!shell) return null;
@@ -2991,6 +3015,7 @@ export default function SessionView() {
             failureReason={effectiveData.failureReason ?? null}
             confidenceLevel={effectiveData.trustSignals?.confidenceLevel}
             qualityGatePassed={effectiveData.trustSignals?.qualityGatePassed}
+            publicOutcomeRefusalSummary={effectiveData.publicOutcome?.refusalSummary ?? null}
           />
         ) : isHardWithheld ? (
           <HardFailurePanel
@@ -3025,6 +3050,7 @@ export default function SessionView() {
           <WithheldStatePanel
             failureReason={effectiveData.failureReason ?? null}
             withholdReason={effectiveData.withholdReason ?? null}
+            publicOutcomeRefusalSummary={effectiveData.publicOutcome?.refusalSummary ?? null}
           />
         ) : isCanonicalParseFailure ? (
           <WithheldStatePanel failureReason="This analysis completed but could not be structured for display. Running a new analysis usually resolves this." />

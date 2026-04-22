@@ -126,6 +126,11 @@ import { serializeBundleForPublic, serializeSessionViewForPublic, serializeSessi
 import { detectMultipleQuestions, MULTI_QUESTION_REJECTION_MESSAGE } from "./lib/system-boundary";
 import { computeReportState, computeReportStateSnapshotFirst, extractReportStateFromSnapshot, deriveAnswerQuality, deriveVerdictLabel, deriveReportSummary, deriveCertificationDepth, normalizeOutputStatus, normalizeOutputStatusSnapshotFirst } from "./lib/runtime/report-state";
 import { assessDeliveryTier, type TerminalAssessment } from "../shared/delivery-tier";
+import {
+  derivePublicOutcomeForSession,
+  deriveWithheldOutcomeForSession,
+} from "./lib/runtime/output/derive-public-outcome";
+import { publicOutcomeToExportBlock } from "@shared/public-outcome";
 import { isCompletedForAssessment } from "./lib/runtime/terminal-assessment-helpers";
 import { featureFlags as runtimeFeatureFlags } from "./lib/runtime/feature-flags";
 import { hasRequiredPhaseDegradation, getRequiredFallenBackLayers, summarizeDegradationsForUser } from "./lib/runtime/phase-degradation-tracker";
@@ -16441,6 +16446,10 @@ Be specific about content differences, not process details. Do not mention inter
         // Task #940: emit the structured withhold reason and its sanitized
         // user-facing line so the public session-view surface can render
         // the matching "why we held this back" copy under the badge.
+        // Task #992: also include the canonical publicOutcome block so
+        // every consumer (UI, exports, third-party verifiers) reads
+        // terminal state from the same place.
+        const withheldOutcome = deriveWithheldOutcomeForSession(session, viewWithholdReason);
         return res.status(403).json({
           message: PUBLICATION_TRUST_COPY.withheld.line,
           badge: PUBLICATION_TRUST_COPY.withheld.badge,
@@ -16449,6 +16458,8 @@ Be specific about content differences, not process details. Do not mention inter
           reasonLine: withholdReasonLine(viewWithholdReason),
           nextStep:
             "You can rephrase or add context and try again.",
+          publicOutcome: withheldOutcome,
+          public_outcome: publicOutcomeToExportBlock(withheldOutcome),
         });
       }
       if (explicitPublicationState !== "certified" && explicitPublicationState !== "advisory") {
@@ -16972,6 +16983,43 @@ Be specific about content differences, not process details. Do not mention inter
         // Task #834: required-sections gap signal (advisory, non-blocking)
         partialOutput: (aiData.partialOutput as Record<string, unknown> | null) ?? null,
       };
+
+      // Task #992 — canonical Public Outcome.
+      // ONE resolver, ONE shape, attached to every /view payload. Every UI
+      // surface (badge, advisory line, refusal copy), every export (PDF,
+      // JSON, TXT), and every third-party verifier MUST read terminal
+      // state from this block. Computed last so it sees the same fields
+      // the rest of the payload was built from.
+      try {
+        const _publicOutcomeAssessment =
+          (responsePayload.terminalAssessment as TerminalAssessment | null) ?? null;
+        const _publicOutcomeBody =
+          (responsePayload.protocolOutput as string | null) ??
+          (responsePayload.standardOutput as string | null) ??
+          null;
+        // Translate the report-state release vocabulary into the
+        // PublicationState vocabulary used by the resolver.
+        const _publicOutcomeState =
+          responsePayload.outputStatus === "withheld" ? "withheld"
+          : viewReportState?.releaseStatus === "released" ? "certified"
+          : viewReportState?.releaseStatus === "advisory_only" ? "advisory"
+          : viewReportState?.releaseStatus === "withheld" ? "withheld"
+          : null;
+        const _publicOutcome = derivePublicOutcomeForSession({
+          session,
+          terminalAssessment: _publicOutcomeAssessment,
+          finalAnswerBody: _publicOutcomeBody,
+          finalPublicAnswerSource: resolvedFinalPublicAnswerSource ?? null,
+          publicationState: _publicOutcomeState,
+        });
+        responsePayload.publicOutcome = _publicOutcome;
+        responsePayload.public_outcome = publicOutcomeToExportBlock(_publicOutcome);
+      } catch (e) {
+        // Resolver throws only when the non-negotiable rule is violated.
+        // Surface loudly so the regression is visible in logs but never
+        // 500 the read endpoint — fall back to omitting the block.
+        console.error(`[publicOutcome] resolve failed for session ${sessionId}:`, e);
+      }
 
       // Task #816: when PUBLIC_RESPONSE_V2 is on, attach the typed
       // PublicResponse alongside the legacy view payload so user-facing
