@@ -332,6 +332,26 @@ export const api = {
           404: errorSchemas.notFound,
         },
       },
+      bulkPurge: {
+        method: 'POST' as const,
+        path: '/api/admin/sessions/bulk-purge' as const,
+        input: z.object({
+          sessionIds: z.array(z.number().int().positive()).min(1).max(100),
+        }),
+        responses: {
+          200: z.object({
+            requested: z.number(),
+            succeeded: z.number(),
+            failed: z.number(),
+            results: z.array(z.object({
+              sessionId: z.number(),
+              ok: z.boolean(),
+              reason: z.string().optional(),
+            })),
+          }),
+          400: errorSchemas.validation,
+        },
+      },
       failureReasons: {
         method: 'GET' as const,
         path: '/api/admin/sessions/failure-reasons' as const,

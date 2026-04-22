@@ -4887,6 +4887,71 @@ export async function registerRoutes(
     }
   });
 
+  // Bulk purge — distinct HTTP method (POST) from the :id DELETE route, so
+  // there is no route-matcher conflict. Kept adjacent for readability.
+  app.post("/api/admin/sessions/bulk-purge", async (req, res) => {
+    if (!(await requireAdminToken(req, res))) return;
+    const schema = z.object({
+      sessionIds: z.array(z.number().int().positive()).min(1).max(100),
+    });
+    const parsed = schema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({
+        message: parsed.error.errors[0]?.message ?? "Invalid request",
+        field: parsed.error.errors[0]?.path.join("."),
+      });
+    }
+    const requestedIds = Array.from(new Set(parsed.data.sessionIds));
+    const results: Array<{ sessionId: number; ok: boolean; reason?: string }> = [];
+    const BATCH_SIZE = 5;
+    for (let i = 0; i < requestedIds.length; i += BATCH_SIZE) {
+      const batch = requestedIds.slice(i, i + BATCH_SIZE);
+      const settled = await Promise.allSettled(batch.map(async (sid) => {
+        const session = await storage.getSession(sid);
+        if (!session) {
+          throw Object.assign(new Error("not_found"), { code: "not_found" });
+        }
+        await storage.purgeSession(sid);
+        return sid;
+      }));
+      settled.forEach((r, idx) => {
+        const sid = batch[idx];
+        if (r.status === "fulfilled") {
+          results.push({ sessionId: sid, ok: true });
+        } else {
+          const err = r.reason;
+          const reason = err?.code === "not_found"
+            ? "not_found"
+            : (err instanceof Error ? err.message : String(err)).slice(0, 240);
+          results.push({ sessionId: sid, ok: false, reason });
+        }
+      });
+    }
+    const succeeded = results.filter(r => r.ok).length;
+    const failed = results.length - succeeded;
+    try {
+      const account = await getAuthenticatedAccount(req);
+      await storage.createAuditLog({
+        sessionId: null,
+        action: "admin_bulk_purge_sessions",
+        details: {
+          actorAccountId: account?.id ?? null,
+          actorEmail: account?.email ?? null,
+          requestedIds,
+          requested: requestedIds.length,
+          succeeded,
+          failed,
+          results,
+          timestamp: Date.now(),
+          clientIp: getClientIp(req),
+        },
+      });
+    } catch (auditErr) {
+      console.error("[BULK-PURGE] Failed to write audit log:", auditErr);
+    }
+    res.json({ requested: requestedIds.length, succeeded, failed, results });
+  });
+
   app.delete("/api/admin/sessions/:id", async (req, res) => {
     if (!(await requireAdminToken(req, res))) return;
     try {

@@ -1,5 +1,5 @@
 import { WolfPageHeader } from "@/components/wolf-page-header";
-import { useState, useMemo, type ReactNode } from "react";
+import { useState, useMemo, useEffect, type ReactNode } from "react";
 import { Link, useLocation } from "wouter";
 import { useSessions, useCreateSession } from "@/hooks/use-sessions";
 import type { ProtocolDefinition } from "@shared/schema";
@@ -192,6 +192,9 @@ export default function Sessions({ embedded }: { embedded?: boolean } = {}) {
 
   const [purgeTarget, setPurgeTarget] = useState<Session | null>(null);
   const [purgeBanIp, setPurgeBanIp] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
+  const [bulkConfirmOpen, setBulkConfirmOpen] = useState(false);
+  const BULK_PURGE_MAX = 100;
 
   const purgeSession = useMutation({
     mutationFn: async ({ sessionId, banIp }: { sessionId: number; banIp: boolean }) => {
@@ -208,6 +211,41 @@ export default function Sessions({ embedded }: { embedded?: boolean } = {}) {
     },
     onError: (err: Error) => {
       toast({ title: "Purge failed", description: err.message, variant: "destructive" });
+    },
+  });
+
+  const bulkPurge = useMutation({
+    mutationFn: async (sessionIds: number[]) => {
+      const res = await apiRequest("POST", "/api/admin/sessions/bulk-purge", { sessionIds });
+      return res.json() as Promise<{
+        requested: number;
+        succeeded: number;
+        failed: number;
+        results: Array<{ sessionId: number; ok: boolean; reason?: string }>;
+      }>;
+    },
+    onSuccess: (data) => {
+      const { succeeded, failed, requested, results } = data;
+      if (failed === 0) {
+        toast({ title: "Bulk purge complete", description: `${succeeded} of ${requested} runs purged.` });
+      } else if (succeeded === 0) {
+        const firstReason = results.find(r => !r.ok)?.reason ?? "unknown";
+        toast({ title: "Bulk purge failed", description: `0 of ${requested} purged. First reason: ${firstReason}`, variant: "destructive" });
+      } else {
+        const failedIds = results.filter(r => !r.ok).map(r => `#${r.sessionId}`).slice(0, 5).join(", ");
+        toast({
+          title: "Bulk purge partially completed",
+          description: `${succeeded} purged, ${failed} failed (${failedIds}${failed > 5 ? "…" : ""}).`,
+          variant: "destructive",
+        });
+      }
+      setBulkConfirmOpen(false);
+      setSelectedIds(new Set());
+      queryClient.invalidateQueries({ queryKey: ["/api/sessions"] });
+      queryClient.invalidateQueries({ queryKey: [api.admin.sessions.failureReasons.path] });
+    },
+    onError: (err: Error) => {
+      toast({ title: "Bulk purge failed", description: err.message, variant: "destructive" });
     },
   });
 
@@ -240,6 +278,49 @@ export default function Sessions({ embedded }: { embedded?: boolean } = {}) {
 
   const displayData = showAllRows ? tierFilteredSorted : tierFilteredSorted.slice(0, ROW_LIMIT);
   const hasMoreRows = tierFilteredSorted.length > ROW_LIMIT;
+
+  // Reconcile selection when filters change: drop ids that are no longer in
+  // the current filtered set so admins don't accidentally bulk-purge rows
+  // they can no longer see.
+  useEffect(() => {
+    if (selectedIds.size === 0) return;
+    const visibleSet = new Set(tierFilteredSorted.map(s => s.id));
+    let changed = false;
+    const next = new Set<number>();
+    for (const id of selectedIds) {
+      if (visibleSet.has(id)) next.add(id);
+      else changed = true;
+    }
+    if (changed) setSelectedIds(next);
+  }, [tierFilteredSorted, selectedIds]);
+
+  const visibleSelectedIds = useMemo(
+    () => displayData.filter(s => selectedIds.has(s.id)).map(s => s.id),
+    [displayData, selectedIds],
+  );
+  const allVisibleSelected = displayData.length > 0 && visibleSelectedIds.length === displayData.length;
+  const someVisibleSelected = visibleSelectedIds.length > 0 && !allVisibleSelected;
+  const toggleSelectAllVisible = (checked: boolean) => {
+    setSelectedIds(prev => {
+      const next = new Set(prev);
+      if (checked) {
+        for (const s of displayData) next.add(s.id);
+      } else {
+        for (const s of displayData) next.delete(s.id);
+      }
+      return next;
+    });
+  };
+  const toggleSelectOne = (sessionId: number, checked: boolean) => {
+    setSelectedIds(prev => {
+      const next = new Set(prev);
+      if (checked) next.add(sessionId);
+      else next.delete(sessionId);
+      return next;
+    });
+  };
+  const selectionCount = selectedIds.size;
+  const overSelectionLimit = selectionCount > BULK_PURGE_MAX;
 
   const [selectedRow, setSelectedRow] = useState<Session | null>(null);
   const [open, setOpen] = useState(false);
@@ -421,6 +502,45 @@ export default function Sessions({ embedded }: { embedded?: boolean } = {}) {
         </div>
       </div>
 
+      {selectionCount > 0 && (
+        <div
+          className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 px-4 py-2.5 rounded-lg border border-destructive/30 bg-destructive/5"
+          data-testid="bulk-action-toolbar"
+        >
+          <div className="flex items-center gap-3 text-sm">
+            <span className="font-mono text-destructive" data-testid="text-bulk-selection-count">
+              {selectionCount} selected
+            </span>
+            {overSelectionLimit && (
+              <span className="text-xs text-amber-400" data-testid="text-bulk-limit-warning">
+                Maximum {BULK_PURGE_MAX} per bulk action — narrow your selection.
+              </span>
+            )}
+          </div>
+          <div className="flex items-center gap-2">
+            <Button
+              size="sm"
+              variant="ghost"
+              className="text-xs"
+              onClick={() => setSelectedIds(new Set())}
+              data-testid="button-bulk-clear-selection"
+            >
+              Clear
+            </Button>
+            <Button
+              size="sm"
+              variant="destructive"
+              disabled={overSelectionLimit || bulkPurge.isPending}
+              onClick={() => setBulkConfirmOpen(true)}
+              data-testid="button-bulk-purge-open"
+            >
+              <Trash2 className="w-3.5 h-3.5 mr-1.5" />
+              Purge {selectionCount}
+            </Button>
+          </div>
+        </div>
+      )}
+
       <Card className="glass-panel">
         <CardContent className="p-0">
           {isLoadingSessions || isLoadingProtocols ? (
@@ -455,6 +575,14 @@ export default function Sessions({ embedded }: { embedded?: boolean } = {}) {
             <Table>
               <TableHeader className="bg-black/40">
                 <TableRow className="border-border/50 hover:bg-transparent">
+                  <TableHead className="w-[36px]">
+                    <Checkbox
+                      checked={allVisibleSelected ? true : someVisibleSelected ? "indeterminate" : false}
+                      onCheckedChange={(checked) => toggleSelectAllVisible(checked === true)}
+                      data-testid="checkbox-select-all-sessions"
+                      aria-label="Select all sessions on this page"
+                    />
+                  </TableHead>
                   <TableHead className={`w-[100px] ${sortHeaderClass}`} onClick={() => toggleSort("id")} data-testid="sort-session-id">
                     Session{sortIndicator("id", sortConfig)}
                   </TableHead>
@@ -489,6 +617,14 @@ export default function Sessions({ embedded }: { embedded?: boolean } = {}) {
 
                   return (
                     <TableRow key={session.id} className="border-border/50 hover:bg-black/40 transition-colors cursor-pointer" data-testid={`row-session-${session.id}`} onClick={() => setSelectedRow(session)}>
+                      <TableCell className="w-[36px]" onClick={(e) => e.stopPropagation()}>
+                        <Checkbox
+                          checked={selectedIds.has(session.id)}
+                          onCheckedChange={(checked) => toggleSelectOne(session.id, checked === true)}
+                          data-testid={`checkbox-select-session-${session.id}`}
+                          aria-label={`Select run ${session.id}`}
+                        />
+                      </TableCell>
                       <TableCell className="font-mono text-sm">
                         <div className="flex items-center gap-1.5">
                           <span className="text-muted-foreground">Run #</span>
@@ -865,6 +1001,44 @@ export default function Sessions({ embedded }: { embedded?: boolean } = {}) {
           );
         })()}
       </DetailPanel>
+
+      <Dialog open={bulkConfirmOpen} onOpenChange={(open) => { if (!open && !bulkPurge.isPending) setBulkConfirmOpen(false); }}>
+        <DialogContent className="sm:max-w-[460px] border-destructive/30 bg-card">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-destructive">
+              <Trash2 className="w-4 h-4" />
+              Bulk Purge Sessions
+            </DialogTitle>
+            <DialogDescription>
+              You are about to permanently delete{" "}
+              <span className="font-mono font-bold text-foreground" data-testid="text-bulk-confirm-count">
+                {selectionCount} run{selectionCount === 1 ? "" : "s"}
+              </span>{" "}
+              and all associated data: audit logs, phase executions, evidence data, generated assets, and output bundles.{" "}
+              <span className="text-destructive font-semibold">This action cannot be undone.</span>
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="gap-2 sm:gap-0">
+            <Button
+              variant="ghost"
+              onClick={() => setBulkConfirmOpen(false)}
+              disabled={bulkPurge.isPending}
+              data-testid="button-cancel-bulk-purge"
+            >
+              Cancel
+            </Button>
+            <Button
+              variant="destructive"
+              disabled={bulkPurge.isPending || selectionCount === 0 || overSelectionLimit}
+              onClick={() => bulkPurge.mutate(Array.from(selectedIds))}
+              data-testid="button-confirm-bulk-purge"
+            >
+              {bulkPurge.isPending ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : <Trash2 className="w-4 h-4 mr-2" />}
+              Purge {selectionCount} run{selectionCount === 1 ? "" : "s"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={!!purgeTarget} onOpenChange={(open) => { if (!open) { setPurgeTarget(null); setPurgeBanIp(false); } }}>
         <DialogContent className="sm:max-w-[440px] border-destructive/30 bg-card">
