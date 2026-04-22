@@ -94,6 +94,8 @@ benchmarks, benchmarkRuns, benchmarkResults,
   decisionCalibrationProfiles,
   decisionCalibrationProcessedResolutions,
   type FalsifiabilityRecord, type InsertFalsifiabilityRecord, type FalsifiabilityRecordStatus,
+  explanations,
+  type Explanation, type InsertExplanation, type ExplanationVisibility, type ExplanationStatus, type ExplanationTargetType,
 } from "@shared/schema";
 import { eq, desc, asc, and, or, gte, gt, count, lt, lte, sql, isNotNull, ne, isNull, sum } from "drizzle-orm";
 import { randomBytes, randomUUID, createHash } from "crypto";
@@ -5877,6 +5879,131 @@ export class DatabaseStorage implements IStorage {
         .returning();
       return { applied: true as const, profile: upserted[0] };
     });
+  }
+
+  // ── Task #972: Persisted admin "Explain It" outputs ───────────────────────
+
+  async getLatestExplanation(targetType: ExplanationTargetType, targetId: string): Promise<Explanation | undefined> {
+    const rows = await db.select().from(explanations)
+      .where(and(eq(explanations.targetType, targetType), eq(explanations.targetId, targetId)))
+      .orderBy(desc(explanations.id))
+      .limit(1);
+    return rows[0];
+  }
+
+  async getActiveExplanationByHash(targetType: ExplanationTargetType, targetId: string, sourceHash: string): Promise<Explanation | undefined> {
+    const rows = await db.select().from(explanations)
+      .where(and(
+        eq(explanations.targetType, targetType),
+        eq(explanations.targetId, targetId),
+        eq(explanations.sourceHash, sourceHash),
+        or(eq(explanations.status, "ready"), eq(explanations.status, "regenerating")),
+      ))
+      .orderBy(desc(explanations.id))
+      .limit(1);
+    return rows[0];
+  }
+
+  async getExplanationById(id: number): Promise<Explanation | undefined> {
+    const rows = await db.select().from(explanations).where(eq(explanations.id, id)).limit(1);
+    return rows[0];
+  }
+
+  /**
+   * Atomic claim. Inserts a new "regenerating" row guarded by the partial
+   * unique index on (target_type, target_id, source_hash) WHERE status IN
+   * ('ready','regenerating'). Returns the newly inserted row when this caller
+   * won the race, or undefined when another caller already owns an active row
+   * for the same (target, source_hash). Loser must call
+   * getActiveExplanationByHash to read the winner's row.
+   */
+  async claimExplanationGeneration(input: {
+    targetType: ExplanationTargetType;
+    targetId: string;
+    sourceHash: string;
+    visibility?: ExplanationVisibility;
+    generatedBy?: string | null;
+    modelFingerprint?: string | null;
+  }): Promise<Explanation | undefined> {
+    const inserted = await db.insert(explanations).values({
+      targetType: input.targetType,
+      targetId: input.targetId,
+      sourceHash: input.sourceHash,
+      status: "regenerating" as ExplanationStatus,
+      visibility: (input.visibility ?? "internal") as ExplanationVisibility,
+      generatedBy: input.generatedBy ?? null,
+      modelFingerprint: input.modelFingerprint ?? null,
+      body: null,
+    }).onConflictDoNothing().returning();
+    return inserted[0];
+  }
+
+  async completeExplanationGeneration(id: number, body: string, format: string = "text"): Promise<Explanation> {
+    const rows = await db.update(explanations).set({
+      body,
+      format,
+      status: "ready" as ExplanationStatus,
+      generatedAt: new Date(),
+      errorMessage: null,
+      updatedAt: new Date(),
+    }).where(eq(explanations.id, id)).returning();
+    return rows[0];
+  }
+
+  async failExplanationGeneration(id: number, errorMessage: string): Promise<void> {
+    await db.update(explanations).set({
+      status: "failed" as ExplanationStatus,
+      errorMessage: errorMessage.slice(0, 1000),
+      updatedAt: new Date(),
+    }).where(eq(explanations.id, id));
+  }
+
+  /**
+   * Mark all currently-active rows (ready/regenerating) for the target as
+   * stale. Used when the operator explicitly regenerates or when the source
+   * content materially changed and we want to invalidate the cache. Excluding
+   * a specific id allows preserving a row the caller just inserted.
+   */
+  async markExplanationsStaleForTarget(targetType: ExplanationTargetType, targetId: string, exceptId?: number): Promise<number> {
+    const baseCondition = and(
+      eq(explanations.targetType, targetType),
+      eq(explanations.targetId, targetId),
+      or(eq(explanations.status, "ready"), eq(explanations.status, "regenerating")),
+    );
+    const whereClause = exceptId !== undefined
+      ? and(baseCondition, ne(explanations.id, exceptId))
+      : baseCondition;
+    const rows = await db.update(explanations).set({
+      status: "stale" as ExplanationStatus,
+      updatedAt: new Date(),
+    }).where(whereClause).returning({ id: explanations.id });
+    return rows.length;
+  }
+
+  async setExplanationVisibility(id: number, visibility: ExplanationVisibility): Promise<Explanation | undefined> {
+    const rows = await db.update(explanations).set({
+      visibility,
+      updatedAt: new Date(),
+    }).where(eq(explanations.id, id)).returning();
+    return rows[0];
+  }
+
+  /**
+   * Public-safe latest explanation for a session. Returns the most recent
+   * "ready" row marked visibility="public". Internal-only rows are never
+   * returned by this method, so it is safe to call from public endpoints.
+   */
+  async getPublicExplanationForSession(sessionId: number): Promise<Explanation | undefined> {
+    const rows = await db.select().from(explanations)
+      .where(and(
+        eq(explanations.targetType, "session"),
+        eq(explanations.targetId, String(sessionId)),
+        eq(explanations.status, "ready"),
+        eq(explanations.visibility, "public"),
+      ))
+      .orderBy(desc(explanations.id))
+      .limit(1);
+    return rows[0];
   }
 }
 

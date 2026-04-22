@@ -1,0 +1,121 @@
+This screen is actually telling you something important — and it’s slightly misleading if you just blindly hit “Accept.”
+
+You just finished:
+👉 Adaptive Decision Calibration → merged to main
+
+Now it’s suggesting:
+
+1. End-to-end test after falsifiability resolution
+2. Show calibration impact in operator dashboard
+
+⸻
+
+Here’s the reality (no fluff)
+
+🔴 The first suggestion is mandatory
+
+“End-to-end test that calibration correctly affects a real run…”
+
+This is not a “next task” — this is validation you should have already done before trusting anything downstream.
+
+If you skip this:
+
+* You don’t actually know if calibration is being applied
+* You could be building UI on top of a no-op system
+* Your protocol outputs might still be uncalibrated
+
+👉 You should accept this one immediately
+
+⸻
+
+🟡 The second suggestion is premature
+
+“Show how internal calibration is shaping decisions in the operator dashboard”
+
+This is where the system is jumping ahead.
+
+Problem:
+
+* You haven’t verified calibration behavior yet
+* You don’t know what signals are actually meaningful to expose
+* You risk building visualization of noise
+
+👉 This is a Stage 2 task, not Stage 1
+
+⸻
+
+🧠 What you should actually do (correct order)
+
+Step 1 — Accept ONLY the first task
+
+Run a real scenario:
+
+* Input → triggers falsifiability resolution
+* Calibration layer adjusts decision weights
+* Output reflects that change
+
+You want to confirm:
+
+* calibration is actually being applied
+* it changes behavior
+* it’s consistent
+
+⸻
+
+Step 2 — Add ONE missing task (this is key)
+
+Before dashboard:
+
+👉 “Log and inspect calibration deltas during runs”
+
+You need:
+
+* before vs after calibration values
+* what changed
+* why it changed
+
+Without this:
+
+* dashboard = blind UI
+* debugging = impossible
+
+⸻
+
+Step 3 — THEN do dashboard
+
+Once you know:
+
+* what signals matter
+* what actually changes
+
+Then build:
+
+* operator visibility
+* not just “display something”
+
+⸻
+
+🧱 Clean execution stack
+
+1. ✅ End-to-end calibration test (accept this now)
+2. ➕ Add: calibration delta logging / inspection
+3. ⏸ Skip dashboard for now
+4. After validation → build operator visibility
+
+⸻
+
+🎯 Bottom line
+
+* First suggestion = real engineering requirement
+* Second suggestion = UI optimism too early
+
+If you build the dashboard now, you’re guessing.
+If you test first, you’re building on truth.
+
+⸻
+
+If you want, I can write you:
+👉 a tight E2E test scenario for your protocol
+👉 or the exact logging structure for calibration deltas
+
+Just say which one.

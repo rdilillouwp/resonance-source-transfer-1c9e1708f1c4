@@ -136,6 +136,9 @@ interface PublicSessionViewData {
   certificationStatusDetail?: string | null;
   certificationPendingChecks?: string[] | null;
   isAdmin?: boolean;
+  // Task #972: optional plain-English explanation surfaced when an admin has
+  // explicitly marked the latest stored explanation visibility="public".
+  publicExplanation?: { body: string; generatedAt: string | null } | null;
   // Task #766: shareable verify URL fields
   verificationId?: string | null;
   isPublic?: boolean;
@@ -3328,6 +3331,34 @@ export default function SessionView() {
             <DepthPreviewPanel bullets={depthBullets} userInput={effectiveData.userInput} sessionId={effectiveData.sessionId} />
           ) : null;
         })()}
+
+        {/* Task #972: Plain-English explanation, only rendered when an admin
+            explicitly published the latest stored explanation. */}
+        {effectiveData.publicExplanation?.body && (
+          <div
+            className="rounded-xl overflow-hidden mb-6"
+            style={{ background: "rgba(0,229,255,0.04)", border: "1px solid rgba(0,229,255,0.12)" }}
+            data-testid="panel-public-explanation"
+          >
+            <div className="px-4 py-2.5 flex items-center gap-2" style={{ borderBottom: "1px solid rgba(0,229,255,0.10)" }}>
+              <span className="text-xs font-mono uppercase tracking-wider" style={{ color: "rgba(0,229,255,0.85)" }}>
+                Plain-English Explanation
+              </span>
+              {effectiveData.publicExplanation.generatedAt && (
+                <span className="text-[10px] font-mono ml-auto" style={{ color: "rgba(255,255,255,0.35)" }}>
+                  Generated {new Date(effectiveData.publicExplanation.generatedAt).toLocaleString()}
+                </span>
+              )}
+            </div>
+            <div
+              className="p-4 text-sm leading-relaxed whitespace-pre-wrap"
+              data-testid="text-public-explanation"
+              style={{ color: "rgba(255,255,255,0.78)" }}
+            >
+              {effectiveData.publicExplanation.body}
+            </div>
+          </div>
+        )}
 
         {!isWithheld && !isCanonicalParseFailure && !canonicalShell && effectiveData.standardOutput && !(effectiveData.status === "hardlocked" && !effectiveData.protocolOutput) && (
           <div className="rounded-xl overflow-hidden mb-6" style={{ background: "rgba(255,255,255,0.015)", border: "1px solid rgba(255,255,255,0.06)" }}>

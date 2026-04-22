@@ -2199,3 +2199,59 @@ export type DecisionCalibrationProcessedResolution =
 export type InsertDecisionCalibrationProcessedResolution = z.infer<
   typeof insertDecisionCalibrationProcessedResolutionSchema
 >;
+
+// Task #972 — Persisted admin "Explain It" outputs.
+//
+// Replaces the ephemeral generation pattern from tasks #93/#94 so explanations
+// can be reused, version-tracked against their underlying source data, and
+// (when the operator opts in) exposed on the public session-view page.
+//
+// Visibility model:
+//   - "internal" (default): only admins can read.
+//   - "public": surfaced on the public /v/{verificationId} payload.
+// Status model:
+//   - "regenerating": claim row, awaiting LLM completion (concurrency lock).
+//   - "ready": body populated and safe to serve.
+//   - "failed":  generator errored; admin can retry.
+//   - "stale":   superseded by a newer source_hash or explicit invalidation.
+//
+// A partial unique index on (target_type, target_id, source_hash) WHERE
+// status IN ('ready','regenerating') prevents duplicate orphan rows for the
+// same source/version while still allowing historical "stale" rows to remain
+// for audit purposes.
+export const explanations = pgTable("explanations", {
+  id: serial("id").primaryKey(),
+  targetType: text("target_type").notNull(),
+  targetId: text("target_id").notNull(),
+  body: text("body"),
+  format: text("format").notNull().default("text"),
+  visibility: text("visibility").notNull().default("internal"),
+  status: text("status").notNull().default("regenerating"),
+  sourceHash: text("source_hash").notNull(),
+  generatedAt: timestamp("generated_at"),
+  generatedBy: text("generated_by"),
+  modelFingerprint: text("model_fingerprint"),
+  errorMessage: text("error_message"),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+}, (table) => ({
+  targetIdx: index("explanations_target_idx").on(table.targetType, table.targetId),
+  // Task #972: partial unique index — only one "active" (ready or
+  // regenerating) row per (target, hash). Stale/failed rows are unconstrained
+  // so historical attempts can accumulate for audit.
+  activeUnique: uniqueIndex("explanations_active_unique")
+    .on(table.targetType, table.targetId, table.sourceHash)
+    .where(sql`status IN ('ready', 'regenerating')`),
+}));
+
+export const insertExplanationSchema = createInsertSchema(explanations).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export type Explanation = typeof explanations.$inferSelect;
+export type InsertExplanation = z.infer<typeof insertExplanationSchema>;
+export type ExplanationVisibility = "internal" | "public";
+export type ExplanationStatus = "regenerating" | "ready" | "failed" | "stale";
+export type ExplanationTargetType = "session" | "system";

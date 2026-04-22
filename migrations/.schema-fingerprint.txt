@@ -642,6 +642,20 @@ col executive_summaries.recommendations type=json/json null=YES default=
 col executive_summaries.risk_level type=text/text null=NO default=
 col executive_summaries.session_id type=integer/int4 null=NO default=
 col executive_summaries.summary_text type=text/text null=NO default=
+col explanations.body type=text/text null=YES default=
+col explanations.created_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col explanations.error_message type=text/text null=YES default=
+col explanations.format type=text/text null=NO default='text'::text
+col explanations.generated_at type=timestamp without time zone/timestamp null=YES default=
+col explanations.generated_by type=text/text null=YES default=
+col explanations.id type=integer/int4 null=NO default=nextval('explanations_id_seq'::regclass)
+col explanations.model_fingerprint type=text/text null=YES default=
+col explanations.source_hash type=text/text null=NO default=
+col explanations.status type=text/text null=NO default='regenerating'::text
+col explanations.target_id type=text/text null=NO default=
+col explanations.target_type type=text/text null=NO default=
+col explanations.updated_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col explanations.visibility type=text/text null=NO default='internal'::text
 col failure_promotion_records.created_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
 col failure_promotion_records.created_case_key type=text/text null=NO default=
 col failure_promotion_records.created_new_family type=boolean/bool null=NO default=false
@@ -1257,6 +1271,7 @@ con evidence_quarantine f evidence_quarantine_session_id_sessions_id_fk: FOREIGN
 con executive_summaries p executive_summaries_pkey: PRIMARY KEY (id)
 con executive_summaries f executive_summaries_session_id_sessions_id_fk: FOREIGN KEY (session_id) REFERENCES sessions(id)
 con executive_summaries u executive_summaries_session_id_unique: UNIQUE (session_id)
+con explanations p explanations_pkey: PRIMARY KEY (id)
 con failure_promotion_records p failure_promotion_records_pkey: PRIMARY KEY (id)
 con failure_promotion_records u failure_promotion_records_structural_signature_key: UNIQUE (structural_signature)
 con falsifiability_records p falsifiability_records_pkey: PRIMARY KEY (id)
@@ -1442,6 +1457,9 @@ idx evidence_objects.evidence_objects_pkey: CREATE UNIQUE INDEX evidence_objects
 idx evidence_quarantine.evidence_quarantine_pkey: CREATE UNIQUE INDEX evidence_quarantine_pkey ON public.evidence_quarantine USING btree (id)
 idx executive_summaries.executive_summaries_pkey: CREATE UNIQUE INDEX executive_summaries_pkey ON public.executive_summaries USING btree (id)
 idx executive_summaries.executive_summaries_session_id_unique: CREATE UNIQUE INDEX executive_summaries_session_id_unique ON public.executive_summaries USING btree (session_id)
+idx explanations.explanations_active_unique: CREATE UNIQUE INDEX explanations_active_unique ON public.explanations USING btree (target_type, target_id, source_hash) WHERE (status = ANY (ARRAY['ready'::text, 'regenerating'::text]))
+idx explanations.explanations_pkey: CREATE UNIQUE INDEX explanations_pkey ON public.explanations USING btree (id)
+idx explanations.explanations_target_idx: CREATE INDEX explanations_target_idx ON public.explanations USING btree (target_type, target_id)
 idx failure_promotion_records.failure_promotion_records_pkey: CREATE UNIQUE INDEX failure_promotion_records_pkey ON public.failure_promotion_records USING btree (id)
 idx failure_promotion_records.failure_promotion_records_structural_signature_key: CREATE UNIQUE INDEX failure_promotion_records_structural_signature_key ON public.failure_promotion_records USING btree (structural_signature)
 idx falsifiability_records.falsifiability_records_pkey: CREATE UNIQUE INDEX falsifiability_records_pkey ON public.falsifiability_records USING btree (id)

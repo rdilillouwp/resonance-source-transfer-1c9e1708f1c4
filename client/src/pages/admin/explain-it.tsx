@@ -1,51 +1,189 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { WolfPageHeader } from "@/components/wolf-page-header";
 import { useSessions } from "@/hooks/use-sessions";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { adminFetch } from "@/lib/queryClient";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { MessageCircle, Loader2, Sparkles, Globe, RefreshCw } from "lucide-react";
+import { MessageCircle, Loader2, Sparkles, Globe, RefreshCw, Eye, EyeOff } from "lucide-react";
 import { SectionHelper } from "@/components/section-helper";
 import { formatDistanceToNow } from "date-fns";
+
+interface ExplanationMeta {
+  id: number;
+  targetType: string;
+  targetId: string;
+  status: "ready" | "regenerating" | "failed" | "stale";
+  visibility: "internal" | "public";
+  sourceHash: string;
+  generatedAt: string | null;
+  generatedBy: string | null;
+  modelFingerprint: string | null;
+  reused: boolean;
+  regenerated: boolean;
+  errorMessage?: string | null;
+}
+
+interface ExplanationResponse {
+  explanation: string | null;
+  meta: ExplanationMeta;
+}
+
+// Cached lookup may return an empty payload when the row doesn't exist yet
+// (HTTP 404 -> mapped to this shape). Discriminating on `meta === null`
+// keeps callers strictly typed without leaking `any`.
+type ExplanationLookup = ExplanationResponse | { explanation: null; meta: null };
+
+function MetaBar({ meta, onToggleVisibility, isToggling }: {
+  meta: ExplanationMeta;
+  onToggleVisibility: () => void;
+  isToggling: boolean;
+}) {
+  const isPublic = meta.visibility === "public";
+  return (
+    <div
+      className="flex flex-wrap items-center gap-3 text-xs px-3 py-2 rounded-lg"
+      style={{ background: "rgba(255,255,255,0.03)", border: "1px solid rgba(255,255,255,0.06)", color: "rgba(255,255,255,0.6)" }}
+      data-testid="bar-explanation-meta"
+    >
+      <span data-testid="text-explanation-status">
+        Status: <strong style={{ color: meta.status === "ready" ? "rgba(34,197,94,0.85)" : "rgba(255,191,0,0.85)" }}>{meta.status}</strong>
+      </span>
+      {meta.generatedAt && (
+        <span data-testid="text-explanation-generated-at">
+          Generated {formatDistanceToNow(new Date(meta.generatedAt), { addSuffix: true })}
+        </span>
+      )}
+      {meta.reused && <span data-testid="badge-explanation-reused" style={{ color: "rgba(0,229,255,0.7)" }}>cached</span>}
+      {meta.regenerated && <span data-testid="badge-explanation-regenerated" style={{ color: "rgba(255,191,0,0.85)" }}>regenerated</span>}
+      <span className="ml-auto flex items-center gap-2">
+        <span data-testid="text-explanation-visibility">Visibility: <strong>{meta.visibility}</strong></span>
+        <Button
+          size="sm"
+          variant="ghost"
+          onClick={onToggleVisibility}
+          disabled={isToggling || meta.status !== "ready"}
+          data-testid="button-toggle-visibility"
+          className="h-7 px-2"
+        >
+          {isToggling ? (
+            <Loader2 className="w-3 h-3 animate-spin" />
+          ) : isPublic ? (
+            <><EyeOff className="w-3 h-3 mr-1" /> Make internal</>
+          ) : (
+            <><Eye className="w-3 h-3 mr-1" /> Make public</>
+          )}
+        </Button>
+      </span>
+    </div>
+  );
+}
 
 export default function ExplainIt({ embedded }: { embedded?: boolean } = {}) {
   const { data: sessions, isLoading: sessionsLoading } = useSessions();
   const [selectedSessionId, setSelectedSessionId] = useState<string>("");
   const [activeTab, setActiveTab] = useState("session");
+  const queryClient = useQueryClient();
 
-  const sessionExplainMutation = useMutation({
-    mutationFn: async (sessionId: number) => {
-      const res = await adminFetch(`/api/admin/explain/session/${sessionId}`, { method: "POST" });
+  // Cached lookup of the latest stored explanation for the selected session.
+  const sessionExplainQuery = useQuery<ExplanationLookup>({
+    queryKey: ["/api/admin/explanations", "session", selectedSessionId],
+    queryFn: async () => {
+      const res = await adminFetch(`/api/admin/explanations/session/${selectedSessionId}`);
+      if (res.status === 404) return { explanation: null, meta: null };
+      if (!res.ok) throw new Error(await res.text());
+      return res.json() as Promise<ExplanationResponse>;
+    },
+    enabled: !!selectedSessionId,
+  });
+
+  const systemExplainQuery = useQuery<ExplanationLookup>({
+    queryKey: ["/api/admin/explanations", "system", "global"],
+    queryFn: async () => {
+      const res = await adminFetch(`/api/admin/explanations/system/global`);
+      if (res.status === 404) return { explanation: null, meta: null };
+      if (!res.ok) throw new Error(await res.text());
+      return res.json() as Promise<ExplanationResponse>;
+    },
+  });
+
+  // Generation mutations write their result directly into the React Query
+  // cache so the rest of the UI can treat the query result as the single
+  // source of truth. Subsequent refetches (e.g. after a visibility toggle)
+  // then naturally update what's displayed without competing with stale
+  // mutation state.
+  const sessionExplainMutation = useMutation<ExplanationResponse, Error, { sessionId: number; regenerate?: boolean }>({
+    mutationFn: async ({ sessionId, regenerate }) => {
+      const url = `/api/admin/explain/session/${sessionId}${regenerate ? "?regenerate=1" : ""}`;
+      const res = await adminFetch(url, { method: "POST" });
       if (!res.ok) {
         const text = await res.text();
         throw new Error(text || "Failed to generate explanation");
       }
       return res.json();
     },
+    onSuccess: (data, vars) => {
+      queryClient.setQueryData(["/api/admin/explanations", "session", String(vars.sessionId)], data);
+    },
   });
 
-  const systemExplainMutation = useMutation({
-    mutationFn: async () => {
-      const res = await adminFetch("/api/admin/explain/system", { method: "POST" });
+  const systemExplainMutation = useMutation<ExplanationResponse, Error, { regenerate?: boolean }>({
+    mutationFn: async ({ regenerate }) => {
+      const url = `/api/admin/explain/system${regenerate ? "?regenerate=1" : ""}`;
+      const res = await adminFetch(url, { method: "POST" });
       if (!res.ok) {
         const text = await res.text();
         throw new Error(text || "Failed to generate system summary");
       }
       return res.json();
     },
+    onSuccess: (data) => {
+      queryClient.setQueryData(["/api/admin/explanations", "system", "global"], data);
+    },
   });
 
-  const handleExplainSession = () => {
+  const visibilityMutation = useMutation<ExplanationResponse, Error, { id: number; visibility: "internal" | "public"; targetType: string; targetId: string }>({
+    mutationFn: async ({ id, visibility }) => {
+      const res = await adminFetch(`/api/admin/explanations/${id}/visibility`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ visibility }),
+      });
+      if (!res.ok) throw new Error(await res.text());
+      return res.json();
+    },
+    onSuccess: (data, vars) => {
+      // Server returns the updated explanation; write it straight into the
+      // cache so the visibility label/button flips immediately, then also
+      // invalidate as a defensive refresh.
+      const key = ["/api/admin/explanations", vars.targetType, vars.targetId];
+      if (data && data.meta) {
+        queryClient.setQueryData(key, data);
+      }
+      queryClient.invalidateQueries({ queryKey: key });
+    },
+  });
+
+  const handleExplainSession = (regenerate = false) => {
     if (!selectedSessionId) return;
-    sessionExplainMutation.mutate(Number(selectedSessionId));
+    sessionExplainMutation.mutate({ sessionId: Number(selectedSessionId), regenerate });
   };
 
-  const handleExplainSystem = () => {
-    systemExplainMutation.mutate();
+  const handleExplainSystem = (regenerate = false) => {
+    systemExplainMutation.mutate({ regenerate });
   };
+
+  // Single source of truth: query data. Mutations write into the cache via
+  // onSuccess so we never have to merge "mutation result" + "cached row"
+  // here. The lookup union's meta:null branch represents "no stored row".
+  const sessionDisplay: ExplanationResponse | null = sessionExplainQuery.data && sessionExplainQuery.data.meta !== null
+    ? (sessionExplainQuery.data as ExplanationResponse)
+    : null;
+  const systemDisplay: ExplanationResponse | null = systemExplainQuery.data && systemExplainQuery.data.meta !== null
+    ? (systemExplainQuery.data as ExplanationResponse)
+    : null;
 
   const sortedSessions = sessions
     ? [...sessions].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
@@ -120,7 +258,7 @@ export default function ExplainIt({ embedded }: { embedded?: boolean } = {}) {
                   </Select>
                 </div>
                 <Button
-                  onClick={handleExplainSession}
+                  onClick={() => handleExplainSession(false)}
                   disabled={!selectedSessionId || sessionExplainMutation.isPending}
                   data-testid="button-explain-session"
                   className="shrink-0"
@@ -131,17 +269,24 @@ export default function ExplainIt({ embedded }: { embedded?: boolean } = {}) {
                   }}
                 >
                   {sessionExplainMutation.isPending ? (
-                    <>
-                      <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                      Thinking...
-                    </>
+                    <><Loader2 className="w-4 h-4 mr-2 animate-spin" /> Thinking...</>
+                  ) : sessionDisplay?.explanation ? (
+                    <><Sparkles className="w-4 h-4 mr-2" /> Show Explanation</>
                   ) : (
-                    <>
-                      <Sparkles className="w-4 h-4 mr-2" />
-                      Explain This Session
-                    </>
+                    <><Sparkles className="w-4 h-4 mr-2" /> Explain This Session</>
                   )}
                 </Button>
+                {sessionDisplay?.meta && sessionDisplay.meta.status === "ready" && (
+                  <Button
+                    onClick={() => handleExplainSession(true)}
+                    disabled={!selectedSessionId || sessionExplainMutation.isPending}
+                    data-testid="button-regenerate-session"
+                    variant="outline"
+                    className="shrink-0"
+                  >
+                    <RefreshCw className="w-4 h-4 mr-2" /> Regenerate
+                  </Button>
+                )}
               </div>
 
               {sessionExplainMutation.isPending && (
@@ -167,32 +312,46 @@ export default function ExplainIt({ embedded }: { embedded?: boolean } = {}) {
                 </div>
               )}
 
-              {sessionExplainMutation.isSuccess && sessionExplainMutation.data && (
-                <div
-                  className="rounded-xl p-6 space-y-4"
-                  data-testid="result-session-explanation"
-                  style={{
-                    background: "rgba(0,229,255,0.04)",
-                    border: "1px solid rgba(0,229,255,0.12)",
-                  }}
-                >
-                  <div className="flex items-center gap-2 mb-3">
-                    <MessageCircle className="w-4 h-4" style={{ color: "rgba(0,229,255,0.90)" }} />
-                    <span className="text-xs font-mono uppercase tracking-wider" style={{ color: "rgba(0,229,255,0.92)" }}>
-                      Here's what happened
-                    </span>
-                  </div>
+              {sessionDisplay?.explanation && sessionDisplay.meta && (
+                <div className="space-y-3" data-testid="result-session-explanation">
+                  <MetaBar
+                    meta={sessionDisplay.meta}
+                    isToggling={visibilityMutation.isPending}
+                    onToggleVisibility={() => {
+                      const next = sessionDisplay.meta.visibility === "public" ? "internal" : "public";
+                      visibilityMutation.mutate({
+                        id: sessionDisplay.meta.id,
+                        visibility: next,
+                        targetType: sessionDisplay.meta.targetType,
+                        targetId: sessionDisplay.meta.targetId,
+                      });
+                    }}
+                  />
                   <div
-                    className="text-sm leading-relaxed whitespace-pre-wrap"
-                    data-testid="text-session-explanation"
-                    style={{ color: "rgba(255,255,255,0.75)" }}
+                    className="rounded-xl p-6 space-y-4"
+                    style={{
+                      background: "rgba(0,229,255,0.04)",
+                      border: "1px solid rgba(0,229,255,0.12)",
+                    }}
                   >
-                    {sessionExplainMutation.data.explanation}
+                    <div className="flex items-center gap-2 mb-3">
+                      <MessageCircle className="w-4 h-4" style={{ color: "rgba(0,229,255,0.90)" }} />
+                      <span className="text-xs font-mono uppercase tracking-wider" style={{ color: "rgba(0,229,255,0.92)" }}>
+                        Here's what happened
+                      </span>
+                    </div>
+                    <div
+                      className="text-sm leading-relaxed whitespace-pre-wrap"
+                      data-testid="text-session-explanation"
+                      style={{ color: "rgba(255,255,255,0.75)" }}
+                    >
+                      {sessionDisplay.explanation}
+                    </div>
                   </div>
                 </div>
               )}
 
-              {!sessionExplainMutation.isPending && !sessionExplainMutation.isSuccess && !sessionExplainMutation.isError && (
+              {!sessionExplainMutation.isPending && !sessionDisplay?.explanation && !sessionExplainMutation.isError && (
                 <div className="flex flex-col items-center justify-center py-12 text-center gap-3" data-testid="empty-session-explanation">
                   <Sparkles className="w-8 h-8" style={{ color: "rgba(255,255,255,0.10)" }} />
                   <p className="text-sm" style={{ color: "rgba(255,255,255,0.50)" }}>
@@ -213,7 +372,7 @@ export default function ExplainIt({ embedded }: { embedded?: boolean } = {}) {
             }}
           >
             <CardContent className="p-6 space-y-6">
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-3">
                 <div>
                   <h3 className="text-sm font-medium" style={{ color: "rgba(255,255,255,0.70)" }}>
                     Big Picture Summary
@@ -222,33 +381,36 @@ export default function ExplainIt({ embedded }: { embedded?: boolean } = {}) {
                     A plain-English overview of everything happening in your system right now.
                   </p>
                 </div>
-                <Button
-                  onClick={handleExplainSystem}
-                  disabled={systemExplainMutation.isPending}
-                  data-testid="button-explain-system"
-                  style={{
-                    background: "rgba(96,165,250,0.15)",
-                    borderColor: "rgba(96,165,250,0.30)",
-                    color: "rgba(96,165,250,0.90)",
-                  }}
-                >
-                  {systemExplainMutation.isPending ? (
-                    <>
-                      <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                      Analyzing...
-                    </>
-                  ) : systemExplainMutation.isSuccess ? (
-                    <>
-                      <RefreshCw className="w-4 h-4 mr-2" />
-                      Refresh Summary
-                    </>
-                  ) : (
-                    <>
-                      <Globe className="w-4 h-4 mr-2" />
-                      Generate Summary
-                    </>
+                <div className="flex items-center gap-2">
+                  <Button
+                    onClick={() => handleExplainSystem(false)}
+                    disabled={systemExplainMutation.isPending}
+                    data-testid="button-explain-system"
+                    style={{
+                      background: "rgba(96,165,250,0.15)",
+                      borderColor: "rgba(96,165,250,0.30)",
+                      color: "rgba(96,165,250,0.90)",
+                    }}
+                  >
+                    {systemExplainMutation.isPending ? (
+                      <><Loader2 className="w-4 h-4 mr-2 animate-spin" /> Analyzing...</>
+                    ) : systemDisplay?.explanation ? (
+                      <><Globe className="w-4 h-4 mr-2" /> Show Summary</>
+                    ) : (
+                      <><Globe className="w-4 h-4 mr-2" /> Generate Summary</>
+                    )}
+                  </Button>
+                  {systemDisplay?.meta && systemDisplay.meta.status === "ready" && (
+                    <Button
+                      onClick={() => handleExplainSystem(true)}
+                      disabled={systemExplainMutation.isPending}
+                      data-testid="button-regenerate-system"
+                      variant="outline"
+                    >
+                      <RefreshCw className="w-4 h-4 mr-2" /> Regenerate
+                    </Button>
                   )}
-                </Button>
+                </div>
               </div>
 
               {systemExplainMutation.isPending && (
@@ -274,32 +436,46 @@ export default function ExplainIt({ embedded }: { embedded?: boolean } = {}) {
                 </div>
               )}
 
-              {systemExplainMutation.isSuccess && systemExplainMutation.data && (
-                <div
-                  className="rounded-xl p-6 space-y-4"
-                  data-testid="result-system-explanation"
-                  style={{
-                    background: "rgba(96,165,250,0.04)",
-                    border: "1px solid rgba(96,165,250,0.12)",
-                  }}
-                >
-                  <div className="flex items-center gap-2 mb-3">
-                    <Globe className="w-4 h-4" style={{ color: "rgba(96,165,250,0.65)" }} />
-                    <span className="text-xs font-mono uppercase tracking-wider" style={{ color: "rgba(96,165,250,0.55)" }}>
-                      System overview
-                    </span>
-                  </div>
+              {systemDisplay?.explanation && systemDisplay.meta && (
+                <div className="space-y-3" data-testid="result-system-explanation">
+                  <MetaBar
+                    meta={systemDisplay.meta}
+                    isToggling={visibilityMutation.isPending}
+                    onToggleVisibility={() => {
+                      const next = systemDisplay.meta.visibility === "public" ? "internal" : "public";
+                      visibilityMutation.mutate({
+                        id: systemDisplay.meta.id,
+                        visibility: next,
+                        targetType: systemDisplay.meta.targetType,
+                        targetId: systemDisplay.meta.targetId,
+                      });
+                    }}
+                  />
                   <div
-                    className="text-sm leading-relaxed whitespace-pre-wrap"
-                    data-testid="text-system-explanation"
-                    style={{ color: "rgba(255,255,255,0.75)" }}
+                    className="rounded-xl p-6 space-y-4"
+                    style={{
+                      background: "rgba(96,165,250,0.04)",
+                      border: "1px solid rgba(96,165,250,0.12)",
+                    }}
                   >
-                    {systemExplainMutation.data.explanation}
+                    <div className="flex items-center gap-2 mb-3">
+                      <Globe className="w-4 h-4" style={{ color: "rgba(96,165,250,0.65)" }} />
+                      <span className="text-xs font-mono uppercase tracking-wider" style={{ color: "rgba(96,165,250,0.55)" }}>
+                        System overview
+                      </span>
+                    </div>
+                    <div
+                      className="text-sm leading-relaxed whitespace-pre-wrap"
+                      data-testid="text-system-explanation"
+                      style={{ color: "rgba(255,255,255,0.75)" }}
+                    >
+                      {systemDisplay.explanation}
+                    </div>
                   </div>
                 </div>
               )}
 
-              {!systemExplainMutation.isPending && !systemExplainMutation.isSuccess && !systemExplainMutation.isError && (
+              {!systemExplainMutation.isPending && !systemDisplay?.explanation && !systemExplainMutation.isError && (
                 <div className="flex flex-col items-center justify-center py-12 text-center gap-3" data-testid="empty-system-explanation">
                   <Globe className="w-8 h-8" style={{ color: "rgba(255,255,255,0.10)" }} />
                   <p className="text-sm" style={{ color: "rgba(255,255,255,0.50)" }}>

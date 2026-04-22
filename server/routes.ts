@@ -3,7 +3,7 @@ import type { Server } from "http";
 import cookieParser from "cookie-parser";
 import { storage } from "./storage";
 import { renderOgCardSvg } from "./lib/share-og-tags";
-import type { CrossRunPattern, PhaseExecution, AuditLog, Session, InsertBenchmarkCase, BenchmarkCaseCategory, BenchmarkCaseVerdict, BenchmarkCaseConfidence, BenchmarkCaseProtocolStatus, BenchmarkCaseSourceType, InviteCode } from "@shared/schema";
+import type { CrossRunPattern, PhaseExecution, AuditLog, Session, InsertBenchmarkCase, BenchmarkCaseCategory, BenchmarkCaseVerdict, BenchmarkCaseConfidence, BenchmarkCaseProtocolStatus, BenchmarkCaseSourceType, InviteCode, Explanation as ExplanationRow } from "@shared/schema";
 import type { OutputBundle } from "@shared/canonical-types";
 import * as pubContractModule from "@shared/publication-contract";
 import * as governanceContractModule from "@shared/governance-contract";
@@ -131,6 +131,50 @@ import { featureFlags as runtimeFeatureFlags } from "./lib/runtime/feature-flags
 import { hasRequiredPhaseDegradation, getRequiredFallenBackLayers, summarizeDegradationsForUser } from "./lib/runtime/phase-degradation-tracker";
 
 import type { Request, Response } from "express";
+
+// Task #972: Admin-facing serializer for persisted explanation rows. Includes
+// metadata fields the UI needs to render visibility/regenerate controls but
+// omits storage internals (createdAt vs updatedAt distinction etc).
+export interface AdminExplanationMetaDTO {
+  id: number;
+  targetType: string;
+  targetId: string;
+  status: string;
+  visibility: string;
+  sourceHash: string;
+  generatedAt: string | null;
+  generatedBy: string | null;
+  modelFingerprint: string | null;
+  reused: boolean;
+  regenerated: boolean;
+  errorMessage: string | null;
+}
+
+export interface AdminExplanationDTO {
+  explanation: string | null;
+  meta: AdminExplanationMetaDTO;
+}
+
+function serializeExplanationForAdmin(resolution: { explanation: ExplanationRow; reused: boolean; regenerated: boolean }): AdminExplanationDTO {
+  const r = resolution.explanation;
+  return {
+    explanation: r.body ?? null,
+    meta: {
+      id: r.id,
+      targetType: r.targetType,
+      targetId: r.targetId,
+      status: r.status,
+      visibility: r.visibility,
+      sourceHash: r.sourceHash,
+      generatedAt: r.generatedAt ? new Date(r.generatedAt).toISOString() : null,
+      generatedBy: r.generatedBy ?? null,
+      modelFingerprint: r.modelFingerprint ?? null,
+      reused: resolution.reused,
+      regenerated: resolution.regenerated,
+      errorMessage: r.errorMessage ?? null,
+    },
+  };
+}
 
 // Minimal structural-corruption guard for synthesized output displayed to public users.
 // Returns true when the content is safe to display, false when it appears corrupt or empty.
@@ -17345,6 +17389,19 @@ Be specific about content differences, not process details. Do not mention inter
         input: allowPrompt ? userInput : null,
       } : null;
 
+      // Task #972: Surface only explanations the admin has explicitly marked
+      // public. Internal-only rows must never leak through this endpoint.
+      let publicExplanation: { body: string; generatedAt: string | null } | null = null;
+      try {
+        const expl = await storage.getPublicExplanationForSession(sessionId);
+        if (expl && expl.body) {
+          publicExplanation = {
+            body: sanitizeProtocolOutput(expl.body) || expl.body,
+            generatedAt: expl.generatedAt ? new Date(expl.generatedAt).toISOString() : null,
+          };
+        }
+      } catch (e) { /* non-fatal */ }
+
       const payload = {
         verificationId,
         runId: proof.runId,
@@ -17363,6 +17420,7 @@ Be specific about content differences, not process details. Do not mention inter
         validationResult: proof.validationResult,
         phasesCompleted: completedCount,
         phasesInRoute: routePhaseCount,
+        publicExplanation,
       };
 
       const sanitized = sanitizeSessionForPublic(payload);
@@ -20113,6 +20171,9 @@ Rules:
   })();
 
   // --- EXPLAIN IT: Session Explainer ---
+  // Task #972: Persistence + reuse. The endpoint hashes the source data the
+  // explanation depends on and looks for a matching cached row before paying
+  // the LLM cost. Pass ?regenerate=1 to force a fresh generation.
   app.post("/api/admin/explain/session/:id", async (req, res) => {
     if (!(await requireAdminToken(req, res))) return;
     try {
@@ -20127,6 +20188,9 @@ Rules:
       const auditLogs = await storage.getAuditLogs(sessionId, 100).catch(err => { console.error(`[SPINE] Failed to get audit logs:`, err); return []; });
       const emergentFns = await storage.getEmergentFunctions().catch(err => { console.error(`[SPINE] Failed to get emergent functions:`, err); return []; });
       const sessionEfs = emergentFns.filter((e: any) => e.firstSeenSessionId === sessionId || e.lastSeenSessionId === sessionId);
+
+      const forceRegenerate = req.query.regenerate === "1" || req.query.regenerate === "true" || req.body?.regenerate === true;
+      const accountForAudit = await getAuthenticatedAccount(req).catch(() => null);
 
       const dataForAI = {
         sessionId: session.id,
@@ -20175,18 +20239,34 @@ Write a plain-English explanation covering:
 
 Write like you're a friend explaining it over coffee. Keep it casual, clear, and helpful. No bullet points or headers, just flowing, readable paragraphs. If a data point is missing or null, skip it. Don't mention JSON or data structures.`;
 
-      const result = await callModel({
-        provider: "openai",
-        model: "gpt-4o",
-        messages: [
-          { role: "system", content: "You explain technical AI system data in plain, friendly English. No jargon. No markdown formatting." },
-          { role: "user", content: prompt },
-        ],
-        maxTokens: 1500,
-        skipInspection: false,
+      const { resolveExplanation, hashExplanationSource } = await import("./lib/runtime/explanation-service");
+      const sourceHash = hashExplanationSource(dataForAI);
+      const generatedBy = accountForAudit?.email ? `admin:${accountForAudit.email}` : "admin";
+      const modelFingerprint = "openai:gpt-4o";
+
+      const resolution = await resolveExplanation({
+        targetType: "session",
+        targetId: String(sessionId),
+        sourceHash,
+        forceRegenerate,
+        generatedBy,
+        modelFingerprint,
+        generate: async () => {
+          const result = await callModel({
+            provider: "openai",
+            model: "gpt-4o",
+            messages: [
+              { role: "system", content: "You explain technical AI system data in plain, friendly English. No jargon. No markdown formatting." },
+              { role: "user", content: prompt },
+            ],
+            maxTokens: 1500,
+            skipInspection: false,
+          });
+          return { body: result.output, format: "text" };
+        },
       });
 
-      res.json({ explanation: result.output });
+      res.json(serializeExplanationForAdmin(resolution));
     } catch (err: any) {
       console.error("[explain] Session explanation error:", err);
       res.status(500).json({ message: "Failed to generate session explanation. Please try again." });
@@ -20254,21 +20334,83 @@ Write a plain-English "big picture" summary covering:
 
 Write like you're a trusted advisor giving a friendly status update. Keep it conversational, clear, and actionable. No bullet points or headers, just flowing paragraphs. If something looks fine, say so briefly. If something needs attention, explain why in simple terms.`;
 
-      const result = await callModel({
-        provider: "openai",
-        model: "gpt-4o",
-        messages: [
-          { role: "system", content: "You explain technical AI system data in plain, friendly English. No jargon. No markdown formatting." },
-          { role: "user", content: prompt },
-        ],
-        maxTokens: 1500,
-        skipInspection: false,
+      const { resolveExplanation, hashExplanationSource } = await import("./lib/runtime/explanation-service");
+      const sourceHash = hashExplanationSource(dataForAI);
+      const accountForAudit = await getAuthenticatedAccount(req).catch(() => null);
+      const generatedBy = accountForAudit?.email ? `admin:${accountForAudit.email}` : "admin";
+      const forceRegenerate = req.query.regenerate === "1" || req.query.regenerate === "true" || req.body?.regenerate === true;
+
+      const resolution = await resolveExplanation({
+        targetType: "system",
+        targetId: "global",
+        sourceHash,
+        forceRegenerate,
+        generatedBy,
+        modelFingerprint: "openai:gpt-4o",
+        generate: async () => {
+          const result = await callModel({
+            provider: "openai",
+            model: "gpt-4o",
+            messages: [
+              { role: "system", content: "You explain technical AI system data in plain, friendly English. No jargon. No markdown formatting." },
+              { role: "user", content: prompt },
+            ],
+            maxTokens: 1500,
+            skipInspection: false,
+          });
+          return { body: result.output, format: "text" };
+        },
       });
 
-      res.json({ explanation: result.output });
+      res.json(serializeExplanationForAdmin(resolution));
     } catch (err: any) {
       console.error("[explain] System overview error:", err);
       res.status(500).json({ message: "Failed to generate system overview. Please try again." });
+    }
+  });
+
+  // PATCH /api/admin/explanations/:id/visibility — Task #972 admin control to
+  // mark an explanation as internal-only or publicly visible. Public-visible
+  // explanations are surfaced on the public /v/{verificationId} payload below.
+  app.patch("/api/admin/explanations/:id/visibility", async (req, res) => {
+    if (!(await requireAdminToken(req, res))) return;
+    try {
+      const id = Number(req.params.id);
+      if (!Number.isFinite(id) || id < 1) return res.status(400).json({ message: "Invalid explanation id" });
+      const { visibility } = req.body ?? {};
+      if (visibility !== "internal" && visibility !== "public") {
+        return res.status(400).json({ message: "visibility must be 'internal' or 'public'" });
+      }
+      const existing = await storage.getExplanationById(id);
+      if (!existing) return res.status(404).json({ message: "Explanation not found" });
+      const updated = await storage.setExplanationVisibility(id, visibility);
+      if (!updated) return res.status(500).json({ message: "Failed to update visibility" });
+      // Return the full DTO so the admin client can hydrate its query cache
+      // immediately and the visibility label/button flips without a refetch
+      // round-trip.
+      return res.json(serializeExplanationForAdmin({ explanation: updated, reused: true, regenerated: false }));
+    } catch (err: any) {
+      console.error("[explain] Visibility update error:", err);
+      return res.status(500).json({ message: "Failed to update visibility" });
+    }
+  });
+
+  // GET /api/admin/explanations/:targetType/:targetId — Task #972 read-only
+  // lookup for the admin UI. Returns the latest stored row regardless of
+  // status so admins can see "regenerating", "failed", or "stale" markers.
+  app.get("/api/admin/explanations/:targetType/:targetId", async (req, res) => {
+    if (!(await requireAdminToken(req, res))) return;
+    try {
+      const { targetType, targetId } = req.params;
+      if (targetType !== "session" && targetType !== "system") {
+        return res.status(400).json({ message: "Invalid target type" });
+      }
+      const row = await storage.getLatestExplanation(targetType, targetId);
+      if (!row) return res.status(404).json({ message: "No explanation found" });
+      return res.json(serializeExplanationForAdmin({ explanation: row, reused: true, regenerated: false }));
+    } catch (err: any) {
+      console.error("[explain] Lookup error:", err);
+      return res.status(500).json({ message: "Failed to load explanation" });
     }
   });
 
