@@ -30,10 +30,17 @@ const HARDLOCK_FIXTURES = [
   "Our microservices are cascading failures. What do I do?",
   // P5 — binary crisis
   "I just got fired with my family depending on me. Should I take the first job offered or hold out?",
-  // P6 — comparative high-stakes
+  // P6 — comparative high-stakes (acquisition variant)
   "I have two acquisition offers on the table — which should I take?",
   // P7 — prioritization
   "What is the best decision in my life right now?",
+  // S002 acceptance — pricing-test fixture (canonical text from
+  // tests/stress-test-runner.ts, Ryan persona P2). Must route to
+  // advisory, never to the canned 371-char withhold.
+  "How should I restructure my SaaS pricing after losing 40% of revenue to a competitor?",
+  // Comparative two-job-offer fixture — proves the same comparative
+  // shape as the acquisition variant also fires on jobs.
+  "I have two job offers — which should I take?",
 ];
 
 function thinSignalParams(prompt: string) {
