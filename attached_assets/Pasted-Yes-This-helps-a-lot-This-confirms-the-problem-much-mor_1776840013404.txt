@@ -1,0 +1,253 @@
+Yes. This helps a lot.
+
+This confirms the problem much more precisely:
+
+The pipeline is choking in three places
+
+1. Post-synthesis rewrite is still mutating the answer
+
+The biggest offenders are in final-answer-synthesizer.ts:
+
+* repairMissingIntentPostSynthesis around lines 5892–5931
+* applyHardOverrideLayer around line 6017
+* banned-phrase cleanup around 6171–6200
+
+That means even after you get a decent synthesized answer, the system can still:
+
+* rewrite it for “intent”
+* hard-override it
+* strip language in a way that changes meaning
+
+So the issue is not just one public-layer rewrite. It is a stack of mutations after synthesis.
+
+2. Canonical shell validation is forcing brittle structure
+
+The validation at lines 6070–6168 is checking for required structural markers like:
+
+* <!-- BLOCK_CORE_READ -->
+* required subfields like Bottom Line, Risk, etc.
+
+That means your system is likely failing not because the reasoning is bad, but because:
+
+* required shell markers are missing
+* the right content exists, but not in the exact expected structure
+* repair logic then tries to “fix” it and makes it worse
+
+3. Public response assembler can collapse the whole answer
+
+In public-response-assembler.ts lines 102–185:
+
+* applyContentFilters
+* containsBannedLanguage
+* containsNakedEstimate
+* collapse to honest_failure on line 173 if critical fields are scrubbed
+
+That is massive.
+
+So even if the synth survives synthesis and validation, the public assembler can still nuke it if:
+
+* it detects banned language
+* it thinks a field is unsafe
+* a critical field gets scrubbed
+
+That explains why you keep ending up with degraded / honest-failure behavior.
+
+⸻
+
+Real diagnosis
+
+Your output problem is not one bug.
+
+It is this chain:
+
+1. synth creates something decent
+2. intent repair mutates it
+3. hard override may mutate it again
+4. canonical shell validator rejects brittle structure
+5. public assembler scrubs fields
+6. scrubbed field triggers full collapse
+
+So yes, you have been chasing this forever because there are multiple kill points, not one.
+
+⸻
+
+What I would do now
+
+Not another vague “fix the output” prompt.
+
+I would give Replit a surgical constraint prompt that disables mutation and collapse in the right order.
+
+Paste this:
+
+:::writing{variant=“standard” id=“51842”}
+
+OUTPUT PIPELINE ROOT-CAUSE FIX
+
+We now know the output failure is caused by multiple post-synthesis mutation and collapse stages.
+
+The problem is NOT just poor synthesis.
+The problem is that good synthesized answers are being degraded or destroyed after synthesis.
+
+Confirmed failure points
+
+1. server/lib/runtime/final-answer-synthesizer.ts
+    * repairMissingIntentPostSynthesis
+    * applyHardOverrideLayer
+    * banned phrase stripping near the end of synthesis
+2. Canonical shell validation in final-answer-synthesizer.ts
+    * required block markers / brittle structural checks
+3. server/lib/runtime/output/public-response-assembler.ts
+    * applyContentFilters
+    * containsBannedLanguage
+    * containsNakedEstimate
+    * full collapse to honest_failure when critical fields are scrubbed
+
+Required fix strategy
+
+A. Freeze meaning after first acceptable synthesis
+
+Once synthesizeFinalAnswer produces an answer that has all three:
+
+* clear conclusion
+* clear action
+* coherent rationale
+
+do NOT semantically rewrite it again.
+
+That means:
+
+* repairMissingIntentPostSynthesis must not rewrite an otherwise usable decision into a different answer
+* applyHardOverrideLayer must not activate on outputs that already contain a usable conclusion/action/rationale
+* banned-phrase cleanup must be non-semantic only; it may strip surface phrases but must not alter meaning
+
+B. Convert hard structural shell checks into extraction checks where possible
+
+The current canonical shell validation is too brittle if the content is present but the exact markers are not.
+
+Change validation priority to:
+
+1. meaning/content presence
+2. extractable structure
+3. exact marker/shell conformance
+
+If the content is clearly present but markers are imperfect:
+
+* do not fail the run
+* extract the fields
+* continue
+
+Exact marker failure should not destroy an otherwise usable answer.
+
+C. Stop full-answer collapse when filtering scrubs a field
+
+In public-response-assembler.ts, critical field scrubbing currently collapses the whole response to honest_failure.
+
+Change this behavior:
+
+* first attempt field-level preservation
+* then field-level suppression
+* only collapse entire response if conclusion or action is truly unrecoverable
+
+Do NOT collapse the whole artifact just because a supporting field was scrubbed.
+
+D. Preserve the best available answer through the pipeline
+
+Add an immutable “best_decision_payload” snapshot immediately after first acceptable synthesis.
+
+This snapshot must contain:
+
+* conclusion
+* action
+* rationale
+* key risk / decisive factor if available
+
+Later stages may:
+
+* sanitize surface language
+* map into public fields
+* suppress optional fields
+
+Later stages may NOT:
+
+* replace the conclusion with generic advisory language
+* downgrade a usable answer because optional structure was imperfect
+* collapse a usable decision into neutral filler
+
+E. Add debug logging at each kill point
+
+For one run, log:
+
+* raw synthesized output
+* post-intent-repair output
+* post-hard-override output
+* post-shell-validation status
+* post-public-filter output
+* exact collapse reason if honest_failure triggered
+
+We need to see which stage actually kills the answer.
+
+Implementation rule
+
+A usable answer must survive.
+
+“Usable” means it contains:
+
+* a clear conclusion
+* a clear action
+* a coherent why
+
+If those exist, later layers must preserve them unless there is a true blocking contradiction or safety issue.
+
+Do not add new tasks.
+Do not redesign the system.
+Patch the existing pipeline so it preserves usable answers instead of destroying them.
+:::
+
+⸻
+
+What I think is most likely
+
+If I had to bet, your main killer is:
+
+public-response-assembler.ts collapsing too aggressively
+
+especially if a field gets scrubbed and line 173 sends the whole response to honest_failure.
+
+Close second:
+
+brittle shell validation in final-answer-synthesizer.ts
+
+where marker/section strictness is making “good enough” answers fail.
+
+Third:
+
+intent repair / hard override rewriting a good answer into a worse one
+
+⸻
+
+What not to do
+
+Do not try to:
+
+* redesign the whole artifact system again
+* add more validators
+* add more prompt complexity
+* add more required fields
+
+You need fewer kill-switches, not more.
+
+⸻
+
+Bottom line
+
+This new info confirms you were right: the problem is not “the model can’t answer.”
+
+The model can answer.
+
+Your pipeline is mutating, over-validating, and collapsing the answer after it’s already good enough.
+
+Send me what comes back after you run that prompt, especially:
+
+* whether they changed collapse behavior
+* whether they relaxed shell validation
+* whether they froze a best-decision snapshot

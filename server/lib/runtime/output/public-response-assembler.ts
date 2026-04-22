@@ -40,6 +40,10 @@ import {
   type CalibrationProfileSnapshot,
   type CalibrationApplication,
 } from "@shared/calibration-contract";
+import {
+  recoverFromSnapshot,
+  type BestDecisionPayload,
+} from "@shared/best-decision-payload";
 
 export type ResponseMode = "honest_failure" | "qualified" | "strong";
 
@@ -101,6 +105,7 @@ export function selectResponseMode(assessment: InternalAssessment): ResponseMode
  */
 export function applyContentFilters(
   response: PublicResponse,
+  bestDecisionPayload?: BestDecisionPayload | null,
 ): { response: PublicResponse; report: FilterReport; collapsed: boolean } {
   const cleaned: PublicResponse = { ...response };
   const report: FilterReport = { bannedHits: [], unlabeledEstimates: [] };
@@ -170,7 +175,35 @@ export function applyContentFilters(
     response.confidencePosture === "strongly_supported" ||
     response.confidencePosture === "useful_but_conditional";
 
-  if ((lostAnswer && wasStrongOrQualified) || lostReason) {
+  // ── Task #989: staged degradation (replaces full-collapse rule) ──────
+  // Old behavior: ANY lost field collapsed the entire response to
+  // honest_failure. New behavior:
+  //   1. lostReason alone is NOT a collapse trigger — fill with a neutral
+  //      placeholder so the answer survives.
+  //   2. lostAnswer on a strong/qualified response triggers snapshot
+  //      recovery first (literal slice, no paraphrase).
+  //   3. Only when BOTH the answer is lost AND no snapshot can rebuild it
+  //      do we fall back to honest_failure.
+  if (lostReason) {
+    cleaned.confidenceReason = bestDecisionPayload?.rationale && bestDecisionPayload.rationale.length > 0
+      ? bestDecisionPayload.rationale
+      : "Reasoning detail was suppressed by content filters; the substantive answer is preserved above.";
+    console.log(`[PIPELINE-PRESERVE] Filled lost confidenceReason with ${bestDecisionPayload?.rationale ? "snapshot rationale" : "neutral placeholder"} — no collapse`);
+  }
+
+  if (lostAnswer && wasStrongOrQualified) {
+    if (bestDecisionPayload) {
+      const recovery = recoverFromSnapshot(bestDecisionPayload);
+      if (recovery.recoverable && recovery.answer) {
+        cleaned.answer = recovery.answer;
+        if (recovery.decisiveFactor && !cleaned.decisiveFactor) cleaned.decisiveFactor = recovery.decisiveFactor;
+        if (recovery.confidenceReason && (!cleaned.confidenceReason || cleaned.confidenceReason.length === 0)) {
+          cleaned.confidenceReason = recovery.confidenceReason;
+        }
+        console.log(`[PIPELINE-PRESERVE] Recovered lost answer from snapshot — no collapse (answer=${recovery.answer.length}ch)`);
+        return { response: cleaned, report, collapsed: false };
+      }
+    }
     const collapsed: PublicResponse = {
       confidencePosture: "not_enough_signal",
       confidenceReason:
@@ -178,6 +211,7 @@ export function applyContentFilters(
     };
     if (cleaned.whatWeakensThisAnswer) collapsed.whatWeakensThisAnswer = cleaned.whatWeakensThisAnswer;
     if (cleaned.whatWouldChangeThisAnswer) collapsed.whatWouldChangeThisAnswer = cleaned.whatWouldChangeThisAnswer;
+    console.log(`[PIPELINE-PRESERVE] No snapshot recovery available — collapsing to honest_failure (lostAnswer + no payload)`);
     return { response: collapsed, report, collapsed: true };
   }
 
@@ -200,6 +234,11 @@ export interface AssembleOptions {
    *  When provided AND the profile is non-sparse with consistent signals,
    *  the assembler applies internal-only caps (never user-visible). */
   calibrationProfile?: CalibrationProfileSnapshot | null;
+  /** Task #989 — frozen snapshot from the synthesizer. When present, the
+   *  assembler uses it as the single source of truth for recovering an
+   *  answer that downstream filters / no-forced-answer would otherwise
+   *  collapse. Recovery is literal, never paraphrased. */
+  bestDecisionPayload?: BestDecisionPayload | null;
 }
 
 export function assemblePublicResponse(
@@ -214,7 +253,7 @@ export function assemblePublicResponse(
   const draft = generator.generate(assessment, synthesizedAnswer);
   // Defensive: ensure posture matches mode regardless of generator output.
   draft.confidencePosture = MODE_TO_POSTURE[mode];
-  return finalizeResponse(draft, assessment, options?.disagreementResolution, options?.calibrationProfile ?? null);
+  return finalizeResponse(draft, assessment, options?.disagreementResolution, options?.calibrationProfile ?? null, options?.bestDecisionPayload ?? null);
 }
 
 /**
@@ -231,7 +270,7 @@ export function assemblePublicResponseUnflagged(
   const generator = generators.get(mode)!;
   const draft = generator.generate(assessment, synthesizedAnswer);
   draft.confidencePosture = MODE_TO_POSTURE[mode];
-  return finalizeResponse(draft, assessment, options?.disagreementResolution, options?.calibrationProfile ?? null);
+  return finalizeResponse(draft, assessment, options?.disagreementResolution, options?.calibrationProfile ?? null, options?.bestDecisionPayload ?? null);
 }
 
 /**
@@ -279,6 +318,7 @@ function finalizeResponse(
   assessment: InternalAssessment,
   disagreementResolution?: { resolution?: string | null; decisiveFactor?: import("@shared/canonical-types").DisagreementDecisiveFactor | null },
   calibrationProfile?: CalibrationProfileSnapshot | null,
+  bestDecisionPayload?: BestDecisionPayload | null,
 ): PublicResponse {
   // Step 1: evidence-vs-posture coherence.
   const coherence = applyEvidenceBasis(assessment.evidenceCategories, draft.confidencePosture);
@@ -298,8 +338,9 @@ function finalizeResponse(
   // sparse / noisy data.
   const calibration = applyCalibrationToDraft(draft, assessment, calibrationProfile ?? null);
 
-  // Step 2: content filters.
-  const filtered = applyContentFilters(draft);
+  // Step 2: content filters. Snapshot is passed so the staged-degradation
+  // path inside the filter can recover a lost answer instead of collapsing.
+  const filtered = applyContentFilters(draft, bestDecisionPayload ?? null);
   let response = filtered.response;
 
   // Step 3: attach disagreement block (rare-signal; detector decides whether
@@ -315,7 +356,22 @@ function finalizeResponse(
   if (artifactIntelligenceEngaged(assessment)) {
     const gate = passesNoForcedAnswer(response);
     if (!gate.ok) {
-      response = downgradeToHonestFailure(response, assessment, gate.reason);
+      // Task #989: before downgrading, try to rebuild the failing fields
+      // from the snapshot. We only block the downgrade when literal
+      // recovery succeeds AND the gate then re-passes.
+      const recovered = applySnapshotRecoveryToResponse(response, bestDecisionPayload ?? null);
+      if (recovered) {
+        const reGate = passesNoForcedAnswer(recovered);
+        if (reGate.ok) {
+          console.log(`[PIPELINE-PRESERVE] no-forced-answer gate satisfied after snapshot recovery — downgrade prevented`);
+          response = recovered;
+        } else {
+          console.log(`[PIPELINE-PRESERVE] no-forced-answer gate still failing after snapshot recovery (${reGate.reason}) — proceeding with downgrade`);
+          response = downgradeToHonestFailure(response, assessment, gate.reason);
+        }
+      } else {
+        response = downgradeToHonestFailure(response, assessment, gate.reason);
+      }
     }
   }
 
@@ -437,6 +493,36 @@ function artifactIntelligenceEngaged(a: InternalAssessment): boolean {
     a.falsifiabilityCandidate !== undefined ||
     a.boundaryRequired !== undefined
   );
+}
+
+/**
+ * Task #989 — single shared recovery chokepoint for the assembler.
+ * Returns a copy of `response` with conclusion / action / rationale
+ * fields literally rebuilt from the snapshot, OR null when the snapshot
+ * cannot defensibly restore the missing field. Never paraphrases.
+ */
+function applySnapshotRecoveryToResponse(
+  response: PublicResponse,
+  payload: BestDecisionPayload | null,
+): PublicResponse | null {
+  if (!payload) return null;
+  const recovery = recoverFromSnapshot(payload);
+  if (!recovery.recoverable) return null;
+  const out: PublicResponse = { ...response };
+  let mutated = false;
+  if ((!out.answer || out.answer.length === 0) && recovery.answer) {
+    out.answer = recovery.answer;
+    mutated = true;
+  }
+  if ((!out.confidenceReason || out.confidenceReason.length === 0) && recovery.confidenceReason) {
+    out.confidenceReason = recovery.confidenceReason;
+    mutated = true;
+  }
+  if (!out.decisiveFactor && recovery.decisiveFactor) {
+    out.decisiveFactor = recovery.decisiveFactor;
+    mutated = true;
+  }
+  return mutated ? out : null;
 }
 
 function downgradeToHonestFailure(

@@ -1,0 +1,370 @@
+Alright. No fluff. No theory. No partial fixes.
+
+This is the full, final, integrated prompt that targets every confirmed failure point in your pipeline:
+
+* post-synthesis mutation
+* brittle shell validation
+* public-layer collapse
+* loss of decision clarity
+* validator evaluating the wrong representation
+
+This is not a redesign.
+This is a surgical correction of the pipeline so it stops destroying its own output.
+
+⸻
+
+:::writing{variant=“standard” id=“99017”}
+
+MASTER ROOT FIX — OUTPUT PIPELINE PRESERVATION & DECISION SURVIVAL
+
+CONTEXT (NON-NEGOTIABLE TRUTH)
+
+The system is currently capable of producing correct, structured, and usable decisions inside synthesized_output.
+
+However, those decisions are being degraded or destroyed before reaching the user due to:
+
+1. Post-synthesis rewrite layers
+2. Overly strict structural validation (canonical shell enforcement)
+3. Aggressive sanitization and filtering
+4. Full-response collapse in the public assembler
+
+The result:
+
+* correct internal reasoning
+* unusable external artifact
+* repeated degradation / withholding
+* zero successful runs
+
+This must be fixed at the root.
+
+⸻
+
+CORE PRINCIPLE (ABSOLUTE RULE)
+
+If a synthesized output contains:
+
+* a clear conclusion
+* a clear action
+* a coherent rationale
+
+then it is a usable decision and MUST SURVIVE the pipeline.
+
+No downstream system is allowed to:
+
+* rewrite it into generic advisory language
+* collapse it into neutral summaries
+* fail it due to non-critical structural imperfections
+
+⸻
+
+REQUIRED ARCHITECTURE CHANGE
+
+Replace this behavior:
+
+synthesized_output → mutate → validate → collapse → degraded
+
+WITH:
+
+synthesized_output → preserve → extract → validate meaning → render
+
+⸻
+
+IMPLEMENTATION (MANDATORY)
+
+1. CREATE IMMUTABLE DECISION SNAPSHOT
+
+Immediately after first acceptable synthesis inside:
+
+server/lib/runtime/final-answer-synthesizer.ts
+
+Capture:
+
+best_decision_payload = {
+conclusion: string,
+action: string,
+rationale: string,
+decisive_factor?: string
+}
+
+Criteria:
+
+* Must contain a clear decision
+* Must contain a clear action
+* Must contain reasoning
+
+If these exist → snapshot is LOCKED
+
+RULE:
+
+All downstream layers must preserve this payload.
+
+They may sanitize wording but may NOT:
+
+* replace it
+* generalize it
+* remove it
+
+⸻
+
+2. DISABLE SEMANTIC REWRITES AFTER VALID SYNTHESIS
+
+Modify:
+
+* repairMissingIntentPostSynthesis (lines ~5892–5931)
+* applyHardOverrideLayer (line ~6017)
+* any fallback rewrite logic
+
+RULE:
+
+If best_decision_payload exists:
+
+* DO NOT rewrite content
+* DO NOT rephrase decision
+* DO NOT regenerate explanation
+
+These layers may only:
+
+* fill missing optional fields
+* correct formatting
+* enforce minimal clarity
+
+They may NOT:
+
+* change the meaning of the decision
+* convert a decisive answer into advisory language
+
+⸻
+
+3. MODIFY BANNED PHRASE CLEANUP
+
+At lines ~6171–6200:
+
+Current behavior:
+
+* strips phrases aggressively
+* may damage meaning
+
+FIX:
+
+Convert to NON-DESTRUCTIVE FILTER
+
+* Remove ONLY exact banned tokens
+* Do NOT remove entire sentences
+* Do NOT alter logical structure
+
+If removal breaks a required field:
+→ FAIL validation
+→ DO NOT silently mutate
+
+⸻
+
+4. RELAX CANONICAL SHELL VALIDATION (CRITICAL)
+
+Current behavior (lines ~6070–6168):
+
+* requires exact markers like 
+* fails if structure is imperfect
+
+FIX:
+
+Change validation priority to:
+
+1. Meaning presence (highest priority)
+2. Extractable structure
+3. Exact marker compliance (lowest priority)
+
+RULE:
+
+If content clearly contains:
+
+* conclusion
+* action
+* rationale
+
+but markers are imperfect:
+
+→ DO NOT FAIL
+→ EXTRACT fields
+→ CONTINUE
+
+Marker mismatch must NEVER destroy a usable answer.
+
+⸻
+
+5. FIX PUBLIC RESPONSE ASSEMBLER COLLAPSE LOGIC
+
+File:
+server/lib/runtime/output/public-response-assembler.ts (lines ~102–185)
+
+Current behavior:
+
+* scrubs fields
+* if critical field affected → collapses entire response to honest_failure
+
+FIX:
+
+Replace collapse logic with staged degradation:
+
+STEP 1 — attempt preservation
+STEP 2 — suppress affected field only
+STEP 3 — degrade only if conclusion/action are unrecoverable
+
+RULE:
+
+DO NOT collapse entire artifact unless:
+
+* conclusion is missing
+* action is missing
+* logical contradiction exists
+
+Scrubbing supporting fields must NOT nuke the entire response.
+
+⸻
+
+6. REMOVE GENERIC ADVISORY GENERATION
+
+Delete or disable any logic that produces:
+
+* “Here are some things to consider”
+* “You may want to evaluate”
+* neutral bullet-point summaries
+* non-committal language
+
+RULE:
+
+Public output must reflect the decision, not replace it.
+
+⸻
+
+7. VALIDATION MUST TARGET MEANING, NOT FORMAT
+
+Validators must check:
+
+* best_decision_payload.conclusion
+* best_decision_payload.action
+* best_decision_payload.rationale
+
+NOT:
+
+* rewritten public strings
+* stylistic phrasing
+* superficial formatting
+
+⸻
+
+8. STRUCTURED EXTRACTION INSTEAD OF REWRITE
+
+Public output must be assembled by:
+
+* extracting fields from synthesized_output
+* mapping them into artifact structure
+
+NOT:
+
+* regenerating text
+* summarizing
+* reinterpreting
+
+⸻
+
+9. SANITIZATION SAFETY RULE
+
+Sanitization must be:
+
+* field-level
+* minimal
+* non-semantic
+
+If sanitization would:
+
+* remove conclusion
+* remove action
+* destroy clarity
+
+→ FAIL instead of mutating
+
+⸻
+
+10. DEBUG LOGGING (MANDATORY)
+
+For each run, log:
+
+1. synthesized_output (raw)
+2. best_decision_payload
+3. post-repair output
+4. post-validation result
+5. post-sanitization output
+6. final rendered output
+7. exact reason for degradation (if any)
+
+⸻
+
+HARD FAILURE CONDITIONS (ONLY THESE)
+
+A run may be degraded ONLY if:
+
+* no clear conclusion exists
+* no actionable recommendation exists
+* irreconcilable contradiction exists
+
+Nothing else should block output.
+
+⸻
+
+FINAL RULE (ABSOLUTE)
+
+The system must behave as:
+
+“Produce a decision → preserve it → deliver it”
+
+NOT:
+
+“Produce a decision → rewrite it → weaken it → validate it → destroy it”
+
+⸻
+
+GOAL
+
+After this fix:
+
+* usable answers pass
+* validators check the real decision
+* degradation becomes rare and justified
+* system produces real outputs for the first time
+
+No further feature work should occur until this is stable.
+:::
+
+⸻
+
+What this actually does (plain)
+
+This forces your system to:
+
+* stop rewriting answers
+* stop failing on structure instead of meaning
+* stop collapsing usable output
+* stop sabotaging itself
+
+⸻
+
+What should happen after this
+
+You should finally see:
+
+* real decisions
+* real actions
+* fewer degraded runs
+* outputs that feel finished
+
+⸻
+
+Final instruction
+
+Run one prompt after this.
+
+Do not change anything else.
+
+Send me that output.
+
+If it still fails, we go one level deeper — but this addresses every known kill point in your pipeline.

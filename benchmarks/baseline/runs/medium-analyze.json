@@ -5,31 +5,54 @@
   "complexity_tier": "medium",
   "mode": "Analyze",
   "fixtures_version": "v1",
-  "git_sha": "0b5f1ca8a86be4d7f8441e70d17a21f394125401",
-  "captured_at_iso": "2026-04-22T05:36:31.182Z",
-  "total_duration_ms": 0,
-  "phase_timings": [],
+  "git_sha": "f8b84790129bfe7a6d0fcc088bda71cee9a6f118",
+  "captured_at_iso": "2026-04-22T06:42:07.239Z",
+  "total_duration_ms": 50711,
+  "phase_timings": [
+    {
+      "phase_id": "phase_1",
+      "cognitive_duration_ms": null,
+      "llm_duration_ms": null,
+      "validation_duration_ms": null,
+      "total_phase_duration_ms": 4837
+    },
+    {
+      "phase_id": "phase_24",
+      "cognitive_duration_ms": null,
+      "llm_duration_ms": null,
+      "validation_duration_ms": null,
+      "total_phase_duration_ms": 24520
+    }
+  ],
   "retry_count": 0,
   "timeout_count": 0,
   "continuation_count": 0,
-  "delivery_tier": null,
+  "delivery_tier": "certified",
   "canonical_final_report": {
     "required_fields_present": {
       "core_read_or_decision": false,
       "reasoning_substance": false,
       "confidence_band": false,
-      "publication_outcome": false
+      "publication_outcome": true
     },
-    "validator_outcomes": [],
+    "validator_outcomes": [
+      {
+        "phase_id": "Input Cataloguing",
+        "passed": false
+      },
+      {
+        "phase_id": "Output Delivery",
+        "passed": false
+      }
+    ],
     "delivery_tier": null,
     "terminal_assessment": null,
-    "publication_outcome": "UNKNOWN",
+    "publication_outcome": "CERTIFIED",
     "confidence_band": "unknown",
     "core_risk_present": false,
     "reasoning_present": false,
     "next_action_present": false
   },
   "kill_switches_active": {},
-  "capture_status": "scaffold_pending_regeneration",
-  "capture_error": "fetch failed"
+  "capture_status": "captured"
 }

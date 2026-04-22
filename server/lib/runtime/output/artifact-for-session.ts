@@ -21,6 +21,7 @@ import { storage } from "../../../storage";
 import { buildArtifact, type RunContext } from "../../artifact-quality/build-artifact";
 import type { ArtifactDocument, PublicationState } from "../../../../shared/artifact-contract";
 import { captureFalsifiabilityForRun } from "../../falsifiability/capture";
+import { readBestDecisionPayloadFromUnknown } from "../../../../shared/best-decision-payload";
 
 function asString(v: unknown): string | null {
   return typeof v === "string" && v.trim().length > 0 ? v.trim() : null;
@@ -85,18 +86,28 @@ export async function buildArtifactDocumentForSession(
   const routeProfile = asString(ai.routeProfile);
   const routeFamily = deriveRouteFamily(routeProfile);
 
+  // Task #989: when the synthesizer locked a bestDecisionPayload, the
+  // artifact builder MUST use those frozen fields as the canonical
+  // source for conclusion / why / recommendedAction. This is the
+  // "extraction-first" rule — we never let the artifact regenerate
+  // semantically when the synthesis already produced a usable decision.
+  const snapshot = readBestDecisionPayloadFromUnknown(ai.bestDecisionPayload);
+
   // Conclusion + why are best-effort extracted from canonical shell blocks
   // when present; otherwise we fall back to the first/second sentences.
   const conclusion =
-    asString((ai as Record<string, unknown>).publicConclusionSentence)
+    (snapshot?.conclusion)
+    ?? asString((ai as Record<string, unknown>).publicConclusionSentence)
     ?? extractFirstSentence(finalAnswer)
     ?? "Decision not available.";
   const why =
-    asString((ai as Record<string, unknown>).publicWhySentence)
+    (snapshot?.rationale)
+    ?? asString((ai as Record<string, unknown>).publicWhySentence)
     ?? extractSecondSentence(finalAnswer)
     ?? "Reason not available.";
   const recommendedAction =
-    asString((ai as Record<string, unknown>).publicRecommendedAction)
+    (snapshot?.action)
+    ?? asString((ai as Record<string, unknown>).publicRecommendedAction)
     ?? asString((ai as Record<string, unknown>).recommendedAction)
     ?? extractAction(finalAnswer)
     ?? "Hold pending further review.";

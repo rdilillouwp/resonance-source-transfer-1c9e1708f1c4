@@ -35,6 +35,7 @@ import type {
   DisagreementDecisiveFactor,
   ReversibilityClass,
 } from "@shared/canonical-types";
+import { readBestDecisionPayloadFromUnknown, logPipelinePreserveTriple } from "@shared/best-decision-payload";
 
 export async function buildPublicResponseForSession(
   sessionId: number,
@@ -171,10 +172,32 @@ export async function buildPublicResponseForSession(
   // The assembler decides whether to honor it (sparse / noisy → skip).
   const calibrationProfile = await loadCalibrationProfileForSession(session);
 
-  return assemblePublicResponse(assessment, synthesized, {
+  // Task #989: surface the synthesizer's frozen bestDecisionPayload so the
+  // assembler can recover from filter-induced answer loss without collapsing
+  // to honest_failure.
+  const bestDecisionPayload = readBestDecisionPayloadFromUnknown(ai.bestDecisionPayload);
+
+  const finalResponse = assemblePublicResponse(assessment, synthesized, {
     disagreementResolution,
     calibrationProfile,
+    bestDecisionPayload,
   });
+
+  // Per-run preservation triple: raw synthesis → parsed snapshot →
+  // rendered answer. Persists to the run logs so a regression in
+  // preservation can be diagnosed by grepping the run id.
+  try {
+    logPipelinePreserveTriple({
+      runId: String(sessionId),
+      rawSynthesis: synthesized ?? "",
+      parsedSnapshot: bestDecisionPayload,
+      finalRendered: finalResponse?.answer ?? "",
+    });
+  } catch {
+    // Telemetry must never break a successful response.
+  }
+
+  return finalResponse;
 }
 
 async function loadCalibrationProfileForSession(

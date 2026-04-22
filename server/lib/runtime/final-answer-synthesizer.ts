@@ -36,6 +36,12 @@ export async function withSynthesisReceiptCollection<T>(
 }
 import { resolveServerApiKey } from "./providers/index";
 import { withConcurrencyThrottle } from "./concurrency-throttle";
+import { featureFlags } from "./feature-flags";
+import {
+  evaluateUsableDecision,
+  lockBestDecisionPayload,
+  type BestDecisionPayload,
+} from "../../../shared/best-decision-payload";
 import { getSynthesisBudget, mapLegacyTier, type GovernorTier, type SynthesisBudget } from "./execution-governor";
 import { NON_DISCLOSURE_LAYER } from "./non-disclosure-layer";
 import type { AdesRecoverySignal } from "./absolute-decision-enforcer";
@@ -131,6 +137,18 @@ export interface SynthesisResult {
   crossDomainContaminationFailed?: boolean;
   contradictionFlags?: ContradictionFlag[];
   canonicalShellValid?: boolean;
+  /**
+   * Task #989 — frozen snapshot of the first synthesis output that
+   * satisfied the "usable decision" contract (clear conclusion + clear
+   * action + coherent rationale tied to the action). Once present, the
+   * downstream stages of `applyFinalIntentGuard` MUST NOT replace the
+   * conclusion, action, or rationale via semantic rewrites (intent
+   * repair, hard override, decision stack regeneration). Banned-phrase
+   * cleanup and language sharpening still run because they are
+   * non-semantic. The assembler and artifact builder also consult the
+   * snapshot before any collapse / advisory replacement.
+   */
+  bestDecisionPayload?: BestDecisionPayload;
 }
 
 interface QualityCheckResult {
@@ -5888,7 +5906,43 @@ async function applyFinalIntentGuard(
 
   let currentResult = { ...result };
 
-  if (!factual) {
+  // ─── Task #989: master-root snapshot capture ──────────────────────────
+  // Lock the meaning of the synthesis here, BEFORE any semantic rewrite
+  // stage runs. Once locked, downstream stages (intent repair, hard
+  // override, decision stack, canonical-shell qualityPass flip) must
+  // NOT replace the conclusion/action/rationale. Stages that only do
+  // surface cleanup (banned-phrase strip, language sharpening) still run.
+  //
+  // Persistence: the snapshot is mirrored into adaptiveIntelligence so a
+  // single DB query can answer "did synthesis ever produce a usable
+  // decision for this run?" Persistence is best-effort — failure to
+  // mirror never blocks the pipeline.
+  const preserveFlag = featureFlags.pipelinePreserveV1;
+  if (preserveFlag && !currentResult.bestDecisionPayload && currentResult.synthesizedOutput) {
+    const usable = evaluateUsableDecision(currentResult.synthesizedOutput);
+    if (usable.usable) {
+      const snapshot = lockBestDecisionPayload(currentResult.synthesizedOutput, {
+        conclusion: usable.conclusion,
+        action: usable.action,
+        rationale: usable.rationale,
+        decisiveFactor: usable.decisiveFactor,
+      });
+      currentResult = { ...currentResult, bestDecisionPayload: snapshot };
+      console.log(`[PIPELINE-PRESERVE] Snapshot LOCKED at synth-guard entry — conclusion=${snapshot.conclusion.length}ch, action=${snapshot.action.length}ch, rationale=${snapshot.rationale.length}ch, mode=${currentResult.synthesisModeUsed}`);
+      if (sessionId !== null && sessionId !== undefined) {
+        // Lazy import to avoid a top-level cycle with `server/storage.ts`.
+        // Best-effort — never block the synth path on persistence failure.
+        import("../../storage")
+          .then(({ storage }) => storage.updateSessionAdaptiveIntelligence(sessionId, { bestDecisionPayload: snapshot }))
+          .catch(err => console.warn(`[PIPELINE-PRESERVE] snapshot persist failed (non-fatal): ${err instanceof Error ? err.message : String(err)}`));
+      }
+    } else {
+      console.log(`[PIPELINE-PRESERVE] Snapshot NOT locked — usable.usable=false (conclusion=${!!usable.conclusion}, action=${!!usable.action && !!usable.action.length}, rationale=${!!usable.rationale})`);
+    }
+  }
+  const haveSnapshot = !!currentResult.bestDecisionPayload;
+
+  if (!factual && !haveSnapshot) {
     const rawIntents = extractRequiredIntentChecks(userInput);
     const guardShape = classifyQuestionShape(userInput);
     const requiredIntents = isDecisionalShape(guardShape)
@@ -5928,6 +5982,8 @@ async function applyFinalIntentGuard(
         };
       }
     }
+  } else if (!factual && haveSnapshot) {
+    console.log(`[PIPELINE-PRESERVE] Skipping intent repair — bestDecisionPayload locked, semantic rewrites suppressed`);
   }
 
   const detectedDomain = detectPromptDomain(userInput);
@@ -6012,7 +6068,9 @@ async function applyFinalIntentGuard(
   if (currentResult.synthesizedOutput && currentResult.synthesizedOutput.trim().length > 0 && routeProfile !== "express") {
     if (isDecisionalShape(questionShape)) {
       const primaryQualityFailed = result.synthesisModeUsed !== "primary" || result.resynthesized || !result.qualityPass;
-      if (primaryQualityFailed) {
+      if (haveSnapshot) {
+        console.log(`[PIPELINE-PRESERVE] Skipping hard override — bestDecisionPayload locked, semantic restructure suppressed`);
+      } else if (primaryQualityFailed) {
         console.log(`[HARD-OVERRIDE] Recovery path activated — primary quality degraded (mode=${result.synthesisModeUsed}, resynthesized=${result.resynthesized}, qualityPass=${result.qualityPass})`);
         currentResult = await applyHardOverrideLayer(currentResult, userInput, result.synthesisModeUsed);
       } else {
@@ -6085,12 +6143,26 @@ async function applyFinalIntentGuard(
         !hasBlockDeepView ? "BLOCK_DEEP_VIEW" : null,
       ].filter(Boolean).join(", ");
       console.log(`[CANONICAL-SHELL] VALIDATION FAILURE — output missing required block markers: ${missingBlocks}`);
-      currentResult = {
-        ...currentResult,
-        qualityPass: false,
-        canonicalShellValid: false,
-        synthesisFailureReason: `Canonical shell blocks missing: ${missingBlocks}`,
-      };
+      if (haveSnapshot) {
+        // Task #989: snapshot exists, so a clear conclusion + action +
+        // rationale was already extracted. Missing canonical block
+        // markers are a structural blemish, not a content failure —
+        // record the violation but do NOT flip qualityPass; downstream
+        // assembler/artifact paths consult the snapshot directly.
+        console.log(`[PIPELINE-PRESERVE] Suppressing canonical-shell qualityPass flip — snapshot supplies usable decision content`);
+        currentResult = {
+          ...currentResult,
+          canonicalShellValid: false,
+          synthesisFailureReason: currentResult.synthesisFailureReason ?? `Canonical shell blocks missing (preserved via snapshot): ${missingBlocks}`,
+        };
+      } else {
+        currentResult = {
+          ...currentResult,
+          qualityPass: false,
+          canonicalShellValid: false,
+          synthesisFailureReason: `Canonical shell blocks missing: ${missingBlocks}`,
+        };
+      }
     } else {
       const coreReadMatch = output.match(/<!--\s*BLOCK_CORE_READ\s*-->([\s\S]*?)<!--\s*\/BLOCK_CORE_READ\s*-->/);
       const coreRaw = coreReadMatch ? coreReadMatch[1].trim() : "";
@@ -6130,12 +6202,21 @@ async function applyFinalIntentGuard(
           !whenChanges ? "WHEN THE ANSWER CHANGES" : null,
         ].filter(Boolean).join(", ");
         console.log(`[CANONICAL-SHELL] VALIDATION FAILURE — BLOCK_CORE_READ missing required fields: ${missingFields}`);
-        currentResult = {
-          ...currentResult,
-          qualityPass: false,
-          canonicalShellValid: false,
-          synthesisFailureReason: `Core Read fields missing: ${missingFields}`,
-        };
+        if (haveSnapshot) {
+          console.log(`[PIPELINE-PRESERVE] Suppressing canonical-shell qualityPass flip — snapshot supplies usable decision content`);
+          currentResult = {
+            ...currentResult,
+            canonicalShellValid: false,
+            synthesisFailureReason: currentResult.synthesisFailureReason ?? `Core Read fields missing (preserved via snapshot): ${missingFields}`,
+          };
+        } else {
+          currentResult = {
+            ...currentResult,
+            qualityPass: false,
+            canonicalShellValid: false,
+            synthesisFailureReason: `Core Read fields missing: ${missingFields}`,
+          };
+        }
       } else {
         const bottomLineSentences = (bottomLine!.match(/[^.!?]+[.!?]+/g) || []).length;
         const wmBulletLines = whatMattersMost!.match(/^\s*[-•*]\s+/gm);
@@ -6149,12 +6230,21 @@ async function applyFinalIntentGuard(
         }
         if (structureFailures.length > 0) {
           console.log(`[CANONICAL-SHELL] STRUCTURE VALIDATION FAILURE — Core Read spec not met: ${structureFailures.join("; ")}`);
-          currentResult = {
-            ...currentResult,
-            qualityPass: false,
-            canonicalShellValid: false,
-            synthesisFailureReason: `Core Read structure insufficient: ${structureFailures.join("; ")}`,
-          };
+          if (haveSnapshot) {
+            console.log(`[PIPELINE-PRESERVE] Suppressing canonical-shell qualityPass flip — snapshot supplies usable decision content`);
+            currentResult = {
+              ...currentResult,
+              canonicalShellValid: false,
+              synthesisFailureReason: currentResult.synthesisFailureReason ?? `Core Read structure insufficient (preserved via snapshot): ${structureFailures.join("; ")}`,
+            };
+          } else {
+            currentResult = {
+              ...currentResult,
+              qualityPass: false,
+              canonicalShellValid: false,
+              synthesisFailureReason: `Core Read structure insufficient: ${structureFailures.join("; ")}`,
+            };
+          }
         } else {
           currentResult = { ...currentResult, canonicalShellValid: true };
         }

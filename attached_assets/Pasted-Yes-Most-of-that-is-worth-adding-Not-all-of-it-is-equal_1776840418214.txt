@@ -1,0 +1,158 @@
+Yes. Most of that is worth adding.
+
+Not all of it is equally important, but your priority order is basically right.
+
+Add these
+
+1. Feature flag
+
+Yes.
+
+This is big enough that you want an immediate rollback path. Your framing is right:
+
+* PIPELINE_PRESERVE_V1
+* default ON in dev
+* default OFF in prod until one real run survives
+
+That is the correct safety rail.
+
+⸻
+
+2. Persist bestDecisionPayload
+
+Yes. Strongly yes.
+
+This is not scope creep. This is the fastest way to stop guessing forever.
+
+It answers, per run:
+
+* did synthesis produce a usable decision?
+* or did the pipeline fail before that?
+
+That’s a huge debugging unlock.
+
+If they can add one jsonb column cleanly, do it.
+
+⸻
+
+3. One shared recoverFromSnapshot() helper
+
+Yes.
+
+This is exactly the kind of thing that drifts if duplicated.
+
+Your instinct is right:
+
+* one shared helper
+* literal recovery only
+* no paraphrase logic
+* used by both synth-side preservation and assembler-side recovery
+
+That should be part of the fix.
+
+⸻
+
+4. One end-to-end regression test
+
+Yes. Mandatory.
+
+And your test choice is exactly the right one.
+
+Not a giant suite. Just one brutal regression guard:
+
+* inject known-good synthesized output
+* run full pipeline
+* assert final rendered artifact still contains the original conclusion + action
+* assert no generic advisory replacement occurred
+
+That’s the right test.
+
+Optional / lower priority
+
+5. pipeline_preserved_via_snapshot_count
+
+Nice to have, not essential for first fix.
+
+It is useful, but I would not let this delay the core patch.
+If it’s easy, include it.
+If not, defer.
+
+6. Hard cap on snapshot field sizes
+
+Reasonable, but also not first-order critical.
+
+I’d include caps only if they can do it with almost no friction.
+Otherwise it becomes another thing to debug.
+
+Your proposed caps are fine in principle.
+
+What I agree you should NOT add
+
+You’re dead right on these:
+
+* no more validators
+* no “smart” recovery
+* no paraphrasing
+* no retry loop tied to snapshot
+
+That is exactly how this gets broken again.
+
+Recovery must be:
+
+literal preservation, not reinterpretation
+
+My recommendation
+
+Adopt:
+
+* feature flag
+* persisted bestDecisionPayload
+* shared recoverFromSnapshot()
+* one E2E regression test
+
+Defer unless trivial:
+
+* telemetry counter
+* field-size caps
+
+If you want the clean version to append to the master prompt
+
+Paste this under it:
+
+:::writing{variant=“standard” id=“34781”}
+Additional implementation protections
+
+1. Feature flag
+    Wrap the new preservation pipeline behind PIPELINE_PRESERVE_V1.
+
+* Default ON in development
+* Default OFF in production until at least one real run survives end-to-end
+* Must allow instant rollback without redeploy
+
+2. Persist bestDecisionPayload
+    Persist bestDecisionPayload to the session record (json/jsonb) so degraded runs can be inspected directly from storage.
+    Goal: determine from one query whether synthesis produced a usable decision before downstream mutation/collapse.
+3. Shared recovery helper
+    Implement one shared recoverFromSnapshot() helper in a common module.
+
+* Used by synthesizer-side preservation logic
+* Used by public-response assembler before downgrade/collapse
+* Must perform literal recovery only
+* Must not paraphrase, summarize, or reinterpret
+
+4. One end-to-end regression test
+    Add one regression test that:
+
+* injects a known-good synthesized output
+* runs the full pipeline
+* asserts the final rendered artifact preserves the original conclusion and action
+* asserts generic advisory replacement did not occur
+
+Do not add additional validators.
+Do not add smart recovery.
+Do not add snapshot-driven retries.
+If snapshot recovery succeeds, ship.
+If it fails, fail honestly.
+:::
+
+That’s the version I’d use.

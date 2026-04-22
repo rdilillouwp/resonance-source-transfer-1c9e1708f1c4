@@ -122,6 +122,27 @@ export const featureFlags = {
     if (readBoolEnv("BENCH_DISABLE_CACHING", false)) return false;
     return true;
   },
+  /**
+   * PIPELINE_PRESERVE_V1 — Task #989 kill switch.
+   *
+   * Gates the "freeze meaning after first acceptable synthesis" path:
+   *   - bestDecisionPayload capture in the synthesizer
+   *   - intent-repair + hard-override skip when payload exists
+   *   - extraction-first canonical shell validation
+   *   - snapshot-driven recovery before public-response collapse
+   *
+   * Default ON in this codebase (development / Replit). For production
+   * rollouts the recommendation is to start OFF and flip to ON only
+   * after at least one real run has survived end-to-end. Set
+   * `PIPELINE_PRESERVE_V1=0` to force the legacy mutate-and-collapse
+   * behavior at runtime without a redeploy.
+   *
+   * Non-cached: re-read on every access so operators can flip the kill
+   * switch without a process restart.
+   */
+  get pipelinePreserveV1(): boolean {
+    return readBoolEnv("PIPELINE_PRESERVE_V1", true);
+  },
 };
 
 /**

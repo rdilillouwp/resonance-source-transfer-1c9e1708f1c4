@@ -5,31 +5,142 @@
   "complexity_tier": "medium",
   "mode": "Express",
   "fixtures_version": "v1",
-  "git_sha": "0b5f1ca8a86be4d7f8441e70d17a21f394125401",
-  "captured_at_iso": "2026-04-22T05:36:31.183Z",
-  "total_duration_ms": 0,
-  "phase_timings": [],
+  "git_sha": "f8b84790129bfe7a6d0fcc088bda71cee9a6f118",
+  "captured_at_iso": "2026-04-22T06:47:39.419Z",
+  "total_duration_ms": 332180,
+  "phase_timings": [
+    {
+      "phase_id": "phase_1",
+      "cognitive_duration_ms": null,
+      "llm_duration_ms": null,
+      "validation_duration_ms": null,
+      "total_phase_duration_ms": 5206
+    },
+    {
+      "phase_id": "phase_2",
+      "cognitive_duration_ms": null,
+      "llm_duration_ms": null,
+      "validation_duration_ms": null,
+      "total_phase_duration_ms": 17050
+    },
+    {
+      "phase_id": "phase_3",
+      "cognitive_duration_ms": null,
+      "llm_duration_ms": null,
+      "validation_duration_ms": null,
+      "total_phase_duration_ms": 8244
+    },
+    {
+      "phase_id": "phase_5",
+      "cognitive_duration_ms": null,
+      "llm_duration_ms": null,
+      "validation_duration_ms": null,
+      "total_phase_duration_ms": 21004
+    },
+    {
+      "phase_id": "phase_6",
+      "cognitive_duration_ms": null,
+      "llm_duration_ms": null,
+      "validation_duration_ms": null,
+      "total_phase_duration_ms": 16719
+    },
+    {
+      "phase_id": "phase_15",
+      "cognitive_duration_ms": null,
+      "llm_duration_ms": null,
+      "validation_duration_ms": null,
+      "total_phase_duration_ms": 20562
+    },
+    {
+      "phase_id": "phase_15",
+      "cognitive_duration_ms": null,
+      "llm_duration_ms": null,
+      "validation_duration_ms": null,
+      "total_phase_duration_ms": 11516
+    },
+    {
+      "phase_id": "phase_16",
+      "cognitive_duration_ms": null,
+      "llm_duration_ms": null,
+      "validation_duration_ms": null,
+      "total_phase_duration_ms": 85406
+    },
+    {
+      "phase_id": "phase_23",
+      "cognitive_duration_ms": null,
+      "llm_duration_ms": null,
+      "validation_duration_ms": null,
+      "total_phase_duration_ms": 8644
+    },
+    {
+      "phase_id": "phase_24",
+      "cognitive_duration_ms": null,
+      "llm_duration_ms": null,
+      "validation_duration_ms": null,
+      "total_phase_duration_ms": 49854
+    }
+  ],
   "retry_count": 0,
   "timeout_count": 0,
   "continuation_count": 0,
-  "delivery_tier": null,
+  "delivery_tier": "certified",
   "canonical_final_report": {
     "required_fields_present": {
       "core_read_or_decision": false,
       "reasoning_substance": false,
       "confidence_band": false,
-      "publication_outcome": false
+      "publication_outcome": true
     },
-    "validator_outcomes": [],
+    "validator_outcomes": [
+      {
+        "phase_id": "Input Cataloguing",
+        "passed": false
+      },
+      {
+        "phase_id": "Signal Decomposition",
+        "passed": false
+      },
+      {
+        "phase_id": "Sentiment Calibration",
+        "passed": false
+      },
+      {
+        "phase_id": "Recursive Validation",
+        "passed": false
+      },
+      {
+        "phase_id": "Hierarchy Construction",
+        "passed": false
+      },
+      {
+        "phase_id": "Quality Benchmarking",
+        "passed": false
+      },
+      {
+        "phase_id": "Quality Benchmarking",
+        "passed": false
+      },
+      {
+        "phase_id": "Variant Validation",
+        "passed": false
+      },
+      {
+        "phase_id": "Signal Extraction",
+        "passed": false
+      },
+      {
+        "phase_id": "Output Delivery",
+        "passed": false
+      }
+    ],
     "delivery_tier": null,
     "terminal_assessment": null,
-    "publication_outcome": "UNKNOWN",
+    "publication_outcome": "CERTIFIED",
     "confidence_band": "unknown",
     "core_risk_present": false,
     "reasoning_present": false,
     "next_action_present": false
   },
   "kill_switches_active": {},
-  "capture_status": "scaffold_pending_regeneration",
-  "capture_error": "fetch failed"
+  "capture_status": "captured"
 }
