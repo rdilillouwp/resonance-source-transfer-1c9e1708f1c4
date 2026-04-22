@@ -28,18 +28,37 @@ export interface DerivePublicOutcomeArgs {
 }
 
 /**
- * Inference rule for `bestDecisionPayloadUsed` and
- * `finalAnswerWouldBeAbsentWithoutPayload`. We do NOT have an explicit
- * persisted "snapshot was the source" flag; instead we apply the
- * task-spec definition:
+ * Normalize a body for the literal text-match comparison below.
+ * Whitespace-collapse + case-fold so cosmetic re-flowing doesn't defeat
+ * the match while still requiring that the snapshot's verbatim
+ * conclusion be present in the final body.
+ */
+function normalizeForMatch(s: string): string {
+  return s.replace(/\s+/g, " ").trim().toLowerCase();
+}
+
+/**
+ * Provenance inference (Task #992 — tightened per code review).
  *
- *   - The snapshot was MATERIALLY USED iff a recoverable bestDecisionPayload
- *     exists AND the resolver landed on a synthesis-derived source label.
- *   - The body WOULD HAVE BEEN ABSENT iff the publication gate did not
- *     fully certify (advisory / degraded final_status).
+ * The snapshot is treated as MATERIALLY USED only when ALL of the
+ * following hold:
+ *   (1) A recoverable bestDecisionPayload exists.
+ *   (2) The resolver landed on a synthesis-derived source label.
+ *   (3) The snapshot's verbatim conclusion text is present inside the
+ *       final answer body the user is about to see. (Literal match —
+ *       no paraphrasing tolerated; mirrors the literal-preservation
+ *       contract enforced by `recoverFromSnapshot` itself.)
  *
- * This mirrors the conservative "show provenance only when it materially
- * mattered" rule from the task spec.
+ * This last clause is the explicit material-recovery evidence the
+ * provenance line requires. Without it we would be inferring "snapshot
+ * mattered" from heuristics alone, which the task spec forbids — a
+ * snapshot may be present and even cosmetically inspected without ever
+ * having driven the published body.
+ *
+ * The body is treated as WOULD-HAVE-BEEN-ABSENT only when (a) the
+ * snapshot was materially used by the rule above AND (b) the run did
+ * not land on a fully-certified terminal state. The combination is what
+ * the task spec calls "outcome-changing" — both halves must hold.
  */
 function inferSnapshotProvenance(args: DerivePublicOutcomeArgs): {
   bestDecisionPayloadUsed: boolean;
@@ -48,32 +67,37 @@ function inferSnapshotProvenance(args: DerivePublicOutcomeArgs): {
   const ai = (args.session.adaptiveIntelligence as Record<string, unknown> | null) || {};
   const payload = readBestDecisionPayloadFromUnknown(ai.bestDecisionPayload);
   const recovery = recoverFromSnapshot(payload);
-  if (!recovery.recoverable) {
+  if (!recovery.recoverable || !recovery.answer || !args.finalAnswerBody) {
     return { bestDecisionPayloadUsed: false, finalAnswerWouldBeAbsentWithoutPayload: false };
   }
 
   const sourceIndicatesSynthesis =
     args.finalPublicAnswerSource === "synthesized_output" ||
     args.finalPublicAnswerSource === "canonical_synthesized_output";
+  if (!sourceIndicatesSynthesis) {
+    return { bestDecisionPayloadUsed: false, finalAnswerWouldBeAbsentWithoutPayload: false };
+  }
 
-  // The snapshot is "materially used" when the body the user sees came
-  // from a synthesis-derived source AND a recoverable payload exists.
-  const used = sourceIndicatesSynthesis;
+  // Explicit material evidence: the snapshot's literal conclusion must
+  // appear inside the final body. If it doesn't, the snapshot did not
+  // drive the published answer regardless of what other signals say.
+  const haystack = normalizeForMatch(args.finalAnswerBody);
+  const needle = normalizeForMatch(recovery.answer);
+  if (needle.length === 0 || !haystack.includes(needle)) {
+    return { bestDecisionPayloadUsed: false, finalAnswerWouldBeAbsentWithoutPayload: false };
+  }
 
-  // The body would have been absent iff the run did not land on a fully
-  // certified terminal state — i.e. publication state is advisory / not
-  // certified, or terminal tier is PROVISIONAL/FAILED.
+  // Snapshot was materially used. Was the run also non-fully-certified?
+  // Both halves required for "would-be-absent without it".
   const finalStatus = (args.session.finalStatus as string | null) ?? null;
   const tier = args.terminalAssessment?.delivery_tier;
   const wouldBeAbsent =
-    used && (
-      args.publicationState === "advisory" ||
-      finalStatus === "degraded" ||
-      tier === "PROVISIONAL"
-    );
+    args.publicationState === "advisory" ||
+    finalStatus === "degraded" ||
+    tier === "PROVISIONAL";
 
   return {
-    bestDecisionPayloadUsed: used,
+    bestDecisionPayloadUsed: true,
     finalAnswerWouldBeAbsentWithoutPayload: wouldBeAbsent,
   };
 }

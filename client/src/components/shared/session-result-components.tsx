@@ -61,14 +61,73 @@ export function CertificationBadge({
   integrityScore,
   qualityGatePassed,
   outputStatus,
+  publicOutcome,
   testId = "badge-session-status",
 }: {
   status: string;
   integrityScore?: number;
   qualityGatePassed?: boolean;
   outputStatus?: "delivered" | "withheld" | "missing" | "partial" | "failed_structural" | null;
+  /** Task #992 — when present this is the SOLE authority for the badge.
+   *  All other inputs (status, integrityScore, qualityGatePassed,
+   *  outputStatus) are kept only as the legacy fallback path for runs
+   *  that pre-date the resolver wiring. Three kinds map directly to the
+   *  three badge surfaces: certified / advisory / refused. */
+  publicOutcome?: {
+    kind: "delivered_certified" | "delivered_advisory" | "withheld_refused";
+    title: string;
+  } | null;
   testId?: string;
 }) {
+  // Task #992 — canonical Public Outcome wins. Legacy heuristics below
+  // are only consulted when the resolver did not attach an outcome.
+  if (publicOutcome) {
+    if (publicOutcome.kind === "delivered_certified") {
+      return (
+        <span
+          className="inline-flex items-center gap-1.5 text-sm font-bold px-3 py-1 rounded-full"
+          style={{
+            background: "rgba(0,229,255,0.15)",
+            border: "1px solid rgba(0,229,255,0.3)",
+            color: "#00e5ff",
+          }}
+          data-testid={testId}
+        >
+          <CheckCircle2 className="w-3.5 h-3.5" /> {publicOutcome.title}
+        </span>
+      );
+    }
+    if (publicOutcome.kind === "delivered_advisory") {
+      return (
+        <span
+          className="inline-flex items-center gap-1.5 text-sm font-bold px-3 py-1 rounded-full"
+          style={{
+            background: "rgba(245,158,11,0.10)",
+            border: "1px solid rgba(245,158,11,0.45)",
+            color: "rgba(245,158,11,0.95)",
+          }}
+          data-testid={testId}
+        >
+          <AlertTriangle className="w-3.5 h-3.5" /> {publicOutcome.title}
+        </span>
+      );
+    }
+    // withheld_refused
+    return (
+      <span
+        className="inline-flex items-center gap-1.5 text-sm font-bold px-3 py-1 rounded-full"
+        style={{
+          background: "rgba(239,68,68,0.10)",
+          border: "1px solid rgba(239,68,68,0.4)",
+          color: "rgba(239,68,68,0.95)",
+        }}
+        data-testid={testId}
+      >
+        <AlertTriangle className="w-3.5 h-3.5" /> {publicOutcome.title}
+      </span>
+    );
+  }
+
   const score = integrityScore ?? 0;
   const qualityPassed = qualityGatePassed ?? (score >= 70);
   const hasOutput = outputStatus === "delivered";
