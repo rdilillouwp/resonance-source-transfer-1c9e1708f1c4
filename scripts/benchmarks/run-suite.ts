@@ -145,7 +145,7 @@ function emptyCanonicalReport(): CanonicalFinalReport {
     validator_outcomes: [],
     delivery_tier: null,
     terminal_assessment: null,
-    publication_outcome: "UNKNOWN",
+    publication_outcome: "unknown",
     confidence_band: "unknown",
     core_risk_present: false,
     reasoning_present: false,
@@ -428,11 +428,15 @@ function buildCanonicalReportFromSession(session: any, phaseExecs: any[]): Canon
     passed: p.status === "passed" || p.status === "completed",
   }));
   const finalStatus = String(session?.finalStatus ?? "").toUpperCase();
-  let publication_outcome: CanonicalFinalReport["publication_outcome"] = "UNKNOWN";
+  let publication_outcome: CanonicalFinalReport["publication_outcome"] = "unknown";
   if (finalStatus.includes("CERTIFIED")) publication_outcome = "certified";
   else if (finalStatus.includes("PROVISIONAL")) publication_outcome = "advisory";
-  else if (finalStatus.includes("FAIL") || finalStatus.includes("HARDLOCK")) publication_outcome = "withheld";
-  else if (finalStatus.includes("WITHHELD") || finalStatus.includes("KNOWLEDGE_GAP")) publication_outcome = "WITHHELD";
+  else if (
+    finalStatus.includes("FAIL") ||
+    finalStatus.includes("HARDLOCK") ||
+    finalStatus.includes("WITHHELD") ||
+    finalStatus.includes("KNOWLEDGE_GAP")
+  ) publication_outcome = "withheld";
 
   const confRaw = String(session?.objectiveScores?.confidence ?? session?.confidence_band ?? "").toLowerCase();
   let confidence_band: CanonicalFinalReport["confidence_band"] = "unknown";

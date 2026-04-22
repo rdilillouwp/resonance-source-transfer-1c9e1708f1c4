@@ -71,7 +71,7 @@ export interface CanonicalFinalReport {
     usable_answer_exists: boolean;
     certification_passed: boolean;
   } | null;
-  publication_outcome: "certified" | "advisory" | "withheld" | "WITHHELD" | "UNKNOWN";
+  publication_outcome: "certified" | "advisory" | "withheld" | "unknown";
   confidence_band: "high" | "medium" | "low" | "unknown";
   core_risk_present: boolean;
   reasoning_present: boolean;

@@ -267,6 +267,13 @@
       "when": 1776531200000,
       "tag": "0034_explanations",
       "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1776531300000,
+      "tag": "0035_terminal_state_vocabulary_collapse",
+      "breakpoints": true
     }
   ]
 }
