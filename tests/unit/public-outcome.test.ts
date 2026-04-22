@@ -35,7 +35,7 @@ const ASSESSMENT_CERTIFIED: TerminalAssessment = {
   answer_critical_failures: [],
   non_answer_critical_failures: [],
   blocking_failures: [],
-  delivery_tier: "CERTIFIED",
+  delivery_tier: "certified",
 };
 
 const ASSESSMENT_PROVISIONAL: TerminalAssessment = {
@@ -44,7 +44,7 @@ const ASSESSMENT_PROVISIONAL: TerminalAssessment = {
   answer_critical_failures: [],
   non_answer_critical_failures: ["certification_path_incomplete:provisional_baseline_used"],
   blocking_failures: ["certification_path_incomplete:provisional_baseline_used"],
-  delivery_tier: "PROVISIONAL",
+  delivery_tier: "advisory",
 };
 
 const ASSESSMENT_FAILED: TerminalAssessment = {
@@ -53,7 +53,7 @@ const ASSESSMENT_FAILED: TerminalAssessment = {
   answer_critical_failures: ["FAILED_PHASE_GATE"],
   non_answer_critical_failures: [],
   blocking_failures: ["FAILED_PHASE_GATE"],
-  delivery_tier: "FAILED",
+  delivery_tier: "withheld",
 };
 
 describe("resolvePublicOutcome — happy paths", () => {
@@ -195,7 +195,7 @@ describe("non-negotiable rule: substantive answer ⇒ kind ≠ withheld_refused"
   // Property-style injection — exhaustive over publicationState and tier
   // combinations that could conceivably trigger a withhold flip.
   const PUB_STATES = ["certified", "advisory", "withheld", null] as const;
-  const TIERS = ["CERTIFIED", "PROVISIONAL", "FAILED"] as const;
+  const TIERS = ["certified", "advisory", "withheld"] as const;
 
   for (const publicationState of PUB_STATES) {
     for (const tier of TIERS) {

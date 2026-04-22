@@ -49,11 +49,11 @@ interface LoadedFixture {
 }
 
 const EXPECTATIONS: Record<string, { finalState: PublicationState; routeFamily: string }> = {
-  "certified-decision-944.json":     { finalState: "CERTIFIED", routeFamily: "decision" },
-  "advisory-decision-962.json":      { finalState: "ADVISORY",  routeFamily: "decision" },
-  "withheld-cross-phase-10427.json": { finalState: "WITHHELD",  routeFamily: "decision" },
-  "ethics-withheld-9998.json":       { finalState: "WITHHELD",  routeFamily: "ethics_tradeoff" },
-  "structured-uncertainty-942.json": { finalState: "ADVISORY",  routeFamily: "structured_uncertainty" },
+  "certified-decision-944.json":     { finalState: "certified", routeFamily: "decision" },
+  "advisory-decision-962.json":      { finalState: "advisory",  routeFamily: "decision" },
+  "withheld-cross-phase-10427.json": { finalState: "withheld",  routeFamily: "decision" },
+  "ethics-withheld-9998.json":       { finalState: "withheld",  routeFamily: "ethics_tradeoff" },
+  "structured-uncertainty-942.json": { finalState: "advisory",  routeFamily: "structured_uncertainty" },
 };
 
 function loadFixtures(): LoadedFixture[] {
@@ -151,9 +151,9 @@ describe("artifact-quality / e2e fixtures from real session traces", () => {
     expect(fixtures.length).toBeLessThanOrEqual(5);
     const states = new Set(fixtures.map(f => f.expectedFinalState));
     const families = new Set(fixtures.map(f => f.expectedRouteFamily));
-    expect(states.has("CERTIFIED")).toBe(true);
-    expect(states.has("ADVISORY")).toBe(true);
-    expect(states.has("WITHHELD")).toBe(true);
+    expect(states.has("certified")).toBe(true);
+    expect(states.has("advisory")).toBe(true);
+    expect(states.has("withheld")).toBe(true);
     expect(families.has("ethics_tradeoff")).toBe(true);
     expect(families.has("structured_uncertainty")).toBe(true);
   });
@@ -176,7 +176,7 @@ describe("artifact-quality / e2e fixtures from real session traces", () => {
       assertContractRules(result.artifact);
 
       // CERTIFIED runs must additionally pass `validateArtifact` cleanly.
-      if (result.finalState === "CERTIFIED") {
+      if (result.finalState === "certified") {
         const v = validateArtifact(result.artifact);
         expect(v.valid).toBe(true);
         // Strength stays STRONG only when there are no missing inputs and
@@ -185,7 +185,7 @@ describe("artifact-quality / e2e fixtures from real session traces", () => {
       }
 
       // WITHHELD runs must lower strength + confidence honestly.
-      if (result.finalState === "WITHHELD") {
+      if (result.finalState === "withheld") {
         expect(result.artifact.decisionStrength).toBe("INSUFFICIENT");
         expect(result.artifact.confidenceLevel).toBe("LOW");
       }

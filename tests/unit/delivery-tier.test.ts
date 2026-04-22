@@ -17,9 +17,9 @@ import {
 } from "../../shared/delivery-tier";
 
 const DeliveryTier = {
-  CERTIFIED: "CERTIFIED" as const,
-  PROVISIONAL: "PROVISIONAL" as const,
-  FAILED: "FAILED" as const,
+  certified: "certified" as const,
+  advisory: "advisory" as const,
+  withheld: "withheld" as const,
 };
 
 const longAnswer = "x".repeat(MIN_USABLE_ANSWER_LENGTH + 50);
@@ -126,7 +126,7 @@ describe("assessDeliveryTier — deterministic mapping", () => {
       finalPublicAnswerClass: "user_final_answer",
       certificationStatus: "certified",
     });
-    expect(a.delivery_tier).toBe(DeliveryTier.CERTIFIED);
+    expect(a.delivery_tier).toBe(DeliveryTier.certified);
     expect(a.usable_answer_exists).toBe(true);
     expect(a.certification_passed).toBe(true);
   });
@@ -139,7 +139,7 @@ describe("assessDeliveryTier — deterministic mapping", () => {
       finalPublicAnswerClass: "user_final_answer",
       certificationStatus: "uncertified",
     });
-    expect(a.delivery_tier).toBe(DeliveryTier.PROVISIONAL);
+    expect(a.delivery_tier).toBe(DeliveryTier.advisory);
     expect(a.usable_answer_exists).toBe(true);
     expect(a.certification_passed).toBe(false);
   });
@@ -154,7 +154,7 @@ describe("assessDeliveryTier — deterministic mapping", () => {
       isHardWithheld: true,
       terminalClass: "FAILED_INTEGRITY_GATE",
     });
-    expect(a.delivery_tier).toBe(DeliveryTier.FAILED);
+    expect(a.delivery_tier).toBe(DeliveryTier.withheld);
     expect(a.usable_answer_exists).toBe(false);
   });
 
@@ -166,7 +166,7 @@ describe("assessDeliveryTier — deterministic mapping", () => {
       finalPublicAnswerClass: "withhold_message",
       certificationStatus: "uncertified",
     });
-    expect(a.delivery_tier).toBe(DeliveryTier.FAILED);
+    expect(a.delivery_tier).toBe(DeliveryTier.withheld);
     expect(a.usable_answer_exists).toBe(false);
   });
 
@@ -178,7 +178,7 @@ describe("assessDeliveryTier — deterministic mapping", () => {
       finalPublicAnswerClass: "user_final_answer",
       certificationStatus: "certified",
     });
-    expect(a.delivery_tier).toBe(DeliveryTier.PROVISIONAL);
+    expect(a.delivery_tier).toBe(DeliveryTier.advisory);
     expect(a.usable_answer_exists).toBe(true);
     expect(a.certification_passed).toBe(false);
   });
@@ -192,7 +192,7 @@ describe("assessDeliveryTier — deterministic mapping", () => {
       certificationStatus: "uncertified",
       synthesizedOutput: longAnswer,
     });
-    expect(a.delivery_tier).toBe(DeliveryTier.PROVISIONAL);
+    expect(a.delivery_tier).toBe(DeliveryTier.advisory);
     expect(a.usable_answer_exists).toBe(true);
     expect(a.certification_passed).toBe(false);
   });
@@ -207,7 +207,7 @@ describe("assessDeliveryTier — deterministic mapping", () => {
       certificationStatus: "certified",
     });
     expect(a.usable_answer_exists).toBe(true);
-    expect(a.delivery_tier).toBe(DeliveryTier.CERTIFIED);
+    expect(a.delivery_tier).toBe(DeliveryTier.certified);
   });
 
   test("tier/content alignment: withhold_message displayed + synthesized upstream => FAILED (never PROVISIONAL with hidden content)", () => {
@@ -220,7 +220,7 @@ describe("assessDeliveryTier — deterministic mapping", () => {
       synthesizedOutput: longAnswer,
     });
     expect(a.usable_answer_exists).toBe(false);
-    expect(a.delivery_tier).toBe(DeliveryTier.FAILED);
+    expect(a.delivery_tier).toBe(DeliveryTier.withheld);
   });
 
   test("no usable answer + uncertified => FAILED", () => {
@@ -231,7 +231,7 @@ describe("assessDeliveryTier — deterministic mapping", () => {
       finalPublicAnswerClass: null,
       certificationStatus: "uncertified",
     });
-    expect(a.delivery_tier).toBe(DeliveryTier.FAILED);
+    expect(a.delivery_tier).toBe(DeliveryTier.withheld);
     expect(a.usable_answer_exists).toBe(false);
   });
 });

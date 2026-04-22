@@ -67,11 +67,11 @@ export interface CanonicalFinalReport {
    * captures from before schema_version 1.1.0.
    */
   terminal_assessment: {
-    delivery_tier: "CERTIFIED" | "PROVISIONAL" | "FAILED";
+    delivery_tier: "certified" | "advisory" | "withheld";
     usable_answer_exists: boolean;
     certification_passed: boolean;
   } | null;
-  publication_outcome: "CERTIFIED" | "PROVISIONAL" | "FAILED" | "WITHHELD" | "UNKNOWN";
+  publication_outcome: "certified" | "advisory" | "withheld" | "WITHHELD" | "UNKNOWN";
   confidence_band: "high" | "medium" | "low" | "unknown";
   core_risk_present: boolean;
   reasoning_present: boolean;

@@ -61,7 +61,7 @@ export interface RunContext {
 
 // ── Decision Strength (deterministic) ─────────────────────────────────────
 export function computeDecisionStrength(ctx: RunContext, adversaryLanded: boolean): DecisionStrength {
-  if (ctx.publicationState === "WITHHELD") return "INSUFFICIENT";
+  if (ctx.publicationState === "withheld") return "INSUFFICIENT";
   if (ctx.unresolvedContradictions.length > 0) return "WEAK";
   if (adversaryLanded) return "WEAK";
   if (ctx.missingInputs.length > 0) {
@@ -74,7 +74,7 @@ export function computeDecisionStrength(ctx: RunContext, adversaryLanded: boolea
 
 // ── Confidence Level ──────────────────────────────────────────────────────
 export function computeConfidenceLevel(ctx: RunContext, adversaryLanded: boolean): ConfidenceLevel {
-  if (ctx.publicationState === "WITHHELD") return "LOW";
+  if (ctx.publicationState === "withheld") return "LOW";
   if (ctx.unresolvedContradictions.length > 0) return "LOW";
   let cap: ConfidenceLevel = "HIGH";
   if (ctx.missingInputs.length > 0 || adversaryLanded) cap = "MODERATE";
@@ -208,7 +208,7 @@ export interface BuildArtifactResult {
 export function buildArtifact(ctx: RunContext): BuildArtifactResult {
   // Withheld short-circuits — produce a minimal but valid artifact whose
   // sections honestly say "not enough signal".
-  if (ctx.publicationState === "WITHHELD") {
+  if (ctx.publicationState === "withheld") {
     return buildWithheldArtifact(ctx);
   }
 
@@ -230,8 +230,8 @@ export function buildArtifact(ctx: RunContext): BuildArtifactResult {
   const reason = buildConfidenceReason(ctx, adversary.landed);
 
   let initialState: PublicationState = ctx.publicationState;
-  if (adversary.landed && initialState === "CERTIFIED") {
-    initialState = "ADVISORY";
+  if (adversary.landed && initialState === "certified") {
+    initialState = "advisory";
   }
 
   const artifact: ArtifactDocument = {
@@ -315,11 +315,11 @@ export function buildArtifact(ctx: RunContext): BuildArtifactResult {
   }
 
   if (validation.forceAdvisory) {
-    if (finalState === "CERTIFIED") {
-      finalState = "ADVISORY";
+    if (finalState === "certified") {
+      finalState = "advisory";
       downgradeReason = "Artifact gate downgraded CERTIFIED to ADVISORY: " +
         validation.violations.slice(0, 2).map(v => v.detail).join("; ");
-    } else if (finalState === "ADVISORY") {
+    } else if (finalState === "advisory") {
       // Already ADVISORY — fail closed on any further structural violation.
       return buildWithheldArtifact(
         ctx,
@@ -328,8 +328,8 @@ export function buildArtifact(ctx: RunContext): BuildArtifactResult {
       );
     }
   }
-  if (adversary.landed && finalState === "CERTIFIED") {
-    finalState = "ADVISORY";
+  if (adversary.landed && finalState === "certified") {
+    finalState = "advisory";
     downgradeReason = (downgradeReason ?? "") + " | Adversary attack not fully rebutted.";
   }
   artifact.state = finalState;
@@ -375,14 +375,14 @@ function defaultValidationChecks(ctx: RunContext, adversaryLanded: boolean): str
 function buildWithheldArtifact(ctx: RunContext, reason?: string, violations: string[] = []): BuildArtifactResult {
   const reasonText = reason ?? "Required signal was not strong enough to commit to an answer here.";
   const artifact: ArtifactDocument = {
-    state: "WITHHELD",
+    state: "withheld",
     decisionStrength: "INSUFFICIENT",
     confidenceLevel: "LOW",
     routeFamily: ctx.routeFamily,
     generatedAt: new Date().toISOString(),
     identifiers: { runId: ctx.runId, verifyId: ctx.verifyId },
     executiveVerdict: {
-      state: "WITHHELD",
+      state: "withheld",
       decisionStrength: "INSUFFICIENT",
       conclusionSentence: "No defensible conclusion was reached.",
       whySentence: sanitizeForArtifact(truncateToWords(reasonText, 20)),
@@ -428,7 +428,7 @@ function buildWithheldArtifact(ctx: RunContext, reason?: string, violations: str
   };
   return {
     artifact,
-    finalState: "WITHHELD",
+    finalState: "withheld",
     downgradeReason: reason ?? null,
     validationViolations: violations,
   };

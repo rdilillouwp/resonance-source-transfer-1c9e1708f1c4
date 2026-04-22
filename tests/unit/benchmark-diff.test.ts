@@ -41,11 +41,11 @@ function makeRecord(over: Partial<PerRunRecord> = {}): PerRunRecord {
       validator_outcomes: [{ phase_id: "phase_1", passed: true }],
       delivery_tier: "standard",
       terminal_assessment: {
-        delivery_tier: "CERTIFIED",
+        delivery_tier: "certified",
         usable_answer_exists: true,
         certification_passed: true,
       },
-      publication_outcome: "CERTIFIED",
+      publication_outcome: "certified",
       confidence_band: "high",
       core_risk_present: true,
       reasoning_present: true,
@@ -89,7 +89,7 @@ describe("benchmark diff tool", () => {
     const a = tmp(); const b = tmp();
     writeBundle(a, [makeRecord()]);
     writeBundle(b, [makeRecord({
-      canonical_final_report: { ...makeRecord().canonical_final_report, publication_outcome: "FAILED" },
+      canonical_final_report: { ...makeRecord().canonical_final_report, publication_outcome: "withheld" },
     })]);
     const r = runDiff(a, b);
     expect(r.code).toBe(1);
@@ -127,7 +127,7 @@ describe("benchmark diff tool", () => {
       canonical_final_report: {
         ...makeRecord().canonical_final_report,
         terminal_assessment: {
-          delivery_tier: "PROVISIONAL",
+          delivery_tier: "advisory",
           usable_answer_exists: true,
           certification_passed: false,
         },

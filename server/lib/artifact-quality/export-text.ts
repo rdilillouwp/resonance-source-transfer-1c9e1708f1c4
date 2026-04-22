@@ -8,6 +8,7 @@
 
 import {
   type ArtifactDocument,
+  PUBLICATION_STATE_LABEL,
   SECTION_TITLES,
 } from "../../../shared/artifact-contract";
 
@@ -28,14 +29,14 @@ export function renderArtifactAsText(doc: ArtifactDocument): string {
     lines.push(`  condition: ${ev.falsifiability.condition}`);
     lines.push(`  timeframe: ${ev.falsifiability.timeframe}`);
   }
-  lines.push(`STATE: ${doc.state} · ${doc.decisionStrength}`);
+  lines.push(`STATE: ${PUBLICATION_STATE_LABEL[doc.state]} · ${doc.decisionStrength}`);
   lines.push(RULE);
   lines.push("");
 
   // 1. Executive Verdict
   lines.push(`1. ${SECTION_TITLES.executive_verdict.toUpperCase()}`);
   lines.push(RULE);
-  lines.push(`[${doc.state} · ${doc.decisionStrength}]`);
+  lines.push(`[${PUBLICATION_STATE_LABEL[doc.state]} · ${doc.decisionStrength}]`);
   lines.push(ev.conclusionSentence);
   lines.push(ev.whySentence);
   lines.push("");

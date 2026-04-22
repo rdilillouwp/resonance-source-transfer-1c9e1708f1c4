@@ -255,7 +255,7 @@ interface CertificationSealData {
   /** Task #911 — when present, banner tier and copy come from this canonical
    *  assessment instead of the legacy heuristic. */
   terminalAssessment?: {
-    delivery_tier: "CERTIFIED" | "PROVISIONAL" | "FAILED";
+    delivery_tier: "certified" | "advisory" | "withheld";
     usable_answer_exists: boolean;
     certification_passed: boolean;
   } | null;
@@ -295,7 +295,7 @@ function deriveAnswerConfidence(params: {
   qualityGatePassed?: boolean;
 }): "HIGH" | "MODERATE" | "LOW" {
   const { runState, reportState, integrityScore, qualityGatePassed } = params;
-  if (runState === "FAILED") return "LOW";
+  if (runState === "withheld") return "LOW";
 
   const CERTIFICATION_THRESHOLD = 75;
   const aq = reportState?.answerQuality;
@@ -319,16 +319,16 @@ export function CertificationSeal({
   // present. It collapses to one of three kinds and we map kind →
   // RunState here so downstream styling continues to work without
   // duplicating the resolver logic on the client.
-  //   delivered_certified → CERTIFIED
-  //   delivered_advisory  → PROVISIONAL
-  //   withheld_refused    → FAILED
+  //   delivered_certified → certified
+  //   delivered_advisory  → advisory
+  //   withheld_refused    → withheld
   // Task #911 fallback (terminalAssessment) preserved for runs that
   // pre-date the /view publicOutcome wiring.
   const outcomeKind = data.publicOutcome?.kind;
   const runState: RunState = (
-    outcomeKind === "delivered_certified" ? "CERTIFIED" :
-    outcomeKind === "delivered_advisory" ? "PROVISIONAL" :
-    outcomeKind === "withheld_refused" ? "FAILED" :
+    outcomeKind === "delivered_certified" ? "certified" :
+    outcomeKind === "delivered_advisory" ? "advisory" :
+    outcomeKind === "withheld_refused" ? "withheld" :
     null
   )
     ?? data.terminalAssessment?.delivery_tier
@@ -340,10 +340,10 @@ export function CertificationSeal({
       const answerOut = rs
         ? (rs.releaseStatus === "released" || rs.releaseStatus === "advisory_only")
         : (data.outputStatus === "delivered" || !data.outputStatus);
-      if (!answerOut || rs?.runStatus === "failed") return "FAILED";
-      if (isCompleted && qgPassed && score >= 75) return "CERTIFIED";
-      if (isCompleted) return "PROVISIONAL";
-      return "FAILED";
+      if (!answerOut || rs?.runStatus === "failed") return "withheld";
+      if (isCompleted && qgPassed && score >= 75) return "certified";
+      if (isCompleted) return "advisory";
+      return "withheld";
     })();
 
   const answerConfidence = deriveAnswerConfidence({
@@ -353,8 +353,8 @@ export function CertificationSeal({
     qualityGatePassed: data.trustSignals?.qualityGatePassed,
   });
 
-  const isCertified = runState === "CERTIFIED";
-  const isProvisional = runState === "PROVISIONAL";
+  const isCertified = runState === "certified";
+  const isProvisional = runState === "advisory";
 
   const bgColor = isCertified
     ? "rgba(0,229,255,0.04)"

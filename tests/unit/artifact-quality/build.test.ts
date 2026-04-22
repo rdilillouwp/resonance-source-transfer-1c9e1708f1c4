@@ -32,7 +32,7 @@ function baseContext(overrides: Partial<RunContext> = {}): RunContext {
     runId: "run-100001",
     verifyId: "v-abc123",
     routeFamily: "decision",
-    publicationState: "CERTIFIED",
+    publicationState: "certified",
     conclusion: "Proceed with the acquisition of Northwind Logistics",
     why: "the financial diligence cleared and supplier risk is contained",
     recommendedAction: "Proceed with signing the term sheet this week",
@@ -82,8 +82,8 @@ describe("artifact-quality / contract", () => {
 
   it("CERTIFIED run produces a valid artifact, share line ≤ 25 words, falsifiability with concrete fields", async () => {
     const result = buildArtifact(baseContext());
-    expect(result.finalState).toBe("CERTIFIED");
-    expect(result.artifact.state).toBe("CERTIFIED");
+    expect(result.finalState).toBe("certified");
+    expect(result.artifact.state).toBe("certified");
     expect(result.artifact.decisionStrength).toBe("STRONG");
     expect(result.artifact.confidenceLevel).toBe("HIGH");
 
@@ -112,11 +112,11 @@ describe("artifact-quality / contract", () => {
 
   it("ADVISORY run emerges when missing inputs are present (caps confidence to MODERATE)", async () => {
     const result = buildArtifact(baseContext({
-      publicationState: "ADVISORY",
+      publicationState: "advisory",
       confidenceScore: 0.7,
       missingInputs: ["recent quarterly revenue breakdown"],
     }));
-    expect(result.finalState).toBe("ADVISORY");
+    expect(result.finalState).toBe("advisory");
     expect(result.artifact.confidenceLevel === "MODERATE" || result.artifact.confidenceLevel === "LOW").toBe(true);
     expect(result.artifact.decisionStrength).not.toBe("STRONG");
     expect(result.artifact.confidenceAndTrust.limitingFactors.length).toBeGreaterThan(0);
@@ -131,17 +131,17 @@ describe("artifact-quality / contract", () => {
       unresolvedContradictions: ["The financial diligence and the supplier review disagree on margins"],
     }));
     expect(result.artifact.supportingProof.adversary.landed).toBe(true);
-    expect(result.finalState).toBe("ADVISORY");
+    expect(result.finalState).toBe("advisory");
     await writeFixture("advisory-adversary-landed", result.artifact);
   });
 
   it("WITHHELD path produces a structurally valid honest artifact with text export", async () => {
     const result = buildArtifact(baseContext({
-      publicationState: "WITHHELD",
+      publicationState: "withheld",
       missingInputs: ["audited financials"],
       futureDependent: false,
     }));
-    expect(result.finalState).toBe("WITHHELD");
+    expect(result.finalState).toBe("withheld");
     expect(result.artifact.decisionStrength).toBe("INSUFFICIENT");
     expect(result.artifact.confidenceLevel).toBe("LOW");
     expect(result.artifact.executiveVerdict.shareLine.length).toBeGreaterThan(0);
@@ -166,7 +166,7 @@ describe("artifact-quality / contract", () => {
       expect(p.test(txt)).toBe(false);
     }
     // Even if violations exist, the gate must downgrade rather than fabricate.
-    if (!v.valid) expect(result.finalState).not.toBe("CERTIFIED");
+    if (!v.valid) expect(result.finalState).not.toBe("certified");
   });
 
   it("rejects banned language patterns and Tier-1 hedging in verdict + action", () => {
@@ -195,7 +195,7 @@ describe("artifact-quality / contract", () => {
 
   it("Confidence cannot be HIGH and Strength cannot be STRONG when key inputs are missing", () => {
     const result = buildArtifact(baseContext({
-      publicationState: "CERTIFIED",
+      publicationState: "certified",
       missingInputs: ["audited financials", "supplier review"],
       confidenceScore: 0.95,
     }));
@@ -207,7 +207,7 @@ describe("artifact-quality / contract", () => {
     for (const fam of ["decision", "ethics_tradeoff", "philosophical", "structured_uncertainty"]) {
       const result = buildArtifact(baseContext({ routeFamily: fam }));
       const v = validateArtifact(result.artifact);
-      expect(v.valid || result.finalState !== "CERTIFIED").toBe(true);
+      expect(v.valid || result.finalState !== "certified").toBe(true);
       await writeFixture(`route-${fam}`, result.artifact);
     }
   });
@@ -247,18 +247,18 @@ describe("artifact-quality / contract", () => {
       it(`downgrades CERTIFIED when: ${tc.name}`, () => {
         const ctx = tc.mutate(baseContext());
         const result = buildArtifact(ctx);
-        expect(result.finalState).not.toBe("CERTIFIED");
+        expect(result.finalState).not.toBe("certified");
         expect(result.validationViolations.join(",")).toMatch(new RegExp(tc.ruleHint));
       });
     }
 
     it("ADVISORY input cascades to WITHHELD on any structural violation", () => {
       const ctx = baseContext({
-        publicationState: "ADVISORY",
+        publicationState: "advisory",
         recommendedAction: "You might want to sign",
       });
       const result = buildArtifact(ctx);
-      expect(result.finalState).toBe("WITHHELD");
+      expect(result.finalState).toBe("withheld");
     });
   });
 

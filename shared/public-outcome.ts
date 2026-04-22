@@ -148,7 +148,7 @@ function deriveAdvisoryCauses(input: ResolvePublicOutcomeInput): AdvisoryCauseCo
 
   // (1) Certification path didn't fully pass.
   if (
-    tier === "PROVISIONAL" ||
+    tier === "advisory" ||
     publicationState === "advisory" ||
     input.terminalAssessment?.certification_passed === false
   ) {
@@ -224,7 +224,7 @@ export function resolvePublicOutcome(input: ResolvePublicOutcomeInput): PublicOu
 
   // ── Step 2 — certified path ──────────────────────────────────────────
   if (
-    tier === "CERTIFIED" &&
+    tier === "certified" &&
     (publicationState === "certified" || publicationState == null) &&
     advisoryCauses.length === 0
   ) {

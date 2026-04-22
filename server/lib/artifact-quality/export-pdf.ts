@@ -7,7 +7,7 @@
 // ═══════════════════════════════════════════════════════════════════════════
 
 import PDFDocument from "pdfkit";
-import { type ArtifactDocument, SECTION_TITLES } from "../../../shared/artifact-contract";
+import { type ArtifactDocument, PUBLICATION_STATE_LABEL, SECTION_TITLES } from "../../../shared/artifact-contract";
 
 export async function renderArtifactAsPdf(doc: ArtifactDocument): Promise<Buffer> {
   return new Promise((resolve, reject) => {
@@ -37,7 +37,7 @@ export async function renderArtifactAsPdf(doc: ArtifactDocument): Promise<Buffer
         pdf.moveDown(0.4);
       }
       pdf.fontSize(11).fillColor(stateColor(doc.state))
-        .text(`${doc.state} · ${doc.decisionStrength}`);
+        .text(`${PUBLICATION_STATE_LABEL[doc.state]} · ${doc.decisionStrength}`);
       pdf.moveDown(0.6);
       hr(pdf);
 
@@ -132,7 +132,7 @@ function hr(pdf: PDFKit.PDFDocument): void {
   pdf.moveDown(0.3);
 }
 function stateColor(state: string): string {
-  if (state === "CERTIFIED") return "#0a7a2f";
-  if (state === "ADVISORY") return "#a36a00";
+  if (state === "certified") return "#0a7a2f";
+  if (state === "advisory") return "#a36a00";
   return "#9a1f1f";
 }

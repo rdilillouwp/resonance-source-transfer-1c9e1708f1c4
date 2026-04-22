@@ -452,8 +452,8 @@ export function exportFullRunPdf(report: FullRunReport): void {
     const tier = report.deliveryTier ?? report.runState;
     const hasCanonical = !!report.terminalAssessment;
     const tierAccent: [number, number, number] =
-      tier === "CERTIFIED" ? C.CYAN
-      : tier === "PROVISIONAL" ? C.YELLOW
+      tier === "certified" ? C.CYAN
+      : tier === "advisory" ? C.YELLOW
       : C.RED;
     const sharedBanner = hasCanonical ? getDeliveryTierBanner(tier) : null;
     // Task #992 — when the server attached a Public Outcome, its title +
@@ -461,14 +461,14 @@ export function exportFullRunPdf(report: FullRunReport): void {
     // matches the on-screen seal letter for letter.
     const tierTitle = report.publicOutcome?.title
       ?? (sharedBanner ? sharedBanner.headline
-        : (tier === "CERTIFIED" ? "Certified Result"
-          : tier === "PROVISIONAL" ? "Provisional Result"
+        : (tier === "certified" ? "Certified Result"
+          : tier === "advisory" ? "Provisional Result"
           : "Run Failed"));
     const tierSubtitle = report.publicOutcome?.summary
       ?? (sharedBanner ? sharedBanner.explanation
-        : (tier === "CERTIFIED"
+        : (tier === "certified"
             ? "Full reasoning and validation completed successfully."
-            : tier === "PROVISIONAL"
+            : tier === "advisory"
             ? "A usable answer was reached, but full protocol validation did not complete."
             : "The system did not reach a trustworthy result."));
 

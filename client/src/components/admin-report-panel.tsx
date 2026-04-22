@@ -688,9 +688,9 @@ function Section6FailureLimitation({ data }: { data: AdminSessionData }) {
 // at a glance *why* a run landed in PROVISIONAL vs FAILED, and whether
 // the failure was on the answer path or the certification path.
 const DELIVERY_TIER_COLORS: Record<DeliveryTier, { fg: string; bg: string; border: string; icon: typeof CheckCircle2 }> = {
-  CERTIFIED:   { fg: "rgba(0,229,255,0.90)",  bg: "rgba(0,229,255,0.06)",   border: "rgba(0,229,255,0.25)",   icon: CheckCircle2 },
-  PROVISIONAL: { fg: "rgba(255,191,0,0.90)",  bg: "rgba(255,191,0,0.06)",   border: "rgba(255,191,0,0.25)",   icon: AlertTriangle },
-  FAILED:      { fg: "rgba(239,68,68,0.90)",  bg: "rgba(239,68,68,0.06)",   border: "rgba(239,68,68,0.25)",   icon: XCircle },
+  certified: { fg: "rgba(0,229,255,0.90)",  bg: "rgba(0,229,255,0.06)",   border: "rgba(0,229,255,0.25)",   icon: CheckCircle2 },
+  advisory:  { fg: "rgba(255,191,0,0.90)",  bg: "rgba(255,191,0,0.06)",   border: "rgba(255,191,0,0.25)",   icon: AlertTriangle },
+  withheld:  { fg: "rgba(239,68,68,0.90)",  bg: "rgba(239,68,68,0.06)",   border: "rgba(239,68,68,0.25)",   icon: XCircle },
 };
 
 function Section6bDeliveryTier({ data }: { data: AdminSessionData }) {

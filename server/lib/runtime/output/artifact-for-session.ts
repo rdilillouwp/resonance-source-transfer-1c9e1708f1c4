@@ -50,17 +50,17 @@ function deriveRouteFamily(routeProfile: string | null): string {
 
 function derivePublicationState(ai: Record<string, unknown>): PublicationState {
   const raw = asString(ai.publicationState) ?? asString(ai.coherenceState);
-  if (raw === "certified") return "CERTIFIED";
-  if (raw === "advisory") return "ADVISORY";
-  if (raw === "withheld") return "WITHHELD";
+  if (raw === "certified") return "certified";
+  if (raw === "advisory") return "advisory";
+  if (raw === "withheld") return "withheld";
   const finalSource = asString(ai.finalPublicAnswerSource);
-  if (finalSource === "withhold_message") return "WITHHELD";
-  if (finalSource === "provisional_baseline_fallback") return "ADVISORY";
+  if (finalSource === "withhold_message") return "withheld";
+  if (finalSource === "provisional_baseline_fallback") return "advisory";
   if (finalSource === "canonical_synthesized_output"
       || finalSource === "validated_public_decision_output") {
-    return "CERTIFIED";
+    return "certified";
   }
-  return "WITHHELD";
+  return "withheld";
 }
 
 export async function buildArtifactDocumentForSession(

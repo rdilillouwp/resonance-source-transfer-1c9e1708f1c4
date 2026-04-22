@@ -137,6 +137,20 @@ backfill `scripts/backfill-coherence-states.ts --apply` is idempotent via the
 and `/api/verify/:verificationId`) return 403 with plain-language copy from
 `PUBLICATION_TRUST_COPY.withheld` when state is withheld.
 
+## Internal Terminal-State Vocabulary (Task #993)
+
+Single canonical lowercase enum lives in `shared/terminal-state.ts`:
+`certified | advisory | withheld`. Both `PublicationState`
+(`shared/artifact-contract.ts`, `shared/publication-contract.ts`) and
+`DeliveryTier` (`shared/delivery-tier.ts`) are now type aliases that re-export
+`TerminalState`. The legacy `PROVISIONAL` value collapses into `advisory`;
+`FAILED` is demoted to a non-terminal `technical_failure_code` diagnostic
+attached to a `withheld` terminal state by `assessDeliveryTier`. Display
+labels (uppercase "CERTIFIED" / "ADVISORY" / "WITHHELD") still come from
+`PUBLICATION_STATE_LABEL` for PDF/text exports — the wire/internal value
+is always lowercase. The #992 cross-surface contract stays byte-identical.
+Guard test: `tests/unit/terminal-state-vocabulary.test.ts`.
+
 ## External Dependencies
 - **Database**: PostgreSQL
 - **AI Providers**: OpenAI GPT, Anthropic Claude, Google Gemini

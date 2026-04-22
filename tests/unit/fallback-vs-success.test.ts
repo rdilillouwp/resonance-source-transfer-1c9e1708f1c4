@@ -71,7 +71,7 @@ describe("Fallback-vs-success — degraded never reads as certified", () => {
         answerPathComplete: true,
         certificationPathComplete: true,
       }),
-    ).toBe("CERTIFIED");
+    ).toBe("certified");
     expect(
       deriveRunState({
         reportState: degradedFields,
@@ -79,7 +79,7 @@ describe("Fallback-vs-success — degraded never reads as certified", () => {
         answerPathComplete: true,
         certificationPathComplete: true,
       }),
-    ).toBe("PROVISIONAL");
+    ).toBe("advisory");
   });
 
   it("deriveAnswerQuality returns 'fail' when an explicit qualityGate failure is recorded", () => {
@@ -104,6 +104,6 @@ describe("Fallback-vs-success — degraded never reads as certified", () => {
         answerPathComplete: true,
         certificationPathComplete: true,
       }),
-    ).not.toBe("CERTIFIED");
+    ).not.toBe("certified");
   });
 });

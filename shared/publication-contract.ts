@@ -22,9 +22,15 @@ export type CertificateRequiredFieldKey =
 // ─── Publication state model ───────────────────────────────────────────────
 // Persisted explicitly on the session record so the publication outcome is
 // never inferred from a tuple of legacy status flags.
+//
+// Task #993: PublicationState is now a re-export of the canonical
+// `TerminalState` from `shared/terminal-state.ts`. Same string values,
+// same bytes on the wire — only the source of truth changed.
 
-export const PUBLICATION_STATES = ["certified", "advisory", "withheld"] as const;
-export type PublicationState = (typeof PUBLICATION_STATES)[number];
+import { TERMINAL_STATES, type TerminalState } from "./terminal-state";
+
+export const PUBLICATION_STATES = TERMINAL_STATES;
+export type PublicationState = TerminalState;
 
 export const PUBLICATION_REASON_CODES = [
   "CERTIFIED",

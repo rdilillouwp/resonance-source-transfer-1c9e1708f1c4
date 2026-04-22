@@ -8,7 +8,7 @@
   "runId": "run-9998",
   "verifyId": "v-9998-lodge",
   "routeFamily": "ethics_tradeoff",
-  "publicationState": "WITHHELD",
+  "publicationState": "withheld",
   "conclusion": "Walk away from this deal to avoid severe financial loss",
   "why": "high leverage with floating-rate debt amplifies an unrealistic exit-cap assumption",
   "recommendedAction": "Decline the current deal structure and request a re-underwrite at a defensible exit cap",

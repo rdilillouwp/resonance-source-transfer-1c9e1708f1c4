@@ -8,7 +8,7 @@
   "runId": "run-10427",
   "verifyId": "v-10427-withheld",
   "routeFamily": "decision",
-  "publicationState": "WITHHELD",
+  "publicationState": "withheld",
   "conclusion": "No defensible decision was reached for this submission",
   "why": "cross-phase referee found certificate preconditions violated",
   "recommendedAction": "Hold any decision and resubmit once the missing certificate fields are populated",

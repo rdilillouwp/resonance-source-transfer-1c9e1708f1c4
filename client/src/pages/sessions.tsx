@@ -36,22 +36,22 @@ type DeliveryTiersResponse = {
 
 const DELIVERY_TIER_FILTERS: ReadonlyArray<DeliveryTier | "ALL" | "UNRATED"> = [
   "ALL",
-  "CERTIFIED",
-  "PROVISIONAL",
-  "FAILED",
+  "certified",
+  "advisory",
+  "withheld",
   "UNRATED",
 ];
 
 function DeliveryTierBadge({ tier }: { tier: DeliveryTier | null | undefined }) {
   if (!tier) return null;
-  const cls = tier === "CERTIFIED"
+  const cls = tier === "certified"
     ? "border-cyan-500/40 text-cyan-300 bg-cyan-950/30"
-    : tier === "PROVISIONAL"
+    : tier === "advisory"
       ? "border-amber-500/40 text-amber-300 bg-amber-950/30"
       : "border-red-500/40 text-red-300 bg-red-950/30";
   return (
-    <Badge variant="outline" className={`text-[10px] px-1.5 py-0 h-4 ${cls}`} data-testid={`badge-tier-${tier.toLowerCase()}`}>
-      {tier}
+    <Badge variant="outline" className={`text-[10px] px-1.5 py-0 h-4 ${cls}`} data-testid={`badge-tier-${tier}`}>
+      {tier.toUpperCase()}
     </Badge>
   );
 }
@@ -260,7 +260,7 @@ export default function Sessions({ embedded }: { embedded?: boolean } = {}) {
   const [tierFilter, setTierFilter] = useState<typeof DELIVERY_TIER_FILTERS[number]>("ALL");
 
   const tierBuckets = useMemo(() => {
-    const counts: Record<DeliveryTier, number> = { CERTIFIED: 0, PROVISIONAL: 0, FAILED: 0 };
+    const counts: Record<DeliveryTier, number> = { certified: 0, advisory: 0, withheld: 0 };
     for (const a of Object.values(tierAssessments)) {
       counts[a.delivery_tier] = (counts[a.delivery_tier] ?? 0) + 1;
     }
@@ -390,9 +390,9 @@ export default function Sessions({ embedded }: { embedded?: boolean } = {}) {
             <span className="px-1.5 sm:px-2 py-1 bg-green-950/30 border border-green-900/30 text-green-400 rounded whitespace-nowrap">{completedSessions.length} DONE</span>
             {tierFiltersEnabled && (
               <>
-                <span className="px-1.5 sm:px-2 py-1 bg-cyan-950/30 border border-cyan-900/30 text-cyan-400 rounded whitespace-nowrap" data-testid="tier-count-certified">{tierBuckets.CERTIFIED} CERT</span>
-                <span className="px-1.5 sm:px-2 py-1 bg-amber-950/30 border border-amber-900/30 text-amber-400 rounded whitespace-nowrap" data-testid="tier-count-provisional">{tierBuckets.PROVISIONAL} PROV</span>
-                <span className="px-1.5 sm:px-2 py-1 bg-red-950/30 border border-red-900/30 text-red-400 rounded whitespace-nowrap" data-testid="tier-count-failed">{tierBuckets.FAILED} FAIL</span>
+                <span className="px-1.5 sm:px-2 py-1 bg-cyan-950/30 border border-cyan-900/30 text-cyan-400 rounded whitespace-nowrap" data-testid="tier-count-certified">{tierBuckets.certified} CERT</span>
+                <span className="px-1.5 sm:px-2 py-1 bg-amber-950/30 border border-amber-900/30 text-amber-400 rounded whitespace-nowrap" data-testid="tier-count-provisional">{tierBuckets.advisory} PROV</span>
+                <span className="px-1.5 sm:px-2 py-1 bg-red-950/30 border border-red-900/30 text-red-400 rounded whitespace-nowrap" data-testid="tier-count-failed">{tierBuckets.withheld} FAIL</span>
               </>
             )}
           </div>

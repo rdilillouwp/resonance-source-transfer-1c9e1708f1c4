@@ -94,7 +94,7 @@ function inferSnapshotProvenance(args: DerivePublicOutcomeArgs): {
   const wouldBeAbsent =
     args.publicationState === "advisory" ||
     finalStatus === "degraded" ||
-    tier === "PROVISIONAL";
+    tier === "advisory";
 
   return {
     bestDecisionPayloadUsed: true,
@@ -133,7 +133,7 @@ export function deriveWithheldOutcomeForSession(
 ): PublicOutcome {
   return resolvePublicOutcome({
     terminalAssessment: {
-      delivery_tier: "FAILED",
+      delivery_tier: "withheld",
       usable_answer_exists: false,
       certification_passed: false,
       answer_critical_failures: [],

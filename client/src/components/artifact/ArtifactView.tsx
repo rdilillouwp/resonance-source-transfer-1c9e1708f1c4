@@ -17,9 +17,9 @@ import {
  */
 
 const STATE_COLOR: Record<ArtifactDocument["state"], string> = {
-  CERTIFIED: "rgba(16,185,129,0.85)",
-  ADVISORY: "rgba(251,191,36,0.85)",
-  WITHHELD: "rgba(239,68,68,0.85)",
+  certified: "rgba(16,185,129,0.85)",
+  advisory: "rgba(251,191,36,0.85)",
+  withheld: "rgba(239,68,68,0.85)",
 };
 
 function StateChip({ doc }: { doc: ArtifactDocument }) {

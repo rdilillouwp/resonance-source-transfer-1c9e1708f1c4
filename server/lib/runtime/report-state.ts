@@ -1,3 +1,5 @@
+import type { TerminalState } from "@shared/terminal-state";
+
 /**
  * Task #602: Report State Model + Truth Rules
  *
@@ -685,7 +687,8 @@ export function computeReportStateSnapshotFirst(
  * Low integrity alone MUST NOT cause FAILED — it results in PROVISIONAL.
  * The certification threshold (75) is the same as getCertificationTier() / computeReportState().
  */
-export type RunStateLabel = "CERTIFIED" | "PROVISIONAL" | "FAILED";
+/** @deprecated Task #993 — alias of canonical `TerminalState`. */
+export type RunStateLabel = TerminalState;
 
 export function deriveRunState(params: {
   reportState: ReportStateFields;
@@ -708,7 +711,7 @@ export function deriveRunState(params: {
 
   // FAILED: any blocking condition or missing answer path.
   if (!answerDelivered || !answerPathComplete || isStructuralFailure || isRunFailed || isQualityFailed) {
-    return "FAILED";
+    return "withheld";
   }
 
   // CERTIFIED: all paths complete, certification passed, integrity meets existing threshold.
@@ -718,11 +721,11 @@ export function deriveRunState(params: {
     certificationStatus === "certified" &&
     integrityScore >= CERTIFICATION_THRESHOLD
   ) {
-    return "CERTIFIED";
+    return "certified";
   }
 
   // PROVISIONAL: answer delivered, answer path complete, no blocking failure.
-  return "PROVISIONAL";
+  return "advisory";
 }
 
 /**

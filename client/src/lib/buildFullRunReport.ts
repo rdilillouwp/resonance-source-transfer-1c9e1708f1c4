@@ -5,7 +5,9 @@ import { isAnswerCriticalPhase } from "@/components/resonance/wheelConfig";
 import { type TerminalAssessment, type DeliveryTier, getDeliveryTierBanner } from "@shared/delivery-tier";
 
 /** Task #674: canonical run result state type. */
-export type RunState = "CERTIFIED" | "PROVISIONAL" | "FAILED";
+import type { TerminalState } from "@shared/terminal-state";
+/** @deprecated Task #993 — alias of canonical `TerminalState`. */
+export type RunState = TerminalState;
 /** @deprecated Use RunState instead. Kept for type compatibility. */
 export type RunStateLabel = RunState;
 
@@ -97,9 +99,9 @@ export function deriveRunStateLabel(params: {
   }
 
   const rs = reportState;
-  if (rs?.runStatus === "failed") return "FAILED";
-  if (rs?.answerQuality === "fail") return "FAILED";
-  if (rs?.structuralIntegrity === "fail") return "FAILED";
+  if (rs?.runStatus === "failed") return "withheld";
+  if (rs?.answerQuality === "fail") return "withheld";
+  if (rs?.structuralIntegrity === "fail") return "withheld";
 
   // Use canonical releaseStatus when available; fall back to outputStatus heuristic.
   // "partial" and null outputStatus are intentionally NOT treated as delivered.
@@ -107,7 +109,7 @@ export function deriveRunStateLabel(params: {
     ? (rs.releaseStatus === "released" || rs.releaseStatus === "advisory_only")
     : (outputStatus === "delivered" || outputStatus === "certified");
 
-  if (!finalAnswerDelivered || !answerPathComplete) return "FAILED";
+  if (!finalAnswerDelivered || !answerPathComplete) return "withheld";
 
   const CERTIFICATION_THRESHOLD = 75;
   const isCertified = rs
@@ -118,7 +120,7 @@ export function deriveRunStateLabel(params: {
         && certificationPathComplete
         && score >= CERTIFICATION_THRESHOLD);
 
-  return isCertified ? "CERTIFIED" : "PROVISIONAL";
+  return isCertified ? "certified" : "advisory";
 }
 
 export interface FullRunReportSection {

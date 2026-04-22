@@ -8,7 +8,12 @@
 // Pure module: no runtime deps. Safe to import on server and client.
 // ═══════════════════════════════════════════════════════════════════════════
 
-export type PublicationState = "CERTIFIED" | "ADVISORY" | "WITHHELD";
+// Task #993 — collapsed to canonical lowercase TerminalState. The
+// PUBLICATION_STATE_LABEL table below preserves uppercase DISPLAY tokens
+// for PDF/UI rendering ("CERTIFIED"/"ADVISORY"/"WITHHELD"), so this
+// rename is type-only — wire-format display strings are unchanged.
+import type { TerminalState as _PublicationState } from "./terminal-state";
+export type PublicationState = _PublicationState;
 export type ConfidenceLevel = "HIGH" | "MODERATE" | "LOW";
 export type DecisionStrength = "STRONG" | "MODERATE" | "WEAK" | "INSUFFICIENT";
 
@@ -385,8 +390,10 @@ export const SECTION_TITLES: Record<SectionId, string> = {
   export: "Export",
 };
 
-export const PUBLICATION_STATE_LABEL: Record<PublicationState, string> = {
-  CERTIFIED: "CERTIFIED",
-  ADVISORY: "ADVISORY",
-  WITHHELD: "WITHHELD",
+/** Display labels — keys are canonical lowercase TerminalState; values
+ *  are the uppercase tokens rendered into PDFs and admin surfaces. */
+export const PUBLICATION_STATE_LABEL: Record<_PublicationState, string> = {
+  certified: "CERTIFIED",
+  advisory: "ADVISORY",
+  withheld: "WITHHELD",
 };

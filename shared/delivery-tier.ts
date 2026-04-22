@@ -1,32 +1,32 @@
 // ═══════════════════════════════════════════════════════════════════════════
-// DELIVERY TIER — Task #911
+// DELIVERY TIER — Task #911 (collapsed by Task #993)
 //
-// Canonical three-tier classification for completed runs:
-//   CERTIFIED  — usable answer + full certification path passed
-//   PROVISIONAL — usable answer + certification path did not fully pass
-//   FAILED     — no usable answer was reached
+// Three-tier classification for completed runs. Task #993 unified this
+// vocabulary with `PublicationState`. The canonical type now lives in
+// `shared/terminal-state.ts`:
 //
-// This module is the SOLE authority for the user-visible delivery tier
-// label. Every surface (result view, exports, PDF, session detail,
-// comparison/diff panels, API responses) MUST read from this canonical
-// assessment object — never invent its own tier logic.
+//   certified  — usable answer + full certification path passed
+//   advisory   — usable answer + certification path did not fully pass
+//                (renamed from PROVISIONAL)
+//   withheld   — no usable answer was released to the user
+//                (renamed from FAILED; the prior FAILED bucket survives
+//                only as a `technical_failure_code` flag on the
+//                assessment so admin views can distinguish "no usable
+//                answer was produced" from "operator refused")
 //
-// Pure module: no runtime dependencies. Safe to import from both server
-// (final-answer-resolver, routes) and client (buildFullRunReport, banners,
-// PDF export) so the same deterministic mapping runs everywhere.
-//
-// Non-negotiables (see .local/tasks/task-911.md):
-//   - Certification, validator, decision, risk, confidence semantics are
-//     UNCHANGED. Tier is a surfacing layer over existing signals.
-//   - A usable answer is NEVER replaced with generic apology text. When
-//     usable_answer_exists=true, content is preserved and tier is
-//     CERTIFIED or PROVISIONAL.
-//   - Non-answer-critical failures route to PROVISIONAL, not FAILED.
-//   - Banner copy below is PROPOSED. Product owner sign-off gates the
-//     literal user-visible strings before the kill switch flips on.
+// `DeliveryTier` is kept as a deprecated TYPE alias of `TerminalState`
+// for back-compat. New code should import `TerminalState` directly.
 // ═══════════════════════════════════════════════════════════════════════════
 
-export type DeliveryTier = "CERTIFIED" | "PROVISIONAL" | "FAILED";
+import {
+  TERMINAL_STATE_BANNERS,
+  coerceTerminalState,
+  type TerminalState,
+  type TerminalStateBanner,
+} from "./terminal-state";
+
+/** @deprecated Task #993 — use `TerminalState` from `shared/terminal-state.ts`. */
+export type DeliveryTier = TerminalState;
 
 /** Inputs to the deterministic tier assessor. All optional so callers can
  *  pass whatever signal set is available on their surface. */
@@ -59,45 +59,76 @@ export interface TerminalAssessmentInput {
 }
 
 /** Canonical deterministic tier assessment. Computed once, consumed by
- *  every completed-run surface. */
+ *  every completed-run surface.
+ *
+ *  Task #993: `delivery_tier` is now `TerminalState` (lowercase). The
+ *  prior FAILED bucket is collapsed into `withheld`; when the run hit
+ *  that bucket because no usable answer was produced (rather than an
+ *  operator/safety refusal), `technical_failure_code` is set so admin
+ *  views can still distinguish the two causes. */
+/**
+ * Coerce a persisted TerminalAssessment to canonical lowercase vocabulary.
+ * Pre-#993 rows may have `delivery_tier` stored as the legacy uppercase
+ * vocabulary (CERTIFIED / PROVISIONAL / FAILED). Apply on every read of
+ * `session.terminalAssessment` JSON column. Synthesizes a
+ * `technical_failure_code` for legacy no-usable-answer rows so callers
+ * never lose the "system-could-not-produce" signal.
+ */
+export function coerceTerminalAssessment(value: unknown): TerminalAssessment | null {
+  if (!value || typeof value !== "object") return null;
+  const raw = value as Record<string, unknown>;
+  const tier = coerceTerminalState(raw.delivery_tier);
+  if (!tier) return null;
+  const wasLegacyFailed =
+    typeof raw.delivery_tier === "string" &&
+    raw.delivery_tier.trim().toLowerCase() === "failed";
+  let technical_failure_code = (raw.technical_failure_code as string | null | undefined) ?? null;
+  if (tier === "withheld" && wasLegacyFailed && !technical_failure_code) {
+    technical_failure_code = "legacy_failed_state";
+  }
+  return {
+    usable_answer_exists: Boolean(raw.usable_answer_exists),
+    certification_passed: Boolean(raw.certification_passed),
+    answer_critical_failures: Array.isArray(raw.answer_critical_failures)
+      ? (raw.answer_critical_failures as string[])
+      : [],
+    non_answer_critical_failures: Array.isArray(raw.non_answer_critical_failures)
+      ? (raw.non_answer_critical_failures as string[])
+      : [],
+    blocking_failures: Array.isArray(raw.blocking_failures)
+      ? (raw.blocking_failures as string[])
+      : [],
+    delivery_tier: tier,
+    technical_failure_code,
+  };
+}
+
 export interface TerminalAssessment {
   usable_answer_exists: boolean;
   certification_passed: boolean;
-  /** Failures that destroy usability (route to FAILED). */
+  /** Failures that destroy usability (route to `withheld`). */
   answer_critical_failures: string[];
   /** Failures that block certification but do not destroy usability
-   *  (route to PROVISIONAL when an answer exists). */
+   *  (route to `advisory` when an answer exists). */
   non_answer_critical_failures: string[];
   /** Union of the two failure lists for callers that don't need the split. */
   blocking_failures: string[];
-  delivery_tier: DeliveryTier;
+  /** Canonical terminal state (lowercase). */
+  delivery_tier: TerminalState;
+  /** Diagnostic flag — present when the assessment chose `withheld`
+   *  because the system could not produce a usable answer (the prior
+   *  FAILED bucket). Null/undefined for safety-refused withholds and for
+   *  successful certified/advisory runs. */
+  technical_failure_code?: string | null;
 }
 
-/** Banner copy proposal. Final user-visible strings require product
- *  sign-off before the kill switch flips on (see task spec §"Product
- *  sign-off gate on banner copy"). */
-export interface DeliveryTierBanner {
-  headline: string;
-  explanation: string;
-}
+/** @deprecated Task #993 — alias of `TerminalStateBanner`. */
+export type DeliveryTierBanner = TerminalStateBanner;
 
-export const DELIVERY_TIER_BANNERS: Record<DeliveryTier, DeliveryTierBanner> = {
-  CERTIFIED: {
-    headline: "Certified result",
-    explanation:
-      "A complete answer was reached and passed full protocol validation.",
-  },
-  PROVISIONAL: {
-    headline: "Provisional result",
-    explanation:
-      "A usable answer was reached, but a later certification or validation step did not fully pass. The answer below reflects completed analysis, but it should be treated as informed rather than fully certified.",
-  },
-  FAILED: {
-    headline: "Run failed",
-    explanation:
-      "The system could not reach a reliable answer because core reasoning required for the conclusion did not complete cleanly.",
-  },
-};
+/** @deprecated Task #993 — alias of `TERMINAL_STATE_BANNERS`. Kept so
+ *  existing imports continue to compile without churn. */
+export const DELIVERY_TIER_BANNERS: Record<DeliveryTier, DeliveryTierBanner> =
+  TERMINAL_STATE_BANNERS;
 
 // ── Substantive content detection ──────────────────────────────────────────
 //
@@ -294,10 +325,21 @@ export function assessDeliveryTier(input: TerminalAssessmentInput): TerminalAsse
   const certified = passedCertification(input);
   const { answerCritical, nonAnswerCritical } = classifyFailures(input);
 
-  let tier: DeliveryTier;
-  if (usable && certified) tier = "CERTIFIED";
-  else if (usable && !certified) tier = "PROVISIONAL";
-  else tier = "FAILED";
+  let tier: TerminalState;
+  let technicalFailureCode: string | null = null;
+  if (usable && certified) {
+    tier = "certified";
+  } else if (usable && !certified) {
+    tier = "advisory";
+  } else {
+    // Task #993: prior FAILED bucket is now `withheld` + diagnostic flag.
+    // The flag distinguishes "system could not produce a usable answer"
+    // from operator/safety refusals (which leave the flag null).
+    tier = "withheld";
+    if (!input.isHardWithheld && !input.withholdReasonCode) {
+      technicalFailureCode = "no_usable_answer_produced";
+    }
+  }
 
   return {
     usable_answer_exists: usable,
@@ -306,10 +348,9 @@ export function assessDeliveryTier(input: TerminalAssessmentInput): TerminalAsse
     non_answer_critical_failures: nonAnswerCritical,
     blocking_failures: [...answerCritical, ...nonAnswerCritical],
     delivery_tier: tier,
+    technical_failure_code: technicalFailureCode,
   };
 }
 
-/** Convenience: get the proposed banner copy for a tier. */
-export function getDeliveryTierBanner(tier: DeliveryTier): DeliveryTierBanner {
-  return DELIVERY_TIER_BANNERS[tier];
-}
+/** @deprecated Task #993 — alias of `getTerminalStateBanner`. */
+export { getTerminalStateBanner as getDeliveryTierBanner } from "./terminal-state";

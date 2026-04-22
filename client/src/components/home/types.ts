@@ -365,7 +365,8 @@ export interface PublicStatus {
     answer_critical_failures: string[];
     non_answer_critical_failures: string[];
     blocking_failures: string[];
-    delivery_tier: "CERTIFIED" | "PROVISIONAL" | "FAILED";
+    delivery_tier: "certified" | "advisory" | "withheld";
+    technical_failure_code?: string | null;
   } | null;
   // Task #672: Hard withhold enforcement
   terminalClass?: string | null;

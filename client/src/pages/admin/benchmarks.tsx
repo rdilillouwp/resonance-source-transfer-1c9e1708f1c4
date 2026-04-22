@@ -130,7 +130,7 @@ interface AggregateData {
   appliedTierFilter?: string | null;
 }
 
-type DeliveryTierFilter = "ALL" | "CERTIFIED" | "PROVISIONAL" | "FAILED" | "UNRATED";
+type DeliveryTierFilter = "ALL" | "certified" | "advisory" | "withheld" | "UNRATED";
 
 const CYAN = "rgba(0,229,255,";
 const CATEGORY_COLORS: Record<string, string> = {
@@ -882,19 +882,19 @@ export default function AdminBenchmarks() {
                       className="bg-black/40 border border-white/10 rounded px-2 py-1 text-xs font-mono text-white"
                     >
                       <option value="ALL">All tiers</option>
-                      <option value="CERTIFIED">Certified only</option>
-                      <option value="PROVISIONAL">Provisional only</option>
-                      <option value="FAILED">Failed only</option>
+                      <option value="certified">Certified only</option>
+                      <option value="advisory">Provisional only</option>
+                      <option value="withheld">Failed only</option>
                       <option value="UNRATED">Unrated only</option>
                     </select>
                   </div>
                 </div>
                 <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-                  {(["CERTIFIED", "PROVISIONAL", "FAILED", "UNRATED"] as const).map((t) => {
+                  {(["certified", "advisory", "withheld", "UNRATED"] as const).map((t) => {
                     const count = aggregate.deliveryTierCounts?.[t] ?? 0;
                     const total = aggregate.totalResultsUnfiltered ?? 0;
                     const pct = total > 0 ? Math.round((count / total) * 100) : 0;
-                    const color = t === "CERTIFIED" ? "green" : t === "PROVISIONAL" ? "amber" : t === "FAILED" ? "red" : "cyan";
+                    const color = t === "certified" ? "green" : t === "advisory" ? "amber" : t === "withheld" ? "red" : "cyan";
                     return (
                       <button
                         key={t}

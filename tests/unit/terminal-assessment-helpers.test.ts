@@ -21,7 +21,7 @@ describe("deriveTerminalAssessmentFromSession", () => {
         finalPublicAnswer: longBody,
       },
     });
-    expect(a.delivery_tier).toBe("CERTIFIED");
+    expect(a.delivery_tier).toBe("certified");
     expect(a.usable_answer_exists).toBe(true);
   });
 
@@ -37,7 +37,7 @@ describe("deriveTerminalAssessmentFromSession", () => {
         finalPublicAnswer: longBody,
       },
     });
-    expect(a.delivery_tier).toBe("PROVISIONAL");
+    expect(a.delivery_tier).toBe("advisory");
   });
 
   test("hard-withhold via terminalClass FAILED_PHASE_GATE → FAILED", () => {
@@ -49,7 +49,7 @@ describe("deriveTerminalAssessmentFromSession", () => {
       adaptiveIntelligence: { terminalClass: "FAILED_PHASE_GATE" },
       terminalTruthSnapshot: { finalPublicAnswerSource: "withhold_message" },
     });
-    expect(a.delivery_tier).toBe("FAILED");
+    expect(a.delivery_tier).toBe("withheld");
     expect(a.usable_answer_exists).toBe(false);
   });
 

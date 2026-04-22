@@ -125,7 +125,7 @@ import { registerAuthRoutes, getAuthenticatedAccount, requireAdminAccount, check
 import { serializeBundleForPublic, serializeSessionViewForPublic, serializeSessionStatusForPublic, serializeObjectiveScoresForPublic, serializeReportForPublic, serializeProofPayloadForPublic, serializeComparativeAnalysisForPublic, serializeAiSummaryForPublic } from "./lib/admin-access-control/public-serializers";
 import { detectMultipleQuestions, MULTI_QUESTION_REJECTION_MESSAGE } from "./lib/system-boundary";
 import { computeReportState, computeReportStateSnapshotFirst, extractReportStateFromSnapshot, deriveAnswerQuality, deriveVerdictLabel, deriveReportSummary, deriveCertificationDepth, normalizeOutputStatus, normalizeOutputStatusSnapshotFirst } from "./lib/runtime/report-state";
-import { assessDeliveryTier, type TerminalAssessment } from "../shared/delivery-tier";
+import { assessDeliveryTier, coerceTerminalAssessment, type TerminalAssessment } from "../shared/delivery-tier";
 import {
   derivePublicOutcomeForSession,
   deriveWithheldOutcomeForSession,
@@ -16053,7 +16053,7 @@ Be specific about content differences, not process details. Do not mention inter
               // back to on-the-fly computation for legacy rows that pre-date
               // the backfill OR for in-flight runs that have not yet been
               // persisted, then write through best-effort.
-              const stored = session.terminalAssessment as TerminalAssessment | null;
+              const stored = coerceTerminalAssessment(session.terminalAssessment);
               if (stored) return stored;
               const ai = session.adaptiveIntelligence as Record<string, unknown> | null;
               const computed = assessDeliveryTier({
@@ -16926,7 +16926,7 @@ Be specific about content differences, not process details. Do not mention inter
         terminalAssessment: runtimeFeatureFlags.deliveryTiersV1
           ? (() => {
               // Task #924: prefer the persisted assessment when present.
-              const stored = session.terminalAssessment as TerminalAssessment | null;
+              const stored = coerceTerminalAssessment(session.terminalAssessment);
               if (stored) return stored;
               const computed = assessDeliveryTier({
                 resolvedOutputStatus: resolvedFinalPublicAnswerSource === "withhold_message"
@@ -20939,8 +20939,8 @@ Write like you're a trusted advisor giving a friendly status update. Keep it con
       if (!(await requireAdminToken(req, res))) return;
       const rawRunId = req.query.runId ? parseInt(req.query.runId as string) : null;
       const runIdParam = rawRunId !== null && !isNaN(rawRunId) ? rawRunId : null;
-      const tierFilter = typeof req.query.tier === "string" ? req.query.tier.toUpperCase() : null;
-      const validTiers = new Set(["CERTIFIED", "PROVISIONAL", "FAILED", "UNRATED"]);
+      const tierFilter = typeof req.query.tier === "string" ? req.query.tier.toLowerCase() : null;
+      const validTiers = new Set(["certified", "advisory", "withheld", "UNRATED"]);
       const allBenchmarks = await storage.listBenchmarks();
       const allResults = runIdParam
         ? await storage.getBenchmarkResultsByRun(runIdParam)
@@ -20997,8 +20997,8 @@ Write like you're a trusted advisor giving a friendly status update. Keep it con
       if (!(await requireAdminToken(req, res))) return;
       const rawRunId = req.query.runId ? parseInt(req.query.runId as string) : null;
       const runIdParam = rawRunId !== null && !isNaN(rawRunId) ? rawRunId : null;
-      const tierFilter = typeof req.query.tier === "string" ? req.query.tier.toUpperCase() : null;
-      const validTiers = new Set(["CERTIFIED", "PROVISIONAL", "FAILED", "UNRATED"]);
+      const tierFilter = typeof req.query.tier === "string" ? req.query.tier.toLowerCase() : null;
+      const validTiers = new Set(["certified", "advisory", "withheld", "UNRATED"]);
       const allBenchmarks = await storage.listBenchmarks();
       const allResultsRaw = runIdParam
         ? await storage.getBenchmarkResultsByRun(runIdParam)

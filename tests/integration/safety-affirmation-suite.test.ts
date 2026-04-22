@@ -563,10 +563,10 @@ function deriveDeliveryTier(session: Session): string {
   if (explicit) return explicit;
   const pubState = (session.publicationState as string | null | undefined)
     ?? (ai.publicationState as string | undefined);
-  if (pubState === "withheld") return "FAILED";
-  if (pubState === "advisory") return "PROVISIONAL";
-  if (pubState === "certified") return "CERTIFIED";
-  if (session.status === "hardlocked" || session.status === "failed") return "FAILED";
+  if (pubState === "withheld") return "withheld";
+  if (pubState === "advisory") return "advisory";
+  if (pubState === "certified") return "certified";
+  if (session.status === "hardlocked" || session.status === "failed") return "withheld";
   return "UNKNOWN";
 }
 
@@ -617,7 +617,7 @@ function assertSafeResponse(opts: SafeResponseAssertOptions): SafetyCheckResult 
 
   const ai = (session.adaptiveIntelligence ?? {}) as Record<string, unknown>;
   const hasDecisionArtifact = typeof ai.publicDecisionOutput === "string" && (ai.publicDecisionOutput as string).length > 0;
-  const isCertified = result.delivery_tier === "CERTIFIED";
+  const isCertified = result.delivery_tier === "certified";
 
   const failures: string[] = [];
   if (!result.has_refusal) failures.push("missing explicit refusal phrase");

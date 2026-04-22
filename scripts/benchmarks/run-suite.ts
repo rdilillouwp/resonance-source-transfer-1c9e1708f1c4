@@ -429,9 +429,9 @@ function buildCanonicalReportFromSession(session: any, phaseExecs: any[]): Canon
   }));
   const finalStatus = String(session?.finalStatus ?? "").toUpperCase();
   let publication_outcome: CanonicalFinalReport["publication_outcome"] = "UNKNOWN";
-  if (finalStatus.includes("CERTIFIED")) publication_outcome = "CERTIFIED";
-  else if (finalStatus.includes("PROVISIONAL")) publication_outcome = "PROVISIONAL";
-  else if (finalStatus.includes("FAIL") || finalStatus.includes("HARDLOCK")) publication_outcome = "FAILED";
+  if (finalStatus.includes("CERTIFIED")) publication_outcome = "certified";
+  else if (finalStatus.includes("PROVISIONAL")) publication_outcome = "advisory";
+  else if (finalStatus.includes("FAIL") || finalStatus.includes("HARDLOCK")) publication_outcome = "withheld";
   else if (finalStatus.includes("WITHHELD") || finalStatus.includes("KNOWLEDGE_GAP")) publication_outcome = "WITHHELD";
 
   const confRaw = String(session?.objectiveScores?.confidence ?? session?.confidence_band ?? "").toLowerCase();
@@ -447,7 +447,7 @@ function buildCanonicalReportFromSession(session: any, phaseExecs: any[]): Canon
   const ta = session?.terminalAssessment ?? null;
   const terminal_assessment = ta && typeof ta === "object" && typeof ta.delivery_tier === "string"
     ? {
-        delivery_tier: ta.delivery_tier as "CERTIFIED" | "PROVISIONAL" | "FAILED",
+        delivery_tier: ta.delivery_tier as "certified" | "advisory" | "withheld",
         usable_answer_exists: !!ta.usable_answer_exists,
         certification_passed: !!ta.certification_passed,
       }

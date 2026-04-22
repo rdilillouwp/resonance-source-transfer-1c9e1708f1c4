@@ -44,7 +44,7 @@ const ASSESSMENT_CERTIFIED: TerminalAssessment = {
   answer_critical_failures: [],
   non_answer_critical_failures: [],
   blocking_failures: [],
-  delivery_tier: "CERTIFIED",
+  delivery_tier: "certified",
 };
 const ASSESSMENT_PROVISIONAL: TerminalAssessment = {
   usable_answer_exists: true,
@@ -52,7 +52,7 @@ const ASSESSMENT_PROVISIONAL: TerminalAssessment = {
   answer_critical_failures: [],
   non_answer_critical_failures: ["certification_path_incomplete:provisional_baseline_used"],
   blocking_failures: ["certification_path_incomplete:provisional_baseline_used"],
-  delivery_tier: "PROVISIONAL",
+  delivery_tier: "advisory",
 };
 const ASSESSMENT_FAILED: TerminalAssessment = {
   usable_answer_exists: false,
@@ -60,7 +60,7 @@ const ASSESSMENT_FAILED: TerminalAssessment = {
   answer_critical_failures: ["FAILED_PHASE_GATE"],
   non_answer_critical_failures: [],
   blocking_failures: ["FAILED_PHASE_GATE"],
-  delivery_tier: "FAILED",
+  delivery_tier: "withheld",
 };
 
 interface Fixture {
@@ -175,11 +175,11 @@ describe("cross-surface contract: every surface reads ONE PublicOutcome", () => 
         // Both the seal and PDF map kind → RunState. If anyone diverges
         // we'll catch it because the mapping is asserted here once.
         const runState =
-          outcome.kind === "delivered_certified" ? "CERTIFIED"
-          : outcome.kind === "delivered_advisory" ? "PROVISIONAL"
-          : "FAILED";
+          outcome.kind === "delivered_certified" ? "certified"
+          : outcome.kind === "delivered_advisory" ? "advisory"
+          : "withheld";
         // Assert the mapping is total over the kind taxonomy.
-        expect(["CERTIFIED", "PROVISIONAL", "FAILED"]).toContain(runState);
+        expect(["certified", "advisory", "withheld"]).toContain(runState);
       });
     });
   }
