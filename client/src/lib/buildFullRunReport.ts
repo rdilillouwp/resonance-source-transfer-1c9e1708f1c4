@@ -689,7 +689,7 @@ export function buildTxtFromReport(report: FullRunReport): string {
   }
 
   // ── Delivery Tier (Task #911) ───────────────────────────────────────────────
-  // Canonical three-tier classification: CERTIFIED / PROVISIONAL / FAILED.
+  // Canonical three-tier classification (Task #993): certified / advisory / withheld.
   // Sourced from the same TerminalAssessment that drives the seal and PDF so
   // every export surface displays identical tier + banner copy.
   if (report.terminalAssessment) {
