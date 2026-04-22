@@ -1,0 +1,13 @@
+{
+  "sessionId": 10568,
+  "startedAt": "2026-04-22T06:27:50.514Z",
+  "invite": "PATENT_FULL_VALIDATION",
+  "promptChars": 130,
+  "provider": "openai",
+  "executionMode": "analyze",
+  "runMeta": {
+    "input": "Should I test a new pricing strategy on my website that might temporarily reduce conversions but could increase long-term revenue?",
+    "provider": "openai",
+    "executionMode": "analyze"
+  }
+}

@@ -1,8 +1,14 @@
 {
-  "sessionId": 10564,
-  "status": "completed_with_errors",
-  "output_status": "degraded",
-  "final_status": "degraded",
-  "created_at": "2026-04-22T05:55:27.892Z",
-  "updated_at": "2026-04-22T05:58:29.284Z"
+  "sessionId": 10628,
+  "startedAt": "2026-04-22T15:38:27.738Z",
+  "invite": "PATENT_FULL_VALIDATION",
+  "promptChars": 234,
+  "provider": "openai",
+  "executionMode": "analyze",
+  "purpose": "Post-fix validation for Task #895 (confidence scale normalization). Generic decision-evaluation prompt.",
+  "runMeta": {
+    "sessionId": 10628,
+    "inputContentType": "factual",
+    "routePhaseCount": 10
+  }
 }

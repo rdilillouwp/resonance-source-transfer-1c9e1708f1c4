@@ -1026,3 +1026,9 @@ id = "6emrJP4rDo2kn6S0DKso9"
 uri = "file://attached_assets/stress-suite-real/_bundle/p1-p4-combined.md"
 type = "text"
 title = "P1–P4 combined (single markdown, ~89 KB)"
+
+[[outputs]]
+id = "Vnx11lbMXq-Z5UJwS7G6V"
+uri = "file://attached_assets/stress-suite-real/_bundle/p1-p5-combined-rerun.md"
+type = "text"
+title = "Re-run on Task #989 — Prompts 1–5 combined"

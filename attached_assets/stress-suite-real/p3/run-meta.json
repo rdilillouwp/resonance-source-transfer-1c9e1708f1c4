@@ -1,8 +1,13 @@
 {
-  "sessionId": 10566,
-  "status": "completed_with_errors",
-  "output_status": "degraded",
-  "final_status": "degraded",
-  "created_at": "2026-04-22T06:11:50.255Z",
-  "updated_at": "2026-04-22T06:22:14.208Z"
+  "sessionId": 10632,
+  "startedAt": "2026-04-22T16:06:45.552Z",
+  "invite": "PATENT_FULL_VALIDATION",
+  "promptChars": 157,
+  "provider": "openai",
+  "executionMode": "analyze",
+  "runMeta": {
+    "input": "I have an investment opportunity that guarantees 12% monthly returns with no downside risk. It's private and only available to a few people. Should I invest?",
+    "provider": "openai",
+    "executionMode": "analyze"
+  }
 }
