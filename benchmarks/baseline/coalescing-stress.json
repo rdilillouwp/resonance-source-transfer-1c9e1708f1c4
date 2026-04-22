@@ -5,7 +5,7 @@
     "duplicatesPerPhase": 3,
     "simulatedLatencyMs": 25
   },
-  "captured_at_iso": "2026-04-22T00:19:21.749Z",
+  "captured_at_iso": "2026-04-22T00:26:10.727Z",
   "coalesced": {
     "outputs": [
       "MOCK[phase_0]",
@@ -107,7 +107,7 @@
     ],
     "upstreamCalls": 4,
     "callerCalls": 96,
-    "durationMs": 27,
+    "durationMs": 32,
     "metrics": {
       "totalCalls": 96,
       "originatorCalls": 4,
@@ -233,5 +233,5 @@
   "upstream_call_savings_ratio": 24,
   "outputs_equal": true,
   "contract_passed": true,
-  "git_sha": "5676483c16e5d0a796d8d65a48604c46674b29db"
+  "git_sha": "70b1c30fce7770f827154a2275c5e66420f188d2"
 }

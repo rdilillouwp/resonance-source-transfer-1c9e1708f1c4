@@ -239,6 +239,20 @@
       "when": 1776530800000,
       "tag": "0030_coherence_v1",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1776530900000,
+      "tag": "0031_artifact_document",
+      "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1776531000000,
+      "tag": "0032_falsifiability_records",
+      "breakpoints": true
     }
   ]
 }

@@ -90,8 +90,10 @@ benchmarks, benchmarkRuns, benchmarkResults,
   type ValidationCampaign, type InsertValidationCampaign,
   type ValidationArtifact, type InsertValidationArtifact,
   type ValidationSuiteHash, type InsertValidationSuiteHash,
+  falsifiabilityRecords,
+  type FalsifiabilityRecord, type InsertFalsifiabilityRecord, type FalsifiabilityRecordStatus,
 } from "@shared/schema";
-import { eq, desc, asc, and, or, gte, gt, count, lt, sql, isNotNull, ne, isNull, sum } from "drizzle-orm";
+import { eq, desc, asc, and, or, gte, gt, count, lt, lte, sql, isNotNull, ne, isNull, sum } from "drizzle-orm";
 import { randomBytes, randomUUID, createHash } from "crypto";
 import { isCanonicalCombination, isLegalSessionTransition, NON_TERMINAL_SESSION_STATUSES, type SessionStatus } from "@shared/session-state-machine";
 import { PROTECTED_TERMINAL_STATUSES, NON_TERMINAL_TARGETS } from "./lib/runtime/session-state-guards";
@@ -803,6 +805,32 @@ export interface IStorage {
   recordValidationSuiteHash(data: import("@shared/schema").InsertValidationSuiteHash): Promise<import("@shared/schema").ValidationSuiteHash>;
   getValidationArtifact(campaignId: string, promptId: string): Promise<import("@shared/schema").ValidationArtifact | undefined>;
   listValidationArtifacts(campaignId: string): Promise<import("@shared/schema").ValidationArtifact[]>;
+
+  // Task #966 — Falsifiability tracking & accuracy ledger.
+  createFalsifiabilityRecord(
+    data: import("@shared/schema").InsertFalsifiabilityRecord,
+  ): Promise<import("@shared/schema").FalsifiabilityRecord | undefined>;
+  findPendingFalsifiabilityRecords(
+    now: Date,
+    limit: number,
+    unparseableGraceMs?: number,
+  ): Promise<import("@shared/schema").FalsifiabilityRecord[]>;
+  updateFalsifiabilityRecordStatus(
+    id: number,
+    status: import("@shared/schema").FalsifiabilityRecordStatus,
+    notes: string,
+    evaluatedAt: Date,
+  ): Promise<void>;
+  aggregateFalsifiabilityStats(): Promise<{
+    totalTracked: number;
+    pendingCount: number;
+    heldCount: number;
+    falsifiedCount: number;
+    inconclusiveCount: number;
+  }>;
+  listFalsifiabilityRecordsByRun(
+    runId: number,
+  ): Promise<import("@shared/schema").FalsifiabilityRecord[]>;
 }
 
 export type TransactionDB = Parameters<Parameters<typeof db.transaction>[0]>[0];
@@ -5640,6 +5668,100 @@ export class DatabaseStorage implements IStorage {
     const existing = await this.getValidationSuiteHash(data.suiteId, data.suiteVersion);
     if (existing) return existing;
     throw new Error(`failed to record or fetch suite hash for ${data.suiteId}@${data.suiteVersion}`);
+  }
+
+  // ─── Task #966: Falsifiability records ────────────────────────────────
+  async createFalsifiabilityRecord(
+    data: InsertFalsifiabilityRecord,
+  ): Promise<FalsifiabilityRecord | undefined> {
+    const [row] = await db
+      .insert(falsifiabilityRecords)
+      .values(data)
+      .onConflictDoNothing({ target: [falsifiabilityRecords.runId, falsifiabilityRecords.statementHash] })
+      .returning();
+    return row;
+  }
+
+  async findPendingFalsifiabilityRecords(
+    now: Date,
+    limit: number,
+    unparseableGraceMs: number = 30 * 24 * 60 * 60 * 1000,
+  ): Promise<FalsifiabilityRecord[]> {
+    // Spec: a record is "ready for evaluation" when EITHER
+    //   (a) evaluation_due_at IS NOT NULL AND evaluation_due_at <= now, OR
+    //   (b) evaluation_due_at IS NULL AND created_at <= now - grace_window.
+    // Both conditions are filtered at the SQL layer so the worker never
+    // pulls (and re-pulls) young null-due rows that are not yet eligible —
+    // that earlier behavior would have starved truly-due rows under the
+    // batch limit. Ordering by created_at ASC ensures FIFO drain.
+    const graceCutoff = new Date(now.getTime() - unparseableGraceMs);
+    return db
+      .select()
+      .from(falsifiabilityRecords)
+      .where(and(
+        eq(falsifiabilityRecords.status, "PENDING"),
+        or(
+          and(
+            isNotNull(falsifiabilityRecords.evaluationDueAt),
+            lte(falsifiabilityRecords.evaluationDueAt, now),
+          ),
+          and(
+            isNull(falsifiabilityRecords.evaluationDueAt),
+            lte(falsifiabilityRecords.createdAt, graceCutoff),
+          ),
+        ),
+      ))
+      .orderBy(asc(falsifiabilityRecords.createdAt))
+      .limit(limit);
+  }
+
+  async updateFalsifiabilityRecordStatus(
+    id: number,
+    status: FalsifiabilityRecordStatus,
+    notes: string,
+    evaluatedAt: Date,
+  ): Promise<void> {
+    await db
+      .update(falsifiabilityRecords)
+      .set({ status, evaluationNotes: notes, evaluatedAt })
+      .where(and(
+        eq(falsifiabilityRecords.id, id),
+        eq(falsifiabilityRecords.status, "PENDING"),
+      ));
+  }
+
+  async aggregateFalsifiabilityStats(): Promise<{
+    totalTracked: number;
+    pendingCount: number;
+    heldCount: number;
+    falsifiedCount: number;
+    inconclusiveCount: number;
+  }> {
+    const rows = await db
+      .select({
+        status: falsifiabilityRecords.status,
+        n: count(),
+      })
+      .from(falsifiabilityRecords)
+      .groupBy(falsifiabilityRecords.status);
+    const totals = { totalTracked: 0, pendingCount: 0, heldCount: 0, falsifiedCount: 0, inconclusiveCount: 0 };
+    for (const r of rows) {
+      const n = Number(r.n) || 0;
+      totals.totalTracked += n;
+      if (r.status === "PENDING") totals.pendingCount += n;
+      else if (r.status === "HELD") totals.heldCount += n;
+      else if (r.status === "FALSIFIED") totals.falsifiedCount += n;
+      else if (r.status === "INCONCLUSIVE") totals.inconclusiveCount += n;
+    }
+    return totals;
+  }
+
+  async listFalsifiabilityRecordsByRun(runId: number): Promise<FalsifiabilityRecord[]> {
+    return db
+      .select()
+      .from(falsifiabilityRecords)
+      .where(eq(falsifiabilityRecords.runId, runId))
+      .orderBy(asc(falsifiabilityRecords.createdAt));
   }
 }
 

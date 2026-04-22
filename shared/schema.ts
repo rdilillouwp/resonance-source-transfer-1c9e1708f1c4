@@ -2101,3 +2101,45 @@ export const validationSuiteHashes = pgTable("validation_suite_hashes", {
 export const insertValidationSuiteHashSchema = createInsertSchema(validationSuiteHashes).omit({ id: true, firstSeenAt: true });
 export type ValidationSuiteHash = typeof validationSuiteHashes.$inferSelect;
 export type InsertValidationSuiteHash = z.infer<typeof insertValidationSuiteHashSchema>;
+
+// ─── Task #966: Falsifiability records ────────────────────────────────────
+// Tracks the structured falsifiability statements emitted by an artifact at
+// finalization time. Each row is a testable claim: the system asserted
+// `condition_text` would (or would not) occur within `timeframe_text`, with
+// the named `expected_impact_text`. A background evaluator later resolves
+// each PENDING row to HELD / FALSIFIED / INCONCLUSIVE based on the data
+// already available to the system. Honest by construction: vague,
+// non-observable, or unparseable statements are rejected upstream and never
+// stored. Records may NEVER be fabricated, and INCONCLUSIVE is the default
+// when evidence is insufficient.
+export const falsifiabilityRecords = pgTable("falsifiability_records", {
+  id: serial("id").primaryKey(),
+  runId: integer("run_id").references(() => sessions.id).notNull(),
+  verifyId: text("verify_id"),
+  conditionText: text("condition_text").notNull(),
+  timeframeText: text("timeframe_text").notNull(),
+  expectedImpactText: text("expected_impact_text").notNull(),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  evaluationDueAt: timestamp("evaluation_due_at"),
+  status: text("status").notNull().default("PENDING"),
+  evaluatedAt: timestamp("evaluated_at"),
+  evaluationNotes: text("evaluation_notes"),
+  // Stable hash of the structured falsifiability statement, used to enforce
+  // at-most-one record per (run, statement). Re-runs of the same session
+  // never create duplicates — the unique index below blocks them.
+  statementHash: text("statement_hash").notNull(),
+}, (table) => ({
+  runStatementUnique: uniqueIndex("falsifiability_records_run_statement_unique")
+    .on(table.runId, table.statementHash),
+  statusDueIdx: index("falsifiability_records_status_due_idx")
+    .on(table.status, table.evaluationDueAt),
+}));
+
+export const insertFalsifiabilityRecordSchema = createInsertSchema(falsifiabilityRecords).omit({
+  id: true,
+  createdAt: true,
+  evaluatedAt: true,
+});
+export type FalsifiabilityRecord = typeof falsifiabilityRecords.$inferSelect;
+export type InsertFalsifiabilityRecord = z.infer<typeof insertFalsifiabilityRecordSchema>;
+export type FalsifiabilityRecordStatus = "PENDING" | "HELD" | "FALSIFIED" | "INCONCLUSIVE";

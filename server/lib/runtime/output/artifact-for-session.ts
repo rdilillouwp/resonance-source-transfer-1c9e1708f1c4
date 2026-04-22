@@ -20,6 +20,7 @@
 import { storage } from "../../../storage";
 import { buildArtifact, type RunContext } from "../../artifact-quality/build-artifact";
 import type { ArtifactDocument, PublicationState } from "../../../../shared/artifact-contract";
+import { captureFalsifiabilityForRun } from "../../falsifiability/capture";
 
 function asString(v: unknown): string | null {
   return typeof v === "string" && v.trim().length > 0 ? v.trim() : null;
@@ -150,6 +151,39 @@ export async function buildArtifactDocumentForSession(
     });
   } catch {
     // ignore — the document is still returned to the caller
+  }
+
+  // Task #966 — capture the falsifiability statement for the accuracy ledger.
+  // Best-effort and silent: tracking failures must NEVER block publication.
+  // The artifact's executive verdict carries the structured falsifiability
+  // (condition + timeframe). The synthesis pipeline must also have emitted
+  // an explicit expected-impact via `ai.falsifiabilityExpectedImpact` (or
+  // via the `falsifiabilityCandidate` PublicResponse path with
+  // `.expectedImpact`). When that structured impact is absent, the record
+  // is intentionally NOT tracked — incomplete structured extraction is
+  // rejected, never patched with synthetic content.
+  try {
+    if (f?.condition && f?.timeframe) {
+      const explicitImpact =
+        asString((ai as Record<string, unknown>).falsifiabilityExpectedImpact)
+        ?? asString(((ai as Record<string, unknown>).falsifiabilityCandidate as Record<string, unknown> | undefined)?.expectedImpact);
+      // Honest contract: when structured expectedImpact is absent, we do
+      // NOT track the record. Synthesizing an impact line from the
+      // conclusion would silently add records the synthesizer chose not
+      // to commit to. Per task spec, incomplete structured extraction
+      // must be rejected, not patched.
+      if (explicitImpact) {
+        await captureFalsifiabilityForRun({
+          runId: sessionId,
+          verifyId: asString((session as Record<string, unknown>).verificationId),
+          condition: f.condition,
+          timeframe: f.timeframe,
+          expectedImpact: explicitImpact,
+        });
+      }
+    }
+  } catch {
+    // ignore — publication never blocks on the accuracy ledger
   }
 
   return document;

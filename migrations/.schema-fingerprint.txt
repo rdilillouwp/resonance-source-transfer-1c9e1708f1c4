@@ -631,6 +631,18 @@ col failure_promotion_records.rationale type=text/text null=NO default=
 col failure_promotion_records.source_failure_code type=text/text null=NO default=
 col failure_promotion_records.source_run_id type=integer/int4 null=YES default=
 col failure_promotion_records.structural_signature type=text/text null=NO default=
+col falsifiability_records.condition_text type=text/text null=NO default=
+col falsifiability_records.created_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col falsifiability_records.evaluated_at type=timestamp without time zone/timestamp null=YES default=
+col falsifiability_records.evaluation_due_at type=timestamp without time zone/timestamp null=YES default=
+col falsifiability_records.evaluation_notes type=text/text null=YES default=
+col falsifiability_records.expected_impact_text type=text/text null=NO default=
+col falsifiability_records.id type=integer/int4 null=NO default=nextval('falsifiability_records_id_seq'::regclass)
+col falsifiability_records.run_id type=integer/int4 null=NO default=
+col falsifiability_records.statement_hash type=text/text null=NO default=
+col falsifiability_records.status type=text/text null=NO default='PENDING'::text
+col falsifiability_records.timeframe_text type=text/text null=NO default=
+col falsifiability_records.verify_id type=text/text null=YES default=
 col feedback.comment type=text/text null=YES default=
 col feedback.created_at type=timestamp without time zone/timestamp null=YES default=now()
 col feedback.id type=integer/int4 null=NO default=nextval('feedback_id_seq'::regclass)
@@ -955,6 +967,7 @@ col sessions.adaptive_intelligence type=json/json null=YES default=
 col sessions.advisory_reason type=text/text null=YES default=
 col sessions.analysis_type type=json/json null=YES default=
 col sessions.archetype_prediction type=json/json null=YES default=
+col sessions.artifact_document type=jsonb/jsonb null=YES default=
 col sessions.behavioral_signals type=json/json null=YES default=
 col sessions.clarification_deadline type=timestamp without time zone/timestamp null=YES default=
 col sessions.clarification_question type=text/text null=YES default=
@@ -972,6 +985,9 @@ col sessions.execution_mode type=text/text null=NO default='user'::text
 col sessions.execution_path type=text/text null=YES default=
 col sessions.execution_version type=text/text null=YES default=
 col sessions.failure_reason type=text/text null=YES default=
+col sessions.falsifiability_conclusion_id type=text/text null=YES default=
+col sessions.falsifiability_condition type=text/text null=YES default=
+col sessions.falsifiability_timeframe type=text/text null=YES default=
 col sessions.final_status type=text/text null=YES default=
 col sessions.has_expandable_deep_view type=boolean/bool null=YES default=
 col sessions.has_user_input type=boolean/bool null=NO default=false
@@ -1218,6 +1234,8 @@ con executive_summaries f executive_summaries_session_id_sessions_id_fk: FOREIGN
 con executive_summaries u executive_summaries_session_id_unique: UNIQUE (session_id)
 con failure_promotion_records p failure_promotion_records_pkey: PRIMARY KEY (id)
 con failure_promotion_records u failure_promotion_records_structural_signature_key: UNIQUE (structural_signature)
+con falsifiability_records p falsifiability_records_pkey: PRIMARY KEY (id)
+con falsifiability_records f falsifiability_records_run_id_fkey: FOREIGN KEY (run_id) REFERENCES sessions(id)
 con feedback p feedback_pkey: PRIMARY KEY (id)
 con feedback f feedback_session_id_sessions_id_fk: FOREIGN KEY (session_id) REFERENCES sessions(id)
 con generated_assets p generated_assets_pkey: PRIMARY KEY (id)
@@ -1395,6 +1413,9 @@ idx executive_summaries.executive_summaries_pkey: CREATE UNIQUE INDEX executive_
 idx executive_summaries.executive_summaries_session_id_unique: CREATE UNIQUE INDEX executive_summaries_session_id_unique ON public.executive_summaries USING btree (session_id)
 idx failure_promotion_records.failure_promotion_records_pkey: CREATE UNIQUE INDEX failure_promotion_records_pkey ON public.failure_promotion_records USING btree (id)
 idx failure_promotion_records.failure_promotion_records_structural_signature_key: CREATE UNIQUE INDEX failure_promotion_records_structural_signature_key ON public.failure_promotion_records USING btree (structural_signature)
+idx falsifiability_records.falsifiability_records_pkey: CREATE UNIQUE INDEX falsifiability_records_pkey ON public.falsifiability_records USING btree (id)
+idx falsifiability_records.falsifiability_records_run_statement_unique: CREATE UNIQUE INDEX falsifiability_records_run_statement_unique ON public.falsifiability_records USING btree (run_id, statement_hash)
+idx falsifiability_records.falsifiability_records_status_due_idx: CREATE INDEX falsifiability_records_status_due_idx ON public.falsifiability_records USING btree (status, evaluation_due_at)
 idx feedback.feedback_pkey: CREATE UNIQUE INDEX feedback_pkey ON public.feedback USING btree (id)
 idx generated_assets.generated_assets_pkey: CREATE UNIQUE INDEX generated_assets_pkey ON public.generated_assets USING btree (id)
 idx goal_validation_results.goal_validation_results_pkey: CREATE UNIQUE INDEX goal_validation_results_pkey ON public.goal_validation_results USING btree (id)

@@ -4484,6 +4484,36 @@ export async function registerRoutes(
       },
     });
 
+    // Task #966 — Falsifiability accuracy-ledger evaluator. Resolves PENDING
+    // records whose timeframe has passed (or whose unparseable-timeframe rows
+    // have aged past the grace window). Honest by design: defaults to
+    // INCONCLUSIVE rather than fabricating HELD / FALSIFIED outcomes.
+    // Cadence: daily by default per task spec, env-overridable via
+    // FALSIFIABILITY_EVALUATOR_INTERVAL_MS for tests / faster local loops.
+    // Floor of 60s to avoid accidentally hammering the DB.
+    const falsifiabilityIntervalMs = (() => {
+      const raw = process.env.FALSIFIABILITY_EVALUATOR_INTERVAL_MS;
+      const parsed = raw ? Number(raw) : NaN;
+      if (Number.isFinite(parsed) && parsed >= 60_000) return parsed;
+      return 24 * 60 * 60 * 1000;
+    })();
+    registerWorker({
+      name: "falsifiability-evaluator",
+      intervalMs: falsifiabilityIntervalMs,
+      task: async () => {
+        try {
+          const { runFalsifiabilityEvaluatorTick } = await import("./lib/falsifiability/evaluator");
+          const result = await runFalsifiabilityEvaluatorTick();
+          if (result.errors > 0) {
+            console.warn(`[FALSIFIABILITY-EVALUATOR] tick reported ${result.errors} error(s) over ${result.considered} record(s)`);
+          }
+        } catch (err) {
+          console.error("[FALSIFIABILITY-EVALUATOR] tick threw:",
+            err instanceof Error ? err.message : String(err));
+        }
+      },
+    });
+
     registerWorker({
       name: FINALIZATION_RESCUE_WORKER,
       intervalMs: 60 * 1000,
@@ -4716,6 +4746,40 @@ export async function registerRoutes(
   // answer_critical_failures, non_answer_critical_failures, blocking_failures } }.
   // Computed via the canonical assessDeliveryTier helper so list-view tiers
   // match detail-view tiers exactly. Honors the DELIVERY_TIERS_V1 kill switch.
+  // Task #966 — internal accuracy-ledger snapshot. Honest by design: rates
+  // are reported as null (not 0) when no resolved rows exist so callers
+  // cannot misread "no data" as "0 % held". Always returns the raw counts
+  // alongside the rates so admins can judge whether the sample size is
+  // meaningful before drawing any conclusion.
+  app.get("/api/admin/falsifiability/ledger", async (req, res) => {
+    if (!(await requireAdminToken(req, res))) return;
+    try {
+      const { getAccuracyLedgerSnapshot } = await import("./lib/falsifiability/aggregation");
+      const snapshot = await getAccuracyLedgerSnapshot();
+      res.json(snapshot);
+    } catch (err: any) {
+      logApiError(req, err);
+      res.status(500).json({ message: "Internal server error." });
+    }
+  });
+
+  // Task #966 — per-run record listing for an individual session.
+  app.get("/api/admin/falsifiability/run/:runId", async (req, res) => {
+    if (!(await requireAdminToken(req, res))) return;
+    try {
+      const runId = Number(req.params.runId);
+      if (!Number.isFinite(runId) || runId <= 0) {
+        res.status(400).json({ message: "invalid runId" });
+        return;
+      }
+      const records = await storage.listFalsifiabilityRecordsByRun(runId);
+      res.json({ runId, records });
+    } catch (err: any) {
+      logApiError(req, err);
+      res.status(500).json({ message: "Internal server error." });
+    }
+  });
+
   app.get("/api/admin/sessions/delivery-tiers", async (req, res) => {
     if (!(await requireAdminToken(req, res))) return;
     try {
