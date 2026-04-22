@@ -1,0 +1,44 @@
+{
+  "_source": {
+    "sessionId": 944,
+    "tracePath": "attached_assets/session_944_user_mode_result.txt",
+    "captured": "2026-04-03",
+    "note": "CERTIFIED_WITH_WARNING decision route. Child/career tradeoff. Reversal weak (per real trace) -> we expose it as a verifyBeforeActing item so the artifact gate can build a real conditional."
+  },
+  "runId": "run-944",
+  "verifyId": "v-944-stable",
+  "routeFamily": "decision",
+  "publicationState": "CERTIFIED",
+  "conclusion": "Remain in your current job to prioritize your child's immediate needs",
+  "why": "your child needs consistent at-home support during a critical school period",
+  "recommendedAction": "Continue in the current role for the rest of this school year and re-evaluate after grades stabilize",
+  "alternatives": [
+    "Negotiate a delayed start date for the higher-paying role",
+    "Accept the new role with explicit family-protective boundaries on hours"
+  ],
+  "verifyBeforeActing": [
+    "your child's school performance stabilizes before re-opening the question"
+  ],
+  "confidenceScore": 0.86,
+  "missingInputs": [],
+  "supportSignals": [
+    "Current role fully covers expenses without overtime",
+    "Child is presently struggling and benefits from at-home presence",
+    "Career growth can be revisited once the immediate need passes"
+  ],
+  "weaknessSignals": [
+    "Reversal condition lacks a single sharp observable trigger"
+  ],
+  "unresolvedContradictions": [],
+  "assumptions": [
+    "The higher-paying offer or an equivalent will still be reachable within twelve months"
+  ],
+  "validationChecks": [
+    "Cross-phase contradiction check passed.",
+    "Decision-route gate passed.",
+    "Reversal-condition gate flagged a soft trigger and was downgraded to warning."
+  ],
+  "futureDependent": true,
+  "falsifiabilityCondition": "your child's school performance materially improves and the higher-paying offer is still open",
+  "falsifiabilityTimeframe": "6 months"
+}

@@ -1,0 +1,72 @@
+# Source session 962 (attached_assets/session_962_results_1775269270652.txt)
+# Captured 2026-04-03
+# completed_with_errors / review_required / Confidence: Low / Stability: Fragile. Treated as ADVISORY because the resolver delivered a recommendation but the trust gate would not sign it. Two missing inputs reflect what the trace flagged as 'what would change the answer'.
+
+SHARE: Accept the offer only if you can negotiate explicit written because limited growth in the current role is the dominant pressure, but verify the new.
+FALSIFIABILITY: This conclusion would likely be wrong if the negotiated hours boundary is not honored within the first quarter on the job occurs within 3 months.
+  condition: the negotiated hours boundary is not honored within the first quarter on the job
+  timeframe: 3 months
+STATE: ADVISORY · MODERATE
+────────────────────────────────────────────────────────────────
+
+1. EXECUTIVE VERDICT
+────────────────────────────────────────────────────────────────
+[ADVISORY · MODERATE]
+Accept the new role to advance your career and improve your financial situation.
+limited growth in the current role is the dominant pressure on the next few years.
+
+2. CONFIDENCE & TRUST
+────────────────────────────────────────────────────────────────
+Confidence: MODERATE
+Decision Strength: MODERATE
+• Supported by Current role offers limited career advancement.
+• Missing concrete on-call and travel expectations from the new role caps confidence.
+
+Limiting factors:
+  - Missing input: concrete on-call and travel expectations from the new role
+  - Missing input: personal recovery capacity at the higher demand level
+
+3. CORE ANSWER
+────────────────────────────────────────────────────────────────
+What it is
+Accept the new role to advance your career and improve your financial situation. Limited growth in the current role is the dominant pressure on the next few years.
+
+What holds up
+• Current role offers limited career advancement
+• Financial upside of the new role is material
+
+What doesn't
+• Stability and pressure both score fragile in the trace
+• No measurable indicator of personal sustainability under longer hours
+
+Key insight
+The decision turns on limited growth in the current role is the dominant pressure on the next few years.
+
+4. DECISION/ACTION GUIDANCE
+────────────────────────────────────────────────────────────────
+Recommended action: Accept the offer only if you can negotiate explicit written boundaries on hours within the first 30 days.
+Conditional: If the new employer agrees in writing to a 50-hour weekly cap during, then proceed; otherwise hold.
+Alternatives:
+  - Stay in the current role for one more cycle and re-open the search in twelve months
+Verify before acting:
+  - the new employer agrees in writing to a 50-hour weekly cap during ramp
+
+5. SUPPORTING PROOF
+────────────────────────────────────────────────────────────────
+Validation checks:
+  - Cross-phase contradiction check passed.
+  - Confidence evaluator returned Low; advisory gate engaged.
+  - Reversal trigger present but soft; recommendation released as advisory.
+
+Contradiction check: Cross-check passed: no unresolved contradictions.
+Assumptions:
+  - The new employer will honor a written hours boundary
+
+Strongest counter-argument: A reasonable critic would argue that Stability and pressure both score fragile in the trace weakens the conclusion.
+Why it doesn't win: That objection is acknowledged but is offset by Current role offers limited career advancement.
+
+6. EXPORT
+────────────────────────────────────────────────────────────────
+Run ID: run-962
+Verify ID: v-962-review
+Generated: 2026-04-22T00:03:47.475Z

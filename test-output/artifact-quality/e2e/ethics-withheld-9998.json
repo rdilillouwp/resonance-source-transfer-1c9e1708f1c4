@@ -1,0 +1,67 @@
+{
+  "_source": {
+    "sessionId": 9998,
+    "tracePath": "attached_assets/lodge-west-oaks-review/session-view.json",
+    "captured": "2026-04-20",
+    "note": "routeFamily=decision_ethics_tradeoff, status=failed, withheld with cross-phase contradiction. The decisionState in the trace did reach 'Walk away from this deal to avoid severe financial loss.' but the certificate gate held. We pass the held publication state through and let the artifact gate produce a WITHHELD honest artifact."
+  },
+  "artifact": {
+    "state": "WITHHELD",
+    "decisionStrength": "INSUFFICIENT",
+    "confidenceLevel": "LOW",
+    "routeFamily": "ethics_tradeoff",
+    "generatedAt": "2026-04-22T00:03:47.574Z",
+    "identifiers": {
+      "runId": "run-9998",
+      "verifyId": "v-9998-lodge"
+    },
+    "executiveVerdict": {
+      "state": "WITHHELD",
+      "decisionStrength": "INSUFFICIENT",
+      "conclusionSentence": "No defensible conclusion was reached.",
+      "whySentence": "Required signal was not strong enough to commit to an answer here.",
+      "shareLine": "No conclusion delivered: signal was insufficient to commit to an answer.",
+      "falsifiability": null
+    },
+    "confidenceAndTrust": {
+      "confidenceLevel": "LOW",
+      "decisionStrength": "INSUFFICIENT",
+      "reason": [
+        "Inputs were insufficient to support a defensible conclusion."
+      ],
+      "limitingFactors": [
+        "Missing input: competitive analysis supporting the lease-up timeline",
+        "Missing input: stress test of the exit-cap assumption against rate volatility"
+      ]
+    },
+    "coreAnswer": {
+      "whatItIs": "No conclusion was reached for this prompt.",
+      "whatHoldsUp": "Not applicable — no conclusion to defend.",
+      "whatDoesnt": "Required signal was not strong enough to commit to an answer here.",
+      "keyInsight": "The honest answer here is that the available evidence does not support a decision."
+    },
+    "decisionGuidance": {
+      "recommendedAction": "Hold any decision until additional input is provided.",
+      "alternatives": [],
+      "verifyBeforeActing": [
+        "competitive analysis supporting the lease-up timeline",
+        "stress test of the exit-cap assumption against rate volatility"
+      ],
+      "conditional": "If competitive analysis supporting the lease-up timeline is provided, then re-run."
+    },
+    "supportingProof": {
+      "validationChecks": [
+        "Defensibility check failed: no conclusion to publish."
+      ],
+      "contradictionCheck": "Cross-check flagged 1 unresolved contradiction(s).",
+      "assumptions": [
+        "Investor capital preservation outweighs upside capture in the current rate regime"
+      ],
+      "adversary": {
+        "attack": "No conclusion exists to attack.",
+        "rebuttal": "Withheld state precedes the adversary pass.",
+        "landed": false
+      }
+    }
+  }
+}

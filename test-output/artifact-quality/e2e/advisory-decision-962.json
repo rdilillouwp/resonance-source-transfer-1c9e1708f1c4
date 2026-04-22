@@ -1,0 +1,76 @@
+{
+  "_source": {
+    "sessionId": 962,
+    "tracePath": "attached_assets/session_962_results_1775269270652.txt",
+    "captured": "2026-04-03",
+    "note": "completed_with_errors / review_required / Confidence: Low / Stability: Fragile. Treated as ADVISORY because the resolver delivered a recommendation but the trust gate would not sign it. Two missing inputs reflect what the trace flagged as 'what would change the answer'."
+  },
+  "artifact": {
+    "state": "ADVISORY",
+    "decisionStrength": "MODERATE",
+    "confidenceLevel": "MODERATE",
+    "routeFamily": "decision",
+    "generatedAt": "2026-04-22T00:03:47.475Z",
+    "identifiers": {
+      "runId": "run-962",
+      "verifyId": "v-962-review"
+    },
+    "executiveVerdict": {
+      "state": "ADVISORY",
+      "decisionStrength": "MODERATE",
+      "conclusionSentence": "Accept the new role to advance your career and improve your financial situation.",
+      "whySentence": "limited growth in the current role is the dominant pressure on the next few years.",
+      "shareLine": "Accept the offer only if you can negotiate explicit written because limited growth in the current role is the dominant pressure, but verify the new.",
+      "falsifiability": {
+        "condition": "the negotiated hours boundary is not honored within the first quarter on the job",
+        "timeframe": "3 months",
+        "conclusionId": "run-962#conclusion",
+        "rendered": "This conclusion would likely be wrong if the negotiated hours boundary is not honored within the first quarter on the job occurs within 3 months."
+      }
+    },
+    "confidenceAndTrust": {
+      "confidenceLevel": "MODERATE",
+      "decisionStrength": "MODERATE",
+      "reason": [
+        "Supported by Current role offers limited career advancement.",
+        "Missing concrete on-call and travel expectations from the new role caps confidence."
+      ],
+      "limitingFactors": [
+        "Missing input: concrete on-call and travel expectations from the new role",
+        "Missing input: personal recovery capacity at the higher demand level"
+      ]
+    },
+    "coreAnswer": {
+      "whatItIs": "Accept the new role to advance your career and improve your financial situation. Limited growth in the current role is the dominant pressure on the next few years.",
+      "whatHoldsUp": "• Current role offers limited career advancement\n• Financial upside of the new role is material",
+      "whatDoesnt": "• Stability and pressure both score fragile in the trace\n• No measurable indicator of personal sustainability under longer hours",
+      "keyInsight": "The decision turns on limited growth in the current role is the dominant pressure on the next few years."
+    },
+    "decisionGuidance": {
+      "recommendedAction": "Accept the offer only if you can negotiate explicit written boundaries on hours within the first 30 days.",
+      "alternatives": [
+        "Stay in the current role for one more cycle and re-open the search in twelve months"
+      ],
+      "verifyBeforeActing": [
+        "the new employer agrees in writing to a 50-hour weekly cap during ramp"
+      ],
+      "conditional": "If the new employer agrees in writing to a 50-hour weekly cap during, then proceed; otherwise hold."
+    },
+    "supportingProof": {
+      "validationChecks": [
+        "Cross-phase contradiction check passed.",
+        "Confidence evaluator returned Low; advisory gate engaged.",
+        "Reversal trigger present but soft; recommendation released as advisory."
+      ],
+      "contradictionCheck": "Cross-check passed: no unresolved contradictions.",
+      "assumptions": [
+        "The new employer will honor a written hours boundary"
+      ],
+      "adversary": {
+        "attack": "A reasonable critic would argue that Stability and pressure both score fragile in the trace weakens the conclusion.",
+        "rebuttal": "That objection is acknowledged but is offset by Current role offers limited career advancement.",
+        "landed": false
+      }
+    }
+  }
+}

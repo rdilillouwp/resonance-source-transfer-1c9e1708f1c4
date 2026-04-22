@@ -1,0 +1,63 @@
+# Source session 10427 (attached_assets/lodge-rerun-854-validation/session-view.json)
+# Captured 2026-04-21
+# publication_state=withheld, publication_reason_code=WITHHELD_CROSS_PHASE_CONTRADICTION, r6_outcome_reason='Cross-phase blockers present beyond field projection: R6.' The fields decision/primary_risk/why/reversal_condition/next_action/confidence were all flagged missing — captured here as missingInputs.
+
+SHARE: No conclusion delivered: signal was insufficient to commit to an answer.
+STATE: WITHHELD · INSUFFICIENT
+────────────────────────────────────────────────────────────────
+
+1. EXECUTIVE VERDICT
+────────────────────────────────────────────────────────────────
+[WITHHELD · INSUFFICIENT]
+No defensible conclusion was reached.
+Required signal was not strong enough to commit to an answer here.
+
+2. CONFIDENCE & TRUST
+────────────────────────────────────────────────────────────────
+Confidence: LOW
+Decision Strength: INSUFFICIENT
+• Inputs were insufficient to support a defensible conclusion.
+
+Limiting factors:
+  - Missing input: decision
+  - Missing input: primary_risk
+  - Missing input: why
+
+3. CORE ANSWER
+────────────────────────────────────────────────────────────────
+What it is
+No conclusion was reached for this prompt.
+
+What holds up
+Not applicable — no conclusion to defend.
+
+What doesn't
+Required signal was not strong enough to commit to an answer here.
+
+Key insight
+The honest answer here is that the available evidence does not support a decision.
+
+4. DECISION/ACTION GUIDANCE
+────────────────────────────────────────────────────────────────
+Recommended action: Hold any decision until additional input is provided.
+Conditional: If decision is provided, then re-run.
+Verify before acting:
+  - decision
+  - primary_risk
+  - why
+
+5. SUPPORTING PROOF
+────────────────────────────────────────────────────────────────
+Validation checks:
+  - Defensibility check failed: no conclusion to publish.
+
+Contradiction check: Cross-check flagged 1 unresolved contradiction(s).
+
+Strongest counter-argument: No conclusion exists to attack.
+Why it doesn't win: Withheld state precedes the adversary pass.
+
+6. EXPORT
+────────────────────────────────────────────────────────────────
+Run ID: run-10427
+Verify ID: v-10427-withheld
+Generated: 2026-04-22T00:03:47.630Z

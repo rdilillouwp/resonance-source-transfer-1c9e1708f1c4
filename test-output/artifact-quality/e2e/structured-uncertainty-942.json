@@ -1,0 +1,76 @@
+{
+  "_source": {
+    "sessionId": 942,
+    "tracePath": "attached_assets/session_942_user_mode_result.txt",
+    "captured": "2026-04-03",
+    "note": "Composite knowledge confidence 44/100. Three certification blockers: evidence completeness insufficient, high contradiction pressure, highly fragile inference stability. Inevitability gate fired on a survival-vs-growth tradeoff. Routed here as structured_uncertainty + ADVISORY because the engine reached a decision but trust was degraded High -> Low."
+  },
+  "artifact": {
+    "state": "ADVISORY",
+    "decisionStrength": "WEAK",
+    "confidenceLevel": "LOW",
+    "routeFamily": "structured_uncertainty",
+    "generatedAt": "2026-04-22T00:03:47.603Z",
+    "identifiers": {
+      "runId": "run-942",
+      "verifyId": "v-942-uncertainty"
+    },
+    "executiveVerdict": {
+      "state": "ADVISORY",
+      "decisionStrength": "WEAK",
+      "conclusionSentence": "Prioritize efficiency and profitability to extend the company's runway.",
+      "whySentence": "limited runway and rising competition make survival the dominant constraint.",
+      "shareLine": "Hold growth spending flat for one quarter and concentrate cash because limited runway and rising competition make survival the dominant constraint, but verify monthly cash.",
+      "falsifiability": {
+        "condition": "monthly cash burn rises rather than falls after the spending freeze",
+        "timeframe": "60 days",
+        "conclusionId": "run-942#conclusion",
+        "rendered": "This conclusion would likely be wrong if monthly cash burn rises rather than falls after the spending freeze occurs within 60 days."
+      }
+    },
+    "confidenceAndTrust": {
+      "confidenceLevel": "LOW",
+      "decisionStrength": "WEAK",
+      "reason": [
+        "Supported by Inevitability gate identified survival as the dominant constraint.",
+        "Missing validated competitive response timeline caps confidence."
+      ],
+      "limitingFactors": [
+        "Missing input: validated competitive response timeline",
+        "Missing input: confirmed runway figure under the proposed plan"
+      ]
+    },
+    "coreAnswer": {
+      "whatItIs": "Prioritize efficiency and profitability to extend the company's runway. Limited runway and rising competition make survival the dominant constraint.",
+      "whatHoldsUp": "• Inevitability gate identified survival as the dominant constraint\n• All six phases reached completion with semantic coherence above eight",
+      "whatDoesnt": "• Inference stability scored highly fragile\n• Contradiction pressure scored high\n• Evidence completeness scored insufficient",
+      "keyInsight": "The decision turns on limited runway and rising competition make survival the dominant constraint."
+    },
+    "decisionGuidance": {
+      "recommendedAction": "Hold growth spending flat for one quarter and concentrate cash on the highest-margin segment.",
+      "alternatives": [
+        "Pursue aggressive growth only if a non-dilutive bridge of at least six months can be secured"
+      ],
+      "verifyBeforeActing": [
+        "monthly cash burn is reduced below the current quarter's revenue"
+      ],
+      "conditional": "If monthly cash burn is reduced below the current quarter's revenue, then proceed; otherwise hold."
+    },
+    "supportingProof": {
+      "validationChecks": [
+        "Inevitability gate fired with no ambiguity on dominant signal.",
+        "Cognitive trust degraded High to Low; advisory gate engaged.",
+        "Composite knowledge confidence returned 44 of 100."
+      ],
+      "contradictionCheck": "Cross-check passed: no unresolved contradictions.",
+      "assumptions": [
+        "Margin in the highest-margin segment will hold while growth is paused"
+      ],
+      "adversary": {
+        "attack": "A reasonable critic would argue that Inference stability scored highly fragile weakens the conclusion.",
+        "rebuttal": "That objection is acknowledged but is offset by Inevitability gate identified survival as the dominant cons….",
+        "landed": false
+      }
+    }
+  }
+}

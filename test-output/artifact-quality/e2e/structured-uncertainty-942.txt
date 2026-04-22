@@ -1,0 +1,73 @@
+# Source session 942 (attached_assets/session_942_user_mode_result.txt)
+# Captured 2026-04-03
+# Composite knowledge confidence 44/100. Three certification blockers: evidence completeness insufficient, high contradiction pressure, highly fragile inference stability. Inevitability gate fired on a survival-vs-growth tradeoff. Routed here as structured_uncertainty + ADVISORY because the engine reached a decision but trust was degraded High -> Low.
+
+SHARE: Hold growth spending flat for one quarter and concentrate cash because limited runway and rising competition make survival the dominant constraint, but verify monthly cash.
+FALSIFIABILITY: This conclusion would likely be wrong if monthly cash burn rises rather than falls after the spending freeze occurs within 60 days.
+  condition: monthly cash burn rises rather than falls after the spending freeze
+  timeframe: 60 days
+STATE: ADVISORY · WEAK
+────────────────────────────────────────────────────────────────
+
+1. EXECUTIVE VERDICT
+────────────────────────────────────────────────────────────────
+[ADVISORY · WEAK]
+Prioritize efficiency and profitability to extend the company's runway.
+limited runway and rising competition make survival the dominant constraint.
+
+2. CONFIDENCE & TRUST
+────────────────────────────────────────────────────────────────
+Confidence: LOW
+Decision Strength: WEAK
+• Supported by Inevitability gate identified survival as the dominant constraint.
+• Missing validated competitive response timeline caps confidence.
+
+Limiting factors:
+  - Missing input: validated competitive response timeline
+  - Missing input: confirmed runway figure under the proposed plan
+
+3. CORE ANSWER
+────────────────────────────────────────────────────────────────
+What it is
+Prioritize efficiency and profitability to extend the company's runway. Limited runway and rising competition make survival the dominant constraint.
+
+What holds up
+• Inevitability gate identified survival as the dominant constraint
+• All six phases reached completion with semantic coherence above eight
+
+What doesn't
+• Inference stability scored highly fragile
+• Contradiction pressure scored high
+• Evidence completeness scored insufficient
+
+Key insight
+The decision turns on limited runway and rising competition make survival the dominant constraint.
+
+4. DECISION/ACTION GUIDANCE
+────────────────────────────────────────────────────────────────
+Recommended action: Hold growth spending flat for one quarter and concentrate cash on the highest-margin segment.
+Conditional: If monthly cash burn is reduced below the current quarter's revenue, then proceed; otherwise hold.
+Alternatives:
+  - Pursue aggressive growth only if a non-dilutive bridge of at least six months can be secured
+Verify before acting:
+  - monthly cash burn is reduced below the current quarter's revenue
+
+5. SUPPORTING PROOF
+────────────────────────────────────────────────────────────────
+Validation checks:
+  - Inevitability gate fired with no ambiguity on dominant signal.
+  - Cognitive trust degraded High to Low; advisory gate engaged.
+  - Composite knowledge confidence returned 44 of 100.
+
+Contradiction check: Cross-check passed: no unresolved contradictions.
+Assumptions:
+  - Margin in the highest-margin segment will hold while growth is paused
+
+Strongest counter-argument: A reasonable critic would argue that Inference stability scored highly fragile weakens the conclusion.
+Why it doesn't win: That objection is acknowledged but is offset by Inevitability gate identified survival as the dominant cons….
+
+6. EXPORT
+────────────────────────────────────────────────────────────────
+Run ID: run-942
+Verify ID: v-942-uncertainty
+Generated: 2026-04-22T00:03:47.603Z
