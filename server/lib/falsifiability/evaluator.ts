@@ -21,6 +21,7 @@
 
 import { storage } from "../../storage";
 import type { FalsifiabilityRecord, FalsifiabilityRecordStatus } from "@shared/schema";
+import { recordResolvedRunForCalibration } from "../runtime/calibration/profile-updater";
 
 export interface EvaluatorTickDeps {
   /** Configurable grace window for unparseable-timeframe rows. Default 30 days. */
@@ -112,6 +113,10 @@ export async function runFalsifiabilityEvaluatorTick(
       if (outcome.status === "HELD") out.resolvedHeld += 1;
       else if (outcome.status === "FALSIFIED") out.resolvedFalsified += 1;
       else if (outcome.status === "INCONCLUSIVE") out.resolvedInconclusive += 1;
+      // Task #967: feed the resolved outcome into the calibration profile.
+      // Best-effort; failures inside the updater are logged & swallowed so
+      // they cannot block the evaluator's own progress.
+      await recordResolvedRunForCalibration(record, outcome.status);
     } catch (err) {
       out.errors += 1;
       console.error(`[FALSIFIABILITY-EVALUATOR] update failed for record ${record.id}:`,

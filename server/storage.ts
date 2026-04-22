@@ -91,6 +91,8 @@ benchmarks, benchmarkRuns, benchmarkResults,
   type ValidationArtifact, type InsertValidationArtifact,
   type ValidationSuiteHash, type InsertValidationSuiteHash,
   falsifiabilityRecords,
+  decisionCalibrationProfiles,
+  decisionCalibrationProcessedResolutions,
   type FalsifiabilityRecord, type InsertFalsifiabilityRecord, type FalsifiabilityRecordStatus,
 } from "@shared/schema";
 import { eq, desc, asc, and, or, gte, gt, count, lt, lte, sql, isNotNull, ne, isNull, sum } from "drizzle-orm";
@@ -831,6 +833,33 @@ export interface IStorage {
   listFalsifiabilityRecordsByRun(
     runId: number,
   ): Promise<import("@shared/schema").FalsifiabilityRecord[]>;
+
+  // Task #967 — Adaptive Decision Calibration profiles.
+  getDecisionCalibrationProfile(
+    contextKey: string,
+  ): Promise<import("@shared/schema").DecisionCalibrationProfile | undefined>;
+  /** Returns true when the profile for `contextKey` has at least
+   *  `minSamples` resolved runs — the contract's "enough data" gate
+   *  from Task #967. Returns false when the profile is missing or
+   *  below the threshold. */
+  hasSufficientCalibrationData(
+    contextKey: string,
+    minSamples: number,
+  ): Promise<boolean>;
+  /**
+   * Atomic, idempotent profile update for a single resolved falsifiability
+   * record. Returns false when the record was already processed (no-op).
+   * Returns true when this call folded the record into the profile.
+   * Wraps the ledger insert + the profile upsert in a single transaction.
+   */
+  applyResolvedFalsifiabilityToCalibration(
+    falsifiabilityRecordId: number,
+    contextKey: string,
+    resolvedStatus: import("@shared/schema").FalsifiabilityRecordStatus,
+    computeNext: (
+      prior: import("@shared/schema").DecisionCalibrationProfile | undefined,
+    ) => import("@shared/schema").InsertDecisionCalibrationProfile,
+  ): Promise<{ applied: boolean; profile?: import("@shared/schema").DecisionCalibrationProfile }>;
 }
 
 export type TransactionDB = Parameters<Parameters<typeof db.transaction>[0]>[0];
@@ -5762,6 +5791,92 @@ export class DatabaseStorage implements IStorage {
       .from(falsifiabilityRecords)
       .where(eq(falsifiabilityRecords.runId, runId))
       .orderBy(asc(falsifiabilityRecords.createdAt));
+  }
+
+  // ── Task #967: Adaptive Decision Calibration ────────────────────────────
+  async getDecisionCalibrationProfile(contextKey: string) {
+    const rows = await db
+      .select()
+      .from(decisionCalibrationProfiles)
+      .where(eq(decisionCalibrationProfiles.contextKey, contextKey))
+      .limit(1);
+    return rows[0];
+  }
+
+  async hasSufficientCalibrationData(contextKey: string, minSamples: number) {
+    const rows = await db
+      .select({ resolvedRuns: decisionCalibrationProfiles.resolvedRuns })
+      .from(decisionCalibrationProfiles)
+      .where(eq(decisionCalibrationProfiles.contextKey, contextKey))
+      .limit(1);
+    return (rows[0]?.resolvedRuns ?? 0) >= minSamples;
+  }
+
+  /**
+   * Atomic, idempotent profile update. The ledger insert
+   * (UNIQUE(falsifiability_record_id) + ON CONFLICT DO NOTHING) is the
+   * gate: only the first writer for a given record id ever proceeds to
+   * the profile upsert. All work happens inside a single transaction so
+   * concurrent evaluator ticks cannot double-count or lose increments.
+   */
+  async applyResolvedFalsifiabilityToCalibration(
+    falsifiabilityRecordId: number,
+    contextKey: string,
+    resolvedStatus: FalsifiabilityRecordStatus,
+    computeNext: (
+      prior: import("@shared/schema").DecisionCalibrationProfile | undefined,
+    ) => import("@shared/schema").InsertDecisionCalibrationProfile,
+  ) {
+    return db.transaction(async (tx) => {
+      // Gate: try to claim this record id. If somebody else already claimed
+      // it (concurrent evaluator), the insert returns no rows and we bail.
+      const claim = await tx
+        .insert(decisionCalibrationProcessedResolutions)
+        .values({
+          falsifiabilityRecordId,
+          contextKey,
+          resolvedStatus,
+        })
+        .onConflictDoNothing({
+          target: decisionCalibrationProcessedResolutions.falsifiabilityRecordId,
+        })
+        .returning();
+      if (claim.length === 0) {
+        return { applied: false as const };
+      }
+      // Read inside the same transaction so the increment is consistent.
+      const priorRows = await tx
+        .select()
+        .from(decisionCalibrationProfiles)
+        .where(eq(decisionCalibrationProfiles.contextKey, contextKey))
+        .limit(1);
+      const prior = priorRows[0];
+      const data = computeNext(prior);
+      const upserted = await tx
+        .insert(decisionCalibrationProfiles)
+        .values({ ...data, updatedAt: new Date() })
+        .onConflictDoUpdate({
+          target: decisionCalibrationProfiles.contextKey,
+          set: {
+            totalRuns: data.totalRuns,
+            resolvedRuns: data.resolvedRuns,
+            heldCount: data.heldCount,
+            falsifiedCount: data.falsifiedCount,
+            inconclusiveCount: data.inconclusiveCount,
+            disagreementCount: data.disagreementCount,
+            heldRate: data.heldRate,
+            falsifiedRate: data.falsifiedRate,
+            disagreementRate: data.disagreementRate,
+            avgVerifiedRatio: data.avgVerifiedRatio,
+            avgAssumptionsRatio: data.avgAssumptionsRatio,
+            avgInferredRatio: data.avgInferredRatio,
+            avgReversibilityClass: data.avgReversibilityClass,
+            updatedAt: new Date(),
+          },
+        })
+        .returning();
+      return { applied: true as const, profile: upserted[0] };
+    });
   }
 }
 

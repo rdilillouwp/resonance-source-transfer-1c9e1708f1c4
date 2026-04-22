@@ -386,6 +386,27 @@ col cross_run_patterns.pattern_signature type=text/text null=NO default=
 col cross_run_patterns.pattern_type type=text/text null=NO default=
 col cross_run_patterns.suggested_canon_name type=text/text null=YES default=
 col cross_run_patterns.updated_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col decision_calibration_processed_resolutions.context_key type=text/text null=NO default=
+col decision_calibration_processed_resolutions.falsifiability_record_id type=integer/int4 null=NO default=
+col decision_calibration_processed_resolutions.id type=integer/int4 null=NO default=nextval('decision_calibration_processed_resolutions_id_seq'::regclass)
+col decision_calibration_processed_resolutions.processed_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col decision_calibration_processed_resolutions.resolved_status type=text/text null=NO default=
+col decision_calibration_profiles.avg_assumptions_ratio type=real/float4 null=NO default=0
+col decision_calibration_profiles.avg_inferred_ratio type=real/float4 null=NO default=0
+col decision_calibration_profiles.avg_reversibility_class type=text/text null=YES default=
+col decision_calibration_profiles.avg_verified_ratio type=real/float4 null=NO default=0
+col decision_calibration_profiles.context_key type=text/text null=NO default=
+col decision_calibration_profiles.disagreement_count type=integer/int4 null=NO default=0
+col decision_calibration_profiles.disagreement_rate type=real/float4 null=NO default=0
+col decision_calibration_profiles.falsified_count type=integer/int4 null=NO default=0
+col decision_calibration_profiles.falsified_rate type=real/float4 null=NO default=0
+col decision_calibration_profiles.held_count type=integer/int4 null=NO default=0
+col decision_calibration_profiles.held_rate type=real/float4 null=NO default=0
+col decision_calibration_profiles.id type=integer/int4 null=NO default=nextval('decision_calibration_profiles_id_seq'::regclass)
+col decision_calibration_profiles.inconclusive_count type=integer/int4 null=NO default=0
+col decision_calibration_profiles.resolved_runs type=integer/int4 null=NO default=0
+col decision_calibration_profiles.total_runs type=integer/int4 null=NO default=0
+col decision_calibration_profiles.updated_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
 col decision_certificates.certificate_hash type=text/text null=NO default=
 col decision_certificates.constraint_selection_snapshot type=json/json null=NO default=
 col decision_certificates.generated_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
@@ -1188,6 +1209,10 @@ con cross_run_patterns f cross_run_patterns_first_seen_run_id_sessions_id_fk: FO
 con cross_run_patterns f cross_run_patterns_latest_seen_run_id_sessions_id_fk: FOREIGN KEY (latest_seen_run_id) REFERENCES sessions(id)
 con cross_run_patterns u cross_run_patterns_pattern_signature_unique: UNIQUE (pattern_signature)
 con cross_run_patterns p cross_run_patterns_pkey: PRIMARY KEY (id)
+con decision_calibration_processed_resolutions u decision_calibration_processed_res_falsifiability_record_id_key: UNIQUE (falsifiability_record_id)
+con decision_calibration_processed_resolutions p decision_calibration_processed_resolutions_pkey: PRIMARY KEY (id)
+con decision_calibration_profiles u decision_calibration_profiles_context_key_key: UNIQUE (context_key)
+con decision_calibration_profiles p decision_calibration_profiles_pkey: PRIMARY KEY (id)
 con decision_certificates u decision_certificates_certificate_hash_unique: UNIQUE (certificate_hash)
 con decision_certificates p decision_certificates_pkey: PRIMARY KEY (id)
 con decision_certificates f decision_certificates_session_id_sessions_id_fk: FOREIGN KEY (session_id) REFERENCES sessions(id)
@@ -1388,6 +1413,12 @@ idx credibility_scores.credibility_scores_pkey: CREATE UNIQUE INDEX credibility_
 idx credits_ledger.credits_ledger_pkey: CREATE UNIQUE INDEX credits_ledger_pkey ON public.credits_ledger USING btree (id)
 idx cross_run_patterns.cross_run_patterns_pattern_signature_unique: CREATE UNIQUE INDEX cross_run_patterns_pattern_signature_unique ON public.cross_run_patterns USING btree (pattern_signature)
 idx cross_run_patterns.cross_run_patterns_pkey: CREATE UNIQUE INDEX cross_run_patterns_pkey ON public.cross_run_patterns USING btree (id)
+idx decision_calibration_processed_resolutions.decision_calibration_processed_context_idx: CREATE INDEX decision_calibration_processed_context_idx ON public.decision_calibration_processed_resolutions USING btree (context_key)
+idx decision_calibration_processed_resolutions.decision_calibration_processed_res_falsifiability_record_id_key: CREATE UNIQUE INDEX decision_calibration_processed_res_falsifiability_record_id_key ON public.decision_calibration_processed_resolutions USING btree (falsifiability_record_id)
+idx decision_calibration_processed_resolutions.decision_calibration_processed_resolutions_pkey: CREATE UNIQUE INDEX decision_calibration_processed_resolutions_pkey ON public.decision_calibration_processed_resolutions USING btree (id)
+idx decision_calibration_profiles.decision_calibration_profiles_context_key_key: CREATE UNIQUE INDEX decision_calibration_profiles_context_key_key ON public.decision_calibration_profiles USING btree (context_key)
+idx decision_calibration_profiles.decision_calibration_profiles_pkey: CREATE UNIQUE INDEX decision_calibration_profiles_pkey ON public.decision_calibration_profiles USING btree (id)
+idx decision_calibration_profiles.decision_calibration_profiles_updated_idx: CREATE INDEX decision_calibration_profiles_updated_idx ON public.decision_calibration_profiles USING btree (updated_at)
 idx decision_certificates.decision_certificates_certificate_hash_unique: CREATE UNIQUE INDEX decision_certificates_certificate_hash_unique ON public.decision_certificates USING btree (certificate_hash)
 idx decision_certificates.decision_certificates_pkey: CREATE UNIQUE INDEX decision_certificates_pkey ON public.decision_certificates USING btree (id)
 idx decision_certificates.decision_certificates_session_id_unique: CREATE UNIQUE INDEX decision_certificates_session_id_unique ON public.decision_certificates USING btree (session_id)

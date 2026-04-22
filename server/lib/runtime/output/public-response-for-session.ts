@@ -24,10 +24,16 @@ import { storage } from "../../../storage";
 import { featureFlags } from "../feature-flags";
 import { buildInternalAssessment } from "./assessment-orchestrator";
 import { assemblePublicResponse } from "./public-response-assembler";
+import {
+  deriveContextKey,
+  type CalibrationProfileSnapshot,
+} from "@shared/calibration-contract";
+import { deriveContextInputsFromSession } from "../calibration/profile-updater";
 import type {
   PublicResponse,
   DisagreementCandidate,
   DisagreementDecisiveFactor,
+  ReversibilityClass,
 } from "@shared/canonical-types";
 
 export async function buildPublicResponseForSession(
@@ -161,7 +167,45 @@ export async function buildPublicResponseForSession(
   if (topTwoCandidates) assessment.topTwoCandidates = topTwoCandidates;
   const disagreementResolution = readDisagreementResolution(ai);
 
-  return assemblePublicResponse(assessment, synthesized, { disagreementResolution });
+  // Task #967: load the calibration profile for this run's context_key.
+  // The assembler decides whether to honor it (sparse / noisy → skip).
+  const calibrationProfile = await loadCalibrationProfileForSession(session);
+
+  return assemblePublicResponse(assessment, synthesized, {
+    disagreementResolution,
+    calibrationProfile,
+  });
+}
+
+async function loadCalibrationProfileForSession(
+  session: { routeFamily?: string | null; adaptiveIntelligence?: unknown },
+): Promise<CalibrationProfileSnapshot | null> {
+  try {
+    const inputs = deriveContextInputsFromSession(session);
+    const contextKey = deriveContextKey({
+      decisionType: inputs.decisionType,
+      evidence: inputs.evidence,
+      reversibility: inputs.reversibility,
+    });
+    const row = await storage.getDecisionCalibrationProfile(contextKey);
+    if (!row) return null;
+    return {
+      contextKey: row.contextKey,
+      totalRuns: row.totalRuns,
+      resolvedRuns: row.resolvedRuns,
+      heldRate: row.heldRate,
+      falsifiedRate: row.falsifiedRate,
+      disagreementRate: row.disagreementRate,
+      avgVerifiedRatio: row.avgVerifiedRatio,
+      avgAssumptionsRatio: row.avgAssumptionsRatio,
+      avgInferredRatio: row.avgInferredRatio,
+      avgReversibilityClass: (row.avgReversibilityClass as ReversibilityClass | null) ?? null,
+    };
+  } catch (err) {
+    console.error("[CALIBRATION] failed to load profile:",
+      err instanceof Error ? err.message : String(err));
+    return null;
+  }
 }
 
 function readTopTwoCandidates(

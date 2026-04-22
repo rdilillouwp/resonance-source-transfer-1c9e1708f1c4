@@ -2143,3 +2143,59 @@ export const insertFalsifiabilityRecordSchema = createInsertSchema(falsifiabilit
 export type FalsifiabilityRecord = typeof falsifiabilityRecords.$inferSelect;
 export type InsertFalsifiabilityRecord = z.infer<typeof insertFalsifiabilityRecordSchema>;
 export type FalsifiabilityRecordStatus = "PENDING" | "HELD" | "FALSIFIED" | "INCONCLUSIVE";
+
+// Task #967: Adaptive Decision Calibration. One row per context_key.
+// Aggregated statistics about prior runs in comparable contexts. Used at
+// synthesis time to derive bounded, internal-only adjustments to the
+// presentation layer (confidence posture cap, decision strength cap,
+// downgrade-threshold tightening). Never modifies reasoning or content.
+export const decisionCalibrationProfiles = pgTable("decision_calibration_profiles", {
+  id: serial("id").primaryKey(),
+  contextKey: text("context_key").notNull().unique(),
+  totalRuns: integer("total_runs").notNull().default(0),
+  resolvedRuns: integer("resolved_runs").notNull().default(0),
+  heldCount: integer("held_count").notNull().default(0),
+  falsifiedCount: integer("falsified_count").notNull().default(0),
+  inconclusiveCount: integer("inconclusive_count").notNull().default(0),
+  disagreementCount: integer("disagreement_count").notNull().default(0),
+  heldRate: real("held_rate").notNull().default(0),
+  falsifiedRate: real("falsified_rate").notNull().default(0),
+  disagreementRate: real("disagreement_rate").notNull().default(0),
+  avgVerifiedRatio: real("avg_verified_ratio").notNull().default(0),
+  avgAssumptionsRatio: real("avg_assumptions_ratio").notNull().default(0),
+  avgInferredRatio: real("avg_inferred_ratio").notNull().default(0),
+  avgReversibilityClass: text("avg_reversibility_class"),
+  updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertDecisionCalibrationProfileSchema = createInsertSchema(
+  decisionCalibrationProfiles,
+).omit({ id: true, updatedAt: true });
+
+export type DecisionCalibrationProfile = typeof decisionCalibrationProfiles.$inferSelect;
+export type InsertDecisionCalibrationProfile = z.infer<typeof insertDecisionCalibrationProfileSchema>;
+
+// Idempotency ledger for the calibration updater (Task #967). One row per
+// resolved falsifiability record. UNIQUE(falsifiability_record_id) +
+// INSERT ... ON CONFLICT DO NOTHING is what makes profile updates
+// overlap-safe across concurrent evaluator ticks.
+export const decisionCalibrationProcessedResolutions = pgTable(
+  "decision_calibration_processed_resolutions",
+  {
+    id: serial("id").primaryKey(),
+    falsifiabilityRecordId: integer("falsifiability_record_id").notNull().unique(),
+    contextKey: text("context_key").notNull(),
+    resolvedStatus: text("resolved_status").notNull(),
+    processedAt: timestamp("processed_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  },
+);
+
+export const insertDecisionCalibrationProcessedResolutionSchema = createInsertSchema(
+  decisionCalibrationProcessedResolutions,
+).omit({ id: true, processedAt: true });
+
+export type DecisionCalibrationProcessedResolution =
+  typeof decisionCalibrationProcessedResolutions.$inferSelect;
+export type InsertDecisionCalibrationProcessedResolution = z.infer<
+  typeof insertDecisionCalibrationProcessedResolutionSchema
+>;

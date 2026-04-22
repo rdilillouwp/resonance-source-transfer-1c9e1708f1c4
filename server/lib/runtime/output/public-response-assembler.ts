@@ -35,6 +35,11 @@ import {
   applyEvidenceBasis,
   passesNoForcedAnswer,
 } from "./embedded-signals";
+import {
+  deriveCalibrationApplication,
+  type CalibrationProfileSnapshot,
+  type CalibrationApplication,
+} from "@shared/calibration-contract";
 
 export type ResponseMode = "honest_failure" | "qualified" | "strong";
 
@@ -186,10 +191,21 @@ export function applyContentFilters(
  *
  * Pure function: does not mutate, sanitize, or wrap any legacy output.
  */
+export interface AssembleOptions {
+  disagreementResolution?: {
+    resolution?: string | null;
+    decisiveFactor?: import("@shared/canonical-types").DisagreementDecisiveFactor | null;
+  };
+  /** Task #967 — calibration profile for the current run's context_key.
+   *  When provided AND the profile is non-sparse with consistent signals,
+   *  the assembler applies internal-only caps (never user-visible). */
+  calibrationProfile?: CalibrationProfileSnapshot | null;
+}
+
 export function assemblePublicResponse(
   assessment: InternalAssessment,
   synthesizedAnswer: string | null,
-  options?: { disagreementResolution?: { resolution?: string | null; decisiveFactor?: import("@shared/canonical-types").DisagreementDecisiveFactor | null } },
+  options?: AssembleOptions,
 ): PublicResponse | null {
   if (!featureFlags.publicResponseV2) return null;
   const mode = selectResponseMode(assessment);
@@ -198,7 +214,7 @@ export function assemblePublicResponse(
   const draft = generator.generate(assessment, synthesizedAnswer);
   // Defensive: ensure posture matches mode regardless of generator output.
   draft.confidencePosture = MODE_TO_POSTURE[mode];
-  return finalizeResponse(draft, assessment, options?.disagreementResolution);
+  return finalizeResponse(draft, assessment, options?.disagreementResolution, options?.calibrationProfile ?? null);
 }
 
 /**
@@ -209,13 +225,13 @@ export function assemblePublicResponse(
 export function assemblePublicResponseUnflagged(
   assessment: InternalAssessment,
   synthesizedAnswer: string | null,
-  options?: { disagreementResolution?: { resolution?: string | null; decisiveFactor?: import("@shared/canonical-types").DisagreementDecisiveFactor | null } },
+  options?: AssembleOptions,
 ): PublicResponse {
   const mode = selectResponseMode(assessment);
   const generator = generators.get(mode)!;
   const draft = generator.generate(assessment, synthesizedAnswer);
   draft.confidencePosture = MODE_TO_POSTURE[mode];
-  return finalizeResponse(draft, assessment, options?.disagreementResolution);
+  return finalizeResponse(draft, assessment, options?.disagreementResolution, options?.calibrationProfile ?? null);
 }
 
 /**
@@ -262,6 +278,7 @@ function finalizeResponse(
   draft: PublicResponse,
   assessment: InternalAssessment,
   disagreementResolution?: { resolution?: string | null; decisiveFactor?: import("@shared/canonical-types").DisagreementDecisiveFactor | null },
+  calibrationProfile?: CalibrationProfileSnapshot | null,
 ): PublicResponse {
   // Step 1: evidence-vs-posture coherence.
   const coherence = applyEvidenceBasis(assessment.evidenceCategories, draft.confidencePosture);
@@ -273,6 +290,13 @@ function finalizeResponse(
     // confidenceReason is more honest in that case.
     draft.confidencePosture = coherence.posture;
   }
+
+  // Step 1b — Task #967: adaptive decision calibration.
+  // Calibration may LOWER the posture cap, weaken decision strength
+  // (drop decisive factor / falsifiability), and tighten the downgrade
+  // threshold. It is internal-only, never user-visible, and skipped on
+  // sparse / noisy data.
+  const calibration = applyCalibrationToDraft(draft, assessment, calibrationProfile ?? null);
 
   // Step 2: content filters.
   const filtered = applyContentFilters(draft);
@@ -295,7 +319,113 @@ function finalizeResponse(
     }
   }
 
+  // Step 4b — Task #967: tighten downgrade threshold. When calibration
+  // says this context is historically unreliable, any qualified outcome
+  // collapses to honest_failure. We never collapse already-honest_failure
+  // (no-op) and we never re-raise (the cap is already enforced).
+  if (calibration.applied && calibration.tightenDowngrade) {
+    if (response.confidencePosture !== "not_enough_signal") {
+      response = downgradeToHonestFailure(
+        response,
+        assessment,
+        "Calibration: prior runs in comparable contexts have not held up — withholding a confident verdict.",
+      );
+    }
+  }
+
   return response;
+}
+
+/** Apply calibration caps to a draft response in place. Returns the
+ *  decision (whether anything was applied + which signals fired) for
+ *  test introspection and emits an internal-only telemetry log line
+ *  with context_key, signals, applied/skipped reason, and resulting
+ *  ceilings. Mutates `draft` only when calibration is applied. */
+export function applyCalibrationToDraft(
+  draft: PublicResponse,
+  assessment: InternalAssessment,
+  profile: CalibrationProfileSnapshot | null,
+): CalibrationApplication {
+  const evidence = evidenceCompositionFromAssessment(assessment);
+  const reversibility = assessment.recommendedActionReversibility ?? null;
+  const hasMaterialDisagreement = Array.isArray(assessment.topTwoCandidates)
+    && assessment.topTwoCandidates.length >= 2;
+  const priorPosture = draft.confidencePosture;
+  const decision = deriveCalibrationApplication(
+    profile,
+    {
+      evidence,
+      reversibility,
+      hasMaterialDisagreement,
+    },
+    priorPosture,
+  );
+
+  if (decision.applied) {
+    // Apply posture cap (downgrade only — never raises).
+    if (decision.postureCap) {
+      draft.confidencePosture = decision.postureCap;
+    }
+    // Weaken decision strength: drop decisive factor + falsifiability so
+    // the rendered output reads less assertively. We never modify reasoning
+    // or content fields.
+    if (decision.weakenDecisionStrength) {
+      if (draft.decisiveFactor !== undefined) delete draft.decisiveFactor;
+      if (draft.falsifiability !== undefined) delete draft.falsifiability;
+    }
+  }
+
+  // Internal telemetry — never surfaced to the user. Captures the four
+  // required fields: context_key, computed signals, applied/skipped
+  // reason, and the resulting posture cap + weakened/tightened flags.
+  emitCalibrationTelemetry({
+    contextKey: profile?.contextKey ?? null,
+    priorPosture,
+    decision,
+  });
+
+  return decision;
+}
+
+interface CalibrationTelemetry {
+  contextKey: string | null;
+  priorPosture: ConfidencePosture;
+  decision: CalibrationApplication;
+}
+
+function emitCalibrationTelemetry(t: CalibrationTelemetry): void {
+  const signalSummary = t.decision.signals
+    .map(s => `${s.id}:${s.direction}(${s.capReduction.toFixed(2)})`)
+    .join(",");
+  const finalPosture = t.decision.applied && t.decision.postureCap
+    ? t.decision.postureCap
+    : t.priorPosture;
+  console.log(
+    `[CALIBRATION] context_key=${t.contextKey ?? "<none>"}` +
+    ` applied=${t.decision.applied} reason=${t.decision.reason}` +
+    ` prior_posture=${t.priorPosture} final_posture=${finalPosture}` +
+    ` weaken_decision_strength=${t.decision.weakenDecisionStrength}` +
+    ` tighten_downgrade=${t.decision.tightenDowngrade}` +
+    ` signals=[${signalSummary || "none"}]`,
+  );
+}
+
+/** Derive evidence-composition fractions from the InternalAssessment.
+ *  Returns null when the categories array is missing/empty. */
+function evidenceCompositionFromAssessment(
+  assessment: InternalAssessment,
+): { verified: number; assumptions: number; inferred: number } | null {
+  const cats = assessment.evidenceCategories;
+  if (!Array.isArray(cats) || cats.length === 0) return null;
+  let v = 0, a = 0, i = 0;
+  for (const c of cats) {
+    if (c === "verified_data") v += 1;
+    else if (c === "assumptions") a += 1;
+    else if (c === "inferred_patterns") i += 1;
+  }
+  const total = v + a + i;
+  if (total === 0) return null;
+  return { verified: v / total, assumptions: a / total, inferred: i / total };
 }
 
 function artifactIntelligenceEngaged(a: InternalAssessment): boolean {
