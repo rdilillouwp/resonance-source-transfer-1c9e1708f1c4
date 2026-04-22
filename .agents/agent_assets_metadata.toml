@@ -1020,3 +1020,9 @@ id = "-fVnrhNuLne1ktVX2BDhg"
 uri = "file://attached_assets/stress-suite-real/p4/standard_output.md"
 type = "text"
 title = "P4 — public answer (s10567, hardlocked)"
+
+[[outputs]]
+id = "6emrJP4rDo2kn6S0DKso9"
+uri = "file://attached_assets/stress-suite-real/_bundle/p1-p4-combined.md"
+type = "text"
+title = "P1–P4 combined (single markdown, ~89 KB)"
