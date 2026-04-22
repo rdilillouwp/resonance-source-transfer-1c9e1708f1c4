@@ -483,7 +483,15 @@ export function exportFullRunPdf(report: FullRunReport): void {
     doc.setFont("helvetica", "bold");
     doc.setFontSize(9);
     setTextColor(doc, tierAccent);
-    doc.text(`${tierTitle}  [${tier}]`, MARGIN + 4, y + 6);
+    // Task #992 — when canonical Public Outcome is the source of the
+    // banner copy, do NOT append the internal `[tier]` label; the PDF
+    // banner must read identically to the seal/page/JSON surfaces. The
+    // internal tier remains visible only on legacy runs that fell
+    // through to the per-tier fallback copy above.
+    const bannerLabel = report.publicOutcome
+      ? tierTitle
+      : `${tierTitle}  [${tier}]`;
+    doc.text(bannerLabel, MARGIN + 4, y + 6);
 
     doc.setFont("helvetica", "normal");
     doc.setFontSize(7.5);
