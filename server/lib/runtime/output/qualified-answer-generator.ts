@@ -5,6 +5,7 @@
 // AND name what would weaken or change it. This is the most common shape.
 
 import type { PublicResponse, InternalAssessment } from "@shared/canonical-types";
+import { attachEmbeddedSignals } from "./strong-answer-generator";
 
 const DEFAULT_REASON =
   "There's enough signal for a useful directional answer, but the call depends on inputs I don't have.";
@@ -88,5 +89,6 @@ export function generateQualifiedAnswerResponse(
     response.whatINeedFromYouNext = assessment.missingInputs.slice(0, 3);
   }
 
+  attachEmbeddedSignals(response, assessment);
   return response;
 }

@@ -19,7 +19,8 @@ export interface PublicResponseFixture {
     | "edge:missing"
     | "edge:long"
     | "edge:many-challenges"
-    | "edge:disagreement";
+    | "edge:disagreement"
+    | "edge:embedded-signals";
   description: string;
   response: PublicResponse;
 }
@@ -175,6 +176,45 @@ export const PUBLIC_RESPONSE_FIXTURES: PublicResponseFixture[] = [
       ],
       whatINeedFromYouNext: [
         "Whether the client has already signaled an alternative supplier.",
+      ],
+    },
+  },
+  {
+    id: "edge-embedded-signals",
+    title: "Edge: full embedded-signal surface",
+    category: "edge:embedded-signals",
+    description:
+      "Qualified answer carrying every task-#965 embedded signal: decisive factor, scope boundary, evidence basis, reversibility, and a falsifiability record. Verifies they render inside their parent blocks without introducing new top-level sections.",
+    response: {
+      answer:
+        "Negotiate the contract renewal at the current price first; do not walk yet. Walking now closes a door that hasn't actually shut.",
+      confidencePosture: "useful_but_conditional",
+      confidenceReason:
+        "The sequencing holds across most renewal shapes, but the exact concession depends on the counterparty's stated reason for pushback.",
+      decisiveFactor:
+        "The renewal opportunity is still open and there is no replacement counterparty queued up.",
+      scopeBoundary:
+        "This applies to the current renewal cycle; it does not account for a parallel offer landing mid-negotiation.",
+      evidenceBasis: ["verified_data", "assumptions"],
+      reversibility: "costly_to_reverse",
+      falsifiability: {
+        condition:
+          "the counterparty issues a formal termination notice instead of a counter-offer",
+        timeframe: "the next 14 days",
+        expectedImpact: "the negotiation path closes and the recommendation flips to exit-planning",
+      },
+      whyImLeaningThisWay: [
+        "No competing bid is in hand yet; walking forfeits optionality cheaply gained.",
+        "Pushback so far has been about price, not scope — that's a negotiable signal.",
+      ],
+      whatWeakensThisAnswer: [
+        "If the relationship has already deteriorated outside the price conversation, the answer changes.",
+      ],
+      whatWouldChangeThisAnswer: [
+        "A confirmed alternative counterparty offering equivalent terms.",
+      ],
+      whatINeedFromYouNext: [
+        "The counterparty's stated reason for pushback in their own words.",
       ],
     },
   },

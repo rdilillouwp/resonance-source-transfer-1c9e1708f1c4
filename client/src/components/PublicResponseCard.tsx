@@ -1,5 +1,11 @@
 import * as React from "react";
-import type { PublicResponse, ConfidencePosture } from "@shared/canonical-types";
+import type {
+  PublicResponse,
+  ConfidencePosture,
+  EvidenceCategory,
+  ReversibilityClass,
+  FalsifiabilityRecord,
+} from "@shared/canonical-types";
 import type { ArtifactDocument } from "@shared/artifact-contract";
 import { ArtifactView } from "@/components/artifact/ArtifactView";
 import { CheckCircle2, AlertTriangle, HelpCircle, Lightbulb, Compass, ListChecks, MessagesSquare, Sparkles, GitFork } from "lucide-react";
@@ -196,13 +202,41 @@ function ConfidencePostureBlock({ response }: { response: PublicResponse }) {
               {response.confidenceReason}
             </p>
           )}
+          {Array.isArray(response.evidenceBasis) && response.evidenceBasis.length > 0 && (
+            <EvidenceBasisLine items={response.evidenceBasis} />
+          )}
+          {nonEmpty(response.scopeBoundary) && (
+            <ScopeBoundaryLine text={response.scopeBoundary} />
+          )}
         </div>
       </div>
     </section>
   );
 }
 
-function AnswerBlock({ answer, posture }: { answer: string; posture: ConfidencePosture }) {
+const REVERSIBILITY_LABEL: Record<ReversibilityClass, string> = {
+  reversible: "Reversible",
+  costly_to_reverse: "Costly to reverse",
+  irreversible: "Irreversible",
+};
+
+function formatFalsifiabilitySentence(f: FalsifiabilityRecord): string {
+  return `This conclusion would likely be wrong if ${f.condition} occurs within ${f.timeframe}.`;
+}
+
+function AnswerBlock({
+  answer,
+  posture,
+  decisiveFactor,
+  reversibility,
+  falsifiability,
+}: {
+  answer: string;
+  posture: ConfidencePosture;
+  decisiveFactor?: string;
+  reversibility?: ReversibilityClass;
+  falsifiability?: FalsifiabilityRecord;
+}) {
   const v = POSTURE_VISUAL[posture];
   return (
     <section
@@ -225,14 +259,86 @@ function AnswerBlock({ answer, posture }: { answer: string; posture: ConfidenceP
           {BLOCK_TITLES.answer}
         </h2>
       </header>
-      <div
-        className="p-4 text-base leading-relaxed whitespace-pre-wrap"
-        style={{ color: "rgba(255,255,255,0.95)" }}
-        data-testid="text-answer"
-      >
-        {answer}
+      <div className="p-4 space-y-2.5">
+        <div
+          className="text-base leading-relaxed whitespace-pre-wrap"
+          style={{ color: "rgba(255,255,255,0.95)" }}
+          data-testid="text-answer"
+        >
+          {answer}
+        </div>
+        {nonEmpty(decisiveFactor) && (
+          <p
+            className="text-sm leading-relaxed"
+            style={{ color: "rgba(255,255,255,0.75)" }}
+            data-testid="text-decisive-factor"
+          >
+            <span className="font-medium" style={{ color: v.accent }}>
+              Decisive factor:
+            </span>{" "}
+            {decisiveFactor}
+          </p>
+        )}
+        {reversibility && (
+          <p
+            className="text-sm leading-relaxed"
+            style={{ color: "rgba(255,255,255,0.7)" }}
+            data-testid="text-reversibility"
+          >
+            <span className="font-medium" style={{ color: v.accent }}>
+              Reversibility:
+            </span>{" "}
+            {REVERSIBILITY_LABEL[reversibility]}
+          </p>
+        )}
+        {falsifiability && (
+          <p
+            className="text-sm leading-relaxed italic"
+            style={{ color: "rgba(255,255,255,0.65)" }}
+            data-testid="text-falsifiability"
+          >
+            {formatFalsifiabilitySentence(falsifiability)}
+          </p>
+        )}
       </div>
     </section>
+  );
+}
+
+const EVIDENCE_CATEGORY_LABEL: Record<EvidenceCategory, string> = {
+  verified_data: "Verified data",
+  assumptions: "Assumptions",
+  inferred_patterns: "Inferred patterns",
+};
+
+function EvidenceBasisLine({ items }: { items: EvidenceCategory[] }) {
+  if (items.length === 0) return null;
+  return (
+    <p
+      className="mt-2 text-xs font-mono uppercase tracking-widest"
+      style={{ color: "rgba(255,255,255,0.55)" }}
+      data-testid="text-evidence-basis"
+    >
+      <span style={{ color: "rgba(255,255,255,0.7)" }}>Evidence basis:</span>{" "}
+      {items.map((c, i) => (
+        <span key={c} data-testid={`text-evidence-basis-item-${c}`}>
+          {EVIDENCE_CATEGORY_LABEL[c]}
+          {i < items.length - 1 ? " · " : ""}
+        </span>
+      ))}
+    </p>
+  );
+}
+
+function ScopeBoundaryLine({ text }: { text: string }) {
+  return (
+    <p
+      className="mt-2 text-sm leading-relaxed"
+      style={{ color: "rgba(255,255,255,0.7)" }}
+      data-testid="text-scope-boundary"
+    >
+      {text}
+    </p>
   );
 }
 
@@ -381,9 +487,18 @@ export function PublicResponseCard({
           relabel the blocks below. */}
       {isFailure && <HeldBackBanner reason={response.confidenceReason} />}
 
-      {/* 1. Answer / Direction */}
+      {/* 1. Answer / Direction
+          Embedded signals (decisive factor, reversibility, falsifiability) ride
+          inside this block — they are tail lines under the answer body, never
+          their own sections. */}
       {nonEmpty(response.answer) && (
-        <AnswerBlock answer={response.answer} posture={response.confidencePosture} />
+        <AnswerBlock
+          answer={response.answer}
+          posture={response.confidencePosture}
+          decisiveFactor={response.decisiveFactor}
+          reversibility={response.reversibility}
+          falsifiability={response.falsifiability}
+        />
       )}
 
       {/* 2. Confidence posture (always rendered — the contract requires a posture) */}

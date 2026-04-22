@@ -31,6 +31,10 @@ import {
   type FilterReport,
 } from "./banned-language-filter";
 import { detectMaterialDisagreement } from "./disagreement-detector";
+import {
+  applyEvidenceBasis,
+  passesNoForcedAnswer,
+} from "./embedded-signals";
 
 export type ResponseMode = "honest_failure" | "qualified" | "strong";
 
@@ -130,6 +134,27 @@ export function applyContentFilters(
   cleaned.whatWouldChangeThisAnswer = scrubArray(cleaned.whatWouldChangeThisAnswer, "whatWouldChangeThisAnswer");
   cleaned.whatINeedFromYouNext = scrubArray(cleaned.whatINeedFromYouNext, "whatINeedFromYouNext");
 
+  // ── Task #965: sanitize embedded-signal string fields ───────────────────
+  // Per spec, if sanitization strips required content from any single
+  // signal we suppress that signal entirely rather than render a partial.
+  if (cleaned.decisiveFactor !== undefined) {
+    const kept = scrubString(cleaned.decisiveFactor, "decisiveFactor");
+    if (kept === null) delete cleaned.decisiveFactor;
+  }
+  if (cleaned.scopeBoundary !== undefined) {
+    const kept = scrubString(cleaned.scopeBoundary, "scopeBoundary");
+    if (kept === null) delete cleaned.scopeBoundary;
+  }
+  if (cleaned.falsifiability !== undefined) {
+    const f = cleaned.falsifiability;
+    const conditionKept = scrubString(f.condition, "falsifiability.condition");
+    const timeframeKept = scrubString(f.timeframe, "falsifiability.timeframe");
+    const impactKept = scrubString(f.expectedImpact, "falsifiability.expectedImpact");
+    if (conditionKept === null || timeframeKept === null || impactKept === null) {
+      delete cleaned.falsifiability;
+    }
+  }
+
   // Collapse rule: if the original was qualified/strong and we lost the
   // answer string, OR the confidenceReason was scrubbed empty, we cannot
   // honestly publish that posture — collapse to honest_failure.
@@ -173,9 +198,7 @@ export function assemblePublicResponse(
   const draft = generator.generate(assessment, synthesizedAnswer);
   // Defensive: ensure posture matches mode regardless of generator output.
   draft.confidencePosture = MODE_TO_POSTURE[mode];
-  const { response } = applyContentFilters(draft);
-  attachDisagreementIfWarranted(response, assessment, options?.disagreementResolution);
-  return response;
+  return finalizeResponse(draft, assessment, options?.disagreementResolution);
 }
 
 /**
@@ -192,9 +215,7 @@ export function assemblePublicResponseUnflagged(
   const generator = generators.get(mode)!;
   const draft = generator.generate(assessment, synthesizedAnswer);
   draft.confidencePosture = MODE_TO_POSTURE[mode];
-  const { response } = applyContentFilters(draft);
-  attachDisagreementIfWarranted(response, assessment, options?.disagreementResolution);
-  return response;
+  return finalizeResponse(draft, assessment, options?.disagreementResolution);
 }
 
 /**
@@ -223,6 +244,95 @@ function attachDisagreementIfWarranted(
   if (detection.record) {
     response.disagreement = detection.record;
   }
+}
+
+/**
+ * Final pass shared by both flagged + unflagged paths:
+ *   1. apply evidence-vs-posture coherence (downgrade strong → qualified
+ *      when evidence basis carries no verified data)
+ *   2. content-filter (banned language + naked estimates)
+ *   3. attach the task-#964 disagreement block when the assessment preserved
+ *      two viable candidates and the detector returns a sanitized record
+ *   4. enforce no-forced-answer (downgrade qualified/strong to honest_failure
+ *      when answer / decisive factor / coherent action are missing); the
+ *      downgrade rebuilds a minimal failure response so any disagreement
+ *      attached in step 3 is dropped along with the verdict.
+ */
+function finalizeResponse(
+  draft: PublicResponse,
+  assessment: InternalAssessment,
+  disagreementResolution?: { resolution?: string | null; decisiveFactor?: import("@shared/canonical-types").DisagreementDecisiveFactor | null },
+): PublicResponse {
+  // Step 1: evidence-vs-posture coherence.
+  const coherence = applyEvidenceBasis(assessment.evidenceCategories, draft.confidencePosture);
+  if (coherence.evidenceBasis) {
+    draft.evidenceBasis = coherence.evidenceBasis;
+  }
+  if (coherence.downgraded) {
+    // Drop posture from strong → conditional. The qualified generator's
+    // confidenceReason is more honest in that case.
+    draft.confidencePosture = coherence.posture;
+  }
+
+  // Step 2: content filters.
+  const filtered = applyContentFilters(draft);
+  let response = filtered.response;
+
+  // Step 3: attach disagreement block (rare-signal; detector decides whether
+  // to surface it).
+  attachDisagreementIfWarranted(response, assessment, disagreementResolution);
+
+  // Step 4: no-forced-answer rule.
+  // Engaged only when the synthesizer participated in the new artifact-
+  // intelligence pipeline (i.e. supplied at least one task-#965 candidate
+  // signal). Legacy callers that don't surface candidates keep their
+  // pre-#965 behavior; the gate cannot manufacture signal where none was
+  // produced.
+  if (artifactIntelligenceEngaged(assessment)) {
+    const gate = passesNoForcedAnswer(response);
+    if (!gate.ok) {
+      response = downgradeToHonestFailure(response, assessment, gate.reason);
+    }
+  }
+
+  return response;
+}
+
+function artifactIntelligenceEngaged(a: InternalAssessment): boolean {
+  return (
+    typeof a.decisiveFactorCandidate === "string" ||
+    typeof a.scopeBoundaryCandidate === "string" ||
+    Array.isArray(a.evidenceCategories) ||
+    a.recommendedActionReversibility !== undefined ||
+    a.falsifiabilityCandidate !== undefined ||
+    a.boundaryRequired !== undefined
+  );
+}
+
+function downgradeToHonestFailure(
+  prior: PublicResponse,
+  assessment: InternalAssessment,
+  reason: string,
+): PublicResponse {
+  const downgraded: PublicResponse = {
+    confidencePosture: "not_enough_signal",
+    confidenceReason: reason,
+  };
+  // Preserve any fields that still help the user understand what blocked the
+  // answer — but drop verdict-bearing signals (decisive factor, scope,
+  // reversibility, falsifiability, disagreement) so the downgrade reads
+  // honestly.
+  if (prior.whatWeakensThisAnswer) downgraded.whatWeakensThisAnswer = prior.whatWeakensThisAnswer;
+  if (prior.whatYouMayBeGettingWrong)
+    downgraded.whatYouMayBeGettingWrong = prior.whatYouMayBeGettingWrong;
+  if (prior.whatWouldChangeThisAnswer)
+    downgraded.whatWouldChangeThisAnswer = prior.whatWouldChangeThisAnswer;
+  if (prior.whatINeedFromYouNext) {
+    downgraded.whatINeedFromYouNext = prior.whatINeedFromYouNext;
+  } else if (assessment.missingInputs.length > 0) {
+    downgraded.whatINeedFromYouNext = assessment.missingInputs.slice(0, 3);
+  }
+  return downgraded;
 }
 
 export type { PublicResponse, ConfidencePosture, InternalAssessment };

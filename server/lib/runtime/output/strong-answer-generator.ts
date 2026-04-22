@@ -5,6 +5,12 @@
 // shape always includes what would change the answer.
 
 import type { PublicResponse, InternalAssessment } from "@shared/canonical-types";
+import {
+  validateDecisiveFactor,
+  validateScopeBoundary,
+  validateReversibility,
+  validateFalsifiability,
+} from "./embedded-signals";
 
 const DEFAULT_REASON =
   "The evidence is well-grounded and the conclusion held across re-evaluation.";
@@ -69,5 +75,33 @@ export function generateStrongAnswerResponse(
     ];
   }
 
+  attachEmbeddedSignals(response, assessment);
   return response;
+}
+
+/**
+ * Shared helper used by qualified + strong generators to weave the
+ * task-#965 embedded signals into the response. Each signal is suppressed
+ * silently if it fails its quality gate; the assembler runs further
+ * coherence checks (evidence-vs-posture, no-forced-answer) on top.
+ */
+export function attachEmbeddedSignals(
+  response: PublicResponse,
+  assessment: InternalAssessment,
+): void {
+  const decisive = validateDecisiveFactor(assessment.decisiveFactorCandidate, {
+    causallyLinked: true,
+  });
+  if (decisive) response.decisiveFactor = decisive;
+
+  const boundary = validateScopeBoundary(assessment.scopeBoundaryCandidate, {
+    boundaryRequired: !!assessment.boundaryRequired,
+  });
+  if (boundary) response.scopeBoundary = boundary;
+
+  const reversibility = validateReversibility(assessment.recommendedActionReversibility);
+  if (reversibility) response.reversibility = reversibility;
+
+  const falsifiability = validateFalsifiability(assessment.falsifiabilityCandidate);
+  if (falsifiability) response.falsifiability = falsifiability;
 }

@@ -192,6 +192,15 @@ export type ConfidencePosture =
   | "useful_but_conditional"
   | "strongly_supported";
 
+export type EvidenceCategory = "verified_data" | "assumptions" | "inferred_patterns";
+export type ReversibilityClass = "reversible" | "costly_to_reverse" | "irreversible";
+
+export interface FalsifiabilityRecord {
+  condition: string;
+  timeframe: string;
+  expectedImpact: string;
+}
+
 export interface PublicResponse {
   answer?: string;
   confidencePosture: ConfidencePosture;
@@ -207,6 +216,22 @@ export interface PublicResponse {
   disagreement?: DisagreementRecord;
   whatWouldChangeThisAnswer?: string[];
   whatINeedFromYouNext?: string[];
+  // ── Task #965: Artifact Intelligence — embedded signals ────────────────
+  // Each field below is woven into an existing block (verdict / confidence
+  // / action guidance) by the renderer. None introduce a new top-level
+  // section. Strings flow through the banned-language sanitizer; arrays
+  // and structured records are dropped wholesale if any required member
+  // fails its quality gate.
+  /** Single decision driver — rendered as a one-line tail of the answer block. */
+  decisiveFactor?: string;
+  /** Misuse-prevention sentence — appended to the confidence block. */
+  scopeBoundary?: string;
+  /** Compact list of evidence categories actually present in this run. */
+  evidenceBasis?: EvidenceCategory[];
+  /** Real-world consequence of acting — rendered as a tail of the answer block. */
+  reversibility?: ReversibilityClass;
+  /** Structured falsifiability record — only emitted when the quality gate accepts. */
+  falsifiability?: FalsifiabilityRecord;
 }
 
 // ---------------------------------------------------------------------------
@@ -305,6 +330,23 @@ export interface InternalAssessment {
    * field; absence ≡ no candidates ≡ no disagreement block.
    */
   topTwoCandidates?: DisagreementCandidate[];
+  // ── Task #965: Artifact Intelligence — assessment-side carriers ────────
+  // Raw signal candidates that downstream generators turn into PublicResponse
+  // embedded fields. The evaluator/synthesizer fills these in when the
+  // information is available; absent fields simply suppress the corresponding
+  // public signal (no defaults, no filler).
+  /** Single sentence the synthesizer believes is the decision driver. */
+  decisiveFactorCandidate?: string;
+  /** Misuse-prevention sentence; only meaningful when boundaryRequired is true. */
+  scopeBoundaryCandidate?: string;
+  /** Whether scope boundary is required (assumption-dependent / misuse-prone). */
+  boundaryRequired?: boolean;
+  /** Evidence categories actually present in the run. */
+  evidenceCategories?: EvidenceCategory[];
+  /** Reversibility derived from the recommended action; null when ambiguous. */
+  recommendedActionReversibility?: ReversibilityClass | null;
+  /** Candidate falsifiability record before the quality gate runs. */
+  falsifiabilityCandidate?: FalsifiabilityRecord;
 }
 
 // ---------------------------------------------------------------------------
