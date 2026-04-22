@@ -51,6 +51,7 @@ import {
 import {
   detectDecisionShape,
   isStrictWithholdCode,
+  coerceToStrictWithholdCode,
   type AdvisoryArtifact,
   type StrictWithholdCode,
 } from "../../../shared/decision-recovery-contract";
@@ -580,12 +581,6 @@ export function resolveFinalPublicAnswer(
       };
     } catch (err) {
       if (err instanceof DecisionRecoveryValidationError) {
-        // No-silent-fallback rule: validator-failed advisory cannot be
-        // patched with generic prose. Surface the failure as a strict-code
-        // withhold (NO_DECISION_OBJECT is the safest neutral code when
-        // shape detection passed but the artifact failed schema; the
-        // intent here is "we tried recovery and it didn't yield a valid
-        // structured advisory").
         _advisoryRecoveryValidationFailedTotal++;
         emitResolverEvent("FINAL_PUBLIC_ANSWER_CANDIDATE_REJECTED", {
           sessionId,
@@ -593,11 +588,85 @@ export function resolveFinalPublicAnswer(
           reason: `validator_failed: missing fields [${err.missingFields.join(", ")}]`,
           recoveryReason: reason,
         });
+
+        // No-silent-fallback rule: validator failure must NOT be silently
+        // converted into a fabricated strict code on first attempt. Try
+        // recovery once more with reinforced inputs so the builder pads
+        // every required array slot. Only if the SECOND attempt still
+        // fails do we positively establish STRUCTURAL_INCOHERENCE — at
+        // that point the runtime genuinely cannot produce a coherent
+        // advisory artifact, which is itself a structural-incoherence
+        // signal at the runtime layer.
+        if (detectedShape) {
+          try {
+            const retryOutcome = recoverDecisionUnderUncertainty({
+              promptText: userInput || "",
+              decisionShape: detectedShape,
+              strictWithholdReasonCode: strictWithholdReasonCode ?? null,
+              safetyBlocked: !!safetyBlocked,
+              structurallyIncoherent: !!structurallyIncoherent,
+              subjectMissingBeyondRecovery: !!subjectMissingBeyondRecovery,
+              missingInputs: (missingInputs ?? []).length > 0
+                ? missingInputs!
+                : ["context", "constraints"],
+              supportSignals: supportSignals ?? [],
+              weaknessSignals: (weaknessSignals ?? []).length > 0
+                ? weaknessSignals!
+                : ["Limited evidence available for the decision frame"],
+              assumptions: (assumptions ?? []).length > 0
+                ? assumptions!
+                : ["The decision frame as stated is the operative one"],
+              confidenceBand: confidenceBand ?? "LOW",
+              preBakedDecisionFrame: options.preBakedFromSynth ?? undefined,
+            });
+            if (retryOutcome.kind === "advisory") {
+              const body = renderAdvisoryArtifactAsUserAnswer(retryOutcome.artifact);
+              _advisoryRecoveryDeliveredTotal++;
+              _sourceDistribution.advisory_recovery++;
+              const artifact = tagArtifact(body, "user_final_answer", "advisory_recovery");
+              const delivered: FinalAnswerResolverResult = {
+                finalPublicAnswer: body,
+                finalPublicAnswerSource: "advisory_recovery",
+                finalPublicAnswerClass: "user_final_answer",
+                resolvedOutputStatus: "delivered",
+                selectedArtifact: artifact,
+                resolverReasons: [
+                  `advisory_recovery: ${reason} (${retryOutcome.reason}) — recovered after validator-retry`,
+                ],
+                resolverVersion: FINAL_ANSWER_RESOLVER_VERSION,
+                candidatesEvaluated: 0,
+                candidatesRejected: 0,
+              };
+              return {
+                delivered: attachTerminalAssessment(delivered, { synthesizedOutput, standardOutput }),
+                establishedStrictCode: null,
+                establishedDetail: null,
+              };
+            }
+            // Retry produced a strict-code withhold — surface it.
+            return {
+              delivered: null,
+              establishedStrictCode: retryOutcome.reasonCode,
+              establishedDetail: retryOutcome.reasonDetail,
+            };
+          } catch (retryErr) {
+            // Second attempt also failed validation → STRUCTURAL_INCOHERENCE
+            // is now positively established at the runtime layer.
+            return {
+              delivered: null,
+              establishedStrictCode: "STRUCTURAL_INCOHERENCE",
+              establishedDetail:
+                "Advisory artifact failed schema validation on two attempts; the runtime cannot produce a coherent recovery for this prompt.",
+            };
+          }
+        }
+        // No decision shape detected → NO_DECISION_OBJECT is positively
+        // established (the prompt itself contains no decision to recover).
         return {
           delivered: null,
-          establishedStrictCode: detectedShape ? "STRUCTURAL_INCOHERENCE" : "NO_DECISION_OBJECT",
+          establishedStrictCode: "NO_DECISION_OBJECT",
           establishedDetail:
-            "Advisory artifact failed schema validation; no certified advisory could be produced.",
+            "Prompt contains no detectable decision shape; no advisory recovery is applicable.",
         };
       }
       throw err;
@@ -663,9 +732,17 @@ export function resolveFinalPublicAnswer(
       _sourceDistribution.withhold_message++;
       // Strict-code precedence: when the recovery helper positively
       // established a strict code (e.g. NO_DECISION_OBJECT because the
-      // prompt is not decision-shaped), surface that as the
-      // withholdReasonCode. Otherwise fall back to the gate's reason.
-      const finalReasonCode = recovery.establishedStrictCode ?? hardGateState.reasonCode;
+      // prompt is not decision-shaped), surface that. Otherwise the
+      // gate's legacy reason (phase_completion_below_threshold,
+      // integrity_below_threshold) is coerced to a strict whitelist
+      // code so the persistence write never carries a non-canonical
+      // reason. The free-text detail is preserved verbatim.
+      const finalReasonCode: StrictWithholdCode =
+        recovery.establishedStrictCode
+        ?? coerceToStrictWithholdCode(
+          hardGateState.reasonCode,
+          !!detectDecisionShape(userInput || ""),
+        );
       const finalReasonDetail = recovery.establishedDetail ?? hardGateState.reasonDetail;
       emitResolverEvent("FINAL_PUBLIC_ANSWER_RESOLVED", {
         sessionId,

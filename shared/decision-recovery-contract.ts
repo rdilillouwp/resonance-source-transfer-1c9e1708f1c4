@@ -77,6 +77,47 @@ export function isReadableWithholdReason(s: unknown): boolean {
   return isStrictWithholdCode(s) || isLegacyWithholdReason(s);
 }
 
+/**
+ * Coerce a legacy/runtime gate-failure code into a strict whitelist code so
+ * that *new writes* never persist a non-canonical reason. The legacy detail
+ * (free text, e.g. "Completed phases: 1 of 7…") MUST still be preserved on
+ * `withholdReasonDetail` for diagnostic / audit purposes — only the
+ * machine-readable `withholdReasonCode` is normalized here.
+ *
+ * Mapping rationale (each is positively established at the runtime layer):
+ *   - phase_completion_below_threshold  → STRUCTURAL_INCOHERENCE
+ *       (the system could not finish its structural reasoning passes)
+ *   - integrity_below_threshold         → STRUCTURAL_INCOHERENCE
+ *       (the system's internal integrity contract failed structurally)
+ *   - safety                            → SAFETY_BLOCKED
+ *   - missing_core_content              → SUBJECT_MATTER_MISSING_BEYOND_RECOVERY
+ *   - malformed_output / contradiction  → STRUCTURAL_INCOHERENCE
+ *   - other / anything unrecognised     → fall back per `hasDecisionShape`:
+ *       NO_DECISION_OBJECT when no shape was detected, else
+ *       STRUCTURAL_INCOHERENCE.
+ *
+ * Strict codes are returned untouched.
+ */
+export function coerceToStrictWithholdCode(
+  rawCode: string | null | undefined,
+  hasDecisionShape: boolean,
+): StrictWithholdCode {
+  if (isStrictWithholdCode(rawCode)) return rawCode;
+  switch (rawCode) {
+    case "phase_completion_below_threshold":
+    case "integrity_below_threshold":
+    case "malformed_output":
+    case "contradiction":
+      return "STRUCTURAL_INCOHERENCE";
+    case "safety":
+      return "SAFETY_BLOCKED";
+    case "missing_core_content":
+      return "SUBJECT_MATTER_MISSING_BEYOND_RECOVERY";
+    default:
+      return hasDecisionShape ? "STRUCTURAL_INCOHERENCE" : "NO_DECISION_OBJECT";
+  }
+}
+
 // ─── Decision-shape detector ──────────────────────────────────────────────
 
 export const DECISION_SHAPE_KINDS = [

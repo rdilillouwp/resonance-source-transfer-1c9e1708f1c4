@@ -12,7 +12,7 @@ import { storage } from "../../storage";
 import { snapshotEvents } from "./snapshot-events";
 import { resolveFinalPublicAnswer, FINAL_ANSWER_RESOLVER_VERSION, renderAdvisoryArtifactAsUserAnswer } from "./final-answer-resolver";
 import { recoverDecisionUnderUncertainty, DecisionRecoveryValidationError } from "./decision-recovery";
-import { detectDecisionShape } from "../../../shared/decision-recovery-contract";
+import { detectDecisionShape, coerceToStrictWithholdCode } from "../../../shared/decision-recovery-contract";
 import { executePhase } from "./executors/phase-executor";
 import { getPreviousStepHash } from "./executors/phase-executor";
 import { computeCanonicalStepHash, hashText, CURRENT_PROOF_VERSION } from "./proof/step-hash";
@@ -641,10 +641,21 @@ export async function finalizeSession(
         return { ecpeSummary: null };
       }
 
+      // Task #995: persist a strict-whitelist withhold reason code. The
+      // legacy gate code (phase_completion_below_threshold) is preserved in
+      // `withholdReasonDetail` for diagnostic visibility but the
+      // machine-readable `withholdReasonCode` is normalized to
+      // STRUCTURAL_INCOHERENCE (the system could not finish its
+      // structural reasoning passes). When no decision shape was detected
+      // the coercion returns NO_DECISION_OBJECT instead.
+      const phaseGateStrictCode = coerceToStrictWithholdCode(
+        phaseGateState.reasonCode,
+        !!detectDecisionShape(userInput || ""),
+      );
       await storage.updateSessionAdaptiveIntelligence(sessionId, {
         outputStatus: "withheld",
         terminalClass: "FAILED_PHASE_GATE",
-        withholdReasonCode: phaseGateState.reasonCode,
+        withholdReasonCode: phaseGateStrictCode,
         withholdReasonDetail: phaseGateState.reasonDetail,
         withheldAt: Date.now(),
         isHardWithheld: true,
@@ -656,7 +667,7 @@ export async function finalizeSession(
         finalPublicAnswerSource: "withhold_message",
         finalPublicAnswerResolvedAt: new Date().toISOString(),
         finalPublicAnswerResolverVersion: "v2-phase-gate",
-        finalPublicAnswerResolverReasons: [`FAILED_PHASE_GATE: ${phaseGateState.reasonDetail}`],
+        finalPublicAnswerResolverReasons: [`FAILED_PHASE_GATE (${phaseGateStrictCode}): ${phaseGateState.reasonDetail}`],
       });
       // Task #739: normalize hard-withhold terminal status. FAILED_PHASE_GATE is a
       // hard-withhold gate just like FOUR-LAYER-HARD-FAIL and FAILED_INTEGRITY_GATE,
@@ -2142,7 +2153,12 @@ Return ONLY the question text, nothing else.`,
               failedCodes: failureCodes,
               route: "phase_controller",
             });
-            await storage.updateSessionStatus(sessionId, "completed_with_errors", -1);
+            // Task #995: Do NOT downgrade to `completed_with_errors`. The
+            // synthesis itself succeeded (output is present and non-blank);
+            // only the post-synthesis four-stage validator exhausted its
+            // recompute budget. The `degraded_validity` delivery flag above
+            // is the authoritative quality signal — the session-status
+            // remains the success state set by the normal completion path.
           }
         }
 
