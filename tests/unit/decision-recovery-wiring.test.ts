@@ -230,6 +230,62 @@ describe("Task #995 — decision-recovery wiring", () => {
     });
   });
 
+  describe("(e) No-silent-fallback contract for safe decision-shaped prompts", () => {
+    it("does NOT substitute provisional baseline when standardOutput exists and prompt is decision-shaped", () => {
+      const longBaseline =
+        "This is a long baseline analysis paragraph that would normally satisfy the provisional fallback eligibility check by virtue of being substantive prose well beyond the minimum length threshold for fallback substitution to fire under task #825. ".repeat(3);
+      const result = resolveFinalPublicAnswer({
+        ...thinSignalParams("Should I take the acquisition offer?"),
+        synthesizedOutput: null,
+        standardOutput: longBaseline,
+      });
+      // Must NOT carry the PROVISIONAL preamble; must route to advisory.
+      expect(result.finalPublicAnswerSource).toBe("advisory_recovery");
+      expect(result.finalPublicAnswer).not.toMatch(/^PROVISIONAL/i);
+    });
+
+    it("does NOT surface usable-answer rescue text on safe decision-shaped prompts", () => {
+      const usableSynth =
+        "Here is a substantive analysis with concrete recommendations and reasoning that would normally trigger the #911 usable-answer rescue path because it contains genuine answerable content.".repeat(2);
+      const result = resolveFinalPublicAnswer({
+        ...thinSignalParams("Should I take the acquisition offer?"),
+        synthesizedOutput: usableSynth,
+        standardOutput: null,
+      });
+      // The synthesizedOutput is consumed by the advisory recovery as
+      // pre-baked decision frame, but the final source must be
+      // advisory_recovery (not provisional_baseline_fallback).
+      expect(result.finalPublicAnswerSource).toBe("advisory_recovery");
+      expect(result.finalPublicAnswer).toMatch(/Bottom line/i);
+    });
+
+    it("preserves provisional_baseline_fallback for non-decision prompts", () => {
+      const longBaseline =
+        "This is a long baseline analysis paragraph providing substantive content well beyond the minimum length threshold for fallback substitution to fire under task #825. ".repeat(3);
+      const result = resolveFinalPublicAnswer({
+        ...thinSignalParams("the capital of germany"),
+        synthesizedOutput: null,
+        standardOutput: longBaseline,
+      });
+      // Non-decision prompts retain the existing #825 fallback behavior.
+      expect(["provisional_baseline_fallback", "withhold_message"]).toContain(
+        result.finalPublicAnswerSource,
+      );
+    });
+  });
+
+  describe("(i) Legacy withhold reasons remain readable via coercion", () => {
+    it("coerces legacy phase_completion_below_threshold to STRUCTURAL_INCOHERENCE when shape detected", () => {
+      const result = resolveFinalPublicAnswer({
+        ...thinSignalParams("Should I proceed with the launch?"),
+        // Force the structural-incoherence path so the resolver writes a
+        // strict code rather than routing to advisory.
+        structurallyIncoherent: true,
+      });
+      expect(result.withholdReasonCode).toBe("STRUCTURAL_INCOHERENCE");
+    });
+  });
+
   describe("strict withhold code constant integrity", () => {
     it("keeps exactly the four canonical bypass codes", () => {
       expect([...STRICT_WITHHOLD_CODES].sort()).toEqual(

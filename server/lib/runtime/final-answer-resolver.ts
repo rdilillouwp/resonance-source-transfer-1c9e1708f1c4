@@ -675,8 +675,20 @@ export function resolveFinalPublicAnswer(
 
   // Task #825 — provisional baseline fallback helper. Returns a delivered
   // result when eligible; null otherwise.
+  //
+  // Task #995 (no-silent-fallback contract): for safe decision-shaped
+  // prompts the resolver must end in either a schema-valid advisory or a
+  // strict-code withhold. Substituting the certified standard baseline
+  // text under the PROVISIONAL banner would silently bypass the
+  // recovery-or-withhold lock. We therefore short-circuit the fallback
+  // when a decision shape is detected and the prompt is not
+  // safety-blocked; the call site falls through to the end-of-resolver
+  // advisory interceptor instead.
   function tryProvisionalFallback(reason: string): FinalAnswerResolverResult | null {
     if (!isBaselineEligibleForProvisionalFallback(standardOutput, routeProfile)) return null;
+    if (detectDecisionShape(userInput || "") && !safetyBlocked) {
+      return null;
+    }
     const baselineText = (standardOutput as string).trim();
     const wrapped = PROVISIONAL_PREAMBLE + baselineText;
     _sourceDistribution.provisional_baseline_fallback++;
@@ -1050,9 +1062,17 @@ export function resolveFinalPublicAnswer(
   // Ethics routes preserve their refusal contract: rescue refuses to fire
   // when routeProfile === "decision_ethics_tradeoff" since refusal there is
   // a contract output, not a non-answer-critical formatting glitch.
+  // Task #995 (no-silent-fallback contract): for safe decision-shaped
+  // prompts skip the #911 usable-answer rescue and let the end-of-resolver
+  // advisory interceptor produce a schema-valid AdvisoryArtifact instead
+  // of a PROVISIONAL banner over the raw synthesized text. Non-decision
+  // prompts still benefit from the rescue.
+  const _suppressUsableRescueForDecisionShape =
+    !!detectDecisionShape(userInput || "") && !safetyBlocked;
   if (
     featureFlags.deliveryTiersV1 &&
     !isEthicsRoute &&
+    !_suppressUsableRescueForDecisionShape &&
     typeof synthesizedOutput === "string" &&
     hasUsableAnswerText(synthesizedOutput) &&
     !containsNonDeliverableArtifact(synthesizedOutput)
