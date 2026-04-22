@@ -253,6 +253,10 @@ export function passedCertification(input: TerminalAssessmentInput): boolean {
   // Resolver explicitly fell back to the provisional baseline path.
   if (input.resolvedOutputStatus === "delivered_provisional") return false;
   if (input.finalPublicAnswerSource === "provisional_baseline_fallback") return false;
+  // Task #995: advisory_recovery is delivered, but it is *not* certified —
+  // it carries an explicit conditional/IF-THEN posture and must surface as
+  // advisory in publication state, never as canonical/certified.
+  if (input.finalPublicAnswerSource === "advisory_recovery") return false;
   if (input.resolvedOutputStatus === "withheld") return false;
   if (input.resolvedOutputStatus === "failed_structural") return false;
   // Certified only when the resolver landed on a delivered-certified path.

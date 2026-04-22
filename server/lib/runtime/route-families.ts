@@ -100,6 +100,7 @@ export type ArtifactSource =
   | "canonical_synthesized_output"
   | "validated_public_decision_output"
   | "provisional_baseline_fallback"
+  | "advisory_recovery"
   | "withhold_message"
   | "ades_withhold_path"
   | "delivery_gate_structural_failure"

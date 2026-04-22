@@ -10,7 +10,9 @@
 
 import { storage } from "../../storage";
 import { snapshotEvents } from "./snapshot-events";
-import { resolveFinalPublicAnswer, FINAL_ANSWER_RESOLVER_VERSION } from "./final-answer-resolver";
+import { resolveFinalPublicAnswer, FINAL_ANSWER_RESOLVER_VERSION, renderAdvisoryArtifactAsUserAnswer } from "./final-answer-resolver";
+import { recoverDecisionUnderUncertainty, DecisionRecoveryValidationError } from "./decision-recovery";
+import { detectDecisionShape } from "../../../shared/decision-recovery-contract";
 import { executePhase } from "./executors/phase-executor";
 import { getPreviousStepHash } from "./executors/phase-executor";
 import { computeCanonicalStepHash, hashText, CURRENT_PROOF_VERSION } from "./proof/step-hash";
@@ -581,6 +583,64 @@ export async function finalizeSession(
         threshold: PHASE_COMPLETION_THRESHOLD,
         reasonDetail: phaseGateState.reasonDetail,
       });
+
+      // ── Task #995: Advisory recovery before canned hardlock ────────────────
+      // Even when the phase-gate fails, a *safe decision-shaped* prompt must
+      // not collapse to PLAIN_LANGUAGE_WITHHOLD_MESSAGE. Attempt the same
+      // advisory recovery the resolver performs; only fall through to the
+      // canned withhold when no decision shape is detected (NO_DECISION_OBJECT).
+      let advisoryRendered: string | null = null;
+      let advisoryRecoveryReason: string | null = null;
+      try {
+        const shape = detectDecisionShape(userInput || "");
+        if (shape) {
+          const outcome = recoverDecisionUnderUncertainty({
+            promptText: userInput || "",
+            confidenceBand: "LOW",
+            missingInputs: [],
+          });
+          if (outcome.kind === "advisory") {
+            advisoryRendered = renderAdvisoryArtifactAsUserAnswer(outcome.artifact);
+            advisoryRecoveryReason = `advisory_recovery_phase_gate (${shape.kind})`;
+          }
+        }
+      } catch (recoveryErr) {
+        if (recoveryErr instanceof DecisionRecoveryValidationError) {
+          // Validator rejected — fall through to canned withhold path; this
+          // is an actual structural-incoherence signal at the runtime layer.
+          console.warn(`[PHASE-GATE] Session ${sessionId}: advisory recovery validator failed — ${recoveryErr.message}`);
+        } else {
+          console.warn(`[PHASE-GATE] Session ${sessionId}: advisory recovery threw — ${(recoveryErr as Error).message}`);
+        }
+      }
+
+      if (advisoryRendered) {
+        await storage.updateSessionAdaptiveIntelligence(sessionId, {
+          outputStatus: "delivered",
+          terminalClass: null,
+          withholdReasonCode: null,
+          withholdReasonDetail: null,
+          isHardWithheld: false,
+          passedPhaseCount: finalizePassedPhaseCount,
+          totalRoutePhases: finalizeTotalRoutePhases,
+          phaseCompletionRatio: phaseGateState.phaseCompletionRatio,
+          deliveryState: "delivered",
+          finalPublicAnswer: advisoryRendered,
+          finalPublicAnswerSource: "advisory_recovery",
+          finalPublicAnswerClass: "user_final_answer",
+          finalPublicAnswerResolvedAt: new Date().toISOString(),
+          finalPublicAnswerResolverVersion: "v2-phase-gate-advisory",
+          finalPublicAnswerResolverReasons: [advisoryRecoveryReason ?? "advisory_recovery_phase_gate"],
+        });
+        await logSessionEvent(sessionId, "advisory_recovery_at_phase_gate", {
+          passedPhaseCount: finalizePassedPhaseCount,
+          totalRoutePhases: finalizeTotalRoutePhases,
+          recoveryReason: advisoryRecoveryReason,
+        });
+        if (_finalizationHeartbeatInterval !== null) clearInterval(_finalizationHeartbeatInterval);
+        return { ecpeSummary: null };
+      }
+
       await storage.updateSessionAdaptiveIntelligence(sessionId, {
         outputStatus: "withheld",
         terminalClass: "FAILED_PHASE_GATE",

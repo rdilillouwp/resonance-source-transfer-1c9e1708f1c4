@@ -151,6 +151,43 @@ labels (uppercase "CERTIFIED" / "ADVISORY" / "WITHHELD") still come from
 is always lowercase. The #992 cross-surface contract stays byte-identical.
 Guard test: `tests/unit/terminal-state-vocabulary.test.ts`.
 
+## Decision Recovery (Task #995)
+
+Production runtime no longer hardlocks safe decision-shaped prompts as
+`INSUFFICIENT`. Advisory recovery is **mandatory** before any withhold on a
+prompt that `detectDecisionShape` recognises (binary / comparative /
+prioritization / experiment / timing / remediation). Only four canonical
+codes bypass recovery and ship the canned withhold message:
+
+`NO_DECISION_OBJECT | STRUCTURAL_INCOHERENCE | SUBJECT_MATTER_MISSING_BEYOND_RECOVERY | SAFETY_BLOCKED`
+
+Strict whitelist + decision-shape detector + 9-field `AdvisoryArtifact`
+schema (`bottomLine`, `decisionDrivers`, `assumptions`, `reversalConditions`,
+`nextAction`, `confidencePosture`, `recommendedAction`, `verifyBeforeActing`,
+`state`) live in `shared/decision-recovery-contract.ts`. The single shared
+runtime helper `recoverDecisionUnderUncertainty` lives in
+`server/lib/runtime/decision-recovery.ts` and is enforced single-definition
+by a guard test.
+
+Wiring sites:
+- `server/lib/runtime/output/answerability-evaluator.ts` — downgrades
+  `band: "low"` to `"qualified"` when shape is detected and not safety-
+  blocked / structurally incoherent / unstable.
+- `server/lib/runtime/final-answer-resolver.ts` — both withhold sites
+  (hard-withhold gate and end-of-resolver fallback) call
+  `tryAdvisoryRecovery` first; on success the artifact is rendered as the
+  user-facing answer with `finalPublicAnswerSource = "advisory_recovery"`
+  and `finalPublicAnswerClass = "user_final_answer"`. Validator failure
+  collapses to `STRUCTURAL_INCOHERENCE` (or `NO_DECISION_OBJECT` when
+  shape is absent) — never silent fallback.
+
+`ArtifactSource` (`server/lib/runtime/route-families.ts`) carries
+`"advisory_recovery"` so `tagArtifact` accepts the new path. Regression
+lock: `tests/unit/decision-recovery-wiring.test.ts` (19 cases — hardlock
+fixtures route to advisory, every strict bypass code still fires, schema
+validator rejects/accepts, detector taxonomy covered, single-definition
+guard).
+
 ## External Dependencies
 - **Database**: PostgreSQL
 - **AI Providers**: OpenAI GPT, Anthropic Claude, Google Gemini

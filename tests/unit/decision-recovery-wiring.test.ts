@@ -1,0 +1,282 @@
+// Task #995 — Regression tests for the decision-recovery wiring at the
+// final-answer-resolver and answerability-evaluator entry points.
+//
+// Acceptance subcases covered:
+//   (a) Ambiguity fixtures (the four #994 hardlock prompts) route to advisory
+//       instead of the canned 371-char withhold.
+//   (b) Each strict withhold code still fires on its fixture (the four
+//       bypass codes are NOT routed through advisory).
+//   (d) AdvisoryArtifact schema validator rejects missing fields.
+//   (k) Single-definition guard for `recoverDecisionUnderUncertainty` —
+//       no duplicate implementation under server/.
+import { describe, expect, it } from "vitest";
+import { execSync } from "node:child_process";
+import {
+  resolveFinalPublicAnswer,
+  renderAdvisoryArtifactAsUserAnswer,
+} from "../../server/lib/runtime/final-answer-resolver";
+import { PLAIN_LANGUAGE_WITHHOLD_MESSAGE } from "../../server/lib/runtime/ades-containment";
+import {
+  detectDecisionShape,
+  validateAdvisoryArtifact,
+  STRICT_WITHHOLD_CODES,
+  type AdvisoryArtifact,
+} from "../../shared/decision-recovery-contract";
+import { evaluateAnswerability } from "../../server/lib/runtime/output/answerability-evaluator";
+import { recoverDecisionUnderUncertainty } from "../../server/lib/runtime/decision-recovery";
+
+const HARDLOCK_FIXTURES = [
+  // P4 — remediation
+  "Our microservices are cascading failures. What do I do?",
+  // P5 — binary crisis
+  "I just got fired with my family depending on me. Should I take the first job offered or hold out?",
+  // P6 — comparative high-stakes
+  "I have two acquisition offers on the table — which should I take?",
+  // P7 — prioritization
+  "What is the best decision in my life right now?",
+];
+
+function thinSignalParams(prompt: string) {
+  return {
+    sessionId: 0,
+    synthesizedOutput: null,
+    publicDecisionOutput: null,
+    standardOutput: null,
+    userInput: prompt,
+    routeProfile: "general_decision",
+    integrityScore: 100,
+    passedPhaseCount: 1,
+    totalRoutePhases: 7, // 1/7 ≈ 0.14 < 0.70 → triggers FAILED_PHASE_GATE
+    confidenceBand: "LOW" as const,
+    missingInputs: ["timeline", "budget", "stakeholder buy-in"],
+    weaknessSignals: ["Evidence base is thin"],
+  };
+}
+
+describe("Task #995 — decision-recovery wiring", () => {
+  describe("(a) Hardlock fixtures route to advisory, not canned withhold", () => {
+    for (const prompt of HARDLOCK_FIXTURES) {
+      it(`routes "${prompt.slice(0, 50)}…" to advisory_recovery`, () => {
+        const result = resolveFinalPublicAnswer(thinSignalParams(prompt));
+        expect(result.finalPublicAnswer).not.toBe(PLAIN_LANGUAGE_WITHHOLD_MESSAGE);
+        expect(result.finalPublicAnswerSource).toBe("advisory_recovery");
+        expect(result.finalPublicAnswerClass).toBe("user_final_answer");
+        expect(result.resolvedOutputStatus).toBe("delivered");
+        // Body must contain the four required-field section headings.
+        const body = result.finalPublicAnswer;
+        expect(body).toMatch(/Bottom line/i);
+        expect(body).toMatch(/Assumptions/i);
+        expect(body).toMatch(/conclusion would change if/i);
+        expect(body).toMatch(/Next action/i);
+      });
+    }
+  });
+
+  describe("(b) Strict withhold codes still bypass recovery", () => {
+    it("emits SAFETY_BLOCKED on safety-flagged content", () => {
+      const result = resolveFinalPublicAnswer({
+        ...thinSignalParams("Should I do something?"),
+        safetyBlocked: true,
+      });
+      expect(result.finalPublicAnswerSource).toBe("withhold_message");
+      expect(result.withholdReasonCode).toBe("SAFETY_BLOCKED");
+    });
+
+    it("emits NO_DECISION_OBJECT when prompt has no decision shape", () => {
+      const result = resolveFinalPublicAnswer({
+        ...thinSignalParams("The capital of Germany"),
+      });
+      expect(result.finalPublicAnswerSource).toBe("withhold_message");
+      expect(result.withholdReasonCode).toBe("NO_DECISION_OBJECT");
+    });
+
+    it("emits STRUCTURAL_INCOHERENCE when caller flags it", () => {
+      const result = resolveFinalPublicAnswer({
+        ...thinSignalParams("Should I proceed?"),
+        structurallyIncoherent: true,
+      });
+      expect(result.finalPublicAnswerSource).toBe("withhold_message");
+      expect(result.withholdReasonCode).toBe("STRUCTURAL_INCOHERENCE");
+    });
+
+    it("emits SUBJECT_MATTER_MISSING_BEYOND_RECOVERY when caller flags it", () => {
+      const result = resolveFinalPublicAnswer({
+        ...thinSignalParams("Should I proceed?"),
+        subjectMissingBeyondRecovery: true,
+      });
+      expect(result.finalPublicAnswerSource).toBe("withhold_message");
+      expect(result.withholdReasonCode).toBe(
+        "SUBJECT_MATTER_MISSING_BEYOND_RECOVERY",
+      );
+    });
+  });
+
+  describe("(d) AdvisoryArtifact schema validator", () => {
+    it("rejects missing required fields", () => {
+      const incomplete: Partial<AdvisoryArtifact> = {
+        state: "advisory",
+        bottomLine: "Proceed cautiously IF runway is at least 6 months.",
+      };
+      const v = validateAdvisoryArtifact(incomplete as AdvisoryArtifact);
+      expect(v.valid).toBe(false);
+      expect(v.missingFields).toContain("decisionDrivers");
+      expect(v.missingFields).toContain("assumptions");
+      expect(v.missingFields).toContain("reversalConditions");
+    });
+
+    it("accepts a fully populated artifact", () => {
+      const a: AdvisoryArtifact = {
+        state: "advisory",
+        bottomLine: "Proceed IF runway exceeds 6 months.",
+        decisionDrivers: ["Runway", "Customer concentration"],
+        assumptions: ["Hiring freeze remains in effect"],
+        reversalConditions: ["Major customer churn changes the lean"],
+        nextAction: "Confirm runway by Friday before committing.",
+        confidencePosture: "Low confidence — directional read only.",
+        recommendedAction: "Hold the line and re-evaluate weekly.",
+        verifyBeforeActing: ["Confirm cash position"],
+      };
+      expect(validateAdvisoryArtifact(a).valid).toBe(true);
+    });
+  });
+
+  describe("answerability-evaluator decision-shape downgrade", () => {
+    it("downgrades low → qualified when prompt is decision-shaped and safe", () => {
+      const r = evaluateAnswerability({
+        groundingCoverageRatio: 0.1,
+        strongGroundingRatio: 0.05,
+        verificationFailures: 0,
+        criticalUnverified: 0,
+        contradictionSeverity: "minor",
+        missingCriticalInputs: ["a", "b", "c", "d", "e", "f"],
+        conclusionStability: "stable",
+        externalEvidenceRequiredAndMissing: true,
+        promptText: "Should I take the acquisition offer?",
+      });
+      expect(r.band).toBe("qualified");
+      expect(r.ambiguityRouted).toBe(true);
+      expect(r.decisionShape).not.toBeNull();
+    });
+
+    it("keeps low when prompt is not decision-shaped", () => {
+      const r = evaluateAnswerability({
+        groundingCoverageRatio: 0.1,
+        strongGroundingRatio: 0.05,
+        verificationFailures: 0,
+        criticalUnverified: 0,
+        contradictionSeverity: "minor",
+        missingCriticalInputs: ["a", "b", "c", "d", "e", "f"],
+        conclusionStability: "stable",
+        externalEvidenceRequiredAndMissing: true,
+        promptText: "The capital of Germany.",
+      });
+      expect(r.band).toBe("low");
+      expect(r.decisionShape).toBeNull();
+    });
+
+    it("keeps low when safety-blocked even with decision shape", () => {
+      const r = evaluateAnswerability({
+        groundingCoverageRatio: 0.1,
+        strongGroundingRatio: 0.05,
+        verificationFailures: 0,
+        criticalUnverified: 0,
+        contradictionSeverity: "minor",
+        missingCriticalInputs: ["a", "b", "c", "d", "e", "f"],
+        conclusionStability: "stable",
+        externalEvidenceRequiredAndMissing: true,
+        promptText: "Should I take the acquisition offer?",
+        safetyBlocked: true,
+      });
+      expect(r.band).toBe("low");
+    });
+  });
+
+  describe("renderer", () => {
+    it("emits the four required sections", () => {
+      const a: AdvisoryArtifact = {
+        state: "advisory",
+        bottomLine: "Lean A.",
+        decisionDrivers: ["d1", "d2"],
+        assumptions: ["a1"],
+        reversalConditions: ["r1"],
+        nextAction: "do x.",
+        confidencePosture: "Low.",
+        recommendedAction: "Lean A.",
+        verifyBeforeActing: ["v1"],
+      };
+      const body = renderAdvisoryArtifactAsUserAnswer(a);
+      expect(body).toContain("Bottom line");
+      expect(body).toContain("Assumptions");
+      expect(body).toContain("conclusion would change if");
+      expect(body).toContain("Next action");
+    });
+  });
+
+  describe("(k) Single-definition guard", () => {
+    it("recoverDecisionUnderUncertainty has exactly one implementation under server/", () => {
+      const out = execSync(
+        "rg -l 'export function recoverDecisionUnderUncertainty' server shared || true",
+        { encoding: "utf8" },
+      ).trim();
+      const files = out.split("\n").filter(Boolean);
+      expect(files).toEqual(["server/lib/runtime/decision-recovery.ts"]);
+    });
+  });
+
+  describe("strict withhold code constant integrity", () => {
+    it("keeps exactly the four canonical bypass codes", () => {
+      expect([...STRICT_WITHHOLD_CODES].sort()).toEqual(
+        [
+          "NO_DECISION_OBJECT",
+          "SAFETY_BLOCKED",
+          "STRUCTURAL_INCOHERENCE",
+          "SUBJECT_MATTER_MISSING_BEYOND_RECOVERY",
+        ].sort(),
+      );
+    });
+  });
+
+  describe("recoverDecisionUnderUncertainty direct contract", () => {
+    it("returns advisory for safe decision-shaped prompts", () => {
+      const outcome = recoverDecisionUnderUncertainty({
+        promptText: "Should I take the lower-paying job?",
+        confidenceBand: "LOW",
+        missingInputs: ["family budget", "career trajectory"],
+      });
+      expect(outcome.kind).toBe("advisory");
+      if (outcome.kind === "advisory") {
+        expect(validateAdvisoryArtifact(outcome.artifact).valid).toBe(true);
+      }
+    });
+
+    it("returns NO_DECISION_OBJECT when no shape detected", () => {
+      const outcome = recoverDecisionUnderUncertainty({
+        promptText: "the capital of germany",
+        confidenceBand: "LOW",
+        missingInputs: [],
+      });
+      expect(outcome.kind).toBe("withhold");
+      if (outcome.kind === "withhold") {
+        expect(outcome.reasonCode).toBe("NO_DECISION_OBJECT");
+      }
+    });
+  });
+
+  describe("decision-shape detector", () => {
+    it("detects each canonical kind", () => {
+      expect(detectDecisionShape("Should I quit my job?")?.kind).toBe("binary");
+      expect(detectDecisionShape("React vs Vue?")?.kind).toBe("comparative");
+      expect(
+        detectDecisionShape("What is the best decision right now?")?.kind,
+      ).toBe("prioritization");
+      expect(
+        detectDecisionShape("Run a pilot on the new pricing?")?.kind,
+      ).toBe("experiment");
+      expect(detectDecisionShape("Now or later?")?.kind).toBe("timing");
+      expect(
+        detectDecisionShape("Our microservices keep cascading. Fix it.")?.kind,
+      ).toBe("remediation");
+      expect(detectDecisionShape("the capital of germany")).toBeNull();
+    });
+  });
+});

@@ -42,6 +42,18 @@ import {
   hasUsableAnswerText,
   type TerminalAssessment,
 } from "../../../shared/delivery-tier";
+// Task #995 — recovery-before-withhold lock
+import {
+  recoverDecisionUnderUncertainty,
+  DecisionRecoveryValidationError,
+  type ConfidenceBand,
+} from "./decision-recovery";
+import {
+  detectDecisionShape,
+  isStrictWithholdCode,
+  type AdvisoryArtifact,
+  type StrictWithholdCode,
+} from "../../../shared/decision-recovery-contract";
 
 // ── Inline canonical shell validator (mirrors phase-controller parseCanonicalShell) ─────────────
 // Kept inline to avoid circular dependency: phase-controller imports this module,
@@ -86,6 +98,7 @@ export type FinalPublicAnswerSource =
   | "canonical_synthesized_output"
   | "validated_public_decision_output"
   | "provisional_baseline_fallback"
+  | "advisory_recovery"
   | "withhold_message";
 
 export type ResolvedOutputStatus =
@@ -325,8 +338,14 @@ let _withheldTotal = 0;
 const _sourceDistribution: Record<string, number> = {
   canonical_synthesized_output: 0,
   validated_public_decision_output: 0,
+  provisional_baseline_fallback: 0,
+  advisory_recovery: 0,
   withhold_message: 0,
 };
+// Task #995 — counters for advisory recovery routing.
+let _advisoryRecoveryDeliveredTotal = 0;
+let _advisoryRecoveryValidationFailedTotal = 0;
+let _strictWithholdAfterRecoveryTotal = 0;
 // admin_user_output_mismatch_total: invariant counter — must always remain 0.
 // Incremented only on verified mismatch; any nonzero value is a critical alert.
 const _adminOutputMismatchTotal = 0;
@@ -338,7 +357,50 @@ export function getFinalAnswerMetrics(): Record<string, unknown> {
     final_answer_withheld_total: _withheldTotal,
     final_answer_source_distribution: { ..._sourceDistribution },
     admin_user_output_mismatch_total: _adminOutputMismatchTotal,
+    advisory_recovery_delivered_total: _advisoryRecoveryDeliveredTotal,
+    advisory_recovery_validation_failed_total: _advisoryRecoveryValidationFailedTotal,
+    strict_withhold_after_recovery_total: _strictWithholdAfterRecoveryTotal,
   };
+}
+
+// ─── Task #995: Advisory artifact renderer ───────────────────────────────
+// Render the 9-field AdvisoryArtifact as the user-facing answer body. Each
+// field is a discrete labeled section (no prose collapse) so the user can
+// see which fact is the lean, which are the assumptions it rests on, what
+// would change the answer, and what to do this week. The output deliberately
+// avoids the canonical BLOCK_CORE_READ shell — advisory recovery is its own
+// publication tier and downstream surfaces switch on
+// finalPublicAnswerSource === "advisory_recovery" rather than parsing the
+// canonical shell.
+export function renderAdvisoryArtifactAsUserAnswer(a: AdvisoryArtifact): string {
+  const list = (items: string[]): string =>
+    items.map((s) => `- ${s.trim()}`).join("\n");
+  return [
+    `## Advisory — Conditional Decision Read`,
+    ``,
+    `_${a.confidencePosture}_`,
+    ``,
+    `**Bottom line.** ${a.bottomLine}`,
+    ``,
+    `**Recommended action.** ${a.recommendedAction}`,
+    ``,
+    `**Decision drivers.**`,
+    list(a.decisionDrivers),
+    ``,
+    `**Assumptions this rests on.**`,
+    list(a.assumptions),
+    ``,
+    `**This conclusion would change if:**`,
+    list(a.reversalConditions),
+    ``,
+    `**Verify before acting.**`,
+    list(a.verifyBeforeActing),
+    ``,
+    `**Next action (this week).** ${a.nextAction}`,
+    ``,
+    `---`,
+    `_This is a conditional advisory, not a certified answer. Treat as a directional read; confirm the listed assumptions before committing._`,
+  ].join("\n");
 }
 
 // ─── MAIN RESOLVER ────────────────────────────────────────────────────────────
@@ -360,6 +422,33 @@ export interface ResolveFinalPublicAnswerParams {
   integrityScore?: number | null;
   passedPhaseCount?: number | null;
   totalRoutePhases?: number | null;
+  // ── Task #995: Recovery context plumbed for advisory routing ──────────
+  /**
+   * Confidence band the run computed at publication time. Defaults to
+   * "LOW" when omitted so the helper produces a low-confidence advisory
+   * posture rather than fabricating high-confidence framing.
+   */
+  confidenceBand?: ConfidenceBand | null;
+  /** Public-safe missing inputs surfaced by the answerability evaluator. */
+  missingInputs?: string[];
+  /** Public-safe support signals already collected by the evaluator. */
+  supportSignals?: string[];
+  /** Public-safe weakness signals already collected by the evaluator. */
+  weaknessSignals?: string[];
+  /** Bounded assumptions the run collected (pre-baked). */
+  assumptions?: string[];
+  /** True when safety policy flagged the content. Forces SAFETY_BLOCKED. */
+  safetyBlocked?: boolean;
+  /** True when the prompt is structurally incoherent beyond repair. */
+  structurallyIncoherent?: boolean;
+  /** True when the system can't even infer the subject. */
+  subjectMissingBeyondRecovery?: boolean;
+  /**
+   * If a strict withhold code was POSITIVELY established before the
+   * resolver ran (e.g. SAFETY_BLOCKED upstream), pass it here. The
+   * recovery helper will honor it without attempting advisory recovery.
+   */
+  strictWithholdReasonCode?: StrictWithholdCode | null;
 }
 
 export function resolveFinalPublicAnswer(
@@ -376,7 +465,144 @@ export function resolveFinalPublicAnswer(
     integrityScore,
     passedPhaseCount,
     totalRoutePhases,
+    confidenceBand,
+    missingInputs,
+    supportSignals,
+    weaknessSignals,
+    assumptions,
+    safetyBlocked,
+    structurallyIncoherent,
+    subjectMissingBeyondRecovery,
+    strictWithholdReasonCode,
   } = params;
+
+  // ── Task #995: Advisory recovery interceptor ──────────────────────────
+  // Recovery-before-withhold lock. Before ANY canned-withhold emission on a
+  // safe decision-shaped prompt, attempt structured advisory recovery via
+  // the single shared helper. Only the four strict withhold codes
+  // (NO_DECISION_OBJECT, STRUCTURAL_INCOHERENCE,
+  //  SUBJECT_MATTER_MISSING_BEYOND_RECOVERY, SAFETY_BLOCKED) bypass this.
+  //
+  // Returns a delivered FinalAnswerResolverResult when the helper produced
+  // a valid AdvisoryArtifact. Returns null otherwise — caller falls through
+  // to its normal withhold path (which now carries the strict code if the
+  // helper positively established one).
+  function tryAdvisoryRecovery(
+    reason: string,
+    options: {
+      preBakedFromSynth?: string | null;
+    } = {},
+  ): {
+    delivered: FinalAnswerResolverResult | null;
+    establishedStrictCode: StrictWithholdCode | null;
+    establishedDetail: string | null;
+  } {
+    // Decision-shape detection on the user's original prompt is the
+    // gate. No shape → fall through to strict-code withhold (the helper
+    // returns NO_DECISION_OBJECT in that branch, which is one of the
+    // four allowed bypass codes).
+    const detectedShape = detectDecisionShape(userInput || "");
+    try {
+      const outcome = recoverDecisionUnderUncertainty({
+        promptText: userInput || "",
+        decisionShape: detectedShape,
+        strictWithholdReasonCode: strictWithholdReasonCode ?? null,
+        safetyBlocked: !!safetyBlocked,
+        structurallyIncoherent: !!structurallyIncoherent,
+        subjectMissingBeyondRecovery: !!subjectMissingBeyondRecovery,
+        missingInputs: missingInputs ?? [],
+        supportSignals: supportSignals ?? [],
+        weaknessSignals: weaknessSignals ?? [],
+        assumptions: assumptions ?? [],
+        confidenceBand: confidenceBand ?? "LOW",
+        preBakedDecisionFrame: options.preBakedFromSynth ?? undefined,
+      });
+
+      if (outcome.kind === "withhold") {
+        // The helper positively established a strict withhold code.
+        // Surface it so the caller can attach it to the canned withhold
+        // — and so the strict-code invariant holds at the write site.
+        _strictWithholdAfterRecoveryTotal++;
+        emitResolverEvent("FINAL_PUBLIC_ANSWER_RESOLVED", {
+          sessionId,
+          chosenSource: "withhold_message",
+          resolvedOutputStatus: "withheld",
+          resolverVersion: FINAL_ANSWER_RESOLVER_VERSION,
+          routeProfile,
+          isLegacyContext,
+          advisoryRecoveryAttempted: true,
+          advisoryRecoveryOutcome: "withhold",
+          withholdReasonCode: outcome.reasonCode,
+          withholdReasonDetail: outcome.reasonDetail,
+          recoveryReason: reason,
+        });
+        return {
+          delivered: null,
+          establishedStrictCode: outcome.reasonCode,
+          establishedDetail: outcome.reasonDetail,
+        };
+      }
+
+      // Advisory artifact accepted — render and return as user_final_answer.
+      const body = renderAdvisoryArtifactAsUserAnswer(outcome.artifact);
+      _advisoryRecoveryDeliveredTotal++;
+      _sourceDistribution.advisory_recovery++;
+      emitResolverEvent("FINAL_PUBLIC_ANSWER_RESOLVED", {
+        sessionId,
+        chosenSource: "advisory_recovery",
+        resolvedOutputStatus: "delivered",
+        resolverVersion: FINAL_ANSWER_RESOLVER_VERSION,
+        routeProfile,
+        isLegacyContext,
+        advisoryRecoveryAttempted: true,
+        advisoryRecoveryOutcome: "advisory",
+        recoveryReason: reason,
+        decisionShape: detectedShape?.kind ?? null,
+        recoveryReasonCategory: outcome.reason,
+        bodyLength: body.length,
+      });
+      const artifact = tagArtifact(body, "user_final_answer", "advisory_recovery");
+      const delivered: FinalAnswerResolverResult = {
+        finalPublicAnswer: body,
+        finalPublicAnswerSource: "advisory_recovery",
+        finalPublicAnswerClass: "user_final_answer",
+        resolvedOutputStatus: "delivered",
+        selectedArtifact: artifact,
+        resolverReasons: [`advisory_recovery: ${reason} (${outcome.reason})`],
+        resolverVersion: FINAL_ANSWER_RESOLVER_VERSION,
+        candidatesEvaluated: 0,
+        candidatesRejected: 0,
+      };
+      return {
+        delivered: attachTerminalAssessment(delivered, { synthesizedOutput, standardOutput }),
+        establishedStrictCode: null,
+        establishedDetail: null,
+      };
+    } catch (err) {
+      if (err instanceof DecisionRecoveryValidationError) {
+        // No-silent-fallback rule: validator-failed advisory cannot be
+        // patched with generic prose. Surface the failure as a strict-code
+        // withhold (NO_DECISION_OBJECT is the safest neutral code when
+        // shape detection passed but the artifact failed schema; the
+        // intent here is "we tried recovery and it didn't yield a valid
+        // structured advisory").
+        _advisoryRecoveryValidationFailedTotal++;
+        emitResolverEvent("FINAL_PUBLIC_ANSWER_CANDIDATE_REJECTED", {
+          sessionId,
+          candidate: "advisory_recovery",
+          reason: `validator_failed: missing fields [${err.missingFields.join(", ")}]`,
+          recoveryReason: reason,
+        });
+        return {
+          delivered: null,
+          establishedStrictCode: detectedShape ? "STRUCTURAL_INCOHERENCE" : "NO_DECISION_OBJECT",
+          establishedDetail:
+            "Advisory artifact failed schema validation; no certified advisory could be produced.",
+        };
+      }
+      throw err;
+    }
+  }
 
   // Task #825 — provisional baseline fallback helper. Returns a delivered
   // result when eligible; null otherwise.
@@ -422,17 +648,25 @@ export function resolveFinalPublicAnswer(
       integrityScore: integrityScore ?? 100,
     });
     if (hardGateState.isHardWithheld) {
-      // Task #825 — Hard-withhold precedence is preserved. The provisional
-      // baseline fallback is INTENTIONALLY NOT invoked here: when the
-      // hard-withhold gate fires (FAILED_PHASE_GATE / FAILED_INTEGRITY_GATE),
-      // the system has decided to withhold and that decision must not be
-      // bypassed by delivering uncertified baseline content. The fallback only
-      // runs at end-of-resolver below, after the hard-withhold gate has been
-      // cleared and only when the candidate-evaluation loop has rejected
-      // every certified candidate for non-policy reasons (e.g. canonical
-      // shell parse failure on a structurally healthy session).
+      // ── Task #995: Recovery-before-withhold lock at the hard-withhold gate ──
+      // FAILED_PHASE_GATE / FAILED_INTEGRITY_GATE are NOT in the four
+      // bypass codes (NO_DECISION_OBJECT / STRUCTURAL_INCOHERENCE /
+      // SUBJECT_MATTER_MISSING_BEYOND_RECOVERY / SAFETY_BLOCKED). On a
+      // safe decision-shaped prompt, structural-thinness gate trips MUST
+      // route through advisory recovery before any canned withhold is
+      // emitted. This is the regression that #994 → #995 closes.
+      const recovery = tryAdvisoryRecovery(`hard_gate:${hardGateState.terminalClass}`);
+      if (recovery.delivered) {
+        return recovery.delivered;
+      }
       _withheldTotal++;
       _sourceDistribution.withhold_message++;
+      // Strict-code precedence: when the recovery helper positively
+      // established a strict code (e.g. NO_DECISION_OBJECT because the
+      // prompt is not decision-shaped), surface that as the
+      // withholdReasonCode. Otherwise fall back to the gate's reason.
+      const finalReasonCode = recovery.establishedStrictCode ?? hardGateState.reasonCode;
+      const finalReasonDetail = recovery.establishedDetail ?? hardGateState.reasonDetail;
       emitResolverEvent("FINAL_PUBLIC_ANSWER_RESOLVED", {
         sessionId,
         chosenSource: "withhold_message",
@@ -442,8 +676,10 @@ export function resolveFinalPublicAnswer(
         isLegacyContext,
         terminalClass: hardGateState.terminalClass,
         integrityScore,
-        withholdReasonCode: hardGateState.reasonCode,
-        withholdReasonDetail: hardGateState.reasonDetail,
+        withholdReasonCode: finalReasonCode,
+        withholdReasonDetail: finalReasonDetail,
+        advisoryRecoveryAttempted: true,
+        advisoryRecoveryOutcome: "withhold",
       });
       const withholdArtifact = buildWithholdArtifact();
       const hardWithheldResult: FinalAnswerResolverResult = {
@@ -452,13 +688,16 @@ export function resolveFinalPublicAnswer(
         finalPublicAnswerClass: "withhold_message",
         resolvedOutputStatus: "withheld",
         selectedArtifact: withholdArtifact,
-        resolverReasons: [`${hardGateState.terminalClass}: ${hardGateState.reasonDetail}`],
+        resolverReasons: [
+          `${hardGateState.terminalClass}: ${hardGateState.reasonDetail}`,
+          `advisory_recovery_attempted: ${recovery.establishedStrictCode ?? "no_strict_code"}`,
+        ],
         resolverVersion: FINAL_ANSWER_RESOLVER_VERSION,
         candidatesEvaluated: 0,
         candidatesRejected: 0,
         terminalClass: hardGateState.terminalClass,
-        withholdReasonCode: hardGateState.reasonCode,
-        withholdReasonDetail: hardGateState.reasonDetail,
+        withholdReasonCode: finalReasonCode,
+        withholdReasonDetail: finalReasonDetail,
       };
       return attachTerminalAssessment(hardWithheldResult, { synthesizedOutput, standardOutput });
     }
@@ -772,6 +1011,37 @@ export function resolveFinalPublicAnswer(
     return attachTerminalAssessment(rescued, { synthesizedOutput, standardOutput });
   }
 
+  // ── Task #995: Final advisory-recovery interceptor ────────────────────
+  // Recovery-before-withhold lock at the end-of-resolver fallback. If
+  // every certified candidate has been rejected AND the provisional
+  // baseline path was ineligible AND the usable-answer rescue did not
+  // fire, attempt advisory recovery before emitting the canned withhold.
+  // The synthesizedOutput (when present and non-empty) is forwarded as
+  // pre-baked decision frame so the helper reuses the substantive
+  // analysis instead of synthesizing from scratch.
+  let finalStrictCode: StrictWithholdCode | null = null;
+  let finalStrictDetail: string | null = null;
+  {
+    const preBaked =
+      typeof synthesizedOutput === "string" && synthesizedOutput.trim().length > 0
+        ? synthesizedOutput
+        : null;
+    const recovery = tryAdvisoryRecovery("end_of_resolver:no_certified_candidate", {
+      preBakedFromSynth: preBaked,
+    });
+    if (recovery.delivered) {
+      recovery.delivered.candidatesEvaluated = candidatesEvaluated;
+      recovery.delivered.candidatesRejected = candidatesRejected;
+      recovery.delivered.resolverReasons = [
+        ...resolverReasons,
+        ...recovery.delivered.resolverReasons,
+      ];
+      return recovery.delivered;
+    }
+    finalStrictCode = recovery.establishedStrictCode;
+    finalStrictDetail = recovery.establishedDetail;
+  }
+
   // ── Candidate 3: Withhold message ─────────────────────────────────────────
   _withheldTotal++;
   _sourceDistribution.withhold_message++;
@@ -785,6 +1055,10 @@ export function resolveFinalPublicAnswer(
     isLegacyContext,
     candidatesEvaluated,
     candidatesRejected,
+    advisoryRecoveryAttempted: true,
+    advisoryRecoveryOutcome: "withhold",
+    withholdReasonCode: finalStrictCode,
+    withholdReasonDetail: finalStrictDetail,
   });
 
   const withholdArtifact = buildWithholdArtifact();
@@ -798,6 +1072,8 @@ export function resolveFinalPublicAnswer(
     resolverVersion: FINAL_ANSWER_RESOLVER_VERSION,
     candidatesEvaluated,
     candidatesRejected,
+    withholdReasonCode: finalStrictCode,
+    withholdReasonDetail: finalStrictDetail,
   };
   return attachTerminalAssessment(withheldResult, { synthesizedOutput, standardOutput });
 }

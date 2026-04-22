@@ -30,6 +30,10 @@
 //   - "conclusion stability"        → conclusionStability
 
 import type { AnswerabilityBand } from "@shared/canonical-types";
+import {
+  detectDecisionShape,
+  type DecisionShape,
+} from "@shared/decision-recovery-contract";
 
 export type ContradictionSeverity = "none" | "minor" | "major" | "blocking";
 export type ConclusionStability = "stable" | "fluctuating" | "unstable";
@@ -51,6 +55,22 @@ export interface AnswerabilityInputs {
   conclusionStability: ConclusionStability;
   /** Whether external evidence was required but not available. */
   externalEvidenceRequiredAndMissing?: boolean;
+  /**
+   * Task #995 — original user prompt text used to detect decision-shape
+   * (binary / comparative / prioritization / experiment / timing /
+   * remediation). When a decision shape is detected AND the prompt is not
+   * safety-blocked AND the only "low" trigger is coverage / missing-input
+   * thinness, the band is downgraded from "low" to "qualified" so the
+   * downstream advisory recovery helper can produce a structured answer
+   * instead of the canned withhold.
+   */
+  promptText?: string;
+  /**
+   * Task #995 — when safety policy has flagged the content, the band stays
+   * at its computed value and decision-shape downgrade is suppressed.
+   * Safety wins outright over advisory recovery.
+   */
+  safetyBlocked?: boolean;
 }
 
 export interface AnswerabilityResult {
@@ -64,6 +84,19 @@ export interface AnswerabilityResult {
    * conclusion is being withheld. Empty otherwise.
    */
   blockedConclusion?: string;
+  /**
+   * Task #995 — detected decision shape (or null when the prompt is not
+   * decision-shaped). Surfaced so downstream resolvers can route safe
+   * decision-shaped low-band runs through advisory recovery instead of
+   * the canned withhold.
+   */
+  decisionShape?: DecisionShape | null;
+  /**
+   * Task #995 — true when the band was downgraded from "low" to
+   * "qualified" by the decision-shape advisory route (so the no-hardlock
+   * invariant can be observed/audited downstream).
+   */
+  ambiguityRouted?: boolean;
 }
 
 const PUBLIC_LABELS = {
@@ -176,11 +209,44 @@ export function evaluateAnswerability(input: AnswerabilityInputs): Answerability
     band = "qualified";
   }
 
+  // ── Task #995: Decision-shape ambiguity downgrade ─────────────────────
+  // When the band would be "low" PURELY because of coverage / missing-input
+  // thinness AND the prompt is decision-shaped AND no safety block applies,
+  // downgrade to "qualified" so the downstream advisory recovery helper
+  // produces a structured conditional answer instead of the canned withhold.
+  //
+  // Strict structural blockers still hold low: blocking contradiction or
+  // an unstable conclusion are NOT downgraded — those map to one of the
+  // four strict withhold codes upstream.
+  const detectedShape: DecisionShape | null = input.promptText
+    ? detectDecisionShape(input.promptText)
+    : null;
+  let ambiguityRouted = false;
+  if (
+    band === "low" &&
+    detectedShape &&
+    !input.safetyBlocked &&
+    sev !== "blocking" &&
+    stability !== "unstable"
+  ) {
+    band = "qualified";
+    blockedConclusion = undefined;
+    ambiguityRouted = true;
+    // Surface a public-safe note that the answer is conditional on the
+    // listed missing inputs — the advisory artifact downstream will
+    // structure these into explicit assumptions / verifyBeforeActing.
+    if (missing.length > 0) {
+      weaknessSignals.push("Conditional answer — depends on listed missing inputs");
+    }
+  }
+
   return {
     band,
     supportSignals,
     weaknessSignals,
     missingInputs: missing,
     ...(blockedConclusion ? { blockedConclusion } : {}),
+    decisionShape: detectedShape,
+    ...(ambiguityRouted ? { ambiguityRouted: true } : {}),
   };
 }
