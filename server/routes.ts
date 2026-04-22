@@ -20940,7 +20940,7 @@ Write like you're a trusted advisor giving a friendly status update. Keep it con
       const rawRunId = req.query.runId ? parseInt(req.query.runId as string) : null;
       const runIdParam = rawRunId !== null && !isNaN(rawRunId) ? rawRunId : null;
       const tierFilter = typeof req.query.tier === "string" ? req.query.tier.toLowerCase() : null;
-      const validTiers = new Set(["certified", "advisory", "withheld", "UNRATED"]);
+      const validTiers = new Set(["certified", "advisory", "withheld", "unrated"]);
       const allBenchmarks = await storage.listBenchmarks();
       const allResults = runIdParam
         ? await storage.getBenchmarkResultsByRun(runIdParam)
@@ -20966,9 +20966,9 @@ Write like you're a trusted advisor giving a friendly status update. Keep it con
         }
       }
       const tierForResult = (r: { pipelineSessionId: number | null }): string => {
-        if (!tiersOn) return "UNRATED";
-        if (r.pipelineSessionId == null) return "UNRATED";
-        return sessionTierById.get(r.pipelineSessionId) ?? "UNRATED";
+        if (!tiersOn) return "unrated";
+        if (r.pipelineSessionId == null) return "unrated";
+        return sessionTierById.get(r.pipelineSessionId) ?? "unrated";
       };
 
       const filteredResults = (tiersOn && tierFilter && validTiers.has(tierFilter))
@@ -20998,7 +20998,7 @@ Write like you're a trusted advisor giving a friendly status update. Keep it con
       const rawRunId = req.query.runId ? parseInt(req.query.runId as string) : null;
       const runIdParam = rawRunId !== null && !isNaN(rawRunId) ? rawRunId : null;
       const tierFilter = typeof req.query.tier === "string" ? req.query.tier.toLowerCase() : null;
-      const validTiers = new Set(["certified", "advisory", "withheld", "UNRATED"]);
+      const validTiers = new Set(["certified", "advisory", "withheld", "unrated"]);
       const allBenchmarks = await storage.listBenchmarks();
       const allResultsRaw = runIdParam
         ? await storage.getBenchmarkResultsByRun(runIdParam)
@@ -21022,12 +21022,12 @@ Write like you're a trusted advisor giving a friendly status update. Keep it con
         }
       }
       const tierFor = (r: { pipelineSessionId: number | null }): string => {
-        if (!tiersOn) return "UNRATED";
-        if (r.pipelineSessionId == null) return "UNRATED";
-        return sessionTierById.get(r.pipelineSessionId) ?? "UNRATED";
+        if (!tiersOn) return "unrated";
+        if (r.pipelineSessionId == null) return "unrated";
+        return sessionTierById.get(r.pipelineSessionId) ?? "unrated";
       };
 
-      const tierCounts = { CERTIFIED: 0, PROVISIONAL: 0, FAILED: 0, UNRATED: 0 } as Record<string, number>;
+      const tierCounts = { certified: 0, advisory: 0, withheld: 0, unrated: 0 } as Record<string, number>;
       for (const r of allResultsRaw) tierCounts[tierFor(r)] = (tierCounts[tierFor(r)] ?? 0) + 1;
 
       const allResults = (tiersOn && tierFilter && validTiers.has(tierFilter))
