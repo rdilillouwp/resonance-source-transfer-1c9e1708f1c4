@@ -1,22 +1,22 @@
 {
   "schema_version": "1.1.0",
   "fixtures_version": "v1",
-  "git_sha": "bda9960361e9e617a3622803d5bb37ae8f78ee76",
-  "captured_at_iso": "2026-04-22T16:24:56.949Z",
+  "git_sha": "7e7ec278c7f55d33ac3b80baccd6b7cacddc1432",
+  "captured_at_iso": "2026-04-22T17:30:22.726Z",
   "per_tier": {
     "light": {
-      "total_duration_ms_p50": 42606,
-      "total_duration_ms_worst": 42606,
+      "total_duration_ms_p50": 58846,
+      "total_duration_ms_worst": 58846,
       "sample_count": 2
     },
     "medium": {
-      "total_duration_ms_p50": 900819,
-      "total_duration_ms_worst": 900819,
+      "total_duration_ms_p50": 79035,
+      "total_duration_ms_worst": 79035,
       "sample_count": 2
     },
     "heavy": {
-      "total_duration_ms_p50": 900192,
-      "total_duration_ms_worst": 900192,
+      "total_duration_ms_p50": 900272,
+      "total_duration_ms_worst": 900272,
       "sample_count": 2
     }
   },
@@ -26,14 +26,14 @@
     "continuation_count": 0
   },
   "per_phase_attribution_ms": {
-    "phase_1": 126550,
-    "phase_24": 272927,
-    "phase_2": 194808,
-    "phase_3": 109818,
-    "phase_5": 89950,
-    "phase_6": 244427,
-    "phase_23": 66861,
-    "phase_9": 135375
+    "phase_1": 92588,
+    "phase_24": 136458,
+    "phase_2": 322727,
+    "phase_3": 96190,
+    "phase_5": 66427,
+    "phase_6": 87919,
+    "phase_9": 113308,
+    "phase_23": 111186
   },
   "kill_switches_active": {},
   "capture_status": "captured"

@@ -5,29 +5,29 @@
   "complexity_tier": "medium",
   "mode": "Analyze",
   "fixtures_version": "v1",
-  "git_sha": "bda9960361e9e617a3622803d5bb37ae8f78ee76",
-  "captured_at_iso": "2026-04-22T15:52:51.317Z",
-  "total_duration_ms": 900819,
+  "git_sha": "7e7ec278c7f55d33ac3b80baccd6b7cacddc1432",
+  "captured_at_iso": "2026-04-22T17:05:28.013Z",
+  "total_duration_ms": 70982,
   "phase_timings": [
     {
       "phase_id": "phase_1",
       "cognitive_duration_ms": null,
       "llm_duration_ms": null,
       "validation_duration_ms": null,
-      "total_phase_duration_ms": 14836
+      "total_phase_duration_ms": 17141
     },
     {
       "phase_id": "phase_24",
       "cognitive_duration_ms": null,
       "llm_duration_ms": null,
       "validation_duration_ms": null,
-      "total_phase_duration_ms": 10289
+      "total_phase_duration_ms": 7145
     }
   ],
   "retry_count": 0,
   "timeout_count": 0,
   "continuation_count": 0,
-  "delivery_tier": "degraded",
+  "delivery_tier": "certified",
   "canonical_final_report": {
     "required_fields_present": {
       "core_read_or_decision": false,
@@ -47,7 +47,7 @@
     ],
     "delivery_tier": null,
     "terminal_assessment": null,
-    "publication_outcome": "UNKNOWN",
+    "publication_outcome": "CERTIFIED",
     "confidence_band": "unknown",
     "core_risk_present": false,
     "reasoning_present": false,

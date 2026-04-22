@@ -5,65 +5,65 @@
   "complexity_tier": "heavy",
   "mode": "Express",
   "fixtures_version": "v1",
-  "git_sha": "bda9960361e9e617a3622803d5bb37ae8f78ee76",
-  "captured_at_iso": "2026-04-22T16:24:56.948Z",
-  "total_duration_ms": 769702,
+  "git_sha": "7e7ec278c7f55d33ac3b80baccd6b7cacddc1432",
+  "captured_at_iso": "2026-04-22T17:30:22.724Z",
+  "total_duration_ms": 515331,
   "phase_timings": [
     {
       "phase_id": "phase_1",
       "cognitive_duration_ms": null,
       "llm_duration_ms": null,
       "validation_duration_ms": null,
-      "total_phase_duration_ms": 57060
+      "total_phase_duration_ms": 20807
     },
     {
       "phase_id": "phase_2",
       "cognitive_duration_ms": null,
       "llm_duration_ms": null,
       "validation_duration_ms": null,
-      "total_phase_duration_ms": 149040
+      "total_phase_duration_ms": 26685
     },
     {
       "phase_id": "phase_3",
       "cognitive_duration_ms": null,
       "llm_duration_ms": null,
       "validation_duration_ms": null,
-      "total_phase_duration_ms": 56802
+      "total_phase_duration_ms": 38578
     },
     {
       "phase_id": "phase_5",
       "cognitive_duration_ms": null,
       "llm_duration_ms": null,
       "validation_duration_ms": null,
-      "total_phase_duration_ms": 28948
+      "total_phase_duration_ms": 29769
     },
     {
       "phase_id": "phase_6",
       "cognitive_duration_ms": null,
       "llm_duration_ms": null,
       "validation_duration_ms": null,
-      "total_phase_duration_ms": 41116
+      "total_phase_duration_ms": 49962
     },
     {
       "phase_id": "phase_9",
       "cognitive_duration_ms": null,
       "llm_duration_ms": null,
       "validation_duration_ms": null,
-      "total_phase_duration_ms": 50380
+      "total_phase_duration_ms": 22985
     },
     {
       "phase_id": "phase_23",
       "cognitive_duration_ms": null,
       "llm_duration_ms": null,
       "validation_duration_ms": null,
-      "total_phase_duration_ms": 27448
+      "total_phase_duration_ms": 58029
     },
     {
       "phase_id": "phase_24",
       "cognitive_duration_ms": null,
       "llm_duration_ms": null,
       "validation_duration_ms": null,
-      "total_phase_duration_ms": 58459
+      "total_phase_duration_ms": 24757
     }
   ],
   "retry_count": 0,

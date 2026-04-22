@@ -5,72 +5,72 @@
   "complexity_tier": "heavy",
   "mode": "Analyze",
   "fixtures_version": "v1",
-  "git_sha": "bda9960361e9e617a3622803d5bb37ae8f78ee76",
-  "captured_at_iso": "2026-04-22T16:12:07.245Z",
-  "total_duration_ms": 900192,
+  "git_sha": "7e7ec278c7f55d33ac3b80baccd6b7cacddc1432",
+  "captured_at_iso": "2026-04-22T17:21:47.321Z",
+  "total_duration_ms": 900272,
   "phase_timings": [
     {
       "phase_id": "phase_1",
       "cognitive_duration_ms": null,
       "llm_duration_ms": null,
       "validation_duration_ms": null,
-      "total_phase_duration_ms": 37893
+      "total_phase_duration_ms": 21045
     },
     {
       "phase_id": "phase_2",
       "cognitive_duration_ms": null,
       "llm_duration_ms": null,
       "validation_duration_ms": null,
-      "total_phase_duration_ms": 28515
+      "total_phase_duration_ms": 152103
+    },
+    {
+      "phase_id": "phase_2",
+      "cognitive_duration_ms": null,
+      "llm_duration_ms": null,
+      "validation_duration_ms": null,
+      "total_phase_duration_ms": 143939
     },
     {
       "phase_id": "phase_3",
       "cognitive_duration_ms": null,
       "llm_duration_ms": null,
       "validation_duration_ms": null,
-      "total_phase_duration_ms": 39992
+      "total_phase_duration_ms": 57612
     },
     {
       "phase_id": "phase_5",
       "cognitive_duration_ms": null,
       "llm_duration_ms": null,
       "validation_duration_ms": null,
-      "total_phase_duration_ms": 39096
+      "total_phase_duration_ms": 36658
     },
     {
       "phase_id": "phase_6",
       "cognitive_duration_ms": null,
       "llm_duration_ms": null,
       "validation_duration_ms": null,
-      "total_phase_duration_ms": 146879
+      "total_phase_duration_ms": 37957
     },
     {
       "phase_id": "phase_9",
       "cognitive_duration_ms": null,
       "llm_duration_ms": null,
       "validation_duration_ms": null,
-      "total_phase_duration_ms": 84995
+      "total_phase_duration_ms": 90323
     },
     {
       "phase_id": "phase_23",
       "cognitive_duration_ms": null,
       "llm_duration_ms": null,
       "validation_duration_ms": null,
-      "total_phase_duration_ms": 20501
+      "total_phase_duration_ms": 53157
     },
     {
       "phase_id": "phase_24",
       "cognitive_duration_ms": null,
       "llm_duration_ms": null,
       "validation_duration_ms": null,
-      "total_phase_duration_ms": 91556
-    },
-    {
-      "phase_id": "phase_24",
-      "cognitive_duration_ms": null,
-      "llm_duration_ms": null,
-      "validation_duration_ms": null,
-      "total_phase_duration_ms": 91377
+      "total_phase_duration_ms": 84113
     }
   ],
   "retry_count": 0,
@@ -87,6 +87,10 @@
     "validator_outcomes": [
       {
         "phase_id": "Input Cataloguing",
+        "passed": false
+      },
+      {
+        "phase_id": "Signal Decomposition",
         "passed": false
       },
       {
@@ -111,10 +115,6 @@
       },
       {
         "phase_id": "Signal Extraction",
-        "passed": false
-      },
-      {
-        "phase_id": "Output Delivery",
         "passed": false
       },
       {

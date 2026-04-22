@@ -1,0 +1,778 @@
+Absolutely. Here’s the full continuation with implementation detail, edge cases, decision rules, and enforcement language so there’s as little room for drift as possible.
+
+⸻
+
+Unified Task — Continued
+
+Failure this task is specifically correcting
+
+This task is correcting the mismatch between:
+
+* what the system actually did
+    and
+* what the user thinks happened
+
+That mismatch is currently produced by weak terminal presentation semantics.
+
+The system may correctly:
+
+* preserve synthesis
+* downgrade instead of collapse
+* deliver a real answer under advisory conditions
+* intentionally refuse an indefensible prompt
+
+But the product surface can still make those outcomes look muddled, failure-adjacent, or indistinguishable.
+
+That is unacceptable because trust is not formed only by backend correctness. Trust is formed by backend correctness plus accurate explanation.
+
+A system that quietly does the right thing while publicly implying the wrong thing still fails the trust contract.
+
+⸻
+
+Functional objective
+
+After this task, every completed run must answer these questions clearly for the user:
+
+1. Did I get an answer or not?
+2. If I got an answer, was it fully certified or advisory?
+3. If it was advisory, what kind of issue happened?
+4. Was the answer preserved/recovered after a downstream issue?
+5. If I did not get an answer, why was it withheld?
+
+The user must not need to infer any of this from ambiguous labels like:
+
+* degraded
+* incomplete
+* warning
+* failed-ish wording
+* generic apology copy
+
+⸻
+
+Public truth contract
+
+The following public truth contract must be enforced everywhere.
+
+Contract A — Delivered means delivered
+
+If a substantive answer is shown, the run must be presented as a delivered run.
+
+This is true even when:
+
+* optional validation degraded
+* certification did not complete
+* recovery provenance exists
+* some downstream layer softened the result
+
+Non-negotiable rule
+
+A delivered answer may not use a top-line status that reads like failure.
+
+⸻
+
+Contract B — Advisory means caveated success, not soft failure
+
+If a substantive answer is shown with advisory conditions, the product must communicate:
+
+* answer delivered
+* caveat exists
+* caveat is real
+* caveat does not erase delivery
+
+The advisory state must increase honesty without destroying trust.
+
+It must not read like:
+
+* “something broke and maybe this answer is junk”
+    unless that is actually true and the answer should have been withheld
+
+⸻
+
+Contract C — Withheld means intentionally not delivered
+
+If no substantive answer is shown, the public surface must clearly state:
+
+* answer was withheld/refused
+* this was intentional or structurally required
+* the user is not looking at a system crash masquerading as a refusal
+
+The refusal reason must describe the blocking condition as specifically as available evidence allows.
+
+⸻
+
+Contract D — Recovery must be visible when it changed the outcome
+
+If preserved synthesis / best-decision recovery / snapshot rescue is the reason the user has an answer instead of a withhold, that fact must be visible.
+
+Not because users need internals, but because:
+
+* it explains the advisory state
+* it increases trust
+* it distinguishes a recovered delivery from a standard delivery
+* it stops external reviewers from assuming the answer almost died and no one knows why
+
+⸻
+
+One-task deliverables
+
+This single task must deliver all of the following together.
+
+Deliverable 1 — canonical truth derivation layer
+
+A shared module that derives the public truth surface from backend state.
+
+Deliverable 2 — completed-run schema expansion
+
+The canonical report object includes explicit public truth fields.
+
+Deliverable 3 — UI state replacement
+
+All completed-run surfaces stop using raw or ambiguous internal status language.
+
+Deliverable 4 — advisory copy model
+
+A single copy model for delivered advisory states.
+
+Deliverable 5 — recovery provenance model
+
+A single derived provenance line and supporting metadata.
+
+Deliverable 6 — refusal reason model
+
+A canonical reason taxonomy plus user-facing summaries.
+
+Deliverable 7 — export/report alignment
+
+All exports reflect the same truth model.
+
+Deliverable 8 — admin visibility
+
+Operators can see why public wording resolved the way it did.
+
+Deliverable 9 — tests
+
+Tests prove the truth mapping cannot drift.
+
+⸻
+
+Required state taxonomy
+
+Backend state
+
+The system may keep its existing internal state model if needed.
+
+Examples:
+
+* CERTIFIED / ADVISORY / WITHHELD
+* degraded flags
+* recovery flags
+* contradiction flags
+* hardlock outcome
+* bestDecisionPayload restored
+* no-forced-answer withhold
+* etc.
+
+Public state
+
+Regardless of backend structure, the public surface must collapse to exactly one of these three user-facing outcomes:
+
+1. delivered_certified
+
+A substantive answer is shown.
+No meaningful advisory condition remains.
+
+2. delivered_advisory
+
+A substantive answer is shown.
+At least one advisory condition materially affects how the run should be read.
+
+3. withheld_refused
+
+No substantive answer is shown.
+The system intentionally withheld or could not defensibly deliver.
+
+Non-negotiable rule
+
+There may be many backend flags, but only one public outcome kind per completed run.
+
+⸻
+
+Advisory condition taxonomy
+
+The delivered advisory state needs structure so it doesn’t become vague hand-waving.
+
+Create a canonical advisory taxonomy with one or more advisory causes.
+
+Examples of advisory causes may include:
+
+* partial_certification
+* downstream_validation_degraded
+* snapshot_recovery_used
+* secondary_layer_incomplete
+* noncritical_schema_softening
+* phase_degradation_nonblocking
+* report_integrity_softened
+* confidence_softened
+* public_decision_restored_from_locked_synthesis
+
+You do not need to expose raw codes to users, but the system must know the underlying cause(s) so public phrasing can be accurate and admin detail can be rich.
+
+Required rule
+
+The user-facing summary should be derived from real advisory causes, not hand-authored per screen.
+
+⸻
+
+Refusal reason taxonomy
+
+Create a canonical refusal reason model.
+
+At minimum support categories conceptually equivalent to:
+
+* insufficient_context
+* indefensible_premise
+* blocking_contradiction
+* no_answer_critical_completion
+* speculation_required
+* missing_required_inputs
+* safety_or_integrity_block
+* hard_withhold_policy
+* unusable_output_after_terminal_checks
+
+Required rule
+
+If a specific refusal reason code exists, generic withhold copy must not replace it.
+
+Required rule
+
+A refusal reason must reflect actual cause, not an after-the-fact guess.
+
+⸻
+
+Public copy rules by outcome
+
+Delivered — Certified
+
+Primary title must clearly indicate successful delivery and full completion.
+
+Example direction:
+
+* Delivered — Certified
+* Certified Answer Delivered
+
+Summary should state:
+
+* answer delivered
+* validation/certification completed successfully
+
+This should be brief.
+
+⸻
+
+Delivered — Advisory
+
+Primary title must clearly indicate:
+
+* answer delivered
+* advisory status
+
+Example direction:
+
+* Delivered — Advisory
+* Answer Delivered with Advisory
+* Delivered, Certification Incomplete
+
+Summary should say:
+
+* answer delivered
+* one or more non-blocking layers degraded or remained incomplete
+* result is still usable
+
+If recovery provenance exists, show a second line:
+
+* preserved from synthesized draft after a downstream validation issue
+    or equivalent concise phrasing
+
+⸻
+
+Withheld — Refused
+
+Primary title must clearly indicate:
+
+* no answer delivered
+* withholding/refusal
+
+Example direction:
+
+* Withheld — Insufficient Context
+* Withheld — No Defensible Answer
+* Refused — Contradictory Inputs
+* Withheld — Evidence Too Incomplete
+
+Summary should say:
+
+* why no answer was shown
+* what class of condition blocked defensible delivery
+
+Avoid generic “sorry” language unless absolutely no specific reason exists.
+
+⸻
+
+Visibility rules
+
+When answer body is visible
+
+Top-line state must be delivered_*.
+
+When answer body is absent
+
+Top-line state must be withheld_refused.
+
+When answer body is visible and recovery changed outcome
+
+Show provenance note.
+
+When answer body is visible but no recovery changed outcome
+
+Do not show provenance note.
+
+When answer body is absent
+
+Do not show recovery note.
+
+⸻
+
+Decision rules for provenance
+
+Recovery provenance must only appear when outcome-changing recovery occurred.
+
+Show provenance if:
+
+* preserved synthesized answer materially contributed to final visible answer
+* without recovery, outcome likely would have been withhold or collapse
+* recovery happened after downstream issue, not just normal flow
+
+Do not show provenance if:
+
+* run was standard certified flow
+* run was advisory for reasons unrelated to preserved synthesis
+* recovery metadata is absent or unsupported
+* historical run cannot prove recovery happened
+* answer shown is ordinary validated output with no rescue event
+
+Non-negotiable rule
+
+Do not dilute provenance by displaying it constantly. It should mean something when shown.
+
+⸻
+
+Historical run handling
+
+This task must be safe for older runs.
+
+If historical runs have:
+
+* answer body present
+* advisory/degraded flags
+* but no explicit recovery metadata
+
+Then:
+
+* still relabel as delivered_advisory if evidence supports delivered answer with caveat
+* do not claim preserved-synthesis rescue unless evidence exists
+
+If historical runs have:
+
+* no answer body
+* generic withhold
+* no clear refusal reason metadata
+
+Then:
+
+* render conservative withheld wording
+* do not invent specific refusal cause
+
+Required rule
+
+Historical migration must prioritize truth over completeness.
+
+⸻
+
+Required implementation shape
+
+This should not be done as three scattered patches. It must be implemented as one coherent truth-surface refactor.
+
+Step 1 — Create shared truth resolver
+
+One shared module/function resolves:
+
+* publicOutcomeKind
+* publicOutcomeTitle
+* publicOutcomeSummary
+* publicProvenanceNote
+* refusalReasonSummary
+* answerVisible
+* advisoryBadges/details if needed
+
+This resolver takes canonical completed-run inputs.
+
+Step 2 — Extend canonical completed-run/report object
+
+Add derived truth-surface fields centrally.
+
+Step 3 — Migrate all renderers
+
+Replace local heuristics in:
+
+* main result renderer
+* public/share view
+* diff/comparison components
+* report/export generators
+* summary cards/list views
+* admin displays
+
+Step 4 — Update copy assets
+
+All surface copy must be centralized or at least derived from same canonical resolver.
+
+Step 5 — Add tests
+
+Unit + integration/regression.
+
+⸻
+
+Rendering requirements by surface
+
+Main result page
+
+Must show:
+
+* primary delivered/withheld outcome banner
+* advisory or refusal summary
+* provenance note when applicable
+* answer body only for delivered states
+
+Public share view
+
+Must mirror main result semantics.
+No alternative wording drift.
+
+Comparison / diff panels
+
+If these surfaces include terminal state or headers, they must use same truth fields.
+No raw degraded leakage.
+
+PDF/report export
+
+Front-page banner or summary section must use same truth model.
+If answer was delivered advisory, the PDF must clearly say delivered advisory.
+
+TXT/JSON exports
+
+Must carry canonical truth fields, not just raw internal state.
+JSON should include machine-readable truth object.
+
+Admin surfaces
+
+May include both:
+
+* internal state
+* public truth rendering
+    so operators can compare them
+
+⸻
+
+Edge cases to handle
+
+Edge case 1 — advisory run with full answer and large content
+
+A run delivered 20k+ characters and only a secondary layer degraded.
+
+Expected result:
+
+* Delivered — Advisory
+* answer visible
+* no failure-style wording
+* optional provenance if rescue event occurred
+
+Edge case 2 — hard refusal due to indefensible premise
+
+Prompt asks for endorsement of a structurally losing or incoherent action.
+
+Expected result:
+
+* Withheld — No defensible answer
+* no answer body
+* reason summary explains refusal basis
+
+Edge case 3 — refusal due to missing context
+
+Prompt lacks business/decision context needed for defensible judgment.
+
+Expected result:
+
+* Withheld — Insufficient context
+* summary explains missing category of information
+* no fake answer body
+
+Edge case 4 — certified run
+
+Everything succeeded.
+
+Expected result:
+
+* Delivered — Certified
+* no advisory note
+* no provenance note
+
+Edge case 5 — historical advisory run with no explicit provenance metadata
+
+Answer exists, advisory state supported, rescue not provable.
+
+Expected result:
+
+* Delivered — Advisory
+* no provenance note unless provable
+
+Edge case 6 — answer body exists in data but policy/hard blocker requires withhold
+
+If system rules say answer must not be shown, public state remains withheld_refused.
+
+Expected result:
+
+* no answer body visible
+* no misleading delivered label
+* refusal reason reflects blocker
+
+⸻
+
+Anti-regression rules
+
+These are hard requirements.
+
+Rule A
+
+No delivered run may be publicly labeled only as “degraded.”
+
+Rule B
+
+No withheld run may use the same top-level structure as advisory-delivered run.
+
+Rule C
+
+No component may independently decide whether a run was delivered vs withheld.
+
+Rule D
+
+No export may contradict the live UI’s truth state.
+
+Rule E
+
+Recovery provenance may not be fabricated or overused.
+
+Rule F
+
+Generic withhold copy must not override a specific refusal reason.
+
+⸻
+
+Example user-facing copy directions
+
+These are not mandatory final strings, but the behavior must be equivalent.
+
+Certified
+
+Delivered — Certified
+This answer was delivered and completed full protocol validation.
+
+Advisory, no provenance
+
+Delivered — Advisory
+This answer was delivered, but one non-blocking validation layer did not fully complete. The result is still usable.
+
+Advisory, with provenance
+
+Delivered — Advisory
+This answer was delivered, but full certification did not complete.
+Preserved from the synthesized draft after a downstream validation issue.
+
+Withheld, insufficient context
+
+Withheld — Insufficient Context
+A defensible answer could not be delivered because required business context was missing.
+
+Withheld, indefensible premise
+
+Withheld — No Defensible Answer
+The request’s premise does not support a defensible recommendation without fabricating confidence.
+
+Withheld, contradiction blocker
+
+Withheld — Blocking Contradiction
+The run could not deliver an answer because required integrity checks ended in a blocking contradiction.
+
+⸻
+
+Suggested data model additions
+
+Use your existing naming conventions, but conceptually add:
+
+type PublicOutcomeKind =
+  | "delivered_certified"
+  | "delivered_advisory"
+  | "withheld_refused";
+type PublicTruthSurface = {
+  kind: PublicOutcomeKind;
+  title: string;
+  summary: string;
+  answerVisible: boolean;
+  provenanceNote?: string | null;
+  refusalReasonCode?: string | null;
+  refusalReasonSummary?: string | null;
+  advisoryCauseCodes?: string[];
+};
+
+This can be nested inside the canonical full run report or attached as derived fields.
+
+⸻
+
+Suggested resolver behavior
+
+Conceptually:
+
+if (!answerVisible) {
+  return withheld_refused;
+}
+if (answerVisible && hasAdvisoryCondition) {
+  return delivered_advisory;
+}
+return delivered_certified;
+
+But in real implementation it must consider:
+
+* actual displayed answer presence
+* withhold gates
+* advisory causes
+* recovery provenance
+* contradiction/policy blockers
+* historical metadata confidence
+
+The important part is that the final mapping is centralized and deterministic.
+
+⸻
+
+Test expansion
+
+Unit tests for resolver
+
+Cases:
+
+* certified answer, no advisories
+* answer present, advisory flags
+* answer present, provenance
+* no answer, specific refusal reason
+* no answer, generic refusal fallback
+* historical run with incomplete metadata
+
+Assertions:
+
+* correct kind
+* correct answerVisible
+* correct title class
+* provenance note shown only when appropriate
+
+Integration tests for renderers
+
+For each major renderer:
+
+* same truth object in
+* same semantics out
+
+Assertions:
+
+* no raw degraded label leaks
+* no conflict between banner and body
+* no answer shown on withheld run
+* answer shown on delivered runs
+
+Export tests
+
+Assert exported PDF/TXT/JSON reflect:
+
+* delivered_certified
+* delivered_advisory
+* withheld_refused
+
+Regression tests using known patterns
+
+Use known rerun fixture classes:
+
+* preserved advisory delivery
+* true hard refusal
+
+Assert user could not confuse them.
+
+⸻
+
+Migration notes
+
+If you need a migration strategy, do it like this:
+
+Phase 1
+
+Introduce derived public truth fields without changing internal storage semantics.
+
+Phase 2
+
+Migrate renderers to consume derived fields.
+
+Phase 3
+
+Optionally backfill refusal reason / provenance metadata for recent runs where evidence is reliable.
+
+Phase 4
+
+Add cleanup to eliminate direct UI reads of raw internal status fields.
+
+This minimizes risk.
+
+⸻
+
+Why this must be one task
+
+Because splitting this into:
+
+* rename labels
+* add provenance
+* add refusal reasons
+
+would create drift immediately.
+
+These are not three separate fixes. They are one thing:
+
+the public truth contract of a completed run.
+
+If done separately, you risk:
+
+* one screen saying delivered_advisory
+* another still saying degraded
+* a PDF omitting provenance
+* a refusal card still using generic apology copy
+
+That would be worse than doing nothing.
+
+⸻
+
+Final enforcement statement
+
+Implement this as a single, end-to-end truth-surface correction.
+
+The finished system must make the following impossible:
+
+* a delivered answer being mistaken for a failed run
+* a preserved/recovered answer looking like unexplained degradation
+* a refusal being mistaken for a system crash
+* different completed-run surfaces telling different stories about what happened
+
+The system already knows more truth than it is telling.
+This task forces it to tell that truth clearly, consistently, and everywhere.

@@ -1,0 +1,318 @@
+Use this as the single Replit implementation prompt:
+
+You are modifying a production system called RESONANCE.
+This is not a redesign prompt. This is a targeted production-hardening implementation prompt.
+Your goal is to fix the failure mode where RESONANCE successfully produces a substantive synthesized answer, but the downstream validation / publication pipeline discards it and replaces it with a generic fallback or apology.
+The intent of this fix is:
+- preserve valid synthesized outputs
+- normalize imperfect synthesized payloads before validation
+- recover from non-critical structural issues
+- distinguish recoverable vs fatal failures
+- deliver usable output whenever answer-critical reasoning succeeded
+- never silently destroy a good answer because of schema formatting drift alone
+Implement exactly as specified below.
+==================================================
+PRIMARY PROBLEM TO FIX
+==================================================
+Observed behavior:
+- upstream reasoning and synthesis complete successfully
+- a real answer is generated
+- downstream validators / publication gates reject the payload because of schema mismatch, missing fields, type mismatch, formatting drift, or non-critical structural defects
+- the system replaces the real answer with a short generic fallback / apology
+- user receives failure instead of the substantive answer
+This is unacceptable.
+A good synthesized answer must not be discarded solely because downstream structure is imperfect but recoverable.
+==================================================
+CORE DESIGN CHANGE
+==================================================
+Introduce a mandatory post-synthesis stabilization pipeline between synthesis and terminal publication.
+New required flow:
+1. Synthesis generates raw decision/output payload
+2. Raw payload is snapshotted exactly as produced
+3. Payload is normalized into canonical schema
+4. Canonical validator runs
+5. If validation fails, system attempts structured repair from snapshot
+6. Validator reruns on repaired payload
+7. Terminal outcome is assigned as one of:
+   - certified
+   - provisional
+   - failed
+8. Publication uses that explicit terminal state everywhere downstream
+9. If answer-critical content exists and defects are non-fatal, the system publishes PROVISIONAL instead of discarding the answer
+10. Generic fallback/apology is only allowed when no recoverable substantive answer exists
+==================================================
+NON-NEGOTIABLE RULES
+==================================================
+1. NEVER replace a substantive synthesized answer with a generic apology unless:
+   - the synthesized answer is absent, empty, corrupt beyond repair, or unsafe to publish
+   - OR fatal contradictions / blocking failures remain after repair attempt
+2. Validation must distinguish:
+   - fatal structural failure
+   - recoverable structural drift
+   - advisory/non-critical defects
+3. A recoverable payload must be repaired, downgraded if needed, and delivered.
+4. Publication state must be explicit and persisted:
+   - certified
+   - provisional
+   - failed
+5. No downstream component may infer terminal state from legacy booleans, vague status strings, or ad hoc heuristics.
+==================================================
+IMPLEMENTATION REQUIREMENTS
+==================================================
+A. RAW SNAPSHOT PRESERVATION
+Persist the exact raw synthesized output before normalization or validation.
+Requirements:
+- add a persisted field such as raw_synthesized_payload or bestDecisionPayload on the session/run record
+- store the full raw object/string exactly as produced by synthesis
+- make it available for:
+  - repair attempts
+  - debugging
+  - postmortem inspection
+  - admin visibility
+This snapshot must never be overwritten by fallback text.
+B. CANONICAL OUTPUT SCHEMA
+Create or enforce one shared canonical decision/output schema used by:
+- synthesizer output shaping
+- normalization
+- validation
+- publication
+- result rendering/export
+This must be the sole source of truth.
+At minimum, canonical schema should include conceptually:
+- final answer text/body
+- confidence
+- rationale / justification / summary fields as applicable
+- publication_state
+- validation metadata
+- degradation/advisory metadata
+- contradiction / blocking flags
+- recoverability metadata if applicable
+If multiple schema definitions currently exist, consolidate them. Divergent definitions must be removed.
+C. NORMALIZATION LAYER
+Build a mandatory normalizeSynthesizedOutput(rawPayload) layer before validation.
+This function must:
+- coerce numeric fields into canonical ranges/formats
+- fill missing optional-but-expected structural fields with sane defaults
+- trim or map legacy aliases into canonical names
+- convert common type mismatches into correct types where safe
+- preserve substantive answer text exactly unless a transformation is necessary for safety
+- record normalization actions in metadata/logging
+Examples of required behavior:
+- confidence 25 -> 0.25 when system expects 0..1 and evidence strongly indicates percent-style emission
+- "25%" -> 0.25
+- missing publication_state -> unset until classification step, not immediate failure
+- null advisory arrays -> []
+- missing rationale but answer present -> derive advisory note rather than fail hard
+- string booleans -> real booleans when unambiguous
+Normalization must be conservative:
+- repair structure
+- do not invent substantive reasoning that does not exist
+- do not silently fabricate core answer content
+D. STRUCTURED REPAIR LAYER
+Create a mandatory recoverFromSnapshot(snapshot, normalizedPayload, validationErrors) helper shared by all relevant call sites.
+This helper must attempt repair when validation fails for recoverable reasons.
+Repair responsibilities may include:
+- rehydrate missing canonical fields from raw snapshot
+- reconstruct partial objects from known raw structures
+- remap legacy field names
+- restore answer body if downstream layer dropped it
+- convert malformed but interpretable fields
+- remove non-critical invalid extras that break strict validation
+- preserve maximum substantive content
+This helper must be reusable and centralized so repair logic cannot drift across codepaths.
+E. VALIDATION SEVERITY MODEL
+Refactor validation outcomes into explicit severities:
+1. FATAL
+Blocking issues that prevent safe or meaningful publication, e.g.:
+- no substantive answer body exists
+- unrepaired corruption of core content
+- unresolved contradiction referee hard fail
+- validation errors in required answer-critical structure after repair
+- safety/policy blocking condition
+- content conclusively unusable
+2. RECOVERABLE
+Issues that should trigger repair/downgrade, e.g.:
+- type mismatch
+- missing advisory metadata
+- confidence format mismatch
+- alias field mismatch
+- optional section missing
+- non-critical schema incompleteness
+- export-only field absent
+3. ADVISORY
+Issues that should not block delivery, e.g.:
+- confidence softening
+- partial certification data missing
+- incomplete secondary analytics
+- non-critical report formatting defects
+Validation must return machine-readable severity data, not just a pass/fail boolean.
+F. TERMINAL PUBLICATION STATE MODEL
+Every completed run must resolve to exactly one persisted publication_state:
+- certified
+- provisional
+- failed
+Definitions:
+CERTIFIED
+Use only when:
+- substantive answer exists
+- canonical structure is complete
+- no fatal validation errors
+- no blocking contradiction failures
+- no degraded answer-critical path failures
+- certification requirements satisfied
+PROVISIONAL
+Use when:
+- substantive answer exists
+- answer-critical path succeeded
+- payload is usable after normalization/repair
+- but certification/governance/completeness requirements are not fully satisfied
+- or recoverable/advisory defects remain
+FAILED
+Use only when:
+- no usable substantive answer exists
+- or fatal contradictions/blockers remain after repair
+- or answer-critical path failed
+This publication_state must be persisted and used by:
+- API responses
+- result view banners
+- exports
+- logs
+- admin tools
+- downstream renderers
+No component may reinterpret terminal state differently.
+G. PUBLICATION DECISION RULE
+Add a final publication resolver with this logic:
+if no substantive answer exists:
+    publication_state = failed
+else if fatal blockers remain after normalization and repair:
+    publication_state = failed
+else if certification conditions fully pass:
+    publication_state = certified
+else:
+    publication_state = provisional
+Critical rule:
+A usable answer with non-fatal defects must publish as PROVISIONAL, not FAILED.
+H. FALLBACK/APOLOGY RESTRICTION
+Generic fallback/apology output may only be emitted when:
+- publication_state = failed
+AND
+- no recoverable substantive answer body is available
+If a substantive answer body exists but certification fails, display:
+- the substantive answer
+- a clear provisional/advisory banner
+- a concise explanation of what validation/certification did not complete
+Never suppress the answer in that case.
+I. RESULT RENDERING REQUIREMENTS
+Update all result rendering paths so they read from the same canonical published object.
+This includes at minimum:
+- primary result page
+- alternate / comparison / diff panels if applicable
+- JSON/TXT export
+- PDF/report export
+- admin review surfaces
+- public view endpoint
+All completed-run UI paths must use the same resolved FullRunReport / canonical report object and the same publication_state.
+There must be no secondary renderer that independently decides to hide the answer.
+J. ADMIN / DIAGNOSTIC IMPROVEMENTS
+Expose enough diagnostic detail for operators to understand why a run was downgraded or failed.
+Admin/debug view should show:
+- raw synthesized snapshot present/absent
+- normalization actions applied
+- repair attempts applied
+- validation errors by severity
+- contradiction/blocking outcomes
+- final publication_state
+- why state was certified vs provisional vs failed
+K. LOGGING REQUIREMENTS
+Add structured logs for:
+- raw snapshot saved
+- normalization actions
+- repair attempts
+- validation severity results
+- final publication state resolution
+- whether fallback was allowed and why
+Log messages must make postmortem analysis straightforward.
+==================================================
+TEST REQUIREMENTS
+==================================================
+Add automated tests. This is mandatory.
+1. NORMALIZATION TESTS
+Verify:
+- 25 -> 0.25 confidence coercion when appropriate
+- "25%" -> 0.25
+- missing optional fields are defaulted safely
+- alias fields map correctly
+- substantive answer text is preserved
+2. REPAIR TESTS
+Inject malformed but recoverable synthesized payloads and assert:
+- recoverFromSnapshot reconstructs canonical payload
+- answer body survives
+- recoverable issues become provisional instead of failed
+3. FATAL FAILURE TESTS
+Assert failed state only when:
+- answer body missing/empty
+- unrecoverable corruption remains
+- contradiction/blocking hard fail remains
+- safety blocker exists
+4. PUBLICATION STATE TESTS
+Verify exact one-of-three state:
+- certified
+- provisional
+- failed
+No ambiguous or legacy mixed states.
+5. END-TO-END REGRESSION TEST
+Create a test that injects a known-good synthesized answer with one or more non-fatal schema defects and verify:
+- raw snapshot is persisted
+- normalization/repair runs
+- final answer is still delivered
+- state resolves to provisional, not failed
+- no generic apology replaces the answer
+6. RENDERING CONSISTENCY TEST
+Verify all completed-run renderers read from the same canonical object and display the same publication_state and answer body.
+==================================================
+MIGRATION / COMPATIBILITY REQUIREMENTS
+==================================================
+- preserve backward compatibility where possible through normalization/alias mapping
+- do not require old runs to be rewritten immediately if avoidable
+- introduce schema migration safely for persisted state
+- default legacy completed runs to the most accurate terminal state possible, but do not guess beyond available evidence
+- do not break unrelated working flows
+==================================================
+OUT OF SCOPE
+==================================================
+Do not:
+- redesign the entire product
+- rewrite the reasoning engine
+- change core analysis phase logic unless needed for schema compatibility
+- introduce vague “AI magic” repair that fabricates reasoning
+- hide defects instead of classifying them
+- replace strict validation with no validation
+This is not about making the system lax.
+This is about making it robust.
+==================================================
+DONE LOOKS LIKE
+==================================================
+The implementation is complete only when all of the following are true:
+- a substantive synthesized answer is never discarded solely بسبب recoverable schema/type/format drift
+- raw synthesized output is preserved before validation
+- normalization occurs before validation
+- repair occurs after recoverable validation failure
+- publication_state is explicitly one of certified/provisional/failed and persisted
+- provisional runs deliver usable answers instead of generic failure text
+- fallback/apology is only used when no recoverable substantive answer exists
+- all renderers/exporters use the same canonical report object
+- automated tests cover normalization, repair, fatal vs recoverable behavior, and end-to-end delivery preservation
+==================================================
+DELIVERABLE FORMAT
+==================================================
+Return:
+1. a concise implementation summary
+2. exact files/modules changed
+3. the migration details
+4. the test files added/updated
+5. any assumptions made
+6. the final diff/patch content
+Make the implementation production-safe, explicit, and fully wired through.
+No placeholders. No pseudo-completion. No vague notes.
+
+This prompt is aimed directly at the failure you’ve been seeing: good answer exists, pipeline kills it anyway. It tells Replit to fix that without turning the system into mush.
