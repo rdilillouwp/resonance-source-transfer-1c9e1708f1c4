@@ -5,8 +5,8 @@ import { seedProtocolTiers, seedSubscriptionPlans, seedCreditPacks } from "./v1-
 import { signalBound, bindGate, isServerBound } from "./lib/background/lifecycle";
 import { serveStatic } from "./static";
 import { createServer } from "http";
-import { randomBytes } from "crypto";
 import cookieParser from "cookie-parser";
+import { csrfProtection } from "./lib/csrf";
 import { isEmailConfigured } from "./lib/email-service";
 import type { Socket } from "net";
 
@@ -52,33 +52,7 @@ app.use(
 
 app.use(express.urlencoded({ extended: false }));
 
-const CSRF_COOKIE = "resonance_csrf";
-const CSRF_HEADER = "x-csrf-token";
-
-app.use((req, res, next) => {
-  let csrfToken = req.cookies?.[CSRF_COOKIE];
-  if (!csrfToken) {
-    csrfToken = randomBytes(32).toString("hex");
-    res.cookie(CSRF_COOKIE, csrfToken, {
-      httpOnly: false,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: "lax",
-      path: "/",
-    });
-  }
-
-  const safeMethod = ["GET", "HEAD", "OPTIONS"].includes(req.method);
-  const isExternalApi = req.path.startsWith("/v1/");
-  const isPublicEvaluate = req.path.startsWith("/api/public/evaluate/");
-  if (!safeMethod && req.path.startsWith("/api") && !isExternalApi && !isPublicEvaluate) {
-    const headerToken = req.headers[CSRF_HEADER] as string | undefined;
-    if (!headerToken || headerToken !== csrfToken) {
-      return res.status(403).json({ message: "Invalid CSRF token." });
-    }
-  }
-
-  next();
-});
+app.use(csrfProtection());
 
 app.use((_req, res, next) => {
   const isDev = process.env.NODE_ENV !== "production";
