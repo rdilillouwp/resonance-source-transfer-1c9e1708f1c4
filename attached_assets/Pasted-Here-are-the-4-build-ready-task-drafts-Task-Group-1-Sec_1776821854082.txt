@@ -1,0 +1,405 @@
+Here are the 4 build-ready task drafts.
+
+⸻
+
+Task Group 1: Security Hardening
+
+Title
+
+Implement CSRF protection and request-integrity hardening for admin and authenticated actions
+
+Why
+
+Security scanner follow-up from #80 explicitly left CSRF as a separate concern. That means the app may still accept state-changing requests that rely only on cookies/session presence. This is a real security gap, not polish.
+
+Scope
+
+Implement CSRF protection for all state-changing routes and tighten request-integrity checks around authenticated/admin actions.
+
+In scope
+
+* Add CSRF protection to all non-idempotent routes:
+    * POST
+    * PUT
+    * PATCH
+    * DELETE
+* Cover:
+    * Admin actions
+    * Session mutation actions
+    * User settings/profile changes
+    * Any moderation or content generation actions that persist state
+* Add server-side CSRF validation middleware
+* Add token issuance strategy for browser clients
+* Ensure forms and JS requests include CSRF token correctly
+* Validate origin/referrer where appropriate as defense-in-depth
+* Audit same-site cookie settings
+* Ensure failure responses are safe and consistent
+* Add regression tests for valid and invalid CSRF flows
+
+Out of scope
+
+* Full auth redesign
+* Rate limiting overhaul
+* CSP/security-headers project unless trivial and already adjacent
+* Web application firewall changes
+
+Deliverables
+
+* CSRF middleware integrated into server
+* Frontend support for token attachment
+* Route audit document or checklist showing protected endpoints
+* Automated tests covering success/failure cases
+* Short developer note on how new endpoints must opt in
+
+Acceptance criteria
+
+* All state-changing authenticated routes reject requests without valid CSRF token
+* Browser-driven valid actions continue to work
+* Invalid/missing token returns a clear 403-style failure
+* Admin tooling still functions end-to-end
+* Tests exist for:
+    * valid token
+    * missing token
+    * stale/invalid token
+    * cross-origin attempt where applicable
+
+Implementation outline
+
+1. Inventory all state-changing routes
+2. Choose CSRF approach consistent with app architecture:
+    * synchronizer token pattern, or
+    * double-submit cookie pattern
+3. Add middleware
+4. Inject token into rendered pages / bootstrap payload / API client
+5. Update frontend request helpers
+6. Add origin/referrer validation for sensitive admin routes
+7. Run route-by-route verification
+8. Add automated tests
+
+Edge cases
+
+* AJAX/fetch requests
+* Multipart/form-data uploads
+* Session expiry causing token mismatch
+* Multiple open tabs
+* Admin impersonation or elevated role flows, if they exist
+* Local dev / preview environments
+* API consumers that are not browser-based
+
+Notes
+
+If there are any endpoints intentionally meant for external API use, they should be separated from browser-session routes rather than exempted casually.
+
+⸻
+
+Task Group 2: Admin Intelligence Layer
+
+Title
+
+Persist, cache, and selectively expose generated admin explanations
+
+Why
+
+Tasks #93 and #94 shipped explanation generation but deferred persistence/caching, and public session exposure was also left hanging. Right now explanations are ephemeral and expensive to regenerate, which creates inconsistent admin behavior and blocks reuse.
+
+Scope
+
+Add persistence and caching for generated explanations, with a controlled path for optionally exposing selected explanations in public session views.
+
+In scope
+
+* Persist generated explanations to storage
+* Add cache/reuse behavior so repeated requests do not regenerate unnecessarily
+* Store metadata:
+    * source entity/session/message
+    * generation timestamp
+    * version or schema
+    * prompt/model fingerprint if needed
+    * visibility state
+* Allow admins to:
+    * regenerate explanation
+    * view existing cached explanation
+    * mark explanation as public/internal
+* Add support for displaying public-safe explanations in public session view
+* Add invalidation rules when source content changes materially
+
+Out of scope
+
+* Major rework of explanation prompting
+* Search/indexing across explanations unless trivial
+* Full editorial workflow
+* User-authored explanations
+
+Deliverables
+
+* DB/storage model for explanations
+* Admin UI integration for persisted explanations
+* Cache lookup + regeneration flow
+* Public session view support for explanations marked exposable
+* Tests for persistence, reuse, invalidation, and visibility controls
+
+Acceptance criteria
+
+* Generating an explanation stores it and makes it reusable
+* Opening the same explanation target again uses stored explanation unless explicitly regenerated
+* Admin can distinguish:
+    * internal-only explanation
+    * public-visible explanation
+* Public session view only shows explanations explicitly approved for public exposure
+* Changing underlying source content invalidates or clearly marks stale explanation
+* No duplicate orphan explanation records for the same source/version combination
+
+Suggested data model
+
+Fields could include:
+
+* id
+* target_type
+* target_id
+* explanation_body
+* explanation_format/type
+* visibility enum: internal | public
+* status enum: ready | stale | failed | regenerating
+* source_hash/version
+* generated_at
+* generated_by
+* model/config fingerprint
+
+Implementation outline
+
+1. Define explanation entity schema
+2. Add read-before-generate logic
+3. Add explicit regenerate action
+4. Add stale detection via source hash/version
+5. Add admin visibility controls
+6. Render public-safe explanations only where allowed
+7. Add tests and migration
+
+Edge cases
+
+* Source content edited after explanation generation
+* Concurrent generation requests
+* Failed generations leaving partial state
+* Public view accidentally exposing internal-only explanation
+* Multiple explanation types per target
+* Legacy explanations from #93/#94 format
+
+Notes
+
+Do not mix “cache” and “truth” loosely. The persisted explanation is an artifact tied to a source version, not an eternal canonical answer.
+
+⸻
+
+Task Group 3: Admin Moderation Tools
+
+Title
+
+Add bulk session purge and multi-select moderation actions for admin workflows
+
+Why
+
+Task #99 deferred bulk purge. Single-item purge does not scale for moderation, cleanup, or abuse response. This is a practical operations gap.
+
+Scope
+
+Implement multi-select admin moderation actions, starting with bulk session purge and leaving room for adjacent admin actions.
+
+In scope
+
+* Multi-select UI in admin session list/table
+* Bulk purge action for selected sessions
+* Confirmation UX with count and irreversible-action warning
+* Success/failure reporting per item or summarized
+* Audit logging of who purged what and when
+* Optional filtering support to act on current filtered subset if already supported by admin UI
+* Permission gating so only authorized admins can bulk purge
+
+Nice-to-have if low effort
+
+* “Select all on page”
+* “Select all matching current filter”
+* Bulk archive/hide if concept already exists
+* Undo window only if architecture already supports soft delete
+
+Out of scope
+
+* Full moderation center redesign
+* Automated moderation policy engine
+* Role redesign
+* Background jobs for all admin actions unless needed for scale
+
+Deliverables
+
+* Bulk selection UI
+* Bulk purge backend endpoint/handler
+* Audit trail
+* Tests for permissions and mixed-result handling
+
+Acceptance criteria
+
+* Admin can select multiple sessions and purge them in one action
+* Unauthorized users cannot access bulk purge
+* System logs bulk purge actor, targets, and timestamp
+* UI reports outcome clearly:
+    * all succeeded
+    * partial failure
+    * full failure
+* Bulk purge handles large enough selection without timing out at reasonable admin volume
+* Purged sessions no longer appear in standard admin views
+
+Implementation outline
+
+1. Add row selection state to admin session list
+2. Add bulk action toolbar
+3. Implement backend bulk endpoint/service
+4. Add audit logs
+5. Handle partial failures cleanly
+6. Add tests
+7. Add safe limits/batching if needed
+
+Edge cases
+
+* One or more selected sessions already deleted
+* Permission revoked mid-operation
+* Very large selection set
+* Filter changes while items are selected
+* Race condition where sessions update during purge
+* Hard delete vs soft delete mismatch with existing system
+
+Notes
+
+If hard delete is risky, implement purge as soft-delete first with a clear admin semantic. “Purge” should match actual behavior.
+
+⸻
+
+Task Group 4: Production Readiness Sweep
+
+Title
+
+Run production-readiness QA sweep for accessibility, cross-browser support, and baseline performance
+
+Why
+
+Task #88 explicitly punted accessibility audit, cross-browser testing beyond Chromium, and load/performance benchmarking. These are not urgent product features, but they are important for shipping credibility and supportability.
+
+Scope
+
+Perform a focused QA sweep covering:
+
+* WCAG-oriented accessibility pass
+* Cross-browser validation beyond Chromium
+* Baseline performance/load sanity testing
+
+In scope
+
+Accessibility
+
+* Keyboard navigation pass
+* Focus-state visibility check
+* Form labeling/errors
+* Color contrast review
+* Basic screen-reader sanity on key workflows
+* Semantic headings/landmarks on major views
+* Modal/dialog accessibility on admin and user-critical flows
+
+Cross-browser
+
+Test core flows in:
+
+* Safari
+* Firefox
+* Chromium/Chrome as baseline
+
+Check:
+
+* auth/session flows
+* admin session views
+* explanation UI
+* form submission
+* generated content display
+* layout responsiveness where relevant
+
+Performance
+
+* Define baseline measurements for critical pages/actions
+* Basic load/perf benchmarking on:
+    * session list
+    * admin explanation generation surface
+    * protocol output view
+    * auth-critical pages
+* Capture obvious bottlenecks and open follow-up tickets where needed
+
+Out of scope
+
+* Full formal third-party accessibility certification
+* IE/legacy browser support
+* Major redesign to solve every issue found
+* Advanced chaos/perf engineering
+
+Deliverables
+
+* QA findings report grouped by severity:
+    * critical
+    * high
+    * medium
+    * low
+* Fixes for critical/high issues found during sweep, or separately logged tasks if too large
+* Browser compatibility matrix
+* Baseline performance numbers for key flows
+
+Acceptance criteria
+
+* Key user and admin flows work in Chrome, Safari, and Firefox
+* No critical keyboard traps or inaccessible modal flows remain
+* No major contrast/focus issues on primary actions
+* Baseline performance figures are documented for critical screens
+* Any unresolved issues are turned into explicit follow-up tasks, not left as vague notes
+
+Implementation outline
+
+1. Define top 5 to 10 critical flows
+2. Run accessibility pass on those flows
+3. Run browser matrix across those flows
+4. Run lightweight performance benchmark
+5. Fix critical/high findings
+6. Document remaining medium/low issues as concrete tasks
+
+Edge cases
+
+* Sticky admin tables in Safari
+* Textarea/content rendering differences in Firefox
+* File upload/input behavior differences
+* Keyboard navigation inside modals and dropdowns
+* Dark mode/high-contrast combinations if supported
+* Long generated outputs affecting layout/perf
+
+Notes
+
+This should be run as a bounded sweep, not an endless QA rabbit hole. The goal is to convert unknown risk into known issues.
+
+⸻
+
+Recommended order
+
+1. Security Hardening
+2. Admin Intelligence Layer
+3. Admin Moderation Tools
+4. Production Readiness Sweep
+
+That order gives you:
+
+* risk reduction first
+* compute/UX consistency second
+* admin leverage third
+* polish/validation fourth
+
+If you want, I can turn these into a tighter ticket format next, like:
+
+* summary
+* problem
+* scope
+* non-goals
+* acceptance criteria
+* engineering notes
+
+or rewrite them in a Linear/Jira style.
