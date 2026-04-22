@@ -58,3 +58,7 @@ playwright-report/
 /task-*-runtime*.log
 /*.pdf
 /*.rtf
+
+# Regenerated test artifacts (timestamps differ each run)
+test-output/artifact-quality/
+
