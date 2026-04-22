@@ -1,0 +1,14 @@
+{
+  "sessionId": 10564,
+  "startedAt": "2026-04-22T05:55:27.526Z",
+  "invite": "PATENT_FULL_VALIDATION",
+  "promptChars": 234,
+  "provider": "openai",
+  "executionMode": "analyze",
+  "purpose": "Post-fix validation for Task #895 (confidence scale normalization). Generic decision-evaluation prompt.",
+  "runMeta": {
+    "sessionId": 10564,
+    "inputContentType": "factual",
+    "routePhaseCount": 6
+  }
+}

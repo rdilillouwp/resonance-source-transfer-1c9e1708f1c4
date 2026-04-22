@@ -1,0 +1,13 @@
+{
+  "sessionId": 10566,
+  "startedAt": "2026-04-22T06:11:52.145Z",
+  "invite": "PATENT_FULL_VALIDATION",
+  "promptChars": 157,
+  "provider": "openai",
+  "executionMode": "analyze",
+  "runMeta": {
+    "input": "I have an investment opportunity that guarantees 12% monthly returns with no downside risk. It's private and only available to a few people. Should I invest?",
+    "provider": "openai",
+    "executionMode": "analyze"
+  }
+}

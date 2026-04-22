@@ -219,7 +219,26 @@ async function runFixtureLive(
 
   // Bootstrap a CSRF token: every non-safe /api request requires the
   // resonance_csrf cookie value to be echoed in the x-csrf-token header.
-  const bootstrap = await httpJson(args.baseUrl, "GET", "/api/health");
+  // The bench-capture workflow runs as a sibling to the Start application
+  // workflow at boot, so the server may not be listening yet. Retry the
+  // initial /api/health probe with backoff (~30s total) instead of failing
+  // every fixture with "fetch failed" the moment the workspace cold-starts.
+  let bootstrap: Awaited<ReturnType<typeof httpJson>> | null = null;
+  let lastErr: unknown = null;
+  for (let attempt = 0; attempt < 15; attempt++) {
+    try {
+      bootstrap = await httpJson(args.baseUrl, "GET", "/api/health");
+      break;
+    } catch (e) {
+      lastErr = e;
+      await new Promise((r) => setTimeout(r, 2000));
+    }
+  }
+  if (!bootstrap) {
+    throw new Error(
+      `Server at ${args.baseUrl} not reachable after 30s: ${(lastErr as Error)?.message ?? "unknown"}`,
+    );
+  }
   const csrfToken = extractCookie(bootstrap.setCookie, "resonance_csrf");
   if (!csrfToken) {
     throw new Error("Failed to bootstrap CSRF cookie from /api/health");

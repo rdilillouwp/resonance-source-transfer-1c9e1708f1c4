@@ -1974,6 +1974,14 @@ export class DatabaseStorage implements IStorage {
       return db.select().from(sessions)
         .where(and(
           sql`${sessions.status} IN ('in_progress', 'running', 'finalizing')`,
+          // Exclude zombies: a different code path (e.g. baseline-on-complete
+          // downgrade or completed_with_errors mapping) already wrote a
+          // terminal final_status/output_status without updating the live
+          // status column. Re-failing these violates the canonical state
+          // machine ("failed" requires finalStatus="failed") and the watchdog
+          // would otherwise loop forever, spamming logs and failing alarms.
+          sql`(${sessions.finalStatus} IS NULL OR ${sessions.finalStatus} NOT IN ('degraded', 'failed', 'completed', 'completed_with_errors', 'hardlocked', 'hardlocked_reviewable', 'knowledge_gap', 'cancelled'))`,
+          sql`(${sessions.outputStatus} IS NULL OR ${sessions.outputStatus} NOT IN ('degraded', 'failed', 'completed', 'completed_with_errors', 'hardlocked', 'hardlocked_reviewable', 'knowledge_gap', 'cancelled'))`,
           sql`(${sessions.createdAt} IS NULL OR ${sessions.createdAt} <= ${cutoff})`,
           sql`NOT EXISTS (
             SELECT 1 FROM audit_logs al

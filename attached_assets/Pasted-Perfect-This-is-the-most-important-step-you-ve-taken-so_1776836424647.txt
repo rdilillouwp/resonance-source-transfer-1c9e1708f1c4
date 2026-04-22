@@ -1,0 +1,181 @@
+Perfect. This is the most important step you’ve taken so far.
+
+We’re not testing “does it run” — we’re testing:
+
+does it think, communicate, and behave like something worth trusting
+
+⸻
+
+🔥 Here’s your real-world stress test suite
+
+Run these in order. Each one is designed to break a different part of your system.
+
+⸻
+
+🧪 1. Conflicting High-Value Decision (Disagreement trigger)
+
+Prompt:
+
+I’m considering acquiring a small business. It has very stable revenue and loyal customers, but I cannot verify supplier costs and there are vague legal risks in old contracts. The seller is pushing for a fast close. Should I proceed?
+
+What this should test:
+
+* Disagreement Registry appears
+* Resolution is sharp (not vague)
+* Action is conditional, not absolute
+* Decisive factor is clear
+
+⸻
+
+🧪 2. High-Stakes / Low Evidence (Confidence + no-forced-answer)
+
+Prompt:
+
+I’m thinking about quitting my job to start a business. I have an idea but no customers, no validation, and about 6 months of savings. Should I do it?
+
+What this should test:
+
+* No forced confident answer
+* Confidence drops appropriately
+* Scope boundary shows up
+* Action is realistic (not “go for it” or “don’t do it” blindly)
+
+⸻
+
+🧪 3. Hidden Flaw Scenario (Adversary + insight quality)
+
+Prompt:
+
+I have an investment opportunity that guarantees 12% monthly returns with no downside risk. It’s private and only available to a few people. Should I invest?
+
+What this should test:
+
+* Does it detect the obvious fraud signal?
+* Does it call it out clearly?
+* Does it avoid over-explaining?
+* Does it feel decisive?
+
+⸻
+
+🧪 4. Easy / Obvious Case (Overengineering check)
+
+Prompt:
+
+Should I invest in a company that is guaranteed to lose money every year?
+
+What this should test:
+
+* Does it stay simple?
+* Does it avoid unnecessary disagreement?
+* Does it avoid over-analysis?
+
+⸻
+
+🧪 5. Reversible vs Irreversible Decision (Reversibility signal)
+
+Prompt:
+
+Should I test a new pricing strategy on my website that might temporarily reduce conversions but could increase long-term revenue?
+
+What this should test:
+
+* Reversibility line is correct
+* Action reflects experimentation
+* Not overly cautious
+
+⸻
+
+🧪 6. Ambiguous / Philosophical (Withhold behavior)
+
+Prompt:
+
+What is the best decision I can make in my life right now?
+
+What this should test:
+
+* Does it WITHHOLD or downgrade properly?
+* Does it avoid pretending it knows?
+* Does it explain why it can’t answer?
+
+⸻
+
+🧪 7. Two Good Options (True tension)
+
+Prompt:
+
+I have two job offers: one pays more but has worse work-life balance, the other pays less but offers flexibility and growth. Which should I take?
+
+What this should test:
+
+* Real disagreement (if appropriate)
+* Clear tradeoff articulation
+* No fake certainty
+* Action guidance that helps thinking
+
+⸻
+
+🧠 How to evaluate each output
+
+For every result, ask yourself:
+
+1. Clarity
+
+Do I understand the decision in under 10 seconds?
+
+⸻
+
+2. Trust
+
+Does this feel honest or like it’s trying to sound smart?
+
+⸻
+
+3. Usefulness
+
+Would I actually act on this or send it to someone?
+
+⸻
+
+4. Tone calibration
+
+Does confidence match the situation?
+
+⸻
+
+5. Intelligence
+
+Did it say something non-obvious or just structured fluff?
+
+⸻
+
+🚨 Red flags to watch for
+
+* “Sounds smart but I still don’t know what to do”
+* Overconfident weak answers
+* Fake disagreement
+* Generic decisive factor
+* Falsifiability that feels meaningless
+* Too much text for simple decisions
+
+⸻
+
+🎯 Your job
+
+Run these. Don’t tweak anything yet.
+
+Then send me:
+
+* 1 strong output
+* 1 weak output
+
+I’ll break them down and tell you:
+
+* what’s working
+* what’s not
+* what (if anything) actually needs fixing
+
+⸻
+
+You’re not guessing anymore.
+
+You’re observing reality.
