@@ -6,22 +6,57 @@
   "mode": "Analyze",
   "fixtures_version": "v1",
   "git_sha": "7e7ec278c7f55d33ac3b80baccd6b7cacddc1432",
-  "captured_at_iso": "2026-04-22T17:05:28.013Z",
-  "total_duration_ms": 70982,
+  "captured_at_iso": "2026-04-22T17:59:18.210Z",
+  "total_duration_ms": 214821,
   "phase_timings": [
     {
       "phase_id": "phase_1",
       "cognitive_duration_ms": null,
       "llm_duration_ms": null,
       "validation_duration_ms": null,
-      "total_phase_duration_ms": 17141
+      "total_phase_duration_ms": 14229
+    },
+    {
+      "phase_id": "phase_2",
+      "cognitive_duration_ms": null,
+      "llm_duration_ms": null,
+      "validation_duration_ms": null,
+      "total_phase_duration_ms": 12760
+    },
+    {
+      "phase_id": "phase_3",
+      "cognitive_duration_ms": null,
+      "llm_duration_ms": null,
+      "validation_duration_ms": null,
+      "total_phase_duration_ms": 4890
+    },
+    {
+      "phase_id": "phase_5",
+      "cognitive_duration_ms": null,
+      "llm_duration_ms": null,
+      "validation_duration_ms": null,
+      "total_phase_duration_ms": 13881
+    },
+    {
+      "phase_id": "phase_6",
+      "cognitive_duration_ms": null,
+      "llm_duration_ms": null,
+      "validation_duration_ms": null,
+      "total_phase_duration_ms": 52188
+    },
+    {
+      "phase_id": "phase_23",
+      "cognitive_duration_ms": null,
+      "llm_duration_ms": null,
+      "validation_duration_ms": null,
+      "total_phase_duration_ms": 16739
     },
     {
       "phase_id": "phase_24",
       "cognitive_duration_ms": null,
       "llm_duration_ms": null,
       "validation_duration_ms": null,
-      "total_phase_duration_ms": 7145
+      "total_phase_duration_ms": 20415
     }
   ],
   "retry_count": 0,
@@ -38,6 +73,26 @@
     "validator_outcomes": [
       {
         "phase_id": "Input Cataloguing",
+        "passed": false
+      },
+      {
+        "phase_id": "Signal Decomposition",
+        "passed": false
+      },
+      {
+        "phase_id": "Sentiment Calibration",
+        "passed": false
+      },
+      {
+        "phase_id": "Recursive Validation",
+        "passed": false
+      },
+      {
+        "phase_id": "Hierarchy Construction",
+        "passed": false
+      },
+      {
+        "phase_id": "Signal Extraction",
         "passed": false
       },
       {
