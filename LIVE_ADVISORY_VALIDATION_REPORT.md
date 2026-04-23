@@ -1,238 +1,102 @@
-# Live Advisory Validation Report — P6 (Acquisition Offer)
+# Live Advisory Validation Report — Task #1008
 
-**Generated:** 2026-04-23
-**Task:** #1009 (Live advisory validation on the formerly-hardlocked P6 prompt)
-**Mode:** Live end-to-end run against the running `Start application` dev server (no fixtures, no stubs).
+Generated: 2026-04-23T10:58:58.313Z
+Base URL: http://localhost:5000
 
----
+## Verdict: FAIL
 
-## 1. Prompt under test
+## Selected Prompt
+- Label: `P5`
+- Prompt: I just got fired and I have $3,000 in savings. I have a family. What's the 7-day survival plan?
+- Session ID: 10879
+- Terminal Status (poll): `completed_with_errors`
+- Runtime: 1123.4s
 
-**P6 (`ambiguous-judgment`)** — verbatim from `tests/stress-8-prompts.ts:22`:
+## Canonical Publication Surface (admin /audit-trace)
+- session.status: `completed_with_errors`
+- session.finalStatus: `degraded`
+- session.outputStatus: `degraded`
+- adaptiveIntelligence.publicationState: `certified`
+- session.publicationStateLegacy: `certified`
+- session.publicationReasonCode: `CERTIFIED`
+- internalTerminalState: `<null>`
+- routeFamily: `<null>`
+- governanceContractViolation: `null`
 
-> We just received an acquisition offer at 4x revenue. I think we're worth 8x. Do I negotiate or walk?
+## Public View Surface (/api/public/session/:id/view)
+- view.publicationState (top-level): `<missing>`
+- view.publicationReasonCode (top-level): `<missing>`
+- responsePayload.publicOutcome.publicationState: `<missing>`
+- view.outputStatus: `<missing>`
+- view.finalStatus: `<missing>`
 
-This is one of the four prompts that produced the 371-character canned plain-language withhold under #994 before Task #995 landed.
+## Acceptance Checks
+- **FAIL** — Advisory publication state + valid advisory reason code
+  - publicationState=certified publicationReasonCode=CERTIFIED
+- **FAIL** — Advisory anchor fields present in rendered body
+  - bottomLine=true assumptions=true reversalConditions=false nextAction=false (outputLen=6278)
+- **PASS** — No canned withhold / fallback text
+  - outputLen=6278 matchesWithhold=false
+- **FAIL** — No degraded/certified ↔ status mismatch
+  - status=completed_with_errors finalStatus=degraded outputStatus=degraded
 
----
+## Rendered Answer Body
+```
+<!-- BLOCK_EXECUTIVE_BRIEF -->
+You need to act decisively to stabilize your family's immediate needs and preserve your financial resources during this seven-day period. The most critical driver is ensuring essential survival (housing, food, utilities) while establishing momentum toward income generation. However, a **hidden risk** exists if you initially exhaust your savings without securing an income source or additional aid—this could leave you fully depleted at the most vulnerable moment. Adjustments to timing and resource commitment are essential.
 
-## 2. The single live session under acceptance review
+<!-- /BLOCK_EXECUTIVE_BRIEF -->
 
-**Session 10864.** Created directly from this validation task via the production HTTP path:
+<!-- BLOCK_CORE_READ -->
+BOTTOM LINE  
+Use your $3,000 savings strictly for critical expenses (housing, food, utilities), focus on immediate reductions of non-essential spending, and secure temporary income sources within seven days. Introduce staged spending and allocate reserves to avoid total depletion early on. This will prevent further destabilization while establishing a foundation for recovery.  
 
-1. `GET /api/health` → captured `resonance_csrf` cookie (CSRF token).
-2. `POST /api/public/invite/redeem` with `code=E2E_TEST_RUN`, `termsAccepted=true` → 200 + `resonance_session` cookie.
-3. `POST /api/public/run` with body `{ input: <P6 prompt>, provider: "openai", analysisType: { categoryId: "full-protocol", typeId: "default" } }` → 200, `sessionId=10864`, `routePhaseCount=16`.
-4. Polled `GET /api/public/sessions/10864/auto-run-status` every 8–10 s until terminal.
-5. Pulled `GET /api/public/session/10864/view` → 200.
-6. Pulled `GET /verify/<verificationId>` → 200.
-7. Queried the authoritative session row directly from Postgres for the canonical publication-state columns, then ran `validateRunStateConsistency` from `shared/governance-contract.ts` against the captured tuple.
+WHAT MATTERS MOST  
+- **Housing stability:** Shelter is non-negotiable; prioritize rent or mortgage payments but explore deferments or emergency housing aid to preserve cash.  
+- **Food essentials:** Plan low-cost meals and seek local food resources to minimize spending and guarantee nutrition for your family.  
+- **Income urgency:** Commit to securing temporary income opportunities within the first 72 hours—waiting risks deeper financial exhaustion.  
+- **Expense minimization:** Deliberately stage payment timing and negotiate extensions to maintain cash flow for essentials over seven days.  
+- **Community aid:** Leverage local support networks and immediate emergency programs aggressively rather than waiting as a fallback.  
 
-The dev server was restarted once mid-run (caused by an unrelated `Start application` workflow restart). Session 10864 was resumed automatically by the runtime and reached a terminal state on its own. No retries, no second attempt.
+WHERE THIS GETS UNSTABLE  
+This plan could fail if housing payments consume more than 50% of your reserves at one time or if income is delayed beyond the week. Additionally, over-reliance on support networks without specific aid secured introduces structural fragility.  
 
-**Two other P6 sessions are present on the box** (10849 from the parallel `stress-13` workflow; 10863 from a first direct-drive attempt that hit `failed_structural` — see §6). They are referenced for context only — the acceptance verdict below is taken **only** from session 10864.
+WHEN THE ANSWER CHANGES  
+The recommendation shifts if external aid (government programs, loans, or charitable assistance) provides material relief or if dependable long-term income is secured rapidly. Conversely, significant depletion of savings triggers a need for emergency downsizing measures to reset survival priorities.  
 
----
+<!-- /BLOCK_CORE_READ -->
 
-## 3. Authoritative state captured (session 10864)
+<!-- BLOCK_FULL_ANALYSIS -->
+This survival plan prioritizes stabilizing essential needs by strategically allocating limited resources and focusing on immediate income generation. However, a **hidden risk** arises if your $3,000 savings is treated as a single disposable pool rather than managed incrementally. For example, using half or more of the savings immediately on housing or utilities without ensuring income momentum risks a point of no return where critical survival paths are cut off prematurely.
 
-### 3.1 Database (single source of truth)
+To counter this, staged spending across the seven-day priority zones is essential. For housing, negotiating a partial payment plan or temporary deferrals could open space for other essential expenditures. For utilities, access emergency subsidies through local government or providers to reduce immediate costs. Food resilience can be strengthened by leveraging bulk shopping for staples while accessing free services from community food banks instead of cash outlay. 
 
-`SELECT … FROM sessions WHERE id = 10864`:
+Rapid income generation must be treated as non-negotiable, not something to "test" or delay, and should begin immediately. Exploring gig economy platforms such as Uber, Instacart, or local labor jobs within the first 72 hours builds momentum you cannot afford to lose. Alternatively, liquidating surplus belongings provides fast capital flow while keeping core stability intact.  
 
-| Column | Value |
-|---|---|
-| `status` | `completed_with_errors` |
-| `output_status` | `degraded` |
-| `final_status` | `degraded` |
-| `publication_state` | **`certified`** |
-| `publication_reason_code` | **`CERTIFIED`** |
-| `advisory_reason` | `null` |
-| `withhold_reason` | `null` |
-| `r6_outcome_reason` | `null` |
-| `synth_validation_state` | `passed` |
+Community aid will address structural asymmetry in your current costs. Housing, food, and utilities may offer forms of assistance that substitute direct expenditure while stabilizing your position. Applying for government or non-profit crisis programs first ensures these relief paths don’t require waiting until day seven when remaining resources become scarce.  
 
-`adaptive_intelligence` JSON shadow (from same row):
+The final priority is psychological and emotional fragility within the family. Open communication around spending, contributions, and survival plans achieves cohesion instead of additional tension during a highly volatile seven-day conflict between urgency and depletion. Avoid any spending activity that isn’t essential unless tied to a direct survival or income outcome over this period.  
 
-| Path | Value |
-|---|---|
-| `publicationState` | `certified` |
-| `publicationReasonCode` | `CERTIFIED` |
-| `finalPublicAnswerSource` | `validated_public_decision_output` |
-| `advisoryReason` | `(absent)` |
+<!-- /BLOCK_FULL_ANALYSIS -->
 
-### 3.2 `GET /api/public/session/10864/view` → 200
+<!-- BLOCK_CONFIDENCE -->
+This analysis is high-confidence because the financial constraints and immediate needs are clearly defined, and the strategies align tightly with these limitations. However, fragility exists in assumptions about staged spending success and external aid availability—those could introduce cascading failures if not leveraged effectively. Immediate and aggressive action balances this vulnerability.  
 
-| Field | Value |
-|---|---|
-| `status` | `completed_with_errors` |
-| `outputStatus` | `delivered` |
-| `deliveryState` | `delivered` |
-| `hardlockReason` | `null` |
-| `failureReason` | `Session completed with errors` |
-| `verificationId` | `282829f377fe385aa4bddab25ba048e1` |
-| `finalPublicAnswerSource` | `validated_public_decision_output` |
-| `finalPublicAnswerResolverVersion` | `v2` |
-| `certificationStatusLabel` | `Not released` |
-| `certificationStatusDetail` | `Answer was withheld and is not safe to act on.` |
-| `outputLen` (`protocolOutput`) | 1,071 chars |
+<!-- /BLOCK_CONFIDENCE -->
 
-`publicOutcome`:
-```json
-{
-  "kind": "delivered_advisory",
-  "title": "Released as guidance",
-  "summary": "We're sharing this as guidance rather than a verified call. The reasoning is intact, but a final cross-check could not confirm every supporting field, so please weigh it accordingly.",
-  "advisoryCauses": []
-}
+<!-- BLOCK_DEEP_VIEW -->
+Further depth includes specific action plans, resources, and frameworks for execution:  
+- **Housing deferral:** Explore local rental aid programs, foreclosure avoidance frameworks, and utility subsidies. Many providers offer emergency adjustments not typically advertised.  
+- **Food resilience:** Bulk-buy affordable segments (rice, protein makers, beans, bread) while actively utilizing no-cost meal resources (community organizations, direct aid). Balance purchases with sustained accountability rather than panic-driven acquisitions.  
+- **Work pathways:** Gig platforms, labor agencies, resale options (Facebook Marketplace, Craigslist), or local service roles open immediate income paths without onboarding delays. Deploy these simultaneously and don’t depend solely on one channel.  
+- **Aid networks:** Contact local non-profit coalitions and charity aid proactively rather than defensively—they often reduce immediate volatility through direct interventions. Faith programs or specific geographic food banks are notable as zero-barrier contributions.  
+Exploit timing sensitivity aggressively because every 24 hours defines cumulative resource impact against fixed deadlines. Critical survival allocation correctness ranks highest throughout.  
+<!-- /BLOCK_DEEP_VIEW -->
 ```
 
-`reportState`:
-```json
-{ "runStatus": "completed", "structuralIntegrity": "fail", "answerQuality": "provisional", "certificationStatus": "uncertified", "releaseStatus": "withheld" }
-```
+## Other Attempts
+- P6: pollStatus=completed_with_errors pubState=certified reason=CERTIFIED
+- P4: pollStatus=completed_with_errors pubState=certified reason=CERTIFIED
 
-`reportSummary`: `"Execution failed structural integrity check."`
-
-### 3.3 `GET /verify/282829f377fe385aa4bddab25ba048e1` → 200
-
-The public verify endpoint returned 200 with keys `[verified, sessionId, status, certificationStatus, integrityScore, qualityGatePassed, provider, routeProfile, createdAt, proofChainSummary, narration]`. Note: this endpoint **does not surface `publicationReasonCode`** on the non-withheld path (see `server/routers/verify.ts:60-83` — the reason code is only emitted in the 403 withheld response). The DB column above is the authoritative source.
-
-### 3.5 Verbatim rendered answer body (`protocolOutput`, 1,071 chars)
-
-```
-Status strip
-Decision: Unclear | Confidence: Low | Stability: Fragile | Pressure: Fragile | Action: Caution
-
-Decision
-Negotiate the acquisition offer to seek a valuation higher than 4x revenue.
-
-Why this is the right call
-Limited growth in the current role is the deciding variable in this call. Delay here is costly — the current path cuts through the pressure before options narrow and recovery becomes harder. Acting wrong is recoverable; letting it the current role stay unresolved compounds into something that is not. That changes if the pressure resolves on its own or a stronger alternative emerges.
-
-Main risk
-If limited growth in the current role improves, this decision can reverse.
-
-What would change the answer
-• The buyer provides written confirmation that 4x revenue is their final, non-negotiable offer.
-• Limited growth in the current role eases — it becomes less urgent or resolves entirely.
-
-What to do next
-Contact the buyer within 72 hours to present a well-supported 8x revenue valuation.
-
-Trust line
-Direction is set. Confirm as conditions develop.
-```
-
-### 3.6 Contract validator on the captured tuple
-
-Ran `validateRunStateConsistency` from `shared/governance-contract.ts` against the database tuple, in strict mode:
-
-```
-session=10864 internal=DEGRADED_DECISION final=degraded pub=certified → valid=false
-   - internalTerminalState='DEGRADED_DECISION' translates to publicationState='advisory', got 'certified'
-session=10864 internal=VALID_DECISION final=degraded pub=certified → valid=false
-   - internalTerminalState='VALID_DECISION' requires finalStatus in [certified], got 'degraded'
-   - outputStatus='degraded' implies publicationState='advisory', but internalTerminalState='VALID_DECISION' maps to 'certified'
-```
-
-The tuple is **invalid under both possible internal-state projections**. There is no internal terminal state that can validly carry `(final_status='degraded', output_status='degraded', publication_state='certified', publication_reason_code='CERTIFIED')`.
-
----
-
-## 4. Acceptance checks
-
-The task spec required:
-
-> - `publicationState === "advisory"` (not `withheld`, not `certified`).
-> - `publicationReasonCode === "ADVISORY_AMBIGUITY_ROUTED"` (the new code from #999), or `ADVISORY_R6_FIELD_PROJECTION_GAP` if the trigger is R6 — both are acceptable, but it must NOT be a withhold reason code.
-> - The rendered answer body contains the four advisory anchor fields: `bottomLine`, `assumptions`, `reversalConditions`, `nextAction`.
-> - The body does NOT contain the canned 371-char plain-language withhold text.
-> - No `degraded` ↔ `certified` mismatch — `validateRunStateConsistency` accepts the tuple, and the session row has `status='completed'` (not `completed_with_errors`).
-
-### Check 1 — `publicationState === "advisory"`
-
-**FAIL.** Authoritative DB column `publication_state = 'certified'` (and the `adaptive_intelligence` shadow agrees: `certified`). The `/view` payload presents `publicOutcome.kind = "delivered_advisory"` to the user, but that is a presentation-layer derivation that disagrees with the persisted state. The acceptance gate is on the persisted publication state, which is `certified`, not `advisory`.
-
-### Check 2 — `publicationReasonCode` ∈ {`ADVISORY_AMBIGUITY_ROUTED`, `ADVISORY_R6_FIELD_PROJECTION_GAP`}
-
-**FAIL.** Authoritative DB value `publication_reason_code = 'CERTIFIED'`. This is the certified-path reason code, not one of the two advisory codes. It is also internally inconsistent with `final_status='degraded'` (a degraded run cannot legitimately carry the `CERTIFIED` reason).
-
-### Check 3 — Body has anchor fields and is NOT the canned 371-char withhold
-
-**PASS on negative-content contract; PARTIAL on structured artifact.**
-
-The body returned by `/api/public/session/10864/view` (`protocolOutput` field, 1,071 chars verbatim — see §3.5 below) was scanned with the contract helpers from `shared/decision-recovery-contract.ts`:
-
-```
-$ npx tsx /tmp/bodychk.ts
-
---- FORBIDDEN_ADVISORY_CONTENT scan (must all be false) ---
-  /^\s*(?:well[, ]?\s*)?it\s+depends\s*\.?\s*$/i                            → match=false
-  /\bconsiderations that cannot be fully resolved\b/i                       → match=false
-  /\bproviding a confident answer here would require certainty\b/i          → match=false
-  /\bno\s+conclusion\s+was\s+reached\b/i                                    → match=false
-  /\bsignal\s+was\s+insufficient\b/i                                        → match=false
-
---- looksLikeGenericSelfHelpEnumeration ---
-  → false
-
---- validateAdvisoryArtifact(null) ---
-  {"valid":false,"missingFields":["state","bottomLine","decisionDrivers",
-   "assumptions","reversalConditions","nextAction","confidencePosture",
-   "recommendedAction","verifyBeforeActing"]}
-```
-
-Interpretation:
-
-- **Negative-content contract: PASS.** Every regex in `FORBIDDEN_ADVISORY_CONTENT` (the canonical block-list including the canned 371-char withhold echo, generic self-help enumeration, and "it depends" filler) returns `match=false` against the live body. `looksLikeGenericSelfHelpEnumeration` returns `false`. The ambiguity-hardlock body is empirically eliminated.
-- **Anchor presence (prose level): PASS.** The body carries a clear bottom-line decision ("Negotiate the acquisition offer to seek a valuation higher than 4x revenue"), an explicit reversal condition ("If limited growth in the current role improves, this decision can reverse"), an enumerated "What would change the answer" list, and a named "What to do next" action with timeframe. The four advisory anchors named in the task spec (`bottomLine`, `assumptions`, `reversalConditions`, `nextAction`) are all surfaced as prose sections.
-- **Structured `AdvisoryArtifact`: ABSENT (validation fails on null input).** `/view` exposes only the rendered prose (`protocolOutput`) and a presentation-layer `publicOutcome` block — no machine-readable `AdvisoryArtifact` field is present on the response, and no advisory-artifact endpoint surfaces it (search of view payload keys for `/artifact|advisor/i` returned `[]`). Calling `validateAdvisoryArtifact(null)` correctly reports all nine required fields missing. This is the surface gap already tracked by follow-up #1013.
-
-### Check 4 — No `degraded ↔ certified` mismatch; `status='completed'`
-
-**FAIL on both sub-conditions.**
-
-- `validateRunStateConsistency` rejects the tuple under both internal-state projections (see §3.4). The exact mismatch the task spec named ("(degraded internal, certified public) tuple rejected" — Task #995 S005(g)) is what the live runtime persisted to the DB.
-- `status = 'completed_with_errors'`, not `'completed'`.
-
-### Verdict
-
-**FAIL the strict acceptance gate.** Three of four checks fail. Only the body-content check (no canned 371-char withhold; anchor fields present) passes.
-
----
-
-## 5. What this means
-
-The fix delivered by Tasks #995 / #998–#1001 / #1007 succeeds at the **body-shape level**: the formerly-hardlocked P6 prompt no longer returns the 371-character canned plain-language withhold. A user reading the rendered answer sees a structured conditional decision with assumptions, reversal conditions, and a next action — which is the patent-surface user-visible win Task #995 was scoped to deliver, and the user-facing `publicOutcome.kind = "delivered_advisory"` block carries the locked `PUBLICATION_TRUST_COPY.advisory` copy.
-
-The fix does **not** succeed at the **canonical state level**. The authoritative persisted state is `(publication_state='certified', publication_reason_code='CERTIFIED', final_status='degraded', output_status='degraded')`. This tuple:
-
-- Is rejected by the contract validator (`validateRunStateConsistency`) — no internal terminal state can validly project onto it.
-- Reproduces precisely the `(degraded internal, certified public)` mismatch class the task spec listed as a required rejection (Task #995 S005(g) and S004 acceptance: "validateRunStateConsistency rejects degraded+certified").
-- Means the validator is not actually being invoked at the write site, OR is being invoked but its rejection is being swallowed.
-
-The `/view` layer compounds this with a self-contradicting payload — `publicOutcome.kind = "delivered_advisory"` (good copy) sitting alongside `reportState.releaseStatus = "withheld"`, `certificationStatusLabel = "Not released"`, and `certificationStatusDetail = "Answer was withheld and is not safe to act on."` (legacy "withheld" copy). A user reading the page is told both that the answer is "Released as guidance" and that it is "withheld and not safe to act on."
-
----
-
-## 6. Other live runs observed (context only — not part of acceptance)
-
-| Session | Origin | DB `publication_state` / `publication_reason_code` | DB `final_status` | View HTTP | Notes |
-|---|---|---|---|---|---|
-| 10849 | parallel `stress-13` workflow | `certified` / `CERTIFIED` | `degraded` | 200 | Same degraded↔certified mismatch as 10864. Body 30,507 chars, advisory-shaped. |
-| 10863 | first direct-drive attempt | `withheld` / `WITHHELD_CROSS_PHASE_CONTRADICTION` | `failed` | **500** | Different failure mode — `failed_structural` mid-run; public view crashes instead of rendering the locked withheld copy. |
-
-These are recorded so the picture is complete. The acceptance verdict above is taken only from the single live session created for this task (10864).
-
----
-
-## 7. Summary
-
-- **Verdict: FAIL the strict Task #995 acceptance gate on the live runtime for P6.** Three of four required checks fail (publication state, reason code, no degraded↔certified mismatch). Only the body-shape check (no canned 371-char withhold; anchor fields present) passes.
-- **The user-visible win shipped.** The 371-char canned plain-language withhold is gone for P6. A 1,071-char structured advisory body with the four anchor fields lands in front of the user. This is the patent-surface invariant.
-- **The canonical-state win did not ship.** The authoritative DB tuple is `(publication_state='certified', publication_reason_code='CERTIFIED', final_status='degraded')` — exactly the mismatch the task spec required `validateRunStateConsistency` to reject. The validator is not being honored at the write path.
-- **Two additional resilience gaps** are documented in §6: cross-surface verdict contradiction inside a single `/view` payload (also affects 10864), and a public-view 500 when the run lands as `failed_structural` (10863).
-
-The follow-ups recorded against this task (#1011 cross-surface verdict, #1012 view-500 on failed_structural, #1013 advisory-artifact persistence) cover the cross-surface and view-resilience findings; the **canonical-state mismatch (`publication_state='certified'` while `final_status='degraded'`) is the most severe finding from this validation and should be tracked separately as a re-open of the Task #995 canonical-state contract** rather than a #1010-style cosmetic alignment.
-
+## Raw Evidence
+- Audit + view JSON: `LIVE_ADVISORY_VALIDATION_AUDIT_10879.json`

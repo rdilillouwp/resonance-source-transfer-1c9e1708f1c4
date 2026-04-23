@@ -51,10 +51,6 @@ args = "test:unit"
 
 [[workflows.workflow.tasks]]
 task = "workflow.run"
-args = "stress-13"
-
-[[workflows.workflow.tasks]]
-task = "workflow.run"
 args = "verify-migrations"
 
 [[workflows.workflow.tasks]]
@@ -120,17 +116,6 @@ outputType = "console"
 [[workflows.workflow.tasks]]
 task = "shell.exec"
 args = "npx vitest run --config vitest.unit.config.ts"
-
-[[workflows.workflow]]
-name = "stress-13"
-author = "agent"
-
-[workflows.workflow.metadata]
-outputType = "console"
-
-[[workflows.workflow.tasks]]
-task = "shell.exec"
-args = "E2E_TEST_INVITE_CODE=E2E_TEST_RUN STRESS_REPORT_PATH=STRESS_13PROMPTS_REPORT.md npx tsx tests/stress-8-prompts.ts"
 
 [[workflows.workflow]]
 name = "verify-migrations"
