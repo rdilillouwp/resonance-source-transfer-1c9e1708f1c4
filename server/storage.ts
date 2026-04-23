@@ -102,6 +102,7 @@ import { randomBytes, randomUUID, createHash } from "crypto";
 import { isCanonicalCombination, isLegalSessionTransition, NON_TERMINAL_SESSION_STATUSES, type SessionStatus } from "@shared/session-state-machine";
 import { assertStrictWithholdCodeForWrite } from "@shared/decision-recovery-contract";
 import { PROTECTED_TERMINAL_STATUSES, NON_TERMINAL_TARGETS } from "./lib/runtime/session-state-guards";
+import { checkExecutionCoverageOverwrite } from "./lib/runtime/adaptive-intelligence-guards";
 import {
   deriveTerminalAssessmentFromSession,
   type TerminalAssessmentSourceRow,
@@ -4667,8 +4668,60 @@ export class DatabaseStorage implements IStorage {
         `existing='${existing.lockedRouteFamily}', rejected='${incoming.lockedRouteFamily}'`);
       delete incoming.lockedRouteFamily;
     }
+
+    // Task #1022: executionCoverage is immutable once persisted. Task #1021
+    // routed both write sites through `computeAndPersistExecutionCoverage`,
+    // but any other caller passing `executionCoverage` could still silently
+    // mutate the canonical record. Treat the persisted record as a lock:
+    // identical re-writes are dropped as idempotent no-ops; divergent
+    // writes are rejected and recorded via a `coverage_overwrite_attempted`
+    // audit log so the divergence is observable.
+    const coverageDecision = checkExecutionCoverageOverwrite(existing, incoming);
+    let coverageOverwriteAudit:
+      | { existing: unknown; rejected: unknown }
+      | null = null;
+    if (coverageDecision.action === "reject") {
+      console.warn(
+        `[COVERAGE-LOCK] Rejected attempt to mutate executionCoverage for session ${sessionId}`,
+      );
+      coverageOverwriteAudit = {
+        existing: coverageDecision.existing,
+        rejected: coverageDecision.rejected,
+      };
+      delete incoming.executionCoverage;
+    } else if (coverageDecision.action === "noop_idempotent") {
+      // Drop the field — it equals the persisted record, so we have
+      // nothing to write for it.
+      delete incoming.executionCoverage;
+    }
+
+    // If the guard stripped the only field in the patch, short-circuit
+    // so we don't churn `updatedAt` for a true no-op.
+    if (Object.keys(incoming).length === 0 && !coverageOverwriteAudit) {
+      return;
+    }
+
     const merged = { ...existing, ...incoming };
     await db.update(sessions).set({ adaptiveIntelligence: merged, updatedAt: new Date() }).where(eq(sessions.id, sessionId));
+
+    if (coverageOverwriteAudit) {
+      try {
+        await this.createAuditLog({
+          sessionId,
+          action: "coverage_overwrite_attempted",
+          details: {
+            task: 1022,
+            existing: coverageOverwriteAudit.existing,
+            rejected: coverageOverwriteAudit.rejected,
+          },
+        });
+      } catch (err) {
+        console.warn(
+          `[COVERAGE-LOCK] Failed to persist coverage_overwrite_attempted audit log for session ${sessionId}:`,
+          err instanceof Error ? err.message : String(err),
+        );
+      }
+    }
   }
 
   // Task #961: persist the typed ArtifactDocument and its discrete
