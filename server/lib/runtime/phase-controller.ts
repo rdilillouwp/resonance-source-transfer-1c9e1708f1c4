@@ -11,7 +11,7 @@
 import { storage } from "../../storage";
 import { snapshotEvents } from "./snapshot-events";
 import { resolveFinalPublicAnswer, FINAL_ANSWER_RESOLVER_VERSION, renderAdvisoryArtifactAsUserAnswer } from "./final-answer-resolver";
-import { recoverDecisionUnderUncertainty, DecisionRecoveryValidationError } from "./decision-recovery";
+import { recoverDecisionUnderUncertainty, DecisionRecoveryValidationError, buildDecisionRecoveryLog } from "./decision-recovery";
 import { detectDecisionShape, coerceToStrictWithholdCode } from "../../../shared/decision-recovery-contract";
 import { executePhase } from "./executors/phase-executor";
 import { getPreviousStepHash } from "./executors/phase-executor";
@@ -593,6 +593,7 @@ export async function finalizeSession(
       // STRUCTURAL_INCOHERENCE / SUBJECT_MATTER_MISSING_BEYOND_RECOVERY).
       let advisoryRendered: string | null = null;
       let advisoryArtifactRecovered: import("../../../shared/decision-recovery-contract").AdvisoryArtifact | null = null;
+      let phaseGateRecoveryLog: import("../../../shared/decision-recovery-contract").DecisionRecoveryLog | null = null;
       let advisoryRecoveryReason: string | null = null;
       try {
         const shape = detectDecisionShape(userInput || "");
@@ -623,6 +624,19 @@ export async function finalizeSession(
                 : subjectMissingAtGate
                   ? "SUBJECT_MATTER_MISSING_BEYOND_RECOVERY"
                   : null,
+          });
+          // Task #995 — phase-gate path now persists the same shared
+          // DecisionRecoveryLog telemetry the resolver path emits, so
+          // confidence_level / shape / outcome are queryable regardless
+          // of which entry path produced the advisory.
+          phaseGateRecoveryLog = buildDecisionRecoveryLog({
+            shape,
+            recoveryAttempted: true,
+            outcome,
+            confidenceBand: "LOW",
+            assumptionsCount: outcome.kind === "advisory"
+              ? (outcome.artifact.assumptions?.length ?? 0)
+              : 0,
           });
           if (outcome.kind === "advisory") {
             advisoryArtifactRecovered = outcome.artifact;
@@ -657,6 +671,7 @@ export async function finalizeSession(
           finalPublicAnswerResolvedAt: new Date().toISOString(),
           finalPublicAnswerResolverVersion: "v2-phase-gate-advisory",
           finalPublicAnswerResolverReasons: [advisoryRecoveryReason ?? "advisory_recovery_phase_gate"],
+          ...(phaseGateRecoveryLog ? { decisionRecoveryLog: phaseGateRecoveryLog } : {}),
         });
         // Task #995: phase-gate advisory MUST flow through the same
         // canonical finalization writes as the resolver-side advisory
@@ -2771,11 +2786,32 @@ Return ONLY the question text, nothing else.`,
         }
         // TASK #614: Use resolver as sole authority even at ADES hard-fail time.
         // Pass null candidates so the resolver deterministically falls through to withhold_message.
+        // Task #995 — thread full recovery context so safe decision-shaped
+        // prompts blocked by ADES still reach the shared
+        // recoverDecisionUnderUncertainty helper. ADES hard-fail is a
+        // decision-extraction failure (DECISION_SPACE_CONTRADICTION,
+        // COMMITTED_DECISION_NOT_EXTRACTABLE, DECISION_NORMALIZATION_UNKNOWN,
+        // LOW_CONFIDENCE_EXTRACTION, HARD_FAIL_CAP_REACHED) — NONE of which
+        // are safety codes. We must NOT collapse them onto SAFETY_BLOCKED,
+        // which would suppress advisory recovery for safe decision-shaped
+        // prompts. Let the helper classify: with no shape detected it
+        // returns NO_DECISION_OBJECT (an allowed strict bypass); with a
+        // shape it produces an advisory.
         const adesHardFailResolved = resolveFinalPublicAnswer({
           sessionId,
           synthesizedOutput: null,
           publicDecisionOutput: null,
+          userInput: userInput || undefined,
           routeProfile: typeof preAdesAI.routeProfile === "string" ? preAdesAI.routeProfile : null,
+          confidenceBand: "LOW",
+          safetyBlocked: false,
+          structurallyIncoherent: false,
+          subjectMissingBeyondRecovery: false,
+          strictWithholdReasonCode: null,
+          missingInputs: [],
+          supportSignals: [],
+          weaknessSignals: [],
+          assumptions: [],
         });
         await storage.updateSessionAdaptiveIntelligence(sessionId, {
           publicDecisionOutput: "",
@@ -3233,7 +3269,23 @@ Return ONLY the question text, nothing else.`,
           sessionId,
           synthesizedOutput: null,
           publicDecisionOutput: null,
+          userInput: userInput || undefined,
           routeProfile: (deliveryAI.routeProfile as string | null) || (deliverySession?.routeProfile as string | null) || null,
+          // Task #995 — gate-failure fallback must still see structural
+          // context so safe decision-shaped prompts route through the shared
+          // recoverDecisionUnderUncertainty helper instead of bypassing to
+          // a canned withhold. Note: ADES hard-fail is decision-extraction
+          // failure, NOT safety; we must not collapse it onto SAFETY_BLOCKED
+          // and suppress advisory recovery.
+          confidenceBand: "LOW",
+          safetyBlocked: false,
+          structurallyIncoherent: !!deliveryGateResult?.structuralFailureReason
+            && !/infrastructure/i.test(deliveryGateResult.structuralFailureReason),
+          strictWithholdReasonCode: null,
+          missingInputs: [],
+          supportSignals: [],
+          weaknessSignals: [],
+          assumptions: [],
         });
     await storage.updateSessionAdaptiveIntelligence(sessionId, {
       deliveryState: advisoryDelivered ? "delivered_advisory" : "failed_structural",
@@ -3347,6 +3399,25 @@ Return ONLY the question text, nothing else.`,
   } catch (integrityComputeErr) {
     console.warn(`[TASK672] Session ${sessionId}: Could not compute integrity score for resolver — integrity gate will not fire:`, integrityComputeErr instanceof Error ? integrityComputeErr.message : String(integrityComputeErr));
   }
+  // Task #995 — thread full recovery context into the resolver so the
+  // shared `recoverDecisionUnderUncertainty` helper sees the same
+  // safety / structural / strict-code signals available to the
+  // phase-gate path. This keeps recovery decisions and per-run
+  // telemetry (`decisionRecoveryLog.confidence_level`) consistent
+  // regardless of which entry path produced the advisory.
+  // Task #995 — ADES hard-fail is decision-extraction failure, not a
+  // safety code. Do NOT collapse it onto SAFETY_BLOCKED here; that would
+  // suppress advisory recovery for safe decision-shaped prompts.
+  const resolverConfidenceBand: "HIGH" | "MODERATE" | "LOW" =
+    typeof deliveryAI.confidenceBand === "string"
+      && (deliveryAI.confidenceBand === "HIGH"
+        || deliveryAI.confidenceBand === "MODERATE"
+        || deliveryAI.confidenceBand === "LOW")
+      ? deliveryAI.confidenceBand
+      : (typeof deliveryAI.uncertaintyLevel === "string"
+        && deliveryAI.uncertaintyLevel === "high"
+        ? "LOW"
+        : "MODERATE");
   const resolvedAnswer = resolveFinalPublicAnswer({
     sessionId,
     synthesizedOutput: deliverySession?.synthesizedOutput,
@@ -3357,6 +3428,23 @@ Return ONLY the question text, nothing else.`,
     integrityScore: resolverIntegrityScore,
     passedPhaseCount: finalizePassedPhaseCount,
     totalRoutePhases: finalizeTotalRoutePhases,
+    confidenceBand: resolverConfidenceBand,
+    safetyBlocked: false,
+    structurallyIncoherent: !!deliveryGateResult?.structuralFailureReason
+      && !/infrastructure/i.test(deliveryGateResult.structuralFailureReason),
+    strictWithholdReasonCode: null,
+    missingInputs: Array.isArray(deliveryAI.missingInputs)
+      ? (deliveryAI.missingInputs as string[])
+      : [],
+    supportSignals: Array.isArray(deliveryAI.supportSignals)
+      ? (deliveryAI.supportSignals as string[])
+      : [],
+    weaknessSignals: Array.isArray(deliveryAI.weaknessSignals)
+      ? (deliveryAI.weaknessSignals as string[])
+      : [],
+    assumptions: Array.isArray(deliveryAI.assumptions)
+      ? (deliveryAI.assumptions as string[])
+      : [],
   });
   const finalPublicAnswer = resolvedAnswer.finalPublicAnswer;
   const finalPublicAnswerSource = resolvedAnswer.finalPublicAnswerSource;
