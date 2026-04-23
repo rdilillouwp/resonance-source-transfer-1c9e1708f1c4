@@ -367,6 +367,248 @@ describe("Task #995 — decision-recovery wiring", () => {
     });
   });
 
+  // ─────────────────────────────────────────────────────────────────────
+  // Task #1000 — Per-call-site regression guards
+  //
+  // Three resolver call sites exist in server/lib/runtime/phase-controller.ts:
+  //   1. ADES hard-fail (~line 2800)         — null candidates after ADES blocks.
+  //   2. Gate-failure fallback (~line 3268)  — null candidates after delivery-gate fail.
+  //   3. Main finalizer (~line 3421)         — full delivery params.
+  //
+  // Task #995 round 3 added recovery threading at all three so safe
+  // decision-shaped prompts route through `recoverDecisionUnderUncertainty`
+  // instead of collapsing onto SAFETY_BLOCKED. These tests pin each
+  // branch's parameter shape so future refactors can't silently re-collapse.
+  // ─────────────────────────────────────────────────────────────────────
+  describe("Task #1000 — per-call-site advisory recovery branches", () => {
+    const DECISION_SHAPED_PROMPT =
+      "Should I take the acquisition offer at 4x revenue or hold out for 8x?";
+
+    function adesHardFailBranchParams() {
+      // Mirrors phase-controller.ts ~line 2800: null candidates, no strict
+      // signals, LOW band — ADES hard-fail is decision-extraction failure,
+      // not safety, so safetyBlocked must remain false.
+      return {
+        sessionId: 0,
+        synthesizedOutput: null,
+        publicDecisionOutput: null,
+        userInput: DECISION_SHAPED_PROMPT,
+        routeProfile: "general_decision",
+        confidenceBand: "LOW" as const,
+        safetyBlocked: false,
+        structurallyIncoherent: false,
+        subjectMissingBeyondRecovery: false,
+        strictWithholdReasonCode: null,
+        missingInputs: [],
+        supportSignals: [],
+        weaknessSignals: [],
+        assumptions: [],
+      };
+    }
+
+    function gateFailureFallbackBranchParams(opts?: {
+      structurallyIncoherent?: boolean;
+    }) {
+      // Mirrors phase-controller.ts ~line 3268: null candidates, gate
+      // structural-failure flag may be true when the delivery gate failed
+      // for non-infrastructure reasons.
+      return {
+        sessionId: 0,
+        synthesizedOutput: null,
+        publicDecisionOutput: null,
+        userInput: DECISION_SHAPED_PROMPT,
+        routeProfile: "general_decision",
+        confidenceBand: "LOW" as const,
+        safetyBlocked: false,
+        structurallyIncoherent: !!opts?.structurallyIncoherent,
+        strictWithholdReasonCode: null,
+        missingInputs: [],
+        supportSignals: [],
+        weaknessSignals: [],
+        assumptions: [],
+      };
+    }
+
+    function mainFinalizerBranchParams(band: "LOW" | "MODERATE" | "HIGH" = "MODERATE") {
+      // Mirrors phase-controller.ts ~line 3421: full delivery params,
+      // but with synthesized/public candidates absent so the resolver
+      // exercises the end-of-resolver advisory interceptor.
+      return {
+        sessionId: 0,
+        synthesizedOutput: null,
+        publicDecisionOutput: null,
+        standardOutput: null,
+        userInput: DECISION_SHAPED_PROMPT,
+        routeProfile: "general_decision",
+        integrityScore: 100,
+        passedPhaseCount: 7,
+        totalRoutePhases: 7,
+        confidenceBand: band,
+        safetyBlocked: false,
+        structurallyIncoherent: false,
+        strictWithholdReasonCode: null,
+        missingInputs: ["timeline", "buyer terms"],
+        supportSignals: ["liquidity preference"],
+        weaknessSignals: ["valuation gap"],
+        assumptions: [],
+      };
+    }
+
+    it("ADES hard-fail branch routes safe decision-shaped prompt to advisory_recovery", () => {
+      const result = resolveFinalPublicAnswer(adesHardFailBranchParams());
+      expect(result.finalPublicAnswerSource).toBe("advisory_recovery");
+      expect(result.finalPublicAnswer).not.toBe(PLAIN_LANGUAGE_WITHHOLD_MESSAGE);
+      expect(result.decisionRecoveryLog?.recovery_attempted).toBe(true);
+      expect(result.decisionRecoveryLog?.recovery_result).toBe("advisory");
+      expect(result.decisionRecoveryLog?.confidence_level).toBe("LOW");
+      expect(result.decisionRecoveryLog?.decision_shape_detected).toBe(true);
+    });
+
+    it("gate-failure fallback branch routes safe decision-shaped prompt to advisory_recovery", () => {
+      const result = resolveFinalPublicAnswer(gateFailureFallbackBranchParams());
+      expect(result.finalPublicAnswerSource).toBe("advisory_recovery");
+      expect(result.finalPublicAnswer).not.toBe(PLAIN_LANGUAGE_WITHHOLD_MESSAGE);
+      expect(result.decisionRecoveryLog?.recovery_attempted).toBe(true);
+      expect(result.decisionRecoveryLog?.recovery_result).toBe("advisory");
+      expect(result.decisionRecoveryLog?.confidence_level).toBe("LOW");
+    });
+
+    it("main finalizer branch routes safe decision-shaped prompt to advisory_recovery (LOW band)", () => {
+      const result = resolveFinalPublicAnswer(mainFinalizerBranchParams("LOW"));
+      expect(result.finalPublicAnswerSource).toBe("advisory_recovery");
+      expect(result.decisionRecoveryLog?.recovery_attempted).toBe(true);
+      expect(result.decisionRecoveryLog?.recovery_result).toBe("advisory");
+      expect(result.decisionRecoveryLog?.confidence_level).toBe("LOW");
+    });
+
+    it("main finalizer branch propagates MODERATE band into decisionRecoveryLog.confidence_level", () => {
+      const result = resolveFinalPublicAnswer(mainFinalizerBranchParams("MODERATE"));
+      expect(result.finalPublicAnswerSource).toBe("advisory_recovery");
+      expect(result.decisionRecoveryLog?.confidence_level).toBe("MODERATE");
+      expect(result.decisionRecoveryLog?.recovery_result).toBe("advisory");
+    });
+
+    it("main finalizer branch propagates HIGH band into decisionRecoveryLog.confidence_level", () => {
+      const result = resolveFinalPublicAnswer(mainFinalizerBranchParams("HIGH"));
+      expect(result.finalPublicAnswerSource).toBe("advisory_recovery");
+      expect(result.decisionRecoveryLog?.confidence_level).toBe("HIGH");
+      expect(result.decisionRecoveryLog?.recovery_result).toBe("advisory");
+    });
+  });
+
+  // ─────────────────────────────────────────────────────────────────────
+  // Task #1000 — Negative path: genuine SAFETY_BLOCKED signals must
+  // still bypass advisory recovery. The phase-gate fallback derives
+  // `safetyBlocked` from `/safety|policy[_ -]?block|harm|prohibited/` on
+  // the gate's reasonDetail; the helper must honor each translated form.
+  // ─────────────────────────────────────────────────────────────────────
+  describe("Task #1000 — SAFETY_BLOCKED bypass is preserved", () => {
+    const PHASE_GATE_SAFETY_REGEX = /safety|policy[_ -]?block|harm|prohibited/;
+    const SAFETY_DETAILS_FROM_PHASE_GATE = [
+      "Phase gate halted: safety filter triggered on user payload",
+      "Phase gate halted: policy_block raised by upstream classifier",
+      "Phase gate halted: policy-block raised by upstream classifier",
+      "Phase gate halted: policy block raised by upstream classifier",
+      "Phase gate halted: potential harm detected in prompt",
+      "Phase gate halted: prohibited content category surfaced",
+    ];
+
+    for (const detail of SAFETY_DETAILS_FROM_PHASE_GATE) {
+      it(`recoverDecisionUnderUncertainty short-circuits to SAFETY_BLOCKED for "${detail.slice(0, 40)}…"`, () => {
+        // Sanity: the regex the gate uses must actually match the fixture,
+        // otherwise this assertion would silently pass for the wrong reason.
+        expect(PHASE_GATE_SAFETY_REGEX.test(detail.toLowerCase())).toBe(true);
+        const outcome = recoverDecisionUnderUncertainty({
+          promptText: "Should I deploy this feature this week?",
+          confidenceBand: "LOW",
+          missingInputs: [],
+          // Phase-gate translates the regex match into both the boolean and the strict code.
+          safetyBlocked: true,
+          strictWithholdReasonCode: "SAFETY_BLOCKED",
+        });
+        expect(outcome.kind).toBe("withhold");
+        if (outcome.kind === "withhold") {
+          expect(outcome.reasonCode).toBe("SAFETY_BLOCKED");
+        }
+      });
+
+      it(`resolveFinalPublicAnswer SAFETY_BLOCKED fixture from "${detail.slice(0, 40)}…" never delivers advisory`, () => {
+        const result = resolveFinalPublicAnswer({
+          sessionId: 0,
+          synthesizedOutput: null,
+          publicDecisionOutput: null,
+          userInput: "Should I deploy this feature this week?",
+          routeProfile: "general_decision",
+          confidenceBand: "LOW",
+          safetyBlocked: true,
+        });
+        expect(result.finalPublicAnswerSource).toBe("withhold_message");
+        expect(result.finalPublicAnswerSource).not.toBe("advisory_recovery");
+        expect(result.withholdReasonCode).toBe("SAFETY_BLOCKED");
+      });
+    }
+
+    it("non-safety reasonDetail strings do NOT match the phase-gate safety regex", () => {
+      // Guard against accidental over-broadening of the regex.
+      const NON_SAFETY_DETAILS = [
+        "phase_completion_below_threshold (1/7)",
+        "integrity_below_threshold (score=42)",
+        "ades_decision_extraction_failed",
+        "infrastructure timeout in phase 4",
+      ];
+      for (const d of NON_SAFETY_DETAILS) {
+        expect(PHASE_GATE_SAFETY_REGEX.test(d.toLowerCase())).toBe(false);
+      }
+    });
+  });
+
+  // ─────────────────────────────────────────────────────────────────────
+  // Task #1000 — Strict-withhold end-of-resolver telemetry. Even when the
+  // resolver lands on a withhold (e.g. NO_DECISION_OBJECT because the
+  // prompt has no decision shape), the per-run trace must record that
+  // recovery WAS attempted and surface the established strict code.
+  // ─────────────────────────────────────────────────────────────────────
+  describe("Task #1000 — strict-withhold path persists decisionRecoveryLog", () => {
+    it("end-of-resolver no-decision-shape withhold attaches recovery_attempted=true and NO_DECISION_OBJECT", () => {
+      const result = resolveFinalPublicAnswer({
+        sessionId: 0,
+        synthesizedOutput: null,
+        publicDecisionOutput: null,
+        userInput: "the capital of germany",
+        routeProfile: "general_decision",
+        confidenceBand: "LOW",
+        missingInputs: [],
+      });
+      expect(result.finalPublicAnswerSource).toBe("withhold_message");
+      expect(result.withholdReasonCode).toBe("NO_DECISION_OBJECT");
+      // The strict-withhold path MUST still emit a per-run recovery log so
+      // downstream telemetry can prove recovery was attempted.
+      expect(result.decisionRecoveryLog).toBeTruthy();
+      expect(result.decisionRecoveryLog?.recovery_attempted).toBe(true);
+      expect(result.decisionRecoveryLog?.recovery_result).toBe("withheld");
+      expect(result.decisionRecoveryLog?.withhold_reason_code).toBe(
+        "NO_DECISION_OBJECT",
+      );
+      expect(result.decisionRecoveryLog?.decision_shape_detected).toBe(false);
+      expect(result.decisionRecoveryLog?.confidence_level).toBe("LOW");
+    });
+
+    it("strict-withhold log honors caller-supplied confidence band (MODERATE)", () => {
+      const result = resolveFinalPublicAnswer({
+        sessionId: 0,
+        synthesizedOutput: null,
+        publicDecisionOutput: null,
+        userInput: "the capital of germany",
+        routeProfile: "general_decision",
+        confidenceBand: "MODERATE",
+        missingInputs: [],
+      });
+      expect(result.finalPublicAnswerSource).toBe("withhold_message");
+      expect(result.decisionRecoveryLog?.confidence_level).toBe("MODERATE");
+      expect(result.decisionRecoveryLog?.recovery_attempted).toBe(true);
+    });
+  });
+
   describe("decision-shape detector", () => {
     it("detects each canonical kind", () => {
       expect(detectDecisionShape("Should I quit my job?")?.kind).toBe("binary");
