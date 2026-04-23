@@ -24,6 +24,7 @@ import {
 } from "@shared/public-outcome";
 import {
   PUBLICATION_TRUST_COPY,
+  PUBLICATION_REASON_CODES,
   WITHHOLD_REASON_USER_LINES,
 } from "@shared/publication-contract";
 import type { TerminalAssessment } from "@shared/delivery-tier";
@@ -100,6 +101,23 @@ const FIXTURES: Fixture[] = [
       finalAnswerBody: SUBSTANTIVE,
       finalPublicAnswerSource: "synthesized_output",
       bestDecisionPayloadUsed: false,
+    },
+    expectKind: "delivered_advisory",
+  },
+  {
+    // Task #999 — ambiguity-routed (Task #995) decision-recovery escape
+    // run. Cross-surface contract: this MUST resolve to delivered_advisory
+    // on every surface, exactly like an R6 field-projection-gap advisory,
+    // even though the upstream publicationReasonCode now disambiguates
+    // the two triggers (ADVISORY_AMBIGUITY_ROUTED vs ADVISORY_R6_FIELD_PROJECTION_GAP).
+    name: "advisory from Task #995 ambiguity-routed decision recovery",
+    input: {
+      terminalAssessment: ASSESSMENT_PROVISIONAL,
+      publicationState: "advisory",
+      finalAnswerBody: SUBSTANTIVE,
+      finalPublicAnswerSource: "synthesized_output",
+      bestDecisionPayloadUsed: true,
+      finalAnswerWouldBeAbsentWithoutPayload: true,
     },
     expectKind: "delivered_advisory",
   },
@@ -201,6 +219,17 @@ describe("cross-surface contract: every surface reads ONE PublicOutcome", () => 
       expect(outcome.refusalSummary).toBe(expectedLine);
       expect(block.refusal_summary).toBe(expectedLine);
     }
+  });
+
+  // Task #999 — contract-enum guard. The dedicated ambiguity-routed code MUST
+  // be present in the publication-reason enum and remain distinct from the
+  // legacy R6 field-projection-gap code so analytics surfaces (admin views,
+  // inspector, decisionRecoveryLog, share JSON) can disambiguate the two
+  // advisory escape triggers across every consumer.
+  it("publication contract carries both advisory codes side-by-side", () => {
+    expect(PUBLICATION_REASON_CODES).toContain("ADVISORY_AMBIGUITY_ROUTED");
+    expect(PUBLICATION_REASON_CODES).toContain("ADVISORY_R6_FIELD_PROJECTION_GAP");
+    expect("ADVISORY_AMBIGUITY_ROUTED").not.toBe("ADVISORY_R6_FIELD_PROJECTION_GAP");
   });
 
   it("the resolver's output kind set is exactly the public-outcome taxonomy", () => {

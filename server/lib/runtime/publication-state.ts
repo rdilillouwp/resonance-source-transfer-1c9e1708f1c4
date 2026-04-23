@@ -162,7 +162,9 @@ export function decidePublicationState(
     if (eligibleForAdvisoryEscape) {
       return {
         state: "advisory",
-        reasonCode: "ADVISORY_R6_FIELD_PROJECTION_GAP",
+        // Task #999: emit the dedicated ambiguity-routed code for Task #995
+        // decision-recovery escapes (NOT the R6 field-projection-gap code).
+        reasonCode: "ADVISORY_AMBIGUITY_ROUTED",
         advisoryEligible: true,
         synthValidationState: "field_projection_gap",
         missingCertificateFields: listMissingFields(input.certificateFields),

@@ -100,6 +100,29 @@ describe("decidePublicationState (Task #854)", () => {
     expect(d.reasonCode).toBe("WITHHELD_CROSS_PHASE_CONTRADICTION");
   });
 
+  // Task #999: when a Task #995 ambiguity escape fires (decision-shaped prompt
+  // with a non-R6 cross-phase blocker, no structural failure, no safety hold),
+  // the dedicated ADVISORY_AMBIGUITY_ROUTED code MUST be emitted — not the R6
+  // field-projection-gap code.
+  it("emits ADVISORY_AMBIGUITY_ROUTED on Task #995 decision-recovery escape", () => {
+    const d = decidePublicationState({
+      refereeBlockingRules: ["R2_DOMINANT_CONSTRAINT_INVERSION"],
+      adesBlocked: false,
+      structuralFailure: false,
+      infrastructureFailed: false,
+      safetyBlocked: false,
+      promptText:
+        "Should I buy this 12-unit building at the asking price, or walk away?",
+      synthesizedOutput: SUBSTANTIVE_OUTPUT,
+      certificateFields: FULL_FIELDS,
+    });
+    expect(d.state).toBe("advisory");
+    expect(d.advisoryEligible).toBe(true);
+    expect(d.reasonCode).toBe("ADVISORY_AMBIGUITY_ROUTED");
+    // R6 advisory and ambiguity-routed advisory MUST remain distinguishable.
+    expect(d.reasonCode).not.toBe("ADVISORY_R6_FIELD_PROJECTION_GAP");
+  });
+
   it("withholds when ADES blocks even if only R6 is in referee list", () => {
     const d = decidePublicationState({
       refereeBlockingRules: ["R6_CERTIFICATE_PRECONDITION_VIOLATION"],

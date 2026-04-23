@@ -35,6 +35,11 @@ export type PublicationState = TerminalState;
 export const PUBLICATION_REASON_CODES = [
   "CERTIFIED",
   "ADVISORY_R6_FIELD_PROJECTION_GAP",
+  // Task #999: dedicated code for Task #995 decision-recovery escapes.
+  // Distinguishes ambiguity-routed advisories from R6 field-projection gap
+  // advisories on every analytics surface, while leaving the legacy R6 code
+  // in place for backward-compat reads of historical sessions.
+  "ADVISORY_AMBIGUITY_ROUTED",
   "WITHHELD_CROSS_PHASE_CONTRADICTION",
   "WITHHELD_DECISION_ENFORCEMENT",
   "WITHHELD_MISSING_CORE_OUTPUT",

@@ -150,6 +150,12 @@ function advisoryReasonFromCode(code: string): AdvisoryReason {
   // certificate field projection check fired), so it maps to
   // structural_validation_only.
   if (code === "ADVISORY_R6_FIELD_PROJECTION_GAP") return "structural_validation_only";
+  // Task #999: ambiguity-routed (Task #995) decision-recovery escapes are a
+  // publication-boundary signal — the analytical structure was intact but the
+  // run could not clear the boundary cleanly without recovery. Maps to
+  // publication_boundary_only so the AdvisoryReason enum stays meaningful and
+  // analytics can distinguish the two advisory triggers downstream.
+  if (code === "ADVISORY_AMBIGUITY_ROUTED") return "publication_boundary_only";
   throw new Error(
     `[coherence-resolver] unknown advisory reason code: ${code}`,
   );

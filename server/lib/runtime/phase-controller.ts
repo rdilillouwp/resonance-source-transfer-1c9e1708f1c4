@@ -680,7 +680,10 @@ export async function finalizeSession(
         try {
           await storage.updateSessionPublicationState(sessionId, {
             publicationState: "advisory",
-            publicationReasonCode: "ADVISORY_R6_FIELD_PROJECTION_GAP",
+            // Task #999: dedicated code for ambiguity-routed (Task #995)
+            // decision-recovery escapes — disambiguates from genuine R6
+            // field-projection-gap advisories on every analytics surface.
+            publicationReasonCode: "ADVISORY_AMBIGUITY_ROUTED",
             r6OutcomeReason: null,
             synthValidationState: "field_projection_gap",
             advisoryReason: "ambiguity_routed",
@@ -3178,8 +3181,12 @@ Return ONLY the question text, nothing else.`,
     let atomicPublicationCommitted = false;
     {
       const finalState = advisoryEligibleNow ? "advisory" : (publicationDecision?.state ?? "withheld");
+      // Task #999: defer to publicationDecision.reasonCode so the dedicated
+      // ADVISORY_AMBIGUITY_ROUTED code emitted by the Task #995 escape branch
+      // in publication-state.ts propagates here, while genuine R6
+      // field-projection-gap advisories still emit ADVISORY_R6_FIELD_PROJECTION_GAP.
       const finalReason = advisoryEligibleNow
-        ? "ADVISORY_R6_FIELD_PROJECTION_GAP"
+        ? (publicationDecision?.reasonCode ?? "ADVISORY_R6_FIELD_PROJECTION_GAP")
         : (publicationDecision?.reasonCode ?? "WITHHELD_OTHER");
       const finalSynthState = advisoryEligibleNow
         ? "field_projection_gap"
@@ -3305,8 +3312,11 @@ Return ONLY the question text, nothing else.`,
       // admin/legacy surfaces can read them too. Authoritative copies were
       // already written to the dedicated session columns above (atomic).
       publicationState: advisoryDelivered ? "advisory" : (publicationDecision?.state ?? "withheld"),
+      // Task #999: defer to publicationDecision.reasonCode so the dedicated
+      // ADVISORY_AMBIGUITY_ROUTED code propagates to the AI envelope mirror
+      // alongside the authoritative session column write above.
       publicationReasonCode: advisoryDelivered
-        ? "ADVISORY_R6_FIELD_PROJECTION_GAP"
+        ? (publicationDecision?.reasonCode ?? "ADVISORY_R6_FIELD_PROJECTION_GAP")
         : (publicationDecision?.reasonCode ?? "WITHHELD_OTHER"),
       r6OutcomeReason: publicationDecision?.rationale ?? null,
       synthValidationState: advisoryDelivered ? "field_projection_gap" : (publicationDecision?.synthValidationState ?? "not_evaluated"),
@@ -3323,8 +3333,10 @@ Return ONLY the question text, nothing else.`,
       reason: deliveryGateResult.structuralFailureReason,
       warnings: deliveryGateResult.warnings,
       publicationState: advisoryDelivered ? "advisory" : (publicationDecision?.state ?? "withheld"),
+      // Task #999: defer to publicationDecision.reasonCode so structured
+      // logs reflect the dedicated ADVISORY_AMBIGUITY_ROUTED code.
       publicationReasonCode: advisoryDelivered
-        ? "ADVISORY_R6_FIELD_PROJECTION_GAP"
+        ? (publicationDecision?.reasonCode ?? "ADVISORY_R6_FIELD_PROJECTION_GAP")
         : (publicationDecision?.reasonCode ?? "WITHHELD_OTHER"),
       missingCertificateFields: publicationDecision?.missingCertificateFields ?? [],
     });
@@ -3583,7 +3595,12 @@ Return ONLY the question text, nothing else.`,
       // this run as a delivered advisory (not a hardlocked withhold).
       await storage.updateSessionPublicationState(sessionId, {
         publicationState: "advisory",
-        publicationReasonCode: "ADVISORY_DECISION_RECOVERY",
+        // Task #999: dedicated code for ambiguity-routed (Task #995)
+        // decision-recovery escapes — replaces the prior placeholder
+        // "ADVISORY_DECISION_RECOVERY" which was not in the publication
+        // contract enum. Disambiguates from R6 field-projection-gap
+        // advisories on every analytics surface.
+        publicationReasonCode: "ADVISORY_AMBIGUITY_ROUTED",
         r6OutcomeReason: null,
         synthValidationState: "passed",
         advisoryReason: "ambiguity_routed",
@@ -3591,7 +3608,7 @@ Return ONLY the question text, nothing else.`,
       });
       await storage.updateSessionAdaptiveIntelligence(sessionId, {
         publicationState: "advisory",
-        publicationReasonCode: "ADVISORY_DECISION_RECOVERY",
+        publicationReasonCode: "ADVISORY_AMBIGUITY_ROUTED",
         synthValidationState: "passed",
       });
       // Task #995: persist the canonical structured ArtifactDocument
