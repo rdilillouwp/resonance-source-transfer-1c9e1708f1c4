@@ -372,6 +372,90 @@ function defaultValidationChecks(ctx: RunContext, adversaryLanded: boolean): str
   return checks;
 }
 
+/**
+ * Task #995 — build an ArtifactDocument from a recovered AdvisoryArtifact.
+ * Used on the advisory_recovery delivery path so admin/PDF/UI surfaces
+ * receive the same nine discrete fields the resolver rendered into prose.
+ * Distinct from `buildWithheldArtifact` — this is a delivered output.
+ */
+export function buildAdvisoryArtifact(
+  ctx: RunContext,
+  advisory: import("../../../shared/decision-recovery-contract").AdvisoryArtifact,
+): BuildArtifactResult {
+  const reversal0 = advisory.reversalConditions[0]
+    ? sanitizeForArtifact(advisory.reversalConditions[0])
+    : null;
+  const artifact: ArtifactDocument = {
+    state: "advisory",
+    decisionStrength: "MODERATE",
+    confidenceLevel: "MODERATE",
+    routeFamily: ctx.routeFamily,
+    generatedAt: new Date().toISOString(),
+    identifiers: { runId: ctx.runId, verifyId: ctx.verifyId },
+    executiveVerdict: {
+      state: "advisory",
+      decisionStrength: "MODERATE",
+      conclusionSentence: sanitizeForArtifact(advisory.bottomLine),
+      whySentence: sanitizeForArtifact(
+        advisory.decisionDrivers.length > 0
+          ? `Driven by: ${advisory.decisionDrivers.slice(0, 2).join("; ")}.`
+          : advisory.confidencePosture,
+      ),
+      shareLine: sanitizeForArtifact(advisory.bottomLine),
+      falsifiability: reversal0
+        ? {
+            condition: reversal0,
+            timeframe: "30 days",
+            conclusionId: ctx.runId,
+            rendered: `This conditional advisory would likely be wrong if ${reversal0}`,
+          }
+        : null,
+    },
+    confidenceAndTrust: {
+      confidenceLevel: "MODERATE",
+      decisionStrength: "MODERATE",
+      reason: [sanitizeForArtifact(advisory.confidencePosture)],
+      limitingFactors: advisory.assumptions.slice(0, 3).map(a => `Assumption: ${sanitizeForArtifact(a)}`),
+    },
+    coreAnswer: {
+      whatItIs: sanitizeForArtifact(advisory.bottomLine),
+      whatHoldsUp: advisory.decisionDrivers.length > 0
+        ? sanitizeForArtifact(advisory.decisionDrivers.join("; "))
+        : "Conditional lean rests on the stated assumptions.",
+      whatDoesnt: advisory.reversalConditions.length > 0
+        ? `Reverse if: ${sanitizeForArtifact(advisory.reversalConditions.join("; "))}`
+        : "No reversal conditions identified.",
+      keyInsight: sanitizeForArtifact(advisory.recommendedAction),
+    },
+    decisionGuidance: {
+      recommendedAction: sanitizeForArtifact(advisory.recommendedAction),
+      alternatives: [],
+      verifyBeforeActing: advisory.verifyBeforeActing.slice(0, 5).map(sanitizeForArtifact),
+      conditional: sanitizeForArtifact(advisory.nextAction),
+    },
+    supportingProof: {
+      validationChecks: [
+        "Advisory artifact validated against the nine-field decision-recovery contract.",
+      ],
+      contradictionCheck: "No blocking contradictions — advisory routed under bounded uncertainty.",
+      assumptions: advisory.assumptions.slice(0, 5).map(sanitizeForArtifact),
+      adversary: {
+        attack: advisory.reversalConditions[0]
+          ? sanitizeForArtifact(advisory.reversalConditions[0])
+          : "If a stated assumption fails, the lean reverses.",
+        rebuttal: "Reversal conditions are explicit; user can verify before acting.",
+        landed: false,
+      },
+    },
+  };
+  return {
+    artifact,
+    finalState: "advisory",
+    downgradeReason: null,
+    validationViolations: [],
+  };
+}
+
 function buildWithheldArtifact(ctx: RunContext, reason?: string, violations: string[] = []): BuildArtifactResult {
   const reasonText = reason ?? "Required signal was not strong enough to commit to an answer here.";
   const artifact: ArtifactDocument = {

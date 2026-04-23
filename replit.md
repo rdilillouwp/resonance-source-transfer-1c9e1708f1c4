@@ -183,10 +183,21 @@ Wiring sites:
 
 `ArtifactSource` (`server/lib/runtime/route-families.ts`) carries
 `"advisory_recovery"` so `tagArtifact` accepts the new path. Regression
-lock: `tests/unit/decision-recovery-wiring.test.ts` (19 cases — hardlock
+lock: `tests/unit/decision-recovery-wiring.test.ts` (32 cases — hardlock
 fixtures route to advisory, every strict bypass code still fires, schema
 validator rejects/accepts, detector taxonomy covered, single-definition
 guard).
+
+`server/lib/runtime/publication-state.ts` carries an upstream advisory
+escape: when `decidePublicationState` would otherwise resolve to
+`WITHHELD_CROSS_PHASE_CONTRADICTION` and the call site supplies a
+decision-shaped `promptText` with `safetyBlocked === false` and no
+structural failure beyond R6, the decision is rerouted to advisory
+(`ADVISORY_R6_FIELD_PROJECTION_GAP`) so the resolver downstream can
+synthesize the artifact. Both `phase-controller.ts` call sites
+(direct `decidePublicationState` and `resolveCoherenceDecision`) thread
+`userInput` and the live `safetyBlocked` flag. Stress-13 acceptance:
+`STRESS_13PROMPTS_REPORT.md` (sessions 10806–10818, zero withholds).
 
 ## External Dependencies
 - **Database**: PostgreSQL

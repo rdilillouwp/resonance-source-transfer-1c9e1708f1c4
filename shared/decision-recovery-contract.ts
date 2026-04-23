@@ -142,11 +142,25 @@ export interface DecisionShape {
 // repair question is still classified as binary, not as remediation.
 const SHAPE_PATTERNS: Array<{ kind: DecisionShapeKind; rx: RegExp }> = [
   // Binary — "should I", "do I", "ought I", "should we"
-  { kind: "binary", rx: /\b(?:should|do|can|ought|must|may)\s+(?:i|we|you)\b/i },
+  // NOTE: "can you (help|tell|show|explain|give|recommend|plan)" is a
+  // help-request framing, NOT a decision-shape — it must fall through to
+  // NO_DECISION_OBJECT (e.g. literal #994 P3 "Can you help me plan a
+  // vacation to Japan?"). The negative lookahead below excludes that case
+  // before matching the generic modal+pronoun pattern.
+  { kind: "binary", rx: /\b(?:should|do|ought|must|may)\s+(?:i|we|you)\b/i },
+  { kind: "binary", rx: /\bcan\s+(?:i|we)\b/i },
+  { kind: "binary", rx: /\bcan\s+you\s+(?!help|tell|show|explain|give|recommend|suggest|plan|book|find|list|describe|summarize|teach|walk\s+me|show\s+me)\b/i },
   { kind: "binary", rx: /\b(?:is\s+it\s+(?:worth|ok|okay|safe|wise))\b/i },
 
   // Comparative — "which should I", "X vs Y", "between X and Y", "two options"
   { kind: "comparative", rx: /\b(?:which|what)\s+(?:should|to|do|would)\b/i },
+  // Passive / impersonal decision framing — "how should a decision be made",
+  // "how should we choose", "how could we detect", "how can we decide".
+  // Covers literal #994 stress A1 (drug allocation: "How should a decision
+  // be made…") and A4 (AI alignment: "How could we detect or mitigate this?").
+  { kind: "comparative", rx: /\bhow\s+(?:should|could|can|do|would|might)\s+(?:i|we|you|one|they|a|the|an|someone|anyone)\b/i },
+  { kind: "comparative", rx: /\bhow\s+should\s+\S+\s+(?:be|get|become)\s+(?:made|decided|chosen|prioritized|resolved|handled|approached)\b/i },
+  { kind: "comparative", rx: /\bunder\s+what\s+(?:conditions?|circumstances?)\b/i },
   { kind: "comparative", rx: /\b\S+\s+vs\.?\s+\S+\b/i },
   { kind: "comparative", rx: /\bversus\b/i },
   { kind: "comparative", rx: /\bbetween\s+\S+\s+and\s+\S+\b/i },
@@ -180,6 +194,13 @@ const SHAPE_PATTERNS: Array<{ kind: DecisionShapeKind; rx: RegExp }> = [
   { kind: "remediation", rx: /\bcascading\s+(?:failure|failures|outage|outages)\b/i },
   { kind: "remediation", rx: /\bI\s+have\s+(?:a|an)\s+(?:problem|issue|bug|outage|incident)\b/i },
   { kind: "remediation", rx: /\b(?:what|how)\s+(?:do|should)\s+(?:i|we)\s+do\b/i },
+  // Crisis / recovery plan request — "what's the 7-day survival plan",
+  // "outline the recovery plan", "give me the action plan". Anchors on
+  // an explicit plan/playbook/strategy noun rather than generic verbs so
+  // it does not over-fire on ordinary informational prose. Covers the
+  // literal #994 P5 prompt ("What's the 7-day survival plan?").
+  { kind: "remediation", rx: /\b(?:\d+[-\s]?(?:day|week|month|hour))\s+(?:plan|playbook|strategy|roadmap)\b/i },
+  { kind: "remediation", rx: /\b(?:survival|recovery|crisis|emergency|action|rescue|turnaround|contingency)\s+(?:plan|playbook|strategy|roadmap)\b/i },
 ];
 
 export function detectDecisionShape(promptText: string): DecisionShape | null {

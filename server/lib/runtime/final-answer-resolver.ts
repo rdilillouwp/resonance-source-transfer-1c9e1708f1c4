@@ -162,6 +162,12 @@ export interface FinalAnswerResolverResult {
   terminalClass?: string | null;
   withholdReasonCode?: string | null;
   withholdReasonDetail?: string | null;
+  /** Task #995 — per-run advisory-recovery trace. Populated whenever the
+   *  resolver attempted advisory recovery (advisory delivered OR strict
+   *  withhold under recovery). Persisted by the caller into
+   *  `adaptiveIntelligence.decisionRecoveryLog` and surfaced in admin
+   *  views for traceability. Null when no recovery attempt occurred. */
+  decisionRecoveryLog?: import("../../../shared/decision-recovery-contract").DecisionRecoveryLog | null;
   /** Task #911 — canonical three-tier delivery assessment. Populated only
    *  when featureFlags.deliveryTiersV1 is ON; null otherwise so consumers
    *  can detect the flag-off fallback path explicitly. */
@@ -497,6 +503,7 @@ export function resolveFinalPublicAnswer(
     delivered: FinalAnswerResolverResult | null;
     establishedStrictCode: StrictWithholdCode | null;
     establishedDetail: string | null;
+    recoveryLog?: import("../../../shared/decision-recovery-contract").DecisionRecoveryLog;
   } {
     // Decision-shape detection on the user's original prompt is the
     // gate. No shape → fall through to strict-code withhold (the helper
@@ -518,6 +525,22 @@ export function resolveFinalPublicAnswer(
         confidenceBand: confidenceBand ?? "LOW",
         preBakedDecisionFrame: options.preBakedFromSynth ?? undefined,
       });
+
+      // Task #995 — build the per-run trace record so callers can persist
+      // it into `adaptiveIntelligence.decisionRecoveryLog`. Constructed
+      // inline (rather than imported) to avoid a circular import; the
+      // shape mirrors `buildDecisionRecoveryLog` in decision-recovery.ts.
+      const recoveryLog = {
+        decision_shape_detected: !!detectedShape,
+        decision_shape_kind: detectedShape?.kind ?? null,
+        recovery_attempted: true,
+        recovery_result: outcome.kind === "withhold" ? "withheld" as const : "advisory" as const,
+        withhold_reason_code: outcome.kind === "withhold" ? outcome.reasonCode : null,
+        assumptions_generated_count: outcome.kind === "advisory"
+          ? (outcome.artifact.assumptions?.length ?? 0)
+          : 0,
+        confidence_level: confidenceBand ?? "LOW",
+      };
 
       if (outcome.kind === "withhold") {
         // The helper positively established a strict withhold code.
@@ -541,6 +564,7 @@ export function resolveFinalPublicAnswer(
           delivered: null,
           establishedStrictCode: outcome.reasonCode,
           establishedDetail: outcome.reasonDetail,
+          recoveryLog,
         };
       }
 
@@ -573,11 +597,13 @@ export function resolveFinalPublicAnswer(
         resolverVersion: FINAL_ANSWER_RESOLVER_VERSION,
         candidatesEvaluated: 0,
         candidatesRejected: 0,
+        decisionRecoveryLog: recoveryLog,
       };
       return {
         delivered: attachTerminalAssessment(delivered, { synthesizedOutput, standardOutput }),
         establishedStrictCode: null,
         establishedDetail: null,
+        recoveryLog,
       };
     } catch (err) {
       if (err instanceof DecisionRecoveryValidationError) {

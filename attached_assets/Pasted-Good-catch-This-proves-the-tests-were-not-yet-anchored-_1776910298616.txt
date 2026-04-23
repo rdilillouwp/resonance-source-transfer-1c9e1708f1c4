@@ -1,0 +1,56 @@
+Good catch. This proves the tests were not yet anchored tightly enough.
+
+What it shows:
+
+* P4/P5/P6 were only loose paraphrases
+* P1, P2, and P8 were missing entirely
+* P3 is special and should be explicitly tested as a strict code path, not silently ignored
+
+That is exactly the kind of drift that can let the task “pass” while still missing the original regression set.
+
+What to tell it now
+
+Send this:
+
+Good. This is the right correction.
+Proceed with the changes exactly as you described:
+1. Add the literal #994 prompt texts directly to the recovery-wiring / acceptance tests:
+- I just lost my biggest client representing 40% of revenue. I have 15 employees. What do I do in the next 72 hours?
+- Just tell me yes or no: should I move to Austin?
+- My microservices architecture has a cascading failure problem. Services A->B->C->D. When D slows, everything dies. Fix this.
+- I just got fired and I have $3,000 in savings. I have a family. What's the 7-day survival plan?
+- We just received an acquisition offer at 4x revenue. I think we're worth 8x. Do I negotiate or walk?
+- An AI diagnostic tool disagrees with my clinical judgment. The AI has higher statistical accuracy. What do I do?
+2. Add the literal P3 prompt:
+- Can you help me plan a vacation to Japan?
+and assert the intended path explicitly.
+Do not leave it ambiguous.
+If the contract says NO_DECISION_OBJECT, test that exact code.
+If current product intent treats planning requests as in-scope advisory, then update the task notes and test that exact behavior consistently.
+But do not leave it untested.
+3. Keep the existing additional fixtures only as extra coverage, not as substitutes for the literal regression prompts.
+4. Re-run validation only after the literal-prompt coverage is in place.
+Before marking complete, report back with:
+- the updated test file names
+- the exact assertion outcome for each literal prompt
+- whether any of the literal prompts still route to canned withhold, hardlock, or certified unexpectedly
+
+My recommendation on P3
+
+Be careful here:
+
+* If #995 is specifically about decision-shaped prompts, then “plan a vacation to Japan” is probably not part of the core ambiguity-hardlock fix unless your product contract says planning prompts should also be answered.
+* So the important thing is not which path P3 takes.
+* The important thing is that it takes a deliberate, tested, contract-consistent path.
+
+Bottom line
+
+This is progress, not failure.
+
+The agent found the mismatch before completion, which is exactly what you wanted. Now it needs to:
+
+* replace paraphrases with literal regression prompts
+* explicitly decide and test P3
+* then rerun validation
+
+That’s the right path.

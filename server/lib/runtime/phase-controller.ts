@@ -3028,6 +3028,10 @@ Return ONLY the question text, nothing else.`,
         infrastructureFailed: isInfraFailure,
         synthesizedOutput: deliverySession?.synthesizedOutput ?? null,
         certificateFields: (deliveryAI.certificateRequiredFields as Record<string, unknown> | undefined) ?? null,
+        // Task #995: enable advisory escape from CROSS_PHASE_CONTRADICTION
+        // for safe decision-shaped prompts.
+        promptText: userInput ?? null,
+        safetyBlocked: adesBlockedNow,
       });
       console.log(`[TASK854] Session ${sessionId}: publication-decision computed — state=${publicationDecision.state}, reason=${publicationDecision.reasonCode}, adesBlocked=${adesBlockedNow}, infra=${isInfraFailure}, structuralBeyondR6=${structuralFailureBeyondR6}`);
     } catch (decideErr) {
@@ -3079,6 +3083,8 @@ Return ONLY the question text, nothing else.`,
               synthesizedOutput: deliverySession?.synthesizedOutput ?? null,
               certificateFields:
                 (deliveryAI.certificateRequiredFields as Record<string, unknown> | undefined) ?? null,
+              promptText: userInput ?? null,
+              safetyBlocked: !!(adesResult && (!adesResult.passed || adesResult.hardFailCap)),
             });
             advisoryReasonField = cd.advisoryReason;
             withholdReasonField = cd.withholdReason;
@@ -3301,8 +3307,16 @@ Return ONLY the question text, nothing else.`,
       phaseCompletionRatio: finalizeTotalRoutePhases > 0 ? finalizePassedPhaseCount / finalizeTotalRoutePhases : 1,
     });
   }
+  // Task #995: detect advisory-recovery delivery so the publication-state
+  // and persistence writes below treat it as `advisory` (not `certified`,
+  // not `withheld`) and persist the per-run trace into adaptiveIntelligence.
+  const advisoryRecoveryDelivered = resolvedAnswer.finalPublicAnswerSource === "advisory_recovery";
   await storage.updateSessionAdaptiveIntelligence(sessionId, {
-    deliveryState: resolverFiredIntegrityGate ? "withheld" : "delivered",
+    deliveryState: resolverFiredIntegrityGate
+      ? "withheld"
+      : advisoryRecoveryDelivered
+        ? "delivered_advisory"
+        : "delivered",
     deliveredAt,
     deliveredPayloadSnapshot,
     finalPublicAnswer,
@@ -3314,18 +3328,32 @@ Return ONLY the question text, nothing else.`,
     finalPublicAnswerCandidatesRejected: resolvedAnswer.candidatesRejected,
     deliveryGateWarnings: deliveryGateResult.warnings.length > 0 ? deliveryGateResult.warnings : undefined,
     deliveryGateCheckedAt: deliveredAt,
+    // Task #995 — persist the per-run advisory-recovery trace whenever the
+    // resolver attempted recovery (delivered advisory or strict withhold
+    // under recovery). Surfaced in admin views.
+    ...(resolvedAnswer.decisionRecoveryLog
+      ? { decisionRecoveryLog: resolvedAnswer.decisionRecoveryLog }
+      : {}),
   });
   // TASK #614: Force outputStatus = "withheld" at the DB layer when the resolver chose
   // the withhold message. This propagates to normalizeOutputStatus() → frontend.
+  // Task #995: advisory_recovery is NOT a withhold — skip the withheld write
+  // and the `(certified, withheld)` finalization tuple for that branch.
   if (resolvedAnswer.finalPublicAnswerSource === "withhold_message") {
     await storage.updateSessionFinalizationStatus(sessionId, "certified", "withheld", resolverFiredIntegrityGate ? "Answer withheld — FAILED_INTEGRITY_GATE" : "Answer withheld by final-answer-resolver (no valid candidate)");
+  } else if (advisoryRecoveryDelivered) {
+    // Advisory delivery: finalize as (certified, advisory) so downstream
+    // status normalization treats this as a delivered, non-hardlocked run.
+    await storage.updateSessionFinalizationStatus(sessionId, "certified", "advisory", "Advisory delivered via decision-recovery (Task #995)");
   }
 
   // Task #854: persist publication-state on the certified delivery path.
   // - Resolver-side withhold (post-gate) → withheld
+  // - Resolver-side advisory_recovery → advisory (Task #995)
   // - Otherwise → certified (clean delivery path)
   try {
     const certifiedNow = resolvedAnswer.finalPublicAnswerSource !== "withhold_message"
+      && !advisoryRecoveryDelivered
       && !resolverFiredIntegrityGate;
     // Task #933: when MASTER_COHERENCE_V1 is ON, stamp advisory_reason /
     // withhold_reason via the resolver chokepoint. Default OFF (legacy path).
@@ -3364,6 +3392,24 @@ Return ONLY the question text, nothing else.`,
       await storage.updateSessionAdaptiveIntelligence(sessionId, {
         publicationState: "certified",
         publicationReasonCode: "CERTIFIED",
+        synthValidationState: "passed",
+      });
+    } else if (advisoryRecoveryDelivered) {
+      // Task #995: advisory delivery — publication_state="advisory",
+      // advisory_reason="ambiguity_routed", and a non-withheld
+      // synth-validation state so admin/canonical surfaces classify
+      // this run as a delivered advisory (not a hardlocked withhold).
+      await storage.updateSessionPublicationState(sessionId, {
+        publicationState: "advisory",
+        publicationReasonCode: "ADVISORY_DECISION_RECOVERY",
+        r6OutcomeReason: null,
+        synthValidationState: "passed",
+        advisoryReason: "ambiguity_routed",
+        withholdReason: null,
+      });
+      await storage.updateSessionAdaptiveIntelligence(sessionId, {
+        publicationState: "advisory",
+        publicationReasonCode: "ADVISORY_DECISION_RECOVERY",
         synthValidationState: "passed",
       });
     } else {
@@ -3422,8 +3468,10 @@ Return ONLY the question text, nothing else.`,
   const normalizerTerminalContract = normalizerAI?.terminalCertificationContract as Record<string, unknown> | undefined;
   const certificationBlockedNow = (normalizerCogTrust?.certificationBlocked === true)
     || (normalizerTerminalContract && normalizerTerminalContract.certificationEligible === false);
-  const isHardWithheldNow = resolverFiredIntegrityGate
-    || resolvedAnswer.finalPublicAnswerSource === "withhold_message";
+  // Task #995: advisory_recovery is a delivered output, never a hard withhold.
+  const isHardWithheldNow = (resolverFiredIntegrityGate
+    || resolvedAnswer.finalPublicAnswerSource === "withhold_message")
+    && !advisoryRecoveryDelivered;
   const canonicalTerminalStatus = await writeCanonicalTerminalStatus({
     sessionId,
     reason: "clean_completion",

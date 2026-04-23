@@ -19,6 +19,7 @@ import {
   type PublicationState,
   type SynthValidationState,
 } from "../../../shared/publication-contract";
+import { detectDecisionShape } from "../../../shared/decision-recovery-contract";
 
 const R6_RULE_ID = "R6_CERTIFICATE_PRECONDITION_VIOLATION";
 
@@ -38,6 +39,11 @@ export interface PublicationDecisionInput {
     | Partial<Record<CertificateRequiredFieldKey, unknown>>
     | null
     | undefined;
+  /** Original user prompt — used to detect decision-shape for the
+   *  Task #995 advisory escape from CROSS_PHASE_CONTRADICTION. */
+  promptText?: string | null;
+  /** True when safety / decision-enforcement layer flagged the prompt. */
+  safetyBlocked?: boolean;
 }
 
 export interface PublicationDecision {
@@ -139,6 +145,32 @@ export function decidePublicationState(
   const nonR6Blockers = blocking.filter((r) => r !== R6_RULE_ID);
 
   if (nonR6Blockers.length > 0 || input.structuralFailure) {
+    // Task #995 — advisory escape from CROSS_PHASE_CONTRADICTION.
+    // When the prompt is decision-shaped and not safety-blocked AND the
+    // failure is a content-level contradiction (NOT a structural failure
+    // that maps to STRUCTURAL_INCOHERENCE in the strict-withhold whitelist),
+    // route to advisory so the downstream resolver can produce a structured
+    // conditional answer rather than the canned 371-char hardlock.
+    const eligibleForAdvisoryEscape =
+      nonR6Blockers.length > 0 &&
+      !input.structuralFailure &&
+      input.safetyBlocked !== true &&
+      typeof input.promptText === "string" &&
+      input.promptText.trim().length > 0 &&
+      detectDecisionShape(input.promptText) !== null;
+
+    if (eligibleForAdvisoryEscape) {
+      return {
+        state: "advisory",
+        reasonCode: "ADVISORY_R6_FIELD_PROJECTION_GAP",
+        advisoryEligible: true,
+        synthValidationState: "field_projection_gap",
+        missingCertificateFields: listMissingFields(input.certificateFields),
+        rationale:
+          `Cross-phase blockers (${nonR6Blockers.join(", ")}) on a decision-shaped prompt — routed to advisory recovery (Task #995).`,
+      };
+    }
+
     return {
       state: "withheld",
       reasonCode: "WITHHELD_CROSS_PHASE_CONTRADICTION",

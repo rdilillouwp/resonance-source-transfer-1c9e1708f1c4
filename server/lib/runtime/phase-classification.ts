@@ -316,9 +316,12 @@ export function shouldForceDegraded(trustInputs: TrustInputs): { force: boolean;
   if (trustInputs.selection_mode === "multi_outcome_unresolved") {
     reasons.push("multi_outcome_unresolved");
   }
-  if (trustInputs.uncertainty_level === "high" && trustInputs.selection_mode !== "single_hypothesis_selected") {
-    reasons.push("high_uncertainty_without_clear_selection");
-  }
+  // Task #995: Removed the high-uncertainty-only degraded trigger. Handled
+  // uncertainty (i.e. an advisory artifact produced under low confidence)
+  // must NOT independently force degraded — only unresolved hypothesis
+  // conflict (`multi_outcome_unresolved`) and critical fragile assumptions
+  // remain authoritative degraded triggers. The advisory-recovery contract
+  // is the canonical channel for surfacing low confidence to the user.
 
   return { force: reasons.length > 0, reasons };
 }

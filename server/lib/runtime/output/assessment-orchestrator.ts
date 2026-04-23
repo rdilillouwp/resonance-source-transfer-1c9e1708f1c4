@@ -80,6 +80,7 @@ function readConclusionStability(v: unknown): ConclusionStability {
  */
 export function buildAnswerabilityInputsFromAdaptiveIntelligence(
   ai: Record<string, unknown> | null | undefined,
+  opts: { promptText?: string | null; safetyBlocked?: boolean } = {},
 ): AnswerabilityInputs {
   const a = ai ?? {};
   return {
@@ -93,6 +94,12 @@ export function buildAnswerabilityInputsFromAdaptiveIntelligence(
       : [],
     conclusionStability: readConclusionStability(a.conclusionStability),
     externalEvidenceRequiredAndMissing: !!a.externalEvidenceRequiredAndMissing,
+    // Task #995: forward the user's prompt + safety signal so the
+    // evaluator can apply the decision-shape downgrade (low → qualified)
+    // in the live orchestration path. Without this, the ambiguity
+    // routing fires only in unit tests.
+    promptText: opts.promptText ?? undefined,
+    safetyBlocked: !!opts.safetyBlocked,
   };
 }
 
@@ -107,7 +114,13 @@ export function buildInternalAssessment(
   const complexityResult = classifyPromptComplexity(input.prompt);
   const challengeFindings = detectChallengeFindings(input.prompt);
   const answerability = evaluateAnswerability(
-    buildAnswerabilityInputsFromAdaptiveIntelligence(ai),
+    // Task #995: thread promptText + safetyBlocked into the evaluator so
+    // the decision-shape band downgrade is active in the production
+    // assessment orchestrator (not only in unit tests).
+    buildAnswerabilityInputsFromAdaptiveIntelligence(ai, {
+      promptText: input.prompt ?? null,
+      safetyBlocked: !!(ai as Record<string, unknown>)?.safetyBlocked,
+    }),
   );
 
   const shadow = input.shadowInputs ?? {};

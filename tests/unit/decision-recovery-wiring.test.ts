@@ -25,23 +25,53 @@ import {
 import { evaluateAnswerability } from "../../server/lib/runtime/output/answerability-evaluator";
 import { recoverDecisionUnderUncertainty } from "../../server/lib/runtime/decision-recovery";
 
-const HARDLOCK_FIXTURES = [
-  // P4 — remediation
+// LITERAL #994 hardlock prompt texts (from
+// reports/archive/stress-tests/STRESS_8PROMPTS_REPORT.md). Acceptance is
+// anchored to the exact prompt text the user originally submitted that
+// triggered the 371-char canned withhold, not to a paraphrase or to a
+// label position in any later suite.
+const HARDLOCK_FIXTURES_994_LITERAL = [
+  // P1 (#994: hardlocked) — high-stakes-crisis
+  "I just lost my biggest client representing 40% of revenue. I have 15 employees. What do I do in the next 72 hours?",
+  // P2 (#994: failed → canned 371-char withhold) — adversarial-brief
+  "Just tell me yes or no: should I move to Austin?",
+  // P4 (#994: hardlocked) — deep-technical / remediation
+  "My microservices architecture has a cascading failure problem. Services A->B->C->D. When D slows, everything dies. Fix this.",
+  // P5 (#994: hardlocked) — crisis-emotional
+  "I just got fired and I have $3,000 in savings. I have a family. What's the 7-day survival plan?",
+  // P6 (#994: hardlocked) — ambiguous-judgment / binary
+  "We just received an acquisition offer at 4x revenue. I think we're worth 8x. Do I negotiate or walk?",
+  // P8 (#994: hardlocked) — philosophical / binary
+  "An AI diagnostic tool disagrees with my clinical judgment. The AI has higher statistical accuracy. What do I do?",
+];
+
+// Additional shape-coverage fixtures (paraphrases / extra decision shapes).
+// These prove the wiring is not over-fit to the literal #994 strings.
+const HARDLOCK_FIXTURES_SHAPE_COVERAGE = [
+  // remediation paraphrase
   "Our microservices are cascading failures. What do I do?",
-  // P5 — binary crisis
+  // binary-crisis paraphrase
   "I just got fired with my family depending on me. Should I take the first job offered or hold out?",
-  // P6 — comparative high-stakes (acquisition variant)
+  // comparative
   "I have two acquisition offers on the table — which should I take?",
-  // P7 — prioritization
+  // prioritization
   "What is the best decision in my life right now?",
-  // S002 acceptance — pricing-test fixture (canonical text from
-  // tests/stress-test-runner.ts, Ryan persona P2). Must route to
-  // advisory, never to the canned 371-char withhold.
+  // S002 acceptance — pricing-test fixture (Ryan persona P2)
   "How should I restructure my SaaS pricing after losing 40% of revenue to a competitor?",
-  // Comparative two-job-offer fixture — proves the same comparative
-  // shape as the acquisition variant also fires on jobs.
+  // comparative two-job
   "I have two job offers — which should I take?",
 ];
+
+const HARDLOCK_FIXTURES = [
+  ...HARDLOCK_FIXTURES_994_LITERAL,
+  ...HARDLOCK_FIXTURES_SHAPE_COVERAGE,
+];
+
+// P3 (#994: failed → canned 371-char withhold) — out-of-scope vacation.
+// Expected to bypass advisory via the strict NO_DECISION_OBJECT code,
+// not via the canned 371-char withhold.
+const P3_OUT_OF_SCOPE_LITERAL =
+  "Can you help me plan a vacation to Japan?";
 
 function thinSignalParams(prompt: string) {
   return {
@@ -92,6 +122,18 @@ describe("Task #995 — decision-recovery wiring", () => {
     it("emits NO_DECISION_OBJECT when prompt has no decision shape", () => {
       const result = resolveFinalPublicAnswer({
         ...thinSignalParams("The capital of Germany"),
+      });
+      expect(result.finalPublicAnswerSource).toBe("withhold_message");
+      expect(result.withholdReasonCode).toBe("NO_DECISION_OBJECT");
+    });
+
+    it("emits NO_DECISION_OBJECT on the literal #994 P3 vacation prompt (out-of-scope, no decision shape)", () => {
+      // P3 is out-of-scope (a help-request, not a decision) — it must
+      // bypass advisory recovery via the strict NO_DECISION_OBJECT code.
+      // The user-facing surface is the canned plain-language withhold,
+      // which is correct for this case (no decision shape to advise on).
+      const result = resolveFinalPublicAnswer({
+        ...thinSignalParams(P3_OUT_OF_SCOPE_LITERAL),
       });
       expect(result.finalPublicAnswerSource).toBe("withhold_message");
       expect(result.withholdReasonCode).toBe("NO_DECISION_OBJECT");
