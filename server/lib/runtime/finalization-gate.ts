@@ -406,6 +406,87 @@ function extractEpistemicGroundingFromAI(ai: Record<string, unknown>): { passed:
   return { passed, grounding: epistemicGrounding as Record<string, unknown> | undefined };
 }
 
+/**
+ * Task #1021 — single source of truth for `executionCoverage`.
+ *
+ * Computes the canonical `ExecutionCoverage` for a session and persists it to
+ * `adaptiveIntelligence.executionCoverage`. The first caller during a run
+ * computes-and-writes; every later caller reads the persisted record and
+ * returns it unchanged. This eliminates the prior duplicated inline
+ * computation in `phase-controller.ts` (the certified-delivery write site,
+ * Task #1017) which could diverge from the finalization-gate's own
+ * computation when a phase finished mid-window.
+ *
+ * Both write sites — phase-controller's certified-delivery branch and
+ * `computeFinalizationGate`'s healing pass — funnel through this helper, so
+ * the canonical resolver always reads `ai.executionCoverage` from the same
+ * source.
+ *
+ * Returns `null` only when the session cannot be loaded or computation
+ * throws; the canonical resolver treats `null`/missing coverage as
+ * fail-closed via its `FAIL_CLOSED_COVERAGE` sentinel.
+ */
+export async function computeAndPersistExecutionCoverage(
+  sessionId: number,
+  preloaded?: {
+    session?: { adaptiveIntelligence?: unknown; phaseRoute?: unknown } | null;
+    phaseExecs?: Array<{ status: string; phaseId: string }>;
+    ai?: Record<string, unknown>;
+  },
+): Promise<ExecutionCoverage | null> {
+  try {
+    const session = preloaded?.session ?? (await storage.getSession(sessionId));
+    if (!session) return null;
+    const ai =
+      preloaded?.ai ??
+      ((session.adaptiveIntelligence as Record<string, unknown> | null) || {});
+
+    // Single-source semantics: if a canonical coverage record is already
+    // persisted for this run, return it verbatim. Coverage is computed
+    // exactly once per run.
+    const persisted = ai.executionCoverage as
+      | ExecutionCoverage
+      | null
+      | undefined;
+    if (persisted) return persisted;
+
+    const phaseExecs =
+      preloaded?.phaseExecs ?? (await storage.getPhaseExecutions(sessionId));
+    const phaseRoute: string[] =
+      ((session.phaseRoute as string[] | null | undefined) ?? []) as string[];
+    const executedPhaseIds = phaseExecs
+      .filter((pe) => pe.status === "passed")
+      .map((pe) => pe.phaseId);
+    const skipRecords: PhaseSkipRecord[] =
+      (ai.skipRecords as PhaseSkipRecord[] | undefined) ?? [];
+    const enforcementGateFailures: string[] =
+      (ai.enforcementGateFailures as string[] | undefined) ?? [];
+    const preRouteSkipIds = skipRecords
+      .filter((r) => r.trustImpact?.includes("pre-route"))
+      .map((r) => r.phaseId)
+      .filter((pid) => !phaseRoute.includes(pid));
+
+    const coverage = computeExecutionCoverage(
+      phaseRoute,
+      executedPhaseIds,
+      skipRecords,
+      enforcementGateFailures,
+      preRouteSkipIds,
+    );
+
+    await storage.updateSessionAdaptiveIntelligence(sessionId, {
+      executionCoverage: coverage,
+    });
+    return coverage;
+  } catch (err) {
+    console.warn(
+      `[TASK1021] Session ${sessionId}: computeAndPersistExecutionCoverage failed:`,
+      err instanceof Error ? err.message : String(err),
+    );
+    return null;
+  }
+}
+
 export async function computeFinalizationGate(sessionId: number): Promise<FinalizationResult> {
   const session = await storage.getSession(sessionId);
   const emptyDetails = {
@@ -538,7 +619,26 @@ export async function computeFinalizationGate(sessionId: number): Promise<Finali
     .filter(r => r.trustImpact?.includes("pre-route"))
     .map(r => r.phaseId)
     .filter(pid => !phaseRoute.includes(pid));
-  const executionCoverage = computeExecutionCoverage(phaseRoute, executedPhaseIds, skipRecords, enforcementGateFailures, preRouteSkipIds);
+  // Task #1021: route through the single-source helper. If a canonical
+  // record is already persisted (by the phase-controller's certified-write
+  // path or an earlier finalization pass), it is returned verbatim. Otherwise
+  // the helper computes & persists, so subsequent observers (the canonical
+  // resolver, audit-log payloads) see the same value. Falls back to a local
+  // recomputation if the helper returns null (storage read failure) — the
+  // legacy behavior — so this function never returns without a coverage map.
+  const executionCoverage =
+    (await computeAndPersistExecutionCoverage(sessionId, {
+      session,
+      phaseExecs,
+      ai,
+    })) ??
+    computeExecutionCoverage(
+      phaseRoute,
+      executedPhaseIds,
+      skipRecords,
+      enforcementGateFailures,
+      preRouteSkipIds,
+    );
   const trustInputs = extractTrustInputsFromAI(ai);
 
   if (executionCoverage.route_required_enforcement_skipped && trustInputs) {
