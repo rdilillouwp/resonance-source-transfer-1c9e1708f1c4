@@ -1170,6 +1170,9 @@ export function resolveFinalPublicAnswer(
   // analysis instead of synthesizing from scratch.
   let finalStrictCode: StrictWithholdCode | null = null;
   let finalStrictDetail: string | null = null;
+  let finalRecoveryLog:
+    | import("../../../shared/decision-recovery-contract").DecisionRecoveryLog
+    | null = null;
   {
     const preBaked =
       typeof synthesizedOutput === "string" && synthesizedOutput.trim().length > 0
@@ -1189,6 +1192,7 @@ export function resolveFinalPublicAnswer(
     }
     finalStrictCode = recovery.establishedStrictCode;
     finalStrictDetail = recovery.establishedDetail;
+    finalRecoveryLog = recovery.recoveryLog ?? null;
   }
 
   // ── Candidate 3: Withhold message ─────────────────────────────────────────
@@ -1223,6 +1227,13 @@ export function resolveFinalPublicAnswer(
     candidatesRejected,
     withholdReasonCode: finalStrictCode,
     withholdReasonDetail: finalStrictDetail,
+    // Task #995 (review round 4) — strict-withhold runs must also persist
+    // per-run recovery telemetry so the trace is complete regardless of
+    // whether the resolver delivered an advisory or a strict-coded
+    // withhold. The log carries decision_shape_detected,
+    // decision_shape_kind, recovery_attempted, recovery_result=withheld,
+    // and the bypass strict code.
+    decisionRecoveryLog: finalRecoveryLog,
   };
   return attachTerminalAssessment(withheldResult, { synthesizedOutput, standardOutput });
 }
