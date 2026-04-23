@@ -1305,20 +1305,52 @@ export class DatabaseStorage implements IStorage {
 
     // Write status update atomically with the final phaseRoute so sessions.phaseRoute
     // is always the canonical source for routePhaseCount after finalization.
-    // Task #602: outputStatus vocabulary is "delivered" (not "certified"); finalStatus keeps "certified"
+    //
+    // Task #1018: PRESERVE the canonical (finalStatus, outputStatus) tuple
+    // when an upstream writer (e.g. the canonical publication-state resolver
+    // at phase-controller.ts certified-delivery branch) has already stamped
+    // publication_state. The previous hardcoded (certified, delivered) write
+    // silently upgraded a (degraded, delivered) advisory row produced under
+    // ADVISORY_TRUST_DEGRADED — see sessions 10931 / 10932. The pure helper
+    // derives the tuple from publication_state when set, falls back to any
+    // existing finalStatus/outputStatus on the row, and only defaults to
+    // (certified, delivered) for a clean first-write with no prior canonical
+    // decision.
+    const { derivePreservedCanonicalTuple } = await import("./lib/runtime/canonical-tuple-preservation");
+    const preservedTuple = derivePreservedCanonicalTuple({
+      finalStatus: current.finalStatus ?? null,
+      outputStatus: current.outputStatus ?? null,
+      publicationState: (current as { publicationState?: string | null }).publicationState ?? null,
+      publicationReasonCode: (current as { publicationReasonCode?: string | null }).publicationReasonCode ?? null,
+    });
+    if (preservedTuple.source !== "default_certified_delivered") {
+      console.log(
+        `[ATOMIC-FINALIZE][TASK1018] Session ${id}: preserved canonical tuple ` +
+          `finalStatus=${preservedTuple.finalStatus} outputStatus=${preservedTuple.outputStatus} ` +
+          `(rule=${preservedTuple.source}, prior=${current.finalStatus ?? "null"}/${current.outputStatus ?? "null"}, ` +
+          `publication_state=${(current as { publicationState?: string | null }).publicationState ?? "null"})`,
+      );
+    }
+    assertCanonicalCombination(
+      `atomicFinalizeSession(${id})`,
+      "completed",
+      preservedTuple.finalStatus,
+      preservedTuple.outputStatus,
+    );
+
     const [updated] = await db.update(sessions)
       .set(finalPhaseRoute && finalPhaseRoute.length > 0 ? {
         status: "completed",
         currentPhaseIndex: phaseIndex,
-        outputStatus: "delivered",
-        finalStatus: "certified",
+        outputStatus: preservedTuple.outputStatus,
+        finalStatus: preservedTuple.finalStatus,
         phaseRoute: finalPhaseRoute,
         updatedAt: new Date(),
       } : {
         status: "completed",
         currentPhaseIndex: phaseIndex,
-        outputStatus: "delivered",
-        finalStatus: "certified",
+        outputStatus: preservedTuple.outputStatus,
+        finalStatus: preservedTuple.finalStatus,
         updatedAt: new Date(),
       })
       .where(and(
