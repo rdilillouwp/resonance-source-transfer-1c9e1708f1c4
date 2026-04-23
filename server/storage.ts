@@ -100,6 +100,7 @@ benchmarks, benchmarkRuns, benchmarkResults,
 import { eq, desc, asc, and, or, gte, gt, count, lt, lte, sql, isNotNull, ne, isNull, sum } from "drizzle-orm";
 import { randomBytes, randomUUID, createHash } from "crypto";
 import { isCanonicalCombination, isLegalSessionTransition, NON_TERMINAL_SESSION_STATUSES, type SessionStatus } from "@shared/session-state-machine";
+import { assertStrictWithholdCodeForWrite } from "@shared/decision-recovery-contract";
 import { PROTECTED_TERMINAL_STATUSES, NON_TERMINAL_TARGETS } from "./lib/runtime/session-state-guards";
 import {
   deriveTerminalAssessmentFromSession,
@@ -2579,25 +2580,22 @@ export class DatabaseStorage implements IStorage {
     withholdReason?: string | null;
   }): Promise<void> {
     // Task #995: write-side enforcement of the strict 4-code withhold
-    // whitelist. When persisting a withheld state, the reason MUST be
-    // one of NO_DECISION_OBJECT / STRUCTURAL_INCOHERENCE /
-    // SUBJECT_MATTER_MISSING_BEYOND_RECOVERY / SAFETY_BLOCKED, OR the
-    // legacy WITHHELD_* family already enumerated in the publication
-    // contract. Any other value is rejected so misrouted writes cannot
-    // regress the canonical contract.
+    // whitelist via the single shared `assertStrictWithholdCodeForWrite`
+    // helper from shared/decision-recovery-contract.ts. Legacy WITHHELD_*
+    // family is still admitted for backward-compat with pre-#995 rows;
+    // every NEW write of a non-WITHHELD_* code MUST be one of the four
+    // strict codes. Any other value is rejected so misrouted writes
+    // cannot regress the canonical contract.
     if (fields.publicationState === "withheld" && fields.publicationReasonCode) {
       const code = fields.publicationReasonCode;
-      const isCanonicalWithheld =
-        code === "NO_DECISION_OBJECT" ||
-        code === "STRUCTURAL_INCOHERENCE" ||
-        code === "SUBJECT_MATTER_MISSING_BEYOND_RECOVERY" ||
-        code === "SAFETY_BLOCKED" ||
-        code.startsWith("WITHHELD_");
-      if (!isCanonicalWithheld) {
-        throw new Error(
-          `[storage:updateSessionPublicationState] write rejected for session ${sessionId}: ` +
-          `withheld state requires a canonical reason code, got '${code}'`,
-        );
+      if (!code.startsWith("WITHHELD_")) {
+        try {
+          assertStrictWithholdCodeForWrite(code);
+        } catch (e) {
+          throw new Error(
+            `[storage:updateSessionPublicationState] write rejected for session ${sessionId}: ${e instanceof Error ? e.message : String(e)}`,
+          );
+        }
       }
     }
     await db.update(sessions)

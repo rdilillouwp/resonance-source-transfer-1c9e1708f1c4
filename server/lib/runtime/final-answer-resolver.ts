@@ -46,6 +46,7 @@ import {
 import {
   recoverDecisionUnderUncertainty,
   DecisionRecoveryValidationError,
+  buildDecisionRecoveryLog,
   type ConfidenceBand,
 } from "./decision-recovery";
 import {
@@ -532,21 +533,18 @@ export function resolveFinalPublicAnswer(
         preBakedDecisionFrame: options.preBakedFromSynth ?? undefined,
       });
 
-      // Task #995 — build the per-run trace record so callers can persist
-      // it into `adaptiveIntelligence.decisionRecoveryLog`. Constructed
-      // inline (rather than imported) to avoid a circular import; the
-      // shape mirrors `buildDecisionRecoveryLog` in decision-recovery.ts.
-      const recoveryLog = {
-        decision_shape_detected: !!detectedShape,
-        decision_shape_kind: detectedShape?.kind ?? null,
-        recovery_attempted: true,
-        recovery_result: outcome.kind === "withhold" ? "withheld" as const : "advisory" as const,
-        withhold_reason_code: outcome.kind === "withhold" ? outcome.reasonCode : null,
-        assumptions_generated_count: outcome.kind === "advisory"
+      // Task #995 — single-shared-helper contract: recovery-log assembly
+      // flows exclusively through `buildDecisionRecoveryLog` so the
+      // resolver and phase-gate paths persist byte-identical telemetry.
+      const recoveryLog = buildDecisionRecoveryLog({
+        shape: detectedShape ?? null,
+        recoveryAttempted: true,
+        outcome,
+        confidenceBand: confidenceBand ?? "LOW",
+        assumptionsCount: outcome.kind === "advisory"
           ? (outcome.artifact.assumptions?.length ?? 0)
           : 0,
-        confidence_level: confidenceBand ?? "LOW",
-      };
+      });
 
       if (outcome.kind === "withhold") {
         // The helper positively established a strict withhold code.
@@ -657,6 +655,16 @@ export function resolveFinalPublicAnswer(
               _advisoryRecoveryDeliveredTotal++;
               _sourceDistribution.advisory_recovery++;
               const artifact = tagArtifact(body, "user_final_answer", "advisory_recovery");
+              // Task #995 — retry-success path also persists per-run
+              // recovery telemetry via the shared helper so the trace
+              // is never silently missing for a recovered advisory.
+              const retryRecoveryLog = buildDecisionRecoveryLog({
+                shape: detectedShape ?? null,
+                recoveryAttempted: true,
+                outcome: retryOutcome,
+                confidenceBand: confidenceBand ?? "LOW",
+                assumptionsCount: retryOutcome.artifact.assumptions?.length ?? 0,
+              });
               const delivered: FinalAnswerResolverResult = {
                 finalPublicAnswer: body,
                 finalPublicAnswerSource: "advisory_recovery",
@@ -669,19 +677,29 @@ export function resolveFinalPublicAnswer(
                 resolverVersion: FINAL_ANSWER_RESOLVER_VERSION,
                 candidatesEvaluated: 0,
                 candidatesRejected: 0,
+                decisionRecoveryLog: retryRecoveryLog,
                 recoveredAdvisoryArtifact: retryOutcome.artifact,
               };
               return {
                 delivered: attachTerminalAssessment(delivered, { synthesizedOutput, standardOutput }),
                 establishedStrictCode: null,
                 establishedDetail: null,
+                recoveryLog: retryRecoveryLog,
               };
             }
-            // Retry produced a strict-code withhold — surface it.
+            // Retry produced a strict-code withhold — surface it (with log).
+            const retryWithholdLog = buildDecisionRecoveryLog({
+              shape: detectedShape ?? null,
+              recoveryAttempted: true,
+              outcome: retryOutcome,
+              confidenceBand: confidenceBand ?? "LOW",
+              assumptionsCount: 0,
+            });
             return {
               delivered: null,
               establishedStrictCode: retryOutcome.reasonCode,
               establishedDetail: retryOutcome.reasonDetail,
+              recoveryLog: retryWithholdLog,
             };
           } catch (retryErr) {
             // Second attempt also failed validation → STRUCTURAL_INCOHERENCE

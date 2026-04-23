@@ -3432,9 +3432,12 @@ Return ONLY the question text, nothing else.`,
   if (resolvedAnswer.finalPublicAnswerSource === "withhold_message") {
     await storage.updateSessionFinalizationStatus(sessionId, "certified", "withheld", resolverFiredIntegrityGate ? "Answer withheld — FAILED_INTEGRITY_GATE" : "Answer withheld by final-answer-resolver (no valid candidate)");
   } else if (advisoryRecoveryDelivered) {
-    // Advisory delivery: finalize as (certified, advisory) so downstream
-    // status normalization treats this as a delivered, non-hardlocked run.
-    await storage.updateSessionFinalizationStatus(sessionId, "certified", "advisory", "Advisory delivered via decision-recovery (Task #995)");
+    // Task #995 — advisory delivery uses the canonical (degraded, degraded)
+    // tuple from CANONICAL_TERMINAL_COMBINATIONS. This keeps internal
+    // (DEGRADED_DECISION) and public (publication_state="advisory")
+    // semantics in agreement and prevents the (certified, advisory)
+    // mis-stamping that violates validateRunStateConsistency.
+    await storage.updateSessionFinalizationStatus(sessionId, "degraded", "degraded", "Advisory delivered via decision-recovery (Task #995)");
   }
 
   // Task #854: persist publication-state on the certified delivery path.
