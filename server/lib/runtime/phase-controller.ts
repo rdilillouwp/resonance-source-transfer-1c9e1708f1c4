@@ -31,7 +31,7 @@ import {
 import { extractSpineFromOutput, formatSpineForContext, validateSpineIntegrity, type RuntimeSpine, type PhaseGroundingMode } from "./spine-generator";
 import { HANDOFF_VERSION, packPhaseHandoff, formatHandoffForPrompt, summarizePackedFields, estimatePromptTokens } from "./inter-phase-packer";
 import { checkInterPhaseCoherence } from "./semantic-coherence-checker";
-import { getPhaseClassification, isRequiredPhase, shouldForceDegraded, type PhaseSkipRecord, type PhaseSkipReason } from "./phase-classification";
+import { getPhaseClassification, isRequiredPhase, shouldForceDegraded, computeExecutionCoverage, type ExecutionCoverage, type PhaseSkipRecord, type PhaseSkipReason } from "./phase-classification";
 import { extractTrustInputsFromAI } from "./finalization-gate";
 import { incrementActiveSessions, decrementActiveSessions } from "./session-tracker";
 import { runObservationAdapter } from "./observation-schema-adapter";
@@ -3658,10 +3658,48 @@ Return ONLY the question text, nothing else.`,
     const { resolveCanonicalPublication } = await import(
       "./output/canonical-publication-decision"
     );
+    const sessionForDecision = await storage.getSession(sessionId);
     const aiForDecision =
-      ((await storage.getSession(sessionId))?.adaptiveIntelligence as
+      (sessionForDecision?.adaptiveIntelligence as
         | Record<string, unknown>
         | null) ?? null;
+    // ─── Task #1017: real execution coverage ────────────────────────────
+    // Compute the actual ExecutionCoverage from the session's phase
+    // executions and persisted skip/enforcement records and pass it to
+    // the canonical resolver. Previously the resolver consumed a
+    // SYNTHETIC_FULL_COVERAGE stub which silently neutralised the
+    // coverage axis of `isCertificationForbidden`. Failure to compute
+    // here produces `null`, and the resolver applies its FAIL_CLOSED
+    // sentinel instead of fail-open.
+    let executionCoverageForDecision: ExecutionCoverage | null = null;
+    try {
+      const phaseExecs = await storage.getPhaseExecutions(sessionId);
+      const phaseRouteForCov: string[] =
+        ((sessionForDecision?.phaseRoute as string[] | null | undefined) ?? []) as string[];
+      const aiForCov = (aiForDecision ?? {}) as Record<string, unknown>;
+      const passedExecs = phaseExecs.filter((pe) => pe.status === "passed");
+      const executedPhaseIds = passedExecs.map((pe) => pe.phaseId);
+      const skipRecords: PhaseSkipRecord[] =
+        (aiForCov.skipRecords as PhaseSkipRecord[] | undefined) ?? [];
+      const enforcementGateFailures: string[] =
+        (aiForCov.enforcementGateFailures as string[] | undefined) ?? [];
+      const preRouteSkipIds: string[] = skipRecords
+        .filter((r) => !phaseRouteForCov.includes(r.phaseId))
+        .map((r) => r.phaseId);
+      executionCoverageForDecision = computeExecutionCoverage(
+        phaseRouteForCov,
+        executedPhaseIds,
+        skipRecords,
+        enforcementGateFailures,
+        preRouteSkipIds,
+      );
+    } catch (covErr) {
+      console.warn(
+        `[TASK1017] Session ${sessionId}: executionCoverage computation failed → resolver will fail closed:`,
+        covErr instanceof Error ? covErr.message : String(covErr),
+      );
+      executionCoverageForDecision = null;
+    }
     canonicalDecision = resolveCanonicalPublication({
       ai: aiForDecision,
       synthesizedOutput: finalPublicAnswer ?? null,
@@ -3678,6 +3716,7 @@ Return ONLY the question text, nothing else.`,
       structuralFailure: resolverFiredIntegrityGate,
       infrastructureFailed: false,
       certificateFields: null,
+      executionCoverage: executionCoverageForDecision,
     });
   } catch (resolveErr) {
     console.error(

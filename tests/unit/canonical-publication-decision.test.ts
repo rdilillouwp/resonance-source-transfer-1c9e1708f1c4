@@ -1,0 +1,435 @@
+// ═══════════════════════════════════════════════════════════════════════════
+// Task #1017 — Behavioral lock for resolveCanonicalPublication.
+//
+// Drives the resolver directly with fixture AI blobs and pins the full
+// canonical decision table — every (publicationState, finalStatus,
+// outputStatus) tuple — plus a parameterised cross-case invariant:
+// no fixture that triggers a trust-degradation signal may resolve to
+// publication_state='certified'.
+//
+// The locked tuples (from canonical contract):
+//   Clean certified              → (certified, certified, delivered)
+//   Advisory recovery delivered  → (advisory,  certified, advisory)
+//   Trust-degraded substantive   → (advisory,  degraded,  delivered)
+//   Trust-degraded no-substantive→ (withheld,  certified, withheld)
+//   Resolver-forced withhold     → (withheld,  certified, withheld)
+//
+// Plus the publication-state engine's own already-tested branches:
+//   Infrastructure failed        → (withheld,  certified, withheld)
+//   R6 only, core fields present → (advisory,  certified, advisory)
+//   R6 only, core fields missing → (withheld,  certified, withheld)
+//   Coverage-only forbidden      → (advisory,  degraded,  delivered)
+//
+// And Task #1017's fail-closed contract:
+//   Trust-extraction failure     → (advisory,  degraded,  delivered)  [substantive]
+//                                → (withheld,  certified, withheld)   [no substantive]
+// ═══════════════════════════════════════════════════════════════════════════
+
+import { describe, it, expect } from "vitest";
+import {
+  resolveCanonicalPublication,
+  type CanonicalPublicationInputs,
+} from "../../server/lib/runtime/output/canonical-publication-decision";
+import type { ExecutionCoverage } from "../../server/lib/runtime/phase-classification";
+
+// ─── Helpers ────────────────────────────────────────────────────────────────
+
+/** A 240-character body — comfortably above MIN_SUBSTANTIVE_OUTPUT_LEN=200. */
+const SUBSTANTIVE_OUTPUT =
+  "## Decision\nProceed with action A.\n\n## Why\nThree converging signals support this conclusion across the analytic core (grounding, consequence, adversarial). Confidence is bounded but adequate for release in this advisory window.\n\n## Next action\nExecute step 1 within 24 hours.";
+
+/** Below the 200-char substantive threshold — forces no-output branch. */
+const SHORT_OUTPUT = "Short.";
+
+/** Coverage map that satisfies isCertificationForbidden's coverage axis. */
+const FULL_COVERAGE: ExecutionCoverage = {
+  total_expected_phases: 3,
+  executed_phase_ids: ["P1", "P2", "P3"],
+  skipped_phase_ids: [],
+  skipped_required_phase_ids: [],
+  skipped_optional_phase_ids: [],
+  pre_route_skipped_phase_ids: [],
+  coverage_ratio: 1,
+  enforcement_coverage_ratio: 1,
+  skip_records: [],
+  route_required_enforcement_skipped: false,
+};
+
+/** Coverage map with a skipped REQUIRED phase — coverage-only forbidden. */
+const COVERAGE_REQUIRED_SKIPPED: ExecutionCoverage = {
+  total_expected_phases: 3,
+  executed_phase_ids: ["P1", "P2"],
+  skipped_phase_ids: ["P3"],
+  skipped_required_phase_ids: ["P3"],
+  skipped_optional_phase_ids: [],
+  pre_route_skipped_phase_ids: [],
+  coverage_ratio: 2 / 3,
+  enforcement_coverage_ratio: 2 / 3,
+  skip_records: [],
+  route_required_enforcement_skipped: true,
+};
+
+/**
+ * Minimal AI blob that passes `isCognitionGradeRun` (so the trust-input
+ * extractor returns a real TrustInputs rather than `null`) AND yields ALL
+ * trust signals as clean ⇒ publication-state engine can choose certified.
+ */
+function cleanTrustAi(): Record<string, unknown> {
+  return {
+    deterministicCognition: {
+      selection_state: { selection_mode: "single_outcome" },
+      trust_state: { trust_level: "high" },
+      hypotheses: [{ adversarial_result: { verdict: "pass" }, scores: { assumption_fragility: 0 } }],
+      uncertainty_map: { confidence_level: "low" },
+    },
+    selectionRecord: {
+      selection_mode: "single_outcome",
+      selection_competitors: [],
+      selection_blockers: [],
+    },
+    cognitiveTrustAssessment: {
+      certificationBlocked: false,
+      adversarialSurvived: true,
+      fourLayerEnforcement: {
+        groundingPassed: true,
+        knowledgeConfidencePassed: true,
+        consequenceSimComplete: true,
+        adversarialHardModePassed: true,
+        allLayersPassed: true,
+      },
+    },
+    qualityGate: { passed: true },
+    semanticValidationResult: { passed: true, enforcement_verdict: "pass" },
+    spineIntegrityResult: { passed: true, enforcement_verdict: "pass" },
+    epistemicGrounding: { epistemicGroundingPassed: true },
+  };
+}
+
+/** Same shape as cleanTrustAi but with qualityGate.passed=false → trips
+ *  isCertificationForbidden via `quality_gate_degraded`. */
+function trustDegradedAi(): Record<string, unknown> {
+  const ai = cleanTrustAi();
+  (ai.qualityGate as Record<string, unknown>).passed = false;
+  return ai;
+}
+
+/** A throwing AI proxy — every property access raises. Used to drive the
+ *  Task #1017 fail-closed branch in the resolver (trust-extraction failure). */
+function throwingAi(): Record<string, unknown> {
+  return new Proxy(
+    {},
+    {
+      get() {
+        throw new Error("simulated trust-extraction failure");
+      },
+      has() {
+        return true;
+      },
+    },
+  ) as Record<string, unknown>;
+}
+
+interface Expected {
+  publicationState: "certified" | "advisory" | "withheld";
+  finalStatus: "certified" | "degraded";
+  outputStatus: "delivered" | "advisory" | "withheld";
+  reasonCode?: string;
+}
+
+interface Fixture {
+  name: string;
+  inputs: CanonicalPublicationInputs;
+  expected: Expected;
+  /** True if this fixture exercises a trust-degradation signal. The
+   *  cross-case invariant test below asserts NONE of these resolve to
+   *  publication_state='certified'. */
+  triggersTrustDegradation: boolean;
+}
+
+const FIXTURES: Fixture[] = [
+  {
+    name: "01 — clean certified",
+    inputs: {
+      ai: cleanTrustAi(),
+      synthesizedOutput: SUBSTANTIVE_OUTPUT,
+      finalPublicAnswerSource: "synthesizer",
+      resolverFiredIntegrityGate: false,
+      executionCoverage: FULL_COVERAGE,
+    },
+    expected: {
+      publicationState: "certified",
+      finalStatus: "certified",
+      outputStatus: "delivered",
+      reasonCode: "CERTIFIED",
+    },
+    triggersTrustDegradation: false,
+  },
+  {
+    name: "02 — advisory recovery delivered",
+    inputs: {
+      ai: cleanTrustAi(),
+      synthesizedOutput: SUBSTANTIVE_OUTPUT,
+      finalPublicAnswerSource: "advisory_recovery",
+      resolverFiredIntegrityGate: false,
+      executionCoverage: FULL_COVERAGE,
+    },
+    expected: {
+      publicationState: "advisory",
+      finalStatus: "certified",
+      outputStatus: "advisory",
+      reasonCode: "ADVISORY_AMBIGUITY_ROUTED",
+    },
+    triggersTrustDegradation: false,
+  },
+  {
+    name: "03 — advisory recovery with no substantive output → withheld",
+    inputs: {
+      ai: cleanTrustAi(),
+      synthesizedOutput: SHORT_OUTPUT,
+      finalPublicAnswerSource: "advisory_recovery",
+      resolverFiredIntegrityGate: false,
+      executionCoverage: FULL_COVERAGE,
+    },
+    expected: {
+      publicationState: "withheld",
+      finalStatus: "certified",
+      outputStatus: "withheld",
+      reasonCode: "WITHHELD_MISSING_CORE_OUTPUT",
+    },
+    triggersTrustDegradation: false,
+  },
+  {
+    name: "04 — trust-degraded substantive (qualityGate fail)",
+    inputs: {
+      ai: trustDegradedAi(),
+      synthesizedOutput: SUBSTANTIVE_OUTPUT,
+      finalPublicAnswerSource: "synthesizer",
+      resolverFiredIntegrityGate: false,
+      executionCoverage: FULL_COVERAGE,
+    },
+    expected: {
+      publicationState: "advisory",
+      finalStatus: "degraded",
+      outputStatus: "delivered",
+      reasonCode: "ADVISORY_TRUST_DEGRADED",
+    },
+    triggersTrustDegradation: true,
+  },
+  {
+    name: "05 — trust-degraded no substantive → withheld",
+    inputs: {
+      ai: trustDegradedAi(),
+      synthesizedOutput: SHORT_OUTPUT,
+      finalPublicAnswerSource: "synthesizer",
+      resolverFiredIntegrityGate: false,
+      executionCoverage: FULL_COVERAGE,
+    },
+    expected: {
+      publicationState: "withheld",
+      finalStatus: "certified",
+      outputStatus: "withheld",
+      reasonCode: "WITHHELD_MISSING_CORE_OUTPUT",
+    },
+    triggersTrustDegradation: true,
+  },
+  {
+    name: "06 — resolver-forced withhold (integrity gate fired)",
+    inputs: {
+      ai: cleanTrustAi(),
+      synthesizedOutput: SUBSTANTIVE_OUTPUT,
+      finalPublicAnswerSource: "synthesizer",
+      resolverFiredIntegrityGate: true,
+      executionCoverage: FULL_COVERAGE,
+    },
+    expected: {
+      publicationState: "withheld",
+      finalStatus: "certified",
+      outputStatus: "withheld",
+      reasonCode: "WITHHELD_CROSS_PHASE_CONTRADICTION",
+    },
+    triggersTrustDegradation: false,
+  },
+  {
+    name: "07 — infrastructure failed → withheld",
+    inputs: {
+      ai: cleanTrustAi(),
+      synthesizedOutput: SUBSTANTIVE_OUTPUT,
+      finalPublicAnswerSource: "synthesizer",
+      resolverFiredIntegrityGate: false,
+      infrastructureFailed: true,
+      executionCoverage: FULL_COVERAGE,
+    },
+    expected: {
+      publicationState: "withheld",
+      finalStatus: "certified",
+      outputStatus: "withheld",
+      reasonCode: "WITHHELD_INFRASTRUCTURE",
+    },
+    triggersTrustDegradation: false,
+  },
+  {
+    name: "08 — coverage-only forbidden (required phase skipped)",
+    inputs: {
+      ai: cleanTrustAi(),
+      synthesizedOutput: SUBSTANTIVE_OUTPUT,
+      finalPublicAnswerSource: "synthesizer",
+      resolverFiredIntegrityGate: false,
+      executionCoverage: COVERAGE_REQUIRED_SKIPPED,
+    },
+    expected: {
+      publicationState: "advisory",
+      finalStatus: "degraded",
+      outputStatus: "delivered",
+      reasonCode: "ADVISORY_TRUST_DEGRADED",
+    },
+    triggersTrustDegradation: true,
+  },
+  {
+    name: "09 — R6 only blocker, core fields present → advisory",
+    inputs: {
+      ai: cleanTrustAi(),
+      synthesizedOutput: SUBSTANTIVE_OUTPUT,
+      finalPublicAnswerSource: "synthesizer",
+      resolverFiredIntegrityGate: false,
+      refereeBlockingRules: ["R6_CERTIFICATE_PRECONDITION_VIOLATION"],
+      certificateFields: { decision: "Proceed", why: "Strong evidence", next_action: "Execute" },
+      executionCoverage: FULL_COVERAGE,
+    },
+    expected: {
+      publicationState: "advisory",
+      finalStatus: "certified",
+      outputStatus: "advisory",
+      reasonCode: "ADVISORY_R6_FIELD_PROJECTION_GAP",
+    },
+    triggersTrustDegradation: false,
+  },
+  {
+    name: "10 — R6 only blocker, core fields missing → withheld",
+    inputs: {
+      ai: cleanTrustAi(),
+      synthesizedOutput: SUBSTANTIVE_OUTPUT,
+      finalPublicAnswerSource: "synthesizer",
+      resolverFiredIntegrityGate: false,
+      refereeBlockingRules: ["R6_CERTIFICATE_PRECONDITION_VIOLATION"],
+      certificateFields: null,
+      executionCoverage: FULL_COVERAGE,
+    },
+    expected: {
+      publicationState: "withheld",
+      finalStatus: "certified",
+      outputStatus: "withheld",
+      reasonCode: "WITHHELD_MISSING_CORE_OUTPUT",
+    },
+    triggersTrustDegradation: false,
+  },
+  {
+    name: "11 — trust-extraction failure with substantive output → fail-closed advisory",
+    inputs: {
+      ai: throwingAi(),
+      synthesizedOutput: SUBSTANTIVE_OUTPUT,
+      finalPublicAnswerSource: "synthesizer",
+      resolverFiredIntegrityGate: false,
+      executionCoverage: FULL_COVERAGE,
+    },
+    expected: {
+      publicationState: "advisory",
+      finalStatus: "degraded",
+      outputStatus: "delivered",
+      reasonCode: "ADVISORY_TRUST_DEGRADED",
+    },
+    triggersTrustDegradation: true,
+  },
+];
+
+// ─── Suite ──────────────────────────────────────────────────────────────────
+
+describe("Task #1017 — resolveCanonicalPublication canonical decision table", () => {
+  for (const fx of FIXTURES) {
+    it(`${fx.name} → (${fx.expected.publicationState}, ${fx.expected.finalStatus}, ${fx.expected.outputStatus})`, () => {
+      const out = resolveCanonicalPublication(fx.inputs);
+      expect(out.decision.state).toBe(fx.expected.publicationState);
+      expect(out.finalStatus).toBe(fx.expected.finalStatus);
+      expect(out.outputStatus).toBe(fx.expected.outputStatus);
+      if (fx.expected.reasonCode) {
+        expect(out.decision.reasonCode).toBe(fx.expected.reasonCode);
+      }
+    });
+  }
+
+  it("invariant: NO fixture that triggers a trust-degradation signal resolves to publication_state='certified'", () => {
+    const violations: string[] = [];
+    for (const fx of FIXTURES) {
+      if (!fx.triggersTrustDegradation) continue;
+      const out = resolveCanonicalPublication(fx.inputs);
+      if (out.decision.state === "certified") {
+        violations.push(
+          `${fx.name}: resolved to certified despite trust degradation (` +
+            `reasonCode=${out.decision.reasonCode}, ` +
+            `certForbidden=${out.trustSignals.certificationForbidden}, ` +
+            `forceDegraded=${out.trustSignals.forceDegraded}, ` +
+            `requiredDeg=${out.trustSignals.requiredPhaseDegradationPresent}, ` +
+            `extractionFailed=${out.trustSignals.trustExtractionFailed})`,
+        );
+      }
+    }
+    expect(violations).toEqual([]);
+  });
+
+  it("Task #1017 fail-closed: trust-extraction failure surfaces error string and forces all three trust booleans true", () => {
+    const out = resolveCanonicalPublication({
+      ai: throwingAi(),
+      synthesizedOutput: SUBSTANTIVE_OUTPUT,
+      finalPublicAnswerSource: "synthesizer",
+      resolverFiredIntegrityGate: false,
+      executionCoverage: FULL_COVERAGE,
+    });
+    expect(out.trustSignals.trustExtractionFailed).toBe(true);
+    expect(out.trustSignals.trustExtractionError).toMatch(/simulated trust-extraction failure/);
+    expect(out.trustSignals.certificationForbidden).toBe(true);
+    expect(out.trustSignals.forceDegraded).toBe(true);
+    expect(out.trustSignals.requiredPhaseDegradationPresent).toBe(true);
+  });
+
+  it("Task #1017 fail-closed: trust-extraction failure with no substantive output → withheld tuple", () => {
+    const out = resolveCanonicalPublication({
+      ai: throwingAi(),
+      synthesizedOutput: SHORT_OUTPUT,
+      finalPublicAnswerSource: "synthesizer",
+      resolverFiredIntegrityGate: false,
+      executionCoverage: FULL_COVERAGE,
+    });
+    expect(out.decision.state).toBe("withheld");
+    expect(out.finalStatus).toBe("certified");
+    expect(out.outputStatus).toBe("withheld");
+  });
+
+  it("Task #1017 coverage axis fails CLOSED when no real coverage is supplied", () => {
+    // No executionCoverage in inputs AND no `ai.executionCoverage` persisted.
+    const out = resolveCanonicalPublication({
+      ai: cleanTrustAi(),
+      synthesizedOutput: SUBSTANTIVE_OUTPUT,
+      finalPublicAnswerSource: "synthesizer",
+      resolverFiredIntegrityGate: false,
+      // executionCoverage intentionally omitted.
+    });
+    expect(out.trustSignals.coverageUnknown).toBe(true);
+    // Coverage axis fail-closed must demote the otherwise-clean run.
+    expect(out.decision.state).not.toBe("certified");
+    expect(out.trustSignals.certificationForbidden).toBe(true);
+  });
+
+  it("Task #1017 coverage axis: real full coverage on AI persists and DOES allow certified", () => {
+    const ai = cleanTrustAi();
+    (ai as Record<string, unknown>).executionCoverage = FULL_COVERAGE;
+    const out = resolveCanonicalPublication({
+      ai,
+      synthesizedOutput: SUBSTANTIVE_OUTPUT,
+      finalPublicAnswerSource: "synthesizer",
+      resolverFiredIntegrityGate: false,
+      // Note: NOT passing executionCoverage in inputs — resolver must read
+      // it from `ai.executionCoverage`.
+    });
+    expect(out.trustSignals.coverageUnknown).toBe(false);
+    expect(out.decision.state).toBe("certified");
+  });
+});

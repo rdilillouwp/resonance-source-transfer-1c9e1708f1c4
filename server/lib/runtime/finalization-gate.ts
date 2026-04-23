@@ -10,6 +10,7 @@ import {
   shouldForceDegraded,
   isRequiredPhase,
 } from "./phase-classification";
+import { isSubstantivePublicationOutput } from "./publication-state";
 import { validateEthicsAnswerContract, DOMAIN_HARD_EXCLUSIONS } from "./deep-shield";
 import { isLegacyPhaseBlockedForEthics } from "./ethics-phase-graph";
 import { isHardExcludedPhaseCategory, type RouteFamilyId } from "./route-families";
@@ -1016,24 +1017,19 @@ export async function applyFinalizationGate(sessionId: number): Promise<Finaliza
     // re-certify.
     let trustDegraded = false;
     let trustReasons: string[] = [];
+    let extractionFailed = false;
+    let extractionError: string | null = null;
     try {
       const tracker = await import("./phase-degradation-tracker");
       const phaseClass = await import("./phase-classification");
       const requiredDeg = tracker.hasRequiredPhaseDegradation(sessionAI);
       const localTrustInputs = extractTrustInputsFromAI(sessionAI);
-      const certForbiddenLocal = localTrustInputs
-        ? phaseClass.isCertificationForbidden(localTrustInputs, {
-            total_expected_phases: 0,
-            executed_phase_ids: [],
-            skipped_phase_ids: [],
-            skipped_required_phase_ids: [],
-            skipped_optional_phase_ids: [],
-            pre_route_skipped_phase_ids: [],
-            coverage_ratio: 1,
-            enforcement_coverage_ratio: 1,
-            skip_records: [],
-            route_required_enforcement_skipped: false,
-          })
+      const localCoverage =
+        (sessionAI.executionCoverage as ExecutionCoverage | null | undefined) ??
+        result.details.executionCoverage ??
+        null;
+      const certForbiddenLocal = localTrustInputs && localCoverage
+        ? phaseClass.isCertificationForbidden(localTrustInputs, localCoverage)
         : { forbidden: false, reasons: [] };
       const forceDegLocal = localTrustInputs
         ? phaseClass.shouldForceDegraded(localTrustInputs)
@@ -1043,10 +1039,36 @@ export async function applyFinalizationGate(sessionId: number): Promise<Finaliza
       if (certForbiddenLocal.forbidden) trustReasons.push(...certForbiddenLocal.reasons.map(r => `cert_forbidden:${r}`));
       if (forceDegLocal.force) trustReasons.push(...forceDegLocal.reasons.map(r => `force_degraded:${r}`));
     } catch (e) {
-      console.warn(`[FINALIZATION-GATE][TASK1016] Session ${sessionId}: trust-signal read failed:`, e instanceof Error ? e.message : String(e));
+      extractionFailed = true;
+      extractionError = e instanceof Error ? e.message : String(e);
     }
 
-    if (!isStructural && !trustDegraded) {
+    // ─── Task #1017: fail-closed on trust-signal extraction error ─────────
+    // The previous implementation's `catch` left `trustDegraded = false`,
+    // which routed straight into the certified suppression branch below — a
+    // silent fail-open that re-certified a degraded run. We now keep the
+    // degraded/failed tuple we received and resolve the persisted state via
+    // the canonical contract (substantive → advisory tuple, otherwise
+    // withheld tuple). Structural failures fall through unchanged.
+    if (extractionFailed && !isStructural) {
+      const finalAnswerText =
+        ((sessionAI.finalPublicAnswer as string | null | undefined) ??
+          session?.synthesizedOutput ??
+          "") || "";
+      const substantive = isSubstantivePublicationOutput(finalAnswerText);
+      if (substantive) {
+        if (result.finalStatus !== "failed") result.finalStatus = "degraded";
+        if (result.outputStatus !== "failed") result.outputStatus = "delivered";
+      } else {
+        if (result.finalStatus !== "failed") result.finalStatus = "certified";
+        result.outputStatus = "withheld";
+      }
+      console.warn(
+        `[FINALIZATION-GATE][TASK1016] Session ${sessionId}: trust-signal extraction failed → fail-closed (` +
+        `${extractionError}); substantive=${substantive} → ` +
+        `tuple=(${result.finalStatus},${result.outputStatus}).`,
+      );
+    } else if (!isStructural && !trustDegraded) {
       console.warn(
         `[FINALIZATION-GATE][TASK521] Session ${sessionId}: Delivery gate already passed — ` +
         `suppressing non-structural ${result.finalStatus}/${result.outputStatus} downgrade. ` +

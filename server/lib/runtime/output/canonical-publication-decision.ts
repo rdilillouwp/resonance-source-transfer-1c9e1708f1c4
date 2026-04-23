@@ -1,5 +1,5 @@
 // ═══════════════════════════════════════════════════════════════════════════
-// CANONICAL PUBLICATION DECISION — Task #1016
+// CANONICAL PUBLICATION DECISION — Task #1016 / Task #1017
 //
 // Single chokepoint that resolves the canonical publication state for a
 // session by combining:
@@ -10,7 +10,12 @@
 //   2. The trust-degradation signals (`isCertificationForbidden`,
 //      `shouldForceDegraded`, `hasRequiredPhaseDegradation`) that the
 //      finalization gate already computes — but which the certified-write
-//      shortcut in phase-controller bypassed (the Task #1009 / #1016 bug).
+//      shortcut in phase-controller bypassed (the Task #1009 / #1016 bug);
+//   3. The real `ExecutionCoverage` map computed by the finalization gate /
+//      phase-degradation tracker. Task #1017 removed the prior synthetic
+//      full-coverage stub: callers must pass the real coverage, the resolver
+//      may read it from `ai.executionCoverage`, and absent a real map the
+//      coverage axis fails CLOSED.
 //
 // Every certified-delivery write site MUST route through this helper rather
 // than stamp `publication_state='certified'` directly. The helper also
@@ -54,6 +59,15 @@ export interface CanonicalPublicationInputs {
   promptText?: string | null;
   /** Safety / decision-enforcement flag on the prompt. */
   safetyBlocked?: boolean;
+  /**
+   * Task #1017: real execution coverage from finalization-gate /
+   * phase-degradation tracker. When `null`/`undefined`, the resolver tries
+   * `ai.executionCoverage`; when still unavailable, the coverage axis fails
+   * CLOSED — `isCertificationForbidden` is invoked with a sentinel that
+   * treats coverage as insufficient. This is intentionally the safe default:
+   * unknown coverage MUST NOT increase certification eligibility.
+   */
+  executionCoverage?: ExecutionCoverage | null;
 }
 
 export interface TrustSignalSummary {
@@ -62,6 +76,24 @@ export interface TrustSignalSummary {
   forceDegraded: boolean;
   forceDegradedReasons: string[];
   requiredPhaseDegradationPresent: boolean;
+  /**
+   * Task #1017: true when the resolver could not extract trust signals from
+   * the AI blob (any throw in `extractTrustInputsFromAI` or the
+   * required-phase-degradation read). On extraction failure the resolver
+   * fails CLOSED — all three trust booleans are forced true so the
+   * publication-state engine demotes a would-be certified path to advisory
+   * (or to withheld when no substantive output exists).
+   */
+  trustExtractionFailed: boolean;
+  /** When trustExtractionFailed=true, the underlying error message. */
+  trustExtractionError: string | null;
+  /**
+   * Task #1017: true when no real execution coverage was supplied to the
+   * resolver (neither via `executionCoverage` input nor via persisted
+   * `ai.executionCoverage`). The coverage axis fell back to the fail-closed
+   * sentinel.
+   */
+  coverageUnknown: boolean;
 }
 
 export interface CanonicalPublicationOutcome {
@@ -83,26 +115,32 @@ export interface CanonicalPublicationOutcome {
 }
 
 /**
- * Synthetic 100% execution coverage. The certified-delivery write happens
- * BEFORE the finalization gate runs `computeExecutionCoverage`, so we cannot
- * read the real coverage at this point. The trust-input booleans
- * (`route_required_enforcement_skipped`, `quality_gate_degraded`, etc.)
- * carry the same signal independently — and a synthetic full-coverage stub
- * means the only way `isCertificationForbidden` returns `true` here is if a
- * trust-input boolean fired. That is exactly the contract the demotion
- * gate needs.
+ * Task #1017: fail-closed coverage sentinel.
+ *
+ * Used ONLY when a call site fails to provide real coverage AND no coverage
+ * is persisted on the session AI blob. Triggers `isCertificationForbidden`
+ * purely on the coverage axis — `enforcement_coverage_ratio = 0` and
+ * `route_required_enforcement_skipped = true` — so an unknown-coverage run
+ * cannot silently certify. The coverage axis matches the trust-input
+ * `route_required_enforcement_skipped` boolean today, so this only fires
+ * when both signals are absent.
+ *
+ * NOT exported. The previous `SYNTHETIC_FULL_COVERAGE` stub (which assumed
+ * full coverage and made the coverage axis a no-op) was removed because it
+ * created a silent fail-open path for any future coverage-only forbidden
+ * condition.
  */
-const SYNTHETIC_FULL_COVERAGE: ExecutionCoverage = {
+const FAIL_CLOSED_COVERAGE: ExecutionCoverage = {
   total_expected_phases: 0,
   executed_phase_ids: [],
   skipped_phase_ids: [],
-  skipped_required_phase_ids: [],
+  skipped_required_phase_ids: ["__coverage_unknown__"],
   skipped_optional_phase_ids: [],
   pre_route_skipped_phase_ids: [],
-  coverage_ratio: 1,
-  enforcement_coverage_ratio: 1,
+  coverage_ratio: 0,
+  enforcement_coverage_ratio: 0,
   skip_records: [],
-  route_required_enforcement_skipped: false,
+  route_required_enforcement_skipped: true,
 };
 
 /** Map publication reason code → canonical advisoryReason vocabulary. */
@@ -142,13 +180,12 @@ function withholdReasonFromReasonCode(
  *
  * - certified                    → (certified, delivered)  [VALID_DECISION]
  * - advisory + advisory_recovery → (certified, advisory)   [Task #995 contract]
- * - advisory + trust-degraded    → (degraded,  advisory)   [Task #1016 — DEGRADED_DECISION]
+ * - advisory + trust-degraded    → (degraded,  delivered)  [Task #1016/1017 — DEGRADED_DECISION]
  * - advisory + R6 field gap      → (certified, advisory)   [analytical core intact]
  * - withheld                     → (certified, withheld)   [legacy withhold tuple]
  */
 function tupleFromDecision(
   decision: PublicationDecision,
-  inputs: CanonicalPublicationInputs,
 ): { finalStatus: "certified" | "degraded"; outputStatus: "delivered" | "advisory" | "withheld" } {
   if (decision.state === "certified") {
     return { finalStatus: "certified", outputStatus: "delivered" };
@@ -160,7 +197,7 @@ function tupleFromDecision(
   // from the handled-ambiguity / structural-validator-only paths
   // (VALID_DECISION + advisory output).
   if (decision.reasonCode === "ADVISORY_TRUST_DEGRADED") {
-    return { finalStatus: "degraded", outputStatus: "advisory" };
+    return { finalStatus: "degraded", outputStatus: "delivered" };
   }
   return { finalStatus: "certified", outputStatus: "advisory" };
 }
@@ -169,14 +206,107 @@ export function resolveCanonicalPublication(
   inputs: CanonicalPublicationInputs,
 ): CanonicalPublicationOutcome {
   const ai = inputs.ai ?? {};
-  const trustInputs = extractTrustInputsFromAI(ai);
-  const certForbidden = trustInputs
-    ? isCertificationForbidden(trustInputs, SYNTHETIC_FULL_COVERAGE)
-    : { forbidden: false, reasons: [] };
-  const forceDeg = trustInputs
-    ? shouldForceDegraded(trustInputs)
-    : { force: false, reasons: [] };
-  const requiredDeg = hasRequiredPhaseDegradation(ai);
+
+  // ─── Task #1017: resolve real execution coverage ───────────────────────
+  // Wrapped in try/catch because `ai` may be a hostile / partially-broken
+  // record (e.g. a Proxy that throws on property access). On read failure
+  // we treat persisted coverage as absent — the FAIL_CLOSED sentinel
+  // applies. The trust-extraction layer below will catch the same proxy
+  // throws and route to the fail-closed branch.
+  let persistedCoverage: ExecutionCoverage | null | undefined = undefined;
+  try {
+    persistedCoverage = (ai as Record<string, unknown>).executionCoverage as
+      | ExecutionCoverage
+      | null
+      | undefined;
+  } catch {
+    persistedCoverage = undefined;
+  }
+  const suppliedCoverage = inputs.executionCoverage ?? null;
+  const realCoverage: ExecutionCoverage | null =
+    suppliedCoverage ?? persistedCoverage ?? null;
+  const coverageUnknown = realCoverage === null;
+  const coverageForGate: ExecutionCoverage = realCoverage ?? FAIL_CLOSED_COVERAGE;
+
+  // ─── Task #1017: fail-closed trust-signal extraction ───────────────────
+  // Any throw at the trust-extraction layer (or at the required-phase
+  // degradation read) MUST NOT silently default trust signals to false. We
+  // catch, surface the error, and force all three trust booleans to true so
+  // `decidePublicationState` demotes the certified path to advisory or
+  // withheld per the canonical contract.
+  let trustExtractionFailed = false;
+  let trustExtractionError: string | null = null;
+
+  let trustInputs: ReturnType<typeof extractTrustInputsFromAI> | null = null;
+  try {
+    trustInputs = extractTrustInputsFromAI(ai as Record<string, unknown>);
+  } catch (err) {
+    trustExtractionFailed = true;
+    trustExtractionError = err instanceof Error ? err.message : String(err);
+    console.warn(
+      `[TASK1016][canonical-publication] trust-signal extraction failed → fail-closed: ${trustExtractionError}`,
+    );
+  }
+
+  let certForbidden: { forbidden: boolean; reasons: string[] } = {
+    forbidden: false,
+    reasons: [],
+  };
+  let forceDeg: { force: boolean; reasons: string[] } = {
+    force: false,
+    reasons: [],
+  };
+  if (trustInputs && !trustExtractionFailed) {
+    try {
+      certForbidden = isCertificationForbidden(trustInputs, coverageForGate);
+    } catch (err) {
+      trustExtractionFailed = true;
+      trustExtractionError =
+        trustExtractionError ?? (err instanceof Error ? err.message : String(err));
+      console.warn(
+        `[TASK1016][canonical-publication] isCertificationForbidden failed → fail-closed: ${trustExtractionError}`,
+      );
+    }
+    try {
+      forceDeg = shouldForceDegraded(trustInputs);
+    } catch (err) {
+      trustExtractionFailed = true;
+      trustExtractionError =
+        trustExtractionError ?? (err instanceof Error ? err.message : String(err));
+      console.warn(
+        `[TASK1016][canonical-publication] shouldForceDegraded failed → fail-closed: ${trustExtractionError}`,
+      );
+    }
+  }
+
+  let requiredDeg = false;
+  try {
+    requiredDeg = hasRequiredPhaseDegradation(ai as Record<string, unknown>);
+  } catch (err) {
+    trustExtractionFailed = true;
+    trustExtractionError =
+      trustExtractionError ?? (err instanceof Error ? err.message : String(err));
+    console.warn(
+      `[TASK1016][canonical-publication] hasRequiredPhaseDegradation failed → fail-closed: ${trustExtractionError}`,
+    );
+  }
+
+  if (trustExtractionFailed) {
+    certForbidden = {
+      forbidden: true,
+      reasons: [
+        `trust_extraction_failed:${trustExtractionError ?? "unknown"}`,
+      ],
+    };
+    forceDeg = { force: true, reasons: ["trust_extraction_failed"] };
+    requiredDeg = true;
+  }
+
+  if (coverageUnknown && !trustExtractionFailed) {
+    console.warn(
+      "[TASK1017][canonical-publication] no real executionCoverage supplied — falling back to FAIL_CLOSED_COVERAGE on the coverage axis.",
+    );
+  }
 
   const advisoryRecoveryDelivered =
     inputs.finalPublicAnswerSource === "advisory_recovery";
@@ -196,7 +326,7 @@ export function resolveCanonicalPublication(
     advisoryRecoveryDelivered,
   });
 
-  const tuple = tupleFromDecision(decision, inputs);
+  const tuple = tupleFromDecision(decision);
   return {
     decision,
     finalStatus: tuple.finalStatus,
@@ -209,6 +339,9 @@ export function resolveCanonicalPublication(
       forceDegraded: forceDeg.force,
       forceDegradedReasons: forceDeg.reasons,
       requiredPhaseDegradationPresent: requiredDeg,
+      trustExtractionFailed,
+      trustExtractionError,
+      coverageUnknown,
     },
   };
 }
