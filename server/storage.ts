@@ -2578,6 +2578,28 @@ export class DatabaseStorage implements IStorage {
     advisoryReason?: string | null;
     withholdReason?: string | null;
   }): Promise<void> {
+    // Task #995: write-side enforcement of the strict 4-code withhold
+    // whitelist. When persisting a withheld state, the reason MUST be
+    // one of NO_DECISION_OBJECT / STRUCTURAL_INCOHERENCE /
+    // SUBJECT_MATTER_MISSING_BEYOND_RECOVERY / SAFETY_BLOCKED, OR the
+    // legacy WITHHELD_* family already enumerated in the publication
+    // contract. Any other value is rejected so misrouted writes cannot
+    // regress the canonical contract.
+    if (fields.publicationState === "withheld" && fields.publicationReasonCode) {
+      const code = fields.publicationReasonCode;
+      const isCanonicalWithheld =
+        code === "NO_DECISION_OBJECT" ||
+        code === "STRUCTURAL_INCOHERENCE" ||
+        code === "SUBJECT_MATTER_MISSING_BEYOND_RECOVERY" ||
+        code === "SAFETY_BLOCKED" ||
+        code.startsWith("WITHHELD_");
+      if (!isCanonicalWithheld) {
+        throw new Error(
+          `[storage:updateSessionPublicationState] write rejected for session ${sessionId}: ` +
+          `withheld state requires a canonical reason code, got '${code}'`,
+        );
+      }
+    }
     await db.update(sessions)
       .set({
         publicationState: fields.publicationState,
