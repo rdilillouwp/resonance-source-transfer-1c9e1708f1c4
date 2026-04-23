@@ -335,7 +335,7 @@ export interface ValidateRunStateOptions {
 // `delivered` legitimately admits {certified, advisory}; every other
 // outputStatus admits exactly one public state.
 
-const FINAL_STATUS_TO_PUBLIC: Record<string, PublicPublicationState> = {
+const FINAL_STATUS_TO_PUBLIC: Readonly<Record<FinalStatus, PublicPublicationState>> = {
   certified: "certified",
   degraded: "advisory",
   knowledge_gap: "withheld",

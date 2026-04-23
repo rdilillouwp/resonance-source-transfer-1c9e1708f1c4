@@ -322,6 +322,76 @@ describe("Governance contract — run-state consistency validator", () => {
     expect(Array.from(set!)).toEqual(["advisory"]);
   });
 
+  it("Task #1025: lockdown — no active write-path module imports the obsolete delivered→certified projection", async () => {
+    // Acceptance check from the task plan: no active write-path validation
+    // may use `OUTPUT_STATUS_TO_PUBLIC.delivered = "certified"` or any
+    // equivalent rule. `delivered` is an output-availability state, not a
+    // certification state. This grep-style test scans the entire active
+    // source tree (server/, shared/, scripts/, client/) and asserts that
+    // the obsolete export names appear ONLY inside the `governance-contract`
+    // file (where they survive as historical comments in the rewrite
+    // preamble). Any new code that imports or invokes them will trip this
+    // guard.
+    const fs = await import("node:fs/promises");
+    const path = await import("node:path");
+
+    async function* walk(dir: string): AsyncGenerator<string> {
+      const entries = await fs.readdir(dir, { withFileTypes: true });
+      for (const e of entries) {
+        const full = path.join(dir, e.name);
+        if (e.isDirectory()) {
+          if (e.name === "node_modules" || e.name.startsWith(".")) continue;
+          yield* walk(full);
+        } else if (e.isFile() && /\.(ts|tsx|js|mjs|cjs)$/.test(e.name)) {
+          yield full;
+        }
+      }
+    }
+
+    const roots = ["server", "shared", "scripts", "client"];
+    const offenders: { file: string; line: number; text: string }[] = [];
+    const obsoletePatterns = [
+      /\bOUTPUT_STATUS_TO_PUBLIC\b/,
+      /\bpublicationStateFromOutputStatus\b/,
+    ];
+    // The single file allowed to mention these names — and only inside its
+    // explanatory comment block describing what was removed.
+    const allowedFile = path.normalize("shared/governance-contract.ts");
+
+    for (const root of roots) {
+      try {
+        await fs.access(root);
+      } catch {
+        continue;
+      }
+      for await (const file of walk(root)) {
+        const rel = path.relative(".", file);
+        const content = await fs.readFile(file, "utf8");
+        const lines = content.split(/\r?\n/);
+        for (let i = 0; i < lines.length; i++) {
+          const line = lines[i];
+          if (!obsoletePatterns.some(p => p.test(line))) continue;
+          // Allow occurrence inside the historical-comment block of the
+          // governance-contract module itself. Anywhere else is an offender.
+          if (rel === allowedFile) {
+            const trimmed = line.trim();
+            if (trimmed.startsWith("//") || trimmed.startsWith("*") || trimmed.startsWith("/*")) {
+              continue;
+            }
+          }
+          offenders.push({ file: rel, line: i + 1, text: line.trim() });
+        }
+      }
+    }
+
+    expect(
+      offenders,
+      `Active write-path code references the obsolete delivered→certified projection:\n${offenders
+        .map(o => `  ${o.file}:${o.line}  ${o.text}`)
+        .join("\n")}`,
+    ).toEqual([]);
+  });
+
   it("Task #1025: every canonical finalStatus has a FINAL_STATUS_TO_PUBLIC mapping (drift guard)", async () => {
     // Invariant: the matrix-derived OUTPUT_STATUS_TO_ALLOWED_PUBLIC silently
     // skips any combo whose finalStatus has no FINAL_STATUS_TO_PUBLIC entry
