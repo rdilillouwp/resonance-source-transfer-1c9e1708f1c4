@@ -15,6 +15,9 @@ import {
   deriveRunState,
   type ReportStateFields,
 } from "../../server/lib/runtime/report-state";
+import { buildTrustInputs, shouldForceDegraded } from "../../server/lib/runtime/phase-classification";
+import { normalizeTerminalSessionStatus } from "../../server/lib/runtime/four-layer-contract";
+import { validateRunStateConsistency } from "../../shared/governance-contract";
 
 describe("Fallback-vs-success — degraded never reads as certified", () => {
   it("a clean success path produces certificationStatus=certified", () => {
@@ -105,5 +108,83 @@ describe("Fallback-vs-success — degraded never reads as certified", () => {
         certificationPathComplete: true,
       }),
     ).not.toBe("certified");
+  });
+});
+
+describe("Task #998 — successful synth/validation must NOT downgrade to completed_with_errors", () => {
+  // Locked predicate (Task #995): the only authoritative degraded triggers
+  // are unresolved hypothesis conflict + critical fragile assumption (plus
+  // structural-validator failures: semantic / spine / required-phase skip).
+  const cleanTrustInputs = buildTrustInputs({
+    selectionMode: "single_hypothesis_selected",
+    competingHypothesisCount: 0,
+    unresolvedConflict: false,
+    adversarialFailure: false,
+    fragileAssumption: false,
+    enforcementSkipped: false,
+    insufficientEvidence: false,
+    uncertaintyLevel: "medium",
+    qualityGateDegraded: false,
+    semanticValidationPassed: true,
+    spineIntegrityPassed: true,
+    epistemicGroundingPassed: true,
+    fourLayerEnforcementFailed: false,
+  });
+
+  it("shouldForceDegraded returns force=false on a clean trust profile", () => {
+    const r = shouldForceDegraded(cleanTrustInputs);
+    expect(r.force).toBe(false);
+    expect(r.reasons).toEqual([]);
+  });
+
+  it("normalizeTerminalSessionStatus returns 'completed' when the locked degraded predicate is unset", () => {
+    // This is the canonical contract that the phase-controller now wires:
+    // certificationBlocked is sourced from shouldForceDegraded(trustInputs).
+    const status = normalizeTerminalSessionStatus({
+      hasDeliverable: true,
+      hardWithheld: false,
+      certificationBlocked: shouldForceDegraded(cleanTrustInputs).force,
+      infrastructureFailed: false,
+    });
+    expect(status).toBe("completed");
+  });
+
+  it("validateRunStateConsistency rejects (VALID_DECISION internal, completed_with_errors public) tuples", () => {
+    // The auto-fill in storage.updateSessionStatus pairs status='completed_with_errors'
+    // with finalStatus='degraded'. A successfully-validated synthesis whose
+    // internal verdict is VALID_DECISION must therefore never be persisted
+    // with the degraded triple — the canonical-combination matrix and the
+    // INTERNAL_TO_FINAL_STATUS table both reject it.
+    const r = validateRunStateConsistency({
+      internalTerminalState: "VALID_DECISION",
+      status: "completed_with_errors",
+      finalStatus: "degraded",
+      outputStatus: "degraded",
+      publicationState: "advisory",
+    });
+    expect(r.valid).toBe(false);
+    expect(r.violations.join(" ")).toMatch(/VALID_DECISION/);
+  });
+
+  it("legacy broad signal alone (e.g. uncertainty / single L1-L4 layer miss) does NOT force degraded", () => {
+    // High uncertainty by itself is no longer a degraded trigger (Task #995).
+    // The certification-blocked legacy signal in cognitiveTrustAssessment
+    // could fire on this profile pre-Task-#998 — it must not anymore.
+    const highUncertaintyButCleanStructural = buildTrustInputs({
+      selectionMode: "single_hypothesis_selected",
+      competingHypothesisCount: 0,
+      unresolvedConflict: false,
+      adversarialFailure: false,
+      fragileAssumption: false,
+      enforcementSkipped: false,
+      insufficientEvidence: false,
+      uncertaintyLevel: "high",
+      qualityGateDegraded: false,
+      semanticValidationPassed: true,
+      spineIntegrityPassed: true,
+      epistemicGroundingPassed: true,
+      fourLayerEnforcementFailed: false,
+    });
+    expect(shouldForceDegraded(highUncertaintyButCleanStructural).force).toBe(false);
   });
 });

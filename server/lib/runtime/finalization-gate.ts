@@ -288,7 +288,7 @@ export function validateFourLayerOutputSections(output: string): { passed: boole
   return { passed: missingSections.length === 0, missingSections };
 }
 
-function extractTrustInputsFromAI(ai: Record<string, unknown>): TrustInputs | null {
+export function extractTrustInputsFromAI(ai: Record<string, unknown>): TrustInputs | null {
   if (!isCognitionGradeRun(ai)) {
     return null;
   }

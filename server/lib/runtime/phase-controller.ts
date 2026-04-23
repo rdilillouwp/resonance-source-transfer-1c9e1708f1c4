@@ -31,7 +31,8 @@ import {
 import { extractSpineFromOutput, formatSpineForContext, validateSpineIntegrity, type RuntimeSpine, type PhaseGroundingMode } from "./spine-generator";
 import { HANDOFF_VERSION, packPhaseHandoff, formatHandoffForPrompt, summarizePackedFields, estimatePromptTokens } from "./inter-phase-packer";
 import { checkInterPhaseCoherence } from "./semantic-coherence-checker";
-import { getPhaseClassification, isRequiredPhase, type PhaseSkipRecord, type PhaseSkipReason } from "./phase-classification";
+import { getPhaseClassification, isRequiredPhase, shouldForceDegraded, type PhaseSkipRecord, type PhaseSkipReason } from "./phase-classification";
+import { extractTrustInputsFromAI } from "./finalization-gate";
 import { incrementActiveSessions, decrementActiveSessions } from "./session-tracker";
 import { runObservationAdapter } from "./observation-schema-adapter";
 import type { ProviderName } from "./providers";
@@ -3701,10 +3702,14 @@ Return ONLY the question text, nothing else.`,
   // delivery) resolve to a consistent canonical sessions.status regardless of
   // which gate produced the outcome.
   const normalizerAI = (await storage.getSession(sessionId))?.adaptiveIntelligence as Record<string, unknown> | undefined;
-  const normalizerCogTrust = normalizerAI?.cognitiveTrustAssessment as Record<string, unknown> | undefined;
-  const normalizerTerminalContract = normalizerAI?.terminalCertificationContract as Record<string, unknown> | undefined;
-  const certificationBlockedNow = (normalizerCogTrust?.certificationBlocked === true)
-    || (normalizerTerminalContract && normalizerTerminalContract.certificationEligible === false);
+  // Task #998: certificationBlocked is sourced from the locked
+  // shouldForceDegraded predicate (Task #995), not the broader
+  // cognitiveTrustAssessment.certificationBlocked signal.
+  const trustInputsForDowngrade = normalizerAI ? extractTrustInputsFromAI(normalizerAI) : null;
+  const forceDegradedForDowngrade = trustInputsForDowngrade
+    ? shouldForceDegraded(trustInputsForDowngrade)
+    : { force: false, reasons: [] };
+  const certificationBlockedNow = forceDegradedForDowngrade.force;
   // Task #995: advisory_recovery is a delivered output, never a hard withhold.
   const isHardWithheldNow = (resolverFiredIntegrityGate
     || resolvedAnswer.finalPublicAnswerSource === "withhold_message")
