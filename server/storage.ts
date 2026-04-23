@@ -1326,28 +1326,28 @@ export class DatabaseStorage implements IStorage {
     if (preservedTuple.source !== "default_certified_delivered") {
       console.log(
         `[ATOMIC-FINALIZE][TASK1018] Session ${id}: preserved canonical tuple ` +
-          `finalStatus=${preservedTuple.finalStatus} outputStatus=${preservedTuple.outputStatus} ` +
-          `(rule=${preservedTuple.source}, prior=${current.finalStatus ?? "null"}/${current.outputStatus ?? "null"}, ` +
+          `status=${preservedTuple.status} finalStatus=${preservedTuple.finalStatus} outputStatus=${preservedTuple.outputStatus} ` +
+          `(rule=${preservedTuple.source}, prior=${current.status}/${current.finalStatus ?? "null"}/${current.outputStatus ?? "null"}, ` +
           `publication_state=${(current as { publicationState?: string | null }).publicationState ?? "null"})`,
       );
     }
     assertCanonicalCombination(
       `atomicFinalizeSession(${id})`,
-      "completed",
+      preservedTuple.status,
       preservedTuple.finalStatus,
       preservedTuple.outputStatus,
     );
 
     const [updated] = await db.update(sessions)
       .set(finalPhaseRoute && finalPhaseRoute.length > 0 ? {
-        status: "completed",
+        status: preservedTuple.status,
         currentPhaseIndex: phaseIndex,
         outputStatus: preservedTuple.outputStatus,
         finalStatus: preservedTuple.finalStatus,
         phaseRoute: finalPhaseRoute,
         updatedAt: new Date(),
       } : {
-        status: "completed",
+        status: preservedTuple.status,
         currentPhaseIndex: phaseIndex,
         outputStatus: preservedTuple.outputStatus,
         finalStatus: preservedTuple.finalStatus,

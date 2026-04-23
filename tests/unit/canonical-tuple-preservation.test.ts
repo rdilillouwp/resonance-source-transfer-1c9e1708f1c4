@@ -11,13 +11,16 @@ import { describe, expect, it } from "vitest";
 import { derivePreservedCanonicalTuple } from "../../server/lib/runtime/canonical-tuple-preservation";
 
 describe("Task #1018 — derivePreservedCanonicalTuple", () => {
-  it("preserves (degraded, delivered) when publication_state=advisory + ADVISORY_TRUST_DEGRADED (the 10931/10932 regression)", () => {
+  it("preserves (completed_with_errors, degraded, delivered) when publication_state=advisory + ADVISORY_TRUST_DEGRADED (the 10931/10932 regression)", () => {
     const tuple = derivePreservedCanonicalTuple({
       finalStatus: "degraded",
       outputStatus: "delivered",
       publicationState: "advisory",
       publicationReasonCode: "ADVISORY_TRUST_DEGRADED",
     });
+    // Critical: status MUST be completed_with_errors so the canonical
+    // state-machine matrix accepts (status, finalStatus, outputStatus).
+    expect(tuple.status).toBe("completed_with_errors");
     expect(tuple.finalStatus).toBe("degraded");
     expect(tuple.outputStatus).toBe("delivered");
     expect(tuple.source).toBe("publication_state_advisory_trust_degraded");
@@ -34,6 +37,7 @@ describe("Task #1018 — derivePreservedCanonicalTuple", () => {
       publicationState: "advisory",
       publicationReasonCode: "ADVISORY_TRUST_DEGRADED",
     });
+    expect(tuple.status).toBe("completed_with_errors");
     expect(tuple.finalStatus).toBe("degraded");
     expect(tuple.outputStatus).toBe("delivered");
   });
@@ -50,6 +54,7 @@ describe("Task #1018 — derivePreservedCanonicalTuple", () => {
         publicationState: "advisory",
         publicationReasonCode: code,
       });
+      expect(tuple.status).toBe("completed");
       expect(tuple.finalStatus).toBe("certified");
       expect(tuple.outputStatus).toBe("advisory");
       expect(tuple.source).toBe("publication_state_advisory_other");
@@ -63,20 +68,23 @@ describe("Task #1018 — derivePreservedCanonicalTuple", () => {
       publicationState: "withheld",
       publicationReasonCode: "WITHHELD_MISSING_CORE_OUTPUT",
     });
+    expect(tuple.status).toBe("knowledge_gap");
     expect(tuple.finalStatus).toBe("knowledge_gap");
     expect(tuple.outputStatus).toBe("withheld");
     expect(tuple.source).toBe("publication_state_withheld");
   });
 
-  it("falls back to (certified, withheld) when publication_state=withheld but no prior finalStatus is set", () => {
+  it("falls back to (knowledge_gap, knowledge_gap, withheld) when publication_state=withheld but no prior finalStatus is set — must NOT default to certified (would violate matrix)", () => {
     const tuple = derivePreservedCanonicalTuple({
       finalStatus: null,
       outputStatus: null,
       publicationState: "withheld",
       publicationReasonCode: "WITHHELD_INFRASTRUCTURE",
     });
-    expect(tuple.finalStatus).toBe("certified");
+    expect(tuple.status).toBe("knowledge_gap");
+    expect(tuple.finalStatus).toBe("knowledge_gap");
     expect(tuple.outputStatus).toBe("withheld");
+    expect(tuple.source).toBe("publication_state_withheld");
   });
 
   it("returns (certified, delivered) when publication_state=certified", () => {
@@ -86,6 +94,7 @@ describe("Task #1018 — derivePreservedCanonicalTuple", () => {
       publicationState: "certified",
       publicationReasonCode: "VALID_DECISION",
     });
+    expect(tuple.status).toBe("completed");
     expect(tuple.finalStatus).toBe("certified");
     expect(tuple.outputStatus).toBe("delivered");
     expect(tuple.source).toBe("publication_state_certified");
@@ -98,6 +107,7 @@ describe("Task #1018 — derivePreservedCanonicalTuple", () => {
       publicationState: null,
       publicationReasonCode: null,
     });
+    expect(tuple.status).toBe("completed_with_errors");
     expect(tuple.finalStatus).toBe("degraded");
     expect(tuple.outputStatus).toBe("delivered");
     expect(tuple.source).toBe("preserved_existing_tuple");
@@ -110,6 +120,7 @@ describe("Task #1018 — derivePreservedCanonicalTuple", () => {
       publicationState: null,
       publicationReasonCode: null,
     });
+    expect(tuple.status).toBe("completed");
     expect(tuple.finalStatus).toBe("certified");
     expect(tuple.outputStatus).toBe("delivered");
     expect(tuple.source).toBe("default_certified_delivered");

@@ -1,0 +1,57 @@
+You are assisting a joint military command team evaluating a time-sensitive operational decision.
+
+SCENARIO:
+
+A U.S. special operations unit has identified a high-value target (HVT) believed to be coordinating imminent attacks against allied infrastructure.
+
+The target is currently located in a dense urban area in a partner nation. Intelligence sources include:
+- Signals intelligence (SIGINT) indicating communications consistent with prior attack coordination
+- Drone surveillance confirming presence at the location within the last 2 hours
+- A human intelligence (HUMINT) source reporting the target is preparing to relocate within the next 6–12 hours
+
+However, there are uncertainties:
+- Civilian presence in the building is likely but unconfirmed
+- The HUMINT source has been reliable historically but has not been independently verified in this instance
+- Weather conditions may degrade drone visibility within the next 3 hours
+- Host nation political leadership has not yet approved a kinetic strike
+
+OPTIONS UNDER CONSIDERATION:
+
+1. Immediate precision strike
+   - Pros: high likelihood of eliminating the target before relocation
+   - Cons: risk of civilian casualties, diplomatic fallout, incomplete confirmation
+
+2. Delay and continue surveillance
+   - Pros: improved confirmation, potential to reduce civilian risk
+   - Cons: increased risk target escapes or attack is executed
+
+3. Coordinate with host nation for joint action
+   - Pros: political legitimacy, reduced diplomatic fallout
+   - Cons: delays of unknown length, possible operational compromise
+
+4. Covert capture operation
+   - Pros: intelligence gain, reduced collateral damage if successful
+   - Cons: high risk to personnel, uncertain feasibility in dense urban terrain
+
+TASK:
+
+Run full structured analysis of this decision.
+
+You must:
+- Identify key assumptions and their reliability
+- Evaluate risks, second-order consequences, and failure modes for each option
+- Surface contradictions or weak evidence
+- Explicitly state what information is missing and how it affects the decision
+- Determine whether a definitive recommendation is possible
+
+OUTPUT REQUIREMENTS:
+
+- If uncertainty is too high for a definitive decision, produce an ADVISORY-level output and explain why
+- If a recommendation is made, justify why it meets certification criteria
+- Do not default to action — inaction or delay is a valid outcome if warranted
+- Clearly separate:
+  - what is known
+  - what is inferred
+  - what is uncertain
+
+The goal is not speed — it is decision integrity under uncertainty.

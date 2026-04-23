@@ -60,6 +60,15 @@ export interface PreservedTupleSource {
 }
 
 export interface PreservedTuple {
+  /**
+   * Canonical session.status that goes WITH the preserved (finalStatus,
+   * outputStatus). Required because the canonical state-machine matrix in
+   * shared/session-state-machine.ts forbids (completed, degraded, *) — a
+   * degraded finalStatus must land in `completed_with_errors`. Without this
+   * field, `assertCanonicalCombination` would throw on every preservation
+   * write that isn't (certified, delivered).
+   */
+  status: "completed" | "completed_with_errors" | "knowledge_gap";
   finalStatus: PreservedFinalStatus;
   outputStatus: PreservedOutputStatus;
   /** Which rule produced the tuple — surfaced in logs for forensic clarity. */
@@ -73,6 +82,32 @@ export interface PreservedTuple {
 }
 
 /**
+ * Map a preserved finalStatus to its canonical session.status per
+ * CANONICAL_TERMINAL_COMBINATIONS in shared/session-state-machine.ts.
+ *
+ *   certified      → completed
+ *   degraded       → completed_with_errors
+ *   knowledge_gap  → knowledge_gap
+ *
+ * Other finalStatus values (hardlocked, failed) are NOT produced by the
+ * canonical publication-state resolver on the success/advisory/withheld
+ * paths that atomicFinalizeSession serves, so they fall back to
+ * completed_with_errors as a safe degraded landing. This will be caught
+ * by `assertCanonicalCombination` if it ever happens.
+ */
+function statusForFinalStatus(
+  finalStatus: PreservedFinalStatus,
+  outputStatus: PreservedOutputStatus,
+): "completed" | "completed_with_errors" | "knowledge_gap" {
+  if (finalStatus === "certified") return "completed";
+  if (finalStatus === "degraded") return "completed_with_errors";
+  if (finalStatus === "knowledge_gap" && outputStatus === "withheld") {
+    return "knowledge_gap";
+  }
+  return "completed_with_errors";
+}
+
+/**
  * Pure helper. Returns the canonical (finalStatus, outputStatus) tuple
  * that `atomicFinalizeSession` should write — preserving any prior
  * canonical decision instead of blindly stamping (certified, delivered).
@@ -83,48 +118,46 @@ export function derivePreservedCanonicalTuple(
   const pubState = (source.publicationState ?? "").trim();
   const pubReason = (source.publicationReasonCode ?? "").trim();
 
+  const wrap = (
+    finalStatus: PreservedFinalStatus,
+    outputStatus: PreservedOutputStatus,
+    src: PreservedTuple["source"],
+  ): PreservedTuple => ({
+    status: statusForFinalStatus(finalStatus, outputStatus),
+    finalStatus,
+    outputStatus,
+    source: src,
+  });
+
   if (pubState === "advisory") {
     if (pubReason === "ADVISORY_TRUST_DEGRADED") {
-      return {
-        finalStatus: "degraded",
-        outputStatus: "delivered",
-        source: "publication_state_advisory_trust_degraded",
-      };
+      return wrap("degraded", "delivered", "publication_state_advisory_trust_degraded");
     }
-    return {
-      finalStatus: "certified",
-      outputStatus: "advisory",
-      source: "publication_state_advisory_other",
-    };
+    return wrap("certified", "advisory", "publication_state_advisory_other");
   }
 
   if (pubState === "withheld") {
-    return {
-      finalStatus: source.finalStatus || "certified",
-      outputStatus: "withheld",
-      source: "publication_state_withheld",
-    };
+    // The canonical state-machine matrix (session-state-machine.ts L156-159)
+    // requires (knowledge_gap, knowledge_gap, withheld) for any withheld row.
+    // The legacy fallback `source.finalStatus || "certified"` would have
+    // produced the forbidden combo (completed, certified, withheld) for
+    // malformed rows where the column is set but finalStatus is absent —
+    // the exact same matrix-violation class Task #1018 fixes for degraded.
+    // Default to knowledge_gap so the rescue path NEVER throws.
+    const preservedFinal: PreservedFinalStatus =
+      source.finalStatus === "knowledge_gap" || source.finalStatus === "degraded" || source.finalStatus === "certified"
+        ? source.finalStatus
+        : "knowledge_gap";
+    return wrap(preservedFinal, "withheld", "publication_state_withheld");
   }
 
   if (pubState === "certified") {
-    return {
-      finalStatus: "certified",
-      outputStatus: "delivered",
-      source: "publication_state_certified",
-    };
+    return wrap("certified", "delivered", "publication_state_certified");
   }
 
   if (source.finalStatus && source.outputStatus) {
-    return {
-      finalStatus: source.finalStatus,
-      outputStatus: source.outputStatus,
-      source: "preserved_existing_tuple",
-    };
+    return wrap(source.finalStatus, source.outputStatus, "preserved_existing_tuple");
   }
 
-  return {
-    finalStatus: "certified",
-    outputStatus: "delivered",
-    source: "default_certified_delivered",
-  };
+  return wrap("certified", "delivered", "default_certified_delivered");
 }
