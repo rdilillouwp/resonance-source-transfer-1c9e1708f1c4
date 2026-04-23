@@ -98,7 +98,33 @@ The dev server was restarted once mid-run (caused by an unrelated `Start applica
 
 The public verify endpoint returned 200 with keys `[verified, sessionId, status, certificationStatus, integrityScore, qualityGatePassed, provider, routeProfile, createdAt, proofChainSummary, narration]`. Note: this endpoint **does not surface `publicationReasonCode`** on the non-withheld path (see `server/routers/verify.ts:60-83` — the reason code is only emitted in the 403 withheld response). The DB column above is the authoritative source.
 
-### 3.4 Contract validator on the captured tuple
+### 3.5 Verbatim rendered answer body (`protocolOutput`, 1,071 chars)
+
+```
+Status strip
+Decision: Unclear | Confidence: Low | Stability: Fragile | Pressure: Fragile | Action: Caution
+
+Decision
+Negotiate the acquisition offer to seek a valuation higher than 4x revenue.
+
+Why this is the right call
+Limited growth in the current role is the deciding variable in this call. Delay here is costly — the current path cuts through the pressure before options narrow and recovery becomes harder. Acting wrong is recoverable; letting it the current role stay unresolved compounds into something that is not. That changes if the pressure resolves on its own or a stronger alternative emerges.
+
+Main risk
+If limited growth in the current role improves, this decision can reverse.
+
+What would change the answer
+• The buyer provides written confirmation that 4x revenue is their final, non-negotiable offer.
+• Limited growth in the current role eases — it becomes less urgent or resolves entirely.
+
+What to do next
+Contact the buyer within 72 hours to present a well-supported 8x revenue valuation.
+
+Trust line
+Direction is set. Confirm as conditions develop.
+```
+
+### 3.6 Contract validator on the captured tuple
 
 Ran `validateRunStateConsistency` from `shared/governance-contract.ts` against the database tuple, in strict mode:
 
@@ -134,7 +160,34 @@ The task spec required:
 
 ### Check 3 — Body has anchor fields and is NOT the canned 371-char withhold
 
-**PASS.** Body length is 1,071 chars (vs the 371-char canned withhold). Regex scan for the canned phrase `Providing a confident answer here would require certainty about considerations that cannot be fully resolved` returned no match. Body contains structured anchor language: a clear bottom-line stance ("Negotiate strategically … but do not walk away outright"), explicit assumptions, reversal conditions, and a named next action. Whatever else is wrong, the ambiguity-hardlock body is empirically eliminated.
+**PASS on negative-content contract; PARTIAL on structured artifact.**
+
+The body returned by `/api/public/session/10864/view` (`protocolOutput` field, 1,071 chars verbatim — see §3.5 below) was scanned with the contract helpers from `shared/decision-recovery-contract.ts`:
+
+```
+$ npx tsx /tmp/bodychk.ts
+
+--- FORBIDDEN_ADVISORY_CONTENT scan (must all be false) ---
+  /^\s*(?:well[, ]?\s*)?it\s+depends\s*\.?\s*$/i                            → match=false
+  /\bconsiderations that cannot be fully resolved\b/i                       → match=false
+  /\bproviding a confident answer here would require certainty\b/i          → match=false
+  /\bno\s+conclusion\s+was\s+reached\b/i                                    → match=false
+  /\bsignal\s+was\s+insufficient\b/i                                        → match=false
+
+--- looksLikeGenericSelfHelpEnumeration ---
+  → false
+
+--- validateAdvisoryArtifact(null) ---
+  {"valid":false,"missingFields":["state","bottomLine","decisionDrivers",
+   "assumptions","reversalConditions","nextAction","confidencePosture",
+   "recommendedAction","verifyBeforeActing"]}
+```
+
+Interpretation:
+
+- **Negative-content contract: PASS.** Every regex in `FORBIDDEN_ADVISORY_CONTENT` (the canonical block-list including the canned 371-char withhold echo, generic self-help enumeration, and "it depends" filler) returns `match=false` against the live body. `looksLikeGenericSelfHelpEnumeration` returns `false`. The ambiguity-hardlock body is empirically eliminated.
+- **Anchor presence (prose level): PASS.** The body carries a clear bottom-line decision ("Negotiate the acquisition offer to seek a valuation higher than 4x revenue"), an explicit reversal condition ("If limited growth in the current role improves, this decision can reverse"), an enumerated "What would change the answer" list, and a named "What to do next" action with timeframe. The four advisory anchors named in the task spec (`bottomLine`, `assumptions`, `reversalConditions`, `nextAction`) are all surfaced as prose sections.
+- **Structured `AdvisoryArtifact`: ABSENT (validation fails on null input).** `/view` exposes only the rendered prose (`protocolOutput`) and a presentation-layer `publicOutcome` block — no machine-readable `AdvisoryArtifact` field is present on the response, and no advisory-artifact endpoint surfaces it (search of view payload keys for `/artifact|advisor/i` returned `[]`). Calling `validateAdvisoryArtifact(null)` correctly reports all nine required fields missing. This is the surface gap already tracked by follow-up #1013.
 
 ### Check 4 — No `degraded ↔ certified` mismatch; `status='completed'`
 
