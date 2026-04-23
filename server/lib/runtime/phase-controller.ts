@@ -3644,152 +3644,195 @@ Return ONLY the question text, nothing else.`,
       ? { decisionRecoveryLog: resolvedAnswer.decisionRecoveryLog }
       : {}),
   });
-  // TASK #614: Force outputStatus = "withheld" at the DB layer when the resolver chose
-  // the withhold message. This propagates to normalizeOutputStatus() → frontend.
-  // Task #995: advisory_recovery is NOT a withhold — skip the withheld write
-  // and the `(certified, withheld)` finalization tuple for that branch.
-  if (resolvedAnswer.finalPublicAnswerSource === "withhold_message") {
-    await storage.updateSessionFinalizationStatus(sessionId, "certified", "withheld", resolverFiredIntegrityGate ? "Answer withheld — FAILED_INTEGRITY_GATE" : "Answer withheld by final-answer-resolver (no valid candidate)");
-  } else if (advisoryRecoveryDelivered) {
-    // Task #995 — handled ambiguity is NOT degradation. Both the
-    // resolver-side and phase-gate advisory paths use the SAME terminal
-    // tuple (certified, advisory) so terminal coherence is identical
-    // regardless of which path produced the advisory. Degradation is
-    // reserved for material contract breakage, not successfully
-    // recovered ambiguity.
-    await storage.updateSessionFinalizationStatus(sessionId, "certified", "advisory", "Advisory delivered via decision-recovery (Task #995)");
+  // ─── Task #1016: canonical publication-state write ─────────────────────
+  // ONE chokepoint. The canonical resolver consumes trust-degradation
+  // signals (certForbidden / forceDegraded / requiredPhaseDegradation)
+  // alongside the publication-state engine, so the certified-delivery path
+  // can no longer bypass them. The (finalStatus, outputStatus) tuple is
+  // derived from the same decision so the run-state validator and the
+  // persisted publication_state column always agree.
+  let canonicalDecision:
+    | Awaited<ReturnType<typeof import("./output/canonical-publication-decision").resolveCanonicalPublication>>
+    | null = null;
+  try {
+    const { resolveCanonicalPublication } = await import(
+      "./output/canonical-publication-decision"
+    );
+    const aiForDecision =
+      ((await storage.getSession(sessionId))?.adaptiveIntelligence as
+        | Record<string, unknown>
+        | null) ?? null;
+    canonicalDecision = resolveCanonicalPublication({
+      ai: aiForDecision,
+      synthesizedOutput: finalPublicAnswer ?? null,
+      finalPublicAnswerSource: resolvedAnswer.finalPublicAnswerSource,
+      resolverFiredIntegrityGate,
+      // The certified-delivery branch reaches this site only when the
+      // delivery gate has already accepted a candidate. Cross-phase
+      // referee blockers and ADES holds were resolved upstream — they
+      // would have routed to a different branch. We pass empty/false
+      // so the decision rests on trust signals + advisory-recovery +
+      // substantive-output checks.
+      refereeBlockingRules: [],
+      adesBlocked: false,
+      structuralFailure: resolverFiredIntegrityGate,
+      infrastructureFailed: false,
+      certificateFields: null,
+    });
+  } catch (resolveErr) {
+    console.error(
+      `[TASK1016] Session ${sessionId}: canonical publication resolve failed —`,
+      resolveErr instanceof Error ? resolveErr.message : String(resolveErr),
+    );
   }
 
-  // Task #854: persist publication-state on the certified delivery path.
-  // - Resolver-side withhold (post-gate) → withheld
-  // - Resolver-side advisory_recovery → advisory (Task #995)
-  // - Otherwise → certified (clean delivery path)
-  try {
-    const certifiedNow = resolvedAnswer.finalPublicAnswerSource !== "withhold_message"
-      && !advisoryRecoveryDelivered
-      && !resolverFiredIntegrityGate;
-    // Task #933: when MASTER_COHERENCE_V1 is ON, stamp advisory_reason /
-    // withhold_reason via the resolver chokepoint. Default OFF (legacy path).
-    let _coherenceAdvisoryReason: string | null = null;
-    let _coherenceWithholdReason: string | null = null;
+  // Write the canonical (finalStatus, outputStatus) tuple. ONE write
+  // group, no if/else state-stamping ladder. When the canonical
+  // resolver fails to load (defensive fallback only), we fail CLOSED:
+  // force a withhold tuple + stamp the publication-state column to
+  // `withheld` so the read layer never inherits stale `certified`.
+  if (!canonicalDecision) {
+    await storage.updateSessionFinalizationStatus(
+      sessionId,
+      "degraded",
+      "withheld",
+      "Canonical publication resolver unavailable — fail-closed withhold (Task #1016)",
+    );
     try {
-      const { isCoherenceEnforcementEnabled, resolveCoherenceDecision } =
-        await import("./coherence-resolver");
-      if (isCoherenceEnforcementEnabled()) {
-        if (certifiedNow) {
-          _coherenceAdvisoryReason = null;
-          _coherenceWithholdReason = null;
-        } else {
-          const cd = resolveCoherenceDecision({
-            refereeBlockingRules: [],
-            adesBlocked: false,
-            structuralFailure: !!resolverFiredIntegrityGate,
-            infrastructureFailed: false,
-            synthesizedOutput: null,
-            certificateFields: null,
-          });
-          _coherenceAdvisoryReason = cd.advisoryReason;
-          _coherenceWithholdReason = cd.withholdReason;
-        }
+      await storage.updateSessionPublicationState(sessionId, {
+        publicationState: "withheld",
+        publicationReasonCode: "WITHHELD_MISSING_CORE_OUTPUT",
+        r6OutcomeReason: null,
+        synthValidationState: "fail",
+        advisoryReason: null,
+        withholdReason: "publication_resolver_unavailable",
+      });
+      await storage.updateSessionAdaptiveIntelligence(sessionId, {
+        publicationState: "withheld",
+        publicationReasonCode: "WITHHELD_MISSING_CORE_OUTPUT",
+        synthValidationState: "fail",
+      });
+    } catch (failClosedErr) {
+      console.error(
+        `[TASK1016] Session ${sessionId}: fail-closed publication-state stamp failed —`,
+        failClosedErr instanceof Error ? failClosedErr.message : String(failClosedErr),
+      );
+    }
+  } else {
+    const { finalStatus, outputStatus, decision } = canonicalDecision;
+    const tupleNote = (() => {
+      if (decision.state === "withheld") {
+        return resolverFiredIntegrityGate
+          ? "Answer withheld — FAILED_INTEGRITY_GATE"
+          : "Answer withheld by final-answer-resolver (no valid candidate)";
       }
-    } catch { /* fall through to legacy nulls */ }
-    if (certifiedNow) {
+      if (decision.reasonCode === "ADVISORY_AMBIGUITY_ROUTED") {
+        return "Advisory delivered via decision-recovery (Task #995)";
+      }
+      if (decision.reasonCode === "ADVISORY_TRUST_DEGRADED") {
+        return "Advisory — trust signal demoted certified path (Task #1016)";
+      }
+      return null;
+    })();
+    if (decision.state !== "certified" || outputStatus !== "delivered") {
+      await storage.updateSessionFinalizationStatus(
+        sessionId,
+        finalStatus,
+        outputStatus,
+        tupleNote,
+      );
+    }
+  }
+
+  // Persist the canonical publication state on both the sessions column
+  // and the adaptiveIntelligence shadow. ONE write group — no
+  // certifiedNow shortcut, no shadow advisory/withhold-reason path. When
+  // trust signals demote a substantive output, the resolver returns
+  // `advisory` with ADVISORY_TRUST_DEGRADED and we persist that here.
+  try {
+    if (canonicalDecision) {
+      const { decision, advisoryReason, withholdReason, trustSignals } =
+        canonicalDecision;
       await storage.updateSessionPublicationState(sessionId, {
-        publicationState: "certified",
-        publicationReasonCode: "CERTIFIED",
+        publicationState: decision.state,
+        publicationReasonCode: decision.reasonCode,
         r6OutcomeReason: null,
-        synthValidationState: "passed",
-        advisoryReason: _coherenceAdvisoryReason,
-        withholdReason: _coherenceWithholdReason,
+        synthValidationState: decision.synthValidationState,
+        advisoryReason,
+        withholdReason,
       });
       await storage.updateSessionAdaptiveIntelligence(sessionId, {
-        publicationState: "certified",
-        publicationReasonCode: "CERTIFIED",
-        synthValidationState: "passed",
+        publicationState: decision.state,
+        publicationReasonCode: decision.reasonCode,
+        synthValidationState: decision.synthValidationState,
       });
-    } else if (advisoryRecoveryDelivered) {
-      // Task #995: advisory delivery — publication_state="advisory",
-      // advisory_reason="ambiguity_routed", and a non-withheld
-      // synth-validation state so admin/canonical surfaces classify
-      // this run as a delivered advisory (not a hardlocked withhold).
-      await storage.updateSessionPublicationState(sessionId, {
-        publicationState: "advisory",
-        // Task #999: dedicated code for ambiguity-routed (Task #995)
-        // decision-recovery escapes — replaces the prior placeholder
-        // "ADVISORY_DECISION_RECOVERY" which was not in the publication
-        // contract enum. Disambiguates from R6 field-projection-gap
-        // advisories on every analytics surface.
-        publicationReasonCode: "ADVISORY_AMBIGUITY_ROUTED",
-        r6OutcomeReason: null,
-        synthValidationState: "passed",
-        advisoryReason: "ambiguity_routed",
-        withholdReason: null,
-      });
-      await storage.updateSessionAdaptiveIntelligence(sessionId, {
-        publicationState: "advisory",
-        publicationReasonCode: "ADVISORY_AMBIGUITY_ROUTED",
-        synthValidationState: "passed",
-      });
+      if (
+        decision.reasonCode === "ADVISORY_TRUST_DEGRADED" ||
+        trustSignals.certificationForbidden ||
+        trustSignals.forceDegraded ||
+        trustSignals.requiredPhaseDegradationPresent
+      ) {
+        console.warn(
+          `[TASK1016] Session ${sessionId}: trust-degraded delivery — ` +
+            `certForbidden=${trustSignals.certificationForbidden} ` +
+            `forceDegraded=${trustSignals.forceDegraded} ` +
+            `requiredDeg=${trustSignals.requiredPhaseDegradationPresent} ` +
+            `→ publicationState='${decision.state}' (${decision.reasonCode})`,
+        );
+      }
       // Task #995: persist the canonical structured ArtifactDocument
-      // built from the recovered AdvisoryArtifact, mirroring the
-      // phase-gate path. Single canonical advisory artifact path.
-      try {
-        const advArt = resolvedAnswer.recoveredAdvisoryArtifact;
-        if (advArt) {
-          const { buildAdvisoryArtifact } = await import("../artifact-quality/build-artifact");
-          const ctx: import("../artifact-quality/build-artifact").RunContext = {
-            runId: String(sessionId),
-            verifyId: `run-${sessionId}`,
-            routeFamily: "qualitative-advisory",
-            publicationState: "advisory",
-            conclusion: advArt.bottomLine,
-            why: advArt.confidencePosture,
-            recommendedAction: advArt.recommendedAction,
-            alternatives: [],
-            verifyBeforeActing: advArt.verifyBeforeActing,
-            confidenceScore: 0.5,
-            missingInputs: [],
-            supportSignals: advArt.decisionDrivers,
-            weaknessSignals: [],
-            unresolvedContradictions: [],
-            assumptions: advArt.assumptions,
-            validationChecks: advArt.verifyBeforeActing,
-            futureDependent: true,
-          };
-          const built = buildAdvisoryArtifact(ctx, advArt);
-          const f = built.artifact.executiveVerdict.falsifiability;
-          await storage.updateSessionArtifactDocument(sessionId, built.artifact, {
-            condition: f?.condition ?? null,
-            timeframe: f?.timeframe ?? null,
-            conclusionId: f?.conclusionId ?? null,
-          });
+      // built from the recovered AdvisoryArtifact when advisory_recovery
+      // was the delivery source. Single canonical advisory-artifact path.
+      if (
+        advisoryRecoveryDelivered &&
+        decision.reasonCode === "ADVISORY_AMBIGUITY_ROUTED"
+      ) {
+        try {
+          const advArt = resolvedAnswer.recoveredAdvisoryArtifact;
+          if (advArt) {
+            const { buildAdvisoryArtifact } = await import(
+              "../artifact-quality/build-artifact"
+            );
+            const ctx: import("../artifact-quality/build-artifact").RunContext = {
+              runId: String(sessionId),
+              verifyId: `run-${sessionId}`,
+              routeFamily: "qualitative-advisory",
+              publicationState: "advisory",
+              conclusion: advArt.bottomLine,
+              why: advArt.confidencePosture,
+              recommendedAction: advArt.recommendedAction,
+              alternatives: [],
+              verifyBeforeActing: advArt.verifyBeforeActing,
+              confidenceScore: 0.5,
+              missingInputs: [],
+              supportSignals: advArt.decisionDrivers,
+              weaknessSignals: [],
+              unresolvedContradictions: [],
+              assumptions: advArt.assumptions,
+              validationChecks: advArt.verifyBeforeActing,
+              futureDependent: true,
+            };
+            const built = buildAdvisoryArtifact(ctx, advArt);
+            const f = built.artifact.executiveVerdict.falsifiability;
+            await storage.updateSessionArtifactDocument(sessionId, built.artifact, {
+              condition: f?.condition ?? null,
+              timeframe: f?.timeframe ?? null,
+              conclusionId: f?.conclusionId ?? null,
+            });
+          }
+        } catch (artErr) {
+          console.error(
+            `[TASK995] Session ${sessionId}: resolver advisory buildAdvisoryArtifact persist failed —`,
+            artErr instanceof Error ? artErr.message : String(artErr),
+          );
         }
-      } catch (artErr) {
-        console.error(`[TASK995] Session ${sessionId}: resolver advisory buildAdvisoryArtifact persist failed —`,
-          artErr instanceof Error ? artErr.message : String(artErr));
       }
-    } else {
-      await storage.updateSessionPublicationState(sessionId, {
-        publicationState: "withheld",
-        publicationReasonCode: resolverFiredIntegrityGate
-          ? "WITHHELD_MISSING_CORE_OUTPUT"
-          : "WITHHELD_OTHER",
-        r6OutcomeReason: null,
-        synthValidationState: "not_evaluated",
-        advisoryReason: _coherenceAdvisoryReason,
-        withholdReason: _coherenceWithholdReason,
-      });
-      await storage.updateSessionAdaptiveIntelligence(sessionId, {
-        publicationState: "withheld",
-        publicationReasonCode: resolverFiredIntegrityGate
-          ? "WITHHELD_MISSING_CORE_OUTPUT"
-          : "WITHHELD_OTHER",
-        synthValidationState: "not_evaluated",
-      });
     }
   } catch (psErr) {
-    console.warn(`[TASK854] Session ${sessionId}: certified-path publication-state persist failed (non-fatal):`,
-      psErr instanceof Error ? psErr.message : String(psErr));
+    console.warn(
+      `[TASK1016] Session ${sessionId}: certified-path publication-state persist failed (non-fatal):`,
+      psErr instanceof Error ? psErr.message : String(psErr),
+    );
   }
 
   // Task #650: Timing lock step 2: write snapshotStatus="pending" AFTER delivery write, BEFORE session status update

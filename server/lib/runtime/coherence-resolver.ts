@@ -156,6 +156,13 @@ function advisoryReasonFromCode(code: string): AdvisoryReason {
   // publication_boundary_only so the AdvisoryReason enum stays meaningful and
   // analytics can distinguish the two advisory triggers downstream.
   if (code === "ADVISORY_AMBIGUITY_ROUTED") return "publication_boundary_only";
+  // Task #1016: trust-degradation demotion. The analytical structure was
+  // intact (substantive output present) but a trust signal — certification
+  // forbidden, force-degraded, or required phase degradation — pulled the
+  // run off the certified path. Maps to publication_boundary_only because
+  // the gating happened at the publication boundary, not a structural
+  // validator failure on the artifact itself.
+  if (code === "ADVISORY_TRUST_DEGRADED") return "publication_boundary_only";
   throw new Error(
     `[coherence-resolver] unknown advisory reason code: ${code}`,
   );

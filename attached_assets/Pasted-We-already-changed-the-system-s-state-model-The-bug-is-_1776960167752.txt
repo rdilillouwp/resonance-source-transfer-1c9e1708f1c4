@@ -1,0 +1,46 @@
+We already changed the system’s state model. The bug is that legacy publication logic still exists and is overriding the new model.
+
+Implement a strict canonical-state migration on the publication path.
+
+Problem proven by current code:
+- phase-controller.ts still computes certifiedNow using legacy shortcut logic:
+  - not withhold_message
+  - not advisory_recovery
+  - not resolverFiredIntegrityGate
+- This allows degraded / certification-forbidden runs to still be written as publicationState = "certified"
+- finalization-gate.ts then suppresses degraded downgrades after delivery and rewrites to certified/delivered
+- the read layer later masks the contradiction instead of preventing it
+
+Required change:
+1. Remove legacy shortcut-based certification from the publication write path.
+2. Replace certifiedNow with a canonical publication-state resolver that uses the current state model and trust/degradation signals.
+3. The publication write must consult, at minimum:
+   - isCertificationForbidden(...)
+   - shouldForceDegraded(...)
+   - hasRequiredPhaseDegradation(...)
+   - resolver withhold/advisory signals
+4. A run may only write publicationState = "certified" if certification is explicitly allowed under the new model.
+5. If certification is forbidden or degraded is forced, the write path must not stamp certified.
+6. finalization-gate.ts must not rewrite a certification-forbidden or degraded-required delivered run back to certified simply because delivery already happened.
+7. Remove contradiction-masking behavior where possible: fix the write-time truth instead of relying on read-time derivation to reinterpret bad stored state.
+
+Implementation requirements:
+- Create one shared canonical helper for publication-state resolution if one does not already exist.
+- Use that helper in the publication write path.
+- Ensure finalization gate respects the canonical resolved state and does not “heal” it into certified.
+- Preserve withhold_message as authoritative withhold.
+- Preserve advisory_recovery as advisory.
+- Apply the new state model consistently; do not reintroduce legacy synonyms or shortcut booleans.
+
+Tests required:
+1. Degraded trust run + substantive synthesized output → publicationState is NOT certified.
+2. certification-forbidden run + delivered answer → resolves advisory or withheld per current model, never certified.
+3. required phase degradation present → delivery does not get rewritten back to certified.
+4. clean run with no forbidden/degraded signals → certified still works.
+5. read-layer public outcome matches stored canonical publication state; no masking of contradictory stored state.
+
+Return:
+- exact files changed
+- exact logic replaced
+- test cases added
+- a concise explanation of how the old legacy shortcut was removed

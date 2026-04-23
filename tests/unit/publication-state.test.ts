@@ -231,3 +231,115 @@ describe("withhold-reason user lines (Task #940)", () => {
     expect(withholdReasonLine("not_a_real_reason")).toBe(WITHHOLD_REASON_USER_LINES.other);
   });
 });
+
+// ─── Task #1016: trust-degradation demotion gate ──────────────────────────
+describe("decidePublicationState — trust-degradation demotion (Task #1016)", () => {
+  it("demotes a would-be certified run to advisory when certificationForbidden=true", () => {
+    const d = decidePublicationState({
+      refereeBlockingRules: [],
+      adesBlocked: false,
+      structuralFailure: false,
+      infrastructureFailed: false,
+      synthesizedOutput: SUBSTANTIVE_OUTPUT,
+      certificateFields: FULL_FIELDS,
+      certificationForbidden: true,
+    });
+    expect(d.state).toBe("advisory");
+    expect(d.reasonCode).toBe("ADVISORY_TRUST_DEGRADED");
+    expect(d.advisoryEligible).toBe(true);
+  });
+
+  it("demotes a would-be certified run to advisory when forceDegraded=true", () => {
+    const d = decidePublicationState({
+      refereeBlockingRules: [],
+      adesBlocked: false,
+      structuralFailure: false,
+      infrastructureFailed: false,
+      synthesizedOutput: SUBSTANTIVE_OUTPUT,
+      certificateFields: FULL_FIELDS,
+      forceDegraded: true,
+    });
+    expect(d.state).toBe("advisory");
+    expect(d.reasonCode).toBe("ADVISORY_TRUST_DEGRADED");
+  });
+
+  it("demotes a would-be certified run to advisory when requiredPhaseDegradationPresent=true", () => {
+    const d = decidePublicationState({
+      refereeBlockingRules: [],
+      adesBlocked: false,
+      structuralFailure: false,
+      infrastructureFailed: false,
+      synthesizedOutput: SUBSTANTIVE_OUTPUT,
+      certificateFields: FULL_FIELDS,
+      requiredPhaseDegradationPresent: true,
+    });
+    expect(d.state).toBe("advisory");
+    expect(d.reasonCode).toBe("ADVISORY_TRUST_DEGRADED");
+  });
+
+  it("demotes to withheld (not advisory) when no substantive output AND trust signals fire", () => {
+    // Without substantive output, the engine returns WITHHELD_MISSING_CORE_OUTPUT
+    // BEFORE the trust-demotion gate runs — this verifies trust signals
+    // cannot promote a no-output run into an advisory release.
+    const d = decidePublicationState({
+      refereeBlockingRules: [],
+      adesBlocked: false,
+      structuralFailure: false,
+      infrastructureFailed: false,
+      synthesizedOutput: "tiny",
+      certificateFields: FULL_FIELDS,
+      certificationForbidden: true,
+      forceDegraded: true,
+    });
+    expect(d.state).toBe("withheld");
+    expect(d.reasonCode).toBe("WITHHELD_MISSING_CORE_OUTPUT");
+  });
+
+  it("preserves advisory-recovery (Task #995) over trust signals", () => {
+    const d = decidePublicationState({
+      refereeBlockingRules: [],
+      adesBlocked: false,
+      structuralFailure: false,
+      infrastructureFailed: false,
+      synthesizedOutput: SUBSTANTIVE_OUTPUT,
+      certificateFields: FULL_FIELDS,
+      advisoryRecoveryDelivered: true,
+      // Trust signals also true — recovery contract takes precedence.
+      certificationForbidden: true,
+      forceDegraded: true,
+      requiredPhaseDegradationPresent: true,
+    });
+    expect(d.state).toBe("advisory");
+    expect(d.reasonCode).toBe("ADVISORY_AMBIGUITY_ROUTED");
+  });
+
+  it("leaves a clean run unchanged when no trust signals fire", () => {
+    const d = decidePublicationState({
+      refereeBlockingRules: [],
+      adesBlocked: false,
+      structuralFailure: false,
+      infrastructureFailed: false,
+      synthesizedOutput: SUBSTANTIVE_OUTPUT,
+      certificateFields: FULL_FIELDS,
+      certificationForbidden: false,
+      forceDegraded: false,
+      requiredPhaseDegradationPresent: false,
+    });
+    expect(d.state).toBe("certified");
+    expect(d.reasonCode).toBe("CERTIFIED");
+  });
+
+  it("infrastructure failure outranks trust-degradation gate", () => {
+    const d = decidePublicationState({
+      refereeBlockingRules: [],
+      adesBlocked: false,
+      structuralFailure: false,
+      infrastructureFailed: true,
+      synthesizedOutput: SUBSTANTIVE_OUTPUT,
+      certificateFields: FULL_FIELDS,
+      certificationForbidden: true,
+    });
+    expect(d.state).toBe("withheld");
+    expect(d.reasonCode).toBe("WITHHELD_INFRASTRUCTURE");
+  });
+});

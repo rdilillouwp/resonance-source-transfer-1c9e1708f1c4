@@ -1,0 +1,57 @@
+We need to stop patching around legacy output/publication logic and complete the migration.
+
+This is now a forced migration + dead-code removal task.
+
+GOAL
+
+Eliminate legacy publication-state decision code and make the new canonical state model the only authority.
+
+WHAT MUST HAPPEN
+
+1. Identify the single canonical resolver for final publication/output state under the current architecture.
+   - If one does not exist, create one shared helper/module.
+   - It must resolve the final state from the current model, not legacy heuristics.
+
+2. Route ALL of these through that canonical resolver:
+   - publication-state writes in phase-controller.ts
+   - finalization reconciliation in finalization-gate.ts
+   - read/view derivation for public outcome
+   - any other publication/output state writers
+
+3. Remove or disable legacy shortcut logic, including:
+   - certifiedNow style source-based certification shortcuts
+   - any logic that treats canonical_synthesized_output as sufficient for certification
+   - post-delivery rewrite logic that turns degraded/trust-forbidden runs back into certified unless the canonical resolver explicitly allows it
+   - read-layer masking of contradictory stored state
+
+4. Preserve only one canonical state vocabulary everywhere.
+   - no legacy synonyms as decision authorities
+   - no parallel truth models
+   - no “write one state, reinterpret another on read”
+
+5. After migration, delete dead code that is no longer reachable or should no longer decide state.
+
+REQUIREMENTS
+
+- Do not do a cosmetic patch.
+- Do not keep legacy code active “just in case.”
+- Prefer explicit migration over fallback compatibility.
+- Add comments marking removed legacy behavior and why it was unsafe.
+
+TESTS REQUIRED
+
+1. Degraded/trust-forbidden run with substantive output cannot persist as certified.
+2. Delivered advisory run stays advisory through write, finalization, and read.
+3. Clean run still persists and renders certified.
+4. Withheld run still persists and renders withheld.
+5. Stored canonical state and rendered public state must match exactly.
+6. No remaining active code path may infer certified from source-label alone.
+
+OUTPUT
+
+Return:
+- files changed
+- legacy logic removed
+- new canonical resolver path
+- tests added/updated
+- any unreachable/dead code deleted

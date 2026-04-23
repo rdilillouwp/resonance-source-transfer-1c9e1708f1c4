@@ -699,16 +699,39 @@ describe("Task #1001 — source-integrity: phase-controller persist blocks are i
     expect(src.split(FALS_TUPLE).length - 1).toBeGreaterThanOrEqual(2);
   });
 
-  it("both branches set publicationReasonCode=ADVISORY_AMBIGUITY_ROUTED on advisory delivery", async () => {
+  it("both branches yield publicationReasonCode=ADVISORY_AMBIGUITY_ROUTED on advisory delivery", async () => {
+    // Task #1016 update: the resolver branch no longer hand-writes the
+    // literal reason-code string — it routes through the canonical
+    // publication-decision helper (`resolveCanonicalPublication`), which
+    // encapsulates the ADVISORY_AMBIGUITY_ROUTED constant for the
+    // advisory-recovery path. The phase-gate branch still writes the
+    // literal directly. The parity contract therefore becomes:
+    //   (a) the phase-gate branch contains the literal exactly once;
+    //   (b) the resolver branch invokes resolveCanonicalPublication;
+    //   (c) the canonical helper itself maps advisory_recovery →
+    //       ADVISORY_AMBIGUITY_ROUTED via the same publication-state
+    //       engine the phase-gate path consumes.
     const fs = await import("node:fs");
     const path = await import("node:path");
-    const src = fs.readFileSync(
+    const phaseControllerSrc = fs.readFileSync(
       path.resolve(process.cwd(), "server/lib/runtime/phase-controller.ts"),
       "utf8",
     );
+    // (a) phase-gate branch still emits the literal string.
     const code = 'publicationReasonCode: "ADVISORY_AMBIGUITY_ROUTED"';
-    const occurrences = src.split(code).length - 1;
-    // Phase-gate persist + resolver persist + (possibly) updateSessionAdaptiveIntelligence.
-    expect(occurrences).toBeGreaterThanOrEqual(2);
+    expect(phaseControllerSrc.split(code).length - 1).toBeGreaterThanOrEqual(1);
+    // (b) resolver branch now invokes the canonical helper.
+    expect(phaseControllerSrc).toContain("resolveCanonicalPublication");
+    // (c) canonical helper produces the same reason code via the
+    //     publication-state engine for advisory_recovery deliveries.
+    const helperSrc = fs.readFileSync(
+      path.resolve(
+        process.cwd(),
+        "server/lib/runtime/output/canonical-publication-decision.ts",
+      ),
+      "utf8",
+    );
+    expect(helperSrc).toContain("ADVISORY_AMBIGUITY_ROUTED");
+    expect(helperSrc).toContain("advisoryRecoveryDelivered");
   });
 });

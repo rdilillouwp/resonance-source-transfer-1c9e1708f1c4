@@ -40,6 +40,10 @@ export const PUBLICATION_REASON_CODES = [
   // advisories on every analytics surface, while leaving the legacy R6 code
   // in place for backward-compat reads of historical sessions.
   "ADVISORY_AMBIGUITY_ROUTED",
+  // Task #1016: trust-degradation demotion. Substantive output is present,
+  // but a trust signal (certification forbidden, force-degraded, or required
+  // phase degradation) demoted the certified path to advisory.
+  "ADVISORY_TRUST_DEGRADED",
   "WITHHELD_CROSS_PHASE_CONTRADICTION",
   "WITHHELD_DECISION_ENFORCEMENT",
   "WITHHELD_MISSING_CORE_OUTPUT",

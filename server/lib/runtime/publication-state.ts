@@ -44,6 +44,23 @@ export interface PublicationDecisionInput {
   promptText?: string | null;
   /** True when safety / decision-enforcement layer flagged the prompt. */
   safetyBlocked?: boolean;
+  // ─── Task #1016: trust-degradation inputs ───────────────────────────────
+  // These are the same signals computed by `isCertificationForbidden`,
+  // `shouldForceDegraded`, and `hasRequiredPhaseDegradation` in the
+  // finalization gate. When ANY is true, a run that would otherwise resolve
+  // to `certified` is demoted: substantive output → advisory; no substantive
+  // output → withheld. Never certified.
+  /** True when `isCertificationForbidden(trustInputs, coverage)` returned true. */
+  certificationForbidden?: boolean;
+  /** True when `shouldForceDegraded(trustInputs)` returned true. */
+  forceDegraded?: boolean;
+  /** True when `hasRequiredPhaseDegradation(ai)` returned true. */
+  requiredPhaseDegradationPresent?: boolean;
+  /** True when `finalPublicAnswerSource === "advisory_recovery"` (Task #995).
+   *  Forces `advisory` regardless of trust signals — the recovery contract
+   *  is the canonical low-confidence channel and has its own
+   *  handled-ambiguity semantics. */
+  advisoryRecoveryDelivered?: boolean;
 }
 
 export interface PublicationDecision {
@@ -105,6 +122,27 @@ function listMissingFields(
 export function decidePublicationState(
   input: PublicationDecisionInput,
 ): PublicationDecision {
+  // Task #1016: advisory-recovery (Task #995) is preserved as the canonical
+  // low-confidence channel. When the resolver chose `advisory_recovery`, the
+  // state is `advisory` regardless of trust signals or referee blockers — the
+  // recovery contract has its own handled-ambiguity semantics. We still let
+  // the engine run for `infrastructureFailed` (truly nothing to release) and
+  // for absent substantive output, since "no body" cannot be released as
+  // advisory either.
+  if (input.advisoryRecoveryDelivered === true && !input.infrastructureFailed) {
+    if (isSubstantiveOutput(input.synthesizedOutput)) {
+      return {
+        state: "advisory",
+        reasonCode: "ADVISORY_AMBIGUITY_ROUTED",
+        advisoryEligible: true,
+        synthValidationState: "passed",
+        missingCertificateFields: listMissingFields(input.certificateFields),
+        rationale:
+          "Advisory delivered via decision-recovery (Task #995) — handled ambiguity, not degradation.",
+      };
+    }
+  }
+
   const blocking = (input.refereeBlockingRules ?? []).filter(
     (r): r is string => typeof r === "string" && r.length > 0,
   );
@@ -209,6 +247,29 @@ export function decidePublicationState(
     };
   }
 
+  // Task #1016: trust-degradation demotion gate.
+  // Final gate before certified — if ANY of the trust signals fired (cert
+  // forbidden, force-degraded, required phase degradation), the run cannot
+  // be certified even if every preceding check passed. We already verified
+  // substantive output above (would have returned WITHHELD_MISSING_CORE_OUTPUT
+  // otherwise), so the demotion target is `advisory` with the dedicated
+  // ADVISORY_TRUST_DEGRADED code.
+  const trustDegraded =
+    input.certificationForbidden === true ||
+    input.forceDegraded === true ||
+    input.requiredPhaseDegradationPresent === true;
+  if (trustDegraded) {
+    return {
+      state: "advisory",
+      reasonCode: "ADVISORY_TRUST_DEGRADED",
+      advisoryEligible: true,
+      synthValidationState: "passed",
+      missingCertificateFields: listMissingFields(input.certificateFields),
+      rationale:
+        "Trust signal flagged degradation — substantive output released as advisory rather than certified.",
+    };
+  }
+
   return {
     state: "certified",
     reasonCode: "CERTIFIED",
@@ -217,6 +278,14 @@ export function decidePublicationState(
     missingCertificateFields: [],
     rationale: "All publication checks passed.",
   };
+}
+
+/** Task #1016: exported for shared substantive-output detection at write sites. */
+export const PUBLICATION_MIN_SUBSTANTIVE_OUTPUT_LEN = MIN_SUBSTANTIVE_OUTPUT_LEN;
+export function isSubstantivePublicationOutput(
+  s: string | null | undefined,
+): boolean {
+  return isSubstantiveOutput(s);
 }
 
 /** Render the user-visible payload for an advisory release. */

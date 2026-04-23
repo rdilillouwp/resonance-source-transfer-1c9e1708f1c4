@@ -49,17 +49,16 @@ function deriveRouteFamily(routeProfile: string | null): string {
 }
 
 function derivePublicationState(ai: Record<string, unknown>): PublicationState {
+  // Task #1016: column-only read. The persisted publicationState (or
+  // coherenceState as a backstop for legacy rows) is the canonical truth —
+  // no source-label inference is permitted. If neither column is set, the
+  // run was finalized without a stamped publication state and we fail
+  // closed to `withheld` rather than synthesize a verdict from the source
+  // label (which was the bypass that produced the Task #1009 advisory mask).
   const raw = asString(ai.publicationState) ?? asString(ai.coherenceState);
   if (raw === "certified") return "certified";
   if (raw === "advisory") return "advisory";
   if (raw === "withheld") return "withheld";
-  const finalSource = asString(ai.finalPublicAnswerSource);
-  if (finalSource === "withhold_message") return "withheld";
-  if (finalSource === "provisional_baseline_fallback") return "advisory";
-  if (finalSource === "canonical_synthesized_output"
-      || finalSource === "validated_public_decision_output") {
-    return "certified";
-  }
   return "withheld";
 }
 

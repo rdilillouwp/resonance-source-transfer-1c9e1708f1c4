@@ -1006,20 +1006,47 @@ export async function applyFinalizationGate(sessionId: number): Promise<Finaliza
   )) {
     const isStructural = result.failureReason?.includes("empty") || result.failureReason?.includes("corrupt");
 
-    // Task #753: required-enforcement degradation is also non-suppressible.
-    // A run that took a fail-open at any required layer cannot be rewritten
-    // back to certified just because the delivery gate already passed —
-    // trust degradation is a first-class signal and must propagate to the
-    // final status / certificate / UI.
-    let isRequiredDegradation = false;
+    // Task #1016: trust-degradation suppression rule.
+    // Required-enforcement degradation is one of THREE first-class trust
+    // signals that prevent the post-delivery healing rewrite from putting
+    // a degraded session back to certified. ALL three must be checked —
+    // the previous Task #753 implementation only consulted
+    // hasRequiredPhaseDegradation, which let force-degraded and
+    // certification-forbidden runs (the Task #1009 P6 case) silently
+    // re-certify.
+    let trustDegraded = false;
+    let trustReasons: string[] = [];
     try {
       const tracker = await import("./phase-degradation-tracker");
-      isRequiredDegradation = tracker.hasRequiredPhaseDegradation(sessionAI);
+      const phaseClass = await import("./phase-classification");
+      const requiredDeg = tracker.hasRequiredPhaseDegradation(sessionAI);
+      const localTrustInputs = extractTrustInputsFromAI(sessionAI);
+      const certForbiddenLocal = localTrustInputs
+        ? phaseClass.isCertificationForbidden(localTrustInputs, {
+            total_expected_phases: 0,
+            executed_phase_ids: [],
+            skipped_phase_ids: [],
+            skipped_required_phase_ids: [],
+            skipped_optional_phase_ids: [],
+            pre_route_skipped_phase_ids: [],
+            coverage_ratio: 1,
+            enforcement_coverage_ratio: 1,
+            skip_records: [],
+            route_required_enforcement_skipped: false,
+          })
+        : { forbidden: false, reasons: [] };
+      const forceDegLocal = localTrustInputs
+        ? phaseClass.shouldForceDegraded(localTrustInputs)
+        : { force: false, reasons: [] };
+      trustDegraded = requiredDeg || certForbiddenLocal.forbidden || forceDegLocal.force;
+      if (requiredDeg) trustReasons.push("required_phase_degradation");
+      if (certForbiddenLocal.forbidden) trustReasons.push(...certForbiddenLocal.reasons.map(r => `cert_forbidden:${r}`));
+      if (forceDegLocal.force) trustReasons.push(...forceDegLocal.reasons.map(r => `force_degraded:${r}`));
     } catch (e) {
-      console.warn(`[FINALIZATION-GATE][TASK753] Session ${sessionId}: degradation read failed:`, e instanceof Error ? e.message : String(e));
+      console.warn(`[FINALIZATION-GATE][TASK1016] Session ${sessionId}: trust-signal read failed:`, e instanceof Error ? e.message : String(e));
     }
 
-    if (!isStructural && !isRequiredDegradation) {
+    if (!isStructural && !trustDegraded) {
       console.warn(
         `[FINALIZATION-GATE][TASK521] Session ${sessionId}: Delivery gate already passed — ` +
         `suppressing non-structural ${result.finalStatus}/${result.outputStatus} downgrade. ` +
@@ -1028,9 +1055,9 @@ export async function applyFinalizationGate(sessionId: number): Promise<Finaliza
       result.finalStatus = "certified";
       result.outputStatus = "delivered";
       result.failureReason = null;
-    } else if (isRequiredDegradation) {
+    } else if (trustDegraded) {
       console.warn(
-        `[FINALIZATION-GATE][TASK753] Session ${sessionId}: Required-enforcement degradation present — ` +
+        `[FINALIZATION-GATE][TASK1016] Session ${sessionId}: Trust degradation present (${trustReasons.join("; ")}) — ` +
         `preserving ${result.finalStatus}/${result.outputStatus} downgrade despite delivery already occurring. ` +
         `Trust degradation overrides the delivery-gate suppression rule.`
       );

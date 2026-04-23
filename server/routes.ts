@@ -16997,14 +16997,36 @@ Be specific about content differences, not process details. Do not mention inter
           (responsePayload.protocolOutput as string | null) ??
           (responsePayload.standardOutput as string | null) ??
           null;
-        // Translate the report-state release vocabulary into the
-        // PublicationState vocabulary used by the resolver.
-        const _publicOutcomeState =
+        // Task #1016: persisted publicationState column is the canonical
+        // truth. The legacy report-state release vocabulary is consulted
+        // ONLY when the column is null (legacy/unfinalized rows). When the
+        // column disagrees with the legacy derivation, emit a single
+        // contradiction warning and trust the column — the column is the
+        // output of the canonical resolver, the legacy fields are derived
+        // signals that were the original source of the masking bug.
+        const _publicOutcomePersistedState =
+          (session as { publicationState?: string | null }).publicationState ?? null;
+        const _publicOutcomeLegacyState =
           responsePayload.outputStatus === "withheld" ? "withheld"
           : viewReportState?.releaseStatus === "released" ? "certified"
           : viewReportState?.releaseStatus === "advisory_only" ? "advisory"
           : viewReportState?.releaseStatus === "withheld" ? "withheld"
           : null;
+        if (
+          _publicOutcomePersistedState &&
+          _publicOutcomeLegacyState &&
+          _publicOutcomePersistedState !== _publicOutcomeLegacyState
+        ) {
+          console.warn(
+            `[PUBLICATION-STATE-CONTRADICTION] session=${sessionId} persisted='${_publicOutcomePersistedState}' legacy='${_publicOutcomeLegacyState}' — using persisted column.`,
+          );
+        }
+        const _publicOutcomeState =
+          _publicOutcomePersistedState === "certified" ||
+          _publicOutcomePersistedState === "advisory" ||
+          _publicOutcomePersistedState === "withheld"
+            ? _publicOutcomePersistedState
+            : _publicOutcomeLegacyState;
         const _publicOutcome = derivePublicOutcomeForSession({
           session,
           terminalAssessment: _publicOutcomeAssessment,
