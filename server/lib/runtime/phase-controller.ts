@@ -122,7 +122,12 @@ export type FinalPublicAnswerSource =
   | "canonical_synthesized_output"
   | "validated_public_decision_output"
   | "withhold_message"
-  | "cross_phase_referee_held_output";
+  | "cross_phase_referee_held_output"
+  // Task #1006 — gate-fail advisory branch now flows through the same
+  // shared `recoverDecisionUnderUncertainty` helper as the phase-gate path
+  // and labels its source with the canonical `advisory_recovery` tag (the
+  // value already accepted by `FinalAnswerSource` in `final-answer-resolver.ts`).
+  | "advisory_recovery";
 
 const ADES_CONTAMINATION_RE = /ades_ok|ades_blocking_withhold_required|\[ades\]|internal_enforcement_diagnostic|ades_warning_recoverable|ades_contradiction_repairable|ades_contradiction_unresolved/i;
 const ADES_HARD_FAIL_SENTINEL = "Output cannot be delivered — enforcement failure";
@@ -3077,8 +3082,16 @@ Return ONLY the question text, nothing else.`,
       // ── Task #854: stash the referee's blocking rule ids so the gate-fail
       // branch below can compute the publication-state decision with the
       // FULL set of blocker signals (referee + ADES + structural + infra).
+      // Task #1006: emit canonical LONG rule ids (e.g.
+      // R6_CERTIFICATE_PRECONDITION_VIOLATION) sourced from the firings, not
+      // the legacy short ids (R6) on `action.blockingVerdicts`. The gate-fail
+      // R6-only check below and `decidePublicationState`'s R6 predicate
+      // both compare against the long form, so emitting short ids here
+      // silently demotes every R6-only advisory escape to WITHHELD.
       publicationDecisionRefereeBlockers = refereeOutcome.action.kind === "withhold"
-        ? refereeOutcome.action.blockingVerdicts.map(v => v.ruleId)
+        ? refereeOutcome.firings
+            .filter(f => f.severity === "blocking" && f.disposition !== "ignored_by_exception")
+            .map(f => f.ruleId)
         : refereeOutcome.firings.filter(f => f.disposition === "escalated").map(f => f.ruleId);
     }
   } catch (refereeErr) {
@@ -3150,7 +3163,15 @@ Return ONLY the question text, nothing else.`,
       // the referee's R6 was the sole reason.
       const refereeOnlyR6 = publicationDecisionRefereeBlockers.length === 1
         && publicationDecisionRefereeBlockers[0] === "R6_CERTIFICATE_PRECONDITION_VIOLATION";
-      const structuralFailureBeyondR6 = !refereeOnlyR6 && !isInfraFailure;
+      // Task #1006: when the gate's structural failure was the cross-phase
+      // referee hold itself, do NOT report it as a beyond-R6 structural
+      // failure to the publication-state engine. Otherwise the Task #995
+      // advisory escape (which requires `!structuralFailure`) can never fire
+      // for non-R6 cross-phase blockers — every R5/R2/etc. hold would silently
+      // demote to WITHHELD even on decision-shaped prompts.
+      const isCrossPhaseRefereeStructural = !!deliveryGateResult.structuralFailureReason
+        && /CROSS_PHASE_CONTRADICTION_WITHHOLD/.test(deliveryGateResult.structuralFailureReason);
+      const structuralFailureBeyondR6 = !refereeOnlyR6 && !isInfraFailure && !isCrossPhaseRefereeStructural;
       publicationDecision = decidePublicationState({
         refereeBlockingRules: publicationDecisionRefereeBlockers,
         adesBlocked: adesBlockedNow,
@@ -3251,10 +3272,66 @@ Return ONLY the question text, nothing else.`,
     }
     const advisoryDelivered = advisoryEligibleNow && atomicPublicationCommitted;
     let advisoryReleasePayload: string | null = null;
+    // Task #1006 — bring gate-fail advisory branch to phase-gate parity.
+    // When the cross-phase referee withholds with a contradiction the
+    // publication engine has approved for advisory release, we MUST flow
+    // through the same shared `recoverDecisionUnderUncertainty` helper +
+    // canonical ArtifactDocument writer that the phase-gate path uses
+    // (see lines ~613-748). Otherwise the user-visible source label,
+    // decisionRecoveryLog telemetry, and 5-section artifact desync between
+    // the two entry paths — a drift the unit contracts (Task #995/#1001)
+    // explicitly forbid. If the recovery helper fails for any reason we
+    // fall back to the legacy `renderAdvisoryPayload` /
+    // `cross_phase_referee_held_output` rendering so the user still sees
+    // an advisory release rather than a hard withhold.
+    let gateFailAdvisoryArtifact: import("../../../shared/decision-recovery-contract").AdvisoryArtifact | null = null;
+    let gateFailRecoveryLog: import("../../../shared/decision-recovery-contract").DecisionRecoveryLog | null = null;
+    let gateFailAdvisorySource: FinalPublicAnswerSource = "cross_phase_referee_held_output";
+    let gateFailAdvisoryResolverReasons: string[] = ["task854_advisory_release"];
     if (advisoryDelivered) {
-      const { renderAdvisoryPayload } = await import("./publication-state");
-      advisoryReleasePayload = renderAdvisoryPayload(deliverySession!.synthesizedOutput as string);
-      console.log(`[TASK854] Session ${sessionId}: releasing as ADVISORY — reason=${publicationDecision?.reasonCode}, missingFields=${publicationDecision?.missingCertificateFields.join(",")}`);
+      try {
+        const shape = detectDecisionShape(userInput || "");
+        if (shape) {
+          const outcome = recoverDecisionUnderUncertainty({
+            promptText: userInput || "",
+            decisionShape: shape,
+            confidenceBand: "LOW",
+            missingInputs: publicationDecision?.missingCertificateFields ?? [],
+            safetyBlocked: false,
+            structurallyIncoherent: false,
+            subjectMissingBeyondRecovery: false,
+            strictWithholdReasonCode: null,
+          });
+          gateFailRecoveryLog = buildDecisionRecoveryLog({
+            shape,
+            recoveryAttempted: true,
+            outcome,
+            confidenceBand: "LOW",
+            assumptionsCount: outcome.kind === "advisory"
+              ? (outcome.artifact.assumptions?.length ?? 0)
+              : 0,
+          });
+          if (outcome.kind === "advisory") {
+            gateFailAdvisoryArtifact = outcome.artifact;
+            advisoryReleasePayload = renderAdvisoryArtifactAsUserAnswer(outcome.artifact);
+            gateFailAdvisorySource = "advisory_recovery";
+            gateFailAdvisoryResolverReasons = [
+              `advisory_recovery_gate_fail (${shape.kind})`,
+            ];
+          }
+        }
+      } catch (recoveryErr) {
+        if (recoveryErr instanceof DecisionRecoveryValidationError) {
+          console.warn(`[TASK1006] Session ${sessionId}: gate-fail advisory recovery validator failed — ${recoveryErr.message}`);
+        } else {
+          console.warn(`[TASK1006] Session ${sessionId}: gate-fail advisory recovery threw — ${(recoveryErr as Error).message}`);
+        }
+      }
+      if (!advisoryReleasePayload) {
+        const { renderAdvisoryPayload } = await import("./publication-state");
+        advisoryReleasePayload = renderAdvisoryPayload(deliverySession!.synthesizedOutput as string);
+      }
+      console.log(`[TASK854] Session ${sessionId}: releasing as ADVISORY — reason=${publicationDecision?.reasonCode}, source=${gateFailAdvisorySource}, missingFields=${publicationDecision?.missingCertificateFields.join(",")}`);
     }
     // gateFailResolved is built AFTER the atomic decision so the delivered
     // final-public-answer can never be the advisory payload while the
@@ -3262,9 +3339,9 @@ Return ONLY the question text, nothing else.`,
     const gateFailResolved = advisoryReleasePayload
       ? {
           finalPublicAnswer: advisoryReleasePayload,
-          finalPublicAnswerSource: "cross_phase_referee_held_output" satisfies FinalPublicAnswerSource,
+          finalPublicAnswerSource: gateFailAdvisorySource,
           resolverVersion: FINAL_ANSWER_RESOLVER_VERSION,
-          resolverReasons: ["task854_advisory_release"] as string[],
+          resolverReasons: gateFailAdvisoryResolverReasons,
         }
       : crossPhaseHeldOutputMessage
       ? {
@@ -3321,7 +3398,48 @@ Return ONLY the question text, nothing else.`,
         : (publicationDecision?.reasonCode ?? "WITHHELD_OTHER"),
       r6OutcomeReason: publicationDecision?.rationale ?? null,
       synthValidationState: advisoryDelivered ? "field_projection_gap" : (publicationDecision?.synthValidationState ?? "not_evaluated"),
+      // Task #1006: when the gate-fail advisory ran through the shared
+      // recovery helper, mirror the canonical decisionRecoveryLog into the
+      // AI envelope so admin/PDF/public surfaces can read it identically
+      // regardless of which entry path produced the advisory release.
+      ...(gateFailRecoveryLog ? { decisionRecoveryLog: gateFailRecoveryLog } : {}),
     });
+    // Task #1006: persist the canonical 5-section ArtifactDocument from the
+    // recovered AdvisoryArtifact, mirroring phase-gate at lines ~712-743.
+    if (gateFailAdvisoryArtifact) {
+      try {
+        const { buildAdvisoryArtifact } = await import("../artifact-quality/build-artifact");
+        const ctx: import("../artifact-quality/build-artifact").RunContext = {
+          runId: String(sessionId),
+          verifyId: `run-${sessionId}`,
+          routeFamily: "qualitative-advisory",
+          publicationState: "advisory",
+          conclusion: gateFailAdvisoryArtifact.bottomLine,
+          why: gateFailAdvisoryArtifact.confidencePosture,
+          recommendedAction: gateFailAdvisoryArtifact.recommendedAction,
+          alternatives: [],
+          verifyBeforeActing: gateFailAdvisoryArtifact.verifyBeforeActing,
+          confidenceScore: 0.5,
+          missingInputs: publicationDecision?.missingCertificateFields ?? [],
+          supportSignals: gateFailAdvisoryArtifact.decisionDrivers,
+          weaknessSignals: [],
+          unresolvedContradictions: [],
+          assumptions: gateFailAdvisoryArtifact.assumptions,
+          validationChecks: gateFailAdvisoryArtifact.verifyBeforeActing,
+          futureDependent: true,
+        };
+        const built = buildAdvisoryArtifact(ctx, gateFailAdvisoryArtifact);
+        const f = built.artifact.executiveVerdict.falsifiability;
+        await storage.updateSessionArtifactDocument(sessionId, built.artifact, {
+          condition: f?.condition ?? null,
+          timeframe: f?.timeframe ?? null,
+          conclusionId: f?.conclusionId ?? null,
+        });
+      } catch (artErr) {
+        console.error(`[TASK1006] Session ${sessionId}: gate-fail buildAdvisoryArtifact persist failed —`,
+          artErr instanceof Error ? artErr.message : String(artErr));
+      }
+    }
     await writeCanonicalTerminalStatus({
       sessionId,
       reason: advisoryDelivered ? "certification_block" : "infrastructure_failure",
