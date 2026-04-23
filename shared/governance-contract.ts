@@ -42,6 +42,7 @@ import {
 } from "./publication-contract";
 import {
   isCanonicalCombination,
+  CANONICAL_TERMINAL_COMBINATIONS,
   type SessionStatus,
   type FinalStatus,
   type OutputStatus,
@@ -310,26 +311,55 @@ export interface ValidateRunStateOptions {
   strict?: boolean;
 }
 
-/**
- * Projection from the legacy `outputStatus` vocab onto the canonical 3-state
- * publication state. This is the authoritative mapping for delivery-side
- * truth: when outputStatus and internalTerminalState disagree about the
- * public state, the run is structurally inconsistent.
- */
-const OUTPUT_STATUS_TO_PUBLIC: Record<string, PublicPublicationState> = {
-  delivered: "certified",
+// ─── Task #1025 — outputStatus → publicationState set (matrix-derived) ────
+//
+// Historical defect: the previous module exported a single-value table
+//   OUTPUT_STATUS_TO_PUBLIC = { delivered: "certified", … }
+// and a helper `publicationStateFromOutputStatus()` that the validator used
+// to assert "outputStatus implies a single publicationState". That rule
+// directly contradicted the canonical state-machine matrix, which legitimately
+// allows outputStatus='delivered' for both:
+//   (completed,             certified, delivered)  → public=certified
+//   (completed_with_errors, degraded,  delivered)  → public=advisory
+// The latter is the canonical write for ADVISORY_TRUST_DEGRADED — the run
+// produced a body but did not certify. `delivered` is therefore an OUTPUT-
+// AVAILABILITY signal (a body was released to the user), NOT a certification
+// signal. Treating it as the latter rejected legitimate writes (Task #1018).
+//
+// New rule: derive, from the canonical matrix itself, the SET of public
+// states each outputStatus may legitimately co-occur with, then check that
+// the publicationState implied by `internalTerminalState` is in that set.
+// This makes the validator and the matrix share one source of truth — they
+// can no longer drift.
+//
+// `delivered` legitimately admits {certified, advisory}; every other
+// outputStatus admits exactly one public state.
+
+const FINAL_STATUS_TO_PUBLIC: Record<string, PublicPublicationState> = {
   certified: "certified",
   degraded: "advisory",
-  withheld: "withheld",
+  knowledge_gap: "withheld",
   failed: "withheld",
   hardlocked: "withheld",
 };
 
-export function publicationStateFromOutputStatus(
+const OUTPUT_STATUS_TO_ALLOWED_PUBLIC: Record<string, ReadonlySet<PublicPublicationState>> = (() => {
+  const out: Record<string, Set<PublicPublicationState>> = {};
+  for (const combo of CANONICAL_TERMINAL_COMBINATIONS) {
+    const pub = FINAL_STATUS_TO_PUBLIC[combo.finalStatus];
+    if (!pub) continue; // unreachable if the matrix and FINAL_STATUS_TO_PUBLIC stay in sync.
+    for (const os of combo.outputStatuses) {
+      (out[os] ??= new Set()).add(pub);
+    }
+  }
+  return out as Record<string, ReadonlySet<PublicPublicationState>>;
+})();
+
+export function allowedPublicationStatesForOutputStatus(
   outputStatus: string | null | undefined,
-): PublicPublicationState | null {
+): ReadonlySet<PublicPublicationState> | null {
   if (!outputStatus) return null;
-  return OUTPUT_STATUS_TO_PUBLIC[outputStatus] ?? null;
+  return OUTPUT_STATUS_TO_ALLOWED_PUBLIC[outputStatus] ?? null;
 }
 
 export function validateRunStateConsistency(
@@ -365,14 +395,18 @@ export function validateRunStateConsistency(
     );
   }
 
-  // 4. outputStatus → publicationState consistency (delivery-side truth).
-  //    The resolver-forced-withhold class of bugs (e.g. internal=DEGRADED but
-  //    delivery withheld) lives here: it surfaces as outputStatus='withheld'
-  //    while the internal verdict still maps to 'advisory'. Reject it.
-  const outputDerivedPublic = publicationStateFromOutputStatus(t.outputStatus);
-  if (outputDerivedPublic && outputDerivedPublic !== expectedPublic) {
+  // 4. outputStatus → publicationState consistency (matrix-derived).
+  //    `delivered` is an output-availability state, NOT a certification
+  //    state. The set of admissible publicationStates for each outputStatus
+  //    is derived from CANONICAL_TERMINAL_COMBINATIONS, so the validator and
+  //    the canonical matrix cannot drift. This still rejects the
+  //    resolver-forced-withhold bug class: outputStatus='withheld' admits
+  //    only {withheld}, so an internal=DEGRADED (→ advisory) write trips it.
+  const allowedSet = allowedPublicationStatesForOutputStatus(t.outputStatus);
+  if (allowedSet && !allowedSet.has(expectedPublic)) {
+    const allowed = Array.from(allowedSet).join(", ");
     violations.push(
-      `outputStatus='${String(t.outputStatus)}' implies publicationState='${outputDerivedPublic}', but internalTerminalState='${t.internalTerminalState}' maps to '${expectedPublic}'`,
+      `outputStatus='${String(t.outputStatus)}' is only allowed for publicationState in [${allowed}], but internalTerminalState='${t.internalTerminalState}' maps to '${expectedPublic}'`,
     );
   }
 

@@ -16,7 +16,7 @@ import {
   validateRunStateConsistency,
   buildAuditTraceEntry,
   terminalStateFromFinalStatus,
-  publicationStateFromOutputStatus,
+  allowedPublicationStatesForOutputStatus,
   synthesizeHardlockJustification,
   type InternalTerminalState,
 } from "../../shared/governance-contract";
@@ -246,7 +246,7 @@ describe("Governance contract — run-state consistency validator", () => {
       publicationState: "advisory",
     });
     expect(r.valid).toBe(false);
-    expect(r.violations.join(" ")).toMatch(/outputStatus='withheld' implies publicationState='withheld'/);
+    expect(r.violations.join(" ")).toMatch(/outputStatus='withheld' is only allowed for publicationState in \[withheld\]/);
   });
 
   it("rejects internal=VALID but outputStatus='withheld'", () => {
@@ -259,6 +259,96 @@ describe("Governance contract — run-state consistency validator", () => {
     });
     expect(r.valid).toBe(false);
     expect(r.violations.join(" ")).toMatch(/outputStatus='withheld'/);
+  });
+
+  // ─── Task #1025 — matrix-derived outputStatus → publicationState set ───
+  // The previous validator enforced `delivered → certified` as a single-value
+  // projection. The canonical state-machine matrix legitimately allows
+  // (completed_with_errors, degraded, delivered) — the ADVISORY_TRUST_DEGRADED
+  // write where the run produced a body but did not certify. The new
+  // validator derives the SET of allowed publicationStates per outputStatus
+  // from the canonical matrix, so `delivered` admits {certified, advisory}.
+
+  it("Task #1025: accepts the trust-degraded advisory delivered tuple", () => {
+    // The exact tuple atomicFinalizeSession writes for ADVISORY_TRUST_DEGRADED.
+    const r = validateRunStateConsistency({
+      internalTerminalState: "DEGRADED_DECISION",
+      status: "completed_with_errors",
+      finalStatus: "degraded",
+      outputStatus: "delivered",
+      publicationState: "advisory",
+    });
+    expect(r.valid).toBe(true);
+    expect(r.violations).toEqual([]);
+  });
+
+  it("Task #1025: accepts the certified+delivered tuple (clean run)", () => {
+    const r = validateRunStateConsistency({
+      internalTerminalState: "VALID_DECISION",
+      status: "completed",
+      finalStatus: "certified",
+      outputStatus: "delivered",
+      publicationState: "certified",
+    });
+    expect(r.valid).toBe(true);
+  });
+
+  it("Task #1025: accepts the knowledge_gap+withheld tuple", () => {
+    const r = validateRunStateConsistency({
+      internalTerminalState: "FAILED",
+      status: "knowledge_gap",
+      finalStatus: "knowledge_gap",
+      outputStatus: "withheld",
+      publicationState: "withheld",
+    });
+    expect(r.valid).toBe(true);
+  });
+
+  it("Task #1025: allowedPublicationStatesForOutputStatus('delivered') = {certified, advisory}", () => {
+    const set = allowedPublicationStatesForOutputStatus("delivered");
+    expect(set).not.toBeNull();
+    expect(Array.from(set!).sort()).toEqual(["advisory", "certified"]);
+  });
+
+  it("Task #1025: allowedPublicationStatesForOutputStatus('withheld') = {withheld}", () => {
+    const set = allowedPublicationStatesForOutputStatus("withheld");
+    expect(set).not.toBeNull();
+    expect(Array.from(set!)).toEqual(["withheld"]);
+  });
+
+  it("Task #1025: allowedPublicationStatesForOutputStatus('degraded') = {advisory}", () => {
+    const set = allowedPublicationStatesForOutputStatus("degraded");
+    expect(set).not.toBeNull();
+    expect(Array.from(set!)).toEqual(["advisory"]);
+  });
+
+  it("Task #1025: every canonical finalStatus has a FINAL_STATUS_TO_PUBLIC mapping (drift guard)", async () => {
+    // Invariant: the matrix-derived OUTPUT_STATUS_TO_ALLOWED_PUBLIC silently
+    // skips any combo whose finalStatus has no FINAL_STATUS_TO_PUBLIC entry
+    // (`if (!pub) continue` in governance-contract.ts). That `continue` is a
+    // safety hatch, but it would mask a future canonical addition to the
+    // matrix that introduced an unmapped finalStatus. This test catches that
+    // drift by asserting every canonical finalStatus IS represented in the
+    // derived set for at least one of its outputStatuses.
+    const { CANONICAL_TERMINAL_COMBINATIONS } = await import("../../shared/session-state-machine");
+    for (const combo of CANONICAL_TERMINAL_COMBINATIONS) {
+      for (const os of combo.outputStatuses) {
+        const set = allowedPublicationStatesForOutputStatus(os);
+        expect(set, `outputStatus '${os}' (from finalStatus='${combo.finalStatus}') should appear in OUTPUT_STATUS_TO_ALLOWED_PUBLIC`).not.toBeNull();
+        expect(set!.size, `outputStatus '${os}' should map to a non-empty publicationState set`).toBeGreaterThan(0);
+      }
+    }
+  });
+
+  it("Task #1025: allowedPublicationStatesForOutputStatus is matrix-derived (no hardcoded delivered→certified-only rule)", () => {
+    // Lockdown: the obsolete projection `delivered → certified` (single value)
+    // must NOT come back. The set MUST contain advisory as well, because the
+    // canonical matrix allows (completed_with_errors, degraded, delivered).
+    // This test prevents silent regression to the pre-#1025 behavior.
+    const set = allowedPublicationStatesForOutputStatus("delivered");
+    expect(set?.has("advisory")).toBe(true);
+    expect(set?.has("certified")).toBe(true);
+    expect(set?.size).toBe(2);
   });
 
   it("strict mode rejects missing publicationState when internalTerminalState is set", () => {

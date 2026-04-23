@@ -273,25 +273,12 @@ async function main() {
       publicOutcomeDetail = { ...publicOutcomeDetail, error: err instanceof Error ? err.message : String(err) };
     }
 
-    // Gate 3 note: validateRunStateConsistency's OUTPUT_STATUS_TO_PUBLIC
-    // projection treats outputStatus='delivered' as ALWAYS implying public
-    // 'certified'. The canonical state-machine matrix (session-state-machine.ts
-    // L136-139) explicitly allows (completed_with_errors, degraded, delivered)
-    // — i.e., a degraded session that nonetheless delivered a body. The
-    // canonical publication-state resolver upstream writes that exact tuple
-    // for ADVISORY_TRUST_DEGRADED. Our fix preserves what the resolver wrote.
-    // The validator's stricter outputStatus rule is a long-standing contract
-    // tension that is OUTSIDE Task #1018 scope. We surface it as a KNOWN
-    // CONTRACT TENSION (not a fix-blocker), unless the violation is something
-    // other than the documented delivered→certified projection clash.
-    const isOnlyKnownDeliveredCertifiedViolation =
-      !validation.valid &&
-      validation.violations.length === 1 &&
-      validation.violations[0].includes("outputStatus='delivered' implies publicationState='certified'") &&
-      validation.violations[0].includes("internalTerminalState='DEGRADED_DECISION'");
-    const validationPassesForTask1018 = validation.valid || isOnlyKnownDeliveredCertifiedViolation;
-
-    const pass = result.success && tupleMatches && logMatches && validationPassesForTask1018 && publicOutcomePass;
+    // Gate 3: validator must accept every canonical write. As of Task #1025
+    // the validator derives its outputStatus → publicationState set directly
+    // from CANONICAL_TERMINAL_COMBINATIONS, so the trust-degraded advisory
+    // delivered tuple (completed_with_errors, degraded, delivered, advisory)
+    // passes cleanly without any carve-out.
+    const pass = result.success && tupleMatches && logMatches && validation.valid && publicOutcomePass;
     results.push({
       label: c.label,
       sessionId: session.id,
@@ -311,8 +298,7 @@ async function main() {
         gate3_validateRunStateConsistency: {
           valid: validation.valid,
           violations: validation.violations,
-          known_contract_tension: isOnlyKnownDeliveredCertifiedViolation,
-          pass_for_task_1018: validationPassesForTask1018,
+          pass_for_task_1018: validation.valid,
         },
         gate4_public_outcome: { ...((publicOutcomeDetail as object) ?? {}), pass: publicOutcomePass },
         atomicFinalize_success: result.success,
