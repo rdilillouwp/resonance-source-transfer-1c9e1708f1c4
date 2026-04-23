@@ -200,6 +200,14 @@ function provenanceLineFor(causes: AdvisoryCauseCode[]): string | undefined {
  * Single canonical resolver. Pure function. No I/O. No dependencies on
  * server-only modules. Output is the source of truth for every public
  * surface (banner, exports, JSON, PDF, admin preview).
+ *
+ * Task #1016 — kind is derived DIRECTLY and PRIMARILY from the persisted
+ * `publicationState` whenever it is present. Re-derivation from trust
+ * signals (delivery tier, advisory causes) is permitted only as a legacy
+ * fallback when `publicationState` is absent. When persisted state and
+ * re-derived signals disagree, a structured warning is emitted but the
+ * persisted state is rendered as-is — the contradiction surfaces in
+ * observability rather than getting silently rewritten.
  */
 export function resolvePublicOutcome(input: ResolvePublicOutcomeInput): PublicOutcome {
   // ── Step 1 — no substantive answer → withheld_refused ────────────────
@@ -222,12 +230,19 @@ export function resolvePublicOutcome(input: ResolvePublicOutcomeInput): PublicOu
   const publicationState = input.publicationState ?? null;
   const advisoryCauses = deriveAdvisoryCauses(input);
 
-  // ── Step 2 — certified path ──────────────────────────────────────────
-  if (
-    tier === "certified" &&
-    (publicationState === "certified" || publicationState == null) &&
-    advisoryCauses.length === 0
-  ) {
+  // ── Task #1016 primary path — persisted publicationState wins ────────
+  if (publicationState === "certified") {
+    // Persisted state says certified. If trust-derived advisory causes
+    // disagree (e.g., secondaryLayerIncomplete or confidenceSoftened), we
+    // do NOT silently flip the kind — that was the read-layer mask the
+    // migration removes. We emit a structured warning so the contradiction
+    // is observable, then render the persisted state.
+    if (advisoryCauses.length > 0) {
+      // eslint-disable-next-line no-console
+      console.warn(
+        `[public-outcome][TASK1016] persisted publicationState='certified' but trust-derived advisory causes present: [${advisoryCauses.join(", ")}] — rendering persisted certified state`,
+      );
+    }
     return assertNonNegotiableRule(input, {
       kind: "delivered_certified",
       title: PUBLICATION_TRUST_COPY.certified.badge,
@@ -235,8 +250,49 @@ export function resolvePublicOutcome(input: ResolvePublicOutcomeInput): PublicOu
       advisoryCauses: [],
     });
   }
+  if (publicationState === "advisory") {
+    return assertNonNegotiableRule(input, {
+      kind: "delivered_advisory",
+      title: PUBLICATION_TRUST_COPY.advisory.badge,
+      summary: summarizeAdvisory(advisoryCauses),
+      advisoryCauses,
+      provenanceNote: provenanceLineFor(advisoryCauses),
+    });
+  }
+  if (publicationState === "withheld") {
+    // Task #1016 — persisted state is authoritative. If a substantive body
+    // is also present we surface the contradiction via a structured warning
+    // (the canonical write path makes this tuple impossible going forward),
+    // but we render the persisted withheld kind. The pre-#1016 read layer
+    // silently re-rendered as advisory here; that mask is exactly what
+    // this migration removes.
+    if (substantiveAnswerPresent(input)) {
+      // eslint-disable-next-line no-console
+      console.warn(
+        `[public-outcome][TASK1016] persisted publicationState='withheld' but substantive answer body present — rendering persisted withheld state and surfacing contradiction`,
+      );
+    }
+    const reasonKey = input.withholdReason ?? null;
+    const refusalSummary = withholdReasonLine(reasonKey);
+    return {
+      kind: "withheld_refused",
+      title: PUBLICATION_TRUST_COPY.withheld.badge,
+      summary: PUBLICATION_TRUST_COPY.withheld.line,
+      advisoryCauses: [],
+      refusalReasonCode: reasonKey ?? null,
+      refusalSummary,
+    };
+  }
 
-  // ── Step 3 — advisory (substantive answer with caveats) ──────────────
+  // ── Legacy fallback (publicationState == null) — re-derive from tier ─
+  if (tier === "certified" && advisoryCauses.length === 0) {
+    return assertNonNegotiableRule(input, {
+      kind: "delivered_certified",
+      title: PUBLICATION_TRUST_COPY.certified.badge,
+      summary: PUBLICATION_TRUST_COPY.certified.line,
+      advisoryCauses: [],
+    });
+  }
   return assertNonNegotiableRule(input, {
     kind: "delivered_advisory",
     title: PUBLICATION_TRUST_COPY.advisory.badge,

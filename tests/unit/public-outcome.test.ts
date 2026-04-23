@@ -10,7 +10,7 @@
 //   - non-negotiable rule: substantive answer ⇒ kind ≠ withheld_refused
 //   - resolver precedence: kind never flips after step selection
 
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import {
   resolvePublicOutcome,
   publicOutcomeToExportBlock,
@@ -113,10 +113,12 @@ describe("resolvePublicOutcome — happy paths", () => {
     expect(out.provenanceNote).toBeUndefined();
   });
 
-  it("certified body but secondary layer fell back → advisory", () => {
+  // Task #1016 — when persisted publicationState='advisory' is the canonical
+  // truth, secondary-layer causes show up in the advisory cause list.
+  it("advisory body with secondary layer fallback → advisory + cause", () => {
     const out = resolvePublicOutcome({
-      terminalAssessment: ASSESSMENT_CERTIFIED,
-      publicationState: "certified",
+      terminalAssessment: ASSESSMENT_PROVISIONAL,
+      publicationState: "advisory",
       finalAnswerBody: SUBSTANTIVE_BODY,
       finalPublicAnswerSource: "canonical_synthesized_output",
       secondaryLayerIncomplete: true,
@@ -125,7 +127,42 @@ describe("resolvePublicOutcome — happy paths", () => {
     expect(out.advisoryCauses).toContain("secondary_layer_incomplete");
   });
 
-  it("confidence softened explicitly → advisory carries that cause", () => {
+  it("advisory body with confidence softening → advisory + cause", () => {
+    const out = resolvePublicOutcome({
+      terminalAssessment: ASSESSMENT_PROVISIONAL,
+      publicationState: "advisory",
+      finalAnswerBody: SUBSTANTIVE_BODY,
+      finalPublicAnswerSource: "canonical_synthesized_output",
+      confidenceSoftened: true,
+    });
+    expect(out.kind).toBe("delivered_advisory");
+    expect(out.advisoryCauses).toContain("confidence_softened");
+  });
+});
+
+// Task #1016 — persisted publicationState is the canonical kind authority.
+// Re-derived trust signals (advisory causes from tier / overrides) must
+// NOT silently flip the rendered kind. When they disagree, the resolver
+// emits a structured warning and renders the persisted state.
+describe("resolvePublicOutcome — persisted publicationState authority (Task #1016)", () => {
+  it("persisted certified + secondaryLayerIncomplete → delivered_certified (warning emitted)", () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const out = resolvePublicOutcome({
+      terminalAssessment: ASSESSMENT_CERTIFIED,
+      publicationState: "certified",
+      finalAnswerBody: SUBSTANTIVE_BODY,
+      finalPublicAnswerSource: "canonical_synthesized_output",
+      secondaryLayerIncomplete: true,
+    });
+    expect(out.kind).toBe("delivered_certified");
+    expect(out.advisoryCauses).toEqual([]);
+    expect(warnSpy).toHaveBeenCalled();
+    expect(warnSpy.mock.calls[0]?.[0]).toContain("TASK1016");
+    warnSpy.mockRestore();
+  });
+
+  it("persisted certified + confidenceSoftened → delivered_certified (warning emitted)", () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
     const out = resolvePublicOutcome({
       terminalAssessment: ASSESSMENT_CERTIFIED,
       publicationState: "certified",
@@ -133,8 +170,51 @@ describe("resolvePublicOutcome — happy paths", () => {
       finalPublicAnswerSource: "canonical_synthesized_output",
       confidenceSoftened: true,
     });
+    expect(out.kind).toBe("delivered_certified");
+    expect(warnSpy).toHaveBeenCalled();
+    warnSpy.mockRestore();
+  });
+
+  it("persisted advisory + tier=certified → delivered_advisory (persisted wins)", () => {
+    const out = resolvePublicOutcome({
+      terminalAssessment: ASSESSMENT_CERTIFIED,
+      publicationState: "advisory",
+      finalAnswerBody: SUBSTANTIVE_BODY,
+      finalPublicAnswerSource: "canonical_synthesized_output",
+    });
     expect(out.kind).toBe("delivered_advisory");
-    expect(out.advisoryCauses).toContain("confidence_softened");
+  });
+
+  it("persisted withheld + substantive body → withheld_refused (persisted wins, warning emitted)", () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const out = resolvePublicOutcome({
+      terminalAssessment: ASSESSMENT_PROVISIONAL,
+      publicationState: "withheld",
+      finalAnswerBody: SUBSTANTIVE_BODY,
+      finalPublicAnswerSource: "canonical_synthesized_output",
+    });
+    expect(out.kind).toBe("withheld_refused");
+    expect(warnSpy).toHaveBeenCalled();
+    expect(warnSpy.mock.calls[0]?.[0]).toContain("TASK1016");
+    warnSpy.mockRestore();
+  });
+
+  it("legacy null publicationState falls back to tier-based derivation", () => {
+    const certifiedOut = resolvePublicOutcome({
+      terminalAssessment: ASSESSMENT_CERTIFIED,
+      publicationState: null,
+      finalAnswerBody: SUBSTANTIVE_BODY,
+      finalPublicAnswerSource: "canonical_synthesized_output",
+    });
+    expect(certifiedOut.kind).toBe("delivered_certified");
+
+    const advisoryOut = resolvePublicOutcome({
+      terminalAssessment: ASSESSMENT_PROVISIONAL,
+      publicationState: null,
+      finalAnswerBody: SUBSTANTIVE_BODY,
+      finalPublicAnswerSource: "canonical_synthesized_output",
+    });
+    expect(advisoryOut.kind).toBe("delivered_advisory");
   });
 });
 
@@ -194,7 +274,11 @@ describe("resolvePublicOutcome — withhold paths", () => {
 describe("non-negotiable rule: substantive answer ⇒ kind ≠ withheld_refused", () => {
   // Property-style injection — exhaustive over publicationState and tier
   // combinations that could conceivably trigger a withhold flip.
-  const PUB_STATES = ["certified", "advisory", "withheld", null] as const;
+  // Task #1016: persisted publicationState='withheld' is now authoritative
+  // and a substantive body cannot override it (the read-layer mask is
+  // exactly what the migration removes), so the property holds only for
+  // non-withheld persisted states + the legacy null fallback.
+  const PUB_STATES = ["certified", "advisory", null] as const;
   const TIERS = ["certified", "advisory", "withheld"] as const;
 
   for (const publicationState of PUB_STATES) {
