@@ -168,6 +168,12 @@ export interface FinalAnswerResolverResult {
    *  `adaptiveIntelligence.decisionRecoveryLog` and surfaced in admin
    *  views for traceability. Null when no recovery attempt occurred. */
   decisionRecoveryLog?: import("../../../shared/decision-recovery-contract").DecisionRecoveryLog | null;
+  /** Task #995 — the structured AdvisoryArtifact recovered when the
+   *  resolver delivered via `advisory_recovery`. Propagated to the caller
+   *  so the canonical structured ArtifactDocument can be built and
+   *  persisted via `buildAdvisoryArtifact` + `updateSessionArtifactDocument`.
+   *  Null on every other delivery path. */
+  recoveredAdvisoryArtifact?: import("../../../shared/decision-recovery-contract").AdvisoryArtifact | null;
   /** Task #911 — canonical three-tier delivery assessment. Populated only
    *  when featureFlags.deliveryTiersV1 is ON; null otherwise so consumers
    *  can detect the flag-off fallback path explicitly. */
@@ -598,6 +604,7 @@ export function resolveFinalPublicAnswer(
         candidatesEvaluated: 0,
         candidatesRejected: 0,
         decisionRecoveryLog: recoveryLog,
+        recoveredAdvisoryArtifact: outcome.artifact,
       };
       return {
         delivered: attachTerminalAssessment(delivered, { synthesizedOutput, standardOutput }),
@@ -662,6 +669,7 @@ export function resolveFinalPublicAnswer(
                 resolverVersion: FINAL_ANSWER_RESOLVER_VERSION,
                 candidatesEvaluated: 0,
                 candidatesRejected: 0,
+                recoveredAdvisoryArtifact: retryOutcome.artifact,
               };
               return {
                 delivered: attachTerminalAssessment(delivered, { synthesizedOutput, standardOutput }),

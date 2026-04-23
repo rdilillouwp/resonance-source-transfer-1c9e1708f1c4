@@ -588,18 +588,44 @@ export async function finalizeSession(
       // Even when the phase-gate fails, a *safe decision-shaped* prompt must
       // not collapse to PLAIN_LANGUAGE_WITHHOLD_MESSAGE. Attempt the same
       // advisory recovery the resolver performs; only fall through to the
-      // canned withhold when no decision shape is detected (NO_DECISION_OBJECT).
+      // canned withhold when no decision shape is detected (NO_DECISION_OBJECT)
+      // OR a strict-bypass signal is present (SAFETY_BLOCKED /
+      // STRUCTURAL_INCOHERENCE / SUBJECT_MATTER_MISSING_BEYOND_RECOVERY).
       let advisoryRendered: string | null = null;
+      let advisoryArtifactRecovered: import("../../../shared/decision-recovery-contract").AdvisoryArtifact | null = null;
       let advisoryRecoveryReason: string | null = null;
       try {
         const shape = detectDecisionShape(userInput || "");
         if (shape) {
+          // Plumb every strict-bypass signal so safety / structural failures
+          // cannot be silently advisory-routed at the phase gate. The
+          // phase-gate fires before ADES, so we treat the gate's own signal
+          // as authoritative: if the gate already classified this run as
+          // safety- or subject-blocked, the recovery helper will short-
+          // circuit to the matching strict code instead of synthesizing an
+          // advisory.
+          const detail = (phaseGateState.reasonDetail || "").toLowerCase();
+          const safetyBlockedAtGate = /safety|policy[_ -]?block|harm|prohibited/.test(detail);
+          const structurallyIncoherentAtGate = /incoheren|structurally|malformed|unparse/.test(detail);
+          const subjectMissingAtGate = /subject[_ -]?(matter[_ -]?)?missing|out[_ -]?of[_ -]?scope/.test(detail);
           const outcome = recoverDecisionUnderUncertainty({
             promptText: userInput || "",
+            decisionShape: shape,
             confidenceBand: "LOW",
             missingInputs: [],
+            safetyBlocked: safetyBlockedAtGate,
+            structurallyIncoherent: structurallyIncoherentAtGate,
+            subjectMissingBeyondRecovery: subjectMissingAtGate,
+            strictWithholdReasonCode: safetyBlockedAtGate
+              ? "SAFETY_BLOCKED"
+              : structurallyIncoherentAtGate
+                ? "STRUCTURAL_INCOHERENCE"
+                : subjectMissingAtGate
+                  ? "SUBJECT_MATTER_MISSING_BEYOND_RECOVERY"
+                  : null,
           });
           if (outcome.kind === "advisory") {
+            advisoryArtifactRecovered = outcome.artifact;
             advisoryRendered = renderAdvisoryArtifactAsUserAnswer(outcome.artifact);
             advisoryRecoveryReason = `advisory_recovery_phase_gate (${shape.kind})`;
           }
@@ -614,7 +640,7 @@ export async function finalizeSession(
         }
       }
 
-      if (advisoryRendered) {
+      if (advisoryRendered && advisoryArtifactRecovered) {
         await storage.updateSessionAdaptiveIntelligence(sessionId, {
           outputStatus: "delivered",
           terminalClass: null,
@@ -632,6 +658,70 @@ export async function finalizeSession(
           finalPublicAnswerResolverVersion: "v2-phase-gate-advisory",
           finalPublicAnswerResolverReasons: [advisoryRecoveryReason ?? "advisory_recovery_phase_gate"],
         });
+        // Task #995: phase-gate advisory MUST flow through the same
+        // canonical finalization writes as the resolver-side advisory
+        // path. Skipping these leaves publication-state and finalization
+        // tuples desynchronized with the AI columns.
+        try {
+          await storage.updateSessionPublicationState(sessionId, {
+            publicationState: "advisory",
+            publicationReasonCode: "ADVISORY_R6_FIELD_PROJECTION_GAP",
+            r6OutcomeReason: null,
+            synthValidationState: "field_projection_gap",
+            advisoryReason: "ambiguity_routed",
+            withholdReason: null,
+          });
+        } catch (psErr) {
+          console.error(`[TASK995] Session ${sessionId}: phase-gate advisory publication-state write failed —`,
+            psErr instanceof Error ? psErr.message : String(psErr));
+        }
+        try {
+          await storage.updateSessionFinalizationStatus(
+            sessionId,
+            "certified",
+            "advisory",
+            "Advisory delivered via decision-recovery at phase-gate (Task #995)",
+          );
+        } catch (fsErr) {
+          console.error(`[TASK995] Session ${sessionId}: phase-gate advisory finalization-status write failed —`,
+            fsErr instanceof Error ? fsErr.message : String(fsErr));
+        }
+        // Task #995: persist the canonical structured ArtifactDocument
+        // built from the recovered AdvisoryArtifact so admin / PDF /
+        // public surfaces consume the same nine discrete fields. This
+        // is the single canonical advisory artifact path.
+        try {
+          const { buildAdvisoryArtifact } = await import("../artifact-quality/build-artifact");
+          const ctx: import("../artifact-quality/build-artifact").RunContext = {
+            runId: String(sessionId),
+            verifyId: `run-${sessionId}`,
+            routeFamily: "qualitative-advisory",
+            publicationState: "advisory",
+            conclusion: advisoryArtifactRecovered.bottomLine,
+            why: advisoryArtifactRecovered.confidencePosture,
+            recommendedAction: advisoryArtifactRecovered.recommendedAction,
+            alternatives: [],
+            verifyBeforeActing: advisoryArtifactRecovered.verifyBeforeActing,
+            confidenceScore: 0.5,
+            missingInputs: [],
+            supportSignals: advisoryArtifactRecovered.decisionDrivers,
+            weaknessSignals: [],
+            unresolvedContradictions: [],
+            assumptions: advisoryArtifactRecovered.assumptions,
+            validationChecks: advisoryArtifactRecovered.verifyBeforeActing,
+            futureDependent: true,
+          };
+          const built = buildAdvisoryArtifact(ctx, advisoryArtifactRecovered);
+          const f = built.artifact.executiveVerdict.falsifiability;
+          await storage.updateSessionArtifactDocument(sessionId, built.artifact, {
+            condition: f?.condition ?? null,
+            timeframe: f?.timeframe ?? null,
+            conclusionId: f?.conclusionId ?? null,
+          });
+        } catch (artErr) {
+          console.error(`[TASK995] Session ${sessionId}: phase-gate buildAdvisoryArtifact persist failed —`,
+            artErr instanceof Error ? artErr.message : String(artErr));
+        }
         await logSessionEvent(sessionId, "advisory_recovery_at_phase_gate", {
           passedPhaseCount: finalizePassedPhaseCount,
           totalRoutePhases: finalizeTotalRoutePhases,
@@ -3412,6 +3502,44 @@ Return ONLY the question text, nothing else.`,
         publicationReasonCode: "ADVISORY_DECISION_RECOVERY",
         synthValidationState: "passed",
       });
+      // Task #995: persist the canonical structured ArtifactDocument
+      // built from the recovered AdvisoryArtifact, mirroring the
+      // phase-gate path. Single canonical advisory artifact path.
+      try {
+        const advArt = resolvedAnswer.recoveredAdvisoryArtifact;
+        if (advArt) {
+          const { buildAdvisoryArtifact } = await import("../artifact-quality/build-artifact");
+          const ctx: import("../artifact-quality/build-artifact").RunContext = {
+            runId: String(sessionId),
+            verifyId: `run-${sessionId}`,
+            routeFamily: "qualitative-advisory",
+            publicationState: "advisory",
+            conclusion: advArt.bottomLine,
+            why: advArt.confidencePosture,
+            recommendedAction: advArt.recommendedAction,
+            alternatives: [],
+            verifyBeforeActing: advArt.verifyBeforeActing,
+            confidenceScore: 0.5,
+            missingInputs: [],
+            supportSignals: advArt.decisionDrivers,
+            weaknessSignals: [],
+            unresolvedContradictions: [],
+            assumptions: advArt.assumptions,
+            validationChecks: advArt.verifyBeforeActing,
+            futureDependent: true,
+          };
+          const built = buildAdvisoryArtifact(ctx, advArt);
+          const f = built.artifact.executiveVerdict.falsifiability;
+          await storage.updateSessionArtifactDocument(sessionId, built.artifact, {
+            condition: f?.condition ?? null,
+            timeframe: f?.timeframe ?? null,
+            conclusionId: f?.conclusionId ?? null,
+          });
+        }
+      } catch (artErr) {
+        console.error(`[TASK995] Session ${sessionId}: resolver advisory buildAdvisoryArtifact persist failed —`,
+          artErr instanceof Error ? artErr.message : String(artErr));
+      }
     } else {
       await storage.updateSessionPublicationState(sessionId, {
         publicationState: "withheld",
