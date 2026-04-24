@@ -104,12 +104,9 @@ export function resolveCoherenceDecision(
 }
 
 /**
- * exposed for callers (e.g. legacy backfill, telemetry) that
- * still need the publication-state tuple alongside the contradiction signals.
- * Under V2 the canonical writer is `resolveTerminalOutcome`; this helper is
- * for read-only / migration paths only. Returns the raw decision shape from
- * the publication-state engine — callers MUST NOT use it to write terminal
- * truth on V2 sessions.
+ * Read-only helper for legacy callers (backfill, telemetry) that need the
+ * publication-state tuple alongside contradiction signals.
+ * V2: not a writer — `resolveTerminalOutcome` is the canonical writer.
  */
 export function resolveCoherenceWithEngineDecision(
   input: CoherenceResolverInput,

@@ -310,19 +310,17 @@ export function CertificationSeal({
   data,
   testId = "certification-seal",
   isV2Session,
+  suppressLegacyTerminalReads,
 }: {
   data: CertificationSealData;
   testId?: string;
-  // when true, the surrounding surface has detected a V2
-  // session (publicResponseEnvelope.publicResponse exists). The V2
-  // publicResponse renderer at the ancestor surface owns the terminal
-  // verdict UI; the legacy seal MUST NOT read terminal truth from V1
-  // fields (reportState, qualityGatePassed, outputStatus, integrityScore,
-  // trustClass, fallenBackLayers, degradationSummary). Returning null
-  // ensures none of those reads are evaluated for V2 runs.
+  // V2 session → render null (page-root publicResponse owns the verdict UI).
   isV2Session?: boolean;
+  // Also render null while the publicResponse query is in flight, so V2
+  // sessions never expose the legacy seal for a paint.
+  suppressLegacyTerminalReads?: boolean;
 }) {
-  if (isV2Session) return null;
+  if (isV2Session || suppressLegacyTerminalReads) return null;
   const score = data.integrityScore ?? 0;
 
   // Task #992 — canonical Public Outcome is the sole authority when

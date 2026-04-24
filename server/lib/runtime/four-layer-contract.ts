@@ -365,24 +365,9 @@ export async function writeCanonicalTerminalStatus(params: {
     `(infra=${params.inputs.infrastructureFailed}, hardWithheld=${params.inputs.hardWithheld}, ` +
     `certBlocked=${params.inputs.certificationBlocked}, hasDeliverable=${params.inputs.hasDeliverable})`
   );
-  // ─── V2 DISPATCH (Task #1048 / #1058 activation) ─────────────────────
-  // Under TERMINAL_OUTCOME_V2 this helper must NOT silently no-op —
-  // every caller (phase-controller hard-fail / hard-withhold / cert-block
-  // exits, finalizeSession integrity-breach early-return) expects this
-  // function to actually persist the canonical terminal status before
-  // they propagate `hardlocked: true` / `integrityBreached: true` to the
-  // routes-layer loop. A silent no-op leaves a window where the in-memory
-  // outcome is terminal but persisted lifecycle status is still
-  // `in_progress` / `finalizing` — the post-loop applyFinalizationGate
-  // safety-net DOES eventually call persistTerminalOutcome via
-  // persistCanonicalTerminalState, but relying on that for correctness
-  // is brittle (any throw between break and the post-loop dispatch
-  // leaves the session stuck). Instead, dispatch synchronously to the
-  // V2 chokepoint here so the contract holds at every call-site.
-  // This is NOT a new mirror/layer/projector — it routes through the
-  // existing V2 chokepoint persistTerminalOutcome via the existing
-  // dispatcher persistCanonicalTerminalState. params.storage is unused
-  // under V2 (the chokepoint resolves storage internally).
+  // V2 dispatch (Task #1048 / #1058): this helper MUST NOT silently no-op
+  // under V2 — callers expect the lifecycle status persisted synchronously
+  // before they propagate hardlocked/integrityBreached upward.
   const { isTerminalOutcomeV2Enabled } = await import("./terminal-outcome");
   if (isTerminalOutcomeV2Enabled()) {
     const v2Mapping: Record<CanonicalSessionStatus, { finalStatus: string; outputStatus: string }> = {

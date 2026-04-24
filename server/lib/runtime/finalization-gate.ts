@@ -136,11 +136,7 @@ export async function persistCanonicalTerminalState(
     const _preLocked = _preCheckAi.terminalStateLocked === true;
     const _derivedTerm = terminalStateFromFinalStatus(finalStatus, outputStatus);
     if (!_derivedTerm) {
-      // under V2 the chokepoint is the SOLE writer of terminal
-      // truth. The previous behavior — falling through to the legacy
-      // fail-closed branch (lines 343+) which writes a HARDLOCK column —
-      // re-enables the V1 grandfathered path the V2 contract exists to
-      // remove. Throw loudly so the failure is visible to the caller.
+      // V2 fail-loud: refuse to fall through to the legacy HARDLOCK column write.
       throw new Error(
         `[V2-TERMINAL] persistCanonicalTerminalState: cannot derive terminal state from (finalStatus='${finalStatus}', outputStatus='${outputStatus}') for session ${sessionId}; refusing to fall back to legacy HARDLOCK write under V2.`,
       );
@@ -183,9 +179,7 @@ export async function persistCanonicalTerminalState(
       // adapter mirrors the upstream gate's verdict 1:1; the resolver's
       // ladder is consulted only for content shaping (e.g. failure envelope).
       // CONTRACT (Task #1031/#1034): the column writes (publicationReasonCode
-      // and synthValidationState) MUST match `defaultColumnFieldsFor` so
-      // the column↔mirror parity contract and the legacy reasonCode
-      // vocabulary are preserved through the V2 chokepoint.
+      // Defaults must match defaultColumnFieldsFor for column↔mirror parity.
       const legacyDefaults = defaultColumnFieldsFor(v2Pub);
       const v2ValidationFor = (p: typeof v2Pub) =>
         p === "certified" ? "CERTIFIED" :
@@ -243,12 +237,7 @@ export async function persistCanonicalTerminalState(
         publicationState: v2Pub,
       };
     } catch (e) {
-      // under V2 the chokepoint is the SOLE writer of terminal
-      // truth. The previous behavior of swallowing the failure and falling
-      // through to the legacy column-write branches re-enabled the V1
-      // grandfathered path the V2 contract exists to remove. Throw loudly
-      // so the failure is visible to the caller — the watchdog/rescue
-      // surfaces will retry under V2 with the appropriate envelope.
+      // V2 fail-loud: caller (watchdog/rescue) retries with proper envelope.
       console.error(
         `[V2-TERMINAL] Session ${sessionId}: persistTerminalOutcome failed during dispatch — ${(e as Error).message}`,
       );
@@ -1664,13 +1653,7 @@ export async function applyFinalizationGate(sessionId: number): Promise<Finaliza
   }
 
   if (shouldAllowUpgrade && (result.outputStatus === "delivered" || result.outputStatus === "certified") && session?.status === "completed_with_errors") {
-    // under V2 the V2 chokepoint
-    // (persistTerminalTruthAtomic via persistCanonicalTerminalState
-    // above) owns the terminal lifecycle status write atomically with
-    // the terminal-truth columns. Skip this legacy upgrade-write under
-    // V2 to preserve the single-writer invariant; the V2 chokepoint has
-    // already set the appropriate lifecycle status for the resolved
-    // outcome.
+    // V1-only lifecycle upgrade; V2 owns status via the chokepoint above.
     if (!legacyTerminalWriteShouldBypass()) {
       // terminal-write-allow: V1 lifecycle status write; V2 owns status via persistCanonicalTerminalState
       await storage.updateSessionStatus(sessionId, "completed", session.currentPhaseIndex ?? 0);

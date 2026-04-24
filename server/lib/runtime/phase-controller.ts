@@ -110,10 +110,6 @@ import {
   writeCanonicalTerminalStatus,
   type LayerPresence,
 } from "./four-layer-contract";
-// Task #1049: V2 activation — legacy terminal writers must bypass when
-// TERMINAL_OUTCOME_V2 is ON. The V2 chokepoint (persistTerminalOutcome)
-// owns every terminal-truth write atomically; legacy writes here would
-// race the V2 mirror. When the flag is OFF, all legacy paths run as before.
 import { legacyTerminalWriteShouldBypass } from "./terminal-outcome/feature-flag";
 import { buildProblemModel, formatProblemModelForContext, type ProblemModel } from "./cognitive-model-builder";
 import { generateHypotheses, formatHypothesesForContext, type HypothesisGenerationResult } from "./hypothesis-generator";
@@ -737,11 +733,7 @@ export async function finalizeSession(
       }
 
       if (advisoryRendered && advisoryArtifactRecovered) {
-        // Task #1049: under V2 the chokepoint owns the terminal-truth mirror
-        // (deliveryState, finalPublicAnswer*, publicResponse). Strip them
-        // from the legacy adaptiveIntelligence write so V2 cannot race a
-        // partial duplicate. Lifecycle / audit fields (outputStatus,
-        // terminalClass, phase counts, decisionRecoveryLog) still flow.
+        // V2 owns deliveryState/finalPublicAnswer*/publicResponse; lifecycle fields still flow.
         const v2OwnsTerminalAI = legacyTerminalWriteShouldBypass();
         await storage.updateSessionAdaptiveIntelligence(sessionId, {
           outputStatus: "delivered",
@@ -767,9 +759,6 @@ export async function finalizeSession(
         // canonical finalization writes as the resolver-side advisory
         // path. Skipping these leaves publication-state and finalization
         // tuples desynchronized with the AI columns.
-        // Task #1049: under TERMINAL_OUTCOME_V2 the V2 chokepoint owns the
-        // publication-state and finalization writes atomically — bypass the
-        // legacy two-write pair so the AI envelope mirror cannot race.
         if (!legacyTerminalWriteShouldBypass()) {
           try {
             // terminal-write-allow: V2-gated by !legacyTerminalWriteShouldBypass()
@@ -857,8 +846,7 @@ export async function finalizeSession(
         phaseGateState.reasonCode,
         !!detectDecisionShape(userInput || ""),
       );
-      // Task #1049: terminal-truth fields owned by the V2 chokepoint when
-      // the flag is on; lifecycle / audit fields still flow.
+      // V2 owns terminal-truth fields; lifecycle/audit fields still flow.
       const v2OwnsPhaseGateAI = legacyTerminalWriteShouldBypass();
       await storage.updateSessionAdaptiveIntelligence(sessionId, {
         outputStatus: "withheld",
@@ -2866,13 +2854,7 @@ Return ONLY the question text, nothing else.`,
         // credit refunds and "Execution Interrupted" UI. A deliberate ADES enforcement withhold
         // is not a failure — it is an intentional gate. Credits must not be refunded on a
         // deliberate withhold, and the UI must show the withheld panel, not an error state.
-        // under V2 the canonical chokepoint
-        // (persistCanonicalTerminalState dispatching to persistTerminalOutcome)
-        // owns the (status, finalStatus, outputStatus) tuple write. Calling
-        // updateSessionFinalizationStatus directly here would re-enable the
-        // V1 grandfathered legacy writer the V2 contract exists to remove.
-        // The downstream finalization-gate path (invoked after the ADES
-        // build-withhold artifact is bound) will call the V2 chokepoint.
+        // V1-only mirror; the downstream V2 finalization-gate dispatch persists this.
         if (!legacyTerminalWriteShouldBypass()) {
           // terminal-write-allow: V2-gated by !legacyTerminalWriteShouldBypass()
           await storage.updateSessionFinalizationStatus(sessionId, "knowledge_gap", "withheld", hardFailReason);
@@ -3368,9 +3350,7 @@ Return ONLY the question text, nothing else.`,
             r6OutcomeReasonField = cd.r6OutcomeReason;
           }
         } catch { /* resolver path failure — fall back to legacy fields */ }
-        // Task #1049: under V2 the canonical chokepoint owns the column
-        // write. Mark the receipt synthesized so the AI-envelope mirror
-        // below is also bypassed — V2 will write the mirror atomically.
+        // V2: skip the legacy column write; chokepoint will mirror atomically.
         if (legacyTerminalWriteShouldBypass()) {
           publicationColumnReceipt = null;
           atomicPublicationCommitted = false;
@@ -3503,8 +3483,7 @@ Return ONLY the question text, nothing else.`,
           weaknessSignals: [],
           assumptions: [],
         });
-    // Task #1049: under V2 the chokepoint owns deliveryState +
-    // finalPublicAnswer* + the publication-state mirror. Strip them.
+    // V2 owns deliveryState + finalPublicAnswer* + publication mirror.
     const v2OwnsGateFailAI = legacyTerminalWriteShouldBypass();
     await storage.updateSessionAdaptiveIntelligence(sessionId, {
       ...(v2OwnsGateFailAI ? {} : {
@@ -3522,15 +3501,8 @@ Return ONLY the question text, nothing else.`,
       }),
       deliveryGateFailureReason: deliveryGateResult.structuralFailureReason,
       deliveryGateCheckedAt: Date.now(),
-      // Task #854 / Task #1031: mirror publication-state fields into the
-      // AI envelope ONLY when the canonical column write succeeded. The
-      // mirror is sourced exclusively from the column-write receipt so
-      // the AI envelope can never disagree with sessions.publication_state.
-      // When `atomicPublicationCommitted` is false, the column was not
-      // updated by this branch — we must not write a mirror that would
-      // diverge from whatever the column currently holds.
-      // Task #1049: under V2 the column receipt is intentionally null
-      // (V2 owns the column write) — the mirror is therefore also skipped.
+      // Mirror publication-state into AI envelope only on a successful column
+      // write (Tasks #854, #1031); skipped under V2 where the chokepoint mirrors.
       ...(publicationColumnReceipt && !v2OwnsGateFailAI
         ? {
             publicationState: publicationColumnReceipt.publicationState,
@@ -3761,11 +3733,7 @@ Return ONLY the question text, nothing else.`,
   // and persistence writes below treat it as `advisory` (not `certified`,
   // not `withheld`) and persist the per-run trace into adaptiveIntelligence.
   const advisoryRecoveryDelivered = resolvedAnswer.finalPublicAnswerSource === "advisory_recovery";
-  // Task #1049: under V2 the chokepoint owns the canonical delivery mirror
-  // (deliveryState, deliveredAt, finalPublicAnswer*, deliveredPayloadSnapshot).
-  // Strip from the legacy AI write so the V2 mirror cannot be raced by a
-  // partial duplicate. Diagnostic / audit fields (deliveryGate*, decision
-  // recovery log) still flow.
+  // V2 owns the canonical delivery mirror; diagnostic/audit fields still flow.
   const v2OwnsDeliveryAI = legacyTerminalWriteShouldBypass();
   await storage.updateSessionAdaptiveIntelligence(sessionId, {
     ...(v2OwnsDeliveryAI ? {} : {
@@ -3854,8 +3822,7 @@ Return ONLY the question text, nothing else.`,
   // force a withhold tuple + stamp the publication-state column to
   // `withheld` so the read layer never inherits stale `certified`.
   if (!canonicalDecision) {
-    // Task #1049: under V2 the chokepoint persists fail-closed terminal
-    // truth atomically — bypass the legacy two-write pair entirely.
+    // V1-only fail-closed pair; V2 dispatches via the chokepoint.
     if (!legacyTerminalWriteShouldBypass()) {
       // terminal-write-allow: V2-gated by !legacyTerminalWriteShouldBypass()
       await storage.updateSessionFinalizationStatus(
@@ -3904,12 +3871,7 @@ Return ONLY the question text, nothing else.`,
       return null;
     })();
     if (decision.state !== "certified" || outputStatus !== "delivered") {
-      // under V2 the canonical chokepoint (persistTerminalOutcome)
-      // owns the (finalStatus, outputStatus) tuple write. Calling
-      // updateSessionFinalizationStatus directly here would re-enable the V1
-      // grandfathered legacy writer the V2 contract exists to remove. The
-      // downstream finalization-gate path (Task #1049) routes through the V2
-      // chokepoint when TERMINAL_OUTCOME_V2 is on.
+      // V1-only finalization tuple; V2 routes via the chokepoint.
       if (!legacyTerminalWriteShouldBypass()) {
         // terminal-write-allow: V2-gated by !legacyTerminalWriteShouldBypass()
         await storage.updateSessionFinalizationStatus(
@@ -3931,13 +3893,8 @@ Return ONLY the question text, nothing else.`,
     if (canonicalDecision) {
       const { decision, advisoryReason, withholdReason, trustSignals } =
         canonicalDecision;
-      // Task #1049: under V2 the chokepoint owns the column + mirror writes
-      // atomically. Skip the legacy two-write pair entirely so the V2 mirror
-      // cannot race a partial legacy write.
+      // V1-only column+mirror pair (Task #1031: receipt-sourced); V2 dispatches via the chokepoint.
       if (!legacyTerminalWriteShouldBypass()) {
-        // Task #1031: column-then-mirror, mirror sourced from the receipt
-        // returned by the column write so the AI envelope can never carry
-        // a publicationState the column did not accept.
         // terminal-write-allow: V2-gated by !legacyTerminalWriteShouldBypass()
         const certifiedPathReceipt = await storage.updateSessionPublicationState(sessionId, {
           publicationState: decision.state,
@@ -4563,8 +4520,7 @@ Return ONLY the question text, nothing else.`,
                 completionTruthAudit: certTruth.audit,
               });
               // Upgrade deliveryState to complete_with_warnings but do NOT fail the session.
-              // Task #1049: under V2 the chokepoint owns the deliveryState column;
-              // strip it from the legacy AI write so it never overwrites the V2 mirror.
+              // V2 owns deliveryState; strip from legacy AI write.
               if (legacyTerminalWriteShouldBypass()) {
                 await storage.updateSessionAdaptiveIntelligence(sessionId, {
                   postDeliveryWarnings: certTruth.failures,
@@ -4636,9 +4592,7 @@ Return ONLY the question text, nothing else.`,
       const finalPostAI = (finalPostSession?.adaptiveIntelligence as Record<string, unknown>) || {};
       const currentDeliveryState = finalPostAI.deliveryState as DeliveryState | undefined;
       if (currentDeliveryState === "post_processing" || currentDeliveryState === "delivered") {
-        // Task #1049: under V2 the chokepoint owns deliveryState — strip it
-        // here so post-processing only writes its own audit timestamp and
-        // the V2 mirror remains the single source of delivery truth.
+        // V2 owns deliveryState; only the post-processing audit timestamp flows.
         if (legacyTerminalWriteShouldBypass()) {
           await storage.updateSessionAdaptiveIntelligence(sessionId, {
             postProcessingCompletedAt: Date.now(),
@@ -8107,17 +8061,8 @@ async function advanceSessionInner(
       : isHardlocked ? "hardlocked"
         : "in_progress";
 
-    // under V2 the V2 chokepoint
-    // (persistTerminalTruthAtomic) owns the lifecycle `status` write for
-    // terminal outcomes — including "hardlocked" — atomically with the
-    // terminal-truth columns. The downstream finalization-gate dispatch
-    // path triggered by hardlock detection routes through
-    // persistTerminalOutcome under V2, which writes status="hardlocked"
-    // through persistTerminalTruthAtomic. Skip the direct lifecycle
-    // status write here for the hardlocked branch to preserve the V2
-    // single-writer invariant. Non-terminal lifecycle transitions
-    // (knowledge_gap, in_progress) still write directly — they are
-    // outside the V2 chokepoint's contract.
+    // V2 owns the hardlocked status write atomically; defer here under V2.
+    // Non-terminal lifecycle transitions still write directly.
     if (isHardlocked && legacyTerminalWriteShouldBypass()) {
       // V2 active: defer hardlocked status write to the V2 chokepoint.
     } else {
@@ -8126,12 +8071,7 @@ async function advanceSessionInner(
     }
 
     if (isHardlocked) {
-      // under V2 the canonical chokepoint (persistTerminalOutcome)
-      // owns the (finalStatus, outputStatus) terminal-tuple write. The
-      // downstream finalization-gate path resolves and persists the hardlock
-      // terminal outcome through the V2 chokepoint when TERMINAL_OUTCOME_V2
-      // is on. Calling updateSessionFinalizationStatus directly here would
-      // re-enable the V1 grandfathered legacy column writer.
+      // V1-only hardlock tuple; V2 routes via the chokepoint.
       if (!legacyTerminalWriteShouldBypass()) {
         // terminal-write-allow: V2-gated by !legacyTerminalWriteShouldBypass()
         await storage.updateSessionFinalizationStatus(

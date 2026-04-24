@@ -3010,7 +3010,7 @@ export async function registerRoutes(
           // Conditional write: only mark failed if still in a live state.
           // Restore failure metadata (outputStatus, finalStatus, failureReason) that
           // markSessionFailedWithRetry would have written, so session records are complete.
-          // terminal-write-allow: V1-only orphan-cleanup; V2 startup path returns above
+          // terminal-write-allow-block-start: V1-only orphan-cleanup; V2 startup path returns above
           const transitioned = await db.update(sessions)
             .set({
               status: "failed",
@@ -3021,6 +3021,7 @@ export async function registerRoutes(
             })
             .where(and(eq(sessions.id, orphan.id), sql`status IN ('in_progress', 'running')`))
             .returning({ id: sessions.id });
+          // terminal-write-allow-block-end
           if (transitioned.length === 0) {
             console.log(`[startup] Session ${orphan.id}: Already processed by prior sweep (fail skipped)`);
             sessionsAlreadyProcessed++;

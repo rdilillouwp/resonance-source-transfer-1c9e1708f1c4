@@ -20,14 +20,11 @@ interface AttestationSummaryProps {
   certificationStatusLabel?: string | null;
   certificationStatusDetail?: string | null;
   certificationPendingChecks?: string[] | null;
-  // when true, the rendering session is V2-governed (i.e.
-  // `publicResponseEnvelope.publicResponse` exists). Under V2 the
-  // attestation surface MUST NOT read terminal truth from the legacy
-  // V1 fields above (reportState, certificationTier, qualityGatePassed,
-  // integrityScore, status). The V2 publicResponse renderer at the
-  // ancestor surface owns the terminal verdict UI; this component
-  // returns null so the legacy reads are never evaluated for V2 runs.
+  // V2 session → render null (page-root publicResponse owns the verdict UI).
   isV2Session?: boolean;
+  // True while the publicResponse query is in flight; renders null too so
+  // V2 sessions never expose the legacy attestation surface for a paint.
+  suppressLegacyTerminalReads?: boolean;
 }
 
 export function AttestationSummary({
@@ -48,13 +45,9 @@ export function AttestationSummary({
   certificationStatusDetail,
   certificationPendingChecks,
   isV2Session,
+  suppressLegacyTerminalReads,
 }: AttestationSummaryProps) {
-  // V2 short-circuit — refuse to render any V1-truth content
-  // when the surrounding surface has detected a V2 session. Legacy reads
-  // (reportState/certificationTier/qualityGatePassed/integrityScore) MUST
-  // NOT be evaluated under V2; the V2 publicResponse renderer owns the
-  // terminal verdict UI elsewhere on the page.
-  if (isV2Session) return null;
+  if (isV2Session || suppressLegacyTerminalReads) return null;
   const isComplete = status === "completed";
   const isHardlocked = status === "hardlocked" || status === "hardlocked_reviewable";
 

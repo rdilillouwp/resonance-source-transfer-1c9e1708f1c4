@@ -185,23 +185,21 @@ function readLines(filePath: string): string[] {
   }
 }
 
-// True if `lineNumber` (1-indexed) or any of the up-to-3 lines immediately
-// preceding it contains an explicit `terminal-write-allow:` marker. This is
-// the surgical-removal escape hatch for documented runtime exceptions.
-function hasAllowMarker(filePath: string, lineNumber: number): boolean {
+// True if `lineNumber` (1-indexed) or the single line immediately preceding
+// it contains an explicit `terminal-write-allow:` marker. The narrow
+// two-line window is intentional: a marker on call line N must not bleed
+// into a sibling call's payload at N+2 / N+3 (the over-broad lookback
+// previously violated the marker-scope invariant — Task #1058 rev9).
+export function hasAllowMarker(filePath: string, lineNumber: number): boolean {
   const lines = readLines(filePath);
   if (!lines.length) return false;
-  // Honor a marker on the matching line itself OR on the up-to-3 lines
-  // immediately preceding it. The doc-comment above this contract
-  // promises both shapes, so include the matching line in the scan.
-  const start = Math.max(0, lineNumber - 4);
-  const end = Math.min(lines.length, lineNumber);
-  for (let i = start; i <= end - 1; i++) {
-    if (ALLOW_MARKER_RE.test(lines[i])) return true;
-  }
-  // Same-line check (1-indexed lineNumber → 0-indexed slot).
+  // Same-line (1-indexed lineNumber → 0-indexed slot).
   if (lineNumber - 1 >= 0 && lineNumber - 1 < lines.length) {
     if (ALLOW_MARKER_RE.test(lines[lineNumber - 1])) return true;
+  }
+  // Immediately preceding line.
+  if (lineNumber - 2 >= 0 && lineNumber - 2 < lines.length) {
+    if (ALLOW_MARKER_RE.test(lines[lineNumber - 2])) return true;
   }
   return false;
 }
@@ -379,7 +377,7 @@ function rgPattern(pattern: string): WriterHit[] {
 // snapshot constructor, a resolver return value, a function-arg shape
 // such as `decisionState`, etc.) and is by construction not a
 // terminal-column write.
-function computePayloadRanges(
+export function computePayloadRanges(
   file: string,
   callLines: number[],
   // Optional literal substring (e.g. ".set(") that identifies which `(` on
@@ -567,6 +565,9 @@ function main(): number {
   return 2;
 }
 
-if (existsSync(resolve(ROOT, "package.json"))) {
+const invokedDirectly =
+  typeof process.argv[1] === "string" &&
+  process.argv[1].endsWith("check-terminal-writer-uniqueness.ts");
+if (invokedDirectly && existsSync(resolve(ROOT, "package.json"))) {
   process.exit(main());
 }

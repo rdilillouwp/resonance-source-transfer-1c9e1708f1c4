@@ -215,11 +215,13 @@ interface InviteCodeInfo { id: number; code: string; label: string | null; useCo
 export default function SessionRunner() {
   const { id } = useParams<{ id: string }>();
   const sessionId = parseInt(id || "0");
-  // V2-session detection. The legacy CertificationSeal/result
-  // surfaces gate their terminal-truth reads behind this flag so V2
-  // sessions never render V1-derived verdicts.
-  const { data: publicResponseEnvelope } = usePublicResponse(isNaN(sessionId) || sessionId === 0 ? null : sessionId);
+  // V2-session detection — gates legacy attestation/seal reads.
+  const { data: publicResponseEnvelope, isLoading: isPublicResponseLoading } =
+    usePublicResponse(isNaN(sessionId) || sessionId === 0 ? null : sessionId);
   const isV2Session = Boolean(publicResponseEnvelope?.publicResponse);
+  // Suppress legacy terminal reads while the envelope query is in flight
+  // (avoids brief V1 surface flash for V2 sessions on first render).
+  const suppressLegacyTerminalReads = isV2Session || isPublicResponseLoading;
 
   useEffect(() => {
     if (sessionId > 0) {
@@ -1107,6 +1109,7 @@ export default function SessionRunner() {
                     }}
                     testId="admin-certification-seal"
                     isV2Session={isV2Session}
+                    suppressLegacyTerminalReads={suppressLegacyTerminalReads}
                   />
                 );
               })()}

@@ -301,6 +301,49 @@ validator-rejection passes in S10):
   and session-view.tsx (1709-1721, 2835, 2860). All gating semantics
   preserved; only redundant rationale removed.
 
+- **rev8 follow-up — uniform first-render gating across all V2 surfaces**:
+  reviewer noted that `home.tsx` (1587-1588, 2273) and `session-runner.tsx`
+  (221-222, 1109) still gated only on `Boolean(envelope.publicResponse)`
+  without loading suppression — only `session-view.tsx` had the rev7 fix.
+  Applied the same `isPublicResponseLoading` + `suppressLegacyTerminalReads`
+  pattern to both: extended `AttestationSummary` and `CertificationSeal`
+  to accept `suppressLegacyTerminalReads?: boolean` (renders null when
+  set), and threaded the flag through both call sites. V2 sessions now
+  never expose the legacy attestation/seal surface for a paint anywhere
+  in the client.
+
+- **rev8 follow-up — marker-scope invariant proof + over-broad-lookback fix**:
+  reviewer requested proof that the per-`.set(` marker mechanism cannot
+  suppress hits beyond its immediate bracket-balanced payload. The
+  evaluator's deeper inspection surfaced a real bug: `hasAllowMarker`
+  previously honored markers up to **3 lines** preceding a target line,
+  which let a marker on call line N suppress column hits at N+2 / N+3
+  in unrelated payloads. Tightened `hasAllowMarker` to honor only the
+  same line and the **single immediately-preceding** line (the standard
+  "above-or-beside" convention). One real site surfaced (orphan-cleanup
+  `.set({...})` at `server/routes.ts:3017` whose marker was 4-5 lines
+  above its column hits) and was converted to a proper
+  `terminal-write-allow-block-start/end` block marker.
+  Exposed both `computePayloadRanges` and `hasAllowMarker` for testing
+  (entry-point guard added so `main()` only runs on direct invocation)
+  and added eight invariant tests in
+  `tests/unit/terminal-writer-marker-scope.test.ts` covering: payload
+  bounded to its own bracket scope, scanner advances past
+  `db.update(...)` when `.set(` marker is provided, default first-`(`
+  behavior without marker, two adjacent `.set(` calls produce disjoint
+  windows, multi-line payload terminates at the matching `)`,
+  comments/strings inside the payload do not break bracket counting,
+  `hasAllowMarker` honors only same-line + 1-preceding window, and an
+  end-to-end composition (`computePayloadRanges` + `hasAllowMarker`)
+  proving a marker placed >1 line away from a `.set(` cannot suppress
+  hits in that payload.
+
+- **rev8 follow-up — narrative-comment second sweep**: reviewer flagged
+  remaining multi-line "under V2 the chokepoint is the SOLE writer…"
+  narratives in `finalization-rescue.ts` (87-93), `hardlock-manager.ts`
+  (33-40), and `coherence-resolver.ts` (108-113). Trimmed all three to
+  single-line high-signal comments preserving gating semantics.
+
 
 ## Step-by-step Outcome
 

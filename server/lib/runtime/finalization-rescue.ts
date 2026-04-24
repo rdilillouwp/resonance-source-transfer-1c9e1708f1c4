@@ -85,12 +85,7 @@ export async function runFinalizationRescueTick(
     }
 
     try {
-      // under V2 the canonical chokepoint
-      // (persistTerminalOutcome) is the sole writer of terminal truth.
-      // atomicFinalizeSession is a V1 grandfathered legacy column writer
-      // and MUST NOT run under V2 — it would re-enable the parallel-truth
-      // path the V2 contract exists to remove. Resolve a TerminalOutcome
-      // from the session's existing inputs and persist via the V2 writer.
+      // V2: route through persistTerminalOutcome (sole writer); never call atomicFinalizeSession.
       if (isTerminalOutcomeV2Enabled()) {
         const userInput =
           ((s as Record<string, unknown>).userInput as string | undefined) ?? "";

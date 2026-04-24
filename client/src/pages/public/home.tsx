@@ -1581,11 +1581,13 @@ export default function PublicHome() {
   const isRunActive = runState === "running" || runState === "completed" || runState === "completed_with_errors" || runState === "hardlocked" || runState === "hardlocked_reviewable" || runState === "knowledge_gap" || runState === "failed" || runState === "awaiting_clarification";
   const isFinished  = runState === "completed" || runState === "completed_with_errors" || runState === "hardlocked" || runState === "hardlocked_reviewable" || runState === "knowledge_gap";
 
-  // V2-session detection. The legacy attestation/result
-  // surfaces gate their terminal-truth reads behind this flag so V2
-  // sessions never render V1-derived verdicts.
-  const { data: publicResponseEnvelope } = usePublicResponse(sessionId ?? null);
+  // V2-session detection — gates legacy attestation reads.
+  const { data: publicResponseEnvelope, isLoading: isPublicResponseLoading } =
+    usePublicResponse(sessionId ?? null);
   const isV2Session = Boolean(publicResponseEnvelope?.publicResponse);
+  // Suppress legacy terminal reads while the envelope query is in flight
+  // (avoids brief V1 attestation flash for V2 sessions on first render).
+  const suppressLegacyTerminalReads = isV2Session || isPublicResponseLoading;
 
   useEffect(() => {
     if (runState === "running") {
@@ -2271,6 +2273,7 @@ export default function PublicHome() {
                             reportState={status.reportState}
                             reportSummary={status.reportSummary}
                             isV2Session={isV2Session}
+                            suppressLegacyTerminalReads={suppressLegacyTerminalReads}
                             certificationDepth={status.certificationDepth}
                             certificationStatusLabel={status.certificationStatusLabel}
                             certificationStatusDetail={status.certificationStatusDetail}
