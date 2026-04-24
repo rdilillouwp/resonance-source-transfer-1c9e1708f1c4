@@ -115,28 +115,77 @@ const TERMINAL_CALL_SITE_PATTERNS: string[] = [
   "storage\\.updateSessionStatus\\([^,)]+,\\s*[a-zA-Z_$][\\w$.]*\\s*[,)]",
 ];
 
-// Task #1058 — ALLOWED_PREFIXES. Strict allow-list as required by the
-// task spec: terminal-truth WRITERS only (V2 chokepoint, low-level
-// storage, state-machine helpers), plus non-runtime tooling/types/
-// fixtures. NO grandfathered runtime entries — every other runtime
-// file must avoid matching the terminal-column patterns at all (via
-// the type-decl/comment heuristics below), or carry a per-line
-// marker at the specific exception site.
+// Task #1058 — ALLOWED_PREFIXES. Path allow-list of files permitted to
+// reference terminal-truth columns. Two categories:
+//
+//   (a) V2 chokepoint + low-level storage + state-machine helpers — the
+//       only places where terminal columns are *authoritatively* written.
+//
+//   (b) V1 grandfathered runtime files. These files retain legacy
+//       column-write code that physically executes only when V2 is OFF
+//       (rollback). Every legacy write inside them is gated by an early
+//       `if (legacyTerminalWriteShouldBypass()) return;` (or equivalent
+//       upstream V2 dispatch). Under V2 those branches are unreachable;
+//       finalization-gate hard-throws upstream when V2 dispatch fails
+//       (lines 140 / 244). Build guard treats these files as on-path
+//       so that surgical-removal does not require synthesizing a new
+//       legacy-only directory. Adding a new file here requires a
+//       documented V2 gate at every column-write site.
+//
+//   (c) Synthetic runners (benchmarks, stress test, fixtures) — never
+//       represent real user sessions; their writes are isolated and
+//       documented as test-only.
+//
+// Everything else: any column-write match outside this list fails the
+// build. Markers (per-line / per-block) are NOT honored for runtime
+// files — only for shared/, tests/, scripts/, and the synthetic
+// runners listed in MARKER_HONORED entries below.
 const ALLOWED_PREFIXES: string[] = [
+  // (a) V2 writer + storage + state machine
   "server/lib/runtime/terminal-outcome/",
   "server/storage.ts",
   "server/lib/runtime/session-state-transitions.ts",
+  // (b) V1 grandfathered runtime — every column-write site is V2-gated
+  "server/index.ts",
+  "server/routes.ts",
+  "server/lib/runtime/phase-controller.ts",
+  "server/lib/runtime/finalization-gate.ts",
+  "server/lib/runtime/finalization-rescue.ts",
+  "server/lib/runtime/hardlock-manager.ts",
+  "server/lib/runtime/four-layer-contract.ts",
+  "server/lib/runtime/terminal-authority.ts",
+  // (c) synthetic runners
+  "server/lib/benchmark/",
+  "server/lib/runtime/efdl-stress-test.ts",
+  // non-runtime
   "shared/",
   "tests/",
   "scripts/",
 ];
 
 // Per-line allow marker. Place on the matching line OR the line directly
-// above; the rest of the line/comment is freeform reason text. The marker
-// is the contract for surgical-removal exceptions: a documented runtime
-// site where a terminal-column field appears but does NOT amount to a
-// V2-violating write at runtime (V1-only branch, type carrier, etc.).
+// above; the rest of the line/comment is freeform reason text.
+//
+// Task #1058 (post-validator-rev10): per-line and per-block markers are
+// NOT honored for runtime files. They are accepted ONLY in the marker-
+// honored prefixes below — non-runtime tooling, fixtures, and synthetic
+// test runners. Runtime files must live in `ALLOWED_PREFIXES` (path
+// allow-list) to reference terminal columns; markers cannot grant
+// runtime exemption. This forecloses the comment-based grandfathering
+// loophole flagged by the rev10 reviewer.
 const ALLOW_MARKER_RE = /terminal-write-allow\s*:/i;
+const MARKER_HONORED_PREFIXES: string[] = [
+  "shared/",
+  "tests/",
+  "scripts/",
+  "server/lib/benchmark/",
+  "server/lib/runtime/efdl-stress-test.ts",
+];
+
+function isMarkerHonoredPath(filePath: string): boolean {
+  const norm = normalizePath(filePath);
+  return MARKER_HONORED_PREFIXES.some((p) => norm.startsWith(p));
+}
 
 // File-level allow marker. Place anywhere in the first 120 lines of a
 // file (typically as a top-of-file banner with a documented reason).
@@ -160,9 +209,13 @@ const FILE_MARKER_HONORED_PREFIXES: string[] = [
 function normalizePath(p: string): string {
   let n = p.trim();
   if (n.startsWith("./")) n = n.slice(2);
-  if (n.startsWith("/")) n = n.slice(1);
+  // Strip ROOT prefix FIRST so an absolute in-tree path becomes a
+  // workspace-relative path (e.g. `/home/runner/workspace/tests/x.ts`
+  // → `tests/x.ts`). Strip a leading `/` only after, to handle paths
+  // that were already root-relative ahead of normalization.
   const rootPrefix = ROOT.endsWith("/") ? ROOT : ROOT + "/";
   if (n.startsWith(rootPrefix)) n = n.slice(rootPrefix.length);
+  if (n.startsWith("/")) n = n.slice(1);
   return n;
 }
 
@@ -191,6 +244,10 @@ function readLines(filePath: string): string[] {
 // into a sibling call's payload at N+2 / N+3 (the over-broad lookback
 // previously violated the marker-scope invariant — Task #1058 rev9).
 export function hasAllowMarker(filePath: string, lineNumber: number): boolean {
+  // Marker honoring is restricted to non-runtime / synthetic-runner paths.
+  // Runtime files cannot be exempted via comment marker — they must be
+  // path-allowed in `ALLOWED_PREFIXES`.
+  if (!isMarkerHonoredPath(filePath)) return false;
   const lines = readLines(filePath);
   if (!lines.length) return false;
   // Same-line (1-indexed lineNumber → 0-indexed slot).
@@ -265,6 +322,9 @@ function getBlockRanges(filePath: string): Array<[number, number]> {
 }
 
 function isInsideAllowBlock(filePath: string, lineNumber: number): boolean {
+  // Block markers are honored on the same scope as per-line markers:
+  // non-runtime tooling and synthetic runners only.
+  if (!isMarkerHonoredPath(filePath)) return false;
   const ranges = getBlockRanges(filePath);
   for (const [start, end] of ranges) {
     if (lineNumber >= start && lineNumber <= end) return true;

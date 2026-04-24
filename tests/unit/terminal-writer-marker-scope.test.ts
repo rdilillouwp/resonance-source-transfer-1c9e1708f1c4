@@ -1,17 +1,25 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
 import { computePayloadRanges, hasAllowMarker } from "../../scripts/check-terminal-writer-uniqueness";
 
+// Fixtures must live under a marker-honored prefix (`tests/`) so that
+// `hasAllowMarker` exercises its real code path. After Task #1058 rev10,
+// markers are no longer honored for arbitrary file paths — only for
+// shared/, tests/, scripts/, server/lib/benchmark/, and
+// server/lib/runtime/efdl-stress-test.ts. Placing fixtures under
+// `tests/.tmp-marker-scope/` keeps them honored while still isolated
+// from real test files.
 let tmpDir: string;
 
 beforeAll(() => {
-  tmpDir = mkdtempSync(join(tmpdir(), "marker-scope-"));
+  const fixtureRoot = resolve(__dirname, "..", ".tmp-marker-scope");
+  mkdirSync(fixtureRoot, { recursive: true });
+  tmpDir = mkdtempSync(join(fixtureRoot, "case-"));
 });
 
 afterAll(() => {
-  rmSync(tmpDir, { recursive: true, force: true });
+  rmSync(resolve(__dirname, "..", ".tmp-marker-scope"), { recursive: true, force: true });
 });
 
 function fixture(name: string, content: string): string {

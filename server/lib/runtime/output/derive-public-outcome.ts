@@ -1,5 +1,3 @@
-// is a pure projector (read-side); it constructs `publicOutcome` view shapes
-// from already-persisted terminal truth. It does NOT write terminal columns.
 // Task #992 — server-side helper that maps a session + its already-resolved
 // view fields into the canonical `resolvePublicOutcome` input shape.
 //

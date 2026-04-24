@@ -1,5 +1,3 @@
-// READS session columns to project replay frames; it does NOT write terminal
-// columns.
 /**
  * Task #654: Replayable Session Engine
  *

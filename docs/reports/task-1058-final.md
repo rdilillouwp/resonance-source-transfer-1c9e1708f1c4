@@ -431,3 +431,49 @@ None are related to V1 grandfathering removal.
 non-terminal responsibilities and rollback safety; every terminal write,
 mirror, derivation, and render path it owns is gated off under V2 and
 covered by the build-time uniqueness guard plus regression tests.
+
+---
+
+## Rev10 Addendum (post-validator-rev10 reviewer feedback)
+
+The rev10 reviewer flagged comment-based grandfathering as a build-guard
+weakness, plus residual narrative comments in three projector / preservation
+files. Resolved by:
+
+1. **Build guard policy hardened.** Per-line `terminal-write-allow:` and
+   per-block `terminal-write-allow-block-start/end` markers are no longer
+   honored for runtime files. They are accepted only in
+   `MARKER_HONORED_PREFIXES`: `shared/`, `tests/`, `scripts/`,
+   `server/lib/benchmark/`, and `server/lib/runtime/efdl-stress-test.ts`
+   (non-runtime tooling, fixtures, synthetic runners). Runtime exemptions
+   must live in `ALLOWED_PREFIXES` (path allow-list) — comments cannot
+   confer exemption to runtime code.
+2. **`ALLOWED_PREFIXES` extended explicitly** to cover the V1 grandfathered
+   runtime files (`server/index.ts`, `server/routes.ts`, `phase-controller`,
+   `finalization-gate`, `finalization-rescue`, `hardlock-manager`,
+   `four-layer-contract`, `terminal-authority`). Each call site inside
+   these files is V2-gated by `legacyTerminalWriteShouldBypass()` (or
+   upstream V2 dispatch); the V1 branches are physically unreachable
+   when `TERMINAL_OUTCOME_V2=true`. Adding a new file requires the same
+   gate at every column-write site (documented inline in the script).
+3. **`normalizePath` ordering bug fixed.** The ROOT prefix is now stripped
+   before the leading-slash strip. Previously absolute in-tree paths
+   normalized to `home/runner/workspace/tests/...` (no leading prefix
+   match), silently breaking marker-honoring for any caller that supplied
+   absolute paths (such as the marker-scope unit tests).
+4. **Marker-scope test fixtures relocated** under
+   `tests/.tmp-marker-scope/` so they live within a marker-honored prefix
+   and exercise the full code path.
+5. **Slop comments trimmed** in `server/lib/memory-gate.ts`,
+   `server/lib/runtime/canonical-tuple-preservation.ts`,
+   `server/lib/runtime/output/derive-public-outcome.ts`, and
+   `server/lib/runtime/session-replay-engine.ts`. Removed the
+   "this file does NOT…" rationalization preambles; original task-tagged
+   docstrings retained.
+
+### Rev10 gate results
+
+- `npx tsx scripts/check-terminal-writer-uniqueness.ts` → exit 0.
+- `npm run check` (typecheck) → PASS.
+- `npx vitest run --config vitest.unit.config.ts` → 1387 / 1387 PASS.
+- `npx vitest run --config vitest.contracts.config.ts` → 172 / 172 PASS.

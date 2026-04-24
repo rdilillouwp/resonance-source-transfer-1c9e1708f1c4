@@ -1,5 +1,3 @@
-// per-PHASE finalStatus to memory entries (not session terminal columns).
-// Phase status ≠ terminal session truth; the V2 chokepoint owns the latter.
 import { storage } from "../storage";
 import type { MemoryEntry } from "@shared/schema";
 
