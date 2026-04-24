@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import {
   evaluatePhaseEntryContract,
   evaluateTerminalCertificationContract,
@@ -6,6 +6,9 @@ import {
   writeCanonicalTerminalStatus,
   type LayerPresence,
 } from "../../server/lib/runtime/four-layer-contract";
+import {
+  __setTerminalOutcomeV2FlagForTests,
+} from "../../server/lib/runtime/terminal-outcome/feature-flag";
 
 const allMissing: LayerPresence = {
   layer1Present: false,
@@ -165,6 +168,13 @@ describe("normalizeTerminalSessionStatus — Task #740", () => {
 });
 
 describe("writeCanonicalTerminalStatus — Task #740 chokepoint", () => {
+  // These tests verify the LEGACY chokepoint's direct DB writes. Under
+  // TERMINAL_OUTCOME_V2 ON (the new default in dev/test), that chokepoint is
+  // suppressed in favour of the V2 writer. Force the flag OFF here so the
+  // legacy code path (the rollback safety net) keeps being exercised.
+  beforeEach(() => { __setTerminalOutcomeV2FlagForTests(false); });
+  afterEach(() => { __setTerminalOutcomeV2FlagForTests(null); });
+
   function makeStorage() {
     return { updateSessionStatus: vi.fn().mockResolvedValue(undefined) };
   }
@@ -291,6 +301,11 @@ describe("Regression — Task #740 stress-runner failure modes", () => {
 });
 
 describe("Phase-entry hardlock integration — Task #740 (4th-rejection fix)", () => {
+  // Same rationale as the chokepoint suite above: these regressions exercise
+  // the legacy direct-DB write path which is suppressed under V2.
+  beforeEach(() => { __setTerminalOutcomeV2FlagForTests(false); });
+  afterEach(() => { __setTerminalOutcomeV2FlagForTests(null); });
+
   it("REGRESSION: when phase-entry contract reports blocking failures, runtime MUST hardlock — DB status 'hardlocked' agrees with returned hardlocked=true (no infra/hardlock semantic split)", async () => {
     // Pre-execution gate-blocked outcomes are NOT infrastructure crashes.
     // The phase-controller path now writes "hardlocked" (via hard_withhold

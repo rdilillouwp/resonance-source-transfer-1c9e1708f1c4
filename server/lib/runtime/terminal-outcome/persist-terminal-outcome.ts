@@ -46,7 +46,7 @@ function publicationStateToSessionStatus(
     case "advisory":
       return "completed_with_errors";
     case "withheld":
-      return "withheld";
+      return "knowledge_gap";
     case "failed":
       return "failed";
   }
@@ -57,11 +57,11 @@ function publicationStateToFinalStatus(
 ): { finalStatus: string; outputStatus: string } {
   switch (p) {
     case "certified":
-      return { finalStatus: "completed", outputStatus: "delivered" };
+      return { finalStatus: "certified", outputStatus: "delivered" };
     case "advisory":
-      return { finalStatus: "completed_with_errors", outputStatus: "delivered_advisory" };
+      return { finalStatus: "degraded", outputStatus: "degraded" };
     case "withheld":
-      return { finalStatus: "withheld", outputStatus: "withheld" };
+      return { finalStatus: "knowledge_gap", outputStatus: "withheld" };
     case "failed":
       return { finalStatus: "failed", outputStatus: "failed" };
   }
@@ -155,11 +155,27 @@ export async function persistTerminalOutcome(
   );
   const targetStatus = publicationStateToSessionStatus(outcome.publicationState);
 
+  // Governance contract fields (Task #1048 / Task #1031 / Task #1034):
+  // Every V2 write stamps the canonical InternalTerminalState, marks the
+  // record terminal-locked (write-once immutability invariant), and
+  // captures the governance stamp timestamp. Doing this inside the V2
+  // mirror — rather than in a post-write patch on a single caller —
+  // ensures every V2 caller (persistCanonicalTerminalState, v2RouteTerminal,
+  // and any future caller) writes the same governance fields atomically.
+  const v2InternalTerminalState =
+    outcome.publicationState === "certified" ? "VALID_DECISION" :
+    outcome.publicationState === "advisory" ? "DEGRADED_DECISION" :
+    outcome.publicationState === "withheld" ? "FAILED" :
+    "HARDLOCK";
   const mirror: Record<string, unknown> = {
     // Discriminator so admin/debug payloads can distinguish V2 sessions.
     terminalOutcome: sanitizedOutcome,
     publicationState: outcome.publicationState,
     publicationReasonCode: outcome.publicationReasonCode,
+    // Mirror parity (Task #1031/#1034): the AI envelope MUST carry the
+    // same synthValidationState value the column does, otherwise the
+    // column↔mirror parity contract is violated.
+    synthValidationState: outcome.validationResult,
     deliveryState: publicationStateToDeliveryState(outcome.publicationState),
     publicOutcome: {
       kind: publicationStateToDeliveryState(outcome.publicationState),
@@ -172,6 +188,10 @@ export async function persistTerminalOutcome(
     },
     finalPublicAnswerSource: outcome.sourceAnswerType,
     validationResult: outcome.validationResult,
+    // Governance contract fields — see comment block above.
+    terminalState: v2InternalTerminalState,
+    terminalStateLocked: true,
+    governanceContractStampedAt: new Date().toISOString(),
   };
   if (protocolOutput) {
     mirror.protocolOutput = protocolOutput;

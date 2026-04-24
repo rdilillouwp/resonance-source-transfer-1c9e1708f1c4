@@ -29,6 +29,7 @@ import { storage } from "../../storage";
 import type { Session } from "@shared/schema";
 import type { TerminalAssessment } from "@shared/delivery-tier";
 import type { TerminalState } from "@shared/terminal-state";
+import { isTerminalOutcomeV2Enabled } from "./terminal-outcome";
 
 export type TerminalVerdict = "certified" | "advisory" | "withheld" | "failed";
 
@@ -198,6 +199,19 @@ export function selectCanonicalBody(session: Session): { body: string; source: s
 export async function enforceTerminalAuthority(
   sessionId: number,
 ): Promise<TerminalAuthorityResult> {
+  // ─── V2 BYPASS (Task #1048 activation) ─────────────────────────────────
+  // Under TERMINAL_OUTCOME_V2 the resolver/sanitizer/persister own the
+  // full verdict pipeline. This pre-finalization writer becomes a
+  // structured no-op so it cannot race with persistTerminalOutcome.
+  if (isTerminalOutcomeV2Enabled()) {
+    return {
+      verdict: "certified",
+      rewritten: false,
+      reasons: ["v2_terminal_outcome_active_bypass"],
+      changedFields: [],
+    };
+  }
+
   const session = await storage.getSession(sessionId);
   if (!session) {
     return { verdict: "failed", rewritten: false, reasons: ["session_not_found"], changedFields: [] };

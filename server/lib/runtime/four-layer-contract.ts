@@ -365,6 +365,16 @@ export async function writeCanonicalTerminalStatus(params: {
     `(infra=${params.inputs.infrastructureFailed}, hardWithheld=${params.inputs.hardWithheld}, ` +
     `certBlocked=${params.inputs.certificationBlocked}, hasDeliverable=${params.inputs.hasDeliverable})`
   );
+  // ─── V2 BYPASS (Task #1048 activation) ───────────────────────────────
+  // Under TERMINAL_OUTCOME_V2 the V2 chokepoint owns the status write.
+  // We still emit the structured log line above so observability is
+  // preserved, but skip the direct DB write to maintain the single-writer
+  // invariant.
+  const { isTerminalOutcomeV2Enabled } = await import("./terminal-outcome");
+  if (isTerminalOutcomeV2Enabled()) {
+    log(`[FOUR-LAYER-ENFORCEMENT][TERMINAL-STATUS] Session ${params.sessionId}: V2 active — direct status write suppressed (V2 writer owns terminal truth)`);
+    return status;
+  }
   await params.storage.updateSessionStatus(params.sessionId, status, idx);
   return status;
 }

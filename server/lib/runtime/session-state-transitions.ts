@@ -16,13 +16,101 @@ import {
   OUTPUT_STATUS,
   type SessionStatus,
 } from "../../../shared/session-state-machine";
+import {
+  isTerminalOutcomeV2Enabled,
+  persistTerminalOutcome,
+  buildFailureEnvelopeOutcome,
+  resolveTerminalOutcome,
+  type TerminalOutcomePublicationState,
+} from "./terminal-outcome";
+import {
+  publicationStateToStatus,
+  publicationStateToValidationResult,
+} from "../../../shared/terminal-outcome";
 
 export interface TerminalTransitionResult {
   status: SessionStatus;
 }
 
+// ─── V2 BYPASS HELPERS (Task #1048 activation) ──────────────────────────
+// Each transition under TERMINAL_OUTCOME_V2 routes through the single
+// V2 writer instead of issuing two separate storage writes. The V2
+// writer's atomic transaction performs the status + finalization +
+// publication-state updates together, eliminating the partial-state
+// window the legacy two-write pattern can produce.
+
+async function v2RouteTerminal(
+  sessionId: number,
+  pubState: TerminalOutcomePublicationState,
+  reason: string | null,
+): Promise<void> {
+  const session = await storage.getSession(sessionId).catch(() => null);
+  // ─── LOCK CHECK (parity with persistCanonicalTerminalState) ──────────
+  // If the session is already terminal-locked, the V2 writer must not
+  // overwrite the existing verdict. This mirrors the lock-honoring guard
+  // in persistCanonicalTerminalState so v2RouteTerminal cannot regress
+  // the immutability invariant the legacy path enforced.
+  const _ai0 = (session?.adaptiveIntelligence as Record<string, unknown> | null) || {};
+  if (_ai0.terminalStateLocked === true) {
+    return;
+  }
+  const synth = (session?.synthesizedOutput || "") as string;
+  const std = (session?.standardOutput || "") as string;
+  const ai = _ai0;
+  // userInput is a runtime-added field on session rows (not on the formal
+  // Drizzle schema); cast through the row to access it safely.
+  const userInput = ((session as Record<string, unknown> | null)?.userInput as string | undefined) || "";
+  const fpa = (ai.finalPublicAnswer as string | null | undefined) || null;
+  const outcome =
+    pubState === "failed"
+      ? buildFailureEnvelopeOutcome({
+          sessionId,
+          errorMessage: reason || "session_failed",
+          errorClass: "SessionStateTransition",
+        })
+      : resolveTerminalOutcome({
+          sessionId,
+          userInput,
+          standardOutput: std || null,
+          synthesizedOutput: synth || fpa || null,
+        });
+  // When forcing publicationState we MUST also override the dependent
+  // fields (reasonCode, validationResult, status) to keep the per-state
+  // compatibility invariants in shared/terminal-outcome satisfied —
+  // otherwise persistTerminalOutcome will reject the write.
+  //
+  // VOCAB: this is the V2-CLEAN dispatch path — it writes V2-spec
+  // reason codes (drawn from TERMINAL_OUTCOME_REASON_CODES) and the
+  // V2-spec ValidationResult enum. The legacy column-vocab values
+  // (e.g. ADVISORY_R6_FIELD_PROJECTION_GAP / "passed") are written
+  // ONLY by persistCanonicalTerminalState (the legacy chokepoint that
+  // preserves Task #1034's column↔mirror parity contract). The two
+  // vocabularies coexist by design: V2-clean callers use V2 codes,
+  // legacy-preservation callers use legacy codes.
+  const defaultReasonCodeFor = (p: TerminalOutcomePublicationState) =>
+    p === "certified" ? "CERTIFIED" :
+    p === "advisory" ? "ADVISORY_TRUST_DEGRADED" :
+    p === "withheld" ? "WITHHELD_OTHER" :
+    "RUNTIME_FAILURE";
+  const aligned =
+    outcome.publicationState === pubState
+      ? outcome
+      : {
+          ...outcome,
+          publicationState: pubState,
+          status: publicationStateToStatus(pubState),
+          publicationReasonCode: defaultReasonCodeFor(pubState),
+          validationResult: publicationStateToValidationResult(pubState),
+        };
+  await persistTerminalOutcome(storage, aligned);
+}
+
 /** The clean-completion path: synthesized output present, certification clean. */
 export async function markSessionCompleted(sessionId: number, phaseIndex: number): Promise<TerminalTransitionResult> {
+  if (isTerminalOutcomeV2Enabled()) {
+    await v2RouteTerminal(sessionId, "certified", null);
+    return { status: SESSION_STATUS.COMPLETED };
+  }
   await storage.updateSessionFinalizationStatus(sessionId, FINAL_STATUS.CERTIFIED, OUTPUT_STATUS.DELIVERED, null);
   await storage.updateSessionStatus(sessionId, SESSION_STATUS.COMPLETED, phaseIndex);
   return { status: SESSION_STATUS.COMPLETED };
@@ -30,6 +118,10 @@ export async function markSessionCompleted(sessionId: number, phaseIndex: number
 
 /** Output is present and usable but certification was blocked or downgraded. */
 export async function degradeSession(sessionId: number, phaseIndex: number, reason: string): Promise<TerminalTransitionResult> {
+  if (isTerminalOutcomeV2Enabled()) {
+    await v2RouteTerminal(sessionId, "advisory", reason);
+    return { status: SESSION_STATUS.COMPLETED_WITH_ERRORS };
+  }
   await storage.updateSessionFinalizationStatus(sessionId, FINAL_STATUS.DEGRADED, OUTPUT_STATUS.DEGRADED, reason);
   await storage.updateSessionStatus(sessionId, SESSION_STATUS.COMPLETED_WITH_ERRORS, phaseIndex);
   return { status: SESSION_STATUS.COMPLETED_WITH_ERRORS };
@@ -42,6 +134,11 @@ export async function hardlockSession(
   reason: string,
   reviewable: boolean = false,
 ): Promise<TerminalTransitionResult> {
+  if (isTerminalOutcomeV2Enabled()) {
+    // Hardlock collapses to V2 "failed" — terminal, public-safe envelope.
+    await v2RouteTerminal(sessionId, "failed", reason);
+    return { status: reviewable ? SESSION_STATUS.HARDLOCKED_REVIEWABLE : SESSION_STATUS.HARDLOCKED };
+  }
   await storage.updateSessionFinalizationStatus(sessionId, FINAL_STATUS.HARDLOCKED, OUTPUT_STATUS.HARDLOCKED, reason);
   const target = reviewable ? SESSION_STATUS.HARDLOCKED_REVIEWABLE : SESSION_STATUS.HARDLOCKED;
   await storage.updateSessionStatus(sessionId, target, phaseIndex);
@@ -50,6 +147,10 @@ export async function hardlockSession(
 
 /** Deliberate ADES enforcement withhold — distinct from a failure. */
 export async function withholdSession(sessionId: number, phaseIndex: number, reason: string): Promise<TerminalTransitionResult> {
+  if (isTerminalOutcomeV2Enabled()) {
+    await v2RouteTerminal(sessionId, "withheld", reason);
+    return { status: SESSION_STATUS.KNOWLEDGE_GAP };
+  }
   await storage.updateSessionFinalizationStatus(sessionId, FINAL_STATUS.KNOWLEDGE_GAP, OUTPUT_STATUS.WITHHELD, reason);
   await storage.updateSessionStatus(sessionId, SESSION_STATUS.KNOWLEDGE_GAP, phaseIndex);
   return { status: SESSION_STATUS.KNOWLEDGE_GAP };
@@ -57,6 +158,10 @@ export async function withholdSession(sessionId: number, phaseIndex: number, rea
 
 /** Infrastructure-level / unexpected error path. */
 export async function failSession(sessionId: number, phaseIndex: number, reason: string): Promise<TerminalTransitionResult> {
+  if (isTerminalOutcomeV2Enabled()) {
+    await v2RouteTerminal(sessionId, "failed", reason);
+    return { status: SESSION_STATUS.FAILED };
+  }
   await storage.updateSessionFinalizationStatus(sessionId, FINAL_STATUS.FAILED, OUTPUT_STATUS.FAILED, reason);
   await storage.updateSessionStatus(sessionId, SESSION_STATUS.FAILED, phaseIndex);
   return { status: SESSION_STATUS.FAILED };

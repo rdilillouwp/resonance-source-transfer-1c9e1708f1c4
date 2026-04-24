@@ -30,6 +30,17 @@ import { z } from "zod";
 import { readFileSync } from "fs";
 import { join } from "path";
 import { advanceSession } from "./lib/runtime/phase-controller";
+import {
+  isTerminalOutcomeV2Enabled,
+  persistTerminalOutcome,
+  buildFailureEnvelopeOutcome,
+  resolveTerminalOutcome,
+  projectTerminalOutcomeForView,
+  publicationStateToValidationResult,
+  publicationStateToStatus,
+  publicationStateToDeliveryState,
+  type TerminalOutcomePublicationState,
+} from "./lib/runtime/terminal-outcome";
 import { getConcurrencyStats } from "./lib/runtime/concurrency-throttle";
 import { classifyGhostInProgress } from "./lib/runtime/session-state-guards";
 import { getHardWithholdState } from "./lib/runtime/hard-withhold-utils";
@@ -770,7 +781,21 @@ async function runSequentialLoop(
                 clearedAccumulators,
               },
             });
-            await storage.updateSessionStatus(sessionId, "failed", i);
+            // ─── V2 GATE (Task #1048) ────────────────────────────────────
+            if (isTerminalOutcomeV2Enabled()) {
+              try {
+                await persistTerminalOutcome(storage, buildFailureEnvelopeOutcome({
+                  sessionId,
+                  errorMessage: `Decision route hard restart aborted: progressive state reset failed — ${dsResetErr?.message || "unknown"}`,
+                  errorClass: "DecisionRouteHardRestartAborted",
+                }));
+              } catch (e) {
+                console.error(`[V2-MIDLOOP] Session ${sessionId}: V2 terminal write failed in reroute-abort branch:`, e);
+                await storage.updateSessionStatus(sessionId, "failed", i);
+              }
+            } else {
+              await storage.updateSessionStatus(sessionId, "failed", i);
+            }
             await storage.updateSessionAdaptiveIntelligence(sessionId, {
               failureReasonCode: "constraint_extraction_failed",
               failureReasonHuman: `Decision route hard restart aborted: progressive state reset failed — ${dsResetErr?.message || "unknown"}`,
@@ -989,7 +1014,26 @@ async function runSequentialLoop(
                   if (partialResult?.synthesizedOutput) {
                     const partialWarning = `\n\n---\n⚠️ Note: This analysis was generated from partial results (${completedPhaseIds.size} of ${routePhases.length} phases completed). The session was interrupted by an abort.`;
                     await storage.updateSessionSynthesizedOutput(sessionId, partialResult.synthesizedOutput + partialWarning);
-                    await storage.updateSessionStatus(sessionId, "completed_with_errors", i);
+                    // ─── V2 GATE (Task #1048) ─────────────────────────────
+                    if (isTerminalOutcomeV2Enabled()) {
+                      try {
+                        const partialOutcome = resolveTerminalOutcome({
+                          sessionId,
+                          userInput: abortOriginalInput || "",
+                          standardOutput: currentStatus?.standardOutput || null,
+                          synthesizedOutput: partialResult.synthesizedOutput + partialWarning,
+                        });
+                        const aligned = partialOutcome.publicationState === "advisory"
+                          ? partialOutcome
+                          : { ...partialOutcome, publicationState: "advisory" as TerminalOutcomePublicationState };
+                        await persistTerminalOutcome(storage, aligned);
+                      } catch (e) {
+                        console.error(`[V2-MIDLOOP] Session ${sessionId}: V2 advisory write failed in abort branch:`, e);
+                        await storage.updateSessionStatus(sessionId, "completed_with_errors", i);
+                      }
+                    } else {
+                      await storage.updateSessionStatus(sessionId, "completed_with_errors", i);
+                    }
                     console.log(`[SEQ] Session ${sessionId}: Partial synthesis on abort generated from ${completedPhaseIds.size} completed phases`);
                   }
                 }
@@ -17113,6 +17157,63 @@ Be specific about content differences, not process details. Do not mention inter
         // Surface loudly so the regression is visible in logs but never
         // 500 the read endpoint — fall back to omitting the block.
         console.error(`[publicOutcome] resolve failed for session ${sessionId}:`, e);
+      }
+
+      // ─── V2 VIEW PROJECTOR (Task #1048 activation) ────────────────────
+      // When TERMINAL_OUTCOME_V2 is ON, the view payload's terminal-state
+      // fields are derived through the single V2 projector — guaranteeing
+      // 1:1 agreement between publicationState, validationResult,
+      // publicOutcome, certificationTier, and proof.validationResult. This
+      // eliminates the legacy multi-derivation drift the spec prohibits.
+      if (isTerminalOutcomeV2Enabled()) {
+        try {
+          const v2View = projectTerminalOutcomeForView({
+            sessionId,
+            status: session.status,
+            publicationState: (session.publicationState as string | null) ?? null,
+            publicationReasonCode: (session.publicationReasonCode as string | null) ?? null,
+            synthesizedOutput: (session.synthesizedOutput as string | null) ?? null,
+            standardOutput: (session.standardOutput as string | null) ?? null,
+            protocolOutput: protocolOutput ?? null,
+            adaptiveIntelligence: session.adaptiveIntelligence as Record<string, unknown> | null,
+            integrityScore,
+            routePhaseCount,
+            routeProfile: (session.routeProfile as string | null) ?? null,
+            routeDepthLabel,
+          });
+          // Override the terminal-truth fields with V2-derived values.
+          responsePayload.publicationState = v2View.publicationState;
+          responsePayload.publicationReasonCode = v2View.publicationReasonCode;
+          responsePayload.validationResult = v2View.validationResult;
+          // certificationTier 1:1 from publicationState (no heuristics).
+          responsePayload.certificationTier =
+            v2View.publicationState === "certified" ? "certified" :
+            v2View.publicationState === "advisory" ? "advisory" :
+            v2View.publicationState === "withheld" ? "withheld" :
+            v2View.publicationState === "failed" ? "failed" :
+            "failed";
+          // V2 publicOutcome (kind/title only — see master spec Part 7).
+          responsePayload.publicOutcome = v2View.publicOutcome;
+          // proof.validationResult derives from publicationState too.
+          if (responsePayload.proof && typeof responsePayload.proof === "object") {
+            (responsePayload.proof as Record<string, unknown>).validationResult = v2View.validationResult;
+          } else {
+            responsePayload.proof = {
+              validationResult: v2View.validationResult,
+              hash: v2View.proof.hash,
+            };
+          }
+          // Surface the typed V2 publicResponse here (in addition to the
+          // attachedPublicResponse below) so the result page can read it
+          // directly without an extra round-trip.
+          responsePayload.publicResponse = v2View.publicResponse;
+          responsePayload.terminalOutcomeSchemaVersion = v2View.schemaVersion;
+          responsePayload.advisoryCauses = v2View.advisoryCauses;
+          responsePayload.withheldCauses = v2View.withheldCauses;
+          responsePayload.failureCause = v2View.failureCause;
+        } catch (e) {
+          console.error(`[V2-VIEW] projection failed for session ${sessionId}:`, e);
+        }
       }
 
       // Task #816: when PUBLIC_RESPONSE_V2 is on, attach the typed

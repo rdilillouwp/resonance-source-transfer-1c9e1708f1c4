@@ -13,15 +13,25 @@
 //   truth. The build-time uniqueness check enforces this statically;
 //   this module enforces it dynamically.
 //
-// DEFAULT IS OFF.
-//   With the flag unset, behavior is byte-identical to today and no V2
-//   writes occur. Production rollout is opt-in via the env var.
+// ROLLOUT POLICY (Task #1048 activation):
+//   • Dev / test / CI:     default ON (development confidence + canary).
+//   • Production:          default OFF (explicit opt-in via env var).
+//   Setting TERMINAL_OUTCOME_V2 explicitly always wins over the default —
+//   set "0" / "false" / "no" / "off" to force-disable, or "1" / "true" /
+//   "yes" / "on" to force-enable in any environment.
 //
 // Recognized truthy values: "1", "true", "yes", "on" (case-insensitive).
-// Anything else is false.
+// Recognized falsy values:  "0", "false", "no", "off" (case-insensitive).
+// Anything else is treated as "unset" → environment-default applies.
 // ═══════════════════════════════════════════════════════════════════════════
 
 const TRUTHY = new Set(["1", "true", "yes", "on"]);
+const FALSY = new Set(["0", "false", "no", "off"]);
+
+function envDefaultsToOn(): boolean {
+  const env = (process.env.NODE_ENV || "").toLowerCase();
+  return env === "development" || env === "test" || env === "" /* tsx/dev fallthrough */;
+}
 
 /** Process-level cache so we read the env var once per process. Tests
  *  can call `__resetTerminalOutcomeV2FlagForTests` to invalidate. */
@@ -31,7 +41,13 @@ let cached: boolean | null = null;
 export function isTerminalOutcomeV2Enabled(): boolean {
   if (cached !== null) return cached;
   const raw = process.env.TERMINAL_OUTCOME_V2;
-  cached = typeof raw === "string" && TRUTHY.has(raw.trim().toLowerCase());
+  if (typeof raw === "string") {
+    const norm = raw.trim().toLowerCase();
+    if (TRUTHY.has(norm)) { cached = true; return cached; }
+    if (FALSY.has(norm))  { cached = false; return cached; }
+  }
+  // No explicit env override — fall back to environment-aware default.
+  cached = envDefaultsToOn();
   return cached;
 }
 

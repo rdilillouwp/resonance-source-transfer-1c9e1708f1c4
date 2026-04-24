@@ -1,5 +1,15 @@
 import { storage } from "../../storage";
 import {
+  isTerminalOutcomeV2Enabled,
+  persistTerminalOutcome,
+  resolveTerminalOutcome,
+  type TerminalOutcomePublicationState,
+} from "./terminal-outcome";
+import {
+  publicationStateToStatus,
+  publicationStateToValidationResult,
+} from "../../../shared/terminal-outcome";
+import {
   type TrustInputs,
   type ExecutionCoverage,
   type SelectionMode,
@@ -47,7 +57,7 @@ import type { AuditLog } from "../../../shared/schema";
 // before mirroring into the AI envelope. When the column already carries
 // a more specific reasonCode for the same publicationState, we preserve
 // it (no overwrite) — the column never regresses to a generic code.
-function defaultColumnFieldsFor(publicationState: string): {
+export function defaultColumnFieldsFor(publicationState: string): {
   publicationReasonCode: string;
   synthValidationState: string;
   withholdReason: string | null;
@@ -79,6 +89,26 @@ function defaultColumnFieldsFor(publicationState: string): {
   }
 }
 
+/**
+ * TASK #1048 ACTIVATION (safe-migration spec §3, master spec §17): when the
+ * V2 flag is ON, this chokepoint dispatches to the single V2 writer
+ * (persistTerminalOutcome) instead of running the legacy multi-write code
+ * path. Mapping from (finalStatus, outputStatus) → V2 publicationState is
+ * deterministic. The legacy code below is preserved for the V2-OFF case
+ * and as the rollback path; with the flag ON it is unreachable.
+ */
+function deriveV2PublicationState(
+  finalStatus: string,
+  outputStatus: string,
+): TerminalOutcomePublicationState {
+  if (outputStatus === "withheld") return "withheld";
+  if (finalStatus === "failed" || finalStatus === "hardlocked") return "failed";
+  if (finalStatus === "degraded") return "advisory";
+  if (finalStatus === "certified" && (outputStatus === "delivered" || outputStatus === "certified")) return "certified";
+  if (outputStatus === "delivered" || outputStatus === "certified") return "advisory";
+  return "failed";
+}
+
 export async function persistCanonicalTerminalState(
   sessionId: number,
   status: string | null | undefined,
@@ -86,6 +116,128 @@ export async function persistCanonicalTerminalState(
   outputStatus: string,
   extra: Record<string, unknown> = {},
 ): Promise<{ terminalState: InternalTerminalState | null; publicationState: string | null }> {
+  // ─── V2 DISPATCH (Task #1048 activation) ─────────────────────────────
+  // Under TERMINAL_OUTCOME_V2: build a TerminalOutcome from the inputs
+  // and route through the single V2 writer. This is the chokepoint that
+  // makes "exactly one writer of terminal truth" hold at runtime.
+  //
+  // EXCEPTIONS — defer to legacy code path when:
+  //   1. Inputs are bogus (terminalStateFromFinalStatus → null). The
+  //      legacy path runs strict-mode validation and fail-closes to a
+  //      HARDLOCK record with hardlockJustification, which the V2 writer
+  //      cannot reproduce from inside its own dispatch.
+  //   2. The session is already terminal-locked (terminalStateLocked).
+  //      The legacy path enforces the write-once lock and returns the
+  //      existing canonical record unchanged.
+  if (isTerminalOutcomeV2Enabled()) {
+    const _preCheckRow = await storage.getSession(sessionId).catch(() => null);
+    const _preCheckAi = (_preCheckRow?.adaptiveIntelligence as Record<string, unknown> | null) || {};
+    const _preLocked = _preCheckAi.terminalStateLocked === true;
+    const _derivedTerm = terminalStateFromFinalStatus(finalStatus, outputStatus);
+    if (!_derivedTerm || _preLocked) {
+      // Defer to legacy fail-close / lock-honoring path below.
+    } else {
+    try {
+      const v2Pub = deriveV2PublicationState(finalStatus, outputStatus);
+      const session = _preCheckRow ?? (await storage.getSession(sessionId));
+      const synth = (session?.synthesizedOutput || "") as string;
+      const std = (session?.standardOutput || "") as string;
+      const ai = (session?.adaptiveIntelligence as Record<string, unknown> | null) || {};
+      // userInput is a runtime-added field on session rows (not on the
+      // formal Drizzle schema); cast through the row to access it.
+      const userInput = ((session as Record<string, unknown> | null)?.userInput as string | undefined) || "";
+      const fpa = (ai.finalPublicAnswer as string | null | undefined) || null;
+      // Build a minimal but coherent resolver input. The resolver will
+      // apply its precedence ladder; but if the upstream finalStatus
+      // already disagrees with the resolver's branch (e.g. a hardlock),
+      // we override the publicationState with the deterministic mapping
+      // so V2 mirrors the legacy gate's verdict.
+      const outcome = resolveTerminalOutcome({
+        sessionId,
+        userInput,
+        standardOutput: std || null,
+        synthesizedOutput: synth || fpa || null,
+        runtimeError:
+          v2Pub === "failed"
+            ? {
+                message: (session?.failureReason as string) || "terminal_failure",
+                errorClass: "FinalizationGateFailure",
+              }
+            : undefined,
+      });
+      // Force the publicationState to the legacy-derived value so the V2
+      // adapter mirrors the upstream gate's verdict 1:1; the resolver's
+      // ladder is consulted only for content shaping (e.g. failure envelope).
+      // CONTRACT (Task #1031/#1034): the column writes (publicationReasonCode
+      // and synthValidationState) MUST match `defaultColumnFieldsFor` so
+      // the column↔mirror parity contract and the legacy reasonCode
+      // vocabulary are preserved through the V2 chokepoint.
+      const legacyDefaults = defaultColumnFieldsFor(v2Pub);
+      const v2ValidationFor = (p: typeof v2Pub) =>
+        p === "certified" ? "CERTIFIED" :
+        p === "advisory" ? "ADVISORY" :
+        p === "withheld" ? "WITHHELD" :
+        "FAILED";
+      const aligned = {
+        ...outcome,
+        publicationState: v2Pub,
+        status: publicationStateToStatus(v2Pub),
+        // Use the legacy default reason code for the column write —
+        // tests in publish-pipeline-column-mirror-parity assert that
+        // this chokepoint produces the canonical generic code per
+        // publicationState (richer codes are written by upstream
+        // branches that go through `updateSessionPublicationState`
+        // directly with their own preservation logic).
+        publicationReasonCode: legacyDefaults.publicationReasonCode,
+        // synthValidationState column write: persistTerminalOutcome derives
+        // this column from outcome.validationResult, so we set it directly
+        // to the legacy value here.
+        validationResult: legacyDefaults.synthValidationState as ReturnType<typeof v2ValidationFor>,
+      };
+      void v2ValidationFor; // retained for symmetry; legacy synthValidationState wins
+      await persistTerminalOutcome(storage, aligned);
+      // Map V2 publicationState back to the legacy InternalTerminalState
+      // so the function's legacy return contract remains unchanged.
+      const v2Internal: InternalTerminalState =
+        v2Pub === "certified" ? "VALID_DECISION" :
+        v2Pub === "advisory" ? "DEGRADED_DECISION" :
+        v2Pub === "withheld" ? "FAILED" : "HARDLOCK";
+      // Governance fields (terminalState, terminalStateLocked,
+      // governanceContractStampedAt) are now written atomically inside
+      // the V2 writer's mirror — see `persistTerminalOutcome`. We only
+      // need to patch the caller-supplied `extra` fields here.
+      if (extra && Object.keys(extra).length > 0) {
+        try {
+          await storage.updateSessionAdaptiveIntelligence(sessionId, { ...extra });
+        } catch { /* non-fatal */ }
+      }
+      try {
+        await storage.createAuditLog({
+          sessionId,
+          action: "v2_terminal_outcome_dispatched",
+          details: {
+            inputFinalStatus: finalStatus,
+            inputOutputStatus: outputStatus,
+            v2PublicationState: v2Pub,
+            sourceAnswerType: aligned.sourceAnswerType,
+            via: "persistCanonicalTerminalState",
+          },
+        });
+      } catch { /* non-fatal */ }
+      return {
+        terminalState: v2Internal,
+        publicationState: v2Pub,
+      };
+    } catch (e) {
+      console.error(
+        `[V2-TERMINAL] Session ${sessionId}: persistTerminalOutcome failed during dispatch — ${(e as Error).message}`,
+      );
+      // Fall through to legacy code only if V2 dispatch errors out.
+      // This preserves the rollback safety net during the rollout window.
+    }
+    } // end V2-eligible else-branch
+  }
+
   const derivedTerminal = terminalStateFromFinalStatus(finalStatus, outputStatus);
   const derivedPublic = derivedTerminal ? translateToPublic(derivedTerminal).publicationState : null;
 

@@ -1,6 +1,11 @@
 import { storage } from "../../storage";
 import { logHardlock, logSessionEvent } from "./audit-logger";
 import { createHash } from "crypto";
+import {
+  isTerminalOutcomeV2Enabled,
+  persistTerminalOutcome,
+  buildFailureEnvelopeOutcome,
+} from "./terminal-outcome";
 
 export interface HardlockResult {
   triggered: true;
@@ -21,7 +26,27 @@ export async function triggerHardlock(
 ): Promise<HardlockResult> {
   const session = await storage.getSession(sessionId);
   if (session) {
-    await storage.updateSessionStatus(sessionId, "hardlocked", session.currentPhaseIndex);
+    // ─── V2 BYPASS (Task #1048) ───────────────────────────────────────
+    // Under TERMINAL_OUTCOME_V2, hardlock terminal truth is written via
+    // the single V2 chokepoint with a public-safe failure envelope. The
+    // legacy direct status write is skipped to prevent dual writers.
+    if (isTerminalOutcomeV2Enabled()) {
+      try {
+        const envelope = buildFailureEnvelopeOutcome({
+          sessionId,
+          errorMessage: reason || "hardlock_triggered",
+          errorClass: `Hardlock:${breachType}`,
+        });
+        await persistTerminalOutcome(storage, envelope);
+      } catch (e) {
+        console.error(
+          `[V2-HARDLOCK] Session ${sessionId}: persistTerminalOutcome failed during hardlock — falling back to legacy status write — ${(e as Error).message}`,
+        );
+        await storage.updateSessionStatus(sessionId, "hardlocked", session.currentPhaseIndex);
+      }
+    } else {
+      await storage.updateSessionStatus(sessionId, "hardlocked", session.currentPhaseIndex);
+    }
     await restoreTokenUsage(session);
   }
 

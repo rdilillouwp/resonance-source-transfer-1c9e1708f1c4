@@ -2781,26 +2781,41 @@ export default function SessionView() {
   // isHardWithheld is server-authoritative (computed in routes.ts); no client re-derivation needed.
   const isHardWithheld = !!effectiveData.isHardWithheld;
 
-  // Task #992 — when the canonical Public Outcome resolver attached an
-  // outcome, IT is the sole authority for isWithheld / isProvisional.
-  // The legacy multi-field heuristic below is consulted ONLY when the
-  // resolver did not run (historical sessions pre-#992). This is what
-  // closes the drift loop: badge, seal, body panel, and shell gating
-  // all read from the same kind.
+  // Task #992 + Task #1048 — when the canonical Public Outcome resolver or
+  // the V2 view projector attached an outcome, IT is the sole authority for
+  // isWithheld / isProvisional. The legacy multi-field heuristic below is
+  // consulted ONLY when neither the resolver nor V2 ran (historical
+  // sessions pre-#992). This is what closes the drift loop: badge, seal,
+  // body panel, and shell gating all read from the same publicationState.
+  //
+  // V2 vocabulary (TERMINAL_OUTCOME_V2 ON):
+  //   publicationState: "certified" | "advisory" | "withheld" | "failed"
+  //   publicOutcome.kind: "delivered" | "withheld" | "failed"
+  // Legacy vocabulary (TERMINAL_OUTCOME_V2 OFF):
+  //   publicOutcome.kind: "delivered_certified" | "delivered_advisory"
+  //                     | "withheld_refused" | "failed_envelope"
   const publicOutcomeKind = effectiveData.publicOutcome?.kind ?? null;
-  const isWithheld = publicOutcomeKind
-    ? publicOutcomeKind === "withheld_refused"
-    : (isHardWithheld
-      || effectiveData.outputStatus === "withheld"
-      || effectiveData.outputStatus === "failed_structural"
-      || effectiveData.reportState?.releaseStatus === "withheld"
-      || effectiveData.finalPublicAnswerSource === "withhold_message");
-  const isProvisional = publicOutcomeKind
-    ? publicOutcomeKind === "delivered_advisory"
-    : (!isHardWithheld && (
-        effectiveData.reportState?.answerQuality === "provisional"
-        || effectiveData.reportState?.releaseStatus === "advisory_only"
-      ));
+  // Prefer V2 publicationState when present — it is 1:1 with the server-
+  // side terminal-outcome contract under flag ON.
+  const v2PublicationState = (effectiveData as unknown as Record<string, unknown>).publicationState as
+    | "certified" | "advisory" | "withheld" | "failed" | "unknown" | undefined;
+  const isWithheld = v2PublicationState && v2PublicationState !== "unknown"
+    ? v2PublicationState === "withheld" || v2PublicationState === "failed"
+    : publicOutcomeKind
+      ? (publicOutcomeKind as string) === "withheld_refused" || (publicOutcomeKind as string) === "withheld" || (publicOutcomeKind as string) === "failed_envelope" || (publicOutcomeKind as string) === "failed"
+      : (isHardWithheld
+        || effectiveData.outputStatus === "withheld"
+        || effectiveData.outputStatus === "failed_structural"
+        || effectiveData.reportState?.releaseStatus === "withheld"
+        || effectiveData.finalPublicAnswerSource === "withhold_message");
+  const isProvisional = v2PublicationState && v2PublicationState !== "unknown"
+    ? v2PublicationState === "advisory"
+    : publicOutcomeKind
+      ? publicOutcomeKind === "delivered_advisory"
+      : (!isHardWithheld && (
+          effectiveData.reportState?.answerQuality === "provisional"
+          || effectiveData.reportState?.releaseStatus === "advisory_only"
+        ));
 
   const hasCanonicalMarker = Boolean(effectiveData?.protocolOutput?.includes("<!-- BLOCK_CORE_READ -->"));
   const isCanonicalParseFailure = hasCanonicalMarker && !canonicalShell && !isWithheld;
