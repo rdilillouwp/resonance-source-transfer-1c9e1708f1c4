@@ -155,6 +155,18 @@ function generateCode(): string {
   return randomBytes(6).toString("hex").toUpperCase();
 }
 
+// Task #1031: receipt returned by `updateSessionPublicationState`. The
+// adaptiveIntelligence verdict mirror writer requires this receipt as
+// proof that the column write succeeded with the same publication state
+// it is about to mirror — making it impossible for the AI envelope to
+// drift away from the column.
+export interface PublicationStateWriteReceipt {
+  sessionId: number;
+  publicationState: string;
+  publicationReasonCode: string;
+  synthValidationState: string;
+}
+
 export interface IStorage {
   getProtocols(): Promise<Protocol[]>;
   getProtocol(id: number): Promise<Protocol | undefined>;
@@ -2649,7 +2661,7 @@ export class DatabaseStorage implements IStorage {
     // Task #933: master coherence reason enums (mutually exclusive with state).
     advisoryReason?: string | null;
     withholdReason?: string | null;
-  }): Promise<void> {
+  }): Promise<PublicationStateWriteReceipt> {
     // Task #995: write-side enforcement of the strict 4-code withhold
     // whitelist via the single shared `assertStrictWithholdCodeForWrite`
     // helper from shared/decision-recovery-contract.ts. Legacy WITHHELD_*
@@ -2679,6 +2691,16 @@ export class DatabaseStorage implements IStorage {
         ...(fields.withholdReason !== undefined ? { withholdReason: fields.withholdReason } : {}),
       })
       .where(eq(sessions.id, sessionId));
+    // Task #1031: return a receipt of the values just written. The
+    // adaptiveIntelligence mirror writer requires this receipt so that no
+    // verdict mirror can ever be persisted without a successful column
+    // write that resolved to the same publication state.
+    return {
+      sessionId,
+      publicationState: fields.publicationState,
+      publicationReasonCode: fields.publicationReasonCode,
+      synthValidationState: fields.synthValidationState,
+    };
   }
 
   async updateSessionExecutionPath(sessionId: number, executionPath: string): Promise<void> {
@@ -4728,6 +4750,45 @@ export class DatabaseStorage implements IStorage {
     // This enforces the route-family lock contract: once the pre-execution classifier persists the family,
     // subsequent writes cannot mutate it. New writes are still allowed if no lock exists yet.
     const incoming = { ...data };
+
+    // Task #1031: column is the single decision authority for
+    // publicationState. Any AI-envelope mirror write of publicationState
+    // MUST agree with the persisted sessions.publicationState column. If
+    // it does not, the caller bypassed the canonical column-write path —
+    // reject the mirror, emit an audit log, and surface the violation.
+    if (typeof incoming.publicationState === "string") {
+      const columnPub =
+        (session as { publicationState?: string | null }).publicationState ?? null;
+      // Mirror writes must follow a successful updateSessionPublicationState
+      // for the SAME state. Reject in two cases:
+      //   (a) column carries a different publicationState (drift), and
+      //   (b) column is null while the mirror is being set (caller bypassed
+      //       the column-write path entirely).
+      if (columnPub !== incoming.publicationState) {
+        const violation = {
+          task: 1031,
+          attemptedMirrorPublicationState: incoming.publicationState,
+          columnPublicationState: columnPub,
+          mode: columnPub == null ? "column_null" : "column_mismatch",
+        };
+        console.error(
+          `[PUBLICATION-STATE-MIRROR] Session ${sessionId}: rejected AI-envelope mirror — ` +
+            `column='${columnPub ?? "<null>"}' incoming='${incoming.publicationState}'. ` +
+            `Mirror writes must follow a successful updateSessionPublicationState for the SAME state.`,
+        );
+        try {
+          await this.createAuditLog({
+            sessionId,
+            action: "publication_state_mirror_drift_blocked",
+            details: violation,
+          });
+        } catch { /* non-fatal */ }
+        throw new Error(
+          `[storage:updateSessionAdaptiveIntelligence] publication-state mirror rejected for session ${sessionId}: ` +
+            `column='${columnPub ?? "<null>"}' incoming='${incoming.publicationState}'`,
+        );
+      }
+    }
     if (
       typeof existing.lockedRouteFamily === "string" &&
       existing.lockedRouteFamily.length > 0 &&

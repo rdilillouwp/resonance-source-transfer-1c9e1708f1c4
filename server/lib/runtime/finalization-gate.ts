@@ -41,7 +41,45 @@ import type { AuditLog } from "../../../shared/schema";
  * adaptiveIntelligence. Returns the canonical fields so callers can also
  * stamp them into audit-log payloads.
  */
-async function persistCanonicalTerminalState(
+// Task #1031: derive a default reasonCode + synthValidationState for a
+// resolved publicationState so persistCanonicalTerminalState can call
+// `updateSessionPublicationState` (the single column-write authority)
+// before mirroring into the AI envelope. When the column already carries
+// a more specific reasonCode for the same publicationState, we preserve
+// it (no overwrite) — the column never regresses to a generic code.
+function defaultColumnFieldsFor(publicationState: string): {
+  publicationReasonCode: string;
+  synthValidationState: string;
+  withholdReason: string | null;
+  advisoryReason: string | null;
+} {
+  switch (publicationState) {
+    case "certified":
+      return {
+        publicationReasonCode: "CERTIFIED",
+        synthValidationState: "passed",
+        withholdReason: null,
+        advisoryReason: null,
+      };
+    case "advisory":
+      return {
+        publicationReasonCode: "ADVISORY_R6_FIELD_PROJECTION_GAP",
+        synthValidationState: "field_projection_gap",
+        withholdReason: null,
+        advisoryReason: null,
+      };
+    case "withheld":
+    default:
+      return {
+        publicationReasonCode: "WITHHELD_OTHER",
+        synthValidationState: "not_evaluated",
+        withholdReason: "other",
+        advisoryReason: null,
+      };
+  }
+}
+
+export async function persistCanonicalTerminalState(
   sessionId: number,
   status: string | null | undefined,
   finalStatus: string,
@@ -174,9 +212,44 @@ async function persistCanonicalTerminalState(
       subsystem: "finalization-gate",
       reasonCode: "GOVERNANCE_CONTRACT_VIOLATION",
     });
+    // Task #1031: route the HARDLOCK fail-closed publication state
+    // through the column write FIRST. If the strict guard rejects it,
+    // we abort the AI-envelope mirror so the column and envelope can
+    // never disagree. The mirror only runs after a successful column
+    // write resolved to publicationState='withheld'.
+    let hardlockReceipt: import("../../storage").PublicationStateWriteReceipt | null = null;
+    try {
+      hardlockReceipt = await storage.updateSessionPublicationState(sessionId, {
+        publicationState: hardlockTranslation.publicationState,
+        publicationReasonCode: "WITHHELD_OTHER",
+        r6OutcomeReason: null,
+        synthValidationState: "not_evaluated",
+        advisoryReason: null,
+        withholdReason: "other",
+      });
+    } catch (colErr) {
+      console.error(
+        `[GOVERNANCE-CONTRACT][TASK1031] Session ${sessionId}: HARDLOCK column write rejected — skipping AI-envelope mirror to avoid drift. ${(colErr as Error).message}`,
+      );
+      try {
+        await storage.createAuditLog({
+          sessionId,
+          action: "publication_state_mirror_aborted_no_column_write",
+          details: {
+            task: 1031,
+            attemptedPublicationState: hardlockTranslation.publicationState,
+            reason: (colErr as Error).message,
+            branch: "hardlock_fail_closed",
+          },
+        });
+      } catch { /* non-fatal */ }
+      return { terminalState: null, publicationState: null };
+    }
     await storage.updateSessionAdaptiveIntelligence(sessionId, {
       terminalState: "HARDLOCK",
-      publicationState: hardlockTranslation.publicationState,
+      publicationState: hardlockReceipt.publicationState,
+      publicationReasonCode: hardlockReceipt.publicationReasonCode,
+      synthValidationState: hardlockReceipt.synthValidationState,
       terminalStateLocked: true,
       hardlockJustification,
       governanceContractStampedAt: new Date().toISOString(),
@@ -188,17 +261,87 @@ async function persistCanonicalTerminalState(
       },
       ...extra,
     });
-    return { terminalState: "HARDLOCK", publicationState: hardlockTranslation.publicationState };
+    return { terminalState: "HARDLOCK", publicationState: hardlockReceipt.publicationState };
+  }
+
+  // Task #1031: success branch — route the canonical publicationState
+  // through the column write FIRST. If the column already carries the
+  // same publicationState, we still re-issue the write to obtain the
+  // authoritative receipt; the column write is idempotent for matching
+  // values. When the column already has a more specific reasonCode
+  // (e.g. ADVISORY_TRUST_DEGRADED, WITHHELD_CROSS_PHASE_CONTRADICTION),
+  // we preserve it instead of regressing to a generic default.
+  let receipt: import("../../storage").PublicationStateWriteReceipt | null = null;
+  if (derivedPublic) {
+    try {
+      const existingRow = await storage.getSession(sessionId);
+      const existingColumnPub =
+        (existingRow as { publicationState?: string | null } | undefined)?.publicationState ?? null;
+      const existingColumnCode =
+        (existingRow as { publicationReasonCode?: string | null } | undefined)?.publicationReasonCode ?? null;
+      const existingColumnSynth =
+        (existingRow as { synthValidationState?: string | null } | undefined)?.synthValidationState ?? null;
+      const existingAdvisoryReason =
+        (existingRow as { advisoryReason?: string | null } | undefined)?.advisoryReason ?? null;
+      const existingWithholdReason =
+        (existingRow as { withholdReason?: string | null } | undefined)?.withholdReason ?? null;
+      const defaults = defaultColumnFieldsFor(derivedPublic);
+      const preserveExisting =
+        existingColumnPub === derivedPublic && !!existingColumnCode;
+      receipt = await storage.updateSessionPublicationState(sessionId, {
+        publicationState: derivedPublic,
+        publicationReasonCode: preserveExisting
+          ? (existingColumnCode as string)
+          : defaults.publicationReasonCode,
+        r6OutcomeReason: null,
+        synthValidationState: preserveExisting && existingColumnSynth
+          ? (existingColumnSynth as string)
+          : defaults.synthValidationState,
+        // Task #1031 (review follow-up): when re-stamping the same
+        // publication state, preserve the richer advisory/withhold
+        // reason metadata that an earlier branch already persisted
+        // rather than regressing it to the generic default.
+        advisoryReason: preserveExisting && existingAdvisoryReason
+          ? existingAdvisoryReason
+          : defaults.advisoryReason,
+        withholdReason: preserveExisting && existingWithholdReason
+          ? existingWithholdReason
+          : defaults.withholdReason,
+      });
+    } catch (colErr) {
+      console.error(
+        `[GOVERNANCE-CONTRACT][TASK1031] Session ${sessionId}: success-path column write rejected — skipping AI-envelope mirror to avoid drift. ${(colErr as Error).message}`,
+      );
+      try {
+        await storage.createAuditLog({
+          sessionId,
+          action: "publication_state_mirror_aborted_no_column_write",
+          details: {
+            task: 1031,
+            attemptedPublicationState: derivedPublic,
+            reason: (colErr as Error).message,
+            branch: "success_terminal_stamp",
+          },
+        });
+      } catch { /* non-fatal */ }
+      return { terminalState: null, publicationState: null };
+    }
   }
 
   await storage.updateSessionAdaptiveIntelligence(sessionId, {
     terminalState: derivedTerminal,
-    publicationState: derivedPublic,
+    ...(receipt
+      ? {
+          publicationState: receipt.publicationState,
+          publicationReasonCode: receipt.publicationReasonCode,
+          synthValidationState: receipt.synthValidationState,
+        }
+      : {}),
     terminalStateLocked: true,
     governanceContractStampedAt: new Date().toISOString(),
     ...extra,
   });
-  return { terminalState: derivedTerminal, publicationState: derivedPublic };
+  return { terminalState: derivedTerminal, publicationState: receipt?.publicationState ?? derivedPublic };
 }
 
 /** Heuristic mapping from a hardlock failure reason to the structural category. */

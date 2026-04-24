@@ -3281,6 +3281,13 @@ Return ONLY the question text, nothing else.`,
     // so the user never sees guidance whose publication state we couldn't
     // durably record — and the held-output stub is delivered instead.
     let atomicPublicationCommitted = false;
+    // Task #1031: capture the receipt of the publication-state column
+    // write. The AI-envelope mirror below MUST gate publicationState /
+    // publicationReasonCode / synthValidationState on this receipt
+    // existing — i.e., only mirror values the column actually accepted.
+    let publicationColumnReceipt:
+      | import("../../storage").PublicationStateWriteReceipt
+      | null = null;
     {
       const finalState = advisoryEligibleNow ? "advisory" : (publicationDecision?.state ?? "withheld");
       // Task #999: defer to publicationDecision.reasonCode so the dedicated
@@ -3326,7 +3333,7 @@ Return ONLY the question text, nothing else.`,
             r6OutcomeReasonField = cd.r6OutcomeReason;
           }
         } catch { /* resolver path failure — fall back to legacy fields */ }
-        await storage.updateSessionPublicationState(sessionId, {
+        publicationColumnReceipt = await storage.updateSessionPublicationState(sessionId, {
           publicationState: finalState,
           publicationReasonCode: finalReason,
           r6OutcomeReason: r6OutcomeReasonField,
@@ -3466,18 +3473,21 @@ Return ONLY the question text, nothing else.`,
         finalPublicAnswerSource: gateFailResolved.finalPublicAnswerSource,
         resolvedAt: new Date().toISOString(),
       },
-      // Task #854: mirror publication-state fields into the AI envelope so
-      // admin/legacy surfaces can read them too. Authoritative copies were
-      // already written to the dedicated session columns above (atomic).
-      publicationState: advisoryDelivered ? "advisory" : (publicationDecision?.state ?? "withheld"),
-      // Task #999: defer to publicationDecision.reasonCode so the dedicated
-      // ADVISORY_AMBIGUITY_ROUTED code propagates to the AI envelope mirror
-      // alongside the authoritative session column write above.
-      publicationReasonCode: advisoryDelivered
-        ? (publicationDecision?.reasonCode ?? "ADVISORY_R6_FIELD_PROJECTION_GAP")
-        : (publicationDecision?.reasonCode ?? "WITHHELD_OTHER"),
+      // Task #854 / Task #1031: mirror publication-state fields into the
+      // AI envelope ONLY when the canonical column write succeeded. The
+      // mirror is sourced exclusively from the column-write receipt so
+      // the AI envelope can never disagree with sessions.publication_state.
+      // When `atomicPublicationCommitted` is false, the column was not
+      // updated by this branch — we must not write a mirror that would
+      // diverge from whatever the column currently holds.
+      ...(publicationColumnReceipt
+        ? {
+            publicationState: publicationColumnReceipt.publicationState,
+            publicationReasonCode: publicationColumnReceipt.publicationReasonCode,
+            synthValidationState: publicationColumnReceipt.synthValidationState,
+          }
+        : {}),
       r6OutcomeReason: publicationDecision?.rationale ?? null,
-      synthValidationState: advisoryDelivered ? "field_projection_gap" : (publicationDecision?.synthValidationState ?? "not_evaluated"),
       // Task #1006: when the gate-fail advisory ran through the shared
       // recovery helper, mirror the canonical decisionRecoveryLog into the
       // AI envelope so admin/PDF/public surfaces can read it identically
@@ -3792,7 +3802,8 @@ Return ONLY the question text, nothing else.`,
       "Canonical publication resolver unavailable — fail-closed withhold (Task #1016)",
     );
     try {
-      await storage.updateSessionPublicationState(sessionId, {
+      // Task #1031: column-then-mirror gated on the column-write receipt.
+      const failClosedReceipt = await storage.updateSessionPublicationState(sessionId, {
         publicationState: "withheld",
         publicationReasonCode: "WITHHELD_MISSING_CORE_OUTPUT",
         r6OutcomeReason: null,
@@ -3801,9 +3812,9 @@ Return ONLY the question text, nothing else.`,
         withholdReason: "publication_resolver_unavailable",
       });
       await storage.updateSessionAdaptiveIntelligence(sessionId, {
-        publicationState: "withheld",
-        publicationReasonCode: "WITHHELD_MISSING_CORE_OUTPUT",
-        synthValidationState: "fail",
+        publicationState: failClosedReceipt.publicationState,
+        publicationReasonCode: failClosedReceipt.publicationReasonCode,
+        synthValidationState: failClosedReceipt.synthValidationState,
       });
     } catch (failClosedErr) {
       console.error(
@@ -3846,7 +3857,10 @@ Return ONLY the question text, nothing else.`,
     if (canonicalDecision) {
       const { decision, advisoryReason, withholdReason, trustSignals } =
         canonicalDecision;
-      await storage.updateSessionPublicationState(sessionId, {
+      // Task #1031: column-then-mirror, mirror sourced from the receipt
+      // returned by the column write so the AI envelope can never carry
+      // a publicationState the column did not accept.
+      const certifiedPathReceipt = await storage.updateSessionPublicationState(sessionId, {
         publicationState: decision.state,
         publicationReasonCode: decision.reasonCode,
         r6OutcomeReason: null,
@@ -3855,9 +3869,9 @@ Return ONLY the question text, nothing else.`,
         withholdReason,
       });
       await storage.updateSessionAdaptiveIntelligence(sessionId, {
-        publicationState: decision.state,
-        publicationReasonCode: decision.reasonCode,
-        synthValidationState: decision.synthValidationState,
+        publicationState: certifiedPathReceipt.publicationState,
+        publicationReasonCode: certifiedPathReceipt.publicationReasonCode,
+        synthValidationState: certifiedPathReceipt.synthValidationState,
       });
       if (
         decision.reasonCode === "ADVISORY_TRUST_DEGRADED" ||

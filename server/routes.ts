@@ -16454,6 +16454,34 @@ Be specific about content differences, not process details. Do not mention inter
       const explicitPublicationReason: string | null =
         session.publicationReasonCode
         ?? (typeof aiForView.publicationReasonCode === "string" ? aiForView.publicationReasonCode : null);
+      // Task #1031: defensive observability — sessions.publication_state is
+      // the single decision authority. The AI-envelope mirror is now gated
+      // on a successful column write, so observing column/envelope drift
+      // here should be unreachable. If it ever happens, log loudly and
+      // emit an audit log so the regression is immediately visible.
+      const envelopePub = typeof aiForView.publicationState === "string"
+        ? (aiForView.publicationState as string)
+        : null;
+      if (
+        session.publicationState
+        && envelopePub
+        && session.publicationState !== envelopePub
+      ) {
+        console.error(
+          `[TASK1031][PUBLICATION-STATE-DRIFT] Session ${sessionId}: column='${session.publicationState}' envelope='${envelopePub}' — column is authoritative; envelope mirror is stale or was bypassed.`,
+        );
+        try {
+          await storage.createAuditLog({
+            sessionId,
+            action: "publication_state_view_drift_observed",
+            details: {
+              task: 1031,
+              columnPublicationState: session.publicationState,
+              envelopePublicationState: envelopePub,
+            },
+          });
+        } catch { /* non-fatal */ }
+      }
       if (explicitPublicationState === "withheld") {
         // Task #933: public body carries ONLY plain-language user copy from
         // PUBLICATION_TRUST_COPY. Internal reason codes (publicationReasonCode,
