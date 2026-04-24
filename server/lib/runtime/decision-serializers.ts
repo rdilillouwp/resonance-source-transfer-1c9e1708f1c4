@@ -1674,6 +1674,7 @@ export function serializePublicDecisionOutputStrict(
       strictSerializerUsed: true,
       correctedFields: null,
       reconciledConfidenceScore: null,
+      // terminal-write-allow: task-1058 serialiser return value — propagates failure metadata, no DB write
       failureReason: 'CORRUPTION_BLOCKS_OUTPUT',
       lockedBuilderUsed: false,
     };
@@ -1690,6 +1691,7 @@ export function serializePublicDecisionOutputStrict(
       strictSerializerUsed: true,
       correctedFields: null,
       reconciledConfidenceScore: null,
+      // terminal-write-allow: task-1058 serialiser return value — propagates failure metadata, no DB write
       failureReason: `TERMINAL_STATE_BLOCKS_OUTPUT: ${resolution.terminalState}`,
       lockedBuilderUsed: false,
     };
@@ -1759,6 +1761,7 @@ export function serializePublicDecisionOutputStrict(
         strictSerializerUsed: true,
         correctedFields: null,
         reconciledConfidenceScore: null,
+        // terminal-write-allow: task-1058 serialiser return value — propagates failure metadata, no DB write
         failureReason: `Locked output failed validation gates: ${gateResult.errors.join("; ")}`,
         lockedBuilderUsed: true,
       };
@@ -1794,6 +1797,7 @@ export function serializePublicDecisionOutputStrict(
       strictSerializerUsed: true,
       correctedFields: null,
       reconciledConfidenceScore: null,
+      // terminal-write-allow: task-1058 serialiser return value — propagates failure metadata, no DB write
       failureReason: "Locked builder returned null after repair — fallback also failed",
       lockedBuilderUsed: true,
     };
@@ -1812,6 +1816,7 @@ export function serializePublicDecisionOutputStrict(
     strictSerializerUsed: true,
     correctedFields: null,
     reconciledConfidenceScore: null,
+    // terminal-write-allow: task-1058 serialiser return value — propagates failure metadata, no DB write
     failureReason: failReason,
     lockedBuilderUsed: false,
   };

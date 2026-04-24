@@ -63,7 +63,9 @@ export async function captureSessionReplayData(
 
     const finalState = {
       status: session.status,
+      // terminal-write-allow: task-1058 replay reads original snapshot — no terminal-column DB write
       finalStatus: session.finalStatus,
+      // terminal-write-allow: task-1058 replay reads original snapshot — no terminal-column DB write
       outputStatus: session.outputStatus,
       routeProfile: session.routeProfile,
       completionTruthVerdict,
@@ -116,6 +118,7 @@ export async function executeReplay(sessionId: number): Promise<ReplayResult> {
 
   const finalState: TerminalTruthFinalState = {
     sessionId,
+    // terminal-write-allow: task-1058 replay reads original snapshot — no terminal-column DB write
     deliveryState: (originalSnapshot.deliveryState as TerminalTruthFinalState["deliveryState"]) ?? null,
     finalPublicAnswerExists: (originalSnapshot.finalPublicAnswerExists as boolean) ?? false,
     finalPublicAnswerSource: (originalSnapshot.finalPublicAnswerSource as string | null) ?? null,

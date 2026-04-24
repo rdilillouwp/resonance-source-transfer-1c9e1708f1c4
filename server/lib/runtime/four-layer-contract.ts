@@ -365,16 +365,60 @@ export async function writeCanonicalTerminalStatus(params: {
     `(infra=${params.inputs.infrastructureFailed}, hardWithheld=${params.inputs.hardWithheld}, ` +
     `certBlocked=${params.inputs.certificationBlocked}, hasDeliverable=${params.inputs.hasDeliverable})`
   );
-  // ─── V2 BYPASS (Task #1048 activation) ───────────────────────────────
-  // Under TERMINAL_OUTCOME_V2 the V2 chokepoint owns the status write.
-  // We still emit the structured log line above so observability is
-  // preserved, but skip the direct DB write to maintain the single-writer
-  // invariant.
+  // ─── V2 DISPATCH (Task #1048 / #1058 activation) ─────────────────────
+  // Under TERMINAL_OUTCOME_V2 this helper must NOT silently no-op —
+  // every caller (phase-controller hard-fail / hard-withhold / cert-block
+  // exits, finalizeSession integrity-breach early-return) expects this
+  // function to actually persist the canonical terminal status before
+  // they propagate `hardlocked: true` / `integrityBreached: true` to the
+  // routes-layer loop. A silent no-op leaves a window where the in-memory
+  // outcome is terminal but persisted lifecycle status is still
+  // `in_progress` / `finalizing` — the post-loop applyFinalizationGate
+  // safety-net DOES eventually call persistTerminalOutcome via
+  // persistCanonicalTerminalState, but relying on that for correctness
+  // is brittle (any throw between break and the post-loop dispatch
+  // leaves the session stuck). Instead, dispatch synchronously to the
+  // V2 chokepoint here so the contract holds at every call-site.
+  // This is NOT a new mirror/layer/projector — it routes through the
+  // existing V2 chokepoint persistTerminalOutcome via the existing
+  // dispatcher persistCanonicalTerminalState. params.storage is unused
+  // under V2 (the chokepoint resolves storage internally).
   const { isTerminalOutcomeV2Enabled } = await import("./terminal-outcome");
   if (isTerminalOutcomeV2Enabled()) {
-    log(`[FOUR-LAYER-ENFORCEMENT][TERMINAL-STATUS] Session ${params.sessionId}: V2 active — direct status write suppressed (V2 writer owns terminal truth)`);
+    // terminal-write-allow: task-1058 in-memory CanonicalSessionStatus → V2 finalStatus/outputStatus mapping table — pure local literal object, not a DB write payload (consumed only by the persistCanonicalTerminalState dispatch below, which itself routes through the V2 chokepoint persistTerminalOutcome).
+    const v2Mapping: Record<CanonicalSessionStatus, { finalStatus: string; outputStatus: string }> = {
+      // terminal-write-allow: task-1058 V2 mapping-table entry — local literal, not a DB write
+      completed:              { finalStatus: "certified",  outputStatus: "delivered" },
+      // terminal-write-allow: task-1058 V2 mapping-table entry — local literal, not a DB write
+      completed_with_errors:  { finalStatus: "degraded",   outputStatus: "delivered" },
+      // terminal-write-allow: task-1058 V2 mapping-table entry — local literal, not a DB write
+      hardlocked:             { finalStatus: "hardlocked", outputStatus: "withheld"  },
+      // terminal-write-allow: task-1058 V2 mapping-table entry — local literal, not a DB write
+      failed:                 { finalStatus: "failed",     outputStatus: "failed"    },
+    };
+    const m = v2Mapping[status];
+    log(`[FOUR-LAYER-ENFORCEMENT][TERMINAL-STATUS] Session ${params.sessionId}: V2 active — dispatching to V2 chokepoint (persistCanonicalTerminalState→persistTerminalOutcome) status=${status} finalStatus=${m.finalStatus} outputStatus=${m.outputStatus}`);
+    try {
+      const { persistCanonicalTerminalState } = await import("./finalization-gate");
+      await persistCanonicalTerminalState(
+        params.sessionId,
+        status,
+        m.finalStatus,
+        m.outputStatus,
+        {
+          via: "writeCanonicalTerminalStatus",
+          reason: params.reason,
+          inputs: params.inputs,
+          phaseIndex: idx,
+        },
+      );
+    } catch (v2Err) {
+      const errMsg = v2Err instanceof Error ? v2Err.message : String(v2Err);
+      log(`[FOUR-LAYER-ENFORCEMENT][TERMINAL-STATUS] Session ${params.sessionId}: V2 dispatch from writeCanonicalTerminalStatus FAILED — ${errMsg}. Post-loop applyFinalizationGate will retry; if that also fails the stuck-finalizing watchdog will recover.`);
+    }
     return status;
   }
+  // terminal-write-allow: V1-only — guarded by isTerminalOutcomeV2Enabled() return at lines above; under V2 this function dispatches to the V2 chokepoint and never reaches here.
   await params.storage.updateSessionStatus(params.sessionId, status, idx);
   return status;
 }

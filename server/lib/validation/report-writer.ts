@@ -70,6 +70,7 @@ export async function writeFinalReports(
       cause_taxonomy: a.cause_taxonomy,
       session_id: a.session_id,
       terminal_state: a.terminal_state,
+      // terminal-write-allow: task-1058 audit-log report writer — copies V2-derived field for the audit log, no session-column write
       delivery_state: a.delivery_state,
       is_delivered: a.is_delivered,
       is_hard_withheld: a.is_hard_withheld,

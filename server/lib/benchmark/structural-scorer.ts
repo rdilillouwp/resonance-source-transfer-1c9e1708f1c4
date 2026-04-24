@@ -108,6 +108,7 @@ function scoreC1(ctx: ScoringContext): CheckResult {
   return {
     passed: false,
     subScore: 0.0,
+    // terminal-write-allow: task-1058 benchmark scorer — failureReason on benchmark check result, not session terminal column
     failureReason: `C1: Output violates prompt constraints. Prohibited phrases found: ${violations.join(", ")}`,
   };
 }
@@ -133,6 +134,7 @@ function scoreC2(ctx: ScoringContext): CheckResult {
   return {
     passed: false,
     subScore: 0.0,
+    // terminal-write-allow: task-1058 benchmark scorer — failureReason on benchmark check result, not session terminal column
     failureReason: `C2: Output contains invented options not available in prompt: ${violations.join(", ")}`,
   };
 }
@@ -171,6 +173,7 @@ function scoreC3(ctx: ScoringContext): CheckResult {
       return {
         passed: false,
         subScore: 0.0,
+        // terminal-write-allow: task-1058 benchmark scorer — failureReason on benchmark check result, not session terminal column
         failureReason: `C3: Output names a surface-level constraint as dominant when a structural constraint is present in the prompt`,
       };
     }
@@ -182,6 +185,7 @@ function scoreC3(ctx: ScoringContext): CheckResult {
         return {
           passed: false,
           subScore: 0.0,
+          // terminal-write-allow: task-1058 benchmark scorer — failureReason on benchmark check result, not session terminal column
           failureReason: `C3: Output names both surface and structural constraints as dominant without explicit structural precedence`,
         };
       }
@@ -206,6 +210,7 @@ function scoreC4(ctx: ScoringContext): CheckResult {
     return {
       passed: false,
       subScore: 0.0,
+      // terminal-write-allow: task-1058 benchmark scorer — failureReason on benchmark check result, not session terminal column
       failureReason: `C4: Missing tradeoff statement. Protected: ${hasProtected}, Sacrificed: ${hasSacrificed}`,
     };
   }
@@ -263,6 +268,7 @@ function scoreC5(ctx: ScoringContext): CheckResult {
     return {
       passed: false,
       subScore: 0.0,
+      // terminal-write-allow: task-1058 benchmark scorer — failureReason on benchmark check result, not session terminal column
       failureReason: `C5: Layer parity failure for: ${failingLayers.join("; ")}`,
     };
   }
@@ -372,6 +378,7 @@ function scoreC9(ctx: ScoringContext): CheckResult {
     return {
       passed: false,
       subScore: 0.0,
+      // terminal-write-allow: task-1058 benchmark scorer — failureReason on benchmark check result, not session terminal column
       failureReason: `C9: Missing required sections: ${missingSections.join(", ")}`,
     };
   }
@@ -442,6 +449,7 @@ export function runStructuralScoring(ctx: ScoringContext): StructuralScoringResu
       emptyNotes[c] = { passed: false, reason: "Empty output" };
     }
     return {
+      // terminal-write-allow: task-1058 benchmark scorer — failureReason on benchmark check result, not session terminal column
       checkResults: Object.fromEntries(ALL_CHECKS.map(c => [c, { passed: false, subScore: 0, failureReason: "Empty output" }])),
       checkNotes: emptyNotes,
       weightedScore: 0,

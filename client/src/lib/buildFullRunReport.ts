@@ -426,6 +426,7 @@ export function buildFullRunReport(params: {
   const runStateLabel = deriveRunStateLabel({
     integrityScore,
     qualityGatePassed,
+    // terminal-write-allow: task-1058 client-side read of column field — projector-fed under V2
     outputStatus: status?.outputStatus ?? null,
     answerPathComplete,
     certificationPathComplete,
@@ -562,6 +563,7 @@ export function buildFullRunReport(params: {
     integrityScore,
     compositeScore,
     qualityGatePassed,
+    // terminal-write-allow: task-1058 client-side read of column field — projector-fed under V2
     certificationTier: status?.certificationTier ?? null,
     verdict,
     totalRetries,
@@ -590,6 +592,7 @@ export function buildFullRunReport(params: {
       executionMode: "Full Protocol Analysis",
       integrityScore,
       qualityGatePassed,
+      // terminal-write-allow: task-1058 client-side read of column field — projector-fed under V2
       outputStatus: status?.outputStatus ?? null,
       runId: proof?.runId ?? null,
       executionHash: proof?.executionHash ?? null,

@@ -421,6 +421,7 @@ app.use((req, res, next) => {
                 await storage.createAuditLog({
                   sessionId: s.id,
                   action: "session_recovery_finalized",
+                  // terminal-write-allow: task-1058 alert/observation context payload — reads outcome from V2 receipt, no DB write
                   details: { previousStatus: "finalizing", recoveredAt: new Date().toISOString(), via: "persistTerminalOutcome", v2: true, publicationState: outcome.publicationState },
                 });
               } catch (v2Err) {
@@ -550,6 +551,7 @@ app.use((req, res, next) => {
                     recoveredAt: new Date().toISOString(),
                     via: "persistTerminalOutcome",
                     v2: true,
+                    // terminal-write-allow: task-1058 alert/observation context payload — reads outcome from V2 receipt, no DB write
                     publicationState: outcome.publicationState,
                   },
                 }).catch(() => {});

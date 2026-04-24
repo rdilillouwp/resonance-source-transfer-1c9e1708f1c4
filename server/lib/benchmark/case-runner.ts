@@ -95,6 +95,7 @@ export async function runSingleCase(input: CaseRunInput): Promise<CaseRunOutput>
     checkNoteEntries[checkId] = {
       passed: result.passed,
       subScore: result.subScore,
+      // terminal-write-allow: task-1058 benchmark scorer — failureReason on benchmark check result, not session terminal column
       failureReason: result.failureReason ?? null,
     };
   }

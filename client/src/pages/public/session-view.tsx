@@ -1727,6 +1727,7 @@ function CompactHeader({ data, isV2Session = false }: { data: PublicSessionViewD
   const runStateLabel = deriveRunStateLabel({
     integrityScore: data.integrityScore ?? null,
     qualityGatePassed: data.trustSignals?.qualityGatePassed ?? null,
+    // terminal-write-allow: task-1058 client-side read of column field — projector-fed under V2
     outputStatus: data.outputStatus ?? null,
     answerPathComplete,
     certificationPathComplete,
@@ -1742,7 +1743,9 @@ function CompactHeader({ data, isV2Session = false }: { data: PublicSessionViewD
       valuePerRunScore: data.trustSignals.valuePerRunScore,
       contradictionFlags: data.trustSignals.contradictionFlags,
     } : undefined,
+    // terminal-write-allow: task-1058 client-side read of column field — projector-fed under V2
     outputStatus: data.outputStatus,
+    // terminal-write-allow: task-1058 client-side read of column field — projector-fed under V2
     failureReason: data.failureReason,
     reportState: legacyReportState,
     reportSummary: data.reportSummary,
@@ -2590,6 +2593,7 @@ export default function SessionView() {
           setWithheldEnvelope({
             badge: err.badge ?? "Held back",
             message: err.message ?? "",
+            // terminal-write-allow: task-1058 client-side read of column field — projector-fed under V2
             withholdReason: err.withholdReason ?? null,
             reasonLine: err.reasonLine ?? "",
           });
@@ -2865,6 +2869,7 @@ export default function SessionView() {
   const pageRunStateLabel = deriveRunStateLabel({
     integrityScore: effectiveData.integrityScore ?? null,
     qualityGatePassed: effectiveData.trustSignals?.qualityGatePassed ?? null,
+    // terminal-write-allow: task-1058 client-side read of column field — projector-fed under V2
     outputStatus: effectiveData.outputStatus ?? null,
     answerPathComplete: svAnswerPath,
     certificationPathComplete: svCertPath,

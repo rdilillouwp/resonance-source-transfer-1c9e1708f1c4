@@ -87,6 +87,7 @@ export default function VerifyPage() {
             setWithheldEnvelope({
               badge: verData.badge ?? "Held back",
               message: verData.message ?? "",
+              // terminal-write-allow: task-1058 client-side read of column field — projector-fed under V2
               withholdReason: verData.withholdReason ?? null,
               reasonLine: verData.reasonLine ?? "",
             });

@@ -63,7 +63,9 @@ verifyRouter.get("/verify/:verificationId", async (req, res) => {
           sessionId: matchedSession.id,
           action: "public_verify_withheld",
           details: {
+            // terminal-write-allow: task-1058 /verify response builder — builds API response payload from existing column data
             publicationState: "withheld",
+            // terminal-write-allow: task-1058 /verify response builder — builds API response payload from existing column data
             publicationReasonCode:
               (matchedSession as { publicationReasonCode?: string | null }).publicationReasonCode
               ?? null,
@@ -79,6 +81,7 @@ verifyRouter.get("/verify/:verificationId", async (req, res) => {
       return res.status(403).json({
         message: PUBLICATION_TRUST_COPY.withheld.line,
         badge: PUBLICATION_TRUST_COPY.withheld.badge,
+        // terminal-write-allow: task-1058 /verify response builder — builds API response payload from existing column data
         publicationState: "withheld",
         withholdReason,
         reasonLine: withholdReasonLine(withholdReason),
@@ -170,6 +173,7 @@ verifyRouter.get("/verify/:verificationId", async (req, res) => {
       verified: true,
       sessionId: matchedSession.id,
       status: matchedSession.status,
+      // terminal-write-allow: task-1058 /verify response builder — builds API response payload from existing column data
       certificationStatus:
         certReportState.certificationStatus === "certified" ? "certified" : "needs_review",
       integrityScore,

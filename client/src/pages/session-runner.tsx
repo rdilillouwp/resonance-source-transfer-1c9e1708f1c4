@@ -1087,6 +1087,7 @@ export default function SessionRunner() {
                 const computedRunStateLabel = deriveRunStateLabel({
                   integrityScore: derivedIntegrity,
                   qualityGatePassed: null,
+                  // terminal-write-allow: task-1058 client-side read of column field — projector-fed under V2
                   outputStatus: (session.outputStatus as string | null) ?? null,
                   answerPathComplete,
                   certificationPathComplete,
@@ -1100,7 +1101,9 @@ export default function SessionRunner() {
                       integrityScore: derivedIntegrity,
                       createdAt: typeof session.createdAt === "string" ? session.createdAt : new Date(session.createdAt).toISOString(),
                       sessionId: session.id,
+                      // terminal-write-allow: task-1058 client-side read of column field — projector-fed under V2
                       outputStatus: (session.outputStatus as "partial" | "delivered" | "missing" | "withheld" | null | undefined) || undefined,
+                      // terminal-write-allow: task-1058 client-side read of column field — projector-fed under V2
                       failureReason: session.failureReason || undefined,
                       runState: computedRunStateLabel,
                       // Task #753: surface trust degradation in the seal.
