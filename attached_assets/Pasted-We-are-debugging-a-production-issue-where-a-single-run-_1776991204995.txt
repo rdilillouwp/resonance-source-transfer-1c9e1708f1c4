@@ -1,0 +1,99 @@
+We are debugging a production issue where a single run emits:
+- ADVISORY
+- RECOMMENDATION
+- WITHHELD
+at the same time.
+
+Extract ONLY the code responsible for FINAL OUTPUT + VERDICT RESOLUTION.
+
+Do NOT dump the entire repo.
+
+--------------------------------------------------
+1. FINALIZER / OUTPUT RESOLUTION
+--------------------------------------------------
+
+Find and print full contents of files/functions that:
+
+- assemble the final response sent to /api/public/session/:id/view
+- set:
+  - protocolOutput
+  - publicOutcome
+  - publicResponse
+  - certificationStatusLabel
+  - reportState
+  - failureReason
+  - integrityScore
+  - isDelivered
+
+Likely filenames include:
+- finalizer.ts
+- output-resolver.ts
+- public-output-resolver.ts
+- resolvePublicOutcome()
+
+--------------------------------------------------
+2. VERDICT LOGIC (CRITICAL)
+--------------------------------------------------
+
+Print ALL conditionals that determine:
+
+- ADVISORY vs RECOMMENDATION vs WITHHELD
+- publication_state
+- certificationStatus
+- delivery tier
+
+Show exact code like:
+
+if (...) { publication_state = "advisory" }
+
+We need the REAL logic.
+
+--------------------------------------------------
+3. SESSION WRITE / STORAGE
+--------------------------------------------------
+
+Show where the final session object is written:
+
+- server/storage.ts (relevant parts only)
+- any function that persists:
+  - protocolOutput
+  - publication_state
+  - reportState
+  - integrityScore
+
+--------------------------------------------------
+4. ROUTE HANDLER (ENTRY → EXIT)
+--------------------------------------------------
+
+Show the main handler:
+
+POST /api/public/run
+→ where it calls the phase controller
+→ where it calls finalizer
+→ where response is returned
+
+File:
+- server/routes.ts (only relevant handler)
+
+--------------------------------------------------
+5. PHASE CONTROLLER (END SECTION ONLY)
+--------------------------------------------------
+
+From phase-controller.ts, only show:
+
+- the END of the run
+- where it calls finalization
+- where terminal state is set
+
+--------------------------------------------------
+
+OUTPUT RULES:
+
+- Full code for these parts only
+- No summaries
+- No skipping logic
+- If multiple files are involved, include all of them
+
+GOAL:
+
+We are tracing why multiple conflicting verdicts are being emitted in a single run.

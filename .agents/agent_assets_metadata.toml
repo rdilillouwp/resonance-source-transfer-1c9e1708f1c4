@@ -1044,3 +1044,9 @@ id = "rttaDCruIP_7duAp74Vb_"
 uri = "file://.local/task-1027-report.md"
 type = "text"
 title = "Task #1027 Live Run Bug Report — Military HVT Scenario"
+
+[[outputs]]
+id = "_ytclvDOiZLt_61mV0VLh"
+uri = "file://.local/audit/verdict-trace.md"
+type = "text"
+title = "Verdict Trace Debug Extract"
