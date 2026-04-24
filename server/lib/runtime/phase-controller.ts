@@ -115,6 +115,7 @@ import {
   legacyWritePublicationStateColumns,
   legacyWriteFinalizationStatusColumns,
   legacyWriteSessionStatusColumns,
+  legacyWritePhaseProgressStatus,
 } from "./terminal-outcome/legacy-fallback";
 import { buildProblemModel, formatProblemModelForContext, type ProblemModel } from "./cognitive-model-builder";
 import { generateHypotheses, formatHypothesesForContext, type HypothesisGenerationResult } from "./hypothesis-generator";
@@ -7045,7 +7046,7 @@ async function advanceSessionInner(
       const phase9bStepHash = computeCanonicalStepHash(prevHash9b, "phase_9b", inputHash9b, outputHash9b, ts9b, provider);
       const phase9bStepHashTs = String(ts9b);
       await storage.updatePhaseExecution(phaseExec.id, "passed", 0, undefined, phase9bStepHash, phase9bStepHashTs, inputHash9b, outputHash9b, CURRENT_PROOF_VERSION, provider);
-      await legacyWriteSessionStatusColumns(sessionId, session.status, currentPhaseIndex + 1);
+      await legacyWritePhaseProgressStatus(sessionId, session.status, currentPhaseIndex + 1);
       await logSessionEvent(sessionId, "phase_passed", {
         phaseId: "phase_9b",
         phaseName: currentPhase.name,
@@ -7166,7 +7167,7 @@ async function advanceSessionInner(
       const phase15bStepHash = computeCanonicalStepHash(prevHash15b, "phase_15b", inputHash15b, outputHash15b, ts15b, provider);
       const phase15bStepHashTs = String(ts15b);
       await storage.updatePhaseExecution(phaseExec.id, "passed", 0, undefined, phase15bStepHash, phase15bStepHashTs, inputHash15b, outputHash15b, CURRENT_PROOF_VERSION, provider);
-      await legacyWriteSessionStatusColumns(sessionId, session.status, currentPhaseIndex + 1);
+      await legacyWritePhaseProgressStatus(sessionId, session.status, currentPhaseIndex + 1);
       await logSessionEvent(sessionId, "phase_passed", {
         phaseId: "phase_15b",
         phaseName: currentPhase.name,

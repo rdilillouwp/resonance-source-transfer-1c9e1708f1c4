@@ -521,3 +521,70 @@ files. Resolved by:
 - `npm run check` (typecheck) → PASS.
 - `npx vitest run --config vitest.unit.config.ts` → 1387 / 1387 PASS.
 - `npx vitest run --config vitest.contracts.config.ts` → 172 / 172 PASS.
+
+---
+
+## Rev16 Addendum (post-architect-rev15 reviewer feedback — per-callsite gating)
+
+The rev15 reviewer accepted file-level helper-call gating but flagged it as
+too coarse: a future drift could place a `legacyWrite*` call in a brand-new
+function within an already-gated file and the guard would not catch it.
+Resolved by:
+
+1. **Per-callsite proximity check.** `LEGACY_HELPER_CALL_PATTERNS` matches
+   are now individually validated: a canonical V2 gate token
+   (`legacyTerminalWriteShouldBypass` / `isTerminalOutcomeV2Enabled`) must
+   appear within `HELPER_CALL_GATE_PROXIMITY_LINES` (250) lines preceding
+   the call. Window tuned to cover the longest legitimate gap in the
+   runtime (terminal-authority.ts:400 ↔ entry guard at line 209,
+   distance 191) with headroom. A future drift that introduces an ungated
+   helper call in a fresh function will exceed this window and be flagged.
+2. **Helper-name exemption list.** Non-terminal helpers go in
+   `HELPER_CALL_EXEMPT_NAMES` (currently `legacyWritePhaseProgressStatus`)
+   and skip per-callsite gating. This is the API-level enforcement of the
+   V2 single-writer invariant: the split between terminal helpers
+   (always gated) and lifecycle helpers (never gated) is a property of
+   the helper, not the call site.
+3. **Helper split with API-level enforcement.** `legacyWriteSessionStatusColumns`
+   had two distinct responsibilities — terminal status writes ('hardlocked',
+   'completed_with_errors', 'failed', 'completed') and in-progress
+   phase-progress writes ('in_progress' / 'phase_3_in_progress', etc.). The
+   non-terminal call sites in `phase-controller.ts` (lines 7049, 7170) now
+   call `legacyWritePhaseProgressStatus`, a sibling helper added to
+   `legacy-fallback.ts` whose input is validated by a Zod regex
+   (`PhaseProgressStatusSchema`,
+   `/^(?:in_progress|phase_\d+_(?:in_progress|started|completed|skipped))$/`)
+   that throws synchronously on any terminal status. This is the API-level
+   enforcement of the V2 single-writer invariant: the build-guard exemption
+   for `legacyWritePhaseProgressStatus` is safe because the helper itself
+   refuses terminal values at runtime — there is no path through which the
+   exemption could be exploited to write terminal truth without a V2 gate.
+   Terminal-status sites continue to call `legacyWriteSessionStatusColumns`
+   and remain subject to per-callsite V2 gating.
+4. **Defense-in-depth local guards in `finalization-gate.ts`.** The two
+   call sites for `legacyWritePublicationStateColumns` (lines 399, 511)
+   are V1-only fallback paths that are structurally unreachable under V2
+   (the upstream V2 dispatch returns/throws at lines ~218/255), but the
+   call-site distance to the upstream gate exceeds the proximity window.
+   Each site now opens with an explicit
+   `if (legacyTerminalWriteShouldBypass()) { throw … }` guard that fails
+   loudly if V2 ever reaches the V1 fallback — satisfying the proximity
+   check AND providing real defense-in-depth (a future refactor that
+   removes the upstream dispatch will trip this guard at runtime instead
+   of silently re-enabling V1 writes under V2).
+
+5. **Unit test for the helper safety contract.** Added
+   `tests/unit/legacy-write-phase-progress-status.test.ts` (13 cases) that
+   pins the `PhaseProgressStatusSchema` contract: every accepted lifecycle
+   string forwards to storage; every terminal status (`failed`,
+   `hardlocked`, `completed_with_errors`, `completed`, `withheld`,
+   `delivered`) and every malformed input throws synchronously without
+   touching storage. A regression that removes the validation will fail
+   here.
+
+### Rev16 gate results
+
+- `npx tsx scripts/check-terminal-writer-uniqueness.ts` → exit 0.
+- `npm run check` (typecheck) → PASS.
+- `npx vitest run --config vitest.unit.config.ts` → 1400 / 1400 PASS.
+- `npx vitest run --config vitest.contracts.config.ts` → 172 / 172 PASS.

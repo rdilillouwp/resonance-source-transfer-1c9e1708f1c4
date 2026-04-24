@@ -2,6 +2,15 @@ import { storage } from "../../../storage";
 import { db } from "../../../db";
 import { sessions } from "@shared/schema";
 import { sql, eq, and } from "drizzle-orm";
+import { z } from "zod";
+
+const PHASE_PROGRESS_STATUS_RE = /^(?:in_progress|phase_\d+_(?:in_progress|started|completed|skipped))$/;
+const PhaseProgressStatusSchema = z
+  .string()
+  .regex(
+    PHASE_PROGRESS_STATUS_RE,
+    "legacyWritePhaseProgressStatus accepts only non-terminal phase-progress strings (in_progress / phase_<n>_<lifecycle>); terminal statuses (failed / hardlocked / completed_with_errors / completed) must use legacyWriteSessionStatusColumns under a V2 gate.",
+  );
 
 export async function legacyWritePublicationStateColumns(
   sessionId: number,
@@ -42,6 +51,30 @@ export async function legacyWriteSessionStatusColumns(
   phaseIndex: number,
 ) {
   return storage.updateSessionStatus(sessionId, newStatus, phaseIndex);
+}
+
+// Non-terminal phase-progress status writer. Used by phase-controller to
+// propagate the existing session status (typically "in_progress") and bump
+// `currentPhaseIndex` after a non-terminal phase completes. This is NOT a
+// terminal-truth write and is exempt from the build-guard's per-callsite
+// V2-gating requirement (HELPER_CALL_EXEMPT_NAMES in
+// scripts/check-terminal-writer-uniqueness.ts).
+//
+// API-level enforcement of the V2 single-writer invariant: the input is
+// validated against PhaseProgressStatusSchema before forwarding to storage.
+// Any attempt to pass a terminal status (failed / hardlocked /
+// completed_with_errors / completed) throws synchronously, closing the
+// only path through which the exemption could be exploited to write
+// terminal truth without a V2 gate. Callers that need to write a terminal
+// session status must use legacyWriteSessionStatusColumns instead, which
+// IS subject to the per-callsite gating requirement.
+export async function legacyWritePhaseProgressStatus(
+  sessionId: number,
+  currentStatus: string,
+  nextPhaseIndex: number,
+) {
+  PhaseProgressStatusSchema.parse(currentStatus);
+  return storage.updateSessionStatus(sessionId, currentStatus, nextPhaseIndex);
 }
 
 export interface InjectableSessionStatusStorage {

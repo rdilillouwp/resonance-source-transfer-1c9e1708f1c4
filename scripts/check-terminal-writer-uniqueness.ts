@@ -136,6 +136,13 @@ const ALLOWED_PREFIXES: string[] = [
 // gates below, otherwise the call is unconditionally flagged. Files in
 // `HELPER_CALL_EXEMPT_PREFIXES` are skipped (the helper module itself plus
 // synthetic test runners that do not go through the real session lifecycle).
+//
+// post-architect-rev16: hardened from a file-level token presence check to
+// a per-callsite proximity check (`HELPER_CALL_GATE_PROXIMITY_LINES`). A
+// gate token must appear within N lines preceding the call, otherwise the
+// call is flagged. Helpers in `HELPER_CALL_EXEMPT_NAMES` (the explicit
+// non-terminal phase-progress writer) are skipped because they are not
+// terminal-truth writers and require no V2 gating.
 const LEGACY_HELPER_CALL_PATTERNS: string[] = [
   "\\blegacyWrite[A-Za-z]+\\(",
   "\\blegacyOrphanRecovery[A-Za-z]*\\(",
@@ -151,6 +158,19 @@ const HELPER_CALL_EXEMPT_PREFIXES: string[] = [
   "tests/",
   "scripts/",
 ];
+// Helper names that are NOT terminal-truth writers and therefore exempt
+// from per-callsite gating. The split between gated terminal helpers and
+// non-gated lifecycle helpers is the API-level enforcement of the V2
+// single-writer invariant.
+const HELPER_CALL_EXEMPT_NAMES: string[] = [
+  "legacyWritePhaseProgressStatus",
+];
+// Per-callsite proximity window: a gate token must appear within this many
+// lines preceding the helper call. Tuned to cover the longest legitimate
+// gap in the runtime (terminal-authority.ts:400 ↔ entry guard at line 209,
+// distance 191) with headroom. A future drift that introduces an ungated
+// helper call in a fresh function will exceed this window and be flagged.
+const HELPER_CALL_GATE_PROXIMITY_LINES = 250;
 
 // Per-line / per-block allow marker. Honored only for non-runtime
 // surfaces (shared type carriers, tests, scripts). No runtime prefix
@@ -584,38 +604,41 @@ function main(): number {
     flagged.push(h);
   }
 
-  // Task #1058 (post-architect-rev15): legacy-fallback helper-call gating.
+  // Task #1058 (post-architect-rev15/rev16): legacy-fallback helper-call gating.
   //
   // The legacy-fallback helpers centralize V1 terminal-column writes inside
   // the V2-allowlisted prefix, which is good for the column-pattern guard
   // but mechanically hides the call sites from it. Closes that gap by
-  // requiring every runtime file that invokes a `legacyWrite*` /
-  // `legacyOrphanRecovery*` helper to also reference one of the canonical
-  // V2 gates (`legacyTerminalWriteShouldBypass` or
-  // `isTerminalOutcomeV2Enabled`) somewhere in the same file. Files in
-  // `HELPER_CALL_EXEMPT_PREFIXES` (the helper module itself plus synthetic
-  // test runners that bypass the real session lifecycle) are skipped.
+  // requiring every runtime call to a `legacyWrite*` / `legacyOrphanRecovery*`
+  // helper to have a canonical V2 gate (`legacyTerminalWriteShouldBypass` or
+  // `isTerminalOutcomeV2Enabled`) within `HELPER_CALL_GATE_PROXIMITY_LINES`
+  // lines preceding it. Files in `HELPER_CALL_EXEMPT_PREFIXES` (the helper
+  // module itself plus synthetic test runners that bypass the real session
+  // lifecycle) are skipped, as are calls to helpers in
+  // `HELPER_CALL_EXEMPT_NAMES` (the explicit non-terminal phase-progress
+  // writer).
   const helperCallHits: WriterHit[] = [];
   for (const pat of LEGACY_HELPER_CALL_PATTERNS) {
     helperCallHits.push(...rgPattern(pat));
   }
-  const fileGateCache = new Map<string, boolean>();
   for (const h of helperCallHits) {
     const norm = normalizePath(h.file);
     if (HELPER_CALL_EXEMPT_PREFIXES.some((p) => norm.startsWith(p))) continue;
-    let hasGate = fileGateCache.get(norm);
-    if (hasGate === undefined) {
-      const lines = readLines(h.file);
-      hasGate = lines.some((l) =>
-        HELPER_CALL_GATE_REQUIRED_TOKENS.some((tok) => l.includes(tok)),
-      );
-      fileGateCache.set(norm, hasGate);
+    if (HELPER_CALL_EXEMPT_NAMES.some((n) => h.excerpt.includes(`${n}(`))) continue;
+    const lines = readLines(h.file);
+    const start = Math.max(0, h.line - 1 - HELPER_CALL_GATE_PROXIMITY_LINES);
+    let hasNearbyGate = false;
+    for (let i = h.line - 1; i >= start; i--) {
+      if (HELPER_CALL_GATE_REQUIRED_TOKENS.some((tok) => lines[i].includes(tok))) {
+        hasNearbyGate = true;
+        break;
+      }
     }
-    if (!hasGate) {
+    if (!hasNearbyGate) {
       flagged.push({
         file: h.file,
         line: h.line,
-        excerpt: `[ungated legacy-fallback helper call] ${h.excerpt}`,
+        excerpt: `[ungated legacy-fallback helper call — no V2 gate within ${HELPER_CALL_GATE_PROXIMITY_LINES} lines above] ${h.excerpt}`,
       });
     }
   }

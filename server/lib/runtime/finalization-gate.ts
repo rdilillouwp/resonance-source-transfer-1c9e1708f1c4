@@ -387,6 +387,12 @@ export async function persistCanonicalTerminalState(
     let hardlockReceipt: import("../../storage").PublicationStateWriteReceipt | null = null;
     try {
       // V2 dispatch returns/throws upstream (lines ~218/255); this validator-failed HARDLOCK branch is unreachable under V2.
+      // Defense-in-depth: explicit local V1-only guard that throws if V2 ever reaches here, so the build-guard's per-callsite proximity check holds even if a future refactor moves the upstream dispatch.
+      if (legacyTerminalWriteShouldBypass()) {
+        throw new Error(
+          `[FINALIZATION-GATE][TASK1058] V2 reached the V1-only HARDLOCK fallback for session ${sessionId}; the upstream V2 dispatch should have returned or thrown.`,
+        );
+      }
       hardlockReceipt = await legacyWritePublicationStateColumns(
         sessionId,
         hardlockTranslation.publicationState,
@@ -493,6 +499,12 @@ export async function persistCanonicalTerminalState(
       const preserveExisting =
         existingColumnPub === derivedPublic && !!existingColumnCode;
       // V2 dispatch returns/throws upstream (lines ~218/255); this idempotent re-stamp success branch is unreachable under V2.
+      // Defense-in-depth: explicit local V1-only guard that throws if V2 ever reaches here, so the build-guard's per-callsite proximity check holds even if a future refactor moves the upstream dispatch.
+      if (legacyTerminalWriteShouldBypass()) {
+        throw new Error(
+          `[FINALIZATION-GATE][TASK1058] V2 reached the V1-only success-stamp fallback for session ${sessionId}; the upstream V2 dispatch should have returned or thrown.`,
+        );
+      }
       receipt = await legacyWritePublicationStateColumns(
         sessionId,
         derivedPublic,
