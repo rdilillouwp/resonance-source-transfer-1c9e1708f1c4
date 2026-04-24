@@ -4,12 +4,200 @@ import { queryClient, apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { WolfPageHeader } from "@/components/wolf-page-header";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Settings, BookOpen, ShieldCheck, Database, CheckCircle2, AlertTriangle, RefreshCw, Archive } from "lucide-react";
+import { Settings, BookOpen, ShieldCheck, Database, CheckCircle2, AlertTriangle, RefreshCw, Archive, ShieldAlert } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { Link } from "wouter";
 
 import AdminSettings from "@/pages/admin/settings";
 import Protocols from "@/pages/protocols";
 import ProtocolShield from "@/pages/admin/protocol-shield";
+
+type MirrorDriftKind =
+  | "publication_state_mirror_drift_blocked"
+  | "publication_state_view_drift_observed";
+
+interface MirrorDriftAlertSample {
+  id: number;
+  sessionId: number;
+  kind: MirrorDriftKind;
+  createdAt: string;
+  columnPublicationState: string | null;
+  mirrorPublicationState: string | null;
+  mode: string | null;
+}
+
+interface MirrorDriftStatus {
+  windowMs: number;
+  windowStart: string;
+  totalCount: number;
+  countsByKind: Record<MirrorDriftKind, number>;
+  sessionIds: number[];
+  sessionCount: number;
+  sample: MirrorDriftAlertSample[];
+  truncated: boolean;
+}
+
+interface SystemStatusEnvelope {
+  mirrorDriftAlerts?: MirrorDriftStatus | null;
+}
+
+const MIRROR_DRIFT_KIND_LABEL: Record<MirrorDriftKind, string> = {
+  publication_state_mirror_drift_blocked: "Mirror write blocked",
+  publication_state_view_drift_observed: "View drift observed",
+};
+
+function formatWindowHours(ms: number): string {
+  if (!Number.isFinite(ms) || ms <= 0) return "—";
+  const hr = Math.round(ms / (60 * 60 * 1000));
+  return hr === 1 ? "1h" : `${hr}h`;
+}
+
+function MirrorDriftPanel() {
+  const { data, isLoading } = useQuery<SystemStatusEnvelope>({
+    queryKey: ["/api/system/status"],
+    refetchInterval: 30_000,
+  });
+
+  if (isLoading) {
+    return (
+      <div className="glass-panel rounded-xl p-6" style={{ border: "1px solid rgba(0,229,255,0.10)" }} data-testid="mirror-drift-panel">
+        <div className="text-sm font-mono text-white/40">Loading mirror-drift alerts...</div>
+      </div>
+    );
+  }
+
+  const md = data?.mirrorDriftAlerts ?? null;
+  if (!md) {
+    return (
+      <div className="glass-panel rounded-xl p-6" style={{ border: "1px solid rgba(0,229,255,0.10)" }} data-testid="mirror-drift-panel">
+        <div className="text-sm font-mono text-white/40">Unable to fetch mirror-drift alerts.</div>
+      </div>
+    );
+  }
+
+  const tripped = md.totalCount > 0;
+  const accent = tripped ? "rgba(239,68,68,0.95)" : "rgba(0,229,255,0.85)";
+  const borderAccent = tripped ? "rgba(239,68,68,0.35)" : "rgba(0,229,255,0.15)";
+  const windowLabel = formatWindowHours(md.windowMs);
+
+  return (
+    <div
+      className="glass-panel rounded-xl p-6 space-y-4"
+      style={{ border: `1px solid ${borderAccent}` }}
+      data-testid="mirror-drift-panel"
+    >
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-2">
+          <ShieldAlert className="w-4 h-4" style={{ color: accent }} />
+          <span className="font-orbitron text-sm tracking-wider font-bold" style={{ color: accent }}>
+            Mirror-Drift Alerts
+          </span>
+        </div>
+        <Badge
+          className={
+            tripped
+              ? "bg-red-500/15 text-red-400 border-red-500/40"
+              : "bg-emerald-500/15 text-emerald-400 border-emerald-500/30"
+          }
+          data-testid="mirror-drift-status"
+        >
+          {tripped ? (
+            <span className="flex items-center gap-1" data-testid="mirror-drift-count">
+              <AlertTriangle className="w-3 h-3" /> {md.totalCount} in last {windowLabel}
+            </span>
+          ) : (
+            <span className="flex items-center gap-1"><CheckCircle2 className="w-3 h-3" /> Clear · last {windowLabel}</span>
+          )}
+        </Badge>
+      </div>
+
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-xs font-mono">
+        <div data-testid="mirror-drift-total">
+          <div className="text-white/35 uppercase tracking-wider mb-0.5">Total trips</div>
+          <div className="text-white/80">{md.totalCount.toLocaleString()}</div>
+        </div>
+        <div data-testid="mirror-drift-sessions">
+          <div className="text-white/35 uppercase tracking-wider mb-0.5">Sessions affected</div>
+          <div className="text-white/80">{md.sessionCount.toLocaleString()}</div>
+        </div>
+        <div data-testid="mirror-drift-blocked-count">
+          <div className="text-white/35 uppercase tracking-wider mb-0.5">Mirror blocked</div>
+          <div className="text-white/80">
+            {(md.countsByKind.publication_state_mirror_drift_blocked ?? 0).toLocaleString()}
+          </div>
+        </div>
+        <div data-testid="mirror-drift-view-count">
+          <div className="text-white/35 uppercase tracking-wider mb-0.5">View drift</div>
+          <div className="text-white/80">
+            {(md.countsByKind.publication_state_view_drift_observed ?? 0).toLocaleString()}
+          </div>
+        </div>
+      </div>
+
+      {tripped ? (
+        <div className="border-t border-white/5 pt-3 space-y-2">
+          <div className="text-xs font-mono text-white/35 uppercase tracking-wider">
+            Affected sessions {md.truncated ? `(showing ${md.sample.length} of ${md.totalCount})` : ""}
+          </div>
+          <div className="flex flex-wrap gap-1.5" data-testid="mirror-drift-session-links">
+            {md.sessionIds.map((sid) => (
+              <Link
+                key={sid}
+                href={`/sessions/${sid}`}
+                className="text-xs font-mono px-2 py-0.5 rounded bg-red-500/10 text-red-300 border border-red-500/30 hover:bg-red-500/20 transition-colors"
+                data-testid={`link-mirror-drift-session-${sid}`}
+              >
+                #{sid}
+              </Link>
+            ))}
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-xs font-mono mt-2" data-testid="mirror-drift-sample-table">
+              <thead>
+                <tr className="text-white/35 uppercase tracking-wider">
+                  <th className="text-left py-1 pr-3 font-normal">When</th>
+                  <th className="text-left py-1 pr-3 font-normal">Session</th>
+                  <th className="text-left py-1 pr-3 font-normal">Kind</th>
+                  <th className="text-left py-1 pr-3 font-normal">Column</th>
+                  <th className="text-left py-1 pr-3 font-normal">Mirror</th>
+                </tr>
+              </thead>
+              <tbody>
+                {md.sample.map((s) => (
+                  <tr
+                    key={s.id}
+                    className="border-t border-white/5 align-top"
+                    data-testid={`row-mirror-drift-${s.id}`}
+                  >
+                    <td className="py-1 pr-3 text-white/70 whitespace-nowrap">
+                      {new Date(s.createdAt).toLocaleString()}
+                    </td>
+                    <td className="py-1 pr-3">
+                      <Link
+                        href={`/sessions/${s.sessionId}`}
+                        className="text-cyan-300 hover:text-cyan-200 underline-offset-2 hover:underline"
+                        data-testid={`link-mirror-drift-row-session-${s.id}`}
+                      >
+                        #{s.sessionId}
+                      </Link>
+                    </td>
+                    <td className="py-1 pr-3 text-white/70">{MIRROR_DRIFT_KIND_LABEL[s.kind] ?? s.kind}</td>
+                    <td className="py-1 pr-3 text-white/70">{s.columnPublicationState ?? "—"}</td>
+                    <td className="py-1 pr-3 text-white/70">{s.mirrorPublicationState ?? "—"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      ) : (
+        <div className="text-xs font-mono text-white/40" data-testid="mirror-drift-empty">
+          No publication-state mirror-drift trips in the last {windowLabel}.
+        </div>
+      )}
+    </div>
+  );
+}
 
 interface SchemaHealthResult {
   valid: boolean;
@@ -609,6 +797,7 @@ export default function SettingsHub() {
         </TabsContent>
         <TabsContent value="schema" className="mt-6 space-y-6">
           <SchemaHealthPanel />
+          <MirrorDriftPanel />
           <ReceiptArchivePanel />
         </TabsContent>
       </Tabs>

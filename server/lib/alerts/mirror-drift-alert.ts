@@ -38,6 +38,16 @@ export type MirrorDriftKind =
   | "publication_state_mirror_drift_blocked"
   | "publication_state_view_drift_observed";
 
+/**
+ * Task #1037 — canonical list of audit-log `action` values that represent
+ * an outstanding mirror-drift trip. Consumed by the admin status panel
+ * (GET /api/system/status) so admins can triage without raw SQL.
+ */
+export const MIRROR_DRIFT_AUDIT_KINDS: readonly MirrorDriftKind[] = [
+  "publication_state_mirror_drift_blocked",
+  "publication_state_view_drift_observed",
+] as const;
+
 export interface MirrorDriftAlertInput {
   sessionId: number;
   kind: MirrorDriftKind;
