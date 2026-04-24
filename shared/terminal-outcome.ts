@@ -83,12 +83,18 @@ export type TerminalOutcomeDeliveryState =
 export const TERMINAL_OUTCOME_REASON_CODES = [
   // certified
   "CERTIFIED",
-  // advisory
+  // advisory — V2-native
   "ADVISORY_VALIDATOR_DOWNGRADED",
   "ADVISORY_CLARIFICATION_REQUEST",
   "ADVISORY_PARTIAL_GROUNDING",
   "ADVISORY_TRUST_DEGRADED",
-  // withheld
+  // advisory — column-vocab compatibility (Task #1034 / publication-contract)
+  // Required so the V2 chokepoint can pass through the canonical column
+  // codes that the Task #1034 column↔mirror parity contract pins as the
+  // default for advisory writes via persistCanonicalTerminalState.
+  "ADVISORY_R6_FIELD_PROJECTION_GAP",
+  "ADVISORY_AMBIGUITY_ROUTED",
+  // withheld — V2-native
   "WITHHELD_SAFETY_REFUSAL",
   "WITHHELD_EMPTY_OR_INVALID",
   "WITHHELD_CLARIFICATION_REQUEST",
@@ -96,6 +102,9 @@ export const TERMINAL_OUTCOME_REASON_CODES = [
   "WITHHELD_CROSS_PHASE_CONTRADICTION",
   "WITHHELD_MISSING_CORE_OUTPUT",
   "WITHHELD_OTHER",
+  // withheld — column-vocab compatibility
+  "WITHHELD_DECISION_ENFORCEMENT",
+  "WITHHELD_INFRASTRUCTURE",
   // failed
   "RUNTIME_FAILURE",
 ] as const;
@@ -280,13 +289,18 @@ export function buildWithheldFinalAnswer(parts: WithheldAnswerParts): string {
 // every V2 terminal-truth writer before any column mutation.
 
 const ADVISORY_REASON_CODES: readonly TerminalOutcomeReasonCode[] = [
+  // V2-native
   "ADVISORY_VALIDATOR_DOWNGRADED",
   "ADVISORY_CLARIFICATION_REQUEST",
   "ADVISORY_PARTIAL_GROUNDING",
   "ADVISORY_TRUST_DEGRADED",
+  // column-vocab compatibility (Task #1034 / publication-contract)
+  "ADVISORY_R6_FIELD_PROJECTION_GAP",
+  "ADVISORY_AMBIGUITY_ROUTED",
 ];
 
 const WITHHELD_REASON_CODES: readonly TerminalOutcomeReasonCode[] = [
+  // V2-native
   "WITHHELD_SAFETY_REFUSAL",
   "WITHHELD_EMPTY_OR_INVALID",
   "WITHHELD_CLARIFICATION_REQUEST",
@@ -294,7 +308,21 @@ const WITHHELD_REASON_CODES: readonly TerminalOutcomeReasonCode[] = [
   "WITHHELD_CROSS_PHASE_CONTRADICTION",
   "WITHHELD_MISSING_CORE_OUTPUT",
   "WITHHELD_OTHER",
+  // column-vocab compatibility
+  "WITHHELD_DECISION_ENFORCEMENT",
+  "WITHHELD_INFRASTRUCTURE",
 ];
+
+// Self-check: every per-state bucket entry must be a member of the
+// global TERMINAL_OUTCOME_REASON_CODES whitelist. Catches drift if a
+// future bucket update forgets to update the global list (or vice versa).
+for (const code of [...ADVISORY_REASON_CODES, ...WITHHELD_REASON_CODES]) {
+  if (!(TERMINAL_OUTCOME_REASON_CODES as readonly string[]).includes(code)) {
+    throw new Error(
+      `[terminal-outcome] bucket allowlist drift: '${code}' is not in TERMINAL_OUTCOME_REASON_CODES`,
+    );
+  }
+}
 
 export function assertTerminalOutcomeReasonCodeForWrite(
   publicationState: TerminalOutcomePublicationState,

@@ -178,20 +178,20 @@ export async function persistCanonicalTerminalState(
         p === "advisory" ? "ADVISORY" :
         p === "withheld" ? "WITHHELD" :
         "FAILED";
+      // The publicationReasonCode written here is the canonical column
+      // code per Task #1034 — these codes are first-class members of the
+      // V2 reason-code whitelist (see TERMINAL_OUTCOME_REASON_CODES in
+      // shared/terminal-outcome.ts) so persistTerminalOutcome accepts
+      // them natively without any cast or bypass.
+      // synthValidationState (passed/field_projection_gap/not_evaluated)
+      // is the column-vocab the column has accepted since Task #854; the
+      // V2 writer mirrors it 1:1 without re-validation, so the cast at
+      // outcome.validationResult is a vocabulary handoff, not a bypass.
       const aligned = {
         ...outcome,
         publicationState: v2Pub,
         status: publicationStateToStatus(v2Pub),
-        // Use the legacy default reason code for the column write —
-        // tests in publish-pipeline-column-mirror-parity assert that
-        // this chokepoint produces the canonical generic code per
-        // publicationState (richer codes are written by upstream
-        // branches that go through `updateSessionPublicationState`
-        // directly with their own preservation logic).
         publicationReasonCode: legacyDefaults.publicationReasonCode,
-        // synthValidationState column write: persistTerminalOutcome derives
-        // this column from outcome.validationResult, so we set it directly
-        // to the legacy value here.
         validationResult: legacyDefaults.synthValidationState as ReturnType<typeof v2ValidationFor>,
       };
       void v2ValidationFor; // retained for symmetry; legacy synthValidationState wins
