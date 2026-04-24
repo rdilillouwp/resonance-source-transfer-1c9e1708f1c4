@@ -2,6 +2,12 @@ import type { Express } from "express";
 import type { Server } from "http";
 import cookieParser from "cookie-parser";
 import { storage } from "./storage";
+import {
+  failSession,
+  degradeSession,
+  hardlockSession,
+  markSessionCompleted,
+} from "./lib/runtime/session-state-transitions";
 import { renderOgCardSvg } from "./lib/share-og-tags";
 import type { CrossRunPattern, PhaseExecution, AuditLog, Session, InsertBenchmarkCase, BenchmarkCaseCategory, BenchmarkCaseVerdict, BenchmarkCaseConfidence, BenchmarkCaseProtocolStatus, BenchmarkCaseSourceType, InviteCode, Explanation as ExplanationRow } from "@shared/schema";
 import type { OutputBundle } from "@shared/canonical-types";
@@ -39,6 +45,7 @@ import {
   publicationStateToValidationResult,
   publicationStateToStatus,
   publicationStateToDeliveryState,
+  isTerminalOutcomePublicationState,
   type TerminalOutcomePublicationState,
 } from "./lib/runtime/terminal-outcome";
 import { getConcurrencyStats } from "./lib/runtime/concurrency-throttle";
@@ -135,7 +142,7 @@ import { verifyWebhookSignature, isPaypalConfigured, verifyPaypalConfiguration, 
 import { registerAuthRoutes, getAuthenticatedAccount, requireAdminAccount, checkIsAdmin, deleteAuthSession } from "./auth-routes";
 import { serializeBundleForPublic, serializeSessionViewForPublic, serializeSessionStatusForPublic, serializeObjectiveScoresForPublic, serializeReportForPublic, serializeProofPayloadForPublic, serializeComparativeAnalysisForPublic, serializeAiSummaryForPublic } from "./lib/admin-access-control/public-serializers";
 import { detectMultipleQuestions, MULTI_QUESTION_REJECTION_MESSAGE } from "./lib/system-boundary";
-import { computeReportState, computeReportStateSnapshotFirst, extractReportStateFromSnapshot, deriveAnswerQuality, deriveVerdictLabel, deriveReportSummary, deriveCertificationDepth, normalizeOutputStatus, normalizeOutputStatusSnapshotFirst } from "./lib/runtime/report-state";
+import { computeReportState, computeReportStateSnapshotFirst, extractReportStateFromSnapshot, deriveAnswerQuality, deriveVerdictLabel, deriveReportSummary, deriveCertificationDepth, normalizeOutputStatus, normalizeOutputStatusSnapshotFirst, type ReportStateFields } from "./lib/runtime/report-state";
 import { assessDeliveryTier, coerceTerminalAssessment, type TerminalAssessment } from "../shared/delivery-tier";
 import {
   derivePublicOutcomeForSession,
@@ -299,7 +306,12 @@ function buildProof(
   tier?: ComplexityTier,
   phaseExecutionData?: Array<{ phaseId: string; updatedAt: Date; status: string; stepHash?: string | null; stepHashTimestamp?: string | null; phaseInputHash?: string | null; phaseOutputHash?: string | null; proofVersion?: number | null; providerUsed?: string | null }>,
   sessionVersions?: { protocolVersion?: string; executionVersion?: string },
-  answerQuality?: "pass" | "provisional" | "fail"
+  answerQuality?: "pass" | "provisional" | "fail",
+  // Task #1049: when V2 is ON the proof's validationResult must agree with
+  // the canonical publicationState. Callers pass `session.publicationState`
+  // here so the proof block can derive validationResult from the V2 truth
+  // instead of independently re-deriving it from tier/integrity/quality.
+  publicationStateForV2?: string | null,
 ) {
   const integrityScore = computeIntegrityScore(status, totalRetries, completedPhases.length, routePhaseCount, externalConstraintRetries, tier);
   const inputHash = createHash("sha256").update(input || "").digest("hex").slice(0, 16);
@@ -308,7 +320,27 @@ function buildProof(
   const allRouteCompleted = status === "completed" && completedPhases.length >= routePhaseCount;
 
   let validationResult: string;
-  if (tier && (status === "completed" || status === "hardlocked")) {
+  // Task #1049: when TERMINAL_OUTCOME_V2 is ON and the caller supplied a
+  // publicationState, derive validationResult from the canonical mapping.
+  // This eliminates the legacy tier/integrity/quality multi-derivation drift
+  // the master spec prohibits. publicationStateToValidationResult is the
+  // single source for the V2 string vocabulary (pass | fail | …).
+  const v2On = isTerminalOutcomeV2Enabled();
+  if (v2On && publicationStateForV2) {
+    const v2 = publicationStateToValidationResult(publicationStateForV2 as Parameters<typeof publicationStateToValidationResult>[0]);
+    // Adapt the canonical V2 vocabulary into the legacy proof-string
+    // vocabulary so existing UI labels still render. The mapping is 1:1 —
+    // there is no independent re-derivation from tier/integrity/quality.
+    if (v2 === "CERTIFIED") {
+      validationResult = autoCorrected ? "Validated Analysis - AUTO-CORRECTED" : "Validated Analysis";
+    } else if (v2 === "ADVISORY") {
+      validationResult = "ADVISORY";
+    } else if (v2 === "WITHHELD") {
+      validationResult = "WITHHELD";
+    } else {
+      validationResult = "FAILED";
+    }
+  } else if (tier && (status === "completed" || status === "hardlocked")) {
     // Pass answerQuality to prevent "Validated" labels when quality fails at source
     validationResult = getRouteAwareCertificationLabel(tier, status, autoCorrected, integrityScore, answerQuality);
   } else if (allRouteCompleted) {
@@ -488,7 +520,7 @@ async function gatedAtomicFinalize(sessionId: number, routeLength: number, final
   // Helper: force session to "failed" terminal state. Throws if the status write cannot be committed.
   const forceTerminalFailed = async (stage: string, namedReason: string, errorMsg: string): Promise<void> => {
     try {
-      await storage.updateSessionStatus(sessionId, "failed", routeLength);
+      await failSession(sessionId, routeLength, "Routes terminal write (route_failed)");
     } catch (statusWriteErr: unknown) {
       const statusWriteErrMsg = statusWriteErr instanceof Error ? statusWriteErr.message : String(statusWriteErr);
       await safeLog("finalization_checkpoint_failed", { stage: "recovery", reason: "status_commit_failed", error: statusWriteErrMsg });
@@ -791,10 +823,10 @@ async function runSequentialLoop(
                 }));
               } catch (e) {
                 console.error(`[V2-MIDLOOP] Session ${sessionId}: V2 terminal write failed in reroute-abort branch:`, e);
-                await storage.updateSessionStatus(sessionId, "failed", i);
+                await failSession(sessionId, i, "Routes terminal write (route_failed)");
               }
             } else {
-              await storage.updateSessionStatus(sessionId, "failed", i);
+              await failSession(sessionId, i, "Routes terminal write (route_failed)");
             }
             await storage.updateSessionAdaptiveIntelligence(sessionId, {
               failureReasonCode: "constraint_extraction_failed",
@@ -1029,10 +1061,10 @@ async function runSequentialLoop(
                         await persistTerminalOutcome(storage, aligned);
                       } catch (e) {
                         console.error(`[V2-MIDLOOP] Session ${sessionId}: V2 advisory write failed in abort branch:`, e);
-                        await storage.updateSessionStatus(sessionId, "completed_with_errors", i);
+                        await degradeSession(sessionId, i, "Routes terminal write (route_degraded)");
                       }
                     } else {
-                      await storage.updateSessionStatus(sessionId, "completed_with_errors", i);
+                      await degradeSession(sessionId, i, "Routes terminal write (route_degraded)");
                     }
                     console.log(`[SEQ] Session ${sessionId}: Partial synthesis on abort generated from ${completedPhaseIds.size} completed phases`);
                   }
@@ -1108,7 +1140,7 @@ async function runSequentialLoop(
                 if (partialResult?.synthesizedOutput) {
                   const partialWarning = `\n\n---\n⚠️ Note: This analysis was generated from partial results (${completedPhaseIds.size} of ${routePhases.length} phases completed). The analysis was interrupted by a phase timeout.`;
                   await storage.updateSessionSynthesizedOutput(sessionId, partialResult.synthesizedOutput + partialWarning);
-                  await storage.updateSessionStatus(sessionId, "completed_with_errors", i);
+                  await degradeSession(sessionId, i, "Routes terminal write (route_degraded)");
                   console.log(`[SEQ] Session ${sessionId}: Partial synthesis on timeout generated from ${completedPhaseIds.size} completed phases`);
                 }
               }
@@ -1301,7 +1333,7 @@ async function runSequentialLoop(
     if (finalSession && finalSession.status === "in_progress") {
       if (coreFailed) {
         console.log(`[SEQ] Session ${sessionId} completed with core phase failures — marking as completed_with_errors`);
-        await storage.updateSessionStatus(sessionId, "completed_with_errors", routePhases.length);
+        await degradeSession(sessionId, routePhases.length, "Routes terminal write (route_degraded)");
       } else {
         await storage.updateSessionStatus(sessionId, "finalizing", routePhases.length);
       }
@@ -1913,7 +1945,7 @@ async function runSequentialLoop(
 
             if (validatorExhaustionTriggered) {
               try {
-                await storage.updateSessionStatus(sessionId, "completed_with_errors", -1);
+                await degradeSession(sessionId, -1, "Routes terminal write (route_degraded)");
                 await storage.updateSessionAdaptiveIntelligence(sessionId, {
                   failureReasonCode: "validation_exhaustion",
                   failureReasonHuman: `Four-stage validator recompute exhaustion after ${routeRecomputeCount} attempts — degraded_validity delivery`,
@@ -1955,7 +1987,7 @@ async function runSequentialLoop(
                     );
                   }
                 } else {
-                  await storage.updateSessionStatus(sessionId, "completed", -1);
+                  await markSessionCompleted(sessionId, -1);
                 }
                 const { generateDecisionCertificate } = await import("./lib/runtime/decision-certificate-generator");
                 const certResult = await generateDecisionCertificate(sessionId);
@@ -2157,7 +2189,7 @@ async function runSequentialLoop(
                 failedCodes: safetyFourStageResult.failures.map(f => f.code),
                 route: "safety_net",
               });
-              await storage.updateSessionStatus(sessionId, "completed_with_errors", -1);
+              await degradeSession(sessionId, -1, "Routes terminal write (route_degraded)");
               await storage.updateSessionAdaptiveIntelligence(sessionId, {
                 failureReasonCode: "validation_exhaustion",
                 failureReasonHuman: `Safety net four-stage validator recompute exhaustion after ${safetyRecomputeCount} attempts`,
@@ -2287,7 +2319,7 @@ async function runSequentialLoop(
                 originalFinalStatus: postSynthFresh.status,
               },
             });
-            await storage.updateSessionStatus(sessionId, "failed", routePhases.length);
+            await failSession(sessionId, routePhases.length, "Routes terminal write (route_failed)");
             await storage.updateSessionStandardError(sessionId, `${diagnosticCode}: ${diagnosticReason}`);
             await storage.updateSessionAdaptiveIntelligence(sessionId, {
               completionTruthFailure: {
@@ -2348,7 +2380,7 @@ async function runSequentialLoop(
             action: "completion_truth_error",
             details: { error: String(ctErr), failureCode: "completion_truth_error" },
           }).catch((e: unknown) => console.warn(`[COMPLETION-TRUTH] Audit log write failed for session ${sessionId}:`, (e instanceof Error ? e.message : String(e))));
-          await storage.updateSessionStatus(sessionId, "failed", routePhases.length).catch(err =>
+          await failSession(sessionId, routePhases.length, "Routes terminal write (route_failed)").catch(err =>
             console.error(`[SEQ] Failed to mark decision session ${sessionId} as failed:`, err)
           );
           await storage.updateSessionStandardError(sessionId, `completion_truth_error: Completion truth check error — ${String(ctErr)}`).catch((e: unknown) => console.warn(`[COMPLETION-TRUTH] updateSessionStandardError failed for session ${sessionId}:`, (e instanceof Error ? e.message : String(e))));
@@ -2369,7 +2401,7 @@ async function runSequentialLoop(
             } else {
               console.log(`[SYNTH-GUARD] Session ${sessionId}: Atomic finalization returned !success in error fallback (benign): ${errReason}`);
             }
-            await storage.updateSessionStatus(sessionId, "failed", routePhases.length).catch(err =>
+            await failSession(sessionId, routePhases.length, "Routes terminal write (route_failed)").catch(err =>
               console.error(`[SEQ] Failed to mark session ${sessionId} as failed:`, err)
             );
             await storage.updateSessionStandardError(sessionId, `SYNTHESIS_OUTPUT_MISSING: ${errReason}`).catch((e: unknown) => console.warn(`[SYNTH-GUARD] updateSessionStandardError failed for session ${sessionId}:`, (e instanceof Error ? e.message : String(e))));
@@ -2491,7 +2523,7 @@ async function runSequentialLoop(
               console.error(`[SEQ] Session ${sessionId}: Failed to write partial synthesis output:`, synthWriteErr);
             }
             try {
-              await storage.updateSessionStatus(sessionId, "completed_with_errors", errPhaseIndex);
+              await degradeSession(sessionId, errPhaseIndex, "Routes terminal write (route_degraded)");
             } catch (statusWriteErr) {
               console.error(`[SEQ] Session ${sessionId}: Failed to update status to completed_with_errors:`, statusWriteErr);
             }
@@ -3519,11 +3551,11 @@ export async function runClarificationWatchdogTick(): Promise<{ processed: numbe
           const post = await storage.getSession(sid);
           storage.setSessionClarification(sid, null, null).catch(() => {});
           if (!["completed", "failed", "interrupted", "hardlocked"].includes(post?.status ?? "")) {
-            await storage.updateSessionStatus(sid, "failed", phaseIdx).catch(() => {});
+            await failSession(sid, phaseIdx, "Routes terminal write (route_failed)").catch(() => {});
           }
         } catch (clarResumeErr: unknown) {
           console.error(`[CLARIFICATION-WATCHDOG] Session ${sid}: auto-resume finalization failed:`, clarResumeErr);
-          await storage.updateSessionStatus(sid, "failed", phaseIdx).catch(() => {});
+          await failSession(sid, phaseIdx, "Routes terminal write (route_failed)").catch(() => {});
         }
       })(clarSession.id, clarUserInput, clarSession.currentPhaseIndex ?? -1);
 
@@ -4349,7 +4381,7 @@ export async function registerRoutes(
             }
 
             if (!restartSucceeded) {
-              await storage.updateSessionStatus(s.id, "failed", s.currentPhaseIndex ?? 0);
+              await failSession(s.id, s.currentPhaseIndex ?? 0, "Routes terminal write (route_failed)");
               await storage.createAuditLog({
                 sessionId: s.id,
                 action: "stuck_session_auto_failed",
@@ -4386,7 +4418,7 @@ export async function registerRoutes(
               console.warn(`[WATCHDOG] Session ${s.id} has active loop but stuck for ${Math.round(stuckDuration / 60000)}min — force-failing`);
               const loopAbort = sessionAbortControllers.get(s.id);
               if (loopAbort) loopAbort.abort();
-              await storage.updateSessionStatus(s.id, "failed", s.currentPhaseIndex ?? 0);
+              await failSession(s.id, s.currentPhaseIndex ?? 0, "Routes terminal write (route_failed)");
               await storage.createAuditLog({
                 sessionId: s.id,
                 action: "stuck_session_escalated_fail",
@@ -4682,7 +4714,7 @@ export async function registerRoutes(
           });
           if (earlyKind === "no_input_recorded") {
             console.warn(`[GHOST-WATCHDOG] Session ${s.id}: No session_input audit log after ${Math.round(sessionAge / 1000)}s — marking failed (no_input_recorded)`);
-            await storage.updateSessionStatus(s.id, "failed", 0);
+            await failSession(s.id, 0, "Routes terminal write (route_failed)");
             await storage.createAuditLog({
               sessionId: s.id,
               action: "ghost_session_detected",
@@ -4728,7 +4760,7 @@ export async function registerRoutes(
             });
             if (stallKind === "execution_pipeline_stalled") {
               console.warn(`[GHOST-WATCHDOG] Session ${s.id}: Has session_input but no phase executions and no heartbeat after ${Math.round(sessionAge / 1000)}s — marking failed (execution_pipeline_stalled)`);
-              await storage.updateSessionStatus(s.id, "failed", 0);
+              await failSession(s.id, 0, "Routes terminal write (route_failed)");
               await storage.createAuditLog({
                 sessionId: s.id,
                 action: "ghost_session_detected",
@@ -5497,7 +5529,7 @@ export async function registerRoutes(
       if (existingAbort) {
         existingAbort.abort();
       }
-      await storage.updateSessionStatus(sessionId, "failed", session.currentPhaseIndex ?? 0);
+      await failSession(sessionId, session.currentPhaseIndex ?? 0, "Routes terminal write (route_failed)");
 
       await storage.createAuditLog({
         sessionId,
@@ -5622,7 +5654,7 @@ export async function registerRoutes(
             // Coerce non-terminal states to failed so the session never stays stuck in in_progress.
             const isTerminal = retryFinalStatus === "failed" || retryFinalStatus === "interrupted" || retryFinalStatus === "hardlocked";
             if (!isTerminal) {
-              await storage.updateSessionStatus(sessionId, "failed", session.currentPhaseIndex ?? -1).catch(() => {});
+              await failSession(sessionId, session.currentPhaseIndex ?? -1, "Routes terminal write (route_failed)").catch(() => {});
             }
           }
         } catch (retryErr: unknown) {
@@ -5634,7 +5666,7 @@ export async function registerRoutes(
             details: { error: retryErrMsg.slice(0, 1000), timestamp: Date.now() },
           }).catch(() => {});
           // Return to failed if finalization throws.
-          await storage.updateSessionStatus(sessionId, "failed", session.currentPhaseIndex ?? -1).catch(() => {});
+          await failSession(sessionId, session.currentPhaseIndex ?? -1, "Routes terminal write (route_failed)").catch(() => {});
           await storage.updateSessionStandardError(sessionId, `RETRY_SYNTHESIS_FAILURE: ${retryErrMsg.slice(0, 500)}`).catch(() => {});
         }
       })();
@@ -5732,7 +5764,7 @@ export async function registerRoutes(
             // Coerce non-terminal states to failed so session never stays in in_progress.
             const ownerIsTerminal = ownerFinalStatus === "failed" || ownerFinalStatus === "interrupted" || ownerFinalStatus === "hardlocked";
             if (!ownerIsTerminal) {
-              await storage.updateSessionStatus(sessionId, "failed", session.currentPhaseIndex ?? -1).catch(() => {});
+              await failSession(sessionId, session.currentPhaseIndex ?? -1, "Routes terminal write (route_failed)").catch(() => {});
             }
           }
         } catch (retryErr: unknown) {
@@ -5743,7 +5775,7 @@ export async function registerRoutes(
             action: "synthesis_retry_failed",
             details: { error: retryErrMsg.slice(0, 1000), timestamp: Date.now() },
           }).catch(() => {});
-          await storage.updateSessionStatus(sessionId, "failed", session.currentPhaseIndex ?? -1).catch(() => {});
+          await failSession(sessionId, session.currentPhaseIndex ?? -1, "Routes terminal write (route_failed)").catch(() => {});
           await storage.updateSessionStandardError(sessionId, `RETRY_SYNTHESIS_FAILURE: ${retryErrMsg.slice(0, 500)}`).catch(() => {});
         }
       })();
@@ -5928,13 +5960,13 @@ export async function registerRoutes(
           if (!clarSucceeded) {
             const isTerminal = ["failed", "interrupted", "hardlocked"].includes(postClarSession?.status ?? "");
             if (!isTerminal) {
-              await storage.updateSessionStatus(sessionId, "failed", session.currentPhaseIndex ?? -1).catch(() => {});
+              await failSession(sessionId, session.currentPhaseIndex ?? -1, "Routes terminal write (route_failed)").catch(() => {});
             }
           }
         } catch (clarFinalErr: unknown) {
           const clarFinalErrMsg = clarFinalErr instanceof Error ? clarFinalErr.message : String(clarFinalErr);
           console.error(`[CLARIFY] Session ${sessionId}: Resume finalization failed:`, clarFinalErrMsg);
-          await storage.updateSessionStatus(sessionId, "failed", session.currentPhaseIndex ?? -1).catch(() => {});
+          await failSession(sessionId, session.currentPhaseIndex ?? -1, "Routes terminal write (route_failed)").catch(() => {});
         }
       })();
 
@@ -8547,7 +8579,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
                 adminSession: true,
               },
             });
-            await storage.updateSessionStatus(session.id, "failed", 0);
+            await failSession(session.id, 0, "Routes terminal write (route_failed)");
             sessionStore.set(session.id, { output: "", loading: false, input, error: `Decision override failed: ${adminOverrideResult.overrideFailureReason}` });
             res.json({ sessionId: session.id });
             return;
@@ -8675,7 +8707,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
           console.log(`[ADMIN TEST RUN] Session ${session.id}: runSequentialLoop completed`);
         } catch (err: any) {
           console.error(`[ADMIN TEST RUN] runSequentialLoop error for session ${session.id}:`, err?.message || err);
-          await storage.updateSessionStatus(session.id, "failed").catch(() => {});
+          await failSession(session.id, -1, "Routes terminal write (route_failed)").catch(() => {});
         } finally {
           activeAdminTestRuns.delete(adminKey);
         }
@@ -9071,7 +9103,24 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
 
       // Task #521: deliveryState exposed to allow frontend to stop timer at "delivered"
       // rather than waiting for post-processing to reach "complete".
-      const deliveryState = (sessionAI.deliveryState as string) || null;
+      // Task #1049: under TERMINAL_OUTCOME_V2 the canonical deliveryState
+      // truth is the V2 envelope (sessions.publicationState mirrored into
+      // publicResponse.deliveryState). Reading sessionAI.deliveryState
+      // directly can return a stale legacy value that the V2 chokepoint
+      // intentionally no longer rewrites. Map publicationState → delivery
+      // state via the canonical helper so the public poll always agrees
+      // with /view, the badge, and the certificate.
+      let deliveryState: string | null = null;
+      if (isTerminalOutcomeV2Enabled()) {
+        const ps = (session.publicationState as string | null) ?? null;
+        if (ps === "certified") deliveryState = "delivered";
+        else if (ps === "advisory") deliveryState = "delivered_advisory";
+        else if (ps === "withheld") deliveryState = "withheld";
+        else if (ps === "failed") deliveryState = "failed_structural";
+        else deliveryState = (sessionAI.deliveryState as string) || null;
+      } else {
+        deliveryState = (sessionAI.deliveryState as string) || null;
+      }
       const deliveredAt = (sessionAI.deliveredAt as number) || null;
       const isDelivered = deliveryState === "delivered" || deliveryState === "post_processing"
         || deliveryState === "complete" || deliveryState === "complete_with_warnings";
@@ -13962,7 +14011,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
                 decisionInevitable: true,
               },
             });
-            await storage.updateSessionStatus(session.id, "failed", 0);
+            await failSession(session.id, 0, "Routes terminal write (route_failed)");
             sessionStore.set(session.id, { output: "", loading: false, input, error: `Decision override failed: ${overrideResult.overrideFailureReason}` });
             res.json({ sessionId: session.id, inputContentType, routePhaseCount: phaseRoute.length });
             return;
@@ -14069,7 +14118,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
           const blockMsg = selfCorrectionResult.blockReason || "Input could not be recovered for analysis.";
           sessionStore.set(session.id, { output: "", loading: false, input, error: blockMsg });
           await storage.updateSessionExecutionPath(session.id, "BLOCKED_UNRECOVERABLE");
-          storage.updateSessionStatus(session.id, "hardlocked", 0).catch(err => console.error(`[SC] Failed to mark session ${session.id} hardlocked:`, err));
+          hardlockSession(session.id, 0, "Routes terminal write (route_hardlock)").catch(err => console.error(`[SC] Failed to mark session ${session.id} hardlocked:`, err));
           storage.updateSessionStandardError(session.id, blockMsg).catch(err => console.error(`[SC] Failed to save error for session ${session.id}:`, err));
           if (runToken && !isAdminSession) {
             const wasUnmarked = await storage.tryUnmarkSessionTokenUsed(runToken).catch(err => { console.error(`[SC] Failed to unmark session token:`, err); return false; });
@@ -14236,7 +14285,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
               shadowSessionId: shadowSession.id,
             });
 
-            await storage.updateSessionStatus(shadowSession.id, "completed", shadowRoute.length);
+            await markSessionCompleted(shadowSession.id, shadowRoute.length);
             console.log(`[Phase0] Session ${shadowSessionId}: Dual execution divergence = ${outputDivergence} (shadow=${shadowSession.id})`);
           } catch (err) {
             console.error(`[Phase0] Dual execution failed for session ${shadowSessionId}:`, err);
@@ -14266,7 +14315,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
       if (isMetaInput(input)) {
         sessionStore.set(session.id, { output: META_RESPONSE, loading: false, input });
         storage.updateSessionStandardOutput(session.id, META_RESPONSE, "formatted").catch(err => console.error(`[SPINE] Failed to save meta output for session ${session.id}:`, err));
-        storage.updateSessionStatus(session.id, "completed", 0).catch(err => console.error(`[SPINE] Failed to mark session ${session.id} completed:`, err));
+        markSessionCompleted(session.id, 0).catch(err => console.error(`[SPINE] Failed to mark session ${session.id} completed:`, err));
         storage.createAuditLog({
           sessionId: session.id,
           action: "meta_input_detected",
@@ -14510,7 +14559,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
                     routeLength: liveRoute.length,
                   },
                 });
-                await storage.updateSessionStatus(session.id, "failed", i);
+                await failSession(session.id, i, "Routes terminal write (route_failed)");
                 await logSessionEvent(session.id, "session_failed_override_breach", {
                   reason: `DECISION_EXECUTION_OVERRIDE_BREACH: Phase ${loopPhaseId} (family="${loopFamily}") is forbidden under decision override`,
                   phaseIndex: i,
@@ -14690,7 +14739,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
           }
         } catch (err) {
           console.error("[PUBLIC RUN] Background execution error:", err);
-          await storage.updateSessionStatus(session.id, "failed", lastPhaseIndex).catch(statusErr => console.error(`[PUBLIC RUN] Failed to update session ${session.id} status to failed:`, statusErr));
+          await failSession(session.id, lastPhaseIndex, "Routes terminal write (route_failed)").catch(statusErr => console.error(`[PUBLIC RUN] Failed to update session ${session.id} status to failed:`, statusErr));
           const _failedPhaseId = liveRoute[lastPhaseIndex] ?? "";
           const _execFailStage: BillingFailureStage = await (async (): Promise<BillingFailureStage> => {
             try {
@@ -14725,7 +14774,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
           try {
             const currentSess = await storage.getSession(session.id);
             if (currentSess && currentSess.status === "in_progress") {
-              await storage.updateSessionStatus(session.id, "failed", 0);
+              await failSession(session.id, 0, "Routes terminal write (route_failed)");
               await storage.createAuditLog({
                 sessionId: session.id,
                 action: "execution_pipeline_not_started",
@@ -14774,7 +14823,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
     } catch (err: any) {
       console.error("[PUBLIC] Error starting run:", err);
       if (_sessionRef) {
-        storage.updateSessionStatus(_sessionRef.id, "failed", 0).catch(e =>
+        failSession(_sessionRef.id, 0, "Routes terminal write (route_failed)").catch(e =>
           console.error(`[PUBLIC RUN] Failed to mark session ${_sessionRef!.id} as failed after outer error:`, e)
         );
         storage.createAuditLog({
@@ -15070,7 +15119,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
           const compBlockMsg = compScResult.blockReason || "Input could not be recovered for analysis.";
           sessionStore.set(session.id, { output: "", loading: false, input, error: compBlockMsg });
           await storage.updateSessionExecutionPath(session.id, "BLOCKED_UNRECOVERABLE");
-          storage.updateSessionStatus(session.id, "hardlocked", 0).catch(err => console.error(`[SC] Failed to mark comparison session ${session.id} hardlocked:`, err));
+          hardlockSession(session.id, 0, "Routes terminal write (route_hardlock)").catch(err => console.error(`[SC] Failed to mark comparison session ${session.id} hardlocked:`, err));
           storage.updateSessionStandardError(session.id, compBlockMsg).catch(err => console.error(`[SC] Failed to save error for comparison session ${session.id}:`, err));
           if (runToken && !isAdminSession) {
             const wasUnmarked = await storage.tryUnmarkSessionTokenUsed(runToken).catch(err => { console.error(`[SC] Failed to unmark session token:`, err); return false; });
@@ -15142,7 +15191,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         if (isMetaInput(input)) {
           sessionStore.set(session.id, { output: META_RESPONSE, loading: false, input });
           storage.updateSessionStandardOutput(session.id, META_RESPONSE, "formatted").catch(err => console.error(`[SPINE] Failed to save meta output for session ${session.id}:`, err));
-          storage.updateSessionStatus(session.id, "completed", 0).catch(err => console.error(`[SPINE] Failed to mark session ${session.id} completed:`, err));
+          markSessionCompleted(session.id, 0).catch(err => console.error(`[SPINE] Failed to mark session ${session.id} completed:`, err));
           continue;
         }
 
@@ -15342,7 +15391,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
               await tryRefundComparisonGroup().catch(err => console.error(`[SPINE] tryRefundComparisonGroup failed for session ${currentSid}:`, err));
             } catch (err) {
               console.error(`[COMPARISON RUN] Background execution error for session ${currentSid}:`, err);
-              await storage.updateSessionStatus(currentSid, "failed", lastPhaseIndex);
+              await failSession(currentSid, lastPhaseIndex, "Routes terminal write (route_failed)");
               await tryRefundComparisonGroup().catch(refundErr => console.error(`[SPINE] tryRefundComparisonGroup failed for session ${currentSid}:`, refundErr));
             }
           })().catch(err => console.error(`[COMPARISON RUN] Unhandled error in background IIFE for session ${currentSid}:`, err));
@@ -15962,7 +16011,7 @@ Be specific about content differences, not process details. Do not mention inter
       const sessionTier: ComplexityTier = routeSelectionTier || inferTierFromPhaseCount(sessionPhaseRoute.length);
       const integrityScore = computeIntegrityScore(proofStatus, totalRetries, completedCount, totalPhases, totalExternalConstraintRetries, sessionTier, totalInfrastructureRetries);
       const proofAnswerQuality = deriveAnswerQuality(aiDataForCompletion, integrityScore);
-      const proof = buildProof(sessionId, session.provider, proofStatus, totalRetries, completedPhases, storedInput, totalExternalConstraintRetries, totalPhases, wasAutoCorrected, sessionTier, regularPhaseExecutions, undefined, proofAnswerQuality);
+      const proof = buildProof(sessionId, session.provider, proofStatus, totalRetries, completedPhases, storedInput, totalExternalConstraintRetries, totalPhases, wasAutoCorrected, sessionTier, regularPhaseExecutions, undefined, proofAnswerQuality, (session as { publicationState?: string | null }).publicationState ?? null);
 
       // Build sanitized hardlock reason if hardlocked
       let hardlockReason: string | null = null;
@@ -16628,6 +16677,17 @@ Be specific about content differences, not process details. Do not mention inter
       const resolverViewUserInput = (logs.find(l => l.action === "session_input")?.prompt || "").slice(0, 2000);
 
       let viewFinalPublicAnswer: string;
+      // Task #1049 — under V2, the V2 envelope is the single source for the
+      // final public answer; the legacy v2-backfill resolver MUST NOT run on
+      // the V2 path (it would re-derive a value the V2 chokepoint already
+      // owns). Prefer the native finalPublicAnswer; if absent, prefer the
+      // V2 envelope's finalAnswer; only when both are missing do we fall
+      // back to synthesizedOutput. The legacy resolveFinalPublicAnswerV2
+      // backfill remains the flag-OFF path verbatim.
+      const v2OnFinalAnswer = isTerminalOutcomeV2Enabled();
+      const v2EnvelopeForFinalAnswer = v2OnFinalAnswer
+        ? (viewAiData.terminalOutcome as { finalAnswer?: string | null } | null) ?? null
+        : null;
       if (nativeViewFinalAnswer) {
         viewFinalPublicAnswer = nativeViewFinalAnswer;
         resolvedFinalPublicAnswerSource = typeof viewAiData.finalPublicAnswerSource === "string"
@@ -16636,9 +16696,23 @@ Be specific about content differences, not process details. Do not mention inter
         resolvedFinalPublicAnswerResolverVersion = typeof viewAiData.finalPublicAnswerResolverVersion === "string"
           ? (viewAiData.finalPublicAnswerResolverVersion as string)
           : null;
+      } else if (v2OnFinalAnswer && v2EnvelopeForFinalAnswer && typeof v2EnvelopeForFinalAnswer.finalAnswer === "string") {
+        // V2 path — read from the persisted V2 envelope, do NOT call the
+        // legacy resolveFinalPublicAnswerV2 backfill. This is the "single
+        // projector under V2" guarantee for the final answer body.
+        viewFinalPublicAnswer = v2EnvelopeForFinalAnswer.finalAnswer;
+        resolvedFinalPublicAnswerSource = "v2_envelope";
+        resolvedFinalPublicAnswerResolverVersion = "v2";
+      } else if (v2OnFinalAnswer) {
+        // V2 path with no envelope material — use the persisted synthesis
+        // output directly. We deliberately do NOT call the legacy backfill
+        // resolver on the V2 path even when no V2 envelope exists, so the
+        // "single source under V2" rule holds.
+        viewFinalPublicAnswer = (session.synthesizedOutput || session.standardOutput || "") as string;
+        resolvedFinalPublicAnswerSource = viewFinalPublicAnswer ? "v2_synth_passthrough" : "withhold_message";
+        resolvedFinalPublicAnswerResolverVersion = "v2";
       } else {
-        // TASK #614: Legacy resolver for view endpoint — uses v2 (route-aware, refusal-detecting).
-        // Version is "v2-backfill" to distinguish from native "v2" (resolved at delivery time).
+        // TASK #614: Legacy resolver for view endpoint (FLAG-OFF ONLY).
         const legacyViewResolved = resolveFinalPublicAnswerV2({
           sessionId: sessionId,
           synthesizedOutput: session.synthesizedOutput || null,
@@ -16696,7 +16770,7 @@ Be specific about content differences, not process details. Do not mention inter
       const publicSessionTier: ComplexityTier = (routeSelectionDetails?.complexityTier as ComplexityTier) || inferTierFromPhaseCount(sessionPhaseRoute.length);
       const integrityScore = computeIntegrityScore(normalizedStatus, totalRetries, Math.min(completedPhases.length, routePhaseCount), routePhaseCount, totalExternalConstraintRetries, publicSessionTier, totalInfrastructureRetries);
       const viewAnswerQuality = deriveAnswerQuality(viewAiData, integrityScore);
-      const proof = buildProof(sessionId, session.provider, normalizedStatus, totalRetries, completedPhases, storedInput, totalExternalConstraintRetries, routePhaseCount, publicWasAutoCorrected, publicSessionTier, phaseExecutions, undefined, viewAnswerQuality);
+      const proof = buildProof(sessionId, session.provider, normalizedStatus, totalRetries, completedPhases, storedInput, totalExternalConstraintRetries, routePhaseCount, publicWasAutoCorrected, publicSessionTier, phaseExecutions, undefined, viewAnswerQuality, (session as { publicationState?: string | null }).publicationState ?? null);
       const phaseExecMap = new Map(phaseExecutions.map(pe => [pe.phaseId, pe]));
       const isPsychRoute = sessionPhaseRoute.some(id => id.startsWith("psych_"));
       const isSubRoute = sessionRouteProfile !== "full" || isPsychRoute;
@@ -16824,22 +16898,82 @@ Be specific about content differences, not process details. Do not mention inter
         : viewSnapshotIsPending
           ? null // pending window: no recomputation
           : (normalizeOutputStatusSnapshotFirst(viewTerminalSnapshot, session.outputStatus, viewSessionSnapshotStatus) || (normalizedStatus === "completed" && !!(compressionResult.renderedOutput || session.standardOutput) ? "delivered" : normalizedStatus === "completed" ? "missing" : null));
-      const viewReportState = computeReportStateSnapshotFirst(
-        viewTerminalSnapshot,
-        session.status,
-        session.finalStatus || null,
-        viewNormalizedOutputStatus,
-        integrityScore,
-        (session.adaptiveIntelligence as Record<string, unknown> | null) || null,
-        viewSessionSnapshotStatus,
-      );
+      // Task #1049 — true /view branch split. Under V2, derive
+      // viewReportState's five fields directly from publicationState through
+      // the canonical mapping (publicationStateToValidationResult +
+      // publicationStateToDeliveryState). This skips the heavy
+      // computeReportStateSnapshotFirst path (snapshot read, integrity score
+      // combine, AI envelope walk) and guarantees that V2's terminal truth
+      // is the only source of the legacy reportState/reportSummary/
+      // certificationStatus fields. Flag-OFF preserves the legacy compute
+      // byte-for-byte.
+      const viewReportState = (() => {
+        if (isTerminalOutcomeV2Enabled() && session.publicationState && isTerminalOutcomePublicationState(session.publicationState)) {
+          const pub = session.publicationState as TerminalOutcomePublicationState;
+          const vr = publicationStateToValidationResult(pub);
+          const ds = publicationStateToDeliveryState(pub);
+          // Map V2 publicationState → legacy report-state vocabulary.
+          // certified  → released / pass / pass / certified / completed
+          // advisory   → advisory_only / degraded / provisional / uncertified / completed
+          // withheld   → withheld / fail / fail / uncertified / completed_with_errors→hardlocked
+          // failed     → withheld / fail / fail / uncertified / failed
+          const releaseStatus =
+            pub === "certified" ? "released"
+            : pub === "advisory" ? "advisory_only"
+            : "withheld";
+          const structuralIntegrity =
+            pub === "certified" ? "pass"
+            : pub === "advisory" ? "degraded"
+            : "fail";
+          const answerQuality =
+            pub === "certified" ? "pass" as const
+            : pub === "advisory" ? "provisional" as const
+            : "fail" as const;
+          const certificationStatus =
+            pub === "certified" ? "certified" as const : "uncertified" as const;
+          const runStatus =
+            pub === "failed" ? "failed" as const
+            : session.status === "hardlocked" ? "hardlocked" as const
+            : "completed" as const;
+          // Note: tag the object so debug/log readers can see this came
+          // from the V2 short-circuit, not the legacy resolver.
+          return {
+            runStatus,
+            structuralIntegrity,
+            answerQuality,
+            certificationStatus,
+            releaseStatus,
+            __source: "terminal_outcome_v2" as const,
+            __publicationState: pub,
+            __validationResult: vr,
+            __deliveryState: ds,
+          } as ReportStateFields & { __source: string; __publicationState: string; __validationResult: string; __deliveryState: string };
+        }
+        return computeReportStateSnapshotFirst(
+          viewTerminalSnapshot,
+          session.status,
+          session.finalStatus || null,
+          viewNormalizedOutputStatus,
+          integrityScore,
+          (session.adaptiveIntelligence as Record<string, unknown> | null) || null,
+          viewSessionSnapshotStatus,
+        );
+      })();
 
-      const publicProof = isAdminViewer
-        ? { ...proof, validationResult: deriveVerdictLabel(viewReportState, proof.validationResult) }
-        : (() => {
-            const { inputHash, executionHash, provider: _p, ...safeProof } = proof;
-            return { ...safeProof, validationResult: deriveVerdictLabel(viewReportState, safeProof.validationResult) };
-          })();
+      const v2OnView = isTerminalOutcomeV2Enabled();
+      const publicProof = v2OnView
+        ? (isAdminViewer
+            ? { ...proof }
+            : (() => {
+                const { inputHash, executionHash, provider: _p, ...safeProof } = proof;
+                return { ...safeProof };
+              })())
+        : (isAdminViewer
+            ? { ...proof, validationResult: deriveVerdictLabel(viewReportState, proof.validationResult) }
+            : (() => {
+                const { inputHash, executionHash, provider: _p, ...safeProof } = proof;
+                return { ...safeProof, validationResult: deriveVerdictLabel(viewReportState, safeProof.validationResult) };
+              })());
 
       const publicPhaseTimeline = isAdminViewer ? phaseTimeline : phaseTimeline.map((entry: any, idx: number) => ({
         ...entry,
@@ -17106,7 +17240,13 @@ Be specific about content differences, not process details. Do not mention inter
       // JSON, TXT), and every third-party verifier MUST read terminal
       // state from this block. Computed last so it sees the same fields
       // the rest of the payload was built from.
-      try {
+      //
+      // Task #1049: under TERMINAL_OUTCOME_V2 the V2 projector below is the
+      // single source of publicOutcome / validationResult / publicationState
+      // for the response — skip the legacy derivation so we never write
+      // a value the V2 override would have to clobber. Flag-OFF preserves
+      // the legacy two-step (legacy compute + no V2 override) byte-for-byte.
+      if (!isTerminalOutcomeV2Enabled()) try {
         const _publicOutcomeAssessment =
           (responsePayload.terminalAssessment as TerminalAssessment | null) ?? null;
         const _publicOutcomeBody =
@@ -17212,7 +17352,16 @@ Be specific about content differences, not process details. Do not mention inter
           responsePayload.withheldCauses = v2View.withheldCauses;
           responsePayload.failureCause = v2View.failureCause;
         } catch (e) {
-          console.error(`[V2-VIEW] projection failed for session ${sessionId}:`, e);
+          // Task #1049: under V2 the projector is the single source of
+          // terminal-truth fields on /view. Silently falling back to the
+          // legacy values would reintroduce the exact drift V2 exists to
+          // eliminate. Surface loudly with a 500 so the regression is
+          // visible in logs AND in client behavior.
+          console.error(`[V2-VIEW] projection failed for session ${sessionId} — failing /view:`, e);
+          return res.status(500).json({
+            message: "View projection failed under TERMINAL_OUTCOME_V2.",
+            sessionId,
+          });
         }
       }
 
@@ -17221,14 +17370,24 @@ Be specific about content differences, not process details. Do not mention inter
       // clients can render the new card without an extra round-trip.
       // Returns null when the flag is OFF — clients fall through to the
       // legacy sanitizer-chain output.
+      // Task #1049: under TERMINAL_OUTCOME_V2 the V2 projector above already
+      // attached the canonical typed PublicResponse to responsePayload —
+      // running buildPublicResponseForSession a second time and overwriting
+      // would defeat the "single projector" guarantee. Skip the legacy
+      // attachment entirely when V2 is ON; clients read the V2 envelope.
       let attachedPublicResponse: import("@shared/canonical-types").PublicResponse | null = null;
-      try {
-        const { buildPublicResponseForSession } = await import("./lib/runtime/output/public-response-for-session");
-        attachedPublicResponse = await buildPublicResponseForSession(sessionId);
-      } catch (e) {
-        console.warn(`[PUBLIC-RESPONSE] view assembly failed for session ${sessionId}:`, e);
+      if (isTerminalOutcomeV2Enabled()) {
+        attachedPublicResponse =
+          (responsePayload.publicResponse as import("@shared/canonical-types").PublicResponse | null) ?? null;
+      } else {
+        try {
+          const { buildPublicResponseForSession } = await import("./lib/runtime/output/public-response-for-session");
+          attachedPublicResponse = await buildPublicResponseForSession(sessionId);
+        } catch (e) {
+          console.warn(`[PUBLIC-RESPONSE] view assembly failed for session ${sessionId}:`, e);
+        }
+        (responsePayload as Record<string, unknown>).publicResponse = attachedPublicResponse;
       }
-      (responsePayload as Record<string, unknown>).publicResponse = attachedPublicResponse;
 
       if (isAdminViewer) {
         res.json(responsePayload);
@@ -17608,6 +17767,7 @@ Be specific about content differences, not process details. Do not mention inter
           externalConstraintRetries,
           tier,
         )),
+        (matchedSession as { publicationState?: string | null }).publicationState ?? null,
       );
 
       // Decision certificate hash (if available) — purely identifying, safe to expose.
@@ -18337,7 +18497,7 @@ Rules:
       const proofIntegrityScore = computeIntegrityScore(normalizedStatus, totalRetries, completedPhases.length, routePhaseCount, totalExternalConstraintRetries, tier);
       const proofPayloadAI = (session.adaptiveIntelligence as Record<string, unknown>) || null;
       const proofPayloadQuality = deriveAnswerQuality(proofPayloadAI, proofIntegrityScore);
-      const proof = buildProof(sessionId, session.provider, normalizedStatus, totalRetries, completedPhases, storedInput, totalExternalConstraintRetries, routePhaseCount, wasAutoCorrected, tier, phaseExecutions, undefined, proofPayloadQuality);
+      const proof = buildProof(sessionId, session.provider, normalizedStatus, totalRetries, completedPhases, storedInput, totalExternalConstraintRetries, routePhaseCount, wasAutoCorrected, tier, phaseExecutions, undefined, proofPayloadQuality, (session as { publicationState?: string | null }).publicationState ?? null);
 
       const { inputHash, executionHash, provider: _p, ...safeProof } = proof;
 

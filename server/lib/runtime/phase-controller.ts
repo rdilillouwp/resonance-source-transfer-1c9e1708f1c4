@@ -110,6 +110,11 @@ import {
   writeCanonicalTerminalStatus,
   type LayerPresence,
 } from "./four-layer-contract";
+// Task #1049: V2 activation — legacy terminal writers must bypass when
+// TERMINAL_OUTCOME_V2 is ON. The V2 chokepoint (persistTerminalOutcome)
+// owns every terminal-truth write atomically; legacy writes here would
+// race the V2 mirror. When the flag is OFF, all legacy paths run as before.
+import { legacyTerminalWriteShouldBypass } from "./terminal-outcome/feature-flag";
 import { buildProblemModel, formatProblemModelForContext, type ProblemModel } from "./cognitive-model-builder";
 import { generateHypotheses, formatHypothesesForContext, type HypothesisGenerationResult } from "./hypothesis-generator";
 import { runAdversarialChallenge, formatAdversarialResultForContext, type AdversarialChallengeResult } from "./adversarial-challenge";
@@ -732,6 +737,12 @@ export async function finalizeSession(
       }
 
       if (advisoryRendered && advisoryArtifactRecovered) {
+        // Task #1049: under V2 the chokepoint owns the terminal-truth mirror
+        // (deliveryState, finalPublicAnswer*, publicResponse). Strip them
+        // from the legacy adaptiveIntelligence write so V2 cannot race a
+        // partial duplicate. Lifecycle / audit fields (outputStatus,
+        // terminalClass, phase counts, decisionRecoveryLog) still flow.
+        const v2OwnsTerminalAI = legacyTerminalWriteShouldBypass();
         await storage.updateSessionAdaptiveIntelligence(sessionId, {
           outputStatus: "delivered",
           terminalClass: null,
@@ -741,45 +752,52 @@ export async function finalizeSession(
           passedPhaseCount: finalizePassedPhaseCount,
           totalRoutePhases: finalizeTotalRoutePhases,
           phaseCompletionRatio: phaseGateState.phaseCompletionRatio,
-          deliveryState: "delivered",
-          finalPublicAnswer: advisoryRendered,
-          finalPublicAnswerSource: "advisory_recovery",
-          finalPublicAnswerClass: "user_final_answer",
-          finalPublicAnswerResolvedAt: new Date().toISOString(),
-          finalPublicAnswerResolverVersion: "v2-phase-gate-advisory",
-          finalPublicAnswerResolverReasons: [advisoryRecoveryReason ?? "advisory_recovery_phase_gate"],
+          ...(v2OwnsTerminalAI ? {} : {
+            deliveryState: "delivered",
+            finalPublicAnswer: advisoryRendered,
+            finalPublicAnswerSource: "advisory_recovery",
+            finalPublicAnswerClass: "user_final_answer",
+            finalPublicAnswerResolvedAt: new Date().toISOString(),
+            finalPublicAnswerResolverVersion: "v2-phase-gate-advisory",
+            finalPublicAnswerResolverReasons: [advisoryRecoveryReason ?? "advisory_recovery_phase_gate"],
+          }),
           ...(phaseGateRecoveryLog ? { decisionRecoveryLog: phaseGateRecoveryLog } : {}),
         });
         // Task #995: phase-gate advisory MUST flow through the same
         // canonical finalization writes as the resolver-side advisory
         // path. Skipping these leaves publication-state and finalization
         // tuples desynchronized with the AI columns.
-        try {
-          await storage.updateSessionPublicationState(sessionId, {
-            publicationState: "advisory",
-            // Task #999: dedicated code for ambiguity-routed (Task #995)
-            // decision-recovery escapes — disambiguates from genuine R6
-            // field-projection-gap advisories on every analytics surface.
-            publicationReasonCode: "ADVISORY_AMBIGUITY_ROUTED",
-            r6OutcomeReason: null,
-            synthValidationState: "field_projection_gap",
-            advisoryReason: "ambiguity_routed",
-            withholdReason: null,
-          });
-        } catch (psErr) {
-          console.error(`[TASK995] Session ${sessionId}: phase-gate advisory publication-state write failed —`,
-            psErr instanceof Error ? psErr.message : String(psErr));
-        }
-        try {
-          await storage.updateSessionFinalizationStatus(
-            sessionId,
-            "certified",
-            "advisory",
-            "Advisory delivered via decision-recovery at phase-gate (Task #995)",
-          );
-        } catch (fsErr) {
-          console.error(`[TASK995] Session ${sessionId}: phase-gate advisory finalization-status write failed —`,
-            fsErr instanceof Error ? fsErr.message : String(fsErr));
+        // Task #1049: under TERMINAL_OUTCOME_V2 the V2 chokepoint owns the
+        // publication-state and finalization writes atomically — bypass the
+        // legacy two-write pair so the AI envelope mirror cannot race.
+        if (!legacyTerminalWriteShouldBypass()) {
+          try {
+            await storage.updateSessionPublicationState(sessionId, {
+              publicationState: "advisory",
+              // Task #999: dedicated code for ambiguity-routed (Task #995)
+              // decision-recovery escapes — disambiguates from genuine R6
+              // field-projection-gap advisories on every analytics surface.
+              publicationReasonCode: "ADVISORY_AMBIGUITY_ROUTED",
+              r6OutcomeReason: null,
+              synthValidationState: "field_projection_gap",
+              advisoryReason: "ambiguity_routed",
+              withholdReason: null,
+            });
+          } catch (psErr) {
+            console.error(`[TASK995] Session ${sessionId}: phase-gate advisory publication-state write failed —`,
+              psErr instanceof Error ? psErr.message : String(psErr));
+          }
+          try {
+            await storage.updateSessionFinalizationStatus(
+              sessionId,
+              "certified",
+              "advisory",
+              "Advisory delivered via decision-recovery at phase-gate (Task #995)",
+            );
+          } catch (fsErr) {
+            console.error(`[TASK995] Session ${sessionId}: phase-gate advisory finalization-status write failed —`,
+              fsErr instanceof Error ? fsErr.message : String(fsErr));
+          }
         }
         // Task #995: persist the canonical structured ArtifactDocument
         // built from the recovered AdvisoryArtifact so admin / PDF /
@@ -837,6 +855,9 @@ export async function finalizeSession(
         phaseGateState.reasonCode,
         !!detectDecisionShape(userInput || ""),
       );
+      // Task #1049: terminal-truth fields owned by the V2 chokepoint when
+      // the flag is on; lifecycle / audit fields still flow.
+      const v2OwnsPhaseGateAI = legacyTerminalWriteShouldBypass();
       await storage.updateSessionAdaptiveIntelligence(sessionId, {
         outputStatus: "withheld",
         terminalClass: "FAILED_PHASE_GATE",
@@ -847,12 +868,14 @@ export async function finalizeSession(
         passedPhaseCount: finalizePassedPhaseCount,
         totalRoutePhases: finalizeTotalRoutePhases,
         phaseCompletionRatio: phaseGateState.phaseCompletionRatio,
-        deliveryState: "withheld",
-        finalPublicAnswer: PLAIN_LANGUAGE_WITHHOLD_MESSAGE,
-        finalPublicAnswerSource: "withhold_message",
-        finalPublicAnswerResolvedAt: new Date().toISOString(),
-        finalPublicAnswerResolverVersion: "v2-phase-gate",
-        finalPublicAnswerResolverReasons: [`FAILED_PHASE_GATE (${phaseGateStrictCode}): ${phaseGateState.reasonDetail}`],
+        ...(v2OwnsPhaseGateAI ? {} : {
+          deliveryState: "withheld",
+          finalPublicAnswer: PLAIN_LANGUAGE_WITHHOLD_MESSAGE,
+          finalPublicAnswerSource: "withhold_message",
+          finalPublicAnswerResolvedAt: new Date().toISOString(),
+          finalPublicAnswerResolverVersion: "v2-phase-gate",
+          finalPublicAnswerResolverReasons: [`FAILED_PHASE_GATE (${phaseGateStrictCode}): ${phaseGateState.reasonDetail}`],
+        }),
       });
       // Task #739: normalize hard-withhold terminal status. FAILED_PHASE_GATE is a
       // hard-withhold gate just like FOUR-LAYER-HARD-FAIL and FAILED_INTEGRITY_GATE,
@@ -3333,15 +3356,23 @@ Return ONLY the question text, nothing else.`,
             r6OutcomeReasonField = cd.r6OutcomeReason;
           }
         } catch { /* resolver path failure — fall back to legacy fields */ }
-        publicationColumnReceipt = await storage.updateSessionPublicationState(sessionId, {
-          publicationState: finalState,
-          publicationReasonCode: finalReason,
-          r6OutcomeReason: r6OutcomeReasonField,
-          synthValidationState: finalSynthState,
-          advisoryReason: advisoryReasonField,
-          withholdReason: withholdReasonField,
-        });
-        atomicPublicationCommitted = true;
+        // Task #1049: under V2 the canonical chokepoint owns the column
+        // write. Mark the receipt synthesized so the AI-envelope mirror
+        // below is also bypassed — V2 will write the mirror atomically.
+        if (legacyTerminalWriteShouldBypass()) {
+          publicationColumnReceipt = null;
+          atomicPublicationCommitted = false;
+        } else {
+          publicationColumnReceipt = await storage.updateSessionPublicationState(sessionId, {
+            publicationState: finalState,
+            publicationReasonCode: finalReason,
+            r6OutcomeReason: r6OutcomeReasonField,
+            synthValidationState: finalSynthState,
+            advisoryReason: advisoryReasonField,
+            withholdReason: withholdReasonField,
+          });
+          atomicPublicationCommitted = true;
+        }
       } catch (psErr) {
         console.error(`[TASK854] Session ${sessionId}: ATOMIC publication-state column write FAILED — demoting to withheld:`,
           psErr instanceof Error ? psErr.message : String(psErr));
@@ -3459,20 +3490,25 @@ Return ONLY the question text, nothing else.`,
           weaknessSignals: [],
           assumptions: [],
         });
+    // Task #1049: under V2 the chokepoint owns deliveryState +
+    // finalPublicAnswer* + the publication-state mirror. Strip them.
+    const v2OwnsGateFailAI = legacyTerminalWriteShouldBypass();
     await storage.updateSessionAdaptiveIntelligence(sessionId, {
-      deliveryState: advisoryDelivered ? "delivered_advisory" : "failed_structural",
-      deliveryGateFailureReason: deliveryGateResult.structuralFailureReason,
-      deliveryGateCheckedAt: Date.now(),
-      finalPublicAnswer: gateFailResolved.finalPublicAnswer,
-      finalPublicAnswerSource: gateFailResolved.finalPublicAnswerSource,
-      finalPublicAnswerResolvedAt: new Date().toISOString(),
-      finalPublicAnswerResolverVersion: gateFailResolved.resolverVersion,
-      finalPublicAnswerResolverReasons: gateFailResolved.resolverReasons,
-      deliveredPayloadSnapshot: {
+      ...(v2OwnsGateFailAI ? {} : {
+        deliveryState: advisoryDelivered ? "delivered_advisory" : "failed_structural",
         finalPublicAnswer: gateFailResolved.finalPublicAnswer,
         finalPublicAnswerSource: gateFailResolved.finalPublicAnswerSource,
-        resolvedAt: new Date().toISOString(),
-      },
+        finalPublicAnswerResolvedAt: new Date().toISOString(),
+        finalPublicAnswerResolverVersion: gateFailResolved.resolverVersion,
+        finalPublicAnswerResolverReasons: gateFailResolved.resolverReasons,
+        deliveredPayloadSnapshot: {
+          finalPublicAnswer: gateFailResolved.finalPublicAnswer,
+          finalPublicAnswerSource: gateFailResolved.finalPublicAnswerSource,
+          resolvedAt: new Date().toISOString(),
+        },
+      }),
+      deliveryGateFailureReason: deliveryGateResult.structuralFailureReason,
+      deliveryGateCheckedAt: Date.now(),
       // Task #854 / Task #1031: mirror publication-state fields into the
       // AI envelope ONLY when the canonical column write succeeded. The
       // mirror is sourced exclusively from the column-write receipt so
@@ -3480,7 +3516,9 @@ Return ONLY the question text, nothing else.`,
       // When `atomicPublicationCommitted` is false, the column was not
       // updated by this branch — we must not write a mirror that would
       // diverge from whatever the column currently holds.
-      ...(publicationColumnReceipt
+      // Task #1049: under V2 the column receipt is intentionally null
+      // (V2 owns the column write) — the mirror is therefore also skipped.
+      ...(publicationColumnReceipt && !v2OwnsGateFailAI
         ? {
             publicationState: publicationColumnReceipt.publicationState,
             publicationReasonCode: publicationColumnReceipt.publicationReasonCode,
@@ -3710,21 +3748,29 @@ Return ONLY the question text, nothing else.`,
   // and persistence writes below treat it as `advisory` (not `certified`,
   // not `withheld`) and persist the per-run trace into adaptiveIntelligence.
   const advisoryRecoveryDelivered = resolvedAnswer.finalPublicAnswerSource === "advisory_recovery";
+  // Task #1049: under V2 the chokepoint owns the canonical delivery mirror
+  // (deliveryState, deliveredAt, finalPublicAnswer*, deliveredPayloadSnapshot).
+  // Strip from the legacy AI write so the V2 mirror cannot be raced by a
+  // partial duplicate. Diagnostic / audit fields (deliveryGate*, decision
+  // recovery log) still flow.
+  const v2OwnsDeliveryAI = legacyTerminalWriteShouldBypass();
   await storage.updateSessionAdaptiveIntelligence(sessionId, {
-    deliveryState: resolverFiredIntegrityGate
-      ? "withheld"
-      : advisoryRecoveryDelivered
-        ? "delivered_advisory"
-        : "delivered",
-    deliveredAt,
-    deliveredPayloadSnapshot,
-    finalPublicAnswer,
-    finalPublicAnswerSource,
-    finalPublicAnswerResolvedAt,
-    finalPublicAnswerResolverVersion,
-    finalPublicAnswerResolverReasons: resolvedAnswer.resolverReasons,
-    finalPublicAnswerCandidatesEvaluated: resolvedAnswer.candidatesEvaluated,
-    finalPublicAnswerCandidatesRejected: resolvedAnswer.candidatesRejected,
+    ...(v2OwnsDeliveryAI ? {} : {
+      deliveryState: resolverFiredIntegrityGate
+        ? "withheld"
+        : advisoryRecoveryDelivered
+          ? "delivered_advisory"
+          : "delivered",
+      deliveredAt,
+      deliveredPayloadSnapshot,
+      finalPublicAnswer,
+      finalPublicAnswerSource,
+      finalPublicAnswerResolvedAt,
+      finalPublicAnswerResolverVersion,
+      finalPublicAnswerResolverReasons: resolvedAnswer.resolverReasons,
+      finalPublicAnswerCandidatesEvaluated: resolvedAnswer.candidatesEvaluated,
+      finalPublicAnswerCandidatesRejected: resolvedAnswer.candidatesRejected,
+    }),
     deliveryGateWarnings: deliveryGateResult.warnings.length > 0 ? deliveryGateResult.warnings : undefined,
     deliveryGateCheckedAt: deliveredAt,
     // Task #995 — persist the per-run advisory-recovery trace whenever the
@@ -3795,32 +3841,36 @@ Return ONLY the question text, nothing else.`,
   // force a withhold tuple + stamp the publication-state column to
   // `withheld` so the read layer never inherits stale `certified`.
   if (!canonicalDecision) {
-    await storage.updateSessionFinalizationStatus(
-      sessionId,
-      "degraded",
-      "withheld",
-      "Canonical publication resolver unavailable — fail-closed withhold (Task #1016)",
-    );
-    try {
-      // Task #1031: column-then-mirror gated on the column-write receipt.
-      const failClosedReceipt = await storage.updateSessionPublicationState(sessionId, {
-        publicationState: "withheld",
-        publicationReasonCode: "WITHHELD_MISSING_CORE_OUTPUT",
-        r6OutcomeReason: null,
-        synthValidationState: "fail",
-        advisoryReason: null,
-        withholdReason: "publication_resolver_unavailable",
-      });
-      await storage.updateSessionAdaptiveIntelligence(sessionId, {
-        publicationState: failClosedReceipt.publicationState,
-        publicationReasonCode: failClosedReceipt.publicationReasonCode,
-        synthValidationState: failClosedReceipt.synthValidationState,
-      });
-    } catch (failClosedErr) {
-      console.error(
-        `[TASK1016] Session ${sessionId}: fail-closed publication-state stamp failed —`,
-        failClosedErr instanceof Error ? failClosedErr.message : String(failClosedErr),
+    // Task #1049: under V2 the chokepoint persists fail-closed terminal
+    // truth atomically — bypass the legacy two-write pair entirely.
+    if (!legacyTerminalWriteShouldBypass()) {
+      await storage.updateSessionFinalizationStatus(
+        sessionId,
+        "degraded",
+        "withheld",
+        "Canonical publication resolver unavailable — fail-closed withhold (Task #1016)",
       );
+      try {
+        // Task #1031: column-then-mirror gated on the column-write receipt.
+        const failClosedReceipt = await storage.updateSessionPublicationState(sessionId, {
+          publicationState: "withheld",
+          publicationReasonCode: "WITHHELD_MISSING_CORE_OUTPUT",
+          r6OutcomeReason: null,
+          synthValidationState: "fail",
+          advisoryReason: null,
+          withholdReason: "publication_resolver_unavailable",
+        });
+        await storage.updateSessionAdaptiveIntelligence(sessionId, {
+          publicationState: failClosedReceipt.publicationState,
+          publicationReasonCode: failClosedReceipt.publicationReasonCode,
+          synthValidationState: failClosedReceipt.synthValidationState,
+        });
+      } catch (failClosedErr) {
+        console.error(
+          `[TASK1016] Session ${sessionId}: fail-closed publication-state stamp failed —`,
+          failClosedErr instanceof Error ? failClosedErr.message : String(failClosedErr),
+        );
+      }
     }
   } else {
     const { finalStatus, outputStatus, decision } = canonicalDecision;
@@ -3857,22 +3907,27 @@ Return ONLY the question text, nothing else.`,
     if (canonicalDecision) {
       const { decision, advisoryReason, withholdReason, trustSignals } =
         canonicalDecision;
-      // Task #1031: column-then-mirror, mirror sourced from the receipt
-      // returned by the column write so the AI envelope can never carry
-      // a publicationState the column did not accept.
-      const certifiedPathReceipt = await storage.updateSessionPublicationState(sessionId, {
-        publicationState: decision.state,
-        publicationReasonCode: decision.reasonCode,
-        r6OutcomeReason: null,
-        synthValidationState: decision.synthValidationState,
-        advisoryReason,
-        withholdReason,
-      });
-      await storage.updateSessionAdaptiveIntelligence(sessionId, {
-        publicationState: certifiedPathReceipt.publicationState,
-        publicationReasonCode: certifiedPathReceipt.publicationReasonCode,
-        synthValidationState: certifiedPathReceipt.synthValidationState,
-      });
+      // Task #1049: under V2 the chokepoint owns the column + mirror writes
+      // atomically. Skip the legacy two-write pair entirely so the V2 mirror
+      // cannot race a partial legacy write.
+      if (!legacyTerminalWriteShouldBypass()) {
+        // Task #1031: column-then-mirror, mirror sourced from the receipt
+        // returned by the column write so the AI envelope can never carry
+        // a publicationState the column did not accept.
+        const certifiedPathReceipt = await storage.updateSessionPublicationState(sessionId, {
+          publicationState: decision.state,
+          publicationReasonCode: decision.reasonCode,
+          r6OutcomeReason: null,
+          synthValidationState: decision.synthValidationState,
+          advisoryReason,
+          withholdReason,
+        });
+        await storage.updateSessionAdaptiveIntelligence(sessionId, {
+          publicationState: certifiedPathReceipt.publicationState,
+          publicationReasonCode: certifiedPathReceipt.publicationReasonCode,
+          synthValidationState: certifiedPathReceipt.synthValidationState,
+        });
+      }
       if (
         decision.reasonCode === "ADVISORY_TRUST_DEGRADED" ||
         trustSignals.certificationForbidden ||
@@ -4482,11 +4537,19 @@ Return ONLY the question text, nothing else.`,
                 completionTruthAdvisoryFailures: certTruth.advisoryFailures,
                 completionTruthAudit: certTruth.audit,
               });
-              // Upgrade deliveryState to complete_with_warnings but do NOT fail the session
-              await storage.updateSessionAdaptiveIntelligence(sessionId, {
-                deliveryState: "complete_with_warnings",
-                postDeliveryWarnings: certTruth.failures,
-              });
+              // Upgrade deliveryState to complete_with_warnings but do NOT fail the session.
+              // Task #1049: under V2 the chokepoint owns the deliveryState column;
+              // strip it from the legacy AI write so it never overwrites the V2 mirror.
+              if (legacyTerminalWriteShouldBypass()) {
+                await storage.updateSessionAdaptiveIntelligence(sessionId, {
+                  postDeliveryWarnings: certTruth.failures,
+                });
+              } else {
+                await storage.updateSessionAdaptiveIntelligence(sessionId, {
+                  deliveryState: "complete_with_warnings",
+                  postDeliveryWarnings: certTruth.failures,
+                });
+              }
               console.warn(`[TASK521-DELIVERY] Session ${sessionId}: completionTruth advisory failures (post-delivery, non-suppressing): ${certTruth.failures.join("; ")}`);
             } else {
               if (certTruth.advisoryFailures.length > 0) {
@@ -4500,20 +4563,34 @@ Return ONLY the question text, nothing else.`,
           } else if (certificateRequired && !terminalResult.strictSerializationResult) {
             // Advisory only — cannot suppress delivered output per Task #521
             console.warn(`[TASK521-DELIVERY] Session ${sessionId}: Strict serialization metadata missing (post-delivery advisory — delivered output preserved)`);
-            await storage.updateSessionAdaptiveIntelligence(sessionId, {
-              deliveryState: "complete_with_warnings",
-              postDeliveryWarnings: ["Strict serialization metadata missing — advisory only (Task #521)"],
-            });
+            // Task #1049: V2 owns deliveryState; strip under V2.
+            if (legacyTerminalWriteShouldBypass()) {
+              await storage.updateSessionAdaptiveIntelligence(sessionId, {
+                postDeliveryWarnings: ["Strict serialization metadata missing — advisory only (Task #521)"],
+              });
+            } else {
+              await storage.updateSessionAdaptiveIntelligence(sessionId, {
+                deliveryState: "complete_with_warnings",
+                postDeliveryWarnings: ["Strict serialization metadata missing — advisory only (Task #521)"],
+              });
+            }
           }
 
           console.log(`[FINALIZE] Session ${sessionId}: Terminal convergence PASSED (post-delivery)`);
         } else {
           // Non-convergence after delivery — advisory warning, NOT a session failure
           console.warn(`[TASK521-DELIVERY] Session ${sessionId}: Terminal convergence non-converged post-delivery (advisory): ${terminalResult.reason}`);
-          await storage.updateSessionAdaptiveIntelligence(sessionId, {
-            deliveryState: "complete_with_warnings",
-            postDeliveryWarnings: [`Terminal convergence non-converged post-delivery: ${terminalResult.reason}`],
-          });
+          // Task #1049: V2 owns deliveryState; strip under V2.
+          if (legacyTerminalWriteShouldBypass()) {
+            await storage.updateSessionAdaptiveIntelligence(sessionId, {
+              postDeliveryWarnings: [`Terminal convergence non-converged post-delivery: ${terminalResult.reason}`],
+            });
+          } else {
+            await storage.updateSessionAdaptiveIntelligence(sessionId, {
+              deliveryState: "complete_with_warnings",
+              postDeliveryWarnings: [`Terminal convergence non-converged post-delivery: ${terminalResult.reason}`],
+            });
+          }
           await logSessionEvent(sessionId, "terminal_convergence_post_delivery_warning", {
             reason: terminalResult.reason,
             missingFields: terminalResult.missingFields,
@@ -4534,10 +4611,19 @@ Return ONLY the question text, nothing else.`,
       const finalPostAI = (finalPostSession?.adaptiveIntelligence as Record<string, unknown>) || {};
       const currentDeliveryState = finalPostAI.deliveryState as DeliveryState | undefined;
       if (currentDeliveryState === "post_processing" || currentDeliveryState === "delivered") {
-        await storage.updateSessionAdaptiveIntelligence(sessionId, {
-          deliveryState: "complete",
-          postProcessingCompletedAt: Date.now(),
-        });
+        // Task #1049: under V2 the chokepoint owns deliveryState — strip it
+        // here so post-processing only writes its own audit timestamp and
+        // the V2 mirror remains the single source of delivery truth.
+        if (legacyTerminalWriteShouldBypass()) {
+          await storage.updateSessionAdaptiveIntelligence(sessionId, {
+            postProcessingCompletedAt: Date.now(),
+          });
+        } else {
+          await storage.updateSessionAdaptiveIntelligence(sessionId, {
+            deliveryState: "complete",
+            postProcessingCompletedAt: Date.now(),
+          });
+        }
         console.log(`[TASK521-DELIVERY] Session ${sessionId}: Post-processing complete.`);
       }
 

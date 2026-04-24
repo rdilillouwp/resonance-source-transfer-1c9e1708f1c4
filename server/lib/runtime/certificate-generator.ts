@@ -92,7 +92,24 @@ export async function generateProofCertificate(sessionId: number, baseUrl: strin
   const wasAutoCorrected = !!scLog?.details?.auto_corrected;
 
   let validationResult: string;
-  if (qualityGatePassed) {
+  // Task #1049: under TERMINAL_OUTCOME_V2 the certificate's validationResult
+  // must agree with the V2 publication-state truth — not be re-derived from
+  // local quality-gate signals that can disagree (e.g. integrityScore is
+  // high but the V2 chokepoint stamped advisory/withheld).
+  const { isTerminalOutcomeV2Enabled } = await import("./terminal-outcome/feature-flag");
+  const v2On = isTerminalOutcomeV2Enabled();
+  if (v2On) {
+    const ps = (session.publicationState as string | null) ?? null;
+    if (ps === "certified") {
+      validationResult = wasAutoCorrected ? "Validated Analysis - AUTO-CORRECTED" : "Validated Analysis";
+    } else if (ps === "advisory") {
+      validationResult = "ADVISORY";
+    } else if (ps === "withheld") {
+      validationResult = "WITHHELD";
+    } else {
+      validationResult = "NEEDS REVIEW";
+    }
+  } else if (qualityGatePassed) {
     validationResult = wasAutoCorrected ? "Validated Analysis - AUTO-CORRECTED" : "Validated Analysis";
   } else {
     validationResult = "NEEDS REVIEW";

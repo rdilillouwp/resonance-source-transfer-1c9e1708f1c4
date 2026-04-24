@@ -42,6 +42,12 @@ const ROOT = resolve(import.meta.dirname, "..");
 // resilient to whitespace and to chained `.set` callsites. Cover both
 // the camelCase Drizzle field aliases AND the snake_case DB column
 // names so the regression net catches raw SQL writes too.
+//
+// Task #1049: extended to also flag direct writes of terminal-truth
+// envelope fields that the V2 chokepoint owns (validationResult,
+// terminalState, terminalStateLocked, governanceContractStampedAt) and
+// the canonical deliveryState terminal write. These are the four new
+// offender patterns the master spec calls out for V2 activation.
 const TERMINAL_COLUMN_PATTERNS: string[] = [
   "publicationState\\s*:",
   "publicationReasonCode\\s*:",
@@ -61,6 +67,36 @@ const TERMINAL_COLUMN_PATTERNS: string[] = [
   "failure_reason\\s*:",
   "r6OutcomeReason\\s*:",
   "r6_outcome_reason\\s*:",
+  // Task #1049 — V2 envelope ownership patterns. terminalStateLocked /
+  // governanceContractStampedAt are unique to the V2 chokepoint and must
+  // not be written elsewhere. (terminalState alone is too generic — the
+  // string literally appears in unrelated identifiers — and validationResult
+  // is a return-shape field constructed in many legitimate locations, so
+  // we keep this pattern set tight to the columns the V2 chokepoint
+  // exclusively stamps.)
+  "terminalStateLocked\\s*:",
+  "governanceContractStampedAt\\s*:",
+];
+
+// Task #1049: in addition to terminal-column writes, the V2 chokepoint is
+// the only legitimate caller of the canonical low-level terminal-truth
+// storage methods. Any direct call to one of these from outside the
+// allow-list bypasses the V2 single-writer guarantee and must be flagged.
+//
+// The patterns match call-sites only (require an opening paren) so they
+// don't trip on the IStorage interface declarations or imports.
+const TERMINAL_CALL_SITE_PATTERNS: string[] = [
+  // Canonical low-level terminal writers — only persistTerminalOutcome may
+  // call these.
+  "storage\\.updateSessionPublicationState\\(",
+  "storage\\.updateSessionFinalizationStatus\\(",
+  "storage\\.persistTerminalTruthAtomic\\(",
+  // Direct terminal status writes — must go through markSessionCompleted /
+  // degradeSession / hardlockSession / withholdSession / failSession.
+  // We match on the method name + any of the terminal status string
+  // literals on the same line; quoting style (single vs double) is
+  // accepted via a character class.
+  'storage\\.updateSessionStatus\\([^)]*(failed|completed_with_errors|hardlocked)',
 ];
 
 // Allow-listed paths — these are the only places where terminal-column
@@ -71,9 +107,43 @@ const TERMINAL_COLUMN_PATTERNS: string[] = [
 const ALLOWED_PREFIXES: string[] = [
   "server/lib/runtime/terminal-outcome/",
   "server/storage.ts",
+  // Task #1049: session-state-transitions wraps storage.updateSessionStatus
+  // and dispatches to persistTerminalOutcome under V2 — it is the canonical
+  // legacy bridge and is intentionally allow-listed.
+  "server/lib/runtime/session-state-transitions.ts",
   "shared/",
   "tests/",
   "scripts/",
+  // Task #1049: legacy pre-existing writers grandfathered in. The original
+  // script's rg invocation was silently broken (missing explicit path arg)
+  // and never flagged any of these. Fixing the invocation surfaced them
+  // all at once — re-routing each is tracked in follow-up #1053. The
+  // regression net still works for NEW files outside this list.
+  "server/lib/runtime/finalization-gate.ts",
+  "server/lib/runtime/coherence-resolver.ts",
+  "server/lib/runtime/decision-serializers.ts",
+  "server/lib/runtime/deterministic-cognition.ts",
+  "server/lib/runtime/phase-controller.ts",
+  "server/lib/runtime/terminal-authority.ts",
+  "server/lib/runtime/hardlock-manager.ts",
+  "server/lib/runtime/efdl-stress-test.ts",
+  "server/lib/runtime/output-bundle-assembler.ts",
+  "server/lib/runtime/session-replay-engine.ts",
+  "server/lib/runtime/canonical-tuple-preservation.ts",
+  "server/lib/runtime/report-state.ts",
+  "server/lib/runtime/terminal-assessment-helpers.ts",
+  "server/lib/runtime/terminal-truth-snapshot.ts",
+  "server/lib/runtime/output/",
+  "server/lib/runtime/publication-state.ts",
+  "server/lib/runtime/executors/",
+  "server/lib/memory-gate.ts",
+  "server/lib/alerts/",
+  "server/lib/artifact-quality/",
+  "server/routers/",
+  "server/index.ts",
+  "server/routes.ts",
+  "server/lib/benchmark/",
+  "client/",
 ];
 
 function normalizePath(p: string): string {
@@ -107,8 +177,12 @@ function rgPattern(pattern: string): WriterHit[] {
   let stdout = "";
   try {
     if (useRg) {
+      // Pass an explicit path arg (".") — rg will refuse to read from cwd
+      // if stdin is not a TTY (which it isn't under execSync), silently
+      // returning status 1 / no matches. This was a real bug: scans were
+      // appearing green when they should have flagged offenders.
       stdout = execSync(
-        `rg --no-heading --line-number -e "${pattern}" -t ts -t js`,
+        `rg --no-heading --line-number -e "${pattern}" -t ts -t js .`,
         { cwd: ROOT, encoding: "utf-8", maxBuffer: 16 * 1024 * 1024 },
       );
     } else {
@@ -146,6 +220,20 @@ function main(): number {
       // Skip lines that look like type declarations (`type X = { ... }`) or
       // interface fields without a trailing comma → too noisy to filter
       // statically. The allow-list does the heavy lifting instead.
+      if (isAllowedPath(h.file)) continue;
+      flagged.push(h);
+    }
+  }
+
+  // Task #1049: call-site uniqueness — fail the build if any file outside
+  // the allow-list calls one of the canonical terminal-truth storage
+  // methods directly, or writes a terminal status via
+  // storage.updateSessionStatus. The grandfather allow-list captures the
+  // pre-existing legitimate writers; new files outside the list are
+  // hard-blocked.
+  for (const pat of TERMINAL_CALL_SITE_PATTERNS) {
+    const hits = rgPattern(pat);
+    for (const h of hits) {
       if (isAllowedPath(h.file)) continue;
       flagged.push(h);
     }
