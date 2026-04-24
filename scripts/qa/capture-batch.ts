@@ -74,9 +74,13 @@ async function captureOne(
       const previous = JSON.parse(fs.readFileSync(captureFile, "utf8")) as {
         sessionId?: number;
         error?: unknown;
-        standardOutput?: string | null;
+        completedAt?: string | null;
+        finalStatus?: string | null;
       };
-      if (previous.sessionId && !previous.error && previous.standardOutput) {
+      // See submit-batch.ts: terminal completeness is sessionId + completedAt
+      // + finalStatus, NOT standardOutput presence (withheld/protocol_only
+      // captures legitimately have no standardOutput).
+      if (previous.sessionId && !previous.error && previous.completedAt && previous.finalStatus) {
         return;
       }
     } catch {

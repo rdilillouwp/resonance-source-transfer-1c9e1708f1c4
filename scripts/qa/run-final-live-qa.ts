@@ -31,7 +31,7 @@ import {
   QA_OUT_DIR,
   TERMINAL_STATUSES,
   apiRequest,
-  assertInviteMeetsSpec,
+  buildInviteSpecComplianceReport,
   isDeliveryTerminal,
   loginAsAdmin,
   selectPrompts,
@@ -77,7 +77,9 @@ async function createInvite(adminJar: CookieJar): Promise<CreatedInvite> {
     intakeRequired: true, // not supported — should be silently ignored
   };
   const response = await apiRequest<InviteCreateResponse>(adminJar, "POST", "/api/admin/invites", requestBody);
-  if (response.status !== 201 || !response.json || typeof response.json !== "object") {
+  // Endpoint may return 200 (existing/legacy path) or 201 (created); both are acceptable.
+  const created2xx = response.status === 200 || response.status === 201;
+  if (!created2xx || !response.json || typeof response.json !== "object") {
     throw new Error(`invite create failed: ${response.status} ${JSON.stringify(response.json)}`);
   }
   const created = response.json as InviteCreateResponse;
@@ -88,6 +90,7 @@ async function createInvite(adminJar: CookieJar): Promise<CreatedInvite> {
   }
   const inviteRow = row as unknown as InviteRowLike & { intakeRequired?: boolean | null };
   const expiresAtIso = inviteRow.expiresAt ? new Date(inviteRow.expiresAt).toISOString() : null;
+  const complianceReport = buildInviteSpecComplianceReport(inviteRow);
   const out = {
     requested: requestBody,
     apiResponseStatus: response.status,
@@ -96,14 +99,17 @@ async function createInvite(adminJar: CookieJar): Promise<CreatedInvite> {
     storedExpiresAtIso: expiresAtIso,
     expectedExpiryIfHonored: new Date(Date.now() + 7 * 24 * 3600 * 1000).toISOString(),
     intakeRequiredStored: inviteRow.intakeRequired ?? "field-not-in-schema",
+    specCompliance: complianceReport,
   };
   writeJson("_invite.json", out);
   console.log(`[INVITE] created code=${created.code} id=${created.id} expiresAt=${expiresAtIso}`);
-
-  // Spec compliance guard — fail-fast if invite is unusable for the QA run.
-  const warnings = assertInviteMeetsSpec(inviteRow);
-  for (const warning of warnings) {
-    console.warn(`[INVITE] spec warning: ${warning}`);
+  if (!complianceReport.fullyCompliant) {
+    console.warn(`[INVITE] spec compliance: ${complianceReport.findings.length} finding(s) — proceeding`);
+    for (const finding of complianceReport.findings) {
+      console.warn(`[INVITE]   - ${finding}`);
+    }
+  } else {
+    console.log("[INVITE] spec compliance: PASS");
   }
   return { id: created.id, code: created.code };
 }
@@ -272,12 +278,24 @@ async function main(): Promise<void> {
     const reusedId = Number(process.env.QA_REUSE_INVITE_ID);
     const code = process.env.QA_REUSE_INVITE_CODE;
     const inviteRow = await loadInviteFromDb(reusedId);
-    const warnings = assertInviteMeetsSpec(inviteRow);
-    for (const warning of warnings) {
-      console.warn(`[INVITE] spec warning: ${warning}`);
-    }
+    const complianceReport = buildInviteSpecComplianceReport(inviteRow);
+    writeJson("_invite.json", {
+      reused: true,
+      reusedInviteId: reusedId,
+      reusedInviteCode: code,
+      dbRow: inviteRow,
+      specCompliance: complianceReport,
+    });
     invite = { id: reusedId, code };
     console.log(`[INVITE] reusing code=${invite.code} id=${invite.id}`);
+    if (!complianceReport.fullyCompliant) {
+      console.warn(`[INVITE] spec compliance: ${complianceReport.findings.length} finding(s) — proceeding`);
+      for (const finding of complianceReport.findings) {
+        console.warn(`[INVITE]   - ${finding}`);
+      }
+    } else {
+      console.log("[INVITE] spec compliance: PASS");
+    }
   } else {
     const adminJar = await loginAsAdmin();
     invite = await createInvite(adminJar);

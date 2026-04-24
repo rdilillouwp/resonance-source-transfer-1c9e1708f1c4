@@ -69,9 +69,16 @@ async function submitOne(prompt: Prompt): Promise<void> {
       const previous = JSON.parse(fs.readFileSync(captureFile, "utf8")) as {
         sessionId?: number;
         error?: unknown;
-        standardOutput?: string | null;
+        completedAt?: string | null;
+        finalStatus?: string | null;
       };
-      if (previous.sessionId && !previous.error && previous.standardOutput) {
+      // A capture is "complete" when it has a real sessionId, no error, a
+      // completedAt timestamp, and a finalStatus from the polling loop. This
+      // intentionally does NOT require standardOutput, because withheld /
+      // protocol_only / advisory runs have no standard output but are still
+      // valid one-run-per-prompt captures that should not be resubmitted
+      // (which would waste invite uses).
+      if (previous.sessionId && !previous.error && previous.completedAt && previous.finalStatus) {
         console.log(`[${prompt.id}] already captured (s=${previous.sessionId}) — skip`);
         return;
       }
