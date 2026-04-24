@@ -43,11 +43,17 @@ async function verifyInviteOrExit(code: string): Promise<void> {
     throw new Error(`invite code ${code} not found in DB; refusing to submit`);
   }
   const inviteRow = row as unknown as InviteRowLike;
-  const warnings = assertInviteMeetsSpec(inviteRow);
-  for (const warning of warnings) {
-    console.warn(`[INVITE] spec warning: ${warning}`);
+  const findings = assertInviteMeetsSpec(inviteRow);
+  if (findings.length === 0) {
+    console.log(`[INVITE] spec check: PASS for code=${code}`);
+  } else {
+    console.warn(
+      `[INVITE] spec check: ${findings.length} non-compliance finding(s) for code=${code} — proceeding to capture evidence`,
+    );
+    for (const finding of findings) {
+      console.warn(`[INVITE]   - ${finding}`);
+    }
   }
-  console.log(`[INVITE] spec check passed for code=${code}`);
 }
 
 interface RedeemResponse {
