@@ -305,11 +305,26 @@ export interface InviteSpecExpectation {
   minDaysToExpiry: number;
 }
 
+/**
+ * Task contract for the Final Live Experience QA invite (Task #1044):
+ *   - maxUses 1000
+ *   - 7-day expiry
+ *   - adaptive calibration ON
+ *   - intake required ON
+ *
+ * Both `minMaxUses` and `minDaysToExpiry` are taken directly from the spec.
+ * If the production invite-create endpoint silently drops `expiresInDays` (it
+ * does today — see Bug #7 in FINAL_LIVE_EXPERIENCE_QA_REPORT.md), this guard
+ * will correctly fail-fast and refuse to run the suite against a stale
+ * 5-day-default invite. Fixing the underlying bug, or manually updating
+ * inviteCodes.expiresAt to the 7-day target, is required before the harness
+ * will agree to submit prompts.
+ */
 export const QA_INVITE_SPEC: InviteSpecExpectation = {
-  minMaxUses: 50,
+  minMaxUses: 1000,
   requireAdaptiveCalibration: true,
   requireIntakeRequired: true,
-  minDaysToExpiry: 4,
+  minDaysToExpiry: 7,
 };
 
 export interface InviteRowLike {
