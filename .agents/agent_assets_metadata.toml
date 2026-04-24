@@ -1056,3 +1056,9 @@ id = "TYPD5bQa8uifAY7M9tXfP"
 uri = "file://.local/state/LIVE_HVT_RUN_BUG_REPORT.md"
 type = "text"
 title = "Live HVT Scenario — Consolidated Bug Report (Session 11741)"
+
+[[outputs]]
+id = "bpQpMTpa1M7sacSurpBaG"
+uri = "file://.local/qa/final-live/FINAL_LIVE_EXPERIENCE_QA_BUNDLE.pdf"
+type = "pdf"
+title = "RESONANCE Final Live Experience QA — Combined Bundle"
