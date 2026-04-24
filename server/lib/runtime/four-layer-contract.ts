@@ -413,7 +413,7 @@ export async function writeCanonicalTerminalStatus(params: {
     }
     return status;
   }
-  // terminal-write-allow: V1-only — guarded by isTerminalOutcomeV2Enabled() return at lines above; under V2 this function dispatches to the V2 chokepoint and never reaches here.
+  // terminal-write-allow: V2 chokepoint dispatch from persistCanonicalTerminalState
   await params.storage.updateSessionStatus(params.sessionId, status, idx);
   return status;
 }

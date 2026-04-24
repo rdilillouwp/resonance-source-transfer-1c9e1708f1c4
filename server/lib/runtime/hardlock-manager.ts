@@ -45,8 +45,8 @@ export async function triggerHardlock(
       });
       await persistTerminalOutcome(storage, envelope);
     } else {
-      // terminal-write-allow: V1-only else branch; V2 path takes the
       // persistTerminalOutcome call above and never reaches here.
+      // terminal-write-allow: V2-gated by !legacyTerminalWriteShouldBypass()
       await storage.updateSessionStatus(sessionId, "hardlocked", session.currentPhaseIndex);
     }
     await restoreTokenUsage(session);

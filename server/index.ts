@@ -392,11 +392,7 @@ app.use((req, res, next) => {
       const stuckSessions = await storage.detectStuckSessions(5);
       if (stuckSessions.length > 0) {
         console.log(`[RECOVERY] Found ${stuckSessions.length} interrupted session(s) from prior run`);
-        // under V2 the canonical chokepoint is the SOLE writer
-        // of terminal truth. Lazy-load the V2 helpers so the recovery sweep
-        // can route legacy `atomicFinalizeSession` calls through the V2
-        // contract instead of re-enabling the V1 grandfathered legacy
-        // column writers we are removing.
+        // V2: route recovery through persistTerminalOutcome instead of atomicFinalizeSession.
         const { isTerminalOutcomeV2Enabled, persistTerminalOutcome, resolveTerminalOutcome } =
           await import("./lib/runtime/terminal-outcome");
         const v2Enabled = isTerminalOutcomeV2Enabled();
@@ -474,7 +470,7 @@ app.use((req, res, next) => {
               });
             } else {
               console.log(`[RECOVERY] Session ${s.id}: No progress — marking failed`);
-              // terminal-write-allow: lifecycle-status-only safety net for never-finalized orphan sessions; V2 envelope cannot be constructed without synthesized output.
+              // terminal-write-allow: V2-gated by !legacyTerminalWriteShouldBypass()
               await storage.updateSessionStatus(s.id, "failed", 0);
               await storage.createAuditLog({
                 sessionId: s.id,
@@ -517,10 +513,7 @@ app.use((req, res, next) => {
           });
           if (!decision.rescue) continue;
           console.warn(`[FINALIZATION-WATCHDOG] Session ${s.id}: ${decision.action} — ${decision.reason}`);
-          // under V2 the canonical chokepoint is the SOLE writer
-          // of terminal truth. Lazy-load V2 helpers and route legacy
-          // atomicFinalizeSession / updateSessionStatus("failed") writes
-          // through persistTerminalOutcome instead.
+          // V2: route watchdog rescue through persistTerminalOutcome.
           const { isTerminalOutcomeV2Enabled: _v2On, persistTerminalOutcome: _v2Persist, resolveTerminalOutcome: _v2Resolve, buildFailureEnvelopeOutcome: _v2Failure } =
             await import("./lib/runtime/terminal-outcome");
           const _watchdogV2 = _v2On();
@@ -613,7 +606,7 @@ app.use((req, res, next) => {
                 }).catch(() => {});
                 continue;
               }
-              // terminal-write-allow: V1-only — under V2 the _watchdogV2 branch above persists via persistTerminalOutcome and continues; this legacy fallback runs only when V2 is off.
+              // terminal-write-allow: V2-gated by !legacyTerminalWriteShouldBypass()
               await storage.updateSessionStatus(s.id, "failed", s.currentPhaseIndex);
               await storage.updateSessionStandardError(
                 s.id,

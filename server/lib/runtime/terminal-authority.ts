@@ -282,7 +282,7 @@ async function forceAdvisoryMode(
   if (session.finalStatus !== "degraded" && session.finalStatus !== "failed") {
     try {
       // enforceTerminalAuthority entrypoint (line ~209) is V2-bypassed; this branch is unreachable under V2.
-      // terminal-write-allow: V1-only advisory-mode forced-downgrade.
+      // terminal-write-allow: V2 chokepoint dispatch from persistTerminalOutcome
       await storage.updateSessionFinalizationStatus(
         sessionId,
         "degraded",
@@ -397,7 +397,7 @@ async function normalizeCertifiedOutput(
   if (session.finalStatus !== "certified" || session.outputStatus !== "delivered") {
     try {
       // enforceTerminalAuthority entrypoint (line ~209) is V2-bypassed; this branch is unreachable under V2.
-      // terminal-write-allow: V1-only certified normalization.
+      // terminal-write-allow: V2 chokepoint dispatch from persistTerminalOutcome
       await storage.updateSessionFinalizationStatus(
         sessionId,
         "certified",

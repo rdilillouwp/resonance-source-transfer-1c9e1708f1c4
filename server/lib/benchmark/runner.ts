@@ -139,7 +139,7 @@ export async function runPipelineForBenchmark(input: string, model: string = "gp
   const isTerminal = finalSession && (finalSession.status === "completed" || finalSession.status === "hardlocked" || finalSession.status === "failed");
 
   if (!isTerminal && completedCount > 0) {
-    // terminal-write-allow: benchmark harness — synthetic-session lifecycle finalize for benchmark fixtures only; not invoked in production session lifecycle.
+    // terminal-write-allow: benchmark synthetic session; not a V2 user session
     await storage.updateSessionStatus(session.id, "completed", completedCount);
   }
 

@@ -393,7 +393,7 @@ export async function persistCanonicalTerminalState(
     let hardlockReceipt: import("../../storage").PublicationStateWriteReceipt | null = null;
     try {
       // V2 dispatch returns/throws upstream (lines ~218/255); this validator-failed HARDLOCK branch is unreachable under V2.
-      // terminal-write-allow: V1-only validator-failed HARDLOCK fail-closed.
+      // terminal-write-allow: V1 hardlock fail-closed; V2 throws upstream at line 218
       hardlockReceipt = await storage.updateSessionPublicationState(sessionId, {
         publicationState: hardlockTranslation.publicationState,
         publicationReasonCode: "WITHHELD_OTHER",
@@ -499,7 +499,7 @@ export async function persistCanonicalTerminalState(
       const preserveExisting =
         existingColumnPub === derivedPublic && !!existingColumnCode;
       // V2 dispatch returns/throws upstream (lines ~218/255); this idempotent re-stamp success branch is unreachable under V2.
-      // terminal-write-allow: V1-only idempotent canonical re-stamp; V2 dispatch returns at line ~218 before reaching this branch.
+      // terminal-write-allow: V1 idempotent re-stamp; V2 returns at dispatch (line 255)
       receipt = await storage.updateSessionPublicationState(sessionId, {
         publicationState: derivedPublic,
         publicationReasonCode: preserveExisting
@@ -1172,7 +1172,7 @@ export async function computeFinalizationGate(sessionId: number): Promise<Finali
         },
       };
       if (!legacyTerminalWriteShouldBypass()) {
-        // terminal-write-allow: V1-only — gated by !legacyTerminalWriteShouldBypass(); V2 chokepoint owns the tuple.
+        // terminal-write-allow: V1 withheld-finalize; V2 dispatches via persistTerminalOutcome
         await storage.updateSessionFinalizationStatus(sessionId, withheldResult.finalStatus, withheldResult.outputStatus, withheldResult.failureReason);
         await storage.updateSessionAdaptiveIntelligence(sessionId, {
           certificationForbiddenReasons: [deliveryGateFailReason],
@@ -1619,7 +1619,7 @@ export async function applyFinalizationGate(sessionId: number): Promise<Finaliza
   }
 
   if (!legacyTerminalWriteShouldBypass()) {
-    // terminal-write-allow: V1-only — gated by !legacyTerminalWriteShouldBypass(); V2 chokepoint owns the tuple and stamps terminalStateLocked.
+    // terminal-write-allow: V1 finalize result write; V2 dispatches via persistTerminalOutcome
     await storage.updateSessionFinalizationStatus(sessionId, result.finalStatus, result.outputStatus, result.failureReason);
   }
 
@@ -1672,7 +1672,7 @@ export async function applyFinalizationGate(sessionId: number): Promise<Finaliza
     // already set the appropriate lifecycle status for the resolved
     // outcome.
     if (!legacyTerminalWriteShouldBypass()) {
-      // terminal-write-allow: V1-only — gated by !legacyTerminalWriteShouldBypass(); V2 chokepoint owns the lifecycle status write atomically with terminal-truth columns.
+      // terminal-write-allow: V1 lifecycle status write; V2 owns status via persistCanonicalTerminalState
       await storage.updateSessionStatus(sessionId, "completed", session.currentPhaseIndex ?? 0);
       console.log(`[FINALIZATION-GATE] Session ${sessionId}: Session status upgraded from completed_with_errors to completed (output is ${result.outputStatus})`);
     }

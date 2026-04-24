@@ -1705,20 +1705,26 @@ function PlainAIOutput({ text, testId }: { text: string; testId: string }) {
   );
 }
 
-function CompactHeader({ data, isV2Session = false }: { data: PublicSessionViewData; isV2Session?: boolean }) {
-  // under V2, the legacy CertificationSeal MUST NOT render;
-  // the V2 publicResponse renderer at the page-root surface owns the
-  // terminal verdict UI.
-  if (isV2Session) return null;
+function CompactHeader({
+  data,
+  isV2Session = false,
+  suppressLegacyTerminalReads = false,
+}: {
+  data: PublicSessionViewData;
+  isV2Session?: boolean;
+  suppressLegacyTerminalReads?: boolean;
+}) {
+  // V2 sessions render the verdict UI exclusively through the page-root
+  // PublicResponse surface; the legacy CertificationSeal must not appear.
+  // While the envelope query is still in flight, also render null to avoid
+  // a brief V1 seal flash for what may turn out to be a V2 session.
+  if (isV2Session || suppressLegacyTerminalReads) return null;
   // Task #674: compute canonical three-state run result label from phase trace + report fields.
   const { answerPathComplete, certificationPathComplete } = computePathBooleans(data.phaseTimeline ?? []);
   // Task #911 — terminalAssessment (when present) is the canonical authority
   // for the displayed tier; passed to both the derivation helper and the seal.
   const canonicalAssessment = data.terminalAssessment ?? null;
-  // under V2 the legacy reportState column is no longer the
-  // truth source; suppress it here so deriveRunStateLabel + the seal cannot
-  // accidentally render stale legacy state.
-  const legacyReportState = isV2Session ? null : (data.reportState ?? null);
+  const legacyReportState = data.reportState ?? null;
   const runStateLabel = deriveRunStateLabel({
     integrityScore: data.integrityScore ?? null,
     qualityGatePassed: data.trustSignals?.qualityGatePassed ?? null,
@@ -2615,15 +2621,19 @@ export default function SessionView() {
   });
 
   // Task #775 — typed PublicResponse fetch (gated server-side by PUBLIC_RESPONSE_V2).
-  const { data: publicResponseEnvelope } = usePublicResponse(isNaN(sessionId) ? null : sessionId);
+  const { data: publicResponseEnvelope, isLoading: isPublicResponseLoading } =
+    usePublicResponse(isNaN(sessionId) ? null : sessionId);
 
-  // when the V2 PublicResponse envelope is attached, treat THIS
-  // session as a V2 session: the typed envelope is the sole truth for terminal
-  // outcome, and every legacy column-derived read (reportState /
-  // certificationTier / finalPublicAnswerSource heuristics) MUST be skipped.
-  // Archived (pre-V2) sessions still need the legacy reads to render — that
-  // is what `!isV2Session` guards.
+  // V2 envelope present → this is a V2 session and legacy column-derived
+  // reads must be skipped. Archived V1 sessions retain the legacy paths.
   const isV2Session = Boolean(publicResponseEnvelope?.publicResponse);
+  // Suppress legacy terminal-truth reads while the envelope query is in
+  // flight. Without this gate the page would briefly render legacy
+  // reportState / certificationTier values for a V2 session before the
+  // envelope resolved (the V2 truth would then "snap" in on resolution).
+  // Treating the unresolved window as "do-not-read-legacy" is conservative:
+  // V1 sessions render normally once the envelope query completes (404 → null).
+  const suppressLegacyTerminalReads = isV2Session || isPublicResponseLoading;
 
   const { data: synthesisData } = useQuery<{ sections: Array<{ title: string; content: string }>; metadata: Record<string, any> }>({
     queryKey: ["/api/public/session", sessionId, "synthesized-report"],
@@ -2818,14 +2828,10 @@ export default function SessionView() {
   //   publicOutcome.kind: "delivered_certified" | "delivered_advisory"
   //                     | "withheld_refused" | "failed_envelope"
   const publicOutcomeKind = effectiveData.publicOutcome?.kind ?? null;
-  // Prefer V2 publicationState when present — it is 1:1 with the server-
-  // side terminal-outcome contract under flag ON.
+  // V2 publicationState is the canonical truth when present; the legacy
+  // reportState/outputStatus heuristics below only fire for archived V1 sessions.
   const v2PublicationState = (effectiveData as unknown as Record<string, unknown>).publicationState as
     | "certified" | "advisory" | "withheld" | "failed" | "unknown" | undefined;
-  // when this is a V2 session, NEVER consult the legacy
-  // reportState / outputStatus / finalPublicAnswerSource heuristic. The V2
-  // PublicResponse envelope plus the v2PublicationState column ARE the truth.
-  // The legacy 3rd branch below only fires for archived (pre-V2) sessions.
   const isWithheld = v2PublicationState && v2PublicationState !== "unknown"
     ? v2PublicationState === "withheld" || v2PublicationState === "failed"
     : publicOutcomeKind
@@ -2857,11 +2863,9 @@ export default function SessionView() {
   // Task #674: canonical three-state run result label for use across all result surfaces.
   const { answerPathComplete: svAnswerPath, certificationPathComplete: svCertPath } =
     computePathBooleans(effectiveData.phaseTimeline ?? []);
-  // under V2 the projector envelope is the sole truth for
-  // run-state derivation. Suppress the legacy column reads (reportState
-  // in particular) so deriveRunStateLabel cannot fall back to a stale
-  // V1 column when the V2 envelope is present. Archived V1 sessions
-  // continue to read these legacy fields.
+  // V2 envelope is the sole truth for run-state derivation; suppress
+  // legacy reportState reads when V2 is active or while the envelope
+  // query is in flight (avoids brief V1 render flash for V2 sessions).
   const pageRunStateLabel = deriveRunStateLabel({
     integrityScore: effectiveData.integrityScore ?? null,
     qualityGatePassed: effectiveData.trustSignals?.qualityGatePassed ?? null,
@@ -2869,7 +2873,7 @@ export default function SessionView() {
     answerPathComplete: svAnswerPath,
     certificationPathComplete: svCertPath,
     engineRunState: effectiveData.status as "completed" | "hardlocked",
-    reportState: isV2Session ? null : (effectiveData.reportState ?? null),
+    reportState: suppressLegacyTerminalReads ? null : (effectiveData.reportState ?? null),
     // Task #911 — canonical assessment is sole authority when present.
     terminalAssessment: effectiveData.terminalAssessment ?? null,
   });
@@ -3038,7 +3042,11 @@ export default function SessionView() {
           </div>
         </div>
 
-        <CompactHeader data={effectiveData} isV2Session={isV2Session} />
+        <CompactHeader
+          data={effectiveData}
+          isV2Session={isV2Session}
+          suppressLegacyTerminalReads={suppressLegacyTerminalReads}
+        />
 
         {/* Task #775 — PublicResponseCard. The query lands with `null` while
             the server-side PUBLIC_RESPONSE_V2 flag is OFF, in which case the

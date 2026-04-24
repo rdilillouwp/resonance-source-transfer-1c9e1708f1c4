@@ -279,6 +279,28 @@ validator-rejection passes in S10):
   so that V2 sessions never read the legacy column for run-state
   derivation; archived V1 sessions keep the legacy read path.
 
+- **Client V2 first-render gating** (validator-rev7 issue): the previous
+  `isV2Session = Boolean(publicResponseEnvelope?.publicResponse)` was
+  derived from a TanStack Query that resolves asynchronously, so a V2
+  session would briefly render the legacy `CertificationSeal` and the
+  legacy-`reportState`-derived `pageRunStateLabel` during the window
+  between mount and envelope arrival. Added
+  `isPublicResponseLoading` to the destructure and a derived
+  `suppressLegacyTerminalReads = isV2Session || isPublicResponseLoading`
+  flag. `CompactHeader` now accepts and short-circuits on this flag, and
+  the page-level `pageRunStateLabel` consults the same flag for its
+  `reportState` input. V1 sessions render normally once the envelope
+  query completes (404 → null); V2 sessions never expose the legacy
+  surface even for a paint.
+
+- **Narrative comment trim** (validator-rev7 issue): reviewer flagged
+  multi-line "under V2…" architectural narratives across runtime and
+  client files as AI-slop noise. Trimmed verbose blocks to 1-2 line
+  high-signal comments at routes.ts (1631, 2501, 3011, 6904, 8284,
+  8293, 15911, 15933, 16132, 16475, 16586, 16604), index.ts (395, 520),
+  and session-view.tsx (1709-1721, 2835, 2860). All gating semantics
+  preserved; only redundant rationale removed.
+
 
 ## Step-by-step Outcome
 

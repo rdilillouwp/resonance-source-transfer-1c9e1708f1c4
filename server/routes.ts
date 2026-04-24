@@ -1628,12 +1628,7 @@ async function runSequentialLoop(
                 },
               });
               if (alignResult.alignmentVerdict === "degraded" || alignResult.alignmentVerdict === "failed") {
-                // under V2, terminal-column writes are owned
-                // exclusively by persistTerminalOutcome via the
-                // finalization-gate chokepoint. The alignment downgrade
-                // here is a legacy V1 path; under V2 the resolver will
-                // re-derive the same verdict at gate time and the V2
-                // writer will record it canonically.
+                // V1-only alignment downgrade; V2 re-derives at the gate.
                 const { legacyTerminalWriteShouldBypass: _bypass1631 } =
                   await import("./lib/runtime/terminal-outcome/feature-flag");
                 if (!_bypass1631()) {
@@ -2498,11 +2493,7 @@ async function runSequentialLoop(
 
     try {
       await storage.markSessionFailedWithRetry(sessionId, errPhaseIndex, `Execution error: ${errMsg}`);
-      // under V2, terminal-column writes are owned exclusively
-      // by persistTerminalOutcome via the finalization-gate chokepoint.
-      // The phase-controller execution path will dispatch the failure
-      // envelope on the next gate evaluation; this legacy mirror is only
-      // active under V1.
+      // V1-only mirror; V2 dispatches the failure envelope at the gate.
       const { legacyTerminalWriteShouldBypass: _bypass2490 } =
         await import("./lib/runtime/terminal-outcome/feature-flag");
       if (!_bypass2490()) {
@@ -3008,11 +2999,7 @@ export async function registerRoutes(
             }
           }
         } else {
-          // Under V2, the V2 watchdog (server/index.ts:540+)
-          // marks stuck/orphan sessions failed via persistTerminalOutcome
-          // (the V2 chokepoint). Skip the V1 direct column write here so the
-          // sole-writer guarantee holds. Under V1 the legacy direct write
-          // path is preserved.
+          // V1-only orphan failure write; V2 watchdog handles via the chokepoint.
           const { legacyTerminalWriteShouldBypass: _bypass3015 } =
             await import("./lib/runtime/terminal-outcome");
           if (_bypass3015()) {
@@ -3023,7 +3010,7 @@ export async function registerRoutes(
           // Conditional write: only mark failed if still in a live state.
           // Restore failure metadata (outputStatus, finalStatus, failureReason) that
           // markSessionFailedWithRetry would have written, so session records are complete.
-          // terminal-write-allow-block-start: V1-only orphan-cleanup; V2 path returns above.
+          // terminal-write-allow: V1-only orphan-cleanup; V2 startup path returns above
           const transitioned = await db.update(sessions)
             .set({
               status: "failed",
@@ -3032,7 +3019,6 @@ export async function registerRoutes(
               failureReason: "Orphaned session from restart (no progress)",
               updatedAt: new Date(),
             })
-            // terminal-write-allow-block-end
             .where(and(eq(sessions.id, orphan.id), sql`status IN ('in_progress', 'running')`))
             .returning({ id: sessions.id });
           if (transitioned.length === 0) {
@@ -4168,7 +4154,6 @@ export async function registerRoutes(
       // top-level session column. The two can disagree during a resolver-
       // forced-withhold incident; the canonical field is the trust source.
       const canonicalPublicationState = (ai.publicationState as string | null | undefined) ?? null;
-      // terminal-write-allow-block-start: response shape for /sessions/:id/terminal-truth-detail; READ-side projection of already-persisted columns.
       res.json({
         sessionId,
         systemVersion: SYSTEM_VERSION,
@@ -4193,7 +4178,6 @@ export async function registerRoutes(
           details: l.details,
         })),
       });
-      // terminal-write-allow-block-end
     } catch (err: any) {
       logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
@@ -6904,11 +6888,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
             });
             if (resolved.finalPublicAnswerSource === "withhold_message") {
               withheldCount++;
-              // backfill admin script — under V2 the terminal
-              // truth must be re-emitted via persistTerminalOutcome rather
-              // than the legacy finalization-status writer. Skip the V1
-              // mirror under V2; operators should use the V2 backfill
-              // pathway (scripts/) which dispatches through the chokepoint.
+              // V1-only backfill mirror; V2 uses the scripts/ chokepoint pathway.
               const { legacyTerminalWriteShouldBypass: _bypass6870 } =
                 await import("./lib/runtime/terminal-outcome/feature-flag");
               if (!_bypass6870()) {
@@ -8282,24 +8262,12 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
           })
         : null;
 
-      // Task #521: deliveryState exposed to allow frontend to stop timer at "delivered"
-      // rather than waiting for post-processing to reach "complete".
-      // Task #1049: under TERMINAL_OUTCOME_V2 the canonical deliveryState
-      // truth is the V2 envelope (sessions.publicationState mirrored into
-      // publicResponse.deliveryState). Reading sessionAI.deliveryState
-      // directly can return a stale legacy value that the V2 chokepoint
-      // intentionally no longer rewrites. Map publicationState → delivery
-      // state via the canonical helper so the public poll always agrees
-      // with /view, the badge, and the certificate.
+      // Task #521: deliveryState lets the frontend stop the timer at "delivered".
+      // Task #1049: under V2 derive from publicationState (sole truth) instead
+      // of sessionAI.deliveryState (which the V2 chokepoint no longer rewrites).
       let deliveryState: string | null = null;
       if (isTerminalOutcomeV2Enabled()) {
-        // under V2 the publication-state column (mirrored into
-        // publicResponse.deliveryState by the chokepoint) is the SOLE
-        // truth source. The previous fallback to sessionAI.deliveryState
-        // when publicationState is null re-enabled the V1 grandfathered
-        // read path the V2 contract exists to remove. Under V2, a null
-        // publicationState means "not yet finalized" — surface null and
-        // let the client poll until the chokepoint stamps the column.
+        // V2: publicationState is sole truth; null means "not yet finalized".
         const ps = (session.publicationState as string | null) ?? null;
         if (ps === "certified") deliveryState = "delivered";
         else if (ps === "advisory") deliveryState = "delivered_advisory";
@@ -11259,7 +11227,6 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         return res.json({ sessions: [] });
       }
 
-      // terminal-write-allow-block-start: drizzle SELECT projection — column references for read query, not writes.
       const allSessions = await db.select({
         id: sessions.id,
         status: sessions.status,
@@ -11275,7 +11242,6 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         adaptiveIntelligence: sessions.adaptiveIntelligence,
         terminalTruthSnapshot: sessions.terminalTruthSnapshot,
         snapshotStatus: sessions.snapshotStatus,
-      // terminal-write-allow-block-end
       }).from(sessions).where(
         and(
           or(
@@ -14757,7 +14723,6 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         // Task #650 global read rule: read deliveryState from snapshot exclusively when available
         const compGroupSnap = await storage.getTerminalTruthSnapshot(session.id).catch(() => null) as Record<string, unknown> | null;
         const compGroupSnapshotStatus = (session.snapshotStatus as string | null) || null;
-        // terminal-write-allow-block-start: comparison-list response shape — projects already-persisted columns into list payload, no writes.
         return {
           sessionId: session.id,
           provider: session.provider,
@@ -14779,7 +14744,6 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
           deliveryState: normalizeOutputStatusSnapshotFirst(compGroupSnap, session.outputStatus, compGroupSnapshotStatus) || (status === "completed" && compHasActualOutput ? "delivered" : status === "completed" ? "missing" : null),
           failureReason: session.failureReason || null,
         };
-        // terminal-write-allow-block-end
       }));
 
       const allDone = results.every(r => r.status === "completed" || r.status === "hardlocked" || r.status === "hardlocked_reviewable" || r.status === "failed");
@@ -15351,7 +15315,6 @@ Be specific about content differences, not process details. Do not mention inter
         synthesisPassed,
         hardlockReason,
         knowledgeGapDetected,
-        // terminal-write-allow-block-start: /status response shape — projects already-derived/persisted columns into payload, no writes.
         outputStatus: derivedOutputStatus,
         deliveryState: derivedOutputStatus,
         // Task #650: pending-window flag — truthy during the brief window between session completion
@@ -15360,7 +15323,6 @@ Be specific about content differences, not process details. Do not mention inter
         snapshotStatus: (session.snapshotStatus as string | null) || null,
         finalStatus: derivedFinalStatus || (protocolComplete ? "completed_successfully" : null),
         failureReason: session.failureReason || null,
-        // terminal-write-allow-block-end
         // Task #681: clarification pause fields
         clarificationQuestion: status === "awaiting_clarification" ? (session.clarificationQuestion || null) : null,
         clarificationDeadline: status === "awaiting_clarification" ? (session.clarificationDeadline ? new Date(session.clarificationDeadline).getTime() : null) : null,
@@ -15841,13 +15803,11 @@ Be specific about content differences, not process details. Do not mention inter
           await storage.createAuditLog({
             sessionId,
             action: "public_view_withheld",
-            // terminal-write-allow-block-start: audit-log details JSON for /view withhold; carries publicationState/publicationReasonCode/withholdReason for the audit record only, not column writes.
             details: {
               publicationState: "withheld",
               publicationReasonCode: explicitPublicationReason,
               withholdReason: viewWithholdReason,
             },
-            // terminal-write-allow-block-end
           });
         } catch { /* non-fatal */ }
         // Task #940: emit the structured withhold reason and its sanitized
@@ -15857,7 +15817,6 @@ Be specific about content differences, not process details. Do not mention inter
         // every consumer (UI, exports, third-party verifiers) reads
         // terminal state from the same place.
         const withheldOutcome = deriveWithheldOutcomeForSession(session, viewWithholdReason);
-        // terminal-write-allow-block-start: 403 withhold response shape — projects already-persisted publication state, no writes.
         return res.status(403).json({
           message: PUBLICATION_TRUST_COPY.withheld.line,
           badge: PUBLICATION_TRUST_COPY.withheld.badge,
@@ -15869,19 +15828,16 @@ Be specific about content differences, not process details. Do not mention inter
           publicOutcome: withheldOutcome,
           public_outcome: publicOutcomeToExportBlock(withheldOutcome),
         });
-        // terminal-write-allow-block-end
       }
       if (explicitPublicationState !== "certified" && explicitPublicationState !== "advisory") {
         // Fall back to legacy status check for sessions that don't yet have
         // an explicit publication_state.
         if (!viewableStatuses.includes(session.status as string) && !isHardWithheldFailed) {
-          // terminal-write-allow-block-start: 403 in-progress response shape — projects already-persisted publication state, no writes.
           return res.status(403).json({
             message: "Session is still in progress",
             publicationState: explicitPublicationState,
             publicationReasonCode: explicitPublicationReason,
           });
-          // terminal-write-allow-block-end
         }
       }
 
@@ -15923,13 +15879,8 @@ Be specific about content differences, not process details. Do not mention inter
       const resolverViewUserInput = (logs.find(l => l.action === "session_input")?.prompt || "").slice(0, 2000);
 
       let viewFinalPublicAnswer: string;
-      // Task #1049 — under V2, the V2 envelope is the single source for the
-      // final public answer; the legacy v2-backfill resolver MUST NOT run on
-      // the V2 path (it would re-derive a value the V2 chokepoint already
-      // owns). Prefer the native finalPublicAnswer; if absent, prefer the
-      // V2 envelope's finalAnswer; only when both are missing do we fall
-      // back to synthesizedOutput. The legacy resolveFinalPublicAnswerV2
-      // backfill remains the flag-OFF path verbatim.
+      // Task #1049: V2 reads native → envelope → synthesis passthrough only;
+      // the legacy v2-backfill resolver runs only on the flag-OFF path.
       const v2OnFinalAnswer = isTerminalOutcomeV2Enabled();
       const v2EnvelopeForFinalAnswer = v2OnFinalAnswer
         ? (viewAiData.terminalOutcome as { finalAnswer?: string | null } | null) ?? null
@@ -15943,17 +15894,12 @@ Be specific about content differences, not process details. Do not mention inter
           ? (viewAiData.finalPublicAnswerResolverVersion as string)
           : null;
       } else if (v2OnFinalAnswer && v2EnvelopeForFinalAnswer && typeof v2EnvelopeForFinalAnswer.finalAnswer === "string") {
-        // V2 path — read from the persisted V2 envelope, do NOT call the
-        // legacy resolveFinalPublicAnswerV2 backfill. This is the "single
-        // projector under V2" guarantee for the final answer body.
+        // V2: read directly from the persisted envelope (single projector).
         viewFinalPublicAnswer = v2EnvelopeForFinalAnswer.finalAnswer;
         resolvedFinalPublicAnswerSource = "v2_envelope";
         resolvedFinalPublicAnswerResolverVersion = "v2";
       } else if (v2OnFinalAnswer) {
-        // V2 path with no envelope material — use the persisted synthesis
-        // output directly. We deliberately do NOT call the legacy backfill
-        // resolver on the V2 path even when no V2 envelope exists, so the
-        // "single source under V2" rule holds.
+        // V2 with no envelope material → synthesis passthrough (no legacy backfill).
         viewFinalPublicAnswer = (session.synthesizedOutput || session.standardOutput || "") as string;
         resolvedFinalPublicAnswerSource = viewFinalPublicAnswer ? "v2_synth_passthrough" : "withhold_message";
         resolvedFinalPublicAnswerResolverVersion = "v2";
@@ -16144,15 +16090,8 @@ Be specific about content differences, not process details. Do not mention inter
         : viewSnapshotIsPending
           ? null // pending window: no recomputation
           : (normalizeOutputStatusSnapshotFirst(viewTerminalSnapshot, session.outputStatus, viewSessionSnapshotStatus) || (normalizedStatus === "completed" && !!(compressionResult.renderedOutput || session.standardOutput) ? "delivered" : normalizedStatus === "completed" ? "missing" : null));
-      // Task #1049 — true /view branch split. Under V2, derive
-      // viewReportState's five fields directly from publicationState through
-      // the canonical mapping (publicationStateToValidationResult +
-      // publicationStateToDeliveryState). This skips the heavy
-      // computeReportStateSnapshotFirst path (snapshot read, integrity score
-      // combine, AI envelope walk) and guarantees that V2's terminal truth
-      // is the only source of the legacy reportState/reportSummary/
-      // certificationStatus fields. Flag-OFF preserves the legacy compute
-      // byte-for-byte.
+      // Task #1049: under V2 derive viewReportState directly from publicationState
+      // via the canonical mapping; flag-OFF keeps the legacy compute path verbatim.
       const viewReportState = (() => {
         if (isTerminalOutcomeV2Enabled() && session.publicationState && isTerminalOutcomePublicationState(session.publicationState)) {
           const pub = session.publicationState as TerminalOutcomePublicationState;
@@ -16181,9 +16120,6 @@ Be specific about content differences, not process details. Do not mention inter
             pub === "failed" ? "failed" as const
             : session.status === "hardlocked" ? "hardlocked" as const
             : "completed" as const;
-          // Note: tag the object so debug/log readers can see this came
-          // from the V2 short-circuit, not the legacy resolver.
-          // terminal-write-allow-block-start: V2 reportState short-circuit shape — projects already-derived V2 state into debug-tagged ReportStateFields, no writes.
           return {
             runStatus,
             structuralIntegrity,
@@ -16195,7 +16131,6 @@ Be specific about content differences, not process details. Do not mention inter
             __validationResult: vr,
             __deliveryState: ds,
           } as ReportStateFields & { __source: string; __publicationState: string; __validationResult: string; __deliveryState: string };
-          // terminal-write-allow-block-end
         }
         return computeReportStateSnapshotFirst(
           viewTerminalSnapshot,
@@ -16333,7 +16268,6 @@ Be specific about content differences, not process details. Do not mention inter
         autoCorrectionNote: publicWasAutoCorrected ? "Input interpreted and structured automatically" : null,
         // Task #614 + #650: normalize outputStatus at read time — snapshot-first rule applied
         // "certified" → "delivered"; force "withheld" when finalPublicAnswerSource === "withhold_message"
-        // terminal-write-allow-block-start: /view response shape — projects already-persisted columns/snapshot into payload, no writes.
         outputStatus: resolvedFinalPublicAnswerSource === "withhold_message"
           ? "withheld"
           : viewSnapshotIsPending
@@ -16345,7 +16279,6 @@ Be specific about content differences, not process details. Do not mention inter
             ? null
             : (normalizeOutputStatusSnapshotFirst(viewTerminalSnapshot, session.outputStatus, viewSessionSnapshotStatus) || (normalizedStatus === "completed" && (protocolOutput || compressedStandardOutput) ? "delivered" : normalizedStatus === "completed" ? "missing" : null)),
         failureReason: session.failureReason || null,
-        // terminal-write-allow-block-end
         trustSignals,
         // Task #602: five separated report state fields with truth rules enforced (pre-computed above)
         reportState: viewReportState,
@@ -16503,13 +16436,7 @@ Be specific about content differences, not process details. Do not mention inter
           (responsePayload.protocolOutput as string | null) ??
           (responsePayload.standardOutput as string | null) ??
           null;
-        // Task #1016: persisted publicationState column is the canonical
-        // truth. The legacy report-state release vocabulary is consulted
-        // ONLY when the column is null (legacy/unfinalized rows). When the
-        // column disagrees with the legacy derivation, emit a single
-        // contradiction warning and trust the column — the column is the
-        // output of the canonical resolver, the legacy fields are derived
-        // signals that were the original source of the masking bug.
+        // Task #1016: trust the persisted column; legacy fields are fallback only.
         const _publicOutcomePersistedState =
           (session as { publicationState?: string | null }).publicationState ?? null;
         const _publicOutcomeLegacyState =
@@ -16533,7 +16460,6 @@ Be specific about content differences, not process details. Do not mention inter
           _publicOutcomePersistedState === "withheld"
             ? _publicOutcomePersistedState
             : _publicOutcomeLegacyState;
-        // terminal-write-allow-block-start: derivePublicOutcomeForSession arg shape — passes already-derived publicationState into resolver, not a column write.
         const _publicOutcome = derivePublicOutcomeForSession({
           session,
           terminalAssessment: _publicOutcomeAssessment,
@@ -16541,7 +16467,6 @@ Be specific about content differences, not process details. Do not mention inter
           finalPublicAnswerSource: resolvedFinalPublicAnswerSource ?? null,
           publicationState: _publicOutcomeState,
         });
-        // terminal-write-allow-block-end
         responsePayload.publicOutcome = _publicOutcome;
         responsePayload.public_outcome = publicOutcomeToExportBlock(_publicOutcome);
       } catch (e) {
@@ -16559,13 +16484,11 @@ Be specific about content differences, not process details. Do not mention inter
       // eliminates the legacy multi-derivation drift the spec prohibits.
       if (isTerminalOutcomeV2Enabled()) {
         try {
-          // terminal-write-allow-block-start: V2 projector argument shape — passes already-persisted publicationState/publicationReasonCode columns into projector, not a column write.
           const v2View = projectTerminalOutcomeForView({
             sessionId,
             status: session.status,
             publicationState: (session.publicationState as string | null) ?? null,
             publicationReasonCode: (session.publicationReasonCode as string | null) ?? null,
-            // terminal-write-allow-block-end
             synthesizedOutput: (session.synthesizedOutput as string | null) ?? null,
             standardOutput: (session.standardOutput as string | null) ?? null,
             protocolOutput: protocolOutput ?? null,
@@ -16619,16 +16542,8 @@ Be specific about content differences, not process details. Do not mention inter
         }
       }
 
-      // Task #816: when PUBLIC_RESPONSE_V2 is on, attach the typed
-      // PublicResponse alongside the legacy view payload so user-facing
-      // clients can render the new card without an extra round-trip.
-      // Returns null when the flag is OFF — clients fall through to the
-      // legacy sanitizer-chain output.
-      // Task #1049: under TERMINAL_OUTCOME_V2 the V2 projector above already
-      // attached the canonical typed PublicResponse to responsePayload —
-      // running buildPublicResponseForSession a second time and overwriting
-      // would defeat the "single projector" guarantee. Skip the legacy
-      // attachment entirely when V2 is ON; clients read the V2 envelope.
+      // Task #816 / #1049: under V2 the projector already attached the typed
+      // PublicResponse; flag-OFF path runs the legacy assembler.
       let attachedPublicResponse: import("@shared/canonical-types").PublicResponse | null = null;
       if (isTerminalOutcomeV2Enabled()) {
         attachedPublicResponse =

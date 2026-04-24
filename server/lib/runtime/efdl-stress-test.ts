@@ -92,17 +92,17 @@ export async function runBranch(branchDef: BranchDefinition, input: string, prot
     }
 
     if (!terminatedEarly) {
-      // terminal-write-allow: stress-test harness — runs against synthetic
       // sessions outside the V2 publish path; not a production writer.
+      // terminal-write-allow: stress-test synthetic session; not a V2 user session
       await storage.updateSessionStatus(session.id, "completed", protocol.definition.phases.length);
     } else {
-      // terminal-write-allow: stress-test harness — synthetic-session writer.
+      // terminal-write-allow: stress-test synthetic session; not a V2 user session
       await storage.updateSessionStatus(session.id, "failed", phasesRun.length);
     }
   } catch (err) {
     console.error(`Error in branch ${branchDef.id}:`, err);
     status = "error";
-    // terminal-write-allow: stress-test harness — synthetic-session writer.
+    // terminal-write-allow: stress-test synthetic session; not a V2 user session
     await storage.updateSessionStatus(session.id, "failed", phasesRun.length);
   }
 
