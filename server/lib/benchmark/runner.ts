@@ -1,3 +1,10 @@
+// Synthetic benchmark runner. Drives a model through a protocol definition
+// outside the production session lifecycle and records terminal status
+// against the synthetic session row purely for benchmark bookkeeping. Not a
+// production writer of terminal truth — exempt from the V2 single-writer
+// invariant. The build-time guard
+// (`scripts/check-terminal-writer-uniqueness.ts`) explicitly allowlists this
+// file under `HELPER_CALL_EXEMPT_PREFIXES`.
 import { callModel } from "../runtime/providers";
 import { storage } from "../../storage";
 import { legacyWriteSessionStatusColumns } from "../runtime/terminal-outcome/legacy-fallback";

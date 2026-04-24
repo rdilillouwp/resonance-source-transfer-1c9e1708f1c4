@@ -72,6 +72,23 @@ literals live inside an allowlisted prefix, and (b) gated by either
 | `server/index.ts` boot + 2-min watchdog          | `isTerminalOutcomeV2Enabled()`             | S4 — both stuck-finalizing rescues route via V2 chokepoint under V2    |
 | `auto-run-status` legacy `deliveryState` fallback| V2 branch returns deterministic `in_progress` | S5 — V2 sessions never expose stale legacy `deliveryState`           |
 
+**post-architect-rev15 — legacy-fallback helper-call gating.** Routing the V1
+column writes through the `legacy-fallback` helpers centralizes the column
+literals inside the V2-allowlisted prefix (good for the column-pattern guard)
+but mechanically hides the call sites from it. To close that gap, the build
+guard now performs an additional helper-call gating check
+(`LEGACY_HELPER_CALL_PATTERNS` × `HELPER_CALL_GATE_REQUIRED_TOKENS`): every
+runtime file that invokes `legacyWrite*(…)` or `legacyOrphanRecovery*(…)`
+must also reference one of the canonical V2 gates
+(`legacyTerminalWriteShouldBypass` or `isTerminalOutcomeV2Enabled`)
+somewhere in the same file, otherwise the call is unconditionally flagged.
+The helper module itself plus the synthetic `server/lib/benchmark/` and
+`server/lib/runtime/efdl-stress-test.ts` runners (which drive synthetic
+sessions outside the production lifecycle) are explicitly allowlisted under
+`HELPER_CALL_EXEMPT_PREFIXES`, and both synthetic-runner files now carry a
+top-of-file comment block recording their exempt status. This is a guard
+addition only — no new mirror, layer, or projector is introduced.
+
 ### A2 — `/view` always uses the V2 projector under V2
 
 `server/routes.ts` `GET /api/public/session/:id/view` (line 15681) attaches

@@ -129,6 +129,29 @@ const ALLOWED_PREFIXES: string[] = [
   "scripts/",
 ];
 
+// Task #1058 (post-architect-rev15) — legacy-fallback helper-call gating.
+// Patterns matching invocations of the legacy-fallback helpers exported by
+// `server/lib/runtime/terminal-outcome/legacy-fallback.ts`. Every runtime
+// file calling one of these must also reference one of the canonical V2
+// gates below, otherwise the call is unconditionally flagged. Files in
+// `HELPER_CALL_EXEMPT_PREFIXES` are skipped (the helper module itself plus
+// synthetic test runners that do not go through the real session lifecycle).
+const LEGACY_HELPER_CALL_PATTERNS: string[] = [
+  "\\blegacyWrite[A-Za-z]+\\(",
+  "\\blegacyOrphanRecovery[A-Za-z]*\\(",
+];
+const HELPER_CALL_GATE_REQUIRED_TOKENS: string[] = [
+  "legacyTerminalWriteShouldBypass",
+  "isTerminalOutcomeV2Enabled",
+];
+const HELPER_CALL_EXEMPT_PREFIXES: string[] = [
+  "server/lib/runtime/terminal-outcome/",
+  "server/lib/benchmark/",
+  "server/lib/runtime/efdl-stress-test.ts",
+  "tests/",
+  "scripts/",
+];
+
 // Per-line / per-block allow marker. Honored only for non-runtime
 // surfaces (shared type carriers, tests, scripts). No runtime prefix
 // is honored: runtime files must live in ALLOWED_PREFIXES.
@@ -559,6 +582,42 @@ function main(): number {
     if (isInsideAllowBlock(h.file, h.line)) continue;
     if (hasAllowMarker(h.file, h.line)) continue;
     flagged.push(h);
+  }
+
+  // Task #1058 (post-architect-rev15): legacy-fallback helper-call gating.
+  //
+  // The legacy-fallback helpers centralize V1 terminal-column writes inside
+  // the V2-allowlisted prefix, which is good for the column-pattern guard
+  // but mechanically hides the call sites from it. Closes that gap by
+  // requiring every runtime file that invokes a `legacyWrite*` /
+  // `legacyOrphanRecovery*` helper to also reference one of the canonical
+  // V2 gates (`legacyTerminalWriteShouldBypass` or
+  // `isTerminalOutcomeV2Enabled`) somewhere in the same file. Files in
+  // `HELPER_CALL_EXEMPT_PREFIXES` (the helper module itself plus synthetic
+  // test runners that bypass the real session lifecycle) are skipped.
+  const helperCallHits: WriterHit[] = [];
+  for (const pat of LEGACY_HELPER_CALL_PATTERNS) {
+    helperCallHits.push(...rgPattern(pat));
+  }
+  const fileGateCache = new Map<string, boolean>();
+  for (const h of helperCallHits) {
+    const norm = normalizePath(h.file);
+    if (HELPER_CALL_EXEMPT_PREFIXES.some((p) => norm.startsWith(p))) continue;
+    let hasGate = fileGateCache.get(norm);
+    if (hasGate === undefined) {
+      const lines = readLines(h.file);
+      hasGate = lines.some((l) =>
+        HELPER_CALL_GATE_REQUIRED_TOKENS.some((tok) => l.includes(tok)),
+      );
+      fileGateCache.set(norm, hasGate);
+    }
+    if (!hasGate) {
+      flagged.push({
+        file: h.file,
+        line: h.line,
+        excerpt: `[ungated legacy-fallback helper call] ${h.excerpt}`,
+      });
+    }
   }
 
   if (flagged.length === 0) {

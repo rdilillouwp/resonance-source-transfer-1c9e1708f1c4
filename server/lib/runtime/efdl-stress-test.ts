@@ -1,3 +1,10 @@
+// Synthetic EFDL stress runner. Drives a synthetic session through the phase
+// executor outside the production session lifecycle and records terminal
+// status against the synthetic session row purely for stress bookkeeping.
+// Not a production writer of terminal truth — exempt from the V2
+// single-writer invariant. The build-time guard
+// (`scripts/check-terminal-writer-uniqueness.ts`) explicitly allowlists this
+// file under `HELPER_CALL_EXEMPT_PREFIXES`.
 import { storage } from "../../storage";
 import { legacyWriteSessionStatusColumns } from "./terminal-outcome/legacy-fallback";
 import { executePhase } from "./executors/phase-executor";
