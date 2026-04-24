@@ -129,27 +129,13 @@ const ALLOWED_PREFIXES: string[] = [
   "scripts/",
 ];
 
-// Task #1058 (post-architect-rev15) — legacy-fallback helper-call gating.
-// Patterns matching invocations of the legacy-fallback helpers exported by
-// `server/lib/runtime/terminal-outcome/legacy-fallback.ts`. Every runtime
-// file calling one of these must also reference one of the canonical V2
-// gates below, otherwise the call is unconditionally flagged. Files in
-// `HELPER_CALL_EXEMPT_PREFIXES` are skipped (the helper module itself plus
-// synthetic test runners that do not go through the real session lifecycle).
-//
-// post-architect-rev16: hardened from a file-level token presence check to
-// a per-callsite proximity check (`HELPER_CALL_GATE_PROXIMITY_LINES`). A
-// gate token must appear within N lines preceding the call, otherwise the
-// call is flagged. Helpers in `HELPER_CALL_EXEMPT_NAMES` (the explicit
-// non-terminal phase-progress writer) are skipped because they are not
-// terminal-truth writers and require no V2 gating.
-// Helper-call patterns. The first two match canonical helper names; the
-// third matches the local-aliased convention used in `server/routes.ts`
-// (e.g., `_legacyFin1631`, `_legacyOrphan3010`) where the helper is
-// renamed at the destructure site to avoid shadowing. Without the third
-// pattern, aliased calls would silently bypass the per-callsite proximity
-// check — a future regression could place an ungated aliased call in a
-// fresh function and the guard would not catch it.
+// Task #1058 — legacy-fallback helper-call gating.
+// Per-callsite proximity check: every call to a `legacyWrite*` /
+// `legacyOrphanRecovery*` / `_legacy*` helper must have a V2 gate token
+// within `HELPER_CALL_GATE_PROXIMITY_LINES` lines above. Files in
+// `HELPER_CALL_EXEMPT_PREFIXES` and helpers in `HELPER_CALL_EXEMPT_NAMES`
+// are skipped. Third pattern catches destructure-renamed imports
+// (`_legacyFin1631`) used in `server/routes.ts` to avoid shadowing.
 export const LEGACY_HELPER_CALL_PATTERNS: string[] = [
   "\\blegacyWrite[A-Za-z]+\\(",
   "\\blegacyOrphanRecovery[A-Za-z]*\\(",
