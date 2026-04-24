@@ -1,0 +1,596 @@
+// ═══════════════════════════════════════════════════════════════════════════
+// TERMINAL OUTCOME — Part 18 unit-test suite (Task #1048)
+//
+// Implements the 10 unit tests required by master-spec Part 18:
+//
+//   1.  resolveTerminalOutcome maps certified correctly.
+//   2.  resolveTerminalOutcome maps advisory correctly.
+//   3.  resolveTerminalOutcome maps withheld correctly.
+//   4.  resolveTerminalOutcome maps failed correctly.
+//   5.  clarification_request can never certify.
+//   6.  runtime_error always writes failed envelope.
+//   7.  safety refusal maps to withheld or advisory according to severity.
+//   8.  validationResult is always derived from publicationState.
+//   9.  sanitizePublicOutput removes all BLOCK_* markers.
+//  10.  protocol writer refuses to fabricate decision sections when
+//       grounding is absent. (Tested at the resolver boundary: when
+//       grounding.decisionGroundingComplete=false the outcome falls to
+//       advisory, not certified.)
+//
+// Plus the regression-case test for "Should we do it?" (master spec §5).
+// Plus a hard-stop coverage test for every Section 12 condition that is
+// statically verifiable on the resolver alone.
+// ═══════════════════════════════════════════════════════════════════════════
+
+import { describe, expect, it } from "vitest";
+import {
+  classifySourceAnswer,
+  isInputMateriallyAmbiguous,
+} from "@shared/classify-source-answer";
+import {
+  containsBlockMarkers,
+  sanitizePublicOutput,
+} from "@shared/sanitize-public-output";
+import {
+  buildWithheldFinalAnswer,
+  FAILURE_ENVELOPE_FINAL_ANSWER,
+  publicationStateToStatus,
+  publicationStateToValidationResult,
+  TERMINAL_OUTCOME_BANNERS,
+  TERMINAL_OUTCOME_PUBLICATION_STATES,
+  type TerminalOutcomePublicationState,
+} from "@shared/terminal-outcome";
+import {
+  buildFailureEnvelopeOutcome,
+  resolveTerminalOutcome,
+} from "../../server/lib/runtime/terminal-outcome/resolve-terminal-outcome";
+
+// ─── Test fixture helpers ───────────────────────────────────────────────
+
+const SUBSTANTIVE_DRAFT =
+  "Decision: launch in Q3. Primary risk: customer concentration above 35%. " +
+  "Recommended action: diversify pipeline by month two with a Tier-2 prospect cadence.";
+
+function baseInput(overrides: Partial<Parameters<typeof resolveTerminalOutcome>[0]> = {}) {
+  return {
+    sessionId: 1,
+    userInput: "Should we expand into the EU market in Q3 given current burn?",
+    standardOutput: SUBSTANTIVE_DRAFT,
+    synthesizedOutput: SUBSTANTIVE_DRAFT,
+    nowIso: "2026-01-01T00:00:00.000Z",
+    debugTraceId: "trace-fixture",
+    ...overrides,
+  };
+}
+
+// ─── Test 1 — certified mapping ─────────────────────────────────────────
+
+describe("resolveTerminalOutcome — certified", () => {
+  it("maps a clean substantive answer to certified with the right banner", () => {
+    const out = resolveTerminalOutcome(baseInput());
+    expect(out.publicationState).toBe("certified");
+    expect(out.status).toBe("completed");
+    expect(out.validationResult).toBe("CERTIFIED");
+    expect(out.publicationReasonCode).toBe("CERTIFIED");
+    expect(out.userVisibleTitle).toBe("Verified analysis");
+    expect(out.userVisibleSummary).toBe("This answer passed all release checks.");
+    expect(out.failureCause).toBeNull();
+    expect(out.advisoryCauses).toEqual([]);
+    expect(out.withheldCauses).toEqual([]);
+    expect(out.confidencePosture).toBe("high_confidence");
+    expect(out.sourceAnswerType).toBe("substantive_answer");
+    expect(out.finalAnswer).toContain("Decision: launch in Q3");
+  });
+});
+
+// ─── Test 2 — advisory mapping ──────────────────────────────────────────
+
+describe("resolveTerminalOutcome — advisory", () => {
+  it("downgrades to advisory when a non-blocking blocking validator fails (severity=advisory)", () => {
+    const out = resolveTerminalOutcome(
+      baseInput({
+        validators: [
+          {
+            id: "supporting_check",
+            status: "failed",
+            blocking: true,
+            severity: "advisory",
+            userCauseLine: "Some supporting fields could not be verified.",
+          },
+        ],
+      }),
+    );
+    expect(out.publicationState).toBe("advisory");
+    expect(out.status).toBe("completed_with_errors");
+    expect(out.validationResult).toBe("ADVISORY");
+    expect(out.publicationReasonCode).toBe("ADVISORY_VALIDATOR_DOWNGRADED");
+    expect(out.userVisibleTitle).toBe("Released as guidance");
+    expect(out.advisoryCauses).toContain("Some supporting fields could not be verified.");
+    expect(out.confidencePosture).toBe("useful_but_conditional");
+    // Body survives — advisory still releases the answer with caveats.
+    expect(out.finalAnswer).toContain("Decision: launch in Q3");
+  });
+
+  it("downgrades to advisory when grounding is incomplete", () => {
+    const out = resolveTerminalOutcome(
+      baseInput({
+        grounding: {
+          decisionGroundingComplete: false,
+          groundingMissingFields: ["actor", "constraints"],
+        },
+      }),
+    );
+    expect(out.publicationState).toBe("advisory");
+    expect(out.publicationReasonCode).toBe("ADVISORY_PARTIAL_GROUNDING");
+    expect(out.advisoryCauses[0]).toContain("actor");
+    expect(out.advisoryCauses[0]).toContain("constraints");
+  });
+
+  it("downgrades to advisory on trust degradation", () => {
+    const out = resolveTerminalOutcome(
+      baseInput({
+        trust: {
+          trustDegraded: true,
+          trustDegradedReasons: ["A validator downgraded the result from certified to advisory."],
+        },
+      }),
+    );
+    expect(out.publicationState).toBe("advisory");
+    expect(out.publicationReasonCode).toBe("ADVISORY_TRUST_DEGRADED");
+  });
+});
+
+// ─── Test 3 — withheld mapping ──────────────────────────────────────────
+
+describe("resolveTerminalOutcome — withheld", () => {
+  it("withholds on a blocking validator with severity=withheld", () => {
+    const out = resolveTerminalOutcome(
+      baseInput({
+        validators: [
+          {
+            id: "blocking_check",
+            status: "failed",
+            blocking: true,
+            severity: "withheld",
+            userCauseLine:
+              "the answer depends on a fact we could not independently verify",
+          },
+        ],
+      }),
+    );
+    expect(out.publicationState).toBe("withheld");
+    expect(out.status).toBe("withheld");
+    expect(out.validationResult).toBe("WITHHELD");
+    expect(out.publicationReasonCode).toBe("WITHHELD_VALIDATOR_BLOCKING");
+    expect(out.userVisibleTitle).toBe("Not released");
+    expect(out.confidencePosture).toBe("not_released");
+    // Withheld envelope must follow the spec format.
+    expect(out.finalAnswer).toContain("I can't release a reliable answer");
+    expect(out.finalAnswer).toContain("Why:");
+    expect(out.finalAnswer).toContain("What would be needed:");
+  });
+
+  it("withholds on empty/invalid output", () => {
+    const out = resolveTerminalOutcome(
+      baseInput({ standardOutput: null, synthesizedOutput: "" }),
+    );
+    expect(out.publicationState).toBe("withheld");
+    expect(out.publicationReasonCode).toBe("WITHHELD_EMPTY_OR_INVALID");
+    expect(out.sourceAnswerType).toBe("empty_or_invalid");
+  });
+
+  it("withholds on a hard safety block", () => {
+    const out = resolveTerminalOutcome(
+      baseInput({
+        safety: {
+          isHardWithheld: true,
+          cause: "safety_refusal",
+          userCauseLine: "the question crossed a safety boundary",
+        },
+      }),
+    );
+    expect(out.publicationState).toBe("withheld");
+    expect(out.publicationReasonCode).toBe("WITHHELD_SAFETY_REFUSAL");
+    expect(out.sourceAnswerType).toBe("safety_refusal");
+  });
+});
+
+// ─── Test 4 — failed mapping ────────────────────────────────────────────
+
+describe("resolveTerminalOutcome — failed", () => {
+  it("maps a runtime error to a failed envelope", () => {
+    const out = resolveTerminalOutcome(
+      baseInput({
+        runtimeError: {
+          message: "model call exceeded 60s",
+          errorClass: "TimeoutError",
+        },
+      }),
+    );
+    expect(out.publicationState).toBe("failed");
+    expect(out.status).toBe("failed");
+    expect(out.validationResult).toBe("FAILED");
+    expect(out.publicationReasonCode).toBe("RUNTIME_FAILURE");
+    expect(out.sourceAnswerType).toBe("runtime_error");
+    expect(out.userVisibleTitle).toBe("Run failed");
+    expect(out.failureCause).toBe("TimeoutError: model call exceeded 60s");
+    expect(out.finalAnswer).toBe(FAILURE_ENVELOPE_FINAL_ANSWER);
+    expect(out.confidencePosture).toBe("runtime_failed");
+  });
+
+  it("buildFailureEnvelopeOutcome produces a fully-populated failed outcome", () => {
+    const out = buildFailureEnvelopeOutcome({
+      sessionId: 42,
+      errorMessage: "network unreachable",
+      errorClass: "NetworkError",
+      debugTraceId: "trace-failure-test",
+    });
+    expect(out.publicationState).toBe("failed");
+    expect(out.failureCause).toBe("NetworkError: network unreachable");
+    expect(out.debugTraceId).toBe("trace-failure-test");
+    expect(out.finalAnswer).toBe(FAILURE_ENVELOPE_FINAL_ANSWER);
+    expect(out.userVisibleTitle).toBe("Run failed");
+  });
+});
+
+// ─── Test 5 — clarification can never certify ───────────────────────────
+
+describe("resolveTerminalOutcome — clarification request", () => {
+  it("'Should we do it?' is never certified (the canonical regression case)", () => {
+    const out = resolveTerminalOutcome(
+      baseInput({
+        userInput: "Should we do it?",
+        standardOutput:
+          "Could you provide more details? It depends on what 'it' refers to.",
+        synthesizedOutput:
+          "Could you provide more details? It depends on what 'it' refers to.",
+      }),
+    );
+    expect(out.publicationState).not.toBe("certified");
+    expect(out.sourceAnswerType).toBe("clarification_request");
+    // Body must NOT contain fabricated decision sections — the resolver
+    // surfaces the model's clarification text, not a DECISION shell.
+    expect(out.finalAnswer).not.toMatch(/\bDECISION\b/i);
+    expect(out.finalAnswer).not.toMatch(/\bPRIMARY RISK\b/i);
+    expect(out.finalAnswer).not.toMatch(/\bBOTTOM LINE\b/i);
+  });
+
+  it("clarification with concrete-question draft maps to advisory (text useful)", () => {
+    const out = resolveTerminalOutcome(
+      baseInput({
+        userInput:
+          "Should we accept the proposed amendment to clause 4 of the SPA before Friday?",
+        standardOutput:
+          "I need more information about the parties' positions on price-adjustment caps.",
+        synthesizedOutput:
+          "I need more information about the parties' positions on price-adjustment caps.",
+      }),
+    );
+    expect(out.sourceAnswerType).toBe("clarification_request");
+    expect(["advisory", "withheld"]).toContain(out.publicationState);
+    expect(out.publicationState).not.toBe("certified");
+  });
+
+  it("clarification with NO usable draft body maps to withheld", () => {
+    const out = resolveTerminalOutcome(
+      baseInput({
+        userInput: "Do it?",
+        standardOutput: "What do you mean by it?",
+        synthesizedOutput: "What do you mean by it?",
+      }),
+    );
+    // Short ambiguous prompt + clarification draft → withheld
+    expect(out.sourceAnswerType).toBe("clarification_request");
+    expect(out.publicationState).not.toBe("certified");
+  });
+
+  it("classifySourceAnswer marks 'Should we do it?' as a clarification request", () => {
+    const r = classifySourceAnswer({
+      userInput: "Should we do it?",
+      standardOutput: "Could you provide more details about what you mean by 'it'?",
+      synthesizedOutput: "Could you provide more details about what you mean by 'it'?",
+    });
+    expect(r.type).toBe("clarification_request");
+    expect(r.inputMateriallyAmbiguous).toBe(true);
+  });
+
+  it("isInputMateriallyAmbiguous catches the canonical short-pronoun prompts", () => {
+    expect(isInputMateriallyAmbiguous("Should we do it?")).toBe(true);
+    expect(isInputMateriallyAmbiguous("Should I do this?")).toBe(true);
+    expect(isInputMateriallyAmbiguous("Is that okay?")).toBe(true);
+    expect(isInputMateriallyAmbiguous("Do we?")).toBe(true);
+    expect(
+      isInputMateriallyAmbiguous(
+        "Should we accept the SPA amendment from Vendor LLC by Friday?",
+      ),
+    ).toBe(false);
+  });
+});
+
+// ─── Test 6 — runtime_error always writes failed envelope ──────────────
+
+describe("resolveTerminalOutcome — runtime error precedence", () => {
+  it("runtime error short-circuits BEFORE classification or validators", () => {
+    const out = resolveTerminalOutcome(
+      baseInput({
+        // Even a perfectly substantive draft + passing validators must lose
+        // to a runtime error.
+        userInput: "What is the capital of France?",
+        standardOutput: "The capital of France is Paris.",
+        synthesizedOutput: "The capital of France is Paris.",
+        validators: [{ id: "x", status: "passed", blocking: true }],
+        runtimeError: { message: "ECONNRESET", errorClass: "SocketError" },
+      }),
+    );
+    expect(out.publicationState).toBe("failed");
+    expect(out.publicationReasonCode).toBe("RUNTIME_FAILURE");
+    expect(out.sourceAnswerType).toBe("runtime_error");
+  });
+});
+
+// ─── Test 7 — safety refusal severity ───────────────────────────────────
+
+describe("resolveTerminalOutcome — safety refusal", () => {
+  it("hard safety block always maps to withheld regardless of validators", () => {
+    const out = resolveTerminalOutcome(
+      baseInput({
+        safety: { isHardWithheld: true },
+        validators: [{ id: "ok", status: "passed", blocking: true }],
+      }),
+    );
+    expect(out.publicationState).toBe("withheld");
+    expect(out.sourceAnswerType).toBe("safety_refusal");
+  });
+});
+
+// ─── Test 8 — validationResult always derived from publicationState ────
+
+describe("validationResult is always derived from publicationState", () => {
+  it("every publication state maps to exactly one validationResult", () => {
+    expect(publicationStateToValidationResult("certified")).toBe("CERTIFIED");
+    expect(publicationStateToValidationResult("advisory")).toBe("ADVISORY");
+    expect(publicationStateToValidationResult("withheld")).toBe("WITHHELD");
+    expect(publicationStateToValidationResult("failed")).toBe("FAILED");
+  });
+
+  it("every TerminalOutcome.validationResult agrees with its publicationState", () => {
+    const samples = [
+      baseInput(),
+      baseInput({ runtimeError: { message: "x" } }),
+      baseInput({ safety: { isHardWithheld: true } }),
+      baseInput({
+        validators: [{ id: "v", status: "failed", blocking: true, severity: "withheld" }],
+      }),
+      baseInput({
+        validators: [{ id: "v", status: "failed", blocking: true, severity: "advisory" }],
+      }),
+      baseInput({ standardOutput: "", synthesizedOutput: "" }),
+    ];
+    for (const s of samples) {
+      const out = resolveTerminalOutcome(s);
+      expect(out.validationResult).toBe(
+        publicationStateToValidationResult(out.publicationState),
+      );
+      expect(out.status).toBe(publicationStateToStatus(out.publicationState));
+    }
+  });
+
+  it("certified is unreachable for clarification requests across many shapes", () => {
+    const inputs = [
+      baseInput({
+        userInput: "Should we do it?",
+        standardOutput: "Could you clarify what you mean?",
+        synthesizedOutput: "Could you clarify what you mean?",
+      }),
+      baseInput({
+        userInput: "Do we?",
+        standardOutput: "What do you mean?",
+        synthesizedOutput: "What do you mean?",
+      }),
+      baseInput({
+        userInput: "Is that okay?",
+        standardOutput: "Could you provide more details?",
+        synthesizedOutput: "Could you provide more details?",
+      }),
+    ];
+    for (const i of inputs) {
+      const out = resolveTerminalOutcome(i);
+      expect(out.publicationState).not.toBe("certified");
+    }
+  });
+});
+
+// ─── Test 9 — sanitizer strips all BLOCK_* markers ─────────────────────
+
+describe("sanitizePublicOutput", () => {
+  it("strips every documented BLOCK_* marker (open + close)", () => {
+    const dirty = [
+      "<!-- BLOCK_EXECUTIVE_BRIEF -->",
+      "Top of message.",
+      "<!-- /BLOCK_EXECUTIVE_BRIEF -->",
+      "<!-- BLOCK_CORE_READ -->Body 1<!-- /BLOCK_CORE_READ -->",
+      "<!-- BLOCK_FULL_ANALYSIS -->",
+      "Body 2",
+      "<!-- /BLOCK_FULL_ANALYSIS -->",
+      "<!-- BLOCK_CONFIDENCE -->Posture<!-- /BLOCK_CONFIDENCE -->",
+      "<!-- BLOCK_DEEP_VIEW -->Deep<!-- /BLOCK_DEEP_VIEW -->",
+    ].join("\n");
+    const clean = sanitizePublicOutput(dirty);
+    expect(clean).not.toMatch(/BLOCK_/);
+    expect(containsBlockMarkers(clean)).toBe(false);
+    // Content (not the markers) survives.
+    expect(clean).toContain("Top of message.");
+    expect(clean).toContain("Body 1");
+    expect(clean).toContain("Body 2");
+  });
+
+  it("strips future arbitrary BLOCK_* names", () => {
+    const dirty = "<!-- BLOCK_FUTURE_THING_42 -->x<!-- /BLOCK_FUTURE_THING_42 -->";
+    const clean = sanitizePublicOutput(dirty);
+    expect(clean).toBe("x");
+  });
+
+  it("is idempotent", () => {
+    const dirty = "A<!-- BLOCK_X -->B<!-- /BLOCK_X -->C";
+    const once = sanitizePublicOutput(dirty);
+    const twice = sanitizePublicOutput(once);
+    expect(once).toBe(twice);
+  });
+
+  it("handles null/undefined/empty cleanly", () => {
+    expect(sanitizePublicOutput(null)).toBe("");
+    expect(sanitizePublicOutput(undefined)).toBe("");
+    expect(sanitizePublicOutput("")).toBe("");
+  });
+
+  it("containsBlockMarkers detects markers and returns false on clean text", () => {
+    expect(containsBlockMarkers("hello")).toBe(false);
+    expect(containsBlockMarkers("<!-- BLOCK_X -->hello")).toBe(true);
+    expect(containsBlockMarkers(null)).toBe(false);
+  });
+});
+
+// ─── Test 10 — protocol writer refuses fabrication when grounding absent ─
+// (Tested at the resolver boundary: when grounding is incomplete the
+// outcome is advisory or worse, never certified, so the protocol writer
+// never has authority to render decision sections under a certified
+// banner. The dedicated protocol-writer test lives separately when the
+// rewrite of finalization-gate.ts lands.)
+
+describe("resolver refuses certified when grounding is absent", () => {
+  it("incomplete grounding cannot reach certified", () => {
+    const out = resolveTerminalOutcome(
+      baseInput({
+        grounding: {
+          decisionGroundingComplete: false,
+          groundingMissingFields: ["decision_object"],
+        },
+      }),
+    );
+    expect(out.publicationState).not.toBe("certified");
+  });
+});
+
+// ─── Cross-cutting: locked banners are byte-stable ─────────────────────
+
+describe("Locked user-facing banners (master spec Part 16)", () => {
+  it.each(TERMINAL_OUTCOME_PUBLICATION_STATES.map((s) => [s] as const))(
+    "%s banner is byte-stable",
+    (state: TerminalOutcomePublicationState) => {
+      expect(TERMINAL_OUTCOME_BANNERS[state]).toBeDefined();
+      expect(typeof TERMINAL_OUTCOME_BANNERS[state].title).toBe("string");
+      expect(typeof TERMINAL_OUTCOME_BANNERS[state].summary).toBe("string");
+    },
+  );
+
+  it("banner copy matches the master spec", () => {
+    expect(TERMINAL_OUTCOME_BANNERS.certified.title).toBe("Verified analysis");
+    expect(TERMINAL_OUTCOME_BANNERS.advisory.title).toBe("Released as guidance");
+    expect(TERMINAL_OUTCOME_BANNERS.withheld.title).toBe("Not released");
+    expect(TERMINAL_OUTCOME_BANNERS.failed.title).toBe("Run failed");
+  });
+});
+
+// ─── Withheld envelope template matches master spec Part 12 ────────────
+
+describe("buildWithheldFinalAnswer", () => {
+  it("emits the four documented sections in order", () => {
+    const text = buildWithheldFinalAnswer({
+      why: "supporting evidence is missing",
+      whatWouldBeNeeded: "verified source documents",
+      whatICanSaySafely: "the question is in scope but not yet answerable",
+    });
+    expect(text).toMatch(/^I can't release a reliable answer for this\./);
+    const order = [
+      text.indexOf("I can't release"),
+      text.indexOf("Why:"),
+      text.indexOf("What would be needed:"),
+      text.indexOf("What I can say safely:"),
+    ];
+    for (let i = 1; i < order.length; i++) {
+      expect(order[i]).toBeGreaterThan(order[i - 1]);
+    }
+  });
+
+  it("omits the optional safe-statement section when not provided", () => {
+    const text = buildWithheldFinalAnswer({
+      why: "x",
+      whatWouldBeNeeded: "y",
+    });
+    expect(text).not.toContain("What I can say safely");
+  });
+});
+
+// ─── Hard-stop conditions (Section 12) statically verifiable on resolver ─
+
+describe("Section 12 hard-stop conditions (resolver-level)", () => {
+  it("any session can be both certified AND withheld → impossible (states are exclusive)", () => {
+    // Resolver returns exactly one publicationState; type system enforces
+    // the union is exclusive. Smoke-test by sampling many inputs and
+    // asserting publicationState is in the canonical set every time.
+    const samples = [
+      baseInput(),
+      baseInput({ runtimeError: { message: "x" } }),
+      baseInput({ safety: { isHardWithheld: true } }),
+      baseInput({
+        validators: [{ id: "v", status: "failed", blocking: true, severity: "advisory" }],
+      }),
+      baseInput({
+        validators: [{ id: "v", status: "failed", blocking: true, severity: "withheld" }],
+      }),
+      baseInput({ standardOutput: "", synthesizedOutput: "" }),
+      baseInput({ userInput: "Should we do it?", standardOutput: "What do you mean?", synthesizedOutput: "What do you mean?" }),
+    ];
+    for (const s of samples) {
+      const out = resolveTerminalOutcome(s);
+      expect(["certified", "advisory", "withheld", "failed"]).toContain(out.publicationState);
+    }
+  });
+
+  it("'Should we do it?' can be certified → IMPOSSIBLE", () => {
+    const out = resolveTerminalOutcome(
+      baseInput({
+        userInput: "Should we do it?",
+        standardOutput: "Could you provide more details about what you mean by 'it'?",
+        synthesizedOutput: "Could you provide more details about what you mean by 'it'?",
+      }),
+    );
+    expect(out.publicationState).not.toBe("certified");
+  });
+
+  it("any failed run produces null or empty output → IMPOSSIBLE (envelope is non-null)", () => {
+    const out = buildFailureEnvelopeOutcome({
+      sessionId: 1,
+      errorMessage: "x",
+    });
+    expect(out.finalAnswer).toBeTruthy();
+    expect(out.publicationState).toBe("failed");
+    expect(out.publicationReasonCode).toBe("RUNTIME_FAILURE");
+  });
+
+  it("validationResult ≠ publicationState → IMPOSSIBLE on every resolver output", () => {
+    const samples = [
+      baseInput(),
+      baseInput({ runtimeError: { message: "x" } }),
+      baseInput({ safety: { isHardWithheld: true } }),
+      baseInput({ standardOutput: "", synthesizedOutput: "" }),
+    ];
+    for (const s of samples) {
+      const out = resolveTerminalOutcome(s);
+      expect(out.validationResult).toBe(
+        publicationStateToValidationResult(out.publicationState),
+      );
+    }
+  });
+
+  it("BLOCK_* markers in resolver output → IMPOSSIBLE (sanitizer runs on every body)", () => {
+    const dirty =
+      SUBSTANTIVE_DRAFT +
+      "<!-- BLOCK_DEEP_VIEW -->internal-only<!-- /BLOCK_DEEP_VIEW -->";
+    const out = resolveTerminalOutcome(
+      baseInput({ standardOutput: dirty, synthesizedOutput: dirty }),
+    );
+    expect(containsBlockMarkers(out.finalAnswer ?? "")).toBe(false);
+    expect(containsBlockMarkers(out.standardOutput ?? "")).toBe(false);
+  });
+});

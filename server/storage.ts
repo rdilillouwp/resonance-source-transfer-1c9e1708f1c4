@@ -327,6 +327,23 @@ export interface IStorage {
   updateSessionObjectiveScores(sessionId: number, scores: any): Promise<void>;
   updateSessionFinalizationStatus(sessionId: number, finalStatus: string, outputStatus: string, failureReason: string | null): Promise<void>;
   /**
+   * Task #1048 — V2 canonical publication-state writer. Exposed on
+   * IStorage so the V2 `persistTerminalOutcome` writer (the only caller
+   * permitted to write terminal truth when the TERMINAL_OUTCOME_V2 flag
+   * is on) can be wired against the interface, not the concrete class.
+   * The implementation lives in DatabaseStorage; the receipt is required
+   * by the AI-envelope mirror writer to prove no drift between column
+   * and mirror (Task #1031 contract).
+   */
+  updateSessionPublicationState(sessionId: number, fields: {
+    publicationState: string;
+    publicationReasonCode: string;
+    r6OutcomeReason: string | null;
+    synthValidationState: string;
+    advisoryReason?: string | null;
+    withholdReason?: string | null;
+  }): Promise<PublicationStateWriteReceipt>;
+  /**
    * Task #924 — persist the canonical TerminalAssessment on a session row.
    * Best-effort: callers must not block request flow on this; the /status
    * and /view endpoints fall back to on-the-fly derivation when the column

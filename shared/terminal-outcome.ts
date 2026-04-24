@@ -1,0 +1,305 @@
+// ═══════════════════════════════════════════════════════════════════════════
+// TERMINAL OUTCOME — Task #1048 (Terminal Truth Architecture Rewrite, V2)
+//
+// THE canonical 4-state terminal contract for a session. This is the only
+// type allowed to decide a session's terminal truth (publicationState,
+// validationResult, deliveryState, /view shape, adaptiveIntelligence
+// mirror, finalization status).
+//
+// NON-NEGOTIABLES (master spec Part 1, safe-migration spec §1)
+//   • Exactly ONE TerminalOutcome per session.
+//   • Public publication vocabulary is exactly four values:
+//       certified | advisory | withheld | failed
+//   • No other module may independently infer publicationState,
+//     publicationReasonCode, certificationTier, validationResult,
+//     deliveryState, publicOutcome, reportState.releaseStatus, or
+//     reportState.certificationStatus. Those are projections of this type.
+//   • Pure module — no I/O, no server-only deps. Safe to import from
+//     either client or server.
+//
+// This contract lives ALONGSIDE the legacy `TerminalState` (3-value) +
+// `PublicationState` (3-value) types in shared/terminal-state.ts and
+// shared/publication-contract.ts. The legacy types remain in source so
+// that flag=OFF behavior is byte-identical to today and so legacy DB
+// rows still load. Physical removal is deferred per safe-migration spec.
+// ═══════════════════════════════════════════════════════════════════════════
+
+// ─── Vocabulary enums (string-literal unions for narrow type checking) ────
+
+export const TERMINAL_OUTCOME_PUBLICATION_STATES = [
+  "certified",
+  "advisory",
+  "withheld",
+  "failed",
+] as const;
+export type TerminalOutcomePublicationState =
+  (typeof TERMINAL_OUTCOME_PUBLICATION_STATES)[number];
+
+export const TERMINAL_OUTCOME_STATUSES = [
+  "completed",
+  "completed_with_errors",
+  "withheld",
+  "failed",
+] as const;
+export type TerminalOutcomeStatus = (typeof TERMINAL_OUTCOME_STATUSES)[number];
+
+export const SOURCE_ANSWER_TYPES = [
+  "substantive_answer",
+  "clarification_request",
+  "safety_refusal",
+  "empty_or_invalid",
+  "runtime_error",
+] as const;
+export type SourceAnswerType = (typeof SOURCE_ANSWER_TYPES)[number];
+
+export const VALIDATION_RESULTS = [
+  "CERTIFIED",
+  "ADVISORY",
+  "WITHHELD",
+  "FAILED",
+] as const;
+export type ValidationResult = (typeof VALIDATION_RESULTS)[number];
+
+export const CONFIDENCE_POSTURES = [
+  "high_confidence",
+  "useful_but_conditional",
+  "not_enough_signal",
+  "not_released",
+  "runtime_failed",
+] as const;
+export type ConfidencePosture = (typeof CONFIDENCE_POSTURES)[number];
+
+export const TERMINAL_OUTCOME_DELIVERY_STATES = [
+  "delivered_certified",
+  "delivered_advisory",
+  "withheld",
+  "failed",
+] as const;
+export type TerminalOutcomeDeliveryState =
+  (typeof TERMINAL_OUTCOME_DELIVERY_STATES)[number];
+
+// ─── Reason-code vocabulary (narrow but extensible per state) ─────────────
+
+export const TERMINAL_OUTCOME_REASON_CODES = [
+  // certified
+  "CERTIFIED",
+  // advisory
+  "ADVISORY_VALIDATOR_DOWNGRADED",
+  "ADVISORY_CLARIFICATION_REQUEST",
+  "ADVISORY_PARTIAL_GROUNDING",
+  "ADVISORY_TRUST_DEGRADED",
+  // withheld
+  "WITHHELD_SAFETY_REFUSAL",
+  "WITHHELD_EMPTY_OR_INVALID",
+  "WITHHELD_CLARIFICATION_REQUEST",
+  "WITHHELD_VALIDATOR_BLOCKING",
+  "WITHHELD_CROSS_PHASE_CONTRADICTION",
+  "WITHHELD_MISSING_CORE_OUTPUT",
+  "WITHHELD_OTHER",
+  // failed
+  "RUNTIME_FAILURE",
+] as const;
+export type TerminalOutcomeReasonCode =
+  (typeof TERMINAL_OUTCOME_REASON_CODES)[number];
+
+// ─── The canonical TerminalOutcome shape ──────────────────────────────────
+
+export interface TerminalOutcome {
+  /** Schema discriminator — V2 outcomes carry this so /view and admin
+   *  payloads can detect a V2 session vs a legacy projection. */
+  schemaVersion: "v2";
+
+  sessionId: number;
+
+  status: TerminalOutcomeStatus;
+  publicationState: TerminalOutcomePublicationState;
+  publicationReasonCode: TerminalOutcomeReasonCode | string;
+
+  sourceAnswerType: SourceAnswerType;
+
+  /** The exact string the user sees. Already sanitized — must be free of
+   *  BLOCK_* markers and operator language. Null only for the failed
+   *  envelope when even the safe-fallback message could not be produced
+   *  (in practice the resolver always supplies one). */
+  finalAnswer: string | null;
+  /** Protected vanilla-AI baseline. Never overwritten by V2; kept for
+   *  parity in case the projector needs to fall back. */
+  standardOutput: string | null;
+  /** Sanitized protocol writer output, if any. */
+  protocolOutput: string | null;
+
+  userVisibleTitle: string;
+  userVisibleSummary: string;
+
+  confidencePosture: ConfidencePosture;
+  validationResult: ValidationResult;
+
+  /** Human-readable causes — never raw validator jargon at user-facing
+   *  surfaces. Empty for non-advisory outcomes. */
+  advisoryCauses: string[];
+  withheldCauses: string[];
+  /** Exact error class/message for failed runs. Null for non-failed. */
+  failureCause: string | null;
+
+  integrityScore: number | null;
+  routePhaseCount: number | null;
+  phasesCompleted: number | null;
+
+  proofHash: string | null;
+  /** Always set so support can correlate logs even on failed runs. */
+  debugTraceId: string;
+
+  completedAt: string;
+}
+
+// ─── Deterministic mappings (publicationState is the source of truth) ────
+// These mappings are the contract between persistence and projection. They
+// are pure, total, and exhaustive (TS will complain if a publication state
+// is added without updating each map).
+
+export function publicationStateToStatus(
+  p: TerminalOutcomePublicationState,
+): TerminalOutcomeStatus {
+  switch (p) {
+    case "certified":
+      return "completed";
+    case "advisory":
+      return "completed_with_errors";
+    case "withheld":
+      return "withheld";
+    case "failed":
+      return "failed";
+  }
+}
+
+export function publicationStateToValidationResult(
+  p: TerminalOutcomePublicationState,
+): ValidationResult {
+  switch (p) {
+    case "certified":
+      return "CERTIFIED";
+    case "advisory":
+      return "ADVISORY";
+    case "withheld":
+      return "WITHHELD";
+    case "failed":
+      return "FAILED";
+  }
+}
+
+export function publicationStateToDeliveryState(
+  p: TerminalOutcomePublicationState,
+): TerminalOutcomeDeliveryState {
+  switch (p) {
+    case "certified":
+      return "delivered_certified";
+    case "advisory":
+      return "delivered_advisory";
+    case "withheld":
+      return "withheld";
+    case "failed":
+      return "failed";
+  }
+}
+
+// ─── Locked user-facing copy (master spec Part 16) ───────────────────────
+// These strings are byte-locked. The result page renders them verbatim;
+// the cross-surface contract test asserts byte-identity.
+
+export interface TerminalOutcomeBanner {
+  title: string;
+  summary: string;
+}
+
+export const TERMINAL_OUTCOME_BANNERS: Record<
+  TerminalOutcomePublicationState,
+  TerminalOutcomeBanner
+> = {
+  certified: {
+    title: "Verified analysis",
+    summary: "This answer passed all release checks.",
+  },
+  advisory: {
+    title: "Released as guidance",
+    summary: "This answer is useful but conditional.",
+  },
+  withheld: {
+    title: "Not released",
+    summary: "A reliable answer could not be released.",
+  },
+  failed: {
+    title: "Run failed",
+    summary: "The run failed before a reliable answer could be produced.",
+  },
+};
+
+export function getTerminalOutcomeBanner(
+  p: TerminalOutcomePublicationState,
+): TerminalOutcomeBanner {
+  return TERMINAL_OUTCOME_BANNERS[p];
+}
+
+// ─── Public-safe failure envelope text (master spec Part 9) ──────────────
+// The exact string surfaced to the user when a runtime error short-circuits
+// before synthesis. Locked so the failure path never produces null/empty.
+
+export const FAILURE_ENVELOPE_FINAL_ANSWER =
+  "This run failed before a reliable answer could be produced. " +
+  "No certified or advisory conclusion was generated.";
+
+// ─── Withheld answer template (master spec Part 12) ──────────────────────
+
+export interface WithheldAnswerParts {
+  /** Specific reason the run was held back. */
+  why: string;
+  /** What would be needed to answer (missing inputs / validation / safety). */
+  whatWouldBeNeeded: string;
+  /** Optional limited safe statement. */
+  whatICanSaySafely?: string;
+}
+
+export function buildWithheldFinalAnswer(parts: WithheldAnswerParts): string {
+  const lines: string[] = [
+    "I can't release a reliable answer for this.",
+    `Why: ${parts.why}`,
+    `What would be needed: ${parts.whatWouldBeNeeded}`,
+  ];
+  if (parts.whatICanSaySafely && parts.whatICanSaySafely.trim().length > 0) {
+    lines.push(`What I can say safely: ${parts.whatICanSaySafely.trim()}`);
+  }
+  return lines.join("\n\n");
+}
+
+// ─── Type guards ─────────────────────────────────────────────────────────
+
+export function isTerminalOutcomePublicationState(
+  v: unknown,
+): v is TerminalOutcomePublicationState {
+  return (
+    typeof v === "string" &&
+    (TERMINAL_OUTCOME_PUBLICATION_STATES as readonly string[]).includes(v)
+  );
+}
+
+export function isTerminalOutcome(v: unknown): v is TerminalOutcome {
+  if (!v || typeof v !== "object") return false;
+  const r = v as Record<string, unknown>;
+  return (
+    r.schemaVersion === "v2" &&
+    typeof r.sessionId === "number" &&
+    isTerminalOutcomePublicationState(r.publicationState) &&
+    typeof r.publicationReasonCode === "string" &&
+    typeof r.debugTraceId === "string"
+  );
+}
+
+// ─── Module self-check (mappings are total and consistent) ───────────────
+// Runs at import time so a missing case fails fast in dev/test.
+for (const p of TERMINAL_OUTCOME_PUBLICATION_STATES) {
+  void publicationStateToStatus(p);
+  void publicationStateToValidationResult(p);
+  void publicationStateToDeliveryState(p);
+  if (!TERMINAL_OUTCOME_BANNERS[p]) {
+    throw new Error(`[terminal-outcome] missing banner for state '${p}'`);
+  }
+}
