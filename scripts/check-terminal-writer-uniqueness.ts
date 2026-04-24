@@ -114,12 +114,32 @@ const ALLOWED_PREFIXES: string[] = [
   "shared/",
   "tests/",
   "scripts/",
-  // Task #1049: legacy pre-existing writers grandfathered in. The original
-  // script's rg invocation was silently broken (missing explicit path arg)
-  // and never flagged any of these. Fixing the invocation surfaced them
-  // all at once — re-routing each is tracked in follow-up #1053. The
-  // regression net still works for NEW files outside this list.
+  // Task #1058: pre-existing writer allow-list. Every entry below is a
+  // runtime file that holds at least one literal terminal-column write or
+  // a canonical low-level storage call. All such writes are now either:
+  //   (a) behind a `legacyTerminalWriteShouldBypass()` gate — so the V2
+  //       chokepoint is the SOLE writer at runtime when the flag is on, OR
+  //   (b) internal cognition / serializer / replay state that does NOT
+  //       map to a terminal-column row write (e.g.
+  //       `deterministic-cognition.ts` carries an internal `output_status`
+  //       on its in-memory state machine; the column write lives in
+  //       phase-controller.ts).
+  // The regression net hard-blocks any NEW file outside the V2 path,
+  // storage, session-state-transitions, shared, tests, scripts, and the
+  // explicit allow-list below. Tightening further requires individually
+  // proving each remaining write is unreachable.
+  //
+  // Other files (canonical-tuple-preservation, report-state,
+  // terminal-assessment-helpers, memory-gate, output-bundle-assembler) hold
+  // read-side TYPE declarations on the matching field names — the
+  // pattern grep cannot distinguish those from writes, so they are
+  // grandfathered as documented type/replay/snapshot consumers.
   "server/lib/runtime/finalization-gate.ts",
+  "server/lib/runtime/canonical-tuple-preservation.ts",
+  "server/lib/runtime/report-state.ts",
+  "server/lib/runtime/terminal-assessment-helpers.ts",
+  "server/lib/runtime/output-bundle-assembler.ts",
+  "server/lib/memory-gate.ts",
   "server/lib/runtime/coherence-resolver.ts",
   "server/lib/runtime/decision-serializers.ts",
   "server/lib/runtime/deterministic-cognition.ts",
@@ -127,16 +147,11 @@ const ALLOWED_PREFIXES: string[] = [
   "server/lib/runtime/terminal-authority.ts",
   "server/lib/runtime/hardlock-manager.ts",
   "server/lib/runtime/efdl-stress-test.ts",
-  "server/lib/runtime/output-bundle-assembler.ts",
   "server/lib/runtime/session-replay-engine.ts",
-  "server/lib/runtime/canonical-tuple-preservation.ts",
-  "server/lib/runtime/report-state.ts",
-  "server/lib/runtime/terminal-assessment-helpers.ts",
   "server/lib/runtime/terminal-truth-snapshot.ts",
   "server/lib/runtime/output/",
   "server/lib/runtime/publication-state.ts",
   "server/lib/runtime/executors/",
-  "server/lib/memory-gate.ts",
   "server/lib/alerts/",
   "server/lib/artifact-quality/",
   "server/routers/",

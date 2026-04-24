@@ -8246,12 +8246,19 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
       // with /view, the badge, and the certificate.
       let deliveryState: string | null = null;
       if (isTerminalOutcomeV2Enabled()) {
+        // Task #1058: under V2 the publication-state column (mirrored into
+        // publicResponse.deliveryState by the chokepoint) is the SOLE
+        // truth source. The previous fallback to sessionAI.deliveryState
+        // when publicationState is null re-enabled the V1 grandfathered
+        // read path the V2 contract exists to remove. Under V2, a null
+        // publicationState means "not yet finalized" — surface null and
+        // let the client poll until the chokepoint stamps the column.
         const ps = (session.publicationState as string | null) ?? null;
         if (ps === "certified") deliveryState = "delivered";
         else if (ps === "advisory") deliveryState = "delivered_advisory";
         else if (ps === "withheld") deliveryState = "withheld";
         else if (ps === "failed") deliveryState = "failed_structural";
-        else deliveryState = (sessionAI.deliveryState as string) || null;
+        else deliveryState = null;
       } else {
         deliveryState = (sessionAI.deliveryState as string) || null;
       }

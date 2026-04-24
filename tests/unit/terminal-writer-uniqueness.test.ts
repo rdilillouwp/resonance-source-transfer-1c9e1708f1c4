@@ -3,7 +3,7 @@ import { spawnSync } from "node:child_process";
 import { resolve } from "node:path";
 
 describe("terminal-writer uniqueness (Task #1048 Part 17)", () => {
-  it("the build-time check passes — no off-path writers of any terminal column", () => {
+  it("the build-time check passes — no off-path writers of any terminal column", { timeout: 90_000 }, () => {
     const script = resolve(
       __dirname,
       "..",

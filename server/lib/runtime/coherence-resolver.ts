@@ -99,6 +99,47 @@ export function resolveCoherenceDecision(
   return finalize(decision, r6Outcome, input);
 }
 
+/**
+ * Task #1058 — exposed for callers (e.g. legacy backfill, telemetry) that
+ * still need the publication-state tuple alongside the contradiction signals.
+ * Under V2 the canonical writer is `resolveTerminalOutcome`; this helper is
+ * for read-only / migration paths only. Returns the raw decision shape from
+ * the publication-state engine — callers MUST NOT use it to write terminal
+ * truth on V2 sessions.
+ */
+export function resolveCoherenceWithEngineDecision(
+  input: CoherenceResolverInput,
+): { coherence: CoherenceDecision; engine: ReturnType<typeof decidePublicationState> } {
+  const r6Outcome = computeR6Outcome(input);
+  if (input.degraded === true) {
+    const engine = decidePublicationState({
+      ...input,
+      structuralFailure: input.structuralFailure || true,
+    });
+    return {
+      coherence: finalize(engine, r6Outcome, input, "degraded run cannot certify"),
+      engine,
+    };
+  }
+  if (input.malformedOutput === true) {
+    const engineRaw = decidePublicationState(input);
+    const engine = {
+      state: "withheld" as const,
+      reasonCode: "WITHHELD_MISSING_CORE_OUTPUT" as const,
+      advisoryEligible: false,
+      synthValidationState: "core_fields_missing" as const,
+      missingCertificateFields: engineRaw.missingCertificateFields,
+      rationale: "Output failed sanitization gate.",
+    };
+    return {
+      coherence: finalize(engine, r6Outcome, { ...input, structuralFailure: true }),
+      engine,
+    };
+  }
+  const engine = decidePublicationState(input);
+  return { coherence: finalize(engine, r6Outcome, input), engine };
+}
+
 function computeR6Outcome(input: CoherenceResolverInput): R6OutcomeReason {
   const blocking = (input.refereeBlockingRules ?? []).filter(
     (r): r is string => typeof r === "string" && r.length > 0,
@@ -187,19 +228,21 @@ function finalize(
   }
 
   const result: CoherenceDecision = {
-    publicationState: d.state,
-    publicationReasonCode: d.reasonCode,
     r6OutcomeReason: r6Outcome,
     advisoryReason,
     withholdReason,
-    synthValidationState: d.synthValidationState,
-    missingCertificateFields: d.missingCertificateFields,
     rationale: rationaleOverride ?? d.rationale,
     contractVersion: COHERENCE_CONTRACT_VERSION,
   };
 
-  // Hard invariant — fail loudly if the tuple is incoherent.
-  assertCoherenceInvariant(result);
+  // Hard invariant — fail loudly if the (state, advisoryReason, withholdReason)
+  // tuple is incoherent. Task #1058: state is no longer carried by the
+  // decision, so we pass it from the engine output explicitly.
+  assertCoherenceInvariant({
+    publicationState: d.state,
+    advisoryReason,
+    withholdReason,
+  });
   return result;
 }
 
@@ -208,14 +251,14 @@ function finalize(
 export function buildCoherenceTelemetry(
   d: CoherenceDecision,
 ): CoherenceTelemetryEvent[] {
+  // Task #1058: PUBLICATION_OUTCOME is no longer derivable from the coherence
+  // decision (state is no longer carried). Telemetry that needs the publication
+  // outcome must read it from the persisted column or the V2 chokepoint
+  // result instead. Coherence telemetry now emits R6 outcome only.
   return [
     {
       bucket: COHERENCE_TELEMETRY_BUCKETS.R6_OUTCOME,
       value: d.r6OutcomeReason,
-    },
-    {
-      bucket: COHERENCE_TELEMETRY_BUCKETS.PUBLICATION_OUTCOME,
-      value: d.publicationState,
     },
   ];
 }

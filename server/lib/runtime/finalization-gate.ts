@@ -229,11 +229,18 @@ export async function persistCanonicalTerminalState(
         publicationState: v2Pub,
       };
     } catch (e) {
+      // Task #1058: under V2 the chokepoint is the SOLE writer of terminal
+      // truth. The previous behavior of swallowing the failure and falling
+      // through to the legacy column-write branches re-enabled the V1
+      // grandfathered path the V2 contract exists to remove. Throw loudly
+      // so the failure is visible to the caller — the watchdog/rescue
+      // surfaces will retry under V2 with the appropriate envelope.
       console.error(
         `[V2-TERMINAL] Session ${sessionId}: persistTerminalOutcome failed during dispatch — ${(e as Error).message}`,
       );
-      // Fall through to legacy code only if V2 dispatch errors out.
-      // This preserves the rollback safety net during the rollout window.
+      throw new Error(
+        `[V2-TERMINAL] persistCanonicalTerminalState dispatch failed for session ${sessionId}: ${(e as Error).message}`,
+      );
     }
     } // end V2-eligible else-branch
   }

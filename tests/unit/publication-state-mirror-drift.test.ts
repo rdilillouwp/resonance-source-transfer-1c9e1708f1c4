@@ -21,7 +21,29 @@
 //      all gate the mirror on a successful column write.
 // ═══════════════════════════════════════════════════════════════════════════
 
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach, afterAll } from "vitest";
+
+// Task #1058: under TERMINAL_OUTCOME_V2 the column-before-mirror ordering
+// these tests pin is moot — V2 uses a single atomic transaction
+// (`storage.persistTerminalTruthAtomic`) and the legacy two-write path is
+// unreachable. These tests intentionally pin the V1 ROLLBACK path's
+// invariant, so we force V2 OFF for the duration of this file. The mock
+// storage below intentionally omits `persistTerminalTruthAtomic` to
+// document that the V2 dispatch must NEVER fire here; if a future change
+// accidentally enables V2 inside this file, the missing-method TypeError
+// will fail the test loudly instead of silently passing.
+const _ORIGINAL_V2_FLAG = process.env.TERMINAL_OUTCOME_V2;
+process.env.TERMINAL_OUTCOME_V2 = "false";
+afterEach(() => {
+  process.env.TERMINAL_OUTCOME_V2 = "false";
+});
+afterAll(() => {
+  if (_ORIGINAL_V2_FLAG === undefined) {
+    delete process.env.TERMINAL_OUTCOME_V2;
+  } else {
+    process.env.TERMINAL_OUTCOME_V2 = _ORIGINAL_V2_FLAG;
+  }
+});
 
 vi.mock("../../server/storage", () => {
   type Call = { fn: string; args: unknown[] };

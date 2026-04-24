@@ -1705,12 +1705,16 @@ function PlainAIOutput({ text, testId }: { text: string; testId: string }) {
   );
 }
 
-function CompactHeader({ data }: { data: PublicSessionViewData }) {
+function CompactHeader({ data, isV2Session = false }: { data: PublicSessionViewData; isV2Session?: boolean }) {
   // Task #674: compute canonical three-state run result label from phase trace + report fields.
   const { answerPathComplete, certificationPathComplete } = computePathBooleans(data.phaseTimeline ?? []);
   // Task #911 — terminalAssessment (when present) is the canonical authority
   // for the displayed tier; passed to both the derivation helper and the seal.
   const canonicalAssessment = data.terminalAssessment ?? null;
+  // Task #1058 — under V2 the legacy reportState column is no longer the
+  // truth source; suppress it here so deriveRunStateLabel + the seal cannot
+  // accidentally render stale legacy state.
+  const legacyReportState = isV2Session ? null : (data.reportState ?? null);
   const runStateLabel = deriveRunStateLabel({
     integrityScore: data.integrityScore ?? null,
     qualityGatePassed: data.trustSignals?.qualityGatePassed ?? null,
@@ -1718,7 +1722,7 @@ function CompactHeader({ data }: { data: PublicSessionViewData }) {
     answerPathComplete,
     certificationPathComplete,
     engineRunState: data.status as "completed" | "hardlocked",
-    reportState: data.reportState ?? null,
+    reportState: legacyReportState,
     terminalAssessment: canonicalAssessment,
   });
   const sealData = {
@@ -1731,7 +1735,7 @@ function CompactHeader({ data }: { data: PublicSessionViewData }) {
     } : undefined,
     outputStatus: data.outputStatus,
     failureReason: data.failureReason,
-    reportState: data.reportState,
+    reportState: legacyReportState,
     reportSummary: data.reportSummary,
     runState: runStateLabel,
     terminalAssessment: canonicalAssessment,
@@ -2609,6 +2613,14 @@ export default function SessionView() {
   // Task #775 — typed PublicResponse fetch (gated server-side by PUBLIC_RESPONSE_V2).
   const { data: publicResponseEnvelope } = usePublicResponse(isNaN(sessionId) ? null : sessionId);
 
+  // Task #1058 — when the V2 PublicResponse envelope is attached, treat THIS
+  // session as a V2 session: the typed envelope is the sole truth for terminal
+  // outcome, and every legacy column-derived read (reportState /
+  // certificationTier / finalPublicAnswerSource heuristics) MUST be skipped.
+  // Archived (pre-V2) sessions still need the legacy reads to render — that
+  // is what `!isV2Session` guards.
+  const isV2Session = Boolean(publicResponseEnvelope?.publicResponse);
+
   const { data: synthesisData } = useQuery<{ sections: Array<{ title: string; content: string }>; metadata: Record<string, any> }>({
     queryKey: ["/api/public/session", sessionId, "synthesized-report"],
     queryFn: async () => {
@@ -2806,23 +2818,31 @@ export default function SessionView() {
   // side terminal-outcome contract under flag ON.
   const v2PublicationState = (effectiveData as unknown as Record<string, unknown>).publicationState as
     | "certified" | "advisory" | "withheld" | "failed" | "unknown" | undefined;
+  // Task #1058 — when this is a V2 session, NEVER consult the legacy
+  // reportState / outputStatus / finalPublicAnswerSource heuristic. The V2
+  // PublicResponse envelope plus the v2PublicationState column ARE the truth.
+  // The legacy 3rd branch below only fires for archived (pre-V2) sessions.
   const isWithheld = v2PublicationState && v2PublicationState !== "unknown"
     ? v2PublicationState === "withheld" || v2PublicationState === "failed"
     : publicOutcomeKind
       ? (publicOutcomeKind as string) === "withheld_refused" || (publicOutcomeKind as string) === "withheld" || (publicOutcomeKind as string) === "failed_envelope" || (publicOutcomeKind as string) === "failed"
-      : (isHardWithheld
-        || effectiveData.outputStatus === "withheld"
-        || effectiveData.outputStatus === "failed_structural"
-        || effectiveData.reportState?.releaseStatus === "withheld"
-        || effectiveData.finalPublicAnswerSource === "withhold_message");
+      : isV2Session
+        ? false
+        : (isHardWithheld
+          || effectiveData.outputStatus === "withheld"
+          || effectiveData.outputStatus === "failed_structural"
+          || effectiveData.reportState?.releaseStatus === "withheld"
+          || effectiveData.finalPublicAnswerSource === "withhold_message");
   const isProvisional = v2PublicationState && v2PublicationState !== "unknown"
     ? v2PublicationState === "advisory"
     : publicOutcomeKind
       ? publicOutcomeKind === "delivered_advisory"
-      : (!isHardWithheld && (
-          effectiveData.reportState?.answerQuality === "provisional"
-          || effectiveData.reportState?.releaseStatus === "advisory_only"
-        ));
+      : isV2Session
+        ? false
+        : (!isHardWithheld && (
+            effectiveData.reportState?.answerQuality === "provisional"
+            || effectiveData.reportState?.releaseStatus === "advisory_only"
+          ));
 
   const hasCanonicalMarker = Boolean(effectiveData?.protocolOutput?.includes("<!-- BLOCK_CORE_READ -->"));
   const isCanonicalParseFailure = hasCanonicalMarker && !canonicalShell && !isWithheld;
@@ -3009,7 +3029,7 @@ export default function SessionView() {
           </div>
         </div>
 
-        <CompactHeader data={effectiveData} />
+        <CompactHeader data={effectiveData} isV2Session={isV2Session} />
 
         {/* Task #775 — PublicResponseCard. The query lands with `null` while
             the server-side PUBLIC_RESPONSE_V2 flag is OFF, in which case the

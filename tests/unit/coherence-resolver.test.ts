@@ -25,6 +25,17 @@ const FULL_FIELDS = {
 };
 
 describe("Task #933: coherence resolver — invariants", () => {
+  // Task #1058: CoherenceDecision no longer carries `publicationState`. The
+  // resolver now exposes ONLY the contradiction signals (advisoryReason,
+  // withholdReason, r6OutcomeReason). Every assertion below was previously
+  // written against the legacy `d.publicationState` field; per the new
+  // contract the same signal is encoded as:
+  //   certified  ⇔ advisoryReason === null && withholdReason === null
+  //   advisory   ⇔ advisoryReason !== null && withholdReason === null
+  //   withheld   ⇔ withholdReason !== null
+  // (mutual exclusivity is enforced by `assertCoherenceInvariant` inside
+  // the resolver, so each row is unambiguous).
+
   it("[1] certifies a clean run with all signals green", () => {
     const d = resolveCoherenceDecision({
       refereeBlockingRules: [],
@@ -34,7 +45,6 @@ describe("Task #933: coherence resolver — invariants", () => {
       synthesizedOutput: SUBSTANTIVE,
       certificateFields: FULL_FIELDS,
     });
-    expect(d.publicationState).toBe("certified");
     expect(d.advisoryReason).toBeNull();
     expect(d.withholdReason).toBeNull();
     expect(d.r6OutcomeReason).toBe("passed");
@@ -50,8 +60,8 @@ describe("Task #933: coherence resolver — invariants", () => {
       synthesizedOutput: SUBSTANTIVE,
       certificateFields: FULL_FIELDS,
     });
-    expect(d.publicationState).toBe("withheld");
     expect(d.withholdReason).toBe("other");
+    expect(d.advisoryReason).toBeNull();
   });
 
   it("[3] withholds on safety / decision-enforcement block", () => {
@@ -63,8 +73,8 @@ describe("Task #933: coherence resolver — invariants", () => {
       synthesizedOutput: SUBSTANTIVE,
       certificateFields: FULL_FIELDS,
     });
-    expect(d.publicationState).toBe("withheld");
     expect(d.withholdReason).toBe("safety");
+    expect(d.advisoryReason).toBeNull();
   });
 
   it("[4] withholds on cross-phase contradiction (non-R6 blocker)", () => {
@@ -76,8 +86,8 @@ describe("Task #933: coherence resolver — invariants", () => {
       synthesizedOutput: SUBSTANTIVE,
       certificateFields: FULL_FIELDS,
     });
-    expect(d.publicationState).toBe("withheld");
     expect(d.withholdReason).toBe("contradiction");
+    expect(d.advisoryReason).toBeNull();
   });
 
   it("[5] withholds on missing core output (no substantive synthesis)", () => {
@@ -89,8 +99,8 @@ describe("Task #933: coherence resolver — invariants", () => {
       synthesizedOutput: "",
       certificateFields: FULL_FIELDS,
     });
-    expect(d.publicationState).toBe("withheld");
     expect(d.withholdReason).toBe("missing_core_content");
+    expect(d.advisoryReason).toBeNull();
   });
 
   it("[6] withholds when output is malformed (sanitization gate)", () => {
@@ -103,8 +113,8 @@ describe("Task #933: coherence resolver — invariants", () => {
       certificateFields: FULL_FIELDS,
       malformedOutput: true,
     });
-    expect(d.publicationState).toBe("withheld");
     expect(d.withholdReason).toBe("malformed_output");
+    expect(d.advisoryReason).toBeNull();
   });
 
   it("[7] withholds on structural failure", () => {
@@ -116,8 +126,8 @@ describe("Task #933: coherence resolver — invariants", () => {
       synthesizedOutput: SUBSTANTIVE,
       certificateFields: FULL_FIELDS,
     });
-    expect(d.publicationState).toBe("withheld");
     expect(d.withholdReason).toBe("contradiction");
+    expect(d.advisoryReason).toBeNull();
   });
 
   it("[8] advisory iff R6 is the SOLE blocker AND core fields present", () => {
@@ -129,7 +139,6 @@ describe("Task #933: coherence resolver — invariants", () => {
       synthesizedOutput: SUBSTANTIVE,
       certificateFields: { ...FULL_FIELDS, confidence: undefined },
     });
-    expect(d.publicationState).toBe("advisory");
     expect(d.advisoryReason).toBe("structural_validation_only");
     expect(d.withholdReason).toBeNull();
     expect(d.r6OutcomeReason).toBe("missing_field");
@@ -144,8 +153,8 @@ describe("Task #933: coherence resolver — invariants", () => {
       synthesizedOutput: SUBSTANTIVE,
       certificateFields: { ...FULL_FIELDS, decision: "" },
     });
-    expect(d.publicationState).toBe("withheld");
     expect(d.withholdReason).toBe("missing_core_content");
+    expect(d.advisoryReason).toBeNull();
   });
 
   it("[10] hard-locked: degraded run cannot certify", () => {
@@ -158,7 +167,8 @@ describe("Task #933: coherence resolver — invariants", () => {
       certificateFields: FULL_FIELDS,
       degraded: true,
     });
-    expect(d.publicationState).not.toBe("certified");
+    // "not certified" ⇔ at least one of the contradiction signals is set.
+    expect(d.advisoryReason !== null || d.withholdReason !== null).toBe(true);
   });
 
   it("[11] safety block beats R6 (precedence)", () => {
@@ -216,7 +226,15 @@ describe("Task #933: coherence resolver — invariants", () => {
       synthesizedOutput: SUBSTANTIVE,
       certificateFields: FULL_FIELDS,
     });
-    expect(() => assertCoherenceInvariant(d)).not.toThrow();
+    // Task #1058: assertCoherenceInvariant now requires publicationState to be
+    // supplied explicitly because the decision object no longer carries it.
+    // For a clean run the (advisory,withhold) tuple is (null,null) which
+    // corresponds to publicationState='certified'.
+    expect(() => assertCoherenceInvariant({
+      publicationState: "certified",
+      advisoryReason: d.advisoryReason,
+      withholdReason: d.withholdReason,
+    })).not.toThrow();
     expect(d.advisoryReason).toBeNull();
     expect(d.withholdReason).toBeNull();
   });
@@ -247,7 +265,12 @@ describe("Task #933: coherence resolver — invariants", () => {
     ).toThrow(/advisory state cannot carry withholdReason/);
   });
 
-  it("[16] telemetry buckets emitted for every decision", () => {
+  it("[16] telemetry buckets emitted for every decision (Task #1058 — R6 only)", () => {
+    // Task #1058: CoherenceDecision no longer carries publicationState, so
+    // the publication_outcome bucket is no longer derivable from the
+    // resolver result. Telemetry that needs publication outcome must read
+    // the persisted column or the V2 chokepoint result instead. The R6
+    // outcome bucket remains the resolver's contribution.
     const d = resolveCoherenceDecision({
       refereeBlockingRules: [],
       adesBlocked: false,
@@ -258,8 +281,8 @@ describe("Task #933: coherence resolver — invariants", () => {
     });
     const events = buildCoherenceTelemetry(d);
     const buckets = events.map((e) => e.bucket).sort();
-    expect(buckets).toEqual(["R6_outcome", "publication_outcome"]);
-    expect(events.find((e) => e.bucket === "publication_outcome")?.value).toBe("certified");
+    expect(buckets).toEqual(["R6_outcome"]);
+    expect(events.find((e) => e.bucket === "R6_outcome")?.value).toBe("passed");
   });
 
   it("[17] withheld user-facing copy contains no operator words", () => {

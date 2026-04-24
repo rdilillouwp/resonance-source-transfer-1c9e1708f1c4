@@ -91,30 +91,32 @@ export const COHERENCE_TELEMETRY_BUCKETS = {
 import type {
   PublicationState,
   PublicationReasonCode,
-  SynthValidationState,
-  CertificateRequiredFieldKey,
 } from "./publication-contract";
 
 /**
- * The single canonical record produced by the coherence resolver. Every field
- * is non-optional and exhaustive — no caller should ever need a parallel
- * lookup to interpret the outcome.
+ * Task #1058 — V2 single-truth refactor.
+ *
+ * The coherence resolver no longer carries terminal truth. Under V2 the
+ * canonical `resolveTerminalOutcome` chokepoint owns the publication-state
+ * tuple (publicationState, publicationReasonCode, synthValidationState,
+ * missingCertificateFields). This decision now exposes ONLY contradiction
+ * signals — the inputs callers need to either (a) feed into the chokepoint
+ * for telemetry, or (b) emit operator-facing rationale strings.
+ *
+ * Callers that need the publication-state tuple MUST call
+ * `decidePublicationState` (the underlying pure engine) directly, OR — under
+ * V2 — read the persisted columns the chokepoint stamps. There is no third
+ * truth source.
  */
 export interface CoherenceDecision {
-  /** Canonical publication state. Exactly one of three values. */
-  publicationState: PublicationState;
-  /** Stable machine-readable reason code (legacy compat surface). */
-  publicationReasonCode: PublicationReasonCode;
   /** Result of early R6 validation (before publication decision). */
   r6OutcomeReason: R6OutcomeReason;
-  /** Set iff publicationState === "advisory"; otherwise null. */
+  /** Set iff the underlying publication-state engine resolved to "advisory";
+   *  otherwise null. Operator-facing only — does NOT carry truth. */
   advisoryReason: AdvisoryReason | null;
-  /** Set iff publicationState === "withheld"; otherwise null. */
+  /** Set iff the underlying publication-state engine resolved to "withheld";
+   *  otherwise null. Operator-facing only — does NOT carry truth. */
   withholdReason: WithholdReason | null;
-  /** Synthesizer-side validation state. */
-  synthValidationState: SynthValidationState;
-  /** Required certificate fields that were missing or malformed. */
-  missingCertificateFields: CertificateRequiredFieldKey[];
   /** Operator-facing rationale (NOT user-facing — use PUBLICATION_TRUST_COPY). */
   rationale: string;
   /** Contract version stamp for backfill / drift detection. */
@@ -125,7 +127,8 @@ export interface CoherenceDecision {
  * Hard invariant enforced at every write site. Throws when the (state,
  * advisoryReason, withholdReason) tuple is logically incoherent. This is the
  * compile-friendly runtime guard that closes the "degraded + certified"
- * class of bugs Task #933 exists to eliminate.
+ * class of bugs Task #933 exists to eliminate. Caller supplies the state
+ * separately (Task #1058: the decision no longer carries it).
  */
 export function assertCoherenceInvariant(d: {
   publicationState: PublicationState;

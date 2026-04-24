@@ -25,7 +25,7 @@ import { storage } from "../server/storage";
 import { db } from "../server/db";
 import { sessions } from "../shared/schema";
 import { and, gte, sql } from "drizzle-orm";
-import { resolveCoherenceDecision } from "../server/lib/runtime/coherence-resolver";
+import { resolveCoherenceWithEngineDecision } from "../server/lib/runtime/coherence-resolver";
 import { COHERENCE_CONTRACT_VERSION } from "../shared/coherence-contract";
 
 interface BackfillStats {
@@ -78,25 +78,31 @@ async function backfillSession(
       return "skipped";
     }
 
-    const decision = resolveCoherenceDecision({
+    // Task #1058: CoherenceDecision no longer carries publicationState /
+    // publicationReasonCode / synthValidationState / missingCertificateFields.
+    // Use the resolveCoherenceWithEngineDecision helper which returns BOTH
+    // the contradiction signals (advisoryReason / withholdReason / r6Outcome)
+    // and the underlying engine result (publication state tuple). This is a
+    // legacy V1 backfill path — under V2 the chokepoint is the writer.
+    const { coherence: decision, engine } = resolveCoherenceWithEngineDecision({
       refereeBlockingRules,
       adesBlocked,
       structuralFailure,
       infrastructureFailed,
       synthesizedOutput,
       certificateFields:
-        certificateFields as Parameters<typeof resolveCoherenceDecision>[0]["certificateFields"],
+        certificateFields as Parameters<typeof resolveCoherenceWithEngineDecision>[0]["certificateFields"],
       degraded,
     });
 
     // No-op if the persisted record already matches the recomputed decision.
     const same =
-      session.publicationState === decision.publicationState &&
-      session.publicationReasonCode === decision.publicationReasonCode &&
+      session.publicationState === engine.state &&
+      session.publicationReasonCode === engine.reasonCode &&
       (session as { advisoryReason?: string | null }).advisoryReason === decision.advisoryReason &&
       (session as { withholdReason?: string | null }).withholdReason === decision.withholdReason &&
       session.r6OutcomeReason === decision.r6OutcomeReason &&
-      session.synthValidationState === decision.synthValidationState;
+      session.synthValidationState === engine.synthValidationState;
 
     if (same) {
       // Still stamp the contract version so the next run short-circuits.
@@ -112,18 +118,18 @@ async function backfillSession(
     if (apply) {
       // Persist via the dedicated columns updater + the AI envelope mirror.
       await storage.updateSessionPublicationState(sessionId, {
-        publicationState: decision.publicationState,
-        publicationReasonCode: decision.publicationReasonCode,
+        publicationState: engine.state,
+        publicationReasonCode: engine.reasonCode,
         r6OutcomeReason: decision.r6OutcomeReason,
-        synthValidationState: decision.synthValidationState,
+        synthValidationState: engine.synthValidationState,
         advisoryReason: decision.advisoryReason,
         withholdReason: decision.withholdReason,
       });
       await storage.updateSessionAdaptiveIntelligence(sessionId, {
-        publicationState: decision.publicationState,
-        publicationReasonCode: decision.publicationReasonCode,
+        publicationState: engine.state,
+        publicationReasonCode: engine.reasonCode,
         r6OutcomeReason: decision.r6OutcomeReason,
-        synthValidationState: decision.synthValidationState,
+        synthValidationState: engine.synthValidationState,
         advisoryReason: decision.advisoryReason,
         withholdReason: decision.withholdReason,
         coherenceContractVersion: COHERENCE_CONTRACT_VERSION,

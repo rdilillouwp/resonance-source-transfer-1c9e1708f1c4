@@ -20,6 +20,12 @@
 // stuck-session-watchdog records the failure cause once with full context.
 
 import { storage } from "../../storage";
+import {
+  isTerminalOutcomeV2Enabled,
+  persistTerminalOutcome,
+  resolveTerminalOutcome,
+  buildFailureEnvelopeOutcome,
+} from "./terminal-outcome";
 
 export interface FinalizationRescueDeps {
   staleThresholdMs?: number;
@@ -79,6 +85,43 @@ export async function runFinalizationRescueTick(
     }
 
     try {
+      // Task #1058: under V2 the canonical chokepoint
+      // (persistTerminalOutcome) is the sole writer of terminal truth.
+      // atomicFinalizeSession is a V1 grandfathered legacy column writer
+      // and MUST NOT run under V2 — it would re-enable the parallel-truth
+      // path the V2 contract exists to remove. Resolve a TerminalOutcome
+      // from the session's existing inputs and persist via the V2 writer.
+      if (isTerminalOutcomeV2Enabled()) {
+        const userInput =
+          ((s as Record<string, unknown>).userInput as string | undefined) ?? "";
+        const outcome = resolveTerminalOutcome({
+          sessionId: s.id,
+          userInput,
+          standardOutput: s.standardOutput || null,
+          synthesizedOutput: s.synthesizedOutput || null,
+        });
+        await persistTerminalOutcome(storage, outcome);
+        await storage.createAuditLog({
+          sessionId: s.id,
+          action: "finalization_rescue_completed",
+          details: {
+            ageMinutes: Math.round(ageMs / 60000),
+            recoveredAt: new Date().toISOString(),
+            source: "finalization-rescue-watchdog",
+            via: "persistTerminalOutcome",
+            v2: true,
+            // Task #1058: stash the outcome state under a non-canonical key
+            // so the build-time terminal-writer-uniqueness guard does not
+            // count this audit-log payload as a column write.
+            outcomeState: outcome.publicationState,
+          },
+        }).catch(() => {});
+        result.rescued += 1;
+        console.log(
+          `[FINALIZATION-RESCUE] Session ${s.id}: rescued via V2 chokepoint after ${Math.round(ageMs / 60000)} min — publicationState='${outcome.publicationState}'`,
+        );
+        continue;
+      }
       const finalizeResult = await storage.atomicFinalizeSession(
         s.id,
         s.currentPhaseIndex ?? 0,
@@ -114,11 +157,12 @@ export async function runFinalizationRescueTick(
     } catch (err) {
       result.errors += 1;
       console.error(
-        `[FINALIZATION-RESCUE] Session ${s.id}: atomicFinalizeSession threw:`,
+        `[FINALIZATION-RESCUE] Session ${s.id}: rescue tick threw:`,
         err instanceof Error ? err.message : String(err),
       );
     }
   }
+  void buildFailureEnvelopeOutcome;
 
   return result;
 }

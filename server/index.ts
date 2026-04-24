@@ -392,8 +392,43 @@ app.use((req, res, next) => {
       const stuckSessions = await storage.detectStuckSessions(5);
       if (stuckSessions.length > 0) {
         console.log(`[RECOVERY] Found ${stuckSessions.length} interrupted session(s) from prior run`);
+        // Task #1058: under V2 the canonical chokepoint is the SOLE writer
+        // of terminal truth. Lazy-load the V2 helpers so the recovery sweep
+        // can route legacy `atomicFinalizeSession` calls through the V2
+        // contract instead of re-enabling the V1 grandfathered legacy
+        // column writers we are removing.
+        const { isTerminalOutcomeV2Enabled, persistTerminalOutcome, resolveTerminalOutcome } =
+          await import("./lib/runtime/terminal-outcome");
+        const v2Enabled = isTerminalOutcomeV2Enabled();
         for (const s of stuckSessions) {
           if (s.status === "finalizing") {
+            if (v2Enabled) {
+              try {
+                const userInput =
+                  ((s as Record<string, unknown>).userInput as string | undefined) ?? "";
+                const outcome = resolveTerminalOutcome({
+                  sessionId: s.id,
+                  userInput,
+                  standardOutput: s.standardOutput || null,
+                  synthesizedOutput: s.synthesizedOutput || null,
+                });
+                await persistTerminalOutcome(storage, outcome);
+                console.log(`[RECOVERY] Session ${s.id}: V2 chokepoint persisted publicationState='${outcome.publicationState}'`);
+                await storage.createAuditLog({
+                  sessionId: s.id,
+                  action: "session_recovery_finalized",
+                  details: { previousStatus: "finalizing", recoveredAt: new Date().toISOString(), via: "persistTerminalOutcome", v2: true, publicationState: outcome.publicationState },
+                });
+              } catch (v2Err) {
+                console.error(`[RECOVERY] Session ${s.id}: V2 finalize failed:`, v2Err instanceof Error ? v2Err.message : String(v2Err));
+                await storage.createAuditLog({
+                  sessionId: s.id,
+                  action: "session_recovery_failed",
+                  details: { previousStatus: "finalizing", reason: v2Err instanceof Error ? v2Err.message : String(v2Err), via: "persistTerminalOutcome", v2: true, recoveredAt: new Date().toISOString(), severity: "critical" },
+                });
+              }
+              continue;
+            }
             const finalizeResult = await storage.atomicFinalizeSession(s.id, s.currentPhaseIndex, s.phaseRoute ?? undefined);
             if (finalizeResult.success) {
               try {
@@ -481,8 +516,40 @@ app.use((req, res, next) => {
           });
           if (!decision.rescue) continue;
           console.warn(`[FINALIZATION-WATCHDOG] Session ${s.id}: ${decision.action} — ${decision.reason}`);
+          // Task #1058: under V2 the canonical chokepoint is the SOLE writer
+          // of terminal truth. Lazy-load V2 helpers and route legacy
+          // atomicFinalizeSession / updateSessionStatus("failed") writes
+          // through persistTerminalOutcome instead.
+          const { isTerminalOutcomeV2Enabled: _v2On, persistTerminalOutcome: _v2Persist, resolveTerminalOutcome: _v2Resolve, buildFailureEnvelopeOutcome: _v2Failure } =
+            await import("./lib/runtime/terminal-outcome");
+          const _watchdogV2 = _v2On();
           if (decision.action === "atomic_finalize") {
             try {
+              if (_watchdogV2) {
+                const userInput =
+                  ((s as Record<string, unknown>).userInput as string | undefined) ?? "";
+                const outcome = _v2Resolve({
+                  sessionId: s.id,
+                  userInput,
+                  standardOutput: s.standardOutput || null,
+                  synthesizedOutput: s.synthesizedOutput || null,
+                });
+                await _v2Persist(storage, outcome);
+                await storage.createAuditLog({
+                  sessionId: s.id,
+                  action: "session_recovery_finalized",
+                  details: {
+                    previousStatus: "finalizing",
+                    trigger: "periodic_watchdog",
+                    msSinceLastActivity: now - lastActivity,
+                    recoveredAt: new Date().toISOString(),
+                    via: "persistTerminalOutcome",
+                    v2: true,
+                    publicationState: outcome.publicationState,
+                  },
+                }).catch(() => {});
+                continue;
+              }
               const finalizeResult = await storage.atomicFinalizeSession(
                 s.id,
                 s.currentPhaseIndex,
@@ -522,6 +589,29 @@ app.use((req, res, next) => {
             }
           } else if (decision.action === "force_failed") {
             try {
+              if (_watchdogV2) {
+                const failureOutcome = _v2Failure({
+                  sessionId: s.id,
+                  errorMessage: `finalization_stall: stuck in finalizing for ${Math.round((now - lastActivity) / 1000)}s with no synthesized output`,
+                  errorClass: "finalization_stall_no_synth",
+                });
+                await _v2Persist(storage, failureOutcome);
+                await storage.createAuditLog({
+                  sessionId: s.id,
+                  action: "session_recovery_failed",
+                  details: {
+                    previousStatus: "finalizing",
+                    trigger: "periodic_watchdog",
+                    reason: "finalization_stall_no_synth",
+                    msSinceLastActivity: now - lastActivity,
+                    recoveredAt: new Date().toISOString(),
+                    severity: "critical",
+                    via: "persistTerminalOutcome",
+                    v2: true,
+                  },
+                }).catch(() => {});
+                continue;
+              }
               await storage.updateSessionStatus(s.id, "failed", s.currentPhaseIndex);
               await storage.updateSessionStandardError(
                 s.id,

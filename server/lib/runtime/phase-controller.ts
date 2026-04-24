@@ -2864,7 +2864,16 @@ Return ONLY the question text, nothing else.`,
         // credit refunds and "Execution Interrupted" UI. A deliberate ADES enforcement withhold
         // is not a failure — it is an intentional gate. Credits must not be refunded on a
         // deliberate withhold, and the UI must show the withheld panel, not an error state.
-        await storage.updateSessionFinalizationStatus(sessionId, "knowledge_gap", "withheld", hardFailReason);
+        // Task #1058: under V2 the canonical chokepoint
+        // (persistCanonicalTerminalState dispatching to persistTerminalOutcome)
+        // owns the (status, finalStatus, outputStatus) tuple write. Calling
+        // updateSessionFinalizationStatus directly here would re-enable the
+        // V1 grandfathered legacy writer the V2 contract exists to remove.
+        // The downstream finalization-gate path (invoked after the ADES
+        // build-withhold artifact is bound) will call the V2 chokepoint.
+        if (!legacyTerminalWriteShouldBypass()) {
+          await storage.updateSessionFinalizationStatus(sessionId, "knowledge_gap", "withheld", hardFailReason);
+        }
 
         // ADES repeat-trigger admin alert: emit if this user has 3+ withheld sessions
         // in the last 60 minutes. Belt-and-suspenders: any failure here must not block
@@ -3889,12 +3898,20 @@ Return ONLY the question text, nothing else.`,
       return null;
     })();
     if (decision.state !== "certified" || outputStatus !== "delivered") {
-      await storage.updateSessionFinalizationStatus(
-        sessionId,
-        finalStatus,
-        outputStatus,
-        tupleNote,
-      );
+      // Task #1058: under V2 the canonical chokepoint (persistTerminalOutcome)
+      // owns the (finalStatus, outputStatus) tuple write. Calling
+      // updateSessionFinalizationStatus directly here would re-enable the V1
+      // grandfathered legacy writer the V2 contract exists to remove. The
+      // downstream finalization-gate path (Task #1049) routes through the V2
+      // chokepoint when TERMINAL_OUTCOME_V2 is on.
+      if (!legacyTerminalWriteShouldBypass()) {
+        await storage.updateSessionFinalizationStatus(
+          sessionId,
+          finalStatus,
+          outputStatus,
+          tupleNote,
+        );
+      }
     }
   }
 
@@ -8083,12 +8100,20 @@ async function advanceSessionInner(
     await storage.updateSessionStatus(sessionId, newStatus, nextPhaseIndex);
 
     if (isHardlocked) {
-      await storage.updateSessionFinalizationStatus(
-        sessionId,
-        "hardlocked",
-        "hardlocked",
-        result.hardlockReason || "Session hardlocked due to integrity violation"
-      );
+      // Task #1058: under V2 the canonical chokepoint (persistTerminalOutcome)
+      // owns the (finalStatus, outputStatus) terminal-tuple write. The
+      // downstream finalization-gate path resolves and persists the hardlock
+      // terminal outcome through the V2 chokepoint when TERMINAL_OUTCOME_V2
+      // is on. Calling updateSessionFinalizationStatus directly here would
+      // re-enable the V1 grandfathered legacy column writer.
+      if (!legacyTerminalWriteShouldBypass()) {
+        await storage.updateSessionFinalizationStatus(
+          sessionId,
+          "hardlocked",
+          "hardlocked",
+          result.hardlockReason || "Session hardlocked due to integrity violation"
+        );
+      }
     }
   }
 
