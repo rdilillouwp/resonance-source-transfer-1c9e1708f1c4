@@ -2,7 +2,7 @@
   "schema_version": "1.1.0",
   "fixtures_version": "v1",
   "git_sha": "ee957c111336960a334c38692a3f05ed821ccf40",
-  "captured_at_iso": "2026-04-24T14:28:32.659Z",
+  "captured_at_iso": "2026-04-24T16:11:51.447Z",
   "per_tier": {
     "light": {
       "total_duration_ms_p50": 0,
