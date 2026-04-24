@@ -4783,6 +4783,22 @@ export class DatabaseStorage implements IStorage {
             details: violation,
           });
         } catch { /* non-fatal */ }
+        // Task #1033 — page on-call. Lazy-required to avoid a circular
+        // import (alerts → email-service → storage). Fire-and-forget.
+        try {
+          const { dispatchMirrorDriftAlert } = require("./lib/alerts/mirror-drift-alert");
+          const { sendOpsAlert } = require("./lib/email-service");
+          void dispatchMirrorDriftAlert(
+            {
+              sessionId,
+              kind: "publication_state_mirror_drift_blocked",
+              columnPublicationState: columnPub,
+              mirrorPublicationState: incoming.publicationState,
+              extra: { mode: violation.mode },
+            },
+            { storage: this, sendOpsAlert },
+          );
+        } catch { /* non-fatal */ }
         throw new Error(
           `[storage:updateSessionAdaptiveIntelligence] publication-state mirror rejected for session ${sessionId}: ` +
             `column='${columnPub ?? "<null>"}' incoming='${incoming.publicationState}'`,

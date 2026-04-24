@@ -16481,6 +16481,21 @@ Be specific about content differences, not process details. Do not mention inter
             },
           });
         } catch { /* non-fatal */ }
+        // Task #1033 — page on-call. Fire-and-forget; alert helper is
+        // dedup'd per (session, kind) so a chatty viewer cannot flood ops.
+        try {
+          const { dispatchMirrorDriftAlert } = require("./lib/alerts/mirror-drift-alert");
+          const { sendOpsAlert } = require("./lib/email-service");
+          void dispatchMirrorDriftAlert(
+            {
+              sessionId,
+              kind: "publication_state_view_drift_observed",
+              columnPublicationState: session.publicationState,
+              mirrorPublicationState: envelopePub,
+            },
+            { storage, sendOpsAlert },
+          );
+        } catch { /* non-fatal */ }
       }
       if (explicitPublicationState === "withheld") {
         // Task #933: public body carries ONLY plain-language user copy from
