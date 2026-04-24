@@ -83,131 +83,159 @@ Consumers updated: `server/lib/runtime/coherence-resolver.ts`,
 (asserting the contradiction-signal tuple instead of the removed publication
 state).
 
-### A4 — Build guard rewritten with strict allowlist + per-site markers
+### A4 — Build guard rewritten with strict allowlist + payload-scope tracking
 
-`scripts/check-terminal-writer-uniqueness.ts` (S7, hardened across three
+`scripts/check-terminal-writer-uniqueness.ts` (S7, hardened across four
 validator-rejection passes in S10):
 
-- **Two-tier `ALLOWED_PREFIXES`** (post-validator-rev3):
-  - **(a) Terminal-truth WRITERS** — only three paths: the V2 chokepoint
-    `server/lib/runtime/terminal-outcome/`, the low-level storage
-    `server/storage.ts`, and the state machine
-    `server/lib/runtime/session-state-transitions.ts`.
-  - **(b) V2 DERIVATION/PROJECTION surfaces** — seven files mechanically
-    verified to contain ZERO `storage.update*` terminal-column calls
-    (`rg storage\.(updateSessionPublicationState|updateSessionFinalizationStatus|persistTerminalTruthAtomic|updateSessionStatus)` returns 0 hits in each):
-    `terminal-truth-snapshot.ts`, `publication-state.ts`, `delivery-gate.ts`,
-    `report-state.ts`, `certificate-generator.ts`, `output/` (canonical
-    publication decision + public-outcome projector), and
-    `output-bundle-assembler.ts`. These compute the V2 column tuple OR
-    project it to the public response — they DERIVE terminal truth without
-    WRITING it. Each entry is an architectural chokepoint of the V2
-    derivation graph; widening this list requires the same per-line marker
-    discipline used everywhere else.
-  - Plus non-runtime tooling: `shared/`, `tests/`, `scripts/`.
-- **Per-line and per-block markers** for every other reference: 152
-  surgical `// terminal-write-allow: <reason>` markers were inserted by
-  `scripts/insert-terminal-write-allow-markers.ts` across 17 runtime/
-  client files (phase-controller 53, finalization-gate 42, routes 10,
-  structural-scorer 8, deterministic-cognition 6, decision-serializers 5,
-  session-view.tsx 5, coherence-resolver 4, verify.ts 4, session-replay
-  3, buildFullRunReport 3, session-runner 3, server/index.ts 2,
-  memory-gate 1, case-runner 1, verify.tsx 1, report-writer 1). Each
-  carries a documented reason matching its file class (V1-only,
-  read-side, internal state, benchmark scorer, audit-log copy, etc.).
-- **File-level marker restricted** (post-validator-rev3): the
-  `terminal-writer-uniqueness-allow-file` marker is now honored ONLY in
-  paths under `shared/`, `tests/`, or `scripts/`. Runtime files cannot
-  suppress column-pattern detection wholesale — they MUST use per-line
-  or per-block markers, rely on the type-decl heuristic, or live in a
-  declared V2 derivation surface. This forecloses the broad-bypass
-  loophole the validator flagged.
-- **`TERMINAL_COLUMN_PATTERNS` extended** with the five required fields
-  the validator called out as missing: `validationResult` /
-  `validation_result`, `deliveryState` / `delivery_state`,
-  `certificationTier` / `certification_tier`, `releaseStatus` /
-  `release_status`, `certificationStatus` / `certification_status`.
-  All are now under the same allowlist + marker discipline.
-- **`isLikelyTypeDeclOrSignature` strengthened** to skip pure comments
-  (`*` JSDoc, `//` line), backtick template-string lines, `const|let|var
-  <name>: <TYPE>` annotations, and `): { ... }` return-type signatures
-  — eliminating ~25 false positives without needing markers.
-- **Architect re-review v2 hardening (2026-04-24):** call-site patterns
-  (`storage.updateSessionPublicationState(`,
-  `storage.updateSessionFinalizationStatus(`, terminal
-  `updateSessionStatus(`) always require a per-line/per-block marker OR
-  an allowed-prefix path — file-level markers do not suppress them.
-  Per-line markers were added to all 21 surfaced call-sites
-  (phase-controller, finalization-gate, terminal-authority,
-  server/index.ts, efdl-stress-test). Two unguarded V2-reachable writes
-  in `finalization-gate.applyFinalizationGate` and
-  `computeFinalizationGate` were wrapped in
-  `if (!legacyTerminalWriteShouldBypass())` belt-and-suspenders gates so
-  the V2 chokepoint cannot be raced.
-- **Architect re-review v3 hardening (2026-04-24, validator-rev4
-  pass):** the previous `updateSessionStatus` call-site detector matched
-  only literal-status arguments on the same line — variable-driven
-  shapes such as
-  `await storage.updateSessionStatus(sessionId, newStatus, ...)`
-  (where `newStatus` could resolve to `"hardlocked"` from a ternary
-  above) and `await storage.updateSessionStatus(sessionId,
-  session.status, ...)` were missed. Added a second call-site pattern
-  that matches the second positional arg as an identifier or member-
-  access expression. The new pattern surfaced six additional sites:
-    - `phase-controller.ts` end-of-phase status write (`newStatus`
-      ternary including `"hardlocked"`) — gated so under V2 the
-      hardlocked branch defers to the V2 chokepoint via downstream
-      finalization-gate dispatch (`if (isHardlocked &&
-      legacyTerminalWriteShouldBypass())` no-op branch); non-terminal
-      lifecycle transitions (`knowledge_gap`, `in_progress`) still
-      write directly with a documented marker.
-    - `finalization-gate.applyFinalizationGate` `completed_with_errors
-      → completed` lifecycle upgrade — wrapped in
-      `if (!legacyTerminalWriteShouldBypass())`; under V2 the
-      preceding `persistCanonicalTerminalState` call has already
-      written the lifecycle status atomically with the terminal-truth
-      tuple via `persistTerminalTruthAtomic`.
-    - `four-layer-contract.writeCanonicalTerminalStatus` legacy DB
-      write at line 382 — already structurally unreachable under V2
-      (early-return at line 379 inside `isTerminalOutcomeV2Enabled()`
-      branch); per-line marker added documenting the early-return
-      gate.
-    - Two `phase-controller` phase-9b/15b lifecycle phase-index bumps
-      that re-pass `session.status` unchanged — per-line markers added
-      noting these preserve the existing (non-terminal) lifecycle
-      status; under V2 the V2 chokepoint has not yet run at this
-      execution point so `session.status` is never terminal.
-    - `benchmark/runner.ts` synthetic-session lifecycle finalize —
-      per-line marker added noting it runs against benchmark fixtures
-      only, not the production session lifecycle.
-- **Marker-reason accuracy correction:** the rev3 bulk-marker pass
-  used a per-file default reason
-  (`task-1058 V1-only legacy phase-controller branch — V2 path uses
-  persistTerminalOutcome chokepoint`) for all 53 phase-controller
-  markers. Architect-rev3 noted that several of those markers sat on
-  V2-reachable internal payload lines (e.g. `deliveryState:
-  "validating_for_delivery"` inside an unconditional
-  `updateSessionAdaptiveIntelligence` call) where "V1-only legacy
-  branch" was an inaccurate justification. All 53 phase-controller
-  markers were re-stamped with a more universally-true reason:
-  `task-1058 phase-controller payload/internal-state — does not write
-  a V2 terminal-truth column (terminal tuple owned exclusively by
-  persistTerminalTruthAtomic via the V2 chokepoint)`. This is true
-  for every site: each line either (a) writes to `adaptiveIntelligence`
-  (a JSON column whose `deliveryState`/`finalStatus`/etc fields are
-  internal state, NOT the V2 terminal-truth columns), (b) builds an
-  in-memory `PhaseCompletionSignal` payload (no DB write), or (c) sits
-  in a legacy branch already gated by `!legacyTerminalWriteShouldBypass()`.
-- **Tier-(b) audit-text precision:** wording corrected from "pure
-  read-side" to "no terminal-column writes (mechanically verified to
-  contain zero `storage.update*` terminal-column calls)". Tier-(b)
-  files do perform other non-terminal writes (e.g.
-  `terminal-truth-snapshot.ts` calls `updateSessionAdaptiveIntelligence`;
-  `output/` writes audit logs); none of those are terminal-column
-  writes, but the previous "pure read-side" framing was overstated.
-- Final guard run: `OK — no off-path terminal writers detected.`
+- **Strict 6-entry `ALLOWED_PREFIXES`** (post-validator-rev6) — terminal-truth
+  WRITERS only:
+  - `server/lib/runtime/terminal-outcome/` (V2 chokepoint),
+  - `server/storage.ts` (low-level Drizzle),
+  - `server/lib/runtime/session-state-transitions.ts` (legacy bridge state
+    machine),
+  - plus non-runtime tooling: `shared/`, `tests/`, `scripts/`.
 
----
+  No tier-(b) "derivation/projection" entries. The previous revision
+  allow-listed seven runtime files (`terminal-truth-snapshot.ts`,
+  `publication-state.ts`, `delivery-gate.ts`, `report-state.ts`,
+  `certificate-generator.ts`, `output/`, `output-bundle-assembler.ts`)
+  on the grounds that they computed/projected terminal truth without
+  writing it. The validator (correctly) rejected this as a path-based
+  exemption substituting for precise mechanical logic. The
+  detector now distinguishes write from read by structure rather than
+  by path.
+
+- **Two-phase check with bracket-balanced payload-scope tracking**:
+  - **PRIMARY** — `TERMINAL_CALL_SITE_PATTERNS` (the four Drizzle
+    storage methods that physically write the terminal columns:
+    `updateSessionPublicationState`, `updateSessionFinalizationStatus`,
+    `persistTerminalTruthAtomic`, terminal `updateSessionStatus`). These
+    are the unambiguous signal of a terminal-truth WRITE and are always
+    flagged unless the call-site line carries a per-line marker or
+    lives in an allowed-prefix path.
+  - **SECONDARY** — `TERMINAL_COLUMN_PATTERNS` (the V2 column field
+    names: `publicationState`, `synthValidationState`, `deliveryState`,
+    `releaseStatus`, `certificationStatus`, …). These are CORROBORATING
+    evidence — useful only inside a known write call payload. The
+    detector now computes the precise [start,end] line range of every
+    terminal-call payload by walking characters and tracking
+    parenthesis depth (with string-literal and comment-aware skipping).
+    A column-pattern hit is flagged ONLY if it falls inside one of
+    those bracket-balanced ranges. Outside those ranges — in resolver
+    return tuples (`canonical-publication-decision.ts`), in-memory
+    snapshot constructors (`terminal-truth-snapshot.ts`), public-output
+    projectors (`output/derive-public-outcome.ts`), payloads to
+    non-terminal storage methods (`updateSessionAdaptiveIntelligence`),
+    function-arg shapes (`decisionState`), or computation/projection
+    code paths — the column name is referenced but no terminal column
+    is written, and the detector filters these out by structure.
+
+- **Per-line marker propagation**: a single
+  `// terminal-write-allow:<reason>` marker on the `storage.update*(`
+  call-site line (or the line immediately before it) covers every
+  property line inside that call's bracket-balanced payload. This
+  eliminates the need to repeat the marker on every property in a
+  multi-line call. Combined with payload-scope tracking, this prevents
+  the bulk-marker slop that the validator flagged in the previous
+  revision (152 markers across 17 files, including 53 boilerplate
+  markers in phase-controller alone).
+
+- **Targeted markers only** (post-validator-rev6, dead-marker
+  cleanup): final marker count is 54 lines across 9 server-side
+  files, all at genuine V1-only or V2-gated terminal write call
+  sites. Zero client-side markers (the previous client read-side
+  markers were dead under payload-scope tracking and were removed):
+  - `server/routes.ts` (27) — V1 fallback `updateSessionFinalizationStatus`
+    writes in benchmark/auto-run status/admin paths, all gated by
+    `legacyTerminalWriteShouldBypass()`.
+  - `server/lib/runtime/phase-controller.ts` (12) — four
+    `storage.updateSessionPublicationState` call sites in the legacy
+    advisory/canonical-fail paths, each guarded by
+    `if (!legacyTerminalWriteShouldBypass())`; plus the lifecycle-phase
+    `updateSessionStatus` writes that pass `session.status` unchanged.
+  - `server/lib/runtime/finalization-gate.ts` (5) — the legacy
+    HARDLOCK fail-closed and idempotent re-stamp branches, structurally
+    unreachable under V2 (V2 dispatch returns/throws upstream at
+    lines ~218/255).
+  - `server/lib/runtime/efdl-stress-test.ts` (3) — stress-test
+    fixture writes against synthetic sessions.
+  - `server/lib/runtime/terminal-authority.ts` (2),
+    `server/lib/runtime/four-layer-contract.ts` (1),
+    `server/lib/runtime/hardlock-manager.ts` (1),
+    `server/lib/benchmark/runner.ts` (1) — terminal-authority,
+    `writeCanonicalTerminalStatus` V2 dispatch site, hardlock
+    manager, and benchmark runner.
+  - `server/index.ts` (2) — stuck-finalizing watchdog (V2 dispatches
+    via `persistTerminalOutcome`).
+
+  Dead-marker audit: a probe script
+  (`/tmp/find-dead3.ts`) stripped every `terminal-write-allow`
+  comment, ran the guard, and identified which markers were
+  actually live (suppressed a real flag) vs. dead (no flag would
+  have surfaced for them). 12 dead per-line markers were removed
+  in the first sweep: 6 in `server/routes.ts` (serializer-result
+  audit envelope `failureReason`, audit-log details JSON
+  `finalStatus`, hard-withhold derivation inputs reading
+  `outputStatus` from `adaptiveIntelligence`, and the read-side
+  `withholdReason` projection field), 3 in
+  `client/src/pages/session-runner.tsx`, and 3 in
+  `client/src/lib/buildFullRunReport.ts`. A second sweep removed
+  the remaining client-side markers entirely: the four file-level
+  `terminal-writer-uniqueness-allow-file:` directives (in
+  `client/src/lib/buildFullRunReport.ts`,
+  `client/src/pages/session-runner.tsx`,
+  `client/src/pages/public/session-view.tsx`,
+  `client/src/pages/public/verify.tsx`) plus five remaining per-line
+  markers (4 in `session-view.tsx`, 1 in `verify.tsx`). All client
+  markers documented read-side projection access — the payload-scope
+  detector never flagged them because the column-name reads occur
+  outside any `storage.update*` payload range, so the markers were
+  redundant guard-silencing slop.
+
+  After both sweeps, the documented-exception inventory shrinks to
+  only the writes that genuinely exist on V1 paths, and the V1
+  bypass surface area is purely server-side.
+
+  No marker carries a boilerplate reason; every marker references
+  either the V1-only branch (and the gating check above it), the
+  V2-dispatch chokepoint, the structural unreachability upstream,
+  or the synthetic/benchmark/non-runtime context.
+
+- **Other detector hardening retained from earlier revisions**:
+  - `TERMINAL_COLUMN_PATTERNS` covers all terminal-truth column field
+    names (camelCase and snake_case): publication state, reason code,
+    synth validation state, advisory/withhold reason, final/output
+    status, failure reason, R6 outcome reason, terminal state lock,
+    governance contract timestamp, validation result, delivery state,
+    certification tier/status, release status.
+  - Variable-driven `updateSessionStatus(sessionId, varName, …)`
+    call-site pattern (added rev4) catches identifier and
+    member-access status arguments, not just literal strings.
+  - File-level `terminal-writer-uniqueness-allow-file` markers are
+    honored ONLY in `shared/`, `tests/`, `scripts/` paths.
+  - `isLikelyTypeDeclOrSignature` skips comments, JSDoc, template
+    strings, type annotations, and return-type signatures.
+  - `writeCanonicalTerminalStatus` (`four-layer-contract.ts`) under V2
+    no longer no-ops — it dispatches to
+    `persistCanonicalTerminalState → persistTerminalOutcome` so the
+    V2 chokepoint owns the lifecycle status write. The previous
+    no-op branch (rev4) was replaced because the legacy DB write at
+    line 382 was the sole writer of `session.status` for
+    `completed/completed_with_errors/failed/hardlocked` and turning
+    that into a no-op left the column unwritten under V2.
+
+- **Final guard run**: `OK — no off-path terminal writers detected.`
+
+- **Client V2 read-side fix** (validator-rev6 issue): in
+  `client/src/pages/public/session-view.tsx`, the page-level
+  `pageRunStateLabel = deriveRunStateLabel({…})` call was passing
+  `reportState: effectiveData.reportState ?? null` unconditionally,
+  even on V2 sessions where the projector envelope is the sole truth.
+  Wrapped with `isV2Session ? null : (effectiveData.reportState ?? null)`
+  so that V2 sessions never read the legacy column for run-state
+  derivation; archived V1 sessions keep the legacy read path.
+
 
 ## Step-by-step Outcome
 

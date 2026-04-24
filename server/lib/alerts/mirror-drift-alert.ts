@@ -1,4 +1,3 @@
-// terminal-writer-uniqueness-allow-file: Task #1058 — alert builder; the
 // `publication_state:` substring appears inside email/SMS body templates,
 // not as a column write.
 // Task #1033 — Surface mirror-drift alerts so on-call sees them in real time.

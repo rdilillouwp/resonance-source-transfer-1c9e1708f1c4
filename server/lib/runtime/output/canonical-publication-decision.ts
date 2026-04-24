@@ -1,4 +1,3 @@
-// terminal-writer-uniqueness-allow-file: Task #1058 — canonical-publication
 // -decision is a PURE decider that returns the canonical (finalStatus,
 // outputStatus, advisoryReason, withholdReason) tuple from inputs. It does
 // NOT call storage; the V2 chokepoint consumes its return value.

@@ -1,8 +1,3 @@
-// terminal-writer-uniqueness-allow-file: Task #1058 — public session-view is a
-// React component that READS terminal-truth fields for rendering. Under V2 the
-// legacy CertificationSeal / CompactHeader return null when isV2Session is
-// true; the V2 publicResponse renderer owns the verdict UI. No writes occur
-// here (the client cannot reach storage).
 import { useState, useMemo, useEffect, type ComponentPropsWithoutRef, useRef } from "react";
 import ReactMarkdown from "react-markdown";
 import { useParams } from "wouter";
@@ -1727,7 +1722,6 @@ function CompactHeader({ data, isV2Session = false }: { data: PublicSessionViewD
   const runStateLabel = deriveRunStateLabel({
     integrityScore: data.integrityScore ?? null,
     qualityGatePassed: data.trustSignals?.qualityGatePassed ?? null,
-    // terminal-write-allow: task-1058 client-side read of column field — projector-fed under V2
     outputStatus: data.outputStatus ?? null,
     answerPathComplete,
     certificationPathComplete,
@@ -1743,9 +1737,7 @@ function CompactHeader({ data, isV2Session = false }: { data: PublicSessionViewD
       valuePerRunScore: data.trustSignals.valuePerRunScore,
       contradictionFlags: data.trustSignals.contradictionFlags,
     } : undefined,
-    // terminal-write-allow: task-1058 client-side read of column field — projector-fed under V2
     outputStatus: data.outputStatus,
-    // terminal-write-allow: task-1058 client-side read of column field — projector-fed under V2
     failureReason: data.failureReason,
     reportState: legacyReportState,
     reportSummary: data.reportSummary,
@@ -2593,7 +2585,6 @@ export default function SessionView() {
           setWithheldEnvelope({
             badge: err.badge ?? "Held back",
             message: err.message ?? "",
-            // terminal-write-allow: task-1058 client-side read of column field — projector-fed under V2
             withholdReason: err.withholdReason ?? null,
             reasonLine: err.reasonLine ?? "",
           });
@@ -2866,15 +2857,19 @@ export default function SessionView() {
   // Task #674: canonical three-state run result label for use across all result surfaces.
   const { answerPathComplete: svAnswerPath, certificationPathComplete: svCertPath } =
     computePathBooleans(effectiveData.phaseTimeline ?? []);
+  // Task #1058 — under V2 the projector envelope is the sole truth for
+  // run-state derivation. Suppress the legacy column reads (reportState
+  // in particular) so deriveRunStateLabel cannot fall back to a stale
+  // V1 column when the V2 envelope is present. Archived V1 sessions
+  // continue to read these legacy fields.
   const pageRunStateLabel = deriveRunStateLabel({
     integrityScore: effectiveData.integrityScore ?? null,
     qualityGatePassed: effectiveData.trustSignals?.qualityGatePassed ?? null,
-    // terminal-write-allow: task-1058 client-side read of column field — projector-fed under V2
     outputStatus: effectiveData.outputStatus ?? null,
     answerPathComplete: svAnswerPath,
     certificationPathComplete: svCertPath,
     engineRunState: effectiveData.status as "completed" | "hardlocked",
-    reportState: effectiveData.reportState ?? null,
+    reportState: isV2Session ? null : (effectiveData.reportState ?? null),
     // Task #911 — canonical assessment is sole authority when present.
     terminalAssessment: effectiveData.terminalAssessment ?? null,
   });

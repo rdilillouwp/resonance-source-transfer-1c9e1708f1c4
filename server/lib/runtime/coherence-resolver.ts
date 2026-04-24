@@ -1,4 +1,3 @@
-// terminal-writer-uniqueness-allow-file: Task #1058 — coherence-resolver
 // returns contradiction-signal fields only (r6OutcomeReason, advisoryReason,
 // withholdReason, rationale, plus internal cognition state). It does NOT
 // persist terminal columns; the column-name appearances are TS field
@@ -90,7 +89,6 @@ export function resolveCoherenceDecision(
       state: "withheld" as const,
       reasonCode: "WITHHELD_MISSING_CORE_OUTPUT" as const,
       advisoryEligible: false,
-      // terminal-write-allow: task-1058 internal coherence decision payload — does not write terminal columns
       synthValidationState: "core_fields_missing" as const,
       missingCertificateFields:
         decidePublicationState(input).missingCertificateFields,
@@ -133,7 +131,6 @@ export function resolveCoherenceWithEngineDecision(
       state: "withheld" as const,
       reasonCode: "WITHHELD_MISSING_CORE_OUTPUT" as const,
       advisoryEligible: false,
-      // terminal-write-allow: task-1058 internal coherence decision payload — does not write terminal columns
       synthValidationState: "core_fields_missing" as const,
       missingCertificateFields: engineRaw.missingCertificateFields,
       rationale: "Output failed sanitization gate.",
@@ -235,7 +232,6 @@ function finalize(
   }
 
   const result: CoherenceDecision = {
-    // terminal-write-allow: task-1058 internal coherence decision payload — does not write terminal columns
     r6OutcomeReason: r6Outcome,
     advisoryReason,
     withholdReason,
@@ -247,7 +243,6 @@ function finalize(
   // tuple is incoherent. Task #1058: state is no longer carried by the
   // decision, so we pass it from the engine output explicitly.
   assertCoherenceInvariant({
-    // terminal-write-allow: task-1058 internal coherence decision payload — does not write terminal columns
     publicationState: d.state,
     advisoryReason,
     withholdReason,

@@ -1,6 +1,3 @@
-// terminal-writer-uniqueness-allow-file: Task #1058 — session-runner is a
-// React component that READS session.failureReason as a display prop; it
-// never writes terminal columns (the client cannot reach storage).
 import { useState, useEffect, useCallback, useRef, useMemo } from "react";
 import { useParams, Link } from "wouter";
 import { useSession, usePhaseExecutions } from "@/hooks/use-sessions";
@@ -1087,7 +1084,6 @@ export default function SessionRunner() {
                 const computedRunStateLabel = deriveRunStateLabel({
                   integrityScore: derivedIntegrity,
                   qualityGatePassed: null,
-                  // terminal-write-allow: task-1058 client-side read of column field — projector-fed under V2
                   outputStatus: (session.outputStatus as string | null) ?? null,
                   answerPathComplete,
                   certificationPathComplete,
@@ -1101,9 +1097,7 @@ export default function SessionRunner() {
                       integrityScore: derivedIntegrity,
                       createdAt: typeof session.createdAt === "string" ? session.createdAt : new Date(session.createdAt).toISOString(),
                       sessionId: session.id,
-                      // terminal-write-allow: task-1058 client-side read of column field — projector-fed under V2
                       outputStatus: (session.outputStatus as "partial" | "delivered" | "missing" | "withheld" | null | undefined) || undefined,
-                      // terminal-write-allow: task-1058 client-side read of column field — projector-fed under V2
                       failureReason: session.failureReason || undefined,
                       runState: computedRunStateLabel,
                       // Task #753: surface trust degradation in the seal.

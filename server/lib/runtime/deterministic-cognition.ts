@@ -1,4 +1,3 @@
-// terminal-writer-uniqueness-allow-file: Task #1058 — deterministic-cognition
 // carries an internal `failure_reason` on its in-memory state machine; the
 // matching column write lives in phase-controller.ts (V2-gated) and the V2
 // envelope. This file does NOT persist terminal columns.
@@ -775,7 +774,6 @@ export async function runDeterministicCognitionPipeline(
     await logSessionEvent(sessionId, "deterministic_cognition_step", {
       step: 8, name: "uncertainty_and_trust",
       confidence: state.uncertainty_map.confidence_level,
-      // terminal-write-allow: task-1058 cognition state object — internal state propagation, no DB write
       output_status: state.output_status,
       trust_level: state.trust_state.trust_level,
       fragility_score: state.trust_state.fragility_score,
@@ -816,14 +814,12 @@ export async function runDeterministicCognitionPipeline(
 
     await logSessionEvent(sessionId, "deterministic_cognition_complete", {
       session_valid: state.session_valid,
-      // terminal-write-allow: task-1058 cognition state object — internal state propagation, no DB write
       output_status: state.output_status,
       selected_hypothesis: state.selection_state.selected_hypothesis_id,
       forced_multi_outcome: state.selection_state.forced_multi_outcome,
       confidence: state.uncertainty_map.confidence_level,
       step_count: state.execution_step_log.length,
       revision_used: state.revision_used,
-      // terminal-write-allow: task-1058 cognition state object — internal state propagation, no DB write
       failure_reason: state.failure_reason,
     });
 
@@ -874,7 +870,6 @@ function createEmptyState(): DeterministicCognitionState {
     trust_state: {
       trust_level: "untrusted", fragility_score: 10, degradation_reasons: ["uninitialized"],
     },
-    // terminal-write-allow: task-1058 cognition state object — internal state propagation, no DB write
     output_status: "degraded",
     execution_step_log: [],
     session_valid: false,
@@ -893,11 +888,9 @@ async function persistCognitionState(sessionId: number, state: DeterministicCogn
         uncertainty_map: state.uncertainty_map,
         selection_state: state.selection_state,
         trust_state: state.trust_state,
-        // terminal-write-allow: task-1058 cognition state object — internal state propagation, no DB write
         output_status: state.output_status,
         execution_step_log: state.execution_step_log,
         session_valid: state.session_valid,
-        // terminal-write-allow: task-1058 cognition state object — internal state propagation, no DB write
         failure_reason: state.failure_reason,
         revision_used: state.revision_used,
         anti_rationalization_locked: state.anti_rationalization_locked,

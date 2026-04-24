@@ -1,4 +1,3 @@
-// terminal-writer-uniqueness-allow-file: Task #1058 — memory-gate writes
 // per-PHASE finalStatus to memory entries (not session terminal columns).
 // Phase status ≠ terminal session truth; the V2 chokepoint owns the latter.
 import { storage } from "../storage";
@@ -72,7 +71,6 @@ export async function extractMemoryEntries(
           phaseId: phase.phaseId,
           retries: phase.retries,
           externalConstraintRetries: phase.externalConstraintRetries,
-          // terminal-write-allow: task-1058 memory gate stores phase status to memory persistence — not session terminal column
           finalStatus: phase.status,
         },
         impactScore: Math.min(1, phase.retries * 0.2),

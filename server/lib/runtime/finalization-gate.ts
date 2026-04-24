@@ -1,4 +1,3 @@
-// terminal-writer-uniqueness-allow-file: Task #1058 — finalization-gate is the
 // V2 dispatch chokepoint (calls persistTerminalOutcome) and houses the V1
 // fail-closed / lock-honoring branches. Under V2 the V1 column writes are
 // unreachable (the V2 dispatch either returns early on _preLocked or throws
@@ -73,18 +72,14 @@ export function defaultColumnFieldsFor(publicationState: string): {
   switch (publicationState) {
     case "certified":
       return {
-        // terminal-write-allow: task-1058 V1-only legacy finalization branch — V2 path uses persistTerminalOutcome chokepoint
         publicationReasonCode: "CERTIFIED",
-        // terminal-write-allow: task-1058 V1-only legacy finalization branch — V2 path uses persistTerminalOutcome chokepoint
         synthValidationState: "passed",
         withholdReason: null,
         advisoryReason: null,
       };
     case "advisory":
       return {
-        // terminal-write-allow: task-1058 V1-only legacy finalization branch — V2 path uses persistTerminalOutcome chokepoint
         publicationReasonCode: "ADVISORY_R6_FIELD_PROJECTION_GAP",
-        // terminal-write-allow: task-1058 V1-only legacy finalization branch — V2 path uses persistTerminalOutcome chokepoint
         synthValidationState: "field_projection_gap",
         withholdReason: null,
         advisoryReason: null,
@@ -92,11 +87,8 @@ export function defaultColumnFieldsFor(publicationState: string): {
     case "withheld":
     default:
       return {
-        // terminal-write-allow: task-1058 V1-only legacy finalization branch — V2 path uses persistTerminalOutcome chokepoint
         publicationReasonCode: "WITHHELD_OTHER",
-        // terminal-write-allow: task-1058 V1-only legacy finalization branch — V2 path uses persistTerminalOutcome chokepoint
         synthValidationState: "not_evaluated",
-        // terminal-write-allow: task-1058 V1-only legacy finalization branch — V2 path uses persistTerminalOutcome chokepoint
         withholdReason: "other",
         advisoryReason: null,
       };
@@ -216,12 +208,9 @@ export async function persistCanonicalTerminalState(
       // outcome.validationResult is a vocabulary handoff, not a bypass.
       const aligned = {
         ...outcome,
-        // terminal-write-allow: task-1058 V1-only legacy finalization branch — V2 path uses persistTerminalOutcome chokepoint
         publicationState: v2Pub,
         status: publicationStateToStatus(v2Pub),
-        // terminal-write-allow: task-1058 V1-only legacy finalization branch — V2 path uses persistTerminalOutcome chokepoint
         publicationReasonCode: legacyDefaults.publicationReasonCode,
-        // terminal-write-allow: task-1058 V1-only legacy finalization branch — V2 path uses persistTerminalOutcome chokepoint
         validationResult: legacyDefaults.synthValidationState as ReturnType<typeof v2ValidationFor>,
       };
       void v2ValidationFor; // retained for symmetry; legacy synthValidationState wins
@@ -256,7 +245,6 @@ export async function persistCanonicalTerminalState(
       } catch { /* non-fatal */ }
       return {
         terminalState: v2Internal,
-        // terminal-write-allow: task-1058 V1-only legacy finalization branch — V2 path uses persistTerminalOutcome chokepoint
         publicationState: v2Pub,
       };
     } catch (e) {
@@ -305,7 +293,6 @@ export async function persistCanonicalTerminalState(
             status,
             finalStatus,
             outputStatus,
-            // terminal-write-allow: task-1058 V1-only legacy finalization branch — V2 path uses persistTerminalOutcome chokepoint
             publicationState: existingPublic,
           },
           { strict: true },
@@ -366,7 +353,6 @@ export async function persistCanonicalTerminalState(
           status,
           finalStatus,
           outputStatus,
-          // terminal-write-allow: task-1058 V1-only legacy finalization branch — V2 path uses persistTerminalOutcome chokepoint
           publicationState: derivedPublic,
         },
         { strict: true },
@@ -417,10 +403,8 @@ export async function persistCanonicalTerminalState(
         publicationState: hardlockTranslation.publicationState,
         publicationReasonCode: "WITHHELD_OTHER",
         r6OutcomeReason: null,
-        // terminal-write-allow: task-1058 V1-only legacy finalization branch — V2 path uses persistTerminalOutcome chokepoint
         synthValidationState: "not_evaluated",
         advisoryReason: null,
-        // terminal-write-allow: task-1058 V1-only legacy finalization branch — V2 path uses persistTerminalOutcome chokepoint
         withholdReason: "other",
       });
     } catch (colErr) {
@@ -478,16 +462,11 @@ export async function persistCanonicalTerminalState(
     }
     await storage.updateSessionAdaptiveIntelligence(sessionId, {
       terminalState: "HARDLOCK",
-      // terminal-write-allow: task-1058 V1-only legacy finalization branch — V2 path uses persistTerminalOutcome chokepoint
       publicationState: hardlockReceipt.publicationState,
-      // terminal-write-allow: task-1058 V1-only legacy finalization branch — V2 path uses persistTerminalOutcome chokepoint
       publicationReasonCode: hardlockReceipt.publicationReasonCode,
-      // terminal-write-allow: task-1058 V1-only legacy finalization branch — V2 path uses persistTerminalOutcome chokepoint
       synthValidationState: hardlockReceipt.synthValidationState,
-      // terminal-write-allow: task-1058 V1-only legacy finalization branch — V2 path uses persistTerminalOutcome chokepoint
       terminalStateLocked: true,
       hardlockJustification,
-      // terminal-write-allow: task-1058 V1-only legacy finalization branch — V2 path uses persistTerminalOutcome chokepoint
       governanceContractStampedAt: new Date().toISOString(),
       governanceContractViolation: {
         attemptedTerminalState: derivedTerminal,
@@ -525,14 +504,13 @@ export async function persistCanonicalTerminalState(
       const preserveExisting =
         existingColumnPub === derivedPublic && !!existingColumnCode;
       // V2 dispatch returns/throws upstream (lines ~218/255); this idempotent re-stamp success branch is unreachable under V2.
-      // terminal-write-allow: V1-only idempotent canonical re-stamp.
+      // terminal-write-allow: V1-only idempotent canonical re-stamp; V2 dispatch returns at line ~218 before reaching this branch.
       receipt = await storage.updateSessionPublicationState(sessionId, {
         publicationState: derivedPublic,
         publicationReasonCode: preserveExisting
           ? (existingColumnCode as string)
           : defaults.publicationReasonCode,
         r6OutcomeReason: null,
-        // terminal-write-allow: task-1058 V1-only legacy finalization branch — V2 path uses persistTerminalOutcome chokepoint
         synthValidationState: preserveExisting && existingColumnSynth
           ? (existingColumnSynth as string)
           : defaults.synthValidationState,
@@ -540,11 +518,9 @@ export async function persistCanonicalTerminalState(
         // publication state, preserve the richer advisory/withhold
         // reason metadata that an earlier branch already persisted
         // rather than regressing it to the generic default.
-        // terminal-write-allow: task-1058 V1-only legacy finalization branch — V2 path uses persistTerminalOutcome chokepoint
         advisoryReason: preserveExisting && existingAdvisoryReason
           ? existingAdvisoryReason
           : defaults.advisoryReason,
-        // terminal-write-allow: task-1058 V1-only legacy finalization branch — V2 path uses persistTerminalOutcome chokepoint
         withholdReason: preserveExisting && existingWithholdReason
           ? existingWithholdReason
           : defaults.withholdReason,
@@ -608,17 +584,12 @@ export async function persistCanonicalTerminalState(
     terminalState: derivedTerminal,
     ...(receipt
       ? {
-          // terminal-write-allow: task-1058 V1-only legacy finalization branch — V2 path uses persistTerminalOutcome chokepoint
           publicationState: receipt.publicationState,
-          // terminal-write-allow: task-1058 V1-only legacy finalization branch — V2 path uses persistTerminalOutcome chokepoint
           publicationReasonCode: receipt.publicationReasonCode,
-          // terminal-write-allow: task-1058 V1-only legacy finalization branch — V2 path uses persistTerminalOutcome chokepoint
           synthValidationState: receipt.synthValidationState,
         }
       : {}),
-    // terminal-write-allow: task-1058 V1-only legacy finalization branch — V2 path uses persistTerminalOutcome chokepoint
     terminalStateLocked: true,
-    // terminal-write-allow: task-1058 V1-only legacy finalization branch — V2 path uses persistTerminalOutcome chokepoint
     governanceContractStampedAt: new Date().toISOString(),
     ...extra,
   });
@@ -933,11 +904,8 @@ export async function computeFinalizationGate(sessionId: number): Promise<Finali
 
   if (!session) {
     return {
-      // terminal-write-allow: task-1058 V1-only legacy finalization branch — V2 path uses persistTerminalOutcome chokepoint
       finalStatus: "failed",
-      // terminal-write-allow: task-1058 V1-only legacy finalization branch — V2 path uses persistTerminalOutcome chokepoint
       outputStatus: "failed",
-      // terminal-write-allow: task-1058 V1-only legacy finalization branch — V2 path uses persistTerminalOutcome chokepoint
       failureReason: "Session not found",
       details: emptyDetails,
     };
@@ -961,9 +929,7 @@ export async function computeFinalizationGate(sessionId: number): Promise<Finali
       console.warn(`[GOVERNANCE-CONTRACT] Session ${sessionId}: hardlock-justification stamp failed — ${(e as Error).message}`);
     }
     return {
-      // terminal-write-allow: task-1058 V1-only legacy finalization branch — V2 path uses persistTerminalOutcome chokepoint
       finalStatus: "hardlocked",
-      // terminal-write-allow: task-1058 V1-only legacy finalization branch — V2 path uses persistTerminalOutcome chokepoint
       outputStatus: "hardlocked",
       failureReason,
       details: emptyDetails,
@@ -1189,11 +1155,8 @@ export async function computeFinalizationGate(sessionId: number): Promise<Finali
       // delivered withhold artifact and would (correctly) be rejected by the
       // strict validator, converging the run to HARDLOCK.
       const withheldResult: FinalizationResult = {
-        // terminal-write-allow: task-1058 V1-only legacy finalization branch — V2 path uses persistTerminalOutcome chokepoint
         finalStatus: "degraded",
-        // terminal-write-allow: task-1058 V1-only legacy finalization branch — V2 path uses persistTerminalOutcome chokepoint
         outputStatus: "withheld",
-        // terminal-write-allow: task-1058 V1-only legacy finalization branch — V2 path uses persistTerminalOutcome chokepoint
         failureReason: deliveryGateFailReason,
         details: {
           completedPhases,
@@ -1724,11 +1687,8 @@ export async function applyFinalizationGate(sessionId: number): Promise<Finaliza
     sessionId,
     action: "finalization_gate_applied",
     details: {
-      // terminal-write-allow: task-1058 V1-only legacy finalization branch — V2 path uses persistTerminalOutcome chokepoint
       finalStatus: result.finalStatus,
-      // terminal-write-allow: task-1058 V1-only legacy finalization branch — V2 path uses persistTerminalOutcome chokepoint
       outputStatus: result.outputStatus,
-      // terminal-write-allow: task-1058 V1-only legacy finalization branch — V2 path uses persistTerminalOutcome chokepoint
       failureReason: result.failureReason,
       completedPhases: result.details.completedPhases,
       requiredPhases: result.details.requiredPhases,
@@ -1775,11 +1735,8 @@ export async function applyFinalizationGate(sessionId: number): Promise<Finaliza
       const { progressStream } = await import("./progress-stream");
       progressStream.emit_(sessionId, "failed", {
         meta: {
-          // terminal-write-allow: task-1058 V1-only legacy finalization branch — V2 path uses persistTerminalOutcome chokepoint
           finalStatus: result.finalStatus,
-          // terminal-write-allow: task-1058 V1-only legacy finalization branch — V2 path uses persistTerminalOutcome chokepoint
           outputStatus: result.outputStatus,
-          // terminal-write-allow: task-1058 V1-only legacy finalization branch — V2 path uses persistTerminalOutcome chokepoint
           failureReason: result.failureReason ?? null,
         },
       });

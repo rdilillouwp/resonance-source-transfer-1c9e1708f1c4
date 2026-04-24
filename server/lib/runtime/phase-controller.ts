@@ -1,4 +1,3 @@
-// terminal-writer-uniqueness-allow-file: Task #1058 — phase-controller is a
 // large legacy runtime file whose terminal-column writes are ALL gated behind
 // `legacyTerminalWriteShouldBypass()` (V2-off branches only). Under V2 these
 // branches are unreachable. Surgical-removal: file kept for non-terminal
@@ -749,7 +748,6 @@ export async function finalizeSession(
         // terminalClass, phase counts, decisionRecoveryLog) still flow.
         const v2OwnsTerminalAI = legacyTerminalWriteShouldBypass();
         await storage.updateSessionAdaptiveIntelligence(sessionId, {
-          // terminal-write-allow: task-1058 phase-controller payload/internal-state — does not write a V2 terminal-truth column (terminal tuple owned exclusively by persistTerminalTruthAtomic via the V2 chokepoint)
           outputStatus: "delivered",
           terminalClass: null,
           withholdReasonCode: null,
@@ -759,7 +757,6 @@ export async function finalizeSession(
           totalRoutePhases: finalizeTotalRoutePhases,
           phaseCompletionRatio: phaseGateState.phaseCompletionRatio,
           ...(v2OwnsTerminalAI ? {} : {
-            // terminal-write-allow: task-1058 phase-controller payload/internal-state — does not write a V2 terminal-truth column (terminal tuple owned exclusively by persistTerminalTruthAtomic via the V2 chokepoint)
             deliveryState: "delivered",
             finalPublicAnswer: advisoryRendered,
             finalPublicAnswerSource: "advisory_recovery",
@@ -785,12 +782,9 @@ export async function finalizeSession(
               // Task #999: dedicated code for ambiguity-routed (Task #995)
               // decision-recovery escapes — disambiguates from genuine R6
               // field-projection-gap advisories on every analytics surface.
-              // terminal-write-allow: task-1058 phase-controller payload/internal-state — does not write a V2 terminal-truth column (terminal tuple owned exclusively by persistTerminalTruthAtomic via the V2 chokepoint)
               publicationReasonCode: "ADVISORY_AMBIGUITY_ROUTED",
               r6OutcomeReason: null,
-              // terminal-write-allow: task-1058 phase-controller payload/internal-state — does not write a V2 terminal-truth column (terminal tuple owned exclusively by persistTerminalTruthAtomic via the V2 chokepoint)
               synthValidationState: "field_projection_gap",
-              // terminal-write-allow: task-1058 phase-controller payload/internal-state — does not write a V2 terminal-truth column (terminal tuple owned exclusively by persistTerminalTruthAtomic via the V2 chokepoint)
               advisoryReason: "ambiguity_routed",
               withholdReason: null,
             });
@@ -821,7 +815,6 @@ export async function finalizeSession(
             runId: String(sessionId),
             verifyId: `run-${sessionId}`,
             routeFamily: "qualitative-advisory",
-            // terminal-write-allow: task-1058 phase-controller payload/internal-state — does not write a V2 terminal-truth column (terminal tuple owned exclusively by persistTerminalTruthAtomic via the V2 chokepoint)
             publicationState: "advisory",
             conclusion: advisoryArtifactRecovered.bottomLine,
             why: advisoryArtifactRecovered.confidencePosture,
@@ -872,7 +865,6 @@ export async function finalizeSession(
       // the flag is on; lifecycle / audit fields still flow.
       const v2OwnsPhaseGateAI = legacyTerminalWriteShouldBypass();
       await storage.updateSessionAdaptiveIntelligence(sessionId, {
-        // terminal-write-allow: task-1058 phase-controller payload/internal-state — does not write a V2 terminal-truth column (terminal tuple owned exclusively by persistTerminalTruthAtomic via the V2 chokepoint)
         outputStatus: "withheld",
         terminalClass: "FAILED_PHASE_GATE",
         withholdReasonCode: phaseGateStrictCode,
@@ -883,7 +875,6 @@ export async function finalizeSession(
         totalRoutePhases: finalizeTotalRoutePhases,
         phaseCompletionRatio: phaseGateState.phaseCompletionRatio,
         ...(v2OwnsPhaseGateAI ? {} : {
-          // terminal-write-allow: task-1058 phase-controller payload/internal-state — does not write a V2 terminal-truth column (terminal tuple owned exclusively by persistTerminalTruthAtomic via the V2 chokepoint)
           deliveryState: "withheld",
           finalPublicAnswer: PLAIN_LANGUAGE_WITHHOLD_MESSAGE,
           finalPublicAnswerSource: "withhold_message",
@@ -1769,7 +1760,6 @@ Return ONLY the question text, nothing else.`,
                 decisionState: {
                   ...leanState,
                   lockedDominantConstraint: leanLockedConstraint,
-                  // terminal-write-allow: task-1058 phase-controller payload/internal-state — does not write a V2 terminal-truth column (terminal tuple owned exclusively by persistTerminalTruthAtomic via the V2 chokepoint)
                   validationResult: leanValidation,
                   deliveryStatus: "ready" as const,
                 },
@@ -2068,7 +2058,6 @@ Return ONLY the question text, nothing else.`,
           interactionSignal,
           governorTier: synthGovernorTier,
           adesRecovery: synthAdesRecovery,
-          // terminal-write-allow: task-1058 phase-controller payload/internal-state — does not write a V2 terminal-truth column (terminal tuple owned exclusively by persistTerminalTruthAtomic via the V2 chokepoint)
           outputStatus: (synthSession?.outputStatus as string | null) ?? null,
           sessionTerminalClass: (synthCurrentAI.terminalClass as string | null) ?? null,
           warmStartArtifacts: _t905WarmArtifacts,
@@ -2401,7 +2390,6 @@ Return ONLY the question text, nothing else.`,
           ...postValidationState,
           lockedDominantConstraint: currentLockedConstraint,
           synthesisAttemptCount,
-          // terminal-write-allow: task-1058 phase-controller payload/internal-state — does not write a V2 terminal-truth column (terminal tuple owned exclusively by persistTerminalTruthAtomic via the V2 chokepoint)
           validationResult: fourStageResult,
           deliveryStatus,
         };
@@ -2655,7 +2643,6 @@ Return ONLY the question text, nothing else.`,
           decisionState: {
             ...emergencyFinalState,
             lockedDominantConstraint: emergencyLockedConstraint,
-            // terminal-write-allow: task-1058 phase-controller payload/internal-state — does not write a V2 terminal-truth column (terminal tuple owned exclusively by persistTerminalTruthAtomic via the V2 chokepoint)
             validationResult: emergencyValidation,
             deliveryStatus: emergencyDeliveryStatus,
           },
@@ -3029,7 +3016,6 @@ Return ONLY the question text, nothing else.`,
 
   // Mark validating_for_delivery before running the gate
   await storage.updateSessionAdaptiveIntelligence(sessionId, {
-    // terminal-write-allow: task-1058 phase-controller payload/internal-state — does not write a V2 terminal-truth column (terminal tuple owned exclusively by persistTerminalTruthAtomic via the V2 chokepoint)
     deliveryState: "validating_for_delivery" as DeliveryState,
     deliveryGateCheckedAt: Date.now(),
   });
@@ -3397,13 +3383,9 @@ Return ONLY the question text, nothing else.`,
           publicationColumnReceipt = await storage.updateSessionPublicationState(sessionId, {
             publicationState: finalState,
             publicationReasonCode: finalReason,
-            // terminal-write-allow: task-1058 phase-controller payload/internal-state — does not write a V2 terminal-truth column (terminal tuple owned exclusively by persistTerminalTruthAtomic via the V2 chokepoint)
             r6OutcomeReason: r6OutcomeReasonField,
-            // terminal-write-allow: task-1058 phase-controller payload/internal-state — does not write a V2 terminal-truth column (terminal tuple owned exclusively by persistTerminalTruthAtomic via the V2 chokepoint)
             synthValidationState: finalSynthState,
-            // terminal-write-allow: task-1058 phase-controller payload/internal-state — does not write a V2 terminal-truth column (terminal tuple owned exclusively by persistTerminalTruthAtomic via the V2 chokepoint)
             advisoryReason: advisoryReasonField,
-            // terminal-write-allow: task-1058 phase-controller payload/internal-state — does not write a V2 terminal-truth column (terminal tuple owned exclusively by persistTerminalTruthAtomic via the V2 chokepoint)
             withholdReason: withholdReasonField,
           });
           atomicPublicationCommitted = true;
@@ -3416,7 +3398,6 @@ Return ONLY the question text, nothing else.`,
             state: "withheld",
             reasonCode: "WITHHELD_OTHER",
             advisoryEligible: false,
-            // terminal-write-allow: task-1058 phase-controller payload/internal-state — does not write a V2 terminal-truth column (terminal tuple owned exclusively by persistTerminalTruthAtomic via the V2 chokepoint)
             synthValidationState: "not_evaluated",
             missingCertificateFields: publicationDecision?.missingCertificateFields ?? [],
             rationale: "Publication-state persistence unavailable — demoted to withhold.",
@@ -3531,7 +3512,6 @@ Return ONLY the question text, nothing else.`,
     const v2OwnsGateFailAI = legacyTerminalWriteShouldBypass();
     await storage.updateSessionAdaptiveIntelligence(sessionId, {
       ...(v2OwnsGateFailAI ? {} : {
-        // terminal-write-allow: task-1058 phase-controller payload/internal-state — does not write a V2 terminal-truth column (terminal tuple owned exclusively by persistTerminalTruthAtomic via the V2 chokepoint)
         deliveryState: advisoryDelivered ? "delivered_advisory" : "failed_structural",
         finalPublicAnswer: gateFailResolved.finalPublicAnswer,
         finalPublicAnswerSource: gateFailResolved.finalPublicAnswerSource,
@@ -3557,15 +3537,11 @@ Return ONLY the question text, nothing else.`,
       // (V2 owns the column write) — the mirror is therefore also skipped.
       ...(publicationColumnReceipt && !v2OwnsGateFailAI
         ? {
-            // terminal-write-allow: task-1058 phase-controller payload/internal-state — does not write a V2 terminal-truth column (terminal tuple owned exclusively by persistTerminalTruthAtomic via the V2 chokepoint)
             publicationState: publicationColumnReceipt.publicationState,
-            // terminal-write-allow: task-1058 phase-controller payload/internal-state — does not write a V2 terminal-truth column (terminal tuple owned exclusively by persistTerminalTruthAtomic via the V2 chokepoint)
             publicationReasonCode: publicationColumnReceipt.publicationReasonCode,
-            // terminal-write-allow: task-1058 phase-controller payload/internal-state — does not write a V2 terminal-truth column (terminal tuple owned exclusively by persistTerminalTruthAtomic via the V2 chokepoint)
             synthValidationState: publicationColumnReceipt.synthValidationState,
           }
         : {}),
-      // terminal-write-allow: task-1058 phase-controller payload/internal-state — does not write a V2 terminal-truth column (terminal tuple owned exclusively by persistTerminalTruthAtomic via the V2 chokepoint)
       r6OutcomeReason: publicationDecision?.rationale ?? null,
       // Task #1006: when the gate-fail advisory ran through the shared
       // recovery helper, mirror the canonical decisionRecoveryLog into the
@@ -3582,7 +3558,6 @@ Return ONLY the question text, nothing else.`,
           runId: String(sessionId),
           verifyId: `run-${sessionId}`,
           routeFamily: "qualitative-advisory",
-          // terminal-write-allow: task-1058 phase-controller payload/internal-state — does not write a V2 terminal-truth column (terminal tuple owned exclusively by persistTerminalTruthAtomic via the V2 chokepoint)
           publicationState: "advisory",
           conclusion: gateFailAdvisoryArtifact.bottomLine,
           why: gateFailAdvisoryArtifact.confidencePosture,
@@ -3621,11 +3596,9 @@ Return ONLY the question text, nothing else.`,
     await logSessionEvent(sessionId, advisoryDelivered ? "publication_advisory_release" : "delivery_gate_failed_structural", {
       reason: deliveryGateResult.structuralFailureReason,
       warnings: deliveryGateResult.warnings,
-      // terminal-write-allow: task-1058 phase-controller payload/internal-state — does not write a V2 terminal-truth column (terminal tuple owned exclusively by persistTerminalTruthAtomic via the V2 chokepoint)
       publicationState: advisoryDelivered ? "advisory" : (publicationDecision?.state ?? "withheld"),
       // Task #999: defer to publicationDecision.reasonCode so structured
       // logs reflect the dedicated ADVISORY_AMBIGUITY_ROUTED code.
-      // terminal-write-allow: task-1058 phase-controller payload/internal-state — does not write a V2 terminal-truth column (terminal tuple owned exclusively by persistTerminalTruthAtomic via the V2 chokepoint)
       publicationReasonCode: advisoryDelivered
         ? (publicationDecision?.reasonCode ?? "ADVISORY_R6_FIELD_PROJECTION_GAP")
         : (publicationDecision?.reasonCode ?? "WITHHELD_OTHER"),
@@ -3777,7 +3750,6 @@ Return ONLY the question text, nothing else.`,
       withholdReasonDetail: resolvedAnswer.withholdReasonDetail,
     });
     await storage.updateSessionAdaptiveIntelligence(sessionId, {
-      // terminal-write-allow: task-1058 phase-controller payload/internal-state — does not write a V2 terminal-truth column (terminal tuple owned exclusively by persistTerminalTruthAtomic via the V2 chokepoint)
       outputStatus: "withheld",
       terminalClass: "FAILED_INTEGRITY_GATE",
       withholdReasonCode: resolvedAnswer.withholdReasonCode,
@@ -3801,7 +3773,6 @@ Return ONLY the question text, nothing else.`,
   const v2OwnsDeliveryAI = legacyTerminalWriteShouldBypass();
   await storage.updateSessionAdaptiveIntelligence(sessionId, {
     ...(v2OwnsDeliveryAI ? {} : {
-      // terminal-write-allow: task-1058 phase-controller payload/internal-state — does not write a V2 terminal-truth column (terminal tuple owned exclusively by persistTerminalTruthAtomic via the V2 chokepoint)
       deliveryState: resolverFiredIntegrityGate
         ? "withheld"
         : advisoryRecoveryDelivered
@@ -3904,18 +3875,13 @@ Return ONLY the question text, nothing else.`,
           publicationState: "withheld",
           publicationReasonCode: "WITHHELD_MISSING_CORE_OUTPUT",
           r6OutcomeReason: null,
-          // terminal-write-allow: task-1058 phase-controller payload/internal-state — does not write a V2 terminal-truth column (terminal tuple owned exclusively by persistTerminalTruthAtomic via the V2 chokepoint)
           synthValidationState: "fail",
           advisoryReason: null,
-          // terminal-write-allow: task-1058 phase-controller payload/internal-state — does not write a V2 terminal-truth column (terminal tuple owned exclusively by persistTerminalTruthAtomic via the V2 chokepoint)
           withholdReason: "publication_resolver_unavailable",
         });
         await storage.updateSessionAdaptiveIntelligence(sessionId, {
-          // terminal-write-allow: task-1058 phase-controller payload/internal-state — does not write a V2 terminal-truth column (terminal tuple owned exclusively by persistTerminalTruthAtomic via the V2 chokepoint)
           publicationState: failClosedReceipt.publicationState,
-          // terminal-write-allow: task-1058 phase-controller payload/internal-state — does not write a V2 terminal-truth column (terminal tuple owned exclusively by persistTerminalTruthAtomic via the V2 chokepoint)
           publicationReasonCode: failClosedReceipt.publicationReasonCode,
-          // terminal-write-allow: task-1058 phase-controller payload/internal-state — does not write a V2 terminal-truth column (terminal tuple owned exclusively by persistTerminalTruthAtomic via the V2 chokepoint)
           synthValidationState: failClosedReceipt.synthValidationState,
         });
       } catch (failClosedErr) {
@@ -3981,17 +3947,13 @@ Return ONLY the question text, nothing else.`,
           publicationState: decision.state,
           publicationReasonCode: decision.reasonCode,
           r6OutcomeReason: null,
-          // terminal-write-allow: task-1058 phase-controller payload/internal-state — does not write a V2 terminal-truth column (terminal tuple owned exclusively by persistTerminalTruthAtomic via the V2 chokepoint)
           synthValidationState: decision.synthValidationState,
           advisoryReason,
           withholdReason,
         });
         await storage.updateSessionAdaptiveIntelligence(sessionId, {
-          // terminal-write-allow: task-1058 phase-controller payload/internal-state — does not write a V2 terminal-truth column (terminal tuple owned exclusively by persistTerminalTruthAtomic via the V2 chokepoint)
           publicationState: certifiedPathReceipt.publicationState,
-          // terminal-write-allow: task-1058 phase-controller payload/internal-state — does not write a V2 terminal-truth column (terminal tuple owned exclusively by persistTerminalTruthAtomic via the V2 chokepoint)
           publicationReasonCode: certifiedPathReceipt.publicationReasonCode,
-          // terminal-write-allow: task-1058 phase-controller payload/internal-state — does not write a V2 terminal-truth column (terminal tuple owned exclusively by persistTerminalTruthAtomic via the V2 chokepoint)
           synthValidationState: certifiedPathReceipt.synthValidationState,
         });
       }
@@ -4026,7 +3988,6 @@ Return ONLY the question text, nothing else.`,
               runId: String(sessionId),
               verifyId: `run-${sessionId}`,
               routeFamily: "qualitative-advisory",
-              // terminal-write-allow: task-1058 phase-controller payload/internal-state — does not write a V2 terminal-truth column (terminal tuple owned exclusively by persistTerminalTruthAtomic via the V2 chokepoint)
               publicationState: "advisory",
               conclusion: advArt.bottomLine,
               why: advArt.confidencePosture,
@@ -4183,7 +4144,6 @@ Return ONLY the question text, nothing else.`,
     // Build the canonical in-memory finalization object
     const finalStateObject: import("./terminal-truth-snapshot").TerminalTruthFinalState = {
       sessionId,
-      // terminal-write-allow: task-1058 phase-controller payload/internal-state — does not write a V2 terminal-truth column (terminal tuple owned exclusively by persistTerminalTruthAtomic via the V2 chokepoint)
       deliveryState: finalPublicAnswerSource === "withhold_message" ? "withheld" : "delivered",
       finalPublicAnswerExists: typeof finalPublicAnswer === "string" && finalPublicAnswer.length > 0,
       finalPublicAnswerSource: finalPublicAnswerSource ?? null,
@@ -4309,7 +4269,6 @@ Return ONLY the question text, nothing else.`,
       // drifting due to post-processing writes (SLFL, convergence, etc.).
       // IMPORTANT: This block must run BEFORE any storage.update* calls below.
       let snapshotSeedValues: import("./terminal-truth-snapshot").TerminalTruthSnapshotSeedValues = {
-        // terminal-write-allow: task-1058 phase-controller payload/internal-state — does not write a V2 terminal-truth column (terminal tuple owned exclusively by persistTerminalTruthAtomic via the V2 chokepoint)
         deliveryState: "delivered",
         finalPublicAnswerSource: finalPublicAnswerSource ?? null,
         finalPublicAnswerExists: typeof finalPublicAnswer === "string" && finalPublicAnswer.length > 0,
@@ -4368,7 +4327,6 @@ Return ONLY the question text, nothing else.`,
       }
 
       await storage.updateSessionAdaptiveIntelligence(sessionId, {
-        // terminal-write-allow: task-1058 phase-controller payload/internal-state — does not write a V2 terminal-truth column (terminal tuple owned exclusively by persistTerminalTruthAtomic via the V2 chokepoint)
         deliveryState: "post_processing",
       });
 
@@ -4617,7 +4575,6 @@ Return ONLY the question text, nothing else.`,
                 });
               } else {
                 await storage.updateSessionAdaptiveIntelligence(sessionId, {
-                  // terminal-write-allow: task-1058 phase-controller payload/internal-state — does not write a V2 terminal-truth column (terminal tuple owned exclusively by persistTerminalTruthAtomic via the V2 chokepoint)
                   deliveryState: "complete_with_warnings",
                   postDeliveryWarnings: certTruth.failures,
                 });
@@ -4642,7 +4599,6 @@ Return ONLY the question text, nothing else.`,
               });
             } else {
               await storage.updateSessionAdaptiveIntelligence(sessionId, {
-                // terminal-write-allow: task-1058 phase-controller payload/internal-state — does not write a V2 terminal-truth column (terminal tuple owned exclusively by persistTerminalTruthAtomic via the V2 chokepoint)
                 deliveryState: "complete_with_warnings",
                 postDeliveryWarnings: ["Strict serialization metadata missing — advisory only (Task #521)"],
               });
@@ -4660,7 +4616,6 @@ Return ONLY the question text, nothing else.`,
             });
           } else {
             await storage.updateSessionAdaptiveIntelligence(sessionId, {
-              // terminal-write-allow: task-1058 phase-controller payload/internal-state — does not write a V2 terminal-truth column (terminal tuple owned exclusively by persistTerminalTruthAtomic via the V2 chokepoint)
               deliveryState: "complete_with_warnings",
               postDeliveryWarnings: [`Terminal convergence non-converged post-delivery: ${terminalResult.reason}`],
             });
@@ -4694,7 +4649,6 @@ Return ONLY the question text, nothing else.`,
           });
         } else {
           await storage.updateSessionAdaptiveIntelligence(sessionId, {
-            // terminal-write-allow: task-1058 phase-controller payload/internal-state — does not write a V2 terminal-truth column (terminal tuple owned exclusively by persistTerminalTruthAtomic via the V2 chokepoint)
             deliveryState: "complete",
             postProcessingCompletedAt: Date.now(),
           });
@@ -6460,7 +6414,6 @@ async function advanceSessionInner(
           if (isInfrastructureFailure) {
             console.warn(`[DETERMINISTIC-COGNITION] Session ${sessionId}: Pre-phase tool failed with infrastructure error — degrading gracefully (phase_1 will still run): ${failReason}`);
             await logSessionEvent(sessionId, "deterministic_cognition_degraded", {
-              // terminal-write-allow: task-1058 phase-controller payload/internal-state — does not write a V2 terminal-truth column (terminal tuple owned exclusively by persistTerminalTruthAtomic via the V2 chokepoint)
               failure_reason: failReason,
               degradation_mode: "graceful_bypass",
               reason: "Infrastructure failure in pre-phase cognition tool; main phase pipeline continues",
@@ -6481,9 +6434,7 @@ async function advanceSessionInner(
               sessionId,
               action: "deterministic_cognition_hardlock",
               details: {
-                // terminal-write-allow: task-1058 phase-controller payload/internal-state — does not write a V2 terminal-truth column (terminal tuple owned exclusively by persistTerminalTruthAtomic via the V2 chokepoint)
                 failure_reason: failReason,
-                // terminal-write-allow: task-1058 phase-controller payload/internal-state — does not write a V2 terminal-truth column (terminal tuple owned exclusively by persistTerminalTruthAtomic via the V2 chokepoint)
                 output_status: cognitionResult.state.output_status,
                 trust_level: cognitionResult.state.trust_state?.trust_level ?? "unknown",
                 step_log: cognitionResult.state.execution_step_log,
@@ -6735,7 +6686,6 @@ async function advanceSessionInner(
       inputSize: userInput.length,
       outputSize: 0,
       dependenciesVerified: true,
-      // terminal-write-allow: task-1058 phase-controller payload/internal-state — does not write a V2 terminal-truth column (terminal tuple owned exclusively by persistTerminalTruthAtomic via the V2 chokepoint)
       failureReason: adapterResult.rejectionReason || "Attempt to rewrite Phase I required headings rejected.",
       adapterNote: adapterResult.rejectionReason,
     };
@@ -7064,7 +7014,6 @@ async function advanceSessionInner(
           inputSize: 0,
           outputSize: 0,
           dependenciesVerified: true,
-          // terminal-write-allow: task-1058 phase-controller payload/internal-state — does not write a V2 terminal-truth column (terminal tuple owned exclusively by persistTerminalTruthAtomic via the V2 chokepoint)
           failureReason: `Phase IX-B validation failed: ${validation.errors.join("; ")}`,
         };
         await logPhaseCompletionSignal(sessionId, failSignal);
@@ -7191,7 +7140,6 @@ async function advanceSessionInner(
         inputSize: 0,
         outputSize: 0,
         dependenciesVerified: true,
-        // terminal-write-allow: task-1058 phase-controller payload/internal-state — does not write a V2 terminal-truth column (terminal tuple owned exclusively by persistTerminalTruthAtomic via the V2 chokepoint)
         failureReason: errMsg,
       };
       await logPhaseCompletionSignal(sessionId, failSignal);
@@ -7314,7 +7262,6 @@ async function advanceSessionInner(
         inputSize: 0,
         outputSize: 0,
         dependenciesVerified: true,
-        // terminal-write-allow: task-1058 phase-controller payload/internal-state — does not write a V2 terminal-truth column (terminal tuple owned exclusively by persistTerminalTruthAtomic via the V2 chokepoint)
         failureReason: errMsg15b,
       };
       await logPhaseCompletionSignal(sessionId, failSignal);
@@ -8231,7 +8178,6 @@ async function advanceSessionInner(
     inputSize: processedInput.length,
     outputSize: result.output?.length ?? 0,
     dependenciesVerified: true,
-    // terminal-write-allow: task-1058 phase-controller payload/internal-state — does not write a V2 terminal-truth column (terminal tuple owned exclusively by persistTerminalTruthAtomic via the V2 chokepoint)
     failureReason: (result.status !== "passed" && result.status !== "timed_out") ? (result.hardlockReason || "Phase execution failed") : undefined,
     adapterNote: adapterTranslated ? "External observation schema detected and translated to Phase I structure." : undefined,
   };

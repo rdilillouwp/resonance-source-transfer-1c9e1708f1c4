@@ -1,4 +1,3 @@
-// terminal-writer-uniqueness-allow-file: Task #1058 — efdl-stress-test is a
 // dev-only stress harness that probes the executor with synthetic loads. The
 // session-status writes below are inside a stress scenario, not on a real
 // user-session V2 path. Not invoked in production runtime; safe to keep as

@@ -1912,7 +1912,6 @@ async function runSequentialLoop(
             const enforcedPublicOutput = terminalResolution.blocksOutput ? routePublicOutput : routePublicOutput;
 
             await storage.updateSessionAdaptiveIntelligence(sessionId, {
-              // terminal-write-allow: task-1058 /routes response builder — projects existing column/derived state to API payload
               decisionState: { ...routePostState, lockedDominantConstraint: routeLockedConstraint, validationResult: routeFourStageResult, deliveryStatus: routeDeliveryStatus },
               publicDecisionOutput: enforcedPublicOutput,
               terminalState: terminalResolution.terminalState,
@@ -1929,7 +1928,6 @@ async function runSequentialLoop(
                 serializerPassed: routeStrictResult.serializerPassed === true,
                 sharpeningFailed: routeStrictResult.sharpeningFailed,
                 sharpeningFallbackUsed: routeStrictResult.sharpeningFallbackUsed,
-                // terminal-write-allow: serializer-result audit envelope; carries failureReason from strict serializer return shape, not a column write.
                 failureReason: routeStrictResult.failureReason,
               },
               strictSerializerUsed: true,
@@ -2220,7 +2218,6 @@ async function runSequentialLoop(
             const enforcedPublicOutput = terminalResolution.blocksOutput ? safetyPublicOutput : safetyPublicOutput;
 
             await storage.updateSessionAdaptiveIntelligence(sessionId, {
-              // terminal-write-allow: task-1058 /routes response builder — projects existing column/derived state to API payload
               decisionState: { ...safetyPostState, lockedDominantConstraint: safetyLockedConstraint, validationResult: safetyFourStageResult, deliveryStatus: safetyDeliveryStatus },
               publicDecisionOutput: enforcedPublicOutput,
               terminalState: terminalResolution.terminalState,
@@ -2237,7 +2234,6 @@ async function runSequentialLoop(
                 serializerPassed: safetyStrictResult.serializerPassed === true,
                 sharpeningFailed: safetyStrictResult.sharpeningFailed,
                 sharpeningFallbackUsed: safetyStrictResult.sharpeningFallbackUsed,
-                // terminal-write-allow: serializer-result audit envelope; carries failureReason from strict serializer return shape, not a column write.
                 failureReason: safetyStrictResult.failureReason,
               },
               strictSerializerUsed: true,
@@ -5130,7 +5126,6 @@ export async function registerRoutes(
           await storage.createAuditLog({
             sessionId,
             action: clarSucceeded ? "clarification_resume_completed" : "clarification_resume_failed",
-            // terminal-write-allow: audit-log details JSON; carries finalStatus for the audit record only, not a column write.
             details: { success: clarSucceeded, finalStatus: postClarSession?.status, timestamp: Date.now() },
           });
           if (!clarSucceeded) {
@@ -15321,7 +15316,6 @@ Be specific about content differences, not process details. Do not mention inter
       const truthRuleProof = proof && (status === "completed" || status === "hardlocked" || status === "hardlocked_reviewable" || status === "knowledge_gap")
         ? {
             ...proof,
-            // terminal-write-allow: task-1058 /routes response builder — projects existing column/derived state to API payload
             validationResult: deriveVerdictLabel(statusReportState, proof.validationResult),
           }
         : null;
@@ -15373,7 +15367,6 @@ Be specific about content differences, not process details. Do not mention inter
         phaseTimeline: (isAdmin || status === "completed" || status === "hardlocked" || status === "hardlocked_reviewable" || status === "knowledge_gap") ? phaseTimeline : null,
         timeline: isAdmin ? timeline : userTimeline,
         integrityScore,
-        // terminal-write-allow: task-1058 /routes response builder — projects existing column/derived state to API payload
         certificationTier: (() => {
           // Task #602: use answerQuality from reportState for consistency
           const qgVal = statusReportState.answerQuality === "pass";
@@ -15431,7 +15424,6 @@ Be specific about content differences, not process details. Do not mention inter
                 finalPublicAnswer: protocolOutput,
                 finalPublicAnswerClass: resolvedFinalPublicAnswerSource === "withhold_message"
                   ? "withhold_message" : "user_final_answer",
-                // terminal-write-allow: task-1058 /routes response builder — projects existing column/derived state to API payload
                 certificationStatus: statusReportState.certificationStatus,
                 terminalClass: (ai?.terminalClass as string | null) ?? null,
                 isHardWithheld: isHardWithheldForStatusGuard,
@@ -15584,7 +15576,6 @@ Be specific about content differences, not process details. Do not mention inter
             totalRoutePhases: (ai?.totalRoutePhases as number | null) ?? 0,
             integrityScore,
             terminalClass: (ai?.terminalClass as string | null) ?? null,
-            // terminal-write-allow: hard-withhold derivation input — reads outputStatus from session.adaptiveIntelligence, not a column write.
             outputStatus: (ai?.outputStatus as string | null) ?? null,
           });
           return hwState.isHardWithheld || !!(ai?.isHardWithheld as boolean | null);
@@ -16226,7 +16217,6 @@ Be specific about content differences, not process details. Do not mention inter
                 return { ...safeProof };
               })())
         : (isAdminViewer
-            // terminal-write-allow: task-1058 /routes response builder — projects existing column/derived state to API payload
             ? { ...proof, validationResult: deriveVerdictLabel(viewReportState, proof.validationResult) }
             : (() => {
                 const { inputHash, executionHash, provider: _p, ...safeProof } = proof;
@@ -16327,7 +16317,6 @@ Be specific about content differences, not process details. Do not mention inter
         displayMode: isAdminViewer ? effectiveDisplayMode : sanitizeDisplayMode(effectiveDisplayMode),
         renderedCompressionLevel: compressionResult.renderedCompressionLevel,
         integrityScore,
-        // terminal-write-allow: task-1058 /routes response builder — projects existing column/derived state to API payload
         certificationTier: getCertificationTier(normalizedStatus === "completed" ? "completed" : "hardlocked", integrityScore, trustSignals.qualityGatePassed),
         proof: publicProof,
         phaseTimeline: publicPhaseTimeline,
@@ -16418,7 +16407,6 @@ Be specific about content differences, not process details. Do not mention inter
             totalRoutePhases: (aiData.totalRoutePhases as number | null) ?? 0,
             integrityScore,
             terminalClass: (aiData.terminalClass as string | null) ?? null,
-            // terminal-write-allow: hard-withhold derivation input — reads outputStatus from adaptiveIntelligence, not a column write.
             outputStatus: (aiData.outputStatus as string | null) ?? null,
           });
           return hwState.isHardWithheld || !!(aiData.isHardWithheld as boolean | null);
@@ -16429,7 +16417,6 @@ Be specific about content differences, not process details. Do not mention inter
         // 200 view payload so the in-page WithheldStatePanel can render the
         // matching "why we held this back" line from withholdReasonLine,
         // mirroring the badge shown by the 403 surface.
-        // terminal-write-allow: read-side response field — projects already-persisted session.withholdReason into payload.
         withholdReason:
           (session as { withholdReason?: string | null }).withholdReason ?? null,
         // Task #911: canonical three-tier delivery assessment for the /view
@@ -16450,7 +16437,6 @@ Be specific about content differences, not process details. Do not mention inter
                 finalPublicAnswer: protocolOutput,
                 finalPublicAnswerClass: resolvedFinalPublicAnswerSource === "withhold_message"
                   ? "withhold_message" : "user_final_answer",
-                // terminal-write-allow: task-1058 /routes response builder — projects existing column/derived state to API payload
                 certificationStatus: viewReportState.certificationStatus,
                 terminalClass: (aiData.terminalClass as string | null) ?? null,
                 isHardWithheld: !!(aiData.isHardWithheld as boolean | null)
@@ -16607,7 +16593,6 @@ Be specific about content differences, not process details. Do not mention inter
             (responsePayload.proof as Record<string, unknown>).validationResult = v2View.validationResult;
           } else {
             responsePayload.proof = {
-              // terminal-write-allow: task-1058 /routes response builder — projects existing column/derived state to API payload
               validationResult: v2View.validationResult,
               hash: v2View.proof.hash,
             };
@@ -17089,7 +17074,6 @@ Be specific about content differences, not process details. Do not mention inter
         certificateHash,
         reproduceBaseline,
         integrityScore: proof.integrityScore,
-        // terminal-write-allow: task-1058 /routes response builder — projects existing column/derived state to API payload
         validationResult: proof.validationResult,
         phasesCompleted: completedCount,
         phasesInRoute: routePhaseCount,

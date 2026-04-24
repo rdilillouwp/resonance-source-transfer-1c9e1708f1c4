@@ -1,6 +1,3 @@
-// terminal-writer-uniqueness-allow-file: Task #1058 — buildFullRunReport is a
-// client-side report builder that READS session columns to construct the
-// export view. The client never writes terminal columns.
 import type { PublicStatus, RunState as EngineRunState, PhaseTimelineEntry } from "@/components/home/types";
 import { toAsciiSafe } from "./export-utils";
 import { adaptLegacyRunToSections } from "./normalize-sections";
@@ -426,7 +423,6 @@ export function buildFullRunReport(params: {
   const runStateLabel = deriveRunStateLabel({
     integrityScore,
     qualityGatePassed,
-    // terminal-write-allow: task-1058 client-side read of column field — projector-fed under V2
     outputStatus: status?.outputStatus ?? null,
     answerPathComplete,
     certificationPathComplete,
@@ -563,7 +559,6 @@ export function buildFullRunReport(params: {
     integrityScore,
     compositeScore,
     qualityGatePassed,
-    // terminal-write-allow: task-1058 client-side read of column field — projector-fed under V2
     certificationTier: status?.certificationTier ?? null,
     verdict,
     totalRetries,
@@ -592,7 +587,6 @@ export function buildFullRunReport(params: {
       executionMode: "Full Protocol Analysis",
       integrityScore,
       qualityGatePassed,
-      // terminal-write-allow: task-1058 client-side read of column field — projector-fed under V2
       outputStatus: status?.outputStatus ?? null,
       runId: proof?.runId ?? null,
       executionHash: proof?.executionHash ?? null,

@@ -1,4 +1,3 @@
-// terminal-writer-uniqueness-allow-file: Task #1058 — terminal-truth-snapshot
 // captures already-persisted terminal columns into a frozen snapshot for
 // audit/replay. It READS from storage; it does NOT write terminal columns.
 /**

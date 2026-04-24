@@ -1,4 +1,3 @@
-// terminal-writer-uniqueness-allow-file: Task #1058 — terminal-authority is
 // V2-bypassed at the entry point (line ~206); under V2 the V1 column-write
 // branches are unreachable. File kept for V1 sessions; no new mirrors added.
 /**

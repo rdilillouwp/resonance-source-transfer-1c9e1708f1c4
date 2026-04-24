@@ -1,4 +1,3 @@
-// terminal-writer-uniqueness-allow-file: Task #1058 — server/index.ts hosts
 // the V2 stuck-finalizing watchdog which calls persistTerminalOutcome with
 // a recovery envelope (V2 chokepoint) and emits audit-log payloads carrying
 // `publicationState`. No legacy column writes; gated above by V2 flag check.
@@ -421,7 +420,6 @@ app.use((req, res, next) => {
                 await storage.createAuditLog({
                   sessionId: s.id,
                   action: "session_recovery_finalized",
-                  // terminal-write-allow: task-1058 alert/observation context payload — reads outcome from V2 receipt, no DB write
                   details: { previousStatus: "finalizing", recoveredAt: new Date().toISOString(), via: "persistTerminalOutcome", v2: true, publicationState: outcome.publicationState },
                 });
               } catch (v2Err) {
@@ -551,7 +549,6 @@ app.use((req, res, next) => {
                     recoveredAt: new Date().toISOString(),
                     via: "persistTerminalOutcome",
                     v2: true,
-                    // terminal-write-allow: task-1058 alert/observation context payload — reads outcome from V2 receipt, no DB write
                     publicationState: outcome.publicationState,
                   },
                 }).catch(() => {});

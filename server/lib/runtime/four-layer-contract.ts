@@ -385,15 +385,10 @@ export async function writeCanonicalTerminalStatus(params: {
   // under V2 (the chokepoint resolves storage internally).
   const { isTerminalOutcomeV2Enabled } = await import("./terminal-outcome");
   if (isTerminalOutcomeV2Enabled()) {
-    // terminal-write-allow: task-1058 in-memory CanonicalSessionStatus → V2 finalStatus/outputStatus mapping table — pure local literal object, not a DB write payload (consumed only by the persistCanonicalTerminalState dispatch below, which itself routes through the V2 chokepoint persistTerminalOutcome).
     const v2Mapping: Record<CanonicalSessionStatus, { finalStatus: string; outputStatus: string }> = {
-      // terminal-write-allow: task-1058 V2 mapping-table entry — local literal, not a DB write
       completed:              { finalStatus: "certified",  outputStatus: "delivered" },
-      // terminal-write-allow: task-1058 V2 mapping-table entry — local literal, not a DB write
       completed_with_errors:  { finalStatus: "degraded",   outputStatus: "delivered" },
-      // terminal-write-allow: task-1058 V2 mapping-table entry — local literal, not a DB write
       hardlocked:             { finalStatus: "hardlocked", outputStatus: "withheld"  },
-      // terminal-write-allow: task-1058 V2 mapping-table entry — local literal, not a DB write
       failed:                 { finalStatus: "failed",     outputStatus: "failed"    },
     };
     const m = v2Mapping[status];

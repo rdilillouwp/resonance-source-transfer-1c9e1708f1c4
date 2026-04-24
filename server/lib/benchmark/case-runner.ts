@@ -1,4 +1,3 @@
-// terminal-writer-uniqueness-allow-file: Task #1058 — benchmark case-runner
 // emits per-case scoring envelopes with `failureReason`. These are NOT
 // session terminal columns; benchmarks never call storage.
 import { callModel } from "../runtime/providers";
@@ -95,7 +94,6 @@ export async function runSingleCase(input: CaseRunInput): Promise<CaseRunOutput>
     checkNoteEntries[checkId] = {
       passed: result.passed,
       subScore: result.subScore,
-      // terminal-write-allow: task-1058 benchmark scorer — failureReason on benchmark check result, not session terminal column
       failureReason: result.failureReason ?? null,
     };
   }
