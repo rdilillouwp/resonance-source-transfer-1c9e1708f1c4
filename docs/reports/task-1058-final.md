@@ -239,6 +239,35 @@ validator-rejection passes in S10):
     `completed/completed_with_errors/failed/hardlocked` and turning
     that into a no-op left the column unwritten under V2.
 
+- **Raw Drizzle `.set({...})` blind-spot closure** (post-validator-rev7,
+  S10 final pass): the previous detector tracked payload scope only for
+  `storage.update*(` call sites. Reviewer correctly identified that a
+  raw `db.update(<table>).set({ outputStatus: "failed", finalStatus:
+  "failed", failureReason: ... })` chain — bypassing the storage
+  interface entirely — was outside the detector's coverage. Two
+  structural changes close this:
+  1. New `PAYLOAD_SCOPE_ONLY_PATTERNS = ["\\.set\\("]` list.
+     Members feed the bracket-balanced payload-range tracker but do
+     NOT trigger unconditional violations (avoiding false positives on
+     `Map.set`, `app.set`, `URLSearchParams.set`, etc.). A real
+     violation surfaces only when a `TERMINAL_COLUMN_PATTERNS` field
+     name lands inside the `.set(` payload range.
+  2. `computePayloadRanges()` extended with optional `markerLiteral`
+     parameter. For `.set(` lines, the bracket scanner now starts at
+     the `(` immediately following `.set(` instead of the FIRST `(`
+     on the line — correctly skipping past `db.update(<table>)` so
+     the payload range covers the multi-line object literal that
+     follows. Without this fix the range collapsed to a single line
+     and column-name hits inside the payload were silently missed.
+  Sanity check: a synthetic probe with a raw `db.update(sessions).set({
+  outputStatus: "failed", finalStatus: "failed", failureReason: ... })`
+  is now correctly flagged with three violations (one per terminal
+  column name). The single legitimate raw-Drizzle write remaining in
+  `server/routes.ts:3027` (V1-only orphan-cleanup) is properly gated
+  inside an explicit `terminal-write-allow-block-start/end` block at
+  lines 3026/3035, with a documented rationale ("V1-only orphan-cleanup;
+  V2 path returns above").
+
 - **Final guard run**: `OK — no off-path terminal writers detected.`
 
 - **Client V2 read-side fix** (validator-rev6 issue): in

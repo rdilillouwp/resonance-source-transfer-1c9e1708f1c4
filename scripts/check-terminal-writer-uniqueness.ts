@@ -80,6 +80,20 @@ const TERMINAL_COLUMN_PATTERNS: string[] = [
   "certification_status\\s*:",
 ];
 
+// Payload-scope-only patterns. These are call shapes whose argument
+// list MAY contain a terminal-column write (i.e. raw Drizzle update
+// builder). They are used for payload-scope bracket tracking only —
+// they do NOT trigger an unconditional violation, because the call
+// shape itself is shared with many innocent uses (Map.set, app.set,
+// URLSearchParams.set, etc.). A real violation surfaces only when a
+// TERMINAL_COLUMN_PATTERNS hit lands inside the payload range and is
+// not otherwise allowed. This closes the previously-identified blind
+// spot for `db.update(<table>).set({ publicationState: ... })` raw
+// writes that bypass the storage interface.
+const PAYLOAD_SCOPE_ONLY_PATTERNS: string[] = [
+  "\\.set\\(",
+];
+
 // Task #1049: in addition to terminal-column writes, the V2 chokepoint is
 // the only legitimate caller of the canonical low-level terminal-truth
 // storage methods. Any direct call to one of these from outside the
@@ -365,7 +379,20 @@ function rgPattern(pattern: string): WriterHit[] {
 // snapshot constructor, a resolver return value, a function-arg shape
 // such as `decisionState`, etc.) and is by construction not a
 // terminal-column write.
-function computePayloadRanges(file: string, callLines: number[]): Array<[number, number]> {
+function computePayloadRanges(
+  file: string,
+  callLines: number[],
+  // Optional literal substring (e.g. ".set(") that identifies which `(` on
+  // the matched line opens the payload. Without this hint, the scanner
+  // takes the FIRST `(` on the line — which is wrong for chains like
+  // `db.update(sessions).set({...})` where the relevant payload starts
+  // at `.set(`, not `db.update(`. When provided, the bracket scan begins
+  // at the `(` following the first occurrence of `markerLiteral` on the
+  // start line. If the literal is not found (mismatched call shape), the
+  // scanner falls back to the first-`(` behavior so a hit is never
+  // silently dropped.
+  markerLiteral?: string,
+): Array<[number, number]> {
   const lines = readLines(file);
   const ranges: Array<[number, number]> = [];
   for (const startLine of callLines) {
@@ -375,9 +402,15 @@ function computePayloadRanges(file: string, callLines: number[]): Array<[number,
     let inStr: string | null = null;
     let prev = "";
     let endLine = -1;
+    let startCol = 0;
+    if (markerLiteral) {
+      const idx = lines[startLine - 1].indexOf(markerLiteral);
+      if (idx !== -1) startCol = idx + markerLiteral.length - 1; // position of `(`
+    }
     outer: for (let i = startLine - 1; i < lines.length; i++) {
       const line = lines[i];
-      for (let j = 0; j < line.length; j++) {
+      const jStart = i === startLine - 1 ? startCol : 0;
+      for (let j = jStart; j < line.length; j++) {
         const c = line[j];
         if (inStr) {
           if (c === inStr && prev !== "\\") inStr = null;
@@ -427,15 +460,45 @@ function main(): number {
   for (const pat of TERMINAL_CALL_SITE_PATTERNS) {
     callSiteHitsAll.push(...rgPattern(pat));
   }
+  // Payload-scope-only call shapes (e.g. raw Drizzle `.set(`) extend the
+  // bracket-scope tracker but do NOT produce unconditional violations.
+  // They surface a real hit only when a TERMINAL_COLUMN_PATTERNS field
+  // lands inside the payload range.
+  const payloadScopeOnlyHits: WriterHit[] = [];
+  for (const pat of PAYLOAD_SCOPE_ONLY_PATTERNS) {
+    payloadScopeOnlyHits.push(...rgPattern(pat));
+  }
+  // Track which lines came from a payload-scope-only marker so the
+  // bracket scanner can locate the right `(` (e.g. `.set(` after a
+  // chain of `.update(...)` calls on the same line).
   const callLinesByFile = new Map<string, number[]>();
+  const setMarkerLinesByFile = new Map<string, Set<number>>();
   for (const h of callSiteHitsAll) {
     const arr = callLinesByFile.get(h.file) ?? [];
     arr.push(h.line);
     callLinesByFile.set(h.file, arr);
   }
+  for (const h of payloadScopeOnlyHits) {
+    const arr = callLinesByFile.get(h.file) ?? [];
+    arr.push(h.line);
+    callLinesByFile.set(h.file, arr);
+    const set = setMarkerLinesByFile.get(h.file) ?? new Set<number>();
+    set.add(h.line);
+    setMarkerLinesByFile.set(h.file, set);
+  }
   const payloadRangesByFile = new Map<string, Array<[number, number]>>();
   for (const [file, callLines] of callLinesByFile) {
-    payloadRangesByFile.set(file, computePayloadRanges(file, callLines));
+    const setLines = setMarkerLinesByFile.get(file) ?? new Set<number>();
+    // Split into two passes: lines that came from `.set(` use marker
+    // ".set(" so the scanner advances past `db.update(...)`; the rest
+    // use the default first-`(` behavior (which is correct for
+    // `storage.updateSession*(` call shapes that begin the line).
+    const setOnly = callLines.filter((l) => setLines.has(l));
+    const others = callLines.filter((l) => !setLines.has(l));
+    const ranges: Array<[number, number]> = [];
+    if (others.length) ranges.push(...computePayloadRanges(file, others));
+    if (setOnly.length) ranges.push(...computePayloadRanges(file, setOnly, ".set("));
+    payloadRangesByFile.set(file, ranges);
   }
   // Return the [start,end] of the terminal-call payload that contains
   // `line` (1-indexed) for `file`, or null if none.
