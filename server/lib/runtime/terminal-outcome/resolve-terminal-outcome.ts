@@ -142,12 +142,16 @@ function pickFinalAnswerCandidate(
   synth: string | null | undefined,
   protocol: string | null | undefined,
 ): { body: string; source: "synthesizedOutput" | "protocolOutput" | "standardOutput" | "none" } {
+  // Master spec §4: certified requires a non-empty substantive answer.
+  // Any non-empty sanitized body counts as a valid candidate — there is
+  // no minimum length gate. Concise factual answers ("Paris.", "Yes.")
+  // are valid substantive outputs and must not be routed to withheld.
   const s = sanitizePublicOutput(synth);
-  if (s.length >= 10) return { body: s, source: "synthesizedOutput" };
+  if (s.length > 0) return { body: s, source: "synthesizedOutput" };
   const p = sanitizePublicOutput(protocol);
-  if (p.length >= 10) return { body: p, source: "protocolOutput" };
+  if (p.length > 0) return { body: p, source: "protocolOutput" };
   const baseline = sanitizePublicOutput(std);
-  if (baseline.length >= 10) return { body: baseline, source: "standardOutput" };
+  if (baseline.length > 0) return { body: baseline, source: "standardOutput" };
   return { body: "", source: "none" };
 }
 

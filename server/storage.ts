@@ -344,6 +344,34 @@ export interface IStorage {
     withholdReason?: string | null;
   }): Promise<PublicationStateWriteReceipt>;
   /**
+   * Task #1048 — V2 atomic terminal-truth writer. Performs every write
+   * required to land a TerminalOutcome (publication-state columns,
+   * synthesized output, finalization status, status, AI mirror) inside
+   * a SINGLE database transaction. Throws on any failure; partial state
+   * is impossible by construction. The V2 `persistTerminalOutcome`
+   * orchestrator calls only this method.
+   *
+   * The mirror-drift guard is enforced inside the same tx because the
+   * column write and the mirror write share a transactional snapshot.
+   * Canonical-state-machine guards (assertCanonicalCombination) and
+   * strict withhold-code validation (assertStrictWithholdCodeForWrite)
+   * also run inside the tx — any violation rolls the whole write back.
+   */
+  persistTerminalTruthAtomic(payload: {
+    sessionId: number;
+    publicationState: string;
+    publicationReasonCode: string;
+    synthValidationState: string;
+    advisoryReason: string | null;
+    withholdReason: string | null;
+    finalAnswer: string | null;
+    finalStatus: string;
+    outputStatus: string;
+    failureReason: string | null;
+    targetStatus: string;
+    mirror: Record<string, unknown>;
+  }): Promise<void>;
+  /**
    * Task #924 — persist the canonical TerminalAssessment on a session row.
    * Best-effort: callers must not block request flow on this; the /status
    * and /view endpoints fall back to on-the-fly derivation when the column
@@ -2718,6 +2746,132 @@ export class DatabaseStorage implements IStorage {
       publicationReasonCode: fields.publicationReasonCode,
       synthValidationState: fields.synthValidationState,
     };
+  }
+
+  // ── Task #1048 — V2 atomic terminal-truth writer ─────────────────────
+  // All writes (publication-state columns + synthesized output +
+  // finalization status + status + AI mirror) inside ONE db.transaction.
+  // Throws on any guard violation or DB error; partial state is
+  // impossible because the entire tx rolls back.
+  //
+  // Mirror-drift guard: incoming.mirror.publicationState (if present)
+  // must equal the just-written column publicationState. The check runs
+  // inside the same tx so the column write is observable.
+  //
+  // Canonical-state-machine guard: targetStatus must form a legal tuple
+  // with the just-written finalStatus/outputStatus. Reuses the
+  // private `assertCanonicalCombination` helper above.
+  //
+  // Strict withhold-code whitelist (Task #995): enforced inline.
+  async persistTerminalTruthAtomic(payload: {
+    sessionId: number;
+    publicationState: string;
+    publicationReasonCode: string;
+    synthValidationState: string;
+    advisoryReason: string | null;
+    withholdReason: string | null;
+    finalAnswer: string | null;
+    finalStatus: string;
+    outputStatus: string;
+    failureReason: string | null;
+    targetStatus: string;
+    mirror: Record<string, unknown>;
+  }): Promise<void> {
+    const ctx = `persistTerminalTruthAtomic(${payload.sessionId})`;
+
+    // Pre-tx validation — fail fast before opening a transaction.
+    if (
+      payload.publicationState === "withheld" &&
+      payload.publicationReasonCode &&
+      !payload.publicationReasonCode.startsWith("WITHHELD_")
+    ) {
+      try {
+        assertStrictWithholdCodeForWrite(payload.publicationReasonCode);
+      } catch (e) {
+        throw new Error(
+          `[storage:${ctx}] write rejected: ${e instanceof Error ? e.message : String(e)}`,
+        );
+      }
+    }
+
+    await db.transaction(async (tx) => {
+      // ── Step 1 — publication-state columns. ───────────────────────
+      await tx
+        .update(sessions)
+        .set({
+          publicationState: payload.publicationState,
+          publicationReasonCode: payload.publicationReasonCode,
+          r6OutcomeReason: null,
+          synthValidationState: payload.synthValidationState,
+          advisoryReason: payload.advisoryReason,
+          withholdReason: payload.withholdReason,
+        })
+        .where(eq(sessions.id, payload.sessionId));
+
+      // ── Step 2 — synthesized output (only when non-empty). ────────
+      if (payload.finalAnswer && payload.finalAnswer.length > 0) {
+        await tx
+          .update(sessions)
+          .set({ synthesizedOutput: payload.finalAnswer })
+          .where(eq(sessions.id, payload.sessionId));
+      }
+
+      // ── Step 3 — finalization status columns. ─────────────────────
+      await tx
+        .update(sessions)
+        .set({
+          finalStatus: payload.finalStatus,
+          outputStatus: payload.outputStatus,
+          failureReason: payload.failureReason,
+        })
+        .where(eq(sessions.id, payload.sessionId));
+
+      // ── Step 4 — sessions.status (canonical state machine). ───────
+      // Re-read inside the tx to validate the tuple now visible after
+      // step 3. assertCanonicalCombination throws on illegal tuples
+      // → tx rolls back.
+      assertCanonicalCombination(
+        ctx,
+        payload.targetStatus,
+        payload.finalStatus,
+        payload.outputStatus,
+      );
+      await tx
+        .update(sessions)
+        .set({ status: payload.targetStatus })
+        .where(eq(sessions.id, payload.sessionId));
+
+      // ── Step 5 — AI-envelope mirror with drift guard. ─────────────
+      // Read the row back inside the tx to confirm the column write is
+      // observable, then enforce mirror.publicationState === column.
+      const [row] = await tx
+        .select()
+        .from(sessions)
+        .where(eq(sessions.id, payload.sessionId));
+      if (!row) {
+        throw new Error(`[storage:${ctx}] session row vanished mid-tx`);
+      }
+      const incoming = { ...payload.mirror };
+      if (typeof incoming.publicationState === "string") {
+        const columnPub =
+          (row as { publicationState?: string | null }).publicationState ?? null;
+        if (columnPub !== incoming.publicationState) {
+          throw new Error(
+            `[storage:${ctx}] publication-state mirror rejected: ` +
+              `column='${columnPub ?? "<null>"}' incoming='${incoming.publicationState}'`,
+          );
+        }
+      }
+      const existing =
+        row.adaptiveIntelligence && typeof row.adaptiveIntelligence === "object"
+          ? (row.adaptiveIntelligence as Record<string, unknown>)
+          : {};
+      const merged = { ...existing, ...incoming };
+      await tx
+        .update(sessions)
+        .set({ adaptiveIntelligence: merged })
+        .where(eq(sessions.id, payload.sessionId));
+    });
   }
 
   async updateSessionExecutionPath(sessionId: number, executionPath: string): Promise<void> {

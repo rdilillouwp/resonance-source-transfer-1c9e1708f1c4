@@ -76,6 +76,15 @@ describe("terminal-state vocabulary collapse (Task #993)", () => {
       join(sharedDir, "artifact-contract.ts"),
       join(sharedDir, "governance-contract.ts"),
       join(sharedDir, "hardlock-public-contract.ts"),
+      // Task #1048 — the V2 TerminalOutcome contract intentionally
+      // restores "FAILED" as a distinct ValidationResult/PublicationState
+      // (4-state vocabulary: certified|advisory|withheld|failed). It is
+      // not a parallel vocabulary — it is the *replacement* terminal
+      // vocabulary mandated by the master-rewrite spec, gated behind
+      // TERMINAL_OUTCOME_V2 (default OFF). Adding here so the regression
+      // guard keeps protecting the legacy 3-state surface while the V2
+      // contract is allowed to use its sanctioned 4-state vocabulary.
+      join(sharedDir, "terminal-outcome.ts"),
     ]);
 
     const offenders: string[] = [];

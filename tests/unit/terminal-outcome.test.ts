@@ -594,3 +594,72 @@ describe("Section 12 hard-stop conditions (resolver-level)", () => {
     expect(containsBlockMarkers(out.standardOutput ?? "")).toBe(false);
   });
 });
+
+// ─── Test 13 — short-but-valid answers must certify (not be withheld) ────
+// Code-review fix: pickFinalAnswerCandidate previously rejected anything
+// shorter than 10 characters, which routed legitimate concise answers
+// ("Paris.", "Yes.") to withheld. The contract requires non-empty, not a
+// minimum length.
+
+describe("resolveTerminalOutcome — short valid answers are still valid", () => {
+  it("certifies a one-word factual answer ('Paris.')", () => {
+    const out = resolveTerminalOutcome(
+      baseInput({
+        userInput: "What is the capital of France?",
+        standardOutput: "Paris.",
+        synthesizedOutput: "Paris.",
+      }),
+    );
+    expect(out.publicationState).toBe("certified");
+    expect(out.finalAnswer).toBe("Paris.");
+    expect(out.sourceAnswerType).toBe("substantive_answer");
+  });
+
+  it("certifies a concise yes/no answer", () => {
+    const out = resolveTerminalOutcome(
+      baseInput({
+        userInput: "Is HTTPS encrypted?",
+        standardOutput: "Yes.",
+        synthesizedOutput: "Yes.",
+      }),
+    );
+    expect(out.publicationState).toBe("certified");
+    expect(out.finalAnswer).toBe("Yes.");
+  });
+});
+
+// ─── Test 14 — concise valid questions must NOT trigger clarification ────
+// Code-review fix: the classifier's soft "short and unspecific" signal
+// no longer forces clarification on its own. Only the strict
+// vague-decision-prompt pattern bank does. Concise valid questions
+// ("What is JWT?") with substantive drafts must classify as
+// substantive_answer.
+
+describe("classifySourceAnswer — soft short-input signal does not over-suppress", () => {
+  it("'What is JWT?' with a substantive draft is substantive_answer (not clarification)", () => {
+    const r = classifySourceAnswer({
+      userInput: "What is JWT?",
+      standardOutput: "JSON Web Token — a compact, URL-safe token for claims.",
+      synthesizedOutput: "JSON Web Token — a compact, URL-safe token for claims.",
+    });
+    expect(r.type).toBe("substantive_answer");
+  });
+
+  it("'Define TTL.' with a substantive draft is substantive_answer", () => {
+    const r = classifySourceAnswer({
+      userInput: "Define TTL.",
+      standardOutput: "TTL = time-to-live, the lifespan of a cached entry.",
+      synthesizedOutput: "TTL = time-to-live, the lifespan of a cached entry.",
+    });
+    expect(r.type).toBe("substantive_answer");
+  });
+
+  it("strict vague-decision pattern still wins regardless of draft", () => {
+    const r = classifySourceAnswer({
+      userInput: "Should we do it?",
+      standardOutput: "Here is a long substantive analysis you did not ask for.",
+      synthesizedOutput: "Here is a long substantive analysis you did not ask for.",
+    });
+    expect(r.type).toBe("clarification_request");
+  });
+});
