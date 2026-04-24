@@ -1038,3 +1038,9 @@ id = "ufeU-CJ7jEpKcAE_dDrHC"
 uri = "file://attached_assets/Task-994-Stress-Rerun-Bundle.pdf"
 type = "pdf"
 title = "Task #994 — 7-Prompt Stress Rerun (full bundle)"
+
+[[outputs]]
+id = "rttaDCruIP_7duAp74Vb_"
+uri = "file://.local/task-1027-report.md"
+type = "text"
+title = "Task #1027 Live Run Bug Report — Military HVT Scenario"
