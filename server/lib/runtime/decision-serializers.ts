@@ -1,6 +1,3 @@
-// constructs internal serializer return shapes (failureReason on builder
-// results); it does NOT persist terminal columns. Calls remain V1-safe; V2
-// terminal truth flows exclusively through persistTerminalOutcome.
 import type { DecisionState } from "./decision-state";
 import { DecisionTerminalState, mapConfidenceScore, confidenceLabelToScore, resolveTerminalState, type TerminalStateResolution } from "./decision-state";
 import { validatePublicSerializerBoundary } from "./decision-validators";

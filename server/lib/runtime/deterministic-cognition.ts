@@ -1,6 +1,3 @@
-// carries an internal `failure_reason` on its in-memory state machine; the
-// matching column write lives in phase-controller.ts (V2-gated) and the V2
-// envelope. This file does NOT persist terminal columns.
 import { callModel } from "./providers";
 import { logSessionEvent } from "./audit-logger";
 import { storage } from "../../storage";

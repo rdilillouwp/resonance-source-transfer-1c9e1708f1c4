@@ -1165,14 +1165,30 @@ export async function computeFinalizationGate(sessionId: number): Promise<Finali
           forcedDegradedReasons: [deliveryGateFailReason],
         },
       };
-      if (!legacyTerminalWriteShouldBypass()) {
-        await legacyWriteFinalizationStatusColumns(sessionId, withheldResult.finalStatus, withheldResult.outputStatus, withheldResult.failureReason);
+      if (legacyTerminalWriteShouldBypass()) {
+        try {
+          await persistCanonicalTerminalState(
+            sessionId,
+            session.status,
+            withheldResult.finalStatus,
+            withheldResult.outputStatus,
+          );
+        } catch (e) {
+          throw new Error(
+            `V2 chokepoint dispatch failed under TERMINAL_OUTCOME_V2=true at finalization-gate withhold path (sessionId=${sessionId}): ${(e as Error).message}`,
+          );
+        }
         await storage.updateSessionAdaptiveIntelligence(sessionId, {
           certificationForbiddenReasons: [deliveryGateFailReason],
           forcedDegradedReasons: [deliveryGateFailReason],
         });
+        return withheldResult;
       }
-      // Task #887 Steps 2/7: stamp canonical terminal state + run validator.
+      await legacyWriteFinalizationStatusColumns(sessionId, withheldResult.finalStatus, withheldResult.outputStatus, withheldResult.failureReason);
+      await storage.updateSessionAdaptiveIntelligence(sessionId, {
+        certificationForbiddenReasons: [deliveryGateFailReason],
+        forcedDegradedReasons: [deliveryGateFailReason],
+      });
       try {
         await persistCanonicalTerminalState(
           sessionId,
@@ -1611,53 +1627,69 @@ export async function applyFinalizationGate(sessionId: number): Promise<Finaliza
     console.log(`[FINALIZATION-GATE] Session ${sessionId}: Upgrading status from ${existingOutputStatus}/${existingFinalStatus} to ${result.outputStatus}/${result.finalStatus} — synthesis output now available`);
   }
 
-  if (!legacyTerminalWriteShouldBypass()) {
-    await legacyWriteFinalizationStatusColumns(sessionId, result.finalStatus, result.outputStatus, result.failureReason);
-  }
+  const _hardlockExtra =
+    result.finalStatus === "hardlocked"
+      ? {
+          hardlockJustification: synthesizeHardlockJustification({
+            category: deriveHardlockCategory(result.failureReason),
+            subsystem: "finalization-gate",
+            reasonCode: "HARDLOCK_AT_FINAL_WRITE",
+          }),
+        }
+      : {};
 
-  if (result.details.executionCoverage) {
-    await storage.updateSessionAdaptiveIntelligence(sessionId, {
-      executionCoverage: result.details.executionCoverage,
-      trustInputs: result.details.trustInputs,
-      certificationForbiddenReasons: result.details.certificationForbiddenReasons,
-      forcedDegradedReasons: result.details.forcedDegradedReasons,
-    });
-  }
-
-  // Task #887 Steps 2/7: stamp canonical {terminalState, publicationState}
-  // and run the run-state consistency validator as a non-throwing diagnostic.
-  // This is the last write before the function returns, so any subsequent
-  // observer (audit-trace endpoint, certificate generator, public payload
-  // serializer) sees the canonical record alongside the legacy status fields.
   let _canonicalTerminal: { terminalState: InternalTerminalState | null; publicationState: string | null } = {
     terminalState: null,
     publicationState: null,
   };
-  try {
-    const _hardlockExtra =
-      result.finalStatus === "hardlocked"
-        ? {
-            hardlockJustification: synthesizeHardlockJustification({
-              category: deriveHardlockCategory(result.failureReason),
-              subsystem: "finalization-gate",
-              reasonCode: "HARDLOCK_AT_FINAL_WRITE",
-            }),
-          }
-        : {};
-    _canonicalTerminal = await persistCanonicalTerminalState(
-      sessionId,
-      session?.status,
-      result.finalStatus,
-      result.outputStatus,
-      _hardlockExtra,
-    );
-  } catch (e) {
-    console.warn(`[GOVERNANCE-CONTRACT] Session ${sessionId}: terminal-state stamp failed (final write) — ${(e as Error).message}`);
-  }
 
-  if (shouldAllowUpgrade && (result.outputStatus === "delivered" || result.outputStatus === "certified") && session?.status === "completed_with_errors") {
-    // V1-only lifecycle upgrade; V2 owns status via the chokepoint above.
-    if (!legacyTerminalWriteShouldBypass()) {
+  if (legacyTerminalWriteShouldBypass()) {
+    try {
+      _canonicalTerminal = await persistCanonicalTerminalState(
+        sessionId,
+        session?.status,
+        result.finalStatus,
+        result.outputStatus,
+        _hardlockExtra,
+      );
+    } catch (e) {
+      throw new Error(
+        `V2 chokepoint dispatch failed under TERMINAL_OUTCOME_V2=true at finalization-gate final write (sessionId=${sessionId}): ${(e as Error).message}`,
+      );
+    }
+    if (result.details.executionCoverage) {
+      await storage.updateSessionAdaptiveIntelligence(sessionId, {
+        executionCoverage: result.details.executionCoverage,
+        trustInputs: result.details.trustInputs,
+        certificationForbiddenReasons: result.details.certificationForbiddenReasons,
+        forcedDegradedReasons: result.details.forcedDegradedReasons,
+      });
+    }
+    if (shouldAllowUpgrade && (result.outputStatus === "delivered" || result.outputStatus === "certified") && session?.status === "completed_with_errors") {
+      console.log(`[FINALIZATION-GATE] Session ${sessionId}: lifecycle upgrade owned by V2 chokepoint (output is ${result.outputStatus})`);
+    }
+  } else {
+    await legacyWriteFinalizationStatusColumns(sessionId, result.finalStatus, result.outputStatus, result.failureReason);
+    if (result.details.executionCoverage) {
+      await storage.updateSessionAdaptiveIntelligence(sessionId, {
+        executionCoverage: result.details.executionCoverage,
+        trustInputs: result.details.trustInputs,
+        certificationForbiddenReasons: result.details.certificationForbiddenReasons,
+        forcedDegradedReasons: result.details.forcedDegradedReasons,
+      });
+    }
+    try {
+      _canonicalTerminal = await persistCanonicalTerminalState(
+        sessionId,
+        session?.status,
+        result.finalStatus,
+        result.outputStatus,
+        _hardlockExtra,
+      );
+    } catch (e) {
+      console.warn(`[GOVERNANCE-CONTRACT] Session ${sessionId}: terminal-state stamp failed (final write) — ${(e as Error).message}`);
+    }
+    if (shouldAllowUpgrade && (result.outputStatus === "delivered" || result.outputStatus === "certified") && session?.status === "completed_with_errors") {
       await legacyWriteSessionStatusColumns(sessionId, "completed", session.currentPhaseIndex ?? 0);
       console.log(`[FINALIZATION-GATE] Session ${sessionId}: Session status upgraded from completed_with_errors to completed (output is ${result.outputStatus})`);
     }
