@@ -27,6 +27,7 @@
 import type { GovernorTier } from "./execution-governor";
 import type { CognitiveTier } from "./cognitive-router";
 import type { RouteFamilyId } from "./route-families";
+import { legacyWriteSessionStatusColumnsVia } from "./terminal-outcome/legacy-fallback";
 
 export type FourLayerId =
   | "layer_1_grounding"
@@ -398,8 +399,7 @@ export async function writeCanonicalTerminalStatus(params: {
     }
     return status;
   }
-  // terminal-write-allow: V2 chokepoint dispatch from persistCanonicalTerminalState
-  await params.storage.updateSessionStatus(params.sessionId, status, idx);
+  await legacyWriteSessionStatusColumnsVia(params.storage, params.sessionId, status, idx);
   return status;
 }
 

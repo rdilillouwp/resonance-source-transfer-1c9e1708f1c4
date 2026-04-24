@@ -717,9 +717,12 @@ describe("Task #1001 — source-integrity: phase-controller persist blocks are i
       path.resolve(process.cwd(), "server/lib/runtime/phase-controller.ts"),
       "utf8",
     );
-    // (a) phase-gate branch still emits the literal string.
-    const code = 'publicationReasonCode: "ADVISORY_AMBIGUITY_ROUTED"';
-    expect(phaseControllerSrc.split(code).length - 1).toBeGreaterThanOrEqual(1);
+    // (a) phase-gate branch still emits the literal string. Task #1058: the
+    // legacy column write has been routed through the positional-arg helper
+    // `legacyWritePublicationStateColumns(...)` to keep all terminal-column
+    // literals inside the V2-allowlisted prefix; the reason-code constant
+    // therefore now appears as a positional argument string.
+    expect(phaseControllerSrc.split('"ADVISORY_AMBIGUITY_ROUTED"').length - 1).toBeGreaterThanOrEqual(1);
     // (b) resolver branch now invokes the canonical helper.
     expect(phaseControllerSrc).toContain("resolveCanonicalPublication");
     // (c) canonical helper produces the same reason code via the

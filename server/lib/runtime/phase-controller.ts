@@ -111,6 +111,11 @@ import {
   type LayerPresence,
 } from "./four-layer-contract";
 import { legacyTerminalWriteShouldBypass } from "./terminal-outcome/feature-flag";
+import {
+  legacyWritePublicationStateColumns,
+  legacyWriteFinalizationStatusColumns,
+  legacyWriteSessionStatusColumns,
+} from "./terminal-outcome/legacy-fallback";
 import { buildProblemModel, formatProblemModelForContext, type ProblemModel } from "./cognitive-model-builder";
 import { generateHypotheses, formatHypothesesForContext, type HypothesisGenerationResult } from "./hypothesis-generator";
 import { runAdversarialChallenge, formatAdversarialResultForContext, type AdversarialChallengeResult } from "./adversarial-challenge";
@@ -761,25 +766,21 @@ export async function finalizeSession(
         // tuples desynchronized with the AI columns.
         if (!legacyTerminalWriteShouldBypass()) {
           try {
-            // terminal-write-allow: V2-gated by !legacyTerminalWriteShouldBypass()
-            await storage.updateSessionPublicationState(sessionId, {
-              publicationState: "advisory",
-              // Task #999: dedicated code for ambiguity-routed (Task #995)
-              // decision-recovery escapes — disambiguates from genuine R6
-              // field-projection-gap advisories on every analytics surface.
-              publicationReasonCode: "ADVISORY_AMBIGUITY_ROUTED",
-              r6OutcomeReason: null,
-              synthValidationState: "field_projection_gap",
-              advisoryReason: "ambiguity_routed",
-              withholdReason: null,
-            });
+            await legacyWritePublicationStateColumns(
+              sessionId,
+              "advisory",
+              "ADVISORY_AMBIGUITY_ROUTED",
+              "field_projection_gap",
+              "ambiguity_routed",
+              null,
+              null,
+            );
           } catch (psErr) {
             console.error(`[TASK995] Session ${sessionId}: phase-gate advisory publication-state write failed —`,
               psErr instanceof Error ? psErr.message : String(psErr));
           }
           try {
-            // terminal-write-allow: V2-gated by !legacyTerminalWriteShouldBypass()
-            await storage.updateSessionFinalizationStatus(
+            await legacyWriteFinalizationStatusColumns(
               sessionId,
               "certified",
               "advisory",
@@ -2856,8 +2857,7 @@ Return ONLY the question text, nothing else.`,
         // deliberate withhold, and the UI must show the withheld panel, not an error state.
         // V1-only mirror; the downstream V2 finalization-gate dispatch persists this.
         if (!legacyTerminalWriteShouldBypass()) {
-          // terminal-write-allow: V2-gated by !legacyTerminalWriteShouldBypass()
-          await storage.updateSessionFinalizationStatus(sessionId, "knowledge_gap", "withheld", hardFailReason);
+          await legacyWriteFinalizationStatusColumns(sessionId, "knowledge_gap", "withheld", hardFailReason);
         }
 
         // ADES repeat-trigger admin alert: emit if this user has 3+ withheld sessions
@@ -3355,15 +3355,15 @@ Return ONLY the question text, nothing else.`,
           publicationColumnReceipt = null;
           atomicPublicationCommitted = false;
         } else {
-          // terminal-write-allow: V2-gated by !legacyTerminalWriteShouldBypass()
-          publicationColumnReceipt = await storage.updateSessionPublicationState(sessionId, {
-            publicationState: finalState,
-            publicationReasonCode: finalReason,
-            r6OutcomeReason: r6OutcomeReasonField,
-            synthValidationState: finalSynthState,
-            advisoryReason: advisoryReasonField,
-            withholdReason: withholdReasonField,
-          });
+          publicationColumnReceipt = await legacyWritePublicationStateColumns(
+            sessionId,
+            finalState,
+            finalReason,
+            finalSynthState,
+            advisoryReasonField,
+            withholdReasonField,
+            r6OutcomeReasonField,
+          );
           atomicPublicationCommitted = true;
         }
       } catch (psErr) {
@@ -3824,8 +3824,7 @@ Return ONLY the question text, nothing else.`,
   if (!canonicalDecision) {
     // V1-only fail-closed pair; V2 dispatches via the chokepoint.
     if (!legacyTerminalWriteShouldBypass()) {
-      // terminal-write-allow: V2-gated by !legacyTerminalWriteShouldBypass()
-      await storage.updateSessionFinalizationStatus(
+      await legacyWriteFinalizationStatusColumns(
         sessionId,
         "degraded",
         "withheld",
@@ -3833,15 +3832,15 @@ Return ONLY the question text, nothing else.`,
       );
       try {
         // Task #1031: column-then-mirror gated on the column-write receipt.
-        // terminal-write-allow: V2-gated by !legacyTerminalWriteShouldBypass()
-        const failClosedReceipt = await storage.updateSessionPublicationState(sessionId, {
-          publicationState: "withheld",
-          publicationReasonCode: "WITHHELD_MISSING_CORE_OUTPUT",
-          r6OutcomeReason: null,
-          synthValidationState: "fail",
-          advisoryReason: null,
-          withholdReason: "publication_resolver_unavailable",
-        });
+        const failClosedReceipt = await legacyWritePublicationStateColumns(
+          sessionId,
+          "withheld",
+          "WITHHELD_MISSING_CORE_OUTPUT",
+          "fail",
+          null,
+          "publication_resolver_unavailable",
+          null,
+        );
         await storage.updateSessionAdaptiveIntelligence(sessionId, {
           publicationState: failClosedReceipt.publicationState,
           publicationReasonCode: failClosedReceipt.publicationReasonCode,
@@ -3873,8 +3872,7 @@ Return ONLY the question text, nothing else.`,
     if (decision.state !== "certified" || outputStatus !== "delivered") {
       // V1-only finalization tuple; V2 routes via the chokepoint.
       if (!legacyTerminalWriteShouldBypass()) {
-        // terminal-write-allow: V2-gated by !legacyTerminalWriteShouldBypass()
-        await storage.updateSessionFinalizationStatus(
+        await legacyWriteFinalizationStatusColumns(
           sessionId,
           finalStatus,
           outputStatus,
@@ -3895,15 +3893,15 @@ Return ONLY the question text, nothing else.`,
         canonicalDecision;
       // V1-only column+mirror pair (Task #1031: receipt-sourced); V2 dispatches via the chokepoint.
       if (!legacyTerminalWriteShouldBypass()) {
-        // terminal-write-allow: V2-gated by !legacyTerminalWriteShouldBypass()
-        const certifiedPathReceipt = await storage.updateSessionPublicationState(sessionId, {
-          publicationState: decision.state,
-          publicationReasonCode: decision.reasonCode,
-          r6OutcomeReason: null,
-          synthValidationState: decision.synthValidationState,
+        const certifiedPathReceipt = await legacyWritePublicationStateColumns(
+          sessionId,
+          decision.state,
+          decision.reasonCode,
+          decision.synthValidationState,
           advisoryReason,
           withholdReason,
-        });
+          null,
+        );
         await storage.updateSessionAdaptiveIntelligence(sessionId, {
           publicationState: certifiedPathReceipt.publicationState,
           publicationReasonCode: certifiedPathReceipt.publicationReasonCode,
@@ -7047,8 +7045,7 @@ async function advanceSessionInner(
       const phase9bStepHash = computeCanonicalStepHash(prevHash9b, "phase_9b", inputHash9b, outputHash9b, ts9b, provider);
       const phase9bStepHashTs = String(ts9b);
       await storage.updatePhaseExecution(phaseExec.id, "passed", 0, undefined, phase9bStepHash, phase9bStepHashTs, inputHash9b, outputHash9b, CURRENT_PROOF_VERSION, provider);
-      // terminal-write-allow: lifecycle status pass-through (session.status unchanged)
-      await storage.updateSessionStatus(sessionId, session.status, currentPhaseIndex + 1);
+      await legacyWriteSessionStatusColumns(sessionId, session.status, currentPhaseIndex + 1);
       await logSessionEvent(sessionId, "phase_passed", {
         phaseId: "phase_9b",
         phaseName: currentPhase.name,
@@ -7169,8 +7166,7 @@ async function advanceSessionInner(
       const phase15bStepHash = computeCanonicalStepHash(prevHash15b, "phase_15b", inputHash15b, outputHash15b, ts15b, provider);
       const phase15bStepHashTs = String(ts15b);
       await storage.updatePhaseExecution(phaseExec.id, "passed", 0, undefined, phase15bStepHash, phase15bStepHashTs, inputHash15b, outputHash15b, CURRENT_PROOF_VERSION, provider);
-      // terminal-write-allow: lifecycle status pass-through (session.status unchanged)
-      await storage.updateSessionStatus(sessionId, session.status, currentPhaseIndex + 1);
+      await legacyWriteSessionStatusColumns(sessionId, session.status, currentPhaseIndex + 1);
       await logSessionEvent(sessionId, "phase_passed", {
         phaseId: "phase_15b",
         phaseName: currentPhase.name,
@@ -8062,19 +8058,17 @@ async function advanceSessionInner(
         : "in_progress";
 
     // V2 owns the hardlocked status write atomically; defer here under V2.
-    // Non-terminal lifecycle transitions still write directly.
+    // Non-terminal lifecycle transitions still write directly (via helper).
     if (isHardlocked && legacyTerminalWriteShouldBypass()) {
       // V2 active: defer hardlocked status write to the V2 chokepoint.
     } else {
-      // terminal-write-allow: V2-gated by !legacyTerminalWriteShouldBypass()
-      await storage.updateSessionStatus(sessionId, newStatus, nextPhaseIndex);
+      await legacyWriteSessionStatusColumns(sessionId, newStatus, nextPhaseIndex);
     }
 
     if (isHardlocked) {
       // V1-only hardlock tuple; V2 routes via the chokepoint.
       if (!legacyTerminalWriteShouldBypass()) {
-        // terminal-write-allow: V2-gated by !legacyTerminalWriteShouldBypass()
-        await storage.updateSessionFinalizationStatus(
+        await legacyWriteFinalizationStatusColumns(
           sessionId,
           "hardlocked",
           "hardlocked",

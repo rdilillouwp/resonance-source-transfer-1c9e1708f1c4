@@ -115,64 +115,24 @@ const TERMINAL_CALL_SITE_PATTERNS: string[] = [
   "storage\\.updateSessionStatus\\([^,)]+,\\s*[a-zA-Z_$][\\w$.]*\\s*[,)]",
 ];
 
-// Task #1058 — ALLOWED_PREFIXES. Path allow-list of files permitted to
-// reference terminal-truth columns. Two categories:
-//
-//   (a) V2 chokepoint + low-level storage + state-machine helpers — the
-//       only places where terminal columns are *authoritatively* written.
-//
-//   (b) V1 grandfathered runtime files. These files retain legacy
-//       column-write code that physically executes only when V2 is OFF
-//       (rollback). Every legacy write inside them is gated by an early
-//       `if (legacyTerminalWriteShouldBypass()) return;` (or equivalent
-//       upstream V2 dispatch). Under V2 those branches are unreachable;
-//       finalization-gate hard-throws upstream when V2 dispatch fails
-//       (lines 140 / 244). Build guard treats these files as on-path
-//       so that surgical-removal does not require synthesizing a new
-//       legacy-only directory. Adding a new file here requires a
-//       documented V2 gate at every column-write site.
-//
-//   (c) Synthetic runners (benchmarks, stress test, fixtures) — never
-//       represent real user sessions; their writes are isolated and
-//       documented as test-only.
-//
-// Everything else: any column-write match outside this list fails the
-// build. Markers (per-line / per-block) are NOT honored for runtime
-// files — only for shared/, tests/, scripts/, and the synthetic
-// runners listed in MARKER_HONORED entries below.
+// Task #1058 — ALLOWED_PREFIXES. Strict allow-list as required by the
+// task spec: terminal-truth WRITERS only (V2 chokepoint, low-level
+// storage, state-machine helpers), plus non-runtime tooling/types/
+// fixtures. NO grandfathered runtime entries. Every other runtime file
+// must avoid matching the terminal-column patterns at all.
 const ALLOWED_PREFIXES: string[] = [
-  // (a) V2 writer + storage + state machine
   "server/lib/runtime/terminal-outcome/",
   "server/storage.ts",
   "server/lib/runtime/session-state-transitions.ts",
-  // (b) V1 grandfathered runtime — every column-write site is V2-gated
-  "server/index.ts",
-  "server/routes.ts",
-  "server/lib/runtime/phase-controller.ts",
-  "server/lib/runtime/finalization-gate.ts",
-  "server/lib/runtime/finalization-rescue.ts",
-  "server/lib/runtime/hardlock-manager.ts",
-  "server/lib/runtime/four-layer-contract.ts",
-  "server/lib/runtime/terminal-authority.ts",
-  // (c) synthetic runners
-  "server/lib/benchmark/",
-  "server/lib/runtime/efdl-stress-test.ts",
-  // non-runtime
   "shared/",
   "tests/",
   "scripts/",
 ];
 
-// Per-line allow marker. Place on the matching line OR the line directly
-// above; the rest of the line/comment is freeform reason text.
-//
-// Task #1058 (post-validator-rev10): per-line and per-block markers are
-// NOT honored for runtime files. They are accepted ONLY in the marker-
-// honored prefixes below — non-runtime tooling, fixtures, and synthetic
-// test runners. Runtime files must live in `ALLOWED_PREFIXES` (path
-// allow-list) to reference terminal columns; markers cannot grant
-// runtime exemption. This forecloses the comment-based grandfathering
-// loophole flagged by the rev10 reviewer.
+// Per-line / per-block allow marker. Honored only for non-runtime tooling,
+// fixtures, and synthetic test runners (MARKER_HONORED_PREFIXES). Runtime
+// files must live in ALLOWED_PREFIXES; markers do not grant runtime
+// exemption.
 const ALLOW_MARKER_RE = /terminal-write-allow\s*:/i;
 const MARKER_HONORED_PREFIXES: string[] = [
   "shared/",

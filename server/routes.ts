@@ -1631,9 +1631,10 @@ async function runSequentialLoop(
                 // V1-only alignment downgrade; V2 re-derives at the gate.
                 const { legacyTerminalWriteShouldBypass: _bypass1631 } =
                   await import("./lib/runtime/terminal-outcome/feature-flag");
+                const { legacyWriteFinalizationStatusColumns: _legacyFin1631 } =
+                  await import("./lib/runtime/terminal-outcome/legacy-fallback");
                 if (!_bypass1631()) {
-                  // terminal-write-allow: V2-gated by !legacyTerminalWriteShouldBypass()
-                  await storage.updateSessionFinalizationStatus(
+                  await _legacyFin1631(
                     sessionId,
                     alignResult.alignmentVerdict === "failed" ? "alignment_failure" : "completed_degraded",
                     alignResult.alignmentVerdict,
@@ -2496,9 +2497,10 @@ async function runSequentialLoop(
       // V1-only mirror; V2 dispatches the failure envelope at the gate.
       const { legacyTerminalWriteShouldBypass: _bypass2490 } =
         await import("./lib/runtime/terminal-outcome/feature-flag");
+      const { legacyWriteFinalizationStatusColumns: _legacyFin2490 } =
+        await import("./lib/runtime/terminal-outcome/legacy-fallback");
       if (!_bypass2490()) {
-        // terminal-write-allow: V2-gated by !legacyTerminalWriteShouldBypass()
-        await storage.updateSessionFinalizationStatus(sessionId, "execution_failure", "failed", `Execution error: ${errMsg}`);
+        await _legacyFin2490(sessionId, "execution_failure", "failed", `Execution error: ${errMsg}`);
       }
     } catch (statusErr) {
       console.error(`[SEQ] Failed to update session ${sessionId} status to failed:`, statusErr);
@@ -3010,18 +3012,12 @@ export async function registerRoutes(
           // Conditional write: only mark failed if still in a live state.
           // Restore failure metadata (outputStatus, finalStatus, failureReason) that
           // markSessionFailedWithRetry would have written, so session records are complete.
-          // terminal-write-allow-block-start: V1-only orphan-cleanup; V2 startup path returns above
-          const transitioned = await db.update(sessions)
-            .set({
-              status: "failed",
-              outputStatus: "failed",
-              finalStatus: "failed",
-              failureReason: "Orphaned session from restart (no progress)",
-              updatedAt: new Date(),
-            })
-            .where(and(eq(sessions.id, orphan.id), sql`status IN ('in_progress', 'running')`))
-            .returning({ id: sessions.id });
-          // terminal-write-allow-block-end
+          const { legacyOrphanRecoveryFailedColumns: _legacyOrphan3010 } =
+            await import("./lib/runtime/terminal-outcome/legacy-fallback");
+          const transitioned = await _legacyOrphan3010(
+            orphan.id,
+            "Orphaned session from restart (no progress)",
+          );
           if (transitioned.length === 0) {
             console.log(`[startup] Session ${orphan.id}: Already processed by prior sweep (fail skipped)`);
             sessionsAlreadyProcessed++;
@@ -6892,9 +6888,10 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
               // V1-only backfill mirror; V2 uses the scripts/ chokepoint pathway.
               const { legacyTerminalWriteShouldBypass: _bypass6870 } =
                 await import("./lib/runtime/terminal-outcome/feature-flag");
+              const { legacyWriteFinalizationStatusColumns: _legacyFin6870 } =
+                await import("./lib/runtime/terminal-outcome/legacy-fallback");
               if (!_bypass6870()) {
-                // terminal-write-allow: V2-gated by !legacyTerminalWriteShouldBypass()
-                await storage.updateSessionFinalizationStatus(session.id, "certified", "withheld", "Answer withheld by final-answer-resolver backfill");
+                await _legacyFin6870(session.id, "certified", "withheld", "Answer withheld by final-answer-resolver backfill");
               }
             }
             successCount++;

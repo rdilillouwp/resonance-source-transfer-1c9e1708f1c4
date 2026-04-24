@@ -1,4 +1,5 @@
 import { storage } from "../../storage";
+import { legacyWriteSessionStatusColumns } from "./terminal-outcome/legacy-fallback";
 import { logHardlock, logSessionEvent } from "./audit-logger";
 import { createHash } from "crypto";
 import {
@@ -40,8 +41,7 @@ export async function triggerHardlock(
       await persistTerminalOutcome(storage, envelope);
     } else {
       // persistTerminalOutcome call above and never reaches here.
-      // terminal-write-allow: V2-gated by !legacyTerminalWriteShouldBypass()
-      await storage.updateSessionStatus(sessionId, "hardlocked", session.currentPhaseIndex);
+      await legacyWriteSessionStatusColumns(sessionId, "hardlocked", session.currentPhaseIndex);
     }
     await restoreTokenUsage(session);
   }

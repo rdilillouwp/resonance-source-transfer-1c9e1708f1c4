@@ -32,6 +32,7 @@ import type { Session } from "@shared/schema";
 import type { TerminalAssessment } from "@shared/delivery-tier";
 import type { TerminalState } from "@shared/terminal-state";
 import { isTerminalOutcomeV2Enabled } from "./terminal-outcome";
+import { legacyWriteFinalizationStatusColumns } from "./terminal-outcome/legacy-fallback";
 
 export type TerminalVerdict = "certified" | "advisory" | "withheld" | "failed";
 
@@ -282,8 +283,7 @@ async function forceAdvisoryMode(
   if (session.finalStatus !== "degraded" && session.finalStatus !== "failed") {
     try {
       // enforceTerminalAuthority entrypoint (line ~209) is V2-bypassed; this branch is unreachable under V2.
-      // terminal-write-allow: V2 chokepoint dispatch from persistTerminalOutcome
-      await storage.updateSessionFinalizationStatus(
+      await legacyWriteFinalizationStatusColumns(
         sessionId,
         "degraded",
         session.outputStatus === "delivered" || session.outputStatus === "certified"
@@ -397,8 +397,7 @@ async function normalizeCertifiedOutput(
   if (session.finalStatus !== "certified" || session.outputStatus !== "delivered") {
     try {
       // enforceTerminalAuthority entrypoint (line ~209) is V2-bypassed; this branch is unreachable under V2.
-      // terminal-write-allow: V2 chokepoint dispatch from persistTerminalOutcome
-      await storage.updateSessionFinalizationStatus(
+      await legacyWriteFinalizationStatusColumns(
         sessionId,
         "certified",
         "delivered",

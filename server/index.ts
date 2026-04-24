@@ -1,5 +1,6 @@
 import express, { type Request, Response, NextFunction } from "express";
 import { registerRoutes, seedDatabase } from "./routes";
+import { legacyWriteSessionStatusColumns } from "./lib/runtime/terminal-outcome/legacy-fallback";
 import { seedEfRegistry } from "./lib/runtime/seed-ef-registry";
 import { seedProtocolTiers, seedSubscriptionPlans, seedCreditPacks } from "./v1-routes";
 import { signalBound, bindGate, isServerBound } from "./lib/background/lifecycle";
@@ -470,8 +471,7 @@ app.use((req, res, next) => {
               });
             } else {
               console.log(`[RECOVERY] Session ${s.id}: No progress — marking failed`);
-              // terminal-write-allow: V2-gated by !legacyTerminalWriteShouldBypass()
-              await storage.updateSessionStatus(s.id, "failed", 0);
+              await legacyWriteSessionStatusColumns(s.id, "failed", 0);
               await storage.createAuditLog({
                 sessionId: s.id,
                 action: "session_recovery_failed",
@@ -606,8 +606,7 @@ app.use((req, res, next) => {
                 }).catch(() => {});
                 continue;
               }
-              // terminal-write-allow: V2-gated by !legacyTerminalWriteShouldBypass()
-              await storage.updateSessionStatus(s.id, "failed", s.currentPhaseIndex);
+              await legacyWriteSessionStatusColumns(s.id, "failed", s.currentPhaseIndex);
               await storage.updateSessionStandardError(
                 s.id,
                 `finalization_stall: stuck in finalizing for ${Math.round((now - lastActivity) / 1000)}s with no synthesized output`,

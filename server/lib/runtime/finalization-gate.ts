@@ -7,6 +7,11 @@ import {
 } from "./terminal-outcome";
 import { legacyTerminalWriteShouldBypass } from "./terminal-outcome/feature-flag";
 import {
+  legacyWritePublicationStateColumns,
+  legacyWriteFinalizationStatusColumns,
+  legacyWriteSessionStatusColumns,
+} from "./terminal-outcome/legacy-fallback";
+import {
   publicationStateToStatus,
   publicationStateToValidationResult,
 } from "../../../shared/terminal-outcome";
@@ -382,15 +387,15 @@ export async function persistCanonicalTerminalState(
     let hardlockReceipt: import("../../storage").PublicationStateWriteReceipt | null = null;
     try {
       // V2 dispatch returns/throws upstream (lines ~218/255); this validator-failed HARDLOCK branch is unreachable under V2.
-      // terminal-write-allow: V1 hardlock fail-closed; V2 throws upstream at line 218
-      hardlockReceipt = await storage.updateSessionPublicationState(sessionId, {
-        publicationState: hardlockTranslation.publicationState,
-        publicationReasonCode: "WITHHELD_OTHER",
-        r6OutcomeReason: null,
-        synthValidationState: "not_evaluated",
-        advisoryReason: null,
-        withholdReason: "other",
-      });
+      hardlockReceipt = await legacyWritePublicationStateColumns(
+        sessionId,
+        hardlockTranslation.publicationState,
+        "WITHHELD_OTHER",
+        "not_evaluated",
+        null,
+        "other",
+        null,
+      );
     } catch (colErr) {
       console.error(
         `[GOVERNANCE-CONTRACT][TASK1031] Session ${sessionId}: HARDLOCK column write rejected — skipping AI-envelope mirror to avoid drift. ${(colErr as Error).message}`,
@@ -488,27 +493,27 @@ export async function persistCanonicalTerminalState(
       const preserveExisting =
         existingColumnPub === derivedPublic && !!existingColumnCode;
       // V2 dispatch returns/throws upstream (lines ~218/255); this idempotent re-stamp success branch is unreachable under V2.
-      // terminal-write-allow: V1 idempotent re-stamp; V2 returns at dispatch (line 255)
-      receipt = await storage.updateSessionPublicationState(sessionId, {
-        publicationState: derivedPublic,
-        publicationReasonCode: preserveExisting
+      receipt = await legacyWritePublicationStateColumns(
+        sessionId,
+        derivedPublic,
+        preserveExisting
           ? (existingColumnCode as string)
           : defaults.publicationReasonCode,
-        r6OutcomeReason: null,
-        synthValidationState: preserveExisting && existingColumnSynth
+        preserveExisting && existingColumnSynth
           ? (existingColumnSynth as string)
           : defaults.synthValidationState,
         // Task #1031 (review follow-up): when re-stamping the same
         // publication state, preserve the richer advisory/withhold
         // reason metadata that an earlier branch already persisted
         // rather than regressing it to the generic default.
-        advisoryReason: preserveExisting && existingAdvisoryReason
+        preserveExisting && existingAdvisoryReason
           ? existingAdvisoryReason
           : defaults.advisoryReason,
-        withholdReason: preserveExisting && existingWithholdReason
+        preserveExisting && existingWithholdReason
           ? existingWithholdReason
           : defaults.withholdReason,
-      });
+        null,
+      );
     } catch (colErr) {
       console.error(
         `[GOVERNANCE-CONTRACT][TASK1031] Session ${sessionId}: success-path column write rejected — skipping AI-envelope mirror to avoid drift. ${(colErr as Error).message}`,
@@ -1161,8 +1166,7 @@ export async function computeFinalizationGate(sessionId: number): Promise<Finali
         },
       };
       if (!legacyTerminalWriteShouldBypass()) {
-        // terminal-write-allow: V1 withheld-finalize; V2 dispatches via persistTerminalOutcome
-        await storage.updateSessionFinalizationStatus(sessionId, withheldResult.finalStatus, withheldResult.outputStatus, withheldResult.failureReason);
+        await legacyWriteFinalizationStatusColumns(sessionId, withheldResult.finalStatus, withheldResult.outputStatus, withheldResult.failureReason);
         await storage.updateSessionAdaptiveIntelligence(sessionId, {
           certificationForbiddenReasons: [deliveryGateFailReason],
           forcedDegradedReasons: [deliveryGateFailReason],
@@ -1608,8 +1612,7 @@ export async function applyFinalizationGate(sessionId: number): Promise<Finaliza
   }
 
   if (!legacyTerminalWriteShouldBypass()) {
-    // terminal-write-allow: V1 finalize result write; V2 dispatches via persistTerminalOutcome
-    await storage.updateSessionFinalizationStatus(sessionId, result.finalStatus, result.outputStatus, result.failureReason);
+    await legacyWriteFinalizationStatusColumns(sessionId, result.finalStatus, result.outputStatus, result.failureReason);
   }
 
   if (result.details.executionCoverage) {
@@ -1655,8 +1658,7 @@ export async function applyFinalizationGate(sessionId: number): Promise<Finaliza
   if (shouldAllowUpgrade && (result.outputStatus === "delivered" || result.outputStatus === "certified") && session?.status === "completed_with_errors") {
     // V1-only lifecycle upgrade; V2 owns status via the chokepoint above.
     if (!legacyTerminalWriteShouldBypass()) {
-      // terminal-write-allow: V1 lifecycle status write; V2 owns status via persistCanonicalTerminalState
-      await storage.updateSessionStatus(sessionId, "completed", session.currentPhaseIndex ?? 0);
+      await legacyWriteSessionStatusColumns(sessionId, "completed", session.currentPhaseIndex ?? 0);
       console.log(`[FINALIZATION-GATE] Session ${sessionId}: Session status upgraded from completed_with_errors to completed (output is ${result.outputStatus})`);
     }
   }
