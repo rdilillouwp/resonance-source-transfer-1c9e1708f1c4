@@ -270,6 +270,64 @@ export function buildWithheldFinalAnswer(parts: WithheldAnswerParts): string {
   return lines.join("\n\n");
 }
 
+// ─── V2 reason-code write-side validator (Task #1048) ────────────────────
+// Asserts that a `publicationReasonCode` belongs to the V2 vocabulary AND
+// matches its publicationState bucket. The legacy `assertStrictWithholdCodeForWrite`
+// (decision-recovery-contract) enforces a different 4-code contract for
+// pre-V2 sessions and is NOT applicable to V2 writes — V2 has its own
+// 7-code WITHHELD_* enum that the legacy whitelist would unconditionally
+// reject. This helper is the V2-side equivalent and MUST be invoked by
+// every V2 terminal-truth writer before any column mutation.
+
+const ADVISORY_REASON_CODES: readonly TerminalOutcomeReasonCode[] = [
+  "ADVISORY_VALIDATOR_DOWNGRADED",
+  "ADVISORY_CLARIFICATION_REQUEST",
+  "ADVISORY_PARTIAL_GROUNDING",
+  "ADVISORY_TRUST_DEGRADED",
+];
+
+const WITHHELD_REASON_CODES: readonly TerminalOutcomeReasonCode[] = [
+  "WITHHELD_SAFETY_REFUSAL",
+  "WITHHELD_EMPTY_OR_INVALID",
+  "WITHHELD_CLARIFICATION_REQUEST",
+  "WITHHELD_VALIDATOR_BLOCKING",
+  "WITHHELD_CROSS_PHASE_CONTRADICTION",
+  "WITHHELD_MISSING_CORE_OUTPUT",
+  "WITHHELD_OTHER",
+];
+
+export function assertTerminalOutcomeReasonCodeForWrite(
+  publicationState: TerminalOutcomePublicationState,
+  publicationReasonCode: string,
+): void {
+  if (
+    !(TERMINAL_OUTCOME_REASON_CODES as readonly string[]).includes(
+      publicationReasonCode,
+    )
+  ) {
+    throw new Error(
+      `[terminal-outcome] write rejected: '${publicationReasonCode}' is not a V2 publicationReasonCode (allowed: ${TERMINAL_OUTCOME_REASON_CODES.join(", ")})`,
+    );
+  }
+  const allowed: readonly string[] = (() => {
+    switch (publicationState) {
+      case "certified":
+        return ["CERTIFIED"];
+      case "advisory":
+        return ADVISORY_REASON_CODES;
+      case "withheld":
+        return WITHHELD_REASON_CODES;
+      case "failed":
+        return ["RUNTIME_FAILURE"];
+    }
+  })();
+  if (!allowed.includes(publicationReasonCode)) {
+    throw new Error(
+      `[terminal-outcome] write rejected: publicationState='${publicationState}' incompatible with publicationReasonCode='${publicationReasonCode}' (allowed for this state: ${allowed.join(", ")})`,
+    );
+  }
+}
+
 // ─── Type guards ─────────────────────────────────────────────────────────
 
 export function isTerminalOutcomePublicationState(

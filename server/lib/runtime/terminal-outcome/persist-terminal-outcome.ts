@@ -122,12 +122,19 @@ export async function persistTerminalOutcome(
   );
 
   // Sanitized envelope copy used as the mirror's `terminalOutcome` field.
+  // CRITICAL: when sanitizePublicOutput strips a string to "" (because every
+  // visible byte was a BLOCK_* marker) we MUST persist the empty/sanitized
+  // form, never the unsanitized original. Falling back to the raw value
+  // here would re-introduce the very BLOCK_* markers the sanitizer just
+  // stripped and violate the master spec's "every persisted user-facing
+  // string is sanitized" invariant.
+  const sanitizedStandardOutput = outcome.standardOutput
+    ? sanitizePublicOutput(outcome.standardOutput)
+    : null;
   const sanitizedOutcome: TerminalOutcome = {
     ...outcome,
-    finalAnswer: finalAnswer.length > 0 ? finalAnswer : outcome.finalAnswer,
-    standardOutput: outcome.standardOutput
-      ? sanitizePublicOutput(outcome.standardOutput)
-      : null,
+    finalAnswer,
+    standardOutput: sanitizedStandardOutput,
     protocolOutput,
     userVisibleTitle: sanitizedTitle,
     userVisibleSummary: sanitizedSummary,

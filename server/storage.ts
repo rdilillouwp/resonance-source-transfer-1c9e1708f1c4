@@ -104,6 +104,10 @@ import { eq, desc, asc, and, or, gte, gt, count, lt, lte, sql, isNotNull, ne, is
 import { randomBytes, randomUUID, createHash } from "crypto";
 import { isCanonicalCombination, isLegalSessionTransition, NON_TERMINAL_SESSION_STATUSES, type SessionStatus } from "@shared/session-state-machine";
 import { assertStrictWithholdCodeForWrite } from "@shared/decision-recovery-contract";
+import {
+  assertTerminalOutcomeReasonCodeForWrite,
+  isTerminalOutcomePublicationState,
+} from "@shared/terminal-outcome";
 import { PROTECTED_TERMINAL_STATUSES, NON_TERMINAL_TARGETS } from "./lib/runtime/session-state-guards";
 import { checkExecutionCoverageOverwrite } from "./lib/runtime/adaptive-intelligence-guards";
 import {
@@ -2780,18 +2784,26 @@ export class DatabaseStorage implements IStorage {
     const ctx = `persistTerminalTruthAtomic(${payload.sessionId})`;
 
     // Pre-tx validation — fail fast before opening a transaction.
-    if (
-      payload.publicationState === "withheld" &&
-      payload.publicationReasonCode &&
-      !payload.publicationReasonCode.startsWith("WITHHELD_")
-    ) {
-      try {
-        assertStrictWithholdCodeForWrite(payload.publicationReasonCode);
-      } catch (e) {
-        throw new Error(
-          `[storage:${ctx}] write rejected: ${e instanceof Error ? e.message : String(e)}`,
-        );
-      }
+    // V2 publicationReasonCode whitelist (Task #1048): assert the incoming
+    // code is in the V2 vocabulary AND matches its publicationState bucket.
+    // This rejects junk codes like 'WITHHELD_GARBAGE' or cross-bucket
+    // confusion ('WITHHELD_*' under publicationState='advisory'), which the
+    // legacy `assertStrictWithholdCodeForWrite` whitelist (4 non-WITHHELD_
+    // codes) cannot enforce because V2 emits its own 7-code WITHHELD_* enum.
+    if (!isTerminalOutcomePublicationState(payload.publicationState)) {
+      throw new Error(
+        `[storage:${ctx}] write rejected: '${payload.publicationState}' is not a V2 publicationState`,
+      );
+    }
+    try {
+      assertTerminalOutcomeReasonCodeForWrite(
+        payload.publicationState,
+        payload.publicationReasonCode,
+      );
+    } catch (e) {
+      throw new Error(
+        `[storage:${ctx}] write rejected: ${e instanceof Error ? e.message : String(e)}`,
+      );
     }
 
     await db.transaction(async (tx) => {

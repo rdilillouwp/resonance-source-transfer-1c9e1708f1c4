@@ -32,6 +32,7 @@ import {
   sanitizePublicOutput,
 } from "@shared/sanitize-public-output";
 import {
+  assertTerminalOutcomeReasonCodeForWrite,
   buildWithheldFinalAnswer,
   FAILURE_ENVELOPE_FINAL_ANSWER,
   publicationStateToStatus,
@@ -661,5 +662,109 @@ describe("classifySourceAnswer — soft short-input signal does not over-suppres
       synthesizedOutput: "Here is a long substantive analysis you did not ask for.",
     });
     expect(r.type).toBe("clarification_request");
+  });
+});
+
+// ─── V2 reason-code whitelist (Task #1048 code-review fix) ──────────────
+// The atomic terminal-truth writer must reject any publicationReasonCode
+// that is not in the V2 vocabulary, AND any code that does not match its
+// publicationState bucket. The legacy `assertStrictWithholdCodeForWrite`
+// (4-code whitelist) cannot serve V2 because V2 emits its own 7-code
+// WITHHELD_* enum that the legacy whitelist would unconditionally reject.
+
+describe("assertTerminalOutcomeReasonCodeForWrite (V2 reason-code whitelist)", () => {
+  it("accepts every documented (state, code) pair", () => {
+    expect(() =>
+      assertTerminalOutcomeReasonCodeForWrite("certified", "CERTIFIED"),
+    ).not.toThrow();
+    for (const c of [
+      "ADVISORY_VALIDATOR_DOWNGRADED",
+      "ADVISORY_CLARIFICATION_REQUEST",
+      "ADVISORY_PARTIAL_GROUNDING",
+      "ADVISORY_TRUST_DEGRADED",
+    ]) {
+      expect(() =>
+        assertTerminalOutcomeReasonCodeForWrite("advisory", c),
+      ).not.toThrow();
+    }
+    for (const c of [
+      "WITHHELD_SAFETY_REFUSAL",
+      "WITHHELD_EMPTY_OR_INVALID",
+      "WITHHELD_CLARIFICATION_REQUEST",
+      "WITHHELD_VALIDATOR_BLOCKING",
+      "WITHHELD_CROSS_PHASE_CONTRADICTION",
+      "WITHHELD_MISSING_CORE_OUTPUT",
+      "WITHHELD_OTHER",
+    ]) {
+      expect(() =>
+        assertTerminalOutcomeReasonCodeForWrite("withheld", c),
+      ).not.toThrow();
+    }
+    expect(() =>
+      assertTerminalOutcomeReasonCodeForWrite("failed", "RUNTIME_FAILURE"),
+    ).not.toThrow();
+  });
+
+  it("rejects a junk WITHHELD_* code that is not in the V2 enum", () => {
+    expect(() =>
+      assertTerminalOutcomeReasonCodeForWrite("withheld", "WITHHELD_GARBAGE"),
+    ).toThrow(/not a V2 publicationReasonCode/);
+  });
+
+  it("rejects a cross-bucket code (advisory state with WITHHELD_* code)", () => {
+    expect(() =>
+      assertTerminalOutcomeReasonCodeForWrite(
+        "advisory",
+        "WITHHELD_SAFETY_REFUSAL",
+      ),
+    ).toThrow(/incompatible with publicationReasonCode/);
+  });
+
+  it("rejects a cross-bucket code (certified state with ADVISORY_* code)", () => {
+    expect(() =>
+      assertTerminalOutcomeReasonCodeForWrite(
+        "certified",
+        "ADVISORY_PARTIAL_GROUNDING",
+      ),
+    ).toThrow(/incompatible with publicationReasonCode/);
+  });
+
+  it("rejects an empty string", () => {
+    expect(() =>
+      assertTerminalOutcomeReasonCodeForWrite("withheld", ""),
+    ).toThrow(/not a V2 publicationReasonCode/);
+  });
+
+  it("rejects a legacy strict-withhold code (different vocabulary)", () => {
+    expect(() =>
+      assertTerminalOutcomeReasonCodeForWrite(
+        "withheld",
+        "STRUCTURAL_INCOHERENCE",
+      ),
+    ).toThrow(/not a V2 publicationReasonCode/);
+  });
+});
+
+// ─── Sanitization is the final word — never fall back to raw (Task #1048) ─
+// The persist writer must NEVER fall back to an unsanitized string when
+// sanitization strips the body to "". The mirror payload's terminalOutcome
+// envelope must contain the sanitized form (which may be ""), not the raw
+// original — otherwise BLOCK_* markers leak back into persistence.
+
+describe("sanitizePublicOutput — empty result is still authoritative", () => {
+  it("a string of pure BLOCK_* HTML-comment markers sanitizes to an empty string", () => {
+    expect(sanitizePublicOutput("<!-- BLOCK_FOO -->")).toBe("");
+    expect(
+      sanitizePublicOutput("<!-- BLOCK_FOO --><!-- /BLOCK_FOO -->"),
+    ).toBe("");
+    // Sentinel: caller must NOT fall back to the raw input on empty result.
+    // (No way to assert non-fallback here — the contract test is in the
+    // persist-writer tests; this case documents the design intent.)
+  });
+
+  it("BLOCK_* markers in a partial string are stripped, leaving real text", () => {
+    expect(
+      sanitizePublicOutput("Hello <!-- BLOCK_FOO -->World"),
+    ).toBe("Hello World");
   });
 });
