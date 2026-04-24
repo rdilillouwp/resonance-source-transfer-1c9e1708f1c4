@@ -2820,13 +2820,21 @@ export class DatabaseStorage implements IStorage {
         })
         .where(eq(sessions.id, payload.sessionId));
 
-      // ── Step 2 — synthesized output (only when non-empty). ────────
-      if (payload.finalAnswer && payload.finalAnswer.length > 0) {
-        await tx
-          .update(sessions)
-          .set({ synthesizedOutput: payload.finalAnswer })
-          .where(eq(sessions.id, payload.sessionId));
-      }
+      // ── Step 2 — synthesized output (deterministic — always written). ─
+      // Task #1048 (round 3): writing synthesizedOutput unconditionally
+      // (NULL when payload.finalAnswer is empty) prevents the previous
+      // run's output from leaking into a withheld/failed terminal where
+      // sanitization stripped the body to "". Stale-output drift is
+      // impossible because the terminal always overwrites the column.
+      await tx
+        .update(sessions)
+        .set({
+          synthesizedOutput:
+            payload.finalAnswer && payload.finalAnswer.length > 0
+              ? payload.finalAnswer
+              : null,
+        })
+        .where(eq(sessions.id, payload.sessionId));
 
       // ── Step 3 — finalization status columns. ─────────────────────
       await tx

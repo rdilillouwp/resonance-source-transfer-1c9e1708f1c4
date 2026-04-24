@@ -768,3 +768,32 @@ describe("sanitizePublicOutput — empty result is still authoritative", () => {
     ).toBe("Hello World");
   });
 });
+
+// ─── Stale-output prevention contract (Task #1048 round-3 fix) ──────────
+// The atomic terminal-truth writer must ALWAYS overwrite synthesizedOutput,
+// writing NULL when the sanitized finalAnswer is empty. This is a contract
+// the persist module must honor: it constructs the storage payload such
+// that finalAnswer is null exactly when the sanitized body is empty.
+//
+// We cannot assert against the DB here without an integration test, but
+// we can pin the contract: the persist module's null-out behavior at the
+// payload boundary is tested by reading the source.
+
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
+describe("persistTerminalOutcome — null-out stale finalAnswer (stale-output prevention)", () => {
+  it("payload.finalAnswer is null when sanitized body is empty", () => {
+    const src = readFileSync(
+      join(__dirname, "..", "..", "server", "lib", "runtime", "terminal-outcome", "persist-terminal-outcome.ts"),
+      "utf8",
+    );
+    // The persist module must pass `null` (not the raw outcome.finalAnswer)
+    // into the atomic writer when the sanitized body is empty. The inverse
+    // (`outcome.finalAnswer` fallback) is the bug fixed in round 3.
+    expect(src).toMatch(/finalAnswer:\s*finalAnswer\.length\s*>\s*0\s*\?\s*finalAnswer\s*:\s*null/);
+    // And the atomic writer payload must NOT contain an `outcome.finalAnswer`
+    // fallback (which would re-introduce raw unsanitized text).
+    expect(src).not.toMatch(/finalAnswer:\s*finalAnswer\.length\s*>\s*0\s*\?\s*finalAnswer\s*:\s*outcome\.finalAnswer/);
+  });
+});
