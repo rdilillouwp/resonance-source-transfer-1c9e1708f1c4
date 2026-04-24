@@ -58,6 +58,29 @@ interface CaptureFile {
   error?: unknown;
 }
 
+/**
+ * Vocabulary of acceptable terminal session.status values. A capture is
+ * considered "complete" when finalStatus is non-null AND lives in this set.
+ *
+ * `failed` is intentionally included — Bug #5 in the report covers a CORE-4
+ * hard failure with no AI envelope, and that is still a captured outcome.
+ */
+const TERMINAL_STATUS_VOCAB = new Set([
+  "completed",
+  "completed_with_errors",
+  "hardlocked",
+  "hardlocked_reviewable",
+  "knowledge_gap",
+  "cancelled",
+  "failed",
+  "advisory",
+  "withheld",
+  // Documented non-terminal outcome that the harness records as the "stuck
+  // finalizing" finding (Bug #1). Captures with this status are still
+  // evidence — the report cites them — so the verifier accepts them.
+  "finalizing",
+]);
+
 function fileExists(filePath: string): boolean {
   try {
     return fs.statSync(filePath).isFile();
@@ -126,9 +149,12 @@ function checkCaptures(): string[] {
     if (!parsed.completedAt) {
       failures.push(`capture missing completedAt: ${captureFile}`);
     }
-    // finalStatus may legitimately be "failed" — only require non-null.
-    if (parsed.finalStatus === undefined) {
+    if (parsed.finalStatus === undefined || parsed.finalStatus === null) {
       failures.push(`capture missing finalStatus: ${captureFile}`);
+    } else if (!TERMINAL_STATUS_VOCAB.has(parsed.finalStatus)) {
+      failures.push(
+        `capture has unrecognized finalStatus="${parsed.finalStatus}": ${captureFile}`,
+      );
     }
   }
   return failures;
