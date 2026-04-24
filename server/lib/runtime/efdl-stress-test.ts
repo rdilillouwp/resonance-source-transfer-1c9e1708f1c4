@@ -89,7 +89,6 @@ export async function runBranch(branchDef: BranchDefinition, input: string, prot
     }
 
     if (!terminatedEarly) {
-      // sessions outside the V2 publish path; not a production writer.
       await legacyWriteSessionStatusColumns(session.id, "completed", protocol.definition.phases.length);
     } else {
       await legacyWriteSessionStatusColumns(session.id, "failed", phasesRun.length);

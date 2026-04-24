@@ -1,5 +1,3 @@
-// scorer carries per-check `failureReason` strings on its scoring envelope.
-// These are NOT session terminal columns; benchmarks never call storage.
 export interface CheckWeights {
   C1: number; C2: number; C3: number; C4: number; C5: number;
   C6: number; C7: number; C8: number; C9: number; C10: number;

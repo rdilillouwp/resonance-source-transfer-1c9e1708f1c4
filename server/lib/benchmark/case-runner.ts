@@ -1,5 +1,3 @@
-// emits per-case scoring envelopes with `failureReason`. These are NOT
-// session terminal columns; benchmarks never call storage.
 import { callModel } from "../runtime/providers";
 import { runStructuralScoring, type ScoringContext, type CheckWeights } from "./structural-scorer";
 import type { BenchmarkCaseItem } from "../../../shared/schema";

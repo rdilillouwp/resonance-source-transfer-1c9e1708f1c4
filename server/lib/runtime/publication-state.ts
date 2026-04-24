@@ -1,6 +1,3 @@
-// PURE decision engine that returns transition-table outputs (synthValidation
-// states + reasonCodes) from inputs. It does NOT call storage; the V2
-// chokepoint consumes its return value and persists.
 // Task #854: Publication state engine.
 //
 // Decides — purely from already-resolved inputs — whether a finalized
