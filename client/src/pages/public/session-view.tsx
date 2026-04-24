@@ -118,6 +118,12 @@ interface PublicSessionViewData {
   outputStatus?: "delivered" | "withheld" | "missing" | "partial" | "failed_structural" | null;
   deliveryState?: "delivered" | "withheld" | "missing" | "partial" | "failed_structural" | null;
   failureReason?: string | null;
+  // Task #753: trust-degradation surfacing on the seal. The /view payload
+  // serializes these alongside the existing fields; declare them in the
+  // typed shape so callers can read them without unsafe casts.
+  trustClass?: "certified" | "degraded" | null;
+  fallenBackLayers?: string[] | null;
+  degradationSummary?: string[] | null;
   finalPublicAnswerSource?: "canonical_synthesized_output" | "validated_public_decision_output" | "withhold_message" | null;
   // Task #602: five separated report state fields
   reportState?: {
@@ -1729,11 +1735,12 @@ function CompactHeader({ data }: { data: PublicSessionViewData }) {
     reportSummary: data.reportSummary,
     runState: runStateLabel,
     terminalAssessment: canonicalAssessment,
-    // Task #753: trust degradation surfaced in the seal (read straight from
-    // the public status payload — the API serializes these fields).
-    trustClass: (data as unknown as Record<string, unknown>).trustClass as "certified" | "degraded" | null | undefined,
-    fallenBackLayers: (data as unknown as Record<string, unknown>).fallenBackLayers as string[] | null | undefined,
-    degradationSummary: (data as unknown as Record<string, unknown>).degradationSummary as string[] | null | undefined,
+    // Task #753: trust degradation surfaced in the seal. Now read directly
+    // off the typed payload — the three fields are declared on
+    // PublicSessionViewData above so no cast is needed.
+    trustClass: data.trustClass,
+    fallenBackLayers: data.fallenBackLayers,
+    degradationSummary: data.degradationSummary,
   };
   return (
     <div className="mb-6">

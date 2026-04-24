@@ -1248,7 +1248,15 @@ async function runSequentialLoop(
             await storage.updateSessionAdaptiveIntelligence(sessionId, {
               skipRecords: [...existingSkips, ...govAdapt.preSkipRecords],
             });
-          } catch (_) {}
+          } catch (err) {
+            // Best-effort write — preserve original semantics (no rethrow)
+            // but surface the failure so it is observable in logs/alerts
+            // instead of being silently dropped.
+            console.error(
+              `[routes] updateSessionAdaptiveIntelligence skipRecords write failed sid=${sessionId}`,
+              err,
+            );
+          }
         }
         if (govAdapt.adaptation.added.length > 0 || govAdapt.adaptation.removed.length > 0) {
           if (govAdapt.approved && govAdapt.newRoute) {
@@ -13757,7 +13765,12 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
                     await storage.updateSessionAdaptiveIntelligence(session.id, {
                       skipRecords: [...pskExisting, ...govAdapt.preSkipRecords],
                     });
-                  } catch (_) {}
+                  } catch (err) {
+                    console.error(
+                      `[routes] updateSessionAdaptiveIntelligence skipRecords write failed sid=${session.id}`,
+                      err,
+                    );
+                  }
                 }
                 if (govAdapt.adaptation.added.length > 0 || govAdapt.adaptation.removed.length > 0) {
                   if (govAdapt.approved && govAdapt.newRoute) {
@@ -13817,7 +13830,12 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
                     details: { passedCount: postLoopPassedCount, storedRouteLength: postLoopStoredRoute.length },
                   }).catch(() => {});
                 }
-              } catch (_invErr) {}
+              } catch (invErr) {
+                console.error(
+                  `[routes] post-loop invariant block failed sid=${session.id}`,
+                  invErr,
+                );
+              }
               try {
                 await storage.updateSessionPhaseRoute(session.id, liveRoute);
                 const { finalizeSession } = await import("./lib/runtime/phase-controller");
@@ -14468,7 +14486,12 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
                       await storage.updateSessionAdaptiveIntelligence(currentSid, {
                         skipRecords: [...pskCSExisting, ...govAdapt.preSkipRecords],
                       });
-                    } catch (_) {}
+                    } catch (err) {
+                      console.error(
+                        `[routes] updateSessionAdaptiveIntelligence skipRecords write failed sid=${currentSid}`,
+                        err,
+                      );
+                    }
                   }
                   if (govAdapt.adaptation.added.length > 0 || govAdapt.adaptation.removed.length > 0) {
                     if (govAdapt.approved && govAdapt.newRoute) {
