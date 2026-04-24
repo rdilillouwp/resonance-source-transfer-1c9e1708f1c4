@@ -243,6 +243,41 @@ export async function persistCanonicalTerminalState(
           },
         });
       } catch { /* non-fatal */ }
+      // Task #1036 — page on-call. The column-write failure means the
+      // canonical fail-closed terminal state could not be persisted.
+      try {
+        const { dispatchInvariantGuardAlert } = require("../alerts/mirror-drift-alert");
+        const { sendOpsAlert } = require("../email-service");
+        void dispatchInvariantGuardAlert(
+          {
+            sessionId,
+            kind: "publication_state_mirror_aborted_no_column_write",
+            shortLabel: "HARDLOCK column write rejected; mirror aborted",
+            description:
+              "The HARDLOCK fail-closed branch attempted to persist a canonical " +
+              "terminal publication state via updateSessionPublicationState and " +
+              "the column write was rejected. The AI-envelope mirror was deliberately " +
+              "skipped to avoid drift; the session is left without a canonical " +
+              "terminal record.",
+            consequence:
+              "The session has no canonical terminal state — the governance contract " +
+              "could not be satisfied even by the fail-closed branch. Downstream " +
+              "consumers will see a non-terminal session indefinitely until a " +
+              "manual repair or the next finalization attempt succeeds.",
+            runbookPath: "docs/runbooks/publication-state-mirror-drift.md",
+            diff: [
+              { label: "Branch",                       value: "hardlock_fail_closed" },
+              { label: "Attempted publicationState",   value: hardlockTranslation.publicationState },
+              { label: "Column-write error",           value: (colErr as Error).message },
+            ],
+            // Originating guard task (the column-first write contract); the
+            // alert-wiring task is #1036 and is recorded separately by the
+            // helper as the runbook reference.
+            taskId: 1031,
+          },
+          { storage, sendOpsAlert },
+        );
+      } catch { /* non-fatal */ }
       return { terminalState: null, publicationState: null };
     }
     await storage.updateSessionAdaptiveIntelligence(sessionId, {
@@ -323,6 +358,41 @@ export async function persistCanonicalTerminalState(
             branch: "success_terminal_stamp",
           },
         });
+      } catch { /* non-fatal */ }
+      // Task #1036 — page on-call. The success-terminal-stamp branch could
+      // not persist the canonical publication state via the column-first path.
+      try {
+        const { dispatchInvariantGuardAlert } = require("../alerts/mirror-drift-alert");
+        const { sendOpsAlert } = require("../email-service");
+        void dispatchInvariantGuardAlert(
+          {
+            sessionId,
+            kind: "publication_state_mirror_aborted_no_column_write",
+            shortLabel: "success-path column write rejected; mirror aborted",
+            description:
+              "The success-terminal-stamp branch tried to persist the derived " +
+              "canonical publication state via updateSessionPublicationState and " +
+              "the column write was rejected. The AI-envelope mirror was deliberately " +
+              "skipped to avoid drift; the session is left without a canonical " +
+              "terminal record on this branch.",
+            consequence:
+              "The session has no canonical terminal state on the success branch. " +
+              "The governance contract is unsatisfied; downstream consumers will " +
+              "see a non-terminal session until a manual repair or the next " +
+              "finalization attempt succeeds.",
+            runbookPath: "docs/runbooks/publication-state-mirror-drift.md",
+            diff: [
+              { label: "Branch",                     value: "success_terminal_stamp" },
+              { label: "Attempted publicationState", value: derivedPublic },
+              { label: "Column-write error",         value: (colErr as Error).message },
+            ],
+            // Originating guard task (the column-first write contract); the
+            // alert-wiring task is #1036 and is recorded separately by the
+            // helper as the runbook reference.
+            taskId: 1031,
+          },
+          { storage, sendOpsAlert },
+        );
       } catch { /* non-fatal */ }
       return { terminalState: null, publicationState: null };
     }

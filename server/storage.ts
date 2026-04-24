@@ -4813,6 +4813,56 @@ export class DatabaseStorage implements IStorage {
     ) {
       console.warn(`[ROUTE-LOCK] Rejected attempt to mutate lockedRouteFamily for session ${sessionId}: ` +
         `existing='${existing.lockedRouteFamily}', rejected='${incoming.lockedRouteFamily}'`);
+      // Task #1036: previously this guard only console.warn'd and silently
+      // stripped the offending field. Persist a `route_lock_violation_attempted`
+      // audit row so the rejection is observable, and page on-call via the
+      // generalized invariant-guard alert helper. The audit row carries both
+      // the persisted lock and the rejected attempt for the runbook diff.
+      const existingLockedRouteFamily = existing.lockedRouteFamily;
+      const rejectedLockedRouteFamily = incoming.lockedRouteFamily;
+      try {
+        await this.createAuditLog({
+          sessionId,
+          action: "route_lock_violation_attempted",
+          details: {
+            task: 607,
+            existing: existingLockedRouteFamily,
+            rejected: rejectedLockedRouteFamily,
+          },
+        });
+      } catch (err) {
+        console.warn(
+          `[ROUTE-LOCK] Failed to persist route_lock_violation_attempted audit log for session ${sessionId}:`,
+          err instanceof Error ? err.message : String(err),
+        );
+      }
+      try {
+        const { dispatchInvariantGuardAlert } = require("./lib/alerts/mirror-drift-alert");
+        const { sendOpsAlert } = require("./lib/email-service");
+        void dispatchInvariantGuardAlert(
+          {
+            sessionId,
+            kind: "route_lock_violation_attempted",
+            shortLabel: "lockedRouteFamily mutation rejected",
+            description:
+              "A caller attempted to mutate the immutable lockedRouteFamily on " +
+              "an adaptiveIntelligence write. The pre-execution classifier sets " +
+              "this once and the storage layer enforces it as a one-shot lock " +
+              "(Task #607). The mutation was stripped from the patch.",
+            consequence:
+              "The persisted lockedRouteFamily is preserved, but a downstream " +
+              "code path believed it could re-route the session — almost certainly " +
+              "a regression in the route-classification flow.",
+            runbookPath: "docs/runbooks/publication-state-mirror-drift.md",
+            diff: [
+              { label: "Existing locked routeFamily", value: String(existingLockedRouteFamily) },
+              { label: "Rejected attempt",            value: String(rejectedLockedRouteFamily) },
+            ],
+            taskId: 607,
+          },
+          { storage: this, sendOpsAlert },
+        );
+      } catch { /* non-fatal */ }
       delete incoming.lockedRouteFamily;
     }
 
@@ -4868,6 +4918,40 @@ export class DatabaseStorage implements IStorage {
           err instanceof Error ? err.message : String(err),
         );
       }
+      // Task #1036 — page on-call. Same dedup-per-(session, kind) semantics
+      // as the publication-state mirror-drift alert: a chatty caller looping
+      // a divergent overwrite still pages once per process lifetime.
+      try {
+        const { dispatchInvariantGuardAlert } = require("./lib/alerts/mirror-drift-alert");
+        const { sendOpsAlert } = require("./lib/email-service");
+        const safeJson = (v: unknown) => {
+          try { return JSON.stringify(v); } catch { return String(v); }
+        };
+        void dispatchInvariantGuardAlert(
+          {
+            sessionId,
+            kind: "coverage_overwrite_attempted",
+            shortLabel: "executionCoverage overwrite rejected",
+            description:
+              "A caller attempted to overwrite the persisted executionCoverage " +
+              "record with a divergent payload. executionCoverage is immutable " +
+              "once written (Task #1022); the mutation was stripped and the " +
+              "canonical record preserved.",
+            consequence:
+              "The canonical coverage record is intact, but a code path is " +
+              "writing executionCoverage outside `computeAndPersistExecutionCoverage` " +
+              "or producing a divergent payload — almost certainly a regression " +
+              "in the coverage-computation pipeline.",
+            runbookPath: "docs/runbooks/publication-state-mirror-drift.md",
+            diff: [
+              { label: "Existing executionCoverage", value: safeJson(coverageOverwriteAudit.existing) },
+              { label: "Rejected attempt",           value: safeJson(coverageOverwriteAudit.rejected) },
+            ],
+            taskId: 1022,
+          },
+          { storage: this, sendOpsAlert },
+        );
+      } catch { /* non-fatal */ }
     }
   }
 

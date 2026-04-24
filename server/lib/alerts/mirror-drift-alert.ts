@@ -211,6 +211,202 @@ export async function dispatchMirrorDriftAlert(
   return { dispatched: result.sent, reason: result.reason };
 }
 
+// ---------------------------------------------------------------------------
+// Task #1036 — Generalized "invariant guard tripped" alert sibling.
+//
+// Several sibling guards in the same family already write loud audit rows
+// but stay grep-only — `coverage_overwrite_attempted` (Task #1022),
+// `route_lock_violation_attempted` (Task #607 lockedRouteFamily mutation
+// rejection), and the various `publication_state_mirror_aborted_no_column_write`
+// rows in finalization-gate.ts. On-call should hear about those the first
+// time they occur for the same reason: each one signals a real upstream
+// regression that the guard caught.
+//
+// The semantics mirror dispatchMirrorDriftAlert exactly:
+//   - Dedup per (sessionId, kind) within the process lifetime.
+//   - Kill-switch env var `INVARIANT_GUARD_ALERTS_DISABLED=1`.
+//   - Writes an `invariant_guard_alert_dispatched` audit row recording the
+//     dispatch outcome (sent / suppressed / failed / no-recipient).
+//   - Never throws; alert-side failures are warn-logged and absorbed.
+//
+// Callers supply the human-readable description, consequence, runbook path,
+// and a small "diff" of label→value pairs that frame what the guard caught.
+// The kind is an opaque string (the source audit code) — the helper does not
+// hardcode any kind list, so any future invariant guard can opt in by name
+// without touching this module.
+// ---------------------------------------------------------------------------
+
+export const INVARIANT_GUARD_ALERT_AUDIT_ACTION =
+  "invariant_guard_alert_dispatched";
+
+export const INVARIANT_GUARD_ALERTS_DISABLED_ENV =
+  "INVARIANT_GUARD_ALERTS_DISABLED";
+
+export interface InvariantGuardAlertInput {
+  sessionId: number;
+  /** Source audit code that tripped (e.g. "coverage_overwrite_attempted"). */
+  kind: string;
+  /** One-line label rendered in the email subject after the session id. */
+  shortLabel: string;
+  /** What the guard caught and why it's bad. */
+  description: string;
+  /** Downstream impact for on-call to understand urgency. */
+  consequence: string;
+  /** Runbook path printed in the email body. */
+  runbookPath: string;
+  /**
+   * Small list of labelled values that frame the diff (e.g. "existing" vs
+   * "rejected"). Rendered verbatim in both the text and HTML body.
+   */
+  diff: Array<{ label: string; value: string | null }>;
+  /** Originating task id for breadcrumb in the audit row details. */
+  taskId?: number;
+  /** Optional extra context preserved on the audit row. */
+  extra?: Record<string, unknown>;
+}
+
+export interface InvariantGuardAlertDeps {
+  storage: Pick<IStorage, "createAuditLog">;
+  sendOpsAlert: SendOpsAlertFn;
+  dedupSet?: Set<string>;
+  /** Override env-based kill switch for tests. */
+  disabled?: boolean;
+}
+
+const processInvariantDedupSet = new Set<string>();
+
+/** Test helper — clears the process-wide invariant-guard dedup memory. */
+export function __resetInvariantGuardAlertDedupForTests(): void {
+  processInvariantDedupSet.clear();
+}
+
+function isInvariantDisabled(deps: InvariantGuardAlertDeps): boolean {
+  if (typeof deps.disabled === "boolean") return deps.disabled;
+  const raw = process.env[INVARIANT_GUARD_ALERTS_DISABLED_ENV];
+  return raw === "1" || raw === "true";
+}
+
+export async function dispatchInvariantGuardAlert(
+  input: InvariantGuardAlertInput,
+  deps: InvariantGuardAlertDeps,
+): Promise<{ dispatched: boolean; reason?: string; deduped?: boolean }> {
+  const key = `${input.sessionId}:${input.kind}`;
+  const dedupSet = deps.dedupSet ?? processInvariantDedupSet;
+  if (dedupSet.has(key)) {
+    return {
+      dispatched: false,
+      reason: "deduped (already alerted in this process)",
+      deduped: true,
+    };
+  }
+
+  if (isInvariantDisabled(deps)) {
+    dedupSet.add(key);
+    await safeInvariantAudit(deps.storage, input, {
+      sent: false,
+      reason: `alerts disabled by env (${INVARIANT_GUARD_ALERTS_DISABLED_ENV})`,
+    });
+    return { dispatched: false, reason: "alerts disabled by env" };
+  }
+
+  const at = new Date().toISOString();
+  const subject =
+    `[RESONANCE] invariant guard tripped — session #${input.sessionId} (${input.shortLabel})`;
+
+  const diffLinesText = input.diff
+    .map((d) => `${d.label}: ${d.value ?? "<null>"}`)
+    .join("\n");
+  const diffLinesHtml = input.diff
+    .map(
+      (d) => `${escHtml(d.label)}: ${escHtml(String(d.value ?? "<null>"))}`,
+    )
+    .join("\n");
+
+  const textBody = [
+    "RESONANCE operator alert — invariant guard tripped",
+    "",
+    `Audit code:  ${input.kind}`,
+    `Session ID:  ${input.sessionId}`,
+    `Detected at: ${at}`,
+    "",
+    diffLinesText,
+    "",
+    "What this means:",
+    input.description,
+    "",
+    "User impact:",
+    input.consequence,
+    "",
+    `Runbook: ${input.runbookPath}`,
+    "",
+    "This alert will not re-fire for this session/kind until the process restarts.",
+  ].join("\n");
+
+  const htmlBody =
+    `<pre style="font-family:monospace;">[RESONANCE] invariant guard tripped\n\n` +
+    `Audit code:  ${escHtml(input.kind)}\n` +
+    `Session ID:  ${input.sessionId}\n` +
+    `Detected at: ${escHtml(at)}\n\n` +
+    `${diffLinesHtml}\n\n` +
+    `${escHtml(input.description)}\n\n` +
+    `Runbook: ${escHtml(input.runbookPath)}</pre>`;
+
+  let result: NotificationResult;
+  try {
+    result = await deps.sendOpsAlert({ subject, textBody, htmlBody });
+  } catch (err) {
+    result = {
+      sent: false,
+      reason: err instanceof Error ? err.message : String(err),
+    };
+    console.warn(
+      `[INVARIANT-GUARD-ALERT] sendOpsAlert threw for session ${input.sessionId} (${input.kind}): ${result.reason}`,
+    );
+  }
+
+  dedupSet.add(key);
+  await safeInvariantAudit(deps.storage, input, result);
+
+  if (result.sent) {
+    console.error(
+      `[INVARIANT-GUARD-ALERT] Operator alert dispatched for session ${input.sessionId} (${input.kind}) → ${result.email}`,
+    );
+  } else {
+    console.warn(
+      `[INVARIANT-GUARD-ALERT] Operator alert NOT dispatched for session ${input.sessionId} (${input.kind}): ${result.reason}`,
+    );
+  }
+
+  return { dispatched: result.sent, reason: result.reason };
+}
+
+async function safeInvariantAudit(
+  storage: Pick<IStorage, "createAuditLog">,
+  input: InvariantGuardAlertInput,
+  result: NotificationResult,
+): Promise<void> {
+  try {
+    await storage.createAuditLog({
+      sessionId: input.sessionId,
+      action: INVARIANT_GUARD_ALERT_AUDIT_ACTION,
+      details: {
+        task: input.taskId ?? 1036,
+        sourceAuditCode: input.kind,
+        diff: input.diff,
+        dispatched: result.sent,
+        reason: result.sent ? null : result.reason ?? null,
+        recipient: result.email ?? null,
+        extra: input.extra ?? null,
+        timestamp: Date.now(),
+      },
+    });
+  } catch (err) {
+    console.warn(
+      `[INVARIANT-GUARD-ALERT] Failed to write dispatch audit row for session ${input.sessionId}: ${err instanceof Error ? err.message : String(err)}`,
+    );
+  }
+}
+
 async function safeAudit(
   storage: Pick<IStorage, "createAuditLog">,
   input: MirrorDriftAlertInput,

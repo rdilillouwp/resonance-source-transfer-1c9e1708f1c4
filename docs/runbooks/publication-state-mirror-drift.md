@@ -1,16 +1,32 @@
-# Runbook — Publication-state mirror drift
+# Runbook — Publication-state mirror drift & sibling invariant guards
 
 **Pages on-call when:** an operator alert with subject
 `[RESONANCE] publication-state drift detected — session #<id> (...)` arrives,
-or one of the audit codes below appears for the first time.
+**or** an alert with subject `[RESONANCE] invariant guard tripped — session #<id> (...)`
+arrives, or one of the audit codes below appears for the first time.
 
 ## Audit codes
+
+### Publication-state mirror-drift family (Task #1033)
 
 | Code | Source | Meaning |
 | --- | --- | --- |
 | `publication_state_mirror_drift_blocked` | `server/storage.ts` `updateSessionAdaptiveIntelligence` | A caller tried to write `adaptiveIntelligence.publicationState` that disagreed with the persisted `sessions.publication_state` column. The storage layer rejected the mirror write and threw. |
 | `publication_state_view_drift_observed` | `server/routes.ts` `/api/public/session/:id/view` | The public viewer saw a stale `adaptiveIntelligence.publicationState` mirror that did not match the column. The column was served (it is authoritative), but the divergence indicates a bypass somewhere upstream. |
 | `publication_state_mirror_drift_alert_dispatched` | `server/lib/alerts/mirror-drift-alert.ts` | Records the outcome of the on-call page (dispatched / suppressed by the kill-switch / SMTP-not-configured / send-failed). Written exactly once per `(sessionId, kind)` per process lifetime — subsequent observations within the same process are silently dedup'd in memory and do not write a second audit row. |
+
+### Sibling invariant-guard family (Task #1036)
+
+These guards live in the same family — they catch upstream regressions at a
+boundary, write a loud audit row, and now page on-call via the generalized
+`dispatchInvariantGuardAlert` helper. Same dedup-per-(session, kind) semantics.
+
+| Code | Source | Meaning |
+| --- | --- | --- |
+| `coverage_overwrite_attempted` | `server/storage.ts` `updateSessionAdaptiveIntelligence` (executionCoverage lock — Task #1022) | A caller tried to overwrite the persisted `executionCoverage` record with a divergent payload. The mutation was stripped; the canonical record is preserved. Almost always means a write site outside `computeAndPersistExecutionCoverage` produced a divergent payload. |
+| `route_lock_violation_attempted` | `server/storage.ts` `updateSessionAdaptiveIntelligence` (lockedRouteFamily lock — Task #607) | A caller tried to mutate the immutable `lockedRouteFamily` set by the pre-execution classifier. The mutation was stripped; the persisted lock is preserved. Means a downstream code path believes it can re-route the session. |
+| `publication_state_mirror_aborted_no_column_write` | `server/lib/runtime/finalization-gate.ts` (both branches) | The column-first write path threw, so the AI-envelope mirror was deliberately skipped to avoid drift. The session is left **without a canonical terminal record** on that branch — this is more severe than a drift, since the column itself never landed. The audit `details.branch` field is one of `hardlock_fail_closed` or `success_terminal_stamp`. |
+| `invariant_guard_alert_dispatched` | `server/lib/alerts/mirror-drift-alert.ts` (sibling helper) | Records the outcome of the on-call page for any of the sibling codes above. Same dedup and audit-row semantics as `publication_state_mirror_drift_alert_dispatched`, but written by the generalized helper. The `details.sourceAuditCode` field identifies which guard tripped. |
 
 ## Background
 
@@ -75,12 +91,49 @@ A real alert means a programming bug exists upstream of the guard.
      reading the mirror were inconsistent until the next write), or
    - Re-run the canonical persist path to refresh the mirror.
 
+## Triage for sibling invariant-guard codes (Task #1036)
+
+These codes share the same recipe — the email body carries a `diff` block
+with the relevant fields and the `sourceAuditCode` identifies which guard
+fired. Pull the corresponding audit row by `action`:
+
+```sql
+SELECT id, action, created_at, details
+  FROM audit_logs
+ WHERE session_id = <SESSION_ID>
+   AND action IN (
+     'coverage_overwrite_attempted',
+     'route_lock_violation_attempted',
+     'publication_state_mirror_aborted_no_column_write'
+   )
+ ORDER BY id;
+```
+
+- `coverage_overwrite_attempted` → `details.existing` is the persisted
+  canonical record; `details.rejected` is the divergent payload that was
+  stripped. Diff them and find the writer that produced the `rejected`
+  payload outside of `computeAndPersistExecutionCoverage`.
+- `route_lock_violation_attempted` → `details.existing` is the locked
+  route family; `details.rejected` is the attempted mutation. Search for
+  the writer passing `lockedRouteFamily:` to
+  `updateSessionAdaptiveIntelligence` after the pre-execution classifier
+  has already committed.
+- `publication_state_mirror_aborted_no_column_write` → `details.branch`
+  is `hardlock_fail_closed` or `success_terminal_stamp`. The column-write
+  itself failed, so the session has **no canonical terminal record** on
+  that branch — this is more severe than mirror drift. Inspect
+  `details.reason` for the column-write failure (typically a guard
+  rejection inside `updateSessionPublicationState`) and decide whether to
+  re-run finalization manually after fixing the upstream input.
+
 ## Knobs
 
 - `OPS_ALERT_EMAIL` (preferred) / `ADMIN_EMAIL` (fallback) — recipient.
-- `MIRROR_DRIFT_ALERTS_DISABLED=1` — kill-switch (alert dispatch suppressed,
-  audit row still recorded). Use only while a known-loud upstream bug is
-  being fixed.
+- `MIRROR_DRIFT_ALERTS_DISABLED=1` — kill-switch for the original
+  publication-state mirror-drift alerts (Task #1033).
+- `INVARIANT_GUARD_ALERTS_DISABLED=1` — kill-switch for the sibling
+  invariant-guard alerts (Task #1036). Use only while a known-loud
+  upstream bug is being fixed; the audit row is still recorded.
 
 ## Notes
 
@@ -89,5 +142,13 @@ A real alert means a programming bug exists upstream of the guard.
   once per request. A persistent re-occurrence after a process restart
   re-pages, by design.
 - If SMTP is unconfigured the dispatch is a no-op; the
-  `publication_state_mirror_drift_alert_dispatched` audit row will record
-  `dispatched: false` with `reason: "SMTP not configured"`.
+  `publication_state_mirror_drift_alert_dispatched` audit row (mirror-drift
+  family) **and** the `invariant_guard_alert_dispatched` audit row (sibling
+  invariant-guard family) will both record `dispatched: false` with
+  `reason: "SMTP not configured"`. The audit row is always written even
+  when no email goes out, so the missed page is still observable.
+- In the `invariant_guard_alert_dispatched` row, `details.task` records the
+  **originating guard's task id** (e.g. 607 for the route lock, 1022 for
+  the coverage lock, 1031 for the finalization-gate column-write abort) —
+  not the alert-wiring task (#1036). Use `details.sourceAuditCode` to
+  identify which guard fired.
