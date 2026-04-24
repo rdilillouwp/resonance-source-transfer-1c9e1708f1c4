@@ -366,9 +366,6 @@ export async function writeCanonicalTerminalStatus(params: {
     `(infra=${params.inputs.infrastructureFailed}, hardWithheld=${params.inputs.hardWithheld}, ` +
     `certBlocked=${params.inputs.certificationBlocked}, hasDeliverable=${params.inputs.hasDeliverable})`
   );
-  // V2 dispatch (Task #1048 / #1058): this helper MUST NOT silently no-op
-  // under V2 — callers expect the lifecycle status persisted synchronously
-  // before they propagate hardlocked/integrityBreached upward.
   const { isTerminalOutcomeV2Enabled } = await import("./terminal-outcome");
   if (isTerminalOutcomeV2Enabled()) {
     const v2Mapping: Record<CanonicalSessionStatus, { finalStatus: string; outputStatus: string }> = {
@@ -379,24 +376,19 @@ export async function writeCanonicalTerminalStatus(params: {
     };
     const m = v2Mapping[status];
     log(`[FOUR-LAYER-ENFORCEMENT][TERMINAL-STATUS] Session ${params.sessionId}: V2 active — dispatching to V2 chokepoint (persistCanonicalTerminalState→persistTerminalOutcome) status=${status} finalStatus=${m.finalStatus} outputStatus=${m.outputStatus}`);
-    try {
-      const { persistCanonicalTerminalState } = await import("./finalization-gate");
-      await persistCanonicalTerminalState(
-        params.sessionId,
-        status,
-        m.finalStatus,
-        m.outputStatus,
-        {
-          via: "writeCanonicalTerminalStatus",
-          reason: params.reason,
-          inputs: params.inputs,
-          phaseIndex: idx,
-        },
-      );
-    } catch (v2Err) {
-      const errMsg = v2Err instanceof Error ? v2Err.message : String(v2Err);
-      log(`[FOUR-LAYER-ENFORCEMENT][TERMINAL-STATUS] Session ${params.sessionId}: V2 dispatch from writeCanonicalTerminalStatus FAILED — ${errMsg}. Post-loop applyFinalizationGate will retry; if that also fails the stuck-finalizing watchdog will recover.`);
-    }
+    const { persistCanonicalTerminalState } = await import("./finalization-gate");
+    await persistCanonicalTerminalState(
+      params.sessionId,
+      status,
+      m.finalStatus,
+      m.outputStatus,
+      {
+        via: "writeCanonicalTerminalStatus",
+        reason: params.reason,
+        inputs: params.inputs,
+        phaseIndex: idx,
+      },
+    );
     return status;
   }
   await legacyWriteSessionStatusColumnsVia(params.storage, params.sessionId, status, idx);

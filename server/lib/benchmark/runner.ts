@@ -1,5 +1,6 @@
 import { callModel } from "../runtime/providers";
 import { storage } from "../../storage";
+import { legacyWriteSessionStatusColumns } from "../runtime/terminal-outcome/legacy-fallback";
 import type { ProtocolDefinition } from "../runtime/types";
 
 export interface BenchmarkModelConfig {
@@ -139,8 +140,7 @@ export async function runPipelineForBenchmark(input: string, model: string = "gp
   const isTerminal = finalSession && (finalSession.status === "completed" || finalSession.status === "hardlocked" || finalSession.status === "failed");
 
   if (!isTerminal && completedCount > 0) {
-    // terminal-write-allow: benchmark synthetic session; not a V2 user session
-    await storage.updateSessionStatus(session.id, "completed", completedCount);
+    await legacyWriteSessionStatusColumns(session.id, "completed", completedCount);
   }
 
   const refreshedSession = isTerminal ? finalSession : await storage.getSession(session.id);

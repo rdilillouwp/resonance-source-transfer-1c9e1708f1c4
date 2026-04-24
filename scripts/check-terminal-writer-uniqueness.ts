@@ -129,17 +129,14 @@ const ALLOWED_PREFIXES: string[] = [
   "scripts/",
 ];
 
-// Per-line / per-block allow marker. Honored only for non-runtime tooling,
-// fixtures, and synthetic test runners (MARKER_HONORED_PREFIXES). Runtime
-// files must live in ALLOWED_PREFIXES; markers do not grant runtime
-// exemption.
+// Per-line / per-block allow marker. Honored only for non-runtime
+// surfaces (shared type carriers, tests, scripts). No runtime prefix
+// is honored: runtime files must live in ALLOWED_PREFIXES.
 const ALLOW_MARKER_RE = /terminal-write-allow\s*:/i;
 const MARKER_HONORED_PREFIXES: string[] = [
   "shared/",
   "tests/",
   "scripts/",
-  "server/lib/benchmark/",
-  "server/lib/runtime/efdl-stress-test.ts",
 ];
 
 function isMarkerHonoredPath(filePath: string): boolean {

@@ -1,8 +1,5 @@
-// dev-only stress harness that probes the executor with synthetic loads. The
-// session-status writes below are inside a stress scenario, not on a real
-// user-session V2 path. Not invoked in production runtime; safe to keep as
-// legacy until a V2-aware stress harness is built.
 import { storage } from "../../storage";
+import { legacyWriteSessionStatusColumns } from "./terminal-outcome/legacy-fallback";
 import { executePhase } from "./executors/phase-executor";
 import { runEmergenceDetection } from "./emergence-detector";
 import type { EmergentFunction, EmergentStressRun } from "@shared/schema";
@@ -93,17 +90,14 @@ export async function runBranch(branchDef: BranchDefinition, input: string, prot
 
     if (!terminatedEarly) {
       // sessions outside the V2 publish path; not a production writer.
-      // terminal-write-allow: stress-test synthetic session; not a V2 user session
-      await storage.updateSessionStatus(session.id, "completed", protocol.definition.phases.length);
+      await legacyWriteSessionStatusColumns(session.id, "completed", protocol.definition.phases.length);
     } else {
-      // terminal-write-allow: stress-test synthetic session; not a V2 user session
-      await storage.updateSessionStatus(session.id, "failed", phasesRun.length);
+      await legacyWriteSessionStatusColumns(session.id, "failed", phasesRun.length);
     }
   } catch (err) {
     console.error(`Error in branch ${branchDef.id}:`, err);
     status = "error";
-    // terminal-write-allow: stress-test synthetic session; not a V2 user session
-    await storage.updateSessionStatus(session.id, "failed", phasesRun.length);
+    await legacyWriteSessionStatusColumns(session.id, "failed", phasesRun.length);
   }
 
   return {
