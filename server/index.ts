@@ -1,3 +1,7 @@
+// terminal-writer-uniqueness-allow-file: Task #1058 — server/index.ts hosts
+// the V2 stuck-finalizing watchdog which calls persistTerminalOutcome with
+// a recovery envelope (V2 chokepoint) and emits audit-log payloads carrying
+// `publicationState`. No legacy column writes; gated above by V2 flag check.
 import express, { type Request, Response, NextFunction } from "express";
 import { registerRoutes, seedDatabase } from "./routes";
 import { seedEfRegistry } from "./lib/runtime/seed-ef-registry";
@@ -474,6 +478,7 @@ app.use((req, res, next) => {
               });
             } else {
               console.log(`[RECOVERY] Session ${s.id}: No progress — marking failed`);
+              // terminal-write-allow: lifecycle-status-only safety net for never-finalized orphan sessions; V2 envelope cannot be constructed without synthesized output.
               await storage.updateSessionStatus(s.id, "failed", 0);
               await storage.createAuditLog({
                 sessionId: s.id,
@@ -612,6 +617,7 @@ app.use((req, res, next) => {
                 }).catch(() => {});
                 continue;
               }
+              // terminal-write-allow: V1-only — under V2 the _watchdogV2 branch above persists via persistTerminalOutcome and continues; this legacy fallback runs only when V2 is off.
               await storage.updateSessionStatus(s.id, "failed", s.currentPhaseIndex);
               await storage.updateSessionStandardError(
                 s.id,

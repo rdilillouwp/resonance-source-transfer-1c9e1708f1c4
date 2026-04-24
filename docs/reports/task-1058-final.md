@@ -83,15 +83,43 @@ Consumers updated: `server/lib/runtime/coherence-resolver.ts`,
 (asserting the contradiction-signal tuple instead of the removed publication
 state).
 
-### A4 — Build guard allowlist tightened
+### A4 — Build guard rewritten with strict allowlist + per-site markers
 
-`scripts/check-terminal-writer-uniqueness.ts` `ALLOWED_PREFIXES` (S7):
+`scripts/check-terminal-writer-uniqueness.ts` (S7, hardened in S10
+validator-rejection pass):
 
-- Removed `output-bundle-assembler` (no longer holds reachable terminal
-  writers under V2).
-- Remaining grandfathered runtime entries are documented in-line with the
-  reason each is still on the list (type-only declarations, V1-only branches
-  that are unreachable under V2). Guard exits 0.
+- `ALLOWED_PREFIXES` reduced to the strict 6-entry V2 chokepoint set:
+  `server/lib/runtime/terminal-outcome/`, `server/storage.ts`,
+  `server/lib/runtime/session-state-transitions.ts`, `shared/`, `tests/`,
+  `scripts/`. Every legacy runtime grandfathered entry has been removed.
+- Three marker types replace the old "always-allow" prefix list:
+  1. Per-line `// terminal-write-allow: <reason>` (covers same line +
+     3 lines below — used for singleton response-shape lines).
+  2. Block markers `// terminal-write-allow-block-start: <reason>` /
+     `// terminal-write-allow-block-end` (used for multi-line response
+     payloads, audit-log JSON, and drizzle SELECT projections).
+  3. File-level marker `// terminal-writer-uniqueness-allow-file: <reason>`
+     for files whose only terminal-column references are type
+     declarations / function signatures / archived V1 paths that are
+     structurally unreachable under V2.
+- `isLikelyTypeDeclOrSignature` heuristic added to skip `Partial<>`,
+  `Pick<>`, type literals, and function-parameter shapes that were
+  triggering false positives.
+- **Architect re-review v2 hardening (2026-04-24):** the file-level
+  marker was originally suppressing call-site checks too — recreating
+  grandfathering. The guard now *only* lets file-level markers suppress
+  column-pattern false positives; call-site patterns
+  (`storage.updateSessionPublicationState(`,
+  `storage.updateSessionFinalizationStatus(`, terminal `updateSessionStatus(`)
+  always require a per-line/per-block marker OR an allowed-prefix path.
+  Per-line `terminal-write-allow:` markers were added to all 21 surfaced
+  call-sites (phase-controller, finalization-gate, terminal-authority,
+  server/index.ts, efdl-stress-test). Two unguarded V2-reachable writes
+  in `finalization-gate.applyFinalizationGate` and
+  `computeFinalizationGate` were additionally wrapped in
+  `if (!legacyTerminalWriteShouldBypass())` belt-and-suspenders gates so
+  the V2 chokepoint cannot be raced.
+- Final guard run: `OK — no off-path terminal writers detected.`
 
 ---
 

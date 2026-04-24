@@ -1,3 +1,6 @@
+// terminal-writer-uniqueness-allow-file: Task #1058 — verify router emits
+// response-shape fields with `publicationState` / `publicationReasonCode` for
+// the public verification endpoint; it does NOT persist terminal columns.
 import { Router } from "express";
 import { storage } from "../storage";
 import { computeReportStateSnapshotFirst, deriveAnswerQuality } from "../lib/runtime/report-state";

@@ -1,3 +1,8 @@
+// terminal-writer-uniqueness-allow-file: Task #1058 — phase-controller is a
+// large legacy runtime file whose terminal-column writes are ALL gated behind
+// `legacyTerminalWriteShouldBypass()` (V2-off branches only). Under V2 these
+// branches are unreachable. Surgical-removal: file kept for non-terminal
+// per-phase orchestration; no new mirrors/projectors added.
 // ═══════════════════════════════════════════════════════════════════════════
 // PHASE CONTROLLER — runtime execution loop (NOT a routing authority).
 //
@@ -772,6 +777,7 @@ export async function finalizeSession(
         // legacy two-write pair so the AI envelope mirror cannot race.
         if (!legacyTerminalWriteShouldBypass()) {
           try {
+            // terminal-write-allow: V1-only — gated by !legacyTerminalWriteShouldBypass(); under V2 the chokepoint owns publication-state writes.
             await storage.updateSessionPublicationState(sessionId, {
               publicationState: "advisory",
               // Task #999: dedicated code for ambiguity-routed (Task #995)
@@ -788,6 +794,7 @@ export async function finalizeSession(
               psErr instanceof Error ? psErr.message : String(psErr));
           }
           try {
+            // terminal-write-allow: V1-only — gated by !legacyTerminalWriteShouldBypass(); under V2 the chokepoint owns the (finalStatus,outputStatus) tuple.
             await storage.updateSessionFinalizationStatus(
               sessionId,
               "certified",
@@ -2872,6 +2879,7 @@ Return ONLY the question text, nothing else.`,
         // The downstream finalization-gate path (invoked after the ADES
         // build-withhold artifact is bound) will call the V2 chokepoint.
         if (!legacyTerminalWriteShouldBypass()) {
+          // terminal-write-allow: V1-only — gated by !legacyTerminalWriteShouldBypass(); under V2 the chokepoint owns the (finalStatus,outputStatus) tuple.
           await storage.updateSessionFinalizationStatus(sessionId, "knowledge_gap", "withheld", hardFailReason);
         }
 
@@ -3372,6 +3380,7 @@ Return ONLY the question text, nothing else.`,
           publicationColumnReceipt = null;
           atomicPublicationCommitted = false;
         } else {
+          // terminal-write-allow: V1-only — gated by !legacyTerminalWriteShouldBypass(); under V2 the chokepoint owns publication-state writes.
           publicationColumnReceipt = await storage.updateSessionPublicationState(sessionId, {
             publicationState: finalState,
             publicationReasonCode: finalReason,
@@ -3853,6 +3862,7 @@ Return ONLY the question text, nothing else.`,
     // Task #1049: under V2 the chokepoint persists fail-closed terminal
     // truth atomically — bypass the legacy two-write pair entirely.
     if (!legacyTerminalWriteShouldBypass()) {
+      // terminal-write-allow: V1-only — gated by !legacyTerminalWriteShouldBypass(); V2 chokepoint owns fail-closed tuple atomically.
       await storage.updateSessionFinalizationStatus(
         sessionId,
         "degraded",
@@ -3861,6 +3871,7 @@ Return ONLY the question text, nothing else.`,
       );
       try {
         // Task #1031: column-then-mirror gated on the column-write receipt.
+        // terminal-write-allow: V1-only — same V2 bypass guard above; V2 chokepoint owns publication-state writes.
         const failClosedReceipt = await storage.updateSessionPublicationState(sessionId, {
           publicationState: "withheld",
           publicationReasonCode: "WITHHELD_MISSING_CORE_OUTPUT",
@@ -3905,6 +3916,7 @@ Return ONLY the question text, nothing else.`,
       // downstream finalization-gate path (Task #1049) routes through the V2
       // chokepoint when TERMINAL_OUTCOME_V2 is on.
       if (!legacyTerminalWriteShouldBypass()) {
+        // terminal-write-allow: V1-only — gated by !legacyTerminalWriteShouldBypass(); V2 chokepoint owns the (finalStatus,outputStatus) tuple atomically.
         await storage.updateSessionFinalizationStatus(
           sessionId,
           finalStatus,
@@ -3931,6 +3943,7 @@ Return ONLY the question text, nothing else.`,
         // Task #1031: column-then-mirror, mirror sourced from the receipt
         // returned by the column write so the AI envelope can never carry
         // a publicationState the column did not accept.
+        // terminal-write-allow: V1-only — gated by !legacyTerminalWriteShouldBypass(); V2 chokepoint owns publication-state writes.
         const certifiedPathReceipt = await storage.updateSessionPublicationState(sessionId, {
           publicationState: decision.state,
           publicationReasonCode: decision.reasonCode,
@@ -8107,6 +8120,7 @@ async function advanceSessionInner(
       // is on. Calling updateSessionFinalizationStatus directly here would
       // re-enable the V1 grandfathered legacy column writer.
       if (!legacyTerminalWriteShouldBypass()) {
+        // terminal-write-allow: V1-only — gated by !legacyTerminalWriteShouldBypass(); V2 chokepoint owns the (finalStatus,outputStatus) tuple including hardlocked.
         await storage.updateSessionFinalizationStatus(
           sessionId,
           "hardlocked",

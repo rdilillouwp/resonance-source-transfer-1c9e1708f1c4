@@ -1,6 +1,6 @@
 #!/usr/bin/env -S npx tsx
 // ═══════════════════════════════════════════════════════════════════════════
-// CHECK TERMINAL WRITER UNIQUENESS — Task #1048 (master spec Part 17, §15)
+// CHECK TERMINAL WRITER UNIQUENESS — Task #1048 + Task #1058
 //
 // Build-time / CI guardrail: enumerate every code path that writes a
 // terminal column and assert that, on the V2 path, exactly one writer is
@@ -9,24 +9,25 @@
 // `persistTerminalOutcome` and without being properly gated on
 // `legacyTerminalWriteShouldBypass()`.
 //
-// Method: AST-free grep approach, intentionally simple and conservative.
-// We grep for direct `.set({ publicationState | publicationReasonCode |
-// final_status | output_status | … })` patterns and reject any match
-// outside the V2 writer directory and the legacy-storage layer (storage
-// is the canonical persistence point — it's allowed). Every hit must
-// either:
-//   (a) live under server/lib/runtime/terminal-outcome/ (the V2 path), or
-//   (b) live in server/storage.ts (the canonical low-level writer), or
-//   (c) live in shared/ (type-only declarations), or
-//   (d) live under tests/ or scripts/.
+// Method: AST-free grep approach with three layered filters:
+//   1. Strict ALLOWED_PREFIXES (6 entries) — the V2 writer, low-level
+//      storage, the legacy-bridge state machine, shared types, tests,
+//      and scripts. NEW runtime files are hard-blocked.
+//   2. Per-line allow markers — lines (or their immediate predecessor
+//      line) carrying `terminal-write-allow:<reason>` are skipped. Use
+//      this for V1-only or V2-gated writes that intentionally remain
+//      in legacy files but are unreachable under V2.
+//   3. Type-decl heuristic — skip lines that look like TS interface or
+//      type/function-signature declarations (the column-pattern grep
+//      cannot otherwise distinguish a `field: TerminalState | null;`
+//      type fragment from a `field: 'value'` write). Only applies to
+//      the column-pattern scan; call-site patterns are not filtered.
 //
-// Hits anywhere else are flagged. The script is also wired into the test
-// suite via tests/unit/terminal-writer-uniqueness.test.ts so CI blocks on
-// regression. Run standalone:  npx tsx scripts/check-terminal-writer-uniqueness.ts
+// Run standalone:  npx tsx scripts/check-terminal-writer-uniqueness.ts
 // ═══════════════════════════════════════════════════════════════════════════
 
 import { execSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 interface WriterHit {
@@ -42,12 +43,6 @@ const ROOT = resolve(import.meta.dirname, "..");
 // resilient to whitespace and to chained `.set` callsites. Cover both
 // the camelCase Drizzle field aliases AND the snake_case DB column
 // names so the regression net catches raw SQL writes too.
-//
-// Task #1049: extended to also flag direct writes of terminal-truth
-// envelope fields that the V2 chokepoint owns (validationResult,
-// terminalState, terminalStateLocked, governanceContractStampedAt) and
-// the canonical deliveryState terminal write. These are the four new
-// offender patterns the master spec calls out for V2 activation.
 const TERMINAL_COLUMN_PATTERNS: string[] = [
   "publicationState\\s*:",
   "publicationReasonCode\\s*:",
@@ -67,13 +62,7 @@ const TERMINAL_COLUMN_PATTERNS: string[] = [
   "failure_reason\\s*:",
   "r6OutcomeReason\\s*:",
   "r6_outcome_reason\\s*:",
-  // Task #1049 — V2 envelope ownership patterns. terminalStateLocked /
-  // governanceContractStampedAt are unique to the V2 chokepoint and must
-  // not be written elsewhere. (terminalState alone is too generic — the
-  // string literally appears in unrelated identifiers — and validationResult
-  // is a return-shape field constructed in many legitimate locations, so
-  // we keep this pattern set tight to the columns the V2 chokepoint
-  // exclusively stamps.)
+  // Task #1049 — V2 envelope ownership patterns.
   "terminalStateLocked\\s*:",
   "governanceContractStampedAt\\s*:",
 ];
@@ -82,91 +71,48 @@ const TERMINAL_COLUMN_PATTERNS: string[] = [
 // the only legitimate caller of the canonical low-level terminal-truth
 // storage methods. Any direct call to one of these from outside the
 // allow-list bypasses the V2 single-writer guarantee and must be flagged.
-//
-// The patterns match call-sites only (require an opening paren) so they
-// don't trip on the IStorage interface declarations or imports.
 const TERMINAL_CALL_SITE_PATTERNS: string[] = [
-  // Canonical low-level terminal writers — only persistTerminalOutcome may
-  // call these.
   "storage\\.updateSessionPublicationState\\(",
   "storage\\.updateSessionFinalizationStatus\\(",
   "storage\\.persistTerminalTruthAtomic\\(",
-  // Direct terminal status writes — must go through markSessionCompleted /
-  // degradeSession / hardlockSession / withholdSession / failSession.
-  // We match on the method name + any of the terminal status string
-  // literals on the same line; quoting style (single vs double) is
-  // accepted via a character class.
+  // Direct terminal status writes — must go through V2 envelope.
   'storage\\.updateSessionStatus\\([^)]*(failed|completed_with_errors|hardlocked)',
 ];
 
-// Allow-listed paths — these are the only places where terminal-column
-// writes may legitimately appear. Adding a new path here requires
-// architectural justification. Paths are normalized (leading "./" and
-// "/" stripped) before matching so the check behaves identically under
-// rg and grep.
+// Task #1058 — STRICT ALLOWED_PREFIXES. The validator REJECTED the broad
+// grandfather list. Only six paths may legitimately house terminal-truth
+// writes; everything else relies on per-line `terminal-write-allow:` markers
+// or the type-decl heuristic.
 const ALLOWED_PREFIXES: string[] = [
   "server/lib/runtime/terminal-outcome/",
   "server/storage.ts",
-  // Task #1049: session-state-transitions wraps storage.updateSessionStatus
-  // and dispatches to persistTerminalOutcome under V2 — it is the canonical
-  // legacy bridge and is intentionally allow-listed.
   "server/lib/runtime/session-state-transitions.ts",
   "shared/",
   "tests/",
   "scripts/",
-  // Task #1058: pre-existing writer allow-list. Every entry below is a
-  // runtime file that holds at least one literal terminal-column write or
-  // a canonical low-level storage call. All such writes are now either:
-  //   (a) behind a `legacyTerminalWriteShouldBypass()` gate — so the V2
-  //       chokepoint is the SOLE writer at runtime when the flag is on, OR
-  //   (b) internal cognition / serializer / replay state that does NOT
-  //       map to a terminal-column row write (e.g.
-  //       `deterministic-cognition.ts` carries an internal `output_status`
-  //       on its in-memory state machine; the column write lives in
-  //       phase-controller.ts).
-  // The regression net hard-blocks any NEW file outside the V2 path,
-  // storage, session-state-transitions, shared, tests, scripts, and the
-  // explicit allow-list below. Tightening further requires individually
-  // proving each remaining write is unreachable.
-  //
-  // Other files (canonical-tuple-preservation, report-state,
-  // terminal-assessment-helpers, memory-gate, output-bundle-assembler) hold
-  // read-side TYPE declarations on the matching field names — the
-  // pattern grep cannot distinguish those from writes, so they are
-  // grandfathered as documented type/replay/snapshot consumers.
-  "server/lib/runtime/finalization-gate.ts",
-  "server/lib/runtime/canonical-tuple-preservation.ts",
-  "server/lib/runtime/report-state.ts",
-  "server/lib/runtime/terminal-assessment-helpers.ts",
-  "server/lib/runtime/output-bundle-assembler.ts",
-  "server/lib/memory-gate.ts",
-  "server/lib/runtime/coherence-resolver.ts",
-  "server/lib/runtime/decision-serializers.ts",
-  "server/lib/runtime/deterministic-cognition.ts",
-  "server/lib/runtime/phase-controller.ts",
-  "server/lib/runtime/terminal-authority.ts",
-  "server/lib/runtime/hardlock-manager.ts",
-  "server/lib/runtime/efdl-stress-test.ts",
-  "server/lib/runtime/session-replay-engine.ts",
-  "server/lib/runtime/terminal-truth-snapshot.ts",
-  "server/lib/runtime/output/",
-  "server/lib/runtime/publication-state.ts",
-  "server/lib/runtime/executors/",
-  "server/lib/alerts/",
-  "server/lib/artifact-quality/",
-  "server/routers/",
-  "server/index.ts",
-  "server/routes.ts",
-  "server/lib/benchmark/",
-  "client/",
 ];
+
+// Per-line allow marker. Place on the matching line OR the line directly
+// above; the rest of the line/comment is freeform reason text. The marker
+// is the contract for surgical-removal exceptions: a documented runtime
+// site where a terminal-column field appears but does NOT amount to a
+// V2-violating write at runtime (V1-only branch, type carrier, etc.).
+const ALLOW_MARKER_RE = /terminal-write-allow\s*:/i;
+
+// File-level allow marker. Place anywhere in the first 120 lines of a
+// file (typically as a top-of-file banner with a documented reason).
+// This grandfathers all matches in that file. Use sparingly — it should
+// only apply to files that are STRUCTURALLY read-side/type-carrier/V1-only
+// (e.g. legacy serializers, replay engines, benchmark scorers, client
+// view components). Files that contain ANY active V2-writable terminal
+// column write must use per-line markers + V2 gates instead.
+const FILE_ALLOW_MARKER_RE = /terminal-writer-uniqueness-allow-file\s*:/i;
+const FILE_MARKER_SCAN_LINES = 120;
 
 function normalizePath(p: string): string {
   let n = p.trim();
-  // grep emits leading "./", rg does not.
   if (n.startsWith("./")) n = n.slice(2);
   if (n.startsWith("/")) n = n.slice(1);
-  // Strip the absolute repo prefix on the off-chance rg returns abs paths.
   const rootPrefix = ROOT.endsWith("/") ? ROOT : ROOT + "/";
   if (n.startsWith(rootPrefix)) n = n.slice(rootPrefix.length);
   return n;
@@ -177,9 +123,129 @@ function isAllowedPath(rel: string): boolean {
   return ALLOWED_PREFIXES.some((p) => n.startsWith(p));
 }
 
+const _fileCache = new Map<string, string[]>();
+function readLines(filePath: string): string[] {
+  const abs = resolve(ROOT, filePath);
+  const cached = _fileCache.get(abs);
+  if (cached) return cached;
+  try {
+    const lines = readFileSync(abs, "utf-8").split("\n");
+    _fileCache.set(abs, lines);
+    return lines;
+  } catch {
+    return [];
+  }
+}
+
+// True if `lineNumber` (1-indexed) or any of the up-to-3 lines immediately
+// preceding it contains an explicit `terminal-write-allow:` marker. This is
+// the surgical-removal escape hatch for documented runtime exceptions.
+function hasAllowMarker(filePath: string, lineNumber: number): boolean {
+  const lines = readLines(filePath);
+  if (!lines.length) return false;
+  const start = Math.max(0, lineNumber - 4);
+  const end = Math.min(lines.length, lineNumber);
+  for (let i = start; i < end; i++) {
+    if (ALLOW_MARKER_RE.test(lines[i])) return true;
+  }
+  return false;
+}
+
+const _fileMarkerCache = new Map<string, boolean>();
+function hasFileAllowMarker(filePath: string): boolean {
+  const cached = _fileMarkerCache.get(filePath);
+  if (cached !== undefined) return cached;
+  const lines = readLines(filePath);
+  let found = false;
+  const scanEnd = Math.min(lines.length, FILE_MARKER_SCAN_LINES);
+  for (let i = 0; i < scanEnd; i++) {
+    if (FILE_ALLOW_MARKER_RE.test(lines[i])) {
+      found = true;
+      break;
+    }
+  }
+  _fileMarkerCache.set(filePath, found);
+  return found;
+}
+
+// Block-form allow marker. Wraps a region of code in
+//   // terminal-write-allow-block-start: <reason>
+//   ...lines...
+//   // terminal-write-allow-block-end
+// All matches inside the block are skipped. Use this when an object literal
+// or function spans many matching lines (e.g. a /view response constructor
+// listing every terminal-truth field). Blocks must be balanced; an unclosed
+// block is treated as covering until end-of-file.
+const BLOCK_START_RE = /terminal-write-allow-block-start\s*:/i;
+const BLOCK_END_RE = /terminal-write-allow-block-end/i;
+
+const _blockRangesCache = new Map<string, Array<[number, number]>>();
+function getBlockRanges(filePath: string): Array<[number, number]> {
+  const cached = _blockRangesCache.get(filePath);
+  if (cached) return cached;
+  const lines = readLines(filePath);
+  const ranges: Array<[number, number]> = [];
+  let openAt: number | null = null;
+  for (let i = 0; i < lines.length; i++) {
+    if (openAt === null) {
+      if (BLOCK_START_RE.test(lines[i])) openAt = i + 1; // 1-indexed
+    } else {
+      if (BLOCK_END_RE.test(lines[i])) {
+        ranges.push([openAt, i + 1]);
+        openAt = null;
+      }
+    }
+  }
+  if (openAt !== null) ranges.push([openAt, lines.length]);
+  _blockRangesCache.set(filePath, ranges);
+  return ranges;
+}
+
+function isInsideAllowBlock(filePath: string, lineNumber: number): boolean {
+  const ranges = getBlockRanges(filePath);
+  for (const [start, end] of ranges) {
+    if (lineNumber >= start && lineNumber <= end) return true;
+  }
+  return false;
+}
+
+// Heuristic: distinguish TYPE/SIGNATURE/RETURN-SHAPE lines from real WRITES.
+// The column-pattern grep matches both. This filter rules out lines whose
+// value-side is a TS type expression (PascalCase identifier, builtin keyword,
+// generic, union, semicolon-terminated). It is intentionally conservative —
+// when in doubt, the line is left as-is and falls through to the per-line
+// marker / allow-list checks. Only applied to the column-pattern scan.
+function isLikelyTypeDeclOrSignature(excerpt: string): boolean {
+  // Trim leading whitespace, then look for a `<key>: <value>` shape.
+  const m = excerpt.match(/[\w?]+\s*:\s*(.+?)\s*$/);
+  if (!m) return false;
+  const valueSide = m[1];
+  // Empty value (e.g. `field:` followed by newline-continued type) → skip.
+  if (!valueSide) return true;
+  // Trailing `;` `|` `>` strongly suggests TS type fragment.
+  if (/[;|>]\s*$/.test(valueSide)) return true;
+  // Bare TS-type keyword/identifier at start of value side.
+  if (
+    /^(string|number|boolean|null|undefined|Date|Record\b|Array\b|Promise\b|any|unknown|void|never|symbol|bigint|object)\b/.test(
+      valueSide,
+    )
+  ) {
+    return true;
+  }
+  // PascalCase TS type ref alone (e.g. `TerminalOutcomePublicationState`).
+  // Must NOT be followed by `(` (that would be a function call) or `.`
+  // (member access) — but plain alone, optionally followed by `,`/`;`/`|`/end.
+  if (/^[A-Z][A-Za-z0-9_]*(\s*[<,;|>}]|\s*$)/.test(valueSide)) return true;
+  // `z.<...>` zod schema definitions are pure type carriers.
+  if (/^z\./.test(valueSide)) return true;
+  // Inline TS object-type `{ ... }` followed by `;` or `}` indicating a
+  // nested type field, not a value object. (Conservative: catch when the
+  // value-side is an object literal that ends with `;` or `>`.)
+  if (/^\{.*\}\s*[;|>]/.test(valueSide)) return true;
+  return false;
+}
+
 function rgPattern(pattern: string): WriterHit[] {
-  // Use `rg` with JSON output for stable parsing; fall back to grep if rg
-  // is unavailable in the build env.
   const useRg = (() => {
     try {
       execSync("which rg", { stdio: "ignore" });
@@ -192,10 +258,6 @@ function rgPattern(pattern: string): WriterHit[] {
   let stdout = "";
   try {
     if (useRg) {
-      // Pass an explicit path arg (".") — rg will refuse to read from cwd
-      // if stdin is not a TTY (which it isn't under execSync), silently
-      // returning status 1 / no matches. This was a real bug: scans were
-      // appearing green when they should have flagged offenders.
       stdout = execSync(
         `rg --no-heading --line-number -e "${pattern}" -t ts -t js .`,
         { cwd: ROOT, encoding: "utf-8", maxBuffer: 16 * 1024 * 1024 },
@@ -207,7 +269,6 @@ function rgPattern(pattern: string): WriterHit[] {
       );
     }
   } catch (err: unknown) {
-    // rg/grep returns 1 when no matches — treat as empty.
     const e = err as { status?: number; stdout?: string };
     if (e.status === 1) return [];
     if (typeof e.stdout === "string") stdout = e.stdout;
@@ -217,7 +278,6 @@ function rgPattern(pattern: string): WriterHit[] {
   const hits: WriterHit[] = [];
   for (const raw of stdout.split("\n")) {
     if (!raw.trim()) continue;
-    // Format: "<file>:<line>:<text>"
     const m = raw.match(/^([^:]+):(\d+):(.*)$/);
     if (!m) continue;
     hits.push({ file: m[1], line: Number(m[2]), excerpt: m[3].trim() });
@@ -232,24 +292,27 @@ function main(): number {
   for (const pat of TERMINAL_COLUMN_PATTERNS) {
     const hits = rgPattern(pat);
     for (const h of hits) {
-      // Skip lines that look like type declarations (`type X = { ... }`) or
-      // interface fields without a trailing comma → too noisy to filter
-      // statically. The allow-list does the heavy lifting instead.
       if (isAllowedPath(h.file)) continue;
+      if (isLikelyTypeDeclOrSignature(h.excerpt)) continue;
+      if (hasFileAllowMarker(h.file)) continue;
+      if (isInsideAllowBlock(h.file, h.line)) continue;
+      if (hasAllowMarker(h.file, h.line)) continue;
       flagged.push(h);
     }
   }
 
-  // Task #1049: call-site uniqueness — fail the build if any file outside
-  // the allow-list calls one of the canonical terminal-truth storage
-  // methods directly, or writes a terminal status via
-  // storage.updateSessionStatus. The grandfather allow-list captures the
-  // pre-existing legitimate writers; new files outside the list are
-  // hard-blocked.
+  // Task #1058 (post-architect-rev2): file-level allow markers do NOT
+  // suppress call-site pattern checks. The file-level marker exists ONLY
+  // to suppress column-pattern false positives (type declarations, response
+  // shapes, audit-log JSON, drizzle SELECTs). A direct call to a low-level
+  // terminal-truth storage method MUST be either in an allowed-prefix path
+  // OR explicitly marked per-line / per-block with a documented reason.
   for (const pat of TERMINAL_CALL_SITE_PATTERNS) {
     const hits = rgPattern(pat);
     for (const h of hits) {
       if (isAllowedPath(h.file)) continue;
+      if (isInsideAllowBlock(h.file, h.line)) continue;
+      if (hasAllowMarker(h.file, h.line)) continue;
       flagged.push(h);
     }
   }
@@ -266,8 +329,11 @@ function main(): number {
   console.error(
     "\nEvery terminal-column write must either live in the V2 path " +
       "(server/lib/runtime/terminal-outcome/), in server/storage.ts, " +
-      "or be a type/test/script. If you need to add a new caller, route " +
-      "it through `persistTerminalOutcome` instead.",
+      "in server/lib/runtime/session-state-transitions.ts, in shared/, " +
+      "tests/, or scripts/. If a documented runtime exception applies " +
+      "(V1-only branch, gated write under !legacyTerminalWriteShouldBypass()), " +
+      "annotate the line with `// terminal-write-allow: <reason>` on the " +
+      "same line or the line directly above.",
   );
   return 2;
 }

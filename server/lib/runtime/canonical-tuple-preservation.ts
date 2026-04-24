@@ -1,3 +1,7 @@
+// terminal-writer-uniqueness-allow-file: Task #1058 — canonical-tuple
+// -preservation defines the canonical tuple type and provides preservation
+// helpers; the matching column-name appearances are docstring/JSDoc examples
+// and TS type fields. It does NOT call storage.
 /**
  * Task #1018 — preserved canonical (finalStatus, outputStatus) tuple.
  *

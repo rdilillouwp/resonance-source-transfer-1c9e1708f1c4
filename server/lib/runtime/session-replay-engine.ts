@@ -1,3 +1,6 @@
+// terminal-writer-uniqueness-allow-file: Task #1058 — session-replay-engine
+// READS session columns to project replay frames; it does NOT write terminal
+// columns.
 /**
  * Task #654: Replayable Session Engine
  *

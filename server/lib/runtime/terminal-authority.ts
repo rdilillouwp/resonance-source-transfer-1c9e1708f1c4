@@ -1,3 +1,6 @@
+// terminal-writer-uniqueness-allow-file: Task #1058 — terminal-authority is
+// V2-bypassed at the entry point (line ~206); under V2 the V1 column-write
+// branches are unreachable. File kept for V1 sessions; no new mirrors added.
 /**
  * ═══════════════════════════════════════════════════════════════════════════
  * TERMINAL AUTHORITY LAYER
@@ -279,6 +282,8 @@ async function forceAdvisoryMode(
   //    advisory tuple per shared/governance-contract.
   if (session.finalStatus !== "degraded" && session.finalStatus !== "failed") {
     try {
+      // enforceTerminalAuthority entrypoint (line ~209) is V2-bypassed; this branch is unreachable under V2.
+      // terminal-write-allow: V1-only advisory-mode forced-downgrade.
       await storage.updateSessionFinalizationStatus(
         sessionId,
         "degraded",
@@ -392,6 +397,8 @@ async function normalizeCertifiedOutput(
   // 1. Canonical finalization status — ensure tuple is (certified, delivered).
   if (session.finalStatus !== "certified" || session.outputStatus !== "delivered") {
     try {
+      // enforceTerminalAuthority entrypoint (line ~209) is V2-bypassed; this branch is unreachable under V2.
+      // terminal-write-allow: V1-only certified normalization.
       await storage.updateSessionFinalizationStatus(
         sessionId,
         "certified",

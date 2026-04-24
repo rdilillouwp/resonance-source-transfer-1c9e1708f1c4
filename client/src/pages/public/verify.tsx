@@ -1,3 +1,6 @@
+// terminal-writer-uniqueness-allow-file: Task #1058 — public verify page is a
+// React component that READS verify-endpoint payloads for display. The client
+// never writes terminal columns.
 import { useState } from "react";
 import { Shield, CheckCircle2, XCircle, Loader2, Hash, FileCheck, Code } from "lucide-react";
 import { Button } from "@/components/ui/button";

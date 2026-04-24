@@ -162,7 +162,6 @@ export async function runFinalizationRescueTick(
       );
     }
   }
-  void buildFailureEnvelopeOutcome;
 
   return result;
 }

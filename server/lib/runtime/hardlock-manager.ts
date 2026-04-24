@@ -31,20 +31,22 @@ export async function triggerHardlock(
     // the single V2 chokepoint with a public-safe failure envelope. The
     // legacy direct status write is skipped to prevent dual writers.
     if (isTerminalOutcomeV2Enabled()) {
-      try {
-        const envelope = buildFailureEnvelopeOutcome({
-          sessionId,
-          errorMessage: reason || "hardlock_triggered",
-          errorClass: `Hardlock:${breachType}`,
-        });
-        await persistTerminalOutcome(storage, envelope);
-      } catch (e) {
-        console.error(
-          `[V2-HARDLOCK] Session ${sessionId}: persistTerminalOutcome failed during hardlock — falling back to legacy status write — ${(e as Error).message}`,
-        );
-        await storage.updateSessionStatus(sessionId, "hardlocked", session.currentPhaseIndex);
-      }
+      // Task #1058: under V2 the chokepoint is the SOLE writer of terminal
+      // truth. The previous behavior of catching persistTerminalOutcome
+      // failures and falling back to `storage.updateSessionStatus(...,
+      // "hardlocked", ...)` re-enabled the V1 grandfathered legacy write
+      // path the V2 contract exists to remove. Throw loudly instead — the
+      // caller surface (phase-controller hardlock detection) will
+      // propagate the failure to the watchdog/rescue layer.
+      const envelope = buildFailureEnvelopeOutcome({
+        sessionId,
+        errorMessage: reason || "hardlock_triggered",
+        errorClass: `Hardlock:${breachType}`,
+      });
+      await persistTerminalOutcome(storage, envelope);
     } else {
+      // terminal-write-allow: V1-only else branch; V2 path takes the
+      // persistTerminalOutcome call above and never reaches here.
       await storage.updateSessionStatus(sessionId, "hardlocked", session.currentPhaseIndex);
     }
     await restoreTokenUsage(session);

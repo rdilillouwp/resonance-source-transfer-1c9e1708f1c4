@@ -1,3 +1,8 @@
+// terminal-writer-uniqueness-allow-file: Task #1058 — public session-view is a
+// React component that READS terminal-truth fields for rendering. Under V2 the
+// legacy CertificationSeal / CompactHeader return null when isV2Session is
+// true; the V2 publicResponse renderer owns the verdict UI. No writes occur
+// here (the client cannot reach storage).
 import { useState, useMemo, useEffect, type ComponentPropsWithoutRef, useRef } from "react";
 import ReactMarkdown from "react-markdown";
 import { useParams } from "wouter";
@@ -1706,6 +1711,10 @@ function PlainAIOutput({ text, testId }: { text: string; testId: string }) {
 }
 
 function CompactHeader({ data, isV2Session = false }: { data: PublicSessionViewData; isV2Session?: boolean }) {
+  // Task #1058 — under V2, the legacy CertificationSeal MUST NOT render;
+  // the V2 publicResponse renderer at the page-root surface owns the
+  // terminal verdict UI.
+  if (isV2Session) return null;
   // Task #674: compute canonical three-state run result label from phase trace + report fields.
   const { answerPathComplete, certificationPathComplete } = computePathBooleans(data.phaseTimeline ?? []);
   // Task #911 — terminalAssessment (when present) is the canonical authority

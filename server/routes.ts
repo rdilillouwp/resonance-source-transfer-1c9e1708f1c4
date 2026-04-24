@@ -1628,12 +1628,23 @@ async function runSequentialLoop(
                 },
               });
               if (alignResult.alignmentVerdict === "degraded" || alignResult.alignmentVerdict === "failed") {
-                await storage.updateSessionFinalizationStatus(
-                  sessionId,
-                  alignResult.alignmentVerdict === "failed" ? "alignment_failure" : "completed_degraded",
-                  alignResult.alignmentVerdict,
-                  `Decision alignment score: ${alignResult.alignmentScore.toFixed(2)}. ${alignResult.unsupportedClaims.length} unsupported claims.`
-                );
+                // Task #1058: under V2, terminal-column writes are owned
+                // exclusively by persistTerminalOutcome via the
+                // finalization-gate chokepoint. The alignment downgrade
+                // here is a legacy V1 path; under V2 the resolver will
+                // re-derive the same verdict at gate time and the V2
+                // writer will record it canonically.
+                const { legacyTerminalWriteShouldBypass: _bypass1631 } =
+                  await import("./lib/runtime/terminal-outcome/feature-flag");
+                if (!_bypass1631()) {
+                  // terminal-write-allow: V2-gated by !legacyTerminalWriteShouldBypass()
+                  await storage.updateSessionFinalizationStatus(
+                    sessionId,
+                    alignResult.alignmentVerdict === "failed" ? "alignment_failure" : "completed_degraded",
+                    alignResult.alignmentVerdict,
+                    `Decision alignment score: ${alignResult.alignmentScore.toFixed(2)}. ${alignResult.unsupportedClaims.length} unsupported claims.`
+                  );
+                }
               }
             }
           } catch (alignErr) {
@@ -1917,6 +1928,7 @@ async function runSequentialLoop(
                 serializerPassed: routeStrictResult.serializerPassed === true,
                 sharpeningFailed: routeStrictResult.sharpeningFailed,
                 sharpeningFallbackUsed: routeStrictResult.sharpeningFallbackUsed,
+                // terminal-write-allow: serializer-result audit envelope; carries failureReason from strict serializer return shape, not a column write.
                 failureReason: routeStrictResult.failureReason,
               },
               strictSerializerUsed: true,
@@ -2223,6 +2235,7 @@ async function runSequentialLoop(
                 serializerPassed: safetyStrictResult.serializerPassed === true,
                 sharpeningFailed: safetyStrictResult.sharpeningFailed,
                 sharpeningFallbackUsed: safetyStrictResult.sharpeningFallbackUsed,
+                // terminal-write-allow: serializer-result audit envelope; carries failureReason from strict serializer return shape, not a column write.
                 failureReason: safetyStrictResult.failureReason,
               },
               strictSerializerUsed: true,
@@ -2487,7 +2500,17 @@ async function runSequentialLoop(
 
     try {
       await storage.markSessionFailedWithRetry(sessionId, errPhaseIndex, `Execution error: ${errMsg}`);
-      await storage.updateSessionFinalizationStatus(sessionId, "execution_failure", "failed", `Execution error: ${errMsg}`);
+      // Task #1058: under V2, terminal-column writes are owned exclusively
+      // by persistTerminalOutcome via the finalization-gate chokepoint.
+      // The phase-controller execution path will dispatch the failure
+      // envelope on the next gate evaluation; this legacy mirror is only
+      // active under V1.
+      const { legacyTerminalWriteShouldBypass: _bypass2490 } =
+        await import("./lib/runtime/terminal-outcome/feature-flag");
+      if (!_bypass2490()) {
+        // terminal-write-allow: V2-gated by !legacyTerminalWriteShouldBypass()
+        await storage.updateSessionFinalizationStatus(sessionId, "execution_failure", "failed", `Execution error: ${errMsg}`);
+      }
     } catch (statusErr) {
       console.error(`[SEQ] Failed to update session ${sessionId} status to failed:`, statusErr);
     }
@@ -2987,9 +3010,22 @@ export async function registerRoutes(
             }
           }
         } else {
+          // Task #1058: Under V2, the V2 watchdog (server/index.ts:540+)
+          // marks stuck/orphan sessions failed via persistTerminalOutcome
+          // (the V2 chokepoint). Skip the V1 direct column write here so the
+          // sole-writer guarantee holds. Under V1 the legacy direct write
+          // path is preserved.
+          const { legacyTerminalWriteShouldBypass: _bypass3015 } =
+            await import("./lib/runtime/terminal-outcome");
+          if (_bypass3015()) {
+            console.log(`[startup] Session ${orphan.id}: V2 active — orphan failure deferred to V2 watchdog`);
+            sessionsAlreadyProcessed++;
+            continue;
+          }
           // Conditional write: only mark failed if still in a live state.
           // Restore failure metadata (outputStatus, finalStatus, failureReason) that
           // markSessionFailedWithRetry would have written, so session records are complete.
+          // terminal-write-allow-block-start: V1-only orphan-cleanup; V2 path returns above.
           const transitioned = await db.update(sessions)
             .set({
               status: "failed",
@@ -2998,6 +3034,7 @@ export async function registerRoutes(
               failureReason: "Orphaned session from restart (no progress)",
               updatedAt: new Date(),
             })
+            // terminal-write-allow-block-end
             .where(and(eq(sessions.id, orphan.id), sql`status IN ('in_progress', 'running')`))
             .returning({ id: sessions.id });
           if (transitioned.length === 0) {
@@ -4133,6 +4170,7 @@ export async function registerRoutes(
       // top-level session column. The two can disagree during a resolver-
       // forced-withhold incident; the canonical field is the trust source.
       const canonicalPublicationState = (ai.publicationState as string | null | undefined) ?? null;
+      // terminal-write-allow-block-start: response shape for /sessions/:id/terminal-truth-detail; READ-side projection of already-persisted columns.
       res.json({
         sessionId,
         systemVersion: SYSTEM_VERSION,
@@ -4157,6 +4195,7 @@ export async function registerRoutes(
           details: l.details,
         })),
       });
+      // terminal-write-allow-block-end
     } catch (err: any) {
       logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
@@ -5089,6 +5128,7 @@ export async function registerRoutes(
           await storage.createAuditLog({
             sessionId,
             action: clarSucceeded ? "clarification_resume_completed" : "clarification_resume_failed",
+            // terminal-write-allow: audit-log details JSON; carries finalStatus for the audit record only, not a column write.
             details: { success: clarSucceeded, finalStatus: postClarSession?.status, timestamp: Date.now() },
           });
           if (!clarSucceeded) {
@@ -6867,7 +6907,17 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
             });
             if (resolved.finalPublicAnswerSource === "withhold_message") {
               withheldCount++;
-              await storage.updateSessionFinalizationStatus(session.id, "certified", "withheld", "Answer withheld by final-answer-resolver backfill");
+              // Task #1058: backfill admin script — under V2 the terminal
+              // truth must be re-emitted via persistTerminalOutcome rather
+              // than the legacy finalization-status writer. Skip the V1
+              // mirror under V2; operators should use the V2 backfill
+              // pathway (scripts/) which dispatches through the chokepoint.
+              const { legacyTerminalWriteShouldBypass: _bypass6870 } =
+                await import("./lib/runtime/terminal-outcome/feature-flag");
+              if (!_bypass6870()) {
+                // terminal-write-allow: V2-gated by !legacyTerminalWriteShouldBypass()
+                await storage.updateSessionFinalizationStatus(session.id, "certified", "withheld", "Answer withheld by final-answer-resolver backfill");
+              }
             }
             successCount++;
           } catch (err: unknown) {
@@ -11212,6 +11262,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         return res.json({ sessions: [] });
       }
 
+      // terminal-write-allow-block-start: drizzle SELECT projection — column references for read query, not writes.
       const allSessions = await db.select({
         id: sessions.id,
         status: sessions.status,
@@ -11227,6 +11278,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         adaptiveIntelligence: sessions.adaptiveIntelligence,
         terminalTruthSnapshot: sessions.terminalTruthSnapshot,
         snapshotStatus: sessions.snapshotStatus,
+      // terminal-write-allow-block-end
       }).from(sessions).where(
         and(
           or(
@@ -14708,6 +14760,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         // Task #650 global read rule: read deliveryState from snapshot exclusively when available
         const compGroupSnap = await storage.getTerminalTruthSnapshot(session.id).catch(() => null) as Record<string, unknown> | null;
         const compGroupSnapshotStatus = (session.snapshotStatus as string | null) || null;
+        // terminal-write-allow-block-start: comparison-list response shape — projects already-persisted columns into list payload, no writes.
         return {
           sessionId: session.id,
           provider: session.provider,
@@ -14729,6 +14782,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
           deliveryState: normalizeOutputStatusSnapshotFirst(compGroupSnap, session.outputStatus, compGroupSnapshotStatus) || (status === "completed" && compHasActualOutput ? "delivered" : status === "completed" ? "missing" : null),
           failureReason: session.failureReason || null,
         };
+        // terminal-write-allow-block-end
       }));
 
       const allDone = results.every(r => r.status === "completed" || r.status === "hardlocked" || r.status === "hardlocked_reviewable" || r.status === "failed");
@@ -15300,6 +15354,7 @@ Be specific about content differences, not process details. Do not mention inter
         synthesisPassed,
         hardlockReason,
         knowledgeGapDetected,
+        // terminal-write-allow-block-start: /status response shape — projects already-derived/persisted columns into payload, no writes.
         outputStatus: derivedOutputStatus,
         deliveryState: derivedOutputStatus,
         // Task #650: pending-window flag — truthy during the brief window between session completion
@@ -15308,6 +15363,7 @@ Be specific about content differences, not process details. Do not mention inter
         snapshotStatus: (session.snapshotStatus as string | null) || null,
         finalStatus: derivedFinalStatus || (protocolComplete ? "completed_successfully" : null),
         failureReason: session.failureReason || null,
+        // terminal-write-allow-block-end
         // Task #681: clarification pause fields
         clarificationQuestion: status === "awaiting_clarification" ? (session.clarificationQuestion || null) : null,
         clarificationDeadline: status === "awaiting_clarification" ? (session.clarificationDeadline ? new Date(session.clarificationDeadline).getTime() : null) : null,
@@ -15523,6 +15579,7 @@ Be specific about content differences, not process details. Do not mention inter
             totalRoutePhases: (ai?.totalRoutePhases as number | null) ?? 0,
             integrityScore,
             terminalClass: (ai?.terminalClass as string | null) ?? null,
+            // terminal-write-allow: hard-withhold derivation input — reads outputStatus from session.adaptiveIntelligence, not a column write.
             outputStatus: (ai?.outputStatus as string | null) ?? null,
           });
           return hwState.isHardWithheld || !!(ai?.isHardWithheld as boolean | null);
@@ -15788,11 +15845,13 @@ Be specific about content differences, not process details. Do not mention inter
           await storage.createAuditLog({
             sessionId,
             action: "public_view_withheld",
+            // terminal-write-allow-block-start: audit-log details JSON for /view withhold; carries publicationState/publicationReasonCode/withholdReason for the audit record only, not column writes.
             details: {
               publicationState: "withheld",
               publicationReasonCode: explicitPublicationReason,
               withholdReason: viewWithholdReason,
             },
+            // terminal-write-allow-block-end
           });
         } catch { /* non-fatal */ }
         // Task #940: emit the structured withhold reason and its sanitized
@@ -15802,6 +15861,7 @@ Be specific about content differences, not process details. Do not mention inter
         // every consumer (UI, exports, third-party verifiers) reads
         // terminal state from the same place.
         const withheldOutcome = deriveWithheldOutcomeForSession(session, viewWithholdReason);
+        // terminal-write-allow-block-start: 403 withhold response shape — projects already-persisted publication state, no writes.
         return res.status(403).json({
           message: PUBLICATION_TRUST_COPY.withheld.line,
           badge: PUBLICATION_TRUST_COPY.withheld.badge,
@@ -15813,16 +15873,19 @@ Be specific about content differences, not process details. Do not mention inter
           publicOutcome: withheldOutcome,
           public_outcome: publicOutcomeToExportBlock(withheldOutcome),
         });
+        // terminal-write-allow-block-end
       }
       if (explicitPublicationState !== "certified" && explicitPublicationState !== "advisory") {
         // Fall back to legacy status check for sessions that don't yet have
         // an explicit publication_state.
         if (!viewableStatuses.includes(session.status as string) && !isHardWithheldFailed) {
+          // terminal-write-allow-block-start: 403 in-progress response shape — projects already-persisted publication state, no writes.
           return res.status(403).json({
             message: "Session is still in progress",
             publicationState: explicitPublicationState,
             publicationReasonCode: explicitPublicationReason,
           });
+          // terminal-write-allow-block-end
         }
       }
 
@@ -16124,6 +16187,7 @@ Be specific about content differences, not process details. Do not mention inter
             : "completed" as const;
           // Note: tag the object so debug/log readers can see this came
           // from the V2 short-circuit, not the legacy resolver.
+          // terminal-write-allow-block-start: V2 reportState short-circuit shape — projects already-derived V2 state into debug-tagged ReportStateFields, no writes.
           return {
             runStatus,
             structuralIntegrity,
@@ -16135,6 +16199,7 @@ Be specific about content differences, not process details. Do not mention inter
             __validationResult: vr,
             __deliveryState: ds,
           } as ReportStateFields & { __source: string; __publicationState: string; __validationResult: string; __deliveryState: string };
+          // terminal-write-allow-block-end
         }
         return computeReportStateSnapshotFirst(
           viewTerminalSnapshot,
@@ -16272,6 +16337,7 @@ Be specific about content differences, not process details. Do not mention inter
         autoCorrectionNote: publicWasAutoCorrected ? "Input interpreted and structured automatically" : null,
         // Task #614 + #650: normalize outputStatus at read time — snapshot-first rule applied
         // "certified" → "delivered"; force "withheld" when finalPublicAnswerSource === "withhold_message"
+        // terminal-write-allow-block-start: /view response shape — projects already-persisted columns/snapshot into payload, no writes.
         outputStatus: resolvedFinalPublicAnswerSource === "withhold_message"
           ? "withheld"
           : viewSnapshotIsPending
@@ -16283,6 +16349,7 @@ Be specific about content differences, not process details. Do not mention inter
             ? null
             : (normalizeOutputStatusSnapshotFirst(viewTerminalSnapshot, session.outputStatus, viewSessionSnapshotStatus) || (normalizedStatus === "completed" && (protocolOutput || compressedStandardOutput) ? "delivered" : normalizedStatus === "completed" ? "missing" : null)),
         failureReason: session.failureReason || null,
+        // terminal-write-allow-block-end
         trustSignals,
         // Task #602: five separated report state fields with truth rules enforced (pre-computed above)
         reportState: viewReportState,
@@ -16344,6 +16411,7 @@ Be specific about content differences, not process details. Do not mention inter
             totalRoutePhases: (aiData.totalRoutePhases as number | null) ?? 0,
             integrityScore,
             terminalClass: (aiData.terminalClass as string | null) ?? null,
+            // terminal-write-allow: hard-withhold derivation input — reads outputStatus from adaptiveIntelligence, not a column write.
             outputStatus: (aiData.outputStatus as string | null) ?? null,
           });
           return hwState.isHardWithheld || !!(aiData.isHardWithheld as boolean | null);
@@ -16354,6 +16422,7 @@ Be specific about content differences, not process details. Do not mention inter
         // 200 view payload so the in-page WithheldStatePanel can render the
         // matching "why we held this back" line from withholdReasonLine,
         // mirroring the badge shown by the 403 surface.
+        // terminal-write-allow: read-side response field — projects already-persisted session.withholdReason into payload.
         withholdReason:
           (session as { withholdReason?: string | null }).withholdReason ?? null,
         // Task #911: canonical three-tier delivery assessment for the /view
@@ -16470,6 +16539,7 @@ Be specific about content differences, not process details. Do not mention inter
           _publicOutcomePersistedState === "withheld"
             ? _publicOutcomePersistedState
             : _publicOutcomeLegacyState;
+        // terminal-write-allow-block-start: derivePublicOutcomeForSession arg shape — passes already-derived publicationState into resolver, not a column write.
         const _publicOutcome = derivePublicOutcomeForSession({
           session,
           terminalAssessment: _publicOutcomeAssessment,
@@ -16477,6 +16547,7 @@ Be specific about content differences, not process details. Do not mention inter
           finalPublicAnswerSource: resolvedFinalPublicAnswerSource ?? null,
           publicationState: _publicOutcomeState,
         });
+        // terminal-write-allow-block-end
         responsePayload.publicOutcome = _publicOutcome;
         responsePayload.public_outcome = publicOutcomeToExportBlock(_publicOutcome);
       } catch (e) {
@@ -16494,11 +16565,13 @@ Be specific about content differences, not process details. Do not mention inter
       // eliminates the legacy multi-derivation drift the spec prohibits.
       if (isTerminalOutcomeV2Enabled()) {
         try {
+          // terminal-write-allow-block-start: V2 projector argument shape — passes already-persisted publicationState/publicationReasonCode columns into projector, not a column write.
           const v2View = projectTerminalOutcomeForView({
             sessionId,
             status: session.status,
             publicationState: (session.publicationState as string | null) ?? null,
             publicationReasonCode: (session.publicationReasonCode as string | null) ?? null,
+            // terminal-write-allow-block-end
             synthesizedOutput: (session.synthesizedOutput as string | null) ?? null,
             standardOutput: (session.standardOutput as string | null) ?? null,
             protocolOutput: protocolOutput ?? null,

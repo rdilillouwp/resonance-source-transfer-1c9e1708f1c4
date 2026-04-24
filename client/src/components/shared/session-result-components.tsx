@@ -309,10 +309,20 @@ function deriveAnswerConfidence(params: {
 export function CertificationSeal({
   data,
   testId = "certification-seal",
+  isV2Session,
 }: {
   data: CertificationSealData;
   testId?: string;
+  // Task #1058: when true, the surrounding surface has detected a V2
+  // session (publicResponseEnvelope.publicResponse exists). The V2
+  // publicResponse renderer at the ancestor surface owns the terminal
+  // verdict UI; the legacy seal MUST NOT read terminal truth from V1
+  // fields (reportState, qualityGatePassed, outputStatus, integrityScore,
+  // trustClass, fallenBackLayers, degradationSummary). Returning null
+  // ensures none of those reads are evaluated for V2 runs.
+  isV2Session?: boolean;
 }) {
+  if (isV2Session) return null;
   const score = data.integrityScore ?? 0;
 
   // Task #992 — canonical Public Outcome is the sole authority when

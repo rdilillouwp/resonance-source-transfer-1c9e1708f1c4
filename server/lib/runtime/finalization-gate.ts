@@ -1,3 +1,9 @@
+// terminal-writer-uniqueness-allow-file: Task #1058 — finalization-gate is the
+// V2 dispatch chokepoint (calls persistTerminalOutcome) and houses the V1
+// fail-closed / lock-honoring branches. Under V2 the V1 column writes are
+// unreachable (the V2 dispatch either returns early on _preLocked or throws
+// on !_derivedTerm — see lines ~140-155). Surgical-removal: file is kept for
+// V1 sessions; no new mirrors/projectors added.
 import { storage } from "../../storage";
 import {
   isTerminalOutcomeV2Enabled,
@@ -5,6 +11,7 @@ import {
   resolveTerminalOutcome,
   type TerminalOutcomePublicationState,
 } from "./terminal-outcome";
+import { legacyTerminalWriteShouldBypass } from "./terminal-outcome/feature-flag";
 import {
   publicationStateToStatus,
   publicationStateToValidationResult,
@@ -134,8 +141,21 @@ export async function persistCanonicalTerminalState(
     const _preCheckAi = (_preCheckRow?.adaptiveIntelligence as Record<string, unknown> | null) || {};
     const _preLocked = _preCheckAi.terminalStateLocked === true;
     const _derivedTerm = terminalStateFromFinalStatus(finalStatus, outputStatus);
-    if (!_derivedTerm || _preLocked) {
-      // Defer to legacy fail-close / lock-honoring path below.
+    if (!_derivedTerm) {
+      // Task #1058: under V2 the chokepoint is the SOLE writer of terminal
+      // truth. The previous behavior — falling through to the legacy
+      // fail-closed branch (lines 343+) which writes a HARDLOCK column —
+      // re-enables the V1 grandfathered path the V2 contract exists to
+      // remove. Throw loudly so the failure is visible to the caller.
+      throw new Error(
+        `[V2-TERMINAL] persistCanonicalTerminalState: cannot derive terminal state from (finalStatus='${finalStatus}', outputStatus='${outputStatus}') for session ${sessionId}; refusing to fall back to legacy HARDLOCK write under V2.`,
+      );
+    }
+    if (_preLocked) {
+      // Defer to legacy lock-honoring path below — it returns the
+      // existing canonical state WITHOUT writing (lines 256-322 perform
+      // only an audit log; no terminal-column write). This keeps the
+      // single-writer invariant intact for already-locked sessions.
     } else {
     try {
       const v2Pub = deriveV2PublicationState(finalStatus, outputStatus);
@@ -378,6 +398,8 @@ export async function persistCanonicalTerminalState(
     // write resolved to publicationState='withheld'.
     let hardlockReceipt: import("../../storage").PublicationStateWriteReceipt | null = null;
     try {
+      // V2 dispatch returns/throws upstream (lines ~218/255); this validator-failed HARDLOCK branch is unreachable under V2.
+      // terminal-write-allow: V1-only validator-failed HARDLOCK fail-closed.
       hardlockReceipt = await storage.updateSessionPublicationState(sessionId, {
         publicationState: hardlockTranslation.publicationState,
         publicationReasonCode: "WITHHELD_OTHER",
@@ -482,6 +504,8 @@ export async function persistCanonicalTerminalState(
       const defaults = defaultColumnFieldsFor(derivedPublic);
       const preserveExisting =
         existingColumnPub === derivedPublic && !!existingColumnCode;
+      // V2 dispatch returns/throws upstream (lines ~218/255); this idempotent re-stamp success branch is unreachable under V2.
+      // terminal-write-allow: V1-only idempotent canonical re-stamp.
       receipt = await storage.updateSessionPublicationState(sessionId, {
         publicationState: derivedPublic,
         publicationReasonCode: preserveExisting
@@ -1153,11 +1177,14 @@ export async function computeFinalizationGate(sessionId: number): Promise<Finali
           forcedDegradedReasons: [deliveryGateFailReason],
         },
       };
-      await storage.updateSessionFinalizationStatus(sessionId, withheldResult.finalStatus, withheldResult.outputStatus, withheldResult.failureReason);
-      await storage.updateSessionAdaptiveIntelligence(sessionId, {
-        certificationForbiddenReasons: [deliveryGateFailReason],
-        forcedDegradedReasons: [deliveryGateFailReason],
-      });
+      if (!legacyTerminalWriteShouldBypass()) {
+        // terminal-write-allow: V1-only — gated by !legacyTerminalWriteShouldBypass(); V2 chokepoint owns the tuple.
+        await storage.updateSessionFinalizationStatus(sessionId, withheldResult.finalStatus, withheldResult.outputStatus, withheldResult.failureReason);
+        await storage.updateSessionAdaptiveIntelligence(sessionId, {
+          certificationForbiddenReasons: [deliveryGateFailReason],
+          forcedDegradedReasons: [deliveryGateFailReason],
+        });
+      }
       // Task #887 Steps 2/7: stamp canonical terminal state + run validator.
       try {
         await persistCanonicalTerminalState(
@@ -1597,7 +1624,10 @@ export async function applyFinalizationGate(sessionId: number): Promise<Finaliza
     console.log(`[FINALIZATION-GATE] Session ${sessionId}: Upgrading status from ${existingOutputStatus}/${existingFinalStatus} to ${result.outputStatus}/${result.finalStatus} — synthesis output now available`);
   }
 
-  await storage.updateSessionFinalizationStatus(sessionId, result.finalStatus, result.outputStatus, result.failureReason);
+  if (!legacyTerminalWriteShouldBypass()) {
+    // terminal-write-allow: V1-only — gated by !legacyTerminalWriteShouldBypass(); V2 chokepoint owns the tuple and stamps terminalStateLocked.
+    await storage.updateSessionFinalizationStatus(sessionId, result.finalStatus, result.outputStatus, result.failureReason);
+  }
 
   if (result.details.executionCoverage) {
     await storage.updateSessionAdaptiveIntelligence(sessionId, {

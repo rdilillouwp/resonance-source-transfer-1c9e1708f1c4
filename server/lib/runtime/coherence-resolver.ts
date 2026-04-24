@@ -1,3 +1,8 @@
+// terminal-writer-uniqueness-allow-file: Task #1058 — coherence-resolver
+// returns contradiction-signal fields only (r6OutcomeReason, advisoryReason,
+// withholdReason, rationale, plus internal cognition state). It does NOT
+// persist terminal columns; the column-name appearances are TS field
+// declarations on the resolver's signal envelope.
 // Task #933: Master coherence resolver — the single chokepoint that maps the
 // raw set of per-subsystem signals (synthesis, R6, ADES, structural, infra)
 // onto exactly one CoherenceDecision. No caller should compute a publication

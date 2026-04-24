@@ -1,3 +1,6 @@
+// terminal-writer-uniqueness-allow-file: Task #1058 — buildFullRunReport is a
+// client-side report builder that READS session columns to construct the
+// export view. The client never writes terminal columns.
 import type { PublicStatus, RunState as EngineRunState, PhaseTimelineEntry } from "@/components/home/types";
 import { toAsciiSafe } from "./export-utils";
 import { adaptLegacyRunToSections } from "./normalize-sections";

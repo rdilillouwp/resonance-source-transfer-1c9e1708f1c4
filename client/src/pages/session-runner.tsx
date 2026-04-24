@@ -1,3 +1,6 @@
+// terminal-writer-uniqueness-allow-file: Task #1058 — session-runner is a
+// React component that READS session.failureReason as a display prop; it
+// never writes terminal columns (the client cannot reach storage).
 import { useState, useEffect, useCallback, useRef, useMemo } from "react";
 import { useParams, Link } from "wouter";
 import { useSession, usePhaseExecutions } from "@/hooks/use-sessions";
@@ -27,6 +30,7 @@ import { useToast } from "@/hooks/use-toast";
 import { StatusBadge } from "@/components/status-badge";
 import { ForensicPanel, isHardlockReport, type HardlockReport } from "@/components/forensic-panel";
 import { CertificationSeal, PhaseTimelineStrip, AtAGlanceBar } from "@/components/shared/session-result-components";
+import { usePublicResponse } from "@/lib/use-public-response";
 import { format, formatDistanceToNow } from "date-fns";
 import { ALL_PHASE_IDS, PHASE_NAME_MAP } from "@shared/constants";
 import { PHASE_INTERNAL_SUBTEXT, FRONT_FACING_PHASE_LABELS } from "@/components/resonance/wheelConfig";
@@ -214,6 +218,11 @@ interface InviteCodeInfo { id: number; code: string; label: string | null; useCo
 export default function SessionRunner() {
   const { id } = useParams<{ id: string }>();
   const sessionId = parseInt(id || "0");
+  // Task #1058: V2-session detection. The legacy CertificationSeal/result
+  // surfaces gate their terminal-truth reads behind this flag so V2
+  // sessions never render V1-derived verdicts.
+  const { data: publicResponseEnvelope } = usePublicResponse(isNaN(sessionId) || sessionId === 0 ? null : sessionId);
+  const isV2Session = Boolean(publicResponseEnvelope?.publicResponse);
 
   useEffect(() => {
     if (sessionId > 0) {
@@ -1100,6 +1109,7 @@ export default function SessionRunner() {
                       degradationSummary: (session as Record<string, unknown>).degradationSummary as string[] | null | undefined,
                     }}
                     testId="admin-certification-seal"
+                    isV2Session={isV2Session}
                   />
                 );
               })()}

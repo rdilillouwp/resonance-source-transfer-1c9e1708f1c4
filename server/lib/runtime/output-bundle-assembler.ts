@@ -1,3 +1,6 @@
+// terminal-writer-uniqueness-allow-file: Task #1058 — output-bundle-assembler
+// is a READ-side projector that constructs the export bundle from already
+// persisted session columns. It does NOT write terminal columns.
 import { storage } from "../../storage";
 import type { OutputBundle, LiteralObservation, SymbolicInterpretation, CopyVariants, TitleSuggestions, TagBlocks, IdentityStatus, LegalTier, PsychologicalProfile, PsychPhaseSection, CanonicalValidationResult, CanonicalAuditLog, IsolationCheck, Asset } from "@shared/canonical-types";
 import type { AuditLog } from "@shared/schema";

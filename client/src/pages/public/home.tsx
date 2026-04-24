@@ -41,6 +41,7 @@ import { ApiAccessRequestDialog } from "@/components/home/modals";
 import { POLLING_INTERVAL_ACTIVE_MS, POLLING_INTERVAL_IDLE_MS } from "@shared/constants";
 import { PatentNoticeFooter } from "@/components/patent-notice";
 import { AttestationSummary } from "@/components/shared/attestation-summary";
+import { usePublicResponse } from "@/lib/use-public-response";
 import { LegalFooterLinks } from "@/components/legal-footer";
 import { WheelLegend } from "@/components/home/wheel-legend";
 import { PhaseDetailPanel } from "@/components/resonance/PhaseDetailPanel";
@@ -1580,6 +1581,12 @@ export default function PublicHome() {
   const isRunActive = runState === "running" || runState === "completed" || runState === "completed_with_errors" || runState === "hardlocked" || runState === "hardlocked_reviewable" || runState === "knowledge_gap" || runState === "failed" || runState === "awaiting_clarification";
   const isFinished  = runState === "completed" || runState === "completed_with_errors" || runState === "hardlocked" || runState === "hardlocked_reviewable" || runState === "knowledge_gap";
 
+  // Task #1058: V2-session detection. The legacy attestation/result
+  // surfaces gate their terminal-truth reads behind this flag so V2
+  // sessions never render V1-derived verdicts.
+  const { data: publicResponseEnvelope } = usePublicResponse(sessionId ?? null);
+  const isV2Session = Boolean(publicResponseEnvelope?.publicResponse);
+
   useEffect(() => {
     if (runState === "running") {
       setAnalysisPanelLocked(true);
@@ -2263,6 +2270,7 @@ export default function PublicHome() {
                             mode={isAdmin ? "Admin" : "Standard"}
                             reportState={status.reportState}
                             reportSummary={status.reportSummary}
+                            isV2Session={isV2Session}
                             certificationDepth={status.certificationDepth}
                             certificationStatusLabel={status.certificationStatusLabel}
                             certificationStatusDetail={status.certificationStatusDetail}
