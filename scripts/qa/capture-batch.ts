@@ -1,80 +1,150 @@
 /**
- * Reads inflight markers and captures (in parallel) the DB row + /view for
- * each. Uses admin auth so /view works regardless of session-token rotation.
- * Treats a session as terminal when DB status changes to a terminal value or
- * when deliveryState begins with `delivered`/`complete`/`withheld`/`failed`.
+ * Reads inflight markers (<id>.inflight.json) and captures, in parallel, the
+ * DB row + /view payload for each. Uses admin auth so /view succeeds
+ * regardless of which session-token cookie the original redeemer held.
+ *
+ * A session is treated as terminal when:
+ *   - sessions.status enters TERMINAL_STATUSES, OR
+ *   - adaptiveIntelligence.deliveryState matches a terminal prefix (delivered,
+ *     complete, withheld, etc.) — see _lib.ts isDeliveryTerminal()
+ *
+ * Usage:
+ *   QA_BATCH_TIMEOUT_MS=180000 npx tsx scripts/qa/capture-batch.ts
+ *
+ * Env:
+ *   ADMIN_EMAIL / ADMIN_PASSWORD   required for the /view fetch
+ *   QA_BATCH_TIMEOUT_MS            optional global wall ceiling (default 180s)
+ *   QA_PER_SESSION_TIMEOUT_MS      optional per-session ceiling (default 240s)
  */
 import fs from "node:fs";
 import path from "node:path";
 import { db } from "../../server/db";
 import { sessions } from "@shared/schema";
 import { eq } from "drizzle-orm";
+import {
+  CookieJar,
+  QA_OUT_DIR,
+  TERMINAL_STATUSES,
+  apiRequest,
+  isDeliveryTerminal,
+  loginAsAdmin,
+  type AdaptiveIntelligence,
+  type Prompt,
+  type SessionViewPayload,
+} from "./_lib";
 
-const BASE_URL = process.env.QA_BASE_URL ?? "http://localhost:5000";
-const OUT_DIR = ".local/qa/final-live/captures";
-
-class Jar { c = new Map<string,string>(); ingest(s:any){if(!s)return;const a=Array.isArray(s)?s:[s];for(const r of a){const f=r.split(";")[0];const e=f.indexOf("=");if(e>0)this.c.set(f.slice(0,e).trim(),f.slice(e+1).trim());}} h(){return [...this.c.entries()].map(([k,v])=>`${k}=${v}`).join("; ");} }
-async function R(j:Jar,m:string,u:string,b?:any){const h:any={"content-type":"application/json","origin":BASE_URL,"referer":BASE_URL+"/"};const c=j.h();if(c)h["cookie"]=c;const t=j.c.get("resonance_csrf");if(t)h["x-csrf-token"]=t;const r=await fetch(BASE_URL+u,{method:m,headers:h,body:b?JSON.stringify(b):undefined});j.ingest((r.headers as any).getSetCookie?.()??null);const x=await r.text();let json:any=null;try{json=JSON.parse(x);}catch{json=x;}return{s:r.status,json};}
-
-const HARD_TERMINAL = new Set(["completed", "hardlocked", "hardlocked_reviewable", "knowledge_gap", "completed_with_errors", "cancelled", "failed", "advisory", "withheld"]);
-
-async function adminJar(): Promise<Jar> {
-  const jar = new Jar();
-  await R(jar, "GET", "/api/health");
-  const login = await R(jar, "POST", "/api/auth/login", { email: process.env.ADMIN_EMAIL, password: process.env.ADMIN_PASSWORD });
-  if (login.s !== 200) throw new Error(`admin login: ${login.s}`);
-  return jar;
+interface InflightMarker {
+  sessionId: number;
+  startedAt: number;
+  prompt: Prompt;
 }
 
-async function isTerminal(sessionId: number): Promise<{ terminal: boolean; status: string | null; delivery: string | null }> {
-  const [row] = await db.select({ status: sessions.status, ai: sessions.adaptiveIntelligence }).from(sessions).where(eq(sessions.id, sessionId));
+interface PollSnapshot {
+  terminal: boolean;
+  status: string | null;
+  deliveryState: string | null;
+}
+
+async function pollOnce(sessionId: number): Promise<PollSnapshot> {
+  const [row] = await db
+    .select({ status: sessions.status, ai: sessions.adaptiveIntelligence })
+    .from(sessions)
+    .where(eq(sessions.id, sessionId));
   const status = row?.status ?? null;
-  const delivery = ((row?.ai ?? {}) as any).deliveryState ?? null;
+  const ai = (row?.ai ?? {}) as AdaptiveIntelligence;
+  const deliveryState = ai.deliveryState ?? null;
   let terminal = false;
-  if (status && HARD_TERMINAL.has(status)) terminal = true;
-  if (typeof delivery === "string" && /^(delivered|complete|withheld|failed_structural|baseline_only|protocol_only|no_artifact)/.test(delivery)) terminal = true;
-  return { terminal, status, delivery };
+  if (status && TERMINAL_STATUSES.has(status)) terminal = true;
+  if (isDeliveryTerminal(deliveryState)) terminal = true;
+  return { terminal, status, deliveryState };
 }
 
-async function captureOne(adminJ: Jar, inflightFile: string, deadline: number) {
-  const inflight = JSON.parse(fs.readFileSync(inflightFile, "utf8"));
-  const sessionId: number = inflight.sessionId;
-  const startedAt: number = inflight.startedAt;
-  const p = inflight.prompt;
-  const captureFile = path.join(OUT_DIR, `${p.id}.json`);
-  // Skip if already captured
-  try { const prev = JSON.parse(fs.readFileSync(captureFile, "utf8")); if (prev.sessionId && !prev.error && prev.standardOutput) { return; } } catch {}
-  let lastStatus: any = null;
+async function captureOne(
+  adminJar: CookieJar,
+  inflightFile: string,
+  globalDeadline: number,
+  perSessionTimeoutMs: number,
+): Promise<void> {
+  const inflight = JSON.parse(fs.readFileSync(inflightFile, "utf8")) as InflightMarker;
+  const { sessionId, startedAt, prompt } = inflight;
+  const captureFile = path.join(QA_OUT_DIR, `${prompt.id}.json`);
+
+  if (fs.existsSync(captureFile)) {
+    try {
+      const previous = JSON.parse(fs.readFileSync(captureFile, "utf8")) as {
+        sessionId?: number;
+        error?: unknown;
+        standardOutput?: string | null;
+      };
+      if (previous.sessionId && !previous.error && previous.standardOutput) {
+        return;
+      }
+    } catch {
+      // fall through and re-capture
+    }
+  }
+
+  const sessionDeadline = Math.min(globalDeadline, Date.now() + perSessionTimeoutMs);
+  let lastSnapshot: PollSnapshot | null = null;
   let stableSince = Date.now();
-  while (Date.now() < deadline) {
-    const t = await isTerminal(sessionId);
-    if (lastStatus && t.status === lastStatus.status && t.delivery === lastStatus.delivery) {
-      // No change — keep waiting unless terminal
+  while (Date.now() < sessionDeadline) {
+    const snapshot = await pollOnce(sessionId);
+    if (
+      lastSnapshot &&
+      snapshot.status === lastSnapshot.status &&
+      snapshot.deliveryState === lastSnapshot.deliveryState
+    ) {
+      // no field change — keep waiting unless terminal
     } else {
       stableSince = Date.now();
-      lastStatus = t;
-      console.log(`[${p.id}] s=${sessionId} status=${t.status} delivery=${t.delivery}`);
+      lastSnapshot = snapshot;
+      console.log(
+        `[${prompt.id}] s=${sessionId} status=${snapshot.status} delivery=${snapshot.deliveryState}`,
+      );
     }
-    if (t.terminal) break;
-    // Bail if we've been "stable" (no field change) for >40s past wall-time-25s
-    if (Date.now() - stableSince > 40_000 && lastStatus?.delivery && /^(delivered|withheld|complete|baseline_only|protocol_only)/.test(lastStatus.delivery)) {
-      console.log(`[${p.id}] terminal-by-stability after 40s`);
+    if (snapshot.terminal) break;
+    if (
+      Date.now() - stableSince > 40_000 &&
+      isDeliveryTerminal(lastSnapshot?.deliveryState ?? null)
+    ) {
+      console.log(`[${prompt.id}] terminal-by-stability after 40s`);
       break;
     }
-    await new Promise(r => setTimeout(r, 4000));
+    await new Promise((resolve) => setTimeout(resolve, 4000));
   }
-  // Final fetch via admin /view (forcePublic for non-public sessions)
-  const view = await R(adminJ, "GET", `/api/public/session/${sessionId}/view?forcePublic=true`);
-  const v: any = view.json ?? {};
-  fs.writeFileSync(path.join(OUT_DIR, `${p.id}.view.json`), JSON.stringify(v, null, 2));
+
+  const view = await apiRequest<SessionViewPayload>(
+    adminJar,
+    "GET",
+    `/api/public/session/${sessionId}/view?forcePublic=true`,
+  );
+  const viewPayload: SessionViewPayload = (view.json && typeof view.json === "object")
+    ? (view.json as SessionViewPayload)
+    : {};
+  fs.writeFileSync(
+    path.join(QA_OUT_DIR, `${prompt.id}.view.json`),
+    JSON.stringify(viewPayload, null, 2),
+  );
 
   const [row] = await db.select().from(sessions).where(eq(sessions.id, sessionId));
-  const ai = ((row?.adaptiveIntelligence ?? {}) as Record<string, any>);
+  const ai = (row?.adaptiveIntelligence ?? {}) as AdaptiveIntelligence;
+  const phaseRoute = Array.isArray(row?.phaseRoute) ? row.phaseRoute : [];
+  const synthesizedOutput = row?.synthesizedOutput ?? null;
+  const synthesizedString =
+    typeof synthesizedOutput === "string"
+      ? synthesizedOutput
+      : synthesizedOutput
+        ? JSON.stringify(synthesizedOutput)
+        : "";
+
+  const standardOutputString = typeof viewPayload.standardOutput === "string" ? viewPayload.standardOutput : null;
+  const protocolOutputString = typeof viewPayload.protocolOutput === "string" ? viewPayload.protocolOutput : null;
+
   const capture = {
-    promptId: p.id,
-    group: p.group,
-    label: p.label,
-    input: p.input,
+    promptId: prompt.id,
+    group: prompt.group,
+    label: prompt.label,
+    input: prompt.input,
     sessionId,
     runtimeMs: Date.now() - startedAt,
     finalStatus: row?.status ?? null,
@@ -82,41 +152,58 @@ async function captureOne(adminJ: Jar, inflightFile: string, deadline: number) {
     publicationReason_db: row?.publicationReasonCode ?? null,
     publicationStateMirror_ai: ai.publicationState ?? null,
     publicationReasonMirror_ai: ai.publicationReasonCode ?? null,
-    publicationState_view: v?.publicationState ?? null,
-    publicationReason_view: v?.publicationReasonCode ?? null,
-    certificationTier_view: v?.certificationTier ?? null,
-    validationResult_view: v?.proof?.validationResult ?? null,
-    routeProfile_view: v?.routeProfile ?? null,
-    routeDepthLabel_view: v?.routeDepthLabel ?? null,
-    standardOutputLen: typeof v?.standardOutput === "string" ? v.standardOutput.length : 0,
-    protocolOutputLen: typeof v?.protocolOutput === "string" ? v.protocolOutput.length : 0,
-    standardOutput: typeof v?.standardOutput === "string" ? v.standardOutput : null,
-    protocolOutput: typeof v?.protocolOutput === "string" ? v.protocolOutput.slice(0, 6000) : null,
+    publicationState_view: viewPayload.publicationState ?? null,
+    publicationReason_view: viewPayload.publicationReasonCode ?? null,
+    certificationTier_view: viewPayload.certificationTier ?? null,
+    validationResult_view: viewPayload.proof?.validationResult ?? null,
+    routeProfile_view: viewPayload.routeProfile ?? null,
+    routeDepthLabel_view: viewPayload.routeDepthLabel ?? null,
+    standardOutputLen: standardOutputString?.length ?? 0,
+    protocolOutputLen: protocolOutputString?.length ?? 0,
+    standardOutput: standardOutputString,
+    protocolOutput: protocolOutputString ? protocolOutputString.slice(0, 6000) : null,
     terminalAssessment: ai.terminalAssessment ?? ai.terminalClass ?? null,
     finalPublicAnswerSource: ai.finalPublicAnswerSource ?? ai.finalAnswerSource ?? null,
     deliveryState: ai.deliveryState ?? null,
     isHardWithheld: ai.isHardWithheld ?? null,
-    routePhaseCount: row?.phaseRoute?.length ?? null,
-    synthesizedOutputLen: typeof row?.synthesizedOutput === "string" ? row.synthesizedOutput.length : (row?.synthesizedOutput ? JSON.stringify(row.synthesizedOutput).length : 0),
-    synthesizedOutputSample: typeof row?.synthesizedOutput === "string" ? row.synthesizedOutput.slice(0, 2000) : null,
-    drift_db_vs_view_pubstate: (row?.publicationState ?? null) !== (v?.publicationState ?? null),
-    drift_certificationTier_vs_pubstate: (v?.certificationTier ?? null) !== (row?.publicationState ?? null),
+    routePhaseCount: phaseRoute.length,
+    synthesizedOutputLen: synthesizedString.length,
+    synthesizedOutputSample: typeof synthesizedOutput === "string" ? synthesizedOutput.slice(0, 2000) : null,
+    drift_db_vs_view_pubstate: (row?.publicationState ?? null) !== (viewPayload.publicationState ?? null),
+    drift_certificationTier_vs_pubstate: (viewPayload.certificationTier ?? null) !== (row?.publicationState ?? null),
     completedAt: new Date().toISOString(),
   };
   fs.writeFileSync(captureFile, JSON.stringify(capture, null, 2));
-  try { fs.unlinkSync(inflightFile); } catch {}
-  console.log(`[${p.id}] DONE — db=${capture.publicationState_db} cert=${capture.certificationTier_view} runtime=${capture.runtimeMs}ms`);
+  try {
+    fs.unlinkSync(inflightFile);
+  } catch {
+    // marker already removed by another process — ignore
+  }
+  console.log(
+    `[${prompt.id}] DONE — db=${capture.publicationState_db} cert=${capture.certificationTier_view} runtime=${capture.runtimeMs}ms`,
+  );
 }
 
-async function main() {
-  const adminJ = await adminJar();
-  const wall = Date.now() + 95_000;
-  const inflights = fs.readdirSync(OUT_DIR).filter(f => f.endsWith(".inflight.json"));
+async function main(): Promise<void> {
+  const adminJar = await loginAsAdmin();
+  const globalTimeoutMs = Number(process.env.QA_BATCH_TIMEOUT_MS ?? 180_000);
+  const perSessionTimeoutMs = Number(process.env.QA_PER_SESSION_TIMEOUT_MS ?? 240_000);
+  const globalDeadline = Date.now() + globalTimeoutMs;
+  const inflights = fs.readdirSync(QA_OUT_DIR).filter((f) => f.endsWith(".inflight.json"));
   console.log(`[capture-batch] processing ${inflights.length} inflights`);
-  const work = inflights.map(f => captureOne(adminJ, path.join(OUT_DIR, f), wall).catch(err => console.error(`[${f}] capture FAIL:`, err?.message ?? err)));
+  const work = inflights.map((file) =>
+    captureOne(adminJar, path.join(QA_OUT_DIR, file), globalDeadline, perSessionTimeoutMs).catch((err) => {
+      const message = err instanceof Error ? err.message : String(err);
+      console.error(`[${file}] capture FAIL: ${message}`);
+    }),
+  );
   await Promise.all(work);
-  const remaining = fs.readdirSync(OUT_DIR).filter(f => f.endsWith(".inflight.json"));
+  const remaining = fs.readdirSync(QA_OUT_DIR).filter((f) => f.endsWith(".inflight.json"));
   console.log(`[capture-batch] complete; remaining inflights: ${remaining.length}`);
   process.exit(0);
 }
-main().catch(e => { console.error("fatal:", e); process.exit(1); });
+
+main().catch((err) => {
+  console.error("fatal:", err);
+  process.exit(1);
+});
