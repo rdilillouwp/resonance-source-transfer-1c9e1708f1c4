@@ -1,0 +1,338 @@
+TITLE: RESONANCE FULL RUNTIME REWRITE — TERMINAL TRUTH CONTRACT (SAFE MIGRATION + FLAGGED DEPLOY)
+
+You are performing a full architectural rewrite of the RESONANCE runtime terminal system.
+
+This is not a refactor.
+This is not a patch.
+
+This is a controlled replacement of the terminal state system with strict safety, rollback, and verification guarantees.
+
+The current system is NOT launchable due to:
+- DB vs /view publication drift
+- multiple conflicting certification states
+- fabricated decision outputs on ambiguous prompts
+- sessions stuck in finalizing
+- missing failure envelopes
+- validation disconnected from certification
+- internal markers leaking to users
+
+You must rebuild the terminal system so these failures cannot occur.
+
+============================================================
+SECTION 1 — CORE PRINCIPLE (NON-NEGOTIABLE)
+============================================================
+
+There must be exactly ONE source of truth for every session outcome.
+
+Define:
+
+TerminalOutcome
+
+This object is the ONLY authority for:
+- publicationState
+- certification
+- validationResult
+- deliveryState
+- session completion
+- user-visible output
+- API output
+
+No other system may independently decide or write these values.
+
+============================================================
+SECTION 2 — SAFE MIGRATION REQUIREMENTS
+============================================================
+
+This rewrite must NOT break the system during rollout.
+
+Rules:
+
+1. DO NOT delete existing columns or fields initially.
+2. DO NOT break existing sessions.
+3. DO NOT wipe or overwrite historical data.
+4. DO NOT remove legacy fields until new system is verified.
+
+Instead:
+
+- Introduce TerminalOutcome alongside existing system.
+- Map legacy fields → TerminalOutcome during reads if needed.
+- Mark legacy writers as deprecated but do not immediately remove until verification passes.
+- Ensure admin/debug tools still work with both systems during migration.
+
+Backward compatibility:
+- Old sessions must still load.
+- Old session states must be viewable.
+- If a field is removed, replace it with a projection.
+
+============================================================
+SECTION 3 — FEATURE FLAG + ROLLBACK
+============================================================
+
+Implement feature flag:
+
+TERMINAL_OUTCOME_V2
+
+Behavior:
+
+IF TERMINAL_OUTCOME_V2 = false:
+- system uses legacy behavior
+- no TerminalOutcome writes occur
+- system must function exactly as before
+
+IF TERMINAL_OUTCOME_V2 = true:
+- ALL new sessions use TerminalOutcome
+- ALL terminal writes go through new system ONLY
+- legacy writers must be bypassed
+
+CRITICAL RULE:
+There must NEVER be a state where BOTH systems write terminal truth.
+
+Rollback:
+
+If failures occur:
+- set TERMINAL_OUTCOME_V2 = false
+- system reverts to legacy behavior immediately
+- no data corruption allowed
+
+============================================================
+SECTION 4 — TERMINALOUTCOME SCHEMA
+============================================================
+
+Create canonical structure:
+
+TerminalOutcome = {
+  sessionId,
+  status: completed | completed_with_errors | withheld | failed,
+  publicationState: certified | advisory | withheld | failed,
+  publicationReasonCode,
+
+  sourceAnswerType:
+    substantive_answer |
+    clarification_request |
+    safety_refusal |
+    empty_or_invalid |
+    runtime_error,
+
+  finalAnswer,
+  standardOutput,
+  protocolOutput,
+
+  userVisibleTitle,
+  userVisibleSummary,
+
+  validationResult: CERTIFIED | ADVISORY | WITHHELD | FAILED,
+
+  advisoryCauses[],
+  withheldCauses[],
+  failureCause,
+
+  integrityScore,
+  proofHash,
+  debugTraceId,
+
+  completedAt
+}
+
+============================================================
+SECTION 5 — SINGLE WRITE PATH
+============================================================
+
+Create ONE function:
+
+persistTerminalOutcome(sessionId, outcome)
+
+This is the ONLY function allowed to write:
+
+- sessions.status
+- sessions.publication_state
+- sessions.publication_reason_code
+- adaptiveIntelligence.*
+- public response fields
+
+All existing writers must be:
+- removed OR
+- routed through this function
+
+If ANY other code writes publicationState → FAIL BUILD
+
+============================================================
+SECTION 6 — TERMINAL RESOLUTION ENGINE
+============================================================
+
+Create:
+
+resolveTerminalOutcome()
+
+Decision order:
+
+1. Runtime error → FAILED
+2. Safety block → WITHHELD
+3. Empty/invalid output → WITHHELD
+4. Clarification request → ADVISORY or WITHHELD (NEVER certified)
+5. Validator failure → ADVISORY/WITHHELD
+6. Clean answer → CERTIFIED
+
+STRICT RULE:
+
+Clarification request MUST NEVER be certified.
+
+Example:
+"Should we do it?"
+→ must NOT produce decision
+→ must NOT be certified
+→ must request context
+
+============================================================
+SECTION 7 — PROTOCOL WRITER CONSTRAINTS
+============================================================
+
+Protocol writer must NOT fabricate structure.
+
+Before writing:
+- DECISION
+- PRIMARY RISK
+- BOTTOM LINE
+
+It must verify:
+- decision object exists
+- actors exist
+- constraints exist
+
+If missing:
+- DO NOT fabricate
+- DO NOT infer
+- output clarification instead
+
+============================================================
+SECTION 8 — FINALIZATION FIX
+============================================================
+
+Eliminate stuck states.
+
+Rules:
+
+If publicationState exists:
+→ session MUST be terminal
+
+Mapping:
+
+certified → completed  
+advisory → completed_with_errors  
+withheld → withheld  
+failed → failed  
+
+NO session may remain:
+status=finalizing after output exists
+
+============================================================
+SECTION 9 — FAILURE ENVELOPE (MANDATORY)
+============================================================
+
+ALL failures must produce:
+
+- publicationState = failed
+- failureCause
+- user-visible message
+- debugTraceId
+
+NO null outputs allowed
+
+============================================================
+SECTION 10 — VIEW LAYER REWRITE
+============================================================
+
+/view must be PURE projection.
+
+Must return:
+- publicationState
+- validationResult
+- finalAnswer
+
+Must NOT:
+- infer certification
+- use separate logic
+- hide publicationState
+
+============================================================
+SECTION 11 — MARKER SANITIZATION
+============================================================
+
+Remove ALL:
+
+<!-- BLOCK_* -->
+
+Before:
+- DB write
+- API output
+- UI render
+
+ZERO tolerance.
+
+============================================================
+SECTION 12 — HARD STOP CONDITIONS (CRITICAL)
+============================================================
+
+If ANY of the following are true → STOP IMPLEMENTATION AND REPORT FAILURE:
+
+1. More than one writer can set publicationState
+2. /view derives certification independently
+3. Any session can be both certified AND withheld
+4. Any delivered session remains finalizing
+5. “Should we do it?” can be certified
+6. Any failed run produces null or empty output
+7. validationResult ≠ publicationState
+8. BLOCK_* markers appear anywhere
+9. legacy + new system both writing simultaneously
+
+DO NOT continue.
+DO NOT mark complete.
+
+============================================================
+SECTION 13 — REQUIRED TESTS
+============================================================
+
+Must pass:
+
+CORE-5:
+- no certification
+- no fabricated decision
+
+CORE-4:
+- structured failure output
+
+CORE-1:
+- DB and /view match
+
+ALL:
+- 0 drift
+- 0 stuck finalizing
+- 0 marker leaks
+
+============================================================
+SECTION 14 — DEFINITION OF DONE
+============================================================
+
+System is complete ONLY if:
+
+- single source of truth exists
+- no drift between DB and view
+- no fabricated outputs
+- no stuck sessions
+- all failures structured
+- feature flag works
+- rollback works
+
+If ANY fail:
+→ system is NOT done
+
+============================================================
+
+FINAL INSTRUCTION:
+
+Do not optimize.
+Do not simplify.
+Do not skip steps.
+
+Enforce correctness over speed.
+
+This rewrite must make it IMPOSSIBLE for the system to lie about its own state.
