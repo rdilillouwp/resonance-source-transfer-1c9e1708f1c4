@@ -14,7 +14,7 @@
 // input and yields a route attributed to authority "governor" — proving
 // routing actually flows through the Governor rather than around it.
 
-import { describe, it, expect, beforeAll } from "vitest";
+import { describe, it, expect } from "vitest";
 import { readFileSync } from "fs";
 import { join } from "path";
 import {
@@ -22,7 +22,6 @@ import {
   preflightSufficiency,
   applyPreflightToTier,
   governorDetectRoute,
-  registerLegacyRouteDelegates,
   type GovernorTier,
 } from "../../lib/runtime/execution-governor";
 import { classifyDecisionInput } from "../../lib/runtime/decision-route-authority";
@@ -87,28 +86,11 @@ describe("Governor routing snapshot (Task #759 consolidation regression)", () =>
   }
 
   describe("Governor is the actual call path (not just exported)", () => {
-    beforeAll(() => {
-      // Register no-op legacy delegates so governorDetectRoute can run.
-      // The point is to prove the Governor entry point owns the routing
-      // pipeline — it accepts these as helpers, drives them, and stamps
-      // its own authority on the result.
-      registerLegacyRouteDelegates(
-        (input, _ct, _at, _gc) => ({
-          profile: "analysis",
-          phaseIds: ["phase_1", "phase_2", "phase_3", "phase_5", "phase_6", "phase_24"],
-          rationale: ["test stub legacy detect"],
-          complexityTier: "standard",
-          routeMutationLog: null,
-          routeDepthLabel: "Standard Analysis",
-        }),
-        (_completedPhaseId, _spineOutput, _currentRoute, _completedPhaseIds) => ({
-          added: [],
-          removed: [],
-          reasons: [],
-        }),
-        (currentRoute, _adaptation, _completedPhaseIds) => [...currentRoute],
-      );
-    });
+    // Task #1052 step 4 (#779): registerLegacyRouteDelegates was removed.
+    // The Governor now imports detectPhaseRoute / evaluateRouteAdaptation /
+    // applyRouteAdaptation directly from server/lib/runtime/route-detection
+    // at module load, so no test-time stub registration is required for
+    // governorDetectRoute to run end-to-end.
 
     it("governorDetectRoute returns a route stamped with authority='governor'", () => {
       const result = governorDetectRoute(

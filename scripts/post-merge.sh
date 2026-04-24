@@ -1,7 +1,15 @@
 #!/bin/bash
 set -e
+# Task #1052 step 7 (#793): merges run `drizzle-kit migrate` against the
+# 40-entry _journal.json so production state is journal-derivable. The
+# previous merge-time strategy (force-syncing schema.ts directly to the
+# database) synthesised the diff at merge time and silently swallowed
+# any drift between schema.ts and the migrations directory.
+# Rollback procedure: revert the offending migration commit, re-run
+# this script — `migrate` is idempotent (skips already-applied
+# entries) and Drizzle-tracked, so prior good state is reproducible.
 npm install
-npx drizzle-kit push --force
+npx drizzle-kit migrate
 
 echo "--- Backfilling persisted TerminalAssessment (Task #924) ---"
 # Idempotent — only updates rows where terminal_assessment IS NULL.

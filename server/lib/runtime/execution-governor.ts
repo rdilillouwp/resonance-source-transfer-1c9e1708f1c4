@@ -19,15 +19,14 @@
 // phase-controller.ts is the runtime execution loop; it consumes Governor
 // decisions but does not make them.
 //
-// Legacy delegate registration (registerLegacyRouteDelegates) is a
-// backward-compat shim that wraps three legacy routing helpers
-// (detectPhaseRoute / evaluateRouteAdaptation / applyRouteAdaptation)
-// inside the Governor. These are not competing authorities — they are
-// internal helpers the Governor calls.
-//
-// DEPRECATED — REMOVAL TARGET: 2026-07-01. Tracked by follow-up #814.
-// All new call sites must use governorDetectRoute / authorizeRouteAdaptation
-// directly and must not depend on the legacy delegate slots.
+// Task #1052 step 4 (#779): the runtime delegate-registration pattern
+// (registerLegacyRouteDelegates + _legacyDetect/_legacyAdapt/_legacyApply
+// slots that threw on first call until routes.ts wired them) was removed.
+// detectPhaseRoute / evaluateRouteAdaptation / applyRouteAdaptation now
+// live in `./route-detection` and are imported directly at module load,
+// so the Governor can be exercised end-to-end without a one-time
+// registration step. Behavior is identical — the helpers were moved, not
+// rewritten.
 // ═══════════════════════════════════════════════════════════════════════════
 
 import type { DecisionState } from "./decision-state";
@@ -36,6 +35,7 @@ import { logSessionEvent, logTelemetryEvent } from "./audit-logger";
 import { classifyDecisionInput, enforceDecisionRoute, applyDecisionRouteAuthority, validateDecisionRouteAuthority, isAllowedForDecision, type DecisionClassification, type RouteAuthoritySource, DECISION_CORE_PHASES } from "./decision-route-authority";
 import { isRequiredPhase, getPhaseClassification } from "./phase-classification";
 import { classifyDomainRoute, DOMAIN_HARD_EXCLUSIONS } from "./deep-shield";
+import { detectPhaseRoute, evaluateRouteAdaptation, applyRouteAdaptation } from "./route-detection";
 
 // Local copy for sync access in governorAdaptRoute
 const _domainHardExclusions: Record<string, string[]> = DOMAIN_HARD_EXCLUSIONS;
@@ -58,31 +58,10 @@ export interface RouteDetectionResult {
   routeDepthLabel: string;
 }
 
-type LegacyDetectPhaseRoute = (input: string, inputContentType: "interpretive" | "factual", analysisType?: { categoryId: string; typeId: string } | null, goalClassification?: string | null) => RouteDetectionResult;
-type LegacyEvaluateRouteAdaptation = (completedPhaseId: string, spineOutput: string, currentRoute: string[], completedPhaseIds: Set<string>, initialTier?: ComplexityTier, options?: { lowDepthEntry?: boolean; originalInput?: string }) => RouteAdaptation;
-type LegacyApplyRouteAdaptation = (currentRoute: string[], adaptation: RouteAdaptation, completedPhaseIds: Set<string>) => string[];
-
-let _legacyDetect: LegacyDetectPhaseRoute | null = null;
-let _legacyAdapt: LegacyEvaluateRouteAdaptation | null = null;
-let _legacyApply: LegacyApplyRouteAdaptation | null = null;
-
-/**
- * @deprecated REMOVAL TARGET: 2026-07-01 (tracked by follow-up #814).
- * Backward-compat shim that wires three legacy routing helpers into the
- * Governor's internal slots. New code must call Governor APIs directly
- * (governorDetectRoute, authorizeRouteAdaptation) and must not register
- * additional delegates here.
- */
-export function registerLegacyRouteDelegates(
-  detect: LegacyDetectPhaseRoute,
-  adapt: LegacyEvaluateRouteAdaptation,
-  apply: LegacyApplyRouteAdaptation,
-): void {
-  _legacyDetect = detect;
-  _legacyAdapt = adapt;
-  _legacyApply = apply;
-  console.log("[GOVERNOR] Active — sole routing authority. Internal helpers wrapped (deprecated, scheduled for removal): detectPhaseRoute, evaluateRouteAdaptation, applyRouteAdaptation.");
-}
+// Task #1052 step 4 (#779): the LegacyDetect/Adapt/Apply slot types and the
+// `registerLegacyRouteDelegates` runtime registration entry point were
+// removed. The same helpers are imported directly from `./route-detection`
+// (see import block above) and the Governor calls them inline.
 
 export type GovernorTier = "LOW" | "MEDIUM" | "HIGH";
 
@@ -635,10 +614,6 @@ export function governorDetectRoute(
   goalClassification?: string | null,
   overrideTier?: GovernorTier,
 ): GovernorRouteSelection {
-  if (!_legacyDetect) {
-    throw new Error("[GOVERNOR] Legacy route delegate not registered — call registerLegacyRouteDelegates first");
-  }
-
   const decisionClassification = classifyDecisionInput(input);
   const isDecisionSession = decisionClassification.isDecision;
   const adjustments: string[] = [];
@@ -647,7 +622,7 @@ export function governorDetectRoute(
     console.log(`[DECISION-ROUTE-AUTHORITY] Pre-route classifier: decision input detected (confidence=${decisionClassification.confidence}, signals=${decisionClassification.signals.join(",")})`);
   }
 
-  const detected = _legacyDetect(input, inputContentType, analysisType, goalClassification);
+  const detected = detectPhaseRoute(input, inputContentType, analysisType, goalClassification);
 
   const classification = classifyInput(input);
   const preflight = preflightSufficiency(input);
@@ -828,11 +803,7 @@ export function governorAdaptRoute(
   initialTier?: ComplexityTier,
   options?: { lowDepthEntry?: boolean; originalInput?: string; isDecisionSession?: boolean; domainFamily?: string | null },
 ): { adaptation: RouteAdaptation; approved: boolean; newRoute: string[] | null; reason: string; authority: "governor"; preSkipRecords: Array<{ phaseId: string; classification: string; reason: string; trustImpact: string }> } {
-  if (!_legacyAdapt || !_legacyApply) {
-    throw new Error("[GOVERNOR] Legacy route delegates not registered — call registerLegacyRouteDelegates first");
-  }
-
-  const adaptation = _legacyAdapt(completedPhaseId, spineOutput, currentRoute, completedPhaseIds, initialTier, options);
+  const adaptation = evaluateRouteAdaptation(completedPhaseId, spineOutput, currentRoute, completedPhaseIds, initialTier, options);
 
   // --- TASK T002: Adaptive Routing Enhancement ---
   // Extend route dynamically based on signals in spineOutput
@@ -900,7 +871,7 @@ export function governorAdaptRoute(
   const budget = TIER_BUDGETS[tier];
   const projectedPhaseCount = currentRoute.length + adaptation.added.length - adaptation.removed.length;
 
-  const newRoute = _legacyApply(currentRoute, adaptation, completedPhaseIds);
+  const newRoute = applyRouteAdaptation(currentRoute, adaptation, completedPhaseIds);
 
   if (projectedPhaseCount > budget.maxCalls) {
     console.warn(`[GOVERNOR] Route adaptation: projected ${projectedPhaseCount} phases exceeds ${tier} tier budget of ${budget.maxCalls} — approved without trimming`);
@@ -921,10 +892,7 @@ export function governorApplyRouteAdaptation(
   adaptation: RouteAdaptation,
   completedPhaseIds: Set<string>,
 ): string[] {
-  if (!_legacyApply) {
-    throw new Error("[GOVERNOR] Legacy route delegate not registered");
-  }
-  return _legacyApply(currentRoute, adaptation, completedPhaseIds);
+  return applyRouteAdaptation(currentRoute, adaptation, completedPhaseIds);
 }
 
 export function governorValidateRoute(

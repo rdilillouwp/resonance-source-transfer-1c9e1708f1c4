@@ -108,7 +108,7 @@ import {
   assertTerminalOutcomeReasonCodeForWrite,
   isTerminalOutcomePublicationState,
 } from "@shared/terminal-outcome";
-import { PROTECTED_TERMINAL_STATUSES, NON_TERMINAL_TARGETS } from "./lib/runtime/session-state-guards";
+import { PROTECTED_TERMINAL_STATUSES, NON_TERMINAL_TARGETS, validateCompletionInvariants } from "./lib/runtime/session-state-guards";
 import { checkExecutionCoverageOverwrite } from "./lib/runtime/adaptive-intelligence-guards";
 import {
   deriveTerminalAssessmentFromSession,
@@ -1167,6 +1167,35 @@ export class DatabaseStorage implements IStorage {
         ...(phaseIndex !== undefined ? { currentPhaseIndex: phaseIndex } : {}),
         ...terminalFields,
       };
+
+      // Task #1052 step 8: completion invariant guard. The "completed" branch
+      // above already demotes empty-baseline writes to degraded/failed, but
+      // the "completed_with_errors" path historically wrote without ever
+      // checking standardOutput. Cross-check the snapshot we are about to
+      // persist using the shared invariant helper so a missing baseline
+      // raises loudly rather than landing in the database. Throw rather
+      // than silently demote: callers that legitimately have no baseline
+      // should be using "degraded"/"failed" directly.
+      if (status === "completed" || status === "completed_with_errors") {
+        const [snapshotForInvariants] = await db
+          .select({
+            standardOutput: sessions.standardOutput,
+            synthesizedOutput: sessions.synthesizedOutput,
+          })
+          .from(sessions)
+          .where(eq(sessions.id, id));
+        const violations = validateCompletionInvariants({
+          status,
+          standardOutput: snapshotForInvariants?.standardOutput ?? null,
+          synthesizedOutput: snapshotForInvariants?.synthesizedOutput ?? null,
+        });
+        if (violations.length > 0) {
+          const detail = violations.map((v) => `${v.field}: ${v.reason}`).join("; ");
+          throw new Error(
+            `[STORAGE][updateSessionStatus(${id})] completion invariant violation for target '${status}': ${detail}`,
+          );
+        }
+      }
 
       // Task #760: persistence-layer guard. Reject any forbidden combination
       // before the row is written. Non-terminal targets are allowed to leave

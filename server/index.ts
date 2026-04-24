@@ -181,7 +181,10 @@ app.use((req, res, next) => {
       if (health.missingColumns.length > 0) {
         console.error(`[SCHEMA-HEALTH] Missing columns: ${health.missingColumns.map(c => `${c.table}.${c.column}`).join(", ")}`);
       }
-      console.error("[SCHEMA-HEALTH] Run 'npx drizzle-kit push --force' to fix schema drift.");
+      // Task #1052 step 7: post-merge runs `drizzle-kit migrate` against the
+      // canonical journal — fix drift by adding a migration entry, not by
+      // force-syncing schema.ts to the database.
+      console.error("[SCHEMA-HEALTH] Run 'npx drizzle-kit generate' to author a migration for the schema drift, then 'npx drizzle-kit migrate' to apply it.");
       process.exit(1);
     }
     console.log(`[SCHEMA-HEALTH] Schema validation passed at ${health.checkedAt}`);
@@ -377,9 +380,13 @@ app.use((req, res, next) => {
   // createSessionWithAuditLogs. Existing null IDs were one-time backfilled by
   // migration 0022_data_integrity_emergency.sql.
 
-  // Background-deferred (post-bind, [BOOT-BG]): stuck-session recovery — task #762.
-  (async () => {
-    await bindGate;
+  // Task #1052 step 5 (#778): stuck-session recovery — task #762.
+  // Was a one-shot post-bind IIFE that fired immediately at boot, which
+  // (a) made cold-start logs noisy and (b) meant a session that got
+  // stuck mid-day waited until the next process restart to be swept.
+  // Now scheduled as a recurring background worker: first run 30 s
+  // after bind, then hourly. Behavior of each sweep is unchanged.
+  const stuckSessionRecoverySweep = async () => {
     console.log("[BOOT-BG] starting: stuck-session recovery sweep");
     try {
       const stuckSessions = await storage.detectStuckSessions(5);
@@ -445,7 +452,7 @@ app.use((req, res, next) => {
     } catch (err) {
       console.error("[RECOVERY] Startup session recovery failed:", err);
     }
-  })();
+  };
 
   // ── Task #834: periodic finalization-stall watchdog ─────────────────────
   // Sessions that crossed into the `finalizing` status but never reached
@@ -546,12 +553,14 @@ app.use((req, res, next) => {
     setInterval(() => { void sweep(); }, 2 * 60_000).unref?.();
   })();
 
-  // Startup integrity scan: verify progressive state and baseline integrity for active sessions.
-  // Targets running/finalizing sessions (primary) and recent completed sessions (baseline check).
+  // Task #1052 step 5 (#778): startup integrity scan — task #762.
+  // Same restructure as the stuck-session sweep: was a one-shot post-bind
+  // IIFE, now scheduled as a recurring background worker (first run 30 s
+  // after bind, then hourly). Verifies progressive state and baseline
+  // integrity for active sessions; targets running/finalizing sessions
+  // (primary) and recent completed sessions (baseline check).
   // Non-blocking; structured audit log warnings on each detected issue.
-  // Background-deferred (post-bind, [BOOT-BG]) — task #762.
-  void (async () => {
-    await bindGate;
+  const startupIntegrityScanSweep = async () => {
     console.log("[BOOT-BG] starting: startup integrity scan");
     try {
       // Task #739: aggregate per-session integrity findings into a single summary
@@ -648,7 +657,7 @@ app.use((req, res, next) => {
     } catch (err) {
       console.warn("[STARTUP-INTEGRITY] Scan failed (non-critical):", err instanceof Error ? err.message : String(err));
     }
-  })();
+  };
 
   // Background-recurring (post-bind, [BOOT-BG]): rate-limit cleaner — tasks #762 + #758.
   // Managed via registerWorker for overlap protection and shutdown coordination,
@@ -670,6 +679,25 @@ app.use((req, res, next) => {
         }
       },
     });
+
+    // Task #1052 step 5 (#778): boot-time integrity sweeps as scheduled
+    // workers. Wait 30 s after bind so cold-start logs stay quiet, then
+    // run the first sweep and repeat hourly via registerWorker (which
+    // gives us overlap protection and shutdown coordination for free).
+    setTimeout(() => {
+      registerWorker({
+        name: "stuck-session-recovery",
+        intervalMs: 60 * 60_000,
+        runOnStart: true,
+        task: stuckSessionRecoverySweep,
+      });
+      registerWorker({
+        name: "startup-integrity-scan",
+        intervalMs: 60 * 60_000,
+        runOnStart: true,
+        task: startupIntegrityScanSweep,
+      });
+    }, 30_000).unref?.();
   });
 
   // Background-recurring (post-bind, [BOOT-BG]): Gemini receipt-body archive — task #868.

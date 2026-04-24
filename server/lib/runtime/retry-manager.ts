@@ -94,13 +94,20 @@ export interface RetryResult {
   failingRules?: { ruleId: string; ruleName: string; evidence?: string; severity: string; message?: string }[];
 }
 
-function buildRepairPrompt(validationErrors: string[], previousOutput: string): string {
-  const errorList = validationErrors.map(e => `- ${e}`).join("\n");
+interface ParsedValidationCorrections {
+  detectedPhrases: string[];
+  missingHeadings: string[];
+  isPhraseOnlyFix: boolean;
+}
 
+// Task #1052 step 2: shared parser used by both `buildRepairPrompt` and
+// the deterministic-strip targeted-retry path so phrase classification
+// stays in lockstep across both call sites.
+function parseValidationCorrections(corrections: string[]): ParsedValidationCorrections {
   const detectedPhrases: string[] = [];
   const missingHeadings: string[] = [];
   let classifiedErrorCount = 0;
-  for (const err of validationErrors) {
+  for (const err of corrections) {
     const phraseMatch = err.match(/detected:\s*([^.]+)\./i);
     if (phraseMatch) {
       phraseMatch[1]
@@ -116,8 +123,37 @@ function buildRepairPrompt(validationErrors: string[], previousOutput: string): 
       classifiedErrorCount++;
     }
   }
+  return {
+    detectedPhrases,
+    missingHeadings,
+    isPhraseOnlyFix: detectedPhrases.length > 0 && classifiedErrorCount === corrections.length,
+  };
+}
 
-  const isPhraseOnlyFix = detectedPhrases.length > 0 && classifiedErrorCount === validationErrors.length;
+// Task #1052 step 2: case-insensitive removal of arbitrary phrases as a
+// pre-model-call deterministic fix. Used when validators report a
+// phrase-only fix so we can avoid a fresh model call (and the rewrite
+// inflation it tends to cause). Whitespace tightening at the end keeps
+// the output looking natural after deletions.
+function stripDetectedPhrases(output: string, phrases: string[]): string {
+  if (phrases.length === 0) return output;
+  let result = output;
+  for (const phrase of phrases) {
+    if (!phrase) continue;
+    const escaped = phrase.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    result = result.replace(new RegExp(escaped, "gi"), "");
+  }
+  return result
+    .replace(/[ \t]{2,}/g, " ")
+    .replace(/[ \t]+\n/g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
+function buildRepairPrompt(validationErrors: string[], previousOutput: string): string {
+  const errorList = validationErrors.map(e => `- ${e}`).join("\n");
+
+  const { detectedPhrases, missingHeadings, isPhraseOnlyFix } = parseValidationCorrections(validationErrors);
 
   const lines = [
     "TARGETED REPAIR",
@@ -307,6 +343,18 @@ export async function executeWithRetry(
   let activeProvider: ProviderName = ctx.provider as ProviderName;
   const failoverProviders = getFailoverProviders(ctx.provider as ProviderName, ctx.userApiKey);
 
+  // Task #1052 step 2 — carried across retry-loop iterations so the
+  // deterministic phrase-strip path and the post-call length guard can
+  // both see the same `sanitizedLastOutput` and parsed phrase set without
+  // recomputing them.
+  let sanitizedLastOutputForRetry: string | null = null;
+  let phraseOnlyFixForAttempt: ParsedValidationCorrections | null = null;
+  // Task #1052 step 2 — discard model rewrites that exceed 1.5x the
+  // previous output's length when the failure was phrase-only. Such
+  // inflations indicate the model regenerated rather than deleted, and
+  // we'd rather use the deterministically-stripped previous output.
+  const PHRASE_FIX_LENGTH_INFLATION_THRESHOLD = 1.5;
+
   // Emit module_started telemetry
   logTelemetryEvent(ctx.sessionId, {
     event: "module_started",
@@ -415,6 +463,10 @@ export async function executeWithRetry(
       }
 
       const sanitizedLastOutput = guardDeepShieldText(sanitizePriorOutput(lastOutput));
+      sanitizedLastOutputForRetry = sanitizedLastOutput;
+
+      const parsedCorrections = parseValidationCorrections(lastValidation!.corrections);
+      phraseOnlyFixForAttempt = parsedCorrections.isPhraseOnlyFix ? parsedCorrections : null;
 
       const rawRepairContent = buildRepairPrompt(lastValidation!.corrections, sanitizedLastOutput);
       const repairContent = guardDeepShieldText(rawRepairContent);
@@ -451,9 +503,66 @@ export async function executeWithRetry(
     // Task #909 — captured once the model call (and any continuation loop)
     // settles, then read by the validator fast-path battery below to
     // classify provider-side truncation (`length` / `max_tokens`).
+    // Hoisted to function scope so the deterministic-strip bypass branch
+    // (Task #1052 step 2) can also stamp it without falling through to
+    // the model-call try-block where the original `let` lived.
     let finishReasonForValidation: string = "stop";
 
-    try {
+    // ─── Task #1052 step 2: deterministic phrase-only retry ──────────────
+    // When the prior attempt failed for phrase-only reasons, try a pure
+    // string strip of the offending phrases first. If it satisfies the
+    // validators, accept it and skip the model call entirely — this is
+    // the common case for forbidden-phrase violations (e.g., Section 0
+    // closing language) and a fresh model call frequently inflates the
+    // output instead of just deleting the problem phrases.
+    let strippedFallback: string | null = null;
+    let bypassModelCall = false;
+    if (
+      attempt > 0 &&
+      phraseOnlyFixForAttempt &&
+      sanitizedLastOutputForRetry !== null
+    ) {
+      strippedFallback = stripDetectedPhrases(
+        sanitizedLastOutputForRetry,
+        phraseOnlyFixForAttempt.detectedPhrases,
+      );
+      if (strippedFallback !== sanitizedLastOutputForRetry && strippedFallback.length > 0) {
+        const detValidation = validatePhaseOutput(
+          strippedFallback,
+          phase,
+          ctx.inputContentType ?? "factual",
+          ctx.analysisType,
+          { shielded: true, userInput: ctx.userInput, isAdminTestMode: ctx.isAdminRun === true },
+        );
+        if (detValidation.passed) {
+          output = strippedFallback;
+          finishReasonForValidation = "stop";
+          if (!model) model = "deterministic_strip";
+          bypassModelCall = true;
+          logSessionEvent(ctx.sessionId, "deterministic_phrase_strip_accepted", {
+            phaseId: phase.id,
+            attempt,
+            phrasesStripped: phraseOnlyFixForAttempt.detectedPhrases,
+            outputLength: strippedFallback.length,
+          }).catch(() => { /* advisory */ });
+        } else {
+          logSessionEvent(ctx.sessionId, "deterministic_phrase_strip_rejected", {
+            phaseId: phase.id,
+            attempt,
+            phrasesStripped: phraseOnlyFixForAttempt.detectedPhrases,
+            stillFailing: detValidation.corrections.slice(0, 3),
+          }).catch(() => { /* advisory */ });
+        }
+      }
+    }
+
+    if (bypassModelCall) {
+      // Skip the upstream call entirely — `output` is already the
+      // deterministically-cleaned previous output. Continue to the same
+      // sanitize → fast-path → validate flow below; the validators will
+      // re-confirm acceptance and the next iteration of the retry loop
+      // exits via the `validation.passed` branch.
+    } else try {
       // Task #902 — dynamic, per-phase max-token budget. Falls back to the
       // legacy flat 25 000 reservation when BENCH_DISABLE_DYNAMIC_TOKENS=1.
       // kill-switch: BENCH_DISABLE_DYNAMIC_TOKENS — see benchmarks/CONTRACT.md
@@ -529,7 +638,11 @@ export async function executeWithRetry(
             model: ctx.model,
             maxTokens: continuationBudget,
             userApiKey: ctx.userApiKey,
-            skipInspection: true,
+            // Task #1052 step 1 (#199): continuation calls now go through
+            // the prompt inspector — same gate user-mode primary calls use.
+            // Previously bypassed; that bypass let admin/long-running phases
+            // skip structural validation parity.
+            skipInspection: false,
             // Task #907 — phase + attempt + continuation index keep
             // each continuation call distinct from the parent.
             phaseId: phase.id,
@@ -705,7 +818,9 @@ export async function executeWithRetry(
                   messages: continuationMessages,
                   maxTokens: continuationBudget,
                   userApiKey: ctx.userApiKey,
-                  skipInspection: true,
+                  // Task #1052 step 1 (#199): failover continuation also
+                  // routes through the inspector — parity with primary path.
+                  skipInspection: false,
                   // Task #907 — failover continuation gets its own subcall key.
                   phaseId: phase.id,
                   subcallType: `phase_continuation_failover_${continuations}`,
@@ -829,6 +944,34 @@ export async function executeWithRetry(
         callError = errorMessage;
         output = `[MODEL ERROR]: ${errorMessage}`;
       }
+    }
+
+    // Task #1052 step 2: phrase-only fix length guard. If a fresh model
+    // call inflates output >1.5x the previous attempt while we were
+    // expecting a phrase deletion, the model regenerated rather than
+    // surgically edited; prefer the deterministically-stripped previous
+    // output so we don't trade a fixable phrase issue for a much larger
+    // change in substantive content.
+    if (
+      !bypassModelCall &&
+      phraseOnlyFixForAttempt &&
+      sanitizedLastOutputForRetry !== null &&
+      output.length > sanitizedLastOutputForRetry.length * PHRASE_FIX_LENGTH_INFLATION_THRESHOLD
+    ) {
+      const fallback = strippedFallback ?? stripDetectedPhrases(
+        sanitizedLastOutputForRetry,
+        phraseOnlyFixForAttempt.detectedPhrases,
+      );
+      logSessionEvent(ctx.sessionId, "phrase_fix_inflation_discarded", {
+        phaseId: phase.id,
+        attempt,
+        modelOutputLength: output.length,
+        previousOutputLength: sanitizedLastOutputForRetry.length,
+        thresholdMultiplier: PHRASE_FIX_LENGTH_INFLATION_THRESHOLD,
+        fallbackLength: fallback.length,
+      }).catch(() => { /* advisory */ });
+      output = fallback;
+      finishReasonForValidation = "stop";
     }
 
     // Strip known Section 0 phrase patterns before validation (deterministic safety net)
