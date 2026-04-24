@@ -797,3 +797,86 @@ describe("persistTerminalOutcome — null-out stale finalAnswer (stale-output pr
     expect(src).not.toMatch(/finalAnswer:\s*finalAnswer\.length\s*>\s*0\s*\?\s*finalAnswer\s*:\s*outcome\.finalAnswer/);
   });
 });
+
+// ─── deriveReasonColumns sanitization (Task #1048 round-4 fix) ──────────
+// The persist module must derive advisory_reason / withhold_reason from
+// the SANITIZED outcome envelope, not the raw outcome. Source-pin the fix.
+
+describe("persistTerminalOutcome — reason columns derived from sanitized envelope", () => {
+  it("deriveReasonColumns is called with sanitizedOutcome (not raw outcome)", () => {
+    const src = readFileSync(
+      join(__dirname, "..", "..", "server", "lib", "runtime", "terminal-outcome", "persist-terminal-outcome.ts"),
+      "utf8",
+    );
+    // The fixed call must read from sanitizedOutcome.
+    expect(src).toMatch(
+      /const\s*\{\s*advisoryReason,\s*withholdReason\s*\}\s*=\s*deriveReasonColumns\(sanitizedOutcome\)/,
+    );
+    // The unsanitized variant must be gone.
+    expect(src).not.toMatch(
+      /const\s*\{\s*advisoryReason,\s*withholdReason\s*\}\s*=\s*deriveReasonColumns\(outcome\)/,
+    );
+  });
+});
+
+// ─── Unresolved cross-phase contradiction (Task #1048 round-4) ──────────
+// Master spec §4: an unresolved contradiction is a hard certified-path
+// criterion. The resolver must route to WITHHELD_CROSS_PHASE_CONTRADICTION
+// AHEAD of partial-grounding/advisory and the certified branch — never
+// demoted to advisory.
+
+describe("resolveTerminalOutcome — unresolved cross-phase contradiction", () => {
+  function input(opts: {
+    contradiction: boolean;
+    causes?: string[];
+    grounded?: boolean;
+  }): Parameters<typeof resolveTerminalOutcome>[0] {
+    return {
+      sessionId: 1,
+      userInput: "Should we ship X tomorrow given budget Y and risk Z?",
+      standardOutput: SUBSTANTIVE_DRAFT,
+      synthesizedOutput: SUBSTANTIVE_DRAFT,
+      grounding: {
+        decisionGroundingComplete: opts.grounded ?? true,
+        hasUnresolvedContradiction: opts.contradiction,
+        unresolvedContradictionCauses: opts.causes,
+      },
+    };
+  }
+
+  it("routes to withheld with WITHHELD_CROSS_PHASE_CONTRADICTION when flag is true", () => {
+    const out = resolveTerminalOutcome(input({ contradiction: true }));
+    expect(out.publicationState).toBe("withheld");
+    expect(out.publicationReasonCode).toBe("WITHHELD_CROSS_PHASE_CONTRADICTION");
+    expect(out.withheldCauses).toContain("unresolved cross-phase contradiction");
+  });
+
+  it("propagates the supplied causes into the withheld envelope", () => {
+    const out = resolveTerminalOutcome(
+      input({
+        contradiction: true,
+        causes: ["estimate vs deadline mismatch", "scope creep"],
+      }),
+    );
+    expect(out.publicationState).toBe("withheld");
+    expect(out.publicationReasonCode).toBe("WITHHELD_CROSS_PHASE_CONTRADICTION");
+    expect(out.withheldCauses).toEqual([
+      "estimate vs deadline mismatch",
+      "scope creep",
+    ]);
+    expect(out.finalAnswer).toContain("estimate vs deadline mismatch");
+  });
+
+  it("contradiction wins over partial-grounding (never demotes to advisory)", () => {
+    const out = resolveTerminalOutcome(
+      input({ contradiction: true, grounded: false }),
+    );
+    expect(out.publicationState).toBe("withheld");
+    expect(out.publicationReasonCode).toBe("WITHHELD_CROSS_PHASE_CONTRADICTION");
+  });
+
+  it("absence of contradiction leaves the certified path open", () => {
+    const out = resolveTerminalOutcome(input({ contradiction: false }));
+    expect(out.publicationState).toBe("certified");
+  });
+});

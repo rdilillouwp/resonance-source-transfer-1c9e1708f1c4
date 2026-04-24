@@ -143,7 +143,13 @@ export async function persistTerminalOutcome(
     withheldCauses: sanitizedWithheldCauses,
   };
 
-  const { advisoryReason, withholdReason } = deriveReasonColumns(outcome);
+  // CRITICAL (Task #1048 round-4 fix): derive advisory_reason / withhold_reason
+  // from the SANITIZED envelope, not the raw outcome. These columns are
+  // user-facing (admin UI + audit views surface them), so unsanitized
+  // BLOCK_* markers in advisoryCauses[0] / withheldCauses[0] would otherwise
+  // leak straight into persistence — violating the master spec's "every
+  // persisted user-facing string is sanitized" invariant.
+  const { advisoryReason, withholdReason } = deriveReasonColumns(sanitizedOutcome);
   const { finalStatus, outputStatus } = publicationStateToFinalStatus(
     outcome.publicationState,
   );

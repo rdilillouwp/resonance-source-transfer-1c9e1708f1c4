@@ -96,6 +96,14 @@ export interface GroundingSignals {
    *  constraints, sufficient context). */
   decisionGroundingComplete?: boolean;
   groundingMissingFields?: string[];
+  /** Hard certified-path criterion (master spec §4 / banner intro at top of
+   *  this file): an unresolved cross-phase contradiction blocks certified.
+   *  When true the resolver routes to WITHHELD_CROSS_PHASE_CONTRADICTION
+   *  ahead of the certified branch — never demoted to advisory. The
+   *  optional human-readable causes flow into the withheld envelope so
+   *  admin/audit views can show what was contradicted. */
+  hasUnresolvedContradiction?: boolean;
+  unresolvedContradictionCauses?: string[];
 }
 
 export interface ResolveTerminalOutcomeInput {
@@ -448,6 +456,37 @@ export function resolveTerminalOutcome(
       finalAnswerSource: candidate.source,
       advisoryCauses: causes,
       withheldCauses: [],
+      failureCause: null,
+    });
+  }
+
+  // ── 8b. Unresolved cross-phase contradiction → withheld ───────────────
+  // Hard certified-path criterion (master spec §4): the resolver must
+  // route to WITHHELD_CROSS_PHASE_CONTRADICTION whenever the upstream
+  // signal flags an unresolved contradiction. This branch sits AHEAD of
+  // the partial-grounding (advisory) and certified branches because
+  // a contradiction is fatal to certification — never demoted.
+  if (input.grounding?.hasUnresolvedContradiction === true) {
+    const causes = input.grounding.unresolvedContradictionCauses ?? [];
+    const userCauseLine =
+      causes.length > 0
+        ? `the analysis surfaced contradictions that were not resolved (${causes.join("; ")})`
+        : "the analysis surfaced contradictions that were not resolved";
+    const finalAnswer = buildWithheldFinalAnswer({
+      why: userCauseLine,
+      whatWouldBeNeeded:
+        "additional context that resolves the contradiction, or a re-run after the conflicting evidence is reconciled",
+    });
+    return buildOutcome({
+      input,
+      publicationState: "withheld",
+      publicationReasonCode: "WITHHELD_CROSS_PHASE_CONTRADICTION",
+      sourceAnswerType: "substantive_answer",
+      finalAnswer,
+      finalAnswerSource: "withhold_envelope",
+      advisoryCauses: [],
+      withheldCauses:
+        causes.length > 0 ? causes : ["unresolved cross-phase contradiction"],
       failureCause: null,
     });
   }
