@@ -581,10 +581,23 @@ Resolved by:
    `delivered`) and every malformed input throws synchronously without
    touching storage. A regression that removes the validation will fail
    here.
+6. **Aliased helper-call detection.** The rev16-rev3 reviewer flagged a
+   real blind spot: 4 callsites in `server/routes.ts` use destructure-
+   renamed imports (`const { legacyWriteFinalizationStatusColumns:
+   _legacyFin1631 } = ...; await _legacyFin1631(...)`) to avoid scope
+   shadowing. The aliased calls were V2-gated in code (the gate
+   `legacyTerminalWriteShouldBypass` is also aliased at the same site
+   and the literal token still appears in the destructure line), but the
+   aliased call names did not match `LEGACY_HELPER_CALL_PATTERNS`, so the
+   per-callsite proximity check never scanned them. Closed by adding a
+   third pattern (`\b_legacy[A-Z][A-Za-z0-9]*\(`). Added
+   `tests/unit/legacy-helper-call-aliasing-guard.test.ts` (12 cases)
+   that pins the aliased pattern against synthetic strings — a
+   regression that removes or weakens the alias detection fails here.
 
 ### Rev16 gate results
 
 - `npx tsx scripts/check-terminal-writer-uniqueness.ts` → exit 0.
 - `npm run check` (typecheck) → PASS.
-- `npx vitest run --config vitest.unit.config.ts` → 1400 / 1400 PASS.
+- `npx vitest run --config vitest.unit.config.ts` → 1412 / 1412 PASS.
 - `npx vitest run --config vitest.contracts.config.ts` → 172 / 172 PASS.

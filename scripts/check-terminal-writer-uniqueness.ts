@@ -143,9 +143,17 @@ const ALLOWED_PREFIXES: string[] = [
 // call is flagged. Helpers in `HELPER_CALL_EXEMPT_NAMES` (the explicit
 // non-terminal phase-progress writer) are skipped because they are not
 // terminal-truth writers and require no V2 gating.
-const LEGACY_HELPER_CALL_PATTERNS: string[] = [
+// Helper-call patterns. The first two match canonical helper names; the
+// third matches the local-aliased convention used in `server/routes.ts`
+// (e.g., `_legacyFin1631`, `_legacyOrphan3010`) where the helper is
+// renamed at the destructure site to avoid shadowing. Without the third
+// pattern, aliased calls would silently bypass the per-callsite proximity
+// check — a future regression could place an ungated aliased call in a
+// fresh function and the guard would not catch it.
+export const LEGACY_HELPER_CALL_PATTERNS: string[] = [
   "\\blegacyWrite[A-Za-z]+\\(",
   "\\blegacyOrphanRecovery[A-Za-z]*\\(",
+  "\\b_legacy[A-Z][A-Za-z0-9]*\\(",
 ];
 const HELPER_CALL_GATE_REQUIRED_TOKENS: string[] = [
   "legacyTerminalWriteShouldBypass",
