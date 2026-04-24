@@ -1706,7 +1706,7 @@ function PlainAIOutput({ text, testId }: { text: string; testId: string }) {
 }
 
 function CompactHeader({ data, isV2Session = false }: { data: PublicSessionViewData; isV2Session?: boolean }) {
-  // Task #1058 — under V2, the legacy CertificationSeal MUST NOT render;
+  // under V2, the legacy CertificationSeal MUST NOT render;
   // the V2 publicResponse renderer at the page-root surface owns the
   // terminal verdict UI.
   if (isV2Session) return null;
@@ -1715,7 +1715,7 @@ function CompactHeader({ data, isV2Session = false }: { data: PublicSessionViewD
   // Task #911 — terminalAssessment (when present) is the canonical authority
   // for the displayed tier; passed to both the derivation helper and the seal.
   const canonicalAssessment = data.terminalAssessment ?? null;
-  // Task #1058 — under V2 the legacy reportState column is no longer the
+  // under V2 the legacy reportState column is no longer the
   // truth source; suppress it here so deriveRunStateLabel + the seal cannot
   // accidentally render stale legacy state.
   const legacyReportState = isV2Session ? null : (data.reportState ?? null);
@@ -2617,7 +2617,7 @@ export default function SessionView() {
   // Task #775 — typed PublicResponse fetch (gated server-side by PUBLIC_RESPONSE_V2).
   const { data: publicResponseEnvelope } = usePublicResponse(isNaN(sessionId) ? null : sessionId);
 
-  // Task #1058 — when the V2 PublicResponse envelope is attached, treat THIS
+  // when the V2 PublicResponse envelope is attached, treat THIS
   // session as a V2 session: the typed envelope is the sole truth for terminal
   // outcome, and every legacy column-derived read (reportState /
   // certificationTier / finalPublicAnswerSource heuristics) MUST be skipped.
@@ -2822,7 +2822,7 @@ export default function SessionView() {
   // side terminal-outcome contract under flag ON.
   const v2PublicationState = (effectiveData as unknown as Record<string, unknown>).publicationState as
     | "certified" | "advisory" | "withheld" | "failed" | "unknown" | undefined;
-  // Task #1058 — when this is a V2 session, NEVER consult the legacy
+  // when this is a V2 session, NEVER consult the legacy
   // reportState / outputStatus / finalPublicAnswerSource heuristic. The V2
   // PublicResponse envelope plus the v2PublicationState column ARE the truth.
   // The legacy 3rd branch below only fires for archived (pre-V2) sessions.
@@ -2857,7 +2857,7 @@ export default function SessionView() {
   // Task #674: canonical three-state run result label for use across all result surfaces.
   const { answerPathComplete: svAnswerPath, certificationPathComplete: svCertPath } =
     computePathBooleans(effectiveData.phaseTimeline ?? []);
-  // Task #1058 — under V2 the projector envelope is the sole truth for
+  // under V2 the projector envelope is the sole truth for
   // run-state derivation. Suppress the legacy column reads (reportState
   // in particular) so deriveRunStateLabel cannot fall back to a stale
   // V1 column when the V2 envelope is present. Archived V1 sessions

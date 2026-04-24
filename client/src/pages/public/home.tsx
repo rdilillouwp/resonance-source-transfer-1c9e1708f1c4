@@ -1581,7 +1581,7 @@ export default function PublicHome() {
   const isRunActive = runState === "running" || runState === "completed" || runState === "completed_with_errors" || runState === "hardlocked" || runState === "hardlocked_reviewable" || runState === "knowledge_gap" || runState === "failed" || runState === "awaiting_clarification";
   const isFinished  = runState === "completed" || runState === "completed_with_errors" || runState === "hardlocked" || runState === "hardlocked_reviewable" || runState === "knowledge_gap";
 
-  // Task #1058: V2-session detection. The legacy attestation/result
+  // V2-session detection. The legacy attestation/result
   // surfaces gate their terminal-truth reads behind this flag so V2
   // sessions never render V1-derived verdicts.
   const { data: publicResponseEnvelope } = usePublicResponse(sessionId ?? null);

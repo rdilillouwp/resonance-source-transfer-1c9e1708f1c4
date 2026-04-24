@@ -1,7 +1,3 @@
-// large legacy runtime file whose terminal-column writes are ALL gated behind
-// `legacyTerminalWriteShouldBypass()` (V2-off branches only). Under V2 these
-// branches are unreachable. Surgical-removal: file kept for non-terminal
-// per-phase orchestration; no new mirrors/projectors added.
 // ═══════════════════════════════════════════════════════════════════════════
 // PHASE CONTROLLER — runtime execution loop (NOT a routing authority).
 //
@@ -2870,7 +2866,7 @@ Return ONLY the question text, nothing else.`,
         // credit refunds and "Execution Interrupted" UI. A deliberate ADES enforcement withhold
         // is not a failure — it is an intentional gate. Credits must not be refunded on a
         // deliberate withhold, and the UI must show the withheld panel, not an error state.
-        // Task #1058: under V2 the canonical chokepoint
+        // under V2 the canonical chokepoint
         // (persistCanonicalTerminalState dispatching to persistTerminalOutcome)
         // owns the (status, finalStatus, outputStatus) tuple write. Calling
         // updateSessionFinalizationStatus directly here would re-enable the
@@ -3908,7 +3904,7 @@ Return ONLY the question text, nothing else.`,
       return null;
     })();
     if (decision.state !== "certified" || outputStatus !== "delivered") {
-      // Task #1058: under V2 the canonical chokepoint (persistTerminalOutcome)
+      // under V2 the canonical chokepoint (persistTerminalOutcome)
       // owns the (finalStatus, outputStatus) tuple write. Calling
       // updateSessionFinalizationStatus directly here would re-enable the V1
       // grandfathered legacy writer the V2 contract exists to remove. The
@@ -8111,7 +8107,7 @@ async function advanceSessionInner(
       : isHardlocked ? "hardlocked"
         : "in_progress";
 
-    // Task #1058 (post-validator-rev4): under V2 the V2 chokepoint
+    // under V2 the V2 chokepoint
     // (persistTerminalTruthAtomic) owns the lifecycle `status` write for
     // terminal outcomes — including "hardlocked" — atomically with the
     // terminal-truth columns. The downstream finalization-gate dispatch
@@ -8130,7 +8126,7 @@ async function advanceSessionInner(
     }
 
     if (isHardlocked) {
-      // Task #1058: under V2 the canonical chokepoint (persistTerminalOutcome)
+      // under V2 the canonical chokepoint (persistTerminalOutcome)
       // owns the (finalStatus, outputStatus) terminal-tuple write. The
       // downstream finalization-gate path resolves and persists the hardlock
       // terminal outcome through the V2 chokepoint when TERMINAL_OUTCOME_V2

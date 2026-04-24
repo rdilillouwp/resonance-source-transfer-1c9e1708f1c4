@@ -215,7 +215,7 @@ interface InviteCodeInfo { id: number; code: string; label: string | null; useCo
 export default function SessionRunner() {
   const { id } = useParams<{ id: string }>();
   const sessionId = parseInt(id || "0");
-  // Task #1058: V2-session detection. The legacy CertificationSeal/result
+  // V2-session detection. The legacy CertificationSeal/result
   // surfaces gate their terminal-truth reads behind this flag so V2
   // sessions never render V1-derived verdicts.
   const { data: publicResponseEnvelope } = usePublicResponse(isNaN(sessionId) || sessionId === 0 ? null : sessionId);

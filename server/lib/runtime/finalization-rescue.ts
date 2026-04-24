@@ -85,7 +85,7 @@ export async function runFinalizationRescueTick(
     }
 
     try {
-      // Task #1058: under V2 the canonical chokepoint
+      // under V2 the canonical chokepoint
       // (persistTerminalOutcome) is the sole writer of terminal truth.
       // atomicFinalizeSession is a V1 grandfathered legacy column writer
       // and MUST NOT run under V2 — it would re-enable the parallel-truth
@@ -110,7 +110,7 @@ export async function runFinalizationRescueTick(
             source: "finalization-rescue-watchdog",
             via: "persistTerminalOutcome",
             v2: true,
-            // Task #1058: stash the outcome state under a non-canonical key
+            // stash the outcome state under a non-canonical key
             // so the build-time terminal-writer-uniqueness guard does not
             // count this audit-log payload as a column write.
             outcomeState: outcome.publicationState,

@@ -31,7 +31,7 @@ export async function triggerHardlock(
     // the single V2 chokepoint with a public-safe failure envelope. The
     // legacy direct status write is skipped to prevent dual writers.
     if (isTerminalOutcomeV2Enabled()) {
-      // Task #1058: under V2 the chokepoint is the SOLE writer of terminal
+      // under V2 the chokepoint is the SOLE writer of terminal
       // truth. The previous behavior of catching persistTerminalOutcome
       // failures and falling back to `storage.updateSessionStatus(...,
       // "hardlocked", ...)` re-enabled the V1 grandfathered legacy write

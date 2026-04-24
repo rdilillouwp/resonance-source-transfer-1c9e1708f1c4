@@ -1,8 +1,3 @@
-// V2 dispatch chokepoint (calls persistTerminalOutcome) and houses the V1
-// fail-closed / lock-honoring branches. Under V2 the V1 column writes are
-// unreachable (the V2 dispatch either returns early on _preLocked or throws
-// on !_derivedTerm — see lines ~140-155). Surgical-removal: file is kept for
-// V1 sessions; no new mirrors/projectors added.
 import { storage } from "../../storage";
 import {
   isTerminalOutcomeV2Enabled,
@@ -141,7 +136,7 @@ export async function persistCanonicalTerminalState(
     const _preLocked = _preCheckAi.terminalStateLocked === true;
     const _derivedTerm = terminalStateFromFinalStatus(finalStatus, outputStatus);
     if (!_derivedTerm) {
-      // Task #1058: under V2 the chokepoint is the SOLE writer of terminal
+      // under V2 the chokepoint is the SOLE writer of terminal
       // truth. The previous behavior — falling through to the legacy
       // fail-closed branch (lines 343+) which writes a HARDLOCK column —
       // re-enables the V1 grandfathered path the V2 contract exists to
@@ -248,7 +243,7 @@ export async function persistCanonicalTerminalState(
         publicationState: v2Pub,
       };
     } catch (e) {
-      // Task #1058: under V2 the chokepoint is the SOLE writer of terminal
+      // under V2 the chokepoint is the SOLE writer of terminal
       // truth. The previous behavior of swallowing the failure and falling
       // through to the legacy column-write branches re-enabled the V1
       // grandfathered path the V2 contract exists to remove. Throw loudly
@@ -1669,7 +1664,7 @@ export async function applyFinalizationGate(sessionId: number): Promise<Finaliza
   }
 
   if (shouldAllowUpgrade && (result.outputStatus === "delivered" || result.outputStatus === "certified") && session?.status === "completed_with_errors") {
-    // Task #1058 (post-validator-rev4): under V2 the V2 chokepoint
+    // under V2 the V2 chokepoint
     // (persistTerminalTruthAtomic via persistCanonicalTerminalState
     // above) owns the terminal lifecycle status write atomically with
     // the terminal-truth columns. Skip this legacy upgrade-write under

@@ -1,6 +1,3 @@
-// the V2 stuck-finalizing watchdog which calls persistTerminalOutcome with
-// a recovery envelope (V2 chokepoint) and emits audit-log payloads carrying
-// `publicationState`. No legacy column writes; gated above by V2 flag check.
 import express, { type Request, Response, NextFunction } from "express";
 import { registerRoutes, seedDatabase } from "./routes";
 import { seedEfRegistry } from "./lib/runtime/seed-ef-registry";
@@ -395,7 +392,7 @@ app.use((req, res, next) => {
       const stuckSessions = await storage.detectStuckSessions(5);
       if (stuckSessions.length > 0) {
         console.log(`[RECOVERY] Found ${stuckSessions.length} interrupted session(s) from prior run`);
-        // Task #1058: under V2 the canonical chokepoint is the SOLE writer
+        // under V2 the canonical chokepoint is the SOLE writer
         // of terminal truth. Lazy-load the V2 helpers so the recovery sweep
         // can route legacy `atomicFinalizeSession` calls through the V2
         // contract instead of re-enabling the V1 grandfathered legacy
@@ -520,7 +517,7 @@ app.use((req, res, next) => {
           });
           if (!decision.rescue) continue;
           console.warn(`[FINALIZATION-WATCHDOG] Session ${s.id}: ${decision.action} — ${decision.reason}`);
-          // Task #1058: under V2 the canonical chokepoint is the SOLE writer
+          // under V2 the canonical chokepoint is the SOLE writer
           // of terminal truth. Lazy-load V2 helpers and route legacy
           // atomicFinalizeSession / updateSessionStatus("failed") writes
           // through persistTerminalOutcome instead.

@@ -104,7 +104,7 @@ export function resolveCoherenceDecision(
 }
 
 /**
- * Task #1058 — exposed for callers (e.g. legacy backfill, telemetry) that
+ * exposed for callers (e.g. legacy backfill, telemetry) that
  * still need the publication-state tuple alongside the contradiction signals.
  * Under V2 the canonical writer is `resolveTerminalOutcome`; this helper is
  * for read-only / migration paths only. Returns the raw decision shape from
@@ -240,7 +240,7 @@ function finalize(
   };
 
   // Hard invariant — fail loudly if the (state, advisoryReason, withholdReason)
-  // tuple is incoherent. Task #1058: state is no longer carried by the
+  // tuple is incoherent. state is no longer carried by the
   // decision, so we pass it from the engine output explicitly.
   assertCoherenceInvariant({
     publicationState: d.state,
@@ -255,7 +255,7 @@ function finalize(
 export function buildCoherenceTelemetry(
   d: CoherenceDecision,
 ): CoherenceTelemetryEvent[] {
-  // Task #1058: PUBLICATION_OUTCOME is no longer derivable from the coherence
+  // PUBLICATION_OUTCOME is no longer derivable from the coherence
   // decision (state is no longer carried). Telemetry that needs the publication
   // outcome must read it from the persisted column or the V2 chokepoint
   // result instead. Coherence telemetry now emits R6 outcome only.

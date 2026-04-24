@@ -20,7 +20,7 @@ interface AttestationSummaryProps {
   certificationStatusLabel?: string | null;
   certificationStatusDetail?: string | null;
   certificationPendingChecks?: string[] | null;
-  // Task #1058: when true, the rendering session is V2-governed (i.e.
+  // when true, the rendering session is V2-governed (i.e.
   // `publicResponseEnvelope.publicResponse` exists). Under V2 the
   // attestation surface MUST NOT read terminal truth from the legacy
   // V1 fields above (reportState, certificationTier, qualityGatePassed,
@@ -49,7 +49,7 @@ export function AttestationSummary({
   certificationPendingChecks,
   isV2Session,
 }: AttestationSummaryProps) {
-  // Task #1058: V2 short-circuit — refuse to render any V1-truth content
+  // V2 short-circuit — refuse to render any V1-truth content
   // when the surrounding surface has detected a V2 session. Legacy reads
   // (reportState/certificationTier/qualityGatePassed/integrityScore) MUST
   // NOT be evaluated under V2; the V2 publicResponse renderer owns the

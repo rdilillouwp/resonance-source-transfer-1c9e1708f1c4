@@ -197,6 +197,20 @@ validator-rejection passes in S10):
   only the writes that genuinely exist on V1 paths, and the V1
   bypass surface area is purely server-side.
 
+  Slop-comment reduction (post-code-review): a third sweep removed
+  the orphaned multi-line top-of-file rationale comment fragments
+  in `server/lib/runtime/finalization-gate.ts`,
+  `server/lib/runtime/phase-controller.ts`, and `server/index.ts`
+  (these were continuations of the deleted file-level allow-file
+  directives and read as orphaned slop). A fourth sweep stripped
+  24 redundant `Task #1058` task-tag prefixes from inline
+  rationale comments across server/client production code, leaving
+  the substance of each comment intact while removing the
+  AI-generated task-tagged tone the reviewer flagged. Per-line
+  marker comments themselves are kept (they are semantic — each
+  documents a specific V1-only branch the guard would otherwise
+  flag).
+
   No marker carries a boilerplate reason; every marker references
   either the V1-only branch (and the gating check above it), the
   V2-dispatch chokepoint, the structural unreachability upstream,

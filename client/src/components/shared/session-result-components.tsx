@@ -313,7 +313,7 @@ export function CertificationSeal({
 }: {
   data: CertificationSealData;
   testId?: string;
-  // Task #1058: when true, the surrounding surface has detected a V2
+  // when true, the surrounding surface has detected a V2
   // session (publicResponseEnvelope.publicResponse exists). The V2
   // publicResponse renderer at the ancestor surface owns the terminal
   // verdict UI; the legacy seal MUST NOT read terminal truth from V1

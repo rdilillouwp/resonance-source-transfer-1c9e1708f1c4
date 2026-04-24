@@ -1628,7 +1628,7 @@ async function runSequentialLoop(
                 },
               });
               if (alignResult.alignmentVerdict === "degraded" || alignResult.alignmentVerdict === "failed") {
-                // Task #1058: under V2, terminal-column writes are owned
+                // under V2, terminal-column writes are owned
                 // exclusively by persistTerminalOutcome via the
                 // finalization-gate chokepoint. The alignment downgrade
                 // here is a legacy V1 path; under V2 the resolver will
@@ -2498,7 +2498,7 @@ async function runSequentialLoop(
 
     try {
       await storage.markSessionFailedWithRetry(sessionId, errPhaseIndex, `Execution error: ${errMsg}`);
-      // Task #1058: under V2, terminal-column writes are owned exclusively
+      // under V2, terminal-column writes are owned exclusively
       // by persistTerminalOutcome via the finalization-gate chokepoint.
       // The phase-controller execution path will dispatch the failure
       // envelope on the next gate evaluation; this legacy mirror is only
@@ -3008,7 +3008,7 @@ export async function registerRoutes(
             }
           }
         } else {
-          // Task #1058: Under V2, the V2 watchdog (server/index.ts:540+)
+          // Under V2, the V2 watchdog (server/index.ts:540+)
           // marks stuck/orphan sessions failed via persistTerminalOutcome
           // (the V2 chokepoint). Skip the V1 direct column write here so the
           // sole-writer guarantee holds. Under V1 the legacy direct write
@@ -6904,7 +6904,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
             });
             if (resolved.finalPublicAnswerSource === "withhold_message") {
               withheldCount++;
-              // Task #1058: backfill admin script — under V2 the terminal
+              // backfill admin script — under V2 the terminal
               // truth must be re-emitted via persistTerminalOutcome rather
               // than the legacy finalization-status writer. Skip the V1
               // mirror under V2; operators should use the V2 backfill
@@ -8293,7 +8293,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
       // with /view, the badge, and the certificate.
       let deliveryState: string | null = null;
       if (isTerminalOutcomeV2Enabled()) {
-        // Task #1058: under V2 the publication-state column (mirrored into
+        // under V2 the publication-state column (mirrored into
         // publicResponse.deliveryState by the chokepoint) is the SOLE
         // truth source. The previous fallback to sessionAI.deliveryState
         // when publicationState is null re-enabled the V1 grandfathered
