@@ -1,3 +1,5 @@
+import { isRuntimeAttributionEnabled } from "./feature-flags";
+
 function readEnvInt(name: string, defaultValue: number, min = 1): number {
   const raw = process.env[name];
   if (raw === undefined || raw === "") return defaultValue;
@@ -73,8 +75,26 @@ function release(): void {
 }
 
 export async function withConcurrencyThrottle<T>(fn: () => Promise<T>): Promise<T> {
+  // Task #1026 — observation-only lock-wait timing for the runtime
+  // attribution recorder. Strict zero-impact when the flag is OFF: we
+  // gate FIRST and skip wallclock capture / dynamic imports / context
+  // lookup entirely. Routed through the shared parser so
+  // `1`/`true`/`on`/`yes` all enable identically across every
+  // instrumentation site (recorder, throttle, phase-controller,
+  // storage writer wrappers).
+  const __attribOn = isRuntimeAttributionEnabled();
+  const __attribStart = __attribOn ? Date.now() : 0;
   await acquire();
   try {
+    if (__attribOn) {
+      const __waitMs = Date.now() - __attribStart;
+      try {
+        const { getAttributionFrame } = await import("./attribution-context");
+        const { recordLockWait } = await import("./attribution-recorder");
+        const frame = getAttributionFrame();
+        if (frame) recordLockWait(frame.sessionId, frame.phaseId, __waitMs);
+      } catch { /* instrumentation must never break execution */ }
+    }
     return await fn();
   } finally {
     release();

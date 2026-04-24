@@ -1050,3 +1050,9 @@ id = "_ytclvDOiZLt_61mV0VLh"
 uri = "file://.local/audit/verdict-trace.md"
 type = "text"
 title = "Verdict Trace Debug Extract"
+
+[[outputs]]
+id = "TYPD5bQa8uifAY7M9tXfP"
+uri = "file://.local/state/LIVE_HVT_RUN_BUG_REPORT.md"
+type = "text"
+title = "Live HVT Scenario — Consolidated Bug Report (Session 11741)"

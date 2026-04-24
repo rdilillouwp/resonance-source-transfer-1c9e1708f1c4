@@ -1,0 +1,458 @@
+/**
+ * ═══════════════════════════════════════════════════════════════════════════
+ * TERMINAL AUTHORITY LAYER
+ *
+ * Single source of truth that runs AFTER synthesis and BEFORE persistence /
+ * response serialization. Guarantees that exactly ONE final verdict
+ * (`certified` | `advisory` | `withheld` | `failed`) governs every
+ * user-facing field on a session.
+ *
+ *  - publicationState
+ *  - finalStatus / outputStatus
+ *  - synthesizedOutput (the body the user reads)
+ *  - terminalAssessment.delivery_tier / certification_passed / blocking_failures
+ *  - adaptiveIntelligence.confidenceLevel / confidenceJustification
+ *
+ * The spec uses `session.publication_state`, `session.synthesized_output.standard_output`,
+ * `session.adaptive_intelligence`, etc. Those are illustrative names — the
+ * real Drizzle columns are camelCase (`publicationState`, `synthesizedOutput`,
+ * `adaptiveIntelligence`). The mapping is preserved 1:1 in semantics; only
+ * the field-access syntax is adapted to the real schema.
+ *
+ * Note: `standardOutput` is the protected vanilla-AI BASELINE and is never
+ * overwritten here (see schema comment at `shared/schema.ts:62`). The
+ * outgoing answer body is `synthesizedOutput`.
+ * ═══════════════════════════════════════════════════════════════════════════
+ */
+
+import { storage } from "../../storage";
+import type { Session } from "@shared/schema";
+import type { TerminalAssessment } from "@shared/delivery-tier";
+import type { TerminalState } from "@shared/terminal-state";
+
+export type TerminalVerdict = "certified" | "advisory" | "withheld" | "failed";
+
+export interface TerminalAuthorityResult {
+  verdict: TerminalVerdict;
+  rewritten: boolean;
+  reasons: string[];
+  changedFields: string[];
+}
+
+/**
+ * Returns true if the session is in any state that disqualifies a
+ * "certified + recommendation" delivery. Spec STEP 1.
+ */
+function hasCriticalFailure(session: Session): { critical: boolean; reasons: string[] } {
+  const reasons: string[] = [];
+  const ai = (session.adaptiveIntelligence as Record<string, unknown> | null) || {};
+  const ta = (session.terminalAssessment as TerminalAssessment | null) || null;
+
+  // 1. final_status / outputStatus indicate a non-passing finalization tuple.
+  //    Canonical "passed" tuple is finalStatus==="certified" && outputStatus==="delivered".
+  const finalStatus = (session.finalStatus || "") as string;
+  const outputStatus = (session.outputStatus || "") as string;
+  if (finalStatus !== "certified" && finalStatus !== "delivered") {
+    reasons.push(`finalStatus=${finalStatus || "<empty>"}`);
+  }
+  if (outputStatus && outputStatus !== "delivered" && outputStatus !== "certified") {
+    reasons.push(`outputStatus=${outputStatus}`);
+  }
+
+  // 2. publication_state must already be "certified" to permit certified verdict.
+  const pubState = (session.publicationState || "") as string;
+  if (pubState && pubState !== "certified" && pubState !== "delivered") {
+    reasons.push(`publicationState=${pubState}`);
+  }
+
+  // 3. integrityScore < 70 (per spec).
+  const integrityScore = typeof ai.integrityScore === "number" ? (ai.integrityScore as number) : null;
+  if (integrityScore !== null && integrityScore < 70) {
+    reasons.push(`integrityScore=${integrityScore}`);
+  }
+
+  // 4. terminalAssessment.certification_passed === false
+  if (ta && ta.certification_passed === false) {
+    reasons.push("terminalAssessment.certification_passed=false");
+  }
+
+  // 5. blocking_failures non-empty
+  if (ta && Array.isArray(ta.blocking_failures) && ta.blocking_failures.length > 0) {
+    reasons.push(`blocking_failures=${ta.blocking_failures.length}`);
+  }
+
+  // 6. ADES failed (lives in adaptiveIntelligence per ades-containment)
+  const adesFailed =
+    ai.adesFailed === true ||
+    ai.ades_failed === true ||
+    (ai.adesContainment && (ai.adesContainment as Record<string, unknown>).failed === true);
+  if (adesFailed) {
+    reasons.push("ades_failed");
+  }
+
+  // 7. reportState.structuralIntegrity === "degraded"
+  const reportState = (ai.reportState as Record<string, unknown> | undefined) || undefined;
+  if (reportState && reportState.structuralIntegrity === "degraded") {
+    reasons.push("reportState.structuralIntegrity=degraded");
+  }
+
+  // 8. Trust degradation already recorded by finalization gate
+  const certForbidden = Array.isArray(ai.certificationForbiddenReasons)
+    ? (ai.certificationForbiddenReasons as string[]).length > 0
+    : false;
+  const forcedDegraded = Array.isArray(ai.forcedDegradedReasons)
+    ? (ai.forcedDegradedReasons as string[]).length > 0
+    : false;
+  if (certForbidden) reasons.push("certification_forbidden");
+  if (forcedDegraded) reasons.push("forced_degraded");
+
+  return { critical: reasons.length > 0, reasons };
+}
+
+/**
+ * STEP 3 — Rewrite the body so a `certified` recommendation is replaced with
+ * advisory framing. Removes high-confidence verbs and rewrites known canonical
+ * blocks (BLOCK_EXECUTIVE_BRIEF, BLOCK_CONFIDENCE).
+ */
+export function rewriteToAdvisory(text: string, _confidence: string = "low"): string {
+  if (!text) return text;
+  let out = text;
+
+  // Remove recommendation language. Word-boundary protected so we don't mangle
+  // longer words that contain these substrings.
+  out = out.replace(/\brecommended\b/gi, "tentatively considered");
+  out = out.replace(/\brecommendation\b/gi, "tentative consideration");
+  out = out.replace(/\bshould\b/gi, "may");
+  out = out.replace(/\bbest option\b/gi, "tentative option");
+  out = out.replace(/\bhigh confidence\b/gi, "low confidence");
+
+  // Replace executive brief
+  out = out.replace(
+    /<!--\s*BLOCK_EXECUTIVE_BRIEF\s*-->[\s\S]*?<!--\s*\/BLOCK_EXECUTIVE_BRIEF\s*-->/,
+    `<!-- BLOCK_EXECUTIVE_BRIEF -->
+No definitive recommendation can be made under current uncertainty.
+The situation requires further validation before action.
+<!-- /BLOCK_EXECUTIVE_BRIEF -->`,
+  );
+
+  // Replace confidence block
+  out = out.replace(
+    /<!--\s*BLOCK_CONFIDENCE\s*-->[\s\S]*?<!--\s*\/BLOCK_CONFIDENCE\s*-->/,
+    `<!-- BLOCK_CONFIDENCE -->
+Confidence is insufficient for a definitive recommendation due to unresolved uncertainty and incomplete validation.
+<!-- /BLOCK_CONFIDENCE -->`,
+  );
+
+  return out;
+}
+
+/**
+ * STEP 4 — Inject the system's confidence level into the body if a confidence
+ * block is present. Idempotent: rewrites the BLOCK_CONFIDENCE contents in-place.
+ */
+export function injectConfidence(text: string, confidenceLevel: string): string {
+  if (!text || !confidenceLevel) return text;
+  return text.replace(
+    /(<!--\s*BLOCK_CONFIDENCE\s*-->)[\s\S]*?(<!--\s*\/BLOCK_CONFIDENCE\s*-->)/,
+    `$1\nSystem confidence: ${confidenceLevel}.\n$2`,
+  );
+}
+
+/**
+ * STEP 10 — Hard invariant. Throws if an advisory body still contains
+ * recommendation language. Used at the very end of `enforceTerminalAuthority`.
+ */
+export function assertAdvisoryInvariant(verdict: TerminalVerdict, body: string): void {
+  if (verdict !== "advisory") return;
+  if (!body) return;
+  if (/\brecommended\b|\bbest option\b|\bhigh confidence\b/i.test(body)) {
+    throw new Error(
+      "[TERMINAL-AUTHORITY] Invariant violation: advisory output contains recommendation language",
+    );
+  }
+}
+
+/**
+ * STEP 6 — Choose the canonical outgoing answer body for a session.
+ * Spec ordering: `synthesized_output.standard_output || protocolOutput || standard_output`.
+ * Real columns: `synthesizedOutput || (adaptiveIntelligence.finalPublicAnswer) || standardOutput`.
+ */
+export function selectCanonicalBody(session: Session): { body: string; source: string } {
+  const ai = (session.adaptiveIntelligence as Record<string, unknown> | null) || {};
+  const synth = (session.synthesizedOutput || "") as string;
+  if (synth && synth.length >= 10) return { body: synth, source: "synthesizedOutput" };
+  const fpa = (ai.finalPublicAnswer as string | null | undefined) || "";
+  if (fpa && fpa.length >= 10) return { body: fpa, source: "adaptiveIntelligence.finalPublicAnswer" };
+  const std = (session.standardOutput || "") as string;
+  if (std && std.length >= 10) return { body: std, source: "standardOutput" };
+  return { body: "", source: "none" };
+}
+
+/**
+ * STEP 1 / STEP 9 — Single entrypoint. Reads the session, computes the
+ * authoritative verdict, applies all required rewrites, persists every
+ * touched field, and asserts the invariant.
+ *
+ * Returns a structured summary; the persisted session is the source of truth.
+ */
+export async function enforceTerminalAuthority(
+  sessionId: number,
+): Promise<TerminalAuthorityResult> {
+  const session = await storage.getSession(sessionId);
+  if (!session) {
+    return { verdict: "failed", rewritten: false, reasons: ["session_not_found"], changedFields: [] };
+  }
+
+  const ai = (session.adaptiveIntelligence as Record<string, unknown> | null) || {};
+  const ta = (session.terminalAssessment as TerminalAssessment | null) || null;
+  const { body: canonicalBody, source: bodySource } = selectCanonicalBody(session);
+
+  // Hard-failed runs cannot be promoted; pass through unchanged.
+  if (session.finalStatus === "failed" || session.finalStatus === "hardlocked") {
+    const verdict: TerminalVerdict = "failed";
+    assertAdvisoryInvariant(verdict, canonicalBody);
+    await storage.createAuditLog({
+      sessionId,
+      action: "terminal_authority_applied",
+      details: {
+        verdict,
+        rewritten: false,
+        bodySource,
+        bodyLength: canonicalBody.length,
+        reasons: ["session_already_failed"],
+      },
+    });
+    return { verdict, rewritten: false, reasons: ["session_already_failed"], changedFields: [] };
+  }
+
+  // Withheld runs likewise pass through — there is no body to police.
+  if (session.outputStatus === "withheld") {
+    const verdict: TerminalVerdict = "withheld";
+    await storage.createAuditLog({
+      sessionId,
+      action: "terminal_authority_applied",
+      details: { verdict, rewritten: false, bodySource, reasons: ["already_withheld"] },
+    });
+    return { verdict, rewritten: false, reasons: ["already_withheld"], changedFields: [] };
+  }
+
+  const failureCheck = hasCriticalFailure(session);
+  const changedFields: string[] = [];
+
+  if (failureCheck.critical) {
+    return await forceAdvisoryMode(sessionId, session, canonicalBody, bodySource, failureCheck.reasons, changedFields);
+  }
+
+  return await normalizeCertifiedOutput(sessionId, session, canonicalBody, bodySource, changedFields);
+}
+
+/**
+ * STEP 2 — Force the entire session into advisory mode. Persists every
+ * touched field atomically (each storage call commits independently, in the
+ * order required by the canonical state machine).
+ */
+async function forceAdvisoryMode(
+  sessionId: number,
+  session: Session,
+  canonicalBody: string,
+  bodySource: string,
+  reasons: string[],
+  changedFields: string[],
+): Promise<TerminalAuthorityResult> {
+  // 1. Hard override verdict via the canonical finalization status writer.
+  //    This downgrades finalStatus to "degraded" while preserving the
+  //    delivered body (outputStatus="delivered"), which is exactly the
+  //    advisory tuple per shared/governance-contract.
+  if (session.finalStatus !== "degraded" && session.finalStatus !== "failed") {
+    try {
+      await storage.updateSessionFinalizationStatus(
+        sessionId,
+        "degraded",
+        session.outputStatus === "delivered" || session.outputStatus === "certified"
+          ? "delivered"
+          : (session.outputStatus || "delivered"),
+        session.failureReason || `terminal_authority: ${reasons.join(",")}`.slice(0, 480),
+      );
+      changedFields.push("finalStatus");
+    } catch (e) {
+      console.warn(`[TERMINAL-AUTHORITY] finalization status downgrade failed for ${sessionId}:`, e);
+    }
+  }
+
+  // 2. terminalAssessment normalization
+  const existingTa =
+    (session.terminalAssessment as TerminalAssessment | null) ||
+    ({
+      usable_answer_exists: !!canonicalBody,
+      certification_passed: false,
+      answer_critical_failures: [],
+      non_answer_critical_failures: [],
+      blocking_failures: [],
+      delivery_tier: "advisory" as TerminalState,
+    } as TerminalAssessment);
+
+  const newTa: TerminalAssessment = {
+    ...existingTa,
+    delivery_tier: "advisory",
+    certification_passed: false,
+    blocking_failures: existingTa.blocking_failures && existingTa.blocking_failures.length > 0
+      ? existingTa.blocking_failures
+      : reasons,
+  };
+  if (
+    existingTa.delivery_tier !== newTa.delivery_tier ||
+    existingTa.certification_passed !== newTa.certification_passed
+  ) {
+    try {
+      await storage.updateSessionTerminalAssessment(sessionId, newTa);
+      changedFields.push("terminalAssessment");
+    } catch (e) {
+      console.warn(`[TERMINAL-AUTHORITY] terminalAssessment update failed for ${sessionId}:`, e);
+    }
+  }
+
+  // 3. Rewrite body to advisory framing
+  let rewritten = false;
+  let newBody = canonicalBody;
+  if (canonicalBody) {
+    newBody = rewriteToAdvisory(canonicalBody, "low");
+    if (newBody !== canonicalBody) {
+      try {
+        await storage.updateSessionSynthesizedOutput(sessionId, newBody);
+        changedFields.push("synthesizedOutput");
+        rewritten = true;
+      } catch (e) {
+        console.warn(`[TERMINAL-AUTHORITY] synthesizedOutput update failed for ${sessionId}:`, e);
+      }
+    }
+  }
+
+  // 4. Force confidence alignment in adaptiveIntelligence and mirror the
+  //    canonical answer to finalPublicAnswer so downstream surfaces (verify
+  //    page, exporters, public-response endpoint) read a single body.
+  await storage.updateSessionAdaptiveIntelligence(sessionId, {
+    confidenceLevel: "Low",
+    confidenceJustification:
+      "Confidence reduced due to failed certification and incomplete validation.",
+    terminalVerdict: "advisory",
+    terminalAuthorityReasons: reasons,
+    finalPublicAnswer: newBody,
+    finalPublicAnswerSource: bodySource,
+  });
+  changedFields.push("adaptiveIntelligence.confidenceLevel");
+  changedFields.push("adaptiveIntelligence.finalPublicAnswer");
+
+  // 5. STEP 10 invariant
+  assertAdvisoryInvariant("advisory", newBody);
+
+  await storage.createAuditLog({
+    sessionId,
+    action: "terminal_authority_applied",
+    details: {
+      verdict: "advisory",
+      rewritten,
+      bodySource,
+      bodyLength: newBody.length,
+      reasons,
+      changedFields,
+    },
+  });
+
+  return { verdict: "advisory", rewritten, reasons, changedFields };
+}
+
+/**
+ * STEP 4 — Normalize a successful certified run. Ensures publication_state,
+ * delivery_tier, certification_passed all agree, and that the confidence
+ * block in the body matches the system-recorded confidence.
+ */
+async function normalizeCertifiedOutput(
+  sessionId: number,
+  session: Session,
+  canonicalBody: string,
+  bodySource: string,
+  changedFields: string[],
+): Promise<TerminalAuthorityResult> {
+  const ai = (session.adaptiveIntelligence as Record<string, unknown> | null) || {};
+
+  // 1. Canonical finalization status — ensure tuple is (certified, delivered).
+  if (session.finalStatus !== "certified" || session.outputStatus !== "delivered") {
+    try {
+      await storage.updateSessionFinalizationStatus(
+        sessionId,
+        "certified",
+        "delivered",
+        null,
+      );
+      changedFields.push("finalStatus");
+    } catch (e) {
+      console.warn(`[TERMINAL-AUTHORITY] certified normalization failed for ${sessionId}:`, e);
+    }
+  }
+
+  // 2. terminalAssessment
+  const existingTa =
+    (session.terminalAssessment as TerminalAssessment | null) ||
+    ({
+      usable_answer_exists: !!canonicalBody,
+      certification_passed: true,
+      answer_critical_failures: [],
+      non_answer_critical_failures: [],
+      blocking_failures: [],
+      delivery_tier: "certified" as TerminalState,
+    } as TerminalAssessment);
+  if (
+    existingTa.delivery_tier !== "certified" ||
+    existingTa.certification_passed !== true
+  ) {
+    try {
+      await storage.updateSessionTerminalAssessment(sessionId, {
+        ...existingTa,
+        delivery_tier: "certified",
+        certification_passed: true,
+      });
+      changedFields.push("terminalAssessment");
+    } catch (e) {
+      console.warn(`[TERMINAL-AUTHORITY] terminalAssessment update failed for ${sessionId}:`, e);
+    }
+  }
+
+  // 3. Inject confidence into body
+  const confidenceLevel = (ai.confidenceLevel as string | undefined) || "";
+  let newBody = canonicalBody;
+  if (canonicalBody && confidenceLevel) {
+    newBody = injectConfidence(canonicalBody, confidenceLevel);
+    if (newBody !== canonicalBody) {
+      try {
+        await storage.updateSessionSynthesizedOutput(sessionId, newBody);
+        changedFields.push("synthesizedOutput");
+      } catch (e) {
+        console.warn(`[TERMINAL-AUTHORITY] synthesizedOutput update failed for ${sessionId}:`, e);
+      }
+    }
+  }
+
+  // 4. Mirror canonical answer to AI for downstream surfaces.
+  await storage.updateSessionAdaptiveIntelligence(sessionId, {
+    terminalVerdict: "certified",
+    terminalAuthorityReasons: [],
+    finalPublicAnswer: newBody,
+    finalPublicAnswerSource: bodySource,
+  });
+  changedFields.push("adaptiveIntelligence.finalPublicAnswer");
+
+  await storage.createAuditLog({
+    sessionId,
+    action: "terminal_authority_applied",
+    details: {
+      verdict: "certified",
+      rewritten: newBody !== canonicalBody,
+      bodySource,
+      bodyLength: newBody.length,
+      reasons: [],
+      changedFields,
+    },
+  });
+
+  return { verdict: "certified", rewritten: newBody !== canonicalBody, reasons: [], changedFields };
+}

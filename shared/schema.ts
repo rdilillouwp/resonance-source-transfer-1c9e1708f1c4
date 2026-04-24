@@ -2255,3 +2255,58 @@ export type InsertExplanation = z.infer<typeof insertExplanationSchema>;
 export type ExplanationVisibility = "internal" | "public";
 export type ExplanationStatus = "regenerating" | "ready" | "failed" | "stale";
 export type ExplanationTargetType = "session" | "system";
+
+// ─────────────────────────────────────────────────────────────────────────
+// Task #1026 — Runtime Attribution Audit (diagnostic-only).
+//
+// One row per finalized session captures end-to-end attribution data so
+// the next optimization can target the real bottleneck. Writes are gated
+// by `RUNTIME_ATTRIBUTION_ENABLED`; the table may simply be empty when
+// the flag is off. The recorder enforces "observation only": nothing in
+// this row may influence Governor routing, retries, validation, cache
+// behavior, publication gating, or output assembly.
+// ─────────────────────────────────────────────────────────────────────────
+export const runtimeAttributionRecords = pgTable("runtime_attribution_records", {
+  id: serial("id").primaryKey(),
+  sessionId: integer("session_id").references(() => sessions.id).notNull(),
+  governorTier: text("governor_tier").notNull(),
+  // Pre-runtime evidence used for the tier decision (input length,
+  // detected scope flags, ambiguity score, expected route phase count,
+  // per-signal heuristic breakdown, answerability band). Computed at
+  // tier-selection time and never retro-justified.
+  tierEvidence: jsonb("tier_evidence").notNull(),
+  // Boolean derived from `tierEvidence` only when `governorTier === "HIGH"`.
+  // null for LOW/MEDIUM rows.
+  justifiedHigh: boolean("justified_high"),
+  justifiedHighRationale: text("justified_high_rationale"),
+  // Per-phase sub-records: array of
+  //   { phaseId, durationMs, retries, retryReasons[],
+  //     continuations, continuationReasons[], validatorFailures,
+  //     failingValidators[], lockWaitMs }
+  perPhase: jsonb("per_phase").notNull(),
+  // Cache hit/miss aggregates:
+  //   { phaseReuse: { hits, misses, invalidationReasons{} },
+  //     synthesisCorrection: { hits, misses, hitRate } }
+  cacheStats: jsonb("cache_stats").notNull(),
+  // Total run wall-clock from first phase start through finalization.
+  totalDurationMs: integer("total_duration_ms").notNull(),
+  totalLockWaitMs: integer("total_lock_wait_ms").notNull().default(0),
+  totalRetries: integer("total_retries").notNull().default(0),
+  totalContinuations: integer("total_continuations").notNull().default(0),
+  totalValidatorFailures: integer("total_validator_failures").notNull().default(0),
+  // Schema/version tag so downstream tooling can detect a record-shape
+  // change without bumping the table.
+  schemaVersion: integer("schema_version").notNull().default(1),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+}, (table) => ({
+  sessionIdx: index("runtime_attribution_session_idx").on(table.sessionId),
+  createdAtIdx: index("runtime_attribution_created_at_idx").on(table.createdAt),
+}));
+
+export const insertRuntimeAttributionRecordSchema = createInsertSchema(runtimeAttributionRecords).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type RuntimeAttributionRecord = typeof runtimeAttributionRecords.$inferSelect;
+export type InsertRuntimeAttributionRecord = z.infer<typeof insertRuntimeAttributionRecordSchema>;

@@ -1334,5 +1334,33 @@ export async function applyFinalizationGate(sessionId: number): Promise<Finaliza
     }
   }
 
+  // ─── TERMINAL AUTHORITY (STEP 9) ──────────────────────────────────────────
+  // Single source-of-truth post-processor. Runs AFTER every other finalization
+  // signal has been written and BEFORE the function returns, so any caller
+  // (phase-controller, server/index re-finalizer, public-response endpoint)
+  // sees a session whose verdict, body, confidence, and tier all agree.
+  //
+  // Fail-soft: any throw here is logged but does NOT mask the existing
+  // result tuple. The single hard exception is the advisory-invariant
+  // assertion (STEP 10), which we WANT to surface so a regression cannot
+  // ship a recommendation under an advisory verdict.
+  try {
+    const { enforceTerminalAuthority } = await import("./terminal-authority");
+    const ta = await enforceTerminalAuthority(sessionId);
+    // Reflect the verdict back into the returned result so callers that
+    // branch on finalStatus see the post-authority truth.
+    if (ta.verdict === "advisory" && result.finalStatus === "certified") {
+      result.finalStatus = "degraded";
+    }
+  } catch (taErr) {
+    if (taErr instanceof Error && taErr.message.includes("Invariant violation")) {
+      // STEP 10 hard guarantee — re-throw so callers can react.
+      throw taErr;
+    }
+    console.warn(
+      `[TERMINAL-AUTHORITY] Session ${sessionId}: enforcement failed — ${(taErr as Error).message}`,
+    );
+  }
+
   return result;
 }

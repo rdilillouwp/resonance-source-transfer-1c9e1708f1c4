@@ -1,6 +1,7 @@
 import { db, retryQuery } from "./db";
 import { stripInternalCritique, containsInternalArtifacts } from "./lib/output-sanitizer";
 import { cleanOutputTail } from "./lib/runtime/output-tail-cleanup";
+import { isRuntimeAttributionEnabled as __isAttribOn } from "./lib/runtime/feature-flags";
 import { 
   protocols, sessions, phaseExecutions, auditLogs, feedback, ipBans, inviteCodes, userSessions, appSettings, logSessions, symbolExtractions, generatedAssets, outputBundles, adminAuthAttempts, emergentFunctions, emergentStressRuns, 
   organizations, apiKeys, apiProtocolTiers, entitlements, apiCreditsLedger, parseRuns, parsePhaseEvents, apiBillingEvents, apiAccessRequests, paypalCustomers, paypalWebhookEvents,
@@ -96,6 +97,8 @@ benchmarks, benchmarkRuns, benchmarkResults,
   type FalsifiabilityRecord, type InsertFalsifiabilityRecord, type FalsifiabilityRecordStatus,
   explanations,
   type Explanation, type InsertExplanation, type ExplanationVisibility, type ExplanationStatus, type ExplanationTargetType,
+  runtimeAttributionRecords,
+  type RuntimeAttributionRecord, type InsertRuntimeAttributionRecord,
 } from "@shared/schema";
 import { eq, desc, asc, and, or, gte, gt, count, lt, lte, sql, isNotNull, ne, isNull, sum } from "drizzle-orm";
 import { randomBytes, randomUUID, createHash } from "crypto";
@@ -201,6 +204,9 @@ export interface IStorage {
   getAuditLogs(sessionId?: number, limit?: number): Promise<AuditLog[]>;
   getAuditLogsBatch(sessionIds: number[], sinceMinutes?: number): Promise<Map<number, AuditLog[]>>;
   createAuditLog(log: Pick<AuditLog, "sessionId" | "action"> & Partial<Omit<AuditLog, "id" | "createdAt">>): Promise<AuditLog>;
+  // Task #1026 — diagnostic-only Runtime Attribution Audit.
+  createRuntimeAttributionRecord(record: InsertRuntimeAttributionRecord): Promise<RuntimeAttributionRecord>;
+  getRuntimeAttributionRecords(opts?: { sinceMinutes?: number; limit?: number }): Promise<RuntimeAttributionRecord[]>;
   /**
    * Atomically insert an audit log row only if no row with the same (session_id, action) already
    * exists.  Relies on the partial unique index created by migration 0021.  Returns true when the
@@ -1604,6 +1610,38 @@ export class DatabaseStorage implements IStorage {
       const [created] = await db.insert(auditLogs).values(log as typeof auditLogs.$inferInsert).returning();
       return created as AuditLog;
     }, 3, `createAuditLog(${log.sessionId}, ${log.action})`);
+  }
+
+  // Task #1026 — diagnostic-only Runtime Attribution Audit.
+  async createRuntimeAttributionRecord(
+    record: InsertRuntimeAttributionRecord,
+  ): Promise<RuntimeAttributionRecord> {
+    return retryQuery(async () => {
+      const [created] = await db
+        .insert(runtimeAttributionRecords)
+        .values(record as typeof runtimeAttributionRecords.$inferInsert)
+        .returning();
+      return created as RuntimeAttributionRecord;
+    }, 3, `createRuntimeAttributionRecord(${record.sessionId})`);
+  }
+
+  async getRuntimeAttributionRecords(
+    opts: { sinceMinutes?: number; limit?: number } = {},
+  ): Promise<RuntimeAttributionRecord[]> {
+    const { sinceMinutes, limit } = opts;
+    return retryQuery(async () => {
+      let query = db.select().from(runtimeAttributionRecords)
+        .orderBy(desc(runtimeAttributionRecords.createdAt))
+        .$dynamic();
+      if (sinceMinutes && sinceMinutes > 0) {
+        const cutoff = new Date(Date.now() - sinceMinutes * 60 * 1000);
+        query = query.where(gte(runtimeAttributionRecords.createdAt, cutoff));
+      }
+      if (limit && limit > 0) {
+        query = query.limit(limit);
+      }
+      return await query as RuntimeAttributionRecord[];
+    }, 3, `getRuntimeAttributionRecords()`);
   }
 
   async createAuditLogIfAbsent(log: Pick<AuditLog, "sessionId" | "action"> & Partial<Omit<AuditLog, "id" | "createdAt">>): Promise<boolean> {
@@ -6121,3 +6159,63 @@ export class DatabaseStorage implements IStorage {
 }
 
 export const storage = new DatabaseStorage();
+
+// ── Task #1026 — observation-only state-write timing ──
+// Wrap a small set of high-traffic per-session writers so the runtime
+// attribution recorder can attribute wallclock spent inside serialized
+// writes against the `sessions` row. Strictly observation-only:
+//   - no behavioral change (always invokes the original method)
+//   - no-op when RUNTIME_ATTRIBUTION_ENABLED is OFF
+//   - errors in the recorder never propagate
+function __wrapSessionWriter<
+  K extends "updateSessionAdaptiveIntelligence"
+    | "updateSessionSynthesizedOutput"
+    | "updateSessionStandardOutput"
+    | "updateSessionPublicationState"
+    | "updateSessionFinalizationStatus"
+    | "updateSessionArtifactDocument",
+>(name: K): void {
+  const orig = (storage[name] as unknown as (
+    sessionId: number,
+    ...rest: unknown[]
+  ) => Promise<unknown>).bind(storage);
+  (storage as unknown as Record<string, unknown>)[name] = async function (
+    sessionId: number,
+    ...rest: unknown[]
+  ) {
+    // Cheap gate FIRST. When the flag is OFF the wrapper is a single
+    // boolean check + tail-call to the original — no Date.now(), no
+    // try/finally bookkeeping, zero allocations beyond what the
+    // original method already does. Routed through the shared parser
+    // (`isRuntimeAttributionEnabled`) so `1`/`true`/`on`/`yes` all
+    // enable identically across every instrumentation site.
+    if (!__isAttribOn()) {
+      return orig(sessionId, ...rest);
+    }
+    const t0 = Date.now();
+    try {
+      return await orig(sessionId, ...rest);
+    } finally {
+      try {
+        const mod = __recorderModule
+          ?? (__recorderModule = await import("./lib/runtime/attribution-recorder"));
+        if (mod && typeof mod.recordStateWrite === "function" && typeof sessionId === "number") {
+          mod.recordStateWrite(sessionId, name, Date.now() - t0);
+        }
+      } catch { /* recorder failures never propagate */ }
+    }
+  };
+}
+
+// Cached dynamic import to avoid repeated module-resolution overhead
+// when the flag is on. `null` until first hot-path access.
+let __recorderModule: typeof import("./lib/runtime/attribution-recorder") | null = null;
+
+[
+  "updateSessionAdaptiveIntelligence",
+  "updateSessionSynthesizedOutput",
+  "updateSessionStandardOutput",
+  "updateSessionPublicationState",
+  "updateSessionFinalizationStatus",
+  "updateSessionArtifactDocument",
+].forEach((m) => __wrapSessionWriter(m as Parameters<typeof __wrapSessionWriter>[0]));

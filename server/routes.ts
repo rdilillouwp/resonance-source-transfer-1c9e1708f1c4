@@ -4800,6 +4800,35 @@ export async function registerRoutes(
   // cannot misread "no data" as "0 % held". Always returns the raw counts
   // alongside the rates so admins can judge whether the sample size is
   // meaningful before drawing any conclusion.
+  // Task #1026 — Runtime Attribution Audit (diagnostic-only) report.
+  // Returns aggregate stats over the most recent attribution rows so an
+  // operator can see governor-tier mix, HIGH-tier justification rate,
+  // p50/p95 phase wallclock, retry/continuation/validator counts, cache
+  // hit rates, and lock-wait totals. Admin-gated. Read-only.
+  app.get("/api/admin/runtime-attribution", async (req, res) => {
+    if (!(await requireAdminToken(req, res))) return;
+    try {
+      const sinceMinutes = Number(req.query.sinceMinutes ?? 1440); // default 24h
+      const limit = Math.min(Number(req.query.limit ?? 500), 5000);
+      const records = await storage.getRuntimeAttributionRecords({
+        sinceMinutes: Number.isFinite(sinceMinutes) ? sinceMinutes : 1440,
+        limit: Number.isFinite(limit) ? limit : 500,
+      });
+      const { aggregateAttributionRecords } = await import("./lib/runtime/attribution-report");
+      const aggregate = aggregateAttributionRecords(records);
+      res.json({
+        windowMinutes: sinceMinutes,
+        sampleSize: records.length,
+        flagEnabled: (await import("./lib/runtime/feature-flags")).featureFlags.runtimeAttributionEnabled,
+        aggregate,
+        records: req.query.includeRecords === "true" ? records : undefined,
+      });
+    } catch (err: any) {
+      logApiError(req, err);
+      res.status(500).json({ message: "Internal server error." });
+    }
+  });
+
   app.get("/api/admin/falsifiability/ledger", async (req, res) => {
     if (!(await requireAdminToken(req, res))) return;
     try {

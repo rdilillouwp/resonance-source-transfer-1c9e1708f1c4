@@ -16,6 +16,20 @@ function readBoolEnv(name: string, defaultValue = false): boolean {
   return TRUTHY.has(raw.trim().toLowerCase());
 }
 
+/**
+ * Single source of truth for the Task #1026 attribution gate. Hot-path
+ * call sites that cannot import the full `featureFlags` registry (e.g.
+ * to avoid module-load order surprises) MUST call this helper rather
+ * than checking `process.env.RUNTIME_ATTRIBUTION_ENABLED` directly so
+ * the accepted truthy values (`1` / `true` / `on` / `yes`,
+ * case-insensitive, with whitespace tolerated) stay consistent across
+ * every instrumentation site (recorder, throttle, phase-controller,
+ * storage writer wrappers).
+ */
+export function isRuntimeAttributionEnabled(): boolean {
+  return readBoolEnv("RUNTIME_ATTRIBUTION_ENABLED", false);
+}
+
 const cache = new Map<string, boolean>();
 
 function flag(name: string, defaultValue = false): boolean {
@@ -142,6 +156,23 @@ export const featureFlags = {
    */
   get pipelinePreserveV1(): boolean {
     return readBoolEnv("PIPELINE_PRESERVE_V1", true);
+  },
+  /**
+   * RUNTIME_ATTRIBUTION_ENABLED — Task #1026 diagnostic-only flag.
+   *
+   * Gates the per-run attribution recorder (governor tier evidence,
+   * per-phase wall-clock, retry/continuation/validator counters, cache
+   * hit/miss, lock-wait). Default OFF — when OFF the recorder is a
+   * no-op on every hot path and writes no rows. When ON the recorder
+   * captures observation-only data; nothing it produces may influence
+   * Governor routing, retries, validators, cache eviction, publication
+   * gating, or output assembly.
+   *
+   * Non-cached: re-read on every access so an operator can flip the
+   * switch at runtime without a process restart.
+   */
+  get runtimeAttributionEnabled(): boolean {
+    return readBoolEnv("RUNTIME_ATTRIBUTION_ENABLED", false);
   },
 };
 

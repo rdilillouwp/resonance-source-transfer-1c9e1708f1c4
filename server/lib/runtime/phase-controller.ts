@@ -34,6 +34,35 @@ import { checkInterPhaseCoherence } from "./semantic-coherence-checker";
 import { getPhaseClassification, isRequiredPhase, shouldForceDegraded, type PhaseSkipRecord, type PhaseSkipReason } from "./phase-classification";
 import { extractTrustInputsFromAI } from "./finalization-gate";
 import { incrementActiveSessions, decrementActiveSessions } from "./session-tracker";
+// Task #1026 — diagnostic-only Runtime Attribution recorder. All entry
+// points are no-ops when RUNTIME_ATTRIBUTION_ENABLED is OFF.
+import { recordPhaseStart as __attribRecordPhaseStart, recordPhaseEnd as __attribRecordPhaseEnd, finalizeAndPersist as __attribFinalize } from "./attribution-recorder";
+import { runInAttributionContext as __attribRunInContext } from "./attribution-context";
+
+/**
+ * Task #1026 — wrap one phase execution with observation-only timing
+ * and an AsyncLocalStorage frame so the throttle's lock-wait hook can
+ * resolve `(sessionId, phaseId)`. Strict no-op when the flag is OFF
+ * (the recorder + context functions both gate internally / cheaply).
+ */
+async function __runPhaseWithAttribution<T>(
+  sessionId: number,
+  phaseId: string,
+  fn: () => Promise<T>,
+): Promise<T> {
+  // Gate on env var FIRST so the flag-OFF path skips wallclock capture,
+  // the AsyncLocalStorage frame setup, and the recorder calls entirely.
+  // Routed through the shared parser so `1`/`true`/`on`/`yes` all work
+  // identically across every instrumentation site.
+  if (!isRuntimeAttributionEnabled()) return fn();
+  __attribRecordPhaseStart(sessionId, phaseId);
+  const t0 = Date.now();
+  try {
+    return await Promise.resolve(__attribRunInContext({ sessionId, phaseId }, fn));
+  } finally {
+    __attribRecordPhaseEnd(sessionId, phaseId, Date.now() - t0);
+  }
+}
 import { runObservationAdapter } from "./observation-schema-adapter";
 import type { ProviderName } from "./providers";
 import { classifySessionLayers } from "./runtime-layer-classifier";
@@ -50,7 +79,7 @@ import { isEnhancingPhase } from "./sufficiency-gate";
 import type { DeliveryState } from "./delivery-gate";
 import { evaluateTerminalExitDecision } from "./execution-governor";
 import { benchKillSwitches } from "./feature-flags";
-import { featureFlags } from "./feature-flags";
+import { featureFlags, isRuntimeAttributionEnabled } from "./feature-flags";
 import {
   computePhaseCacheKey,
   hashCacheKey,
@@ -424,6 +453,48 @@ export async function finalizeSession(
   // ──────────────────────────────────────────────────────────────────────────
 
   let ecpeSummary: Record<string, unknown> | null = null;
+
+  // Task #1026 — universal tier-evidence capture so every finalized run
+  // emits a `runtime_attribution_records` row when the flag is ON,
+  // regardless of which terminal exit path the run takes (advisory
+  // recovery, withhold, hardlock, certified). This call is a no-op when
+  // the flag is OFF and never influences runtime control flow.
+  try {
+    const { featureFlags: __ff } = await import("./feature-flags");
+    if (__ff.runtimeAttributionEnabled) {
+      const { recordTier: __recordTier } = await import("./attribution-recorder");
+      const __cls = governorClassifyInput(userInput);
+      const __session = await storage.getSession(sessionId);
+      const __ai = (__session?.adaptiveIntelligence as Record<string, unknown>) || {};
+      const __persistedTier = (__ai.governorTier as string | undefined) ?? __cls.tier;
+      const __phaseRoute = Array.isArray(__session?.phaseRoute) ? __session!.phaseRoute as string[] : [];
+      const __wordCount = userInput.trim().split(/\s+/).filter(Boolean).length;
+      const __lower = userInput.toLowerCase();
+      __recordTier(sessionId, __persistedTier, {
+        inputWordCount: __wordCount,
+        inputCharCount: userInput.length,
+        scoreInputLength: __cls.scores.inputLength ?? 0,
+        scoreConstraintCount: __cls.scores.constraintCount ?? 0,
+        scoreEntityCount: __cls.scores.entityCount ?? 0,
+        scoreAmbiguityRisk: __cls.scores.ambiguityScore ?? 0,
+        scoreDomainFlag: __cls.scores.domainFlag ?? 0,
+        composite: __cls.scores.composite ?? 0,
+        scope: {
+          legal: /\b(legal|lawsuit|attorney|jurisdiction|liability|contract\s+law|tort)\b/i.test(userInput),
+          safety: /\b(safety|self[- ]?harm|suicide|overdose|emergency)\b/i.test(userInput),
+          symbolic: /\b(meaning of|symbol|symbolic|metaphor|allegory)\b/i.test(userInput),
+          tone: /\b(tone|gentle|harsh|formal|empathetic)\b/i.test(__lower),
+          highRiskDomain: __cls.hardOverride?.startsWith("FORCE_HIGH") === true,
+          moderateDomain: (__cls.scores.domainFlag ?? 0) >= 0.5 && (__cls.scores.domainFlag ?? 0) < 1.0,
+        },
+        hardOverride: __cls.hardOverride ?? null,
+        expectedPhaseCount: __phaseRoute.length,
+        answerabilityBand: (__ai.answerabilityBand as string | undefined) ?? null,
+        ambiguityScore: __cls.scores.ambiguityScore ?? 0,
+        detectedComplexity: __persistedTier,
+      });
+    }
+  } catch { /* attribution must never break execution */ }
 
   // Task #521: Emit "processing" state at finalization entry point (first authoritative
   // delivery lifecycle state — marks that synthesis is about to begin).
@@ -921,7 +992,16 @@ Return ONLY the question text, nothing else.`,
       const preUserInput = preInputLog?.prompt || userInput;
 
       const currentSession = await storage.getSession(sessionId);
-      const finalOutput = currentSession?.standardOutput || "";
+      // Terminal Authority STEP 5: quality gate must evaluate the actual
+      // outgoing answer, not the (often empty) baseline standardOutput. Spec:
+      //   evaluate(synthesized_output?.standard_output || protocolOutput || standard_output)
+      // Real-column mapping: synthesizedOutput || ai.finalPublicAnswer || standardOutput.
+      const _qgAi = (currentSession?.adaptiveIntelligence as Record<string, unknown> | null) || {};
+      const _qgFinalPublicAnswer = (_qgAi.finalPublicAnswer as string | null | undefined) || "";
+      const finalOutput =
+        (currentSession?.synthesizedOutput || "") ||
+        _qgFinalPublicAnswer ||
+        (currentSession?.standardOutput || "");
 
       const { runQualityGate } = await import("./quality-gate");
       const preGateResult = await runQualityGate(finalOutput, preUserInput);
@@ -4534,6 +4614,11 @@ Return ONLY the question text, nothing else.`,
     // Guaranteed cleanup for _finalizationHeartbeatInterval regardless of exit path.
     // Per-return-path clearInterval calls are still present; this catches unexpected throws.
     if (_finalizationHeartbeatInterval !== null) clearInterval(_finalizationHeartbeatInterval);
+    // Task #1026 — universal attribution finalize. The recorder is
+    // idempotent (`finalized` flag), so a downstream `runSessionToCompletion`
+    // / `advanceSession` finalize call on the same session is a no-op.
+    // No-op when RUNTIME_ATTRIBUTION_ENABLED is OFF.
+    await __attribFinalize(sessionId).catch(() => { /* never break execution */ });
   }
 }
 
@@ -5075,6 +5160,8 @@ async function runSessionToCompletionInner(
     const fgMsg = fgErr instanceof Error ? fgErr.message : String(fgErr);
     console.error(`[RUN-TO-COMPLETION] Session ${sessionId}: Finalization gate failed:`, fgMsg);
   }
+  // Task #1026 — diagnostic-only attribution finalize. No-op when flag OFF.
+  await __attribFinalize(sessionId).catch(() => { /* never break execution */ });
 
   return {
     finalized: true,
@@ -5326,6 +5413,8 @@ async function advanceSessionInner(
       const fgMsg = fgErr instanceof Error ? fgErr.message : String(fgErr);
       console.error(`[FINALIZATION-GATE] Session ${sessionId}: Failed (early complete path):`, fgMsg);
     }
+    // Task #1026 — diagnostic-only attribution finalize. No-op when flag OFF.
+    await __attribFinalize(sessionId).catch(() => { /* never break execution */ });
     return {
       success: true,
       hardlocked: false,
@@ -5453,6 +5542,46 @@ async function advanceSessionInner(
   const currentStateForGov = sessionAI.decisionState as DecisionState | undefined;
   const persistedTier = sessionAI.governorTier as GovernorTier | undefined;
   const governorTier: GovernorTier = persistedTier ?? governorClassifyInput(userInput).tier;
+
+  // Task #1026 — diagnostic-only: capture pre-runtime tier evidence the
+  // first time we see this session in this dispatch. The recorder gates
+  // on `RUNTIME_ATTRIBUTION_ENABLED` and is a no-op otherwise; nothing
+  // here may influence routing, retries, validation, or output.
+  try {
+    const { featureFlags } = await import("./feature-flags");
+    if (featureFlags.runtimeAttributionEnabled) {
+      const { recordTier } = await import("./attribution-recorder");
+      const cls = governorClassifyInput(userInput);
+      const wordCount = userInput.trim().split(/\s+/).filter(Boolean).length;
+      const expectedPhaseCount = Array.isArray(phaseIds) ? phaseIds.length : 0;
+      const ambiguityScore = cls.scores.ambiguityScore;
+      const lowerInput = userInput.toLowerCase();
+      const scope = {
+        legal: /\b(legal|lawsuit|attorney|jurisdiction|liability|contract\s+law|tort)\b/i.test(userInput),
+        safety: /\b(safety|self[- ]?harm|suicide|overdose|emergency)\b/i.test(userInput),
+        symbolic: /\b(meaning of|symbol|symbolic|metaphor|allegory)\b/i.test(userInput),
+        tone: /\b(tone|gentle|harsh|formal|empathetic)\b/i.test(lowerInput),
+        highRiskDomain: cls.hardOverride?.startsWith("FORCE_HIGH") === true,
+        moderateDomain: cls.scores.domainFlag >= 0.5 && cls.scores.domainFlag < 1.0,
+      };
+      recordTier(sessionId, governorTier, {
+        inputWordCount: wordCount,
+        inputCharCount: userInput.length,
+        scoreInputLength: cls.scores.inputLength,
+        scoreConstraintCount: cls.scores.constraintCount,
+        scoreEntityCount: cls.scores.entityCount,
+        scoreAmbiguityRisk: cls.scores.ambiguityScore,
+        scoreDomainFlag: cls.scores.domainFlag,
+        composite: cls.scores.composite,
+        scope,
+        hardOverride: cls.hardOverride,
+        expectedPhaseCount,
+        answerabilityBand: (sessionAI.answerabilityBand as string | undefined) ?? null,
+        ambiguityScore,
+        detectedComplexity: governorTier,
+      });
+    }
+  } catch { /* instrumentation must never break execution */ }
 
   const cognitiveResultMissing = !sessionAI.cognitiveModelingResult;
   const cognitiveRequired = governorTier === "MEDIUM" || governorTier === "HIGH";
@@ -7110,7 +7239,8 @@ async function advanceSessionInner(
           dependency_match: true,
         },
       }).catch(() => { /* instrumentation must never break execution */ });
-      result = await executePhase(ctx);
+      // Task #1026 — observation-only phase wallclock + attribution frame.
+      result = await __runPhaseWithAttribution(sessionId, currentPhase.id, () => executePhase(ctx));
     } else {
     result = { status: "passed", output: e.output } as PhaseExecutionResult;
     reusedFromCache = true;
@@ -7163,7 +7293,8 @@ async function advanceSessionInner(
         reuse_enabled: reuseEnabled,
       },
     }).catch(() => { /* instrumentation must never break execution */ });
-    result = await executePhase(ctx);
+    // Task #1026 — observation-only phase wallclock + attribution frame.
+    result = await __runPhaseWithAttribution(sessionId, currentPhase.id, () => executePhase(ctx));
   }
   void reuseDecisionStartTs; // reserved for future precise-savings measurement
 
@@ -7966,6 +8097,8 @@ async function advanceSessionInner(
       const fgMsg = fgErr instanceof Error ? fgErr.message : String(fgErr);
       console.error(`[FINALIZATION-GATE] Session ${sessionId}: Failed to apply finalization gate:`, fgMsg);
     }
+    // Task #1026 — diagnostic-only attribution finalize. No-op when flag OFF.
+    await __attribFinalize(sessionId).catch(() => { /* never break execution */ });
   }
 
   return {

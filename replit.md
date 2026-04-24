@@ -1,7 +1,10 @@
 # RESONANCE Runtime Engine
 
 ## Overview
-The RESONANCE Runtime Engine is a full-stack application designed for multi-phase AI content analysis and structured output generation. Its primary goal is to provide trustworthy, auditable, and reproducible AI-generated content through "Controlled AI, Certified Output." This is achieved by enforcing strict phase sequencing, deterministic validation, robust retry mechanisms, global constraint enforcement, and verifiable execution proofs. The project aims to meet the market demand for reliable and traceable AI content.
+The RESONANCE Runtime Engine is a full-stack application for multi-phase AI content analysis and structured output generation. It ensures trustworthy, auditable, and reproducible AI-generated content through "Controlled AI, Certified Output." This is achieved via strict phase sequencing, deterministic validation, robust retry mechanisms, global constraint enforcement, and verifiable execution proofs. The project addresses the market need for reliable and traceable AI content.
+
+## Terminal Authority Layer (server/lib/runtime/terminal-authority.ts)
+A single-source-of-truth post-processor that runs at the very end of `applyFinalizationGate` (server/lib/runtime/finalization-gate.ts). It guarantees that exactly one verdict (`certified` | `advisory` | `withheld` | `failed`) governs every user-facing field on a session: `finalStatus`, `outputStatus`, `terminalAssessment.delivery_tier`, `terminalAssessment.certification_passed`, `synthesizedOutput` body, `adaptiveIntelligence.confidenceLevel`, and the mirrored `adaptiveIntelligence.finalPublicAnswer`. When a session has any disqualifying signal (non-passing tuple, non-certified publication state, integrityScore<70, certification_passed=false, blocking_failures, ades_failed, structuralIntegrity=degraded, certification_forbidden, forced_degraded), it forces advisory mode: rewrites the body via `rewriteToAdvisory` (strips "recommended/should/best option/high confidence", replaces canonical BLOCK_EXECUTIVE_BRIEF and BLOCK_CONFIDENCE blocks), downgrades `finalStatus` via `updateSessionFinalizationStatus` to `(degraded, delivered)`, and forces `confidenceLevel="Low"`. STEP 10 invariant `assertAdvisoryInvariant` throws if an advisory body still contains recommendation language. The protected vanilla-AI baseline `standardOutput` is intentionally never overwritten (per schema contract). Quality gate input source (phase-controller.ts:~997) was also fixed to evaluate `synthesizedOutput || finalPublicAnswer || standardOutput` instead of the often-empty baseline. See tests at `tests/unit/terminal-authority.test.ts`.
 
 ## User Preferences
 - I prefer a premium command-platform visual design with a three-zone layout (left sidebar, center workspace, right telemetry panel).
@@ -27,13 +30,13 @@ The RESONANCE Runtime Engine is a full-stack application designed for multi-phas
 
 ## System Architecture
 
-The application implements a two-tier role system (User and Admin) and comprises distinct Public User Interface and Admin Control Panel layers.
+The application features a two-tier role system (User and Admin) and comprises Public User Interface and Admin Control Panel layers.
 
 **Frontend:**
 - **Technology Stack**: React, TypeScript, Vite, Wouter, TanStack Query, Shadcn/ui, and Tailwind CSS.
-- **UI/UX Decisions**: Dark mode, three-zone layout, cyberpunk/luxury color palette, custom typography, analysis type selection, image upload, comparative analysis, telemetry display, proof modal, reproducibility features, mobile bottom navigation, keyboard shortcuts, Recent Sessions popover, system health status bar, and first-run onboarding.
+- **UI/UX Decisions**: Dark mode, three-zone layout, cyberpunk/luxury color palette, custom typography, mobile bottom navigation, keyboard shortcuts, Recent Sessions popover, system health status bar, and first-run onboarding.
 - **Admin Interface**: Dedicated navigation for sessions, analytics, intelligence, downloads, and settings.
-- **Codex v2 UI**: Features a permanent left sidebar, `CodexShell` layout (cone-dominant LEFT ~55% / tier-status RIGHT 248px), and a gold Orbitron/JetBrains Mono design system.
+- **Codex v2 UI**: Features a permanent left sidebar, `CodexShell` layout, and a gold Orbitron/JetBrains Mono design system.
 
 **Backend:**
 - **Technology Stack**: Express.js, TypeScript, PostgreSQL (Drizzle ORM).
@@ -96,108 +99,11 @@ The application implements a two-tier role system (User and Admin) and comprises
     - **Live Structure Stream**: Second output channel for invariant structural insights.
     - **Reward System**: Grants bonus uses on invite codes.
     - **Live Input Telemetry Aggregation**: Admin Insights → "Live Input" tab aggregates `live_input_telemetry` rows in `audit_logs`.
-
-## Artifact Quality Contract (Task #960)
-
-The public-facing result of every completed run is rendered from a typed
-`ArtifactDocument` (see `shared/artifact-contract.ts`). Six fixed sections in
-this exact order: Executive Verdict → Confidence & Trust → Core Answer →
-Decision/Action Guidance → Supporting Proof → Export. The document is built
-deterministically from run state by `server/lib/artifact-quality/build-artifact.ts`
-and validated by a fail-closed gate that downgrades CERTIFIED to ADVISORY (or
-WITHHELD) rather than fabricate. A deterministic adversary pass attaches a
-strongest counter-argument and rebuttal to Supporting Proof; if the attack
-lands, the run cannot publish as CERTIFIED. Decision Strength
-(STRONG/MODERATE/WEAK/INSUFFICIENT) is independent of publication state and
-is computed from confidence + missing inputs + contradictions + adversary
-outcome. Falsifiability statements are persisted with discrete condition,
-timeframe, and conclusion-id fields.
-
-UI is rendered by `client/src/components/artifact/ArtifactView.tsx`.
-Local PDF + plain-text exports come from `server/lib/artifact-quality/export-pdf.ts`
-and `export-text.ts` and mirror the on-screen sections exactly.
-
-Local verification:
-
-    npx tsx scripts/artifact-quality-verify.ts
-
-Runs the artifact-quality test suite and writes inspectable PDF/text/json
-fixtures into `test-output/artifact-quality/`.
-
-## Master Coherence Contract (Task #933)
-
-System-wide single chokepoint for the publication outcome. Every finalized
-session resolves through `server/lib/runtime/coherence-resolver.ts` to exactly
-one `publication_state` (`certified | advisory | withheld`) with mutually
-exclusive `advisory_reason` / `withhold_reason` enums. Shared contract lives
-in `shared/coherence-contract.ts`. Gated behind `MASTER_COHERENCE_V1` (default
-OFF — set the env var to flip on at runtime, no restart needed). The 30-day
-backfill `scripts/backfill-coherence-states.ts --apply` is idempotent via the
-`coherenceContractVersion` stamp. Public viewer endpoints (`/api/public/session/:id/view`
-and `/api/verify/:verificationId`) return 403 with plain-language copy from
-`PUBLICATION_TRUST_COPY.withheld` when state is withheld.
-
-## Internal Terminal-State Vocabulary (Task #993)
-
-Single canonical lowercase enum lives in `shared/terminal-state.ts`:
-`certified | advisory | withheld`. Both `PublicationState`
-(`shared/artifact-contract.ts`, `shared/publication-contract.ts`) and
-`DeliveryTier` (`shared/delivery-tier.ts`) are now type aliases that re-export
-`TerminalState`. The legacy `PROVISIONAL` value collapses into `advisory`;
-`FAILED` is demoted to a non-terminal `technical_failure_code` diagnostic
-attached to a `withheld` terminal state by `assessDeliveryTier`. Display
-labels (uppercase "CERTIFIED" / "ADVISORY" / "WITHHELD") still come from
-`PUBLICATION_STATE_LABEL` for PDF/text exports — the wire/internal value
-is always lowercase. The #992 cross-surface contract stays byte-identical.
-Guard test: `tests/unit/terminal-state-vocabulary.test.ts`.
-
-## Decision Recovery (Task #995)
-
-Production runtime no longer hardlocks safe decision-shaped prompts as
-`INSUFFICIENT`. Advisory recovery is **mandatory** before any withhold on a
-prompt that `detectDecisionShape` recognises (binary / comparative /
-prioritization / experiment / timing / remediation). Only four canonical
-codes bypass recovery and ship the canned withhold message:
-
-`NO_DECISION_OBJECT | STRUCTURAL_INCOHERENCE | SUBJECT_MATTER_MISSING_BEYOND_RECOVERY | SAFETY_BLOCKED`
-
-Strict whitelist + decision-shape detector + 9-field `AdvisoryArtifact`
-schema (`bottomLine`, `decisionDrivers`, `assumptions`, `reversalConditions`,
-`nextAction`, `confidencePosture`, `recommendedAction`, `verifyBeforeActing`,
-`state`) live in `shared/decision-recovery-contract.ts`. The single shared
-runtime helper `recoverDecisionUnderUncertainty` lives in
-`server/lib/runtime/decision-recovery.ts` and is enforced single-definition
-by a guard test.
-
-Wiring sites:
-- `server/lib/runtime/output/answerability-evaluator.ts` — downgrades
-  `band: "low"` to `"qualified"` when shape is detected and not safety-
-  blocked / structurally incoherent / unstable.
-- `server/lib/runtime/final-answer-resolver.ts` — both withhold sites
-  (hard-withhold gate and end-of-resolver fallback) call
-  `tryAdvisoryRecovery` first; on success the artifact is rendered as the
-  user-facing answer with `finalPublicAnswerSource = "advisory_recovery"`
-  and `finalPublicAnswerClass = "user_final_answer"`. Validator failure
-  collapses to `STRUCTURAL_INCOHERENCE` (or `NO_DECISION_OBJECT` when
-  shape is absent) — never silent fallback.
-
-`ArtifactSource` (`server/lib/runtime/route-families.ts`) carries
-`"advisory_recovery"` so `tagArtifact` accepts the new path. Regression
-lock: `tests/unit/decision-recovery-wiring.test.ts` (32 cases — hardlock
-fixtures route to advisory, every strict bypass code still fires, schema
-validator rejects/accepts, detector taxonomy covered, single-definition
-guard).
-
-`server/lib/runtime/publication-state.ts` carries an upstream advisory
-escape: when `decidePublicationState` would otherwise resolve to
-`WITHHELD_CROSS_PHASE_CONTRADICTION` and the call site supplies a
-decision-shaped `promptText` with `safetyBlocked === false` and no
-structural failure beyond R6, the decision is rerouted to advisory
-(`ADVISORY_R6_FIELD_PROJECTION_GAP`) so the resolver downstream can
-synthesize the artifact. Both `phase-controller.ts` call sites
-(direct `decidePublicationState` and `resolveCoherenceDecision`) thread
-`userInput` and the live `safetyBlocked` flag. Stress-13 acceptance:
-`STRESS_13PROMPTS_REPORT.md` (sessions 10806–10818, zero withholds).
+- **Core Contracts & Resolvers**:
+    - **Artifact Quality Contract**: Defines the public-facing result structure (`ArtifactDocument`) with six fixed sections, built deterministically and validated. Includes a deterministic adversary pass and calculates Decision Strength.
+    - **Master Coherence Contract**: A system-wide single choke point for publication outcome, resolving to `certified | advisory | withheld` states.
+    - **Internal Terminal-State Vocabulary**: Standardizes internal terminal states (`certified | advisory | withheld`).
+    - **Decision Recovery**: Implements mandatory advisory recovery for safe decision-shaped prompts, preventing hardlocks as `INSUFFICIENT` except for specific canonical codes.
 
 ## External Dependencies
 - **Database**: PostgreSQL

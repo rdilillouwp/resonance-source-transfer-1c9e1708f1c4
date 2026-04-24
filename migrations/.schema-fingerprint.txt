@@ -987,6 +987,21 @@ col run_hardening_logs.scenario_signature type=text/text null=YES default=
 col run_hardening_logs.secondary_codes type=ARRAY/_text null=NO default='{}'::text[]
 col run_hardening_logs.session_id type=integer/int4 null=YES default=
 col run_hardening_logs.severity_score type=integer/int4 null=NO default=1
+col runtime_attribution_records.cache_stats type=jsonb/jsonb null=NO default=
+col runtime_attribution_records.created_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col runtime_attribution_records.governor_tier type=text/text null=NO default=
+col runtime_attribution_records.id type=integer/int4 null=NO default=nextval('runtime_attribution_records_id_seq'::regclass)
+col runtime_attribution_records.justified_high type=boolean/bool null=YES default=
+col runtime_attribution_records.justified_high_rationale type=text/text null=YES default=
+col runtime_attribution_records.per_phase type=jsonb/jsonb null=NO default=
+col runtime_attribution_records.schema_version type=integer/int4 null=NO default=1
+col runtime_attribution_records.session_id type=integer/int4 null=NO default=
+col runtime_attribution_records.tier_evidence type=jsonb/jsonb null=NO default=
+col runtime_attribution_records.total_continuations type=integer/int4 null=NO default=0
+col runtime_attribution_records.total_duration_ms type=integer/int4 null=NO default=
+col runtime_attribution_records.total_lock_wait_ms type=integer/int4 null=NO default=0
+col runtime_attribution_records.total_retries type=integer/int4 null=NO default=0
+col runtime_attribution_records.total_validator_failures type=integer/int4 null=NO default=0
 col session_snapshot_corrections.chain_depth type=integer/int4 null=NO default=0
 col session_snapshot_corrections.corrected_at type=bigint/int8 null=NO default=
 col session_snapshot_corrections.corrected_by type=text/text null=NO default=
@@ -1354,6 +1369,8 @@ con rewards_claimed f rewards_claimed_invite_code_id_invite_codes_id_fk: FOREIGN
 con rewards_claimed p rewards_claimed_pkey: PRIMARY KEY (id)
 con run_hardening_logs p run_hardening_logs_pkey: PRIMARY KEY (id)
 con run_hardening_logs f run_hardening_logs_session_id_fkey: FOREIGN KEY (session_id) REFERENCES sessions(id)
+con runtime_attribution_records p runtime_attribution_records_pkey: PRIMARY KEY (id)
+con runtime_attribution_records f runtime_attribution_records_session_id_fkey: FOREIGN KEY (session_id) REFERENCES sessions(id)
 con session_snapshot_corrections p session_snapshot_corrections_pkey: PRIMARY KEY (id)
 con session_snapshot_corrections f session_snapshot_corrections_session_id_fkey: FOREIGN KEY (session_id) REFERENCES sessions(id) ON DELETE CASCADE
 con sessions c chk_completed_has_output: CHECK (((status <> 'completed'::text) OR ((synthesized_output IS NOT NULL) AND (length(TRIM(BOTH FROM synthesized_output)) > 0))))
@@ -1517,6 +1534,9 @@ idx resonance_patterns.resonance_patterns_pkey: CREATE UNIQUE INDEX resonance_pa
 idx rewards_claimed.rewards_claimed_code_type_idx: CREATE UNIQUE INDEX rewards_claimed_code_type_idx ON public.rewards_claimed USING btree (invite_code_id, reward_type)
 idx rewards_claimed.rewards_claimed_pkey: CREATE UNIQUE INDEX rewards_claimed_pkey ON public.rewards_claimed USING btree (id)
 idx run_hardening_logs.run_hardening_logs_pkey: CREATE UNIQUE INDEX run_hardening_logs_pkey ON public.run_hardening_logs USING btree (id)
+idx runtime_attribution_records.runtime_attribution_created_at_idx: CREATE INDEX runtime_attribution_created_at_idx ON public.runtime_attribution_records USING btree (created_at)
+idx runtime_attribution_records.runtime_attribution_records_pkey: CREATE UNIQUE INDEX runtime_attribution_records_pkey ON public.runtime_attribution_records USING btree (id)
+idx runtime_attribution_records.runtime_attribution_session_idx: CREATE INDEX runtime_attribution_session_idx ON public.runtime_attribution_records USING btree (session_id)
 idx session_snapshot_corrections.session_snapshot_corrections_corrected_at_idx: CREATE INDEX session_snapshot_corrections_corrected_at_idx ON public.session_snapshot_corrections USING btree (corrected_at DESC)
 idx session_snapshot_corrections.session_snapshot_corrections_pkey: CREATE UNIQUE INDEX session_snapshot_corrections_pkey ON public.session_snapshot_corrections USING btree (id)
 idx session_snapshot_corrections.session_snapshot_corrections_session_id_idx: CREATE INDEX session_snapshot_corrections_session_id_idx ON public.session_snapshot_corrections USING btree (session_id)
