@@ -10,7 +10,11 @@ set -u
 export DELIVERY_TIERS_V1=1
 export BENCH_INVITE_CODE=BETA35
 export QA_BASE_URL="${QA_BASE_URL:-http://127.0.0.1:5000}"
-export QA_INVITE="${QA_INVITE:-QA7-YVQPMI}"
+# Runner reads QA_INVITE_CODE (not QA_INVITE). Accept either env name from
+# the caller for ergonomic reasons but always export the canonical name the
+# runner consumes.
+export QA_INVITE_CODE="${QA_INVITE_CODE:-${QA_INVITE:-QA7-YVQPMI}}"
+export QA_INVITE="$QA_INVITE_CODE"
 
 LOG_FILE=".local/qa/seven-prompt/runner.log"
 mkdir -p .local/qa/seven-prompt

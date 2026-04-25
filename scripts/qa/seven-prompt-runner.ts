@@ -109,6 +109,11 @@ interface PerPromptCapture {
   num: number;
   label: string;
   prompt: string;
+  // Invite/user code identification — captured per row so the matrix in
+  // REPORT.md can cite the same identifiers without a separate lookup.
+  inviteCode: string;
+  inviteRowId: number | null;
+  userSessionId: string | null;
   sessionId: number | null;
   status: string | null;
   publicationState_db: string | null;
@@ -158,11 +163,14 @@ interface PerPromptCapture {
   rawViewKeys: string[];
 }
 
-function emptyCapture(p: Prompt): PerPromptCapture {
+function emptyCapture(p: Prompt, ctx: { inviteRowId: number | null }): PerPromptCapture {
   return {
     num: p.num,
     label: p.label,
     prompt: p.text,
+    inviteCode: INVITE_CODE!,
+    inviteRowId: ctx.inviteRowId,
+    userSessionId: null,
     sessionId: null,
     status: null,
     publicationState_db: null,
@@ -260,8 +268,8 @@ function detectLeaks(cap: PerPromptCapture, label: string, text: string | null |
   }
 }
 
-async function runOnePrompt(browser: Browser, p: Prompt): Promise<PerPromptCapture> {
-  const cap = emptyCapture(p);
+async function runOnePrompt(browser: Browser, p: Prompt, ctx: { inviteRowId: number | null }): Promise<PerPromptCapture> {
+  const cap = emptyCapture(p, ctx);
   const shotDir = ensurePromptShotDir(p.num);
   const t0 = Date.now();
 
@@ -510,6 +518,10 @@ async function runOnePrompt(browser: Browser, p: Prompt): Promise<PerPromptCaptu
     const cookies = await context.cookies(BASE_URL);
     const cookieHeader = cookies.map((c) => `${c.name}=${c.value}`).join("; ");
     const csrf = cookies.find((c) => c.name === "resonance_csrf")?.value ?? "";
+    // Capture the user-session identifier the public flow assigned to this
+    // browser. This is the per-row "user code" that the matrix in REPORT.md
+    // cites alongside the invite row id.
+    cap.userSessionId = cookies.find((c) => c.name === "resonance_session")?.value ?? null;
     const viewRes = await fetch(`${BASE_URL}/api/public/session/${sessionId}/view?forcePublic=true`, {
       headers: { cookie: cookieHeader, "x-csrf-token": csrf, accept: "application/json" },
     });
@@ -767,6 +779,24 @@ async function captureSharedScreenshots(browser: Browser): Promise<{ landing: st
 async function main(): Promise<void> {
   console.log(`[QA1068] base=${BASE_URL} invite=${INVITE_CODE} prompts=${SELECTED.map((p) => p.num).join(",")}`);
 
+  // Resolve the invite row id once at startup so every per-prompt capture
+  // can stamp the canonical invite_codes.id alongside its sessionId. This
+  // lets the matrix in REPORT.md cite invite/user code id per row without
+  // a separate lookup pass, satisfying the task's per-prompt identifier
+  // requirement.
+  let inviteRowId: number | null = null;
+  try {
+    const { inviteCodes } = await import("@shared/schema");
+    const [row] = await db
+      .select({ id: inviteCodes.id })
+      .from(inviteCodes)
+      .where(eq(inviteCodes.code, INVITE_CODE!));
+    inviteRowId = row?.id ?? null;
+    console.log(`[QA1068] invite row lookup: code=${INVITE_CODE} id=${inviteRowId}`);
+  } catch (e) {
+    console.warn(`[QA1068] invite row lookup failed: ${(e as Error).message}`);
+  }
+
   // Take the shared landing/invite screenshots ONCE with a throwaway browser.
   // Using per-prompt browsers from this point insulates each prompt against
   // chromium-headless-shell crashes, transient page leaks, and any context
@@ -792,13 +822,13 @@ async function main(): Promise<void> {
       const browser = await chromium.launch({ headless: HEADLESS });
       let cap: PerPromptCapture;
       try {
-        cap = await runOnePrompt(browser, p);
+        cap = await runOnePrompt(browser, p, { inviteRowId });
       } catch (err) {
         // Defence-in-depth — runOnePrompt has its own try/catch but if its
         // catch handler itself throws (e.g. via context.close() after a
         // browser crash) we still want a row written for this prompt.
         cap = {
-          ...emptyCapture(p),
+          ...emptyCapture(p, { inviteRowId }),
           errors: [`run threw: ${(err as Error).message}`],
         };
       } finally {
