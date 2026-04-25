@@ -241,6 +241,46 @@ export async function executeWithRetry(
   const moduleType = phase.moduleType ?? "cognition";
   const retryStrategy = phase.retryStrategy ?? "rehydrate_then_repair";
 
+  // Task #1072 — normalize phase.retryLimit at entry. The for-loop guard
+  // `attempt <= phase.retryLimit` evaluates false on the very first
+  // iteration when retryLimit is undefined, NaN, or negative, which would
+  // skip the model call entirely and drop straight into the silent
+  // fall-through return. P7 ("What is the capital of Germany?") tripped
+  // this for sid 12555: phase_1 finished with `model=""`, zero tokens, no
+  // provider receipts, and no `module_completed` event. We coerce missing
+  // / non-numeric / negative values to 0 (still attempts once via the
+  // `attempt === 0` iteration) and emit a structured audit row so the
+  // normalization is observable from the database alone.
+  const rawRetryLimit: unknown = phase.retryLimit;
+  let normalizedRetryLimit: number;
+  if (typeof rawRetryLimit === "number" && Number.isFinite(rawRetryLimit) && rawRetryLimit >= 0) {
+    normalizedRetryLimit = Math.floor(rawRetryLimit);
+  } else {
+    normalizedRetryLimit = 0;
+  }
+  if (normalizedRetryLimit !== rawRetryLimit) {
+    logSessionEvent(ctx.sessionId, "phase_retry_limit_normalized", {
+      phaseId: phase.id,
+      phaseName: phase.name,
+      routeProfile: ctx.routeProfile ?? null,
+      provider: ctx.provider,
+      originalRetryLimit:
+        typeof rawRetryLimit === "number" && !Number.isFinite(rawRetryLimit)
+          ? String(rawRetryLimit)
+          : (rawRetryLimit ?? null),
+      originalRetryLimitType: typeof rawRetryLimit,
+      normalizedRetryLimit,
+    }).catch(() => { /* advisory */ });
+  }
+
+  // Task #1072 — function-scoped capture of the most recent provider call
+  // failure. Set inside the catch block whenever `callModel` (or its
+  // failover) throws, plumbed onto every `PhaseExecutionResult` returned
+  // by this function so `logPhaseExecution` can persist provider/model/
+  // error class/message/attempt onto the audit row. Cleared at the top of
+  // each new attempt so a successful call wipes the prior failure.
+  let lastCallError: PhaseExecutionResult["callError"] | undefined;
+
   const buildPromptFn = buildDeepShieldPrompt;
   let currentMessages = buildPromptFn(phase, ctx.userInput, ctx.priorOutputs, ctx.imageData, ctx.analysisType, ctx.routeProfile, ctx.domainFamily as import("./deep-shield").DomainRouteFamily | null | undefined);
 
@@ -419,10 +459,15 @@ export async function executeWithRetry(
     }
   }
 
-  for (let attempt = 0; attempt <= phase.retryLimit; attempt++) {
+  for (let attempt = 0; attempt <= normalizedRetryLimit; attempt++) {
     if (ctx.signal?.aborted) {
       throw new Error(`Phase ${phase.id} aborted by signal before attempt ${attempt}`);
     }
+    // Task #1072 — clear any prior call-error capture at the top of each
+    // attempt; the catch block below repopulates it if this attempt also
+    // throws. A successful attempt leaves it cleared so the persisted
+    // result accurately reflects the last *failed* attempt only.
+    lastCallError = undefined;
 
     if (attempt > 0) {
       let retryType: "content_failure" | "external_constraint" | "infrastructure_retry" = "content_failure";
@@ -439,7 +484,7 @@ export async function executeWithRetry(
       }
       await logRetry(ctx.sessionId, phaseExecutionId, phase.id, attempt, lastValidation!.corrections, retryType);
 
-      const isFinalAttempt = attempt >= phase.retryLimit;
+      const isFinalAttempt = attempt >= normalizedRetryLimit;
       const isFirstRetry = attempt === 1;
 
       // On the first retry with rehydrate_then_repair: restore full canonical prior outputs
@@ -924,6 +969,16 @@ export async function executeWithRetry(
             }).catch((e: unknown) => console.warn(`[TELEMETRY] Event log failed:`, (e instanceof Error ? e.message : String(e))));
           }
           callError = errorMessage;
+          // Task #1072 — capture full provider/model/error metadata at
+          // function scope so it lands on the persisted audit row even if
+          // a later attempt also fails or the phase ends in best-available.
+          lastCallError = {
+            provider: activeProvider,
+            model: model || ctx.model,
+            errorClass: error instanceof Error ? error.constructor.name : "UnknownError",
+            errorMessage,
+            attempt,
+          };
           output = `[MODEL ERROR]: ${errorMessage}`;
         }
       } else {
@@ -942,6 +997,15 @@ export async function executeWithRetry(
           }).catch((e: unknown) => console.warn(`[TELEMETRY] Event log failed:`, (e instanceof Error ? e.message : String(e))));
         }
         callError = errorMessage;
+        // Task #1072 — see comment above; same capture for the
+        // non-failover branch (single-provider config or non-retryable).
+        lastCallError = {
+          provider: activeProvider,
+          model: model || ctx.model,
+          errorClass: error instanceof Error ? error.constructor.name : "UnknownError",
+          errorMessage,
+          attempt,
+        };
         output = `[MODEL ERROR]: ${errorMessage}`;
       }
     }
@@ -1151,7 +1215,7 @@ export async function executeWithRetry(
     const hardlockCheck = checkHardlockConditions(output, phase.id, validation);
 
     // Emit retry_exhausted AFTER the final attempt completes, reporting the actual outcome
-    if (attempt >= phase.retryLimit && attempt > 0) {
+    if (attempt >= normalizedRetryLimit && attempt > 0) {
       const exhaustedOutcome = hardlockCheck.shouldHardlock
         ? "hardlocked"
         : validation.passed
@@ -1189,6 +1253,10 @@ export async function executeWithRetry(
           completionTokens,
           providerReceipts: [...providerReceipts],
           providerReceiptBodies: { ...providerReceiptBodies },
+          // Task #1072 — preserve any captured provider failure metadata
+          // through the hardlock return so the audit row records the
+          // upstream class/message that preceded the hardlock decision.
+          callError: lastCallError,
         },
         hardlocked: true,
         hardlockReason: hardlockCheck.reason,
@@ -1228,14 +1296,20 @@ export async function executeWithRetry(
           completionTokens,
           providerReceipts: [...providerReceipts],
           providerReceiptBodies: { ...providerReceiptBodies },
+          // Task #1072 — even on a "passed" return, preserve any captured
+          // provider failure metadata. lastCallError is cleared at the top
+          // of each attempt, so this only carries data when validation
+          // accepted a `[MODEL ERROR]: ...` placeholder produced by the
+          // catch block in this same iteration.
+          callError: lastCallError,
         },
         hardlocked: false,
       };
     }
 
     // If this was the last attempt, accept the best available output and continue
-    if (attempt >= phase.retryLimit) {
-      const reason = `Retry limit (${phase.retryLimit}) exhausted. Accepting best available output. Last validation issues: ${validation.corrections.join("; ")}`;
+    if (attempt >= normalizedRetryLimit) {
+      const reason = `Retry limit (${normalizedRetryLimit}) exhausted. Accepting best available output. Last validation issues: ${validation.corrections.join("; ")}`;
       // Task #753: required-enforcement degradation — retry budget exhausted
       // and we are accepting an output that did not pass validation. This is
       // the canonical retry-manager fail-open path that downstream
@@ -1245,7 +1319,7 @@ export async function executeWithRetry(
         await tracker.recordPhaseDegradation(
           ctx.sessionId,
           "retry-manager.exhausted-best-available",
-          `phase ${phase.id} retry limit ${phase.retryLimit} exhausted; accepted best-available output (${validation.corrections.slice(0, 2).join("; ")})`,
+          `phase ${phase.id} retry limit ${normalizedRetryLimit} exhausted; accepted best-available output (${validation.corrections.slice(0, 2).join("; ")})`,
           { severity: "required", phaseId: phase.id },
         );
       } catch (degErr) {
@@ -1287,32 +1361,81 @@ export async function executeWithRetry(
           completionTokens,
           providerReceipts: [...providerReceipts],
           providerReceiptBodies: { ...providerReceiptBodies },
+          // Task #1072 — surface the most recent provider failure, if any,
+          // through to the audit row even on the best-available accept path.
+          callError: lastCallError,
         },
         hardlocked: false,
       };
     }
   }
 
-  // Should never reach here, but TypeScript needs it
+  // Task #1072 — observable diagnostic fall-through. After the entry-point
+  // normalization above, `normalizedRetryLimit` is always >= 0, so the
+  // `for` loop must execute at least once and exit through one of the
+  // explicit `return`s inside it. If we ever reach this point it means
+  // either (a) the loop body silently advanced past every termination
+  // branch, or (b) some future refactor reintroduced a fall-through. In
+  // either case, the silent zero-value `phase_failed` row from the
+  // pre-#1072 era is exactly the bug that hid P7's failure: we now emit a
+  // structured `phase_skipped_no_attempts` audit row capturing the full
+  // context, and return a clearly diagnostic failed result instead of
+  // bare placeholders.
+  const skipDetails = {
+    phaseId: phase.id,
+    phaseName: phase.name,
+    routeProfile: ctx.routeProfile ?? null,
+    provider: ctx.provider,
+    activeProvider,
+    originalRetryLimit:
+      typeof rawRetryLimit === "number" && !Number.isFinite(rawRetryLimit)
+        ? String(rawRetryLimit)
+        : (rawRetryLimit ?? null),
+    originalRetryLimitType: typeof rawRetryLimit,
+    normalizedRetryLimit,
+    retriesObserved: retries,
+    promptTokensObserved: promptTokens,
+    completionTokensObserved: completionTokens,
+    providerReceiptCount: providerReceipts.length,
+    hasLastValidation: lastValidation !== null,
+    hasLastOutput: typeof lastOutput === "string" && lastOutput.length > 0,
+  };
+  await logSessionEvent(ctx.sessionId, "phase_skipped_no_attempts", skipDetails).catch(() => {
+    /* advisory — never block the diagnostic return on the audit write */
+  });
   const prompt = currentMessages.map(m => typeof m.content === "string" ? m.content : "[MULTIMODAL]").join("\n");
+  const diagnosticOutput =
+    `[PHASE SKIPPED — NO ATTEMPTS]: executeWithRetry for ${phase.id} ` +
+    `exited the retry loop without executing any attempt ` +
+    `(originalRetryLimit=${JSON.stringify(skipDetails.originalRetryLimit)}, ` +
+    `normalizedRetryLimit=${normalizedRetryLimit}). This is a runtime ` +
+    `invariant violation; see audit event \`phase_skipped_no_attempts\`.`;
   return {
     result: {
       phaseId: phase.id,
       phaseName: phase.name,
       status: "failed",
-      output: applyShieldedMapping(lastOutput, ctx),
+      output: applyShieldedMapping(lastOutput.length > 0 ? lastOutput : diagnosticOutput, ctx),
       prompt,
       promptHash: hashPrompt(prompt),
-      validatorResults: lastValidation!,
+      validatorResults: lastValidation ?? {
+        phaseId: phase.id,
+        passed: false,
+        hardlocked: false,
+        rules: [],
+        summary: "phase_skipped_no_attempts: retry loop exited without executing any attempt",
+        corrections: [diagnosticOutput],
+      },
       retries,
       externalConstraintRetries,
       infrastructureRetries,
-      model,
+      model: model || "no_attempt",
       provider: activeProvider,
       promptTokens,
       completionTokens,
       providerReceipts: [...providerReceipts],
       providerReceiptBodies: { ...providerReceiptBodies },
+      callError: lastCallError,
     },
     hardlocked: false,
   };

@@ -114,6 +114,23 @@ export interface PhaseExecutionResult {
     timeout_hit: boolean;
     total_phase_duration_ms: number;
   };
+  /**
+   * Task #1072 — captured provider call failure metadata. Set whenever a
+   * model call inside `executeWithRetry` throws (after failover, if any),
+   * so that the persisted audit row can record what actually went wrong
+   * even when the phase ultimately accepts a `[MODEL ERROR]` placeholder
+   * via the best-available path or the diagnostic fall-through. Never
+   * exposed through `result.output` or any public envelope — the existing
+   * `[MODEL ERROR]: <msg>` redaction on `result.output` remains the only
+   * channel a public consumer ever sees.
+   */
+  callError?: {
+    provider: string;
+    model?: string;
+    errorClass: string;
+    errorMessage: string;
+    attempt: number;
+  };
 }
 
 export interface HardlockEvent {

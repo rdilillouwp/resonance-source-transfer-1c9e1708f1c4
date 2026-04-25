@@ -491,6 +491,14 @@ export async function logPhaseExecution(
       // `PhaseTimingRecord` aggregate reports. Optional; absence is treated
       // by the harness as "not measured".
       phaseTimings: result.phaseTimings,
+      // Task #1072 — persisted provider call error metadata. When a model
+      // call inside `executeWithRetry` throws, the catch block captures
+      // `provider`, `model`, `errorClass`, `errorMessage`, and `attempt`
+      // and plumbs them through `result.callError`. Recorded here so the
+      // next regression on a phase that ends in a `[MODEL ERROR]`
+      // placeholder is debuggable from the audit row alone — without
+      // ever exposing the raw provider error to public output.
+      callError: result.callError,
       failureLocation: {
         file: "server/lib/runtime/executors/phase-executor.ts",
         function: "executePhase",
