@@ -14,7 +14,10 @@
 //     the legacy fields read-only into the V2 shape — never write.
 // ═══════════════════════════════════════════════════════════════════════════
 
-import { sanitizePublicOutput } from "@shared/sanitize-public-output";
+import {
+  sanitizePublicOutput,
+  validateAndRepairPublicAnswer,
+} from "@shared/sanitize-public-output";
 import {
   isTerminalOutcomePublicationState,
   publicationStateToDeliveryState,
@@ -121,9 +124,9 @@ function projectFromLegacy(
       ? { title: "Unknown state", summary: "This session has no terminal outcome on file." }
       : TERMINAL_OUTCOME_BANNERS[pub];
 
-  const finalAnswer = sanitizePublicOutput(
-    input.synthesizedOutput ?? input.standardOutput ?? "",
-  );
+  const finalAnswer = validateAndRepairPublicAnswer(
+    sanitizePublicOutput(input.synthesizedOutput ?? input.standardOutput ?? ""),
+  ).text;
 
   const validationResult: ValidationResult | "UNKNOWN" =
     pub === "unknown" ? "UNKNOWN" : publicationStateToValidationResult(pub);
@@ -182,10 +185,12 @@ export function projectTerminalOutcomeForView(
   const deliveryKind = publicationStateToDeliveryState(pub);
 
   // Sanitize at the boundary, even though persistTerminalOutcome already
-  // sanitized at write time. Defense-in-depth per master spec §10.
-  const finalAnswer = sanitizePublicOutput(
-    envelope.finalAnswer ?? input.synthesizedOutput ?? "",
-  );
+  // sanitized at write time. Defense-in-depth per master spec §10. After
+  // sanitization, run the corruption guard so a botched-decode tail or
+  // leaked framing token never reaches the user (Task #1080).
+  const finalAnswer = validateAndRepairPublicAnswer(
+    sanitizePublicOutput(envelope.finalAnswer ?? input.synthesizedOutput ?? ""),
+  ).text;
   const standardOutput = sanitizePublicOutput(
     envelope.standardOutput ?? input.standardOutput ?? "",
   );

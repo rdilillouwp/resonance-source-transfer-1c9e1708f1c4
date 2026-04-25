@@ -16661,6 +16661,28 @@ Be specific about content differences, not process details. Do not mention inter
         (responsePayload as Record<string, unknown>).publicResponse = attachedPublicResponse;
       }
 
+      // Task #1080: belt-and-suspenders guard. Under V2 the projector
+      // already overrides publicationState with a valid string from the
+      // canonical mapping, but if the projector branch was bypassed (V2
+      // flag flipped mid-request, legacy session whose row was never
+      // re-finalized, race during the persistTerminalTruthAtomic write),
+      // we'd otherwise leak `null` to the wire. Snap to the spec'd
+      // vocabulary — defaulting to "unknown" — so the contract holds
+      // regardless of which path produced the payload. The vocabulary is
+      // sourced from the canonical isTerminalOutcomePublicationState
+      // predicate (plus the "unknown" sentinel the projector uses for
+      // missing/unrecognized values) so this guard cannot drift from
+      // shared/terminal-outcome.ts as new states are added.
+      if (isTerminalOutcomeV2Enabled()) {
+        const ps = (responsePayload as Record<string, unknown>).publicationState;
+        const isValid =
+          typeof ps === "string" &&
+          (ps === "unknown" || isTerminalOutcomePublicationState(ps));
+        if (!isValid) {
+          (responsePayload as Record<string, unknown>).publicationState = "unknown";
+        }
+      }
+
       if (isAdminViewer) {
         res.json(responsePayload);
       } else {

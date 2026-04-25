@@ -70,3 +70,210 @@ export function sanitizeRecordStrings<T extends Record<string, unknown>>(
   }
   return out as T;
 }
+
+// ═══════════════════════════════════════════════════════════════════════════
+// CORRUPTION GUARD — defense-in-depth final-answer validator
+//
+// Catches the specific failure mode where an otherwise-valid answer ends in
+// nonsensical / broken text — typically:
+//   • leftover model framing tokens (<|endoftext|>, <|im_end|>, etc.)
+//   • Unicode replacement characters (\uFFFD) from a botched decode
+//   • bare control characters (other than \n \t \r)
+//   • long runs of the same character (e.g. "aaaaaaaaaaa" / "##############")
+//   • trailing partial markup / JSON fragments after the last sentence
+//
+// Repair strategy is deliberately conservative:
+//   1. Strip unambiguous trailing artifacts (model tokens, replacement chars,
+//      stray control bytes) directly — these are never legitimate output.
+//   2. If a corruption indicator still sits past the last safe sentence
+//      boundary AND the surviving prefix is substantial (>= MIN_KEEP_CHARS),
+//      trim the answer back to that boundary.
+//   3. If no safe boundary exists OR the surviving prefix is too short to
+//      stand on its own, replace the answer with a structured advisory
+//      string so the caller can render an honest fallback.
+//
+// Pure module. No I/O. Idempotent. Never paraphrases — only trims or
+// substitutes a fixed advisory string.
+// ═══════════════════════════════════════════════════════════════════════════
+
+/** Minimum surviving-prefix length (after a tail trim) required to publish a
+ *  trimmed answer. Below this we substitute the advisory message. */
+const MIN_KEEP_CHARS = 120;
+
+/** Fixed advisory string substituted when corruption cannot be safely
+ *  trimmed. Stable copy so the UI can pattern-match it if needed. */
+export const PUBLIC_ANSWER_CORRUPTION_ADVISORY =
+  "The system produced an answer but parts of the output appear to have been corrupted in transit. Please re-run this prompt or contact support if the problem persists.";
+
+/** Known model / framing artifacts that should never appear in a published
+ *  answer. Matched literally (case-sensitive) — these strings are not
+ *  natural-language content. */
+const MODEL_ARTIFACT_TOKENS: readonly string[] = [
+  "<|endoftext|>",
+  "<|eot_id|>",
+  "<|im_end|>",
+  "<|im_start|>",
+  "<|begin_of_text|>",
+  "<|end_of_text|>",
+  "<|system|>",
+  "<|user|>",
+  "<|assistant|>",
+  "[INST]",
+  "[/INST]",
+  "<s>",
+  "</s>",
+  "<unk>",
+  "<pad>",
+];
+
+/** Unicode replacement character — produced by botched decode. */
+const REPLACEMENT_CHAR = "\uFFFD";
+
+/** Control chars excluding \t (0x09), \n (0x0A), \r (0x0D). */
+const STRAY_CONTROL_RE = /[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g;
+
+/** Trailing repeated-character run: 12+ of the same character at end of
+ *  string. Excludes whitespace (handled separately). */
+const TRAILING_REPEAT_RE = /([^\s])\1{11,}\s*$/;
+
+/** Trailing partial-markup fragment: a "<" with an unmatched word-tag
+ *  start at end of string (e.g. "<p", "</di"). */
+const TRAILING_OPEN_TAG_RE = /<\/?[a-zA-Z][a-zA-Z0-9-]*\s*$/;
+
+/** Outcome of a single repair pass — surfaced for telemetry + tests. */
+export interface PublicAnswerRepairResult {
+  text: string;
+  repaired: boolean;
+  reason:
+    | "clean"
+    | "stripped_artifacts"
+    | "trimmed_tail"
+    | "replaced_with_advisory";
+  removedChars: number;
+  signals: string[];
+}
+
+/** True ⇔ `s` ends with one of the known unsafe trailing patterns. Used
+ *  both to gate the trimming branch and to populate the `signals` field
+ *  on the result for telemetry. */
+function detectTailCorruption(s: string): string[] {
+  const signals: string[] = [];
+  if (s.includes(REPLACEMENT_CHAR)) signals.push("unicode_replacement");
+  if (STRAY_CONTROL_RE.test(s)) signals.push("stray_control_char");
+  STRAY_CONTROL_RE.lastIndex = 0;
+  if (MODEL_ARTIFACT_TOKENS.some((t) => s.includes(t))) {
+    signals.push("model_artifact");
+  }
+  if (TRAILING_REPEAT_RE.test(s)) signals.push("trailing_repeat");
+  if (TRAILING_OPEN_TAG_RE.test(s)) signals.push("trailing_open_tag");
+  return signals;
+}
+
+/** Find the index of the last "safe boundary" in `s` — the position one
+ *  past the final sentence-ending punctuation that is followed by
+ *  whitespace, a paragraph break, or end-of-string. Returns -1 when no
+ *  such boundary exists. We only consider boundaries inside the first
+ *  98% of the string so a corrupted tail can actually be trimmed. */
+function findLastSafeBoundary(s: string): number {
+  if (s.length === 0) return -1;
+  const limit = Math.max(0, Math.floor(s.length * 0.98));
+  // Walk backwards looking for `. ! ?` followed by whitespace or end.
+  for (let i = limit - 1; i >= 0; i--) {
+    const c = s[i];
+    if (c !== "." && c !== "!" && c !== "?") continue;
+    const next = s[i + 1];
+    if (next === undefined || /\s/.test(next)) {
+      return i + 1;
+    }
+  }
+  return -1;
+}
+
+/** Strip every leading occurrence of the unambiguous artifacts (model
+ *  framing tokens, replacement chars, stray control bytes). Pure
+ *  substitution — never trims natural-language content. Returns
+ *  `{ text, removed }` where `removed` is the byte delta. */
+function stripUnambiguousArtifacts(s: string): { text: string; removed: number } {
+  const before = s.length;
+  let out = s;
+  for (const token of MODEL_ARTIFACT_TOKENS) {
+    if (out.includes(token)) {
+      out = out.split(token).join("");
+    }
+  }
+  out = out.replace(new RegExp(REPLACEMENT_CHAR, "g"), "");
+  out = out.replace(STRAY_CONTROL_RE, "");
+  out = out.replace(/[\t ]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+  return { text: out, removed: before - out.length };
+}
+
+/** Validate + repair a public-facing answer string. Pipeline:
+ *
+ *   1. Empty input → returns a clean empty result (caller decides what
+ *      to render).
+ *   2. Strip unambiguous artifacts (model tokens, replacement chars,
+ *      stray controls). If the result is then clean, return.
+ *   3. If a corruption indicator still sits in the tail, find the last
+ *      safe boundary and trim. The trim is published only when the
+ *      surviving prefix is at least MIN_KEEP_CHARS long.
+ *   4. Otherwise replace with the fixed advisory message.
+ *
+ * Idempotent: running twice produces the same output (a clean second
+ * pass returns `{ repaired: false, reason: "clean" }`).
+ */
+export function validateAndRepairPublicAnswer(
+  input: string | null | undefined,
+): PublicAnswerRepairResult {
+  if (input === null || input === undefined || input.length === 0) {
+    return { text: "", repaired: false, reason: "clean", removedChars: 0, signals: [] };
+  }
+
+  const originalLength = input.length;
+  const stripped = stripUnambiguousArtifacts(input);
+  const earlySignals = detectTailCorruption(stripped.text);
+
+  if (earlySignals.length === 0 && stripped.removed === 0) {
+    return {
+      text: stripped.text,
+      repaired: false,
+      reason: "clean",
+      removedChars: 0,
+      signals: [],
+    };
+  }
+
+  if (earlySignals.length === 0 && stripped.removed > 0) {
+    return {
+      text: stripped.text,
+      repaired: true,
+      reason: "stripped_artifacts",
+      removedChars: stripped.removed,
+      signals: [],
+    };
+  }
+
+  // Tail corruption survived the artifact strip. Try to trim back to the
+  // last safe sentence boundary.
+  const boundary = findLastSafeBoundary(stripped.text);
+  if (boundary >= MIN_KEEP_CHARS) {
+    const trimmed = stripped.text.slice(0, boundary).trimEnd();
+    const residual = detectTailCorruption(trimmed);
+    if (residual.length === 0 && trimmed.length >= MIN_KEEP_CHARS) {
+      return {
+        text: trimmed,
+        repaired: true,
+        reason: "trimmed_tail",
+        removedChars: originalLength - trimmed.length,
+        signals: earlySignals,
+      };
+    }
+  }
+
+  return {
+    text: PUBLIC_ANSWER_CORRUPTION_ADVISORY,
+    repaired: true,
+    reason: "replaced_with_advisory",
+    removedChars: originalLength - PUBLIC_ANSWER_CORRUPTION_ADVISORY.length,
+    signals: earlySignals,
+  };
+}
