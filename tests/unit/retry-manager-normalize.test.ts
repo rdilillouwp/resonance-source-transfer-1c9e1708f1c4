@@ -251,6 +251,68 @@ describe("executeWithRetry — Task #1072 retryLimit normalization", () => {
     );
     expect(normalized, "no normalization audit when value is already valid").toBeUndefined();
   });
+
+  // ─── Task #1073 — runtime loop-guard audit, additional JSON-derivable
+  // shapes. The protocol JSON parser does not currently emit string or
+  // null retryLimit values, but a sloppy hand-edit of
+  // `protocol/generated/protocol.phases.json` could produce either. The
+  // normalization branch must coerce both to 0 and still attempt once,
+  // matching the undefined / NaN / negative cases above.
+  it("retryLimit=\"2\" (string from sloppy JSON edit) is normalized to 0 and still attempts once", async () => {
+    const phase = makePhase({ retryLimit: "2" as unknown as number });
+    callModelMock.mockResolvedValueOnce({
+      output: "Berlin",
+      promptTokens: 10,
+      completionTokens: 1,
+      model: "gpt-test",
+      finishReason: "stop",
+      providerRequestId: "req_str",
+    });
+
+    const { result } = await executeWithRetry(makeCtx(phase), 7);
+
+    expect(callModelMock).toHaveBeenCalledTimes(1);
+    expect(result.status).toBe("passed");
+
+    const normalized = logSessionEventMock.mock.calls.find(
+      (c) => c[1] === "phase_retry_limit_normalized",
+    );
+    expect(normalized, "string retryLimit must be normalized").toBeTruthy();
+    expect(normalized![2]).toMatchObject({
+      phaseId: "phase_1",
+      originalRetryLimit: "2",
+      originalRetryLimitType: "string",
+      normalizedRetryLimit: 0,
+    });
+  });
+
+  it("retryLimit=null (explicit JSON null) is normalized to 0 and still attempts once", async () => {
+    const phase = makePhase({ retryLimit: null as unknown as number });
+    callModelMock.mockResolvedValueOnce({
+      output: "Berlin",
+      promptTokens: 10,
+      completionTokens: 1,
+      model: "gpt-test",
+      finishReason: "stop",
+      providerRequestId: "req_null",
+    });
+
+    const { result } = await executeWithRetry(makeCtx(phase), 8);
+
+    expect(callModelMock).toHaveBeenCalledTimes(1);
+    expect(result.status).toBe("passed");
+
+    const normalized = logSessionEventMock.mock.calls.find(
+      (c) => c[1] === "phase_retry_limit_normalized",
+    );
+    expect(normalized, "null retryLimit must be normalized").toBeTruthy();
+    expect(normalized![2]).toMatchObject({
+      phaseId: "phase_1",
+      originalRetryLimit: null,
+      originalRetryLimitType: "object",
+      normalizedRetryLimit: 0,
+    });
+  });
 });
 
 describe("executeWithRetry — Task #1072 callError persistence", () => {
