@@ -1,0 +1,47 @@
+Create Task #1071:
+
+Fix express phase retryLimit fall-through and persist provider errors.
+
+Problem:
+P7 “What is the capital of Germany?” routed correctly to express, but phase_1 failed without any LLM attempt. Audit rows show promptTokens=0, completionTokens=0, model="", no provider receipts, and no call error. Research shows executeWithRetry fell through the “should never reach here” return because phase.retryLimit was undefined or negative, making the loop condition false before the first attempt.
+
+Scope:
+1. At executeWithRetry entry, validate and normalize phase.retryLimit.
+   - If retryLimit is missing, non-number, NaN, or < 0, default to 0.
+   - Emit audit log phase_retry_limit_normalized with original value and normalized value.
+   - Never allow zero attempts for a phase that should execute.
+
+2. Replace the “should never reach here” silent fallback.
+   - If no attempt ran, emit phase_skipped_no_attempts with phaseId, routeProfile, original retryLimit, normalized retryLimit.
+   - Return a clear failed result with diagnostic output, not empty string/model.
+   - This path should be impossible after normalization, but must be observable if it happens.
+
+3. Persist provider/model call errors.
+   - Plumb callError into logPhaseExecution details.
+   - When callModel throws, audit must include provider, model if known, error class/message, and attempt number.
+   - Do not expose raw provider errors to public output.
+
+4. Add regression tests.
+   - express phase with retryLimit undefined still attempts once.
+   - express phase with retryLimit -1 still attempts once.
+   - “What is the capital of Germany?” does not withhold due to phase_skipped_no_attempts.
+   - provider exception persists diagnostic metadata in audit logs.
+   - no public leak of raw provider error.
+
+5. Re-run P7 live.
+Expected:
+- phase_1 attempts model call
+- no phase_skipped_no_attempts
+- no hard_phase_gate_failed
+- publication_state=certified
+- answer contains Berlin
+- /view returns 200 for owner
+- if isPublic=true, anonymous /view returns 200
+- DB / /view / UI agree
+
+Do not touch:
+- TerminalOutcome V2 writer
+- phase-controller terminal truth
+- /view projector
+- publicResponse schema
+- V2 guards
