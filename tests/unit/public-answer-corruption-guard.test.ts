@@ -344,7 +344,10 @@ describe("projectTerminalOutcomeForView — publicationState is never null", () 
 // be removed without a failing test.
 // ═══════════════════════════════════════════════════════════════════════════
 
-import { serializeSessionViewForPublic } from "../../server/lib/admin-access-control/public-serializers";
+import {
+  serializeSessionViewForPublic,
+  serializeSessionStatusForPublic,
+} from "../../server/lib/admin-access-control/public-serializers";
 
 describe("serializeSessionViewForPublic — publicationState survives the public path", () => {
   it("preserves a non-null publicationState on the public payload", () => {
@@ -382,6 +385,35 @@ describe("serializeSessionViewForPublic — publicationState survives the public
         { sessionId: 1, status: "completed", publicationState: state },
         false,
       );
+      expect(out.publicationState).toBe(state);
+    }
+  });
+});
+
+describe("serializeSessionStatusForPublic — publicationState survives the live polling endpoint", () => {
+  // Cross-surface parity with serializeSessionViewForPublic: the live
+  // status-polling endpoint must not strip publicationState, otherwise
+  // the UI sees a flicker between null (during polling) and the snapped
+  // value (once /view loads). Pinned here so the SESSION_STATUS_ALLOWED_KEYS
+  // entry can never be removed without a failing test.
+  it("preserves a non-null publicationState on the live status payload", () => {
+    const out = serializeSessionStatusForPublic({
+      sessionId: 12602,
+      status: "completed_with_errors",
+      publicationState: "advisory",
+      publicationReasonCode: "ADVISORY_R6_FIELD_PROJECTION_GAP",
+    });
+    expect(out.publicationState).toBe("advisory");
+    expect(out.publicationReasonCode).toBe("ADVISORY_R6_FIELD_PROJECTION_GAP");
+  });
+
+  it("preserves all canonical V2 publicationState values on the status payload", () => {
+    for (const state of ["certified", "advisory", "withheld", "failed", "unknown"]) {
+      const out = serializeSessionStatusForPublic({
+        sessionId: 1,
+        status: "completed",
+        publicationState: state,
+      });
       expect(out.publicationState).toBe(state);
     }
   });

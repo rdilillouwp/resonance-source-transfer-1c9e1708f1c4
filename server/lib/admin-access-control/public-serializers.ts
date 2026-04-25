@@ -192,6 +192,14 @@ const SESSION_STATUS_ALLOWED_KEYS = new Set([
   "failureReason",
   "reportState",
   "reportSummary",
+  // Task #1080: canonical V2 publication-state vocabulary must also
+  // survive the live status-polling endpoint, otherwise the UI sees
+  // `publicationState` flicker between null (during polling) and
+  // present (once the final /view payload loads). Cross-surface parity
+  // with SESSION_VIEW_ALLOWED_KEYS — same justification (canonical V2
+  // vocabulary, code-only reason codes, no PII).
+  "publicationState",
+  "publicationReasonCode",
   // Task #746: plain-language certification depth
   "certificationDepth",
   "certificationStatusLabel",
