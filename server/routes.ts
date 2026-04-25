@@ -16051,13 +16051,13 @@ Be specific about content differences, not process details. Do not mention inter
       // Task #1066: V2 terminal-outcome bypass for the /view guard. The
       // Task #754 quarantine predates Task #1048's TerminalOutcome V2; for
       // sessions whose terminal truth is already locked by the V2 writer
-      // (e.g. Task #1062 live cases sids 11863/11866/12169/12170 where the
-      // session is certified+delivered with no recovery loop), the missing
-      // baseline is a known artifact of the asymmetric pipeline, not a
-      // reason to refuse the response. Strict-AND: V2 flag on + V2 lock
-      // marker + V2 publicationState — see baseline-quarantine-bypass.ts.
-      // Legacy/V1 sessions (flag off OR no V2 lock) are STILL quarantined
-      // even if publicationState happens to be set on the row.
+      // (live evidence: sids 12169 sell-company / 12170 savings — both
+      // certified+delivered with no recovery loop), the missing baseline
+      // is a known artifact of the asymmetric pipeline, not a reason to
+      // refuse the response. Strict-AND: V2 flag on + V2 lock marker +
+      // V2 publicationState — see baseline-quarantine-bypass.ts. Legacy/V1
+      // sessions (flag off OR no V2 lock) are STILL quarantined even if
+      // publicationState happens to be set on the row.
       const v2TerminalOutcomeBypassForView = hasPersistedV2TerminalOutcome({
         publicationState: session.publicationState,
         adaptiveIntelligence: aiForView,
@@ -16185,7 +16185,7 @@ Be specific about content differences, not process details. Do not mention inter
       })();
 
       const v2OnView = isTerminalOutcomeV2Enabled();
-      const publicProof = v2OnView
+      const publicProof: Record<string, unknown> = v2OnView
         ? (isAdminViewer
             ? { ...proof }
             : (() => {
@@ -16198,6 +16198,21 @@ Be specific about content differences, not process details. Do not mention inter
                 const { inputHash, executionHash, provider: _p, ...safeProof } = proof;
                 return { ...safeProof, validationResult: deriveVerdictLabel(viewReportState, safeProof.validationResult) };
               })());
+
+      // Task #1066: when the V2 bypass kept us from quarantining a missing /
+      // unclassified baseline, attach a structured `baselineMissing` advisory
+      // to the proof block so admin tooling and downstream consumers can see
+      // exactly why the standard-side comparison is absent. We attach for
+      // both admin and public viewers — the field is purely descriptive
+      // metadata about the proof itself (no inputHash / executionHash leak).
+      if (v2BypassedMissingBaseline) {
+        publicProof.baselineMissing = {
+          sourceType: baselineSourceTypeForGuard,
+          reason:
+            "Standard-side baseline was not classified at delivery time. The deep-analysis terminal outcome (V2) is authoritative; the comparison panel is unavailable for this session.",
+          publicationState: session.publicationState,
+        };
+      }
 
       const publicPhaseTimeline = isAdminViewer ? phaseTimeline : phaseTimeline.map((entry: any, idx: number) => ({
         ...entry,
