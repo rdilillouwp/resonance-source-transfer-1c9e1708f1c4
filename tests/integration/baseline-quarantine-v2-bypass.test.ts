@@ -308,6 +308,17 @@ describe("Task #1066 — baseline-quarantine V2 bypass (HTTP guards)", () => {
         (proof?.baselineMissing as Record<string, unknown>)?.publicationState,
       ).toBe("advisory");
     });
+
+    // NOTE: a /view-side withheld case would also be valuable, but the
+    // current /view handler at routes.ts:15824 uses a dynamic
+    // `require("@shared/publication-contract")` inside the withheld
+    // formatting branch that does not resolve under the integration
+    // vitest CJS-shim. That is a pre-existing issue in untouched code and
+    // outside Task #1066's scope. Withheld bypass semantics are pinned
+    // in two other places: (1) the unit suite covers the strict-AND
+    // helper for all four V2 publication states including withheld; and
+    // (2) the /status withheld integration case below pins the live
+    // bypass at the route layer.
   });
 
   // ─────────────────────────────────────────────────────────────────────
@@ -367,6 +378,21 @@ describe("Task #1066 — baseline-quarantine V2 bypass (HTTP guards)", () => {
       expect((res.body as { quarantineReason?: string }).quarantineReason).toBe(
         "baseline_missing_unclassified",
       );
+    });
+
+    it("publicationState='withheld' + V2 lock marker → 200 (withheld is a V2 terminal state)", async () => {
+      const sessionId = await buildFixture({
+        publicationState: "withheld",
+        withV2LockMarker: true,
+        standardOutput: null,
+      });
+
+      const res = await supertest(server)
+        .get(`/api/public/status/${sessionId}`)
+        .set("Cookie", publicSessionCookie);
+
+      expect(res.status).toBe(200);
+      expect((res.body as { quarantineReason?: string }).quarantineReason).toBeUndefined();
     });
   });
 

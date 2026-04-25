@@ -15105,7 +15105,16 @@ Be specific about content differences, not process details. Do not mention inter
       // event is still observable in admin tooling (status endpoint has no
       // proof block to attach to — that surfacing happens in /view).
       if (statusV2TerminalOutcomeBypass && standardOutput === null && !persistedBaselineSourceType) {
-        console.warn(`[BASELINE-QUARANTINE-STATUS][V2-BYPASS] Session ${sessionId}: standardOutput=null with no baselineSourceType, but V2 terminal outcome is locked (publicationState=${session.publicationState}); serving status without quarantine.`);
+        await storage.createAuditLog({
+          sessionId,
+          action: "baseline_quarantine_v2_bypass",
+          details: {
+            endpoint: "status",
+            publicationState: session.publicationState ?? null,
+            baselineSourceType: persistedBaselineSourceType,
+            reason: "standard_output_missing_under_v2_terminal_lock",
+          },
+        });
       }
 
       const isAdmin = await checkIsAdmin(req);
@@ -16087,7 +16096,16 @@ Be specific about content differences, not process details. Do not mention inter
         && compressedStandardOutput === null
         && !(baselineSourceTypeForGuard && acknowledgedBaselineAbsence.has(baselineSourceTypeForGuard));
       if (v2BypassedMissingBaseline) {
-        console.warn(`[BASELINE-QUARANTINE][V2-BYPASS] Session ${sessionId}: standardOutput=null (baselineSourceType=${baselineSourceTypeForGuard ?? "null"}), but V2 terminal outcome is locked (publicationState=${session.publicationState}); serving /view without quarantine.`);
+        await storage.createAuditLog({
+          sessionId,
+          action: "baseline_quarantine_v2_bypass",
+          details: {
+            endpoint: "view",
+            publicationState: session.publicationState ?? null,
+            baselineSourceType: baselineSourceTypeForGuard ?? null,
+            reason: "standard_output_missing_under_v2_terminal_lock",
+          },
+        });
       }
 
       // Task #754: surface baseline reproducibility config for the public comparison panel.
