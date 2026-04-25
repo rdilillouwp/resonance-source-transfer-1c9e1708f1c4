@@ -15101,17 +15101,25 @@ Be specific about content differences, not process details. Do not mention inter
         });
       }
       // Task #1066: when the V2 bypass fired AND baseline is genuinely
-      // missing, surface a structured advisory log so the missing-baseline
-      // event is still observable in admin tooling (status endpoint has no
-      // proof block to attach to — that surfacing happens in /view).
-      if (statusV2TerminalOutcomeBypass && standardOutput === null && !persistedBaselineSourceType) {
+      // missing (no acknowledged absence marker), surface a structured
+      // advisory log so the missing-baseline event is still observable in
+      // admin tooling (status endpoint has no proof block to attach to —
+      // that surfacing happens in /view). Predicate must mirror the
+      // /view-side `v2BypassedMissingBaseline` (sourceType present but in
+      // the acknowledged-absence set is NOT a bypass-prevented quarantine
+      // event), so /status and /view emit identical audit semantics.
+      const statusV2BypassedMissingBaseline =
+        statusV2TerminalOutcomeBypass
+        && standardOutput === null
+        && !(persistedBaselineSourceType && acknowledgedBaselineAbsenceStatus.has(persistedBaselineSourceType));
+      if (statusV2BypassedMissingBaseline) {
         await storage.createAuditLog({
           sessionId,
           action: "baseline_quarantine_v2_bypass",
           details: {
             endpoint: "status",
             publicationState: session.publicationState ?? null,
-            baselineSourceType: persistedBaselineSourceType,
+            baselineSourceType: persistedBaselineSourceType ?? null,
             reason: "standard_output_missing_under_v2_terminal_lock",
           },
         });

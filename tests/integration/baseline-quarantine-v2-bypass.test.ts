@@ -122,6 +122,12 @@ interface FixtureOptions {
   /** Status to put the row into. Defaults to knowledge_gap (viewable + no
    *  CHECK constraint requirement on standard_output). */
   status?: string;
+  /** Optional override for baseline_source_type. When set to one of the
+   *  acknowledged-absence markers ("unavailable" / "fallback" /
+   *  "recovered_partial" / "summary" / "formatted") the route's quarantine
+   *  guard treats the missing standard_output as deliberate, and the V2
+   *  bypass-audit log MUST NOT fire for that request. */
+  baselineSourceType?: string | null;
 }
 
 async function buildFixture(opts: FixtureOptions): Promise<number> {
@@ -165,9 +171,29 @@ async function buildFixture(opts: FixtureOptions): Promise<number> {
       outputStatus: opts.publicationState === "certified" ? "delivered" : null,
       publicationState: opts.publicationState,
       adaptiveIntelligence: aiMirror,
+      ...(opts.baselineSourceType !== undefined
+        ? { baselineSourceType: opts.baselineSourceType }
+        : {}),
     })
     .where(eq(sessions.id, session.id));
   return session.id;
+}
+
+/** Convenience: count `baseline_quarantine_v2_bypass` audit rows for a
+ *  session, optionally filtered by endpoint ("view" | "status"). The
+ *  storage helper returns rows ordered desc by createdAt — we just count
+ *  them so each test can assert exactly-once or exactly-zero emission. */
+async function countBypassAuditRows(
+  sessionId: number,
+  endpoint?: "view" | "status",
+): Promise<number> {
+  const rows = await storage.getAuditLogs(sessionId);
+  return rows.filter((r) => {
+    if (r.action !== "baseline_quarantine_v2_bypass") return false;
+    if (!endpoint) return true;
+    const details = (r.details ?? {}) as { endpoint?: unknown };
+    return details.endpoint === endpoint;
+  }).length;
 }
 
 // Long enough to survive any compression/stripping step and remain non-null
@@ -447,6 +473,102 @@ describe("Task #1066 — baseline-quarantine V2 bypass (HTTP guards)", () => {
       } finally {
         __setTerminalOutcomeV2FlagForTests(true);
       }
+    });
+  });
+
+  // ─────────────────────────────────────────────────────────────────────
+  // Audit-log emission contract — locks the symmetric predicate that
+  // BOTH /view and /status emit the `baseline_quarantine_v2_bypass`
+  // observability row exactly when the bypass prevented a Task #754
+  // quarantine on a genuinely unclassified missing baseline. A row with
+  // an acknowledged-absence baselineSourceType (e.g. "unavailable") is
+  // NOT a bypass-prevented event — the original guard's acknowledged-
+  // absence exclusion handles it — so neither endpoint must log there.
+  // This sub-suite is the regression for an earlier predicate drift
+  // where /status used `!persistedBaselineSourceType` while /view used
+  // the acknowledged-absence Set check.
+  // ─────────────────────────────────────────────────────────────────────
+  describe("audit-log emission (baseline_quarantine_v2_bypass)", () => {
+    it("/view: bypass + missing baseline + no acknowledged absence → emits exactly one audit row", async () => {
+      const sessionId = await buildFixture({
+        publicationState: "certified",
+        withV2LockMarker: true,
+        standardOutput: null,
+      });
+
+      const res = await supertest(server)
+        .get(`/api/public/session/${sessionId}/view`)
+        .set("Cookie", adminCookie);
+
+      expect(res.status).toBe(200);
+      expect(await countBypassAuditRows(sessionId, "view")).toBe(1);
+    });
+
+    it("/view: bypass + standardOutput present → does NOT emit an audit row", async () => {
+      const sessionId = await buildFixture({
+        publicationState: "certified",
+        withV2LockMarker: true,
+        standardOutput: VALID_BASELINE,
+      });
+
+      const res = await supertest(server)
+        .get(`/api/public/session/${sessionId}/view`)
+        .set("Cookie", adminCookie);
+
+      expect(res.status).toBe(200);
+      expect(await countBypassAuditRows(sessionId, "view")).toBe(0);
+    });
+
+    it("/view: bypass + missing baseline + acknowledged absence (unavailable) → does NOT emit an audit row", async () => {
+      const sessionId = await buildFixture({
+        publicationState: "certified",
+        withV2LockMarker: true,
+        standardOutput: null,
+        baselineSourceType: "unavailable",
+      });
+
+      const res = await supertest(server)
+        .get(`/api/public/session/${sessionId}/view`)
+        .set("Cookie", adminCookie);
+
+      expect(res.status).toBe(200);
+      expect(await countBypassAuditRows(sessionId, "view")).toBe(0);
+    });
+
+    it("/status: bypass + missing baseline + no acknowledged absence → emits exactly one audit row", async () => {
+      const sessionId = await buildFixture({
+        publicationState: "certified",
+        withV2LockMarker: true,
+        standardOutput: null,
+      });
+
+      const res = await supertest(server)
+        .get(`/api/public/status/${sessionId}`)
+        .set("Cookie", publicSessionCookie);
+
+      expect(res.status).toBe(200);
+      expect(await countBypassAuditRows(sessionId, "status")).toBe(1);
+    });
+
+    it("/status: bypass + missing baseline + acknowledged absence (unavailable) → does NOT emit an audit row", async () => {
+      // This is the central /status ↔ /view symmetry assertion. Before
+      // the predicate alignment, /status used `!persistedBaselineSourceType`
+      // and would (incorrectly) emit an audit row even when the original
+      // Task #754 guard's acknowledged-absence exclusion would have let
+      // the request through without a bypass at all.
+      const sessionId = await buildFixture({
+        publicationState: "certified",
+        withV2LockMarker: true,
+        standardOutput: null,
+        baselineSourceType: "unavailable",
+      });
+
+      const res = await supertest(server)
+        .get(`/api/public/status/${sessionId}`)
+        .set("Cookie", publicSessionCookie);
+
+      expect(res.status).toBe(200);
+      expect(await countBypassAuditRows(sessionId, "status")).toBe(0);
     });
   });
 });
