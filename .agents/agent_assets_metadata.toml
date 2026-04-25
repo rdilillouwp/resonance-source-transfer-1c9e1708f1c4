@@ -1062,3 +1062,51 @@ id = "bpQpMTpa1M7sacSurpBaG"
 uri = "file://.local/qa/final-live/FINAL_LIVE_EXPERIENCE_QA_BUNDLE.pdf"
 type = "pdf"
 title = "RESONANCE Final Live Experience QA — Combined Bundle"
+
+[[outputs]]
+id = "IJp--9cwPccOUgnMorMgD"
+uri = "file://.local/qa/career-vs-family/standard-output.md"
+type = "text"
+title = "Answer (full delivered text) — career vs. family"
+
+[[outputs]]
+id = "sV5ZSya_7fy9eGVHR8lbd"
+uri = "file://.local/qa/career-vs-family/screenshots/05-result-page.jpg"
+type = "image"
+title = "Result page (Released as guidance · advisory · 61/100)"
+
+[[outputs]]
+id = "gIWbQ5RAtUWq0rg0er1sT"
+uri = "file://.local/qa/career-vs-family/REPORT.md"
+type = "text"
+title = "Capture report — session 12600, USR-CAREER-CDP6FX"
+
+[[outputs]]
+id = "G66NiCumvxFkOJo3K0q_i"
+uri = "file://.local/qa/career-vs-family/view.json"
+type = "unspecified"
+title = "Public /view envelope (full)"
+
+[[outputs]]
+id = "wSCxAcL-hAhZqXlHti1WY"
+uri = "file://.local/qa/career-vs-family/capture.json"
+type = "unspecified"
+title = "Machine-readable capture summary"
+
+[[outputs]]
+id = "cpdvSQb2kt0DtHNKhgY45"
+uri = "file://.local/qa/career-vs-family/screenshots/01-landing.png"
+type = "image"
+title = "Step 1 — Landing"
+
+[[outputs]]
+id = "fW8HK9Go2J3jCbTewdmXR"
+uri = "file://.local/qa/career-vs-family/screenshots/03-submit.png"
+type = "image"
+title = "Step 2 — Prompt typed, before Run"
+
+[[outputs]]
+id = "9NkmkluNjgJQ_HmAMTqxx"
+uri = "file://.local/qa/career-vs-family/screenshots/04-progress.png"
+type = "image"
+title = "Step 3 — In-flight progress"
