@@ -15739,9 +15739,6 @@ Be specific about content differences, not process details. Do not mention inter
       const forcePublicView = isAdminRaw && req.query.forcePublic === "true";
       const isAdmin = isAdminRaw && !forcePublicView;
       const authAccount = (!isAdmin) ? await getAuthenticatedAccount(req) : null;
-      if (!token && !isAdmin && !authAccount && !isAdminRaw) {
-        return res.status(404).json({ message: "Session not found" });
-      }
 
       const sessionId = Number(req.params.id);
       const session = await storage.getSession(sessionId);
@@ -15755,7 +15752,17 @@ Be specific about content differences, not process details. Do not mention inter
       const ownsViaAccount = !!(authAccount && session.accountId && session.accountId === authAccount.id);
       const ownsSession = ownsViaUserSession || ownsViaInviteCode || ownsViaAccount;
 
-      if (!isAdmin && !isAdminRaw && !ownsSession) {
+      // Task #1070: allow no-cookie public access for sessions that the
+      // owner has explicitly published (sessions.is_public = true) AND that
+      // are in a publicly viewable terminal state (certified or advisory).
+      // Withheld and failed sessions stay private even if is_public is set,
+      // so we never leak operator-only context through a stale share link.
+      const candidatePublicationState: string | null = session.publicationState ?? null;
+      const isPublicViewable =
+        session.isPublic === true
+        && (candidatePublicationState === "certified" || candidatePublicationState === "advisory");
+
+      if (!isAdmin && !isAdminRaw && !ownsSession && !isPublicViewable) {
         return res.status(404).json({ message: "Session not found" });
       }
 
@@ -15811,9 +15818,12 @@ Be specific about content differences, not process details. Do not mention inter
         } catch { /* non-fatal */ }
         // Task #1033 — page on-call. Fire-and-forget; alert helper is
         // dedup'd per (session, kind) so a chatty viewer cannot flood ops.
+        // Task #1069: ESM dynamic imports (require() is undefined under tsx).
         try {
-          const { dispatchMirrorDriftAlert } = require("./lib/alerts/mirror-drift-alert");
-          const { sendOpsAlert } = require("./lib/email-service");
+          const [{ dispatchMirrorDriftAlert }, { sendOpsAlert }] = await Promise.all([
+            import("./lib/alerts/mirror-drift-alert"),
+            import("./lib/email-service"),
+          ]);
           void dispatchMirrorDriftAlert(
             {
               sessionId,
@@ -15829,7 +15839,10 @@ Be specific about content differences, not process details. Do not mention inter
         // Task #933: public body carries ONLY plain-language user copy from
         // PUBLICATION_TRUST_COPY. Internal reason codes (publicationReasonCode,
         // withholdReason, advisoryReason) MUST stay in operator logs/telemetry.
-        const { PUBLICATION_TRUST_COPY, withholdReasonLine } = require("@shared/publication-contract");
+        // Task #1069: use the top-level `pubContractModule` import — `require`
+        // is not defined under the ESM/tsx runtime and previously caused
+        // every withheld /view to return HTTP 500.
+        const { PUBLICATION_TRUST_COPY, withholdReasonLine } = pubContractModule;
         const viewWithholdReason =
           (session as { withholdReason?: string | null }).withholdReason ?? null;
         try {
@@ -15961,7 +15974,15 @@ Be specific about content differences, not process details. Do not mention inter
       const viewHasPublicDecision = resolvedFinalPublicAnswerSource !== "withhold_message" && !!protocolOutput;
 
       const storedInput = logs.find(l => l.action === "session_input")?.prompt || "";
-      let userInput: string | null = storedInput || null;
+      // Task #1070 + Task #766 privacy gate: when the viewer is reaching this
+      // endpoint via anonymous public access (not the owner, not an admin)
+      // and the owner has hidden the prompt (publicShowPrompt === false), we
+      // must not echo the original input. Owners and admins continue to see
+      // their own prompt regardless of the public-share toggle. This mirrors
+      // the gate already enforced in /api/public/v/:verificationId.
+      const allowViewPrompt =
+        isAdminViewer || ownsSession || session.publicShowPrompt !== false;
+      let userInput: string | null = (storedInput && allowViewPrompt) ? storedInput : null;
       if (userInput) {
         userInput = sanitizeProtocolOutput(userInput);
       }

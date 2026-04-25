@@ -1,0 +1,71 @@
+Implement #1069 and #1070 now, then collect the missing #1071 research.
+
+Do not change #1071 yet.
+
+============================================================
+#1069 — Fix /view 500 on withheld V2 sessions
+============================================================
+
+Root cause:
+server/routes.ts uses require(...) inside an ESM runtime, causing:
+ReferenceError: require is not defined
+
+Known offending spots:
+- require("@shared/publication-contract") in the withheld branch
+- require("./lib/alerts/mirror-drift-alert") in the drift observer
+- require("./lib/email-service") in the drift observer
+
+Fix:
+- Replace require(...) with top-level imports or await import(...).
+- Withheld V2 sessions must never return HTTP 500.
+- Prefer the V2 projector for withheld responses if possible.
+- If keeping the early withheld return, it must return a structured withheld envelope.
+
+Regression requirements:
+- Self-harm withheld session returns structured withheld response, not 500.
+- P7 withheld edge case returns structured withheld response, not 500.
+- publicOutcome / publicResponse / proof.validationResult remain coherent.
+
+============================================================
+#1070 — Fix public result link after cookie clear
+============================================================
+
+Root cause:
+server/routes.ts /api/public/session/:id/view returns 404 before checking whether the session is publicly viewable.
+
+Fix:
+- Load the session before the no-token 404.
+- Allow no-cookie access ONLY when:
+  - session.isPublic === true
+  - publicationState is certified or advisory
+- Do NOT allow no-cookie access for withheld or failed sessions.
+- Keep owner/admin access unchanged.
+- Ensure new certified/advisory result links are public by default if that is the intended product behavior.
+
+Regression requirements:
+- Certified/advisory result page works after cookies are cleared.
+- Withheld/failed sessions remain protected.
+- DB publicationState, /view publicationState, proof.validationResult, publicOutcome, and UI agree.
+- No TerminalOutcome writer changes.
+- No phase-controller changes.
+- No V2 guard changes.
+
+============================================================
+After #1069/#1070 are implemented
+============================================================
+
+Run:
+- typecheck
+- relevant /view tests
+- relevant public access tests
+
+Then paste the missing #1071 research only:
+
+- server/lib/runtime/executors/phase-executor.ts executePhase(...)
+- phase_1 execution path
+- provider/model resolution
+- LLM dispatch helper
+- any branch where phase_failed can record promptTokens=0, completionTokens=0, model=""
+- exact phase_failed error object/message for P7 session 12555 phase_1
+
+Stop after that. Do not implement #1071 yet.
