@@ -6962,7 +6962,13 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
 
   const governorTier: GovernorTier = input.governorTier
     ?? mapLegacyTier((input.routeProfile?.toLowerCase() as "express" | "standard" | "deep") || "standard");
-  const synthBudget: SynthesisBudget = getSynthesisBudget(governorTier);
+  // Task #1075 — plumb sessionId so `getSynthesisBudget` can emit a
+  // `synthesis_tier_normalized` audit row (analogous to
+  // `phase_retry_limit_normalized`) on the defense-in-depth clamp path
+  // when an unknown tier reaches the lookup.
+  const synthBudget: SynthesisBudget = getSynthesisBudget(governorTier, {
+    sessionId: input.sessionId ?? null,
+  });
   const governorMaxAttempts = synthBudget.maxAttempts;
   const questionShape = classifyQuestionShape(input.originalUserInput);
   console.log(`[SYNTHESIS] Governor synthesis budget: tier=${governorTier}, policy=${synthBudget.policy}, maxAttempts=${governorMaxAttempts}, uncertaintyFallback=${synthBudget.uncertaintyFallback}, questionShape=${questionShape}`);

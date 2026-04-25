@@ -129,6 +129,24 @@ export const TIER_SYNTHESIS_BUDGETS: Record<GovernorTier, SynthesisBudget> = {
   HIGH: { policy: "full_ladder", maxAttempts: 5, uncertaintyFallback: false },
 };
 
+// Task #1075 — defense-in-depth for `getSynthesisBudget`. The downstream
+// consumers in `final-answer-synthesizer.ts` (the four `attemptCount >=
+// governorMaxAttempts` guards around lines 7074/7180/7242/7304) compare
+// against `TIER_SYNTHESIS_BUDGETS[tier].maxAttempts`. Today this is
+// type-safe because `GovernorTier` is the literal union "LOW" | "MEDIUM"
+// | "HIGH", but if any future refactor allowed a non-union string to
+// reach the lookup, `maxAttempts` would silently become `undefined` and
+// `number >= undefined` is always `false` — so every budget guard would
+// pass through and the synthesis loop would have no upper bound. That is
+// the same shape as the #1072 silent-skip bug, just defended today only
+// by TypeScript at compile time.
+//
+// `SAFE_DEFAULT_SYNTHESIS_TIER` is the documented fallback used by
+// `getSynthesisBudget` when the lookup key is not a known tier. LOW is
+// chosen because it is the most conservative budget (single_shot, 1
+// attempt) — failing safe means failing toward fewer attempts, not more.
+export const SAFE_DEFAULT_SYNTHESIS_TIER: GovernorTier = "LOW";
+
 export type DecisionType = "deterministic" | "conditional" | "underdetermined";
 
 export interface ClassificationResult {
@@ -1004,8 +1022,73 @@ export function getExecutionBudget(tier: GovernorTier, routeProfile?: string): E
   return { ...TIER_BUDGETS[tier] };
 }
 
-export function getSynthesisBudget(tier: GovernorTier): SynthesisBudget {
-  return { ...TIER_SYNTHESIS_BUDGETS[tier] };
+/**
+ * Task #1075 — defense-in-depth lookup.
+ *
+ * Returns the synthesis budget for `tier`. If `tier` is not a known
+ * `GovernorTier` (i.e., the key is missing from `TIER_SYNTHESIS_BUDGETS`
+ * — possible only if a future refactor lets a non-union string leak in),
+ * clamps to `SAFE_DEFAULT_SYNTHESIS_TIER` (LOW) and emits a
+ * `synthesis_tier_normalized` audit row analogous to
+ * `phase_retry_limit_normalized` (Task #1072) so the coercion is
+ * observable from the audit trail alone.
+ *
+ * The clamp is silent at the type level (still returns `SynthesisBudget`)
+ * but loud at the audit level. LOW is chosen as the safe default because
+ * it is the most conservative budget (single_shot, maxAttempts=1) —
+ * failing safe means failing toward fewer attempts, not more.
+ *
+ * @param tier - The governor tier whose synthesis budget to look up.
+ * @param options.sessionId - Optional session id; when provided, the
+ *   `synthesis_tier_normalized` audit row is written against it. When
+ *   absent, the clamp still happens but no audit row is emitted (caller
+ *   contexts without a session, e.g., tests or one-off classifications,
+ *   are not penalized for not having one to plumb).
+ */
+export function getSynthesisBudget(
+  tier: GovernorTier,
+  options?: { sessionId?: number | null },
+): SynthesisBudget {
+  const rawTier: unknown = tier;
+  const isKnownTier =
+    typeof rawTier === "string" &&
+    Object.prototype.hasOwnProperty.call(TIER_SYNTHESIS_BUDGETS, rawTier);
+
+  if (isKnownTier) {
+    return { ...TIER_SYNTHESIS_BUDGETS[rawTier as GovernorTier] };
+  }
+
+  const normalizedTier = SAFE_DEFAULT_SYNTHESIS_TIER;
+  const fallback = TIER_SYNTHESIS_BUDGETS[normalizedTier];
+
+  console.warn(
+    `[GOVERNOR] synthesis tier normalized: original=${
+      typeof rawTier === "string" ? `"${rawTier}"` : String(rawTier)
+    } (type=${typeof rawTier}) → ${normalizedTier} (clamp to safe default; ` +
+    `see Task #1075). maxAttempts=${fallback.maxAttempts}, policy=${fallback.policy}.`,
+  );
+
+  const sessionId = options?.sessionId;
+  if (typeof sessionId === "number" && Number.isFinite(sessionId)) {
+    // Emit a structured audit row analogous to `phase_retry_limit_normalized`.
+    // Best-effort — must never throw out of the lookup. `logSessionEvent`
+    // is already imported statically at the top of this module so no new
+    // module-graph edge is introduced.
+    logSessionEvent(sessionId, "synthesis_tier_normalized", {
+      originalTier:
+        typeof rawTier === "string" ? rawTier : (rawTier ?? null),
+      originalTierType: typeof rawTier,
+      normalizedTier,
+      normalizedMaxAttempts: fallback.maxAttempts,
+      normalizedPolicy: fallback.policy,
+      reason:
+        "tier not in TIER_SYNTHESIS_BUDGETS; clamped to safe default (Task #1075)",
+    }).catch(() => {
+      /* advisory only */
+    });
+  }
+
+  return { ...fallback };
 }
 
 export function createGovernorDecision(
