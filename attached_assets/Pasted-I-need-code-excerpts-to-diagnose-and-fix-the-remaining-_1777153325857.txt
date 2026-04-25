@@ -1,0 +1,64 @@
+I need code excerpts to diagnose and fix the remaining final-output corruption + /view publicationState exposure issue.
+
+Do not change code yet. Research only.
+
+Known evidence:
+Session 12600 completed as advisory and publicResponse rendered, but publicResponse.finalAnswer contained corrupted nonsense text:
+"external final limitally installated listed above inherently they militia pathways debug until weak river survival adapt expanded process usp."
+
+Also capture.json showed DB publication_state=advisory but /view publicationState=null, while proof.validationResult/publicOutcome/publicResponse showed advisory.
+
+Please paste the relevant code only, with file names and line numbers:
+
+1. Final public answer assembly
+- where publicResponse.finalAnswer is built
+- where protocolOutput is selected for publicResponse
+- where finalPublicAnswerSource="v2_envelope" is assigned
+- any code that chooses between standardOutput, protocolOutput, synthesizedOutput, artifactDocument, and terminalOutcome.finalAnswer
+
+2. V2 publicResponse builder/projector
+- server/lib/runtime/terminal-outcome/view-projector.ts
+- any buildPublicResponseForSession(...) function
+- any publicResponse schema/type
+- mapping from publicationState → validationResult/publicOutcome/publicResponse
+
+3. Output sanitization / corruption filtering
+- shared/sanitize-public-output.ts
+- any output sanitizer called before persistence
+- any artifact/document sanitizer
+- any BLOCK_* stripper
+- any validator that checks malformed text, debug fragments, nonsensical token runs, or corrupted tails
+
+4. Persistence path
+- persistTerminalOutcome(...)
+- persistTerminalTruthAtomic(...)
+- where finalAnswer/protocolOutput/standardOutput/synthesizedOutput are stored
+- any point where sanitized output can fall back to raw output
+
+5. Synthesis / protocol output generation
+- final-answer synthesizer function
+- protocolOutput assembler
+- output-bundle assembler
+- artifactDocument builder
+- any code that appends decision stability report, adversarial pressure simulation, commitment/action binding, or monitoring dashboard sections
+
+6. /view response shape
+- /api/public/session/:id/view handler section that assigns publicationState
+- serializeSessionViewForPublic(...)
+- sanitizeSessionForPublic(...)
+- any code that could remove publicationState before public response
+- why capture.json would show publicationState:null even when DB publication_state=advisory
+
+7. Evidence for session 12600
+- DB row summary
+- adaptiveIntelligence / terminalOutcome envelope
+- audit logs for synthesis/finalization/publicResponse build
+- exact source field that contained the corrupted sentence before /view returned it
+- whether the corruption existed in synthesizedOutput, protocolOutput, artifactDocument, or only publicResponse.finalAnswer
+
+Also answer these directly:
+A. Which field first contained the corrupted text?
+B. Which function copied that field into publicResponse.finalAnswer?
+C. Is there currently any final corruption scan after all sections are assembled?
+D. Why is /view publicationState null in capture.json?
+E. What is the smallest safe fix?
