@@ -28,6 +28,7 @@ import type {
   InternalAssessment,
 } from "@shared/canonical-types";
 import type { GovernorTier } from "../execution-governor";
+import { logSessionEvent } from "../audit-logger";
 
 export type RoutingMode = "light" | "structured" | "full";
 
@@ -54,12 +55,84 @@ const LIGHT_OPTIONAL_SKIPS: string[] = [
   "phase_23",  // quality deep
 ];
 
-export function mapComplexityToTier(complexity: PromptComplexity): GovernorTier {
+/**
+ * Documented safe-default tier used by `mapComplexityToTier` when the
+ * incoming `PromptComplexity` is not in the declared union
+ * ("simple" | "moderate" | "heavy"). MEDIUM is the historical fallback —
+ * it is the most balanced budget and matches the prior silent behaviour
+ * verbatim, so this constant is value-preserving relative to the
+ * pre-Task-#1079 default arm. Exported for tests and downstream
+ * audit-row consumers that want to assert the canonical clamp value.
+ */
+export const SAFE_DEFAULT_COMPLEXITY_TIER: GovernorTier = "MEDIUM";
+
+/**
+ * Maps a `PromptComplexity` ("simple" | "moderate" | "heavy") to the
+ * recommended `GovernorTier`. Mirrors the Task #1078 `mapLegacyTier` /
+ * `mapToLegacyTier` audit-trail pattern: known complexity values pass
+ * through unchanged; off-union values (only reachable via an `as` cast
+ * at the call site, since `PromptComplexity` is a literal union) clamp
+ * to `SAFE_DEFAULT_COMPLEXITY_TIER` (MEDIUM) and emit a
+ * `complexity_tier_normalized` audit row when a finite session id is
+ * provided. Best-effort: the audit emission never throws out of the
+ * lookup.
+ *
+ * Why this matters: prior to Task #1079 the `default: return "MEDIUM"`
+ * arm produced a real, working tier — so a caller passing a typo'd or
+ * stringly-typed complexity (e.g. via a future refactor of the
+ * classifier output) silently got MEDIUM with no warning, no audit
+ * row, and no telemetry. This is the last sibling silent-coercion in
+ * the governor / routing surface (cf. Tasks #1075 / #1076 / #1078).
+ *
+ * @param complexity - The prompt-complexity classification to map.
+ * @param options.sessionId - Optional session id; when provided, the
+ *   `complexity_tier_normalized` audit row is written against it on
+ *   the clamp path. When absent, the clamp still happens but no audit
+ *   row is emitted (caller contexts without a session aren't penalized).
+ */
+export function mapComplexityToTier(
+  complexity: PromptComplexity,
+  options?: { sessionId?: number | null },
+): GovernorTier {
   switch (complexity) {
     case "simple": return "LOW";
     case "moderate": return "MEDIUM";
     case "heavy": return "HIGH";
-    default: return "MEDIUM";
+    default: {
+      const rawComplexity: unknown = complexity;
+      const normalizedTier = SAFE_DEFAULT_COMPLEXITY_TIER;
+
+      console.warn(
+        `[ADAPTIVE-ROUTING] complexity tier normalized: original=${
+          typeof rawComplexity === "string"
+            ? `"${rawComplexity}"`
+            : String(rawComplexity)
+        } (type=${typeof rawComplexity}) → ${normalizedTier} (clamp to safe default; ` +
+          `see Task #1079).`,
+      );
+
+      const sessionId = options?.sessionId;
+      if (typeof sessionId === "number" && Number.isFinite(sessionId)) {
+        // Best-effort structured audit row analogous to
+        // `legacy_tier_normalized` (#1078), `execution_tier_normalized`
+        // (#1076), and `synthesis_tier_normalized` (#1075). Must never
+        // throw out of the lookup.
+        logSessionEvent(sessionId, "complexity_tier_normalized", {
+          originalComplexity:
+            typeof rawComplexity === "string"
+              ? rawComplexity
+              : (rawComplexity ?? null),
+          originalComplexityType: typeof rawComplexity,
+          normalizedTier,
+          reason:
+            "complexity not in {simple, moderate, heavy}; clamped to safe default (Task #1079)",
+        }).catch(() => {
+          /* advisory only */
+        });
+      }
+
+      return normalizedTier;
+    }
   }
 }
 
