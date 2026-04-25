@@ -6961,7 +6961,14 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
   const systemPrompt = SYNTHESIS_SYSTEM_PROMPT;
 
   const governorTier: GovernorTier = input.governorTier
-    ?? mapLegacyTier((input.routeProfile?.toLowerCase() as "express" | "standard" | "deep") || "standard");
+    ?? mapLegacyTier(
+      (input.routeProfile?.toLowerCase() as "express" | "standard" | "deep") || "standard",
+      // Task #1078 — plumb sessionId so `mapLegacyTier` can emit a
+      // `legacy_tier_normalized` audit row on the defense-in-depth
+      // clamp path when the cast above admits a non-union string
+      // (mirrors #1075 / #1076).
+      { sessionId: input.sessionId ?? null },
+    );
   // Task #1075 — plumb sessionId so `getSynthesisBudget` can emit a
   // `synthesis_tier_normalized` audit row (analogous to
   // `phase_retry_limit_normalized`) on the defense-in-depth clamp path

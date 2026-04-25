@@ -254,21 +254,142 @@ const CONTENT_TYPE_SKIP_MAP: Record<string, { requiresAny: RegExp[] }> = {
   phase_8: { requiresAny: [/\bplatform\b/i, /\bsocial\s+media\b/i, /\byoutube\b/i, /\btiktok\b/i, /\binstagram\b/i, /\btwitter\b/i, /\breddit\b/i, /\bpost\b/i, /\bpublish/i] },
 };
 
-export function mapLegacyTier(tier: "express" | "standard" | "deep"): GovernorTier {
+/**
+ * Task #1078 — safe defaults for the bidirectional legacy ↔ governor
+ * tier maps. Centralised so the regression test and the audit row
+ * payloads agree on the same canonical fallback value rather than
+ * inlining the literal in two places.
+ */
+export const SAFE_DEFAULT_LEGACY_GOVERNOR_TIER: GovernorTier = "MEDIUM";
+export const SAFE_DEFAULT_LEGACY_TIER: "express" | "standard" | "deep" =
+  "standard";
+
+/**
+ * Maps a legacy route-profile tier ("express" | "standard" | "deep") to
+ * a `GovernorTier`. Mirrors the Task #1076 `normalizeExecutionTier`
+ * pattern: known tiers pass through unchanged; unknown tiers (only
+ * reachable via an `as` cast at the call site, e.g.
+ * `final-answer-synthesizer.ts:6964`) clamp to
+ * `SAFE_DEFAULT_LEGACY_GOVERNOR_TIER` (MEDIUM) and emit a
+ * `legacy_tier_normalized` audit row when a finite session id is
+ * provided. Best-effort: the audit emission never throws out of the
+ * lookup.
+ *
+ * Why this matters: the old `default: return "MEDIUM"` arm produced a
+ * real, working tier — so callers passing a typo'd or stringly-typed
+ * value silently got MEDIUM with no warning, no audit row, and no
+ * telemetry. A future refactor of the call site could start emitting
+ * non-union strings and the silent coercion would mask the root cause.
+ *
+ * @param tier - The legacy tier label to map.
+ * @param options.sessionId - Optional session id; when provided, the
+ *   `legacy_tier_normalized` audit row is written against it on the
+ *   clamp path. When absent, the clamp still happens but no audit row
+ *   is emitted (caller contexts without a session aren't penalized).
+ */
+export function mapLegacyTier(
+  tier: "express" | "standard" | "deep",
+  options?: { sessionId?: number | null },
+): GovernorTier {
   switch (tier) {
-    case "express": return "LOW";
-    case "standard": return "MEDIUM";
-    case "deep": return "HIGH";
-    default: return "MEDIUM";
+    case "express":
+      return "LOW";
+    case "standard":
+      return "MEDIUM";
+    case "deep":
+      return "HIGH";
+    default: {
+      const rawTier: unknown = tier;
+      const normalizedTier = SAFE_DEFAULT_LEGACY_GOVERNOR_TIER;
+
+      console.warn(
+        `[GOVERNOR] legacy tier normalized: original=${
+          typeof rawTier === "string" ? `"${rawTier}"` : String(rawTier)
+        } (type=${typeof rawTier}) → ${normalizedTier} (clamp to safe default; ` +
+          `see Task #1078). direction=legacy_to_governor.`,
+      );
+
+      const sessionId = options?.sessionId;
+      if (typeof sessionId === "number" && Number.isFinite(sessionId)) {
+        // Emit a structured audit row analogous to
+        // `execution_tier_normalized` (#1076) and
+        // `synthesis_tier_normalized` (#1075). Best-effort — must
+        // never throw out of the lookup. `logSessionEvent` is already
+        // imported statically at the top of this module so no new
+        // module-graph edge is introduced.
+        logSessionEvent(sessionId, "legacy_tier_normalized", {
+          originalTier:
+            typeof rawTier === "string" ? rawTier : (rawTier ?? null),
+          originalTierType: typeof rawTier,
+          direction: "legacy_to_governor",
+          normalizedTier,
+          reason:
+            "legacy tier not in {express, standard, deep}; clamped to safe default (Task #1078)",
+        }).catch(() => {
+          /* advisory only */
+        });
+      }
+
+      return normalizedTier;
+    }
   }
 }
 
-export function mapToLegacyTier(tier: GovernorTier): "express" | "standard" | "deep" {
+/**
+ * Maps a `GovernorTier` back to a legacy route-profile tier
+ * ("express" | "standard" | "deep"). Mirrors `mapLegacyTier` and the
+ * Task #1076 `normalizeExecutionTier` pattern: known tiers pass
+ * through unchanged; unknown tiers (only reachable via an `as` cast
+ * at the call site) clamp to `SAFE_DEFAULT_LEGACY_TIER` ("standard")
+ * and emit a `legacy_tier_normalized` audit row when a finite session
+ * id is provided. Best-effort: the audit emission never throws out of
+ * the lookup.
+ *
+ * @param tier - The governor tier to convert back to a legacy label.
+ * @param options.sessionId - Optional session id; when provided, the
+ *   `legacy_tier_normalized` audit row is written against it on the
+ *   clamp path. When absent, the clamp still happens but no audit row
+ *   is emitted.
+ */
+export function mapToLegacyTier(
+  tier: GovernorTier,
+  options?: { sessionId?: number | null },
+): "express" | "standard" | "deep" {
   switch (tier) {
-    case "LOW": return "express";
-    case "MEDIUM": return "standard";
-    case "HIGH": return "deep";
-    default: return "standard";
+    case "LOW":
+      return "express";
+    case "MEDIUM":
+      return "standard";
+    case "HIGH":
+      return "deep";
+    default: {
+      const rawTier: unknown = tier;
+      const normalizedLegacyTier = SAFE_DEFAULT_LEGACY_TIER;
+
+      console.warn(
+        `[GOVERNOR] legacy tier normalized: original=${
+          typeof rawTier === "string" ? `"${rawTier}"` : String(rawTier)
+        } (type=${typeof rawTier}) → "${normalizedLegacyTier}" (clamp to safe default; ` +
+          `see Task #1078). direction=governor_to_legacy.`,
+      );
+
+      const sessionId = options?.sessionId;
+      if (typeof sessionId === "number" && Number.isFinite(sessionId)) {
+        logSessionEvent(sessionId, "legacy_tier_normalized", {
+          originalTier:
+            typeof rawTier === "string" ? rawTier : (rawTier ?? null),
+          originalTierType: typeof rawTier,
+          direction: "governor_to_legacy",
+          normalizedTier: normalizedLegacyTier,
+          reason:
+            "governor tier not in {LOW, MEDIUM, HIGH}; clamped to safe default (Task #1078)",
+        }).catch(() => {
+          /* advisory only */
+        });
+      }
+
+      return normalizedLegacyTier;
+    }
   }
 }
 
