@@ -1,0 +1,83 @@
+Create a narrow fix task:
+
+Final public answer corruption guard + /view publicationState exposure hardening.
+
+Evidence:
+Session 12600 was advisory and structurally coherent, but publicResponse.finalAnswer contained corrupted nonsense:
+"external final limitally installated listed above inherently they militia pathways debug until weak river survival adapt expanded process usp."
+
+Research found:
+- Corruption first enters in session.synthesizedOutput.
+- persist-terminal-outcome.ts copies outcome.finalAnswer into mirror.publicResponse.finalAnswer after sanitizePublicOutput.
+- view-projector.ts builds publicResponse.finalAnswer from envelope.finalAnswer ?? synthesizedOutput.
+- sanitizePublicOutput only strips BLOCK_* markers and whitespace.
+- No final semantic corruption scan exists.
+- /view publicationState=null means the V2 projector override did not run, because the projector itself emits "unknown" at worst.
+
+Scope:
+
+1. Add final public-answer corruption detector.
+Create a small utility, for example:
+shared/detect-public-output-corruption.ts
+
+It should detect:
+- nonsensical token runs
+- malformed debug-like sentence tails
+- impossible word salad sequences
+- repeated low-signal fragments
+- abrupt corrupted endings
+- raw internal/debug fragments
+
+Use conservative heuristics to avoid false positives.
+
+2. Apply the detector at final public boundary.
+Run it after full answer assembly and before publicResponse.finalAnswer is persisted or projected.
+
+Relevant sites:
+- persist-terminal-outcome.ts before mirror.publicResponse.finalAnswer is written
+- view-projector.ts before publicResponse.finalAnswer is returned
+- any artifact/public export path if it uses the same finalAnswer
+
+3. Behavior if corruption is detected:
+- Do not allow raw corrupted text into publicResponse.finalAnswer.
+- If only a small corrupted tail is detected, trim the corrupted tail and keep the safe prefix.
+- If corruption is severe or safe prefix is too short, replace with a structured advisory message:
+  "The analysis completed, but the final answer contained corrupted text and could not be safely displayed. Please rerun or request a shorter answer."
+- Downgrade certified to advisory if the original state was certified.
+- Keep advisory as advisory.
+- Withheld/failed remain withheld/failed.
+- Add advisory cause: PUBLIC_OUTPUT_CORRUPTION_SANITIZED or equivalent.
+- Emit audit log with sessionId, detector reason, original length, sanitized length, and whether tail-trim or replacement occurred.
+- Never expose the corrupted text publicly in logs or UI.
+
+4. Add tests.
+Tests must include:
+- exact session 12600 corrupted tail fixture
+- corrupted tail is removed from publicResponse.finalAnswer
+- safe prefix remains when sufficient
+- severe corruption becomes structured advisory message
+- certified corrupted output is downgraded to advisory
+- advisory corrupted output remains advisory but sanitized
+- no false positive on normal advisory/certified answer
+- no BLOCK_* markers still leak
+- corruption detector runs at both persist and projection boundary
+
+5. Harden /view publicationState exposure.
+When TERMINAL_OUTCOME_V2 is ON:
+- /view must always assign responsePayload.publicationState from projectTerminalOutcomeForView.
+- If projector cannot run because there is no V2 envelope or valid column, return explicit publicationState="unknown" rather than null.
+- Add regression test proving /view never returns publicationState=null under V2.
+- Add test for legacy/no-envelope path: returns "unknown", not null.
+- Add test that valid advisory DB row returns publicationState="advisory".
+
+Do not touch:
+- TerminalOutcome source-of-truth model
+- phase-controller routing
+- V2 writer architecture
+- publicResponse schema shape
+- client rendering unless needed to display the new advisory cause
+
+Done:
+- Session 12600-style corrupted text cannot reach publicResponse.finalAnswer.
+- /view publicationState is never null under V2.
+- Typecheck and relevant tests pass.
