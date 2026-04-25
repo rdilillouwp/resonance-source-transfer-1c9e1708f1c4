@@ -147,6 +147,17 @@ export const TIER_SYNTHESIS_BUDGETS: Record<GovernorTier, SynthesisBudget> = {
 // attempt) — failing safe means failing toward fewer attempts, not more.
 export const SAFE_DEFAULT_SYNTHESIS_TIER: GovernorTier = "LOW";
 
+// Task #1076 — defense-in-depth fallback used by `getExecutionBudget`
+// and `checkBudgetExceeded` when the lookup key is not a known tier.
+// LOW is chosen for the same reason as `SAFE_DEFAULT_SYNTHESIS_TIER`:
+// it is the most conservative execution budget (8 calls / 120 s), so
+// failing safe means failing toward fewer model calls and a tighter
+// time ceiling, never more.
+//
+// See `docs/audit/governor-tier-keyed-lookups-1076.md` for the full
+// audit of every `Record<GovernorTier, T>` lookup in the runtime.
+export const SAFE_DEFAULT_EXECUTION_TIER: GovernorTier = "LOW";
+
 export type DecisionType = "deterministic" | "conditional" | "underdetermined";
 
 export interface ClassificationResult {
@@ -1017,9 +1028,97 @@ export function classifyDecisionType(output: string): DecisionType {
   return "conditional";
 }
 
-export function getExecutionBudget(tier: GovernorTier, routeProfile?: string): ExecutionBudget {
+/**
+ * Task #1076 — defense-in-depth normalizer shared by `getExecutionBudget`
+ * and `checkBudgetExceeded`. Mirrors the `getSynthesisBudget` (Task
+ * #1075) clamp-and-emit pattern.
+ *
+ * If `tier` is a known `GovernorTier` (key present in `TIER_BUDGETS`),
+ * returns it unchanged with `normalized: false`. Otherwise clamps to
+ * `SAFE_DEFAULT_EXECUTION_TIER` (LOW), logs a warning, and emits an
+ * `execution_tier_normalized` audit row when a finite session id is
+ * provided. Best-effort: the audit emission never throws out of the
+ * lookup.
+ *
+ * See `docs/audit/governor-tier-keyed-lookups-1076.md` §3.2 for why
+ * this matters: `{ ...TIER_BUDGETS[unknown] }` evaluates to `{}`, not
+ * a thrown error, so a non-union `tier` would silently produce a
+ * budget object whose `maxCalls` / `maxTimeMs` are `undefined` —
+ * causing every downstream `count > budget.maxCalls` guard to evaluate
+ * to `false` (the same shape as the #1072 silent-skip bug).
+ */
+function normalizeExecutionTier(
+  tier: GovernorTier,
+  options?: { sessionId?: number | null },
+): { tier: GovernorTier; normalized: boolean } {
+  const rawTier: unknown = tier;
+  const isKnownTier =
+    typeof rawTier === "string" &&
+    Object.prototype.hasOwnProperty.call(TIER_BUDGETS, rawTier);
+
+  if (isKnownTier) {
+    return { tier: rawTier as GovernorTier, normalized: false };
+  }
+
+  const normalizedTier = SAFE_DEFAULT_EXECUTION_TIER;
+  const fallback = TIER_BUDGETS[normalizedTier];
+
+  console.warn(
+    `[GOVERNOR] execution tier normalized: original=${
+      typeof rawTier === "string" ? `"${rawTier}"` : String(rawTier)
+    } (type=${typeof rawTier}) → ${normalizedTier} (clamp to safe default; ` +
+    `see Task #1076). maxCalls=${fallback.maxCalls}, maxTimeMs=${fallback.maxTimeMs}.`,
+  );
+
+  const sessionId = options?.sessionId;
+  if (typeof sessionId === "number" && Number.isFinite(sessionId)) {
+    // Emit a structured audit row analogous to `synthesis_tier_normalized`
+    // (#1075) and `phase_retry_limit_normalized` (#1072). Best-effort —
+    // must never throw out of the lookup. `logSessionEvent` is already
+    // imported statically at the top of this module so no new
+    // module-graph edge is introduced.
+    logSessionEvent(sessionId, "execution_tier_normalized", {
+      originalTier:
+        typeof rawTier === "string" ? rawTier : (rawTier ?? null),
+      originalTierType: typeof rawTier,
+      normalizedTier,
+      normalizedMaxCalls: fallback.maxCalls,
+      normalizedMaxTimeMs: fallback.maxTimeMs,
+      reason:
+        "tier not in TIER_BUDGETS; clamped to safe default (Task #1076)",
+    }).catch(() => {
+      /* advisory only */
+    });
+  }
+
+  return { tier: normalizedTier, normalized: true };
+}
+
+/**
+ * Returns the execution budget for `tier`. The `routeProfile === "express"`
+ * shortcut bypasses the tier lookup entirely (uses
+ * `EXPRESS_BUDGET_OVERRIDE`); otherwise the tier is run through
+ * `normalizeExecutionTier` (Task #1076) so an unknown tier value can no
+ * longer silently spread `undefined` into a typed-as-`ExecutionBudget`
+ * empty object.
+ *
+ * @param tier - The governor tier whose execution budget to look up.
+ * @param routeProfile - When `"express"`, returns `EXPRESS_BUDGET_OVERRIDE`
+ *   regardless of `tier`.
+ * @param options.sessionId - Optional session id; when provided, the
+ *   `execution_tier_normalized` audit row is written against it on the
+ *   clamp path. When absent, the clamp still happens but no audit row
+ *   is emitted (caller contexts without a session, e.g., tests or one-off
+ *   classifications, are not penalized for not having one to plumb).
+ */
+export function getExecutionBudget(
+  tier: GovernorTier,
+  routeProfile?: string,
+  options?: { sessionId?: number | null },
+): ExecutionBudget {
   if (routeProfile === "express") return { ...EXPRESS_BUDGET_OVERRIDE };
-  return { ...TIER_BUDGETS[tier] };
+  const { tier: normalizedTier } = normalizeExecutionTier(tier, options);
+  return { ...TIER_BUDGETS[normalizedTier] };
 }
 
 /**
@@ -1119,16 +1218,53 @@ export function createGovernorDecision(
   };
 }
 
+/**
+ * Returns whether the current `callCount` / `elapsedMs` has exceeded
+ * the execution budget for `tier`. The `routeProfile === "express"`
+ * shortcut bypasses the tier lookup entirely (uses
+ * `EXPRESS_BUDGET_OVERRIDE`); otherwise the tier is run through
+ * `normalizeExecutionTier` (Task #1076) so an unknown tier value can no
+ * longer reach the inline `TIER_BUDGETS[tier]` index expression and
+ * trigger a `TypeError` (or — once the spread variant in
+ * `getExecutionBudget` is hardened — silently degrade through an
+ * empty-object budget). The reason strings carry the *normalized* tier
+ * label so downstream audit / log consumers see the value actually used
+ * to compute the budget.
+ *
+ * @param tier - The governor tier whose execution budget to compare against.
+ * @param callCount - Number of model calls made so far in this session.
+ * @param elapsedMs - Wall-clock milliseconds elapsed in this session.
+ * @param routeProfile - When `"express"`, uses `EXPRESS_BUDGET_OVERRIDE`
+ *   regardless of `tier`.
+ * @param progress - Optional `{ completedPhases, totalPhases }` for ETA-based
+ *   time-ceiling extension once at least 3 phases have completed.
+ * @param options.sessionId - Optional session id; when provided, the
+ *   `execution_tier_normalized` audit row is written against it on the
+ *   clamp path. When absent, the clamp still happens but no audit row
+ *   is emitted.
+ */
 export function checkBudgetExceeded(
   tier: GovernorTier,
   callCount: number,
   elapsedMs: number,
   routeProfile?: string,
   progress?: { completedPhases: number; totalPhases: number },
+  options?: { sessionId?: number | null },
 ): { exceeded: boolean; reason: string | null } {
-  const budget = (routeProfile === "express") ? EXPRESS_BUDGET_OVERRIDE : TIER_BUDGETS[tier];
+  let resolvedTier: GovernorTier;
+  let budget: ExecutionBudget;
+  if (routeProfile === "express") {
+    // `EXPRESS_BUDGET_OVERRIDE` is independent of `tier`; resolvedTier
+    // is preserved only for the user-facing reason string.
+    resolvedTier = tier;
+    budget = EXPRESS_BUDGET_OVERRIDE;
+  } else {
+    const norm = normalizeExecutionTier(tier, options);
+    resolvedTier = norm.tier;
+    budget = TIER_BUDGETS[resolvedTier];
+  }
   if (callCount > budget.maxCalls) {
-    return { exceeded: true, reason: `Call budget exceeded: ${callCount}/${budget.maxCalls} calls for ${tier} tier` };
+    return { exceeded: true, reason: `Call budget exceeded: ${callCount}/${budget.maxCalls} calls for ${resolvedTier} tier` };
   }
   let timeCeilingMs = budget.maxTimeMs;
   if (progress && progress.completedPhases >= 3 && routeProfile !== "express") {
@@ -1139,7 +1275,7 @@ export function checkBudgetExceeded(
   }
   if (elapsedMs > timeCeilingMs) {
     const label = progress && progress.completedPhases >= 3 && routeProfile !== "express" ? "ETA-based" : "fixed";
-    return { exceeded: true, reason: `Time budget exceeded: ${elapsedMs}ms/${timeCeilingMs}ms for ${tier} tier (${label})` };
+    return { exceeded: true, reason: `Time budget exceeded: ${elapsedMs}ms/${timeCeilingMs}ms for ${resolvedTier} tier (${label})` };
   }
   return { exceeded: false, reason: null };
 }
