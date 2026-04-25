@@ -5,7 +5,7 @@
     "duplicatesPerPhase": 3,
     "simulatedLatencyMs": 25
   },
-  "captured_at_iso": "2026-04-25T19:18:32.700Z",
+  "captured_at_iso": "2026-04-25T20:26:14.061Z",
   "coalesced": {
     "outputs": [
       "MOCK[phase_0]",
@@ -233,5 +233,5 @@
   "upstream_call_savings_ratio": 24,
   "outputs_equal": true,
   "contract_passed": true,
-  "git_sha": "f9e9bd3a0b33b116aca8221ea0770ddd72461c34"
+  "git_sha": "5cf81bddff8458f9fa20dd69a3975d3068e69ef3"
 }
