@@ -1,5 +1,6 @@
 import { randomBytes } from "crypto";
 import { storage } from "../../storage";
+import { normalizeLoopBound } from "../util/normalize-loop-bound";
 import {
   buildFixLedger,
   classifyPromptResult,
@@ -61,8 +62,18 @@ function withCsrfHeaders(token: string, sessionToken: string | null, extra: Reco
 }
 
 async function fetchWithRetry(url: string, options: RequestInit, retries = 3, baseDelay = 1500): Promise<Response> {
+  // Task #1073 — guard against invalid `retries`. With NaN / undefined / 0 /
+  // negative, the loop body never runs and we throw immediately without ever
+  // issuing the request. We require at least one attempt.
+  const bound = normalizeLoopBound(retries, { safeMin: 1 });
+  if (bound.wasNormalized) {
+    console.warn(
+      `[CAMPAIGN-RUNNER-NORMALIZED] fetchWithRetry: invalid retries (type=${bound.originalType} value=${bound.originalSerialized}); using safe minimum ${bound.normalized}`,
+    );
+  }
+  const effectiveRetries = bound.normalized;
   let lastErr: unknown = null;
-  for (let i = 0; i < retries; i++) {
+  for (let i = 0; i < effectiveRetries; i++) {
     try {
       const res = await fetch(url, options);
       if (res.status === 429) {
@@ -154,13 +165,35 @@ async function pollUntilTerminal(
   hardBudgetMs: number,
   progressBudgetMs: number,
 ): Promise<PollResult> {
+  // Task #1073 — defense-in-depth normalization. Callers in this module
+  // derive both budgets from `?? 12 * 60 * 1000` style defaults at line 592,
+  // but a future caller passing NaN / undefined / 0 would otherwise cause
+  // the poll loop to never execute (instant "timed out without any status
+  // response"). Both budgets get a 1-minute floor so we always poll a few
+  // times before timing out.
+  const SAFE_MIN_BUDGET_MS = 60_000;
+  const hardBound = normalizeLoopBound(hardBudgetMs, { safeMin: SAFE_MIN_BUDGET_MS });
+  if (hardBound.wasNormalized) {
+    console.warn(
+      `[CAMPAIGN-RUNNER-NORMALIZED] pollUntilTerminal(session=${sessionId}): invalid hardBudgetMs (type=${hardBound.originalType} value=${hardBound.originalSerialized}); using safe minimum ${hardBound.normalized}ms`,
+    );
+  }
+  const progressBound = normalizeLoopBound(progressBudgetMs, { safeMin: SAFE_MIN_BUDGET_MS });
+  if (progressBound.wasNormalized) {
+    console.warn(
+      `[CAMPAIGN-RUNNER-NORMALIZED] pollUntilTerminal(session=${sessionId}): invalid progressBudgetMs (type=${progressBound.originalType} value=${progressBound.originalSerialized}); using safe minimum ${progressBound.normalized}ms`,
+    );
+  }
+  const effectiveHardBudgetMs = hardBound.normalized;
+  const effectiveProgressBudgetMs = progressBound.normalized;
+
   const start = Date.now();
   let interval = 4000;
   let last: PollResult | null = null;
   let lastSignature = "";
   let lastProgressAt = Date.now();
 
-  while (Date.now() - start < hardBudgetMs) {
+  while (Date.now() - start < effectiveHardBudgetMs) {
     await sleep(interval);
     interval = Math.min(interval * 1.25, 15000);
     try {
@@ -193,8 +226,8 @@ async function pollUntilTerminal(
       };
       if (TERMINAL_STATES.has(status)) return last;
       // Stalled-progress guard.
-      if (Date.now() - lastProgressAt > progressBudgetMs) {
-        throw new Error(`Session ${sessionId} timed out (no progress for ${Math.round(progressBudgetMs / 1000)}s; last status=${status})`);
+      if (Date.now() - lastProgressAt > effectiveProgressBudgetMs) {
+        throw new Error(`Session ${sessionId} timed out (no progress for ${Math.round(effectiveProgressBudgetMs / 1000)}s; last status=${status})`);
       }
     } catch (err) {
       if (err instanceof Error && /timed out/.test(err.message)) throw err;
@@ -205,7 +238,7 @@ async function pollUntilTerminal(
     last.terminalTs = null;
     return last;
   }
-  throw new Error(`Session ${sessionId} timed out after ${Math.round(hardBudgetMs / 1000)}s without any status response`);
+  throw new Error(`Session ${sessionId} timed out after ${Math.round(effectiveHardBudgetMs / 1000)}s without any status response`);
 }
 
 async function fetchView(sessionId: number, token: string, baseUrl: string): Promise<{ status: number; body: Record<string, unknown> }> {

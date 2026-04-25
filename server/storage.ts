@@ -1,4 +1,5 @@
 import { db, retryQuery } from "./db";
+import { normalizeLoopBound } from "./lib/util/normalize-loop-bound";
 import { stripInternalCritique, containsInternalArtifacts } from "./lib/output-sanitizer";
 import { cleanOutputTail } from "./lib/runtime/output-tail-cleanup";
 import { isRuntimeAttributionEnabled as __isAttribOn } from "./lib/runtime/feature-flags";
@@ -1559,7 +1560,18 @@ export class DatabaseStorage implements IStorage {
   }
 
   async markSessionFailedWithRetry(sessionId: number, phaseIndex: number, errorMessage?: string, maxRetries: number = 3): Promise<boolean> {
-    for (let attempt = 0; attempt < maxRetries; attempt++) {
+    // Task #1073 — guard against undefined / NaN / negative bounds. Without
+    // this, an invalid `maxRetries` causes the loop to skip entirely and
+    // we silently return `false` from line 1590 with no recovery attempt
+    // and no audit trail. We require at least one attempt.
+    const bound = normalizeLoopBound(maxRetries, { safeMin: 1 });
+    if (bound.wasNormalized) {
+      console.warn(
+        `[markSessionFailedWithRetry-NORMALIZED] Session ${sessionId}: invalid maxRetries (type=${bound.originalType} value=${bound.originalSerialized}); using safe minimum ${bound.normalized}`,
+      );
+    }
+    const effectiveMaxRetries = bound.normalized;
+    for (let attempt = 0; attempt < effectiveMaxRetries; attempt++) {
       try {
         await db.update(phaseExecutions)
           .set({ status: "failed", updatedAt: sql`CURRENT_TIMESTAMP` })
@@ -1581,13 +1593,13 @@ export class DatabaseStorage implements IStorage {
 
         return true;
       } catch (err) {
-        console.error(`[markSessionFailedWithRetry] Session ${sessionId} attempt ${attempt + 1}/${maxRetries} failed:`, err);
-        if (attempt < maxRetries - 1) {
+        console.error(`[markSessionFailedWithRetry] Session ${sessionId} attempt ${attempt + 1}/${effectiveMaxRetries} failed:`, err);
+        if (attempt < effectiveMaxRetries - 1) {
           await new Promise(resolve => setTimeout(resolve, 500 * Math.pow(2, attempt)));
         }
       }
     }
-    console.error(`[CRITICAL] Failed to mark session ${sessionId} as failed after ${maxRetries} attempts`);
+    console.error(`[CRITICAL] Failed to mark session ${sessionId} as failed after ${effectiveMaxRetries} attempts`);
     return false;
   }
 

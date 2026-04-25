@@ -1,0 +1,81 @@
+Create and run a narrow reliability task:
+
+AUDIT RETRY / LOOP GUARDS FOR UNDEFINED-BOUNDS PITFALLS
+
+Context:
+We just fixed an express-route failure where executeWithRetry never entered its loop because phase.retryLimit was undefined or negative. The loop condition failed before the first attempt, producing phase_failed with promptTokens=0, completionTokens=0, model="", and no provider call.
+
+Goal:
+Find and fix every similar retry/loop guard where an undefined, NaN, null, or negative bound can cause zero attempts, silent skip, infinite loop, or misleading failure output.
+
+Scope:
+Search the codebase for loops using:
+- retryLimit
+- maxRetries
+- retryCount
+- attempts
+- maxAttempts
+- continuationLimit
+- maxContinuations
+- phaseCount
+- phaseLimit
+- threshold
+- timeout
+- cap
+- budget
+
+Audit patterns like:
+- for (...; i <= value; i++)
+- for (...; i < value; i++)
+- while (condition based on possibly undefined bound)
+- retry loops that assume numeric config exists
+- recovery loops that can silently skip
+- continuation loops that can silently skip
+- watchdog loops that can overrun or never fire
+
+For every risky loop:
+1. Identify file and line.
+2. Identify the bound variable.
+3. Identify what happens if it is undefined, null, NaN, or negative.
+4. Decide whether it should:
+   - default safely
+   - throw loudly
+   - emit diagnostic audit and stop
+   - clamp to min/max
+5. Add tests for the decision.
+
+Required fixes:
+- Any execution loop that should make at least one attempt must normalize invalid attempt bounds to a safe minimum of 0 retries / 1 attempt.
+- Any loop that intentionally allows zero attempts must log why.
+- No phase may fail with empty output, model="", 0 tokens, and no diagnostic reason.
+- Any “should never reach here” fallback must emit a distinct diagnostic event with the controlling bounds and inputs.
+- Provider/model failures must preserve diagnostic metadata internally without leaking raw provider errors publicly.
+
+Required tests:
+- undefined retryLimit still attempts once
+- negative retryLimit still attempts once
+- NaN retryLimit still attempts once
+- undefined continuation cap does not silently skip required continuation handling
+- invalid recovery attempt cap cannot create infinite loop
+- “should never reach here” fallback emits diagnostic audit
+- provider call error persists internal metadata
+- no raw provider error leaks to public output
+
+Do not touch:
+- TerminalOutcome V2 writer
+- publicationState source of truth
+- /view projector
+- publicResponse schema
+- client rendering
+- phase-controller terminal truth
+- V2 guards
+
+Final report must include:
+- all risky loops found
+- which were fixed
+- which were judged safe and why
+- tests added
+- commands run
+- remaining follow-ups, if any
+
+Do not mark complete unless typecheck and relevant tests pass.

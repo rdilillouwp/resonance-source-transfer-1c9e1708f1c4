@@ -1,4 +1,5 @@
 import { callModel } from "../runtime/providers/index";
+import { normalizeLoopBound } from "../util/normalize-loop-bound";
 import { PERSONAS, EVALUATION_DIMENSIONS, PRICING_TIER_DESCRIPTION, type Persona } from "./persona-config";
 
 export type EvaluationPhase = "idle" | "running" | "scoring" | "synthesizing" | "complete" | "error";
@@ -51,13 +52,23 @@ async function fetchWithRetry(
   maxRetries = 5,
   baseDelayMs = 2000
 ): Promise<Response> {
+  // Task #1073 — guard against invalid maxRetries (undefined / NaN / negative)
+  // slipping past the loop guard and throwing "Max retries exceeded" without
+  // ever issuing the request.
+  const bound = normalizeLoopBound(maxRetries, { safeMin: 1 });
+  if (bound.wasNormalized) {
+    console.warn(
+      `[EVAL-RUNNER-NORMALIZED] fetchWithRetry: invalid maxRetries (type=${bound.originalType} value=${bound.originalSerialized}); using safe minimum ${bound.normalized}`,
+    );
+  }
+  const effectiveMaxRetries = bound.normalized;
   let lastError: Error | null = null;
-  for (let attempt = 0; attempt < maxRetries; attempt++) {
+  for (let attempt = 0; attempt < effectiveMaxRetries; attempt++) {
     try {
       const res = await fetch(url, options);
       if (res.status === 429) {
         const delay = baseDelayMs * Math.pow(2, attempt) + Math.random() * 1000;
-        console.log(`[EVAL-RUNNER] Rate limited (429). Retrying in ${Math.round(delay)}ms (attempt ${attempt + 1}/${maxRetries})`);
+        console.log(`[EVAL-RUNNER] Rate limited (429). Retrying in ${Math.round(delay)}ms (attempt ${attempt + 1}/${effectiveMaxRetries})`);
         await sleep(delay);
         continue;
       }
@@ -65,7 +76,7 @@ async function fetchWithRetry(
     } catch (err: unknown) {
       lastError = err instanceof Error ? err : new Error(String(err));
       const delay = baseDelayMs * Math.pow(2, attempt) + Math.random() * 500;
-      console.log(`[EVAL-RUNNER] Fetch error: ${lastError.message}. Retrying in ${Math.round(delay)}ms (attempt ${attempt + 1}/${maxRetries})`);
+      console.log(`[EVAL-RUNNER] Fetch error: ${lastError.message}. Retrying in ${Math.round(delay)}ms (attempt ${attempt + 1}/${effectiveMaxRetries})`);
       await sleep(delay);
     }
   }
@@ -190,11 +201,25 @@ async function waitForSessionCompletion(
   baseUrl: string,
   timeoutMs = 300000
 ): Promise<{ status: string }> {
+  // Task #1073 — guard against invalid timeoutMs. With NaN / undefined the
+  // comparison `Date.now() - startTime < NaN` is always false, the loop never
+  // executes, and the function throws "timed out after 0s" immediately
+  // without ever polling. Normalize to a 1-minute safe minimum so we still
+  // poll at least a few times rather than degenerate to instant timeout.
+  const SAFE_MIN_TIMEOUT_MS = 60_000;
+  const bound = normalizeLoopBound(timeoutMs, { safeMin: SAFE_MIN_TIMEOUT_MS });
+  if (bound.wasNormalized) {
+    console.warn(
+      `[EVAL-RUNNER-NORMALIZED] waitForSessionCompletion(session=${sessionId}): invalid timeoutMs (type=${bound.originalType} value=${bound.originalSerialized}); using safe minimum ${bound.normalized}ms`,
+    );
+  }
+  const effectiveTimeoutMs = bound.normalized;
+
   const startTime = Date.now();
   let pollInterval = 4000;
   const maxPollInterval = 20000;
 
-  while (Date.now() - startTime < timeoutMs) {
+  while (Date.now() - startTime < effectiveTimeoutMs) {
     await sleep(pollInterval);
     pollInterval = Math.min(pollInterval * 1.3, maxPollInterval);
 
@@ -232,7 +257,7 @@ async function waitForSessionCompletion(
     }
   }
 
-  throw new Error(`Session ${sessionId} timed out after ${Math.round(timeoutMs / 1000)}s`);
+  throw new Error(`Session ${sessionId} timed out after ${Math.round(effectiveTimeoutMs / 1000)}s`);
 }
 
 /**

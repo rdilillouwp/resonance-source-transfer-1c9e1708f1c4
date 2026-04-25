@@ -1,6 +1,7 @@
 import { drizzle } from "drizzle-orm/node-postgres";
 import pg from "pg";
 import * as schema from "@shared/schema";
+import { normalizeLoopBound } from "./lib/util/normalize-loop-bound";
 
 const { Pool } = pg;
 
@@ -70,18 +71,29 @@ export async function retryQuery<T>(
   maxRetries: number = 3,
   label: string = "query"
 ): Promise<T> {
-  for (let attempt = 0; attempt < maxRetries; attempt++) {
+  // Task #1073 — guard against undefined / NaN / negative bounds slipping
+  // past the loop guard. Without this, `for (i=0; i < 0; i++)` exits before
+  // the first attempt and the function throws "exhausted all 0 retries"
+  // having never invoked `fn`. We require at least one attempt.
+  const bound = normalizeLoopBound(maxRetries, { safeMin: 1 });
+  if (bound.wasNormalized) {
+    console.warn(
+      `[DB-RETRY-NORMALIZED] ${label}: invalid maxRetries (type=${bound.originalType} value=${bound.originalSerialized}); using safe minimum ${bound.normalized}`,
+    );
+  }
+  const effectiveMaxRetries = bound.normalized;
+  for (let attempt = 0; attempt < effectiveMaxRetries; attempt++) {
     try {
       return await fn();
     } catch (err) {
-      if (isTransientError(err) && attempt < maxRetries - 1) {
+      if (isTransientError(err) && attempt < effectiveMaxRetries - 1) {
         const isPoolError = isPoolExhaustionError(err);
         const delay = isPoolError
           ? Math.min(1000 * Math.pow(2, attempt), 10000)
           : Math.min(500 * Math.pow(2, attempt), 4000);
         const errType = isPoolError ? "pool exhaustion" : "transient error";
         console.warn(
-          `[DB-RETRY] ${label} attempt ${attempt + 1}/${maxRetries} failed with ${errType}, retrying in ${delay}ms:`,
+          `[DB-RETRY] ${label} attempt ${attempt + 1}/${effectiveMaxRetries} failed with ${errType}, retrying in ${delay}ms:`,
           err instanceof Error ? err.message : String(err)
         );
         await new Promise((resolve) => setTimeout(resolve, delay));
@@ -90,7 +102,7 @@ export async function retryQuery<T>(
       }
     }
   }
-  throw new Error(`[DB-RETRY] ${label} exhausted all ${maxRetries} retries`);
+  throw new Error(`[DB-RETRY] ${label} exhausted all ${effectiveMaxRetries} retries`);
 }
 
 let healthCheckInterval: ReturnType<typeof setInterval> | null = null;
