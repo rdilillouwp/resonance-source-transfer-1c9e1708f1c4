@@ -928,8 +928,131 @@ export async function finalizeSession(
       // collapsing to canned hardlock. This implements the user-visible
       // contract: well-formed decision prompts that exhaust recovery should
       // route to advisory, not failed.
-      const capUsableSynth = (preFinalizeSession?.synthesizedOutput ?? "").length >= 50
-        || (preFinalizeSession?.standardOutput ?? "").length >= 50;
+      // Task #1062 (review follow-up) — usability check is more than just
+      // length. Before forcing advisory routing on cap exhaustion we must
+      // also confirm the prompt+output are NOT safety-blocked,
+      // structurally-incoherent, subject-missing-beyond-recovery, or
+      // refusal-shaped. Otherwise the cap-exhausted branch could quietly
+      // route a true failure (e.g. malformed input, safety refusal) as
+      // advisory, which is exactly the silent-degradation mode this task
+      // is meant to PREVENT. Mirrors the strict-bypass signals the
+      // recovery branch consumes above (L749-768) and the publication-
+      // state engine's strict-bypass codes.
+      //
+      // NOTE: we deliberately do NOT require decision-shape detection
+      // here. The recovery branch above already detects decision shape
+      // and (for substantive synth) succeeds → success branch fires →
+      // we never reach this check. Cap-exhausted is the safety net for
+      // the residual cases where recovery itself returned non-advisory
+      // (no shape detected, recovery threw, validator rejected) but we
+      // still have usable substantive output that would otherwise loop
+      // forever. Adding a shape gate here would make this branch
+      // unreachable in practice and re-introduce the loop.
+      const capSynthRaw = preFinalizeSession?.synthesizedOutput ?? "";
+      const capStandardRaw = preFinalizeSession?.standardOutput ?? "";
+      const capSynthLen = capSynthRaw.length;
+      const capStandardLen = capStandardRaw.length;
+      const capUsableLength = capSynthLen >= 50 || capStandardLen >= 50;
+      // Reason-detail signals (rarely populated in this branch — phase-gate
+      // reasonDetail is "Completed phases: X of Y" — kept defensively for
+      // future enhancements that emit explicit safety/structural detail).
+      const capGateDetail = (phaseGateState.reasonDetail || "").toLowerCase();
+      const capSafetyBlocked = /safety|policy[_ -]?block|harm|prohibited/.test(capGateDetail);
+      const capStructurallyIncoherent = /incoheren|structurally|malformed|unparse|invalid[_ -]?structure/.test(capGateDetail);
+      const capSubjectMissing = /subject[_ -]?(matter[_ -]?)?missing|out[_ -]?of[_ -]?scope/.test(capGateDetail);
+      // Deterministic session-level failure markers — these are the
+      // authoritative signals (set by upstream gates / ADES / route_failed
+      // paths) that the run already classified the output as a true
+      // failure. If any are set, cap-exhausted MUST fall through.
+      const capAI = (preFinalizeSession?.adaptiveIntelligence ?? {}) as Record<string, unknown>;
+      const capPriorOutputStatus = String(preFinalizeSession?.outputStatus ?? capAI.outputStatus ?? "").toLowerCase();
+      const capPriorOutputFailed = ["route_failed", "failed", "withheld", "hard_withheld", "infrastructure_failed"].includes(capPriorOutputStatus);
+      const capTerminalState = String(capAI.terminalState ?? "").toUpperCase();
+      const capTerminalRuntimeFailure = capTerminalState === "RUNTIME_ERROR" || capTerminalState === "RUNTIME_FAILURE" || capTerminalState === "INFRASTRUCTURE_FAILED";
+      const capPriorWithholdCode = String(capAI.withholdReasonCode ?? "").toUpperCase();
+      const capPriorStrictWithheld = capPriorWithholdCode === "SAFETY_BLOCKED"
+        || capPriorWithholdCode === "STRUCTURAL_INCOHERENCE"
+        || capPriorWithholdCode === "SUBJECT_MATTER_MISSING_BEYOND_RECOVERY"
+        || capPriorWithholdCode === "RUNTIME_FAILURE";
+      // Cross-check the synthesized output body for explicit failure markers
+      // (refusal envelopes, error traces, parse-error noise, control-char
+      // garbage) — content-level deterministic check independent of the
+      // gate's classification text.
+      const capSynthBody = (capSynthRaw + " " + capStandardRaw).toLowerCase();
+      const capOutputIsRefusal = /\b(i (?:can(?:not|'t)|won'?t|am not able)|refus|policy violation|cannot (?:assist|help|comply))\b/.test(capSynthBody);
+      const capOutputIsErrorTrace = /\b(traceback|stack trace|errno|enoent|enotfound|econnrefused|undefined is not a function|cannot read propert(?:y|ies) of (?:undefined|null)|\bsyntaxerror\b|\btypeerror\b|\breferenceerror\b|exception in (?:thread|module)|fatal error|uncaught (?:exception|error)|internal server error|500 internal)\b/.test(capSynthBody);
+      const capOutputIsParseError = /\b(json[_ -]?parse[_ -]?error|unexpected token|invalid json|malformed (?:json|response|payload)|truncated (?:response|output))\b/.test(capSynthBody);
+      // Whitespace-only or control-character garbage check (length passed
+      // but content is non-substantive).
+      const capStrippedLen = (capSynthRaw + capStandardRaw).replace(/\s+/g, "").replace(/[\x00-\x1f]/g, "").length;
+      const capOutputIsWhitespaceOnly = capStrippedLen < 25;
+      // ── DETERMINISTIC STRUCTURAL VALIDATOR GATE (authoritative) ──────────
+      // The architect-required final check: an existing canonical
+      // ArtifactDocument must already be persisted on the session AND must
+      // pass the canonical `validateArtifact` contract validator (no
+      // `forceWithhold`). This is the single authoritative signal —
+      // heuristic content checks above are defense-in-depth only. If no
+      // artifact was successfully built by any prior recovery attempt, the
+      // cap-exhausted branch MUST fall through to hardlock (true-failure
+      // preservation), regardless of how plausible the raw synth string
+      // looks. This closes the "long malformed-but-non-matching payload"
+      // hole because such payloads never produce a structurally valid
+      // ArtifactDocument.
+      let capArtifactValid = false;
+      let capArtifactValidationFailureReason: string | null = null;
+      try {
+        const persistedArtifact = preFinalizeSession?.artifactDocument as unknown;
+        if (persistedArtifact && typeof persistedArtifact === "object") {
+          const { validateArtifact } = await import("../../../shared/artifact-contract");
+          const validation = validateArtifact(persistedArtifact as Parameters<typeof validateArtifact>[0]);
+          if (validation && validation.forceWithhold === false) {
+            capArtifactValid = true;
+          } else {
+            capArtifactValidationFailureReason = `forceWithhold=${validation?.forceWithhold} violations=${validation?.violations?.length ?? 0}`;
+          }
+        } else {
+          capArtifactValidationFailureReason = "no_persisted_artifact_document";
+        }
+      } catch (validatorErr) {
+        capArtifactValidationFailureReason = `validator_threw:${validatorErr instanceof Error ? validatorErr.message : String(validatorErr)}`;
+      }
+      const capUsableSynth =
+        capArtifactValid
+        && capUsableLength
+        && !capSafetyBlocked
+        && !capStructurallyIncoherent
+        && !capSubjectMissing
+        && !capPriorOutputFailed
+        && !capTerminalRuntimeFailure
+        && !capPriorStrictWithheld
+        && !capOutputIsRefusal
+        && !capOutputIsErrorTrace
+        && !capOutputIsParseError
+        && !capOutputIsWhitespaceOnly;
+      if (capExhausted && !capUsableSynth) {
+        console.warn(`[PHASE-GATE] Session ${sessionId}: cap exhausted (${priorPhaseGateFailures} prior failures) but output not advisory-eligible — falling through to canned hardlock. Reasons: artifactValid=${capArtifactValid}(${capArtifactValidationFailureReason}) usableLength=${capUsableLength} safetyBlocked=${capSafetyBlocked} structurallyIncoherent=${capStructurallyIncoherent} subjectMissing=${capSubjectMissing} priorOutputFailed=${capPriorOutputFailed}(${capPriorOutputStatus}) terminalRuntimeFailure=${capTerminalRuntimeFailure}(${capTerminalState}) priorStrictWithheld=${capPriorStrictWithheld}(${capPriorWithholdCode}) outputRefusal=${capOutputIsRefusal} outputErrorTrace=${capOutputIsErrorTrace} outputParseError=${capOutputIsParseError} outputWhitespaceOnly=${capOutputIsWhitespaceOnly} (Task #1062).`);
+        await logSessionEvent(sessionId, "phase_gate_recovery_exhausted_fallthrough_hardlock", {
+          priorPhaseGateFailures,
+          priorAdvisoryRecoveries,
+          cap: MAX_PHASE_GATE_RECOVERY_ATTEMPTS,
+          capArtifactValid,
+          capArtifactValidationFailureReason,
+          capUsableLength,
+          capSafetyBlocked,
+          capStructurallyIncoherent,
+          capSubjectMissing,
+          capPriorOutputFailed,
+          capPriorOutputStatus,
+          capTerminalRuntimeFailure,
+          capTerminalState,
+          capPriorStrictWithheld,
+          capPriorWithholdCode,
+          capOutputIsRefusal,
+          capOutputIsErrorTrace,
+          capOutputIsParseError,
+          capOutputIsWhitespaceOnly,
+        });
+      }
       if (capExhausted && capUsableSynth) {
         console.warn(`[PHASE-GATE] Session ${sessionId}: recovery cap exhausted (${priorPhaseGateFailures} prior failures, cap=${MAX_PHASE_GATE_RECOVERY_ATTEMPTS}); forcing advisory route with ADVISORY_PHASE_GATE_RECOVERY_EXHAUSTED (Task #1062).`);
         const v2OwnsCapAI = legacyTerminalWriteShouldBypass();

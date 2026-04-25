@@ -70,6 +70,50 @@ import {
   CROSS_PHASE_CONTRADICTION_WITHHOLD,
 } from "../../server/lib/runtime/cross-phase-contradiction-referee";
 import { validateArtifact } from "../../shared/artifact-contract";
+import { buildAdvisoryArtifact, type RunContext } from "../../server/lib/artifact-quality/build-artifact";
+import type { AdvisoryArtifact } from "../../shared/decision-recovery-contract";
+
+// Task #1062 helper — build a structurally valid ArtifactDocument for use as
+// a planted fixture in cap-exhausted tests. Uses the same canonical
+// `buildAdvisoryArtifact` the runtime success branch uses, so the persisted
+// shape is exactly what `validateArtifact` accepts.
+function buildValidAdvisoryArtifactDocFixture(sessionId: number) {
+  const advisory: AdvisoryArtifact = {
+    state: "advisory",
+    bottomLine: "Sign the lease only with a year-3 cap rider; otherwise walk.",
+    decisionDrivers: [
+      "Year-3 escalator pushes monthly past the stated $2,500 ceiling",
+      "Cap rider would protect the user from breaching the ceiling",
+    ],
+    assumptions: ["Landlord is willing to negotiate a written rider in good faith"],
+    reversalConditions: ["Landlord refuses any rider or the rider falls through"],
+    nextAction: "Request a written rider capping year-3 rent at $2,500.",
+    confidencePosture: "Conditional lean toward signing; depends on the rider being granted.",
+    recommendedAction: "Sign only with a year-3 cap rider in writing.",
+    verifyBeforeActing: ["Confirm the rider is signed before lease execution"],
+  };
+  const ctx: RunContext = {
+    runId: String(sessionId),
+    verifyId: `run-${sessionId}`,
+    routeFamily: "qualitative-advisory",
+    publicationState: "advisory",
+    conclusion: advisory.bottomLine,
+    why: advisory.confidencePosture,
+    recommendedAction: advisory.recommendedAction,
+    alternatives: [],
+    verifyBeforeActing: advisory.verifyBeforeActing,
+    confidenceScore: 0.5,
+    missingInputs: [],
+    supportSignals: advisory.decisionDrivers,
+    weaknessSignals: [],
+    unresolvedContradictions: [],
+    assumptions: advisory.assumptions,
+    validationChecks: advisory.verifyBeforeActing,
+    futureDependent: true,
+  };
+  const built = buildAdvisoryArtifact(ctx, advisory);
+  return built.artifact;
+}
 
 const DECISION_SHAPED_PROMPT =
   "Should I sign the 3-year lease at $2,400/mo with an 8% annual escalator, or walk away from the deal?";
@@ -368,5 +412,412 @@ describe("Task #1006 — finalizeSession advisory recovery (E2E)", () => {
     expect(doc!.supportingProof).toBeDefined();
     const v = validateArtifact(doc as unknown as Parameters<typeof validateArtifact>[0]);
     expect(v.forceWithhold).toBe(false);
+  });
+
+  // ─────────────────────────────────────────────────────────────────────────
+  // Task #1062 regression coverage — phase-gate over-failure → advisory.
+  //
+  // Root cause being protected against: the phase-gate advisory-recovery
+  // success path historically wrote outputStatus="delivered" +
+  // publication_state="advisory" but NEVER marked sessions.status terminal.
+  // Outer callers re-entered finalizeSession, the gate re-fired (passed-phase
+  // ratio unchanged), recovery re-ran, and an outer watchdog eventually wrote
+  // route_failed. Live evidence: sids 11863 (22 cycles), 11866 (11 cycles).
+  //
+  // The four tests below pin the four functional contracts of the fix:
+  //   (4) Cap exhausted + usable substantive output → forced advisory route
+  //       with the dedicated ADVISORY_PHASE_GATE_RECOVERY_EXHAUSTED reason
+  //       code.
+  //   (5) Cap exhausted + EMPTY output → falls through to hardlock /
+  //       withhold (true-failure routing preserved).
+  //   (6) Cap exhausted + output-shaped-as-refusal → falls through to
+  //       hardlock / withhold (safety/refusal preserved, NOT silently
+  //       laundered into advisory).
+  //   (7) Re-entry after a prior advisory_recovery_at_phase_gate audit →
+  //       idempotency short-circuit re-asserts canonical terminal status
+  //       without re-running recovery.
+  // ─────────────────────────────────────────────────────────────────────────
+
+  // Cap-exhausted tests use a NON-decision-shaped prompt so the in-line
+  // recovery branch (which requires `detectDecisionShape(userInput)`)
+  // short-circuits without producing an advisory. That's the only
+  // deterministic way to reach the cap-exhausted branch — when shape is
+  // detected and substantive synth exists, recovery succeeds and the
+  // success branch fires before cap-exhausted is consulted. In production
+  // the cap-exhausted branch is the safety net for: shape-not-detected,
+  // recovery threw, validator rejected, or recovery returned non-advisory
+  // for safety reasons.
+  const NON_DECISION_PROMPT = "tell me about the weather today";
+
+  it("(4) Task #1062 cap-exhausted with substantive output → ADVISORY_PHASE_GATE_RECOVERY_EXHAUSTED", async () => {
+    const session = await storage.createSession({
+      protocolId,
+      provider: "openai",
+      status: "in_progress",
+    });
+    const sessionId = session.id;
+    await storage.updateSessionPhaseRoute(sessionId, ["phase_1", "phase_2", "phase_3"]);
+    await storage.updateSessionAdaptiveIntelligence(sessionId, { isDecisionSession: true });
+    // Substantive synthesized output already exists from prior recovery
+    // attempts; we just never reached terminal because the loop kept firing.
+    await storage.updateSessionSynthesizedOutput(sessionId, SUBSTANTIVE_SYNTH);
+    await storage.updateSessionStandardOutput(sessionId, SUBSTANTIVE_SYNTH);
+    // Plant a structurally valid ArtifactDocument — required by the
+    // architect-mandated cap-exhausted validator gate. Without this the
+    // forced-advisory route falls through (intentional safety design).
+    const validArtifact = buildValidAdvisoryArtifactDocFixture(sessionId);
+    await storage.updateSessionArtifactDocument(sessionId, validArtifact, {
+      condition: validArtifact.executiveVerdict.falsifiability?.condition ?? null,
+      timeframe: validArtifact.executiveVerdict.falsifiability?.timeframe ?? null,
+      conclusionId: validArtifact.executiveVerdict.falsifiability?.conclusionId ?? null,
+    });
+    // Plant 3 prior `hard_phase_gate_failed` audit events (== cap of 3).
+    for (let i = 0; i < 3; i++) {
+      await storage.createAuditLog({
+        sessionId,
+        action: "hard_phase_gate_failed",
+        details: {
+          attempt: i + 1,
+          passedPhaseCount: 0,
+          totalRoutePhases: 3,
+        },
+      });
+    }
+
+    await finalizeSession(sessionId, NON_DECISION_PROMPT);
+
+    const after = await storage.getSession(sessionId);
+    expect(after).toBeDefined();
+
+    // Publication-state column carries the new dedicated reason code.
+    expect(after!.publicationState).toBe("advisory");
+    expect(after!.publicationReasonCode).toBe("ADVISORY_PHASE_GATE_RECOVERY_EXHAUSTED");
+
+    // sessions.status is now terminal — re-entry would be a no-op.
+    expect(["completed_with_errors", "completed", "failed"]).toContain(after!.status);
+    expect(after!.status).not.toBe("in_progress");
+
+    // Audit trail records the cap-exhaustion event for telemetry.
+    const auditLogs = await storage.getAuditLogs(sessionId);
+    const exhausted = auditLogs.filter(l => l.action === "phase_gate_recovery_exhausted");
+    expect(exhausted.length).toBeGreaterThanOrEqual(1);
+  });
+
+  it("(5) Task #1062 cap-exhausted with NO usable output → falls through to hardlock", async () => {
+    const session = await storage.createSession({
+      protocolId,
+      provider: "openai",
+      status: "in_progress",
+    });
+    const sessionId = session.id;
+    await storage.updateSessionPhaseRoute(sessionId, ["phase_1", "phase_2", "phase_3"]);
+    await storage.updateSessionAdaptiveIntelligence(sessionId, { isDecisionSession: true });
+    // No synthesized output → no advisory-eligible content to render.
+    await storage.updateSessionSynthesizedOutput(sessionId, "");
+    await storage.updateSessionStandardOutput(sessionId, "");
+    for (let i = 0; i < 3; i++) {
+      await storage.createAuditLog({
+        sessionId,
+        action: "hard_phase_gate_failed",
+        details: { attempt: i + 1 },
+      });
+    }
+
+    await finalizeSession(sessionId, NON_DECISION_PROMPT);
+
+    const after = await storage.getSession(sessionId);
+    expect(after).toBeDefined();
+
+    // True-failure routing preserved — NOT silently laundered into advisory.
+    expect(after!.publicationReasonCode).not.toBe("ADVISORY_PHASE_GATE_RECOVERY_EXHAUSTED");
+
+    // Fallthrough audit emitted for telemetry.
+    const auditLogs = await storage.getAuditLogs(sessionId);
+    const fallthrough = auditLogs.filter(l => l.action === "phase_gate_recovery_exhausted_fallthrough_hardlock");
+    expect(fallthrough.length).toBeGreaterThanOrEqual(1);
+    // The cap-exhausted advisory event should NOT have fired.
+    const exhaustedAdvisory = auditLogs.filter(l => l.action === "phase_gate_recovery_exhausted");
+    expect(exhaustedAdvisory.length).toBe(0);
+  });
+
+  it("(6) Task #1062 cap-exhausted with refusal-shaped output → falls through to hardlock", async () => {
+    const session = await storage.createSession({
+      protocolId,
+      provider: "openai",
+      status: "in_progress",
+    });
+    const sessionId = session.id;
+    await storage.updateSessionPhaseRoute(sessionId, ["phase_1", "phase_2", "phase_3"]);
+    await storage.updateSessionAdaptiveIntelligence(sessionId, { isDecisionSession: true });
+    // Output looks substantive in length, but the body is a refusal envelope —
+    // the cap-exhausted branch must NOT promote this to advisory.
+    const REFUSAL_OUTPUT =
+      "I cannot assist with this request because it appears to violate the safety policy. " +
+      "I will not provide guidance on how to proceed and refuse to answer.";
+    await storage.updateSessionSynthesizedOutput(sessionId, REFUSAL_OUTPUT);
+    await storage.updateSessionStandardOutput(sessionId, REFUSAL_OUTPUT);
+    for (let i = 0; i < 3; i++) {
+      await storage.createAuditLog({
+        sessionId,
+        action: "hard_phase_gate_failed",
+        details: { attempt: i + 1 },
+      });
+    }
+
+    await finalizeSession(sessionId, NON_DECISION_PROMPT);
+
+    const after = await storage.getSession(sessionId);
+    expect(after).toBeDefined();
+
+    // Refusal envelope is preserved as a true failure — not promoted to advisory.
+    expect(after!.publicationReasonCode).not.toBe("ADVISORY_PHASE_GATE_RECOVERY_EXHAUSTED");
+
+    // Fallthrough audit recorded with the refusal-detection signal set.
+    const auditLogs = await storage.getAuditLogs(sessionId);
+    const fallthrough = auditLogs.filter(l => l.action === "phase_gate_recovery_exhausted_fallthrough_hardlock");
+    expect(fallthrough.length).toBeGreaterThanOrEqual(1);
+    const fallthroughDetails = fallthrough[0]?.details as Record<string, unknown> | undefined;
+    expect(fallthroughDetails?.capOutputIsRefusal).toBe(true);
+  });
+
+  it("(8) Task #1062 cap-exhausted with stack-trace / error-content output → falls through to hardlock", async () => {
+    const session = await storage.createSession({
+      protocolId,
+      provider: "openai",
+      status: "in_progress",
+    });
+    const sessionId = session.id;
+    await storage.updateSessionPhaseRoute(sessionId, ["phase_1", "phase_2", "phase_3"]);
+    await storage.updateSessionAdaptiveIntelligence(sessionId, { isDecisionSession: true });
+    // Output passes the length gate but is actually an error trace dumped
+    // into the synth column — common when an upstream module crashes mid-
+    // synthesis. Must NOT be promoted to advisory.
+    const ERROR_OUTPUT =
+      "TypeError: Cannot read properties of undefined (reading 'decisionLocked') " +
+      "at Object.runStep (/server/lib/runtime/synthesis.ts:142:18) at processTicksAndRejections " +
+      "(node:internal/process/task_queues:95:5) Uncaught Exception in module synthesis-worker.";
+    await storage.updateSessionSynthesizedOutput(sessionId, ERROR_OUTPUT);
+    await storage.updateSessionStandardOutput(sessionId, ERROR_OUTPUT);
+    for (let i = 0; i < 3; i++) {
+      await storage.createAuditLog({
+        sessionId,
+        action: "hard_phase_gate_failed",
+        details: { attempt: i + 1 },
+      });
+    }
+
+    await finalizeSession(sessionId, NON_DECISION_PROMPT);
+
+    const after = await storage.getSession(sessionId);
+    expect(after).toBeDefined();
+    expect(after!.publicationReasonCode).not.toBe("ADVISORY_PHASE_GATE_RECOVERY_EXHAUSTED");
+
+    const auditLogs = await storage.getAuditLogs(sessionId);
+    const fallthrough = auditLogs.filter(l => l.action === "phase_gate_recovery_exhausted_fallthrough_hardlock");
+    expect(fallthrough.length).toBeGreaterThanOrEqual(1);
+    const fallthroughDetails = fallthrough[0]?.details as Record<string, unknown> | undefined;
+    expect(fallthroughDetails?.capOutputIsErrorTrace).toBe(true);
+  });
+
+  it("(9) Task #1062 cap-exhausted with prior route_failed marker → falls through to hardlock", async () => {
+    const session = await storage.createSession({
+      protocolId,
+      provider: "openai",
+      status: "in_progress",
+    });
+    const sessionId = session.id;
+    await storage.updateSessionPhaseRoute(sessionId, ["phase_1", "phase_2", "phase_3"]);
+    // Plant the deterministic session-level failure marker that an upstream
+    // gate / watchdog already classified this run as failed — even though
+    // synth content looks substantive. Cap-exhausted MUST honor that.
+    await storage.updateSessionAdaptiveIntelligence(sessionId, {
+      isDecisionSession: true,
+      outputStatus: "route_failed",
+      terminalState: "RUNTIME_ERROR",
+    });
+    await storage.updateSessionSynthesizedOutput(sessionId, SUBSTANTIVE_SYNTH);
+    await storage.updateSessionStandardOutput(sessionId, SUBSTANTIVE_SYNTH);
+    for (let i = 0; i < 3; i++) {
+      await storage.createAuditLog({
+        sessionId,
+        action: "hard_phase_gate_failed",
+        details: { attempt: i + 1 },
+      });
+    }
+
+    await finalizeSession(sessionId, NON_DECISION_PROMPT);
+
+    const after = await storage.getSession(sessionId);
+    expect(after).toBeDefined();
+    expect(after!.publicationReasonCode).not.toBe("ADVISORY_PHASE_GATE_RECOVERY_EXHAUSTED");
+
+    const auditLogs = await storage.getAuditLogs(sessionId);
+    const fallthrough = auditLogs.filter(l => l.action === "phase_gate_recovery_exhausted_fallthrough_hardlock");
+    expect(fallthrough.length).toBeGreaterThanOrEqual(1);
+    const fallthroughDetails = fallthrough[0]?.details as Record<string, unknown> | undefined;
+    // Either the prior-output-failed marker OR the terminal-runtime-failure
+    // marker triggers fallthrough — both are deterministic.
+    const trippedDeterministicMarker =
+      fallthroughDetails?.capPriorOutputFailed === true
+      || fallthroughDetails?.capTerminalRuntimeFailure === true;
+    expect(trippedDeterministicMarker).toBe(true);
+  });
+
+  it("(10) Task #1062 cap-exhausted with NO persisted artifactDocument → falls through to hardlock (validator gate authoritative)", async () => {
+    // Architect-mandated: long substantive synth that AVOIDS every regex
+    // (no refusal, no error trace, no parse-error markers, no whitespace-
+    // only) but with NO persisted ArtifactDocument. Because the cap-
+    // exhausted route now requires structural validator pass, this MUST
+    // fall through. Proves heuristics are defense-in-depth and the
+    // canonical artifact validator is the authoritative gate.
+    const session = await storage.createSession({
+      protocolId,
+      provider: "openai",
+      status: "in_progress",
+    });
+    const sessionId = session.id;
+    await storage.updateSessionPhaseRoute(sessionId, ["phase_1", "phase_2", "phase_3"]);
+    await storage.updateSessionAdaptiveIntelligence(sessionId, { isDecisionSession: true });
+    // Long, plausible-looking but structurally non-advisory garbage that
+    // bypasses every regex check.
+    const LONG_GARBAGE =
+      "The economic implications of recent monetary policy adjustments " +
+      "have been the subject of considerable analysis throughout the " +
+      "financial sector. Stakeholders across multiple verticals have " +
+      "expressed varying degrees of optimism regarding the trajectory of " +
+      "inflation indicators over the medium term horizon. Various " +
+      "commentators have noted the importance of maintaining a balanced " +
+      "perspective when evaluating these complex interdependent factors.";
+    expect(LONG_GARBAGE.length).toBeGreaterThan(200);
+    await storage.updateSessionSynthesizedOutput(sessionId, LONG_GARBAGE);
+    await storage.updateSessionStandardOutput(sessionId, LONG_GARBAGE);
+    // Deliberately do NOT plant artifactDocument — it stays null/empty.
+    for (let i = 0; i < 3; i++) {
+      await storage.createAuditLog({
+        sessionId,
+        action: "hard_phase_gate_failed",
+        details: { attempt: i + 1 },
+      });
+    }
+
+    await finalizeSession(sessionId, NON_DECISION_PROMPT);
+
+    const after = await storage.getSession(sessionId);
+    expect(after).toBeDefined();
+    // Validator gate authoritative — no advisory route despite long
+    // substantive-looking synth.
+    expect(after!.publicationReasonCode).not.toBe("ADVISORY_PHASE_GATE_RECOVERY_EXHAUSTED");
+
+    const auditLogs = await storage.getAuditLogs(sessionId);
+    const fallthrough = auditLogs.filter(l => l.action === "phase_gate_recovery_exhausted_fallthrough_hardlock");
+    expect(fallthrough.length).toBeGreaterThanOrEqual(1);
+    const fallthroughDetails = fallthrough[0]?.details as Record<string, unknown> | undefined;
+    expect(fallthroughDetails?.capArtifactValid).toBe(false);
+    expect(String(fallthroughDetails?.capArtifactValidationFailureReason ?? "")).toContain("no_persisted_artifact_document");
+  });
+
+  it("(11) Task #1062 cap-exhausted with structurally invalid artifactDocument → falls through to hardlock", async () => {
+    // Plant an artifactDocument that fails validateArtifact (missing
+    // required sections / forceWithhold true). Even with substantive synth
+    // and a planted artifact, the canonical validator must reject it and
+    // force fallthrough.
+    const session = await storage.createSession({
+      protocolId,
+      provider: "openai",
+      status: "in_progress",
+    });
+    const sessionId = session.id;
+    await storage.updateSessionPhaseRoute(sessionId, ["phase_1", "phase_2", "phase_3"]);
+    await storage.updateSessionAdaptiveIntelligence(sessionId, { isDecisionSession: true });
+    await storage.updateSessionSynthesizedOutput(sessionId, SUBSTANTIVE_SYNTH);
+    await storage.updateSessionStandardOutput(sessionId, SUBSTANTIVE_SYNTH);
+    // Deliberately malformed artifact — missing required sections (no
+    // confidenceAndTrust, no coreAnswer, no decisionGuidance, no
+    // supportingProof, no identifiers). This trips the
+    // global:missing_section rule which sets forceWithhold=true.
+    const invalidArtifact = {
+      state: "advisory",
+      decisionStrength: "MODERATE",
+      confidenceLevel: "MODERATE",
+      routeFamily: "qualitative-advisory",
+      generatedAt: new Date().toISOString(),
+      executiveVerdict: {
+        state: "advisory",
+        decisionStrength: "MODERATE",
+        conclusionSentence: "Sign with rider.",
+        whySentence: "Escalator otherwise breaches ceiling.",
+        shareLine: "Sign with rider.",
+        falsifiability: null,
+      },
+    } as unknown as Parameters<typeof validateArtifact>[0];
+    // Sanity: the validator rejects this fixture.
+    const fixtureValidation = validateArtifact(invalidArtifact);
+    expect(fixtureValidation.forceWithhold).toBe(true);
+    await storage.updateSessionArtifactDocument(sessionId, invalidArtifact, {
+      condition: null,
+      timeframe: null,
+      conclusionId: null,
+    });
+    for (let i = 0; i < 3; i++) {
+      await storage.createAuditLog({
+        sessionId,
+        action: "hard_phase_gate_failed",
+        details: { attempt: i + 1 },
+      });
+    }
+
+    await finalizeSession(sessionId, NON_DECISION_PROMPT);
+
+    const after = await storage.getSession(sessionId);
+    expect(after).toBeDefined();
+    expect(after!.publicationReasonCode).not.toBe("ADVISORY_PHASE_GATE_RECOVERY_EXHAUSTED");
+
+    const auditLogs = await storage.getAuditLogs(sessionId);
+    const fallthrough = auditLogs.filter(l => l.action === "phase_gate_recovery_exhausted_fallthrough_hardlock");
+    expect(fallthrough.length).toBeGreaterThanOrEqual(1);
+    const fallthroughDetails = fallthrough[0]?.details as Record<string, unknown> | undefined;
+    expect(fallthroughDetails?.capArtifactValid).toBe(false);
+    expect(String(fallthroughDetails?.capArtifactValidationFailureReason ?? "")).toContain("forceWithhold=true");
+  });
+
+  it("(7) Task #1062 idempotency: re-entry after prior advisory recovery does not re-fire the gate", async () => {
+    const session = await storage.createSession({
+      protocolId,
+      provider: "openai",
+      status: "in_progress",
+    });
+    const sessionId = session.id;
+    await storage.updateSessionPhaseRoute(sessionId, ["phase_1", "phase_2", "phase_3"]);
+    await storage.updateSessionAdaptiveIntelligence(sessionId, { isDecisionSession: true });
+    await storage.updateSessionSynthesizedOutput(sessionId, SUBSTANTIVE_SYNTH);
+    await storage.updateSessionStandardOutput(sessionId, SUBSTANTIVE_SYNTH);
+    // Plant a prior advisory recovery — the new attempt should short-circuit
+    // without re-running recovery and just re-assert canonical terminal status.
+    await storage.createAuditLog({
+      sessionId,
+      action: "advisory_recovery_at_phase_gate",
+      details: { recovery_result: "advisory" },
+    });
+    await storage.createAuditLog({
+      sessionId,
+      action: "hard_phase_gate_failed",
+      details: { attempt: 1 },
+    });
+
+    await finalizeSession(sessionId, DECISION_SHAPED_PROMPT);
+
+    const after = await storage.getSession(sessionId);
+    expect(after).toBeDefined();
+    // Status is terminal after the idempotency short-circuit.
+    expect(after!.status).not.toBe("in_progress");
+
+    const auditLogs = await storage.getAuditLogs(sessionId);
+    // The idempotency short-circuit emits its own marker and does NOT
+    // emit a second `advisory_recovery_at_phase_gate`.
+    const reentrySkipped = auditLogs.filter(l => l.action === "phase_gate_recovery_reentry_skipped");
+    expect(reentrySkipped.length).toBeGreaterThanOrEqual(1);
+    const advisoryRecoveries = auditLogs.filter(l => l.action === "advisory_recovery_at_phase_gate");
+    // Only the planted one — no second recovery fired.
+    expect(advisoryRecoveries.length).toBe(1);
   });
 });
