@@ -61,10 +61,6 @@ args = "test:contracts"
 task = "workflow.run"
 args = "bench-capture"
 
-[[workflows.workflow.tasks]]
-task = "workflow.run"
-args = "stress-p1p8"
-
 [[workflows.workflow]]
 name = "Start application"
 author = "agent"
@@ -164,17 +160,6 @@ outputType = "console"
 [[workflows.workflow.tasks]]
 task = "shell.exec"
 args = "DELIVERY_TIERS_V1=1 BENCH_INVITE_CODE=BETA35 npx tsx scripts/benchmarks/run-suite.ts --fixtures benchmarks/fixtures/v1 --output benchmarks/baseline"
-
-[[workflows.workflow]]
-name = "stress-p1p8"
-author = "agent"
-
-[[workflows.workflow.tasks]]
-task = "shell.exec"
-args = "STRESS_REPORT_PATH=/tmp/stress-rerun/STRESS_P1P8_RERUN.md E2E_TEST_INVITE_CODE=\"$E2E_TEST_INVITE_CODE\" STRESS_ASSERT=0 npx tsx /tmp/stress-rerun/stress-p1-p8.ts"
-
-[workflows.workflow.metadata]
-outputType = "console"
 
 [agent]
 integrations = ["javascript_openai_ai_integrations:2.0.0"]
