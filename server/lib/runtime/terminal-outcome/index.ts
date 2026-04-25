@@ -61,6 +61,7 @@ export {
   publicationStateToDeliveryState,
   isTerminalOutcomePublicationState,
   isTerminalOutcome,
+  mapColumnToCanonicalPublicationState,
 } from "@shared/terminal-outcome";
 export {
   sanitizePublicOutput,

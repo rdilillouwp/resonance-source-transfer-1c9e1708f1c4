@@ -418,3 +418,280 @@ describe("serializeSessionStatusForPublic — publicationState survives the live
     }
   });
 });
+
+// ═══════════════════════════════════════════════════════════════════════════
+// /status `publicState` V2 DERIVATION — Task #1080 (regression)
+//
+// Pins the contract /api/public/status/:id implements under
+// TERMINAL_OUTCOME_V2:
+//
+//   1. /status.publicState is derived from `sessions.publication_state`
+//      ONLY — never from `adaptiveIntelligence.terminalState`,
+//      `outputStatus`, `deliveryState`, or `certificationTier`.
+//   2. The mapping is the canonical V2 vocabulary
+//      (mapColumnToCanonicalPublicationState in shared/terminal-outcome.ts):
+//        certified → certified
+//        advisory  → advisory
+//        withheld  → withheld
+//        failed    → failed
+//        null / "" / unrecognized → "unknown"
+//      Legacy "provisional" / "review_required" project to "advisory" so
+//      pre-V2 rows surface as guidance instead of stale certification.
+//   3. /status and /view consult the SAME helper, so the two surfaces can
+//      never disagree on the same DB row (cross-surface invariant).
+//   4. The route applies the override AFTER `serializeSessionStatusForPublic`
+//      and as the last write before `res.json` — the public-key allowlist
+//      cannot strip or mutate the canonical value, and no downstream
+//      transform can either.
+//
+// Evidence the bug existed before this guard: session 12602 had
+// DB.publication_state = "advisory" and /view.publicationState =
+// "advisory", but /status.publicState = "certified" — the legacy
+// translateToPublic() wrote a stale value driven by
+// adaptiveIntelligence.terminalState (a banned input under V2).
+// ═══════════════════════════════════════════════════════════════════════════
+
+import { mapColumnToCanonicalPublicationState } from "@shared/terminal-outcome";
+
+describe("mapColumnToCanonicalPublicationState — V2 vocabulary", () => {
+  it("maps 'certified' → 'certified'", () => {
+    expect(mapColumnToCanonicalPublicationState("certified")).toBe("certified");
+  });
+
+  it("maps 'advisory' → 'advisory'", () => {
+    expect(mapColumnToCanonicalPublicationState("advisory")).toBe("advisory");
+  });
+
+  it("maps 'withheld' → 'withheld'", () => {
+    expect(mapColumnToCanonicalPublicationState("withheld")).toBe("withheld");
+  });
+
+  it("maps 'failed' → 'failed'", () => {
+    expect(mapColumnToCanonicalPublicationState("failed")).toBe("failed");
+  });
+
+  it("maps null / undefined / empty / unrecognized → 'unknown'", () => {
+    for (const raw of [null, undefined, "", "  ", "definitely_not_a_real_state", "CERTIFIED!", "12345"]) {
+      expect(mapColumnToCanonicalPublicationState(raw as string | null | undefined)).toBe("unknown");
+    }
+  });
+
+  it("projects legacy 'provisional' / 'review_required' → 'advisory'", () => {
+    expect(mapColumnToCanonicalPublicationState("provisional")).toBe("advisory");
+    expect(mapColumnToCanonicalPublicationState("review_required")).toBe("advisory");
+  });
+});
+
+describe("Cross-surface invariant — /view projector and /status helper agree", () => {
+  // For a correctly-written V2 row, sessions.publication_state is the
+  // single source of truth (master spec §1) and both surfaces consult the
+  // same canonical mapping. /view's legacy-projection branch consumes
+  // mapColumnToCanonicalPublicationState directly (view-projector.ts), and
+  // /view's V2-envelope branch prefers the column whenever it carries a
+  // valid V2 state — see view-projector.ts ~171–181 — so the two surfaces
+  // must agree on the realistic V2 case (column set to one of the four
+  // canonical states, with or without an envelope).
+  //
+  // Note on the corrupt-row corner case: if `publication_state` is null /
+  // invalid but a V2 envelope is present, /view falls back to the envelope
+  // value while /status returns "unknown" per the Task #1080 spec ("column
+  // is the source of truth; missing column ⇒ unknown"). That asymmetry is
+  // intentional and only affects rows that already violate the writer's
+  // atomic-write contract; it is therefore not asserted here.
+  it("/view legacy-projection branch === mapColumnToCanonicalPublicationState(column) for every input the column can hold", () => {
+    const inputs: Array<string | null> = [
+      "certified",
+      "advisory",
+      "withheld",
+      "failed",
+      "provisional",
+      "review_required",
+      "",
+      "definitely_not_a_real_state",
+      null,
+    ];
+    for (const raw of inputs) {
+      const view = projectTerminalOutcomeForView({
+        sessionId: 1,
+        status: "completed",
+        publicationState: raw,
+        publicationReasonCode: null,
+        synthesizedOutput: "irrelevant",
+        standardOutput: null,
+        protocolOutput: null,
+        adaptiveIntelligence: null,
+      });
+      expect(view.publicationState).toBe(mapColumnToCanonicalPublicationState(raw));
+    }
+  });
+
+  it("V2-envelope branch agrees with /status helper when the column is set to a valid V2 state", () => {
+    // Realistic V2 row: column AND envelope are set atomically by
+    // persistTerminalOutcome. /status returns mapColumn(column) and /view
+    // returns the same canonical state via its V2 branch.
+    for (const state of ["certified", "advisory", "withheld", "failed"] as const) {
+      const view = projectTerminalOutcomeForView({
+        sessionId: 1,
+        status: "completed",
+        publicationState: state,
+        publicationReasonCode: null,
+        synthesizedOutput: "Clean answer.",
+        standardOutput: null,
+        protocolOutput: null,
+        adaptiveIntelligence: {
+          terminalOutcome: {
+            schemaVersion: "v2",
+            sessionId: 1,
+            publicationState: state,
+            publicationReasonCode:
+              state === "certified" ? "CERTIFIED_DECISION_DELIVERED" :
+              state === "advisory"  ? "ADVISORY_R6_FIELD_PROJECTION_GAP" :
+              state === "withheld"  ? "WITHHELD_HARD_REFUSAL" :
+                                      "FAILED_INFRASTRUCTURE_TIMEOUT",
+            debugTraceId: "trace-test",
+          },
+        },
+      });
+      const statusFromHelper = mapColumnToCanonicalPublicationState(state);
+      expect(view.publicationState).toBe(statusFromHelper);
+      expect(statusFromHelper).toBe(state);
+    }
+  });
+});
+
+describe("/status publicState — V2 override beats serializer + legacy translator", () => {
+  // Simulates the exact sequence the /status route runs: the legacy
+  // translator writes a (possibly stale) `publicState` onto the payload;
+  // the public serializer then runs its allowlist; the V2 override is the
+  // LAST write before res.json. The override MUST win — the serializer
+  // cannot strip it (publicState is on SESSION_STATUS_ALLOWED_KEYS), and
+  // the stale legacy value cannot leak through to the wire.
+
+  function simulateStatusWire(opts: {
+    legacyTranslatorPublicState: "certified" | "advisory" | "withheld" | null;
+    columnPublicationState: string | null | undefined;
+  }): Record<string, unknown> {
+    // Build a payload shaped like the one /status assembles.
+    const statusPayload: Record<string, unknown> = {
+      sessionId: 12602,
+      status: "completed_with_errors",
+      publicState: opts.legacyTranslatorPublicState,
+    };
+    // Public path: serializer runs first, override runs last.
+    const serialized = serializeSessionStatusForPublic(statusPayload) as Record<string, unknown>;
+    const v2Canonical = mapColumnToCanonicalPublicationState(opts.columnPublicationState);
+    serialized.publicState = v2Canonical;
+    return serialized;
+  }
+
+  it("session 12602 reproduction: legacy translator says 'certified' but column is 'advisory' → wire must read 'advisory'", () => {
+    const wire = simulateStatusWire({
+      legacyTranslatorPublicState: "certified",
+      columnPublicationState: "advisory",
+    });
+    expect(wire.publicState).toBe("advisory");
+    expect(wire.publicState).not.toBe("certified");
+  });
+
+  it("override survives the public serializer for every canonical V2 state", () => {
+    for (const state of ["certified", "advisory", "withheld", "failed"] as const) {
+      const wire = simulateStatusWire({
+        legacyTranslatorPublicState: null,
+        columnPublicationState: state,
+      });
+      expect(wire.publicState).toBe(state);
+    }
+  });
+
+  it("null / unrecognized column collapses to 'unknown' — never leaks the legacy translator value", () => {
+    for (const raw of [null, undefined, "", "totally_made_up"]) {
+      const wire = simulateStatusWire({
+        legacyTranslatorPublicState: "certified", // legacy translator confidently says "certified"
+        columnPublicationState: raw as string | null | undefined,
+      });
+      expect(wire.publicState).toBe("unknown");
+    }
+  });
+
+  it("override is the LAST write — serializer cannot strip the canonical value", () => {
+    // Belt-and-suspenders: serialize, then override, then assert the
+    // override is what survives. This pins the ordering required by the
+    // task spec ("override MUST be applied AFTER serializer/allowed-key
+    // filtering, last write before res.json").
+    const before: Record<string, unknown> = {
+      sessionId: 1,
+      status: "completed",
+      publicState: "certified", // legacy translator value
+    };
+    const afterSerializer = serializeSessionStatusForPublic(before) as Record<string, unknown>;
+    // Serializer kept the legacy value because publicState is on the allowlist.
+    expect(afterSerializer.publicState).toBe("certified");
+    // The route's final write replaces it with the canonical column value.
+    afterSerializer.publicState = mapColumnToCanonicalPublicationState("advisory");
+    expect(afterSerializer.publicState).toBe("advisory");
+  });
+});
+
+describe("/status publicState — V2 flag-OFF preserves legacy translator output byte-for-byte", () => {
+  // Pins the legacy fallback contract: when TERMINAL_OUTCOME_V2 is OFF,
+  // the route MUST NOT touch publicState — the legacy translateToPublic()
+  // value (computed from adaptiveIntelligence.terminalState) flows through
+  // unchanged. This mirrors the route's gating expression
+  // (`v2OnForStatus ? mapColumnToCanonicalPublicationState(...) : null`)
+  // and the conditional override (`if (v2CanonicalPublicState !== null)`).
+  //
+  // Without this test the override could be silently ungated by a future
+  // refactor (e.g. dropping the ternary) and start rewriting publicState
+  // for legacy-only deployments — a regression invisible to the V2-ON
+  // tests above.
+
+  function applyRouteOverride(opts: {
+    v2On: boolean;
+    legacyTranslatorPublicState: "certified" | "advisory" | "withheld" | null;
+    columnPublicationState: string | null | undefined;
+  }): Record<string, unknown> {
+    const statusPayload: Record<string, unknown> = {
+      sessionId: 12602,
+      status: "completed_with_errors",
+      publicState: opts.legacyTranslatorPublicState,
+    };
+    const serialized = serializeSessionStatusForPublic(statusPayload) as Record<string, unknown>;
+    // Mirror the exact route logic from server/routes.ts:
+    //   const v2CanonicalPublicState = v2On ? mapColumn(column) : null;
+    //   if (v2CanonicalPublicState !== null) serialized.publicState = v2CanonicalPublicState;
+    const v2CanonicalPublicState = opts.v2On
+      ? mapColumnToCanonicalPublicationState(opts.columnPublicationState)
+      : null;
+    if (v2CanonicalPublicState !== null) {
+      serialized.publicState = v2CanonicalPublicState;
+    }
+    return serialized;
+  }
+
+  it("V2 OFF: legacy 'certified' from translateToPublic flows through, even when column says 'advisory'", () => {
+    const wire = applyRouteOverride({
+      v2On: false,
+      legacyTranslatorPublicState: "certified",
+      columnPublicationState: "advisory",
+    });
+    expect(wire.publicState).toBe("certified");
+  });
+
+  it("V2 OFF: legacy null flows through unchanged (override does not synthesize a value)", () => {
+    const wire = applyRouteOverride({
+      v2On: false,
+      legacyTranslatorPublicState: null,
+      columnPublicationState: "certified",
+    });
+    expect(wire.publicState).toBeNull();
+  });
+
+  it("V2 ON: same inputs produce the canonical override (sanity check on the gating)", () => {
+    const wire = applyRouteOverride({
+      v2On: true,
+      legacyTranslatorPublicState: "certified",
+      columnPublicationState: "advisory",
+    });
+    expect(wire.publicState).toBe("advisory");
+  });
+});

@@ -46,6 +46,7 @@ import {
   publicationStateToStatus,
   publicationStateToDeliveryState,
   isTerminalOutcomePublicationState,
+  mapColumnToCanonicalPublicationState,
   type TerminalOutcomePublicationState,
 } from "./lib/runtime/terminal-outcome";
 import { getConcurrencyStats } from "./lib/runtime/concurrency-throttle";
@@ -15713,11 +15714,44 @@ Be specific about content differences, not process details. Do not mention inter
         scheduleSynthesisProgressCleanup(sessionId);
       }
 
+      // ─── Task #1080: V2 publicState override (LAST write before res.json) ─
+      //
+      // Under TERMINAL_OUTCOME_V2, /status.publicState MUST derive from the
+      // canonical `sessions.publication_state` column ONLY — never from
+      // `adaptiveIntelligence.terminalState`, `outputStatus`, `deliveryState`,
+      // or `certificationTier`. The legacy translator (translateToPublic on
+      // the deprecated 3-state internal vocabulary) wrote `publicState`
+      // above; that value is stale on V2 sessions whose runtime path persisted
+      // a different DB state (e.g. session 12602: DB/view=advisory but the
+      // legacy translator returned "certified").
+      //
+      // The single source of truth is `mapColumnToCanonicalPublicationState`
+      // — the same helper /view's projector consults — so /status and /view
+      // can never disagree on the same DB row. The override is applied AFTER
+      // `serializeSessionStatusForPublic` (the public-key allowlist) so the
+      // serializer cannot strip or mutate the canonical value, and as the
+      // LAST write before `res.json` so no downstream transform can either.
+      // Legacy fallback (the translateToPublic value above) remains
+      // unchanged when the V2 flag is off.
+      const v2OnForStatus = isTerminalOutcomeV2Enabled();
+      const v2CanonicalPublicState = v2OnForStatus
+        ? mapColumnToCanonicalPublicationState(
+            (session as { publicationState?: string | null }).publicationState ?? null,
+          )
+        : null;
+
       if (isAdmin) {
+        if (v2CanonicalPublicState !== null) {
+          statusPayload.publicState = v2CanonicalPublicState;
+        }
         res.json(statusPayload);
       } else {
         const sanitized = sanitizeSessionForPublic(statusPayload);
-        res.json(serializeSessionStatusForPublic(sanitized));
+        const serialized = serializeSessionStatusForPublic(sanitized) as Record<string, unknown>;
+        if (v2CanonicalPublicState !== null) {
+          serialized.publicState = v2CanonicalPublicState;
+        }
+        res.json(serialized);
       }
     } catch (err: any) {
       console.error("[PUBLIC] Error fetching session status:", err);

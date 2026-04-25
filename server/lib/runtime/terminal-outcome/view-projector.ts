@@ -20,6 +20,7 @@ import {
 } from "@shared/sanitize-public-output";
 import {
   isTerminalOutcomePublicationState,
+  mapColumnToCanonicalPublicationState,
   publicationStateToDeliveryState,
   publicationStateToValidationResult,
   TERMINAL_OUTCOME_BANNERS,
@@ -104,20 +105,13 @@ function decodeTerminalOutcomeFromEnvelope(
 function projectFromLegacy(
   input: TerminalOutcomeProjectionInput,
 ): PublicViewPayload {
-  // Map legacy publication state values to the V2 vocabulary as best we can.
-  const raw = (input.publicationState ?? "").toLowerCase();
-  let pub: TerminalOutcomePublicationState | "unknown";
-  if (isTerminalOutcomePublicationState(raw)) {
-    pub = raw;
-  } else if (raw === "provisional" || raw === "review_required") {
-    // Master spec §1: project legacy provisional/review_required to advisory
-    // when reading them back. Never as authoritative V2 state.
-    pub = "advisory";
-  } else if (raw === "") {
-    pub = "unknown";
-  } else {
-    pub = "unknown";
-  }
+  // Map legacy publication state values to the V2 vocabulary using the
+  // single shared helper so /view and /status (Task #1080) cannot drift.
+  // Mapping (master spec §1): canonical V2 values pass through; legacy
+  // "provisional"/"review_required" project to "advisory"; everything
+  // else (null, empty, unrecognized) becomes "unknown".
+  const pub: TerminalOutcomePublicationState | "unknown" =
+    mapColumnToCanonicalPublicationState(input.publicationState);
 
   const banner =
     pub === "unknown"

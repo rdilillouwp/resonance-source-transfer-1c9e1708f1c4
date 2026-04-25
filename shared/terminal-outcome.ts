@@ -371,6 +371,37 @@ export function isTerminalOutcomePublicationState(
   );
 }
 
+// ─── Column → canonical V2 vocabulary mapping (Task #1080) ───────────────
+//
+// Single source of truth for projecting the raw `sessions.publication_state`
+// column value into the V2 public-facing vocabulary. Both the /view
+// projector (`projectFromLegacy` in view-projector.ts) and the /status
+// route (`/api/public/status/:id`) consult this helper so the two surfaces
+// can never disagree on the same DB row.
+//
+// Mapping (master spec §1):
+//   "certified"        → "certified"
+//   "advisory"         → "advisory"
+//   "withheld"         → "withheld"
+//   "failed"           → "failed"
+//   "provisional"      → "advisory"   (legacy projection only — never as
+//   "review_required"  → "advisory"    authoritative V2 state)
+//   null / undefined / "" / unrecognized → "unknown"
+//
+// The "unknown" sentinel is intentionally NOT a member of
+// `TerminalOutcomePublicationState` — it is the explicit absence-marker
+// the V2 contract uses on the wire so callers must handle it instead of
+// silently surfacing a stale legacy value.
+export function mapColumnToCanonicalPublicationState(
+  raw: string | null | undefined,
+): TerminalOutcomePublicationState | "unknown" {
+  if (typeof raw !== "string") return "unknown";
+  const lc = raw.toLowerCase();
+  if (isTerminalOutcomePublicationState(lc)) return lc;
+  if (lc === "provisional" || lc === "review_required") return "advisory";
+  return "unknown";
+}
+
 export function isTerminalOutcome(v: unknown): v is TerminalOutcome {
   if (!v || typeof v !== "object") return false;
   const r = v as Record<string, unknown>;
