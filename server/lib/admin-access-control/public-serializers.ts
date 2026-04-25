@@ -96,6 +96,17 @@ const SESSION_VIEW_ALLOWED_KEYS = new Set([
   "terminalAssessment",
   // Task #834: required-sections gap signal (advisory, non-blocking)
   "partialOutput",
+  // Task #1080: canonical V2 publication-state vocabulary
+  // (certified/advisory/withheld/failed/unknown). The /view route's
+  // belt-and-suspenders guard snaps responsePayload.publicationState
+  // into this vocabulary before res.json; it would be silently dropped
+  // here on the non-admin path and surface as `null` in the wire payload
+  // unless this serializer also lets it through. publicationReasonCode
+  // is the matching reason-code companion field that downstream UI
+  // surfaces use to disambiguate between e.g. ADVISORY_R6_FIELD_PROJECTION_GAP
+  // and other advisory triggers — already non-sensitive, code-only.
+  "publicationState",
+  "publicationReasonCode",
   // Task #888: canonical public-facing fields driven by the structural
   // governance layer. publicState is the 3-state public verdict from
   // translateToPublic. failureSummary / failureReasons / deliverable /

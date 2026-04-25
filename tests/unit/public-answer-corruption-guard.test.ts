@@ -327,3 +327,62 @@ describe("projectTerminalOutcomeForView — publicationState is never null", () 
     expect(view.publicationState).toBe("certified");
   });
 });
+
+// ═══════════════════════════════════════════════════════════════════════════
+// /view PUBLIC-PATH SERIALIZER ALLOWLIST — Task #1080 (regression)
+//
+// The /view route's belt-and-suspenders guard snaps responsePayload.
+// publicationState into the canonical vocabulary BEFORE res.json. For
+// non-admin callers the payload then passes through
+// serializeSessionViewForPublic, which strips any key not on its
+// allowlist. If publicationState (or its companion publicationReasonCode)
+// is left off that allowlist, the snapped value is silently dropped and
+// the wire payload still reads `publicationState: null` — the exact bug
+// Task #1080 set out to eliminate.
+//
+// These tests pin the allowlist to the V2 contract so the pair can never
+// be removed without a failing test.
+// ═══════════════════════════════════════════════════════════════════════════
+
+import { serializeSessionViewForPublic } from "../../server/lib/admin-access-control/public-serializers";
+
+describe("serializeSessionViewForPublic — publicationState survives the public path", () => {
+  it("preserves a non-null publicationState on the public payload", () => {
+    const out = serializeSessionViewForPublic(
+      {
+        sessionId: 12602,
+        status: "completed_with_errors",
+        publicationState: "advisory",
+        publicationReasonCode: "ADVISORY_R6_FIELD_PROJECTION_GAP",
+      },
+      false,
+    );
+    expect(out.publicationState).toBe("advisory");
+    expect(out.publicationReasonCode).toBe("ADVISORY_R6_FIELD_PROJECTION_GAP");
+    expect(out.isAdmin).toBe(false);
+  });
+
+  it("preserves the 'unknown' sentinel the route guard installs as a fallback", () => {
+    const out = serializeSessionViewForPublic(
+      {
+        sessionId: 1,
+        status: "completed",
+        publicationState: "unknown",
+        publicationReasonCode: null,
+      },
+      false,
+    );
+    expect(out.publicationState).toBe("unknown");
+    expect(out.publicationReasonCode).toBeNull();
+  });
+
+  it("preserves all canonical V2 publicationState values", () => {
+    for (const state of ["certified", "advisory", "withheld", "failed", "unknown"]) {
+      const out = serializeSessionViewForPublic(
+        { sessionId: 1, status: "completed", publicationState: state },
+        false,
+      );
+      expect(out.publicationState).toBe(state);
+    }
+  });
+});
