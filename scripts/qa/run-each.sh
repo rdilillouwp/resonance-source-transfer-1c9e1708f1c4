@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 set -u
+# pipefail so the per-prompt RC reflects the runner's exit code, not `tail`'s.
+set -o pipefail
 
 # Run the seven-prompt-runner ONE prompt per child process.  Each child gets
 # a fresh chromium-headless-shell, so a browser crash on one prompt cannot
