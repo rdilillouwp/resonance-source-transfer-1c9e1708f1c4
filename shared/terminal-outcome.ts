@@ -94,6 +94,8 @@ export const TERMINAL_OUTCOME_REASON_CODES = [
   // default for advisory writes via persistCanonicalTerminalState.
   "ADVISORY_R6_FIELD_PROJECTION_GAP",
   "ADVISORY_AMBIGUITY_ROUTED",
+  // Task #1062: phase-gate recovery cap-exhausted advisory route.
+  "ADVISORY_PHASE_GATE_RECOVERY_EXHAUSTED",
   // withheld — V2-native
   "WITHHELD_SAFETY_REFUSAL",
   "WITHHELD_EMPTY_OR_INVALID",
@@ -297,6 +299,8 @@ const ADVISORY_REASON_CODES: readonly TerminalOutcomeReasonCode[] = [
   // column-vocab compatibility (Task #1034 / publication-contract)
   "ADVISORY_R6_FIELD_PROJECTION_GAP",
   "ADVISORY_AMBIGUITY_ROUTED",
+  // Task #1062: phase-gate recovery cap-exhausted advisory route.
+  "ADVISORY_PHASE_GATE_RECOVERY_EXHAUSTED",
 ];
 
 const WITHHELD_REASON_CODES: readonly TerminalOutcomeReasonCode[] = [

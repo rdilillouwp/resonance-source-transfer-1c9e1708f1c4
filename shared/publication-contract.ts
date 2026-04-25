@@ -44,6 +44,12 @@ export const PUBLICATION_REASON_CODES = [
   // but a trust signal (certification forbidden, force-degraded, or required
   // phase degradation) demoted the certified path to advisory.
   "ADVISORY_TRUST_DEGRADED",
+  // Task #1062: phase-gate advisory recovery exhausted. The hard-phase-gate
+  // fired N times for the same session and recovery succeeded each time, but
+  // session.status was never marked terminal so the outer caller kept
+  // re-entering. The cap forces a terminal advisory routing instead of
+  // letting the loop fall through to route_failed.
+  "ADVISORY_PHASE_GATE_RECOVERY_EXHAUSTED",
   "WITHHELD_CROSS_PHASE_CONTRADICTION",
   "WITHHELD_DECISION_ENFORCEMENT",
   "WITHHELD_MISSING_CORE_OUTPUT",

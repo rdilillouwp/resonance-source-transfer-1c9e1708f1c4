@@ -14,6 +14,10 @@ import {
 import {
   publicationStateToStatus,
   publicationStateToValidationResult,
+  // Task #1062 — V2 reason-code whitelist + bucket assertion used to
+  // validate caller-supplied publicationReasonCodeOverride before it
+  // shadows the legacy default.
+  assertTerminalOutcomeReasonCodeForWrite,
 } from "../../../shared/terminal-outcome";
 import {
   type TrustInputs,
@@ -200,11 +204,33 @@ export async function persistCanonicalTerminalState(
       // is the column-vocab the column has accepted since Task #854; the
       // V2 writer mirrors it 1:1 without re-validation, so the cast at
       // outcome.validationResult is a vocabulary handoff, not a bypass.
+      // Task #1062 — caller-supplied explicit override for the V2
+      // publicationReasonCode. When present and (a) listed in the V2
+      // reason-code whitelist AND (b) bucket-compatible with the resolved
+      // publicationState, use it instead of the generic default. This is
+      // how the phase-gate cap-exhausted branch surfaces the dedicated
+      // ADVISORY_PHASE_GATE_RECOVERY_EXHAUSTED code under V2 (the column
+      // would otherwise regress to ADVISORY_R6_FIELD_PROJECTION_GAP).
+      const callerOverride =
+        typeof (extra as Record<string, unknown>)?.publicationReasonCodeOverride === "string"
+          ? ((extra as Record<string, unknown>).publicationReasonCodeOverride as string)
+          : null;
+      let resolvedReasonCode = legacyDefaults.publicationReasonCode;
+      if (callerOverride) {
+        try {
+          assertTerminalOutcomeReasonCodeForWrite(v2Pub, callerOverride);
+          resolvedReasonCode = callerOverride;
+        } catch (e) {
+          console.warn(
+            `[V2-TERMINAL][TASK1062] Session ${sessionId}: rejecting publicationReasonCodeOverride='${callerOverride}' for state='${v2Pub}' — ${(e as Error).message}; using default '${legacyDefaults.publicationReasonCode}'.`,
+          );
+        }
+      }
       const aligned = {
         ...outcome,
         publicationState: v2Pub,
         status: publicationStateToStatus(v2Pub),
-        publicationReasonCode: legacyDefaults.publicationReasonCode,
+        publicationReasonCode: resolvedReasonCode,
         validationResult: legacyDefaults.synthValidationState as ReturnType<typeof v2ValidationFor>,
       };
       void v2ValidationFor; // retained for symmetry; legacy synthValidationState wins

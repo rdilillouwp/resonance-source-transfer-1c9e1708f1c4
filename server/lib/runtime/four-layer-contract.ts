@@ -356,6 +356,16 @@ export async function writeCanonicalTerminalStatus(params: {
   storage: { updateSessionStatus: (sessionId: number, status: string, phaseIndex: number) => Promise<unknown> };
   phaseIndex?: number;
   logger?: (line: string) => void;
+  // Task #1062 — Optional override for the V2 publicationReasonCode column
+  // value. The V2 chokepoint normally writes a generic default for the
+  // resolved publicationState (e.g. ADVISORY_R6_FIELD_PROJECTION_GAP for
+  // every advisory). Callers that have a more specific advisory reason
+  // (such as ADVISORY_PHASE_GATE_RECOVERY_EXHAUSTED for the cap-exhausted
+  // phase-gate branch) can pass it here so the V2 mirror surfaces it
+  // instead of the generic default. The override is forwarded to
+  // persistCanonicalTerminalState via the `extra` payload and validated
+  // against the strict V2 reason-code whitelist + bucket.
+  publicationReasonCodeOverride?: string;
 }): Promise<CanonicalSessionStatus> {
   const status = normalizeTerminalSessionStatus(params.inputs);
   const idx = typeof params.phaseIndex === "number" ? params.phaseIndex : -1;
@@ -387,6 +397,10 @@ export async function writeCanonicalTerminalStatus(params: {
         reason: params.reason,
         inputs: params.inputs,
         phaseIndex: idx,
+        // Task #1062 — forward optional explicit reason override.
+        ...(params.publicationReasonCodeOverride
+          ? { publicationReasonCodeOverride: params.publicationReasonCodeOverride }
+          : {}),
       },
     );
     return status;

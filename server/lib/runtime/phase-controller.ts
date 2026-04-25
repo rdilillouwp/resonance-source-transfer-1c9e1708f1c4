@@ -660,13 +660,70 @@ export async function finalizeSession(
 
     if (phaseGateState.isHardWithheld && phaseGateState.terminalClass === "FAILED_PHASE_GATE") {
       console.error(`[PHASE-GATE] Session ${sessionId}: FAILED_PHASE_GATE — ${finalizePassedPhaseCount}/${finalizeTotalRoutePhases} phases passed (threshold=${Math.round(PHASE_COMPLETION_THRESHOLD * 100)}%)`);
+
+      // ── Task #1062: idempotency guard + recovery-attempt cap ───────────────
+      // The advisory-recovery branch below historically wrote
+      // outputStatus="delivered" + publication_state="advisory" but never
+      // marked sessions.status terminal. Outer callers (synthesis-retry,
+      // clarification-watchdog, finalization-rescue, the route handler's
+      // post-phase finalize) re-invoked finalizeSession; the gate re-fired
+      // (passed-phase ratio unchanged); recovery re-ran indefinitely until a
+      // route caller wrote route_failed. Live evidence: sids 11863 (22 cycles)
+      // and 11866 (11 cycles).
+      //
+      // Two defenses, in order:
+      //  1. Idempotency: if a prior attempt already routed advisory at this
+      //     gate, do not re-fire — re-assert the canonical terminal status
+      //     (no-op on AI columns) and return.
+      //  2. Hard cap: never let the recovery loop exceed
+      //     MAX_PHASE_GATE_RECOVERY_ATTEMPTS attempts; on cap-exhaustion,
+      //     force advisory routing using ADVISORY_PHASE_GATE_RECOVERY_EXHAUSTED
+      //     when usable synthesized output exists, otherwise fall through to
+      //     the canned hardlock path (preserves true-failure routing).
+      const MAX_PHASE_GATE_RECOVERY_ATTEMPTS = 3;
+      const priorPhaseGateFailures = executedLogs.filter(
+        l => l.action === "hard_phase_gate_failed",
+      ).length;
+      const priorAdvisoryRecoveries = executedLogs.filter(
+        l => l.action === "advisory_recovery_at_phase_gate",
+      ).length;
+      // priorPhaseGateFailures EXCLUDES the current event because we have
+      // not yet emitted it; the just-emitted event below is "this attempt".
+      const isReentryAfterAdvisory = priorAdvisoryRecoveries > 0;
+      const capExhausted = priorPhaseGateFailures >= MAX_PHASE_GATE_RECOVERY_ATTEMPTS;
+
       await logSessionEvent(sessionId, "hard_phase_gate_failed", {
         passedPhaseCount: finalizePassedPhaseCount,
         totalRoutePhases: finalizeTotalRoutePhases,
         phaseCompletionRatio: phaseGateState.phaseCompletionRatio,
         threshold: PHASE_COMPLETION_THRESHOLD,
         reasonDetail: phaseGateState.reasonDetail,
+        priorPhaseGateFailures,
+        priorAdvisoryRecoveries,
+        cap: MAX_PHASE_GATE_RECOVERY_ATTEMPTS,
       });
+
+      // Idempotency short-circuit: prior attempt already advisory-delivered.
+      if (isReentryAfterAdvisory) {
+        console.warn(`[PHASE-GATE] Session ${sessionId}: re-entry after prior advisory_recovery_at_phase_gate (${priorAdvisoryRecoveries} prior); re-asserting canonical terminal status and returning without re-running recovery (Task #1062 idempotency).`);
+        await logSessionEvent(sessionId, "phase_gate_recovery_reentry_skipped", {
+          priorPhaseGateFailures,
+          priorAdvisoryRecoveries,
+        });
+        try {
+          await writeCanonicalTerminalStatus({
+            sessionId,
+            reason: "certification_block",
+            inputs: { hasDeliverable: true, hardWithheld: false, certificationBlocked: true, infrastructureFailed: false },
+            storage,
+          });
+        } catch (reentryErr) {
+          console.error(`[TASK1062] Session ${sessionId}: re-entry canonical status re-assert failed —`,
+            reentryErr instanceof Error ? reentryErr.message : String(reentryErr));
+        }
+        if (_finalizationHeartbeatInterval !== null) clearInterval(_finalizationHeartbeatInterval);
+        return { ecpeSummary: null };
+      }
 
       // ── Task #995: Advisory recovery before canned hardlock ────────────────
       // Even when the phase-gate fails, a *safe decision-shaped* prompt must
@@ -833,6 +890,118 @@ export async function finalizeSession(
           totalRoutePhases: finalizeTotalRoutePhases,
           recoveryReason: advisoryRecoveryReason,
         });
+        // ── Task #1062: mark sessions.status terminal ───────────────────────
+        // The advisory delivery above wrote outputStatus="delivered" +
+        // publication_state="advisory" but historically left sessions.status
+        // at "in_progress". That allowed outer callers to re-invoke
+        // finalizeSession, re-fire the gate (passed-phase ratio unchanged),
+        // and loop until route_failed was written. This canonical write
+        // resolves to status="completed_with_errors" + final_status="degraded"
+        // (mirrors the resolver-side advisory path at L3614) so the loop
+        // terminates after the first successful recovery. The override
+        // forwards ADVISORY_AMBIGUITY_ROUTED (the established phase-gate
+        // success-branch reason; matches the integration test contract) so
+        // the V2 chokepoint surfaces the meaningful reason instead of the
+        // generic ADVISORY_R6_FIELD_PROJECTION_GAP default.
+        try {
+          await writeCanonicalTerminalStatus({
+            sessionId,
+            reason: "certification_block",
+            inputs: { hasDeliverable: true, hardWithheld: false, certificationBlocked: true, infrastructureFailed: false },
+            storage,
+            publicationReasonCodeOverride: "ADVISORY_AMBIGUITY_ROUTED",
+          });
+        } catch (canonStatusErr) {
+          console.error(`[TASK1062] Session ${sessionId}: phase-gate advisory canonical-status write failed —`,
+            canonStatusErr instanceof Error ? canonStatusErr.message : String(canonStatusErr));
+        }
+        if (_finalizationHeartbeatInterval !== null) clearInterval(_finalizationHeartbeatInterval);
+        return { ecpeSummary: null };
+      }
+
+      // ── Task #1062: cap-exhausted forced advisory ─────────────────────────
+      // The recovery branch above did not produce an advisory (no decision
+      // shape detected, recovery returned non-advisory, or recovery threw).
+      // If we are at or beyond the recovery cap AND there is usable
+      // synthesized output, force advisory routing using the dedicated
+      // ADVISORY_PHASE_GATE_RECOVERY_EXHAUSTED reason code rather than
+      // collapsing to canned hardlock. This implements the user-visible
+      // contract: well-formed decision prompts that exhaust recovery should
+      // route to advisory, not failed.
+      const capUsableSynth = (preFinalizeSession?.synthesizedOutput ?? "").length >= 50
+        || (preFinalizeSession?.standardOutput ?? "").length >= 50;
+      if (capExhausted && capUsableSynth) {
+        console.warn(`[PHASE-GATE] Session ${sessionId}: recovery cap exhausted (${priorPhaseGateFailures} prior failures, cap=${MAX_PHASE_GATE_RECOVERY_ATTEMPTS}); forcing advisory route with ADVISORY_PHASE_GATE_RECOVERY_EXHAUSTED (Task #1062).`);
+        const v2OwnsCapAI = legacyTerminalWriteShouldBypass();
+        await storage.updateSessionAdaptiveIntelligence(sessionId, {
+          outputStatus: "delivered",
+          terminalClass: null,
+          withholdReasonCode: null,
+          withholdReasonDetail: null,
+          isHardWithheld: false,
+          passedPhaseCount: finalizePassedPhaseCount,
+          totalRoutePhases: finalizeTotalRoutePhases,
+          phaseCompletionRatio: phaseGateState.phaseCompletionRatio,
+          ...(v2OwnsCapAI ? {} : {
+            deliveryState: "delivered",
+            finalPublicAnswerSource: "advisory_recovery",
+            finalPublicAnswerClass: "user_final_answer",
+            finalPublicAnswerResolvedAt: new Date().toISOString(),
+            finalPublicAnswerResolverVersion: "v2-phase-gate-cap-exhausted",
+            finalPublicAnswerResolverReasons: [`ADVISORY_PHASE_GATE_RECOVERY_EXHAUSTED (after ${priorPhaseGateFailures} failures)`],
+          }),
+        });
+        if (!legacyTerminalWriteShouldBypass()) {
+          try {
+            await legacyWritePublicationStateColumns(
+              sessionId,
+              "advisory",
+              "ADVISORY_PHASE_GATE_RECOVERY_EXHAUSTED",
+              "field_projection_gap",
+              "publication_boundary_only",
+              null,
+              null,
+            );
+          } catch (psErr) {
+            console.error(`[TASK1062] Session ${sessionId}: cap-exhausted publication-state write failed —`,
+              psErr instanceof Error ? psErr.message : String(psErr));
+          }
+          try {
+            await legacyWriteFinalizationStatusColumns(
+              sessionId,
+              "degraded",
+              "advisory",
+              `Phase-gate recovery cap exhausted after ${priorPhaseGateFailures} failures (Task #1062)`,
+            );
+          } catch (fsErr) {
+            console.error(`[TASK1062] Session ${sessionId}: cap-exhausted finalization-status write failed —`,
+              fsErr instanceof Error ? fsErr.message : String(fsErr));
+          }
+        }
+        await logSessionEvent(sessionId, "phase_gate_recovery_exhausted", {
+          passedPhaseCount: finalizePassedPhaseCount,
+          totalRoutePhases: finalizeTotalRoutePhases,
+          priorPhaseGateFailures,
+          priorAdvisoryRecoveries,
+          cap: MAX_PHASE_GATE_RECOVERY_ATTEMPTS,
+          reasonCode: "ADVISORY_PHASE_GATE_RECOVERY_EXHAUSTED",
+        });
+        try {
+          await writeCanonicalTerminalStatus({
+            sessionId,
+            reason: "certification_block",
+            inputs: { hasDeliverable: true, hardWithheld: false, certificationBlocked: true, infrastructureFailed: false },
+            storage,
+            // Task #1062 — surface the dedicated cap-exhausted advisory
+            // reason code in the V2 column mirror (otherwise the V2
+            // chokepoint would write the generic ADVISORY_R6_FIELD_PROJECTION_GAP
+            // default and the user-visible reason would be wrong).
+            publicationReasonCodeOverride: "ADVISORY_PHASE_GATE_RECOVERY_EXHAUSTED",
+          });
+        } catch (canonStatusErr) {
+          console.error(`[TASK1062] Session ${sessionId}: cap-exhausted canonical-status write failed —`,
+            canonStatusErr instanceof Error ? canonStatusErr.message : String(canonStatusErr));
+        }
         if (_finalizationHeartbeatInterval !== null) clearInterval(_finalizationHeartbeatInterval);
         return { ecpeSummary: null };
       }
