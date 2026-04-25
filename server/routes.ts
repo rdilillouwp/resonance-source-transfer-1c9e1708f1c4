@@ -65,6 +65,7 @@ import { runStressTest, stressRunStore, DEFAULT_LIMITS } from "./lib/runtime/efd
 import { generateImageBuffer } from "./replit_integrations/image/client";
 import { callModel, resolveAdminApiKey, getAdminIntegratedProviders, getDefaultModelForProvider, isRetryableProviderError, getCoalescerMetrics, resetCoalescerMetrics, getInFlightCount } from "./lib/runtime/providers";
 import { buildBaselineConfig } from "./lib/runtime/baseline-config";
+import { hasPersistedV2TerminalOutcome } from "./lib/runtime/baseline-quarantine-bypass";
 import { injectRetrospectiveFailure, precomputeInjectionSignatures, type FailureCode } from "./lib/runtime/failure-hardening-engine";
 import { createHash, randomUUID } from "crypto";
 import { sanitizeProtocolOutput } from "./lib/output-sanitizer";
@@ -15072,12 +15073,22 @@ Be specific about content differences, not process details. Do not mention inter
         || aiDataForGuard.terminalClass === "FAILED_INTEGRITY_GATE");
       const acknowledgedBaselineAbsenceStatus = new Set(["unavailable", "fallback", "recovered_partial", "summary", "formatted"]);
       const statusIsTerminalForGuard = ["completed", "completed_with_errors", "knowledge_gap"].includes(session.status);
+      // Task #1066: V2 terminal-outcome bypass. Strict-AND of (V2 flag on)
+      // + (persisted V2 lock marker) + (V2 publicationState). publicationState
+      // alone is intentionally NOT enough — see baseline-quarantine-bypass.ts
+      // module docblock for the non-bypass cases. With the flag off OR no V2
+      // lock, the original Task #754 quarantine remains authoritative.
+      const statusV2TerminalOutcomeBypass = hasPersistedV2TerminalOutcome({
+        publicationState: session.publicationState,
+        adaptiveIntelligence: aiDataForGuard,
+      });
       const statusBaselineQuarantineTriggered =
         statusIsTerminalForGuard
         && standardOutput === null
         && session.status !== "hardlocked"
         && session.status !== "hardlocked_reviewable"
         && !isHardWithheldForStatusGuard
+        && !statusV2TerminalOutcomeBypass
         && !(persistedBaselineSourceType && acknowledgedBaselineAbsenceStatus.has(persistedBaselineSourceType));
       if (statusBaselineQuarantineTriggered) {
         console.warn(`[BASELINE-QUARANTINE-STATUS] Session ${sessionId}: refusing to serve — standardOutput=null with no acknowledged degradation marker (persistedBaselineSourceType=${persistedBaselineSourceType ?? "null"}, status=${session.status})`);
@@ -15088,6 +15099,13 @@ Be specific about content differences, not process details. Do not mention inter
           status: session.status,
           baselineSourceType: persistedBaselineSourceType,
         });
+      }
+      // Task #1066: when the V2 bypass fired AND baseline is genuinely
+      // missing, surface a structured advisory log so the missing-baseline
+      // event is still observable in admin tooling (status endpoint has no
+      // proof block to attach to — that surfacing happens in /view).
+      if (statusV2TerminalOutcomeBypass && standardOutput === null && !persistedBaselineSourceType) {
+        console.warn(`[BASELINE-QUARANTINE-STATUS][V2-BYPASS] Session ${sessionId}: standardOutput=null with no baselineSourceType, but V2 terminal outcome is locked (publicationState=${session.publicationState}); serving status without quarantine.`);
       }
 
       const isAdmin = await checkIsAdmin(req);
@@ -16030,11 +16048,26 @@ Be specific about content differences, not process details. Do not mention inter
       const isHardWithheldForGuard = !!(aiForView.isHardWithheld
         || aiForView.terminalClass === "FAILED_PHASE_GATE"
         || aiForView.terminalClass === "FAILED_INTEGRITY_GATE");
+      // Task #1066: V2 terminal-outcome bypass for the /view guard. The
+      // Task #754 quarantine predates Task #1048's TerminalOutcome V2; for
+      // sessions whose terminal truth is already locked by the V2 writer
+      // (e.g. Task #1062 live cases sids 11863/11866/12169/12170 where the
+      // session is certified+delivered with no recovery loop), the missing
+      // baseline is a known artifact of the asymmetric pipeline, not a
+      // reason to refuse the response. Strict-AND: V2 flag on + V2 lock
+      // marker + V2 publicationState — see baseline-quarantine-bypass.ts.
+      // Legacy/V1 sessions (flag off OR no V2 lock) are STILL quarantined
+      // even if publicationState happens to be set on the row.
+      const v2TerminalOutcomeBypassForView = hasPersistedV2TerminalOutcome({
+        publicationState: session.publicationState,
+        adaptiveIntelligence: aiForView,
+      });
       const baselineQuarantineTriggered =
         compressedStandardOutput === null
         && session.status !== "hardlocked"
         && session.status !== "hardlocked_reviewable"
         && !isHardWithheldForGuard
+        && !v2TerminalOutcomeBypassForView
         && !(baselineSourceTypeForGuard && acknowledgedBaselineAbsence.has(baselineSourceTypeForGuard));
       if (baselineQuarantineTriggered) {
         console.warn(`[BASELINE-QUARANTINE] Session ${sessionId}: refusing to serve — standardOutput=null with no acknowledged degradation marker (baselineSourceType=${baselineSourceTypeForGuard ?? "null"}, status=${session.status})`);
@@ -16045,6 +16078,16 @@ Be specific about content differences, not process details. Do not mention inter
           status: session.status,
           baselineSourceType: baselineSourceTypeForGuard,
         });
+      }
+      // Task #1066: structured advisory log when the V2 bypass is what
+      // kept us from quarantining a missing/unclassified baseline. Surfaced
+      // as proof metadata further down (publicProof.baselineMissing).
+      const v2BypassedMissingBaseline =
+        v2TerminalOutcomeBypassForView
+        && compressedStandardOutput === null
+        && !(baselineSourceTypeForGuard && acknowledgedBaselineAbsence.has(baselineSourceTypeForGuard));
+      if (v2BypassedMissingBaseline) {
+        console.warn(`[BASELINE-QUARANTINE][V2-BYPASS] Session ${sessionId}: standardOutput=null (baselineSourceType=${baselineSourceTypeForGuard ?? "null"}), but V2 terminal outcome is locked (publicationState=${session.publicationState}); serving /view without quarantine.`);
       }
 
       // Task #754: surface baseline reproducibility config for the public comparison panel.
