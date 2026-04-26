@@ -1110,3 +1110,9 @@ id = "9NkmkluNjgJQ_HmAMTqxx"
 uri = "file://.local/qa/career-vs-family/screenshots/04-progress.png"
 type = "image"
 title = "Step 3 — In-flight progress"
+
+[[outputs]]
+id = "EnUBNMAKhHjXTFVCpU3Fp"
+uri = "file://.local/qa/multi-persona-eval/REPORT.md"
+type = "text"
+title = "Task #1082 — Full-Spectrum Multi-Persona Live System Evaluation"
