@@ -8,8 +8,15 @@
 
 import PDFDocument from "pdfkit";
 import { type ArtifactDocument, PUBLICATION_STATE_LABEL, SECTION_TITLES } from "../../../shared/artifact-contract";
+import { sanitizeArtifactDocument } from "./sanitize-artifact";
 
-export async function renderArtifactAsPdf(doc: ArtifactDocument): Promise<Buffer> {
+export async function renderArtifactAsPdf(input: ArtifactDocument): Promise<Buffer> {
+  // Task #1093 — defense-in-depth: strip any internal `<!-- BLOCK_* -->`
+  // markers from every visible string field before laying out PDF text.
+  // The on-screen render already sanitizes; this is the second wall so a
+  // leak in the upstream pipeline never reaches the user's downloaded
+  // PDF bytes.
+  const doc = sanitizeArtifactDocument(input);
   return new Promise((resolve, reject) => {
     try {
       const pdf = new PDFDocument({ size: "LETTER", margin: 54 });

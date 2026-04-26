@@ -11,10 +11,17 @@ import {
   PUBLICATION_STATE_LABEL,
   SECTION_TITLES,
 } from "../../../shared/artifact-contract";
+import { sanitizeArtifactDocument } from "./sanitize-artifact";
 
 const RULE = "─".repeat(64);
 
-export function renderArtifactAsText(doc: ArtifactDocument): string {
+export function renderArtifactAsText(input: ArtifactDocument): string {
+  // Task #1093 — defense-in-depth: strip any internal `<!-- BLOCK_* -->`
+  // markers from every visible string field before rendering bytes for
+  // the downloadable .txt export. The on-screen render already sanitizes;
+  // this is the second wall so a leak in the upstream pipeline never
+  // reaches the user's downloaded file.
+  const doc = sanitizeArtifactDocument(input);
   const ev = doc.executiveVerdict;
   const ct = doc.confidenceAndTrust;
   const ca = doc.coreAnswer;
