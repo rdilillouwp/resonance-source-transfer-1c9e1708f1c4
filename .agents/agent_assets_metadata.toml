@@ -1116,3 +1116,9 @@ id = "EnUBNMAKhHjXTFVCpU3Fp"
 uri = "file://.local/qa/multi-persona-eval/REPORT.md"
 type = "text"
 title = "Task #1082 — Full-Spectrum Multi-Persona Live System Evaluation"
+
+[[outputs]]
+id = "ReSfL6MgUV7sCffZi2S90"
+uri = "file://.local/patent/INVENTION_DISCLOSURE.md"
+type = "text"
+title = "Patent Invention Disclosure — TerminalOutcome & Trust Enforcement System"
