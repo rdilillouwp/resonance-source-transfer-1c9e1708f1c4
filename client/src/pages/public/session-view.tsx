@@ -28,6 +28,8 @@ import type { TerminalAssessment } from "@shared/delivery-tier";
 import { PublicResponseCard } from "@/components/PublicResponseCard";
 import { usePublicResponse } from "@/lib/use-public-response";
 import { withholdReasonLine } from "@shared/publication-contract";
+import { PublicationStateBanner } from "@/components/shared/publication-state-banner";
+import { ToneAdapter } from "@/components/shared/tone-adapter";
 
 interface PhaseTimelineEntry {
   phaseNumber: number | string;
@@ -209,6 +211,11 @@ interface PublicSessionViewData {
   withholdReasonDetail?: string | null;
   // Task #946: canonical persisted withhold reason for the in-page panel copy.
   withholdReason?: string | null;
+  // Task #1082: surface canonical publication-state + reason on the result
+  // page banner. Already returned by the /view payload (routes.ts) but not
+  // previously typed on the client. Read-only here.
+  publicationState?: "certified" | "advisory" | "withheld" | "failed" | string | null;
+  publicationReasonCode?: string | null;
   phaseCompletionRatio?: number | null;
   passedPhaseCount?: number | null;
   totalRoutePhases?: number | null;
@@ -3048,6 +3055,23 @@ export default function SessionView() {
           suppressLegacyTerminalReads={suppressLegacyTerminalReads}
         />
 
+        {/* Task #1082 — PublicationStateBanner. Read-only renderer for
+            the four publication states (certified / advisory / withheld /
+            failed) plus an expandable "Why this is advisory" panel whose
+            three lines are derived from publicationReasonCode (or
+            publicOutcome.advisoryCauses). Sits on every result page so
+            the user always knows the system's stance on its own answer. */}
+        <div className="mb-5" data-testid="section-publication-state">
+          <PublicationStateBanner
+            publicOutcome={effectiveData.publicOutcome ?? null}
+            publicationState={effectiveData.publicationState ?? null}
+            publicationReasonCode={effectiveData.publicationReasonCode ?? null}
+            isHardWithheld={effectiveData.isHardWithheld ?? null}
+            terminalClass={effectiveData.terminalClass ?? null}
+            status={effectiveData.status ?? null}
+          />
+        </div>
+
         {/* Task #775 — PublicResponseCard. The query lands with `null` while
             the server-side PUBLIC_RESPONSE_V2 flag is OFF, in which case the
             legacy renderer below remains the source of truth. When enabled,
@@ -3055,10 +3079,16 @@ export default function SessionView() {
             named blocks are the user's first surface. */}
         {publicResponseEnvelope?.publicResponse && (
           <div className="mb-6" data-testid="section-public-response">
-            <PublicResponseCard
-              response={publicResponseEnvelope.publicResponse}
-              artifactDocument={publicResponseEnvelope.artifactDocument ?? null}
-            />
+            <ToneAdapter
+              routeProfile={effectiveData.routeProfile ?? null}
+              userInput={effectiveData.userInput ?? null}
+              testId="tone-adapter-public-response"
+            >
+              <PublicResponseCard
+                response={publicResponseEnvelope.publicResponse}
+                artifactDocument={publicResponseEnvelope.artifactDocument ?? null}
+              />
+            </ToneAdapter>
           </div>
         )}
 
@@ -3070,7 +3100,16 @@ export default function SessionView() {
           4. isLegacySession        → legacy UI (historical sessions that pre-date the canonical shell; read-only backward compat)
           All new answers include <!-- BLOCK_CORE_READ --> via the synthesis prompt, so path 4 can only
           be reached for sessions created before this feature was deployed.
+
+          Task #1082: the entire body branch is wrapped in <ToneAdapter>
+          so personal/relational/safety prompts get a softer chrome.
+          The body markdown itself is never rewritten.
         */}
+        <ToneAdapter
+          routeProfile={effectiveData.routeProfile ?? null}
+          userInput={effectiveData.userInput ?? null}
+          testId="tone-adapter-body"
+        >
         {canonicalShell ? (
           <CanonicalShellView
             shell={canonicalShell}
@@ -3289,6 +3328,7 @@ export default function SessionView() {
             ))}
           </>
         ) : null}
+        </ToneAdapter>
 
         {/* User Input — shown for canonical shell path too */}
         {canonicalShell && !isWithheld && effectiveData.userInput && (

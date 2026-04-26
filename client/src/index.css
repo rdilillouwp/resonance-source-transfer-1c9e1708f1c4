@@ -970,3 +970,71 @@ select:focus-visible {
   animation: gyro-seg-pulse 1.2s ease-in-out infinite;
 }
 
+
+/* ───────────────────────────────────────────────────────────────────────
+ * Tone-adapter classes (Task #1082)
+ *
+ * Presentation-only CSS hooks applied by <ToneAdapter>. These classes
+ * never edit the answer body; they only relax (or tighten) the
+ * surrounding chrome so personal/relational/safety prompts feel less
+ * like a structured technical doc. The body text inside is rendered by
+ * the existing CanonicalShellView / FormattedOutput / ReactMarkdown.
+ * ─────────────────────────────────────────────────────────────────── */
+
+/* Default — visually identical to the existing layout. */
+.tone-analytic {
+  /* no overrides */
+}
+
+/* Reflective — softer, looser, less heavy heading hierarchy. Targets the
+ * answer body wrapper so personal/relational prompts don't feel like a
+ * relocation HR doc. */
+.tone-reflective h1,
+.tone-reflective h2,
+.tone-reflective h3 {
+  letter-spacing: 0.04em !important;
+  font-weight: 600 !important;
+  text-transform: none !important;
+}
+.tone-reflective p {
+  line-height: 1.75 !important;
+}
+.tone-reflective ul,
+.tone-reflective ol {
+  padding-left: 1.25rem !important;
+}
+.tone-reflective li {
+  margin-bottom: 0.4rem !important;
+}
+.tone-reflective .font-orbitron {
+  font-family: inherit !important;
+  letter-spacing: 0.01em !important;
+  text-transform: none !important;
+}
+
+/* Supportive — calm, single-column, no aggressive bullet hierarchy. For
+ * safety / crisis prompts where a 6-section framework would feel cold. */
+.tone-supportive h1,
+.tone-supportive h2,
+.tone-supportive h3 {
+  letter-spacing: 0.02em !important;
+  font-weight: 500 !important;
+  text-transform: none !important;
+}
+.tone-supportive p {
+  line-height: 1.85 !important;
+  font-size: 0.95rem !important;
+}
+.tone-supportive ul,
+.tone-supportive ol {
+  padding-left: 1rem !important;
+}
+.tone-supportive li {
+  margin-bottom: 0.6rem !important;
+}
+.tone-supportive .font-orbitron {
+  font-family: inherit !important;
+  letter-spacing: 0.01em !important;
+  text-transform: none !important;
+  font-weight: 500 !important;
+}
