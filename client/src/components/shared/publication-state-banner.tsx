@@ -93,7 +93,7 @@ export function PublicationStateBanner(props: PublicationStateBannerProps) {
       style={{ background: visual.bg, border: `1px solid ${visual.border}` }}
       data-testid={testId}
       data-publication-state={view.state}
-      data-publication-state-code={view.advisoryReason?.resolvedCode ?? "CERTIFIED"}
+      data-publication-state-code={view.advisoryReason?.resolvedCode ?? "N/A"}
     >
       <div className="px-4 py-3">
         <div className="flex items-center gap-2 flex-wrap">
