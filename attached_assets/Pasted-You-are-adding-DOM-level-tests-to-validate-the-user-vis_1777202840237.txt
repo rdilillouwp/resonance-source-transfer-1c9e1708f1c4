@@ -1,0 +1,110 @@
+You are adding DOM-level tests to validate the user-visible trust UX of the result page.
+
+Environment is already set up with:
+- vitest.dom.config.ts (jsdom)
+- @testing-library/react
+- @testing-library/jest-dom
+- Existing example: tests/unit/session-view-render.test.tsx
+
+Do NOT modify production code unless strictly required.
+Do NOT touch TerminalOutcome, /view projector, or backend logic.
+
+---
+
+## Objective
+
+Create a new test file:
+
+tests/dom/public-trust-ui.test.tsx
+
+This file must verify that what users SEE matches the intended trust model.
+
+---
+
+## Tests to implement
+
+### 1. Certified badge renders correctly
+
+Render SessionView with a mock payload:
+
+publicationState: "certified"
+
+Assert:
+- Badge is visible
+- Text contains: "Certified" OR "Verified analysis"
+- No advisory expander is present
+
+---
+
+### 2. Advisory badge renders correctly
+
+Render with:
+
+publicationState: "advisory"
+publicationReasonCode: "ADVISORY_AMBIGUITY_ROUTED"
+
+Assert:
+- Badge shows "Advisory"
+- CTA/button exists (e.g. "Why this is advisory")
+
+---
+
+### 3. Advisory expander interaction works
+
+Simulate:
+- Click the advisory CTA
+
+Assert:
+- Expander mounts
+- It shows explanation content (3 reason rows if present)
+- Click again → expander collapses
+
+---
+
+### 4. finalAnswer renders cleanly
+
+Provide a mock response with:
+
+finalAnswer: "This is a valid answer. <!-- BLOCK_INTERNAL -->"
+
+Assert:
+- Rendered text does NOT include BLOCK markers
+- Output is trimmed and readable
+
+---
+
+### 5. Badge consistency across sub-views
+
+If SessionView has multiple render states (loading → result → expanded):
+
+Assert:
+- publication badge is visible in ALL final render states
+- it does not disappear after interactions
+
+---
+
+## Implementation constraints
+
+- Use render() from @testing-library/react
+- Use screen.getByTestId / getByText (prefer stable selectors)
+- Add data-testid ONLY if absolutely necessary
+- No snapshot tests — use explicit assertions
+
+---
+
+## Output
+
+Return ONLY:
+
+- The full contents of tests/dom/public-trust-ui.test.tsx
+- Any minimal helper mocks required
+
+---
+
+## Goal
+
+These tests should guarantee:
+
+"User trust signals are always visible, accurate, and interactive — regardless of session state."
+
+No ambiguity. No hidden state.
