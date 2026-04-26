@@ -45,6 +45,11 @@ import {
   buildFailureEnvelopeOutcome,
   resolveTerminalOutcome,
 } from "../../server/lib/runtime/terminal-outcome/resolve-terminal-outcome";
+import {
+  projectTerminalOutcomeForView,
+  type TerminalOutcomeProjectionInput,
+} from "../../server/lib/runtime/terminal-outcome/view-projector";
+import type { TerminalOutcome } from "@shared/terminal-outcome";
 
 // ─── Test fixture helpers ───────────────────────────────────────────────
 
@@ -878,5 +883,181 @@ describe("resolveTerminalOutcome — unresolved cross-phase contradiction", () =
   it("absence of contradiction leaves the certified path open", () => {
     const out = resolveTerminalOutcome(input({ contradiction: false }));
     expect(out.publicationState).toBe("certified");
+  });
+});
+
+// ─── Projector sanitizes BLOCK_* markers at the public boundary (#1090) ──
+// Defense-in-depth contract: even if a raw envelope or legacy row carries
+// internal `<!-- BLOCK_* -->` framing markers, projectTerminalOutcomeForView
+// MUST sanitize every public-output field before they reach the /view
+// payload. The DOM-level test in `tests/unit/session-view-render.test.tsx`
+// can only assert this when the mock is pre-sanitized — so we have to pin
+// the server-side sanitization here, where the projector actually runs.
+//
+// Three projector inputs need coverage:
+//   1. envelope.finalAnswer (V2 path)
+//   2. envelope.standardOutput (V2 path)
+//   3. envelope.protocolOutput (V2 path) AND legacy input.protocolOutput
+//      (legacy projection path) AND legacy input.standardOutput
+// If the projector ever stops calling sanitizePublicOutput on any of
+// these, this test fails — the only canary that catches that regression.
+
+describe("projectTerminalOutcomeForView — strips BLOCK_* markers from every public-output field", () => {
+  const RAW_BODY =
+    "Decision: launch in Q3.<!-- BLOCK_DEEP_VIEW -->internal-only<!-- /BLOCK_DEEP_VIEW --> " +
+    "Primary risk: customer concentration above 35%.";
+  const RAW_PROTOCOL =
+    "<!-- BLOCK_FULL_ANALYSIS -->\nProtocol body.\n<!-- /BLOCK_FULL_ANALYSIS -->";
+  const RAW_FINAL =
+    "<!-- BLOCK_EXECUTIVE_BRIEF -->Final answer body.<!-- /BLOCK_EXECUTIVE_BRIEF -->";
+
+  function v2Envelope(overrides: Partial<TerminalOutcome> = {}): TerminalOutcome {
+    return {
+      schemaVersion: "v2",
+      sessionId: 7,
+      status: "completed",
+      publicationState: "certified",
+      publicationReasonCode: "CERTIFIED",
+      sourceAnswerType: "substantive_answer",
+      finalAnswer: RAW_FINAL,
+      standardOutput: RAW_BODY,
+      protocolOutput: RAW_PROTOCOL,
+      userVisibleTitle: "Verified analysis",
+      userVisibleSummary: "This answer passed all release checks.",
+      confidencePosture: "high_confidence",
+      validationResult: "CERTIFIED",
+      advisoryCauses: [],
+      withheldCauses: [],
+      failureCause: null,
+      integrityScore: null,
+      routePhaseCount: null,
+      phasesCompleted: null,
+      proofHash: null,
+      debugTraceId: "trace-projector-test",
+      completedAt: "2026-01-01T00:00:00.000Z",
+      ...overrides,
+    };
+  }
+
+  function projectorInput(
+    overrides: Partial<TerminalOutcomeProjectionInput> = {},
+  ): TerminalOutcomeProjectionInput {
+    return {
+      sessionId: 7,
+      status: "completed",
+      publicationState: "certified",
+      publicationReasonCode: "CERTIFIED",
+      synthesizedOutput: RAW_BODY,
+      standardOutput: RAW_BODY,
+      protocolOutput: RAW_PROTOCOL,
+      adaptiveIntelligence: null,
+      ...overrides,
+    };
+  }
+
+  it("V2 path: strips markers from envelope finalAnswer, standardOutput, and protocolOutput", () => {
+    const view = projectTerminalOutcomeForView(
+      projectorInput({ terminalOutcome: v2Envelope() }),
+    );
+
+    expect(view.schemaVersion).toBe("v2");
+
+    // Markers themselves must be gone.
+    expect(view.publicResponse.finalAnswer).not.toMatch(/BLOCK_/);
+    expect(view.standardOutput).not.toMatch(/BLOCK_/);
+    expect(view.protocolOutput ?? "").not.toMatch(/BLOCK_/);
+
+    // No HTML-comment fragments either ("<!--" / "-->").
+    expect(view.publicResponse.finalAnswer).not.toContain("<!--");
+    expect(view.publicResponse.finalAnswer).not.toContain("-->");
+    expect(view.standardOutput).not.toContain("<!--");
+    expect(view.standardOutput).not.toContain("-->");
+    expect(view.protocolOutput ?? "").not.toContain("<!--");
+    expect(view.protocolOutput ?? "").not.toContain("-->");
+
+    // Sanity: real content survives the strip.
+    expect(view.publicResponse.finalAnswer).toContain("Final answer body.");
+    expect(view.standardOutput).toContain("Decision: launch in Q3.");
+    expect(view.standardOutput).toContain("Primary risk:");
+    expect(view.protocolOutput ?? "").toContain("Protocol body.");
+
+    // The sanitizer-level invariants are also restated here so a future
+    // refactor cannot satisfy the regex above by, e.g., string-replacing
+    // "BLOCK_" while leaving the surrounding comment skeleton in place.
+    expect(containsBlockMarkers(view.publicResponse.finalAnswer)).toBe(false);
+    expect(containsBlockMarkers(view.standardOutput)).toBe(false);
+    expect(containsBlockMarkers(view.protocolOutput ?? "")).toBe(false);
+  });
+
+  it("V2 path: falls back to legacy input.protocolOutput when envelope.protocolOutput is null and still sanitizes it", () => {
+    const view = projectTerminalOutcomeForView(
+      projectorInput({
+        terminalOutcome: v2Envelope({ protocolOutput: null }),
+        protocolOutput: RAW_PROTOCOL,
+      }),
+    );
+
+    expect(view.protocolOutput).not.toBeNull();
+    expect(view.protocolOutput ?? "").not.toMatch(/BLOCK_/);
+    expect(view.protocolOutput ?? "").not.toContain("<!--");
+    expect(view.protocolOutput ?? "").toContain("Protocol body.");
+    expect(containsBlockMarkers(view.protocolOutput ?? "")).toBe(false);
+  });
+
+  it("legacy projection path: strips markers from input.standardOutput, input.synthesizedOutput, and input.protocolOutput", () => {
+    // No envelope, no adaptiveIntelligence.terminalOutcome → projectFromLegacy.
+    const view = projectTerminalOutcomeForView(
+      projectorInput({
+        terminalOutcome: null,
+        adaptiveIntelligence: null,
+        synthesizedOutput: RAW_FINAL,
+        standardOutput: RAW_BODY,
+        protocolOutput: RAW_PROTOCOL,
+      }),
+    );
+
+    expect(view.schemaVersion).toBe("legacy_projection");
+
+    expect(view.publicResponse.finalAnswer).not.toMatch(/BLOCK_/);
+    expect(view.standardOutput).not.toMatch(/BLOCK_/);
+    expect(view.protocolOutput ?? "").not.toMatch(/BLOCK_/);
+
+    expect(view.publicResponse.finalAnswer).not.toContain("<!--");
+    expect(view.standardOutput).not.toContain("<!--");
+    expect(view.protocolOutput ?? "").not.toContain("<!--");
+
+    expect(view.publicResponse.finalAnswer).toContain("Final answer body.");
+    expect(view.standardOutput).toContain("Decision: launch in Q3.");
+    expect(view.protocolOutput ?? "").toContain("Protocol body.");
+
+    expect(containsBlockMarkers(view.publicResponse.finalAnswer)).toBe(false);
+    expect(containsBlockMarkers(view.standardOutput)).toBe(false);
+    expect(containsBlockMarkers(view.protocolOutput ?? "")).toBe(false);
+  });
+
+  it("V2 path: an envelope finalAnswer of pure markers projects to empty (not raw markers)", () => {
+    const view = projectTerminalOutcomeForView(
+      projectorInput({
+        terminalOutcome: v2Envelope({
+          finalAnswer: "<!-- BLOCK_FOO --><!-- /BLOCK_FOO -->",
+          standardOutput: "<!-- BLOCK_BAR --><!-- /BLOCK_BAR -->",
+          protocolOutput: "<!-- BLOCK_BAZ --><!-- /BLOCK_BAZ -->",
+        }),
+        // Defeat the synthesizedOutput fallback so we observe the
+        // sanitized envelope value directly.
+        synthesizedOutput: "",
+        standardOutput: "",
+        protocolOutput: null,
+      }),
+    );
+
+    // All three fields collapse to empty after sanitization — and crucially
+    // do NOT fall back to the raw marker string.
+    expect(view.publicResponse.finalAnswer).toBe("");
+    expect(view.standardOutput).toBe("");
+    expect(view.protocolOutput).toBe("");
+    expect(containsBlockMarkers(view.publicResponse.finalAnswer)).toBe(false);
+    expect(containsBlockMarkers(view.standardOutput)).toBe(false);
+    expect(containsBlockMarkers(view.protocolOutput ?? "")).toBe(false);
   });
 });
