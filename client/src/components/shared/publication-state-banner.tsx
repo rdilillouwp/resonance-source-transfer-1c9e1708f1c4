@@ -16,14 +16,16 @@ import {
 /**
  * PublicationStateBanner (Task #1082)
  *
- * Presentation-only. Reads the canonical fields the /view payload already
- * returns and renders:
+ * Presentation-only. Reads the canonical `publicationState` and
+ * `publicationReasonCode` fields the /view payload already returns and
+ * renders:
  *
  *   1. A 4-state pill badge (Certified / Advisory / Withheld / Failed)
- *   2. A one-sentence plain-English caption
- *   3. An expandable "Why this is advisory / withheld / failed" panel
- *      whose three lines are derived from publicationReasonCode (or
- *      publicOutcome.advisoryCauses) — never from a new model call.
+ *      with a one-sentence plain-English caption directly underneath.
+ *   2. **For advisory state only** (per spec step 2): an expandable
+ *      "Why this is advisory" panel whose three lines are derived from
+ *      `publicationReasonCode`. Falls back to a generic blurb for unknown
+ *      codes. Withheld and failed surfaces show the badge + caption only.
  *
  * Strict scope: this component never mutates server state, never recomputes
  * publicationState, and never edits the answer body. It is the user's first
@@ -159,7 +161,7 @@ export function PublicationStateBanner(props: PublicationStateBannerProps) {
                   testId={`${testId}-reason-missing`}
                 />
                 <ReasonRow
-                  label={view.state === "certified" ? "What's certified" : "What would certify it"}
+                  label="What would certify it"
                   body={view.advisoryReason.whatWouldCertify}
                   fg={visual.fg}
                   testId={`${testId}-reason-would-certify`}

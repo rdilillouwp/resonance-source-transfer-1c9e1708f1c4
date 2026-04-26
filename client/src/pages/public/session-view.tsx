@@ -3063,12 +3063,8 @@ export default function SessionView() {
             the user always knows the system's stance on its own answer. */}
         <div className="mb-5" data-testid="section-publication-state">
           <PublicationStateBanner
-            publicOutcome={effectiveData.publicOutcome ?? null}
             publicationState={effectiveData.publicationState ?? null}
             publicationReasonCode={effectiveData.publicationReasonCode ?? null}
-            isHardWithheld={effectiveData.isHardWithheld ?? null}
-            terminalClass={effectiveData.terminalClass ?? null}
-            status={effectiveData.status ?? null}
           />
         </div>
 
@@ -3081,7 +3077,6 @@ export default function SessionView() {
           <div className="mb-6" data-testid="section-public-response">
             <ToneAdapter
               routeProfile={effectiveData.routeProfile ?? null}
-              userInput={effectiveData.userInput ?? null}
               testId="tone-adapter-public-response"
             >
               <PublicResponseCard
@@ -3107,7 +3102,6 @@ export default function SessionView() {
         */}
         <ToneAdapter
           routeProfile={effectiveData.routeProfile ?? null}
-          userInput={effectiveData.userInput ?? null}
           testId="tone-adapter-body"
         >
         {canonicalShell ? (

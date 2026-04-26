@@ -27,15 +27,15 @@ interface ToneAdapterProps extends ToneInput {
 export function ToneAdapter({
   children,
   routeProfile,
-  userInput,
   forceTone,
   testId = "tone-adapter",
 }: ToneAdapterProps) {
-  const tone = forceTone ?? classifyTone({ routeProfile, userInput });
+  const tone = forceTone ?? classifyTone({ routeProfile });
   return (
     <div
       className={`tone-${tone}`}
       data-tone={tone}
+      data-tone-mode={tone}
       data-testid={testId}
     >
       {children}
