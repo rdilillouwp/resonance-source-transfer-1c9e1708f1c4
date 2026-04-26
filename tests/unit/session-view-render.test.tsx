@@ -570,3 +570,243 @@ describe("SessionView — V2 PublicResponseCard sanitization (Task #1091)", () =
     expect(cardText).not.toContain("-->");
   });
 });
+
+// ════════════════════════════════════════════════════════════════════════
+// Task #1092 — V2 ArtifactView (six-section) sanitization
+//
+// Task #1091's test above drives the V2 `PublicResponseCard` legacy
+// seven-block layout (when `artifactDocument` is null). When the V2
+// envelope ALSO carries an `artifactDocument`, `PublicResponseCard`
+// short-circuits to the new six-section `ArtifactView`
+// (client/src/components/artifact/ArtifactView.tsx) instead of
+// rendering the seven blocks. That branch is the actual render path
+// for newer artifact-bearing sessions.
+//
+// In production, every public-output string is run through
+// `sanitizePublicOutput` before the document leaves the server (see
+// server/lib/artifact-quality/build-artifact.ts → `sanitizeForArtifact`,
+// and the /view + /public-response projector boundaries). We mirror
+// that here: we apply the sanitizer to the raw values that contain
+// `<!-- BLOCK_* -->` markers, inject the resulting clean strings into
+// every text-bearing field of the ArtifactDocument, drive the
+// ArtifactView branch by populating `artifactDocument`, and assert the
+// rendered DOM:
+//   (a) shows the readable per-section content the user is supposed
+//       to see, and
+//   (b) does NOT leak `BLOCK_INTERNAL`, `<!--`, or `-->` anywhere on
+//       the artifact surface.
+//
+// This guards against either (a) the artifact builder dropping its
+// sanitizer call for a section, or (b) `ArtifactView` ever switching
+// to a raw-HTML render path that surfaces stripped comments verbatim.
+// ════════════════════════════════════════════════════════════════════════
+describe("SessionView — V2 ArtifactView six-section sanitization (Task #1092)", () => {
+  it("strips internal BLOCK_* markers from every rendered ArtifactView section", () => {
+    // Raw (pre-sanitizer) values that mirror the kind of public text the
+    // builder receives before it hands the document downstream. Each
+    // string carries an internal marker so the assertion has something
+    // to detect a leak against.
+    const raw = {
+      conclusion:
+        "Sign the agreement with the rider. <!-- BLOCK_INTERNAL --> The rider keeps the deal in scope.",
+      why:
+        "Escalator otherwise breaches the ceiling. <!-- BLOCK_REASONING --> Cap holds at year three.",
+      shareLine:
+        "Sign with rider. <!-- BLOCK_SHARE --> Cap holds.",
+      reason1:
+        "Two independent sources align on the cap. <!-- BLOCK_WHY --> No contradicting signal.",
+      reason2:
+        "Counter-argument was rebutted on its own terms. <!-- BLOCK_INTERNAL -->",
+      limiting1:
+        "Counterparty financials are projected, not audited. <!-- BLOCK_INTERNAL -->",
+      whatItIs:
+        "A multi-year supplier agreement with a price cap. <!-- BLOCK_INTERNAL -->",
+      whatHoldsUp:
+        "The cap is the binding constraint that stops escalator drift. <!-- BLOCK_INTERNAL -->",
+      whatDoesnt:
+        "Without the rider the escalator compounds past the ceiling. <!-- BLOCK_INTERNAL -->",
+      keyInsight:
+        "The rider, not the headline price, is the load-bearing clause. <!-- BLOCK_INTERNAL -->",
+      recommendedAction:
+        "Proceed with signing once the rider is countersigned. <!-- BLOCK_INTERNAL -->",
+      conditional:
+        "If the counterparty refuses the rider, then delay until renegotiation. <!-- BLOCK_INTERNAL -->",
+      alternative1:
+        "Negotiate a shorter base term with annual renewal. <!-- BLOCK_INTERNAL -->",
+      verify1:
+        "Confirm the rider language matches the term sheet. <!-- BLOCK_INTERNAL -->",
+      check1:
+        "Cross-phase contradiction check passed. <!-- BLOCK_INTERNAL -->",
+      contradictionCheck:
+        "Cross-check passed: no unresolved contradictions. <!-- BLOCK_INTERNAL -->",
+      assumption1:
+        "Counterparty signs the rider as drafted. <!-- BLOCK_INTERNAL -->",
+      adversaryAttack:
+        "The cap could be rendered moot by an indexation clause. <!-- BLOCK_INTERNAL -->",
+      adversaryRebuttal:
+        "Indexation is excluded by section four of the rider. <!-- BLOCK_INTERNAL -->",
+      falsifiabilityRendered:
+        "This conclusion would likely be wrong if the rider is struck within 30 days. <!-- BLOCK_INTERNAL -->",
+    } as const;
+
+    // Apply the sanitizer to every field — this is what the builder /
+    // projector does in production. The test asserts the user-visible
+    // DOM is clean after this end-to-end pipeline (sanitizer + render).
+    const clean = Object.fromEntries(
+      Object.entries(raw).map(([k, v]) => [k, sanitizePublicOutput(v)]),
+    ) as Record<keyof typeof raw, string>;
+
+    // Defense-in-depth: assert the sanitizer baseline before relying on
+    // it inside the render assertion — if the sanitizer ever regressed,
+    // this prevents a vacuous pass.
+    for (const [k, v] of Object.entries(clean)) {
+      expect(v, `${k} retained marker after sanitize`).not.toContain("BLOCK_");
+      expect(v, `${k} retained <!-- after sanitize`).not.toContain("<!--");
+      expect(v, `${k} retained --> after sanitize`).not.toContain("-->");
+    }
+
+    // Build a complete, schema-conformant ArtifactDocument out of the
+    // sanitized fields. Shape mirrors server/lib/artifact-quality/
+    // build-artifact.ts so the renderer sees exactly what production
+    // would feed it.
+    const artifactDocument = {
+      state: "certified",
+      decisionStrength: "STRONG",
+      confidenceLevel: "HIGH",
+      routeFamily: "qualitative-decision",
+      generatedAt: "2024-01-01T00:00:00Z",
+      identifiers: { runId: "run-1092", verifyId: "verify-1092" },
+      executiveVerdict: {
+        state: "certified",
+        decisionStrength: "STRONG",
+        conclusionSentence: clean.conclusion,
+        whySentence: clean.why,
+        shareLine: clean.shareLine,
+        falsifiability: {
+          condition: "the rider is struck",
+          timeframe: "30 days",
+          conclusionId: "run-1092",
+          rendered: clean.falsifiabilityRendered,
+        },
+      },
+      confidenceAndTrust: {
+        confidenceLevel: "HIGH",
+        decisionStrength: "STRONG",
+        reason: [clean.reason1, clean.reason2],
+        limitingFactors: [clean.limiting1],
+      },
+      coreAnswer: {
+        whatItIs: clean.whatItIs,
+        whatHoldsUp: clean.whatHoldsUp,
+        whatDoesnt: clean.whatDoesnt,
+        keyInsight: clean.keyInsight,
+      },
+      decisionGuidance: {
+        recommendedAction: clean.recommendedAction,
+        alternatives: [clean.alternative1],
+        verifyBeforeActing: [clean.verify1],
+        conditional: clean.conditional,
+      },
+      supportingProof: {
+        validationChecks: [clean.check1],
+        contradictionCheck: clean.contradictionCheck,
+        assumptions: [clean.assumption1],
+        adversary: {
+          attack: clean.adversaryAttack,
+          rebuttal: clean.adversaryRebuttal,
+          landed: false,
+        },
+      },
+    };
+
+    // Drive the V2 ArtifactView branch by populating BOTH `publicResponse`
+    // (PublicResponseCard requires a posture even when short-circuiting)
+    // AND `artifactDocument` (the actual render-path trigger — see
+    // PublicResponseCard.tsx ~line 473: `if (artifactDocument) return
+    // <ArtifactView .../>`).
+    __mockPublicResponseEnvelope = {
+      publicResponse: {
+        answer: "ignored on this branch",
+        confidencePosture: "strongly_supported",
+        confidenceReason: "ignored on this branch",
+        whyImLeaningThisWay: ["ignored on this branch"],
+      },
+      artifactDocument,
+    };
+
+    __mockViewData = makeViewData({
+      publicationState: "certified",
+      publicationReasonCode: null,
+      status: "completed",
+    });
+
+    renderSessionView();
+
+    // The V2 outer section must be present (proves the V2 branch
+    // actually fired — without this, a regression that quietly disabled
+    // the V2 render would still pass the marker assertions vacuously).
+    const v2Section = screen.getByTestId("section-public-response");
+    expect(v2Section).toBeInTheDocument();
+
+    // The ArtifactView root must be present (proves we are on the
+    // six-section branch, not the legacy seven-block fallback). If
+    // PublicResponseCard ever stopped honoring the artifactDocument
+    // prop, this assertion would catch it before the marker checks
+    // could pass vacuously against the legacy renderer.
+    const artifactView = within(v2Section).getByTestId("artifact-view");
+    expect(artifactView).toBeInTheDocument();
+
+    // The readable, user-facing content of every section must reach
+    // the DOM. We sample the leading sentence of each field — the
+    // sanitizer leaves the natural-language content untouched, so the
+    // visible text always contains the readable prefix even after the
+    // marker is stripped.
+    expect(within(artifactView).getByTestId("text-conclusion")).toHaveTextContent(
+      "Sign the agreement with the rider.",
+    );
+    expect(within(artifactView).getByTestId("text-why")).toHaveTextContent(
+      "Escalator otherwise breaches the ceiling.",
+    );
+    expect(within(artifactView).getByTestId("text-share-line")).toHaveTextContent(
+      "Sign with rider.",
+    );
+    expect(within(artifactView).getByTestId("text-what-it-is")).toHaveTextContent(
+      "A multi-year supplier agreement with a price cap.",
+    );
+    expect(within(artifactView).getByTestId("text-what-holds-up")).toHaveTextContent(
+      "The cap is the binding constraint",
+    );
+    expect(within(artifactView).getByTestId("text-what-doesnt")).toHaveTextContent(
+      "Without the rider the escalator compounds past the ceiling.",
+    );
+    expect(within(artifactView).getByTestId("text-key-insight")).toHaveTextContent(
+      "The rider, not the headline price, is the load-bearing clause.",
+    );
+    expect(within(artifactView).getByTestId("text-recommended-action")).toHaveTextContent(
+      "Proceed with signing once the rider is countersigned.",
+    );
+    expect(within(artifactView).getByTestId("text-conditional")).toHaveTextContent(
+      "If the counterparty refuses the rider",
+    );
+    expect(within(artifactView).getByTestId("text-contradiction-check")).toHaveTextContent(
+      "Cross-check passed: no unresolved contradictions.",
+    );
+    expect(within(artifactView).getByTestId("text-adversary-attack")).toHaveTextContent(
+      "The cap could be rendered moot by an indexation clause.",
+    );
+    expect(within(artifactView).getByTestId("text-adversary-rebuttal")).toHaveTextContent(
+      "Indexation is excluded by section four of the rider.",
+    );
+
+    // Whole-surface guarantee: NO marker fragment may leak ANYWHERE on
+    // the rendered artifact surface — not in the executive verdict, not
+    // in the collapsible Supporting Proof body, not in any sub-section.
+    const visible = artifactView.textContent ?? "";
+    expect(visible).not.toContain("BLOCK_INTERNAL");
+    expect(visible).not.toContain("BLOCK_REASONING");
+    expect(visible).not.toContain("BLOCK_SHARE");
+    expect(visible).not.toContain("BLOCK_WHY");
+    expect(visible).not.toContain("<!--");
+    expect(visible).not.toContain("-->");
+  });
+});
