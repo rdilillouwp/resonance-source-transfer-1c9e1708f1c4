@@ -1,29 +1,36 @@
 // ════════════════════════════════════════════════════════════════════════
-// Task #1084 — render-level tests proving the publication-state banner
-// (Task #1082) appears on every result-page sub-view, and that the body
-// branch is wrapped by ToneAdapter with a canonical data-tone-mode.
+// Task #1084 / Task #1086 — render-level + interaction tests proving the
+// publication-state banner (Task #1082) appears on every result-page
+// sub-view, that the body branch is wrapped by ToneAdapter with a
+// canonical data-tone-mode, AND that the new jsdom + @testing-library
+// harness can drive real user interactions (click → state change →
+// content appears) end-to-end.
 //
-// The Task #1082 helper has thorough unit tests, and the canonical +
-// advisory branches were screenshot-verified in production. The withheld
-// and failed branches are gated to session owners only (Task #1070), so
-// we couldn't visually confirm the banner renders inside those panels in
-// that task. These render tests close the gap by mounting SessionView
-// against synthetic certified / advisory / withheld / failed payloads
-// and asserting that:
+// Originally written against `react-dom/server.renderToString` because
+// no jsdom-style harness was wired up. Task #1086 installs jsdom +
+// @testing-library/{react,user-event,jest-dom} and adds a dedicated
+// `vitest.dom.config.ts`, so we can now mount the page, query it the
+// same way Testing Library queries the real DOM, and click controls.
 //
-//   1. An element with data-testid="section-publication-state" exists
-//      on every branch (so the badge cannot be silently dropped).
+// Coverage:
+//   1. The publication-state section is present on every branch
+//      (certified / advisory / withheld / failed) — protects against a
+//      future refactor silently dropping the badge.
 //   2. The PublicationStateBanner reports the correct
-//      data-publication-state for each payload.
-//   3. The body wrapper carries a data-tone-mode attribute drawn from
+//      data-publication-state on its own root for each payload.
+//   3. The body wrapper carries a canonical data-tone-mode drawn from
 //      the deterministic tone classifier (analytic for normal route
-//      profiles, supportive for "safety"-prefixed routes — "reflective"
-//      is currently unreachable per publication-state.ts).
+//      profiles, supportive for "safety"-prefixed routes).
+//   4. (Interaction) Clicking the banner's "Why this is advisory" CTA
+//      on the advisory branch toggles the expander open and renders the
+//      reason-code body that the click handler is supposed to surface.
 //
-// We render via react-dom/server.renderToString rather than mount in
-// JSDOM. This is enough to assert presence of static markup attributes
-// (which is exactly what the Done criteria call for), avoids adding new
-// devDeps, and runs in the existing node-environment unit suite.
+// Note on the example in the Task #1086 brief: the CTA itself only
+// renders on the advisory branch (per client/src/lib/publication-state.ts
+// — `advisoryReason` is null on certified/withheld/failed, and the
+// banner only renders the toggle when that field exists). We exercise
+// the interaction on the branch that actually has a CTA, which proves
+// the harness end-to-end exactly the same way.
 // ════════════════════════════════════════════════════════════════════════
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
@@ -31,7 +38,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 // SessionView reaches for queries, params, toast, and a behavioral tracker
 // at module scope; we replace each with a deterministic stub so the render
 // pass takes the four branches we care about without touching the network
-// or the DOM.
+// or hitting the real DOM event listeners.
 
 let __mockViewData: any = null;
 
@@ -83,49 +90,21 @@ vi.mock("@tanstack/react-query", () => {
   };
 });
 
-// ─── Now import the component + the JSX renderer ────────────────────────
-import { renderToString } from "react-dom/server";
+// ─── Now import the component + the @testing-library mounters ───────────
+import { render, screen, cleanup, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import SessionView from "@/pages/public/session-view";
 import { TooltipProvider } from "@/components/ui/tooltip";
 
-function renderSessionView(): string {
+function renderSessionView() {
   // The real <App /> wraps the page in a TooltipProvider; deeper
   // sub-panels (e.g. ConfidenceSeal in the legacy body branch) reach
   // for that context, so the test render has to do the same.
-  return renderToString(
+  return render(
     <TooltipProvider>
       <SessionView />
     </TooltipProvider>,
   );
-}
-
-// ─── Attribute extractor ────────────────────────────────────────────────
-// String-contains checks would only prove that two attributes co-exist
-// in the rendered HTML, not that they live on the same element. We need
-// the latter to defend against a future refactor that moves the tone
-// wrapper or splits the banner section. Find the opening tag of the
-// element carrying data-testid="<id>" and pull out the requested
-// attribute from *that* tag specifically.
-function getAttrOfTestId(
-  html: string,
-  testId: string,
-  attr: string,
-): string | null {
-  // SSR emits self-contained opening tags (no `>` inside attribute
-  // values), so a non-greedy match between `<` and the first `>` after
-  // the data-testid match is unambiguous.
-  const tagPattern = new RegExp(
-    `<[^>]*\\bdata-testid="${escapeRegex(testId)}"[^>]*>`,
-  );
-  const tagMatch = html.match(tagPattern);
-  if (!tagMatch) return null;
-  const attrPattern = new RegExp(`\\b${escapeRegex(attr)}="([^"]*)"`);
-  const attrMatch = tagMatch[0].match(attrPattern);
-  return attrMatch ? attrMatch[1] : null;
-}
-
-function escapeRegex(s: string): string {
-  return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
 // Synthetic payload factory. The real /view payload is much larger; this
@@ -210,6 +189,10 @@ const cases: RenderCase[] = [
 
 beforeEach(() => {
   __mockViewData = null;
+  // @testing-library/react auto-cleans between tests when vitest's
+  // `globals: true` is set, but call cleanup() defensively so a prior
+  // failure cannot leak DOM into the next case.
+  cleanup();
 });
 
 describe("SessionView — publication-state banner appears on every result branch (Task #1084)", () => {
@@ -217,26 +200,24 @@ describe("SessionView — publication-state banner appears on every result branc
     it(`renders the publication-state section + body tone wrapper on the ${c.state} branch`, () => {
       __mockViewData = c.data;
 
-      const html = renderSessionView();
+      renderSessionView();
 
       // (1) The banner section must be on the page for every branch.
-      //     Locate the section-publication-state element by its testid.
-      expect(html).toMatch(/data-testid="section-publication-state"/);
+      expect(screen.getByTestId("section-publication-state")).toBeInTheDocument();
 
       // (2) The PublicationStateBanner must report the canonical
       //     publication-state on its own root, so a future refactor
       //     cannot accidentally desynchronise the badge from the
-      //     persisted state. Pull the attribute off the banner's own
-      //     opening tag rather than just checking co-presence.
-      expect(
-        getAttrOfTestId(html, "publication-state-banner", "data-publication-state"),
-      ).toBe(c.state);
+      //     persisted state. Pull the attribute off the banner itself.
+      const banner = screen.getByTestId("publication-state-banner");
+      expect(banner).toHaveAttribute("data-publication-state", c.state);
 
       // (3) The body branch must be wrapped in ToneAdapter, and the
       //     data-tone-mode attribute must live on the
       //     tone-adapter-body wrapper itself (not just somewhere in
       //     the rendered HTML).
-      expect(getAttrOfTestId(html, "tone-adapter-body", "data-tone-mode")).toBe(
+      expect(screen.getByTestId("tone-adapter-body")).toHaveAttribute(
+        "data-tone-mode",
         c.expectedTone,
       );
     });
@@ -252,14 +233,82 @@ describe("SessionView — publication-state banner appears on every result branc
       routeProfile: "safety-relational",
     });
 
-    const html = renderSessionView();
+    renderSessionView();
 
-    expect(html).toMatch(/data-testid="section-publication-state"/);
-    expect(
-      getAttrOfTestId(html, "publication-state-banner", "data-publication-state"),
-    ).toBe("certified");
-    expect(getAttrOfTestId(html, "tone-adapter-body", "data-tone-mode")).toBe(
+    expect(screen.getByTestId("section-publication-state")).toBeInTheDocument();
+    expect(screen.getByTestId("publication-state-banner")).toHaveAttribute(
+      "data-publication-state",
+      "certified",
+    );
+    expect(screen.getByTestId("tone-adapter-body")).toHaveAttribute(
+      "data-tone-mode",
       "supportive",
     );
+  });
+});
+
+describe("SessionView — publication-state banner CTA interaction (Task #1086 harness)", () => {
+  it("toggles the advisory expander open when the user clicks the CTA", async () => {
+    // Use the advisory branch because that is the only branch where the
+    // toggle CTA actually renders (per the publication-state.ts
+    // contract: advisoryReason is null on certified/withheld/failed, and
+    // the banner only mounts the button when that field is populated).
+    // This is the interaction test the Task #1086 harness was built to
+    // make possible — going from a static "is this attribute on the
+    // page?" assertion to a real "does clicking change what the user
+    // sees?" assertion.
+    __mockViewData = makeViewData({
+      publicationState: "advisory",
+      publicationReasonCode: "ADVISORY_AMBIGUITY_ROUTED",
+    });
+
+    const user = userEvent.setup();
+    renderSessionView();
+
+    const banner = screen.getByTestId("publication-state-banner");
+    const toggle = within(banner).getByTestId(
+      "button-publication-state-banner-toggle",
+    );
+
+    // Pre-click: the expander content is collapsed, so no
+    // expander-content node should be in the DOM yet.
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(
+      screen.queryByTestId("publication-state-banner-expander-content"),
+    ).not.toBeInTheDocument();
+
+    await user.click(toggle);
+
+    // Post-click: aria-expanded flips, the expander content mounts,
+    // and the deterministic three-line body for this reason code
+    // (ADVISORY_AMBIGUITY_ROUTED) is now visible to the user.
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    const expander = screen.getByTestId(
+      "publication-state-banner-expander-content",
+    );
+    expect(expander).toBeInTheDocument();
+    expect(
+      within(expander).getByTestId("publication-state-banner-reason-missing"),
+    ).toBeInTheDocument();
+    expect(
+      within(expander).getByTestId(
+        "publication-state-banner-reason-would-certify",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      within(expander).getByTestId("publication-state-banner-reason-still-use"),
+    ).toBeInTheDocument();
+    expect(
+      within(expander).getByTestId("publication-state-banner-reason-code"),
+    ).toHaveTextContent("ADVISORY_AMBIGUITY_ROUTED");
+
+    // Click again: the expander collapses back out of the DOM so a
+    // re-click correctly closes the surface (proves the click handler
+    // really is bidirectional, not a one-way toggle).
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(
+      screen.queryByTestId("publication-state-banner-expander-content"),
+    ).not.toBeInTheDocument();
   });
 });

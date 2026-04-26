@@ -11,8 +11,12 @@ export default mergeConfig(
   sharedVitestConfig,
   defineConfig({
     test: {
-      include: ["tests/unit/**/*.test.ts", "tests/unit/**/*.test.tsx"],
-      exclude: [...SHARED_EXCLUDES],
+      // Pure-node suite only. `.test.tsx` files (React render/interaction
+      // tests that need a jsdom environment) live in the dedicated DOM
+      // suite (`vitest.dom.config.ts`, Task #1086) so this suite stays
+      // fast and the two suites cannot drift on environment.
+      include: ["tests/unit/**/*.test.ts"],
+      exclude: [...SHARED_EXCLUDES, "tests/unit/**/*.test.tsx"],
     },
   }),
 );

@@ -111,6 +111,30 @@ The application features a two-tier role system (User and Admin) and comprises P
     - **Internal Terminal-State Vocabulary**: Standardizes internal terminal states (`certified | advisory | withheld`).
     - **Decision Recovery**: Implements mandatory advisory recovery for safe decision-shaped prompts, preventing hardlocks as `INSUFFICIENT` except for specific canonical codes.
 
+## Test Environments (Task #1086)
+The vitest suites are split by execution environment so render/interaction
+tests do not slow down the pure-logic suites and so a test cannot
+accidentally run in the wrong environment:
+- **Unit suite** — `vitest.unit.config.ts`. `environment: "node"`. Includes
+  `tests/unit/**/*.test.ts` only (`*.test.tsx` is explicitly excluded).
+  Setup file: `tests/setup-unit.ts`. Run via the `test:unit` workflow or
+  `npx vitest run --config vitest.unit.config.ts`.
+- **DOM suite** — `vitest.dom.config.ts`. `environment: "jsdom"`. Includes
+  `tests/unit/**/*.test.tsx` and uses `tests/setup-dom.ts` to wire up
+  `@testing-library/jest-dom` matchers. Use this suite for any test that
+  needs to mount React with `@testing-library/react`, query the DOM via
+  `screen.getByTestId`, or drive interactions with
+  `@testing-library/user-event`. Run via the `test:dom` workflow or
+  `npx vitest run --config vitest.dom.config.ts`.
+- **Contracts suite** — `vitest.contracts.config.ts`. Schema and
+  state-machine invariants. Pure node, no DB.
+- **Pre-deploy gate** — `vitest.config.ts`. Runs unit (`*.test.ts`) +
+  contracts. Does not currently include the DOM suite; CI runs `test:dom`
+  as a separate workflow alongside the pre-deploy gate.
+- All four configs extend `vitest.shared.ts`. When adding a shared option
+  (esbuild JSX, resolve aliases, common excludes), change it there — do
+  not duplicate it across configs.
+
 ## External Dependencies
 - **Database**: PostgreSQL
 - **AI Providers**: OpenAI GPT, Anthropic Claude, Google Gemini

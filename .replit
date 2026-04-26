@@ -61,6 +61,10 @@ args = "test:contracts"
 task = "workflow.run"
 args = "bench-capture"
 
+[[workflows.workflow.tasks]]
+task = "workflow.run"
+args = "test:dom"
+
 [[workflows.workflow]]
 name = "Start application"
 author = "agent"
@@ -149,6 +153,17 @@ outputType = "console"
 [[workflows.workflow.tasks]]
 task = "shell.exec"
 args = "DELIVERY_TIERS_V1=1 BENCH_INVITE_CODE=BETA35 npx tsx scripts/benchmarks/run-suite.ts --fixtures benchmarks/fixtures/v1 --output benchmarks/baseline"
+
+[[workflows.workflow]]
+name = "test:dom"
+author = "agent"
+
+[[workflows.workflow.tasks]]
+task = "shell.exec"
+args = "npx vitest run --config vitest.dom.config.ts"
+
+[workflows.workflow.metadata]
+outputType = "console"
 
 [agent]
 integrations = ["javascript_openai_ai_integrations:2.0.0"]
