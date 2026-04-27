@@ -193,7 +193,7 @@ async function runSingleLiveTest(
 
   try {
     const runResp = await makeRequest("POST", "/api/public/run", {
-      userInput: prompt,
+      input: prompt,
     }, auth.cookies, auth.csrfToken);
 
     if (runResp.statusCode !== 200) {
