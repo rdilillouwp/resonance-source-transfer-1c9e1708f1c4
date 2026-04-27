@@ -1,0 +1,168 @@
+Do NOT write or modify the patent draft yet.
+
+Your job is to extract the TRUE invention boundaries from the actual codebase and existing invention disclosure so that patent framing is based on reality, not assumptions.
+
+Output file:
+.local/patent/INVENTION_SCOPE_ANALYSIS.md
+
+---
+
+## GOAL
+
+Determine what the invention ACTUALLY is — not what it is called.
+
+You must analyze:
+1. The current codebase
+2. .local/patent/INVENTION_DISCLOSURE.md
+3. Any prior provisional / patent package files in the repo
+
+---
+
+## REQUIRED OUTPUT STRUCTURE
+
+# 1. System Decomposition
+
+Break the system into major layers:
+
+- Input / prompt handling
+- Reasoning / phase execution
+- Validation / gating
+- Terminal outcome / publication state
+- Projection (/view, /status, UI)
+- Output sanitization
+- Export / artifact generation
+
+For each layer:
+- what it does
+- key files/functions
+- whether it is core or supporting
+
+---
+
+# 2. Dependency Graph (Critical)
+
+Explain:
+
+- Which components depend on which
+- What must exist for the system to function
+- What components can be removed without breaking guarantees
+
+---
+
+# 3. Invariant Analysis (MOST IMPORTANT)
+
+List ALL enforced invariants in the system:
+
+Examples:
+- publication state must be consistent across DB, /view, /status, UI
+- no BLOCK_* markers can reach any public surface
+- output must pass through a controlled write path
+- only valid terminal states can be published
+
+For each invariant:
+- where it is enforced (file/function)
+- what breaks if removed
+
+---
+
+# 4. Enforcement vs Generation Separation
+
+Clearly separate:
+
+A. Generation layer (LLM / reasoning / synthesis)
+B. Enforcement layer (validation / output control / consistency)
+
+Explain which layer is:
+- replaceable
+- essential
+- unique
+
+---
+
+# 5. Candidate “Invention Cores”
+
+Propose 3–5 possible invention framings based on actual code:
+
+Examples:
+- Output governance system
+- Multi-surface consistency enforcement
+- Structured decision-state publication system
+- Deterministic AI output integrity system
+
+For each:
+- what parts of the system it captures
+- what parts it excludes
+- strengths (defensibility)
+- weaknesses (too narrow / too broad)
+
+---
+
+# 6. Boundary Test
+
+For each candidate framing, answer:
+
+“If this part is removed, does the invention still exist?”
+
+This determines:
+- what is essential
+- what is optional
+
+---
+
+# 7. Prior Provisional Alignment
+
+Compare current system vs prior provisional:
+
+- what still exists
+- what has changed
+- what is stronger now
+- what should NOT be claimed anymore
+
+---
+
+# 8. Recommended Invention Definition
+
+Based on everything above, give ONE final recommended definition:
+
+- 1 sentence version
+- 1 paragraph version
+
+This must:
+- NOT be too broad (AI system)
+- NOT be too narrow (UI/output only)
+- reflect actual enforced mechanisms
+
+---
+
+# 9. Claim Anchors
+
+List 5–10 “claim anchors”:
+
+These are the most defensible technical elements, such as:
+- single source of truth publication state
+- cross-surface consistency enforcement
+- writer chokepoint
+- output sanitization pipeline
+- invariant validation
+
+Each must include:
+- file/function evidence
+- why it is hard to replicate
+
+---
+
+# CRITICAL RULES
+
+- Do NOT write claims yet
+- Do NOT draft the patent yet
+- Do NOT assume intent — derive from code
+- Do NOT include UI-only features as core invention
+- Do NOT overgeneralize to “AI system”
+
+---
+
+# OUTPUT
+
+.local/patent/INVENTION_SCOPE_ANALYSIS.md
+
+This document will be used to correctly frame the patent in the next step.
