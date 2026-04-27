@@ -1134,3 +1134,51 @@ id = "c0KqABQfGHxRZOnCC7F_G"
 uri = "file://.local/patent/PATENT_DRAFT.md"
 type = "text"
 title = "PATENT_DRAFT.md — USPTO-style continuation-in-part specification"
+
+[[outputs]]
+id = "4DQZpPxy49cMUtlf484xz"
+uri = "file://.local/patent/PATENT_SPECIFICATION.md"
+type = "text"
+title = "Patent Specification"
+
+[[outputs]]
+id = "f8hXkN_PEaG6mYpjh3aem"
+uri = "file://.local/patent/CLAIMS.md"
+type = "text"
+title = "Claims"
+
+[[outputs]]
+id = "6BJMJiITixmfCqzElSFGF"
+uri = "file://.local/patent/ABSTRACT.md"
+type = "text"
+title = "Abstract"
+
+[[outputs]]
+id = "ZVTqgpdkBKPbJ2XIx79XX"
+uri = "file://.local/patent/DRAWINGS.md"
+type = "text"
+title = "Drawings (Numbered Components)"
+
+[[outputs]]
+id = "6_bGAFIwawXVg35CLLQJR"
+uri = "file://.local/patent/FIGURES_INSTRUCTIONS.md"
+type = "text"
+title = "Figures - Build Instructions"
+
+[[outputs]]
+id = "vafB58v7pCYTBkRoae_EZ"
+uri = "file://.local/patent/APPLICATION_DATA_SHEET.md"
+type = "text"
+title = "Application Data Sheet"
+
+[[outputs]]
+id = "mzHxSaAwsQoZVvVknjFiq"
+uri = "file://exports/patent_filing_package.pdf"
+type = "pdf"
+title = "Patent Filing Package — Combined PDF (Attorney-Review-Ready)"
+
+[[outputs]]
+id = "jLC8RRxN6rW97k_mKrMLw"
+uri = "file://exports/CIP_READINESS_AUDIT.pdf"
+type = "pdf"
+title = "CIP Readiness Audit (PDF)"

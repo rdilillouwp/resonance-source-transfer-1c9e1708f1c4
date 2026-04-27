@@ -1,0 +1,116 @@
+You are refining an existing patent claim set for a non-provisional application.
+
+The current claims are structurally strong but require precision adjustments to:
+- broaden independent claim scope
+- reduce design-around risk
+- remove unnecessary implementation constraints
+- elevate core enforcement concepts
+
+You MUST NOT rewrite the entire claim set from scratch.
+You MUST preserve all valid existing coverage and dependent claims unless modification is explicitly required.
+
+---
+
+## PRIMARY OBJECTIVE
+
+Refine the claim set to strengthen legal defensibility while maintaining grounding in the actual implementation.
+
+---
+
+## REQUIRED MODIFICATIONS
+
+### 1. Refactor Independent Claim 1 (CRITICAL)
+
+Modify Claim 1 as follows:
+
+- SHORTEN and ABSTRACT the deterministic validation logic:
+  - Replace the explicit multi-branch precedence ladder with:
+    "a deterministic validation function applying a predefined precedence-based classification over structured signals"
+
+- REMOVE overly specific ordering and enumerated branches from Claim 1
+  - Move any detailed classification steps into dependent claims
+
+- REPLACE:
+  "pure function"
+  WITH:
+  "deterministic validation function"
+
+- GENERALIZE the chokepoint language:
+  Replace overly implementation-specific descriptions with:
+  "a single authorized persistence pathway that enforces invariant validation prior to committing an authoritative release-state record"
+
+- ENSURE Claim 1 still includes:
+  - generation layer (model-agnostic)
+  - enforcement layer
+  - projection layer
+  - authoritative release-state record
+  - cross-surface consistency
+  - multi-boundary output integrity enforcement
+
+---
+
+### 2. ADD NEW DEPENDENT CLAIM (MANDATORY)
+
+Add a new dependent claim that explicitly states:
+
+> No projection-layer surface is permitted to emit output unless the output is derived from a validated and committed authoritative release-state record.
+
+This must be written in formal patent claim language.
+
+---
+
+### 3. STRENGTHEN SANITIZATION FRAMING
+
+Across all claims:
+
+- Reframe sanitization from "cleanup" to:
+  "preventing internal system artifacts or corruption forms from becoming externally observable outputs"
+
+- Keep implementation details in dependent claims only
+
+---
+
+### 4. PRESERVE EXISTING STRENGTHS
+
+Do NOT weaken or remove:
+
+- single chokepoint enforcement
+- cross-surface consistency enforcement
+- canonical source-of-truth behavior
+- mirror-drift detection
+- recovery workers writing through the same chokepoint
+- model-agnostic, storage-agnostic, interface-agnostic framing
+
+---
+
+### 5. DESIGN-AROUND RESISTANCE CHECK
+
+After refinement, ensure:
+
+- Claims are NOT dependent on:
+  - specific field names (e.g., TerminalOutcome, publicationState)
+  - specific ordering of validation steps
+  - specific validator implementations
+
+- Claims DO enforce:
+  - deterministic output validation before publication
+  - single authoritative state control
+  - cross-surface consistency
+  - output integrity enforcement across boundaries
+
+---
+
+## OUTPUT FORMAT
+
+Return:
+
+1. Revised Claim 1 (fully rewritten)
+2. The newly added dependent claim
+3. Any minimally modified dependent claims (only where necessary)
+4. A short note (max 5 bullets) explaining what was strengthened
+
+Do NOT output the entire patent again.
+Do NOT remove existing claims unless required.
+Do NOT introduce speculative features.
+
+This is a refinement pass only.

@@ -1,0 +1,59 @@
+You are performing a final technical hardening pass on the system documentation package.
+
+Do not modify application code.
+Do not rewrite the whole package.
+Do not make legal conclusions.
+Do not generate new claims from scratch.
+
+Goal:
+Strengthen the documentation against three technical weaknesses:
+
+1. Avoid reducing the system to “validation + database write.”
+2. Clarify that the architecture is a system-wide invariant enforcement layer, not ordinary moderation/filtering.
+3. Add support for non-single-record implementations, such as logically authoritative state derived from an append-only event log.
+
+Files:
+.local/patent/PATENT_SPECIFICATION.md
+.local/patent/CLAIMS.md
+.local/patent/DRAWINGS.md
+.local/patent/FIGURES_INSTRUCTIONS.md
+.local/patent/ABSTRACT.md
+
+Required edits:
+
+1. Specification — add a short paragraph in the Summary and Detailed Description explaining that the invention enforces system-wide output-publication invariants across generation, persistence, projection, rendering, and export, rather than merely validating text and storing a result.
+
+2. Specification — add an alternative embodiment stating that the “authoritative release-state record” may be implemented as:
+- a single transactional row,
+- a logically authoritative record,
+- or a deterministic state derived from an append-only event log,
+provided all projection surfaces read the same authoritative state and do not independently re-derive classification from candidate output or intermediate signals.
+
+3. Claims — add one dependent claim covering the event-log / logically authoritative state embodiment.
+Suggested language:
+“The system of Claim 1, wherein the authoritative release-state record is implemented as a logically authoritative state derived from an append-only event log, the logically authoritative state being deterministically reduced from events committed through the single authorized persistence pathway, and wherein every projection-layer surface reads the logically authoritative state through the single shared coercion site.”
+
+4. Claims — add one dependent claim clarifying that the enforcement layer provides system-wide invariant enforcement across all release paths, not merely content filtering.
+Suggested language:
+“The system of Claim 1, wherein the deterministic enforcement layer enforces a plurality of publication invariants across persistence, projection, rendering, and export boundaries, such that release-state consistency and output-integrity enforcement are preserved across all externally observable release paths.”
+
+5. Abstract — lightly revise to describe the system as “system-wide output-publication invariant enforcement,” not merely classification and storage.
+
+6. Drawings / Figure instructions — if needed, add optional note to FIG. 3 that the authoritative release-state record may be physically stored as a row or logically derived from an append-only event stream.
+
+7. Generate:
+.local/patent/HARDENING_REPORT.md
+
+Report must include:
+- files changed
+- exact additions made
+- new claim numbers added
+- whether claim count changed
+- any unresolved issues
+
+Constraints:
+- Preserve existing terminology.
+- Do not weaken current claims.
+- Do not remove implementation-backed detail.
+- Do not introduce unsupported behavior.
+- Do not touch application code.
