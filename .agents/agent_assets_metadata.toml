@@ -1122,3 +1122,9 @@ id = "ReSfL6MgUV7sCffZi2S90"
 uri = "file://.local/patent/INVENTION_DISCLOSURE.md"
 type = "text"
 title = "Patent Invention Disclosure — TerminalOutcome & Trust Enforcement System"
+
+[[outputs]]
+id = "AvNhPDmS6WhiHoyYeoOpU"
+uri = "file://.local/patent/INVENTION_SCOPE_ANALYSIS.md"
+type = "text"
+title = "Invention Scope Analysis (Task #1096 deliverable)"
