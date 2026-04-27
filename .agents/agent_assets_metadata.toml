@@ -1175,7 +1175,7 @@ title = "Application Data Sheet"
 id = "mzHxSaAwsQoZVvVknjFiq"
 uri = "file://exports/patent_filing_package.pdf"
 type = "pdf"
-title = "Patent Filing Package — Combined PDF (Attorney-Review-Ready)"
+title = "Patent Filing Package — full PDF (90 pages, attorney-review-ready)"
 
 [[outputs]]
 id = "jLC8RRxN6rW97k_mKrMLw"
@@ -1188,3 +1188,15 @@ id = "ztYxiH1BHdGVxRYDIgZaB"
 uri = "file://attached_assets/test-results/codebase-audit-2026-04-27.pdf"
 type = "pdf"
 title = "Codebase-Wide Hang & Watchdog Audit (Task #1104)"
+
+[[outputs]]
+id = "BBDAhaYPWE9vzlwGG2AM5"
+uri = "file://patent_publication_state/PATENT_DRAFT.md"
+type = "text"
+title = "Patent Specification — markdown source (canonical)"
+
+[[outputs]]
+id = "MbEY6SDUZ0S9Z_tDOcHTN"
+uri = "file://patent_publication_state/figures/DRAWINGS.pdf"
+type = "pdf"
+title = "Drawings only — FIG. 1–FIG. 6 combined PDF"
