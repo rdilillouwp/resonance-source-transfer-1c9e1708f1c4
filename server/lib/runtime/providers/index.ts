@@ -128,6 +128,19 @@ export interface ProviderCallOptions {
    * choice for everything else.
    */
   noCoalesce?: boolean;
+  /**
+   * Task #1104 — optional caller AbortSignal threaded into the
+   * underlying provider fetch. When the synthesizer's per-rung
+   * wall-clock kill (or watchdog stall reap) fires, this signal
+   * propagates into the in-flight HTTP request so the socket actually
+   * closes — preventing the "phantom in-flight" condition that pinned
+   * the concurrency throttle slot in production run #93.
+   *
+   * Note: when set, this signal is composed with each provider's own
+   * default ceiling (60s for Anthropic/Gemini, 90s for OpenAI). Either
+   * source aborts the fetch.
+   */
+  signal?: AbortSignal;
 }
 
 // Task #907 — `effectiveModel` is the single source of truth: callers may
@@ -141,19 +154,21 @@ async function dispatchProviderCall(
   options: ProviderCallOptions,
   effectiveModel: string,
 ): Promise<ModelCallResult> {
-  const { provider, messages, maxTokens, userApiKey } = options;
+  const { provider, messages, maxTokens, userApiKey, signal } = options;
   switch (provider) {
     case "openai":
-      return callOpenAI(messages, effectiveModel, maxTokens);
+      // Task #1104 — callOpenAI's externalSignal is the 4th parameter.
+      // Threading `signal` here lets a synthesizer rung kill the fetch.
+      return callOpenAI(messages, effectiveModel, maxTokens, signal);
     case "anthropic": {
       const apiKey = resolveServerApiKey(provider) ?? userApiKey;
       if (!apiKey) throw new Error("Anthropic is not available: no server API key is configured and no user API key was provided.");
-      return callAnthropic(messages, apiKey, effectiveModel);
+      return callAnthropic(messages, apiKey, effectiveModel, signal);
     }
     case "gemini": {
       const apiKey = resolveServerApiKey(provider) ?? userApiKey;
       if (!apiKey) throw new Error("Gemini is not available: no server API key is configured and no user API key was provided.");
-      return callGemini(messages, apiKey, effectiveModel);
+      return callGemini(messages, apiKey, effectiveModel, signal);
     }
     default:
       throw new Error(`Provider not configured: ${provider}`);

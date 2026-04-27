@@ -1018,6 +1018,11 @@ col sessions.advisory_reason type=text/text null=YES default=
 col sessions.analysis_type type=json/json null=YES default=
 col sessions.archetype_prediction type=json/json null=YES default=
 col sessions.artifact_document type=jsonb/jsonb null=YES default=
+col sessions.baseline_last_attempt_at type=timestamp without time zone/timestamp null=YES default=
+col sessions.baseline_last_error type=text/text null=YES default=
+col sessions.baseline_retry_available type=boolean/bool null=NO default=false
+col sessions.baseline_retry_count type=integer/int4 null=NO default=0
+col sessions.baseline_status type=text/text null=YES default=
 col sessions.behavioral_signals type=json/json null=YES default=
 col sessions.clarification_deadline type=timestamp without time zone/timestamp null=YES default=
 col sessions.clarification_question type=text/text null=YES default=
@@ -1099,6 +1104,17 @@ col symbol_extractions.lens type=text/text null=NO default=
 col symbol_extractions.raw_section type=text/text null=YES default=
 col symbol_extractions.session_id type=integer/int4 null=NO default=
 col symbol_extractions.symbols type=ARRAY/_text null=NO default=
+col synthesis_attempts.abort_reason type=text/text null=YES default=
+col synthesis_attempts.attempt_id type=text/text null=NO default=
+col synthesis_attempts.completed_at type=timestamp without time zone/timestamp null=YES default=
+col synthesis_attempts.expected_timeout_ms type=integer/int4 null=NO default=
+col synthesis_attempts.id type=integer/int4 null=NO default=nextval('synthesis_attempts_id_seq'::regclass)
+col synthesis_attempts.ladder_step type=text/text null=NO default=
+col synthesis_attempts.last_heartbeat_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col synthesis_attempts.provider_call_id type=text/text null=YES default=
+col synthesis_attempts.session_id type=integer/int4 null=NO default=
+col synthesis_attempts.started_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col synthesis_attempts.status type=text/text null=NO default='running'::text
 col user_memory_profiles.created_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
 col user_memory_profiles.id type=integer/int4 null=NO default=nextval('user_memory_profiles_id_seq'::regclass)
 col user_memory_profiles.invite_code_id type=integer/int4 null=NO default=
@@ -1382,6 +1398,8 @@ con subscription_plans p subscription_plans_pkey: PRIMARY KEY (id)
 con subscription_plans u subscription_plans_slug_unique: UNIQUE (slug)
 con symbol_extractions p symbol_extractions_pkey: PRIMARY KEY (id)
 con symbol_extractions f symbol_extractions_session_id_sessions_id_fk: FOREIGN KEY (session_id) REFERENCES sessions(id)
+con synthesis_attempts p synthesis_attempts_pkey: PRIMARY KEY (id)
+con synthesis_attempts f synthesis_attempts_session_id_fkey: FOREIGN KEY (session_id) REFERENCES sessions(id)
 con user_memory_profiles f user_memory_profiles_invite_code_id_invite_codes_id_fk: FOREIGN KEY (invite_code_id) REFERENCES invite_codes(id)
 con user_memory_profiles u user_memory_profiles_invite_code_id_unique: UNIQUE (invite_code_id)
 con user_memory_profiles p user_memory_profiles_pkey: PRIMARY KEY (id)
@@ -1549,6 +1567,10 @@ idx sessions.sessions_verification_id_idx: CREATE INDEX sessions_verification_id
 idx subscription_plans.subscription_plans_pkey: CREATE UNIQUE INDEX subscription_plans_pkey ON public.subscription_plans USING btree (id)
 idx subscription_plans.subscription_plans_slug_unique: CREATE UNIQUE INDEX subscription_plans_slug_unique ON public.subscription_plans USING btree (slug)
 idx symbol_extractions.symbol_extractions_pkey: CREATE UNIQUE INDEX symbol_extractions_pkey ON public.symbol_extractions USING btree (id)
+idx synthesis_attempts.synthesis_attempts_attempt_id_idx: CREATE INDEX synthesis_attempts_attempt_id_idx ON public.synthesis_attempts USING btree (attempt_id)
+idx synthesis_attempts.synthesis_attempts_heartbeat_idx: CREATE INDEX synthesis_attempts_heartbeat_idx ON public.synthesis_attempts USING btree (last_heartbeat_at)
+idx synthesis_attempts.synthesis_attempts_pkey: CREATE UNIQUE INDEX synthesis_attempts_pkey ON public.synthesis_attempts USING btree (id)
+idx synthesis_attempts.synthesis_attempts_session_status_idx: CREATE INDEX synthesis_attempts_session_status_idx ON public.synthesis_attempts USING btree (session_id, status)
 idx user_memory_profiles.user_memory_profiles_invite_code_id_unique: CREATE UNIQUE INDEX user_memory_profiles_invite_code_id_unique ON public.user_memory_profiles USING btree (invite_code_id)
 idx user_memory_profiles.user_memory_profiles_pkey: CREATE UNIQUE INDEX user_memory_profiles_pkey ON public.user_memory_profiles USING btree (id)
 idx user_profiles.user_profiles_identity_idx: CREATE UNIQUE INDEX user_profiles_identity_idx ON public.user_profiles USING btree (identifier_type, identifier_value)

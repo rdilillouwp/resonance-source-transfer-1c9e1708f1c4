@@ -14,10 +14,46 @@ function toGeminiParts(content: string | ContentBlock[]) {
   });
 }
 
+// Task #1104 — default per-call wall-clock ceiling (ms) when the caller
+// passes no externalSignal. Same shape as the Anthropic provider; see
+// rationale there. Synthesizer rungs supply their own externalSignal
+// and will preempt this default.
+const GEMINI_CALL_TIMEOUT_MS = 60_000;
+
+// Task #1104 — single bounded retry on transient errors (5xx, network).
+const GEMINI_RETRY_BACKOFF_MS = 1_500;
+
+function isTransientFetchError(err: unknown): boolean {
+  if (err instanceof Error) {
+    if (err.name === "AbortError") return false;
+    const m = err.message.toLowerCase();
+    if (
+      m.includes("econnreset") ||
+      m.includes("etimedout") ||
+      m.includes("enotfound") ||
+      m.includes("econnrefused") ||
+      m.includes("fetch failed") ||
+      m.includes("network")
+    ) return true;
+  }
+  return false;
+}
+
+function isTransientHttpStatus(status: number): boolean {
+  if (status === 429) return true;
+  if (status >= 500 && status < 600) return true;
+  return false;
+}
+
 export async function callGemini(
   messages: ModelMessage[],
   userApiKey: string,
-  model: string = "gemini-1.5-flash"
+  model: string = "gemini-1.5-flash",
+  // Task #1104 — accept optional caller signal symmetric with
+  // callOpenAI / callAnthropic so the synthesizer's rung wall-clock
+  // kill (or watchdog stall reap) can cancel an in-flight Gemini call
+  // for real. Backwards compatible with all existing callers.
+  externalSignal?: AbortSignal,
 ): Promise<ModelCallResult> {
   const systemMessages = messages.filter(m => m.role === "system");
   const conversationMessages = messages.filter(m => m.role !== "system");
@@ -36,63 +72,121 @@ export async function callGemini(
   }
 
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${userApiKey}`;
-
-  // Task #907 / #950 — sharedFetchInit() adds keepalive: true; the
-  // explicit undici Agent in keepalive-transport.ts handles pooling
-  // (tunable via PROVIDER_KEEPALIVE_* env vars).
-  const response = await fetch(url, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({
-      ...(systemInstruction ? { system_instruction: systemInstruction } : {}),
-      contents,
-      generationConfig: { maxOutputTokens: 8192 },
-    }),
-    ...sharedFetchInit(),
+  const requestBody = JSON.stringify({
+    ...(systemInstruction ? { system_instruction: systemInstruction } : {}),
+    contents,
+    generationConfig: { maxOutputTokens: 8192 },
   });
 
-  if (!response.ok) {
-    const status = response.status;
-    if (status === 400) throw new Error("Gemini API key is invalid or request was malformed.");
-    if (status === 403) throw new Error("Gemini API key is unauthorized or the API is not enabled.");
-    if (status === 429) throw new Error("Gemini rate limit exceeded. Please try again later.");
-    throw new Error(`Gemini API error ${status}: request failed`);
+  // Task #1104 — bounded single-attempt retry on transient errors.
+  // Caller-driven aborts and 4xx auth/validation errors do NOT trigger
+  // a retry. See callAnthropic for matching pattern.
+  const ATTEMPTS = 2;
+  let lastError: unknown = null;
+  for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
+    const localController = new AbortController();
+    const ceilingTimer = setTimeout(() => localController.abort(), GEMINI_CALL_TIMEOUT_MS);
+    let externallyAborted = false;
+    let detachExternal: (() => void) | null = null;
+    if (externalSignal) {
+      if (externalSignal.aborted) {
+        externallyAborted = true;
+        localController.abort();
+      } else {
+        const onAbort = () => {
+          externallyAborted = true;
+          localController.abort();
+        };
+        externalSignal.addEventListener("abort", onAbort, { once: true });
+        detachExternal = () => externalSignal.removeEventListener("abort", onAbort);
+      }
+    }
+
+    let response: Response;
+    try {
+      try {
+        // Task #907 / #950 — sharedFetchInit() adds keepalive: true; the
+        // explicit undici Agent in keepalive-transport.ts handles pooling
+        // (tunable via PROVIDER_KEEPALIVE_* env vars).
+        // Task #1104 — composes default 60s ceiling with optional caller signal.
+        response = await fetch(url, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: requestBody,
+          ...sharedFetchInit(),
+          signal: localController.signal,
+        });
+      } catch (fetchErr: unknown) {
+        if (externallyAborted) {
+          throw new Error("Gemini call cancelled by caller (synthesis rung wall-clock kill or watchdog reap)");
+        }
+        if (localController.signal.aborted) {
+          console.warn(`[gemini] TIMEOUT after ${GEMINI_CALL_TIMEOUT_MS}ms`);
+          throw new Error(`Gemini call timed out after ${GEMINI_CALL_TIMEOUT_MS}ms`);
+        }
+        if (attempt < ATTEMPTS - 1 && isTransientFetchError(fetchErr)) {
+          lastError = fetchErr;
+          console.warn(`[gemini] transient fetch error (${(fetchErr as Error).message}) — retrying once after ${GEMINI_RETRY_BACKOFF_MS}ms`);
+          await new Promise(r => setTimeout(r, GEMINI_RETRY_BACKOFF_MS));
+          continue;
+        }
+        throw fetchErr;
+      }
+
+      if (!response.ok) {
+        const status = response.status;
+        if (status === 400) throw new Error("Gemini API key is invalid or request was malformed.");
+        if (status === 403) throw new Error("Gemini API key is unauthorized or the API is not enabled.");
+        if (attempt < ATTEMPTS - 1 && isTransientHttpStatus(status)) {
+          lastError = new Error(`Gemini API error ${status}`);
+          console.warn(`[gemini] transient HTTP ${status} — retrying once after ${GEMINI_RETRY_BACKOFF_MS}ms`);
+          await new Promise(r => setTimeout(r, GEMINI_RETRY_BACKOFF_MS));
+          continue;
+        }
+        if (status === 429) throw new Error("Gemini rate limit exceeded. Please try again later.");
+        throw new Error(`Gemini API error ${status}: request failed`);
+      }
+
+      // Task #852: Gemini does not surface a stable upstream request id in
+      // headers, so we derive a content-bound receipt: sha256 of the verbatim
+      // response body. The receipt is verifiable (anyone with the body bytes
+      // recomputes the same hash) and uniquely identifies this exact upstream
+      // response. Header request id, if present, takes precedence.
+      const headerRequestId =
+        response.headers.get("x-goog-request-id") ?? response.headers.get("x-request-id");
+      const rawBody = await response.text();
+      const data = JSON.parse(rawBody) as {
+        candidates: { content: { parts: { text: string }[] }; finishReason?: string }[];
+        usageMetadata?: { promptTokenCount: number; candidatesTokenCount: number };
+      };
+
+      const text = data.candidates?.[0]?.content?.parts?.map(p => p.text).join("") ?? "";
+      const providerRequestId = headerRequestId
+        ? `gemini:req:${headerRequestId}`
+        : `gemini:resp-sha256:${createHash("sha256").update(rawBody).digest("hex")}`;
+
+      // Task #857: when the receipt is the content-bound sha256 of the raw body
+      // (i.e. no upstream header request id was returned), surface the raw body
+      // so the caller can persist it alongside the receipt. This is what makes
+      // the receipt independently re-verifiable by an auditor — they re-hash the
+      // stored body and confirm it matches the recorded receipt. When a header
+      // request id IS returned, the receipt is self-attesting via Google's own
+      // logs and we do not need to persist the body.
+      const providerResponseBody = headerRequestId ? undefined : rawBody;
+
+      return {
+        output: text,
+        promptTokens: data.usageMetadata?.promptTokenCount ?? 0,
+        completionTokens: data.usageMetadata?.candidatesTokenCount ?? 0,
+        model,
+        finishReason: data.candidates?.[0]?.finishReason ?? "STOP",
+        providerRequestId,
+        providerResponseBody,
+      };
+    } finally {
+      clearTimeout(ceilingTimer);
+      if (detachExternal) detachExternal();
+    }
   }
-
-  // Task #852: Gemini does not surface a stable upstream request id in
-  // headers, so we derive a content-bound receipt: sha256 of the verbatim
-  // response body. The receipt is verifiable (anyone with the body bytes
-  // recomputes the same hash) and uniquely identifies this exact upstream
-  // response. Header request id, if present, takes precedence.
-  const headerRequestId =
-    response.headers.get("x-goog-request-id") ?? response.headers.get("x-request-id");
-  const rawBody = await response.text();
-  const data = JSON.parse(rawBody) as {
-    candidates: { content: { parts: { text: string }[] }; finishReason?: string }[];
-    usageMetadata?: { promptTokenCount: number; candidatesTokenCount: number };
-  };
-
-  const text = data.candidates?.[0]?.content?.parts?.map(p => p.text).join("") ?? "";
-  const providerRequestId = headerRequestId
-    ? `gemini:req:${headerRequestId}`
-    : `gemini:resp-sha256:${createHash("sha256").update(rawBody).digest("hex")}`;
-
-  // Task #857: when the receipt is the content-bound sha256 of the raw body
-  // (i.e. no upstream header request id was returned), surface the raw body
-  // so the caller can persist it alongside the receipt. This is what makes
-  // the receipt independently re-verifiable by an auditor — they re-hash the
-  // stored body and confirm it matches the recorded receipt. When a header
-  // request id IS returned, the receipt is self-attesting via Google's own
-  // logs and we do not need to persist the body.
-  const providerResponseBody = headerRequestId ? undefined : rawBody;
-
-  return {
-    output: text,
-    promptTokens: data.usageMetadata?.promptTokenCount ?? 0,
-    completionTokens: data.usageMetadata?.candidatesTokenCount ?? 0,
-    model,
-    finishReason: data.candidates?.[0]?.finishReason ?? "STOP",
-    providerRequestId,
-    providerResponseBody,
-  };
+  throw lastError instanceof Error ? lastError : new Error("Gemini call failed");
 }

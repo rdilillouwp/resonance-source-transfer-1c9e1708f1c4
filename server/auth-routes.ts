@@ -8,6 +8,17 @@ import { randomUUID, randomBytes } from "crypto";
 import { TOTP, Secret } from "otpauth";
 import QRCode from "qrcode";
 import { getTransporter, getFromAddress } from "./lib/email-service";
+import { sendMailWithTimeout } from "./lib/email-send-with-timeout";
+import { fetchWithTimeout } from "./lib/runtime/fetch-with-timeout";
+
+// Task #1104 — every external network call from the auth surface now
+// has a hard wall-clock ceiling. OAuth providers and SMTP servers can
+// (and do) hang in production; without a ceiling, an unresponsive
+// upstream pinned the inbound HTTP request for the lifetime of the
+// connection. SMTP gets one bounded retry inside sendMailWithTimeout;
+// OAuth fetches do NOT retry (idempotency + side-effect risk).
+const OAUTH_FETCH_TIMEOUT_MS = 10_000;
+const SMTP_SEND_TIMEOUT_MS = 10_000;
 
 const BCRYPT_ROUNDS = 12;
 
@@ -151,12 +162,12 @@ async function sendVerificationEmail(email: string, token: string): Promise<bool
   }
   const url = `${getAppUrl()}/api/auth/verify-email?token=${token}`;
   try {
-    await transporter.sendMail({
+    await sendMailWithTimeout(transporter, {
       from: getFromAddress(),
       to: email,
       subject: "Verify your RESONANCE account",
       html: `<p>Click the link below to verify your email address:</p><p><a href="${url}">${url}</a></p><p>This link expires in 24 hours.</p>`,
-    });
+    }, { timeoutMs: SMTP_SEND_TIMEOUT_MS });
     return true;
   } catch (err) {
     console.error("[auth] Failed to send verification email:", err);
@@ -172,12 +183,12 @@ async function sendPasswordResetEmail(email: string, token: string): Promise<boo
   }
   const url = `${getAppUrl()}/reset-password?token=${token}`;
   try {
-    await transporter.sendMail({
+    await sendMailWithTimeout(transporter, {
       from: getFromAddress(),
       to: email,
       subject: "Reset your RESONANCE password",
       html: `<p>Click the link below to reset your password:</p><p><a href="${url}">${url}</a></p><p>This link expires in 1 hour. If you did not request this, you can ignore this email.</p>`,
-    });
+    }, { timeoutMs: SMTP_SEND_TIMEOUT_MS });
     return true;
   } catch (err) {
     console.error("[auth] Failed to send reset email:", err);
@@ -757,20 +768,20 @@ export async function registerAuthRoutes(app: Express): Promise<void> {
     if (!clientId || !clientSecret) return res.redirect("/login?error=oauth_not_configured");
 
     try {
-      const tokenRes = await fetch("https://oauth2.googleapis.com/token", {
+      const tokenRes = await fetchWithTimeout("https://oauth2.googleapis.com/token", {
         method: "POST",
         headers: { "Content-Type": "application/x-www-form-urlencoded" },
         body: new URLSearchParams({
           code, client_id: clientId, client_secret: clientSecret,
           redirect_uri: redirectUri, grant_type: "authorization_code",
         }),
-      });
+      }, { timeoutMs: OAUTH_FETCH_TIMEOUT_MS, label: "google-oauth:token" });
       const tokenData = await tokenRes.json() as Record<string, string>;
       if (!tokenData.access_token) return res.redirect("/login?error=oauth_failed");
 
-      const userRes = await fetch("https://www.googleapis.com/oauth2/v2/userinfo", {
+      const userRes = await fetchWithTimeout("https://www.googleapis.com/oauth2/v2/userinfo", {
         headers: { Authorization: `Bearer ${tokenData.access_token}` },
-      });
+      }, { timeoutMs: OAUTH_FETCH_TIMEOUT_MS, label: "google-oauth:userinfo" });
       const userData = await userRes.json() as { email?: string; id?: string; name?: string; verified_email?: boolean };
       if (!userData.email || !userData.verified_email) return res.redirect("/login?error=oauth_failed");
 
@@ -844,22 +855,22 @@ export async function registerAuthRoutes(app: Express): Promise<void> {
     if (!clientId || !clientSecret) return res.redirect("/login?error=oauth_not_configured");
 
     try {
-      const tokenRes = await fetch("https://github.com/login/oauth/access_token", {
+      const tokenRes = await fetchWithTimeout("https://github.com/login/oauth/access_token", {
         method: "POST",
         headers: { "Content-Type": "application/json", Accept: "application/json" },
         body: JSON.stringify({ client_id: clientId, client_secret: clientSecret, code }),
-      });
+      }, { timeoutMs: OAUTH_FETCH_TIMEOUT_MS, label: "github-oauth:token" });
       const tokenData = await tokenRes.json() as Record<string, string>;
       if (!tokenData.access_token) return res.redirect("/login?error=oauth_failed");
 
-      const userRes = await fetch("https://api.github.com/user", {
+      const userRes = await fetchWithTimeout("https://api.github.com/user", {
         headers: { Authorization: `Bearer ${tokenData.access_token}`, Accept: "application/json" },
-      });
+      }, { timeoutMs: OAUTH_FETCH_TIMEOUT_MS, label: "github-oauth:user" });
       const userData = await userRes.json() as { id?: number; email?: string; name?: string; login?: string };
 
-      const emailsRes = await fetch("https://api.github.com/user/emails", {
+      const emailsRes = await fetchWithTimeout("https://api.github.com/user/emails", {
         headers: { Authorization: `Bearer ${tokenData.access_token}`, Accept: "application/json" },
-      });
+      }, { timeoutMs: OAUTH_FETCH_TIMEOUT_MS, label: "github-oauth:emails" });
       const emails = await emailsRes.json() as { email: string; primary: boolean; verified: boolean }[];
       const verifiedPrimary = emails.find(e => e.primary && e.verified);
       const email = verifiedPrimary?.email;

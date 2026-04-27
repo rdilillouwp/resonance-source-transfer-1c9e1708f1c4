@@ -1182,3 +1182,9 @@ id = "jLC8RRxN6rW97k_mKrMLw"
 uri = "file://exports/CIP_READINESS_AUDIT.pdf"
 type = "pdf"
 title = "CIP Readiness Audit (PDF)"
+
+[[outputs]]
+id = "ztYxiH1BHdGVxRYDIgZaB"
+uri = "file://attached_assets/test-results/codebase-audit-2026-04-27.pdf"
+type = "pdf"
+title = "Codebase-Wide Hang & Watchdog Audit (Task #1104)"

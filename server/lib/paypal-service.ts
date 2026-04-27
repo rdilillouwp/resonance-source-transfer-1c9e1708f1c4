@@ -1,6 +1,15 @@
 import crypto from "crypto";
+import { fetchWithTimeout } from "./runtime/fetch-with-timeout";
 
 let paypalConfigured: boolean | null = null;
+
+// Task #1104 — every PayPal API call now has a hard 15s wall-clock
+// ceiling. Previously these raw fetch() calls had no abort path, so a
+// hung PayPal endpoint could pin an inbound webhook handler or a
+// checkout request indefinitely. Webhook signature verification, in
+// particular, is on the critical request path — a stalled fetch there
+// would block the entire payment lifecycle.
+const PAYPAL_FETCH_TIMEOUT_MS = 15_000;
 
 export function isPaypalConfigured(): boolean {
   if (paypalConfigured !== null) return paypalConfigured;
@@ -21,17 +30,27 @@ async function getAccessToken(): Promise<string | null> {
 
   const auth = Buffer.from(`${clientId}:${clientSecret}`).toString("base64");
 
-  const response = await fetch(`${getBaseUrl()}/v1/oauth2/token`, {
-    method: "POST",
-    headers: {
-      Authorization: `Basic ${auth}`,
-      "Content-Type": "application/x-www-form-urlencoded",
-    },
-    body: "grant_type=client_credentials",
-  });
+  let response: Response;
+  try {
+    response = await fetchWithTimeout(
+      `${getBaseUrl()}/v1/oauth2/token`,
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Basic ${auth}`,
+          "Content-Type": "application/x-www-form-urlencoded",
+        },
+        body: "grant_type=client_credentials",
+      },
+      { timeoutMs: PAYPAL_FETCH_TIMEOUT_MS, label: "paypal:oauth-token" },
+    );
+  } catch (err) {
+    console.error("[paypal] Failed to get access token:", err instanceof Error ? err.message : String(err));
+    return null;
+  }
 
   if (!response.ok) {
-    console.error("[paypal] Failed to get access token:", response.status, await response.text());
+    console.error("[paypal] Failed to get access token:", response.status, await response.text().catch(() => ""));
     return null;
   }
 
@@ -53,22 +72,26 @@ export async function verifyWebhookSignature(
   if (!token) return false;
 
   try {
-    const response = await fetch(`${getBaseUrl()}/v1/notifications/verify-webhook-signature`, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${token}`,
-        "Content-Type": "application/json",
+    const response = await fetchWithTimeout(
+      `${getBaseUrl()}/v1/notifications/verify-webhook-signature`,
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          auth_algo: headers["paypal-auth-algo"],
+          cert_url: headers["paypal-cert-url"],
+          transmission_id: headers["paypal-transmission-id"],
+          transmission_sig: headers["paypal-transmission-sig"],
+          transmission_time: headers["paypal-transmission-time"],
+          webhook_id: webhookId,
+          webhook_event: JSON.parse(body),
+        }),
       },
-      body: JSON.stringify({
-        auth_algo: headers["paypal-auth-algo"],
-        cert_url: headers["paypal-cert-url"],
-        transmission_id: headers["paypal-transmission-id"],
-        transmission_sig: headers["paypal-transmission-sig"],
-        transmission_time: headers["paypal-transmission-time"],
-        webhook_id: webhookId,
-        webhook_event: JSON.parse(body),
-      }),
-    });
+      { timeoutMs: PAYPAL_FETCH_TIMEOUT_MS, label: "paypal:verify-webhook" },
+    );
 
     if (!response.ok) {
       console.error("[paypal] Webhook verification API error:", response.status);
@@ -88,9 +111,13 @@ export async function getSubscription(subscriptionId: string): Promise<any | nul
   if (!token) return null;
 
   try {
-    const response = await fetch(`${getBaseUrl()}/v1/billing/subscriptions/${subscriptionId}`, {
-      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-    });
+    const response = await fetchWithTimeout(
+      `${getBaseUrl()}/v1/billing/subscriptions/${subscriptionId}`,
+      {
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      },
+      { timeoutMs: PAYPAL_FETCH_TIMEOUT_MS, label: "paypal:get-subscription" },
+    );
 
     if (!response.ok) return null;
     return await response.json();
@@ -105,11 +132,15 @@ export async function cancelSubscription(subscriptionId: string, reason: string 
   if (!token) return false;
 
   try {
-    const response = await fetch(`${getBaseUrl()}/v1/billing/subscriptions/${subscriptionId}/cancel`, {
-      method: "POST",
-      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ reason }),
-    });
+    const response = await fetchWithTimeout(
+      `${getBaseUrl()}/v1/billing/subscriptions/${subscriptionId}/cancel`,
+      {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ reason }),
+      },
+      { timeoutMs: PAYPAL_FETCH_TIMEOUT_MS, label: "paypal:cancel-subscription" },
+    );
 
     return response.status === 204 || response.ok;
   } catch (err: any) {
@@ -148,17 +179,21 @@ export async function createOrder(amount: string, description: string, returnUrl
       };
     }
 
-    const response = await fetch(`${getBaseUrl()}/v2/checkout/orders`, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${token}`,
-        "Content-Type": "application/json",
+    const response = await fetchWithTimeout(
+      `${getBaseUrl()}/v2/checkout/orders`,
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(orderBody),
       },
-      body: JSON.stringify(orderBody),
-    });
+      { timeoutMs: PAYPAL_FETCH_TIMEOUT_MS, label: "paypal:create-order" },
+    );
 
     if (!response.ok) {
-      console.error("[paypal] Failed to create order:", response.status, await response.text());
+      console.error("[paypal] Failed to create order:", response.status, await response.text().catch(() => ""));
       return null;
     }
 
@@ -214,16 +249,20 @@ export async function captureOrder(orderId: string): Promise<CaptureResult | nul
   if (!token) return null;
 
   try {
-    const response = await fetch(`${getBaseUrl()}/v2/checkout/orders/${orderId}/capture`, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${token}`,
-        "Content-Type": "application/json",
+    const response = await fetchWithTimeout(
+      `${getBaseUrl()}/v2/checkout/orders/${orderId}/capture`,
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+        },
       },
-    });
+      { timeoutMs: PAYPAL_FETCH_TIMEOUT_MS, label: "paypal:capture-order" },
+    );
 
     if (!response.ok) {
-      console.error("[paypal] Failed to capture order:", response.status, await response.text());
+      console.error("[paypal] Failed to capture order:", response.status, await response.text().catch(() => ""));
       return null;
     }
 

@@ -2,6 +2,14 @@ import nodemailer from "nodemailer";
 import type { Transporter } from "nodemailer";
 import { storage } from "../storage";
 import { generateCertificate } from "./certificate-generator";
+import { sendMailWithTimeout } from "./email-send-with-timeout";
+
+// Task #1104 — every SMTP send now bounded by a hard 10s ceiling with
+// a single bounded retry on transient errors (network blip, 4xx
+// greylisting). Previously raw `transporter.sendMail()` could pin the
+// caller indefinitely if the SMTP server stalled mid-DATA — we saw
+// this on ops-alert paths during a production incident.
+const SMTP_SEND_TIMEOUT_MS = 10_000;
 
 let transporter: Transporter | null = null;
 
@@ -62,13 +70,13 @@ export async function sendOpsAlert(options: {
     return { sent: false, reason: "No operator alert recipient configured (set OPS_ALERT_EMAIL or ADMIN_EMAIL)" };
   }
   try {
-    await mailer.sendMail({
+    await sendMailWithTimeout(mailer, {
       from: getFromAddress(),
       to: recipient,
       subject: options.subject,
       text: options.textBody,
       html: options.htmlBody,
-    });
+    }, { timeoutMs: SMTP_SEND_TIMEOUT_MS });
     return { sent: true, email: recipient };
   } catch (err) {
     return { sent: false, reason: `Send failed: ${err instanceof Error ? err.message : String(err)}` };
@@ -191,13 +199,13 @@ export async function sendRunStartEmail(
   ].join("\n");
 
   try {
-    await mailer.sendMail({
+    await sendMailWithTimeout(mailer, {
       from: getFromAddress(),
       to: recipientEmail,
       subject,
       text: textBody,
       html: htmlBody,
-    });
+    }, { timeoutMs: SMTP_SEND_TIMEOUT_MS });
 
     console.log(`[EMAIL] Start notification sent to ${recipientEmail} for session ${sessionId}`);
     return { sent: true, email: recipientEmail };
@@ -295,13 +303,13 @@ export async function sendStuckSessionNotification(
   ].join("\n");
 
   try {
-    await mailer.sendMail({
+    await sendMailWithTimeout(mailer, {
       from: getFromAddress(),
       to: email,
       subject,
       text: textBody,
       html: htmlBody,
-    });
+    }, { timeoutMs: SMTP_SEND_TIMEOUT_MS });
 
     console.log(`[EMAIL] Stuck session notification sent to ${email} for session ${sessionId} (action: ${action})`);
     return { sent: true, email };
@@ -386,13 +394,13 @@ export async function sendClarificationTimeoutNotification(
   ].filter(l => l !== null).join("\n");
 
   try {
-    await mailer.sendMail({
+    await sendMailWithTimeout(mailer, {
       from: getFromAddress(),
       to: email,
       subject,
       text: textBody,
       html: htmlBody,
-    });
+    }, { timeoutMs: SMTP_SEND_TIMEOUT_MS });
     console.log(`[EMAIL] Clarification timeout notification sent to ${email} for session ${sessionId}`);
     return { sent: true, email };
   } catch (err) {
@@ -525,14 +533,14 @@ export async function sendCompletionNotification(
   ].join("\n");
 
   try {
-    await mailer.sendMail({
+    await sendMailWithTimeout(mailer, {
       from: getFromAddress(),
       to: email,
       subject,
       text: textBody,
       html: htmlBody,
       attachments,
-    });
+    }, { timeoutMs: SMTP_SEND_TIMEOUT_MS });
 
     console.log(`[EMAIL] Notification sent to ${email} for session ${sessionId} (status: ${status})`);
     return { sent: true, email };
