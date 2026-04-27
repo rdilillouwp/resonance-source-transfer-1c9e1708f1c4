@@ -161,10 +161,29 @@ function isQuotaOrAuthError(error: unknown): boolean {
 export async function callOpenAI(
   messages: ModelMessage[],
   model: string = "gpt-5.1",
-  maxTokens: number = 8192
+  maxTokens: number = 8192,
+  // Task #1103 — opt-in caller signal so the synthesis ladder can really
+  // cancel a wedged provider call when the rung's wall-clock kill fires.
+  // We compose this signal with the existing CALL_TIMEOUT_MS controller so
+  // either source aborts the underlying request. Existing callers that pass
+  // no signal keep the prior 300s-only behavior.
+  externalSignal?: AbortSignal,
 ): Promise<ModelCallResult> {
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), CALL_TIMEOUT_MS);
+
+  // If the caller-supplied signal aborts (e.g. rung wall-clock kill), forward
+  // that into our internal controller so the OpenAI fetch is cancelled.
+  let detachExternal: (() => void) | null = null;
+  if (externalSignal) {
+    if (externalSignal.aborted) {
+      controller.abort();
+    } else {
+      const onAbort = () => controller.abort();
+      externalSignal.addEventListener("abort", onAbort, { once: true });
+      detachExternal = () => externalSignal.removeEventListener("abort", onAbort);
+    }
+  }
 
   try {
     if (replitClient) {
@@ -225,10 +244,17 @@ export async function callOpenAI(
     throw new Error("No OpenAI client available - configure AI_INTEGRATIONS_OPENAI_API_KEY or OpenAI env var");
   } catch (error: unknown) {
     if (controller.signal.aborted || (error instanceof Error && error.name === "AbortError")) {
+      // Task #1103 — distinguish caller-driven cancellation (rung wall-clock
+      // kill, watchdog stall reap) from the internal 300s ceiling so the
+      // synthesizer can log the rung step accurately.
+      if (externalSignal?.aborted) {
+        throw new Error("Provider call cancelled by caller (synthesis rung wall-clock kill or watchdog reap)");
+      }
       throw new Error("Phase execution timed out after 300s");
     }
     throw error;
   } finally {
     clearTimeout(timeoutId);
+    if (detachExternal) detachExternal();
   }
 }

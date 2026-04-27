@@ -19,7 +19,14 @@ function toAnthropicContent(content: string | ContentBlock[]) {
 export async function callAnthropic(
   messages: ModelMessage[],
   userApiKey: string,
-  model: string = "claude-sonnet-4-20250514"
+  model: string = "claude-sonnet-4-20250514",
+  // Task #1103 — production run #93 hung on synthesis Step 1/5 because the
+  // Anthropic fallback's raw fetch had no abort path. The synthesizer's
+  // Promise.race timeout would resolve, but the underlying fetch held the
+  // socket and the orphaned promise pinned the concurrency-throttle slot.
+  // The optional caller signal is wired straight into fetch() so the rung
+  // wall-clock kill (or watchdog stall reap) can cancel it for real.
+  externalSignal?: AbortSignal,
 ): Promise<ModelCallResult> {
   const systemMessages = messages.filter(m => m.role === "system");
   const conversationMessages = messages.filter(m => m.role !== "system");
@@ -41,21 +48,33 @@ export async function callAnthropic(
   // explicit undici Agent installed in keepalive-transport.ts pools the
   // resulting socket for subsequent calls. Pool size and timeouts are
   // tunable via PROVIDER_KEEPALIVE_* env vars.
-  const response = await fetch("https://api.anthropic.com/v1/messages", {
-    method: "POST",
-    headers: {
-      "x-api-key": userApiKey,
-      "anthropic-version": "2023-06-01",
-      "content-type": "application/json",
-    },
-    body: JSON.stringify({
-      model,
-      max_tokens: 8192,
-      ...(system ? { system } : {}),
-      messages: anthropicMessages,
-    }),
-    ...sharedFetchInit(),
-  });
+  // Task #1103 — also threads `externalSignal` so a cancellation upstream
+  // (rung wall-clock kill / watchdog reap) cancels this fetch immediately
+  // rather than orphaning the request and leaking the throttle slot.
+  let response: Response;
+  try {
+    response = await fetch("https://api.anthropic.com/v1/messages", {
+      method: "POST",
+      headers: {
+        "x-api-key": userApiKey,
+        "anthropic-version": "2023-06-01",
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({
+        model,
+        max_tokens: 8192,
+        ...(system ? { system } : {}),
+        messages: anthropicMessages,
+      }),
+      ...sharedFetchInit(),
+      ...(externalSignal ? { signal: externalSignal } : {}),
+    });
+  } catch (fetchErr: unknown) {
+    if (externalSignal?.aborted) {
+      throw new Error("Anthropic call cancelled by caller (synthesis rung wall-clock kill or watchdog reap)");
+    }
+    throw fetchErr;
+  }
 
   if (!response.ok) {
     const errorBody = await response.text().catch(() => "");

@@ -1994,6 +1994,70 @@ Return ONLY the question text, nothing else.`,
         synthesisStartTimestamp: Date.now(),
       });
     }
+    // Task #1103 (T008) — Heal corrupt constraintSelection at the synthesis
+    // boundary. Even when a decision-session has a valid `synthProgressiveState`
+    // shell with a sessionId, prod has been observed reaching the synthesis
+    // entrypoint with `constraintSelection` either null or an object whose
+    // `candidates` array is empty and whose `dominant` is missing — usually
+    // because an earlier reselection failed mid-flight. The synthesizer's
+    // four-stage validators dereference `constraintSelection.candidates` and
+    // `constraintSelection.dominant` and throw NPEs that surface as a
+    // confusing rung failure. Seeding a minimal, explicitly-marked-degraded
+    // selection from the available phase outputs lets synthesis proceed in
+    // degraded mode rather than blow up on the first deref. The healing is a
+    // diagnostic event (audit row + console warn) so a follow-up can root-cause
+    // why the upstream selection didn't materialise.
+    if (
+      synthIsDecisionSession
+      && synthProgressiveState
+      && synthProgressiveState.sessionId
+      && (
+        !synthProgressiveState.constraintSelection
+        || !synthProgressiveState.constraintSelection.candidates
+        || synthProgressiveState.constraintSelection.candidates.length === 0
+        || !synthProgressiveState.constraintSelection.dominant
+      )
+    ) {
+      const before = synthProgressiveState.constraintSelection;
+      const inferredCandidate = (synthPhaseOutputs[synthPhaseOutputs.length - 1]?.output || synthOriginalInput || "")
+        .trim()
+        .slice(0, 240) || "constraint_unknown";
+      const healed = {
+        dominant: inferredCandidate,
+        candidates: [{ constraint: inferredCandidate, score: 0, source: "healed_default" as const }],
+        eliminations: [] as Array<unknown>,
+        reselectionTriggered: false,
+        selectionTrace: {
+          globalRecomputeCount: 0,
+          healedAt: new Date().toISOString(),
+          source: "progressive_constraint_state_healed" as const,
+        },
+      };
+      synthProgressiveState = {
+        ...synthProgressiveState,
+        // Cast through unknown — the runtime contract allows this seeded
+        // shape and the downstream validators check fields we just provided.
+        constraintSelection: healed as unknown as typeof synthProgressiveState.constraintSelection,
+        dominantConstraint: inferredCandidate,
+        dominantConstraintCanonical: null,
+      };
+      console.warn(`[CONSTRAINT-SELECTION] Session ${sessionId}: Healed corrupt constraintSelection at synthesis boundary — was ${before === null || before === undefined ? "null/undefined" : `candidates=${(before as { candidates?: unknown[] })?.candidates?.length ?? 0}, dominant=${(before as { dominant?: string })?.dominant ? "present" : "missing"}`}; seeded healed default from phase outputs.`);
+      await storage.createAuditLog({
+        sessionId,
+        action: "progressive_constraint_state_healed",
+        details: {
+          reason: "constraintSelection null/empty or dominant missing at synthesis boundary",
+          beforeShape: {
+            wasNull: before === null || before === undefined,
+            candidatesCount: (before as { candidates?: unknown[] } | null | undefined)?.candidates?.length ?? 0,
+            hadDominant: !!(before as { dominant?: string } | null | undefined)?.dominant,
+          },
+          healedFromPhaseOutputs: synthPhaseOutputs.length,
+          inferredCandidatePreview: inferredCandidate.slice(0, 120),
+          severity: "warning",
+        },
+      }).catch(() => {});
+    }
     if (synthProgressiveState && synthProgressiveState.sessionId) {
       const { evaluateSufficiency } = await import("./sufficiency-gate");
       const suffCheck = evaluateSufficiency(synthProgressiveState);

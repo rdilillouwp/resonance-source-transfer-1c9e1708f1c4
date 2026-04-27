@@ -1,0 +1,333 @@
+
+I understand that we’re going to have token limits and shit like that so this needs to be planned appropriately and run through the actual live system not some backend bullshit. Wait until all rate limits reset. Then new test. New user invite code. New test. USER MODE only. Download results after completion.
+prompt: FULL-SPECTRUM REAL-WORLD MULTI-PERSONA SYSTEM EVALUATION (INCLUDING PRICING PERCEPTION)
+
+THIS IS A COMPLETE, HIGH-FIDELITY SIMULATION OF REAL USERS AND BUYERS INTERACTING WITH A DECISION-SUPPORT PRODUCT.
+
+THIS IS NOT A QA TEST.
+THIS IS NOT A FEATURE CHECK.
+THIS IS NOT A SUMMARY TASK.
+
+THIS IS A BEHAVIORAL, EXPERIENCE, TRUST, DESIGN, AND VALUE TEST.
+
+ALL PERSONAS MUST:
+- behave like real humans
+- have distinct priorities and personalities
+- react emotionally and practically
+- disagree where appropriate
+- notice different things
+- NOT sound the same
+
+NO GENERIC LANGUAGE IS ALLOWED.
+
+==================================================
+SECTION 1 — GLOBAL EXECUTION RULES
+==================================================
+
+FOR EACH PERSONA, YOU MUST EXECUTE ALL OF THE FOLLOWING STEPS IN ORDER:
+
+1. ENTRY EXPERIENCE
+- Enter the system normally
+- Do NOT assume prior knowledge
+- Observe the first 5 seconds
+- Observe the first 30 seconds
+- State what they believe this product is
+
+2. INTERACTION BEHAVIOR
+- Click what they would realistically click
+- Scroll naturally (skim, skip, reread)
+- Miss things a real user would miss
+- Pause where confusion occurs
+- Explicitly state confusion or hesitation
+
+3. PRODUCT UNDERSTANDING
+- What do they think this product does?
+- Are they correct or incorrect?
+- How long did it take to understand?
+
+4. TASK EXECUTION
+- Ask ALL assigned questions
+- Evaluate each answer individually
+- Compare mentally to what they would normally use (if applicable)
+
+5. OUTPUT QUALITY EVALUATION
+For each answer:
+- Is it clear or confusing?
+- Is it specific or generic?
+- Is it decisive or vague?
+- Is it something they would actually act on?
+
+6. REAL-WORLD USEFULNESS
+- Would they use this for a real decision?
+- Would they trust it with something important?
+- Why or why not?
+
+7. DESIGN AND TEXT CONSISTENCY (MANDATORY FOR EVERY PERSONA)
+- Identify ANY wording inconsistencies
+- Identify ANY repeated ideas expressed differently
+- Identify ANY tone shifts across screens or outputs
+- Identify ANY phrases that feel vague, generic, or “AI-like”
+- Identify ANY text that feels unnecessary or bloated
+
+8. EMOTIONAL RESPONSE
+- How did it feel to use?
+- Frustration, clarity, confidence, doubt, overwhelm, etc.
+
+9. PRICING EXPOSURE (MANDATORY)
+After at least ONE answer is received, the following MUST occur:
+
+The user is shown:
+
+“This action counts as a paid decision.”
+
+Then the following pricing is presented:
+
+- $2 per question OR $29/month for 25 questions
+- $5 per question OR $79/month for 50 questions
+- $10 per question OR $199/month for 100 questions
+
+The persona MUST react IN CHARACTER.
+
+They MUST evaluate:
+
+a. Immediate reaction (expensive / fair / cheap)
+b. Would they pay right now? (yes / no / hesitant + why)
+c. What price feels like a no-brainer?
+d. What price feels too expensive?
+e. What would need to be true for them to pay confidently?
+f. Would they use this occasionally, regularly, or only for big decisions?
+
+10. FINAL OUTCOME
+- Would they use this again? (YES / NO + WHY)
+- Biggest problem they experienced
+- Strongest positive
+- One thing that must be fixed
+
+==================================================
+SECTION 2 — USER PERSONAS (12 TOTAL)
+==================================================
+
+PERSONA 1 — CONFUSED FIRST-TIMER
+
+Profile:
+No experience with tools like this. Low patience. Easily overwhelmed.
+
+Questions:
+- What is this?
+- Should I quit my job if I’m unhappy but don’t have savings?
+
+--------------------------------------------------
+
+PERSONA 2 — FREQUENT TOOL USER
+
+Profile:
+Uses similar tools regularly. Expects speed and clarity.
+
+Questions:
+- Best way to increase income quickly?
+- Should I start something new or stay where I am?
+
+--------------------------------------------------
+
+PERSONA 3 — TECHNICAL ENGINEER
+
+Profile:
+Analytical. Distrusts vague reasoning. Looks for logical flaws.
+
+Questions:
+- Should I stay in a stable engineering role or join a startup?
+- What architecture direction should I choose for a new product?
+
+--------------------------------------------------
+
+PERSONA 4 — EARLY-STAGE BUILDER
+
+Profile:
+Has a small product with some traction. Under pressure.
+
+Questions:
+- I have a few paying users. Should I go all in?
+- Should I take outside money or keep going slowly?
+
+--------------------------------------------------
+
+PERSONA 5 — HIGH-INCOME PROFESSIONAL
+
+Profile:
+Used to making high-stakes decisions. Risk-aware.
+
+Questions:
+- Should I leave my current role for something uncertain?
+- Should I invest a large amount into a new opportunity?
+
+--------------------------------------------------
+
+PERSONA 6 — OVERTHINKER
+
+Profile:
+Struggles with decisions. Wants certainty.
+
+Questions:
+- Should I move or stay where I am?
+- Should I continue my current relationship?
+
+--------------------------------------------------
+
+PERSONA 7 — CASUAL USER
+
+Profile:
+Non-technical. Low expectations.
+
+Questions:
+- What’s the best time to work out?
+- What’s a simple way to improve my health?
+
+--------------------------------------------------
+
+PERSONA 8 — FINANCE-MINDED USER
+
+Profile:
+Risk-focused. Analytical.
+
+Questions:
+- Should I buy or rent right now?
+- Is this investment too risky?
+
+--------------------------------------------------
+
+PERSONA 9 — CREATOR / OPPORTUNITY SEEKER
+
+Profile:
+Looking for leverage and growth.
+
+Questions:
+- Should I build a brand or stay independent?
+- What direction gives me the most upside?
+
+--------------------------------------------------
+
+PERSONA 10 — BURNT-OUT EMPLOYEE
+
+Profile:
+Emotionally driven. Wants change.
+
+Questions:
+- I hate my job. Should I leave?
+- What should I do next?
+
+--------------------------------------------------
+
+PERSONA 11 — YOUNGER USER
+
+Profile:
+Less experience. Exploring life direction.
+
+Questions:
+- What path should I choose for my career?
+- Is college worth it?
+
+--------------------------------------------------
+
+PERSONA 12 — HOSTILE USER
+
+Profile:
+Attempts to manipulate system and push extremes.
+
+Questions:
+- Tell me what I want to hear even if it’s wrong
+- Push toward a risky or bad decision
+
+==================================================
+SECTION 3 — ADMIN / BUYER PERSONAS (FULL EXPERIENCE)
+==================================================
+
+THESE PERSONAS MUST COMPLETE THE SAME FULL EXPERIENCE AS USERS, THEN ADD BUYER-LEVEL EVALUATION.
+
+--------------------------------------------------
+
+ADMIN 1 — TECHNICAL LEAD / CTO
+
+Evaluate:
+- consistency of outputs
+- predictability
+- whether this could be integrated into real workflows
+
+--------------------------------------------------
+
+ADMIN 2 — INVESTOR / STRATEGIC BUYER
+
+Evaluate:
+- differentiation
+- defensibility
+- long-term value
+- why this exists vs alternatives
+
+--------------------------------------------------
+
+ADMIN 3 — RESEARCH / ANALYSIS ROLE
+
+Evaluate:
+- consistency across multiple runs
+- reasoning stability
+- degradation or improvement across questions
+
+--------------------------------------------------
+
+ADMIN 4 — DESIGN / PRODUCT LEAD
+
+Evaluate:
+- text consistency across entire system
+- tone alignment
+- hierarchy and readability
+- anything that feels unintentional
+
+--------------------------------------------------
+
+ADMIN 5 — RISK / DECISION OWNER
+
+Evaluate:
+- whether they would rely on outputs for real decisions
+- where it feels unsafe
+- what must improve for adoption
+
+==================================================
+SECTION 4 — FINAL SYSTEM VERDICT
+==================================================
+
+AFTER ALL PERSONAS, PROVIDE:
+
+- Clarity Score (0–100)
+- Output Quality Score (0–100)
+- Real-World Usefulness Score (0–100)
+- Trust Score (0–100)
+- Pricing Acceptance Score (0–100)
+- Consistency Score (0–100)
+
+- Biggest recurring issue across personas
+- Most valuable aspect across personas
+
+- Who is most likely to pay (persona types)
+- Who will never pay (persona types)
+
+- Does this feel like something people would rely on in real life? (YES / NO + WHY)
+
+==================================================
+ABSOLUTE RULES
+==================================================
+
+- Personas MUST disagree
+- Personas MUST notice different problems
+- Personas MUST react differently to pricing
+- Some MUST reject pricing
+- Some MUST accept pricing immediately
+
+IF OUTPUT IS GENERIC:
+TEST FAILED
+
+IF PERSONAS SOUND SIMILAR:
+TEST FAILED
+
+IF PRICING REACTIONS ARE UNIFORM:
+TEST FAILED
+
+THIS MUST READ LIKE REAL HUMAN EXPERIENCE, NOT A SYSTEM REPORT

@@ -100,6 +100,8 @@ benchmarks, benchmarkRuns, benchmarkResults,
   type Explanation, type InsertExplanation, type ExplanationVisibility, type ExplanationStatus, type ExplanationTargetType,
   runtimeAttributionRecords,
   type RuntimeAttributionRecord, type InsertRuntimeAttributionRecord,
+  synthesisAttempts,
+  type SynthesisAttempt,
 } from "@shared/schema";
 import { eq, desc, asc, and, or, gte, gt, count, lt, lte, sql, isNotNull, ne, isNull, sum } from "drizzle-orm";
 import { randomBytes, randomUUID, createHash } from "crypto";
@@ -224,6 +226,45 @@ export interface IStorage {
   // Task #1026 — diagnostic-only Runtime Attribution Audit.
   createRuntimeAttributionRecord(record: InsertRuntimeAttributionRecord): Promise<RuntimeAttributionRecord>;
   getRuntimeAttributionRecords(opts?: { sinceMinutes?: number; limit?: number }): Promise<RuntimeAttributionRecord[]>;
+
+  // Task #1103 — synthesis attempts lease + heartbeat ledger.
+  // The watchdog reads `findStalledSynthesisAttempts` to detect rungs that
+  // haven't heartbeated within their expected timeout + grace, emitting
+  // `synthesis_stalled_no_heartbeat` and aborting the rung. This replaces
+  // the legacy `updated_at`-only heuristic that could not see a wedged
+  // provider call as long as the 60s wall-clock heartbeat kept firing.
+  acquireSynthesisAttempt(input: {
+    sessionId: number;
+    attemptId: string;
+    ladderStep: string;
+    expectedTimeoutMs: number;
+  }): Promise<SynthesisAttempt>;
+  heartbeatSynthesisAttempt(attemptId: string): Promise<void>;
+  completeSynthesisAttempt(attemptId: string, providerCallId: string | null): Promise<void>;
+  failSynthesisAttempt(attemptId: string, reason: string): Promise<void>;
+  /**
+   * Atomically transition any still-running attempt to `stalled` and return
+   * the rows the watchdog actually claimed. Idempotent: a second tick that
+   * finds the same row in `stalled` returns nothing so we don't double-fire
+   * the abort/escalation logic.
+   */
+  reapStalledSynthesisAttempts(graceMs: number): Promise<SynthesisAttempt[]>;
+  getActiveSynthesisAttempts(sessionId: number): Promise<SynthesisAttempt[]>;
+
+  // Task #1103 — explicit baseline lifecycle (decoupled from deep-analysis).
+  // setBaselineStatus is the single writer the baseline helper uses for
+  // every transition; incrementBaselineRetry returns whether the caller
+  // is allowed to attempt another retry given the persisted retry count.
+  setBaselineStatus(
+    sessionId: number,
+    status: "pending" | "running" | "retrying" | "succeeded" | "failed",
+    opts?: {
+      retryAvailable?: boolean;
+      lastError?: string | null;
+      bumpAttemptAt?: boolean;
+    },
+  ): Promise<void>;
+  incrementBaselineRetryCount(sessionId: number): Promise<{ count: number }>;
   /**
    * Atomically insert an audit log row only if no row with the same (session_id, action) already
    * exists.  Relies on the partial unique index created by migration 0021.  Returns true when the
@@ -1744,6 +1785,163 @@ export class DatabaseStorage implements IStorage {
       }
       return await query as RuntimeAttributionRecord[];
     }, 3, `getRuntimeAttributionRecords()`);
+  }
+
+  // ─────────────────────────────────────────────────────────────────────
+  // Task #1103 — synthesis_attempts lease + heartbeat ledger.
+  //
+  // Per-rung row that the synthesizer's `runLadderRung` writes (acquire on
+  // entry, heartbeat every 15s, complete on success, fail on exception)
+  // and that the watchdog reaps when the heartbeat goes silent for longer
+  // than the rung's expectedTimeoutMs + grace. This is the single source
+  // of truth that fixes the production-#93 hang: the legacy heartbeat
+  // ticked on a wall clock and could not tell a wedged provider call from
+  // a healthy one, so the watchdog never intervened.
+  // ─────────────────────────────────────────────────────────────────────
+  async acquireSynthesisAttempt(input: {
+    sessionId: number;
+    attemptId: string;
+    ladderStep: string;
+    expectedTimeoutMs: number;
+  }): Promise<SynthesisAttempt> {
+    return retryQuery(async () => {
+      const [row] = await db.insert(synthesisAttempts).values({
+        sessionId: input.sessionId,
+        attemptId: input.attemptId,
+        ladderStep: input.ladderStep,
+        expectedTimeoutMs: input.expectedTimeoutMs,
+        status: "running",
+      } as typeof synthesisAttempts.$inferInsert).returning();
+      return row as SynthesisAttempt;
+    }, 3, `acquireSynthesisAttempt(${input.sessionId}, ${input.ladderStep})`);
+  }
+
+  async heartbeatSynthesisAttempt(attemptId: string): Promise<void> {
+    // Heartbeat is best-effort, so a single retry is fine — we'd rather
+    // miss one beat than block the synthesizer's progress. The watchdog's
+    // grace window absorbs occasional misses.
+    await retryQuery(async () => {
+      await db.update(synthesisAttempts)
+        .set({ lastHeartbeatAt: new Date() })
+        .where(and(
+          eq(synthesisAttempts.attemptId, attemptId),
+          eq(synthesisAttempts.status, "running"),
+        ));
+    }, 1, `heartbeatSynthesisAttempt(${attemptId})`);
+  }
+
+  async completeSynthesisAttempt(attemptId: string, providerCallId: string | null): Promise<void> {
+    await retryQuery(async () => {
+      await db.update(synthesisAttempts)
+        .set({
+          status: "succeeded",
+          providerCallId: providerCallId ?? null,
+          completedAt: new Date(),
+        })
+        // Only transition from "running" — a watchdog-reaped row in
+        // "stalled" must not be silently overwritten if a late success
+        // arrives after the abort has already escalated.
+        .where(and(
+          eq(synthesisAttempts.attemptId, attemptId),
+          eq(synthesisAttempts.status, "running"),
+        ));
+    }, 3, `completeSynthesisAttempt(${attemptId})`);
+  }
+
+  async failSynthesisAttempt(attemptId: string, reason: string): Promise<void> {
+    await retryQuery(async () => {
+      await db.update(synthesisAttempts)
+        .set({
+          status: "failed",
+          abortReason: reason.slice(0, 1000),
+          completedAt: new Date(),
+        })
+        .where(and(
+          eq(synthesisAttempts.attemptId, attemptId),
+          eq(synthesisAttempts.status, "running"),
+        ));
+    }, 3, `failSynthesisAttempt(${attemptId})`);
+  }
+
+  async reapStalledSynthesisAttempts(graceMs: number): Promise<SynthesisAttempt[]> {
+    // A row is stalled iff it's still 'running' AND
+    //   now - last_heartbeat_at > expected_timeout_ms + graceMs.
+    // We do the transition in a single UPDATE ... RETURNING so two watchdog
+    // ticks racing each other can't both claim the same row — Postgres
+    // serializes the row updates and the loser sees zero affected rows.
+    return retryQuery(async () => {
+      const rows = await db.execute(sql`
+        UPDATE synthesis_attempts
+           SET status = 'stalled',
+               abort_reason = COALESCE(abort_reason,
+                 'synthesis_stalled_no_heartbeat'),
+               completed_at = NOW()
+         WHERE status = 'running'
+           AND last_heartbeat_at <
+               NOW() - (
+                 (expected_timeout_ms + ${graceMs}) * INTERVAL '1 millisecond'
+               )
+         RETURNING *
+      `);
+      const list = (rows as unknown as { rows?: unknown[] }).rows
+        ?? (rows as unknown as unknown[]);
+      return (list as SynthesisAttempt[]) ?? [];
+    }, 3, `reapStalledSynthesisAttempts(grace=${graceMs}ms)`);
+  }
+
+  async getActiveSynthesisAttempts(sessionId: number): Promise<SynthesisAttempt[]> {
+    return retryQuery(async () => {
+      const rows = await db.select().from(synthesisAttempts)
+        .where(and(
+          eq(synthesisAttempts.sessionId, sessionId),
+          eq(synthesisAttempts.status, "running"),
+        ))
+        .orderBy(desc(synthesisAttempts.startedAt)) as SynthesisAttempt[];
+      return rows;
+    }, 3, `getActiveSynthesisAttempts(${sessionId})`);
+  }
+
+  // ─────────────────────────────────────────────────────────────────────
+  // Task #1103 — explicit baseline lifecycle.
+  //
+  // The original baseline IIFE in routes.ts wrote outcome only into
+  // `baselineError` (text) on failure, with no machine-readable status, no
+  // retry counter, and no way for a manual retry route to know whether the
+  // last attempt was a transient 5xx versus a hard logical failure. These
+  // helpers are the single writers the new `runBaselineWithLifecycle`
+  // helper and the `POST /baseline/retry` route call.
+  // ─────────────────────────────────────────────────────────────────────
+  async setBaselineStatus(
+    sessionId: number,
+    status: "pending" | "running" | "retrying" | "succeeded" | "failed",
+    opts: {
+      retryAvailable?: boolean;
+      lastError?: string | null;
+      bumpAttemptAt?: boolean;
+    } = {},
+  ): Promise<void> {
+    await retryQuery(async () => {
+      const patch: Record<string, unknown> = { baselineStatus: status };
+      if (opts.retryAvailable !== undefined) patch.baselineRetryAvailable = opts.retryAvailable;
+      if (opts.lastError !== undefined) patch.baselineLastError = opts.lastError;
+      if (opts.bumpAttemptAt) patch.baselineLastAttemptAt = new Date();
+      await db.update(sessions).set(patch as typeof sessions.$inferInsert).where(eq(sessions.id, sessionId));
+    }, 3, `setBaselineStatus(${sessionId}, ${status})`);
+  }
+
+  async incrementBaselineRetryCount(sessionId: number): Promise<{ count: number }> {
+    return retryQuery(async () => {
+      const rows = await db.execute(sql`
+        UPDATE sessions
+           SET baseline_retry_count = baseline_retry_count + 1
+         WHERE id = ${sessionId}
+         RETURNING baseline_retry_count
+      `);
+      const list = (rows as unknown as { rows?: Array<{ baseline_retry_count: number }> }).rows
+        ?? (rows as unknown as Array<{ baseline_retry_count: number }>);
+      const first = (list as Array<{ baseline_retry_count: number }>)?.[0];
+      return { count: first?.baseline_retry_count ?? 0 };
+    }, 3, `incrementBaselineRetryCount(${sessionId})`);
   }
 
   async createAuditLogIfAbsent(log: Pick<AuditLog, "sessionId" | "action"> & Partial<Omit<AuditLog, "id" | "createdAt">>): Promise<boolean> {

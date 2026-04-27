@@ -2370,38 +2370,213 @@ Rewrite to eliminate ALL traces of internal process language. Preserve the subst
 CRITICAL: If the answer contains multiple required components (decision, risk, critique, adversarial handling, self-critique, final judgment), you MUST preserve ALL of them. Dropping a required component is a failure.`;
 }
 
+// Task #1103 — Per-rung AbortSignal context.
+//
+// Production run #93 hung on Step 7/7 synthesis because (a) `callSynthesis`
+// used a Promise.race timeout that resolved the JS promise but did NOT abort
+// the underlying provider fetch, and (b) `callAnthropic` had no signal at all.
+// The orphaned fetch held its keepalive socket and pinned a slot in
+// `withConcurrencyThrottle`, which in turn could starve subsequent attempts.
+//
+// `synthesisAbortStorage` is the AsyncLocalStorage channel used by
+// `runLadderRung` (defined later in this file) to publish the rung's
+// AbortSignal to every nested call without having to thread a parameter
+// through `attemptPrimarySynthesis`, `attemptReducedSynthesis`, etc. When the
+// rung's wall-clock kill fires (or the watchdog reaps a stalled lease), the
+// signal's `abort()` propagates straight into `callOpenAI` /
+// `callAnthropic` via their new `externalSignal` parameter, cancelling the
+// in-flight fetch and freeing the throttle slot.
+// AsyncLocalStorage is already imported at the top of this file.
+const synthesisAbortStorage = new AsyncLocalStorage<{ signal: AbortSignal }>();
+
+/**
+ * Compose the rung's signal (if any) with a per-call timeout signal so that
+ * either the upstream cancellation or the local timeout aborts the inner
+ * provider fetch. Returns the composite signal AND a `dispose()` to clear the
+ * timer + detach listeners — callers MUST invoke `dispose()` in `finally`.
+ */
+function buildSynthesisCallSignal(timeoutMs: number): {
+  signal: AbortSignal;
+  dispose: () => void;
+} {
+  const localCtl = new AbortController();
+  const localTimer = setTimeout(() => localCtl.abort(), timeoutMs);
+  const rungSignal = synthesisAbortStorage.getStore()?.signal;
+  if (!rungSignal) {
+    return {
+      signal: localCtl.signal,
+      dispose: () => clearTimeout(localTimer),
+    };
+  }
+  if (rungSignal.aborted) localCtl.abort();
+  const onRungAbort = () => localCtl.abort();
+  rungSignal.addEventListener("abort", onRungAbort, { once: true });
+  return {
+    signal: localCtl.signal,
+    dispose: () => {
+      clearTimeout(localTimer);
+      rungSignal.removeEventListener("abort", onRungAbort);
+    },
+  };
+}
+
 async function callSynthesis(prompt: string, systemPrompt: string, maxTokens: number = 4000, timeoutMs: number = 120_000): Promise<ModelCallResult> {
   const messages = [
     { role: "system" as const, content: systemPrompt },
     { role: "user" as const, content: prompt },
   ];
 
+  // Task #1103 — replace the Promise.race-only timeout with a real
+  // AbortSignal that the underlying provider fetch honors. The composite
+  // signal aborts on whichever fires first: the local `timeoutMs`, the
+  // outer rung wall-clock kill, or the watchdog stall reap.
+  const openaiCallSignal = buildSynthesisCallSignal(timeoutMs);
   try {
-    const result = await Promise.race([
-      withConcurrencyThrottle(() => callOpenAI(messages, "gpt-4o", maxTokens)),
-      new Promise<never>((_, reject) => setTimeout(() => reject(new Error(`Synthesis timed out after ${timeoutMs}ms`)), timeoutMs)),
-    ]);
+    const result = await withConcurrencyThrottle(() =>
+      callOpenAI(messages, "gpt-4o", maxTokens, openaiCallSignal.signal),
+    );
     pushSynthesisReceipt(result.providerRequestId);
     return result;
   } catch (openaiErr: unknown) {
     const openaiMsg = openaiErr instanceof Error ? openaiErr.message : String(openaiErr);
+    // If the rung itself was aborted (wall-clock kill / watchdog reap) we
+    // do NOT fall back to Anthropic — the rung is over and the ladder
+    // helper above will move us to the next rung (or fail synthesis).
+    const rungSignal = synthesisAbortStorage.getStore()?.signal;
+    if (rungSignal?.aborted) {
+      console.warn(`[SYNTHESIS-FALLBACK] Skipping Anthropic fallback — rung signal aborted: ${openaiMsg}`);
+      throw openaiErr;
+    }
     console.warn(`[SYNTHESIS-FALLBACK] OpenAI failed (${openaiMsg}), trying Anthropic`);
     const anthropicKey = resolveServerApiKey("anthropic");
     if (!anthropicKey) throw openaiErr;
+    const anthropicCallSignal = buildSynthesisCallSignal(timeoutMs);
     try {
-      const result = await Promise.race([
-        withConcurrencyThrottle(() => callAnthropic(messages, anthropicKey, "claude-sonnet-4-20250514")),
-        new Promise<never>((_, reject) => setTimeout(() => reject(new Error(`Anthropic synthesis timed out after ${timeoutMs}ms`)), timeoutMs)),
-      ]);
+      const result = await withConcurrencyThrottle(() =>
+        callAnthropic(messages, anthropicKey, "claude-sonnet-4-20250514", anthropicCallSignal.signal),
+      );
       pushSynthesisReceipt(result.providerRequestId);
       return result;
     } catch (anthropicErr: unknown) {
       const anthropicMsg = anthropicErr instanceof Error ? anthropicErr.message : String(anthropicErr);
       console.error(`[SYNTHESIS-FALLBACK] Anthropic also failed: ${anthropicMsg}`);
       throw anthropicErr;
+    } finally {
+      anthropicCallSignal.dispose();
     }
+  } finally {
+    openaiCallSignal.dispose();
   }
 }
+
+// Task #1103 — Per-rung lease+heartbeat+abort wrapper.
+//
+// `runLadderRung` is the single mechanism that turns each step of the
+// recovery ladder (primary | primary_retry | reduced | fallback | failsafe)
+// into a first-class observable attempt:
+//
+//   1. Acquires a `synthesis_attempts` row at status='running'.
+//   2. Starts a 15s heartbeat interval that bumps `last_heartbeat_at` —
+//      this is THE signal the watchdog reads (see
+//      `reapStalledSynthesisAttempts` in storage.ts and the watchdog block
+//      in routes.ts ~3340). Heartbeat failures swallow on purpose; the
+//      heartbeat is best-effort and the wall-clock kill is the safety net.
+//   3. Starts a wall-clock AbortController whose timeout fires at
+//      `expectedTimeoutMs` and aborts every nested provider call via the
+//      AsyncLocalStorage channel above.
+//   4. On success: marks the row `succeeded`. On exception: marks `failed`
+//      (or `aborted` if the wall-clock fired). Caller's exception is
+//      re-thrown so the existing ladder cascade behavior is preserved.
+//
+// Note: because the watchdog can independently mark a row `stalled`, we use
+// `failSynthesisAttempt` only when the row is still in `running` (the
+// storage method's update is conditional on status='running' so a watchdog-
+// reaped row is left alone).
+async function runLadderRung<T>(
+  sessionId: number | null | undefined,
+  ladderStep: "primary" | "primary_retry" | "reduced" | "fallback" | "failsafe",
+  expectedTimeoutMs: number,
+  fn: () => Promise<T>,
+): Promise<T> {
+  // No session id → can't write the lease row; just run with a wall-clock
+  // controller in scope so the abort path is still wired.
+  if (!sessionId || !Number.isFinite(sessionId)) {
+    const wallController = new AbortController();
+    const wallTimer = setTimeout(() => wallController.abort(), expectedTimeoutMs);
+    try {
+      return await synthesisAbortStorage.run({ signal: wallController.signal }, fn);
+    } finally {
+      clearTimeout(wallTimer);
+    }
+  }
+
+  const { storage } = await import("../../storage");
+  const { randomUUID } = await import("crypto");
+  const attemptId = randomUUID();
+  let leaseAcquired = false;
+  try {
+    await storage.acquireSynthesisAttempt({
+      sessionId: sessionId as number,
+      attemptId,
+      ladderStep,
+      expectedTimeoutMs,
+    });
+    leaseAcquired = true;
+  } catch (acquireErr) {
+    // Lease acquisition is best-effort. If the DB is unhappy we still want
+    // synthesis to attempt — the wall-clock kill below remains in force.
+    console.warn(`[SYNTHESIS-LEASE] acquireSynthesisAttempt failed (${ladderStep}, session=${sessionId}):`, acquireErr instanceof Error ? acquireErr.message : String(acquireErr));
+  }
+
+  const wallController = new AbortController();
+  const wallTimer = setTimeout(() => {
+    console.error(`[SYNTHESIS-LEASE] Rung wall-clock kill fired: step=${ladderStep}, session=${sessionId}, budgetMs=${expectedTimeoutMs}`);
+    wallController.abort();
+  }, expectedTimeoutMs);
+
+  const heartbeatTimer = setInterval(() => {
+    if (!leaseAcquired) return;
+    storage.heartbeatSynthesisAttempt(attemptId).catch(err => {
+      console.warn(`[SYNTHESIS-LEASE] heartbeat failed (${ladderStep}, attempt=${attemptId}):`, err instanceof Error ? err.message : String(err));
+    });
+  }, 15_000);
+
+  try {
+    const result = await synthesisAbortStorage.run({ signal: wallController.signal }, fn);
+    if (leaseAcquired) {
+      storage.completeSynthesisAttempt(attemptId, null).catch(err => {
+        console.warn(`[SYNTHESIS-LEASE] completeSynthesisAttempt failed (${ladderStep}):`, err instanceof Error ? err.message : String(err));
+      });
+    }
+    return result;
+  } catch (err: unknown) {
+    const reason = wallController.signal.aborted
+      ? `wall_clock_timeout_${expectedTimeoutMs}ms`
+      : `error: ${err instanceof Error ? err.message : String(err)}`.slice(0, 500);
+    if (leaseAcquired) {
+      storage.failSynthesisAttempt(attemptId, reason).catch(failErr => {
+        console.warn(`[SYNTHESIS-LEASE] failSynthesisAttempt failed (${ladderStep}):`, failErr instanceof Error ? failErr.message : String(failErr));
+      });
+    }
+    throw err;
+  } finally {
+    clearTimeout(wallTimer);
+    clearInterval(heartbeatTimer);
+  }
+}
+
+// Per-rung wall-clock budgets. Each rung's budget is the maximum time we
+// allow the rung itself (provider call + quality eval + intent guard etc).
+// Tightened from "no budget" to bounded numbers so a wedged underlying call
+// always surfaces within the rung. Outer ladder ceiling is enforced by the
+// sum of these plus a small slack.
+const RUNG_BUDGETS_MS = {
+  primary:        180_000,  // 3 min — primary draft + quality + resynth
+  primary_retry:  180_000,
+  reduced:        150_000,  // shorter context, slightly tighter
+  fallback:       150_000,  // assemble from phase outputs
+  failsafe:       120_000,  // minimal path
+} as const;
 
 export type QuestionShape = "factual" | "decisional" | "creative" | "strategic" | "psychological";
 
@@ -7006,7 +7181,12 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
     attemptCount++;
     _beginStep(input.sessionId, "synth_primary", "Compiling primary draft");
     console.log(`[SYNTHESIS] Step 1/5: Primary synthesis...`);
-    const primary = await attemptPrimarySynthesis(input, systemPrompt);
+    // Task #1103 — runLadderRung wraps the rung with a synthesis_attempts
+    // lease + 15s heartbeat + wall-clock kill. If the inner provider call
+    // wedges, the wall-clock kill aborts it via the AsyncLocalStorage signal
+    // and the watchdog can independently reap a row whose heartbeat goes
+    // silent (logging `synthesis_stalled_no_heartbeat`).
+    const primary = await runLadderRung(input.sessionId, "primary", RUNG_BUDGETS_MS.primary, () => attemptPrimarySynthesis(input, systemPrompt));
     if (primary) lengthRecords.push({ attemptNumber: attemptCount, modeUsed: "primary", outputLength: primary.output.trim().length });
     if (primary && primary.output.trim().length >= getMinOutputLength(input.originalUserInput) && primary.qualityPass) {
       totalPrompt += primary.tokens.prompt;
@@ -7135,7 +7315,7 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
     attemptCount++;
     console.log(`[SYNTHESIS] Step 2/5: Retry primary path...`);
     _beginStep(input.sessionId, "synth_retry", "Retrying with alternate path");
-    const retry1 = await attemptPrimarySynthesis(input, systemPrompt);
+    const retry1 = await runLadderRung(input.sessionId, "primary_retry", RUNG_BUDGETS_MS.primary_retry, () => attemptPrimarySynthesis(input, systemPrompt));
     if (retry1) lengthRecords.push({ attemptNumber: attemptCount, modeUsed: "retry1", outputLength: retry1.output.trim().length });
     if (retry1 && retry1.output.trim().length >= getMinOutputLength(input.originalUserInput) && retry1.qualityPass) {
       totalPrompt += retry1.tokens.prompt;
@@ -7200,7 +7380,7 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
     attemptCount++;
     console.log(`[SYNTHESIS] Step 3/5: Reduced synthesis (shorter context)...`);
     _beginStep(input.sessionId, "synth_reduced", "Trying reduced-context synthesis");
-    const reduced = await attemptReducedSynthesis(input, systemPrompt);
+    const reduced = await runLadderRung(input.sessionId, "reduced", RUNG_BUDGETS_MS.reduced, () => attemptReducedSynthesis(input, systemPrompt));
     if (reduced) lengthRecords.push({ attemptNumber: attemptCount, modeUsed: "retry2", outputLength: reduced.output.trim().length });
     if (reduced && reduced.output.trim().length >= getMinOutputLength(input.originalUserInput)) {
       totalPrompt += reduced.tokens.prompt;
@@ -7262,7 +7442,7 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
     attemptCount++;
     console.log(`[SYNTHESIS] Step 4/5: Fallback synthesis from phase outputs...`);
     _beginStep(input.sessionId, "synth_fallback", "Recovering from intermediate analyses");
-    const fallback = await attemptFallbackSynthesis(input, systemPrompt);
+    const fallback = await runLadderRung(input.sessionId, "fallback", RUNG_BUDGETS_MS.fallback, () => attemptFallbackSynthesis(input, systemPrompt));
     if (fallback) lengthRecords.push({ attemptNumber: attemptCount, modeUsed: "fallback", outputLength: fallback.output.trim().length });
     if (fallback && fallback.output.trim().length >= getMinOutputLength(input.originalUserInput)) {
       totalPrompt += fallback.tokens.prompt;
@@ -7324,7 +7504,7 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
     attemptCount++;
     console.log(`[SYNTHESIS] Step 5/5: Absolute failsafe...`);
     _beginStep(input.sessionId, "synth_failsafe", "Assembling failsafe answer");
-    const failsafe = await attemptFailsafeSynthesis(input.originalUserInput, input.standardOutput, systemPrompt);
+    const failsafe = await runLadderRung(input.sessionId, "failsafe", RUNG_BUDGETS_MS.failsafe, () => attemptFailsafeSynthesis(input.originalUserInput, input.standardOutput, systemPrompt));
     if (failsafe) lengthRecords.push({ attemptNumber: attemptCount, modeUsed: "failsafe", outputLength: failsafe.output.trim().length });
     if (failsafe && failsafe.output.trim().length >= getMinOutputLength(input.originalUserInput)) {
       totalPrompt += failsafe.tokens.prompt;

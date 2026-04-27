@@ -281,6 +281,13 @@
       "when": 1776531400000,
       "tag": "0036_runtime_attribution_records",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1777324800000,
+      "tag": "0037_synthesis_attempts_baseline_lifecycle",
+      "breakpoints": true
     }
   ]
 }

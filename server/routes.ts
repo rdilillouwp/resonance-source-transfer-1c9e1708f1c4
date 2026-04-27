@@ -3351,6 +3351,61 @@ export async function registerRoutes(
         console.error("[CLARIFICATION-WATCHDOG] Failed to check overdue clarifications:", clarCheckErr);
       }
 
+      // ── TASK #1103: SYNTHESIS LEASE STALL DETECTION ──────────────────────
+      // Independent of the per-session prefilter below, scan the
+      // `synthesis_attempts` ledger for rungs whose heartbeat has been
+      // silent longer than `expected_timeout_ms + grace`. The reap is
+      // atomic at the SQL level (UPDATE ... RETURNING with status guard) so
+      // two watchdog ticks racing each other can't both claim the same row.
+      // For each reaped row we (a) write a `synthesis_stalled_no_heartbeat`
+      // audit row tagged with the rung step + attempt id so the logs are
+      // grep-able, and (b) escalate the owning session to the existing
+      // failed-with-retry path so the user lands on a retryable failure
+      // page rather than a perpetually-loading spinner. The 60-second grace
+      // matches the synthesizer's longest internal heartbeat interval (15s
+      // x 4) so a single missed beat does not trigger the reaper.
+      try {
+        const stalledAttempts = await storage.reapStalledSynthesisAttempts(60_000);
+        if (stalledAttempts.length > 0) {
+          console.warn(`[WATCHDOG] Synthesis lease reap claimed ${stalledAttempts.length} stalled rung(s): ${stalledAttempts.map(a => `s${a.sessionId}/${a.ladderStep}/${a.attemptId.slice(0, 8)}`).join(", ")}`);
+          for (const att of stalledAttempts) {
+            await storage.createAuditLog({
+              sessionId: att.sessionId,
+              action: "synthesis_stalled_no_heartbeat",
+              details: {
+                attemptId: att.attemptId,
+                ladderStep: att.ladderStep,
+                expectedTimeoutMs: att.expectedTimeoutMs,
+                lastHeartbeatAt: att.lastHeartbeatAt,
+                startedAt: att.startedAt,
+                graceMs: 60_000,
+                detectedBy: "stuck-session-watchdog.lease-reap",
+              },
+            }).catch(err => console.error(`[WATCHDOG] Failed to log synthesis_stalled_no_heartbeat for session ${att.sessionId}:`, err));
+            // Escalate the owning session to failed-with-retry so the UI
+            // surfaces a retry button. Read-then-fail to avoid clobbering a
+            // session that's already terminal (the helper itself is also a
+            // no-op on terminal states, but the log message is cleaner).
+            try {
+              const owning = await storage.getSession(att.sessionId);
+              if (owning && (owning.status === "in_progress" || owning.status === "synthesizing" || owning.status === "finalizing")) {
+                await storage.markSessionFailedWithRetry(
+                  att.sessionId,
+                  owning.currentPhaseIndex ?? -1,
+                  `Synthesis stalled at rung "${att.ladderStep}" — no heartbeat for ${Math.round((Date.now() - new Date(att.lastHeartbeatAt).getTime()) / 1000)}s (budget=${Math.round(att.expectedTimeoutMs / 1000)}s + 60s grace). Watchdog reaped attempt ${att.attemptId}.`,
+                ).catch(err => console.error(`[WATCHDOG] Failed to escalate stalled synthesis for session ${att.sessionId}:`, err));
+              }
+            } catch (escErr) {
+              console.error(`[WATCHDOG] Stalled-synthesis escalation failed for session ${att.sessionId}:`, escErr instanceof Error ? escErr.message : String(escErr));
+            }
+          }
+        }
+      } catch (reapErr) {
+        // Reaping must never throw out of the watchdog tick — the per-stage
+        // detection below is still useful even if the lease ledger is down.
+        console.error(`[WATCHDOG] reapStalledSynthesisAttempts failed (continuing):`, reapErr instanceof Error ? reapErr.message : String(reapErr));
+      }
+
       // 8 min prefilter: raised from 2 min to 8 min to prevent false-positive watchdog interventions.
       // Synthesis/finalization stages require 8 minutes of silence before intervention; the prefilter
       // threshold now matches this to avoid surfacing sessions that are still within their stage budget.
@@ -4935,6 +4990,120 @@ export async function registerRoutes(
       })();
 
       res.json({ started: true, sessionId, phaseOutputCount: userPhasePassedLogs.length, message: "Synthesis retry initiated. Poll the session status to track progress." });
+    } catch (err: any) {
+      logApiError(req, err);
+      res.status(500).json({ message: "Internal server error." });
+    }
+  });
+
+  // Task #1103 — Manual baseline retry endpoint.
+  //
+  // The baseline lifecycle (see `runBaselineWithLifecycle` in
+  // baseline-runner.ts) auto-retries ONCE on transient errors. When that
+  // retry also fails, the session lands in `baselineStatus='failed'` with
+  // `baselineRetryAvailable=true` so the user / admin can request another
+  // attempt from the UI without re-running the entire deep-analysis path.
+  //
+  // Auth: same model as `/api/sessions/:id/retry-synthesis` — admin token,
+  // session-token owner, or invite-code owner.
+  // Behavior: only allowed when `baselineStatus='failed'` AND
+  // `baselineRetryAvailable=true`. On success returns the new status; on
+  // 409 explains why the retry is not available so the UI can hide the
+  // button after a permanent failure (`missing_key`).
+  app.post("/api/sessions/:id/baseline/retry", async (req, res) => {
+    try {
+      const { userSession, isAdmin: retryIsAdmin } = await getAuthorizedUserSession(req);
+      const sessionId = Number(req.params.id);
+      if (isNaN(sessionId)) return res.status(400).json({ message: "Invalid session ID" });
+
+      const session = await storage.getSession(sessionId);
+      const ownsSession = retryIsAdmin
+        || (session?.userSessionId && userSession?.id === session.userSessionId)
+        || (session?.inviteCodeId && userSession?.inviteCodeId === session.inviteCodeId);
+      if (!session || !ownsSession) {
+        return res.status(404).json({ message: "Session not found" });
+      }
+
+      // Refuse retry unless the lifecycle says it's available. Three failure
+      // modes the UI must distinguish:
+      //   * baselineStatus !== "failed" → nothing to retry
+      //   * baselineRetryAvailable === false → permanent (e.g. missing key)
+      //   * baselineRetryCount already at hard cap → out of budget
+      const HARD_CAP = 3; // single auto + up to 2 manual retries
+      if (session.baselineStatus !== "failed") {
+        return res.status(409).json({
+          message: `Baseline status is "${session.baselineStatus ?? "unknown"}". Retry is only allowed when baseline has failed.`,
+          baselineStatus: session.baselineStatus,
+        });
+      }
+      if (!session.baselineRetryAvailable) {
+        return res.status(409).json({
+          message: "Baseline failure is not retryable (e.g. missing API key). Fix the underlying configuration before retrying.",
+          baselineStatus: session.baselineStatus,
+          baselineLastError: session.baselineLastError,
+        });
+      }
+      if ((session.baselineRetryCount ?? 0) >= HARD_CAP) {
+        return res.status(409).json({
+          message: `Baseline retry budget exhausted (${session.baselineRetryCount}/${HARD_CAP}).`,
+          baselineStatus: session.baselineStatus,
+          baselineRetryCount: session.baselineRetryCount,
+        });
+      }
+
+      // Recover the original user input from the session's input audit row
+      // — same pattern as /retry-synthesis above.
+      const baselineLogs = await storage.getAuditLogs(sessionId);
+      const inputLog = baselineLogs.find(l => l.action === "session_input");
+      const userInput = (inputLog?.prompt || inputLog?.output || "").slice(0, 50000);
+      if (!userInput) {
+        return res.status(400).json({ message: "Cannot determine original user input. Manual retry not possible." });
+      }
+
+      await storage.createAuditLog({
+        sessionId,
+        action: "baseline_manual_retry_initiated",
+        details: {
+          initiatedBy: retryIsAdmin ? "admin" : "owner",
+          previousRetryCount: session.baselineRetryCount,
+          previousLastError: (session.baselineLastError || "").slice(0, 500),
+          timestamp: Date.now(),
+        },
+      });
+
+      const provider = (session.provider as import("./lib/runtime/providers").ProviderName) || "openai";
+      const { runBaselineWithLifecycle } = await import("./lib/runtime/baseline-runner");
+      const result = await runBaselineWithLifecycle({
+        sessionId,
+        provider,
+        model: getDefaultModelForProvider(provider),
+        userInput,
+        imageDataUrl: null,
+        userApiKey: null,
+        callSite: "manual-retry",
+        standardOutputConfig: buildBaselineConfig({ provider, input: userInput, hasImage: false, messageCount: 1 }),
+      });
+
+      // Re-read so the response reflects the persisted state, not the
+      // helper's in-memory result (defense-in-depth: makes contract tests
+      // assert against the same data the next /api/sessions/:id call sees).
+      const after = await storage.getSession(sessionId);
+      if (result.ok) {
+        return res.json({
+          ok: true,
+          baselineStatus: after?.baselineStatus,
+          baselineRetryCount: after?.baselineRetryCount,
+          outputLength: result.output?.length ?? 0,
+        });
+      }
+      return res.status(502).json({
+        ok: false,
+        baselineStatus: after?.baselineStatus,
+        baselineRetryAvailable: after?.baselineRetryAvailable,
+        baselineRetryCount: after?.baselineRetryCount,
+        baselineLastError: after?.baselineLastError,
+        failureReason: result.failureReason,
+      });
     } catch (err: any) {
       logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
@@ -13491,64 +13660,33 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
       // Task #1052 step 3 (#678): single-run baseline error parity with the
       // comparison path — same error strings, one retry on transient errors,
       // same baselineFailureReason plumbing.
+      // Task #1103 — Refactored to call `runBaselineWithLifecycle` so the
+      // baseline now writes an explicit `baselineStatus` lifecycle (running →
+      // succeeded | retrying → failed) plus an `auto-retry once` policy and
+      // exposes `baselineRetryAvailable` for the manual retry endpoint
+      // (`POST /api/sessions/:id/baseline/retry`). The previous duplicated
+      // IIFE wrote outcome only to `standardError` text and offered no manual
+      // recourse on transient failure.
       (async () => {
-        const userContent = imageData
-          ? [{ type: "image_url" as const, image_url: { url: imageData } }, { type: "text" as const, text: input }]
-          : input;
         const pubBaselineProvider = provider as import("./lib/runtime/providers").ProviderName;
-        const baselineCallOptions = {
+        const { runBaselineWithLifecycle } = await import("./lib/runtime/baseline-runner");
+        await runBaselineWithLifecycle({
+          sessionId: session.id,
           provider: pubBaselineProvider,
           model: getDefaultModelForProvider(pubBaselineProvider),
-          messages: [
-            {
-              role: "user" as const,
-              content: userContent,
-            },
-          ],
-          maxTokens: 8192,
-          skipInspection: true,
-          ...(resolvedUserApiKey ? { userApiKey: resolvedUserApiKey } : {}),
-        };
-        try {
-          const callResult = await callModel(baselineCallOptions);
-          sessionStore.set(session.id, { output: callResult.output, loading: false, input });
-          storage.updateSessionStandardOutput(session.id, callResult.output, "raw", buildBaselineConfig({ provider: pubBaselineProvider, input, hasImage: !!imageData, messageCount: 1 })).catch((e) => {
-            console.error(`[standard-output] Failed to persist standard output for session ${session.id}:`, e);
-          });
-        } catch (err: any) {
-          console.error(`[standard-output] Standard AI call failed for session ${session.id}:`, err?.message || err);
-          const isMissingKey = typeof err?.message === "string" && (
-            err.message.includes("no server API key is configured") ||
-            err.message.includes("no user API key was provided")
-          );
-          let finalError: string;
-          let baselineFailureReason: "missing_key" | "transient" | "unknown";
-          if (isMissingKey) {
-            finalError = "Baseline unavailable — API key not configured.";
-            baselineFailureReason = "missing_key";
-          } else if (isRetryableProviderError(err)) {
-            try {
-              await new Promise<void>(resolve => setTimeout(resolve, 2000));
-              const retryResult = await callModel(baselineCallOptions);
-              sessionStore.set(session.id, { output: retryResult.output, loading: false, input });
-              storage.updateSessionStandardOutput(session.id, retryResult.output, "raw", buildBaselineConfig({ provider: pubBaselineProvider, input, hasImage: !!imageData, messageCount: 1 })).catch((e) => {
-                console.error(`[standard-output] Failed to persist retried standard output for session ${session.id}:`, e);
-              });
-              return;
-            } catch (retryErr: any) {
-              console.error(`[standard-output] Baseline retry also failed for session ${session.id}:`, retryErr?.message || retryErr);
-              finalError = "Baseline unavailable — temporary error, please retry.";
-              baselineFailureReason = "transient";
-            }
-          } else {
-            finalError = "Baseline unavailable.";
-            baselineFailureReason = "unknown";
-          }
-          sessionStore.set(session.id, { output: "", loading: false, error: finalError, baselineFailureReason, input });
-          storage.updateSessionStandardOutput(session.id, "", "unavailable").catch(() => {});
-          storage.updateSessionStandardError(session.id, finalError).catch(err2 => console.error(`[standard-output] Failed to save error for session ${session.id}:`, err2));
-        }
-      })().catch(err => console.error(`[PUBLIC RUN] Unhandled error in standard output IIFE for session ${session.id}:`, err));
+          userInput: input,
+          imageDataUrl: imageData ?? null,
+          userApiKey: resolvedUserApiKey ?? null,
+          callSite: "single-run",
+          standardOutputConfig: buildBaselineConfig({ provider: pubBaselineProvider, input, hasImage: !!imageData, messageCount: 1 }),
+          onSuccess: (output) => {
+            sessionStore.set(session.id, { output, loading: false, input });
+          },
+          onFailure: (finalError, baselineFailureReason) => {
+            sessionStore.set(session.id, { output: "", loading: false, error: finalError, baselineFailureReason, input });
+          },
+        });
+      })().catch(err => console.error(`[PUBLIC RUN] Unhandled error in baseline lifecycle helper for session ${session.id}:`, err));
 
       const byokProvider = (rawByokProvider === "anthropic" || rawByokProvider === "gemini") ? rawByokProvider : null;
       const byokApiKey = typeof rawByokApiKey === "string" ? rawByokApiKey.trim() : null;
@@ -14398,59 +14536,29 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         // - NO hardcoded model: always use the provider the user selected for this run
         // - skipInspection: true: zero protocol middleware involvement — this is the control group
         // - maxTokens: 8192 to avoid artificial truncation
+        // Task #1103 — Same refactor as the single-run IIFE above; both call
+        // sites now share `runBaselineWithLifecycle` so the lifecycle
+        // semantics, retry policy, and audit rows are identical.
         (async () => {
           const compBaselineProvider = providerName as ProviderName;
-          const userContent = imageData
-            ? [{ type: "image_url" as const, image_url: { url: imageData } }, { type: "text" as const, text: input }]
-            : input;
-          const baselineCallOptions = {
+          const { runBaselineWithLifecycle } = await import("./lib/runtime/baseline-runner");
+          await runBaselineWithLifecycle({
+            sessionId: sid,
             provider: compBaselineProvider,
             model: getDefaultModelForProvider(compBaselineProvider),
-            messages: [{ role: "user" as const, content: userContent }],
-            maxTokens: 8192,
-            skipInspection: true,
-            userApiKey,
-          };
-          try {
-            const callResult = await callModel(baselineCallOptions);
-            sessionStore.set(sid, { output: callResult.output, loading: false, input });
-            storage.updateSessionStandardOutput(sid, callResult.output, "raw", buildBaselineConfig({ provider: compBaselineProvider, input, hasImage: !!imageData, messageCount: 1 })).catch((e) => {
-              console.error(`[standard-output] Failed to persist standard output for session ${sid}:`, e);
-            });
-          } catch (err: any) {
-            console.error(`[standard-output] Baseline call failed for session ${sid}:`, err?.message || err);
-            const isMissingKey = typeof err?.message === "string" && (
-              err.message.includes("no server API key is configured") ||
-              err.message.includes("no user API key was provided")
-            );
-            let finalError: string;
-            let baselineFailureReason: "missing_key" | "transient" | "unknown";
-            if (isMissingKey) {
-              finalError = "Baseline unavailable — API key not configured.";
-              baselineFailureReason = "missing_key";
-            } else if (isRetryableProviderError(err)) {
-              try {
-                await new Promise<void>(resolve => setTimeout(resolve, 2000));
-                const retryResult = await callModel(baselineCallOptions);
-                sessionStore.set(sid, { output: retryResult.output, loading: false, input });
-                storage.updateSessionStandardOutput(sid, retryResult.output, "raw", buildBaselineConfig({ provider: compBaselineProvider, input, hasImage: !!imageData, messageCount: 1 })).catch((e) => {
-                  console.error(`[standard-output] Failed to persist retried standard output for session ${sid}:`, e);
-                });
-                return;
-              } catch (retryErr: any) {
-                console.error(`[standard-output] Baseline retry also failed for session ${sid}:`, retryErr?.message || retryErr);
-                finalError = "Baseline unavailable — temporary error, please retry.";
-                baselineFailureReason = "transient";
-              }
-            } else {
-              finalError = "Baseline unavailable.";
-              baselineFailureReason = "unknown";
-            }
-            sessionStore.set(sid, { output: "", loading: false, error: finalError, baselineFailureReason, input });
-            storage.updateSessionStandardOutput(sid, "", "unavailable").catch(() => {});
-            storage.updateSessionStandardError(sid, finalError).catch(err2 => console.error(`[standard-output] Failed to save error for session ${sid}:`, err2));
-          }
-        })().catch(err => console.error(`[COMPARISON RUN] Unhandled error in standard output IIFE for session ${sid}:`, err));
+            userInput: input,
+            imageDataUrl: imageData ?? null,
+            userApiKey: userApiKey ?? null,
+            callSite: "comparison-run",
+            standardOutputConfig: buildBaselineConfig({ provider: compBaselineProvider, input, hasImage: !!imageData, messageCount: 1 }),
+            onSuccess: (output) => {
+              sessionStore.set(sid, { output, loading: false, input });
+            },
+            onFailure: (finalError, baselineFailureReason) => {
+              sessionStore.set(sid, { output: "", loading: false, error: finalError, baselineFailureReason, input });
+            },
+          });
+        })().catch(err => console.error(`[COMPARISON RUN] Unhandled error in baseline lifecycle helper for session ${sid}:`, err));
 
         ((currentSid: number) => {
           const tryRefundComparisonGroup = async () => {

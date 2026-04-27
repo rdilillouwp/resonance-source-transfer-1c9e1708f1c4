@@ -162,6 +162,20 @@ export const sessions = pgTable("sessions", {
   // sharing is useful out of the box; user can opt the prompt out separately
   // from the overall isPublic flag (e.g. share verification but hide question).
   publicShowPrompt: boolean("public_show_prompt").notNull().default(true),
+  // Task #1103: explicit baseline lifecycle. The legacy code split baseline
+  // signal across `standardOutput` / `standardError` / `baselineSourceType`,
+  // which made it impossible for the UI to know whether the baseline was
+  // (a) still running, (b) failed once and being auto-retried, (c) failed
+  // permanently with manual retry available, or (d) succeeded. These columns
+  // make the lifecycle explicit and decoupled from the deep-analysis run so
+  // a baseline failure no longer presents as "Baseline unavailable — temporary
+  // error, please retry." with no recourse.
+  // baselineStatus values: "pending" | "running" | "retrying" | "succeeded" | "failed"
+  baselineStatus: text("baseline_status"),
+  baselineRetryAvailable: boolean("baseline_retry_available").notNull().default(false),
+  baselineRetryCount: integer("baseline_retry_count").notNull().default(0),
+  baselineLastError: text("baseline_last_error"),
+  baselineLastAttemptAt: timestamp("baseline_last_attempt_at"),
   createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
   updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
 });
@@ -2310,3 +2324,63 @@ export const insertRuntimeAttributionRecordSchema = createInsertSchema(runtimeAt
 
 export type RuntimeAttributionRecord = typeof runtimeAttributionRecords.$inferSelect;
 export type InsertRuntimeAttributionRecord = z.infer<typeof insertRuntimeAttributionRecordSchema>;
+
+// ─────────────────────────────────────────────────────────────────────────
+// Task #1103 — Synthesis attempts lease + heartbeat ledger.
+//
+// Production run #93 hung on Step 7/7 synthesis after logging
+// `[SYNTHESIS] Step 1/5: Primary synthesis...` with no SUCCESS/FAILED
+// follow-up. The legacy heartbeat (`updated_at` + 60s synthesis_heartbeat
+// audit logs) kept the ghost watchdog away even when the underlying
+// provider call was wedged, because the heartbeat fired purely on a
+// wall-clock interval rather than evidence of forward progress on the
+// active rung.
+//
+// This table makes each ladder rung a first-class lease:
+//   * one row per rung attempt (primary | primary_retry | reduced |
+//     fallback | failsafe)
+//   * `lastHeartbeatAt` is bumped from inside the rung's executing
+//     promise — silence here means the rung itself is wedged
+//   * the watchdog reaps any row whose `status='running'` AND
+//     `now - lastHeartbeatAt > expectedTimeoutMs + graceMs`,
+//     emitting `synthesis_stalled_no_heartbeat` and aborting the rung
+// ─────────────────────────────────────────────────────────────────────────
+export const synthesisAttempts = pgTable("synthesis_attempts", {
+  id: serial("id").primaryKey(),
+  sessionId: integer("session_id").references(() => sessions.id).notNull(),
+  // Random uuid that the synthesizer also passes to AbortController so
+  // the watchdog can correlate a stalled DB row with the runtime task.
+  attemptId: text("attempt_id").notNull(),
+  // Which rung of the recovery ladder this attempt represents.
+  // Values: "primary" | "primary_retry" | "reduced" | "fallback" | "failsafe"
+  ladderStep: text("ladder_step").notNull(),
+  // Wall-clock budget the rung was launched with. The watchdog uses
+  // (expectedTimeoutMs + graceMs) before declaring a stall — never less.
+  expectedTimeoutMs: integer("expected_timeout_ms").notNull(),
+  // Status values: "running" | "succeeded" | "failed" | "stalled" | "aborted"
+  status: text("status").notNull().default("running"),
+  // Provider receipt id captured on success so the audit trail can
+  // re-link this row to the upstream OpenAI/Anthropic request log.
+  providerCallId: text("provider_call_id"),
+  // Set on failure/abort/stall — short reason code + optional message.
+  abortReason: text("abort_reason"),
+  startedAt: timestamp("started_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  // Bumped from inside the rung; this is THE signal the watchdog reads.
+  lastHeartbeatAt: timestamp("last_heartbeat_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  // Set exactly once when status leaves "running".
+  completedAt: timestamp("completed_at"),
+}, (table) => ({
+  sessionStatusIdx: index("synthesis_attempts_session_status_idx").on(table.sessionId, table.status),
+  heartbeatIdx: index("synthesis_attempts_heartbeat_idx").on(table.lastHeartbeatAt),
+  attemptIdIdx: index("synthesis_attempts_attempt_id_idx").on(table.attemptId),
+}));
+
+export const insertSynthesisAttemptSchema = createInsertSchema(synthesisAttempts).omit({
+  id: true,
+  startedAt: true,
+  lastHeartbeatAt: true,
+  completedAt: true,
+});
+
+export type SynthesisAttempt = typeof synthesisAttempts.$inferSelect;
+export type InsertSynthesisAttempt = z.infer<typeof insertSynthesisAttemptSchema>;
