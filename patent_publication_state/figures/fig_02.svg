@@ -1,0 +1,129 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 850 1100" font-family="Helvetica, Arial, sans-serif" stroke="black" fill="none">
+  <rect x="0" y="0" width="850" height="1100" fill="white"/>
+  <text x="60" y="60" text-anchor="start" font-size="16" stroke="none" fill="black" font-weight="bold">FIG. 2</text>
+  <text x="780" y="60" text-anchor="end" font-size="14" stroke="none" fill="black">Sheet 2 of 6</text>
+  <text x="425" y="60" text-anchor="middle" font-size="14" stroke="none" fill="black">TerminalOutcome resolver — precedence ladder</text>
+
+  <defs>
+    <marker id="arr2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="black"/>
+    </marker>
+  </defs>
+
+  <!-- 200 INPUT -->
+  <rect x="280" y="90" width="240" height="40" stroke-width="2"/>
+  <text x="400" y="115" text-anchor="middle" font-size="12" stroke="none" fill="black">200  PRODUCER SIGNALS</text>
+
+  <!-- helper to render diamond + outcome -->
+  <!-- DECISION 1 -->
+  <polygon points="400,150 540,180 400,210 260,180" stroke-width="1.5"/>
+  <text x="400" y="178" text-anchor="middle" font-size="10" stroke="none" fill="black">210  (1) runtime error?</text>
+  <text x="400" y="192" text-anchor="middle" font-size="9" stroke="none" fill="black">YES →</text>
+  <rect x="600" y="160" width="180" height="40" stroke-width="2"/>
+  <text x="690" y="185" text-anchor="middle" font-size="11" stroke="none" fill="black">211  failed</text>
+  <line x1="540" y1="180" x2="600" y2="180" stroke="black" stroke-width="1.5" marker-end="url(#arr2)"/>
+
+  <!-- DECISION 2 -->
+  <polygon points="400,225 540,255 400,285 260,255" stroke-width="1.5"/>
+  <text x="400" y="253" text-anchor="middle" font-size="10" stroke="none" fill="black">220  (2) hard safety block?</text>
+  <text x="400" y="267" text-anchor="middle" font-size="9" stroke="none" fill="black">YES →</text>
+  <rect x="600" y="235" width="180" height="40" stroke-width="2"/>
+  <text x="690" y="260" text-anchor="middle" font-size="11" stroke="none" fill="black">221  withheld (safety)</text>
+  <line x1="540" y1="255" x2="600" y2="255" stroke="black" stroke-width="1.5" marker-end="url(#arr2)"/>
+  <line x1="400" y1="210" x2="400" y2="225" stroke="black" stroke-width="1.5" marker-end="url(#arr2)"/>
+
+  <!-- DECISION 3 -->
+  <polygon points="400,300 540,330 400,360 260,330" stroke-width="1.5"/>
+  <text x="400" y="325" text-anchor="middle" font-size="10" stroke="none" fill="black">230  (3) draft empty /</text>
+  <text x="400" y="338" text-anchor="middle" font-size="10" stroke="none" fill="black">markers only?</text>
+  <rect x="600" y="310" width="180" height="40" stroke-width="2"/>
+  <text x="690" y="328" text-anchor="middle" font-size="10" stroke="none" fill="black">231  withheld</text>
+  <text x="690" y="342" text-anchor="middle" font-size="10" stroke="none" fill="black">(no usable draft)</text>
+  <line x1="540" y1="330" x2="600" y2="330" stroke="black" stroke-width="1.5" marker-end="url(#arr2)"/>
+  <line x1="400" y1="285" x2="400" y2="300" stroke="black" stroke-width="1.5" marker-end="url(#arr2)"/>
+
+  <!-- DECISION 4 -->
+  <polygon points="400,375 540,408 400,442 260,408" stroke-width="1.5"/>
+  <text x="400" y="400" text-anchor="middle" font-size="10" stroke="none" fill="black">240  (4) vague-decision-prompt /</text>
+  <text x="400" y="414" text-anchor="middle" font-size="10" stroke="none" fill="black">clarification request?</text>
+  <rect x="600" y="385" width="180" height="46" stroke-width="2"/>
+  <text x="690" y="403" text-anchor="middle" font-size="10" stroke="none" fill="black">241  advisory or</text>
+  <text x="690" y="417" text-anchor="middle" font-size="10" stroke="none" fill="black">withheld (never</text>
+  <text x="690" y="429" text-anchor="middle" font-size="10" stroke="none" fill="black">certified)</text>
+  <line x1="540" y1="408" x2="600" y2="408" stroke="black" stroke-width="1.5" marker-end="url(#arr2)"/>
+  <line x1="400" y1="360" x2="400" y2="375" stroke="black" stroke-width="1.5" marker-end="url(#arr2)"/>
+
+  <!-- DECISION 5 -->
+  <polygon points="400,455 540,488 400,522 260,488" stroke-width="1.5"/>
+  <text x="400" y="482" text-anchor="middle" font-size="10" stroke="none" fill="black">250  (5) blocking validator at</text>
+  <text x="400" y="496" text-anchor="middle" font-size="10" stroke="none" fill="black">WITHHOLD severity?</text>
+  <rect x="600" y="465" width="180" height="40" stroke-width="2"/>
+  <text x="690" y="483" text-anchor="middle" font-size="10" stroke="none" fill="black">251  withheld</text>
+  <text x="690" y="497" text-anchor="middle" font-size="10" stroke="none" fill="black">(validator)</text>
+  <line x1="540" y1="488" x2="600" y2="488" stroke="black" stroke-width="1.5" marker-end="url(#arr2)"/>
+  <line x1="400" y1="442" x2="400" y2="455" stroke="black" stroke-width="1.5" marker-end="url(#arr2)"/>
+
+  <!-- DECISION 6 -->
+  <polygon points="400,535 540,568 400,602 260,568" stroke-width="1.5"/>
+  <text x="400" y="562" text-anchor="middle" font-size="10" stroke="none" fill="black">260  (6) blocking validator at</text>
+  <text x="400" y="576" text-anchor="middle" font-size="10" stroke="none" fill="black">ADVISORY severity?</text>
+  <rect x="600" y="545" width="180" height="40" stroke-width="2"/>
+  <text x="690" y="563" text-anchor="middle" font-size="10" stroke="none" fill="black">261  advisory</text>
+  <text x="690" y="577" text-anchor="middle" font-size="10" stroke="none" fill="black">(validator)</text>
+  <line x1="540" y1="568" x2="600" y2="568" stroke="black" stroke-width="1.5" marker-end="url(#arr2)"/>
+  <line x1="400" y1="522" x2="400" y2="535" stroke="black" stroke-width="1.5" marker-end="url(#arr2)"/>
+
+  <!-- DECISION 7 -->
+  <polygon points="400,615 540,645 400,675 260,645" stroke-width="1.5"/>
+  <text x="400" y="640" text-anchor="middle" font-size="10" stroke="none" fill="black">270  (7) trust-degradation</text>
+  <text x="400" y="654" text-anchor="middle" font-size="10" stroke="none" fill="black">signal?</text>
+  <rect x="600" y="625" width="180" height="40" stroke-width="2"/>
+  <text x="690" y="650" text-anchor="middle" font-size="11" stroke="none" fill="black">271  advisory (trust)</text>
+  <line x1="540" y1="645" x2="600" y2="645" stroke="black" stroke-width="1.5" marker-end="url(#arr2)"/>
+  <line x1="400" y1="602" x2="400" y2="615" stroke="black" stroke-width="1.5" marker-end="url(#arr2)"/>
+
+  <!-- DECISION 8 -->
+  <polygon points="400,688 540,720 400,752 260,720" stroke-width="1.5"/>
+  <text x="400" y="715" text-anchor="middle" font-size="10" stroke="none" fill="black">280  (8) unresolved cross-phase</text>
+  <text x="400" y="729" text-anchor="middle" font-size="10" stroke="none" fill="black">contradiction?</text>
+  <rect x="600" y="700" width="180" height="40" stroke-width="2"/>
+  <text x="690" y="718" text-anchor="middle" font-size="10" stroke="none" fill="black">281  withheld</text>
+  <text x="690" y="732" text-anchor="middle" font-size="10" stroke="none" fill="black">(contradiction)</text>
+  <line x1="540" y1="720" x2="600" y2="720" stroke="black" stroke-width="1.5" marker-end="url(#arr2)"/>
+  <line x1="400" y1="675" x2="400" y2="688" stroke="black" stroke-width="1.5" marker-end="url(#arr2)"/>
+
+  <!-- DECISION 9 -->
+  <polygon points="400,765 540,795 400,825 260,795" stroke-width="1.5"/>
+  <text x="400" y="790" text-anchor="middle" font-size="10" stroke="none" fill="black">290  (9) grounding</text>
+  <text x="400" y="804" text-anchor="middle" font-size="10" stroke="none" fill="black">incomplete?</text>
+  <rect x="600" y="775" width="180" height="40" stroke-width="2"/>
+  <text x="690" y="800" text-anchor="middle" font-size="11" stroke="none" fill="black">291  advisory (grounding)</text>
+  <line x1="540" y1="795" x2="600" y2="795" stroke="black" stroke-width="1.5" marker-end="url(#arr2)"/>
+  <line x1="400" y1="752" x2="400" y2="765" stroke="black" stroke-width="1.5" marker-end="url(#arr2)"/>
+
+  <!-- DEFAULT 10 certified -->
+  <rect x="320" y="840" width="200" height="40" stroke-width="2"/>
+  <text x="420" y="865" text-anchor="middle" font-size="12" stroke="none" fill="black">295  (10) certified</text>
+  <line x1="400" y1="825" x2="420" y2="838" stroke="black" stroke-width="1.5" marker-end="url(#arr2)"/>
+
+  <!-- 298 buildOutcome -->
+  <rect x="320" y="900" width="200" height="40" stroke-width="2"/>
+  <text x="420" y="918" text-anchor="middle" font-size="11" stroke="none" fill="black">298  buildOutcome</text>
+  <text x="420" y="932" text-anchor="middle" font-size="10" stroke="none" fill="black">(single terminus)</text>
+  <line x1="420" y1="880" x2="420" y2="898" stroke="black" stroke-width="1.5" marker-end="url(#arr2)"/>
+  <!-- All outcomes converge to buildOutcome (suggested by long arrows from outcomes column) -->
+  <line x1="690" y1="200" x2="690" y2="900" stroke="black" stroke-width="1" stroke-dasharray="2 3"/>
+  <line x1="690" y1="900" x2="522" y2="918" stroke="black" stroke-width="1.5" marker-end="url(#arr2)"/>
+
+  <!-- 299 dashed feedback from FIG. 5 -->
+  <rect x="40" y="455" width="170" height="115" stroke-width="1.2" stroke-dasharray="6 4"/>
+  <text x="125" y="478" text-anchor="middle" font-size="10" stroke="none" fill="black">299  dashed feedback</text>
+  <text x="125" y="494" text-anchor="middle" font-size="10" stroke="none" fill="black">from FIG. 5 contract</text>
+  <text x="125" y="508" text-anchor="middle" font-size="10" stroke="none" fill="black">validator (forceAdvisory /</text>
+  <text x="125" y="522" text-anchor="middle" font-size="10" stroke="none" fill="black">forceWithhold) into</text>
+  <text x="125" y="536" text-anchor="middle" font-size="10" stroke="none" fill="black">rungs (5) and (6)</text>
+  <line x1="210" y1="488" x2="260" y2="488" stroke="black" stroke-width="1.2" stroke-dasharray="6 4" marker-end="url(#arr2)"/>
+  <line x1="210" y1="558" x2="260" y2="568" stroke="black" stroke-width="1.2" stroke-dasharray="6 4" marker-end="url(#arr2)"/>
+
+  <text x="425" y="990" text-anchor="middle" font-size="18" stroke="none" fill="black" font-weight="bold">FIG. 2</text>
+</svg>

@@ -1,0 +1,83 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 850 1100" font-family="Helvetica, Arial, sans-serif" stroke="black" fill="none">
+  <rect x="0" y="0" width="850" height="1100" fill="white"/>
+  <text x="60" y="60" text-anchor="start" font-size="16" stroke="none" fill="black" font-weight="bold">FIG. 3</text>
+  <text x="780" y="60" text-anchor="end" font-size="14" stroke="none" fill="black">Sheet 3 of 6</text>
+  <text x="425" y="60" text-anchor="middle" font-size="14" stroke="none" fill="black">Multi-surface projection consistency — single coercion fn, single label table</text>
+
+  <defs>
+    <marker id="arr3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="black"/>
+    </marker>
+  </defs>
+
+  <!-- 300 PERSISTED ROW -->
+  <rect x="225" y="120" width="400" height="80" stroke-width="2"/>
+  <text x="425" y="148" text-anchor="middle" font-size="12" stroke="none" fill="black" font-weight="bold">300  PERSISTED ROW</text>
+  <text x="425" y="168" text-anchor="middle" font-size="11" stroke="none" fill="black">(canonical publication-state column)</text>
+  <text x="425" y="188" text-anchor="middle" font-size="10" stroke="none" fill="black">— same row 130 of FIG. 1, column 132 —</text>
+
+  <!-- LEFT BRANCH: 310 coercion fn -> 320 /view + 322 /status -->
+  <rect x="60" y="260" width="220" height="70" stroke-width="2"/>
+  <text x="170" y="285" text-anchor="middle" font-size="12" stroke="none" fill="black">310  shared coercion fn</text>
+  <text x="170" y="302" text-anchor="middle" font-size="10" stroke="none" fill="black">mapColumnToCanonical</text>
+  <text x="170" y="316" text-anchor="middle" font-size="10" stroke="none" fill="black">PublicationState</text>
+
+  <rect x="60" y="380" width="100" height="60" stroke-width="2"/>
+  <text x="110" y="408" text-anchor="middle" font-size="12" stroke="none" fill="black">320</text>
+  <text x="110" y="425" text-anchor="middle" font-size="11" stroke="none" fill="black">live /view</text>
+
+  <rect x="180" y="380" width="100" height="60" stroke-width="2"/>
+  <text x="230" y="408" text-anchor="middle" font-size="12" stroke="none" fill="black">322</text>
+  <text x="230" y="425" text-anchor="middle" font-size="11" stroke="none" fill="black">poll /status</text>
+
+  <line x1="425" y1="200" x2="170" y2="258" stroke="black" stroke-width="1.5" marker-end="url(#arr3)"/>
+  <line x1="170" y1="330" x2="110" y2="378" stroke="black" stroke-width="1.5" marker-end="url(#arr3)"/>
+  <line x1="170" y1="330" x2="230" y2="378" stroke="black" stroke-width="1.5" marker-end="url(#arr3)"/>
+
+  <!-- MIDDLE BRANCH: UI banner + artifact view (consume row directly) -->
+  <rect x="320" y="280" width="100" height="60" stroke-width="2"/>
+  <text x="370" y="305" text-anchor="middle" font-size="11" stroke="none" fill="black">330  publication-</text>
+  <text x="370" y="322" text-anchor="middle" font-size="11" stroke="none" fill="black">state banner</text>
+
+  <rect x="430" y="280" width="100" height="60" stroke-width="2"/>
+  <text x="480" y="302" text-anchor="middle" font-size="11" stroke="none" fill="black">332  six-section</text>
+  <text x="480" y="316" text-anchor="middle" font-size="11" stroke="none" fill="black">artifact view</text>
+  <text x="480" y="330" text-anchor="middle" font-size="9" stroke="none" fill="black">(see FIG. 5)</text>
+
+  <line x1="370" y1="200" x2="370" y2="278" stroke="black" stroke-width="1.5" marker-end="url(#arr3)"/>
+  <line x1="480" y1="200" x2="480" y2="278" stroke="black" stroke-width="1.5" marker-end="url(#arr3)"/>
+
+  <!-- RIGHT BRANCH: 340 label table -> 342 / 344 -->
+  <rect x="580" y="260" width="200" height="70" stroke-width="2"/>
+  <text x="680" y="285" text-anchor="middle" font-size="12" stroke="none" fill="black">340  shared locked</text>
+  <text x="680" y="302" text-anchor="middle" font-size="11" stroke="none" fill="black">label-mapping table</text>
+  <text x="680" y="318" text-anchor="middle" font-size="10" stroke="none" fill="black">(export display label)</text>
+
+  <rect x="580" y="380" width="95" height="60" stroke-width="2"/>
+  <text x="627" y="405" text-anchor="middle" font-size="12" stroke="none" fill="black">342</text>
+  <text x="627" y="422" text-anchor="middle" font-size="10" stroke="none" fill="black">plain-text export</text>
+
+  <rect x="685" y="380" width="95" height="60" stroke-width="2"/>
+  <text x="732" y="405" text-anchor="middle" font-size="12" stroke="none" fill="black">344</text>
+  <text x="732" y="422" text-anchor="middle" font-size="11" stroke="none" fill="black">PDF export</text>
+
+  <line x1="425" y1="200" x2="680" y2="258" stroke="black" stroke-width="1.5" marker-end="url(#arr3)"/>
+  <line x1="680" y1="330" x2="627" y2="378" stroke="black" stroke-width="1.5" marker-end="url(#arr3)"/>
+  <line x1="680" y1="330" x2="732" y2="378" stroke="black" stroke-width="1.5" marker-end="url(#arr3)"/>
+
+  <!-- 350 dashed lane: embedded mirror envelope returns -->
+  <rect x="60" y="540" width="730" height="80" stroke-width="1.2" stroke-dasharray="6 4"/>
+  <text x="80" y="566" font-size="11" stroke="none" fill="black" font-weight="bold">350  embedded mirror envelope (dashed lane)</text>
+  <text x="80" y="586" font-size="11" stroke="none" fill="black">returns to canonical column 132 of row 300; on disagreement between the embedded</text>
+  <text x="80" y="604" font-size="11" stroke="none" fill="black">JSON mirror and the column, the canonical column wins.</text>
+  <line x1="425" y1="540" x2="425" y2="200" stroke="black" stroke-width="1.2" stroke-dasharray="6 4" marker-end="url(#arr3)"/>
+
+  <!-- 360 dashed lane: unrecognized value -->
+  <rect x="60" y="650" width="730" height="80" stroke-width="1.2" stroke-dasharray="6 4"/>
+  <text x="80" y="676" font-size="11" stroke="none" fill="black" font-weight="bold">360  unrecognized value (dashed lane)</text>
+  <text x="80" y="696" font-size="11" stroke="none" fill="black">coercion fn 310 returns typed `"unknown"` sentinel; downstream branches must handle it</text>
+  <text x="80" y="714" font-size="11" stroke="none" fill="black">explicitly through the type system — never as a `certified` verdict.</text>
+  <line x1="170" y1="650" x2="170" y2="332" stroke="black" stroke-width="1.2" stroke-dasharray="6 4" marker-end="url(#arr3)"/>
+
+  <text x="425" y="990" text-anchor="middle" font-size="18" stroke="none" fill="black" font-weight="bold">FIG. 3</text>
+</svg>
