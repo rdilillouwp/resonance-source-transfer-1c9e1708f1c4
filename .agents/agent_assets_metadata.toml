@@ -1128,3 +1128,9 @@ id = "AvNhPDmS6WhiHoyYeoOpU"
 uri = "file://.local/patent/INVENTION_SCOPE_ANALYSIS.md"
 type = "text"
 title = "Invention Scope Analysis (Task #1096 deliverable)"
+
+[[outputs]]
+id = "c0KqABQfGHxRZOnCC7F_G"
+uri = "file://.local/patent/PATENT_DRAFT.md"
+type = "text"
+title = "PATENT_DRAFT.md — USPTO-style continuation-in-part specification"
