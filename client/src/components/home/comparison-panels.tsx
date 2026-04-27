@@ -12,6 +12,7 @@ import { exportFullRunPdf } from "@/lib/exportFullRunPdf";
 import { PhaseBreakdownSection } from "./phase-components";
 import { StructureStreamPanel } from "./live-structure-stream";
 import { RunOutcomeCard } from "./run-outcome-card";
+import { BaselineUnvalidatedWarning, shouldShowBaselineWarning } from "@/components/baseline-warning";
 import type { PublicStatus, RunState, PhaseTimelineEntry, ResultTab, StructureInteractionSignal } from "./types";
 import { TOTAL_PHASES, isTerminalRunState } from "./types";
 import type { EtaResult } from "./shared-ui";
@@ -429,28 +430,46 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
   const isTerminal = isTerminalRunState(runState);
   const showSection = (tab: ResultTab) => !activeTab || activeTab === tab;
 
+  // Task #1100: visually de-emphasize the baseline panel — never let it match
+  // the validated panel's cyan accent in any state. Use a neutral/amber palette
+  // (consistent with the unvalidated warning) during the running state.
+  const baselineWarningVisible = shouldShowBaselineWarning(baselineSourceType);
+  const baselineAccentColor = baselineWarningVisible
+    ? "rgba(245,158,11,0.85)"
+    : "rgba(255,255,255,0.45)";
+  const baselineAccentBg = baselineWarningVisible
+    ? "rgba(245,158,11,0.06)"
+    : "rgba(255,255,255,0.04)";
+  const baselineAccentBorder = baselineWarningVisible
+    ? "rgba(245,158,11,0.20)"
+    : "rgba(255,255,255,0.10)";
+  const baselineHeaderBorder = baselineWarningVisible
+    ? "rgba(245,158,11,0.12)"
+    : "rgba(255,255,255,0.06)";
   const baselinePanel = (
     <div className="rounded-lg overflow-hidden flex flex-col transition-all duration-500"
+      role="region"
+      aria-label="Unvalidated model output — comparison only."
       style={{
         background: "rgba(10,12,18,0.65)",
-        border: `1px solid ${runState === "running" ? "rgba(0,229,255,0.18)" : "rgba(255,255,255,0.06)"}`,
-        boxShadow: runState === "running" ? "0 0 20px rgba(0,229,255,0.04)" : "none",
+        border: `1px solid ${baselineHeaderBorder}`,
+        boxShadow: "none",
       }}
       data-testid="panel-standard-ai">
       <div className="px-3 py-2 border-b flex flex-col gap-0.5 shrink-0 cursor-pointer"
-        style={{ borderColor: runState === "running" ? "rgba(0,229,255,0.10)" : "rgba(255,255,255,0.04)", background: "rgba(0,0,0,0.15)" }}
+        style={{ borderColor: baselineHeaderBorder, background: "rgba(0,0,0,0.15)" }}
         onClick={() => setBaselineExpanded(v => !v)}
         data-testid="toggle-baseline-panel">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <div className={`w-1.5 h-1.5 rounded-full transition-all duration-500 ${runState === "running" ? "animate-pulse" : ""}`}
-              style={{ background: runState === "running" ? "rgba(0,229,255,0.88)" : "rgba(255,255,255,0.15)" }} />
-            <span className="text-sm font-semibold tracking-wide" data-testid="label-baseline-source-type" style={{ color: runState === "running" ? "rgba(0,229,255,0.90)" : "rgba(255,255,255,0.50)" }}>{baselinePanelLabel}</span>
+              style={{ background: runState === "running" ? baselineAccentColor : "rgba(255,255,255,0.15)" }} />
+            <span className="text-sm font-semibold tracking-wide" data-testid="label-baseline-source-type" style={{ color: "rgba(255,255,255,0.55)" }}>{baselinePanelLabel}</span>
           </div>
           <div className="flex items-center gap-2">
             {runState === "running" ? (
               <span className="inline-flex items-center gap-1 text-[12px] font-mono px-1.5 py-0.5 rounded"
-                style={{ background: "rgba(0,229,255,0.06)", border: "1px solid rgba(0,229,255,0.15)", color: "rgba(0,229,255,0.92)" }}>
+                style={{ background: baselineAccentBg, border: `1px solid ${baselineAccentBorder}`, color: baselineAccentColor }}>
                 {revealedStandardOutput ? "READY" : <><Loader2 className="w-2 h-2 animate-spin" />Rendering response…</>}
               </span>
             ) : (
@@ -467,6 +486,11 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
       </div>
       {baselineExpanded && (
         <>
+          {baselineWarningVisible && (
+            <div className="px-3 pt-3">
+              <BaselineUnvalidatedWarning sourceType={baselineSourceType} />
+            </div>
+          )}
           <div className="flex-1 p-3 min-h-[120px] flex flex-col overflow-auto" style={{ maxHeight: "600px" }}>
             {status?.standardError && !status?.standardOutput ? (
               <div className="flex items-center gap-2 text-xs text-white/55 m-auto font-mono">
@@ -484,13 +508,13 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
               </>
             ) : runState === "running" ? (
               <div className="flex flex-col items-center justify-center flex-1 gap-2">
-                <Loader2 className="w-4 h-4 animate-spin" style={{ color: "rgba(0,229,255,0.95)" }} />
-                <span className="text-[12px] font-mono" style={{ color: "rgba(0,229,255,0.88)" }}>
+                <Loader2 className="w-4 h-4 animate-spin" style={{ color: baselineAccentColor }} />
+                <span className="text-[12px] font-mono" style={{ color: baselineAccentColor }}>
                   {completedCount < 1 ? "Generating..." : "Processing..."}
                 </span>
-                <div className="w-full h-0.5 rounded-full overflow-hidden" style={{ background: "rgba(0,229,255,0.06)" }}>
+                <div className="w-full h-0.5 rounded-full overflow-hidden" style={{ background: baselineAccentBg }}>
                   <div className="h-full rounded-full transition-all duration-700"
-                    style={{ width: `${Math.max(5, smoothProgress * 100)}%`, background: "rgba(0,229,255,0.88)" }} />
+                    style={{ width: `${Math.max(5, smoothProgress * 100)}%`, background: baselineAccentColor }} />
                 </div>
               </div>
             ) : isTerminal ? (
@@ -1090,7 +1114,7 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
 
       {showSection("analysis") && runState === "completed" && status?.standardOutput && status?.protocolOutput && (() => {
         const diffReport = buildFullRunReport({ sessionId, userInput, status, runState });
-        return <DiffPanel baseline={status.standardOutput} protocol={normalizeRawProtocolText(parseDepthPreview(diffReport.comparison.protocolOutput || "").cleanOutput)} sessionId={sessionId} isAdmin={isAdmin} />;
+        return <DiffPanel baseline={status.standardOutput} protocol={normalizeRawProtocolText(parseDepthPreview(diffReport.comparison.protocolOutput || "").cleanOutput)} sessionId={sessionId} isAdmin={isAdmin} baselineSourceType={baselineSourceType} />;
       })()}
 
 

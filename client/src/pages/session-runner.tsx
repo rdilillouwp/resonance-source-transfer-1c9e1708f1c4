@@ -17,6 +17,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import { Loader2, Terminal, AlertCircle, ArrowLeft, Shield, Check, X, RefreshCw, ChevronDown, ChevronRight, Lock, Activity, FileText, AlertTriangle, Radio, Sparkles, Eye, Award, Clock, Cpu, AlertOctagon, Layers, RotateCw, Rocket, Lightbulb, ScrollText, Monitor, Zap, Mail, Download, MoreHorizontal, Trash2, RotateCcw } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { DiffPanel } from "@/components/diff-panel";
+import { BaselineUnvalidatedWarning, shouldShowBaselineWarning } from "@/components/baseline-warning";
 import CircularProtocolEngine from "@/components/CircularProtocolEngine";
 import { UserIntelligencePanel } from "@/components/user-intelligence-panel";
 import { EvidenceCredibilityPanel } from "@/components/evidence-credibility-panel";
@@ -1779,22 +1780,37 @@ export default function SessionRunner() {
         })()}
 
         {/* Baseline response (for knowledge gap) */}
-        {isKnowledgeGap && sessionContent?.standardOutput && (
-          <Card className="glass-panel border-amber-500/30 overflow-hidden mb-4" data-testid="card-baseline-response">
-            <CardHeader className="py-3 px-4 border-b border-amber-500/20 bg-amber-950/10">
-              <CardTitle className="text-xs font-mono uppercase tracking-wider flex items-center gap-2 text-amber-400/80">
-                <Eye className="w-3.5 h-3.5" />
-                Standard AI Response
-              </CardTitle>
-              <CardDescription className="text-xs mt-1">Reference output from a standard AI. Shown for comparison against the full RESONANCE result.</CardDescription>
-            </CardHeader>
-            <CardContent className="p-0">
-              <pre className="p-4 text-xs font-mono text-foreground/80 whitespace-pre-wrap break-words max-h-[400px] overflow-auto" data-testid="text-baseline-response">
-                {sessionContent.standardOutput}
-              </pre>
-            </CardContent>
-          </Card>
-        )}
+        {isKnowledgeGap && sessionContent?.standardOutput && (() => {
+          const baselineSourceType =
+            (session as { baselineSourceType?: string | null }).baselineSourceType ?? null;
+          const showWarning = shouldShowBaselineWarning(baselineSourceType);
+          return (
+            <Card
+              className="glass-panel border-amber-500/30 overflow-hidden mb-4"
+              data-testid="card-baseline-response"
+              role="region"
+              aria-label="Unvalidated model output — comparison only."
+            >
+              <CardHeader className="py-3 px-4 border-b border-amber-500/20 bg-amber-950/10">
+                <CardTitle className="text-xs font-mono uppercase tracking-wider flex items-center gap-2 text-amber-400/80">
+                  <Eye className="w-3.5 h-3.5" />
+                  Standard AI Response
+                </CardTitle>
+                <CardDescription className="text-xs mt-1">Reference output from a standard AI. Shown for comparison against the full RESONANCE result.</CardDescription>
+              </CardHeader>
+              <CardContent className="p-0">
+                {showWarning && (
+                  <div className="px-4 pt-4">
+                    <BaselineUnvalidatedWarning sourceType={baselineSourceType} />
+                  </div>
+                )}
+                <pre className="p-4 text-xs font-mono text-foreground/80 whitespace-pre-wrap break-words max-h-[400px] overflow-auto" data-testid="text-baseline-response">
+                  {sessionContent.standardOutput}
+                </pre>
+              </CardContent>
+            </Card>
+          );
+        })()}
 
         {/* Synthesized Report */}
         {isComplete && sessionId && (
@@ -1810,6 +1826,7 @@ export default function SessionRunner() {
               sessionId={sessionId}
               isAdmin={true}
               provider={session.provider}
+              baselineSourceType={(session as { baselineSourceType?: string | null }).baselineSourceType ?? null}
             />
           </div>
         )}

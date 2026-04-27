@@ -21,6 +21,7 @@ import type { NarrationEntry } from "@shared/canonical-types";
 import { PatentNoticeFooter } from "@/components/patent-notice";
 import { buildProtocolOutputSections, buildExportTraceLines, triggerTextDownload, toAsciiSafe } from "@/lib/export-utils";
 import { DiffPanel } from "@/components/diff-panel";
+import { BaselineUnvalidatedWarning, shouldShowBaselineWarning } from "@/components/baseline-warning";
 import { AdminReportPanel } from "@/components/admin-report-panel";
 import { normalizeHeadingLabel, resolveCanonicalKey, CANONICAL_ORDER } from "@/lib/normalize-sections";
 import { computePathBooleans, deriveRunStateLabel } from "@/lib/buildFullRunReport";
@@ -100,6 +101,11 @@ interface PublicSessionViewData {
   createdAt: string;
   routeProfile: string;
   standardOutput: string | null;
+  // Task #1100: classifies what is actually stored in standardOutput so the UI
+  // can suppress the unvalidated warning on honestly-labeled non-raw surfaces
+  // (unavailable / recovered_partial / summary / fallback) and apply it to
+  // raw + formatted baseline content.
+  baselineSourceType?: string | null;
   userInput: string | null;
   protocolOutput: string | null;
   integrityScore: number;
@@ -3452,6 +3458,7 @@ export default function SessionView() {
               isPublic={true}
               provider={effectiveData.provider}
               byokBaseline={effectiveData.byokBaseline ?? undefined}
+              baselineSourceType={effectiveData.baselineSourceType ?? null}
             />
           </CollapsibleSection>
         )}
@@ -3492,7 +3499,12 @@ export default function SessionView() {
         )}
 
         {!isWithheld && !isCanonicalParseFailure && !canonicalShell && effectiveData.standardOutput && !(effectiveData.status === "hardlocked" && !effectiveData.protocolOutput) && (
-          <div className="rounded-xl overflow-hidden mb-6" style={{ background: "rgba(255,255,255,0.015)", border: "1px solid rgba(255,255,255,0.06)" }}>
+          <div
+            className="rounded-xl overflow-hidden mb-6"
+            style={{ background: "rgba(255,255,255,0.015)", border: "1px solid rgba(255,255,255,0.06)" }}
+            role="region"
+            aria-label="Unvalidated model output — comparison only."
+          >
             <div className="px-4 py-2.5 flex flex-col gap-0.5" style={{ borderBottom: "1px solid rgba(255,255,255,0.04)" }}>
               <div className="flex items-center gap-2">
                 <span className="text-sm font-bold text-white/35">Standard AI Response</span>
@@ -3500,19 +3512,30 @@ export default function SessionView() {
               </div>
               <span className="text-[10px] font-mono text-white/20">Reference output from a standard AI. Shown for comparison against the full RESONANCE result.</span>
             </div>
-            <div className="p-4">
+            <div className="p-4 space-y-3">
+              {shouldShowBaselineWarning(effectiveData.baselineSourceType) && (
+                <BaselineUnvalidatedWarning sourceType={effectiveData.baselineSourceType} />
+              )}
               <PlainAIOutput text={effectiveData.standardOutput} testId="text-baseline-output" />
             </div>
           </div>
         )}
 
         {effectiveData.status === "hardlocked" && !effectiveData.protocolOutput && effectiveData.standardOutput && (
-          <div className="rounded-xl overflow-hidden mb-6" style={{ background: "rgba(26,18,0,0.2)", border: "1px solid rgba(255,255,255,0.10)" }}>
+          <div
+            className="rounded-xl overflow-hidden mb-6"
+            style={{ background: "rgba(26,18,0,0.2)", border: "1px solid rgba(255,255,255,0.10)" }}
+            role="region"
+            aria-label="Unvalidated model output — comparison only."
+          >
             <div className="px-4 py-2.5 flex items-center gap-2" style={{ borderBottom: "1px solid rgba(255,255,255,0.06)", background: "rgba(255,255,255,0.02)" }}>
               <span className="text-sm font-bold text-white/50">AI Response</span>
               <span className="text-sm text-white/20 border border-white/8 px-2 py-0.5 rounded">Unverified</span>
             </div>
-            <div className="p-4">
+            <div className="p-4 space-y-3">
+              {shouldShowBaselineWarning(effectiveData.baselineSourceType) && (
+                <BaselineUnvalidatedWarning sourceType={effectiveData.baselineSourceType} />
+              )}
               <PlainAIOutput text={effectiveData.standardOutput} testId="text-standard-output-fallback" />
             </div>
           </div>

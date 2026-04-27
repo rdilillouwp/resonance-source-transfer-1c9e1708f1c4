@@ -3,6 +3,7 @@ import { useMutation } from "@tanstack/react-query";
 import { ArrowLeftRight, ChevronDown, ChevronUp, Database, Star, Loader2, ThumbsUp, ThumbsDown, AlertTriangle } from "lucide-react";
 import { ObjectiveScorecard } from "./objective-scorecard";
 import type { ByokBaseline } from "@/components/home/types";
+import { BaselineUnvalidatedWarning, shouldShowBaselineWarning } from "@/components/baseline-warning";
 
 interface StructuredAnalysis {
   standard: { pros: string[]; cons: string[]; score: number; outcomeScore?: number; processScore?: number };
@@ -300,8 +301,9 @@ function formatProviderLabel(provider?: string | null): string {
   return map[provider.toLowerCase()] ?? provider;
 }
 
-export function DiffPanel({ baseline, protocol, sessionId, isAdmin, isPublic, provider, byokBaseline }: { baseline: string; protocol: string; sessionId: number | null; isAdmin?: boolean; isPublic?: boolean; provider?: string | null; byokBaseline?: ByokBaseline }) {
+export function DiffPanel({ baseline, protocol, sessionId, isAdmin, isPublic, provider, byokBaseline, baselineSourceType }: { baseline: string; protocol: string; sessionId: number | null; isAdmin?: boolean; isPublic?: boolean; provider?: string | null; byokBaseline?: ByokBaseline; baselineSourceType?: string | null }) {
   const baselineLabel = formatProviderLabel(provider);
+  const showBaselineWarning = shouldShowBaselineWarning(baselineSourceType);
   const [expanded, setExpanded] = useState(false);
   const [aiAnalysis, setAiAnalysis] = useState<string[] | null>(null);
   const [aiAnalysisStructured, setAiAnalysisStructured] = useState<StructuredAnalysis | null>(null);
@@ -562,18 +564,28 @@ export function DiffPanel({ baseline, protocol, sessionId, isAdmin, isPublic, pr
 
       {byokBaseline ? (
         <div className="grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-white/5" data-testid="panel-three-column">
-          <div className="p-4" data-testid="panel-raw-openai">
+          <div className="p-4" data-testid="panel-raw-openai" role="region" aria-label="Unvalidated model output — comparison only.">
             <div className="text-xs font-mono text-white/50 uppercase tracking-widest mb-2">Raw OpenAI Response</div>
+            {showBaselineWarning && (
+              <div className="mb-3">
+                <BaselineUnvalidatedWarning sourceType={baselineSourceType} variant="compact" />
+              </div>
+            )}
             <p className="text-[12px] font-mono leading-relaxed break-words whitespace-pre-wrap">
               {isAdmin
                 ? renderHighlighted(expanded ? baseline : truncate(baseline), baselineOnly, "bg-red-900/30 text-red-300/80")
                 : renderPlainText(expanded ? baseline : truncate(baseline))}
             </p>
           </div>
-          <div className="p-4" data-testid="panel-byok-baseline">
+          <div className="p-4" data-testid="panel-byok-baseline" role="region" aria-label="Unvalidated model output — comparison only.">
             <div className="text-xs font-mono text-white/50 uppercase tracking-widest mb-2">
               {byokBaseline.provider === "anthropic" ? "Raw Claude Response" : "Raw Gemini Response"}
             </div>
+            {showBaselineWarning && (
+              <div className="mb-3">
+                <BaselineUnvalidatedWarning sourceType={baselineSourceType} variant="compact" />
+              </div>
+            )}
             {byokBaseline.status === "pending" ? (
               <div className="flex items-center gap-1.5 text-xs font-mono text-white/40" data-testid="byok-pending-state">
                 <Loader2 className="w-3 h-3 animate-spin" />
@@ -606,8 +618,13 @@ export function DiffPanel({ baseline, protocol, sessionId, isAdmin, isPublic, pr
         </div>
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x divide-white/5">
-          <div className="p-4">
+          <div className="p-4" role="region" aria-label="Unvalidated model output — comparison only." data-testid="panel-diff-baseline">
             <div className="text-xs font-mono text-white/50 uppercase tracking-widest mb-2">{baselineLabel}</div>
+            {showBaselineWarning && (
+              <div className="mb-3">
+                <BaselineUnvalidatedWarning sourceType={baselineSourceType} variant="compact" />
+              </div>
+            )}
             <p className="text-[12px] font-mono leading-relaxed break-words whitespace-pre-wrap">
               {isAdmin
                 ? (expanded
