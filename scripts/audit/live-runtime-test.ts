@@ -1,6 +1,7 @@
 import * as http from "http";
 import * as https from "https";
 import * as fs from "fs";
+import type { ConfidencePosture } from "../../shared/canonical-types";
 
 const BASE_URL = process.env.REPL_SLUG ? `https://${process.env.REPLIT_DOMAINS?.split(",")[0]}` : "http://localhost:5000";
 const ADMIN_EMAIL = process.env.AUDIT_ADMIN_EMAIL;
@@ -66,24 +67,113 @@ async function makeRequest(
     };
 
     const mod = isHttps ? https : http;
+    let settled = false;
+    const settle = (fn: () => void) => { if (!settled) { settled = true; fn(); } };
+    // Hard wall-clock deadline. The socket-idle `timeout` option only fires
+    // when the connection is idle; servers that trickle headers or hold the
+    // response open can keep the socket "active" forever. This guarantees
+    // the promise resolves or rejects within `timeout` ms no matter what.
+    const deadline = setTimeout(() => {
+      try { req.destroy(); } catch {}
+      settle(() => reject(new Error(`Request deadline exceeded after ${options.timeout}ms`)));
+    }, options.timeout);
     const req = mod.request(options, (res) => {
       let rawBody = "";
       res.on("data", (chunk: any) => rawBody += chunk);
       res.on("end", () => {
+        clearTimeout(deadline);
         let parsed: any;
         try {
           parsed = JSON.parse(rawBody);
         } catch {
           parsed = rawBody;
         }
-        resolve({ statusCode: res.statusCode || 0, body: parsed, headers: res.headers, rawBody });
+        settle(() => resolve({ statusCode: res.statusCode || 0, body: parsed, headers: res.headers, rawBody }));
       });
     });
-    req.on("error", reject);
-    req.on("timeout", () => { req.destroy(); reject(new Error("Request timeout")); });
+    req.on("error", (err) => { clearTimeout(deadline); settle(() => reject(err)); });
+    req.on("timeout", () => {
+      clearTimeout(deadline);
+      try { req.destroy(); } catch {}
+      settle(() => reject(new Error("Request socket timeout")));
+    });
     if (body) req.write(JSON.stringify(body));
     req.end();
   });
+}
+
+async function pollForPublicResponse(
+  sessionId: number | string,
+  auth: { cookies: string; csrfToken: string },
+  deadlineMs: number,
+): Promise<{ ok: boolean; publicResponse: any; lastStatus: number; reason: string | null }> {
+  const start = Date.now();
+  let attempts = 0;
+  let lastStatus = 0;
+  let consecutiveTransientErrors = 0;
+  while (Date.now() - start < deadlineMs) {
+    attempts++;
+    let resp: Awaited<ReturnType<typeof makeRequest>>;
+    try {
+      resp = await makeRequest(
+        "GET",
+        `/api/sessions/${sessionId}/public-response`,
+        undefined,
+        auth.cookies,
+        auth.csrfToken,
+      );
+    } catch (err: any) {
+      // Transient network/timeout errors during a long synthesis run shouldn't
+      // abort the whole prompt — the dev server is frequently briefly unreachable
+      // when other workflows compete for resources. Backoff and retry until the
+      // deadline is exhausted, but bail out if we see too many in a row.
+      consecutiveTransientErrors++;
+      if (consecutiveTransientErrors >= 5) {
+        return {
+          ok: false,
+          publicResponse: null,
+          lastStatus,
+          reason: `polling aborted after ${consecutiveTransientErrors} consecutive transient errors (last: ${err?.message || err})`,
+        };
+      }
+      await new Promise((r) => setTimeout(r, Math.min(2000 + consecutiveTransientErrors * 1000, 8000)));
+      continue;
+    }
+    consecutiveTransientErrors = 0;
+    lastStatus = resp.statusCode;
+    if (resp.statusCode === 200 && resp.body?.publicResponse) {
+      const pr = resp.body.publicResponse as { answer?: string; confidencePosture?: ConfidencePosture };
+      // The builder can return a shell publicResponse *before* the run
+      // finishes synthesizing, so the wrapper alone isn't a terminal signal.
+      // Require either a non-empty answer or a no-claim posture (the canonical
+      // "we declined to publish an answer" state per shared/canonical-types.ts).
+      const hasAnswer = typeof pr.answer === "string" && pr.answer.trim().length > 0;
+      const isNoClaim = pr.confidencePosture === "not_enough_signal";
+      if (hasAnswer || isNoClaim) {
+        return { ok: true, publicResponse: pr, lastStatus, reason: null };
+      }
+      // Otherwise treat 200 as "still in flight" and keep polling.
+      await new Promise((r) => setTimeout(r, 2000));
+      continue;
+    }
+    // 503 = builder reports unavailable yet (run still in flight). Keep polling.
+    // Anything else (404 owns-check, 500, etc) is terminal.
+    if (resp.statusCode !== 503) {
+      return {
+        ok: false,
+        publicResponse: null,
+        lastStatus,
+        reason: `polling stopped: HTTP ${resp.statusCode} ${typeof resp.body === "string" ? resp.body.slice(0, 120) : JSON.stringify(resp.body).slice(0, 120)}`,
+      };
+    }
+    await new Promise((r) => setTimeout(r, 2000));
+  }
+  return {
+    ok: false,
+    publicResponse: null,
+    lastStatus,
+    reason: `polling deadline exceeded after ${deadlineMs}ms (${attempts} attempts, last HTTP ${lastStatus})`,
+  };
 }
 
 async function getAuthSession(): Promise<{ cookies: string; csrfToken: string }> {
@@ -220,7 +310,14 @@ async function runSingleLiveTest(
       };
     }
 
-    await new Promise(r => setTimeout(r, 2000));
+    // Poll the canonical public-response endpoint until the run reaches a
+    // terminal state (the builder returns 503 while the run is in flight,
+    // 200 once a publishable response is available). The plain
+    // `/api/sessions/:id` URL the script previously hit doesn't exist as a
+    // route, which is why every fast prompt produced Len: 0 — we were
+    // reading a 404 body.
+    const POLL_DEADLINE_MS = 180_000;
+    const poll = await pollForPublicResponse(sessionId, auth, POLL_DEADLINE_MS);
 
     const logsResp = await makeRequest("GET", `/api/logs?sessionId=${sessionId}`, undefined, auth.cookies, auth.csrfToken);
     const logs = Array.isArray(logsResp.body) ? logsResp.body : [];
@@ -229,8 +326,7 @@ async function runSingleLiveTest(
     const synthLog = logs.find((l: any) => l.action === "final_synthesis_completed");
     const phaseLogs = logs.filter((l: any) => l.action === "phase_passed" || l.action === "phase_completed");
 
-    const sessionResp = await makeRequest("GET", `/api/sessions/${sessionId}`, undefined, auth.cookies, auth.csrfToken);
-    const session = sessionResp.body;
+    const session: any = poll.publicResponse || {};
 
     const phases: PhaseDetail[] = phaseLogs.map((pl: any) => {
       const output = pl.metadata?.output || pl.metadata?.phaseOutput || "";
@@ -245,23 +341,28 @@ async function runSingleLiveTest(
       };
     });
 
+    const finalOutput: string =
+      (poll.publicResponse?.answer as string | undefined)
+      || runResp.body.output
+      || "";
+
     return {
       promptId,
       prompt,
       sessionId,
-      route: session?.phaseRoute || routeLog?.metadata?.profile || null,
-      routeRationale: routeLog?.metadata?.rationale || session?.rationale || [],
+      route: routeLog?.metadata?.profile || null,
+      routeRationale: routeLog?.metadata?.rationale || [],
       depthCalibration: routeLog?.metadata?.depthCalibration || null,
       phaseCount: phases.length,
       phases,
-      synthesisMode: synthLog?.metadata?.synthesisModeUsed || session?.synthesisModeUsed || null,
+      synthesisMode: synthLog?.metadata?.synthesisModeUsed || null,
       synthesisAttemptCount: synthLog?.metadata?.synthesisAttemptCount || null,
-      synthesisFailureReason: synthLog?.metadata?.synthesisFailureReason || null,
-      finalOutput: session?.synthesizedOutput || session?.output || runResp.body.output || "",
-      finalOutputLength: (session?.synthesizedOutput || session?.output || runResp.body.output || "").length,
+      synthesisFailureReason: synthLog?.metadata?.synthesisFailureReason || poll.reason,
+      finalOutput,
+      finalOutputLength: finalOutput.length,
       qualityPass: synthLog?.metadata?.qualityPass ?? null,
       totalDurationMs: Date.now() - start,
-      error: null,
+      error: poll.ok ? null : poll.reason,
     };
   } catch (err: any) {
     return {
@@ -347,10 +448,24 @@ function generateLiveReport(results: LiveTestResult[]): string {
 }
 
 async function runAllLiveTests(): Promise<void> {
+  // Optional --start/--end (1-based, inclusive) so a partial / interrupted
+  // run can be resumed without re-issuing prompts that already succeeded.
+  const argStart = parseInt(
+    (process.argv.find((a) => a.startsWith("--start=")) || "").replace("--start=", ""),
+    10,
+  );
+  const argEnd = parseInt(
+    (process.argv.find((a) => a.startsWith("--end=")) || "").replace("--end=", ""),
+    10,
+  );
+  const startId = Number.isFinite(argStart) && argStart > 0 ? argStart : 1;
+  const endId = Number.isFinite(argEnd) && argEnd > 0 ? argEnd : TEST_PROMPTS.length;
+  const selected = TEST_PROMPTS.filter((p) => p.id >= startId && p.id <= endId);
+
   console.log("=== LIVE RUNTIME INSTRUMENTED TEST ===");
   console.log(`Started: ${new Date().toISOString()}`);
   console.log(`Base URL: ${BASE_URL}`);
-  console.log(`Prompts: ${TEST_PROMPTS.length}`);
+  console.log(`Prompts: ${selected.length} (range ${startId}..${endId} of ${TEST_PROMPTS.length})`);
   console.log("");
 
   console.log("Authenticating...");
@@ -359,7 +474,7 @@ async function runAllLiveTests(): Promise<void> {
 
   const results: LiveTestResult[] = [];
 
-  for (const tp of TEST_PROMPTS) {
+  for (const tp of selected) {
     console.log(`[${tp.id}/${TEST_PROMPTS.length}] Running: "${tp.prompt}"`);
     const result = await runSingleLiveTest(tp.prompt, tp.id, auth);
     results.push(result);
@@ -370,8 +485,11 @@ async function runAllLiveTests(): Promise<void> {
   }
 
   const report = generateLiveReport(results);
-  const reportPath = ".local/live-runtime-test-report.md";
+  const reportDir = process.env.LIVE_REPORT_DIR || "exports/live-run-2026-04-27";
+  fs.mkdirSync(reportDir, { recursive: true });
+  const reportPath = `${reportDir}/live-runtime-test-report.md`;
   fs.writeFileSync(reportPath, report);
+  fs.writeFileSync(`${reportDir}/live-runtime-test-results.json`, JSON.stringify(results, null, 2));
   console.log(`\n=== LIVE REPORT WRITTEN TO: ${reportPath} ===`);
 }
 

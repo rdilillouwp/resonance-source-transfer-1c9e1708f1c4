@@ -1200,3 +1200,9 @@ id = "MbEY6SDUZ0S9Z_tDOcHTN"
 uri = "file://patent_publication_state/figures/DRAWINGS.pdf"
 type = "pdf"
 title = "Drawings only — FIG. 1–FIG. 6 combined PDF"
+
+[[outputs]]
+id = "petY_Hz1-pf0EIWb5uv18"
+uri = "file://exports/live-run-2026-04-27/REPORT.md"
+type = "text"
+title = "Live Prompt Test — 2026-04-27 (REPORT.md)"
