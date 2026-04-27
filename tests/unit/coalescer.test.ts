@@ -133,8 +133,8 @@ describe("model resolution single-source-of-truth (Task #907)", () => {
       "utf8",
     );
     expect(src).toContain("callOpenAI(messages, effectiveModel,");
-    expect(src).toContain("callAnthropic(messages, apiKey, effectiveModel)");
-    expect(src).toContain("callGemini(messages, apiKey, effectiveModel)");
+    expect(src).toContain("callAnthropic(messages, apiKey, effectiveModel,");
+    expect(src).toContain("callGemini(messages, apiKey, effectiveModel,");
     // And `effectiveModel` itself is derived from the canonical table.
     expect(src).toContain(
       "const effectiveModel = model ?? getDefaultModelForProvider(provider)",
