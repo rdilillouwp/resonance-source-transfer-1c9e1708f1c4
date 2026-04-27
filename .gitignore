@@ -62,3 +62,12 @@ playwright-report/
 # Regenerated test artifacts (timestamps differ each run)
 test-output/artifact-quality/
 
+# Patent project (task #1136): the canonical, version-controlled
+# location for the ADES patent project is `patent_publication_state/`
+# at the repo root, NOT `.local/patent/`. The system gitignore
+# (/etc/.gitignore) excludes `.local/` and the platform's per-task
+# auto-commit cannot enroll a previously-ignored directory's contents,
+# so any edits made under `.local/patent/` will be silently dropped on
+# the way to `main`. See `patent_publication_state/README.md` for the
+# full history and rules for future tasks.
+
