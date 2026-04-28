@@ -391,6 +391,24 @@ async function main() {
         ? (now - new Date(snap.updatedAt).getTime()) / 1000
         : null;
 
+      // Vanished-session guard: if the row is fully absent from the DB
+      // (status AND updatedAt both null) after the first poll, the
+      // session was deleted out from under us. Without this guard the
+      // local-stale + server-stale check can never both fire (heartbeat
+      // age stays null), so the runner would poll forever.
+      if (snap.status === null && snap.updatedAt === null) {
+        const ageSec = (now - sessionStart) / 1000;
+        if (ageSec >= STALL_THRESHOLD_MS / 1000) {
+          console.log("");
+          console.log(`  [${row.idx}] s=${row.sessionId} VANISHED — session row not found after ${ageSec.toFixed(0)}s`);
+          row.terminalStatus = "STALL";
+          row.failureMode = "B_STALE_WATCHDOG";
+          row.error = ((row.error ?? "") + ` | stale_watchdog: session row vanished from DB`).trim();
+          saveState(rows);
+          return;
+        }
+      }
+
       if (snapshotChanged(lastProgressSnapshot, snap)) {
         lastProgressSnapshot = snap;
         lastProgressAt = now;
@@ -472,7 +490,12 @@ async function main() {
     const recheck = await pollOne(row.sessionId);
     if (isTerminalSnapshot(recheck)) {
       row.terminalStatus = recheck.status ?? recheck.deliveryState ?? "terminal";
-      row.terminalAt = new Date().toISOString();
+      // Prefer the snapshot-derived terminal time over wall-clock so the
+      // recorded terminalAt reflects when the backend actually finished
+      // (which is what the runner missed). Fall back to wall-clock if
+      // neither field is available.
+      row.terminalAt =
+        recheck.lastPhaseCompletedAt ?? recheck.updatedAt ?? new Date().toISOString();
       row.failureMode = "C_TERMINAL_MISSED";
       // Strip the stall_watchdog suffix added during phase 2.
       if (row.error) {
@@ -684,7 +707,7 @@ async function main() {
   md.push("## Aggregate");
   md.push("");
   md.push(`- Sessions submitted: ${PROMPTS.length}`);
-  md.push(`- Sessions reaching terminal: ${slim.filter((r) => r.terminalStatus && r.terminalStatus !== "TIMEOUT").length}`);
+  md.push(`- Sessions reaching terminal: ${slim.filter((r) => r.terminalStatus && r.terminalStatus !== "TIMEOUT" && r.terminalStatus !== "STALL").length}`);
   md.push(`- Sessions producing a posture: ${totals.withMeaningfulPosture}`);
   md.push(`- Truth-integrity ceilings applied: ${totals.ceilingsApplied}`);
   md.push(`- Withheld honest-failure responses: ${totals.withheldHonestFailures}`);
