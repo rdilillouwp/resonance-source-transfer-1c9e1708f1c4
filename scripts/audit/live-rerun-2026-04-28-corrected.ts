@@ -191,16 +191,43 @@ function snapshotChanged(prev: SessionSnapshot | null, next: SessionSnapshot): b
   );
 }
 
-function changedFields(prev: SessionSnapshot | null, next: SessionSnapshot): string[] {
+/** Tracked heartbeat field names — kept in one place for diagnostics. */
+const TRACKED_FIELDS = [
+  "status",
+  "finalStatus",
+  "outputStatus",
+  "currentPhaseIndex",
+  "lastPhaseCompletedAt",
+  "updatedAt",
+  "deliveryState",
+] as const;
+type TrackedField = (typeof TRACKED_FIELDS)[number];
+
+/**
+ * Diff two snapshots, returning the field names that changed.
+ * When `prev` is null the snapshot is the first observation — return
+ * the explicit sentinel so callers can distinguish "fresh" from
+ * "seen-and-stable".
+ */
+function changedFields(prev: SessionSnapshot | null, next: SessionSnapshot): TrackedField[] | ["<initial>"] {
   if (prev === null) return ["<initial>"];
-  const out: string[] = [];
-  if (prev.status !== next.status) out.push("status");
-  if (prev.finalStatus !== next.finalStatus) out.push("finalStatus");
-  if (prev.outputStatus !== next.outputStatus) out.push("outputStatus");
-  if (prev.currentPhaseIndex !== next.currentPhaseIndex) out.push("currentPhaseIndex");
-  if (prev.lastPhaseCompletedAt !== next.lastPhaseCompletedAt) out.push("lastPhaseCompletedAt");
-  if (prev.updatedAt !== next.updatedAt) out.push("updatedAt");
-  if (prev.deliveryState !== next.deliveryState) out.push("deliveryState");
+  const out: TrackedField[] = [];
+  for (const field of TRACKED_FIELDS) {
+    if (prev[field] !== next[field]) out.push(field);
+  }
+  return out;
+}
+
+/**
+ * Diff two snapshots, returning the field names that stayed identical.
+ * Used by the stall-diagnostic to make "what stopped moving" explicit.
+ */
+function unchangedFields(prev: SessionSnapshot | null, next: SessionSnapshot): TrackedField[] {
+  if (prev === null) return [];
+  const out: TrackedField[] = [];
+  for (const field of TRACKED_FIELDS) {
+    if (prev[field] === next[field]) out.push(field);
+  }
   return out;
 }
 
@@ -399,14 +426,21 @@ async function main() {
       const serverStale =
         heartbeatAgeSec !== null && heartbeatAgeSec * 1000 >= STALL_THRESHOLD_MS;
       if (localStale && serverStale && !terminal) {
-        // Diagnostic snapshot before declaring stall.
+        // Diagnostic snapshot before declaring stall. Compare the current
+        // snapshot against the snapshot at the time of last observed
+        // progress so the operator can see exactly which fields stopped
+        // moving — not just a static field-name list.
         const diag = await fetchDiagnosticSnapshot(row.sessionId);
-        const fields = changedFields(null, snap); // describe what we last saw
+        const changed = changedFields(lastProgressSnapshot, snap);
+        const stable = unchangedFields(lastProgressSnapshot, snap);
+        const lastProgressIso = new Date(lastProgressAt).toISOString();
         console.log("");
         console.log(`  [${row.idx}] s=${row.sessionId} SUSPECTED STALL — diagnostic snapshot:`);
         console.log(`    runner observation: secondsSinceLastProgress=${secondsSinceLastProgress.toFixed(0)}s heartbeatAge=${heartbeatAgeSec?.toFixed(0) ?? "?"}s — both ≥ ${STALL_THRESHOLD_MS / 1000}s`);
         console.log(`    last known progress marker: status=${snap.status} phase=${snap.completedCount} updatedAt=${snap.updatedAt} lastPhaseCompletedAt=${snap.lastPhaseCompletedAt} deliveryState=${snap.deliveryState}`);
-        console.log(`    last-snapshot fields present: ${fields.join(", ")}`);
+        console.log(`    last-progress recorded at: ${lastProgressIso}`);
+        console.log(`    fields that CHANGED since last progress: ${changed.length === 0 ? "<none>" : changed.join(", ")}`);
+        console.log(`    fields UNCHANGED since last progress: ${stable.length === 0 ? "<none>" : stable.join(", ")}`);
         console.log(`    heartbeat is stale: yes — runner stopped seeing updates from the backend`);
         if (diag) {
           console.log(`    full session row (large jsonb blobs excluded):`);
