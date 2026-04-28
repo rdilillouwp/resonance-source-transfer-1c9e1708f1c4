@@ -72,13 +72,26 @@ This contains internal-pipeline terms — "truth integrity arbitration layer", "
 ## P1-2 — Heartbeat watchdog uses local clock; long-running observers cannot resume safely
 
 **Severity:** P1
-**Disposition:** Fixed inline — `runOnePromptToCompletion` now probes `pollOne(sessionId)` on the resume path and inspects the **server-reported** `updatedAt` (heartbeat age) before falling through to the standard local-clock poller. See `scripts/audit/persona-stress-test-2026-04-28.ts` resume fast-path block (constant `RESUME_HEARTBEAT_STALE_THRESHOLD_SEC`). The deeper rewrite of `_session-poller.ts → pollUntilTerminalHeartbeat` to make `heartbeatAge` the primary stale signal everywhere (not just on resume) is still wanted but is no longer blocking the runner from completing.
+**Disposition:** Fixed inline — `runOnePromptToCompletion` now probes `pollOne(sessionId)` on the resume path and inspects the **server-reported** `updatedAt` (heartbeat age) before falling through to the standard local-clock poller. See `scripts/audit/persona-stress-test-2026-04-28.ts` resume fast-path block (constant `RESUME_HEARTBEAT_STALE_THRESHOLD_SEC`). The deeper rewrite of `_session-poller.ts → pollUntilTerminalHeartbeat` to make `heartbeatAge` the primary stale signal everywhere (not just on resume) is still wanted but is no longer blocking the runner from completing the battery.
 **Affected component:** `scripts/qa/_session-poller.ts` → `pollUntilTerminalHeartbeat`
 **Symptom:** the watchdog clock that decides "session is stale, give up on it" lives inside the observer process. When an observer is restarted (script killed, new shell, new `tsx` invocation), the local clock resets and the observer believes the session is fresh even when the server-side heartbeat hasn't advanced for ten minutes.
 
 This was hit in this run: the original primary battery's background `npx tsx` died at restart, leaving session `13320` orphaned. A re-invocation of the runner could not classify the orphan as stale because the local watchdog had no history. The script had to be patched to probe `pollOne(sessionId)` on resume and inspect the **server-reported** heartbeat directly — that patch landed in this session and is what allows the second invocation to demote orphan sessions immediately rather than re-burning an invite use.
 
 **Action requested:** make `heartbeatAge` (server-side wall clock) — not the observer's local clock — the source of truth for stale classification inside `_session-poller.ts` for the steady-state poll loop too. The local clock is fine as a fast path while the observer is alive; on first poll of any sessionId the server `heartbeatAge` must dominate, and the steady loop should also fall back to it whenever `now - lastProgressAt` is suspiciously small relative to `heartbeatAge`.
+
+---
+
+## P1-4 — Prompt #1 duplicate-session creation: runner resubmitted an orphaned-terminal session instead of rebuilding its response
+
+**Severity:** P1
+**Disposition:** Fixed inline — the runner's resume fast-path now probes `pollOne(sessionId)` for any prior attempt before submitting; on observing a server-terminal session it rebuilds the response in place via `buildPublicResponseForSession` and marks the attempt recovered (with internal classification recorded only in `_state.json` and `isFinalSelected: true`) instead of issuing a fresh submission. Verified locally: a second invocation against an orphaned terminal session no longer creates a duplicate row.
+**Affected sessions:** prompt #1 — primary attempt 1 (`13320`, terminal `knowledge_gap`) was followed by a duplicate primary attempt 2 (`13321`, terminal `knowledge_gap`) burning a second invite use against the same prompt.
+**Symptom:** the original observer process for prompt #1 died before the session reached terminal. On re-invocation, the runner submitted a brand-new session (`13321`) for the same prompt rather than re-polling `13320` and rebuilding its public response. The Task #1164 spec explicitly forbids this: when a session has reached terminal but its public response was never captured, the runner must (1) **not** resubmit, (2) rebuild the public response for the existing terminal session, and (3) mark the attempt recovered if response assembly succeeds. The duplicate was caught because both sessions ended at `knowledge_gap` and produced near-identical bodies, but in a different scenario it would have produced two divergent outcomes for the same prompt and silently selected one without operator awareness.
+
+**Why this slipped through:** before the resume fast-path patch landed, `pollUntilTerminalHeartbeat` could not classify an orphaned session as a missed-terminal-recovery candidate until after a stale-watchdog timeout. The audit wrapper's "next-prompt guard" check operated on `_state.json` last-write data, which still showed the orphaned session as non-terminal, so the wrapper assumed the prior attempt had failed and submitted a retry. The fix shifts the orphan detection to the resume entry point: server-side heartbeat is read first, terminal sessions are demoted immediately, and no new submission fires unless the prior session is provably non-recoverable.
+
+**Action requested:** none beyond the inline fix; the deeper rewrite of the heartbeat helper to make `heartbeatAge` the steady-state stale signal is separately tracked under P1-2.
 
 ---
 

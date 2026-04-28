@@ -876,14 +876,20 @@ async function main() {
   md.push("");
   md.push("## Per-prompt summary (final selected attempt)");
   md.push("");
-  md.push("| # | Session | Prompt (excerpt) | Posture | Tier | Source | Cand | Consensus | Raw chars | Rendered chars | Withheld | Ceiling | Notes |");
-  md.push("|---|---------|------------------|---------|------|--------|------|-----------|-----------|----------------|----------|---------|-------|");
+  md.push("| idx | persona | terminalStatus | posture | tier | withheld | rawLen | renderedLen | attempts | notes |");
+  md.push("|-----|---------|----------------|---------|------|----------|--------|-------------|----------|-------|");
   for (const r of slim) {
-    const promptCell = r.prompt.replace(/\s+/g, " ").trim();
-    const promptShort = promptCell.length > 60 ? promptCell.slice(0, 57) + "…" : promptCell;
-    const cons = r.consensusScore !== null ? `${r.agreementType ?? "?"}/${(r.consensusScore as number).toFixed(2)}` : "-";
+    const persona = PERSONAS[r.idx];
+    const promptState = state.prompts.find((p) => p.idx === r.idx);
+    const primaryAttempts = (promptState?.attempts ?? []).filter(
+      (a) => a.purpose === "primary",
+    );
+    const finalAttempt = (promptState?.attempts ?? []).find(
+      (a) => a.purpose === "primary" && a.isFinalSelected,
+    );
+    const terminalStatus = finalAttempt?.terminalStatus ?? "—";
     md.push(
-      `| ${r.idx} | ${r.sessionId ?? "—"} | ${promptShort} | ${r.posture} | ${r.confidenceTier ?? "-"} | ${r.chosenSource ?? "-"} | ${r.candidateCount ?? "-"} | ${cons} | ${r.rawLength} | ${r.renderedLength} | ${r.truthIntegrityWithheld ? "yes" : "no"} | ${r.truthIntegrityCeilingApplied ? "yes" : "no"} | ${r.notes ?? ""} |`,
+      `| ${r.idx} | ${persona?.name ?? "—"} | ${terminalStatus} | ${r.posture} | ${r.confidenceTier ?? "-"} | ${r.truthIntegrityWithheld ? "yes" : "no"} | ${r.rawLength} | ${r.renderedLength} | ${primaryAttempts.length} | ${r.notes ?? ""} |`,
     );
   }
   md.push("");
@@ -993,8 +999,20 @@ async function main() {
   md.push("- `responses.json` — full bodies of the final selected attempt per prompt (raw + rendered).");
   md.push("- `consistency.json` — primary-vs-consistency_check side-by-side for prompts 6 & 9.");
   md.push("- `REPORT.md` — this report.");
-  md.push("- `BUG_REPORT.md` — P0/P1/P2 findings extracted from this run (separate file).");
+  md.push("- `BUG_REPORT.md` — P0/P1/P2 findings extracted from this run (separate file; full body inlined as appendix below).");
   md.push("");
+
+  // ── Inline BUG_REPORT.md body so REPORT.md is self-contained ──────────
+  const bugReportPath = path.join(OUT_DIR, "BUG_REPORT.md");
+  if (fs.existsSync(bugReportPath)) {
+    md.push("---");
+    md.push("");
+    md.push("# Appendix: BUG_REPORT.md (full body, inlined)");
+    md.push("");
+    md.push(fs.readFileSync(bugReportPath, "utf8"));
+    md.push("");
+  }
+
   fs.writeFileSync(path.join(OUT_DIR, "REPORT.md"), md.join("\n"));
 
   console.log(`\nWrote ${path.join(OUT_DIR, "_state.json")}`);
