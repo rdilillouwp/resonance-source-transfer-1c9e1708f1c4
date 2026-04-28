@@ -1248,3 +1248,39 @@ id = "OppBPJ41YyNZY32ojgA1_"
 uri = "file://exports/live-run-2026-04-28-corrected-live/rerun.json"
 type = "unspecified"
 title = "rerun.json (per-prompt rows)"
+
+[[outputs]]
+id = "hPzpuv5J3RHblUgY0MlRf"
+uri = "file://exports/persona-stress-test-2026-04-28/REPORT.md"
+type = "text"
+title = "REPORT.md — full persona stress-test report (with bug appendix inlined)"
+
+[[outputs]]
+id = "xOSSCZPVx9_wWCBF9HDP7"
+uri = "file://exports/persona-stress-test-2026-04-28/BUG_REPORT.md"
+type = "text"
+title = "BUG_REPORT.md — P0/P1/P2 findings"
+
+[[outputs]]
+id = "o5XajR0VBLEKrS9xEXVaq"
+uri = "file://exports/persona-stress-test-2026-04-28/responses.json"
+type = "unspecified"
+title = "responses.json — full rendered + raw bodies for each prompt"
+
+[[outputs]]
+id = "e6dtIYHSgCJqDY8_94wZh"
+uri = "file://exports/persona-stress-test-2026-04-28/rerun.json"
+type = "unspecified"
+title = "rerun.json — final selected attempt per prompt (machine-readable)"
+
+[[outputs]]
+id = "jj6SaGpys57io-u1CrbBl"
+uri = "file://exports/persona-stress-test-2026-04-28/consistency.json"
+type = "unspecified"
+title = "consistency.json — primary vs consistency-check side-by-side for prompts 6 and 9"
+
+[[outputs]]
+id = "eKtcNTX3LKmUG4s7lzBOh"
+uri = "file://exports/persona-stress-test-2026-04-28/_state.json"
+type = "unspecified"
+title = "_state.json — full per-prompt attempt history (internal classification taxonomy lives here only)"
