@@ -369,23 +369,39 @@ async function main() {
     let lastProgressAt = Date.now();
     let pollsSinceLastLog = 0;
     let lastLoggedSignature = "";
+    /** How long to wait for a vanished session before bailing out — see VANISHED escape hatch below. */
+    const NULL_SNAPSHOT_ESCAPE_MS = 5 * 60 * 1000;
 
     // eslint-disable-next-line no-constant-condition
     while (true) {
       const snap = await pollOne(row.sessionId);
       const now = Date.now();
       const terminal = isTerminalSnapshot(snap);
-      // INTENTIONAL: if `pollOne` returns a fully-null snapshot (the
-      // session row disappeared from the DB), we keep polling rather
-      // than classifying it as B_STALE_WATCHDOG. Per the heartbeat
-      // contract, B requires `(now - updatedAt) >= STALL_THRESHOLD_MS`,
-      // which is unprovable when `updatedAt` is null. A vanished session
-      // is so anomalous (manual deletion, DB rollback) that operators
-      // should investigate manually rather than have the runner invent
-      // a contract-violating mode for it.
       const heartbeatAgeSec = snap.updatedAt
         ? (now - new Date(snap.updatedAt).getTime()) / 1000
         : null;
+
+      // VANISHED-session escape hatch (operator-visible, non-B path).
+      // If the row is fully absent from the DB (status AND updatedAt
+      // both null) we cannot prove server-stale per the strict heartbeat
+      // contract — `(now - updatedAt) >= STALL_THRESHOLD_MS` is
+      // unprovable when `updatedAt` is null. To avoid an indefinite hang
+      // in pathological DB-deletion scenarios, we bail out after
+      // NULL_SNAPSHOT_ESCAPE_MS with a distinct terminalStatus="VANISHED"
+      // and NO failureMode — A/B/C/D are reserved for the contract-defined
+      // outcomes, and a vanished session is none of them. The error
+      // string is the operator's signal to investigate manually.
+      if (snap.status === null && snap.updatedAt === null) {
+        const ageSec = (now - sessionStart) / 1000;
+        if (ageSec * 1000 >= NULL_SNAPSHOT_ESCAPE_MS) {
+          console.log("");
+          console.log(`  [${row.idx}] s=${row.sessionId} VANISHED — session row absent from DB for ${ageSec.toFixed(0)}s (escape hatch, not classified as B/C/D)`);
+          row.terminalStatus = "VANISHED";
+          row.error = ((row.error ?? "") + ` | vanished: session row absent for ${ageSec.toFixed(0)}s — investigate manually`).trim();
+          saveState(rows);
+          return;
+        }
+      }
 
       if (snapshotChanged(lastProgressSnapshot, snap)) {
         lastProgressSnapshot = snap;
