@@ -381,23 +381,24 @@ async function main() {
         ? (now - new Date(snap.updatedAt).getTime()) / 1000
         : null;
 
-      // VANISHED-session escape hatch (operator-visible, non-B path).
-      // If the row is fully absent from the DB (status AND updatedAt
-      // both null) we cannot prove server-stale per the strict heartbeat
-      // contract — `(now - updatedAt) >= STALL_THRESHOLD_MS` is
-      // unprovable when `updatedAt` is null. To avoid an indefinite hang
-      // in pathological DB-deletion scenarios, we bail out after
-      // NULL_SNAPSHOT_ESCAPE_MS with a distinct terminalStatus="VANISHED"
-      // and NO failureMode — A/B/C/D are reserved for the contract-defined
-      // outcomes, and a vanished session is none of them. The error
-      // string is the operator's signal to investigate manually.
+      // Vanished-session escape hatch (mapped into the A/B/C/D
+      // taxonomy as B_STALE_WATCHDOG with an explicit diagnostic
+      // reason). If the row is fully absent from the DB (status AND
+      // updatedAt both null) we cannot prove server-stale via the
+      // standard `(now - updatedAt) >= STALL_THRESHOLD_MS` check —
+      // `updatedAt` itself is null. Treating this as a strict heartbeat
+      // failure (B) keeps every non-terminal resolution within the
+      // defined four-mode taxonomy; the diagnostic text below is the
+      // operator's signal that the trigger was a vanished row rather
+      // than ordinary backend silence.
       if (snap.status === null && snap.updatedAt === null) {
         const ageSec = (now - sessionStart) / 1000;
         if (ageSec * 1000 >= NULL_SNAPSHOT_ESCAPE_MS) {
           console.log("");
-          console.log(`  [${row.idx}] s=${row.sessionId} VANISHED — session row absent from DB for ${ageSec.toFixed(0)}s (escape hatch, not classified as B/C/D)`);
-          row.terminalStatus = "VANISHED";
-          row.error = ((row.error ?? "") + ` | vanished: session row absent for ${ageSec.toFixed(0)}s — investigate manually`).trim();
+          console.log(`  [${row.idx}] s=${row.sessionId} VANISHED — session row absent from DB for ${ageSec.toFixed(0)}s — classifying as B_STALE_WATCHDOG (heartbeat unprovable: updatedAt is null)`);
+          row.terminalStatus = "STALL";
+          row.failureMode = "B_STALE_WATCHDOG";
+          row.error = ((row.error ?? "") + ` | stale_watchdog: session row vanished from DB after ${ageSec.toFixed(0)}s (heartbeat unprovable)`).trim();
           saveState(rows);
           return;
         }
