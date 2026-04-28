@@ -1218,3 +1218,9 @@ id = "HlnSnf2YPbJ-rUnI8k4SE"
 uri = "file://exports/live-run-2026-04-28/LIVE_RESPONSES.pdf"
 type = "pdf"
 title = "LIVE_RESPONSES.pdf — 13 actual responses (post-fix)"
+
+[[outputs]]
+id = "UlhcByxGs9z4PCjfen_wH"
+uri = "file://exports/live-run-2026-04-28/COMBINED_REPORT.pdf"
+type = "pdf"
+title = "Truth Integrity Layer — Combined Report (Live Responses + Bug Fix)"
