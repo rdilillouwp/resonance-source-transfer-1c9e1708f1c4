@@ -42,6 +42,22 @@ export const CANNED_NO_USABLE_ANSWER_LEAD = "I can't release a reliable answer f
 const CANNED_NO_USABLE_ANSWER_WHY_FRAGMENT = "the run did not produce a usable answer body";
 const CANNED_NO_USABLE_ANSWER_NEED_FRAGMENT = "successful re-run, or additional context";
 
+/** Architect-fix (Task #1140 2026-04-28): when a banned-language /
+ *  naked-estimate predicate returns a hit object that carries a
+ *  `match` string (the convention used by `containsBannedLanguage` /
+ *  `containsNakedEstimate`), pull that match out for the
+ *  `[PUBLIC-FALLBACK]` log. Predicates that return a bare truthy
+ *  value get `null` (no localized trigger). The match is truncated
+ *  to 80 chars at the log site, not here, so callers see the full
+ *  literal token if they need to compare against the source. */
+function extractMatchString(hit: unknown): string | null {
+  if (hit && typeof hit === "object" && "match" in hit) {
+    const m = (hit as { match?: unknown }).match;
+    if (typeof m === "string" && m.length > 0) return m;
+  }
+  return null;
+}
+
 /** Normalize a body for envelope comparison: strip BLOCK_* markers,
  *  collapse whitespace, lowercase. Pure. */
 function normalizeForCompare(body: string): string {
@@ -136,6 +152,15 @@ export interface SubstantiveSafeBodyResult {
     | "concise_factual_disallowed"
     | "banned_language"
     | "unrepaired_naked_estimate";
+  /** Architect-fix (Task #1140 2026-04-28) — the literal substring
+   *  inside `body` that caused the rejection (when the failing rule
+   *  was banned-language or unrepaired-naked-estimate and the
+   *  predicate returned a `{ match }` shape). `null` for length /
+   *  envelope rejections, where there is no localized trigger. The
+   *  `[PUBLIC-FALLBACK]` log surfaces this verbatim so on-call can
+   *  trace a destructive collapse to its exact triggering token
+   *  without grepping the body. */
+  trigger?: string | null;
 }
 
 /** Validate that `raw` is a substantive-safe body publishable on the
@@ -177,7 +202,14 @@ export function isSubstantiveSafeBody(
 
   if (opts.bannedLanguagePredicate) {
     const hit = opts.bannedLanguagePredicate(repaired);
-    if (hit) return { ok: false, body: repaired, reason: "banned_language" };
+    if (hit) {
+      return {
+        ok: false,
+        body: repaired,
+        reason: "banned_language",
+        trigger: extractMatchString(hit),
+      };
+    }
   }
 
   // Task #1140 — code-review fix: reject bodies that still contain a
@@ -189,7 +221,14 @@ export function isSubstantiveSafeBody(
   // collapsed downstream by the assembler — defeating the ladder.
   if (opts.nakedEstimatePredicate) {
     const hit = opts.nakedEstimatePredicate(repaired);
-    if (hit) return { ok: false, body: repaired, reason: "unrepaired_naked_estimate" };
+    if (hit) {
+      return {
+        ok: false,
+        body: repaired,
+        reason: "unrepaired_naked_estimate",
+        trigger: extractMatchString(hit),
+      };
+    }
   }
 
   return { ok: true, body: repaired, reason: null };

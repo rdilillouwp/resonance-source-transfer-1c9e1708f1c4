@@ -65,14 +65,38 @@ describe("canonical publication state override (Task #1140)", () => {
     expect(r.confidencePosture).toBe("useful_but_conditional");
   });
 
-  test("withheld canonical state forces honest_failure", () => {
+  test("withheld canonical state does NOT override the answerability band", () => {
+    // Architect-fix (2026-04-28): the PublicResponse contract has no
+    // dedicated "withheld" posture — the public withheld signal lives
+    // at the PublicOutcome layer (delivery_tier="withheld" via
+    // deriveWithheldOutcomeForSession). When the assembler is reached
+    // for a withheld session we must NOT pretend honest_failure is the
+    // same thing as withheld. Let the answerability band drive.
     const r = assemblePublicResponseUnflagged(
       baseAssessment({ answerability: "strong" }),
       "Some answer text",
       { canonicalPublicationState: "withheld" },
     );
+    expect(r.confidencePosture).toBe("strongly_supported");
+  });
+
+  test("withheld canonical state with low band still produces honest_failure (band-driven)", () => {
+    const r = assemblePublicResponseUnflagged(
+      baseAssessment({ answerability: "low" }),
+      null,
+      { canonicalPublicationState: "withheld" },
+    );
     expect(r.confidencePosture).toBe("not_enough_signal");
     expect(r.answer).toBeUndefined();
+  });
+
+  test("failed canonical state does NOT override the answerability band", () => {
+    const r = assemblePublicResponseUnflagged(
+      baseAssessment({ answerability: "strong" }),
+      "Some answer text",
+      { canonicalPublicationState: "failed" },
+    );
+    expect(r.confidencePosture).toBe("strongly_supported");
   });
 
   test("null canonical state preserves the answerability-driven mapping", () => {

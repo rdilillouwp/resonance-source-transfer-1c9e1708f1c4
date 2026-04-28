@@ -248,12 +248,20 @@ export async function buildPublicResponseForSession(
   // user-content out of operational logs (PII / data-exposure risk).
   // The chosen source + length + per-source rejection reasons give
   // enough signal to debug fallback decisions without leaking content.
+  // Architect-fix (2026-04-28): structured destructive-fallback diag
+  // line. For each candidate source we emit ok / rule (the rejection
+  // reason from pickPublicAnswerSource) / trigger (the literal token
+  // the rejection rule fired on, if any) / len (input length). The
+  // chosen source is named explicitly. No body sample is included to
+  // keep user content out of operational logs.
+  const synthDiag = sourceSelection.diagnostics.synth;
+  const baseDiag = sourceSelection.diagnostics.baseline;
+  const advDiag = sourceSelection.diagnostics.advisoryRecovery;
   console.log(
-    `[PUBLIC-FALLBACK] session=${sessionId} chose=${sourceSelection.source} ` +
-      `synth.ok=${sourceSelection.diagnostics.synth.ok} synth.reason=${sourceSelection.diagnostics.synth.reason ?? "none"} synth.len=${(synthesized ?? "").length} ` +
-      `baseline.ok=${sourceSelection.diagnostics.baseline.ok} baseline.reason=${sourceSelection.diagnostics.baseline.reason ?? "none"} baseline.len=${(baseline ?? "").length} ` +
-      `advisoryRecovery.ok=${sourceSelection.diagnostics.advisoryRecovery?.ok ?? "absent"} ` +
-      `chosen.len=${sourceSelection.body.length}`,
+    `[PUBLIC-FALLBACK] site=for-session session=${sessionId} chose=${sourceSelection.source} chosenLen=${sourceSelection.body.length} ` +
+      `synth.ok=${synthDiag.ok} synth.rule=${synthDiag.reason ?? "none"} synth.trigger=${JSON.stringify((synthDiag.trigger ?? "").slice(0, 80))} synth.len=${(synthesized ?? "").length} ` +
+      `baseline.ok=${baseDiag.ok} baseline.rule=${baseDiag.reason ?? "none"} baseline.trigger=${JSON.stringify((baseDiag.trigger ?? "").slice(0, 80))} baseline.len=${(baseline ?? "").length} ` +
+      `advisoryRecovery.ok=${advDiag?.ok ?? "absent"} advisoryRecovery.rule=${advDiag?.reason ?? "none"} advisoryRecovery.trigger=${JSON.stringify((advDiag?.trigger ?? "").slice(0, 80))} advisoryRecovery.len=${(advisoryRecovery ?? "").length}`,
   );
 
   // ── Task #1140: canonical posture override ───────────────────────────────

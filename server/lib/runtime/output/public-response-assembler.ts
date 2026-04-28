@@ -122,15 +122,28 @@ export function applyContentFilters(
   // The historical behavior (nuke on any naked estimate) is preserved
   // as a final safety net for the unrepairable verb-style case
   // ("highly likely") — those still drop the field.
+  // Architect-fix (2026-04-28): destructive-collapse log lines must
+  // emit a consistent, structured shape so the [PUBLIC-FALLBACK] grep
+  // can be parsed mechanically. Every DROP line carries:
+  //   site=<where> rule=<which check> field=<which field>
+  //   trigger=<the exact triggering substring, JSON-quoted, ≤80 chars>
+  //   srcLen=<input length pre-sanitize>
+  //   sanitizedLen=<length after sanitize+repair, before the failing check>
+  // No body sample is included beyond the triggering substring (which
+  // is itself the literal banned/naked match — not free-form content).
   const scrubString = (s: string, field: string): string | null => {
+    const srcLen = s.length;
     const sanitized = sanitizePublicOutput(s);
     const repair = repairNakedEstimates(sanitized);
     const candidate = repair.text;
+    const sanitizedLen = candidate.length;
     const banned = containsBannedLanguage(candidate);
     if (banned) {
       report.bannedHits.push({ ...banned, field });
       console.log(
-        `[PUBLIC-FALLBACK] scrubString DROP banned field=${field} match=${JSON.stringify(banned.match.slice(0, 80))}`,
+        `[PUBLIC-FALLBACK] site=scrubString rule=banned-language field=${field} ` +
+          `trigger=${JSON.stringify(banned.match.slice(0, 80))} ` +
+          `srcLen=${srcLen} sanitizedLen=${sanitizedLen}`,
       );
       return null;
     }
@@ -139,13 +152,17 @@ export function applyContentFilters(
       // Only an unrepairable naked estimate (probability-verb) reaches here.
       report.unlabeledEstimates.push({ ...naked, field });
       console.log(
-        `[PUBLIC-FALLBACK] scrubString DROP naked-estimate field=${field} match=${JSON.stringify(naked.match.slice(0, 80))} unrepairable=${repair.unrepairableNakedRemains}`,
+        `[PUBLIC-FALLBACK] site=scrubString rule=naked-estimate-unrepairable field=${field} ` +
+          `trigger=${JSON.stringify(naked.match.slice(0, 80))} ` +
+          `srcLen=${srcLen} sanitizedLen=${sanitizedLen} ` +
+          `unrepairable=${repair.unrepairableNakedRemains}`,
       );
       return null;
     }
     if (repair.repaired) {
       console.log(
-        `[PUBLIC-FALLBACK] scrubString REPAIR naked-estimate field=${field} occurrences=${repair.occurrencesRewritten}`,
+        `[PUBLIC-FALLBACK] site=scrubString rule=naked-estimate-repaired field=${field} ` +
+          `occurrences=${repair.occurrencesRewritten} srcLen=${srcLen} sanitizedLen=${sanitizedLen}`,
       );
     }
     return candidate;
@@ -291,6 +308,17 @@ export interface AssembleOptions {
  * Map a canonical persisted publication state to a response mode. The
  * mapping is one-way (certified is never demoted) so a stale answerability
  * band cannot drag a certified body down to "useful_but_conditional".
+ *
+ * NOTE: `withheld` and `failed` deliberately return `null` (no override).
+ * The PublicResponse contract (shared/canonical-types.ts) only carries
+ * three confidence postures (`not_enough_signal`, `useful_but_conditional`,
+ * `strongly_supported`) — there is no "withheld" posture at this layer.
+ * The public withheld signal is expressed at a different layer
+ * (`PublicOutcome.delivery_tier="withheld"`, set by
+ * `deriveWithheldOutcomeForSession`). When this assembler is reached for
+ * a withheld session we let the answerability band drive so we don't
+ * pretend a "honest_failure" posture is the same thing as a "withheld"
+ * delivery tier.
  */
 function modeFromCanonicalState(
   state: import("@shared/terminal-state").TerminalState | null | undefined,
@@ -298,8 +326,7 @@ function modeFromCanonicalState(
   switch (state) {
     case "certified": return "strong";
     case "advisory": return "qualified";
-    case "withheld": return "honest_failure";
-    default: return null;
+    default: return null; // withheld / failed → answerability band drives
   }
 }
 
