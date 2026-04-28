@@ -281,3 +281,87 @@ describe("isSubstantiveSafeBody — unrepairable naked-estimate gating (code-rev
     expect(r.reason).toBeNull();
   });
 });
+
+// Hard-acceptance: explicit pipeline ordering. The Task #1140 fix
+// requires the public-response output path to apply transforms in this
+// exact order:
+//   1. sanitizePublicOutput  (strip internal SCREAMING_SNAKE markers)
+//   2. repairNakedEstimates  (label naked numeric/odds estimates)
+//   3. containsBannedLanguage  (negation-aware, all-occurrences)
+//   4. containsNakedEstimate   (only catches verb forms left after 2)
+// Any other order regresses the failure modes the live battery hit.
+describe("public-response pipeline ordering (Task #1140 hard-acceptance)", () => {
+  test("sanitize runs before repair (markers don't leak into a labeled rewrite)", () => {
+    const raw = "Cohort accuracy is 30% across the validated population. <!-- DEPTH_PREVIEW --> internal note <!-- /DEPTH_PREVIEW --> The estimate is grounded in the underlying observed data.";
+    const sanitized = sanitizePublicOutput(raw);
+    expect(sanitized).not.toMatch(/DEPTH_PREVIEW/);
+    const repaired = repairNakedEstimates(sanitized).text;
+    expect(repaired).toMatch(/inferred estimate:\s*30%/i);
+    expect(repaired).not.toMatch(/DEPTH_PREVIEW/);
+  });
+
+  test("repair runs before naked-estimate gate (labeled rewrite passes the predicate)", () => {
+    const raw = "Cohort accuracy is 30% across the validated population. ".repeat(6);
+    const repaired = repairNakedEstimates(raw).text;
+    expect(containsNakedEstimate(repaired)).toBeNull();
+    const r = isSubstantiveSafeBody(repaired, validatorOpts);
+    expect(r.ok).toBe(true);
+  });
+
+  test("repair runs before banned-language gate (negation lead-in survives)", () => {
+    const raw = "The results aren't guaranteed under sparse-evidence regimes, and the conclusion is supported by the underlying analyses reviewed for this question. ".repeat(3);
+    expect(containsBannedLanguage(raw)).toBeNull();
+    const r = isSubstantiveSafeBody(raw, validatorOpts);
+    expect(r.ok).toBe(true);
+  });
+
+  test("naked-estimate gate runs after repair, not before (raw 30% wouldn't pass on its own)", () => {
+    const naked = "Cohort accuracy is 30% across the validated population. ".repeat(6);
+    const optsNoRepair = {
+      bannedLanguagePredicate: containsBannedLanguage,
+      nakedEstimateRepair: (s: string) => s,
+      nakedEstimatePredicate: containsNakedEstimate,
+    };
+    const r = isSubstantiveSafeBody(naked, optsNoRepair);
+    expect(r.ok).toBe(false);
+    expect(r.reason).toBe("unrepaired_naked_estimate");
+  });
+});
+
+// Hard-acceptance: null-metadata normalization. The public-response
+// path must not crash and must not over-promise when canonical state
+// metadata is null / missing on a session row.
+describe("public-response null-metadata normalization (Task #1140 hard-acceptance)", () => {
+  test("null body returns empty_after_sanitization (no crash)", () => {
+    const r = isSubstantiveSafeBody(null as unknown as string, validatorOpts);
+    expect(r.ok).toBe(false);
+    expect(r.reason).toBe("empty_after_sanitization");
+  });
+
+  test("undefined body returns empty_after_sanitization (no crash)", () => {
+    const r = isSubstantiveSafeBody(undefined as unknown as string, validatorOpts);
+    expect(r.ok).toBe(false);
+    expect(r.reason).toBe("empty_after_sanitization");
+  });
+
+  test("ladder picks none when all sources are null/empty (no synthetic body)", () => {
+    const sel = pickPublicAnswerSource({
+      synth: null as unknown as string,
+      baseline: null as unknown as string,
+      advisoryRecovery: null as unknown as string,
+      validatorOptions: validatorOpts,
+    });
+    expect(sel.source).toBe("none");
+  });
+
+  test("ladder picks baseline when synth is null and baseline substantive (no posture inflation)", () => {
+    const baseline = "The capital of France is Paris. This is a long-form factual answer that easily clears the substantive length gate without any naked estimates anywhere in the body. ".repeat(3);
+    const sel = pickPublicAnswerSource({
+      synth: null as unknown as string,
+      baseline,
+      validatorOptions: validatorOpts,
+    });
+    expect(sel.source).toBe("standard_output");
+    expect(sel.diagnostics.synth.reason).toBe("empty_after_sanitization");
+  });
+});

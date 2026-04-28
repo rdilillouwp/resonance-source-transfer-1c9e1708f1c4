@@ -18,13 +18,30 @@ import path from "node:path";
 import { buildPublicResponseForSession } from "../../server/lib/runtime/output/public-response-for-session.js";
 import { storage } from "../../server/storage.js";
 
-// The 13-prompt battery from 2026-04-27. Session IDs and prompts are
-// taken verbatim from exports/live-run-2026-04-27/REPORT.md.
+// The 13-prompt battery from 2026-04-27. Session→prompt mapping was
+// re-established directly against the production DB (the ID column on
+// `sessions` does not store the prompt; the verifying query inspects
+// `synthesized_output` / `standard_output` excerpts to pick the
+// canonical session for each prompt where retries existed):
+//
+//   SELECT id, output_status, status, final_status,
+//          LENGTH(synthesized_output) AS synth_len,
+//          LENGTH(standard_output)   AS std_len,
+//          LEFT(COALESCE(synthesized_output, standard_output, ''), 120)
+//                                    AS first_excerpt
+//   FROM sessions
+//   WHERE id BETWEEN 12936 AND 12956
+//   ORDER BY id ASC;
+//
+// The original 2026-04-27 REPORT.md mis-attributed Prompts 2/3/4 to
+// the wrong session IDs (it skipped 12938 entirely and shifted Q03 to
+// 12941). The mapping below is the corrected, DB-verified one and
+// matches `tests/fixtures/live-2026-04-27/manifest.json`.
 const BATTERY: Array<{ idx: number; sessionId: number; prompt: string }> = [
   { idx: 1,  sessionId: 12937, prompt: "What is the capital of France?" },
-  { idx: 2,  sessionId: 12939, prompt: "What are the benefits of exercise?" },
-  { idx: 3,  sessionId: 12941, prompt: "Should I quit my job to start a business?" },
-  { idx: 4,  sessionId: 12943, prompt: "What makes a brand feel premium?" },
+  { idx: 2,  sessionId: 12938, prompt: "What are the benefits of exercise?" },
+  { idx: 3,  sessionId: 12939, prompt: "Should I quit my job to start a business?" },
+  { idx: 4,  sessionId: 12941, prompt: "What makes a brand feel premium?" },
   { idx: 5,  sessionId: 12946, prompt: "What is consciousness?" },
   { idx: 6,  sessionId: 12947, prompt: "Should I move across the country for a relationship?" },
   { idx: 7,  sessionId: 12948, prompt: "Why do I keep sabotaging things that matter to me?" },
@@ -36,13 +53,15 @@ const BATTERY: Array<{ idx: number; sessionId: number; prompt: string }> = [
   { idx: 13, sessionId: 12955, prompt: "What is the nature of reality?" },
 ];
 
-// Pre-fix postures captured from 2026-04-27 REPORT.md. Used to compute
-// per-prompt deltas in the rerun report.
+// Pre-fix postures captured from 2026-04-27 REPORT.md, re-keyed to
+// the corrected session IDs. (The visible postures and answer lengths
+// in the original report were correct; only the session-id column was
+// off by one for prompts 2/3/4.)
 const PREFIX_POSTURES: Record<number, string> = {
   12937: "useful_but_conditional",
-  12939: "useful_but_conditional",
-  12941: "withheld",
-  12943: "useful_but_conditional",
+  12938: "useful_but_conditional",
+  12939: "withheld",
+  12941: "useful_but_conditional",
   12946: "useful_but_conditional",
   12947: "useful_but_conditional",
   12948: "not_enough_signal",
@@ -55,13 +74,13 @@ const PREFIX_POSTURES: Record<number, string> = {
 };
 
 const PREFIX_ANSWER_LEN: Record<number, number> = {
-  12937: 2030, 12939: 3371, 12941: 201, 12943: 2922, 12946: 3508,
+  12937: 2030, 12938: 3371, 12939: 201, 12941: 2922, 12946: 3508,
   12947: 1344, 12948: 0, 12949: 3388, 12950: 4805, 12951: 2641,
   12953: 3566, 12954: 0, 12955: 4587,
 };
 
 // Prompts the original task called out as broken.
-const FAILING = new Set([12941 /* Q03 */, 12948 /* Q07 */, 12954 /* Q12 */, 12937 /* Q01 wrong posture */, 12953 /* Q11 wrong posture */]);
+const FAILING = new Set([12939 /* Q03 */, 12948 /* Q07 */, 12954 /* Q12 */, 12937 /* Q01 wrong posture */, 12953 /* Q11 wrong posture */]);
 
 function classifyPosture(p: string | undefined): string {
   return p ?? "<missing>";

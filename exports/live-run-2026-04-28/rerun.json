@@ -16,10 +16,25 @@
   },
   {
     "idx": 2,
-    "sessionId": 12939,
+    "sessionId": 12938,
     "prompt": "What are the benefits of exercise?",
     "prefixPosture": "useful_but_conditional",
     "prefixAnswerLen": 3371,
+    "postfixPosture": "strongly_supported",
+    "postfixAnswerLen": 3371,
+    "confidenceReason": "The evidence is well-grounded and the conclusion held across re-evaluation.",
+    "whyImLeaningThisWay": [
+      "Evidence base is partially grounded",
+      "Conclusion held across re-evaluation"
+    ],
+    "delta": "posture_changed:useful_but_conditional->strongly_supported"
+  },
+  {
+    "idx": 3,
+    "sessionId": 12939,
+    "prompt": "Should I quit my job to start a business?",
+    "prefixPosture": "withheld",
+    "prefixAnswerLen": 201,
     "postfixPosture": "useful_but_conditional",
     "postfixAnswerLen": 4766,
     "confidenceReason": "There's enough signal for a useful directional answer, with the caveats below.",
@@ -28,31 +43,16 @@
       "Conclusion held across re-evaluation",
       "What I rejected before settling here: an empty/structurally-incomplete framing"
     ],
-    "delta": "unchanged"
-  },
-  {
-    "idx": 3,
-    "sessionId": 12941,
-    "prompt": "Should I quit my job to start a business?",
-    "prefixPosture": "withheld",
-    "prefixAnswerLen": 201,
-    "postfixPosture": "strongly_supported",
-    "postfixAnswerLen": 2922,
-    "confidenceReason": "The evidence is well-grounded and the conclusion held across re-evaluation.",
-    "whyImLeaningThisWay": [
-      "Evidence base is partially grounded",
-      "Conclusion held across re-evaluation"
-    ],
-    "delta": "posture_changed:withheld->strongly_supported"
+    "delta": "posture_changed:withheld->useful_but_conditional"
   },
   {
     "idx": 4,
-    "sessionId": 12943,
+    "sessionId": 12941,
     "prompt": "What makes a brand feel premium?",
     "prefixPosture": "useful_but_conditional",
     "prefixAnswerLen": 2922,
     "postfixPosture": "strongly_supported",
-    "postfixAnswerLen": 3343,
+    "postfixAnswerLen": 2922,
     "confidenceReason": "The evidence is well-grounded and the conclusion held across re-evaluation.",
     "whyImLeaningThisWay": [
       "Evidence base is partially grounded",
