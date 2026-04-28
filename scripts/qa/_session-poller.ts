@@ -236,6 +236,49 @@ export interface PollableRow {
   error?: string | null;
 }
 
+/**
+ * Structured payload describing a single B_STALE_WATCHDOG declaration.
+ * Mirrors the diagnostic stdout block the poller already prints so
+ * consumers can persist it (e.g. as a sidecar JSON file under their
+ * report directory) without having to reconstruct the data.
+ *
+ * Emitted to the optional `onStall` callback at the moment the poller
+ * decides to declare a stall, after the diagnostic block has been
+ * logged but before the trailing log lines — giving callers a clean
+ * insertion point for "diagnostic sidecar: <path>" log lines while
+ * keeping all serialization concerns out of the poller.
+ */
+export interface StallEvent {
+  /** Why the watchdog fired. */
+  trigger: "heartbeat_stale" | "vanished_row";
+  sessionId: number;
+  /** Row identifier supplied by the consumer (matches PollableRow.idx). */
+  idx: number;
+  /** Runner-side timestamps and thresholds. */
+  runner: {
+    sessionStartAt: string;
+    /** Last time any tracked field changed. Null when nothing was ever observed. */
+    lastProgressAt: string | null;
+    declaredStallAt: string;
+    secondsSinceLastProgress: number;
+    secondsSinceSubmit: number;
+    /** Backend-side heartbeat age (now - updatedAt). Null when updatedAt is unavailable. */
+    heartbeatAgeSec: number | null;
+    stallThresholdMs: number;
+  };
+  /** Heartbeat snapshot context — what the runner saw vs. what it last saw move. */
+  snapshot: {
+    current: SessionSnapshot;
+    lastProgress: SessionSnapshot | null;
+    /** Tracked fields that changed since lastProgress (or `["<initial>"]`). */
+    changedFields: string[];
+    /** Tracked fields unchanged since lastProgress. */
+    unchangedFields: string[];
+  };
+  /** Sanitized session row (large jsonb blobs excluded). Null if the row vanished. */
+  sessionRow: Record<string, unknown> | null;
+}
+
 export interface PollUntilTerminalOptions {
   /** Wall-clock interval between polls. Default: 5000ms. */
   pollIntervalMs?: number;
@@ -256,6 +299,15 @@ export interface PollUntilTerminalOptions {
   onPersist?: () => void;
   /** Log sink — defaults to `console.log`. */
   log?: (line: string) => void;
+  /**
+   * Optional hook invoked at the moment the poller declares a stall,
+   * before the row is mutated. Receives the structured `StallEvent`
+   * payload so the consumer can persist a sidecar file, emit metrics,
+   * etc. The callback is invoked after the diagnostic stdout block but
+   * before the trailing log lines so any logging it does (e.g. printing
+   * the sidecar path) appears in the natural order.
+   */
+  onStall?: (event: StallEvent) => void | Promise<void>;
 }
 
 const DEFAULT_POLL_INTERVAL_MS = 5000;
@@ -363,6 +415,33 @@ export async function pollUntilTerminalHeartbeat(
         } else {
           log(`    full session row: <not found>`);
         }
+        // Hand off the structured stall payload before the trailing log
+        // lines so the consumer's "diagnostic sidecar: …" line lands in
+        // the natural reading order between the session-row dump and
+        // the "classifying as B_STALE_WATCHDOG" footer.
+        if (options.onStall) {
+          await options.onStall({
+            trigger: "vanished_row",
+            sessionId: row.sessionId,
+            idx: row.idx,
+            runner: {
+              sessionStartAt: new Date(sessionStart).toISOString(),
+              lastProgressAt: null,
+              declaredStallAt: new Date(now).toISOString(),
+              secondsSinceLastProgress: ageSec,
+              secondsSinceSubmit: ageSec,
+              heartbeatAgeSec: null,
+              stallThresholdMs: nullSnapshotEscapeMs,
+            },
+            snapshot: {
+              current: snap,
+              lastProgress: null,
+              changedFields: [],
+              unchangedFields: [...TRACKED_FIELDS],
+            },
+            sessionRow: diag,
+          });
+        }
         log("");
         log(`  [${row.idx}] s=${row.sessionId} classifying as B_STALE_WATCHDOG (heartbeat unprovable: updatedAt is null)`);
         row.terminalStatus = "STALL";
@@ -429,6 +508,33 @@ export async function pollUntilTerminalHeartbeat(
         log(JSON.stringify(diag, null, 2).split("\n").map((l) => `      ${l}`).join("\n"));
       } else {
         log(`    full session row: <not found>`);
+      }
+      // Hand off the structured stall payload before the trailing blank
+      // log line so the consumer's "diagnostic sidecar: …" line lands
+      // immediately after the session-row dump and inside the same
+      // visual block.
+      if (options.onStall) {
+        await options.onStall({
+          trigger: "heartbeat_stale",
+          sessionId: row.sessionId,
+          idx: row.idx,
+          runner: {
+            sessionStartAt: new Date(sessionStart).toISOString(),
+            lastProgressAt: lastProgressIso,
+            declaredStallAt: new Date(now).toISOString(),
+            secondsSinceLastProgress,
+            secondsSinceSubmit: (now - sessionStart) / 1000,
+            heartbeatAgeSec,
+            stallThresholdMs,
+          },
+          snapshot: {
+            current: snap,
+            lastProgress: lastProgressSnapshot,
+            changedFields: [...changed] as string[],
+            unchangedFields: [...stable] as string[],
+          },
+          sessionRow: diag,
+        });
       }
       log("");
       row.terminalStatus = "STALL";

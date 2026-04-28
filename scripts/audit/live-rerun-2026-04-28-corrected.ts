@@ -33,6 +33,7 @@ import {
   recheckMissedTerminals,
   type FailureMode,
   type PollableRow,
+  type StallEvent,
 } from "../qa/_session-poller.js";
 import { buildPublicResponseForSession } from "../../server/lib/runtime/output/public-response-for-session.js";
 
@@ -61,6 +62,19 @@ const PROMPTS: Array<{ idx: number; prompt: string }> = [
 const OUT_DIR = path.resolve("exports/live-run-2026-04-28-corrected-live");
 fs.mkdirSync(OUT_DIR, { recursive: true });
 const STATE_PATH = path.join(OUT_DIR, "_state.json");
+/**
+ * Per-stall diagnostic sidecar directory. Written lazily — never
+ * created on a clean run. Each file is `<sessionId>.json` and mirrors
+ * the structured stall block the runner prints to stdout, so a
+ * post-mortem reviewer can reconstruct exactly why the watchdog fired
+ * without having to re-run the battery or scroll back terminal history.
+ *
+ * Only the `_stalls/` directory and the optional REPORT.md "Stalled
+ * sessions" appendix are added by this path — the four invariant
+ * artifacts (`rerun.json`, `responses.json`, REPORT.md for clean runs,
+ * REPORT.pdf) are unchanged when no stall occurs.
+ */
+const STALLS_DIR = path.join(OUT_DIR, "_stalls");
 
 /**
  * Failure-mode taxonomy is owned by `scripts/qa/_session-poller.ts`
@@ -140,6 +154,30 @@ async function submitOne(item: { idx: number; prompt: string }): Promise<Submitt
 // scripts can reuse the same stall-detection contract without copy-paste
 // drift. This script keeps only its prompt-suite/state/report logic local.
 
+/**
+ * Sidecar payload shape: the shared `StallEvent` from the poller plus
+ * the two consumer-specific fields the post-mortem reviewer needs to
+ * connect a sessionId back to its prompt without joining against
+ * rerun.json. The rest of the payload (trigger, runner timestamps,
+ * snapshot diff, sanitized session row) comes from the poller verbatim.
+ */
+type StallDiagnostic = StallEvent & {
+  promptIdx: number;
+  prompt: string;
+};
+
+/**
+ * Write a stall-diagnostic sidecar. Creates `_stalls/` lazily so a
+ * clean run never materializes the directory. Returns the absolute
+ * path of the file written (for the REPORT.md appendix).
+ */
+function writeStallDiagnostic(diag: StallDiagnostic): string {
+  fs.mkdirSync(STALLS_DIR, { recursive: true });
+  const filePath = path.join(STALLS_DIR, `${diag.sessionId}.json`);
+  fs.writeFileSync(filePath, JSON.stringify(diag, null, 2));
+  return filePath;
+}
+
 async function main() {
   process.env.PUBLIC_RESPONSE_V2 = process.env.PUBLIC_RESPONSE_V2 ?? "1";
   let rows = loadState();
@@ -167,6 +205,10 @@ async function main() {
   // and the vanished-row escape hatch live in `_session-poller.ts`. The
   // helper's defaults match the inline values this script previously
   // used (5s / 120s / every-6th / 5-min) so behavior is byte-identical.
+  // Stall capture is wired below via the helper's `onStall` callback —
+  // the helper emits the structured diagnostic and this script writes
+  // the per-stall sidecar JSON + echoes the relative path to stdout so
+  // operators see the same block they did before the polling extraction.
 
   // Per-prompt foreground sequence: submit one prompt, poll it to a
   // resolution (terminal | stall | submission-failure), then advance.
@@ -187,7 +229,24 @@ async function main() {
       );
       row = submitted;
     }
-    await pollUntilTerminalHeartbeat(row, { onPersist: () => saveState(rows) });
+    await pollUntilTerminalHeartbeat(row, {
+      onPersist: () => saveState(rows),
+      onStall: (event) => {
+        // Persist the per-stall diagnostic sidecar (lazy-creates
+        // `_stalls/`) and echo its relative path so the line lands
+        // immediately after the helper's diagnostic block, matching
+        // the stdout layout this script produced before the polling
+        // extraction. Adds the consumer-only `promptIdx` and `prompt`
+        // fields so reviewers can connect the sidecar back to its
+        // prompt without having to join against rerun.json.
+        const sidecarPath = writeStallDiagnostic({
+          ...event,
+          promptIdx: row.idx,
+          prompt: (row as SubmittedRow).prompt,
+        });
+        console.log(`    diagnostic sidecar: ${path.relative(OUT_DIR, sidecarPath)}`);
+      },
+    });
   }
   // Sort rows back into prompt-index order for deterministic output.
   rows.sort((a, b) => a.idx - b.idx);
@@ -408,12 +467,81 @@ async function main() {
   md.push("");
   md.push("The companion synthetic rerun in `exports/live-run-2026-04-28-corrected/` re-assembles the persisted 2026-04-27 battery against the same corrected gate; it isolates the contract change from generation noise and is the appropriate site for the gating C8 length-parity check (where ±5% is meaningful because the underlying candidate bodies are byte-identical between baseline and rerun).");
   md.push("");
+  // Stalled-sessions appendix. Scoped to sessions present in THIS
+  // run's `rows` whose lineage shows a watchdog declaration —
+  // `B_STALE_WATCHDOG` (still classified as a stall) or
+  // `C_TERMINAL_MISSED` (declared then demoted on the final re-check).
+  //
+  // The filesystem-presence check (`_stalls/` exists) alone would leak
+  // orphan sidecars from prior resumed runs into a fresh run's
+  // REPORT.md, weakening the "clean runs unchanged" invariant. By
+  // intersecting with the current-run row set we ensure that only
+  // declarations that actually happened in (or carried over with) this
+  // execution are surfaced.
+  const stallableRows = rows.filter(
+    (r) =>
+      r.sessionId !== null &&
+      (r.failureMode === "B_STALE_WATCHDOG" || r.failureMode === "C_TERMINAL_MISSED"),
+  );
+  const stallSidecars: Array<{ sessionId: number; file: string; failureMode: FailureMode }> = [];
+  if (fs.existsSync(STALLS_DIR) && stallableRows.length > 0) {
+    const presentFiles = new Set(
+      fs
+        .readdirSync(STALLS_DIR)
+        .filter((f) => f.endsWith(".json")),
+    );
+    for (const r of stallableRows) {
+      const file = `${r.sessionId}.json`;
+      if (!presentFiles.has(file)) continue;
+      stallSidecars.push({
+        sessionId: r.sessionId as number,
+        file,
+        failureMode: r.failureMode as FailureMode,
+      });
+    }
+    stallSidecars.sort((a, b) => a.sessionId - b.sessionId);
+  }
+  if (stallSidecars.length > 0) {
+    md.push("## Stalled sessions");
+    md.push("");
+    md.push("One or more sessions tripped the heartbeat-stale watchdog during this run. Each entry links to a sidecar JSON file containing the full sanitized session row, last-known progress marker, heartbeat age, changed-fields summary, and runner-side timestamps captured at the moment the stall was declared. Read these for post-mortem triage instead of re-running the battery. A `note` of \"recovered (terminal_missed)\" means the runner declared the stall but the final re-check found the session had actually reached terminal — the diagnostic still records why the watchdog fired.");
+    md.push("");
+    md.push("| Prompt # | Session | Trigger | Declared at | Note | Sidecar |");
+    md.push("|---------|---------|---------|-------------|------|---------|");
+    for (const entry of stallSidecars) {
+      const r = slim.find((x) => x.sessionId === entry.sessionId);
+      let trigger = "?";
+      let declaredAt = "?";
+      try {
+        const payload = JSON.parse(
+          fs.readFileSync(path.join(STALLS_DIR, entry.file), "utf-8"),
+        ) as StallDiagnostic;
+        trigger = payload.trigger ?? "?";
+        declaredAt = payload.runner?.declaredStallAt ?? "?";
+      } catch {
+        // Leave defaults if the sidecar can't be parsed for any reason —
+        // the file link itself is still useful.
+      }
+      const note =
+        entry.failureMode === "C_TERMINAL_MISSED"
+          ? "recovered (terminal_missed)"
+          : "stalled";
+      md.push(
+        `| ${r?.idx ?? "?"} | ${entry.sessionId} | ${trigger} | ${declaredAt} | ${note} | [\`_stalls/${entry.file}\`](_stalls/${entry.file}) |`,
+      );
+    }
+    md.push("");
+  }
+
   md.push("Artifacts in this directory:");
   md.push("");
   md.push("- `rerun.json` — machine-readable per-prompt rows (this script's output).");
   md.push("- `responses.json` — full public-response bodies for PDF rendering.");
   md.push("- `REPORT.md` — this report.");
   md.push("- `_state.json` — internal resume marker for incremental runs.");
+  if (stallSidecars.length > 0) {
+    md.push("- `_stalls/<sessionId>.json` — per-stall diagnostic sidecars (only listed when the heartbeat watchdog fired during this run).");
+  }
   md.push("");
 
   fs.writeFileSync(path.join(OUT_DIR, "REPORT.md"), md.join("\n"));
