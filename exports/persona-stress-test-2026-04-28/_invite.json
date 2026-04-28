@@ -1,0 +1,8 @@
+{
+  "code": "PERSONA1164",
+  "source": "env_LIVE_INVITE_CODE",
+  "baseUrl": "http://localhost:5000",
+  "mintedAt": null,
+  "remainingUsesAtStartup": 35,
+  "budgetMin": 30
+}

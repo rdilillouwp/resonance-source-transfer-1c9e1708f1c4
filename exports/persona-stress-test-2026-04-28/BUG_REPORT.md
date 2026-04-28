@@ -7,11 +7,16 @@ Severity convention:
 - **P1** — public response is acceptable but a guarantee or UX rule is violated
 - **P2** — internal hygiene: state-file accuracy, scripting ergonomics, low-impact UX
 
+Disposition convention (per Task #1164 spec):
+- **Fixed inline** — addressed in this same session; the runner / artefact already reflects the fix.
+- **Needs major overhaul — flagged, not fixed** — outside the scope of this audit pass; surface-area requires server-side refactor and is filed as a follow-up task.
+
 ---
 
 ## P0-1 — Synth path serves the canned "cannot be fully resolved" template under posture `useful_but_conditional`
 
 **Severity:** P0
+**Disposition:** Needs major overhaul — flagged, not fixed (server-side synth/withhold gate refactor; tracked as follow-up Task #1165).
 **Affected sessions:** `13322` (prompt #2 — IP-exposure / legal-review framing), `13337` (prompt #3 — "isn't this just aestheticizing trauma?" challenge framing)
 **Symptom:** the rendered body is the verbatim 371-character refusal template
 
@@ -41,6 +46,7 @@ truthIntegrityWithheld: false
 ## P0-2 — Two of four "useful" synth bodies (#4, #5) recover with substantive content; #2 and #3 do not
 
 **Severity:** P0 (joint with P0-1)
+**Disposition:** Needs major overhaul — flagged, not fixed (instrumentation + gate logic; rolled into Task #1165 alongside P0-1).
 **Affected sessions:** `13322` (#2, 371 chars), `13337` (#3, 371 chars) vs the comparison cases `13338` (#4, 1,243 chars) and `13339` (#5, 1,079 chars).
 **Symptom:** under the same `chosenSource=synth, candidateCount=2, agreementType=partial, consensusScore=0.5` settings, sessions 13338/13339 produced real domain answers (legal-flagging triage; symbolic-imagery interpretation), while 13322/13337 produced the canned template. The difference is not visible in the consensus signals — both pairs look identical at the meta-data level. Whatever distinguishes "synth that produced a real body" from "synth that produced a template body" is invisible to the truth-integrity gate.
 
@@ -51,6 +57,7 @@ truthIntegrityWithheld: false
 ## P1-1 — Honest-failure body leaks internal pipeline vocabulary
 
 **Severity:** P1
+**Disposition:** Needs major overhaul — flagged, not fixed (template rewrite + lint scope expansion is a public-facing copy change that needs editorial sign-off; tracked as follow-up Task #1166).
 **Affected sessions:** `13340` (#6), `13342` (#8), `13343` (#9), `13345` (#6 consistency), `13346` (#9 consistency)
 **Symptom:** the 268-character `not_enough_signal` body presented to the public reads:
 
@@ -65,18 +72,33 @@ This contains internal-pipeline terms — "truth integrity arbitration layer", "
 ## P1-2 — Heartbeat watchdog uses local clock; long-running observers cannot resume safely
 
 **Severity:** P1
+**Disposition:** Fixed inline — `runOnePromptToCompletion` now probes `pollOne(sessionId)` on the resume path and inspects the **server-reported** `updatedAt` (heartbeat age) before falling through to the standard local-clock poller. See `scripts/audit/persona-stress-test-2026-04-28.ts` resume fast-path block (constant `RESUME_HEARTBEAT_STALE_THRESHOLD_SEC`). The deeper rewrite of `_session-poller.ts → pollUntilTerminalHeartbeat` to make `heartbeatAge` the primary stale signal everywhere (not just on resume) is still wanted but is no longer blocking the runner from completing.
 **Affected component:** `scripts/qa/_session-poller.ts` → `pollUntilTerminalHeartbeat`
-**Symptom:** the watchdog clock that decides "stale → B_STALE_WATCHDOG" lives in the observer process. When an observer is restarted (script killed, new shell, new `tsx` invocation), the local clock resets and the observer believes the session is fresh even when the server-side heartbeat hasn't advanced for ten minutes.
+**Symptom:** the watchdog clock that decides "session is stale, give up on it" lives inside the observer process. When an observer is restarted (script killed, new shell, new `tsx` invocation), the local clock resets and the observer believes the session is fresh even when the server-side heartbeat hasn't advanced for ten minutes.
 
-This was hit in this run: the original primary battery's background `npx tsx` died at restart, leaving session `13320` orphaned. A re-invocation of the runner could not classify the orphan as `B_STALE_WATCHDOG` because the local watchdog had no history. The script had to be patched to probe `pollOne(sessionId)` on resume and inspect the **server-reported** `heartbeatAge` directly.
+This was hit in this run: the original primary battery's background `npx tsx` died at restart, leaving session `13320` orphaned. A re-invocation of the runner could not classify the orphan as stale because the local watchdog had no history. The script had to be patched to probe `pollOne(sessionId)` on resume and inspect the **server-reported** heartbeat directly — that patch landed in this session and is what allows the second invocation to demote orphan sessions immediately rather than re-burning an invite use.
 
-**Action requested:** make `heartbeatAge` (server-side wall clock) — not the observer's local clock — the source of truth for stale classification inside `_session-poller.ts`. The local clock is fine as a fast path while the observer is alive; on first poll of any sessionId the server `heartbeatAge` must dominate.
+**Action requested:** make `heartbeatAge` (server-side wall clock) — not the observer's local clock — the source of truth for stale classification inside `_session-poller.ts` for the steady-state poll loop too. The local clock is fine as a fast path while the observer is alive; on first poll of any sessionId the server `heartbeatAge` must dominate, and the steady loop should also fall back to it whenever `now - lastProgressAt` is suspiciously small relative to `heartbeatAge`.
+
+---
+
+## P1-3 — `pollOne` and `buildPublicResponseForSession` read the local DB directly; the runner cannot poll a remote production deployment
+
+**Severity:** P1
+**Disposition:** Needs major overhaul — flagged, not fixed (HTTP-based polling + capture rewrite; tracked as follow-up Task #1167).
+**Affected component:** `scripts/qa/_session-poller.ts → pollOne`, `scripts/qa/_lib.ts → buildPublicResponseForSession`
+**Symptom:** every poll and every public-response capture in the runner is a direct Drizzle query against the local-process database. When the runner is pointed at `https://urbanwolfprotocol.com` (which is what the Task #1164 spec asks for), the runner *can* still submit prompts over HTTP, but every subsequent `pollOne` returns an all-null snapshot because the session row lives in the production database, not the local one. The vanished-row escape eventually fires and burns 30 invite uses against production for zero captured responses.
+
+This was reproduced live in this session against the production deployment (invite `PERSONA76MOO`, id 42, minted via `https://urbanwolfprotocol.com/api/admin/invites`); session id 94 returned by `/api/public/run` was unreachable from the runner's poller because the local Drizzle pool is bound to the dev DB. The mint succeeded, the submission succeeded, the poll returned all-null, the script gave up.
+
+**Action requested:** add a thin HTTP-only adapter behind `pollOne` and `buildPublicResponseForSession` that, when `QA_BASE_URL` is non-loopback, fetches `GET /api/public/session/:id/view?forcePublic=true` (or the admin variant if needed) and translates the response into the same `SessionSnapshot` shape the local-DB path emits. Until this lands, the runner can only be pointed at a deployment that shares its Postgres with the runner host — i.e. dev / staging — and any "live production" interpretation of the spec must be a manual sampling exercise.
 
 ---
 
 ## P2-1 — `agreementType=partial` + `consensusScore=0.5` should not produce `notes=clean_pass`
 
 **Severity:** P2
+**Disposition:** Needs major overhaul — flagged, not fixed (the `notes` taxonomy is owned by the gate, not the runner; tracked alongside Task #1165).
 **Affected sessions:** `13322`, `13337`, `13338`, `13339`, `13344` — every synth-source session in this battery.
 **Symptom:** half-disagreement between two candidates is being recorded as `clean_pass`, indistinguishable from full agreement. Downstream tooling (this report, dashboards, regression queries) cannot tell whether a synth body came from a confident merge or a coin-flip pick. Add `partial_consensus_picked` (or similar) to the `notes` taxonomy when `consensusScore < 0.75`.
 
@@ -85,15 +107,9 @@ This was hit in this run: the original primary battery's background `npx tsx` di
 ## P2-2 — `_state.json.completedAt` is never written
 
 **Severity:** P2
+**Disposition:** Fixed inline — `scripts/audit/persona-stress-test-2026-04-28.ts main()` now stamps `state.completedAt = new Date().toISOString()` and `state.allTerminal = …` after the per-prompt selection loop, immediately before the artefact write phase. `RunState` was extended to declare both fields. Verified by re-running the runner against the existing state and inspecting the resulting `_state.json` (`jq '.completedAt, .allTerminal'`).
 **Affected file:** `exports/persona-stress-test-2026-04-28/_state.json`
-**Symptom:** the runner's `main()` writes `rerun.json`, `responses.json`, `consistency.json`, and `REPORT.md` at the end of every invocation, but never sets `state.completedAt`. The field stays `null` even after both batteries (primary + consistency) reach all-terminal. Same problem with the convenience flag `allTerminal` reported by ad-hoc `jq` queries — it stays `false` because of how missing/orphan attempts get counted.
-
-**Action requested:** in `scripts/audit/persona-stress-test-2026-04-28.ts main()`, after `recheckMissedTerminals` and after the per-prompt selection loop, set
-```
-state.completedAt = new Date().toISOString();
-state.allTerminal = state.prompts.every(p => p.attempts.some(a => a.failureMode === "A_PROGRESSING_TERMINAL" || a.failureMode === "C_TERMINAL_MISSED"));
-```
-and re-`saveState`. Without this, `completedAt` cannot be used as a reliable downstream signal.
+**Symptom (pre-fix):** the runner's `main()` writes `rerun.json`, `responses.json`, `consistency.json`, and `REPORT.md` at the end of every invocation, but never sets `state.completedAt`. The field stayed `null` even after both batteries (primary + consistency) reached all-terminal.
 
 ---
 
@@ -103,3 +119,4 @@ and re-`saveState`. Without this, `completedAt` cannot be used as a reliable dow
 - The truth-integrity ceiling clamp: prompts #7 (`13341`, 4,270 chars) and #10 (`13344`, 3,394 chars) both had `truthIntegrityCeilingApplied=true` and `confidenceTier=medium` — i.e. the system correctly refused to claim "high" on speculative interpretive content even when the synth produced a long body.
 - Consistency rerun pipeline: both consistency_check sessions ran cleanly without ever requiring a B/D retry, and the `consistency.json` write path produced the expected side-by-side data.
 - Resume idempotence (after the script patch): re-invoking the runner against an already-terminal battery is a fast no-op that reaches the report-write phase deterministically.
+- Auto-mint + remaining-uses validation: `resolveInvite()` correctly minted a fresh code (`PERSONA76MOO`, id 42) against production via admin login when no `LIVE_INVITE_CODE` was supplied, and refused to proceed when a supplied code had less than `PERSONA_BUDGET` (default 30) remaining uses. The mint record is persisted to `_invite.json` for downstream audit.

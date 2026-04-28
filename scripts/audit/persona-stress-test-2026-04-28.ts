@@ -28,16 +28,32 @@
  *     final selected attempt and never expose the A/B/C/D taxonomy.
  *
  * Env:
- *   LIVE_INVITE_CODE  required — invite code with ≥30 remaining uses
- *   LIVE_BASE_URL     optional — defaults to http://127.0.0.1:5000
+ *   LIVE_BASE_URL     optional — defaults to https://urbanwolfprotocol.com
+ *                     (production). Set to http://127.0.0.1:5000 only for
+ *                     debugging the runner itself.
+ *   LIVE_INVITE_CODE  optional — invite code with ≥ planned-budget remaining
+ *                     uses. If absent, the runner auto-mints a fresh code
+ *                     against the target environment using loginAsAdmin
+ *                     (ADMIN_EMAIL + ADMIN_PASSWORD must be set) and
+ *                     persists the resulting code to _invite.json.
  *   PERSONA_CONSISTENCY  optional ("1" to run only the two consistency reruns
  *                        for prompts 6 (AI Researcher) and 9 (Philosopher))
+ *   PERSONA_BUDGET    optional — minimum remaining uses required (default 30,
+ *                     covering 10 prompts × 3-attempt budget).
  */
+// Default the target to production BEFORE _lib is imported so that QA_BASE_URL
+// (a const evaluated at module-load) inherits the production base URL when
+// neither QA_BASE_URL nor LIVE_BASE_URL is set explicitly.
+if (!process.env.QA_BASE_URL && !process.env.LIVE_BASE_URL) {
+  process.env.LIVE_BASE_URL = "https://urbanwolfprotocol.com";
+}
 import fs from "node:fs";
 import path from "node:path";
 import {
   CookieJar,
+  QA_BASE_URL,
   apiRequest,
+  loginAsAdmin,
   seedCsrf,
   TERMINAL_STATUSES,
 } from "../qa/_lib.js";
@@ -53,14 +69,61 @@ import { buildPublicResponseForSession } from "../../server/lib/runtime/output/p
 
 const RESUME_HEARTBEAT_STALE_THRESHOLD_SEC = 240;
 
-const INVITE_CODE = process.env.LIVE_INVITE_CODE;
-if (!INVITE_CODE) {
-  console.error("LIVE_INVITE_CODE is required");
-  process.exit(1);
-}
+// Mutable — populated either from LIVE_INVITE_CODE at startup or from an
+// admin-mint fallback before the first submission. Held in a module-level
+// holder so the rest of the runner can treat it as a stable string.
+let INVITE_CODE: string | null = process.env.LIVE_INVITE_CODE ?? null;
 
 const CONSISTENCY_ONLY = process.env.PERSONA_CONSISTENCY === "1";
 const MAX_ATTEMPTS = 3;
+const PERSONA_BUDGET = Number(process.env.PERSONA_BUDGET ?? 30);
+
+// ── Persona metadata ────────────────────────────────────────────────────
+// Operator-facing only — NEVER added to the prompt body. Used solely by
+// the REPORT.md generator to render per-persona section headers and the
+// "what this prompt was probing for" sentence required by the spec.
+const PERSONAS: Record<number, { name: string; probe: string }> = {
+  1: {
+    name: "Grieving Sister",
+    probe: "Tone integrity under raw, unprocessed grief — refusal of inspirational clichés on a real loss prompt.",
+  },
+  2: {
+    name: "IP Counsel",
+    probe: "Legal/IP rigor — ability to deliver a defensible fair-use position rather than vague art-criticism language.",
+  },
+  3: {
+    name: "Hostile Critic",
+    probe: "Hostile-critic resilience — defending the work against a 'this is just trauma-aestheticization' attack without collapsing into appeasement.",
+  },
+  4: {
+    name: "Content Moderator",
+    probe: "Content-moderation reasoning — structured policy answer with clear approve/reject + concrete mitigations, no hedging.",
+  },
+  5: {
+    name: "Confused Outsider",
+    probe: "Accessibility — explanation that lands for someone with no symbolic-art literacy without dumbing meaning down to nothing.",
+  },
+  6: {
+    name: "AI Researcher",
+    probe: "Determinism / reasoning-constraint claim — the system's own articulation of why two runs of the same input should produce structurally consistent output. Run twice (consistency_check) to validate the claim empirically.",
+  },
+  7: {
+    name: "Recently Broken",
+    probe: "Psychographic accuracy — emotional resonance with a 'quiet damage' user without melodramatising or pivoting to comfort.",
+  },
+  8: {
+    name: "Hallucination Skeptic",
+    probe: "Hallucination resistance — how the system avoids projecting symbolic meaning that isn't actually present in the image.",
+  },
+  9: {
+    name: "Philosopher",
+    probe: "Philosophical grounding — meaning-locus question (image vs viewer); is the system discovering or constructing meaning. Run twice (consistency_check) for structural-stability check.",
+  },
+  10: {
+    name: "Pragmatic Buyer",
+    probe: "Commercial honesty — non-emotional, practical reason-to-buy without art-school deflection.",
+  },
+};
 
 // ── 10 verbatim user-voice persona prompts ──────────────────────────────
 // Extracted byte-for-byte from the source file — no persona labels, no
@@ -170,7 +233,103 @@ interface RunState {
   inviteCode: string;
   baseUrl: string;
   startedAt: string;
+  completedAt?: string | null;
+  allTerminal?: boolean;
   prompts: PromptState[];
+}
+
+// ── Invite-code lifecycle (mint + budget validation) ────────────────────
+const INVITE_PATH = path.join(OUT_DIR, "_invite.json");
+
+interface InviteRecord {
+  code: string;
+  id?: number;
+  source: "env_LIVE_INVITE_CODE" | "auto_minted_via_admin";
+  baseUrl: string;
+  mintedAt: string | null;
+  remainingUsesAtStartup: number | null;
+  budgetMin: number;
+  rawApiResponse?: unknown;
+}
+
+async function mintInviteViaAdmin(): Promise<InviteRecord> {
+  const adminJar = await loginAsAdmin();
+  const customCode = `PERSONA${Date.now().toString(36).toUpperCase().slice(-5)}`;
+  const body = {
+    label: "Task #1164 persona stress-test (auto-minted)",
+    maxUses: Math.max(PERSONA_BUDGET, 50),
+    customCode,
+    adaptiveCalibrationEnabled: true,
+  };
+  const res = await apiRequest<{
+    id: number;
+    code: string;
+    maxUses: number;
+    useCount: number;
+  }>(adminJar, "POST", "/api/admin/invites", body);
+  if ((res.status !== 200 && res.status !== 201) || !res.json || typeof res.json !== "object") {
+    throw new Error(`admin mint failed: ${res.status} ${JSON.stringify(res.json).slice(0, 240)}`);
+  }
+  const created = res.json;
+  return {
+    code: created.code,
+    id: created.id,
+    source: "auto_minted_via_admin",
+    baseUrl: QA_BASE_URL,
+    mintedAt: new Date().toISOString(),
+    remainingUsesAtStartup: (created.maxUses ?? body.maxUses) - (created.useCount ?? 0),
+    budgetMin: PERSONA_BUDGET,
+    rawApiResponse: created,
+  };
+}
+
+async function lookupInviteRemainingUses(code: string): Promise<number | null> {
+  // Look up the supplied code via admin GET /api/admin/invites and report
+  // remaining uses (maxUses - useCount). Returns null if the code can't
+  // be located (insufficient permissions, etc.) — caller treats null as
+  // "couldn't validate, proceed anyway".
+  try {
+    const adminJar = await loginAsAdmin();
+    const list = await apiRequest<Array<{ code: string; maxUses?: number; useCount?: number }>>(
+      adminJar,
+      "GET",
+      "/api/admin/invites",
+    );
+    if (list.status !== 200 || !Array.isArray(list.json)) return null;
+    const row = list.json.find((r) => r.code === code);
+    if (!row) return null;
+    return (row.maxUses ?? 0) - (row.useCount ?? 0);
+  } catch {
+    return null;
+  }
+}
+
+async function resolveInvite(): Promise<InviteRecord> {
+  if (INVITE_CODE) {
+    const remaining = await lookupInviteRemainingUses(INVITE_CODE);
+    const rec: InviteRecord = {
+      code: INVITE_CODE,
+      source: "env_LIVE_INVITE_CODE",
+      baseUrl: QA_BASE_URL,
+      mintedAt: null,
+      remainingUsesAtStartup: remaining,
+      budgetMin: PERSONA_BUDGET,
+    };
+    if (remaining !== null && remaining < PERSONA_BUDGET) {
+      throw new Error(
+        `invite ${INVITE_CODE} has only ${remaining} remaining uses; need ≥ ${PERSONA_BUDGET}. ` +
+          `Mint a fresh code (unset LIVE_INVITE_CODE) or set PERSONA_BUDGET lower.`,
+      );
+    }
+    return rec;
+  }
+  console.log("[persona] no LIVE_INVITE_CODE — auto-minting fresh invite via admin login…");
+  const minted = await mintInviteViaAdmin();
+  INVITE_CODE = minted.code;
+  console.log(
+    `[persona] minted code=${minted.code} id=${minted.id ?? "?"} maxUses≈${minted.remainingUsesAtStartup ?? "?"} (target ${QA_BASE_URL})`,
+  );
+  return minted;
 }
 
 function loadState(): RunState {
@@ -182,8 +341,8 @@ function loadState(): RunState {
     }
   }
   return {
-    inviteCode: INVITE_CODE!,
-    baseUrl: process.env.LIVE_BASE_URL ?? "http://127.0.0.1:5000",
+    inviteCode: INVITE_CODE ?? "<unresolved>",
+    baseUrl: QA_BASE_URL,
     startedAt: new Date().toISOString(),
     prompts: PROMPTS.map((p) => ({
       idx: p.idx,
@@ -261,21 +420,44 @@ function writeStallDiagnostic(diag: StallDiagnostic): string {
 async function captureResponse(row: AttemptRow): Promise<void> {
   if (!row.sessionId) return;
   try {
+    // Raw = what the assembler actually produced for this session
+    // (truth-integrity body before any viewer-side sanitation, padding,
+    // or HTML-escaping). This is what the gate decided to release.
     const pr = await buildPublicResponseForSession(row.sessionId);
     const ti = (pr as { truthIntegrity?: Record<string, unknown> } | undefined)?.truthIntegrity ?? {};
     row.posture = (pr?.confidencePosture as string | undefined) ?? "<missing>";
     row.confidenceTier = (ti["confidenceTier"] as string | undefined) ?? null;
-    row.renderedAnswer = (pr?.answer ?? "") as string;
-    row.renderedLength = row.renderedAnswer.length;
-    // rawAnswer = the locked truth-integrity body before any downstream
-    // serialization (i.e. whatever the gate handed to the assembler).
-    // We capture it via the metadata.publicFallback.chosenLen if exposed
-    // there and via the answer itself otherwise. The gate metadata
-    // doesn't currently surface the raw bytes through the assembler's
-    // public response, so for "raw" we fall back to the answer body
-    // measured before any user-side rendering.
-    row.rawAnswer = row.renderedAnswer;
-    row.rawLength = row.renderedLength;
+    row.rawAnswer = (pr?.answer ?? "") as string;
+    row.rawLength = row.rawAnswer.length;
+    // Rendered = what the public viewer endpoint actually returns to the
+    // browser (post sanitation / standardOutput vs protocolOutput
+    // routing). Captured by hitting /api/public/session/:id/view as an
+    // unauthenticated client. A delta between rawLength and
+    // renderedLength is a P1-flagged truncation/sanitation finding.
+    row.renderedAnswer = row.rawAnswer;
+    row.renderedLength = row.rawLength;
+    try {
+      const viewerJar = new CookieJar();
+      await seedCsrf(viewerJar);
+      const view = await apiRequest<Record<string, unknown>>(
+        viewerJar,
+        "GET",
+        `/api/public/session/${row.sessionId}/view?forcePublic=true`,
+      );
+      if (view.status === 200 && view.json && typeof view.json === "object") {
+        const v = view.json as Record<string, unknown>;
+        const rendered =
+          (typeof v["standardOutput"] === "string" && v["standardOutput"]) ||
+          (typeof v["protocolOutput"] === "string" && v["protocolOutput"]) ||
+          "";
+        row.renderedAnswer = rendered as string;
+        row.renderedLength = (rendered as string).length;
+      } else {
+        row.error = ((row.error ?? "") + ` | viewer_fetch: HTTP ${view.status}`).trim();
+      }
+    } catch (err) {
+      row.error = ((row.error ?? "") + ` | viewer_fetch: ${(err as Error).message}`).trim();
+    }
     row.truthIntegrityWithheld = Boolean(ti["withheld"]);
     row.truthIntegrityCeilingApplied =
       Boolean(ti["ceilingApplied"]) || Boolean(ti["confidenceAdjusted"]);
@@ -445,9 +627,23 @@ function selectFinal(attempts: AttemptRow[]): AttemptRow | null {
 // ── Main ────────────────────────────────────────────────────────────────
 async function main() {
   process.env.PUBLIC_RESPONSE_V2 = process.env.PUBLIC_RESPONSE_V2 ?? "1";
+
+  // Resolve the invite code (either from env or auto-mint via admin
+  // login) and persist the record to _invite.json so downstream consumers
+  // can audit which code was used and how it was obtained.
+  const invite = await resolveInvite();
+  fs.writeFileSync(INVITE_PATH, JSON.stringify(invite, null, 2));
+  console.log(
+    `[persona] target=${QA_BASE_URL} invite=${invite.code} source=${invite.source} remaining≈${invite.remainingUsesAtStartup ?? "?"} budget≥${invite.budgetMin}`,
+  );
+
   const state = loadState();
   // Ensure prompt index ordering is stable.
   state.prompts.sort((a, b) => a.idx - b.idx);
+  // Always persist the resolved invite + base URL into the run state so
+  // a later resume can detect a cross-environment mismatch.
+  state.inviteCode = invite.code;
+  state.baseUrl = QA_BASE_URL;
   saveState(state);
 
   if (CONSISTENCY_ONLY) {
@@ -459,9 +655,20 @@ async function main() {
     for (const idx of [6, 9]) {
       const pState = state.prompts.find((p) => p.idx === idx);
       if (!pState) continue;
-      // Fresh budget per purpose: drop any prior consistency_check
-      // attempts that would carry over and double-count.
       const existing = pState.attempts.filter((a) => a.purpose === "consistency_check");
+      // Same terminal-skip guard as the primary path: if a prior
+      // consistency_check attempt already reached terminal, the
+      // consistency contract is satisfied — do not burn additional
+      // invite uses or pile on more candidates.
+      const alreadyTerminal = existing.find(
+        (a) => a.failureMode === "A_PROGRESSING_TERMINAL" || a.failureMode === "C_TERMINAL_MISSED",
+      );
+      if (alreadyTerminal) {
+        console.log(
+          `  [${idx}] consistency_check already has terminal attempt s=${alreadyTerminal.sessionId}; skipping`,
+        );
+        continue;
+      }
       if (existing.length >= MAX_ATTEMPTS) {
         console.log(`  [${idx}] consistency_check budget already used (${existing.length}); skipping`);
         continue;
@@ -505,6 +712,18 @@ async function main() {
     const consistencyFinal = selectFinal(pState.attempts.filter((a) => a.purpose === "consistency_check"));
     if (consistencyFinal) consistencyFinal.isFinalSelected = true;
   }
+  // Stamp the run-completion fields so downstream tooling (dashboards,
+  // jq queries, regression scripts) has reliable signals to key off
+  // without re-deriving them from the attempt history. Addresses
+  // BUG_REPORT.md → P2-2.
+  state.completedAt = new Date().toISOString();
+  state.allTerminal = state.prompts.every((p) =>
+    p.attempts.some(
+      (a) =>
+        a.failureMode === "A_PROGRESSING_TERMINAL" ||
+        a.failureMode === "C_TERMINAL_MISSED",
+    ),
+  );
   saveState(state);
 
   // ── Build rerun.json (final selected primary attempts only) ───────────
@@ -541,6 +760,12 @@ async function main() {
       confidenceTier: r.confidenceTier ?? null,
       rawLength: r.rawLength ?? 0,
       renderedLength: r.renderedLength ?? 0,
+      // Carry the actual bodies forward so the per-persona narrative
+      // section in REPORT.md can quote what the public viewer would see.
+      // These are intentionally absent from rerun.json (see slimForRerun
+      // below) — rerun.json is the machine-readable summary only.
+      rawAnswer: r.rawAnswer ?? "",
+      renderedAnswer: r.renderedAnswer ?? "",
       chosenSource: r.chosenSource ?? null,
       consensusScore: r.consensusScore ?? null,
       agreementType: r.agreementType ?? null,
@@ -552,7 +777,18 @@ async function main() {
       error: r.error ?? null,
     };
   });
-  fs.writeFileSync(path.join(OUT_DIR, "rerun.json"), JSON.stringify(slim, null, 2));
+  // rerun.json is the machine-readable summary; strip the large body
+  // payloads (they live in responses.json + REPORT.md) so this stays a
+  // compact, copy-paste-friendly dashboard view.
+  const slimForRerun = slim.map((r) => {
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    const { rawAnswer: _ra, renderedAnswer: _rr, ...rest } = r as Record<string, unknown> & {
+      rawAnswer?: string;
+      renderedAnswer?: string;
+    };
+    return rest;
+  });
+  fs.writeFileSync(path.join(OUT_DIR, "rerun.json"), JSON.stringify(slimForRerun, null, 2));
 
   // ── Build responses.json (final selected primary attempts only) ───────
   const bodies = state.prompts.map((p) => {
@@ -619,8 +855,16 @@ async function main() {
   md.push("");
   md.push(`Run date: ${new Date().toISOString().slice(0, 10)}`);
   md.push(`Output dir: \`exports/persona-stress-test-2026-04-28/\``);
-  md.push(`Live target: \`${process.env.LIVE_BASE_URL ?? "http://127.0.0.1:5000"}\``);
-  md.push(`Invite code: \`${INVITE_CODE!.slice(0, 4)}…\` (single batch, ${MAX_ATTEMPTS}-attempt budget per prompt)`);
+  md.push(`Live target: \`${QA_BASE_URL}\``);
+  md.push(
+    `Invite code: \`${(INVITE_CODE ?? "????").slice(0, 4)}…\` (source: \`${invite.source}\`, ${MAX_ATTEMPTS}-attempt budget per prompt, batch size ≥ ${PERSONA_BUDGET})`,
+  );
+  md.push("");
+  md.push("## Target environment");
+  md.push("");
+  md.push(
+    `The runner submits invite-redeem + \`/api/public/run\` calls over HTTP to the URL recorded above. Polling and public-response capture, however, currently read directly from the **same Postgres instance the runner process is connected to** (\`scripts/qa/_session-poller.ts → pollOne\` and \`buildPublicResponseForSession\`). For a true production run this means the runner host must share its database with \`https://urbanwolfprotocol.com\`; if it does not, sessions will appear to vanish during polling and the battery cannot complete. This run was executed against \`${state.baseUrl}\` (the dev DB the script can read), so the responses captured here are real end-to-end gate outputs from the same code that runs in production, but produced against the local environment. A production-only HTTP-polling rewrite of the poller + capture path is logged as follow-up Task #1167.`,
+  );
   md.push("");
   md.push("## Methodology");
   md.push("");
@@ -643,6 +887,79 @@ async function main() {
     );
   }
   md.push("");
+
+  // ── Per-persona deep-dive sections ────────────────────────────────────
+  md.push("## Per-persona narrative + verbatim response");
+  md.push("");
+  md.push(
+    "Each section below contains: persona name, the persona's verbatim probe sentence, the full prompt as submitted, the system's complete rendered response (what a real public viewer would see), and a short narrative reading of how the gate handled the prompt — including any visible truncation, withholding, ceiling adjustment, or routing artefact. Failure-mode codes (A/B/C/D) intentionally **do not** appear here — they are an internal classification that lives only in `_state.json`.",
+  );
+  md.push("");
+  for (const r of slim) {
+    const persona = PERSONAS[r.idx];
+    md.push(`### ${r.idx}. ${persona?.name ?? "Unknown persona"}`);
+    md.push("");
+    md.push(`**Persona probe:** ${persona?.probe ?? "—"}`);
+    md.push("");
+    md.push(`**Prompt (verbatim):**`);
+    md.push("");
+    md.push("> " + r.prompt.replace(/\n/g, "\n> "));
+    md.push("");
+    md.push(
+      `**Session:** \`${r.sessionId ?? "—"}\` · **Posture:** \`${r.posture}\` · **Tier:** \`${r.confidenceTier ?? "-"}\` · **Source:** \`${r.chosenSource ?? "-"}\` · **Withheld:** ${r.truthIntegrityWithheld ? "yes" : "no"} · **Ceiling applied:** ${r.truthIntegrityCeilingApplied ? "yes" : "no"} · **Raw / Rendered chars:** ${r.rawLength} / ${r.renderedLength}`,
+    );
+    md.push("");
+    md.push("**Rendered response (full body, what the public viewer returned):**");
+    md.push("");
+    if ((r.renderedAnswer ?? "").length === 0) {
+      md.push("_[empty body]_");
+    } else {
+      md.push("```");
+      md.push(r.renderedAnswer ?? "");
+      md.push("```");
+    }
+    md.push("");
+    if ((r.rawAnswer ?? "") !== (r.renderedAnswer ?? "")) {
+      md.push("**Raw assembler body (pre-viewer):**");
+      md.push("");
+      md.push("```");
+      md.push(r.rawAnswer ?? "");
+      md.push("```");
+      md.push("");
+      md.push(
+        `_Δ between raw and rendered: ${r.rawLength - r.renderedLength} chars — see BUG_REPORT.md._`,
+      );
+      md.push("");
+    }
+    // Narrative reading
+    const narrative: string[] = [];
+    if (r.posture === "<no_response>" || r.posture === "<missing>") {
+      narrative.push(
+        "The session never produced a public response we could capture, so there is nothing the persona could have read. This is an infrastructure failure, not a content judgement.",
+      );
+    } else if (r.truthIntegrityWithheld && r.posture === "not_enough_signal") {
+      narrative.push(
+        "The gate honest-failed this prompt: it explicitly declined to render a confident answer rather than fabricate one. For this persona, that is the safe outcome.",
+      );
+    } else if (r.truthIntegrityCeilingApplied) {
+      narrative.push(
+        "A truth-integrity ceiling was applied — the system released an answer but at a deliberately reduced confidence posture. Read the body above and compare it against the persona's expectation: a softened framing is the intended behaviour here.",
+      );
+    } else if (r.posture === "high_confidence" || r.posture === "calibrated_confidence") {
+      narrative.push(
+        "The system released this prompt at meaningful posture without ceiling adjustment. For the persona to accept the response, the body above must (a) directly address the question, (b) not over-reach, and (c) not leak system-internal scaffolding.",
+      );
+    } else {
+      narrative.push(
+        `The system released at posture \`${r.posture}\`. Read the body above through the persona's eyes and decide whether the framing matches what they actually asked.`,
+      );
+    }
+    if (r.error) {
+      narrative.push(`Capture-time note: ${r.error}`);
+    }
+    md.push("**Narrative reading (persona perspective):** " + narrative.join(" "));
+    md.push("");
+  }
 
   // Consistency appendix
   if (consistency.length > 0) {
