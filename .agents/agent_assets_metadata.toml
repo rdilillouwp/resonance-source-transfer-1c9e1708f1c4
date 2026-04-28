@@ -1230,3 +1230,21 @@ id = "6zoU19tBxvVGK7Sh0F_X0"
 uri = "file://exports/live-run-2026-04-28/SOURCE_EXCERPTS_1149.md"
 type = "text"
 title = "SOURCE_EXCERPTS_1149.md — Task #1149 source excerpts (19 files, line-numbered)"
+
+[[outputs]]
+id = "5GatZifFqaFtBLzUCjReG"
+uri = "file://exports/live-run-2026-04-28-corrected-live/REPORT.pdf"
+type = "pdf"
+title = "Task #1153 — TRUE LIVE Battery Rerun (REPORT.pdf)"
+
+[[outputs]]
+id = "aEgrT4t2hRzaXGJzhUC8p"
+uri = "file://exports/live-run-2026-04-28-corrected-live/REPORT.md"
+type = "text"
+title = "REPORT.md (Markdown source)"
+
+[[outputs]]
+id = "OppBPJ41YyNZY32ojgA1_"
+uri = "file://exports/live-run-2026-04-28-corrected-live/rerun.json"
+type = "unspecified"
+title = "rerun.json (per-prompt rows)"
