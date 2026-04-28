@@ -138,7 +138,7 @@ export function applyContentFilters(
     //   stage 2 repair_corruption       → repairCorruption
     //   stage 3 repair_naked_estimates  → repairNakedEstimates
     //   stage 4 banned_language_check   → containsBannedLanguage (below)
-    //   stages 5/6 (source_selection / serialize) live above this fn.
+    //   stages 5/6 (truth_integrity_gate / serialize) live above this fn.
     // Locked declaration: SIX_STAGE_FILTER_PIPELINE.
     const srcLen = s.length;
     const stage1 = sanitizePublicOutput(s);
@@ -464,18 +464,50 @@ const POSTURE_ORDINAL: Record<import("@shared/canonical-types").ConfidencePostur
   strongly_supported: 2,
 };
 
+/** Task #1153 — confidence ordering used for the truth-integrity
+ *  confidence ceiling. Larger ordinal = stronger confidence. The
+ *  ceiling can never RAISE — only DOWNGRADE — to mirror the posture
+ *  ceiling's downgrade-only contract. */
+const CONFIDENCE_ORDINAL: Record<import("@shared/truth-integrity").ConfidenceTier, number> = {
+  none: 0,
+  low: 1,
+  medium: 2,
+  high: 3,
+};
+
 function applyTruthIntegrityCeiling(
   response: PublicResponse,
   truthIntegrity: NonNullable<AssembleOptions["truthIntegrity"]>,
 ): PublicResponse {
+  // ── Posture ceiling (downgrade-only) ──────────────────────────────────
   const ceilingOrd = POSTURE_ORDINAL[truthIntegrity.postureCeiling];
   const currentOrd = POSTURE_ORDINAL[response.confidencePosture];
   if (currentOrd > ceilingOrd) {
     response.confidencePosture = truthIntegrity.postureCeiling;
   }
-  // Always attach the metadata so downstream telemetry can audit the
-  // gate decision regardless of whether the ceiling triggered.
-  response.truthIntegrity = truthIntegrity.metadata;
+
+  // ── Task #1153: confidence ceiling (downgrade-only) ────────────────────
+  // Track the surviving confidence tier on the public response so
+  // downstream consumers can downgrade further but never raise above
+  // the gate's ceiling. The starting tier is the one named by the
+  // gate; if a previously assembled response carried a stronger tier
+  // (e.g. via legacy adapters in tests) we clamp it down here.
+  const ceilingConfOrd = CONFIDENCE_ORDINAL[truthIntegrity.confidenceTier];
+  const existingTier = response.truthIntegrity?.confidenceTier;
+  const existingOrd =
+    existingTier !== undefined ? CONFIDENCE_ORDINAL[existingTier] : ceilingConfOrd;
+  const clampedOrd = Math.min(existingOrd, ceilingConfOrd);
+  const clampedTier = (Object.keys(CONFIDENCE_ORDINAL) as Array<
+    import("@shared/truth-integrity").ConfidenceTier
+  >).find((k) => CONFIDENCE_ORDINAL[k] === clampedOrd) ?? truthIntegrity.confidenceTier;
+
+  // Strip the internal-only `publicFallback` diagnostic block before
+  // attaching the metadata to the public response — the diagnostics
+  // are consumed inside the request handler for the [PUBLIC-FALLBACK]
+  // log line and have no place on the externally visible payload.
+  const { publicFallback: _publicFallback, ...publicMetadata } = truthIntegrity.metadata;
+  void _publicFallback;
+  response.truthIntegrity = { ...publicMetadata, confidenceTier: clampedTier };
   return response;
 }
 

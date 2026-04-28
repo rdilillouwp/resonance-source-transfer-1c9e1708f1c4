@@ -70,9 +70,14 @@ describe("canonical publication state override (Task #1140)", () => {
     // The canonical terminal state is the source of truth for the
     // public posture. A stale answerability band ("strong") cannot
     // drag a withheld session up to a substantive posture.
+    // Task #1153: honest-failure now honors the synthesizedAnswer
+    // slot — the gate's WITHHOLD body flows through normal
+    // serialization rather than via a post-assembly overlay. Pass
+    // `null` here so the answer slot stays undefined, since this
+    // test is about posture coercion, not body propagation.
     const r = assemblePublicResponseUnflagged(
       baseAssessment({ answerability: "strong" }),
-      "Some answer text",
+      null,
       { canonicalPublicationState: "withheld" },
     );
     expect(r.confidencePosture).toBe("not_enough_signal");
@@ -85,11 +90,12 @@ describe("canonical publication state override (Task #1140)", () => {
   // The withheld arm above covers the legacy failed bucket — verified
   // here by feeding the coerced output back through the override.
   test("legacy FAILED -> withheld coercion still forces not_enough_signal", () => {
+    // See sibling test above re: synthesizedAnswer null choice.
     const coerced = coerceTerminalState("FAILED");
     expect(coerced).toBe("withheld");
     const r = assemblePublicResponseUnflagged(
       baseAssessment({ answerability: "strong" }),
-      "Some answer text",
+      null,
       { canonicalPublicationState: coerced },
     );
     expect(r.confidencePosture).toBe("not_enough_signal");

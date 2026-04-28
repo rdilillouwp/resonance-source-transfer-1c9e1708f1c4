@@ -79,23 +79,28 @@ function runGate(input: Partial<TruthIntegrityInput>): ReturnType<typeof truthIn
 }
 
 function expectLockedMetadataShape(m: TruthIntegrityMetadata) {
-  // Block G — locked field set. If a key here ever changes, the
-  // downstream dashboards and the patent's claim 24 must be updated
-  // in the same commit.
-  expect(Object.keys(m).sort()).toEqual(
-    [
-      "agreementType",
-      "candidateCount",
-      "chosenSource",
-      "coherenceScore",
-      "confidenceAdjusted",
-      "consensusScore",
-      "contradictionCount",
-      "fallbackUsed",
-      "repairDriftRejected",
-      "withheld",
-    ].sort(),
-  );
+  // Block G — locked field set. The 10 names below are FROZEN: if
+  // any one of them ever changes, the downstream dashboards and the
+  // patent's claim 24 must be updated in the same commit. The check
+  // is a presence check (subset, not equality) so Task #1153's
+  // internal-only `publicFallback` diagnostic block can ride on the
+  // metadata object without being emitted by the locked
+  // `formatTruthIntegrityLogLine`.
+  const LOCKED_KEYS = [
+    "agreementType",
+    "candidateCount",
+    "chosenSource",
+    "coherenceScore",
+    "confidenceAdjusted",
+    "consensusScore",
+    "contradictionCount",
+    "fallbackUsed",
+    "repairDriftRejected",
+    "withheld",
+  ] as const;
+  for (const k of LOCKED_KEYS) {
+    expect(Object.prototype.hasOwnProperty.call(m, k)).toBe(true);
+  }
   expect(["synth", "baseline", "recovery", "none"]).toContain(m.chosenSource);
   expect(["strong", "partial", "none"]).toContain(m.agreementType);
   expect(m.consensusScore).toBeGreaterThanOrEqual(0);
@@ -107,6 +112,17 @@ function expectLockedMetadataShape(m: TruthIntegrityMetadata) {
   expect(typeof m.fallbackUsed).toBe("boolean");
   expect(typeof m.withheld).toBe("boolean");
   expect(typeof m.repairDriftRejected).toBe("boolean");
+  // Task #1153: per-candidate publicFallback diagnostic block is
+  // populated unconditionally by the gate — including the WITHHOLD
+  // path — so call sites can emit a [PUBLIC-FALLBACK] log line
+  // without rerunning a parallel source-precedence ladder.
+  expect(m.publicFallback).toBeDefined();
+  expect(["synthesized_output", "standard_output", "advisory_recovery", "none"]).toContain(
+    m.publicFallback.source,
+  );
+  expect(typeof m.publicFallback.chosenLen).toBe("number");
+  expect(typeof m.publicFallback.synth.ok).toBe("boolean");
+  expect(typeof m.publicFallback.baseline.ok).toBe("boolean");
 }
 
 describe("truth integrity gate — 7 mandatory cases", () => {
@@ -332,7 +348,9 @@ describe("truth integrity — block-level unit coverage", () => {
       synth: SHIP_BODY_A,
       baseline: SHIP_BODY_B,
       // NOTE: no preRepair argument — exactly mirrors the
-      // production call site `truthIntegrityGateWithLegacySource`.
+      // production call site (`truthIntegrityGate` invoked from
+      // `public-response-for-session.ts`; Task #1153 removed the
+      // legacy `truthIntegrityGateWithLegacySource` wrapper).
       validatorOptions: {
         // Force the naked-estimate repair to mutate the body so the
         // post-repair body diverges from the captured pre-repair

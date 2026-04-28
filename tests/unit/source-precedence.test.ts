@@ -284,27 +284,27 @@ describe("isSubstantiveSafeBody — unrepairable naked-estimate gating (code-rev
   });
 });
 
-// Hard-acceptance: explicit 7-stage filter pipeline. Task #1140
-// established the original 6-stage contract; Task #1149 (Truth
-// Integrity Arbitration Layer) split the legacy single-step
-// `source_selection` into two locked stages so the truth-integrity
-// gate cannot be bypassed:
+// Hard-acceptance: explicit 6-stage filter pipeline. Task #1140
+// established the original 6-stage contract; Task #1149 split it
+// into 7 stages by extracting `source_candidate_collection` from the
+// gate. Task #1153 (Truth Integrity Arbitration Layer — Corrected v2)
+// re-collapses that step back into the gate so candidate collection
+// is the gate's first internal step, not a separately-named pipeline
+// stage. The locked sequence is:
 //   1. strip_markers                  — sanitizePublicOutput
 //   2. repair_corruption              — repairCorruption
 //   3. repair_naked_estimates         — repairNakedEstimates
 //   4. banned_language_check          — containsBannedLanguage
-//   5. source_candidate_collection    — collectCandidateSources
-//   6. truth_integrity_gate           — truthIntegrityGate
-//   7. serialize                      — assembler `finalizeResponse`
+//   5. truth_integrity_gate           — truthIntegrityGate (collects + arbitrates)
+//   6. serialize                      — assembler `finalizeResponse`
 // Any other order regresses the failure modes the live battery hit.
-describe("public-response 7-stage filter pipeline (Task #1140 + Task #1149 hard-acceptance)", () => {
+describe("public-response 6-stage filter pipeline (Task #1140 + Task #1149 + Task #1153 hard-acceptance)", () => {
   test("OUTPUT_FILTER_PIPELINE constant is the exact contracted sequence", () => {
     expect(OUTPUT_FILTER_PIPELINE).toEqual([
       "strip_markers",
       "repair_corruption",
       "repair_naked_estimates",
       "banned_language_check",
-      "source_candidate_collection",
       "truth_integrity_gate",
       "serialize",
     ]);

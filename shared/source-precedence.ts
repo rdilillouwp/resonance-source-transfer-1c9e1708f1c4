@@ -45,7 +45,7 @@ const CANNED_NO_USABLE_ANSWER_NEED_FRAGMENT = "successful re-run, or additional 
 /** Architect-fix (Task #1140 2026-04-28): a deterministic
  *  "corruption repair" stage that runs AFTER marker stripping but
  *  BEFORE naked-estimate repair. Stage 2 of the canonical 6-stage
- *  filter pipeline (see SIX_STAGE_FILTER_PIPELINE for the full
+ *  filter pipeline (see OUTPUT_FILTER_PIPELINE for the full
  *  contract). Pure. Idempotent.
  *
  *  Repairs (in order):
@@ -82,28 +82,29 @@ export function repairCorruption(s: string): string {
   return out.trim();
 }
 
-/** Locked, exported declaration of the canonical 7-stage filter
+/** Locked, exported declaration of the canonical 6-stage filter
  *  pipeline. Tests assert ordering against this constant; runtime
- *  callers MUST run the stages in this exact order. Architect-fix
- *  (Task #1140 2026-04-28). Stage 5 (source_candidate_collection)
- *  and stage 6 (truth_integrity_gate) replaced the legacy
- *  single-step `source_selection` for Task #1149 (Truth Integrity
- *  Arbitration Layer). */
+ *  callers MUST run the stages in this exact order. Task #1153
+ *  (Truth Integrity Arbitration Layer — Corrected v2): the legacy
+ *  `source_candidate_collection` step is collapsed back into
+ *  `truth_integrity_gate` so the gate is the single arbitration
+ *  stage. Candidate collection still happens — it is now an
+ *  internal first step of the gate, not a separately-named
+ *  pipeline stage. */
 export const OUTPUT_FILTER_PIPELINE = [
   "strip_markers",                  // sanitizePublicOutput
   "repair_corruption",              // repairCorruption (this file)
   "repair_naked_estimates",         // repairNakedEstimates (banned-language-filter)
   "banned_language_check",          // containsBannedLanguage
-  "source_candidate_collection",    // collectCandidateSources (truth-integrity)
-  "truth_integrity_gate",           // truthIntegrityGate (truth-integrity)
+  "truth_integrity_gate",           // truthIntegrityGate (collects candidates internally + arbitrates)
   "serialize",                      // assembler `finalizeResponse` rendering
 ] as const;
 export type FilterPipelineStage = (typeof OUTPUT_FILTER_PIPELINE)[number];
 
-/** @deprecated Use {@link OUTPUT_FILTER_PIPELINE}. Retained only as a
- *  back-compat re-export for any external consumer that still imports
- *  the legacy 6-stage name. The contract has changed; do not depend
- *  on the legacy ordering. */
+/** @deprecated Use {@link OUTPUT_FILTER_PIPELINE}. Retained as a
+ *  back-compat re-export for any external consumer that still
+ *  imports the historical name. Both names now resolve to the same
+ *  6-element array. */
 export const SIX_STAGE_FILTER_PIPELINE = OUTPUT_FILTER_PIPELINE;
 
 /** Architect-fix (Task #1140 2026-04-28): when a banned-language /

@@ -1,13 +1,15 @@
 // ═══════════════════════════════════════════════════════════════════════════
-// Truth Integrity Arbitration Layer (Task #1149)
+// Truth Integrity Arbitration Layer (Task #1149 / Task #1153)
 //
-// Pure, deterministic, side-effect-free module that implements stages 5-6
-// of the locked OUTPUT_FILTER_PIPELINE (source_candidate_collection +
-// truth_integrity_gate).
+// Pure, deterministic, side-effect-free module that implements stage 5
+// of the locked OUTPUT_FILTER_PIPELINE (truth_integrity_gate). Candidate
+// collection is the gate's first internal step — not a separately-named
+// pipeline stage.
 //
 // The gate is non-bypassable. Every public response must:
-//   1. Have its candidate bodies (synth, baseline, advisoryRecovery)
-//      collected via stages 1-4 of OUTPUT_FILTER_PIPELINE.
+//   1. Pass through the gate. The gate internally collects its candidate
+//      bodies (synth, baseline, advisoryRecovery) through stages 1-4 of
+//      OUTPUT_FILTER_PIPELINE before arbitrating.
 //   2. Be arbitrated by deterministic claim-overlap analysis here.
 //   3. Have its posture and confidence forced to track the surviving
 //      claim cluster. Downstream code may further DOWNGRADE these but
@@ -24,7 +26,6 @@
 // ═══════════════════════════════════════════════════════════════════════════
 
 import {
-  pickPublicAnswerSource,
   isSubstantiveSafeBody,
   repairCorruption,
   CANNED_NO_USABLE_ANSWER_LEAD,
@@ -63,6 +64,16 @@ export interface Candidate {
   passedPreFilters: boolean;
   /** Diagnostic — preserved for the [TRUTH-INTEGRITY] log line. */
   preFilterReason: string | null;
+  /** Diagnostic — the literal token the pre-filter rejection rule
+   *  fired on (e.g. a banned phrase or naked estimate). Carried so
+   *  the [PUBLIC-FALLBACK] log line can localize the rejection
+   *  without requiring a re-run. May be null when the rejection had
+   *  no localized trigger (length / corruption / absence). */
+  preFilterTrigger: string | null;
+  /** Length of the raw input handed to this slot, before any
+   *  filtering. Captured so the [PUBLIC-FALLBACK] diagnostic line
+   *  can report per-source input lengths. */
+  rawInputLength: number;
   /** Pre-repair snapshot of the body, captured at the boundary
    *  between corruption-repair and naked-estimate-repair. This is
    *  the "pre-repair body" for Block E drift detection. Populated
@@ -97,10 +108,52 @@ export interface ClaimValidation {
   contradictionDetected: boolean;
 }
 
-/** Locked metadata schema — Block G. Field names, types, and value
- *  domains are FROZEN. Adding a field requires a follow-up task that
- *  also updates downstream dashboards. The `[TRUTH-INTEGRITY]` log
- *  line emits exactly these field names. */
+/** Per-candidate diagnostic carried by {@link TruthIntegrityMetadata}'s
+ *  {@link PublicFallbackDiagnostics} field. Captures everything the
+ *  legacy `[PUBLIC-FALLBACK]` log line needs from a single source slot
+ *  without forcing the call site to re-run the substantive-safe-body
+ *  validator. Internal-only: explicitly EXCLUDED from
+ *  {@link formatTruthIntegrityLogLine}. */
+export interface PublicFallbackCandidateDiagnostic {
+  /** True ⇔ this slot's body passed pre-filters. */
+  ok: boolean;
+  /** Rejection rule that fired (e.g. `"too_short"`, `"banned_language"`).
+   *  `null` when `ok` is true or when the slot was absent. */
+  reason: string | null;
+  /** Literal token the rejection rule fired on. `null` when there is
+   *  no localized trigger or when `ok` is true. */
+  trigger: string | null;
+  /** Length of the raw input handed to this slot (pre-filter). */
+  len: number;
+}
+
+/** Per-source `[PUBLIC-FALLBACK]` diagnostics produced by the gate.
+ *  Carried on {@link TruthIntegrityMetadata} so the call site has no
+ *  reason to maintain a second source-precedence ladder.
+ *  Internal-only: EXCLUDED from {@link formatTruthIntegrityLogLine}. */
+export interface PublicFallbackDiagnostics {
+  /** Legacy ladder source label kept for log-grep continuity:
+   *  `synthesized_output | standard_output | advisory_recovery | none`. */
+  source:
+    | "synthesized_output"
+    | "standard_output"
+    | "advisory_recovery"
+    | "none";
+  /** Length of the body the gate published (or zero on WITHHOLD). */
+  chosenLen: number;
+  synth: PublicFallbackCandidateDiagnostic;
+  baseline: PublicFallbackCandidateDiagnostic;
+  /** `null` when the caller did not supply an advisory-recovery body. */
+  advisoryRecovery: PublicFallbackCandidateDiagnostic | null;
+}
+
+/** Locked metadata schema — Block G. The 10 LOCKED field names below
+ *  are FROZEN: their names, types, and value domains stay byte-stable
+ *  for the `[TRUTH-INTEGRITY]` log line emitted by
+ *  {@link formatTruthIntegrityLogLine}. New diagnostic fields (e.g.
+ *  {@link PublicFallbackDiagnostics}) attach here for in-process
+ *  consumers but are EXCLUDED from the formatter, so the locked log
+ *  schema remains byte-identical. */
 export interface TruthIntegrityMetadata {
   chosenSource: CandidateType;
   /** 0–3 inclusive. */
@@ -123,6 +176,12 @@ export interface TruthIntegrityMetadata {
   /** True ⇔ Block E declared drift on at least one candidate during
    *  the gate's evaluation pass. */
   repairDriftRejected: boolean;
+  /** Task #1153 — per-candidate `[PUBLIC-FALLBACK]` diagnostic block.
+   *  Internal-only: NOT emitted by {@link formatTruthIntegrityLogLine}.
+   *  Consumed by the public-response builder so the legacy
+   *  `[PUBLIC-FALLBACK]` log line stays informative without a second
+   *  source-precedence wrapper around the gate. */
+  publicFallback: PublicFallbackDiagnostics;
 }
 
 /** Final gate output. */
@@ -151,11 +210,6 @@ export interface TruthIntegrityInput {
   };
   /** Validator options forwarded to {@link isSubstantiveSafeBody}. */
   validatorOptions?: SubstantiveSafeBodyOptions;
-  /** Forwarded to the legacy `pickPublicAnswerSource` ladder when the
-   *  caller uses {@link truthIntegrityGateWithLegacySource}. The gate
-   *  itself does not consume this field — refusal envelopes are
-   *  emitted by the assembler's `honest_failure` arm, not the gate. */
-  refusalEnvelope?: string | null;
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -807,6 +861,8 @@ export function collectCandidateSources(input: TruthIntegrityInput): Candidate[]
         body: "",
         passedPreFilters: false,
         preFilterReason: "absent",
+        preFilterTrigger: null,
+        rawInputLength: 0,
         preRepairBody: null,
       });
       continue;
@@ -816,14 +872,21 @@ export function collectCandidateSources(input: TruthIntegrityInput): Candidate[]
     // `isSubstantiveSafeBody` exactly. The naked-estimate repair —
     // the only meaning-mutating step in the per-source pipeline —
     // is intentionally excluded so Block E can compare against it.
-    const stage1 = sanitizePublicOutput(typeof slot.raw === "string" ? slot.raw : "");
+    const rawStr = typeof slot.raw === "string" ? slot.raw : "";
+    const stage1 = sanitizePublicOutput(rawStr);
     const preRepairBody = stage1.length === 0 ? null : repairCorruption(stage1);
     const result: SubstantiveSafeBodyResult = isSubstantiveSafeBody(slot.raw, opts);
     out.push({
       type: slot.type,
-      body: result.ok ? result.body : (typeof slot.raw === "string" ? slot.raw : ""),
+      body: result.ok ? result.body : rawStr,
       passedPreFilters: result.ok,
       preFilterReason: result.ok ? null : (result.reason ?? "rejected"),
+      preFilterTrigger: result.ok
+        ? null
+        : (typeof (result as { trigger?: unknown }).trigger === "string"
+            ? ((result as { trigger?: string }).trigger ?? null)
+            : null),
+      rawInputLength: rawStr.length,
       preRepairBody: preRepairBody && preRepairBody.length > 0 ? preRepairBody : null,
     });
   }
@@ -1124,6 +1187,11 @@ export function truthIntegrityGate(input: TruthIntegrityInput): TruthIntegrityRe
     fallbackUsed: chosenCandidate.type !== "synth",
     withheld: false,
     repairDriftRejected: driftResolved.driftRejected,
+    publicFallback: buildPublicFallbackDiagnostics(
+      candidates,
+      chosenCandidate.type,
+      rewritten.body.length,
+    ),
   };
 
   return {
@@ -1143,13 +1211,54 @@ interface WithholdParams {
   repairDriftRejected: boolean;
 }
 
+/** Build the per-candidate diagnostic block from collected candidates.
+ *  `chosen` is the gate's published source ("none" on WITHHOLD); the
+ *  legacy ladder source label is derived for log-grep continuity.
+ *  `chosenLen` is the length of the published body. */
+function buildPublicFallbackDiagnostics(
+  candidates: Candidate[],
+  chosen: CandidateType,
+  chosenLen: number,
+): PublicFallbackDiagnostics {
+  const lookup = (t: CandidateType): Candidate | undefined =>
+    candidates.find((c) => c.type === t);
+  const toDiag = (c: Candidate | undefined): PublicFallbackCandidateDiagnostic => ({
+    ok: c?.passedPreFilters ?? false,
+    reason: c && !c.passedPreFilters ? c.preFilterReason : null,
+    trigger: c && !c.passedPreFilters ? c.preFilterTrigger : null,
+    len: c?.rawInputLength ?? 0,
+  });
+  const synthCand = lookup("synth");
+  const baselineCand = lookup("baseline");
+  const recoveryCand = lookup("recovery");
+  // Recovery slot is "absent" only when no raw input was supplied
+  // (rawInputLength === 0 AND preFilterReason === "absent").
+  const recoveryAbsent =
+    !recoveryCand ||
+    (recoveryCand.rawInputLength === 0 && recoveryCand.preFilterReason === "absent");
+  const advisoryRecovery = recoveryAbsent ? null : toDiag(recoveryCand);
+  const sourceLabel: PublicFallbackDiagnostics["source"] =
+    chosen === "synth"    ? "synthesized_output" :
+    chosen === "baseline" ? "standard_output"    :
+    chosen === "recovery" ? "advisory_recovery"  :
+                            "none";
+  return {
+    source: sourceLabel,
+    chosenLen,
+    synth: toDiag(synthCand),
+    baseline: toDiag(baselineCand),
+    advisoryRecovery,
+  };
+}
+
 /** Construct a Block F WITHHOLD result with the canonical envelope. */
 function withholdResult(params: WithholdParams): TruthIntegrityResult {
   const viableCount = params.candidates.filter(
     (c) => c.passedPreFilters && c.body.trim().length > 0,
   ).length;
+  const body = buildTruthIntegrityWithholdBody();
   return {
-    body: buildTruthIntegrityWithholdBody(),
+    body,
     posture: "not_enough_signal",
     confidence: "none",
     metadata: {
@@ -1163,6 +1272,7 @@ function withholdResult(params: WithholdParams): TruthIntegrityResult {
       fallbackUsed: false,
       withheld: true,
       repairDriftRejected: params.repairDriftRejected,
+      publicFallback: buildPublicFallbackDiagnostics(params.candidates, "none", body.length),
     },
   };
 }
@@ -1203,32 +1313,11 @@ export function formatTruthIntegrityLogLine(
   );
 }
 
-// ═══════════════════════════════════════════════════════════════════════════
-// Convenience: source-precedence parity for legacy callers
-// ═══════════════════════════════════════════════════════════════════════════
-
-/** Some legacy call sites still want to know "which source did we pick?"
- *  for the `[PUBLIC-FALLBACK]` log line continuity. They can derive
- *  that from the gate metadata, but we expose a thin helper that runs
- *  the gate AND returns the source-precedence shape so the legacy log
- *  line keeps working. Pure delegation. */
-export interface GateWithLegacySource extends TruthIntegrityResult {
-  legacySource: ReturnType<typeof pickPublicAnswerSource>;
-}
-
-export function truthIntegrityGateWithLegacySource(
-  input: TruthIntegrityInput,
-): GateWithLegacySource {
-  const gate = truthIntegrityGate(input);
-  const legacySource = pickPublicAnswerSource({
-    synth: input.synth ?? null,
-    baseline: input.baseline ?? null,
-    advisoryRecovery: input.advisoryRecovery ?? null,
-    refusalEnvelope: null,
-    validatorOptions: input.validatorOptions,
-  });
-  return { ...gate, legacySource };
-}
+// Task #1153: the `truthIntegrityGateWithLegacySource` wrapper and its
+// `GateWithLegacySource` interface have been removed. Per-candidate
+// `[PUBLIC-FALLBACK]` diagnostics now live on
+// {@link TruthIntegrityMetadata.publicFallback}; downstream callers
+// read them directly from the gate result.
 
 // Re-export the canned lead for downstream consumers.
 export { CANNED_NO_USABLE_ANSWER_LEAD };

@@ -121,7 +121,11 @@ describe("benchmark corpus — new path produces a clean PublicResponse for ever
         : c.recommendedBand === "qualified" ? "qualified" : "strong";
       expect(selectResponseMode(assessment)).toBe(expectedMode);
 
-      const response = assemblePublicResponseUnflagged(assessment, "synth ignored");
+      // Task #1153: honest-failure now honors the synthesizedAnswer
+      // slot. This benchmark suite focuses on banned/naked content
+      // checks across modes, not body propagation, so pass `null`
+      // to keep the mode-vs-answer assertions meaningful.
+      const response = assemblePublicResponseUnflagged(assessment, null);
       const report = inspectStrings(response as unknown as Record<string, unknown>);
       expect(report.bannedHits).toEqual([]);
       expect(report.unlabeledEstimates).toEqual([]);
@@ -169,7 +173,11 @@ describe("hostile suite — new path engages instead of returning the legacy boi
       expect(assessment.answerability).toBe(c.expectedBand);
       expect(selectResponseMode(assessment)).toBe(c.expectedMode);
 
-      const response = assemblePublicResponseUnflagged(assessment, "synth ignored");
+      // Task #1153: honest-failure now honors the synthesizedAnswer
+      // slot. This hostile suite asserts that legacy boilerplate
+      // never appears and that honest_failure mode produces no
+      // answer body — pass `null` so that assertion remains valid.
+      const response = assemblePublicResponseUnflagged(assessment, null);
       const flat = flatStrings(response).toLowerCase();
 
       // Legacy boilerplate must never appear in the new path.

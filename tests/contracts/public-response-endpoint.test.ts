@@ -44,7 +44,7 @@ import {
 import {
   assemblePublicResponseUnflagged,
 } from "../../server/lib/runtime/output/public-response-assembler";
-import { truthIntegrityGateWithLegacySource } from "@shared/truth-integrity";
+import { truthIntegrityGate } from "@shared/truth-integrity";
 import { CANNED_NO_USABLE_ANSWER_LEAD } from "@shared/source-precedence";
 import { buildWithheldFinalAnswer } from "@shared/terminal-outcome";
 import {
@@ -257,15 +257,17 @@ function expectedPublicResponse(
     prompt,
     adaptiveIntelligence: ai,
   });
-  // Mirror the route's truth-integrity gate (Task #1149) so the
-  // contract test compares apples-to-apples. The gate runs the same
-  // legacy ladder under the hood — the test fixtures here only
-  // exercise synth+baseline paths, with `draft` doubled into both.
-  const gateResult = truthIntegrityGateWithLegacySource({
+  // Mirror the route's truth-integrity gate (Task #1149 / Task #1153)
+  // so the contract test compares apples-to-apples. The gate is now
+  // called directly (Task #1153 deleted the legacy
+  // `truthIntegrityGateWithLegacySource` wrapper) and the WITHHOLD
+  // body emerges via normal assembler serialization — the
+  // `honest-failure-generator` honors the synthesized-answer slot,
+  // so no post-assembly overlay is required here either.
+  const gateResult = truthIntegrityGate({
     synth: draft,
     baseline: draft,
     advisoryRecovery: null,
-    refusalEnvelope: null,
     validatorOptions: {
       bannedLanguagePredicate: containsBannedLanguage,
       nakedEstimateRepair: (s: string) => repairNakedEstimates(s).text,
@@ -273,8 +275,6 @@ function expectedPublicResponse(
     },
   });
   const tiMeta = gateResult.metadata;
-  // Mirror the route's Block F enforcement: the gate body is the
-  // sole authority for the answer, including the WITHHOLD path.
   const chosenBody = gateResult.body;
   const response = assemblePublicResponseUnflagged(assessment, chosenBody, {
     truthIntegrity: {
@@ -283,9 +283,6 @@ function expectedPublicResponse(
       metadata: tiMeta,
     },
   });
-  if (tiMeta.withheld) {
-    response.answer = gateResult.body;
-  }
   return response;
 }
 

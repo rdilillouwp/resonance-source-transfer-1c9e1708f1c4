@@ -40,9 +40,8 @@ import {
   recoverFromSnapshot,
   logPipelinePreserveTriple,
 } from "@shared/best-decision-payload";
-import { pickPublicAnswerSource } from "@shared/source-precedence";
 import {
-  truthIntegrityGateWithLegacySource,
+  truthIntegrityGate,
   formatTruthIntegrityLogLine,
 } from "@shared/truth-integrity";
 import { repairNakedEstimates } from "./banned-language-filter";
@@ -232,47 +231,43 @@ export async function buildPublicResponseForSession(
   const advisoryRecovery = snapshotRecovery.recoverable && snapshotRecovery.answer
     ? snapshotRecovery.answer
     : null;
-  // Task #1149: the source ladder is now wrapped by the truth integrity
-  // arbitration layer. The gate runs claim-overlap arbitration across
-  // all viable candidates (synth / baseline / recovery), validates
-  // coherence, and returns a body together with locked posture +
-  // confidence. The legacy `pickPublicAnswerSource` ladder is still
-  // executed (inside the wrapper) so the existing `[PUBLIC-FALLBACK]`
-  // diagnostic line continues to land. Downstream may further
-  // DOWNGRADE posture — never upgrade past the gate's ceiling.
+  // Task #1153: the truth integrity gate is the SOLE arbitration
+  // stage between pre-filter validation and serialization. The gate
+  // collects its own candidates (synth / baseline / recovery)
+  // internally, runs claim-overlap arbitration, and returns a body
+  // together with locked posture + confidence. There is no longer a
+  // separate source-precedence ladder around the gate; the legacy
+  // `[PUBLIC-FALLBACK]` diagnostic line is sourced from the gate's
+  // `metadata.publicFallback` block. Downstream may further DOWNGRADE
+  // posture/confidence — never upgrade past the gate's ceiling.
   const validatorOptions = {
     bannedLanguagePredicate: containsBannedLanguage,
     nakedEstimateRepair: (s: string) => repairNakedEstimates(s).text,
     nakedEstimatePredicate: containsNakedEstimate,
   };
-  const gateResult = truthIntegrityGateWithLegacySource({
+  const gateResult = truthIntegrityGate({
     synth: synthesized,
     baseline,
     advisoryRecovery,
-    refusalEnvelope: null, // assembler's honest_failure path is the refusal
     validatorOptions,
   });
-  const sourceSelection = gateResult.legacySource;
+  const tiMeta = gateResult.metadata;
 
   // Diagnostic line — landed exactly once per request, regardless of
   // which arm wins. We deliberately do NOT log a body sample to keep
   // user-content out of operational logs (PII / data-exposure risk).
   // The chosen source + length + per-source rejection reasons give
   // enough signal to debug fallback decisions without leaking content.
-  // Architect-fix (2026-04-28): structured destructive-fallback diag
-  // line. For each candidate source we emit ok / rule (the rejection
-  // reason from pickPublicAnswerSource) / trigger (the literal token
-  // the rejection rule fired on, if any) / len (input length). The
-  // chosen source is named explicitly. No body sample is included to
-  // keep user content out of operational logs.
-  const synthDiag = sourceSelection.diagnostics.synth;
-  const baseDiag = sourceSelection.diagnostics.baseline;
-  const advDiag = sourceSelection.diagnostics.advisoryRecovery;
+  // Task #1153: per-source diagnostic block now travels on the gate's
+  // metadata; the legacy ladder source label
+  // (synthesized_output / standard_output / advisory_recovery / none)
+  // is preserved verbatim for log-grep continuity.
+  const pf = tiMeta.publicFallback;
   console.log(
-    `[PUBLIC-FALLBACK] site=for-session session=${sessionId} chose=${sourceSelection.source} chosenLen=${sourceSelection.body.length} ` +
-      `synth.ok=${synthDiag.ok} synth.rule=${synthDiag.reason ?? "none"} synth.trigger=${JSON.stringify((synthDiag.trigger ?? "").slice(0, 80))} synth.len=${(synthesized ?? "").length} ` +
-      `baseline.ok=${baseDiag.ok} baseline.rule=${baseDiag.reason ?? "none"} baseline.trigger=${JSON.stringify((baseDiag.trigger ?? "").slice(0, 80))} baseline.len=${(baseline ?? "").length} ` +
-      `advisoryRecovery.ok=${advDiag?.ok ?? "absent"} advisoryRecovery.rule=${advDiag?.reason ?? "none"} advisoryRecovery.trigger=${JSON.stringify((advDiag?.trigger ?? "").slice(0, 80))} advisoryRecovery.len=${(advisoryRecovery ?? "").length}`,
+    `[PUBLIC-FALLBACK] site=for-session session=${sessionId} chose=${pf.source} chosenLen=${pf.chosenLen} ` +
+      `synth.ok=${pf.synth.ok} synth.rule=${pf.synth.reason ?? "none"} synth.trigger=${JSON.stringify((pf.synth.trigger ?? "").slice(0, 80))} synth.len=${pf.synth.len} ` +
+      `baseline.ok=${pf.baseline.ok} baseline.rule=${pf.baseline.reason ?? "none"} baseline.trigger=${JSON.stringify((pf.baseline.trigger ?? "").slice(0, 80))} baseline.len=${pf.baseline.len} ` +
+      `advisoryRecovery.ok=${pf.advisoryRecovery?.ok ?? "absent"} advisoryRecovery.rule=${pf.advisoryRecovery?.reason ?? "none"} advisoryRecovery.trigger=${JSON.stringify((pf.advisoryRecovery?.trigger ?? "").slice(0, 80))} advisoryRecovery.len=${pf.advisoryRecovery?.len ?? 0}`,
   );
 
   // Task #1149: structured `[TRUTH-INTEGRITY]` diagnostic. Emitted
@@ -280,7 +275,6 @@ export async function buildPublicResponseForSession(
   // formatted by `formatTruthIntegrityLogLine` so the locked Block G
   // schema is the single source of truth for field names and order;
   // any drift is caught at build time by the gate's unit tests.
-  const tiMeta = gateResult.metadata;
   console.log(formatTruthIntegrityLogLine(String(sessionId), tiMeta));
 
   // ── Task #1140: canonical posture override ───────────────────────────────
@@ -298,6 +292,11 @@ export async function buildPublicResponseForSession(
   // this layer is non-bypassable to close.
   const chosenBody = gateResult.body;
 
+  // Task #1153: the gate's body (including the WITHHOLD envelope) is
+  // handed to the assembler as `chosenBody`. The assembler's honest-
+  // failure generator now honors the synthesized answer slot (see
+  // honest-failure-generator.ts), so the WITHHOLD body emerges via
+  // normal serialization — no post-assembly overlay is required.
   const finalResponse = assemblePublicResponse(assessment, chosenBody, {
     disagreementResolution,
     calibrationProfile,
@@ -309,19 +308,6 @@ export async function buildPublicResponseForSession(
       metadata: tiMeta,
     },
   });
-
-  // Task #1149 Block F enforcement: on every WITHHOLD path the
-  // serialized `answer` MUST be exactly the gate's canonical envelope
-  // (the `buildWithheldFinalAnswer` body from shared/terminal-outcome.ts).
-  // The assembler's `honest_failure` generator otherwise constructs its
-  // own envelope from the `assessment` payload — that bypass is the
-  // architectural violation Block F closes. Overlaying `gateResult.body`
-  // here makes the gate the sole authority for externally visible
-  // withhold text without disturbing the rest of the assembled
-  // response (locked posture, confidence, ceilings, log lines).
-  if (tiMeta.withheld && finalResponse) {
-    finalResponse.answer = gateResult.body;
-  }
 
   // Per-run preservation triple: raw synthesis → parsed snapshot →
   // rendered answer. Persists to the run logs so a regression in

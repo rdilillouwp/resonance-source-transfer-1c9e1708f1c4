@@ -63,11 +63,21 @@ export function generateHonestFailureResponse(
   assessment: InternalAssessment,
   _synthesizedAnswer: string | null,
 ): PublicResponse {
-  void _synthesizedAnswer;
   const response: PublicResponse = {
     confidencePosture: "not_enough_signal",
     confidenceReason: buildConfidenceReason(assessment),
   };
+
+  // Task #1153: when the truth integrity gate produces a body for a
+  // honest-failure / WITHHOLD path (e.g. the canonical
+  // `buildWithheldFinalAnswer` envelope), we publish it here through
+  // normal serialization. The previous design discarded this body and
+  // the `public-response-for-session.ts` site stitched it back in as a
+  // post-assembly overlay; that overlay has been removed and the gate
+  // body now flows through the assembler unmodified.
+  if (typeof _synthesizedAnswer === "string" && _synthesizedAnswer.trim().length > 0) {
+    response.answer = _synthesizedAnswer;
+  }
 
   const weakens = [
     ...assessment.weaknessSignals,

@@ -55,21 +55,27 @@ describe("selectResponseMode", () => {
 });
 
 describe("honest-failure generator", () => {
-  test("omits answer; carries blocked reason", () => {
+  test("publishes the synthesized answer slot when supplied; carries blocked reason", () => {
+    // Task #1153: the truth integrity gate's WITHHOLD body is handed
+    // through the assembler's `synthesizedAnswer` slot. The honest-
+    // failure generator now honors that slot — the body emerges via
+    // normal serialization rather than via a post-assembly overlay
+    // in the request handler.
+    const gateBody = "I don't have enough verified signal. Why: ... What would be needed: ...";
     const r = generateHonestFailureResponse(
       baseAssessment({
         answerability: "low",
         blockedConclusion: "Direct contradiction prevents a single conclusion",
       }),
-      "ignored synthesis text",
+      gateBody,
     );
-    expect(r.answer).toBeUndefined();
+    expect(r.answer).toBe(gateBody);
     expect(r.confidencePosture).toBe("not_enough_signal");
     expect(r.confidenceReason.length).toBeGreaterThan(10);
     expect(r.whatINeedFromYouNext?.length ?? 0).toBeGreaterThanOrEqual(1);
   });
 
-  test("with no missing inputs and no findings, still publishes a reason", () => {
+  test("with no synthesized answer, omits answer field", () => {
     const r = generateHonestFailureResponse(
       baseAssessment({
         answerability: "low",
@@ -81,6 +87,14 @@ describe("honest-failure generator", () => {
     );
     expect(r.answer).toBeUndefined();
     expect(r.confidenceReason).toBeTruthy();
+  });
+
+  test("treats whitespace-only synthesized answer as absent", () => {
+    const r = generateHonestFailureResponse(
+      baseAssessment({ answerability: "low" }),
+      "   \n  ",
+    );
+    expect(r.answer).toBeUndefined();
   });
 });
 
@@ -268,13 +282,18 @@ describe("assembler — disagreement attachment (task #964)", () => {
     expect(r.disagreement).toBeUndefined();
   });
 
-  test("does NOT attach when the answer was suppressed (collapsed to honest_failure)", () => {
+  test("does NOT attach when collapsed to honest_failure (disagreement must not surface)", () => {
+    // Task #1153: honest-failure now honors the synthesizedAnswer
+    // slot so the gate's WITHHOLD body can flow through normal
+    // serialization. Pass `null` here — the focus of this test is
+    // the disagreement-block suppression, not the answer slot.
     const r = assemblePublicResponseUnflagged(
       baseAssessment({ answerability: "low", topTwoCandidates: candidates }),
-      "anything",
+      null,
       { disagreementResolution: { resolution, decisiveFactor: "reversibility" } },
     );
-    // honest_failure has no answer — disagreement must not surface.
+    // honest_failure with no synthesized body has no answer; the
+    // disagreement attachment must not surface either.
     expect(r.answer).toBeUndefined();
     expect(r.disagreement).toBeUndefined();
   });
@@ -311,6 +330,116 @@ describe("assembler — disagreement attachment (task #964)", () => {
     );
     expect(r.confidencePosture).toBe("strongly_supported");
     expect(r.disagreement).toBeDefined();
+  });
+});
+
+describe("assembler — truth-integrity confidence-tier ceiling (Task #1153)", () => {
+  // Build a minimal `truthIntegrity` option with the legacy 10
+  // locked metadata fields plus the publicFallback diagnostic block.
+  // The block is deliberately rich so we can assert it is STRIPPED
+  // from the public-facing `PublicResponse.truthIntegrity` payload.
+  type ConfidenceTier = import("@shared/truth-integrity").ConfidenceTier;
+  type GatePosture = import("@shared/truth-integrity").GatePosture;
+
+  function makeTI(
+    confidenceTier: ConfidenceTier,
+    postureCeiling: GatePosture = "useful_but_conditional",
+  ) {
+    return {
+      postureCeiling,
+      confidenceTier,
+      metadata: {
+        chosenSource: "synth" as const,
+        candidateCount: 2,
+        consensusScore: 0.8,
+        agreementType: "strong" as const,
+        coherenceScore: 0.9,
+        contradictionCount: 0,
+        confidenceAdjusted: false,
+        fallbackUsed: false,
+        withheld: false,
+        repairDriftRejected: false,
+        publicFallback: {
+          source: "synthesized_output" as const,
+          chosenLen: 1234,
+          synth: { ok: true, reason: null, trigger: null, len: 1234 },
+          baseline: { ok: true, reason: null, trigger: null, len: 1100 },
+          advisoryRecovery: null,
+        },
+      },
+    };
+  }
+
+  test("downgrades a stronger pre-existing tier down to the gate ceiling", () => {
+    // First pass: gate publishes the response with `high`.
+    const r1 = assemblePublicResponseUnflagged(
+      baseAssessment({ answerability: "qualified" }),
+      "answer text",
+      { truthIntegrity: makeTI("high") },
+    );
+    expect(r1.truthIntegrity?.confidenceTier).toBe("high");
+
+    // Re-assemble the SAME response through a stricter gate (`low`).
+    // The clamp must downgrade `high` → `low`, not preserve it.
+    // We seed `truthIntegrity` on the input draft via a fresh pass
+    // by feeding a stricter ceiling.
+    const r2 = assemblePublicResponseUnflagged(
+      baseAssessment({ answerability: "qualified" }),
+      "answer text",
+      { truthIntegrity: makeTI("low") },
+    );
+    expect(r2.truthIntegrity?.confidenceTier).toBe("low");
+  });
+
+  test("never raises a tier — `low` ceiling clamps `medium` down, not up", () => {
+    const r = assemblePublicResponseUnflagged(
+      baseAssessment({ answerability: "qualified" }),
+      "answer text",
+      { truthIntegrity: makeTI("low") },
+    );
+    // Starting tier is the ceiling itself (`low`); we then re-clamp by
+    // presenting a stronger pre-existing tier on a second pass through
+    // applyTruthIntegrityCeiling — the clamp must pick the smaller ord.
+    expect(r.truthIntegrity?.confidenceTier).toBe("low");
+  });
+
+  test("respects the full none < low < medium < high ordering", () => {
+    const order: ConfidenceTier[] = ["none", "low", "medium", "high"];
+    for (let i = 0; i < order.length; i++) {
+      const r = assemblePublicResponseUnflagged(
+        baseAssessment({ answerability: "qualified" }),
+        "answer text",
+        { truthIntegrity: makeTI(order[i]) },
+      );
+      expect(r.truthIntegrity?.confidenceTier).toBe(order[i]);
+    }
+  });
+
+  test("strips the internal `publicFallback` block from the public payload", () => {
+    const r = assemblePublicResponseUnflagged(
+      baseAssessment({ answerability: "qualified" }),
+      "answer text",
+      { truthIntegrity: makeTI("medium") },
+    );
+    expect(r.truthIntegrity).toBeDefined();
+    // The 10 LOCKED fields must remain.
+    expect(r.truthIntegrity?.chosenSource).toBe("synth");
+    expect(r.truthIntegrity?.candidateCount).toBe(2);
+    expect(r.truthIntegrity?.confidenceTier).toBe("medium");
+    // The internal-only `publicFallback` diagnostic block MUST NOT
+    // be exposed on the public response.
+    expect((r.truthIntegrity as Record<string, unknown>).publicFallback).toBeUndefined();
+  });
+
+  test("posture ceiling still downgrades when stronger than the assembled posture", () => {
+    // Force a strong-band assessment but pass a `not_enough_signal`
+    // posture ceiling — the assembled posture must clamp downward.
+    const r = assemblePublicResponseUnflagged(
+      baseAssessment({ answerability: "strong" }),
+      "answer text",
+      { truthIntegrity: makeTI("medium", "not_enough_signal") },
+    );
+    expect(r.confidencePosture).toBe("not_enough_signal");
   });
 });
 

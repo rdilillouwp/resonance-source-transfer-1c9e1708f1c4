@@ -252,6 +252,14 @@ export interface PublicResponse {
     fallbackUsed: boolean;
     withheld: boolean;
     repairDriftRejected: boolean;
+    /**
+     * Task #1153: confidence ceiling enforced by
+     * `applyTruthIntegrityCeiling`. Tracks the gate's surviving
+     * confidence tier ("none" < "low" < "medium" < "high"). The
+     * ceiling is downgrade-only — assemblers and downstream code
+     * may never raise the published tier above this value.
+     */
+    confidenceTier?: "none" | "low" | "medium" | "high";
   };
 }
 
