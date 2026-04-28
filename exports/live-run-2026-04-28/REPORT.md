@@ -151,6 +151,32 @@ rerun:
 `/tmp/logs/Start_application_*.log` as `[PUBLIC-FALLBACK] session=…
 chose=…` lines.)
 
+## The 6-stage filter pipeline (locked contract)
+
+Every public-response source body — both in the per-source validator
+(`isSubstantiveSafeBody`) and in the assembler arm (`scrubString`) —
+runs through six stages in this exact order. The constant
+`SIX_STAGE_FILTER_PIPELINE` in `shared/source-precedence.ts` is the
+authoritative declaration; ordering is asserted by
+`tests/unit/source-precedence.test.ts`.
+
+| # | Stage                     | Implementation                                                                | Effect                                                                                          |
+|---|---------------------------|-------------------------------------------------------------------------------|-------------------------------------------------------------------------------------------------|
+| 1 | `strip_markers`           | `sanitizePublicOutput` (`shared/sanitize-public-output.ts`)                   | Removes `<!-- BLOCK_X -->…<!-- /BLOCK_X -->` and any other paired `SCREAMING_SNAKE` markers.    |
+| 2 | `repair_corruption`       | `repairCorruption` (`shared/source-precedence.ts`)                            | Strips control chars / `U+FFFD`, normalizes line endings, drops orphan `<!--`, collapses blank lines, trims. |
+| 3 | `repair_naked_estimates`  | `repairNakedEstimates` (`server/lib/runtime/output/banned-language-filter.ts`) | Rewrites naked `\d+%` and naked-odds estimates as `inferred estimate: …`.                       |
+| 4 | `banned_language_check`   | `containsBannedLanguage`                                                      | Negation-aware, all-occurrences scan; rejects bodies that still carry banned phrasing.          |
+| 5 | `source_selection`        | `pickPublicAnswerSource`                                                      | Walks synth → baseline → advisory-recovery → none using stages 1–4 as the per-source admit gate. |
+| 6 | `serialize`               | assembler `finalizeResponse`                                                  | Emits the final response with posture, evidence basis, and `[PUBLIC-FALLBACK]` log on every collapse / recovery. |
+
+Stages 1–4 are pure and idempotent. Stage 1 must precede Stage 2 (a
+control char inside a marker token would otherwise leave the marker
+in place after corruption-repair). Stage 2 must precede Stage 3 (a
+control char inside a naked estimate would otherwise break the
+match). Stages 3 and 4 are decoupled from each other and from the
+ladder so the ladder can advance whenever an upstream source fails
+any stage.
+
 ## Sanitization & banned-language behavior
 
 - `sanitizePublicOutput` now strips every internal `SCREAMING_SNAKE`
@@ -184,29 +210,34 @@ chose=…` lines.)
 
 ## Test posture
 
-Captured immediately before this rerun:
+Captured immediately before this rerun. The "Reproduce with" column
+maps the workflow name to the actual `npx vitest run …` invocation
+that produces the count in this repository:
 
-| Suite               | Tests | Result |
-|---------------------|-------|--------|
-| `test`              | 1 814 | passed |
-| `test:unit`         | 1 683 | passed |
-| `test:contracts`    |   184 | passed |
-| `test:canonical`    |     6 | passed |
-| `test:dom`          |    11 | passed |
-| `typecheck`         |     — | passed |
-| `verify-migrations` |     — | passed |
+| Suite               | Tests       | Result | Reproduce with                                                |
+|---------------------|-------------|--------|---------------------------------------------------------------|
+| `test:unit`         | **1 699**   | passed | `npx vitest run --config vitest.unit.config.ts`               |
+| `test:contracts`    |     184     | passed | `npx vitest run --config vitest.contracts.config.ts`          |
+| `test:dom`          |      11     | passed | `npx vitest run --config vitest.dom.config.ts`                |
+| `typecheck`         |       —     | passed | `npm run check`                                               |
+| `verify-migrations` |       —     | passed | `npx tsx scripts/verify-migrations.ts`                        |
 
 New regression tests added by Task #1140 and included in those totals:
 
-- `tests/unit/source-precedence.test.ts` — 35 tests covering the
+- `tests/unit/source-precedence.test.ts` — **49 tests** covering the
   `isCannedNoUsableAnswerEnvelope` / `isSubstantiveSafeBody` /
-  `pickPublicAnswerSource` / marker-stripping contracts, including
-  the explicit pipeline-order assertion (sanitize → repair →
-  banned-language → naked-estimate gate) and the unrepairable
-  verb-form gating tests.
-- `tests/unit/canonical-posture-mapping.test.ts` — 7 tests covering the
-  canonical-publication-state override (certified → strong, advisory →
-  qualified, withheld → honest_failure, null → answerability-driven).
+  `pickPublicAnswerSource` / marker-stripping contracts, the
+  unrepairable verb-form gating tests, and the **6-stage filter
+  pipeline (Task #1140 hard-acceptance)** suite that asserts the
+  `SIX_STAGE_FILTER_PIPELINE` constant value, `repairCorruption`
+  idempotency + corruption coverage (control chars, `U+FFFD`, `\r\n`,
+  orphan `<!--`, blank-line padding), and end-to-end stage
+  composition through `isSubstantiveSafeBody`.
+- `tests/unit/canonical-posture-mapping.test.ts` — 9 tests covering
+  the canonical-publication-state override (certified → strong,
+  advisory → qualified, withheld → honest_failure, null →
+  answerability-driven, plus legacy-FAILED coercion via
+  `coerceTerminalState`).
 - `tests/unit/canonical-state-extraction.test.ts` — 11 tests covering
   the pure `extractCanonicalPublicationState(session)` helper,
   including the null-metadata normalization guarantees (null

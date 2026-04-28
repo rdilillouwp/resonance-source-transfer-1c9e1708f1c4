@@ -144,19 +144,55 @@ labeled rewrite.
 | F-5   | `server/lib/runtime/output/public-response-assembler.ts`               | Added `canonicalPublicationState` option to `AssembleOptions`. New `modeFromCanonicalState` overrides answerability mapping when canonical set.   |
 | F-6   | `server/lib/runtime/output/public-response-for-session.ts`             | Reads `synthesizedOutput` + `standardOutput` + snapshot recovery, runs `pickPublicAnswerSource` ladder (with `nakedEstimatePredicate` wired to `containsNakedEstimate`), passes chosen body + `canonicalPublicationState` (extracted via the new pure `extractCanonicalPublicationState(session)` helper) to assembler. Logs `[PUBLIC-FALLBACK]` per session. |
 | F-7   | `server/lib/runtime/output/public-response-assembler.ts` (`scrubArray`) | Now propagates `scrubString`'s repaired return value back into the array instead of filtering on it. Drops only elements `scrubString` rejected.  |
+| F-8   | `shared/source-precedence.ts`                                          | Added `repairCorruption(s)` (pure, idempotent) and the locked `SIX_STAGE_FILTER_PIPELINE` constant. `repairCorruption` strips ASCII control chars (except `\n`/`\t`), `U+FFFD`, normalizes `\r\n`→`\n`, removes orphan unclosed `<!--` openers, collapses 3+ blank lines, trims. Wired into `isSubstantiveSafeBody` between marker stripping and naked-estimate repair. |
+| F-9   | `server/lib/runtime/output/public-response-assembler.ts` (`scrubString`) | Inserted `repairCorruption` between `sanitizePublicOutput` and `repairNakedEstimates` so the assembler arm executes the same 6-stage filter pipeline as the per-source validation arm in `isSubstantiveSafeBody`. |
 
 No prompt-id or session-id branching was introduced. All changes are
 behavioral contracts driven by the shape of the source data.
+
+### The 6-stage filter pipeline (locked contract)
+
+Every public-response source body — whether evaluated by the
+per-source validator (`isSubstantiveSafeBody`) or by the assembler
+itself (`scrubString`) — runs through the following six stages in
+this exact order. The constant `SIX_STAGE_FILTER_PIPELINE` exported
+from `shared/source-precedence.ts` is the authoritative declaration
+and is asserted by `tests/unit/source-precedence.test.ts`:
+
+| Stage | Name                     | Implementation                                                                | Effect                                                                                          |
+|-------|--------------------------|-------------------------------------------------------------------------------|-------------------------------------------------------------------------------------------------|
+| 1     | `strip_markers`          | `sanitizePublicOutput` (`shared/sanitize-public-output.ts`)                   | Removes `<!-- BLOCK_X -->…<!-- /BLOCK_X -->` and any other paired `SCREAMING_SNAKE` markers.    |
+| 2     | `repair_corruption`      | `repairCorruption` (`shared/source-precedence.ts`)                            | Strips control chars / `U+FFFD`, normalizes line endings, drops orphan `<!--`, collapses blank lines, trims. |
+| 3     | `repair_naked_estimates` | `repairNakedEstimates` (`server/lib/runtime/output/banned-language-filter.ts`) | Rewrites naked `\d+%` and naked-odds estimates as `inferred estimate: …`.                       |
+| 4     | `banned_language_check`  | `containsBannedLanguage`                                                      | Negation-aware, all-occurrences scan; rejects bodies that still carry banned phrasing.          |
+| 5     | `source_selection`       | `pickPublicAnswerSource`                                                      | Walks the synth → baseline → advisory-recovery → none ladder using stages 1–4 as the per-source admit gate. |
+| 6     | `serialize`              | assembler `finalizeResponse`                                                  | Emits the final response with posture, evidence basis, and `[PUBLIC-FALLBACK]` log on every collapse / recovery. |
+
+Stages 1–4 are **idempotent** and **pure**. Stage 1 must run before
+Stage 2 (otherwise marker tokens that contain incidental whitespace
+would survive the corruption step intact). Stage 2 must run before
+Stage 3 (otherwise control chars embedded in naked estimates would
+break the naked-estimate match). Stages 3 and 4 are decoupled from
+each other and from the source ladder so the ladder can advance to
+the next source whenever an upstream source fails any stage.
 
 ## Tests added / updated
 
 ### New regression tests
 
-- `tests/unit/source-precedence.test.ts` — 35 tests covering:
+- `tests/unit/source-precedence.test.ts` — 49 tests covering:
   - canned-envelope detection (exact + near-exact byte matches)
   - substantive-body length gates with allowable concise-factual escape
   - source-precedence ladder ordering (synth > baseline > advisory > none)
-  - explicit pipeline-order assertion (sanitize → repair → banned-language → naked-estimate gate)
+  - **6-stage filter pipeline (Task #1140 hard-acceptance)**: asserts
+    `SIX_STAGE_FILTER_PIPELINE` constant equals the locked sequence
+    `[strip_markers, repair_corruption, repair_naked_estimates,
+    banned_language_check, source_selection, serialize]`; that
+    `repairCorruption` strips control chars + `U+FFFD` + orphan
+    `<!--` openers and is idempotent; that stages 1→2→3→4 compose
+    in `isSubstantiveSafeBody` so a body with a marker AND a control
+    char AND a naked `30%` is published clean of all three.
+  - explicit ordering: sanitize → repair → banned-language → naked-estimate gate
   - unrepairable verb-form naked-estimate gating ("highly likely", "near certain") so the ladder advances to baseline rather than publishing the un-repaired body
   - `sanitizePublicOutput` marker-stripping for arbitrary `SCREAMING_SNAKE` markers
 - `tests/unit/canonical-posture-mapping.test.ts` — 7 tests covering:
@@ -193,7 +229,7 @@ behavioral contracts driven by the shape of the source data.
 | Suite               | Tests | Result |
 |---------------------|-------|--------|
 | `test`              | 1 814 | passed |
-| `test:unit`         | 1 683 | passed |
+| `test:unit`         | 1 699 | passed |
 | `test:contracts`    |   184 | passed |
 | `test:canonical`    |     6 | passed |
 | `test:dom`          |    11 | passed |

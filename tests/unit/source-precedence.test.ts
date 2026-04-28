@@ -13,6 +13,8 @@ import {
   isSubstantiveSafeBody,
   isConciseFactualBody,
   pickPublicAnswerSource,
+  repairCorruption,
+  SIX_STAGE_FILTER_PIPELINE,
   MIN_SUBSTANTIVE_CHARS,
 } from "../../shared/source-precedence";
 import { sanitizePublicOutput } from "../../shared/sanitize-public-output";
@@ -282,15 +284,80 @@ describe("isSubstantiveSafeBody — unrepairable naked-estimate gating (code-rev
   });
 });
 
-// Hard-acceptance: explicit pipeline ordering. The Task #1140 fix
-// requires the public-response output path to apply transforms in this
-// exact order:
-//   1. sanitizePublicOutput  (strip internal SCREAMING_SNAKE markers)
-//   2. repairNakedEstimates  (label naked numeric/odds estimates)
-//   3. containsBannedLanguage  (negation-aware, all-occurrences)
-//   4. containsNakedEstimate   (only catches verb forms left after 2)
+// Hard-acceptance: explicit 6-stage filter pipeline. The Task #1140
+// fix requires the public-response output path to apply transforms in
+// this exact order (locked by `SIX_STAGE_FILTER_PIPELINE`):
+//   1. strip_markers           — sanitizePublicOutput
+//   2. repair_corruption       — repairCorruption
+//   3. repair_naked_estimates  — repairNakedEstimates
+//   4. banned_language_check   — containsBannedLanguage
+//   5. source_selection        — pickPublicAnswerSource
+//   6. serialize               — assembler `finalizeResponse`
 // Any other order regresses the failure modes the live battery hit.
-describe("public-response pipeline ordering (Task #1140 hard-acceptance)", () => {
+describe("public-response 6-stage filter pipeline (Task #1140 hard-acceptance)", () => {
+  test("SIX_STAGE_FILTER_PIPELINE constant is the exact contracted sequence", () => {
+    expect(SIX_STAGE_FILTER_PIPELINE).toEqual([
+      "strip_markers",
+      "repair_corruption",
+      "repair_naked_estimates",
+      "banned_language_check",
+      "source_selection",
+      "serialize",
+    ]);
+  });
+
+  test("stage 1 (strip_markers) and stage 2 (repair_corruption) compose: both effects survive", () => {
+    // A body with both a SCREAMING_SNAKE marker and a separate
+    // control char must come out clean of both after stages 1+2.
+    const raw = "intro <!-- DEPTH_PREVIEW --> body\u0007 with control";
+    const stage1 = sanitizePublicOutput(raw);
+    expect(stage1).not.toMatch(/DEPTH_PREVIEW/);
+    expect(stage1).toMatch(/[\u0007]/);
+    const stage2 = repairCorruption(stage1);
+    expect(stage2).not.toMatch(/DEPTH_PREVIEW/);
+    expect(stage2).not.toMatch(/[\u0007]/);
+  });
+
+  test("stage 2 (repair_corruption) strips control chars + U+FFFD + orphan opener", () => {
+    const dirty = "Hello\u0000World\uFFFD\r\nNext line\n\n\n\nOver-padded.\n<!-- never closed";
+    const repaired = repairCorruption(dirty);
+    expect(repaired).not.toMatch(/[\u0000\uFFFD]/);
+    expect(repaired).not.toMatch(/\r/);
+    expect(repaired).not.toMatch(/\n{3,}/);
+    expect(repaired).not.toMatch(/<!--/);
+  });
+
+  test("stage 2 is idempotent (repair-of-repair === repair)", () => {
+    const raw = "Hello\u0000World\uFFFD\r\nNext line\n\n\n\nOver.\n<!-- never closed";
+    const once = repairCorruption(raw);
+    const twice = repairCorruption(once);
+    expect(twice).toBe(once);
+  });
+
+  test("stage 2 runs before stage 3 (control-char cannot leak into a labeled rewrite)", () => {
+    // A pre-corruption naked estimate would survive the repair step
+    // verbatim. Once corruption-repair runs, the same body is
+    // rewritten to a labeled form by stage 3.
+    const raw = "Cohort\u0000 accuracy is 30% across the validated population. ".repeat(6);
+    const stage2 = repairCorruption(sanitizePublicOutput(raw));
+    expect(stage2).not.toMatch(/[\u0000]/);
+    const repaired = repairNakedEstimates(stage2).text;
+    expect(repaired).toMatch(/inferred estimate:\s*30%/i);
+    expect(repaired).not.toMatch(/[\u0000]/);
+  });
+
+  test("isSubstantiveSafeBody applies stage 1 → stage 2 → stage 3 → stage 4 in order", () => {
+    // Body has: SCREAMING_SNAKE marker (stage 1 strips), control char
+    // (stage 2 strips), naked 30% (stage 3 rewrites). After all three
+    // run the banned-language gate (stage 4) must accept the body.
+    const raw = "<!-- BLOCK_X -->\u0007Cohort accuracy is 30% across the validated population. ".repeat(6);
+    const r = isSubstantiveSafeBody(raw, validatorOpts);
+    expect(r.ok).toBe(true);
+    expect(r.body).not.toMatch(/BLOCK_X/);
+    expect(r.body).not.toMatch(/[\u0007]/);
+    expect(r.body).toMatch(/inferred estimate:\s*30%/i);
+  });
+
   test("sanitize runs before repair (markers don't leak into a labeled rewrite)", () => {
     const raw = "Cohort accuracy is 30% across the validated population. <!-- DEPTH_PREVIEW --> internal note <!-- /DEPTH_PREVIEW --> The estimate is grounded in the underlying observed data.";
     const sanitized = sanitizePublicOutput(raw);

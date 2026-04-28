@@ -32,6 +32,7 @@ import {
   type FilterReport,
 } from "./banned-language-filter";
 import { sanitizePublicOutput } from "@shared/sanitize-public-output";
+import { repairCorruption, SIX_STAGE_FILTER_PIPELINE } from "@shared/source-precedence";
 import { detectMaterialDisagreement } from "./disagreement-detector";
 import {
   applyEvidenceBasis,
@@ -132,9 +133,17 @@ export function applyContentFilters(
   // No body sample is included beyond the triggering substring (which
   // is itself the literal banned/naked match — not free-form content).
   const scrubString = (s: string, field: string): string | null => {
+    // 6-stage filter pipeline (assembler arm):
+    //   stage 1 strip_markers           → sanitizePublicOutput
+    //   stage 2 repair_corruption       → repairCorruption
+    //   stage 3 repair_naked_estimates  → repairNakedEstimates
+    //   stage 4 banned_language_check   → containsBannedLanguage (below)
+    //   stages 5/6 (source_selection / serialize) live above this fn.
+    // Locked declaration: SIX_STAGE_FILTER_PIPELINE.
     const srcLen = s.length;
-    const sanitized = sanitizePublicOutput(s);
-    const repair = repairNakedEstimates(sanitized);
+    const stage1 = sanitizePublicOutput(s);
+    const stage2 = repairCorruption(stage1);
+    const repair = repairNakedEstimates(stage2);
     const candidate = repair.text;
     const sanitizedLen = candidate.length;
     const banned = containsBannedLanguage(candidate);

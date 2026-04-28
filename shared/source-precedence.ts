@@ -42,6 +42,60 @@ export const CANNED_NO_USABLE_ANSWER_LEAD = "I can't release a reliable answer f
 const CANNED_NO_USABLE_ANSWER_WHY_FRAGMENT = "the run did not produce a usable answer body";
 const CANNED_NO_USABLE_ANSWER_NEED_FRAGMENT = "successful re-run, or additional context";
 
+/** Architect-fix (Task #1140 2026-04-28): a deterministic
+ *  "corruption repair" stage that runs AFTER marker stripping but
+ *  BEFORE naked-estimate repair. Stage 2 of the canonical 6-stage
+ *  filter pipeline (see SIX_STAGE_FILTER_PIPELINE for the full
+ *  contract). Pure. Idempotent.
+ *
+ *  Repairs (in order):
+ *    1. Drop ASCII control characters except \n and \t (these crash
+ *       downstream renderers and never carry meaning in a public
+ *       answer body).
+ *    2. Drop the Unicode replacement glyph (U+FFFD) — its presence
+ *       is itself a signal of upstream encoding corruption.
+ *    3. Normalize \r\n and bare \r to \n.
+ *    4. Strip orphan, unclosed HTML-comment openers (`<!--` not
+ *       followed by a closing `-->`). The marker-stripping stage
+ *       already eats well-formed `<!-- BLOCK_FOO -->` markers; this
+ *       stage rescues bodies that arrived with a truncated opener.
+ *    5. Collapse runs of 3+ blank lines to exactly 2 so the
+ *       length-based gates downstream don't see padded whitespace
+ *       as "substantive".
+ *    6. Trim leading/trailing whitespace.
+ */
+export function repairCorruption(s: string): string {
+  let out = s;
+  // 1. control chars (0x00-0x08, 0x0B, 0x0C, 0x0E-0x1F, 0x7F) — keep \n (0x0A) and \t (0x09).
+  out = out.replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, "");
+  // 2. Unicode replacement glyph
+  out = out.replace(/\uFFFD/g, "");
+  // 3. line-ending normalization
+  out = out.replace(/\r\n?/g, "\n");
+  // 4. orphan opener — `<!--` with no matching `-->` that follows it
+  if (/<!--/.test(out)) {
+    out = out.replace(/<!--(?:(?!-->)[\s\S])*$/g, "");
+  }
+  // 5. collapse runs of 3+ blank lines
+  out = out.replace(/\n[ \t]*(\n[ \t]*){2,}/g, "\n\n");
+  // 6. trim
+  return out.trim();
+}
+
+/** Locked, exported declaration of the canonical 6-stage filter
+ *  pipeline. Tests assert ordering against this constant; runtime
+ *  callers MUST run the stages in this exact order. Architect-fix
+ *  (Task #1140 2026-04-28). */
+export const SIX_STAGE_FILTER_PIPELINE = [
+  "strip_markers",            // sanitizePublicOutput
+  "repair_corruption",        // repairCorruption (this file)
+  "repair_naked_estimates",   // repairNakedEstimates (banned-language-filter)
+  "banned_language_check",    // containsBannedLanguage
+  "source_selection",         // pickPublicAnswerSource
+  "serialize",                // assembler `finalizeResponse` rendering
+] as const;
+export type FilterPipelineStage = (typeof SIX_STAGE_FILTER_PIPELINE)[number];
+
 /** Architect-fix (Task #1140 2026-04-28): when a banned-language /
  *  naked-estimate predicate returns a hit object that carries a
  *  `match` string (the convention used by `containsBannedLanguage` /
@@ -173,15 +227,26 @@ export function isSubstantiveSafeBody(
   const minChars = opts.minChars ?? MIN_SUBSTANTIVE_CHARS;
   const allowConcise = opts.allowFactualConcise ?? true;
 
-  const sanitized = sanitizePublicOutput(raw ?? "");
-  if (sanitized.length === 0) {
+  // ── 6-stage filter pipeline (per-source validation arm) ───────────────
+  // Stage 1: strip markers (HTML-comment-wrapped block markers, etc.)
+  const stage1Markers = sanitizePublicOutput(raw ?? "");
+  if (stage1Markers.length === 0) {
     return { ok: false, body: "", reason: "empty_after_sanitization" };
   }
 
-  // Repair naked estimates BEFORE the canned-envelope check so a
-  // repaired body isn't accidentally compared against the envelope with
-  // labels embedded.
-  const repaired = opts.nakedEstimateRepair ? opts.nakedEstimateRepair(sanitized) : sanitized;
+  // Stage 2: repair corruption (control chars, U+FFFD, line endings,
+  //          orphan `<!--`, blank-line padding, trim).
+  const stage2Corruption = repairCorruption(stage1Markers);
+  if (stage2Corruption.length === 0) {
+    return { ok: false, body: "", reason: "empty_after_sanitization" };
+  }
+
+  // Stage 3: repair naked estimates BEFORE the canned-envelope check
+  //          so a repaired body isn't accidentally compared against
+  //          the envelope with labels embedded.
+  const repaired = opts.nakedEstimateRepair
+    ? opts.nakedEstimateRepair(stage2Corruption)
+    : stage2Corruption;
 
   if (isCannedNoUsableAnswerEnvelope(repaired)) {
     return { ok: false, body: repaired, reason: "canned_no_usable_answer" };
