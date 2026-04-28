@@ -375,6 +375,14 @@ async function main() {
       const snap = await pollOne(row.sessionId);
       const now = Date.now();
       const terminal = isTerminalSnapshot(snap);
+      // INTENTIONAL: if `pollOne` returns a fully-null snapshot (the
+      // session row disappeared from the DB), we keep polling rather
+      // than classifying it as B_STALE_WATCHDOG. Per the heartbeat
+      // contract, B requires `(now - updatedAt) >= STALL_THRESHOLD_MS`,
+      // which is unprovable when `updatedAt` is null. A vanished session
+      // is so anomalous (manual deletion, DB rollback) that operators
+      // should investigate manually rather than have the runner invent
+      // a contract-violating mode for it.
       const heartbeatAgeSec = snap.updatedAt
         ? (now - new Date(snap.updatedAt).getTime()) / 1000
         : null;
