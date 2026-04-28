@@ -314,36 +314,24 @@ async function main() {
   process.env.PUBLIC_RESPONSE_V2 = process.env.PUBLIC_RESPONSE_V2 ?? "1";
   let rows = loadState();
 
-  // Phase 1 — submit any prompt that hasn't been submitted yet.
-  // Resumable: if rows already contains entries with sessionId, skip
-  // those indices and only submit the remaining prompts.
-  const submittedIdx = new Set(rows.filter((r) => r.sessionId).map((r) => r.idx));
-  const todo = PROMPTS.filter((p) => !submittedIdx.has(p.idx));
-  if (todo.length > 0) {
-    console.log(`[live-rerun] phase 1 — submitting ${todo.length}/${PROMPTS.length} prompts (resume; already-submitted=${submittedIdx.size})`);
-    for (const item of todo) {
-      const r = await submitOne(item);
-      const existing = rows.findIndex((x) => x.idx === item.idx);
-      if (existing >= 0) rows[existing] = r;
-      else rows.push(r);
-      saveState(rows);
-      console.log(`  [${r.idx}] sessionId=${r.sessionId ?? "?"} ${r.error ? "ERROR: " + r.error : ""}`);
-    }
-  } else {
-    console.log(`[live-rerun] phase 1 — all ${PROMPTS.length} already submitted, resuming`);
-  }
-  // Sort rows back into prompt-index order for deterministic output.
-  rows.sort((a, b) => a.idx - b.idx);
-
-  // Phase 2 — poll each session sequentially in the foreground using
-  // heartbeat-aware stall detection. A session is only declared
+  // Phases 1+2 are merged into a single per-prompt foreground sequence:
+  // for each prompt, submit (unless we already have a sessionId from a
+  // prior resume) and then poll that one session to terminal/stall
+  // before moving on to the next prompt. This is the strict sequencing
+  // contract — the backend never has more than one live session in
+  // flight from this runner.
+  //
+  // Heartbeat-aware stall detection. A session is only declared
   // STALE_WATCHDOG when:
   //   (a) status is non-terminal, AND
   //   (b) no tracked progress signal has changed for ≥ STALL_THRESHOLD_MS, AND
   //   (c) (now - updatedAt) ≥ STALL_THRESHOLD_MS
   // There is no fixed wall-clock cap — long-running deep-analysis
   // prompts can run as long as the backend keeps advancing.
-  console.log(`[live-rerun] phase 2 — polling for terminal status (sequential foreground, heartbeat-aware)`);
+  const alreadySubmitted = rows.filter((r) => r.sessionId).length;
+  console.log(
+    `[live-rerun] submit+poll — sequential foreground per prompt (resume: ${alreadySubmitted}/${PROMPTS.length} already submitted)`,
+  );
   const POLL_INTERVAL_MS = 5000;
   const STALL_THRESHOLD_MS = 120 * 1000;
   /** Force a status line every Nth poll even if nothing changed (≈30s @ 5s poll). */
@@ -390,24 +378,6 @@ async function main() {
       const heartbeatAgeSec = snap.updatedAt
         ? (now - new Date(snap.updatedAt).getTime()) / 1000
         : null;
-
-      // Vanished-session guard: if the row is fully absent from the DB
-      // (status AND updatedAt both null) after the first poll, the
-      // session was deleted out from under us. Without this guard the
-      // local-stale + server-stale check can never both fire (heartbeat
-      // age stays null), so the runner would poll forever.
-      if (snap.status === null && snap.updatedAt === null) {
-        const ageSec = (now - sessionStart) / 1000;
-        if (ageSec >= STALL_THRESHOLD_MS / 1000) {
-          console.log("");
-          console.log(`  [${row.idx}] s=${row.sessionId} VANISHED — session row not found after ${ageSec.toFixed(0)}s`);
-          row.terminalStatus = "STALL";
-          row.failureMode = "B_STALE_WATCHDOG";
-          row.error = ((row.error ?? "") + ` | stale_watchdog: session row vanished from DB`).trim();
-          saveState(rows);
-          return;
-        }
-      }
 
       if (snapshotChanged(lastProgressSnapshot, snap)) {
         lastProgressSnapshot = snap;
@@ -478,9 +448,29 @@ async function main() {
     }
   }
 
-  for (const row of rows) {
+  // Per-prompt foreground sequence: submit one prompt, poll it to a
+  // resolution (terminal | stall | submission-failure), then advance.
+  // Resume path: if a row already has a sessionId, skip submission and
+  // poll the existing session.
+  for (const item of PROMPTS) {
+    let row = rows.find((r) => r.idx === item.idx);
+    if (!row || !row.sessionId) {
+      // Either brand-new or a prior submission failed without producing
+      // a sessionId. In either case re-submit and replace the row.
+      const submitted = await submitOne(item);
+      const existing = rows.findIndex((x) => x.idx === item.idx);
+      if (existing >= 0) rows[existing] = submitted;
+      else rows.push(submitted);
+      saveState(rows);
+      console.log(
+        `  [${submitted.idx}] sessionId=${submitted.sessionId ?? "?"} ${submitted.error ? "ERROR: " + submitted.error : ""}`,
+      );
+      row = submitted;
+    }
     await pollUntilTerminal(row);
   }
+  // Sort rows back into prompt-index order for deterministic output.
+  rows.sort((a, b) => a.idx - b.idx);
 
   // Final re-check: any row marked B_STALE_WATCHDOG might have actually
   // reached terminal between the last heartbeat poll and the diagnostic
