@@ -31,10 +31,12 @@ import {
   verifyRepairIntegrity,
   buildTruthIntegrityWithholdBody,
   formatTruthIntegrityLogLine,
+  isLegacyAbstainTemplate,
   type TruthIntegrityInput,
   type TruthIntegrityMetadata,
 } from "../../shared/truth-integrity";
 import { CANNED_NO_USABLE_ANSWER_LEAD } from "../../shared/source-precedence";
+import { PLAIN_LANGUAGE_WITHHOLD_MESSAGE } from "../../server/lib/runtime/ades-containment";
 
 // ── Long-form fixtures (>300 chars). The "agree" bodies share an
 // identical FINAL sentence so the core-conclusion rule (last
@@ -383,6 +385,116 @@ describe("truth integrity — block-level unit coverage", () => {
     expect(synth.passedPreFilters).toBe(true);
     expect(base.passedPreFilters).toBe(false);
     expect(base.preFilterReason).toBeTruthy();
+  });
+
+  // ── Legacy ADES abstain template detection (root cause of P0-1 in the
+  // persona-stress audit: synth path served the legacy abstain envelope
+  // under `useful_but_conditional` posture instead of withholding).
+
+  test("isLegacyAbstainTemplate: matches the legacy ADES envelope", () => {
+    expect(isLegacyAbstainTemplate(PLAIN_LANGUAGE_WITHHOLD_MESSAGE)).toBe(true);
+    // Each individual locked phrase triggers the detector on its own —
+    // the synthesizer can produce paraphrased variants that drop one
+    // sentence, so any single match must be sufficient.
+    expect(
+      isLegacyAbstainTemplate(
+        "Edge case: this question involves considerations that cannot be fully resolved with the data on hand.",
+      ),
+    ).toBe(true);
+    expect(
+      isLegacyAbstainTemplate(
+        "Providing a confident answer here would require certainty that we do not have.",
+      ),
+    ).toBe(true);
+    expect(
+      isLegacyAbstainTemplate("Please clarify the key constraints before proceeding."),
+    ).toBe(true);
+    // Real synth bodies must NOT match.
+    expect(isLegacyAbstainTemplate(SHIP_BODY_A)).toBe(false);
+    expect(isLegacyAbstainTemplate(FREEZE_BODY)).toBe(false);
+    expect(isLegacyAbstainTemplate(null)).toBe(false);
+    expect(isLegacyAbstainTemplate(undefined)).toBe(false);
+    expect(isLegacyAbstainTemplate("")).toBe(false);
+  });
+
+  test("collectCandidateSources: legacy abstain synth → non-viable, outputClass=template_abstain", () => {
+    const cands = collectCandidateSources({
+      synth: PLAIN_LANGUAGE_WITHHOLD_MESSAGE,
+      baseline: null,
+    });
+    const synth = cands.find((c) => c.type === "synth")!;
+    expect(synth.passedPreFilters).toBe(false);
+    expect(synth.preFilterReason).toBe("template_abstain");
+    expect(synth.outputClass).toBe("template_abstain");
+    // The body is preserved on the candidate (so audits can see what
+    // was rejected) but the candidate is not viable.
+    expect(synth.body).toBe(PLAIN_LANGUAGE_WITHHOLD_MESSAGE);
+  });
+
+  test("collectCandidateSources: real synth body → outputClass=real", () => {
+    const cands = collectCandidateSources({ synth: SHIP_BODY_A, baseline: null });
+    const synth = cands.find((c) => c.type === "synth")!;
+    expect(synth.outputClass).toBe("real");
+    expect(synth.passedPreFilters).toBe(true);
+  });
+
+  test("collectCandidateSources: absent slot → outputClass=absent", () => {
+    const cands = collectCandidateSources({ synth: null, baseline: null });
+    const synth = cands.find((c) => c.type === "synth")!;
+    expect(synth.outputClass).toBe("absent");
+    expect(synth.preFilterReason).toBe("absent");
+  });
+
+  test("gate: legacy abstain in synth slot only → WITHHOLD with canonical envelope", () => {
+    // The P0 reproduction: synth produces the legacy ADES template,
+    // baseline + recovery are absent. Pre-fix behavior: the gate
+    // accepted the template body, ran arbitration with one
+    // "candidate", forced confidence=low + posture=useful_but_conditional
+    // (Block B single-source rule), and PUBLISHED the legacy abstain
+    // text. Post-fix: synth is template_abstain → non-viable → no
+    // viable candidates → WITHHOLD with the canonical gate envelope.
+    const result = runGate({ synth: PLAIN_LANGUAGE_WITHHOLD_MESSAGE, baseline: null });
+    expect(result.metadata.withheld).toBe(true);
+    expect(result.metadata.chosenSource).toBe("none");
+    expect(result.posture).toBe("not_enough_signal");
+    expect(result.confidence).toBe("none");
+    expect(result.metadata.synthOutputClass).toBe("template_abstain");
+    // Public body is the canonical gate envelope, not the legacy text.
+    expect(result.body).toBe(buildTruthIntegrityWithholdBody());
+    expect(result.body).toContain(CANNED_NO_USABLE_ANSWER_LEAD);
+    expect(result.body).not.toContain("considerations that cannot be fully resolved");
+    expectLockedMetadataShape(result.metadata);
+  });
+
+  test("gate: legacy abstain synth + real baseline → falls through to baseline", () => {
+    // When the synth slot is template_abstain but a real baseline
+    // exists, the gate must NOT withhold — it should publish the
+    // baseline (non-synth cap → useful_but_conditional). The
+    // template-abstain rejection is local to the synth slot.
+    const result = runGate({
+      synth: PLAIN_LANGUAGE_WITHHOLD_MESSAGE,
+      baseline: SHIP_BODY_A,
+    });
+    expect(result.metadata.withheld).toBe(false);
+    expect(result.metadata.chosenSource).toBe("baseline");
+    expect(result.metadata.fallbackUsed).toBe(true);
+    expect(result.posture).toBe("useful_but_conditional");
+    expect(result.metadata.synthOutputClass).toBe("template_abstain");
+  });
+
+  test("gate metadata: synthOutputClass='real' on a normal happy path", () => {
+    const result = runGate({
+      synth: SHIP_BODY_A,
+      baseline: null,
+      advisoryRecovery: SHIP_BODY_B,
+    });
+    expect(result.metadata.synthOutputClass).toBe("real");
+    expect(result.metadata.withheld).toBe(false);
+  });
+
+  test("gate metadata: synthOutputClass='absent' when synth slot is null", () => {
+    const result = runGate({ synth: null, baseline: SHIP_BODY_A });
+    expect(result.metadata.synthOutputClass).toBe("absent");
   });
 
   test("Step 5: log line emits exactly the locked field set", () => {

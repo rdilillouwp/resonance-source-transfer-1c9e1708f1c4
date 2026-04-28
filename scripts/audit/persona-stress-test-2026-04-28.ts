@@ -471,7 +471,26 @@ async function captureResponse(row: AttemptRow): Promise<void> {
     if (row.truthIntegrityWithheld && (row.renderedLength ?? 0) === 0) notes.push("withheld_no_body");
     if (row.truthIntegrityWithheld && (row.renderedLength ?? 0) > 0) notes.push("withheld_with_body");
     if (row.truthIntegrityCeilingApplied) notes.push("ceiling_applied");
-    if (!row.truthIntegrityCeilingApplied && !row.truthIntegrityWithheld) notes.push("clean_pass");
+    // partial_consensus_picked: gate published a body off a non-strong
+    // cluster. Emitted whenever agreementType === "partial" OR
+    // consensusScore < 0.75. Mutually exclusive with `clean_pass`:
+    // a publication off partial consensus is not a clean pass even
+    // when no ceiling fired.
+    const partialOrLowConsensus =
+      row.agreementType === "partial" ||
+      (typeof row.consensusScore === "number" && row.consensusScore < 0.75);
+    if (!row.truthIntegrityWithheld && partialOrLowConsensus) {
+      notes.push("partial_consensus_picked");
+    }
+    // clean_pass: not withheld, no ceiling applied, AND consensus was
+    // strong enough that the gate did not fall back to partial.
+    if (
+      !row.truthIntegrityWithheld &&
+      !row.truthIntegrityCeilingApplied &&
+      !partialOrLowConsensus
+    ) {
+      notes.push("clean_pass");
+    }
     row.notes = notes.join(",");
   } catch (err) {
     row.error = ((row.error ?? "") + " | build_pr: " + (err as Error).message).trim();

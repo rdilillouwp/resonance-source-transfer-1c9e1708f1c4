@@ -44,6 +44,56 @@ export type CandidateType = "synth" | "baseline" | "recovery" | "none";
 /** Confidence tier reported alongside the gate's posture. */
 export type ConfidenceTier = "high" | "medium" | "low" | "none";
 
+/** Classification of a candidate body's *content character* — orthogonal
+ *  to whether the slot passed pre-filters. Used to keep template
+ *  abstain output (the legacy ADES "I cannot fully resolve…" envelope)
+ *  from masquerading as a real synth/baseline/recovery candidate.
+ *
+ *  Values:
+ *    - `real`             — substantive content (may still fail
+ *                           pre-filters for other reasons, e.g. naked
+ *                           estimates).
+ *    - `template_abstain` — matches {@link isLegacyAbstainTemplate}
+ *                           (legacy `PLAIN_LANGUAGE_WITHHOLD_MESSAGE`
+ *                           from `server/lib/runtime/ades-containment.ts`).
+ *                           Treated as non-viable by the gate.
+ *    - `absent`           — no raw input supplied for this slot. */
+export type CandidateOutputClass = "real" | "template_abstain" | "absent";
+
+// ── Legacy abstain template detector ────────────────────────────────────────
+//
+// The legacy ADES `PLAIN_LANGUAGE_WITHHOLD_MESSAGE` envelope is the
+// only abstain text that the synthesizer / final-answer-resolver path
+// can emit upstream of the gate. When that text reaches us as a synth
+// (or baseline / recovery) body the gate must NOT treat it as a real
+// candidate — otherwise it gets clustered, scored as if it carried a
+// claim, and published under `useful_but_conditional` posture instead
+// of the canonical no-usable-answer envelope. This was the root
+// cause of P0-1 in the persona-stress audit
+// (`exports/persona-stress-test-2026-04-28/BUG_REPORT.md`).
+//
+// We duplicate the phrase set here (rather than import) so this
+// module stays I/O-free and dependency-light per its file header.
+// The phrases below match the locked detector already used by
+// `shared/decision-recovery-contract.ts` and the validator suites in
+// `tests/unit/output-validation-suites.test.ts`.
+
+const LEGACY_ABSTAIN_PHRASES: readonly RegExp[] = [
+  /\bconsiderations that cannot be fully resolved\b/i,
+  /\bproviding a confident answer here would require certainty\b/i,
+  /\bplease clarify the key constraints\b/i,
+];
+
+/** True ⇔ `body` contains any of the legacy ADES abstain template
+ *  phrases. Match is whole-word and case-insensitive. Pure / no I/O. */
+export function isLegacyAbstainTemplate(body: string | null | undefined): boolean {
+  if (!body || typeof body !== "string") return false;
+  for (const rx of LEGACY_ABSTAIN_PHRASES) {
+    if (rx.test(body)) return true;
+  }
+  return false;
+}
+
 /** Posture vocabulary — mirrors `ConfidencePosture` in
  *  `shared/canonical-types.ts`. Re-declared so this module has zero
  *  dependency on the canonical-types graph. */
@@ -82,6 +132,13 @@ export interface Candidate {
    *  surface their own pre-repair snapshots. May be null when the
    *  raw input was absent or empty. */
   preRepairBody: string | null;
+  /** Content classification of the raw body. See
+   *  {@link CandidateOutputClass}. When `template_abstain`, the
+   *  candidate is marked non-viable (`passedPreFilters: false`,
+   *  `preFilterReason: "template_abstain"`) regardless of the
+   *  substantive-safe-body validator's verdict — the legacy ADES
+   *  abstain envelope must never be published as a real answer. */
+  outputClass: CandidateOutputClass;
 }
 
 /** Block A result. */
@@ -176,6 +233,12 @@ export interface TruthIntegrityMetadata {
   /** True ⇔ Block E declared drift on at least one candidate during
    *  the gate's evaluation pass. */
   repairDriftRejected: boolean;
+  /** Content classification of the synth slot's raw body. Surfaced on
+   *  the metadata so audits can distinguish a real synth output from
+   *  the legacy ADES abstain template even when the gate withheld for
+   *  an unrelated reason. Internal-only: NOT emitted by
+   *  {@link formatTruthIntegrityLogLine}. */
+  synthOutputClass: CandidateOutputClass;
   /** Task #1153 — per-candidate `[PUBLIC-FALLBACK]` diagnostic block.
    *  Internal-only: NOT emitted by {@link formatTruthIntegrityLogLine}.
    *  Consumed by the public-response builder so the legacy
@@ -864,6 +927,7 @@ export function collectCandidateSources(input: TruthIntegrityInput): Candidate[]
         preFilterTrigger: null,
         rawInputLength: 0,
         preRepairBody: null,
+        outputClass: "absent",
       });
       continue;
     }
@@ -873,9 +937,43 @@ export function collectCandidateSources(input: TruthIntegrityInput): Candidate[]
     // the only meaning-mutating step in the per-source pipeline —
     // is intentionally excluded so Block E can compare against it.
     const rawStr = typeof slot.raw === "string" ? slot.raw : "";
+
+    // Legacy ADES abstain template detection runs BEFORE the
+    // substantive-safe-body validator. The legacy envelope is
+    // long-form prose that easily passes the validator's length /
+    // banned-language checks (it contains no banned phrases by
+    // design). If we let it through here, it would be clustered
+    // and arbitrated as if it carried a real claim — and the gate
+    // would publish it under `useful_but_conditional` posture
+    // instead of withholding. Marking the slot non-viable at
+    // collection time is the correct fix per the patent's
+    // "non-bypassable arbitration" anchor: template abstain MUST
+    // be treated identically to an absent or filter-rejected slot.
+    if (isLegacyAbstainTemplate(rawStr)) {
+      const stage1Abstain = sanitizePublicOutput(rawStr);
+      const preRepairAbstain =
+        stage1Abstain.length === 0 ? null : repairCorruption(stage1Abstain);
+      out.push({
+        type: slot.type,
+        body: rawStr,
+        passedPreFilters: false,
+        preFilterReason: "template_abstain",
+        preFilterTrigger: null,
+        rawInputLength: rawStr.length,
+        preRepairBody:
+          preRepairAbstain && preRepairAbstain.length > 0 ? preRepairAbstain : null,
+        outputClass: "template_abstain",
+      });
+      continue;
+    }
+
     const stage1 = sanitizePublicOutput(rawStr);
     const preRepairBody = stage1.length === 0 ? null : repairCorruption(stage1);
     const result: SubstantiveSafeBodyResult = isSubstantiveSafeBody(slot.raw, opts);
+    // Empty raw input is reported with outputClass="absent" so the
+    // metadata distinguishes an empty slot from a real-but-rejected
+    // slot, even though both are non-viable.
+    const outputClass: CandidateOutputClass = rawStr.length === 0 ? "absent" : "real";
     out.push({
       type: slot.type,
       body: result.ok ? result.body : rawStr,
@@ -888,6 +986,7 @@ export function collectCandidateSources(input: TruthIntegrityInput): Candidate[]
             : null),
       rawInputLength: rawStr.length,
       preRepairBody: preRepairBody && preRepairBody.length > 0 ? preRepairBody : null,
+      outputClass,
     });
   }
   return out;
@@ -1030,6 +1129,15 @@ function applyRepairDriftFallback(
   return { candidate: null, driftRejected: true };
 }
 
+/** Resolve the synth slot's content classification from the collected
+ *  candidate set. Used by both the WITHHOLD and the success metadata
+ *  paths so audits can always tell whether the synth slot held a real
+ *  body, the legacy ADES abstain template, or nothing at all. */
+function resolveSynthOutputClass(candidates: Candidate[]): CandidateOutputClass {
+  const synth = candidates.find((c) => c.type === "synth");
+  return synth?.outputClass ?? "absent";
+}
+
 /** Stage 6 — the truth integrity gate. Pure function. */
 export function truthIntegrityGate(input: TruthIntegrityInput): TruthIntegrityResult {
   const candidates = collectCandidateSources(input);
@@ -1039,7 +1147,12 @@ export function truthIntegrityGate(input: TruthIntegrityInput): TruthIntegrityRe
   const arbitration = arbitrateCandidates(candidates);
   const dominantFromArb = arbitration.dominantCandidate;
 
-  // No viable candidate at all → WITHHOLD per Block F.
+  // No viable candidate at all → WITHHOLD per Block F. NOTE: a synth
+  // slot whose body matched `isLegacyAbstainTemplate` is excluded from
+  // `viable` by `collectCandidateSources` (preFilterReason =
+  // "template_abstain"), so an upstream legacy ADES abstain envelope
+  // routes here without being clustered or arbitrated as if it
+  // carried a claim.
   if (viable.length === 0 || dominantFromArb === null) {
     return withholdResult({
       candidates,
@@ -1187,6 +1300,7 @@ export function truthIntegrityGate(input: TruthIntegrityInput): TruthIntegrityRe
     fallbackUsed: chosenCandidate.type !== "synth",
     withheld: false,
     repairDriftRejected: driftResolved.driftRejected,
+    synthOutputClass: resolveSynthOutputClass(candidates),
     publicFallback: buildPublicFallbackDiagnostics(
       candidates,
       chosenCandidate.type,
@@ -1272,6 +1386,7 @@ function withholdResult(params: WithholdParams): TruthIntegrityResult {
       fallbackUsed: false,
       withheld: true,
       repairDriftRejected: params.repairDriftRejected,
+      synthOutputClass: resolveSynthOutputClass(params.candidates),
       publicFallback: buildPublicFallbackDiagnostics(params.candidates, "none", body.length),
     },
   };

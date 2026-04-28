@@ -501,12 +501,21 @@ function applyTruthIntegrityCeiling(
     import("@shared/truth-integrity").ConfidenceTier
   >).find((k) => CONFIDENCE_ORDINAL[k] === clampedOrd) ?? truthIntegrity.confidenceTier;
 
-  // Strip the internal-only `publicFallback` diagnostic block before
-  // attaching the metadata to the public response — the diagnostics
-  // are consumed inside the request handler for the [PUBLIC-FALLBACK]
-  // log line and have no place on the externally visible payload.
-  const { publicFallback: _publicFallback, ...publicMetadata } = truthIntegrity.metadata;
+  // Strip internal-only diagnostic fields before attaching the
+  // metadata to the public response. The fields stripped here are
+  // consumed inside the request handler / audit tooling and have no
+  // place on the externally visible payload:
+  //   - `publicFallback`: feeds the [PUBLIC-FALLBACK] log line.
+  //   - `synthOutputClass` (Task #1164): lets the persona-stress audit
+  //     distinguish a real synth output from the legacy ADES abstain
+  //     template; not part of the public canonical contract.
+  const {
+    publicFallback: _publicFallback,
+    synthOutputClass: _synthOutputClass,
+    ...publicMetadata
+  } = truthIntegrity.metadata;
   void _publicFallback;
+  void _synthOutputClass;
   response.truthIntegrity = { ...publicMetadata, confidenceTier: clampedTier };
   return response;
 }

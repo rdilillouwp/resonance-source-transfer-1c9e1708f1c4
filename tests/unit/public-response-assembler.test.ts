@@ -429,6 +429,10 @@ describe("assembler — truth-integrity confidence-tier ceiling (Task #1153)", (
     // The internal-only `publicFallback` diagnostic block MUST NOT
     // be exposed on the public response.
     expect((r.truthIntegrity as Record<string, unknown>).publicFallback).toBeUndefined();
+    // Task #1164: the internal-only `synthOutputClass` discriminator
+    // MUST also stay off the public payload. Audits read it through
+    // private channels (gate metadata, not `PublicResponse`).
+    expect((r.truthIntegrity as Record<string, unknown>).synthOutputClass).toBeUndefined();
   });
 
   test("posture ceiling still downgrades when stronger than the assembled posture", () => {
