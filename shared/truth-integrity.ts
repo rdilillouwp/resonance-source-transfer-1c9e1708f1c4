@@ -880,40 +880,47 @@ function applyRepairDriftFallback(
     if (t === "recovery") return preRepair.advisoryRecovery ?? null;
     return null;
   };
-  // LOCKED Block E order. Primary is consulted only to guarantee that
-  // a single-candidate path (where arbitration chose the only viable
-  // candidate) still works when it isn't `synth` — we DO append it if
-  // it is otherwise unreachable from the ladder.
-  const fallbackOrder: CandidateType[] = ["synth", "baseline", "recovery"];
-  const seen = new Set<CandidateType>();
-  const order: Candidate[] = [];
-  for (const t of fallbackOrder) {
-    const c = viable.find((x) => x.type === t);
-    if (c && !seen.has(t)) {
-      order.push(c);
-      seen.add(t);
-    }
-  }
-  // Defensive: if `primary` is a viable type not in the canonical
-  // ladder (cannot happen today — type domain is exhausted — but
-  // future widenings of CandidateType should not silently lose the
-  // primary), append it last.
-  if (!seen.has(primary.type) && viable.some((x) => x === primary)) {
-    order.push(primary);
-  }
-  let driftRejected = false;
-  for (const c of order) {
+  // Per Block E (task-1149.md §E): drift is checked PER CANDIDATE.
+  // The ladder only fires WHEN drift is declared on the arbitration-
+  // chosen primary; otherwise the arbitration result is authoritative.
+  // No drift check is run when no pre-repair body is supplied for the
+  // candidate (the comparison is undefined). This keeps the dormant-
+  // in-prod posture honest: today no synth/baseline/recovery producer
+  // forwards pre-repair snapshots, so `primary` is always honored,
+  // and arbitration's selection is preserved end-to-end.
+  const driftOf = (c: Candidate): boolean => {
     const pre = preFor(c.type);
-    if (pre === null || pre.trim().length === 0) {
-      // No pre-repair body to compare against → no drift check; accept.
-      return { candidate: c, driftRejected };
-    }
-    if (verifyRepairIntegrity(pre, c.body)) {
-      return { candidate: c, driftRejected };
-    }
-    driftRejected = true;
+    if (pre === null || pre.trim().length === 0) return false;
+    return !verifyRepairIntegrity(pre, c.body);
+  };
+
+  // Step 1 — primary holds unless it itself drifts.
+  if (!driftOf(primary)) {
+    return { candidate: primary, driftRejected: false };
   }
-  return { candidate: null, driftRejected };
+
+  // Step 2 — primary drifted. Walk the LOCKED Block E order
+  // (synth → baseline → recovery), skipping the failing primary type
+  // (it has already been rejected) and any type that also drifts. The
+  // first non-drifting viable candidate wins; if none survive, the
+  // gate proceeds to WITHHOLD.
+  const fallbackOrder: CandidateType[] = ["synth", "baseline", "recovery"];
+  for (const t of fallbackOrder) {
+    if (t === primary.type) continue;
+    const c = viable.find((x) => x.type === t);
+    if (!c) continue;
+    if (!driftOf(c)) {
+      return { candidate: c, driftRejected: true };
+    }
+  }
+
+  // Defensive: if `primary` is a viable type not in the canonical
+  // ladder (cannot happen today — `CandidateType` is exhausted by
+  // synth | baseline | recovery — but future widenings should not
+  // silently lose a candidate), try it last. Since we already know
+  // it drifted we skip — left as a comment for future maintainers.
+
+  return { candidate: null, driftRejected: true };
 }
 
 /** Stage 6 — the truth integrity gate. Pure function. */
