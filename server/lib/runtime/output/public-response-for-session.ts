@@ -287,14 +287,16 @@ export async function buildPublicResponseForSession(
   const canonicalState = extractCanonicalPublicationState(session);
 
   // Task #1149: the gate is the SOLE authority for the answer body
-  // between source_selection and serialize. When the gate withholds we
-  // pass `null` to the assembler so its honest_failure path emits the
-  // canonical canned envelope. We deliberately do NOT re-condition on
-  // `sourceSelection.source` here: re-introducing the legacy ladder as
-  // a null-suppressor would let legacy viability override the gate's
-  // verdict and silently re-open the source-ladder bypass that this
-  // layer is non-bypassable to close.
-  const chosenBody = tiMeta.withheld ? null : gateResult.body;
+  // between source_selection and serialize — INCLUDING the WITHHOLD
+  // path. We always hand `gateResult.body` to the assembler (never
+  // `null`); on withhold the gate already returned the canonical
+  // `buildWithheldFinalAnswer` envelope from
+  // `shared/terminal-outcome.ts`. We deliberately do NOT re-condition
+  // on `sourceSelection.source` here: re-introducing the legacy ladder
+  // as a null-suppressor would let legacy viability override the
+  // gate's verdict and silently re-open the source-ladder bypass that
+  // this layer is non-bypassable to close.
+  const chosenBody = gateResult.body;
 
   const finalResponse = assemblePublicResponse(assessment, chosenBody, {
     disagreementResolution,
@@ -307,6 +309,19 @@ export async function buildPublicResponseForSession(
       metadata: tiMeta,
     },
   });
+
+  // Task #1149 Block F enforcement: on every WITHHOLD path the
+  // serialized `answer` MUST be exactly the gate's canonical envelope
+  // (the `buildWithheldFinalAnswer` body from shared/terminal-outcome.ts).
+  // The assembler's `honest_failure` generator otherwise constructs its
+  // own envelope from the `assessment` payload — that bypass is the
+  // architectural violation Block F closes. Overlaying `gateResult.body`
+  // here makes the gate the sole authority for externally visible
+  // withhold text without disturbing the rest of the assembled
+  // response (locked posture, confidence, ceilings, log lines).
+  if (tiMeta.withheld && finalResponse) {
+    finalResponse.answer = gateResult.body;
+  }
 
   // Per-run preservation triple: raw synthesis → parsed snapshot →
   // rendered answer. Persists to the run logs so a regression in

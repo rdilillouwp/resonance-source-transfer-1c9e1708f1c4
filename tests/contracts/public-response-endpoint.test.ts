@@ -45,6 +45,8 @@ import {
   assemblePublicResponseUnflagged,
 } from "../../server/lib/runtime/output/public-response-assembler";
 import { truthIntegrityGateWithLegacySource } from "@shared/truth-integrity";
+import { CANNED_NO_USABLE_ANSWER_LEAD } from "@shared/source-precedence";
+import { buildWithheldFinalAnswer } from "@shared/terminal-outcome";
 import {
   containsBannedLanguage,
   containsNakedEstimate,
@@ -271,14 +273,20 @@ function expectedPublicResponse(
     },
   });
   const tiMeta = gateResult.metadata;
-  const chosenBody = tiMeta.withheld ? null : gateResult.body;
-  return assemblePublicResponseUnflagged(assessment, chosenBody, {
+  // Mirror the route's Block F enforcement: the gate body is the
+  // sole authority for the answer, including the WITHHOLD path.
+  const chosenBody = gateResult.body;
+  const response = assemblePublicResponseUnflagged(assessment, chosenBody, {
     truthIntegrity: {
       postureCeiling: gateResult.posture,
       confidenceTier: gateResult.confidence,
       metadata: tiMeta,
     },
   });
+  if (tiMeta.withheld) {
+    response.answer = gateResult.body;
+  }
+  return response;
 }
 
 function flatten(r: PublicResponse): string {
@@ -355,15 +363,41 @@ describe("Contract: GET /api/sessions/:id/public-response (Task #820)", () => {
     expect(pr.confidencePosture).toBe("not_enough_signal");
     expect(expected.confidencePosture).toBe("not_enough_signal");
 
-    // Honest failure carries no answer field.
-    expect(pr.answer).toBeUndefined();
-    expect(expected.answer).toBeUndefined();
+    // Task #1149 Block F: when the truth-integrity gate withholds,
+    // the answer body MUST be exactly the canonical no-usable-answer
+    // envelope produced by `buildWithheldFinalAnswer` — the gate is
+    // the sole authority for externally visible withhold text. No
+    // assembler-generated alternative envelope may be substituted.
+    expect(pr.answer).toBeDefined();
+    expect(pr.answer).toContain(CANNED_NO_USABLE_ANSWER_LEAD);
+    expect(expected.answer).toBe(pr.answer);
 
     // Field-mapping drift guard: route envelope must equal what the
     // orchestrator + assembler produce directly from the same inputs.
     expect(pr).toEqual(expected);
 
     assertNoBannedLanguage(pr, "honest_failure response");
+  });
+
+  it("withhold path: serialized answer is exactly the gate's canonical envelope", async () => {
+    // Block F enforcement (Task #1149) — direct assertion that the
+    // exact bytes of the gate's `buildWithheldFinalAnswer` envelope
+    // reach the route response. Asserting bytewise equality (not just
+    // a "starts with the lead" check) closes the bypass that would
+    // otherwise allow the assembler's `honest_failure` generator to
+    // construct a different envelope from the assessment payload.
+    const res = await supertest(server)
+      .get(`/api/sessions/${honestSessionId}/public-response`)
+      .set("x-session-token", ownerToken);
+    expect(res.status).toBe(200);
+    const pr = res.body.publicResponse as PublicResponse;
+    const canonicalEnvelope = buildWithheldFinalAnswer({
+      why:
+        "the truth integrity arbitration layer could not validate any candidate body against the surviving claim cluster",
+      whatWouldBeNeeded:
+        "successful re-run, or additional context that produces internally consistent claims",
+    });
+    expect(pr.answer).toBe(canonicalEnvelope);
   });
 
   it("qualified (owner token): publicResponse matches the orchestrator output", async () => {
