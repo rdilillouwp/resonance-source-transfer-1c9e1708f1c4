@@ -23,17 +23,17 @@
  */
 import fs from "node:fs";
 import path from "node:path";
-import { db } from "../../server/db.js";
-import { sessions } from "../../shared/schema.js";
-import { eq } from "drizzle-orm";
 import {
   CookieJar,
-  TERMINAL_STATUSES,
   apiRequest,
-  isDeliveryTerminal,
   seedCsrf,
-  type AdaptiveIntelligence,
 } from "../qa/_lib.js";
+import {
+  pollUntilTerminalHeartbeat,
+  recheckMissedTerminals,
+  type FailureMode,
+  type PollableRow,
+} from "../qa/_session-poller.js";
 import { buildPublicResponseForSession } from "../../server/lib/runtime/output/public-response-for-session.js";
 
 const INVITE_CODE = process.env.LIVE_INVITE_CODE;
@@ -63,28 +63,19 @@ fs.mkdirSync(OUT_DIR, { recursive: true });
 const STATE_PATH = path.join(OUT_DIR, "_state.json");
 
 /**
- * Failure-mode taxonomy for the heartbeat-aware runner.
- * Persisted to `_state.json` only — must not appear in rerun.json,
- * responses.json, REPORT.md, or REPORT.pdf.
+ * Failure-mode taxonomy is owned by `scripts/qa/_session-poller.ts`
+ * (FailureMode). Persisted to `_state.json` only — must not appear in
+ * rerun.json, responses.json, REPORT.md, or REPORT.pdf.
  *
  *   A_PROGRESSING_TERMINAL — session reached a terminal status normally
  *   B_STALE_WATCHDOG       — backend stopped advancing (heartbeat-stale, non-terminal)
  *   C_TERMINAL_MISSED      — terminal reached but the runner missed it; detected on final re-check
  *   D_SUBMISSION_FAILURE   — submit failed before a sessionId was ever assigned
  */
-type FailureMode =
-  | "A_PROGRESSING_TERMINAL"
-  | "B_STALE_WATCHDOG"
-  | "C_TERMINAL_MISSED"
-  | "D_SUBMISSION_FAILURE";
 
-interface SubmittedRow {
-  idx: number;
+interface SubmittedRow extends PollableRow {
   prompt: string;
-  sessionId: number | null;
   submittedAt: string;
-  terminalStatus?: string | null;
-  terminalAt?: string;
   /** Heartbeat-aware failure-mode tag. Only persisted in _state.json. */
   failureMode?: FailureMode;
   posture?: string;
@@ -142,173 +133,12 @@ async function submitOne(item: { idx: number; prompt: string }): Promise<Submitt
   }
 }
 
-/**
- * Heartbeat-rich snapshot of a session row. Captures every scalar field
- * the runner uses to decide "is this session still progressing?".
- *
- * Snapshot comparison (see `snapshotChanged`) compares ONLY these scalar
- * fields. The full `adaptiveIntelligence` JSON, `runtimeLayers`,
- * `terminalTruthSnapshot`, `terminalAssessment`, and `artifactDocument`
- * blobs are never deep-compared — internal churn inside those is not by
- * itself a heartbeat signal.
- *
- * Note: `completedCount` is an alias for `currentPhaseIndex` (see
- * server/routes.ts:10653) — the codebase already exposes them as the
- * same value.
- */
-interface SessionSnapshot {
-  status: string | null;
-  finalStatus: string | null;
-  outputStatus: string | null;
-  currentPhaseIndex: number | null;
-  /** Alias for currentPhaseIndex — kept for log readability. */
-  completedCount: number | null;
-  /** ISO string (or null) for stable equality compare. */
-  lastPhaseCompletedAt: string | null;
-  /** ISO string (or null) for stable equality compare. */
-  updatedAt: string | null;
-  /** adaptiveIntelligence.deliveryState — the single string field, NOT the parent object. */
-  deliveryState: string | null;
-}
-
-function isTerminalSnapshot(snap: SessionSnapshot): boolean {
-  return (
-    (snap.status !== null && TERMINAL_STATUSES.has(snap.status)) ||
-    isDeliveryTerminal(snap.deliveryState)
-  );
-}
-
-function snapshotChanged(prev: SessionSnapshot | null, next: SessionSnapshot): boolean {
-  if (prev === null) return true;
-  return (
-    prev.status !== next.status ||
-    prev.finalStatus !== next.finalStatus ||
-    prev.outputStatus !== next.outputStatus ||
-    prev.currentPhaseIndex !== next.currentPhaseIndex ||
-    prev.lastPhaseCompletedAt !== next.lastPhaseCompletedAt ||
-    prev.updatedAt !== next.updatedAt ||
-    prev.deliveryState !== next.deliveryState
-  );
-}
-
-/** Tracked heartbeat field names — kept in one place for diagnostics. */
-const TRACKED_FIELDS = [
-  "status",
-  "finalStatus",
-  "outputStatus",
-  "currentPhaseIndex",
-  "lastPhaseCompletedAt",
-  "updatedAt",
-  "deliveryState",
-] as const;
-type TrackedField = (typeof TRACKED_FIELDS)[number];
-
-/**
- * Diff two snapshots, returning the field names that changed.
- * When `prev` is null the snapshot is the first observation — return
- * the explicit sentinel so callers can distinguish "fresh" from
- * "seen-and-stable".
- */
-function changedFields(prev: SessionSnapshot | null, next: SessionSnapshot): TrackedField[] | ["<initial>"] {
-  if (prev === null) return ["<initial>"];
-  const out: TrackedField[] = [];
-  for (const field of TRACKED_FIELDS) {
-    if (prev[field] !== next[field]) out.push(field);
-  }
-  return out;
-}
-
-/**
- * Diff two snapshots, returning the field names that stayed identical.
- * Used by the stall-diagnostic to make "what stopped moving" explicit.
- */
-function unchangedFields(prev: SessionSnapshot | null, next: SessionSnapshot): TrackedField[] {
-  if (prev === null) return [];
-  const out: TrackedField[] = [];
-  for (const field of TRACKED_FIELDS) {
-    if (prev[field] === next[field]) out.push(field);
-  }
-  return out;
-}
-
-async function pollOne(sessionId: number): Promise<SessionSnapshot> {
-  const [row] = await db
-    .select({
-      status: sessions.status,
-      finalStatus: sessions.finalStatus,
-      outputStatus: sessions.outputStatus,
-      currentPhaseIndex: sessions.currentPhaseIndex,
-      lastPhaseCompletedAt: sessions.lastPhaseCompletedAt,
-      updatedAt: sessions.updatedAt,
-      ai: sessions.adaptiveIntelligence,
-    })
-    .from(sessions)
-    .where(eq(sessions.id, sessionId));
-  if (!row) {
-    return {
-      status: null,
-      finalStatus: null,
-      outputStatus: null,
-      currentPhaseIndex: null,
-      completedCount: null,
-      lastPhaseCompletedAt: null,
-      updatedAt: null,
-      deliveryState: null,
-    };
-  }
-  const ai = (row.ai ?? {}) as AdaptiveIntelligence;
-  const phase = row.currentPhaseIndex ?? null;
-  return {
-    status: row.status ?? null,
-    finalStatus: row.finalStatus ?? null,
-    outputStatus: row.outputStatus ?? null,
-    currentPhaseIndex: phase,
-    completedCount: phase,
-    lastPhaseCompletedAt: row.lastPhaseCompletedAt
-      ? row.lastPhaseCompletedAt.toISOString()
-      : null,
-    updatedAt: row.updatedAt ? row.updatedAt.toISOString() : null,
-    deliveryState: ai.deliveryState ?? null,
-  };
-}
-
-/**
- * Fetch a sanitized session row for the stall-diagnostic snapshot.
- * Excludes large jsonb blobs (`runtimeLayers`, `terminalTruthSnapshot`,
- * `terminalAssessment`, `artifactDocument`, `adaptiveIntelligence`) so
- * the dump stays readable. Returns `null` if the row vanished.
- */
-async function fetchDiagnosticSnapshot(sessionId: number): Promise<Record<string, unknown> | null> {
-  const [row] = await db
-    .select({
-      id: sessions.id,
-      status: sessions.status,
-      finalStatus: sessions.finalStatus,
-      outputStatus: sessions.outputStatus,
-      failureReason: sessions.failureReason,
-      currentPhaseIndex: sessions.currentPhaseIndex,
-      phaseRoute: sessions.phaseRoute,
-      routeProfile: sessions.routeProfile,
-      lastPhaseCompletedAt: sessions.lastPhaseCompletedAt,
-      updatedAt: sessions.updatedAt,
-      createdAt: sessions.createdAt,
-      publicationState: sessions.publicationState,
-      publicationReasonCode: sessions.publicationReasonCode,
-      snapshotStatus: sessions.snapshotStatus,
-      baselineStatus: sessions.baselineStatus,
-      baselineLastError: sessions.baselineLastError,
-      baselineRetryCount: sessions.baselineRetryCount,
-    })
-    .from(sessions)
-    .where(eq(sessions.id, sessionId));
-  if (!row) return null;
-  return {
-    ...row,
-    lastPhaseCompletedAt: row.lastPhaseCompletedAt?.toISOString() ?? null,
-    updatedAt: row.updatedAt?.toISOString() ?? null,
-    createdAt: row.createdAt?.toISOString() ?? null,
-  };
-}
+// Heartbeat-aware polling primitives (SessionSnapshot, isTerminalSnapshot,
+// snapshotChanged, changedFields, unchangedFields, pollOne,
+// fetchDiagnosticSnapshot, pollUntilTerminalHeartbeat, recheckMissedTerminals)
+// live in `scripts/qa/_session-poller.ts` so future live-battery audit
+// scripts can reuse the same stall-detection contract without copy-paste
+// drift. This script keeps only its prompt-suite/state/report logic local.
 
 async function main() {
   process.env.PUBLIC_RESPONSE_V2 = process.env.PUBLIC_RESPONSE_V2 ?? "1";
@@ -332,164 +162,11 @@ async function main() {
   console.log(
     `[live-rerun] submit+poll — sequential foreground per prompt (resume: ${alreadySubmitted}/${PROMPTS.length} already submitted)`,
   );
-  const POLL_INTERVAL_MS = 5000;
-  const STALL_THRESHOLD_MS = 120 * 1000;
-  /** Force a status line every Nth poll even if nothing changed (≈30s @ 5s poll). */
-  const HEARTBEAT_LOG_EVERY = 6;
   const startWall = Date.now();
-
-  function logPoll(
-    row: SubmittedRow,
-    snap: SessionSnapshot,
-    secondsSinceLastProgress: number,
-    heartbeatAgeSec: number | null,
-    terminal: boolean,
-  ): void {
-    const hb = heartbeatAgeSec === null ? "?" : `${heartbeatAgeSec.toFixed(0)}s`;
-    console.log(
-      `  [${row.idx}] s=${row.sessionId} status=${snap.status ?? "?"} phase=${snap.completedCount ?? "?"} ageSinceProgress=${secondsSinceLastProgress.toFixed(0)}s heartbeatAge=${hb} terminal=${terminal ? "yes" : "no"}`,
-    );
-  }
-
-  async function pollUntilTerminal(row: SubmittedRow): Promise<void> {
-    if (!row.sessionId) {
-      // Nothing to poll — submission failed before a sessionId was assigned.
-      row.failureMode = "D_SUBMISSION_FAILURE";
-      saveState(rows);
-      return;
-    }
-    if (row.terminalAt) {
-      // Already known terminal from a previous run; preserve mode tag.
-      row.failureMode ??= "A_PROGRESSING_TERMINAL";
-      return;
-    }
-
-    const sessionStart = Date.now();
-    let lastProgressSnapshot: SessionSnapshot | null = null;
-    let lastProgressAt = Date.now();
-    let pollsSinceLastLog = 0;
-    let lastLoggedSignature = "";
-    /** How long to wait for a vanished session before bailing out — see VANISHED escape hatch below. */
-    const NULL_SNAPSHOT_ESCAPE_MS = 5 * 60 * 1000;
-
-    // eslint-disable-next-line no-constant-condition
-    while (true) {
-      const snap = await pollOne(row.sessionId);
-      const now = Date.now();
-      const terminal = isTerminalSnapshot(snap);
-      const heartbeatAgeSec = snap.updatedAt
-        ? (now - new Date(snap.updatedAt).getTime()) / 1000
-        : null;
-
-      // Vanished-session escape hatch (mapped into the A/B/C/D
-      // taxonomy as B_STALE_WATCHDOG with an explicit diagnostic
-      // reason). If the row is fully absent from the DB (status AND
-      // updatedAt both null) we cannot prove server-stale via the
-      // standard `(now - updatedAt) >= STALL_THRESHOLD_MS` check —
-      // `updatedAt` itself is null. Treating this as a strict heartbeat
-      // failure (B) keeps every non-terminal resolution within the
-      // defined four-mode taxonomy; the diagnostic text below is the
-      // operator's signal that the trigger was a vanished row rather
-      // than ordinary backend silence.
-      if (snap.status === null && snap.updatedAt === null) {
-        const ageSec = (now - sessionStart) / 1000;
-        if (ageSec * 1000 >= NULL_SNAPSHOT_ESCAPE_MS) {
-          // Emit the same structured diagnostic block shape as the
-          // normal stale-watchdog path (with `<not found>` row) so
-          // operators see consistent forensics regardless of trigger.
-          const diag = await fetchDiagnosticSnapshot(row.sessionId);
-          console.log("");
-          console.log(`  [${row.idx}] s=${row.sessionId} SUSPECTED STALL (vanished row) — diagnostic snapshot:`);
-          console.log(`    runner observation: secondsSinceSubmit=${ageSec.toFixed(0)}s heartbeatAge=<unprovable> — session row absent from DB for ≥ ${NULL_SNAPSHOT_ESCAPE_MS / 1000}s`);
-          console.log(`    last known progress marker: <none> — pollOne returned all-null snapshot every poll`);
-          console.log(`    last-progress recorded at: <never observed>`);
-          console.log(`    fields that CHANGED since last progress: <none — never observed any non-null value>`);
-          console.log(`    fields UNCHANGED since last progress: <all — never observed any non-null value>`);
-          console.log(`    heartbeat is stale: unprovable — updatedAt is null because the session row no longer exists`);
-          if (diag) {
-            console.log(`    full session row (large jsonb blobs excluded):`);
-            console.log(JSON.stringify(diag, null, 2).split("\n").map((l) => `      ${l}`).join("\n"));
-          } else {
-            console.log(`    full session row: <not found>`);
-          }
-          console.log("");
-          console.log(`  [${row.idx}] s=${row.sessionId} classifying as B_STALE_WATCHDOG (heartbeat unprovable: updatedAt is null)`);
-          row.terminalStatus = "STALL";
-          row.failureMode = "B_STALE_WATCHDOG";
-          row.error = ((row.error ?? "") + ` | stale_watchdog: session row vanished from DB after ${ageSec.toFixed(0)}s (heartbeat unprovable)`).trim();
-          saveState(rows);
-          return;
-        }
-      }
-
-      if (snapshotChanged(lastProgressSnapshot, snap)) {
-        lastProgressSnapshot = snap;
-        lastProgressAt = now;
-      }
-      const secondsSinceLastProgress = (now - lastProgressAt) / 1000;
-
-      // Compact logging: emit when the row signature changes, when terminal
-      // is reached, or every Nth poll to confirm liveness.
-      const sig = `${snap.status}|${snap.completedCount}|${terminal}`;
-      if (sig !== lastLoggedSignature || pollsSinceLastLog >= HEARTBEAT_LOG_EVERY || terminal) {
-        logPoll(row, snap, secondsSinceLastProgress, heartbeatAgeSec, terminal);
-        lastLoggedSignature = sig;
-        pollsSinceLastLog = 0;
-      } else {
-        pollsSinceLastLog += 1;
-      }
-
-      if (terminal) {
-        row.terminalStatus = snap.status ?? snap.deliveryState ?? "terminal";
-        row.terminalAt = new Date(now).toISOString();
-        row.failureMode = "A_PROGRESSING_TERMINAL";
-        saveState(rows);
-        console.log(
-          `  [${row.idx}] s=${row.sessionId} terminal=${row.terminalStatus} (after ${((now - sessionStart) / 1000).toFixed(1)}s)`,
-        );
-        return;
-      }
-
-      // Stall detection: BOTH the local heartbeat (lastProgressAt) AND the
-      // server's updatedAt must be older than the threshold. If updatedAt
-      // is unavailable we cannot prove staleness — keep polling.
-      const localStale = now - lastProgressAt >= STALL_THRESHOLD_MS;
-      const serverStale =
-        heartbeatAgeSec !== null && heartbeatAgeSec * 1000 >= STALL_THRESHOLD_MS;
-      if (localStale && serverStale && !terminal) {
-        // Diagnostic snapshot before declaring stall. Compare the current
-        // snapshot against the snapshot at the time of last observed
-        // progress so the operator can see exactly which fields stopped
-        // moving — not just a static field-name list.
-        const diag = await fetchDiagnosticSnapshot(row.sessionId);
-        const changed = changedFields(lastProgressSnapshot, snap);
-        const stable = unchangedFields(lastProgressSnapshot, snap);
-        const lastProgressIso = new Date(lastProgressAt).toISOString();
-        console.log("");
-        console.log(`  [${row.idx}] s=${row.sessionId} SUSPECTED STALL — diagnostic snapshot:`);
-        console.log(`    runner observation: secondsSinceLastProgress=${secondsSinceLastProgress.toFixed(0)}s heartbeatAge=${heartbeatAgeSec?.toFixed(0) ?? "?"}s — both ≥ ${STALL_THRESHOLD_MS / 1000}s`);
-        console.log(`    last known progress marker: status=${snap.status} phase=${snap.completedCount} updatedAt=${snap.updatedAt} lastPhaseCompletedAt=${snap.lastPhaseCompletedAt} deliveryState=${snap.deliveryState}`);
-        console.log(`    last-progress recorded at: ${lastProgressIso}`);
-        console.log(`    fields that CHANGED since last progress: ${changed.length === 0 ? "<none>" : changed.join(", ")}`);
-        console.log(`    fields UNCHANGED since last progress: ${stable.length === 0 ? "<none>" : stable.join(", ")}`);
-        console.log(`    heartbeat is stale: yes — runner stopped seeing updates from the backend`);
-        if (diag) {
-          console.log(`    full session row (large jsonb blobs excluded):`);
-          console.log(JSON.stringify(diag, null, 2).split("\n").map((l) => `      ${l}`).join("\n"));
-        } else {
-          console.log(`    full session row: <not found>`);
-        }
-        console.log("");
-        row.terminalStatus = "STALL";
-        row.failureMode = "B_STALE_WATCHDOG";
-        row.error = ((row.error ?? "") + ` | stale_watchdog: no progress for ${secondsSinceLastProgress.toFixed(0)}s, updatedAt age ${heartbeatAgeSec?.toFixed(0) ?? "?"}s`).trim();
-        saveState(rows);
-        return;
-      }
-
-      await new Promise((r) => setTimeout(r, POLL_INTERVAL_MS));
-    }
-  }
+  // Defaults for poll interval, stall threshold, heartbeat-log cadence,
+  // and the vanished-row escape hatch live in `_session-poller.ts`. The
+  // helper's defaults match the inline values this script previously
+  // used (5s / 120s / every-6th / 5-min) so behavior is byte-identical.
 
   // Per-prompt foreground sequence: submit one prompt, poll it to a
   // resolution (terminal | stall | submission-failure), then advance.
@@ -510,37 +187,16 @@ async function main() {
       );
       row = submitted;
     }
-    await pollUntilTerminal(row);
+    await pollUntilTerminalHeartbeat(row, { onPersist: () => saveState(rows) });
   }
   // Sort rows back into prompt-index order for deterministic output.
   rows.sort((a, b) => a.idx - b.idx);
 
   // Final re-check: any row marked B_STALE_WATCHDOG might have actually
   // reached terminal between the last heartbeat poll and the diagnostic
-  // dump. Demote those to C_TERMINAL_MISSED.
-  for (const row of rows) {
-    if (row.failureMode !== "B_STALE_WATCHDOG" || !row.sessionId) continue;
-    const recheck = await pollOne(row.sessionId);
-    if (isTerminalSnapshot(recheck)) {
-      row.terminalStatus = recheck.status ?? recheck.deliveryState ?? "terminal";
-      // Prefer the snapshot-derived terminal time over wall-clock so the
-      // recorded terminalAt reflects when the backend actually finished
-      // (which is what the runner missed). Fall back to wall-clock if
-      // neither field is available.
-      row.terminalAt =
-        recheck.lastPhaseCompletedAt ?? recheck.updatedAt ?? new Date().toISOString();
-      row.failureMode = "C_TERMINAL_MISSED";
-      // Strip the stall_watchdog suffix added during phase 2.
-      if (row.error) {
-        row.error = row.error.replace(/\s*\|\s*stale_watchdog:[^|]*/g, "").trim();
-        if (!row.error) row.error = null;
-      }
-      console.log(
-        `  [${row.idx}] s=${row.sessionId} demoted to C_TERMINAL_MISSED — terminal=${row.terminalStatus} (runner missed it)`,
-      );
-      saveState(rows);
-    }
-  }
+  // dump. The shared helper demotes those to C_TERMINAL_MISSED and
+  // scrubs the `stale_watchdog: …` suffix from the row's `error`.
+  await recheckMissedTerminals(rows, { onPersist: () => saveState(rows) });
 
   console.log(`[live-rerun] phase 2 done in ${((Date.now() - startWall) / 1000).toFixed(1)}s`);
 
