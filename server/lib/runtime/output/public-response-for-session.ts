@@ -41,6 +41,7 @@ import {
   logPipelinePreserveTriple,
 } from "@shared/best-decision-payload";
 import { pickPublicAnswerSource } from "@shared/source-precedence";
+import { truthIntegrityGateWithLegacySource } from "@shared/truth-integrity";
 import { repairNakedEstimates } from "./banned-language-filter";
 import { containsBannedLanguage } from "./banned-language-filter";
 import { containsNakedEstimate } from "./banned-language-filter";
@@ -228,20 +229,27 @@ export async function buildPublicResponseForSession(
   const advisoryRecovery = snapshotRecovery.recoverable && snapshotRecovery.answer
     ? snapshotRecovery.answer
     : null;
-  const sourceSelection = pickPublicAnswerSource({
+  // Task #1149: the source ladder is now wrapped by the truth integrity
+  // arbitration layer. The gate runs claim-overlap arbitration across
+  // all viable candidates (synth / baseline / recovery), validates
+  // coherence, and returns a body together with locked posture +
+  // confidence. The legacy `pickPublicAnswerSource` ladder is still
+  // executed (inside the wrapper) so the existing `[PUBLIC-FALLBACK]`
+  // diagnostic line continues to land. Downstream may further
+  // DOWNGRADE posture — never upgrade past the gate's ceiling.
+  const validatorOptions = {
+    bannedLanguagePredicate: containsBannedLanguage,
+    nakedEstimateRepair: (s: string) => repairNakedEstimates(s).text,
+    nakedEstimatePredicate: containsNakedEstimate,
+  };
+  const gateResult = truthIntegrityGateWithLegacySource({
     synth: synthesized,
     baseline,
     advisoryRecovery,
     refusalEnvelope: null, // assembler's honest_failure path is the refusal
-    validatorOptions: {
-      bannedLanguagePredicate: containsBannedLanguage,
-      nakedEstimateRepair: (s: string) => repairNakedEstimates(s).text,
-      // Task #1140 — code-review fix: reject sources that still have an
-      // unrepairable naked estimate (verb forms like "highly likely")
-      // after repair so the ladder advances to the next safe source.
-      nakedEstimatePredicate: containsNakedEstimate,
-    },
+    validatorOptions,
   });
+  const sourceSelection = gateResult.legacySource;
 
   // Diagnostic line — landed exactly once per request, regardless of
   // which arm wins. We deliberately do NOT log a body sample to keep
@@ -264,19 +272,45 @@ export async function buildPublicResponseForSession(
       `advisoryRecovery.ok=${advDiag?.ok ?? "absent"} advisoryRecovery.rule=${advDiag?.reason ?? "none"} advisoryRecovery.trigger=${JSON.stringify((advDiag?.trigger ?? "").slice(0, 80))} advisoryRecovery.len=${(advisoryRecovery ?? "").length}`,
   );
 
+  // Task #1149: structured truth-integrity diagnostic. Emitted exactly
+  // once per request, after the gate runs. Fields mirror the locked
+  // metadata schema in shared/truth-integrity.ts so log-based audits can
+  // verify the gate's posture/confidence assignment per session.
+  const tiMeta = gateResult.metadata;
+  console.log(
+    `[TRUTH-INTEGRITY] session=${sessionId} considered=${tiMeta.candidates_considered.join("|")} ` +
+      `agreement=${tiMeta.agreement_type} consensus=${tiMeta.consensus_score.toFixed(2)} ` +
+      `coherence=${tiMeta.coherence_score.toFixed(2)} contradictions=${tiMeta.contradictions_detected} ` +
+      `posture=${tiMeta.posture} confidence=${tiMeta.confidence} ` +
+      `dominant=${tiMeta.dominant_source} fallback=${tiMeta.fallback_source ?? "none"} ` +
+      `bodyLen=${gateResult.body.length}`,
+  );
+
   // ── Task #1140: canonical posture override ───────────────────────────────
   const canonicalState = extractCanonicalPublicationState(session);
 
-  // Pass the picked body — not the raw synth — to the assembler. When
-  // the picker yielded `none` the assembler will run honest_failure on
-  // its own (no answer body to render).
-  const chosenBody = sourceSelection.source === "none" ? null : sourceSelection.body;
+  // Task #1149: the gate is the SOLE authority for the answer body between
+  // source_selection and serialize. When the gate routes to WITHHOLD the
+  // assembler's honest_failure path takes over (passing `null` body)
+  // because the assembler emits the canonical canned envelope itself.
+  // We deliberately do NOT re-condition on `sourceSelection.source` here:
+  // re-introducing the legacy ladder as a null-suppressor would let legacy
+  // viability override the gate's verdict and silently re-open the
+  // source-ladder bypass that this layer is non-bypassable to close.
+  const gateWentWithhold =
+    tiMeta.dominant_source === "none" || tiMeta.posture === "not_enough_signal";
+  const chosenBody = gateWentWithhold ? null : gateResult.body;
 
   const finalResponse = assemblePublicResponse(assessment, chosenBody, {
     disagreementResolution,
     calibrationProfile,
     bestDecisionPayload,
     canonicalPublicationState: canonicalState,
+    truthIntegrity: {
+      postureCeiling: tiMeta.posture,
+      confidenceTier: tiMeta.confidence,
+      metadata: tiMeta,
+    },
   });
 
   // Per-run preservation triple: raw synthesis → parsed snapshot →

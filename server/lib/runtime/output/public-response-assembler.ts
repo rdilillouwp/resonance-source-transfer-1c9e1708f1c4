@@ -311,6 +311,18 @@ export interface AssembleOptions {
    *    failed    → honest_failure / not_enough_signal
    *  When omitted (or `null`) the answerability-driven mapping is used. */
   canonicalPublicationState?: import("@shared/terminal-state").TerminalState | null;
+  /** Task #1149 — locked posture / confidence ceiling produced by the
+   *  truth integrity arbitration layer (stage 6 of the pipeline). The
+   *  assembler treats `postureCeiling` as a strict ceiling: an existing
+   *  posture stronger than the ceiling is downgraded to the ceiling.
+   *  The ceiling can never RAISE the posture. The metadata is
+   *  attached to the response on its `truthIntegrity` field for
+   *  downstream telemetry / patent-aligned inspection. */
+  truthIntegrity?: {
+    postureCeiling: import("@shared/truth-integrity").GatePosture;
+    confidenceTier: import("@shared/truth-integrity").ConfidenceTier;
+    metadata: import("@shared/truth-integrity").TruthIntegrityMetadata;
+  };
 }
 
 /**
@@ -353,7 +365,14 @@ export function assemblePublicResponse(
   const draft = generator.generate(assessment, synthesizedAnswer);
   // Defensive: ensure posture matches mode regardless of generator output.
   draft.confidencePosture = MODE_TO_POSTURE[mode];
-  return finalizeResponse(draft, assessment, options?.disagreementResolution, options?.calibrationProfile ?? null, options?.bestDecisionPayload ?? null);
+  return finalizeResponse(
+    draft,
+    assessment,
+    options?.disagreementResolution,
+    options?.calibrationProfile ?? null,
+    options?.bestDecisionPayload ?? null,
+    options?.truthIntegrity ?? null,
+  );
 }
 
 /**
@@ -370,7 +389,14 @@ export function assemblePublicResponseUnflagged(
   const generator = generators.get(mode)!;
   const draft = generator.generate(assessment, synthesizedAnswer);
   draft.confidencePosture = MODE_TO_POSTURE[mode];
-  return finalizeResponse(draft, assessment, options?.disagreementResolution, options?.calibrationProfile ?? null, options?.bestDecisionPayload ?? null);
+  return finalizeResponse(
+    draft,
+    assessment,
+    options?.disagreementResolution,
+    options?.calibrationProfile ?? null,
+    options?.bestDecisionPayload ?? null,
+    options?.truthIntegrity ?? null,
+  );
 }
 
 function pickEffectiveMode(
@@ -430,12 +456,36 @@ function attachDisagreementIfWarranted(
  *      downgrade rebuilds a minimal failure response so any disagreement
  *      attached in step 3 is dropped along with the verdict.
  */
+/** Posture ordering used for the truth-integrity ceiling. Larger ordinal
+ *  = stronger posture. The ceiling can never RAISE — only DOWNGRADE. */
+const POSTURE_ORDINAL: Record<import("@shared/canonical-types").ConfidencePosture, number> = {
+  not_enough_signal: 0,
+  useful_but_conditional: 1,
+  strongly_supported: 2,
+};
+
+function applyTruthIntegrityCeiling(
+  response: PublicResponse,
+  truthIntegrity: NonNullable<AssembleOptions["truthIntegrity"]>,
+): PublicResponse {
+  const ceilingOrd = POSTURE_ORDINAL[truthIntegrity.postureCeiling];
+  const currentOrd = POSTURE_ORDINAL[response.confidencePosture];
+  if (currentOrd > ceilingOrd) {
+    response.confidencePosture = truthIntegrity.postureCeiling;
+  }
+  // Always attach the metadata so downstream telemetry can audit the
+  // gate decision regardless of whether the ceiling triggered.
+  response.truthIntegrity = truthIntegrity.metadata;
+  return response;
+}
+
 function finalizeResponse(
   draft: PublicResponse,
   assessment: InternalAssessment,
   disagreementResolution?: { resolution?: string | null; decisiveFactor?: import("@shared/canonical-types").DisagreementDecisiveFactor | null },
   calibrationProfile?: CalibrationProfileSnapshot | null,
   bestDecisionPayload?: BestDecisionPayload | null,
+  truthIntegrity?: AssembleOptions["truthIntegrity"] | null,
 ): PublicResponse {
   // Step 1: evidence-vs-posture coherence.
   const coherence = applyEvidenceBasis(assessment.evidenceCategories, draft.confidencePosture);
@@ -504,6 +554,15 @@ function finalizeResponse(
         "Calibration: prior runs in comparable contexts have not held up — withholding a confident verdict.",
       );
     }
+  }
+
+  // Step 5 — Task #1149: truth-integrity ceiling. Runs LAST so every
+  // upstream downgrade has already been applied. The gate's posture is
+  // a strict ceiling: if downstream landed on something stronger than
+  // the gate authorised (rare — should not happen with a well-behaved
+  // pipeline) we downgrade. Metadata is always attached.
+  if (truthIntegrity) {
+    response = applyTruthIntegrityCeiling(response, truthIntegrity);
   }
 
   return response;

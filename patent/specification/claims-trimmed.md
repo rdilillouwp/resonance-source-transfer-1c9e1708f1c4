@@ -194,6 +194,10 @@ The system of Claim 9, further comprising a deterministic cognition pipeline con
 
 The method of Claim 8, further comprising authorizing each dynamic route adaptation during session execution by computing a projected phase count after the adaptation and rejecting the adaptation when the projected phase count exceeds the maximum number of large language model calls in the assigned execution budget, thereby preventing route adaptations from violating the governor-assigned budget.
 
+### Claim 24 (dependent on Claim 9)
+
+The system of Claim 9, wherein the non-bypassable output enforcement layer is composed in series with a truth integrity arbitration layer interposed between source selection and final serialization of the externally observable response, and wherein the truth integrity arbitration layer is configured to: (a) collect every viable candidate output body produced by an upstream synthesis source, an upstream baseline source, and an upstream advisory-recovery source; (b) execute a deterministic claim-overlap engine that pairs candidates by core conclusion using a token-set Jaccard similarity threshold combined with a subject-plus-verb fallback predicate; (c) compute a consensus score equal to a size of a largest agreeing claim cluster divided by a count of viable candidates and assign an agreement type from a fixed enumerated set comprising at least a strong agreement type, a partial agreement type, and a none agreement type, the strong agreement type being assigned only when the consensus score equals or exceeds a first locked threshold and the partial agreement type being assigned only when the consensus score equals or exceeds a second locked threshold less than the first locked threshold; (d) select a dominant candidate from the largest agreeing claim cluster according to a fixed source-priority ladder and validate the dominant candidate against an internal coherence threshold; and (e) emit a locked metadata record naming the surviving claim cluster, the dominant source, the agreement type, and the consensus and coherence scores together with the externally observable posture and confidence, the truth integrity arbitration layer being non-bypassable such that the externally observable posture and confidence are derived from the surviving claim cluster, never from the source ladder alone.
+
 ---
 
 ## Claim Count Summary
@@ -201,12 +205,12 @@ The method of Claim 8, further comprising authorizing each dynamic route adaptat
 | Type | Count |
 |---|---|
 | Independent claims | 6 (Claims 1, 2, 3, 8, 9, 10) |
-| Dependent claims | 17 (Claims 4–7 on Cat-A System; Claims 11–22 on Cat-B System; Claim 23 on Cat-B Method) |
-| **Total claims** | **23** |
+| Dependent claims | 18 (Claims 4–7 on Cat-A System; Claims 11–22 on Cat-B System; Claim 23 on Cat-B Method; Claim 24 on Cat-B System) |
+| **Total claims** | **24** |
 | Multiple-dependent claims | 0 |
-| Excess total claims (over 20) | 3 |
+| Excess total claims (over 20) | 4 |
 | Excess independent claims (over 3) | 3 |
-| Estimated USPTO excess-claim fees, micro entity (VERIFY) | ≈ $60 (excess total) + ≈ $360 (excess indep) = **≈ $420** |
+| Estimated USPTO excess-claim fees, micro entity (VERIFY) | ≈ $80 (excess total) + ≈ $360 (excess indep) = **≈ $440** |
 
 ## Priority Date Mapping
 

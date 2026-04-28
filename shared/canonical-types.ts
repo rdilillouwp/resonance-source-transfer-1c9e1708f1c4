@@ -232,6 +232,27 @@ export interface PublicResponse {
   reversibility?: ReversibilityClass;
   /** Structured falsifiability record — only emitted when the quality gate accepts. */
   falsifiability?: FalsifiabilityRecord;
+  /**
+   * Task #1149: Truth Integrity Arbitration Layer metadata. Attached
+   * by the assembler when the gate ran. Carries the locked metadata
+   * schema (candidates considered, agreement type, consensus score,
+   * coherence score, posture/confidence, dominant + fallback source).
+   * The shape mirrors `TruthIntegrityMetadata` in
+   * `shared/truth-integrity.ts` — kept loosely typed here so this
+   * canonical-types module does not depend on the runtime engine.
+   */
+  truthIntegrity?: {
+    candidates_considered: Array<"synth" | "baseline" | "recovery" | "none">;
+    agreement_type: "strong" | "partial" | "none";
+    consensus_score: number;
+    coherence_score: number;
+    contradictions_detected: boolean;
+    posture: ConfidencePosture;
+    confidence: "high" | "medium" | "low" | "none";
+    dominant_source: "synth" | "baseline" | "recovery" | "none";
+    fallback_source: "synth" | "baseline" | "recovery" | "none" | null;
+    gate: "truth_integrity_gate";
+  };
 }
 
 // ---------------------------------------------------------------------------

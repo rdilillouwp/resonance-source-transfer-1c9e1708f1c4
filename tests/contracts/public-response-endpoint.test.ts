@@ -44,6 +44,12 @@ import {
 import {
   assemblePublicResponseUnflagged,
 } from "../../server/lib/runtime/output/public-response-assembler";
+import { truthIntegrityGateWithLegacySource } from "@shared/truth-integrity";
+import {
+  containsBannedLanguage,
+  containsNakedEstimate,
+  repairNakedEstimates,
+} from "../../server/lib/runtime/output/banned-language-filter";
 import { BANNED_PUBLIC_LANGUAGE } from "../../client/src/lib/banned-public-language";
 import type { PublicResponse } from "@shared/canonical-types";
 
@@ -249,7 +255,34 @@ function expectedPublicResponse(
     prompt,
     adaptiveIntelligence: ai,
   });
-  return assemblePublicResponseUnflagged(assessment, draft);
+  // Mirror the route's truth-integrity gate (Task #1149) so the
+  // contract test compares apples-to-apples. The gate runs the same
+  // legacy ladder under the hood — the test fixtures here only
+  // exercise synth+baseline paths, with `draft` doubled into both.
+  const gateResult = truthIntegrityGateWithLegacySource({
+    synth: draft,
+    baseline: draft,
+    advisoryRecovery: null,
+    refusalEnvelope: null,
+    validatorOptions: {
+      bannedLanguagePredicate: containsBannedLanguage,
+      nakedEstimateRepair: (s: string) => repairNakedEstimates(s).text,
+      nakedEstimatePredicate: containsNakedEstimate,
+    },
+  });
+  const tiMeta = gateResult.metadata;
+  const gateWentWithhold =
+    tiMeta.dominant_source === "none" || tiMeta.posture === "not_enough_signal";
+  const chosenBody = gateWentWithhold
+    ? null
+    : (gateResult.legacySource.source === "none" ? null : gateResult.body);
+  return assemblePublicResponseUnflagged(assessment, chosenBody, {
+    truthIntegrity: {
+      postureCeiling: tiMeta.posture,
+      confidenceTier: tiMeta.confidence,
+      metadata: tiMeta,
+    },
+  });
 }
 
 function flatten(r: PublicResponse): string {

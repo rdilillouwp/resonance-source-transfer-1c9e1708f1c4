@@ -82,19 +82,29 @@ export function repairCorruption(s: string): string {
   return out.trim();
 }
 
-/** Locked, exported declaration of the canonical 6-stage filter
+/** Locked, exported declaration of the canonical 7-stage filter
  *  pipeline. Tests assert ordering against this constant; runtime
  *  callers MUST run the stages in this exact order. Architect-fix
- *  (Task #1140 2026-04-28). */
-export const SIX_STAGE_FILTER_PIPELINE = [
-  "strip_markers",            // sanitizePublicOutput
-  "repair_corruption",        // repairCorruption (this file)
-  "repair_naked_estimates",   // repairNakedEstimates (banned-language-filter)
-  "banned_language_check",    // containsBannedLanguage
-  "source_selection",         // pickPublicAnswerSource
-  "serialize",                // assembler `finalizeResponse` rendering
+ *  (Task #1140 2026-04-28). Stage 5 (source_candidate_collection)
+ *  and stage 6 (truth_integrity_gate) replaced the legacy
+ *  single-step `source_selection` for Task #1149 (Truth Integrity
+ *  Arbitration Layer). */
+export const OUTPUT_FILTER_PIPELINE = [
+  "strip_markers",                  // sanitizePublicOutput
+  "repair_corruption",              // repairCorruption (this file)
+  "repair_naked_estimates",         // repairNakedEstimates (banned-language-filter)
+  "banned_language_check",          // containsBannedLanguage
+  "source_candidate_collection",    // collectCandidateSources (truth-integrity)
+  "truth_integrity_gate",           // truthIntegrityGate (truth-integrity)
+  "serialize",                      // assembler `finalizeResponse` rendering
 ] as const;
-export type FilterPipelineStage = (typeof SIX_STAGE_FILTER_PIPELINE)[number];
+export type FilterPipelineStage = (typeof OUTPUT_FILTER_PIPELINE)[number];
+
+/** @deprecated Use {@link OUTPUT_FILTER_PIPELINE}. Retained only as a
+ *  back-compat re-export for any external consumer that still imports
+ *  the legacy 6-stage name. The contract has changed; do not depend
+ *  on the legacy ordering. */
+export const SIX_STAGE_FILTER_PIPELINE = OUTPUT_FILTER_PIPELINE;
 
 /** Architect-fix (Task #1140 2026-04-28): when a banned-language /
  *  naked-estimate predicate returns a hit object that carries a

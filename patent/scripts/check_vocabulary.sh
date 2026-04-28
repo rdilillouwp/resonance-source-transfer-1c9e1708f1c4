@@ -31,6 +31,30 @@ FORBIDDEN_PHRASES=(
 )
 
 # -----------------------------------------------------------------------------
+# Required phrases. Each entry is "FILE:phrase" — the phrase (case-insensitive,
+# fixed-string substring match) MUST appear at least once anywhere in the
+# named file. Drift here is FATAL: dropping a required phrase means a locked
+# specification anchor was deleted in error. Paths are relative to the
+# repository root.
+#
+# Add new required phrases by appending one "FILE:phrase" line below.
+# -----------------------------------------------------------------------------
+REQUIRED_PHRASES=(
+  # task #1149 — patent anchor sentence for the truth integrity arbitration
+  # layer. This is the locked normative anchor: it states (a) that the
+  # arbitration layer is non-bypassable, AND (b) that posture and confidence
+  # are derived from the surviving claim cluster rather than the source
+  # ladder. Both clauses are required: the lead clause names the layer's
+  # non-bypassability invariant; the trailing clause names the substantive
+  # derivation rule. Removing either half from the canonical specification
+  # (.txt) or the navigation wrapper (.md) silently re-opens the
+  # source-ladder bypass that the task closed. Match is whitespace-
+  # normalized (case-insensitive) to tolerate 80-column wrapping in .txt.
+  "patent/specification/specification.txt:The truth integrity arbitration layer is non-bypassable: posture and confidence are derived from the surviving claim cluster, never from the source ladder alone."
+  "patent/specification/specification.md:The truth integrity arbitration layer is non-bypassable: posture and confidence are derived from the surviving claim cluster, never from the source ladder alone."
+)
+
+# -----------------------------------------------------------------------------
 # Allow-listed files (paths relative to the repository root). These files may
 # legitimately retain superseded vocabulary — for example, the legacy
 # specification.txt artifact frozen for historical reference, or redline diff
@@ -93,12 +117,51 @@ done
 
 echo "check_vocabulary: scanned ${scanned} file(s), skipped ${skipped} allow-listed file(s) under ${SPEC_DIR#${REPO_ROOT}/}"
 
+# -----------------------------------------------------------------------------
+# Required-phrase enforcement. Each entry in REQUIRED_PHRASES is a
+# "FILE:phrase" tuple. The phrase must appear in the named file at least
+# once (case-insensitive, fixed-string substring match). A missing
+# required phrase is fatal regardless of forbidden-phrase status.
+# -----------------------------------------------------------------------------
+required_violations=0
+required_checked=0
+for entry in "${REQUIRED_PHRASES[@]}"; do
+  file_rel="${entry%%:*}"
+  phrase="${entry#*:}"
+  file_abs="${REPO_ROOT}/${file_rel}"
+  if [[ ! -f "${file_abs}" ]]; then
+    required_violations=$((required_violations + 1))
+    echo "FAIL: required-phrase target file not found: ${file_rel}" >&2
+    continue
+  fi
+  required_checked=$((required_checked + 1))
+  # Normalize whitespace so the match tolerates 80-column word-wrapping in
+  # the canonical specification: collapse all runs of whitespace (newlines
+  # included) to a single space, then do a case-insensitive fixed-string
+  # substring match against the equally-normalized phrase.
+  normalized_phrase="$(printf '%s' "${phrase}" | tr -s '[:space:]' ' ')"
+  if ! tr -s '[:space:]' ' ' < "${file_abs}" | grep -iFq -- "${normalized_phrase}"; then
+    required_violations=$((required_violations + 1))
+    echo "FAIL: required phrase missing from ${file_rel}:" >&2
+    echo "  expected (case-insensitive substring): \"${phrase}\"" >&2
+  fi
+done
+echo "check_vocabulary: verified ${required_checked} required-phrase target(s)"
+
 if [[ ${violations} -gt 0 ]]; then
-  echo "check_vocabulary: ${violations} violation(s) detected." >&2
+  echo "check_vocabulary: ${violations} forbidden-phrase violation(s) detected." >&2
   echo "Either update the prose to use the current vocabulary, or — if the file is" >&2
   echo "an intentional historical artifact — add it to ALLOWLIST in" >&2
   echo "patent/scripts/check_vocabulary.sh." >&2
   exit 1
 fi
 
-echo "check_vocabulary: OK — no forbidden vocabulary detected."
+if [[ ${required_violations} -gt 0 ]]; then
+  echo "check_vocabulary: ${required_violations} required-phrase violation(s) detected." >&2
+  echo "A locked specification anchor is missing. Restore the phrase verbatim, or" >&2
+  echo "remove the corresponding REQUIRED_PHRASES entry only after the locked" >&2
+  echo "behavior it anchors has been formally retired (see the entry's comment)." >&2
+  exit 1
+fi
+
+echo "check_vocabulary: OK — no forbidden vocabulary detected and all required phrases present."
