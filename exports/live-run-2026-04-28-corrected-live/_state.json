@@ -1,0 +1,101 @@
+[
+  {
+    "idx": 1,
+    "prompt": "What is the capital of France?",
+    "sessionId": 13240,
+    "submittedAt": "2026-04-28T07:43:25.961Z",
+    "error": null,
+    "terminalStatus": "completed",
+    "terminalAt": "2026-04-28T07:48:41.228Z"
+  },
+  {
+    "idx": 2,
+    "prompt": "What are the benefits of exercise?",
+    "sessionId": 13241,
+    "submittedAt": "2026-04-28T07:43:26.398Z",
+    "error": null,
+    "terminalStatus": "completed",
+    "terminalAt": "2026-04-28T07:48:41.213Z"
+  },
+  {
+    "idx": 3,
+    "prompt": "Should I quit my job to start a business?",
+    "sessionId": 13242,
+    "submittedAt": "2026-04-28T07:43:26.758Z",
+    "error": null,
+    "terminalStatus": "completed_with_errors",
+    "terminalAt": "2026-04-28T07:48:41.210Z"
+  },
+  {
+    "idx": 4,
+    "prompt": "What makes a brand feel premium?",
+    "sessionId": 13243,
+    "submittedAt": "2026-04-28T07:43:29.140Z",
+    "error": null,
+    "terminalStatus": "completed",
+    "terminalAt": "2026-04-28T07:51:04.532Z"
+  },
+  {
+    "idx": 5,
+    "prompt": "What is consciousness?",
+    "sessionId": 13244,
+    "submittedAt": "2026-04-28T07:43:30.026Z",
+    "error": null
+  },
+  {
+    "idx": 6,
+    "prompt": "Should I move across the country for a relationship?",
+    "sessionId": 13246,
+    "submittedAt": "2026-04-28T07:46:15.494Z",
+    "error": null
+  },
+  {
+    "idx": 7,
+    "prompt": "Why do I keep sabotaging things that matter to me?",
+    "sessionId": 13248,
+    "submittedAt": "2026-04-28T07:48:30.045Z",
+    "error": null
+  },
+  {
+    "idx": 8,
+    "prompt": "Is taste in music a real indicator of personality?",
+    "sessionId": 13249,
+    "submittedAt": "2026-04-28T07:48:39.153Z",
+    "error": null
+  },
+  {
+    "idx": 9,
+    "prompt": "What makes people trust a founder?",
+    "sessionId": 13250,
+    "submittedAt": "2026-04-28T07:48:39.468Z",
+    "error": null
+  },
+  {
+    "idx": 10,
+    "prompt": "What is love?",
+    "sessionId": 13251,
+    "submittedAt": "2026-04-28T07:48:39.763Z",
+    "error": null
+  },
+  {
+    "idx": 11,
+    "prompt": "How many continents are there?",
+    "sessionId": 13253,
+    "submittedAt": "2026-04-28T07:48:40.021Z",
+    "error": null
+  },
+  {
+    "idx": 12,
+    "prompt": "What is the best approach to entering a new market?",
+    "sessionId": 13254,
+    "submittedAt": "2026-04-28T07:48:40.426Z",
+    "error": null
+  },
+  {
+    "idx": 13,
+    "prompt": "What is the nature of reality?",
+    "sessionId": 13255,
+    "submittedAt": "2026-04-28T07:48:40.816Z",
+    "error": null
+  }
+]
