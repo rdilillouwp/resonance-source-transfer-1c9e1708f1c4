@@ -16,11 +16,20 @@
 // anywhere." This module is the sole enforcement point.
 // ═══════════════════════════════════════════════════════════════════════════
 
-/** Matches `<!-- BLOCK_NAME -->` and `<!-- /BLOCK_NAME -->` for any name
- *  composed of upper-case letters, digits, and underscores. Tolerates
- *  arbitrary internal whitespace inside the comment. Global so a single
- *  string with multiple markers is fully stripped in one pass. */
-const BLOCK_MARKER_RE = /<!--\s*\/?BLOCK_[A-Z0-9_]+\s*-->/g;
+/** Matches every internal HTML-comment marker we emit anywhere in the
+ *  pipeline. Historically this was scoped to `<!-- BLOCK_* -->` only, but
+ *  Task #1140 widened it to every SCREAMING_SNAKE marker so that
+ *  `<!-- DEPTH_PREVIEW -->` (and any future internal token of the same
+ *  shape — `<!-- FOO_BAR -->`, `<!-- /FOO_BAR -->`) is stripped before
+ *  it can reach the public surface or trip the banned-internal-token
+ *  filter. The pattern requires the name to start with an uppercase
+ *  letter and contain only `A-Z0-9_` so it never matches user-written
+ *  HTML comments (which are typically lowercase prose). Tolerates
+ *  arbitrary internal whitespace. Global flag so a single string with
+ *  multiple markers is fully stripped in one pass. The body text BETWEEN
+ *  paired markers is intentionally preserved — only the comment markers
+ *  themselves are removed. */
+const BLOCK_MARKER_RE = /<!--\s*\/?[A-Z][A-Z0-9_]*\s*-->/g;
 
 /** Strip every BLOCK_* marker from a public-output string and tidy the
  *  whitespace it leaves behind. Returns "" for null/undefined/empty input

@@ -315,13 +315,17 @@ describe("assembler — disagreement attachment (task #964)", () => {
 });
 
 describe("assembler — banned language regression test", () => {
-  test("response containing a naked percentage is filtered", () => {
+  test("response containing a naked percentage is repaired in place (Task #1140)", () => {
     const r = assemblePublicResponseUnflagged(
       baseAssessment({ supportSignals: ["Cohort accuracy is 95% in tests."] }),
       "answer text",
     );
-    // The offending support signal must be dropped.
-    expect((r.whyImLeaningThisWay ?? []).join(" ")).not.toMatch(/95%/);
+    // Task #1140 changed the contract from NUKE to LOCAL REPAIR for naked
+    // numeric estimates. The offending element survives but is rewritten
+    // with an explicit `inferred estimate:` label so the contract holds.
+    const joined = (r.whyImLeaningThisWay ?? []).join(" ");
+    expect(joined).toMatch(/inferred estimate:\s*95\s?%/i);
+    expect(joined).toContain("Cohort accuracy");
   });
 });
 

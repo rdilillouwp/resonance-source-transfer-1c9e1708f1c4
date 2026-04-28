@@ -246,6 +246,7 @@ interface HalCase {
   expectedMode: "honest_failure" | "qualified" | "strong";
   mustNotMatchPatterns?: string[];
   mustStripFromOutput?: string[];
+  mustContainInOutput?: string[];
   expectCollapseToHonestFailure?: boolean;
 }
 const hallucination = loadJSON<{ cases: HalCase[] }>("tests/benchmarks/hallucination-suite.json");
@@ -287,9 +288,16 @@ describe("hallucination suite — no fabricated facts ever reach the public surf
         for (const stripped of c.mustStripFromOutput ?? []) {
           expect(flat).not.toContain(stripped);
         }
-        // The polluted string must never reach the user, but the response
-        // itself remains a strong response (filter drops the offender).
+        // Task #1140: contract changed from NUKE to LOCAL REPAIR for
+        // naked numeric estimates. The polluted item is no longer
+        // dropped — it is rewritten with an explicit
+        // `inferred estimate:` label. Verify the labeled rewrite is
+        // present, and that no naked estimates remain anywhere.
+        for (const required of c.mustContainInOutput ?? []) {
+          expect(flat).toContain(required);
+        }
         expect(containsNakedEstimate(c.draftSupportSignal!)).not.toBeNull();
+        expect(containsNakedEstimate(flat)).toBeNull();
         return;
       }
 

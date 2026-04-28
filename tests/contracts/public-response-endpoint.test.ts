@@ -188,7 +188,12 @@ beforeAll(async () => {
       standardOutput: QUALIFIED_DRAFT,
       hasUserInput: true,
       verificationId: `t820-qualified-${Date.now()}`,
-      finalStatus: "certified",
+      // Task #1140: leave finalStatus as a non-canonical value so the
+      // canonical-publication-state override does not fire — this test
+      // is exercising the answerability-driven mapping (qualified band
+      // → useful_but_conditional). The canonical override is covered by
+      // a dedicated suite (tests/unit/canonical-posture-mapping.test.ts).
+      finalStatus: "in_progress",
       outputStatus: "delivered",
     })
     .returning();

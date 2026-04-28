@@ -35,7 +35,42 @@ import type {
   DisagreementDecisiveFactor,
   ReversibilityClass,
 } from "@shared/canonical-types";
-import { readBestDecisionPayloadFromUnknown, logPipelinePreserveTriple } from "@shared/best-decision-payload";
+import {
+  readBestDecisionPayloadFromUnknown,
+  recoverFromSnapshot,
+  logPipelinePreserveTriple,
+} from "@shared/best-decision-payload";
+import { pickPublicAnswerSource } from "@shared/source-precedence";
+import { repairNakedEstimates } from "./banned-language-filter";
+import { containsBannedLanguage } from "./banned-language-filter";
+import { containsNakedEstimate } from "./banned-language-filter";
+import { coerceTerminalState } from "@shared/terminal-state";
+
+/**
+ * Extract the canonical publication state from a persisted session row.
+ *
+ * Order of precedence:
+ *   1. `session.finalStatus` — the durable column written by the
+ *      orchestrator at terminal close. Coerced through
+ *      `coerceTerminalState` so legacy upper-case values
+ *      ("CERTIFIED" / "PROVISIONAL" / "FAILED") still map to the
+ *      canonical lowercase set.
+ *   2. `session.terminalAssessment.delivery_tier` — the embedded
+ *      assessment payload, used as a fallback when the column is null
+ *      (some legacy rows persist the canonical state only there).
+ *
+ * Returns `null` when neither source carries a recognizable canonical
+ * state — in which case the assembler falls back to the answerability-
+ * driven posture mapping. Exported for testability.
+ */
+export function extractCanonicalPublicationState(
+  session: { finalStatus?: unknown; terminalAssessment?: unknown },
+): import("@shared/terminal-state").TerminalState | null {
+  const fromFinalStatus = coerceTerminalState(session.finalStatus);
+  if (fromFinalStatus) return fromFinalStatus;
+  const ta = session.terminalAssessment as { delivery_tier?: unknown } | null | undefined;
+  return coerceTerminalState(ta?.delivery_tier);
+}
 
 export async function buildPublicResponseForSession(
   sessionId: number,
@@ -177,10 +212,63 @@ export async function buildPublicResponseForSession(
   // to honest_failure.
   const bestDecisionPayload = readBestDecisionPayloadFromUnknown(ai.bestDecisionPayload);
 
-  const finalResponse = assemblePublicResponse(assessment, synthesized, {
+  // ── Task #1140: source-precedence ladder ─────────────────────────────────
+  // The historical behaviour read `session.synthesizedOutput` raw and handed
+  // it to the assembler. When the synthesis ladder degraded to the canned
+  // "no usable answer" envelope (or emitted a body that was substantively
+  // unfit), the assembler had nothing to fall back to and the user saw a
+  // refusal even though the baseline carried a perfectly serviceable
+  // answer. Per the live-battery audit (2026-04-27 prompts 3, 7, 12) the
+  // contract is: pick the FIRST substantive-safe body in the ladder
+  //   synthesizedOutput → standardOutput → snapshot recovery → null.
+  // Selection runs through `pickPublicAnswerSource` which sanitizes,
+  // repairs naked estimates locally, and rejects the canned envelope.
+  const baseline = (session.standardOutput as string | null) || null;
+  const snapshotRecovery = recoverFromSnapshot(bestDecisionPayload);
+  const advisoryRecovery = snapshotRecovery.recoverable && snapshotRecovery.answer
+    ? snapshotRecovery.answer
+    : null;
+  const sourceSelection = pickPublicAnswerSource({
+    synth: synthesized,
+    baseline,
+    advisoryRecovery,
+    refusalEnvelope: null, // assembler's honest_failure path is the refusal
+    validatorOptions: {
+      bannedLanguagePredicate: containsBannedLanguage,
+      nakedEstimateRepair: (s: string) => repairNakedEstimates(s).text,
+      // Task #1140 — code-review fix: reject sources that still have an
+      // unrepairable naked estimate (verb forms like "highly likely")
+      // after repair so the ladder advances to the next safe source.
+      nakedEstimatePredicate: containsNakedEstimate,
+    },
+  });
+
+  // Diagnostic line — landed exactly once per request, regardless of
+  // which arm wins. We deliberately do NOT log a body sample to keep
+  // user-content out of operational logs (PII / data-exposure risk).
+  // The chosen source + length + per-source rejection reasons give
+  // enough signal to debug fallback decisions without leaking content.
+  console.log(
+    `[PUBLIC-FALLBACK] session=${sessionId} chose=${sourceSelection.source} ` +
+      `synth.ok=${sourceSelection.diagnostics.synth.ok} synth.reason=${sourceSelection.diagnostics.synth.reason ?? "none"} synth.len=${(synthesized ?? "").length} ` +
+      `baseline.ok=${sourceSelection.diagnostics.baseline.ok} baseline.reason=${sourceSelection.diagnostics.baseline.reason ?? "none"} baseline.len=${(baseline ?? "").length} ` +
+      `advisoryRecovery.ok=${sourceSelection.diagnostics.advisoryRecovery?.ok ?? "absent"} ` +
+      `chosen.len=${sourceSelection.body.length}`,
+  );
+
+  // ── Task #1140: canonical posture override ───────────────────────────────
+  const canonicalState = extractCanonicalPublicationState(session);
+
+  // Pass the picked body — not the raw synth — to the assembler. When
+  // the picker yielded `none` the assembler will run honest_failure on
+  // its own (no answer body to render).
+  const chosenBody = sourceSelection.source === "none" ? null : sourceSelection.body;
+
+  const finalResponse = assemblePublicResponse(assessment, chosenBody, {
     disagreementResolution,
     calibrationProfile,
     bestDecisionPayload,
+    canonicalPublicationState: canonicalState,
   });
 
   // Per-run preservation triple: raw synthesis → parsed snapshot →

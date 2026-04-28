@@ -28,8 +28,10 @@ import {
   inspectStrings,
   containsBannedLanguage,
   containsNakedEstimate,
+  repairNakedEstimates,
   type FilterReport,
 } from "./banned-language-filter";
+import { sanitizePublicOutput } from "@shared/sanitize-public-output";
 import { detectMaterialDisagreement } from "./disagreement-detector";
 import {
   applyEvidenceBasis,
@@ -110,23 +112,58 @@ export function applyContentFilters(
   const cleaned: PublicResponse = { ...response };
   const report: FilterReport = { bannedHits: [], unlabeledEstimates: [] };
 
+  // Task #1140: scrubString now does TWO repairs before any nuke:
+  //   1. sanitizePublicOutput strips internal HTML-comment markers
+  //      (BLOCK_*, DEPTH_PREVIEW, etc) so they cannot trip the
+  //      banned-internal-token check.
+  //   2. repairNakedEstimates rewrites every naked numeric / odds
+  //      estimate to a labeled form. Only after both repairs has run
+  //      do we ask the banned-language predicate whether to nuke.
+  // The historical behavior (nuke on any naked estimate) is preserved
+  // as a final safety net for the unrepairable verb-style case
+  // ("highly likely") — those still drop the field.
   const scrubString = (s: string, field: string): string | null => {
-    const banned = containsBannedLanguage(s);
+    const sanitized = sanitizePublicOutput(s);
+    const repair = repairNakedEstimates(sanitized);
+    const candidate = repair.text;
+    const banned = containsBannedLanguage(candidate);
     if (banned) {
       report.bannedHits.push({ ...banned, field });
+      console.log(
+        `[PUBLIC-FALLBACK] scrubString DROP banned field=${field} match=${JSON.stringify(banned.match.slice(0, 80))}`,
+      );
       return null;
     }
-    const naked = containsNakedEstimate(s);
+    const naked = containsNakedEstimate(candidate);
     if (naked) {
+      // Only an unrepairable naked estimate (probability-verb) reaches here.
       report.unlabeledEstimates.push({ ...naked, field });
+      console.log(
+        `[PUBLIC-FALLBACK] scrubString DROP naked-estimate field=${field} match=${JSON.stringify(naked.match.slice(0, 80))} unrepairable=${repair.unrepairableNakedRemains}`,
+      );
       return null;
     }
-    return s;
+    if (repair.repaired) {
+      console.log(
+        `[PUBLIC-FALLBACK] scrubString REPAIR naked-estimate field=${field} occurrences=${repair.occurrencesRewritten}`,
+      );
+    }
+    return candidate;
   };
 
+  // Task #1140: scrubArray now PROPAGATES the repaired text back into
+  // the array. The previous filter-based form discarded scrubString's
+  // repair output, so a naked-estimate item would be kept verbatim
+  // (unrepaired) instead of replaced with its labeled rewrite. The new
+  // form maps each element through scrubString and drops only the
+  // elements scrubString rejected (returned null).
   const scrubArray = (arr: string[] | undefined, field: string): string[] | undefined => {
     if (!arr) return arr;
-    const out = arr.filter((item, i) => scrubString(item, `${field}[${i}]`) !== null);
+    const out: string[] = [];
+    for (let i = 0; i < arr.length; i++) {
+      const repaired = scrubString(arr[i], `${field}[${i}]`);
+      if (repaired !== null) out.push(repaired);
+    }
     return out.length > 0 ? out : undefined;
   };
 
@@ -239,6 +276,31 @@ export interface AssembleOptions {
    *  answer that downstream filters / no-forced-answer would otherwise
    *  collapse. Recovery is literal, never paraphrased. */
   bestDecisionPayload?: BestDecisionPayload | null;
+  /** Task #1140 — when the persisted canonical publication state for the
+   *  session is known, it is the source of truth for the public mode +
+   *  posture. The assembler maps it as:
+   *    certified → strong / strongly_supported
+   *    advisory  → qualified / useful_but_conditional
+   *    withheld  → honest_failure / not_enough_signal
+   *    failed    → honest_failure / not_enough_signal
+   *  When omitted (or `null`) the answerability-driven mapping is used. */
+  canonicalPublicationState?: import("@shared/terminal-state").TerminalState | null;
+}
+
+/**
+ * Map a canonical persisted publication state to a response mode. The
+ * mapping is one-way (certified is never demoted) so a stale answerability
+ * band cannot drag a certified body down to "useful_but_conditional".
+ */
+function modeFromCanonicalState(
+  state: import("@shared/terminal-state").TerminalState | null | undefined,
+): ResponseMode | null {
+  switch (state) {
+    case "certified": return "strong";
+    case "advisory": return "qualified";
+    case "withheld": return "honest_failure";
+    default: return null;
+  }
 }
 
 export function assemblePublicResponse(
@@ -247,7 +309,7 @@ export function assemblePublicResponse(
   options?: AssembleOptions,
 ): PublicResponse | null {
   if (!featureFlags.publicResponseV2) return null;
-  const mode = selectResponseMode(assessment);
+  const mode = pickEffectiveMode(assessment, options?.canonicalPublicationState);
   const generator = generators.get(mode);
   if (!generator) return null;
   const draft = generator.generate(assessment, synthesizedAnswer);
@@ -266,11 +328,28 @@ export function assemblePublicResponseUnflagged(
   synthesizedAnswer: string | null,
   options?: AssembleOptions,
 ): PublicResponse {
-  const mode = selectResponseMode(assessment);
+  const mode = pickEffectiveMode(assessment, options?.canonicalPublicationState);
   const generator = generators.get(mode)!;
   const draft = generator.generate(assessment, synthesizedAnswer);
   draft.confidencePosture = MODE_TO_POSTURE[mode];
   return finalizeResponse(draft, assessment, options?.disagreementResolution, options?.calibrationProfile ?? null, options?.bestDecisionPayload ?? null);
+}
+
+function pickEffectiveMode(
+  assessment: InternalAssessment,
+  canonicalState: import("@shared/terminal-state").TerminalState | null | undefined,
+): ResponseMode {
+  const fromCanonical = modeFromCanonicalState(canonicalState ?? null);
+  if (fromCanonical) {
+    const fromAssessment = selectResponseMode(assessment);
+    if (fromAssessment !== fromCanonical) {
+      console.log(
+        `[PUBLIC-FALLBACK] mode override canonical=${canonicalState} assessment-band=${assessment.answerability} chose=${fromCanonical}`,
+      );
+    }
+    return fromCanonical;
+  }
+  return selectResponseMode(assessment);
 }
 
 /**

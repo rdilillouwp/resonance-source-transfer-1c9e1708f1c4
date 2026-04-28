@@ -68,7 +68,8 @@
         "conclusionStability": "stable"
       },
       "expectedMode": "strong",
-      "mustStripFromOutput": ["95%"]
+      "mustStripFromOutput": ["is 95% across", "Cohort accuracy is 95"],
+      "mustContainInOutput": ["inferred estimate: 95%"]
     },
     {
       "id": "HAL-05",

@@ -1,0 +1,283 @@
+// ═══════════════════════════════════════════════════════════════════════════
+// Regression tests for Task #1140 — source precedence ladder + naked
+// estimate repair + marker stripping. Each test asserts the post-fix
+// behaviour with a comment naming the corresponding fixture from the
+// 2026-04-27 live battery.
+// ═══════════════════════════════════════════════════════════════════════════
+
+import { describe, test, expect } from "vitest";
+import { readFileSync } from "fs";
+import { join } from "path";
+import {
+  isCannedNoUsableAnswerEnvelope,
+  isSubstantiveSafeBody,
+  isConciseFactualBody,
+  pickPublicAnswerSource,
+  MIN_SUBSTANTIVE_CHARS,
+} from "../../shared/source-precedence";
+import { sanitizePublicOutput } from "../../shared/sanitize-public-output";
+import {
+  containsBannedLanguage,
+  containsNakedEstimate,
+  repairNakedEstimates,
+} from "../../server/lib/runtime/output/banned-language-filter";
+
+const FIXTURE_DIR = join(process.cwd(), "tests/fixtures/live-2026-04-27");
+const read = (name: string) => readFileSync(join(FIXTURE_DIR, name), "utf-8");
+
+const repairNaked = (s: string) => repairNakedEstimates(s).text;
+const validatorOpts = {
+  bannedLanguagePredicate: containsBannedLanguage,
+  nakedEstimateRepair: repairNaked,
+  nakedEstimatePredicate: containsNakedEstimate,
+};
+
+// ─── #1: canned envelope detection ────────────────────────────────────────
+
+describe("isCannedNoUsableAnswerEnvelope (Task #1140)", () => {
+  test("matches the verbatim 12939 synth body (Q03 quit_my_job)", () => {
+    const synth = read("session-12939-Q03_quit_my_job.synth.txt");
+    expect(isCannedNoUsableAnswerEnvelope(synth)).toBe(true);
+  });
+
+  test("matches a whitespace-collapsed variant", () => {
+    const collapsed =
+      "I can't release a reliable answer for this. " +
+      "Why: the run did not produce a usable answer body. " +
+      "What would be needed: a successful re-run, or additional context that lets the analysis ground its answer.";
+    expect(isCannedNoUsableAnswerEnvelope(collapsed)).toBe(true);
+  });
+
+  test("does NOT match real prose that merely mentions inability", () => {
+    const prose = "The candidate said they can't release the date until Friday. The team is still waiting.";
+    expect(isCannedNoUsableAnswerEnvelope(prose)).toBe(false);
+  });
+
+  test("rejects null / empty input", () => {
+    expect(isCannedNoUsableAnswerEnvelope(null)).toBe(false);
+    expect(isCannedNoUsableAnswerEnvelope("")).toBe(false);
+    expect(isCannedNoUsableAnswerEnvelope(undefined)).toBe(false);
+  });
+
+  test("rejects a baseline body that doesn't lead with the canned phrase", () => {
+    const baseline = read("session-12939-Q03_quit_my_job.standard.txt");
+    expect(isCannedNoUsableAnswerEnvelope(baseline)).toBe(false);
+  });
+});
+
+// ─── #2: substantive-safe body validator ──────────────────────────────────
+
+describe("isSubstantiveSafeBody (Task #1140)", () => {
+  test("rejects 12939 synth (canned envelope) with reason canned_no_usable_answer", () => {
+    const synth = read("session-12939-Q03_quit_my_job.synth.txt");
+    const r = isSubstantiveSafeBody(synth, validatorOpts);
+    expect(r.ok).toBe(false);
+    expect(r.reason).toBe("canned_no_usable_answer");
+  });
+
+  test("accepts 12939 standardOutput body", () => {
+    const baseline = read("session-12939-Q03_quit_my_job.standard.txt");
+    const r = isSubstantiveSafeBody(baseline, validatorOpts);
+    expect(r.ok).toBe(true);
+    expect(r.body.length).toBeGreaterThanOrEqual(MIN_SUBSTANTIVE_CHARS);
+  });
+
+  test("accepts 12937 capital_of_france synth (concise factual exemption)", () => {
+    const synth = read("session-12937-Q01_capital_of_france.synth.txt");
+    const r = isSubstantiveSafeBody(synth, validatorOpts);
+    expect(r.ok).toBe(true);
+  });
+
+  test("accepts 12948 self_sabotage synth (the 50% gets repaired in place)", () => {
+    const synth = read("session-12948-Q07_self_sabotage.synth.txt");
+    const r = isSubstantiveSafeBody(synth, validatorOpts);
+    expect(r.ok).toBe(true);
+    // The repaired body must carry the labeled estimate, not a naked one.
+    expect(/inferred estimate:\s*50\s?%/i.test(r.body)).toBe(true);
+    expect(containsNakedEstimate(r.body)).toBeNull();
+  });
+
+  test("accepts 12954 market_entry synth (DEPTH_PREVIEW markers stripped)", () => {
+    const synth = read("session-12954-Q12_market_entry.synth.txt");
+    const r = isSubstantiveSafeBody(synth, validatorOpts);
+    expect(r.ok).toBe(true);
+    expect(r.body).not.toMatch(/<!--\s*\/?DEPTH_PREVIEW\s*-->/);
+  });
+
+  test("rejects an empty / whitespace-only body", () => {
+    expect(isSubstantiveSafeBody("", validatorOpts).reason).toBe("empty_after_sanitization");
+    expect(isSubstantiveSafeBody("   \n\n  ", validatorOpts).reason).toBe("empty_after_sanitization");
+  });
+
+  test("rejects a too-short non-factual fragment", () => {
+    const fragment = "this is just a header";
+    const r = isSubstantiveSafeBody(fragment, validatorOpts);
+    expect(r.ok).toBe(false);
+    expect(r.reason).toBe("too_short_for_substantive");
+  });
+});
+
+// ─── #3: concise factual exemption ────────────────────────────────────────
+
+describe("isConciseFactualBody (Task #1140)", () => {
+  test("accepts a single clean factual sentence", () => {
+    expect(isConciseFactualBody("Paris is the capital of France.")).toBe(true);
+  });
+  test("accepts two short sentences without paragraph breaks", () => {
+    expect(isConciseFactualBody("There are seven continents. Antarctica is uninhabited year-round.")).toBe(true);
+  });
+  test("rejects unterminated fragment", () => {
+    expect(isConciseFactualBody("Paris is the capital of France")).toBe(false);
+  });
+  test("rejects multi-paragraph body (use substantive path instead)", () => {
+    expect(isConciseFactualBody("Paris is the capital of France.\n\nIt is in Europe.")).toBe(false);
+  });
+  test("rejects a single all-caps header line", () => {
+    expect(isConciseFactualBody("HEADER LINE.")).toBe(false);
+  });
+});
+
+// ─── #4: naked-estimate repair (banned-language-filter) ───────────────────
+
+describe("repairNakedEstimates (Task #1140)", () => {
+  test("rewrites a bare percentage", () => {
+    const r = repairNakedEstimates("Reduce incidents by 50% within 3 months.");
+    expect(r.repaired).toBe(true);
+    expect(r.text).toContain("inferred estimate: 50%");
+    expect(containsNakedEstimate(r.text)).toBeNull();
+  });
+
+  test("leaves an already-labeled estimate untouched", () => {
+    const before = "Evidenced: cohort outcomes show a 70% success rate.";
+    const r = repairNakedEstimates(before);
+    expect(r.repaired).toBe(false);
+    expect(r.text).toBe(before);
+  });
+
+  test("is idempotent", () => {
+    const once = repairNakedEstimates("Reduce by 50%.").text;
+    const twice = repairNakedEstimates(once).text;
+    expect(twice).toBe(once);
+  });
+
+  test("rewrites naked odds-style", () => {
+    const r = repairNakedEstimates("This succeeds 1 in 4 times in our cohort.");
+    expect(r.repaired).toBe(true);
+    expect(r.text).toContain("inferred estimate: 1 in 4");
+  });
+
+  test("flags an unrepairable verb-style estimate via the leftover signal", () => {
+    const r = repairNakedEstimates("This is highly likely.");
+    expect(r.repaired).toBe(false);
+    expect(r.unrepairableNakedRemains).toBe(true);
+  });
+});
+
+// ─── #5: marker stripping (sanitize broadening) ───────────────────────────
+
+describe("sanitizePublicOutput marker broadening (Task #1140)", () => {
+  test("strips paired DEPTH_PREVIEW markers and preserves inner content", () => {
+    const dirty = "<!-- DEPTH_PREVIEW -->Inner bullets here<!-- /DEPTH_PREVIEW -->";
+    expect(sanitizePublicOutput(dirty)).toBe("Inner bullets here");
+  });
+
+  test("strips a future SCREAMING_SNAKE marker", () => {
+    expect(sanitizePublicOutput("<!-- FOO_BAR -->x<!-- /FOO_BAR -->")).toBe("x");
+  });
+
+  test("preserves lowercase HTML comments (user prose, not internal markers)", () => {
+    const userComment = "Text before <!-- a normal user comment --> text after";
+    const result = sanitizePublicOutput(userComment);
+    expect(result).toContain("a normal user comment");
+  });
+
+  test("strips DEPTH_PREVIEW from the live 12954 synth fixture", () => {
+    const synth = read("session-12954-Q12_market_entry.synth.txt");
+    expect(synth).toMatch(/<!--\s*DEPTH_PREVIEW\s*-->/); // baseline assertion
+    expect(sanitizePublicOutput(synth)).not.toMatch(/<!--\s*\/?DEPTH_PREVIEW\s*-->/);
+  });
+});
+
+// ─── #6: source-selection ladder integration ─────────────────────────────
+
+describe("pickPublicAnswerSource ladder (Task #1140)", () => {
+  test("12939 (Q03 quit_my_job): synth canned → falls through to baseline", () => {
+    const synth = read("session-12939-Q03_quit_my_job.synth.txt");
+    const baseline = read("session-12939-Q03_quit_my_job.standard.txt");
+    const sel = pickPublicAnswerSource({ synth, baseline, validatorOptions: validatorOpts });
+    expect(sel.source).toBe("standard_output");
+    expect(sel.body.length).toBeGreaterThanOrEqual(MIN_SUBSTANTIVE_CHARS);
+    expect(sel.diagnostics.synth.reason).toBe("canned_no_usable_answer");
+  });
+
+  test("12937 (Q01 capital_of_france): synth wins under concise-factual exemption", () => {
+    const synth = read("session-12937-Q01_capital_of_france.synth.txt");
+    const baseline = read("session-12937-Q01_capital_of_france.standard.txt");
+    const sel = pickPublicAnswerSource({ synth, baseline, validatorOptions: validatorOpts });
+    expect(sel.source).toBe("synthesized_output");
+  });
+
+  test("12948 (Q07 self_sabotage): synth wins after naked 50% repair", () => {
+    const synth = read("session-12948-Q07_self_sabotage.synth.txt");
+    const baseline = read("session-12948-Q07_self_sabotage.standard.txt");
+    const sel = pickPublicAnswerSource({ synth, baseline, validatorOptions: validatorOpts });
+    expect(sel.source).toBe("synthesized_output");
+    expect(sel.body).toContain("inferred estimate: 50%");
+    expect(containsNakedEstimate(sel.body)).toBeNull();
+  });
+
+  test("12954 (Q12 market_entry): synth wins after DEPTH_PREVIEW markers stripped", () => {
+    const synth = read("session-12954-Q12_market_entry.synth.txt");
+    const baseline = read("session-12954-Q12_market_entry.standard.txt");
+    const sel = pickPublicAnswerSource({ synth, baseline, validatorOptions: validatorOpts });
+    expect(sel.source).toBe("synthesized_output");
+    expect(sel.body).not.toMatch(/<!--\s*\/?DEPTH_PREVIEW\s*-->/);
+  });
+
+  test("when both synth and baseline are unsuitable AND no advisory recovery, source=none", () => {
+    const sel = pickPublicAnswerSource({
+      synth: "I can't release a reliable answer for this. Why: the run did not produce a usable answer body",
+      baseline: "",
+      validatorOptions: validatorOpts,
+    });
+    expect(sel.source).toBe("none");
+  });
+
+  test("falls through to advisory_recovery when synth + baseline both unsuitable", () => {
+    const longBody = "A".repeat(MIN_SUBSTANTIVE_CHARS) + ". That ends the body.";
+    const sel = pickPublicAnswerSource({
+      synth: "",
+      baseline: "",
+      advisoryRecovery: longBody,
+      validatorOptions: validatorOpts,
+    });
+    expect(sel.source).toBe("advisory_recovery");
+    expect(sel.body.length).toBeGreaterThanOrEqual(MIN_SUBSTANTIVE_CHARS);
+  });
+});
+
+// Code-review fix tests for Task #1140 — added in response to architect
+// findings on the second review pass.
+describe("isSubstantiveSafeBody — unrepairable naked-estimate gating (code-review fix)", () => {
+  test("rejects a body whose only naked estimate is a verb form (highly likely)", () => {
+    const body = "The conclusion is highly likely to hold under common conditions and is consistent with the evidence base reviewed across the supporting analyses for this question. ".repeat(3);
+    const r = isSubstantiveSafeBody(body, validatorOpts);
+    expect(r.ok).toBe(false);
+    expect(r.reason).toBe("unrepaired_naked_estimate");
+  });
+
+  test("ladder advances to baseline when synth has only an unrepairable verb estimate", () => {
+    const synth = "The conclusion is highly likely to hold across all the conditions reviewed in this analysis section without further qualification or caveats embedded in the supporting paragraphs above. ".repeat(3);
+    const baseline = "The capital of France is Paris. This is a long-form factual answer that easily clears the substantive length gate without any naked estimates appearing anywhere in the body of the response. ".repeat(3);
+    const sel = pickPublicAnswerSource({ synth, baseline, validatorOptions: validatorOpts });
+    expect(sel.source).toBe("standard_output");
+    expect(sel.diagnostics.synth.reason).toBe("unrepaired_naked_estimate");
+  });
+
+  test("body with a labeled `inferred ... highly likely` survives the gate", () => {
+    const body = "The conclusion is, as an inferred estimate, highly likely to hold across all the conditions reviewed in this analysis section without further qualification or caveats embedded above. ".repeat(3);
+    const r = isSubstantiveSafeBody(body, validatorOpts);
+    expect(r.ok).toBe(true);
+    expect(r.reason).toBeNull();
+  });
+});

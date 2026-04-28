@@ -54,11 +54,39 @@ export interface BannedLanguageHit {
   kind: "banned_phrase" | "internal_token";
 }
 
+// Task #1140: negation-aware skip list. The forbidden phrases above target
+// PROMISES of certainty / safety / guarantee. Real prose frequently uses
+// the same words in the negated direction ("results aren't guaranteed",
+// "no guarantee that…", "no model is flawless") — those are NOT promises
+// and must not trigger the filter. The window we look back at covers
+// common negation lead-ins.
+const NEGATION_LEADINS_BEFORE_MATCH: RegExp[] = [
+  /\b(?:not|never|no|without|n't|aren't|isn't|wasn't|weren't|don't|doesn't|didn't|cannot|can't|won't|nothing|none)\s+(?:[a-z]+\s+){0,3}$/i,
+  /\bno\s+$/i, // "no guarantee", "no flawless"
+];
+
+function isNegatedHit(haystack: string, matchIndex: number): boolean {
+  // Look at the 60 chars BEFORE the match to detect a negation lead-in.
+  const start = Math.max(0, matchIndex - 60);
+  const lookBehind = haystack.slice(start, matchIndex);
+  return NEGATION_LEADINS_BEFORE_MATCH.some(rx => rx.test(lookBehind));
+}
+
 export function containsBannedLanguage(s: string): BannedLanguageHit | null {
   if (!s) return null;
   for (const rx of BANNED_PHRASES) {
-    const m = s.match(rx);
-    if (m) return { field: "", match: m[0], kind: "banned_phrase" };
+    // Task #1140 — code-review fix: scan EVERY occurrence of the
+    // banned phrase, not just the first. Previously a single negated
+    // hit ("not guaranteed") at position N would `continue` the outer
+    // loop and miss a later non-negated hit ("…and the answer is
+    // guaranteed.") at position N+M. We rewrite the regex with the
+    // global flag and loop through `matchAll`.
+    const globalRx = rx.global ? rx : new RegExp(rx.source, rx.flags + "g");
+    for (const m of s.matchAll(globalRx)) {
+      if (m.index === undefined) continue;
+      if (isNegatedHit(s, m.index)) continue;
+      return { field: "", match: m[0], kind: "banned_phrase" };
+    }
   }
   for (const tok of BANNED_INTERNAL_TOKENS) {
     // Word-boundary-ish: avoid matching inside larger camelCase tokens
@@ -117,6 +145,75 @@ export function containsNakedEstimate(s: string): UnlabeledEstimateHit | null {
     }
   }
   return null;
+}
+
+// ── Local naked-estimate repair (Task #1140) ──────────────────────────────
+//
+// The historical containment behavior was to NUKE the entire field when a
+// naked estimate was present (the assembler then collapsed the response to
+// honest_failure). Per master spec §11 the right move is to repair the
+// single offending occurrence in place: prefix it with an explicit
+// `inferred estimate:` label so the contract is satisfied without
+// destroying a substantive answer body.
+//
+// Rules:
+//   • Only naked occurrences (no nearby evidenced/inferred/scenario label)
+//     are rewritten — already-labeled estimates pass through untouched.
+//   • The rewrite is `inferred estimate: <X>`. We never paraphrase or
+//     change the numeric value.
+//   • Idempotent: a repaired string passes back through the function
+//     without further change.
+//   • Confidence-verb phrases ("highly likely") are NOT rewritten — they
+//     don't carry a numeric value to label, so the only honest move is to
+//     leave them in place and let the higher-level filter decide whether
+//     to drop the field. The repair is scoped to numeric / odds-style
+//     estimates where labeling is well-defined.
+
+const PERCENT_GLOBAL = /\b\d{1,3}(?:\.\d+)?\s?%/g;
+const ODDS_GLOBAL = /\b\d+\s+in\s+\d+\b|\b(?:one|two|three|four|five|six|seven|eight|nine|ten)\s+(?:in|out\s+of)\s+(?:one|two|three|four|five|six|seven|eight|nine|ten|\d+)\b/gi;
+
+export interface NakedEstimateRepairResult {
+  text: string;
+  repaired: boolean;
+  occurrencesRewritten: number;
+  /** True when at least one occurrence remains naked because it falls in
+   *  an unrepairable category (e.g. probability-verb without a numeric
+   *  anchor). The caller can then decide whether to drop the field. */
+  unrepairableNakedRemains: boolean;
+}
+
+/** Rewrite every naked numeric / odds estimate in `s` to a labeled
+ *  form. Already-labeled occurrences and probability-verb phrases pass
+ *  through untouched. Pure + idempotent. */
+export function repairNakedEstimates(s: string): NakedEstimateRepairResult {
+  if (!s || s.length === 0) {
+    return { text: s ?? "", repaired: false, occurrencesRewritten: 0, unrepairableNakedRemains: false };
+  }
+  let rewritten = 0;
+  const rewriteIfNaked = (full: string, original: string, offset: number): string => {
+    if (hasNearbyLabel(original, offset, full.length)) return full;
+    rewritten += 1;
+    return `inferred estimate: ${full}`;
+  };
+
+  const afterPercent = s.replace(PERCENT_GLOBAL, (full, offset) =>
+    rewriteIfNaked(full, s, offset),
+  );
+  const afterOdds = afterPercent.replace(ODDS_GLOBAL, (full, offset) =>
+    rewriteIfNaked(full, afterPercent, offset),
+  );
+
+  // Probability-verb leftover detection — these can't be safely numerically
+  // labeled, so we just signal the caller that a naked verb-style estimate
+  // remains. The caller decides whether to drop the field or keep it.
+  const verbLeft = NAKED_PROBABILITY_VERB.test(afterOdds);
+
+  return {
+    text: afterOdds,
+    repaired: rewritten > 0,
+    occurrencesRewritten: rewritten,
+    unrepairableNakedRemains: verbLeft,
+  };
 }
 
 export interface FilterReport {
