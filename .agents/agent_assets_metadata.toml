@@ -1284,3 +1284,9 @@ id = "eKtcNTX3LKmUG4s7lzBOh"
 uri = "file://exports/persona-stress-test-2026-04-28/_state.json"
 type = "unspecified"
 title = "_state.json — full per-prompt attempt history (internal classification taxonomy lives here only)"
+
+[[outputs]]
+id = "pnUbUodlXk02Eg52wBNSO"
+uri = "file://exports/persona-stress-test-2026-04-28/Task-1164-Persona-Stress-Test.pdf"
+type = "pdf"
+title = "Task #1164 — Persona Stress-Test (combined PDF: report + bugs + JSON artifacts)"
