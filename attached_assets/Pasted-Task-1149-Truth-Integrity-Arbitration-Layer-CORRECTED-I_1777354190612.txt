@@ -1,0 +1,342 @@
+Task: #1149 – Truth Integrity Arbitration Layer (CORRECTED IMPLEMENTATION)
+
+IMPORTANT:
+This is NOT a greenfield system. You must integrate into the existing architecture WITHOUT breaking:
+
+- source-precedence ladder
+- SIX_STAGE_FILTER_PIPELINE contract
+- public-response-assembler behavior
+- canonicalPublicationState override
+- existing unit tests
+
+You are REPLACING source_selection behavior, not bypassing the pipeline.
+
+---
+
+## 0. EXISTING PIPELINE (DO NOT BREAK)
+
+Current:
+
+1. strip_markers
+2. repair_corruption
+3. repair_naked_estimates
+4. banned_language_check
+5. source_selection
+6. serialize
+
+---
+
+## 1. REQUIRED CHANGE
+
+Replace Stage 5:
+
+source_selection → truth_integrity_gate
+
+Final pipeline becomes:
+
+1. strip_markers
+2. repair_corruption
+3. repair_naked_estimates
+4. banned_language_check
+5. truth_integrity_gate   ← NEW
+6. serialize
+
+---
+
+## 2. DO NOT REMOVE THESE
+
+- pickPublicAnswerSource MUST remain
+- isSubstantiveSafeBody MUST remain
+- fallback ladder MUST remain
+
+They become INTERNAL to the gate.
+
+---
+
+## 3. NEW MODULE
+
+Create:
+
+shared/truth-integrity.ts
+
+PURE MODULE:
+- no I/O
+- no DB
+- no LLM calls
+
+---
+
+## 4. CORE FLOW (CRITICAL)
+
+truthIntegrityGate MUST:
+
+### Step 1 — collect candidates
+
+Reuse existing logic:
+
+- synthesized_output
+- standard_output
+- snapshot_recovery
+
+BUT DO NOT SELECT YET
+
+---
+
+### Step 2 — run existing validation (Stages 1–4)
+
+Reuse:
+
+- sanitizePublicOutput
+- repairCorruption
+- repairNakedEstimates
+- containsBannedLanguage
+- isSubstantiveSafeBody
+
+ONLY valid candidates proceed
+
+---
+
+### Step 3 — arbitration
+
+DEFINE STRICTLY:
+
+Normalize claims:
+
+- lowercase
+- strip punctuation
+- remove stopwords
+
+Claim overlap rule:
+
+Two claims match if:
+- ≥60% token overlap
+
+Consensus:
+
+strong: ≥2 candidates agree on conclusion  
+partial: same direction, different reasoning  
+none: contradiction  
+
+---
+
+### Step 4 — validation per candidate
+
+Use:
+
+- detectInternalContradictions
+- detectUnsupportedAssertions
+
+Define:
+
+coherence_score:
+- ≥0.75 high
+- 0.5–0.74 medium
+- <0.5 invalid
+
+---
+
+### Step 5 — candidate selection (STRICT ORDER)
+
+IF strong consensus:
+    choose highest coherence candidate
+
+IF tie:
+    prefer synthesized_output
+
+IF still tie:
+    choose longest
+
+IF partial:
+    choose best + downgrade
+
+IF single:
+    choose it BUT downgrade
+
+IF contradiction:
+    downgrade OR withhold
+
+---
+
+### Step 6 — fallback constraint (MANDATORY)
+
+IF chosen source != synthesized_output:
+
+    posture = useful_but_conditional
+
+NEVER allow:
+    strongly_supported from baseline or recovery
+
+---
+
+### Step 7 — confidence enforcement
+
+Map:
+
+strong consensus + high coherence → high  
+partial → medium  
+single → low  
+contradiction → low  
+
+Rewrite language globally:
+
+"high confidence" → "moderate confidence"
+"strongly supports" → "suggests"
+"definitive" → "likely"
+"certain" → "appears"
+
+Apply to FULL body (not first match)
+
+---
+
+### Step 8 — repair drift check
+
+Compare pre/post repair:
+
+IF meaning changed:
+    reject candidate
+    fallback to next
+
+Fallback order:
+
+1. synthesized_output
+2. baseline
+3. recovery
+
+IF all fail:
+    WITHHOLD
+
+---
+
+### Step 9 — WITHHOLD format
+
+Return:
+
+{
+  posture: "not_enough_signal",
+  body: NO_USABLE_ANSWER_ENVELOPE,
+  confidence: "none"
+}
+
+---
+
+### Step 10 — return structure
+
+Return:
+
+{
+  body,
+  posture,
+  confidence,
+  metadata: {
+    chosenSource,
+    candidateCount,
+    consensusScore,
+    agreementType,
+    coherenceScore,
+    contradictionCount,
+    confidenceAdjusted,
+    fallbackUsed,
+    withheld,
+    repairDriftRejected
+  }
+}
+
+---
+
+## 5. INTEGRATION POINT (CRITICAL)
+
+File:
+server/lib/runtime/output/public-response-for-session.ts
+
+REPLACE:
+
+pickPublicAnswerSource(...)
+
+WITH:
+
+truthIntegrityGate(...)
+
+---
+
+## 6. ASSEMBLER RULE
+
+File:
+public-response-assembler.ts
+
+You MUST:
+
+- NOT override posture
+- NOT override confidence upward
+
+Allowed:
+- further downgrade only
+
+---
+
+## 7. LOGGING
+
+Emit:
+
+[TRUTH-INTEGRITY]
+
+Payload MUST EXACTLY match:
+
+{
+  chosenSource,
+  candidateCount,
+  consensusScore,
+  agreementType,
+  coherenceScore,
+  contradictionCount,
+  confidenceAdjusted,
+  fallbackUsed,
+  withheld,
+  repairDriftRejected
+}
+
+---
+
+## 8. TESTS (MANDATORY)
+
+Add:
+
+tests/unit/truth-integrity.test.ts
+
+Cases:
+
+1. contradiction → downgrade
+2. single source → low confidence
+3. false high confidence → rewritten
+4. repair drift → rejected
+5. fallback → cannot be strong
+6. consensus → strong allowed
+7. all invalid → WITHHOLD
+
+---
+
+## 9. DO NOT BREAK
+
+- existing source-precedence tests
+- assembler tests
+- disagreement-detector tests
+
+Adjust only where posture now comes from gate
+
+---
+
+## 10. SUCCESS CRITERIA
+
+After rerun:
+
+- ZERO strongly_supported from non-synth
+- ZERO high-confidence without consensus
+- ZERO empty outputs
+- length delta within ±5%
+
+---
+
+## FINAL RULE
+
+No code path may reach serialization without passing truthIntegrityGate.
+
+No flags. No bypass. No exceptions.
