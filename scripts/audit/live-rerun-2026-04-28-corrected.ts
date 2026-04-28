@@ -394,8 +394,26 @@ async function main() {
       if (snap.status === null && snap.updatedAt === null) {
         const ageSec = (now - sessionStart) / 1000;
         if (ageSec * 1000 >= NULL_SNAPSHOT_ESCAPE_MS) {
+          // Emit the same structured diagnostic block shape as the
+          // normal stale-watchdog path (with `<not found>` row) so
+          // operators see consistent forensics regardless of trigger.
+          const diag = await fetchDiagnosticSnapshot(row.sessionId);
           console.log("");
-          console.log(`  [${row.idx}] s=${row.sessionId} VANISHED — session row absent from DB for ${ageSec.toFixed(0)}s — classifying as B_STALE_WATCHDOG (heartbeat unprovable: updatedAt is null)`);
+          console.log(`  [${row.idx}] s=${row.sessionId} SUSPECTED STALL (vanished row) — diagnostic snapshot:`);
+          console.log(`    runner observation: secondsSinceSubmit=${ageSec.toFixed(0)}s heartbeatAge=<unprovable> — session row absent from DB for ≥ ${NULL_SNAPSHOT_ESCAPE_MS / 1000}s`);
+          console.log(`    last known progress marker: <none> — pollOne returned all-null snapshot every poll`);
+          console.log(`    last-progress recorded at: <never observed>`);
+          console.log(`    fields that CHANGED since last progress: <none — never observed any non-null value>`);
+          console.log(`    fields UNCHANGED since last progress: <all — never observed any non-null value>`);
+          console.log(`    heartbeat is stale: unprovable — updatedAt is null because the session row no longer exists`);
+          if (diag) {
+            console.log(`    full session row (large jsonb blobs excluded):`);
+            console.log(JSON.stringify(diag, null, 2).split("\n").map((l) => `      ${l}`).join("\n"));
+          } else {
+            console.log(`    full session row: <not found>`);
+          }
+          console.log("");
+          console.log(`  [${row.idx}] s=${row.sessionId} classifying as B_STALE_WATCHDOG (heartbeat unprovable: updatedAt is null)`);
           row.terminalStatus = "STALL";
           row.failureMode = "B_STALE_WATCHDOG";
           row.error = ((row.error ?? "") + ` | stale_watchdog: session row vanished from DB after ${ageSec.toFixed(0)}s (heartbeat unprovable)`).trim();
