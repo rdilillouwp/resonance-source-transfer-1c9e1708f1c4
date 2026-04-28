@@ -284,6 +284,41 @@ describe("truth integrity — block-level unit coverage", () => {
     expect(verifyRepairIntegrity(SHIP_BODY_A, flipped)).toBe(false);
   });
 
+  test("Block E (production wiring): drift fires WITHOUT explicit preRepair input", () => {
+    // Production proof: the runtime call site does NOT supply a
+    // `preRepair` argument. Block E must still activate because
+    // collectCandidateSources captures each candidate's pre-repair
+    // snapshot internally (between corruption-repair and
+    // naked-estimate-repair). We simulate a meaning-mutating repair
+    // step by injecting a `nakedEstimateRepair` validator that flips
+    // the synth body's polarity; the gate must detect drift on the
+    // post-repair synth body and fall through to baseline — even
+    // though the caller never surfaced a pre-repair snapshot.
+    const flipPolarity = (s: string): string =>
+      s.replace(
+        SHARED_CONCLUSION,
+        "Do not ship the migration in two phases this quarter.",
+      );
+    const result = runGate({
+      synth: SHIP_BODY_A,
+      baseline: SHIP_BODY_B,
+      // NOTE: no preRepair argument — exactly mirrors the
+      // production call site `truthIntegrityGateWithLegacySource`.
+      validatorOptions: {
+        // Force the naked-estimate repair to mutate the body so the
+        // post-repair body diverges from the captured pre-repair
+        // snapshot.
+        nakedEstimateRepair: flipPolarity,
+        // Also report the body as containing a naked estimate so the
+        // repair branch actually runs inside isSubstantiveSafeBody.
+        nakedEstimatePredicate: (s: string) => s.includes(SHARED_CONCLUSION),
+      },
+    });
+    expect(result.metadata.repairDriftRejected).toBe(true);
+    expect(result.metadata.chosenSource).not.toBe("synth");
+    expectLockedMetadataShape(result.metadata);
+  });
+
   test("Block F: WITHHOLD body is the canonical envelope", () => {
     const body = buildTruthIntegrityWithholdBody();
     expect(body).toContain(CANNED_NO_USABLE_ANSWER_LEAD);

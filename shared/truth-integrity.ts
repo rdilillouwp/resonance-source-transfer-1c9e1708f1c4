@@ -26,10 +26,12 @@
 import {
   pickPublicAnswerSource,
   isSubstantiveSafeBody,
+  repairCorruption,
   CANNED_NO_USABLE_ANSWER_LEAD,
   type SubstantiveSafeBodyOptions,
   type SubstantiveSafeBodyResult,
 } from "./source-precedence";
+import { sanitizePublicOutput } from "./sanitize-public-output";
 import { buildWithheldFinalAnswer } from "./terminal-outcome";
 
 // ── Public types ────────────────────────────────────────────────────────────
@@ -61,6 +63,14 @@ export interface Candidate {
   passedPreFilters: boolean;
   /** Diagnostic — preserved for the [TRUTH-INTEGRITY] log line. */
   preFilterReason: string | null;
+  /** Pre-repair snapshot of the body, captured at the boundary
+   *  between corruption-repair and naked-estimate-repair. This is
+   *  the "pre-repair body" for Block E drift detection. Populated
+   *  automatically by {@link collectCandidateSources} so Block E
+   *  fires in production without requiring upstream producers to
+   *  surface their own pre-repair snapshots. May be null when the
+   *  raw input was absent or empty. */
+  preRepairBody: string | null;
 }
 
 /** Block A result. */
@@ -762,7 +772,17 @@ export function buildTruthIntegrityWithholdBody(): string {
 // Stage 5 — collect candidate sources
 // ═══════════════════════════════════════════════════════════════════════════
 
-/** Stage 5 — collect candidate bodies that survived stages 1-4. */
+/** Stage 5 — collect candidate bodies that survived stages 1-4.
+ *  Also captures each candidate's pre-repair snapshot — the body
+ *  immediately after sanitization + corruption repair but BEFORE
+ *  naked-estimate repair (the only repair step in the per-source
+ *  pipeline that can mutate factual content). This snapshot is the
+ *  pre-repair body for Block E drift detection; Block E compares it
+ *  to the post-repair `body` field to detect material semantic
+ *  drift introduced by the repair step itself. Captured here (in
+ *  the gate's own collection routine) so Block E activates in
+ *  production without requiring upstream synthesis/baseline/recovery
+ *  producers to surface their own pre-repair snapshots. */
 export function collectCandidateSources(input: TruthIntegrityInput): Candidate[] {
   const opts = input.validatorOptions ?? {};
   const slots: Array<{ type: CandidateType; raw: string | null | undefined }> = [
@@ -778,15 +798,24 @@ export function collectCandidateSources(input: TruthIntegrityInput): Candidate[]
         body: "",
         passedPreFilters: false,
         preFilterReason: "absent",
+        preRepairBody: null,
       });
       continue;
     }
+    // Pre-repair snapshot: stages 1 + 2 only (sanitize markers,
+    // repair corruption). This mirrors the first two stages of
+    // `isSubstantiveSafeBody` exactly. The naked-estimate repair —
+    // the only meaning-mutating step in the per-source pipeline —
+    // is intentionally excluded so Block E can compare against it.
+    const stage1 = sanitizePublicOutput(typeof slot.raw === "string" ? slot.raw : "");
+    const preRepairBody = stage1.length === 0 ? null : repairCorruption(stage1);
     const result: SubstantiveSafeBodyResult = isSubstantiveSafeBody(slot.raw, opts);
     out.push({
       type: slot.type,
       body: result.ok ? result.body : (typeof slot.raw === "string" ? slot.raw : ""),
       passedPreFilters: result.ok,
       preFilterReason: result.ok ? null : (result.reason ?? "rejected"),
+      preRepairBody: preRepairBody && preRepairBody.length > 0 ? preRepairBody : null,
     });
   }
   return out;
@@ -873,23 +902,29 @@ function applyRepairDriftFallback(
   viable: Candidate[],
   preRepair: NonNullable<TruthIntegrityInput["preRepair"]> | undefined,
 ): { candidate: Candidate | null; driftRejected: boolean } {
-  const preFor = (t: CandidateType): string | null => {
-    if (!preRepair) return null;
-    if (t === "synth") return preRepair.synth ?? null;
-    if (t === "baseline") return preRepair.baseline ?? null;
-    if (t === "recovery") return preRepair.advisoryRecovery ?? null;
-    return null;
+  // External preRepair takes precedence (test fixtures and callers
+  // who already have explicit pre-repair snapshots use this path).
+  // When absent, fall back to the candidate's own captured snapshot
+  // populated automatically by `collectCandidateSources`. This makes
+  // Block E active in production without requiring upstream
+  // producers to surface their own snapshots.
+  const preFor = (c: Candidate): string | null => {
+    if (preRepair) {
+      if (c.type === "synth" && preRepair.synth != null) return preRepair.synth;
+      if (c.type === "baseline" && preRepair.baseline != null) return preRepair.baseline;
+      if (c.type === "recovery" && preRepair.advisoryRecovery != null) {
+        return preRepair.advisoryRecovery;
+      }
+    }
+    return c.preRepairBody ?? null;
   };
   // Per Block E (task-1149.md §E): drift is checked PER CANDIDATE.
   // The ladder only fires WHEN drift is declared on the arbitration-
   // chosen primary; otherwise the arbitration result is authoritative.
-  // No drift check is run when no pre-repair body is supplied for the
-  // candidate (the comparison is undefined). This keeps the dormant-
-  // in-prod posture honest: today no synth/baseline/recovery producer
-  // forwards pre-repair snapshots, so `primary` is always honored,
-  // and arbitration's selection is preserved end-to-end.
+  // No drift check is run when no pre-repair body is available for
+  // the candidate (the comparison is undefined → no drift declared).
   const driftOf = (c: Candidate): boolean => {
-    const pre = preFor(c.type);
+    const pre = preFor(c);
     if (pre === null || pre.trim().length === 0) return false;
     return !verifyRepairIntegrity(pre, c.body);
   };
