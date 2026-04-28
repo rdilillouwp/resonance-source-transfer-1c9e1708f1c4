@@ -3,10 +3,15 @@
 Adaptive depth governs how hard the system thinks before answering. The
 goal is to spend reasoning where it changes the answer and not spend it
 where it doesn't. The user does not see depth labels; depth is a routing
-decision, not a public surface.
+decision, not a public surface, and the deterministic enforcement layer
+prevents depth metadata from becoming externally observable.
 
 This spec defines three prompt classes, the routing per class, and the
-rules for moving up or down at runtime.
+rules for moving up or down at runtime. The classification, the per-class
+capability set, and the escalation/de-escalation rules below are
+non-bypassable: no execution path may emit a response without first
+resolving to one of the three classes and running the capabilities required
+for that class.
 
 ## Three prompt classes
 

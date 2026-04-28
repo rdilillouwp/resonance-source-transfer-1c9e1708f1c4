@@ -1,13 +1,19 @@
 # 02 — Answerability Bands
 
 Every response is classified into exactly one of three bands by the
-assessment layer before the response generator runs. The band fixes
-**system behavior**, **required output fields**, and **tone**. Bands are
-mutually exclusive.
+assessment layer before the response generator runs. The band classification
+is recorded in the authoritative release-state record and read by every
+projection-layer surface through the single shared coercion site, so that
+the live view, polling status, structured-artifact surface, plain-text
+export, and binary-document export agree on band by construction. The band
+fixes **system behavior**, **required output fields**, and **tone**. Bands
+are mutually exclusive.
 
 This spec realizes principles **P1 (speak when justified)** and **P3 (do not
 over-withhold)** from
-[01-behavior-contract.md](./01-behavior-contract.md).
+[01-behavior-contract.md](./01-behavior-contract.md). Band selection and the
+required-fields enforcement below are obligations of the deterministic
+enforcement layer, non-bypassable by any execution path.
 
 ## Band: Low {#low}
 The system does not have enough signal to commit to a directional answer.

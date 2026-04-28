@@ -8,8 +8,12 @@ This spec realizes **P7 (do not leak internals)** from
    allowed to take in the output.
 3. Enumerate, explicitly, what stays hidden.
 
-If a capability's internal name, score, or step ID appears in the public
-output, that is a P7 violation regardless of how useful it would be.
+The hide / surface split below is enforced by the deterministic enforcement
+layer — it is the structural prevention of internal scaffolding artifacts
+from becoming externally observable, not a stylistic suggestion. If a
+capability's internal name, score, or step ID appears in the public
+output, that is a P7 violation rejected before it reaches any
+projection-layer surface, regardless of how useful it would be.
 
 ## Capability inventory and translation table
 

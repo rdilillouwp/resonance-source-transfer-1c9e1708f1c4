@@ -24,7 +24,7 @@ Not applicable. No sequence listing, table appendix, or computer program listing
 
 ### Field of the Invention
 
-The present invention relates to artificial intelligence systems, and more particularly to systems and methods for governing the execution of multi-phase artificial intelligence decision analysis sessions, certifying the integrity of session outputs through cryptographic chaining, containing the inadvertent disclosure of internal diagnostic content, and producing tamper-evident decision certificates suitable for enterprise audit and regulatory review. The full prose for the Field of the Invention appears in `specification.txt` Section 1.
+The present invention relates to artificial intelligence systems, and more particularly to systems and methods for governing the execution of multi-phase artificial intelligence decision analysis sessions, certifying the integrity of session outputs through cryptographic chaining, structurally preventing internal scaffolding artifacts from becoming externally observable through a non-bypassable deterministic enforcement layer, and producing tamper-evident decision certificates suitable for enterprise audit and regulatory review. The full prose for the Field of the Invention appears in `specification.txt` Section 1.
 
 ### Description of Related Art
 
@@ -32,7 +32,7 @@ The full prose for the Description of Related Art (i.e., Background of the Inven
 
 ## BRIEF SUMMARY OF THE INVENTION
 
-The full prose for the Summary of the Invention, identifying the seven principal inventive components (Execution Governor; Inevitable Decision Mode Gate; ADES Output Containment; Hash-Chain Step Integrity; Decision Certificate Generation; Deterministic Cognition Pipeline; Route Family Registry with multi-provider abstraction), appears in `specification.txt` Section 3.
+The full prose for the Summary of the Invention, identifying the seven principal inventive components (Execution Governor; Inevitable Decision Mode Gate; ADES Non-Bypassable Output Enforcement Layer; Hash-Chain Step Integrity; Decision Certificate Generation; Deterministic Cognition Pipeline; Route Family Registry with multi-provider abstraction), appears in `specification.txt` Section 3. The ADES enforcement layer is a deterministic control gate, non-bypassable by any execution path, that decides per a fixed precedence ladder which candidate artifacts may become externally observable; it is not a best-effort, advisory, or post-hoc filter.
 
 ## BRIEF DESCRIPTION OF THE DRAWINGS
 
@@ -61,7 +61,7 @@ The Detailed Description contains, without limitation:
 2. The Inevitable Decision Mode Gate — four-criterion structural test, route override semantics, behavioral exemption set, and exemption invariants preserving validator and certificate integrity.
 3. The Route Family Registry — route family definitions, immutable per-session assignment, allowed phase-category contracts, contamination severity definitions, and never-creative fallback behavior.
 4. The Hash-Chain Step Integrity Layer — canonical key-sorted serialization of phase inputs and outputs, the per-phase hash inputs (previous hash, phase identifier, input hash, output hash, protocol version, execution version, provider identifier, timestamp), and the chain verification procedure.
-5. The ADES Output Containment Layer — artifact class taxonomy, the deliverable/non-deliverable designation, the categorical block of non-deliverable classes without text inspection, and the diagnostic-pattern scan over deliverable artifacts.
+5. The ADES Non-Bypassable Output Enforcement Layer — a deterministic control gate, non-bypassable by any execution path, comprising the artifact class taxonomy, the deliverable/non-deliverable designation, the categorical block of non-deliverable classes without text inspection, and the diagnostic-pattern scan over deliverable artifacts; structurally prevents internal scaffolding artifacts from becoming externally observable.
 6. The Decision Certificate Generator — terminal-state validation, blocking-validator pass requirement, the five sequential SHA-256 binding stages, the canonical input set for each stage, and the certificate record format.
 7. The Deterministic Cognition Pipeline — problem-model extraction, competing-hypothesis generation, adversarial test design, scoring, score-gap selection threshold, and escalation behavior on insufficient gap.
 8. The Multi-Provider Adapter Layer — provider-agnostic call abstraction, provider identifier propagation into the integrity chain, and provider rotation under fault.
@@ -265,6 +265,6 @@ The method of Claim 8, further comprising authorizing each dynamic route adaptat
 
 # Abstract
 
-**Word count: 148 (USPTO maximum is 150).**
+**Word count: 149 (USPTO maximum is 150).**
 
-A multi-layered artificial intelligence governance and decision analysis system implements a weighted multi-dimensional execution governor classifying user inputs into tiers by length, constraint density, entity count, ambiguity, and domain risk with per-tier execution budgets and synthesis policies; a pre-execution inevitability gate that injects a compressed execution route and activates behavioral exemptions when four structural criteria are satisfied; an output containment system enforcing a multi-class artifact taxonomy with diagnostic pattern scanning; a versioned cryptographic hash chain linking each phase's structured inputs and outputs to all prior phase hashes for retrospective integrity verification; a deterministic cognition pipeline generating competing hypotheses, scoring on multiple dimensions and applying adversarial testing; a tamper-evident decision certificate binding session identity, input hash, constraint tournament data, validated fields, and synthesis output; and a locked route family registry governing per-session phase category eligibility and contamination severity.
+A multi-layered artificial intelligence governance and decision analysis system implements a weighted multi-dimensional execution governor classifying user inputs into tiers by length, constraint density, entity count, ambiguity, and domain risk with per-tier execution budgets and synthesis policies; a pre-execution inevitability gate that injects a compressed execution route and activates behavioral exemptions when four structural criteria are satisfied; a non-bypassable output enforcement layer applying a multi-class artifact taxonomy and diagnostic pattern scan; a versioned cryptographic hash chain linking each phase's structured inputs and outputs to all prior phase hashes for retrospective integrity verification; a deterministic cognition pipeline generating competing hypotheses, scoring on multiple dimensions and applying adversarial testing; a tamper-evident decision certificate binding session identity, input hash, constraint tournament data, validated fields, and synthesis output; and a locked route family registry governing per-session phase category eligibility and contamination severity.

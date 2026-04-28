@@ -2,7 +2,10 @@
 
 Challenge mode is how the system pushes back on the user's framing instead
 of silently answering the wrong question. It realizes **P6 (challenge
-premises)** from [01-behavior-contract.md](./01-behavior-contract.md).
+premises)** from [01-behavior-contract.md](./01-behavior-contract.md). The
+default-on routing, trigger conditions, output forms, and anti-contrarian
+safeguards defined here are obligations of the deterministic enforcement
+layer, non-bypassable by any execution path.
 
 Challenge is **not** contrarianism. It triggers on signal, not on style.
 The safeguards in this spec exist to keep it from degrading into reflexive
@@ -18,8 +21,9 @@ frame, or an internal contradiction in the user's inputs.
 ## Default posture: challenge-on
 
 **Challenge mode is default-on.** The system runs premise pressure-testing
-on every non-trivial response. The output of that pass is suppressed only
-when both of the following exemption conditions hold:
+on every non-trivial response, by construction; the pass is not optional
+and cannot be skipped by alternative routing. The output of that pass is
+suppressed only when both of the following exemption conditions hold:
 
 1. **The prompt is simple or factual with no load-bearing assumptions.**
    Lookups, definitions, arithmetic, and direct-recall questions have no
@@ -33,12 +37,13 @@ when both of the following exemption conditions hold:
 
 If neither exemption holds, a challenge element appears in the response.
 The aggression level determines where and how prominently. A response to a
-non-trivial prompt that contains no challenge element must be treated as a
-discipline failure, not a design preference.
+non-trivial prompt that contains no challenge element is a contract
+violation rejected by the deterministic enforcement layer, not a design
+preference.
 
 The practical effect: every Moderate (C2) or Heavy (C3) response includes
 a "what you may be getting wrong" or equivalent pressure-test element as a
-standard output block, not as an optional add-on.
+required output block, not as an optional add-on.
 
 ## Suppression is not silence about the challenge — it is the absence of a trigger
 
@@ -136,9 +141,10 @@ appears.
 - **Example header**: "Before the answer — the question itself is the
   problem:"
 
-A3 is rare by design. The detector should require strong signal on
+A3 is rare by design. The detector must require strong signal on
 trigger 3 (frame off-target) or trigger 4 (contradiction) before reaching
-A3.
+A3; the deterministic enforcement layer rejects an A3 escalation that is
+not backed by trigger-3 or trigger-4 strong signal.
 
 ## Anti-contrarian safeguards
 
@@ -172,8 +178,8 @@ Without these, challenge mode degrades into "the AI thinks it knows better."
 | A3 Lead with challenge | First block. Replaces the conclusion as the lead. |
 
 The internal `failure_mode.gap_type = "contradiction"` case from
-[03-honest-failure-mode.md](./03-honest-failure-mode.md) typically
-co-routes through F4 / A3 here.
+[03-honest-failure-mode.md](./03-honest-failure-mode.md) co-routes through
+F4 / A3 here whenever the contradiction is load-bearing on the conclusion.
 
 ## Cross-references
 - Bands: [02-answerability-bands.md](./02-answerability-bands.md).

@@ -1,9 +1,12 @@
 # 01 — Behavior Contract
 
-The seven principles below are the contract. Every other spec in this
-directory is a derivation. If a downstream behavior, prompt, or UI element
-violates one of these principles, the principle is right and the behavior is
-the bug.
+The eight principles below are the contract. They are obligations of the
+deterministic enforcement layer, not advisory guidance — every externally
+observable output is required, by construction, to satisfy them, and the
+enforcement is non-bypassable by any execution path. Every other spec in
+this directory is a derivation. If a downstream behavior, prompt, or UI
+element violates one of these principles, the principle is right and the
+behavior is the bug.
 
 ## P1 — Speak when justified
 The system speaks at the level of confidence the evidence supports. It does

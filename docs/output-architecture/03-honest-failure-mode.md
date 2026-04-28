@@ -7,7 +7,12 @@ appears as a sub-block inside Qualified responses when a specific sub-question
 falls into Low even though the overall answer is Qualified.
 
 This spec realizes **P4 (explain inability)** and **P5 (identify missing
-inputs)** from [01-behavior-contract.md](./01-behavior-contract.md).
+inputs)** from [01-behavior-contract.md](./01-behavior-contract.md). The
+five-block shape and the `failure_mode` schema obligations defined here are
+enforced by the deterministic enforcement layer; an output that omits a
+required block, or that emits a `FailureMode` object that violates the
+schema obligations below, is rejected before it can become externally
+observable.
 
 ## Public response shape
 
@@ -78,9 +83,9 @@ type FailureMode = {
 ## Forward motion in the internal schema
 
 The `failure_mode` schema encodes forward motion via `next_step`. This
-field is required and must be non-empty. The response generator must
-reject any `FailureMode` object where `next_step` is an empty string or
-a generic placeholder like "provide more information."
+field is required and must be non-empty. The response generator rejects,
+non-bypassably, any `FailureMode` object where `next_step` is an empty
+string or a generic placeholder like "provide more information."
 
 Additionally, the schema is extended with an optional `partial_pathway`
 field for cases where a constrained forward path can be offered even when
@@ -105,8 +110,10 @@ type FailureMode = {
 
 Both `partial_pathway` and `reframe` may be `null`, but at least one of
 `next_step`, `partial_pathway`, or `reframe` must be non-null and
-substantive. The response generator enforces this. Reaching this response
-type with all three null is an internal error, not a valid Low-band output.
+substantive. The response generator enforces this non-bypassably. Reaching
+this response type with all three null is an internal error, not a valid
+Low-band output, and the deterministic enforcement layer prevents it from
+becoming externally observable.
 
 ## Anti-hallucination policy
 

@@ -67,16 +67,18 @@ The present invention relates to artificial intelligence governance systems and,
 more particularly, to a multi-layered protocol for governing, auditing, and
 certifying AI-generated analytical outputs across configurable execution tiers,
 with specific application to structured decision analysis, deterministic
-hypothesis evaluation, output containment, and cryptographic proof-of-process
-for AI reasoning pipelines.
+hypothesis evaluation, non-bypassable output enforcement that structurally
+prevents internal scaffolding artifacts from becoming externally observable,
+and cryptographic proof-of-process for AI reasoning pipelines.
 
 The invention additionally encompasses methods and systems for classifying
 decision inputs by structural complexity, routing the inputs through dynamically
-selected phase sequences under governor authority, enforcing output integrity
-through artifact class gating and diagnostic containment, generating verifiable
-decision certificates with cryptographic hash chain integrity, and adaptively
-detecting inevitable decision conditions that warrant execution path compression
-while preserving analytical validity.
+selected phase sequences under governor authority, enforcing the publication
+invariants of every externally observable output through a deterministic
+enforcement layer that is non-bypassable by any execution path, generating
+verifiable decision certificates with cryptographic hash chain integrity, and
+adaptively detecting inevitable decision conditions that warrant execution path
+compression while preserving analytical validity.
 
 
 ================================================================================
@@ -114,11 +116,15 @@ given output was produced by a specific, unmodified reasoning sequence.
 
 PROBLEM 3 — DIAGNOSTIC SIGNAL CONTAMINATION OF USER-FACING OUTPUT. AI systems
 that implement internal quality checks, enforcement states, or diagnostic
-classifications risk leaking those internal signals into user-facing outputs.
-No prior system implements an artifact class taxonomy with a delivery gate that
-categorically blocks non-deliverable artifact classes from reaching users,
-combined with pattern-based diagnostic leak detection that operates independently
-of artifact classification.
+classifications leak those internal signals into user-facing outputs whenever
+the leak prevention is left to a best-effort, advisory, or post-hoc filter.
+No prior system implements an artifact class taxonomy fronted by a non-bypassable
+delivery gate that categorically blocks non-deliverable artifact classes from
+reaching users along any release path, combined with pattern-based diagnostic
+leak detection that operates as a structural property of every release path
+rather than as an optional sanitization step. The structural prevention of
+internal scaffolding artifacts from becoming externally observable is the
+absent invariant in prior art.
 
 PROBLEM 4 — RIGID EXECUTION FOR STRUCTURALLY DETERMINED DECISIONS. Prior
 systems apply full analytical decomposition even to inputs where the decision
@@ -193,15 +199,20 @@ set of behavioral exemptions across dependent subsystems, including confidence
 cap bypass, terminal state remapping, blocking validator downgrade, and minimum
 constraint candidate reduction.
 
-ASPECT 3 — ADES CONTAINMENT SYSTEM: An Adaptive Decision Enforcement System
-(ADES) implementing: (a) five internal containment states representing decision
-space health; (b) a seven-class artifact taxonomy categorizing all processing
-outputs as deliverable or non-deliverable; (c) a delivery gate enforcing
+ASPECT 3 — ADES NON-BYPASSABLE OUTPUT ENFORCEMENT LAYER: An Adaptive Decision
+Enforcement System (ADES) implementing a deterministic enforcement layer that
+is non-bypassable by any execution path and structurally prevents internal
+scaffolding artifacts from becoming externally observable, comprising:
+(a) five internal containment states representing decision space health;
+(b) a seven-class artifact taxonomy categorizing all processing outputs as
+deliverable or non-deliverable; (c) a non-bypassable delivery gate enforcing
 categorical artifact class restrictions and text-pattern based diagnostic leak
-detection; (d) a decision space contradiction scanner detecting four categories
-of structural contradiction; (e) an automatic contradiction repair mechanism;
-and (f) a withhold path producing a constrained plain-language output when no
-valid deliverable artifact can be approved.
+detection as a structural property of every release path, applied per a fixed
+precedence ladder (categorical block first, pattern scan second); (d) a
+decision space contradiction scanner detecting four categories of structural
+contradiction; (e) an automatic contradiction repair mechanism; and (f) a
+withhold path producing a constrained plain-language output when no candidate
+artifact satisfies the publication invariants.
 
 ASPECT 4 — CRYPTOGRAPHIC HASH-CHAIN STEP INTEGRITY: A versioned, chained hash
 system implementing four proof version levels, where each phase in the execution
@@ -418,8 +429,11 @@ Throughout this description:
   consuming one LLM call budget unit and producing a tagged artifact.
 - "governor tier" refers to the assigned processing capacity level (LOW, MEDIUM,
   or HIGH) that constrains budget allocation, synthesis policy, and phase count.
-- "delivery gate" refers to the categorical check that determines whether a
-  tagged artifact may be presented to a user.
+- "delivery gate" refers to the deterministic, non-bypassable enforcement
+  layer that decides — per a fixed precedence ladder — whether a tagged
+  artifact may be presented to a user; the gate is a control gate, not a
+  best-effort, advisory, or post-hoc filter, and no execution path may emit
+  a tagged artifact to a user without traversing it.
 - "proof chain" refers to the ordered sequence of cryptographic hashes linking
   each phase output to all prior phase outputs in the session.
 
@@ -690,14 +704,21 @@ phase execution are both skipped, on the basis that the decision override route'
 minimal phase set does not include analytical phases that produce structured
 evidence items suitable for credibility assessment.
 
-5.3 ADES CONTAINMENT SYSTEM
+5.3 ADES NON-BYPASSABLE OUTPUT ENFORCEMENT LAYER
 
 5.3.1 Overview
 
-The Adaptive Decision Enforcement System (ADES) Containment module implements
-output integrity enforcement through five functional mechanisms: internal state
-tracking, artifact class taxonomy enforcement, diagnostic leak prevention,
-decision space contradiction detection, and a withhold path.
+The Adaptive Decision Enforcement System (ADES) module is a deterministic
+output enforcement layer, non-bypassable by any execution path, that
+structurally prevents internal scaffolding artifacts from becoming externally
+observable. It is a control gate, not a best-effort, advisory, or post-hoc
+filter: every candidate artifact is required, by construction, to traverse
+the layer's fixed precedence ladder before it can be presented to a user.
+The layer realizes its enforcement obligation through five coordinated
+mechanisms: internal state tracking, artifact class taxonomy enforcement,
+structural diagnostic-leak prevention, decision space contradiction
+detection, and a withhold path. Each mechanism contributes a publication
+invariant that every release path must satisfy.
 
 5.3.2 ADES Internal Containment States
 
@@ -740,11 +761,17 @@ assignment is sufficient for rejection.
 
 5.3.4 Delivery Gate
 
-The delivery gate evaluates all candidate artifacts for a session in sequence:
+The delivery gate is the non-bypassable enforcement layer through which every
+candidate artifact for a session is evaluated, in sequence, against a fixed
+precedence ladder. No execution path — primary, recovery, administrative,
+or alternative-embodiment — may emit a candidate artifact to a user without
+traversing the gate. The categorical class check short-circuits the pattern
+scan; the pattern scan is reached only when the class check approves.
 
 For each candidate artifact:
   (1) If artifact class is non-deliverable → reject; log "BLOCKED [class] —
-      non-deliverable class"; skip text pattern analysis.
+      non-deliverable class"; skip text pattern analysis. The categorical
+      block is absolute and is not subject to text-pattern override.
   (2) If artifact class is deliverable → perform ADES diagnostic leak scan.
       If scan detects a leak → reject; log "BLOCKED [class] — ADES diagnostic
       leak detected."
@@ -752,9 +779,10 @@ For each candidate artifact:
 
 The delivery gate selects the first approved artifact as the session's output.
 When all candidates are rejected, the overwritePrevented flag is set and a
-withhold artifact may be substituted. A gate result includes: approved (boolean),
-selectedArtifact, rejectedArtifacts array with per-artifact rejection reasons,
-overwritePrevented flag, and audit log.
+withhold artifact is substituted via the withhold path of Section 5.3.8. A
+gate result includes: approved (boolean), selectedArtifact, rejectedArtifacts
+array with per-artifact rejection reasons, overwritePrevented flag, and audit
+log.
 
 5.3.5 ADES Diagnostic Leak Detection
 
@@ -1983,16 +2011,17 @@ implements: a weighted multi-dimensional execution governor classifying user inp
 into tiers by length, constraint density, entity count, ambiguity signals, and
 domain risk with per-tier phase budgets and synthesis policies; a pre-execution
 inevitability gate that injects compressed execution routes and activates behavioral
-exemptions when four structural criteria are satisfied; an output containment system
-enforcing a seven-class artifact taxonomy with diagnostic pattern scanning before
-delivery; a versioned cryptographic hash chain linking each phase's structured inputs
-and outputs to all prior phase hashes for retrospective integrity verification; a
-nine-step deterministic cognition pipeline generating competing hypotheses, scoring
-on multiple dimensions, applying adversarial testing, and producing certified output;
-a tamper-evident decision certificate binding session identity, input hash, constraint
-tournament data, validated fields, and synthesis output into a verifiable credential;
-and a locked five-family route registry governing per-session phase category
-eligibility and contamination severity.
+exemptions when four structural criteria are satisfied; a non-bypassable output
+enforcement layer applying a seven-class artifact taxonomy and diagnostic pattern
+scan before delivery; a versioned cryptographic hash chain
+linking each phase's structured inputs and outputs to all prior phase hashes for
+retrospective integrity verification; a nine-step deterministic cognition pipeline
+generating competing hypotheses, scoring on multiple dimensions, applying
+adversarial testing, and producing certified output; a tamper-evident decision
+certificate binding session identity, input hash, constraint tournament data,
+validated fields, and synthesis output into a verifiable credential; and a locked
+five-family route registry governing per-session phase category eligibility and
+contamination severity.
 
 
 ================================================================================

@@ -10,6 +10,13 @@ This spec realizes **P2 (do not fake certainty)** from
 3. The three public confidence labels for the response as a whole, and
    the requirement that each one carries an explanation.
 
+The labeling obligations, prohibition rules, and banned-language list below
+are enforced by the deterministic enforcement layer; a draft that violates
+them is rejected and re-drafted before any byte becomes externally
+observable. The banned-language list is part of the publication
+invariants — it is a structural property of every release path, not a
+stylistic preference of any one path.
+
 ## Three estimate classes
 
 Every claim that asserts a fact, a quantity, a comparison, or a forecast
@@ -81,8 +88,8 @@ These are hard prohibitions on the public output.
 
 The following phrasings imply a level of completeness or certainty that
 the system cannot honestly stand behind. They are banned outright in the
-public output. The output discipline pass should reject drafts containing
-them and re-draft.
+public output. The output discipline pass rejects, non-bypassably, drafts
+containing them and re-drafts.
 
 - "Comprehensive analysis"
 - "Comprehensive review"
