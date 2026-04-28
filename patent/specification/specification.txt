@@ -277,12 +277,12 @@ top-left and flows in parallel to the Route Family Classifier and the Execution
 Governor (both pre-execution); from there to the Phase Graph Constructor that
 builds the ordered phase execution sequence; through the Phase Execution Loop
 which interfaces at every phase with the Hash-Chain Module (right side); then
-to the ADES Containment System; the Delivery Gate; and the Decision Certificate
-Generator. The IDM Gate is shown as a conditional bypass path between the
-Execution Governor and the Phase Graph Constructor that activates when
-inevitability criteria are satisfied. The Corruption Detector is a monitoring
-layer over the Phase Execution Loop. The Audit Logger is a side channel
-receiving events from all major subsystems.
+to the ADES Non-Bypassable Output Enforcement Layer; the Delivery Gate; and
+the Decision Certificate Generator. The IDM Gate is shown as a conditional
+bypass path between the Execution Governor and the Phase Graph Constructor
+that activates when inevitability criteria are satisfied. The Corruption
+Detector is a monitoring layer over the Phase Execution Loop. The Audit
+Logger is a side channel receiving events from all major subsystems.
 
 FIG. 2 — LOCKED PHASE CHAIN (CATEGORY A — PROVISIONAL ARCHITECTURE)
 
@@ -369,18 +369,18 @@ inputs across providers produce distinct chains via the emission of
 provider_id into each per-phase hash, which is the structural property
 relied upon by Claims 14 and 15.
 
-FIG. 8 — ADES CONTAINMENT DELIVERY GATE
+FIG. 8 — DELIVERY GATE OF THE NON-BYPASSABLE OUTPUT ENFORCEMENT LAYER
 
-FIG. 8 is a flowchart of the ADES Output Containment delivery gate. The flow
-shows: candidate output artifact (600) → artifact-class lookup performed with
-no text inspection (610) → deliverable branch (620) which sub-classifies into
-categorical (622) and diagnostic (624) artifact sub-classes → decision-space
-contradiction scan (630) → pass test (640) → on pass, approve / deliver
-(650); on fail, withhold (660). A side block (670) enumerates the internal
-containment states maintained at runtime only and never emitted as user-
-visible text. The artifact-class lookup at 610 enforces the artifact-class
-taxonomy gate independently of and prior to the contradiction scan at 630
-applied to deliverable artifacts.
+FIG. 8 is a flowchart of the Delivery Gate of the Non-Bypassable Output
+Enforcement Layer. The flow shows: candidate output artifact (600) →
+artifact-class lookup performed with no text inspection (610) → deliverable
+branch (620) which sub-classifies into categorical (622) and diagnostic (624)
+artifact sub-classes → decision-space contradiction scan (630) → pass test
+(640) → on pass, approve / deliver (650); on fail, withhold (660). A side
+block (670) enumerates the internal containment states maintained at runtime
+only and never emitted as user-visible text. The artifact-class lookup at 610
+enforces the artifact-class taxonomy gate independently of and prior to the
+contradiction scan at 630 applied to deliverable artifacts.
 
 FIG. 9 — MULTI-PROVIDER ADAPTER LAYER & CONCURRENCY THROTTLING
 

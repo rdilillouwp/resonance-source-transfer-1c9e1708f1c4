@@ -54,10 +54,11 @@
   <text x="100" y="510" text-anchor="middle" font-size="11" stroke="none" fill="black">CORRUPTION</text>
   <text x="100" y="530" text-anchor="middle" font-size="11" stroke="none" fill="black">DETECTOR</text>
 
-  <!-- ADES CONTAINMENT -->
+  <!-- ADES NON-BYPASSABLE OUTPUT ENFORCEMENT LAYER -->
   <rect x="180" y="640" width="240" height="60" stroke-width="2"/>
-  <text x="300" y="665" text-anchor="middle" font-size="12" stroke="none" fill="black">180  ADES CONTAINMENT</text>
-  <text x="300" y="685" text-anchor="middle" font-size="10" stroke="none" fill="black">(artifact taxonomy / contradiction scan)</text>
+  <text x="300" y="658" text-anchor="middle" font-size="11" stroke="none" fill="black">180  ADES NON-BYPASSABLE OUTPUT</text>
+  <text x="300" y="675" text-anchor="middle" font-size="11" stroke="none" fill="black">ENFORCEMENT LAYER</text>
+  <text x="300" y="692" text-anchor="middle" font-size="9" stroke="none" fill="black">(artifact taxonomy / contradiction scan)</text>
 
   <!-- DELIVERY GATE -->
   <rect x="450" y="640" width="200" height="60" stroke-width="2"/>

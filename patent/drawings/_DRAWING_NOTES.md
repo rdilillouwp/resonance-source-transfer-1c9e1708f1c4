@@ -53,7 +53,7 @@ After producing PDFs by any method, **open each one and visually inspect** that 
 | FIG. 5 | Execution Governor Classification Flow | fig_05.svg | fig_05.pdf |
 | FIG. 6 | IDM Gate Decision Tree | fig_06.svg | fig_06.pdf |
 | FIG. 7 | Hash-Chain Step Integrity Structure | fig_07.svg | fig_07.pdf |
-| FIG. 8 | ADES Containment Delivery Gate | fig_08.svg | fig_08.pdf |
+| FIG. 8 | Delivery Gate of the Non-Bypassable Output Enforcement Layer | fig_08.svg | fig_08.pdf |
 | FIG. 9 | Multi-Provider Adapter Layer &amp; Concurrency Throttling | fig_09.svg | fig_09.pdf |
 | FIG. 10 | Audit-Log Entry Schema (per analytical phase) | fig_10.svg | fig_10.pdf |
 
