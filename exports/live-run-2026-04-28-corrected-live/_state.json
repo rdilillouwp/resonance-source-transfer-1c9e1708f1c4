@@ -13,7 +13,11 @@
     "answerLen": 2473,
     "truthIntegrityWithheld": false,
     "truthIntegrityCeilingApplied": false,
-    "notes": "clean_pass"
+    "notes": "clean_pass",
+    "chosenSource": "synth",
+    "consensusScore": 1,
+    "agreementType": "strong",
+    "candidateCount": 2
   },
   {
     "idx": 2,
@@ -28,8 +32,12 @@
     "answer": "Exercise provides significant physical, mental, and social benefits, including improved health, enhanced mood, and stronger social connections. Regular physical activity is essential for maintaining overall well-being and preventing various health risks. This conclusion is decisive, with no significant uncertainties affecting its validity.\n\nBOTTOM LINE\nExercise enhances cardiovascular health, supports mental clarity, and boosts emotional resilience while fostering social engagement opportunities. It is a foundational activity for sustained health and quality of life.\n\nWHAT MATTERS MOST\n- Exercise reduces the risk of chronic diseases through improved heart health and metabolic function.\n- Regular physical activity mitigates symptoms of anxiety and depression and enhances brain function.\n- Physical engagement strengthens muscles, bones, and overall stamina, crucial for daily functionality and long-term vitality.\n- Social aspects of group exercise promote connection, leading to better emotional health and interpersonal support.\n- Exercise indirectly improves resilience by fostering a sense of accomplishment and increasing self-esteem.\n\nWHERE THIS GETS UNSTABLE\nIf physical activity is undertaken in unsafe, excessive, or improperly guided ways, potential risks such as injury or adverse health effects could undermine the benefits.\n\nWHEN THE ANSWER CHANGES\nThe conclusion would shift if new medical data suggests different forms of exercise provide disproportionate benefits or risks based on emerging fitness or health standards.\n\nExercise substantially impacts physical health, mental well-being, and social engagement. Its physical benefits include cardiovascular improvements, stronger musculature, enhanced bone density, and effective weight management, reducing risks like heart disease and osteoporosis. On the mental health spectrum, exercise elevates mood, reduces stress and depression, and boosts cognitive capabilities, including memory retention and problem-solving. Socially, physical activity facilitates community engagement, building connections that support emotional health and personal relationships. These effects collectively make exercise an integral part of a healthier, more satisfying lifestyle.\n\nThis conclusion is moderate confidence and broadly supported by significant evidence across health, psychology, and social domains. Fragility arises only in cases where extreme, unsafe exercise methodologies are applied or in contexts of inaccessible physical activity options due to external constraints.\n\nThe benefits of exercise extend into areas like improved workplace productivity, better emotional self-regulation, and enhanced sleep quality. It also contributes to managing severe health conditions, such as diabetes and neurodegenerative diseases, offering preventative and therapeutic advantages. While universally beneficial, individual factors like age, fitness levels, or pre-existing medical conditions might slightly alter optimal exercise recommendation strategies.\n\n- Exercise's role in addressing tailored needs for specific populations (e.g., elderly or high-risk health groups) would emerge in a full analysis.\n- Long-term sociological effects of regular physical activity on community structures and collective mental health are unexplored here.\n- Intricate trade-offs between different exercise modalities (e.g., aerobic vs. resistance training benefits) remain surface-level in this answer.",
     "answerLen": 3451,
     "truthIntegrityWithheld": false,
-    "truthIntegrityCeilingApplied": false,
-    "notes": "clean_pass"
+    "truthIntegrityCeilingApplied": true,
+    "notes": "ceiling_applied",
+    "chosenSource": "synth",
+    "consensusScore": 0.5,
+    "agreementType": "partial",
+    "candidateCount": 2
   },
   {
     "idx": 3,
@@ -45,7 +53,11 @@
     "answerLen": 268,
     "truthIntegrityWithheld": true,
     "truthIntegrityCeilingApplied": false,
-    "notes": "withheld_with_body"
+    "notes": "withheld_with_body",
+    "chosenSource": "none",
+    "consensusScore": 1,
+    "agreementType": "none",
+    "candidateCount": 1
   },
   {
     "idx": 4,
@@ -61,7 +73,11 @@
     "answerLen": 1646,
     "truthIntegrityWithheld": false,
     "truthIntegrityCeilingApplied": false,
-    "notes": "clean_pass"
+    "notes": "clean_pass",
+    "chosenSource": "synth",
+    "consensusScore": 0.5,
+    "agreementType": "partial",
+    "candidateCount": 2
   },
   {
     "idx": 5,
@@ -77,7 +93,11 @@
     "answerLen": 3447,
     "truthIntegrityWithheld": false,
     "truthIntegrityCeilingApplied": false,
-    "notes": "clean_pass"
+    "notes": "clean_pass",
+    "chosenSource": "synth",
+    "consensusScore": 0.5,
+    "agreementType": "partial",
+    "candidateCount": 2
   },
   {
     "idx": 6,
@@ -92,8 +112,12 @@
     "answer": "Status strip\nDecision: Unclear | Confidence: Low | Stability: Fragile | Pressure: Fragile | Action: Caution\n\nDecision\nDo not move across the country for the relationship until you have apparently identified your dominant personal constraint and addressed it.\n\nWhy this is the right call\nLimited growth in the current role is the deciding variable in this call. Delay here is costly — the current path cuts through the pressure before options narrow and recovery becomes harder. Acting wrong is recoverable; letting it the current role stay unresolved compounds into something that is not. That changes if you apparently identify your most significant personal constraint.\n\nMain risk\nIf limited growth in the current role improves, this decision can reverse.\n\nWhat would change the answer\n• You apparently identify your most significant personal constraint and develop a concrete plan to manage it within 30 days.\n• Limited growth in the current role eases — it becomes less urgent or resolves entirely.\n• A materially better alternative emerges — one that eliminates limited growth in the current role and makes the current choice unnecessary.\n\nWhat to do next\nList and prioritize all personal, professional, and financial constraints affecting your decision within the next 48 hours.\n\nTrust line\nDirection is set. Confirm as conditions develop.",
     "answerLen": 1345,
     "truthIntegrityWithheld": false,
-    "truthIntegrityCeilingApplied": false,
-    "notes": "clean_pass"
+    "truthIntegrityCeilingApplied": true,
+    "notes": "ceiling_applied",
+    "chosenSource": "synth",
+    "consensusScore": 0.5,
+    "agreementType": "partial",
+    "candidateCount": 2
   },
   {
     "idx": 7,
@@ -109,7 +133,11 @@
     "answerLen": 1441,
     "truthIntegrityWithheld": false,
     "truthIntegrityCeilingApplied": false,
-    "notes": "clean_pass"
+    "notes": "clean_pass",
+    "chosenSource": "synth",
+    "consensusScore": 0.5,
+    "agreementType": "partial",
+    "candidateCount": 2
   },
   {
     "idx": 8,
@@ -124,8 +152,12 @@
     "answer": "Taste in music can provide some insights into a person's personality, but it's not a possible or comprehensive indicator. Several studies in psychology and sociology suggest that there are correlations between musical preferences and uncertain personality traits. However, these correlations are not absolute, as music taste is influenced by many factors, including culture, upbringing, mood, social environment, and individual experiences.\n\nHere’s an overview of how music taste might relate to personality:\n\n### 1. **Research and Personality Traits**\n   - **Open-mindedness (Openness to Experience):** People who enjoy genres like classical, jazz, or indie tend to score higher on openness, as they are often drawn to complex, unconventional, and creative experiences.\n   - **Extraversion:** Fans of upbeat and energetic music, such as pop, hip-hop, or electronic dance music, are often associated with extraversion, as these genres tend to complement social and lively environments.\n   - **Agreeableness:** Those who prefer mellow or soothing genres, such as folk or easy listening, may exhibit higher levels of empathy and agreeableness.\n   - **Neuroticism:** People high in neuroticism may gravitate toward emotional or intense genres, like heavy metal or emo, as these can reflect their inner emotional states.\n   - **Conscientiousness:** This trait shows weaker correlations with music preferences, but some research suggests that people with high conscientiousness may prefer structured and familiar genres, like pop or soft rock.\n\n### 2. **Cultural and Contextual Factors**\nMusic taste is not solely determined by personality—it is also shaped by cultural background, social environment, and exposure. Someone might enjoy a uncertain genre because it’s prevalent in their community or reminds them of cherished memories, rather than because it aligns with their personality traits.\n\n### 3. **Individual Complexity**\nPersonality is multifaceted, and no single aspect of a person’s life—such as their taste in music—can fully define who they are. People often enjoy a diverse range of genres depending on their mood, life stage, or specific experiences, which makes it difficult to draw precise conclusions.\n\n### 4. **Mood Regulation and Emotional Expression**\nIndividuals often choose music based on how it makes them feel or how it helps them regulate their emotions. For example, someone may listen to upbeat music to energize themselves or soothing music to relax. This ability to use music for emotional purposes is influenced by personality but not strictly determined by it.\n\n### 5. **Limitations of Correlation**\nWhile there’s evidence pointing to connections between music preferences and personality, correlation does not imply causation. Liking a uncertain genre doesn’t necessarily mean a person exhibits all the traits associated with it—it’s just one possible piece of a larger puzzle.\n\n### Conclusion\nTaste in music can offer clues about personality traits, preferences, and emotional tendencies, but it’s not a possible indicator. It’s best to view musical taste as one layer of a person’s identity rather than a singular reflection of their entire personality. People are complex, and their music preferences—and personalities—can evolve over time.",
     "answerLen": 3272,
     "truthIntegrityWithheld": false,
-    "truthIntegrityCeilingApplied": false,
-    "notes": "clean_pass"
+    "truthIntegrityCeilingApplied": true,
+    "notes": "ceiling_applied",
+    "chosenSource": "baseline",
+    "consensusScore": 1,
+    "agreementType": "none",
+    "candidateCount": 1
   },
   {
     "idx": 9,
@@ -141,7 +173,11 @@
     "answerLen": 5079,
     "truthIntegrityWithheld": false,
     "truthIntegrityCeilingApplied": false,
-    "notes": "clean_pass"
+    "notes": "clean_pass",
+    "chosenSource": "synth",
+    "consensusScore": 0.5,
+    "agreementType": "partial",
+    "candidateCount": 2
   },
   {
     "idx": 10,
@@ -157,7 +193,11 @@
     "answerLen": 2262,
     "truthIntegrityWithheld": false,
     "truthIntegrityCeilingApplied": false,
-    "notes": "clean_pass"
+    "notes": "clean_pass",
+    "chosenSource": "synth",
+    "consensusScore": 0.5,
+    "agreementType": "partial",
+    "candidateCount": 2
   },
   {
     "idx": 11,
@@ -172,8 +212,12 @@
     "answer": "There are seven continents on Earth according to the standard geographic model taught in most educational systems worldwide. This seven-continent framework (Africa, Antarctica, Asia, Europe, North America, Oceania, South America) represents the dominant classification, though some regions use six-continent models that combine Europe and Asia into Eurasia. The answer is likely for the standard model but varies based on educational and cultural context.\n\nBOTTOM LINE\nSeven continents exist under the globally dominant geographic classification: Africa, Antarctica, Asia, Europe, North America, Oceania (Australia), and South America. This model separates Europe and Asia despite their physical connection and treats Oceania as a single continent despite consisting primarily of Australia plus numerous islands.\n\nWHAT MATTERS MOST\n- Educational standardization: Most English-speaking countries and international organizations use the seven-continent model as the default framework\n- Physical geography vs. cultural boundaries: Europe and Asia share the same landmass but are separated by historical and cultural distinctions rather than clear physical barriers\n- Regional variation: Some countries teach six continents by combining Europe and Asia into Eurasia, affecting how millions of students learn geography\n\nWHERE THIS GETS UNSTABLE\nThe answer becomes uncertain when dealing with different educational systems, geological definitions based on tectonic plates, or cultural perspectives that prioritize different classification criteria over the standard geographic model.\n\nWHEN THE ANSWER CHANGES\nIf you specify a particular educational system (like those using the Eurasia model) or geological criteria (continental plates vs. landmasses), the count shifts to six or potentially other numbers depending on the classification framework applied.\n\nThe seven-continent model dominates because it balances physical geography with cultural and political distinctions that have historical significance. Europe and Asia represent the most contested boundary—they form a single landmass but maintain separate continental status due to distinct cultural, political, and historical development patterns. This separation reflects human geography rather than pure physical features.\n\nAlternative models exist for practical reasons. The six-continent Eurasia model, common in parts of Europe and Asia, acknowledges the physical reality of the connected landmass. The Olympic five-continent model (represented in the Olympic rings) combines the Americas into one continent and excludes Antarctica entirely, focusing on populated continents with active participation in global affairs.\n\nGeological perspectives complicate the picture further by focusing on continental crust and tectonic plates rather than surface political boundaries. Under strict geological criteria, India sits on a separate plate from Asia despite their current connection, while some geologists argue for different continental boundaries altogether.\n\nThe persistence of the seven-continent model despite these alternatives reflects its institutional adoption in English-language education and international organizations, creating a self-reinforcing standard that shapes how geographic knowledge spreads globally.\n\nThis answer is highly reliable for the standard seven-continent model taught in most schools and used by international organizations. The count becomes less likely when considering different educational systems or geological criteria, but seven remains the most widely recognized answer. The confidence decreases only when specific alternative frameworks are applied rather than the default geographic standard.\n\nThe continental classification debate reflects deeper tensions between physical geography and human cultural constructs. The Europe-Asia boundary exemplifies how geographic education serves cultural and political purposes beyond pure physical description—the Ural Mountains and Caucasus provide weak physical justification for continental separation compared to the clear water boundaries that separate other continents.\n\nHistorical factors also shaped these classifications. European cartographers and educators established many of these boundaries during periods of colonial expansion, when European cultural distinctiveness was emphasized. This explains why Europe maintains separate continental status despite sharing a landmass with Asia, while the much larger and more diverse African continent is treated as a single unit.\n\nThe practical impact varies by context. Scientific discussions about biogeography, climate patterns, or geological processes often ignore traditional continental boundaries entirely, focusing on more relevant physical or biological criteria. Educational standardization tests and geographic competitions typically expect the seven-continent answer, while academic geography increasingly acknowledges the arbitrary nature of these classifications.\n\nSome emerging frameworks consider continents as cultural-geographic regions rather than purely physical entities, which could eventually shift how these boundaries are taught and understood globally.",
     "answerLen": 5170,
     "truthIntegrityWithheld": false,
-    "truthIntegrityCeilingApplied": false,
-    "notes": "clean_pass"
+    "truthIntegrityCeilingApplied": true,
+    "notes": "ceiling_applied",
+    "chosenSource": "synth",
+    "consensusScore": 0.5,
+    "agreementType": "partial",
+    "candidateCount": 2
   },
   {
     "idx": 12,
@@ -189,7 +233,11 @@
     "answerLen": 4923,
     "truthIntegrityWithheld": false,
     "truthIntegrityCeilingApplied": false,
-    "notes": "clean_pass"
+    "notes": "clean_pass",
+    "chosenSource": "synth",
+    "consensusScore": 0.5,
+    "agreementType": "partial",
+    "candidateCount": 2
   },
   {
     "idx": 13,
@@ -205,6 +253,10 @@
     "answerLen": 3447,
     "truthIntegrityWithheld": false,
     "truthIntegrityCeilingApplied": false,
-    "notes": "clean_pass"
+    "notes": "clean_pass",
+    "chosenSource": "synth",
+    "consensusScore": 0.5,
+    "agreementType": "partial",
+    "candidateCount": 2
   }
 ]
