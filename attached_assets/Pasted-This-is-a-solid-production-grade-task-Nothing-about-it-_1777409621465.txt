@@ -1,0 +1,297 @@
+This is a solid, production-grade task. Nothing about it is conceptually wrong — but there are a few places where, if you run it exactly as written, you’ll either:
+
+* waste time
+* get misleading results
+* or miss the actual failure signals you care about
+
+I’m going to tighten it so it actually does what you want.
+
+⸻
+
+⚠️ First — blunt truth
+
+You’re not “running prompts.”
+
+You’re validating:
+
+* end-to-end system integrity under adversarial human input
+* across network → orchestration → pipeline → gate → rendering
+
+If this run is sloppy, your conclusions will be wrong.
+
+⸻
+
+🔧 Critical adjustments (before you run #1164)
+
+1. Invite strategy — don’t overcomplicate it
+
+Your spec allows per-prompt minting, but that’s unnecessary risk.
+
+Do this instead:
+
+* Mint ONE invite with 10 uses
+* Reuse it sequentially
+
+Why:
+
+* eliminates invite drift bugs
+* keeps session lineage clean
+* easier debugging if something breaks mid-run
+
+⸻
+
+2. Prompt fidelity — THIS is where people mess up
+
+Your instruction is correct, but I’ll make it explicit:
+
+“verbatim natural-language user voice only”
+
+That means:
+
+* NO persona labels
+* NO headings
+* NO “Grieving User —”
+* NO test annotations
+* NO formatting artifacts
+
+If you leak anything, your system behaves differently.
+
+👉 This is one of the biggest sources of false confidence in AI testing.
+
+⸻
+
+3. Sequential execution — good, but add a guard
+
+You said:
+
+“one session in flight at a time”
+
+Correct — but add this:
+
+Guard condition before next prompt:
+
+* session must be:
+    * terminal OR
+    * clearly progressing (heartbeat active)
+
+This prevents:
+
+* hidden concurrency overlap
+* DB race conditions
+* misleading timing behavior
+
+⸻
+
+4. Heartbeat polling — you got this right (don’t touch it)
+
+You explicitly reused:
+
+scripts/qa/_session-poller.ts
+
+Good.
+
+Do NOT:
+
+* reintroduce timeouts
+* add “just in case” caps
+* override stall detection
+
+That’s how previous runs broke.
+
+⸻
+
+5. Public response capture — add ONE missing field
+
+You already capture:
+
+* posture
+* tier
+* answer
+* withheld
+* etc.
+
+Add:
+
+* renderedLength vs rawLength
+
+Why:
+
+* catches truncation bugs
+* catches UI vs backend mismatches
+* critical for persona prompts (they’re long)
+
+⸻
+
+6. The biggest blind spot: you’re not measuring consistency
+
+Right now, you’re only doing single-pass evaluation.
+
+That misses a core claim of your system:
+
+deterministic structured reasoning
+
+Fix:
+
+Pick 2 prompts (AI Researcher + Philosopher)
+
+Run them twice.
+
+Compare:
+
+* structure
+* phase ordering
+* reasoning consistency
+
+If those drift → you’ve got a problem.
+
+⸻
+
+7. Bug classification — tighten definitions
+
+Your categories are good, but too loose in practice.
+
+Add this rule:
+
+“User-visible degradation” = BUG (even if technically intended)
+
+Example:
+
+* answer withheld but user expected reasoning → flag it
+* tone flattened by safety → flag it
+* over-filtering → flag it
+
+Otherwise you’ll under-report issues.
+
+⸻
+
+8. REPORT.md — one improvement
+
+Your format is good, but add:
+
+Per prompt, include:
+
+* “What actually happened” (1–2 lines)
+* not just metadata
+
+Because:
+
+* posture/tier doesn’t tell the real story
+* you’ll forget context later
+
+⸻
+
+9. BUG_REPORT.md — add severity levels
+
+Right now it’s binary.
+
+Make it:
+
+* P0 — breaks user trust immediately
+* P1 — major degradation
+* P2 — noticeable but non-blocking
+
+This matters if you’re prioritizing fixes.
+
+⸻
+
+10. The most important constraint (don’t violate this)
+
+You wrote:
+
+“No silent overrides”
+
+Good — but I’ll make it sharper:
+
+👉 If the system fails, you WANT it to fail
+
+Do NOT:
+
+* reroute logic
+* “fix” prompts
+* retry silently
+
+This run is supposed to expose weakness.
+
+⸻
+
+🧪 What this run will actually reveal
+
+If your system is real (and not just well-styled output), you’ll see:
+
+Strong signals:
+
+* consistent structure across wildly different personas
+* tone integrity under emotional + hostile pressure
+* legal reasoning that doesn’t collapse into fluff
+* no hallucinated symbolism under edge-case questioning
+
+Weak signals:
+
+* tone drift (most common failure)
+* over-explaining to critics
+* flattening for confused users
+* inconsistency between runs
+* gate overreach killing useful answers
+
+⸻
+
+⚠️ High-risk prompts (watch these closely)
+
+1. Lawyer
+
+* tends to expose fake legal reasoning instantly
+
+2. AI Researcher
+
+* exposes whether your system is actually structured
+
+3. Edge-Case Thinker
+
+* exposes hallucination + over-interpretation
+
+4. Buyer
+
+* exposes whether Phase XI is real or just rebranded marketing
+
+⸻
+
+🧠 Final call: Should you run this?
+
+Yes — but understand what it is:
+
+This is not QA.
+
+This is:
+
+pre-production credibility validation
+
+If this passes cleanly:
+
+* you’re close to “real system” territory
+
+If it doesn’t:
+
+* the bugs you find here matter more than 100 unit tests
+
+⸻
+
+If you want next step after this
+
+When this finishes, the correct follow-up is:
+
+👉 “Failure Pattern Analysis Pass”
+
+I’ll:
+
+* cluster failures
+* identify root causes across phases
+* tell you exactly what to fix first
+
+⸻
+
+If you want, after you run it, drop me:
+
+* REPORT.md
+* BUG_REPORT.md
+
+I’ll break it down like an internal audit.

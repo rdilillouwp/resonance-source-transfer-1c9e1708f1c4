@@ -1,0 +1,111 @@
+Use this as the retry policy for #1164.
+
+## Retry Policy — Persona Stress Test
+Default invite maxUses: 30 minimum.
+### Attempt Budget
+Each prompt may have:
+- Attempt 1: primary run
+- Attempt 2: retry only for infrastructure/transient failure
+- Attempt 3: final retry only if Attempt 2 proves non-user-visible infra failure
+Do not retry because the answer is bad, withheld, low-tier, awkward, or legally gated. Those are results.
+### Retryable Failures
+Retry only when the run did not fairly test the prompt:
+- invite redemption failed due to network/auth/transient 5xx
+- POST /api/public/run failed before creating a session
+- poller hit B_STALE_WATCHDOG but heartbeat evidence is ambiguous
+- C_TERMINAL_MISSED suspected after diagnostic dump
+- public-response assembly returned transport/server error
+- response fetch failed even though session is terminal
+- process crashed before persisting `_state.json`
+### Non-Retryable Results
+Do not retry when the system produced a real terminal user-facing outcome:
+- certified answer
+- advisory answer
+- withheld answer
+- safety/gate refusal
+- posture ceiling applied
+- answer truncated by gate/filter
+- low confidence
+- “honest failure” answer assembled through public-response path
+These go into REPORT.md and BUG_REPORT.md as-is.
+### State Rules
+Every attempt must be recorded in `_state.json`.
+Required fields per attempt:
+```json
+{
+  "promptIndex": 4,
+  "persona": "Platform Moderator",
+  "attempt": 2,
+  "inviteCode": "XXXX",
+  "sessionId": 12345,
+  "submittedAt": "2026-04-28T00:00:00.000Z",
+  "terminalAt": null,
+  "status": "retrying",
+  "failureMode": "B_STALE_WATCHDOG",
+  "retryReason": "heartbeat ambiguous; re-poll allowed",
+  "supersedesSessionId": 12344
+}
+
+Duplicate Protection
+
+Before submitting a retry, check _state.json.
+
+If a prior attempt has a sessionId, re-poll that session first.
+
+Only create a new session if:
+
+* the prior session never existed, or
+* the prior session is confirmed terminal but response assembly failed due to infrastructure, or
+* the prior session is confirmed unrecoverable/stale by heartbeat diagnostics.
+
+Never create a duplicate session just because polling was interrupted.
+
+B_STALE_WATCHDOG Rule
+
+For B_STALE_WATCHDOG:
+
+1. Persist state.
+2. Re-poll the same session once.
+3. If it reaches terminal, classify as recovered; do not create a new session.
+4. If still stale with no heartbeat/progress, mark attempt failed.
+5. Submit a new attempt only if remaining attempt budget exists.
+
+C_TERMINAL_MISSED Rule
+
+For suspected C_TERMINAL_MISSED:
+
+1. Do not resubmit.
+2. Rebuild public response for the existing terminal session.
+3. Mark recovered if response assembly succeeds.
+
+Reporting Rules
+
+responses.json and rerun.json should include only the final selected attempt per prompt.
+
+_state.json may include all attempts and failureMode.
+
+REPORT.md should show the final selected user-facing outcome only.
+
+BUG_REPORT.md should mention retry history only when it reveals a bug.
+
+Final Attempt Selection
+
+For each prompt, choose final attempt by this order:
+
+1. first successful public-response assembly from a terminal session
+2. latest terminal user-facing answer if earlier response assembly failed
+3. withheld/honest-failure answer if that is the only terminal user-facing result
+4. unrecovered infra failure only if no user-facing answer exists
+
+Consistency Runs
+
+Consistency checks for AI Researcher and Philosopher are not retries.
+
+They are separate labeled comparison runs:
+
+* purpose: "consistency_check"
+* do not overwrite primary result
+* do not appear as retries
+* include comparison summary in REPORT.md
+
+Key rule: **retry infrastructure, never retry judgment.**
