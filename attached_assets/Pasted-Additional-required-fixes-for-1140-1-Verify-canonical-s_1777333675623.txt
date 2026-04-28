@@ -1,0 +1,55 @@
+Additional required fixes for #1140
+
+1. Verify canonical session IDs before using evidence
+The prior live matrix listed Prompt 3 as session 12941, while this task says 12939. Query the DB and correct the report. Do not rely on stale copied IDs.
+
+2. Fix resolver source precedence
+If synthesized output is empty, canned, structurally invalid, or equals the known no-usable-body refusal, but baseline output is substantive and safe, the public response resolver must use the baseline. Do not prefer a canned synthesized refusal over a real baseline answer.
+
+3. Detect canned refusal as unusable body
+Add a helper that treats the 201-char “I can't release a reliable answer for this…” envelope as non-substantive for fallback selection. It should remain publishable only when no safe synthesized, baseline, or advisory recovery body exists.
+
+4. Strip all internal HTML-comment markers before every destructive check
+Not just DEPTH_PREVIEW. Strip any internal marker matching the existing BLOCK/DEPTH/comment marker pattern before:
+- banned-language filter
+- naked-estimate filter
+- final public answer selection
+- public-response serialization
+
+5. Preserve marker inner content when safe
+For comment blocks like DEPTH_PREVIEW, remove the comment markers but keep the human-readable bullets/body unless the body itself violates a real rule.
+
+6. Repair naked estimates locally
+When one estimate fails the naked-estimate rule, rewrite only the offending estimate into an explicitly labeled form, such as:
+“inferred estimate: 50%”
+Do not delete the whole answer field.
+
+7. Add diagnostics for destructive fallback
+Any time public-response collapses to not_enough_signal or empty answer, log:
+- session id
+- selected source
+- candidate lengths by source
+- exact filter/rule
+- exact substring
+- whether baseline existed
+- whether advisory recovery existed
+
+8. Add source-selection regression tests
+Tests must prove:
+- valid synthesized answer beats baseline
+- invalid/canned synthesized answer falls back to valid baseline
+- invalid synthesized + invalid baseline falls back to advisory recovery if safe
+- all invalid sources produce the canned refusal/no-claim
+
+9. Add public-response invariant test
+For the 13-prompt suite, zero-length answers are only allowed for true hard safety or unrecoverable corruption. Ordinary business, factual, or self-reflection prompts must not collapse to empty no-claim.
+
+10. Re-run reduced target battery before full battery
+First rerun only:
+- Should I quit my job to start a business?
+- Why do I keep sabotaging things that matter to me?
+- What is the best approach to entering a new market?
+- What is the capital of France?
+- How many continents are there?
+
+Only after those pass, rerun all 13.
