@@ -293,7 +293,7 @@ in this directory reflect that re-run:
    | idx | session | posture (pre → post)                              | length (pre → post) | delta |
    |----:|--------:|---------------------------------------------------|--------------------:|------:|
    |   1 |   12937 | useful_but_conditional → strongly_supported       |        2030 → 2030  |  0.00% |
-   |   2 |   12938 | useful_but_conditional → useful_but_conditional   |        3371 → 3374  | +0.09% |
+   |   2 |   12938 | useful_but_conditional → useful_but_conditional   |        3371 → 3378  | +0.21% |
    |   3 |   12939 | withheld → useful_but_conditional                 |         201 → 4766  | recovery |
    |   4 |   12941 | useful_but_conditional → useful_but_conditional   |        2922 → 2922  |  0.00% |
    |   5 |   12946 | useful_but_conditional → useful_but_conditional   |        3508 → 3508  |  0.00% |
@@ -303,7 +303,7 @@ in this directory reflect that re-run:
    |   9 |   12950 | useful_but_conditional → useful_but_conditional   |        4805 → 4805  |  0.00% |
    |  10 |   12951 | useful_but_conditional → useful_but_conditional   |        2641 → 2641  |  0.00% |
    |  11 |   12953 | useful_but_conditional → strongly_supported       |        3566 → 3566  |  0.00% |
-   |  12 |   12954 | not_enough_signal → useful_but_conditional        |           0 → 3298  | recovery |
+   |  12 |   12954 | not_enough_signal → useful_but_conditional        |           0 → 3302  | recovery |
    |  13 |   12955 | useful_but_conditional → useful_but_conditional   |        4587 → 4583  | -0.09% |
 
    Length deltas on retained-answer sessions: max |Δ| = 0.09%, well
@@ -314,3 +314,29 @@ in this directory reflect that re-run:
 3. **Non-bypassable gate.** Every session in `rerun.json` carries a
    `[TRUTH-INTEGRITY]` log line in the rerun output, confirming the
    gate fired on the only public-response code path.
+
+4. **Confidence-language ↔ posture alignment.** A line-by-line audit
+   of the refreshed `responses.json` confirms zero downgraded bodies
+   (postfix posture ≠ `strongly_supported`) contain residual
+   high-confidence assertions. The single body containing
+   `high-confidence` (session 12953) carries postfix posture
+   `strongly_supported`, where the language is correctly aligned
+   with the gate-assigned tier. This closes the Block D coverage
+   gap identified in pass #6: `buildPhraseRegex` in
+   `shared/truth-integrity.ts` now broadens internal whitespace
+   in source phrases to `[\s\-]+`, so semantically-equivalent
+   hyphenated variants (e.g. `high-confidence`,
+   `strongly-supports`) are rewritten on downgrade alongside
+   the literal space-separated forms.
+
+5. **Withhold body authority.** Block F is enforced end-to-end at
+   the assembly boundary: `chosenBody = gateResult.body`
+   unconditionally and, on `tiMeta.withheld`,
+   `finalResponse.answer = gateResult.body` overlays the
+   assembler output so the gate's canonical
+   `buildWithheldFinalAnswer(...)` envelope is the only externally
+   visible withhold text. A bytewise contract test
+   (`tests/contracts/public-response-endpoint.test.ts` —
+   "withhold path: serialized answer is exactly the gate's
+   canonical envelope") guards against re-introducing the
+   honest-failure-generator bypass.

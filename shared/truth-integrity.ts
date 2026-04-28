@@ -661,9 +661,18 @@ const REWRITE_TABLE: ReadonlyArray<RewriteRow> = [
 
 /** Build a whole-word, case-insensitive regex for a literal phrase.
  *  `\b` is used at both ends so longer phrases (e.g. "definitively")
- *  are not matched by a shorter prefix rule (e.g. "definitive"). */
+ *  are not matched by a shorter prefix rule (e.g. "definitive").
+ *
+ *  Internal whitespace in the source phrase is broadened to match
+ *  whitespace OR a hyphen (one or more) so that semantically-equivalent
+ *  hyphenated variants are caught — e.g. the row "high confidence"
+ *  also rewrites "high-confidence". This closes a Block D coverage
+ *  gap where downgraded postures were leaving contradictory
+ *  high-confidence assertions in externally-visible bodies. */
 function buildPhraseRegex(phrase: string): RegExp {
-  const escaped = phrase.replace(/[\\^$*+?.()|[\]{}]/g, "\\$&");
+  const escaped = phrase
+    .replace(/[\\^$*+?.()|[\]{}]/g, "\\$&")
+    .replace(/\s+/g, "[\\s\\-]+");
   return new RegExp(`\\b${escaped}\\b`, "gi");
 }
 

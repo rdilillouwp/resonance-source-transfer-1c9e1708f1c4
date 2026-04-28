@@ -251,6 +251,35 @@ describe("truth integrity — block-level unit coverage", () => {
     expect(lowered.bannedAfterRewrite).toBe(false);
   });
 
+  test("Block D: rewriter catches hyphenated equivalents (high-confidence)", () => {
+    // Regression guard: the rewriter must catch semantically-equivalent
+    // hyphenated forms — e.g. "high-confidence" — not just the literal
+    // space-separated phrase from the rewrite table. Live battery
+    // session 12954 exposed this gap when "moderate confidence" and
+    // "high-confidence" co-existed in a downgraded body, violating
+    // the gate's "evidence ↔ confidence-language alignment" invariant.
+    const HYPHENATED =
+      "The conclusion is high-confidence due to its reliance on robust data.";
+    const medium = enforceConfidenceAlignment(HYPHENATED, "medium");
+    expect(medium.adjusted).toBe(true);
+    expect(medium.body.toLowerCase()).not.toContain("high-confidence");
+    expect(medium.body.toLowerCase()).not.toContain("high confidence");
+    expect(medium.body).toContain("moderate confidence");
+
+    const low = enforceConfidenceAlignment(HYPHENATED, "low");
+    expect(low.adjusted).toBe(true);
+    expect(low.body.toLowerCase()).not.toContain("high-confidence");
+    expect(low.body.toLowerCase()).not.toContain("high confidence");
+    expect(low.body).toContain("limited confidence");
+
+    // Lead-case preservation still works on hyphenated capitalised form.
+    const CAPS =
+      "High-Confidence assertions about the rollout are well-supported.";
+    const capLow = enforceConfidenceAlignment(CAPS, "low");
+    expect(capLow.adjusted).toBe(true);
+    expect(capLow.body.startsWith("Limited")).toBe(true);
+  });
+
   test("Block D step 2: gate WITHHOLDs when rewrite re-introduces banned language", () => {
     // Single synth source ⇒ Block B forces confidence=low. The body
     // contains "Clearly", which the low-tier rewrite swaps for

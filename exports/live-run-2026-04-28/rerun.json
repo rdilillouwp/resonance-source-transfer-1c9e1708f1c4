@@ -21,7 +21,7 @@
     "prefixPosture": "useful_but_conditional",
     "prefixAnswerLen": 3371,
     "postfixPosture": "useful_but_conditional",
-    "postfixAnswerLen": 3374,
+    "postfixAnswerLen": 3378,
     "confidenceReason": "The evidence is well-grounded and the conclusion held across re-evaluation.",
     "whyImLeaningThisWay": [
       "Evidence base is partially grounded",
@@ -175,13 +175,13 @@
     "prefixPosture": "not_enough_signal",
     "prefixAnswerLen": 0,
     "postfixPosture": "useful_but_conditional",
-    "postfixAnswerLen": 3298,
+    "postfixAnswerLen": 3302,
     "confidenceReason": "The evidence is well-grounded and the conclusion held across re-evaluation.",
     "whyImLeaningThisWay": [
       "Evidence base is partially grounded",
       "Conclusion held across re-evaluation"
     ],
-    "delta": "recovered_answer:3298_chars"
+    "delta": "recovered_answer:3302_chars"
   },
   {
     "idx": 13,
