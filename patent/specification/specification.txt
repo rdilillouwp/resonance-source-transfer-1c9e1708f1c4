@@ -227,9 +227,9 @@ validates the dominant candidate's internal coherence against a locked
 threshold; and emits a locked metadata record naming the surviving claim
 cluster, the dominant source, the agreement type, and the consensus and
 coherence scores together with the externally observable posture and
-confidence. The truth integrity arbitration layer is non-bypassable: posture
-and confidence are derived from the surviving claim cluster, never from the
-source ladder alone.
+confidence. The truth integrity arbitration layer is executed as a mandatory,
+non-optional stage in the output pipeline, and no output may be externally
+observable without passing through said layer.
 
 ASPECT 4 — CRYPTOGRAPHIC HASH-CHAIN STEP INTEGRITY: A versioned, chained hash
 system implementing four proof version levels, where each phase in the execution

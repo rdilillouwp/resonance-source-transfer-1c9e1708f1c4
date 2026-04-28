@@ -1,26 +1,27 @@
+// ═══════════════════════════════════════════════════════════════════════════
 // Truth Integrity Arbitration Layer (Task #1149)
 //
-// Pure, deterministic, side-effect-free module that implements the
-// Stage 5.5 (truth_integrity_gate) of the locked OUTPUT_FILTER_PIPELINE.
+// Pure, deterministic, side-effect-free module that implements stages 5-6
+// of the locked OUTPUT_FILTER_PIPELINE (source_candidate_collection +
+// truth_integrity_gate).
 //
 // The gate is non-bypassable. Every public response must:
 //   1. Have its candidate bodies (synth, baseline, advisoryRecovery)
 //      collected via stages 1-4 of OUTPUT_FILTER_PIPELINE.
 //   2. Be arbitrated by deterministic claim-overlap analysis here.
-//   3. Have its posture and confidence forced to track the evidence
-//      that survived arbitration. Downstream code may further DOWNGRADE
-//      these but never override them upward.
-//
-// The module is a single source of truth for the patent's
-// "truth integrity arbitration layer" claims (Task #1149 cluster).
+//   3. Have its posture and confidence forced to track the surviving
+//      claim cluster. Downstream code may further DOWNGRADE these but
+//      never override them upward.
 //
 // PATENT ANCHOR — DO NOT REWORD WITHOUT UPDATING THE CLAIMS
 // CLUSTER AND `patent/scripts/check_vocabulary.sh`:
-// "The truth integrity arbitration layer is non-bypassable: posture
-// and confidence are derived from the surviving claim cluster, never
-// from the source ladder alone."
+//
+//   "The truth integrity arbitration layer is executed as a mandatory,
+//   non-optional stage in the output pipeline, and no output may be
+//   externally observable without passing through said layer."
 //
 // No I/O. Safe to import from client code. All inputs are strings.
+// ═══════════════════════════════════════════════════════════════════════════
 
 import {
   pickPublicAnswerSource,
@@ -29,22 +30,20 @@ import {
   type SubstantiveSafeBodyOptions,
   type SubstantiveSafeBodyResult,
 } from "./source-precedence";
+import { buildWithheldFinalAnswer } from "./terminal-outcome";
 
 // ── Public types ────────────────────────────────────────────────────────────
 
-/** The four candidate slots collected at stage 5
- *  (source_candidate_collection). `none` is reserved for the
- *  withhold path. */
+/** The candidate slots collected at stage 5 (source_candidate_collection).
+ *  `none` is reserved for the WITHHOLD path. */
 export type CandidateType = "synth" | "baseline" | "recovery" | "none";
 
-/** Confidence tier reported alongside the gate's posture. The gate
- *  emits only these four buckets; downstream may map them onto the
- *  internal numeric scale. */
+/** Confidence tier reported alongside the gate's posture. */
 export type ConfidenceTier = "high" | "medium" | "low" | "none";
 
-/** Confidence posture mirrors `ConfidencePosture` in
- *  `shared/canonical-types.ts`. We re-declare it here so this module
- *  has zero dependency on the canonical-types graph. */
+/** Posture vocabulary — mirrors `ConfidencePosture` in
+ *  `shared/canonical-types.ts`. Re-declared so this module has zero
+ *  dependency on the canonical-types graph. */
 export type GatePosture =
   | "not_enough_signal"
   | "useful_but_conditional"
@@ -66,40 +65,54 @@ export interface Candidate {
 
 /** Block A result. */
 export interface ArbitrationResult {
+  /** Cluster-based consensus: largest matching cluster size divided by
+   *  the count of viable candidates. Range [0, 1]. */
   consensusScore: number;
   agreementType: AgreementType;
+  /** One entry per detected contradiction-shaped pair (e.g.
+   *  "synth_vs_baseline"). Used to populate `contradictionCount`. */
   contradictionFlags: string[];
-  /** The candidate that should anchor the published body when
-   *  agreement is `strong` or `partial`. `null` when the gate is
-   *  forced into the WITHHOLD or single-candidate path. */
+  /** The candidate that anchors the published body when agreement is
+   *  `strong`, `partial`, or single-candidate `none`. `null` only on
+   *  the multi-candidate WITHHOLD path. */
   dominantCandidate: Candidate | null;
 }
 
 /** Block C result. */
 export interface ClaimValidation {
+  /** Range [0, 1]. ≥0.75 high; 0.50–0.75 medium; 0.40–0.50 invalid for
+   *  strong; <0.40 WITHHOLD floor. */
   coherenceScore: number;
   unsupportedAssertions: number;
   contradictionDetected: boolean;
 }
 
-/** Locked metadata schema (Block G). Returned alongside the body so
- *  downstream telemetry, the assembler, and patent-aligned inspector
- *  views can read it without re-deriving anything. */
+/** Locked metadata schema — Block G. Field names, types, and value
+ *  domains are FROZEN. Adding a field requires a follow-up task that
+ *  also updates downstream dashboards. The `[TRUTH-INTEGRITY]` log
+ *  line emits exactly these field names. */
 export interface TruthIntegrityMetadata {
-  candidates_considered: CandidateType[];
-  agreement_type: AgreementType;
-  consensus_score: number;
-  coherence_score: number;
-  contradictions_detected: boolean;
-  posture: GatePosture;
-  confidence: ConfidenceTier;
-  dominant_source: CandidateType;
-  /** Set when the gate had to fall back from the dominant source
-   *  per Block E (repair-drift fallback). */
-  fallback_source: CandidateType | null;
-  /** Always literally "truth_integrity_gate" — pinned constant for
-   *  patent claim verification. Do not parameterise. */
-  gate: "truth_integrity_gate";
+  chosenSource: CandidateType;
+  /** 0–3 inclusive. */
+  candidateCount: number;
+  /** [0, 1]. */
+  consensusScore: number;
+  agreementType: AgreementType;
+  /** [0, 1]. */
+  coherenceScore: number;
+  /** ≥ 0. */
+  contradictionCount: number;
+  /** True ⇔ Block D rewrite changed at least one phrase. */
+  confidenceAdjusted: boolean;
+  /** True ⇔ chosenSource ≠ "synth". Pinned to chosenSource by
+   *  construction so downstream consumers never have to recompute it. */
+  fallbackUsed: boolean;
+  /** True ⇔ the gate routed to the canonical no-usable-answer
+   *  envelope. */
+  withheld: boolean;
+  /** True ⇔ Block E declared drift on at least one candidate during
+   *  the gate's evaluation pass. */
+  repairDriftRejected: boolean;
 }
 
 /** Final gate output. */
@@ -117,122 +130,132 @@ export interface TruthIntegrityInput {
   baseline: string | null | undefined;
   /** Advisory recovery body. May be null/undefined. */
   advisoryRecovery?: string | null;
+  /** Optional pre-repair pairings. When provided, the gate runs the
+   *  Block E repair-drift check by comparing each candidate's repaired
+   *  body to the matching pre-repair body. Missing entries skip the
+   *  drift check for that candidate (treated as "no repair occurred"). */
+  preRepair?: {
+    synth?: string | null;
+    baseline?: string | null;
+    advisoryRecovery?: string | null;
+  };
   /** Validator options forwarded to {@link isSubstantiveSafeBody}. */
   validatorOptions?: SubstantiveSafeBodyOptions;
-  /** Optional pre-rendered withheld envelope (the canonical canned
-   *  body the assembler would otherwise emit). When provided AND
-   *  the gate routes to WITHHOLD, this body is used verbatim. */
+  /** Forwarded to the legacy `pickPublicAnswerSource` ladder when the
+   *  caller uses {@link truthIntegrityGateWithLegacySource}. The gate
+   *  itself does not consume this field — refusal envelopes are
+   *  emitted by the assembler's `honest_failure` arm, not the gate. */
   refusalEnvelope?: string | null;
 }
 
-// ── Block A — claim extraction + overlap ────────────────────────────────────
+// ═══════════════════════════════════════════════════════════════════════════
+// Block A — claim extraction + overlap engine
+// ═══════════════════════════════════════════════════════════════════════════
 
-/** Stop-words excluded from claim-token sets. */
-const CLAIM_STOP_WORDS = new Set([
-  "the", "and", "but", "for", "from", "into", "with", "this", "that",
-  "these", "those", "have", "has", "had", "will", "would", "could",
-  "should", "shall", "may", "might", "must", "been", "being", "was",
-  "were", "are", "is", "am", "of", "in", "on", "at", "by", "to", "as",
-  "an", "a", "or", "if", "so", "do", "does", "did", "not", "no",
-  "very", "just", "much", "more", "less", "than", "then", "there",
-  "their", "they", "them", "your", "you", "we", "our", "us", "i",
-  "it", "its", "his", "her", "he", "she", "what", "which", "where",
-  "when", "why", "how", "who", "any", "all", "some", "each", "also",
-  "still", "yet", "again", "over", "under", "about", "after", "before",
+/** Stop-words excluded from claim-token sets. The list is the LOCKED
+ *  set from Task #1149 spec Block A. Do not extend without updating
+ *  the spec and a follow-up task. */
+const CLAIM_STOP_WORDS: ReadonlySet<string> = new Set([
+  "the", "a", "an", "of", "to", "and", "or", "but", "is", "are",
+  "was", "were", "be", "been", "being", "in", "on", "at", "for",
+  "with", "this", "that", "these", "those", "it", "as", "by", "from",
+  "into", "about",
 ]);
 
-/** Subject pronouns, articles, and discourse markers we strip before
- *  subj+verb extraction. Discourse markers ("however", "therefore",
- *  "moreover") would otherwise be misread as the subject. */
-const SUBJECT_LEAD_FILLERS = new Set([
-  "the", "a", "an", "this", "that", "these", "those", "it", "they",
-  "we", "you", "i", "he", "she",
-  "however", "therefore", "thus", "moreover", "additionally",
-  "furthermore", "meanwhile", "nevertheless", "nonetheless", "still",
-  "first", "second", "third", "finally", "instead", "indeed",
+/** Locked verb list for the Block A subject+verb fallback. A claim's
+ *  verb-token is the FIRST token (in order) that appears in this set
+ *  AFTER its subject. */
+const FALLBACK_VERB_TOKENS: ReadonlySet<string> = new Set([
+  "is", "are", "should", "must", "will", "recommends", "indicates",
+  "suggests", "supports", "likely", "expected", "estimated",
 ]);
 
-/** Auxiliary modal / copular verbs. These are skipped over when
- *  scanning for the *main* verb in `extractSubjectVerb`. They are
- *  not used as the subj+verb fallback signal because nearly every
- *  English action sentence contains one — they would collapse
- *  unrelated claims together. */
-const AUXILIARY_VERB_TOKENS = new Set([
-  "is", "are", "was", "were", "be", "being", "been", "has", "have",
-  "had", "do", "does", "did", "will", "would", "shall", "should",
-  "can", "could", "may", "might", "must", "ought",
+/** Headings that mark the conclusion of a body (Block A core
+ *  conclusion rule). Matching is on the heading's normalized text. */
+const CONCLUSION_HEADING_TOKENS: ReadonlySet<string> = new Set([
+  "recommendation",
+  "conclusion",
+  "verdict",
+  "answer",
+  "bottom line",
 ]);
 
-function isMainVerbCandidate(tok: string): boolean {
-  // Heuristic: any non-trivial content token that is not an auxiliary
-  // modal and is at least four characters long. This intentionally
-  // accepts both inflected forms ("ships", "shipping", "shipped")
-  // and bare-stem main verbs ("ship", "freeze", "cancel"), which
-  // both appear after a modal in plain English ("should ship").
-  // Adverbs (-ly) are skipped so they don't shadow the action word
-  // when present between an auxiliary and the main verb
-  // ("should definitely ship").
-  if (tok.length < 4) return false;
-  if (AUXILIARY_VERB_TOKENS.has(tok)) return false;
-  if (CLAIM_STOP_WORDS.has(tok)) return false;
-  if (tok.endsWith("ly")) return false;
-  return true;
+/** Negation tokens used by Block A contradiction detection and
+ *  Block E repair-drift (add or removal of any of these between two
+ *  claims flips polarity). */
+const NEGATION_TOKENS: ReadonlySet<string> = new Set([
+  "not", "no", "never", "cannot",
+]);
+
+/** Modal / auxiliary tokens that appear at the head of a claim before
+ *  its semantic subject (e.g. "Do not ship X" → subject is "ship", not
+ *  "do"). The Block A spec calls for "first surviving non-modal token"
+ *  for subject extraction. We deliberately do NOT add these to the
+ *  Jaccard stop-word set: doing so would inflate similarity between
+ *  unrelated claims. They are only skipped for subject extraction.
+ *  Note: "should/must/will" are the verb-list modals — they can BE
+ *  the verb of a claim, so we never skip them as subject candidates
+ *  either. */
+const SUBJECT_SKIP_TOKENS: ReadonlySet<string> = new Set([
+  "do", "does", "did",
+  "can", "could", "would", "may", "might", "shall", "ought",
+  ...NEGATION_TOKENS,
+]);
+
+/** Normalize a claim per Block A: lowercase, strip ASCII punctuation
+ *  except `%` and `$`, collapse internal whitespace, trim. */
+export function normalizeClaim(claim: string): string {
+  return claim
+    .toLowerCase()
+    .replace(/[^a-z0-9%$\s]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
-/** Split a body into claim sentences. Deterministic. Trims and
- *  filters short fragments. */
-export function extractClaims(body: string): string[] {
-  if (!body) return [];
-  // Split on sentence terminators followed by whitespace, OR newlines
-  // that act as paragraph breaks. Keeps determinism (no language model).
-  const raw = body
-    .replace(/\r\n?/g, "\n")
-    .split(/(?<=[.!?])\s+|\n{2,}/g)
-    .map((s) => s.trim())
-    .filter((s) => s.length > 0);
-  const out: string[] = [];
-  for (const r of raw) {
-    // Drop bullet glyphs + quoting prefixes for token comparison.
-    const cleaned = r.replace(/^[\-*•·>\d.)\s]+/, "").trim();
-    if (cleaned.length >= 4) out.push(cleaned);
+/** Tokenise a claim into a SET of content tokens: normalize, split on
+ *  whitespace, drop tokens shorter than 2 characters, drop locked
+ *  stop-words. Returns a Set so Jaccard is well-defined on the result. */
+export function tokenizeClaim(claim: string): Set<string> {
+  const cleaned = normalizeClaim(claim);
+  if (!cleaned) return new Set();
+  const out = new Set<string>();
+  for (const tok of cleaned.split(" ")) {
+    if (tok.length < 2) continue;
+    if (CLAIM_STOP_WORDS.has(tok)) continue;
+    out.add(tok);
   }
   return out;
 }
 
-/** Tokenise a claim into a set of content tokens (lowercased,
- *  punctuation-stripped, stop-words removed). */
-export function tokenizeClaim(claim: string): Set<string> {
-  const cleaned = claim
-    .toLowerCase()
-    .replace(/[^a-z0-9\s]/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
-  if (!cleaned) return new Set();
-  const tokens = cleaned.split(" ").filter((t) => t.length >= 3 && !CLAIM_STOP_WORDS.has(t));
-  return new Set(tokens);
-}
-
-/** Extract a {subject, verb} pair from a claim for the Block A
- *  fallback test. Subject is the first non-filler content token;
- *  verb is the first downstream token that looks like a verb. */
-export function extractSubjectVerb(claim: string): { subject: string | null; verb: string | null } {
-  const cleaned = claim
-    .toLowerCase()
-    .replace(/[^a-z0-9\s]/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
+/** Extract a {subject, verb} pair from a claim per Block A's fallback
+ *  rule. Subject = first surviving non-modal token (i.e. the first
+ *  token that is NOT a stop-word AND is at least 2 chars). Verb =
+ *  first downstream token that is in {@link FALLBACK_VERB_TOKENS}.
+ *
+ *  Note: stop-words include "the/a/an" so determiners and articles
+ *  are skipped naturally. The locked verb list overlaps the
+ *  stop-word list ("is/are") — we deliberately scan the RAW token
+ *  stream (not the stop-word-filtered set) for the verb so that
+ *  "X is Y" still produces verb="is". */
+export function extractSubjectVerb(
+  claim: string,
+): { subject: string | null; verb: string | null } {
+  const cleaned = normalizeClaim(claim);
   if (!cleaned) return { subject: null, verb: null };
-  const tokens = cleaned.split(" ").filter((t) => t.length > 0);
+  const tokens = cleaned.split(" ").filter((t) => t.length >= 2);
   let subject: string | null = null;
-  let verb: string | null = null;
-  let i = 0;
-  while (i < tokens.length && SUBJECT_LEAD_FILLERS.has(tokens[i])) i += 1;
-  if (i < tokens.length) {
+  let subjectIdx = -1;
+  for (let i = 0; i < tokens.length; i += 1) {
+    if (CLAIM_STOP_WORDS.has(tokens[i])) continue;
+    if (SUBJECT_SKIP_TOKENS.has(tokens[i])) continue;
     subject = tokens[i];
-    i += 1;
+    subjectIdx = i;
+    break;
   }
-  for (; i < tokens.length; i += 1) {
-    if (isMainVerbCandidate(tokens[i])) {
+  if (subject === null) return { subject: null, verb: null };
+  let verb: string | null = null;
+  for (let i = subjectIdx + 1; i < tokens.length; i += 1) {
+    if (FALLBACK_VERB_TOKENS.has(tokens[i])) {
       verb = tokens[i];
       break;
     }
@@ -242,8 +265,17 @@ export function extractSubjectVerb(claim: string): { subject: string | null; ver
 
 /** Block A predicate. Two claims match when:
  *    - their content-token Jaccard similarity is ≥ 0.60, OR
- *    - they share BOTH subject and verb (subj+verb fallback). */
+ *    - they share BOTH subject AND verb (subj+verb fallback).
+ *
+ *  Polarity guard: pairs that share a subject but differ on negation
+ *  polarity (one side adds/removes "not/no/never/cannot") never match
+ *  even if their token Jaccard is high. Without this guard, sentences
+ *  like "Ship X this quarter" and "Do not ship X this quarter" would
+ *  collapse into the same cluster — silently re-opening the
+ *  contradiction-suppression bypass that this layer is non-bypassable
+ *  to close. */
 export function claimsMatch(a: string, b: string): boolean {
+  if (negationFlipped(a, b)) return false;
   const ta = tokenizeClaim(a);
   const tb = tokenizeClaim(b);
   if (ta.size > 0 && tb.size > 0) {
@@ -260,52 +292,221 @@ export function claimsMatch(a: string, b: string): boolean {
   return false;
 }
 
-/** Minimum number of content tokens (after stop-word removal) for a
- *  claim to count as substantive enough to anchor arbitration. Short
- *  fragments would otherwise win the lead-claim selection. */
-const CORE_MIN_CONTENT_TOKENS = 3;
-
-/** Identify the core conclusion sentence of a body. Heuristic: the
- *  first claim in the body that carries at least
- *  `CORE_MIN_CONTENT_TOKENS` content tokens. Lead sentences carry
- *  the conclusion in the registers we care about (operational,
- *  advisory, factual). If no claim clears the bar, fall back to the
- *  first claim of any kind. The result anchors both contradiction
- *  detection (Block C) and cross-candidate matching (Block A). */
-export function coreConclusion(body: string): string | null {
-  const claims = extractClaims(body);
-  if (claims.length === 0) return null;
-  for (const c of claims) {
-    if (tokenizeClaim(c).size >= CORE_MIN_CONTENT_TOKENS) return c;
+/** Split a body into declarative sentences. Deterministic. Trims and
+ *  filters short fragments. Bullets and quote markers are stripped
+ *  before measurement. */
+export function extractClaims(body: string): string[] {
+  if (!body) return [];
+  const raw = body
+    .replace(/\r\n?/g, "\n")
+    .split(/(?<=[.!?])\s+|\n{2,}/g)
+    .map((s) => s.trim())
+    .filter((s) => s.length > 0);
+  const out: string[] = [];
+  for (const r of raw) {
+    const cleaned = r.replace(/^[\-*•·>\d.)\s]+/, "").trim();
+    if (cleaned.length >= 4) out.push(cleaned);
   }
-  return claims[0];
+  return out;
 }
 
-// ── Block A — arbitration ───────────────────────────────────────────────────
+/** Identify the core conclusion sentence of a body per Block A:
+ *
+ *    The candidate's core conclusion is the LAST declarative sentence
+ *    in the body, OR the first sentence inside a heading whose
+ *    normalized text is one of `recommendation, conclusion, verdict,
+ *    answer, bottom line` — whichever appears FIRST in document order.
+ *
+ *  Implementation: scan the body line-by-line for a conclusion heading.
+ *  If one is found, return the first non-empty sentence after it. The
+ *  "last declarative sentence" candidate is computed independently. The
+ *  earlier-in-document-order of the two wins. */
+export function coreConclusion(body: string): string | null {
+  if (!body) return null;
+  const claims = extractClaims(body);
+  if (claims.length === 0) return null;
 
-const NEGATION_TOKENS = ["not", "never", "no", "without", "cannot", "can't", "won't", "shouldn't"];
+  // Compute "last declarative sentence" candidate.
+  const lastSentence = claims[claims.length - 1] ?? null;
+  // Its document offset is the position of its first character in the body.
+  const lastSentenceOffset =
+    lastSentence !== null ? body.lastIndexOf(lastSentence) : -1;
 
+  // Scan for a conclusion heading. A heading is any line whose
+  // normalized text (after stripping markdown heading markers and
+  // trailing colons) is in CONCLUSION_HEADING_TOKENS.
+  let headingMatchOffset = -1;
+  let headingFollowingSentence: string | null = null;
+  const lines = body.replace(/\r\n?/g, "\n").split("\n");
+  let runningOffset = 0;
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i];
+    const lineStart = runningOffset;
+    runningOffset += line.length + 1; // +1 for the consumed newline
+    const stripped = line
+      .replace(/^[#>\s\-*•·]+/, "") // markdown heading markers, bullets, quotes
+      .replace(/[:：]\s*$/, "")      // trailing colon (ASCII or fullwidth)
+      .replace(/\*\*/g, "")           // bold markers around heading text
+      .replace(/__/g, "")
+      .trim();
+    if (!stripped) continue;
+    const normalized = normalizeClaim(stripped);
+    if (CONCLUSION_HEADING_TOKENS.has(normalized)) {
+      // Find the first non-empty claim that begins after this heading.
+      // Use the heading's character offset to avoid matching a sentence
+      // that happens to repeat earlier in the body.
+      for (const c of claims) {
+        const off = body.indexOf(c, lineStart + line.length);
+        if (off >= 0) {
+          headingMatchOffset = lineStart;
+          headingFollowingSentence = c;
+          break;
+        }
+      }
+      if (headingFollowingSentence !== null) break;
+    }
+  }
+
+  // Decide by document order.
+  if (headingFollowingSentence !== null && lastSentence !== null) {
+    return headingMatchOffset <= lastSentenceOffset
+      ? headingFollowingSentence
+      : lastSentence;
+  }
+  if (headingFollowingSentence !== null) return headingFollowingSentence;
+  return lastSentence;
+}
+
+/** Token-set Jaccard between two strings. Used by Block E (repair
+ *  drift threshold = 0.70 on core-conclusion tokens) and as a generic
+ *  similarity helper. */
+export function bodyJaccard(a: string, b: string): number {
+  const ta = tokenizeClaim(a);
+  const tb = tokenizeClaim(b);
+  if (ta.size === 0 && tb.size === 0) return 1;
+  if (ta.size === 0 || tb.size === 0) return 0;
+  let intersect = 0;
+  for (const t of ta) if (tb.has(t)) intersect += 1;
+  const union = ta.size + tb.size - intersect;
+  return union === 0 ? 0 : intersect / union;
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// Block A — arbitration
+// ═══════════════════════════════════════════════════════════════════════════
+
+/** True ⇔ negation-set token presence differs between `a` and `b`
+ *  (one side adds or removes one of {@link NEGATION_TOKENS}) AND the
+ *  pair shares a subject under {@link extractSubjectVerb}. Used by
+ *  contradiction detection (Block A) and repair-drift (Block E). */
 function negationFlipped(a: string, b: string): boolean {
-  // Approximate contradiction: one core conclusion negates a token
-  // from the other's content set. This is intentionally conservative
-  // — false negatives are preferable to false positives because we
-  // surface contradictions in metadata.
-  const la = a.toLowerCase();
-  const lb = b.toLowerCase();
-  const aHasNeg = NEGATION_TOKENS.some((n) => new RegExp(`\\b${n}\\b`).test(la));
-  const bHasNeg = NEGATION_TOKENS.some((n) => new RegExp(`\\b${n}\\b`).test(lb));
-  if (aHasNeg === bHasNeg) return false;
-  // One side negates; require the verbs to match so we don't trigger
-  // on unrelated negation in a long body.
+  const tokensA = new Set(normalizeClaim(a).split(" "));
+  const tokensB = new Set(normalizeClaim(b).split(" "));
+  let differs = false;
+  for (const n of NEGATION_TOKENS) {
+    if (tokensA.has(n) !== tokensB.has(n)) {
+      differs = true;
+      break;
+    }
+  }
+  if (!differs) return false;
   const sa = extractSubjectVerb(a);
   const sb = extractSubjectVerb(b);
-  return Boolean(sa.verb && sb.verb && sa.verb === sb.verb);
+  return Boolean(sa.subject && sb.subject && sa.subject === sb.subject);
+}
+
+/** Collect every candidate's core conclusion (or null if absent). */
+function coreConclusions(viable: Candidate[]): Array<string | null> {
+  return viable.map((c) => coreConclusion(c.body));
+}
+
+/** Compute the largest cluster size: for each candidate, count how
+ *  many other candidates (including itself) share its core conclusion
+ *  under {@link claimsMatch}. The largest cluster size divided by the
+ *  total viable count is the consensus score. */
+function largestClusterSize(cores: Array<string | null>): number {
+  if (cores.length === 0) return 0;
+  let largest = 1;
+  for (let i = 0; i < cores.length; i += 1) {
+    const ci = cores[i];
+    if (!ci) continue;
+    let cluster = 1;
+    for (let j = 0; j < cores.length; j += 1) {
+      if (i === j) continue;
+      const cj = cores[j];
+      if (cj && claimsMatch(ci, cj)) cluster += 1;
+    }
+    if (cluster > largest) largest = cluster;
+  }
+  return largest;
+}
+
+/** Pick the dominant candidate within an agreeing cluster per Block B
+ *  rules 1-3:
+ *    1. highest coherence_score
+ *    2. tie-break (within 0.02 coherence): synth > baseline > recovery
+ *    3. still tied: longest body in normalized chars
+ *
+ *  When `cluster` has exactly one member, that member is returned. */
+function pickWithinCluster(cluster: Candidate[]): Candidate | null {
+  if (cluster.length === 0) return null;
+  const priority: CandidateType[] = ["synth", "baseline", "recovery"];
+  const scored = cluster.map((c) => ({
+    cand: c,
+    coherence: validateClaims(c.body).coherenceScore,
+  }));
+  scored.sort((a, b) => {
+    // 1. coherence descending
+    if (Math.abs(a.coherence - b.coherence) > 0.02) {
+      return b.coherence - a.coherence;
+    }
+    // 2. priority slot ascending
+    const pa = priority.indexOf(a.cand.type);
+    const pb = priority.indexOf(b.cand.type);
+    if (pa !== pb) return pa - pb;
+    // 3. longest normalized body
+    return normalizeClaim(b.cand.body).length - normalizeClaim(a.cand.body).length;
+  });
+  return scored[0].cand;
+}
+
+/** Identify the largest agreeing cluster (the set of candidates whose
+ *  core conclusions all match the seed via claimsMatch). On ties in
+ *  cluster size, prefer the cluster whose seed is highest in the
+ *  source-priority ladder so synth-anchored consensus wins. */
+function pickLargestCluster(viable: Candidate[]): Candidate[] {
+  const cores = coreConclusions(viable);
+  const priority: CandidateType[] = ["synth", "baseline", "recovery"];
+  let best: { members: Candidate[]; seedPri: number } = {
+    members: [],
+    seedPri: priority.length,
+  };
+  for (let i = 0; i < viable.length; i += 1) {
+    const ci = cores[i];
+    if (!ci) continue;
+    const members: Candidate[] = [viable[i]];
+    for (let j = 0; j < viable.length; j += 1) {
+      if (i === j) continue;
+      const cj = cores[j];
+      if (cj && claimsMatch(ci, cj)) members.push(viable[j]);
+    }
+    const seedPri = priority.indexOf(viable[i].type);
+    if (
+      members.length > best.members.length ||
+      (members.length === best.members.length && seedPri < best.seedPri)
+    ) {
+      best = { members, seedPri };
+    }
+  }
+  return best.members;
 }
 
 /** Run claim-overlap arbitration across the supplied candidates.
  *  Implements Block A end-to-end. */
 export function arbitrateCandidates(candidates: Candidate[]): ArbitrationResult {
-  const viable = candidates.filter((c) => c.passedPreFilters && c.body.trim().length > 0);
+  const viable = candidates.filter(
+    (c) => c.passedPreFilters && c.body.trim().length > 0,
+  );
   if (viable.length === 0) {
     return {
       consensusScore: 0,
@@ -315,19 +516,18 @@ export function arbitrateCandidates(candidates: Candidate[]): ArbitrationResult 
     };
   }
   if (viable.length === 1) {
+    // Single candidate — Block B rule 5: return it; the gate forces
+    // confidence=low and caps posture downstream.
     return {
-      consensusScore: 0,
+      consensusScore: 1.0,
       agreementType: "none",
       contradictionFlags: [],
       dominantCandidate: viable[0],
     };
   }
 
-  const cores = viable.map((c) => coreConclusion(c.body));
+  const cores = coreConclusions(viable);
   const contradictionFlags: string[] = [];
-  // Surface every contradiction-shaped pair into metadata so the
-  // honest_failure path can name the disputants. Detection is one-way
-  // by construction (negationFlipped) so we still iterate i<j.
   for (let i = 0; i < viable.length; i += 1) {
     for (let j = i + 1; j < viable.length; j += 1) {
       const ci = cores[i];
@@ -339,68 +539,27 @@ export function arbitrateCandidates(candidates: Candidate[]): ArbitrationResult 
     }
   }
 
-  // Consensus is cluster-based: for each candidate count how many
-  // others share its core conclusion (including itself). The largest
-  // cluster, divided by the total viable count, is the consensus
-  // score. This matches the spec's "two of three agree → partial"
-  // intuition, which a pairwise-fraction would otherwise miss
-  // (2 agreeing of 3 yields only 1/3 pairs but 2/3 cluster).
-  const clusterSizes: number[] = viable.map((_, i) => {
-    let cluster = 1;
-    for (let j = 0; j < viable.length; j += 1) {
-      if (i === j) continue;
-      const ci = cores[i];
-      const cj = cores[j];
-      if (ci && cj && claimsMatch(ci, cj)) cluster += 1;
-    }
-    return cluster;
-  });
-  const largestCluster = clusterSizes.reduce((a, b) => (b > a ? b : a), 1);
-  const consensusScore = largestCluster / viable.length;
+  const largest = largestClusterSize(cores);
+  const consensusScore = largest / viable.length;
   let agreementType: AgreementType;
   if (consensusScore >= 0.75) agreementType = "strong";
-  else if (consensusScore >= 0.4) agreementType = "partial";
+  else if (consensusScore >= 0.5) agreementType = "partial";
   else agreementType = "none";
 
-  // Block B — dominant selection priority:
-  //   strong → synth > baseline > recovery
-  //   partial → choose the candidate whose core conclusion appears
-  //             in the most other candidates (synth wins ties)
-  //   none → null (gate routes to WITHHOLD or single-candidate path)
-  const priority: CandidateType[] = ["synth", "baseline", "recovery"];
-  const byType = new Map<CandidateType, Candidate>();
-  for (const c of viable) byType.set(c.type, c);
-
-  let dominant: Candidate | null = null;
-  if (agreementType === "strong") {
-    for (const t of priority) {
-      const c = byType.get(t);
-      if (c) {
-        dominant = c;
-        break;
-      }
-    }
-  } else if (agreementType === "partial") {
-    let bestScore = -1;
-    for (let i = 0; i < viable.length; i += 1) {
-      let score = 0;
-      const ci = cores[i];
-      if (!ci) continue;
-      for (let j = 0; j < viable.length; j += 1) {
-        if (i === j) continue;
-        const cj = cores[j];
-        if (cj && claimsMatch(ci, cj)) score += 1;
-      }
-      // Tiebreak: prefer earlier slot in `priority`.
-      const tieBoost = priority.length - priority.indexOf(viable[i].type);
-      const composite = score * 10 + tieBoost;
-      if (composite > bestScore) {
-        bestScore = composite;
-        dominant = viable[i];
-      }
-    }
+  // Block B rule 6: ≥2 candidates with no agreement → no dominant.
+  if (agreementType === "none") {
+    return {
+      consensusScore,
+      agreementType,
+      contradictionFlags,
+      dominantCandidate: null,
+    };
   }
 
+  // Strong / partial: pick within the largest agreeing cluster per
+  // Block B rules 1-3 (coherence, then priority, then longest body).
+  const cluster = pickLargestCluster(viable);
+  const dominant = pickWithinCluster(cluster);
   return {
     consensusScore,
     agreementType,
@@ -409,10 +568,11 @@ export function arbitrateCandidates(candidates: Candidate[]): ArbitrationResult 
   };
 }
 
-// ── Block C — coherence validation ──────────────────────────────────────────
+// ═══════════════════════════════════════════════════════════════════════════
+// Block C — coherence validation
+// ═══════════════════════════════════════════════════════════════════════════
 
-/** Tokens that mark unsupported assertions (e.g. confident verdicts
- *  unsupported by hedges in the same body). Approximate — the goal is
+/** Tokens that mark unsupported assertions. Approximate — the goal is
  *  to flag obvious overreach, not to score linguistic quality. */
 const UNSUPPORTED_MARKERS: RegExp[] = [
   /\b(definitely|certainly|guaranteed|always|never)\b/i,
@@ -420,7 +580,10 @@ const UNSUPPORTED_MARKERS: RegExp[] = [
   /\b(impossible|inevitable)\b/i,
 ];
 
-/** Validate a body's internal coherence. Block C. */
+/** Validate a body's internal coherence per Block C. Returns a
+ *  coherence score in [0, 1] together with a contradiction flag and
+ *  unsupported-assertion count. Threshold semantics are applied by
+ *  the gate (not here) so this remains a pure measurement. */
 export function validateClaims(body: string): ClaimValidation {
   const claims = extractClaims(body);
   if (claims.length === 0) {
@@ -448,8 +611,6 @@ export function validateClaims(body: string): ClaimValidation {
       }
     }
   }
-  // Coherence score: 1.0 - penalties. Unsupported assertions and
-  // contradictions both subtract.
   const unsupportedPenalty = Math.min(0.5, unsupported * 0.15);
   const contradictionPenalty = Math.min(0.5, contradictions * 0.5);
   const coherenceScore = Math.max(0, 1 - unsupportedPenalty - contradictionPenalty);
@@ -460,100 +621,149 @@ export function validateClaims(body: string): ClaimValidation {
   };
 }
 
-// ── Block D — confidence-language rewrite map ───────────────────────────────
+// ═══════════════════════════════════════════════════════════════════════════
+// Block D — confidence-language rewrite map (LOCKED)
+// ═══════════════════════════════════════════════════════════════════════════
 
-interface RewriteRule {
-  match: RegExp;
-  replace: string;
+/** A row of the locked Block D rewrite table. The matcher is built
+ *  from the `from` phrase as a case-insensitive whole-phrase regex
+ *  (with whitespace tolerant of single-space gaps). The replacement
+ *  preserves the casing of the FIRST character of the matched phrase. */
+interface RewriteRow {
+  from: string;
+  toMedium: string;
+  toLow: string;
 }
 
-/** Rewrite rules applied when the gate downgrades confidence below
- *  what the body's language would otherwise suggest. Each rule is a
- *  literal regex with a literal replacement. No paraphrasing. */
-const REWRITE_RULES_TO_LOW: RewriteRule[] = [
-  { match: /\b(?:we|you|I)\s+strongly\s+recommend\b/gi, replace: "one option to consider is" },
-  { match: /\b(definitely|certainly|guaranteed)\b/gi, replace: "tentatively" },
-  { match: /\b(?:proves?|proven)\b/gi, replace: "suggests" },
-  { match: /\b(?:always|never)\b/gi, replace: "often" },
-  { match: /\b(?:will\s+(?:succeed|work|fail))\b/gi, replace: "may $1" },
-  { match: /\bbest\s+choice\b/gi, replace: "one workable option" },
+const REWRITE_TABLE: ReadonlyArray<RewriteRow> = [
+  { from: "high confidence",     toMedium: "moderate confidence", toLow: "limited confidence" },
+  { from: "strongly supports",   toMedium: "suggests",             toLow: "weakly suggests" },
+  { from: "strongly recommend",  toMedium: "recommend",            toLow: "tentatively recommend" },
+  { from: "definitive",          toMedium: "likely",               toLow: "possible" },
+  { from: "definitively",        toMedium: "likely",               toLow: "possibly" },
+  { from: "certain",             toMedium: "likely",               toLow: "uncertain" },
+  { from: "certainly",           toMedium: "likely",               toLow: "possibly" },
+  { from: "clearly",             toMedium: "apparently",           toLow: "tentatively" },
+  { from: "undeniably",          toMedium: "apparently",           toLow: "tentatively" },
+  { from: "proves",              toMedium: "indicates",            toLow: "hints at" },
+  { from: "guarantees",          toMedium: "suggests",             toLow: "weakly suggests" },
 ];
 
-const REWRITE_RULES_TO_MEDIUM: RewriteRule[] = [
-  { match: /\b(definitely|certainly|guaranteed)\b/gi, replace: "likely" },
-  { match: /\b(?:proves?|proven)\b/gi, replace: "indicates" },
-  { match: /\bbest\s+choice\b/gi, replace: "a strong option" },
-];
+/** Build a whole-word, case-insensitive regex for a literal phrase.
+ *  `\b` is used at both ends so longer phrases (e.g. "definitively")
+ *  are not matched by a shorter prefix rule (e.g. "definitive"). */
+function buildPhraseRegex(phrase: string): RegExp {
+  const escaped = phrase.replace(/[\\^$*+?.()|[\]{}]/g, "\\$&");
+  return new RegExp(`\\b${escaped}\\b`, "gi");
+}
 
-/** Apply Block D rewrites to make body language track the
- *  gate-assigned confidence tier. Returns whether any substitution
- *  occurred so the metadata can record an adjustment. */
+/** Re-case a replacement string so its first letter matches the
+ *  case of the first letter of the original match. Lower-casing of
+ *  later characters is preserved from the replacement string. */
+function preserveLeadCase(original: string, replacement: string): string {
+  if (!replacement) return replacement;
+  if (!original) return replacement;
+  const firstOrig = original.charAt(0);
+  if (firstOrig === firstOrig.toUpperCase() && firstOrig !== firstOrig.toLowerCase()) {
+    return replacement.charAt(0).toUpperCase() + replacement.slice(1);
+  }
+  return replacement.charAt(0).toLowerCase() + replacement.slice(1);
+}
+
+/** Apply Block D rewrites in a single deterministic pass to make body
+ *  language track the gate-assigned confidence tier. The `confidence`
+ *  axis selects which column (medium / low) of the table is applied.
+ *  Returns `{body, adjusted, bannedAfterRewrite}` so the metadata can
+ *  record whether any substitution occurred and whether the rewrite
+ *  itself introduced a banned phrase (Block D step 2 — re-run banned-
+ *  language filter after rewrites to catch any new violations).
+ *
+ *  When `confidence === "high"` the rewriter is a no-op; the call
+ *  still runs (idempotent) so the gate's behavior is identical
+ *  whether or not a rewrite was needed.
+ *
+ *  The optional `bannedLanguagePredicate` is the same predicate the
+ *  pre-filter used (forwarded by the runtime as
+ *  `validatorOptions.bannedLanguagePredicate`). When supplied, the
+ *  rewriter applies it once to the post-rewrite body. The flag is
+ *  surfaced for the caller to act on (the gate routes to WITHHOLD
+ *  when this fires) so the gate can never publish a body whose
+ *  rewrite step itself produced banned language. */
 export function enforceConfidenceAlignment(
   body: string,
   confidence: ConfidenceTier,
-): { body: string; adjusted: boolean } {
-  if (!body || confidence === "high") return { body, adjusted: false };
-  const rules =
-    confidence === "low" || confidence === "none"
-      ? REWRITE_RULES_TO_LOW
-      : REWRITE_RULES_TO_MEDIUM;
+  bannedLanguagePredicate?: (s: string) => unknown,
+): { body: string; adjusted: boolean; bannedAfterRewrite: boolean } {
+  if (!body || confidence === "high") {
+    return { body, adjusted: false, bannedAfterRewrite: false };
+  }
+  const useLow = confidence === "low" || confidence === "none";
   let out = body;
   let adjusted = false;
-  for (const rule of rules) {
-    if (rule.match.test(out)) {
-      out = out.replace(rule.match, rule.replace);
+  for (const row of REWRITE_TABLE) {
+    const rx = buildPhraseRegex(row.from);
+    if (!rx.test(out)) continue;
+    rx.lastIndex = 0;
+    out = out.replace(rx, (match) => {
       adjusted = true;
-    }
+      return preserveLeadCase(match, useLow ? row.toLow : row.toMedium);
+    });
   }
-  return { body: out, adjusted };
+  const bannedAfterRewrite =
+    adjusted && typeof bannedLanguagePredicate === "function"
+      ? Boolean(bannedLanguagePredicate(out))
+      : false;
+  return { body: out, adjusted, bannedAfterRewrite };
 }
 
-// ── Block E — repair-drift fallback ─────────────────────────────────────────
+// ═══════════════════════════════════════════════════════════════════════════
+// Block E — repair-drift fallback
+// ═══════════════════════════════════════════════════════════════════════════
 
-/** Token-set Jaccard between two bodies — used as the structural
- *  similarity check after a repair pass. */
-export function bodyJaccard(a: string, b: string): number {
-  const ta = tokenizeClaim(a);
-  const tb = tokenizeClaim(b);
-  if (ta.size === 0 && tb.size === 0) return 1;
-  if (ta.size === 0 || tb.size === 0) return 0;
-  let intersect = 0;
-  for (const t of ta) if (tb.has(t)) intersect += 1;
-  const union = ta.size + tb.size - intersect;
-  return union === 0 ? 0 : intersect / union;
-}
-
-/** Block E predicate. A repaired body must keep ≥ 0.70 Jaccard with
- *  the original AND must not introduce a fresh contradiction. */
+/** Block E predicate. A repaired body keeps integrity when:
+ *    - the Jaccard overlap of normalized core-conclusion tokens is
+ *      ≥ 0.70, AND
+ *    - no contradiction (matching subject + opposing negation
+ *      polarity) is introduced. */
 export function verifyRepairIntegrity(original: string, repaired: string): boolean {
   if (!original || !repaired) return false;
-  if (bodyJaccard(original, repaired) < 0.7) return false;
   const co = coreConclusion(original);
   const cr = coreConclusion(repaired);
+  // Compare core-conclusion tokens (Block E spec). Fall back to whole-
+  // body Jaccard when no core conclusion can be extracted from either
+  // side (defensive — keeps the predicate well-defined for short bodies).
+  const coreJaccard =
+    co && cr ? bodyJaccard(co, cr) : bodyJaccard(original, repaired);
+  if (coreJaccard < 0.7) return false;
   if (co && cr && negationFlipped(co, cr)) return false;
   return true;
 }
 
-// ── Block F — WITHHOLD shape ────────────────────────────────────────────────
+// ═══════════════════════════════════════════════════════════════════════════
+// Block F — WITHHOLD response shape
+// ═══════════════════════════════════════════════════════════════════════════
 
-/** Locked WITHHOLD body. The gate emits this when no candidate can
- *  legitimately anchor a published answer. The opening sentence is
- *  preserved verbatim from {@link CANNED_NO_USABLE_ANSWER_LEAD} so
- *  the existing detector in `shared/source-precedence.ts` continues
- *  to recognise the envelope. */
-export const TRUTH_INTEGRITY_WITHHOLD_BODY =
-  `${CANNED_NO_USABLE_ANSWER_LEAD} ` +
-  "The truth integrity arbitration layer could not assemble a coherent claim cluster from " +
-  "the available candidate sources, so no posture above not_enough_signal can be supported. " +
-  "What is needed: a successful re-run, or additional context that produces internally " +
-  "consistent claims.";
+/** Build the canonical no-usable-answer envelope used on every
+ *  WITHHOLD path. The body is the existing canonical envelope already
+ *  produced by `buildWithheldFinalAnswer` (shared/terminal-outcome.ts);
+ *  this gate must NOT fabricate new envelope text. The lead sentence
+ *  is exactly {@link CANNED_NO_USABLE_ANSWER_LEAD} so the existing
+ *  detector in `shared/source-precedence.ts` continues to recognise
+ *  the envelope. */
+export function buildTruthIntegrityWithholdBody(): string {
+  return buildWithheldFinalAnswer({
+    why: "the truth integrity arbitration layer could not validate any candidate body against the surviving claim cluster",
+    whatWouldBeNeeded:
+      "successful re-run, or additional context that produces internally consistent claims",
+  });
+}
 
-// ── Block G — collection + gate orchestration ───────────────────────────────
+// ═══════════════════════════════════════════════════════════════════════════
+// Stage 5 — collect candidate sources
+// ═══════════════════════════════════════════════════════════════════════════
 
 /** Stage 5 — collect candidate bodies that survived stages 1-4. */
-export function collectCandidateSources(
-  input: TruthIntegrityInput,
-): Candidate[] {
+export function collectCandidateSources(input: TruthIntegrityInput): Candidate[] {
   const opts = input.validatorOptions ?? {};
   const slots: Array<{ type: CandidateType; raw: string | null | undefined }> = [
     { type: "synth", raw: input.synth },
@@ -582,177 +792,375 @@ export function collectCandidateSources(
   return out;
 }
 
-interface PostureDecision {
+// ═══════════════════════════════════════════════════════════════════════════
+// Stage 6 — truth integrity gate orchestration
+// ═══════════════════════════════════════════════════════════════════════════
+
+/** Per-candidate posture/confidence decision derived from arbitration +
+ *  coherence per Blocks B + C. A WITHHOLD return signals that the gate
+ *  cannot publish this candidate. */
+interface CandidateDecision {
   posture: GatePosture;
   confidence: ConfidenceTier;
-  /** Whether this is the WITHHOLD path. */
   withhold: boolean;
 }
 
-function pickPostureFromArbitration(
-  arbitration: ArbitrationResult,
-  validation: ClaimValidation,
-  viableCount: number,
-): PostureDecision {
-  // WITHHOLD path — no viable candidate, or contradiction in core
-  // conclusion, or coherence score below the floor.
-  if (
-    viableCount === 0 ||
-    arbitration.contradictionFlags.length > 0 ||
-    validation.contradictionDetected ||
-    validation.coherenceScore < 0.4
-  ) {
+/** Apply Block C coherence thresholds to derive (posture, confidence)
+ *  for an agreeing candidate. The `agreementType` upper-bounds the
+ *  posture: `partial` and `none` (single-candidate path) are capped at
+ *  `useful_but_conditional`. */
+function deriveDecisionForAgreement(
+  agreementType: AgreementType,
+  coherenceScore: number,
+): CandidateDecision {
+  // Block C: <0.40 → WITHHOLD floor (caller may still recover via
+  // an alternate candidate that scores ≥0.50 — see selectDominant).
+  if (coherenceScore < 0.4) {
     return { posture: "not_enough_signal", confidence: "none", withhold: true };
   }
-  // Single candidate — Block B forces low confidence + qualified posture.
-  if (viableCount === 1) {
+  // 0.40 ≤ score < 0.50 → invalid for strong; force useful_but_conditional + low.
+  if (coherenceScore < 0.5) {
     return { posture: "useful_but_conditional", confidence: "low", withhold: false };
   }
-  // Multiple candidates with no consensus — the gate refuses to pick.
-  // This is the WITHHOLD path that the patent's "non-bypassable"
-  // sentence explicitly contemplates.
-  if (arbitration.agreementType === "none") {
-    return { posture: "not_enough_signal", confidence: "none", withhold: true };
-  }
-  // Partial agreement — cap at qualified / medium, gated on Block C
-  // coherence ≥ 0.50.
-  if (arbitration.agreementType === "partial") {
-    if (validation.coherenceScore < 0.5) {
-      return { posture: "useful_but_conditional", confidence: "low", withhold: false };
-    }
+  // 0.50 ≤ score < 0.75 → medium; cap posture at useful_but_conditional.
+  if (coherenceScore < 0.75) {
     return { posture: "useful_but_conditional", confidence: "medium", withhold: false };
   }
-  // Strong agreement — gated on Block C coherence ≥ 0.75 for high
-  // confidence, ≥ 0.50 for medium, otherwise capped at low.
-  if (validation.coherenceScore >= 0.75) {
+  // ≥ 0.75 → high; allowed for strongly_supported when agreement is strong.
+  if (agreementType === "strong") {
     return { posture: "strongly_supported", confidence: "high", withhold: false };
   }
-  if (validation.coherenceScore >= 0.5) {
-    return { posture: "useful_but_conditional", confidence: "medium", withhold: false };
-  }
-  return { posture: "useful_but_conditional", confidence: "low", withhold: false };
+  // Partial / single-candidate paths cap at useful_but_conditional even
+  // when coherence is high, because evidence support is below the
+  // strong threshold.
+  return { posture: "useful_but_conditional", confidence: "medium", withhold: false };
 }
 
-/** Stage 6 — the truth integrity gate itself. */
+/** Posture ordering (higher = stronger). Used to enforce the non-synth
+ *  cap (Step 4) — any chosenSource that is not "synth" is capped at
+ *  `useful_but_conditional`. Mirrors POSTURE_ORDINAL in the assembler. */
+const POSTURE_RANK: Record<GatePosture, number> = {
+  not_enough_signal: 0,
+  useful_but_conditional: 1,
+  strongly_supported: 2,
+};
+
+function capPosture(posture: GatePosture, ceiling: GatePosture): GatePosture {
+  return POSTURE_RANK[posture] <= POSTURE_RANK[ceiling] ? posture : ceiling;
+}
+
+/** Resolve the final dominant candidate via Block E. The locked
+ *  fallback order is STRICTLY `synth → baseline → recovery`, each
+ *  evaluated at most once. The arbitration's `primary` candidate is
+ *  honored only when it agrees with the locked order — i.e. when
+ *  `synth` is viable and `synth` integrity holds, the gate publishes
+ *  `synth` even if Block B would have preferred `baseline` by
+ *  coherence tiebreak. This keeps the drift fallback ladder stable
+ *  and audit-friendly: a posture downgrade caused by drift always
+ *  walks the ladder in the same order, regardless of which candidate
+ *  the upstream picked.
+ *
+ *  When no pre-repair body is supplied for a candidate the drift
+ *  check is skipped (treated as "no repair occurred"). The gate then
+ *  accepts that candidate. Production wiring is tracked separately:
+ *  when synthesis/recovery start exposing the pre-repair body, this
+ *  ladder begins enforcing drift guards without further code change.
+ *
+ *  Returns the surviving candidate plus `repairDriftRejected` flag
+ *  for the metadata. */
+function applyRepairDriftFallback(
+  primary: Candidate,
+  viable: Candidate[],
+  preRepair: NonNullable<TruthIntegrityInput["preRepair"]> | undefined,
+): { candidate: Candidate | null; driftRejected: boolean } {
+  const preFor = (t: CandidateType): string | null => {
+    if (!preRepair) return null;
+    if (t === "synth") return preRepair.synth ?? null;
+    if (t === "baseline") return preRepair.baseline ?? null;
+    if (t === "recovery") return preRepair.advisoryRecovery ?? null;
+    return null;
+  };
+  // LOCKED Block E order. Primary is consulted only to guarantee that
+  // a single-candidate path (where arbitration chose the only viable
+  // candidate) still works when it isn't `synth` — we DO append it if
+  // it is otherwise unreachable from the ladder.
+  const fallbackOrder: CandidateType[] = ["synth", "baseline", "recovery"];
+  const seen = new Set<CandidateType>();
+  const order: Candidate[] = [];
+  for (const t of fallbackOrder) {
+    const c = viable.find((x) => x.type === t);
+    if (c && !seen.has(t)) {
+      order.push(c);
+      seen.add(t);
+    }
+  }
+  // Defensive: if `primary` is a viable type not in the canonical
+  // ladder (cannot happen today — type domain is exhausted — but
+  // future widenings of CandidateType should not silently lose the
+  // primary), append it last.
+  if (!seen.has(primary.type) && viable.some((x) => x === primary)) {
+    order.push(primary);
+  }
+  let driftRejected = false;
+  for (const c of order) {
+    const pre = preFor(c.type);
+    if (pre === null || pre.trim().length === 0) {
+      // No pre-repair body to compare against → no drift check; accept.
+      return { candidate: c, driftRejected };
+    }
+    if (verifyRepairIntegrity(pre, c.body)) {
+      return { candidate: c, driftRejected };
+    }
+    driftRejected = true;
+  }
+  return { candidate: null, driftRejected };
+}
+
+/** Stage 6 — the truth integrity gate. Pure function. */
 export function truthIntegrityGate(input: TruthIntegrityInput): TruthIntegrityResult {
   const candidates = collectCandidateSources(input);
-  const considered: CandidateType[] = candidates.map((c) => c.type);
+  const viable = candidates.filter(
+    (c) => c.passedPreFilters && c.body.trim().length > 0,
+  );
   const arbitration = arbitrateCandidates(candidates);
-  const dominant = arbitration.dominantCandidate;
-  const viable = candidates.filter((c) => c.passedPreFilters && c.body.trim().length > 0);
+  const dominantFromArb = arbitration.dominantCandidate;
 
-  // Validate the dominant body's coherence (or, when none was
-  // selected, fall back to the first viable candidate so we still
-  // report a coherence_score for the metadata).
-  const probedBody = dominant?.body ?? viable[0]?.body ?? "";
-  const validation = validateClaims(probedBody);
-
-  const decision = pickPostureFromArbitration(arbitration, validation, viable.length);
-
-  // WITHHOLD path: emit the locked envelope verbatim. The refusal
-  // envelope passed in by the caller (when present) overrides only
-  // the lead so the existing UX/canned-answer expectations remain
-  // intact; the trailing arbitration sentence is appended for
-  // patent + telemetry alignment.
-  if (decision.withhold || dominant === null) {
-    const body =
-      input.refusalEnvelope && input.refusalEnvelope.trim().length > 0
-        ? input.refusalEnvelope
-        : TRUTH_INTEGRITY_WITHHOLD_BODY;
-    return {
-      body,
-      posture: decision.posture,
-      confidence: decision.confidence,
-      metadata: {
-        candidates_considered: considered,
-        agreement_type: arbitration.agreementType,
-        consensus_score: arbitration.consensusScore,
-        coherence_score: validation.coherenceScore,
-        contradictions_detected:
-          arbitration.contradictionFlags.length > 0 || validation.contradictionDetected,
-        posture: decision.posture,
-        confidence: decision.confidence,
-        dominant_source: "none",
-        fallback_source: null,
-        gate: "truth_integrity_gate",
-      },
-    };
+  // No viable candidate at all → WITHHOLD per Block F.
+  if (viable.length === 0 || dominantFromArb === null) {
+    return withholdResult({
+      candidates,
+      consensusScore: arbitration.consensusScore,
+      agreementType: arbitration.agreementType,
+      coherenceScore: 0,
+      contradictionCount: arbitration.contradictionFlags.length,
+      repairDriftRejected: false,
+    });
   }
 
-  // Block D — rewrite confidence language as needed.
-  const rewritten = enforceConfidenceAlignment(dominant.body, decision.confidence);
-  // Block E — repair-drift integrity guard. If the rewrite silently
-  // mangled the body, fall back through the priority chain.
-  let finalBody = rewritten.body;
-  let dominantType: CandidateType = dominant.type;
-  let fallbackSource: CandidateType | null = null;
-  if (rewritten.adjusted && !verifyRepairIntegrity(dominant.body, rewritten.body)) {
-    // Search the priority chain for an alternative viable candidate.
+  // Block E — repair-drift fallback (synth → baseline → recovery).
+  const driftResolved = applyRepairDriftFallback(dominantFromArb, viable, input.preRepair);
+  const dominant = driftResolved.candidate;
+  if (dominant === null) {
+    return withholdResult({
+      candidates,
+      consensusScore: arbitration.consensusScore,
+      agreementType: arbitration.agreementType,
+      coherenceScore: 0,
+      contradictionCount: arbitration.contradictionFlags.length,
+      repairDriftRejected: true,
+    });
+  }
+
+  // Block C — coherence-driven posture/confidence. A coherence score
+  // below 0.40 routes the gate to WITHHOLD UNLESS an alternate viable
+  // candidate scores ≥0.50 (per Block C floor rule). This mirrors the
+  // Block E fallback shape but on the coherence axis.
+  const dominantValidation = validateClaims(dominant.body);
+  let chosenCandidate = dominant;
+  let chosenValidation = dominantValidation;
+  if (dominantValidation.coherenceScore < 0.4) {
+    let recovered: { c: Candidate; v: ClaimValidation } | null = null;
     const fallbackOrder: CandidateType[] = ["synth", "baseline", "recovery"];
-    let recovered = false;
     for (const t of fallbackOrder) {
       if (t === dominant.type) continue;
-      const cand = viable.find((c) => c.type === t);
-      if (!cand) continue;
-      const reAlign = enforceConfidenceAlignment(cand.body, decision.confidence);
-      if (verifyRepairIntegrity(cand.body, reAlign.body)) {
-        finalBody = reAlign.body;
-        fallbackSource = cand.type;
-        dominantType = cand.type;
-        recovered = true;
+      const alt = viable.find((x) => x.type === t);
+      if (!alt) continue;
+      const altV = validateClaims(alt.body);
+      if (altV.coherenceScore >= 0.5) {
+        recovered = { c: alt, v: altV };
         break;
       }
     }
-    if (!recovered) {
-      // No fallback survived. Force WITHHOLD per Block E.
-      return {
-        body: TRUTH_INTEGRITY_WITHHOLD_BODY,
-        posture: "not_enough_signal",
-        confidence: "none",
-        metadata: {
-          candidates_considered: considered,
-          agreement_type: arbitration.agreementType,
-          consensus_score: arbitration.consensusScore,
-          coherence_score: validation.coherenceScore,
-          contradictions_detected: true,
-          posture: "not_enough_signal",
-          confidence: "none",
-          dominant_source: "none",
-          fallback_source: dominant.type,
-          gate: "truth_integrity_gate",
-        },
-      };
+    if (recovered) {
+      chosenCandidate = recovered.c;
+      chosenValidation = recovered.v;
+    } else {
+      return withholdResult({
+        candidates,
+        consensusScore: arbitration.consensusScore,
+        agreementType: arbitration.agreementType,
+        coherenceScore: dominantValidation.coherenceScore,
+        contradictionCount: arbitration.contradictionFlags.length,
+        repairDriftRejected: driftResolved.driftRejected,
+      });
     }
   }
 
+  // Contradiction in the chosen body's own claims is also a WITHHOLD
+  // signal (the body cannot stand on its own). Cross-candidate
+  // contradiction flags do not auto-withhold: they downgrade via
+  // Block C coherence + Block B agreement.
+  if (chosenValidation.contradictionDetected) {
+    return withholdResult({
+      candidates,
+      consensusScore: arbitration.consensusScore,
+      agreementType: arbitration.agreementType,
+      coherenceScore: chosenValidation.coherenceScore,
+      contradictionCount: arbitration.contradictionFlags.length + 1,
+      repairDriftRejected: driftResolved.driftRejected,
+    });
+  }
+
+  let decision = deriveDecisionForAgreement(
+    arbitration.agreementType,
+    chosenValidation.coherenceScore,
+  );
+  if (decision.withhold) {
+    return withholdResult({
+      candidates,
+      consensusScore: arbitration.consensusScore,
+      agreementType: arbitration.agreementType,
+      coherenceScore: chosenValidation.coherenceScore,
+      contradictionCount: arbitration.contradictionFlags.length,
+      repairDriftRejected: driftResolved.driftRejected,
+    });
+  }
+
+  // Block B rule 5: single-candidate "none" path forces confidence=low
+  // and caps posture at useful_but_conditional.
+  if (arbitration.agreementType === "none" && viable.length === 1) {
+    decision = {
+      posture: "useful_but_conditional",
+      confidence: "low",
+      withhold: false,
+    };
+  }
+
+  // Step 4 — non-synth fallback posture cap. Any chosenSource that is
+  // not "synth" must be capped at useful_but_conditional regardless of
+  // agreement strength. This is the explicit non-bypassable cap that
+  // the locked spec requires.
+  if (chosenCandidate.type !== "synth") {
+    decision = {
+      posture: capPosture(decision.posture, "useful_but_conditional"),
+      confidence: decision.confidence,
+      withhold: false,
+    };
+  }
+
+  // Block D — rewrite confidence language. Pass the same banned-
+  // language predicate the pre-filter used so we can detect (and
+  // route around) any new violations the rewrite itself might
+  // introduce. If the rewrite produces banned language we WITHHOLD
+  // rather than publish — the gate is the sole authority for the
+  // body, so it cannot rely on a downstream filter to clean up.
+  const rewritten = enforceConfidenceAlignment(
+    chosenCandidate.body,
+    decision.confidence,
+    input.validatorOptions?.bannedLanguagePredicate,
+  );
+  if (rewritten.bannedAfterRewrite) {
+    return withholdResult({
+      candidates,
+      consensusScore: arbitration.consensusScore,
+      agreementType: arbitration.agreementType,
+      coherenceScore: chosenValidation.coherenceScore,
+      contradictionCount: arbitration.contradictionFlags.length,
+      repairDriftRejected: driftResolved.driftRejected,
+    });
+  }
+
+  const metadata: TruthIntegrityMetadata = {
+    chosenSource: chosenCandidate.type,
+    candidateCount: viable.length,
+    consensusScore: arbitration.consensusScore,
+    agreementType: arbitration.agreementType,
+    coherenceScore: chosenValidation.coherenceScore,
+    contradictionCount:
+      arbitration.contradictionFlags.length +
+      (chosenValidation.contradictionDetected ? 1 : 0),
+    confidenceAdjusted: rewritten.adjusted,
+    fallbackUsed: chosenCandidate.type !== "synth",
+    withheld: false,
+    repairDriftRejected: driftResolved.driftRejected,
+  };
+
   return {
-    body: finalBody,
+    body: rewritten.body,
     posture: decision.posture,
     confidence: decision.confidence,
+    metadata,
+  };
+}
+
+interface WithholdParams {
+  candidates: Candidate[];
+  consensusScore: number;
+  agreementType: AgreementType;
+  coherenceScore: number;
+  contradictionCount: number;
+  repairDriftRejected: boolean;
+}
+
+/** Construct a Block F WITHHOLD result with the canonical envelope. */
+function withholdResult(params: WithholdParams): TruthIntegrityResult {
+  const viableCount = params.candidates.filter(
+    (c) => c.passedPreFilters && c.body.trim().length > 0,
+  ).length;
+  return {
+    body: buildTruthIntegrityWithholdBody(),
+    posture: "not_enough_signal",
+    confidence: "none",
     metadata: {
-      candidates_considered: considered,
-      agreement_type: arbitration.agreementType,
-      consensus_score: arbitration.consensusScore,
-      coherence_score: validation.coherenceScore,
-      contradictions_detected:
-        arbitration.contradictionFlags.length > 0 || validation.contradictionDetected,
-      posture: decision.posture,
-      confidence: decision.confidence,
-      dominant_source: dominantType,
-      fallback_source: fallbackSource,
-      gate: "truth_integrity_gate",
+      chosenSource: "none",
+      candidateCount: viableCount,
+      consensusScore: params.consensusScore,
+      agreementType: params.agreementType,
+      coherenceScore: params.coherenceScore,
+      contradictionCount: params.contradictionCount,
+      confidenceAdjusted: false,
+      fallbackUsed: false,
+      withheld: true,
+      repairDriftRejected: params.repairDriftRejected,
     },
   };
 }
 
-// ── Convenience: source-precedence parity for legacy callers ────────────────
-//
-// Some legacy call sites still want to know "which source did we pick?".
-// They can derive that from the gate metadata, but we expose a thin
-// helper that runs the gate AND returns the source-precedence shape so
-// the [PUBLIC-FALLBACK] log line keeps working. Pure delegation —
-// pickPublicAnswerSource is the canonical ladder for that question.
+/** Predicate that names the patent's "non-bypassable" anchor: a body
+ *  is epistemically valid for publication only when it came out of the
+ *  truth integrity gate AND was not withheld. Used by callers that
+ *  want a one-shot check rather than reading the metadata. */
+export function isEpistemicallyValidBody(result: TruthIntegrityResult): boolean {
+  return !result.metadata.withheld && result.body.length > 0;
+}
 
+// ═══════════════════════════════════════════════════════════════════════════
+// Step 5 — `[TRUTH-INTEGRITY]` log line
+// ═══════════════════════════════════════════════════════════════════════════
+
+/** Format the locked `[TRUTH-INTEGRITY]` log line. The field set,
+ *  field names, and ordering are pinned by Block G + Step 5; any
+ *  change requires a follow-up task that also updates downstream
+ *  dashboards. The line is a single space-separated `k=v` sequence
+ *  so the existing log indexers can parse it without a custom rule. */
+export function formatTruthIntegrityLogLine(
+  sessionId: string,
+  metadata: TruthIntegrityMetadata,
+): string {
+  return (
+    `[TRUTH-INTEGRITY] session=${sessionId} ` +
+    `chosenSource=${metadata.chosenSource} ` +
+    `candidateCount=${metadata.candidateCount} ` +
+    `consensusScore=${metadata.consensusScore.toFixed(2)} ` +
+    `agreementType=${metadata.agreementType} ` +
+    `coherenceScore=${metadata.coherenceScore.toFixed(2)} ` +
+    `contradictionCount=${metadata.contradictionCount} ` +
+    `confidenceAdjusted=${metadata.confidenceAdjusted} ` +
+    `fallbackUsed=${metadata.fallbackUsed} ` +
+    `withheld=${metadata.withheld} ` +
+    `repairDriftRejected=${metadata.repairDriftRejected}`
+  );
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// Convenience: source-precedence parity for legacy callers
+// ═══════════════════════════════════════════════════════════════════════════
+
+/** Some legacy call sites still want to know "which source did we pick?"
+ *  for the `[PUBLIC-FALLBACK]` log line continuity. They can derive
+ *  that from the gate metadata, but we expose a thin helper that runs
+ *  the gate AND returns the source-precedence shape so the legacy log
+ *  line keeps working. Pure delegation. */
 export interface GateWithLegacySource extends TruthIntegrityResult {
   legacySource: ReturnType<typeof pickPublicAnswerSource>;
 }
@@ -765,8 +1173,11 @@ export function truthIntegrityGateWithLegacySource(
     synth: input.synth ?? null,
     baseline: input.baseline ?? null,
     advisoryRecovery: input.advisoryRecovery ?? null,
-    refusalEnvelope: input.refusalEnvelope ?? null,
+    refusalEnvelope: null,
     validatorOptions: input.validatorOptions,
   });
   return { ...gate, legacySource };
 }
+
+// Re-export the canned lead for downstream consumers.
+export { CANNED_NO_USABLE_ANSWER_LEAD };

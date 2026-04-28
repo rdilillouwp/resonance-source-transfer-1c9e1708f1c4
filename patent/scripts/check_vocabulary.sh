@@ -41,17 +41,18 @@ FORBIDDEN_PHRASES=(
 # -----------------------------------------------------------------------------
 REQUIRED_PHRASES=(
   # task #1149 — patent anchor sentence for the truth integrity arbitration
-  # layer. This is the locked normative anchor: it states (a) that the
-  # arbitration layer is non-bypassable, AND (b) that posture and confidence
-  # are derived from the surviving claim cluster rather than the source
-  # ladder. Both clauses are required: the lead clause names the layer's
-  # non-bypassability invariant; the trailing clause names the substantive
-  # derivation rule. Removing either half from the canonical specification
-  # (.txt) or the navigation wrapper (.md) silently re-opens the
-  # source-ladder bypass that the task closed. Match is whitespace-
-  # normalized (case-insensitive) to tolerate 80-column wrapping in .txt.
-  "patent/specification/specification.txt:The truth integrity arbitration layer is non-bypassable: posture and confidence are derived from the surviving claim cluster, never from the source ladder alone."
-  "patent/specification/specification.md:The truth integrity arbitration layer is non-bypassable: posture and confidence are derived from the surviving claim cluster, never from the source ladder alone."
+  # layer (locked Block H). This is the normative anchor: it asserts (a)
+  # that the arbitration layer is a mandatory, non-optional stage in the
+  # output pipeline, AND (b) that no output may be externally observable
+  # without passing through the layer. Both clauses are required: the lead
+  # clause names the mandatoriness invariant; the trailing clause names
+  # the externally-observable invariant. Removing either half from the
+  # canonical specification (.txt) or the navigation wrapper (.md)
+  # silently re-opens the source-ladder bypass that this task closed.
+  # Match is whitespace-normalized (case-insensitive) to tolerate 80-
+  # column wrapping in .txt.
+  "patent/specification/specification.txt:The truth integrity arbitration layer is executed as a mandatory, non-optional stage in the output pipeline, and no output may be externally observable without passing through said layer."
+  "patent/specification/specification.md:The truth integrity arbitration layer is executed as a mandatory, non-optional stage in the output pipeline, and no output may be externally observable without passing through said layer."
 )
 
 # -----------------------------------------------------------------------------

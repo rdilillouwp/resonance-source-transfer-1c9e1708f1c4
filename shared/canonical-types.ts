@@ -242,16 +242,16 @@ export interface PublicResponse {
    * canonical-types module does not depend on the runtime engine.
    */
   truthIntegrity?: {
-    candidates_considered: Array<"synth" | "baseline" | "recovery" | "none">;
-    agreement_type: "strong" | "partial" | "none";
-    consensus_score: number;
-    coherence_score: number;
-    contradictions_detected: boolean;
-    posture: ConfidencePosture;
-    confidence: "high" | "medium" | "low" | "none";
-    dominant_source: "synth" | "baseline" | "recovery" | "none";
-    fallback_source: "synth" | "baseline" | "recovery" | "none" | null;
-    gate: "truth_integrity_gate";
+    chosenSource: "synth" | "baseline" | "recovery" | "none";
+    candidateCount: number;
+    consensusScore: number;
+    agreementType: "strong" | "partial" | "none";
+    coherenceScore: number;
+    contradictionCount: number;
+    confidenceAdjusted: boolean;
+    fallbackUsed: boolean;
+    withheld: boolean;
+    repairDriftRejected: boolean;
   };
 }
 

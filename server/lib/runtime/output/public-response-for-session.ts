@@ -41,7 +41,10 @@ import {
   logPipelinePreserveTriple,
 } from "@shared/best-decision-payload";
 import { pickPublicAnswerSource } from "@shared/source-precedence";
-import { truthIntegrityGateWithLegacySource } from "@shared/truth-integrity";
+import {
+  truthIntegrityGateWithLegacySource,
+  formatTruthIntegrityLogLine,
+} from "@shared/truth-integrity";
 import { repairNakedEstimates } from "./banned-language-filter";
 import { containsBannedLanguage } from "./banned-language-filter";
 import { containsNakedEstimate } from "./banned-language-filter";
@@ -272,34 +275,26 @@ export async function buildPublicResponseForSession(
       `advisoryRecovery.ok=${advDiag?.ok ?? "absent"} advisoryRecovery.rule=${advDiag?.reason ?? "none"} advisoryRecovery.trigger=${JSON.stringify((advDiag?.trigger ?? "").slice(0, 80))} advisoryRecovery.len=${(advisoryRecovery ?? "").length}`,
   );
 
-  // Task #1149: structured truth-integrity diagnostic. Emitted exactly
-  // once per request, after the gate runs. Fields mirror the locked
-  // metadata schema in shared/truth-integrity.ts so log-based audits can
-  // verify the gate's posture/confidence assignment per session.
+  // Task #1149: structured `[TRUTH-INTEGRITY]` diagnostic. Emitted
+  // exactly once per request, after the gate runs. The line is
+  // formatted by `formatTruthIntegrityLogLine` so the locked Block G
+  // schema is the single source of truth for field names and order;
+  // any drift is caught at build time by the gate's unit tests.
   const tiMeta = gateResult.metadata;
-  console.log(
-    `[TRUTH-INTEGRITY] session=${sessionId} considered=${tiMeta.candidates_considered.join("|")} ` +
-      `agreement=${tiMeta.agreement_type} consensus=${tiMeta.consensus_score.toFixed(2)} ` +
-      `coherence=${tiMeta.coherence_score.toFixed(2)} contradictions=${tiMeta.contradictions_detected} ` +
-      `posture=${tiMeta.posture} confidence=${tiMeta.confidence} ` +
-      `dominant=${tiMeta.dominant_source} fallback=${tiMeta.fallback_source ?? "none"} ` +
-      `bodyLen=${gateResult.body.length}`,
-  );
+  console.log(formatTruthIntegrityLogLine(String(sessionId), tiMeta));
 
   // ── Task #1140: canonical posture override ───────────────────────────────
   const canonicalState = extractCanonicalPublicationState(session);
 
-  // Task #1149: the gate is the SOLE authority for the answer body between
-  // source_selection and serialize. When the gate routes to WITHHOLD the
-  // assembler's honest_failure path takes over (passing `null` body)
-  // because the assembler emits the canonical canned envelope itself.
-  // We deliberately do NOT re-condition on `sourceSelection.source` here:
-  // re-introducing the legacy ladder as a null-suppressor would let legacy
-  // viability override the gate's verdict and silently re-open the
-  // source-ladder bypass that this layer is non-bypassable to close.
-  const gateWentWithhold =
-    tiMeta.dominant_source === "none" || tiMeta.posture === "not_enough_signal";
-  const chosenBody = gateWentWithhold ? null : gateResult.body;
+  // Task #1149: the gate is the SOLE authority for the answer body
+  // between source_selection and serialize. When the gate withholds we
+  // pass `null` to the assembler so its honest_failure path emits the
+  // canonical canned envelope. We deliberately do NOT re-condition on
+  // `sourceSelection.source` here: re-introducing the legacy ladder as
+  // a null-suppressor would let legacy viability override the gate's
+  // verdict and silently re-open the source-ladder bypass that this
+  // layer is non-bypassable to close.
+  const chosenBody = tiMeta.withheld ? null : gateResult.body;
 
   const finalResponse = assemblePublicResponse(assessment, chosenBody, {
     disagreementResolution,
@@ -307,8 +302,8 @@ export async function buildPublicResponseForSession(
     bestDecisionPayload,
     canonicalPublicationState: canonicalState,
     truthIntegrity: {
-      postureCeiling: tiMeta.posture,
-      confidenceTier: tiMeta.confidence,
+      postureCeiling: gateResult.posture,
+      confidenceTier: gateResult.confidence,
       metadata: tiMeta,
     },
   });

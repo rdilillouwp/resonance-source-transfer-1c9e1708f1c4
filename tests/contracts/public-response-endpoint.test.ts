@@ -271,15 +271,11 @@ function expectedPublicResponse(
     },
   });
   const tiMeta = gateResult.metadata;
-  const gateWentWithhold =
-    tiMeta.dominant_source === "none" || tiMeta.posture === "not_enough_signal";
-  const chosenBody = gateWentWithhold
-    ? null
-    : (gateResult.legacySource.source === "none" ? null : gateResult.body);
+  const chosenBody = tiMeta.withheld ? null : gateResult.body;
   return assemblePublicResponseUnflagged(assessment, chosenBody, {
     truthIntegrity: {
-      postureCeiling: tiMeta.posture,
-      confidenceTier: tiMeta.confidence,
+      postureCeiling: gateResult.posture,
+      confidenceTier: gateResult.confidence,
       metadata: tiMeta,
     },
   });
