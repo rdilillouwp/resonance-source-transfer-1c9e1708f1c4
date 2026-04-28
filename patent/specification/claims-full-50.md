@@ -2175,11 +2175,95 @@ SECTION 9: ATTORNEY CHECKLIST AND FILING NOTES
   provide a stronger written description basis.
 
 
+─────────────────────────────────────────────────────────────────────────────
+TRUTH INTEGRITY ARBITRATION LAYER — DEPENDENT-CLAIM CLUSTER (Claims 51–56,
+all dependent on CLAIM 13)
+─────────────────────────────────────────────────────────────────────────────
+
+CLAIM 51. The system of claim 13, wherein the non-bypassable output enforcement
+layer is composed in series with a truth integrity arbitration layer interposed
+between source selection and final serialization of the externally observable
+response, the truth integrity arbitration layer being configured to collect
+every viable candidate output body produced by an upstream synthesis source,
+an upstream baseline source, and an upstream advisory-recovery source, to
+extract from each candidate output body a structured set of normalized factual
+claims by way of a deterministic tokenization, stopword filter, and
+core-conclusion offset comparison, and to pair candidates by core conclusion
+using a token-set Jaccard similarity threshold combined with a subject-plus-
+verb fallback predicate that is polarity-guarded against negation tokens, said
+cross-source arbitration being performed without invocation of any large
+language model.
+
+CLAIM 52. The system of claim 51, wherein the truth integrity arbitration
+layer is further configured to compute a consensus score equal to a size of
+a largest agreeing claim cluster divided by a count of viable candidates and
+to assign an agreement type from a fixed enumerated set comprising at least a
+strong agreement type, a partial agreement type, and a none agreement type,
+the strong agreement type being assigned only when the consensus score equals
+or exceeds a first locked threshold and the partial agreement type being
+assigned only when the consensus score equals or exceeds a second locked
+threshold less than the first locked threshold, and to detect cross-candidate
+contradictions by identifying matched-subject claim pairs whose verb polarity
+is opposed by addition or removal of a negation token from a fixed set of
+negation tokens, each detected contradiction being counted in a contradiction
+tally that is exposed in the layer's emitted metadata record.
+
+CLAIM 53. The system of claim 51, wherein the truth integrity arbitration
+layer is further configured to bind an externally observable confidence
+assignment to the presence of corroborating evidence across viable candidate
+output bodies such that a high confidence assignment is permitted only when
+the agreement type is the strong agreement type or the partial agreement type
+and the count of viable candidates is at least two, and wherein when only a
+single viable candidate exists the layer is configured to cap the externally
+observable posture at a useful-but-conditional posture and to force the
+externally observable confidence to a low confidence value, the binding being
+enforced as a non-bypassable rule of the layer such that the source-priority
+ladder alone cannot raise the confidence assignment.
+
+CLAIM 54. The system of claim 51, wherein the truth integrity arbitration
+layer is further configured to perform a per-candidate repair-integrity check
+that compares a pre-repair body of the candidate to a post-repair body of the
+candidate using the same deterministic claim-overlap engine and to declare
+repair drift when a Jaccard overlap of normalized core-conclusion tokens
+between the pre-repair body and the post-repair body falls below a locked
+drift threshold or when a contradiction is introduced between the pre-repair
+body and the post-repair body by addition or removal of a negation token,
+and wherein when repair drift is declared on a selected candidate the layer
+is configured to fall through to a next candidate in a locked fallback order
+comprising the synthesis source followed by the baseline source followed by
+the advisory-recovery source, each candidate being evaluated at most once.
+
+CLAIM 55. The system of claim 51, wherein the truth integrity arbitration
+layer is further configured to emit, when no viable candidate output body
+survives the cross-source arbitration, the consensus scoring, the evidence-
+to-confidence binding, or the repair-integrity check, a withhold response
+artifact whose body is the canonical no-usable-answer envelope text exported
+by a shared source-precedence module of the system and whose externally
+observable posture is fixed to a not-enough-signal posture and whose
+externally observable confidence is fixed to a none confidence value, the
+withhold response artifact being treated by the system as a deliverable
+artifact such that the system never emits a fabricated body in place of an
+unsupported claim.
+
+CLAIM 56. The system of claim 51, wherein the truth integrity arbitration
+layer is invoked from exactly one call site in the public response builder,
+the call site being on a single execution path that every public response of
+the system must traverse before serialization, the layer being configured
+such that no environment flag, no per-session override, and no alternate
+code path may skip the layer, and the layer further being configured to emit
+a locked metadata record naming the surviving claim cluster, the chosen
+source, the agreement type, the consensus score, the coherence score, the
+contradiction count, a confidence-adjusted flag, a fallback-used flag, a
+withheld flag, and a repair-drift-rejected flag, the externally observable
+posture and confidence of every public response being derived from the
+surviving claim cluster and never from the source-priority ladder alone.
+
+
 ================================================================================
 END OF SPECIFICATION
 ================================================================================
 Total Sections: 9
-Total Claims Drafted: 50
+Total Claims Drafted: 56
 Strong-Tier Inventions Covered: 9 (Execution Governor, IDM Gate, ADES
   Containment, Hash-Chain Integrity, Deterministic Cognition Pipeline, Decision
   Certificate Generation, Route Family Registry, Behavioral Resonance Tracking,
