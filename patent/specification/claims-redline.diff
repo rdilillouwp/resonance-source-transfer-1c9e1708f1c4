@@ -1,0 +1,333 @@
+================================================================================
+PATENT CLAIMS REDLINE — Output-control element vocabulary alignment
+================================================================================
+
+Date generated: 2026-04-28
+Scope: Independent claims (and dependent claims that reference the output-
+control element) updated to use the canonical 'non-bypassable output
+enforcement layer' vocabulary, with explicit fixed-precedence language
+(categorical artifact-class block first, diagnostic pattern scan second).
+
+Affected claims:
+  - patent/specification/specification.md  CLAIMS section: Claim 8 (method),
+    Claim 9 element (d) (system), Claim 10 (CRM), Claim 17, Claim 18
+  - patent/specification/claims-trimmed.md mirror of the above + the
+    Priority Date Mapping table label
+  - patent/specification/claims-full-50.md Claim 13 (system), Claim 14,
+    Claim 15, Claim 16 (method), combined Claims 48 / 49 / 50, the Section 7
+    Abstract paragraph, the Section 8 'ADES Containment' header label, and
+    one prose reference in Section 1 Field of the Invention (for consistency)
+
+Unchanged: Category A claims (1-7), Category B dependent claims that do not
+reference the output-control element (11, 12, 13, 14, 15, 16, 19, 20, 21,
+22, 23 in trimmed/spec; equivalents in full-50).
+
+================================================================================
+DIFF — patent/specification/specification.md
+================================================================================
+--- .local/redline/specification.before.md	2026-04-28 01:49:19.513724957 +0000
++++ patent/specification/specification.md	2026-04-28 01:50:00.113693607 +0000
+@@ -167,7 +167,7 @@
+ 
+ for each processing phase in an ordered sequence executed in the session, extending a cryptographic proof chain by computing a phase hash by applying a cryptographic hash function to a combination comprising at least a previous phase hash, a phase identifier, a hash of the phase's structured input data, a hash of the phase's structured output data, a protocol version identifier, and a timestamp;
+ 
+-assigning each candidate output artifact produced by the session to one of a plurality of artifact classes designated as either deliverable or non-deliverable, rejecting any candidate output artifact whose artifact class is designated non-deliverable without analyzing the text content of the rejected artifact, and for each candidate output artifact whose artifact class is designated deliverable, matching the text content against a plurality of diagnostic text patterns and rejecting any candidate output artifact whose text content matches any of the diagnostic text patterns; and
++applying a non-bypassable output enforcement layer to every candidate output artifact produced by the session before the candidate output artifact becomes externally observable, the non-bypassable output enforcement layer being non-bypassable by any execution path of the session and applying a fixed precedence comprising, as a first stage, a categorical artifact-class block that assigns each candidate output artifact to one of a plurality of artifact classes designated as either deliverable or non-deliverable and rejects any candidate output artifact whose artifact class is designated non-deliverable without analyzing the text content of the rejected artifact, and, as a second stage reached only after the candidate output artifact has been approved by the categorical artifact-class block, a diagnostic pattern scan that matches the text content of the candidate output artifact against a plurality of diagnostic text patterns and rejects any candidate output artifact whose text content matches any of the diagnostic text patterns; and
+ 
+ generating a tamper-evident decision certificate for the session by, after verifying that the session's terminal state equals a valid decision state and that each validator in a set of blocking validators has produced a passing result, computing a final certificate hash through a sequence of cryptographic hash function applications binding session identity, a hash of the user input text, constraint selection tournament data, validated decision output fields, synthesis output, per-validator results, and a timestamp chain.
+ 
+@@ -185,7 +185,7 @@
+ 
+ (c) **a hash chain module** configured to generate a genesis hash by applying a cryptographic hash function to a value derived from a session identifier, and for each processing phase in an ordered sequence of processing phases executed in the session, to compute a phase hash by applying the cryptographic hash function to a combination comprising at least a previous phase hash, a phase identifier, a hash of structured phase input data, a hash of structured phase output data, a protocol version identifier, an execution version identifier, and a timestamp, using the genesis hash as the previous phase hash for the first processing phase, and to store the ordered sequence of phase hashes as a verifiable proof chain for the session;
+ 
+-(d) **an output containment system** configured to maintain a plurality of artifact class designations comprising at least one deliverable class designation and at least one non-deliverable class designation, and for each candidate output artifact produced by the processing pipeline to determine whether the candidate output artifact carries a deliverable class designation or a non-deliverable class designation, to categorically block delivery of any candidate output artifact carrying a non-deliverable class designation without performing text pattern analysis on the blocked artifact, and for each candidate output artifact carrying a deliverable class designation to scan the text content of the candidate output artifact against a set of internal diagnostic patterns and to block delivery of any candidate output artifact whose text content matches any pattern in the set of internal diagnostic patterns; and
++(d) **a non-bypassable output enforcement layer** configured as a deterministic control gate through which every candidate output artifact produced by the processing pipeline must pass before becoming externally observable, the non-bypassable output enforcement layer being non-bypassable by any execution path of the system and being configured to maintain a plurality of artifact class designations comprising at least one deliverable class designation and at least one non-deliverable class designation and to apply, to each said candidate output artifact, a fixed precedence comprising (i) a categorical artifact-class block that, as a first stage, blocks delivery of any candidate output artifact carrying a non-deliverable class designation without performing text pattern analysis on the blocked artifact, and (ii) a diagnostic pattern scan that, as a second stage reached only after the candidate output artifact has been approved by the categorical artifact-class block, scans the text content of the candidate output artifact against a set of internal diagnostic patterns and blocks delivery of any candidate output artifact whose text content matches any pattern in the set of internal diagnostic patterns; and
+ 
+ (e) **a decision certificate generator** configured to verify that the session's terminal state equals a predetermined valid decision state and that all validators in a set of blocking validators have produced passing results for the session, and to compute a certificate hash through a plurality of sequential cryptographic hash function applications, each application incorporating at least the output of the prior application and additional session data comprising session identity, user input hash, constraint selection tournament data, validated decision output fields, synthesis output, per-validator results, and a timestamp chain, and to store the certificate hash with a certificate record associated with the session.
+ 
+@@ -201,7 +201,7 @@
+ 
+ for each processing phase in an ordered sequence executed in the session, computing a phase hash by applying a cryptographic hash function to a combination comprising at least a previous phase hash, a phase identifier, a hash of structured phase input data, a hash of structured phase output data, a protocol version identifier, an execution version identifier, a provider identifier identifying a large language model provider that processed the phase, and a timestamp, and storing the resulting ordered phase hashes as a verifiable proof chain;
+ 
+-assigning each candidate output artifact produced in the session to one of a plurality of artifact classes designated as either deliverable or non-deliverable, categorically blocking delivery of any candidate output artifact whose artifact class is non-deliverable without analyzing its text content, and for each candidate output artifact whose artifact class is deliverable, scanning its text content against a set of internal diagnostic patterns and blocking delivery of any candidate output artifact whose text content matches any of the diagnostic patterns; and
++applying a non-bypassable output enforcement layer to every candidate output artifact produced in the session before the candidate output artifact becomes externally observable, the non-bypassable output enforcement layer being non-bypassable by any execution path of the computing system and applying a fixed precedence comprising, as a first stage, a categorical artifact-class block that assigns each candidate output artifact to one of a plurality of artifact classes designated as either deliverable or non-deliverable and categorically blocks delivery of any candidate output artifact whose artifact class is non-deliverable without analyzing its text content, and, as a second stage reached only after the candidate output artifact has been approved by the categorical artifact-class block, a diagnostic pattern scan that scans the text content of the candidate output artifact against a set of internal diagnostic patterns and blocks delivery of any candidate output artifact whose text content matches any of the diagnostic patterns; and
+ 
+ after verifying that the session's terminal state equals a predetermined valid decision state and that each validator in a set of blocking validators has produced a passing result, computing a certificate hash through a plurality of sequential cryptographic hash function applications, each application incorporating at least the output of the prior application together with additional session data comprising session identity, a hash of the user input text, constraint selection tournament data, validated decision output fields, synthesis output, per-validator results, and a timestamp chain, and storing the certificate hash with a certificate record associated with the session.
+ 
+@@ -231,11 +231,11 @@
+ 
+ ### Claim 17 (dependent on Claim 9)
+ 
+-The system of Claim 9, wherein the output containment system is further configured to evaluate a decision space data structure for structural contradictions including at least an overlap between an available actions set and a prohibited actions set, and a closed forced-choice condition in which all available actions are also prohibited, and when a repairable contradiction is detected, to generate a repaired decision space data structure by removing from the available actions set each action that also appears in the prohibited actions set.
++The system of Claim 9, wherein the non-bypassable output enforcement layer is further configured to evaluate a decision space data structure for structural contradictions including at least an overlap between an available actions set and a prohibited actions set, and a closed forced-choice condition in which all available actions are also prohibited, and when a repairable contradiction is detected, to generate a repaired decision space data structure by removing from the available actions set each action that also appears in the prohibited actions set.
+ 
+ ### Claim 18 (dependent on Claim 9)
+ 
+-The system of Claim 9, wherein the output containment system is further configured, when no candidate output artifact can be approved for delivery, to generate a withhold artifact carrying a deliverable class designation and containing a fixed plain-language statement, and to constrain an internal reason for generating the withhold artifact to values from a predefined enumerated set, preventing user-supplied data from appearing in the internal reason field.
++The system of Claim 9, wherein the non-bypassable output enforcement layer is further configured, when no candidate output artifact can be approved for delivery, to generate a withhold artifact carrying a deliverable class designation and containing a fixed plain-language statement, and to constrain an internal reason for generating the withhold artifact to values from a predefined enumerated set, preventing user-supplied data from appearing in the internal reason field.
+ 
+ ### Claim 19 (dependent on Claim 9)
+ 
+
+================================================================================
+DIFF — patent/specification/claims-trimmed.md
+================================================================================
+--- .local/redline/claims-trimmed.before.md	2026-04-28 01:49:19.529724945 +0000
++++ patent/specification/claims-trimmed.md	2026-04-28 01:50:35.784666034 +0000
+@@ -104,7 +104,7 @@
+ 
+ for each processing phase in an ordered sequence executed in the session, extending a cryptographic proof chain by computing a phase hash by applying a cryptographic hash function to a combination comprising at least a previous phase hash, a phase identifier, a hash of the phase's structured input data, a hash of the phase's structured output data, a protocol version identifier, and a timestamp;
+ 
+-assigning each candidate output artifact produced by the session to one of a plurality of artifact classes designated as either deliverable or non-deliverable, rejecting any candidate output artifact whose artifact class is designated non-deliverable without analyzing the text content of the rejected artifact, and for each candidate output artifact whose artifact class is designated deliverable, matching the text content against a plurality of diagnostic text patterns and rejecting any candidate output artifact whose text content matches any of the diagnostic text patterns; and
++applying a non-bypassable output enforcement layer to every candidate output artifact produced by the session before the candidate output artifact becomes externally observable, the non-bypassable output enforcement layer being non-bypassable by any execution path of the session and applying a fixed precedence comprising, as a first stage, a categorical artifact-class block that assigns each candidate output artifact to one of a plurality of artifact classes designated as either deliverable or non-deliverable and rejects any candidate output artifact whose artifact class is designated non-deliverable without analyzing the text content of the rejected artifact, and, as a second stage reached only after the candidate output artifact has been approved by the categorical artifact-class block, a diagnostic pattern scan that matches the text content of the candidate output artifact against a plurality of diagnostic text patterns and rejects any candidate output artifact whose text content matches any of the diagnostic text patterns; and
+ 
+ generating a tamper-evident decision certificate for the session by, after verifying that the session's terminal state equals a valid decision state and that each validator in a set of blocking validators has produced a passing result, computing a final certificate hash through a sequence of cryptographic hash function applications binding session identity, a hash of the user input text, constraint selection tournament data, validated decision output fields, synthesis output, per-validator results, and a timestamp chain.
+ 
+@@ -122,7 +122,7 @@
+ 
+ (c) **a hash chain module** configured to generate a genesis hash by applying a cryptographic hash function to a value derived from a session identifier, and for each processing phase in an ordered sequence of processing phases executed in the session, to compute a phase hash by applying the cryptographic hash function to a combination comprising at least a previous phase hash, a phase identifier, a hash of structured phase input data, a hash of structured phase output data, a protocol version identifier, an execution version identifier, and a timestamp, using the genesis hash as the previous phase hash for the first processing phase, and to store the ordered sequence of phase hashes as a verifiable proof chain for the session;
+ 
+-(d) **an output containment system** configured to maintain a plurality of artifact class designations comprising at least one deliverable class designation and at least one non-deliverable class designation, and for each candidate output artifact produced by the processing pipeline to determine whether the candidate output artifact carries a deliverable class designation or a non-deliverable class designation, to categorically block delivery of any candidate output artifact carrying a non-deliverable class designation without performing text pattern analysis on the blocked artifact, and for each candidate output artifact carrying a deliverable class designation to scan the text content of the candidate output artifact against a set of internal diagnostic patterns and to block delivery of any candidate output artifact whose text content matches any pattern in the set of internal diagnostic patterns; and
++(d) **a non-bypassable output enforcement layer** configured as a deterministic control gate through which every candidate output artifact produced by the processing pipeline must pass before becoming externally observable, the non-bypassable output enforcement layer being non-bypassable by any execution path of the system and being configured to maintain a plurality of artifact class designations comprising at least one deliverable class designation and at least one non-deliverable class designation and to apply, to each said candidate output artifact, a fixed precedence comprising (i) a categorical artifact-class block that, as a first stage, blocks delivery of any candidate output artifact carrying a non-deliverable class designation without performing text pattern analysis on the blocked artifact, and (ii) a diagnostic pattern scan that, as a second stage reached only after the candidate output artifact has been approved by the categorical artifact-class block, scans the text content of the candidate output artifact against a set of internal diagnostic patterns and blocks delivery of any candidate output artifact whose text content matches any pattern in the set of internal diagnostic patterns; and
+ 
+ (e) **a decision certificate generator** configured to verify that the session's terminal state equals a predetermined valid decision state and that all validators in a set of blocking validators have produced passing results for the session, and to compute a certificate hash through a plurality of sequential cryptographic hash function applications, each application incorporating at least the output of the prior application and additional session data comprising session identity, user input hash, constraint selection tournament data, validated decision output fields, synthesis output, per-validator results, and a timestamp chain, and to store the certificate hash with a certificate record associated with the session.
+ 
+@@ -138,7 +138,7 @@
+ 
+ for each processing phase in an ordered sequence executed in the session, computing a phase hash by applying a cryptographic hash function to a combination comprising at least a previous phase hash, a phase identifier, a hash of structured phase input data, a hash of structured phase output data, a protocol version identifier, an execution version identifier, a provider identifier identifying a large language model provider that processed the phase, and a timestamp, and storing the resulting ordered phase hashes as a verifiable proof chain;
+ 
+-assigning each candidate output artifact produced in the session to one of a plurality of artifact classes designated as either deliverable or non-deliverable, categorically blocking delivery of any candidate output artifact whose artifact class is non-deliverable without analyzing its text content, and for each candidate output artifact whose artifact class is deliverable, scanning its text content against a set of internal diagnostic patterns and blocking delivery of any candidate output artifact whose text content matches any of the diagnostic patterns; and
++applying a non-bypassable output enforcement layer to every candidate output artifact produced in the session before the candidate output artifact becomes externally observable, the non-bypassable output enforcement layer being non-bypassable by any execution path of the computing system and applying a fixed precedence comprising, as a first stage, a categorical artifact-class block that assigns each candidate output artifact to one of a plurality of artifact classes designated as either deliverable or non-deliverable and categorically blocks delivery of any candidate output artifact whose artifact class is non-deliverable without analyzing its text content, and, as a second stage reached only after the candidate output artifact has been approved by the categorical artifact-class block, a diagnostic pattern scan that scans the text content of the candidate output artifact against a set of internal diagnostic patterns and blocks delivery of any candidate output artifact whose text content matches any of the diagnostic patterns; and
+ 
+ after verifying that the session's terminal state equals a predetermined valid decision state and that each validator in a set of blocking validators has produced a passing result, computing a certificate hash through a plurality of sequential cryptographic hash function applications, each application incorporating at least the output of the prior application together with additional session data comprising session identity, a hash of the user input text, constraint selection tournament data, validated decision output fields, synthesis output, per-validator results, and a timestamp chain, and storing the certificate hash with a certificate record associated with the session.
+ 
+@@ -168,11 +168,11 @@
+ 
+ ### Claim 17 (dependent on Claim 9)
+ 
+-The system of Claim 9, wherein the output containment system is further configured to evaluate a decision space data structure for structural contradictions including at least an overlap between an available actions set and a prohibited actions set, and a closed forced-choice condition in which all available actions are also prohibited, and when a repairable contradiction is detected, to generate a repaired decision space data structure by removing from the available actions set each action that also appears in the prohibited actions set.
++The system of Claim 9, wherein the non-bypassable output enforcement layer is further configured to evaluate a decision space data structure for structural contradictions including at least an overlap between an available actions set and a prohibited actions set, and a closed forced-choice condition in which all available actions are also prohibited, and when a repairable contradiction is detected, to generate a repaired decision space data structure by removing from the available actions set each action that also appears in the prohibited actions set.
+ 
+ ### Claim 18 (dependent on Claim 9)
+ 
+-The system of Claim 9, wherein the output containment system is further configured, when no candidate output artifact can be approved for delivery, to generate a withhold artifact carrying a deliverable class designation and containing a fixed plain-language statement, and to constrain an internal reason for generating the withhold artifact to values from a predefined enumerated set, preventing user-supplied data from appearing in the internal reason field.
++The system of Claim 9, wherein the non-bypassable output enforcement layer is further configured, when no candidate output artifact can be approved for delivery, to generate a withhold artifact carrying a deliverable class designation and containing a fixed plain-language statement, and to constrain an internal reason for generating the withhold artifact to values from a predefined enumerated set, preventing user-supplied data from appearing in the internal reason field.
+ 
+ ### Claim 19 (dependent on Claim 9)
+ 
+@@ -213,4 +213,4 @@
+ | Claims | Priority date | Subject matter |
+ |---|---|---|
+ | 1–7 | May 12, 2025 (Category A — provisional 63/804,085 under 35 USC 119(e)) | Multi-phase recursive engine, locked phase chain, phase-family taxonomy, Section 0 / structural-deviation enforcement, validator-hardlock-retry-audit pattern, identity tier classification, legal risk tier classification, dominant-constraint output selection, resonance convergence, symbolic-tonal context propagation — covered in method (1), system (2), CRM (3) statutory classes |
+-| 8–23 | Utility filing date (Category B) | Execution Governor, IDM Gate, Hash-Chain Step Integrity, Output Containment / ADES, Decision Certificate Generation, Route Family Registry, Deterministic Cognition Pipeline — covered in method (8), system (9), CRM (10) statutory classes |
++| 8–23 | Utility filing date (Category B) | Execution Governor, IDM Gate, Hash-Chain Step Integrity, ADES Non-Bypassable Output Enforcement Layer (fixed precedence: categorical class block first, pattern scan second), Decision Certificate Generation, Route Family Registry, Deterministic Cognition Pipeline — covered in method (8), system (9), CRM (10) statutory classes |
+
+================================================================================
+DIFF — patent/specification/claims-full-50.md
+================================================================================
+--- .local/redline/claims-full-50.before.md	2026-04-28 01:49:19.550724929 +0000
++++ patent/specification/claims-full-50.md	2026-04-28 01:51:53.479605871 +0000
+@@ -59,7 +59,7 @@
+ more particularly, to a multi-layered protocol for governing, auditing, and
+ certifying AI-generated analytical outputs across configurable execution tiers,
+ with specific application to structured decision analysis, deterministic
+-hypothesis evaluation, output containment, and cryptographic proof-of-process
++hypothesis evaluation, non-bypassable output enforcement, and cryptographic proof-of-process
+ for AI reasoning pipelines.
+ 
+ The invention additionally encompasses methods and systems for classifying
+@@ -1566,55 +1566,70 @@
+ count.
+ 
+ ─────────────────────────────────────────────────────────────────────────────
+-ADES CONTAINMENT — SYSTEM CLAIM (Claim 13) + METHOD CLAIM (Claim 16)
++ADES NON-BYPASSABLE OUTPUT ENFORCEMENT LAYER — SYSTEM CLAIM (Claim 13) +
++METHOD CLAIM (Claim 16)
+ ─────────────────────────────────────────────────────────────────────────────
+ 
+ CLAIM 13. [SYSTEM] A computer-implemented system for enforcing output integrity
+ in an artificial intelligence processing pipeline, the system comprising: a
+ processor; and a non-transitory computer-readable medium storing instructions
+-that when executed by the processor implement an output containment system
++that when executed by the processor implement a non-bypassable output
++enforcement layer configured as a deterministic control gate through which
++every candidate output artifact produced by the processing pipeline must pass
++before becoming externally observable, the non-bypassable output enforcement
++layer being non-bypassable by any execution path of the system and being
+ configured to: maintain a plurality of artifact class designations comprising
+ at least one deliverable class designation and at least one non-deliverable
+-class designation; for each candidate output artifact produced by the processing
+-pipeline, determine whether the candidate output artifact carries a deliverable
+-class designation or a non-deliverable class designation; categorically block
+-delivery of any candidate output artifact carrying a non-deliverable class
+-designation without performing text pattern analysis on the blocked artifact;
+-for each candidate output artifact carrying a deliverable class designation,
+-scan the text content of the candidate output artifact against a set of internal
+-diagnostic patterns; and block delivery of any candidate output artifact whose
+-text content matches any pattern in the set of internal diagnostic patterns.
+-
+-CLAIM 14. The system of claim 13, wherein the output containment system is
+-further configured to: evaluate a decision space data structure for structural
+-contradictions including at least an overlap between an available actions set
+-and a prohibited actions set, and a closed forced-choice condition in which all
+-available actions are also prohibited; and when a repairable contradiction is
+-detected, generate a repaired decision space data structure by removing from
+-the available actions set each action that also appears in the prohibited actions
+-set.
+-
+-CLAIM 15. The system of claim 13, wherein the output containment system is
+-further configured to: when no candidate output artifact can be approved for
+-delivery, generate a withhold artifact carrying a deliverable class designation,
+-the withhold artifact containing a fixed plain-language statement; and constrain
+-an internal reason for generating the withhold artifact to values from a
+-predefined enumerated set, preventing user-supplied data from appearing in the
+-internal reason field.
++class designation; and apply, to each said candidate output artifact, a fixed
++precedence comprising (i) a categorical artifact-class block that, as a first
++stage, determines whether the candidate output artifact carries a deliverable
++class designation or a non-deliverable class designation and categorically
++blocks delivery of any candidate output artifact carrying a non-deliverable
++class designation without performing text pattern analysis on the blocked
++artifact, and (ii) a diagnostic pattern scan that, as a second stage reached
++only after the candidate output artifact has been approved by the categorical
++artifact-class block, scans the text content of the candidate output artifact
++against a set of internal diagnostic patterns and blocks delivery of any
++candidate output artifact whose text content matches any pattern in the set of
++internal diagnostic patterns.
++
++CLAIM 14. The system of claim 13, wherein the non-bypassable output enforcement
++layer is further configured to: evaluate a decision space data structure for
++structural contradictions including at least an overlap between an available
++actions set and a prohibited actions set, and a closed forced-choice condition
++in which all available actions are also prohibited; and when a repairable
++contradiction is detected, generate a repaired decision space data structure
++by removing from the available actions set each action that also appears in
++the prohibited actions set.
++
++CLAIM 15. The system of claim 13, wherein the non-bypassable output enforcement
++layer is further configured to: when no candidate output artifact can be
++approved for delivery, generate a withhold artifact carrying a deliverable
++class designation, the withhold artifact containing a fixed plain-language
++statement; and constrain an internal reason for generating the withhold
++artifact to values from a predefined enumerated set, preventing user-supplied
++data from appearing in the internal reason field.
+ 
+ CLAIM 16. [METHOD] A computer-implemented method for enforcing output integrity
+ in an artificial intelligence processing pipeline, the method comprising:
+-assigning each candidate output artifact produced by the processing pipeline
+-to one of a plurality of artifact classes, each artifact class designated as
+-either deliverable or non-deliverable; rejecting any candidate output artifact
+-whose artifact class is designated non-deliverable without analyzing the text
+-content of the rejected artifact; for each candidate output artifact whose
+-artifact class is designated deliverable, matching the text content of the
+-candidate output artifact against a plurality of diagnostic text patterns
+-representing internal processing state strings; rejecting any candidate output
+-artifact whose text content matches any of the diagnostic text patterns; and
+-selecting as the session output a first candidate output artifact that is not
+-rejected by artifact class and is not rejected by diagnostic pattern matching.
++applying a non-bypassable output enforcement layer to every candidate output
++artifact produced by the processing pipeline before the candidate output
++artifact becomes externally observable, the non-bypassable output enforcement
++layer being non-bypassable by any execution path of the processing pipeline
++and applying a fixed precedence comprising, as a first stage, a categorical
++artifact-class block that assigns each candidate output artifact produced by
++the processing pipeline to one of a plurality of artifact classes, each
++artifact class designated as either deliverable or non-deliverable, and rejects
++any candidate output artifact whose artifact class is designated non-deliverable
++without analyzing the text content of the rejected artifact, and, as a second
++stage reached only after the candidate output artifact has been approved by
++the categorical artifact-class block, a diagnostic pattern scan that matches
++the text content of the candidate output artifact against a plurality of
++diagnostic text patterns representing internal processing state strings and
++rejects any candidate output artifact whose text content matches any of the
++diagnostic text patterns; and selecting as the session output a first candidate
++output artifact that is not rejected by the categorical artifact-class block
++and is not rejected by the diagnostic pattern scan.
+ 
+ CLAIM 17. The method of claim 16, further comprising: maintaining a plurality
+ of internal containment states representing the health of a decision space data
+@@ -1954,9 +1969,14 @@
+ execution route with a compressed route and activate behavioral exemptions; a
+ hash chain module configured to compute a chained cryptographic phase hash for
+ each processing phase linking the phase's inputs and outputs to all prior phase
+-outputs; an output containment system configured to categorically block non-
+-deliverable artifact classes and detect diagnostic text pattern leaks in
+-deliverable artifacts; and a decision certificate generator configured to produce
++outputs; a non-bypassable output enforcement layer configured as a deterministic
++control gate non-bypassable by any execution path of the system and applying a
++fixed precedence comprising, as a first stage, a categorical artifact-class
++block of non-deliverable artifact classes performed without text pattern
++analysis on blocked artifacts, followed, as a second stage reached only after
++approval by the categorical artifact-class block, by a diagnostic text pattern
++scan that detects diagnostic text pattern leaks in deliverable artifacts; and
++a decision certificate generator configured to produce
+ a tamper-evident certificate hash through sequential cryptographic applications
+ over session identity, input hash, constraint tournament data, validated output
+ fields, synthesis output, validation results, and timestamp chain.
+@@ -1969,8 +1989,13 @@
+ language model calls based on the assigned tier; for each processing phase in
+ an ordered sequence: extending a cryptographic proof chain by computing a phase
+ hash from a previous phase hash, the phase identifier, hashes of structured
+-phase inputs and outputs, and a protocol version; evaluating all output artifacts
+-by artifact class and diagnostic text pattern before permitting user delivery;
++phase inputs and outputs, and a protocol version; subjecting all output artifacts
++to a non-bypassable output enforcement layer before permitting user delivery,
++the non-bypassable output enforcement layer being non-bypassable by any
++execution path and applying a fixed precedence in which a categorical
++artifact-class block is applied first and a diagnostic text pattern scan is
++applied second, the diagnostic text pattern scan being reached only after the
++categorical artifact-class block has approved the candidate output artifact;
+ and generating a tamper-evident decision certificate when the session completes
+ with a valid terminal state and all blocking validators pass.
+ 
+@@ -1983,8 +2008,12 @@
+ four structural criteria and, when all are satisfied, injecting a compressed
+ phase route and behavioral exemptions; executing an ordered phase sequence within
+ an assigned execution budget while extending a versioned cryptographic hash chain
+-at each phase; enforcing output delivery through an artifact class taxonomy and
+-diagnostic pattern scanning; running a deterministic cognition pipeline comprising
++at each phase; enforcing output delivery through a non-bypassable output
++enforcement layer that is non-bypassable by any execution path and that applies
++a fixed precedence in which a categorical artifact-class block is applied first
++and a diagnostic pattern scan is applied second, the diagnostic pattern scan
++being reached only after the categorical artifact-class block has approved the
++candidate output artifact; running a deterministic cognition pipeline comprising
+ hypothesis generation, multi-dimensional scoring, adversarial testing, and score-
+ gap-enforced selection; and generating a tamper-evident certificate hash binding
+ session identity, input hash, constraint selection data, validated outputs, and
+@@ -1999,9 +2028,13 @@
+ into tiers by length, constraint density, entity count, ambiguity signals, and
+ domain risk with per-tier phase budgets and synthesis policies; a pre-execution
+ inevitability gate that injects compressed execution routes and activates behavioral
+-exemptions when four structural criteria are satisfied; an output containment system
+-enforcing a seven-class artifact taxonomy with diagnostic pattern scanning before
+-delivery; a versioned cryptographic hash chain linking each phase's structured inputs
++exemptions when four structural criteria are satisfied; a non-bypassable output
++enforcement layer, non-bypassable by any execution path, that enforces a
++seven-class artifact taxonomy under a fixed precedence in which a categorical
++artifact-class block is applied first and a diagnostic pattern scan is applied
++second, the diagnostic pattern scan being reached only after the categorical
++artifact-class block has approved the candidate output artifact; a versioned
++cryptographic hash chain linking each phase's structured inputs
+ and outputs to all prior phase hashes for retrospective integrity verification; a
+ nine-step deterministic cognition pipeline generating competing hypotheses, scoring
+ on multiple dimensions, applying adversarial testing, and producing certified output;
+@@ -2028,12 +2061,14 @@
+   extraction, execution override injection, forbidden family validation,
+   seven behavioral exemptions, invalid-confidence terminal state
+ 
+-ADES CONTAINMENT:
++ADES NON-BYPASSABLE OUTPUT ENFORCEMENT LAYER:
+   Claims 13–15: System claims (Claim 13 independent; Claims 14–15 dependent)
+   Claims 16–18: Method claims (Claim 16 independent; Claims 17–18 dependent)
+-  Coverage: artifact class taxonomy, categorical delivery gate, diagnostic
+-  leak detection, withhold path with enumerated reason codes, decision space
+-  contradiction scan and repair, source hierarchy selection
++  Coverage: deterministic enforcement layer non-bypassable by any execution
++  path, applying a fixed precedence (categorical artifact-class block first,
++  diagnostic pattern scan second), artifact class taxonomy, categorical delivery
++  gate, diagnostic leak detection, withhold path with enumerated reason codes,
++  decision space contradiction scan and repair, source hierarchy selection
+ 
+ HASH-CHAIN STEP INTEGRITY:
+   Claims 19–21: System claims (Claim 19 independent; Claims 20–21 dependent)
