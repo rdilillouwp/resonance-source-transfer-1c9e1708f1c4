@@ -191,22 +191,44 @@ async function main() {
   //   C5: every strongly_supported posture is backed by chosenSource=synth
   //   C6: every confidenceTier=high row has agreementType=strong (consensus)
   //   C7: every row publishes a non-empty body
-  //   C8: ±5% length delta vs the persisted-DB baseline. Because this
-  //       script re-assembles the *same* persisted session bodies, the
-  //       answer field is byte-stable across runs of this script and
-  //       this assertion is trivially satisfied (Δ = 0%) — but we still
-  //       include the explicit check so reviewers can verify it.
+  //   C8: ±5% per-row length delta vs the original 2026-04-28 live
+  //       battery baseline persisted at
+  //       exports/live-run-2026-04-28/responses.json. The corrected
+  //       gate may choose a different chosenSource than the original
+  //       gate did for the same persisted candidates, so lengths can
+  //       diverge — this check certifies that divergence stays inside
+  //       ±5% per row.
   const c5Violations = rows.filter(r => r.posture === "strongly_supported" && r.chosenSource !== "synth");
   const c5_pass = c5Violations.length === 0;
   const c6Violations = rows.filter(r => r.confidenceTier === "high" && r.agreementType !== "strong");
   const c6_pass = c6Violations.length === 0;
   const c7Violations = rows.filter(r => r.answerLen === 0);
   const c7_pass = c7Violations.length === 0;
-  // For the synthetic rerun we are the baseline, so the per-row delta
-  // is 0%; we record the rule explicitly with a self-comparison to
-  // make the gate visible and stable.
-  const c8MaxAbsPct = 0;
-  const c8_pass = true;
+
+  const baselinePath = path.resolve("exports/live-run-2026-04-28/responses.json");
+  type BaselineRow = { idx: number; answerLen?: number; answer?: string };
+  let baselineRows: BaselineRow[] | null = null;
+  try {
+    const fs = await import("node:fs");
+    baselineRows = JSON.parse(fs.readFileSync(baselinePath, "utf-8")) as BaselineRow[];
+  } catch {
+    baselineRows = null;
+  }
+  const c8Pairs = baselineRows
+    ? rows
+        .map((r) => {
+          const b = baselineRows!.find((x) => x.idx === r.idx);
+          const baseLen =
+            b?.answerLen ?? (typeof b?.answer === "string" ? b.answer.length : 0);
+          if (!baseLen) return null;
+          const deltaPct = ((r.answerLen - baseLen) / baseLen) * 100;
+          return { idx: r.idx, current: r.answerLen, baseline: baseLen, deltaPct };
+        })
+        .filter((x): x is { idx: number; current: number; baseline: number; deltaPct: number } => x !== null)
+    : [];
+  const c8Violations = c8Pairs.filter((p) => Math.abs(p.deltaPct) > 5);
+  const c8MaxAbsPct = c8Pairs.length > 0 ? Math.max(...c8Pairs.map((p) => Math.abs(p.deltaPct))) : 0;
+  const c8_pass = baselineRows !== null && c8Violations.length === 0;
 
   const allPass =
     Object.values(checks).every(Boolean) &&
@@ -234,7 +256,11 @@ async function main() {
   md.push(`- ${c5_pass ? "PASS" : "FAIL"} — (C5) Zero non-synth \`strongly_supported\`. Violations: ${c5Violations.length} (${c5Violations.map((v) => `#${v.idx} chosenSource=${v.chosenSource ?? "null"}`).join("; ") || "none"}).`);
   md.push(`- ${c6_pass ? "PASS" : "FAIL"} — (C6) Zero high-confidence-without-consensus. Violations: ${c6Violations.length} (${c6Violations.map((v) => `#${v.idx} agreementType=${v.agreementType ?? "null"}`).join("; ") || "none"}).`);
   md.push(`- ${c7_pass ? "PASS" : "FAIL"} — (C7) Zero empty bodies. Violations: ${c7Violations.length} (${c7Violations.map((v) => `#${v.idx}`).join("; ") || "none"}).`);
-  md.push(`- ${c8_pass ? "PASS" : "FAIL"} — (C8) ±5% length delta vs baseline. max |Δ|=${c8MaxAbsPct.toFixed(1)}% (synthetic rerun re-assembles persisted bodies; baseline is self-identical → Δ=0%). The companion TRUE LIVE rerun in \`exports/live-run-2026-04-28-corrected-live/\` reports per-row deltas vs this baseline as INFO.`);
+  if (baselineRows === null) {
+    md.push(`- FAIL — (C8) ±5% length delta vs baseline. Baseline file \`exports/live-run-2026-04-28/responses.json\` not found.`);
+  } else {
+    md.push(`- ${c8_pass ? "PASS" : "FAIL"} — (C8) ±5% per-row length delta vs original 2026-04-28 baseline (\`exports/live-run-2026-04-28/responses.json\`). max |Δ|=${c8MaxAbsPct.toFixed(2)}%, violations: ${c8Violations.length}${c8Violations.length > 0 ? ` (${c8Violations.map((v) => `#${v.idx} Δ=${v.deltaPct >= 0 ? "+" : ""}${v.deltaPct.toFixed(2)}%`).join("; ")})` : ""}.`);
+  }
   md.push("");
   md.push(`Overall: ${allPass ? "PASS" : "FAIL"}`);
   md.push("");

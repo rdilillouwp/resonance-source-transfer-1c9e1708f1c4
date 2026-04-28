@@ -16,7 +16,7 @@ Source: 13-prompt battery from 2026-04-27 (sessions 12937–12955)
 - PASS — (C5) Zero non-synth `strongly_supported`. Violations: 0 (none).
 - PASS — (C6) Zero high-confidence-without-consensus. Violations: 0 (none).
 - PASS — (C7) Zero empty bodies. Violations: 0 (none).
-- PASS — (C8) ±5% length delta vs baseline. max |Δ|=0.0% (synthetic rerun re-assembles persisted bodies; baseline is self-identical → Δ=0%). The companion TRUE LIVE rerun in `exports/live-run-2026-04-28-corrected-live/` reports per-row deltas vs this baseline as INFO.
+- PASS — (C8) ±5% per-row length delta vs original 2026-04-28 baseline (`exports/live-run-2026-04-28/responses.json`). max |Δ|=0.00%, violations: 0.
 
 Overall: PASS
 
