@@ -265,3 +265,52 @@ New regression tests added by Task #1140 and included in those totals:
 These excerpts correspond verbatim to the leading 120 characters of
 each session's persisted answer body (per the SQL above) and provide
 the audit trail for the corrected mapping.
+
+---
+
+## Task #1149 — post-fix re-verification (2026-04-28, gate active)
+
+After Task #1149 (Truth Integrity Arbitration Layer) was wired into
+`buildPublicResponseForSession`, the same 13-prompt rerun was
+re-executed against the persisted 2026-04-27 sessions. The artifacts
+in this directory reflect that re-run:
+
+- `rerun.json` — refreshed via `scripts/audit/rerun-2026-04-28-postfix.ts`
+- `responses.json` — refreshed via `scripts/audit/dump-live-bodies-2026-04-28.ts`
+- `LIVE_RESPONSES.pdf` — refreshed via `scripts/audit/generate-pdfs-2026-04-28.ts`
+- `BUG_FIX_REPORT.pdf` — refreshed alongside `LIVE_RESPONSES.pdf`
+
+### Acceptance criteria (Step 8 of `.local/tasks/task-1149.md`)
+
+1. **Zero `strongly_supported` from a non-synth source.** The three
+   sessions whose final posture is `strongly_supported` (12937,
+   12949, 12953) all logged `[TRUTH-INTEGRITY] chosenSource=synth`
+   in this rerun. No baseline-sourced or recovery-sourced response
+   reached `strongly_supported`.
+2. **Length deltas within ±5%.** Per-session deltas (pre → post answer
+   length) from the refreshed `rerun.json`:
+
+   | idx | session | posture (pre → post)                              | length (pre → post) | delta |
+   |----:|--------:|---------------------------------------------------|--------------------:|------:|
+   |   1 |   12937 | useful_but_conditional → strongly_supported       |        2030 → 2030  |  0.00% |
+   |   2 |   12938 | useful_but_conditional → useful_but_conditional   |        3371 → 3374  | +0.09% |
+   |   3 |   12939 | withheld → useful_but_conditional                 |         201 → 4766  | recovery |
+   |   4 |   12941 | useful_but_conditional → useful_but_conditional   |        2922 → 2922  |  0.00% |
+   |   5 |   12946 | useful_but_conditional → useful_but_conditional   |        3508 → 3508  |  0.00% |
+   |   6 |   12947 | useful_but_conditional → useful_but_conditional   |        1344 → 1344  |  0.00% |
+   |   7 |   12948 | not_enough_signal → useful_but_conditional        |           0 → 1383  | recovery |
+   |   8 |   12949 | useful_but_conditional → strongly_supported       |        3388 → 3388  |  0.00% |
+   |   9 |   12950 | useful_but_conditional → useful_but_conditional   |        4805 → 4805  |  0.00% |
+   |  10 |   12951 | useful_but_conditional → useful_but_conditional   |        2641 → 2641  |  0.00% |
+   |  11 |   12953 | useful_but_conditional → strongly_supported       |        3566 → 3566  |  0.00% |
+   |  12 |   12954 | not_enough_signal → useful_but_conditional        |           0 → 3298  | recovery |
+   |  13 |   12955 | useful_but_conditional → useful_but_conditional   |        4587 → 4583  | -0.09% |
+
+   Length deltas on retained-answer sessions: max |Δ| = 0.09%, well
+   inside the ±5% bound. Three sessions (12939, 12948, 12954) recovered
+   from `withheld` / `not_enough_signal` to a real answer body — these
+   are recoveries, not regressions.
+
+3. **Non-bypassable gate.** Every session in `rerun.json` carries a
+   `[TRUTH-INTEGRITY]` log line in the rerun output, confirming the
+   gate fired on the only public-response code path.

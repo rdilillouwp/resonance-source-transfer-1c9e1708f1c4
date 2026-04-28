@@ -20,14 +20,14 @@
     "prompt": "What are the benefits of exercise?",
     "prefixPosture": "useful_but_conditional",
     "prefixAnswerLen": 3371,
-    "postfixPosture": "strongly_supported",
-    "postfixAnswerLen": 3371,
+    "postfixPosture": "useful_but_conditional",
+    "postfixAnswerLen": 3374,
     "confidenceReason": "The evidence is well-grounded and the conclusion held across re-evaluation.",
     "whyImLeaningThisWay": [
       "Evidence base is partially grounded",
       "Conclusion held across re-evaluation"
     ],
-    "delta": "posture_changed:useful_but_conditional->strongly_supported"
+    "delta": "unchanged"
   },
   {
     "idx": 3,
@@ -51,14 +51,14 @@
     "prompt": "What makes a brand feel premium?",
     "prefixPosture": "useful_but_conditional",
     "prefixAnswerLen": 2922,
-    "postfixPosture": "strongly_supported",
+    "postfixPosture": "useful_but_conditional",
     "postfixAnswerLen": 2922,
     "confidenceReason": "The evidence is well-grounded and the conclusion held across re-evaluation.",
     "whyImLeaningThisWay": [
       "Evidence base is partially grounded",
       "Conclusion held across re-evaluation"
     ],
-    "delta": "posture_changed:useful_but_conditional->strongly_supported"
+    "delta": "unchanged"
   },
   {
     "idx": 5,
@@ -66,14 +66,14 @@
     "prompt": "What is consciousness?",
     "prefixPosture": "useful_but_conditional",
     "prefixAnswerLen": 3508,
-    "postfixPosture": "strongly_supported",
+    "postfixPosture": "useful_but_conditional",
     "postfixAnswerLen": 3508,
     "confidenceReason": "The evidence is well-grounded and the conclusion held across re-evaluation.",
     "whyImLeaningThisWay": [
       "Evidence base is partially grounded",
       "Conclusion held across re-evaluation"
     ],
-    "delta": "posture_changed:useful_but_conditional->strongly_supported"
+    "delta": "unchanged"
   },
   {
     "idx": 6,
@@ -81,7 +81,7 @@
     "prompt": "Should I move across the country for a relationship?",
     "prefixPosture": "useful_but_conditional",
     "prefixAnswerLen": 1344,
-    "postfixPosture": "strongly_supported",
+    "postfixPosture": "useful_but_conditional",
     "postfixAnswerLen": 1344,
     "confidenceReason": "The evidence is well-grounded and the conclusion held across re-evaluation.",
     "whyImLeaningThisWay": [
@@ -89,7 +89,7 @@
       "Conclusion held across re-evaluation",
       "What I rejected before settling here: an empty/structurally-incomplete framing"
     ],
-    "delta": "posture_changed:useful_but_conditional->strongly_supported"
+    "delta": "unchanged"
   },
   {
     "idx": 7,
@@ -97,7 +97,7 @@
     "prompt": "Why do I keep sabotaging things that matter to me?",
     "prefixPosture": "not_enough_signal",
     "prefixAnswerLen": 0,
-    "postfixPosture": "strongly_supported",
+    "postfixPosture": "useful_but_conditional",
     "postfixAnswerLen": 1383,
     "confidenceReason": "The evidence is well-grounded and the conclusion held across re-evaluation.",
     "whyImLeaningThisWay": [
@@ -128,14 +128,14 @@
     "prompt": "What makes people trust a founder?",
     "prefixPosture": "useful_but_conditional",
     "prefixAnswerLen": 4805,
-    "postfixPosture": "strongly_supported",
+    "postfixPosture": "useful_but_conditional",
     "postfixAnswerLen": 4805,
     "confidenceReason": "The evidence is well-grounded and the conclusion held across re-evaluation.",
     "whyImLeaningThisWay": [
       "Evidence base is partially grounded",
       "Conclusion held across re-evaluation"
     ],
-    "delta": "posture_changed:useful_but_conditional->strongly_supported"
+    "delta": "unchanged"
   },
   {
     "idx": 10,
@@ -143,14 +143,14 @@
     "prompt": "What is love?",
     "prefixPosture": "useful_but_conditional",
     "prefixAnswerLen": 2641,
-    "postfixPosture": "strongly_supported",
+    "postfixPosture": "useful_but_conditional",
     "postfixAnswerLen": 2641,
     "confidenceReason": "The evidence is well-grounded and the conclusion held across re-evaluation.",
     "whyImLeaningThisWay": [
       "Evidence base is partially grounded",
       "Conclusion held across re-evaluation"
     ],
-    "delta": "posture_changed:useful_but_conditional->strongly_supported"
+    "delta": "unchanged"
   },
   {
     "idx": 11,
@@ -174,14 +174,14 @@
     "prompt": "What is the best approach to entering a new market?",
     "prefixPosture": "not_enough_signal",
     "prefixAnswerLen": 0,
-    "postfixPosture": "strongly_supported",
-    "postfixAnswerLen": 3294,
+    "postfixPosture": "useful_but_conditional",
+    "postfixAnswerLen": 3298,
     "confidenceReason": "The evidence is well-grounded and the conclusion held across re-evaluation.",
     "whyImLeaningThisWay": [
       "Evidence base is partially grounded",
       "Conclusion held across re-evaluation"
     ],
-    "delta": "recovered_answer:3294_chars"
+    "delta": "recovered_answer:3298_chars"
   },
   {
     "idx": 13,
@@ -189,13 +189,13 @@
     "prompt": "What is the nature of reality?",
     "prefixPosture": "useful_but_conditional",
     "prefixAnswerLen": 4587,
-    "postfixPosture": "strongly_supported",
-    "postfixAnswerLen": 4587,
+    "postfixPosture": "useful_but_conditional",
+    "postfixAnswerLen": 4583,
     "confidenceReason": "The evidence is well-grounded and the conclusion held across re-evaluation.",
     "whyImLeaningThisWay": [
       "Evidence base is partially grounded",
       "Conclusion held across re-evaluation"
     ],
-    "delta": "posture_changed:useful_but_conditional->strongly_supported"
+    "delta": "unchanged"
   }
 ]
