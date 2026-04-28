@@ -1224,3 +1224,9 @@ id = "UlhcByxGs9z4PCjfen_wH"
 uri = "file://exports/live-run-2026-04-28/COMBINED_REPORT.pdf"
 type = "pdf"
 title = "Truth Integrity Layer — Combined Report (Live Responses + Bug Fix)"
+
+[[outputs]]
+id = "6zoU19tBxvVGK7Sh0F_X0"
+uri = "file://exports/live-run-2026-04-28/SOURCE_EXCERPTS_1149.md"
+type = "text"
+title = "SOURCE_EXCERPTS_1149.md — Task #1149 source excerpts (19 files, line-numbered)"
