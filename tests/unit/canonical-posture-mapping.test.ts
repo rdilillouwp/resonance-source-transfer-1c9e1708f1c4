@@ -14,6 +14,7 @@ import {
 } from "../../server/lib/runtime/output/public-response-assembler";
 import type { InternalAssessment } from "../../shared/canonical-types";
 import { __resetFeatureFlagCacheForTests } from "../../server/lib/runtime/feature-flags";
+import { coerceTerminalState } from "../../shared/terminal-state";
 
 function baseAssessment(overrides: Partial<InternalAssessment> = {}): InternalAssessment {
   return {
@@ -65,22 +66,37 @@ describe("canonical publication state override (Task #1140)", () => {
     expect(r.confidencePosture).toBe("useful_but_conditional");
   });
 
-  test("withheld canonical state does NOT override the answerability band", () => {
-    // Architect-fix (2026-04-28): the PublicResponse contract has no
-    // dedicated "withheld" posture — the public withheld signal lives
-    // at the PublicOutcome layer (delivery_tier="withheld" via
-    // deriveWithheldOutcomeForSession). When the assembler is reached
-    // for a withheld session we must NOT pretend honest_failure is the
-    // same thing as withheld. Let the answerability band drive.
+  test("withheld canonical state forces not_enough_signal even when band is strong", () => {
+    // The canonical terminal state is the source of truth for the
+    // public posture. A stale answerability band ("strong") cannot
+    // drag a withheld session up to a substantive posture.
     const r = assemblePublicResponseUnflagged(
       baseAssessment({ answerability: "strong" }),
       "Some answer text",
       { canonicalPublicationState: "withheld" },
     );
-    expect(r.confidencePosture).toBe("strongly_supported");
+    expect(r.confidencePosture).toBe("not_enough_signal");
+    expect(r.answer).toBeUndefined();
   });
 
-  test("withheld canonical state with low band still produces honest_failure (band-driven)", () => {
+  // NOTE: legacy "failed" is coerced upstream to "withheld" by
+  // `coerceTerminalState` (see shared/terminal-state.ts), so the
+  // TerminalState type never carries a "failed" value at this layer.
+  // The withheld arm above covers the legacy failed bucket — verified
+  // here by feeding the coerced output back through the override.
+  test("legacy FAILED -> withheld coercion still forces not_enough_signal", () => {
+    const coerced = coerceTerminalState("FAILED");
+    expect(coerced).toBe("withheld");
+    const r = assemblePublicResponseUnflagged(
+      baseAssessment({ answerability: "strong" }),
+      "Some answer text",
+      { canonicalPublicationState: coerced },
+    );
+    expect(r.confidencePosture).toBe("not_enough_signal");
+    expect(r.answer).toBeUndefined();
+  });
+
+  test("withheld canonical state with low band stays not_enough_signal", () => {
     const r = assemblePublicResponseUnflagged(
       baseAssessment({ answerability: "low" }),
       null,
@@ -88,15 +104,6 @@ describe("canonical publication state override (Task #1140)", () => {
     );
     expect(r.confidencePosture).toBe("not_enough_signal");
     expect(r.answer).toBeUndefined();
-  });
-
-  test("failed canonical state does NOT override the answerability band", () => {
-    const r = assemblePublicResponseUnflagged(
-      baseAssessment({ answerability: "strong" }),
-      "Some answer text",
-      { canonicalPublicationState: "failed" },
-    );
-    expect(r.confidencePosture).toBe("strongly_supported");
   });
 
   test("null canonical state preserves the answerability-driven mapping", () => {

@@ -306,19 +306,20 @@ export interface AssembleOptions {
 
 /**
  * Map a canonical persisted publication state to a response mode. The
- * mapping is one-way (certified is never demoted) so a stale answerability
- * band cannot drag a certified body down to "useful_but_conditional".
+ * canonical terminal state is the source of truth for the public posture
+ * (the answerability band can be stale relative to a re-judged terminal
+ * outcome). Mapping (per task brief):
+ *   certified → strong         (strongly_supported)
+ *   advisory  → qualified      (useful_but_conditional)
+ *   withheld  → honest_failure (not_enough_signal — the
+ *                              withheld-equivalent at the
+ *                              PublicResponse layer; the explicit
+ *                              withheld delivery tier is carried at
+ *                              the PublicOutcome layer)
  *
- * NOTE: `withheld` and `failed` deliberately return `null` (no override).
- * The PublicResponse contract (shared/canonical-types.ts) only carries
- * three confidence postures (`not_enough_signal`, `useful_but_conditional`,
- * `strongly_supported`) — there is no "withheld" posture at this layer.
- * The public withheld signal is expressed at a different layer
- * (`PublicOutcome.delivery_tier="withheld"`, set by
- * `deriveWithheldOutcomeForSession`). When this assembler is reached for
- * a withheld session we let the answerability band drive so we don't
- * pretend a "honest_failure" posture is the same thing as a "withheld"
- * delivery tier.
+ * NOTE: legacy "FAILED" runs are coerced upstream to `"withheld"` by
+ * `coerceTerminalState` (see shared/terminal-state.ts), so the
+ * `withheld` arm above also covers the legacy failed bucket.
  */
 function modeFromCanonicalState(
   state: import("@shared/terminal-state").TerminalState | null | undefined,
@@ -326,7 +327,8 @@ function modeFromCanonicalState(
   switch (state) {
     case "certified": return "strong";
     case "advisory": return "qualified";
-    default: return null; // withheld / failed → answerability band drives
+    case "withheld": return "honest_failure";
+    default: return null;
   }
 }
 
