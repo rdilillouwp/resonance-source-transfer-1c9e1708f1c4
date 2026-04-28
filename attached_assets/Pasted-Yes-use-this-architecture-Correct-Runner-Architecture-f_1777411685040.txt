@@ -1,0 +1,160 @@
+Yes — use this architecture.
+
+# Correct Runner Architecture for #1164
+## Core Rule
+The runner must not depend on staying alive.
+Every execution should do one small piece of work, persist state, then exit cleanly.
+---
+## Execution Model
+Each runner invocation does this:
+1. Load `_state.json`
+2. Find the current prompt index
+3. If that prompt already has an active `sessionId`, resume polling it
+4. If no session exists, submit the prompt and persist the new `sessionId`
+5. Poll once or for a very short bounded cycle
+6. Persist updated state
+7. Exit
+The workflow/cron/agent re-runs it until all prompts are complete.
+---
+## Absolute Rule
+If `_state.json` contains:
+```json
+{
+  "promptIndex": 1,
+  "sessionId": 13320,
+  "terminal": false
+}
+
+Then the next run must do:
+
+Resume polling session 13320
+
+It must NOT submit prompt #1 again.
+
+⸻
+
+State Machine
+
+Use this per prompt:
+
+PENDING
+  ↓ submit prompt
+SUBMITTED
+  ↓ sessionId saved
+POLLING
+  ↓ terminal reached
+TERMINAL
+  ↓ public response assembled
+CAPTURED
+  ↓ report row written
+DONE
+
+Failure states:
+
+RETRYABLE_INFRA_FAILURE
+UNRECOVERABLE_INFRA_FAILURE
+USER_VISIBLE_TERMINAL_FAILURE
+
+Only infra failures can retry.
+
+⸻
+
+Runner Loop Logic
+
+loadState();
+const current = getCurrentPrompt(state);
+if (!current.sessionId) {
+  const session = await submitPrompt(current.prompt);
+  current.sessionId = session.id;
+  current.status = "SUBMITTED";
+  saveState();
+  process.exit(0);
+}
+const pollResult = await pollExistingSession(current.sessionId);
+saveHeartbeatEvidence(pollResult);
+saveState();
+if (!pollResult.terminal) {
+  current.status = "POLLING";
+  saveState();
+  process.exit(0);
+}
+const publicResponse = await buildPublicResponseForSession(current.sessionId);
+saveResponse(current.promptIndex, publicResponse);
+current.status = "DONE";
+advanceToNextPrompt();
+saveState();
+process.exit(0);
+
+⸻
+
+Do NOT Do This
+
+while (!terminal) {
+  await sleep(120000);
+  await poll();
+}
+
+That is what’s dying.
+
+⸻
+
+Workflow Behavior
+
+The workflow should simply run:
+
+npm run persona:stress
+
+every 1–2 minutes until complete.
+
+The script itself decides whether to:
+
+* submit
+* poll
+* assemble
+* advance
+* exit
+
+⸻
+
+Retry Rule
+
+Before any retry:
+
+Does this prompt already have a sessionId?
+
+If yes:
+
+Re-poll existing session first.
+
+Only create a new session if the existing session is confirmed unrecoverable.
+
+⸻
+
+Correct Fix for What Your Screenshot Shows
+
+The agent said:
+
+“fix the resume bug”
+
+That is the right move.
+
+The needed fix is:
+
+A process crash does not mean the session failed.
+A sessionId in state always wins.
+Resume before retry.
+
+⸻
+
+Final Verdict
+
+The correct architecture is:
+
+Persistent state + idempotent short runner + external scheduler
+
+Not:
+
+Long-running background process
+Give Replit this instruction:
+```md
+Do not run the persona stress test as a long-lived background process. Refactor it into an idempotent resume-based runner. Each invocation must load `_state.json`, resume any existing non-terminal `sessionId`, perform one submit/poll/assemble/advance step, persist state, and exit. If a sessionId exists for a prompt, never create a new attempt until that session has been re-polled and confirmed unrecoverable. Process death is not failure; only terminal session state or heartbeat diagnostics determine failure.

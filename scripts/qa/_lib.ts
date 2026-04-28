@@ -18,7 +18,8 @@
  */
 import type { Headers as UndiciHeaders } from "undici";
 
-export const QA_BASE_URL = process.env.QA_BASE_URL ?? "http://localhost:5000";
+export const QA_BASE_URL =
+  process.env.QA_BASE_URL ?? process.env.LIVE_BASE_URL ?? "http://localhost:5000";
 export const QA_OUT_DIR = ".local/qa/final-live/captures";
 
 export interface ApiResponse<T = unknown> {

@@ -39,10 +39,6 @@ args = "typecheck"
 
 [[workflows.workflow.tasks]]
 task = "workflow.run"
-args = "test:canonical"
-
-[[workflows.workflow.tasks]]
-task = "workflow.run"
 args = "test"
 
 [[workflows.workflow.tasks]]
@@ -64,10 +60,6 @@ args = "bench-capture"
 [[workflows.workflow.tasks]]
 task = "workflow.run"
 args = "test:dom"
-
-[[workflows.workflow.tasks]]
-task = "workflow.run"
-args = "patent:lint"
 
 [[workflows.workflow]]
 name = "Start application"
@@ -91,17 +83,6 @@ args = "npm run check"
 
 [workflows.workflow.metadata]
 isValidation = true
-
-[[workflows.workflow]]
-name = "test:canonical"
-author = "agent"
-
-[workflows.workflow.metadata]
-outputType = "console"
-
-[[workflows.workflow.tasks]]
-task = "shell.exec"
-args = "npx vitest run --config vitest.unit.config.ts tests/unit/delivery-gate.test.ts"
 
 [[workflows.workflow]]
 name = "test"
@@ -165,17 +146,6 @@ author = "agent"
 [[workflows.workflow.tasks]]
 task = "shell.exec"
 args = "npx vitest run --config vitest.dom.config.ts"
-
-[workflows.workflow.metadata]
-outputType = "console"
-
-[[workflows.workflow]]
-name = "patent:lint"
-author = "agent"
-
-[[workflows.workflow.tasks]]
-task = "shell.exec"
-args = "bash patent/scripts/check_vocabulary.sh"
 
 [workflows.workflow.metadata]
 outputType = "console"
