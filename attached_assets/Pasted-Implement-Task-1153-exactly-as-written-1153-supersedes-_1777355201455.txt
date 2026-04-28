@@ -1,0 +1,186 @@
+Implement Task #1153 exactly as written.
+
+#1153 supersedes the merged #1149 implementation wherever they conflict.
+
+This is a corrective refactor. Do NOT redesign the truth-integrity layer.
+
+---
+
+## 🔒 NON-NEGOTIABLE SYSTEM INVARIANTS
+
+1. truth_integrity_gate is the ONLY authority for:
+   - body selection
+   - posture
+   - confidence
+
+2. No code path may:
+   - derive posture independently
+   - derive confidence independently
+   - bypass the gate
+
+3. There must be exactly ONE call site:
+   truthIntegrityGate(...) inside public-response-for-session.ts
+
+---
+
+## 🔧 PIPELINE CONTRACT (LOCKED)
+
+The pipeline MUST be exactly 6 stages:
+
+1. strip_markers
+2. repair_corruption
+3. repair_naked_estimates
+4. banned_language_check
+5. truth_integrity_gate
+6. serialize
+
+- Remove source_candidate_collection from the pipeline constant
+- Remove any 7-stage alias or back-compat array
+- All tests must assert the 6-stage shape
+
+---
+
+## 🔁 FALLBACK LADDER (CRITICAL)
+
+The fallback ladder MUST:
+
+- remain functionally identical to pre-#1149 behavior
+- exist ONLY inside truth_integrity_gate
+- NOT be callable from outside the gate
+
+pickPublicAnswerSource may remain exported for tests only.
+
+---
+
+## 🔌 INTEGRATION FIX
+
+In public-response-for-session.ts:
+
+- Replace truthIntegrityGateWithLegacySource(...) with truthIntegrityGate(...)
+- Remove any legacySource return shape
+- [PUBLIC-FALLBACK] logging MUST source from gate metadata only
+
+---
+
+## 🧱 REMOVE POST-HOC OVERLAY
+
+Delete:
+
+if (tiMeta.withheld && finalResponse) {
+  finalResponse.answer = gateResult.body;
+}
+
+---
+
+## 🧠 ASSEMBLER FIX (ROOT CAUSE)
+
+Modify assembler and honest-failure-generator so that:
+
+- WITHHOLD responses use gateResult.body directly
+- No alternate envelope is constructed downstream
+- Gate output is treated as authoritative input
+
+---
+
+## 📉 CONFIDENCE CEILING (REQUIRED)
+
+Extend applyTruthIntegrityCeiling to enforce BOTH:
+
+- posture ceiling (already implemented)
+- confidence ceiling (NEW)
+
+Define ordering explicitly:
+
+none < low < medium < high
+
+Rule:
+
+if published_confidence > gate_confidenceTier:
+    downgrade to gate_confidenceTier
+
+Upward changes are forbidden.
+
+---
+
+## 🚫 FORBIDDEN PATTERNS
+
+The following MUST NOT exist after refactor:
+
+- truthIntegrityGateWithLegacySource(...)
+- any alternate source selection logic outside the gate
+- any parallel posture/confidence derivation logic
+- any fallback decision logic outside the gate
+
+---
+
+## 🧪 TEST UPDATES
+
+Update:
+
+tests/unit/source-precedence.test.ts  
+→ assert 6-stage pipeline
+
+tests/unit/public-response-assembler.test.ts  
+→ remove WithLegacySource assumptions  
+→ add confidence ceiling assertion
+
+tests/unit/truth-integrity.test.ts  
+→ remains unchanged (7 required cases)
+
+---
+
+## 🧪 VALIDATION (MUST PASS)
+
+- typecheck
+- test:unit
+- test:contracts
+- test:dom
+- patent:lint
+- full vitest run
+
+---
+
+## 🔁 LIVE BATTERY (REQUIRED)
+
+Run:
+
+scripts/audit/rerun-2026-04-28-postfix.ts
+
+Output to:
+
+exports/live-run-2026-04-28-corrected/
+
+Must produce:
+
+- responses.json
+- rerun.json
+- LIVE_RESPONSES.pdf
+- REPORT.md
+
+---
+
+## ✅ SUCCESS CRITERIA (STRICT)
+
+1. ZERO strongly_supported from non-synth sources
+2. ZERO high-confidence language without consensus
+3. ZERO empty bodies
+4. Length delta vs v1 within ±5%
+
+---
+
+## 🚫 OUT OF SCOPE
+
+- patent claims
+- patent anchor language
+- disagreement detector
+- calibration profile
+- snapshot recovery logic
+- UI
+
+---
+
+## FINAL RULE
+
+No output may reach serialization without passing truth_integrity_gate.
+
+No flags. No bypass. No alternate path.
