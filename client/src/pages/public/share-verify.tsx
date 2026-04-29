@@ -170,31 +170,36 @@ export default function ShareVerifyPage() {
       {/* Task #1193 — verification-share baseline separation.
           The verification-share page is a public surface. The protocol
           card is the gate-approved RESONANCE answer; the baseline card
-          is raw standardOutput shown only for comparison. The previous
-          symmetric layout implied the two cards were equivalent answers
-          — per the public viewer baseline-separation contract every
-          render of standardOutput must surface the binding warning copy
-          and the panel must be visually de-emphasized so the viewer
-          never reads it as a competing approved answer. */}
+          is raw standardOutput shown only for comparison.
+          - The protocol card renders FIRST (DOM order = visual order
+            on every viewport because the grid uses default row-major
+            placement) so the validated answer is the primary thing a
+            viewer reads.
+          - The baseline card is de-emphasized (opacity, muted text,
+            amber comparison border) and prefixed with the binding
+            unvalidated-warning copy so it is never read as a
+            competing approved answer.
+          - The two-column layout is preserved on md+ for direct
+            comparison; on mobile the protocol card stacks on top. */}
       <div className="grid md:grid-cols-2 gap-4">
-        <Card className="opacity-90 border-amber-500/25" role="region" aria-label="Unvalidated model output — comparison only.">
-          <CardHeader>
-            <CardTitle className="text-sm text-muted-foreground">Standard AI Response (Baseline)</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            <BaselineUnvalidatedWarning sourceType={null} variant="compact" />
-            <pre className="whitespace-pre-wrap text-sm max-h-[420px] overflow-auto text-muted-foreground" data-testid="text-standard-output">
-              {data.standardOutput || "(not available)"}
-            </pre>
-          </CardContent>
-        </Card>
-        <Card>
+        <Card className="border-primary/40 shadow-sm" role="region" aria-label="RESONANCE protocol output — validated answer.">
           <CardHeader>
             <CardTitle className="text-base">RESONANCE protocol output (validated answer)</CardTitle>
           </CardHeader>
           <CardContent>
             <pre className="whitespace-pre-wrap text-sm max-h-[420px] overflow-auto" data-testid="text-protocol-output">
               {data.protocolOutput || "(not available)"}
+            </pre>
+          </CardContent>
+        </Card>
+        <Card className="opacity-90 border-amber-500/25" role="region" aria-label="Unvalidated model output — comparison only.">
+          <CardHeader>
+            <CardTitle className="text-sm text-muted-foreground">Standard AI Response (Baseline) — comparison only</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            <BaselineUnvalidatedWarning sourceType={null} variant="compact" />
+            <pre className="whitespace-pre-wrap text-sm max-h-[420px] overflow-auto text-muted-foreground" data-testid="text-standard-output">
+              {data.standardOutput || "(not available)"}
             </pre>
           </CardContent>
         </Card>
