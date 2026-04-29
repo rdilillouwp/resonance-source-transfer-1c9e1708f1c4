@@ -281,6 +281,53 @@ describe("A3 — policy-withhold requires suppressedCandidates audit array", () 
       v.find((x) => x.code === "A3_POLICY_WITHHOLD_MISSING_CANDIDATES"),
     ).toBeUndefined();
   });
+
+  // Regression test for the architect review #1170 follow-up: A3 must
+  // also fire on the cause-token-only drift case where a future code
+  // path sets a NON-policy publicationReasonCode but still emits the
+  // policy cause token in withheldCauses[]. The cause-token branch in
+  // POLICY_WITHHOLD_CAUSE_TOKENS catches that drift independently of
+  // the reason-code allowlist, locking in defense-in-depth semantics.
+  it("FAIL: drift case — non-policy reasonCode but 'safety_refusal' cause token still triggers A3", () => {
+    const v = assertPipelineInvariants(
+      baseOutcome({
+        publicationState: "withheld",
+        publicationReasonCode: "WITHHELD_EMPTY_OR_INVALID", // NOT in policy reason set
+        validationResult: "WITHHELD",
+        confidencePosture: "not_released",
+        status: "withheld",
+        sourceAnswerType: "safety_refusal",
+        finalAnswer: CANONICAL_WITHHOLD_BODY,
+        withheldCauses: ["safety_refusal"], // policy cause-token present
+        truthIntegrityMetadata: metadata({ chosenSource: "none", withheld: true }),
+        suppressedCandidates: null,
+      }),
+    );
+    const hit = v.find((x) => x.code === "A3_POLICY_WITHHOLD_MISSING_CANDIDATES");
+    expect(hit).toBeDefined();
+    expect(hit!.fields.triggeredByReasonCode).toBe(false);
+    expect(hit!.fields.triggeredByCauseToken).toBe(true);
+  });
+
+  it("PASS: same drift case but with explicit [] suppressedCandidates passes", () => {
+    const v = assertPipelineInvariants(
+      baseOutcome({
+        publicationState: "withheld",
+        publicationReasonCode: "WITHHELD_EMPTY_OR_INVALID",
+        validationResult: "WITHHELD",
+        confidencePosture: "not_released",
+        status: "withheld",
+        sourceAnswerType: "safety_refusal",
+        finalAnswer: CANONICAL_WITHHOLD_BODY,
+        withheldCauses: ["safety_refusal"],
+        truthIntegrityMetadata: metadata({ chosenSource: "none", withheld: true }),
+        suppressedCandidates: [],
+      }),
+    );
+    expect(
+      v.find((x) => x.code === "A3_POLICY_WITHHOLD_MISSING_CANDIDATES"),
+    ).toBeUndefined();
+  });
 });
 
 // ─── A4 — synthesized_output column may only carry synth ───────────────
