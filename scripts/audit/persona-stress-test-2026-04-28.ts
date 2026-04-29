@@ -76,6 +76,7 @@ import {
   type StallEvent,
 } from "../qa/_session-poller.js";
 import { buildPublicResponseForSession } from "../../server/lib/runtime/output/public-response-for-session.js";
+import { extractProtocolAnswer } from "@shared/protocol-answer";
 
 const RESUME_HEARTBEAT_STALE_THRESHOLD_SEC = 240;
 
@@ -529,20 +530,13 @@ async function captureResponse(
         if (view.status === 200 && view.json && typeof view.json === "object") {
           const v = view.json as Record<string, unknown>;
           // Task #1193 — protocol-answer extraction contract.
-          // Rendered protocol answer = `publicResponse.answer ||
-          // protocolOutput`. Never `standardOutput`. Raw baseline body
-          // is captured separately under `baselineAnswer` /
-          // `baselineLength`. See task-1193 binding contract.
-          const publicResponse = (v["publicResponse"] && typeof v["publicResponse"] === "object")
-            ? v["publicResponse"] as Record<string, unknown>
-            : null;
-          const publicAnswer = publicResponse && typeof publicResponse["answer"] === "string"
-            ? publicResponse["answer"] as string
-            : "";
-          const protocolBody = typeof v["protocolOutput"] === "string"
-            ? v["protocolOutput"] as string
-            : "";
-          const rendered = publicAnswer || protocolBody || "";
+          // Task #1194 — extraction routed through the shared canonical
+          // helper (`@shared/protocol-answer`). The helper enforces the
+          // binding source order (publicResponse.answer → protocolOutput
+          // → synthesizedOutput) and excludes `standardOutput` by
+          // construction. Raw baseline body is captured separately
+          // under `baselineAnswer` / `baselineLength` below.
+          const rendered = extractProtocolAnswer(v as Record<string, unknown>);
           row.renderedAnswer = rendered;
           row.renderedLength = rendered.length;
           const baselineBody = typeof v["standardOutput"] === "string"

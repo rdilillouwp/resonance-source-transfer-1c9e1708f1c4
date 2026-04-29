@@ -13,6 +13,7 @@
  * and the canonical reason code is not on /view at all).
  */
 import * as fs from "fs";
+import { extractProtocolAnswer } from "@shared/protocol-answer";
 
 const BASE_URL = process.env.STRESS_BASE_URL || "http://localhost:5000";
 const INVITE_CODE = process.env.E2E_TEST_INVITE_CODE || process.env.STRESS_INVITE_CODE || "";
@@ -179,22 +180,24 @@ const PLAIN_LANGUAGE_WITHHOLD_LEN = 371;
 function getRenderedBody(view: any): string {
   if (!view) return "";
   // Task #1193 — protocol-answer extraction contract.
-  // The "rendered body" used by every check below is the gate-approved
-  // protocol answer. Source order is `publicResponse.answer ||
-  // protocolOutput || synthesizedOutput || responsePayload.* `. The
-  // raw `standardOutput` baseline is intentionally excluded — it is a
-  // valid comparison body but never a substitute for the protocol
-  // answer.
-  const cands: any[] = [
-    view?.publicResponse?.answer,
-    view.protocolOutput,
-    view.synthesizedOutput,
+  // Task #1194 — canonical extraction routed through the shared helper
+  // (`@shared/protocol-answer`). The helper enforces the binding source
+  // order (publicResponse.answer → protocolOutput → synthesizedOutput)
+  // and excludes `standardOutput` by construction so this validator
+  // cannot drift back to a chain that conflates the raw baseline with
+  // the gate-approved protocol answer. The legacy `responsePayload.*`
+  // slots remain as a strictly local fallback for older fixtures that
+  // pre-date the canonical /view envelope — they are NOT protocol-
+  // answer slots and so live outside the shared helper.
+  const canonical = extractProtocolAnswer(view);
+  if (canonical) return canonical;
+  const legacyCandidates: any[] = [
     view?.responsePayload?.publicOutcome?.finalAnswerBody,
     view?.responsePayload?.finalAnswerBody,
     view?.responsePayload?.bodyText,
     view?.responsePayload?.body,
   ];
-  for (const c of cands) if (typeof c === "string" && c.length) return c;
+  for (const c of legacyCandidates) if (typeof c === "string" && c.length) return c;
   return "";
 }
 

@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import fs from "node:fs/promises";
 import path from "node:path";
+import { extractProtocolAnswerWithSource } from "../shared/protocol-answer.js";
 
 const BASE = process.env.BASE_URL || "http://localhost:5000";
 const INVITE = process.env.INVITE || "LODGE_REAL_RUN_847";
@@ -150,16 +151,15 @@ async function main() {
   }
 
   // Step 5: save the protocol output (canonical answer).
-  // Task #1193 — protocol-answer extraction contract: the canonical
-  // protocol answer must be sourced from the publicResponse envelope or
-  // protocolOutput / synthesizedOutput. `standardOutput` is the raw
-  // baseline body and must NEVER be promoted to the protocol-answer
-  // slot in any audit/artifact dump (the previous fallback chain
-  // silently substituted the unvalidated baseline whenever the
-  // protocol slot was empty, which was the P0-A regression that this
-  // task fixes downstream). The baseline is captured separately below
-  // for explicit comparison.
-  const finalText = view.publicResponse?.answer || view.protocolOutput || view.synthesizedOutput || "";
+  // Task #1193 — protocol-answer extraction contract.
+  // Task #1194 — extraction routed through the shared canonical helper
+  // (`shared/protocol-answer.js`). The helper enforces the binding
+  // source order (publicResponse.answer → protocolOutput →
+  // synthesizedOutput) and excludes `standardOutput` by construction so
+  // a future copy-paste cannot silently re-introduce the P0-A baseline-
+  // promotion regression in this artifact-writer.
+  const { answer: finalText, source: protocolAnswerSource } =
+    extractProtocolAnswerWithSource(view);
   await fs.writeFile(path.join(OUT_DIR, "lodge-west-oaks-resonance-output.txt"), finalText);
   console.log(`[lodge-run] Saved protocol answer txt (${finalText.length} chars)`);
   if (view.standardOutput) {
@@ -184,7 +184,7 @@ async function main() {
     standardOutputLength: (view.standardOutput || "").length,
     publicResponseAnswerLength: (view.publicResponse?.answer || "").length,
     protocolAnswerLength: finalText.length,
-    protocolAnswerSource: view.publicResponse?.answer ? "publicResponse.answer" : view.protocolOutput ? "protocolOutput" : view.synthesizedOutput ? "synthesizedOutput" : "(none)",
+    protocolAnswerSource,
     provider: view.provider || "openai",
     submittedAt: startedAt,
     completedAt: new Date().toISOString(),

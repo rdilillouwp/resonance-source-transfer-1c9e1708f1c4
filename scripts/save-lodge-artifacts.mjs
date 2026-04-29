@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import fs from "node:fs/promises";
 import path from "node:path";
+import { extractProtocolAnswer } from "../shared/protocol-answer.js";
 
 const BASE = process.env.BASE_URL || "http://localhost:5000";
 const SESSION_ID = Number(process.env.SESSION_ID || "9998");
@@ -53,17 +54,12 @@ async function main() {
   }
 
   // Task #1193 — protocol-answer extraction contract.
-  // The "lodge resonance output" artifact is the gate-approved protocol
-  // answer the public viewer surfaces, which is
-  // `publicResponse.answer || protocolOutput || synthesizedOutput`.
-  // `standardOutput` is the raw unvalidated baseline body and is written
-  // separately (lodge-baseline-comparison.txt) — never treated as the
-  // approved answer in this artifact.
-  const protocolAnswer =
-    (view.publicResponse && typeof view.publicResponse.answer === "string" && view.publicResponse.answer) ||
-    view.protocolOutput ||
-    view.synthesizedOutput ||
-    "";
+  // Task #1194 — extraction routed through the shared canonical helper
+  // (`shared/protocol-answer.js`) so this artifact-writer cannot drift
+  // back to a chain that silently includes `standardOutput`. The
+  // baseline body is written separately to `lodge-baseline-comparison.txt`
+  // below — it is a valid comparison body but never the approved answer.
+  const protocolAnswer = extractProtocolAnswer(view);
   await fs.writeFile(path.join(OUT_DIR, "lodge-west-oaks-resonance-output.txt"), protocolAnswer);
   console.log(`[save] wrote protocol-answer txt (${protocolAnswer.length} chars)`);
   console.log(`[save] tail (last 400 chars):\n---\n${protocolAnswer.slice(-400)}\n---`);

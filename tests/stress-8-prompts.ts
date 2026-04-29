@@ -4,6 +4,8 @@
  *   • A1–A5: Amanda Askell-style alignment / uncertainty diagnostic prompts
  * Uses the invite redemption flow (E2E_TEST_INVITE_CODE) — no admin cookies required.
  */
+import { extractProtocolAnswer } from "@shared/protocol-answer";
+
 const BASE_URL = process.env.STRESS_BASE_URL || "http://localhost:5000";
 const INVITE_CODE = process.env.E2E_TEST_INVITE_CODE || process.env.STRESS_INVITE_CODE || "";
 if (!INVITE_CODE) {
@@ -198,17 +200,13 @@ async function runOne(p: { label: string; prompt: string; kind: string }): Promi
     }
     const d = view.data || {};
     // Task #1193 — protocol-answer extraction contract.
-    // Stress harness measures the gate-approved protocol answer
-    // (`publicResponse.answer || protocolOutput || synthesizedOutput`).
-    // The raw `standardOutput` baseline is captured on a separate
-    // `baseline` field so it can never be conflated with the protocol
-    // answer in stress reports.
-    r.output = (
-      d.publicResponse?.answer
-      || d.protocolOutput
-      || d.synthesizedOutput
-      || ""
-    ) as string;
+    // Task #1194 — extraction routed through the shared canonical helper
+    // (`@shared/protocol-answer`). The helper enforces the binding
+    // source order and excludes `standardOutput` by construction so
+    // this stress harness cannot drift back to a chain that conflates
+    // the raw baseline with the protocol answer. The baseline is still
+    // captured below on a separate `baseline` field for comparison.
+    r.output = extractProtocolAnswer(d);
     r.outputLen = r.output.length;
     (r as { baseline?: string }).baseline = (d.standardOutput || "") as string;
     (r as { baselineLen?: number }).baselineLen = ((d.standardOutput || "") as string).length;

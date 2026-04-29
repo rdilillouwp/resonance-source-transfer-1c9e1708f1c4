@@ -7,10 +7,13 @@
  *
  * The drift this test prevents:
  *   1. A handler somewhere uses `session.standardOutput` as the answer
- *      instead of `publicResponse.answer || protocolOutput`. This was
- *      the root cause of the P0-A regressions: audit harnesses, lodge
- *      artifact dumps, and viewer fallback paths were silently sourcing
- *      the raw baseline as the "answer" when synth/protocol output was
+ *      instead of the canonical
+ *      `publicResponse.answer || protocolOutput || synthesizedOutput`
+ *      precedence (the 3-slot chain implemented by the shared
+ *      `extractProtocolAnswer` helper — Task #1194). This was the root
+ *      cause of the P0-A regressions: audit harnesses, lodge artifact
+ *      dumps, and viewer fallback paths were silently sourcing the raw
+ *      baseline as the "answer" when synth/protocol output was
  *      available, producing audit numbers that scored the baseline
  *      against itself and viewer pages that promoted the unvalidated
  *      body to primary.
@@ -33,7 +36,9 @@
  * gate-chosen successor), never `standardOutput`. Every render of
  * `standardOutput` carries the spec warning copy. Every audit harness
  * that extracts a "protocol answer" uses the canonical
- * `publicResponse.answer || protocolOutput` precedence.
+ * `publicResponse.answer || protocolOutput || synthesizedOutput`
+ * precedence — implemented by the shared `extractProtocolAnswer`
+ * helper imported below (Task #1194).
  */
 
 import { describe, it, expect } from "vitest";
@@ -47,26 +52,23 @@ import {
   repairNakedEstimates,
 } from "../../server/lib/runtime/output/banned-language-filter";
 
+// Task #1194 — the contract test now imports the REAL canonical helper
+// instead of carrying its own local copy. Previously the local copy and
+// every audit harness/artifact writer/QA runner each kept their own
+// inlined chain (Task #1193 aligned them but did not centralize them);
+// the next surface that needed the protocol answer was one copy-paste
+// mistake away from re-introducing the P0-A regression. Importing the
+// real helper here is what binds the contract: every assertion below
+// runs against the exact extractor that ships in production extraction
+// paths, so any future drift in the helper source order trips this
+// contract immediately.
+import { extractProtocolAnswer } from "@shared/protocol-answer";
+
 // Reproduce the binding spec wording exactly. The baseline-warning
 // component must surface these strings verbatim.
 const SPEC_HEADING = "Raw Standard AI Output — Unvalidated Comparison";
 const SPEC_BODY =
   "This is the raw baseline response shown only for comparison. It has not passed the RESONANCE validation, truth-integrity, or publication controls. Do not treat it as the approved answer.";
-
-// Canonical extractor used by every audit harness, lodge artifact
-// writer, and persona-stress-test rerun. The order matters:
-// `publicResponse.answer` is the canonical gate-chosen body for the
-// public surface; if for some reason an attempt didn't capture a
-// publicResponse (older fixtures), fall back to the raw protocolOutput
-// from the route response. `standardOutput` is intentionally excluded —
-// it is the raw baseline and must NEVER be used as the protocol answer.
-function extractProtocolAnswer(attempt: {
-  publicResponse?: { answer?: string | null } | null;
-  protocolOutput?: string | null;
-  standardOutput?: string | null;
-}): string {
-  return attempt.publicResponse?.answer || attempt.protocolOutput || "";
-}
 
 describe("Contract: Task #1193 baseline-protocol separation", () => {
   describe("Baseline warning copy is verbatim per spec", () => {
@@ -102,7 +104,7 @@ describe("Contract: Task #1193 baseline-protocol separation", () => {
     });
   });
 
-  describe("Audit harness extractor: protocol answer = publicResponse.answer || protocolOutput", () => {
+  describe("Audit harness extractor: protocol answer = publicResponse.answer || protocolOutput || synthesizedOutput (Task #1194)", () => {
     const BASELINE = "RAW BASELINE BODY";
     const PROTOCOL = "GATE APPROVED BODY";
 

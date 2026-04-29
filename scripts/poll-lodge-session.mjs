@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import fs from "node:fs/promises";
 import path from "node:path";
+import { extractProtocolAnswerWithSource } from "../shared/protocol-answer.js";
 
 const BASE = process.env.BASE_URL || "http://localhost:5000";
 const SESSION_ID = Number(process.env.SESSION_ID || "9998");
@@ -73,14 +74,12 @@ async function main() {
   }
 
   // Task #1193 — protocol-answer extraction contract.
-  // The protocol answer is the gate-approved RESONANCE output, captured
-  // strictly from `publicResponse.answer || protocolOutput || synthesizedOutput`.
-  // `standardOutput` is the raw baseline and must NEVER be promoted to
-  // the protocol-answer slot in any audit/artifact dump — doing so
-  // would silently score the baseline against itself and contaminate
-  // downstream review numbers. The baseline is captured separately
-  // below for explicit comparison.
-  const protocolText = view.publicResponse?.answer || view.protocolOutput || view.synthesizedOutput || "";
+  // Task #1194 — extraction routed through the shared canonical helper
+  // (`shared/protocol-answer.js`) so this artifact-writer can never
+  // silently drift back to a chain that includes `standardOutput`. See
+  // the doc-block on the helper for the binding source order.
+  const { answer: protocolText, source: protocolAnswerSource } =
+    extractProtocolAnswerWithSource(view);
   await fs.writeFile(path.join(OUT_DIR, "lodge-west-oaks-resonance-output.txt"), protocolText);
   if (view.standardOutput) {
     const baselineHeader = "# RAW BASELINE (UNVALIDATED COMPARISON ONLY)\n# This baseline body has NOT passed RESONANCE validation, truth-integrity,\n# or publication controls. It must NEVER be treated as the approved answer.\n# Captured here purely so reviewers can compare against the protocol output.\n\n";
@@ -103,7 +102,7 @@ async function main() {
     protocolOutputLength: (view.protocolOutput || "").length,
     publicResponseAnswerLength: (view.publicResponse?.answer || "").length,
     protocolAnswerLength: protocolText.length,
-    protocolAnswerSource: view.publicResponse?.answer ? "publicResponse.answer" : view.protocolOutput ? "protocolOutput" : view.synthesizedOutput ? "synthesizedOutput" : "(none)",
+    protocolAnswerSource,
     provider: view.provider || "openai",
     completedAt: new Date().toISOString(),
     status: view.status,

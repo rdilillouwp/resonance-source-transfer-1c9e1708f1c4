@@ -76,6 +76,7 @@ import {
   type StallEvent,
 } from "../qa/_session-poller.js";
 import { buildPublicResponseForSession } from "../../server/lib/runtime/output/public-response-for-session.js";
+import { extractProtocolAnswer } from "@shared/protocol-answer";
 
 const RESUME_HEARTBEAT_STALE_THRESHOLD_SEC = 240;
 
@@ -531,25 +532,15 @@ async function captureResponse(
         if (view.status === 200 && view.json && typeof view.json === "object") {
           const v = view.json as Record<string, unknown>;
           // Task #1193 — protocol-answer extraction contract.
-          // The PROTOCOL ANSWER (the gate-approved body that the public
-          // viewer renders) is `publicResponse.answer || protocolOutput`.
-          // It is NEVER `standardOutput`, which is the raw unvalidated
-          // baseline body and must be captured separately for downstream
-          // comparison reporting. The previous fallback chain
-          // (`standardOutput || protocolOutput`) silently let raw
-          // baseline text be measured as the rendered protocol answer
-          // whenever the gate withheld the protocol body — exactly the
-          // P0-A measurement artifact this task is correcting.
-          const publicResponse = (v["publicResponse"] && typeof v["publicResponse"] === "object")
-            ? v["publicResponse"] as Record<string, unknown>
-            : null;
-          const publicAnswer = publicResponse && typeof publicResponse["answer"] === "string"
-            ? publicResponse["answer"] as string
-            : "";
-          const protocolBody = typeof v["protocolOutput"] === "string"
-            ? v["protocolOutput"] as string
-            : "";
-          const rendered = publicAnswer || protocolBody || "";
+          // Task #1194 — extraction routed through the shared canonical
+          // helper (`@shared/protocol-answer`). The helper enforces the
+          // binding source order (publicResponse.answer → protocolOutput
+          // → synthesizedOutput) and excludes `standardOutput` by
+          // construction so this stress harness cannot drift back to a
+          // chain that conflates the raw baseline with the rendered
+          // protocol answer (the documented carrier of the P0-A
+          // measurement artifact this contract corrects).
+          const rendered = extractProtocolAnswer(v as Record<string, unknown>);
           row.renderedAnswer = rendered;
           row.renderedLength = rendered.length;
           // Capture raw baseline separately under unambiguous field

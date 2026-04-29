@@ -24,6 +24,10 @@ import fs from "node:fs";
 import path from "node:path";
 import { db } from "../../server/db";
 import { sessions, inviteCodes } from "@shared/schema";
+import {
+  extractProtocolAnswerWithSource,
+  type ProtocolAnswerSource,
+} from "@shared/protocol-answer";
 import { eq } from "drizzle-orm";
 import {
   CookieJar,
@@ -143,8 +147,11 @@ interface RunResult {
   finalAnswer_view: string | null;
   // Task #1193 — explicit canonical-source signal so QA reports show
   // exactly which slot supplied the protocol answer. `standardOutput`
-  // (the raw baseline) MUST NOT appear here.
-  finalAnswerSource_view: "publicResponse.answer" | "protocolOutput" | "(none)";
+  // (the raw baseline) MUST NOT appear here. Task #1194 — the source
+  // identifier is now the `ProtocolAnswerSource` union exported by the
+  // shared `@shared/protocol-answer` helper, so QA reports and the
+  // helper agree on the slot names by construction.
+  finalAnswerSource_view: ProtocolAnswerSource;
   rawView: SessionViewPayload;
   pollFinalStatus: AutoRunStatusPayload | null;
 }
@@ -200,24 +207,21 @@ async function runOnePrompt(jar: CookieJar, input: string): Promise<RunResult> {
   // user-facing publication signal. The diff against
   // sessions.publication_state below is the explicit audit the spec asks for.
   //
-  // Task #1193 — final-answer extraction contract: the protocol answer
-  // for QA reporting must be sourced from the gate-approved
-  // `publicResponse.answer` (when present) or `protocolOutput`.
-  // `standardOutput` (the raw baseline body) MUST NEVER be promoted to
-  // the final-answer slot — doing so causes QA reports to score the
-  // baseline against itself and silently treat the unvalidated body as
-  // the approved answer. If both slots are empty the QA row records an
-  // explicit (none) — no fallback to baseline is permitted.
-  // Use truthy-fallback (`||`) — NOT nullish-coalescing (`??`) — so an
-  // empty string in `publicResponse.answer` correctly falls through to
-  // `protocolOutput`. The `??` form would treat `""` as "present" and
-  // emit a false "missing protocol answer" row in the QA report.
-  const publicResponseAnswer = viewPayload.publicResponse?.answer ?? null;
-  const finalAnswer = (publicResponseAnswer || viewPayload.protocolOutput || null) as string | null;
-  const finalAnswerSource: "publicResponse.answer" | "protocolOutput" | "(none)" =
-    publicResponseAnswer ? "publicResponse.answer"
-    : viewPayload.protocolOutput ? "protocolOutput"
-    : "(none)";
+  // Task #1193 — final-answer extraction contract.
+  // Task #1194 — extraction routed through the shared canonical helper
+  // (`@shared/protocol-answer`). The helper enforces the binding source
+  // order (publicResponse.answer → protocolOutput → synthesizedOutput)
+  // and excludes `standardOutput` by construction so the QA report
+  // cannot score the raw baseline against itself. The helper uses
+  // truthy-fallback so an empty `publicResponse.answer` falls through
+  // to `protocolOutput` (avoiding the false "missing protocol answer"
+  // row that a `??` chain would emit). For QA rows we only expect the
+  // `publicResponse.answer` / `protocolOutput` slots — `synthesizedOutput`
+  // would imply a /view payload that no live route should ever produce —
+  // but the helper still handles it correctly if it ever appears.
+  const { answer: extractedAnswer, source: finalAnswerSource } =
+    extractProtocolAnswerWithSource(viewPayload);
+  const finalAnswer: string | null = extractedAnswer ? extractedAnswer : null;
   return {
     sessionId,
     status: pollFinal?.status ?? null,
