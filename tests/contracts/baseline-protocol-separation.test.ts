@@ -363,4 +363,89 @@ describe("Contract: Task #1193 baseline-protocol separation", () => {
       );
     });
   });
+
+  describe("Verification-share route: /api/public/v/:verificationId protocol extraction", () => {
+    // The verification-share endpoint powers the public /v/{id} page —
+    // an unauthenticated surface that publishes the protocol answer
+    // alongside the raw baseline for comparison. Pre-#1193 the legacy
+    // resolver fallback here passed `standardOutput` into
+    // `resolveFinalPublicAnswerV2`, which on legacy rows whose synth
+    // never persisted would derive the protocol body from the raw
+    // baseline — silently promoting an unvalidated answer onto the
+    // most-shared public surface in the product. The post-fix
+    // contract: the legacy fallback receives `standardOutput: null`
+    // so the resolver cannot select the baseline as a protocol
+    // answer; the V2 paths read native → envelope → synth only and
+    // never include `standardOutput` in the chain.
+    const routesSrc = readFileSync(
+      resolve(__dirname, "../../server/routes.ts"),
+      "utf-8",
+    );
+
+    it("verification-share legacy resolver call passes standardOutput: null (#1193)", () => {
+      // Locate the verify-share route block and assert that within
+      // its bounds the legacy resolver is invoked with `standardOutput:
+      // null`. Slice the route block by its opening route marker so
+      // this assertion is local to the right code path.
+      const start = routesSrc.indexOf('app.get("/api/public/v/:verificationId"');
+      expect(start, "verify-share route handler must exist").toBeGreaterThan(0);
+      // End at the next top-level `app.get(` or `app.post(` registration
+      // — robust against future additions inside this handler.
+      const afterStart = routesSrc.slice(start + 1);
+      const nextRouteRel = afterStart.search(/\n\s*app\.(get|post|put|patch|delete)\(/);
+      const end = nextRouteRel >= 0 ? start + 1 + nextRouteRel : routesSrc.length;
+      const block = routesSrc.slice(start, end);
+      // Either no legacy resolver call remains in this block (V2 path
+      // collapsed it away) OR the call must explicitly pass
+      // `standardOutput: null`. Both satisfy the contract; the
+      // forbidden state is `standardOutput: matchedSession.standardOutput`.
+      const hasLegacyCall = /resolveFinalPublicAnswerV2\(/.test(block);
+      if (hasLegacyCall) {
+        expect(block).toContain("standardOutput: null");
+        expect(block).not.toMatch(
+          /standardOutput:\s*matchedSession\.standardOutput/,
+        );
+      }
+    });
+
+    it("verification-share V2 fallback sources answer from synthesizedOutput only (no standardOutput)", () => {
+      // Lock the V2-no-envelope branch on the verify-share route.
+      // The post-fix branch reads `matchedSession.synthesizedOutput || null`.
+      // The forbidden regression is any expression that ORs with
+      // `matchedSession.standardOutput` here.
+      const start = routesSrc.indexOf('app.get("/api/public/v/:verificationId"');
+      const afterStart = routesSrc.slice(start + 1);
+      const nextRouteRel = afterStart.search(/\n\s*app\.(get|post|put|patch|delete)\(/);
+      const end = nextRouteRel >= 0 ? start + 1 + nextRouteRel : routesSrc.length;
+      const block = routesSrc.slice(start, end);
+      // Forbidden pattern: any assignment that ORs synth with
+      // standardOutput inside the verify-share handler.
+      expect(block).not.toMatch(
+        /matchedSession\.synthesizedOutput\s*\|\|\s*matchedSession\.standardOutput/,
+      );
+      // Confirm the V2 passthrough branch is present.
+      expect(block).toContain(
+        "protocolOutput = matchedSession.synthesizedOutput || null;",
+      );
+    });
+
+    it("verification-share payload exposes baseline as a SEPARATE field (not as protocol answer)", () => {
+      // The payload must keep the raw baseline reachable for
+      // comparison rendering (which the public viewer wraps in the
+      // canonical unvalidated-baseline warning), but it must live in
+      // a distinct `standardOutput` slot — never as the value of
+      // `protocolOutput`. The presence of the assignment
+      //   `let standardOutput: string | null = matchedSession.standardOutput || null;`
+      // alongside the protocol-answer branch above proves the two
+      // fields are sourced independently.
+      const start = routesSrc.indexOf('app.get("/api/public/v/:verificationId"');
+      const afterStart = routesSrc.slice(start + 1);
+      const nextRouteRel = afterStart.search(/\n\s*app\.(get|post|put|patch|delete)\(/);
+      const end = nextRouteRel >= 0 ? start + 1 + nextRouteRel : routesSrc.length;
+      const block = routesSrc.slice(start, end);
+      expect(block).toContain(
+        "let standardOutput: string | null = matchedSession.standardOutput || null;",
+      );
+    });
+  });
 });

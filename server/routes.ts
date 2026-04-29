@@ -17311,9 +17311,40 @@ Be specific about content differences, not process details. Do not mention inter
         ? (sanitizeProtocolOutput(userInputRaw) || "").slice(0, 4000)
         : null;
 
+      // Task #1193 — protocol-answer extraction contract for the public
+      // verification-share payload. Source precedence (must match the
+      // /api/public/session/:id/view route exactly so the two surfaces
+      // expose the same answer for the same session):
+      //   1. native `finalPublicAnswer` persisted on adaptiveIntelligence
+      //   2. V2 terminal-outcome envelope `finalAnswer`
+      //   3. `synthesizedOutput` passthrough (gate-approved synth body)
+      //   4. legacy resolver — but with `standardOutput: null` so the
+      //      legacy backfill cannot promote the raw baseline as the
+      //      protocol answer (the previous regression).
+      // The raw baseline (`matchedSession.standardOutput`) is exposed
+      // separately on the payload as `standardOutput` for explicit
+      // comparison rendering, which is wrapped in the canonical
+      // unvalidated-baseline warning on the public viewer.
+      const v2OnVerifyShare = isTerminalOutcomeV2Enabled();
+      const v2VerifyEnvelope = v2OnVerifyShare
+        ? (aiData.terminalOutcome as { finalAnswer?: string | null } | null) ?? null
+        : null;
       let protocolOutput: string | null;
       if (finalPublicAnswerNative) {
         protocolOutput = finalPublicAnswerNative;
+      } else if (
+        v2OnVerifyShare &&
+        v2VerifyEnvelope &&
+        typeof v2VerifyEnvelope.finalAnswer === "string" &&
+        v2VerifyEnvelope.finalAnswer.length > 0
+      ) {
+        protocolOutput = v2VerifyEnvelope.finalAnswer;
+      } else if (v2OnVerifyShare) {
+        // V2 with no envelope material → synth passthrough only. NEVER
+        // fall back to standardOutput per #1193 contract; missing
+        // protocol body is a withhold/no-answer state, not a license to
+        // promote the unvalidated baseline.
+        protocolOutput = matchedSession.synthesizedOutput || null;
       } else {
         const legacyResolved = resolveFinalPublicAnswerV2({
           sessionId,
@@ -17321,7 +17352,11 @@ Be specific about content differences, not process details. Do not mention inter
           publicDecisionOutput: typeof aiData.publicDecisionOutput === "string"
             ? (aiData.publicDecisionOutput as string)
             : null,
-          standardOutput: matchedSession.standardOutput || null,
+          // #1193 — DO NOT pass standardOutput here. The legacy resolver
+          // would otherwise treat the raw baseline as a viable
+          // protocol-answer source on rows whose synth never persisted,
+          // re-introducing the public-share P0 this contract closes.
+          standardOutput: null,
           userInput: userInputRaw.slice(0, 2000),
           routeProfile: typeof aiData.routeProfile === "string"
             ? (aiData.routeProfile as string)
