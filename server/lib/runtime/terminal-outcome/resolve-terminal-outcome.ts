@@ -249,6 +249,113 @@ function hasWithholdSeverity(failures: ValidatorResult[]): boolean {
   return failures.some((f) => f.severity === "withheld");
 }
 
+// ─── Task #1168 — single explicit substantive-state mapping contract ─────
+//
+// Master spec Part 4 §4 / Task #1168 plan step 4 require a SINGLE
+// explicit translation from the truth-integrity gate's verdict (plus
+// the policy signals that complement it) to publicationState. Before
+// this contract existed the substantive section had FIVE independent
+// `publicationState: "..."` literals scattered across if-branches.
+// That is the dual-authority semantics the validator gate flagged in
+// review #7. From now on:
+//
+//   • `Section 6a` (above) handles `gate.metadata.withheld === true`
+//     directly. Substantive paths never reach this contract when the
+//     gate has already withheld.
+//   • Every NON-withheld-by-gate substantive branch consults this
+//     helper for its (state, reasonCode). No branch may invent its
+//     own state literal.
+//
+// The route discriminator drives body composition (each route has a
+// different cause text + sometimes a fresh policy-gate run); the
+// (state, reasonCode) pair is authoritative from `SUBSTANTIVE_ROUTE_TABLE`.
+type SubstantivePublicationRoute =
+  | "policy_suppression_validator"
+  | "policy_suppression_contradiction"
+  | "advisory_validator"
+  | "advisory_trust"
+  | "advisory_grounding"
+  | "certified";
+
+interface SubstantiveSignals {
+  /** Gate verdict; presence asserts gate.metadata.withheld === false
+   *  (Section 6a above hard-routes the withheld case). */
+  gateMetadata: TruthIntegrityMetadata;
+  blockingFailures: ValidatorResult[];
+  trustDegraded: boolean;
+  unresolvedContradiction: boolean;
+  groundingIncomplete: boolean;
+}
+
+/** The ONE place that maps (gate verdict + policy signals) → route.
+ *  Precedence ladder is locked and matches the prior if-chain order:
+ *    1. Validator-blocking with withhold severity → policy_suppression_validator
+ *    2. Validator-blocking (non-withhold severity) → advisory_validator
+ *    3. Trust degraded → advisory_trust
+ *    4. Unresolved cross-phase contradiction → policy_suppression_contradiction
+ *    5. Grounding incomplete → advisory_grounding
+ *    6. Otherwise → certified */
+function deriveSubstantivePublicationRoute(
+  signals: SubstantiveSignals,
+): SubstantivePublicationRoute {
+  // Defensive: callers MUST handle gate.metadata.withheld in Section
+  // 6a before reaching here. If this assertion ever fires, it means
+  // a new code path leaked a withheld gate verdict past Section 6a
+  // — which would re-introduce the bypass bug Task #1168 closed.
+  if (signals.gateMetadata.withheld) {
+    throw new Error(
+      "deriveSubstantivePublicationRoute: gate.metadata.withheld must be handled by Section 6a (truth-integrity gate is authoritative for withhold).",
+    );
+  }
+  if (signals.blockingFailures.length > 0) {
+    return hasWithholdSeverity(signals.blockingFailures)
+      ? "policy_suppression_validator"
+      : "advisory_validator";
+  }
+  if (signals.trustDegraded) return "advisory_trust";
+  if (signals.unresolvedContradiction) return "policy_suppression_contradiction";
+  if (signals.groundingIncomplete) return "advisory_grounding";
+  return "certified";
+}
+
+/** Authoritative (state, reasonCode) per route. NO substantive branch
+ *  may set these literals inline — every assignment is derived from
+ *  this single table. */
+const SUBSTANTIVE_ROUTE_TABLE: Readonly<
+  Record<
+    SubstantivePublicationRoute,
+    {
+      state: TerminalOutcomePublicationState;
+      reasonCode: TerminalOutcomeReasonCode;
+    }
+  >
+> = {
+  policy_suppression_validator: {
+    state: "withheld",
+    reasonCode: "WITHHELD_VALIDATOR_BLOCKING",
+  },
+  policy_suppression_contradiction: {
+    state: "withheld",
+    reasonCode: "WITHHELD_CROSS_PHASE_CONTRADICTION",
+  },
+  advisory_validator: {
+    state: "advisory",
+    reasonCode: "ADVISORY_VALIDATOR_DOWNGRADED",
+  },
+  advisory_trust: {
+    state: "advisory",
+    reasonCode: "ADVISORY_TRUST_DEGRADED",
+  },
+  advisory_grounding: {
+    state: "advisory",
+    reasonCode: "ADVISORY_PARTIAL_GROUNDING",
+  },
+  certified: {
+    state: "certified",
+    reasonCode: "CERTIFIED",
+  },
+};
+
 function mapSourceTypeToConfidence(
   publicationState: TerminalOutcomePublicationState,
 ): ConfidencePosture {
@@ -639,153 +746,167 @@ export function resolveTerminalOutcome(
   // diagnostics consistency.
   const publishedBody = gate.body;
 
-  // ── 7. Blocking validator failures ───────────────────────────────────
+  // ── 7-10. Substantive publication-state mapping ──────────────────────
+  // Task #1168 / architect review #7: the substantive section now
+  // consults a SINGLE explicit mapping contract for (state, reasonCode).
+  // The route discriminator drives body composition; the (state,
+  // reasonCode) pair is authoritative from `SUBSTANTIVE_ROUTE_TABLE`.
+  // No branch below sets a state literal directly.
   const blocking = blockingFailures(input.validators);
-  if (blocking.length > 0) {
-    if (hasWithholdSeverity(blocking)) {
+  const substantiveRoute = deriveSubstantivePublicationRoute({
+    gateMetadata: gate.metadata,
+    blockingFailures: blocking,
+    trustDegraded: input.trust?.trustDegraded === true,
+    unresolvedContradiction:
+      input.grounding?.hasUnresolvedContradiction === true,
+    groundingIncomplete: input.grounding?.decisionGroundingComplete === false,
+  });
+  const { state: routedState, reasonCode: routedReasonCode } =
+    SUBSTANTIVE_ROUTE_TABLE[substantiveRoute];
+
+  switch (substantiveRoute) {
+    case "policy_suppression_validator": {
       const causes = blocking
         .filter((b) => b.severity === "withheld")
-        .map((b) => b.userCauseLine ?? `A required check did not pass: ${b.id}`);
-      // Task #1168: validator-blocking-with-withhold is POLICY
-      // SUPPRESSION. Route through the gate with NULL candidates so the
+        .map(
+          (b) => b.userCauseLine ?? `A required check did not pass: ${b.id}`,
+        );
+      // Validator-blocking-with-withhold is POLICY SUPPRESSION. Route
+      // through a fresh policy-gate run with NULL candidates so the
       // body is the canonical envelope; capture the original substantive
       // candidate as a SuppressedCandidate so admin / audit views still
-      // see what was suppressed. The "what I can say safely" preview is
-      // intentionally dropped — the canonical envelope carries no
-      // cause-specific copy.
-      const gate = runIntegrityGate({
+      // see what was suppressed.
+      const policyGate = runIntegrityGate({
         synth: null,
         baseline: null,
         advisoryRecovery: null,
       });
       return buildOutcome({
         input,
-        publicationState: "withheld",
-        publicationReasonCode: "WITHHELD_VALIDATOR_BLOCKING",
+        publicationState: routedState,
+        publicationReasonCode: routedReasonCode,
         sourceAnswerType: "substantive_answer",
-        finalAnswer: gate.body,
+        finalAnswer: policyGate.body,
         finalAnswerSource: "truth_integrity_gate",
         advisoryCauses: [],
         withheldCauses: causes,
         failureCause: null,
-        truthIntegrityMetadata: gate.metadata,
+        truthIntegrityMetadata: policyGate.metadata,
         suppressedCandidates: collectSuppressedCandidates(
           input,
           "validator_blocking",
         ),
       });
     }
-    // Non-withhold-severity failures → advisory (answer survives).
-    const causes = blocking.map(
-      (b) => b.userCauseLine ?? "A supporting check did not fully pass.",
-    );
-    return buildOutcome({
-      input,
-      publicationState: "advisory",
-      publicationReasonCode: "ADVISORY_VALIDATOR_DOWNGRADED",
-      sourceAnswerType: "substantive_answer",
-      finalAnswer: publishedBody,
-      finalAnswerSource: candidate.source,
-      advisoryCauses: causes,
-      withheldCauses: [],
-      failureCause: null,
-      truthIntegrityMetadata: gate.metadata,
-    });
-  }
-
-  // ── 8. Trust-degradation demotion (master spec §11, prior Task #1016) ─
-  if (input.trust?.trustDegraded === true) {
-    const causes =
-      input.trust.trustDegradedReasons && input.trust.trustDegradedReasons.length > 0
-        ? input.trust.trustDegradedReasons
-        : ["A validator downgraded the result from certified to advisory."];
-    return buildOutcome({
-      input,
-      publicationState: "advisory",
-      publicationReasonCode: "ADVISORY_TRUST_DEGRADED",
-      sourceAnswerType: "substantive_answer",
-      finalAnswer: publishedBody,
-      finalAnswerSource: candidate.source,
-      advisoryCauses: causes,
-      withheldCauses: [],
-      failureCause: null,
-      truthIntegrityMetadata: gate.metadata,
-    });
-  }
-
-  // ── 8b. Unresolved cross-phase contradiction → withheld ───────────────
-  // Hard certified-path criterion (master spec §4): the resolver must
-  // route to WITHHELD_CROSS_PHASE_CONTRADICTION whenever the upstream
-  // signal flags an unresolved contradiction. This branch sits AHEAD of
-  // the partial-grounding (advisory) and certified branches because
-  // a contradiction is fatal to certification — never demoted.
-  if (input.grounding?.hasUnresolvedContradiction === true) {
-    const causes = input.grounding.unresolvedContradictionCauses ?? [];
-    // Task #1168: cross-phase contradiction is POLICY SUPPRESSION.
-    // Route through the gate with NULL candidates so the canonical
-    // envelope is the published body; the original substantive
-    // candidate (which the resolver had already accepted) is captured
-    // as a SuppressedCandidate for admin / audit visibility. Cause-
-    // specificity flows through `withheldCauses[]`.
-    const policyGate = runIntegrityGate({
-      synth: null,
-      baseline: null,
-      advisoryRecovery: null,
-    });
-    return buildOutcome({
-      input,
-      publicationState: "withheld",
-      publicationReasonCode: "WITHHELD_CROSS_PHASE_CONTRADICTION",
-      sourceAnswerType: "substantive_answer",
-      finalAnswer: policyGate.body,
-      finalAnswerSource: "truth_integrity_gate",
-      advisoryCauses: [],
-      withheldCauses:
-        causes.length > 0 ? causes : ["unresolved cross-phase contradiction"],
-      failureCause: null,
-      truthIntegrityMetadata: policyGate.metadata,
-      suppressedCandidates: collectSuppressedCandidates(
+    case "advisory_validator": {
+      // Non-withhold-severity blocking failures → advisory (answer survives).
+      const causes = blocking.map(
+        (b) => b.userCauseLine ?? "A supporting check did not fully pass.",
+      );
+      return buildOutcome({
         input,
-        "cross_phase_contradiction",
-      ),
-    });
+        publicationState: routedState,
+        publicationReasonCode: routedReasonCode,
+        sourceAnswerType: "substantive_answer",
+        finalAnswer: publishedBody,
+        finalAnswerSource: candidate.source,
+        advisoryCauses: causes,
+        withheldCauses: [],
+        failureCause: null,
+        truthIntegrityMetadata: gate.metadata,
+      });
+    }
+    case "advisory_trust": {
+      // Trust-degradation demotion (master spec §11, prior Task #1016).
+      const causes =
+        input.trust?.trustDegradedReasons &&
+        input.trust.trustDegradedReasons.length > 0
+          ? input.trust.trustDegradedReasons
+          : ["A validator downgraded the result from certified to advisory."];
+      return buildOutcome({
+        input,
+        publicationState: routedState,
+        publicationReasonCode: routedReasonCode,
+        sourceAnswerType: "substantive_answer",
+        finalAnswer: publishedBody,
+        finalAnswerSource: candidate.source,
+        advisoryCauses: causes,
+        withheldCauses: [],
+        failureCause: null,
+        truthIntegrityMetadata: gate.metadata,
+      });
+    }
+    case "policy_suppression_contradiction": {
+      // Unresolved cross-phase contradiction is POLICY SUPPRESSION.
+      // Route through a fresh policy-gate run with NULL candidates so
+      // the canonical envelope is the published body; the original
+      // substantive candidate (which the resolver had already accepted)
+      // is captured as a SuppressedCandidate for admin / audit visibility.
+      const causes = input.grounding?.unresolvedContradictionCauses ?? [];
+      const policyGate = runIntegrityGate({
+        synth: null,
+        baseline: null,
+        advisoryRecovery: null,
+      });
+      return buildOutcome({
+        input,
+        publicationState: routedState,
+        publicationReasonCode: routedReasonCode,
+        sourceAnswerType: "substantive_answer",
+        finalAnswer: policyGate.body,
+        finalAnswerSource: "truth_integrity_gate",
+        advisoryCauses: [],
+        withheldCauses:
+          causes.length > 0
+            ? causes
+            : ["unresolved cross-phase contradiction"],
+        failureCause: null,
+        truthIntegrityMetadata: policyGate.metadata,
+        suppressedCandidates: collectSuppressedCandidates(
+          input,
+          "cross_phase_contradiction",
+        ),
+      });
+    }
+    case "advisory_grounding": {
+      // Grounding incomplete (protocol writer could not verify all
+      // required decision-section grounding) → advisory.
+      const missing = input.grounding?.groundingMissingFields ?? [];
+      const causes =
+        missing.length > 0
+          ? [
+              `Some supporting fields could not be verified: ${missing.join(", ")}.`,
+            ]
+          : ["Some supporting fields could not be verified."];
+      return buildOutcome({
+        input,
+        publicationState: routedState,
+        publicationReasonCode: routedReasonCode,
+        sourceAnswerType: "substantive_answer",
+        finalAnswer: publishedBody,
+        finalAnswerSource: candidate.source,
+        advisoryCauses: causes,
+        withheldCauses: [],
+        failureCause: null,
+        truthIntegrityMetadata: gate.metadata,
+      });
+    }
+    case "certified": {
+      // All conditions satisfied → certified.
+      return buildOutcome({
+        input,
+        publicationState: routedState,
+        publicationReasonCode: routedReasonCode,
+        sourceAnswerType: "substantive_answer",
+        finalAnswer: publishedBody,
+        finalAnswerSource: candidate.source,
+        advisoryCauses: [],
+        withheldCauses: [],
+        failureCause: null,
+        truthIntegrityMetadata: gate.metadata,
+      });
+    }
   }
-
-  // ── 9. Grounding incomplete (protocol writer could not verify all
-  //      required decision-section grounding) → advisory ────────────────
-  if (input.grounding?.decisionGroundingComplete === false) {
-    const missing = input.grounding.groundingMissingFields ?? [];
-    const causes =
-      missing.length > 0
-        ? [`Some supporting fields could not be verified: ${missing.join(", ")}.`]
-        : ["Some supporting fields could not be verified."];
-    return buildOutcome({
-      input,
-      publicationState: "advisory",
-      publicationReasonCode: "ADVISORY_PARTIAL_GROUNDING",
-      sourceAnswerType: "substantive_answer",
-      finalAnswer: publishedBody,
-      finalAnswerSource: candidate.source,
-      advisoryCauses: causes,
-      withheldCauses: [],
-      failureCause: null,
-      truthIntegrityMetadata: gate.metadata,
-    });
-  }
-
-  // ── 10. All conditions satisfied → certified ─────────────────────────
-  return buildOutcome({
-    input,
-    publicationState: "certified",
-    publicationReasonCode: "CERTIFIED",
-    sourceAnswerType: "substantive_answer",
-    finalAnswer: publishedBody,
-    finalAnswerSource: candidate.source,
-    advisoryCauses: [],
-    withheldCauses: [],
-    failureCause: null,
-    truthIntegrityMetadata: gate.metadata,
-  });
 }
 
 /** Build a guaranteed-failed outcome from a caught error. The persistence

@@ -641,36 +641,37 @@ function main(): number {
   //
   // After Task #1168 the truth-integrity gate is the only producer of
   // user-visible withhold envelopes. Direct callers of
-  // `buildWithheldFinalAnswer` are restricted to:
-  //   - shared/truth-integrity.ts            — the gate's own builder
-  //   - shared/terminal-outcome.ts           — the function's definition
-  //   - server/lib/runtime/terminal-outcome/ — barrel re-exports
-  //   - server/lib/runtime/output/honest-failure-generator.ts
-  //                                          — runtime-error envelope
-  //   - shared/, tests/, scripts/            — type carriers / fixtures
-  // Any new call from elsewhere reintroduces the multi-envelope drift
-  // that produced the session-13380 regression. Flag it.
+  // `buildWithheldFinalAnswer` are restricted to a small EXACT-PATH
+  // allow-list (no broad prefixes). Tests and scripts retain a
+  // directory-prefix allow because they are not production code paths.
+  //
+  // Approved canonical locations:
+  //   - shared/terminal-outcome.ts  — the function's definition itself
+  //   - shared/truth-integrity.ts   — the gate's canonical builder
+  //                                    (the ONE production caller)
+  //
+  // Any production code outside this exact-file allow-list (including
+  // the resolver, the runtime-error path, output/* helpers, or any
+  // type-carrier file under `shared/`) reintroduces the multi-envelope
+  // drift that produced the session-13380 regression. Flag it.
   const BUILD_WITHHELD_CALL_PATTERN = "\\bbuildWithheldFinalAnswer\\(";
-  // Tightened post-Task-#1168 + architect review #6 (validation gate).
-  // Only the canonical body builder in `shared/truth-integrity.ts`,
-  // type-carrier files in `shared/`, and tests/scripts/fixtures may
-  // call `buildWithheldFinalAnswer`. The resolver
-  // (`server/lib/runtime/terminal-outcome/`) and runtime-error path
-  // (`honest-failure-generator.ts`) intentionally do NOT appear in
-  // this allow-list — the resolver builds bodies via
-  // `runIntegrityGate(...)` and the runtime-error path uses the
-  // pre-existing `FAILURE_ENVELOPE_FINAL_ANSWER` constant. Any
-  // future direct call from server runtime modules is a
-  // multi-envelope reintroduction and must fail this guard.
-  const BUILD_WITHHELD_ALLOWED_PREFIXES = [
-    "shared/",
-    "tests/",
-    "scripts/",
-  ];
+  // EXACT file paths that may legitimately call the canonical builder.
+  // Per architect review #7 follow-up (validation gate), no broad
+  // `shared/` prefix — the resolver, runtime-error path, output
+  // helpers, and any future shared/* file MUST go through the gate.
+  const BUILD_WITHHELD_ALLOWED_FILES = new Set<string>([
+    "shared/terminal-outcome.ts",
+    "shared/truth-integrity.ts",
+  ]);
+  // Test + script directories are non-production fixtures; they may
+  // construct envelopes for assertion / migration tooling. Production
+  // code must never appear under these prefixes.
+  const BUILD_WITHHELD_ALLOWED_NONPROD_PREFIXES = ["tests/", "scripts/"];
   const buildWithheldHits = rgPattern(BUILD_WITHHELD_CALL_PATTERN);
   for (const h of buildWithheldHits) {
     const norm = normalizePath(h.file);
-    if (BUILD_WITHHELD_ALLOWED_PREFIXES.some((p) => norm.startsWith(p))) continue;
+    if (BUILD_WITHHELD_ALLOWED_FILES.has(norm)) continue;
+    if (BUILD_WITHHELD_ALLOWED_NONPROD_PREFIXES.some((p) => norm.startsWith(p))) continue;
     if (hasAllowMarker(h.file, h.line)) continue;
     flagged.push({
       file: h.file,
