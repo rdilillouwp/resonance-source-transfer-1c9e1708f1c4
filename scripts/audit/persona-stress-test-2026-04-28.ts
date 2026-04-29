@@ -27,6 +27,16 @@
  *   - rerun.json / responses.json / REPORT.md / BUG_REPORT.md show only the
  *     final selected attempt and never expose the A/B/C/D taxonomy.
  *
+ * Auth-context contract (Task #1172):
+ *   - The CookieJar that submits a session OWNS that session and is the
+ *     ONLY jar that can fetch /api/public/session/:id/view for it.
+ *   - The harness threads the submission jar from submitOne() through to
+ *     captureResponse() and reuses it for the viewer fetch. A fresh jar
+ *     would 404 because forcePublic=true is admin-only and is silently
+ *     dropped for non-admin callers (server/routes.ts ~15871-15909).
+ *   - See the AUTH-CONTEXT CONTRACT comment block above captureResponse()
+ *     for the full rationale.
+ *
  * Env:
  *   LIVE_BASE_URL     optional — defaults to https://urbanwolfprotocol.com
  *                     (production). Set to http://127.0.0.1:5000 only for
@@ -367,12 +377,16 @@ function saveState(state: RunState): void {
 // Returns both the AttemptRow AND the cookie jar that submitted the run.
 // The jar is required by captureResponse to fetch /api/public/session/:id/view
 // — the route is ownership-gated via the `resonance_session` cookie set at
-// invite-redeem time, and a fresh anonymous jar will silently 404.
+// invite-redeem time, and a fresh anonymous jar will silently 404
+// (forcePublic=true is admin-only and silently dropped for non-admin
+// callers; see captureResponse() AUTH-CONTEXT CONTRACT for the full
+// rationale and the server-side enforcement points).
 //
 // The jar is intentionally NOT attached to AttemptRow (which is serialized
 // to _state.json on every save) — it's an in-memory transport from
 // submitOne → captureResponse only, threaded through the orchestrator.
 async function submitOne(
+  jar: CookieJar,
   promptIdx: number,
   promptText: string,
   attempt: number,
@@ -392,7 +406,6 @@ async function submitOne(
     error: null,
   };
   try {
-    const jar = new CookieJar();
     await seedCsrf(jar);
     const redeem = await apiRequest(jar, "POST", "/api/public/invite/redeem", {
       code: INVITE_CODE,
@@ -433,23 +446,35 @@ function writeStallDiagnostic(diag: StallDiagnostic): string {
 
 // ── Public-response capture ─────────────────────────────────────────────
 //
-// Auth-context contract for the viewer fetch:
-//   /api/public/session/:id/view is ownership-gated. Ownership lives on the
-//   `resonance_session` cookie that was set by /api/public/invite/redeem at
-//   submission time. The jar that submitted the run owns the session via
-//   `inviteCodeId` (or `userSessionId`) linkage on `user_sessions` and will
-//   therefore be admitted by the route's owns-via-invite branch — WITHOUT
-//   needing `forcePublic=true` (which is admin-only and silently ignored
-//   for non-admins, causing a 404 fall-through). A fresh anonymous jar will
-//   ALWAYS 404 against this endpoint, no matter the publication state.
+// AUTH-CONTEXT CONTRACT (do not regress):
+//   /api/public/session/:id/view is ownership-gated. Ownership lives on
+//   the `resonance_session` cookie that /api/public/invite/redeem issued
+//   into the SAME CookieJar that then submitted /api/public/run. Server-
+//   side, the route grants ownership-based access only when the request's
+//   user-session cookie matches session.userSessionId, session.inviteCodeId,
+//   or the authenticated account id (server/routes.ts ~15871-15909).
+//   The jar that submitted the run owns the session via `inviteCodeId`
+//   (or `userSessionId`) linkage on `user_sessions` and will therefore be
+//   admitted by the route's owns-via-invite branch WITHOUT needing
+//   `forcePublic=true` — that query parameter is admin-only and is
+//   silently dropped for non-admin callers, causing a 404 fall-through.
+//   See scripts/audit/phase-i-admin-view-as-user.ts for the assertion
+//   that an unauthenticated forcePublic=true request must be rejected.
+//   A FRESH anonymous CookieJar with only a CSRF cookie cannot view the
+//   session and gets 404 (the route deliberately conflates "not found"
+//   with "not yours" to avoid leaking IDs).
 //
-//   Therefore: the harness MUST reuse the submission jar. On a resume code
+//   Therefore: this function MUST receive the same jar that submitOne()
+//   used to redeem the invite + submit /api/public/run. On a resume code
 //   path (where the run was submitted in a prior process and the jar is
 //   gone), we accept that the HTTP /view fetch can't be reproduced and
-//   fall back to the in-process buildPublicResponseForSession body — which
-//   is what `rawAnswer` / `rawLength` already capture. The "rendered vs raw"
-//   sanitation-delta diagnostic is unavailable on resumed sessions; that is
-//   an acceptable trade-off for not burning another invite use on resume.
+//   fall back to the in-process buildPublicResponseForSession body —
+//   which is what `rawAnswer` / `rawLength` already capture. The
+//   "rendered vs raw" sanitation-delta diagnostic is unavailable on
+//   resumed sessions; that is an acceptable trade-off for not burning
+//   another invite use on resume. Constructing a new jar locally was the
+//   bug fixed by Task #1172 and would put us straight back into the HTTP
+//   404 trail in _state.json.
 async function captureResponse(
   row: AttemptRow,
   submissionJar: CookieJar | null,
@@ -468,17 +493,22 @@ async function captureResponse(
     // Rendered = what the public viewer endpoint actually returns to the
     // browser (post sanitation / standardOutput vs protocolOutput
     // routing). Captured by hitting /api/public/session/:id/view via the
-    // SUBMISSION JAR (ownership-bound). A delta between rawLength and
-    // renderedLength is a P1-flagged truncation/sanitation finding.
+    // SUBMISSION JAR (ownership-bound; see contract above). A delta
+    // between rawLength and renderedLength is a P1-flagged truncation/
+    // sanitation finding.
     //
     // Default fallback: rendered := raw. Used when (a) submissionJar is
-    // null because we resumed a session from a prior process, or (b) the
-    // session is in a publication state the viewer route declines to
-    // surface to the owner (e.g. withheld → 403, recorded distinctly).
+    // null because we resumed a session from a prior process (the
+    // original jar lived in that process's memory and is gone — re-
+    // redeeming the invite here would burn an extra use and create a
+    // different ownership tie), or (b) the session is in a publication
+    // state the viewer route declines to surface to the owner (e.g.
+    // withheld → 403, recorded distinctly so it is never confused with
+    // the auth-404 regression).
     row.renderedAnswer = row.rawAnswer;
     row.renderedLength = row.rawLength;
     if (!submissionJar) {
-      row.error = ((row.error ?? "") + ` | viewer_fetch: skipped (resumed session, no submission jar)`).trim();
+      row.error = ((row.error ?? "") + ` | viewer_fetch: skipped_no_jar (resumed_from_persisted_state)`).trim();
     } else {
       try {
         const view = await apiRequest<Record<string, unknown>>(
@@ -495,12 +525,19 @@ async function captureResponse(
           row.renderedAnswer = rendered as string;
           row.renderedLength = (rendered as string).length;
         } else if (view.status === 403) {
-          // Withheld-but-reachable: the route confirms the row exists and
-          // we own it, but its publication state is not viewer-eligible
-          // (publication_state = withheld / failed). Record distinctly so
-          // it isn't conflated with the auth-context 404 this fix retired,
-          // and leave the raw fallback in place.
-          row.error = ((row.error ?? "") + ` | viewer_fetch: HTTP 403 (withheld; raw body retained)`).trim();
+          // Withheld-but-reachable: the route confirms the row exists
+          // and we own it, but its publication state is not viewer-
+          // eligible (publication_state = withheld / failed / still in
+          // progress). NOT an auth failure — the owner-jar reached the
+          // route fine; the route refused to publish a body. Record
+          // distinctly so post-run analysis does not conflate this with
+          // the auth-context 404 this fix retired, and leave the raw
+          // fallback in place.
+          const v403 = (view.json && typeof view.json === "object")
+            ? view.json as Record<string, unknown>
+            : {};
+          const pubState = typeof v403["publicationState"] === "string" ? v403["publicationState"] : "?";
+          row.error = ((row.error ?? "") + ` | viewer_fetch: HTTP 403 publicationState=${pubState} (reachable_but_withheld; raw body retained)`).trim();
         } else {
           row.error = ((row.error ?? "") + ` | viewer_fetch: HTTP ${view.status}`).trim();
         }
@@ -567,9 +604,10 @@ async function runOnePromptToCompletion(
 ): Promise<AttemptRow> {
   let lastSession: number | null = null;
   // Tracks the jar that submitted the CURRENT attempt's session, so the
-  // viewer fetch in captureResponse can reuse it (ownership-bound). Reset
-  // to null on resume paths (where the original jar is gone) and on
-  // submission failure.
+  // viewer fetch in captureResponse() can reuse it (ownership-bound).
+  // Held across iterations and reset to null on resume paths (where the
+  // prior process's jar is gone) and on submission failure / budget-
+  // exhausted tail. See captureResponse() AUTH-CONTEXT CONTRACT.
   let currentJar: CookieJar | null = null;
   while (pState.attempts.filter((a) => a.purpose === purpose).length < MAX_ATTEMPTS) {
     // Resume-aware: if the most-recent attempt for this purpose already
@@ -634,7 +672,14 @@ async function runOnePromptToCompletion(
       console.log(
         `\n[persona] prompt #${pState.idx} (${purpose}) — attempt ${attemptNum}/${MAX_ATTEMPTS}`,
       );
+      // Fresh submission jar — passed into submitOne so the
+      // /api/public/invite/redeem call can attach the ownership cookie
+      // to it. submitOne returns the same jar back (or null on early
+      // failure) so captureResponse() can reuse it for the public
+      // viewer fetch — see AUTH-CONTEXT CONTRACT above captureResponse.
+      const freshJar = new CookieJar();
       const submission = await submitOne(
+        freshJar,
         pState.idx,
         pState.prompt,
         attemptNum,
