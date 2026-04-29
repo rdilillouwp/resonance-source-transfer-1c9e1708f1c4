@@ -13,7 +13,10 @@ this contract does not cover something you need, extend the contract here
 | Canonical fixture suite | `benchmarks/fixtures/v1/` |
 | Frozen report schema | `scripts/benchmarks/types.ts` |
 | Harness runner | `scripts/benchmarks/run-suite.ts` |
-| Output-diff tool | `scripts/benchmarks/diff-reports.ts` |
+| Output-diff tool (canonical fields) | `scripts/benchmarks/diff-reports.ts` |
+| Structural-equivalence comparator (Task #1171) | `scripts/benchmarks/structural-comparator.ts` |
+| I1–I8 invariant checker (Task #1171) | `scripts/benchmarks/bench-pipeline-invariants.ts` |
+| Failure-pattern reporter (Task #1171) | `scripts/benchmarks/failure-patterns.ts` |
 | Captured baseline (the reference) | `benchmarks/baseline/` |
 | This contract | `benchmarks/CONTRACT.md` |
 
@@ -151,3 +154,101 @@ only when:
   PR and reference this section.
 
 In all other cases, downstream tasks compare to the existing baseline.
+
+## Pipeline invariant enforcement (Task #1171)
+
+The bench harness now enforces eight structural invariants (**I1–I8**)
+on every captured run. The invariants mirror the runtime A1–A5
+assertions in `server/lib/runtime/output/assert-pipeline-invariants.ts`
+(Task #1170) and add three bench-only extensions that exercise signals
+only observable post-capture. The `pipeline_structural_fields` block on
+every per-run record (added in `REPORT_SCHEMA_VERSION` 1.2.0) is the
+input to the checker.
+
+### Invariant catalog
+
+| Code | Description |
+| --- | --- |
+| `I1_PUBLICATION_STATE_INVALID` | `publication_state` must be in the canonical 4-vocab `{certified, advisory, withheld, failed}`. |
+| `I2_PUBLICATION_REASON_CODE_MISSING` | `publication_reason_code` must be a non-empty string whenever `publication_state` was observed. |
+| `I3_WITHHELD_CAUSES_EMPTY` | When `publication_state="withheld"` and the reason code is policy-driven (not `WITHHELD_EMPTY_OR_INVALID`), `withheld_causes` must be non-empty (or the reason itself must be in the policy allowlist). |
+| `I4_BODY_STATE_INCONSISTENT` | Body↔state coherence: `withheld` ⇒ body byte-equals `CANONICAL_WITHHOLD_BODY`; `failed` ⇒ body byte-equals `FAILURE_ENVELOPE_FINAL_ANSWER`; `certified`/`advisory` ⇒ body non-empty AND ≠ either envelope. |
+| `I5_CHOSEN_SOURCE_MISSING_OR_INVALID` | `chosen_source` (gate metadata) must be in `{synth, baseline, recovery, none}`. |
+| `I6_CANDIDATE_COUNT_INVALID` | `candidate_count` must be a non-negative integer; on `certified`/`advisory` it must be ≥ 1. |
+| `I7_CONFIDENCE_TIER_INVALID` | `confidence_tier` (when emitted) must be one of `{none, low, medium, high}`. |
+| `I8_SOURCE_ANSWER_TYPE_INCOHERENT` | Locked equivalences: `source_answer_type="runtime_error"` ⇔ `publication_state="failed"`; `source_answer_type="safety_refusal"` ⇔ `publication_state="withheld"`. |
+
+Every invariant additionally has a `*_NOT_OBSERVABLE` sibling that the
+checker emits when the necessary field was not exposed by the running
+server (e.g. the `/sessions/:id/public-response` endpoint returned 404
+because `publicResponseV2` is disabled). Not-observable notes are
+informational and never cause a non-zero exit.
+
+### Tooling
+
+```bash
+# Apply I1–I8 to a captured report bundle.
+tsx scripts/benchmarks/bench-pipeline-invariants.ts benchmarks/baseline [--json]
+
+# Compare two report bundles for structural drift.
+tsx scripts/benchmarks/structural-comparator.ts benchmarks/baseline /tmp/candidate-report [--json]
+
+# Aggregate failure patterns from a captured bundle (always exits 0).
+tsx scripts/benchmarks/failure-patterns.ts benchmarks/baseline [--json]
+```
+
+Exit codes (mirror `diff-reports.ts`):
+
+| Code | Meaning |
+| --- | --- |
+| 0 | No violations / structural drift |
+| 1 | At least one I-violation or strict structural diff |
+| 2 | Baseline contains scaffold record(s); regenerate first |
+| 3 | Harness/CLI error |
+
+`run-suite.ts` runs the I-checker against every captured run inline.
+The full suite exits with code 1 if any captured run violated an
+invariant. The harness also emits `failure-patterns.json` next to
+`aggregate.json` after every run.
+
+### What is NOT enforced from the public surface
+
+Two runtime invariants are intentionally **not** mirrored on the bench
+side because the underlying signals are not exposed by the public HTTP
+surface:
+
+1. **Runtime A4 (`A4_SYNTH_MISMATCH`)** — column-write persistence-mode
+   invariant on the `synthesized_output` storage column (must be
+   `preserve_and_mark_stale` whenever `chosenSource ≠ "synth"` so a
+   non-synth body cannot land in the synth column). This is a server-side
+   write-time invariant on the persistence layer; the persistence mode is
+   never serialized over `/status` or `/sessions/:id/public-response`.
+   Bench captures cannot observe it. The runtime A4 assertion enforces
+   it at write time inside the server (Task #1170) and there is no
+   bench-side I-code analogue. The bench's I5 (`chosen_source` vocab)
+   and I8 (state↔source coherence) cover the publicly observable
+   half of the A1/A4 contract pair.
+
+2. **`suppressed_candidates_count`** — admin-only by design (exposing
+   the content publicly would defeat the suppression that triggered
+   the withhold). The bench harness records this field as `null` in
+   every standard capture; the runtime A3 assertion still enforces the
+   contract at write time inside the server (Task #1170). The bench's
+   I3 covers the publicly observable half via the `withheld_causes`
+   set.
+
+If a future task moves either signal onto the public surface, add the
+matching I-code (with its `_NOT_OBSERVABLE` sibling) and bump
+`REPORT_SCHEMA_VERSION`.
+
+### Re-baselining for invariant changes
+
+If you intentionally change a runtime invariant (add a new I-code,
+relax a vocab, accept a new envelope body), you must:
+
+1. Update the runtime assertion module if applicable.
+2. Update `bench-pipeline-invariants.ts` and the catalog above.
+3. Bump `REPORT_SCHEMA_VERSION` if the structural-fields block shape
+   changed.
+4. Re-baseline with `bench-capture` against a server running the new
+   runtime so the new invariants are exercised end-to-end.

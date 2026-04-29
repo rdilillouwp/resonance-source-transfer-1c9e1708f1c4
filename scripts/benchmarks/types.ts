@@ -7,7 +7,16 @@
 // and silent shape changes break the contract.
 // ═══════════════════════════════════════════════════════════════════════════
 
-export const REPORT_SCHEMA_VERSION = "1.1.0";
+// Task #1171 — bumped from 1.1.0 → 1.2.0 to add the optional
+// `pipeline_structural_fields` block to PerRunRecord. The block records the
+// canonical pipeline-invariant signals (publication state, withhold causes,
+// chosen source, candidate count, body↔envelope coherence, etc.) so the
+// bench harness can apply the I1–I8 invariant checker (see
+// scripts/benchmarks/bench-pipeline-invariants.ts) and the structural
+// comparator (scripts/benchmarks/structural-comparator.ts). Old captures
+// without the block remain readable; the checker treats absent fields as
+// "not_observable" rather than as violations.
+export const REPORT_SCHEMA_VERSION = "1.2.0";
 
 export type ComplexityTier = "light" | "medium" | "heavy";
 export type FixtureMode = "Analyze" | "Express";
@@ -105,7 +114,100 @@ export interface PerRunRecord {
    */
   capture_status: "captured" | "scaffold_pending_regeneration";
   capture_error?: string;
+  /**
+   * Task #1171 — structural pipeline-invariant snapshot captured directly
+   * from the running server's terminal-outcome surface (`/api/public/status`
+   * + `/api/sessions/:id/public-response`). This block is the input to the
+   * I1–I8 bench invariant checker and to the structural comparator. Every
+   * field is nullable: when a signal is not observable from the public
+   * surfaces (e.g. `suppressed_candidates_count`, which is admin-only by
+   * design) the field stays `null` and the I-checker emits an
+   * informational "not_observable" note rather than a violation. Absent on
+   * legacy captures from before schema_version 1.2.0 — the checker and
+   * comparator both tolerate the missing block.
+   */
+  pipeline_structural_fields?: PipelineStructuralFields | null;
+  /**
+   * Task #1171 — list of I1–I8 violations detected by the bench invariant
+   * checker against this captured run's `pipeline_structural_fields`.
+   * Empty array means "all observable invariants held". Absent on legacy
+   * captures from before schema_version 1.2.0.
+   */
+  pipeline_invariant_violations?: PipelineInvariantViolationRecord[];
 }
+
+/**
+ * Task #1171 — structural pipeline snapshot captured per run.
+ *
+ * Field source map (live capture path):
+ *   publication_state            ← /api/public/status .publicationState
+ *   publication_reason_code      ← /api/public/status .publicationReasonCode
+ *   withhold_reason_code         ← /api/public/status .withholdReasonCode
+ *   withhold_reason_detail       ← /api/public/status .withholdReasonDetail
+ *   withheld_causes              ← /api/sessions/:id/public-response .publicResponse.withheldCauses (mirrored)
+ *                                  OR /api/public/status .withheldCauses (V2 view)
+ *   advisory_causes              ← analogous to withheld_causes
+ *   chosen_source                ← publicResponse.truthIntegrity.chosenSource
+ *   candidate_count              ← publicResponse.truthIntegrity.candidateCount
+ *   confidence_tier              ← publicResponse.truthIntegrity.confidenceTier
+ *   fallback_used                ← publicResponse.truthIntegrity.fallbackUsed
+ *   body_length                  ← length of synthesized body string
+ *   body_equals_withhold_envelope ← body byte-equals CANONICAL_WITHHOLD_BODY
+ *   body_equals_failure_envelope  ← body byte-equals FAILURE_ENVELOPE_FINAL_ANSWER
+ *   source_answer_type           ← /api/public/status .sourceAnswerType / .finalPublicAnswerSource (when present)
+ *   suppressed_candidates_count  ← NOT EXPOSED publicly; stays null in standard captures
+ *
+ * Any field that the harness could not retrieve is recorded as `null`.
+ */
+export interface PipelineStructuralFields {
+  publication_state: "certified" | "advisory" | "withheld" | "failed" | null;
+  publication_reason_code: string | null;
+  withhold_reason_code: string | null;
+  withhold_reason_detail: string | null;
+  withheld_causes: string[] | null;
+  advisory_causes: string[] | null;
+  chosen_source: "synth" | "baseline" | "recovery" | "none" | string | null;
+  candidate_count: number | null;
+  confidence_tier: "none" | "low" | "medium" | "high" | string | null;
+  fallback_used: boolean | null;
+  body_length: number | null;
+  body_equals_withhold_envelope: boolean | null;
+  body_equals_failure_envelope: boolean | null;
+  source_answer_type: string | null;
+  suppressed_candidates_count: number | null;
+}
+
+/**
+ * Task #1171 — recorded I1–I8 violation. Mirrors the runtime assertion
+ * shape (`PipelineInvariantViolation` in
+ * `server/lib/runtime/output/assert-pipeline-invariants.ts`) but uses
+ * bench-side I-codes so reviewers can tell at a glance whether the
+ * violation was caught at runtime (A1–A5) or at bench-capture (I1–I8).
+ */
+export interface PipelineInvariantViolationRecord {
+  code: BenchPipelineInvariantCode;
+  severity: "violation" | "info";
+  detail: string;
+  fields: Record<string, unknown>;
+}
+
+export type BenchPipelineInvariantCode =
+  | "I1_PUBLICATION_STATE_INVALID"
+  | "I2_PUBLICATION_REASON_CODE_MISSING"
+  | "I3_WITHHELD_CAUSES_EMPTY"
+  | "I4_BODY_STATE_INCONSISTENT"
+  | "I5_CHOSEN_SOURCE_MISSING_OR_INVALID"
+  | "I6_CANDIDATE_COUNT_INVALID"
+  | "I7_CONFIDENCE_TIER_INVALID"
+  | "I8_SOURCE_ANSWER_TYPE_INCOHERENT"
+  | "I1_NOT_OBSERVABLE"
+  | "I2_NOT_OBSERVABLE"
+  | "I3_NOT_OBSERVABLE"
+  | "I4_NOT_OBSERVABLE"
+  | "I5_NOT_OBSERVABLE"
+  | "I6_NOT_OBSERVABLE"
+  | "I7_NOT_OBSERVABLE"
+  | "I8_NOT_OBSERVABLE";
 
 export interface AggregateReport {
   schema_version: string;

@@ -55,7 +55,21 @@ import {
   type FixtureSpec,
   type PerRunRecord,
   type PhaseTimingRecord,
+  type PipelineStructuralFields,
 } from "./types";
+// Task #1171 — bench-side pipeline-invariant + failure-pattern modules. The
+// invariant checker mirrors the runtime A1–A5 contract (with three bench-only
+// extensions I6–I8); the failure-pattern aggregator emits a JSON summary
+// next to the per-run / aggregate reports.
+import {
+  BENCH_CANONICAL_FAILURE_BODY,
+  BENCH_CANONICAL_WITHHOLD_BODY,
+  checkRunRecord,
+} from "./bench-pipeline-invariants";
+import {
+  buildFailurePatternsReport,
+  writeFailurePatternsReport,
+} from "./failure-patterns";
 
 const KILL_SWITCH_ENV_KEYS = [
   "BENCH_DISABLE_PARALLEL",
@@ -194,6 +208,15 @@ interface SessionRunOutcome {
   continuation_count: number;
   delivery_tier: string | null;
   canonical_final_report: CanonicalFinalReport;
+  /**
+   * Task #1171 — structural pipeline-invariant snapshot derived from the
+   * /status payload + the typed PublicResponse fetched from
+   * /api/sessions/:id/public-response. May contain nulls when a field
+   * isn't observable on the running server (e.g. publicResponseV2 disabled,
+   * or publicResponse endpoint returning 503). The bench invariant checker
+   * tolerates nulls as not_observable rather than as violations.
+   */
+  pipeline_structural_fields: PipelineStructuralFields;
 }
 
 /**
@@ -376,6 +399,29 @@ async function runFixtureLive(
     objectiveScores: statusBody?.objectiveScores ?? bundleRes.body?.objectiveScores ?? null,
   };
 
+  // Task #1171 — fetch the typed PublicResponse for structural-invariant
+  // capture. The endpoint is owner-scoped (session token grants access) and
+  // returns 404 when publicResponseV2 is disabled or 503 when assembly
+  // failed. Either failure mode is non-fatal: we capture what we have and
+  // leave the unobservable fields as null, which the I-checker tolerates.
+  const publicResponseRes = await httpJson(
+    args.baseUrl,
+    "GET",
+    `/api/sessions/${sessionId}/public-response`,
+    undefined,
+    pollHeaders,
+  );
+  if (publicResponseRes.status >= 400) {
+    console.warn(
+      `[bench] /public-response returned ${publicResponseRes.status} for session ${sessionId} — pipeline_structural_fields will record nulls for the publicResponse-sourced fields`,
+    );
+  }
+  const publicResponseBody: any = publicResponseRes.body ?? {};
+  const pipeline_structural_fields = buildPipelineStructuralFields(
+    statusBody,
+    publicResponseBody,
+  );
+
   const total_duration_ms = Date.now() - startMs;
   // Task #951 — the public /phases endpoint nests the structured timing
   // payload under `phaseTimings` (snake-case fields mirroring
@@ -407,7 +453,107 @@ async function runFixtureLive(
     continuation_count,
     delivery_tier,
     canonical_final_report,
+    pipeline_structural_fields,
   };
+}
+
+/**
+ * Task #1171 — derive the structural-invariant snapshot from the live
+ * /status payload + the typed PublicResponse.
+ *
+ * Field-by-field provenance is documented on `PipelineStructuralFields`
+ * in `types.ts`. Where a field is absent on the wire the helper records
+ * `null`, which the bench invariant checker treats as "not_observable".
+ *
+ * Design rule: never invent values. If the server didn't emit it, the
+ * snapshot says null — never guess from sibling signals. That keeps the
+ * comparator honest about what the public surface really exposes.
+ */
+function buildPipelineStructuralFields(
+  statusBody: any,
+  publicResponseEnvelope: any,
+): PipelineStructuralFields {
+  const publicResponse = publicResponseEnvelope?.publicResponse ?? null;
+  const ti = publicResponse?.truthIntegrity ?? null;
+
+  // Body capture: never invent. If neither publicResponse nor /status
+  // exposed a body, record null for body_length and the envelope booleans
+  // — the I-checker treats null as not_observable rather than as an
+  // empty-body violation. This was the source of false I4 fires when
+  // publicResponseV2 was disabled.
+  const rawBody =
+    publicResponse?.synthesizedFinalAnswer?.body
+      ?? publicResponse?.body
+      ?? statusBody?.synthesizedOutput;
+  const bodyObserved = typeof rawBody === "string";
+  const synthBody: string = bodyObserved ? (rawBody as string) : "";
+  const body_length: number | null = bodyObserved ? synthBody.length : null;
+  const body_equals_withhold_envelope: boolean | null = bodyObserved
+    ? synthBody === BENCH_CANONICAL_WITHHOLD_BODY
+    : null;
+  const body_equals_failure_envelope: boolean | null = bodyObserved
+    ? synthBody === BENCH_CANONICAL_FAILURE_BODY
+    : null;
+
+  // Cause arrays: /status (V2 view) and the typed publicResponse both can
+  // carry them. Prefer publicResponse; fall back to statusBody.
+  const withheld_causes = pickStringArray(
+    publicResponse?.withheldCauses
+      ?? statusBody?.withheldCauses
+      ?? statusBody?.publicOutcome?.withheldCauses,
+  );
+  const advisory_causes = pickStringArray(
+    publicResponse?.advisoryCauses ?? statusBody?.advisoryCauses,
+  );
+
+  // publication_state: pass through the raw value as-is. The I1 checker
+  // is responsible for vocab enforcement; pre-normalising to null here
+  // would silently mask invalid-vocab violations as not_observable info.
+  const rawState = statusBody?.publicationState;
+  const publication_state: string | null =
+    typeof rawState === "string" && rawState.length > 0 ? rawState : null;
+
+  return {
+    publication_state,
+    publication_reason_code: pickString(statusBody?.publicationReasonCode),
+    withhold_reason_code: pickString(statusBody?.withholdReasonCode),
+    withhold_reason_detail: pickString(statusBody?.withholdReasonDetail),
+    withheld_causes,
+    advisory_causes,
+    chosen_source: pickString(ti?.chosenSource),
+    candidate_count:
+      typeof ti?.candidateCount === "number" && Number.isFinite(ti.candidateCount)
+        ? ti.candidateCount
+        : null,
+    confidence_tier: pickString(ti?.confidenceTier),
+    fallback_used: typeof ti?.fallbackUsed === "boolean" ? ti.fallbackUsed : null,
+    body_length,
+    body_equals_withhold_envelope,
+    body_equals_failure_envelope,
+    source_answer_type: pickString(
+      statusBody?.sourceAnswerType
+        ?? statusBody?.finalPublicAnswerSource
+        ?? publicResponse?.synthesizedFinalAnswer?.sourceAnswerType,
+    ),
+    // Suppressed-candidate count is admin-only by design (suppressing the
+    // CONTENT publicly was the whole point). Recorded as null on every
+    // standard capture; the I-checker's I3 covers the publicly observable
+    // half of the contract via the withheld_causes set.
+    suppressed_candidates_count: null,
+  };
+}
+
+function pickString(v: unknown): string | null {
+  return typeof v === "string" && v.length > 0 ? v : null;
+}
+
+function pickStringArray(v: unknown): string[] | null {
+  if (!Array.isArray(v)) return null;
+  const out: string[] = [];
+  for (const x of v) {
+    if (typeof x === "string" && x.length > 0) out.push(x);
+  }
+  return out;
 }
 
 function numOrNull(v: unknown): number | null {
@@ -644,11 +790,30 @@ async function main(): Promise<void> {
           canonical_final_report: outcome.canonical_final_report,
           kill_switches_active: killSwitches,
           capture_status: "captured",
+          pipeline_structural_fields: outcome.pipeline_structural_fields,
         };
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
         console.error(`[bench] fixture ${fixture.id} failed: ${msg}`);
         record = buildScaffoldRecord(fixture, idx.fixtures_version, gitSha, killSwitches, msg);
+      }
+    }
+
+    // Task #1171 — apply the I1–I8 invariant checker against the captured
+    // structural snapshot. The checker tolerates scaffold / legacy records by
+    // emitting only an info note. Persist the violation list on the record
+    // so reviewers can read it directly out of the per-run JSON without
+    // re-running the checker, and so failure-patterns.ts can roll it up.
+    const invariantResult = checkRunRecord(record);
+    record.pipeline_invariant_violations = invariantResult.records;
+    if (invariantResult.hasViolations) {
+      console.error(
+        `[bench] fixture ${fixture.id} violated ${invariantResult.records.filter((r) => r.severity === "violation").length} pipeline invariant(s)`,
+      );
+      for (const r of invariantResult.records) {
+        if (r.severity === "violation") {
+          console.error(`  - ${r.code}: ${r.detail}`);
+        }
       }
     }
 
@@ -662,6 +827,39 @@ async function main(): Promise<void> {
   const aggPath = path.join(args.outputDir, "aggregate.json");
   fs.writeFileSync(aggPath, JSON.stringify(aggregate, null, 2) + "\n");
   console.log(`[bench] wrote ${aggPath} (${aggregate.capture_status})`);
+
+  // Task #1171 — write failure-patterns.json next to aggregate.json. The
+  // reporter is strictly non-gating: any error here is logged but never
+  // affects the suite exit code. Only I1–I8 invariant violations may fail
+  // the bench-capture run; a missing failure-patterns.json is an
+  // observability gap, not a contract regression.
+  try {
+    const patternsReport = buildFailurePatternsReport(records, args.outputDir);
+    const patternsPath = writeFailurePatternsReport(args.outputDir, patternsReport);
+    console.log(`[bench] wrote ${patternsPath}`);
+  } catch (e) {
+    console.error(
+      `[bench] failure-patterns reporter failed (non-gating): ${(e as Error).message}`,
+    );
+  }
+
+  // Task #1171 — non-zero exit if any captured run violated I1–I8. Each
+  // violation was already surfaced per-run with a `[bench] fixture X
+  // violated N invariants` line; the aggregate count below makes the suite
+  // exit code align with the contract: a single I-violation across the
+  // suite is enough to fail the bench-capture workflow.
+  const totalViolations = records.reduce(
+    (sum, r) =>
+      sum
+      + (r.pipeline_invariant_violations ?? []).filter((v) => v.severity === "violation").length,
+    0,
+  );
+  if (totalViolations > 0) {
+    console.error(
+      `[bench] FAIL — ${totalViolations} pipeline-invariant violation(s) across the suite`,
+    );
+    process.exitCode = 1;
+  }
 
   // Task #949 — concurrent-coalescing stress scenario. Runs a hermetic,
   // mocked-provider workload that exercises the in-flight coalescer under
