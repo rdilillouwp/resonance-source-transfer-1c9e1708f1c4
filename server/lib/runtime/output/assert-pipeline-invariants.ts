@@ -40,6 +40,19 @@ const POLICY_WITHHOLD_REASON_CODES: ReadonlySet<string> = new Set([
   "WITHHELD_CROSS_PHASE_CONTRADICTION",
 ]);
 
+/** Cause-token strings the resolver writes into `withheldCauses` when a
+ *  policy-driven withhold path runs (Task #1170 secondary-signal
+ *  detection for A3). Today only the safety path emits a fixed
+ *  classifier token here ("safety_refusal" — see
+ *  resolve-terminal-outcome.ts L485); the validator-blocking and
+ *  cross-phase paths populate `withheldCauses` with USER-FACING reason
+ *  strings rather than fixed tokens, so they're detected via the
+ *  reason-code allowlist above. Either signal triggers A3, giving
+ *  defense in depth against reasonCode↔causes drift. */
+const POLICY_WITHHOLD_CAUSE_TOKENS: ReadonlySet<string> = new Set([
+  "safety_refusal",
+]);
+
 export type PipelineInvariantCode =
   | "A1_GATE_METADATA_MISSING"
   | "A2_BODY_STATE_INCONSISTENT"
@@ -72,20 +85,15 @@ type AssertionFn = (
 
 /** A1 — gate metadata present (chosenSource + candidateCount).
  *
- *  SPEC INTERPRETATION: the task spec reads "every persisted terminal
- *  outcome must carry gate metadata", which is narrowed here to
- *  "every NON-FAILED persisted terminal outcome". Justification: the
- *  runtime-failure envelope path (`buildFailureEnvelopeOutcome` →
- *  `resolveTerminalOutcome` → `persistTerminalOutcome`) intentionally
- *  bypasses the truth-integrity gate because there is no candidate set
- *  to choose from when the runtime crashes. A5 separately enforces
- *  that the failed body is byte-stable, which is the property that
- *  matters for the failure case. Demanding gate metadata on `failed`
- *  rows would either require synthesising fake metadata (defeating
- *  the assertion's purpose) or block the runtime-error path entirely
- *  (a regression). */
+ *  Enforced uniformly across EVERY publicationState. The
+ *  runtime-error envelope path attaches a sentinel
+ *  `chosenSource: "none", candidateCount: 0` (see
+ *  `buildFailureSentinelMetadata` in resolve-terminal-outcome.ts) so
+ *  the contract "every persisted terminal outcome carries metadata"
+ *  holds for failed rows too. Sessions tagged
+ *  `hasBypassBug = true` (legacy from #1168) are skipped at the
+ *  enforcement layer, not here. */
 const a1GateMetadataPresent: AssertionFn = (outcome) => {
-  if (outcome.publicationState === "failed") return null;
   const m = outcome.truthIntegrityMetadata;
   if (
     !m ||
@@ -196,15 +204,32 @@ const a2BodyStateConsistent: AssertionFn = (outcome, context) => {
 const a3PolicyWithholdHasCandidates: AssertionFn = (outcome) => {
   if (outcome.publicationState !== "withheld") return null;
   const code = String(outcome.publicationReasonCode ?? "");
-  if (!POLICY_WITHHOLD_REASON_CODES.has(code)) return null;
+  // PRIMARY signal: publication reason code is the canonical
+  // policy-withhold classifier set by the resolver.
+  const reasonCodeMatches = POLICY_WITHHOLD_REASON_CODES.has(code);
+  // SECONDARY signal: any cause-token in withheldCauses[] that the
+  // resolver writes for a policy-driven path. Catches reasonCode↔causes
+  // drift — if a future regression sets a non-policy reasonCode but
+  // still emits a policy cause token, A3 still fires. Per architectural
+  // review #1170, walking causes is the spec-preferred primary signal;
+  // we keep both so neither side of the pair can silently bypass A3.
+  const causes = Array.isArray(outcome.withheldCauses)
+    ? outcome.withheldCauses
+    : [];
+  const causeMatches = causes.some((c) =>
+    POLICY_WITHHOLD_CAUSE_TOKENS.has(String(c).trim()),
+  );
+  if (!reasonCodeMatches && !causeMatches) return null;
   const sc = outcome.suppressedCandidates;
   if (sc === undefined || sc === null) {
     return {
       code: "A3_POLICY_WITHHOLD_MISSING_CANDIDATES",
-      detail: `policy-withhold (${code}) requires outcome.suppressedCandidates to be set (use [] for 'no candidates available')`,
+      detail: `policy-withhold (reasonCode=${code}) requires outcome.suppressedCandidates to be set (use [] for 'no candidates available')`,
       fields: {
         sessionId: outcome.sessionId,
         publicationReasonCode: code,
+        triggeredByReasonCode: reasonCodeMatches,
+        triggeredByCauseToken: causeMatches,
         suppressedCandidatesPresent: false,
       },
     };

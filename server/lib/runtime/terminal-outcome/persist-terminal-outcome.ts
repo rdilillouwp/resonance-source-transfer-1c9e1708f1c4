@@ -201,12 +201,16 @@ export async function persistTerminalOutcome(
   // Task #1168: scoped `synthesized_output` rule with stale handling.
   //   - chosenSource === "synth"  → mirror finalAnswer into synth column.
   //   - chosenSource !== "synth"  → leave synth column untouched (the
-  //     gate chose baseline / recovery / nothing) AND set
-  //     `synthesizedOutputStale = true` so downstream readers know the
-  //     persisted synth is NOT the published body.
-  //   - When no truth-integrity metadata is present (failure path, or a
-  //     legacy caller bypassing the gate), fall back to the prior
-  //     unconditional-overwrite behaviour to preserve compatibility.
+  //     gate chose baseline / recovery / nothing / failure-envelope-
+  //     sentinel) AND set `synthesizedOutputStale = true` so downstream
+  //     readers know the persisted synth is NOT the published body.
+  //     This includes the Task #1170 sentinel `chosenSource: "none"`
+  //     emitted by the runtime-error envelope path — writing the
+  //     failure envelope into the synth column would corrupt audits.
+  //   - When no truth-integrity metadata is present at all (legacy
+  //     caller bypassing both the gate and the failure-envelope
+  //     builder), fall back to the prior unconditional-overwrite
+  //     behaviour to preserve compatibility.
   const integrityMetadata = outcome.truthIntegrityMetadata ?? null;
   const chosenSource = integrityMetadata?.chosenSource ?? null;
   const synthesizedOutputMode: "overwrite" | "preserve_and_mark_stale" =

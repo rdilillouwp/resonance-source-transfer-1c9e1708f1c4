@@ -110,7 +110,9 @@ describe("A1 — gate metadata present", () => {
     expect(hit!.fields.sessionId).toBe(999);
   });
 
-  it("A1 is skipped on publicationState='failed' (no gate ever runs)", () => {
+  it("FAIL: failed outcome with NULL metadata triggers A1 (uniform contract)", () => {
+    // The runtime-error envelope path is REQUIRED to attach a sentinel
+    // metadata block — A1 fires when even the failure path forgets it.
     const v = assertPipelineInvariants(
       baseOutcome({
         publicationState: "failed",
@@ -121,6 +123,30 @@ describe("A1 — gate metadata present", () => {
         status: "failed",
         finalAnswer: FAILURE_ENVELOPE_FINAL_ANSWER,
         truthIntegrityMetadata: null,
+        failureCause: "X: y",
+      }),
+    );
+    const hit = v.find((x) => x.code === "A1_GATE_METADATA_MISSING");
+    expect(hit).toBeDefined();
+  });
+
+  it("PASS: failed outcome WITH the sentinel metadata satisfies A1", () => {
+    // chosenSource: "none" + candidateCount: 0 is the exact sentinel
+    // attached by buildFailureSentinelMetadata in the runtime-error
+    // path; A1 must accept it.
+    const v = assertPipelineInvariants(
+      baseOutcome({
+        publicationState: "failed",
+        publicationReasonCode: "RUNTIME_FAILURE",
+        sourceAnswerType: "runtime_error",
+        validationResult: "FAILED",
+        confidencePosture: "runtime_failed",
+        status: "failed",
+        finalAnswer: FAILURE_ENVELOPE_FINAL_ANSWER,
+        truthIntegrityMetadata: metadata({
+          chosenSource: "none",
+          candidateCount: 0,
+        }),
         failureCause: "X: y",
       }),
     );

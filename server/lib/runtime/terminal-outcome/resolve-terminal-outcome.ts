@@ -44,6 +44,7 @@ import { TERMINAL_OUTCOME_BANNERS } from "@shared/terminal-outcome";
 import {
   truthIntegrityGate,
   type CandidateType,
+  type PublicFallbackCandidateDiagnostic,
   type TruthIntegrityMetadata,
   type TruthIntegrityResult,
 } from "@shared/truth-integrity";
@@ -381,6 +382,46 @@ function summaryFor(state: TerminalOutcomePublicationState): {
   return TERMINAL_OUTCOME_BANNERS[state];
 }
 
+/** Sentinel `truthIntegrityMetadata` for the runtime-error envelope path
+ *  (Task #1170). The runtime-error short-circuit bypasses the
+ *  truth-integrity gate because no candidates exist when the runtime
+ *  crashes — but A1 ("every persisted terminal outcome carries
+ *  metadata") is enforced uniformly. This sentinel marks
+ *  `chosenSource: "none"` and `candidateCount: 0` so downstream
+ *  observers can see "the gate was deliberately bypassed by the
+ *  failure path" instead of "metadata is missing for an unknown
+ *  reason". The persistence layer (`persistTerminalOutcome`) treats
+ *  `chosenSource: "none"` as "no synth body to overwrite", so the
+ *  failure envelope never pollutes the synth column. */
+function buildFailureSentinelMetadata(): TruthIntegrityMetadata {
+  const absentDiag: PublicFallbackCandidateDiagnostic = {
+    ok: false,
+    reason: "absent",
+    trigger: null,
+    len: 0,
+  };
+  return {
+    chosenSource: "none",
+    candidateCount: 0,
+    consensusScore: 0,
+    agreementType: "none",
+    coherenceScore: 0,
+    contradictionCount: 0,
+    confidenceAdjusted: false,
+    fallbackUsed: true,
+    withheld: false,
+    repairDriftRejected: false,
+    synthOutputClass: "absent",
+    publicFallback: {
+      source: "none",
+      chosenLen: FAILURE_ENVELOPE_FINAL_ANSWER.length,
+      synth: absentDiag,
+      baseline: absentDiag,
+      advisoryRecovery: null,
+    },
+  };
+}
+
 function buildOutcome(args: {
   input: ResolveTerminalOutcomeInput;
   publicationState: TerminalOutcomePublicationState;
@@ -471,6 +512,18 @@ export function resolveTerminalOutcome(
       failureCause: input.runtimeError.errorClass
         ? `${input.runtimeError.errorClass}: ${input.runtimeError.message}`
         : input.runtimeError.message,
+      // Task #1170 — uniform A1 contract. The runtime-error path
+      // short-circuits the truth-integrity gate (no candidates exist
+      // when the runtime crashes), but A1 ("every persisted terminal
+      // outcome carries metadata") is enforced on every state. So we
+      // attach an explicit sentinel that says "no candidates were
+      // considered, the gate was bypassed" — chosenSource: "none",
+      // candidateCount: 0. Downstream readers can distinguish this
+      // from a real "none" gate result by the publicationState=failed
+      // pairing. This sentinel also keeps the [PUBLIC-FALLBACK] log
+      // line populated for failed sessions instead of producing an
+      // empty diagnostic block.
+      truthIntegrityMetadata: buildFailureSentinelMetadata(),
     });
   }
 
