@@ -52,10 +52,30 @@ async function main() {
     console.log(`[save] synth-report err: ${errText.slice(0,300)}`);
   }
 
-  const text = view.protocolOutput || view.synthesizedOutput || view.standardOutput || "";
-  await fs.writeFile(path.join(OUT_DIR, "lodge-west-oaks-resonance-output.txt"), text);
-  console.log(`[save] wrote output txt (${text.length} chars)`);
-  console.log(`[save] tail (last 400 chars):\n---\n${text.slice(-400)}\n---`);
+  // Task #1193 — protocol-answer extraction contract.
+  // The "lodge resonance output" artifact is the gate-approved protocol
+  // answer the public viewer surfaces, which is
+  // `publicResponse.answer || protocolOutput || synthesizedOutput`.
+  // `standardOutput` is the raw unvalidated baseline body and is written
+  // separately (lodge-baseline-comparison.txt) — never treated as the
+  // approved answer in this artifact.
+  const protocolAnswer =
+    (view.publicResponse && typeof view.publicResponse.answer === "string" && view.publicResponse.answer) ||
+    view.protocolOutput ||
+    view.synthesizedOutput ||
+    "";
+  await fs.writeFile(path.join(OUT_DIR, "lodge-west-oaks-resonance-output.txt"), protocolAnswer);
+  console.log(`[save] wrote protocol-answer txt (${protocolAnswer.length} chars)`);
+  console.log(`[save] tail (last 400 chars):\n---\n${protocolAnswer.slice(-400)}\n---`);
+
+  const baselineBody = view.standardOutput || "";
+  await fs.writeFile(
+    path.join(OUT_DIR, "lodge-baseline-comparison.txt"),
+    baselineBody
+      ? `RAW STANDARD AI OUTPUT — UNVALIDATED COMPARISON\nThis is the raw baseline response shown only for comparison. It has not passed the RESONANCE validation, truth-integrity, or publication controls. Do not treat it as the approved answer.\n\n---\n\n${baselineBody}`
+      : "(no baseline body)",
+  );
+  console.log(`[save] wrote baseline-comparison txt (${baselineBody.length} chars)`);
 
   const summary = {
     sessionId: SESSION_ID,
@@ -66,8 +86,11 @@ async function main() {
     routeProfile: view.routeProfile,
     phasesCompleted: view.completedCount,
     routePhaseCount: view.routePhaseCount,
+    // Task #1193 — protocol answer length is sourced from
+    // publicResponse.answer / protocolOutput, never standardOutput.
+    protocolAnswerLength: protocolAnswer.length,
     synthesizedOutputLength: (view.synthesizedOutput || "").length,
-    standardOutputLength: (view.standardOutput || "").length,
+    baselineLength: baselineBody.length,
     protocolOutputLength: (view.protocolOutput || "").length,
     provider: view.provider || "openai",
     completedAt: new Date().toISOString(),

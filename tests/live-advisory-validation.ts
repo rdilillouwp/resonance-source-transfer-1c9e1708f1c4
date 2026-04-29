@@ -178,8 +178,17 @@ const PLAIN_LANGUAGE_WITHHOLD_LEN = 371;
 
 function getRenderedBody(view: any): string {
   if (!view) return "";
+  // Task #1193 — protocol-answer extraction contract.
+  // The "rendered body" used by every check below is the gate-approved
+  // protocol answer. Source order is `publicResponse.answer ||
+  // protocolOutput || synthesizedOutput || responsePayload.* `. The
+  // raw `standardOutput` baseline is intentionally excluded — it is a
+  // valid comparison body but never a substitute for the protocol
+  // answer.
   const cands: any[] = [
-    view.protocolOutput, view.synthesizedOutput,
+    view?.publicResponse?.answer,
+    view.protocolOutput,
+    view.synthesizedOutput,
     view?.responsePayload?.publicOutcome?.finalAnswerBody,
     view?.responsePayload?.finalAnswerBody,
     view?.responsePayload?.bodyText,

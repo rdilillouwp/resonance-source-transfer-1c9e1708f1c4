@@ -2,25 +2,31 @@ import { useId } from "react";
 import { AlertTriangle, Info } from "lucide-react";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 
-// Task #1100: Baseline unvalidated UX enforcement.
+// Task #1100 + Task #1193: Baseline unvalidated UX enforcement.
 // Surfaces the EXACT spec text on every raw-baseline rendering surface so a
 // first-time viewer immediately understands the left side is raw and
 // unverified. Text is intentionally not paraphrased.
+//
+// Task #1193 binding contract — Baseline display contract:
+//   Heading: "Raw Standard AI Output — Unvalidated Comparison"
+//   Body:    "This is the raw baseline response shown only for comparison.
+//             It has not passed the RESONANCE validation, truth-integrity,
+//             or publication controls. Do not treat it as the approved
+//             answer."
+// Every public render of `standardOutput` must surface this warning. The
+// suppression list is therefore narrowed to `unavailable` only — every
+// other source type (raw / formatted / summary / fallback /
+// recovered_partial) still represents a non-validated baseline body and
+// must carry the warning.
 
-const WARNING_HEADING = "\u26A0\uFE0F Unvalidated Model Output";
+const WARNING_HEADING = "Raw Standard AI Output — Unvalidated Comparison";
 const WARNING_BODY =
-  "This is a raw AI response with no verification. It may contain bias, incorrect assumptions, or agree with your input without critical analysis.";
+  "This is the raw baseline response shown only for comparison. It has not passed the RESONANCE validation, truth-integrity, or publication controls. Do not treat it as the approved answer.";
 const WARNING_TOOLTIP =
-  "This output is shown for comparison. It has not been evaluated for accuracy, reasoning quality, or completeness. The validated result applies structured analysis and enforcement.";
+  "Baseline output is shown for comparison only. It bypasses RESONANCE validation, truth-integrity, and publication controls. The approved protocol answer is rendered separately.";
 
-// Source types that already carry honest labels and should NOT receive the
-// warning (the panel content is not a raw model response).
-const SUPPRESSED_SOURCE_TYPES = new Set([
-  "unavailable",
-  "recovered_partial",
-  "summary",
-  "fallback",
-]);
+// Only suppress when there is no baseline body to render at all.
+const SUPPRESSED_SOURCE_TYPES = new Set(["unavailable"]);
 
 export function shouldShowBaselineWarning(sourceType?: string | null): boolean {
   if (!sourceType) return true;

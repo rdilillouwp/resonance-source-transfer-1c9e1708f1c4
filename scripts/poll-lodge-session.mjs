@@ -72,8 +72,23 @@ async function main() {
     console.warn(`[poll] synth-report ${sr.status}`);
   }
 
-  const text = view.protocolOutput || view.synthesizedOutput || view.standardOutput || "";
-  await fs.writeFile(path.join(OUT_DIR, "lodge-west-oaks-resonance-output.txt"), text);
+  // Task #1193 — protocol-answer extraction contract.
+  // The protocol answer is the gate-approved RESONANCE output, captured
+  // strictly from `publicResponse.answer || protocolOutput || synthesizedOutput`.
+  // `standardOutput` is the raw baseline and must NEVER be promoted to
+  // the protocol-answer slot in any audit/artifact dump — doing so
+  // would silently score the baseline against itself and contaminate
+  // downstream review numbers. The baseline is captured separately
+  // below for explicit comparison.
+  const protocolText = view.publicResponse?.answer || view.protocolOutput || view.synthesizedOutput || "";
+  await fs.writeFile(path.join(OUT_DIR, "lodge-west-oaks-resonance-output.txt"), protocolText);
+  if (view.standardOutput) {
+    const baselineHeader = "# RAW BASELINE (UNVALIDATED COMPARISON ONLY)\n# This baseline body has NOT passed RESONANCE validation, truth-integrity,\n# or publication controls. It must NEVER be treated as the approved answer.\n# Captured here purely so reviewers can compare against the protocol output.\n\n";
+    await fs.writeFile(
+      path.join(OUT_DIR, "lodge-west-oaks-baseline-comparison.txt"),
+      baselineHeader + view.standardOutput,
+    );
+  }
 
   const summary = {
     sessionId: SESSION_ID,
@@ -86,6 +101,9 @@ async function main() {
     synthesizedOutputLength: (view.synthesizedOutput || "").length,
     standardOutputLength: (view.standardOutput || "").length,
     protocolOutputLength: (view.protocolOutput || "").length,
+    publicResponseAnswerLength: (view.publicResponse?.answer || "").length,
+    protocolAnswerLength: protocolText.length,
+    protocolAnswerSource: view.publicResponse?.answer ? "publicResponse.answer" : view.protocolOutput ? "protocolOutput" : view.synthesizedOutput ? "synthesizedOutput" : "(none)",
     provider: view.provider || "openai",
     completedAt: new Date().toISOString(),
     status: view.status,

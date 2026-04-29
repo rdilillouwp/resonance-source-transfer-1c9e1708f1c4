@@ -9,6 +9,7 @@ import { Copy, ExternalLink, ShieldCheck, AlertTriangle } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { PublicResponseCard } from "@/components/PublicResponseCard";
 import { usePublicResponse } from "@/lib/use-public-response";
+import { BaselineUnvalidatedWarning } from "@/components/baseline-warning";
 
 type ShareVerifyPayload = {
   verificationId: string;
@@ -166,20 +167,30 @@ export default function ShareVerifyPage() {
         </div>
       )}
 
+      {/* Task #1193 — verification-share baseline separation.
+          The verification-share page is a public surface. The protocol
+          card is the gate-approved RESONANCE answer; the baseline card
+          is raw standardOutput shown only for comparison. The previous
+          symmetric layout implied the two cards were equivalent answers
+          — per the public viewer baseline-separation contract every
+          render of standardOutput must surface the binding warning copy
+          and the panel must be visually de-emphasized so the viewer
+          never reads it as a competing approved answer. */}
       <div className="grid md:grid-cols-2 gap-4">
-        <Card>
+        <Card className="opacity-90 border-amber-500/25" role="region" aria-label="Unvalidated model output — comparison only.">
           <CardHeader>
-            <CardTitle className="text-base">Standard model output</CardTitle>
+            <CardTitle className="text-sm text-muted-foreground">Standard AI Response (Baseline)</CardTitle>
           </CardHeader>
-          <CardContent>
-            <pre className="whitespace-pre-wrap text-sm max-h-[420px] overflow-auto" data-testid="text-standard-output">
+          <CardContent className="space-y-3">
+            <BaselineUnvalidatedWarning sourceType={null} variant="compact" />
+            <pre className="whitespace-pre-wrap text-sm max-h-[420px] overflow-auto text-muted-foreground" data-testid="text-standard-output">
               {data.standardOutput || "(not available)"}
             </pre>
           </CardContent>
         </Card>
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">RESONANCE protocol output</CardTitle>
+            <CardTitle className="text-base">RESONANCE protocol output (validated answer)</CardTitle>
           </CardHeader>
           <CardContent>
             <pre className="whitespace-pre-wrap text-sm max-h-[420px] overflow-auto" data-testid="text-protocol-output">

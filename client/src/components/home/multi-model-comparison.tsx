@@ -1,5 +1,6 @@
 import { Loader2, Shield, Lock, CheckCircle2, AlertCircle, ArrowLeftRight, Zap, AlertTriangle, KeyRound, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { BaselineUnvalidatedWarning } from "@/components/baseline-warning";
 import type { ComparisonGroupStatus, CrossModelSummary } from "./types";
 import { PROVIDER_LIST, isTerminalRunState } from "./types";
 
@@ -130,9 +131,18 @@ export function MultiModelComparisonView({
                       <Loader2 className="w-3 h-3 animate-spin" />Generating...
                     </div>
                   ) : session.standardOutput ? (
-                    <pre className="text-[12px] font-mono text-white/70 whitespace-pre-wrap break-words leading-relaxed flex-1 max-h-[300px] overflow-y-auto">
-                      {session.standardOutput}
-                    </pre>
+                    /* Task #1193 — Baseline display contract.
+                       Multi-model baseline columns are public-facing
+                       comparison panels. Every render of standardOutput
+                       must surface the binding warning copy so the
+                       viewer never reads the column as the protocol
+                       answer. */
+                    <div className="flex flex-col gap-2 flex-1 min-h-0">
+                      <BaselineUnvalidatedWarning sourceType={(session as { baselineSourceType?: string | null }).baselineSourceType ?? null} variant="compact" />
+                      <pre className="text-[12px] font-mono text-white/70 whitespace-pre-wrap break-words leading-relaxed flex-1 max-h-[300px] overflow-y-auto" data-testid={`text-baseline-${session.provider}`}>
+                        {session.standardOutput}
+                      </pre>
+                    </div>
                   ) : isRunning ? (
                     <div className="flex flex-col items-center justify-center flex-1 gap-2">
                       <Loader2 className="w-4 h-4 animate-spin" style={{ color: "rgba(0,229,255,0.90)" }} />

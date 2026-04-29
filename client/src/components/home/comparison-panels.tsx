@@ -486,7 +486,17 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
       </div>
       {baselineExpanded && (
         <>
-          {baselineWarningVisible && (
+          {/* Task #1193 — Baseline display contract.
+              The unvalidated-baseline warning renders unconditionally
+              whenever the baseline panel exposes a body. The previous
+              `baselineWarningVisible` gate suppressed the warning for
+              source types like `summary` / `fallback` / `recovered_partial`
+              even though those bodies still pass through the raw-baseline
+              slot — exactly the surface the public-viewer separation
+              contract requires marked. The shouldShowBaselineWarning
+              suppressor still drops the warning when there is no body
+              (`unavailable`). */}
+          {revealedStandardOutput && (
             <div className="px-3 pt-3">
               <BaselineUnvalidatedWarning sourceType={baselineSourceType} />
             </div>
@@ -619,26 +629,48 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
         </div>
         <div className="flex-1 p-3 min-h-[120px] flex flex-col overflow-auto" style={{ maxHeight: "600px" }}>
           {runState === "knowledge_gap" ? (
-            <div className="flex flex-col items-center justify-center flex-1 gap-3 text-center px-4">
+            <div className="flex flex-col items-center justify-center flex-1 gap-3 text-center px-4" data-testid="panel-knowledge-gap">
               <AlertTriangle className="w-6 h-6" style={{ color: "rgba(245,158,11,0.6)" }} />
               <span className="text-[12px] font-mono font-bold" style={{ color: "rgba(245,158,11,0.7)" }}>Knowledge Gap Detected</span>
               <span className="text-[12px] font-mono max-w-full sm:max-w-[300px] leading-relaxed" style={{ color: "rgba(245,158,11,0.45)" }}>
                 The AI model does not have sufficient training data on this subject. This is not a content violation. The model simply lacks information about this topic.
               </span>
               {status?.standardOutput && (
-                <div className="mt-2 w-full text-left rounded-lg p-3" style={{ background: "rgba(245,158,11,0.04)", border: "1px solid rgba(245,158,11,0.12)" }}>
-                  <span className="text-[12px] font-mono font-bold block mb-1.5" style={{ color: "rgba(245,158,11,0.5)" }}>MODEL RESPONSE</span>
+                // Task #1193 — knowledge-gap baseline render is now an
+                // explicitly-marked raw comparison panel. The previous
+                // "MODEL RESPONSE" label promoted standardOutput as if it
+                // were the protocol answer; per the public viewer
+                // baseline-separation contract every public render of
+                // standardOutput must surface the binding warning copy.
+                <div className="mt-2 w-full text-left rounded-lg p-3 flex flex-col gap-2" style={{ background: "rgba(245,158,11,0.04)", border: "1px solid rgba(245,158,11,0.12)" }} data-testid="knowledge-gap-baseline-comparison">
+                  <BaselineUnvalidatedWarning sourceType={baselineSourceType} variant="compact" />
                   <pre className="text-[12px] font-mono whitespace-pre-wrap break-words leading-relaxed" style={{ color: "rgba(255,255,255,0.55)" }}>{status.standardOutput}</pre>
                 </div>
               )}
             </div>
           ) : runState === "hardlocked" && !status?.protocolOutput && !isAdmin && status?.standardOutput ? (
-            <div className="flex flex-col flex-1 gap-2">
-              <pre className="text-[12px] font-mono text-white/70 whitespace-pre-wrap break-words leading-relaxed flex-1">{status.standardOutput}</pre>
-              <div className="rounded-lg px-2.5 py-1.5 flex items-center gap-2 mt-1" style={{ background: "rgba(239,68,68,0.04)", border: "1px solid rgba(239,68,68,0.10)" }}>
-                <AlertTriangle className="w-3 h-3 shrink-0" style={{ color: "rgba(239,68,68,0.4)" }} />
-                <span className="text-[12px] font-mono" style={{ color: "rgba(239,68,68,0.45)" }}>Unvalidated: review did not complete</span>
-              </div>
+            // Task #1193 — withheld / hardlocked fallback contract.
+            // The previous behavior surfaced standardOutput as the SOLE
+            // primary visible body when the gate hardlocked and the
+            // protocol body was absent (only a small "Unvalidated: review
+            // did not complete" caption was attached). That promoted raw
+            // baseline as recovery, which the contract forbids. Baseline
+            // is now collapsed into a clearly-labeled comparison block
+            // beneath the canonical "Content Rejected" hardlock state so
+            // the viewer never sees raw baseline as the answer.
+            <div className="flex flex-col items-center justify-center flex-1 gap-3 text-center" data-testid="panel-hardlocked-no-protocol">
+              <Lock className="w-6 h-6" style={{ color: "rgba(239,68,68,0.5)" }} />
+              <span className="text-[12px] font-mono font-bold" style={{ color: "rgba(239,68,68,0.6)" }}>Content Rejected</span>
+              <span className="text-[12px] text-white/50 font-mono max-w-full sm:max-w-[260px]">This submission could not be cleared for output. The validated protocol answer is not available.</span>
+              <details className="w-full mt-2 text-left" data-testid="details-hardlocked-baseline-comparison">
+                <summary className="cursor-pointer text-[11px] font-mono px-2 py-1 rounded" style={{ color: "rgba(245,158,11,0.7)", background: "rgba(245,158,11,0.04)", border: "1px solid rgba(245,158,11,0.12)" }}>
+                  Show raw baseline (unvalidated comparison)
+                </summary>
+                <div className="mt-2 rounded-lg p-3 flex flex-col gap-2" style={{ background: "rgba(245,158,11,0.04)", border: "1px solid rgba(245,158,11,0.12)" }}>
+                  <BaselineUnvalidatedWarning sourceType={baselineSourceType} variant="compact" />
+                  <pre className="text-[12px] font-mono whitespace-pre-wrap break-words leading-relaxed" style={{ color: "rgba(255,255,255,0.55)" }} data-testid="text-hardlocked-baseline">{status.standardOutput}</pre>
+                </div>
+              </details>
             </div>
           ) : runState === "hardlocked" && !status?.protocolOutput ? (
             <div className="flex flex-col items-center justify-center flex-1 gap-2 text-center">

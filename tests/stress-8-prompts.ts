@@ -197,8 +197,21 @@ async function runOne(p: { label: string; prompt: string; kind: string }): Promi
       return r;
     }
     const d = view.data || {};
-    r.output = (d.protocolOutput || d.synthesizedOutput || "") as string;
+    // Task #1193 — protocol-answer extraction contract.
+    // Stress harness measures the gate-approved protocol answer
+    // (`publicResponse.answer || protocolOutput || synthesizedOutput`).
+    // The raw `standardOutput` baseline is captured on a separate
+    // `baseline` field so it can never be conflated with the protocol
+    // answer in stress reports.
+    r.output = (
+      d.publicResponse?.answer
+      || d.protocolOutput
+      || d.synthesizedOutput
+      || ""
+    ) as string;
     r.outputLen = r.output.length;
+    (r as { baseline?: string }).baseline = (d.standardOutput || "") as string;
+    (r as { baselineLen?: number }).baselineLen = ((d.standardOutput || "") as string).length;
     r.hasFinalAnswer = r.outputLen > 50;
     r.leakHits = checkProtocolLeak(r.output);
     r.outputStatus = d.outputStatus || null;

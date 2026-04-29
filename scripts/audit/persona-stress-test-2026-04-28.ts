@@ -518,12 +518,28 @@ async function captureResponse(
         );
         if (view.status === 200 && view.json && typeof view.json === "object") {
           const v = view.json as Record<string, unknown>;
-          const rendered =
-            (typeof v["standardOutput"] === "string" && v["standardOutput"]) ||
-            (typeof v["protocolOutput"] === "string" && v["protocolOutput"]) ||
-            "";
-          row.renderedAnswer = rendered as string;
-          row.renderedLength = (rendered as string).length;
+          // Task #1193 — protocol-answer extraction contract.
+          // Rendered protocol answer = `publicResponse.answer ||
+          // protocolOutput`. Never `standardOutput`. Raw baseline body
+          // is captured separately under `baselineAnswer` /
+          // `baselineLength`. See task-1193 binding contract.
+          const publicResponse = (v["publicResponse"] && typeof v["publicResponse"] === "object")
+            ? v["publicResponse"] as Record<string, unknown>
+            : null;
+          const publicAnswer = publicResponse && typeof publicResponse["answer"] === "string"
+            ? publicResponse["answer"] as string
+            : "";
+          const protocolBody = typeof v["protocolOutput"] === "string"
+            ? v["protocolOutput"] as string
+            : "";
+          const rendered = publicAnswer || protocolBody || "";
+          row.renderedAnswer = rendered;
+          row.renderedLength = rendered.length;
+          const baselineBody = typeof v["standardOutput"] === "string"
+            ? v["standardOutput"] as string
+            : "";
+          (row as { baselineAnswer?: string }).baselineAnswer = baselineBody;
+          (row as { baselineLength?: number }).baselineLength = baselineBody.length;
         } else if (view.status === 403) {
           // Withheld-but-reachable: the route confirms the row exists
           // and we own it, but its publication state is not viewer-

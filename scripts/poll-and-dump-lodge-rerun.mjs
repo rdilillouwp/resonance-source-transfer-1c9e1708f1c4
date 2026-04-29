@@ -100,9 +100,23 @@ async function main() {
   }, null, 2));
 
   // 5) Save final answer + synthesized output
-  const finalAnswer = session.synthesized_output || session.standard_output || "(no output captured)";
+  // Task #1193 — protocol-answer extraction contract.
+  // The "final public answer" is the gate-approved protocol body
+  // (synthesized_output). It must NEVER be derived from
+  // standard_output, which is the raw unvalidated baseline body. The
+  // baseline is captured separately as `baseline-comparison.txt` with
+  // the binding warning copy so it cannot be mistaken for the approved
+  // answer.
+  const finalAnswer = session.synthesized_output || "(no protocol answer captured)";
   await fs.writeFile(path.join(OUT_DIR, "final-public-answer.txt"), String(finalAnswer));
   await fs.writeFile(path.join(OUT_DIR, "synthesized-output.txt"), String(session.synthesized_output || ""));
+  const baselineBody = String(session.standard_output || "");
+  await fs.writeFile(
+    path.join(OUT_DIR, "baseline-comparison.txt"),
+    baselineBody
+      ? `RAW STANDARD AI OUTPUT — UNVALIDATED COMPARISON\nThis is the raw baseline response shown only for comparison. It has not passed the RESONANCE validation, truth-integrity, or publication controls. Do not treat it as the approved answer.\n\n---\n\n${baselineBody}`
+      : "(no baseline body)",
+  );
 
   // 6) Build summary.json
   const ai = session.adaptive_intelligence || {};

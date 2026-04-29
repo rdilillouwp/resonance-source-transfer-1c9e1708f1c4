@@ -227,8 +227,15 @@ interface AttemptRow extends PollableRow {
   confidenceTier?: string | null;
   rawAnswer?: string;
   rawLength?: number;
+  // Task #1193: `renderedAnswer` is the protocol answer surfaced by the
+  // public viewer (`publicResponse.answer || protocolOutput`). It is
+  // never sourced from `standardOutput`.
   renderedAnswer?: string;
   renderedLength?: number;
+  // Task #1193: raw baseline body captured separately for comparison
+  // reporting. Must never be conflated with the protocol answer.
+  baselineAnswer?: string;
+  baselineLength?: number;
   truthIntegrityWithheld?: boolean;
   truthIntegrityCeilingApplied?: boolean;
   chosenSource?: string | null;
@@ -523,12 +530,37 @@ async function captureResponse(
         );
         if (view.status === 200 && view.json && typeof view.json === "object") {
           const v = view.json as Record<string, unknown>;
-          const rendered =
-            (typeof v["standardOutput"] === "string" && v["standardOutput"]) ||
-            (typeof v["protocolOutput"] === "string" && v["protocolOutput"]) ||
-            "";
-          row.renderedAnswer = rendered as string;
-          row.renderedLength = (rendered as string).length;
+          // Task #1193 — protocol-answer extraction contract.
+          // The PROTOCOL ANSWER (the gate-approved body that the public
+          // viewer renders) is `publicResponse.answer || protocolOutput`.
+          // It is NEVER `standardOutput`, which is the raw unvalidated
+          // baseline body and must be captured separately for downstream
+          // comparison reporting. The previous fallback chain
+          // (`standardOutput || protocolOutput`) silently let raw
+          // baseline text be measured as the rendered protocol answer
+          // whenever the gate withheld the protocol body — exactly the
+          // P0-A measurement artifact this task is correcting.
+          const publicResponse = (v["publicResponse"] && typeof v["publicResponse"] === "object")
+            ? v["publicResponse"] as Record<string, unknown>
+            : null;
+          const publicAnswer = publicResponse && typeof publicResponse["answer"] === "string"
+            ? publicResponse["answer"] as string
+            : "";
+          const protocolBody = typeof v["protocolOutput"] === "string"
+            ? v["protocolOutput"] as string
+            : "";
+          const rendered = publicAnswer || protocolBody || "";
+          row.renderedAnswer = rendered;
+          row.renderedLength = rendered.length;
+          // Capture raw baseline separately under unambiguous field
+          // names (per the binding extraction contract). The baseline
+          // remains a valid comparison body — it just must never be
+          // counted as the protocol answer.
+          const baselineBody = typeof v["standardOutput"] === "string"
+            ? v["standardOutput"] as string
+            : "";
+          row.baselineAnswer = baselineBody;
+          row.baselineLength = baselineBody.length;
           if (typeof v["publicationState"] === "string") {
             row.publicationState = v["publicationState"] as string;
           }

@@ -149,10 +149,27 @@ async function main() {
     console.warn(`[lodge-run] synthesized-report ${synthRes.status}`);
   }
 
-  // Step 5: save the protocol output (canonical answer)
-  const finalText = view.protocolOutput || view.synthesizedOutput || view.standardOutput || "";
+  // Step 5: save the protocol output (canonical answer).
+  // Task #1193 — protocol-answer extraction contract: the canonical
+  // protocol answer must be sourced from the publicResponse envelope or
+  // protocolOutput / synthesizedOutput. `standardOutput` is the raw
+  // baseline body and must NEVER be promoted to the protocol-answer
+  // slot in any audit/artifact dump (the previous fallback chain
+  // silently substituted the unvalidated baseline whenever the
+  // protocol slot was empty, which was the P0-A regression that this
+  // task fixes downstream). The baseline is captured separately below
+  // for explicit comparison.
+  const finalText = view.publicResponse?.answer || view.protocolOutput || view.synthesizedOutput || "";
   await fs.writeFile(path.join(OUT_DIR, "lodge-west-oaks-resonance-output.txt"), finalText);
-  console.log(`[lodge-run] Saved output txt (${finalText.length} chars)`);
+  console.log(`[lodge-run] Saved protocol answer txt (${finalText.length} chars)`);
+  if (view.standardOutput) {
+    const baselineHeader = "# RAW BASELINE (UNVALIDATED COMPARISON ONLY)\n# This baseline body has NOT passed RESONANCE validation, truth-integrity,\n# or publication controls. It must NEVER be treated as the approved answer.\n# Captured here purely so reviewers can compare against the protocol output.\n\n";
+    await fs.writeFile(
+      path.join(OUT_DIR, "lodge-west-oaks-baseline-comparison.txt"),
+      baselineHeader + view.standardOutput,
+    );
+    console.log(`[lodge-run] Saved baseline comparison txt (${view.standardOutput.length} chars)`);
+  }
 
   // Step 6: write summary.json
   const summary = {
@@ -165,6 +182,9 @@ async function main() {
     routePhaseCount: view.routePhaseCount,
     synthesizedOutputLength: (view.synthesizedOutput || "").length,
     standardOutputLength: (view.standardOutput || "").length,
+    publicResponseAnswerLength: (view.publicResponse?.answer || "").length,
+    protocolAnswerLength: finalText.length,
+    protocolAnswerSource: view.publicResponse?.answer ? "publicResponse.answer" : view.protocolOutput ? "protocolOutput" : view.synthesizedOutput ? "synthesizedOutput" : "(none)",
     provider: view.provider || "openai",
     submittedAt: startedAt,
     completedAt: new Date().toISOString(),

@@ -3139,22 +3139,41 @@ export default function SessionView() {
             integrityScore={effectiveData.integrityScore}
           />
         ) : isWithheld && !isHardWithheld && effectiveData.trustSignals?.confidenceLevel?.toUpperCase() === "LOW" && typeof effectiveData.integrityScore === "number" && effectiveData.integrityScore >= 70 && effectiveData.standardOutput ? (
-          // Task #681: Partial results for legacy sessions — confidence explicitly LOW + integrity ≥ 70
+          // Task #681: Partial results for legacy sessions — confidence explicitly LOW + integrity ≥ 70.
+          // Task #1193 — withheld / hardlocked fallback contract.
+          // The previous implementation rendered `standardOutput` as the
+          // sole primary body inside a prose container with no warning,
+          // which silently promoted raw baseline as the recovery answer
+          // when the gate withheld. Per the public-viewer baseline-
+          // separation contract baseline must NEVER be the primary body
+          // after a withhold; if it is shown at all it must be a clearly
+          // marked raw comparison panel beneath the canonical withhold
+          // state. Baseline-as-recovery, if ever desired, must be routed
+          // through truthIntegrityGate upstream — not synthesized in the
+          // viewer.
           <div>
             <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-4 mb-5 flex items-start gap-3" data-testid="banner-low-confidence-partial-legacy">
               <svg className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v4m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
               </svg>
               <div>
-                <div className="text-sm font-semibold text-amber-300 mb-1">Low Confidence — Partial Results</div>
+                <div className="text-sm font-semibold text-amber-300 mb-1">Low Confidence — Validated Output Withheld</div>
                 <div className="text-xs text-amber-200/70 leading-relaxed">
-                  Protocol integrity passed ({effectiveData.integrityScore}%), but confidence in the analysis is LOW. These results may be incomplete or uncertain. Review carefully before acting on them.
+                  Protocol integrity passed ({effectiveData.integrityScore}%), but confidence in the analysis is LOW so the validated answer was withheld. The raw baseline body is available below for comparison only — it has not been validated and must not be treated as the approved answer.
                 </div>
               </div>
             </div>
-            <div className="prose prose-sm prose-invert max-w-none text-white/80 text-xs leading-relaxed whitespace-pre-wrap font-mono border border-white/8 rounded-lg p-4 bg-white/3">
-              {effectiveData.standardOutput}
-            </div>
+            <details className="rounded-xl border border-amber-500/20 bg-amber-500/[0.03] overflow-hidden" data-testid="details-low-confidence-baseline-comparison">
+              <summary className="cursor-pointer px-4 py-2.5 text-xs font-mono text-amber-300/80 hover:text-amber-300">
+                Show raw baseline (unvalidated comparison)
+              </summary>
+              <div className="px-4 pb-4 pt-2 space-y-3">
+                <BaselineUnvalidatedWarning sourceType={effectiveData.baselineSourceType} variant="compact" />
+                <pre className="text-white/70 text-xs leading-relaxed whitespace-pre-wrap font-mono border border-white/8 rounded-lg p-4 bg-white/3" data-testid="text-low-confidence-baseline">
+                  {effectiveData.standardOutput}
+                </pre>
+              </div>
+            </details>
           </div>
         ) : isWithheld ? (
           <WithheldStatePanel
@@ -3521,26 +3540,16 @@ export default function SessionView() {
           </div>
         )}
 
-        {effectiveData.status === "hardlocked" && !effectiveData.protocolOutput && effectiveData.standardOutput && (
-          <div
-            className="rounded-xl overflow-hidden mb-6"
-            style={{ background: "rgba(26,18,0,0.2)", border: "1px solid rgba(255,255,255,0.10)" }}
-            role="region"
-            aria-label="Unvalidated model output — comparison only."
-          >
-            <div className="px-4 py-2.5 flex items-center gap-2" style={{ borderBottom: "1px solid rgba(255,255,255,0.06)", background: "rgba(255,255,255,0.02)" }}>
-              <span className="text-sm font-bold text-white/50">AI Response</span>
-              <span className="text-sm text-white/20 border border-white/8 px-2 py-0.5 rounded">Unverified</span>
-            </div>
-            <div className="p-4 space-y-3">
-              {shouldShowBaselineWarning(effectiveData.baselineSourceType) && (
-                <BaselineUnvalidatedWarning sourceType={effectiveData.baselineSourceType} />
-              )}
-              <PlainAIOutput text={effectiveData.standardOutput} testId="text-standard-output-fallback" />
-            </div>
-          </div>
-        )}
-
+        {/* Task #1193 — hardlocked-no-protocol fallback contract.
+            The previous layout rendered an "AI Response — Unverified"
+            card containing the raw `standardOutput` body BEFORE the
+            "could not be verified" notice. Even with the warning gate
+            present that ordering still made baseline the primary thing
+            the viewer read on a public surface — exactly the failure
+            mode this task fixes. The canonical rejection notice is now
+            the primary surface; the raw baseline is folded behind a
+            collapsible "comparison only" details element so it never
+            reads as the approved answer. */}
         {effectiveData.status === "hardlocked" && !effectiveData.protocolOutput && (
           <div className="rounded-xl overflow-hidden mb-6" style={{ background: "rgba(239,68,68,0.03)", border: "1px solid rgba(239,68,68,0.10)" }}>
             <button
@@ -3559,9 +3568,34 @@ export default function SessionView() {
             {hardlockNoticeOpen && (
               <div className="px-4 pb-3 space-y-2 border-t" style={{ borderColor: "rgba(239,68,68,0.06)" }}>
                 <p className="text-sm text-white/40 leading-relaxed pt-2">
-                  The analysis engine could not fully verify this content. The output above may be incomplete or unverified.
+                  The analysis engine could not fully verify this content. No validated answer is available.
                 </p>
               </div>
+            )}
+            {effectiveData.standardOutput && (
+              <details
+                className="border-t"
+                style={{ borderColor: "rgba(239,68,68,0.06)" }}
+                data-testid="details-hardlocked-baseline-comparison"
+              >
+                <summary className="cursor-pointer px-4 py-2.5 text-xs font-mono text-white/35 hover:text-white/55">
+                  Show raw baseline (unvalidated comparison)
+                </summary>
+                <div
+                  className="px-4 pb-4 pt-2 space-y-3"
+                  role="region"
+                  aria-label="Unvalidated model output — comparison only."
+                >
+                  <BaselineUnvalidatedWarning
+                    sourceType={effectiveData.baselineSourceType}
+                    variant="compact"
+                  />
+                  <PlainAIOutput
+                    text={effectiveData.standardOutput}
+                    testId="text-standard-output-fallback"
+                  />
+                </div>
+              </details>
             )}
           </div>
         )}

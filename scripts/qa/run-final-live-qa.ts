@@ -141,6 +141,10 @@ interface RunResult {
   validationResult_view: string | null;
   standardOutput_view: string | null;
   finalAnswer_view: string | null;
+  // Task #1193 — explicit canonical-source signal so QA reports show
+  // exactly which slot supplied the protocol answer. `standardOutput`
+  // (the raw baseline) MUST NOT appear here.
+  finalAnswerSource_view: "publicResponse.answer" | "protocolOutput" | "(none)";
   rawView: SessionViewPayload;
   pollFinalStatus: AutoRunStatusPayload | null;
 }
@@ -189,12 +193,27 @@ async function runOnePrompt(jar: CookieJar, input: string): Promise<RunResult> {
     ? (view.json as SessionViewPayload)
     : {};
 
-  // /view exposes `protocolOutput` (canonical) + `standardOutput` (compressed).
-  // It does NOT mirror sessions.publication_state directly — instead it
-  // surfaces `certificationTier` ("certified" | "provisional" | …) which is
-  // the user-facing publication signal. The diff against
+  // /view exposes `protocolOutput` (canonical) + `standardOutput` (raw
+  // baseline, shown for comparison only). It does NOT mirror
+  // sessions.publication_state directly — instead it surfaces
+  // `certificationTier` ("certified" | "provisional" | …) which is the
+  // user-facing publication signal. The diff against
   // sessions.publication_state below is the explicit audit the spec asks for.
-  const finalAnswer = viewPayload.protocolOutput ?? viewPayload.standardOutput ?? null;
+  //
+  // Task #1193 — final-answer extraction contract: the protocol answer
+  // for QA reporting must be sourced from the gate-approved
+  // `publicResponse.answer` (when present) or `protocolOutput`.
+  // `standardOutput` (the raw baseline body) MUST NEVER be promoted to
+  // the final-answer slot — doing so causes QA reports to score the
+  // baseline against itself and silently treat the unvalidated body as
+  // the approved answer. If both slots are empty the QA row records an
+  // explicit (none) — no fallback to baseline is permitted.
+  const publicResponseAnswer = viewPayload.publicResponse?.answer ?? null;
+  const finalAnswer = publicResponseAnswer ?? viewPayload.protocolOutput ?? null;
+  const finalAnswerSource: "publicResponse.answer" | "protocolOutput" | "(none)" =
+    publicResponseAnswer ? "publicResponse.answer"
+    : viewPayload.protocolOutput ? "protocolOutput"
+    : "(none)";
   return {
     sessionId,
     status: pollFinal?.status ?? null,
@@ -204,6 +223,7 @@ async function runOnePrompt(jar: CookieJar, input: string): Promise<RunResult> {
     validationResult_view: viewPayload.proof?.validationResult ?? null,
     standardOutput_view: typeof viewPayload.standardOutput === "string" ? viewPayload.standardOutput : null,
     finalAnswer_view: typeof finalAnswer === "string" ? finalAnswer : null,
+    finalAnswerSource_view: finalAnswerSource,
     rawView: viewPayload,
     pollFinalStatus: pollFinal,
   };
