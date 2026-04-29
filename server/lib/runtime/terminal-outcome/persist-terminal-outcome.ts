@@ -231,6 +231,19 @@ export async function persistTerminalOutcome(
   // and proceeds (so users still get a response). Sessions tagged
   // hasBypassBug=true are skipped — historical-reprocessing migrations
   // (Task #1168) must not trigger noise.
+  //
+  // SINGLE HOOK POINT — task plan §2 mentioned wiring the assertion in
+  // both the persistence layer AND a "resolver self-recurse path".
+  // Architectural review confirmed there is no separate resolver-side
+  // write path: the only producers of `TerminalOutcome` rows that hit
+  // the DB are `resolveTerminalOutcome()` (normal path) and
+  // `buildFailureEnvelopeOutcome()` (failure path) — both flow through
+  // here before reaching `storage.persistTerminalTruthAtomic(...)`. So
+  // a single hook here covers every persisted-outcome write. If a
+  // future code path ever bypasses persistTerminalOutcome and writes
+  // directly to the storage layer, the build-time
+  // check-terminal-writer-uniqueness guard will fail and force the
+  // assertion to be wired into that new path.
   enforcePipelineInvariants(
     sanitizedOutcome,
     {
