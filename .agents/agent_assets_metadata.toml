@@ -1356,3 +1356,9 @@ id = "jiTOBC3hmVED1pK30KKr-"
 uri = "file://exports/persona-stress-test-live-rerun-2026-04-29/_invite.json"
 type = "unspecified"
 title = "_invite.json — invite metadata (PERSONA-RERUN-20260429, id=3377)"
+
+[[outputs]]
+id = "HULRTaUTMsJ6YxP3N_gWe"
+uri = "file://exports/persona-stress-test-live-rerun-2026-04-29/COMBINED.md"
+type = "text"
+title = "COMBINED.md — entire deliverable in one file (2,051 lines, 256 KB): report, bug report, all JSON state, both run logs"
