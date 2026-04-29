@@ -1404,3 +1404,9 @@ id = "mYUY-EOY4WA5ypWZ118dm"
 uri = "file://exports/persona-stress-postfix-validation-2026-04-29T22-23-20Z/_invite.json"
 type = "unspecified"
 title = "Invite-code provenance"
+
+[[outputs]]
+id = "nEB5tbq4JzvP4VdSHq1gL"
+uri = "file://exports/persona-stress-postfix-validation-2026-04-29T22-23-20Z/COMBINED_REPORT.md"
+type = "text"
+title = "Task #1198 — Combined Post-Fix Validation Bundle (all 6 reports in one file)"
