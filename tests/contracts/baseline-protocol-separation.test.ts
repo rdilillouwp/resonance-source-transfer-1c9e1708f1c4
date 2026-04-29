@@ -247,5 +247,120 @@ describe("Contract: Task #1193 baseline-protocol separation", () => {
         expect(result.metadata?.chosenSource).toBe("baseline");
       }
     });
+
+    it("chosenSource→body coupling: when chosenSource is non-baseline, body MUST equal that source's body (not baseline string)", () => {
+      // Stronger coupling assertion: it is not enough that synth is
+      // chosen; the returned `body` must be byte-identical to the
+      // synth input (modulo gate-applied repair). A regression that
+      // labelled the chosen source as `synth` while silently emitting
+      // the baseline string would defeat all downstream warnings —
+      // the warning suppression keys on chosenSource, so a mismatched
+      // body+source pair would render the baseline body without the
+      // "unvalidated" warning. We pin both sides of the equality.
+      const result = truthIntegrityGate({
+        synth: SYNTH_BODY,
+        baseline: BASELINE_BODY,
+        advisoryRecovery: null,
+        validatorOptions: {
+          bannedLanguagePredicate: containsBannedLanguage,
+          nakedEstimateRepair: (s: string) => repairNakedEstimates(s).text,
+          nakedEstimatePredicate: containsNakedEstimate,
+        },
+      });
+      expect(result.body).toBe(SYNTH_BODY);
+      expect(result.metadata?.chosenSource).not.toBe("baseline");
+      // The body must NOT contain the baseline body's distinguishing
+      // tokens. (The two bodies share generic phrasing but differ in
+      // distinctive wording — this catches a partial-substitution
+      // regression that tries to splice baseline content into a
+      // synth-labelled response.)
+      expect(result.body).not.toContain("Suggestion: launch the broader rollout");
+    });
+
+    it("withhold/no-viable-body: when both synth and baseline are null/empty, gate MUST NOT label result as a synth/protocol answer", () => {
+      // The withheld-state primary-body invariant. When neither synth
+      // nor baseline is viable the gate emits a canonical withhold
+      // sentinel ("I can't release a reliable answer …") in `body` so
+      // the UI has a body to render in the withhold panel. The CRITICAL
+      // contract under #1193 is that this body is NOT labelled as a
+      // validated protocol answer (chosenSource must not be `synth`)
+      // and is NOT silently sourced from a leaked baseline string. A
+      // regression that filled the body with a real baseline answer
+      // and labelled it `synth` would re-introduce the P0 the task
+      // fixes.
+      const result = truthIntegrityGate({
+        synth: null,
+        baseline: null,
+        advisoryRecovery: null,
+        validatorOptions: {
+          bannedLanguagePredicate: containsBannedLanguage,
+          nakedEstimateRepair: (s: string) => repairNakedEstimates(s).text,
+          nakedEstimatePredicate: containsNakedEstimate,
+        },
+      });
+      // chosenSource MUST NOT falsely claim the empty/withhold body is
+      // a validated protocol answer.
+      expect(result.metadata?.chosenSource ?? null).not.toBe("synth");
+      // The body is either empty (legacy gate behavior) or a canonical
+      // withhold sentinel (current gate behavior). Either is fine —
+      // both render correctly in the withhold panel. What is NOT fine
+      // is the body containing distinguishing baseline content. We
+      // pin the sentinel marker so any drift away from the canonical
+      // withhold string (which would mean a real answer slipped in)
+      // trips the test.
+      const body = result.body || "";
+      const isEmpty = body === "";
+      const isWithholdSentinel = /can'?t release a reliable answer/i.test(body);
+      expect(
+        isEmpty || isWithholdSentinel,
+        `body must be empty or withhold sentinel; got: ${body.slice(0, 120)}`,
+      ).toBe(true);
+    });
+  });
+
+  describe("Route resolver: V2 fallback chain MUST NOT include standardOutput", () => {
+    // Lock the routes.ts contract by inspecting the source. The
+    // V2-no-envelope passthrough branch was the documented carrier for
+    // the P0 regression where `viewFinalPublicAnswer` could land on
+    // `session.standardOutput` (raw baseline) when synth was absent.
+    // The post-#1193 contract: that branch reads ONLY `synthesizedOutput`
+    // (or empty → withhold). We grep for the regression pattern here so
+    // any future edit that re-introduces `|| session.standardOutput` in
+    // the public-answer chain trips this contract immediately.
+    const routesSrc = readFileSync(
+      resolve(__dirname, "../../server/routes.ts"),
+      "utf-8",
+    );
+
+    it("does not assign session.standardOutput to viewFinalPublicAnswer", () => {
+      // Look for the canonical regression pattern: assignment of a
+      // chain that includes `session.standardOutput` to
+      // `viewFinalPublicAnswer`. The fixed version reads
+      // `(session.synthesizedOutput || "") as string`.
+      const regressionPattern =
+        /viewFinalPublicAnswer\s*=\s*\([^)]*session\.standardOutput[^)]*\)/;
+      expect(routesSrc).not.toMatch(regressionPattern);
+    });
+
+    it("V2 passthrough branch sources answer from synthesizedOutput only (not standardOutput)", () => {
+      // The post-fix branch must read synthesizedOutput WITHOUT a
+      // baseline fallback. Pin the exact assignment so future drift
+      // (e.g. re-adding `|| session.standardOutput` "for safety") is
+      // caught at the contract layer rather than in production.
+      expect(routesSrc).toContain(
+        'viewFinalPublicAnswer = (session.synthesizedOutput || "") as string;',
+      );
+    });
+
+    it("protocolOutput slot is sourced from viewFinalPublicAnswer (single source of truth)", () => {
+      // The /view payload exposes `protocolOutput` and (via the
+      // attached PublicResponse) `publicResponse.answer`. Both must
+      // resolve from the same canonical variable so audit harnesses
+      // that read either field get an identical answer. This pin
+      // ensures the route does not accidentally split the two sources.
+      expect(routesSrc).toContain(
+        "let protocolOutput: string | null = viewFinalPublicAnswer;",
+      );
+    });
   });
 });

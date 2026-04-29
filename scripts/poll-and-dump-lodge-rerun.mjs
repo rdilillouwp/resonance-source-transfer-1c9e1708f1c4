@@ -101,14 +101,40 @@ async function main() {
 
   // 5) Save final answer + synthesized output
   // Task #1193 — protocol-answer extraction contract.
-  // The "final public answer" is the gate-approved protocol body
-  // (synthesized_output). It must NEVER be derived from
-  // standard_output, which is the raw unvalidated baseline body. The
-  // baseline is captured separately as `baseline-comparison.txt` with
-  // the binding warning copy so it cannot be mistaken for the approved
-  // answer.
-  const finalAnswer = session.synthesized_output || "(no protocol answer captured)";
+  // Canonical precedence (matches /view payload contract used by all
+  // other audit harnesses):
+  //   1. view.publicResponse.answer  — owner-/admin-/viewer-resolved
+  //      gate-approved answer string (when /view returned a body)
+  //   2. view.protocolOutput         — same source rendered into the
+  //      payload's protocol slot (when /view returned a body)
+  //   3. session.synthesized_output  — DB fallback (no /view available
+  //      because TOKEN was not supplied); still gate-approved body.
+  //   The chain MUST NEVER fall back to standard_output, which is the
+  //   raw unvalidated baseline body. The baseline is captured
+  //   separately as `baseline-comparison.txt` with the binding warning
+  //   copy so it cannot be mistaken for the approved answer.
+  const viewPublicAnswer =
+    view && typeof view === "object" && view.publicResponse && typeof view.publicResponse.answer === "string"
+      ? view.publicResponse.answer
+      : "";
+  const viewProtocolOutput =
+    view && typeof view === "object" && typeof view.protocolOutput === "string"
+      ? view.protocolOutput
+      : "";
+  const finalAnswer =
+    viewPublicAnswer ||
+    viewProtocolOutput ||
+    session.synthesized_output ||
+    "(no protocol answer captured)";
+  const finalAnswerSource = viewPublicAnswer
+    ? "view.publicResponse.answer"
+    : viewProtocolOutput
+      ? "view.protocolOutput"
+      : session.synthesized_output
+        ? "session.synthesized_output"
+        : "withhold_no_protocol_answer";
   await fs.writeFile(path.join(OUT_DIR, "final-public-answer.txt"), String(finalAnswer));
+  await fs.writeFile(path.join(OUT_DIR, "final-public-answer.source.txt"), finalAnswerSource);
   await fs.writeFile(path.join(OUT_DIR, "synthesized-output.txt"), String(session.synthesized_output || ""));
   const baselineBody = String(session.standard_output || "");
   await fs.writeFile(

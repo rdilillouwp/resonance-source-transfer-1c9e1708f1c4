@@ -16252,8 +16252,15 @@ Be specific about content differences, not process details. Do not mention inter
         resolvedFinalPublicAnswerSource = "v2_envelope";
         resolvedFinalPublicAnswerResolverVersion = "v2";
       } else if (v2OnFinalAnswer) {
-        // V2 with no envelope material → synthesis passthrough (no legacy backfill).
-        viewFinalPublicAnswer = (session.synthesizedOutput || session.standardOutput || "") as string;
+        // V2 with no envelope material → synthesis passthrough only.
+        // Task #1193 contract: the public answer chain must NEVER fall back
+        // to `standardOutput` (raw baseline). The baseline is sourced from
+        // a non-validated single-shot model and is published separately as
+        // an explicitly-warned comparison field on the view payload. If no
+        // synthesis is present, treat as withhold (empty answer body) and
+        // let the canonical withhold-state UI render — never promote the
+        // baseline into the protocol-answer slot.
+        viewFinalPublicAnswer = (session.synthesizedOutput || "") as string;
         resolvedFinalPublicAnswerSource = viewFinalPublicAnswer ? "v2_synth_passthrough" : "withhold_message";
         resolvedFinalPublicAnswerResolverVersion = "v2";
       } else {
