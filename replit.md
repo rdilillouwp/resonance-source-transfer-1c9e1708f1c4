@@ -45,6 +45,7 @@ A single-source-of-truth post-processor that runs at the very end of `applyFinal
 - The baseline panel is labeled "Standard AI First-Pass" with a "BASELINE" badge and explanatory subtitle. The protocol panel is labeled "Deep Analysis" during runs and "Validated Analysis" when complete.
 - Time estimates are shown during analysis (e.g., "~3–8 minutes"), with stage labels (Analyzing, Validating, etc.) and long-wait reassurance after 3 minutes.
 - Completed analysis shows a "Final analysis ready" completion banner and the synthesized result is visually promoted as the hero output.
+- **Deliverable presentation**: ALWAYS present every output file (reports, JSON exports, bundles, audit results, COMBINED.md, tarballs, etc.) as a downloadable item directly in the chat using the asset-presentation tool. Never leave a deliverable referenced only by file path. When a task produces multiple files, present all of them; when it produces both individual files and a consolidated/bundled file, present both.
 
 ## System Architecture
 
