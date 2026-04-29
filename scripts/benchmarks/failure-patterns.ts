@@ -52,6 +52,51 @@ export interface FailurePatternsReport {
   confidence_tier_by_state: Record<string, Record<string, number>>;
   source_answer_type_histogram: Record<string, number>;
   invariant_violation_histogram: Record<string, number>;
+  /**
+   * Roll-up rates over the captured-run population (excludes scaffolds and
+   * legacy runs without the structural block). Each rate is a fraction
+   * in [0, 1]; the matching `_count` field is the absolute numerator so
+   * dashboards can re-derive percentages without rounding loss.
+   */
+  rates: {
+    captured_population: number;
+    withheld_rate: number;
+    withheld_count: number;
+    advisory_rate: number;
+    advisory_count: number;
+    failed_rate: number;
+    failed_count: number;
+    certified_rate: number;
+    certified_count: number;
+    /** chosen_source === "baseline" / population. */
+    baseline_used_rate: number;
+    baseline_used_count: number;
+    /** chosen_source === "synth" / population. */
+    synth_used_rate: number;
+    synth_used_count: number;
+    /** fallback_used === true / population (those that observed the flag). */
+    fallback_used_rate: number;
+    fallback_used_count: number;
+    /** candidate_count_positive === false / population (those that
+     *  observed the flag). Matches "no candidate at all" — typically
+     *  paired with WITHHELD_EMPTY_OR_INVALID. */
+    candidate_count_zero_rate: number;
+    candidate_count_zero_count: number;
+  };
+  /** Subset of fixtures whose capture had `candidate_count_positive === false`.
+   *  Includes withhold cause / reason context so a reviewer can see the
+   *  cluster shape without re-walking the per-run JSONs. */
+  candidate_count_zero_fixtures: Array<{
+    fixture_id: string;
+    publication_state: string | null;
+    publication_reason_code: string | null;
+    withhold_reason_code: string | null;
+    withheld_causes: string[] | null;
+  }>;
+  /** Withhold-cause breakdown surfaced as an explicit section so dashboards
+   *  don't have to recompute it from withheld_causes_token_histogram. Each
+   *  entry is a (cause_token, count) pair sorted by count desc. */
+  withhold_cause_breakdown: Array<{ cause: string; count: number }>;
   /** Per-fixture summary line: state + reason code, suitable for a CI table.  */
   per_fixture_summary: Array<{
     fixture_id: string;
@@ -82,6 +127,19 @@ export function buildFailurePatternsReport(
     confidence_tier_by_state: {},
     source_answer_type_histogram: {},
     invariant_violation_histogram: {},
+    rates: {
+      captured_population: 0,
+      withheld_rate: 0, withheld_count: 0,
+      advisory_rate: 0, advisory_count: 0,
+      failed_rate: 0, failed_count: 0,
+      certified_rate: 0, certified_count: 0,
+      baseline_used_rate: 0, baseline_used_count: 0,
+      synth_used_rate: 0, synth_used_count: 0,
+      fallback_used_rate: 0, fallback_used_count: 0,
+      candidate_count_zero_rate: 0, candidate_count_zero_count: 0,
+    },
+    candidate_count_zero_fixtures: [],
+    withhold_cause_breakdown: [],
     per_fixture_summary: [],
   };
 
@@ -137,6 +195,16 @@ export function buildFailurePatternsReport(
     }
     for (const c of violationCodes) bump(out.invariant_violation_histogram, c);
 
+    if (fields.candidate_count_positive === false) {
+      out.candidate_count_zero_fixtures.push({
+        fixture_id: r.fixture_id,
+        publication_state: fields.publication_state,
+        publication_reason_code: fields.publication_reason_code,
+        withhold_reason_code: fields.withhold_reason_code,
+        withheld_causes: fields.withheld_causes,
+      });
+    }
+
     out.per_fixture_summary.push({
       fixture_id: r.fixture_id,
       publication_state: fields.publication_state,
@@ -145,11 +213,97 @@ export function buildFailurePatternsReport(
     });
   }
 
+  // ─── Roll-up rates ─────────────────────────────────────────────────────────
+  // Population = captured runs that emitted a structural block. Rates are
+  // expressed as fractions in [0, 1]; downstream dashboards multiply by 100.
+  const population = out.captured_runs - out.legacy_runs_without_structural_block;
+  out.rates.captured_population = Math.max(0, population);
+  const safeRate = (n: number): number =>
+    out.rates.captured_population > 0 ? n / out.rates.captured_population : 0;
+
+  out.rates.withheld_count = out.publication_state_distribution.withheld ?? 0;
+  out.rates.advisory_count = out.publication_state_distribution.advisory ?? 0;
+  out.rates.failed_count = out.publication_state_distribution.failed ?? 0;
+  out.rates.certified_count = out.publication_state_distribution.certified ?? 0;
+  out.rates.withheld_rate = safeRate(out.rates.withheld_count);
+  out.rates.advisory_rate = safeRate(out.rates.advisory_count);
+  out.rates.failed_rate = safeRate(out.rates.failed_count);
+  out.rates.certified_rate = safeRate(out.rates.certified_count);
+
+  // chosen_source rates: sum across all state buckets.
+  let baselineUsed = 0;
+  let synthUsed = 0;
+  for (const bucket of Object.values(out.chosen_source_by_state)) {
+    baselineUsed += bucket.baseline ?? 0;
+    synthUsed += bucket.synth ?? 0;
+  }
+  out.rates.baseline_used_count = baselineUsed;
+  out.rates.synth_used_count = synthUsed;
+  out.rates.baseline_used_rate = safeRate(baselineUsed);
+  out.rates.synth_used_rate = safeRate(synthUsed);
+
+  // fallback_used + candidate_count_zero rates require re-walking the records
+  // because they live on the structural block (not on the histograms).
+  let fallbackTrue = 0;
+  let candZero = 0;
+  for (const r of records) {
+    const f = r.pipeline_structural_fields;
+    if (!f) continue;
+    if (f.fallback_used === true) fallbackTrue++;
+    if (f.candidate_count_positive === false) candZero++;
+  }
+  out.rates.fallback_used_count = fallbackTrue;
+  out.rates.fallback_used_rate = safeRate(fallbackTrue);
+  out.rates.candidate_count_zero_count = candZero;
+  out.rates.candidate_count_zero_rate = safeRate(candZero);
+
+  // Withhold-cause breakdown — sorted by count desc, ties broken alphabetically.
+  out.withhold_cause_breakdown = Object.entries(out.withheld_causes_token_histogram)
+    .map(([cause, count]) => ({ cause, count }))
+    .sort((a, b) => b.count - a.count || a.cause.localeCompare(b.cause));
+
   // Stable ordering: sort the per-fixture summary alphabetically so diffs of
   // failure-patterns.json are reviewer-friendly across runs.
   out.per_fixture_summary.sort((a, b) => a.fixture_id.localeCompare(b.fixture_id));
+  out.candidate_count_zero_fixtures.sort((a, b) => a.fixture_id.localeCompare(b.fixture_id));
 
   return out;
+}
+
+/** Format the report as a human-readable summary block (multi-line string)
+ *  suitable for `console.log`-ing from run-suite.ts and CI summaries. */
+export function formatFailurePatternsSummary(report: FailurePatternsReport): string {
+  const pct = (r: number): string => `${(r * 100).toFixed(1)}%`;
+  const lines: string[] = [];
+  lines.push(
+    `failure-patterns: ${report.captured_runs} captured (${report.scaffold_runs} scaffold, ${report.legacy_runs_without_structural_block} legacy) of ${report.total_runs}`,
+  );
+  lines.push(
+    `  state: certified=${report.rates.certified_count} (${pct(report.rates.certified_rate)}) | advisory=${report.rates.advisory_count} (${pct(report.rates.advisory_rate)}) | withheld=${report.rates.withheld_count} (${pct(report.rates.withheld_rate)}) | failed=${report.rates.failed_count} (${pct(report.rates.failed_rate)})`,
+  );
+  lines.push(
+    `  source: synth=${report.rates.synth_used_count} (${pct(report.rates.synth_used_rate)}) | baseline=${report.rates.baseline_used_count} (${pct(report.rates.baseline_used_rate)}) | fallback_used=${report.rates.fallback_used_count} (${pct(report.rates.fallback_used_rate)})`,
+  );
+  lines.push(
+    `  candidate_count==0: ${report.rates.candidate_count_zero_count} (${pct(report.rates.candidate_count_zero_rate)})`
+    + (report.candidate_count_zero_fixtures.length > 0
+        ? ` — fixtures: ${report.candidate_count_zero_fixtures.map((f) => f.fixture_id).join(", ")}`
+        : ""),
+  );
+  if (report.withhold_cause_breakdown.length > 0) {
+    const top = report.withhold_cause_breakdown
+      .slice(0, 5)
+      .map((e) => `${e.cause}=${e.count}`)
+      .join(", ");
+    lines.push(`  withhold causes (top): ${top}`);
+  }
+  if (Object.keys(report.invariant_violation_histogram).length > 0) {
+    const v = Object.entries(report.invariant_violation_histogram)
+      .map(([code, n]) => `${code}=${n}`)
+      .join(", ");
+    lines.push(`  I-violations: ${v}`);
+  }
+  return lines.join("\n");
 }
 
 /** Walk a `<reportDir>/runs/` tree and return the summary. */

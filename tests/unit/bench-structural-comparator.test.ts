@@ -32,13 +32,16 @@ function fields(over: Partial<PipelineStructuralFields> = {}): PipelineStructura
     advisory_causes: null,
     chosen_source: "synth",
     candidate_count: 1,
+    candidate_count_positive: true,
     confidence_tier: "high",
+    posture: "strongly_supported",
     fallback_used: false,
     body_length: 1000,
     body_equals_withhold_envelope: false,
     body_equals_failure_envelope: false,
     source_answer_type: "synthesized",
     suppressed_candidates_count: null,
+    suppressed_candidates_present: null,
     ...over,
   };
 }
@@ -127,6 +130,61 @@ describe("structural-comparator — compareStructuralFields", () => {
     );
     const d = diffs.find((x) => x.field === "fallback_used");
     expect(d?.severity).toBe("info");
+  });
+
+  it("flags posture drift as strict (locked PublicResponse.confidencePosture)", () => {
+    const diffs = compareStructuralFields(
+      "fx",
+      fields({ posture: "strongly_supported" }),
+      fields({ posture: "useful_but_conditional" }),
+    );
+    const d = diffs.find((x) => x.field === "posture");
+    expect(d?.severity).toBe("strict");
+  });
+
+  it("skips posture diff when one side is null (not_observable)", () => {
+    const diffs = compareStructuralFields(
+      "fx",
+      fields({ posture: null }),
+      fields({ posture: "strongly_supported" }),
+    );
+    expect(diffs.find((d) => d.field === "posture")).toBeUndefined();
+  });
+
+  it("flags candidate_count_positive flip as strict (locked-semantic 1+→0)", () => {
+    const diffs = compareStructuralFields(
+      "fx",
+      fields({ candidate_count: 3, candidate_count_positive: true }),
+      fields({ candidate_count: 0, candidate_count_positive: false }),
+    );
+    expect(
+      diffs.find((d) => d.field === "candidate_count_positive" && d.severity === "strict"),
+    ).toBeTruthy();
+    // candidate_count itself also drifts, double-checking the strict pair.
+    expect(
+      diffs.find((d) => d.field === "candidate_count" && d.severity === "strict"),
+    ).toBeTruthy();
+  });
+
+  it("classifies suppressed_candidates_present flip as info (admin-audit signal)", () => {
+    const diffs = compareStructuralFields(
+      "fx",
+      fields({ suppressed_candidates_present: false }),
+      fields({ suppressed_candidates_present: true }),
+    );
+    const d = diffs.find((x) => x.field === "suppressed_candidates_present");
+    expect(d?.severity).toBe("info");
+  });
+
+  it("skips suppressed_candidates_present when one side is null", () => {
+    const diffs = compareStructuralFields(
+      "fx",
+      fields({ suppressed_candidates_present: null }),
+      fields({ suppressed_candidates_present: true }),
+    );
+    expect(
+      diffs.find((d) => d.field === "suppressed_candidates_present"),
+    ).toBeUndefined();
   });
 
   it("emits info diff when baseline lacks the structural block (legacy capture)", () => {

@@ -125,19 +125,16 @@ const i1PublicationStateValid: InvariantCheck = (f) => {
 };
 
 /** I2 — `publication_reason_code` must be present (non-empty string)
- *  whenever `publication_state` was observed AND the bench captured a
- *  state value at all. The reason-code is the bridge between state and
- *  user-facing copy; missing it means the contract surface degraded
- *  silently.
+ *  whenever `publication_state` was observed. The reason-code is the
+ *  bridge between state and user-facing copy; a missing reason on a
+ *  captured state means the contract surface degraded silently.
  *
- *  Null-tolerance: the bench's `pickString` helper conflates "field
- *  emitted as empty string" with "field omitted from /status". To stay
- *  on the conservative side of the not_observable contract, a `null`
- *  reason_code is treated as info (`I2_NOT_OBSERVABLE`) rather than as
- *  a violation. The runtime A1–A3 assertions enforce non-empty
- *  reason_code at write time inside the server (Task #1170), so any
- *  certifiably-broken state→reason coupling will fail there before it
- *  reaches the bench surface. */
+ *  We treat `null` (or empty string) as a violation when state was
+ *  captured. The harness's `pickString` helper coerces "" / undefined /
+ *  null down to `null`, so any of those forms tells us the public
+ *  /status payload didn't carry a reason — exactly what I2 is meant
+ *  to catch. The only "not observable" path is when state itself was
+ *  not captured. */
 const i2PublicationReasonCodePresent: InvariantCheck = (f) => {
   if (f.publication_state === null) {
     return notObservable(
@@ -146,20 +143,14 @@ const i2PublicationReasonCodePresent: InvariantCheck = (f) => {
       { publication_state: null, publication_reason_code: f.publication_reason_code },
     );
   }
-  if (f.publication_reason_code === null) {
-    return notObservable(
-      "I2_NOT_OBSERVABLE",
-      "publication_reason_code not exposed by /status; runtime A-suite still enforces this at write time",
-      {
-        publication_state: f.publication_state,
-        publication_reason_code: null,
-      },
-    );
-  }
-  if (typeof f.publication_reason_code !== "string" || f.publication_reason_code.length === 0) {
+  if (
+    f.publication_reason_code === null
+    || typeof f.publication_reason_code !== "string"
+    || f.publication_reason_code.length === 0
+  ) {
     return violation(
       "I2_PUBLICATION_REASON_CODE_MISSING",
-      `publication_reason_code present-but-empty for publication_state='${f.publication_state}'`,
+      `publication_reason_code missing or empty for publication_state='${f.publication_state}'`,
       {
         publication_state: f.publication_state,
         publication_reason_code: f.publication_reason_code,

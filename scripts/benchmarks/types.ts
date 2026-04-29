@@ -160,7 +160,7 @@ export interface PerRunRecord {
  * Any field that the harness could not retrieve is recorded as `null`.
  */
 export interface PipelineStructuralFields {
-  publication_state: "certified" | "advisory" | "withheld" | "failed" | null;
+  publication_state: "certified" | "advisory" | "withheld" | "failed" | string | null;
   publication_reason_code: string | null;
   withhold_reason_code: string | null;
   withhold_reason_detail: string | null;
@@ -168,13 +168,37 @@ export interface PipelineStructuralFields {
   advisory_causes: string[] | null;
   chosen_source: "synth" | "baseline" | "recovery" | "none" | string | null;
   candidate_count: number | null;
+  /**
+   * Derived boolean: `candidate_count > 0`. Captured separately so the
+   * structural comparator can flag a 1→0 (or 0→1) transition as a
+   * locked-semantic regression even when the raw count drift would
+   * otherwise look like ordinary numeric movement. Null when the raw
+   * candidate_count is null.
+   */
+  candidate_count_positive: boolean | null;
   confidence_tier: "none" | "low" | "medium" | "high" | string | null;
+  /**
+   * Confidence posture surfaced via `publicResponse.confidencePosture`.
+   * Ceiling vocabulary defined in `shared/canonical-types.ts`
+   * (`ConfidencePosture`). Compared strictly by the structural comparator;
+   * a posture flip is a locked structural regression.
+   */
+  posture: "not_enough_signal" | "useful_but_conditional" | "strongly_supported" | string | null;
   fallback_used: boolean | null;
   body_length: number | null;
   body_equals_withhold_envelope: boolean | null;
   body_equals_failure_envelope: boolean | null;
   source_answer_type: string | null;
   suppressed_candidates_count: number | null;
+  /**
+   * Boolean view of `metadata.suppressedCandidates` presence on the
+   * server side. The bench cannot fetch the array publicly (admin-only),
+   * but downstream task #1178 may add a redacted boolean to the public
+   * surface. Recorded as null in standard captures today; the structural
+   * comparator emits an info diff if presence flips between baseline and
+   * candidate when both sides observed it.
+   */
+  suppressed_candidates_present: boolean | null;
 }
 
 /**

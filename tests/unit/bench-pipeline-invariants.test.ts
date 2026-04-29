@@ -31,13 +31,16 @@ function fields(over: Partial<PipelineStructuralFields> = {}): PipelineStructura
     advisory_causes: null,
     chosen_source: "synth",
     candidate_count: 1,
+    candidate_count_positive: true,
     confidence_tier: "high",
+    posture: "strongly_supported",
     fallback_used: false,
     body_length: 1234,
     body_equals_withhold_envelope: false,
     body_equals_failure_envelope: false,
     source_answer_type: "synthesized",
     suppressed_candidates_count: null,
+    suppressed_candidates_present: null,
     ...over,
   };
 }
@@ -149,20 +152,27 @@ describe("bench-pipeline-invariants — I1 (publication_state vocab)", () => {
 });
 
 describe("bench-pipeline-invariants — I2 (publication_reason_code present)", () => {
-  it("emits I2_NOT_OBSERVABLE when publication_reason_code is null (server may not expose it on /status)", () => {
+  it("flags I2_PUBLICATION_REASON_CODE_MISSING when publication_reason_code is null while state was observed", () => {
     const result = checkRunRecord(record(fields({ publication_reason_code: null })));
-    expect(result.hasViolations).toBe(false);
-    const i2 = result.records.find((r) => r.code === "I2_NOT_OBSERVABLE");
-    expect(i2?.severity).toBe("info");
+    expect(result.hasViolations).toBe(true);
+    const i2 = result.records.find((r) => r.code === "I2_PUBLICATION_REASON_CODE_MISSING");
+    expect(i2?.severity).toBe("violation");
   });
 
   it("flags empty-string publication_reason_code as a violation (state was observed but reason was emitted blank)", () => {
-    // pickString in run-suite.ts normalises empty strings to null before
-    // they reach the checker, so this path is mostly defence-in-depth.
-    // It must still be a violation if it ever slips through, since
-    // empty-string is materially different from "field omitted".
     const result = checkRunRecord(record(fields({ publication_reason_code: "" as any })));
     expect(result.hasViolations).toBe(true);
+    expect(
+      result.records.find((r) => r.code === "I2_PUBLICATION_REASON_CODE_MISSING")?.severity,
+    ).toBe("violation");
+  });
+
+  it("emits I2_NOT_OBSERVABLE when publication_state itself is null (cannot evaluate reason in isolation)", () => {
+    const result = checkRunRecord(
+      record(fields({ publication_state: null, publication_reason_code: null })),
+    );
+    const i2 = result.records.find((r) => r.code === "I2_NOT_OBSERVABLE");
+    expect(i2?.severity).toBe("info");
   });
 });
 

@@ -206,10 +206,72 @@ Exit codes (mirror `diff-reports.ts`):
 | 2 | Baseline contains scaffold record(s); regenerate first |
 | 3 | Harness/CLI error |
 
-`run-suite.ts` runs the I-checker against every captured run inline.
+### Structural-equivalence comparator
+
+Strict-equality fields (any drift → severity `strict`, exit 1):
+
+- `publication_state`
+- `publication_reason_code`
+- `chosen_source`
+- `candidate_count` (when both sides observed it)
+- `candidate_count_positive` (locked semantic — flips between
+  positive and zero candidate counts)
+- `confidence_tier` (when both sides observed it)
+- `posture` (`PublicResponse.confidencePosture` —
+  `not_enough_signal | useful_but_conditional | strongly_supported`)
+- `body_equals_withhold_envelope` / `body_equals_failure_envelope`
+- `source_answer_type`
+- `withheld_causes` / `advisory_causes` (multiset equality)
+
+Tolerated fields (informational, never gate the suite):
+
+- `body_length` (delta within ±20% is silent; >20% emits an info diff)
+- `fallback_used`
+- `suppressed_candidates_present` (admin-only signal, included for
+  forward compatibility — see Task #1178)
+
+Fields that are `null` on either side are treated as "not observable
+on this capture" and skipped (matches the not-observable convention
+used by `bench-pipeline-invariants.ts`).
+
+### Failure-pattern reporter
+
+`failure-patterns.json` carries:
+
+- per-state distribution + the histograms documented above,
+- a `rates` block with explicit ratios over the captured population:
+  `certified_rate`, `advisory_rate`, `withheld_rate`, `failed_rate`,
+  `baseline_used_rate`, `synth_used_rate`, `fallback_used_rate`,
+  `candidate_count_zero_rate` (each paired with its raw count),
+- a `candidate_count_zero_fixtures[]` cluster listing every fixture
+  whose `candidate_count_positive === false`, with its withhold
+  reason / cause context attached,
+- a `withhold_cause_breakdown[]` array sorted by count desc (ties
+  broken alphabetically),
+- the existing per-fixture summary and I-violation histogram.
+
+`run-suite.ts` also prints a `formatFailurePatternsSummary` block to
+the bench-capture console — a compact human-readable summary of the
+above signals that surfaces emerging patterns without needing to crack
+open the JSON.
+
+### `run-suite.ts` wiring
+
+The bench harness performs three gates after every capture:
+
+1. **Per-run I-checker** — applies I1–I8 to each `pipeline_structural_fields`
+   block and records violations on the per-run JSON.
+2. **Failure-pattern report** — non-gating; writes
+   `failure-patterns.json` and prints the summary block.
+3. **Structural-equivalence comparison vs baseline** — runs
+   `compareReportDirectories(baseline, candidate)` after the suite.
+   Strict diffs force the suite exit code to 1. Skipped automatically
+   when `--no-compare`, when the candidate dir IS the baseline (we are
+   re-baselining), when the baseline runs dir is missing, or when the
+   baseline contains scaffold records (logged warning, no failure).
+
 The full suite exits with code 1 if any captured run violated an
-invariant. The harness also emits `failure-patterns.json` next to
-`aggregate.json` after every run.
+invariant **or** the structural comparator emitted any strict diff.
 
 ### What is NOT enforced from the public surface
 

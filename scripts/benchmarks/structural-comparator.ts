@@ -15,7 +15,9 @@
 //   publication_reason_code
 //   chosen_source
 //   candidate_count                       (when both sides observed it)
+//   candidate_count_positive              (locked-semantic: 1+→0 or 0→1+)
 //   confidence_tier                       (when both sides observed it)
+//   posture                               (PublicResponse.confidencePosture)
 //   body_equals_withhold_envelope         (when both sides observed it)
 //   body_equals_failure_envelope          (when both sides observed it)
 //   source_answer_type                    (when both sides observed it)
@@ -25,6 +27,9 @@
 // Tolerated fields (informational drift, never strict):
 //   body_length                           (>20% delta is informational only)
 //   fallback_used
+//   suppressed_candidates_present         (info: presence flip on policy
+//                                          withholds — admin-only signal,
+//                                          rarely observable from /status)
 //
 // Fields that are `null` on either side are treated as "not observable on
 // this capture" and skipped — the same not_observable convention used by
@@ -103,7 +108,9 @@ export function compareStructuralFields(
     "publication_reason_code",
     "chosen_source",
     "candidate_count",
+    "candidate_count_positive",
     "confidence_tier",
+    "posture",
     "body_equals_withhold_envelope",
     "body_equals_failure_envelope",
     "source_answer_type",
@@ -173,6 +180,27 @@ export function compareStructuralFields(
       baseline: base.fallback_used,
       candidate: cand.fallback_used,
       message: "fallback_used flipped (informational)",
+    });
+  }
+
+  // Tolerated: suppressed_candidates_present flips are informational. The
+  // signal is admin-only on the public surface today (Task #1178 may
+  // surface a redacted boolean). When both sides observed it, we report a
+  // presence flip so reviewers can spot policy-withhold audit drift even
+  // though it never blocks the suite.
+  if (
+    base.suppressed_candidates_present !== null
+    && cand.suppressed_candidates_present !== null
+    && base.suppressed_candidates_present !== cand.suppressed_candidates_present
+  ) {
+    diffs.push({
+      fixture_id: fixtureId,
+      severity: "info",
+      field: "suppressed_candidates_present",
+      baseline: base.suppressed_candidates_present,
+      candidate: cand.suppressed_candidates_present,
+      message:
+        "suppressed_candidates_present flipped (admin-audit signal — informational)",
     });
   }
 

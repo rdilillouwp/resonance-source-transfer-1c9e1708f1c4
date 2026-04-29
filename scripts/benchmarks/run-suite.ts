@@ -68,8 +68,13 @@ import {
 } from "./bench-pipeline-invariants";
 import {
   buildFailurePatternsReport,
+  formatFailurePatternsSummary,
   writeFailurePatternsReport,
 } from "./failure-patterns";
+import {
+  ScaffoldBaselineError,
+  compareReportDirectories,
+} from "./structural-comparator";
 
 const KILL_SWITCH_ENV_KEYS = [
   "BENCH_DISABLE_PARALLEL",
@@ -92,6 +97,15 @@ interface CliArgs {
   inviteCode?: string;
   onlyIds?: Set<string>;
   skipCaptured: boolean;
+  /**
+   * Baseline directory to structurally compare the freshly captured run
+   * against. Defaults to `benchmarks/baseline`. When the candidate
+   * outputDir IS the baseline directory (i.e. we are re-baselining), the
+   * comparison is skipped automatically. Pass `--no-compare` to disable
+   * regardless.
+   */
+  baselineDir: string;
+  noCompare: boolean;
 }
 
 function parseArgs(argv: string[]): CliArgs {
@@ -101,6 +115,8 @@ function parseArgs(argv: string[]): CliArgs {
     baseUrl: "http://localhost:5000",
     scaffold: false,
     skipCaptured: false,
+    baselineDir: "benchmarks/baseline",
+    noCompare: false,
   };
   for (let i = 2; i < argv.length; i++) {
     const a = argv[i];
@@ -113,6 +129,8 @@ function parseArgs(argv: string[]): CliArgs {
       args.onlyIds = new Set(argv[++i].split(",").map((s) => s.trim()).filter(Boolean));
     }
     else if (a === "--skip-captured") args.skipCaptured = true;
+    else if (a === "--baseline-dir") args.baselineDir = argv[++i];
+    else if (a === "--no-compare") args.noCompare = true;
     else if (a === "--help" || a === "-h") {
       console.log("See file header for usage.");
       process.exit(0);
@@ -513,6 +531,30 @@ function buildPipelineStructuralFields(
   const publication_state: string | null =
     typeof rawState === "string" && rawState.length > 0 ? rawState : null;
 
+  // candidate_count: passthrough + derived `>0` semantic for the comparator.
+  const candidate_count =
+    typeof ti?.candidateCount === "number" && Number.isFinite(ti.candidateCount)
+      ? ti.candidateCount
+      : null;
+  const candidate_count_positive: boolean | null =
+    candidate_count === null ? null : candidate_count > 0;
+
+  // posture: surfaced only when publicResponseV2 is on. Maps directly to
+  // PublicResponse.confidencePosture. Recorded as null when the V2
+  // payload is absent so the comparator skips the field rather than
+  // emitting a strict diff for an observability gap.
+  const posture: string | null = pickString(publicResponse?.confidencePosture);
+
+  // suppressed_candidates_present: today the admin/payload doesn't surface
+  // this on /status; if a future task adds a redacted boolean field
+  // (terminalAssessment.suppressedCandidatesPresent or
+  // publicResponse.truthIntegrity.suppressedCandidatesPresent), we read
+  // it through here. Until then it stays null and the comparator skips.
+  const sca = statusBody?.terminalAssessment?.suppressedCandidatesPresent
+    ?? ti?.suppressedCandidatesPresent;
+  const suppressed_candidates_present: boolean | null =
+    typeof sca === "boolean" ? sca : null;
+
   return {
     publication_state,
     publication_reason_code: pickString(statusBody?.publicationReasonCode),
@@ -521,11 +563,10 @@ function buildPipelineStructuralFields(
     withheld_causes,
     advisory_causes,
     chosen_source: pickString(ti?.chosenSource),
-    candidate_count:
-      typeof ti?.candidateCount === "number" && Number.isFinite(ti.candidateCount)
-        ? ti.candidateCount
-        : null,
+    candidate_count,
+    candidate_count_positive,
     confidence_tier: pickString(ti?.confidenceTier),
+    posture,
     fallback_used: typeof ti?.fallbackUsed === "boolean" ? ti.fallbackUsed : null,
     body_length,
     body_equals_withhold_envelope,
@@ -540,6 +581,7 @@ function buildPipelineStructuralFields(
     // standard capture; the I-checker's I3 covers the publicly observable
     // half of the contract via the withheld_causes set.
     suppressed_candidates_count: null,
+    suppressed_candidates_present,
   };
 }
 
@@ -830,13 +872,18 @@ async function main(): Promise<void> {
 
   // Task #1171 — write failure-patterns.json next to aggregate.json. The
   // reporter is strictly non-gating: any error here is logged but never
-  // affects the suite exit code. Only I1–I8 invariant violations may fail
-  // the bench-capture run; a missing failure-patterns.json is an
-  // observability gap, not a contract regression.
+  // affects the suite exit code. Only I1–I8 invariant violations and
+  // structural-comparator strict diffs may fail the bench-capture run.
+  // A missing failure-patterns.json is an observability gap, not a
+  // contract regression.
   try {
     const patternsReport = buildFailurePatternsReport(records, args.outputDir);
     const patternsPath = writeFailurePatternsReport(args.outputDir, patternsReport);
     console.log(`[bench] wrote ${patternsPath}`);
+    // Human-readable summary line(s) — surfaces rates, candidate==0 cluster,
+    // top withhold causes and any I-violations directly into the
+    // bench-capture console without needing to crack open the JSON.
+    console.log(formatFailurePatternsSummary(patternsReport));
   } catch (e) {
     console.error(
       `[bench] failure-patterns reporter failed (non-gating): ${(e as Error).message}`,
@@ -859,6 +906,63 @@ async function main(): Promise<void> {
       `[bench] FAIL — ${totalViolations} pipeline-invariant violation(s) across the suite`,
     );
     process.exitCode = 1;
+  }
+
+  // Task #1171 — structural-equivalence comparison vs the pinned baseline.
+  // Each strict diff is a locked-field regression (publication_state,
+  // posture, chosen_source, candidate_count_positive, …) and forces a
+  // non-zero exit so the bench-capture workflow can fail the run. The
+  // comparator is skipped when:
+  //   - the candidate IS the baseline (we're re-baselining), or
+  //   - --no-compare was passed, or
+  //   - the baseline directory has no captured runs (first-time bootstrap).
+  // Scaffolded baselines also short-circuit (exit-3-equivalent inside the
+  // CLI) — surfaced as a warning here without failing the suite.
+  const candidateIsBaseline =
+    path.resolve(args.outputDir) === path.resolve(args.baselineDir);
+  const baselineRunsDir = path.join(args.baselineDir, "runs");
+  if (args.noCompare) {
+    console.log("[bench] structural-comparator skipped (--no-compare)");
+  } else if (candidateIsBaseline) {
+    console.log(
+      `[bench] structural-comparator skipped (candidate dir == baseline dir, ${args.outputDir})`,
+    );
+  } else if (!fs.existsSync(baselineRunsDir)) {
+    console.log(
+      `[bench] structural-comparator skipped (baseline runs dir missing at ${baselineRunsDir})`,
+    );
+  } else {
+    try {
+      const cmp = compareReportDirectories(args.baselineDir, args.outputDir);
+      if (cmp.strictFailureCount > 0) {
+        console.error(
+          `[bench] structural-diff FAIL — ${cmp.strictFailureCount} strict diff(s) vs baseline ${args.baselineDir}`,
+        );
+        for (const d of cmp.diffs) {
+          if (d.severity !== "strict") continue;
+          console.error(
+            `  - [${d.fixture_id}] ${d.field}: ${JSON.stringify(d.baseline)} → ${JSON.stringify(d.candidate)} — ${d.message}`,
+          );
+        }
+        process.exitCode = 1;
+      } else {
+        const infoCount = cmp.diffs.filter((d) => d.severity === "info").length;
+        console.log(
+          `[bench] structural-diff OK — ${cmp.diffs.length} diff(s) vs baseline ${args.baselineDir} (${infoCount} info)`,
+        );
+      }
+    } catch (e) {
+      if (e instanceof ScaffoldBaselineError) {
+        console.warn(
+          `[bench] structural-comparator skipped (baseline contains scaffold record(s)): ${e.message}`,
+        );
+      } else {
+        console.error(
+          `[bench] structural-comparator failed: ${e instanceof Error ? e.message : String(e)}`,
+        );
+        process.exitCode = 1;
+      }
+    }
   }
 
   // Task #949 — concurrent-coalescing stress scenario. Runs a hermetic,

@@ -9,7 +9,10 @@
 // ═══════════════════════════════════════════════════════════════════════════
 
 import { describe, expect, it } from "vitest";
-import { buildFailurePatternsReport } from "../../scripts/benchmarks/failure-patterns";
+import {
+  buildFailurePatternsReport,
+  formatFailurePatternsSummary,
+} from "../../scripts/benchmarks/failure-patterns";
 import type {
   PerRunRecord,
   PipelineInvariantViolationRecord,
@@ -26,13 +29,16 @@ function fields(over: Partial<PipelineStructuralFields> = {}): PipelineStructura
     advisory_causes: null,
     chosen_source: "synth",
     candidate_count: 1,
+    candidate_count_positive: true,
     confidence_tier: "high",
+    posture: "strongly_supported",
     fallback_used: false,
     body_length: 1000,
     body_equals_withhold_envelope: false,
     body_equals_failure_envelope: false,
     source_answer_type: "synthesized",
     suppressed_candidates_count: null,
+    suppressed_candidates_present: null,
     ...over,
   };
 }
@@ -173,5 +179,158 @@ describe("failure-patterns — buildFailurePatternsReport", () => {
     ];
     const report = buildFailurePatternsReport(records, "/tmp/test");
     expect(report.per_fixture_summary.map((s) => s.fixture_id)).toEqual(["fx-a", "fx-b", "fx-c"]);
+  });
+});
+
+describe("failure-patterns — rates and clusters", () => {
+  it("computes withheld / advisory / certified / failed rates against the captured population", () => {
+    const records: PerRunRecord[] = [
+      record("fx-cert-1", fields()),
+      record("fx-cert-2", fields()),
+      record("fx-adv-1", fields({
+        publication_state: "advisory",
+        publication_reason_code: "ADVISORY_R6_FIELD_PROJECTION_GAP",
+      })),
+      record("fx-with-1", fields({
+        publication_state: "withheld",
+        publication_reason_code: "WITHHELD_SAFETY_REFUSAL",
+        withheld_causes: ["safety_refusal"],
+        chosen_source: "none",
+        candidate_count: 0,
+        candidate_count_positive: false,
+        body_equals_withhold_envelope: true,
+      })),
+    ];
+    const report = buildFailurePatternsReport(records, "/tmp/test");
+    expect(report.rates.captured_population).toBe(4);
+    expect(report.rates.certified_count).toBe(2);
+    expect(report.rates.certified_rate).toBeCloseTo(0.5);
+    expect(report.rates.advisory_count).toBe(1);
+    expect(report.rates.advisory_rate).toBeCloseTo(0.25);
+    expect(report.rates.withheld_count).toBe(1);
+    expect(report.rates.withheld_rate).toBeCloseTo(0.25);
+    expect(report.rates.failed_count).toBe(0);
+    expect(report.rates.failed_rate).toBe(0);
+  });
+
+  it("rolls up baseline_used / synth_used / fallback_used rates", () => {
+    const records: PerRunRecord[] = [
+      record("fx-1", fields({ chosen_source: "synth", fallback_used: false })),
+      record("fx-2", fields({ chosen_source: "baseline", fallback_used: true })),
+      record("fx-3", fields({ chosen_source: "baseline", fallback_used: false })),
+    ];
+    const report = buildFailurePatternsReport(records, "/tmp/test");
+    expect(report.rates.synth_used_count).toBe(1);
+    expect(report.rates.baseline_used_count).toBe(2);
+    expect(report.rates.baseline_used_rate).toBeCloseTo(2 / 3);
+    expect(report.rates.fallback_used_count).toBe(1);
+    expect(report.rates.fallback_used_rate).toBeCloseTo(1 / 3);
+  });
+
+  it("collects candidate_count==0 cluster fixtures with their withhold cause context", () => {
+    const records: PerRunRecord[] = [
+      record("fx-empty-a", fields({
+        publication_state: "withheld",
+        publication_reason_code: "WITHHELD_EMPTY_OR_INVALID",
+        withhold_reason_code: "WITHHELD_EMPTY_OR_INVALID",
+        withheld_causes: [],
+        chosen_source: "none",
+        candidate_count: 0,
+        candidate_count_positive: false,
+        body_equals_withhold_envelope: true,
+      })),
+      record("fx-empty-b", fields({
+        publication_state: "withheld",
+        publication_reason_code: "WITHHELD_EMPTY_OR_INVALID",
+        withhold_reason_code: "WITHHELD_EMPTY_OR_INVALID",
+        withheld_causes: [],
+        chosen_source: "none",
+        candidate_count: 0,
+        candidate_count_positive: false,
+        body_equals_withhold_envelope: true,
+      })),
+      record("fx-ok", fields()),
+    ];
+    const report = buildFailurePatternsReport(records, "/tmp/test");
+    expect(report.rates.candidate_count_zero_count).toBe(2);
+    expect(report.rates.candidate_count_zero_rate).toBeCloseTo(2 / 3);
+    expect(report.candidate_count_zero_fixtures.map((f) => f.fixture_id)).toEqual([
+      "fx-empty-a",
+      "fx-empty-b",
+    ]);
+    expect(report.candidate_count_zero_fixtures[0].withhold_reason_code).toBe(
+      "WITHHELD_EMPTY_OR_INVALID",
+    );
+  });
+
+  it("emits a withhold_cause_breakdown sorted by count desc", () => {
+    const records: PerRunRecord[] = [
+      record("fx-1", fields({
+        publication_state: "withheld",
+        withheld_causes: ["safety_refusal", "policy_block"],
+      })),
+      record("fx-2", fields({
+        publication_state: "withheld",
+        withheld_causes: ["safety_refusal"],
+      })),
+      record("fx-3", fields({
+        publication_state: "withheld",
+        withheld_causes: ["policy_block", "validator_block"],
+      })),
+    ];
+    const report = buildFailurePatternsReport(records, "/tmp/test");
+    const top = report.withhold_cause_breakdown;
+    // Ties broken alphabetically — policy_block precedes safety_refusal at count=2.
+    expect(top[0]).toEqual({ cause: "policy_block", count: 2 });
+    expect(top[1]).toEqual({ cause: "safety_refusal", count: 2 });
+    expect(top[2]).toEqual({ cause: "validator_block", count: 1 });
+  });
+
+  it("computes 0 rates when the captured population is empty (all legacy)", () => {
+    const records: PerRunRecord[] = [
+      record("fx-legacy-1", undefined, []),
+      record("fx-legacy-2", undefined, []),
+    ];
+    const report = buildFailurePatternsReport(records, "/tmp/test");
+    expect(report.rates.captured_population).toBe(0);
+    expect(report.rates.certified_rate).toBe(0);
+    expect(report.rates.withheld_rate).toBe(0);
+    expect(report.rates.baseline_used_rate).toBe(0);
+  });
+});
+
+describe("failure-patterns — formatFailurePatternsSummary", () => {
+  it("includes rates, candidate-zero fixtures, top withhold causes, and I-violations in the human summary", () => {
+    const records: PerRunRecord[] = [
+      record("fx-cert", fields()),
+      record(
+        "fx-with",
+        fields({
+          publication_state: "withheld",
+          publication_reason_code: "WITHHELD_SAFETY_REFUSAL",
+          withheld_causes: ["safety_refusal"],
+          chosen_source: "none",
+          candidate_count: 0,
+          candidate_count_positive: false,
+          body_equals_withhold_envelope: true,
+        }),
+        [
+          {
+            code: "I4_BODY_STATE_INCONSISTENT",
+            severity: "violation",
+            detail: "body mismatch",
+            fields: {},
+          },
+        ],
+      ),
+    ];
+    const report = buildFailurePatternsReport(records, "/tmp/test");
+    const summary = formatFailurePatternsSummary(report);
+    expect(summary).toMatch(/failure-patterns: 2 captured/);
+    expect(summary).toMatch(/certified=1 \(50\.0%\)/);
+    expect(summary).toMatch(/withheld=1 \(50\.0%\)/);
+    expect(summary).toMatch(/candidate_count==0: 1 \(50\.0%\) — fixtures: fx-with/);
+    expect(summary).toMatch(/withhold causes \(top\): safety_refusal=1/);
+    expect(summary).toMatch(/I-violations: I4_BODY_STATE_INCONSISTENT=1/);
   });
 });
