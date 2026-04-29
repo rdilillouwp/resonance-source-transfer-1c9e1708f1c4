@@ -295,6 +295,13 @@
       "when": 1777929600000,
       "tag": "0038_terminal_outcome_bypass_marker",
       "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1779148800000,
+      "tag": "0039_admin_search_tsvector",
+      "breakpoints": true
     }
   ]
 }

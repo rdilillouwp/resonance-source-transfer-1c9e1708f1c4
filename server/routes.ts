@@ -5537,33 +5537,64 @@ export async function registerRoutes(
     }
     const pattern = `%${q}%`;
     const limit = 5;
+    // Task #1187 (Step 3) — Indexed admin search.
+    //   Default path uses the GIN-backed `search_vector @@ plainto_tsquery(...)`
+    //   match on `sessions` and `audit_logs`. `audit_logs` additionally
+    //   gets a 24-hour `created_at` window so the GIN scan never has to
+    //   consider months of stale rows. `?fullRange=true` falls back to the
+    //   legacy ILIKE path verbatim for byte-identical results when an
+    //   operator needs the wider substring semantics or older history.
+    const fullRange = req.query.fullRange === "true" || req.query.fullRange === "1";
+    const auditWindowMs = 24 * 60 * 60 * 1000;
+    const auditWindowStart = new Date(Date.now() - auditWindowMs);
     try {
       const [sessionResults, auditResults, patternResults, orgResults, inviteResults, userIpResults, claimResults] = await Promise.all([
-        db.select({
-          id: sessions.id,
-          status: sessions.status,
-          provider: sessions.provider,
-          createdAt: sessions.createdAt,
-        }).from(sessions).where(
-          or(
-            sql`CAST(${sessions.id} AS TEXT) ILIKE ${pattern}`,
-            ilike(sessions.status, pattern),
-            ilike(sessions.provider, pattern),
-            sql`CAST(${sessions.routeProfile} AS TEXT) ILIKE ${pattern}`,
-          )
-        ).orderBy(desc(sessions.createdAt)).limit(limit),
+        fullRange
+          ? db.select({
+              id: sessions.id,
+              status: sessions.status,
+              provider: sessions.provider,
+              createdAt: sessions.createdAt,
+            }).from(sessions).where(
+              or(
+                sql`CAST(${sessions.id} AS TEXT) ILIKE ${pattern}`,
+                ilike(sessions.status, pattern),
+                ilike(sessions.provider, pattern),
+                sql`CAST(${sessions.routeProfile} AS TEXT) ILIKE ${pattern}`,
+              )
+            ).orderBy(desc(sessions.createdAt)).limit(limit)
+          : db.select({
+              id: sessions.id,
+              status: sessions.status,
+              provider: sessions.provider,
+              createdAt: sessions.createdAt,
+            }).from(sessions).where(
+              sql`search_vector @@ plainto_tsquery('simple', ${q})`,
+            ).orderBy(desc(sessions.createdAt)).limit(limit),
 
-        db.select({
-          id: auditLogs.id,
-          sessionId: auditLogs.sessionId,
-          action: auditLogs.action,
-          createdAt: auditLogs.createdAt,
-        }).from(auditLogs).where(
-          or(
-            ilike(auditLogs.action, pattern),
-            sql`CAST(${auditLogs.sessionId} AS TEXT) ILIKE ${pattern}`,
-          )
-        ).orderBy(desc(auditLogs.createdAt)).limit(limit),
+        fullRange
+          ? db.select({
+              id: auditLogs.id,
+              sessionId: auditLogs.sessionId,
+              action: auditLogs.action,
+              createdAt: auditLogs.createdAt,
+            }).from(auditLogs).where(
+              or(
+                ilike(auditLogs.action, pattern),
+                sql`CAST(${auditLogs.sessionId} AS TEXT) ILIKE ${pattern}`,
+              )
+            ).orderBy(desc(auditLogs.createdAt)).limit(limit)
+          : db.select({
+              id: auditLogs.id,
+              sessionId: auditLogs.sessionId,
+              action: auditLogs.action,
+              createdAt: auditLogs.createdAt,
+            }).from(auditLogs).where(
+              and(
+                sql`search_vector @@ plainto_tsquery('simple', ${q})`,
+                gte(auditLogs.createdAt, auditWindowStart),
+              )
+            ).orderBy(desc(auditLogs.createdAt)).limit(limit),
 
         db.select({
           id: crossRunPatterns.id,

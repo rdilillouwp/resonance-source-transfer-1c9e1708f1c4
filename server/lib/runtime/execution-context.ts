@@ -42,7 +42,7 @@
 
 import { AsyncLocalStorage } from "node:async_hooks";
 import type { Session } from "@shared/schema";
-import { storage } from "../../storage";
+import { storage, ADAPTIVE_INTELLIGENCE_NARROW_FIELDS } from "../../storage";
 
 export interface PhaseExecutionContext {
   sessionId: number;
@@ -129,7 +129,28 @@ export async function patchAdaptiveIntelligence(
   sessionId: number,
   patch: Record<string, unknown>,
 ): Promise<void> {
-  await storage.updateSessionAdaptiveIntelligence(sessionId, patch);
+  // Performance Sweep Phase 2 (Task #1187, Step 2):
+  // When the patch is exactly one key AND that key is in the narrow
+  // allow-list, route through the atomic `jsonb_set` writer. This avoids
+  // the read-modify-write cycle in `updateSessionAdaptiveIntelligence`
+  // (and its three guard branches), and keeps two concurrent narrow
+  // writes from clobbering each other.
+  //
+  // Any patch with multiple keys, an unknown key, or a guarded key
+  // (publicationState / lockedRouteFamily / executionCoverage) falls
+  // back to the legacy path so its guards still fire.
+  const keys = Object.keys(patch);
+  const useNarrowPath =
+    keys.length === 1 && ADAPTIVE_INTELLIGENCE_NARROW_FIELDS.has(keys[0]);
+
+  if (useNarrowPath) {
+    const field = keys[0];
+    await storage.updateSessionAdaptiveIntelligenceField(sessionId, field, patch[field]);
+  } else {
+    await storage.updateSessionAdaptiveIntelligence(sessionId, patch);
+  }
+
+  // Snapshot mirror is identical regardless of the storage path taken.
   const ctx = phaseExecutionContext.getStore();
   if (ctx && ctx.sessionId === sessionId && ctx.snapshotRef.current) {
     const snap = ctx.snapshotRef.current;

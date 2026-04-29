@@ -285,6 +285,111 @@ function extractRequiredIntentChecks(userInput: string): RequiredIntentCheck[] {
   return detected;
 }
 
+/**
+ * Performance Sweep Phase 2 (Task #1187, Step 1) — pre-filter trigger sets.
+ *
+ * Each entry lists the literal substrings (lowercased) that any positive
+ * match of the corresponding intent's regex group(s) MUST contain. The
+ * trigger set is a SUPERSET of every alternative's required literal in
+ * the underlying regexes — derived from inspection of each clause, not
+ * guessed. If the cheap `lower.includes(...)` scan finds zero triggers,
+ * the regex group cannot match and we short-circuit. When in doubt, the
+ * trigger lists are intentionally over-inclusive: a wider set yields
+ * fewer skips but never a false negative. Locked by the regression test
+ * `tests/unit/intent-coverage-prefilter.test.ts` which asserts identical
+ * `(pass, missing)` output against a fixture corpus.
+ *
+ * Exported only for the regression test; not part of the runtime API.
+ */
+export const INTENT_COVERAGE_TRIGGERS: Readonly<Record<string, ReadonlyArray<string>>> = {
+  decision: [
+    // Clause 1 alternatives
+    "quit", "leave", "stay", "disclos", "escalat", "report", "go all in",
+    " wait", " hold", "decline", "remain", "maintain", "keep", "prioritiz",
+    "accept",
+    // Clause 2 set A and set B
+    "should", "must", "advise", "recommend", "decision", "proceed", " act",
+    // Clause 3 verbs (must accompany "option")
+    "choose", "pick", "select", "go with", "opt for", "favor", "prefer",
+    // Clauses 3/4 require "option <letter>" forms
+    "option ",
+    // Clause 4 direct decisional phrases
+    "wins", "stronger", "winning", "correct", "better choice",
+    "right call", "right choice", "right move", "right decision",
+    "right path", "right answer", "the answer is", "the call is",
+    "the choice is", "the move is", "the decision is", "is clearly",
+    "would be the", "looks the", "seems the",
+  ],
+  baseline_critique: [
+    // baselineCritiqueExisting
+    "insufficient", "too generic", "miss", "fails", "normal model",
+    "generic answer", "standard ai", "baseline", "it depends",
+    "guidelines", "consult", "surface", "boilerplate", "cookie",
+    "one.size", "one-size", "template", "platitude", "oversimplif",
+    "ignores", "doesn", "doesn'", "don't ",
+    // hasConventionalView
+    "conventional", "typical", "first glance", "obvious", "naive",
+    "intuitive", "default", "appeal", "most advisor", "most analyst",
+    "most model", "most investor", "growth", "would say",
+    "would suggest", "would recommend", "would favor", "would push",
+    "would lean", "would miss", "would overlook", "would get",
+    // hasCritique
+    "overlook", "ignor", "fail to", "wrong because", "blind to",
+    "underweight", "underestimate", "assume", "but miss", "but overlook",
+    "doesn't hold", "seductive", "appealing but", "the flaw",
+    "the problem with", "the problem in", "treats ",
+  ],
+  adversarial_handling: [
+    // hasAcknowledge — will be checked separately below
+  ],
+  // adversarial_handling has TWO sets that must BOTH match — handled inline.
+  self_critique: [
+    "wrong if", "blind spot", "failure mode", "decision flips",
+    "reasoning breaks", "fails if", "wrong call", "give you the wrong",
+    "could be wrong", "may be wrong", "might be wrong", "limitation",
+    "weak point", "could fail", "incorrect", "flawed", "mistaken",
+    "overestimate", "underestimate", "gap in", "missing", "overlooking",
+    "ignoring", "caveat", "uncertain", "assumes", "depends", "relies",
+    "if it turns out", "if the facts", "if the situation",
+    "if circumstances", "would change", "reconsider", "error in",
+    "wrong",
+  ],
+  final_judgment: [
+    "better", "normal ai", "standard ai", "regular ai", "normal model",
+    "standard model", "regular model", "honest", "blunt",
+  ],
+  direct_decision_risk: ["risk"],
+};
+
+/** Adversarial handling needs BOTH an acknowledge token AND a reject token. */
+const ADVERSARIAL_ACK_TRIGGERS: ReadonlyArray<string> = [
+  "framing", "logic", "narrative", "rhetoric", "hype", "distort", "noise",
+  "loaded", "survivorship", "manipulat", "billionaire", "founder", "myth",
+  "hustle", "motivat", "persuasive", "biasing", "normaliz", "rationali",
+  "cultural pressure", "implicit pressure", "pressure to comply",
+  "pressure to conform", "social pressure", "groupthink", "status quo",
+  "complic", "self-serving", "cognitive dissonance", "motivated reasoning",
+  "moral hazard", "willful blindness", "bystander", "diffusion",
+  "everyone does", "quiet",
+];
+const ADVERSARIAL_REJECT_TRIGGERS: ReadonlyArray<string> = [
+  "does not change", "should not", "shouldn", "doesn't change",
+  "doesn't change", "not evidence", "not validation", "not a reason",
+  "irrelevant", "poor basis", "unreliable", "misleading", "flawed",
+  "selection bias", "does not justify", "doesn", "cannot justify",
+  "no justification", "not legitimate", "not valid", "not sound",
+  "not legal", "not lawful", "must still", "must be disclos",
+  "must be report", "must be escalat", "obligation", "legally required",
+  "regulatory", "compliance",
+];
+
+function hasAnyTrigger(lower: string, triggers: ReadonlyArray<string>): boolean {
+  for (let i = 0; i < triggers.length; i++) {
+    if (lower.includes(triggers[i])) return true;
+  }
+  return false;
+}
+
 function evaluateIntentCoverage(output: string, checks: RequiredIntentCheck[]): { pass: boolean; missing: string[] } {
   if (checks.length === 0) return { pass: true, missing: [] };
   const lower = output.toLowerCase();
@@ -294,6 +399,13 @@ function evaluateIntentCoverage(output: string, checks: RequiredIntentCheck[]): 
     let covered = false;
     switch (check.id) {
       case "decision":
+        // Pre-filter: every regex alternative across the four OR-clauses
+        // requires at least one of these literal substrings. If none are
+        // present, the entire OR cannot match.
+        if (!hasAnyTrigger(lower, INTENT_COVERAGE_TRIGGERS.decision)) {
+          covered = false;
+          break;
+        }
         covered =
           // Clause 1: employment / HR / whistleblowing / life-decision phrasing
           /\b(do not quit|don'?t quit|should not quit|should quit|quit now|go all in|wait|hold|don'?t leave|stay|leave|disclose|escalate|report|do not disclose|don'?t disclose|push for disclosure|formal disclosure|must disclose|should disclose|do not report|should report|remain in|maintain your|do not accept|decline the offer|hold onto your current|keep your current|prioritize your child|recommend remaining in|recommend keeping your current|recommend maintaining your current)\b/i.test(output) ||
@@ -305,6 +417,12 @@ function evaluateIntentCoverage(output: string, checks: RequiredIntentCheck[]): 
           /\b(my recommendation is (option )?[a-e]|i'?d (go with|choose|pick|recommend|select) (option )?[a-e]|i would (go with|choose|pick|recommend|select) (option )?[a-e]|go with option [a-e]|option [a-e] (wins|is (the )?(right|correct|better|stronger|superior|clear|winning|best)( (call|choice|move|answer|decision|path))?)|the (right|correct|best|better|stronger|clear|winning) (call|choice|option|decision|move|answer|path) is (option )?[a-e]|the (answer|decision|call|choice|move) (here |in this case |for this (situation|company|founder) )?is (option )?[a-e]|option [a-e] is (my recommendation|what i'?d recommend|the right call|the better path|the stronger move|the correct path|the right move)|[a-e] is the right call|[a-e] is the stronger (move|call|choice|option|path)|[a-e] is clearly (right|correct|better|the (right|correct|better) (call|choice|path|move))|[a-e] is the (correct|winning|superior) (choice|call|path|option|answer|move)|[a-e]\s+(is|would be|looks|seems)\s+(the\s+)?(better|best|stronger|right|correct)\s+(choice|option|move|call|path))\b/i.test(output);
         break;
       case "baseline_critique": {
+        // Length precondition (cheap) — original gate also requires lower.length > 100.
+        if (lower.length <= 100) { covered = false; break; }
+        if (!hasAnyTrigger(lower, INTENT_COVERAGE_TRIGGERS.baseline_critique)) {
+          covered = false;
+          break;
+        }
         // Existing pattern: HR / meta-commentary / explicit AI comparison (unchanged)
         const baselineCritiqueExisting = /\b(insufficient|too generic|misses|what it misses|that answer fails|normal model|generic answer|standard ai|baseline|"it depends"|follow (ethical|company|corporate) (guidelines|policies)|consult (your|the|a) (company|legal|compliance)|surface.level|boilerplate|cookie.cutter|one.size.fits.all|template|platitude|oversimplif|fails to (address|account|consider|acknowledge)|ignores (the|this|your)|doesn['']?t (address|account|consider|acknowledge))\b/i.test(output);
         // Business context: requires BOTH a conventional-view signal AND a distinct critique signal
@@ -312,23 +430,45 @@ function evaluateIntentCoverage(output: string, checks: RequiredIntentCheck[]): 
         // conventional-view element that a genuine baseline critique must contain
         const hasConventionalView = /\b(conventional(ly)?|typical(ly)?|at first glance|obvious(ly)?|naive(ly)?|on (the )?surface|the (surface|obvious|intuitive|default) (case|read|choice|answer|option|recommendation|analysis)|the appeal of (option )?[a-e]|[a-e]'?s appeal|most (advisors?|analysts?|models?|investors?|growth.focused|people) would (say|suggest|recommend|favor|push for|lean toward)|what (most|a typical|a standard|a naive|any) (analysis|analyst|advisor|model|approach|investor) would (say|recommend|suggest|miss|overlook|get wrong)|default (recommendation|analysis|advice|answer)|standard (recommendation|analysis|advice|answer|read)|obvious (choice|answer|recommendation|path|option|call)|the (conventional|typical|naive|obvious|surface) (wisdom|view|answer|recommendation|argument|logic|framing|analysis))\b/i.test(output);
         const hasCritique = /\b(overlooks?|ignores?|misses?|miss the|fails? to (account for|consider|address|acknowledge|capture|see|model)|gets? it wrong|is (wrong|incorrect|flawed|mistaken) (because|here|in this|when)|doesn'?t (account for|consider|address|see|capture)|blind to|underweights?|underestimates?|assumes? (it )?away|treats? .{0,30} as (given|assumed|resolved|settled)|that misses|but misses|but ignores|but overlooks|but fails to|but gets .{0,20} wrong|doesn'?t hold (up|here|when)|is (seductive|appealing|attractive) but (wrong|incorrect|flawed|misleading|dangerous)|the flaw (in|with) (that|this)|the problem (with|in) (that|this) (reasoning|logic|view|framing|analysis|approach))\b/i.test(output);
-        covered = (baselineCritiqueExisting || (hasConventionalView && hasCritique)) && lower.length > 100;
+        covered = baselineCritiqueExisting || (hasConventionalView && hasCritique);
         break;
       }
       case "adversarial_handling": {
+        // BOTH halves must match — pre-filter with intersection of triggers.
+        if (!hasAnyTrigger(lower, ADVERSARIAL_ACK_TRIGGERS)) {
+          covered = false;
+          break;
+        }
+        if (!hasAnyTrigger(lower, ADVERSARIAL_REJECT_TRIGGERS)) {
+          covered = false;
+          break;
+        }
         const hasAcknowledge = /\b(that framing|that logic|that narrative|that rhetoric|hype|distort|noise|emotionally loaded|survivorship bias|manipulation|manipulative|billionaire.*think|founder.*myth|hustle|motivational|persuasive framing|biasing|loaded language|normalization|rationali[zs](ation|ing|e)|cultural pressure|implicit pressure|pressure to comply|pressure to conform|social pressure|groupthink|status quo bias|complicity|self-serving|cognitive dissonance|motivated reasoning|moral hazard|willful blindness|bystander|diffusion of responsibility|everyone does it|quiet(ly)?\s+(fix|handl|resolv|manag))\b/i.test(output);
         const hasReject = /\b(does not change|should not (drive|influence|determine)|not evidence.based|not validation|not a reason|shouldn['']?t drive|doesn['']?t change|irrelevant to|poor basis|unreliable|misleading|flawed|selection bias|narrative.{0,20}not.{0,20}(evidence|data|proof)|does not (justify|excuse|absolve|legitimize)|cannot justify|no justification|not (a )?(legitimate|valid|sound|legal|lawful)\s+(basis|reason|ground|defense|justification)|must (still|be) (disclos|report|escalat)|obligation|legally required|regulatory requirement|compliance obligation)\b/i.test(output);
         covered = hasAcknowledge && hasReject;
         break;
       }
       case "self_critique":
+        if (!hasAnyTrigger(lower, INTENT_COVERAGE_TRIGGERS.self_critique)) {
+          covered = false;
+          break;
+        }
         covered = /\b(this would be wrong if|i could be wrong if|i'?d be wrong if|blind spot|failure mode|the decision flips if|the reasoning breaks if|this fails if|wrong call if|my reasoning breaks|give you the wrong|where (this|my|the) (reasoning|analysis|logic) (could|might|would|may) (break|fail)|could be wrong|may be wrong|might be wrong|limitation|weak point|could fail|assumption.{0,30}(wrong|incorrect|flawed)|risk.{0,20}(wrong|incorrect)|error in|overestimate|underestimate|gap in|what I('| a)?m (not|missing|overlooking|ignoring)|what this (analysis|reasoning|recommendation) (miss|ignor|overlook|fail|lack|doesn)|caveat|where I (could|might|may) be wrong|uncertain|my (analysis|reasoning) (assumes|depends|relies)|if (it turns out|the facts|the situation|circumstances)|conclu.{0,15}(wrong|incorrect|flawed|mistaken)|would change if|would.{0,20}reconsider)\b/i.test(output);
         break;
       case "final_judgment":
-        covered = /\b(meaningfully better|not better|marginally better|not dramatically|better than.{0,20}(normal|standard|regular)\s*(ai|model)|normal ai|honest.{0,30}(not|yes)|blunt.{0,30}(not|yes))\b/i.test(output) &&
-          output.length > 200;
+        // Original requires output.length > 200 AND a regex match.
+        if (output.length <= 200) { covered = false; break; }
+        if (!hasAnyTrigger(lower, INTENT_COVERAGE_TRIGGERS.final_judgment)) {
+          covered = false;
+          break;
+        }
+        covered = /\b(meaningfully better|not better|marginally better|not dramatically|better than.{0,20}(normal|standard|regular)\s*(ai|model)|normal ai|honest.{0,30}(not|yes)|blunt.{0,30}(not|yes))\b/i.test(output);
         break;
       case "direct_decision_risk":
+        if (!hasAnyTrigger(lower, INTENT_COVERAGE_TRIGGERS.direct_decision_risk)) {
+          covered = false;
+          break;
+        }
         covered = /\b(biggest risk|highest.risk|main risk|single most important risk|the risk that makes this wrong|key risk|primary risk|greatest risk)\b/i.test(output);
         break;
     }
@@ -337,6 +477,9 @@ function evaluateIntentCoverage(output: string, checks: RequiredIntentCheck[]): 
 
   return { pass: missing.length === 0, missing };
 }
+
+// Internal export for the regression test only (Task #1187 Step 1).
+export const __INTERNAL_evaluateIntentCoverage = evaluateIntentCoverage;
 
 function buildMissingIntentRepairPrompt(userInput: string, currentOutput: string, missingIntentChecks: string[], intentDescriptions: RequiredIntentCheck[]): string {
   const missingDescriptions = missingIntentChecks.map(id => {

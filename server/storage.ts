@@ -118,6 +118,29 @@ import {
   type TerminalAssessmentSourceRow,
 } from "./lib/runtime/terminal-assessment-helpers";
 
+/**
+ * Performance Sweep Phase 2 (Task #1187, Step 2) — narrow allow-list.
+ *
+ * Field names approved for the atomic `jsonb_set` write path
+ * (`updateSessionAdaptiveIntelligenceField`). Each entry is a top-level,
+ * scalar (or small leaf) key on `session.adaptiveIntelligence` that:
+ *   - is NOT one of the guarded keys (`publicationState`,
+ *     `lockedRouteFamily`, `executionCoverage`) — those still flow through
+ *     the legacy `updateSessionAdaptiveIntelligence` so their guards fire,
+ *   - is NOT a deeply-nested patch (jsonb_set with a single text path
+ *     element only),
+ *   - is the kind of value typically updated independently and where a
+ *     read-modify-write race could clobber a concurrent narrow write.
+ *
+ * Adding a key here requires confirming the storage guards do NOT need to
+ * see it (no canonical-mirror or lock semantics).
+ */
+export const ADAPTIVE_INTELLIGENCE_NARROW_FIELDS: ReadonlySet<string> = new Set([
+  "deliveryState",
+  "toneCodeSelected",
+  "nonObviousFlavor",
+]);
+
 // SQL fragment derived from PROTECTED_TERMINAL_STATUSES so the DB-level
 // guards in updateSessionStatus stay in lock-step with the helper used by
 // tests/contracts/canonical-state-machine.test.ts. Comma-joined quoted list,
@@ -754,6 +777,21 @@ export interface IStorage {
   deleteAdaptiveMemoryEntry(id: number): Promise<void>;
 
   updateSessionAdaptiveIntelligence(sessionId: number, data: Record<string, unknown>): Promise<void>;
+  /**
+   * Performance Sweep Phase 2 (Task #1187, Step 2) — atomic narrow-field
+   * write to the `adaptive_intelligence` JSON blob via Postgres
+   * `jsonb_set`. Eliminates the read-modify-write race for small fields
+   * such as `deliveryState` and `toneCodeSelected`. The set of allowed
+   * field names is intentionally narrow (see `ADAPTIVE_INTELLIGENCE_NARROW_FIELDS`)
+   * so the legacy guards in `updateSessionAdaptiveIntelligence` (publication
+   * mirror, route lock, executionCoverage lock) never need to fire on this
+   * code path. Throws when the field name is outside that allow-list.
+   */
+  updateSessionAdaptiveIntelligenceField(
+    sessionId: number,
+    field: string,
+    value: unknown,
+  ): Promise<void>;
   // Task #961: persist the typed ArtifactDocument and its discrete
   // falsifiability fields atomically. `falsifiability` may be null when the
   // artifact carries no falsifiability statement.
@@ -5446,6 +5484,46 @@ export class DatabaseStorage implements IStorage {
         );
       } catch { /* non-fatal */ }
     }
+  }
+
+  /**
+   * Performance Sweep Phase 2 (Task #1187, Step 2) — atomic narrow-field
+   * write to `adaptive_intelligence`.
+   *
+   * Two simultaneous narrow writes to DIFFERENT keys both persist because
+   * Postgres takes a row lock for the duration of each `UPDATE` and the
+   * second `jsonb_set` operates on the post-commit value of the first. No
+   * read-modify-write cycle in JS, no clobbering, no `updated_at` churn
+   * from a wider blob rewrite.
+   */
+  async updateSessionAdaptiveIntelligenceField(
+    sessionId: number,
+    field: string,
+    value: unknown,
+  ): Promise<void> {
+    if (!ADAPTIVE_INTELLIGENCE_NARROW_FIELDS.has(field)) {
+      throw new Error(
+        `[storage:updateSessionAdaptiveIntelligenceField] field '${field}' is not in the narrow allow-list. ` +
+          `Use updateSessionAdaptiveIntelligence(...) for guarded fields (publicationState, lockedRouteFamily, executionCoverage).`,
+      );
+    }
+    // Cast to jsonb for the merge, write back as json (column type is `json`).
+    // Using a parameter for the field name is unsafe with `jsonb_set`'s
+    // text[] path argument, so we hard-validate the field against the
+    // allow-list above and embed it as a Drizzle `sql` literal that is
+    // wrapped in single quotes — never user-influenced.
+    const jsonValue = JSON.stringify(value === undefined ? null : value);
+    await db.execute(sql`
+      UPDATE sessions
+      SET adaptive_intelligence = jsonb_set(
+            COALESCE(adaptive_intelligence::jsonb, '{}'::jsonb),
+            ARRAY[${sql.raw(`'${field.replace(/'/g, "''")}'`)}]::text[],
+            ${jsonValue}::jsonb,
+            true
+          )::json,
+          updated_at = NOW()
+      WHERE id = ${sessionId}
+    `);
   }
 
   // Task #961: persist the typed ArtifactDocument and its discrete

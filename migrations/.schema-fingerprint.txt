@@ -77,6 +77,7 @@ col audit_logs.id type=integer/int4 null=NO default=nextval('audit_logs_id_seq':
 col audit_logs.output type=text/text null=YES default=
 col audit_logs.phase_execution_id type=integer/int4 null=YES default=
 col audit_logs.prompt type=text/text null=YES default=
+col audit_logs.search_vector type=tsvector/tsvector null=YES default=
 col audit_logs.session_id type=integer/int4 null=YES default=
 col auth_sessions.account_id type=integer/int4 null=NO default=
 col auth_sessions.created_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
@@ -1071,6 +1072,7 @@ col sessions.route_family_confidence type=real/float4 null=YES default=
 col sessions.route_family_signals_matched type=text/text null=YES default=
 col sessions.route_profile type=text/text null=YES default=
 col sessions.runtime_layers type=json/json null=YES default=
+col sessions.search_vector type=tsvector/tsvector null=YES default=
 col sessions.snapshot_status type=text/text null=YES default=
 col sessions.standard_error type=text/text null=YES default=
 col sessions.standard_output type=text/text null=YES default=
@@ -1428,7 +1430,9 @@ idx api_keys.api_keys_key_hash_unique: CREATE UNIQUE INDEX api_keys_key_hash_uni
 idx api_keys.api_keys_pkey: CREATE UNIQUE INDEX api_keys_pkey ON public.api_keys USING btree (id)
 idx app_settings.app_settings_pkey: CREATE UNIQUE INDEX app_settings_pkey ON public.app_settings USING btree (key)
 idx audit_logs.audit_logs_clarification_timeout_email_sent_unique: CREATE UNIQUE INDEX audit_logs_clarification_timeout_email_sent_unique ON public.audit_logs USING btree (session_id) WHERE (action = 'clarification_timeout_email_sent'::text)
+idx audit_logs.audit_logs_created_at_idx: CREATE INDEX audit_logs_created_at_idx ON public.audit_logs USING btree (created_at DESC)
 idx audit_logs.audit_logs_pkey: CREATE UNIQUE INDEX audit_logs_pkey ON public.audit_logs USING btree (id)
+idx audit_logs.audit_logs_search_vector_gin_idx: CREATE INDEX audit_logs_search_vector_gin_idx ON public.audit_logs USING gin (search_vector)
 idx auth_sessions.auth_sessions_pkey: CREATE UNIQUE INDEX auth_sessions_pkey ON public.auth_sessions USING btree (id)
 idx auth_sessions.auth_sessions_token_unique: CREATE UNIQUE INDEX auth_sessions_token_unique ON public.auth_sessions USING btree (token)
 idx behavioral_events.behavioral_events_pkey: CREATE UNIQUE INDEX behavioral_events_pkey ON public.behavioral_events USING btree (id)
@@ -1563,6 +1567,7 @@ idx session_snapshot_corrections.session_snapshot_corrections_session_id_idx: CR
 idx sessions.idx_sessions_advisory_reason: CREATE INDEX idx_sessions_advisory_reason ON public.sessions USING btree (advisory_reason) WHERE (advisory_reason IS NOT NULL)
 idx sessions.idx_sessions_withhold_reason: CREATE INDEX idx_sessions_withhold_reason ON public.sessions USING btree (withhold_reason) WHERE (withhold_reason IS NOT NULL)
 idx sessions.sessions_pkey: CREATE UNIQUE INDEX sessions_pkey ON public.sessions USING btree (id)
+idx sessions.sessions_search_vector_gin_idx: CREATE INDEX sessions_search_vector_gin_idx ON public.sessions USING gin (search_vector)
 idx sessions.sessions_snapshot_status_idx: CREATE INDEX sessions_snapshot_status_idx ON public.sessions USING btree (snapshot_status) WHERE (snapshot_status IS NOT NULL)
 idx sessions.sessions_terminal_class_benchmark_eligible_idx: CREATE INDEX sessions_terminal_class_benchmark_eligible_idx ON public.sessions USING btree (((terminal_truth_snapshot ->> 'terminalClass'::text)), ((terminal_truth_snapshot ->> 'benchmarkEligible'::text))) WHERE (terminal_truth_snapshot IS NOT NULL)
 idx sessions.sessions_verification_id_idx: CREATE INDEX sessions_verification_id_idx ON public.sessions USING btree (verification_id) WHERE (verification_id IS NOT NULL)
