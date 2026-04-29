@@ -225,6 +225,16 @@ interface AttemptRow extends PollableRow {
   rawLength?: number;
   renderedAnswer?: string;
   renderedLength?: number;
+  // Task #1193 — raw baseline (`standardOutput`) capture for explicit
+  // comparison-only auditing. The protocol answer (`rawAnswer` /
+  // `renderedAnswer`) is sourced from `publicResponse.answer ||
+  // protocolOutput`; the baseline is captured separately so it is
+  // never confused with the validated answer in any downstream
+  // report. These fields were previously written via local casts in
+  // the populator — promoted here for type clarity so future readers
+  // see the contract on the row shape itself.
+  baselineAnswer?: string;
+  baselineLength?: number;
   truthIntegrityWithheld?: boolean;
   truthIntegrityCeilingApplied?: boolean;
   chosenSource?: string | null;
