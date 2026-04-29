@@ -2950,6 +2950,7 @@ export class DatabaseStorage implements IStorage {
     }
     await retryQuery(async () => {
       await db.update(sessions)
+        // pipeline-verifier-allow: Task #834 synthesizer→storage chokepoint writer. This is the upstream baseline write that records the synthesizer's raw output BEFORE the truth-integrity gate (Task #1168) decides whether the published body should come from synth, baseline, or recovery. The chosenSource/synthMode gating lives in persistTerminalTruthAtomic (line ~3102) which runs AFTER this writer; this method is called from the synthesizer pipeline itself.
         .set({ synthesizedOutput: clean })
         .where(eq(sessions.id, sessionId));
     }, 3, `updateSessionSynthesizedOutput(${sessionId})`);

@@ -37,6 +37,7 @@ const CONCISE_FACTUAL_MAX_CHARS = 240;
 /** Verbatim text emitted by `buildWithheldFinalAnswer` when the resolver
  *  hits the empty/invalid branch. Kept here as a literal so we can
  *  detect it after a body has been re-sanitized + re-spaced. */
+// pipeline-verifier-allow: canonical detection literal — this module is the envelope-detection sibling of shared/terminal-outcome.ts and intentionally pins the exact lead string for `isCannedNoUsableAnswerLead`.
 export const CANNED_NO_USABLE_ANSWER_LEAD = "I can't release a reliable answer for this.";
 
 const CANNED_NO_USABLE_ANSWER_WHY_FRAGMENT = "the run did not produce a usable answer body";

@@ -61,6 +61,10 @@ args = "bench-capture"
 task = "workflow.run"
 args = "test:dom"
 
+[[workflows.workflow.tasks]]
+task = "workflow.run"
+args = "verify-pipeline"
+
 [[workflows.workflow]]
 name = "Start application"
 author = "agent"
@@ -149,6 +153,17 @@ args = "npx vitest run --config vitest.dom.config.ts"
 
 [workflows.workflow.metadata]
 outputType = "console"
+
+[[workflows.workflow]]
+name = "verify-pipeline"
+author = "agent"
+
+[[workflows.workflow.tasks]]
+task = "shell.exec"
+args = "npx tsx scripts/verify-output-pipeline.ts && npx vitest run --config vitest.unit.config.ts tests/unit/pipeline-invariants.test.ts"
+
+[workflows.workflow.metadata]
+isValidation = true
 
 [agent]
 integrations = ["javascript_openai_ai_integrations:2.0.0"]
