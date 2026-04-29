@@ -1,8 +1,8 @@
 {
   "schema_version": "1.3.0",
   "fixtures_version": "v1",
-  "git_sha": "4a4238398d611c20afd2defd620e602cfd17177a",
-  "captured_at_iso": "2026-04-29T17:54:22.765Z",
+  "git_sha": "4b6e0a486e435ee9424f6e242284dec78f167c2e",
+  "captured_at_iso": "2026-04-29T20:21:37.871Z",
   "per_tier": {
     "light": {
       "total_duration_ms_p50": 0,
