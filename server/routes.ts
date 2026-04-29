@@ -5162,6 +5162,74 @@ export async function registerRoutes(
     }
   });
 
+  // Task #1186 (T002): SSE stream for session state changes.
+  // Replaces 3-second polling on the client. Emits ONE event per actual
+  // status flip / phase index change / terminal completion. No heartbeats,
+  // no per-step traffic, no time ticks. The payload is a cache-bust
+  // signal — the client always re-reads the canonical session via the
+  // existing GET endpoint to reconcile.
+  app.get("/api/sessions/:id/stream", async (req, res) => {
+    if (!(await requireAdminToken(req, res))) return;
+    const sessionId = Number(req.params.id);
+    if (isNaN(sessionId)) return res.status(404).end();
+
+    const session = await storage.getSession(sessionId);
+    if (!session) return res.status(404).end();
+
+    res.setHeader("Content-Type", "text/event-stream");
+    res.setHeader("Cache-Control", "no-cache, no-transform");
+    res.setHeader("Connection", "keep-alive");
+    res.setHeader("X-Accel-Buffering", "no");
+    res.flushHeaders();
+
+    // Send the current snapshot so a fresh connection can immediately
+    // reconcile without waiting for the next state transition.
+    res.write(`event: snapshot\ndata: ${JSON.stringify({
+      sessionId,
+      status: session.status,
+      currentPhaseIndex: session.currentPhaseIndex,
+      timestamp: Date.now(),
+    })}\n\n`);
+
+    const { sessionEvents } = await import("./lib/runtime/session-events");
+
+    const onChange = (event: { sessionId: number; status: string; currentPhaseIndex: number; kind: string; timestamp: number }) => {
+      if (res.writableEnded) return;
+      try {
+        res.write(`event: change\ndata: ${JSON.stringify(event)}\n\n`);
+        // Close the stream after a terminal event — the client already has
+        // what it needs and a polling fallback handles any late corrections.
+        if (event.kind === "terminal") {
+          setTimeout(() => { if (!res.writableEnded) res.end(); }, 250);
+        }
+      } catch (writeErr) {
+        console.warn(`[SSE] write failed for session ${sessionId}:`, writeErr instanceof Error ? writeErr.message : String(writeErr));
+      }
+    };
+
+    const unsubscribe = sessionEvents.subscribe(sessionId, onChange);
+
+    // Periodic comment ping so reverse proxies don't kill an idle connection.
+    // 30s is well below typical proxy timeouts and produces no client work
+    // (comment lines are ignored by EventSource). NOT a heartbeat — these
+    // never carry payload and never trigger a refetch.
+    const keepAlive = setInterval(() => {
+      if (res.writableEnded) return;
+      try { res.write(": keep-alive\n\n"); } catch { /* ignore */ }
+    }, 30_000);
+
+    const cleanup = () => {
+      clearInterval(keepAlive);
+      unsubscribe();
+      if (!res.writableEnded) {
+        try { res.end(); } catch { /* ignore */ }
+      }
+    };
+
+    req.on("close", cleanup);
+    req.on("error", cleanup);
+  });
+
   app.patch("/api/sessions/:id/notify-email", async (req, res) => {
     try {
       const sessionId = Number(req.params.id);

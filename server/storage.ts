@@ -1350,6 +1350,13 @@ export class DatabaseStorage implements IStorage {
         .set(setFields)
         .where(eq(sessions.id, id))
         .returning();
+      // Task #1186 (T002): publish a coarse session-change event so SSE
+      // subscribers can refresh their cache without polling. Best-effort,
+      // non-blocking — failures here MUST NOT affect the storage write.
+      try {
+        const { publishSessionChange } = await import("./lib/runtime/session-events");
+        publishSessionChange(updated.id, updated.status, updated.currentPhaseIndex);
+      } catch { /* swallow — publish is observability-only */ }
       return updated;
     }, 3, `updateSessionStatus(${id}, ${status})`);
   }

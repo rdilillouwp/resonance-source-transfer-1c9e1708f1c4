@@ -9,7 +9,9 @@
 // rejected at the storage boundary.
 // ═══════════════════════════════════════════════════════════════════════════
 
+import type { Session } from "@shared/schema";
 import { storage } from "../../storage";
+import { mirrorSessionStatusToSnapshot } from "./execution-context";
 import {
   SESSION_STATUS,
   FINAL_STATUS,
@@ -165,4 +167,38 @@ export async function failSession(sessionId: number, phaseIndex: number, reason:
   await storage.updateSessionFinalizationStatus(sessionId, FINAL_STATUS.FAILED, OUTPUT_STATUS.FAILED, reason);
   await storage.updateSessionStatus(sessionId, SESSION_STATUS.FAILED, phaseIndex);
   return { status: SESSION_STATUS.FAILED };
+}
+
+/**
+ * Task #1186 (T001): Snapshot-aware wrapper for `storage.updateSessionStatus`.
+ *
+ * Lives in this file (rather than `execution-context.ts`) because the
+ * terminal-writer-uniqueness check requires every site that invokes the
+ * canonical session-status writer to live in the explicit allow-list of
+ * writer files. This wrapper performs the canonical write through
+ * `storage.updateSessionStatus(...)` and then mirrors the resulting
+ * `(status, currentPhaseIndex)` onto the active phase snapshot via
+ * `mirrorSessionStatusToSnapshot`, so subsequent snapshot-authoritative
+ * reads in the same async chain see the post-write state without a
+ * re-fetch. No new write semantics are introduced — the canonical writer
+ * (server/storage.ts → updateSessionStatus) remains the single source
+ * of truth, and the V2 chokepoint continues to police every terminal
+ * transition.
+ */
+export async function setSessionStatusTracked(
+  sessionId: number,
+  status: string,
+  phaseIndex?: number,
+  adminOverride: boolean = false,
+  expectedStatus?: string,
+): Promise<Session> {
+  const result = await storage.updateSessionStatus(
+    sessionId,
+    status,
+    phaseIndex,
+    adminOverride,
+    expectedStatus,
+  );
+  mirrorSessionStatusToSnapshot(sessionId, result.status, result.currentPhaseIndex);
+  return result;
 }

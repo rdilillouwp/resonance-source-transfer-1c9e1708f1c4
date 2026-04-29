@@ -43,23 +43,26 @@ const Sessions = lazy(() => import("@/pages/sessions"));
 const SessionRunner = lazy(() => import("@/pages/session-runner"));
 const AuditLogs = lazy(() => import("@/pages/audit-logs"));
 const TestRun = lazy(() => import("@/pages/test-run"));
-const adminChunk = () => import("@/pages/admin/chunk");
-const OutputBundle = lazy(() => adminChunk().then(m => ({ default: m.OutputBundle })));
-const IntelligenceHub = lazy(() => adminChunk().then(m => ({ default: m.IntelligenceHub })));
-const BillingHub = lazy(() => adminChunk().then(m => ({ default: m.BillingHub })));
-const RequestsHub = lazy(() => adminChunk().then(m => ({ default: m.RequestsHub })));
-const SessionsHub = lazy(() => adminChunk().then(m => ({ default: m.SessionsHub })));
-const InsightsHub = lazy(() => adminChunk().then(m => ({ default: m.InsightsHub })));
-const SettingsHub = lazy(() => adminChunk().then(m => ({ default: m.SettingsHub })));
-const DownloadsHub = lazy(() => adminChunk().then(m => ({ default: m.DownloadsHub })));
-const AdminBenchmarks = lazy(() => adminChunk().then(m => ({ default: m.AdminBenchmarks })));
-const OperationsDashboard = lazy(() => adminChunk().then(m => ({ default: m.OperationsDashboard })));
-const LiveEvaluation = lazy(() => adminChunk().then(m => ({ default: m.LiveEvaluation })));
-const HardeningDashboard = lazy(() => adminChunk().then(m => ({ default: m.HardeningDashboard })));
-const BenchmarkHarness = lazy(() => adminChunk().then(m => ({ default: m.BenchmarkHarness })));
-const AdminReports = lazy(() => adminChunk().then(m => ({ default: m.AdminReports })));
-const IPAssessment = lazy(() => adminChunk().then(m => ({ default: m.IPAssessment })));
-const AdesMonitor = lazy(() => adminChunk().then(m => ({ default: m.AdesMonitor })));
+// Task #1186 (T005): each admin route is its own dynamic import so visiting
+// /admin/operations doesn't pull every other admin page into the same chunk.
+// Heavy routes (Operations, BenchmarkHarness, IPAssessment, IntelligenceHub,
+// AdminBenchmarks, etc.) now load on demand independently.
+const OutputBundle = lazy(() => import("@/pages/admin/output-bundle"));
+const IntelligenceHub = lazy(() => import("@/pages/admin/intelligence-hub"));
+const BillingHub = lazy(() => import("@/pages/admin/billing-hub"));
+const RequestsHub = lazy(() => import("@/pages/admin/requests-hub"));
+const SessionsHub = lazy(() => import("@/pages/admin/sessions-hub"));
+const InsightsHub = lazy(() => import("@/pages/admin/insights-hub"));
+const SettingsHub = lazy(() => import("@/pages/admin/settings-hub"));
+const DownloadsHub = lazy(() => import("@/pages/admin/downloads-hub"));
+const AdminBenchmarks = lazy(() => import("@/pages/admin/benchmarks"));
+const OperationsDashboard = lazy(() => import("@/pages/admin/operations-dashboard"));
+const LiveEvaluation = lazy(() => import("@/pages/admin/evaluation"));
+const HardeningDashboard = lazy(() => import("@/pages/admin/hardening"));
+const BenchmarkHarness = lazy(() => import("@/pages/admin/benchmark-harness"));
+const AdminReports = lazy(() => import("@/pages/admin/reports"));
+const IPAssessment = lazy(() => import("@/pages/admin/ip-assessment"));
+const AdesMonitor = lazy(() => import("@/pages/admin/ades-monitor"));
 
 function PageLoadingFallback() {
   return (

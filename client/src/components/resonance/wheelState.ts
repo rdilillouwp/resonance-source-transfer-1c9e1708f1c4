@@ -124,6 +124,14 @@ export function useAnimationState(phaseTimeline: PhaseTimelineEntry[], runState:
   const transitionBurstTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const frameCountRef = useRef(0);
   const burstDebounceRef = useRef(0);
+  // Task #1186 (T003): commit animated values to React state on a low-frequency,
+  // time-based cadence (≈10Hz) instead of every other frame. The animation loop
+  // already drives `wheelGroup{1,2}Ref` directly via setAttribute; the remaining
+  // values (cog/heartbeat/leadingArc) flow into children that compute subtle
+  // visual effects where 100ms granularity is below the perceptual threshold.
+  // This eliminates per-frame React reconciliation while preserving visuals.
+  const lastStateCommitMsRef = useRef(0);
+  const STATE_COMMIT_INTERVAL_MS = 100;
 
   const [heartbeat, setHeartbeat] = useState(0);
   const [wheelRotation, setWheelRotation] = useState(0);
@@ -357,13 +365,17 @@ export function useAnimationState(phaseTimeline: PhaseTimelineEntry[], runState:
         }
 
         frameCountRef.current++;
-        if (frameCountRef.current % 2 === 0) {
-          if (!cancelled) {
-            setCogRotation(cogAngleRef.current);
-            setHeartbeat(heartbeatRef.current);
-            setWheelRotation(wheelRotationRef.current);
-            setLeadingArcAngle(leadingArcAngleRef.current);
-          }
+        // Time-based commit gate (≈10Hz) — replaces previous every-other-frame
+        // setState batch (~30Hz at 60fps). The wheel rotation is already
+        // applied directly to the DOM via setAttribute above, so React state
+        // here only feeds subtle child-driven effects (cog drift, heartbeat
+        // pulse, leading arc tip) where 100ms granularity is imperceptible.
+        if (!cancelled && now - lastStateCommitMsRef.current >= STATE_COMMIT_INTERVAL_MS) {
+          lastStateCommitMsRef.current = now;
+          setCogRotation(cogAngleRef.current);
+          setHeartbeat(heartbeatRef.current);
+          setWheelRotation(wheelRotationRef.current);
+          setLeadingArcAngle(leadingArcAngleRef.current);
         }
 
         if (!cancelled) {

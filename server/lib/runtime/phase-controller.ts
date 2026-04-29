@@ -9,6 +9,12 @@
 // ═══════════════════════════════════════════════════════════════════════════
 
 import { storage } from "../../storage";
+import {
+  getCachedSession,
+  patchAdaptiveIntelligence,
+  runWithPhaseContext,
+} from "./execution-context";
+import { setSessionStatusTracked } from "./session-state-transitions";
 import { snapshotEvents } from "./snapshot-events";
 import { resolveFinalPublicAnswer, FINAL_ANSWER_RESOLVER_VERSION, renderAdvisoryArtifactAsUserAnswer } from "./final-answer-resolver";
 import { recoverDecisionUnderUncertainty, DecisionRecoveryValidationError, buildDecisionRecoveryLog } from "./decision-recovery";
@@ -386,7 +392,7 @@ async function rerunPhaseForReferee(args: {
   const { sessionId, phaseId, stricterPromptDirectives, triggeringRules, protocol, provider, userApiKey, userInput } = args;
   if (!protocol) return { ok: false, error: "protocol unavailable at delivery point — repair rerun cannot reconstruct phase context" };
   if (!provider) return { ok: false, error: "provider unavailable at delivery point — repair rerun cannot reconstruct phase context" };
-  const session = await storage.getSession(sessionId);
+  const session = await getCachedSession(sessionId);
   if (!session) return { ok: false, error: `session ${sessionId} not found during repair rerun` };
   const allPhases = protocol.definition.phases;
   type PhaseDef = typeof allPhases[number];
@@ -471,7 +477,7 @@ export async function finalizeSession(
     if (__ff.runtimeAttributionEnabled) {
       const { recordTier: __recordTier } = await import("./attribution-recorder");
       const __cls = governorClassifyInput(userInput);
-      const __session = await storage.getSession(sessionId);
+      const __session = await getCachedSession(sessionId);
       const __ai = (__session?.adaptiveIntelligence as Record<string, unknown>) || {};
       const __persistedTier = (__ai.governorTier as string | undefined) ?? __cls.tier;
       const __phaseRoute = Array.isArray(__session?.phaseRoute) ? __session!.phaseRoute as string[] : [];
@@ -505,7 +511,7 @@ export async function finalizeSession(
 
   // Task #521: Emit "processing" state at finalization entry point (first authoritative
   // delivery lifecycle state — marks that synthesis is about to begin).
-  await storage.updateSessionAdaptiveIntelligence(sessionId, { deliveryState: "processing" as DeliveryState });
+  await patchAdaptiveIntelligence(sessionId, { deliveryState: "processing" as DeliveryState });
 
   // Stage-scoped liveness: "finalization" channel.
   // The heartbeat is intentionally started AFTER synthesis completes so the two stage
@@ -519,7 +525,7 @@ export async function finalizeSession(
   // including unexpected throws that bypass the per-return-path clearInterval calls.
   try {
 
-  const preFinalizeSession = await storage.getSession(sessionId);
+  const preFinalizeSession = await getCachedSession(sessionId);
   const preFinalizeAI = (preFinalizeSession?.adaptiveIntelligence as Record<string, unknown>) || {};
   const finalizeRouteProfile = preFinalizeSession?.routeProfile as string | null;
 
@@ -560,7 +566,7 @@ export async function finalizeSession(
         executedPhaseIds: uniqueExecutedPhaseIds,
         routeProfile: finalizeRouteProfile,
       });
-      await storage.updateSessionAdaptiveIntelligence(sessionId, {
+      await patchAdaptiveIntelligence(sessionId, {
         executedPhaseFamilies,
         forbiddenFamiliesAttempted,
         unmappedPhaseIds,
@@ -578,7 +584,7 @@ export async function finalizeSession(
     }
   }
 
-  await storage.updateSessionAdaptiveIntelligence(sessionId, {
+  await patchAdaptiveIntelligence(sessionId, {
     executedPhaseFamilies,
     forbiddenFamiliesAttempted,
     decisionOverrideFamilyIntegrityPassed,
@@ -798,7 +804,7 @@ export async function finalizeSession(
       if (advisoryRendered && advisoryArtifactRecovered) {
         // V2 owns deliveryState/finalPublicAnswer*/publicResponse; lifecycle fields still flow.
         const v2OwnsTerminalAI = legacyTerminalWriteShouldBypass();
-        await storage.updateSessionAdaptiveIntelligence(sessionId, {
+        await patchAdaptiveIntelligence(sessionId, {
           outputStatus: "delivered",
           terminalClass: null,
           withholdReasonCode: null,
@@ -1056,7 +1062,7 @@ export async function finalizeSession(
       if (capExhausted && capUsableSynth) {
         console.warn(`[PHASE-GATE] Session ${sessionId}: recovery cap exhausted (${priorPhaseGateFailures} prior failures, cap=${MAX_PHASE_GATE_RECOVERY_ATTEMPTS}); forcing advisory route with ADVISORY_PHASE_GATE_RECOVERY_EXHAUSTED (Task #1062).`);
         const v2OwnsCapAI = legacyTerminalWriteShouldBypass();
-        await storage.updateSessionAdaptiveIntelligence(sessionId, {
+        await patchAdaptiveIntelligence(sessionId, {
           outputStatus: "delivered",
           terminalClass: null,
           withholdReasonCode: null,
@@ -1142,7 +1148,7 @@ export async function finalizeSession(
       );
       // V2 owns terminal-truth fields; lifecycle/audit fields still flow.
       const v2OwnsPhaseGateAI = legacyTerminalWriteShouldBypass();
-      await storage.updateSessionAdaptiveIntelligence(sessionId, {
+      await patchAdaptiveIntelligence(sessionId, {
         outputStatus: "withheld",
         terminalClass: "FAILED_PHASE_GATE",
         withholdReasonCode: phaseGateStrictCode,
@@ -1259,7 +1265,7 @@ Return ONLY the question text, nothing else.`,
     console.warn(`[FINALIZE] Session ${sessionId}: Converged but existing output fails locked checks (format=${formatCheck.valid}, gates=${gateCheck.passed}, provenance=${hasProvenance}) — re-finalizing`);
   }
 
-  const finalizeSession_ = await storage.getSession(sessionId);
+  const finalizeSession_ = await getCachedSession(sessionId);
   const finalizeAI = (finalizeSession_?.adaptiveIntelligence as Record<string, unknown>) || {};
   const finalizeMode = createActiveModeFromAI(finalizeAI);
 
@@ -1298,7 +1304,7 @@ Return ONLY the question text, nothing else.`,
       const preInputLog = preFinalLogs.find(l => l.action === "session_input");
       const preUserInput = preInputLog?.prompt || userInput;
 
-      const currentSession = await storage.getSession(sessionId);
+      const currentSession = await getCachedSession(sessionId);
       // Terminal Authority STEP 5: quality gate must evaluate the actual
       // outgoing answer, not the (often empty) baseline standardOutput. Spec:
       //   evaluate(synthesized_output?.standard_output || protocolOutput || standard_output)
@@ -1323,8 +1329,8 @@ Return ONLY the question text, nothing else.`,
         // NOT overwrite it. Quality gate results are stored in adaptiveIntelligence only.
         console.log(`[QUALITY_GATE] Session ${sessionId}: Pre-completion quality gate failed, refinement recorded (baseline preserved)`);
 
-        const qgAI = (await storage.getSession(sessionId))?.adaptiveIntelligence as Record<string, unknown> || {};
-        await storage.updateSessionAdaptiveIntelligence(sessionId, {
+        const qgAI = (await getCachedSession(sessionId))?.adaptiveIntelligence as Record<string, unknown> || {};
+        await patchAdaptiveIntelligence(sessionId, {
           qualityGate: { passed: false, issues: preGateResult.issues, outputModified: true },
           degradedSubsystems: {
             ...(qgAI.degradedSubsystems as Record<string, unknown> || {}),
@@ -1337,8 +1343,8 @@ Return ONLY the question text, nothing else.`,
           },
         });
       } else if (!preGateResult.passed) {
-        const qgAI2 = (await storage.getSession(sessionId))?.adaptiveIntelligence as Record<string, unknown> || {};
-        await storage.updateSessionAdaptiveIntelligence(sessionId, {
+        const qgAI2 = (await getCachedSession(sessionId))?.adaptiveIntelligence as Record<string, unknown> || {};
+        await patchAdaptiveIntelligence(sessionId, {
           qualityGate: { passed: false, issues: preGateResult.issues, outputModified: false },
           degradedSubsystems: {
             ...(qgAI2.degradedSubsystems as Record<string, unknown> || {}),
@@ -1364,7 +1370,7 @@ Return ONLY the question text, nothing else.`,
       const preSimMemLog = preFinalLogs.find(l => l.action === "simulated_memory_detected");
       const preSimMemNote = preSimMemLog ? preSimMemLog.details?.outputNote : null;
 
-      await storage.updateSessionAdaptiveIntelligence(sessionId, {
+      await patchAdaptiveIntelligence(sessionId, {
         confidenceLevel: preConfidence.level,
         confidenceJustification: preConfidence.justification,
         uncertaintyAnalysis: {
@@ -1395,7 +1401,7 @@ Return ONLY the question text, nothing else.`,
     }
 
     try {
-      const cogFinalSession = await storage.getSession(sessionId);
+      const cogFinalSession = await getCachedSession(sessionId);
       const cogFinalAI = (cogFinalSession?.adaptiveIntelligence as Record<string, unknown>) || {};
       const cogFinalResult = cogFinalAI.cognitiveModelingResult as Record<string, unknown> | undefined;
 
@@ -1561,7 +1567,7 @@ Return ONLY the question text, nothing else.`,
           },
         }).catch(() => {});
 
-        await storage.updateSessionAdaptiveIntelligence(sessionId, {
+        await patchAdaptiveIntelligence(sessionId, {
           terminalCertificationContract: {
             routeFamily: terminalRouteFamily,
             certificationEligible: terminalContract.certificationEligible,
@@ -1632,7 +1638,7 @@ Return ONLY the question text, nothing else.`,
             }
 
             if (downgradedLevel !== currentConfLevel) {
-              await storage.updateSessionAdaptiveIntelligence(sessionId, {
+              await patchAdaptiveIntelligence(sessionId, {
                 confidenceLevel: downgradedLevel,
                 confidenceDegradedByCognitive: true,
                 originalConfidenceLevel: currentConfLevel,
@@ -1658,7 +1664,7 @@ Return ONLY the question text, nothing else.`,
 
     try {
       const { computeObjectiveScores } = await import("../../objective-scoring");
-      const completedSession = await storage.getSession(sessionId);
+      const completedSession = await getCachedSession(sessionId);
       const completionLogs = await storage.getAuditLogs(sessionId);
       const inputLog = completionLogs.find(l => l.action === "session_input");
       const scoringInput = inputLog?.prompt || userInput;
@@ -1676,7 +1682,7 @@ Return ONLY the question text, nothing else.`,
     try {
       const { computeValuePerRun } = await import("./value-per-run");
       const valueScore = await computeValuePerRun(sessionId);
-      await storage.updateSessionAdaptiveIntelligence(sessionId, {
+      await patchAdaptiveIntelligence(sessionId, {
         valuePerRunScore: valueScore.score,
         valuePerRunBreakdown: valueScore.breakdown,
       });
@@ -1717,7 +1723,7 @@ Return ONLY the question text, nothing else.`,
     _synthPhaseExecId = _synthExec.id;
     console.log(`[SYNTHESIS] Session ${sessionId}: Created _synthesis phase execution (id=${_synthPhaseExecId})`);
     try {
-      const routeSession = await storage.getSession(sessionId);
+      const routeSession = await getCachedSession(sessionId);
       const existingRoute: string[] = routeSession?.phaseRoute ?? [];
       if (!existingRoute.includes("_synthesis")) {
         await storage.updateSessionPhaseRoute(sessionId, [...existingRoute, "_synthesis"]);
@@ -1729,12 +1735,12 @@ Return ONLY the question text, nothing else.`,
     console.warn(`[SYNTHESIS] Session ${sessionId}: Failed to create _synthesis phase exec:`, synthExecCreateErr instanceof Error ? synthExecCreateErr.message : String(synthExecCreateErr));
   }
 
-  await storage.updateSessionAdaptiveIntelligence(sessionId, { deliveryState: "synthesizing" as DeliveryState });
+  await patchAdaptiveIntelligence(sessionId, { deliveryState: "synthesizing" as DeliveryState });
 
   try {
     const { synthesizeFinalAnswer } = await import("./final-answer-synthesizer");
     const { getInteractionSignal } = await import("./structure-stream");
-    const synthSession = await storage.getSession(sessionId);
+    const synthSession = await getCachedSession(sessionId);
     const synthLogs = await storage.getAuditLogs(sessionId);
     const synthInputLog = synthLogs.find(l => l.action === "session_input");
     const synthBaseInput = synthInputLog?.prompt || userInput;
@@ -1918,7 +1924,7 @@ Return ONLY the question text, nothing else.`,
             console.warn(`[CONSTRAINT-SELECTION] Session ${sessionId}: Validation gate FAILED after retry — proceeding with degraded state: ${gateResult.errors.join("; ")}`);
             await logSessionEvent(sessionId, "constraint_selection_gate_failed", { errors: gateResult.errors, attempt: 2, action: "proceeding_degraded" });
 
-            await storage.updateSessionAdaptiveIntelligence(sessionId, {
+            await patchAdaptiveIntelligence(sessionId, {
               decisionState: synthProgressiveState,
               degradedSubsystems: {
                 ...(synthCurrentAI.degradedSubsystems as Record<string, unknown> || {}),
@@ -1933,7 +1939,7 @@ Return ONLY the question text, nothing else.`,
           }
         }
 
-        await storage.updateSessionAdaptiveIntelligence(sessionId, {
+        await patchAdaptiveIntelligence(sessionId, {
           decisionState: synthProgressiveState,
         });
 
@@ -1944,7 +1950,7 @@ Return ONLY the question text, nothing else.`,
           error: errMsg.slice(0, 500),
           action: "proceeding_degraded",
         });
-        await storage.updateSessionAdaptiveIntelligence(sessionId, {
+        await patchAdaptiveIntelligence(sessionId, {
           degradedSubsystems: {
             ...(synthCurrentAI.degradedSubsystems as Record<string, unknown> || {}),
             constraintSelection: {
@@ -2098,7 +2104,7 @@ Return ONLY the question text, nothing else.`,
               const enforcedLeanOutput = leanPublicOutput;
               clearSessionTransitionLogs(sessionId);
 
-              await storage.updateSessionAdaptiveIntelligence(sessionId, {
+              await patchAdaptiveIntelligence(sessionId, {
                 decisionState: {
                   ...leanState,
                   lockedDominantConstraint: leanLockedConstraint,
@@ -2144,7 +2150,7 @@ Return ONLY the question text, nothing else.`,
     }
 
     if (!leanSynthesisUsed && (synthPhaseOutputs.length > 0 || synthStandard.length > 0)) {
-      const synthSessionForTier = await storage.getSession(sessionId);
+      const synthSessionForTier = await getCachedSession(sessionId);
       const synthAIForTier = (synthSessionForTier?.adaptiveIntelligence as Record<string, unknown>) || {};
       const synthGovernorTier = synthAIForTier.governorTier as GovernorTier | undefined;
       const synthAdesRecovery = (synthAIForTier.adesRecovery as import("./absolute-decision-enforcer").AdesRecoverySignal | null) ?? null;
@@ -2167,8 +2173,8 @@ Return ONLY the question text, nothing else.`,
               if (preSynthGlobalCount >= 2) {
                 console.warn(`[PRE-SYNTHESIS] Session ${sessionId}: Global recompute cap (2) already reached — proceeding with degraded constraints`);
                 await logSessionEvent(sessionId, "pre_synthesis_global_recompute_exhausted", { globalRecomputeCount: preSynthGlobalCount, action: "proceeding_degraded" });
-                const currentAIForCap = (await storage.getSession(sessionId))?.adaptiveIntelligence as Record<string, unknown> || {};
-                await storage.updateSessionAdaptiveIntelligence(sessionId, {
+                const currentAIForCap = (await getCachedSession(sessionId))?.adaptiveIntelligence as Record<string, unknown> || {};
+                await patchAdaptiveIntelligence(sessionId, {
                   degradedSubsystems: {
                     ...(currentAIForCap.degradedSubsystems as Record<string, unknown> || {}),
                     preSynthesisEnforcement: {
@@ -2215,8 +2221,8 @@ Return ONLY the question text, nothing else.`,
                     errors: preSynthResult.errors,
                     action: "proceeding_degraded",
                   });
-                  const currentAIForEarlyExit = (await storage.getSession(sessionId))?.adaptiveIntelligence as Record<string, unknown> || {};
-                  await storage.updateSessionAdaptiveIntelligence(sessionId, {
+                  const currentAIForEarlyExit = (await getCachedSession(sessionId))?.adaptiveIntelligence as Record<string, unknown> || {};
+                  await patchAdaptiveIntelligence(sessionId, {
                     degradedSubsystems: {
                       ...(currentAIForEarlyExit.degradedSubsystems as Record<string, unknown> || {}),
                       preSynthesisEnforcement: {
@@ -2238,8 +2244,8 @@ Return ONLY the question text, nothing else.`,
                 if (!recheck.passed) {
                   console.warn(`[PRE-SYNTHESIS] Session ${sessionId}: Enforcement still failing after recomputation — proceeding with degraded constraints: ${recheck.errors.join("; ")}`);
                   await logSessionEvent(sessionId, "pre_synthesis_enforcement_degraded", { errors: recheck.errors, action: "proceeding_degraded" });
-                  const currentAIForDegraded = (await storage.getSession(sessionId))?.adaptiveIntelligence as Record<string, unknown> || {};
-                  await storage.updateSessionAdaptiveIntelligence(sessionId, {
+                  const currentAIForDegraded = (await getCachedSession(sessionId))?.adaptiveIntelligence as Record<string, unknown> || {};
+                  await patchAdaptiveIntelligence(sessionId, {
                     degradedSubsystems: {
                       ...(currentAIForDegraded.degradedSubsystems as Record<string, unknown> || {}),
                       preSynthesisEnforcement: {
@@ -2262,8 +2268,8 @@ Return ONLY the question text, nothing else.`,
               const recompErrMsg = recompErr instanceof Error ? recompErr.message : String(recompErr);
               console.warn(`[PRE-SYNTHESIS] Session ${sessionId}: Recomputation failed — proceeding with degraded constraints:`, recompErrMsg);
               await logSessionEvent(sessionId, "pre_synthesis_recomputation_failed", { error: recompErrMsg, action: "proceeding_degraded" });
-              const currentAIForRecomp = (await storage.getSession(sessionId))?.adaptiveIntelligence as Record<string, unknown> || {};
-              await storage.updateSessionAdaptiveIntelligence(sessionId, {
+              const currentAIForRecomp = (await getCachedSession(sessionId))?.adaptiveIntelligence as Record<string, unknown> || {};
+              await patchAdaptiveIntelligence(sessionId, {
                 degradedSubsystems: {
                   ...(currentAIForRecomp.degradedSubsystems as Record<string, unknown> || {}),
                   preSynthesisEnforcement: {
@@ -2450,7 +2456,7 @@ Return ONLY the question text, nothing else.`,
 
       await storage.updateSessionSynthesizedOutput(sessionId, synthResult.synthesizedOutput);
       if (_834PartialOutput || _834BytesRemoved > 0) {
-        await storage.updateSessionAdaptiveIntelligence(sessionId, {
+        await patchAdaptiveIntelligence(sessionId, {
           ...(_834PartialOutput ? { partialOutput: _834PartialOutput } : {}),
           ...(_834BytesRemoved > 0 ? {
             outputTailCleanup: {
@@ -2523,7 +2529,7 @@ Return ONLY the question text, nothing else.`,
       // present alongside the newly written processed derivative (synthesizedOutput).
       // Correct ordering: standardOutput written BEFORE synthesis → synthesizedOutput written here.
       // If standardOutput is absent here, the raw baseline was never persisted or was lost.
-      storage.getSession(sessionId).then(synthCheckSession => {
+      getCachedSession(sessionId).then(synthCheckSession => {
         const synthCheckStd = synthCheckSession?.standardOutput;
         const rawBaselinePresent = typeof synthCheckStd === "string" && synthCheckStd.length > 100;
         if (!rawBaselinePresent) {
@@ -2546,7 +2552,7 @@ Return ONLY the question text, nothing else.`,
 
       try {
         const { classifySynthesisClaims } = await import("./evidence-grounding");
-        const synthClaimSession = await storage.getSession(sessionId);
+        const synthClaimSession = await getCachedSession(sessionId);
         const synthClaimAI = (synthClaimSession?.adaptiveIntelligence as Record<string, unknown>) || {};
         const cogResult = synthClaimAI.cognitiveModelingResult as Record<string, unknown> | undefined;
         const existingGrounding = synthClaimAI.epistemicGrounding as { claimRegistry?: { claims?: Array<Record<string, unknown>> } } | undefined;
@@ -2572,7 +2578,7 @@ Return ONLY the question text, nothing else.`,
           problemModelForClaims?.knownFacts || [],
         );
         if (synthesisClaims.length > 0) {
-          await storage.updateSessionAdaptiveIntelligence(sessionId, {
+          await patchAdaptiveIntelligence(sessionId, {
             synthesisClaimClassifications: synthesisClaims,
           });
           const specCount = synthesisClaims.filter(c => c.grounding_type === "SPECULATIVE").length;
@@ -2594,7 +2600,7 @@ Return ONLY the question text, nothing else.`,
         const { serializePublicDecisionOutput } = await import("./decision-serializers");
         const { runFourStageConstraintValidator, buildDominantConstraintLock } = await import("./constraint-synthesis-validator");
 
-        const refreshedSynthSession = await storage.getSession(sessionId);
+        const refreshedSynthSession = await getCachedSession(sessionId);
         const currentAI = (refreshedSynthSession?.adaptiveIntelligence as Record<string, unknown>) || {};
         const confidenceLevel = (currentAI.confidenceLevel as string) || undefined;
         const existingProgressiveState = currentAI.decisionState as DecisionState | undefined;
@@ -2741,7 +2747,7 @@ Return ONLY the question text, nothing else.`,
           ? postPublicOutput
           : postPublicOutput;
 
-        await storage.updateSessionAdaptiveIntelligence(sessionId, {
+        await patchAdaptiveIntelligence(sessionId, {
           decisionState: postValidationState,
           publicDecisionOutput: postPublicOutput,
           terminalState: mainTerminalResolution.terminalState,
@@ -2787,14 +2793,14 @@ Return ONLY the question text, nothing else.`,
         // ── Task #570: Decision Convergence Engine ─────────────────────────
         try {
           const { runDecisionConvergenceEngine } = await import("./decision-convergence-engine");
-          const convergenceAI = (await storage.getSession(sessionId))?.adaptiveIntelligence as Record<string, unknown> || {};
+          const convergenceAI = (await getCachedSession(sessionId))?.adaptiveIntelligence as Record<string, unknown> || {};
           const convergenceResult = await runDecisionConvergenceEngine({
             synthesizedOutput: synthResult.synthesizedOutput,
             decisionState: postValidationState,
             aiRaw: convergenceAI,
             sequentialMode: true,
           });
-          await storage.updateSessionAdaptiveIntelligence(sessionId, { decisionConvergence: convergenceResult });
+          await patchAdaptiveIntelligence(sessionId, { decisionConvergence: convergenceResult });
           if (convergenceResult.status === "ok") {
             console.log(`[CONVERGENCE] Session ${sessionId}: Engine complete — winner=${convergenceResult.postNormalizationWinner}, divergence=${convergenceResult.divergenceFlag}${convergenceResult.divergenceFlag ? ` (${convergenceResult.divergenceReasons.join("; ")})` : ""}`);
           } else {
@@ -2803,7 +2809,7 @@ Return ONLY the question text, nothing else.`,
         } catch (convErr: unknown) {
           const convErrMsg = convErr instanceof Error ? convErr.message : String(convErr);
           console.error(`[CONVERGENCE] Session ${sessionId}: Convergence engine threw:`, convErrMsg);
-          await storage.updateSessionAdaptiveIntelligence(sessionId, {
+          await patchAdaptiveIntelligence(sessionId, {
             decisionConvergence: { status: "failed", reason: convErrMsg.slice(0, 500) },
           }).catch(() => {});
         }
@@ -2850,7 +2856,7 @@ Return ONLY the question text, nothing else.`,
     );
     console.log(`[SYNTHESIS] Session ${sessionId}: Marked _synthesis phase execution as passed`);
   }
-  await storage.updateSessionStatus(sessionId, "finalizing", -1);
+  await setSessionStatusTracked(sessionId, "finalizing", -1);
 
   // Synthesis is done — start the finalization-stage heartbeat now.
   // This ensures synthesis_heartbeat and finalization_heartbeat never fire simultaneously,
@@ -2869,7 +2875,7 @@ Return ONLY the question text, nothing else.`,
     }).catch((e: unknown) => console.warn(`[FINALIZE-HEARTBEAT] audit log failed for session ${sessionId}:`, (e instanceof Error ? e.message : String(e))));
   }, 30_000);
 
-  const postSynthSession = await storage.getSession(sessionId);
+  const postSynthSession = await getCachedSession(sessionId);
 
   // Baseline integrity check: raw baseline (standardOutput) must not be absent while processed
   // derivative (synthesizedOutput or publicDecisionOutput) exists. Detects source-field swap.
@@ -2937,10 +2943,10 @@ Return ONLY the question text, nothing else.`,
         const { extractDecisionStateFromSynthesis: extractEmergencyDS, reconcileWithProgressiveState: reconcileEmergency } = await import("./decision-state");
         const { serializePublicDecisionOutput: serializeEmergencyPDO } = await import("./decision-serializers");
         const { runFourStageConstraintValidator: runEmergencyFourStage, buildDominantConstraintLock: buildEmergencyLock } = await import("./constraint-synthesis-validator");
-        const emergencyAI = ((await storage.getSession(sessionId))?.adaptiveIntelligence as Record<string, any>) || {};
+        const emergencyAI = ((await getCachedSession(sessionId))?.adaptiveIntelligence as Record<string, any>) || {};
         const emergencyConfidence = (emergencyAI.confidenceLevel as string) || undefined;
         const existingProgressiveState = emergencyAI.decisionState as DecisionState | undefined;
-        const emergencyRouteProfile = (emergencyAI.routeProfile as string) || ((await storage.getSession(sessionId))?.routeProfile as string) || "emergency";
+        const emergencyRouteProfile = (emergencyAI.routeProfile as string) || ((await getCachedSession(sessionId))?.routeProfile as string) || "emergency";
         const emergencyDecisionState = extractEmergencyDS(
           emergencyOutput,
           sessionId,
@@ -2980,7 +2986,7 @@ Return ONLY the question text, nothing else.`,
         const emergencyDeliveryStatus: "ready" | "degraded_validity" = emergencyValidation.isValid ? "ready" : "degraded_validity";
 
         clearSessionTransitionLogs(sessionId);
-        await storage.updateSessionAdaptiveIntelligence(sessionId, {
+        await patchAdaptiveIntelligence(sessionId, {
           ...emergencyAI,
           decisionState: {
             ...emergencyFinalState,
@@ -3025,7 +3031,7 @@ Return ONLY the question text, nothing else.`,
   // ──────────────────────────────────────────────────────────────────────────
   let adesResult: import("./absolute-decision-enforcer").AdesEnforcementResult | null = null;
   {
-    const preAdesSession = await storage.getSession(sessionId);
+    const preAdesSession = await getCachedSession(sessionId);
     const preAdesAI = (preAdesSession?.adaptiveIntelligence as Record<string, unknown>) || {};
     const isDecisionForAdes = preAdesAI.isDecisionSession === true;
 
@@ -3038,7 +3044,7 @@ Return ONLY the question text, nothing else.`,
     // the delivery gate's structural checks will block delivery if output is absent.
     const decisionMode = classifyDecisionMode(adesTargetOutput, userInput || "");
     console.log(`[ADES] Session ${sessionId}: mode=${decisionMode} isDecision=${isDecisionForAdes} outputLen=${adesTargetOutput.length} — running 7-point validity gate`);
-    await storage.updateSessionAdaptiveIntelligence(sessionId, { deliveryState: "validating_for_delivery" as DeliveryState });
+    await patchAdaptiveIntelligence(sessionId, { deliveryState: "validating_for_delivery" as DeliveryState });
 
     let adesOutput: string = adesTargetOutput;
     let enforcement: import("./absolute-decision-enforcer").AdesEnforcementResult;
@@ -3085,7 +3091,7 @@ Return ONLY the question text, nothing else.`,
       const conflictingOptions = recovery.conflictingOptions ?? [];
       console.log(`[ADES] Session ${sessionId}: Recoverable contradiction — mode=${recovery.mode} conflictingOptions=${conflictingOptions.join(" vs ")}`);
       try {
-        const currentSynthOutput = (await storage.getSession(sessionId))?.synthesizedOutput ?? adesOutput;
+        const currentSynthOutput = (await getCachedSession(sessionId))?.synthesizedOutput ?? adesOutput;
         const hasScenarioHeaders = /^##?\s*scenario\s+[ab]:?\s*/im.test(currentSynthOutput);
         if (!hasScenarioHeaders && conflictingOptions.length >= 1) {
           const optionA = conflictingOptions[0] ?? "Option A";
@@ -3107,11 +3113,11 @@ Return ONLY the question text, nothing else.`,
             scenarioBContent,
           ].join("\n");
           await storage.updateSessionSynthesizedOutput(sessionId, reshapedOutput);
-          await storage.updateSessionAdaptiveIntelligence(sessionId, { publicDecisionOutput: reshapedOutput });
+          await patchAdaptiveIntelligence(sessionId, { publicDecisionOutput: reshapedOutput });
           console.log(`[ADES] Session ${sessionId}: Scenario A/B generated (conflictingOptions: ${conflictingOptions.join(", ")})`);
         }
 
-        await storage.updateSessionAdaptiveIntelligence(sessionId, {
+        await patchAdaptiveIntelligence(sessionId, {
           adesRecovery: {
             mode: recovery.mode,
             scenarioSplitRequired: recovery.scenarioSplitRequired,
@@ -3191,7 +3197,7 @@ Return ONLY the question text, nothing else.`,
       }
 
       if (publicEnforcement.passed && adesPublicOutput !== currentPublicDecisionOutput) {
-        await storage.updateSessionAdaptiveIntelligence(sessionId, { publicDecisionOutput: adesPublicOutput });
+        await patchAdaptiveIntelligence(sessionId, { publicDecisionOutput: adesPublicOutput });
         console.log(`[ADES] Session ${sessionId}: publicDecisionOutput repaired in ${publicEnforcement.attempts} attempt(s)`);
       } else if (!publicEnforcement.passed && publicEnforcement.hardFailCap && !publicEnforcement.adesRecovery) {
         // TASK #613: ADES hard-fail — route through buildWithholdArtifact (withhold infrastructure).
@@ -3221,7 +3227,7 @@ Return ONLY the question text, nothing else.`,
         // in the last 60 minutes. Belt-and-suspenders: any failure here must not block
         // the finalization path.
         try {
-          const sessionRow = await storage.getSession(sessionId);
+          const sessionRow = await getCachedSession(sessionId);
           const inviteCodeId = sessionRow?.inviteCodeId ?? null;
           if (inviteCodeId) {
             const windowMs = 60 * 60 * 1000; // 60 minutes
@@ -3276,7 +3282,7 @@ Return ONLY the question text, nothing else.`,
           weaknessSignals: [],
           assumptions: [],
         });
-        await storage.updateSessionAdaptiveIntelligence(sessionId, {
+        await patchAdaptiveIntelligence(sessionId, {
           publicDecisionOutput: "",
           adesHardFailBlockedPublicDecisionAt: Date.now(),
           adesHardFailReason: hardFailReason,
@@ -3344,13 +3350,13 @@ Return ONLY the question text, nothing else.`,
   // phase rerun's updated `synthesizedOutput` / `publicDecisionOutput` /
   // session AI envelope is what gets evaluated by the delivery gate and
   // delivered to the user. Bound as `let` for that reason (Task #835 fix).
-  let deliverySession = await storage.getSession(sessionId);
+  let deliverySession = await getCachedSession(sessionId);
   let deliveryAI = (deliverySession?.adaptiveIntelligence as Record<string, unknown>) || {};
   const deliveryIsDecision = deliveryAI.isDecisionSession === true;
   let deliveryIsHardlocked = deliverySession?.status === "hardlocked" || deliverySession?.status === "hardlocked_reviewable";
 
   // Mark validating_for_delivery before running the gate
-  await storage.updateSessionAdaptiveIntelligence(sessionId, {
+  await patchAdaptiveIntelligence(sessionId, {
     deliveryState: "validating_for_delivery" as DeliveryState,
     deliveryGateCheckedAt: Date.now(),
   });
@@ -3423,7 +3429,7 @@ Return ONLY the question text, nothing else.`,
         } as unknown as Record<string, unknown>);
       }
 
-      await storage.updateSessionAdaptiveIntelligence(sessionId, {
+      await patchAdaptiveIntelligence(sessionId, {
         certificateRequiredFields: finalFields,
         certificateNormalizationIssues: normalized.issues,
       });
@@ -3467,7 +3473,7 @@ Return ONLY the question text, nothing else.`,
       for (const pid of refereeOutcome.action.targetPhaseIds) {
         incremented[pid] = (incremented[pid] ?? 0) + 1;
       }
-      await storage.updateSessionAdaptiveIntelligence(sessionId, {
+      await patchAdaptiveIntelligence(sessionId, {
         crossPhaseRefereeRerunAttempts: incremented,
         crossPhaseRefereeRerunRequested: refereeOutcome.action.targetPhaseIds,
       });
@@ -3564,7 +3570,7 @@ Return ONLY the question text, nothing else.`,
   // synthesizedOutput / publicDecisionOutput / etc.) are observed. Without
   // this refresh the gate would still see the pre-repair payload and could
   // deliver stale content even after a successful repair (Task #835 fix).
-  deliverySession = await storage.getSession(sessionId);
+  deliverySession = await getCachedSession(sessionId);
   deliveryAI = (deliverySession?.adaptiveIntelligence as Record<string, unknown>) || deliveryAI;
   deliveryIsHardlocked = deliverySession?.status === "hardlocked" || deliverySession?.status === "hardlocked_reviewable";
 
@@ -3842,7 +3848,7 @@ Return ONLY the question text, nothing else.`,
         });
     // V2 owns deliveryState + finalPublicAnswer* + publication mirror.
     const v2OwnsGateFailAI = legacyTerminalWriteShouldBypass();
-    await storage.updateSessionAdaptiveIntelligence(sessionId, {
+    await patchAdaptiveIntelligence(sessionId, {
       ...(v2OwnsGateFailAI ? {} : {
         deliveryState: advisoryDelivered ? "delivered_advisory" : "failed_structural",
         finalPublicAnswer: gateFailResolved.finalPublicAnswer,
@@ -3947,7 +3953,7 @@ Return ONLY the question text, nothing else.`,
         multiLayerParityPassed: false,
         rejectionReason: deliveryGateResult.structuralFailureReason || "structural delivery failure",
       } as import("./absolute-decision-enforcer").AdesEnforcementResult;
-      const slflFailSession = await storage.getSession(sessionId);
+      const slflFailSession = await getCachedSession(sessionId);
       const slflFailAI = (slflFailSession?.adaptiveIntelligence as Record<string, unknown>) || {};
       const slflFailRuleTexts = (slflFailAI.hardeningRuleTexts as string[] | undefined) || [];
       await runPostRunHardening(sessionId, userInput || "", slflFallbackResult, slflFailRuleTexts);
@@ -4074,7 +4080,7 @@ Return ONLY the question text, nothing else.`,
       withholdReasonCode: resolvedAnswer.withholdReasonCode,
       withholdReasonDetail: resolvedAnswer.withholdReasonDetail,
     });
-    await storage.updateSessionAdaptiveIntelligence(sessionId, {
+    await patchAdaptiveIntelligence(sessionId, {
       outputStatus: "withheld",
       terminalClass: "FAILED_INTEGRITY_GATE",
       withholdReasonCode: resolvedAnswer.withholdReasonCode,
@@ -4092,7 +4098,7 @@ Return ONLY the question text, nothing else.`,
   const advisoryRecoveryDelivered = resolvedAnswer.finalPublicAnswerSource === "advisory_recovery";
   // V2 owns the canonical delivery mirror; diagnostic/audit fields still flow.
   const v2OwnsDeliveryAI = legacyTerminalWriteShouldBypass();
-  await storage.updateSessionAdaptiveIntelligence(sessionId, {
+  await patchAdaptiveIntelligence(sessionId, {
     ...(v2OwnsDeliveryAI ? {} : {
       deliveryState: resolverFiredIntegrityGate
         ? "withheld"
@@ -4142,7 +4148,7 @@ Return ONLY the question text, nothing else.`,
       "./finalization-gate"
     );
     await computeAndPersistExecutionCoverage(sessionId);
-    const sessionForDecision = await storage.getSession(sessionId);
+    const sessionForDecision = await getCachedSession(sessionId);
     const aiForDecision =
       (sessionForDecision?.adaptiveIntelligence as
         | Record<string, unknown>
@@ -4198,7 +4204,7 @@ Return ONLY the question text, nothing else.`,
           "publication_resolver_unavailable",
           null,
         );
-        await storage.updateSessionAdaptiveIntelligence(sessionId, {
+        await patchAdaptiveIntelligence(sessionId, {
           publicationState: failClosedReceipt.publicationState,
           publicationReasonCode: failClosedReceipt.publicationReasonCode,
           synthValidationState: failClosedReceipt.synthValidationState,
@@ -4259,7 +4265,7 @@ Return ONLY the question text, nothing else.`,
           withholdReason,
           null,
         );
-        await storage.updateSessionAdaptiveIntelligence(sessionId, {
+        await patchAdaptiveIntelligence(sessionId, {
           publicationState: certifiedPathReceipt.publicationState,
           publicationReasonCode: certifiedPathReceipt.publicationReasonCode,
           synthValidationState: certifiedPathReceipt.synthValidationState,
@@ -4361,7 +4367,7 @@ Return ONLY the question text, nothing else.`,
   // so that equivalent outcomes (hard withhold, certification block, clean
   // delivery) resolve to a consistent canonical sessions.status regardless of
   // which gate produced the outcome.
-  const normalizerAI = (await storage.getSession(sessionId))?.adaptiveIntelligence as Record<string, unknown> | undefined;
+  const normalizerAI = (await getCachedSession(sessionId))?.adaptiveIntelligence as Record<string, unknown> | undefined;
   // Task #998: certificationBlocked is sourced from the locked
   // shouldForceDegraded predicate (Task #995), not the broader
   // cognitiveTrustAssessment.certificationBlocked signal.
@@ -4496,7 +4502,7 @@ Return ONLY the question text, nothing else.`,
         if (persistErr2) {
           console.error(`[TERMINAL-TRUTH] Session ${sessionId}: Could not set snapshotStatus=failed:`, persistErr2 instanceof Error ? persistErr2.message : String(persistErr2));
         }
-        const persistErr3 = await storage.updateSessionAdaptiveIntelligence(sessionId, {
+        const persistErr3 = await patchAdaptiveIntelligence(sessionId, {
           terminalClass: TerminalClass.DELIVERED_BUT_INCONSISTENT,
           terminalTruthForbiddenState: snapshotErr.violationCode,
           terminalTruthForbiddenStateDetectedAt: Date.now(),
@@ -4634,7 +4640,7 @@ Return ONLY the question text, nothing else.`,
         console.warn(`[TERMINAL-TRUTH] Session ${sessionId}: Could not capture phase stats for seed values — will fall back to DB re-read at snapshot time:`, seedErr instanceof Error ? seedErr.message : String(seedErr));
       }
 
-      await storage.updateSessionAdaptiveIntelligence(sessionId, {
+      await patchAdaptiveIntelligence(sessionId, {
         deliveryState: "post_processing",
       });
 
@@ -4657,7 +4663,7 @@ Return ONLY the question text, nothing else.`,
           rejectionReason: null,
         };
         // Read applied corrective rule texts from session AI for run log traceability
-        const slflSession = await storage.getSession(sessionId);
+        const slflSession = await getCachedSession(sessionId);
         const slflAI = (slflSession?.adaptiveIntelligence as Record<string, unknown>) || {};
         const appliedRuleTexts = (slflAI.hardeningRuleTexts as string[] | undefined) || [];
         await runPostRunHardening(sessionId, userInput || "", slflAdesResult, appliedRuleTexts);
@@ -4672,7 +4678,7 @@ Return ONLY the question text, nothing else.`,
 
       // Route trace summary
       try {
-        const timingSession = await storage.getSession(sessionId);
+        const timingSession = await getCachedSession(sessionId);
         const timingLogs = await storage.getAuditLogs(sessionId);
         const sessionCreatedMs = timingSession?.createdAt ? new Date(timingSession.createdAt).getTime() : 0;
         const firstPhaseLog = timingLogs.find(l => l.action === "phase_started");
@@ -4704,7 +4710,7 @@ Return ONLY the question text, nothing else.`,
       try {
         const { computeValuePerRun } = await import("./value-per-run");
         const postSynthVPR = await computeValuePerRun(sessionId);
-        await storage.updateSessionAdaptiveIntelligence(sessionId, {
+        await patchAdaptiveIntelligence(sessionId, {
           valuePerRunScore: postSynthVPR.score,
           valuePerRunBreakdown: postSynthVPR.breakdown,
         });
@@ -4717,7 +4723,7 @@ Return ONLY the question text, nothing else.`,
       // IMPORTANT: MUST NOT mutate publicDecisionOutput after delivery is frozen.
       // Only writes to evidenceAlignmentResult metadata; does NOT patch publicDecisionOutput.
       try {
-        const evidenceGateSession = await storage.getSession(sessionId);
+        const evidenceGateSession = await getCachedSession(sessionId);
         const evidenceGateAI = (evidenceGateSession?.adaptiveIntelligence as Record<string, unknown>) || {};
         const isDecisionSessionForEvidence = evidenceGateAI.isDecisionSession === true;
 
@@ -4752,7 +4758,7 @@ Return ONLY the question text, nothing else.`,
               },
             });
 
-            await storage.updateSessionAdaptiveIntelligence(sessionId, {
+            await patchAdaptiveIntelligence(sessionId, {
               evidenceAlignmentResult: {
                 verdict: evidenceResult.verdict,
                 missingEvidence: evidenceResult.missingEvidence,
@@ -4771,7 +4777,7 @@ Return ONLY the question text, nothing else.`,
           } catch (eaErr: unknown) {
             const eaErrMsg = eaErr instanceof Error ? eaErr.message : String(eaErr);
             console.warn(`[EVIDENCE-ALIGNMENT] Session ${sessionId}: Gate error (post-delivery, non-fatal) — ${eaErrMsg.slice(0, 200)}`);
-            await storage.updateSessionAdaptiveIntelligence(sessionId, {
+            await patchAdaptiveIntelligence(sessionId, {
               evidenceAlignmentResult: {
                 verdict: "repairable",
                 missingEvidence: [],
@@ -4793,7 +4799,7 @@ Return ONLY the question text, nothing else.`,
         const terminalResult = await runTerminalConvergence(sessionId, { postDelivery: true });
 
         if (terminalResult.converged) {
-          const convergedSession = await storage.getSession(sessionId);
+          const convergedSession = await getCachedSession(sessionId);
           const convergedAI = (convergedSession?.adaptiveIntelligence as Record<string, unknown>) || {};
           const isDecisionSession = convergedAI.isDecisionSession === true;
           const certificateRequired = isDecisionSession && terminalResult.terminalState === DecisionTerminalState.VALID_DECISION;
@@ -4831,7 +4837,7 @@ Return ONLY the question text, nothing else.`,
             skipCode: certificateSkipCode,
           };
 
-          await storage.updateSessionAdaptiveIntelligence(sessionId, {
+          await patchAdaptiveIntelligence(sessionId, {
             certificateGenerated,
             certificateSkipReason,
             certificateSkipCategory,
@@ -4846,7 +4852,7 @@ Return ONLY the question text, nothing else.`,
             const actualDecisionState = terminalResult.decisionState || null;
             const actualOutput = terminalResult.outputForTruth || "";
 
-            const convergedSessionForDegraded = await storage.getSession(sessionId);
+            const convergedSessionForDegraded = await getCachedSession(sessionId);
             const convergedAIForDegraded = (convergedSessionForDegraded?.adaptiveIntelligence as Record<string, unknown>) || {};
             const degradedSubsystems = (convergedAIForDegraded.degradedSubsystems as Record<string, unknown>) || null;
 
@@ -4861,7 +4867,7 @@ Return ONLY the question text, nothing else.`,
 
             if (!certTruth.passed) {
               // Advisory failure — delivered output is NOT erased or suppressed
-              await storage.updateSessionAdaptiveIntelligence(sessionId, {
+              await patchAdaptiveIntelligence(sessionId, {
                 decisionCompletionTruthPassed: false,
                 completionTruth: {
                   verdict: "ADVISORY_FAILED",
@@ -4877,11 +4883,11 @@ Return ONLY the question text, nothing else.`,
               // Upgrade deliveryState to complete_with_warnings but do NOT fail the session.
               // V2 owns deliveryState; strip from legacy AI write.
               if (legacyTerminalWriteShouldBypass()) {
-                await storage.updateSessionAdaptiveIntelligence(sessionId, {
+                await patchAdaptiveIntelligence(sessionId, {
                   postDeliveryWarnings: certTruth.failures,
                 });
               } else {
-                await storage.updateSessionAdaptiveIntelligence(sessionId, {
+                await patchAdaptiveIntelligence(sessionId, {
                   deliveryState: "complete_with_warnings",
                   postDeliveryWarnings: certTruth.failures,
                 });
@@ -4889,7 +4895,7 @@ Return ONLY the question text, nothing else.`,
               console.warn(`[TASK521-DELIVERY] Session ${sessionId}: completionTruth advisory failures (post-delivery, non-suppressing): ${certTruth.failures.join("; ")}`);
             } else {
               if (certTruth.advisoryFailures.length > 0) {
-                await storage.updateSessionAdaptiveIntelligence(sessionId, {
+                await patchAdaptiveIntelligence(sessionId, {
                   completionTruthAdvisoryFailures: certTruth.advisoryFailures,
                   completionTruthAudit: certTruth.audit,
                 });
@@ -4901,11 +4907,11 @@ Return ONLY the question text, nothing else.`,
             console.warn(`[TASK521-DELIVERY] Session ${sessionId}: Strict serialization metadata missing (post-delivery advisory — delivered output preserved)`);
             // Task #1049: V2 owns deliveryState; strip under V2.
             if (legacyTerminalWriteShouldBypass()) {
-              await storage.updateSessionAdaptiveIntelligence(sessionId, {
+              await patchAdaptiveIntelligence(sessionId, {
                 postDeliveryWarnings: ["Strict serialization metadata missing — advisory only (Task #521)"],
               });
             } else {
-              await storage.updateSessionAdaptiveIntelligence(sessionId, {
+              await patchAdaptiveIntelligence(sessionId, {
                 deliveryState: "complete_with_warnings",
                 postDeliveryWarnings: ["Strict serialization metadata missing — advisory only (Task #521)"],
               });
@@ -4918,11 +4924,11 @@ Return ONLY the question text, nothing else.`,
           console.warn(`[TASK521-DELIVERY] Session ${sessionId}: Terminal convergence non-converged post-delivery (advisory): ${terminalResult.reason}`);
           // Task #1049: V2 owns deliveryState; strip under V2.
           if (legacyTerminalWriteShouldBypass()) {
-            await storage.updateSessionAdaptiveIntelligence(sessionId, {
+            await patchAdaptiveIntelligence(sessionId, {
               postDeliveryWarnings: [`Terminal convergence non-converged post-delivery: ${terminalResult.reason}`],
             });
           } else {
-            await storage.updateSessionAdaptiveIntelligence(sessionId, {
+            await patchAdaptiveIntelligence(sessionId, {
               deliveryState: "complete_with_warnings",
               postDeliveryWarnings: [`Terminal convergence non-converged post-delivery: ${terminalResult.reason}`],
             });
@@ -4943,17 +4949,17 @@ Return ONLY the question text, nothing else.`,
       // ──────────────────────────────────────────────────────────────────────────
 
       // Mark post-processing complete
-      const finalPostSession = await storage.getSession(sessionId);
+      const finalPostSession = await getCachedSession(sessionId);
       const finalPostAI = (finalPostSession?.adaptiveIntelligence as Record<string, unknown>) || {};
       const currentDeliveryState = finalPostAI.deliveryState as DeliveryState | undefined;
       if (currentDeliveryState === "post_processing" || currentDeliveryState === "delivered") {
         // V2 owns deliveryState; only the post-processing audit timestamp flows.
         if (legacyTerminalWriteShouldBypass()) {
-          await storage.updateSessionAdaptiveIntelligence(sessionId, {
+          await patchAdaptiveIntelligence(sessionId, {
             postProcessingCompletedAt: Date.now(),
           });
         } else {
-          await storage.updateSessionAdaptiveIntelligence(sessionId, {
+          await patchAdaptiveIntelligence(sessionId, {
             deliveryState: "complete",
             postProcessingCompletedAt: Date.now(),
           });
@@ -5070,7 +5076,7 @@ async function runTerminalConvergence(
   sessionId: number,
   opts: { postDelivery?: boolean } = {}
 ): Promise<TerminalConvergenceResult> {
-  const session = await storage.getSession(sessionId);
+  const session = await getCachedSession(sessionId);
   if (!session) {
     return { converged: false, reason: "Session not found", missingFields: [] };
   }
@@ -5098,7 +5104,7 @@ async function runTerminalConvergence(
       recoverySucceeded: integrity.recoverySucceeded,
     }, createActiveModeFromAI(ai));
 
-    await storage.updateSessionAdaptiveIntelligence(sessionId, {
+    await patchAdaptiveIntelligence(sessionId, {
       terminalState: resolution.terminalState,
       terminalStateResolution: resolution,
     });
@@ -5113,7 +5119,7 @@ async function runTerminalConvergence(
           corruptionDetected: integrity.corruptionDetected,
           recoverySucceeded: integrity.recoverySucceeded,
         }, { decisionInevitable: createActiveModeFromAI(ai).active, userInput: convergenceUserInput });
-        await storage.updateSessionAdaptiveIntelligence(sessionId, {
+        await patchAdaptiveIntelligence(sessionId, {
           publicDecisionOutput: enforcedOutput,
           terminalConvergence: {
             converged: false,
@@ -5125,7 +5131,7 @@ async function runTerminalConvergence(
       } else {
         // Post-delivery: write to metadata only — delivered payload is frozen
         console.warn(`[TERMINAL-CONVERGENCE][POST-DELIVERY] Session ${sessionId}: Terminal state ${resolution.terminalState} blocks convergence (advisory — delivered payload preserved)`);
-        await storage.updateSessionAdaptiveIntelligence(sessionId, {
+        await patchAdaptiveIntelligence(sessionId, {
           postDeliveryTerminalConvergenceBlocked: true,
           postDeliveryTerminalConvergenceReason: resolution.reason,
         });
@@ -5136,7 +5142,7 @@ async function runTerminalConvergence(
   } else if (integrity.unrecoverableCorruption) {
     if (!opts.postDelivery) {
       const { LOCKED_FAILURE_RESPONSE } = await import("./decision-serializers");
-      await storage.updateSessionAdaptiveIntelligence(sessionId, {
+      await patchAdaptiveIntelligence(sessionId, {
         publicDecisionOutput: LOCKED_FAILURE_RESPONSE,
         terminalState: DecisionTerminalState.CORRUPTED_EXECUTION,
         terminalConvergence: {
@@ -5148,7 +5154,7 @@ async function runTerminalConvergence(
     } else {
       // Post-delivery: advisory only
       console.warn(`[TERMINAL-CONVERGENCE][POST-DELIVERY] Session ${sessionId}: Unrecoverable corruption (advisory — delivered payload preserved)`);
-      await storage.updateSessionAdaptiveIntelligence(sessionId, {
+      await patchAdaptiveIntelligence(sessionId, {
         postDeliveryCorruptionDetected: true,
         postDeliveryCorruptionReason: integrity.terminalFailureReason,
       });
@@ -5160,7 +5166,7 @@ async function runTerminalConvergence(
   if (!tcIsDecisionSession && !integrity.unrecoverableCorruption) {
     const synth = session.synthesizedOutput || session.standardOutput;
     if (synth && typeof synth === "string" && synth.trim().length > 20) {
-      await storage.updateSessionAdaptiveIntelligence(sessionId, {
+      await patchAdaptiveIntelligence(sessionId, {
         terminalState: DecisionTerminalState.VALID_DECISION,
         terminalConvergence: {
           converged: true,
@@ -5191,7 +5197,7 @@ async function runTerminalConvergence(
     }, { decisionInevitable: inevitableMode.active, userInput: convergenceUserInput });
 
     if (strictResult.output && !opts.postDelivery) {
-      await storage.updateSessionAdaptiveIntelligence(sessionId, {
+      await patchAdaptiveIntelligence(sessionId, {
         publicDecisionOutput: strictResult.output,
       });
     } else if (strictResult.output && opts.postDelivery) {
@@ -5202,7 +5208,7 @@ async function runTerminalConvergence(
       const currentScore = decisionState.stability.confidenceScore;
       if (currentScore !== strictResult.reconciledConfidenceScore) {
         decisionState.stability.confidenceScore = strictResult.reconciledConfidenceScore;
-        await storage.updateSessionAdaptiveIntelligence(sessionId, {
+        await patchAdaptiveIntelligence(sessionId, {
           reconciledConfidenceScore: strictResult.reconciledConfidenceScore,
           confidenceReconciliationApplied: true,
           confidenceReconciliationPrior: currentScore,
@@ -5218,7 +5224,7 @@ async function runTerminalConvergence(
     if (!opts.postDelivery) {
       console.error(`[TERMINAL-CONVERGENCE] Session ${sessionId}: No public output exists (strict serializer also failed) — persisting LOCKED_FAILURE_RESPONSE`);
       const { LOCKED_FAILURE_RESPONSE } = await import("./decision-serializers");
-      await storage.updateSessionAdaptiveIntelligence(sessionId, {
+      await patchAdaptiveIntelligence(sessionId, {
         publicDecisionOutput: LOCKED_FAILURE_RESPONSE,
       });
     } else {
@@ -5230,7 +5236,7 @@ async function runTerminalConvergence(
     if (!opts.postDelivery) {
       console.error(`[TERMINAL-CONVERGENCE] Session ${sessionId}: Strict serializer was not used — persisting LOCKED_FAILURE_RESPONSE`);
       const { LOCKED_FAILURE_RESPONSE } = await import("./decision-serializers");
-      await storage.updateSessionAdaptiveIntelligence(sessionId, {
+      await patchAdaptiveIntelligence(sessionId, {
         publicDecisionOutput: LOCKED_FAILURE_RESPONSE,
         decisionCompletionTruthPassed: false,
         strictSerializerUsed: false,
@@ -5239,7 +5245,7 @@ async function runTerminalConvergence(
       });
     } else {
       console.warn(`[TERMINAL-CONVERGENCE][POST-DELIVERY] Session ${sessionId}: Strict serializer not used (advisory — delivered payload is frozen)`);
-      await storage.updateSessionAdaptiveIntelligence(sessionId, {
+      await patchAdaptiveIntelligence(sessionId, {
         decisionCompletionTruthPassed: false,
         strictSerializerUsed: false,
         completionTruthFailureReason: "Strict serializer not available (post-delivery advisory)",
@@ -5257,7 +5263,7 @@ async function runTerminalConvergence(
     if (!opts.postDelivery) {
       console.error(`[TERMINAL-CONVERGENCE] Session ${sessionId}: Strict serializer FAILED — ${strictResult.failureReason} — persisting LOCKED_FAILURE_RESPONSE`);
       const { LOCKED_FAILURE_RESPONSE } = await import("./decision-serializers");
-      await storage.updateSessionAdaptiveIntelligence(sessionId, {
+      await patchAdaptiveIntelligence(sessionId, {
         publicDecisionOutput: LOCKED_FAILURE_RESPONSE,
         decisionCompletionTruthPassed: false,
         strictSerializerUsed: true,
@@ -5268,7 +5274,7 @@ async function runTerminalConvergence(
       });
     } else {
       console.warn(`[TERMINAL-CONVERGENCE][POST-DELIVERY] Session ${sessionId}: Strict serializer FAILED (advisory — delivered payload is frozen)`);
-      await storage.updateSessionAdaptiveIntelligence(sessionId, {
+      await patchAdaptiveIntelligence(sessionId, {
         decisionCompletionTruthPassed: false,
         strictSerializerUsed: true,
         serializerPassed: false,
@@ -5305,7 +5311,7 @@ async function runTerminalConvergence(
     .filter(([_, present]) => !present)
     .map(([field]) => field);
 
-  await storage.updateSessionAdaptiveIntelligence(sessionId, {
+  await patchAdaptiveIntelligence(sessionId, {
     completionTruthAudit: completionTruth.audit,
     completionTruth: {
       verdict: completionTruth.passed ? "PASSED" : "FAILED",
@@ -5325,7 +5331,7 @@ async function runTerminalConvergence(
 
   if (!completionTruth.passed) {
     console.error(`[TERMINAL-CONVERGENCE] Session ${sessionId}: Completion truth FAILED — ${completionTruth.failures.join("; ")}`);
-    await storage.updateSessionAdaptiveIntelligence(sessionId, {
+    await patchAdaptiveIntelligence(sessionId, {
       terminalState: DecisionTerminalState.DECISION_OUTPUT_INVALID,
       terminalConvergence: {
         converged: false,
@@ -5356,7 +5362,7 @@ async function runTerminalConvergence(
       }, createActiveModeFromAI(ai)).terminalState
     : DecisionTerminalState.VALID_DECISION;
 
-  await storage.updateSessionAdaptiveIntelligence(sessionId, {
+  await patchAdaptiveIntelligence(sessionId, {
     terminalState: finalTerminalState,
     terminalConvergence: {
       converged: true,
@@ -5502,7 +5508,7 @@ async function runSessionToCompletionInner(
   const groups = computeParallelGroups(phaseRoute);
 
   for (const group of groups) {
-    const currentSession = await storage.getSession(sessionId);
+    const currentSession = await getCachedSession(sessionId);
     if (!currentSession || currentSession.status === "hardlocked" || currentSession.status === "completed") {
       break;
     }
@@ -5561,7 +5567,7 @@ async function runSessionToCompletionInner(
     await new Promise<void>(resolve => setImmediate(resolve));
   }
 
-  const finalSession = await storage.getSession(sessionId);
+  const finalSession = await getCachedSession(sessionId);
   if (!finalSession) {
     throw new Error(`[RUN-TO-COMPLETION] Session ${sessionId} not found after phase loop`);
   }
@@ -5630,7 +5636,16 @@ export async function advanceSession(
   }
   incrementActiveSessions(sessionId);
   try {
-    return await advanceSessionInner(sessionId, protocol, userInput, provider, userApiKey, inputContentType, imageData, analysisType, signal, modelOverride);
+    // Task #1186 (T001): prime per-phase snapshot ONCE inside the lock and
+    // share it via AsyncLocalStorage so nested helpers can read the same
+    // pinned view without re-fetching. The DB-read counter is logged on
+    // exit. Snapshot is treated as read-only; writes that must be visible
+    // to subsequent snapshot reads in the same pass continue to mirror
+    // their patches via Object.assign (existing pattern at L5733).
+    const initialSnapshot = await getCachedSession(sessionId);
+    return await runWithPhaseContext(sessionId, initialSnapshot ?? null, () =>
+      advanceSessionInner(sessionId, protocol, userInput, provider, userApiKey, inputContentType, imageData, analysisType, signal, modelOverride),
+    );
   } finally {
     decrementActiveSessions(sessionId);
     await storage.releaseSessionLock(sessionId);
@@ -5649,7 +5664,10 @@ async function advanceSessionInner(
   signal?: AbortSignal,
   modelOverride?: string
 ): Promise<PhaseControllerResult> {
-  const session = await storage.getSession(sessionId);
+  // Task #1186 (T001): use the per-phase snapshot primed by `advanceSession`
+  // when present — eliminates the duplicate read-on-entry. Falls back to a
+  // live read for any direct callers (tests etc.) that bypass the wrapper.
+  const session = await getCachedSession(sessionId);
   if (!session) {
     throw new Error(`Session ${sessionId} not found`);
   }
@@ -5730,7 +5748,7 @@ async function advanceSessionInner(
           toneAdversarialGateRequested: adversarialGateRequested,
           toneClassifierVersion: TONE_CLASSIFIER_VERSION,
         } as const;
-        await storage.updateSessionAdaptiveIntelligence(sessionId, tonePatch);
+        await patchAdaptiveIntelligence(sessionId, tonePatch);
         // Mirror the patch into the in-memory session object so downstream
         // logic in this same advanceSessionInner pass (adversarial-gate
         // decision below) sees the fresh tone fields without a second DB read.
@@ -5793,7 +5811,7 @@ async function advanceSessionInner(
       const { rulesApplied, contextBlock } = await getPreRunHardeningContext(userInput);
       if (contextBlock && rulesApplied.length > 0) {
         _slflContextBlockBySession.set(sessionId, contextBlock.slice(0, 2000));
-        await storage.updateSessionAdaptiveIntelligence(sessionId, {
+        await patchAdaptiveIntelligence(sessionId, {
           hardeningContextInjected: true,
           hardeningRulesApplied: rulesApplied.length,
           hardeningContextBlock: contextBlock.slice(0, 2000),
@@ -5897,10 +5915,25 @@ async function advanceSessionInner(
   const pipeline: "core" | "packaging" = isPackagingPhase ? "packaging" : "core";
   const startTs = Date.now();
 
+  // Task #1186 (T004): heartbeat cadence widened from 60s → 120s to halve
+  // overhead writes on long-running phases. The watchdog stage threshold
+  // is 8 minutes (480_000 ms — see routes.ts stageThresholds). Invariant:
+  // heartbeat ≤ watchdogTimeout / 3 (so at least 3 heartbeats fit in the
+  // detection window before a stale-loop alarm could possibly fire). At
+  // 120s vs 480s, that's 4 heartbeats per window — comfortably safe.
+  const HEARTBEAT_INTERVAL_MS = 120_000;
+  const WATCHDOG_STAGE_THRESHOLD_MS = 8 * 60 * 1000;
+  if (HEARTBEAT_INTERVAL_MS * 3 > WATCHDOG_STAGE_THRESHOLD_MS) {
+    throw new Error(
+      `[HEARTBEAT-INVARIANT] heartbeat ${HEARTBEAT_INTERVAL_MS}ms violates ` +
+      `heartbeat ≤ watchdogStageThreshold/3 (${Math.floor(WATCHDOG_STAGE_THRESHOLD_MS / 3)}ms). ` +
+      `Bump WATCHDOG_STAGE_THRESHOLD_MS or lower HEARTBEAT_INTERVAL_MS in lockstep.`,
+    );
+  }
   const heartbeatInterval = setInterval(async () => {
     try {
       await storage.touchSessionHeartbeat(sessionId);
-      const currentSess = await storage.getSession(sessionId);
+      const currentSess = await getCachedSession(sessionId);
       const phaseIdx = currentSess?.currentPhaseIndex ?? currentPhaseIndex;
       console.log(`[HEARTBEAT] Session ${sessionId} alive — phase_index=${phaseIdx}, phase_id=${currentPhase.id}, pipeline=${pipeline}`);
       await storage.createAuditLog({
@@ -5916,7 +5949,7 @@ async function advanceSessionInner(
     } catch (err) {
       console.error(`[HEARTBEAT] Failed to touch session ${sessionId}:`, err);
     }
-  }, 60_000);
+  }, HEARTBEAT_INTERVAL_MS);
 
   try {
   const priorLogs = await storage.getAuditLogs(sessionId);
@@ -6386,7 +6419,7 @@ async function advanceSessionInner(
         // The TerminalCertificationContract (applied at synthesis /
         // finalization / certification time) is what enforces the full
         // four-layer requirement before claiming "certified delivery".
-        const sessionAIForContract = (await storage.getSession(sessionId))?.adaptiveIntelligence as Record<string, unknown> | undefined;
+        const sessionAIForContract = (await getCachedSession(sessionId))?.adaptiveIntelligence as Record<string, unknown> | undefined;
         const routeFamilyForContract = ((sessionAIForContract?.lockedRouteFamily as string | undefined)
           || (sessionAIForContract?.routeFamily as string | undefined)
           || "unclassified") as Parameters<typeof evaluatePhaseEntryContract>[0]["routeFamily"];
@@ -6466,7 +6499,7 @@ async function advanceSessionInner(
         // epistemicGrounding) are written here atomically — no partial state possible.
         const pipelineWon = cogToken.claim("pipeline");
         if (pipelineWon) {
-          await storage.updateSessionAdaptiveIntelligence(sessionId, {
+          await patchAdaptiveIntelligence(sessionId, {
             ...(fourLayerHardFailed ? {
               fourLayerRunFailed: true,
               fourLayerFailedLayers: missingLayers,
@@ -6580,7 +6613,7 @@ async function advanceSessionInner(
         // the commit token first. The other side is permanently locked out of writing state.
         if (cogToken.winner === "timeout") {
           console.warn(`[COGNITIVE-TIMEOUT] Session ${sessionId}: Pipeline timed out after ${COGNITIVE_TIMEOUT_MS / 1000}s — proceeding with fallback`);
-          await storage.updateSessionAdaptiveIntelligence(sessionId, {
+          await patchAdaptiveIntelligence(sessionId, {
             cognitiveModelingResult: {
               cognitiveTier: cognitiveRouting.cognitiveTier,
               routingReason: cognitiveRouting.reason,
@@ -6616,7 +6649,7 @@ async function advanceSessionInner(
         }
 
       } else {
-        await storage.updateSessionAdaptiveIntelligence(sessionId, {
+        await patchAdaptiveIntelligence(sessionId, {
           cognitiveModelingResult: {
             cognitiveTier: "bypass",
             status: "complete",
@@ -6637,7 +6670,7 @@ async function advanceSessionInner(
       const cogErrMsg = cogErr instanceof Error ? cogErr.message : String(cogErr);
       console.error(`[COGNITIVE] Session ${sessionId}: Cognitive modeling failed:`, cogErrMsg);
 
-      await storage.updateSessionAdaptiveIntelligence(sessionId, {
+      await patchAdaptiveIntelligence(sessionId, {
         cognitiveModelingResult: {
           cognitiveTier: cognitiveRouting.cognitiveTier,
           status: "failed",
@@ -6659,7 +6692,7 @@ async function advanceSessionInner(
       });
     }
 
-    const latestAIAfterCog = (await storage.getSession(sessionId))?.adaptiveIntelligence as Record<string, unknown> | undefined;
+    const latestAIAfterCog = (await getCachedSession(sessionId))?.adaptiveIntelligence as Record<string, unknown> | undefined;
     if (latestAIAfterCog?.fourLayerRunFailed === true) {
       const failedLayers = (latestAIAfterCog.fourLayerFailedLayers as string[]) || [];
       // Task #740 (4th-rejection fix): When the phase-entry contract reports
@@ -6777,7 +6810,7 @@ async function advanceSessionInner(
 
   if (governorSkipDecision.skip) {
     const skipNextIndex = currentPhaseIndex + 1;
-    await storage.updateSessionStatus(sessionId, "in_progress", skipNextIndex);
+    await setSessionStatusTracked(sessionId, "in_progress", skipNextIndex);
 
     const isContentTypeSkip = governorSkipDecision.reason.includes("Content type mismatch");
     const isPsychSkip = governorSkipDecision.reason.includes("Psych phase gated");
@@ -6800,10 +6833,10 @@ async function advanceSessionInner(
     };
 
     try {
-      const skipSession = await storage.getSession(sessionId);
+      const skipSession = await getCachedSession(sessionId);
       const skipAI = (skipSession?.adaptiveIntelligence as Record<string, unknown>) || {};
       const existingSkipRecords = (skipAI.skipRecords as PhaseSkipRecord[]) || [];
-      await storage.updateSessionAdaptiveIntelligence(sessionId, {
+      await patchAdaptiveIntelligence(sessionId, {
         skipRecords: [...existingSkipRecords, skipRecord],
       });
     } catch (skipRecErr: unknown) {
@@ -6854,7 +6887,7 @@ async function advanceSessionInner(
   }
 
   if (currentPhaseIndex > 0 && currentPhase.id.startsWith("psych_")) {
-    const prePsychSession = await storage.getSession(sessionId);
+    const prePsychSession = await getCachedSession(sessionId);
     const prePsychAI = (prePsychSession?.adaptiveIntelligence as Record<string, unknown>) || {};
     const prePsychState = prePsychAI.decisionState as DecisionState | undefined;
 
@@ -6895,7 +6928,7 @@ async function advanceSessionInner(
           };
         }
 
-        await storage.updateSessionAdaptiveIntelligence(sessionId, {
+        await patchAdaptiveIntelligence(sessionId, {
           decisionState: updatedState,
         });
 
@@ -7016,7 +7049,7 @@ async function advanceSessionInner(
   }
 
   try {
-    const cogSession = await storage.getSession(sessionId);
+    const cogSession = await getCachedSession(sessionId);
     const cogAI = (cogSession?.adaptiveIntelligence as Record<string, unknown>) || {};
     const cogResult = cogAI.cognitiveModelingResult as Record<string, unknown> | undefined;
     if (cogResult && cogResult.cognitiveTier !== "bypass") {
@@ -7097,7 +7130,9 @@ async function advanceSessionInner(
   }
 
   try {
-    const sessionForMemory = await storage.getSession(sessionId);
+    // Task #1186 (T001): inviteCodeId/userSessionId are immutable session
+    // fields set at creation — safe to read from the per-phase snapshot.
+    const sessionForMemory = await getCachedSession(sessionId);
     if (sessionForMemory?.inviteCodeId && sessionForMemory?.userSessionId) {
       const userSess = await storage.getUserSessionById(sessionForMemory.userSessionId);
       if (userSess?.memoryEnabled) {
@@ -7220,10 +7255,10 @@ async function advanceSessionInner(
     };
     // Persist skip record (best-effort, uses updateSessionAdaptiveIntelligence)
     try {
-      const skipSessionForDomain = await storage.getSession(sessionId);
+      const skipSessionForDomain = await getCachedSession(sessionId);
       const skipAIForDomain = (skipSessionForDomain?.adaptiveIntelligence as Record<string, unknown>) || {};
       const existingSkipRecords = (skipAIForDomain.skipRecords as PhaseSkipRecord[]) || [];
-      await storage.updateSessionAdaptiveIntelligence(sessionId, {
+      await patchAdaptiveIntelligence(sessionId, {
         skipRecords: [...existingSkipRecords, skipRecordForExclusion],
       });
     } catch (_e) { /* non-fatal */ }
@@ -7246,7 +7281,7 @@ async function advanceSessionInner(
       });
     } catch (_auditErr) { /* non-fatal */ }
 
-    await storage.updateSessionStatus(sessionId, "in_progress", currentPhaseIndex + 1);
+    await setSessionStatusTracked(sessionId, "in_progress", currentPhaseIndex + 1);
     return {
       success: true,
       hardlocked: false,
@@ -7944,10 +7979,10 @@ async function advanceSessionInner(
           phaseId: currentPhase.id,
           timestamp: Date.now(),
         };
-        const spineSession = await storage.getSession(sessionId);
+        const spineSession = await getCachedSession(sessionId);
         const spineAI = (spineSession?.adaptiveIntelligence as Record<string, unknown>) || {};
         const spineHistory = (spineAI.spineIntegrityHistory as Array<Record<string, unknown>>) || [];
-        await storage.updateSessionAdaptiveIntelligence(sessionId, {
+        await patchAdaptiveIntelligence(sessionId, {
           spineIntegrityResult: spineRecord,
           spineIntegrityHistory: [...spineHistory, spineRecord],
         });
@@ -7965,10 +8000,10 @@ async function advanceSessionInner(
             timestamp: Date.now(),
           };
           try {
-            const errSpineSession = await storage.getSession(sessionId);
+            const errSpineSession = await getCachedSession(sessionId);
             const errSpineAI = (errSpineSession?.adaptiveIntelligence as Record<string, unknown>) || {};
             const errSpineHistory = (errSpineAI.spineIntegrityHistory as Array<Record<string, unknown>>) || [];
-            await storage.updateSessionAdaptiveIntelligence(sessionId, {
+            await patchAdaptiveIntelligence(sessionId, {
               spineIntegrityResult: failRecord,
               spineIntegrityHistory: [...errSpineHistory, failRecord],
             });
@@ -8136,8 +8171,8 @@ async function advanceSessionInner(
               phaseRerunAttempted: true,
             },
           });
-          const currentAIForDegraded = (await storage.getSession(sessionId))?.adaptiveIntelligence as Record<string, unknown> || {};
-          await storage.updateSessionAdaptiveIntelligence(sessionId, {
+          const currentAIForDegraded = (await getCachedSession(sessionId))?.adaptiveIntelligence as Record<string, unknown> || {};
+          await patchAdaptiveIntelligence(sessionId, {
             degradedSubsystems: {
               ...(currentAIForDegraded.degradedSubsystems as Record<string, unknown> || {}),
               semanticCoherence: {
@@ -8172,10 +8207,10 @@ async function advanceSessionInner(
           phaseId: currentPhase.id,
           timestamp: Date.now(),
         };
-        const semSession = await storage.getSession(sessionId);
+        const semSession = await getCachedSession(sessionId);
         const semAI = (semSession?.adaptiveIntelligence as Record<string, unknown>) || {};
         const semHistory = (semAI.semanticValidationHistory as Array<Record<string, unknown>>) || [];
-        await storage.updateSessionAdaptiveIntelligence(sessionId, {
+        await patchAdaptiveIntelligence(sessionId, {
           semanticValidationResult: semRecord,
           semanticValidationHistory: [...semHistory, semRecord],
         });
@@ -8200,10 +8235,10 @@ async function advanceSessionInner(
             timestamp: Date.now(),
           };
           try {
-            const errSemSession = await storage.getSession(sessionId);
+            const errSemSession = await getCachedSession(sessionId);
             const errSemAI = (errSemSession?.adaptiveIntelligence as Record<string, unknown>) || {};
             const errSemHistory = (errSemAI.semanticValidationHistory as Array<Record<string, unknown>>) || [];
-            await storage.updateSessionAdaptiveIntelligence(sessionId, {
+            await patchAdaptiveIntelligence(sessionId, {
               semanticValidationResult: semFailRecord,
               semanticValidationHistory: [...errSemHistory, semFailRecord],
             });
@@ -8225,9 +8260,9 @@ async function advanceSessionInner(
       await logSessionEvent(sessionId, "enforcement_gate_merge_blocked",
         buildFinalEnforcementBlockPayload(currentPhase.id));
       storage.touchLastPhaseCompleted(sessionId).catch((e: unknown) => console.warn(`[ENFORCEMENT-GATE] touchLastPhaseCompleted failed for session ${sessionId}:`, (e instanceof Error ? e.message : String(e))));
-      await storage.updateSessionAdaptiveIntelligence(sessionId, {
+      await patchAdaptiveIntelligence(sessionId, {
         enforcementGateFailures: [
-          ...((((await storage.getSession(sessionId))?.adaptiveIntelligence as Record<string, unknown>)?.enforcementGateFailures as string[]) || []),
+          ...((((await getCachedSession(sessionId))?.adaptiveIntelligence as Record<string, unknown>)?.enforcementGateFailures as string[]) || []),
           currentPhase.id,
         ],
       }).catch(() => {});
@@ -8253,7 +8288,7 @@ async function advanceSessionInner(
   // Skip progressive state merge for timed-out phases — no valid decision state to propagate.
   if (result.status === "passed" && !phaseIsCorrupted && !phaseEnforcementFailed) {
     try {
-      const postMergeSession = await storage.getSession(sessionId);
+      const postMergeSession = await getCachedSession(sessionId);
       const postMergeAI = (postMergeSession?.adaptiveIntelligence as Record<string, unknown>) || {};
 
       // Write-then-read validation: confirm progressive state write persisted correctly.
@@ -8300,10 +8335,10 @@ async function advanceSessionInner(
             trustImpact: "none — terminal exit on optional enhancing phase",
           }));
           try {
-            const termSession = await storage.getSession(sessionId);
+            const termSession = await getCachedSession(sessionId);
             const termAI = (termSession?.adaptiveIntelligence as Record<string, unknown>) || {};
             const existingSkips = (termAI.skipRecords as Array<Record<string, unknown>>) || [];
-            await storage.updateSessionAdaptiveIntelligence(sessionId, {
+            await patchAdaptiveIntelligence(sessionId, {
               skipRecords: [...existingSkips, ...terminalSkipRecords],
             });
           } catch (termUpdateErr) {
@@ -8401,7 +8436,7 @@ async function advanceSessionInner(
   const nextPhaseIndex = terminalExitTriggered ? phases.length : (shouldAdvance ? currentPhaseIndex + 1 : currentPhaseIndex);
   const isComplete = terminalExitTriggered || ((result.status === "passed" || isTimedOut) && nextPhaseIndex >= phases.length);
 
-  const refreshedSession = await storage.getSession(sessionId);
+  const refreshedSession = await getCachedSession(sessionId);
   const isReviewableGate = refreshedSession?.status === "hardlocked_reviewable";
 
   const isStale = refreshedSession && (refreshedSession.currentPhaseIndex ?? 0) > currentPhaseIndex;
@@ -8642,7 +8677,7 @@ async function progressiveDecisionStateMerge(
     phaseId,
   ];
 
-  await storage.updateSessionAdaptiveIntelligence(sessionId, {
+  await patchAdaptiveIntelligence(sessionId, {
     decisionState: mergeResult.state,
     progressiveStatePhases: expectedPhases,
   });
