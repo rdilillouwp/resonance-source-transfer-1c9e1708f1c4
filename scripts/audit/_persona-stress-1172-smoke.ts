@@ -85,7 +85,31 @@ async function main() {
   }
   console.log(`[smoke-1172] terminal status=${snap.status}`);
 
+  // Force the session non-public via the owner-jar visibility endpoint.
+  // Dev sessions auto-publish (is_public=true + publicationState=certified)
+  // which lets the route's "publicly viewable bypass" admit any anonymous
+  // jar with a 200 — masking the auth-context check that this smoke is
+  // here to verify. Flipping isPublic=false makes the BEFORE-FIX probe
+  // (fresh jar, no ownership) actually hit the 404 fall-through, while
+  // the AFTER-FIX probe (owner jar) still gets 200 via ownsViaInviteCode
+  // (server/routes.ts ~15871-15909). Production behaves this way by
+  // default; the toggle is dev-parity, not a contract change.
+  const visToggle = await apiRequest<Record<string, unknown>>(
+    jar,
+    "PATCH",
+    `/api/public/sessions/${sessionId}/visibility`,
+    { isPublic: false },
+  );
+  if (visToggle.status !== 200) {
+    throw new Error(`visibility toggle ${visToggle.status}: ${JSON.stringify(visToggle.json).slice(0, 200)}`);
+  }
+  console.log(`[smoke-1172] visibility set isPublic=false (owner-toggled)`);
+
   // ── BEFORE-fix probe: fresh jar + forcePublic=true (the 404 path) ──
+  // forcePublic=true is admin-only and silently dropped for non-admin
+  // callers, so the fresh jar (no ownership cookie) falls through to the
+  // "not owned and not public-viewable" 404 branch — reproducing the
+  // exact bug the harness was hitting in production.
   const freshJar = new CookieJar();
   await seedCsrf(freshJar);
   const beforeFix = await apiRequest<Record<string, unknown>>(
