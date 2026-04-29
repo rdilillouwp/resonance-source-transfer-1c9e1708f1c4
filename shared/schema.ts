@@ -176,6 +176,21 @@ export const sessions = pgTable("sessions", {
   baselineRetryCount: integer("baseline_retry_count").notNull().default(0),
   baselineLastError: text("baseline_last_error"),
   baselineLastAttemptAt: timestamp("baseline_last_attempt_at"),
+  // Task #1168 — gate-driven `synthesized_output` write rule.
+  // synthesizedOutputStale = true when the gate's chosenSource is NOT
+  // "synth" (baseline / recovery / none). The synthesized_output column
+  // is then NOT overwritten — we preserve any prior value so audits can
+  // see what the synthesizer produced even though the published body
+  // came from elsewhere. Readers MUST consult the AI envelope mirror
+  // (publicResponse.finalAnswer) for the actual published body when
+  // this flag is true.
+  synthesizedOutputStale: boolean("synthesized_output_stale").notNull().default(false),
+  // Task #1168 — flags sessions whose terminal-outcome resolution went
+  // through the pre-Task-#1168 inline `buildWithheldFinalAnswer` bypass
+  // path. Defaults to false on fresh writes; populated by the
+  // controlled migration in Task #1170 so admin / audit consumers can
+  // attribute legacy WITHHELD bodies that never passed the gate.
+  hasBypassBug: boolean("has_bypass_bug").notNull().default(false),
   createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
   updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
 });

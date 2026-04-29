@@ -416,6 +416,28 @@ export interface IStorage {
     failureReason: string | null;
     targetStatus: string;
     mirror: Record<string, unknown>;
+    /**
+     * Task #1168 — scoped `synthesized_output` rule.
+     *   - "overwrite" (default / legacy):
+     *       always write `finalAnswer` (or NULL when empty) into
+     *       `sessions.synthesized_output`. Used when the truth-integrity
+     *       gate did not run (failure path) or chose `synth` as the body
+     *       source.
+     *   - "preserve_and_mark_stale":
+     *       leave `sessions.synthesized_output` untouched and set
+     *       `sessions.synthesized_output_stale = true` so downstream
+     *       readers know the persisted synth is NOT the published body.
+     *       Used when the gate's `chosenSource` is `baseline` /
+     *       `recovery` / `none`.
+     */
+    synthesizedOutputMode?: "overwrite" | "preserve_and_mark_stale";
+    /**
+     * Task #1168 — opt-in marker for sessions whose persisted outcome was
+     * produced by the legacy direct-build resolver path. Stamped on
+     * historical reprocessing only; the in-process V2 caller passes
+     * `false`.
+     */
+    hasBypassBug?: boolean;
   }): Promise<void>;
   /**
    * Task #924 — persist the canonical TerminalAssessment on a session row.
@@ -3019,6 +3041,8 @@ export class DatabaseStorage implements IStorage {
     failureReason: string | null;
     targetStatus: string;
     mirror: Record<string, unknown>;
+    synthesizedOutputMode?: "overwrite" | "preserve_and_mark_stale";
+    hasBypassBug?: boolean;
   }): Promise<void> {
     const ctx = `persistTerminalTruthAtomic(${payload.sessionId})`;
 
@@ -3059,21 +3083,52 @@ export class DatabaseStorage implements IStorage {
         })
         .where(eq(sessions.id, payload.sessionId));
 
-      // ── Step 2 — synthesized output (deterministic — always written). ─
-      // Task #1048 (round 3): writing synthesizedOutput unconditionally
-      // (NULL when payload.finalAnswer is empty) prevents the previous
-      // run's output from leaking into a withheld/failed terminal where
-      // sanitization stripped the body to "". Stale-output drift is
-      // impossible because the terminal always overwrites the column.
-      await tx
-        .update(sessions)
-        .set({
-          synthesizedOutput:
-            payload.finalAnswer && payload.finalAnswer.length > 0
-              ? payload.finalAnswer
-              : null,
-        })
-        .where(eq(sessions.id, payload.sessionId));
+      // ── Step 2 — synthesized output (scoped rule). ────────────────
+      // Task #1048 (round 3) established the unconditional-overwrite
+      // baseline: writing synthesizedOutput on every terminal write
+      // prevents stale output from a previous run from leaking into a
+      // withheld/failed terminal.
+      //
+      // Task #1168 refines the rule for the truth-integrity-gate path:
+      // when the gate's `chosenSource` is NOT `synth` (baseline /
+      // recovery / none), the published body did not come from synth and
+      // overwriting the column would silently destroy the original
+      // synth payload (admin / debug surfaces still need to see what
+      // synth produced). In that case we leave the synth column untouched
+      // AND set `synthesized_output_stale = true` so downstream readers
+      // know not to trust it as the published body. Callers without the
+      // gate (failure path, legacy callers) keep the prior overwrite
+      // behaviour — the default mode.
+      const synthMode = payload.synthesizedOutputMode ?? "overwrite";
+      if (synthMode === "preserve_and_mark_stale") {
+        await tx
+          .update(sessions)
+          .set({ synthesizedOutputStale: true })
+          .where(eq(sessions.id, payload.sessionId));
+      } else {
+        await tx
+          .update(sessions)
+          .set({
+            synthesizedOutput:
+              payload.finalAnswer && payload.finalAnswer.length > 0
+                ? payload.finalAnswer
+                : null,
+            synthesizedOutputStale: false,
+          })
+          .where(eq(sessions.id, payload.sessionId));
+      }
+
+      // Task #1168 — `hasBypassBug` marker. The in-process V2 caller
+      // always passes `false` (the bypass is fixed forward-only). The
+      // column exists so a future controlled migration can flag
+      // historical sessions that were persisted by the legacy direct-
+      // build path without retro-rewriting their bodies.
+      if (payload.hasBypassBug === true) {
+        await tx
+          .update(sessions)
+          .set({ hasBypassBug: true })
+          .where(eq(sessions.id, payload.sessionId));
+      }
 
       // ── Step 3 — finalization status columns. ─────────────────────
       await tx

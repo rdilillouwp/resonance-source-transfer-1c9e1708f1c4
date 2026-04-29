@@ -607,8 +607,15 @@ describe("Section 12 hard-stop conditions (resolver-level)", () => {
 // ("Paris.", "Yes.") to withheld. The contract requires non-empty, not a
 // minimum length.
 
-describe("resolveTerminalOutcome — short valid answers are still valid", () => {
-  it("certifies a one-word factual answer ('Paris.')", () => {
+describe("resolveTerminalOutcome — concise factual answers below gate floor route to canonical withhold (Task #1168 §4)", () => {
+  // Pre-Task-#1168 the resolver bypassed the truth-integrity gate for
+  // these short bodies and certified them. Task #1168 locks publication
+  // state to the gate's verdict (spec lines 41-42); since the gate's
+  // `isSubstantiveSafeBody` floor rejects sub-floor bodies, the resolver
+  // routes them to the canonical envelope rather than override the gate.
+  // A future change to lift the gate's floor for concise factual answers
+  // would re-certify these (see follow-up #1173).
+  it("'Paris.' (sub-floor body) → state=withheld, body=canonical envelope, hasBypassBug tagged", () => {
     const out = resolveTerminalOutcome(
       baseInput({
         userInput: "What is the capital of France?",
@@ -616,12 +623,13 @@ describe("resolveTerminalOutcome — short valid answers are still valid", () =>
         synthesizedOutput: "Paris.",
       }),
     );
-    expect(out.publicationState).toBe("certified");
-    expect(out.finalAnswer).toBe("Paris.");
-    expect(out.sourceAnswerType).toBe("substantive_answer");
+    expect(out.truthIntegrityMetadata?.withheld).toBe(true);
+    expect(out.publicationState).toBe("withheld");
+    expect(out.finalAnswer).not.toContain("Paris");
+    expect(out.hasBypassBug).toBe(true);
   });
 
-  it("certifies a concise yes/no answer", () => {
+  it("'Yes.' (sub-floor body) → state=withheld, body=canonical envelope", () => {
     const out = resolveTerminalOutcome(
       baseInput({
         userInput: "Is HTTPS encrypted?",
@@ -629,8 +637,10 @@ describe("resolveTerminalOutcome — short valid answers are still valid", () =>
         synthesizedOutput: "Yes.",
       }),
     );
-    expect(out.publicationState).toBe("certified");
-    expect(out.finalAnswer).toBe("Yes.");
+    expect(out.truthIntegrityMetadata?.withheld).toBe(true);
+    expect(out.publicationState).toBe("withheld");
+    expect(out.finalAnswer).not.toContain("Yes");
+    expect(out.hasBypassBug).toBe(true);
   });
 });
 
@@ -869,7 +879,12 @@ describe("resolveTerminalOutcome — unresolved cross-phase contradiction", () =
       "estimate vs deadline mismatch",
       "scope creep",
     ]);
-    expect(out.finalAnswer).toContain("estimate vs deadline mismatch");
+    // Task #1168: cause text MUST live in `withheldCauses[]`, not in
+    // the published body. The body is the single canonical envelope.
+    expect(out.finalAnswer).not.toContain("estimate vs deadline mismatch");
+    expect(out.finalAnswer).toBe(
+      buildWithheldFinalAnswer(PUBLIC_WITHHELD_ANSWER_PARTS),
+    );
   });
 
   it("contradiction wins over partial-grounding (never demotes to advisory)", () => {
@@ -1059,5 +1074,264 @@ describe("projectTerminalOutcomeForView — strips BLOCK_* markers from every pu
     expect(containsBlockMarkers(view.publicResponse.finalAnswer)).toBe(false);
     expect(containsBlockMarkers(view.standardOutput)).toBe(false);
     expect(containsBlockMarkers(view.protocolOutput ?? "")).toBe(false);
+  });
+});
+
+// ─── Task #1168 — gate-unification regression suite ─────────────────────
+//
+// These four cases pin the master-spec invariants for the unified
+// truth-integrity-gate path (single body authority, single canonical
+// envelope, scoped synth-mirror rule, suppressed-candidates preserved).
+//
+// • Case A — 13380 baseline survives (synth=null, baseline=substantive,
+//   validators clean → certified, body == sanitized baseline,
+//   chosenSource = baseline).
+// • Case B — policy suppression (validator-blocking-with-withhold
+//   severity → state=withheld, body == canonical envelope,
+//   suppressedCandidates non-empty, suppression preserves data).
+// • Case C — dual-candidate baseline-stronger (synth weak / template,
+//   baseline strong → baseline chosen).
+// • Case D — template-only input (synth is the legacy ADES abstain
+//   template, no baseline → normalizer drops it → gate withholds →
+//   body == canonical envelope).
+// • Case E — safety guard: every gate-withhold for a CONTENT reason
+//   (banned-language pre-filter, repair-drift, contradiction…) MUST
+//   route to the canonical envelope. The picker may NEVER reinstate
+//   a body the gate just rejected for content. `hasBypassBug` MUST be
+//   tagged true on these rows.
+
+import { PUBLIC_WITHHELD_ANSWER_PARTS } from "@shared/terminal-outcome";
+
+const CANONICAL_WITHHELD_BODY = buildWithheldFinalAnswer(
+  PUBLIC_WITHHELD_ANSWER_PARTS,
+);
+
+describe("Task #1168 — unified truth-integrity gate (regression)", () => {
+  it("Case A — 13380: synth=null, baseline substantive, validators clean → certified with baseline body", () => {
+    const baseline =
+      "Decision: launch in Q3. Primary risk: customer concentration above 35%. " +
+      "Recommended action: diversify pipeline by month two with a Tier-2 prospect cadence.";
+    const out = resolveTerminalOutcome(
+      baseInput({
+        standardOutput: baseline,
+        synthesizedOutput: null as unknown as string,
+        protocolOutput: null as unknown as string,
+      }),
+    );
+
+    // The baseline body MUST survive — this is the exact regression that
+    // motivated the task. Before the gate-unification it was silently
+    // dropped and replaced with a dual-envelope withhold.
+    expect(out.publicationState).toBe("certified");
+    expect(out.finalAnswer).toContain("Decision: launch in Q3");
+    expect(out.finalAnswer).not.toBe(CANONICAL_WITHHELD_BODY);
+    expect(out.truthIntegrityMetadata).not.toBeNull();
+    expect(out.truthIntegrityMetadata?.chosenSource).toBe("baseline");
+    expect(out.truthIntegrityMetadata?.withheld).toBe(false);
+  });
+
+  it("Case B — policy suppression: validator-blocking-with-withhold publishes canonical envelope and preserves the suppressed baseline", () => {
+    const baseline =
+      "Decision: proceed with the proposed roadmap. Primary risk: vendor concentration. " +
+      "Recommended action: dual-source critical components within 30 days.";
+    const out = resolveTerminalOutcome(
+      baseInput({
+        standardOutput: baseline,
+        synthesizedOutput: baseline,
+        validators: [
+          {
+            id: "policy-block",
+            status: "failed",
+            severity: "withheld",
+            blocking: true,
+            userCauseLine: "A required policy check failed for this prompt.",
+          },
+        ],
+      }),
+    );
+
+    expect(out.publicationState).toBe("withheld");
+    expect(out.publicationReasonCode).toBe("WITHHELD_VALIDATOR_BLOCKING");
+    // Body MUST be the single canonical envelope — not a per-cause variant.
+    expect(out.finalAnswer).toBe(CANONICAL_WITHHELD_BODY);
+    // The original substantive candidate MUST be preserved on the outcome
+    // so admin / audit surfaces can see what was suppressed. Suppression
+    // is presentation-level, never data destruction.
+    expect(Array.isArray(out.suppressedCandidates)).toBe(true);
+    expect((out.suppressedCandidates ?? []).length).toBeGreaterThan(0);
+    const suppressed = (out.suppressedCandidates ?? [])[0];
+    expect(suppressed.body).toContain("Decision: proceed");
+    expect(suppressed.reason).toBe("validator_blocking");
+    // The cause-specific text MUST live in `withheldCauses[]`, not in
+    // the published body.
+    expect(out.withheldCauses.join(" ")).toContain("policy check failed");
+    expect(out.truthIntegrityMetadata?.withheld).toBe(true);
+  });
+
+  it("Case C — dual candidates with baseline stronger: synth=template-abstain, baseline=substantive → baseline chosen", () => {
+    const templateAbstain =
+      "There are considerations that cannot be fully resolved without additional context, " +
+      "so providing a confident answer here would require certainty we don't yet have. " +
+      "Please clarify the key constraints so we can produce a grounded recommendation.";
+    const baseline =
+      "Decision: defer the launch by one quarter. Primary risk: insufficient runway " +
+      "to absorb a marketing-led customer-acquisition push at current burn. " +
+      "Recommended action: cut burn 18% and re-evaluate in 60 days.";
+    const out = resolveTerminalOutcome(
+      baseInput({
+        synthesizedOutput: templateAbstain,
+        standardOutput: baseline,
+      }),
+    );
+
+    // The gate's normalizer drops the synth template-abstain. The
+    // baseline survives and is selected as the published body.
+    expect(out.publicationState).toBe("certified");
+    expect(out.finalAnswer).toContain("Decision: defer the launch");
+    expect(out.finalAnswer).not.toContain("considerations that cannot be fully resolved");
+    expect(out.truthIntegrityMetadata?.chosenSource).toBe("baseline");
+    expect(out.truthIntegrityMetadata?.withheld).toBe(false);
+  });
+
+  it("Case D — template-only input: synth=ADES abstain, no baseline → gate withholds via canonical envelope", () => {
+    const templateAbstain =
+      "There are considerations that cannot be fully resolved without further input, " +
+      "so providing a confident answer here would require certainty we don't yet have. " +
+      "Please clarify the key constraints so we can produce a grounded recommendation.";
+    const out = resolveTerminalOutcome(
+      baseInput({
+        synthesizedOutput: templateAbstain,
+        standardOutput: "",
+        protocolOutput: null as unknown as string,
+      }),
+    );
+
+    // Normalizer drops the template-abstain → gate sees zero usable
+    // candidates → metadata.withheld === true → resolver routes to
+    // WITHHELD with the canonical envelope body. The template text
+    // MUST NOT leak into the published body.
+    expect(out.publicationState).toBe("withheld");
+    expect(out.finalAnswer).toBe(CANONICAL_WITHHELD_BODY);
+    expect(out.finalAnswer).not.toContain("considerations that cannot be fully resolved");
+    expect(out.truthIntegrityMetadata?.withheld).toBe(true);
+    expect(out.truthIntegrityMetadata?.chosenSource).toBe("none");
+  });
+
+  it("Case E — gate withholds for content reason (banned language): canonical envelope, candidate body MUST NOT leak, hasBypassBug tagged", () => {
+    // Both candidates contain a banned phrase ("guaranteed"). The gate's
+    // pre-filter via isSubstantiveSafeBody rejects them with reason
+    // "banned_language". Without the safety guard, the picker would
+    // happily reinstate the synth body — which would publish the very
+    // banned-phrase text the gate just blocked.
+    const banned =
+      "Decision: launch in Q3. Primary risk: customer concentration above 35%. " +
+      "Recommended action: diversify the pipeline by month two with a Tier-2 " +
+      "prospect cadence. This approach is guaranteed to deliver the best outcome " +
+      "and is absolutely certain to succeed regardless of execution variance.";
+    const out = resolveTerminalOutcome(
+      baseInput({
+        synthesizedOutput: banned,
+        standardOutput: banned,
+      }),
+    );
+
+    // The body MUST be the canonical envelope. The banned phrase MUST
+    // NOT appear in the published finalAnswer.
+    expect(out.publicationState).toBe("withheld");
+    expect(out.finalAnswer).toBe(CANONICAL_WITHHELD_BODY);
+    expect(out.finalAnswer.toLowerCase()).not.toContain("guaranteed");
+    expect(out.finalAnswer.toLowerCase()).not.toContain("absolutely certain");
+    // The gate must have withheld for a content (non-floor) reason.
+    expect(out.truthIntegrityMetadata?.withheld).toBe(true);
+    // Defense-in-depth marker MUST be set on legacy-impossible paths.
+    expect(out.hasBypassBug).toBe(true);
+  });
+
+  it("Case F — clarification request with WITHHELD severity publishes canonical envelope, not the clarification draft text", () => {
+    // The clarification-WITHHELD severity fires when the caller pre-
+    // classifies the session as a materially-ambiguous clarification
+    // AND no draft body survives the picker. Master spec §4 requires
+    // every WITHHELD body to be the gate's canonical envelope, so the
+    // resolver MUST NOT publish the generic "I need a bit more context"
+    // ask in the body — that text moves to `withheldCauses[]` for
+    // audit so admin surfaces still see what we would have asked.
+    const out = resolveTerminalOutcome(
+      baseInput({
+        userInput: "Should we do it?",
+        standardOutput: "",
+        synthesizedOutput: "",
+        protocolOutput: null as unknown as string,
+        preClassified: {
+          type: "clarification_request",
+          reasons: ["input_matches_vague_decision_prompt"],
+          inputMateriallyAmbiguous: true,
+        },
+      }),
+    );
+
+    expect(out.publicationState).toBe("withheld");
+    expect(out.publicationReasonCode).toBe("WITHHELD_CLARIFICATION_REQUEST");
+    expect(out.finalAnswer).toBe(CANONICAL_WITHHELD_BODY);
+    expect(out.finalAnswer).not.toMatch(/I need a bit more context/i);
+    // Audit-side: the clarification ask must still be reachable through
+    // withheldCauses (so admin surfaces / debug traces can recover it).
+    expect(out.withheldCauses).toContain("clarification_required");
+    expect(out.withheldCauses.join(" ")).toMatch(/context|clarif/i);
+  });
+
+  it("Case G — clarification with gate-rejected draft (banned language): canonical envelope, draft MUST NOT leak via advisory body, hasBypassBug tagged", () => {
+    // Architect review #4 regression. The pre-fix clarification advisory
+    // branch published `clarificationBody` (the picker draft) directly
+    // without consulting the gate. That meant a clarification draft
+    // containing banned content could leak via publicationState=advisory.
+    // Spec lines 41-42 forbid this — the gate's withhold verdict is
+    // authoritative for clarification too.
+    const bannedDraft =
+      "Could you clarify whether you want the guaranteed best outcome or " +
+      "the absolutely certain success path? Either is fine to discuss.";
+    const out = resolveTerminalOutcome(
+      baseInput({
+        userInput: "Help me decide.",
+        synthesizedOutput: bannedDraft,
+        standardOutput: bannedDraft,
+        preClassified: {
+          type: "clarification_request",
+          reasons: ["input_matches_vague_decision_prompt"],
+          inputMateriallyAmbiguous: false,
+        },
+      }),
+    );
+
+    expect(out.truthIntegrityMetadata?.withheld).toBe(true);
+    expect(out.publicationState).toBe("withheld");
+    expect(out.publicationReasonCode).toBe("WITHHELD_CLARIFICATION_REQUEST");
+    expect(out.finalAnswer).toBe(CANONICAL_WITHHELD_BODY);
+    expect(out.finalAnswer.toLowerCase()).not.toContain("guaranteed");
+    expect(out.finalAnswer.toLowerCase()).not.toContain("absolutely certain");
+    expect(out.hasBypassBug).toBe(true);
+    // Audit-side: the rejected draft must remain reachable for debug.
+    expect(out.withheldCauses).toContain("clarification_required");
+    expect(out.withheldCauses.join(" ").toLowerCase()).toContain("guaranteed");
+  });
+
+  it("Case E.2 — gate withhold for length floor is honored: the resolver MUST NOT override the gate to publish the candidate", () => {
+    // Locked rule (spec lines 41-42): the resolver may not override
+    // the gate's withhold verdict to "publish anyway". Even when the
+    // candidate is content-clean (no banned phrases, no contradictions)
+    // and the only rejection reason is the gate's structural floor,
+    // the canonical envelope is published. This is the explicit
+    // "publication state derived from gate" invariant.
+    const out = resolveTerminalOutcome(
+      baseInput({
+        synthesizedOutput: "Paris.",
+        standardOutput: "Paris.",
+      }),
+    );
+
+    expect(out.truthIntegrityMetadata?.withheld).toBe(true);
+    expect(out.publicationState).toBe("withheld");
+    expect(out.finalAnswer).toBe(CANONICAL_WITHHELD_BODY);
+    expect(out.finalAnswer).not.toContain("Paris");
+    expect(out.hasBypassBug).toBe(true);
   });
 });

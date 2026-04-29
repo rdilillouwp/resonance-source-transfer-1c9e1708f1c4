@@ -197,6 +197,32 @@ export async function persistTerminalOutcome(
     mirror.protocolOutput = protocolOutput;
   }
 
+  // Task #1168: scoped `synthesized_output` rule with stale handling.
+  //   - chosenSource === "synth"  → mirror finalAnswer into synth column.
+  //   - chosenSource !== "synth"  → leave synth column untouched (the
+  //     gate chose baseline / recovery / nothing) AND set
+  //     `synthesizedOutputStale = true` so downstream readers know the
+  //     persisted synth is NOT the published body.
+  //   - When no truth-integrity metadata is present (failure path, or a
+  //     legacy caller bypassing the gate), fall back to the prior
+  //     unconditional-overwrite behaviour to preserve compatibility.
+  const integrityMetadata = outcome.truthIntegrityMetadata ?? null;
+  const chosenSource = integrityMetadata?.chosenSource ?? null;
+  const synthesizedOutputMode: "overwrite" | "preserve_and_mark_stale" =
+    integrityMetadata != null && chosenSource !== "synth"
+      ? "preserve_and_mark_stale"
+      : "overwrite";
+
+  // Mirror the integrity metadata into the AI envelope so admin/debug
+  // surfaces can inspect the gate verdict without re-running the gate.
+  mirror.truthIntegrityMetadata = integrityMetadata;
+  if (
+    Array.isArray(outcome.suppressedCandidates) &&
+    outcome.suppressedCandidates.length > 0
+  ) {
+    mirror.suppressedCandidates = outcome.suppressedCandidates;
+  }
+
   // Single atomic call. Throws on any failure — partial state is impossible.
   await storage.persistTerminalTruthAtomic({
     sessionId: outcome.sessionId,
@@ -211,6 +237,8 @@ export async function persistTerminalOutcome(
     failureReason: sanitizedFailureCause,
     targetStatus,
     mirror,
+    synthesizedOutputMode,
+    hasBypassBug: outcome.hasBypassBug === true,
   });
 
   return {

@@ -637,6 +637,69 @@ function main(): number {
     }
   }
 
+  // Task #1168 — `buildWithheldFinalAnswer` single-source-of-truth.
+  //
+  // After Task #1168 the truth-integrity gate is the only producer of
+  // user-visible withhold envelopes. Direct callers of
+  // `buildWithheldFinalAnswer` are restricted to:
+  //   - shared/truth-integrity.ts            — the gate's own builder
+  //   - shared/terminal-outcome.ts           — the function's definition
+  //   - server/lib/runtime/terminal-outcome/ — barrel re-exports
+  //   - server/lib/runtime/output/honest-failure-generator.ts
+  //                                          — runtime-error envelope
+  //   - shared/, tests/, scripts/            — type carriers / fixtures
+  // Any new call from elsewhere reintroduces the multi-envelope drift
+  // that produced the session-13380 regression. Flag it.
+  const BUILD_WITHHELD_CALL_PATTERN = "\\bbuildWithheldFinalAnswer\\(";
+  const BUILD_WITHHELD_ALLOWED_PREFIXES = [
+    "shared/",
+    "tests/",
+    "scripts/",
+    "server/lib/runtime/terminal-outcome/",
+    "server/lib/runtime/output/honest-failure-generator.ts",
+  ];
+  const buildWithheldHits = rgPattern(BUILD_WITHHELD_CALL_PATTERN);
+  for (const h of buildWithheldHits) {
+    const norm = normalizePath(h.file);
+    if (BUILD_WITHHELD_ALLOWED_PREFIXES.some((p) => norm.startsWith(p))) continue;
+    if (hasAllowMarker(h.file, h.line)) continue;
+    flagged.push({
+      file: h.file,
+      line: h.line,
+      excerpt:
+        `[Task #1168 — buildWithheldFinalAnswer called outside the truth-integrity gate / runtime-error envelope path] ${h.excerpt}`,
+    });
+  }
+
+  // Task #1168 — flag the prior literal envelope strings. Any code that
+  // hard-codes the legacy resolver envelope text (or a near-identical
+  // variant) is a smoking-gun re-introduction of the inline withhold
+  // builder that the unification removed. The exact phrase below is the
+  // dual-envelope wording the resolver previously emitted; pinning it
+  // here is a defense-in-depth tripwire even after the call-site path
+  // is collapsed.
+  const LEGACY_ENVELOPE_PATTERNS = [
+    "the truth integrity arbitration layer could not validate any candidate body",
+  ];
+  const LEGACY_ENVELOPE_ALLOWED_PREFIXES = [
+    "tests/",
+    "scripts/",
+  ];
+  for (const pat of LEGACY_ENVELOPE_PATTERNS) {
+    const hits = rgPattern(pat);
+    for (const h of hits) {
+      const norm = normalizePath(h.file);
+      if (LEGACY_ENVELOPE_ALLOWED_PREFIXES.some((p) => norm.startsWith(p))) continue;
+      if (hasAllowMarker(h.file, h.line)) continue;
+      flagged.push({
+        file: h.file,
+        line: h.line,
+        excerpt:
+          `[Task #1168 — legacy withhold-envelope literal string detected outside tests/scripts] ${h.excerpt}`,
+      });
+    }
+  }
+
   if (flagged.length === 0) {
     console.log("[check-terminal-writer-uniqueness] OK — no off-path terminal writers detected.");
     return 0;

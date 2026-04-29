@@ -33,7 +33,10 @@ import {
   type SubstantiveSafeBodyResult,
 } from "./source-precedence";
 import { sanitizePublicOutput } from "./sanitize-public-output";
-import { buildWithheldFinalAnswer } from "./terminal-outcome";
+import {
+  buildWithheldFinalAnswer,
+  PUBLIC_WITHHELD_ANSWER_PARTS,
+} from "./terminal-outcome";
 
 // ── Public types ────────────────────────────────────────────────────────────
 
@@ -887,11 +890,11 @@ export function verifyRepairIntegrity(original: string, repaired: string): boole
  *  detector in `shared/source-precedence.ts` continues to recognise
  *  the envelope. */
 export function buildTruthIntegrityWithholdBody(): string {
-  return buildWithheldFinalAnswer({
-    why: "the truth integrity arbitration layer could not validate any candidate body against the surviving claim cluster",
-    whatWouldBeNeeded:
-      "successful re-run, or additional context that produces internally consistent claims",
-  });
+  // Task #1168 — every WITHHOLD body is the canonical (why,
+  // whatWouldBeNeeded) tuple from `PUBLIC_WITHHELD_ANSWER_PARTS`. Cause-
+  // specificity is carried by `withheldCauses[]` on the outcome, never
+  // by the envelope text itself.
+  return buildWithheldFinalAnswer(PUBLIC_WITHHELD_ANSWER_PARTS);
 }
 
 // ═══════════════════════════════════════════════════════════════════════════

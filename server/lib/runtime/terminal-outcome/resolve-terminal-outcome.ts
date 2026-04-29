@@ -31,16 +31,27 @@ import {
 } from "@shared/classify-source-answer";
 import { sanitizePublicOutput } from "@shared/sanitize-public-output";
 import {
-  buildWithheldFinalAnswer,
   FAILURE_ENVELOPE_FINAL_ANSWER,
   publicationStateToValidationResult,
   type ConfidencePosture,
   type SourceAnswerType,
+  type SuppressedCandidate,
   type TerminalOutcome,
   type TerminalOutcomePublicationState,
   type TerminalOutcomeReasonCode,
 } from "@shared/terminal-outcome";
 import { TERMINAL_OUTCOME_BANNERS } from "@shared/terminal-outcome";
+import {
+  truthIntegrityGate,
+  type CandidateType,
+  type TruthIntegrityMetadata,
+  type TruthIntegrityResult,
+} from "@shared/truth-integrity";
+import {
+  containsBannedLanguage,
+  containsNakedEstimate,
+  repairNakedEstimates,
+} from "../output/banned-language-filter";
 
 // ─── Resolver input shape ────────────────────────────────────────────────
 
@@ -151,9 +162,13 @@ function pickFinalAnswerCandidate(
   protocol: string | null | undefined,
 ): { body: string; source: "synthesizedOutput" | "protocolOutput" | "standardOutput" | "none" } {
   // Master spec §4: certified requires a non-empty substantive answer.
-  // Any non-empty sanitized body counts as a valid candidate — there is
-  // no minimum length gate. Concise factual answers ("Paris.", "Yes.")
-  // are valid substantive outputs and must not be routed to withheld.
+  // Any non-empty sanitized body counts as a candidate at the picker
+  // level. The truth-integrity gate makes the final publishability
+  // call — so concise factual answers ("Paris.", "Yes.") that fall
+  // below the gate's substantive-body floor route to the canonical
+  // withhold envelope per Task #1168 §4 (publication state is derived
+  // from the gate, not the resolver). Re-raising those bodies here
+  // would be a gate-bypass.
   const s = sanitizePublicOutput(synth);
   if (s.length > 0) return { body: s, source: "synthesizedOutput" };
   const p = sanitizePublicOutput(protocol);
@@ -161,6 +176,65 @@ function pickFinalAnswerCandidate(
   const baseline = sanitizePublicOutput(std);
   if (baseline.length > 0) return { body: baseline, source: "standardOutput" };
   return { body: "", source: "none" };
+}
+
+// ─── Task #1168 — single integrity-gate entry point for the resolver ─────
+// All four uses of `runIntegrityGate` here go through the SAME validator
+// option set as `public-response-for-session.ts`'s view-time call so the
+// gate's verdict at terminal-resolution time matches what readers will
+// observe later. Pure: no I/O, no logging.
+function runIntegrityGate(args: {
+  synth: string | null | undefined;
+  baseline: string | null | undefined;
+  advisoryRecovery: string | null | undefined;
+}): TruthIntegrityResult {
+  return truthIntegrityGate({
+    synth: args.synth ?? null,
+    baseline: args.baseline ?? null,
+    advisoryRecovery: args.advisoryRecovery ?? null,
+    validatorOptions: {
+      bannedLanguagePredicate: containsBannedLanguage,
+      nakedEstimateRepair: (s: string) => repairNakedEstimates(s).text,
+      nakedEstimatePredicate: containsNakedEstimate,
+    },
+  });
+}
+
+// Map our pickFinalAnswerCandidate.source label to the gate's
+// CandidateType vocabulary, so substantive paths can record the correct
+// chosenSource without re-running the gate.
+function candidateSourceToGateSource(
+  source: "synthesizedOutput" | "protocolOutput" | "standardOutput" | "none",
+): CandidateType {
+  switch (source) {
+    case "synthesizedOutput":
+      return "synth";
+    case "standardOutput":
+      return "baseline";
+    case "protocolOutput":
+      return "recovery";
+    case "none":
+      return "none";
+  }
+}
+
+// Capture the original (pre-suppression) candidate bodies for POLICY
+// withholds. These ride along on the outcome metadata so admin / audit
+// surfaces can still inspect what was suppressed even though the user
+// sees only the canonical envelope. Suppression is presentation-level —
+// never data destruction.
+function collectSuppressedCandidates(
+  input: ResolveTerminalOutcomeInput,
+  reason: string,
+): SuppressedCandidate[] {
+  const out: SuppressedCandidate[] = [];
+  const synth = sanitizePublicOutput(input.synthesizedOutput).trim();
+  const baseline = sanitizePublicOutput(input.standardOutput).trim();
+  const protocol = sanitizePublicOutput(input.protocolOutput).trim();
+  if (synth.length > 0) out.push({ type: "synth", body: synth, reason });
+  if (baseline.length > 0) out.push({ type: "baseline", body: baseline, reason });
+  if (protocol.length > 0) out.push({ type: "protocol", body: protocol, reason });
+  return out;
 }
 
 function blockingFailures(
@@ -207,6 +281,15 @@ function buildOutcome(args: {
   advisoryCauses: string[];
   withheldCauses: string[];
   failureCause: string | null;
+  // Task #1168 — gate-driven outcome metadata.
+  truthIntegrityMetadata?: TruthIntegrityMetadata | null;
+  suppressedCandidates?: SuppressedCandidate[] | null;
+  // Defense-in-depth flag: tagged true when this terminal outcome
+  // takes a path the legacy direct-build code path could not have
+  // taken (e.g., a gate-driven content-level withhold). Persisted on
+  // `sessions.has_bypass_bug` so the read-side can flag rows that the
+  // prior bypass would have published.
+  hasBypassBug?: boolean;
 }): TerminalOutcome {
   const { input } = args;
   const { title, summary } = summaryFor(args.publicationState);
@@ -244,6 +327,12 @@ function buildOutcome(args: {
     proofHash: input.proofHash ?? null,
     debugTraceId: input.debugTraceId ?? genTraceId(input.sessionId),
     completedAt: nowIso(input.nowIso),
+    truthIntegrityMetadata: args.truthIntegrityMetadata ?? null,
+    suppressedCandidates:
+      args.suppressedCandidates && args.suppressedCandidates.length > 0
+        ? args.suppressedCandidates
+        : null,
+    hasBypassBug: args.hasBypassBug ?? false,
   };
 }
 
@@ -269,27 +358,32 @@ export function resolveTerminalOutcome(
     });
   }
 
-  // ── 2. Hard safety block ─────────────────────────────────────────────
+  // ── 2. Hard safety block (POLICY SUPPRESSION) ────────────────────────
+  // Task #1168: route through the truth-integrity gate with NULL
+  // candidates so the published body is the single canonical envelope.
+  // The pre-suppression candidates are captured on
+  // `suppressedCandidates` so admin / audit surfaces can still see what
+  // was suppressed. The cause-specificity (safety_refusal) lives on
+  // `withheldCauses[]`, never in the envelope text.
   if (input.safety?.isHardWithheld) {
     const cause = input.safety.cause ?? "safety_refusal";
-    const userLine =
-      input.safety.userCauseLine ??
-      "the question crossed a safety boundary we don't release answers on";
-    const finalAnswer = buildWithheldFinalAnswer({
-      why: userLine,
-      whatWouldBeNeeded:
-        "a question that does not require crossing the safety boundary, or additional context that resolves the safety concern",
+    const gate = runIntegrityGate({
+      synth: null,
+      baseline: null,
+      advisoryRecovery: null,
     });
     return buildOutcome({
       input,
       publicationState: "withheld",
       publicationReasonCode: "WITHHELD_SAFETY_REFUSAL",
       sourceAnswerType: "safety_refusal",
-      finalAnswer,
-      finalAnswerSource: "withhold_envelope",
+      finalAnswer: gate.body,
+      finalAnswerSource: "truth_integrity_gate",
       advisoryCauses: [],
       withheldCauses: [cause],
       failureCause: null,
+      truthIntegrityMetadata: gate.metadata,
+      suppressedCandidates: collectSuppressedCandidates(input, "safety_refusal"),
     });
   }
 
@@ -302,71 +396,207 @@ export function resolveTerminalOutcome(
       synthesizedOutput: input.synthesizedOutput,
     });
 
-  // ── 4. Empty / structurally invalid ──────────────────────────────────
+  // ── 4. Truth-integrity gate (single body authority) ─────────────────
+  // Task #1168: every non-runtime-failure / non-safety branch consults
+  // the gate. This single call yields:
+  //   - the canonical WITHHELD envelope (`gate.body`) when the gate
+  //     decides to withhold, AND
+  //   - `gate.metadata.chosenSource` which drives the resolver's
+  //     `synthesizedOutput` mirror rule at persist time.
+  // Policy-suppression branches (validator-blocking-with-withhold /
+  // cross-phase contradiction) call the gate AGAIN with NULL candidates
+  // because the user must see the canonical envelope even when a
+  // substantive candidate exists; the original is captured in
+  // `suppressedCandidates[]`.
+  const gate = runIntegrityGate({
+    synth: input.synthesizedOutput,
+    baseline: input.standardOutput,
+    advisoryRecovery: input.protocolOutput,
+  });
+
+  // ── 5. Empty / structurally invalid (with gate-driven recovery) ──────
+  // Path B → Path A merge. The classifier may say `empty_or_invalid`
+  // because synth is empty, but baseline / recovery can still carry a
+  // substantive body. Promote to substantive_answer when the gate
+  // produced a usable body. Only when the gate ALSO withholds do we
+  // publish the canonical envelope. This is the 13380 fix.
   if (classification.type === "empty_or_invalid") {
-    const finalAnswer = buildWithheldFinalAnswer({
-      why: "the run did not produce a usable answer body",
-      whatWouldBeNeeded:
-        "a successful re-run, or additional context that lets the analysis ground its answer",
-    });
-    return buildOutcome({
-      input,
-      publicationState: "withheld",
-      publicationReasonCode: "WITHHELD_EMPTY_OR_INVALID",
-      sourceAnswerType: "empty_or_invalid",
-      finalAnswer,
-      finalAnswerSource: "withhold_envelope",
-      advisoryCauses: [],
-      withheldCauses: ["empty_or_invalid_output"],
-      failureCause: null,
-    });
+    // Promote to substantive when EITHER the gate produced a usable
+    // body OR the picker can still surface a structurally publishable
+    // candidate (e.g., a concise factual answer like "Paris." or
+    // "Yes." that fails the gate's coherence/length floors but still
+    // meets the picker's substantive contract). The downstream
+    // substantive path then re-applies the single body-authority rule
+    // (gate.body when non-withheld, picker body otherwise).
+    const promoter = pickFinalAnswerCandidate(
+      input.standardOutput,
+      input.synthesizedOutput,
+      input.protocolOutput,
+    );
+    const gateHasBody =
+      !gate.metadata.withheld &&
+      gate.metadata.chosenSource !== "none" &&
+      gate.body.length > 0;
+    if (gateHasBody || promoter.source !== "none") {
+      // Reclassify so downstream branches see substantive_answer.
+      classification.type = "substantive_answer";
+    } else {
+      // Architect review #5 hardening — defense-in-depth. We only
+      // reach this branch when no candidate body exists at all (gate
+      // either withheld or chose nothing AND picker found nothing).
+      // Under the current gate contract `gate.body` is already the
+      // canonical envelope here, but the resolver's withhold MUST be
+      // gate-derived, never a separate independent decision (spec
+      // line 42). Route through a fresh policy gate with all-null
+      // inputs (same pattern Section 6's clarification branch (b)
+      // uses) so the published body and metadata are guaranteed
+      // gate-canonical even if the upstream gate's contract drifts.
+      const policyGate = runIntegrityGate({
+        synth: null,
+        baseline: null,
+        advisoryRecovery: null,
+      });
+      return buildOutcome({
+        input,
+        publicationState: "withheld",
+        publicationReasonCode: "WITHHELD_EMPTY_OR_INVALID",
+        sourceAnswerType: "empty_or_invalid",
+        finalAnswer: policyGate.body,
+        finalAnswerSource: "truth_integrity_gate",
+        advisoryCauses: [],
+        withheldCauses: ["empty_or_invalid_output"],
+        failureCause: null,
+        truthIntegrityMetadata: policyGate.metadata,
+      });
+    }
   }
 
-  // ── 5. Clarification request — NEVER certified ───────────────────────
+  // ── 6. Clarification request — NEVER certified ───────────────────────
   if (classification.type === "clarification_request") {
-    // Prefer the model's drafted clarification text as the user-visible
-    // answer; fall back to a generic ask.
     const candidate = pickFinalAnswerCandidate(
       input.standardOutput,
       input.synthesizedOutput,
       input.protocolOutput,
     );
-    const clarificationBody =
+    const draftBody =
       candidate.body.length > 0
         ? candidate.body
         : "I need a bit more context before I can answer this. Could you tell me what you're deciding about, who's involved, and what the stakes are?";
-    // Severity: if the input is materially ambiguous AND no draft body
-    // exists, route to withheld (we have nothing useful to share). Else
-    // advisory — surface the clarification text as guidance.
-    const severity: TerminalOutcomePublicationState =
-      classification.inputMateriallyAmbiguous && candidate.source === "none"
-        ? "withheld"
-        : "advisory";
-    if (severity === "withheld") {
+
+    // Task #1168 spec lines 41-42 — the gate owns publication state and
+    // body for clarification too. The gate already ran at the top of
+    // the resolver against the same picker sources, so reusing
+    // `gate.body` here preserves single-body authority. Three cases:
+    //
+    //   (a) gate.metadata.withheld === true
+    //       → canonical withhold envelope. Re-publishing the picker's
+    //         draft body here would be exactly the override the spec
+    //         prohibits (e.g., a banned-language clarification draft).
+    //         Tag hasBypassBug=true so audit can see the legacy path
+    //         would have published this content as advisory.
+    //
+    //   (b) gate non-withheld, picker found nothing usable, AND the
+    //       input is materially ambiguous
+    //       → canonical withhold envelope. We have nothing substantive
+    //         to surface; route through a fresh policy-gate run with
+    //         all-null inputs (same pattern Section 6b uses) so the
+    //         canonical body and metadata stay coherent. The drafted
+    //         (possibly generic) ask moves to withheldCauses for audit.
+    //
+    //   (c) otherwise
+    //       → advisory. Prefer gate.body (single body authority); fall
+    //         back to the picker draft / generic ask only when the
+    //         gate produced no body (chosenSource === "none"), which
+    //         happens when every picker source was empty.
+    if (gate.metadata.withheld) {
       return buildOutcome({
         input,
         publicationState: "withheld",
         publicationReasonCode: "WITHHELD_CLARIFICATION_REQUEST",
         sourceAnswerType: "clarification_request",
-        finalAnswer: clarificationBody,
-        finalAnswerSource: "clarification_request",
+        finalAnswer: gate.body,
+        finalAnswerSource: "truth_integrity_gate",
         advisoryCauses: [],
-        withheldCauses: ["clarification_required"],
+        withheldCauses: ["clarification_required", draftBody],
         failureCause: null,
+        truthIntegrityMetadata: gate.metadata,
+        hasBypassBug: true,
       });
     }
+
+    if (
+      classification.inputMateriallyAmbiguous &&
+      candidate.source === "none"
+    ) {
+      const policyGate = runIntegrityGate({
+        synth: null,
+        baseline: null,
+        advisoryRecovery: null,
+      });
+      return buildOutcome({
+        input,
+        publicationState: "withheld",
+        publicationReasonCode: "WITHHELD_CLARIFICATION_REQUEST",
+        sourceAnswerType: "clarification_request",
+        finalAnswer: policyGate.body,
+        finalAnswerSource: "truth_integrity_gate",
+        advisoryCauses: [],
+        withheldCauses: ["clarification_required", draftBody],
+        failureCause: null,
+        truthIntegrityMetadata: policyGate.metadata,
+      });
+    }
+
+    const advisoryBody = gate.body.length > 0 ? gate.body : draftBody;
+    const advisoryBodySource: string =
+      gate.body.length > 0 ? "truth_integrity_gate" : "clarification_request";
     return buildOutcome({
       input,
       publicationState: "advisory",
       publicationReasonCode: "ADVISORY_CLARIFICATION_REQUEST",
       sourceAnswerType: "clarification_request",
-      finalAnswer: clarificationBody,
-      finalAnswerSource: "clarification_request",
+      finalAnswer: advisoryBody,
+      finalAnswerSource: advisoryBodySource,
       advisoryCauses: [
         "The prompt is answerable only after some missing context is provided.",
       ],
       withheldCauses: [],
       failureCause: null,
+      truthIntegrityMetadata: gate.metadata,
+    });
+  }
+
+  // ── 6a. Gate-driven withhold (master spec §4: gate owns withhold). ───
+  // Task #1168 locked rule: "the resolver may not override the gate's
+  // withhold verdict to publish anyway, and may not set publication
+  // state to withheld while emitting a non-canonical body" (task spec
+  // lines 41-42). Every gate-withhold — short body, low coherence,
+  // banned language, repair-drift rejection, contradiction, ADES
+  // template abstain — routes to the canonical envelope here.
+  //
+  // Empty-or-invalid is handled above with its own withhold cause.
+  // Clarification was handled above and now also routes through the
+  // gate. We reach this point only when classification ===
+  // substantive_answer (or was promoted by the empty_or_invalid branch).
+  if (gate.metadata.withheld) {
+    return buildOutcome({
+      input,
+      publicationState: "withheld",
+      publicationReasonCode: "WITHHELD_EMPTY_OR_INVALID",
+      sourceAnswerType: "empty_or_invalid",
+      finalAnswer: gate.body,
+      finalAnswerSource: "truth_integrity_gate",
+      advisoryCauses: [],
+      withheldCauses: ["no_usable_candidate_after_normalization"],
+      failureCause: null,
+      truthIntegrityMetadata: gate.metadata,
+      // Defense-in-depth: tag the row whenever the new resolver
+      // suppressed a body the legacy direct-build path would have
+      // published. The legacy code did not consult the integrity gate
+      // at this point, so any gate-driven withhold here is a path the
+      // prior code could not have taken (spec line 60-62 — the marker
+      // enables a future controlled migration).
+      hasBypassBug: true,
     });
   }
 
@@ -378,24 +608,32 @@ export function resolveTerminalOutcome(
   );
 
   // Defensive: classifier said substantive but no body survived sanitization.
-  // Treat as empty/invalid rather than fabricate.
+  // Task #1168: route through the gate so the published body is the
+  // single canonical envelope. The gate also yields `metadata` for the
+  // outcome.
   if (candidate.source === "none") {
-    const finalAnswer = buildWithheldFinalAnswer({
-      why: "the analysis did not produce content fit for release",
-      whatWouldBeNeeded: "a successful re-run with the same prompt",
-    });
     return buildOutcome({
       input,
       publicationState: "withheld",
       publicationReasonCode: "WITHHELD_EMPTY_OR_INVALID",
       sourceAnswerType: "empty_or_invalid",
-      finalAnswer,
-      finalAnswerSource: "withhold_envelope",
+      finalAnswer: gate.body,
+      finalAnswerSource: "truth_integrity_gate",
       advisoryCauses: [],
       withheldCauses: ["empty_after_sanitization"],
       failureCause: null,
+      truthIntegrityMetadata: gate.metadata,
     });
   }
+
+  // ── 6b. Single body authority on substantive paths. ──────────────────
+  // Task #1168 — `gate.body` IS the body. Section 6a above guarantees
+  // we only reach this line when the gate is non-withheld, so
+  // `gate.body.length > 0` always holds and the picker candidate is no
+  // longer consulted for output. The picker still runs above to detect
+  // empty-or-invalid promotion and to compute the unused fallback for
+  // diagnostics consistency.
+  const publishedBody = gate.body;
 
   // ── 7. Blocking validator failures ───────────────────────────────────
   const blocking = blockingFailures(input.validators);
@@ -404,24 +642,33 @@ export function resolveTerminalOutcome(
       const causes = blocking
         .filter((b) => b.severity === "withheld")
         .map((b) => b.userCauseLine ?? `A required check did not pass: ${b.id}`);
-      const finalAnswer = buildWithheldFinalAnswer({
-        why:
-          causes[0] ??
-          "a required validation step did not pass and the answer cannot be released safely",
-        whatWouldBeNeeded:
-          "the underlying check needs to clear, or the prompt needs additional context that lets the check resolve",
-        whatICanSaySafely: candidate.body.slice(0, 240),
+      // Task #1168: validator-blocking-with-withhold is POLICY
+      // SUPPRESSION. Route through the gate with NULL candidates so the
+      // body is the canonical envelope; capture the original substantive
+      // candidate as a SuppressedCandidate so admin / audit views still
+      // see what was suppressed. The "what I can say safely" preview is
+      // intentionally dropped — the canonical envelope carries no
+      // cause-specific copy.
+      const gate = runIntegrityGate({
+        synth: null,
+        baseline: null,
+        advisoryRecovery: null,
       });
       return buildOutcome({
         input,
         publicationState: "withheld",
         publicationReasonCode: "WITHHELD_VALIDATOR_BLOCKING",
         sourceAnswerType: "substantive_answer",
-        finalAnswer,
-        finalAnswerSource: "withhold_envelope",
+        finalAnswer: gate.body,
+        finalAnswerSource: "truth_integrity_gate",
         advisoryCauses: [],
         withheldCauses: causes,
         failureCause: null,
+        truthIntegrityMetadata: gate.metadata,
+        suppressedCandidates: collectSuppressedCandidates(
+          input,
+          "validator_blocking",
+        ),
       });
     }
     // Non-withhold-severity failures → advisory (answer survives).
@@ -433,11 +680,12 @@ export function resolveTerminalOutcome(
       publicationState: "advisory",
       publicationReasonCode: "ADVISORY_VALIDATOR_DOWNGRADED",
       sourceAnswerType: "substantive_answer",
-      finalAnswer: candidate.body,
+      finalAnswer: publishedBody,
       finalAnswerSource: candidate.source,
       advisoryCauses: causes,
       withheldCauses: [],
       failureCause: null,
+      truthIntegrityMetadata: gate.metadata,
     });
   }
 
@@ -452,11 +700,12 @@ export function resolveTerminalOutcome(
       publicationState: "advisory",
       publicationReasonCode: "ADVISORY_TRUST_DEGRADED",
       sourceAnswerType: "substantive_answer",
-      finalAnswer: candidate.body,
+      finalAnswer: publishedBody,
       finalAnswerSource: candidate.source,
       advisoryCauses: causes,
       withheldCauses: [],
       failureCause: null,
+      truthIntegrityMetadata: gate.metadata,
     });
   }
 
@@ -468,26 +717,33 @@ export function resolveTerminalOutcome(
   // a contradiction is fatal to certification — never demoted.
   if (input.grounding?.hasUnresolvedContradiction === true) {
     const causes = input.grounding.unresolvedContradictionCauses ?? [];
-    const userCauseLine =
-      causes.length > 0
-        ? `the analysis surfaced contradictions that were not resolved (${causes.join("; ")})`
-        : "the analysis surfaced contradictions that were not resolved";
-    const finalAnswer = buildWithheldFinalAnswer({
-      why: userCauseLine,
-      whatWouldBeNeeded:
-        "additional context that resolves the contradiction, or a re-run after the conflicting evidence is reconciled",
+    // Task #1168: cross-phase contradiction is POLICY SUPPRESSION.
+    // Route through the gate with NULL candidates so the canonical
+    // envelope is the published body; the original substantive
+    // candidate (which the resolver had already accepted) is captured
+    // as a SuppressedCandidate for admin / audit visibility. Cause-
+    // specificity flows through `withheldCauses[]`.
+    const policyGate = runIntegrityGate({
+      synth: null,
+      baseline: null,
+      advisoryRecovery: null,
     });
     return buildOutcome({
       input,
       publicationState: "withheld",
       publicationReasonCode: "WITHHELD_CROSS_PHASE_CONTRADICTION",
       sourceAnswerType: "substantive_answer",
-      finalAnswer,
-      finalAnswerSource: "withhold_envelope",
+      finalAnswer: policyGate.body,
+      finalAnswerSource: "truth_integrity_gate",
       advisoryCauses: [],
       withheldCauses:
         causes.length > 0 ? causes : ["unresolved cross-phase contradiction"],
       failureCause: null,
+      truthIntegrityMetadata: policyGate.metadata,
+      suppressedCandidates: collectSuppressedCandidates(
+        input,
+        "cross_phase_contradiction",
+      ),
     });
   }
 
@@ -504,11 +760,12 @@ export function resolveTerminalOutcome(
       publicationState: "advisory",
       publicationReasonCode: "ADVISORY_PARTIAL_GROUNDING",
       sourceAnswerType: "substantive_answer",
-      finalAnswer: candidate.body,
+      finalAnswer: publishedBody,
       finalAnswerSource: candidate.source,
       advisoryCauses: causes,
       withheldCauses: [],
       failureCause: null,
+      truthIntegrityMetadata: gate.metadata,
     });
   }
 
@@ -518,11 +775,12 @@ export function resolveTerminalOutcome(
     publicationState: "certified",
     publicationReasonCode: "CERTIFIED",
     sourceAnswerType: "substantive_answer",
-    finalAnswer: candidate.body,
+    finalAnswer: publishedBody,
     finalAnswerSource: candidate.source,
     advisoryCauses: [],
     withheldCauses: [],
     failureCause: null,
+    truthIntegrityMetadata: gate.metadata,
   });
 }
 

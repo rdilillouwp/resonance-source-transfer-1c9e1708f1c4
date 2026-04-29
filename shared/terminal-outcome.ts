@@ -113,6 +113,22 @@ export const TERMINAL_OUTCOME_REASON_CODES = [
 export type TerminalOutcomeReasonCode =
   (typeof TERMINAL_OUTCOME_REASON_CODES)[number];
 
+// ─── Task #1168 — suppressed-candidate audit shape ────────────────────────
+// Captured by the resolver on POLICY-DRIVEN withholds (safety, validator-
+// blocking-with-withhold, cross-phase contradiction). The user sees the
+// canonical envelope; the original candidates ride along on outcome
+// metadata so admin/audit trails can still see what was suppressed.
+// Suppression is presentation-level — never data destruction.
+export interface SuppressedCandidate {
+  /** Which slot the body came from. */
+  type: "synth" | "baseline" | "recovery" | "protocol";
+  /** Sanitized body that was suppressed. */
+  body: string;
+  /** Coarse machine-readable reason: "safety_refusal" |
+   *  "validator_blocking" | "cross_phase_contradiction". */
+  reason: string;
+}
+
 // ─── The canonical TerminalOutcome shape ──────────────────────────────────
 
 export interface TerminalOutcome {
@@ -161,6 +177,26 @@ export interface TerminalOutcome {
   debugTraceId: string;
 
   completedAt: string;
+
+  // ─── Task #1168 — gate-driven outcome metadata ──────────────────────────
+  // Locked semantics:
+  //   - `truthIntegrityMetadata` is set whenever the resolver invoked the
+  //     truth-integrity gate to produce / validate the body. Always set
+  //     for non-runtime-failure outcomes after Task #1168.
+  //   - `suppressedCandidates` is set ONLY on POLICY-DRIVEN withholds
+  //     (safety, validator-blocking-with-withhold, cross-phase
+  //     contradiction). The user sees the canonical envelope; admin /
+  //     audit consumers can still inspect what was suppressed.
+  //   - `hasBypassBug` flags sessions touched by the pre-Task-#1168
+  //     buildWithheldFinalAnswer bypass. Defaults to false on fresh
+  //     writes; populated by the controlled migration in Task #1170.
+  /** Forwarded TruthIntegrityMetadata. Type imported via `import type`
+   *  to avoid a runtime cycle with shared/truth-integrity.ts. */
+  truthIntegrityMetadata?:
+    | import("./truth-integrity").TruthIntegrityMetadata
+    | null;
+  suppressedCandidates?: SuppressedCandidate[] | null;
+  hasBypassBug?: boolean;
 }
 
 // ─── Deterministic mappings (publicationState is the source of truth) ────
@@ -268,6 +304,20 @@ export interface WithheldAnswerParts {
   /** Optional limited safe statement. */
   whatICanSaySafely?: string;
 }
+
+// ─── Task #1168 — single canonical (why, whatWouldBeNeeded) constant ─────
+// Every WITHHELD body in production is built from this exact tuple via
+// `buildWithheldFinalAnswer`. All cause-specificity moves to
+// `withheldCauses[]` / `withholdReason` / view-layer composition. The
+// wording matches the existing source-precedence detector
+// (`CANNED_NO_USABLE_ANSWER_WHY_FRAGMENT` /
+//  `CANNED_NO_USABLE_ANSWER_NEED_FRAGMENT` in shared/source-precedence.ts)
+// so the canned-envelope detector continues to recognise the body.
+export const PUBLIC_WITHHELD_ANSWER_PARTS: Readonly<WithheldAnswerParts> = {
+  why: "the run did not produce a usable answer body",
+  whatWouldBeNeeded:
+    "a successful re-run, or additional context that lets the analysis ground its answer",
+};
 
 export function buildWithheldFinalAnswer(parts: WithheldAnswerParts): string {
   const lines: string[] = [

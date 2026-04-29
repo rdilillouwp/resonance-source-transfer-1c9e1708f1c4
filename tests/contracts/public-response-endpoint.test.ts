@@ -388,12 +388,15 @@ describe("Contract: GET /api/sessions/:id/public-response (Task #820)", () => {
       .set("x-session-token", ownerToken);
     expect(res.status).toBe(200);
     const pr = res.body.publicResponse as PublicResponse;
-    const canonicalEnvelope = buildWithheldFinalAnswer({
-      why:
-        "the truth integrity arbitration layer could not validate any candidate body against the surviving claim cluster",
-      whatWouldBeNeeded:
-        "successful re-run, or additional context that produces internally consistent claims",
-    });
+    // Task #1168 — single canonical withhold envelope. The gate now uses
+    // PUBLIC_WITHHELD_ANSWER_PARTS for every withhold body; test against
+    // that constant so a future wording change updates one place.
+    const { PUBLIC_WITHHELD_ANSWER_PARTS } = await import(
+      "@shared/terminal-outcome"
+    );
+    const canonicalEnvelope = buildWithheldFinalAnswer(
+      PUBLIC_WITHHELD_ANSWER_PARTS,
+    );
     expect(pr.answer).toBe(canonicalEnvelope);
   });
 
