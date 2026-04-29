@@ -1,0 +1,236 @@
+Perfect — this is exactly the right move.
+
+Below is a drop-in Node.js invariant verifier script you can add to your repo.
+It’s designed specifically for your architecture (truthIntegrityGate, resolver, withhold envelope, etc.).
+
+⸻
+
+📁 File: scripts/verify-output-pipeline.js
+
+#!/usr/bin/env node
+/**
+ * OUTPUT PIPELINE INVARIANT VERIFIER
+ *
+ * Run with:
+ *   node scripts/verify-output-pipeline.js
+ *
+ * Fails (exit 1) if architectural invariants are violated.
+ */
+const fs = require("fs");
+const path = require("path");
+const ROOT = process.cwd();
+// ---- CONFIG ----
+const ALLOWED_WITHHOLD_BUILDERS = [
+  "shared/truth-integrity.ts",
+  "shared/terminal-outcome.ts",
+];
+const FORBIDDEN_STRINGS = [
+  "I can't release a reliable answer",
+  "cannot be fully resolved",
+];
+const REQUIRED_GATE_CALL = "truthIntegrityGate(";
+// ---- UTILS ----
+function walk(dir, fileList = []) {
+  const files = fs.readdirSync(dir);
+  files.forEach((file) => {
+    const full = path.join(dir, file);
+    if (fs.statSync(full).isDirectory()) {
+      if (!full.includes("node_modules") && !full.includes(".git")) {
+        walk(full, fileList);
+      }
+    } else {
+      fileList.push(full);
+    }
+  });
+  return fileList;
+}
+function read(file) {
+  return fs.readFileSync(file, "utf8");
+}
+function fail(msg) {
+  console.error("\n❌ INVARIANT FAILED:");
+  console.error(msg);
+  process.exit(1);
+}
+function warn(msg) {
+  console.warn("\n⚠️ WARNING:");
+  console.warn(msg);
+}
+// ---- CHECKS ----
+function checkWithholdBuilders(files) {
+  for (const file of files) {
+    const content = read(file);
+    if (content.includes("buildWithheldFinalAnswer(")) {
+      const allowed = ALLOWED_WITHHOLD_BUILDERS.some((allowedPath) =>
+        file.includes(allowedPath)
+      );
+      if (!allowed) {
+        fail(
+          `Illegal withhold builder usage in ${file}\nOnly allowed in:\n${ALLOWED_WITHHOLD_BUILDERS.join(
+            "\n"
+          )}`
+        );
+      }
+    }
+  }
+}
+function checkForbiddenStrings(files) {
+  for (const file of files) {
+    const content = read(file);
+    for (const str of FORBIDDEN_STRINGS) {
+      if (content.includes(str) && !file.includes("tests")) {
+        fail(
+          `Forbidden string "${str}" found in ${file}\nMust use canonical withhold builder`
+        );
+      }
+    }
+  }
+}
+function checkGateUsage(files) {
+  let foundGate = false;
+  for (const file of files) {
+    const content = read(file);
+    if (content.includes(REQUIRED_GATE_CALL)) {
+      foundGate = true;
+    }
+  }
+  if (!foundGate) {
+    fail(`No truthIntegrityGate(...) usage found in codebase`);
+  }
+}
+function checkResolverDoesNotBuildOutput(files) {
+  const resolverFile = files.find((f) =>
+    f.includes("resolve-terminal-outcome")
+  );
+  if (!resolverFile) return;
+  const content = read(resolverFile);
+  if (content.includes("buildWithheldFinalAnswer(")) {
+    fail(
+      `Resolver is building withhold output directly:\n${resolverFile}\nThis must go through truthIntegrityGate`
+    );
+  }
+}
+function checkSynthesizedOutputRule(files) {
+  const suspectFiles = files.filter((f) =>
+    f.includes("persist") || f.includes("storage")
+  );
+  for (const file of suspectFiles) {
+    const content = read(file);
+    if (
+      content.includes("synthesized_output") &&
+      !content.includes("chosenSource === \"synth\"")
+    ) {
+      warn(
+        `File ${file} writes synthesized_output without checking chosenSource === "synth"`
+      );
+    }
+  }
+}
+function checkDuplicateWithholdConstants(files) {
+  let count = 0;
+  for (const file of files) {
+    const content = read(file);
+    if (content.includes("PUBLIC_WITHHELD_ANSWER_PARTS")) {
+      count++;
+    }
+  }
+  if (count !== 1) {
+    fail(
+      `Expected exactly ONE PUBLIC_WITHHELD_ANSWER_PARTS definition, found ${count}`
+    );
+  }
+}
+// ---- EXECUTION ----
+function main() {
+  console.log("🔍 Verifying output pipeline invariants...\n");
+  const files = walk(ROOT);
+  checkWithholdBuilders(files);
+  checkForbiddenStrings(files);
+  checkGateUsage(files);
+  checkResolverDoesNotBuildOutput(files);
+  checkSynthesizedOutputRule(files);
+  checkDuplicateWithholdConstants(files);
+  console.log("\n✅ All invariants satisfied.\n");
+}
+main();
+
+⸻
+
+⚙️ Add to package.json
+
+{
+  "scripts": {
+    "verify:pipeline": "node scripts/verify-output-pipeline.js"
+  }
+}
+
+⸻
+
+▶️ Run it
+
+npm run verify:pipeline
+
+⸻
+
+🧠 What this version guarantees (v1)
+
+It will immediately fail if:
+
+* resolver builds withhold output ❌
+* multiple envelope constants exist ❌
+* forbidden strings appear ❌
+* gate is missing ❌
+
+It will warn (not fail yet) for:
+
+* possible synthesized_output corruption ⚠️
+
+⸻
+
+🔥 Important (don’t skip this)
+
+This is Phase 1 verification (static)
+
+It checks:
+👉 structure
+👉 code paths
+👉 invariants
+
+It does NOT yet check:
+
+* runtime behavior
+* cross-path equivalence
+* session replay (13380)
+
+⸻
+
+🚀 Next level (I can give you next)
+
+If you want, I can extend this into:
+
+🔬 Phase 2 verifier
+
+* actually runs:
+    * Path A vs Path B
+    * compares outputs
+    * replays session 13380
+
+🧠 Phase 3 guard
+
+* blocks PRs automatically (Git hooks / CI)
+
+⸻
+
+🎯 Bottom line
+
+This script ensures:
+
+👉 you cannot reintroduce the same architectural bug again silently
+
+⸻
+
+If you want the next level (runtime + replay verifier), say:
+
+“give me phase 2”
+
+and I’ll wire it directly to your system.

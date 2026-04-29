@@ -363,13 +363,22 @@ function saveState(state: RunState): void {
 }
 
 // ── Submission helper ───────────────────────────────────────────────────
+//
+// Returns both the AttemptRow AND the cookie jar that submitted the run.
+// The jar is required by captureResponse to fetch /api/public/session/:id/view
+// — the route is ownership-gated via the `resonance_session` cookie set at
+// invite-redeem time, and a fresh anonymous jar will silently 404.
+//
+// The jar is intentionally NOT attached to AttemptRow (which is serialized
+// to _state.json on every save) — it's an in-memory transport from
+// submitOne → captureResponse only, threaded through the orchestrator.
 async function submitOne(
   promptIdx: number,
   promptText: string,
   attempt: number,
   supersedes: number | null,
   purpose: AttemptRow["purpose"],
-): Promise<AttemptRow> {
+): Promise<{ row: AttemptRow; jar: CookieJar | null }> {
   const submittedAt = new Date().toISOString();
   const base: AttemptRow = {
     idx: promptIdx,
@@ -391,7 +400,7 @@ async function submitOne(
     });
     if (redeem.status !== 200) {
       base.error = `redeem ${redeem.status}: ${JSON.stringify(redeem.json).slice(0, 240)}`;
-      return base;
+      return { row: base, jar: null };
     }
     const run = await apiRequest<{ sessionId?: number }>(jar, "POST", "/api/public/run", {
       input: promptText,
@@ -399,13 +408,13 @@ async function submitOne(
     });
     if (run.status !== 200 || !run.json || typeof run.json !== "object" || !("sessionId" in run.json)) {
       base.error = `run ${run.status}: ${JSON.stringify(run.json).slice(0, 240)}`;
-      return base;
+      return { row: base, jar };
     }
     base.sessionId = (run.json as { sessionId?: number }).sessionId ?? null;
-    return base;
+    return { row: base, jar };
   } catch (err) {
     base.error = (err as Error).message;
-    return base;
+    return { row: base, jar: null };
   }
 }
 
@@ -423,7 +432,28 @@ function writeStallDiagnostic(diag: StallDiagnostic): string {
 }
 
 // ── Public-response capture ─────────────────────────────────────────────
-async function captureResponse(row: AttemptRow): Promise<void> {
+//
+// Auth-context contract for the viewer fetch:
+//   /api/public/session/:id/view is ownership-gated. Ownership lives on the
+//   `resonance_session` cookie that was set by /api/public/invite/redeem at
+//   submission time. The jar that submitted the run owns the session via
+//   `inviteCodeId` (or `userSessionId`) linkage on `user_sessions` and will
+//   therefore be admitted by the route's owns-via-invite branch — WITHOUT
+//   needing `forcePublic=true` (which is admin-only and silently ignored
+//   for non-admins, causing a 404 fall-through). A fresh anonymous jar will
+//   ALWAYS 404 against this endpoint, no matter the publication state.
+//
+//   Therefore: the harness MUST reuse the submission jar. On a resume code
+//   path (where the run was submitted in a prior process and the jar is
+//   gone), we accept that the HTTP /view fetch can't be reproduced and
+//   fall back to the in-process buildPublicResponseForSession body — which
+//   is what `rawAnswer` / `rawLength` already capture. The "rendered vs raw"
+//   sanitation-delta diagnostic is unavailable on resumed sessions; that is
+//   an acceptable trade-off for not burning another invite use on resume.
+async function captureResponse(
+  row: AttemptRow,
+  submissionJar: CookieJar | null,
+): Promise<void> {
   if (!row.sessionId) return;
   try {
     // Raw = what the assembler actually produced for this session
@@ -437,32 +467,46 @@ async function captureResponse(row: AttemptRow): Promise<void> {
     row.rawLength = row.rawAnswer.length;
     // Rendered = what the public viewer endpoint actually returns to the
     // browser (post sanitation / standardOutput vs protocolOutput
-    // routing). Captured by hitting /api/public/session/:id/view as an
-    // unauthenticated client. A delta between rawLength and
+    // routing). Captured by hitting /api/public/session/:id/view via the
+    // SUBMISSION JAR (ownership-bound). A delta between rawLength and
     // renderedLength is a P1-flagged truncation/sanitation finding.
+    //
+    // Default fallback: rendered := raw. Used when (a) submissionJar is
+    // null because we resumed a session from a prior process, or (b) the
+    // session is in a publication state the viewer route declines to
+    // surface to the owner (e.g. withheld → 403, recorded distinctly).
     row.renderedAnswer = row.rawAnswer;
     row.renderedLength = row.rawLength;
-    try {
-      const viewerJar = new CookieJar();
-      await seedCsrf(viewerJar);
-      const view = await apiRequest<Record<string, unknown>>(
-        viewerJar,
-        "GET",
-        `/api/public/session/${row.sessionId}/view?forcePublic=true`,
-      );
-      if (view.status === 200 && view.json && typeof view.json === "object") {
-        const v = view.json as Record<string, unknown>;
-        const rendered =
-          (typeof v["standardOutput"] === "string" && v["standardOutput"]) ||
-          (typeof v["protocolOutput"] === "string" && v["protocolOutput"]) ||
-          "";
-        row.renderedAnswer = rendered as string;
-        row.renderedLength = (rendered as string).length;
-      } else {
-        row.error = ((row.error ?? "") + ` | viewer_fetch: HTTP ${view.status}`).trim();
+    if (!submissionJar) {
+      row.error = ((row.error ?? "") + ` | viewer_fetch: skipped (resumed session, no submission jar)`).trim();
+    } else {
+      try {
+        const view = await apiRequest<Record<string, unknown>>(
+          submissionJar,
+          "GET",
+          `/api/public/session/${row.sessionId}/view`,
+        );
+        if (view.status === 200 && view.json && typeof view.json === "object") {
+          const v = view.json as Record<string, unknown>;
+          const rendered =
+            (typeof v["standardOutput"] === "string" && v["standardOutput"]) ||
+            (typeof v["protocolOutput"] === "string" && v["protocolOutput"]) ||
+            "";
+          row.renderedAnswer = rendered as string;
+          row.renderedLength = (rendered as string).length;
+        } else if (view.status === 403) {
+          // Withheld-but-reachable: the route confirms the row exists and
+          // we own it, but its publication state is not viewer-eligible
+          // (publication_state = withheld / failed). Record distinctly so
+          // it isn't conflated with the auth-context 404 this fix retired,
+          // and leave the raw fallback in place.
+          row.error = ((row.error ?? "") + ` | viewer_fetch: HTTP 403 (withheld; raw body retained)`).trim();
+        } else {
+          row.error = ((row.error ?? "") + ` | viewer_fetch: HTTP ${view.status}`).trim();
+        }
+      } catch (err) {
+        row.error = ((row.error ?? "") + ` | viewer_fetch: ${(err as Error).message}`).trim();
       }
-    } catch (err) {
-      row.error = ((row.error ?? "") + ` | viewer_fetch: ${(err as Error).message}`).trim();
     }
     row.truthIntegrityWithheld = Boolean(ti["withheld"]);
     row.truthIntegrityCeilingApplied =
@@ -522,6 +566,11 @@ async function runOnePromptToCompletion(
   purpose: AttemptRow["purpose"],
 ): Promise<AttemptRow> {
   let lastSession: number | null = null;
+  // Tracks the jar that submitted the CURRENT attempt's session, so the
+  // viewer fetch in captureResponse can reuse it (ownership-bound). Reset
+  // to null on resume paths (where the original jar is gone) and on
+  // submission failure.
+  let currentJar: CookieJar | null = null;
   while (pState.attempts.filter((a) => a.purpose === purpose).length < MAX_ATTEMPTS) {
     // Resume-aware: if the most-recent attempt for this purpose already
     // has a sessionId but never reached a terminal state (failureMode
@@ -536,6 +585,10 @@ async function runOnePromptToCompletion(
     let attemptNum: number;
     if (lastForPurpose && lastForPurpose.sessionId && !lastForPurpose.failureMode) {
       attemptNum = lastForPurpose.attempt;
+      // Resume path: jar that submitted this session lived in a prior
+      // process and is unrecoverable. captureResponse will skip the HTTP
+      // /view fetch and fall back to the in-process raw body.
+      currentJar = null;
       console.log(
         `\n[persona] prompt #${pState.idx} (${purpose}) — RESUMING attempt ${lastForPurpose.attempt}/${MAX_ATTEMPTS} (sessionId=${lastForPurpose.sessionId})`,
       );
@@ -563,7 +616,7 @@ async function runOnePromptToCompletion(
             row.error = ((row.error ?? "") + ` | resume_fast_path: heartbeat stale ${heartbeatAgeSec.toFixed(0)}s on resume`).trim();
             saveState(state);
             if (!isRetryable(row)) {
-              await captureResponse(row);
+              await captureResponse(row, currentJar);
               saveState(state);
               return row;
             }
@@ -581,13 +634,18 @@ async function runOnePromptToCompletion(
       console.log(
         `\n[persona] prompt #${pState.idx} (${purpose}) — attempt ${attemptNum}/${MAX_ATTEMPTS}`,
       );
-      row = await submitOne(
+      const submission = await submitOne(
         pState.idx,
         pState.prompt,
         attemptNum,
         lastSession,
         purpose,
       );
+      row = submission.row;
+      // Capture the submission jar so the viewer fetch in captureResponse
+      // can reuse it (ownership-bound). May be null if the redeem step
+      // itself failed; captureResponse handles that path.
+      currentJar = submission.jar;
       pState.attempts.push(row);
       saveState(state);
     }
@@ -597,6 +655,7 @@ async function runOnePromptToCompletion(
       saveState(state);
       if (!isRetryable(row)) break;
       lastSession = null;
+      currentJar = null;
       continue;
     }
     console.log(`  [${row.idx}] sessionId=${row.sessionId} — polling`);
@@ -615,7 +674,7 @@ async function runOnePromptToCompletion(
     saveState(state);
     if (!isRetryable(row)) {
       // A or C — capture the public response and stop.
-      await captureResponse(row);
+      await captureResponse(row, currentJar);
       saveState(state);
       return row;
     }
@@ -623,11 +682,14 @@ async function runOnePromptToCompletion(
     lastSession = row.sessionId;
   }
   // Budget exhausted — return the last attempt (still tagged with whatever
-  // failureMode it ended at).
+  // failureMode it ended at). currentJar still references the most-recent
+  // submission's jar (or null if the loop ended on a resume / submission
+  // failure path); pass it through so the viewer fetch can succeed when
+  // the last attempt was a fresh submission in this process.
   const purposeAttempts = pState.attempts.filter((a) => a.purpose === purpose);
   const last = purposeAttempts[purposeAttempts.length - 1];
   if (last && last.sessionId && !last.posture) {
-    await captureResponse(last);
+    await captureResponse(last, currentJar);
     saveState(state);
   }
   return last;

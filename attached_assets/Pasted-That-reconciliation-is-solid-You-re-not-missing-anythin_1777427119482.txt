@@ -1,0 +1,197 @@
+That reconciliation is solid. You’re not missing anything fundamental, and more importantly—you’re not duplicating work, which is where most systems start to rot.
+
+I’m going to pressure-test your conclusion quickly, then refine #1170 and #1171 so they’re airtight before you write them.
+
+⸻
+
+🧠 High-level verdict
+
+👉 Your mapping is correct:
+
+* #1168 = full architectural fix (the “master prompt” in reality)
+* #1169 = enforcement + CI (Phases 1–3)
+* #1170 = runtime guarantees (Phase 5)
+* #1171 = regression + analysis (Phase 4 + 7)
+
+👉 Skipping Phase 6 and 8 right now is the right call
+
+⸻
+
+⚠️ Only 3 things you need to tighten before writing tasks
+
+⸻
+
+🔴 Adjustment 1 — Phase 4 is NOT just “assert invariants”
+
+You said:
+
+“What’s missing is asserting I1–I8 on every captured run”
+
+That’s only half.
+
+You ALSO need:
+
+👉 cross-run structural stability checks
+
+Otherwise you’ll miss:
+
+* subtle drift
+* tone collapse
+* answer truncation
+* baseline fallback instability
+
+⸻
+
+Add this requirement to #1171:
+
+For each benchmark run:
+Compare against baseline snapshot:
+- chosenSource must not regress (e.g., baseline → withheld)
+- posture must not downgrade unless justified
+- withheld flag must not flip without cause
+- answer structure must remain non-trivially similar (not just length)
+
+⸻
+
+🔴 Adjustment 2 — Runtime assertions must differentiate ENV
+
+You said:
+
+“throws in dev/staging”
+
+Correct, but incomplete.
+
+You need 3-tier behavior:
+
+Env	Behavior
+dev	throw (hard fail)
+staging	throw + log
+production	log + alert
+
+⸻
+
+Add to #1170:
+
+if (NODE_ENV === "production") {
+  logError(...)
+} else {
+  throw new Error(...)
+}
+
+⸻
+
+🔴 Adjustment 3 — Failure analyzer must detect patterns, not counts
+
+You said:
+
+“small aggregator”
+
+Be careful—this is where systems either get smarter or stay blind.
+
+⸻
+
+Don’t just do:
+
+count(withheld)
+count(baselineUsed)
+
+You MUST detect:
+
+- baseline_exists AND candidateCount=0  → rejection bug
+- high withheld rate for specific prompt class → over-filtering
+- synth present but never chosen → synth degradation
+- large answer shrink ratio → render corruption
+
+⸻
+
+Add to #1171:
+
+The analyzer must classify failure modes, not just aggregate counts.
+
+⸻
+
+✅ Final shape (locked)
+
+You were right — just tighten it like this:
+
+⸻
+
+✅ #1168 — Architectural fix (already correct)
+
+No changes
+
+⸻
+
+✅ #1169 — Static + CI enforcement
+
+No changes
+
+⸻
+
+🔧 #1170 — Runtime integrity assertions
+
+Add:
+
+* environment-aware enforcement
+* invariant checks:
+    * missing truthIntegrity → fail
+    * withheld + body → fail
+    * chosenSource mismatch → fail
+
+⸻
+
+🔧 #1171 — Bench + diff + analyzer
+
+Add:
+
+1. Invariant enforcement per run
+
+* I1–I8 applied to every output
+
+2. Structural diff (not length)
+
+* chosenSource
+* posture
+* withheld state
+* answer integrity (not truncated)
+
+3. Failure classification (not just counts)
+
+* rejection bugs
+* suppression bugs
+* drift bugs
+* render bugs
+
+⸻
+
+🧠 What you did right (important)
+
+You avoided:
+
+❌ building redundant runners
+❌ splitting logic across too many tools
+❌ overengineering monitoring
+
+👉 That’s rare—and correct.
+
+⸻
+
+🔥 Final answer
+
+👉 Yes — proceed exactly with:
+
+* #1170 (runtime assertions)
+* #1171 (bench + diff + analyzer)
+
+👉 Do NOT add more phases right now
+
+⸻
+
+If you want next step
+
+After you write those tasks, I can:
+
+👉 review them like a code reviewer (not just high-level)
+👉 and tell you exactly if anything will break before you run them
+
+Just drop them in.
