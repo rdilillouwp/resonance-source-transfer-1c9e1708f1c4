@@ -292,6 +292,25 @@ export function compareReportDirectories(
     );
   }
 
+  // Surface fixture-set drift in the OTHER direction too: any fixture
+  // captured by the candidate run but absent from the baseline indicates
+  // either a new fixture that needs a baseline entry or a fixture-id
+  // rename that would otherwise pass silently. Marked INFO (not strict)
+  // because the locked fixture suite legitimately gains entries over
+  // time and the user must opt in via re-baselining.
+  for (const fixtureId of candRuns.keys()) {
+    if (baseRuns.has(fixtureId)) continue;
+    diffs.push({
+      fixture_id: fixtureId,
+      severity: "info",
+      field: "presence",
+      baseline: "missing",
+      candidate: "present",
+      message:
+        "fixture present in candidate but not in baseline — re-baseline if this fixture is intentionally new",
+    });
+  }
+
   return {
     diffs,
     strictFailureCount: diffs.filter((d) => d.severity === "strict").length,

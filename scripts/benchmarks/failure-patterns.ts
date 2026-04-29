@@ -244,9 +244,16 @@ export function buildFailurePatternsReport(
 
   // fallback_used + candidate_count_zero rates require re-walking the records
   // because they live on the structural block (not on the histograms).
+  // CRITICAL: numerator population MUST match the denominator
+  // (captured_population) — i.e. captured runs that emitted a structural
+  // block. Skipping scaffolds here keeps numerator and denominator on the
+  // same population even if a scaffold record ever leaks a structural
+  // block (defense-in-depth — current scaffolds don't, but the schema
+  // permits it).
   let fallbackTrue = 0;
   let candZero = 0;
   for (const r of records) {
+    if (r.capture_status === "scaffold_pending_regeneration") continue;
     const f = r.pipeline_structural_fields;
     if (!f) continue;
     if (f.fallback_used === true) fallbackTrue++;
