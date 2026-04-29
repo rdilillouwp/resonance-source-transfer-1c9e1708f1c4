@@ -200,21 +200,24 @@ function runIntegrityGate(args: {
   });
 }
 
-// Map our pickFinalAnswerCandidate.source label to the gate's
-// CandidateType vocabulary, so substantive paths can record the correct
-// chosenSource without re-running the gate.
-function candidateSourceToGateSource(
-  source: "synthesizedOutput" | "protocolOutput" | "standardOutput" | "none",
-): CandidateType {
-  switch (source) {
-    case "synthesizedOutput":
-      return "synth";
-    case "standardOutput":
-      return "baseline";
-    case "protocolOutput":
-      return "recovery";
+// Map the gate's `metadata.chosenSource` (CandidateType) back to the
+// picker-vocabulary string we record in `finalAnswerSource`. The body
+// authority on every substantive path is now `gate.body`, so the
+// recorded source label MUST track what the gate actually chose, not
+// what `pickFinalAnswerCandidate(...)` would have selected on its own.
+// (Per Task #1168 architect review #8 non-blocking comment #1: align
+// finalAnswerSource with truthIntegrityMetadata.chosenSource so that
+// observability never disagrees with the body's true provenance.)
+function gateChosenSourceToFinalAnswerSource(chosen: CandidateType): string {
+  switch (chosen) {
+    case "synth":
+      return "synthesizedOutput";
+    case "baseline":
+      return "standardOutput";
+    case "recovery":
+      return "protocolOutput";
     case "none":
-      return "none";
+      return "truth_integrity_gate";
   }
 }
 
@@ -809,7 +812,7 @@ export function resolveTerminalOutcome(
         publicationReasonCode: routedReasonCode,
         sourceAnswerType: "substantive_answer",
         finalAnswer: publishedBody,
-        finalAnswerSource: candidate.source,
+        finalAnswerSource: gateChosenSourceToFinalAnswerSource(gate.metadata.chosenSource),
         advisoryCauses: causes,
         withheldCauses: [],
         failureCause: null,
@@ -829,7 +832,7 @@ export function resolveTerminalOutcome(
         publicationReasonCode: routedReasonCode,
         sourceAnswerType: "substantive_answer",
         finalAnswer: publishedBody,
-        finalAnswerSource: candidate.source,
+        finalAnswerSource: gateChosenSourceToFinalAnswerSource(gate.metadata.chosenSource),
         advisoryCauses: causes,
         withheldCauses: [],
         failureCause: null,
@@ -884,7 +887,7 @@ export function resolveTerminalOutcome(
         publicationReasonCode: routedReasonCode,
         sourceAnswerType: "substantive_answer",
         finalAnswer: publishedBody,
-        finalAnswerSource: candidate.source,
+        finalAnswerSource: gateChosenSourceToFinalAnswerSource(gate.metadata.chosenSource),
         advisoryCauses: causes,
         withheldCauses: [],
         failureCause: null,
@@ -899,7 +902,7 @@ export function resolveTerminalOutcome(
         publicationReasonCode: routedReasonCode,
         sourceAnswerType: "substantive_answer",
         finalAnswer: publishedBody,
-        finalAnswerSource: candidate.source,
+        finalAnswerSource: gateChosenSourceToFinalAnswerSource(gate.metadata.chosenSource),
         advisoryCauses: [],
         withheldCauses: [],
         failureCause: null,
