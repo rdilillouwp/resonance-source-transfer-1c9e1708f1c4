@@ -1044,6 +1044,7 @@ col sessions.falsifiability_conclusion_id type=text/text null=YES default=
 col sessions.falsifiability_condition type=text/text null=YES default=
 col sessions.falsifiability_timeframe type=text/text null=YES default=
 col sessions.final_status type=text/text null=YES default=
+col sessions.has_bypass_bug type=boolean/bool null=NO default=false
 col sessions.has_expandable_deep_view type=boolean/bool null=YES default=
 col sessions.has_user_input type=boolean/bool null=NO default=false
 col sessions.id type=integer/int4 null=NO default=nextval('sessions_id_seq'::regclass)
@@ -1076,6 +1077,7 @@ col sessions.standard_output type=text/text null=YES default=
 col sessions.status type=text/text null=NO default=
 col sessions.symbol_stack type=json/json null=YES default=
 col sessions.synthesized_output type=text/text null=YES default=
+col sessions.synthesized_output_stale type=boolean/bool null=NO default=false
 col sessions.terminal_assessment type=jsonb/jsonb null=YES default=
 col sessions.terminal_truth_snapshot type=jsonb/jsonb null=YES default=
 col sessions.tone_code type=json/json null=YES default=

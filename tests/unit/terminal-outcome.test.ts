@@ -615,7 +615,7 @@ describe("resolveTerminalOutcome — concise factual answers below gate floor ro
   // routes them to the canonical envelope rather than override the gate.
   // A future change to lift the gate's floor for concise factual answers
   // would re-certify these (see follow-up #1173).
-  it("'Paris.' (sub-floor body) → state=withheld, body=canonical envelope, hasBypassBug tagged", () => {
+  it("'Paris.' (sub-floor body) → state=withheld, body=canonical envelope, fresh-write hasBypassBug stays false", () => {
     const out = resolveTerminalOutcome(
       baseInput({
         userInput: "What is the capital of France?",
@@ -626,10 +626,13 @@ describe("resolveTerminalOutcome — concise factual answers below gate floor ro
     expect(out.truthIntegrityMetadata?.withheld).toBe(true);
     expect(out.publicationState).toBe("withheld");
     expect(out.finalAnswer).not.toContain("Paris");
-    expect(out.hasBypassBug).toBe(true);
+    // hasBypassBug is reserved for the Task #1170 historical-session
+    // migration. Fresh writes under the new resolver always carry the
+    // schema default (false), regardless of withhold reason.
+    expect(out.hasBypassBug).not.toBe(true);
   });
 
-  it("'Yes.' (sub-floor body) → state=withheld, body=canonical envelope", () => {
+  it("'Yes.' (sub-floor body) → state=withheld, body=canonical envelope, fresh-write hasBypassBug stays false", () => {
     const out = resolveTerminalOutcome(
       baseInput({
         userInput: "Is HTTPS encrypted?",
@@ -640,7 +643,7 @@ describe("resolveTerminalOutcome — concise factual answers below gate floor ro
     expect(out.truthIntegrityMetadata?.withheld).toBe(true);
     expect(out.publicationState).toBe("withheld");
     expect(out.finalAnswer).not.toContain("Yes");
-    expect(out.hasBypassBug).toBe(true);
+    expect(out.hasBypassBug).not.toBe(true);
   });
 });
 
@@ -1097,8 +1100,9 @@ describe("projectTerminalOutcomeForView — strips BLOCK_* markers from every pu
 // • Case E — safety guard: every gate-withhold for a CONTENT reason
 //   (banned-language pre-filter, repair-drift, contradiction…) MUST
 //   route to the canonical envelope. The picker may NEVER reinstate
-//   a body the gate just rejected for content. `hasBypassBug` MUST be
-//   tagged true on these rows.
+//   a body the gate just rejected for content. `hasBypassBug` MUST
+//   stay false on fresh writes (it is reserved for the Task #1170
+//   historical-session migration).
 
 import { PUBLIC_WITHHELD_ANSWER_PARTS } from "@shared/terminal-outcome";
 
@@ -1217,7 +1221,7 @@ describe("Task #1168 — unified truth-integrity gate (regression)", () => {
     expect(out.truthIntegrityMetadata?.chosenSource).toBe("none");
   });
 
-  it("Case E — gate withholds for content reason (banned language): canonical envelope, candidate body MUST NOT leak, hasBypassBug tagged", () => {
+  it("Case E — gate withholds for content reason (banned language): canonical envelope, candidate body MUST NOT leak, hasBypassBug stays false on fresh write", () => {
     // Both candidates contain a banned phrase ("guaranteed"). The gate's
     // pre-filter via isSubstantiveSafeBody rejects them with reason
     // "banned_language". Without the safety guard, the picker would
@@ -1243,8 +1247,9 @@ describe("Task #1168 — unified truth-integrity gate (regression)", () => {
     expect(out.finalAnswer.toLowerCase()).not.toContain("absolutely certain");
     // The gate must have withheld for a content (non-floor) reason.
     expect(out.truthIntegrityMetadata?.withheld).toBe(true);
-    // Defense-in-depth marker MUST be set on legacy-impossible paths.
-    expect(out.hasBypassBug).toBe(true);
+    // hasBypassBug is reserved for the Task #1170 historical-session
+    // migration. Fresh writes carry the schema default (false).
+    expect(out.hasBypassBug).not.toBe(true);
   });
 
   it("Case F — clarification request with WITHHELD severity publishes canonical envelope, not the clarification draft text", () => {
@@ -1279,7 +1284,7 @@ describe("Task #1168 — unified truth-integrity gate (regression)", () => {
     expect(out.withheldCauses.join(" ")).toMatch(/context|clarif/i);
   });
 
-  it("Case G — clarification with gate-rejected draft (banned language): canonical envelope, draft MUST NOT leak via advisory body, hasBypassBug tagged", () => {
+  it("Case G — clarification with gate-rejected draft (banned language): canonical envelope, draft MUST NOT leak via advisory body, hasBypassBug stays false on fresh write", () => {
     // Architect review #4 regression. The pre-fix clarification advisory
     // branch published `clarificationBody` (the picker draft) directly
     // without consulting the gate. That meant a clarification draft
@@ -1308,7 +1313,9 @@ describe("Task #1168 — unified truth-integrity gate (regression)", () => {
     expect(out.finalAnswer).toBe(CANONICAL_WITHHELD_BODY);
     expect(out.finalAnswer.toLowerCase()).not.toContain("guaranteed");
     expect(out.finalAnswer.toLowerCase()).not.toContain("absolutely certain");
-    expect(out.hasBypassBug).toBe(true);
+    // hasBypassBug is reserved for the Task #1170 historical-session
+    // migration. Fresh writes carry the schema default (false).
+    expect(out.hasBypassBug).not.toBe(true);
     // Audit-side: the rejected draft must remain reachable for debug.
     expect(out.withheldCauses).toContain("clarification_required");
     expect(out.withheldCauses.join(" ").toLowerCase()).toContain("guaranteed");
@@ -1332,6 +1339,8 @@ describe("Task #1168 — unified truth-integrity gate (regression)", () => {
     expect(out.publicationState).toBe("withheld");
     expect(out.finalAnswer).toBe(CANONICAL_WITHHELD_BODY);
     expect(out.finalAnswer).not.toContain("Paris");
-    expect(out.hasBypassBug).toBe(true);
+    // hasBypassBug is reserved for the Task #1170 historical-session
+    // migration. Fresh writes carry the schema default (false).
+    expect(out.hasBypassBug).not.toBe(true);
   });
 });

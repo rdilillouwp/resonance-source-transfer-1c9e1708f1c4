@@ -509,6 +509,11 @@ export function resolveTerminalOutcome(
     //         gate produced no body (chosenSource === "none"), which
     //         happens when every picker source was empty.
     if (gate.metadata.withheld) {
+      // `hasBypassBug` is intentionally NOT set here — see the
+      // companion comment on the substantive gate-withhold branch
+      // (Section 6a). Marker is reserved for the Task #1170
+      // historical-session migration; fresh writes carry the schema
+      // default (false).
       return buildOutcome({
         input,
         publicationState: "withheld",
@@ -520,7 +525,6 @@ export function resolveTerminalOutcome(
         withheldCauses: ["clarification_required", draftBody],
         failureCause: null,
         truthIntegrityMetadata: gate.metadata,
-        hasBypassBug: true,
       });
     }
 
@@ -579,6 +583,13 @@ export function resolveTerminalOutcome(
   // gate. We reach this point only when classification ===
   // substantive_answer (or was promoted by the empty_or_invalid branch).
   if (gate.metadata.withheld) {
+    // `hasBypassBug` is intentionally NOT set here. Per locked spec
+    // (shared/schema.ts:188-193) the marker identifies HISTORICAL
+    // sessions whose stored body came from the pre-Task-#1168
+    // inline `buildWithheldFinalAnswer` bypass — populated only by
+    // the controlled migration in Task #1170. Fresh writes under
+    // the new resolver always carry `hasBypassBug = false` (the
+    // schema default), regardless of withhold reason.
     return buildOutcome({
       input,
       publicationState: "withheld",
@@ -590,13 +601,6 @@ export function resolveTerminalOutcome(
       withheldCauses: ["no_usable_candidate_after_normalization"],
       failureCause: null,
       truthIntegrityMetadata: gate.metadata,
-      // Defense-in-depth: tag the row whenever the new resolver
-      // suppressed a body the legacy direct-build path would have
-      // published. The legacy code did not consult the integrity gate
-      // at this point, so any gate-driven withhold here is a path the
-      // prior code could not have taken (spec line 60-62 — the marker
-      // enables a future controlled migration).
-      hasBypassBug: true,
     });
   }
 

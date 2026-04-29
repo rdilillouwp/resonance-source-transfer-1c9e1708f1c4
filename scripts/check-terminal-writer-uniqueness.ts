@@ -651,12 +651,21 @@ function main(): number {
   // Any new call from elsewhere reintroduces the multi-envelope drift
   // that produced the session-13380 regression. Flag it.
   const BUILD_WITHHELD_CALL_PATTERN = "\\bbuildWithheldFinalAnswer\\(";
+  // Tightened post-Task-#1168 + architect review #6 (validation gate).
+  // Only the canonical body builder in `shared/truth-integrity.ts`,
+  // type-carrier files in `shared/`, and tests/scripts/fixtures may
+  // call `buildWithheldFinalAnswer`. The resolver
+  // (`server/lib/runtime/terminal-outcome/`) and runtime-error path
+  // (`honest-failure-generator.ts`) intentionally do NOT appear in
+  // this allow-list — the resolver builds bodies via
+  // `runIntegrityGate(...)` and the runtime-error path uses the
+  // pre-existing `FAILURE_ENVELOPE_FINAL_ANSWER` constant. Any
+  // future direct call from server runtime modules is a
+  // multi-envelope reintroduction and must fail this guard.
   const BUILD_WITHHELD_ALLOWED_PREFIXES = [
     "shared/",
     "tests/",
     "scripts/",
-    "server/lib/runtime/terminal-outcome/",
-    "server/lib/runtime/output/honest-failure-generator.ts",
   ];
   const buildWithheldHits = rgPattern(BUILD_WITHHELD_CALL_PATTERN);
   for (const h of buildWithheldHits) {
