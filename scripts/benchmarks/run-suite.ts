@@ -945,8 +945,11 @@ async function main(): Promise<void> {
         );
         for (const d of cmp.diffs) {
           if (d.severity !== "strict") continue;
+          // Mirror the per-run [bench-i-violation] format: grep-able tag,
+          // explicit fixture/field/baseline→candidate, and a remediation
+          // pointer so triagers know where the field's contract lives.
           console.error(
-            `  - [${d.fixture_id}] ${d.field}: ${JSON.stringify(d.baseline)} → ${JSON.stringify(d.candidate)} — ${d.message}`,
+            `[bench-structural-diff] strict fixture=${d.fixture_id} field=${d.field} baseline=${JSON.stringify(d.baseline)} candidate=${JSON.stringify(d.candidate)} — ${d.message} (remediation: re-baseline only after confirming the regression in benchmarks/CONTRACT.md "Structural-equivalence comparator" fields; otherwise fix the candidate path that produced the divergent value)`,
           );
         }
         process.exitCode = 1;
