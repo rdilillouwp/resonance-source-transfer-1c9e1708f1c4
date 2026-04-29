@@ -1362,3 +1362,9 @@ id = "HULRTaUTMsJ6YxP3N_gWe"
 uri = "file://exports/persona-stress-test-live-rerun-2026-04-29/COMBINED.md"
 type = "text"
 title = "COMBINED.md — click to download (entire deliverable, 2,051 lines / 256 KB)"
+
+[[outputs]]
+id = "_hqtyiApYj0atNI94oF4K"
+uri = "file://exports/persona-stress-test-live-rerun-2026-04-29/P0_A_FORENSIC_EXTRACT.md"
+type = "text"
+title = "P0-A Forensic Extract — Viewer vs Truth-Integrity Gate"
