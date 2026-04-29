@@ -1301,19 +1301,19 @@ title = "Task #1164-R — Persona Stress-Test Rerun (Combined Bundle)"
 id = "Lk6anqDHDWmTcUKXTDpyi"
 uri = "file://exports/persona-stress-test-live-rerun-2026-04-29/REPORT.md"
 type = "text"
-title = "REPORT.md — Live Persona Stress-Test 2026-04-29 (with 7-question comparison vs #1164/#1164-R)"
+title = "REPORT.md — full report + 7-question comparison + inlined BUG_REPORT appendix (881 lines)"
 
 [[outputs]]
 id = "GExIiKtXP78ZUlcoqtUlT"
 uri = "file://exports/persona-stress-test-live-rerun-2026-04-29/BUG_REPORT.md"
 type = "text"
-title = "BUG_REPORT.md — P0/P1/P2 findings"
+title = "BUG_REPORT.md — P0/P1/P2 findings (standalone)"
 
 [[outputs]]
 id = "I0NiidGUYEMsN4NsdhqkF"
 uri = "file://exports/persona-stress-test-live-rerun-2026-04-29/responses.json"
 type = "unspecified"
-title = "responses.json — full raw + rendered bodies for the 10 final selected attempts"
+title = "responses.json — raw + rendered bodies for the 10 final selected attempts"
 
 [[outputs]]
 id = "KcbHRzGnCThTF5CqMJ9Yj"
@@ -1325,10 +1325,34 @@ title = "rerun.json — machine-readable summary"
 id = "g4dWHfqWVLWIP61rNnbTU"
 uri = "file://exports/persona-stress-test-live-rerun-2026-04-29/consistency.json"
 type = "unspecified"
-title = "consistency.json — primary vs rerun for prompts #6 and #9"
+title = "consistency.json — #6 + #9 primary vs rerun"
 
 [[outputs]]
 id = "NAfW3s2StZ_XPpkAMheZt"
 uri = "file://exports/persona-stress-test-live-rerun-2026-04-29/_state.json"
 type = "unspecified"
 title = "_state.json — full per-prompt attempt history"
+
+[[outputs]]
+id = "XiSRHJh-EIdcue6ZwLxK3"
+uri = "file://exports/persona-stress-test-live-rerun-2026-04-29.tar.gz"
+type = "unspecified"
+title = "persona-stress-test-live-rerun-2026-04-29.tar.gz — full bundle (all 9 files, 67 KB)"
+
+[[outputs]]
+id = "xYc7-sh8LKqxNFseqTq8r"
+uri = "file://exports/persona-stress-test-live-rerun-2026-04-29/_run-primary.log"
+type = "unspecified"
+title = "_run-primary.log — harness console output, primary battery"
+
+[[outputs]]
+id = "oUJY0sppJg3BQgx7kbz5N"
+uri = "file://exports/persona-stress-test-live-rerun-2026-04-29/_run-consistency.log"
+type = "unspecified"
+title = "_run-consistency.log — harness console output, consistency battery"
+
+[[outputs]]
+id = "jiTOBC3hmVED1pK30KKr-"
+uri = "file://exports/persona-stress-test-live-rerun-2026-04-29/_invite.json"
+type = "unspecified"
+title = "_invite.json — invite metadata (PERSONA-RERUN-20260429, id=3377)"
