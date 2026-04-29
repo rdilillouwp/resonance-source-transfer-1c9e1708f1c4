@@ -3,7 +3,7 @@ import { useLocation } from "wouter";
 import { useQuery } from "@tanstack/react-query";
 import { WolfPageHeader, EmbeddedProvider } from "@/components/wolf-page-header";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { TrendingUp, Search, MessageCircle, Brain, Users, Shield, CheckCircle2, XCircle, ExternalLink, Loader2, Copy, Activity, Layers } from "lucide-react";
+import { TrendingUp, Search, MessageCircle, Brain, Users, Shield, CheckCircle2, XCircle, ExternalLink, Loader2, Copy, Activity, Layers, AlertTriangle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
 
@@ -14,6 +14,7 @@ import MemoryDashboard from "@/pages/admin/memory-dashboard";
 import AdminEvaluations from "@/pages/admin/evaluations";
 import LiveInputTelemetryPanel from "@/pages/admin/live-input-telemetry";
 import CoalescerTelemetryPanel from "@/pages/admin/coalescer-telemetry";
+import FailurePatternsPanel from "@/pages/admin/failure-patterns";
 
 const TABS = [
   { value: "analytics", label: "Analytics", icon: TrendingUp },
@@ -23,6 +24,7 @@ const TABS = [
   { value: "evaluations", label: "Evaluations", icon: Users },
   { value: "live-input", label: "Live Input", icon: Activity },
   { value: "coalescing", label: "Coalescing", icon: Layers },
+  { value: "bench-patterns", label: "Bench Failure Patterns", icon: AlertTriangle },
   { value: "certificates", label: "Certificates", icon: Shield },
 ] as const;
 
@@ -36,6 +38,7 @@ const TAB_HASH_MAP: Record<string, TabValue> = {
   evaluations: "evaluations",
   "live-input": "live-input",
   coalescing: "coalescing",
+  "bench-patterns": "bench-patterns",
   certificates: "certificates",
 };
 
@@ -127,6 +130,9 @@ export default function InsightsHub() {
           </TabsContent>
           <TabsContent value="coalescing" className="mt-6">
             <CoalescerTelemetryPanel />
+          </TabsContent>
+          <TabsContent value="bench-patterns" className="mt-6">
+            <FailurePatternsPanel />
           </TabsContent>
           <TabsContent value="certificates" className="mt-6">
             <CertificatesPanel />

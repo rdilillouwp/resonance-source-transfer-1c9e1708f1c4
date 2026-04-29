@@ -12585,6 +12585,46 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
     }
   });
 
+  // --- ADMIN: bench failure-patterns report (Task #1179) ---
+  // Surfaces the latest `failure-patterns.json` written by the bench-capture
+  // harness. The shape is defined in scripts/benchmarks/failure-patterns.ts
+  // (FailurePatternsReport). Returns { exists: false } when no captured
+  // baseline has been written yet so the UI can show an empty-state.
+  app.get("/api/admin/failure-patterns", async (req, res) => {
+    try {
+      if (!(await requireAdminToken(req, res))) return;
+      const fs = await import("fs");
+      const filePath = join(process.cwd(), "benchmarks/baseline/failure-patterns.json");
+      if (!fs.existsSync(filePath)) {
+        return res.json({
+          exists: false,
+          relativePath: "benchmarks/baseline/failure-patterns.json",
+        });
+      }
+      const stat = fs.statSync(filePath);
+      const raw = fs.readFileSync(filePath, "utf8");
+      let report: unknown;
+      try {
+        report = JSON.parse(raw);
+      } catch (parseErr) {
+        logApiError(req, parseErr, "admin-failure-patterns-parse");
+        return res.status(500).json({
+          error: "failure-patterns.json could not be parsed",
+        });
+      }
+      return res.json({
+        exists: true,
+        relativePath: "benchmarks/baseline/failure-patterns.json",
+        fileMtimeMs: stat.mtimeMs,
+        fileSizeBytes: stat.size,
+        report,
+      });
+    } catch (err: any) {
+      logApiError(req, err, "admin-failure-patterns");
+      return res.status(500).json({ error: "Failed to read failure-patterns.json" });
+    }
+  });
+
   // --- PRE-SCAN (detect contradictions/ambiguity before execution) ---
   app.post("/api/public/pre-scan", async (req, res) => {
     try {
