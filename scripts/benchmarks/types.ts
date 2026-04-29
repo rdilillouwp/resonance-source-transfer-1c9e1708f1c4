@@ -16,7 +16,16 @@
 // comparator (scripts/benchmarks/structural-comparator.ts). Old captures
 // without the block remain readable; the checker treats absent fields as
 // "not_observable" rather than as violations.
-export const REPORT_SCHEMA_VERSION = "1.2.0";
+//
+// Task #1178 — bumped from 1.2.0 → 1.3.0 because
+// `pipeline_structural_fields.suppressed_candidates_count` is now sourced
+// from the public `/status` payload (see Task #1178's redacted exposure)
+// rather than always-null. The field shape did not change; only its
+// observability did. Existing baselines that recorded `null` for this
+// field stay readable — the I9 checker treats null as "not_observable" —
+// but a re-baseline against a server with the new exposure is required
+// to actually exercise I9 violations.
+export const REPORT_SCHEMA_VERSION = "1.3.0";
 
 export type ComplexityTier = "light" | "medium" | "heavy";
 export type FixtureMode = "Analyze" | "Express";
@@ -155,7 +164,10 @@ export interface PerRunRecord {
  *   body_equals_withhold_envelope ← body byte-equals CANONICAL_WITHHOLD_BODY
  *   body_equals_failure_envelope  ← body byte-equals FAILURE_ENVELOPE_FINAL_ANSWER
  *   source_answer_type           ← /api/public/status .sourceAnswerType / .finalPublicAnswerSource (when present)
- *   suppressed_candidates_count  ← NOT EXPOSED publicly; stays null in standard captures
+ *   suppressed_candidates_count  ← /api/public/status .suppressedCandidatesCount
+ *                                  (Task #1178 — redacted COUNT only, no
+ *                                  bodies, no token list, admin-allowlisted
+ *                                  on the public serializer)
  *
  * Any field that the harness could not retrieve is recorded as `null`.
  */
@@ -224,6 +236,7 @@ export type BenchPipelineInvariantCode =
   | "I6_CANDIDATE_COUNT_INVALID"
   | "I7_CONFIDENCE_TIER_INVALID"
   | "I8_SOURCE_ANSWER_TYPE_INCOHERENT"
+  | "I9_SUPPRESSED_CANDIDATES_INVALID"
   | "I1_NOT_OBSERVABLE"
   | "I2_NOT_OBSERVABLE"
   | "I3_NOT_OBSERVABLE"
@@ -231,7 +244,8 @@ export type BenchPipelineInvariantCode =
   | "I5_NOT_OBSERVABLE"
   | "I6_NOT_OBSERVABLE"
   | "I7_NOT_OBSERVABLE"
-  | "I8_NOT_OBSERVABLE";
+  | "I8_NOT_OBSERVABLE"
+  | "I9_NOT_OBSERVABLE";
 
 export interface AggregateReport {
   schema_version: string;

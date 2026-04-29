@@ -15732,6 +15732,32 @@ Be specific about content differences, not process details. Do not mention inter
           const ai = session.adaptiveIntelligence as Record<string, unknown> | null;
           return (ai?.withholdReasonDetail as string | null) ?? null;
         })(),
+        // Task #1178 — suppressed-candidate COUNT only (no token list, no
+        // bodies, no reason classifier). Exposes a redacted non-negative
+        // integer derived from `adaptiveIntelligence.suppressedCandidates`
+        // length so the bench harness's I9 invariant has a public signal
+        // to verify; the suppressed CONTENT remains admin-only by design.
+        // `null` when the field is not observable on this session
+        // (legacy/in-flight rows where the AI mirror has not been written
+        // yet); `0` when the row is terminal but no policy-withhold path
+        // attached suppressed candidates; `>0` when policy-withhold paths
+        // recorded one or more suppressed candidates.
+        suppressedCandidatesCount: (() => {
+          const ai = session.adaptiveIntelligence as Record<string, unknown> | null;
+          if (!ai) return null;
+          const sc = (ai as { suppressedCandidates?: unknown }).suppressedCandidates;
+          if (Array.isArray(sc)) return sc.length;
+          // Terminal rows that ran the V2 resolver but hit no policy
+          // withhold legitimately have no `suppressedCandidates` field on
+          // the mirror (persist only writes when length > 0). Surface 0
+          // for those so the bench harness can distinguish "observed and
+          // empty" from "not observable" — but only on terminal V2 rows
+          // so we never advertise a stale 0 on in-flight sessions.
+          const isTerminalForSc = statusIsTerminal === true;
+          const v2 = (session as { publicationState?: string | null }).publicationState;
+          if (isTerminalForSc && typeof v2 === "string" && v2.length > 0) return 0;
+          return null;
+        })(),
         phaseCompletionRatio: (() => {
           const ai = session.adaptiveIntelligence as Record<string, unknown> | null;
           return (ai?.phaseCompletionRatio as number | null) ?? null;

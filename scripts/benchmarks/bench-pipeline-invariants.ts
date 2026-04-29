@@ -405,6 +405,68 @@ const i8SourceAnswerTypeCoherent: InvariantCheck = (f) => {
   return null;
 };
 
+/** I9 — `suppressed_candidates_count` must be a non-negative integer when
+ *  the public surface exposes it (Task #1178). The COUNT alone is the
+ *  only public signal — token list and bodies stay admin-only — so I9
+ *  enforces the structural shape of that single integer rather than the
+ *  full-array invariant runtime A3 enforces at write time.
+ *
+ *  Sub-rules:
+ *    - null            → I9_NOT_OBSERVABLE info note (no public surface
+ *                        exposed the field on this capture).
+ *    - non-integer     → violation (the field must always serialize as
+ *                        a JSON integer or null).
+ *    - negative        → violation (counts cannot be negative).
+ *    - non-policy state with count > 0 → violation. The runtime
+ *      resolver only attaches `suppressedCandidates` on policy-driven
+ *      withhold paths (safety / validator-blocking / cross-phase
+ *      contradiction); a non-zero count on certified / advisory /
+ *      failed / non-policy-withheld rows means a non-policy path
+ *      smuggled an audit array into a non-withhold outcome. */
+const i9SuppressedCandidatesValid: InvariantCheck = (f) => {
+  if (f.suppressed_candidates_count === null) {
+    return notObservable(
+      "I9_NOT_OBSERVABLE",
+      "suppressed_candidates_count not exposed on this capture (legacy server, in-flight session, or no V2 publication state)",
+      { suppressed_candidates_count: null },
+    );
+  }
+  if (
+    typeof f.suppressed_candidates_count !== "number"
+    || !Number.isInteger(f.suppressed_candidates_count)
+    || f.suppressed_candidates_count < 0
+  ) {
+    return violation(
+      "I9_SUPPRESSED_CANDIDATES_INVALID",
+      `suppressed_candidates_count must be a non-negative integer, got ${String(f.suppressed_candidates_count)}`,
+      { suppressed_candidates_count: f.suppressed_candidates_count },
+    );
+  }
+  // Non-policy paths must not record any suppressed candidates. A non-zero
+  // count outside the policy-withhold lane means a runtime path attached
+  // an audit array on a state where the resolver never should — exactly
+  // the regression Task #1170's runtime A3 catches at write time.
+  if (f.suppressed_candidates_count > 0) {
+    const reason = f.publication_reason_code ?? f.withhold_reason_code ?? "";
+    const isPolicyWithhold =
+      f.publication_state === "withheld"
+      && POLICY_WITHHOLD_REASON_CODES.has(reason);
+    if (!isPolicyWithhold) {
+      return violation(
+        "I9_SUPPRESSED_CANDIDATES_INVALID",
+        `suppressed_candidates_count=${f.suppressed_candidates_count} but publication_state='${f.publication_state}' with reason_code='${reason}' is not a policy withhold`,
+        {
+          publication_state: f.publication_state,
+          publication_reason_code: reason,
+          suppressed_candidates_count: f.suppressed_candidates_count,
+          policy_reason_codes: [...POLICY_WITHHOLD_REASON_CODES],
+        },
+      );
+    }
+  }
+  return null;
+};
+
 const ALL_CHECKS: ReadonlyArray<InvariantCheck> = [
   i1PublicationStateValid,
   i2PublicationReasonCodePresent,
@@ -414,6 +476,7 @@ const ALL_CHECKS: ReadonlyArray<InvariantCheck> = [
   i6CandidateCountValid,
   i7ConfidenceTierValid,
   i8SourceAnswerTypeCoherent,
+  i9SuppressedCandidatesValid,
 ];
 
 // ─── Public API ─────────────────────────────────────────────────────────────

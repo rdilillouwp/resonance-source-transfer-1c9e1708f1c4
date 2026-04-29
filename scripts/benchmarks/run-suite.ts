@@ -576,11 +576,14 @@ function buildPipelineStructuralFields(
         ?? statusBody?.finalPublicAnswerSource
         ?? publicResponse?.synthesizedFinalAnswer?.sourceAnswerType,
     ),
-    // Suppressed-candidate count is admin-only by design (suppressing the
-    // CONTENT publicly was the whole point). Recorded as null on every
-    // standard capture; the I-checker's I3 covers the publicly observable
-    // half of the contract via the withheld_causes set.
-    suppressed_candidates_count: null,
+    // Task #1178 — suppressed-candidate COUNT (no token list, no bodies)
+    // surfaced on the public /status payload as a redacted non-negative
+    // integer. The CONTENT remains admin-only; only the count rides the
+    // public surface so the bench harness's I9 invariant has something to
+    // verify. `null` when the field was not observable on this capture
+    // (legacy server, in-flight session, or no V2 publication state on
+    // the row); a number ≥ 0 when observable.
+    suppressed_candidates_count: numOrNull(statusBody?.suppressedCandidatesCount),
     suppressed_candidates_present,
   };
 }

@@ -238,6 +238,11 @@ const SESSION_STATUS_ALLOWED_KEYS = new Set([
   // Task #911: canonical three-tier delivery assessment (CERTIFIED/PROVISIONAL/FAILED)
   "terminalAssessment",
   "verificationId",
+  // Task #1178: redacted suppressed-candidate count. Non-negative integer or
+  // null — no token list, no bodies, no reason classifier. The COUNT alone
+  // does not leak the suppressed content (which is the whole point of
+  // suppression); admin/audit surfaces continue to receive the full array.
+  "suppressedCandidatesCount",
   // Task #992: canonical Public Outcome must also survive non-admin
   // status-endpoint serialization so live-polling surfaces stay aligned
   // with the /view payload's outcome resolution.

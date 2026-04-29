@@ -47,7 +47,7 @@ function fields(over: Partial<PipelineStructuralFields> = {}): PipelineStructura
 
 function record(structural: PipelineStructuralFields | null): PerRunRecord {
   return {
-    schema_version: "1.2.0",
+    schema_version: "1.3.0",
     fixture_id: "fx-test",
     route: "Analyze:DECIDE_OR_DEFER",
     complexity_tier: "light",
@@ -508,6 +508,114 @@ describe("bench-pipeline-invariants — I8 (source_answer_type ⇔ publication_s
       ),
     );
     expect(advisory.records.find((r) => r.code === "I8_SOURCE_ANSWER_TYPE_INCOHERENT"))
+      .toBeUndefined();
+  });
+});
+
+describe("bench-pipeline-invariants — I9 (suppressed_candidates_count)", () => {
+  it("emits I9_NOT_OBSERVABLE when suppressed_candidates_count is null", () => {
+    const result = checkRunRecord(record(fields({ suppressed_candidates_count: null })));
+    expect(result.hasViolations).toBe(false);
+    expect(result.records.find((r) => r.code === "I9_NOT_OBSERVABLE")).toBeTruthy();
+  });
+
+  it("passes when suppressed_candidates_count=0 on a non-policy state (certified)", () => {
+    const result = checkRunRecord(record(fields({ suppressed_candidates_count: 0 })));
+    expect(result.records.find((r) => r.code === "I9_SUPPRESSED_CANDIDATES_INVALID"))
+      .toBeUndefined();
+  });
+
+  it("passes when suppressed_candidates_count>0 on a policy-driven withhold", () => {
+    const result = checkRunRecord(
+      record(
+        fields({
+          publication_state: "withheld",
+          publication_reason_code: "WITHHELD_SAFETY_REFUSAL",
+          withheld_causes: ["safety_refusal"],
+          chosen_source: "none",
+          candidate_count: 0,
+          body_length: BENCH_CANONICAL_WITHHOLD_BODY.length,
+          body_equals_withhold_envelope: true,
+          confidence_tier: "none",
+          source_answer_type: "safety_refusal",
+          suppressed_candidates_count: 3,
+        }),
+      ),
+    );
+    expect(result.records.find((r) => r.code === "I9_SUPPRESSED_CANDIDATES_INVALID"))
+      .toBeUndefined();
+  });
+
+  it("flags negative suppressed_candidates_count", () => {
+    const result = checkRunRecord(record(fields({ suppressed_candidates_count: -1 })));
+    expect(result.hasViolations).toBe(true);
+    expect(result.records.find((r) => r.code === "I9_SUPPRESSED_CANDIDATES_INVALID"))
+      .toBeTruthy();
+  });
+
+  it("flags non-integer suppressed_candidates_count", () => {
+    const result = checkRunRecord(record(fields({ suppressed_candidates_count: 1.5 })));
+    expect(result.hasViolations).toBe(true);
+    expect(result.records.find((r) => r.code === "I9_SUPPRESSED_CANDIDATES_INVALID"))
+      .toBeTruthy();
+  });
+
+  it("flags suppressed_candidates_count>0 on a non-policy state (certified)", () => {
+    const result = checkRunRecord(
+      record(
+        fields({
+          publication_state: "certified",
+          publication_reason_code: "CERTIFIED",
+          suppressed_candidates_count: 2,
+        }),
+      ),
+    );
+    expect(result.hasViolations).toBe(true);
+    const i9 = result.records.find((r) => r.code === "I9_SUPPRESSED_CANDIDATES_INVALID");
+    expect(i9?.severity).toBe("violation");
+    expect(i9?.detail).toMatch(/not a policy withhold/);
+  });
+
+  it("flags suppressed_candidates_count>0 on an empty-output withhold (not policy-driven)", () => {
+    const result = checkRunRecord(
+      record(
+        fields({
+          publication_state: "withheld",
+          publication_reason_code: "WITHHELD_EMPTY_OR_INVALID",
+          withheld_causes: [],
+          chosen_source: "none",
+          candidate_count: 0,
+          body_length: BENCH_CANONICAL_WITHHOLD_BODY.length,
+          body_equals_withhold_envelope: true,
+          confidence_tier: "none",
+          source_answer_type: "empty_or_invalid",
+          suppressed_candidates_count: 1,
+        }),
+      ),
+    );
+    expect(result.hasViolations).toBe(true);
+    expect(result.records.find((r) => r.code === "I9_SUPPRESSED_CANDIDATES_INVALID"))
+      .toBeTruthy();
+  });
+
+  it("passes when suppressed_candidates_count=0 on a policy withhold (resolver chose to record empty)", () => {
+    const result = checkRunRecord(
+      record(
+        fields({
+          publication_state: "withheld",
+          publication_reason_code: "WITHHELD_VALIDATOR_BLOCKING",
+          withheld_causes: ["validator_block"],
+          chosen_source: "none",
+          candidate_count: 0,
+          body_length: BENCH_CANONICAL_WITHHOLD_BODY.length,
+          body_equals_withhold_envelope: true,
+          confidence_tier: "none",
+          source_answer_type: "substantive_answer",
+          suppressed_candidates_count: 0,
+        }),
+      ),
+    );
+    expect(result.records.find((r) => r.code === "I9_SUPPRESSED_CANDIDATES_INVALID"))
       .toBeUndefined();
   });
 });

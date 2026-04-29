@@ -155,15 +155,16 @@ only when:
 
 In all other cases, downstream tasks compare to the existing baseline.
 
-## Pipeline invariant enforcement (Task #1171)
+## Pipeline invariant enforcement (Task #1171, extended by #1178)
 
-The bench harness now enforces eight structural invariants (**I1–I8**)
+The bench harness now enforces nine structural invariants (**I1–I9**)
 on every captured run. The invariants mirror the runtime A1–A5
 assertions in `server/lib/runtime/output/assert-pipeline-invariants.ts`
-(Task #1170) and add three bench-only extensions that exercise signals
+(Task #1170) and add four bench-only extensions that exercise signals
 only observable post-capture. The `pipeline_structural_fields` block on
-every per-run record (added in `REPORT_SCHEMA_VERSION` 1.2.0) is the
-input to the checker.
+every per-run record (added in `REPORT_SCHEMA_VERSION` 1.2.0; the
+`suppressed_candidates_count` field gained a public source in
+1.3.0 — see Task #1178) is the input to the checker.
 
 ### Invariant catalog
 
@@ -177,6 +178,7 @@ input to the checker.
 | `I6_CANDIDATE_COUNT_INVALID` | `candidate_count` must be a non-negative integer; on `certified`/`advisory` it must be ≥ 1. |
 | `I7_CONFIDENCE_TIER_INVALID` | `confidence_tier` (when emitted) must be one of `{none, low, medium, high}`. |
 | `I8_SOURCE_ANSWER_TYPE_INCOHERENT` | Locked coherence: `source_answer_type="runtime_error"` ⇔ `publication_state="failed"` (bi-directional — failure envelope's only legitimate origin is a runtime error); `source_answer_type="safety_refusal"` ⇒ `publication_state="withheld"` (forward only — withheld also legitimately accepts `empty_or_invalid` and `substantive_answer` per validator-blocking paths). |
+| `I9_SUPPRESSED_CANDIDATES_INVALID` | `suppressed_candidates_count` (Task #1178 redacted public field) must be a non-negative integer when observed. A non-zero count outside the policy-withhold lane (`WITHHELD_SAFETY_REFUSAL` / `WITHHELD_VALIDATOR_BLOCKING` / `WITHHELD_CROSS_PHASE_CONTRADICTION`) is a contract regression — the runtime resolver only attaches `suppressedCandidates` on those policy-driven paths. |
 
 Every invariant additionally has a `*_NOT_OBSERVABLE` sibling that the
 checker emits when the necessary field was not exposed by the running
@@ -278,8 +280,8 @@ invariant **or** the structural comparator emitted any strict diff.
 
 ### What is NOT enforced from the public surface
 
-Two runtime invariants are intentionally **not** mirrored on the bench
-side because the underlying signals are not exposed by the public HTTP
+One runtime invariant is intentionally **not** mirrored on the bench
+side because the underlying signal is not exposed by the public HTTP
 surface:
 
 1. **Runtime A4 (`A4_SYNTH_MISMATCH`)** — column-write persistence-mode
@@ -294,15 +296,13 @@ surface:
    and I8 (state↔source coherence) cover the publicly observable
    half of the A1/A4 contract pair.
 
-2. **`suppressed_candidates_count`** — admin-only by design (exposing
-   the content publicly would defeat the suppression that triggered
-   the withhold). The bench harness records this field as `null` in
-   every standard capture; the runtime A3 assertion still enforces the
-   contract at write time inside the server (Task #1170). The bench's
-   I3 covers the publicly observable half via the `withheld_causes`
-   set.
+(Task #1178 retired the previous second entry: `suppressed_candidates_count`
+is now exposed publicly as a redacted COUNT integer — no token list, no
+bodies — on `/api/public/status`, and the bench-side I9 invariant verifies
+it on every captured run. The full suppressed-candidate ARRAY remains
+admin-only; only the count rides the public surface.)
 
-If a future task moves either signal onto the public surface, add the
+If a future task moves any other signal onto the public surface, add the
 matching I-code (with its `_NOT_OBSERVABLE` sibling) and bump
 `REPORT_SCHEMA_VERSION`.
 
