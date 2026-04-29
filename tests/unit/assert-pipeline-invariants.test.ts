@@ -445,4 +445,43 @@ describe("persistTerminalOutcome composite invariant gate", () => {
     expect(result.publicationState).toBe("certified");
     expect(result.sessionId).toBe(999);
   });
+
+  // Hardening regression test (architect review #1170): a row carrying
+  // SEVERAL violations at once (A1 missing metadata + A2 mismatched body)
+  // must NEVER throw in production — all violations are logged and the
+  // write proceeds. This protects on-call from a single bad row taking
+  // down the persistence path even when multiple invariants fail at the
+  // same time.
+  it("production logs every violation and proceeds when multiple invariants fail at once", async () => {
+    process.env.NODE_ENV = "production";
+    const errCalls: unknown[][] = [];
+    const origErr = console.error;
+    console.error = (...args: unknown[]) => {
+      errCalls.push(args);
+    };
+    try {
+      const broken: TerminalOutcome = {
+        ...baseOutcome(),
+        truthIntegrityMetadata: null, // triggers A1
+        publicationState: "withheld", // body is NOT the canonical envelope → triggers A2
+      };
+      const violations = assertPipelineInvariants(broken, {
+        synthesizedOutputMode: "preserve_and_mark_stale",
+      });
+      expect(violations.map((v) => v.code).sort()).toEqual([
+        "A1_GATE_METADATA_MISSING",
+        "A2_BODY_STATE_INCONSISTENT",
+      ]);
+      expect(() =>
+        enforcePipelineInvariants(
+          broken,
+          { synthesizedOutputMode: "preserve_and_mark_stale" },
+          "multiViolationProdTest",
+        ),
+      ).not.toThrow();
+      expect(errCalls.length).toBe(2);
+    } finally {
+      console.error = origErr;
+    }
+  });
 });

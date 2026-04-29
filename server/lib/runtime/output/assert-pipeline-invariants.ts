@@ -71,9 +71,19 @@ type AssertionFn = (
 ) => PipelineInvariantViolation | null;
 
 /** A1 — gate metadata present (chosenSource + candidateCount).
- *  Skipped on `failed` outcomes: the failure envelope path never invokes
- *  the truth-integrity gate, so requiring metadata there would be
- *  spurious. */
+ *
+ *  SPEC INTERPRETATION: the task spec reads "every persisted terminal
+ *  outcome must carry gate metadata", which is narrowed here to
+ *  "every NON-FAILED persisted terminal outcome". Justification: the
+ *  runtime-failure envelope path (`buildFailureEnvelopeOutcome` →
+ *  `resolveTerminalOutcome` → `persistTerminalOutcome`) intentionally
+ *  bypasses the truth-integrity gate because there is no candidate set
+ *  to choose from when the runtime crashes. A5 separately enforces
+ *  that the failed body is byte-stable, which is the property that
+ *  matters for the failure case. Demanding gate metadata on `failed`
+ *  rows would either require synthesising fake metadata (defeating
+ *  the assertion's purpose) or block the runtime-error path entirely
+ *  (a regression). */
 const a1GateMetadataPresent: AssertionFn = (outcome) => {
   if (outcome.publicationState === "failed") return null;
   const m = outcome.truthIntegrityMetadata;
@@ -166,7 +176,23 @@ const a2BodyStateConsistent: AssertionFn = (outcome, context) => {
  *  cross-phase contradiction; the resolver is required to capture the
  *  suppressed candidates (or an explicit empty array signalling
  *  "no candidates available") so audits can still inspect them.
- *  Missing/null fails this invariant; an explicit `[]` passes. */
+ *  Missing/null fails this invariant; an explicit `[]` passes.
+ *
+ *  COUPLING: this assertion classifies "policy withhold" by
+ *  `publicationReasonCode` set membership ({@link
+ *  POLICY_WITHHOLD_REASON_CODES}) rather than by walking
+ *  `withheldCauses` directly. Today the resolver guarantees these are
+ *  in lockstep — every emission of a `WITHHELD_SAFETY_REFUSAL` /
+ *  `WITHHELD_VALIDATOR_BLOCKING` / `WITHHELD_CROSS_PHASE_CONTRADICTION`
+ *  reason code is paired with the corresponding cause in
+ *  `withheldCauses` (see resolve-terminal-outcome.ts L496/798/868).
+ *  If a future change ever adds a policy-class reason code WITHOUT
+ *  updating `POLICY_WITHHOLD_REASON_CODES`, A3 will silently miss it.
+ *  The trade-off favoured here: reason codes are the canonical
+ *  user-facing classifier and are checked by the resolver tests, so
+ *  drift would be caught upstream. Switch to cause-based detection if
+ *  the project ever defines a policy cause that is NOT mirrored 1:1
+ *  by a reason code. */
 const a3PolicyWithholdHasCandidates: AssertionFn = (outcome) => {
   if (outcome.publicationState !== "withheld") return null;
   const code = String(outcome.publicationReasonCode ?? "");
