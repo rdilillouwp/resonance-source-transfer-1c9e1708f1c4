@@ -1,6 +1,6 @@
 /**
- * Contract (Task #1196): Lint guard against raw-baseline drift via inline
- * protocol-answer precedence chains.
+ * Contract (Task #1196 / #1197): Lint guard against raw-baseline drift
+ * via inline protocol-answer precedence chains.
  *
  * Background
  * ----------
@@ -21,19 +21,30 @@
  * -----------------------------
  * The contract test in `baseline-protocol-separation.test.ts` pins the
  * helper's behaviour, but a contributor adding a new audit script,
- * artifact writer, or QA runner under `scripts/` or `tests/` could still
+ * artifact writer, QA runner, server route, or client view could still
  * hand-roll the precedence chain inline (the same way the codebase did
  * pre-#1194) without realising the helper exists. The next misordered
  * copy-paste — say a four-slot chain that silently appends
  * `standardOutput` "for safety" — would re-introduce the regression on a
  * surface the centralisation cannot reach.
  *
+ * Task #1196 covered `scripts/` and `tests/` (the audit/artifact/QA
+ * surfaces). Task #1197 extends the same guard to `server/` and `client/`
+ * so a NEW server endpoint (e.g. a future export route, an admin viewer,
+ * an additional public-facing surface) or a NEW client component cannot
+ * hand-roll the chain inline and re-introduce the regression on a public
+ * surface. The route layer is already partially pinned by the regression
+ * greps in `tests/contracts/baseline-protocol-separation.test.ts`, but
+ * those are file-scoped to `server/routes.ts`; this guard walks the full
+ * server/client trees so any new file is automatically covered.
+ *
  * What this test does
  * -------------------
- * Walks every `.ts`, `.mjs`, `.js` file under `scripts/` and `tests/`,
- * strips comments and string literals (so docstrings and label strings
- * referencing the chain do not trip the guard), and fails if any file
- * contains a literal precedence chain matching
+ * Walks every `.ts`, `.tsx`, `.mjs`, `.js`, `.jsx` file under `scripts/`,
+ * `tests/`, `server/`, and `client/`, strips comments and string literals
+ * (so docstrings and label strings referencing the chain do not trip the
+ * guard), and fails if any file contains a literal precedence chain
+ * matching
  *
  *   publicResponse(?.|.)answer  (||/??)  …  protocolOutput
  *
@@ -53,6 +64,18 @@
  *    breaking CI.
  *  - This guard file itself — it must reference the regex string and the
  *    chain shape in its own source.
+ *
+ * Note on `server/routes.ts`: the canonical mirror assignments in routes.ts
+ * (`viewFinalPublicAnswer = …`, `let protocolOutput: string | null =
+ * viewFinalPublicAnswer;`) do NOT match the chain regex — they bind a
+ * variable, not the literal `publicResponse.answer || … protocolOutput`
+ * shape — so they need no exemption. The regression patterns the baseline
+ * contract greps for in routes.ts are also disjoint from this regex.
+ * No exemption is therefore added for routes.ts under #1197; if a future
+ * legitimate use of the literal chain shape lands in routes.ts (or
+ * anywhere under server/ or client/), exempt it explicitly here AND pin
+ * the surrounding behaviour with a sibling contract test so the exemption
+ * does not regress silently.
  */
 
 import { describe, it, expect } from "vitest";
@@ -60,8 +83,13 @@ import { readdirSync, readFileSync, statSync } from "fs";
 import { extname, join, relative, resolve } from "path";
 
 const ROOT = resolve(__dirname, "../..");
-const SCAN_DIRS = ["scripts", "tests"];
-const SCAN_EXTS = new Set([".ts", ".mjs", ".js"]);
+// Task #1197 — extended SCAN_DIRS from ["scripts","tests"] to also cover
+// the production code surfaces under `server/` and `client/`. Same
+// extension set, plus `.tsx`/`.jsx` so React components (which carry the
+// public viewer panels and would render any drifted answer to end users)
+// are walked too.
+const SCAN_DIRS = ["scripts", "tests", "server", "client"];
+const SCAN_EXTS = new Set([".ts", ".tsx", ".mjs", ".js", ".jsx"]);
 
 // Files that are allowed to contain references to the chain shape.
 // Paths are relative to the repo root, normalised with forward slashes.
@@ -154,8 +182,8 @@ function findOffenders(): { file: string; snippet: string }[] {
   return offenders;
 }
 
-describe("Contract: Task #1196 — lint guard against inline protocol-answer chains", () => {
-  it("no .ts/.mjs/.js file under scripts/ or tests/ inlines the publicResponse → protocolOutput chain", () => {
+describe("Contract: Task #1196 / #1197 — lint guard against inline protocol-answer chains", () => {
+  it("no .ts/.tsx/.mjs/.js/.jsx file under scripts/, tests/, server/, or client/ inlines the publicResponse → protocolOutput chain", () => {
     const offenders = findOffenders();
     const message =
       offenders.length === 0
