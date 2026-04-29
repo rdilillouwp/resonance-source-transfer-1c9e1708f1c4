@@ -74,7 +74,7 @@ outputType = "webview"
 
 [[workflows.workflow.tasks]]
 task = "shell.exec"
-args = "npm run dev"
+args = "DELIVERY_TIERS_V1=1 npm run dev"
 waitForPort = 5000
 
 [[workflows.workflow]]

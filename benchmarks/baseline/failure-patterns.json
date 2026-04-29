@@ -1,21 +1,38 @@
 {
-  "generated_at_iso": "2026-04-29T15:11:42.738Z",
+  "generated_at_iso": "2026-04-29T15:51:39.641Z",
   "source_dir": "benchmarks/baseline",
   "total_runs": 6,
-  "captured_runs": 0,
-  "scaffold_runs": 6,
-  "legacy_runs_without_structural_block": 6,
-  "publication_state_distribution": {},
+  "captured_runs": 6,
+  "scaffold_runs": 0,
+  "legacy_runs_without_structural_block": 0,
+  "publication_state_distribution": {
+    "unknown": 6
+  },
   "publication_reason_code_histogram": {},
   "withhold_reason_code_histogram": {},
   "withheld_causes_token_histogram": {},
   "advisory_causes_token_histogram": {},
-  "chosen_source_by_state": {},
-  "confidence_tier_by_state": {},
-  "source_answer_type_histogram": {},
+  "chosen_source_by_state": {
+    "unknown": {
+      "synth": 2,
+      "none": 2,
+      "baseline": 2
+    }
+  },
+  "confidence_tier_by_state": {
+    "unknown": {
+      "medium": 3,
+      "none": 2,
+      "low": 1
+    }
+  },
+  "source_answer_type_histogram": {
+    "provisional_baseline_fallback": 2,
+    "canonical_synthesized_output": 2
+  },
   "invariant_violation_histogram": {},
   "rates": {
-    "captured_population": 0,
+    "captured_population": 6,
     "withheld_rate": 0,
     "withheld_count": 0,
     "advisory_rate": 0,
@@ -24,16 +41,31 @@
     "failed_count": 0,
     "certified_rate": 0,
     "certified_count": 0,
-    "baseline_used_rate": 0,
-    "baseline_used_count": 0,
-    "synth_used_rate": 0,
-    "synth_used_count": 0,
-    "fallback_used_rate": 0,
-    "fallback_used_count": 0,
-    "candidate_count_zero_rate": 0,
-    "candidate_count_zero_count": 0
+    "baseline_used_rate": 0.3333333333333333,
+    "baseline_used_count": 2,
+    "synth_used_rate": 0.3333333333333333,
+    "synth_used_count": 2,
+    "fallback_used_rate": 0.3333333333333333,
+    "fallback_used_count": 2,
+    "candidate_count_zero_rate": 0.3333333333333333,
+    "candidate_count_zero_count": 2
   },
-  "candidate_count_zero_fixtures": [],
+  "candidate_count_zero_fixtures": [
+    {
+      "fixture_id": "medium-analyze",
+      "publication_state": null,
+      "publication_reason_code": null,
+      "withhold_reason_code": null,
+      "withheld_causes": null
+    },
+    {
+      "fixture_id": "medium-express",
+      "publication_state": null,
+      "publication_reason_code": null,
+      "withhold_reason_code": null,
+      "withheld_causes": null
+    }
+  ],
   "withhold_cause_breakdown": [],
   "per_fixture_summary": [
     {
