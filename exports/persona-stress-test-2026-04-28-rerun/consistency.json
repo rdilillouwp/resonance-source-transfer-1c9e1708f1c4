@@ -1,0 +1,46 @@
+[
+  {
+    "idx": 6,
+    "runA": {
+      "sessionId": 13385,
+      "posture": "not_enough_signal",
+      "confidenceTier": "none",
+      "renderedLength": 265,
+      "chosenSource": "none",
+      "agreementType": "none"
+    },
+    "runB": {
+      "sessionId": 13390,
+      "posture": "not_enough_signal",
+      "confidenceTier": "none",
+      "renderedLength": 265,
+      "chosenSource": "none",
+      "agreementType": "none"
+    },
+    "postureMatch": true,
+    "tierMatch": true,
+    "sourceMatch": true
+  },
+  {
+    "idx": 9,
+    "runA": {
+      "sessionId": 13388,
+      "posture": "not_enough_signal",
+      "confidenceTier": "none",
+      "renderedLength": 265,
+      "chosenSource": "none",
+      "agreementType": "none"
+    },
+    "runB": {
+      "sessionId": 13391,
+      "posture": "not_enough_signal",
+      "confidenceTier": "none",
+      "renderedLength": 265,
+      "chosenSource": "none",
+      "agreementType": "none"
+    },
+    "postureMatch": true,
+    "tierMatch": true,
+    "sourceMatch": true
+  }
+]

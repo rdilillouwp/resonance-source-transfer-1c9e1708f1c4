@@ -1,0 +1,22 @@
+{
+  "code": "PERSONABUO71",
+  "id": 3138,
+  "source": "auto_minted_via_admin",
+  "baseUrl": "http://localhost:5000",
+  "mintedAt": "2026-04-29T00:39:10.357Z",
+  "remainingUsesAtStartup": 50,
+  "budgetMin": 30,
+  "rawApiResponse": {
+    "id": 3138,
+    "code": "PERSONABUO71",
+    "label": "Task #1164 persona stress-test (auto-minted)",
+    "maxUses": 50,
+    "useCount": 0,
+    "adaptiveCalibrationEnabled": true,
+    "referralSlug": null,
+    "runMode": null,
+    "creditGrant": 0,
+    "createdAt": "2026-04-29T00:39:10.337Z",
+    "expiresAt": "2026-05-04T00:39:10.336Z"
+  }
+}

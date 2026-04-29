@@ -183,7 +183,13 @@ const PROMPTS: Array<{ idx: number; prompt: string }> = [
   },
 ];
 
-const OUT_DIR = path.resolve("exports/persona-stress-test-2026-04-28");
+// Output directory is overridable via PERSONA_OUTPUT_DIR so the same
+// runner can be re-used for follow-up reruns (e.g. Task #1164-R) without
+// clobbering the original task's artefacts. Defaults to the original
+// per-task path when the env var is absent.
+const OUT_DIR = path.resolve(
+  process.env.PERSONA_OUTPUT_DIR ?? "exports/persona-stress-test-2026-04-28",
+);
 fs.mkdirSync(OUT_DIR, { recursive: true });
 const STATE_PATH = path.join(OUT_DIR, "_state.json");
 const STALLS_DIR = path.join(OUT_DIR, "_stalls");
@@ -873,7 +879,7 @@ async function main() {
   md.push("# Task #1164 — 10-Prompt Persona Stress-Test (LIVE)");
   md.push("");
   md.push(`Run date: ${new Date().toISOString().slice(0, 10)}`);
-  md.push(`Output dir: \`exports/persona-stress-test-2026-04-28/\``);
+  md.push(`Output dir: \`${path.relative(process.cwd(), OUT_DIR)}/\``);
   md.push(`Live target: \`${QA_BASE_URL}\``);
   md.push(
     `Invite code: \`${(INVITE_CODE ?? "????").slice(0, 4)}…\` (source: \`${invite.source}\`, ${MAX_ATTEMPTS}-attempt budget per prompt, batch size ≥ ${PERSONA_BUDGET})`,

@@ -1290,3 +1290,9 @@ id = "pnUbUodlXk02Eg52wBNSO"
 uri = "file://exports/persona-stress-test-2026-04-28/Task-1164-Persona-Stress-Test.pdf"
 type = "pdf"
 title = "Task #1164 — Persona Stress-Test (combined PDF: report + bugs + JSON artifacts)"
+
+[[outputs]]
+id = "qr1SL64IaonfR9vAv15yA"
+uri = "file://exports/persona-stress-test-2026-04-28-rerun/Task-1164-R-Persona-Stress-Test-Rerun.pdf"
+type = "pdf"
+title = "Task #1164-R — Persona Stress-Test Rerun (Combined Bundle)"

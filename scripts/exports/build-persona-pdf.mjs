@@ -4,9 +4,19 @@ import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const SRC_DIR = path.resolve(__dirname, "../../exports/persona-stress-test-2026-04-28");
+// Source directory for the artefacts is overridable via PERSONA_SRC_DIR
+// so the same builder can produce a combined bundle for follow-up reruns
+// (e.g. exports/persona-stress-test-2026-04-28-rerun) without clobbering
+// the original task's PDF. The PDF basename is overridable via
+// PERSONA_PDF_NAME for the same reason.
+const SRC_DIR = path.resolve(
+  process.env.PERSONA_SRC_DIR
+    ? process.env.PERSONA_SRC_DIR
+    : path.join(__dirname, "../../exports/persona-stress-test-2026-04-28"),
+);
+const PDF_NAME = process.env.PERSONA_PDF_NAME ?? "Task-1164-Persona-Stress-Test.pdf";
 const OUT_HTML = path.join(SRC_DIR, "_combined.html");
-const OUT_PDF = path.join(SRC_DIR, "Task-1164-Persona-Stress-Test.pdf");
+const OUT_PDF = path.join(SRC_DIR, PDF_NAME);
 
 function esc(s) {
   return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -152,31 +162,46 @@ function jsonAsCodeBlock(title, jsonPath) {
 
 const reportMd = fs.readFileSync(path.join(SRC_DIR, "REPORT.md"), "utf8");
 
+// Try to inline BUG_REPORT.md if present (Task #1164-R adds this artefact;
+// the original Task #1164 may not have one).
+const bugReportPath = path.join(SRC_DIR, "BUG_REPORT.md");
+const bugReportMd = fs.existsSync(bugReportPath) ? fs.readFileSync(bugReportPath, "utf8") : null;
+
+// Per the original Task #1164 contract, `failureMode` (the A/B/C/D
+// internal failure taxonomy) must never appear in any user-facing
+// deliverable — including this PDF. `_state.json` is the only file
+// allowed to contain it. To honor the contract for the combined PDF
+// bundle we deliberately exclude `_state.json` from Part 2 below; the
+// raw file is still available alongside the PDF in the output
+// directory for anyone who needs to inspect attempt-level history.
+
 const combinedMd = [
   "# Task #1164 — Persona Stress-Test Combined Bundle",
   "",
-  "This single document combines all artifacts produced by the persona stress-test run:",
+  "This single document combines the user-facing artifacts produced by the persona stress-test run:",
   "",
-  "1. `REPORT.md` — full narrative report with the bug-report appendix already inlined",
-  "2. `rerun.json` — final selected attempt per prompt (machine-readable)",
-  "3. `consistency.json` — primary vs consistency-check side-by-side (prompts 6 & 9)",
-  "4. `responses.json` — full rendered + raw bodies for each prompt",
-  "5. `_state.json` — per-prompt attempt history (internal classification)",
+  "1. `REPORT.md` — full narrative report",
+  bugReportMd ? "2. `BUG_REPORT.md` — bug-report appendix" : null,
+  `${bugReportMd ? "3" : "2"}. \`rerun.json\` — final selected attempt per prompt (machine-readable)`,
+  `${bugReportMd ? "4" : "3"}. \`consistency.json\` — primary vs consistency-check side-by-side (prompts 6 & 9)`,
+  `${bugReportMd ? "5" : "4"}. \`responses.json\` — full rendered + raw bodies for each prompt`,
+  "",
+  "Per the Task #1164 contract, `_state.json` (which carries the internal A/B/C/D failure-mode taxonomy) is intentionally not bundled into this PDF. The raw `_state.json` file is available alongside this PDF in the output directory for anyone who needs to inspect attempt-level history.",
   "",
   "---",
   "",
   "# Part 1 — REPORT.md",
   "",
   reportMd,
+  bugReportMd ? "\n\n---\n\n# Part 2 — BUG_REPORT.md\n\n" + bugReportMd : "",
   "",
   "---",
   "",
-  "# Part 2 — Machine-Readable Artifacts",
+  `# Part ${bugReportMd ? "3" : "2"} — Machine-Readable Artifacts`,
   jsonAsCodeBlock("rerun.json", path.join(SRC_DIR, "rerun.json")),
   jsonAsCodeBlock("consistency.json", path.join(SRC_DIR, "consistency.json")),
   jsonAsCodeBlock("responses.json", path.join(SRC_DIR, "responses.json")),
-  jsonAsCodeBlock("_state.json", path.join(SRC_DIR, "_state.json")),
-].join("\n");
+].filter((line) => line !== null).join("\n");
 
 const body = renderMarkdown(combinedMd);
 
