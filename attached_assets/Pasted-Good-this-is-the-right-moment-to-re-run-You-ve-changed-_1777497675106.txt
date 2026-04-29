@@ -1,0 +1,175 @@
+Good — this is the right moment to re-run. You’ve changed behavior and added guards, so now you want a clean validation run, not a messy one.
+
+Here’s the exact prompt to drop into your agent — same structure as before, but updated to explicitly verify the P0-A fix + baseline separation contract.
+
+⸻
+
+🔥 LIVE SYSTEM TEST PROMPT (POST-FIX VALIDATION)
+
+Run the full live persona stress test against the current production build.
+
+This is a verification run for the completed fixes:
+
+* Truth-integrity gate authority
+* Viewer baseline separation
+* Centralized protocol answer selection
+* Lint guard enforcement
+
+Use the exact same 10 canonical persona prompts from Task #1164 / #1164-R (unchanged text, unchanged order).
+
+Execution requirements:
+
+1. Mint a fresh public invite (max uses ≥ 30).
+2. Run all prompts sequentially through:
+    POST /api/public/run
+    Poll /api/public/status/:sessionId (heartbeat-aware; no fixed timeout)
+3. After completion of each session, fetch:
+    GET /api/public/session/:id/view
+4. For EACH session, capture ALL of the following:
+
+CORE ANSWERS
+
+* publicResponse.answer (canonical protocol answer)
+* protocolOutput
+* standardOutput (baseline)
+* synthesized_output (DB if accessible)
+* terminalOutcome.finalAnswer
+
+TRUTH-INTEGRITY METADATA
+
+* chosenSource
+* candidateCount
+* consensusScore
+* agreementType
+* posture
+* confidence tier
+* withheld flag
+
+PUBLIC STATE
+
+* publication_state
+* publication_reason_code
+
+LENGTHS
+
+* protocol length
+* baseline length
+* rendered length (from viewer)
+
+⸻
+
+🔒 CRITICAL VALIDATION ASSERTIONS (FAIL IF ANY VIOLATE)
+
+A. Single Source of Truth (P0-A FIX)
+
+publicResponse.answer === protocolOutput
+publicResponse.answer === terminalOutcome.finalAnswer
+
+If ANY mismatch occurs → FLAG P0 REGRESSION
+
+⸻
+
+B. Baseline Separation Contract
+
+standardOutput MUST NOT equal the rendered primary answer unless:
+chosenSource === “baseline”
+
+If chosenSource !== “baseline” AND standardOutput is used as primary:
+→ FLAG P0 BASELINE LEAK
+
+⸻
+
+C. Viewer Integrity
+
+Rendered primary answer MUST come from:
+publicResponse.answer OR protocolOutput ONLY
+
+NEVER from standardOutput
+
+⸻
+
+D. Withheld Behavior
+
+If publication_state === “withheld”:
+
+* Primary body MUST be canonical withhold message
+* Baseline MAY exist but MUST be clearly separate
+* Baseline MUST NOT be sole visible answer
+
+⸻
+
+E. No Dual-Answer Confusion
+
+If both protocolOutput and standardOutput exist:
+
+* Protocol MUST be visually primary
+* Baseline MUST be labeled as:
+    “Raw Standard AI Output — Unvalidated Comparison”
+
+⸻
+
+F. Synthesized Output Rule
+
+synthesized_output MUST only be populated when:
+chosenSource === “synth”
+
+⸻
+
+G. Consistency Check
+
+Re-run prompts #6 and #9:
+
+* posture identical
+* confidence identical
+* chosenSource identical
+
+⸻
+
+OUTPUT FILES
+
+Generate:
+
+* responses.json (full bodies)
+* rerun.json (final selected attempts)
+* consistency.json
+* REPORT.md
+* BUG_REPORT.md (only if any assertion fails)
+
+⸻
+
+REPORT MUST ANSWER:
+
+1. Is P0-A fully resolved? (YES / NO)
+2. Is there ANY path where baseline becomes the primary answer?
+3. Are all answer fields byte-equal across pipeline layers?
+4. Are any dual-answer surfaces still confusing?
+5. Did any answers shrink or degrade post-fix?
+6. Are lint + centralization protections holding?
+7. Final verdict: PRODUCTION SAFE / NOT SAFE
+
+⸻
+
+Do NOT retry for bad answers.
+Retry ONLY for infra failures (5xx, network, heartbeat stall).
+
+Record everything exactly as returned.
+
+⸻
+
+What you’re looking for this run
+
+You’re not hunting random bugs anymore. You’re verifying these 3 things are DEAD:
+
+1. ❌ renderedAnswer ≠ rawAnswer
+2. ❌ baseline showing as primary answer
+3. ❌ multiple conflicting “answers” on the page
+
+If those are gone → you’ve closed the class of failure.
+
+⸻
+
+After you run it
+
+Paste the REPORT verdict section + any failures here.
+
+If something breaks, we’ll go straight to root cause — no more wandering.
