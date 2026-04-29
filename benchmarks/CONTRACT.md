@@ -213,22 +213,25 @@ Strict-equality fields (any drift → severity `strict`, exit 1):
 - `publication_state`
 - `publication_reason_code`
 - `chosen_source`
-- `candidate_count` (when both sides observed it)
 - `candidate_count_positive` (locked semantic — flips between
-  positive and zero candidate counts)
+  positive and zero candidate counts; raw `candidate_count` numeric
+  drift is informational only)
 - `confidence_tier` (when both sides observed it)
 - `posture` (`PublicResponse.confidencePosture` —
   `not_enough_signal | useful_but_conditional | strongly_supported`)
 - `body_equals_withhold_envelope` / `body_equals_failure_envelope`
 - `source_answer_type`
 - `withheld_causes` / `advisory_causes` (multiset equality)
+- `suppressed_candidates_present` (audit-presence regression — when
+  both sides observed it, a flip is a structural change on the
+  policy-withhold path; see Task #1178)
 
 Tolerated fields (informational, never gate the suite):
 
+- `candidate_count` (raw numeric drift while
+  `candidate_count_positive` is unchanged)
 - `body_length` (delta within ±20% is silent; >20% emits an info diff)
 - `fallback_used`
-- `suppressed_candidates_present` (admin-only signal, included for
-  forward compatibility — see Task #1178)
 
 Fields that are `null` on either side are treated as "not observable
 on this capture" and skipped (matches the not-observable convention

@@ -160,20 +160,48 @@ describe("structural-comparator — compareStructuralFields", () => {
     expect(
       diffs.find((d) => d.field === "candidate_count_positive" && d.severity === "strict"),
     ).toBeTruthy();
-    // candidate_count itself also drifts, double-checking the strict pair.
-    expect(
-      diffs.find((d) => d.field === "candidate_count" && d.severity === "strict"),
-    ).toBeTruthy();
+    // Raw candidate_count drift is suppressed when positivity already
+    // flipped — the strict candidate_count_positive diff covers the
+    // regression and the raw count would be redundant noise.
+    expect(diffs.find((d) => d.field === "candidate_count")).toBeUndefined();
   });
 
-  it("classifies suppressed_candidates_present flip as info (admin-audit signal)", () => {
+  it("does NOT flag raw candidate_count drift as strict when positivity is unchanged", () => {
+    const diffs = compareStructuralFields(
+      "fx",
+      fields({ candidate_count: 3, candidate_count_positive: true }),
+      fields({ candidate_count: 5, candidate_count_positive: true }),
+    );
+    // No strict candidate_count diff — only positivity is locked.
+    expect(
+      diffs.find((d) => d.field === "candidate_count" && d.severity === "strict"),
+    ).toBeUndefined();
+    // But an info diff is emitted so reviewers can see numeric churn.
+    const info = diffs.find((d) => d.field === "candidate_count");
+    expect(info?.severity).toBe("info");
+    expect(info?.baseline).toBe(3);
+    expect(info?.candidate).toBe(5);
+  });
+
+  it("emits no candidate_count diff when both sides report the same numeric count", () => {
+    const diffs = compareStructuralFields(
+      "fx",
+      fields({ candidate_count: 4, candidate_count_positive: true }),
+      fields({ candidate_count: 4, candidate_count_positive: true }),
+    );
+    expect(diffs.find((d) => d.field === "candidate_count")).toBeUndefined();
+  });
+
+  it("flags suppressed_candidates_present flip as STRICT (audit-presence regression)", () => {
     const diffs = compareStructuralFields(
       "fx",
       fields({ suppressed_candidates_present: false }),
       fields({ suppressed_candidates_present: true }),
     );
     const d = diffs.find((x) => x.field === "suppressed_candidates_present");
-    expect(d?.severity).toBe("info");
+    expect(d?.severity).toBe("strict");
+    expect(d?.baseline).toBe(false);
+    expect(d?.candidate).toBe(true);
   });
 
   it("skips suppressed_candidates_present when one side is null", () => {

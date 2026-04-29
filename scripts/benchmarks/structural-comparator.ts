@@ -14,7 +14,6 @@
 //   publication_state
 //   publication_reason_code
 //   chosen_source
-//   candidate_count                       (when both sides observed it)
 //   candidate_count_positive              (locked-semantic: 1+→0 or 0→1+)
 //   confidence_tier                       (when both sides observed it)
 //   posture                               (PublicResponse.confidencePosture)
@@ -23,13 +22,17 @@
 //   source_answer_type                    (when both sides observed it)
 //   withheld_causes                       (multiset equality, ignoring order)
 //   advisory_causes                       (multiset equality, ignoring order)
+//   suppressed_candidates_present         (presence-flip on policy withholds
+//                                          is a contract regression — see
+//                                          Task #1171 / #1178)
 //
 // Tolerated fields (informational drift, never strict):
+//   candidate_count                       (raw count — only positivity is
+//                                          locked; numeric drift while
+//                                          positivity is unchanged is info)
 //   body_length                           (>20% delta is informational only)
-//   fallback_used
-//   suppressed_candidates_present         (info: presence flip on policy
-//                                          withholds — admin-only signal,
-//                                          rarely observable from /status)
+//   fallback_used                         (gate may legitimately re-pick the
+//                                          source across runs)
 //
 // Fields that are `null` on either side are treated as "not observable on
 // this capture" and skipped — the same not_observable convention used by
@@ -102,12 +105,13 @@ export function compareStructuralFields(
 
   const diffs: StructuralDiff[] = [];
 
-  // Strict scalar fields.
+  // Strict scalar fields. `candidate_count` is intentionally NOT here —
+  // only the locked semantic (`candidate_count_positive`) is strict; raw
+  // numeric drift while positivity is preserved is reported as info below.
   for (const field of [
     "publication_state",
     "publication_reason_code",
     "chosen_source",
-    "candidate_count",
     "candidate_count_positive",
     "confidence_tier",
     "posture",
@@ -126,6 +130,34 @@ export function compareStructuralFields(
         baseline: b,
         candidate: c,
         message: `structural field '${field}' changed`,
+      });
+    }
+  }
+
+  // Tolerated: raw `candidate_count` numeric drift is informational. The
+  // locked structural invariant is `candidate_count_positive` (covered as
+  // strict above); a pure numeric change while positivity is unchanged is
+  // expected churn (e.g. retrieval re-ranking) and must not gate the suite.
+  if (
+    base.candidate_count !== null
+    && cand.candidate_count !== null
+    && base.candidate_count !== cand.candidate_count
+  ) {
+    const positivityFlipped =
+      base.candidate_count_positive !== null
+      && cand.candidate_count_positive !== null
+      && base.candidate_count_positive !== cand.candidate_count_positive;
+    // Skip the info diff when positivity flipped — the strict
+    // candidate_count_positive diff above already reports the regression.
+    if (!positivityFlipped) {
+      diffs.push({
+        fixture_id: fixtureId,
+        severity: "info",
+        field: "candidate_count",
+        baseline: base.candidate_count,
+        candidate: cand.candidate_count,
+        message:
+          "candidate_count numeric drift (positivity unchanged — informational)",
       });
     }
   }
@@ -183,11 +215,12 @@ export function compareStructuralFields(
     });
   }
 
-  // Tolerated: suppressed_candidates_present flips are informational. The
-  // signal is admin-only on the public surface today (Task #1178 may
-  // surface a redacted boolean). When both sides observed it, we report a
-  // presence flip so reviewers can spot policy-withhold audit drift even
-  // though it never blocks the suite.
+  // Strict: suppressed_candidates_present is a contract regression when
+  // it flips between captures. The signal is admin-only on the public
+  // surface today, but when both sides observed it, a presence flip on
+  // policy withholds means a fixture either gained or lost a suppressed-
+  // candidate audit entry — that is a structural change, not noise.
+  // Skipped when either side is null (not observable on this capture).
   if (
     base.suppressed_candidates_present !== null
     && cand.suppressed_candidates_present !== null
@@ -195,12 +228,11 @@ export function compareStructuralFields(
   ) {
     diffs.push({
       fixture_id: fixtureId,
-      severity: "info",
+      severity: "strict",
       field: "suppressed_candidates_present",
       baseline: base.suppressed_candidates_present,
       candidate: cand.suppressed_candidates_present,
-      message:
-        "suppressed_candidates_present flipped (admin-audit signal — informational)",
+      message: "suppressed_candidates_present flipped (audit-presence regression)",
     });
   }
 
