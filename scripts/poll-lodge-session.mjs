@@ -118,7 +118,7 @@ async function main() {
     promptRewriting: false,
   };
   await fs.writeFile(path.join(OUT_DIR, "summary.json"), JSON.stringify(summary, null, 2));
-  console.log(`[poll] DONE. status=${view.status} cert=${summary.certificationStatus} text=${text.length}c`);
+  console.log(`[poll] DONE. status=${view.status} cert=${summary.certificationStatus} protocolAnswer=${protocolText.length}c source=${summary.protocolAnswerSource} baseline=${(view.standardOutput || "").length}c`);
 }
 
 main().catch(e => { console.error(e); process.exit(1); });

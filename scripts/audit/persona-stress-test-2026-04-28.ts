@@ -548,8 +548,8 @@ async function captureResponse(
           const baselineBody = typeof v["standardOutput"] === "string"
             ? v["standardOutput"] as string
             : "";
-          (row as { baselineAnswer?: string }).baselineAnswer = baselineBody;
-          (row as { baselineLength?: number }).baselineLength = baselineBody.length;
+          row.baselineAnswer = baselineBody;
+          row.baselineLength = baselineBody.length;
         } else if (view.status === 403) {
           // Withheld-but-reachable: the route confirms the row exists
           // and we own it, but its publication state is not viewer-
