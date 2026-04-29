@@ -1,0 +1,207 @@
+You are performing a system-level correctness repair on the production output pipeline.
+
+This is not a patch. This is an architectural enforcement.
+
+You are allowed to refactor, but you MUST satisfy all invariants below.
+
+---
+
+## PRIMARY GOAL
+
+Ensure that all externally visible answers are:
+
+1. Produced through a single authoritative path
+2. Evaluated by truthIntegrityGate
+3. Consistent in structure, classification, and envelope
+
+---
+
+## ROOT ISSUE TO FIX
+
+There exists a bypass where:
+
+- resolve-terminal-outcome.ts constructs and persists a WITHHELD result
+- without invoking truthIntegrityGate
+- even when a valid standard_output exists
+
+This is a hard violation of system architecture.
+
+---
+
+## REQUIRED SYSTEM INVARIANTS (NON-NEGOTIABLE)
+
+### I1 — Single Output Authority
+
+No code path may produce a final answer without passing through:
+
+ts truthIntegrityGate(...) 
+
+This includes:
+- synth outputs
+- baseline outputs
+- recovery outputs
+- withheld outputs
+
+---
+
+### I2 — Baseline Preservation
+
+If a usable standard_output exists:
+
+- it MUST be evaluated as a candidate
+- it MUST NOT be silently dropped
+- it MUST NOT result in WITHHELD unless rejected by gate
+
+---
+
+### I3 — Single Withhold Envelope
+
+There must be exactly ONE canonical public withhold format.
+
+All code paths must use:
+
+ts buildWithheldFinalAnswer(...) 
+
+No alternative builders are allowed.
+
+---
+
+### I4 — No Direct Persistence of Final Answer
+
+No component (including resolve-terminal-outcome.ts) may:
+
+- construct
+- persist
+- or return
+
+a final user-visible answer directly.
+
+All answers must originate from:
+
+ts truthIntegrityGate → assemblePublicResponse 
+
+---
+
+### I5 — Candidate Completeness
+
+At minimum, gate must always receive:
+
+- synth OR
+- baseline OR
+- recovery OR
+- none (explicit)
+
+But it must never be skipped.
+
+---
+
+## IMPLEMENTATION REQUIREMENTS
+
+### Step 1 — Eliminate Side Door
+
+Refactor resolve-terminal-outcome.ts:
+
+- Remove any logic that constructs withhold envelopes directly
+- Replace all final-answer logic with a call to:
+
+ts truthIntegrityGate(...) 
+
+---
+
+### Step 2 — Introduce Candidate Normalization
+
+Before calling the gate:
+
+- collect:
+  - synthesized_output
+  - standard_output
+  - advisoryRecovery
+- filter each via:
+  - template detection
+  - banned language
+  - emptiness
+
+---
+
+### Step 3 — Enforce Baseline Routing
+
+If standard_output is usable:
+
+- always pass it into gate as baseline
+- never allow WITHHELD unless gate explicitly rejects it
+
+---
+
+### Step 4 — Collapse Withhold Builders
+
+Locate:
+- buildTruthIntegrityWithholdBody
+- resolver-based withhold builder
+- any ADES/legacy template
+
+Replace all with:
+
+ts buildWithheldFinalAnswer(PUBLIC_WITHHELD_ANSWER_PARTS) 
+
+Define ONE shared constant for message content.
+
+---
+
+### Step 5 — Preserve Metadata Integrity
+
+Ensure:
+
+- chosenSource
+- candidateCount
+- agreementType
+- consensusScore
+
+are always populated when gate runs
+
+Never allow null truthIntegrity metadata in persisted session
+
+---
+
+### Step 6 — Ensure Assembler Consistency
+
+Verify that:
+
+- assemblePublicResponse always receives gate output
+- no alternative answer body is substituted later
+- trimming/sanitization does not replace meaning
+
+---
+
+## VALIDATION CRITERIA
+
+After fix:
+
+### Case: session like 13380
+
+- MUST NOT be withheld
+- MUST use baseline output
+- MUST have:
+  - chosenSource = "baseline"
+  - candidateCount ≥ 1
+  - non-null truthIntegrity metadata
+
+---
+
+### System-wide:
+
+- No path produces output without gate
+- Only one withhold format exists
+- No dual-envelope behavior remains
+
+---
+
+## OUTPUT
+
+Return:
+
+1. Exact code changes
+2. Files modified
+3. Confirmation of each invariant (I1–I5)
+4. Any additional structural issues discovered
+
+Execute the repair.
