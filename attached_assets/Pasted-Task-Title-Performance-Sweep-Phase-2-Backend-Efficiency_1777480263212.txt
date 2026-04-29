@@ -1,0 +1,165 @@
+Task Title: Performance Sweep Phase 2 — Backend Efficiency Optimization (Full Implementation)
+
+---
+
+## I. Objective
+
+Reduce backend CPU cost, database contention, and query latency by optimizing:
+- Regex-heavy synthesis checks
+- JSONB mutation patterns
+- Admin search performance
+
+All improvements must preserve:
+- Detection coverage
+- Output semantics
+- Protocol correctness
+
+---
+
+## II. Core Principle
+
+> Faster execution, identical decisions
+
+No behavioral drift allowed.
+
+---
+
+## III. Implementation Breakdown
+
+### 1. Pre-filter Before Heavy Regex Execution
+
+Problem
+- Dozens of expensive regex checks run on large LLM outputs.
+
+Implementation
+- Add lightweight keyword screening before regex.
+
+Steps
+1. Define keyword map per regex group:
+   ts    const triggerKeywords = {      intentCoverage: ["should", "recommend", "best", "option"],    }    
+
+2. Before regex:
+   ts    if (!text.includesAny(triggerKeywords)) skipRegexGroup()    
+
+3. Only skip when:
+   - Zero possible match candidates
+
+Rules
+- NEVER skip if ambiguity exists
+- Maintain full detection coverage
+
+Verification
+- Compare before/after detection results
+- Must be identical
+
+---
+
+### 2. Atomic JSONB Updates (Postgres)
+
+Problem
+- Full JSON read → mutate → write causes:
+  - Extra round trips
+  - Race conditions
+
+Implementation
+- Replace with jsonb_set
+
+Example
+sql UPDATE sessions SET adaptive_intelligence =   jsonb_set(adaptive_intelligence, '{toneCode}', '"G7"') WHERE id = $1; 
+
+Steps
+- Identify fields:
+  - deliveryState
+  - toneCode
+  - publicationState mirror (read-only safe)
+- Replace full rewrites with targeted updates
+
+Rules
+- Preserve JSON structure exactly
+- Do not remove or reorder fields
+
+Verification
+- No data loss
+- Concurrent updates safe
+
+---
+
+### 3. Indexed Admin Search Optimization
+
+Problem
+- Multiple ILIKE full-table scans
+
+Implementation
+
+#### A. Add Full-Text Search
+sql ALTER TABLE sessions ADD COLUMN search_vector tsvector; CREATE INDEX idx_search_vector ON sessions USING GIN(search_vector); 
+
+#### B. Populate vector
+- Include:
+  - prompt text
+  - output text
+  - metadata
+
+#### C. Replace ILIKE with:
+sql WHERE search_vector @@ plainto_tsquery($query) 
+
+---
+
+#### D. Apply Default Time Window
+- Audit logs default:
+  - Last 24–48h
+
+Rules
+- Allow override:
+  - ?fullRange=true
+
+---
+
+Verification
+- Query time reduced dramatically
+- Results unchanged when full range used
+
+---
+
+## IV. Hard Constraints
+
+DO NOT:
+- Modify synthesis prompts
+- Change regex meaning
+- Reduce detection coverage
+- Change adaptive_intelligence schema
+- Remove historical data access
+- Alter publication logic
+
+---
+
+## V. Acceptance Criteria
+
+- Outputs identical
+- Regex detection unchanged
+- JSON updates safe under concurrency
+- Admin search significantly faster
+- No loss of audit/history access
+
+---
+
+## VI. Out of Scope
+
+- Parallel execution
+- Synthesis ladder changes
+- Protocol changes
+
+---
+
+## VII. Completion Definition
+
+Phase complete when:
+- Backend CPU usage reduced
+- DB contention reduced
+- Search latency improved
+- Zero behavioral drift
+
+---
+
+Instruction:  
+Optimize intelligently — but never at the cost of correctness.

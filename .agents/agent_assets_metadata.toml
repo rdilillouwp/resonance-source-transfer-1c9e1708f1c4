@@ -1296,3 +1296,39 @@ id = "qr1SL64IaonfR9vAv15yA"
 uri = "file://exports/persona-stress-test-2026-04-28-rerun/Task-1164-R-Persona-Stress-Test-Rerun.pdf"
 type = "pdf"
 title = "Task #1164-R — Persona Stress-Test Rerun (Combined Bundle)"
+
+[[outputs]]
+id = "Lk6anqDHDWmTcUKXTDpyi"
+uri = "file://exports/persona-stress-test-live-rerun-2026-04-29/REPORT.md"
+type = "text"
+title = "REPORT.md — Live Persona Stress-Test 2026-04-29 (with 7-question comparison vs #1164/#1164-R)"
+
+[[outputs]]
+id = "GExIiKtXP78ZUlcoqtUlT"
+uri = "file://exports/persona-stress-test-live-rerun-2026-04-29/BUG_REPORT.md"
+type = "text"
+title = "BUG_REPORT.md — P0/P1/P2 findings"
+
+[[outputs]]
+id = "I0NiidGUYEMsN4NsdhqkF"
+uri = "file://exports/persona-stress-test-live-rerun-2026-04-29/responses.json"
+type = "unspecified"
+title = "responses.json — full raw + rendered bodies for the 10 final selected attempts"
+
+[[outputs]]
+id = "KcbHRzGnCThTF5CqMJ9Yj"
+uri = "file://exports/persona-stress-test-live-rerun-2026-04-29/rerun.json"
+type = "unspecified"
+title = "rerun.json — machine-readable summary"
+
+[[outputs]]
+id = "g4dWHfqWVLWIP61rNnbTU"
+uri = "file://exports/persona-stress-test-live-rerun-2026-04-29/consistency.json"
+type = "unspecified"
+title = "consistency.json — primary vs rerun for prompts #6 and #9"
+
+[[outputs]]
+id = "NAfW3s2StZ_XPpkAMheZt"
+uri = "file://exports/persona-stress-test-live-rerun-2026-04-29/_state.json"
+type = "unspecified"
+title = "_state.json — full per-prompt attempt history"

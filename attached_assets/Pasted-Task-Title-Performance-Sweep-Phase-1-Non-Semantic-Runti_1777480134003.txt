@@ -1,0 +1,77 @@
+Task Title: Performance Sweep Phase 1 — Non-Semantic Runtime Optimization
+
+What & Why
+
+The system is experiencing unnecessary latency and resource load due to redundant database reads, excessive UI re-renders, polling overhead, and non-critical write frequency. These issues do not contribute to output quality, protocol correctness, or validation integrity.
+
+This task performs a targeted performance optimization pass that improves runtime efficiency, frontend responsiveness, and backend load — without altering any protocol logic, synthesis behavior, validation pathways, or output content.
+
+---
+
+Scope (Implement Exactly)
+
+1. Eliminate redundant session re-fetching
+   - Within a single phase execution, ensure the session object is fetched once and passed through the execution context.
+   - Replace repeated DB reads across submodules (goal validation, tone classifier, spine extraction, semantic verifier, etc.) with the shared in-memory session object.
+   - No mutation of session shape or timing behavior.
+
+2. Convert frontend polling to Server-Sent Events (SSE)
+   - Replace TanStack Query refetchInterval polling with SSE for active session updates.
+   - Emit updates only on meaningful state changes (phase transition, completion, failure).
+   - Maintain polling as a fallback for unsupported environments.
+
+3. Optimize Resonance Wheel rendering
+   - Remove high-frequency React state updates (~30fps).
+   - Move animation to CSS or direct DOM/SVG ref updates.
+   - Ensure visual behavior remains identical to current UI.
+
+4. Reduce heartbeat and audit write frequency
+   - Increase heartbeat interval from ~60s to ~120s.
+   - Ensure watchdog timeout threshold remains safely above heartbeat interval.
+   - Batch or defer non-critical audit log writes where possible.
+   - No loss of recovery capability or audit integrity.
+
+5. Split admin bundle
+   - Break admin routes into separate lazy-loaded chunks (Analytics, IP Assessment, Operations Dashboard).
+   - Reduce initial admin load size and improve first paint performance.
+   - No change to functionality or routing behavior.
+
+---
+
+Hard Constraints (Must Not Be Violated)
+
+- Do NOT modify any RESONANCE protocol phase logic (Phase I–XXI).
+- Do NOT change synthesis behavior, prompts, or retry ladder.
+- Do NOT alter validation logic, R6 validators, or contradiction referee.
+- Do NOT modify publication gating or decision authority.
+- Do NOT change output structure, wording, or tone.
+- Do NOT introduce parallel execution of phases.
+- Do NOT change ordering or locking of phase transitions.
+- Do NOT alter audit semantics — only frequency/efficiency.
+
+---
+
+Acceptance Criteria (Done Looks Like)
+
+- End-to-end runtime reduced without any change in output content.
+- Database read/write volume measurably decreased during runs.
+- UI feels smoother (no high-frequency re-render lag).
+- Active sessions update in real-time without polling overhead.
+- All existing tests pass unchanged (including output equality where expected).
+- No regressions in watchdog recovery, audit logging, or session integrity.
+
+---
+
+Out of Scope
+
+- Parallel phase execution
+- Speculative synthesis ladder
+- Protocol restructuring
+- Any change affecting certified/advisory/withheld outcomes
+
+---
+
+Notes
+
+This is a non-semantic optimization pass. Treat the protocol as immutable.  
+All improvements must come from removing redundancy, not altering behavior.

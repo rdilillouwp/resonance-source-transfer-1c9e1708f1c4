@@ -1,0 +1,199 @@
+Task Title: Performance Sweep Phase 1 — Non-Semantic Runtime Optimization (Full Implementation)
+
+---
+
+## I. Objective
+
+Eliminate redundant computation, unnecessary network traffic, and excessive rendering overhead across the runtime and frontend without modifying any RESONANCE protocol behavior, phase execution logic, validation pathways, synthesis outputs, or publication decisions.
+
+This task is strictly mechanical. It reduces waste around the protocol, not inside it.
+
+---
+
+## II. Core Principle
+
+All optimizations must satisfy:
+
+> Same inputs → identical outputs → identical audit traces (except timing/frequency metadata)
+
+No change in:
+- Output text
+- Phase ordering
+- Validation results
+- Publication state
+- Audit meaning
+
+---
+
+## III. Implementation Breakdown
+
+### 1. Eliminate Redundant Session Re-fetching
+
+Problem
+- Session row is re-read from DB multiple times during a single phase execution.
+
+Implementation
+- Fetch session once at phase start.
+- Pass through execution context.
+
+Steps
+- Introduce ExecutionContext object:
+  ts   type ExecutionContext = {     session: Session;     adaptiveIntelligence: any;     runMeta: {...};   }   
+- Replace all mid-phase getSession() calls with context usage.
+- Ensure all downstream modules accept context instead of fetching.
+
+Rules
+- Session must be treated as read-only snapshot unless explicitly updated.
+- Writes must still go through existing storage layer.
+
+Verification
+- Log DB read count per run before/after.
+- Expect significant drop.
+
+---
+
+### 2. Replace Polling with Server-Sent Events (SSE)
+
+Problem
+- Polling every 2–5s creates hundreds of unnecessary requests.
+
+Implementation
+- Add SSE endpoint:
+    GET /api/sessions/:id/stream  
+
+Server
+- Emit events on:
+  - Phase change
+  - Completion
+  - Failure
+  - Progress update
+
+Client
+- Replace polling with:
+  ts   const eventSource = new EventSource(...)   
+- Update state only on incoming events.
+
+Fallback
+- Retain polling if:
+  - SSE fails
+  - Browser unsupported
+
+Verification
+- Requests per session reduced by >90%.
+
+---
+
+### 3. Optimize Resonance Wheel Rendering
+
+Problem
+- ~30 FPS React state updates → full re-render tree.
+
+Implementation
+- Move animation to:
+  - CSS animations OR
+  - requestAnimationFrame with refs
+
+Steps
+- Remove setState loop
+- Use:
+  ts   ref.current.style.transform = ...   
+
+Rules
+- Visual output must remain identical.
+- No timing drift.
+
+Verification
+- FPS stable
+- CPU usage reduced
+- No React re-render spam
+
+---
+
+### 4. Reduce Heartbeat + Audit Write Frequency
+
+Problem
+- Writes every 60s despite 8-minute stall threshold.
+
+Implementation
+- Increase heartbeat to 120s
+- Batch audit logs where safe
+
+Rules
+- Watchdog must still detect stalls reliably
+- Never skip:
+  - Phase completion logs
+  - Error logs
+  - Final audit entries
+
+Verification
+- DB write count reduced
+- No missed stall recoveries
+
+---
+
+### 5. Split Admin Bundle
+
+Problem
+- Large admin chunk delays initial load.
+
+Implementation
+- Lazy-load:
+  - Analytics
+  - IP Assessment
+  - Operations Dashboard
+
+Steps
+- Use dynamic imports:
+  ts   const Analytics = lazy(() => import(...))   
+
+Verification
+- Initial bundle size reduced
+- Faster first paint
+
+---
+
+## IV. Hard Constraints (Non-Negotiable)
+
+DO NOT:
+- Modify any protocol phase (I–XXI)
+- Change synthesis logic or retry ladder
+- Alter validators or thresholds
+- Touch publication gating
+- Introduce parallel execution
+- Change audit semantics (only frequency allowed)
+- Modify output text in any way
+
+---
+
+## V. Acceptance Criteria
+
+- Outputs are byte-identical
+- Tests pass unchanged
+- DB reads ↓ significantly
+- DB writes ↓ meaningfully
+- UI smoother under load
+- SSE replaces polling successfully
+- No regression in watchdog or audit integrity
+
+---
+
+## VI. Out of Scope
+
+- Parallel phases
+- Speculative synthesis
+- Protocol restructuring
+
+---
+
+## VII. Completion Definition
+
+This phase is complete when:
+- Performance improves measurably
+- System behavior remains identical
+- No protocol integrity risk introduced
+
+---
+
+Instruction:  
+Optimize aggressively — but only outside the protocol.  
+The protocol itself is immutable.
