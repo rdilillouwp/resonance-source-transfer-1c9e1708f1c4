@@ -849,13 +849,18 @@ async function main(): Promise<void> {
     const invariantResult = checkRunRecord(record);
     record.pipeline_invariant_violations = invariantResult.records;
     if (invariantResult.hasViolations) {
+      const violations = invariantResult.records.filter((r) => r.severity === "violation");
       console.error(
-        `[bench] fixture ${fixture.id} violated ${invariantResult.records.filter((r) => r.severity === "violation").length} pipeline invariant(s)`,
+        `[bench] FIXTURE ${fixture.id} — ${violations.length} pipeline invariant violation(s)`,
       );
-      for (const r of invariantResult.records) {
-        if (r.severity === "violation") {
-          console.error(`  - ${r.code}: ${r.detail}`);
-        }
+      for (const r of violations) {
+        // Uniform actionable format: code | fixture | observed-fields |
+        // remediation-pointer. Reviewers can grep `[bench-i-violation]`
+        // to surface every contract failure across a captured suite.
+        const observed = JSON.stringify(r.fields);
+        console.error(
+          `[bench-i-violation] ${r.code} fixture=${fixture.id} fields=${observed} — ${r.detail} (remediation: see benchmarks/CONTRACT.md §"${r.code.split("_")[0]}" or scripts/benchmarks/bench-pipeline-invariants.ts)`,
+        );
       }
     }
 
