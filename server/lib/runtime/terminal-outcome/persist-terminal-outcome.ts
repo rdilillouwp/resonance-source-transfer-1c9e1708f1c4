@@ -32,6 +32,7 @@ import {
   type TerminalOutcomePublicationState,
 } from "@shared/terminal-outcome";
 import { assertTerminalOutcomeV2Enabled } from "./feature-flag";
+import { enforcePipelineInvariants } from "../output/assert-pipeline-invariants";
 
 // ─── Status mapping (master spec §8) ────────────────────────────────────
 // publicationState → sessions.status. Forbidden combinations are caught
@@ -222,6 +223,22 @@ export async function persistTerminalOutcome(
   ) {
     mirror.suppressedCandidates = outcome.suppressedCandidates;
   }
+
+  // Task #1170 — runtime integrity assertions for the output pipeline.
+  // Run the five-assertion battery against the SANITIZED outcome and the
+  // exact body + persistence mode that will hit the DB. In dev/staging
+  // this throws on any violation; in production it logs at error level
+  // and proceeds (so users still get a response). Sessions tagged
+  // hasBypassBug=true are skipped — historical-reprocessing migrations
+  // (Task #1168) must not trigger noise.
+  enforcePipelineInvariants(
+    sanitizedOutcome,
+    {
+      synthesizedOutputMode,
+      bodyForPersist: finalAnswer.length > 0 ? finalAnswer : null,
+    },
+    "persistTerminalOutcome",
+  );
 
   // Single atomic call. Throws on any failure — partial state is impossible.
   await storage.persistTerminalTruthAtomic({

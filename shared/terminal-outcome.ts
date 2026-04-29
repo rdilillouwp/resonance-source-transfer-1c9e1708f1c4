@@ -331,6 +331,17 @@ export function buildWithheldFinalAnswer(parts: WithheldAnswerParts): string {
   return lines.join("\n\n");
 }
 
+// ─── Task #1170 — canonical withhold-body reference constant ──────────────
+// Derived once from PUBLIC_WITHHELD_ANSWER_PARTS so runtime invariant
+// assertions (server/lib/runtime/output/assert-pipeline-invariants.ts) can
+// compare an outcome's body to the locked envelope by reference equality
+// without re-importing buildWithheldFinalAnswer at every assertion site.
+// Read-only — never persisted directly; the resolver remains the only
+// runtime caller of buildWithheldFinalAnswer for the actual write path.
+export const CANONICAL_WITHHOLD_FINAL_ANSWER: string = buildWithheldFinalAnswer(
+  PUBLIC_WITHHELD_ANSWER_PARTS,
+);
+
 // ─── V2 reason-code write-side validator (Task #1048) ────────────────────
 // Asserts that a `publicationReasonCode` belongs to the V2 vocabulary AND
 // matches its publicationState bucket. The legacy `assertStrictWithholdCodeForWrite`

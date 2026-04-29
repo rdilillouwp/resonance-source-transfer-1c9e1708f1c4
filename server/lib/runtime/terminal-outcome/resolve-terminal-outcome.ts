@@ -438,10 +438,16 @@ function buildOutcome(args: {
     debugTraceId: input.debugTraceId ?? genTraceId(input.sessionId),
     completedAt: nowIso(input.nowIso),
     truthIntegrityMetadata: args.truthIntegrityMetadata ?? null,
+    // Task #1170 — preserve `[]` as the explicit "no candidates available"
+    // sentinel for policy-withhold paths. Collapsing empty arrays to null
+    // would defeat the A3 invariant which intentionally accepts `[]` as
+    // proof that the resolver considered suppression and had nothing to
+    // record. Only an undefined arg (caller didn't supply the field at
+    // all) maps to null.
     suppressedCandidates:
-      args.suppressedCandidates && args.suppressedCandidates.length > 0
-        ? args.suppressedCandidates
-        : null,
+      args.suppressedCandidates === undefined
+        ? null
+        : args.suppressedCandidates,
     hasBypassBug: args.hasBypassBug ?? false,
   };
 }
