@@ -345,10 +345,25 @@ const i7ConfidenceTierValid: InvariantCheck = (f) => {
 };
 
 /** I8 — `source_answer_type` ↔ `publication_state` coherence (when
- *  observable). Two anchored equivalences:
- *    source_answer_type === "runtime_error"   ⇒ state === "failed"
- *    source_answer_type === "safety_refusal"  ⇒ state === "withheld"
- *  Other values are not constrained — only the locked equivalences. */
+ *  observable). The runtime contract has one strict bi-directional
+ *  equivalence and one strict one-way implication:
+ *
+ *    runtime_error  ⇔ failed            (bi-directional)
+ *    safety_refusal ⇒ withheld          (forward only — withheld may
+ *                                        also be paired with
+ *                                        empty_or_invalid /
+ *                                        substantive_answer per
+ *                                        validator-blocking paths)
+ *
+ *  Both directions of `runtime_error ⇔ failed` are enforced — an
+ *  orphan `state="failed"` whose source_answer_type is anything other
+ *  than "runtime_error" is just as much a contract regression as the
+ *  forward direction (the failure envelope's only legitimate origin is
+ *  a runtime error per `resolve-terminal-outcome.ts`). The reverse of
+ *  the safety_refusal axis is intentionally NOT enforced because the
+ *  withheld state legitimately accepts other source_answer_type
+ *  values (empty_or_invalid for empty bodies, substantive_answer for
+ *  validator-blocking withholds). */
 const i8SourceAnswerTypeCoherent: InvariantCheck = (f) => {
   if (f.source_answer_type === null) {
     return notObservable(
@@ -359,6 +374,7 @@ const i8SourceAnswerTypeCoherent: InvariantCheck = (f) => {
   }
   if (f.publication_state === null) return null;
 
+  // Forward: source_answer_type ⇒ publication_state.
   if (f.source_answer_type === "runtime_error" && f.publication_state !== "failed") {
     return violation(
       "I8_SOURCE_ANSWER_TYPE_INCOHERENT",
@@ -370,6 +386,19 @@ const i8SourceAnswerTypeCoherent: InvariantCheck = (f) => {
     return violation(
       "I8_SOURCE_ANSWER_TYPE_INCOHERENT",
       `source_answer_type='safety_refusal' but publication_state='${f.publication_state}' (expected 'withheld')`,
+      { source_answer_type: f.source_answer_type, publication_state: f.publication_state },
+    );
+  }
+
+  // Reverse (bi-directional half): publication_state="failed" MUST be
+  // paired with source_answer_type="runtime_error". The failure
+  // envelope has exactly one origin per the runtime contract (see
+  // `resolve-terminal-outcome.ts` line ~507), so any other pairing is
+  // an orphan-state regression.
+  if (f.publication_state === "failed" && f.source_answer_type !== "runtime_error") {
+    return violation(
+      "I8_SOURCE_ANSWER_TYPE_INCOHERENT",
+      `publication_state='failed' but source_answer_type='${f.source_answer_type}' (expected 'runtime_error')`,
       { source_answer_type: f.source_answer_type, publication_state: f.publication_state },
     );
   }

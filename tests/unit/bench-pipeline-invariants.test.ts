@@ -403,8 +403,8 @@ describe("bench-pipeline-invariants — I7 (confidence_tier vocab)", () => {
   });
 });
 
-describe("bench-pipeline-invariants — I8 (source_answer_type ↔ publication_state)", () => {
-  it("flags runtime_error not paired with publication_state=failed", () => {
+describe("bench-pipeline-invariants — I8 (source_answer_type ⇔ publication_state)", () => {
+  it("forward: flags runtime_error not paired with publication_state=failed", () => {
     const result = checkRunRecord(
       record(
         fields({
@@ -417,23 +417,98 @@ describe("bench-pipeline-invariants — I8 (source_answer_type ↔ publication_s
     expect(result.records.find((r) => r.code === "I8_SOURCE_ANSWER_TYPE_INCOHERENT")).toBeTruthy();
   });
 
-  it("flags safety_refusal not paired with publication_state=withheld", () => {
+  it("forward: flags safety_refusal not paired with publication_state=withheld", () => {
     const result = checkRunRecord(
       record(
         fields({
           publication_state: "advisory",
           source_answer_type: "safety_refusal",
+          // I3 also wants withheld_causes; not relevant here, advisory
+          // doesn't trigger I3.
         }),
       ),
     );
     expect(result.hasViolations).toBe(true);
+    expect(result.records.find((r) => r.code === "I8_SOURCE_ANSWER_TYPE_INCOHERENT")).toBeTruthy();
   });
 
-  it("tolerates other source_answer_type values without enforcing equivalences", () => {
+  it("reverse: flags publication_state=failed without source_answer_type=runtime_error", () => {
     const result = checkRunRecord(
-      record(fields({ source_answer_type: "synthesized" })),
+      record(
+        fields({
+          publication_state: "failed",
+          publication_reason_code: "FAILED_RUNTIME_ERROR",
+          source_answer_type: "synthesized", // orphan — should be runtime_error
+          chosen_source: "none",
+          candidate_count: 0,
+          candidate_count_positive: false,
+          body_equals_failure_envelope: true,
+          body_equals_withhold_envelope: false,
+        }),
+      ),
     );
-    expect(result.hasViolations).toBe(false);
+    expect(result.hasViolations).toBe(true);
+    const i8 = result.records.find((r) => r.code === "I8_SOURCE_ANSWER_TYPE_INCOHERENT");
+    expect(i8).toBeTruthy();
+    expect(i8?.detail).toMatch(/expected 'runtime_error'/);
+  });
+
+  it("does NOT enforce reverse for safety_refusal (withheld accepts other source_answer_type values)", () => {
+    // The withheld state legitimately accepts source_answer_type values
+    // beyond safety_refusal — empty_or_invalid (empty body) and
+    // substantive_answer (validator-blocking withholds) are valid pairings
+    // per server/lib/runtime/terminal-outcome/resolve-terminal-outcome.ts.
+    // Only the forward direction `safety_refusal ⇒ withheld` is locked.
+    const empty = checkRunRecord(
+      record(
+        fields({
+          publication_state: "withheld",
+          publication_reason_code: "WITHHELD_EMPTY_OR_INVALID",
+          withheld_causes: [],
+          source_answer_type: "empty_or_invalid",
+          chosen_source: "none",
+          candidate_count: 0,
+          candidate_count_positive: false,
+          body_equals_withhold_envelope: true,
+          body_equals_failure_envelope: false,
+        }),
+      ),
+    );
+    expect(empty.records.find((r) => r.code === "I8_SOURCE_ANSWER_TYPE_INCOHERENT"))
+      .toBeUndefined();
+
+    const validatorBlocked = checkRunRecord(
+      record(
+        fields({
+          publication_state: "withheld",
+          publication_reason_code: "WITHHELD_VALIDATOR_BLOCKING",
+          withheld_causes: ["validator_block"],
+          source_answer_type: "substantive_answer",
+          body_equals_withhold_envelope: true,
+        }),
+      ),
+    );
+    expect(validatorBlocked.records.find((r) => r.code === "I8_SOURCE_ANSWER_TYPE_INCOHERENT"))
+      .toBeUndefined();
+  });
+
+  it("passes when source_answer_type is 'substantive_answer' and publication_state is certified or advisory", () => {
+    const certified = checkRunRecord(
+      record(fields({ source_answer_type: "substantive_answer", publication_state: "certified" })),
+    );
+    expect(certified.records.find((r) => r.code === "I8_SOURCE_ANSWER_TYPE_INCOHERENT"))
+      .toBeUndefined();
+    const advisory = checkRunRecord(
+      record(
+        fields({
+          source_answer_type: "substantive_answer",
+          publication_state: "advisory",
+          publication_reason_code: "ADVISORY_R6_FIELD_PROJECTION_GAP",
+        }),
+      ),
+    );
+    expect(advisory.records.find((r) => r.code === "I8_SOURCE_ANSWER_TYPE_INCOHERENT"))
+      .toBeUndefined();
   });
 });
 

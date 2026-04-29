@@ -176,7 +176,7 @@ input to the checker.
 | `I5_CHOSEN_SOURCE_MISSING_OR_INVALID` | `chosen_source` (gate metadata) must be in `{synth, baseline, recovery, none}`. |
 | `I6_CANDIDATE_COUNT_INVALID` | `candidate_count` must be a non-negative integer; on `certified`/`advisory` it must be ≥ 1. |
 | `I7_CONFIDENCE_TIER_INVALID` | `confidence_tier` (when emitted) must be one of `{none, low, medium, high}`. |
-| `I8_SOURCE_ANSWER_TYPE_INCOHERENT` | Locked equivalences: `source_answer_type="runtime_error"` ⇔ `publication_state="failed"`; `source_answer_type="safety_refusal"` ⇔ `publication_state="withheld"`. |
+| `I8_SOURCE_ANSWER_TYPE_INCOHERENT` | Locked coherence: `source_answer_type="runtime_error"` ⇔ `publication_state="failed"` (bi-directional — failure envelope's only legitimate origin is a runtime error); `source_answer_type="safety_refusal"` ⇒ `publication_state="withheld"` (forward only — withheld also legitimately accepts `empty_or_invalid` and `substantive_answer` per validator-blocking paths). |
 
 Every invariant additionally has a `*_NOT_OBSERVABLE` sibling that the
 checker emits when the necessary field was not exposed by the running
