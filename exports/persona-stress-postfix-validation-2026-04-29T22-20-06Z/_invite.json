@@ -1,0 +1,22 @@
+{
+  "code": "POSTFIXMBOZB",
+  "id": 3468,
+  "source": "auto_minted_via_admin",
+  "baseUrl": "http://127.0.0.1:5000",
+  "mintedAt": "2026-04-29T22:20:06.907Z",
+  "remainingUsesAtStartup": 50,
+  "budgetMin": 30,
+  "rawApiResponse": {
+    "id": 3468,
+    "code": "POSTFIXMBOZB",
+    "label": "Task #1198 post-fix truth-integrity validation (auto-minted)",
+    "maxUses": 50,
+    "useCount": 0,
+    "adaptiveCalibrationEnabled": true,
+    "referralSlug": null,
+    "runMode": null,
+    "creditGrant": 0,
+    "createdAt": "2026-04-29T22:20:06.846Z",
+    "expiresAt": "2026-05-04T22:20:06.845Z"
+  }
+}

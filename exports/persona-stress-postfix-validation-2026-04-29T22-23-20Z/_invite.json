@@ -1,0 +1,22 @@
+{
+  "code": "POSTFIXOHCU9",
+  "id": 3473,
+  "source": "auto_minted_via_admin",
+  "baseUrl": "http://127.0.0.1:5000",
+  "mintedAt": "2026-04-29T23:20:30.284Z",
+  "remainingUsesAtStartup": 50,
+  "budgetMin": 30,
+  "rawApiResponse": {
+    "id": 3473,
+    "code": "POSTFIXOHCU9",
+    "label": "Task #1198 post-fix truth-integrity validation (auto-minted)",
+    "maxUses": 50,
+    "useCount": 0,
+    "adaptiveCalibrationEnabled": true,
+    "referralSlug": null,
+    "runMode": null,
+    "creditGrant": 0,
+    "createdAt": "2026-04-29T23:20:30.277Z",
+    "expiresAt": "2026-05-04T23:20:30.276Z"
+  }
+}

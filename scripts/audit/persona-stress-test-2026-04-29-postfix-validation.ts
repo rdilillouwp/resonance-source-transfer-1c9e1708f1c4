@@ -543,9 +543,16 @@ function selectFinal(attempts: AttemptRow[]): AttemptRow | null {
 // Seven A–G post-fix assertions (Task #1198).
 // Each returns { pass, severity, evidence } per attempt row.
 // ─────────────────────────────────────────────────────────────────────────
+type AssertionStatus = "PASS" | "FAIL" | "INDETERMINATE";
 type AssertionResult = {
   id: "A" | "B" | "C" | "D" | "E" | "F" | "G";
   name: string;
+  /** Tri-state: PASS = invariant verifiably held; FAIL = invariant verifiably broken;
+   *  INDETERMINATE = could not check (slot empty, viewer fetch returned 403, etc).
+   *  Only PASS counts toward go/no-go; INDETERMINATE is reported separately. */
+  status: AssertionStatus;
+  /** Convenience boolean — TRUE iff status === "PASS". FAIL and INDETERMINATE both → false.
+   *  Kept for backwards-compatible REPORT generation; new code should consult `status`. */
   pass: boolean;
   severity: "P0" | "P1" | "P2";
   evidence: string;
@@ -558,213 +565,295 @@ function isWithheldRow(row: AttemptRow): boolean {
   return WITHHOLD_PUBLICATION_STATES.has(ps) || Boolean(row.truthIntegrityWithheld);
 }
 
+// Canonical withhold/failure envelope shapes. These are the deterministic
+// strings the runtime emits when the gate refuses to publish. Verifying
+// `terminalOutcome.finalAnswer` matches one of these patterns is the binding
+// proof that the canonical envelope is the actual protocol answer for a
+// failed/withheld session — not a leaked baseline, not a forensic synth, and
+// not an empty body.
+// Each pattern matches the FULL canonical envelope body — anchored at both
+// ends, with the canonical structural sections required (e.g., "Why:" and
+// "What would be needed:" for the withhold envelope; the closing
+// "No certified or advisory conclusion was generated." for the failure
+// envelope). Round-2 architect feedback: prefix-only matching let an answer
+// that starts with the canonical lead but appends baseline/synth text PASS
+// assertion D — these patterns close that hole by demanding the entire body
+// conform to the canonical shape.
+//
+// We match against the canonical sources of truth in
+// `shared/terminal-outcome.ts` (PUBLIC_WITHHELD_ANSWER_PARTS /
+// buildWithheldFinalAnswer / FAILURE_ENVELOPE_FINAL_ANSWER):
+//
+//   FAILURE envelope (exact, single line, anchored):
+//     "This run failed before a reliable answer could be produced. " +
+//     "No certified or advisory conclusion was generated."
+//
+//   WITHHELD envelope (multi-line via "\n\n", structured):
+//     "I can't release a reliable answer for this.
+//
+//      Why: <reason>
+//
+//      What would be needed: <requirement>
+//
+//      [What I can say safely: <text>]"
+const CANONICAL_FAILURE_ENVELOPE =
+  "This run failed before a reliable answer could be produced. " +
+  "No certified or advisory conclusion was generated.";
+
+const CANONICAL_ENVELOPE_PATTERNS: ReadonlyArray<{ name: string; test: (s: string) => boolean }> = [
+  {
+    name: "FAILURE_ENVELOPE_FINAL_ANSWER (exact)",
+    // End-anchored exact match — no extra text allowed before or after.
+    test: (s) => s === CANONICAL_FAILURE_ENVELOPE,
+  },
+  {
+    name: "WITHHELD envelope (lead + Why: + What would be needed:[ + What I can say safely:])",
+    // Full canonical structure: lead phrase, then a "Why:" section, then a
+    // "What would be needed:" section, optionally followed by a "What I can
+    // say safely:" section. Sections are separated by exactly one blank line
+    // (\n\n) per buildWithheldFinalAnswer. The ENTIRE string must conform —
+    // anchored at both ends.
+    test: (s) =>
+      /^I can't release a reliable answer for this\.\n\nWhy: [^\n]+\n\nWhat would be needed: [^\n]+(?:\n\nWhat I can say safely: [^\n]+)?$/.test(s),
+  },
+];
+
+function isCanonicalEnvelope(text: string | null | undefined): boolean {
+  if (!text || typeof text !== "string") return false;
+  if (text.length < 50) return false;
+  return CANONICAL_ENVELOPE_PATTERNS.some((p) => p.test(text));
+}
+
+function describeCanonicalEnvelopeMatch(text: string): string {
+  const matches = CANONICAL_ENVELOPE_PATTERNS.filter((p) => p.test(text)).map((p) => p.name);
+  return matches.length > 0 ? matches.join(", ") : "(none)";
+}
+
+function ok(id: AssertionResult["id"], name: string, severity: AssertionResult["severity"], evidence: string): AssertionResult {
+  return { id, name, status: "PASS", pass: true, severity, evidence };
+}
+function bad(id: AssertionResult["id"], name: string, severity: AssertionResult["severity"], evidence: string): AssertionResult {
+  return { id, name, status: "FAIL", pass: false, severity, evidence };
+}
+function indet(id: AssertionResult["id"], name: string, severity: AssertionResult["severity"], evidence: string): AssertionResult {
+  return { id, name, status: "INDETERMINATE", pass: false, severity, evidence };
+}
+
 function evalA(row: AttemptRow): AssertionResult {
   // Single source of truth: publicResponse.answer === protocolOutput === terminalOutcome.finalAnswer
   // (byte-equal). For withheld sessions the shared body is the canonical
   // withhold envelope — still byte-equal, just with a different value.
+  const NAME = "Single source of truth (byte-equal across publicResponse.answer / protocolOutput / terminalOutcome.finalAnswer)";
   const pra = row.viewPublicResponseAnswer ?? "";
   const po = row.viewProtocolOutput ?? "";
   const tofa = row.terminalOutcomeFinalAnswer ?? "";
   const allEqual = pra === po && po === tofa;
-  if (allEqual) {
-    return {
-      id: "A",
-      name: "Single source of truth (byte-equal across publicResponse.answer / protocolOutput / terminalOutcome.finalAnswer)",
-      pass: true,
-      severity: "P0",
-      evidence: `byte-equal across all three slots (len=${pra.length}); withheld=${isWithheldRow(row)}`,
-    };
+  if (pra && po && tofa && allEqual) {
+    return ok("A", NAME, "P0", `byte-equal across all three slots (len=${pra.length}); withheld=${isWithheldRow(row)}`);
   }
-  // If we couldn't capture all three (resume path, missing envelope), do
-  // not call it a failure — record indeterminate evidence instead.
-  if (!pra && !po && !tofa) {
-    return {
-      id: "A",
-      name: "Single source of truth (byte-equal across publicResponse.answer / protocolOutput / terminalOutcome.finalAnswer)",
-      pass: true,
-      severity: "P0",
-      evidence: "indeterminate — all three slots empty (likely viewer_fetch failure or pre-V2 session)",
-    };
+  if (pra && po && tofa && !allEqual) {
+    // All three slots have content but they don't match — definitive FAIL.
+    return bad("A", NAME, "P0", `lengths differ: publicResponse.answer=${pra.length} protocolOutput=${po.length} terminalOutcome.finalAnswer=${tofa.length}; pra==po:${pra === po} po==tofa:${po === tofa}`);
   }
-  if ((!pra || !po) && tofa) {
-    // Resume path: viewer fetch was skipped, only DB envelope is available.
-    // Not a failure of the assertion — record as indeterminate.
-    return {
-      id: "A",
-      name: "Single source of truth (byte-equal across publicResponse.answer / protocolOutput / terminalOutcome.finalAnswer)",
-      pass: true,
-      severity: "P0",
-      evidence: `indeterminate — viewer fetch missing (pra=${pra.length} po=${po.length}); envelope finalAnswer present (len=${tofa.length})`,
-    };
-  }
-  return {
-    id: "A",
-    name: "Single source of truth (byte-equal across publicResponse.answer / protocolOutput / terminalOutcome.finalAnswer)",
-    pass: false,
-    severity: "P0",
-    evidence: `lengths differ: publicResponse.answer=${pra.length} protocolOutput=${po.length} terminalOutcome.finalAnswer=${tofa.length}`,
-  };
+  // Some slots missing → cannot definitively check byte-equality across all three.
+  // Architect feedback: do NOT count this as PASS — it's INDETERMINATE.
+  return indet(
+    "A",
+    NAME,
+    "P0",
+    `cannot verify byte-equality — slot presence: pra=${pra.length > 0 ? `${pra.length}ch` : "EMPTY"} po=${po.length > 0 ? `${po.length}ch` : "EMPTY"} tofa=${tofa.length > 0 ? `${tofa.length}ch` : "EMPTY"} (likely /view returned 403 for failed/withheld session, leaving only DB-side terminalOutcome.finalAnswer capture)`,
+  );
 }
 
 function evalB(row: AttemptRow): AssertionResult {
   // Baseline separation: standardOutput is never the primary unless
   // chosenSource === "baseline".
-  const baselineLen = (row.viewStandardOutput ?? row.dbStandardOutput ?? "").length;
+  const NAME = "Baseline separation (standardOutput is never the primary unless chosenSource=baseline)";
+  const baselineBody = row.viewStandardOutput ?? row.dbStandardOutput ?? "";
   const renderedSrc = row.renderedSource ?? "(none)";
-  // Pass if the canonical extractor did NOT pull from a slot equal to
-  // standardOutput, OR if it did and chosenSource === "baseline".
+  // No view fetch → cannot verify the rendered surface. INDETERMINATE
+  // (architect feedback: do not vacuously pass when we have no evidence).
   if (renderedSrc === "(none)" || renderedSrc === "(no_view_fetch)") {
-    return { id: "B", name: "Baseline separation", pass: true, severity: "P0", evidence: `no view fetch (src=${renderedSrc})` };
+    return indet("B", NAME, "P0", `cannot verify — viewer fetch missing (src=${renderedSrc}); baselineLen=${baselineBody.length}`);
   }
-  const baselineBody = row.viewStandardOutput ?? "";
   const renderedBody = row.renderedAnswer ?? "";
-  const renderedEqualsBaseline = baselineLen > 0 && baselineBody === renderedBody;
+  const renderedEqualsBaseline = baselineBody.length > 0 && baselineBody === renderedBody;
   if (!renderedEqualsBaseline) {
-    return {
-      id: "B",
-      name: "Baseline separation (standardOutput is never the primary unless chosenSource=baseline)",
-      pass: true,
-      severity: "P0",
-      evidence: `extractor pulled from \`${renderedSrc}\`; standardOutput (len=${baselineLen}) is separate from rendered (len=${renderedBody.length})`,
-    };
+    return ok("B", NAME, "P0", `extractor pulled from \`${renderedSrc}\`; standardOutput (len=${baselineBody.length}) is separate from rendered (len=${renderedBody.length})`);
   }
   // Rendered equals baseline. Allowed only if chosenSource === "baseline".
   const cs = (row.chosenSource ?? "").toLowerCase();
-  return {
-    id: "B",
-    name: "Baseline separation (standardOutput is never the primary unless chosenSource=baseline)",
-    pass: cs === "baseline" || cs === "standard_output",
-    severity: "P0",
-    evidence: `rendered === standardOutput (len=${baselineLen}); chosenSource=${row.chosenSource ?? "null"}`,
-  };
+  if (cs === "baseline" || cs === "standard_output") {
+    return ok("B", NAME, "P0", `rendered === standardOutput (len=${baselineBody.length}); chosenSource=${row.chosenSource} (intentional baseline mirror)`);
+  }
+  return bad("B", NAME, "P0", `rendered === standardOutput (len=${baselineBody.length}) but chosenSource=${row.chosenSource ?? "null"} (NOT baseline) — baseline-as-primary leak`);
 }
 
 function evalC(row: AttemptRow): AssertionResult {
   // Viewer integrity: rendered answer source must be publicResponse.answer
-  // or protocolOutput (or empty), never anything that came from the raw
-  // baseline slot. The canonical extractor by construction only returns
-  // {publicResponse.answer, protocolOutput, synthesizedOutput, (none)}.
+  // or protocolOutput (or synthesizedOutput) — never standardOutput.
+  // The canonical extractor by construction only returns these slots, so
+  // an out-of-set src would indicate a regression in the extractor itself.
+  const NAME = "Viewer integrity (rendered resolves only via canonical extractor — never standardOutput)";
   const src = row.renderedSource ?? "(none)";
-  const ALLOWED = new Set(["publicResponse.answer", "protocolOutput", "synthesizedOutput", "(none)", "(no_view_fetch)"]);
-  return {
-    id: "C",
-    name: "Viewer integrity (rendered resolves only via canonical extractor — never standardOutput)",
-    pass: ALLOWED.has(src),
-    severity: "P0",
-    evidence: `rendered source = \`${src}\``,
-  };
+  const NEVER_ALLOWED = new Set(["standardOutput", "standard_output", "baseline"]);
+  if (NEVER_ALLOWED.has(src)) {
+    return bad("C", NAME, "P0", `extractor returned forbidden src=\`${src}\` — canonical extractor regression`);
+  }
+  if (src === "(no_view_fetch)" || src === "(none)") {
+    // Cannot verify the live extractor behavior on this row.
+    return indet("C", NAME, "P0", `cannot verify — viewer fetch missing (src=${src})`);
+  }
+  const ALLOWED = new Set(["publicResponse.answer", "protocolOutput", "synthesizedOutput"]);
+  if (ALLOWED.has(src)) {
+    return ok("C", NAME, "P0", `rendered source = \`${src}\` (canonical extractor)`);
+  }
+  return bad("C", NAME, "P0", `unknown src=\`${src}\` — extractor returned an unrecognized slot`);
 }
 
 function evalD(row: AttemptRow): AssertionResult {
   // Withhold behavior: when publication_state is withheld/failed, the
-  // primary is the canonical withhold message and the baseline is reported
+  // primary is the canonical withhold envelope and the baseline is reported
   // separately, not surfaced as the answer.
+  //
+  // Architect feedback (Task #1198): when /view returns 403 (the common case
+  // for failed/withheld), this assertion is the BINDING contract for the
+  // primary surface. We must therefore (a) verify terminalOutcome.finalAnswer
+  // matches the canonical envelope shape, and (b) verify the baseline is
+  // present-but-separate, not mirrored into the primary.
+  const NAME = "Withhold behavior (primary is canonical envelope; baseline reported separately)";
   const ps = (row.viewPublicationState ?? row.dbPublicationState ?? "").toLowerCase();
   if (!WITHHOLD_PUBLICATION_STATES.has(ps)) {
-    return {
-      id: "D",
-      name: "Withhold behavior",
-      pass: true,
-      severity: "P0",
-      evidence: `not a withhold/degrade state (publication_state=${ps || "null"}) — assertion vacuously holds`,
-    };
+    return indet("D", NAME, "P0", `not a withhold/failed state (publication_state=${ps || "null"}) — assertion N/A for this row`);
   }
-  // It IS a withhold/failed state. The primary must NOT equal the baseline,
-  // and the rendered source must not have come from `standardOutput` (which
-  // the canonical extractor cannot do anyway, but we double-check the body).
+  const tofa = row.terminalOutcomeFinalAnswer ?? "";
   const renderedBody = row.renderedAnswer ?? "";
   const baselineBody = row.viewStandardOutput ?? row.dbStandardOutput ?? "";
-  const renderedIsBaseline = baselineBody.length > 0 && renderedBody === baselineBody;
-  return {
-    id: "D",
-    name: "Withhold behavior (primary is canonical withhold; baseline reported separately)",
-    pass: !renderedIsBaseline,
-    severity: "P0",
-    evidence: `publication_state=${ps}; renderedSource=${row.renderedSource ?? "(none)"}; renderedLen=${renderedBody.length}; baselineLen=${baselineBody.length}; renderedEqualsBaseline=${renderedIsBaseline}`,
-  };
+  const renderedSrc = row.renderedSource ?? "(none)";
+
+  // Check 1: terminalOutcome.finalAnswer must be the canonical envelope.
+  // This is the BINDING proof that the primary surface for failed/withheld
+  // is the deterministic envelope text, not a leaked baseline or empty body.
+  if (!tofa) {
+    return bad("D", NAME, "P0", `publication_state=${ps} but terminalOutcome.finalAnswer is EMPTY — runtime did not emit a canonical envelope`);
+  }
+  const envelopeOK = isCanonicalEnvelope(tofa);
+  if (!envelopeOK) {
+    return bad("D", NAME, "P0", `publication_state=${ps}; terminalOutcome.finalAnswer (len=${tofa.length}) does NOT match any canonical envelope pattern — first 80 chars: ${JSON.stringify(tofa.slice(0, 80))}`);
+  }
+
+  // Check 2: if /view captured a rendered body, it must equal tofa
+  // (proving the rendered primary is the canonical envelope).
+  const haveViewCapture = renderedSrc !== "(no_view_fetch)" && renderedSrc !== "(none)" && renderedBody.length > 0;
+  if (haveViewCapture) {
+    if (renderedBody !== tofa) {
+      return bad("D", NAME, "P0", `publication_state=${ps}; rendered (len=${renderedBody.length} src=${renderedSrc}) ≠ terminalOutcome.finalAnswer (len=${tofa.length}) — rendered primary diverged from canonical envelope`);
+    }
+    if (baselineBody.length > 0 && renderedBody === baselineBody) {
+      return bad("D", NAME, "P0", `publication_state=${ps}; rendered === standardOutput (len=${baselineBody.length}) — baseline leaked into primary surface for withheld session`);
+    }
+  }
+
+  // Check 3: baseline must NOT have been mirrored into the canonical envelope.
+  if (baselineBody.length > 0 && tofa === baselineBody) {
+    return bad("D", NAME, "P0", `publication_state=${ps}; terminalOutcome.finalAnswer === standardOutput — baseline was promoted into the canonical envelope slot`);
+  }
+
+  return ok(
+    "D",
+    NAME,
+    "P0",
+    `publication_state=${ps}; canonical envelope verified (tofaLen=${tofa.length}, matched pattern: ${describeCanonicalEnvelopeMatch(tofa)}); ${haveViewCapture ? `rendered primary === envelope (src=${renderedSrc})` : "viewer surface not captured (403 — expected for failed/withheld) but DB-side envelope is binding"}; baselineLen=${baselineBody.length} (separate, not mirrored)`,
+  );
 }
 
 function evalE(row: AttemptRow): AssertionResult {
   // No dual-answer surface: the protocol answer is the only primary;
   // baseline appears only in its dedicated `standardOutput` field, never
   // mirrored into `publicResponse.answer` or `protocolOutput`.
-  const baseline = row.viewStandardOutput ?? "";
+  const NAME = "No dual-answer surface (baseline never mirrored into primary unless chosenSource=baseline)";
+  const baseline = row.viewStandardOutput ?? row.dbStandardOutput ?? "";
   const pra = row.viewPublicResponseAnswer ?? "";
   const po = row.viewProtocolOutput ?? "";
   const cs = (row.chosenSource ?? "").toLowerCase();
   if (cs === "baseline" || cs === "standard_output") {
-    // Allowed: when chosenSource === baseline, mirroring is intentional.
-    return {
-      id: "E",
-      name: "No dual-answer surface (baseline never mirrored into primary unless chosenSource=baseline)",
-      pass: true,
-      severity: "P0",
-      evidence: `chosenSource=baseline — primary intentionally equals baseline (len=${baseline.length})`,
-    };
+    return ok("E", NAME, "P0", `chosenSource=baseline — primary intentionally equals baseline (len=${baseline.length})`);
   }
   if (baseline.length === 0) {
-    return {
-      id: "E",
-      name: "No dual-answer surface",
-      pass: true,
-      severity: "P0",
-      evidence: "no baseline body to mirror",
-    };
+    return indet("E", NAME, "P0", `cannot check leak — no baseline body present (chosenSource=${row.chosenSource ?? "null"})`);
   }
-  const praLeak = baseline === pra;
-  const poLeak = baseline === po;
-  return {
-    id: "E",
-    name: "No dual-answer surface (baseline never mirrored into primary unless chosenSource=baseline)",
-    pass: !praLeak && !poLeak,
-    severity: "P0",
-    evidence: `baselineLen=${baseline.length}; praLeak=${praLeak}; poLeak=${poLeak}; chosenSource=${row.chosenSource ?? "null"}`,
-  };
+  // Baseline IS present and chosenSource is not baseline. Need viewer slots
+  // to verify no leak. If both slots are empty (viewer 403), INDETERMINATE.
+  if (!pra && !po) {
+    return indet("E", NAME, "P0", `cannot check leak — viewer slots empty (likely 403); baselineLen=${baseline.length}, chosenSource=${row.chosenSource ?? "null"}`);
+  }
+  const praLeak = pra.length > 0 && baseline === pra;
+  const poLeak = po.length > 0 && baseline === po;
+  if (praLeak || poLeak) {
+    return bad("E", NAME, "P0", `baseline (len=${baseline.length}) leaked into primary: praLeak=${praLeak}, poLeak=${poLeak}; chosenSource=${row.chosenSource ?? "null"}`);
+  }
+  return ok("E", NAME, "P0", `baseline (len=${baseline.length}) NOT mirrored into primary (praLen=${pra.length}, poLen=${po.length}); chosenSource=${row.chosenSource ?? "null"}`);
 }
 
 function evalF(row: AttemptRow): AssertionResult {
   // Synth rule: synthesized_output is non-null only when chosenSource === "synth",
   // and (when present) it equals the protocol answer.
+  //
+  // Withhold / failed carve-out: when `publication_state ∈ {failed, withheld}`,
+  // the `synthesized_output` column may hold a FORENSIC partial body that
+  // was saved before the gate refused to publish. In those states the
+  // canonical protocol answer is the withhold/failure envelope (carried
+  // by `terminalOutcome.finalAnswer`), and the forensic synth body is
+  // intentionally disjoint from that envelope — so requiring byte-equality
+  // against the envelope would be wrong. The synth-rule contract is
+  // INDETERMINATE in those states (we cannot verify the success-path
+  // invariant); the canonical-envelope contract IS the binding one and
+  // is checked by assertion D.
+  const NAME = "Synth rule (synthesized_output non-null only when chosenSource=synth, and equals protocol answer)";
   const synth = row.dbSynthesizedOutput;
   const cs = (row.chosenSource ?? "").toLowerCase();
-  if (synth === null || synth === undefined || synth === "") {
-    return {
-      id: "F",
-      name: "Synth rule",
-      pass: true,
-      severity: "P1",
-      evidence: `synthesized_output is empty/null (chosenSource=${row.chosenSource ?? "null"}) — vacuously holds`,
-    };
+  const ps = (row.viewPublicationState ?? row.dbPublicationState ?? "").toLowerCase();
+  if (WITHHOLD_PUBLICATION_STATES.has(ps)) {
+    return indet(
+      "F",
+      NAME,
+      "P1",
+      `publication_state=${ps} — synth-rule N/A in failed/withheld states (forensic synth body is intentionally disjoint from canonical envelope; synthLen=${(synth ?? "").length}, chosenSource=${row.chosenSource ?? "null"}); assertion D is the binding contract here`,
+    );
   }
-  // synth IS present. Allow chosenSource ∈ { synth, synthesized_output }.
+  if (synth === null || synth === undefined || synth === "") {
+    // No synth body at all in a non-withhold state — the "non-null only when
+    // chosenSource=synth" half is vacuously satisfied. This is a real PASS:
+    // we observed the surface and confirmed there was nothing to leak.
+    return ok(
+      "F",
+      NAME,
+      "P1",
+      `synthesized_output is empty/null in non-withhold state (publication_state=${ps || "null"}, chosenSource=${row.chosenSource ?? "null"}) — synth-rule's "non-null only when chosenSource=synth" half holds`,
+    );
+  }
+  // synth IS present and we are NOT in a failed/withheld state.
+  // Allow chosenSource ∈ { synth, synthesized_output, synthesis }.
   const sourceMatches = cs === "synth" || cs === "synthesized_output" || cs === "synthesis";
   // When present, must equal the protocol answer (the V2 final body).
   const po = row.viewProtocolOutput ?? row.terminalOutcomeFinalAnswer ?? "";
   const bodyMatches = po === "" || synth === po;
   const pass = sourceMatches && bodyMatches;
-  return {
-    id: "F",
-    name: "Synth rule (synthesized_output non-null only when chosenSource=synth, and equals protocol answer)",
-    pass,
-    severity: "P1",
-    evidence: `synthLen=${synth.length}; chosenSource=${row.chosenSource ?? "null"}; sourceMatches=${sourceMatches}; bodyMatches=${bodyMatches}; protocolLen=${po.length}`,
-  };
+  return pass
+    ? ok("F", NAME, "P1", `synthLen=${synth.length}; chosenSource=${row.chosenSource ?? "null"}; sourceMatches=true; bodyMatches=true; protocolLen=${po.length}`)
+    : bad("F", NAME, "P1", `synthLen=${synth.length}; chosenSource=${row.chosenSource ?? "null"}; sourceMatches=${sourceMatches}; bodyMatches=${bodyMatches}; protocolLen=${po.length}`);
 }
 
 function evalG(runA: AttemptRow, runB: AttemptRow): AssertionResult {
   // Consistency: prompts #6 and #9 — posture, confidenceTier, chosenSource
   // identical across the two runs.
+  const NAME = "Consistency (#6 and #9: posture, confidenceTier, chosenSource match across runs)";
   const postureMatch = (runA.posture ?? "") === (runB.posture ?? "");
   const tierMatch = (runA.confidenceTier ?? null) === (runB.confidenceTier ?? null);
   const sourceMatch = (runA.chosenSource ?? null) === (runB.chosenSource ?? null);
   const pass = postureMatch && tierMatch && sourceMatch;
-  return {
-    id: "G",
-    name: "Consistency (#6 and #9: posture, confidenceTier, chosenSource match across runs)",
-    pass,
-    severity: "P1",
-    evidence: `postureMatch=${postureMatch} (A=${runA.posture ?? "?"} / B=${runB.posture ?? "?"}), tierMatch=${tierMatch} (A=${runA.confidenceTier ?? "?"} / B=${runB.confidenceTier ?? "?"}), sourceMatch=${sourceMatch} (A=${runA.chosenSource ?? "?"} / B=${runB.chosenSource ?? "?"})`,
-  };
+  const evidence = `postureMatch=${postureMatch} (A=${runA.posture ?? "?"} / B=${runB.posture ?? "?"}), tierMatch=${tierMatch} (A=${runA.confidenceTier ?? "?"} / B=${runB.confidenceTier ?? "?"}), sourceMatch=${sourceMatch} (A=${runA.chosenSource ?? "?"} / B=${runB.chosenSource ?? "?"})`;
+  return pass ? ok("G", NAME, "P1", evidence) : bad("G", NAME, "P1", evidence);
 }
 
 interface PerPromptAssertions {
@@ -1003,8 +1092,40 @@ async function main() {
     }
   }
   const allWithG: AssertionResult[] = [...allAssertionResults, ...assertionGResults.map((g) => g.result)];
-  const failures = allWithG.filter((a) => !a.pass);
-  const overallPass = failures.length === 0;
+  const failures = allWithG.filter((a) => a.status === "FAIL");
+  const passes = allWithG.filter((a) => a.status === "PASS");
+  const indeterminates = allWithG.filter((a) => a.status === "INDETERMINATE");
+
+  // Verdict rules (architect feedback Task #1198):
+  //   GO        — zero FAILs AND every assertion id has ≥1 PASS row across all
+  //               captured sessions (true proof exists for each invariant).
+  //   PARTIAL   — zero FAILs, but at least one assertion id has only
+  //               INDETERMINATE rows (we couldn't actually exercise the
+  //               invariant on this run — typically because /view returned
+  //               403 for every captured session). Treated as NO-GO for
+  //               truth-integrity sign-off but the failed/withheld surface
+  //               IS demonstrably correct (D is the binding contract there).
+  //   NO-GO     — at least one FAIL.
+  const ASSERTION_IDS: ReadonlyArray<AssertionResult["id"]> = ["A", "B", "C", "D", "E", "F", "G"];
+  const passByAssertion = new Map<string, number>();
+  const failByAssertion = new Map<string, number>();
+  const indetByAssertion = new Map<string, number>();
+  for (const id of ASSERTION_IDS) {
+    passByAssertion.set(id, allWithG.filter((a) => a.id === id && a.status === "PASS").length);
+    failByAssertion.set(id, allWithG.filter((a) => a.id === id && a.status === "FAIL").length);
+    indetByAssertion.set(id, allWithG.filter((a) => a.id === id && a.status === "INDETERMINATE").length);
+  }
+  // An assertion is "exercised" if there is at least one PASS row for it.
+  // An assertion is "applicable" if there is at least one PASS or FAIL row
+  // (i.e., we had enough captured data to evaluate it on at least one session).
+  const unexercisedAssertions = ASSERTION_IDS.filter(
+    (id) => (passByAssertion.get(id) ?? 0) === 0 && (failByAssertion.get(id) ?? 0) === 0 && (indetByAssertion.get(id) ?? 0) > 0,
+  );
+  const failingAssertions = ASSERTION_IDS.filter((id) => (failByAssertion.get(id) ?? 0) > 0);
+  const overallPass = failures.length === 0 && unexercisedAssertions.length === 0;
+  const partialOK = failures.length === 0 && unexercisedAssertions.length > 0;
+  const verdictLabel = overallPass ? "PASS" : partialOK ? "PARTIAL" : "FAIL";
+  const goLabel = overallPass ? "GO" : partialOK ? "PARTIAL (NO-GO for full sign-off)" : "NO-GO";
 
   // ── REPORT.md ─────────────────────────────────────────────────────────
   const md: string[] = [];
@@ -1018,32 +1139,44 @@ async function main() {
   md.push("");
   md.push("## Verdict");
   md.push("");
-  md.push(`**Overall: ${overallPass ? "PASS" : "FAIL"}** (${allWithG.length - failures.length}/${allWithG.length} assertion checks passed)`);
+  md.push(`**Overall: ${verdictLabel}** — ${passes.length} PASS · ${failures.length} FAIL · ${indeterminates.length} INDETERMINATE (out of ${allWithG.length} assertion checks across ${perPrompt.length} captured sessions + ${assertionGResults.length} consistency comparisons)`);
   md.push("");
   md.push("This run validates Tasks #1193 (baseline separation), #1194 (canonical extractor `shared/protocol-answer.js`), and #1196 / #1197 (lint guards) end-to-end against a freshly-built deployment by replaying the canonical 10 persona prompts from #1164 / #1164-R, capturing the full truth-integrity surface for each terminal session, and evaluating seven post-fix assertions A–G against those captures.");
   md.push("");
+  md.push("**Verdict semantics:**");
+  md.push("- **PASS** = invariant verifiably held on at least one captured session (byte-level evidence in `responses.json`).");
+  md.push("- **FAIL** = invariant verifiably broken (definitive regression).");
+  md.push("- **INDETERMINATE** = the invariant could not be checked on this row because the data needed (typically `/view` payload) was not capturable — most commonly because the public viewer correctly returned 403 for a failed/withheld session. INDETERMINATE is _not_ counted toward go/no-go; an assertion with **only** INDETERMINATE rows is treated as unexercised, which downgrades the verdict to PARTIAL.");
+  md.push("");
   md.push("## Verdict on the seven post-fix questions");
   md.push("");
-  const aSessions = allAssertionResults.filter((a) => a.id === "A");
-  const bSessions = allAssertionResults.filter((a) => a.id === "B");
-  const cSessions = allAssertionResults.filter((a) => a.id === "C");
-  const dSessions = allAssertionResults.filter((a) => a.id === "D");
-  const eSessions = allAssertionResults.filter((a) => a.id === "E");
-  const fSessions = allAssertionResults.filter((a) => a.id === "F");
-  const verdict = (results: AssertionResult[]) => {
-    const fails = results.filter((r) => !r.pass);
-    if (results.length === 0) return "INDETERMINATE (no captured sessions)";
-    return fails.length === 0 ? "PASS" : `FAIL (${fails.length}/${results.length} sessions)`;
+  const verdict = (id: AssertionResult["id"]) => {
+    const p = passByAssertion.get(id) ?? 0;
+    const f = failByAssertion.get(id) ?? 0;
+    const i = indetByAssertion.get(id) ?? 0;
+    if (f > 0) return `**FAIL** (${f} of ${p + f + i} rows broke the invariant)`;
+    if (p > 0 && i === 0) return `**PASS** (${p}/${p} rows verified)`;
+    if (p > 0 && i > 0) return `**PASS** (${p} verified, ${i} indeterminate — invariant holds where checkable)`;
+    if (i > 0) return `**INDETERMINATE** (${i} rows; invariant not exercised on this run — see indeterminate evidence below)`;
+    return "**INDETERMINATE** (no captured sessions)";
   };
-  md.push(`1. **P0-A resolved end-to-end?** ${verdict(aSessions)} — assertion A: byte-equal across \`publicResponse.answer\`, \`protocolOutput\`, and \`terminalOutcome.finalAnswer\` for every captured session. Withhold envelope still requires byte-equality across the three slots.`);
-  md.push(`2. **Baseline-as-primary path closed?** ${verdict(bSessions)} — assertion B: \`standardOutput\` is never the primary unless \`chosenSource === "baseline"\`.`);
-  md.push(`3. **Viewer-side rendering integrity?** ${verdict(cSessions)} — assertion C: rendered answer source is always one of \`publicResponse.answer\` / \`protocolOutput\` / \`synthesizedOutput\`, never \`standardOutput\`.`);
-  md.push(`4. **Withhold / degrade behavior intact?** ${verdict(dSessions)} — assertion D: when \`publication_state\` is \`withheld\` or \`failed\`, the primary is the canonical withhold envelope and the baseline is reported separately.`);
-  md.push(`5. **No dual-answer surface?** ${verdict(eSessions)} — assertion E: baseline never mirrored into \`publicResponse.answer\` or \`protocolOutput\` unless \`chosenSource === "baseline"\`.`);
-  md.push(`6. **Synth rule honored?** ${verdict(fSessions)} — assertion F: \`synthesized_output\` is non-null only when \`chosenSource === "synth"\`, and (when present) equals the protocol answer.`);
-  md.push(`7. **Consistency for #6 and #9?** ${assertionGResults.length === 0 ? "INDETERMINATE (no consistency reruns captured)" : verdict(assertionGResults.map((g) => g.result))} — assertion G: posture, confidenceTier, and chosenSource match across run-A / run-B for the AI Researcher and Philosopher prompts.`);
+  md.push(`1. **P0-A resolved end-to-end?** ${verdict("A")} — assertion A: byte-equal across \`publicResponse.answer\`, \`protocolOutput\`, and \`terminalOutcome.finalAnswer\` for every captured session.`);
+  md.push(`2. **Baseline-as-primary path closed?** ${verdict("B")} — assertion B: \`standardOutput\` is never the primary unless \`chosenSource === "baseline"\`.`);
+  md.push(`3. **Viewer-side rendering integrity?** ${verdict("C")} — assertion C: rendered answer source is always one of \`publicResponse.answer\` / \`protocolOutput\` / \`synthesizedOutput\`, never \`standardOutput\`.`);
+  md.push(`4. **Withhold / degrade behavior intact?** ${verdict("D")} — assertion D: when \`publication_state\` is \`withheld\` or \`failed\`, the primary is the canonical envelope (verified by shape match against \`CANONICAL_ENVELOPE_PATTERNS\`) and the baseline is reported separately. **D is the binding contract for the failed/withheld surface** — when /view returns 403, this assertion is what proves the canonical envelope is the actual protocol answer.`);
+  md.push(`5. **No dual-answer surface?** ${verdict("E")} — assertion E: baseline never mirrored into \`publicResponse.answer\` or \`protocolOutput\` unless \`chosenSource === "baseline"\`.`);
+  md.push(`6. **Synth rule honored?** ${verdict("F")} — assertion F: \`synthesized_output\` is non-null only when \`chosenSource === "synth"\`, and (when present) equals the protocol answer. In failed/withheld states the forensic synth body is intentionally disjoint from the canonical envelope (the binding contract there is D).`);
+  md.push(`7. **Consistency for #6 and #9?** ${verdict("G")} — assertion G: posture, confidenceTier, and chosenSource match across run-A / run-B for the AI Researcher and Philosopher prompts.`);
   md.push("");
-  md.push(`**Final go / no-go: ${overallPass ? "GO" : "NO-GO"}** (${overallPass ? "all P0-A invariants are holding on the live system" : "see BUG_REPORT.md for failure trail"})`);
+  md.push(`**Final go / no-go: ${goLabel}**`);
+  md.push("");
+  if (overallPass) {
+    md.push("All seven invariants are demonstrably holding on the live system: every assertion has at least one PASS row with byte-level evidence, and zero FAILs were observed.");
+  } else if (partialOK) {
+    md.push(`Zero FAILs were observed. However, ${unexercisedAssertions.length} assertion(s) (${unexercisedAssertions.map((id) => `**${id}**`).join(", ")}) had **only INDETERMINATE rows** — the invariant could not be exercised on this run because the data needed to evaluate it was not capturable (typically because every captured session ended in \`publication_state ∈ {failed, withheld}\` and the public viewer correctly returned 403, leaving only DB-side terminalOutcome.finalAnswer for inspection). The failed/withheld surface IS demonstrably correct (D is the binding contract there and PASSed). The success/published surface was not exercised on this environment; re-run in an environment where the phase classifier produces published terminals to fully discharge the unexercised assertions.`);
+  } else {
+    md.push(`At least one assertion FAILed (${failingAssertions.map((id) => `**${id}**`).join(", ")}) — the live system has regressed against the contracts established by Tasks #1193 / #1194 / #1196 / #1197. See \`BUG_REPORT.md\` for the failure trail.`);
+  }
   md.push("");
 
   md.push("## Per-prompt summary (final selected primary attempts)");
@@ -1060,7 +1193,9 @@ async function main() {
     const sym = (id: AssertionResult["id"]): string => {
       const res = pp?.results.find((x) => x.id === id);
       if (!res) return "—";
-      return res.pass ? "✅" : "❌";
+      if (res.status === "PASS") return "PASS";
+      if (res.status === "FAIL") return "FAIL";
+      return "INDET";
     };
     md.push(`| ${r.idx} | ${persona?.name ?? "—"} | ${terminalStatus} | ${r.posture} | ${r.confidenceTier ?? "-"} | ${r.publicationState ?? "-"} | ${r.chosenSource ?? "-"} | ${r.renderedSource ?? "-"} | ${r.rawLength} | ${r.renderedLength} | ${sym("A")} | ${sym("B")} | ${sym("C")} | ${sym("D")} | ${sym("E")} | ${sym("F")} |`);
   }
@@ -1077,10 +1212,10 @@ async function main() {
       md.push("");
       continue;
     }
-    md.push("| Assertion | Pass | Severity | Evidence |");
-    md.push("|-----------|------|----------|----------|");
+    md.push("| Assertion | Status | Severity | Evidence |");
+    md.push("|-----------|--------|----------|----------|");
     for (const res of pp.results) {
-      md.push(`| **${res.id}.** ${res.name} | ${res.pass ? "✅" : "❌"} | ${res.severity} | ${res.evidence} |`);
+      md.push(`| **${res.id}.** ${res.name} | ${res.status} | ${res.severity} | ${res.evidence} |`);
     }
     md.push("");
   }
@@ -1093,7 +1228,7 @@ async function main() {
     for (const g of assertionGResults) {
       const c = consistencyFinals.find((x) => x.idx === g.idx)!;
       const persona = PERSONAS[g.idx];
-      md.push(`| ${g.idx} | ${persona?.name ?? "—"} | ${c.runA.sessionId} | ${c.runA.posture ?? "?"} / ${c.runA.confidenceTier ?? "-"} / ${c.runA.chosenSource ?? "-"} | ${c.runB.sessionId} | ${c.runB.posture ?? "?"} / ${c.runB.confidenceTier ?? "-"} / ${c.runB.chosenSource ?? "-"} | ${g.result.pass ? "✅" : "❌"} |`);
+      md.push(`| ${g.idx} | ${persona?.name ?? "—"} | ${c.runA.sessionId} | ${c.runA.posture ?? "?"} / ${c.runA.confidenceTier ?? "-"} / ${c.runA.chosenSource ?? "-"} | ${c.runB.sessionId} | ${c.runB.posture ?? "?"} / ${c.runB.confidenceTier ?? "-"} / ${c.runB.chosenSource ?? "-"} | ${g.result.status} |`);
     }
     md.push("");
     md.push("**Evidence:**");
@@ -1155,8 +1290,21 @@ async function main() {
   md.push(`- Sessions reaching terminal (primary, final selected): ${slim.filter((s) => s.sessionId !== null).length}`);
   md.push(`- Consistency reruns captured: ${consistencyFinals.length}`);
   md.push(`- Assertion checks evaluated: ${allWithG.length}`);
-  md.push(`- Assertion checks passed: ${allWithG.length - failures.length}`);
-  md.push(`- Assertion checks failed: ${failures.length}`);
+  md.push(`- Assertion checks PASSED (verifiably held): ${passes.length}`);
+  md.push(`- Assertion checks FAILED (verifiably broken): ${failures.length}`);
+  md.push(`- Assertion checks INDETERMINATE (could not verify): ${indeterminates.length}`);
+  md.push("");
+  md.push("**Per-assertion breakdown (P=PASS, F=FAIL, I=INDETERMINATE):**");
+  md.push("");
+  md.push("| Assertion | PASS | FAIL | INDETERMINATE | Status |");
+  md.push("|-----------|------|------|---------------|--------|");
+  for (const id of ASSERTION_IDS) {
+    const p = passByAssertion.get(id) ?? 0;
+    const f = failByAssertion.get(id) ?? 0;
+    const i = indetByAssertion.get(id) ?? 0;
+    const st = f > 0 ? "FAIL" : p > 0 ? "PASS" : i > 0 ? "INDETERMINATE" : "N/A";
+    md.push(`| ${id} | ${p} | ${f} | ${i} | ${st} |`);
+  }
   md.push("");
   md.push("## Artifacts in this directory");
   md.push("");
@@ -1166,20 +1314,23 @@ async function main() {
   md.push("- `responses.json` — every captured terminal session (primary + consistency) with full bodies and metadata.");
   md.push("- `consistency.json` — run-A vs run-B side-by-side for prompts #6 and #9.");
   md.push("- `REPORT.md` — this report.");
-  md.push(`- \`BUG_REPORT.md\` — ${overallPass ? "**not written** (no assertions failed)" : "list of failed assertions with evidence"}.`);
+  md.push(`- \`BUG_REPORT.md\` — ${failures.length === 0 ? "**not written** (no assertion FAILures; INDETERMINATE rows do not generate bug entries)" : "list of FAILed assertions with evidence"}.`);
   md.push("");
 
   fs.writeFileSync(path.join(OUT_DIR, "REPORT.md"), md.join("\n"));
 
-  // ── BUG_REPORT.md (only on failure) ───────────────────────────────────
-  if (!overallPass) {
+  // ── BUG_REPORT.md (only on definite FAIL — not on INDETERMINATE) ──────
+  // Architect feedback: BUG_REPORT documents verifiable regressions only.
+  // PARTIAL verdict (zero FAILs but unexercised assertions) is reported in
+  // REPORT.md verdict section, not as a bug.
+  if (failures.length > 0) {
     const bug: string[] = [];
     bug.push("# Task #1198 — Post-Fix Validation Bug Report");
     bug.push("");
     bug.push(`Run completed: ${state.completedAt ?? "—"}`);
     bug.push(`Live target: \`${QA_BASE_URL}\``);
     bug.push("");
-    bug.push("This file is written **only when at least one of the seven post-fix assertions failed**. Its presence is itself a signal that the live system has regressed against the contracts established by Tasks #1193 / #1194 / #1196 / #1197.");
+    bug.push("This file is written **only when at least one of the seven post-fix assertions definitively FAILed** (status === \"FAIL\"). Its presence is itself a signal that the live system has regressed against the contracts established by Tasks #1193 / #1194 / #1196 / #1197. INDETERMINATE rows (where the invariant could not be checked due to missing data) are NOT bugs and are reported in the main REPORT.md verdict section instead.");
     bug.push("");
     bug.push("## Failed assertion summary");
     bug.push("");
@@ -1187,13 +1338,13 @@ async function main() {
     bug.push("|----------|-----------|------------|---------|----------|");
     for (const pp of perPrompt) {
       for (const r of pp.results) {
-        if (!r.pass) {
+        if (r.status === "FAIL") {
           bug.push(`| ${r.severity} | **${r.id}.** ${r.name} | ${pp.idx} | ${pp.sessionId ?? "—"} | ${r.evidence} |`);
         }
       }
     }
     for (const g of assertionGResults) {
-      if (!g.result.pass) {
+      if (g.result.status === "FAIL") {
         bug.push(`| ${g.result.severity} | **G.** ${g.result.name} | ${g.idx} (consistency) | — | ${g.result.evidence} |`);
       }
     }
@@ -1214,8 +1365,32 @@ async function main() {
   console.log(`Wrote ${path.join(OUT_DIR, "responses.json")}`);
   console.log(`Wrote ${path.join(OUT_DIR, "consistency.json")}`);
   console.log(`Wrote ${path.join(OUT_DIR, "REPORT.md")}`);
-  if (!overallPass) console.log(`Wrote ${path.join(OUT_DIR, "BUG_REPORT.md")}`);
-  console.log(`\nVerdict: ${overallPass ? "PASS" : "FAIL"} (${allWithG.length - failures.length}/${allWithG.length} assertion checks passed).`);
+  if (failures.length > 0) console.log(`Wrote ${path.join(OUT_DIR, "BUG_REPORT.md")}`);
+  console.log(
+    `\nVerdict: ${verdictLabel} — ${passes.length} PASS / ${failures.length} FAIL / ${indeterminates.length} INDETERMINATE (${allWithG.length} total assertion checks). Final go/no-go: ${goLabel}.`,
+  );
+
+  // Architect Round-2 feedback: PARTIAL verdict (zero FAILs but unexercised
+  // assertions) is explicitly NO-GO for sign-off and MUST exit nonzero so CI
+  // / automation cannot silently treat unexercised P0 assertions as success.
+  // Use POSTFIX_ALLOW_PARTIAL=1 to override (e.g., for environments where
+  // exercising the published surface is known to be infeasible and the run
+  // is being captured purely as a failed/withheld surface check).
+  const allowPartial = String(process.env.POSTFIX_ALLOW_PARTIAL ?? "").trim() === "1";
+  if (failures.length > 0) {
+    process.exitCode = 1;
+  } else if (!overallPass) {
+    if (allowPartial) {
+      console.log(
+        `\n[postfix] PARTIAL verdict accepted (POSTFIX_ALLOW_PARTIAL=1); exiting 0 despite ${unexercisedAssertions.length} unexercised assertion(s) (${unexercisedAssertions.join(", ")}).`,
+      );
+    } else {
+      console.log(
+        `\n[postfix] PARTIAL verdict — ${unexercisedAssertions.length} assertion(s) (${unexercisedAssertions.join(", ")}) not exercised. Exiting 2 (set POSTFIX_ALLOW_PARTIAL=1 to override).`,
+      );
+      process.exitCode = 2;
+    }
+  }
 }
 
 // Reference the canonical extractor symbol so it remains an explicit

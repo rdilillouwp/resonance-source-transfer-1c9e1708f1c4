@@ -1,0 +1,22 @@
+{
+  "code": "POSTFIXM8CDB",
+  "id": 3467,
+  "source": "auto_minted_via_admin",
+  "baseUrl": "http://127.0.0.1:5000",
+  "mintedAt": "2026-04-29T22:17:30.547Z",
+  "remainingUsesAtStartup": 50,
+  "budgetMin": 30,
+  "rawApiResponse": {
+    "id": 3467,
+    "code": "POSTFIXM8CDB",
+    "label": "Task #1198 post-fix truth-integrity validation (auto-minted)",
+    "maxUses": 50,
+    "useCount": 0,
+    "adaptiveCalibrationEnabled": true,
+    "referralSlug": null,
+    "runMode": null,
+    "creditGrant": 0,
+    "createdAt": "2026-04-29T22:17:30.537Z",
+    "expiresAt": "2026-05-04T22:17:30.536Z"
+  }
+}

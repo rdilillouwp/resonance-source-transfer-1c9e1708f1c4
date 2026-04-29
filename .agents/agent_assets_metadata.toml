@@ -1368,3 +1368,39 @@ id = "_hqtyiApYj0atNI94oF4K"
 uri = "file://exports/persona-stress-test-live-rerun-2026-04-29/P0_A_FORENSIC_EXTRACT.md"
 type = "text"
 title = "P0-A Forensic Extract — Viewer vs Truth-Integrity Gate"
+
+[[outputs]]
+id = "oXyQYvpXZbFpTPv05t1DE"
+uri = "file://exports/persona-stress-postfix-validation-2026-04-29T22-23-20Z/REPORT.md"
+type = "text"
+title = "Task #1198 — Post-Fix Truth-Integrity Validation Report"
+
+[[outputs]]
+id = "gGKS6O00rzOImxvput0YU"
+uri = "file://exports/persona-stress-postfix-validation-2026-04-29T22-23-20Z/responses.json"
+type = "unspecified"
+title = "Captured terminal sessions (full bodies + metadata)"
+
+[[outputs]]
+id = "EUN574N0IhIvdPKMB1rph"
+uri = "file://exports/persona-stress-postfix-validation-2026-04-29T22-23-20Z/rerun.json"
+type = "unspecified"
+title = "Per-prompt summary (machine-readable)"
+
+[[outputs]]
+id = "tF5g0ZAeAdu55X0Wnu5WS"
+uri = "file://exports/persona-stress-postfix-validation-2026-04-29T22-23-20Z/consistency.json"
+type = "unspecified"
+title = "Consistency reruns (#6 AI Researcher, #9 Philosopher)"
+
+[[outputs]]
+id = "6arrxkw1Zl_xUYSVKQngH"
+uri = "file://exports/persona-stress-postfix-validation-2026-04-29T22-23-20Z/_state.json"
+type = "unspecified"
+title = "Full per-prompt attempt history"
+
+[[outputs]]
+id = "mYUY-EOY4WA5ypWZ118dm"
+uri = "file://exports/persona-stress-postfix-validation-2026-04-29T22-23-20Z/_invite.json"
+type = "unspecified"
+title = "Invite-code provenance"
