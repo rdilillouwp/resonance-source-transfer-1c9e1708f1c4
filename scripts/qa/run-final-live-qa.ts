@@ -208,8 +208,12 @@ async function runOnePrompt(jar: CookieJar, input: string): Promise<RunResult> {
   // baseline against itself and silently treat the unvalidated body as
   // the approved answer. If both slots are empty the QA row records an
   // explicit (none) — no fallback to baseline is permitted.
+  // Use truthy-fallback (`||`) — NOT nullish-coalescing (`??`) — so an
+  // empty string in `publicResponse.answer` correctly falls through to
+  // `protocolOutput`. The `??` form would treat `""` as "present" and
+  // emit a false "missing protocol answer" row in the QA report.
   const publicResponseAnswer = viewPayload.publicResponse?.answer ?? null;
-  const finalAnswer = publicResponseAnswer ?? viewPayload.protocolOutput ?? null;
+  const finalAnswer = (publicResponseAnswer || viewPayload.protocolOutput || null) as string | null;
   const finalAnswerSource: "publicResponse.answer" | "protocolOutput" | "(none)" =
     publicResponseAnswer ? "publicResponse.answer"
     : viewPayload.protocolOutput ? "protocolOutput"

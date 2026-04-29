@@ -135,6 +135,37 @@ describe("Contract: Task #1193 baseline-protocol separation", () => {
       expect(got).toBe(PROTOCOL);
     });
 
+    it("uses truthy-fallback (||) — NOT nullish (??) — so empty publicResponse.answer falls through", () => {
+      // Regression guard for the QA-runner edge case caught in code
+      // review: a `??` chain treats `""` as "present" and emits a
+      // bogus "missing protocol answer" row when the upstream gate
+      // surfaces an empty string. The canonical extractor uses `||`
+      // precisely so this case routes to the next viable slot. This
+      // test pins the contract by feeding an empty `answer` and a
+      // non-empty `protocolOutput` and asserting the chain returns
+      // the protocolOutput (NOT empty / NOT baseline).
+      const wouldBreakUnderNullish = extractProtocolAnswer({
+        publicResponse: { answer: "" },
+        protocolOutput: PROTOCOL,
+        standardOutput: BASELINE,
+      });
+      expect(wouldBreakUnderNullish).toBe(PROTOCOL);
+      expect(wouldBreakUnderNullish).not.toBe("");
+      expect(wouldBreakUnderNullish).not.toBe(BASELINE);
+
+      // Same edge case at the next link: empty answer AND empty
+      // protocolOutput — the chain must NOT silently substitute
+      // baseline. It must return "" (canonical "no protocol answer"
+      // sentinel for downstream auditors / report writers).
+      const noProtocolAnswerAtAll = extractProtocolAnswer({
+        publicResponse: { answer: "" },
+        protocolOutput: "",
+        standardOutput: BASELINE,
+      });
+      expect(noProtocolAnswerAtAll).toBe("");
+      expect(noProtocolAnswerAtAll).not.toBe(BASELINE);
+    });
+
     it("never substitutes standardOutput when both protocol fields are empty", () => {
       // The canonical extractor returns "" rather than promoting the
       // baseline. Audit/artifact writers that need a body for a row
