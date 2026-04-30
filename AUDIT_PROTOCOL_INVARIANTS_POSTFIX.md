@@ -17,13 +17,16 @@
 | **F-006 / F-007 / F-008 / F-009 / F-010** | OK at #1208 | Re-verified OK at #1215; no regressions. |
 
 No new P0 or P1 findings were introduced by the remediation. The legacy
-`finalization-gate.ts` fallback chain (`publicDecisionOutputText ||
-synthesizedOutputText || standardOutputText`) is acknowledged below as a
-**P2** carry-over — it is a separate publication path that predates the
-Task #1168 resolver and never writes `synthesizedOutput` from
-`standardOutput`, never assigns `finalAnswer = standardOutput` directly,
-and is not within the F-002 acceptance grep boundary. It will be folded
-into the broader legacy-publication-path consolidation tracked elsewhere.
+`finalization-gate.ts` fallback chain that used to read
+`publicDecisionOutputText || synthesizedOutputText || standardOutputText`
+has **already been hardened** by Task #1216 (the trailing
+`|| standardOutputText` rung was removed) and consolidated through the
+truth-integrity wrapper by Task #1218. At HEAD the chain reads
+`postGateSynthesized || publicDecisionOutputText || synthesizedOutputText
+|| ""` — no `standardOutput` participation. The corresponding regression
+lock lives in `tests/contracts/finalization-gate-baseline-lock.test.ts`
+and is part of the locked contract set covered by the validation runs
+below.
 
 ---
 
@@ -109,6 +112,8 @@ F-002 acceptance: rg 'standardOutput.*synthesizedOutput' server/ (filtered for l
 
 ## Validation runs (HEAD @ post-#1215)
 
+Initial validation run (audit cycle date 2026-04-30):
+
 | Workflow | Result |
 |----------|--------|
 | `typecheck` (`tsc`) | clean |
@@ -117,6 +122,24 @@ F-002 acceptance: rg 'standardOutput.*synthesizedOutput' server/ (filtered for l
 | `test:dom` | 1 file / 11 tests — all pass |
 | `verify-pipeline` | 1 file / 12 tests — all pass; pipeline scanner reports no drifts |
 | `verify-migrations` | PASS (43/43 fresh-apply, fingerprint match) |
+
+Re-validation at HEAD (2026-04-30, end-of-day):
+
+| Workflow | Result |
+|----------|--------|
+| `typecheck` (`tsc`) | clean |
+| `test:contracts` | 15 files / 221 tests — all pass |
+| `test:unit` | 116 files / 1913 tests — all pass |
+| `test:dom` | 1 file / 11 tests — all pass |
+| `verify-pipeline` | 1 file / 12 tests — all pass; pipeline scanner reports no drifts |
+| `verify-migrations` | PASS (43/43 fresh-apply, fingerprint match) |
+| `test` (aggregate) | 131 files / 2134 tests — all pass |
+
+The contracts test count grew (209 → 221) because additional locked tests
+were merged onto `tests/contracts/finalization-gate-baseline-lock.test.ts`
+between the initial audit run and HEAD. None of those additions touched
+F-001 / F-002; they sit alongside the parity-lock and baseline-separation
+suites and continue to pass.
 
 ---
 
