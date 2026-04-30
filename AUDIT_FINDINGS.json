@@ -1,0 +1,331 @@
+{
+  "$schema": "internal://audit-findings.v1",
+  "task": 1208,
+  "auditType": "protocol-invariant-audit",
+  "date": "2026-04-30",
+  "scope": {
+    "invariants": [
+      "one-protocol-engine",
+      "user-admin-benchmark-may-differ-only-in-access-visibility-rate-limits-metrics-controls",
+      "no-mode-divergence-in-phase-routing",
+      "no-mode-divergence-in-synthesis",
+      "no-mode-divergence-in-validators",
+      "no-mode-divergence-in-truth-integrity-gate",
+      "no-mode-divergence-in-source-precedence",
+      "no-mode-divergence-in-final-answer-body",
+      "no-mode-divergence-in-publication",
+      "public-answers-only-from-canonical-protocol-path",
+      "standardOutput-baseline-only-never-protocol-answer",
+      "live-validation-uses-public-http-not-db-or-internal-helpers"
+    ],
+    "severityRubric": {
+      "P0": "Wrong-answer or gate-bypass risk on the published path. Fix before next deploy.",
+      "P1": "Distorts validation or admits mode-divergence on a forbidden axis. Fix in next planned release.",
+      "P2": "Fragile pattern, weak audit trail, or contract drift risk. Track via separate task.",
+      "OK": "Reviewed and compliant. Recorded for traceability."
+    }
+  },
+  "summary": {
+    "p0": 0,
+    "p1": 2,
+    "p2": 3,
+    "ok": 5,
+    "total": 10
+  },
+  "findings": [
+    {
+      "id": "F-001",
+      "title": "isAdminRun:true hardcoded in test-mode executor relaxes phase_20 validator threshold",
+      "invariant": "no-mode-divergence-in-validators",
+      "severity": "P1",
+      "safeNowOrSeparateTask": "separate-task",
+      "evidence": [
+        {
+          "file": "server/lib/runtime/test-mode-executor.ts",
+          "lines": "20-31",
+          "excerpt": "const phaseContexts: PhaseExecutionContext[] = phases.map((phase, index) => ({ sessionId, phaseDefinition: phase, … isAdminRun: true, }));"
+        },
+        {
+          "file": "server/lib/runtime/types.ts",
+          "lines": "53",
+          "excerpt": "isAdminRun?: boolean;"
+        },
+        {
+          "file": "server/lib/runtime/retry-manager.ts",
+          "lines": "580",
+          "excerpt": "{ shielded: true, userInput: ctx.userInput, isAdminTestMode: ctx.isAdminRun === true }"
+        },
+        {
+          "file": "server/lib/runtime/retry-manager.ts",
+          "lines": "1168",
+          "excerpt": "validation = validatePhaseOutput(output, phase, …, { shielded: true, userInput: ctx.userInput, isAdminTestMode: ctx.isAdminRun === true });"
+        },
+        {
+          "file": "server/lib/runtime/validators/index.ts",
+          "lines": "553-560",
+          "excerpt": "options?: { shielded?: boolean; userInput?: string; isAdminTestMode?: boolean } … const isAdminTestMode = options?.isAdminTestMode === true; const completenessMinWords = (phase.id === \"phase_20\" && isAdminTestMode) ? 50 : 100;"
+        }
+      ],
+      "impact": "Sessions launched via /api/admin/test-run (runTestMode) are validated against a 50-word completeness floor on phase_20; user-mode and benchmark-mode sessions are validated against 100. Same output text → different validator verdict by mode.",
+      "recommendedFix": "Remove `isAdminRun: true` from test-mode-executor.ts AND drop the `isAdminTestMode` parameter from validatePhaseOutput. Move any harness-side acceptance relaxation outside the validator."
+    },
+    {
+      "id": "F-002",
+      "title": "Truth-integrity gate may publish standardOutput as the public answer body",
+      "invariant": "standardOutput-baseline-only-never-protocol-answer",
+      "severity": "P1",
+      "safeNowOrSeparateTask": "separate-task",
+      "evidence": [
+        {
+          "file": "server/lib/runtime/output/public-response-for-session.ts",
+          "lines": "220-253",
+          "excerpt": "// pick the FIRST substantive-safe body in the ladder // synthesizedOutput → standardOutput → snapshot recovery → null. … const baseline = (session.standardOutput as string | null) || null; … const gateResult = truthIntegrityGate({ synth: synthesized, baseline, advisoryRecovery, validatorOptions });"
+        },
+        {
+          "file": "server/lib/runtime/output/public-response-for-session.ts",
+          "lines": "293-310",
+          "excerpt": "const chosenBody = gateResult.body; … const finalResponse = assemblePublicResponse(assessment, chosenBody, { … truthIntegrity: { postureCeiling: gateResult.posture, confidenceTier: gateResult.confidence, metadata: tiMeta } });"
+        },
+        {
+          "file": "shared/truth-integrity.ts",
+          "lines": "1145",
+          "excerpt": "export function truthIntegrityGate(input: TruthIntegrityInput): TruthIntegrityResult {"
+        },
+        {
+          "file": "server/storage.ts",
+          "lines": "3001-3005",
+          "excerpt": "// BASELINE CONTRACT: standardOutput (raw) is being used AS synthesizedOutput (derivative). … console.log(`[BASELINE-CONTRACT] Session ${sessionId}: standardOutput used as synthesizedOutput fallback (null synthesis path). Raw baseline length=${fallback!.length}. Intentional degradation path.`);"
+        }
+      ],
+      "impact": "When synthesis is unrecoverable, PublicResponse.answer can equal session.standardOutput (the plain-AI baseline). The chosen-source label is recorded in metadata + log line, posture is downgraded, banned-language and naked-estimate filters still run, but the body the user reads is the baseline — conflicting with the strict invariant.",
+      "recommendedFix": "Make a policy decision: (1) codify baseline-as-answer with a contract test asserting `chosenSource = baseline ⇒ posture ≤ provisional && metadata.publicFallback.source === 'baseline'`, OR (2) tighten the gate to refuse baseline-as-answer and force WITHHOLD when synth is null/unsafe."
+    },
+    {
+      "id": "F-003",
+      "title": "Admin forcePublicView lane lacks centralized enforcement and contract test",
+      "invariant": "user-admin-benchmark-may-differ-only-in-access-visibility-rate-limits-metrics-controls",
+      "severity": "P2",
+      "safeNowOrSeparateTask": "separate-task",
+      "evidence": [
+        {
+          "file": "server/routes.ts",
+          "lines": "16164-16165",
+          "excerpt": "const forcePublicView = isAdminRaw && req.query.forcePublic === \"true\"; const isAdmin = isAdminRaw && !forcePublicView;"
+        }
+      ],
+      "impact": "Visibility-only flip (admin → public serializer). Does not bypass gate or change protocol path. Risk: enforced inline rather than by admin-access-control middleware; a future refactor of `isAdminRaw` could silently re-elevate the response. No contract test pins the behavior.",
+      "recommendedFix": "Add tests/contracts/admin-force-public-view.test.ts asserting: (a) serializeSessionViewForPublic with overrideIsAdmin=false returns isAdmin === false, (b) the response payload survives validateNoAdminLeak."
+    },
+    {
+      "id": "F-004",
+      "title": "X-Validation-Bypass throttle lane lacks queryable usage counter",
+      "invariant": "user-admin-benchmark-may-differ-only-in-access-visibility-rate-limits-metrics-controls",
+      "severity": "P2",
+      "safeNowOrSeparateTask": "separate-task",
+      "evidence": [
+        {
+          "file": "server/lib/validation-bypass.ts",
+          "lines": "17-25,83-103",
+          "excerpt": "When the env var `VALIDATION_BYPASS_SECRET` is unset OR empty, `verifyValidationBypass` ALWAYS returns `{ ok: false }`. … HMAC payload is `${clientIp}:${utcDay}` … timing-safe compare … off-by-default."
+        },
+        {
+          "file": "server/routes.ts",
+          "lines": "10181-10207",
+          "excerpt": "Task #1202 Phase A — validation-bypass lane (redeem side). Must be checked BEFORE both rate-limit gates so the harness can recover an invite without tripping either throttle."
+        },
+        {
+          "file": "server/routes.ts",
+          "lines": "12881-12898",
+          "excerpt": "/api/public/run validation-bypass call site"
+        },
+        {
+          "file": "server/routes.ts",
+          "lines": "14468-14480",
+          "excerpt": "/api/public/run-comparison validation-bypass call site"
+        }
+      ],
+      "impact": "Bypass is off-by-default with strong HMAC binding (IP+UTC-day) and explicitly does NOT promote the request to admin — i.e. it only affects the throttle/anti-abuse axis, which the invariant permits. Risk: bypass-lane skip happens BEFORE recordIpOffense and there is no programmatic counter on the persisted run row tying a published session back to bypass usage.",
+      "recommendedFix": "Add a `bypass_used` boolean (or counter) persisted on the session row when the request used the lane; or surface a `validation_bypass_used_total` metric so cross-correlation does not require log scraping."
+    },
+    {
+      "id": "F-005",
+      "title": "QA dev scripts read sessions table directly instead of polling HTTP",
+      "invariant": "live-validation-uses-public-http-not-db-or-internal-helpers",
+      "severity": "P2",
+      "safeNowOrSeparateTask": "separate-task",
+      "evidence": [
+        {
+          "file": "scripts/qa/single-prompt-runner.ts",
+          "lines": "128",
+          "excerpt": "const [row] = await db.select({ status: sessions.status }).from(sessions).where(eq(sessions.id, sessionId));"
+        },
+        {
+          "file": "scripts/qa/single-prompt-runner.ts",
+          "lines": "387",
+          "excerpt": "const [row] = await db.select().from(sessions).where(eq(sessions.id, sessionId));"
+        },
+        {
+          "file": "scripts/qa/seven-prompt-runner.ts",
+          "lines": "234,584",
+          "excerpt": "db.select(...).from(sessions).where(eq(sessions.id, sessionId)) (twice)"
+        },
+        {
+          "file": "scripts/audit/rerun-2026-04-28-corrected.ts",
+          "lines": "76",
+          "excerpt": "const session = await storage.getSession(item.sessionId);"
+        },
+        {
+          "file": "scripts/audit/rerun-2026-04-28-postfix.ts",
+          "lines": "94",
+          "excerpt": "const session = await storage.getSession(item.sessionId);"
+        },
+        {
+          "file": "scripts/audit/phase-e-concurrency.ts",
+          "lines": "142",
+          "excerpt": "const [stoppedSession] = await db.select().from(sessions).where(eq(sessions.id, stopSession));"
+        }
+      ],
+      "compliantCounterEvidence": [
+        {
+          "file": "scripts/audit/persona-stress-test-2026-04-29-postfix-validation.ts",
+          "lines": "1094-1118,1166-1180",
+          "excerpt": "Production-mode validation harness — sends X-Validation-Bypass header, refuses to emit GO/NO-GO against non-production targets, all session reads via _lib HTTP helpers."
+        }
+      ],
+      "impact": "Status polling and post-run capture in dev scripts bypass the public DTO serializer. They will see fields the user never sees, and a future schema change can mask a real bug from the harness.",
+      "recommendedFix": "Replace direct `db.select(...sessions...)` polling in single-prompt-runner.ts, seven-prompt-runner.ts, and audit/phase-e-concurrency.ts with HTTP calls to /api/sessions/:id/status (or /view). Keep _check-session.ts / inspect.ts as explicit DB-debug helpers and rename them with an _inspect_ prefix."
+    },
+    {
+      "id": "F-006",
+      "title": "Legacy benchmark-mode weak cache (kill-switch parity only)",
+      "invariant": "no-mode-divergence-in-phase-routing",
+      "severity": "OK",
+      "safeNowOrSeparateTask": null,
+      "evidence": [
+        {
+          "file": "server/lib/runtime/phase-controller.ts",
+          "lines": "316-330,7617-7770",
+          "excerpt": "Legacy benchmark-mode weak cache. … retained ONLY for benchmark-mode A/B parity (executionMode === \"benchmark\") so the bench-suite kill switch BENCH_DISABLE_CACHING can still flip a measurable cache on and off."
+        },
+        {
+          "file": "tests/contracts/bench-kill-switch-wiring.test.ts",
+          "lines": "34-36",
+          "excerpt": "it(\"BENCH_DISABLE_CACHING is checked at the cache lookup branch\", () => { … /\\/\\/\\s*kill-switch:\\s*BENCH_DISABLE_CACHING\\s*—\\s*see benchmarks\\/CONTRACT\\.md/ — pins the canonical wiring site."
+        }
+      ],
+      "impact": "Pure performance A/B path; does not affect routing decisions, validators, gate, source precedence, or publication. Authoritative reuse cache lives in phase-reuse-cache.ts (Task #906).",
+      "recommendedFix": null
+    },
+    {
+      "id": "F-007",
+      "title": "Truth-integrity gate, finalization, and assembler have no mode forks",
+      "invariant": "no-mode-divergence-in-truth-integrity-gate",
+      "severity": "OK",
+      "safeNowOrSeparateTask": null,
+      "evidence": [
+        {
+          "file": "server/lib/runtime/output/public-response-for-session.ts",
+          "lines": "1-398",
+          "excerpt": "Whole-file ripgrep of executionMode|isAdmin|isTest|benchmark|forceDe → 0 hits across all 398 lines."
+        },
+        {
+          "file": "server/lib/runtime/finalization-gate.ts",
+          "lines": "1-1825",
+          "excerpt": "Whole-file ripgrep of executionMode|isAdmin|isTest|admin|benchmark → 0 hits across all 1825 lines."
+        },
+        {
+          "file": "shared/truth-integrity.ts",
+          "lines": "1145",
+          "excerpt": "truthIntegrityGate(input: TruthIntegrityInput) — no mode parameter on the API."
+        },
+        {
+          "file": "server/lib/runtime/output/public-response-for-session.ts",
+          "lines": "293,300",
+          "excerpt": "const chosenBody = gateResult.body; const finalResponse = assemblePublicResponse(assessment, chosenBody, …)"
+        }
+      ],
+      "impact": "Gate, finalization, and assembler are mode-blind on the published path — including the WITHHOLD envelope from shared/terminal-outcome.ts:CANONICAL_WITHHOLD_FINAL_ANSWER.",
+      "recommendedFix": null
+    },
+    {
+      "id": "F-008",
+      "title": "assert-pipeline-invariants legacy hasBypassBug skip",
+      "invariant": "no-mode-divergence-in-publication",
+      "severity": "OK",
+      "safeNowOrSeparateTask": null,
+      "evidence": [
+        {
+          "file": "server/lib/runtime/output/assert-pipeline-invariants.ts",
+          "lines": "13,94,321,351,363-370",
+          "excerpt": "Sessions tagged hasBypassBug=true are skipped (legacy rows from #1168). … if (outcome.hasBypassBug === true) { … return { violations: [], skipped: true, skippedReason: \"hasBypassBug\" };"
+        }
+      ],
+      "impact": "Skip applies only to legacy rows that pre-date Task #1168. No code path writes hasBypassBug=true on new rows.",
+      "recommendedFix": null
+    },
+    {
+      "id": "F-009",
+      "title": "Admin force-resume / force-fail are legitimate admin-only controls",
+      "invariant": "user-admin-benchmark-may-differ-only-in-access-visibility-rate-limits-metrics-controls",
+      "severity": "OK",
+      "safeNowOrSeparateTask": null,
+      "evidence": [
+        {
+          "file": "server/routes.ts",
+          "lines": "4669,4756",
+          "excerpt": "app.post(\"/api/admin/sessions/:id/force-resume\", …); app.post(\"/api/admin/sessions/:id/force-fail\", …);"
+        },
+        {
+          "file": "server/lib/admin-access-control/route-inventory.ts",
+          "lines": "24-25",
+          "excerpt": "policy: \"admin-only\", returnsSessionData: false (both)"
+        }
+      ],
+      "impact": "Operational controls only. Do not write the answer body, do not affect the gate, do not change source precedence — they only flip status / currentPhaseIndex. Next protocol step replays the canonical engine.",
+      "recommendedFix": null
+    },
+    {
+      "id": "F-010",
+      "title": "Public DTO allowlist is correct",
+      "invariant": "user-admin-benchmark-may-differ-only-in-access-visibility-rate-limits-metrics-controls",
+      "severity": "OK",
+      "safeNowOrSeparateTask": null,
+      "evidence": [
+        {
+          "file": "server/lib/admin-access-control/public-serializers.ts",
+          "lines": "42-61,277,293-302",
+          "excerpt": "SESSION_VIEW_ALLOWED_KEYS includes standardOutput, protocolOutput, displayMode, isAdmin. serializeSessionViewForPublic always sets `output.isAdmin = overrideIsAdmin === true ? true : false`. executionMode appears in REPORT_METADATA_ALLOWED_KEYS as visibility-only metadata."
+        },
+        {
+          "file": "server/lib/admin-access-control/public-serializers.ts",
+          "lines": "36",
+          "excerpt": "validateNoAdminLeak(serialized) — every serializer ends with a leak-validator post-check."
+        }
+      ],
+      "impact": "Public surface is a strict allowlist with leak-validator post-check. isAdmin is never inherited from the payload — always set by the serializer caller.",
+      "recommendedFix": null
+    }
+  ],
+  "negativeEvidence": [
+    {
+      "pattern": "isTestRun flag",
+      "search": "\\bisTestRun\\b in server/, shared/",
+      "result": "0 hits — only isAdminRun exists on PhaseExecutionContext"
+    },
+    {
+      "pattern": "executionMode forking inside the gate",
+      "search": "executionMode in public-response-for-session.ts, finalization-gate.ts, assert-pipeline-invariants.ts",
+      "result": "0 hits"
+    },
+    {
+      "pattern": "synthesizedOutput written directly to res.json",
+      "search": "res\\.json.*synthesizedOutput in server/routes.ts",
+      "result": "0 hits"
+    },
+    {
+      "pattern": "manualOverride flags",
+      "search": "\\bmanualOverride\\b repo-wide",
+      "result": "0 hits"
+    }
+  ]
+}

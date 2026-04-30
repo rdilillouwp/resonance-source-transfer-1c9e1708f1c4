@@ -1,0 +1,520 @@
+Create one tightly scoped production-correctness task.
+
+Title:
+
+Protocol Parity + Baseline Authority Lock
+
+What & Why
+
+The repo-wide protocol invariant audit found 0 P0 issues, but it found two P1 issues that can still create real divergence or false confidence:
+
+1. Admin/test-mode validator divergence
+    * server/lib/runtime/test-mode-executor.ts hardcodes isAdminRun: true.
+    * That propagates into validatePhaseOutput(...).
+    * phase_20 uses a lower completeness threshold in admin/test mode: 50 words instead of 100.
+    * Result: the same output can pass in admin/test but fail in user mode.
+    * This violates the rule: admin/user/benchmark may differ in access, visibility, rate limits, metrics, and controls only — never validator behavior or output eligibility.
+2. Baseline-as-answer ambiguity
+    * standardOutput is intended to be the raw baseline comparison answer.
+    * But the truth-integrity/public-response path can still use standardOutput as the selected public answer when synthesis is null or unsafe.
+    * This conflicts with the strict baseline rule unless explicitly formalized.
+    * The product contract must be unambiguous: either baseline is comparison-only and can never become the protocol answer, or baseline fallback is an intentional degraded-publication mode with strict metadata, posture ceiling, and UI labeling.
+    * For this task, choose the stricter contract: baseline is comparison-only and must never become the protocol/proof answer. If synthesis/recovery cannot produce a valid body, the system must withhold.
+
+This task locks both rules into code and tests.
+
+Binding Architecture Contract
+
+There is one protocol.
+
+Execution environments may differ only in:
+
+* authentication / access
+* rate limits
+* anti-abuse gates
+* trace visibility
+* admin controls
+* metrics counting
+* debug visibility
+
+Execution environments must NOT differ in:
+
+* phase routing
+* synthesis behavior
+* validator thresholds
+* truth-integrity gate behavior
+* source precedence
+* final answer body
+* publication state
+* confidence/posture
+* chosenSource
+* withhold behavior
+
+standardOutput is raw baseline comparison only.
+
+standardOutput must never be used as:
+
+* protocol answer
+* publicResponse.answer
+* protocolOutput
+* terminalOutcome.finalAnswer
+* synthesizedOutput
+* source of publication approval
+* source of truth-integrity posture/tier metadata
+
+If no valid protocol answer exists, the system must produce the canonical withhold outcome.
+
+Non-Negotiable Invariants
+
+I1 — No mode-based validator divergence
+
+No validator may relax or tighten output validity based on:
+
+* admin mode
+* test mode
+* benchmark mode
+* executionMode
+* isAdminRun
+* isTestRun
+* isBenchmark
+* admin route
+* benchmark route
+
+Validators may use only content, phase definition, user prompt/context, and protocol configuration that is shared across modes.
+
+I2 — Remove isAdminTestMode threshold relaxation
+
+phase_20 must use the same completeness threshold in every mode.
+
+Delete or neutralize:
+
+isAdminTestMode
+
+from validator behavior.
+
+Expected result:
+
+phase_20 completenessMinWords === 100
+
+for user, admin, benchmark, test, and harness runs.
+
+I3 — Admin/test executor cannot mark protocol execution as admin for validation purposes
+
+server/lib/runtime/test-mode-executor.ts must not set:
+
+isAdminRun: true
+
+in a way that affects validation behavior.
+
+If an admin/test run needs extra trace visibility, that must be carried through a visibility/debug flag that validators ignore.
+
+I4 — Baseline is comparison-only
+
+standardOutput may be stored, returned, and displayed only as raw comparison output.
+
+It must never become the selected protocol answer.
+
+I5 — No baseline fallback in truth-integrity publication path
+
+When calling:
+
+truthIntegrityGate(...)
+
+from public-response / terminal-outcome / publication paths, do not pass standardOutput as a publishable baseline candidate.
+
+Allowed candidates for protocol publication:
+
+* synthesized protocol output
+* advisory recovery derived from protocol snapshot
+* other protocol-generated recovery body explicitly produced by the protocol engine
+
+Forbidden candidate:
+
+* raw standard baseline output
+
+I6 — If synth/recovery unavailable, withhold
+
+If no protocol-generated candidate is viable:
+
+* publicationState must be withheld
+* final answer must be canonical withhold body
+* chosenSource must be "none" or equivalent canonical no-source value
+* candidateCount must not count raw baseline
+* standardOutput may remain available only in baseline comparison surface
+
+I7 — Truth-integrity metadata applies only to protocol answer
+
+Posture, confidence, chosenSource, consensusScore, agreementType, candidateCount, withheld flag, publicationState, and reason code must describe the protocol answer only.
+
+They must never describe standardOutput.
+
+I8 — Public viewer may show baseline only as raw comparison
+
+The viewer may still show standardOutput, but only as:
+
+Raw Standard AI Output — Unvalidated Comparison
+
+It must never be the primary answer.
+
+It must never inherit protocol/advisory/certified styling.
+
+I9 — Parity must be provable
+
+For the same input, same provider/model/config, no overrides, no forced failures:
+
+* user mode
+* admin mode
+* benchmark mode, if benchmark is claimed protocol-equivalent
+
+must produce byte-identical locked protocol fields.
+
+If benchmark intentionally skips any live safety check that can affect the final answer, then benchmark is not protocol-equivalent and must be excluded from parity/sign-off or renamed diagnostic-only.
+
+I10 — No silent exceptions
+
+No comments like “intentional degradation path” may preserve behavior that violates the above invariants.
+
+If an exception is kept, it must be encoded as a named product contract with tests. For this task, no baseline-as-answer exception is allowed.
+
+Required Code Changes
+
+1. Remove admin/test validator relaxation
+
+Inspect and patch:
+
+* server/lib/runtime/test-mode-executor.ts
+* server/lib/runtime/types.ts
+* server/lib/runtime/retry-manager.ts
+* server/lib/runtime/validators/index.ts
+* any other validator or retry path using:
+    * isAdminRun
+    * isAdminTestMode
+    * executionMode
+    * benchmark
+    * isTestRun
+
+Required outcome:
+
+* validatePhaseOutput(...) no longer accepts or uses isAdminTestMode.
+* phase_20 threshold does not vary by mode.
+* test-mode-executor.ts no longer sets isAdminRun: true for validation effects.
+* Any remaining isAdminRun usage is access/visibility/control only and documented.
+
+Search terms:
+
+isAdminRun
+isAdminTestMode
+completenessMinWords
+phase_20
+validatePhaseOutput
+executionMode
+benchmark
+isTestRun
+
+2. Remove raw baseline as publishable candidate
+
+Inspect and patch:
+
+* server/lib/runtime/output/public-response-for-session.ts
+* server/lib/runtime/terminal-outcome/resolve-terminal-outcome.ts
+* server/lib/runtime/output/public-response-assembler.ts
+* shared/truth-integrity.ts
+* server/storage.ts
+* any path that passes or treats standardOutput as baseline candidate for publication
+
+Required behavior:
+
+* Do not pass session.standardOutput into truthIntegrityGate as a publishable baseline.
+* If truthIntegrityGate currently requires a baseline field, pass null unless the body is protocol-generated recovery, not raw Standard AI.
+* Rename variables if needed to avoid semantic confusion:
+    * baseline may mean raw Standard AI only.
+    * advisoryRecovery or protocolRecovery should be used for protocol-generated fallback.
+* Remove or rewrite comments such as:
+    * “standardOutput used as synthesizedOutput fallback”
+    * “intentional degradation path”
+    * anything implying raw baseline can be derivative/protocol output.
+
+3. Enforce withhold when no protocol candidate exists
+
+Add explicit behavior:
+
+If:
+
+synth == null
+protocolRecovery == null
+
+then:
+
+truthIntegrityGate({
+  synth: null,
+  baseline: null,
+  advisoryRecovery: null,
+  ...
+})
+
+must produce canonical withhold.
+
+Do not substitute standardOutput.
+
+4. Protect storage writes
+
+Inspect:
+
+* server/storage.ts
+* terminal truth persistence paths
+* synthesized output persistence paths
+
+Required:
+
+* synthesizedOutput must not be populated from standardOutput.
+* terminalOutcome.finalAnswer must not be populated from standardOutput.
+* adaptiveIntelligence.finalPublicAnswer must not be populated from standardOutput.
+* If chosenSource !== "synth" and no protocol recovery is selected, preserve/stale synth as appropriate and withhold.
+
+5. Protect public/viewer surfaces
+
+Confirm existing Task #1193/#1194 behavior still holds after the baseline-as-answer removal:
+
+* protocol answer comes from canonical protocol extractor
+* baseline is labeled raw/unvalidated comparison
+* withheld primary body remains canonical withhold
+* no standardOutput primary fallback remains
+
+Patch only if the removal creates a new viewer leak.
+
+6. Add protocol parity lock test
+
+Create:
+
+tests/contracts/protocol-parity-lock.contract.test.ts
+
+The test must assert:
+
+For the same fixture input and same model/provider/config:
+
+* user-mode run result
+* admin-mode run result
+* benchmark-mode run result, if benchmark is considered protocol-equivalent
+
+have identical:
+
+* final answer body
+* publicationState
+* publicationReasonCode
+* truthIntegrityMetadata.chosenSource
+* truthIntegrityMetadata.candidateCount
+* truthIntegrityMetadata.consensusScore
+* truthIntegrityMetadata.agreementType
+* confidenceTier
+* confidencePosture/posture
+* withheld flag
+
+Allowed differences that must be explicitly ignored:
+
+* trace visibility
+* audit log detail
+* admin controls
+* rate-limit state
+* metrics counting
+* debug-only fields
+* timing
+* request IDs
+* session IDs
+
+If benchmark mode uses shortcuts that can affect final output, test must fail with:
+
+PROTOCOL DIVERGENCE BUG: benchmark mode is not protocol-equivalent
+
+or benchmark must be explicitly classified as diagnostic-only and excluded from parity/sign-off.
+
+7. Add validator parity test
+
+Create or update a contract/unit test proving:
+
+Given the same phase_20 output text with word count between 50 and 99:
+
+Expected:
+
+* user validation fails completeness
+* admin/test validation also fails completeness
+* benchmark validation also fails completeness
+
+Given the same phase_20 output text with word count >= 100:
+
+Expected:
+
+* user validation passes completeness
+* admin/test validation passes completeness
+* benchmark validation passes completeness
+
+No mode may change the threshold.
+
+8. Add baseline-not-publishable tests
+
+Create tests proving:
+
+Case A — synth valid, standardOutput present
+
+Input:
+
+synth = "VALID PROTOCOL BODY"
+standardOutput = "RAW BASELINE BODY"
+
+Expected:
+
+* final protocol answer = synth
+* chosenSource = synth
+* standardOutput remains separate
+* publicResponse.answer !== standardOutput unless text coincidentally identical
+
+Case B — synth null, standardOutput valid
+
+Input:
+
+synth = null
+standardOutput = "RAW BASELINE BODY"
+protocolRecovery = null
+
+Expected:
+
+* final protocol answer = canonical withhold
+* publicationState = withheld
+* chosenSource = none
+* standardOutput is not used as publicResponse.answer
+* candidateCount does not count standardOutput
+
+Case C — synth unsafe, standardOutput valid
+
+Input:
+
+synth = unsafe / banned / template abstain
+standardOutput = substantive raw baseline
+
+Expected:
+
+* final protocol answer = canonical withhold
+* raw baseline is not substituted
+* baseline may only appear in raw comparison panel
+
+Case D — protocol recovery valid, standardOutput valid
+
+Input:
+
+synth = null
+protocolRecovery = "VALID PROTOCOL RECOVERY BODY"
+standardOutput = "RAW BASELINE BODY"
+
+Expected:
+
+* final protocol answer = protocolRecovery
+* chosenSource = recovery/advisoryRecovery
+* standardOutput remains separate
+* confidence/posture capped according to existing recovery policy
+
+9. Update invariant audit expectations
+
+Update the audit output or add a follow-up note proving:
+
+* F-001 fixed
+* F-002 fixed by strict baseline-comparison-only policy
+* no new P0/P1 introduced
+* remaining P2 items are tracked separately
+
+Do not edit historical audit files destructively. Add a new:
+
+AUDIT_PROTOCOL_INVARIANTS_POSTFIX.md
+
+or append a dated remediation section.
+
+Required Tests
+
+Run and report:
+
+npm run typecheck
+npm run test:contracts
+npm run test:unit
+npm run test:dom
+npm run verify:pipeline
+
+Also run targeted tests:
+
+npx vitest run tests/contracts/protocol-parity-lock.contract.test.ts
+npx vitest run tests/contracts/baseline-protocol-separation.test.ts
+npx vitest run tests/unit/*validator* --run
+
+If exact script names differ, use the closest existing repo scripts and report the substitutions.
+
+Required Grep Sweeps
+
+After patching, run repo-wide searches and include results in the final report:
+
+isAdminTestMode
+isAdminRun
+phase_20
+completenessMinWords
+standardOutput used as synthesizedOutput
+intentional degradation path
+standardOutput || protocolOutput
+protocolOutput || standardOutput
+standardOutput as publicResponse
+truthIntegrityGate({ baseline
+
+For every remaining hit, classify:
+
+* allowed visibility/control only
+* raw comparison only
+* test fixture
+* removed
+* needs follow-up
+
+No unclassified hits allowed.
+
+Hard Blocks
+
+Do not mark complete if any of the following remain:
+
+* admin/test mode has different validator threshold
+* standardOutput can become protocol answer
+* standardOutput can populate terminalOutcome.finalAnswer
+* standardOutput can populate publicResponse.answer
+* standardOutput can populate synthesizedOutput
+* any mode can change final answer body without explicit manual override
+* parity test is missing
+* baseline-not-publishable test is missing
+* any P0/P1 audit finding remains unresolved or intentionally deferred without explicit owner/task number
+
+Deliverables
+
+Return:
+
+1. Files changed
+2. Exact fixes for F-001 and F-002
+3. Whether benchmark mode is protocol-equivalent or diagnostic-only
+4. Test results
+5. Grep sweep classifications
+6. Updated audit remediation note
+7. Final verdict:
+
+PROTOCOL PARITY LOCKED
+
+or
+
+NO-GO — remaining divergence
+
+Out of Scope
+
+Do not:
+
+* change production anti-abuse bypass behavior
+* run production persona validation
+* alter public prompt set
+* modify patent/spec docs
+* add new product features
+* change UI beyond what is necessary to preserve baseline separation
+* weaken truthIntegrityGate
+* bypass safety filters
+* force publication
+
+This task is only for locking protocol parity and baseline authority.
+
+Use that as the task. It is strict because the audit found the two places that can still distort your understanding of output quality.
