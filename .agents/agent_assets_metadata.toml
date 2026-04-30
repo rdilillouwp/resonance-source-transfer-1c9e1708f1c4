@@ -1434,3 +1434,9 @@ id = "F9Kfisi5XfcgimnqmhfMs"
 uri = "file://exports/persona-stress-postfix-validation-production-2026-04-30T01-20-00Z/FIX_PLAN.md"
 type = "text"
 title = "Task #1199 — Smallest-Safe-Fix Plan (no implementation)"
+
+[[outputs]]
+id = "JefS-aAog2zVVOCEEw_fu"
+uri = "file://exports/persona-stress-postfix-validation-production-2026-04-30T01-20-00Z/FIX_PLAN_GAP_ANALYSIS.md"
+type = "text"
+title = "Task #1199 — Fix Plan Gap Analysis (correction)"
