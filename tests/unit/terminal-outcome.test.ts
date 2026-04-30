@@ -1082,18 +1082,26 @@ describe("projectTerminalOutcomeForView — strips BLOCK_* markers from every pu
 
 // ─── Task #1168 — gate-unification regression suite ─────────────────────
 //
-// These four cases pin the master-spec invariants for the unified
-// truth-integrity-gate path (single body authority, single canonical
-// envelope, scoped synth-mirror rule, suppressed-candidates preserved).
+// NOTE — Task #1215 (Protocol Parity + Baseline Authority Lock) intentionally
+// REVERSES the original Case A and Case C policy from Task #1168 / #13380.
+// Per the locked decision recorded in `AUDIT_PROTOCOL_INVARIANTS_POSTFIX.md`,
+// `standardOutput` (baseline) is comparison-only and may NEVER become the
+// protocol/proof answer. The picker no longer has a baseline branch and the
+// gate's `chosenSource` union no longer contains `"baseline"`. Cases A and C
+// therefore now assert the canonical-withhold-envelope outcome whenever the
+// only substantive candidate would have been the baseline. Case B, D and E
+// invariants are unchanged. The case names are preserved as historical
+// anchors so future readers can trace the policy reversal.
 //
-// • Case A — 13380 baseline survives (synth=null, baseline=substantive,
-//   validators clean → certified, body == sanitized baseline,
-//   chosenSource = baseline).
+// • Case A — 13380 inverted (synth=null, baseline=substantive,
+//   validators clean → withheld via canonical envelope, baseline NEVER
+//   becomes the published body, chosenSource = "none").
 // • Case B — policy suppression (validator-blocking-with-withhold
 //   severity → state=withheld, body == canonical envelope,
 //   suppressedCandidates non-empty, suppression preserves data).
-// • Case C — dual-candidate baseline-stronger (synth weak / template,
-//   baseline strong → baseline chosen).
+// • Case C — dual-candidate inverted (synth weak / template,
+//   baseline strong → withheld via canonical envelope; baseline is
+//   never selected even when it is the strongest candidate).
 // • Case D — template-only input (synth is the legacy ADES abstain
 //   template, no baseline → normalizer drops it → gate withholds →
 //   body == canonical envelope).
@@ -1111,7 +1119,14 @@ const CANONICAL_WITHHELD_BODY = buildWithheldFinalAnswer(
 );
 
 describe("Task #1168 — unified truth-integrity gate (regression)", () => {
-  it("Case A — 13380: synth=null, baseline substantive, validators clean → certified with baseline body", () => {
+  it("Case A — Task #1215 inversion: synth=null, baseline substantive → withheld via canonical envelope (baseline NEVER published)", () => {
+    // Policy reversal: under Task #1215 (Protocol Parity + Baseline
+    // Authority Lock), `standardOutput` is comparison-only and may
+    // never become the protocol/proof answer. The picker no longer
+    // has a baseline branch and the gate's chosenSource union no
+    // longer contains "baseline". With synth=null the gate sees zero
+    // usable candidates → withhold via canonical envelope. The
+    // baseline text MUST NOT leak into the published body.
     const baseline =
       "Decision: launch in Q3. Primary risk: customer concentration above 35%. " +
       "Recommended action: diversify pipeline by month two with a Tier-2 prospect cadence.";
@@ -1123,15 +1138,12 @@ describe("Task #1168 — unified truth-integrity gate (regression)", () => {
       }),
     );
 
-    // The baseline body MUST survive — this is the exact regression that
-    // motivated the task. Before the gate-unification it was silently
-    // dropped and replaced with a dual-envelope withhold.
-    expect(out.publicationState).toBe("certified");
-    expect(out.finalAnswer).toContain("Decision: launch in Q3");
-    expect(out.finalAnswer).not.toBe(CANONICAL_WITHHELD_BODY);
+    expect(out.publicationState).toBe("withheld");
+    expect(out.finalAnswer).toBe(CANONICAL_WITHHELD_BODY);
+    expect(out.finalAnswer).not.toContain("Decision: launch in Q3");
     expect(out.truthIntegrityMetadata).not.toBeNull();
-    expect(out.truthIntegrityMetadata?.chosenSource).toBe("baseline");
-    expect(out.truthIntegrityMetadata?.withheld).toBe(false);
+    expect(out.truthIntegrityMetadata?.chosenSource).toBe("none");
+    expect(out.truthIntegrityMetadata?.withheld).toBe(true);
   });
 
   it("Case B — policy suppression: validator-blocking-with-withhold publishes canonical envelope and preserves the suppressed baseline", () => {
@@ -1172,7 +1184,14 @@ describe("Task #1168 — unified truth-integrity gate (regression)", () => {
     expect(out.truthIntegrityMetadata?.withheld).toBe(true);
   });
 
-  it("Case C — dual candidates with baseline stronger: synth=template-abstain, baseline=substantive → baseline chosen", () => {
+  it("Case C — Task #1215 inversion: synth=template-abstain, baseline=substantive → withheld via canonical envelope (baseline NEVER selected)", () => {
+    // Policy reversal under Task #1215: even when the baseline is the
+    // strongest substantive candidate, it can never be selected as the
+    // published answer. The gate's normalizer drops the synth
+    // template-abstain → zero usable synth/recovery candidates → the
+    // resolver routes to WITHHELD with the canonical envelope. Neither
+    // the template-abstain text nor the baseline text may leak into
+    // the published body.
     const templateAbstain =
       "There are considerations that cannot be fully resolved without additional context, " +
       "so providing a confident answer here would require certainty we don't yet have. " +
@@ -1188,13 +1207,12 @@ describe("Task #1168 — unified truth-integrity gate (regression)", () => {
       }),
     );
 
-    // The gate's normalizer drops the synth template-abstain. The
-    // baseline survives and is selected as the published body.
-    expect(out.publicationState).toBe("certified");
-    expect(out.finalAnswer).toContain("Decision: defer the launch");
+    expect(out.publicationState).toBe("withheld");
+    expect(out.finalAnswer).toBe(CANONICAL_WITHHELD_BODY);
+    expect(out.finalAnswer).not.toContain("Decision: defer the launch");
     expect(out.finalAnswer).not.toContain("considerations that cannot be fully resolved");
-    expect(out.truthIntegrityMetadata?.chosenSource).toBe("baseline");
-    expect(out.truthIntegrityMetadata?.withheld).toBe(false);
+    expect(out.truthIntegrityMetadata?.chosenSource).toBe("none");
+    expect(out.truthIntegrityMetadata?.withheld).toBe(true);
   });
 
   it("Case D — template-only input: synth=ADES abstain, no baseline → gate withholds via canonical envelope", () => {

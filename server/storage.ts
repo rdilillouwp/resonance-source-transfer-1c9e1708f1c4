@@ -2998,23 +2998,32 @@ export class DatabaseStorage implements IStorage {
         !containsInternalArtifacts(fallback);
 
       if (fallbackValid) {
-        // BASELINE CONTRACT: standardOutput (raw) is being used AS synthesizedOutput (derivative).
-        // This is a deliberate fallback path, not a field-reuse violation — the raw output IS the
-        // best available result. Logged for monitoring so integrity scans can distinguish
-        // intentional fallback from silent misbinding.
-        console.log(`[BASELINE-CONTRACT] Session ${sessionId}: standardOutput used as synthesizedOutput fallback (null synthesis path). Raw baseline length=${fallback!.length}. Intentional degradation path.`);
-        await retryQuery(async () => {
-          await db.update(sessions)
-            .set({ synthesizedOutput: fallback })
-            .where(eq(sessions.id, sessionId));
-        }, 3, `updateSessionSynthesizedOutput:fallback(${sessionId})`);
+        // Task #1215 (F-002 — Baseline Authority Lock): the legacy
+        // BASELINE-CONTRACT fallback that copied `standardOutput` into
+        // `synthesizedOutput` has been NEUTRALIZED. Baseline is
+        // comparison-only and may never become the synthesized /
+        // protocol / proof answer through any path — including
+        // upstream storage writers. The fallback is now a no-op write
+        // with a structured log so integrity scans can still observe
+        // how often the legacy path would have fired.
+        console.warn(
+          `[BASELINE-CONTRACT-BLOCKED] Session ${sessionId}: legacy ` +
+            `standardOutput→synthesizedOutput fallback BLOCKED under ` +
+            `Task #1215 baseline-authority-lock. Raw baseline length=` +
+            `${fallback!.length}. synthesizedOutput remains null; the ` +
+            `terminal-outcome resolver will publish the canonical ` +
+            `withhold envelope. Baseline stays available on the ` +
+            `session for comparison rendering only.`,
+        );
       }
-      // Case D: no valid fallback — skip write silently.
+      // Case D / Case-blocked: synthesizedOutput stays null. The
+      // terminal-outcome resolver (Task #1168) publishes the canonical
+      // withhold envelope when both gate slots are empty.
       return;
     }
     await retryQuery(async () => {
       await db.update(sessions)
-        // pipeline-verifier-allow: Task #834 synthesizer→storage chokepoint writer. This is the upstream baseline write that records the synthesizer's raw output BEFORE the truth-integrity gate (Task #1168) decides whether the published body should come from synth, baseline, or recovery. The chosenSource/synthMode gating lives in persistTerminalTruthAtomic (line ~3102) which runs AFTER this writer; this method is called from the synthesizer pipeline itself.
+        // pipeline-verifier-allow: Task #834 synthesizer→storage chokepoint writer. This is the upstream synth-output write that records the synthesizer's raw output BEFORE the truth-integrity gate (Task #1168) decides whether the published body should come from synth or recovery. Task #1215 (F-002 — Baseline Authority Lock): baseline is no longer a gate slot; chosenSource is `synth | recovery | none`. The chosenSource/synthMode gating lives in persistTerminalTruthAtomic (line ~3102) which runs AFTER this writer; this method is called from the synthesizer pipeline itself.
         .set({ synthesizedOutput: clean })
         .where(eq(sessions.id, sessionId));
     }, 3, `updateSessionSynthesizedOutput(${sessionId})`);

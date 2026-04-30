@@ -41,8 +41,15 @@ import {
 // ── Public types ────────────────────────────────────────────────────────────
 
 /** The candidate slots collected at stage 5 (source_candidate_collection).
- *  `none` is reserved for the WITHHOLD path. */
-export type CandidateType = "synth" | "baseline" | "recovery" | "none";
+ *  `none` is reserved for the WITHHOLD path.
+ *
+ *  Task #1215 (F-002 — Baseline Authority Lock): the legacy
+ *  `"baseline"` slot has been removed at the type level. Baseline
+ *  (`standardOutput`) is comparison-only — never the protocol/proof
+ *  answer — so the gate never collects, arbitrates, or chooses a
+ *  baseline body. Removing the literal here makes any reintroduction
+ *  a compile error rather than a silent data path. */
+export type CandidateType = "synth" | "recovery" | "none";
 
 /** Confidence tier reported alongside the gate's posture. */
 export type ConfidenceTier = "high" | "medium" | "low" | "none";
@@ -190,19 +197,23 @@ export interface PublicFallbackCandidateDiagnostic {
 /** Per-source `[PUBLIC-FALLBACK]` diagnostics produced by the gate.
  *  Carried on {@link TruthIntegrityMetadata} so the call site has no
  *  reason to maintain a second source-precedence ladder.
- *  Internal-only: EXCLUDED from {@link formatTruthIntegrityLogLine}. */
+ *  Internal-only: EXCLUDED from {@link formatTruthIntegrityLogLine}.
+ *
+ *  Task #1215 (F-002 — Baseline Authority Lock): the legacy
+ *  `standard_output` source label and the `baseline` per-candidate
+ *  diagnostic slot have both been removed. Baseline is comparison-only
+ *  and never traverses the gate, so a baseline diagnostic on this
+ *  block is structurally impossible. */
 export interface PublicFallbackDiagnostics {
   /** Legacy ladder source label kept for log-grep continuity:
-   *  `synthesized_output | standard_output | advisory_recovery | none`. */
+   *  `synthesized_output | advisory_recovery | none`. */
   source:
     | "synthesized_output"
-    | "standard_output"
     | "advisory_recovery"
     | "none";
   /** Length of the body the gate published (or zero on WITHHOLD). */
   chosenLen: number;
   synth: PublicFallbackCandidateDiagnostic;
-  baseline: PublicFallbackCandidateDiagnostic;
   /** `null` when the caller did not supply an advisory-recovery body. */
   advisoryRecovery: PublicFallbackCandidateDiagnostic | null;
 }
@@ -261,17 +272,19 @@ export interface TruthIntegrityResult {
 export interface TruthIntegrityInput {
   /** Synthesizer-produced body. May be null/empty. */
   synth: string | null | undefined;
-  /** Baseline (non-synth) body. May be null/empty. */
-  baseline: string | null | undefined;
   /** Advisory recovery body. May be null/undefined. */
   advisoryRecovery?: string | null;
   /** Optional pre-repair pairings. When provided, the gate runs the
    *  Block E repair-drift check by comparing each candidate's repaired
    *  body to the matching pre-repair body. Missing entries skip the
-   *  drift check for that candidate (treated as "no repair occurred"). */
+   *  drift check for that candidate (treated as "no repair occurred").
+   *
+   *  Task #1215 (F-002 — Baseline Authority Lock): the legacy
+   *  `baseline` pre-repair slot has been removed alongside the
+   *  baseline input field. The gate's drift ladder is now strictly
+   *  synth → recovery. */
   preRepair?: {
     synth?: string | null;
-    baseline?: string | null;
     advisoryRecovery?: string | null;
   };
   /** Validator options forwarded to {@link isSubstantiveSafeBody}. */
@@ -574,13 +587,14 @@ function largestClusterSize(cores: Array<string | null>): number {
 /** Pick the dominant candidate within an agreeing cluster per Block B
  *  rules 1-3:
  *    1. highest coherence_score
- *    2. tie-break (within 0.02 coherence): synth > baseline > recovery
+ *    2. tie-break (within 0.02 coherence): synth > recovery
+ *       (Task #1215 — baseline is no longer a gate slot.)
  *    3. still tied: longest body in normalized chars
  *
  *  When `cluster` has exactly one member, that member is returned. */
 function pickWithinCluster(cluster: Candidate[]): Candidate | null {
   if (cluster.length === 0) return null;
-  const priority: CandidateType[] = ["synth", "baseline", "recovery"];
+  const priority: CandidateType[] = ["synth", "recovery"];
   const scored = cluster.map((c) => ({
     cand: c,
     coherence: validateClaims(c.body).coherenceScore,
@@ -606,7 +620,7 @@ function pickWithinCluster(cluster: Candidate[]): Candidate | null {
  *  source-priority ladder so synth-anchored consensus wins. */
 function pickLargestCluster(viable: Candidate[]): Candidate[] {
   const cores = coreConclusions(viable);
-  const priority: CandidateType[] = ["synth", "baseline", "recovery"];
+  const priority: CandidateType[] = ["synth", "recovery"];
   let best: { members: Candidate[]; seedPri: number } = {
     members: [],
     seedPri: priority.length,
@@ -914,9 +928,13 @@ export function buildTruthIntegrityWithholdBody(): string {
  *  producers to surface their own pre-repair snapshots. */
 export function collectCandidateSources(input: TruthIntegrityInput): Candidate[] {
   const opts = input.validatorOptions ?? {};
+  // Task #1215 (F-002): baseline (`standardOutput`) is comparison-
+  // only and is never collected as a gate candidate. The slot list
+  // is now strictly synth → recovery; an upstream caller cannot
+  // smuggle a baseline body in because the input type no longer
+  // carries that field.
   const slots: Array<{ type: CandidateType; raw: string | null | undefined }> = [
     { type: "synth", raw: input.synth },
-    { type: "baseline", raw: input.baseline },
     { type: "recovery", raw: input.advisoryRecovery },
   ];
   const out: Candidate[] = [];
@@ -1053,15 +1071,17 @@ function capPosture(posture: GatePosture, ceiling: GatePosture): GatePosture {
 }
 
 /** Resolve the final dominant candidate via Block E. The locked
- *  fallback order is STRICTLY `synth → baseline → recovery`, each
- *  evaluated at most once. The arbitration's `primary` candidate is
- *  honored only when it agrees with the locked order — i.e. when
- *  `synth` is viable and `synth` integrity holds, the gate publishes
- *  `synth` even if Block B would have preferred `baseline` by
- *  coherence tiebreak. This keeps the drift fallback ladder stable
- *  and audit-friendly: a posture downgrade caused by drift always
- *  walks the ladder in the same order, regardless of which candidate
- *  the upstream picked.
+ *  fallback order is STRICTLY `synth → recovery`, each evaluated at
+ *  most once. The arbitration's `primary` candidate is honored only
+ *  when it agrees with the locked order — i.e. when `synth` is viable
+ *  and `synth` integrity holds, the gate publishes `synth` even if
+ *  Block B would have preferred `recovery` by coherence tiebreak.
+ *  This keeps the drift fallback ladder stable and audit-friendly: a
+ *  posture downgrade caused by drift always walks the ladder in the
+ *  same order, regardless of which candidate the upstream picked.
+ *
+ *  Task #1215 (F-002): the legacy `baseline` rung has been removed.
+ *  Baseline is comparison-only and never enters the ladder.
  *
  *  When no pre-repair body is supplied for a candidate the drift
  *  check is skipped (treated as "no repair occurred"). The gate then
@@ -1085,7 +1105,6 @@ function applyRepairDriftFallback(
   const preFor = (c: Candidate): string | null => {
     if (preRepair) {
       if (c.type === "synth" && preRepair.synth != null) return preRepair.synth;
-      if (c.type === "baseline" && preRepair.baseline != null) return preRepair.baseline;
       if (c.type === "recovery" && preRepair.advisoryRecovery != null) {
         return preRepair.advisoryRecovery;
       }
@@ -1109,11 +1128,11 @@ function applyRepairDriftFallback(
   }
 
   // Step 2 — primary drifted. Walk the LOCKED Block E order
-  // (synth → baseline → recovery), skipping the failing primary type
+  // (synth → recovery), skipping the failing primary type
   // (it has already been rejected) and any type that also drifts. The
   // first non-drifting viable candidate wins; if none survive, the
   // gate proceeds to WITHHOLD.
-  const fallbackOrder: CandidateType[] = ["synth", "baseline", "recovery"];
+  const fallbackOrder: CandidateType[] = ["synth", "recovery"];
   for (const t of fallbackOrder) {
     if (t === primary.type) continue;
     const c = viable.find((x) => x.type === t);
@@ -1122,12 +1141,6 @@ function applyRepairDriftFallback(
       return { candidate: c, driftRejected: true };
     }
   }
-
-  // Defensive: if `primary` is a viable type not in the canonical
-  // ladder (cannot happen today — `CandidateType` is exhausted by
-  // synth | baseline | recovery — but future widenings should not
-  // silently lose a candidate), try it last. Since we already know
-  // it drifted we skip — left as a comment for future maintainers.
 
   return { candidate: null, driftRejected: true };
 }
@@ -1190,7 +1203,7 @@ export function truthIntegrityGate(input: TruthIntegrityInput): TruthIntegrityRe
   let chosenValidation = dominantValidation;
   if (dominantValidation.coherenceScore < 0.4) {
     let recovered: { c: Candidate; v: ClaimValidation } | null = null;
-    const fallbackOrder: CandidateType[] = ["synth", "baseline", "recovery"];
+    const fallbackOrder: CandidateType[] = ["synth", "recovery"];
     for (const t of fallbackOrder) {
       if (t === dominant.type) continue;
       const alt = viable.find((x) => x.type === t);
@@ -1346,7 +1359,6 @@ function buildPublicFallbackDiagnostics(
     len: c?.rawInputLength ?? 0,
   });
   const synthCand = lookup("synth");
-  const baselineCand = lookup("baseline");
   const recoveryCand = lookup("recovery");
   // Recovery slot is "absent" only when no raw input was supplied
   // (rawInputLength === 0 AND preFilterReason === "absent").
@@ -1354,16 +1366,17 @@ function buildPublicFallbackDiagnostics(
     !recoveryCand ||
     (recoveryCand.rawInputLength === 0 && recoveryCand.preFilterReason === "absent");
   const advisoryRecovery = recoveryAbsent ? null : toDiag(recoveryCand);
+  // Task #1215 (F-002): the legacy `standard_output` source label
+  // has been removed. Baseline is comparison-only and the gate never
+  // chooses it, so the label is structurally unreachable.
   const sourceLabel: PublicFallbackDiagnostics["source"] =
     chosen === "synth"    ? "synthesized_output" :
-    chosen === "baseline" ? "standard_output"    :
     chosen === "recovery" ? "advisory_recovery"  :
                             "none";
   return {
     source: sourceLabel,
     chosenLen,
     synth: toDiag(synthCand),
-    baseline: toDiag(baselineCand),
     advisoryRecovery,
   };
 }

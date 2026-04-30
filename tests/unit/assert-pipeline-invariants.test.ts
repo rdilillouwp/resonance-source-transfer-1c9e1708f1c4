@@ -45,7 +45,6 @@ function metadata(
       source: "synthesized_output",
       chosenLen: 100,
       synth: { ok: true, reason: null, trigger: null, len: 100 },
-      baseline: { ok: false, reason: "absent", trigger: null, len: 0 },
       advisoryRecovery: null,
     },
     ...overrides,
@@ -333,10 +332,16 @@ describe("A3 — policy-withhold requires suppressedCandidates audit array", () 
 // ─── A4 — synthesized_output column may only carry synth ───────────────
 
 describe("A4 — synthesized_output column carries only synth", () => {
-  it("PASS: chosenSource='baseline' with mode='preserve_and_mark_stale'", () => {
+  // Task #1215 (F-002 — Baseline Authority Lock): the gate's
+  // CandidateType no longer includes `"baseline"`. The A4 invariant
+  // is now exercised against the only remaining non-synth chosen
+  // source — `"recovery"` — paired with the preserve-and-mark-stale
+  // persistence mode. This is the equivalent test under the locked
+  // synth → recovery ladder.
+  it("PASS: chosenSource='recovery' with mode='preserve_and_mark_stale'", () => {
     const v = assertPipelineInvariants(
       baseOutcome({
-        truthIntegrityMetadata: metadata({ chosenSource: "baseline" }),
+        truthIntegrityMetadata: metadata({ chosenSource: "recovery" }),
       }),
       { synthesizedOutputMode: "preserve_and_mark_stale" },
     );

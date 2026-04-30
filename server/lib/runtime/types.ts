@@ -50,7 +50,6 @@ export interface PhaseExecutionContext {
   userApiKey?: string;
   inputContentType?: "interpretive" | "factual";
   imageData?: string;
-  isAdminRun?: boolean;
   analysisType?: AnalysisTypeSelection;
   shielded?: boolean;
   routeProfile?: string;

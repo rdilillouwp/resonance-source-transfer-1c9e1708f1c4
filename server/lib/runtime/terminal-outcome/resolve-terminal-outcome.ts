@@ -158,10 +158,9 @@ function nowIso(override?: string): string {
 }
 
 function pickFinalAnswerCandidate(
-  std: string | null | undefined,
   synth: string | null | undefined,
   protocol: string | null | undefined,
-): { body: string; source: "synthesizedOutput" | "protocolOutput" | "standardOutput" | "none" } {
+): { body: string; source: "synthesizedOutput" | "protocolOutput" | "none" } {
   // Master spec §4: certified requires a non-empty substantive answer.
   // Any non-empty sanitized body counts as a candidate at the picker
   // level. The truth-integrity gate makes the final publishability
@@ -170,12 +169,17 @@ function pickFinalAnswerCandidate(
   // withhold envelope per Task #1168 §4 (publication state is derived
   // from the gate, not the resolver). Re-raising those bodies here
   // would be a gate-bypass.
+  //
+  // Task #1215 (F-002 — Baseline Authority Lock): the legacy
+  // `standardOutput` rung has been removed at the function-signature
+  // level. Baseline is comparison-only and may never be promoted to
+  // the published body. The picker now has only two answer-bearing
+  // sources (synth, protocol); the third path is the canonical
+  // WITHHOLD envelope produced by the gate.
   const s = sanitizePublicOutput(synth);
   if (s.length > 0) return { body: s, source: "synthesizedOutput" };
   const p = sanitizePublicOutput(protocol);
   if (p.length > 0) return { body: p, source: "protocolOutput" };
-  const baseline = sanitizePublicOutput(std);
-  if (baseline.length > 0) return { body: baseline, source: "standardOutput" };
   return { body: "", source: "none" };
 }
 
@@ -186,12 +190,14 @@ function pickFinalAnswerCandidate(
 // observe later. Pure: no I/O, no logging.
 function runIntegrityGate(args: {
   synth: string | null | undefined;
-  baseline: string | null | undefined;
   advisoryRecovery: string | null | undefined;
 }): TruthIntegrityResult {
+  // Task #1215 (F-002 — Baseline Authority Lock): the resolver no
+  // longer forwards a `baseline` slot to the gate. The gate's input
+  // shape itself dropped the field, so this signature is the
+  // type-level enforcement at the resolver boundary.
   return truthIntegrityGate({
     synth: args.synth ?? null,
-    baseline: args.baseline ?? null,
     advisoryRecovery: args.advisoryRecovery ?? null,
     validatorOptions: {
       bannedLanguagePredicate: containsBannedLanguage,
@@ -210,11 +216,14 @@ function runIntegrityGate(args: {
 // finalAnswerSource with truthIntegrityMetadata.chosenSource so that
 // observability never disagrees with the body's true provenance.)
 function gateChosenSourceToFinalAnswerSource(chosen: CandidateType): string {
+  // Task #1215 (F-002 — Baseline Authority Lock): the legacy
+  // `"baseline" → "standardOutput"` switch arm has been removed.
+  // `CandidateType` no longer carries the `"baseline"` literal so the
+  // arm is unreachable; deleting it makes any reintroduction a
+  // compile error rather than a silent label.
   switch (chosen) {
     case "synth":
       return "synthesizedOutput";
-    case "baseline":
-      return "standardOutput";
     case "recovery":
       return "protocolOutput";
     case "none":
@@ -416,7 +425,6 @@ function buildFailureSentinelMetadata(): TruthIntegrityMetadata {
       source: "none",
       chosenLen: FAILURE_ENVELOPE_FINAL_ANSWER.length,
       synth: absentDiag,
-      baseline: absentDiag,
       advisoryRecovery: null,
     },
   };
@@ -538,7 +546,6 @@ export function resolveTerminalOutcome(
     const cause = input.safety.cause ?? "safety_refusal";
     const gate = runIntegrityGate({
       synth: null,
-      baseline: null,
       advisoryRecovery: null,
     });
     return buildOutcome({
@@ -579,7 +586,6 @@ export function resolveTerminalOutcome(
   // `suppressedCandidates[]`.
   const gate = runIntegrityGate({
     synth: input.synthesizedOutput,
-    baseline: input.standardOutput,
     advisoryRecovery: input.protocolOutput,
   });
 
@@ -598,7 +604,6 @@ export function resolveTerminalOutcome(
     // substantive path then re-applies the single body-authority rule
     // (gate.body when non-withheld, picker body otherwise).
     const promoter = pickFinalAnswerCandidate(
-      input.standardOutput,
       input.synthesizedOutput,
       input.protocolOutput,
     );
@@ -622,7 +627,6 @@ export function resolveTerminalOutcome(
       // gate-canonical even if the upstream gate's contract drifts.
       const policyGate = runIntegrityGate({
         synth: null,
-        baseline: null,
         advisoryRecovery: null,
       });
       return buildOutcome({
@@ -643,7 +647,6 @@ export function resolveTerminalOutcome(
   // ── 6. Clarification request — NEVER certified ───────────────────────
   if (classification.type === "clarification_request") {
     const candidate = pickFinalAnswerCandidate(
-      input.standardOutput,
       input.synthesizedOutput,
       input.protocolOutput,
     );
@@ -703,7 +706,6 @@ export function resolveTerminalOutcome(
     ) {
       const policyGate = runIntegrityGate({
         synth: null,
-        baseline: null,
         advisoryRecovery: null,
       });
       return buildOutcome({
@@ -775,7 +777,6 @@ export function resolveTerminalOutcome(
 
   // ── 6. From here we have a substantive answer candidate ──────────────
   const candidate = pickFinalAnswerCandidate(
-    input.standardOutput,
     input.synthesizedOutput,
     input.protocolOutput,
   );
@@ -840,7 +841,6 @@ export function resolveTerminalOutcome(
       // see what was suppressed.
       const policyGate = runIntegrityGate({
         synth: null,
-        baseline: null,
         advisoryRecovery: null,
       });
       return buildOutcome({
@@ -907,7 +907,6 @@ export function resolveTerminalOutcome(
       const causes = input.grounding?.unresolvedContradictionCauses ?? [];
       const policyGate = runIntegrityGate({
         synth: null,
-        baseline: null,
         advisoryRecovery: null,
       });
       return buildOutcome({

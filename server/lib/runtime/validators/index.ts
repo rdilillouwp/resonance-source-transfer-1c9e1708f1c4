@@ -550,14 +550,21 @@ export function validatePhaseOutput(
   phase: PhaseDefinition,
   inputContentType: InputContentType = "factual",
   analysisType?: AnalysisTypeSelection,
-  options?: { shielded?: boolean; userInput?: string; isAdminTestMode?: boolean }
+  options?: { shielded?: boolean; userInput?: string }
 ): ValidationResult {
+  // Task #1215 (F-001 — Protocol Parity Lock): the validator's
+  // completeness threshold for phase_20 is 100 words in EVERY mode —
+  // user, admin, test-mode, benchmark. The previous `isAdminTestMode`
+  // lever (admin/test ⇒ 50 words; user/benchmark ⇒ 100 words) was a
+  // protocol-parity violation: the same fixture validated differently
+  // depending on who ran it. Dropping the option here closes the
+  // divergence at the contract layer; the type-level removal of the
+  // option (and the `isAdminRun` field upstream) prevents reintroduction.
   const rules: ValidationRuleResult[] = [];
 
   const hasSpecializedPrompt = !!getSpecializedSystemPrompt(analysisType);
   const isShielded = options?.shielded === true;
-  const isAdminTestMode = options?.isAdminTestMode === true;
-  const completenessMinWords = (phase.id === "phase_20" && isAdminTestMode) ? 50 : 100;
+  const completenessMinWords = 100;
 
   if (hasSpecializedPrompt || isShielded) {
     rules.push(validateForbiddenPatterns(output, phase, inputContentType));

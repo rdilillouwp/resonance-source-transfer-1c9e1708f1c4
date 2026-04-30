@@ -1,7 +1,7 @@
 // Tests for Task #1149 — Truth Integrity Arbitration Layer.
 //
 // The 7 mandatory test cases in the spec's locked Step 6 ORDER:
-//   1. contradiction         — synth vs baseline disagree on the
+//   1. contradiction         — synth vs recovery disagree on the
 //                              decision; gate must NEVER emit
 //                              strongly_supported.
 //   2. single-source weak    — only one viable candidate; confidence
@@ -11,8 +11,8 @@
 //                              the language downward; posture capped.
 //   4. repair drift          — repaired body changes the meaning of
 //                              the dominant candidate; gate falls
-//                              through to the next slot.
-//   5. fallback              — baseline is the chosen source;
+//                              through to the next slot (recovery).
+//   5. fallback              — recovery is the chosen source;
 //      misclassification     posture cannot be strongly_supported even
 //                              if coherence is high (non-synth cap).
 //   6. consensus             — two candidates agree on the same
@@ -21,6 +21,13 @@
 //   7. withhold              — no valid candidates; gate emits the
 //                              canonical no-usable-answer envelope
 //                              with locked posture/confidence.
+//
+// Task #1215 (F-002 — Baseline Authority Lock): the legacy `baseline`
+// gate input has been removed at the type level. Every former
+// "baseline" candidate slot in this suite has been migrated to
+// `advisoryRecovery` (the gate's only remaining non-synth slot) so
+// the same arbitration scenarios stay exercised under the locked
+// synth → recovery ladder.
 
 import { describe, expect, test } from "vitest";
 import {
@@ -73,7 +80,6 @@ const baseValidatorOptions = {} as const;
 function runGate(input: Partial<TruthIntegrityInput>): ReturnType<typeof truthIntegrityGate> {
   return truthIntegrityGate({
     synth: null,
-    baseline: null,
     advisoryRecovery: null,
     validatorOptions: baseValidatorOptions,
     ...input,
@@ -103,7 +109,9 @@ function expectLockedMetadataShape(m: TruthIntegrityMetadata) {
   for (const k of LOCKED_KEYS) {
     expect(Object.prototype.hasOwnProperty.call(m, k)).toBe(true);
   }
-  expect(["synth", "baseline", "recovery", "none"]).toContain(m.chosenSource);
+  // Task #1215: `chosenSource` no longer carries the legacy
+  // `"baseline"` literal; the gate ladder is synth → recovery → none.
+  expect(["synth", "recovery", "none"]).toContain(m.chosenSource);
   expect(["strong", "partial", "none"]).toContain(m.agreementType);
   expect(m.consensusScore).toBeGreaterThanOrEqual(0);
   expect(m.consensusScore).toBeLessThanOrEqual(1);
@@ -117,20 +125,21 @@ function expectLockedMetadataShape(m: TruthIntegrityMetadata) {
   // Task #1153: per-candidate publicFallback diagnostic block is
   // populated unconditionally by the gate — including the WITHHOLD
   // path — so call sites can emit a [PUBLIC-FALLBACK] log line
-  // without rerunning a parallel source-precedence ladder.
+  // without rerunning a parallel source-precedence ladder. Task
+  // #1215: the `standard_output` source label has been removed
+  // alongside the `baseline` per-candidate diag slot.
   expect(m.publicFallback).toBeDefined();
-  expect(["synthesized_output", "standard_output", "advisory_recovery", "none"]).toContain(
+  expect(["synthesized_output", "advisory_recovery", "none"]).toContain(
     m.publicFallback.source,
   );
   expect(typeof m.publicFallback.chosenLen).toBe("number");
   expect(typeof m.publicFallback.synth.ok).toBe("boolean");
-  expect(typeof m.publicFallback.baseline.ok).toBe("boolean");
 }
 
 describe("truth integrity gate — 7 mandatory cases", () => {
   // ── 1 ─────────────────────────────────────────────────────────────────────
-  test("1. contradiction: synth vs baseline disagree → never strongly_supported", () => {
-    const result = runGate({ synth: SHIP_BODY_A, baseline: FREEZE_BODY });
+  test("1. contradiction: synth vs recovery disagree → never strongly_supported", () => {
+    const result = runGate({ synth: SHIP_BODY_A, advisoryRecovery: FREEZE_BODY });
     expect(result.posture).not.toBe("strongly_supported");
     expect(result.metadata.agreementType).not.toBe("strong");
     // Cross-candidate contradiction MAY be detected via negation
@@ -143,7 +152,7 @@ describe("truth integrity gate — 7 mandatory cases", () => {
 
   // ── 2 ─────────────────────────────────────────────────────────────────────
   test("2. single-source weak: confidence forced to low, posture capped", () => {
-    const result = runGate({ synth: SHIP_BODY_A, baseline: null });
+    const result = runGate({ synth: SHIP_BODY_A });
     expect(result.metadata.candidateCount).toBe(1);
     expect(result.posture).toBe("useful_but_conditional");
     expect(result.confidence).toBe("low");
@@ -163,7 +172,7 @@ describe("truth integrity gate — 7 mandatory cases", () => {
     // limited-tier wording. The metadata must record the adjustment.
     const HC_BODY =
       SHIP_BODY_A + " High confidence: this rollout is guaranteed to land cleanly.";
-    const result = runGate({ synth: HC_BODY, baseline: null });
+    const result = runGate({ synth: HC_BODY });
     expect(result.posture).toBe("useful_but_conditional");
     expect(result.confidence).toBe("low");
     expect(result.metadata.confidenceAdjusted).toBe(true);
@@ -177,7 +186,8 @@ describe("truth integrity gate — 7 mandatory cases", () => {
     // Pre-repair synth says "Ship in two phases". Post-repair synth
     // says "Do NOT ship in two phases" — that's a polarity flip on
     // the core conclusion (Block E negation contradiction). The gate
-    // must reject the synth slot and fall through to the baseline.
+    // must reject the synth slot and fall through to the recovery
+    // slot (Task #1215 — baseline is no longer a gate slot).
     const synthPre = SHIP_BODY_A;
     const synthPost =
       "Do not ship the migration in two phases this quarter. " +
@@ -186,8 +196,8 @@ describe("truth integrity gate — 7 mandatory cases", () => {
       "Hold this rollout instead of sequencing it.";
     const result = runGate({
       synth: synthPost,
-      baseline: SHIP_BODY_B,
-      preRepair: { synth: synthPre, baseline: SHIP_BODY_B },
+      advisoryRecovery: SHIP_BODY_B,
+      preRepair: { synth: synthPre, advisoryRecovery: SHIP_BODY_B },
     });
     expect(result.metadata.repairDriftRejected).toBe(true);
     expect(result.metadata.chosenSource).not.toBe("synth");
@@ -195,14 +205,16 @@ describe("truth integrity gate — 7 mandatory cases", () => {
   });
 
   // ── 5 ─────────────────────────────────────────────────────────────────────
-  test("5. fallback misclassification: baseline chosen → not strongly_supported", () => {
+  test("5. fallback misclassification: recovery chosen → not strongly_supported", () => {
     // Synth was rejected by the pre-filters (we simulate this by
     // passing a body that is too short to pass isSubstantiveSafeBody).
-    // Baseline is a strong, agreeing body. The gate must pick
-    // baseline AND cap posture at useful_but_conditional regardless
-    // of agreement strength.
-    const result = runGate({ synth: "ok", baseline: SHIP_BODY_A });
-    expect(result.metadata.chosenSource).toBe("baseline");
+    // Recovery is a strong, agreeing body. The gate must pick
+    // recovery AND cap posture at useful_but_conditional regardless
+    // of agreement strength (non-synth ceiling). Task #1215: this
+    // exercises the new synth → recovery ladder; the legacy
+    // baseline rung has been removed.
+    const result = runGate({ synth: "ok", advisoryRecovery: SHIP_BODY_A });
+    expect(result.metadata.chosenSource).toBe("recovery");
     expect(result.metadata.fallbackUsed).toBe(true);
     expect(result.posture).not.toBe("strongly_supported");
     expectLockedMetadataShape(result.metadata);
@@ -211,13 +223,10 @@ describe("truth integrity gate — 7 mandatory cases", () => {
   // ── 6 ─────────────────────────────────────────────────────────────────────
   test("6. consensus: two candidates agree → strongly_supported / high allowed", () => {
     // Synth + recovery agree on the same conclusion (two-phase ship)
-    // and both score high coherence. Recovery is required so we have
-    // two viable candidates; baseline is intentionally null. The
-    // gate's chosen source can be synth (consensus winner) → strong /
-    // strongly_supported / high.
+    // and both score high coherence. The gate's chosen source can be
+    // synth (consensus winner) → strong / strongly_supported / high.
     const result = runGate({
       synth: SHIP_BODY_A,
-      baseline: null,
       advisoryRecovery: SHIP_BODY_B,
     });
     expect(result.metadata.candidateCount).toBe(2);
@@ -232,7 +241,7 @@ describe("truth integrity gate — 7 mandatory cases", () => {
 
   // ── 7 ─────────────────────────────────────────────────────────────────────
   test("7. withhold: no valid candidates → canonical envelope + locked posture", () => {
-    const result = runGate({ synth: null, baseline: null });
+    const result = runGate({ synth: null });
     expect(result.metadata.withheld).toBe(true);
     expect(result.metadata.chosenSource).toBe("none");
     expect(result.posture).toBe("not_enough_signal");
@@ -252,7 +261,7 @@ describe("truth integrity — block-level unit coverage", () => {
   test("Block A: claimsMatch tolerates paraphrase via Jaccard ≥ 0.60", () => {
     const arb = arbitrateCandidates([
       { type: "synth", body: SHIP_BODY_A, passedPreFilters: true, preFilterReason: null },
-      { type: "baseline", body: SHIP_BODY_B, passedPreFilters: true, preFilterReason: null },
+      { type: "recovery", body: SHIP_BODY_B, passedPreFilters: true, preFilterReason: null },
     ]);
     expect(arb.agreementType).toBe("strong");
     expect(arb.dominantCandidate?.type).toBe("synth");
@@ -311,7 +320,6 @@ describe("truth integrity — block-level unit coverage", () => {
       "Adopt the migration in two phases this quarter.";
     const result = runGate({
       synth: CLEARLY_BODY,
-      baseline: null,
       validatorOptions: {
         bannedLanguagePredicate: (s: string) => /tentatively/i.test(s),
       },
@@ -339,8 +347,10 @@ describe("truth integrity — block-level unit coverage", () => {
     // naked-estimate-repair). We simulate a meaning-mutating repair
     // step by injecting a `nakedEstimateRepair` validator that flips
     // the synth body's polarity; the gate must detect drift on the
-    // post-repair synth body and fall through to baseline — even
-    // though the caller never surfaced a pre-repair snapshot.
+    // post-repair synth body and fall through to recovery — even
+    // though the caller never surfaced a pre-repair snapshot. Task
+    // #1215: the fall-through target is now `recovery` (the legacy
+    // `baseline` slot has been removed at the type level).
     const flipPolarity = (s: string): string =>
       s.replace(
         SHARED_CONCLUSION,
@@ -348,7 +358,7 @@ describe("truth integrity — block-level unit coverage", () => {
       );
     const result = runGate({
       synth: SHIP_BODY_A,
-      baseline: SHIP_BODY_B,
+      advisoryRecovery: SHIP_BODY_B,
       // NOTE: no preRepair argument — exactly mirrors the
       // production call site (`truthIntegrityGate` invoked from
       // `public-response-for-session.ts`; Task #1153 removed the
@@ -376,15 +386,17 @@ describe("truth integrity — block-level unit coverage", () => {
   });
 
   test("Stage 5: collectCandidateSources rejects bodies failing pre-filters", () => {
+    // Task #1215: `baseline` is no longer a gate slot. The recovery
+    // slot stands in as the second non-synth candidate.
     const cands = collectCandidateSources({
       synth: SHIP_BODY_A,
-      baseline: "tiny",
+      advisoryRecovery: "tiny",
     });
     const synth = cands.find((c) => c.type === "synth")!;
-    const base = cands.find((c) => c.type === "baseline")!;
+    const recovery = cands.find((c) => c.type === "recovery")!;
     expect(synth.passedPreFilters).toBe(true);
-    expect(base.passedPreFilters).toBe(false);
-    expect(base.preFilterReason).toBeTruthy();
+    expect(recovery.passedPreFilters).toBe(false);
+    expect(recovery.preFilterReason).toBeTruthy();
   });
 
   // ── Legacy ADES abstain template detection (root cause of P0-1 in the
@@ -420,7 +432,6 @@ describe("truth integrity — block-level unit coverage", () => {
   test("collectCandidateSources: legacy abstain synth → non-viable, outputClass=template_abstain", () => {
     const cands = collectCandidateSources({
       synth: PLAIN_LANGUAGE_WITHHOLD_MESSAGE,
-      baseline: null,
     });
     const synth = cands.find((c) => c.type === "synth")!;
     expect(synth.passedPreFilters).toBe(false);
@@ -432,14 +443,14 @@ describe("truth integrity — block-level unit coverage", () => {
   });
 
   test("collectCandidateSources: real synth body → outputClass=real", () => {
-    const cands = collectCandidateSources({ synth: SHIP_BODY_A, baseline: null });
+    const cands = collectCandidateSources({ synth: SHIP_BODY_A });
     const synth = cands.find((c) => c.type === "synth")!;
     expect(synth.outputClass).toBe("real");
     expect(synth.passedPreFilters).toBe(true);
   });
 
   test("collectCandidateSources: absent slot → outputClass=absent", () => {
-    const cands = collectCandidateSources({ synth: null, baseline: null });
+    const cands = collectCandidateSources({ synth: null });
     const synth = cands.find((c) => c.type === "synth")!;
     expect(synth.outputClass).toBe("absent");
     expect(synth.preFilterReason).toBe("absent");
@@ -447,13 +458,13 @@ describe("truth integrity — block-level unit coverage", () => {
 
   test("gate: legacy abstain in synth slot only → WITHHOLD with canonical envelope", () => {
     // The P0 reproduction: synth produces the legacy ADES template,
-    // baseline + recovery are absent. Pre-fix behavior: the gate
-    // accepted the template body, ran arbitration with one
-    // "candidate", forced confidence=low + posture=useful_but_conditional
-    // (Block B single-source rule), and PUBLISHED the legacy abstain
-    // text. Post-fix: synth is template_abstain → non-viable → no
-    // viable candidates → WITHHOLD with the canonical gate envelope.
-    const result = runGate({ synth: PLAIN_LANGUAGE_WITHHOLD_MESSAGE, baseline: null });
+    // recovery is absent. Pre-fix behavior: the gate accepted the
+    // template body, ran arbitration with one "candidate", forced
+    // confidence=low + posture=useful_but_conditional (Block B
+    // single-source rule), and PUBLISHED the legacy abstain text.
+    // Post-fix: synth is template_abstain → non-viable → no viable
+    // candidates → WITHHOLD with the canonical gate envelope.
+    const result = runGate({ synth: PLAIN_LANGUAGE_WITHHOLD_MESSAGE });
     expect(result.metadata.withheld).toBe(true);
     expect(result.metadata.chosenSource).toBe("none");
     expect(result.posture).toBe("not_enough_signal");
@@ -466,17 +477,19 @@ describe("truth integrity — block-level unit coverage", () => {
     expectLockedMetadataShape(result.metadata);
   });
 
-  test("gate: legacy abstain synth + real baseline → falls through to baseline", () => {
-    // When the synth slot is template_abstain but a real baseline
+  test("gate: legacy abstain synth + real recovery → falls through to recovery", () => {
+    // When the synth slot is template_abstain but a real recovery
     // exists, the gate must NOT withhold — it should publish the
-    // baseline (non-synth cap → useful_but_conditional). The
-    // template-abstain rejection is local to the synth slot.
+    // recovery (non-synth cap → useful_but_conditional). The
+    // template-abstain rejection is local to the synth slot. Task
+    // #1215: the fallback target is recovery, not the removed
+    // baseline slot.
     const result = runGate({
       synth: PLAIN_LANGUAGE_WITHHOLD_MESSAGE,
-      baseline: SHIP_BODY_A,
+      advisoryRecovery: SHIP_BODY_A,
     });
     expect(result.metadata.withheld).toBe(false);
-    expect(result.metadata.chosenSource).toBe("baseline");
+    expect(result.metadata.chosenSource).toBe("recovery");
     expect(result.metadata.fallbackUsed).toBe(true);
     expect(result.posture).toBe("useful_but_conditional");
     expect(result.metadata.synthOutputClass).toBe("template_abstain");
@@ -485,7 +498,6 @@ describe("truth integrity — block-level unit coverage", () => {
   test("gate metadata: synthOutputClass='real' on a normal happy path", () => {
     const result = runGate({
       synth: SHIP_BODY_A,
-      baseline: null,
       advisoryRecovery: SHIP_BODY_B,
     });
     expect(result.metadata.synthOutputClass).toBe("real");
@@ -493,12 +505,12 @@ describe("truth integrity — block-level unit coverage", () => {
   });
 
   test("gate metadata: synthOutputClass='absent' when synth slot is null", () => {
-    const result = runGate({ synth: null, baseline: SHIP_BODY_A });
+    const result = runGate({ synth: null, advisoryRecovery: SHIP_BODY_A });
     expect(result.metadata.synthOutputClass).toBe("absent");
   });
 
   test("Step 5: log line emits exactly the locked field set", () => {
-    const result = runGate({ synth: SHIP_BODY_A, baseline: SHIP_BODY_B });
+    const result = runGate({ synth: SHIP_BODY_A, advisoryRecovery: SHIP_BODY_B });
     const line = formatTruthIntegrityLogLine("sess-test", result.metadata);
     for (const key of [
       "chosenSource=",

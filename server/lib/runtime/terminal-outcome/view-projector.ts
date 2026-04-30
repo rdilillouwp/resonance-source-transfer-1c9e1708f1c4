@@ -118,8 +118,14 @@ function projectFromLegacy(
       ? { title: "Unknown state", summary: "This session has no terminal outcome on file." }
       : TERMINAL_OUTCOME_BANNERS[pub];
 
+  // Task #1215 (F-002 — Baseline Authority Lock): the legacy projector
+  // no longer falls back to `input.standardOutput` for the public final
+  // answer. Baseline is comparison-only — never the protocol/proof
+  // answer. When the synthesized body is missing, the projector emits
+  // an empty final-answer slot (the assembler/UI surface the canonical
+  // withhold envelope), rather than promoting baseline as the answer.
   const finalAnswer = validateAndRepairPublicAnswer(
-    sanitizePublicOutput(input.synthesizedOutput ?? input.standardOutput ?? ""),
+    sanitizePublicOutput(input.synthesizedOutput ?? ""),
   ).text;
 
   const validationResult: ValidationResult | "UNKNOWN" =

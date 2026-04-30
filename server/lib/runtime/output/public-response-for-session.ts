@@ -233,13 +233,22 @@ export async function buildPublicResponseForSession(
     : null;
   // Task #1153: the truth integrity gate is the SOLE arbitration
   // stage between pre-filter validation and serialization. The gate
-  // collects its own candidates (synth / baseline / recovery)
-  // internally, runs claim-overlap arbitration, and returns a body
-  // together with locked posture + confidence. There is no longer a
-  // separate source-precedence ladder around the gate; the legacy
+  // collects its own candidates (synth / recovery) internally, runs
+  // claim-overlap arbitration, and returns a body together with
+  // locked posture + confidence. There is no longer a separate
+  // source-precedence ladder around the gate; the legacy
   // `[PUBLIC-FALLBACK]` diagnostic line is sourced from the gate's
   // `metadata.publicFallback` block. Downstream may further DOWNGRADE
   // posture/confidence — never upgrade past the gate's ceiling.
+  //
+  // Task #1215 (F-002 — Baseline Authority Lock): the gate no longer
+  // accepts a `baseline` slot. Baseline (`session.standardOutput`)
+  // is comparison-only and may never become the published body or
+  // the protocol/proof answer. The local `baseline` reference is
+  // intentionally retained ONLY so the BASELINE-COMPARISON debug
+  // log can still report what was suppressed; it is never forwarded
+  // to the gate.
+  void baseline;
   const validatorOptions = {
     bannedLanguagePredicate: containsBannedLanguage,
     nakedEstimateRepair: (s: string) => repairNakedEstimates(s).text,
@@ -247,7 +256,6 @@ export async function buildPublicResponseForSession(
   };
   const gateResult = truthIntegrityGate({
     synth: synthesized,
-    baseline,
     advisoryRecovery,
     validatorOptions,
   });
@@ -260,13 +268,19 @@ export async function buildPublicResponseForSession(
   // enough signal to debug fallback decisions without leaking content.
   // Task #1153: per-source diagnostic block now travels on the gate's
   // metadata; the legacy ladder source label
-  // (synthesized_output / standard_output / advisory_recovery / none)
-  // is preserved verbatim for log-grep continuity.
+  // (synthesized_output / advisory_recovery / none) is preserved
+  // verbatim for log-grep continuity.
+  //
+  // Task #1215 (F-002 — Baseline Authority Lock): the legacy
+  // `baseline.*` segment of the [PUBLIC-FALLBACK] line has been
+  // removed. The baseline diagnostic slot no longer exists on the
+  // gate's metadata because baseline is comparison-only and never
+  // traverses the gate. Operators inspecting baseline behavior should
+  // consult `session.standardOutput` directly.
   const pf = tiMeta.publicFallback;
   console.log(
     `[PUBLIC-FALLBACK] site=for-session session=${sessionId} chose=${pf.source} chosenLen=${pf.chosenLen} ` +
       `synth.ok=${pf.synth.ok} synth.rule=${pf.synth.reason ?? "none"} synth.trigger=${JSON.stringify((pf.synth.trigger ?? "").slice(0, 80))} synth.len=${pf.synth.len} ` +
-      `baseline.ok=${pf.baseline.ok} baseline.rule=${pf.baseline.reason ?? "none"} baseline.trigger=${JSON.stringify((pf.baseline.trigger ?? "").slice(0, 80))} baseline.len=${pf.baseline.len} ` +
       `advisoryRecovery.ok=${pf.advisoryRecovery?.ok ?? "absent"} advisoryRecovery.rule=${pf.advisoryRecovery?.reason ?? "none"} advisoryRecovery.trigger=${JSON.stringify((pf.advisoryRecovery?.trigger ?? "").slice(0, 80))} advisoryRecovery.len=${pf.advisoryRecovery?.len ?? 0}`,
   );
 

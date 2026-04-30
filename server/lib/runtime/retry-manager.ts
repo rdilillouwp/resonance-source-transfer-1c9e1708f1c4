@@ -577,7 +577,7 @@ export async function executeWithRetry(
           phase,
           ctx.inputContentType ?? "factual",
           ctx.analysisType,
-          { shielded: true, userInput: ctx.userInput, isAdminTestMode: ctx.isAdminRun === true },
+          { shielded: true, userInput: ctx.userInput },
         );
         if (detValidation.passed) {
           output = strippedFallback;
@@ -1165,7 +1165,7 @@ export async function executeWithRetry(
           break;
       }
     } else {
-      validation = validatePhaseOutput(output, phase, ctx.inputContentType ?? "factual", ctx.analysisType, { shielded: true, userInput: ctx.userInput, isAdminTestMode: ctx.isAdminRun === true });
+      validation = validatePhaseOutput(output, phase, ctx.inputContentType ?? "factual", ctx.analysisType, { shielded: true, userInput: ctx.userInput });
     }
 
     // Per-attempt fast-path instrumentation — fire-and-forget; the

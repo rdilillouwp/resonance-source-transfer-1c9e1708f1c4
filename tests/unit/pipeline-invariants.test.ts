@@ -10,10 +10,26 @@
 // inputs.
 //
 // Fixture inventory (locked):
-//   A. session-13380 baseline-survives — synth slot is empty, baseline
-//      carries a substantive answer. Pre-Task-#1168 behaviour was to
-//      publish the canonical withhold envelope. Correct behaviour:
-//      promote to substantive and publish the baseline body.
+//   A. session-13380 baseline-only → CANONICAL WITHHOLD.
+//
+//      Task #1215 (F-002 — Baseline Authority Lock): Fixture A is the
+//      anchor that encodes the policy REVERSAL of the original
+//      session-13380 fix. Pre-Task-#1215 behaviour: the resolver was
+//      expected to PROMOTE the baseline body when synth was empty
+//      (the "13380 fix" — the resolver published the baseline as the
+//      protocol-validated answer). The 13380 fix was a baseline-as-
+//      answer ambiguity: the platform's own integrity contract forbids
+//      treating raw, comparison-only baseline output as the
+//      protocol/proof answer, yet the resolver did exactly that as a
+//      "recoverability" measure.
+//
+//      Locked correct behaviour under #1215: when synth is null and
+//      baseline alone is present, the gate withholds. The resolver
+//      publishes the canonical no-usable-answer envelope. Baseline is
+//      kept on the session for comparison rendering only — it never
+//      becomes the protocol/proof answer through any path. The
+//      historical fixture name is preserved so audit trails for the
+//      reversal stay grep-able.
 //
 //   B. policy suppression — synth carries a clean substantive body,
 //      but a withheld-severity validator failure must suppress it.
@@ -21,21 +37,22 @@
 //      the published body is the canonical envelope and the original
 //      synth body lands in `suppressedCandidates`.
 //
-//   C. dual candidates — synth and baseline both substantive. The
-//      gate's chosenSource is the body authority; the resolver must
-//      track that choice (gate.body, not the picker's preference).
+//   C. dual candidates — synth and `standardOutput` both present.
+//      Under #1215 the gate never sees the baseline at all (baseline
+//      is comparison-only), so the gate's chosenSource is necessarily
+//      `synth` and the resolver publishes the synth body byte-for-byte.
 //
 //   D. template-only — both synth and baseline match the legacy ADES
 //      abstain template. Gate withholds; resolver publishes the
 //      canonical envelope.
 //
 // Cross-path consistency: for every fixture, the same
-// (synth, baseline, advisoryRecovery) triple is fed through
-// `truthIntegrityGate(...)` directly (the call shape used by
-// `public-response-for-session.ts`). When the gate yields a non-
-// withheld body, the resolver's `finalAnswer` must equal `gate.body`
-// byte-for-byte. When the gate withholds, both paths must publish the
-// canonical envelope from `buildWithheldFinalAnswer(...)`.
+// (synth, advisoryRecovery) pair is fed through `truthIntegrityGate(...)`
+// directly (the call shape used by `public-response-for-session.ts`).
+// When the gate yields a non-withheld body, the resolver's
+// `finalAnswer` must equal `gate.body` byte-for-byte. When the gate
+// withholds, both paths must publish the canonical envelope from
+// `buildWithheldFinalAnswer(...)`.
 // ═══════════════════════════════════════════════════════════════════════════
 
 import { describe, expect, it } from "vitest";
@@ -63,15 +80,17 @@ const SHARED_VALIDATOR_OPTIONS = {
 };
 
 // Direct gate call mirroring the shape used by
-// `server/lib/runtime/output/public-response-for-session.ts`.
+// `server/lib/runtime/output/public-response-for-session.ts`. Task
+// #1215 (F-002 — Baseline Authority Lock): `baseline` was removed
+// from the gate's input shape; the only non-synth slot is now
+// `advisoryRecovery`, so this helper drops the `baseline` parameter
+// entirely.
 function gateForView(args: {
   synth: string | null;
-  baseline: string | null;
   advisoryRecovery?: string | null;
 }) {
   return truthIntegrityGate({
     synth: args.synth,
-    baseline: args.baseline,
     advisoryRecovery: args.advisoryRecovery ?? null,
     validatorOptions: SHARED_VALIDATOR_OPTIONS,
   });
@@ -118,44 +137,49 @@ const CANONICAL_WITHHELD_ENVELOPE = buildWithheldFinalAnswer(
   PUBLIC_WITHHELD_ANSWER_PARTS,
 );
 
-// ─── Fixture A — session-13380 baseline-survives ────────────────────────
-// The pre-#1168 regression: empty synth slot caused the resolver to
-// publish the canonical withhold envelope even though the baseline
-// carried a substantive answer. Locked correct behaviour: gate
-// arbitration sees the baseline candidate, picks it, and the resolver
-// publishes the baseline body — never the canonical envelope.
+// ─── Fixture A — session-13380 baseline-only → CANONICAL WITHHOLD ───────
+// Task #1215 (F-002 — Baseline Authority Lock): this fixture inverts
+// the original session-13380 expectation. The platform's locked
+// integrity contract forbids treating raw baseline (`standardOutput`)
+// as the protocol/proof answer. When synth is null and baseline alone
+// is present, the gate WITHHOLDS and the resolver publishes the
+// canonical no-usable-answer envelope. Baseline remains attached to
+// the session payload for comparison rendering, but it is never the
+// answer.
 
-describe("pipeline invariants — Fixture A: session-13380 baseline-survives", () => {
+describe("pipeline invariants — Fixture A: baseline-only → canonical withhold", () => {
   const inputs = {
     synth: null,
-    baseline: BASELINE_13380,
+    baselineForComparison: BASELINE_13380,
   };
 
-  it("resolver publishes the baseline body, not the withhold envelope", () => {
+  it("resolver publishes the canonical withhold envelope, not the baseline body", () => {
     const out = resolveTerminalOutcome({
       sessionId: 13380,
       userInput: "Should we expand into the EU market in Q3 given current burn?",
-      standardOutput: inputs.baseline,
+      standardOutput: inputs.baselineForComparison,
       synthesizedOutput: inputs.synth,
     });
 
-    // Body authority: the gate chose baseline; the resolver MUST publish it.
-    expect(out.finalAnswer).not.toEqual(CANONICAL_WITHHELD_ENVELOPE);
-    expect(out.finalAnswer).toContain("EU expansion");
-    expect(out.publicationState).not.toBe("withheld");
-    // Provenance tracks the gate's chosenSource (Task #1168).
-    expect(out.truthIntegrityMetadata?.chosenSource).toBe("baseline");
-    expect(out.truthIntegrityMetadata?.withheld).toBe(false);
+    // Body authority: the gate withheld; the resolver MUST publish the
+    // canonical envelope, NOT the raw baseline body. (Task #1215.)
+    expect(out.finalAnswer).toBe(CANONICAL_WITHHELD_ENVELOPE);
+    expect(out.finalAnswer).not.toContain("EU expansion");
+    expect(out.publicationState).toBe("withheld");
+    // Provenance tracks the gate's chosenSource — never "baseline".
+    expect(out.truthIntegrityMetadata?.chosenSource).toBe("none");
+    expect(out.truthIntegrityMetadata?.withheld).toBe(true);
   });
 
-  it("cross-path: resolver finalAnswer === view-path gate.body (byte-equal)", () => {
-    const gate = gateForView(inputs);
-    expect(gate.metadata.withheld).toBe(false);
+  it("cross-path: resolver finalAnswer === view-path gate.body (byte-equal canonical envelope)", () => {
+    const gate = gateForView({ synth: inputs.synth });
+    expect(gate.metadata.withheld).toBe(true);
+    expect(gate.body).toBe(CANONICAL_WITHHELD_ENVELOPE);
 
     const out = resolveTerminalOutcome({
       sessionId: 13380,
       userInput: "Should we expand into the EU market in Q3 given current burn?",
-      standardOutput: inputs.baseline,
+      standardOutput: inputs.baselineForComparison,
       synthesizedOutput: inputs.synth,
     });
 
@@ -173,14 +197,14 @@ describe("pipeline invariants — Fixture A: session-13380 baseline-survives", (
 describe("pipeline invariants — Fixture B: policy suppression", () => {
   const inputs = {
     synth: SUBSTANTIVE_SYNTH,
-    baseline: SUBSTANTIVE_SYNTH,
+    baselineForComparison: SUBSTANTIVE_SYNTH,
   };
 
   it("resolver publishes the canonical envelope and captures the suppressed body", () => {
     const out = resolveTerminalOutcome({
       sessionId: 9001,
       userInput: "Should we launch the new pricing tier next month?",
-      standardOutput: inputs.baseline,
+      standardOutput: inputs.baselineForComparison,
       synthesizedOutput: inputs.synth,
       validators: [
         {
@@ -218,7 +242,7 @@ describe("pipeline invariants — Fixture B: policy suppression", () => {
     const out = resolveTerminalOutcome({
       sessionId: 9001,
       userInput: "Should we launch the new pricing tier next month?",
-      standardOutput: inputs.baseline,
+      standardOutput: inputs.baselineForComparison,
       synthesizedOutput: inputs.synth,
       validators: [
         {
@@ -232,50 +256,53 @@ describe("pipeline invariants — Fixture B: policy suppression", () => {
     expect(out.finalAnswer).toBe(CANONICAL_WITHHELD_ENVELOPE);
     // Confirm the canonical envelope itself round-trips through the
     // gate's NULL-candidate call (the same call the resolver makes).
-    const policyGate = gateForView({ synth: null, baseline: null });
+    const policyGate = gateForView({ synth: null });
     expect(policyGate.body).toBe(CANONICAL_WITHHELD_ENVELOPE);
     expect(policyGate.metadata.withheld).toBe(true);
   });
 });
 
 // ─── Fixture C — dual candidates (gate is body authority) ──────────────
-// Both synth and baseline carry substantive bodies. The gate's
-// `chosenSource` is the body authority — the resolver MUST publish
-// `gate.body`, not whatever the legacy picker would have selected.
+// Synth is substantive; `standardOutput` carries an alternative
+// substantive body. Task #1215: the gate never sees `standardOutput`
+// (baseline is comparison-only), so the only viable gate candidate is
+// synth. The resolver MUST publish `gate.body` (== synth body); the
+// `chosenSource` is necessarily `synth`.
 
 describe("pipeline invariants — Fixture C: dual candidates", () => {
   const inputs = {
     synth: SUBSTANTIVE_SYNTH,
-    baseline: ALTERNATIVE_SUBSTANTIVE,
+    baselineForComparison: ALTERNATIVE_SUBSTANTIVE,
   };
 
   it("resolver publishes gate.body and provenance follows the gate", () => {
     const out = resolveTerminalOutcome({
       sessionId: 9002,
       userInput: "Should we launch the new pricing tier next month?",
-      standardOutput: inputs.baseline,
+      standardOutput: inputs.baselineForComparison,
       synthesizedOutput: inputs.synth,
     });
 
     expect(out.publicationState).not.toBe("withheld");
     expect(out.finalAnswer).not.toEqual(CANONICAL_WITHHELD_ENVELOPE);
-    // The body is one of the two real candidates (gate.body chose one
-    // of them via arbitration); the recorded `finalAnswerSource` must
-    // track gate.metadata.chosenSource.
+    // The body must come from synth (the only non-withhold candidate
+    // the gate can choose under #1215). Recovery is also legal in the
+    // type system; we accept either non-withhold label here so the
+    // assertion is robust to future advisory-recovery wiring changes.
     const chosen = out.truthIntegrityMetadata?.chosenSource;
     expect(chosen).toBeDefined();
-    expect(["synth", "baseline", "recovery"]).toContain(chosen as string);
+    expect(["synth", "recovery"]).toContain(chosen as string);
     expect(out.truthIntegrityMetadata?.withheld).toBe(false);
   });
 
   it("cross-path: resolver finalAnswer === view-path gate.body (byte-equal)", () => {
-    const gate = gateForView(inputs);
+    const gate = gateForView({ synth: inputs.synth });
     expect(gate.metadata.withheld).toBe(false);
 
     const out = resolveTerminalOutcome({
       sessionId: 9002,
       userInput: "Should we launch the new pricing tier next month?",
-      standardOutput: inputs.baseline,
+      standardOutput: inputs.baselineForComparison,
       synthesizedOutput: inputs.synth,
     });
 
@@ -294,14 +321,14 @@ describe("pipeline invariants — Fixture C: dual candidates", () => {
 describe("pipeline invariants — Fixture D: template-only", () => {
   const inputs = {
     synth: LEGACY_ABSTAIN_TEMPLATE,
-    baseline: LEGACY_ABSTAIN_TEMPLATE,
+    baselineForComparison: LEGACY_ABSTAIN_TEMPLATE,
   };
 
   it("resolver publishes the canonical withhold envelope", () => {
     const out = resolveTerminalOutcome({
       sessionId: 9003,
       userInput: "Should we change the pricing tiers?",
-      standardOutput: inputs.baseline,
+      standardOutput: inputs.baselineForComparison,
       synthesizedOutput: inputs.synth,
     });
 
@@ -311,14 +338,14 @@ describe("pipeline invariants — Fixture D: template-only", () => {
   });
 
   it("cross-path: view-path gate also withholds with byte-equal envelope", () => {
-    const gate = gateForView(inputs);
+    const gate = gateForView({ synth: inputs.synth });
     expect(gate.metadata.withheld).toBe(true);
     expect(gate.body).toBe(CANONICAL_WITHHELD_ENVELOPE);
 
     const out = resolveTerminalOutcome({
       sessionId: 9003,
       userInput: "Should we change the pricing tiers?",
-      standardOutput: inputs.baseline,
+      standardOutput: inputs.baselineForComparison,
       synthesizedOutput: inputs.synth,
     });
 
@@ -337,15 +364,15 @@ describe("pipeline invariants — shared validator options", () => {
     // We assert by behavior: a body containing a banned phrase the
     // resolver would also reject must be rejected by the view-path
     // gate too when both pass `containsBannedLanguage`.
-    const gate = gateForView({ synth: null, baseline: null });
+    const gate = gateForView({ synth: null });
     expect(gate.body).toBe(CANONICAL_WITHHELD_ENVELOPE);
     expect(gate.metadata.withheld).toBe(true);
   });
 });
 
 // ─── Dedicated cross-path consistency harness ──────────────────────────
-// One test, one normalized-input shape (synth, baseline, advisoryRecovery),
-// fed identically into:
+// One test, one normalized-input shape (synth, advisoryRecovery), fed
+// identically into:
 //   Path A — resolveTerminalOutcome(...)         (terminal-resolution path)
 //   Path B — truthIntegrityGate({...})           (view-path call shape)
 // For every fixture we assert BOTH:
@@ -358,12 +385,16 @@ describe("pipeline invariants — shared validator options", () => {
 // this harness because it intentionally diverges (Path A runs a NULL-
 // candidate policy gate that Path B cannot observe at this layer); it
 // is covered separately in Fixture B above.
+//
+// Task #1215: the resolver still receives `standardOutput` (so the
+// session payload retains the comparison-only baseline body) but the
+// gate input no longer includes a `baseline` slot.
 
 interface CrossPathFixture {
   name: string;
   inputs: {
     synth: string | null;
-    baseline: string | null;
+    baselineForComparison: string | null;
     advisoryRecovery?: string | null;
   };
   expectWithheld: boolean;
@@ -375,9 +406,13 @@ interface CrossPathFixture {
 
 const CROSS_PATH_FIXTURES: CrossPathFixture[] = [
   {
-    name: "A: session-13380 baseline-survives",
-    inputs: { synth: null, baseline: BASELINE_13380 },
-    expectWithheld: false,
+    // Task #1215: Fixture A inverts to canonical-withhold under the
+    // baseline-as-answer reversal. Synth is null and only baseline
+    // exists on the session — gate withholds and the resolver
+    // publishes the canonical envelope.
+    name: "A: session-13380 baseline-only → canonical withhold",
+    inputs: { synth: null, baselineForComparison: BASELINE_13380 },
+    expectWithheld: true,
     resolverArgs: {
       sessionId: 13380,
       userInput: "Should we expand into the EU market in Q3 given current burn?",
@@ -385,7 +420,7 @@ const CROSS_PATH_FIXTURES: CrossPathFixture[] = [
   },
   {
     name: "C: dual candidates",
-    inputs: { synth: SUBSTANTIVE_SYNTH, baseline: ALTERNATIVE_SUBSTANTIVE },
+    inputs: { synth: SUBSTANTIVE_SYNTH, baselineForComparison: ALTERNATIVE_SUBSTANTIVE },
     expectWithheld: false,
     resolverArgs: {
       sessionId: 9002,
@@ -394,7 +429,7 @@ const CROSS_PATH_FIXTURES: CrossPathFixture[] = [
   },
   {
     name: "D: template-only",
-    inputs: { synth: LEGACY_ABSTAIN_TEMPLATE, baseline: LEGACY_ABSTAIN_TEMPLATE },
+    inputs: { synth: LEGACY_ABSTAIN_TEMPLATE, baselineForComparison: LEGACY_ABSTAIN_TEMPLATE },
     expectWithheld: true,
     resolverArgs: {
       sessionId: 9003,
@@ -408,14 +443,19 @@ describe("pipeline invariants — cross-path consistency harness", () => {
     "Path A (resolver) and Path B (gate) agree on body + chosenSource — fixture $name",
     (fixture) => {
       // Path B — view-path gate call shape (mirrors public-response-
-      // for-session.ts).
-      const gate = gateForView(fixture.inputs);
+      // for-session.ts). Task #1215: gate input drops `baseline`.
+      const gate = gateForView({
+        synth: fixture.inputs.synth,
+        advisoryRecovery: fixture.inputs.advisoryRecovery ?? null,
+      });
 
-      // Path A — resolver call shape.
+      // Path A — resolver call shape. The resolver still receives
+      // `standardOutput` because the session payload retains the
+      // comparison-only baseline; only the gate's input drops it.
       const out = resolveTerminalOutcome({
         sessionId: fixture.resolverArgs.sessionId,
         userInput: fixture.resolverArgs.userInput,
-        standardOutput: fixture.inputs.baseline,
+        standardOutput: fixture.inputs.baselineForComparison,
         synthesizedOutput: fixture.inputs.synth,
       });
 

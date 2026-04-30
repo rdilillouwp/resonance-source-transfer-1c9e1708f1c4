@@ -51,6 +51,11 @@ import {
   containsNakedEstimate,
   repairNakedEstimates,
 } from "../../server/lib/runtime/output/banned-language-filter";
+import {
+  buildWithheldFinalAnswer,
+  PUBLIC_WITHHELD_ANSWER_PARTS,
+} from "@shared/terminal-outcome";
+import { resolveTerminalOutcome } from "../../server/lib/runtime/terminal-outcome/resolve-terminal-outcome";
 
 // Task #1194 — the contract test now imports the REAL canonical helper
 // instead of carrying its own local copy. Previously the local copy and
@@ -184,139 +189,89 @@ describe("Contract: Task #1193 baseline-protocol separation", () => {
     });
   });
 
-  describe("truthIntegrityGate: synth wins over baseline when both viable", () => {
-    // Build two qualifying bodies that both pass pre-filters and
-    // claim validation. The synth body should win arbitration; the
-    // baseline body must NOT be the chosen public-facing body.
-    //
-    // Both bodies are intentionally substantive (>= 100 chars, no
-    // banned language, no naked estimates) so neither is filtered out
-    // by pre-validators. The only difference is which slot they
-    // occupy. The contract under test is: when synth is viable, the
-    // gate chooses synth — baseline is reserved for Block-E repair
-    // drift fallback only.
+  describe("truthIntegrityGate + resolver: baseline never becomes the published body (Task #1215 — F-002)", () => {
+    // Task #1215 (F-002 — Baseline Authority Lock) inverts what this
+    // suite enforces. Before #1215 the gate accepted a `baseline`
+    // slot and could surface the baseline body as a Block-E repair-
+    // drift fallback (under chosenSource="baseline"). The locked
+    // post-#1215 contract is stricter: baseline is never a gate
+    // input. The published body comes from synth or recovery (or the
+    // canonical withhold envelope). We re-prove the original
+    // separation guarantees here through the resolver, which is the
+    // surface that still receives `standardOutput` so the leak-path
+    // tests remain meaningful.
     const SYNTH_BODY =
       "Recommendation: ship the smaller pilot in Q3 contingent on legal sign-off. The dominant constraint is the regulatory deadline. Escalate within 48 hours if the pilot exceeds two hundred users in week one.";
     const BASELINE_BODY =
       "Suggestion: launch the broader rollout in Q3 once legal review concludes. The primary constraint is the regulatory milestone. Reassess within forty-eight hours if user counts exceed two hundred during the first week.";
+    const RECOVERY_BODY =
+      "Recommendation: stage the smaller pilot in Q3 once legal sign-off lands. The dominant constraint is the regulatory deadline. Escalate within forty-eight hours if the pilot grows past two hundred users during week one.";
+    const VALIDATOR_OPTIONS = {
+      bannedLanguagePredicate: containsBannedLanguage,
+      nakedEstimateRepair: (s: string) => repairNakedEstimates(s).text,
+      nakedEstimatePredicate: containsNakedEstimate,
+    };
+    const CANONICAL_WITHHOLD = buildWithheldFinalAnswer(PUBLIC_WITHHELD_ANSWER_PARTS);
 
-    it("returns the synth body, not the baseline body, when both are viable", () => {
+    it("returns the synth body when synth is viable (gate input has no baseline slot)", () => {
       const result = truthIntegrityGate({
         synth: SYNTH_BODY,
-        baseline: BASELINE_BODY,
         advisoryRecovery: null,
-        validatorOptions: {
-          bannedLanguagePredicate: containsBannedLanguage,
-          nakedEstimateRepair: (s: string) => repairNakedEstimates(s).text,
-          nakedEstimatePredicate: containsNakedEstimate,
-        },
+        validatorOptions: VALIDATOR_OPTIONS,
       });
-      // Positive assertion: when synth and baseline are both viable
-      // the gate's dominant-source semantics must choose synth. This
-      // is stricter than asserting `body !== BASELINE_BODY` (which a
-      // future drift to "no body" / withhold could accidentally
-      // satisfy). Pinning `body === SYNTH_BODY` catches both the
-      // baseline-promotion regression AND any other drift that
-      // demotes synth.
+      // chosenSource is `synth` (the only viable candidate); body is
+      // byte-identical to the synth input.
       expect(result.body).toBe(SYNTH_BODY);
-      expect(result.body).not.toBe(BASELINE_BODY);
+      expect(result.metadata?.chosenSource).toBe("synth");
     });
 
-    it("does not promote baseline as the chosen body when synth is missing and baseline alone qualifies", () => {
-      // Block-E repair-drift fallback aside, when synth is absent the
-      // gate may legitimately surface the baseline body. The contract
-      // we lock in here is that the gate's `metadata.chosenSource`
-      // declares the body as `baseline` (not silently labelled as
-      // `synth`/`protocol`) so downstream UIs can render the
-      // appropriate "raw baseline — unvalidated" warning. This is
-      // the surface contract the audit harnesses + viewer panels
-      // depend on to decide whether to display the warning.
+    it("Case C: synth unsafe + baseline substantive → resolver WITHHOLDS (baseline never substitutes)", () => {
+      // The original 13380 fix used to promote baseline here. Under
+      // Task #1215 the gate cannot see baseline — only synth is
+      // viable, and a too-short / unsafe synth fails pre-filters. The
+      // resolver MUST publish the canonical withhold envelope; the
+      // raw `BASELINE_BODY` body must not surface anywhere on the
+      // public payload.
+      const out = resolveTerminalOutcome({
+        sessionId: 921501,
+        userInput: "Should we launch the broader rollout this quarter?",
+        standardOutput: BASELINE_BODY, // present on session, comparison-only
+        synthesizedOutput: "ok",        // unsafe / too short → fails pre-filter
+      });
+      expect(out.publicationState).toBe("withheld");
+      expect(out.finalAnswer).toBe(CANONICAL_WITHHOLD);
+      expect(out.finalAnswer).not.toContain("Suggestion: launch the broader rollout");
+      expect(out.truthIntegrityMetadata?.chosenSource).toBe("none");
+      expect(out.truthIntegrityMetadata?.withheld).toBe(true);
+    });
+
+    it("Case D: synth null + recovery valid + baseline present → answer = recovery", () => {
+      // The recovery slot remains the only legitimate non-synth gate
+      // candidate. When synth is null but `advisoryRecovery` carries
+      // a substantive body — and `standardOutput` is also present on
+      // the session as a comparison body — the gate must publish the
+      // recovery body and NEVER the baseline.
       const result = truthIntegrityGate({
         synth: null,
-        baseline: BASELINE_BODY,
-        advisoryRecovery: null,
-        validatorOptions: {
-          bannedLanguagePredicate: containsBannedLanguage,
-          nakedEstimateRepair: (s: string) => repairNakedEstimates(s).text,
-          nakedEstimatePredicate: containsNakedEstimate,
-        },
+        advisoryRecovery: RECOVERY_BODY,
+        validatorOptions: VALIDATOR_OPTIONS,
       });
-      if (result.body) {
-        // If the gate produced a body at all, the chosenSource must
-        // accurately reflect that it came from baseline. Drift here
-        // would let downstream extractors mis-label the body as a
-        // protocol answer.
-        expect(result.metadata?.chosenSource).toBe("baseline");
-      }
-    });
-
-    it("chosenSource→body coupling: when chosenSource is non-baseline, body MUST equal that source's body (not baseline string)", () => {
-      // Stronger coupling assertion: it is not enough that synth is
-      // chosen; the returned `body` must be byte-identical to the
-      // synth input (modulo gate-applied repair). A regression that
-      // labelled the chosen source as `synth` while silently emitting
-      // the baseline string would defeat all downstream warnings —
-      // the warning suppression keys on chosenSource, so a mismatched
-      // body+source pair would render the baseline body without the
-      // "unvalidated" warning. We pin both sides of the equality.
-      const result = truthIntegrityGate({
-        synth: SYNTH_BODY,
-        baseline: BASELINE_BODY,
-        advisoryRecovery: null,
-        validatorOptions: {
-          bannedLanguagePredicate: containsBannedLanguage,
-          nakedEstimateRepair: (s: string) => repairNakedEstimates(s).text,
-          nakedEstimatePredicate: containsNakedEstimate,
-        },
-      });
-      expect(result.body).toBe(SYNTH_BODY);
-      expect(result.metadata?.chosenSource).not.toBe("baseline");
-      // The body must NOT contain the baseline body's distinguishing
-      // tokens. (The two bodies share generic phrasing but differ in
-      // distinctive wording — this catches a partial-substitution
-      // regression that tries to splice baseline content into a
-      // synth-labelled response.)
+      expect(result.body).toBe(RECOVERY_BODY);
+      expect(result.metadata?.chosenSource).toBe("recovery");
+      expect(result.metadata?.withheld).toBe(false);
+      // The body MUST NOT carry the baseline body's distinguishing
+      // wording even though the session-level baseline existed.
       expect(result.body).not.toContain("Suggestion: launch the broader rollout");
     });
 
-    it("withhold/no-viable-body: when both synth and baseline are null/empty, gate MUST NOT label result as a synth/protocol answer", () => {
-      // The withheld-state primary-body invariant. When neither synth
-      // nor baseline is viable the gate emits a canonical withhold
-      // sentinel ("I can't release a reliable answer …") in `body` so
-      // the UI has a body to render in the withhold panel. The CRITICAL
-      // contract under #1193 is that this body is NOT labelled as a
-      // validated protocol answer (chosenSource must not be `synth`)
-      // and is NOT silently sourced from a leaked baseline string. A
-      // regression that filled the body with a real baseline answer
-      // and labelled it `synth` would re-introduce the P0 the task
-      // fixes.
+    it("withhold/no-viable-body: when synth is null, gate emits the canonical envelope and chosenSource='none'", () => {
       const result = truthIntegrityGate({
         synth: null,
-        baseline: null,
         advisoryRecovery: null,
-        validatorOptions: {
-          bannedLanguagePredicate: containsBannedLanguage,
-          nakedEstimateRepair: (s: string) => repairNakedEstimates(s).text,
-          nakedEstimatePredicate: containsNakedEstimate,
-        },
+        validatorOptions: VALIDATOR_OPTIONS,
       });
-      // chosenSource MUST NOT falsely claim the empty/withhold body is
-      // a validated protocol answer.
-      expect(result.metadata?.chosenSource ?? null).not.toBe("synth");
-      // The body is either empty (legacy gate behavior) or a canonical
-      // withhold sentinel (current gate behavior). Either is fine —
-      // both render correctly in the withhold panel. What is NOT fine
-      // is the body containing distinguishing baseline content. We
-      // pin the sentinel marker so any drift away from the canonical
-      // withhold string (which would mean a real answer slipped in)
-      // trips the test.
-      const body = result.body || "";
-      const isEmpty = body === "";
-      const isWithholdSentinel = /can'?t release a reliable answer/i.test(body);
-      expect(
-        isEmpty || isWithholdSentinel,
-        `body must be empty or withhold sentinel; got: ${body.slice(0, 120)}`,
-      ).toBe(true);
+      expect(result.metadata?.chosenSource).toBe("none");
+      expect(result.body).toBe(CANONICAL_WITHHOLD);
     });
   });
 

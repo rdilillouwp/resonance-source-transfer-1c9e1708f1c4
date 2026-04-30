@@ -242,7 +242,7 @@ export interface PublicResponse {
    * canonical-types module does not depend on the runtime engine.
    */
   truthIntegrity?: {
-    chosenSource: "synth" | "baseline" | "recovery" | "none";
+    chosenSource: "synth" | "recovery" | "none";
     candidateCount: number;
     consensusScore: number;
     agreementType: "strong" | "partial" | "none";

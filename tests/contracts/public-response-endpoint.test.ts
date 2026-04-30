@@ -264,9 +264,12 @@ function expectedPublicResponse(
   // body emerges via normal assembler serialization — the
   // `honest-failure-generator` honors the synthesized-answer slot,
   // so no post-assembly overlay is required here either.
+  // Task #1215 (F-002 — Baseline Authority Lock): the gate's input
+  // shape no longer accepts a `baseline` slot. The contract harness
+  // mirrors the production call site (`public-response-for-session.ts`)
+  // which now feeds the gate only `synth` + `advisoryRecovery`.
   const gateResult = truthIntegrityGate({
     synth: draft,
-    baseline: draft,
     advisoryRecovery: null,
     validatorOptions: {
       bannedLanguagePredicate: containsBannedLanguage,
