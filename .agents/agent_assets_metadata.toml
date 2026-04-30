@@ -1428,3 +1428,9 @@ id = "DfPGq1IV2SDtX0Z9WfVgi"
 uri = "file://exports/persona-stress-postfix-validation-production-2026-04-30T01-20-00Z/DIAGNOSIS_PACKET.md"
 type = "text"
 title = "Task #1199 — Code-Evidence Diagnosis Packet (no fixes)"
+
+[[outputs]]
+id = "F9Kfisi5XfcgimnqmhfMs"
+uri = "file://exports/persona-stress-postfix-validation-production-2026-04-30T01-20-00Z/FIX_PLAN.md"
+type = "text"
+title = "Task #1199 — Smallest-Safe-Fix Plan (no implementation)"
