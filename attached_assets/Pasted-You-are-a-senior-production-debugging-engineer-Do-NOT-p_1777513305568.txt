@@ -1,0 +1,120 @@
+You are a senior production-debugging engineer. Do NOT propose fixes yet.
+
+Goal: extract the exact code paths responsible for the production validation failure, anti-abuse 403/429 behavior, harness traffic pattern, session capture failure, and verdict roll-up logic.
+
+I need a diagnosis packet, not guesses.
+
+Read the repo and return ONLY the exact files, functions, routes, middleware, configs, and call chains involved.
+
+Context:
+- Production validation harness T003 launched.
+- Calls to /api/orchestrator/run were blocked in production.
+- Results included many HTTP 403 responses: "You've been permanently banned"
+- Also saw HTTP 429 rate limits and one "final warning"
+- Zero terminal sessions were captured.
+- Verdict correctly forced NO-GO because success-path assertions could not run.
+- evalG had a bug where null session IDs caused vacuous PASS; that was fixed to INDETERMINATE.
+- Suspected proximate cause: production anti-abuse layer flagged the harness as abusive traffic.
+- We must stop the cycle where fixing one thing creates downstream failures.
+
+Tasks:
+
+1. Locate the exact implementation of:
+   - /api/orchestrator/run
+   - production anti-abuse checks
+   - ban logic
+   - rate-limit logic
+   - final-warning logic
+   - session creation / terminal session capture
+   - validation harness request loop
+   - success-path assertion gating
+   - verdict roll-up / GO-NO-GO logic
+
+2. For each located item, provide:
+   - file path
+   - function / class / exported symbol name
+   - relevant code excerpt
+   - who calls it
+   - what it returns on success
+   - what it returns on 403 / 429 / null session
+   - any environment variables, feature flags, headers, cookies, IP checks, user-agent checks, invite-class checks, or auth checks it depends on
+
+3. Build the actual runtime call chain:
+   harness ->
+   HTTP request construction ->
+   production ingress / middleware ->
+   anti-abuse / auth / rate limit ->
+   /api/orchestrator/run handler ->
+   session creation ->
+   response parsing ->
+   report capture ->
+   assertion evaluator ->
+   verdict roll-up
+
+4. Identify every place where a failure can be misclassified, swallowed, retried incorrectly, or converted into a misleading result.
+
+5. Identify every place where null / undefined / empty string can become a fake PASS, fake FAIL, or fake success-path signal.
+
+6. Identify every code path that can produce:
+   - "You've been permanently banned"
+   - HTTP 403
+   - HTTP 429
+   - "final warning"
+   - sessionId = null
+   - missing terminal session
+   - INDETERMINATE
+   - NO-GO
+
+7. Do NOT recommend architecture yet.
+   First produce a map of the exact code evidence.
+
+Output format:
+
+SECTION 1 — Executive diagnosis map
+Briefly state the most likely failure chain, but mark it as provisional until proven by code.
+
+SECTION 2 — Exact files and symbols
+Table:
+File | Symbol | Responsibility | Evidence excerpt | Called by | Failure outputs
+
+SECTION 3 — Full call chain
+Write the call chain in order, with file/function references at every step.
+
+SECTION 4 — Failure classification audit
+List every place where the system currently distinguishes:
+- production block
+- app failure
+- harness failure
+- assertion failure
+- missing evidence
+- indeterminate result
+
+SECTION 5 — Null / vacuous-pass audit
+List every equality check, boolean coercion, default value, fallback, empty string conversion, or missing-session comparison that affects verdicts.
+
+SECTION 6 — Anti-abuse evidence
+Show the exact code that triggers:
+- permanent ban
+- warning
+- rate limit
+- bypass or exemption
+- IP/user/header/invite/user-agent detection
+
+SECTION 7 — Harness behavior evidence
+Show exact request counts, loop structure, concurrency, retry timing, headers, payloads, auth state, session handling, and response parsing.
+
+SECTION 8 — Production-safe validation requirements
+Based ONLY on the code evidence, list what must be true for a production validation request to be allowed without bypassing truth-gate, publication logic, canonical envelope, schema, or runtime behavior.
+
+SECTION 9 — Questions that remain unanswered by code
+Only include questions that truly cannot be answered from the repo.
+
+Rules:
+- No speculation without code evidence.
+- No “probably.”
+- No new fixes until the evidence map is complete.
+- Do not summarize away code paths.
+- Include exact file paths.
+- Include exact function names.
+- Include exact conditionals that trigger 403/429/session-null.
+- Preserve uncertainty where code does not prove the claim.

@@ -1422,3 +1422,9 @@ id = "1bM0qImO6ajvxOVWfNeVe"
 uri = "file://exports/persona-stress-postfix-validation-production-2026-04-30T01-20-00Z/COMBINED_REPORT.md"
 type = "text"
 title = "Task #1199 — COMBINED_REPORT.md"
+
+[[outputs]]
+id = "DfPGq1IV2SDtX0Z9WfVgi"
+uri = "file://exports/persona-stress-postfix-validation-production-2026-04-30T01-20-00Z/DIAGNOSIS_PACKET.md"
+type = "text"
+title = "Task #1199 — Code-Evidence Diagnosis Packet (no fixes)"
