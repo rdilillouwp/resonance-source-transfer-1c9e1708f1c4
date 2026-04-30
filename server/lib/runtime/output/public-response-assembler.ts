@@ -509,13 +509,21 @@ function applyTruthIntegrityCeiling(
   //   - `synthOutputClass` (Task #1164): lets the persona-stress audit
   //     distinguish a real synth output from the legacy ADES abstain
   //     template; not part of the public canonical contract.
+  //   - `withholdReasonCode` (Task #1223): admin-only diagnostic that
+  //     attributes each WITHHOLD verdict to one of the 6 internal
+  //     gate-branch buckets. Surfaced on the admin readback via the
+  //     `adaptiveIntelligence.truthIntegrityMetadata` mirror; never
+  //     part of the externally visible canonical contract because it
+  //     leaks gate-internal branch identifiers.
   const {
     publicFallback: _publicFallback,
     synthOutputClass: _synthOutputClass,
+    withholdReasonCode: _withholdReasonCode,
     ...publicMetadata
   } = truthIntegrity.metadata;
   void _publicFallback;
   void _synthOutputClass;
+  void _withholdReasonCode;
   response.truthIntegrity = { ...publicMetadata, confidenceTier: clampedTier };
   return response;
 }

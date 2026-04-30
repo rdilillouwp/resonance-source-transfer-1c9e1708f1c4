@@ -47,6 +47,10 @@ function metadata(
       synth: { ok: true, reason: null, trigger: null, len: 100 },
       advisoryRecovery: null,
     },
+    // Task #1223 — null on every non-withheld outcome (which is the
+    // default for this fixture builder; withheld-state tests pass
+    // overrides with both `withheld: true` and a withholdReasonCode).
+    withholdReasonCode: null,
     ...overrides,
   };
 }

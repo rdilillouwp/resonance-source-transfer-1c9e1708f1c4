@@ -112,6 +112,52 @@ export type GatePosture =
   | "useful_but_conditional"
   | "strongly_supported";
 
+/** Task #1223 — structured per-call-site reason for a WITHHOLD verdict.
+ *  Internal-only: NOT emitted by {@link formatTruthIntegrityLogLine}
+ *  (the locked log schema is byte-stable). Surfaced on
+ *  {@link TruthIntegrityMetadata.withholdReasonCode} so the admin
+ *  readback (`/api/admin/sessions/:id/adaptive-intelligence`) and
+ *  the diagnostic harness can attribute each withhold to the exact
+ *  branch that fired it without needing to re-run the gate.
+ *
+ *  The 6-value enum mirrors the 6 internal `withholdResult(...)` call
+ *  sites inside {@link truthIntegrityGate}. Adding a new branch is a
+ *  type error until the union is extended — this is the structural
+ *  guarantee that "every withhold has a code" can be enforced at
+ *  compile time.
+ *
+ *  Values:
+ *    - `no_viable_candidate`         — `viable.length === 0` OR no
+ *                                      arbitration dominant.
+ *    - `repair_drift`                — Block E synth→recovery ladder
+ *                                      exhausted (every viable slot
+ *                                      tripped repair-drift).
+ *    - `coherence_floor`             — dominant body's coherence
+ *                                      score < 0.40 AND no alternate
+ *                                      slot reached the 0.50 recovery
+ *                                      floor.
+ *    - `internal_contradiction`      — chosen body's claims internally
+ *                                      contradict each other.
+ *    - `agreement_decision_withhold` — defensive: the agreement-decision
+ *                                      branch returned `withhold: true`
+ *                                      after the recovery loop. Currently
+ *                                      unreachable in practice (coherence
+ *                                      floor catches the same condition
+ *                                      first) but the code is wired so a
+ *                                      future change to
+ *                                      `deriveDecisionForAgreement` that
+ *                                      starts withholding for new reasons
+ *                                      is attributable in audits.
+ *    - `banned_after_rewrite`        — Block D confidence-rewrite
+ *                                      reintroduced banned language. */
+export type WithholdReasonCode =
+  | "no_viable_candidate"
+  | "repair_drift"
+  | "coherence_floor"
+  | "internal_contradiction"
+  | "agreement_decision_withhold"
+  | "banned_after_rewrite";
+
 /** Block A — agreement classes from claim-overlap arbitration. */
 export type AgreementType = "strong" | "partial" | "none";
 
@@ -259,6 +305,18 @@ export interface TruthIntegrityMetadata {
    *  `[PUBLIC-FALLBACK]` log line stays informative without a second
    *  source-precedence wrapper around the gate. */
   publicFallback: PublicFallbackDiagnostics;
+  /** Task #1223 — structured per-call-site WITHHOLD attribution.
+   *  Set to one of the 6 {@link WithholdReasonCode} values when
+   *  `withheld === true`; `null` on every non-withheld outcome
+   *  (certified, advisory, and the runtime-failure sentinel from
+   *  `buildFailureSentinelMetadata`). Internal-only: NOT emitted by
+   *  {@link formatTruthIntegrityLogLine} (the locked log schema is
+   *  byte-stable). Surfaced on the admin readback via the
+   *  `adaptiveIntelligence.truthIntegrityMetadata` mirror written by
+   *  `persistTerminalOutcome`, so the diagnostic harness can attribute
+   *  each withhold to the exact branch that fired without re-running
+   *  the gate. */
+  withholdReasonCode: WithholdReasonCode | null;
 }
 
 /** Final gate output. */
@@ -1177,6 +1235,7 @@ export function truthIntegrityGate(input: TruthIntegrityInput): TruthIntegrityRe
       coherenceScore: 0,
       contradictionCount: arbitration.contradictionFlags.length,
       repairDriftRejected: false,
+      withholdReasonCode: "no_viable_candidate",
     });
   }
 
@@ -1191,6 +1250,7 @@ export function truthIntegrityGate(input: TruthIntegrityInput): TruthIntegrityRe
       coherenceScore: 0,
       contradictionCount: arbitration.contradictionFlags.length,
       repairDriftRejected: true,
+      withholdReasonCode: "repair_drift",
     });
   }
 
@@ -1225,6 +1285,7 @@ export function truthIntegrityGate(input: TruthIntegrityInput): TruthIntegrityRe
         coherenceScore: dominantValidation.coherenceScore,
         contradictionCount: arbitration.contradictionFlags.length,
         repairDriftRejected: driftResolved.driftRejected,
+        withholdReasonCode: "coherence_floor",
       });
     }
   }
@@ -1241,6 +1302,7 @@ export function truthIntegrityGate(input: TruthIntegrityInput): TruthIntegrityRe
       coherenceScore: chosenValidation.coherenceScore,
       contradictionCount: arbitration.contradictionFlags.length + 1,
       repairDriftRejected: driftResolved.driftRejected,
+      withholdReasonCode: "internal_contradiction",
     });
   }
 
@@ -1256,6 +1318,13 @@ export function truthIntegrityGate(input: TruthIntegrityInput): TruthIntegrityRe
       coherenceScore: chosenValidation.coherenceScore,
       contradictionCount: arbitration.contradictionFlags.length,
       repairDriftRejected: driftResolved.driftRejected,
+      // Currently unreachable in practice: the coherence-floor branch
+      // above already returns when `coherenceScore < 0.4` (the only
+      // condition that makes `deriveDecisionForAgreement` set
+      // `withhold: true`). Wired anyway so a future change to
+      // `deriveDecisionForAgreement` that adds new withhold causes is
+      // attributable in audits without code changes here.
+      withholdReasonCode: "agreement_decision_withhold",
     });
   }
 
@@ -1300,6 +1369,7 @@ export function truthIntegrityGate(input: TruthIntegrityInput): TruthIntegrityRe
       coherenceScore: chosenValidation.coherenceScore,
       contradictionCount: arbitration.contradictionFlags.length,
       repairDriftRejected: driftResolved.driftRejected,
+      withholdReasonCode: "banned_after_rewrite",
     });
   }
 
@@ -1322,6 +1392,9 @@ export function truthIntegrityGate(input: TruthIntegrityInput): TruthIntegrityRe
       chosenCandidate.type,
       rewritten.body.length,
     ),
+    // Task #1223 — non-withheld outcomes carry `null` here. The
+    // 6-value enum is only meaningful when `withheld === true`.
+    withholdReasonCode: null,
   };
 
   return {
@@ -1339,6 +1412,13 @@ interface WithholdParams {
   coherenceScore: number;
   contradictionCount: number;
   repairDriftRejected: boolean;
+  /** Task #1223 — REQUIRED. The branch inside `truthIntegrityGate`
+   *  that fired this withhold. Required (not optional) so the type
+   *  checker forces every withhold call site — present and future —
+   *  to declare its bucket. The 6 valid values are listed on
+   *  {@link WithholdReasonCode}; adding a new branch is a type error
+   *  until the union is extended. */
+  withholdReasonCode: WithholdReasonCode;
 }
 
 /** Build the per-candidate diagnostic block from collected candidates.
@@ -1404,6 +1484,10 @@ function withholdResult(params: WithholdParams): TruthIntegrityResult {
       repairDriftRejected: params.repairDriftRejected,
       synthOutputClass: resolveSynthOutputClass(params.candidates),
       publicFallback: buildPublicFallbackDiagnostics(params.candidates, "none", body.length),
+      // Task #1223 — every withhold call site is required to declare
+      // its bucket; the type checker enforces this at the WithholdParams
+      // boundary so a future branch cannot omit it silently.
+      withholdReasonCode: params.withholdReasonCode,
     },
   };
 }

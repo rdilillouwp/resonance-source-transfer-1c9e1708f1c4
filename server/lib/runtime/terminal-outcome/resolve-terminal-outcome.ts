@@ -427,6 +427,15 @@ function buildFailureSentinelMetadata(): TruthIntegrityMetadata {
       synth: absentDiag,
       advisoryRecovery: null,
     },
+    // Task #1223 — the failure sentinel is NOT a gate-issued withhold
+    // (the gate was deliberately bypassed by the runtime-error path),
+    // so the structured per-call-site WITHHOLD attribution does not
+    // apply. Null is the locked value for every non-withheld outcome,
+    // including this sentinel, so admin readbacks can distinguish
+    // "gate withheld for reason X" from "runtime failed before the
+    // gate ever ran" by inspecting `withheld === false &&
+    // withholdReasonCode === null && chosenSource === "none"`.
+    withholdReasonCode: null,
   };
 }
 
