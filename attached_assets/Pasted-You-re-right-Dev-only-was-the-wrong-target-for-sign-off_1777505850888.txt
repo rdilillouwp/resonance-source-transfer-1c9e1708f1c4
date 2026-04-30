@@ -1,0 +1,65 @@
+You’re right. Dev-only was the wrong target for sign-off.
+
+Dev is useful for unit fixes and fast debugging, but it cannot prove the product works for users. If the question is “is the live software fixed?”, the validation must run against the deployed live environment that real users hit.
+
+Use this:
+
+Run the post-fix truth-integrity validation against the real deployed live system, not dev.
+
+Do not patch runtime code. Do not alter the phase classifier. Do not use golden payloads. Do not treat dev-only failures as product proof.
+
+Target:
+
+* Default base URL: https://urbanwolfprotocol.com
+* Only use another URL if explicitly provided as LIVE_BASE_URL.
+* If the harness cannot access production DB internals, use public/admin HTTP APIs or mark DB-only fields as unavailable, not failed.
+
+Objective:
+Validate the actual user-facing production path after fixes #1193, #1194, #1196, and #1197.
+
+Run:
+
+* Fresh public invite, max uses >= 30
+* Same 10 canonical persona prompts from #1164/#1164-R
+* Sequential public invite redemption + /api/public/run
+* Heartbeat-aware polling only
+* #6 and #9 rerun as consistency checks
+* Fetch /api/public/session/:id/view for all viewable sessions
+
+Assertions:
+A. publicResponse.answer === protocolOutput === terminalOutcome.finalAnswer when all are accessible.
+B. standardOutput is never treated as primary unless chosenSource === “baseline”.
+C. rendered primary answer derives only from shared/protocol-answer.js / protocolOutput / publicResponse.answer, never standardOutput.
+D. withheld sessions show canonical withhold state; baseline is never promoted as recovery answer.
+E. baseline is separate raw/unvalidated comparison only.
+F. synthesized_output rule holds when DB field is accessible.
+G. #6/#9 consistency posture, confidenceTier, chosenSource match.
+
+Important:
+
+* Success-path assertions A/B/C/E/F must be tested on real production sessions that publish advisory/certified answers.
+* If production returns only withheld/failed sessions, verdict is NO-GO for live software, not “dev limitation.”
+* If a field is unavailable over production HTTP, classify as UNOBSERVABLE and explain exactly what access is missing.
+* Do not claim GO unless at least one real published/advisory production session exercises A/B/C/E/F.
+
+Deliver:
+exports/persona-stress-postfix-validation-production-[timestamp]/
+
+* REPORT.md
+* BUG_REPORT.md if any FAIL or NO-GO
+* responses.json
+* rerun.json
+* consistency.json
+* _state.json
+* invite metadata
+* logs
+
+Final verdict must be one of:
+
+* GO — production success path exercised and all assertions pass
+* NO-GO — production failed an invariant or produced no published/advisory session
+* PARTIAL — production ran, but required fields were unobservable through available access
+
+Run this against production now.
+
+Bottom line: real sign-off = production. Dev parity can be fixed later, but it should never be the thing deciding whether the live product is safe.

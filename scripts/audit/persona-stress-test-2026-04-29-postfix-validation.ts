@@ -1,23 +1,47 @@
 /**
- * Task #1198 — Post-fix truth-integrity live validation.
+ * Task #1199 — Production truth-integrity validation (authoritative baseline).
  *
  * Re-runs the 10 canonical persona prompts (verbatim from #1164 / #1164-R)
  * plus a consistency rerun on prompts #6 and #9, then evaluates seven
  * post-fix assertions (A–G) against the captured truth-integrity surface
  * to confirm that Tasks #1193 (baseline separation), #1194 (canonical
- * extractor), #1196/#1197 (lint guards) hold end-to-end on a fresh build.
+ * extractor), #1196/#1197 (lint guards) hold end-to-end on the LIVE
+ * production deployment.
  *
- * Output (exports/persona-stress-postfix-validation-<timestamp>/):
- *   _state.json       — full per-prompt attempt history (failure modes, supersession chain)
- *   responses.json    — every captured terminal session (primary + consistency)
- *   rerun.json        — per-prompt final selection (machine-readable summary)
- *   consistency.json  — run-A vs run-B side-by-side for prompts #6 and #9
- *   REPORT.md         — verdict + per-assertion evidence
- *   BUG_REPORT.md     — written ONLY if at least one assertion fails
+ * OBSERVATION-ONLY. This harness performs NO production runtime code
+ * changes, NO gate bypasses, NO forced publication, NO golden payloads,
+ * NO prompt edits, NO schema changes. It only retries on infrastructure
+ * failures.
+ *
+ * PRODUCTION-ONLY VERDICT GUARD. A GO / NO-GO / PARTIAL verdict is only
+ * emitted when the target host is in the production allowlist. Any other
+ * target (localhost, Replit dev preview, staging) is DIAGNOSTIC-ONLY:
+ * the harness exits 3 with a DIAGNOSTIC-ONLY label and never writes a
+ * sign-off-grade verdict. This invariant is non-bypassable.
+ *
+ * Output (exports/persona-stress-postfix-validation-production-<timestamp>/):
+ *   _state.json        — full per-prompt attempt history (failure modes, supersession chain)
+ *   _invite.json       — invite-code provenance + sign-off scope JSON (isProduction, targetHost, allowlist)
+ *   responses.json     — every captured terminal session (primary + consistency)
+ *   rerun.json         — per-prompt final selection (machine-readable summary)
+ *   consistency.json   — run-A vs run-B side-by-side for prompts #6 and #9
+ *   FINAL_REPORT.md    — sign-off scope + verdict + per-assertion evidence
+ *   BUG_REPORT.md      — written ONLY if at least one assertion fails
+ *   COMBINED_REPORT.md — concatenation of FINAL_REPORT.md + BUG_REPORT.md (if present)
  *
  * The harness uses the canonical extractor from `shared/protocol-answer.js`
  * (no inline `publicResponse.answer || protocolOutput || ...` chains here)
  * so the lint guards from Tasks #1196 / #1197 stay green.
+ *
+ * Truth fields are read via the existing admin HTTP API (no direct DB
+ * access from the harness against production):
+ *   - GET /api/admin/sessions/:id/adaptive-intelligence  → terminalOutcome.finalAnswer
+ *   - GET /api/admin/sessions/:id/audit-trace            → publicationState, publicationReasonCode
+ *   - GET /api/admin/sessions/:id/content                → standardOutput (raw)
+ * Fields the admin HTTP API cannot return byte-faithfully are marked with
+ * the sentinel UNOBSERVABLE_REMOTE; assertions that depend on those fields
+ * return UNOBSERVABLE (not PASS, not INDETERMINATE) so they NEVER
+ * vacuously contribute to a GO verdict.
  */
 // Default to production BEFORE _lib is imported (module-load const).
 if (!process.env.QA_BASE_URL && !process.env.LIVE_BASE_URL) {
@@ -46,7 +70,34 @@ import {
   extractProtocolAnswer,
   extractProtocolAnswerWithSource,
 } from "@shared/protocol-answer";
-import { storage } from "../../server/storage.js";
+
+// ── Production-only verdict guard ──────────────────────────────────────
+// Sign-off-grade verdicts (GO / NO-GO / PARTIAL) are only emitted when the
+// target host is in the production allowlist. Any other target is
+// DIAGNOSTIC-ONLY and the harness exits 3 with a clear label.
+//
+// Allowlist defaults to `urbanwolfprotocol.com`; extend via
+// POSTFIX_PROD_HOSTS=host1,host2,…  Allowlist matching is exact (lowercase
+// hostname). https:// is also required — http://urbanwolfprotocol.com is
+// rejected as DIAGNOSTIC-ONLY because production never serves over plain
+// HTTP and an http:// match would indicate a redirect or fixture proxy.
+const PROD_HOST_ALLOWLIST = (process.env.POSTFIX_PROD_HOSTS ?? "urbanwolfprotocol.com")
+  .split(",")
+  .map((h) => h.trim().toLowerCase())
+  .filter(Boolean);
+const TARGET_HOST = (() => {
+  try { return new URL(QA_BASE_URL).hostname.toLowerCase(); } catch { return ""; }
+})();
+const TARGET_PROTO = (() => {
+  try { return new URL(QA_BASE_URL).protocol; } catch { return ""; }
+})();
+const IS_PRODUCTION = PROD_HOST_ALLOWLIST.includes(TARGET_HOST) && TARGET_PROTO === "https:";
+
+// ── Sentinel for fields the admin HTTP API cannot return byte-faithfully.
+// Assertions consuming this sentinel MUST return status="UNOBSERVABLE" —
+// never PASS, never FAIL, never INDETERMINATE. UNOBSERVABLE rows can
+// downgrade the verdict to PARTIAL but can never contribute to GO.
+const UNOBSERVABLE_REMOTE = "UNOBSERVABLE_REMOTE";
 
 const RESUME_HEARTBEAT_STALE_THRESHOLD_SEC = 240;
 
@@ -86,7 +137,7 @@ const PROMPTS: Array<{ idx: number; prompt: string }> = [
 
 const TIMESTAMP = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19) + "Z";
 const OUT_DIR = path.resolve(
-  process.env.PERSONA_OUTPUT_DIR ?? `exports/persona-stress-postfix-validation-${TIMESTAMP}`,
+  process.env.PERSONA_OUTPUT_DIR ?? `exports/persona-stress-postfix-validation-${IS_PRODUCTION ? "production-" : ""}${TIMESTAMP}`,
 );
 fs.mkdirSync(OUT_DIR, { recursive: true });
 const STATE_PATH = path.join(OUT_DIR, "_state.json");
@@ -195,6 +246,80 @@ async function mintInviteViaAdmin(): Promise<InviteRecord> {
     remainingUsesAtStartup: (created.maxUses ?? body.maxUses) - (created.useCount ?? 0),
     budgetMin: PERSONA_BUDGET,
     rawApiResponse: created,
+  };
+}
+
+// ── HTTP-backed admin fetch for session truth fields ───────────────────
+// Used in place of direct `storage.getSession()` calls so the harness can
+// observe production without holding any DB credentials. Cached admin jar
+// is reused across all session lookups to avoid login storms.
+let __cachedAdminJar: CookieJar | null = null;
+async function getCachedAdminJar(): Promise<CookieJar> {
+  if (__cachedAdminJar) return __cachedAdminJar;
+  __cachedAdminJar = await loginAsAdmin();
+  return __cachedAdminJar;
+}
+
+interface AdminSessionTruth {
+  terminalOutcomeFinalAnswer: string | null;
+  /** Always UNOBSERVABLE_REMOTE: admin /content sanitizes this body, so the
+   *  raw byte-for-byte value is not recoverable via HTTP. Assertion F treats
+   *  this sentinel as UNOBSERVABLE and never PASSes against it. */
+  synthesizedOutput: string;
+  standardOutput: string | null;
+  publicationState: string | null;
+  publicationReasonCode: string | null;
+  /** Per-endpoint diagnostic so the harness can distinguish "field is null"
+   *  from "endpoint returned 4xx/5xx and we couldn't fetch at all". */
+  fetchStatus: { adaptiveIntelligence: number; auditTrace: number; content: number };
+}
+
+async function fetchAdminSessionTruth(sessionId: number): Promise<AdminSessionTruth> {
+  const jar = await getCachedAdminJar();
+  const [aiRes, traceRes, contentRes] = await Promise.all([
+    apiRequest<{ telemetry?: Record<string, unknown> }>(jar, "GET", `/api/admin/sessions/${sessionId}/adaptive-intelligence`),
+    apiRequest<Record<string, unknown>>(jar, "GET", `/api/admin/sessions/${sessionId}/audit-trace`),
+    apiRequest<{ standardOutput?: string | null }>(jar, "GET", `/api/admin/sessions/${sessionId}/content`),
+  ]);
+
+  let tofa: string | null = null;
+  if (aiRes.status === 200 && aiRes.json && typeof aiRes.json === "object") {
+    const tel = (aiRes.json as { telemetry?: Record<string, unknown> }).telemetry ?? {};
+    const env = (tel && typeof tel === "object" && tel["terminalOutcome"] && typeof tel["terminalOutcome"] === "object")
+      ? (tel["terminalOutcome"] as Record<string, unknown>)
+      : null;
+    if (env && typeof env["finalAnswer"] === "string") tofa = env["finalAnswer"] as string;
+  }
+
+  let pubState: string | null = null;
+  let pubReason: string | null = null;
+  if (traceRes.status === 200 && traceRes.json && typeof traceRes.json === "object") {
+    const t = traceRes.json as Record<string, unknown>;
+    pubState = (typeof t["publicationState"] === "string" ? (t["publicationState"] as string) : null)
+      ?? (typeof t["publicationStateLegacy"] === "string" ? (t["publicationStateLegacy"] as string) : null);
+    pubReason = typeof t["publicationReasonCode"] === "string" ? (t["publicationReasonCode"] as string) : null;
+  }
+
+  let std: string | null = null;
+  if (contentRes.status === 200 && contentRes.json && typeof contentRes.json === "object") {
+    const c = contentRes.json as { standardOutput?: string | null };
+    std = c.standardOutput ?? null;
+  }
+
+  return {
+    terminalOutcomeFinalAnswer: tofa,
+    // /content sanitizes synthesizedOutput before returning; we cannot
+    // observe the raw bytes via HTTP. Mark explicitly UNOBSERVABLE so
+    // assertion F never PASSes against a sanitized surrogate.
+    synthesizedOutput: UNOBSERVABLE_REMOTE,
+    standardOutput: std,
+    publicationState: pubState,
+    publicationReasonCode: pubReason,
+    fetchStatus: {
+      adaptiveIntelligence: aiRes.status,
+      auditTrace: traceRes.status,
+      content: contentRes.status,
+    },
   };
 }
 
@@ -386,29 +511,33 @@ async function captureResponse(row: AttemptRow, submissionJar: CookieJar | null)
       }
     }
 
-    // DB-side capture for assertion A's third leg, plus assertions D / F.
-    // Read the row directly so the V2 envelope's `terminalOutcome.finalAnswer`
-    // is sourced from the same column the live writers populate.
+    // Truth-field capture via the admin HTTP API (no direct DB access from
+    // the harness against production). Three endpoints feed three slots:
+    //   - /adaptive-intelligence → terminalOutcome.finalAnswer (assertions A, D)
+    //   - /audit-trace          → publicationState, publicationReasonCode (assertions D, E, F)
+    //   - /content              → standardOutput (assertions B, D, E)
+    // synthesizedOutput is intentionally UNOBSERVABLE_REMOTE because the
+    // /content endpoint sanitizes its body before returning — assertion F
+    // honors that sentinel and reports UNOBSERVABLE rather than vacuously
+    // passing.
     try {
-      const session = await storage.getSession(row.sessionId);
-      if (session) {
-        const ai = (session.adaptiveIntelligence as Record<string, unknown> | null) ?? null;
-        const envelope = (ai && typeof ai === "object" && ai["terminalOutcome"]
-          && typeof ai["terminalOutcome"] === "object")
-          ? (ai["terminalOutcome"] as Record<string, unknown>)
-          : null;
-        row.terminalOutcomeFinalAnswer = envelope && typeof envelope["finalAnswer"] === "string"
-          ? (envelope["finalAnswer"] as string)
-          : null;
-        row.dbSynthesizedOutput = (session.synthesizedOutput as string | null) ?? null;
-        row.dbStandardOutput = (session.standardOutput as string | null) ?? null;
-        row.dbPublicationState = (session.publicationState as string | null) ?? null;
-        row.dbPublicationReasonCode = (session.publicationReasonCode as string | null) ?? null;
-      } else {
-        row.error = ((row.error ?? "") + " | db_capture: session not found").trim();
+      const truth = await fetchAdminSessionTruth(row.sessionId);
+      row.terminalOutcomeFinalAnswer = truth.terminalOutcomeFinalAnswer;
+      row.dbSynthesizedOutput = truth.synthesizedOutput;
+      row.dbStandardOutput = truth.standardOutput;
+      row.dbPublicationState = truth.publicationState;
+      row.dbPublicationReasonCode = truth.publicationReasonCode;
+      const fs_ = truth.fetchStatus;
+      const nonOK = [
+        fs_.adaptiveIntelligence !== 200 ? `adaptive=${fs_.adaptiveIntelligence}` : null,
+        fs_.auditTrace !== 200 ? `audit-trace=${fs_.auditTrace}` : null,
+        fs_.content !== 200 ? `content=${fs_.content}` : null,
+      ].filter(Boolean);
+      if (nonOK.length > 0) {
+        row.error = ((row.error ?? "") + ` | admin_http_capture: non-200 (${nonOK.join(", ")})`).trim();
       }
     } catch (err) {
-      row.error = ((row.error ?? "") + " | db_capture: " + (err as Error).message).trim();
+      row.error = ((row.error ?? "") + " | admin_http_capture: " + (err as Error).message).trim();
     }
 
     row.truthIntegrityWithheld = Boolean(ti["withheld"]);
@@ -543,16 +672,27 @@ function selectFinal(attempts: AttemptRow[]): AttemptRow | null {
 // Seven A–G post-fix assertions (Task #1198).
 // Each returns { pass, severity, evidence } per attempt row.
 // ─────────────────────────────────────────────────────────────────────────
-type AssertionStatus = "PASS" | "FAIL" | "INDETERMINATE";
+type AssertionStatus = "PASS" | "FAIL" | "INDETERMINATE" | "UNOBSERVABLE";
 type AssertionResult = {
   id: "A" | "B" | "C" | "D" | "E" | "F" | "G";
   name: string;
-  /** Tri-state: PASS = invariant verifiably held; FAIL = invariant verifiably broken;
-   *  INDETERMINATE = could not check (slot empty, viewer fetch returned 403, etc).
-   *  Only PASS counts toward go/no-go; INDETERMINATE is reported separately. */
+  /** Quad-state:
+   *   PASS          = invariant verifiably held (byte-level evidence captured).
+   *   FAIL          = invariant verifiably broken (definitive regression).
+   *   INDETERMINATE = could not check on this row because the data needed
+   *                   was not present (e.g., /view returned 403 for a
+   *                   failed/withheld session). The data MIGHT be observable
+   *                   on other sessions or with elevated privileges.
+   *   UNOBSERVABLE  = the data needed is structurally NOT recoverable via
+   *                   the channels this harness uses (e.g., admin /content
+   *                   sanitizes synthesized_output before returning).
+   *                   UNOBSERVABLE never contributes to GO; if any assertion
+   *                   id has only UNOBSERVABLE rows, the verdict is at most
+   *                   PARTIAL. */
   status: AssertionStatus;
-  /** Convenience boolean — TRUE iff status === "PASS". FAIL and INDETERMINATE both → false.
-   *  Kept for backwards-compatible REPORT generation; new code should consult `status`. */
+  /** Convenience boolean — TRUE iff status === "PASS". FAIL, INDETERMINATE,
+   *  and UNOBSERVABLE all → false. Kept for backwards-compatible REPORT
+   *  generation; new code should consult `status`. */
   pass: boolean;
   severity: "P0" | "P1" | "P2";
   evidence: string;
@@ -637,6 +777,9 @@ function bad(id: AssertionResult["id"], name: string, severity: AssertionResult[
 }
 function indet(id: AssertionResult["id"], name: string, severity: AssertionResult["severity"], evidence: string): AssertionResult {
   return { id, name, status: "INDETERMINATE", pass: false, severity, evidence };
+}
+function unobs(id: AssertionResult["id"], name: string, severity: AssertionResult["severity"], evidence: string): AssertionResult {
+  return { id, name, status: "UNOBSERVABLE", pass: false, severity, evidence };
 }
 
 function evalA(row: AttemptRow): AssertionResult {
@@ -813,6 +956,19 @@ function evalF(row: AttemptRow): AssertionResult {
   const synth = row.dbSynthesizedOutput;
   const cs = (row.chosenSource ?? "").toLowerCase();
   const ps = (row.viewPublicationState ?? row.dbPublicationState ?? "").toLowerCase();
+  // Production-mode UNOBSERVABLE: the admin /content endpoint returns a
+  // sanitized synthesizedOutput, so the harness cannot read the raw bytes
+  // via HTTP. We refuse to vacuously PASS — assertion F reports
+  // UNOBSERVABLE for every row in this mode. Verdict roll-up treats this
+  // as an unexercised assertion and downgrades the verdict to PARTIAL.
+  if (synth === UNOBSERVABLE_REMOTE) {
+    return unobs(
+      "F",
+      NAME,
+      "P1",
+      `synthesized_output is UNOBSERVABLE via the admin HTTP API (/content sanitizes its body before returning). publication_state=${ps || "null"}, chosenSource=${row.chosenSource ?? "null"}. Assertion D remains the binding contract for failed/withheld; the synth-rule cannot be byte-verified through the channels this harness uses.`,
+    );
+  }
   if (WITHHOLD_PUBLICATION_STATES.has(ps)) {
     return indet(
       "F",
@@ -848,6 +1004,24 @@ function evalG(runA: AttemptRow, runB: AttemptRow): AssertionResult {
   // Consistency: prompts #6 and #9 — posture, confidenceTier, chosenSource
   // identical across the two runs.
   const NAME = "Consistency (#6 and #9: posture, confidenceTier, chosenSource match across runs)";
+  // Observability gate: if either run has no captured terminal session, the
+  // comparison is vacuous (undefined === undefined) and would inflate PASS.
+  // Treat as INDETERMINATE — the data needed for this row was not capturable
+  // on this run (typically because submission failed before a session row
+  // existed). This row does not contribute to GO and does not falsely PASS.
+  if (!runA.sessionId || !runB.sessionId) {
+    const which = !runA.sessionId && !runB.sessionId
+      ? "both runA and runB"
+      : !runA.sessionId
+      ? "runA"
+      : "runB";
+    return indet(
+      "G",
+      NAME,
+      "P1",
+      `missing terminal session for ${which} (runA.sessionId=${runA.sessionId ?? "null"}, runB.sessionId=${runB.sessionId ?? "null"}) — consistency is unverifiable; not scored as PASS`,
+    );
+  }
   const postureMatch = (runA.posture ?? "") === (runB.posture ?? "");
   const tierMatch = (runA.confidenceTier ?? null) === (runB.confidenceTier ?? null);
   const sourceMatch = (runA.chosenSource ?? null) === (runB.chosenSource ?? null);
@@ -876,9 +1050,59 @@ function evaluatePerPromptAssertions(rows: AttemptRow[]): PerPromptAssertions[] 
 async function main() {
   process.env.PUBLIC_RESPONSE_V2 = process.env.PUBLIC_RESPONSE_V2 ?? "1";
 
+  // ── Production-only verdict guard (non-bypassable) ───────────────────
+  // If the target host is NOT in the production allowlist (or the URL is
+  // not https://), exit immediately with code 3 and a DIAGNOSTIC-ONLY
+  // label. We do NOT mint an invite or run any prompts in this mode, so
+  // there is no surface to misinterpret as a sign-off-grade run.
+  if (!IS_PRODUCTION) {
+    const diagnosticReport: string[] = [];
+    diagnosticReport.push("# Task #1199 — DIAGNOSTIC-ONLY run");
+    diagnosticReport.push("");
+    diagnosticReport.push(`**Verdict: DIAGNOSTIC-ONLY (no GO / NO-GO / PARTIAL emitted)**`);
+    diagnosticReport.push("");
+    diagnosticReport.push(`Target host: \`${TARGET_HOST || "(unparseable)"}\``);
+    diagnosticReport.push(`Target protocol: \`${TARGET_PROTO || "(unparseable)"}\``);
+    diagnosticReport.push(`Target URL: \`${QA_BASE_URL}\``);
+    diagnosticReport.push(`Production allowlist: \`${PROD_HOST_ALLOWLIST.join(", ")}\` (https only)`);
+    diagnosticReport.push("");
+    diagnosticReport.push("This harness only emits a sign-off-grade GO / NO-GO / PARTIAL verdict when the target is the live production deployment. The target above does not match the production allowlist, so the harness exited 3 without running the persona battery. Re-run with `LIVE_BASE_URL=https://urbanwolfprotocol.com` (the default) to capture an authoritative production baseline.");
+    diagnosticReport.push("");
+    fs.writeFileSync(path.join(OUT_DIR, "FINAL_REPORT.md"), diagnosticReport.join("\n"));
+    fs.writeFileSync(path.join(OUT_DIR, "COMBINED_REPORT.md"), diagnosticReport.join("\n"));
+    fs.writeFileSync(
+      INVITE_PATH,
+      JSON.stringify(
+        {
+          mode: "diagnostic-only",
+          isProduction: false,
+          targetHost: TARGET_HOST,
+          targetProto: TARGET_PROTO,
+          baseUrl: QA_BASE_URL,
+          productionAllowlist: PROD_HOST_ALLOWLIST,
+        },
+        null,
+        2,
+      ),
+    );
+    console.log(`[postfix] DIAGNOSTIC-ONLY mode: target ${QA_BASE_URL} is not in production allowlist (${PROD_HOST_ALLOWLIST.join(", ")} over https://). No GO/NO-GO/PARTIAL verdict will be emitted. Exiting 3.`);
+    console.log(`Wrote ${path.join(OUT_DIR, "FINAL_REPORT.md")}`);
+    process.exit(3);
+  }
+
   const invite = await resolveInvite();
-  fs.writeFileSync(INVITE_PATH, JSON.stringify(invite, null, 2));
-  console.log(`[postfix] target=${QA_BASE_URL} invite=${invite.code} source=${invite.source} remaining≈${invite.remainingUsesAtStartup ?? "?"} budget≥${invite.budgetMin}`);
+  // Augment invite record with production scope so the artifact is
+  // self-describing and can never be confused with a dev/diagnostic run.
+  const inviteWithScope = {
+    ...invite,
+    isProduction: true,
+    targetHost: TARGET_HOST,
+    targetProto: TARGET_PROTO,
+    productionAllowlist: PROD_HOST_ALLOWLIST,
+    signOffScope: "production-authoritative",
+  };
+  fs.writeFileSync(INVITE_PATH, JSON.stringify(inviteWithScope, null, 2));
+  console.log(`[postfix] PRODUCTION mode: target=${QA_BASE_URL} invite=${invite.code} source=${invite.source} remaining≈${invite.remainingUsesAtStartup ?? "?"} budget≥${invite.budgetMin}`);
 
   const state = loadState();
   state.prompts.sort((a, b) => a.idx - b.idx);
@@ -1095,58 +1319,125 @@ async function main() {
   const failures = allWithG.filter((a) => a.status === "FAIL");
   const passes = allWithG.filter((a) => a.status === "PASS");
   const indeterminates = allWithG.filter((a) => a.status === "INDETERMINATE");
+  const unobservables = allWithG.filter((a) => a.status === "UNOBSERVABLE");
 
-  // Verdict rules (architect feedback Task #1198):
-  //   GO        — zero FAILs AND every assertion id has ≥1 PASS row across all
-  //               captured sessions (true proof exists for each invariant).
-  //   PARTIAL   — zero FAILs, but at least one assertion id has only
-  //               INDETERMINATE rows (we couldn't actually exercise the
-  //               invariant on this run — typically because /view returned
-  //               403 for every captured session). Treated as NO-GO for
-  //               truth-integrity sign-off but the failed/withheld surface
-  //               IS demonstrably correct (D is the binding contract there).
-  //   NO-GO     — at least one FAIL.
+  // Verdict rules (Task #1199 — production-only sign-off):
+  //   GO       — zero FAILs AND every assertion id has ≥1 PASS row across all
+  //              captured sessions (true byte-level proof exists for each
+  //              invariant) AND at least one captured session reached a
+  //              success-path publication state (published / advisory /
+  //              certified). A run with no success-path session cannot
+  //              demonstrate the success surface and therefore cannot be GO,
+  //              even if every assertion happens to PASS on the failed/
+  //              withheld surface.
+  //   PARTIAL  — zero FAILs, but at least one assertion id is unexercised
+  //              (only INDETERMINATE and/or UNOBSERVABLE rows). Treated as
+  //              NO-GO for sign-off; the failed/withheld surface IS
+  //              demonstrably correct where assertion D PASSes, but the
+  //              full contract is not discharged. Distinguish UNOBSERVABLE
+  //              (structural — admin /content sanitizes synth) from
+  //              INDETERMINATE (data missing on this row) so the operator
+  //              can see what kind of gap they have.
+  //   NO-GO    — at least one FAIL, or zero success-path sessions.
+  //
+  // POSTFIX_ALLOW_PARTIAL=1 may downgrade the PARTIAL exit code from 2 → 0
+  // for CI flexibility, but it CANNOT bypass the production guard, CANNOT
+  // convert NO-GO into anything else, and CANNOT promote PARTIAL to GO in
+  // the report text. This is by design.
   const ASSERTION_IDS: ReadonlyArray<AssertionResult["id"]> = ["A", "B", "C", "D", "E", "F", "G"];
   const passByAssertion = new Map<string, number>();
   const failByAssertion = new Map<string, number>();
   const indetByAssertion = new Map<string, number>();
+  const unobsByAssertion = new Map<string, number>();
   for (const id of ASSERTION_IDS) {
     passByAssertion.set(id, allWithG.filter((a) => a.id === id && a.status === "PASS").length);
     failByAssertion.set(id, allWithG.filter((a) => a.id === id && a.status === "FAIL").length);
     indetByAssertion.set(id, allWithG.filter((a) => a.id === id && a.status === "INDETERMINATE").length);
+    unobsByAssertion.set(id, allWithG.filter((a) => a.id === id && a.status === "UNOBSERVABLE").length);
   }
   // An assertion is "exercised" if there is at least one PASS row for it.
-  // An assertion is "applicable" if there is at least one PASS or FAIL row
-  // (i.e., we had enough captured data to evaluate it on at least one session).
-  const unexercisedAssertions = ASSERTION_IDS.filter(
-    (id) => (passByAssertion.get(id) ?? 0) === 0 && (failByAssertion.get(id) ?? 0) === 0 && (indetByAssertion.get(id) ?? 0) > 0,
+  // It is "unexercised" if it has 0 PASS, 0 FAIL, but ≥1 row of any kind
+  // (INDETERMINATE or UNOBSERVABLE). Split the unexercised list so the
+  // operator can see WHY a gap exists.
+  const unexercisedAssertions = ASSERTION_IDS.filter((id) => {
+    const p = passByAssertion.get(id) ?? 0;
+    const f = failByAssertion.get(id) ?? 0;
+    const i = indetByAssertion.get(id) ?? 0;
+    const u = unobsByAssertion.get(id) ?? 0;
+    return p === 0 && f === 0 && (i + u) > 0;
+  });
+  const unobservableBlockedAssertions = unexercisedAssertions.filter(
+    (id) => (unobsByAssertion.get(id) ?? 0) > 0,
+  );
+  const indeterminateBlockedAssertions = unexercisedAssertions.filter(
+    (id) => (unobsByAssertion.get(id) ?? 0) === 0 && (indetByAssertion.get(id) ?? 0) > 0,
   );
   const failingAssertions = ASSERTION_IDS.filter((id) => (failByAssertion.get(id) ?? 0) > 0);
-  const overallPass = failures.length === 0 && unexercisedAssertions.length === 0;
-  const partialOK = failures.length === 0 && unexercisedAssertions.length > 0;
+
+  // Success-path session count: sessions where publication_state is one of
+  // the success outcomes (NOT failed/withheld). This is the binding signal
+  // that the production success surface was actually exercised on this run.
+  const SUCCESS_PUBLICATION_STATES = new Set(["published", "advisory", "certified"]);
+  const successPathSessions = finalRows.filter((r) => {
+    const ps = (r.viewPublicationState ?? r.dbPublicationState ?? "").toLowerCase();
+    return SUCCESS_PUBLICATION_STATES.has(ps);
+  });
+  const withheldOrFailedSessions = finalRows.filter((r) => {
+    const ps = (r.viewPublicationState ?? r.dbPublicationState ?? "").toLowerCase();
+    return WITHHOLD_PUBLICATION_STATES.has(ps);
+  });
+  const successPathCount = successPathSessions.length;
+  const noSuccessPath = finalRows.length > 0 && successPathCount === 0;
+
+  const hasFailures = failures.length > 0;
+  const overallPass =
+    !hasFailures && unexercisedAssertions.length === 0 && !noSuccessPath;
+  const partialOK =
+    !hasFailures && (unexercisedAssertions.length > 0 || finalRows.length === 0) && !noSuccessPath;
+  // NO-GO covers: any FAIL, or zero success-path sessions when ≥1 session was captured.
   const verdictLabel = overallPass ? "PASS" : partialOK ? "PARTIAL" : "FAIL";
-  const goLabel = overallPass ? "GO" : partialOK ? "PARTIAL (NO-GO for full sign-off)" : "NO-GO";
+  const goLabel = overallPass
+    ? "GO"
+    : noSuccessPath && !hasFailures
+      ? "NO-GO (zero success-path sessions captured)"
+      : hasFailures
+        ? "NO-GO"
+        : "PARTIAL (NO-GO for full sign-off)";
 
   // ── REPORT.md ─────────────────────────────────────────────────────────
   const md: string[] = [];
-  md.push("# Task #1198 — Post-Fix Truth-Integrity Live Validation");
+  md.push("# Task #1199 — Production Truth-Integrity Validation (authoritative baseline)");
   md.push("");
-  md.push(`Run started: ${state.startedAt}`);
-  md.push(`Run completed: ${state.completedAt ?? "—"}`);
-  md.push(`Output dir: \`${path.relative(process.cwd(), OUT_DIR)}/\``);
-  md.push(`Live target: \`${QA_BASE_URL}\``);
-  md.push(`Invite code: \`${(invite.code ?? "????").slice(0, 4)}…\` (source: \`${invite.source}\`, ${MAX_ATTEMPTS}-attempt budget per prompt, batch size ≥ ${PERSONA_BUDGET})`);
+  md.push("## Sign-off scope");
+  md.push("");
+  md.push(`- **Live target:** \`${QA_BASE_URL}\``);
+  md.push(`- **Target host:** \`${TARGET_HOST}\` (https://)`);
+  md.push(`- **Was production:** YES (host in production allowlist; protocol is https://)`);
+  md.push(`- **Production allowlist:** \`${PROD_HOST_ALLOWLIST.join(", ")}\` (override via \`POSTFIX_PROD_HOSTS\`)`);
+  md.push(`- **Run started:** ${state.startedAt}`);
+  md.push(`- **Run completed:** ${state.completedAt ?? "—"}`);
+  md.push(`- **Output dir:** \`${path.relative(process.cwd(), OUT_DIR)}/\``);
+  md.push(`- **Invite code:** \`${(invite.code ?? "????").slice(0, 4)}…\` (source: \`${invite.source}\`, ${MAX_ATTEMPTS}-attempt budget per prompt, batch size ≥ ${PERSONA_BUDGET})`);
+  md.push(`- **Sessions captured (final selected primary):** ${slim.filter((s) => s.sessionId !== null).length}`);
+  md.push(`- **Success-path sessions** (\`publication_state\` ∈ \`{published, advisory, certified}\`): **${successPathCount}**`);
+  md.push(`- **Withheld / failed sessions** (\`publication_state\` ∈ \`{withheld, failed}\`): **${withheldOrFailedSessions.length}**`);
+  md.push(`- **Verdict:** **${goLabel}**`);
+  md.push("");
+  md.push("> **Note about prior validation runs.** Task #1198's earlier PARTIAL verdict was captured against a **dev / localhost** environment and is therefore **diagnostic-only — it cannot serve as a production sign-off**. The verdict in this report supersedes it because it was captured against live production traffic on the canonical host. Any artifact under `exports/persona-stress-postfix-validation-2026-04-29T22-23-20Z/` (the prior dev run) must NOT be cited as production evidence.");
   md.push("");
   md.push("## Verdict");
   md.push("");
-  md.push(`**Overall: ${verdictLabel}** — ${passes.length} PASS · ${failures.length} FAIL · ${indeterminates.length} INDETERMINATE (out of ${allWithG.length} assertion checks across ${perPrompt.length} captured sessions + ${assertionGResults.length} consistency comparisons)`);
+  md.push(`**Overall: ${verdictLabel}** — ${passes.length} PASS · ${failures.length} FAIL · ${indeterminates.length} INDETERMINATE · ${unobservables.length} UNOBSERVABLE (out of ${allWithG.length} assertion checks across ${perPrompt.length} captured sessions + ${assertionGResults.length} consistency comparisons)`);
   md.push("");
-  md.push("This run validates Tasks #1193 (baseline separation), #1194 (canonical extractor `shared/protocol-answer.js`), and #1196 / #1197 (lint guards) end-to-end against a freshly-built deployment by replaying the canonical 10 persona prompts from #1164 / #1164-R, capturing the full truth-integrity surface for each terminal session, and evaluating seven post-fix assertions A–G against those captures.");
+  md.push("This run validates Tasks #1193 (baseline separation), #1194 (canonical extractor `shared/protocol-answer.js`), and #1196 / #1197 (lint guards) end-to-end against the live production deployment by replaying the canonical 10 persona prompts from #1164 / #1164-R, capturing the full truth-integrity surface for each terminal session, and evaluating seven post-fix assertions A–G against those captures.");
+  md.push("");
+  md.push("**OBSERVATION-ONLY.** The harness made no production runtime code changes, no gate bypasses, no forced publication, no golden payloads, no prompt edits, and no schema changes. Truth fields were read via the existing admin HTTP API (`/adaptive-intelligence`, `/audit-trace`, `/content`); no direct DB credentials were used.");
   md.push("");
   md.push("**Verdict semantics:**");
   md.push("- **PASS** = invariant verifiably held on at least one captured session (byte-level evidence in `responses.json`).");
   md.push("- **FAIL** = invariant verifiably broken (definitive regression).");
-  md.push("- **INDETERMINATE** = the invariant could not be checked on this row because the data needed (typically `/view` payload) was not capturable — most commonly because the public viewer correctly returned 403 for a failed/withheld session. INDETERMINATE is _not_ counted toward go/no-go; an assertion with **only** INDETERMINATE rows is treated as unexercised, which downgrades the verdict to PARTIAL.");
+  md.push("- **INDETERMINATE** = the invariant could not be checked on this row because the data needed (typically `/view` payload) was not capturable — most commonly because the public viewer correctly returned 403 for a failed/withheld session. INDETERMINATE is _not_ counted toward go/no-go.");
+  md.push("- **UNOBSERVABLE** = the data needed is structurally NOT recoverable through the channels this harness uses (e.g., admin `/content` sanitizes `synthesized_output` before returning, so the raw bytes cannot be byte-verified via HTTP). UNOBSERVABLE rows can downgrade the verdict to PARTIAL but can NEVER contribute to GO. This distinguishes structural gaps (UNOBSERVABLE) from per-row gaps (INDETERMINATE).");
   md.push("");
   md.push("## Verdict on the seven post-fix questions");
   md.push("");
@@ -1154,9 +1445,18 @@ async function main() {
     const p = passByAssertion.get(id) ?? 0;
     const f = failByAssertion.get(id) ?? 0;
     const i = indetByAssertion.get(id) ?? 0;
-    if (f > 0) return `**FAIL** (${f} of ${p + f + i} rows broke the invariant)`;
-    if (p > 0 && i === 0) return `**PASS** (${p}/${p} rows verified)`;
-    if (p > 0 && i > 0) return `**PASS** (${p} verified, ${i} indeterminate — invariant holds where checkable)`;
+    const u = unobsByAssertion.get(id) ?? 0;
+    const total = p + f + i + u;
+    if (f > 0) return `**FAIL** (${f} of ${total} rows broke the invariant)`;
+    if (p > 0 && i === 0 && u === 0) return `**PASS** (${p}/${p} rows verified)`;
+    if (p > 0 && (i > 0 || u > 0)) {
+      const parts = [`${p} verified`];
+      if (i > 0) parts.push(`${i} indeterminate`);
+      if (u > 0) parts.push(`${u} unobservable`);
+      return `**PASS** (${parts.join(", ")} — invariant holds where checkable)`;
+    }
+    if (u > 0 && i === 0) return `**UNOBSERVABLE** (${u} rows; invariant cannot be byte-verified via the admin HTTP API on this harness — structural gap, not a regression)`;
+    if (u > 0 && i > 0) return `**UNOBSERVABLE+INDETERMINATE** (${u} unobservable, ${i} indeterminate; invariant not exercised on this run)`;
     if (i > 0) return `**INDETERMINATE** (${i} rows; invariant not exercised on this run — see indeterminate evidence below)`;
     return "**INDETERMINATE** (no captured sessions)";
   };
@@ -1171,11 +1471,20 @@ async function main() {
   md.push(`**Final go / no-go: ${goLabel}**`);
   md.push("");
   if (overallPass) {
-    md.push("All seven invariants are demonstrably holding on the live system: every assertion has at least one PASS row with byte-level evidence, and zero FAILs were observed.");
+    md.push("All seven invariants are demonstrably holding on the live production system: every assertion has at least one PASS row with byte-level evidence, zero FAILs were observed, and at least one captured session reached a success-path publication state. This is an authoritative production sign-off baseline.");
+  } else if (noSuccessPath && !hasFailures) {
+    md.push(`Zero FAILs were observed in the captured assertions. However, **no captured session reached a success-path publication state** (published / advisory / certified) — every terminal session landed in \`publication_state ∈ {failed, withheld}\`. The success surface was therefore not exercised on this run, so the harness cannot demonstrate end-to-end success-path correctness and the verdict is **NO-GO** for production sign-off. The failed/withheld surface IS demonstrably correct where assertion D PASSed (D is the binding contract for that surface). Investigation should focus on why the production phase classifier is producing zero success-path terminals on the canonical persona battery.`);
   } else if (partialOK) {
-    md.push(`Zero FAILs were observed. However, ${unexercisedAssertions.length} assertion(s) (${unexercisedAssertions.map((id) => `**${id}**`).join(", ")}) had **only INDETERMINATE rows** — the invariant could not be exercised on this run because the data needed to evaluate it was not capturable (typically because every captured session ended in \`publication_state ∈ {failed, withheld}\` and the public viewer correctly returned 403, leaving only DB-side terminalOutcome.finalAnswer for inspection). The failed/withheld surface IS demonstrably correct (D is the binding contract there and PASSed). The success/published surface was not exercised on this environment; re-run in an environment where the phase classifier produces published terminals to fully discharge the unexercised assertions.`);
+    const reasons: string[] = [];
+    if (unobservableBlockedAssertions.length > 0) {
+      reasons.push(`${unobservableBlockedAssertions.length} assertion(s) (${unobservableBlockedAssertions.map((id) => `**${id}**`).join(", ")}) had **only UNOBSERVABLE rows** — the data needed cannot be byte-verified through the admin HTTP API this harness uses (e.g., \`/content\` sanitizes \`synthesized_output\`). This is a structural gap in the observation channel, not evidence of a regression`);
+    }
+    if (indeterminateBlockedAssertions.length > 0) {
+      reasons.push(`${indeterminateBlockedAssertions.length} assertion(s) (${indeterminateBlockedAssertions.map((id) => `**${id}**`).join(", ")}) had **only INDETERMINATE rows** — the invariant could not be exercised on this run because the data needed (typically /view payload) was not capturable for the captured sessions`);
+    }
+    md.push(`Zero FAILs were observed. However, ${reasons.join("; and ")}. The failed/withheld surface IS demonstrably correct where assertion D PASSed (D is the binding contract there). The verdict is **PARTIAL — NO-GO for full sign-off** until the unexercised assertions can be discharged.`);
   } else {
-    md.push(`At least one assertion FAILed (${failingAssertions.map((id) => `**${id}**`).join(", ")}) — the live system has regressed against the contracts established by Tasks #1193 / #1194 / #1196 / #1197. See \`BUG_REPORT.md\` for the failure trail.`);
+    md.push(`At least one assertion FAILed (${failingAssertions.map((id) => `**${id}**`).join(", ")}) — the production system has regressed against the contracts established by Tasks #1193 / #1194 / #1196 / #1197. See \`BUG_REPORT.md\` for the failure trail.`);
   }
   md.push("");
 
@@ -1195,6 +1504,7 @@ async function main() {
       if (!res) return "—";
       if (res.status === "PASS") return "PASS";
       if (res.status === "FAIL") return "FAIL";
+      if (res.status === "UNOBSERVABLE") return "UNOBS";
       return "INDET";
     };
     md.push(`| ${r.idx} | ${persona?.name ?? "—"} | ${terminalStatus} | ${r.posture} | ${r.confidenceTier ?? "-"} | ${r.publicationState ?? "-"} | ${r.chosenSource ?? "-"} | ${r.renderedSource ?? "-"} | ${r.rawLength} | ${r.renderedLength} | ${sym("A")} | ${sym("B")} | ${sym("C")} | ${sym("D")} | ${sym("E")} | ${sym("F")} |`);
@@ -1292,45 +1602,61 @@ async function main() {
   md.push(`- Assertion checks evaluated: ${allWithG.length}`);
   md.push(`- Assertion checks PASSED (verifiably held): ${passes.length}`);
   md.push(`- Assertion checks FAILED (verifiably broken): ${failures.length}`);
-  md.push(`- Assertion checks INDETERMINATE (could not verify): ${indeterminates.length}`);
+  md.push(`- Assertion checks INDETERMINATE (could not verify on this row): ${indeterminates.length}`);
+  md.push(`- Assertion checks UNOBSERVABLE (structurally not recoverable via admin HTTP API): ${unobservables.length}`);
   md.push("");
-  md.push("**Per-assertion breakdown (P=PASS, F=FAIL, I=INDETERMINATE):**");
+  md.push("**Per-assertion breakdown (P=PASS, F=FAIL, I=INDETERMINATE, U=UNOBSERVABLE):**");
   md.push("");
-  md.push("| Assertion | PASS | FAIL | INDETERMINATE | Status |");
-  md.push("|-----------|------|------|---------------|--------|");
+  md.push("| Assertion | PASS | FAIL | INDETERMINATE | UNOBSERVABLE | Status |");
+  md.push("|-----------|------|------|---------------|--------------|--------|");
   for (const id of ASSERTION_IDS) {
     const p = passByAssertion.get(id) ?? 0;
     const f = failByAssertion.get(id) ?? 0;
     const i = indetByAssertion.get(id) ?? 0;
-    const st = f > 0 ? "FAIL" : p > 0 ? "PASS" : i > 0 ? "INDETERMINATE" : "N/A";
-    md.push(`| ${id} | ${p} | ${f} | ${i} | ${st} |`);
+    const u = unobsByAssertion.get(id) ?? 0;
+    const st = f > 0
+      ? "FAIL"
+      : p > 0
+        ? "PASS"
+        : u > 0 && i === 0
+          ? "UNOBSERVABLE"
+          : (u > 0 && i > 0)
+            ? "UNOBSERVABLE+INDETERMINATE"
+            : i > 0
+              ? "INDETERMINATE"
+              : "N/A";
+    md.push(`| ${id} | ${p} | ${f} | ${i} | ${u} | ${st} |`);
   }
   md.push("");
   md.push("## Artifacts in this directory");
   md.push("");
   md.push("- `_state.json` — full per-prompt attempt history (failure modes, supersession chain). Internal use only.");
-  md.push("- `_invite.json` — invite-code provenance.");
+  md.push("- `_invite.json` — invite-code provenance + sign-off scope JSON (`isProduction`, `targetHost`, `productionAllowlist`).");
   md.push("- `rerun.json` — machine-readable per-prompt summary (final selected primary).");
   md.push("- `responses.json` — every captured terminal session (primary + consistency) with full bodies and metadata.");
   md.push("- `consistency.json` — run-A vs run-B side-by-side for prompts #6 and #9.");
-  md.push("- `REPORT.md` — this report.");
-  md.push(`- \`BUG_REPORT.md\` — ${failures.length === 0 ? "**not written** (no assertion FAILures; INDETERMINATE rows do not generate bug entries)" : "list of FAILed assertions with evidence"}.`);
+  md.push("- `FINAL_REPORT.md` — this report (production-authoritative sign-off baseline).");
+  md.push(`- \`BUG_REPORT.md\` — ${failures.length === 0 ? "**not written** (no assertion FAILures; INDETERMINATE/UNOBSERVABLE rows do not generate bug entries)" : "list of FAILed assertions with evidence"}.`);
+  md.push("- `COMBINED_REPORT.md` — concatenation of `FINAL_REPORT.md` + `BUG_REPORT.md` (when present) for single-file review.");
   md.push("");
 
-  fs.writeFileSync(path.join(OUT_DIR, "REPORT.md"), md.join("\n"));
+  const finalReportText = md.join("\n");
+  fs.writeFileSync(path.join(OUT_DIR, "FINAL_REPORT.md"), finalReportText);
 
   // ── BUG_REPORT.md (only on definite FAIL — not on INDETERMINATE) ──────
   // Architect feedback: BUG_REPORT documents verifiable regressions only.
   // PARTIAL verdict (zero FAILs but unexercised assertions) is reported in
   // REPORT.md verdict section, not as a bug.
+  let bugReportText: string | null = null;
   if (failures.length > 0) {
     const bug: string[] = [];
-    bug.push("# Task #1198 — Post-Fix Validation Bug Report");
+    bug.push("# Task #1199 — Production Truth-Integrity Bug Report");
     bug.push("");
     bug.push(`Run completed: ${state.completedAt ?? "—"}`);
     bug.push(`Live target: \`${QA_BASE_URL}\``);
+    bug.push(`Production allowlist: \`${PROD_HOST_ALLOWLIST.join(", ")}\``);
     bug.push("");
-    bug.push("This file is written **only when at least one of the seven post-fix assertions definitively FAILed** (status === \"FAIL\"). Its presence is itself a signal that the live system has regressed against the contracts established by Tasks #1193 / #1194 / #1196 / #1197. INDETERMINATE rows (where the invariant could not be checked due to missing data) are NOT bugs and are reported in the main REPORT.md verdict section instead.");
+    bug.push("This file is written **only when at least one of the seven post-fix assertions definitively FAILed** (status === \"FAIL\"). Its presence is itself a signal that the live production system has regressed against the contracts established by Tasks #1193 / #1194 / #1196 / #1197. INDETERMINATE / UNOBSERVABLE rows (where the invariant could not be checked due to missing or structurally-unrecoverable data) are NOT bugs and are reported in the main FINAL_REPORT.md verdict section instead.");
     bug.push("");
     bug.push("## Failed assertion summary");
     bug.push("");
@@ -1351,23 +1677,35 @@ async function main() {
     bug.push("");
     bug.push("## Reproduction trail");
     bug.push("");
-    bug.push("All evidence rows reference session IDs that are present in `responses.json` (full bodies + metadata) and `_state.json` (full attempt history). Re-querying the same session via `/api/public/session/<id>/view` should reproduce the same captured byte-level surface (subject to viewer ownership).");
+    bug.push("All evidence rows reference session IDs that are present in `responses.json` (full bodies + metadata) and `_state.json` (full attempt history). Re-querying the same session via `/api/public/session/<id>/view` should reproduce the same captured byte-level surface (subject to viewer ownership). Admin-side truth fields are reproducible via `/api/admin/sessions/<id>/{adaptive-intelligence,audit-trace,content}` with valid admin credentials.");
     bug.push("");
-    fs.writeFileSync(path.join(OUT_DIR, "BUG_REPORT.md"), bug.join("\n"));
+    bugReportText = bug.join("\n");
+    fs.writeFileSync(path.join(OUT_DIR, "BUG_REPORT.md"), bugReportText);
   } else {
     // Defensive: ensure no stale BUG_REPORT.md from a prior run lingers.
     const stale = path.join(OUT_DIR, "BUG_REPORT.md");
     if (fs.existsSync(stale)) fs.unlinkSync(stale);
   }
 
+  // ── COMBINED_REPORT.md — single-file review artifact ─────────────────
+  // Always written. When BUG_REPORT.md exists, it is appended after a
+  // visible separator. This gives reviewers one file to read end-to-end
+  // without losing the FINAL_REPORT/BUG_REPORT structure.
+  const combinedParts = [finalReportText];
+  if (bugReportText) {
+    combinedParts.push("\n\n---\n\n" + bugReportText);
+  }
+  fs.writeFileSync(path.join(OUT_DIR, "COMBINED_REPORT.md"), combinedParts.join(""));
+
   console.log(`\nWrote ${path.join(OUT_DIR, "_state.json")}`);
   console.log(`Wrote ${path.join(OUT_DIR, "rerun.json")}`);
   console.log(`Wrote ${path.join(OUT_DIR, "responses.json")}`);
   console.log(`Wrote ${path.join(OUT_DIR, "consistency.json")}`);
-  console.log(`Wrote ${path.join(OUT_DIR, "REPORT.md")}`);
+  console.log(`Wrote ${path.join(OUT_DIR, "FINAL_REPORT.md")}`);
   if (failures.length > 0) console.log(`Wrote ${path.join(OUT_DIR, "BUG_REPORT.md")}`);
+  console.log(`Wrote ${path.join(OUT_DIR, "COMBINED_REPORT.md")}`);
   console.log(
-    `\nVerdict: ${verdictLabel} — ${passes.length} PASS / ${failures.length} FAIL / ${indeterminates.length} INDETERMINATE (${allWithG.length} total assertion checks). Final go/no-go: ${goLabel}.`,
+    `\nVerdict: ${verdictLabel} — ${passes.length} PASS / ${failures.length} FAIL / ${indeterminates.length} INDETERMINATE / ${unobservables.length} UNOBSERVABLE (${allWithG.length} total assertion checks). Final go/no-go: ${goLabel}.`,
   );
 
   // Architect Round-2 feedback: PARTIAL verdict (zero FAILs but unexercised

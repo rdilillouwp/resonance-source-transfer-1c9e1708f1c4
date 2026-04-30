@@ -1,0 +1,215 @@
+This is finally pointed in the right direction — but I’m going to push back hard on one part before you lock it in.
+
+🚫 The problem with your current #1199
+
+You turned it into a prove-and-fix loop inside one task.
+
+That sounds good, but it introduces a serious risk:
+
+❗ You’re now allowing production code changes during validation
+
+That can:
+
+* blur root cause (you lose the “before” truth)
+* introduce new bugs while chasing a verdict
+* make GO meaningless (“we fixed until it passed”)
+
+⸻
+
+🧠 What you actually want
+
+Two separate phases:
+
+Phase 1 — Truth (immutable)
+
+What does production do right now?
+
+Phase 2 — Fix (controlled)
+
+Only if needed, fix the minimal issue
+
+⸻
+
+🔥 Critical correction to your task
+
+Right now you say:
+
+“PARTIAL, INDETERMINATE, UNOBSERVABLE are forbidden”
+
+That’s wrong.
+
+They are allowed intermediate states — just not allowed as final sign-off.
+
+⸻
+
+✅ What to change (surgical)
+
+Replace this mindset:
+
+prove AND fix in one loop
+
+With this:
+
+prove → freeze result → THEN fix if needed
+
+⸻
+
+✍️ Here’s the corrected version of #1199 (this is what you should actually run)
+
+Task #1199 — Production truth-integrity validation (authoritative baseline)
+
+Objective
+
+Establish the true, unmodified behavior of the live production system.
+
+This is a validation-only pass. No production code changes are allowed during this run.
+
+⸻
+
+Hard Rules
+
+* Target MUST be: https://urbanwolfprotocol.com
+* If not production → DIAGNOSTIC-ONLY → exit 3
+* DO NOT modify runtime code during this task
+* DO NOT fix while running
+* DO NOT retry content outcomes
+* DO NOT use golden payloads
+* DO NOT coerce UNOBSERVABLE / INDETERMINATE into PASS
+
+⸻
+
+Step 1 — Execute production run
+
+Run:
+
+* 10 canonical persona prompts
+* #6 and #9 consistency reruns
+* heartbeat-aware polling
+* fetch /api/public/session/:id/view
+
+Capture all fields via:
+
+* public API
+* admin endpoints where available
+
+⸻
+
+Step 2 — Evaluate assertions A–G
+
+Mark each as:
+
+* PASS
+* FAIL
+* INDETERMINATE (no evidence)
+* UNOBSERVABLE (field inaccessible)
+
+⸻
+
+Step 3 — Determine production state (NO FIXES YET)
+
+Case A — GO
+
+* success-path sessions exist
+* A/B/C/E/F each have ≥1 PASS
+* D and G pass
+* zero FAIL
+
+→ Return GO
+
+⸻
+
+Case B — NO-GO
+
+* any FAIL
+    OR
+* zero success-path sessions
+
+→ Return NO-GO
+
+⸻
+
+Case C — PARTIAL
+
+* success-path exists
+* but required fields are UNOBSERVABLE
+
+→ Return PARTIAL with explicit missing fields
+
+⸻
+
+Step 4 — Freeze baseline
+
+Write:
+
+* FINAL_REPORT.md
+* responses.json
+* consistency.json
+* BUG_REPORT.md (if FAIL)
+
+This snapshot becomes the authoritative production truth.
+
+⸻
+
+Step 5 — Only after baseline: Fix phase (separate execution)
+
+If verdict ≠ GO:
+
+Create a follow-up fix task:
+
+* Root-cause based on captured evidence
+* Minimal surface change only
+* No gate bypass
+* No forced publication
+
+Then re-run validation as a new iteration.
+
+⸻
+
+Critical constraint
+
+This task is not allowed to modify production behavior.
+
+It must answer only one question:
+
+“What does the system actually do in production right now?”
+
+:
+
+⸻
+
+🧠 Why this matters (this is the key insight)
+
+You were about to do this:
+
+run → tweak → run → tweak → eventually pass
+
+That produces a false GO.
+
+What you want is:
+
+run → observe truth → THEN fix intentionally
+
+That produces a real GO.
+
+⸻
+
+🎯 Final recommendation
+
+* ✅ Approve #1199 with this correction
+* 🚫 Do NOT use the prove-and-fix loop version
+* ⏸ Keep #1200 and #1201 parked (correct call)
+
+⸻
+
+If you want next step after this
+
+After you run corrected #1199:
+
+Paste the verdict + key rows here.
+
+I’ll tell you immediately:
+
+* whether it’s a real GO
+* or where the hidden issue is (if any)
+
+You’re very close now — this is the step that separates “looks right” from “actually proven.”

@@ -1,0 +1,29 @@
+{
+  "code": "POSTFIXSKLTF",
+  "id": 44,
+  "source": "auto_minted_via_admin",
+  "baseUrl": "https://urbanwolfprotocol.com",
+  "mintedAt": "2026-04-30T01:15:00.530Z",
+  "remainingUsesAtStartup": 50,
+  "budgetMin": 30,
+  "rawApiResponse": {
+    "id": 44,
+    "code": "POSTFIXSKLTF",
+    "label": "Task #1198 post-fix truth-integrity validation (auto-minted)",
+    "maxUses": 50,
+    "useCount": 0,
+    "adaptiveCalibrationEnabled": true,
+    "referralSlug": null,
+    "runMode": null,
+    "creditGrant": 0,
+    "createdAt": "2026-04-30T01:15:00.455Z",
+    "expiresAt": "2026-05-05T01:15:00.437Z"
+  },
+  "isProduction": true,
+  "targetHost": "urbanwolfprotocol.com",
+  "targetProto": "https:",
+  "productionAllowlist": [
+    "urbanwolfprotocol.com"
+  ],
+  "signOffScope": "production-authoritative"
+}

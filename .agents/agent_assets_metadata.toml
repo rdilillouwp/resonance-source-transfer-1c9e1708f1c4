@@ -1410,3 +1410,15 @@ id = "nEB5tbq4JzvP4VdSHq1gL"
 uri = "file://exports/persona-stress-postfix-validation-2026-04-29T22-23-20Z/COMBINED_REPORT.md"
 type = "text"
 title = "Task #1198 — Combined Post-Fix Validation Bundle (all 6 reports in one file)"
+
+[[outputs]]
+id = "I9Va0VDxRYw9ID4vlhSJo"
+uri = "file://exports/persona-stress-postfix-validation-production-2026-04-30T01-20-00Z/FINAL_REPORT.md"
+type = "text"
+title = "Task #1199 — FINAL_REPORT.md (production-authoritative)"
+
+[[outputs]]
+id = "1bM0qImO6ajvxOVWfNeVe"
+uri = "file://exports/persona-stress-postfix-validation-production-2026-04-30T01-20-00Z/COMBINED_REPORT.md"
+type = "text"
+title = "Task #1199 — COMBINED_REPORT.md"

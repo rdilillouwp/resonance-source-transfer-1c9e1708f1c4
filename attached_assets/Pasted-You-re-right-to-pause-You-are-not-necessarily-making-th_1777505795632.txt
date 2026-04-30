@@ -1,0 +1,42 @@
+You’re right to pause.
+
+You are not necessarily making the program worse — but you are at risk of fixing the test environment instead of validating the real product.
+
+The prompt I gave was too focused on #1201. That’s useful only if dev is supposed to mirror production. But for your actual goal — “is the live software fixed?” — the safer move is:
+
+Do not change runtime phase logic just to make a test pass.
+
+The clean path is:
+
+1. Run #1199 against the environment that already produces published/advisory outputs — likely production/main, not the broken dev classifier.
+2. Treat dev FAILED_PHASE_GATE as a separate environment parity bug.
+3. Only fix #1201 after you confirm the classifier mismatch is real and not just dev config drift.
+
+Use this instead:
+
+Do not patch runtime phase classification yet.
+First, run the post-fix validation harness against the environment that can produce real published/advisory terminals. The goal is to validate the live product surface, not force dev to publish.
+Run #1199 using the same canonical 10 persona prompts and the current post-fix harness.
+Requirements:
+- Use production or the deployed environment where published/advisory sessions are expected.
+- Do not modify phase classifier logic.
+- Do not force publication.
+- Do not change prompts.
+- Do not use golden payloads.
+- Capture A/B/C/E/F only from real successful public-view sessions.
+- Keep failed/withheld sessions valid for assertion D only.
+- If no published/advisory sessions occur in production either, report NO-GO with exact reason.
+Deliver:
+- REPORT.md
+- BUG_REPORT.md if any assertion fails
+- responses.json
+- consistency.json
+- exact count of PASS / FAIL / INDETERMINATE
+- final verdict: GO / NO-GO / PARTIAL
+Only after this run:
+- If production can publish but dev cannot, create a separate dev-parity task for the phase classifier.
+- If production also cannot publish, investigate the runtime pipeline as a real product bug.
+
+That is the safer move.
+
+Your instinct is correct: do not keep changing core code because the harness can’t exercise a path. First prove whether the path works in the real deployed system.

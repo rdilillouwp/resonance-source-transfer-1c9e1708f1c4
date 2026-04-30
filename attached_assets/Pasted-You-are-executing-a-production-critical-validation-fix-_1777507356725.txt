@@ -1,0 +1,171 @@
+You are executing a production-critical validation + fix pass.
+
+This is not a diagnostic run. This is a prove-and-fix loop on the live deployed system.
+
+## Objective
+
+Prove that the truth-integrity pipeline is correct in production.  
+If any invariant fails or cannot be proven, fix the minimum required surface and re-run until a definitive verdict is reached.
+
+---
+
+## Hard Rules
+
+- Target MUST be production:
+  https://urbanwolfprotocol.com
+- If target ≠ production → STOP → return DIAGNOSTIC-ONLY
+- Do NOT modify prompts
+- Do NOT force publication
+- Do NOT bypass truthIntegrityGate
+- Do NOT fake success with golden payloads
+- Do NOT treat UNOBSERVABLE or INDETERMINATE as PASS
+- Do NOT stop at PARTIAL — PARTIAL must be resolved or escalated
+
+---
+
+## Step 1 — Run production validation
+
+Run the existing harness equivalent to #1199:
+
+- 10 canonical persona prompts
+- #6 and #9 consistency reruns
+- heartbeat-aware polling
+- fetch /api/public/session/:id/view
+
+Capture:
+- publicResponse.answer
+- protocolOutput
+- terminalOutcome.finalAnswer (via admin endpoint)
+- standardOutput (baseline)
+- synthesized_output
+- publication_state
+- chosenSource
+- posture / confidenceTier
+
+---
+
+## Step 2 — Evaluate assertions (A–G)
+
+A. publicResponse.answer === protocolOutput === terminalOutcome.finalAnswer  
+B. standardOutput is never treated as primary unless chosenSource === "baseline"  
+C. rendered answer derives ONLY from protocol answer (not baseline)  
+D. withhold behavior is canonical  
+E. baseline is clearly separated and never treated as validated  
+F. synthesized_output rule holds  
+G. consistency (#6/#9 identical posture/tier/source)
+
+---
+
+## Step 3 — Branch logic (this is the critical part)
+
+### Case 1 — GO
+If:
+- ≥1 success-path session exists (advisory/certified)
+- A/B/C/E/F each have ≥1 PASS
+- D and G pass
+- zero FAIL
+
+→ Return GO with full report
+
+---
+
+### Case 2 — PARTIAL (UNOBSERVABLE or missing coverage)
+
+This is NOT acceptable.
+
+You must resolve it by:
+
+#### If missing success-path sessions:
+- Identify why production is not publishing
+- Trace:
+  - phase classifier
+  - gating logic
+  - publication state resolver
+- Fix the minimal cause preventing advisory/certified output
+- Re-run from Step 1
+
+#### If UNOBSERVABLE fields:
+- Fix harness to retrieve via:
+  - admin endpoints
+  - existing publicResponse payload
+- DO NOT modify production schema
+- Re-run
+
+---
+
+### Case 3 — FAIL (real invariant break)
+
+You MUST fix immediately before returning.
+
+Fix rules:
+
+#### A failure (byte mismatch)
+Fix viewer contract:
+- /api/public/session/:id/view must serve ONLY gate-chosen body
+- enforce:
+  publicResponse.answer === protocolOutput === terminalOutcome.finalAnswer
+
+#### B/C/E failure (baseline leak)
+Fix surface:
+- standardOutput must never be used as primary answer
+- enforce strict separation
+- ensure UI/API labeling is correct
+
+#### D failure (withhold)
+Fix:
+- canonical withhold envelope usage
+- no baseline substitution
+
+#### F failure (synth rule)
+Fix:
+- synthesized_output write conditions
+
+#### G failure (consistency)
+Fix:
+- non-determinism in gate inputs or candidate selection
+
+After fix:
+→ re-run Step 1
+
+---
+
+## Step 4 — Loop until convergence
+
+Repeat:
+run → evaluate → fix → re-run
+
+Until:
+- GO achieved  
+OR  
+- a blocking architectural issue is identified and explicitly documented
+
+---
+
+## Step 5 — Deliverables
+
+Return:
+
+1. Final verdict: GO / NO-GO
+2. Target host confirmation (must be production)
+3. Success-path session count
+4. Assertion table (A–G with PASS/FAIL)
+5. Any fixes applied (file + reason)
+6. Before/after evidence (session IDs + field diffs)
+
+---
+
+## Critical constraint
+
+You are not allowed to stop at:
+- PARTIAL
+- INDETERMINATE
+- “environment limitation”
+
+Either:
+- prove the system works in production  
+or  
+- identify and fix the production issue preventing proof
+
+---
+
+Execute now.
