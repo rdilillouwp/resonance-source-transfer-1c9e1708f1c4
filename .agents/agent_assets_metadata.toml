@@ -1440,3 +1440,9 @@ id = "JefS-aAog2zVVOCEEw_fu"
 uri = "file://exports/persona-stress-postfix-validation-production-2026-04-30T01-20-00Z/FIX_PLAN_GAP_ANALYSIS.md"
 type = "text"
 title = "Task #1199 — Fix Plan Gap Analysis (correction)"
+
+[[outputs]]
+id = "VNl9z7xvWg99BLQ2V0ueY"
+uri = "file://exports/persona-stress-postfix-validation-production-2026-04-30T01-20-00Z/REGULAR_USER_IMPACT.md"
+type = "text"
+title = "Task #1199 — Regular-User Impact (the gate everyone hits)"
