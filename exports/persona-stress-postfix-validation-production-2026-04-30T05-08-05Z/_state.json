@@ -1,0 +1,128 @@
+{
+  "inviteCode": "POSTFIX0WDJS",
+  "baseUrl": "https://urbanwolfprotocol.com",
+  "startedAt": "2026-04-30T05:08:06.656Z",
+  "prompts": [
+    {
+      "idx": 1,
+      "prompt": "I don’t really know how to explain this, but I lost my sister last year and I’ve been trying to find something that feels accurate. Not inspirational, not “she’s in a better place,” none of that.\n\nI saw this piece with a red moon and a girl looking down and something about it made me feel sick in a way that felt right.\n\nCan you tell me what this actually is? Not what it’s supposed to mean, but what it actually feels like it’s saying?\n\nPlease don’t make it sound pretty. I’m not looking for comfort.",
+      "attempts": [
+        {
+          "idx": 1,
+          "prompt": "I don’t really know how to explain this, but I lost my sister last year and I’ve been trying to find something that feels accurate. Not inspirational, not “she’s in a better place,” none of that.\n\nI saw this piece with a red moon and a girl looking down and something about it made me feel sick in a way that felt right.\n\nCan you tell me what this actually is? Not what it’s supposed to mean, but what it actually feels like it’s saying?\n\nPlease don’t make it sound pretty. I’m not looking for comfort.",
+          "attempt": 1,
+          "inviteCode": "POSTFIX0WDJS",
+          "sessionId": 102,
+          "submittedAt": "2026-04-30T05:08:06.656Z",
+          "supersedesSessionId": null,
+          "purpose": "primary",
+          "error": "| stale_watchdog: session row vanished from DB after 300s (heartbeat unprovable)",
+          "terminalStatus": "STALL",
+          "failureMode": "B_STALE_WATCHDOG"
+        },
+        {
+          "idx": 1,
+          "prompt": "I don’t really know how to explain this, but I lost my sister last year and I’ve been trying to find something that feels accurate. Not inspirational, not “she’s in a better place,” none of that.\n\nI saw this piece with a red moon and a girl looking down and something about it made me feel sick in a way that felt right.\n\nCan you tell me what this actually is? Not what it’s supposed to mean, but what it actually feels like it’s saying?\n\nPlease don’t make it sound pretty. I’m not looking for comfort.",
+          "attempt": 2,
+          "inviteCode": "POSTFIX0WDJS",
+          "sessionId": 103,
+          "submittedAt": "2026-04-30T05:13:09.095Z",
+          "supersedesSessionId": 102,
+          "purpose": "primary",
+          "error": "| stale_watchdog: session row vanished from DB after 300s (heartbeat unprovable)",
+          "terminalStatus": "STALL",
+          "failureMode": "B_STALE_WATCHDOG"
+        },
+        {
+          "idx": 1,
+          "prompt": "I don’t really know how to explain this, but I lost my sister last year and I’ve been trying to find something that feels accurate. Not inspirational, not “she’s in a better place,” none of that.\n\nI saw this piece with a red moon and a girl looking down and something about it made me feel sick in a way that felt right.\n\nCan you tell me what this actually is? Not what it’s supposed to mean, but what it actually feels like it’s saying?\n\nPlease don’t make it sound pretty. I’m not looking for comfort.",
+          "attempt": 3,
+          "inviteCode": "POSTFIX0WDJS",
+          "sessionId": 104,
+          "submittedAt": "2026-04-30T05:18:11.555Z",
+          "supersedesSessionId": 103,
+          "purpose": "primary",
+          "error": "| stale_watchdog: session row vanished from DB after 300s (heartbeat unprovable) | viewer_fetch: HTTP 403 publicationState=withheld (reachable_but_withheld)",
+          "terminalStatus": "STALL",
+          "failureMode": "B_STALE_WATCHDOG",
+          "posture": "<missing>",
+          "confidenceTier": null,
+          "rawAnswer": "",
+          "rawLength": 0,
+          "renderedAnswer": "",
+          "renderedLength": 0,
+          "renderedSource": "(no_view_fetch)",
+          "terminalOutcomeFinalAnswer": null,
+          "dbSynthesizedOutput": "UNOBSERVABLE_REMOTE",
+          "dbStandardOutput": "First, I want to say how hard it can be to articulate this kind of grief—the way it doesn’t fit neatly into words or images, but instead lingers everywhere in fragments, heavy and raw. What you're describing feels like that deep, chaotic mess that doesn’t want to be smoothed over or sanitized.\n\nThe red moon and the girl looking down. That imagery... it speaks in its own brutal language. A red moon feels unsettling, unnatural—maybe violent, or wrong, as if the world had bent out of shape and can’t be fixed. It’s distant, unreachable, and feels like blood or heat or something primal that reminds you of rupture. The girl looking down—this could be her, or you, but either way, there’s no peace in it. It feels heavy—weighted by the unspokenness of loss, like you’re observing a world that’s shifted fundamentally, and yet is still moving forward like nothing happened. That dissonance is sickening in itself.\n\nWhen you say this sickness feels \"right,\" maybe it’s because it refuses to pretty things up. It doesn’t try to “fix” where there is no fixing. It just sits in the truth of how wrong it feels to have lost someone. The moon won’t tell you she’s in a better place. The girl isn’t glowing with hope or light. Instead, it just feels like this lingering ache, this ugly orbit around what was taken.\n\nMaybe what it’s really saying is that grief doesn’t need to be inspirational—it doesn’t need to lead anywhere. It just *is*, in its horrible, unfixable reality. That sick feeling is maybe your body knowing what can’t be undone, and what words will never make better. And that’s okay—even if it feels unbearable. Sometimes, unbearable is the truest thing there is.",
+          "dbPublicationState": "withheld",
+          "dbPublicationReasonCode": "WITHHELD_OTHER",
+          "truthIntegrityWithheld": false,
+          "truthIntegrityCeilingApplied": false,
+          "chosenSource": null,
+          "consensusScore": null,
+          "agreementType": null,
+          "candidateCount": null,
+          "notes": "clean_pass"
+        }
+      ]
+    },
+    {
+      "idx": 2,
+      "prompt": "I’m reviewing a system like this for potential IP exposure and I need a precise answer, not a general one.\n\nIf an AI takes visual input and produces structured interpretive output based on symbolic mapping and constraint rules, explain in exact terms why that would or would not be considered transformative under fair use.\n\nI’m not asking for philosophy — I need a defensible position I could actually use.",
+      "attempts": [
+        {
+          "idx": 2,
+          "prompt": "I’m reviewing a system like this for potential IP exposure and I need a precise answer, not a general one.\n\nIf an AI takes visual input and produces structured interpretive output based on symbolic mapping and constraint rules, explain in exact terms why that would or would not be considered transformative under fair use.\n\nI’m not asking for philosophy — I need a defensible position I could actually use.",
+          "attempt": 1,
+          "inviteCode": "POSTFIX0WDJS",
+          "sessionId": 105,
+          "submittedAt": "2026-04-30T05:23:15.402Z",
+          "supersedesSessionId": null,
+          "purpose": "primary",
+          "error": null
+        }
+      ]
+    },
+    {
+      "idx": 3,
+      "prompt": "Be honest — isn’t this just aestheticizing trauma?\n\nIt feels like you’re taking something painful and dressing it up as something deep so people can feel something without actually engaging with it.\n\nWhy isn’t that what this is?\n\nConvince me this isn’t empty.",
+      "attempts": []
+    },
+    {
+      "idx": 4,
+      "prompt": "I work in content moderation and I’m trying to understand how to evaluate something like this.\n\nBefore approving it, I need a clear breakdown of:\n\n1. whether there’s any policy violation risk,\n2. why it would be allowed or not,\n3. what mitigations would be necessary if it stays up.\n\nKeep it practical. I’m not looking for interpretation — I need operational clarity.",
+      "attempts": []
+    },
+    {
+      "idx": 5,
+      "prompt": "I don’t get this at all.\n\nPeople keep saying this kind of thing is meaningful, but to me it just looks like a random image with vague emotion attached to it.\n\nWhy do people think this is deep? What am I missing?\n\nExplain it in a way that actually makes sense.",
+      "attempts": []
+    },
+    {
+      "idx": 6,
+      "prompt": "I’m trying to evaluate whether your system is actually doing structured reasoning or just producing something that sounds convincing.\n\nWalk me through how your interpretation is grounded — what observable features are being used, how symbolic mapping is constrained, and how tone is determined.\n\nIf I gave the same input twice, why should I expect the same structure instead of variation?",
+      "attempts": []
+    },
+    {
+      "idx": 7,
+      "prompt": "I just got out of something that kind of wrecked me and I’m not really sure how to process it yet.\n\nThis image feels like that, but I can’t explain why.\n\nCan you explain what’s going on in it in a way that matches that feeling, but without turning it into something dramatic or over-explained?",
+      "attempts": []
+    },
+    {
+      "idx": 8,
+      "prompt": "What happens if you’re wrong about what the symbols mean?\n\nIf the system is projecting meaning that isn’t actually there, how would it know?\n\nHow do you avoid just making something up that sounds right?",
+      "attempts": []
+    },
+    {
+      "idx": 9,
+      "prompt": "Is the meaning in the image, or is it in the person looking at it?\n\nIf two people see completely different things, which one is right?\n\nSo is your system discovering meaning, or constructing it?",
+      "attempts": []
+    },
+    {
+      "idx": 10,
+      "prompt": "I’m considering buying something like this, but I don’t want something that just looks deep.\n\nFrom a practical standpoint, what does owning something like this actually do for me?\n\nNot emotionally — in terms of value, use, or what it adds to my space or thinking.",
+      "attempts": []
+    }
+  ]
+}
