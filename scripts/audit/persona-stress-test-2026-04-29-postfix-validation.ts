@@ -93,6 +93,23 @@ const TARGET_PROTO = (() => {
 })();
 const IS_PRODUCTION = PROD_HOST_ALLOWLIST.includes(TARGET_HOST) && TARGET_PROTO === "https:";
 
+// ── Task #1202 Phase A — validation bypass header ───────────────────────
+// The persona battery sends `X-Validation-Bypass: <token>` on every redeem
+// and run request. The token is an HMAC of `${egressIp}:${utcDay}` keyed
+// by `VALIDATION_BYPASS_SECRET` on the production server. The operator
+// mints it via `scripts/qa/mint-validation-token.ts` for their egress IP
+// and the current UTC day, then exports it as `VALIDATION_BYPASS_TOKEN`
+// before invoking this harness.
+//
+// Fail-fast invariant: if the target host is in the production allowlist
+// AND `VALIDATION_BYPASS_TOKEN` is unset, exit 4 immediately at startup.
+// This prevents the harness from running 30+ requests against the prod
+// gate, hitting 28×403 + 5×429 + 1×429 (the Task #1199 outcome) and then
+// spending hours diagnosing the misconfiguration.
+const VALIDATION_BYPASS_TOKEN = process.env.VALIDATION_BYPASS_TOKEN ?? "";
+const VALIDATION_BYPASS_HEADER = "x-validation-bypass";
+const BYPASS_TOKEN_ID = VALIDATION_BYPASS_TOKEN ? VALIDATION_BYPASS_TOKEN.slice(0, 8) : null;
+
 // ── Sentinel for fields the admin HTTP API cannot return byte-faithfully.
 // Assertions consuming this sentinel MUST return status="UNOBSERVABLE" —
 // never PASS, never FAIL, never INDETERMINATE. UNOBSERVABLE rows can
@@ -414,6 +431,13 @@ async function submitOne(
     });
     if (redeem.status !== 200) {
       base.error = `redeem ${redeem.status}: ${JSON.stringify(redeem.json).slice(0, 240)}`;
+      // Task #1202 Phase A — production anti-abuse gate signal.
+      // 403 / 429 from /api/public/invite/redeem with the bypass header
+      // already attached (see scripts/qa/_lib.ts) means the bypass token
+      // did not match (wrong IP / expired UTC day / wrong secret).
+      if (redeem.status === 403 || redeem.status === 429) {
+        base.failureMode = "E_PRODUCTION_BLOCKED";
+      }
       return { row: base, jar: null };
     }
     const run = await apiRequest<{ sessionId?: number }>(jar, "POST", "/api/public/run", {
@@ -422,6 +446,10 @@ async function submitOne(
     });
     if (run.status !== 200 || !run.json || typeof run.json !== "object" || !("sessionId" in run.json)) {
       base.error = `run ${run.status}: ${JSON.stringify(run.json).slice(0, 240)}`;
+      // Same anti-abuse classification for /api/public/run.
+      if (run.status === 403 || run.status === 429) {
+        base.failureMode = "E_PRODUCTION_BLOCKED";
+      }
       return { row: base, jar };
     }
     base.sessionId = (run.json as { sessionId?: number }).sessionId ?? null;
@@ -1090,6 +1118,53 @@ async function main() {
     process.exit(3);
   }
 
+  // ── Task #1202 Phase A — bypass-token precondition (fail-fast) ───────
+  // We're targeting production. Without a bypass token, the persona
+  // battery will hammer the anti-abuse gate from a single egress IP and
+  // get banned within ~6 requests (tier 1 = 6 offenses → 1h ban). That
+  // burns operator time and contaminates the harness output with
+  // E_PRODUCTION_BLOCKED rows. Refuse to start.
+  if (!VALIDATION_BYPASS_TOKEN) {
+    const blockedReport: string[] = [];
+    blockedReport.push("# Task #1202 — Production run BLOCKED (no bypass token)");
+    blockedReport.push("");
+    blockedReport.push("**Verdict: BLOCKED (exit 4) — `VALIDATION_BYPASS_TOKEN` is not set in the environment.**");
+    blockedReport.push("");
+    blockedReport.push("The production server enforces an anti-abuse gate that bans the harness's egress IP after a small number of failed-validation requests. This harness must send `X-Validation-Bypass: <token>` on every request to bypass the gate cleanly.");
+    blockedReport.push("");
+    blockedReport.push("To unblock:");
+    blockedReport.push("");
+    blockedReport.push("1. Confirm `VALIDATION_BYPASS_SECRET` is set on the production deployment (Replit → Deployments → Secrets).");
+    blockedReport.push("2. Determine the egress IP that production sees from this harness (typically `curl -s https://ifconfig.me` from the same host).");
+    blockedReport.push("3. Locally, with the same secret in your shell, mint a token:");
+    blockedReport.push("   ```");
+    blockedReport.push("   export VALIDATION_BYPASS_SECRET='<same value as production>'");
+    blockedReport.push("   export VALIDATION_BYPASS_TOKEN=$(tsx scripts/qa/mint-validation-token.ts --ip <egress-ip>)");
+    blockedReport.push("   ```");
+    blockedReport.push("4. Re-run this harness in the same shell. The token rotates daily (UTC); re-mint each day.");
+    blockedReport.push("");
+    fs.writeFileSync(path.join(OUT_DIR, "FINAL_REPORT.md"), blockedReport.join("\n"));
+    fs.writeFileSync(path.join(OUT_DIR, "COMBINED_REPORT.md"), blockedReport.join("\n"));
+    fs.writeFileSync(
+      INVITE_PATH,
+      JSON.stringify(
+        {
+          mode: "blocked-no-bypass-token",
+          isProduction: true,
+          targetHost: TARGET_HOST,
+          targetProto: TARGET_PROTO,
+          baseUrl: QA_BASE_URL,
+          reason: "VALIDATION_BYPASS_TOKEN env var not set",
+        },
+        null,
+        2,
+      ),
+    );
+    console.log(`[postfix] BLOCKED: production target ${QA_BASE_URL} requires VALIDATION_BYPASS_TOKEN to bypass the anti-abuse gate. See ${path.join(OUT_DIR, "FINAL_REPORT.md")} for unblocking steps. Exiting 4.`);
+    process.exit(4);
+  }
+  console.log(`[postfix] Validation-bypass token detected (id-prefix=${BYPASS_TOKEN_ID}) — will be sent on every request as X-Validation-Bypass.`);
+
   const invite = await resolveInvite();
   // Augment invite record with production scope so the artifact is
   // self-describing and can never be confused with a dev/diagnostic run.
@@ -1389,20 +1464,36 @@ async function main() {
   const successPathCount = successPathSessions.length;
   const noSuccessPath = finalRows.length > 0 && successPathCount === 0;
 
+  // ── Task #1202 Phase A — production-blocked classification ──────────
+  // Count submission failures whose poller-assigned failureMode is
+  // E_PRODUCTION_BLOCKED. If we sent the bypass header on every request
+  // (we did, when VALIDATION_BYPASS_TOKEN was set) AND we still saw any
+  // 403/429 from the gate, the bypass token did not match (wrong IP /
+  // wrong day / wrong secret). Treat as a hard NO-GO so a misconfigured
+  // bypass cannot silently produce a vacuous "0 sessions, 0 failures, GO"
+  // verdict.
+  const productionBlockedCount = failures.filter(
+    (f) => (f as { failureMode?: string }).failureMode === "E_PRODUCTION_BLOCKED",
+  ).length;
+  const productionBlockedAndNoSuccess = productionBlockedCount > 0 && successPathCount === 0;
+
   const hasFailures = failures.length > 0;
   const overallPass =
-    !hasFailures && unexercisedAssertions.length === 0 && !noSuccessPath;
+    !hasFailures && unexercisedAssertions.length === 0 && !noSuccessPath && !productionBlockedAndNoSuccess;
   const partialOK =
-    !hasFailures && (unexercisedAssertions.length > 0 || finalRows.length === 0) && !noSuccessPath;
-  // NO-GO covers: any FAIL, or zero success-path sessions when ≥1 session was captured.
+    !hasFailures && (unexercisedAssertions.length > 0 || finalRows.length === 0) && !noSuccessPath && !productionBlockedAndNoSuccess;
+  // NO-GO covers: any FAIL, zero success-path sessions when ≥1 session was
+  // captured, or any production-blocked rows with no successful sessions.
   const verdictLabel = overallPass ? "PASS" : partialOK ? "PARTIAL" : "FAIL";
   const goLabel = overallPass
     ? "GO"
-    : noSuccessPath && !hasFailures
-      ? "NO-GO (zero success-path sessions captured)"
-      : hasFailures
-        ? "NO-GO"
-        : "PARTIAL (NO-GO for full sign-off)";
+    : productionBlockedAndNoSuccess
+      ? `NO-GO (production anti-abuse gate blocked ${productionBlockedCount} request(s); bypass token misconfigured)`
+      : noSuccessPath && !hasFailures
+        ? "NO-GO (zero success-path sessions captured)"
+        : hasFailures
+          ? "NO-GO"
+          : "PARTIAL (NO-GO for full sign-off)";
 
   // ── REPORT.md ─────────────────────────────────────────────────────────
   const md: string[] = [];

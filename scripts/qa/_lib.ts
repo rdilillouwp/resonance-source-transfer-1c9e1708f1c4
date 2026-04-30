@@ -112,6 +112,14 @@ export async function apiRequest<T = unknown>(
   if (cookie) headers["cookie"] = cookie;
   const csrf = jar.get("resonance_csrf");
   if (csrf) headers["x-csrf-token"] = csrf;
+  // Task #1202 Phase A — auto-attach the validation-bypass header on every
+  // QA request when `VALIDATION_BYPASS_TOKEN` is set in the operator's
+  // shell. The server only honors it when its `VALIDATION_BYPASS_SECRET`
+  // is also set AND the HMAC matches `(client-ip, utc-day)` — so attaching
+  // it on dev/local runs is harmless. Centralized here so every QA harness
+  // (persona stress, perf, etc.) gets the bypass without per-script changes.
+  const bypass = process.env.VALIDATION_BYPASS_TOKEN;
+  if (bypass) headers["x-validation-bypass"] = bypass;
 
   const response = await fetch(`${QA_BASE_URL}${url}`, {
     method,

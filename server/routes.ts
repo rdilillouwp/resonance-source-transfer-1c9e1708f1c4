@@ -9,6 +9,11 @@ import {
   markSessionCompleted,
 } from "./lib/runtime/session-state-transitions";
 import { renderOgCardSvg } from "./lib/share-og-tags";
+import {
+  verifyValidationBypass,
+  readBypassHeader,
+  type ValidationBypassResult,
+} from "./lib/validation-bypass";
 import type { CrossRunPattern, PhaseExecution, AuditLog, Session, InsertBenchmarkCase, BenchmarkCaseCategory, BenchmarkCaseVerdict, BenchmarkCaseConfidence, BenchmarkCaseProtocolStatus, BenchmarkCaseSourceType, InviteCode, Explanation as ExplanationRow } from "@shared/schema";
 import type { OutputBundle } from "@shared/canonical-types";
 import * as pubContractModule from "@shared/publication-contract";
@@ -263,6 +268,36 @@ async function checkAdminToken(req: any): Promise<boolean> {
 function getClientIp(req: any): string {
   const forwarded = req.headers["x-forwarded-for"] as string | undefined;
   return forwarded?.split(",")[0]?.trim() || req.ip || "unknown";
+}
+
+/**
+ * Task #1202 Phase A — set the standard `Retry-After` + `X-RateLimit-*`
+ * headers on every 429 / 403 emitted from the public anti-abuse gate.
+ * Frontend recovery UX (Phase B) consumes these headers; CLI clients can
+ * also consume them today.
+ *
+ *   resetAt  = absolute time when the gate next allows traffic
+ *   limit    = the cap (10 sessions / 3 hardlocks / etc.)
+ *   remaining = max(0, limit - current)
+ */
+function setRateLimitHeaders(
+  res: any,
+  opts: { resetAt: Date | null; limit: number; remaining: number },
+): void {
+  res.setHeader("X-RateLimit-Limit", String(opts.limit));
+  res.setHeader("X-RateLimit-Remaining", String(Math.max(0, opts.remaining)));
+  // `resetAt = null` means "this restriction has no scheduled expiry" —
+  // used for legacy `ip_bans` rows with `expires_at = NULL` (pre-#1202
+  // permanent bans that must be cleared manually). For these we omit
+  // `Retry-After` and `X-RateLimit-Reset` entirely rather than emit a
+  // synthetic timestamp the gate would not actually honor; the frontend
+  // (Phase B) treats the absence of those headers as "indefinite — no
+  // automatic recovery", which matches the actual gate state.
+  if (opts.resetAt === null) return;
+  const nowMs = Date.now();
+  const retryAfterSec = Math.max(0, Math.ceil((opts.resetAt.getTime() - nowMs) / 1000));
+  res.setHeader("Retry-After", String(retryAfterSec));
+  res.setHeader("X-RateLimit-Reset", String(Math.floor(opts.resetAt.getTime() / 1000)));
 }
 
 // Compute deterministic integrity score from execution results
@@ -10142,9 +10177,33 @@ Rules:
   app.post("/api/public/invite/redeem", async (req, res) => {
     try {
       const redeemIpEarly = getClientIp(req);
-      const redeemRl = await storage.checkAndIncrementRateLimit(`invite-redeem:${redeemIpEarly}`, 30, 60_000);
-      if (!redeemRl.allowed) {
-        return res.status(429).json({ message: "Too many attempts. Please wait before trying again." });
+
+      // Task #1202 Phase A — validation-bypass lane (redeem side). Must be
+      // checked BEFORE both rate-limit gates so the harness can recover an
+      // invite without tripping either throttle. Off by default
+      // (`VALIDATION_BYPASS_SECRET` unset → `ok: false` → no behavior change).
+      const bypassRedeem: ValidationBypassResult = verifyValidationBypass(
+        readBypassHeader(req.headers as Record<string, unknown>),
+        redeemIpEarly,
+      );
+      if (bypassRedeem.ok) {
+        console.info(
+          `[validation-bypass] route=/api/public/invite/redeem ip=${redeemIpEarly} tokenId=${bypassRedeem.tokenId}`,
+        );
+      }
+
+      const REDEEM_WINDOW_LIMIT = 30;
+      const REDEEM_WINDOW_MS = 60_000;
+      if (!bypassRedeem.ok) {
+        const redeemRl = await storage.checkAndIncrementRateLimit(`invite-redeem:${redeemIpEarly}`, REDEEM_WINDOW_LIMIT, REDEEM_WINDOW_MS);
+        if (!redeemRl.allowed) {
+          setRateLimitHeaders(res, {
+            resetAt: redeemRl.resetAt,
+            limit: REDEEM_WINDOW_LIMIT,
+            remaining: 0,
+          });
+          return res.status(429).json({ message: "Too many attempts. Please wait before trying again." });
+        }
       }
 
       const { code, termsAccepted, reRedeem } = req.body;
@@ -10157,9 +10216,15 @@ Rules:
 
       const redeemIp = getClientIp(req);
       const redeemKey = `redeem:${redeemIp}`;
-      const redeemWindow = 15 * 60 * 1000;
+      const REDEEM_AUTH_WINDOW = 15 * 60 * 1000;
+      const REDEEM_AUTH_LIMIT = 10;
       const redeemAttempt = await storage.getAuthAttempt(redeemKey);
-      if (redeemAttempt && redeemAttempt.resetAt.getTime() > Date.now() && redeemAttempt.count >= 10) {
+      if (!bypassRedeem.ok && redeemAttempt && redeemAttempt.resetAt.getTime() > Date.now() && redeemAttempt.count >= REDEEM_AUTH_LIMIT) {
+        setRateLimitHeaders(res, {
+          resetAt: redeemAttempt.resetAt,
+          limit: REDEEM_AUTH_LIMIT,
+          remaining: 0,
+        });
         return res.status(429).json({ message: "Too many attempts. Please wait before trying again." });
       }
 
@@ -10183,7 +10248,7 @@ Rules:
         const newCount = redeemAttempt && redeemAttempt.resetAt.getTime() > Date.now()
           ? redeemAttempt.count + 1
           : 1;
-        await storage.upsertAuthAttempt(redeemKey, newCount, new Date(Date.now() + redeemWindow));
+        await storage.upsertAuthAttempt(redeemKey, newCount, new Date(Date.now() + REDEEM_AUTH_WINDOW));
         return res.status(404).json({ message: "Invalid invite code. Please check and try again." });
       }
 
@@ -12813,19 +12878,51 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
 
       const isLocalhost = clientIp === "127.0.0.1" || clientIp === "::1";
 
-      if (!isLocalhost && !isAdminSession) {
+      // Task #1202 Phase A — validation-bypass lane. When VALIDATION_BYPASS_SECRET
+      // is unset (the default everywhere) `verifyValidationBypass` returns
+      // `{ ok: false }` and this branch is a no-op. When set on production, an
+      // operator running the persona-stress harness can present a per-IP / per-day
+      // HMAC token here to skip the ban gate WITHOUT being promoted to admin
+      // mode (`isAdminSession` is intentionally not flipped — the 14 admin-only
+      // branches inside this handler still bind only to the admin session).
+      const bypassRunGate: ValidationBypassResult = verifyValidationBypass(
+        readBypassHeader(req.headers as Record<string, unknown>),
+        clientIp,
+      );
+      if (bypassRunGate.ok) {
+        console.info(
+          `[validation-bypass] route=/api/public/run ip=${clientIp} tokenId=${bypassRunGate.tokenId}`,
+        );
+      }
+
+      if (!isLocalhost && !isAdminSession && !bypassRunGate.ok) {
+        const RUN_LIMIT = 10;
+        const HARDLOCK_LIMIT = 3;
+        const WINDOW_MIN = 60;
         const existingBan = await storage.getIpBan(clientIp);
         if (existingBan?.isPermanent) {
+          // Pre-#1202 legacy rows have `expiresAt = null` — those are truly
+          // permanent (cleared only by a manual `removeIpBan` call) so we
+          // pass `null` to omit `Retry-After` / `X-RateLimit-Reset` rather
+          // than emit a synthetic timestamp the gate will not actually
+          // honor. Newer "permanent" rows (3+ offenses, #1202+) decay at
+          // `expiresAt` (≈7 days) and surface an honest countdown.
+          setRateLimitHeaders(res, { resetAt: existingBan.expiresAt ?? null, limit: RUN_LIMIT, remaining: 0 });
           return res.status(403).json({ message: "You've been permanently banned. Go find somewhere else to be." });
         }
 
         const [recentCount, hardlockCount] = await Promise.all([
-          storage.countRecentSessionsByIp(clientIp, 60),
-          storage.countRecentHardlocksByIp(clientIp, 60),
+          storage.countRecentSessionsByIp(clientIp, WINDOW_MIN),
+          storage.countRecentHardlocksByIp(clientIp, WINDOW_MIN),
         ]);
 
-        if (recentCount >= 10 || hardlockCount >= 3) {
+        if (recentCount >= RUN_LIMIT || hardlockCount >= HARDLOCK_LIMIT) {
           const ban = await storage.recordIpOffense(clientIp);
+          // `expiresAt` is set by `recordIpOffense` per the tiered schedule
+          // (1h/6h/7d). Fall back to a 1-hour reset if a legacy row was
+          // updated in flight without an `expiresAt`.
+          const resetAt = ban.expiresAt ?? new Date(Date.now() + 60 * 60 * 1000);
+          setRateLimitHeaders(res, { resetAt, limit: RUN_LIMIT, remaining: 0 });
           if (ban.isPermanent) {
             return res.status(403).json({ message: "You've been permanently banned. Go find somewhere else to be." });
           }
@@ -14368,16 +14465,37 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
       const clientIp = getClientIp(req);
       const isLocalhost = clientIp === "127.0.0.1" || clientIp === "::1";
 
-      if (!isLocalhost && !isAdminSession) {
+      // Task #1202 Phase A — validation-bypass lane (run-comparison surface
+      // shares the same gate as /api/public/run, so the same bypass applies).
+      const bypassCmpGate: ValidationBypassResult = verifyValidationBypass(
+        readBypassHeader(req.headers as Record<string, unknown>),
+        clientIp,
+      );
+      if (bypassCmpGate.ok) {
+        console.info(
+          `[validation-bypass] route=/api/public/run-comparison ip=${clientIp} tokenId=${bypassCmpGate.tokenId}`,
+        );
+      }
+
+      if (!isLocalhost && !isAdminSession && !bypassCmpGate.ok) {
+        const RUN_LIMIT = 10;
+        const HARDLOCK_LIMIT = 3;
         const existingBan = await storage.getIpBan(clientIp);
         if (existingBan?.isPermanent) {
+          // See run-gate twin (~12906) — legacy NULL `expiresAt` rows are
+          // truly permanent so we omit the reset headers; #1202+ rows
+          // surface the real 7-day decay timestamp.
+          setRateLimitHeaders(res, { resetAt: existingBan.expiresAt ?? null, limit: RUN_LIMIT, remaining: 0 });
           return res.status(403).json({ message: "You've been permanently banned." });
         }
         const [recentCount, hardlockCount] = await Promise.all([
           storage.countRecentSessionsByIp(clientIp, 60),
           storage.countRecentHardlocksByIp(clientIp, 60),
         ]);
-        if (recentCount >= 10 || hardlockCount >= 3) {
+        if (recentCount >= RUN_LIMIT || hardlockCount >= HARDLOCK_LIMIT) {
+          // Window resets 60 minutes from now (matches the count window).
+          const resetAt = new Date(Date.now() + 60 * 60 * 1000);
+          setRateLimitHeaders(res, { resetAt, limit: RUN_LIMIT, remaining: 0 });
           return res.status(429).json({ message: "Too many requests. Please wait before submitting again." });
         }
       }

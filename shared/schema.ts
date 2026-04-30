@@ -245,6 +245,11 @@ export const ipBans = pgTable("ip_bans", {
   isPermanent: boolean("is_permanent").notNull().default(false),
   bannedAt: timestamp("banned_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
+  // Task #1202 Phase A — tiered ban expiry. NULL = legacy permanent (preserves
+  // pre-#1202 behavior on backfilled rows). New offenses set this column to
+  // 1h / 6h / 7d depending on `offense_count`. `getIpBan` filters rows whose
+  // `expiresAt` is non-null AND in the past so the gate auto-recovers.
+  expiresAt: timestamp("expires_at"),
 });
 
 export const inviteCodes = pgTable("invite_codes", {

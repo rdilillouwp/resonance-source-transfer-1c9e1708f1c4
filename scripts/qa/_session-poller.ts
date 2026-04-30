@@ -41,7 +41,14 @@ export type FailureMode =
   | "A_PROGRESSING_TERMINAL"
   | "B_STALE_WATCHDOG"
   | "C_TERMINAL_MISSED"
-  | "D_SUBMISSION_FAILURE";
+  | "D_SUBMISSION_FAILURE"
+  // Task #1202 Phase A: any residual 403 / 429 from the production
+  // anti-abuse gate (after the bypass header has been sent) means the
+  // bypass token was wrong / expired / for a different IP. The verdict
+  // roll-up treats `productionBlockedCount > 0 && noSuccessPath` as
+  // unable-to-emit-GO so a misconfigured bypass cannot silently produce
+  // a vacuous PASS.
+  | "E_PRODUCTION_BLOCKED";
 
 /**
  * Heartbeat-rich snapshot of a session row. Captures every scalar field

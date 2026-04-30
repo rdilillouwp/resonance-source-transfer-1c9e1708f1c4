@@ -2174,19 +2174,38 @@ export class DatabaseStorage implements IStorage {
   }
 
   async getIpBan(ip: string): Promise<IpBan | undefined> {
+    // Task #1202 Phase A — auto-expire bans whose `expires_at` is set and in
+    // the past. NULL `expires_at` = legacy permanent (pre-#1202 rows) so the
+    // existing semantics for those rows are preserved.
     const [ban] = await db.select().from(ipBans).where(eq(ipBans.ip, ip));
+    if (!ban) return undefined;
+    if (ban.expiresAt && ban.expiresAt.getTime() <= Date.now()) {
+      return undefined;
+    }
     return ban;
   }
 
   async recordIpOffense(ip: string): Promise<IpBan> {
+    // Task #1202 Phase A — tiered expiry: 1st offense 1h, 2nd 6h, "permanent"
+    // (3+) decays in 7 days. Computed in SQL using the new offense_count so
+    // the value is set in the same UPDATE that increments the counter.
+    const HOUR_MS = 60 * 60 * 1000;
+    const firstExpiry = new Date(Date.now() + HOUR_MS);
     const [result] = await db.insert(ipBans)
-      .values({ ip, offenseCount: 1, isPermanent: false })
+      .values({ ip, offenseCount: 1, isPermanent: false, expiresAt: firstExpiry })
       .onConflictDoUpdate({
         target: ipBans.ip,
         set: {
           offenseCount: sql`${ipBans.offenseCount} + 1`,
           isPermanent: sql`(${ipBans.offenseCount} + 1) >= 3`,
           updatedAt: new Date(),
+          expiresAt: sql`now() + (
+            CASE
+              WHEN (${ipBans.offenseCount} + 1) >= 3 THEN interval '7 days'
+              WHEN (${ipBans.offenseCount} + 1) = 2 THEN interval '6 hours'
+              ELSE interval '1 hour'
+            END
+          )`,
         },
       })
       .returning();
