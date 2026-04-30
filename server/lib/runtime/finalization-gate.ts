@@ -1091,29 +1091,42 @@ export async function computeFinalizationGate(sessionId: number): Promise<Finali
   // On rejection: atomically overwrite ALL user-facing surfaces and early-return degraded result
   // to prevent contradictory post-overwrite reasoning using pre-overwrite state.
 
-  // Tag every candidate output by source (all may be non-null independently)
+  // Tag every candidate output by source (all may be non-null independently).
+  //
+  // Task #1216 (Block legacy fallback chain so old answers can never re-publish
+  // baselines): the legacy `standardOutputText` rung has been removed at the
+  // function-local level. The published-answer ladder here MUST track the
+  // truth-integrity gate's own input shape (`shared/truth-integrity.ts`,
+  // post-Task #1215 F-002 — Baseline Authority Lock) which dropped its
+  // `baseline` slot at the type level. Baseline (`session.standardOutput`) is
+  // comparison-only — never the protocol/proof answer — so it is never read,
+  // tagged, or arbitrated as a publication candidate from this site. The only
+  // remaining answer-bearing sources are `publicDecisionOutput` (validated)
+  // and `synthesizedOutput` (canonical). Removing the literal here makes any
+  // reintroduction trip the regression-lock contract test
+  // (`tests/contracts/finalization-gate-baseline-lock.test.ts`).
   const publicDecisionOutputText = typeof ai.publicDecisionOutput === "string" && (ai.publicDecisionOutput as string).length > 10
     ? (ai.publicDecisionOutput as string) : null;
   const synthesizedOutputText = session.synthesizedOutput && session.synthesizedOutput.length > 10
     ? session.synthesizedOutput : null;
-  const standardOutputText = session.standardOutput && session.standardOutput.length > 10
-    ? session.standardOutput : null;
 
   // Primary candidate: publicDecisionOutput (highest priority rendering source)
-  // Fallback candidates: synthesizedOutput, standardOutput
-  const primaryCandidate = publicDecisionOutputText || synthesizedOutputText || standardOutputText;
-  const fallbackCandidate = publicDecisionOutputText
-    ? (synthesizedOutputText || standardOutputText)
-    : (synthesizedOutputText ? standardOutputText : null);
+  // Fallback candidate: synthesizedOutput (canonical synth body).
+  // Per Task #1216 the previous third rung (standardOutput / baseline) is
+  // structurally absent — see comment above.
+  const primaryCandidate = publicDecisionOutputText || synthesizedOutputText;
+  const fallbackCandidate = publicDecisionOutputText ? synthesizedOutputText : null;
 
   // Build full candidate set for delivery gate (all non-null outputs are tagged and evaluated).
   // Source label: prefer validated_public_decision_output for publicDecisionOutput, else canonical_synthesized_output.
   const primarySource = publicDecisionOutputText
     ? "validated_public_decision_output" as const
     : "canonical_synthesized_output" as const;
-  const fallbackSource = publicDecisionOutputText && (synthesizedOutputText || standardOutputText)
-    ? "canonical_synthesized_output" as const
-    : "legacy" as const;
+  // Task #1216: with baseline removed from the chain, the only fallback
+  // candidate that can survive is `canonical_synthesized_output`. The
+  // historic `legacy` source label was reserved for the
+  // baseline-as-fallback path and is now structurally unreachable.
+  const fallbackSource = "canonical_synthesized_output" as const;
   // Task #887 Step 4 wiring: when the canonical state is on a path to
   // DEGRADED_DECISION (resolver-forced degraded or certification forbidden by
   // the four-layer contract), tag candidates as `user_partial_answer` instead
@@ -1276,10 +1289,19 @@ export async function computeFinalizationGate(sessionId: number): Promise<Finali
   // finalOutputText is always derived from the hierarchy-selected canonical output (synthesizedOutput)
   // after delivery gate normalization. It MUST NOT be derived from raw pre-gate field priority.
   // Re-fetch the updated synthesizedOutput, or fall back to pre-gate values if gate was skipped.
+  //
+  // Task #1216 (Block legacy fallback chain so old answers can never re-publish
+  // baselines): the trailing `|| standardOutputText` rung — which would have
+  // resurrected `session.standardOutput` (raw baseline) into the published
+  // answer's downstream validation surface when both the validated public
+  // decision and synthesized outputs were absent — has been removed. The
+  // tail behaviour is now: post-gate canonical synth → pre-gate validated
+  // public decision → pre-gate synth → empty string. Baseline is
+  // comparison-only and may never substitute for the answer here.
   const postGateSynthesized = candidateArtifacts.length > 0
     ? ((await storage.getSession(sessionId))?.synthesizedOutput || "")
     : null;
-  const finalOutputText = postGateSynthesized || publicDecisionOutputText || synthesizedOutputText || standardOutputText || "";
+  const finalOutputText = postGateSynthesized || publicDecisionOutputText || synthesizedOutputText || "";
 
   if (isCognitionGradeRun(ai) && finalOutputText.length > 50) {
     const sectionValidation = validateFourLayerOutputSections(finalOutputText);
