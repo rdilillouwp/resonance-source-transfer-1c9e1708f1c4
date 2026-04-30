@@ -1,0 +1,124 @@
+Run a full repository-wide architectural invariant audit.
+
+Do not change code yet.
+
+Goal:
+Search the entire codebase for any place where runtime behavior can diverge from the intended protocol contract.
+
+Core contract:
+- One protocol engine
+- User/admin/benchmark may differ only in access, visibility, rate limits, metrics, and controls
+- They must not differ in phase routing, synthesis, validators, truth-integrity gate behavior, source precedence, final answer body, or publication outcome
+- Public/user-visible answers must come only from the canonical protocol answer path
+- standardOutput is raw baseline comparison only, never protocol answer
+- Live validation evidence must come from public HTTP user flow, not DB/internal helpers
+
+Audit the entire repo for violations of:
+
+1. Mode divergence
+Search for:
+- executionMode
+- isTestRun
+- benchmark
+- admin
+- isAdmin
+- manualOverride
+- force
+- bypass
+
+Classify every branch as:
+- allowed access/visibility/control difference
+- forbidden protocol/output behavior difference
+- unclear, needs review
+
+2. Answer source drift
+Search for:
+- standardOutput
+- protocolOutput
+- synthesizedOutput
+- finalAnswer
+- finalPublicAnswer
+- publicResponse.answer
+- terminalOutcome
+- getProtocolAnswer
+- extractProtocolAnswer
+
+Flag any code that:
+- uses standardOutput as primary answer
+- falls back from protocol answer to baseline
+- constructs user-visible answer outside canonical extractor
+- creates multiple answer authorities
+
+3. Gate bypass risk
+Search for:
+- truthIntegrityGate
+- buildPublicResponseForSession
+- assemblePublicResponse
+- buildWithheldFinalAnswer
+- publication_state
+- publicationState
+- chosenSource
+
+Flag any path that:
+- publishes output without truthIntegrityGate
+- derives publication state independently from gate result
+- builds withhold body outside canonical path
+- attaches metadata to a body the gate did not choose
+
+4. Validation/test contamination
+Search for:
+- executeSql
+- storage.getSession
+- Drizzle
+- db.
+- internal builder
+- admin fetch
+- localhost
+- 127.0.0.1
+- replit.dev
+- LIVE_BASE_URL
+- QA_BASE_URL
+
+Flag any live validation harness that:
+- substitutes DB/internal evidence for public HTTP evidence
+- issues production verdicts from non-production target
+- uses admin/benchmark mode for user-mode sign-off
+
+5. Anti-abuse / bypass safety
+Search for:
+- VALIDATION_BYPASS_SECRET
+- VALIDATION_BYPASS_TOKEN
+- X-Validation-Bypass
+- ip_bans
+- rate limit
+- Retry-After
+
+Flag any bypass that:
+- changes protocol behavior
+- promotes user to admin
+- skips truth-integrity
+- lacks audit logging
+- lacks production-only controls
+
+Deliverables:
+Create `AUDIT_PROTOCOL_INVARIANTS.md` with:
+
+For each finding:
+- file path
+- line numbers
+- code excerpt
+- invariant violated or confirmed
+- severity:
+  - P0: can show/publish wrong answer or bypass gate
+  - P1: can distort validation/sign-off
+  - P2: confusing or fragile but not immediately unsafe
+  - OK: reviewed and allowed
+- recommended fix
+- whether patch is safe now or needs separate task
+
+Also create:
+- `AUDIT_FINDINGS.json`
+- `AUDIT_SEARCH_LOG.md`
+
+Do not patch anything until the audit is complete.
+Do not summarize without line-level evidence.
