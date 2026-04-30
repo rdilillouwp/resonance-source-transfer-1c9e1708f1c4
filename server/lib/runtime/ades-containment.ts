@@ -27,6 +27,12 @@
 import type { ArtifactClass, ArtifactSource, RouteFamilyId } from "./route-families";
 import { DELIVERABLE_ARTIFACT_CLASSES, isDeliverableForRouteFamily } from "./route-families";
 import { INTERNAL_TERMINAL_STATE_LEAK_PATTERNS } from "@shared/governance-contract";
+import {
+  truthIntegrityGate,
+  type CandidateType,
+  type TruthIntegrityMetadata,
+} from "@shared/truth-integrity";
+import type { SubstantiveSafeBodyOptions } from "@shared/source-precedence";
 export type { ArtifactSource };
 
 export type AdesContainmentState =
@@ -442,6 +448,13 @@ export const WITHHOLD_REASON_ENUM = [
   "ethics_contract_failure",
   "quality_gate_failure",
   "missing_required_phases",
+  // Task #1218: the truth-integrity gate (canonical body-selection
+  // authority in `shared/truth-integrity.ts`) refused to publish any
+  // candidate. Surfaced from the finalization-gate's healing pass when
+  // it consolidated through the unified gate via
+  // `selectPublishableBodyViaTruthIntegrityGate` and the gate returned
+  // `metadata.withheld === true`.
+  "truth_integrity_gate_withhold",
 ] as const;
 export type WithholdReason = typeof WITHHOLD_REASON_ENUM[number];
 
@@ -456,102 +469,211 @@ export function buildWithholdArtifact(internalReason?: WithholdReason): TaggedAr
   return tagArtifact(PLAIN_LANGUAGE_WITHHOLD_MESSAGE, "withhold_message", "ades_withhold_path");
 }
 
-export interface FinalAnswerSourceHierarchyResult {
-  selectedArtifact: TaggedArtifact | null;
-  selectedSource: "validated_synthesis" | "fallback_synthesis" | "withheld" | "none";
-  rejectedSources: string[];
-  overwritePrevented: boolean;
+// ═══════════════════════════════════════════════════════════════════════════
+// Task #1218 — Unified body-selection wrapper
+//
+// `selectPublishableBodyViaTruthIntegrityGate` is the single entrypoint
+// the finalization-gate's healing pass uses to pick the published body
+// from its candidate pair (`publicDecisionOutput`, `synthesizedOutput`).
+//
+// Body selection is ALWAYS delegated to `truthIntegrityGate`
+// (`shared/truth-integrity.ts`) — the canonical, deterministic
+// arbitration layer (Tasks #1149 / #1153 / #1168 / #1215). This closes
+// the dual-authority hole flagged in Task #1218: prior to this
+// consolidation the finalization-gate ran its own
+// `runArtifactDeliveryGate` + `selectFinalAnswerBySourceHierarchy`
+// ladder that picked "first approved wins" between candidates,
+// independently of the truth-integrity gate's claim-overlap
+// arbitration. After this consolidation the gate is the only place
+// that decides which candidate body wins.
+//
+// Class deliverability + ADES diagnostic-leak detection remain
+// orthogonal safety filters that run AFTER the gate has chosen a body.
+// They are defense-in-depth: a non-deliverable artifact class or a
+// stray ADES diagnostic phrase must never publish even when the gate
+// approved. When that defense fires, the wrapper returns the canonical
+// withhold artifact so the caller still has a deliverable artifact to
+// commit.
+//
+// Slot mapping (mirrors `resolve-terminal-outcome.ts` so the
+// finalization-gate and the resolver feed the gate the same shapes):
+//   - `synthesizedOutput`     → gate `synth` slot
+//   - `publicDecisionOutput`  → gate `advisoryRecovery` slot
+//
+// Source-label mapping for the chosen artifact:
+//   - gate.chosenSource === "synth"    → `fallbackSource`
+//   - gate.chosenSource === "recovery" → `primarySource`
+//   - gate.chosenSource === "none"     → withhold (canonical envelope)
+// ═══════════════════════════════════════════════════════════════════════════
+
+export interface PublishableBodySelectionInput {
+  /** Validated public decision output (highest-priority candidate). May be null/empty. */
+  publicDecisionOutput: string | null;
+  /** Canonical synthesizer body (fallback candidate). May be null/empty. */
+  synthesizedOutput: string | null;
+  /** Artifact class for the gate-chosen body. The wrapper does NOT
+   *  re-classify; the caller's class signal (e.g. `user_partial_answer`
+   *  for degraded-delivery routes) is preserved on the returned artifact. */
+  candidateClass: ArtifactClass;
+  /** Source label used when the gate picks the `recovery` slot
+   *  (publicDecisionOutput) — typically `"validated_public_decision_output"`. */
+  primarySource: ArtifactSource;
+  /** Source label used when the gate picks the `synth` slot
+   *  (synthesizedOutput) — typically `"canonical_synthesized_output"`. */
+  fallbackSource: ArtifactSource;
+  /** Optional route family. Forwarded to the post-gate class+leak
+   *  filter so `user_partial_answer` is admitted only under the family
+   *  policies that allow it. */
+  routeFamily?: RouteFamilyId | null;
+  /** Validator options forwarded into `truthIntegrityGate`. The
+   *  finalization-gate caller passes the same banned-language /
+   *  naked-estimate predicates as the resolver so the two call sites
+   *  produce byte-identical bodies for byte-identical inputs (the
+   *  property pinned by the Task #1218 contract test). */
+  validatorOptions?: SubstantiveSafeBodyOptions;
+}
+
+export interface PublishableBodySelectionResult {
+  /** The artifact to commit as the canonical deliverable. Never null:
+   *  the wrapper either returns the gate-chosen body, the canonical
+   *  withhold artifact, or — when class/leak filtering rejects the
+   *  gate body — the canonical withhold artifact. */
+  selectedArtifact: TaggedArtifact;
+  /** True ⇔ the wrapper returned the canonical withhold envelope
+   *  (either because the gate withheld OR because the post-gate
+   *  class/leak filter rejected the gate body). */
+  withheld: boolean;
+  /** Short, fixed-vocabulary reason when `withheld === true`. `null`
+   *  on the success path. */
+  rejectionReason: string | null;
+  /** Verbatim metadata returned by `truthIntegrityGate`. Preserved so
+   *  callers can mirror the canonical observability surface
+   *  (`[TRUTH-INTEGRITY]` line, `truthIntegrityMetadata` column). */
+  gateMetadata: TruthIntegrityMetadata;
+  /** The body the gate produced, before any wrapper-level wrapping.
+   *  Equal to `selectedArtifact.content` on the success path; equal
+   *  to `truthIntegrityGate(input).body` (i.e. the canonical withhold
+   *  envelope) when the gate withheld. The post-gate class/leak
+   *  filter NEVER rewrites the body — it can only reject it and
+   *  substitute the canonical withhold envelope. */
+  gateBody: string;
+  /** Per-step audit trail (gate verdict, class/leak verdict). */
   auditLog: string[];
 }
 
-export function selectFinalAnswerBySourceHierarchy(params: {
-  validatedSynthesisArtifact: TaggedArtifact | null;
-  fallbackSynthesisArtifact: TaggedArtifact | null;
-  withheldArtifact: TaggedArtifact | null;
-  diagnosticArtifacts: TaggedArtifact[];
-  /**
-   * Optional route family. When provided, the route-family-aware
-   * deliverability rule is used instead of the bare class check, so
-   * `user_partial_answer` artifacts that the upstream route-family delivery
-   * gate has already approved survive into hierarchy selection. Without
-   * this, partial artifacts would be silently dropped here.
-   */
-  routeFamily?: import("./route-families").RouteFamilyId | null;
-}): FinalAnswerSourceHierarchyResult {
+function mapGateChosenSourceToArtifactSource(
+  chosen: CandidateType,
+  primarySource: ArtifactSource,
+  fallbackSource: ArtifactSource,
+): ArtifactSource {
+  // Mirror of the finalization-gate's slot/label mapping. See block
+  // header above for the slot mapping rationale.
+  switch (chosen) {
+    case "synth":
+      return fallbackSource;
+    case "recovery":
+      return primarySource;
+    case "none":
+      return "ades_withhold_path";
+  }
+}
+
+export function selectPublishableBodyViaTruthIntegrityGate(
+  input: PublishableBodySelectionInput,
+): PublishableBodySelectionResult {
   const auditLog: string[] = [];
-  const rejectedSources: string[] = [];
-  let overwritePrevented = false;
-  const isDeliverableHere = (a: TaggedArtifact): boolean => {
-    if (isDeliverableArtifact(a)) return true;
-    if (params.routeFamily) {
-      const { isDeliverableForRouteFamily } = require("./route-families") as
-        typeof import("./route-families");
-      return isDeliverableForRouteFamily(a.artifactClass, params.routeFamily);
-    }
-    return false;
-  };
 
-  if (params.diagnosticArtifacts.length > 0) {
-    for (const d of params.diagnosticArtifacts) {
-      rejectedSources.push(`${d.artifactClass}:${d.source}`);
-      overwritePrevented = true;
-    }
-    auditLog.push(`final_output_overwrite_prevented: ${params.diagnosticArtifacts.length} diagnostic/non-deliverable artifacts rejected`);
-  }
+  // Stage 1 — canonical body selection. The gate is the SOLE
+  // authority for which candidate body wins. This is the consolidation
+  // point that closes Task #1218's dual-authority gap.
+  const gate = truthIntegrityGate({
+    synth: input.synthesizedOutput,
+    advisoryRecovery: input.publicDecisionOutput,
+    validatorOptions: input.validatorOptions,
+  });
+  auditLog.push(
+    `truth_integrity_gate: chosenSource=${gate.metadata.chosenSource} ` +
+    `withheld=${gate.metadata.withheld} bodyLen=${gate.body.length} ` +
+    `coherenceScore=${gate.metadata.coherenceScore.toFixed(2)} ` +
+    `repairDriftRejected=${gate.metadata.repairDriftRejected}`,
+  );
 
-  if (params.validatedSynthesisArtifact && isDeliverableHere(params.validatedSynthesisArtifact)) {
-    const leakCheck = checkAdesDiagnosticLeak(params.validatedSynthesisArtifact.content);
-    if (!leakCheck.hasLeak) {
-      auditLog.push("Selected: validated_synthesis_artifact");
-      return {
-        selectedArtifact: params.validatedSynthesisArtifact,
-        selectedSource: "validated_synthesis",
-        rejectedSources,
-        overwritePrevented,
-        auditLog,
-      };
-    } else {
-      rejectedSources.push("validated_synthesis — ADES diagnostic leak");
-      overwritePrevented = true;
-      auditLog.push("REJECTED validated_synthesis — contains ADES diagnostic leak");
-    }
-  }
-
-  if (params.fallbackSynthesisArtifact && isDeliverableArtifact(params.fallbackSynthesisArtifact)) {
-    const leakCheck = checkAdesDiagnosticLeak(params.fallbackSynthesisArtifact.content);
-    if (!leakCheck.hasLeak) {
-      auditLog.push("Selected: fallback_synthesis_artifact");
-      return {
-        selectedArtifact: params.fallbackSynthesisArtifact,
-        selectedSource: "fallback_synthesis",
-        rejectedSources,
-        overwritePrevented,
-        auditLog,
-      };
-    } else {
-      rejectedSources.push("fallback_synthesis — ADES diagnostic leak");
-      overwritePrevented = true;
-      auditLog.push("REJECTED fallback_synthesis — contains ADES diagnostic leak");
-    }
-  }
-
-  if (params.withheldArtifact) {
-    auditLog.push("Selected: withheld_artifact (safe withhold path)");
+  // Path A — gate withheld. The gate's `body` is ALREADY the canonical
+  // truth-integrity withhold envelope (built by
+  // `buildTruthIntegrityWithholdBody` → `buildWithheldFinalAnswer`).
+  // We MUST publish that body verbatim so the persisted publication
+  // body is byte-identical to what `truthIntegrityGate` produced — the
+  // very property the Task #1218 contract test pins. Calling the
+  // legacy `buildWithholdArtifact(...)` here would substitute the ADES
+  // `PLAIN_LANGUAGE_WITHHOLD_MESSAGE` envelope (a different shape) and
+  // silently break parity at the publication boundary.
+  if (gate.metadata.withheld) {
+    const withheldArtifact = tagArtifact(
+      gate.body,
+      "withhold_message",
+      "ades_withhold_path",
+    );
+    auditLog.push(
+      `truth_integrity_gate_withhold: publishing gate's canonical withhold body (len=${gate.body.length})`,
+    );
     return {
-      selectedArtifact: params.withheldArtifact,
-      selectedSource: "withheld",
-      rejectedSources,
-      overwritePrevented,
+      selectedArtifact: withheldArtifact,
+      withheld: true,
+      rejectionReason: gate.metadata.repairDriftRejected
+        ? "truth_integrity_repair_drift"
+        : "truth_integrity_gate_withhold",
+      gateMetadata: gate.metadata,
+      gateBody: gate.body,
       auditLog,
     };
   }
 
-  auditLog.push("No deliverable artifact available — returning none");
+  // Path B — gate produced a body. Tag with the caller-supplied class
+  // and gate-derived source label, then run the orthogonal class/leak
+  // filter as defense-in-depth.
+  const sourceLabel = mapGateChosenSourceToArtifactSource(
+    gate.metadata.chosenSource,
+    input.primarySource,
+    input.fallbackSource,
+  );
+  const tagged = tagArtifact(gate.body, input.candidateClass, sourceLabel);
+
+  const classLeakResult = input.routeFamily
+    ? runRouteFamilyAwareDeliveryGate([tagged], input.routeFamily)
+    : runArtifactDeliveryGate([tagged]);
+  for (const line of classLeakResult.auditLog) auditLog.push(line);
+
+  if (!classLeakResult.approved || !classLeakResult.selectedArtifact) {
+    const rejection =
+      classLeakResult.rejectedArtifacts[0]?.reason ?? "class_or_leak_rejection";
+    const withheldArtifact = buildWithholdArtifact("delivery_gate_rejection");
+    auditLog.push(
+      `class_or_leak_rejection: gate body rejected by post-gate filter — substituting canonical withhold artifact (reason=${rejection})`,
+    );
+    return {
+      selectedArtifact: withheldArtifact,
+      withheld: true,
+      rejectionReason: rejection,
+      gateMetadata: gate.metadata,
+      gateBody: gate.body,
+      auditLog,
+    };
+  }
+
   return {
-    selectedArtifact: null,
-    selectedSource: "none",
-    rejectedSources,
-    overwritePrevented,
+    selectedArtifact: classLeakResult.selectedArtifact,
+    withheld: false,
+    rejectionReason: null,
+    gateMetadata: gate.metadata,
+    gateBody: gate.body,
     auditLog,
   };
 }
+
+// Task #1218: `selectFinalAnswerBySourceHierarchy` (the legacy
+// validated → fallback → withheld ladder) has been removed. It was a
+// parallel publication path that could disagree with the truth-
+// integrity gate's claim-overlap arbitration. Body selection now goes
+// through `selectPublishableBodyViaTruthIntegrityGate` (above) which
+// delegates to `truthIntegrityGate`. The wrapper is the single entry
+// point the finalization-gate's healing pass uses.

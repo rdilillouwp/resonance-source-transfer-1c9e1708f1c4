@@ -38,12 +38,20 @@ import { getPhaseClassification } from "./phase-classification";
 import { runEthicsQualityGate } from "./ethics-quality-gate";
 import {
   checkAdesDiagnosticLeak,
-  runArtifactDeliveryGate,
-  runRouteFamilyAwareDeliveryGate,
-  selectFinalAnswerBySourceHierarchy,
-  tagArtifact,
-  buildWithholdArtifact,
+  selectPublishableBodyViaTruthIntegrityGate,
 } from "./ades-containment";
+// Task #1218: `runArtifactDeliveryGate`, `runRouteFamilyAwareDeliveryGate`,
+// `selectFinalAnswerBySourceHierarchy`, `tagArtifact`, and the
+// `buildWithholdArtifact` direct call have been removed at this site.
+// Body selection is now consolidated through
+// `selectPublishableBodyViaTruthIntegrityGate`, which delegates body
+// arbitration to the canonical `truthIntegrityGate` and runs the
+// orthogonal class/leak filter as defense-in-depth.
+import {
+  containsBannedLanguage,
+  containsNakedEstimate,
+  repairNakedEstimates,
+} from "./output/banned-language-filter";
 import {
   terminalStateFromFinalStatus,
   translateToPublic,
@@ -1140,58 +1148,90 @@ export async function computeFinalizationGate(sessionId: number): Promise<Finali
   const _candidateClass: import("./route-families").ArtifactClass = _willBeDegradedDelivery
     ? "user_partial_answer"
     : "user_final_answer";
-  const candidateArtifacts = [
-    primaryCandidate ? tagArtifact(primaryCandidate, _candidateClass, primarySource) : null,
-    fallbackCandidate ? tagArtifact(fallbackCandidate, _candidateClass, fallbackSource) : null,
-  ].filter(Boolean) as import("./ades-containment").TaggedArtifact[];
 
-  if (candidateArtifacts.length > 0) {
-    // Task #887 Step 5: prefer route-family-aware delivery gate when the
-    // session's route family is known; falls back to the family-agnostic
-    // gate otherwise (back-compat).
-    const _routeFamilyForGate =
-      (_sessionDomainFamilyForExclusion as RouteFamilyId | null) ?? null;
-    const deliveryGateResult = _routeFamilyForGate
-      ? runRouteFamilyAwareDeliveryGate(candidateArtifacts, _routeFamilyForGate)
-      : runArtifactDeliveryGate(candidateArtifacts);
-    const validatedArtifact = deliveryGateResult.approved && deliveryGateResult.selectedArtifact
-      ? deliveryGateResult.selectedArtifact
-      : null;
+  // Task #1218 — Consolidate body selection through `truthIntegrityGate`.
+  //
+  // Prior to this consolidation the finalization-gate ran its own
+  // ladder over `(publicDecisionOutput, synthesizedOutput)`:
+  //   - tag both candidates → `runArtifactDeliveryGate`
+  //     /`runRouteFamilyAwareDeliveryGate` (first approved wins) →
+  //     `selectFinalAnswerBySourceHierarchy` to label.
+  // That path picked a body independently of the canonical
+  // `truthIntegrityGate` used by `resolveTerminalOutcome`, which was
+  // exactly the dual-authority hole Task #1218 was opened to close.
+  //
+  // The wrapper below routes body selection through the canonical
+  // gate (slot mapping: synthesizedOutput → `synth`,
+  // publicDecisionOutput → `advisoryRecovery`) and then runs the
+  // orthogonal class+ADES-leak filter on whatever body the gate chose.
+  // Validator options match `resolve-terminal-outcome.ts` lines 199-207
+  // so both call sites produce byte-identical bodies for byte-identical
+  // inputs — the property pinned by the parity contract test in
+  // `tests/contracts/finalization-gate-baseline-lock.test.ts`.
+  const _routeFamilyForGate =
+    (_sessionDomainFamilyForExclusion as RouteFamilyId | null) ?? null;
 
-    if (!deliveryGateResult.approved || !validatedArtifact) {
-      // Delivery gate rejected ALL candidates — withheld path is the only deliverable artifact
-      const withheldArtifact = buildWithholdArtifact("delivery_gate_rejection");
-      const sourceHierarchyResult = selectFinalAnswerBySourceHierarchy({
-        validatedSynthesisArtifact: null,
-        fallbackSynthesisArtifact: null,
-        withheldArtifact,
-        diagnosticArtifacts: [],
-        routeFamily: _routeFamilyForGate,
-      });
-      const deliveryGateFailReason = `Artifact delivery gate rejected all candidates — class-gate or ADES leak blocked delivery (${deliveryGateResult.rejectedArtifacts.map(r => r.reason).slice(0, 2).join("; ")})`;
+  // Task #1218 — UNCONDITIONAL gate routing. The wrapper is invoked on
+  // EVERY finalization pass, including the (null, null) candidate
+  // pair. The canonical `truthIntegrityGate` is the sole authority for
+  // what gets published; for an empty pair it returns its canonical
+  // withhold envelope, which the wrapper persists and the early-return
+  // path below converts into a degraded/withheld FinalizationResult.
+  // A predicate guard here (e.g. `if (primary || fallback)`) would
+  // re-create the dual-authority hole Task #1218 closes — silently
+  // letting the empty-pair case escape the gate and fall through to
+  // legacy downstream reasoning instead of being arbitrated by the
+  // canonical authority.
+  {
+    const bodySelection = selectPublishableBodyViaTruthIntegrityGate({
+      publicDecisionOutput: publicDecisionOutputText,
+      synthesizedOutput: synthesizedOutputText,
+      candidateClass: _candidateClass,
+      primarySource,
+      fallbackSource,
+      routeFamily: _routeFamilyForGate,
+      validatorOptions: {
+        bannedLanguagePredicate: containsBannedLanguage,
+        nakedEstimateRepair: (s: string) => repairNakedEstimates(s).text,
+        nakedEstimatePredicate: containsNakedEstimate,
+      },
+    });
 
-      // Atomically overwrite ALL user-facing output surfaces with withheld message
-      if (sourceHierarchyResult.selectedArtifact) {
-        await storage.updateSessionSynthesizedOutput(sessionId, sourceHierarchyResult.selectedArtifact.content);
-      }
+    if (bodySelection.withheld) {
+      // Path A — gate withheld OR post-gate class/leak filter rejected
+      // the gate body. The wrapper has already substituted the
+      // canonical withhold artifact; we mirror the legacy delivery-gate
+      // commit path: persist the withhold body, clear publicDecisionOutput,
+      // stamp the terminal state, and EARLY-RETURN a degraded/withheld
+      // FinalizationResult. The early return is essential — letting the
+      // function continue would let downstream reasoning observe the
+      // pre-overwrite finalOutputText / output-presence booleans and
+      // produce a contradictory advisory/provisional state that the
+      // strict validator would (correctly) reject, converging the run
+      // to HARDLOCK.
+      const withheldArtifact = bodySelection.selectedArtifact;
+      const rejectionDetail = bodySelection.rejectionReason ?? "truth_integrity_gate_withhold";
+      const auditTrail = bodySelection.auditLog.slice(-2).join("; ");
+      const deliveryGateFailReason =
+        `Truth-integrity gate or post-gate class/leak filter rejected all candidates — ${rejectionDetail}` +
+        (auditTrail ? ` (${auditTrail})` : "");
+
+      await storage.updateSessionSynthesizedOutput(sessionId, withheldArtifact.content);
       await storage.updateSessionAdaptiveIntelligence(sessionId, {
         publicDecisionOutput: null,
         deliveryGateRejected: true,
         deliveryGateRejectedAt: new Date().toISOString(),
-        withheldOutputSource: sourceHierarchyResult.selectedSource,
+        withheldOutputSource: withheldArtifact.source,
       });
-      console.log(`[ADES-DELIVERY-GATE] Session ${sessionId}: delivery gate rejected — committed withheld message; cleared all candidate outputs (source: ${sourceHierarchyResult.selectedSource})`);
+      console.log(
+        `[ADES-DELIVERY-GATE] Session ${sessionId}: truth-integrity gate withheld — ` +
+        `committed withheld message; cleared all candidate outputs (source: ${withheldArtifact.source}, reason: ${rejectionDetail})`,
+      );
 
-      // EARLY RETURN: Return degraded/withheld result immediately.
-      // This prevents subsequent in-function reasoning from using pre-overwrite finalOutputText
-      // or pre-overwrite output-presence booleans, eliminating contradictory-state risk.
-      // Canonical mapping: finalStatus='degraded' + outputStatus='withheld' maps via
-      // terminalStateFromFinalStatus's special rule to DEGRADED_DECISION with
-      // publicationState='withheld' — matching the artifact actually delivered
-      // (the withhold message). Stamping outputStatus='degraded' here would
-      // produce an advisory/provisional public state that contradicts the
-      // delivered withhold artifact and would (correctly) be rejected by the
-      // strict validator, converging the run to HARDLOCK.
+      // Canonical mapping: finalStatus='degraded' + outputStatus='withheld'
+      // maps via terminalStateFromFinalStatus's special rule to
+      // DEGRADED_DECISION with publicationState='withheld' — matching
+      // the artifact actually delivered (the withhold message).
       const withheldResult: FinalizationResult = {
         finalStatus: "degraded",
         outputStatus: "withheld",
@@ -1200,7 +1240,7 @@ export async function computeFinalizationGate(sessionId: number): Promise<Finali
           completedPhases,
           requiredPhases,
           hasPublicDecisionOutput: false,
-          hasSynthesizedOutput: !!sourceHierarchyResult.selectedArtifact,
+          hasSynthesizedOutput: true,
           hasStandardOutput: false,
           validationPassed: false,
           timedOutPhases,
@@ -1249,40 +1289,33 @@ export async function computeFinalizationGate(sessionId: number): Promise<Finali
         console.warn(`[GOVERNANCE-CONTRACT] Session ${sessionId}: terminal-state stamp failed (withhold path) — ${(e as Error).message}`);
       }
       return withheldResult;
-    } else {
-      // Delivery gate approved — run full source hierarchy selection with validated artifact
-      // and persist the hierarchy-selected artifact as the canonical output to normalize all surfaces.
-      // This ensures finalOutputText and all downstream checks use the hierarchy-selected content,
-      // not the original pre-gate field priority (which may include contaminated primary output).
-      const sourceHierarchyResult = selectFinalAnswerBySourceHierarchy({
-        validatedSynthesisArtifact: validatedArtifact,
-        fallbackSynthesisArtifact: null,
-        withheldArtifact: null,
-        diagnosticArtifacts: [],
-        routeFamily: _routeFamilyForGate,
+    }
+
+    // Path B — wrapper approved a body. Persist it as the canonical
+    // output. When the gate selected a different body than the
+    // pre-gate `primaryCandidate` (i.e. the fallback won, or the
+    // recovery slot was reranked), clear publicDecisionOutput so
+    // downstream rendering reads the persisted synthesizedOutput
+    // exclusively. This matches the prior "fallback-wins normalization"
+    // behaviour without re-implementing the source ladder here.
+    const selectedContent = bodySelection.selectedArtifact.content;
+    await storage.updateSessionSynthesizedOutput(sessionId, selectedContent);
+    if (primaryCandidate !== selectedContent) {
+      await storage.updateSessionAdaptiveIntelligence(sessionId, {
+        publicDecisionOutput: null,
+        hierarchySelectedSource: bodySelection.selectedArtifact.source,
       });
-
-      // Persist selected artifact as canonical output regardless of which candidate was selected.
-      // This normalizes user-facing surfaces: if a clean fallback was selected over a contaminated
-      // primary, the fallback content becomes the committed output for all downstream rendering.
-      if (sourceHierarchyResult.selectedArtifact) {
-        const selectedContent = sourceHierarchyResult.selectedArtifact.content;
-        await storage.updateSessionSynthesizedOutput(sessionId, selectedContent);
-        // Clear publicDecisionOutput so downstream rendering uses synthesizedOutput (hierarchy-selected)
-        if (primaryCandidate !== selectedContent) {
-          await storage.updateSessionAdaptiveIntelligence(sessionId, {
-            publicDecisionOutput: null,
-            hierarchySelectedSource: sourceHierarchyResult.selectedSource,
-          });
-          console.log(`[ADES-DELIVERY-GATE] Session ${sessionId}: fallback selected over primary — persisted clean artifact (source: ${sourceHierarchyResult.selectedSource}); cleared publicDecisionOutput`);
-        } else {
-          console.log(`[ADES-DELIVERY-GATE] Session ${sessionId}: primary artifact approved — persisted as canonical output (source: ${sourceHierarchyResult.selectedSource})`);
-        }
-      }
-
-      if (sourceHierarchyResult.selectedSource !== "validated_synthesis") {
-        console.warn(`[ADES-DELIVERY-GATE] Session ${sessionId}: source hierarchy selected '${sourceHierarchyResult.selectedSource}'`);
-      }
+      console.log(
+        `[ADES-DELIVERY-GATE] Session ${sessionId}: truth-integrity gate selected non-primary body — ` +
+        `persisted gate-chosen artifact (source: ${bodySelection.selectedArtifact.source}, ` +
+        `gateChosenSource: ${bodySelection.gateMetadata.chosenSource}); cleared publicDecisionOutput`,
+      );
+    } else {
+      console.log(
+        `[ADES-DELIVERY-GATE] Session ${sessionId}: truth-integrity gate approved primary body — ` +
+        `persisted as canonical output (source: ${bodySelection.selectedArtifact.source}, ` +
+        `gateChosenSource: ${bodySelection.gateMetadata.chosenSource})`,
+      );
     }
   }
 
@@ -1298,9 +1331,17 @@ export async function computeFinalizationGate(sessionId: number): Promise<Finali
   // tail behaviour is now: post-gate canonical synth → pre-gate validated
   // public decision → pre-gate synth → empty string. Baseline is
   // comparison-only and may never substitute for the answer here.
-  const postGateSynthesized = candidateArtifacts.length > 0
-    ? ((await storage.getSession(sessionId))?.synthesizedOutput || "")
-    : null;
+  // Task #1218: the wrapper above now runs UNCONDITIONALLY and the
+  // withhold path early-returns, so reaching this line means the gate
+  // approved a body and the wrapper persisted it as synthesizedOutput.
+  // Re-fetch the post-write value (it is the gate-chosen content,
+  // which may differ from `synthesizedOutputText` when the gate picked
+  // the recovery slot or a re-ranked candidate) for downstream
+  // reasoning. The legacy predicate guard
+  // (`candidateArtifacts.length > 0` / `primaryCandidate || fallbackCandidate`)
+  // is no longer needed because the wrapper has already absorbed the
+  // null/empty-pair case via withhold + early-return.
+  const postGateSynthesized = (await storage.getSession(sessionId))?.synthesizedOutput || "";
   const finalOutputText = postGateSynthesized || publicDecisionOutputText || synthesizedOutputText || "";
 
   if (isCognitionGradeRun(ai) && finalOutputText.length > 50) {
