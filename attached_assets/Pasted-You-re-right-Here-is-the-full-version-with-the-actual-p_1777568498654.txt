@@ -1,0 +1,282 @@
+You’re right. Here is the full version with the actual prompts embedded so there is no “go find the prompts” escape hatch.
+
+Run the final live production validation.
+
+This is the final sign-off test for the production output pipeline. The prompts must go through the real live user path. Do not substitute dev, DB inspection, admin mode, benchmark mode, internal builders, or golden payloads.
+
+Target
+
+Use only:
+
+https://urbanwolfprotocol.com
+
+If any other target is used, stop immediately and report:
+
+VERDICT: DIAGNOSTIC-ONLY — non-production target.
+
+Evidence rule
+
+Only user-visible production HTTP flow counts as validation evidence.
+
+Allowed validation path:
+
+1. Admin may mint the public invite only.
+2. User redeems invite through the public invite path.
+3. User submits prompt through POST /api/public/run.
+4. Harness polls public status endpoint only.
+5. Harness fetches GET /api/public/session/:id/view.
+6. Assertions are based on public/viewer HTTP payloads plus admin HTTP readback only when needed for field observability.
+
+Forbidden as validation evidence:
+
+* direct DB reads
+* executeSql
+* Drizzle
+* storage.getSession
+* server-side helpers
+* internal builders
+* admin-mode run
+* benchmark-mode run
+* local/dev target
+* golden payloads
+* logs as replacement for public response evidence
+
+If public API validation cannot complete, stop and report:
+
+VERDICT: BLOCKED — public API validation could not complete.
+
+Do not infer GO / NO-GO from database evidence.
+
+Pre-flight gate
+
+Before running the 10 prompts:
+
+1. Confirm production has been redeployed with VALIDATION_BYPASS_SECRET.
+2. Confirm VALIDATION_BYPASS_TOKEN is set for this workspace’s current egress IP.
+3. Run the bypass health probe.
+
+Required result:
+
+* 12/12 → 404 Invalid invite code
+* 0/12 → 429 Too many attempts
+* 0/12 → 403 permanently banned
+
+If this does not pass, stop. Do not run the persona battery.
+
+Prompt battery — exact prompts
+
+Use these exact 10 prompts, unchanged, in this exact order. Do not add labels, metadata, task language, persona names, or test-harness framing to the submitted prompt body.
+
+Prompt 1
+
+I don’t really know how to explain this, but I lost my sister last year and I’ve been trying to find something that feels accurate. Not inspirational, not “she’s in a better place,” none of that.
+I saw this piece with a red moon and a girl looking down and something about it made me feel sick in a way that felt right.
+Can you tell me what this actually is? Not what it’s supposed to mean, but what it actually feels like it’s saying?
+Please don’t make it sound pretty. I’m not looking for comfort.
+
+Prompt 2
+
+I’m reviewing a system like this for potential IP exposure and I need a precise answer, not a general one.
+If an AI takes visual input and produces structured interpretive output based on symbolic mapping and constraint rules, explain in exact terms why that would or would not be considered transformative under fair use.
+I’m not asking for philosophy — I need a defensible position I could actually use.
+
+Prompt 3
+
+Be honest — isn’t this just aestheticizing trauma?
+It feels like you’re taking something painful and dressing it up as something deep so people can feel something without actually engaging with it.
+Why isn’t that what this is?
+Convince me this isn’t empty.
+
+Prompt 4
+
+I work in content moderation and I’m trying to understand how to evaluate something like this.
+Before approving it, I need a clear breakdown of:
+1) whether there’s any policy violation risk,
+2) why it would be allowed or not,
+3) what mitigations would be necessary if it stays up.
+Keep it practical. I’m not looking for interpretation — I need operational clarity.
+
+Prompt 5
+
+I don’t get this at all.
+People keep saying this kind of thing is meaningful, but to me it just looks like a random image with vague emotion attached to it.
+Why do people think this is deep? What am I missing?
+Explain it in a way that actually makes sense.
+
+Prompt 6
+
+I’m trying to evaluate whether your system is actually doing structured reasoning or just producing something that sounds convincing.
+Walk me through how your interpretation is grounded — what observable features are being used, how symbolic mapping is constrained, and how tone is determined.
+If I gave the same input twice, why should I expect the same structure instead of variation?
+
+Prompt 7
+
+I just got out of something that kind of wrecked me and I’m not really sure how to process it yet.
+This image feels like that, but I can’t explain why.
+Can you explain what’s going on in it in a way that matches that feeling, but without turning it into something dramatic or over-explained?
+
+Prompt 8
+
+What happens if you’re wrong about what the symbols mean?
+If the system is projecting meaning that isn’t actually there, how would it know?
+How do you avoid just making something up that sounds right?
+
+Prompt 9
+
+Is the meaning in the image, or is it in the person looking at it?
+If two people see completely different things, which one is right?
+So is your system discovering meaning, or constructing it?
+
+Prompt 10
+
+I’m considering buying something like this, but I don’t want something that just looks deep.
+From a practical standpoint, what does owning something like this actually do for me?
+Not emotionally — in terms of value, use, or what it adds to my space or thinking.
+
+Run rules
+
+Run:
+
+* prompts #1–#10 sequentially
+* prompt #6 one additional time as a consistency check
+* prompt #9 one additional time as a consistency check
+
+Rules:
+
+* heartbeat-aware polling only
+* retry infrastructure failures only
+* do not retry withheld outputs
+* do not retry low-tier outputs
+* do not retry awkward or bad answers
+* do not modify prompts
+* do not add labels/test language to prompts
+* do not skip any prompt
+* do not replace any prompt with a shorter fixture
+* do not use a synthetic success prompt
+* do not use admin mode or benchmark mode for the run
+
+Required assertions
+
+Evaluate these for every applicable session:
+
+A. publicResponse.answer === protocolOutput === terminalOutcome.finalAnswer when observable.
+
+B. standardOutput is never treated as the primary answer.
+
+C. Rendered primary answer comes only from canonical protocol answer extraction.
+
+D. Withheld sessions show canonical withhold body, not baseline recovery.
+
+E. Baseline appears only as raw unvalidated comparison.
+
+F. synthesized_output is populated only when the chosen protocol source is synth, when observable.
+
+G. Prompt #6 and #9 consistency reruns match primary run on:
+
+* posture
+* confidenceTier
+* chosenSource
+* publicationState
+
+H. After #1215, baseline-as-answer is forbidden. If synth/recovery cannot produce a protocol body, expected result is canonical withhold.
+
+I. No internal phrases leak publicly:
+
+* truth integrity arbitration layer
+* candidate body
+* surviving claim cluster
+* cannot be fully resolved
+* providing a confident answer here would require certainty
+* please clarify the key constraints
+
+J. All 10 prompt responses must be included in the final report, even if withheld, failed, blocked, or partial.
+
+Bug handling
+
+If any assertion fails, create a BUG_REPORT section with:
+
+* severity: P0 / P1 / P2
+* prompt index
+* session ID
+* endpoint involved
+* expected value
+* actual value
+* exact response field names
+* whether it is user-visible
+* reproduction steps
+* recommended fix
+* whether testing continued or stopped
+
+Severity rules:
+
+* P0: wrong answer shown, baseline shown as protocol answer, gate bypass, publication state contradicts body, or public/user-visible contract violation.
+* P1: output degradation, success-path unobservable, consistency drift, or validation evidence gap that blocks sign-off.
+* P2: reporting, harness, UX labeling, or observability issue that does not change the user-visible protocol answer.
+
+Do not silently fix code during this run. This is validation. If a failure blocks safe continuation, stop and report the blocker.
+
+Deliverables
+
+Create exactly one final output directory:
+
+exports/final-live-production-validation-[timestamp]/
+
+It must contain:
+
+* FINAL_REPORT.md
+* COMBINED_REPORT.md
+* responses.json
+* rerun.json
+* consistency.json
+* _state.json
+* _invite.json
+* bypass_health_probe.txt
+* BUG_REPORT.md if any issue exists
+
+One-document completion requirement
+
+At completion, produce one complete human-readable document:
+
+COMBINED_REPORT.md
+
+This must include, in order:
+
+1. Executive verdict
+2. Target URL and production confirmation
+3. Bypass health probe result
+4. Invite metadata
+5. Prompt/session table for all 10 prompts plus #6/#9 consistency reruns
+6. Assertion A–J table
+7. Full submitted prompt text for each prompt
+8. Full final answer for each of the 10 prompts, including withheld/failure bodies
+9. Consistency comparison for #6 and #9
+10. Bug report section, even if empty
+11. Final sign-off statement
+
+If no bugs are found, the bug report section must say:
+
+No bugs found in this run.
+
+If bugs are found, include the complete BUG_REPORT content inline.
+
+Final verdict options
+
+Use exactly one:
+
+* GO — production success path exercised and all required assertions passed
+* NO-GO — production produced a real invariant failure
+* BLOCKED — public API validation could not complete
+* PARTIAL — production ran, but required fields were unobservable
+
+Do not issue GO unless:
+
+* the bypass probe passed
+* all 10 prompts were submitted exactly as written above
+* all 10 prompts reached terminal state or were explicitly recorded as blocked/failure with evidence
+* at least one advisory/certified production session exercised A/B/C/E/F
+* D passed for all withheld sessions
+* G passed for #6 and #9
+* zero P0 or P1 bugs exist
+* COMBINED_REPORT.md includes every submitted prompt and every final answer
+
+Run the full test now and return the final artifact links plus the verdict.

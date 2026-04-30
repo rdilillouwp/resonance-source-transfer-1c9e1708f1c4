@@ -5,7 +5,7 @@
     "duplicatesPerPhase": 3,
     "simulatedLatencyMs": 25
   },
-  "captured_at_iso": "2026-04-30T15:33:04.593Z",
+  "captured_at_iso": "2026-04-30T17:01:24.694Z",
   "coalesced": {
     "outputs": [
       "MOCK[phase_0]",
@@ -107,7 +107,7 @@
     ],
     "upstreamCalls": 4,
     "callerCalls": 96,
-    "durationMs": 26,
+    "durationMs": 33,
     "metrics": {
       "totalCalls": 96,
       "originatorCalls": 4,
