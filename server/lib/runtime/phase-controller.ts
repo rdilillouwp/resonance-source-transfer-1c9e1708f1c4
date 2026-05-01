@@ -19,6 +19,7 @@ import { snapshotEvents } from "./snapshot-events";
 import { resolveFinalPublicAnswer, FINAL_ANSWER_RESOLVER_VERSION, renderAdvisoryArtifactAsUserAnswer } from "./final-answer-resolver";
 import { recoverDecisionUnderUncertainty, DecisionRecoveryValidationError, buildDecisionRecoveryLog } from "./decision-recovery";
 import { detectDecisionShape, coerceToStrictWithholdCode } from "../../../shared/decision-recovery-contract";
+import { deriveMissingCoreOutputAttribution } from "../../../shared/synthesis-failure";
 import { executePhase } from "./executors/phase-executor";
 import { getPreviousStepHash } from "./executors/phase-executor";
 import { computeCanonicalStepHash, hashText, CURRENT_PROOF_VERSION } from "./proof/step-hash";
@@ -3885,6 +3886,20 @@ Return ONLY the question text, nothing else.`,
         });
     // V2 owns deliveryState + finalPublicAnswer* + publication mirror.
     const v2OwnsGateFailAI = legacyTerminalWriteShouldBypass();
+    // Task #1231 — when the column receipt records WITHHELD_MISSING_CORE_OUTPUT
+    // and the synthesizer's own candidate-contract validator never attached
+    // a class (non-synthesis exits: empty body, structural-corrupt body,
+    // R6 core-fields-missing), derive an authoritative attribution here so
+    // admin telemetry's `synthesisFailureClass` invariant holds for every
+    // record carrying that publication-reason code.
+    const gateFailMissingCoreAttribution = (publicationColumnReceipt && !v2OwnsGateFailAI)
+      ? deriveMissingCoreOutputAttribution({
+          publicationReasonCode: publicationColumnReceipt.publicationReasonCode,
+          existingSynthesisFailureClass: (deliveryAI.synthesisFailureClass as string | null | undefined) ?? null,
+          synthValidationState: publicationColumnReceipt.synthValidationState,
+          synthesizedOutput: deliverySession?.synthesizedOutput ?? null,
+        })
+      : null;
     await patchAdaptiveIntelligence(sessionId, {
       ...(v2OwnsGateFailAI ? {} : {
         deliveryState: advisoryDelivered ? "delivered_advisory" : "failed_structural",
@@ -3920,6 +3935,14 @@ Return ONLY the question text, nothing else.`,
             publicationState: publicationColumnReceipt.publicationState,
             publicationReasonCode: publicationColumnReceipt.publicationReasonCode,
             synthValidationState: publicationColumnReceipt.synthValidationState,
+          }
+        : {}),
+      // Task #1231 — attach derived synthesisFailureClass attribution
+      // alongside the publication-reason mirror for WITHHELD_MISSING_CORE_OUTPUT.
+      ...(gateFailMissingCoreAttribution
+        ? {
+            synthesisFailureClass: gateFailMissingCoreAttribution.synthesisFailureClass,
+            synthesisFailureDetail: gateFailMissingCoreAttribution.synthesisFailureDetail,
           }
         : {}),
       r6OutcomeReason: publicationDecision?.rationale ?? null,
@@ -4281,10 +4304,28 @@ Return ONLY the question text, nothing else.`,
           "publication_resolver_unavailable",
           null,
         );
+        // Task #1231 — attach derived synthesisFailureClass attribution
+        // alongside the WITHHELD_MISSING_CORE_OUTPUT mirror so the
+        // admin-telemetry invariant holds even when the canonical
+        // resolver is unavailable.
+        const failClosedSession = await getCachedSession(sessionId);
+        const failClosedAI = (failClosedSession?.adaptiveIntelligence as Record<string, unknown> | undefined) ?? {};
+        const failClosedAttribution = deriveMissingCoreOutputAttribution({
+          publicationReasonCode: failClosedReceipt.publicationReasonCode,
+          existingSynthesisFailureClass: (failClosedAI.synthesisFailureClass as string | null | undefined) ?? null,
+          synthValidationState: failClosedReceipt.synthValidationState,
+          synthesizedOutput: failClosedSession?.synthesizedOutput ?? null,
+        });
         await patchAdaptiveIntelligence(sessionId, {
           publicationState: failClosedReceipt.publicationState,
           publicationReasonCode: failClosedReceipt.publicationReasonCode,
           synthValidationState: failClosedReceipt.synthValidationState,
+          ...(failClosedAttribution
+            ? {
+                synthesisFailureClass: failClosedAttribution.synthesisFailureClass,
+                synthesisFailureDetail: failClosedAttribution.synthesisFailureDetail,
+              }
+            : {}),
         });
       } catch (failClosedErr) {
         console.error(
@@ -4342,10 +4383,29 @@ Return ONLY the question text, nothing else.`,
           withholdReason,
           null,
         );
+        // Task #1231 — attach derived synthesisFailureClass attribution
+        // for the rare case the canonical decision lands on
+        // WITHHELD_MISSING_CORE_OUTPUT through this branch (e.g. when
+        // the integrity gate produced no body), so the admin-telemetry
+        // invariant holds across every entry path.
+        const certifiedPathSession = await getCachedSession(sessionId);
+        const certifiedPathAI = (certifiedPathSession?.adaptiveIntelligence as Record<string, unknown> | undefined) ?? {};
+        const certifiedPathAttribution = deriveMissingCoreOutputAttribution({
+          publicationReasonCode: certifiedPathReceipt.publicationReasonCode,
+          existingSynthesisFailureClass: (certifiedPathAI.synthesisFailureClass as string | null | undefined) ?? null,
+          synthValidationState: certifiedPathReceipt.synthValidationState,
+          synthesizedOutput: certifiedPathSession?.synthesizedOutput ?? null,
+        });
         await patchAdaptiveIntelligence(sessionId, {
           publicationState: certifiedPathReceipt.publicationState,
           publicationReasonCode: certifiedPathReceipt.publicationReasonCode,
           synthValidationState: certifiedPathReceipt.synthValidationState,
+          ...(certifiedPathAttribution
+            ? {
+                synthesisFailureClass: certifiedPathAttribution.synthesisFailureClass,
+                synthesisFailureDetail: certifiedPathAttribution.synthesisFailureDetail,
+              }
+            : {}),
         });
       }
       if (

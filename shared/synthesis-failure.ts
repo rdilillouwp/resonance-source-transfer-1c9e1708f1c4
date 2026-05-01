@@ -432,3 +432,97 @@ export function validateSynthesisCandidate(input: CandidateContractInput): Candi
 export function isSynthesisFailureClass(value: unknown): value is SynthesisFailureClass {
   return typeof value === "string" && (SYNTHESIS_FAILURE_CLASSES as readonly string[]).includes(value);
 }
+
+/**
+ * Task #1231 — `WITHHELD_MISSING_CORE_OUTPUT` attribution invariant.
+ *
+ * Every persisted record whose `publicationReasonCode` is
+ * `WITHHELD_MISSING_CORE_OUTPUT` MUST carry a non-null
+ * `synthesisFailureClass` so admin telemetry and downstream incident
+ * tooling can attribute the withhold without having to re-derive the
+ * cause from the audit log.
+ *
+ * Several non-synthesis exits in `phase-controller.ts` (delivery-gate
+ * structural rejection, fail-closed canonical-resolver-unavailable, and
+ * the R6 core-fields-missing branch in `publication-state.ts`) write
+ * this reason code without the synthesizer's candidate-contract validator
+ * ever running, which leaves the class null. This helper produces the
+ * authoritative attribution for those branches.
+ *
+ * Precedence (first match wins):
+ *   1. reason code is not WITHHELD_MISSING_CORE_OUTPUT       → return null
+ *      (helper is a no-op outside its narrow contract).
+ *   2. an upstream class is already attached                 → return null
+ *      (idempotent — never overwrite the synthesizer's own attribution).
+ *   3. synth-validation state is `core_fields_missing`       →
+ *      `structural_candidate_invalid` (R6 path: body may be present but
+ *      certificate decision fields are absent).
+ *   4. synthesized output is empty / absent                  →
+ *      `candidate_generation_empty`.
+ *   5. synthesized output is trivially short (<200 chars)    →
+ *      `candidate_generation_empty` (mirrors the wrapper threshold in
+ *      `applySynthesisCandidateContract`).
+ *   6. substantive body present but downstream still demanded
+ *      WITHHELD_MISSING_CORE_OUTPUT                          →
+ *      `structural_candidate_invalid` (the body did not satisfy the
+ *      substantive-output contract checked in
+ *      `publication-state.ts#isSubstantiveOutput`).
+ *
+ * The function is pure — callers spread the returned fields into their
+ * AI patch when non-null.
+ */
+export interface MissingCoreOutputAttributionInput {
+  publicationReasonCode: string | null | undefined;
+  existingSynthesisFailureClass?: SynthesisFailureClass | string | null | undefined;
+  synthValidationState?: string | null | undefined;
+  synthesizedOutput?: string | null | undefined;
+}
+
+export interface MissingCoreOutputAttribution {
+  synthesisFailureClass: SynthesisFailureClass;
+  synthesisFailureDetail: string;
+}
+
+export function deriveMissingCoreOutputAttribution(
+  input: MissingCoreOutputAttributionInput,
+): MissingCoreOutputAttribution | null {
+  if (input.publicationReasonCode !== "WITHHELD_MISSING_CORE_OUTPUT") {
+    return null;
+  }
+  if (
+    typeof input.existingSynthesisFailureClass === "string" &&
+    input.existingSynthesisFailureClass.length > 0
+  ) {
+    return null;
+  }
+
+  const trimmed = (input.synthesizedOutput ?? "").trim();
+
+  if (input.synthValidationState === "core_fields_missing") {
+    return {
+      synthesisFailureClass: "structural_candidate_invalid",
+      synthesisFailureDetail:
+        "WITHHELD_MISSING_CORE_OUTPUT — core decision fields missing in synthesized output (certificate projection could not confirm decision/why/next_action).",
+    };
+  }
+
+  if (trimmed.length === 0) {
+    return {
+      synthesisFailureClass: "candidate_generation_empty",
+      synthesisFailureDetail:
+        "WITHHELD_MISSING_CORE_OUTPUT — synthesizedOutput absent or empty at delivery time.",
+    };
+  }
+
+  if (trimmed.length < 200) {
+    return {
+      synthesisFailureClass: "candidate_generation_empty",
+      synthesisFailureDetail: `WITHHELD_MISSING_CORE_OUTPUT — synthesizedOutput length=${trimmed.length} (<200) at delivery time.`,
+    };
+  }
+
+  return {
+    synthesisFailureClass: "structural_candidate_invalid",
+    synthesisFailureDetail: `WITHHELD_MISSING_CORE_OUTPUT — synthesizedOutput length=${trimmed.length} did not satisfy the substantive-output contract.`,
+  };
+}
