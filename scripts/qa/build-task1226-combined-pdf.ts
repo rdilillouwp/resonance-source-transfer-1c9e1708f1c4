@@ -111,6 +111,9 @@ function fmtDuration(ms: number): string {
   return `${m}m ${r}s`;
 }
 
+type JsonPrimitive = string | number | boolean | null;
+type JsonValue = JsonPrimitive | JsonValue[] | { [k: string]: JsonValue };
+
 interface PromptRecord {
   idx: number;
   isRerun: string;
@@ -120,11 +123,11 @@ interface PromptRecord {
   startedAt: string | null;
   completedAt: string | null;
   durationMs: number;
-  viewer: { status: number; json: any; headers: Record<string, string> } | null;
-  adminContent: { status: number; json: any } | null;
-  adminAdaptive: { status: number; json: any } | null;
-  derived: any;
-  pollHistory: Array<any>;
+  viewer: { status: number; json: JsonValue; headers: Record<string, string> } | null;
+  adminContent: { status: number; json: JsonValue } | null;
+  adminAdaptive: { status: number; json: JsonValue } | null;
+  derived: JsonValue;
+  pollHistory: JsonValue[];
 }
 
 interface OrchestratorState {
@@ -141,26 +144,55 @@ interface OrchestratorState {
   reruns: PromptRecord[];
 }
 
+function isObject(v: JsonValue): v is { [k: string]: JsonValue } {
+  return v !== null && typeof v === "object" && !Array.isArray(v);
+}
+function getProp(v: JsonValue, key: string): JsonValue | undefined {
+  return isObject(v) ? v[key] : undefined;
+}
+function readString(v: JsonValue, key: string): string | null {
+  const x = getProp(v, key);
+  return typeof x === "string" ? x : null;
+}
+function readNumber(v: JsonValue, key: string): number | null {
+  const x = getProp(v, key);
+  return typeof x === "number" ? x : null;
+}
+
+interface PublicOutcomeView {
+  kind: string | null;
+  title: string | null;
+}
+function readPublicOutcome(v: JsonValue): PublicOutcomeView | null {
+  const po = getProp(v, "publicOutcome");
+  if (!isObject(po)) return null;
+  const kind = po.kind;
+  const title = po.title;
+  return {
+    kind: typeof kind === "string" ? kind : null,
+    title: typeof title === "string" ? title : null,
+  };
+}
+
 function renderDeliverable(rec: PromptRecord): { kind: "published" | "withheld" | "unknown"; html: string; meta: Record<string, string> } {
-  const v = rec.viewer?.json ?? {};
-  const status: string | null = v?.status ?? null;
-  const standardOutput: string | null = v?.standardOutput ?? null;
-  const protocolOutput: string | null = v?.protocolOutput ?? null;
-  const userInput: string | null = v?.userInput ?? null;
-  const certificationTier: string | null = v?.certificationTier ?? null;
-  const certificationStatusLabel: string | null = v?.certificationStatusLabel ?? null;
-  const integrityScore: number | null = v?.integrityScore ?? null;
-  const completedCount: number | null = v?.completedCount ?? null;
-  const totalRetries: number | null = v?.totalRetries ?? null;
-  const routeProfile: string | null = v?.routeProfile ?? null;
-  const finalAnswerSource: string | null = v?.finalPublicAnswerSource ?? null;
-  const publicationState: string | null = v?.publicationState ?? null;
-  const badge: string | null = v?.badge ?? null;
-  const message: string | null = v?.message ?? null;
-  const reasonLine: string | null = v?.reasonLine ?? null;
-  const nextStep: string | null = v?.nextStep ?? null;
-  const withholdReason: string | null = v?.withholdReason ?? null;
-  const publicOutcome = v?.publicOutcome ?? null;
+  const v: JsonValue = rec.viewer?.json ?? {};
+  const status = readString(v, "status");
+  const standardOutput = readString(v, "standardOutput");
+  const protocolOutput = readString(v, "protocolOutput");
+  const certificationTier = readString(v, "certificationTier");
+  const certificationStatusLabel = readString(v, "certificationStatusLabel");
+  const integrityScore = readNumber(v, "integrityScore");
+  const completedCount = readNumber(v, "completedCount");
+  const totalRetries = readNumber(v, "totalRetries");
+  const routeProfile = readString(v, "routeProfile");
+  const finalAnswerSource = readString(v, "finalPublicAnswerSource");
+  const publicationState = readString(v, "publicationState");
+  const badge = readString(v, "badge");
+  const message = readString(v, "message");
+  const reasonLine = readString(v, "reasonLine");
+  const nextStep = readString(v, "nextStep");
+  const withholdReason = readString(v, "withholdReason");
+  const publicOutcome = readPublicOutcome(v);
 
   const meta: Record<string, string> = {};
   if (rec.sessionId !== null) meta["Session ID"] = String(rec.sessionId);
@@ -177,7 +209,8 @@ function renderDeliverable(rec: PromptRecord): { kind: "published" | "withheld" 
   // Withheld path takes precedence over any stale standardOutput: if publicationState
   // or publicOutcome.kind explicitly marks the session as withheld, render it as withheld
   // even if some legacy field still carries copy.
-  const isExplicitlyWithheld = publicationState === "withheld" || publicOutcome?.kind?.startsWith?.("withheld");
+  const outcomeKind = publicOutcome?.kind ?? null;
+  const isExplicitlyWithheld = publicationState === "withheld" || (outcomeKind !== null && outcomeKind.startsWith("withheld"));
 
   // Published path: standardOutput is the user-facing recommendation
   if (!isExplicitlyWithheld && standardOutput && standardOutput.trim().length > 0) {
@@ -198,7 +231,7 @@ function renderDeliverable(rec: PromptRecord): { kind: "published" | "withheld" 
   }
 
   // Withheld path: viewer 403 + publicationState=withheld OR publicOutcome.kind=withheld_*
-  if (publicationState === "withheld" || publicOutcome?.kind?.startsWith?.("withheld") || message) {
+  if (isExplicitlyWithheld || message) {
     let html = "";
     html += `<div class="deliverable-block deliverable-withheld">`;
     html += `<div class="deliv-badge deliv-badge-withheld">${escapeHtml(badge ?? "Held back")}</div>`;
@@ -218,7 +251,7 @@ function renderDeliverable(rec: PromptRecord): { kind: "published" | "withheld" 
     if (withholdReason) {
       meta["Withhold reason code"] = withholdReason;
     }
-    if (publicOutcome?.kind) meta["Public outcome kind"] = publicOutcome.kind;
+    if (outcomeKind) meta["Public outcome kind"] = outcomeKind;
     html += `</div>`;
     return { kind: "withheld", html, meta };
   }
