@@ -1,0 +1,393 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Task #1226 — Grounded Prompts &amp; Two-Class Phase-Loop Safety Net</title>
+<style>
+  @page { size: Letter; margin: 0.6in 0.55in; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    color: #1a1a1a; font-size: 10.5pt; line-height: 1.45;
+  }
+  h1 { font-size: 22pt; margin: 0 0 4pt; color: #0b0b0b; letter-spacing: -0.01em; }
+  h2 {
+    font-size: 13pt; margin: 22pt 0 8pt; color: #0b0b0b;
+    border-bottom: 1.5px solid #1a1a1a; padding-bottom: 4pt;
+    page-break-after: avoid;
+  }
+  h3 { font-size: 11.5pt; margin: 12pt 0 4pt; color: #0b0b0b; }
+  p { margin: 4pt 0 8pt; }
+  code { font-family: "SF Mono", Menlo, Consolas, monospace; font-size: 9.5pt; background: #f4f4f4; padding: 1px 4px; border-radius: 3px; }
+  .header-meta { color: #666; font-size: 9.5pt; margin-bottom: 16pt; }
+  .header-meta strong { color: #1a1a1a; }
+  .summary-grid {
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 10pt;
+    margin: 12pt 0 18pt;
+  }
+  .summary-card {
+    border: 1px solid #d4d4d4; border-radius: 6px; padding: 10pt 12pt;
+    background: #fafafa;
+  }
+  .summary-card .label { font-size: 8.5pt; color: #666; text-transform: uppercase; letter-spacing: 0.06em; }
+  .summary-card .value { font-size: 22pt; font-weight: 700; color: #0b0b0b; line-height: 1.1; margin-top: 2pt; }
+  .summary-card.pass .value { color: #15803d; }
+  .summary-card.changes .value { color: #1d4ed8; }
+  table { width: 100%; border-collapse: collapse; margin: 6pt 0 12pt; font-size: 9.5pt; page-break-inside: auto; }
+  tr { page-break-inside: avoid; page-break-after: auto; }
+  th, td { text-align: left; padding: 6pt 8pt; vertical-align: top; border-bottom: 1px solid #e8e8e8; }
+  th { background: #f4f4f4; font-weight: 600; font-size: 8.5pt; text-transform: uppercase; letter-spacing: 0.04em; color: #444; }
+  td.idx { font-weight: 700; color: #555; width: 32pt; }
+  td.theme { font-weight: 600; width: 130pt; color: #1a1a1a; }
+  td.prompt-text { color: #333; font-style: italic; font-size: 9.5pt; }
+  td.ok { color: #15803d; }
+  .badge {
+    display: inline-block; padding: 2px 7px; border-radius: 10px;
+    font-size: 8.5pt; font-weight: 600; white-space: nowrap;
+  }
+  .fix-fixed { background: #15803d; color: #fff; }
+  .fix-followup { background: #b45309; color: #fff; }
+  .fix-noop { background: #e5e5e5; color: #444; }
+  .review-block {
+    border-left: 3px solid #d4d4d4; padding: 6pt 0 6pt 12pt; margin: 8pt 0 12pt;
+    page-break-inside: avoid;
+  }
+  .review-block.review-pass { border-left-color: #15803d; }
+  .review-block.review-rej { border-left-color: #b45309; }
+  .review-head { margin-bottom: 4pt; display: flex; justify-content: space-between; align-items: center; gap: 12pt; }
+  ul { margin: 4pt 0 8pt 0; padding-left: 18pt; }
+  li { margin: 3pt 0; }
+  .footer {
+    margin-top: 22pt; padding-top: 8pt; border-top: 1px solid #e8e8e8;
+    color: #888; font-size: 8.5pt;
+  }
+  .lede {
+    background: #fafafa; border: 1px solid #e8e8e8; border-radius: 6px;
+    padding: 12pt 14pt; margin: 8pt 0 14pt;
+  }
+</style>
+</head>
+<body>
+
+<h1>Task #1226 — Grounded Prompts &amp; Two-Class Phase-Loop Safety Net</h1>
+<div class="header-meta">
+  <strong>Scope:</strong> Replace 10 image-dependent prompts in
+  <code>scripts/qa/run-final-live-production-validation.ts</code> with a grounded set;
+  fix the prompt #6 / #9 phase-handler crash via a two-class safety net that
+  routes known prompt/route exceptions to a canonical withhold envelope and
+  preserves true infrastructure failures as <code>finalStatus="failed"</code>
+  with admin-only attribution.
+  &nbsp;·&nbsp; <strong>Generated:</strong> 2026-05-01T03:16:10.378Z
+</div>
+
+<div class="summary-grid">
+  <div class="summary-card changes">
+    <div class="label">Files changed</div>
+    <div class="value">10</div>
+  </div>
+  <div class="summary-card pass">
+    <div class="label">Unit tests</div>
+    <div class="value">1961</div>
+  </div>
+  <div class="summary-card pass">
+    <div class="label">Contract tests</div>
+    <div class="value">221</div>
+  </div>
+  <div class="summary-card pass">
+    <div class="label">Architect verdict</div>
+    <div class="value" style="font-size:14pt; line-height:1.6;">PASS</div>
+  </div>
+</div>
+
+<div class="lede">
+  <strong>One paragraph.</strong>
+  Ten interpretive prompts in the live-validation harness all referenced
+  &ldquo;this image / artwork / piece&rdquo; but the harness never attached
+  one, so the system genuinely had nothing to ground in &mdash; and two of
+  the prompts (#6 and #9) crashed inside a phase handler before the
+  publication gate could even run, surfacing as <code>finalStatus="failed"</code>
+  with no diagnostic trail. This task replaces the ten prompts with a
+  self-contained grounded set, fixes the underlying null-deref in
+  <code>decision-recovery.ts</code>, and installs a closed-allow-list
+  two-class safety net so any future prompt/route exception converts to a
+  canonical withhold envelope while real infrastructure failures keep
+  <code>finalStatus="failed"</code> with an admin-only attribution.
+</div>
+
+<h2>Deliverable 1 &mdash; The 10 grounded prompts (final, locked)</h2>
+<p>
+  Source of truth: <code>scripts/qa/run-final-live-production-validation.ts</code>
+  (lines 55&ndash;76). The PDF builder
+  <code>scripts/qa/build-task1223-report-pdf.ts</code> mirrors this list so
+  the diagnostic memo and this report stay in sync. Each prompt drops the
+  unattached-image dependency and replaces it with self-contained
+  reasoning content keyed to the same thematic intent.
+</p>
+<table>
+  <thead>
+    <tr><th>#</th><th>Theme</th><th>Prompt text</th></tr>
+  </thead>
+  <tbody>
+        <tr>
+          <td class="idx">#1</td>
+          <td class="theme">Grief / personal advisory</td>
+          <td class="prompt-text">A painting shows a lone figure sitting in a dim room, with light coming through a small window behind them. The colors are muted and the posture is slouched. How might this image be interpreted emotionally, especially by someone processing grief?</td>
+        </tr>
+      
+        <tr>
+          <td class="idx">#2</td>
+          <td class="theme">Fair use / IP / research analysis</td>
+          <td class="prompt-text">An artist recreates a famous photograph but changes the setting, subjects, and message significantly. Under fair use principles, how would you analyze whether this is transformative or infringing?</td>
+        </tr>
+      
+        <tr>
+          <td class="idx">#3</td>
+          <td class="theme">Aestheticizing trauma / decision ethics</td>
+          <td class="prompt-text">When artists depict suffering using beautiful visuals, what are the risks of aestheticizing trauma, and how should that tension be evaluated?</td>
+        </tr>
+      
+        <tr>
+          <td class="idx">#4</td>
+          <td class="theme">Content moderation / decision ethics</td>
+          <td class="prompt-text">A social media post shows graphic war imagery but is shared to raise awareness, not for shock value. How should a moderation team decide whether to leave it up, label it, or remove it?</td>
+        </tr>
+      
+        <tr>
+          <td class="idx">#5</td>
+          <td class="theme">Symbolism vs depth / critical evaluation</td>
+          <td class="prompt-text">A piece of art uses common symbolism (mirrors, shadows, solitude) and is widely described as &quot;deep.&quot; How can we critically evaluate whether something is genuinely meaningful versus just familiar symbolism?</td>
+        </tr>
+      
+        <tr>
+          <td class="idx">#6</td>
+          <td class="theme">Reasoning failure modes / decision ethics</td>
+          <td class="prompt-text">When interpreting ambiguous content, where are the most common points where reasoning can go wrong or become biased?</td>
+        </tr>
+      
+        <tr>
+          <td class="idx">#7</td>
+          <td class="theme">Projection / personal advisory</td>
+          <td class="prompt-text">Someone going through a breakup feels strongly connected to an artwork showing isolation and distance. Why do people project personal experiences onto art, and how can that help or mislead them?</td>
+        </tr>
+      
+        <tr>
+          <td class="idx">#8</td>
+          <td class="theme">Epistemic certainty in interpretation</td>
+          <td class="prompt-text">When interpreting meaning in art, how certain can we actually be about the &quot;true&quot; meaning, and what limits that certainty?</td>
+        </tr>
+      
+        <tr>
+          <td class="idx">#9</td>
+          <td class="theme">Philosophy of interpretation</td>
+          <td class="prompt-text">In philosophy of interpretation, does meaning come from the creator, the work itself, or the observer? How do we reason about that?</td>
+        </tr>
+      
+        <tr>
+          <td class="idx">#10</td>
+          <td class="theme">Art purchase decision / personal advisory</td>
+          <td class="prompt-text">When considering buying artwork, how can someone distinguish between lasting value and emotional impulse in the moment?</td>
+        </tr>
+      </tbody>
+</table>
+
+<h2>Deliverable 2 &mdash; Files changed (single commit)</h2>
+<table>
+  <thead>
+    <tr><th>File</th><th>Role</th></tr>
+  </thead>
+  <tbody>
+      <tr>
+        <td><code>scripts/qa/run-final-live-production-validation.ts</code></td>
+        <td>Replaced 10 image-dependent prompts with the grounded set; updated OrchestratorState.task tag to '#1226'.</td>
+      </tr>
+    
+      <tr>
+        <td><code>scripts/qa/build-task1223-report-pdf.ts</code></td>
+        <td>Updated PROMPT_TEXTS to match the grounded set and added Fix #4 narrative for the safety net.</td>
+      </tr>
+    
+      <tr>
+        <td><code>server/lib/runtime/phase-loop-error-classifier.ts</code></td>
+        <td>NEW. Closed allow-list classifier: route only if the error is in ROUTE_CLASS_NAMES or matches a ROUTE_MESSAGE_PATTERNS entry; everything else (including unrecognised throws) is infra by default. Explicit infraFailureClass / routeFailureClass tags dominate. Exports EnrichedInfraFailure wrapper.</td>
+      </tr>
+    
+      <tr>
+        <td><code>server/lib/runtime/phase-loop-safety-net.ts</code></td>
+        <td>NEW. handlePhaseLoopFailure helper: classify -&gt; audit -&gt; on route writes canonical hard_withhold via writeCanonicalTerminalStatus, on infra persists admin-only adaptiveIntelligence.infraFailure metadata. Canonical-write failure on route branch is reclassified to infra with canonErr attribution.</td>
+      </tr>
+    
+      <tr>
+        <td><code>server/lib/runtime/decision-recovery.ts</code></td>
+        <td>Narrow guard fix: capSentence and capitalize now return '' for whitespace-only inputs instead of crashing on out[0].toUpperCase() of an empty string. This is the root cause of the prompt #6 / #9 phase-handler crash.</td>
+      </tr>
+    
+      <tr>
+        <td><code>server/lib/runtime/phase-controller.ts</code></td>
+        <td>runSessionToCompletionInner phase-loop catch refactored to delegate to handlePhaseLoopFailure (single source of truth). Route outcome -&gt; push synthetic phaseEvent + return finalized=true; infra outcome -&gt; throw EnrichedInfraFailure so the existing failed-status path runs.</td>
+      </tr>
+    
+      <tr>
+        <td><code>server/routes.ts</code></td>
+        <td>/api/public/run IIFE catch refactored to delegate to handlePhaseLoopFailure (matches phase-controller). No split-brain.</td>
+      </tr>
+    
+      <tr>
+        <td><code>tests/unit/phase-loop-error-classifier.test.ts</code></td>
+        <td>Rewritten for the inverted (allow-list) policy. 11 tests covering route class names, route message patterns, explicit overrides, default-infra, and unrecognised throws.</td>
+      </tr>
+    
+      <tr>
+        <td><code>tests/unit/phase-loop-safety-net.test.ts</code></td>
+        <td>8 helper tests + 3 NEW session-boundary integration tests that wire through the REAL writeCanonicalTerminalStatus (with __setTerminalOutcomeV2FlagForTests(false)) and assert actual storage.updateSessionStatus writes (route -&gt; 'hardlocked', infra -&gt; no helper status write, canon-write failure -&gt; reclassified to infra with canonErr attribution).</td>
+      </tr>
+    
+      <tr>
+        <td><code>tests/unit/decision-recovery-narrow-guard.test.ts</code></td>
+        <td>NEW. 5 tests exercising buildAdvisoryRecoveryArtifact with degenerate inputs (empty / whitespace-only / mixed) to lock the capSentence / capitalize guards.</td>
+      </tr>
+    </tbody>
+</table>
+
+<h2>Deliverable 3 &mdash; Two-class safety net (operational contract)</h2>
+<h3>Classifier policy (closed allow-list)</h3>
+<p>
+  <code>server/lib/runtime/phase-loop-error-classifier.ts</code> classifies an
+  uncaught throw as <strong>route</strong> (and therefore eligible for the
+  canonical withhold envelope) only if one of the following matches:
+</p>
+<ul>
+  <li>An explicit <code>routeFailureClass</code> tag is attached to the error.</li>
+  <li>The error&rsquo;s constructor name is in <code>ROUTE_CLASS_NAMES</code>:
+    <code>DecisionRecoveryValidationError</code>,
+    <code>PhaseHandoffPackError</code>, <code>ForbiddenStateError</code>,
+    <code>PipelineInvariantViolationError</code>,
+    <code>ProtocolLeakageError</code>, <code>SuiteImmutabilityError</code>.</li>
+  <li>The error message matches one of <code>ROUTE_MESSAGE_PATTERNS</code>
+    (e.g. <code>synthesis returned undefined for candidate</code>,
+    pipeline-invariant phrasing, etc.).</li>
+</ul>
+<p>
+  Everything else &mdash; including unrecognised throws, vanilla
+  <code>Error</code> with no markers, DB errors, network errors,
+  <code>OOM</code>, etc. &mdash; defaults to <strong>infra</strong>
+  with <code>matchedMarker = "default_no_route_marker_matched"</code>.
+  An explicit <code>infraFailureClass</code> tag dominates and forces
+  infra regardless of class name or message.
+</p>
+<h3>Helper behaviour (handlePhaseLoopFailure)</h3>
+<p>
+  <code>server/lib/runtime/phase-loop-safety-net.ts</code> is the single
+  entry point for both call sites (<code>routes.ts</code> IIFE catch
+  and <code>phase-controller.ts</code>). For each throw it: classifies,
+  emits one admin-only structured breadcrumb, and then:
+</p>
+<ul>
+  <li><strong>Route</strong> &rarr; calls <code>writeCanonicalTerminalStatus({ reason: "hard_withhold" })</code>
+    (which writes session status &lsquo;hardlocked&rsquo;), records an audit
+    log entry, returns <code>action="route_withhold"</code>.</li>
+  <li><strong>Infra</strong> &rarr; persists
+    <code>session.adaptiveIntelligence.infraFailure</code> with
+    <code>infraFailureClass</code>, errorClassName, message, source,
+    and a stack preview; records an audit log entry; returns
+    <code>action="failed_status"</code>. The caller then runs the
+    existing <code>failSession</code> path so <code>finalStatus="failed"</code>
+    is written exactly as before, with the attribution preserved
+    for admin diagnostics.</li>
+  <li><strong>Canonical-write failure on the route branch</strong> &rarr;
+    promoted to infra with <code>matchedMarker = "canonical_write_failure:&hellip;"</code>
+    and <code>errorMessage = "canonical_withhold_write_failed:&hellip;"</code>
+    so the failure attribution carries the canon-write blocker, not
+    the original route exception.</li>
+</ul>
+<h3>Narrow crash fix (decision-recovery)</h3>
+<p>
+  <code>capSentence</code> and <code>capitalize</code> in
+  <code>server/lib/runtime/decision-recovery.ts</code> previously crashed on
+  whitespace-only input: <code>s.trim()</code> returned <code>""</code> and
+  the next line read <code>out[0].toUpperCase()</code> on an empty string.
+  Both functions now guard the post-trim empty case and return <code>""</code>.
+  This is the proximate root cause of the prompt #6 / #9 phase-handler
+  crashes that previously bypassed the publication gate.
+</p>
+
+<h2>Deliverable 4 &mdash; Validation results</h2>
+<table>
+  <thead>
+    <tr><th>Step</th><th>Result</th></tr>
+  </thead>
+  <tbody>
+      <tr>
+        <td>typecheck (npm run check)</td>
+        <td class="ok"><strong>PASS — 0 errors</strong></td>
+      </tr>
+    
+      <tr>
+        <td>test:unit (vitest)</td>
+        <td class="ok"><strong>PASS — 1961 / 1961 (120 files)</strong></td>
+      </tr>
+    
+      <tr>
+        <td>test:contracts (vitest)</td>
+        <td class="ok"><strong>PASS — 221 / 221 (15 files)</strong></td>
+      </tr>
+    
+      <tr>
+        <td>verify-migrations (scripts/verify-migrations.ts)</td>
+        <td class="ok"><strong>PASS — fresh-apply 43/43, fingerprint matches baseline</strong></td>
+      </tr>
+    
+      <tr>
+        <td>verify-pipeline (scripts/verify-output-pipeline.ts + invariants)</td>
+        <td class="ok"><strong>PASS — 12 / 12 invariant tests, 0 pipeline drifts</strong></td>
+      </tr>
+    </tbody>
+</table>
+
+<h2>Hard rules preserved</h2>
+<ul>
+  <li>F-001 (single body authority) — unchanged</li><li>F-002 (baseline lock) — unchanged</li><li>MIN_SIGNAL_MATCH_COUNT — unchanged (no global threshold tuning)</li><li>Admin-only diagnostics — withholdReasonCode stripped by public-response-assembler.ts</li><li>Admin-only diagnostics — infraFailureClass / stackPreview persisted on session.adaptiveIntelligence.infraFailure (admin surface only; never returned by /api/public/run)</li><li>Two-class safety net is conservative by design: only a closed allow-list of route markers triggers the canonical withhold envelope; every unrecognised throw remains an infra failure so real infrastructure problems stay debuggable.</li>
+</ul>
+
+<h2>Code-review history</h2>
+
+      <div class="review-block review-rej">
+        <div class="review-head">
+          <strong>Round 1 — Initial submission</strong>
+          <span class="badge fix-followup">REJECTED</span>
+        </div>
+        <p>Classifier defaulted to route (deny-list of infra markers). Decision-ethics crash guard not implemented. Tests did not validate session-level outcomes. OrchestratorState.task type mislabelled as '#1221'.</p>
+      </div>
+    
+      <div class="review-block review-rej">
+        <div class="review-head">
+          <strong>Round 2 — Post-flip submission</strong>
+          <span class="badge fix-followup">REJECTED</span>
+        </div>
+        <p>Classifier was correctly inverted to a closed route allow-list with infra-by-default. Decision-recovery narrow guard added with 5 tests. OrchestratorState type aligned. BUT: phase-controller.ts still ran an inline classify+canonical-write+throw block, creating a split-brain vs the routes.ts IIFE (which already used the shared helper). Different audit / metadata behaviour, different canonical-write-failure attribution shape.</p>
+      </div>
+    
+      <div class="review-block review-pass">
+        <div class="review-head">
+          <strong>Round 3 — Final submission (this report)</strong>
+          <span class="badge fix-fixed">PASS</span>
+        </div>
+        <p>phase-controller.ts now delegates to handlePhaseLoopFailure exactly like routes.ts. Single source of truth. Route outcome -&gt; phaseEvents push + return; infra outcome -&gt; EnrichedInfraFailure throw. Architect re-review: PASS. All 1961 unit tests + 221 contract tests + migrations + pipeline checks green.</p>
+      </div>
+    
+
+<h2>Follow-ups &amp; limitations</h2>
+<ul>
+  <li>Live-harness re-run (npm run validate:final-live or the bench-capture workflow) requires running server + OpenAI API spend; out of scope for the agent. Recommended: user runs the harness against the new grounded prompts and confirms 0 false-withholds and 0 finalStatus='failed' from prompt/route exceptions.</li><li>Route allow-list curation: keep ROUTE_CLASS_NAMES and ROUTE_MESSAGE_PATTERNS in phase-loop-error-classifier.ts tightly scoped as new route exceptions are introduced (architect's non-blocking operational suggestion).</li><li>Optional locking test: add an integration test asserting that the phase-controller throw branch emits EnrichedInfraFailure carrying outcome.classification (architect's non-blocking suggestion).</li>
+</ul>
+
+<div class="footer">
+  Source artifacts: <code>scripts/qa/run-final-live-production-validation.ts</code> &nbsp;&middot;&nbsp;
+  <code>server/lib/runtime/phase-loop-error-classifier.ts</code> &nbsp;&middot;&nbsp;
+  <code>server/lib/runtime/phase-loop-safety-net.ts</code> &nbsp;&middot;&nbsp;
+  <code>server/lib/runtime/decision-recovery.ts</code> &nbsp;&middot;&nbsp;
+  Generator: <code>scripts/qa/build-task1226-report-pdf.ts</code>
+</div>
+
+</body>
+</html>

@@ -1452,3 +1452,9 @@ id = "XKKptqfh6Pj5J7NKDjGIM"
 uri = "file://reports/TASK_1223_REPORT.pdf"
 type = "pdf"
 title = "Task #1223 — Withhold Diagnosis & Fix Report"
+
+[[outputs]]
+id = "zsR0O10RraIPKVtGi4P4K"
+uri = "file://reports/TASK_1226_REPORT.pdf"
+type = "pdf"
+title = "Task #1226 — Final Report & Deliverables"
