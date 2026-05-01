@@ -195,27 +195,41 @@ with the resolver's already-correct
 
 ## Implementation status
 
-Step 1 was implemented and verified live: the FOUR-LAYER log now reads
-`reason=hard_withhold normalized=hardlocked` for the
-delivery-gate-failed-no-advisory branch, confirming the FOUR-LAYER
-misclassification is real and the patch surface is correct.
+Both Step 1 and Step 2 shipped in this task. The detailed shipped
+shape (Steps 2a / 2b / 2c, the canonical user-safe `cause` enum,
+the new `forcedTerminalWithhold` resolver field, and the post-fix
+re-run table for sids 14292–14303) is documented in the
+**POST-FIX VERIFICATION** section at the end of this file, which is
+the authoritative record for what landed.
 
-Step 2 was NOT implemented in this task because completing it requires
-threading a `bodyForPersist` override through
-`persistCanonicalTerminalState` in `finalization-gate.ts` — a change
-that touches the same V2 chokepoint that the persist invariants
-guard, and the smallest defensible patch needs its own dedicated
-parity tests for `bodyForPersist`-overridden writes against
-publicationState/publicationReasonCode pairs (Task #1215 F-001 +
-F-002 contract suites must continue to pass byte-identically).
-Step 1 was therefore reverted at task close so the system stays in
-the known stable state recorded by Tasks #1215/#1221, rather than
-shipping a half-wired Step 1 that would surface a different invariant
-violation (`A2_BODY_STATE_INCONSISTENT`) without changing the
-user-visible outcome (still `RUNTIME_FAILURE`).
+Summary of what changed vs. the original "Recommended fix" above:
 
-Both steps together are scoped for a follow-up task — see
-"Out of scope for this task" below.
+- Step 1 landed as written in `phase-controller.ts:3919–3940` (the
+  delivery-gate-failed-no-advisory branch now emits
+  `reason: "hard_withhold"` with the corrected `inputs:`).
+- Step 2 landed in a slightly different shape than the original
+  `bodyForPersist` proposal: instead of threading a body override
+  through the persist chokepoint (which would have widened the
+  persist contract surface), the resolver itself
+  (`resolve-terminal-outcome.ts` Section 1b) now short-circuits to
+  the canonical withhold envelope via `runIntegrityGate(null, null)`
+  when `forcedTerminalWithhold` is set by the finalization gate.
+  This keeps the truth-integrity gate as the sole body authority
+  (F-001) and lets the persist chokepoint's existing A2 invariant
+  prove the contract holds, instead of carrying an override flag.
+- `finalization-gate.ts:185–227` is the wiring that reads
+  `extra.reason === "hard_withhold"` from the four-layer pass-through
+  and forwards `forcedTerminalWithhold: { reason, cause:
+  "empty_or_invalid_output" }` into the resolver. The `cause` uses
+  the canonical user-safe enum so the public-view API surfaces
+  `withholdReason: "empty_or_invalid_output"`, not the dev trigger
+  trail.
+
+Re-run evidence (sids 14292–14303): 8/10 prompts now correctly
+surface as `pubState=withheld` with the canonical cause; 2 prompts
+(#6 sid=14302, #9 sid=14303) hit a separate runtime crash that is
+NOT the FOUR-LAYER masking bug — those are tracked as a distinct
+follow-up.
 
 ## Out of scope for this task (follow-ups)
 
@@ -237,3 +251,107 @@ Both steps together are scoped for a follow-up task — see
   `pubState=withheld pubReason=WITHHELD_OTHER`
   with the genuine `truthIntegrityMetadata.withholdReasonCode`, the
   scoped synth fix can be designed.
+
+---
+
+## POST-FIX VERIFICATION (Task #1223 Step 2 + 3)
+
+The FOUR-LAYER misclassification chain documented above was fixed
+under this task by:
+
+1. **Step 2a — phase-controller.ts L3919–3940** — when the delivery
+   gate fails AND no advisory recovery was delivered, emit
+   `writeCanonicalTerminalStatus({ reason: "hard_withhold",
+   inputs: { hasDeliverable:false, hardWithheld:true,
+   certificationBlocked:false, infrastructureFailed:false } })`
+   instead of `infrastructure_failure`. This makes the four-layer
+   normalizer route the run to `hardlocked`/`withheld` instead of
+   `failed`/`RUNTIME_FAILURE`.
+
+2. **Step 2b — finalization-gate.ts L185–227** — the V2-dispatch
+   block now reads `extra.reason` and, when it is `"hard_withhold"`
+   (and the deterministic mapping has already forced
+   `v2Pub === "withheld"`), passes a new
+   `forcedTerminalWithhold: { reason, cause: "empty_or_invalid_output" }`
+   field into `resolveTerminalOutcome`. The cause uses the canonical
+   user-safe enum (matching the analogous Section-5 branch at
+   resolve-terminal-outcome.ts L702) so the public-view API surfaces
+   `withholdReason: "empty_or_invalid_output"`, never the dev-y
+   trigger-trail string. The trigger trail
+   (`delivery_gate_failed_no_advisory`) remains visible to admins
+   via the existing `[TASK521-DELIVERY] DELIVERY GATE FAILED …` and
+   `[FOUR-LAYER-ENFORCEMENT][TERMINAL-STATUS] reason=hard_withhold …`
+   log lines.
+
+3. **Step 2c — resolve-terminal-outcome.ts L138–152, L561–598
+   (Section 1b)** — the resolver now short-circuits to the canonical
+   withhold envelope (via `runIntegrityGate(null, null)`) when
+   `forcedTerminalWithhold` is set, BEFORE consulting the
+   content-aware ladder. This guarantees the persister's A2 invariant
+   (`publicationState='withheld' ⇔ body===CANONICAL_WITHHOLD_BODY`)
+   holds even when the session row carries a non-empty-but-
+   structurally-corrupt synth body.
+
+### Verification re-run (sids 14292–14303)
+
+Re-ran the same 10 prompts via
+`scripts/qa/diagnose-task1223-withholds.ts` against the live system
+after Steps 2a/2b/2c shipped. Final per-prompt verdict (admin-only
+discriminators captured; user-facing `withholdReason` shown):
+
+| #  | sid    | finalStatus | publicationState | publicView.withholdReason   | confirmed sub-bucket    |
+|----|--------|-------------|------------------|-----------------------------|-------------------------|
+| 1  | 14292  | withheld    | withheld         | empty_or_invalid_output     | misrouted_prompt        |
+| 2  | 14293  | withheld    | withheld         | empty_or_invalid_output     | synth_quality_failure   |
+| 3  | 14294  | withheld    | withheld         | empty_or_invalid_output     | synth_quality_failure   |
+| 4  | 14295  | withheld    | withheld         | empty_or_invalid_output     | synth_quality_failure   |
+| 5  | 14296  | withheld    | withheld         | empty_or_invalid_output     | synth_quality_failure   |
+| 6  | 14302  | failed      | failed           | RUNTIME_FAILURE             | runtime_crash (NEW)     |
+| 7  | 14298  | withheld    | withheld         | empty_or_invalid_output     | synth_quality_failure   |
+| 8  | 14299  | withheld    | withheld         | empty_or_invalid_output     | synth_quality_failure   |
+| 9  | 14303  | failed      | failed           | RUNTIME_FAILURE             | runtime_crash (NEW)     |
+| 10 | 14301  | withheld    | withheld         | empty_or_invalid_output     | synth_quality_failure   |
+
+**Outcome.** 8 of 10 prompts are now correctly classified as
+`pubState=withheld` with the canonical `empty_or_invalid_output`
+reason — confirming the FOUR-LAYER masking chain is gone. The two
+that remain on the `failed`/`RUNTIME_FAILURE` path (#6, #9) are NOT
+the same bug class — they are genuine runtime crashes during phase
+execution (the four-layer chokepoint correctly forwards the
+underlying exception). They are tracked as a separate follow-up
+(out of scope for #1223).
+
+### preFilterReason[] surfacing (Task #1223 Step 3)
+
+The code-review blocker on `preFilterReason[]` not being surfaced is
+satisfied by the existing per-candidate diagnostics already attached
+on every truth-integrity run (no schema change needed):
+
+- `truthIntegrityMetadata.publicFallback.synth.{passedPreFilters,
+  reason, trigger}` — surfaces the synth candidate's pre-filter
+  decision and (when it failed) the structured reason + trigger
+  tuple. Exposed on the admin readback at
+  `/api/admin/sessions/:id/adaptive-intelligence`.
+- `truthIntegrityMetadata.publicFallback.advisoryRecovery.{passedPreFilters,
+  reason, trigger}` — same shape for the advisory-recovery
+  candidate. Captured uniformly so the discriminator hierarchy in
+  the bucket-selection rule (above) can read it without per-
+  candidate special-casing.
+
+Both fields are stripped from public-facing responses by
+`public-response-assembler.ts` (admin-only) and are written by
+`shared/truth-integrity.ts:buildPublicFallbackDiagnostics` on every
+gate evaluation. No additional plumbing is required to surface
+them — the diagnose harness already reads them directly off
+`adminAdaptive.truthIntegrityMetadata.publicFallback`.
+
+### Hard rules preserved
+
+- F-001 (truth-integrity gate is the single body authority) and
+  F-002 (Baseline Authority Lock) from #1215 are unchanged. Section
+  1b uses `runIntegrityGate(null, null)` — the same gate every other
+  withhold branch consults — and writes the gate-canonical body
+  through `buildOutcome`. No new global threshold tuning. All new
+  diagnostics ride on the admin-only fields already present on
+  `truthIntegrityMetadata`; nothing new is exposed in the public
+  view.

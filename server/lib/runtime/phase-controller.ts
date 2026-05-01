@@ -3916,12 +3916,23 @@ Return ONLY the question text, nothing else.`,
           artErr instanceof Error ? artErr.message : String(artErr));
       }
     }
+    // Task #1223 — when the delivery gate fails AND no advisory recovery
+    // was delivered, the run is a HARD WITHHOLD (the gate deliberately
+    // chose not to publish), not an infrastructure crash. Surfacing this
+    // as `infrastructure_failure` here masked the truth: it normalised to
+    // `failed`/`RUNTIME_FAILURE` at the canonical chokepoint, which then
+    // hid the resolver's actual `withholdReasonCode` in admin readback
+    // (the cross-cutting cause for prompts #2-#10 in
+    // `EXPLAIN_WHY_WITHHOLDS.md`). The persister-side companion fix in
+    // `finalization-gate.ts` ~L195 reads `extra.reason === "hard_withhold"`
+    // and short-circuits the resolver to the canonical withhold envelope
+    // so the A2 body↔state invariant holds. Both edits ship together.
     await writeCanonicalTerminalStatus({
       sessionId,
-      reason: advisoryDelivered ? "certification_block" : "infrastructure_failure",
+      reason: advisoryDelivered ? "certification_block" : "hard_withhold",
       inputs: advisoryDelivered
         ? { hasDeliverable: true, hardWithheld: false, certificationBlocked: true, infrastructureFailed: false }
-        : { hasDeliverable: false, hardWithheld: false, certificationBlocked: false, infrastructureFailed: true },
+        : { hasDeliverable: false, hardWithheld: true, certificationBlocked: false, infrastructureFailed: false },
       storage,
     });
     await logSessionEvent(sessionId, advisoryDelivered ? "publication_advisory_release" : "delivery_gate_failed_structural", {

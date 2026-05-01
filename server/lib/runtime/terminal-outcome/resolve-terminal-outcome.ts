@@ -133,6 +133,20 @@ export interface ResolveTerminalOutcomeInput {
   validators?: ValidatorResult[];
   safety?: SafetySignal;
   runtimeError?: RuntimeErrorSignal | null;
+  /** Task #1223 — explicit upstream-decided terminal withhold. When set,
+   *  the resolver short-circuits to a canonical withhold envelope
+   *  (gate.body) BEFORE consulting the content-aware ladder. Symmetric
+   *  to {@link runtimeError}: both bind the publication state from
+   *  outside the resolver. Used by `persistCanonicalTerminalState` when
+   *  the V2 mapping has forced `publicationState='withheld'` (e.g. the
+   *  delivery gate failed without an advisory recovery and the upstream
+   *  caller invoked `writeCanonicalTerminalStatus` with
+   *  `reason='hard_withhold'`). Required so the persister's A2 invariant
+   *  (`publicationState='withheld' ⇔ body===CANONICAL_WITHHOLD_BODY`)
+   *  holds — without this, the resolver would attempt to publish
+   *  whatever structurally-corrupt synth body the session row carries
+   *  and A2 would reject the write at the persistence chokepoint. */
+  forcedTerminalWithhold?: { reason: string; cause?: string } | null;
   trust?: TrustSignals;
   grounding?: GroundingSignals;
   phase?: PhaseInfo;
@@ -541,6 +555,45 @@ export function resolveTerminalOutcome(
       // line populated for failed sessions instead of producing an
       // empty diagnostic block.
       truthIntegrityMetadata: buildFailureSentinelMetadata(),
+    });
+  }
+
+  // ── 1b. Forced terminal withhold (Task #1223) ────────────────────────
+  // Symmetric counterpart of the runtime-error short-circuit above. When
+  // the upstream caller has already DECIDED to withhold (e.g. the
+  // delivery gate failed without an advisory recovery and
+  // `writeCanonicalTerminalStatus({ reason: "hard_withhold" })` was
+  // invoked), the resolver MUST emit a canonical withhold envelope
+  // BEFORE consulting the content-aware ladder. Otherwise the persister's
+  // A2 invariant (`publicationState='withheld' ⇔ body===CANONICAL_WITHHOLD_BODY`)
+  // would reject the write at the chokepoint when the session row carries
+  // a non-empty-but-structurally-corrupt synth body.
+  //
+  // The body is the gate-canonical envelope (single body authority). The
+  // accompanying `truthIntegrityMetadata` is gate-derived too, so the
+  // structured per-call-site `withholdReasonCode` instrumentation
+  // (Task #1223 §1) attributes this row to `no_viable_candidate` (the
+  // null-input gate's natural code), which the admin readback then
+  // surfaces — replacing the pre-fix masked `RUNTIME_FAILURE` value.
+  if (input.forcedTerminalWithhold) {
+    const policyGate = runIntegrityGate({
+      synth: null,
+      advisoryRecovery: null,
+    });
+    return buildOutcome({
+      input,
+      publicationState: "withheld",
+      publicationReasonCode: "WITHHELD_OTHER",
+      sourceAnswerType: "empty_or_invalid",
+      finalAnswer: policyGate.body,
+      finalAnswerSource: "truth_integrity_gate",
+      advisoryCauses: [],
+      withheldCauses: [
+        input.forcedTerminalWithhold.cause ??
+          input.forcedTerminalWithhold.reason,
+      ],
+      failureCause: null,
+      truthIntegrityMetadata: policyGate.metadata,
     });
   }
 

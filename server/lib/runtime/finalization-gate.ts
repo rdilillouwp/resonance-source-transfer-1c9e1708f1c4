@@ -179,6 +179,20 @@ export async function persistCanonicalTerminalState(
       // already disagrees with the resolver's branch (e.g. a hardlock),
       // we override the publicationState with the deterministic mapping
       // so V2 mirrors the legacy gate's verdict.
+      // Task #1223 — when the upstream `writeCanonicalTerminalStatus`
+      // call passed `reason: "hard_withhold"` (e.g. the delivery-gate
+      // failed-no-advisory branch in phase-controller.ts ~L3919), the
+      // V2 mapping above already forced `v2Pub === "withheld"`. We must
+      // also short-circuit the resolver to a canonical withhold envelope
+      // so the persister's A2 invariant
+      // (`publicationState='withheld' ⇔ body===CANONICAL_WITHHOLD_BODY`)
+      // holds — letting the resolver consult its content-aware ladder
+      // against a structurally-corrupt synth body would otherwise
+      // produce a body↔state mismatch that A2 rejects at the chokepoint.
+      const callerReason =
+        typeof (extra as Record<string, unknown>)?.reason === "string"
+          ? ((extra as Record<string, unknown>).reason as string)
+          : null;
       const outcome = resolveTerminalOutcome({
         sessionId,
         userInput,
@@ -189,6 +203,23 @@ export async function persistCanonicalTerminalState(
             ? {
                 message: (session?.failureReason as string) || "terminal_failure",
                 errorClass: "FinalizationGateFailure",
+              }
+            : undefined,
+        // Cause MUST be a canonical user-safe enum (it surfaces on
+        // `withheldCauses[]` → `withholdReason`/`refusalReasonCode` in
+        // the public-view API). The dev-y "delivery_gate_failed_…"
+        // trail is already captured for admins via the
+        // `[TASK521-DELIVERY] DELIVERY GATE FAILED …` and
+        // `[FOUR-LAYER-ENFORCEMENT][TERMINAL-STATUS] reason=hard_withhold`
+        // log lines, so we only need a clean enum on the user-facing
+        // surface here. Use `"empty_or_invalid_output"` to match the
+        // resolver's analogous Section 5 branch (resolve-terminal-outcome.ts L702),
+        // which is the canonical cause for "synth body unusable".
+        forcedTerminalWithhold:
+          v2Pub === "withheld" && callerReason === "hard_withhold"
+            ? {
+                reason: "hard_withhold",
+                cause: "empty_or_invalid_output",
               }
             : undefined,
       });
