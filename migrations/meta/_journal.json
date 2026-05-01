@@ -302,6 +302,13 @@
       "when": 1779148800000,
       "tag": "0039_admin_search_tsvector",
       "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1777610952208,
+      "tag": "0040_ip_bans_expires_at",
+      "breakpoints": true
     }
   ]
 }

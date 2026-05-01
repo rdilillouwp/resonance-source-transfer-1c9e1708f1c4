@@ -723,6 +723,7 @@ col invite_codes.max_uses type=integer/int4 null=NO default=1
 col invite_codes.referral_slug type=text/text null=YES default=
 col invite_codes.use_count type=integer/int4 null=NO default=0
 col ip_bans.banned_at type=timestamp without time zone/timestamp null=YES default=now()
+col ip_bans.expires_at type=timestamp without time zone/timestamp null=YES default=
 col ip_bans.id type=integer/int4 null=NO default=nextval('ip_bans_id_seq'::regclass)
 col ip_bans.ip type=text/text null=NO default=
 col ip_bans.is_permanent type=boolean/bool null=NO default=false
