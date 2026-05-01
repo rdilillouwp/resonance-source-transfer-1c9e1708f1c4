@@ -56,6 +56,7 @@ import {
   type AdvisoryArtifact,
   type StrictWithholdCode,
 } from "../../../shared/decision-recovery-contract";
+import type { SynthesisFailureClass } from "../../../shared/synthesis-failure";
 
 // ── Inline canonical shell validator (mirrors phase-controller parseCanonicalShell) ─────────────
 // Kept inline to avoid circular dependency: phase-controller imports this module,
@@ -179,6 +180,22 @@ export interface FinalAnswerResolverResult {
    *  when featureFlags.deliveryTiersV1 is ON; null otherwise so consumers
    *  can detect the flag-off fallback path explicitly. */
   terminalAssessment?: TerminalAssessment | null;
+  /**
+   * Task #1227 — synthesis-time candidate-contract failure class
+   * propagated through the resolver into persisted admin telemetry.
+   * The resolver does not produce this value; it is supplied by the
+   * caller (synth result) and passed through unmodified so the
+   * resolver-side `patchAdaptiveIntelligence` write can co-locate it
+   * with `finalPublicAnswerSource` / `finalPublicAnswerResolverReasons`
+   * in the admin diagnostics shape — eliminating the need for a join
+   * across two audit-log entries to correlate a withhold with the
+   * specific synthesis-side failure that produced it.
+   * Null when synthesis passed the candidate contract.
+   */
+  synthesisFailureClass?: SynthesisFailureClass | null;
+  /** Task #1227 — sanitized human-readable detail for the failure
+   *  class above. Null when no class was emitted. */
+  synthesisFailureDetail?: string | null;
 }
 
 // Internal diagnostic string patterns — Session #86 failure class.
@@ -463,9 +480,39 @@ export interface ResolveFinalPublicAnswerParams {
    * recovery helper will honor it without attempting advisory recovery.
    */
   strictWithholdReasonCode?: StrictWithholdCode | null;
+  /**
+   * Task #1227 — synthesis-time candidate-contract failure class produced
+   * by `applySynthesisCandidateContract`. Passed through to the resolver
+   * result so admin telemetry can correlate the resolver decision with
+   * the synthesis-side failure that triggered it. Null when synthesis
+   * passed the candidate contract.
+   */
+  synthesisFailureClass?: SynthesisFailureClass | null;
+  /** Task #1227 — sanitized human-readable detail for the failure
+   *  class above. Null when no class was emitted. */
+  synthesisFailureDetail?: string | null;
 }
 
+/**
+ * Task #1227 — public resolver entrypoint. Delegates to the implementation
+ * and then attaches the synthesis-side candidate-contract failure class
+ * (and its sanitized detail) onto the resolver result so admin telemetry
+ * can correlate the resolver decision with the synthesis-side failure
+ * that produced it. Pure passthrough: the resolver does not generate
+ * these values, only propagates whatever the caller supplies.
+ */
 export function resolveFinalPublicAnswer(
+  params: ResolveFinalPublicAnswerParams,
+): FinalAnswerResolverResult {
+  const result = _resolveFinalPublicAnswerImpl(params);
+  return {
+    ...result,
+    synthesisFailureClass: params.synthesisFailureClass ?? null,
+    synthesisFailureDetail: params.synthesisFailureDetail ?? null,
+  };
+}
+
+function _resolveFinalPublicAnswerImpl(
   params: ResolveFinalPublicAnswerParams,
 ): FinalAnswerResolverResult {
   const {

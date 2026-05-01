@@ -2507,6 +2507,12 @@ Return ONLY the question text, nothing else.`,
           synthesisModeUsed: synthResult.synthesisModeUsed,
           synthesisAttemptCount: synthResult.synthesisAttemptCount,
           synthesisFailureReason: synthResult.synthesisFailureReason,
+          // Task #1227 — synthesis-time candidate-contract attribution.
+          // Surfaces alongside `synthesisFailureReason` so admin diagnostics
+          // can distinguish ladder-budget exhaustion from candidate-contract
+          // failure (banned-phrase boilerplate, structural invalidity, etc.).
+          synthesisFailureClass: synthResult.synthesisFailureClass ?? null,
+          synthesisFailureDetail: synthResult.synthesisFailureDetail ?? null,
           tailCleanupBytesRemoved: _834BytesRemoved,
           partialOutput: _834PartialOutput,
           // Task #856: receipts from every callSynthesis invocation made
@@ -2515,6 +2521,18 @@ Return ONLY the question text, nothing else.`,
           providerReceiptCount: synthProviderReceipts.length,
         },
       });
+      // Task #1227 — mirror the candidate-contract attribution into the
+      // session's adaptiveIntelligence so admin telemetry serializers
+      // can expose it without scanning the audit log.
+      if (synthResult.synthesisFailureClass) {
+        await patchAdaptiveIntelligence(sessionId, {
+          synthesisFailureClass: synthResult.synthesisFailureClass,
+          synthesisFailureDetail: synthResult.synthesisFailureDetail ?? null,
+        }).catch((e: unknown) => console.warn(
+          `[TASK1227] Session ${sessionId}: synthesisFailureClass mirror write failed:`,
+          e instanceof Error ? e.message : String(e),
+        ));
+      }
       await storage.createAuditLog({
         sessionId,
         action: "synthesis_triggered",
@@ -3281,6 +3299,13 @@ Return ONLY the question text, nothing else.`,
           supportSignals: [],
           weaknessSignals: [],
           assumptions: [],
+          // Task #1227 — propagate the synthesis-time candidate-contract
+          // failure class through the resolver into admin telemetry.
+          synthesisFailureClass: (preAdesAI.synthesisFailureClass as
+            | import("../../../shared/synthesis-failure").SynthesisFailureClass
+            | null
+            | undefined) ?? null,
+          synthesisFailureDetail: (preAdesAI.synthesisFailureDetail as string | null | undefined) ?? null,
         });
         await patchAdaptiveIntelligence(sessionId, {
           publicDecisionOutput: "",
@@ -3291,6 +3316,10 @@ Return ONLY the question text, nothing else.`,
           finalPublicAnswerResolvedAt: new Date().toISOString(),
           finalPublicAnswerResolverVersion: adesHardFailResolved.resolverVersion,
           finalPublicAnswerResolverReasons: adesHardFailResolved.resolverReasons,
+          // Task #1227 — co-locate synthesis-side failure attribution
+          // with the resolver decision in admin telemetry.
+          finalPublicAnswerSynthesisFailureClass: adesHardFailResolved.synthesisFailureClass ?? null,
+          finalPublicAnswerSynthesisFailureDetail: adesHardFailResolved.synthesisFailureDetail ?? null,
           deliveredPayloadSnapshot: {
             finalPublicAnswer: adesHardFailResolved.finalPublicAnswer,
             finalPublicAnswerSource: adesHardFailResolved.finalPublicAnswerSource,
@@ -3845,6 +3874,14 @@ Return ONLY the question text, nothing else.`,
           supportSignals: [],
           weaknessSignals: [],
           assumptions: [],
+          // Task #1227 — propagate the synthesis-time candidate-contract
+          // failure class through the resolver into admin telemetry on
+          // the gate-failure path as well.
+          synthesisFailureClass: (deliveryAI.synthesisFailureClass as
+            | import("../../../shared/synthesis-failure").SynthesisFailureClass
+            | null
+            | undefined) ?? null,
+          synthesisFailureDetail: (deliveryAI.synthesisFailureDetail as string | null | undefined) ?? null,
         });
     // V2 owns deliveryState + finalPublicAnswer* + publication mirror.
     const v2OwnsGateFailAI = legacyTerminalWriteShouldBypass();
@@ -3856,6 +3893,18 @@ Return ONLY the question text, nothing else.`,
         finalPublicAnswerResolvedAt: new Date().toISOString(),
         finalPublicAnswerResolverVersion: gateFailResolved.resolverVersion,
         finalPublicAnswerResolverReasons: gateFailResolved.resolverReasons,
+        // Task #1227 — co-locate synthesis-side failure attribution
+        // with the resolver decision in admin telemetry. Only the
+        // resolver-built branch carries these fields; the advisory and
+        // cross-phase-held literal branches don't, so default to null.
+        finalPublicAnswerSynthesisFailureClass:
+          ("synthesisFailureClass" in gateFailResolved
+            ? gateFailResolved.synthesisFailureClass
+            : null) ?? null,
+        finalPublicAnswerSynthesisFailureDetail:
+          ("synthesisFailureDetail" in gateFailResolved
+            ? gateFailResolved.synthesisFailureDetail
+            : null) ?? null,
         deliveredPayloadSnapshot: {
           finalPublicAnswer: gateFailResolved.finalPublicAnswer,
           finalPublicAnswerSource: gateFailResolved.finalPublicAnswerSource,
@@ -4063,6 +4112,15 @@ Return ONLY the question text, nothing else.`,
     assumptions: Array.isArray(deliveryAI.assumptions)
       ? (deliveryAI.assumptions as string[])
       : [],
+    // Task #1227 — propagate the synthesis-time candidate-contract
+    // failure class/detail into the resolver result so the resolver-side
+    // patchAdaptiveIntelligence write below co-locates the synthesis
+    // failure attribution with the resolver decision in admin telemetry.
+    synthesisFailureClass: (deliveryAI.synthesisFailureClass as
+      | import("../../../shared/synthesis-failure").SynthesisFailureClass
+      | null
+      | undefined) ?? null,
+    synthesisFailureDetail: (deliveryAI.synthesisFailureDetail as string | null | undefined) ?? null,
   });
   const finalPublicAnswer = resolvedAnswer.finalPublicAnswer;
   const finalPublicAnswerSource = resolvedAnswer.finalPublicAnswerSource;
@@ -4125,6 +4183,14 @@ Return ONLY the question text, nothing else.`,
       finalPublicAnswerResolverReasons: resolvedAnswer.resolverReasons,
       finalPublicAnswerCandidatesEvaluated: resolvedAnswer.candidatesEvaluated,
       finalPublicAnswerCandidatesRejected: resolvedAnswer.candidatesRejected,
+      // Task #1227 — co-locate the synthesis-time candidate-contract
+      // failure class with the resolver decision in admin telemetry.
+      // Surfaces alongside finalPublicAnswerResolverReasons so admin
+      // diagnostics can correlate the resolver's withhold/publish
+      // decision with the specific synthesis-side failure that
+      // triggered it, without joining across audit-log entries.
+      finalPublicAnswerSynthesisFailureClass: resolvedAnswer.synthesisFailureClass ?? null,
+      finalPublicAnswerSynthesisFailureDetail: resolvedAnswer.synthesisFailureDetail ?? null,
     }),
     deliveryGateWarnings: deliveryGateResult.warnings.length > 0 ? deliveryGateResult.warnings : undefined,
     deliveryGateCheckedAt: deliveredAt,

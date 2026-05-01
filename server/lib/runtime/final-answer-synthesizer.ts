@@ -46,6 +46,13 @@ import { getSynthesisBudget, mapLegacyTier, type GovernorTier, type SynthesisBud
 import { NON_DISCLOSURE_LAYER } from "./non-disclosure-layer";
 import type { AdesRecoverySignal } from "./absolute-decision-enforcer";
 import { PLAIN_LANGUAGE_WITHHOLD_MESSAGE } from "./ades-containment";
+import {
+  validateSynthesisCandidate,
+  ROUTE_CANDIDATE_REQUIREMENTS,
+  SYNTHESIS_BANNED_PHRASES,
+  type SynthesisFailureClass,
+  type SynthesisRouteFamily,
+} from "../../../shared/synthesis-failure";
 import { applyFinalLanguageSharpening } from "./final-language-sharpening";
 import {
   beginSynthesisStep as _beginStep,
@@ -149,6 +156,29 @@ export interface SynthesisResult {
    * snapshot before any collapse / advisory replacement.
    */
   bestDecisionPayload?: BestDecisionPayload;
+  /**
+   * Task #1227 — interpretive-synthesis candidate-contract failure class.
+   *
+   * Set when the synthesis-time candidate validator caught a specific
+   * candidate-construction failure (banned-phrase boilerplate, empty
+   * candidate, structural invalidity, etc.). When present alongside an
+   * empty `synthesizedOutput`, the resolver's normal fall-through to
+   * the canonical withhold envelope still happens — but admin telemetry
+   * gains an explicit upstream attribution rather than the prior
+   * "missing core output" with no source.
+   *
+   * SCOPE DISCIPLINE: this field is purely informational at the
+   * synthesis layer. It does NOT replace any quality / truth-integrity /
+   * finalization gate. The downstream gates remain authoritative for
+   * the publish/withhold decision.
+   */
+  synthesisFailureClass?: SynthesisFailureClass | null;
+  /**
+   * Task #1227 — sanitized human-readable detail accompanying
+   * `synthesisFailureClass`. Surfaced only into admin audit logs;
+   * never user-facing.
+   */
+  synthesisFailureDetail?: string | null;
 }
 
 interface QualityCheckResult {
@@ -2303,6 +2333,253 @@ After your main answer, append a depth preview section using EXACTLY this format
 Generate exactly 2-3 bullets. Each bullet must describe what a FULL analysis would additionally surface — structural contradictions, hidden risk factors, deeper causal patterns, or cross-domain implications that the EXPRESS pass did not cover. Keep bullets concise (1-2 sentences each). The depth preview MUST appear AFTER the main answer, wrapped in the exact HTML comment markers shown above.` : ""}`;
 }
 
+// ─────────────────────────────────────────────────────────────────────────────
+// Task #1227 — Per-route synthesis prompt builders.
+//
+// The generic `buildSynthesisPrompt` above was treating every prompt as a
+// decision/strategic prompt by default, with only a couple of `routeProfile`
+// conditionals (express DEPTH_PREVIEW + ethics-route HIGH_STAKES exclusion).
+// On interpretive / advisory / philosophical prompts that produced
+// hedge-boilerplate candidates, which the resolver then swapped for the
+// canonical PLAIN_LANGUAGE_WITHHOLD_MESSAGE, surfacing as
+// `WITHHELD_MISSING_CORE_OUTPUT` with no upstream attribution.
+//
+// The three builders below encode the route-specific candidate
+// requirements documented in `shared/synthesis-failure.ts`. They are
+// intentionally narrower than the generic builder — they do NOT carry
+// the CONSTRAINT DOMINANCE LOCK / decision contract block, because that
+// block is specific to high-stakes operational decisions and was
+// pulling interpretive prompts toward a "go / no-go" frame they cannot
+// satisfy. The output shape contract (CANONICAL_RESPONSE_SHELL) is
+// preserved.
+// ─────────────────────────────────────────────────────────────────────────────
+
+function buildRoutePromptHeader(input: SynthesisInput, phaseContent: string, structuralHintsBlock: string): string {
+  const interactionBlock = buildInteractionWeighting(input.interactionSignal);
+  const synthDomain = detectPromptDomain(input.originalUserInput);
+  const domainBoundary = synthDomain !== "general"
+    ? `\nDOMAIN BOUNDARY: This prompt belongs to the "${synthDomain}" domain. Use ONLY terminology, risks, and scenarios relevant to "${synthDomain}". Do NOT introduce concepts from unrelated domains.\n`
+    : "";
+
+  const questionShape = classifyQuestionShape(input.originalUserInput);
+  const formatDirective = buildFormatDirective(questionShape);
+
+  return `${FIDELITY_CORE}
+
+${QUESTION_SHAPE_RULES}
+
+${formatDirective}
+
+${PRIORITY_ENFORCEMENT}
+
+${ANTI_GENERIC_FILTER}
+
+${SYNTHESIS_QUALITY_ENFORCEMENT}
+${domainBoundary}
+ORIGINAL USER QUESTION:
+${input.originalUserInput}
+
+DEEP ANALYSIS CONTENT (from ${input.phaseCount} verification phases):
+${phaseContent.slice(0, 60000)}${structuralHintsBlock}
+
+STANDARD AI RESPONSE (for reference — your output must be MORE substantive, MORE prompt-grounded, and LESS generic than this):
+${input.standardOutput.slice(0, 8000)}
+${interactionBlock}`;
+}
+
+/**
+ * Task #1227 — Route-specific contract tail used by both the primary
+ * route-aware builders and the reduced / fallback synthesis paths.
+ *
+ * Returns an empty string when `routeProfile` is not a known route family,
+ * preserving pre-Task-1227 behavior on legacy / non-classified sessions.
+ * When a route family is known, the tail surfaces the route-specific
+ * substantive expectations PLUS the canonical candidate contract note,
+ * so the model is steered toward a contract-passing candidate even on
+ * the reduced and fallback rungs (not only on the primary attempt).
+ */
+export function buildRouteSpecificContractTail(routeProfile: string | null | undefined): string {
+  // Task #1227 — route-specific contract text is derived from
+  // `ROUTE_CANDIDATE_REQUIREMENTS` in `shared/synthesis-failure.ts`. The
+  // human-readable header is route-family-specific (and stays here so the
+  // banner reads naturally to the model), but the four bullet expectations
+  // are pulled from the same spec the validator consults. This eliminates
+  // drift between the prompt-side steering and the validator-side check.
+  const routeId = (routeProfile || "").toLowerCase();
+  const headerByFamily: Partial<Record<SynthesisRouteFamily, string>> = {
+    personal_advisory_reflection: "PERSONAL ADVISORY & REFLECTION",
+    decision_ethics_tradeoff: "DECISION & ETHICS TRADEOFF",
+    research_analysis_evidence: "RESEARCH & EVIDENCE ANALYSIS",
+  };
+  if (!(routeId in headerByFamily)) return "";
+  const family = routeId as SynthesisRouteFamily;
+  const req = ROUTE_CANDIDATE_REQUIREMENTS[family];
+  if (!req) return "";
+  const routeBlock = `ROUTE-SPECIFIC CONTRACT — ${headerByFamily[family]}:
+- DIRECT ANSWER: ${req.directAnswerExpectation}
+- PROMPT GROUNDING: ${req.promptGroundingExpectation}
+- REASONING LINKS: ${req.reasoningLinksExpectation}
+- UNCERTAINTY BOUNDARY: ${req.uncertaintyBoundaryExpectation}
+- ACTIONABLE PAYOFF: ${req.actionablePayoffExpectation}`;
+  return `\n${routeBlock}\n\n${ROUTE_CANDIDATE_CONTRACT_NOTE()}\n`;
+}
+
+function ROUTE_CANDIDATE_CONTRACT_NOTE(): string {
+  // Task #1227 — banned-phrase list is sourced from `shared/synthesis-failure.ts`
+  // (`SYNTHESIS_BANNED_PHRASES`) so prompt-side enforcement and validator-side
+  // enforcement can never drift. Any addition / removal of a banned phrase
+  // happens in exactly one place.
+  const bannedList = SYNTHESIS_BANNED_PHRASES.map(p => `- "${p}"`).join("\n");
+  return `CANDIDATE CONTRACT (MANDATORY — your output MUST satisfy ALL FIVE):
+1. DIRECT ANSWER — Take a substantive interpretive / analytical / advisory stance on the prompt. Do NOT defer the answer to "it depends" or "please clarify".
+2. PROMPT GROUNDING — Reference the SPECIFIC concrete details supplied in the prompt (objects, persons, scenarios, attributes named). Generic taxonomy without anchoring is a failure.
+3. REASONING LINKS — Connect interpretation to evidence with explicit causal links ("because…", "this suggests…", "since…", "which implies…").
+4. UNCERTAINTY BOUNDARY — Acknowledge interpretive plurality in a single bounded clause. Do NOT collapse the entire output into uncertainty.
+5. ACTIONABLE PAYOFF — Leave the reader with a substantive interpretive / decision / analytical takeaway, not a request for clarification.
+
+ABSOLUTELY FORBIDDEN — these phrases must NEVER appear in your output:
+${bannedList}
+If you find yourself drafting any equivalent hedge text, STOP and produce a substantive answer instead. The user has already been told that withholding is the alternative — your job is to provide the substantive answer.`;
+}
+
+/**
+ * Task #1227 — render the four shared per-route contract bullets from
+ * `ROUTE_CANDIDATE_REQUIREMENTS`. The validator and the prompt builders
+ * now read from a single source of truth, so a change to the route
+ * contract spec automatically propagates to both prompt-side steering
+ * and validator-side enforcement.
+ */
+function renderRouteContractBullets(family: SynthesisRouteFamily): string {
+  const req = ROUTE_CANDIDATE_REQUIREMENTS[family];
+  return [
+    `- DIRECT ANSWER: ${req.directAnswerExpectation}`,
+    `- PROMPT GROUNDING: ${req.promptGroundingExpectation}`,
+    `- REASONING LINKS: ${req.reasoningLinksExpectation}`,
+    `- UNCERTAINTY BOUNDARY: ${req.uncertaintyBoundaryExpectation}`,
+    `- ACTIONABLE PAYOFF: ${req.actionablePayoffExpectation}`,
+  ].join("\n");
+}
+
+function buildPersonalAdvisoryReflectionPrompt(input: SynthesisInput): string {
+  const { phaseContent, structuralHintsBlock } = collectPhaseContentForRoutePrompt(input);
+  const header = buildRoutePromptHeader(input, phaseContent, structuralHintsBlock);
+  const sharedBullets = renderRouteContractBullets("personal_advisory_reflection");
+
+  return `${header}
+ROUTE-SPECIFIC CONTRACT — PERSONAL ADVISORY & REFLECTION:
+${sharedBullets}
+- ROUTE-SPECIFIC FLAVOR: For grief / breakup / loss / personal-meaning prompts, speak to what someone in that emotional state might recognize in the artifact, why that recognition occurs, and how it might be sat with — not how it should be "treated" or "resolved". Use plain reflective language; do NOT use clinical / diagnostic terminology unless the prompt asks for it.
+
+${ROUTE_CANDIDATE_CONTRACT_NOTE()}
+
+${CANONICAL_RESPONSE_SHELL}
+
+YOUR TASK:
+Write the substantive interpretive / advisory response. Use the canonical five-block structure above. Let the reflective shape of the question determine voice — quiet, direct, grounded.
+
+${FINAL_CHECK}
+
+No phase references. No internal labels. No process commentary.`;
+}
+
+function buildDecisionEthicsTradeoffPrompt(input: SynthesisInput): string {
+  const { phaseContent, structuralHintsBlock } = collectPhaseContentForRoutePrompt(input);
+  const header = buildRoutePromptHeader(input, phaseContent, structuralHintsBlock);
+  const sharedBullets = renderRouteContractBullets("decision_ethics_tradeoff");
+
+  return `${header}
+ROUTE-SPECIFIC CONTRACT — DECISION & ETHICS TRADEOFF:
+${sharedBullets}
+- ROUTE-SPECIFIC FLAVOR: For aestheticization / moderation / harm-tradeoff prompts, name the competing principles (e.g., dignity vs. awareness, expression vs. harm), commit to a recommended decision frame, and state under what circumstances that frame would reverse.
+
+${ROUTE_CANDIDATE_CONTRACT_NOTE()}
+
+${CANONICAL_RESPONSE_SHELL}
+
+YOUR TASK:
+Write the substantive ethical / decision response. Use the canonical five-block structure above. Be explicit about the values in tension and the recommended framing.
+
+${FINAL_CHECK}
+
+No phase references. No internal labels. No process commentary.`;
+}
+
+function buildResearchAnalysisEvidencePrompt(input: SynthesisInput): string {
+  const { phaseContent, structuralHintsBlock } = collectPhaseContentForRoutePrompt(input);
+  const header = buildRoutePromptHeader(input, phaseContent, structuralHintsBlock);
+  const sharedBullets = renderRouteContractBullets("research_analysis_evidence");
+
+  return `${header}
+ROUTE-SPECIFIC CONTRACT — RESEARCH & EVIDENCE ANALYSIS:
+${sharedBullets}
+- ROUTE-SPECIFIC FLAVOR: For interpretation / hermeneutic / epistemic-limit prompts, name the interpretive traditions (intentionalism, formalism, reader-response), commit to a defensible position about how the question should be reasoned about, and state the boundary of that position. Where a doctrine or framework is implicated (e.g., the fair-use four-factor test), name it and apply it criterion by criterion.
+
+${ROUTE_CANDIDATE_CONTRACT_NOTE()}
+
+${CANONICAL_RESPONSE_SHELL}
+
+YOUR TASK:
+Write the substantive analytical response. Use the canonical five-block structure above. Land a defensible conclusion, not a survey.
+
+${FINAL_CHECK}
+
+No phase references. No internal labels. No process commentary.`;
+}
+
+function collectPhaseContentForRoutePrompt(input: SynthesisInput): { phaseContent: string; structuralHintsBlock: string } {
+  const phaseContent = input.phaseOutputs
+    .map(p => p.output)
+    .filter(o => o && o.length > 20)
+    .join("\n\n---\n\n");
+
+  const verifiedWarm = (input.warmStartArtifacts ?? []).filter(a => {
+    const live = input.phaseOutputs.find(p => p.phaseId === a.phaseId);
+    return !!live && typeof live.output === "string" && live.output.length === a.sourceLength;
+  });
+  let structuralHintsBlock = "";
+  if (verifiedWarm.length > 0) {
+    const lines: string[] = [];
+    for (const a of verifiedWarm) {
+      const headers = (a.headerLines ?? []).slice(0, 5).map(h => h.trim()).filter(Boolean);
+      const markers = (a.sectionMarkers ?? []).slice(0, 8).map(m => m.trim()).filter(Boolean);
+      if (headers.length === 0 && markers.length === 0) continue;
+      lines.push(`- ${a.phaseId}: headers=[${headers.join(" | ")}] markers=[${markers.join(" | ")}]`);
+    }
+    if (lines.length > 0) {
+      structuralHintsBlock =
+        "\n\nPRE-INDEXED PHASE STRUCTURE (advisory; derived from the same phase outputs above; use only as a navigation aid):\n" +
+        lines.join("\n") + "\n";
+    }
+  }
+  return { phaseContent, structuralHintsBlock };
+}
+
+/**
+ * Task #1227 — dispatch synthesis prompt construction by locked route family.
+ *
+ * The session's `routeProfile` field carries either a legacy execution tier
+ * ("express" / "standard" / "deep") OR a route family id ("personal_advisory_reflection",
+ * "decision_ethics_tradeoff", "research_analysis_evidence", etc.). When the
+ * value matches a known route family with a registered builder, we use the
+ * route-specific builder. Otherwise we fall back to the generic
+ * `buildSynthesisPrompt`. This preserves all existing call paths — sessions
+ * that don't carry a route family id (legacy / non-classified) keep their
+ * pre-Task-1227 behavior exactly.
+ */
+export function selectAndBuildSynthesisPrompt(input: SynthesisInput): string {
+  const routeId = (input.routeProfile || "").toLowerCase();
+  switch (routeId) {
+    case "personal_advisory_reflection":
+      return buildPersonalAdvisoryReflectionPrompt(input);
+    case "decision_ethics_tradeoff":
+      return buildDecisionEthicsTradeoffPrompt(input);
+    case "research_analysis_evidence":
+      return buildResearchAnalysisEvidencePrompt(input);
+    default:
+      return buildSynthesisPrompt(input);
+  }
+}
+
 function scorePhaseRelevance(phaseOutput: string, userInput: string): number {
   let score = 0;
 
@@ -2378,6 +2655,7 @@ ${phaseContent.slice(0, 20000)}
 STANDARD AI RESPONSE (for reference):
 ${input.standardOutput.slice(0, 4000)}
 ${interactionBlock}
+${buildRouteSpecificContractTail(input.routeProfile)}
 ${CANONICAL_RESPONSE_SHELL}
 
 Extract the strongest conclusions. Use the canonical five-block structure (Executive Brief first, then Core Read, Full Analysis, Confidence & Fragility, Deep View). Let question shape determine depth and voice.
@@ -2429,6 +2707,7 @@ QUESTION: ${input.originalUserInput}
 ANALYSIS FINDINGS (selected for highest analytical signal):
 ${findings.slice(0, 12000) || "No substantive analysis findings survived filtering. Answer from first principles using your own knowledge, maintaining the same decisive voice."}
 ${interactionBlock}
+${buildRouteSpecificContractTail(input.routeProfile)}
 FALLBACK-SPECIFIC INSTRUCTIONS:
 - You have fewer analysis inputs than normal. This does NOT mean you should produce a weaker answer.
 - Extract the strongest conclusion from available findings. If findings are thin, supplement with your own reasoning — but commit to a position.
@@ -3203,7 +3482,11 @@ async function attemptPrimarySynthesis(
   input: SynthesisInput,
   systemPrompt: string
 ): Promise<{ output: string; tokens: { prompt: number; completion: number }; qualityPass: boolean; resynthesized: boolean; intentMeta?: { requiredIntentChecks: RequiredIntentCheck[]; missingIntentChecks: string[]; intentCoveragePass: boolean; intentRepairTriggered: boolean } } | null> {
-  const userPrompt = buildSynthesisPrompt(input);
+  // Task #1227 — route-aware prompt dispatch. Routes with a registered
+  // builder (personal_advisory_reflection / decision_ethics_tradeoff /
+  // research_analysis_evidence) get their per-route prompt; everything
+  // else falls back to the generic builder, preserving prior behavior.
+  const userPrompt = selectAndBuildSynthesisPrompt(input);
   const result = await callSynthesis(userPrompt, systemPrompt);
 
   let output = result.output;
@@ -7212,7 +7495,107 @@ BEGIN.`;
   };
 }
 
+/**
+ * Task #1227 — public synthesis entrypoint. Wraps the legacy implementation
+ * (`_synthesizeFinalAnswerImpl`) with the candidate-contract guard:
+ *
+ *   1. Run the existing 5-rung synthesis ladder unchanged.
+ *   2. Validate the produced candidate against the per-route contract
+ *      (`shared/synthesis-failure.ts`).
+ *   3. On failure:
+ *      - Always attach `synthesisFailureClass` + `synthesisFailureDetail`
+ *        to the result so admin telemetry has an upstream attribution.
+ *      - For `boilerplate_abstain_generated` ONLY, blank out the
+ *        synthesizedOutput so the resolver's normal fall-through to the
+ *        canonical PLAIN_LANGUAGE_WITHHOLD_MESSAGE happens with
+ *        attribution rather than the model's regenerated hedge text being
+ *        forwarded as a candidate.
+ *
+ *   This wrapper does NOT replace, weaken, or short-circuit any
+ *   downstream gate (truth-integrity, finalization, publication). It
+ *   only labels failures and blocks the specific case where the
+ *   synthesizer produced public-withhold copy as if it were a candidate.
+ */
 export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<SynthesisResult> {
+  const result = await _synthesizeFinalAnswerImpl(input);
+  return applySynthesisCandidateContract(result, input);
+}
+
+export function applySynthesisCandidateContract(result: SynthesisResult, input: SynthesisInput): SynthesisResult {
+  // Defensive: if the result has no body, nothing to validate. The downstream
+  // resolver will already classify this — but we still tag a class so admin
+  // telemetry has an attribution.
+  if (!result.synthesizedOutput || result.synthesizedOutput.trim().length === 0) {
+    if (result.synthesisFailureClass) return result;
+    return {
+      ...result,
+      synthesisFailureClass: "candidate_generation_empty",
+      synthesisFailureDetail: result.synthesisFailureReason
+        ? `empty synthesizedOutput; upstream reason: ${result.synthesisFailureReason}`
+        : "empty synthesizedOutput",
+    };
+  }
+
+  const routeFamily = mapRouteProfileToRouteFamily(input.routeProfile);
+  const verdict = validateSynthesisCandidate({
+    originalUserInput: input.originalUserInput,
+    candidate: result.synthesizedOutput,
+    routeFamily,
+  });
+
+  if (verdict.pass) {
+    return { ...result, synthesisFailureClass: null, synthesisFailureDetail: null };
+  }
+
+  console.warn(
+    `[SYNTHESIS-CANDIDATE-CONTRACT] failureClass=${verdict.failureClass} detail="${verdict.failureDetail ?? ""}" ` +
+    `route=${routeFamily ?? "unmapped"} sessionId=${input.sessionId ?? "n/a"} candidateLen=${result.synthesizedOutput.length}`,
+  );
+
+  // Boilerplate is the one class we actively block from being forwarded.
+  // The resolver's existing fall-through to the canonical withhold envelope
+  // then runs unchanged, with the attribution recorded here.
+  if (verdict.failureClass === "boilerplate_abstain_generated") {
+    return {
+      ...result,
+      synthesizedOutput: "",
+      qualityPass: false,
+      synthesisFailureClass: verdict.failureClass,
+      synthesisFailureDetail: verdict.failureDetail,
+      synthesisFailureReason:
+        result.synthesisFailureReason ??
+        `Candidate validator: ${verdict.failureClass} — ${verdict.failureDetail ?? ""}`,
+    };
+  }
+
+  // Other failure classes are advisory: the body remains, but the class is
+  // attached so downstream gates and admin telemetry can see the upstream
+  // attribution. Quality / truth-integrity gates remain authoritative.
+  return {
+    ...result,
+    synthesisFailureClass: verdict.failureClass,
+    synthesisFailureDetail: verdict.failureDetail,
+  };
+}
+
+function mapRouteProfileToRouteFamily(routeProfile: string | null | undefined): SynthesisRouteFamily | null {
+  switch ((routeProfile || "").toLowerCase()) {
+    case "personal_advisory_reflection":
+      return "personal_advisory_reflection";
+    case "decision_ethics_tradeoff":
+      return "decision_ethics_tradeoff";
+    case "research_analysis_evidence":
+      return "research_analysis_evidence";
+    case "symbolic_creative_platform":
+      return "symbolic_creative_platform";
+    case "diagnostic_software_architecture":
+      return "diagnostic_software_architecture";
+    default:
+      return null;
+  }
+}
+
+async function _synthesizeFinalAnswerImpl(input: SynthesisInput): Promise<SynthesisResult> {
   const { validateSynthesisInputGuard } = await import("../../lib/admin-access-control/validators");
   try {
     validateSynthesisInputGuard(input);

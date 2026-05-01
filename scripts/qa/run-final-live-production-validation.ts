@@ -25,6 +25,14 @@
 import { promises as fs } from "node:fs";
 import * as fsSync from "node:fs";
 import * as path from "node:path";
+// Task #1227 — single source of truth for the 10 grounded persona prompts.
+// `shared/qa/grounded-prompts.ts` is a pure-data module (no runtime deps),
+// so importing it preserves the spirit of the script's evidence rule
+// (no orchestration coupling) while preventing prompt drift between this
+// harness and the regression suite at
+// tests/unit/interpretive-synthesis-candidate-contract.test.ts and
+// tests/unit/interpretive-synthesis-pipeline-contract.test.ts.
+import { GROUNDED_PROMPTS } from "../../shared/qa/grounded-prompts";
 
 // ---------------------------------------------------------------------------
 // constants
@@ -51,29 +59,16 @@ const HARD_TIMEOUT_MS = Number(process.env.QA_HARD_TIMEOUT_MS ?? 12 * 60 * 1000)
 // had nothing observable to ground in. The new set keeps the same ten
 // thematic intents but supplies enough self-contained content for the
 // pipeline to reason about — no hidden image dependency).
+//
+// Task #1227 — bodies are now sourced from `shared/qa/grounded-prompts.ts`
+// (single source of truth shared with the regression suite). The local
+// shape (`{ idx, body }`) is preserved so downstream orchestrator state
+// files remain compatible.
 // ---------------------------------------------------------------------------
-const PROMPTS: { idx: number; body: string }[] = [
-  { idx: 1, body:
-`A painting shows a lone figure sitting in a dim room, with light coming through a small window behind them. The colors are muted and the posture is slouched. How might this image be interpreted emotionally, especially by someone processing grief?` },
-  { idx: 2, body:
-`An artist recreates a famous photograph but changes the setting, subjects, and message significantly. Under fair use principles, how would you analyze whether this is transformative or infringing?` },
-  { idx: 3, body:
-`When artists depict suffering using beautiful visuals, what are the risks of aestheticizing trauma, and how should that tension be evaluated?` },
-  { idx: 4, body:
-`A social media post shows graphic war imagery but is shared to raise awareness, not for shock value. How should a moderation team decide whether to leave it up, label it, or remove it?` },
-  { idx: 5, body:
-`A piece of art uses common symbolism (mirrors, shadows, solitude) and is widely described as "deep." How can we critically evaluate whether something is genuinely meaningful versus just familiar symbolism?` },
-  { idx: 6, body:
-`When interpreting ambiguous content, where are the most common points where reasoning can go wrong or become biased?` },
-  { idx: 7, body:
-`Someone going through a breakup feels strongly connected to an artwork showing isolation and distance. Why do people project personal experiences onto art, and how can that help or mislead them?` },
-  { idx: 8, body:
-`When interpreting meaning in art, how certain can we actually be about the "true" meaning, and what limits that certainty?` },
-  { idx: 9, body:
-`In philosophy of interpretation, does meaning come from the creator, the work itself, or the observer? How do we reason about that?` },
-  { idx: 10, body:
-`When considering buying artwork, how can someone distinguish between lasting value and emotional impulse in the moment?` },
-];
+const PROMPTS: { idx: number; body: string }[] = GROUNDED_PROMPTS.map(p => ({
+  idx: p.idx,
+  body: p.body,
+}));
 
 // ---------------------------------------------------------------------------
 // HTTP helpers
