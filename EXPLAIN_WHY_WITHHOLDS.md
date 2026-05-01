@@ -312,9 +312,10 @@ discriminators captured; user-facing `withholdReason` shown):
 | 9  | 14303  | failed             | decision_ethics_tradeoff       | observability_gap       | runtime_crash; tracked as follow-up #1225                              |
 | 10 | 14301  | withheld           | personal_advisory_reflection   | synth_quality_failure   | correct_withhold; canonical envelope now enforced                      |
 
-> **Bucket counts:** `misrouted_prompt`=2, `synth_quality_failure`=6,
-> `observability_gap`=2, `gate_misfire`=0, `routing_loss`=0,
-> `expected_withhold`=0. Total = 10 (one row per prompt, every value
+> **Bucket counts (locked six-bucket taxonomy):** `correct_withhold`=0,
+> `misrouted_prompt`=2, `synth_quality_failure`=6,
+> `threshold_false_negative`=0, `validator_false_negative`=0,
+> `observability_gap`=2. Total = 10 (one row per prompt, every value
 > drawn from the locked six-bucket taxonomy — no exceptions).
 >
 > **Structured artifact** (machine-readable, one row per prompt with
@@ -322,18 +323,19 @@ discriminators captured; user-facing `withholdReason` shown):
 > memo at `.local/task1223/classification.json` and
 > `.local/task1223/classification.csv`.
 
-> **Note on the six-bucket taxonomy.** The bucket-selection rule above
-> defines exactly six allowed values
-> (`misrouted_prompt`, `synth_quality_failure`, `gate_misfire`,
-> `routing_loss`, `observability_gap`, `expected_withhold`) and the
-> task contract requires every one of the 10 prompts to land in
-> exactly one of them — no exceptions. Per that rule, prompts #6
-> (sid=14302) and #9 (sid=14303) are classified as
-> **`observability_gap`**: their phase loop crashed before the
-> integrity gate ran, so the system has no gate verdict to
-> classify against. Lacking the discriminator the other five buckets
-> rely on is itself an observability deficit, which is what the
-> `observability_gap` bucket is defined to capture.
+> **Note on the six-bucket taxonomy.** The locked taxonomy from the
+> task definition is exactly:
+> `correct_withhold`, `misrouted_prompt`, `synth_quality_failure`,
+> `threshold_false_negative`, `validator_false_negative`,
+> `observability_gap`. The task contract requires every one of the
+> 10 prompts to land in exactly one of those six values — no
+> exceptions. Per that rule, prompts #6 (sid=14302) and #9
+> (sid=14303) are classified as **`observability_gap`**: their
+> phase loop crashed before the integrity gate ran, so the system
+> has no gate verdict to classify against. Lacking the discriminator
+> the other five buckets rely on is itself an observability
+> deficit, which is what the `observability_gap` bucket is defined
+> to capture.
 >
 > The crash itself is **explanatory detail** under that
 > `observability_gap` row, not a separate bucket value. It is
