@@ -71,3 +71,11 @@ test-output/artifact-quality/
 # the way to `main`. See `patent_publication_state/README.md` for the
 # full history and rules for future tasks.
 
+# Task #1223 diagnostic harness state. `.local/task1223/state.json`
+# contains serialized session cookies captured by
+# `scripts/qa/diagnose-task1223-withholds.ts`. The system gitignore
+# excludes `.local/` already; this repo-level pin documents the
+# intent and protects the cookie file in environments where the
+# system gitignore is not enforced (e.g. forks, mirrors, CI images).
+.local/task1223/
+

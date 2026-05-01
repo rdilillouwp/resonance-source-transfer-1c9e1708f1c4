@@ -133,16 +133,32 @@ function pickPath(o: unknown, ...keys: string[]): unknown {
   return cur;
 }
 
+// The only finalStatus values the diagnostic harness emits when a
+// session reaches the publication gate. Anything else (`null`,
+// `harness_timeout`, `capture_error`, an unrecognized string, etc.)
+// means the run never produced a gate verdict, which is exactly
+// what `observability_gap` is defined for.
+const TERMINAL_GATE_STATUSES = new Set<string>(["withheld", "published"]);
+
 function deriveBucket(args: {
   finalStatus: string | null;
   lockedRouteFamily: string | null;
   preferredRouteFamily: string;
 }): { bucket: Bucket; rule: string } {
-  // Rule 1: phase loop crashed before the gate could classify.
+  // Rule 1a: phase loop crashed before the gate could classify.
   if (args.finalStatus === "failed") {
     return {
       bucket: "observability_gap",
-      rule: "rule_1_finalStatus_failed_no_gate_verdict",
+      rule: "rule_1a_finalStatus_failed_no_gate_verdict",
+    };
+  }
+  // Rule 1b: any non-terminal / unrecognized status (null,
+  // harness_timeout, capture_error, etc.) — the diagnostic harness
+  // did not capture enough signal to discriminate the other buckets.
+  if (args.finalStatus === null || !TERMINAL_GATE_STATUSES.has(args.finalStatus)) {
+    return {
+      bucket: "observability_gap",
+      rule: `rule_1b_non_terminal_status[${args.finalStatus ?? "null"}]_no_gate_verdict`,
     };
   }
   // Rule 2: route classifier locked the wrong family for this content type.
