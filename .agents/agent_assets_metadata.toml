@@ -1482,3 +1482,21 @@ id = "-nzKGkJlZKxMt6r20ljfe"
 uri = "file://.local/qa/task1228-live/_orchestrator.json"
 type = "unspecified"
 title = "Full per-prompt capture (sessions 127–136)"
+
+[[outputs]]
+id = "5yXMNlEM192vwSfad3i2w"
+uri = "file://.local/qa/single-prompt-2026-05-01/single-prompt-live-report.pdf"
+type = "pdf"
+title = "Live Run Report — Session 137 (scrubbed)"
+
+[[outputs]]
+id = "OgsahKAPscdJh00ajZDeq"
+uri = "file://.local/qa/single-prompt-2026-05-01/REPORT.md"
+type = "text"
+title = "Report (Markdown)"
+
+[[outputs]]
+id = "4TZstfDrFaFmQUPFlm-7Z"
+uri = "file://.local/qa/single-prompt-2026-05-01/state.json"
+type = "unspecified"
+title = "Raw capture (cookies + standardOutput redacted)"
