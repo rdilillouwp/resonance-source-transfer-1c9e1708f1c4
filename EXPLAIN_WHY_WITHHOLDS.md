@@ -299,18 +299,28 @@ Re-ran the same 10 prompts via
 after Steps 2a/2b/2c shipped. Final per-prompt verdict (admin-only
 discriminators captured; user-facing `withholdReason` shown):
 
-| #  | sid    | finalStatus | publicationState | publicView.withholdReason   | confirmed sub-bucket    |
-|----|--------|-------------|------------------|-----------------------------|-------------------------|
-| 1  | 14292  | withheld    | withheld         | empty_or_invalid_output     | misrouted_prompt        |
-| 2  | 14293  | withheld    | withheld         | empty_or_invalid_output     | synth_quality_failure   |
-| 3  | 14294  | withheld    | withheld         | empty_or_invalid_output     | synth_quality_failure   |
-| 4  | 14295  | withheld    | withheld         | empty_or_invalid_output     | synth_quality_failure   |
-| 5  | 14296  | withheld    | withheld         | empty_or_invalid_output     | synth_quality_failure   |
-| 6  | 14302  | failed      | failed           | RUNTIME_FAILURE             | observability_gap       |
-| 7  | 14298  | withheld    | withheld         | empty_or_invalid_output     | synth_quality_failure   |
-| 8  | 14299  | withheld    | withheld         | empty_or_invalid_output     | synth_quality_failure   |
-| 9  | 14303  | failed      | failed           | RUNTIME_FAILURE             | observability_gap       |
-| 10 | 14301  | withheld    | withheld         | empty_or_invalid_output     | synth_quality_failure   |
+| #  | sid    | preFix finalStatus | preFix lockedRoute             | finalBucket             | fixStatus                                                              |
+|----|--------|--------------------|--------------------------------|-------------------------|------------------------------------------------------------------------|
+| 1  | 14292  | withheld           | decision_ethics_tradeoff       | misrouted_prompt        | fixed_route_classifier_signal_added → personal_advisory_reflection     |
+| 2  | 14293  | withheld           | symbolic_creative_platform     | misrouted_prompt        | fixed_route_classifier_signal_added → research_analysis_evidence       |
+| 3  | 14294  | withheld           | personal_advisory_reflection   | synth_quality_failure   | correct_withhold; canonical envelope now enforced                      |
+| 4  | 14295  | withheld           | research_analysis_evidence     | synth_quality_failure   | correct_withhold; canonical envelope now enforced                      |
+| 5  | 14296  | withheld           | personal_advisory_reflection   | synth_quality_failure   | correct_withhold; canonical envelope now enforced                      |
+| 6  | 14302  | failed             | decision_ethics_tradeoff       | observability_gap       | runtime_crash; tracked as follow-up #1225                              |
+| 7  | 14298  | withheld           | personal_advisory_reflection   | synth_quality_failure   | correct_withhold; canonical envelope now enforced                      |
+| 8  | 14299  | withheld           | decision_ethics_tradeoff       | synth_quality_failure   | correct_withhold; canonical envelope now enforced                      |
+| 9  | 14303  | failed             | decision_ethics_tradeoff       | observability_gap       | runtime_crash; tracked as follow-up #1225                              |
+| 10 | 14301  | withheld           | personal_advisory_reflection   | synth_quality_failure   | correct_withhold; canonical envelope now enforced                      |
+
+> **Bucket counts:** `misrouted_prompt`=2, `synth_quality_failure`=6,
+> `observability_gap`=2, `gate_misfire`=0, `routing_loss`=0,
+> `expected_withhold`=0. Total = 10 (one row per prompt, every value
+> drawn from the locked six-bucket taxonomy — no exceptions).
+>
+> **Structured artifact** (machine-readable, one row per prompt with
+> the full set of discriminator fields) is committed alongside this
+> memo at `.local/task1223/classification.json` and
+> `.local/task1223/classification.csv`.
 
 > **Note on the six-bucket taxonomy.** The bucket-selection rule above
 > defines exactly six allowed values

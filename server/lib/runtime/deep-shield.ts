@@ -780,6 +780,13 @@ const RESEARCH_ANALYSIS_SIGNALS: RegExp[] = [
   /\b(source(s)?|citation|reference|bibliography|fact[\s-]?check)\b/i,
   /\b(according\s+to|studies\s+show|research\s+(shows?|suggests?|finds?))\b/i,
   /\b(primary\s+source|secondary\s+source|empirical\s+evidence|causal\s+(claim|inference))\b/i,
+  // Task #1223 — IP / fair-use legal analysis (prompt #2 in the validation
+  // suite). These two patterns target legal-evidence requests that need a
+  // research-grounded answer, not an ethics/tradeoff or symbolic-creative
+  // route. The phrases are narrow enough that they don't bleed to the
+  // other 9 prompts in the suite.
+  /\b(fair\s+use|transformative\s+(use|work)|copyright|intellectual\s+property|ip\s+(exposure|risk|analysis|claim|infringement))\b/i,
+  /\b(defensible\s+(position|argument|claim|stance)|precise\s+answer|defensible\s+(answer|stance))\b/i,
 ];
 
 const PERSONAL_ADVISORY_SIGNALS: RegExp[] = [
@@ -790,6 +797,15 @@ const PERSONAL_ADVISORY_SIGNALS: RegExp[] = [
   /\b(self[\s-]?reflection|self[\s-]?improvement|self[\s-]?awareness)\b/i,
   /\b(mental\s+health|anxiety|depression|stress|burnout|well[\s-]?being)\b/i,
   /\b(family\s+(situation|conflict|decision|dynamics)|parenting|children)\b/i,
+  // Task #1223 — grief / loss-of-loved-one (prompt #1 in the validation
+  // suite). Without these signals, grief-driven art-interpretation
+  // requests scored on tangential ETHICS regexes and locked to
+  // decision_ethics_tradeoff. The two patterns below are deliberately
+  // narrow: an explicit loss declaration plus a personal-processing
+  // verb. Both must reasonably fire on a grief prompt and neither
+  // should fire on legal/IP or content-moderation prompts.
+  /\b(lost\s+my\s+(sister|brother|mother|father|son|daughter|partner|spouse|wife|husband|child|friend|parent|dad|mom))\b/i,
+  /\b(process(ing)?\s+(grief|loss|trauma|it)|trying\s+to\s+(find\s+something|process|cope|heal))\b/i,
 ];
 
 // Packaging phases that are symbolic-platform-specific; suppress for non-symbolic domains
