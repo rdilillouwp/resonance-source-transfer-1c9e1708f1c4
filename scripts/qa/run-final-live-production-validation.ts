@@ -395,8 +395,12 @@ function pickRecord(s: OrchestratorState): { rec: PromptRecord; bucket: PromptRe
 
 function advanceCurrent(s: OrchestratorState): void {
   if (!s.current) return;
+  // Task #1228: per-task option to skip the rerun-6 / rerun-9 consistency
+  // phases when only the 10 primaries are required.
+  const skipReruns = process.env.QA_SKIP_RERUNS === "1";
   if (s.current.phase === "primary") {
     if (s.current.idx < 10) { s.current.idx += 1; return; }
+    if (skipReruns) { s.current = { phase: "done", idx: 0 }; return; }
     s.current = { phase: "rerun-6", idx: 6 }; return;
   }
   if (s.current.phase === "rerun-6") { s.current = { phase: "rerun-9", idx: 9 }; return; }
