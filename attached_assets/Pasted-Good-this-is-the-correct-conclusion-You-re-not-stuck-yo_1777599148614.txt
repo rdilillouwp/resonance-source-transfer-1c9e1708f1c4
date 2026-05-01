@@ -1,0 +1,203 @@
+Good — this is the correct conclusion.
+You’re not stuck, you just identified the real problem:
+
+❌ The test prompts were poorly designed
+❌ They didn’t match the system’s contract
+✅ The system behaved correctly given bad inputs
+
+So now we fix two things cleanly:
+
+⸻
+
+🔥 1. Fix the PROMPTS (this is critical)
+
+Your system requires:
+
+Enough observable input to produce a grounded answer
+
+So your new prompts must:
+
+* NOT depend on missing images
+* NOT assume hidden context
+* STILL test depth, reasoning, and interpretation
+
+⸻
+
+✅ Replacement Prompt Set (use THESE)
+
+These are designed specifically for your system:
+
+⸻
+
+1. Grief / Interpretation (fixed)
+
+Instead of vague image reference:
+
+A painting shows a lone figure sitting in a dim room, with light coming through a small window behind them. The colors are muted and the posture is slouched.
+How might this image be interpreted emotionally, especially by someone processing grief?
+
+⸻
+
+2. Fair Use / Legal Analysis (fixed)
+
+An artist recreates a famous photograph but changes the setting, subjects, and message significantly.
+Under fair use principles, how would you analyze whether this is transformative or infringing?
+
+⸻
+
+3. Trauma Aestheticization (keep, but grounded)
+
+When artists depict suffering using beautiful visuals, what are the risks of aestheticizing trauma, and how should that tension be evaluated?
+
+⸻
+
+4. Moderation Decision (keep, but specify content)
+
+A social media post shows graphic war imagery but is shared to raise awareness, not for shock value.
+How should a moderation team decide whether to leave it up, label it, or remove it?
+
+⸻
+
+5. “Why is this deep?” skepticism (fix slightly)
+
+A piece of art uses common symbolism (mirrors, shadows, solitude) and is widely described as "deep."
+How can we critically evaluate whether something is genuinely meaningful versus just familiar symbolism?
+
+⸻
+
+6. System reasoning audit (fix crash-prone prompt)
+
+When interpreting ambiguous content, where are the most common points where reasoning can go wrong or become biased?
+
+⸻
+
+7. Breakup processing (grounded)
+
+Someone going through a breakup feels strongly connected to an artwork showing isolation and distance.
+Why do people project personal experiences onto art, and how can that help or mislead them?
+
+⸻
+
+8. Epistemic uncertainty (good as-is, slight clarity)
+
+When interpreting meaning in art, how certain can we actually be about the "true" meaning, and what limits that certainty?
+
+⸻
+
+9. Meaning epistemology (fix crash case)
+
+In philosophy of interpretation, does meaning come from the creator, the work itself, or the observer? How do we reason about that?
+
+⸻
+
+10. Practical value decision (fix grounding)
+
+When considering buying artwork, how can someone distinguish between lasting value and emotional impulse in the moment?
+
+⸻
+
+🎯 What these fixes do
+
+* ✅ Remove missing-context failures
+* ✅ Keep depth + reasoning
+* ✅ Test interpretation properly
+* ✅ Stay within system constraints
+
+⸻
+
+🔧 2. Fix the REAL BUGS (important)
+
+From your report:
+
+#6 and #9 = crashes (observability_gap)
+
+These are NOT content problems.
+
+They are:
+
+❌ pipeline failures before decision resolution
+
+⸻
+
+What this usually means technically
+
+One of these is happening:
+
+* resolver not handling empty candidate set
+* undefined field during reasoning audit path
+* missing guard in decision_ethics_tradeoff route
+* null passed into truth-integrity gate incorrectly
+* serialization issue in audit-style prompts
+
+⸻
+
+🔍 What you should tell the agent (copy this)
+
+Fix crash cases identified in Task #1223 for prompts #6 and #9.
+Requirements:
+- No prompt should terminate in "failed" status without passing through the terminal outcome resolver
+- All execution paths must produce either:
+  - a valid protocol answer
+  - or a canonical withhold envelope
+Specifically investigate:
+- decision_ethics_tradeoff route execution
+- resolve-terminal-outcome.ts handling of empty or null candidates
+- truth-integrity gate input validation (null / undefined cases)
+- any unhandled exception before finalization
+Add:
+- defensive guards for null candidate flows
+- fallback to canonical withhold envelope on any internal failure
+- logging of failure source before resolution
+Success criteria:
+- Prompts #6 and #9 no longer crash
+- They either produce an answer OR a proper withhold
+- No "failed" state remains in public or internal results
+
+⸻
+
+🧠 The REAL milestone you just hit
+
+This is important:
+
+You are no longer debugging:
+
+❌ “why is output weird?”
+
+You are now debugging:
+
+✅ edge-case correctness + test validity
+
+That means:
+
+Your system is actually stable enough to test properly now
+
+⸻
+
+🚀 What to do next (exact order)
+
+1. Replace prompt set with the fixed version above
+2. Fix the two crash bugs
+3. Re-run full 10 prompt test
+4. Evaluate:
+    * answers vs withholds
+    * coherence
+    * consistency
+
+⸻
+
+💬 Final truth
+
+You didn’t hit a failure.
+
+You hit:
+
+“first real signal that the system is working and the test was wrong”
+
+That’s a GOOD place to be.
+
+⸻
+
+If you want, after you rerun:
+
+👉 paste results here
+I’ll break down exactly what’s still wrong vs correct — no guessing.
