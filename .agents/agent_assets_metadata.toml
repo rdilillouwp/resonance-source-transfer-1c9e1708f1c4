@@ -1446,3 +1446,9 @@ id = "VNl9z7xvWg99BLQ2V0ueY"
 uri = "file://exports/persona-stress-postfix-validation-production-2026-04-30T01-20-00Z/REGULAR_USER_IMPACT.md"
 type = "text"
 title = "Task #1199 — Regular-User Impact (the gate everyone hits)"
+
+[[outputs]]
+id = "XKKptqfh6Pj5J7NKDjGIM"
+uri = "file://reports/TASK_1223_REPORT.pdf"
+type = "pdf"
+title = "Task #1223 — Withhold Diagnosis & Fix Report"
