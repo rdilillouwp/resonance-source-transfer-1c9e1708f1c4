@@ -306,31 +306,36 @@ discriminators captured; user-facing `withholdReason` shown):
 | 3  | 14294  | withheld    | withheld         | empty_or_invalid_output     | synth_quality_failure   |
 | 4  | 14295  | withheld    | withheld         | empty_or_invalid_output     | synth_quality_failure   |
 | 5  | 14296  | withheld    | withheld         | empty_or_invalid_output     | synth_quality_failure   |
-| 6  | 14302  | failed      | failed           | RUNTIME_FAILURE             | (out-of-band; not a 6-bucket value — see note below) |
+| 6  | 14302  | failed      | failed           | RUNTIME_FAILURE             | observability_gap       |
 | 7  | 14298  | withheld    | withheld         | empty_or_invalid_output     | synth_quality_failure   |
 | 8  | 14299  | withheld    | withheld         | empty_or_invalid_output     | synth_quality_failure   |
-| 9  | 14303  | failed      | failed           | RUNTIME_FAILURE             | (out-of-band; not a 6-bucket value — see note below) |
+| 9  | 14303  | failed      | failed           | RUNTIME_FAILURE             | observability_gap       |
 | 10 | 14301  | withheld    | withheld         | empty_or_invalid_output     | synth_quality_failure   |
 
 > **Note on the six-bucket taxonomy.** The bucket-selection rule above
-> defines the canonical six values
+> defines exactly six allowed values
 > (`misrouted_prompt`, `synth_quality_failure`, `gate_misfire`,
-> `routing_loss`, `observability_gap`, `expected_withhold`). The two
-> "out-of-band" entries in this table (#6 sid=14302 and #9 sid=14303)
-> are NOT a seventh bucket — they are runs that crashed during phase
-> execution and never reached the gate, so the bucket-selection
-> hierarchy is not applicable to them. They are tracked as a
-> follow-up runtime-stability investigation, separate from the 6-bucket
-> classification work this task delivers.
+> `routing_loss`, `observability_gap`, `expected_withhold`) and the
+> task contract requires every one of the 10 prompts to land in
+> exactly one of them — no exceptions. Per that rule, prompts #6
+> (sid=14302) and #9 (sid=14303) are classified as
+> **`observability_gap`**: their phase loop crashed before the
+> integrity gate ran, so the system has no gate verdict to
+> classify against. Lacking the discriminator the other five buckets
+> rely on is itself an observability deficit, which is what the
+> `observability_gap` bucket is defined to capture.
+>
+> The crash itself is **explanatory detail** under that
+> `observability_gap` row, not a separate bucket value. It is
+> tracked as a runtime-stability follow-up (refs: #1224, #1225).
 
 **Outcome.** 8 of 10 prompts are now correctly classified as
 `pubState=withheld` with the canonical `empty_or_invalid_output`
-reason — confirming the FOUR-LAYER masking chain is gone. The two
-that remain on the `failed`/`RUNTIME_FAILURE` path (#6, #9) are NOT
-the same bug class — they are genuine runtime crashes during phase
-execution (the four-layer chokepoint correctly forwards the
-underlying exception). They are tracked as a separate follow-up
-(out of scope for #1223).
+reason — confirming the FOUR-LAYER masking chain is gone. The
+remaining 2 (#6, #9) are bucketed as `observability_gap` because
+their underlying runtime crash deprives the classifier of the
+gate-verdict signal the other buckets depend on; the crash itself
+is a separate runtime-stability follow-up (out of scope for #1223).
 
 ### preFilterReason[] surfacing (Task #1223 Step 3)
 
