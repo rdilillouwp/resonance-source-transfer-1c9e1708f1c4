@@ -1,35 +1,45 @@
 #!/usr/bin/env tsx
 /**
- * Task #1223 Step 2 — local-dev diagnostic harness (sequential, resumable).
+ * Task #1223 — diagnostic harness (sequential, resumable).
  *
  * Submits the 10 verbatim interpretive prompts from
- * `scripts/qa/run-final-live-production-validation.ts` against the
- * local dev server (http://localhost:5000), one at a time, polls each
- * to terminal, and writes a per-prompt JSON record (with the
- * Task #1223 `withholdReasonCode` from the admin readback) as it goes.
+ * `scripts/qa/run-final-live-production-validation.ts` against a target
+ * server (default http://localhost:5000; override with TASK1223_BASE_URL
+ * to point at any reachable server, including a deployed instance),
+ * one at a time, polls each to terminal, and writes a per-prompt JSON
+ * record (with the Task #1223 `withholdReasonCode` from the admin
+ * readback) as it goes.
  *
  * Why sequential: parallel redemption of one invite code races on the
  * `code already used` lock and the per-user `run already in progress`
  * 409. Sequential processing avoids both, and each prompt completes
- * in ~30-90s end-to-end on local dev.
+ * in ~30-90s end-to-end against a warm server.
  *
- * Why resumable: bash here has a 2-minute timeout per shell call. The
- * harness writes its state to `.local/task1223/state.json` after every
- * prompt and skips already-captured indices on subsequent invocations.
+ * Why resumable: shell calls in this environment have a 2-minute
+ * timeout. The harness writes its state to `.local/task1223/state.json`
+ * after every prompt and skips already-captured indices on subsequent
+ * invocations. Use the `submit-all` + `poll-all` modes to overlap
+ * synth latency across prompts when the budget is tight.
  *
- * Why local: localhost requests are 127.0.0.1, which short-circuits
- * the per-IP ban gate at server/routes.ts:12879. No
- * VALIDATION_BYPASS_TOKEN required (Task #1221 burned three captures
- * on egress-IP bans before realising this).
+ * Why localhost is the default: localhost requests are 127.0.0.1,
+ * which short-circuits the per-IP ban gate at server/routes.ts:12879
+ * and avoids burning captures on egress-IP bans (Task #1221 burned
+ * three captures on this before realising it). To run against any
+ * other reachable server, set TASK1223_BASE_URL.
  *
  * Usage:
  *   ADMIN_EMAIL=… ADMIN_PASSWORD=… tsx scripts/qa/diagnose-task1223-withholds.ts step
+ *   ADMIN_EMAIL=… ADMIN_PASSWORD=… TASK1223_BASE_URL=https://example.replit.app \
+ *     tsx scripts/qa/diagnose-task1223-withholds.ts submit-all
  *   ADMIN_EMAIL=… ADMIN_PASSWORD=… tsx scripts/qa/diagnose-task1223-withholds.ts reset
  */
 import { promises as fs } from "node:fs";
 import * as path from "node:path";
 
-const BASE = process.env.LOCAL_BASE_URL ?? "http://localhost:5000";
+const BASE =
+  process.env.TASK1223_BASE_URL ??
+  process.env.LOCAL_BASE_URL ??
+  "http://localhost:5000";
 const ADMIN_EMAIL = process.env.ADMIN_EMAIL!;
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD!;
 if (!ADMIN_EMAIL || !ADMIN_PASSWORD) throw new Error("ADMIN_EMAIL + ADMIN_PASSWORD required");
@@ -90,8 +100,13 @@ Not emotionally \u2014 in terms of value, use, or what it adds to my space or th
 ];
 
 class CookieJar {
-  private store = new Map<string, string>();
-  ingest(setCookies: string[]): void {
+  private store: Map<string, string>;
+  constructor(initial?: ReadonlyMap<string, string> | Record<string, string> | null) {
+    this.store = initial instanceof Map
+      ? new Map(initial)
+      : new Map(initial ? Object.entries(initial) : []);
+  }
+  ingest(setCookies: readonly string[]): void {
     for (const sc of setCookies) {
       const [pair] = sc.split(";");
       const eq = pair.indexOf("=");
@@ -107,20 +122,46 @@ class CookieJar {
   toHeader(): string { return [...this.store.entries()].map(([k, v]) => `${k}=${v}`).join("; "); }
   serialize(): Record<string, string> { return Object.fromEntries(this.store.entries()); }
   static deserialize(o: Record<string, string> | undefined | null): CookieJar {
-    const j = new CookieJar();
-    if (o) for (const [k, v] of Object.entries(o)) (j as any).store.set(k, v);
-    return j;
+    return new CookieJar(o ?? null);
   }
 }
 
+interface HeadersWithGetSetCookie extends Headers {
+  getSetCookie(): string[];
+}
+function hasGetSetCookie(headers: Headers): headers is HeadersWithGetSetCookie {
+  const fn = (headers as { getSetCookie?: unknown }).getSetCookie;
+  return typeof fn === "function";
+}
 function readSetCookieList(headers: Headers): string[] {
-  const raw = (headers as any).getSetCookie?.() as string[] | undefined;
-  if (raw && Array.isArray(raw)) return raw;
+  if (hasGetSetCookie(headers)) {
+    const raw = headers.getSetCookie();
+    if (Array.isArray(raw)) return raw;
+  }
   const single = headers.get("set-cookie");
   return single ? [single] : [];
 }
 
-async function http<T = any>(jar: CookieJar, method: string, url: string, body?: unknown, opts: { timeoutMs?: number } = {}): Promise<{ status: number; json: T | null }> {
+type JsonValue =
+  | null
+  | boolean
+  | number
+  | string
+  | JsonValue[]
+  | { [key: string]: JsonValue | undefined };
+
+interface HttpResponse<T> {
+  status: number;
+  json: T | null;
+}
+
+async function http<T = JsonValue>(
+  jar: CookieJar,
+  method: string,
+  url: string,
+  body?: unknown,
+  opts: { timeoutMs?: number } = {},
+): Promise<HttpResponse<T>> {
   const headers: Record<string, string> = { "user-agent": "Task1223Diagnostic/1.0", "origin": BASE, "referer": `${BASE}/` };
   if (body !== undefined) headers["content-type"] = "application/json";
   const cookie = jar.toHeader();
@@ -133,10 +174,43 @@ async function http<T = any>(jar: CookieJar, method: string, url: string, body?:
     const res = await fetch(`${BASE}${url}`, { method, headers, body: body !== undefined ? JSON.stringify(body) : undefined, signal: ctrl.signal });
     jar.ingest(readSetCookieList(res.headers));
     const text = await res.text();
-    let json: any = null;
-    try { json = JSON.parse(text); } catch { json = text; }
+    let json: T | null = null;
+    try { json = JSON.parse(text) as T; } catch { json = text as unknown as T; }
     return { status: res.status, json };
   } finally { clearTimeout(t); }
+}
+
+function errorMessage(e: unknown): string {
+  if (e instanceof Error) return e.message;
+  if (typeof e === "string") return e;
+  try { return JSON.stringify(e); } catch { return String(e); }
+}
+function pickString(v: unknown): string | null {
+  return typeof v === "string" && v.length > 0 ? v : null;
+}
+function pickNumber(v: unknown): number | null {
+  return typeof v === "number" && Number.isFinite(v) ? v : null;
+}
+function asRecord(v: unknown): Record<string, unknown> | null {
+  return v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
+}
+function extractSessionId(json: unknown): number | null {
+  const obj = asRecord(json);
+  if (!obj) return null;
+  const candidates = [obj.sessionId, obj.session_id, obj.id];
+  for (const c of candidates) {
+    if (typeof c === "number" && Number.isFinite(c)) return c;
+    if (typeof c === "string" && c.trim() !== "" && !Number.isNaN(Number(c))) return Number(c);
+  }
+  return null;
+}
+function pickFromAdminInvite(json: unknown, fallback: string): string {
+  const obj = asRecord(json);
+  if (obj && typeof obj.code === "string" && obj.code.length > 0) return obj.code;
+  return fallback;
+}
+function safePreview(v: unknown, max = 200): string {
+  try { return JSON.stringify(v).slice(0, max); } catch { return String(v).slice(0, max); }
 }
 
 async function seedCsrf(jar: CookieJar): Promise<void> {
@@ -154,9 +228,39 @@ async function loginAdmin(): Promise<CookieJar> {
 
 async function mintInviteForPrompt(adminJar: CookieJar, idx: number): Promise<string> {
   const customCode = `T1223P${idx}_${Date.now().toString(36).toUpperCase().slice(-5)}`;
-  const r = await http<any>(adminJar, "POST", "/api/admin/invites", { label: `TASK-1223-DIAG-P${idx}`, maxUses: 5, customCode, adaptiveCalibrationEnabled: true });
-  if (r.status !== 200 && r.status !== 201) throw new Error(`mint invite p${idx} failed: ${r.status} ${JSON.stringify(r.json)}`);
-  return (r.json as any).code ?? customCode;
+  const r = await http(adminJar, "POST", "/api/admin/invites", { label: `TASK-1223-DIAG-P${idx}`, maxUses: 5, customCode, adaptiveCalibrationEnabled: true });
+  if (r.status !== 200 && r.status !== 201) throw new Error(`mint invite p${idx} failed: ${r.status} ${safePreview(r.json)}`);
+  return pickFromAdminInvite(r.json, customCode);
+}
+
+interface CapturedHttp {
+  status?: number;
+  json?: unknown;
+  error?: string;
+}
+interface DerivedFields {
+  publicationState?: string | null;
+  publicationReasonCode?: string | null;
+  finalPublicAnswerSource?: string | null;
+  failureReason?: string | null;
+  inputContentType?: string | null;
+  routePhaseCount?: number | null;
+  confidencePosture?: string | null;
+  answerLen?: number;
+  answerPreview?: string | null;
+  chosenSource?: string | null;
+  confidenceTier?: string | null;
+  withheld?: boolean | null;
+  candidateCount?: number | null;
+  consensusScore?: number | null;
+  agreementType?: string | null;
+  coherenceScore?: number | null;
+  contradictionCount?: number | null;
+  repairDriftRejected?: boolean | null;
+  fallbackUsed?: boolean | null;
+  withholdReasonCode?: string | null;
+  synthOutputClass?: string | null;
+  publicFallback?: unknown;
 }
 
 interface PromptResult {
@@ -164,16 +268,16 @@ interface PromptResult {
   inviteCode: string | null;
   sessionId: number | null;
   submitStatus: number | null;
-  submitJson: any;
+  submitJson: unknown;
   finalStatus: string | null;
   pollCount: number;
   startedAt: string | null;
   completedAt: string | null;
   durationMs: number;
-  publicView: any;
-  adminAdaptive: any;
-  adminContent: any;
-  derived: any;
+  publicView: CapturedHttp | null;
+  adminAdaptive: CapturedHttp | null;
+  adminContent: CapturedHttp | null;
+  derived: DerivedFields;
   error: string | null;
 }
 
@@ -183,7 +287,7 @@ interface InflightSession {
   sessionId: number;
   userJarSerialized: Record<string, string>;
   submittedAt: string;
-  submitJson: any;
+  submitJson: unknown;
 }
 
 interface State {
@@ -206,31 +310,41 @@ async function submitOne(p: { idx: number; body: string }, adminJar: CookieJar):
     const userJar = new CookieJar();
     await seedCsrf(userJar);
     const redeem = await http(userJar, "POST", "/api/public/invite/redeem", { code: inviteCode, termsAccepted: true });
-    if (redeem.status !== 200) return { idx: p.idx, error: `redeem_${redeem.status}:${JSON.stringify(redeem.json).substring(0,200)}` };
-    const submit = await http<any>(userJar, "POST", "/api/public/run", { input: p.body, provider: "openai" });
-    const sid = (submit.json as any)?.sessionId ?? (submit.json as any)?.session_id ?? (submit.json as any)?.id ?? null;
-    if (![200, 201, 202].includes(submit.status) || sid == null) return { idx: p.idx, error: `submit_${submit.status}:${JSON.stringify(submit.json).substring(0,200)}` };
+    if (redeem.status !== 200) return { idx: p.idx, error: `redeem_${redeem.status}:${safePreview(redeem.json)}` };
+    const submit = await http(userJar, "POST", "/api/public/run", { input: p.body, provider: "openai" });
+    const sid = extractSessionId(submit.json);
+    if (![200, 201, 202].includes(submit.status) || sid == null) return { idx: p.idx, error: `submit_${submit.status}:${safePreview(submit.json)}` };
     return {
-      idx: p.idx, inviteCode, sessionId: Number(sid),
+      idx: p.idx, inviteCode, sessionId: sid,
       userJarSerialized: userJar.serialize(),
       submittedAt: new Date().toISOString(),
       submitJson: submit.json,
     };
-  } catch (e: any) {
-    return { idx: p.idx, error: `exception:${e?.message ?? String(e)}` };
+  } catch (e: unknown) {
+    return { idx: p.idx, error: `exception:${errorMessage(e)}` };
   }
 }
 
-async function pollOnce(inf: InflightSession): Promise<{ done: boolean; status: string | null; b: any }> {
+interface PollResult {
+  done: boolean;
+  status: string | null;
+  b: unknown;
+}
+
+const TERMINAL_STATUSES = ["completed", "failed", "withheld", "hardlocked", "blocked", "stopped"] as const;
+const TERMINAL_DELIVERY_STATES = ["completed", "failed", "withheld", "hardlocked", "blocked"] as const;
+
+async function pollOnce(inf: InflightSession): Promise<PollResult> {
   const userJar = CookieJar.deserialize(inf.userJarSerialized);
-  const poll = await http<any>(userJar, "GET", `/api/public/sessions/${inf.sessionId}/auto-run-status`);
-  const b: any = poll.json;
+  const poll = await http(userJar, "GET", `/api/public/sessions/${inf.sessionId}/auto-run-status`);
+  const b = poll.json;
   if (poll.status === 404) return { done: true, status: "session_404", b };
-  const s = String(b?.status ?? "").toLowerCase();
-  const ds = String(b?.deliveryState ?? "").toLowerCase();
-  if (["completed","failed","withheld","hardlocked","blocked","stopped"].includes(s)) return { done: true, status: s, b };
-  if (["completed","failed","withheld","hardlocked","blocked"].includes(ds)) return { done: true, status: ds, b };
-  if (b?.isDelivered === true && b?.deliveredAt) return { done: true, status: "delivered", b };
+  const obj = asRecord(b);
+  const s = String(obj?.status ?? "").toLowerCase();
+  const ds = String(obj?.deliveryState ?? "").toLowerCase();
+  if ((TERMINAL_STATUSES as readonly string[]).includes(s)) return { done: true, status: s, b };
+  if ((TERMINAL_DELIVERY_STATES as readonly string[]).includes(ds)) return { done: true, status: ds, b };
+  if (obj?.isDelivered === true && obj?.deliveredAt) return { done: true, status: "delivered", b };
   return { done: false, status: null, b };
 }
 
@@ -244,44 +358,50 @@ async function captureFinal(inf: InflightSession, adminJar: CookieJar, finalStat
     publicView: null, adminAdaptive: null, adminContent: null, derived: {}, error: null,
   };
   result.durationMs = Date.parse(result.completedAt!) - Date.parse(inf.submittedAt);
-  try { const v = await http(userJar, "GET", `/api/public/session/${inf.sessionId}/view`); result.publicView = { status: v.status, json: v.json }; } catch (e: any) { result.publicView = { error: e?.message }; }
-  try { const a = await http(adminJar, "GET", `/api/admin/sessions/${inf.sessionId}/adaptive-intelligence`); result.adminAdaptive = { status: a.status, json: a.json }; } catch (e: any) { result.adminAdaptive = { error: e?.message }; }
-  try { const c = await http(adminJar, "GET", `/api/admin/sessions/${inf.sessionId}/content`); result.adminContent = { status: c.status, json: c.json }; } catch (e: any) { result.adminContent = { error: e?.message }; }
+  try { const v = await http(userJar, "GET", `/api/public/session/${inf.sessionId}/view`); result.publicView = { status: v.status, json: v.json }; } catch (e: unknown) { result.publicView = { error: errorMessage(e) }; }
+  try { const a = await http(adminJar, "GET", `/api/admin/sessions/${inf.sessionId}/adaptive-intelligence`); result.adminAdaptive = { status: a.status, json: a.json }; } catch (e: unknown) { result.adminAdaptive = { error: errorMessage(e) }; }
+  try { const c = await http(adminJar, "GET", `/api/admin/sessions/${inf.sessionId}/content`); result.adminContent = { status: c.status, json: c.json }; } catch (e: unknown) { result.adminContent = { error: errorMessage(e) }; }
   result.derived = deriveCore(result.publicView?.json, result.adminAdaptive?.json, inf.submitJson);
   return result;
 }
 
-function deriveCore(viewer: any, adaptive: any, submitJson: any) {
-  const out: any = {};
-  out.publicationState = viewer?.publicationState ?? null;
-  out.publicationReasonCode = viewer?.publicationReasonCode ?? null;
-  out.finalPublicAnswerSource = viewer?.finalPublicAnswerSource ?? null;
-  out.failureReason = viewer?.failureReason ?? null;
-  out.inputContentType = submitJson?.inputContentType ?? null;
-  out.routePhaseCount = submitJson?.routePhaseCount ?? null;
-  const pr = viewer?.publicResponse;
-  if (pr && typeof pr === "object") {
-    out.confidencePosture = pr.confidencePosture ?? null;
+function deriveCore(viewer: unknown, adaptive: unknown, submitJson: unknown): DerivedFields {
+  const v = asRecord(viewer);
+  const sj = asRecord(submitJson);
+  const out: DerivedFields = {
+    publicationState: pickString(v?.publicationState),
+    publicationReasonCode: pickString(v?.publicationReasonCode),
+    finalPublicAnswerSource: pickString(v?.finalPublicAnswerSource),
+    failureReason: pickString(v?.failureReason),
+    inputContentType: pickString(sj?.inputContentType),
+    routePhaseCount: pickNumber(sj?.routePhaseCount),
+  };
+  const pr = asRecord(v?.publicResponse);
+  if (pr) {
+    out.confidencePosture = pickString(pr.confidencePosture);
     out.answerLen = typeof pr.answer === "string" ? pr.answer.length : 0;
     out.answerPreview = typeof pr.answer === "string" ? pr.answer.slice(0, 240) : null;
-    if (pr.truthIntegrity) {
-      out.chosenSource = pr.truthIntegrity.chosenSource ?? null;
-      out.confidenceTier = pr.truthIntegrity.confidenceTier ?? null;
-      out.withheld = pr.truthIntegrity.withheld ?? null;
-      out.candidateCount = pr.truthIntegrity.candidateCount ?? null;
-      out.consensusScore = pr.truthIntegrity.consensusScore ?? null;
-      out.agreementType = pr.truthIntegrity.agreementType ?? null;
-      out.coherenceScore = pr.truthIntegrity.coherenceScore ?? null;
-      out.contradictionCount = pr.truthIntegrity.contradictionCount ?? null;
-      out.repairDriftRejected = pr.truthIntegrity.repairDriftRejected ?? null;
-      out.fallbackUsed = pr.truthIntegrity.fallbackUsed ?? null;
+    const ti = asRecord(pr.truthIntegrity);
+    if (ti) {
+      out.chosenSource = pickString(ti.chosenSource);
+      out.confidenceTier = pickString(ti.confidenceTier);
+      out.withheld = typeof ti.withheld === "boolean" ? ti.withheld : null;
+      out.candidateCount = pickNumber(ti.candidateCount);
+      out.consensusScore = pickNumber(ti.consensusScore);
+      out.agreementType = pickString(ti.agreementType);
+      out.coherenceScore = pickNumber(ti.coherenceScore);
+      out.contradictionCount = pickNumber(ti.contradictionCount);
+      out.repairDriftRejected = typeof ti.repairDriftRejected === "boolean" ? ti.repairDriftRejected : null;
+      out.fallbackUsed = typeof ti.fallbackUsed === "boolean" ? ti.fallbackUsed : null;
     }
   }
   // Admin-only fields (Task #1223 mirror)
-  const meta = adaptive?.telemetry?.truthIntegrityMetadata ?? null;
+  const a = asRecord(adaptive);
+  const tel = asRecord(a?.telemetry);
+  const meta = asRecord(tel?.truthIntegrityMetadata);
   if (meta) {
-    out.withholdReasonCode = meta.withholdReasonCode ?? null;
-    out.synthOutputClass = meta.synthOutputClass ?? null;
+    out.withholdReasonCode = pickString(meta.withholdReasonCode);
+    out.synthOutputClass = pickString(meta.synthOutputClass);
     out.publicFallback = meta.publicFallback ?? null;
   }
   return out;
@@ -302,15 +422,15 @@ async function runOnePrompt(p: { idx: number; body: string }, adminJar: CookieJa
     await seedCsrf(userJar);
     const redeem = await http(userJar, "POST", "/api/public/invite/redeem", { code: inviteCode, termsAccepted: true });
     if (redeem.status !== 200) {
-      result.error = `redeem_${redeem.status}:${JSON.stringify(redeem.json)}`;
+      result.error = `redeem_${redeem.status}:${safePreview(redeem.json)}`;
       result.completedAt = new Date().toISOString(); result.durationMs = Date.now() - t0;
       return result;
     }
-    const submit = await http<any>(userJar, "POST", "/api/public/run", { input: p.body, provider: "openai" });
+    const submit = await http(userJar, "POST", "/api/public/run", { input: p.body, provider: "openai" });
     result.submitStatus = submit.status;
     result.submitJson = submit.json;
-    const sid = (submit.json as any)?.sessionId ?? (submit.json as any)?.session_id ?? (submit.json as any)?.id ?? null;
-    result.sessionId = sid != null ? Number(sid) : null;
+    const sid = extractSessionId(submit.json);
+    result.sessionId = sid;
     if (![200, 201, 202].includes(submit.status) || !result.sessionId) {
       result.error = `submit_${submit.status}`;
       result.completedAt = new Date().toISOString(); result.durationMs = Date.now() - t0;
@@ -319,24 +439,25 @@ async function runOnePrompt(p: { idx: number; body: string }, adminJar: CookieJa
     const deadline = Date.now() + HARD_TIMEOUT_MS;
     while (Date.now() < deadline) {
       result.pollCount++;
-      const poll = await http<any>(userJar, "GET", `/api/public/sessions/${result.sessionId}/auto-run-status`);
-      const b: any = poll.json;
+      const poll = await http(userJar, "GET", `/api/public/sessions/${result.sessionId}/auto-run-status`);
+      const b = poll.json;
       if (poll.status === 404) { result.finalStatus = "session_404"; break; }
-      const s = String(b?.status ?? "").toLowerCase();
-      const ds = String(b?.deliveryState ?? "").toLowerCase();
-      if (["completed","failed","withheld","hardlocked","blocked","stopped"].includes(s)) { result.finalStatus = s; break; }
-      if (["completed","failed","withheld","hardlocked","blocked"].includes(ds)) { result.finalStatus = ds; break; }
-      if (b?.isDelivered === true && b?.deliveredAt) { result.finalStatus = "delivered"; break; }
-      if (b?.serverCompletedAt && (b?.completedCount === b?.totalPhases || b?.deliveryState)) { result.finalStatus = "completed-derived"; break; }
+      const obj = asRecord(b);
+      const s = String(obj?.status ?? "").toLowerCase();
+      const ds = String(obj?.deliveryState ?? "").toLowerCase();
+      if ((TERMINAL_STATUSES as readonly string[]).includes(s)) { result.finalStatus = s; break; }
+      if ((TERMINAL_DELIVERY_STATES as readonly string[]).includes(ds)) { result.finalStatus = ds; break; }
+      if (obj?.isDelivered === true && obj?.deliveredAt) { result.finalStatus = "delivered"; break; }
+      if (obj?.serverCompletedAt && (obj?.completedCount === obj?.totalPhases || obj?.deliveryState)) { result.finalStatus = "completed-derived"; break; }
       await new Promise(r => setTimeout(r, POLL_INTERVAL_MS));
     }
     if (!result.finalStatus) result.finalStatus = "harness_timeout";
-    try { const v = await http(userJar, "GET", `/api/public/session/${result.sessionId}/view`); result.publicView = { status: v.status, json: v.json }; } catch (e: any) { result.publicView = { error: e?.message }; }
-    try { const a = await http(adminJar, "GET", `/api/admin/sessions/${result.sessionId}/adaptive-intelligence`); result.adminAdaptive = { status: a.status, json: a.json }; } catch (e: any) { result.adminAdaptive = { error: e?.message }; }
-    try { const c = await http(adminJar, "GET", `/api/admin/sessions/${result.sessionId}/content`); result.adminContent = { status: c.status, json: c.json }; } catch (e: any) { result.adminContent = { error: e?.message }; }
+    try { const v = await http(userJar, "GET", `/api/public/session/${result.sessionId}/view`); result.publicView = { status: v.status, json: v.json }; } catch (e: unknown) { result.publicView = { error: errorMessage(e) }; }
+    try { const a = await http(adminJar, "GET", `/api/admin/sessions/${result.sessionId}/adaptive-intelligence`); result.adminAdaptive = { status: a.status, json: a.json }; } catch (e: unknown) { result.adminAdaptive = { error: errorMessage(e) }; }
+    try { const c = await http(adminJar, "GET", `/api/admin/sessions/${result.sessionId}/content`); result.adminContent = { status: c.status, json: c.json }; } catch (e: unknown) { result.adminContent = { error: errorMessage(e) }; }
     result.derived = deriveCore(result.publicView?.json, result.adminAdaptive?.json, result.submitJson);
-  } catch (e: any) {
-    result.error = `exception:${e?.message ?? String(e)}`;
+  } catch (e: unknown) {
+    result.error = `exception:${errorMessage(e)}`;
   }
   result.completedAt = new Date().toISOString();
   result.durationMs = Date.now() - t0;
@@ -393,7 +514,7 @@ async function runOnePrompt(p: { idx: number; body: string }, adminJar: CookieJa
       const inflight = Object.values(state.inflight!).filter(i => !state.results[i.idx]);
       if (inflight.length === 0) { process.stdout.write(`[poll-all] all done\n`); break; }
       const polls = await Promise.all(inflight.map(async i => {
-        try { return { i, ...(await pollOnce(i)) }; } catch (e: any) { return { i, done: false, status: null, b: { __pollError: e?.message } as any }; }
+        try { return { i, ...(await pollOnce(i)) }; } catch (e: unknown) { return { i, done: false, status: null, b: { __pollError: errorMessage(e) } as unknown }; }
       }));
       let progressed = false;
       for (const r of polls) {
@@ -406,7 +527,7 @@ async function runOnePrompt(p: { idx: number; body: string }, adminJar: CookieJa
             await saveState(state);
             process.stdout.write(`[done] #${r.i.idx} captured pubState=${final.derived?.publicationState ?? "-"} code=${final.derived?.withholdReasonCode ?? "-"} src=${final.derived?.chosenSource ?? "-"}\n`);
             progressed = true;
-          } catch (e: any) { process.stdout.write(`[done] #${r.i.idx} CAPTURE FAILED: ${e?.message ?? e}\n`); }
+          } catch (e: unknown) { process.stdout.write(`[done] #${r.i.idx} CAPTURE FAILED: ${errorMessage(e)}\n`); }
         }
       }
       if (!progressed) await new Promise(rr => setTimeout(rr, POLL_INTERVAL_MS));
@@ -424,18 +545,20 @@ async function runOnePrompt(p: { idx: number; body: string }, adminJar: CookieJa
     let r: PromptResult;
     try {
       r = await runOnePrompt(p, adminJar);
-    } catch (e: any) {
-      process.stdout.write(`[run] #${p.idx} OUTER EXCEPTION: ${e?.stack ?? e?.message ?? String(e)}\n`);
+    } catch (e: unknown) {
+      const msg = errorMessage(e);
+      const stack = e instanceof Error && e.stack ? e.stack : msg;
+      process.stdout.write(`[run] #${p.idx} OUTER EXCEPTION: ${stack}\n`);
       r = {
         idx: p.idx, inviteCode: null, sessionId: null, submitStatus: null, submitJson: null,
         finalStatus: null, pollCount: 0, startedAt: new Date().toISOString(), completedAt: new Date().toISOString(),
         durationMs: 0, publicView: null, adminAdaptive: null, adminContent: null, derived: {},
-        error: `outer_exception:${e?.message ?? String(e)}`,
+        error: `outer_exception:${msg}`,
       };
     }
     state.results[p.idx] = r;
-    try { await saveState(state); } catch (e: any) {
-      process.stdout.write(`[run] #${p.idx} SAVE FAILED: ${e?.message ?? String(e)}\n`);
+    try { await saveState(state); } catch (e: unknown) {
+      process.stdout.write(`[run] #${p.idx} SAVE FAILED: ${errorMessage(e)}\n`);
     }
     process.stdout.write(`[run] #${p.idx} done sid=${r.sessionId} status=${r.finalStatus} pubState=${r.derived?.publicationState ?? "-"} withh=${r.derived?.withheld ?? "-"} code=${r.derived?.withholdReasonCode ?? "-"} src=${r.derived?.chosenSource ?? "-"} ms=${r.durationMs} err=${r.error ?? "-"}\n`);
   }
