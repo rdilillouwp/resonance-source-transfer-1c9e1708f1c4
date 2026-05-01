@@ -562,26 +562,33 @@ async function buildConsistency(s: OrchestratorState): Promise<void> {
   await bootstrap(s);
   await saveState(s);
 
-  if (mode === "step") {
-    const stepStart = Date.now();
-    const deadline = stepStart + STEP_BUDGET_MS;
-    while (Date.now() < deadline) {
-      const before = s.current ? `${s.current.phase}#${s.current.idx}` : "done";
-      await advanceOne(s, deadline);
-      await saveState(s);
-      const after = s.current ? `${s.current.phase}#${s.current.idx}` : "done";
-      if (s.current?.phase === "done") {
-        s.done = true;
-        s.completed_at = nowIso();
-        await buildConsistency(s);
+  if (mode === "step" || mode === "loop") {
+    const isLoop = mode === "loop";
+    const totalDeadline = isLoop ? Date.now() + Number(process.env.QA_LOOP_TOTAL_MS ?? 90 * 60 * 1000) : Number.POSITIVE_INFINITY;
+    let iterNum = 0;
+    while (Date.now() < totalDeadline) {
+      iterNum += 1;
+      const stepStart = Date.now();
+      const deadline = stepStart + STEP_BUDGET_MS;
+      while (Date.now() < deadline) {
+        const before = s.current ? `${s.current.phase}#${s.current.idx}` : "done";
+        await advanceOne(s, deadline);
         await saveState(s);
-        console.log(`[done] all prompts captured at ${s.completed_at}`);
-        break;
+        const after = s.current ? `${s.current.phase}#${s.current.idx}` : "done";
+        if (s.current?.phase === "done") {
+          s.done = true;
+          s.completed_at = nowIso();
+          await buildConsistency(s);
+          await saveState(s);
+          console.log(`[done] all prompts captured at ${s.completed_at}`);
+          return;
+        }
+        if (before === after && Date.now() >= deadline - 1000) break;
       }
-      // If we just advanced, keep going within budget. If we're still on the same record (mid-poll), we already exhausted budget inside advanceOne.
-      if (before === after && Date.now() >= deadline - 1000) break;
+      console.log(`[step end iter=${iterNum}] elapsed=${Math.round((Date.now() - stepStart) / 1000)}s current=${s.current?.phase ?? "done"}#${s.current?.idx ?? 0} done=${s.done}`);
+      if (!isLoop || s.done) break;
     }
-    console.log(`[step end] elapsed=${Math.round((Date.now() - stepStart) / 1000)}s current=${s.current?.phase ?? "done"}#${s.current?.idx ?? 0} done=${s.done}`);
+    if (isLoop) console.log(`[loop end] iters=${iterNum} done=${s.done}`);
   } else if (mode === "reset") {
     try { await fs.unlink(STATE_PATH); } catch {}
     console.log("state reset");

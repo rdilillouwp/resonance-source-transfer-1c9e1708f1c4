@@ -1458,3 +1458,9 @@ id = "zsR0O10RraIPKVtGi4P4K"
 uri = "file://reports/TASK_1226_REPORT.pdf"
 type = "pdf"
 title = "Task #1226 — Final Report & Deliverables"
+
+[[outputs]]
+id = "84v1oaN0aNa9LnvJCSvnn"
+uri = "file://.local/qa/task1226-live-v2/task1226-combined-deliverables.pdf"
+type = "pdf"
+title = "Task #1226 — Combined Live-Production Deliverables (10 prompts)"
