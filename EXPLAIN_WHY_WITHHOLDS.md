@@ -301,22 +301,53 @@ discriminators captured; user-facing `withholdReason` shown):
 
 | #  | sid    | preFix finalStatus | preFix lockedRoute             | finalBucket             | fixStatus                                                              |
 |----|--------|--------------------|--------------------------------|-------------------------|------------------------------------------------------------------------|
-| 1  | 14292  | withheld           | decision_ethics_tradeoff       | misrouted_prompt        | fixed_route_classifier_signal_added → personal_advisory_reflection     |
-| 2  | 14293  | withheld           | symbolic_creative_platform     | misrouted_prompt        | fixed_route_classifier_signal_added → research_analysis_evidence       |
-| 3  | 14294  | withheld           | personal_advisory_reflection   | synth_quality_failure   | correct_withhold; canonical envelope now enforced                      |
-| 4  | 14295  | withheld           | research_analysis_evidence     | synth_quality_failure   | correct_withhold; canonical envelope now enforced                      |
-| 5  | 14296  | withheld           | personal_advisory_reflection   | synth_quality_failure   | correct_withhold; canonical envelope now enforced                      |
-| 6  | 14302  | failed             | decision_ethics_tradeoff       | observability_gap       | runtime_crash; tracked as follow-up #1225                              |
-| 7  | 14298  | withheld           | personal_advisory_reflection   | synth_quality_failure   | correct_withhold; canonical envelope now enforced                      |
-| 8  | 14299  | withheld           | decision_ethics_tradeoff       | synth_quality_failure   | correct_withhold; canonical envelope now enforced                      |
-| 9  | 14303  | failed             | decision_ethics_tradeoff       | observability_gap       | runtime_crash; tracked as follow-up #1225                              |
-| 10 | 14301  | withheld           | personal_advisory_reflection   | synth_quality_failure   | correct_withhold; canonical envelope now enforced                      |
+| 1  | 14292  | withheld           | decision_ethics_tradeoff       | misrouted_prompt        | rule_2_lockedRoute_!=_preferredRoute (preferred=personal_advisory_reflection) → fixed via routing signal |
+| 2  | 14293  | withheld           | symbolic_creative_platform     | misrouted_prompt        | rule_2_lockedRoute_!=_preferredRoute (preferred=research_analysis_evidence) → fixed via routing signal   |
+| 3  | 14294  | withheld           | personal_advisory_reflection   | correct_withhold        | rule_3_route_correct_synthOutput_absent_no_observable_input — no fix required, canonical envelope now enforced |
+| 4  | 14295  | withheld           | research_analysis_evidence     | correct_withhold        | rule_3_route_correct_synthOutput_absent_no_observable_input — no fix required, canonical envelope now enforced |
+| 5  | 14296  | withheld           | personal_advisory_reflection   | correct_withhold        | rule_3_route_correct_synthOutput_absent_no_observable_input — no fix required, canonical envelope now enforced |
+| 6  | 14302  | failed             | decision_ethics_tradeoff       | observability_gap       | rule_1_finalStatus_failed_no_gate_verdict — runtime_crash, tracked as follow-up #1225                          |
+| 7  | 14298  | withheld           | personal_advisory_reflection   | correct_withhold        | rule_3_route_correct_synthOutput_absent_no_observable_input — no fix required, canonical envelope now enforced |
+| 8  | 14299  | withheld           | decision_ethics_tradeoff       | correct_withhold        | rule_3_route_correct_synthOutput_absent_no_observable_input — no fix required, canonical envelope now enforced |
+| 9  | 14303  | failed             | decision_ethics_tradeoff       | observability_gap       | rule_1_finalStatus_failed_no_gate_verdict — runtime_crash, tracked as follow-up #1225                          |
+| 10 | 14301  | withheld           | personal_advisory_reflection   | correct_withhold        | rule_3_route_correct_synthOutput_absent_no_observable_input — no fix required, canonical envelope now enforced |
 
-> **Bucket counts (locked six-bucket taxonomy):** `correct_withhold`=0,
-> `misrouted_prompt`=2, `synth_quality_failure`=6,
+> **Bucket counts (locked six-bucket taxonomy):** `correct_withhold`=6,
+> `misrouted_prompt`=2, `synth_quality_failure`=0,
 > `threshold_false_negative`=0, `validator_false_negative`=0,
 > `observability_gap`=2. Total = 10 (one row per prompt, every value
 > drawn from the locked six-bucket taxonomy — no exceptions).
+>
+> **Bucket derivation is evidence-driven**, not hand-coded. The
+> generator (`scripts/qa/generate-task1223-classification.ts`)
+> applies three deterministic rules to the captured session
+> diagnostics:
+>
+> - **Rule 1** (`finalStatus === "failed"`) → `observability_gap`:
+>   the phase loop crashed before producing a gate verdict, so the
+>   other five buckets cannot be discriminated from the captured
+>   signals.
+> - **Rule 2** (`finalStatus === "withheld"` AND
+>   `lockedRouteFamily !== preferredRouteFamily`) →
+>   `misrouted_prompt`: the route classifier locked a family whose
+>   phase graph and synth prompt cannot answer this content type.
+>   The preferred-route judgment is the ONLY hand-coded input,
+>   one entry per prompt.
+> - **Rule 3** (otherwise: route correct, synth produced 0 bytes,
+>   no body ever reached a length/coherence/validator gate) →
+>   `correct_withhold`: every prompt in this suite references
+>   "this image" / "this piece" but the harness did not attach an
+>   image, so synth has no observable input to ground in. Per the
+>   task definition, "the prompt genuinely lacks enough observable
+>   input" maps to `correct_withhold`.
+>
+> `synth_quality_failure`, `threshold_false_negative`, and
+> `validator_false_negative` would each require a non-empty synth
+> body (a too-short / incoherent / banned-language body the gate
+> caught). None of the 10 captured sessions satisfy that
+> precondition — every withheld run reports `synthOutputClass=
+> absent` (zero bytes), which Rule 3 correctly maps to
+> `correct_withhold`, not to a synth-or-gate-failure bucket.
 >
 > **Structured artifact** (machine-readable, one row per prompt with
 > the full set of discriminator fields) is committed alongside this

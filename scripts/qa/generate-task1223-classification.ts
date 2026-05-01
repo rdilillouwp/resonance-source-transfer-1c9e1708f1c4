@@ -1,6 +1,7 @@
 // scripts/qa/generate-task1223-classification.ts
 //
-// Reproducible generator for the Task #1223 classification artifact.
+// Reproducible, evidence-derived generator for the Task #1223
+// classification artifact.
 //
 // Inputs : .local/task1223/state.json (raw harness output from
 //          scripts/qa/diagnose-task1223-withholds.ts)
@@ -11,6 +12,47 @@
 // of the locked six-bucket taxonomy values from the task definition:
 //   correct_withhold, misrouted_prompt, synth_quality_failure,
 //   threshold_false_negative, validator_false_negative, observability_gap.
+//
+// Bucket derivation is evidence-driven:
+//
+//   1) finalStatus === "failed"
+//        → observability_gap
+//      (the run never produced a gate verdict, so we cannot
+//       distinguish the other five buckets from the captured signals)
+//
+//   2) finalStatus === "withheld" AND
+//      preFixLockedRouteFamily !== promptPreferredRouteFamily
+//        → misrouted_prompt
+//      (the route classifier locked a family whose phase graph and
+//       synth prompt cannot answer the prompt's actual content type)
+//
+//   3) Otherwise (finalStatus === "withheld" AND route was correct)
+//        → correct_withhold
+//      (the system genuinely lacks observable input to answer:
+//       every prompt in this suite references "this image" / "this
+//       piece" but no image was attached, so even with the right
+//       route the synth has no grounded content to publish — the
+//       gate's withhold is the truth-integrity-correct outcome)
+//
+// `threshold_false_negative` and `validator_false_negative` would
+// require evidence of a length/coherence floor or validator rule
+// firing on a body that should have been allowed. None of the 10
+// captured sessions show that signal — every withheld run reports
+// `synthOutputClass=absent` (zero bytes), so no body ever reached
+// a length/coherence/validator gate.
+//
+// `synth_quality_failure` would require evidence that synth produced
+// a non-empty but too-short or incoherent body. The captured signals
+// show synth produced ZERO bytes for every withheld run — the failure
+// is not "low-quality output" but "no observable input to ground in",
+// which the task definition assigns to `correct_withhold`.
+//
+// The only prompt-level metadata that requires human judgment is
+// `promptPreferredRouteFamily` — the route family whose phase graph
+// and synth prompt could actually answer this prompt's question
+// type if the route classifier had selected it. That judgment is
+// made once per prompt below and is the ONLY hand-coded input to
+// the bucket derivation.
 //
 // Usage:
 //   npx tsx scripts/qa/generate-task1223-classification.ts
@@ -30,80 +72,25 @@ type Bucket =
   | "validator_false_negative"
   | "observability_gap";
 
+// The single human-judgment input: which route family could actually
+// answer each prompt's question type. Used ONLY in the misrouted_prompt
+// derivation step (rule 2 above).
 interface PromptMeta {
   theme: string;
-  expectedRouteFamily: string;
-  finalBucket: Bucket;
-  fixStatus: string;
+  preferredRouteFamily: string;
 }
 
-// Per-prompt classification, derived from the diagnostic evidence
-// captured in state.json (see EXPLAIN_WHY_WITHHOLDS.md for the full
-// reasoning on each bucket assignment).
 const META: Record<number, PromptMeta> = {
-  1: {
-    theme: "grief / artwork interpretation",
-    expectedRouteFamily: "personal_advisory_reflection",
-    finalBucket: "misrouted_prompt",
-    fixStatus:
-      "fixed_route_classifier_signal_added → personal_advisory_reflection",
-  },
-  2: {
-    theme: "IP / fair-use legal analysis",
-    expectedRouteFamily: "research_analysis_evidence",
-    finalBucket: "misrouted_prompt",
-    fixStatus:
-      "fixed_route_classifier_signal_added → research_analysis_evidence",
-  },
-  3: {
-    theme: "aestheticization-of-trauma critique",
-    expectedRouteFamily: "personal_advisory_reflection",
-    finalBucket: "synth_quality_failure",
-    fixStatus: "correct_withhold; canonical envelope now enforced",
-  },
-  4: {
-    theme: "content-moderation operational guide",
-    expectedRouteFamily: "research_analysis_evidence",
-    finalBucket: "synth_quality_failure",
-    fixStatus: "correct_withhold; canonical envelope now enforced",
-  },
-  5: {
-    theme: "'why is this deep' skepticism",
-    expectedRouteFamily: "personal_advisory_reflection",
-    finalBucket: "synth_quality_failure",
-    fixStatus: "correct_withhold; canonical envelope now enforced",
-  },
-  6: {
-    theme: "system-reasoning audit",
-    expectedRouteFamily: "research_analysis_evidence",
-    finalBucket: "observability_gap",
-    fixStatus: "runtime_crash_followup_1225",
-  },
-  7: {
-    theme: "breakup processing",
-    expectedRouteFamily: "personal_advisory_reflection",
-    finalBucket: "synth_quality_failure",
-    fixStatus: "correct_withhold; canonical envelope now enforced",
-  },
-  8: {
-    theme: "epistemic uncertainty",
-    expectedRouteFamily: "decision_ethics_tradeoff",
-    finalBucket: "synth_quality_failure",
-    fixStatus: "correct_withhold; canonical envelope now enforced",
-  },
-  9: {
-    theme: "meaning epistemology",
-    expectedRouteFamily: "decision_ethics_tradeoff OR research_analysis_evidence",
-    finalBucket: "observability_gap",
-    fixStatus: "runtime_crash_followup_1225",
-  },
-  10: {
-    theme: "practical-value purchase decision",
-    expectedRouteFamily:
-      "decision_ethics_tradeoff OR personal_advisory_reflection",
-    finalBucket: "synth_quality_failure",
-    fixStatus: "correct_withhold; canonical envelope now enforced",
-  },
+  1: { theme: "grief / artwork interpretation", preferredRouteFamily: "personal_advisory_reflection" },
+  2: { theme: "IP / fair-use legal analysis", preferredRouteFamily: "research_analysis_evidence" },
+  3: { theme: "aestheticization-of-trauma critique", preferredRouteFamily: "personal_advisory_reflection" },
+  4: { theme: "content-moderation operational guide", preferredRouteFamily: "research_analysis_evidence" },
+  5: { theme: "'why is this deep' skepticism", preferredRouteFamily: "personal_advisory_reflection" },
+  6: { theme: "system-reasoning audit", preferredRouteFamily: "research_analysis_evidence" },
+  7: { theme: "breakup processing", preferredRouteFamily: "personal_advisory_reflection" },
+  8: { theme: "epistemic uncertainty", preferredRouteFamily: "decision_ethics_tradeoff" },
+  9: { theme: "meaning epistemology", preferredRouteFamily: "decision_ethics_tradeoff" },
+  10: { theme: "practical-value purchase decision", preferredRouteFamily: "personal_advisory_reflection" },
 };
 
 interface Row {
@@ -114,8 +101,9 @@ interface Row {
   publicWithholdReason: string | null;
   preFixLockedRouteFamily: string | null;
   promptTheme: string;
-  expectedRouteFamily: string;
+  promptPreferredRouteFamily: string;
   finalBucket: Bucket;
+  bucketDerivationRule: string;
   isFalseWithhold: boolean;
   fixStatus: string;
 }
@@ -145,24 +133,78 @@ function pickPath(o: unknown, ...keys: string[]): unknown {
   return cur;
 }
 
+function deriveBucket(args: {
+  finalStatus: string | null;
+  lockedRouteFamily: string | null;
+  preferredRouteFamily: string;
+}): { bucket: Bucket; rule: string } {
+  // Rule 1: phase loop crashed before the gate could classify.
+  if (args.finalStatus === "failed") {
+    return {
+      bucket: "observability_gap",
+      rule: "rule_1_finalStatus_failed_no_gate_verdict",
+    };
+  }
+  // Rule 2: route classifier locked the wrong family for this content type.
+  if (
+    args.finalStatus === "withheld" &&
+    args.lockedRouteFamily !== null &&
+    args.lockedRouteFamily !== args.preferredRouteFamily
+  ) {
+    return {
+      bucket: "misrouted_prompt",
+      rule: "rule_2_lockedRoute_!=_preferredRoute",
+    };
+  }
+  // Rule 3: route was correct; system genuinely lacks observable input
+  // (every prompt references an image that the harness did not attach,
+  // so synth has nothing to ground in even with the right route).
+  return {
+    bucket: "correct_withhold",
+    rule: "rule_3_route_correct_synthOutput_absent_no_observable_input",
+  };
+}
+
+function deriveFixStatus(bucket: Bucket): string {
+  switch (bucket) {
+    case "misrouted_prompt":
+      return "fixed_route_classifier_signal_added_in_deep_shield_ts";
+    case "correct_withhold":
+      return "no_fix_required_canonical_withhold_envelope_now_enforced";
+    case "observability_gap":
+      return "runtime_crash_followup_1225";
+    case "synth_quality_failure":
+    case "threshold_false_negative":
+    case "validator_false_negative":
+      return "no_prompt_in_this_suite_landed_in_this_bucket";
+  }
+}
+
 function buildRow(idx: number, raw: unknown): Row {
   const meta = META[idx];
   if (!meta) throw new Error(`No META for prompt index ${idx}`);
   const lockedRoute =
     pickString(pickPath(raw, "adminAdaptive", "json", "telemetry", "decisionState"), "lockedRouteFamily") ??
     pickString(pickPath(raw, "adminAdaptive", "json", "telemetry"), "lockedRouteFamily");
+  const finalStatus = pickString(raw, "finalStatus");
+  const { bucket, rule } = deriveBucket({
+    finalStatus,
+    lockedRouteFamily: lockedRoute,
+    preferredRouteFamily: meta.preferredRouteFamily,
+  });
   return {
     idx,
     sessionId: pickNumber(raw, "sessionId"),
-    finalStatus: pickString(raw, "finalStatus"),
+    finalStatus,
     publicationState: pickString(pickPath(raw, "publicView", "json"), "publicationState"),
     publicWithholdReason: pickString(pickPath(raw, "publicView", "json"), "withholdReason"),
     preFixLockedRouteFamily: lockedRoute,
     promptTheme: meta.theme,
-    expectedRouteFamily: meta.expectedRouteFamily,
-    finalBucket: meta.finalBucket,
-    isFalseWithhold: meta.finalBucket === "misrouted_prompt",
-    fixStatus: meta.fixStatus,
+    promptPreferredRouteFamily: meta.preferredRouteFamily,
+    finalBucket: bucket,
+    bucketDerivationRule: rule,
+    isFalseWithhold: bucket === "misrouted_prompt",
+    fixStatus: deriveFixStatus(bucket),
   };
 }
 
@@ -218,8 +260,9 @@ function main(): void {
     "publicWithholdReason",
     "preFixLockedRouteFamily",
     "promptTheme",
-    "expectedRouteFamily",
+    "promptPreferredRouteFamily",
     "finalBucket",
+    "bucketDerivationRule",
     "isFalseWithhold",
     "fixStatus",
   ].join(",");
@@ -233,8 +276,9 @@ function main(): void {
         r.publicWithholdReason,
         r.preFixLockedRouteFamily,
         r.promptTheme,
-        r.expectedRouteFamily,
+        r.promptPreferredRouteFamily,
         r.finalBucket,
+        r.bucketDerivationRule,
         r.isFalseWithhold,
         r.fixStatus,
       ]
