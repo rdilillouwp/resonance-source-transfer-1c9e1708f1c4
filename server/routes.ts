@@ -14332,77 +14332,9 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
           //     with a route exception.
           // The bias is intentionally conservative; see the classifier
           // file for the exact allow-list.
-          const { classifyPhaseLoopError } = await import("./lib/runtime/phase-loop-error-classifier");
-          const _classification = classifyPhaseLoopError(err);
-          const _stack = err instanceof Error ? (err.stack ?? "<no stack>") : "<non-Error throw>";
-          console.error(
-            `[PHASE-LOOP-SAFETY-NET] Session ${session.id} ` +
-            `class=${_classification.class} marker=${_classification.matchedMarker} ` +
-            `errorClass=${_classification.errorClassName} ` +
-            `lastPhaseIndex=${lastPhaseIndex} lastPhaseId=${liveRoute[lastPhaseIndex] ?? ""} ` +
-            `message="${_classification.errorMessage.replace(/\n/g, " ").slice(0, 240)}"\n` +
-            `[PHASE-LOOP-SAFETY-NET] stack:\n${_stack}`,
-          );
-
-          if (_classification.class === "route") {
-            // Known route exception → canonical withhold envelope.
-            try {
-              const { writeCanonicalTerminalStatus } = await import("./lib/runtime/four-layer-contract");
-              await writeCanonicalTerminalStatus({
-                sessionId: session.id,
-                reason: "hard_withhold",
-                inputs: {
-                  hasDeliverable: false,
-                  hardWithheld: true,
-                  certificationBlocked: false,
-                  infrastructureFailed: false,
-                },
-                storage,
-                phaseIndex: lastPhaseIndex,
-              });
-              await storage.createAuditLog({
-                sessionId: session.id,
-                action: "phase_loop_safety_net_route_withhold",
-                details: {
-                  errorClass: _classification.errorClassName,
-                  matchedMarker: _classification.matchedMarker,
-                  lastPhaseId: liveRoute[lastPhaseIndex] ?? "",
-                  lastPhaseIndex,
-                },
-              }).catch(() => {});
-              await tryRefundStandardRun("phase_execution").catch(refundErr => console.error(`[SPINE] tryRefundStandardRun failed for session ${session.id} (route-withhold):`, refundErr));
-              if (notifyEmail) {
-                const completionEmailClaimed = await storage.createAuditLogIfAbsent({ sessionId: session.id, action: "completion_email_sent", details: { status: "withheld", sentAt: Date.now(), via: "public_run_route_withhold" } });
-                if (completionEmailClaimed) {
-                  sendRunCompletionEmail({
-                    to: notifyEmail,
-                    sessionId: session.id,
-                    status: "completed",
-                    phasesCompleted: lastPhaseIndex,
-                    totalPhases: liveRoute.length,
-                  }).catch(e => console.error(`[PUBLIC RUN] Email notification error for session ${session.id}:`, e));
-                }
-              }
-              return; // safety net handled it; do NOT fall through to failSession
-            } catch (canonErr) {
-              // Writing the canonical withhold itself failed — that IS
-              // an infra problem. Promote to the failed path below with
-              // a clear admin breadcrumb.
-              console.error(
-                `[PHASE-LOOP-SAFETY-NET] Session ${session.id}: canonical-withhold write failed; ` +
-                `falling through to failSession path:`,
-                canonErr,
-              );
-              // fall through
-            }
-          }
-
-          // Either an infra exception OR a route exception whose
-          // canonical-withhold write itself failed. Either way: write
-          // the failed status AND stash the infra metadata for admins.
-          await failSession(session.id, lastPhaseIndex, "Routes terminal write (route_failed)").catch(statusErr => console.error(`[PUBLIC RUN] Failed to update session ${session.id} status to failed:`, statusErr));
-          // Persist admin-only infra attribution under a NEW key on
-          // adaptiveIntelligence. Public surfaces never read this key:
+          // Delegate the route-vs-infra decision to the testable helper.
+          // Public surfaces never read the `infraFailure` admin-only key
+          // it persists on adaptiveIntelligence:
           //   • `public-response-for-session.ts` → `buildInternalAssessment`
           //     constructs a strongly-typed InternalAssessment that only
           //     carries known, audited fields (it does not forward
@@ -14415,37 +14347,50 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
           //     to compute integrityScore + report-state derivations and
           //     never includes the raw blob in the response payload.
           // Admin-only consumers (e.g. /api/admin/*) may read this freely.
-          try {
-            const _existingSess = await storage.getSession(session.id);
-            const _existingAi = (_existingSess?.adaptiveIntelligence as Record<string, unknown> | null) || {};
-            await storage.updateSessionAdaptiveIntelligence(session.id, {
-              ..._existingAi,
-              infraFailure: {
-                infraFailureClass: _classification.matchedMarker,
-                errorClassName: _classification.errorClassName,
-                errorMessage: _classification.errorMessage.slice(0, 1000),
-                lastPhaseId: liveRoute[lastPhaseIndex] ?? "",
-                lastPhaseIndex,
-                stackPreview: _stack.split("\n").slice(0, 12).join("\n"),
-                capturedAt: new Date().toISOString(),
-                source: "public_run_iife_catch",
-                originalClassification: _classification.class,
-              },
-            });
-          } catch (aiErr) {
-            console.error(`[PHASE-LOOP-SAFETY-NET] Session ${session.id}: failed to persist infraFailure metadata:`, aiErr);
-          }
-          await storage.createAuditLog({
+          const { handlePhaseLoopFailure: _handlePhaseLoopFailure } = await import(
+            "./lib/runtime/phase-loop-safety-net"
+          );
+          const _safetyOutcome = await _handlePhaseLoopFailure({
             sessionId: session.id,
-            action: "phase_loop_safety_net_infra_failure",
-            details: {
-              errorClass: _classification.errorClassName,
-              matchedMarker: _classification.matchedMarker,
-              lastPhaseId: liveRoute[lastPhaseIndex] ?? "",
-              lastPhaseIndex,
-              originalClassification: _classification.class,
-            },
-          }).catch(() => {});
+            err,
+            lastPhaseIndex,
+            lastPhaseId: liveRoute[lastPhaseIndex] ?? "",
+            source: "public_run_iife_catch",
+            storage,
+          });
+
+          if (_safetyOutcome.action === "route_withhold") {
+            // Canonical hard_withhold envelope already persisted by the
+            // helper. Run the route-branch downstream side-effects and
+            // return early — do NOT fall through to failSession.
+            await tryRefundStandardRun("phase_execution").catch(refundErr =>
+              console.error(`[SPINE] tryRefundStandardRun failed for session ${session.id} (route-withhold):`, refundErr),
+            );
+            if (notifyEmail) {
+              const completionEmailClaimed = await storage.createAuditLogIfAbsent({
+                sessionId: session.id,
+                action: "completion_email_sent",
+                details: { status: "withheld", sentAt: Date.now(), via: "public_run_route_withhold" },
+              });
+              if (completionEmailClaimed) {
+                sendRunCompletionEmail({
+                  to: notifyEmail,
+                  sessionId: session.id,
+                  status: "completed",
+                  phasesCompleted: lastPhaseIndex,
+                  totalPhases: liveRoute.length,
+                }).catch(e => console.error(`[PUBLIC RUN] Email notification error for session ${session.id}:`, e));
+              }
+            }
+            return; // safety net handled it
+          }
+
+          // Failed-status path: helper already persisted the
+          // adaptiveIntelligence.infraFailure attribution + audit log.
+          // Run the existing failSession + refund + email side-effects.
+          await failSession(session.id, lastPhaseIndex, "Routes terminal write (route_failed)").catch(statusErr =>
+            console.error(`[PUBLIC RUN] Failed to update session ${session.id} status to failed:`, statusErr),
+          );
 
           const _failedPhaseId = liveRoute[lastPhaseIndex] ?? "";
           const _execFailStage: BillingFailureStage = await (async (): Promise<BillingFailureStage> => {
