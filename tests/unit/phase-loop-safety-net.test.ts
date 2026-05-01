@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   handlePhaseLoopFailure,
   type SafetyNetStorage,
@@ -143,11 +143,12 @@ describe("phase-loop-safety-net (Task #1226 — behavior tests)", () => {
     expect(aiWrites).toHaveLength(0);
   });
 
-  it("INFRA branch: a DatabaseError throws action='failed_status' and persists infraFailure metadata on adaptiveIntelligence", async () => {
+  it("INFRA branch: a DatabaseError (no route marker) yields action='failed_status' and persists infraFailure metadata on adaptiveIntelligence", async () => {
     const { storage, audits, aiWrites } = makeMockStorage({ initialAi: { existing: "value" } });
     const { fn: writeCanonical, calls: canonicalCalls } = makeFakeWriteCanonical();
 
-    // Build an Error whose name is an INFRA marker (DatabaseError).
+    // After the policy flip, DatabaseError is NOT on the route allow-list,
+    // so it falls through to the default infra branch.
     const err = new Error("connection terminated unexpectedly");
     err.name = "DatabaseError";
 
@@ -174,7 +175,7 @@ describe("phase-loop-safety-net (Task #1226 — behavior tests)", () => {
     expect(persistedAi).toMatchObject({
       existing: "value", // existing AI keys preserved
       infraFailure: {
-        infraFailureClass: expect.stringContaining("DatabaseError"),
+        infraFailureClass: "default_no_route_marker_matched",
         errorClassName: "DatabaseError",
         errorMessage: expect.stringContaining("connection terminated"),
         lastPhaseId: PHASE_ID,
@@ -191,24 +192,25 @@ describe("phase-loop-safety-net (Task #1226 — behavior tests)", () => {
     expect(audits[0].action).toBe("phase_loop_safety_net_infra_failure");
   });
 
-  it("INFRA branch: ECONNREFUSED message classifies as infra even on a generic Error", async () => {
+  it("INFRA branch: a vanilla Error with no markers defaults to infra (policy: route is allow-list)", async () => {
     const { storage, audits, aiWrites } = makeMockStorage();
     const { fn: writeCanonical } = makeFakeWriteCanonical();
 
-    const err = new Error("connect ECONNREFUSED 127.0.0.1:5432");
+    const err = new Error("something unexpected went wrong in phase loop");
 
     const outcome = await handlePhaseLoopFailure({
       sessionId: SESSION_ID,
       err,
       lastPhaseIndex: PHASE_INDEX,
       lastPhaseId: PHASE_ID,
-      source: "test_econnrefused",
+      source: "test_default_infra",
       storage,
       writeCanonicalTerminalStatusFn: writeCanonical,
     });
 
     expect(outcome.action).toBe("failed_status");
     expect(outcome.classification.class).toBe("infra");
+    expect(outcome.classification.matchedMarker).toBe("default_no_route_marker_matched");
     expect(aiWrites).toHaveLength(1);
     expect(audits).toHaveLength(1);
     expect(audits[0].action).toBe("phase_loop_safety_net_infra_failure");
@@ -358,5 +360,173 @@ describe("phase-loop-safety-net (Task #1226 — behavior tests)", () => {
     expect(canonicalCalls).toHaveLength(0);
     expect(aiWrites).toHaveLength(1);
     expect(audits).toHaveLength(1);
+  });
+});
+
+// ─── Session-boundary integration tests ────────────────────────────────
+// These tests wire the safety net through the REAL writeCanonicalTerminalStatus
+// chokepoint and assert the DB-level session-status outcomes. They cover
+// the full end-to-end terminal write that the route/infra branches drive.
+
+import { __setTerminalOutcomeV2FlagForTests } from "../../server/lib/runtime/terminal-outcome/feature-flag";
+
+describe("phase-loop-safety-net — session-boundary integration (Task #1226)", () => {
+  // Force legacy chokepoint ON so writeCanonicalTerminalStatus directly
+  // calls storage.updateSessionStatus and we can assert the terminal write.
+  beforeEach(() => {
+    __setTerminalOutcomeV2FlagForTests(false);
+  });
+  afterEach(() => {
+    __setTerminalOutcomeV2FlagForTests(null);
+  });
+
+  function makeIntegrationStorage() {
+    const audits: AuditCall[] = [];
+    const aiWrites: AiUpdateCall[] = [];
+    const statusWrites: { sessionId: number; status: string; phaseIndex: number }[] = [];
+    let currentAi: Record<string, unknown> = {};
+    const storage: SafetyNetStorage = {
+      async getSession() {
+        return { adaptiveIntelligence: currentAi };
+      },
+      async updateSessionAdaptiveIntelligence(sessionId, ai) {
+        currentAi = ai;
+        aiWrites.push({ sessionId, ai });
+        return ai;
+      },
+      async createAuditLog(entry) {
+        audits.push(entry);
+        return entry;
+      },
+      async updateSessionStatus(sessionId, status, phaseIndex) {
+        statusWrites.push({ sessionId, status, phaseIndex });
+        return null;
+      },
+    };
+    return { storage, audits, aiWrites, statusWrites };
+  }
+
+  it("ROUTE throw → REAL writeCanonicalTerminalStatus writes session status='hardlocked' (canonical hard_withhold)", async () => {
+    const { storage, audits, aiWrites, statusWrites } = makeIntegrationStorage();
+
+    // Real route exception — message matches the route allow-list pattern.
+    const err = new Error("synthesis returned undefined for candidate idx 0");
+
+    const outcome = await handlePhaseLoopFailure({
+      sessionId: 8001,
+      err,
+      lastPhaseIndex: 5,
+      lastPhaseId: "decision_ethics",
+      source: "integration_route_test",
+      storage,
+      // No writeCanonicalTerminalStatusFn override — uses the real one.
+    });
+
+    expect(outcome.action).toBe("route_withhold");
+    expect(outcome.classification.class).toBe("route");
+
+    // The real chokepoint must have written 'hardlocked' to the DB.
+    expect(statusWrites).toEqual([{ sessionId: 8001, status: "hardlocked", phaseIndex: 5 }]);
+
+    // Route audit emitted, infra metadata NOT persisted.
+    expect(audits).toHaveLength(1);
+    expect(audits[0].action).toBe("phase_loop_safety_net_route_withhold");
+    expect(aiWrites).toHaveLength(0);
+  });
+
+  it("INFRA throw → REAL terminal write path is NOT invoked; helper persists infraFailure metadata for the caller's failSession to consume", async () => {
+    const { storage, audits, aiWrites, statusWrites } = makeIntegrationStorage();
+
+    // Vanilla Error with no route marker → default infra branch.
+    const err = new Error("something went catastrophically wrong");
+
+    const outcome = await handlePhaseLoopFailure({
+      sessionId: 8002,
+      err,
+      lastPhaseIndex: 7,
+      lastPhaseId: "decision_ethics",
+      source: "integration_infra_test",
+      storage,
+    });
+
+    expect(outcome.action).toBe("failed_status");
+    expect(outcome.classification.class).toBe("infra");
+
+    // Helper does NOT write the session status itself on the infra branch —
+    // that is the caller's failSession() responsibility (so the existing
+    // failed-status side-effects retain their semantics). Verify by
+    // asserting NO session-status write happened from inside the helper.
+    expect(statusWrites).toEqual([]);
+
+    // Helper DID persist the admin-only infra attribution.
+    expect(aiWrites).toHaveLength(1);
+    const ai = aiWrites[0].ai;
+    expect(ai.infraFailure).toBeDefined();
+    const infraFailure = ai.infraFailure as Record<string, unknown>;
+    expect(infraFailure.errorClassName).toBe("Error");
+    expect(infraFailure.lastPhaseId).toBe("decision_ethics");
+    expect(infraFailure.lastPhaseIndex).toBe(7);
+    expect(infraFailure.source).toBe("integration_infra_test");
+    expect(infraFailure.originalClassification).toBe("infra");
+
+    // Audit emitted.
+    expect(audits).toHaveLength(1);
+    expect(audits[0].action).toBe("phase_loop_safety_net_infra_failure");
+  });
+
+  it("ROUTE throw whose REAL canonical-write fails → falls through to infra and persists canonErr attribution (no status write succeeded)", async () => {
+    // Storage whose updateSessionStatus throws — so writeCanonicalTerminalStatus
+    // bubbles the failure up to the safety net, which must reclassify to infra.
+    const audits: AuditCall[] = [];
+    const aiWrites: AiUpdateCall[] = [];
+    let currentAi: Record<string, unknown> = {};
+    const storage: SafetyNetStorage = {
+      async getSession() {
+        return { adaptiveIntelligence: currentAi };
+      },
+      async updateSessionAdaptiveIntelligence(sessionId, ai) {
+        currentAi = ai;
+        aiWrites.push({ sessionId, ai });
+        return ai;
+      },
+      async createAuditLog(entry) {
+        audits.push(entry);
+        return entry;
+      },
+      async updateSessionStatus() {
+        const e = new Error("DB write failed during terminal status persistence");
+        e.name = "DrizzleQueryError";
+        throw e;
+      },
+    };
+
+    const originalErr = new Error("synthesis returned undefined for candidate idx 0");
+
+    const outcome = await handlePhaseLoopFailure({
+      sessionId: 8003,
+      err: originalErr,
+      lastPhaseIndex: 5,
+      lastPhaseId: "decision_ethics",
+      source: "integration_canon_failure_test",
+      storage,
+    });
+
+    // Reclassified.
+    expect(outcome.action).toBe("failed_status");
+    expect(outcome.classification.class).toBe("infra");
+    expect(outcome.classification.errorClassName).toBe("DrizzleQueryError");
+    expect(outcome.classification.matchedMarker).toMatch(/^canonical_write_failure:/);
+
+    // The infraFailure metadata MUST attribute the failure to the
+    // canonical-write blocker, NOT the original synthesis exception.
+    expect(aiWrites).toHaveLength(1);
+    const infraFailure = aiWrites[0].ai.infraFailure as Record<string, unknown>;
+    expect(infraFailure.errorClassName).toBe("DrizzleQueryError");
+    expect(String(infraFailure.infraFailureClass)).toMatch(/^canonical_write_failure:/);
+    expect(String(infraFailure.errorMessage)).toMatch(/^canonical_withhold_write_failed:/);
+
+    // Audit emitted.
+    expect(audits).toHaveLength(1);
+    expect(audits[0].action).toBe("phase_loop_safety_net_infra_failure");
   });
 });

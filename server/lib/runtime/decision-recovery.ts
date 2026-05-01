@@ -412,15 +412,32 @@ function truncate(s: string, words: number): string {
 }
 
 function capSentence(s: string): string {
-  if (!s) return s;
-  let out = s.trim();
-  out = out[0].toUpperCase() + out.slice(1);
-  if (!/[.!?]$/.test(out)) out += ".";
-  return out;
+  // Task #1226 Fix #1 — narrow decision-ethics guard.
+  // Previously this function did `s.trim()` and then `out[0].toUpperCase()`
+  // unconditionally, which threw `TypeError: Cannot read properties of
+  // undefined (reading 'toUpperCase')` whenever `s` was a whitespace-only
+  // string (so `out` became "" after trim). The decision-recovery helper
+  // is on the decision-ethics route's hot path (called for the conditional
+  // commit, the lean-with-driver bottom line, and the next-step bottom
+  // line), so a single degenerate string from upstream candidate shaping
+  // crashed the entire phase loop. Defensive guard: tolerate falsy AND
+  // post-trim-empty input so the recovery helper degrades to an empty
+  // string rather than crashing.
+  if (typeof s !== "string" || !s) return s ?? "";
+  const out = s.trim();
+  if (out.length === 0) return "";
+  let result = out[0].toUpperCase() + out.slice(1);
+  if (!/[.!?]$/.test(result)) result += ".";
+  return result;
 }
 
 function capitalize(s: string): string {
-  if (!s) return s;
+  // Task #1226 Fix #1 — symmetric guard. `if (!s)` caught "" but a
+  // whitespace-only string slips past the truthiness check; while
+  // `" "[0].toUpperCase()` does not crash today, the contract is "non-
+  // empty visible content", so normalize the degenerate input.
+  if (typeof s !== "string" || !s) return s ?? "";
+  if (s.length === 0) return "";
   return s[0].toUpperCase() + s.slice(1);
 }
 

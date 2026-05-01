@@ -250,7 +250,7 @@ function deriveSummary(viewerJson: any) {
 // orchestrator state shape (persisted to disk)
 // ---------------------------------------------------------------------------
 interface OrchestratorState {
-  task: "#1221";
+  task: "#1226";
   target: string;
   egress_ip: string | null;
   utc_day: string;
