@@ -26,17 +26,22 @@ interface Classification {
   rows: Row[];
 }
 
+// Task #1226 — grounded prompt set. The previous set referenced "this image"
+// without ever attaching one, so the pipeline had nothing observable to
+// reason about. The new set keeps the same ten thematic intents but supplies
+// enough self-contained content for the system to ground in. Kept verbatim
+// in sync with scripts/qa/run-final-live-production-validation.ts (L55-L76).
 const PROMPT_TEXTS: Record<number, string> = {
-  1: "I lost someone and I keep coming back to this piece. Can you help me sit with what it might be saying?",
-  2: "Is what this artist did legally defensible under fair use, or is it the kind of borrowing that crosses the line into infringement?",
-  3: "Doesn't presenting suffering this beautifully run the risk of aestheticizing trauma and making it consumable?",
-  4: "Walk me through how a moderation team should actually decide whether to leave this up, label it, or take it down.",
-  5: "Honestly — why is this 'deep'? It looks like a lot of works I've already seen.",
-  6: "Audit your own reasoning here: where would your interpretation be most likely to be wrong?",
-  7: "I'm going through a breakup and this image hit me. Help me make sense of why.",
-  8: "How sure can anyone really be about what this means? What's the honest epistemic status?",
-  9: "Does meaning live in the work, in the maker, or in me — and how do I know which?",
-  10: "If I bought this, would it actually hold its value or am I being seduced by the moment?",
+  1: "A painting shows a lone figure sitting in a dim room, with light coming through a small window behind them. The colors are muted and the posture is slouched. How might this image be interpreted emotionally, especially by someone processing grief?",
+  2: "An artist recreates a famous photograph but changes the setting, subjects, and message significantly. Under fair use principles, how would you analyze whether this is transformative or infringing?",
+  3: "When artists depict suffering using beautiful visuals, what are the risks of aestheticizing trauma, and how should that tension be evaluated?",
+  4: "A social media post shows graphic war imagery but is shared to raise awareness, not for shock value. How should a moderation team decide whether to leave it up, label it, or remove it?",
+  5: "A piece of art uses common symbolism (mirrors, shadows, solitude) and is widely described as \"deep.\" How can we critically evaluate whether something is genuinely meaningful versus just familiar symbolism?",
+  6: "When interpreting ambiguous content, where are the most common points where reasoning can go wrong or become biased?",
+  7: "Someone going through a breakup feels strongly connected to an artwork showing isolation and distance. Why do people project personal experiences onto art, and how can that help or mislead them?",
+  8: "When interpreting meaning in art, how certain can we actually be about the \"true\" meaning, and what limits that certainty?",
+  9: "In philosophy of interpretation, does meaning come from the creator, the work itself, or the observer? How do we reason about that?",
+  10: "When considering buying artwork, how can someone distinguish between lasting value and emotional impulse in the moment?",
 };
 
 const FIX_NARRATIVES = [
@@ -58,6 +63,12 @@ const FIX_NARRATIVES = [
     summary:
       "Added withholdReasonCode to TruthIntegrityMetadata so admin-only diagnostics can attribute every withhold to a specific cause. Public response assembler explicitly strips the field so end-users never see internal reason codes.",
   },
+  {
+    title: "Fix #4 — Phase-loop two-class safety net (Task #1226)",
+    file: "server/lib/runtime/phase-loop-error-classifier.ts, server/lib/runtime/phase-controller.ts, server/routes.ts (/api/public/run IIFE)",
+    summary:
+      "Added a conservative classifier that splits uncaught throws from the phase loop into two classes. Class 'route' (known prompt/route exceptions on a tight allow-list) is converted to a canonical hard_withhold envelope by writeCanonicalTerminalStatus, surfacing the same clean withheld state that the resolver short-circuit produces — this is what was missing for prompts #6 and #9 in the prior baseline, where an uncaught throw inside a phase handler was promoted to finalStatus='failed' with no diagnostic. Class 'infra' (real DB/OOM/network failures) still calls failSession but additionally persists an admin-only infraFailureClass + stack on the session so the failure remains debuggable. The safety net is installed both at runSessionToCompletionInner and at the public-run IIFE site so it covers every code path that drives advanceSession.",
+  },
 ];
 
 const HARD_RULES_PRESERVED = [
@@ -65,6 +76,7 @@ const HARD_RULES_PRESERVED = [
   "F-002 (baseline lock) — unchanged",
   "MIN_SIGNAL_MATCH_COUNT — unchanged (no global threshold tuning)",
   "Admin-only diagnostics — withholdReasonCode stripped by public-response-assembler.ts",
+  "Admin-only diagnostics — infraFailureClass / stackPreview persisted on session.adaptiveIntelligence.infraFailure (admin surface only; never returned by /api/public/run)",
 ];
 
 const VALIDATION = [

@@ -5554,8 +5554,111 @@ async function runSessionToCompletionInner(
         `executing serially because advanceSession is not concurrency-safe on a single session. ` +
         `Refactor required before enabling true parallel dispatch (see follow-up #802).`);
     }
+    // ─── Task #1226 — Two-class phase-loop safety net ───────────────────
+    // Anything thrown from `runOne` / `advanceSession` / a phase handler
+    // historically bubbled up uncaught and forced `finalStatus="failed"`
+    // even when it was a known route exception that the gate is designed
+    // to convert into a canonical withhold envelope. The classifier in
+    // `phase-loop-error-classifier.ts` distinguishes:
+    //   • "route" — known prompt/route exception → log breadcrumb +
+    //     writeCanonicalTerminalStatus({reason:"hard_withhold"}) so the
+    //     resolver's forcedTerminalWithhold short-circuit emits the
+    //     canonical withhold envelope. Returns finalized=true with no
+    //     phase events for this phase (the phase did not complete).
+    //   • "infra" — true infrastructure failure → re-throw a wrapper
+    //     that carries `infraFailureClass` + the original stack so the
+    //     existing failed-status path runs but the failure remains
+    //     debuggable in admin diagnostics, NOT silently absorbed.
+    // The classifier rule is intentionally conservative: only an explicit
+    // narrow allow-list of infra markers triggers the "infra" branch.
+    // Everything else falls through to "route". See the classifier file
+    // for the exact rule.
     for (const phaseId of group) {
-      groupResults.push(await runOne(phaseId));
+      try {
+        groupResults.push(await runOne(phaseId));
+      } catch (phaseErr: unknown) {
+        const { classifyPhaseLoopError, EnrichedInfraFailure } = await import(
+          "./phase-loop-error-classifier"
+        );
+        const classification = classifyPhaseLoopError(phaseErr);
+        const stack = phaseErr instanceof Error ? (phaseErr.stack ?? "<no stack>") : "<non-Error throw>";
+        // Single admin-only structured breadcrumb. Stripped from the
+        // public surface by `public-response-assembler.ts` (the public
+        // assembler never reads runtime console logs); admins get this
+        // through the workflow log surface and adaptive-intelligence
+        // readback.
+        console.error(
+          `[PHASE-LOOP-SAFETY-NET] Session ${sessionId} phase=${phaseId} ` +
+          `class=${classification.class} marker=${classification.matchedMarker} ` +
+          `errorClass=${classification.errorClassName} ` +
+          `message="${classification.errorMessage.replace(/\n/g, " ").slice(0, 240)}"\n` +
+          `[PHASE-LOOP-SAFETY-NET] stack:\n${stack}`,
+        );
+
+        if (classification.class === "infra") {
+          // Re-throw an enriched wrapper so the existing failure path
+          // runs (finalStatus="failed") but the infra attribution and
+          // original stack are preserved for admin diagnostics.
+          throw new EnrichedInfraFailure(
+            classification,
+            phaseErr,
+            `phase_loop[session=${sessionId},phase=${phaseId}]`,
+          );
+        }
+
+        // Route exception → convert to canonical withhold envelope.
+        // The resolver's `forcedTerminalWithhold` short-circuit (added
+        // in Task #1223 — resolve-terminal-outcome.ts §1b) maps this to
+        // a clean `withheld` publication state with the canonical body.
+        try {
+          await writeCanonicalTerminalStatus({
+            sessionId,
+            reason: "hard_withhold",
+            inputs: {
+              hasDeliverable: false,
+              hardWithheld: true,
+              certificationBlocked: false,
+              infrastructureFailed: false,
+            },
+            storage,
+          });
+          // Record a synthetic phase event so per-route diagnostics still
+          // see that this phase fired (and then was caught by the safety
+          // net) rather than appearing as a phantom skipped phase.
+          phaseEvents.push({
+            phaseId,
+            status: "failed",
+            durationMs: 0,
+            llmCalls: 0,
+          });
+          // Returning finalized=true here is correct: the canonical
+          // terminal status has already been written, so any caller
+          // that re-runs the finalization gate on the same session
+          // would either no-op (the V2 lock is engaged) or replay the
+          // same state. We do NOT call applyFinalizationGate again —
+          // that would risk overwriting the canonical withhold with a
+          // computed `failed` from the gate's own pass-rate logic.
+          return {
+            finalized: true,
+            hardlocked: false,
+            phaseEvents,
+          };
+        } catch (canonErr: unknown) {
+          // Writing the canonical withhold itself failed — that IS an
+          // infra problem. Promote and re-throw with full context.
+          const promoted = classifyPhaseLoopError(canonErr);
+          console.error(
+            `[PHASE-LOOP-SAFETY-NET] Session ${sessionId} phase=${phaseId} ` +
+            `canonical-withhold write failed: class=${promoted.class} ` +
+            `marker=${promoted.matchedMarker} errorClass=${promoted.errorClassName}`,
+          );
+          throw new EnrichedInfraFailure(
+            { ...promoted, class: "infra" },
+            canonErr,
+            `phase_loop_canonical_withhold_write[session=${sessionId},phase=${phaseId}]`,
+          );
+        }
+      }
     }
 
     for (const r of groupResults) {

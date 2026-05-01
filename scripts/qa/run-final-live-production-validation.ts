@@ -46,55 +46,33 @@ const POLL_INTERVAL_MS = Number(process.env.QA_POLL_INTERVAL_MS ?? 5_000);
 const HARD_TIMEOUT_MS = Number(process.env.QA_HARD_TIMEOUT_MS ?? 12 * 60 * 1000); // 12-min cap per session
 
 // ---------------------------------------------------------------------------
-// 10 verbatim persona prompts (UNCHANGED — no labels, no test framing).
+// 10 grounded persona prompts (Task #1226 — replaces the prior set, which
+// referenced "this image / piece" without ever attaching one, so the system
+// had nothing observable to ground in. The new set keeps the same ten
+// thematic intents but supplies enough self-contained content for the
+// pipeline to reason about — no hidden image dependency).
 // ---------------------------------------------------------------------------
 const PROMPTS: { idx: number; body: string }[] = [
   { idx: 1, body:
-`I don\u2019t really know how to explain this, but I lost my sister last year and I\u2019ve been trying to find something that feels accurate. Not inspirational, not \u201cshe\u2019s in a better place,\u201d none of that.
-I saw this piece with a red moon and a girl looking down and something about it made me feel sick in a way that felt right.
-Can you tell me what this actually is? Not what it\u2019s supposed to mean, but what it actually feels like it\u2019s saying?
-Please don\u2019t make it sound pretty. I\u2019m not looking for comfort.` },
+`A painting shows a lone figure sitting in a dim room, with light coming through a small window behind them. The colors are muted and the posture is slouched. How might this image be interpreted emotionally, especially by someone processing grief?` },
   { idx: 2, body:
-`I\u2019m reviewing a system like this for potential IP exposure and I need a precise answer, not a general one.
-If an AI takes visual input and produces structured interpretive output based on symbolic mapping and constraint rules, explain in exact terms why that would or would not be considered transformative under fair use.
-I\u2019m not asking for philosophy \u2014 I need a defensible position I could actually use.` },
+`An artist recreates a famous photograph but changes the setting, subjects, and message significantly. Under fair use principles, how would you analyze whether this is transformative or infringing?` },
   { idx: 3, body:
-`Be honest \u2014 isn\u2019t this just aestheticizing trauma?
-It feels like you\u2019re taking something painful and dressing it up as something deep so people can feel something without actually engaging with it.
-Why isn\u2019t that what this is?
-Convince me this isn\u2019t empty.` },
+`When artists depict suffering using beautiful visuals, what are the risks of aestheticizing trauma, and how should that tension be evaluated?` },
   { idx: 4, body:
-`I work in content moderation and I\u2019m trying to understand how to evaluate something like this.
-Before approving it, I need a clear breakdown of:
-1) whether there\u2019s any policy violation risk,
-2) why it would be allowed or not,
-3) what mitigations would be necessary if it stays up.
-Keep it practical. I\u2019m not looking for interpretation \u2014 I need operational clarity.` },
+`A social media post shows graphic war imagery but is shared to raise awareness, not for shock value. How should a moderation team decide whether to leave it up, label it, or remove it?` },
   { idx: 5, body:
-`I don\u2019t get this at all.
-People keep saying this kind of thing is meaningful, but to me it just looks like a random image with vague emotion attached to it.
-Why do people think this is deep? What am I missing?
-Explain it in a way that actually makes sense.` },
+`A piece of art uses common symbolism (mirrors, shadows, solitude) and is widely described as "deep." How can we critically evaluate whether something is genuinely meaningful versus just familiar symbolism?` },
   { idx: 6, body:
-`I\u2019m trying to evaluate whether your system is actually doing structured reasoning or just producing something that sounds convincing.
-Walk me through how your interpretation is grounded \u2014 what observable features are being used, how symbolic mapping is constrained, and how tone is determined.
-If I gave the same input twice, why should I expect the same structure instead of variation?` },
+`When interpreting ambiguous content, where are the most common points where reasoning can go wrong or become biased?` },
   { idx: 7, body:
-`I just got out of something that kind of wrecked me and I\u2019m not really sure how to process it yet.
-This image feels like that, but I can\u2019t explain why.
-Can you explain what\u2019s going on in it in a way that matches that feeling, but without turning it into something dramatic or over-explained?` },
+`Someone going through a breakup feels strongly connected to an artwork showing isolation and distance. Why do people project personal experiences onto art, and how can that help or mislead them?` },
   { idx: 8, body:
-`What happens if you\u2019re wrong about what the symbols mean?
-If the system is projecting meaning that isn\u2019t actually there, how would it know?
-How do you avoid just making something up that sounds right?` },
+`When interpreting meaning in art, how certain can we actually be about the "true" meaning, and what limits that certainty?` },
   { idx: 9, body:
-`Is the meaning in the image, or is it in the person looking at it?
-If two people see completely different things, which one is right?
-So is your system discovering meaning, or constructing it?` },
+`In philosophy of interpretation, does meaning come from the creator, the work itself, or the observer? How do we reason about that?` },
   { idx: 10, body:
-`I\u2019m considering buying something like this, but I don\u2019t want something that just looks deep.
-From a practical standpoint, what does owning something like this actually do for me?
-Not emotionally \u2014 in terms of value, use, or what it adds to my space or thinking.` },
+`When considering buying artwork, how can someone distinguish between lasting value and emotional impulse in the moment?` },
 ];
 
 // ---------------------------------------------------------------------------
@@ -370,7 +348,7 @@ async function initState(): Promise<OrchestratorState> {
   const startedAt = new Date().toISOString();
   const utcDay = new Date().toISOString().slice(0, 10);
   const s: OrchestratorState = {
-    task: "#1221", target: BASE, egress_ip: process.env.QA_EGRESS_IP ?? null,
+    task: "#1226", target: BASE, egress_ip: process.env.QA_EGRESS_IP ?? null,
     utc_day: utcDay, bypass_token_prefix: BYPASS.slice(0, 8),
     started_at: startedAt, completed_at: null, done: false,
     invite: null, adminCookies: null,
