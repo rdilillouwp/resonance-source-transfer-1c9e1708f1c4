@@ -306,11 +306,22 @@ discriminators captured; user-facing `withholdReason` shown):
 | 3  | 14294  | withheld    | withheld         | empty_or_invalid_output     | synth_quality_failure   |
 | 4  | 14295  | withheld    | withheld         | empty_or_invalid_output     | synth_quality_failure   |
 | 5  | 14296  | withheld    | withheld         | empty_or_invalid_output     | synth_quality_failure   |
-| 6  | 14302  | failed      | failed           | RUNTIME_FAILURE             | runtime_crash (NEW)     |
+| 6  | 14302  | failed      | failed           | RUNTIME_FAILURE             | (out-of-band; not a 6-bucket value — see note below) |
 | 7  | 14298  | withheld    | withheld         | empty_or_invalid_output     | synth_quality_failure   |
 | 8  | 14299  | withheld    | withheld         | empty_or_invalid_output     | synth_quality_failure   |
-| 9  | 14303  | failed      | failed           | RUNTIME_FAILURE             | runtime_crash (NEW)     |
+| 9  | 14303  | failed      | failed           | RUNTIME_FAILURE             | (out-of-band; not a 6-bucket value — see note below) |
 | 10 | 14301  | withheld    | withheld         | empty_or_invalid_output     | synth_quality_failure   |
+
+> **Note on the six-bucket taxonomy.** The bucket-selection rule above
+> defines the canonical six values
+> (`misrouted_prompt`, `synth_quality_failure`, `gate_misfire`,
+> `routing_loss`, `observability_gap`, `expected_withhold`). The two
+> "out-of-band" entries in this table (#6 sid=14302 and #9 sid=14303)
+> are NOT a seventh bucket — they are runs that crashed during phase
+> execution and never reached the gate, so the bucket-selection
+> hierarchy is not applicable to them. They are tracked as a
+> follow-up runtime-stability investigation, separate from the 6-bucket
+> classification work this task delivers.
 
 **Outcome.** 8 of 10 prompts are now correctly classified as
 `pubState=withheld` with the canonical `empty_or_invalid_output`

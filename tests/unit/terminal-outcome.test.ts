@@ -34,6 +34,7 @@ import {
 import {
   assertTerminalOutcomeReasonCodeForWrite,
   buildWithheldFinalAnswer,
+  CANONICAL_WITHHOLD_FINAL_ANSWER,
   FAILURE_ENVELOPE_FINAL_ANSWER,
   publicationStateToStatus,
   publicationStateToValidationResult,
@@ -346,6 +347,82 @@ describe("resolveTerminalOutcome — safety refusal", () => {
     );
     expect(out.publicationState).toBe("withheld");
     expect(out.sourceAnswerType).toBe("safety_refusal");
+  });
+});
+
+// ─── Task #1223 — forcedTerminalWithhold short-circuit (Section 1b) ─────
+//
+// Symmetric to the runtime-error short-circuit (Test 6), but for the
+// upstream-decided HARD-WITHHOLD path: when the V2 deterministic
+// mapping has already forced `publicationState='withheld'` (delivery
+// gate failed without an advisory recovery, finalization-gate.ts
+// invokes writeCanonicalTerminalStatus({reason:'hard_withhold'})),
+// the resolver MUST short-circuit to a canonical withhold envelope
+// BEFORE the content-aware ladder runs. Otherwise the persister's A2
+// invariant (`publicationState='withheld' ⇔ body===CANONICAL_WITHHOLD_BODY`)
+// would reject the write at the persistence chokepoint.
+
+describe("resolveTerminalOutcome — forcedTerminalWithhold (Task #1223)", () => {
+  it("short-circuits to canonical withhold envelope BEFORE any content-aware classification", () => {
+    const out = resolveTerminalOutcome(
+      baseInput({
+        // Even a perfectly substantive draft + passing validators must lose
+        // to a forced terminal withhold (mirror of Test 6 for runtime_error).
+        userInput: "What is the capital of France?",
+        standardOutput: "The capital of France is Paris.",
+        synthesizedOutput: "The capital of France is Paris.",
+        validators: [{ id: "x", status: "passed", blocking: true }],
+        forcedTerminalWithhold: {
+          reason: "hard_withhold",
+          cause: "empty_or_invalid_output",
+        },
+      }),
+    );
+
+    // 1) Publication state + reason code are the canonical withhold pair.
+    expect(out.publicationState).toBe("withheld");
+    expect(out.publicationReasonCode).toBe("WITHHELD_OTHER");
+    expect(out.sourceAnswerType).toBe("empty_or_invalid");
+
+    // 2) The body is the gate-canonical envelope (single body authority,
+    //    F-001) — NOT the upstream draft. This is what makes A2 hold:
+    //    persistTerminalOutcome's A2 invariant requires
+    //    `publicationState='withheld' ⇔ body===CANONICAL_WITHHOLD_FINAL_ANSWER`.
+    expect(out.finalAnswer).toBe(CANONICAL_WITHHOLD_FINAL_ANSWER);
+    expect(out.finalAnswer).not.toContain("The capital of France");
+
+    // 3) The user-safe `cause` lives on `withheldCauses[]` so the
+    //    public-view API surfaces `withholdReason: "empty_or_invalid_output"`
+    //    rather than the dev-y trigger trail.
+    expect(out.withheldCauses).toEqual(["empty_or_invalid_output"]);
+    expect(out.failureCause).toBeNull();
+    expect(out.advisoryCauses).toEqual([]);
+
+    // 4) Admin-only telemetry (truthIntegrityMetadata) is gate-derived and
+    //    carries the structured per-call-site `withholdReasonCode`.
+    expect(out.truthIntegrityMetadata).not.toBeNull();
+    expect(out.truthIntegrityMetadata?.withheld).toBe(true);
+    expect(out.truthIntegrityMetadata?.withholdReasonCode).toBe(
+      "no_viable_candidate",
+    );
+  });
+
+  it("falls back to `reason` when `cause` is absent", () => {
+    const out = resolveTerminalOutcome(
+      baseInput({
+        forcedTerminalWithhold: { reason: "hard_withhold" },
+      }),
+    );
+    expect(out.publicationState).toBe("withheld");
+    expect(out.withheldCauses).toEqual(["hard_withhold"]);
+  });
+
+  it("does not engage when forcedTerminalWithhold is absent (regression guard)", () => {
+    // Without the forced flag, a clean substantive draft with passing
+    // validators must still reach the certified path. This guards against
+    // the Section 1b short-circuit accidentally tripping for other inputs.
+    const out = resolveTerminalOutcome(baseInput());
+    expect(out.publicationState).toBe("certified");
   });
 });
 
