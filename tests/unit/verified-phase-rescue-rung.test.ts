@@ -102,14 +102,24 @@ describe("Task #1244 — verified-phase rescue rung", () => {
       strictWithholdReasonCode: null,
       lastVerifiedPhaseOutput: ADES_CONTAMINATED_BODY,
     });
+    // ─── Intentional policy interaction (Task #995 × Task #1244) ────────────
     // Per Task #1244 §"Done looks like": ADES-contaminated phase bodies
     // must NOT be promoted via verified_phase_output, AND the contaminated
-    // text must not reach the user via ANY downstream rung. For
-    // decision-shaped prompts the safe-decision recovery contract
-    // (decision-recovery-contract.ts) routes the fallthrough to
-    // `advisory_recovery`; for non-decision prompts it routes to
-    // `withhold_message`. Either is an explicit safe terminal state —
-    // what is forbidden is for the contaminated body to leak through.
+    // text must not reach the user via ANY downstream rung.
+    //
+    // The fallthrough state is governed by the EXISTING Task #995
+    // safe-decision recovery contract (`decision-recovery-contract.ts`),
+    // not by the rescue rung itself. That contract intentionally splits:
+    //   - Decision-shaped prompts → `advisory_recovery` (handled ambiguity
+    //     channel; the recovery body is a synthetic safe response, NOT the
+    //     ADES body — that's the property the leak-check assertion below
+    //     enforces).
+    //   - Non-decision prompts    → `withhold_message`.
+    //
+    // Both are explicit safe terminal states under the canonical contract —
+    // what is FORBIDDEN is for the contaminated body itself to leak. The
+    // assertion set below pins both halves: source-label is one of the two
+    // safe states, and the final answer text contains no ADES marker.
     expect(result.finalPublicAnswerSource).not.toBe("verified_phase_output");
     expect(["withhold_message", "advisory_recovery"]).toContain(
       result.finalPublicAnswerSource,

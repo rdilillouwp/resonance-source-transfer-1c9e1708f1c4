@@ -47,6 +47,7 @@
 import { promises as fs } from "node:fs";
 import * as fsSync from "node:fs";
 import * as path from "node:path";
+import { pathToFileURL } from "node:url";
 import { GROUNDED_PROMPTS } from "../../shared/qa/grounded-prompts";
 // Rule #2 of the §"Done looks like" hard-acceptance set requires checking
 // whether a route-verified phase body would have passed
@@ -65,24 +66,34 @@ import {
 // constants
 // ---------------------------------------------------------------------------
 const BASE = process.env.LIVE_BASE_URL ?? "https://urbanwolfprotocol.com";
-const OUT_DIR = process.env.QA_OUT_DIR!;
-if (!OUT_DIR) throw new Error("QA_OUT_DIR is required");
-const RAW_DIR = path.join(OUT_DIR, "raw");
-fsSync.mkdirSync(RAW_DIR, { recursive: true });
+// Filesystem + secret env vars are validated lazily inside `main()` so the
+// module remains import-safe for the matrix-derivation sanity test
+// (`tests/unit/publish-matrix-derivation.test.ts`), which only consumes
+// the pure `deriveRow`/`pick*` exports and never issues an HTTP call.
+const OUT_DIR = process.env.QA_OUT_DIR ?? "";
+const RAW_DIR = OUT_DIR ? path.join(OUT_DIR, "raw") : "";
 
-const ADMIN_EMAIL = process.env.ADMIN_EMAIL!;
-const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD!;
-const BYPASS = process.env.VALIDATION_BYPASS_TOKEN!;
-if (!ADMIN_EMAIL || !ADMIN_PASSWORD) throw new Error("ADMIN_EMAIL + ADMIN_PASSWORD required");
-if (!BYPASS) throw new Error("VALIDATION_BYPASS_TOKEN required");
+const ADMIN_EMAIL = process.env.ADMIN_EMAIL ?? "";
+const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD ?? "";
+const BYPASS = process.env.VALIDATION_BYPASS_TOKEN ?? "";
 
 const STEP_BUDGET_MS = Number(process.env.QA_STEP_BUDGET_MS ?? 95_000);
 const POLL_INTERVAL_MS = Number(process.env.QA_POLL_INTERVAL_MS ?? 5_000);
 const HARD_TIMEOUT_MS = Number(process.env.QA_HARD_TIMEOUT_MS ?? 12 * 60 * 1000);
 
-const STATE_PATH = path.join(OUT_DIR, "_orchestrator.json");
-const MATRIX_PATH = path.join(OUT_DIR, "PUBLISH_MATRIX.md");
+const STATE_PATH = OUT_DIR ? path.join(OUT_DIR, "_orchestrator.json") : "";
+const MATRIX_PATH = OUT_DIR ? path.join(OUT_DIR, "PUBLISH_MATRIX.md") : "";
 const ROOT_SNAPSHOT_PATH = path.join(process.cwd(), "PUBLISH_MATRIX.md");
+
+/** Asserts the live-run env vars are set and prepares the output dir.
+ *  Called only from `main()` — keeping it out of module top-level lets
+ *  unit tests import `deriveRow` without supplying QA env. */
+function assertLiveRunEnv(): void {
+  if (!OUT_DIR) throw new Error("QA_OUT_DIR is required");
+  if (!ADMIN_EMAIL || !ADMIN_PASSWORD) throw new Error("ADMIN_EMAIL + ADMIN_PASSWORD required");
+  if (!BYPASS) throw new Error("VALIDATION_BYPASS_TOKEN required");
+  fsSync.mkdirSync(RAW_DIR, { recursive: true });
+}
 
 const PROMPTS = GROUNDED_PROMPTS.map(p => ({
   idx: p.idx,
@@ -315,7 +326,10 @@ function sleep(ms: number): Promise<void> { return new Promise(r => setTimeout(r
 // ---------------------------------------------------------------------------
 // orchestrator state
 // ---------------------------------------------------------------------------
-interface PromptRecord {
+// Exported so the matrix-derivation sanity test
+// (`tests/unit/publish-matrix-derivation.test.ts`) can drive `deriveRow`
+// against synthetic fixtures without invoking the live HTTP harness.
+export interface PromptRecord {
   idx: number;
   body: string;
   expectedRouteFamily: string | null;
@@ -335,7 +349,7 @@ interface PromptRecord {
   derived: MatrixRow | null;
 }
 
-interface MatrixRow {
+export interface MatrixRow {
   // ---- session refs (printed as a footnote, NOT part of the contract columns)
   idx: number;
   sessionId: number | null;
@@ -435,7 +449,7 @@ function advanceCurrent(s: OrchestratorState): void {
 // ---------------------------------------------------------------------------
 // matrix derivation
 // ---------------------------------------------------------------------------
-function deriveRow(rec: PromptRecord): MatrixRow {
+export function deriveRow(rec: PromptRecord): MatrixRow {
   // Admin endpoint payloads are walked via the typed `pick*` helpers so
   // every property read produces a checked `string | number | boolean |
   // object | null` rather than `any`. The original deeply-chained
@@ -878,7 +892,11 @@ async function advanceOne(s: OrchestratorState, deadlineMs: number): Promise<voi
 // ---------------------------------------------------------------------------
 // entrypoint
 // ---------------------------------------------------------------------------
-(async () => {
+async function main(): Promise<void> {
+  // Live-run env vars validated lazily here — see `assertLiveRunEnv()`.
+  // This keeps the module import-safe for the matrix-derivation sanity
+  // test, which only consumes the pure exports.
+  assertLiveRunEnv();
   const mode = process.argv[2] ?? "step";
   if (mode === "reset") {
     try { await fs.unlink(STATE_PATH); console.log("state reset"); } catch {}
@@ -927,7 +945,21 @@ async function advanceOne(s: OrchestratorState, deadlineMs: number): Promise<voi
     console.log(`[step end iter=${iter}] elapsed=${Math.round((Date.now() - stepStart) / 1000)}s current=#${s.current?.idx ?? "done"} done=${s.done}`);
     if (!isLoop) break;
   }
-})().catch((e) => {
-  console.error("HARNESS FATAL:", e);
-  process.exit(1);
-});
+}
+
+// Run only when invoked directly (e.g. `npx tsx scripts/qa/run-publish-matrix.ts`).
+// Detected via the standard Node ESM idiom comparing `import.meta.url` to the
+// process entry point. Skips the IIFE under vitest so the unit test that
+// imports `deriveRow`/`pick*` does not boot the live HTTP harness.
+const invokedDirectly =
+  typeof process !== "undefined" &&
+  Array.isArray(process.argv) &&
+  process.argv[1] != null &&
+  import.meta.url === pathToFileURL(process.argv[1]).href;
+
+if (invokedDirectly) {
+  main().catch((e: unknown) => {
+    console.error("HARNESS FATAL:", e instanceof Error ? e.message : String(e));
+    process.exit(1);
+  });
+}
