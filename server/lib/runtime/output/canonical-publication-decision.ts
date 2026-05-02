@@ -150,6 +150,13 @@ function advisoryReasonFromReasonCode(
   if (code === "ADVISORY_R6_FIELD_PROJECTION_GAP") return "structural_validation_only";
   if (code === "ADVISORY_AMBIGUITY_ROUTED") return "publication_boundary_only";
   if (code === "ADVISORY_TRUST_DEGRADED") return "publication_boundary_only";
+  // Task #1244 — verified-phase rescue is an advisory release whose
+  // body comes from outside the canonical synth path, so it shares the
+  // same coherence vocabulary as the other publication-boundary advisories.
+  // Without this mapping the canonical advisoryReason would be NULL on the
+  // rescue path even though publicationState=advisory, breaking the
+  // master coherence contract (advisory_reason iff "advisory").
+  if (code === "ADVISORY_VERIFIED_PHASE_RESCUE") return "publication_boundary_only";
   return null;
 }
 

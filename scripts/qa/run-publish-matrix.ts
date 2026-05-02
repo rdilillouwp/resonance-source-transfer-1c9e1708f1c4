@@ -522,10 +522,16 @@ export function deriveRow(rec: PromptRecord): MatrixRow {
     pickString(session, "publicationReasonCode") ??
     pickString(aa, "publicationReasonCode") ??
     pickString(ac, "publicationReasonCode");
+  // synthesisFailureClass MUST be sourced ONLY from genuine failure-class
+  // fields — not from `session.synthValidationState`, which is a different
+  // semantic axis (validation outcome enum: synth_valid / synth_invalid_or_missing
+  // / synth_pending) NOT a failure-class code (boilerplate_abstain_generated /
+  // baseline_passthrough / etc). Cross-mapping the two would silently
+  // populate the matrix's failureClass column with non-class values and
+  // weaken the Rule #2 acceptance diagnostics.
   const synthesisFailureClass =
     pickString(aaTerminal, "synthesisFailureClass") ??
     pickString(aaTelemetry, "synthesisFailureClass") ??
-    pickString(session, "synthValidationState") ??
     pickString(aa, "synthesisFailureClass") ??
     pickString(ac, "synthesisFailureClass");
 

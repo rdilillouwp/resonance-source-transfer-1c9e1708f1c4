@@ -272,6 +272,67 @@ describe("Task #1244 — publish-matrix deriveRow sanity (LIVE payload shapes)",
     expect(row.withholdBlockerDetail).toBe("upstream timeout");
   });
 
+  test("synthesisFailureClass is sourced ONLY from genuine failure-class fields (NEVER from session.synthValidationState)", () => {
+    // Reviewer fix: synthValidationState is a different semantic axis
+    // (validation outcome enum: synth_valid / synth_invalid_or_missing /
+    // synth_pending) — NOT a failure-class code. Mapping the two would
+    // silently populate the matrix's failureClass column with non-class
+    // values and weaken Rule #2's acceptance diagnostics. This test
+    // pins the field separation.
+    const row = deriveRow(
+      makeRecord(
+        {
+          session: {
+            // synthValidationState is set to a clearly non-failureClass
+            // value. The harness MUST NOT echo this into
+            // synthesisFailureClass.
+            synthValidationState: "synth_invalid_or_missing",
+            publicationState: "withheld",
+          },
+          finalOutput: "",
+          standardOutput: "",
+        },
+        {
+          telemetry: {
+            terminalOutcome: {
+              finalPublicAnswerSource: "withhold_message",
+              publicationState: "withheld",
+              // Note: NO synthesisFailureClass set here either.
+            },
+            publicResponse: { finalAnswer: "" },
+          },
+          goalValidation: null,
+        },
+      ),
+    );
+    expect(row.synthesisFailureClass).toBeNull();
+  });
+
+  test("synthesisFailureClass is sourced from terminalOutcome.synthesisFailureClass when present", () => {
+    // Positive complement to the test above: when a TRUE failure-class
+    // value is present on terminalOutcome, deriveRow surfaces it verbatim.
+    const row = deriveRow(
+      makeRecord(
+        {
+          session: { synthValidationState: "synth_invalid_or_missing" },
+          finalOutput: "",
+        },
+        {
+          telemetry: {
+            terminalOutcome: {
+              finalPublicAnswerSource: "withhold_message",
+              publicationState: "withheld",
+              synthesisFailureClass: "boilerplate_abstain_generated",
+            },
+            publicResponse: { finalAnswer: "" },
+          },
+          goalValidation: null,
+        },
+      ),
+    );
+    expect(row.synthesisFailureClass).toBe("boilerplate_abstain_generated");
+  });
+
   test("payload-precedence: telemetry.terminalOutcome wins over telemetry root over /content.session over legacy aa root", () => {
     // The deriveRow helper resolves source via the documented precedence
     // chain telemetry.terminalOutcome → telemetry root → ac.session
