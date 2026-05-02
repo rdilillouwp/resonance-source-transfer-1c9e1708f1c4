@@ -50,6 +50,13 @@ export const PUBLICATION_REASON_CODES = [
   // re-entering. The cap forces a terminal advisory routing instead of
   // letting the loop fall through to route_failed.
   "ADVISORY_PHASE_GATE_RECOVERY_EXHAUSTED",
+  // Task #1244: verified-phase rescue rung delivered the body. The
+  // `synthesizedOutput` was empty but the resolver promoted a substantive
+  // verified-phase audit-log body via the dedicated `verified_phase_output`
+  // source. Released as advisory (not certified) since the synth path did
+  // not produce; the verified-phase body still cleared every existing
+  // resolver gate (non-deliverable scan, candidate contract, route policy).
+  "ADVISORY_VERIFIED_PHASE_RESCUE",
   "WITHHELD_CROSS_PHASE_CONTRADICTION",
   "WITHHELD_DECISION_ENFORCEMENT",
   "WITHHELD_MISSING_CORE_OUTPUT",

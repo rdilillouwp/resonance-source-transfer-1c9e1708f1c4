@@ -6251,8 +6251,24 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
       const passedLogs = logs.filter(l => l.action === "phase_passed" && l.output);
       let finalOutput: string | null = null;
 
+      // Task #1244 — admin observability flags. The branch that produces
+      // `finalOutput` MUST be visible to the admin viewer so a viewing-time
+      // reconstruction (sourced from `passedLogs[]` when
+      // `session.synthesizedOutput` is empty) is never mistaken for a real
+      // persisted runtime candidate. Mis-classifying a reconstruction as a
+      // runtime candidate is precisely what made the original Task #1238
+      // pinpoint investigation misdiagnose session 138's withhold as
+      // "candidate stored but resolver only checks synthesizedOutput".
+      // These two booleans live at the same payload level as `finalOutput` /
+      // `sanitizedOutput` so any admin viewer that already reads those
+      // fields surfaces them with no UI changes.
+      let auditLogReconstruction = false;
+      let runtimeCandidate = false;
+
       if (session?.synthesizedOutput) {
         finalOutput = sanitizeProtocolOutput(session.synthesizedOutput);
+        runtimeCandidate = true;
+        auditLogReconstruction = false;
       } else if (passedLogs.length > 0) {
         if (session?.phaseRoute && session.phaseRoute.length > 0) {
           const routeIndexMap = new Map(session.phaseRoute.map((pid, idx) => [pid, idx]));
@@ -6266,6 +6282,8 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
           );
           finalOutput = sortedByTime[sortedByTime.length - 1].output;
         }
+        auditLogReconstruction = true;
+        runtimeCandidate = false;
       }
 
       const standardOutput = session?.standardOutput ?? null;
@@ -6350,7 +6368,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
       const ds = ai.decisionState as Record<string, unknown> | undefined;
       const constraintSelection = ds?.constraintSelection ?? null;
 
-      res.json({ userInput, finalOutput, sanitizedOutput, standardOutput, outputBundle, symbolExtractions, perspectiveAnalysis, compressionAudit, constraintSelection });
+      res.json({ userInput, finalOutput, sanitizedOutput, standardOutput, outputBundle, symbolExtractions, perspectiveAnalysis, compressionAudit, constraintSelection, auditLogReconstruction, runtimeCandidate });
     } catch (err: any) {
       logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });

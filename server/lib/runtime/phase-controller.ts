@@ -17,7 +17,12 @@ import {
 } from "./execution-context";
 import { setSessionStatusTracked } from "./session-state-transitions";
 import { snapshotEvents } from "./snapshot-events";
-import { resolveFinalPublicAnswer, FINAL_ANSWER_RESOLVER_VERSION, renderAdvisoryArtifactAsUserAnswer } from "./final-answer-resolver";
+import { resolveFinalPublicAnswer, FINAL_ANSWER_RESOLVER_VERSION, renderAdvisoryArtifactAsUserAnswer, containsNonDeliverableArtifact } from "./final-answer-resolver";
+// Task #1244 — phase-controller predicts the resolver's verified-phase
+// rescue rung BEFORE calling `decidePublicationState`, so the publication
+// state matches what the resolver actually delivers. The validator is
+// pure; importing it does not pull in any server-only deps.
+import { validateSynthesisCandidate } from "../../../shared/synthesis-failure";
 import { recoverDecisionUnderUncertainty, DecisionRecoveryValidationError, buildDecisionRecoveryLog } from "./decision-recovery";
 import { detectDecisionShape, coerceToStrictWithholdCode } from "../../../shared/decision-recovery-contract";
 import { deriveMissingCoreOutputAttribution } from "../../../shared/synthesis-failure";
@@ -171,7 +176,12 @@ export type FinalPublicAnswerSource =
   // shared `recoverDecisionUnderUncertainty` helper as the phase-gate path
   // and labels its source with the canonical `advisory_recovery` tag (the
   // value already accepted by `FinalAnswerSource` in `final-answer-resolver.ts`).
-  | "advisory_recovery";
+  | "advisory_recovery"
+  // Task #1244 — verified-phase rescue rung. Promoted body comes from the
+  // last `phase_passed` audit-log row when `synthesizedOutput` is empty.
+  // Strictly distinct from `provisional_baseline_fallback`: never reads
+  // or returns `standardOutput` — F-002 baseline-authority lock preserved.
+  | "verified_phase_output";
 
 const ADES_CONTAMINATION_RE = /ades_ok|ades_blocking_withhold_required|\[ades\]|internal_enforcement_diagnostic|ades_warning_recoverable|ades_contradiction_repairable|ades_contradiction_unresolved/i;
 const ADES_HARD_FAIL_SENTINEL = "Output cannot be delivered — enforcement failure";
@@ -436,6 +446,91 @@ async function rerunPhaseForReferee(args: {
   } catch (err) {
     return { ok: false, error: `repair rerun threw: ${err instanceof Error ? err.message : String(err)}` };
   }
+}
+
+// ─── Task #1244: verified-phase rescue prediction ──────────────────────────
+// Mirrors the resolver's `verified_phase_output` rung gates so the
+// publication-state engine can release `advisory` (ADVISORY_VERIFIED_PHASE_RESCUE)
+// in lock-step with what the resolver actually delivers. The cost guard
+// ensures `storage.getAuditLogs(sessionId)` only runs when
+// `synthesizedOutput` is empty/whitespace — every healthy session
+// bypasses this work at zero cost. Returns `{ willFire, body }` where
+// `body` is the trimmed verified-phase candidate when ALL gates pass and
+// `null` otherwise (so callers can pass it directly into the resolver,
+// which will re-validate before delivering).
+//
+// F-002 baseline-authority lock preserved: never reads `standardOutput`.
+async function predictVerifiedPhaseRescue(args: {
+  sessionId: number;
+  synthesizedOutput: string | null;
+  phaseRoute: string[] | null | undefined;
+  routeProfile: string | null;
+  userInput: string;
+  safetyBlocked: boolean;
+  structurallyIncoherent: boolean;
+}): Promise<{ willFire: boolean; body: string | null }> {
+  const synth = args.synthesizedOutput;
+  const synthIsEmpty = !synth || synth.trim().length === 0;
+  if (!synthIsEmpty) return { willFire: false, body: null };
+  if (args.safetyBlocked || args.structurallyIncoherent) {
+    return { willFire: false, body: null };
+  }
+  if (args.routeProfile === "decision_ethics_tradeoff") {
+    return { willFire: false, body: null };
+  }
+  let logs;
+  try {
+    logs = await storage.getAuditLogs(args.sessionId);
+  } catch (err) {
+    console.warn(
+      `[TASK1244] Session ${args.sessionId}: verified-phase rescue lookup failed (non-fatal) —`,
+      err instanceof Error ? err.message : String(err),
+    );
+    return { willFire: false, body: null };
+  }
+  const passedLogs = logs.filter(
+    (l) => l.action === "phase_passed" && typeof l.output === "string" && l.output.length > 0,
+  );
+  if (passedLogs.length === 0) return { willFire: false, body: null };
+
+  let chosen: string | null = null;
+  if (args.phaseRoute && args.phaseRoute.length > 0) {
+    const routeIndexMap = new Map(args.phaseRoute.map((pid, idx) => [pid, idx] as const));
+    const sortedByRoute = passedLogs
+      .filter((l) => {
+        const pid = (l.details as { phaseId?: string } | null)?.phaseId;
+        return typeof pid === "string" && routeIndexMap.has(pid);
+      })
+      .sort((a, b) => {
+        const aPid = (a.details as { phaseId?: string }).phaseId ?? "";
+        const bPid = (b.details as { phaseId?: string }).phaseId ?? "";
+        return (routeIndexMap.get(aPid) ?? 0) - (routeIndexMap.get(bPid) ?? 0);
+      });
+    chosen = sortedByRoute.length > 0
+      ? (sortedByRoute[sortedByRoute.length - 1].output ?? null)
+      : (passedLogs[0].output ?? null);
+  } else {
+    const sortedByTime = [...passedLogs].sort(
+      (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime(),
+    );
+    chosen = sortedByTime[sortedByTime.length - 1].output ?? null;
+  }
+  if (!chosen || chosen.trim().length < 200) {
+    return { willFire: false, body: null };
+  }
+  const trimmed = chosen.trim();
+  if (containsNonDeliverableArtifact(trimmed) !== null) {
+    return { willFire: false, body: null };
+  }
+  const verdict = validateSynthesisCandidate({
+    originalUserInput: args.userInput || "",
+    candidate: trimmed,
+    routeFamily: null,
+  });
+  if (verdict.failureClass === "boilerplate_abstain_generated") {
+    return { willFire: false, body: null };
+  }
+  return { willFire: true, body: trimmed };
 }
 
 export async function finalizeSession(
@@ -3691,6 +3786,12 @@ Return ONLY the question text, nothing else.`,
     // set of blocker signals: referee blockers + ADES + structural failure
     // type + infra failure marker. This is the sole place advisory release
     // can be granted.
+    // Task #1244 — `gateFailRescueLookup` is computed inside the try block
+    // (after `adesBlockedNow` / `isInfraFailure` are derived) and consumed
+    // both by the `decidePublicationState` call below AND by the gate-fail
+    // resolver call further down. Declared at try-block scope so both call
+    // sites can read it. Default `null` keeps every legacy code path unaffected.
+    let gateFailRescueLookup: { willFire: boolean; body: string | null } | null = null;
     try {
       const { decidePublicationState } = await import("./publication-state");
       const adesBlockedNow = !!(adesResult && (!adesResult.passed || adesResult.hardFailCap));
@@ -3711,6 +3812,29 @@ Return ONLY the question text, nothing else.`,
       const isCrossPhaseRefereeStructural = !!deliveryGateResult.structuralFailureReason
         && /CROSS_PHASE_CONTRADICTION_WITHHOLD/.test(deliveryGateResult.structuralFailureReason);
       const structuralFailureBeyondR6 = !refereeOnlyR6 && !isInfraFailure && !isCrossPhaseRefereeStructural;
+
+      // Task #1244 — verified-phase rescue prediction. Run the SAME gate
+      // checks the resolver's rescue rung will run, so when the prediction
+      // says "rescue WILL fire" the publication-state engine releases
+      // `advisory` (ADVISORY_VERIFIED_PHASE_RESCUE) instead of withholding
+      // for missing core output. Cost guard: skip the audit-log lookup when
+      // synth is non-empty (every healthy session bypasses this block at
+      // zero cost). The rescue body is also passed into the resolver call
+      // below so the resolver's own gates re-validate before delivery.
+      gateFailRescueLookup = await predictVerifiedPhaseRescue({
+        sessionId,
+        synthesizedOutput: deliverySession?.synthesizedOutput ?? null,
+        phaseRoute: (deliverySession?.phaseRoute as string[] | null | undefined) ?? null,
+        routeProfile:
+          (deliverySession?.routeProfile as string | null)
+          ?? (deliveryAI.routeProfile as string | null)
+          ?? null,
+        userInput: userInput ?? "",
+        safetyBlocked: adesBlockedNow,
+        structurallyIncoherent: !!deliveryGateResult?.structuralFailureReason
+          && !isInfraFailure,
+      });
+
       publicationDecision = decidePublicationState({
         refereeBlockingRules: publicationDecisionRefereeBlockers,
         adesBlocked: adesBlockedNow,
@@ -3722,6 +3846,9 @@ Return ONLY the question text, nothing else.`,
         // for safe decision-shaped prompts.
         promptText: userInput ?? null,
         safetyBlocked: adesBlockedNow,
+        // Task #1244 — when the rescue prediction says the resolver WILL
+        // deliver via the verified_phase_output rung, release as advisory.
+        verifiedPhaseRescueDelivered: gateFailRescueLookup.willFire,
       });
       console.log(`[TASK854] Session ${sessionId}: publication-decision computed — state=${publicationDecision.state}, reason=${publicationDecision.reasonCode}, adesBlocked=${adesBlockedNow}, infra=${isInfraFailure}, structuralBeyondR6=${structuralFailureBeyondR6}`);
     } catch (decideErr) {
@@ -3932,6 +4059,12 @@ Return ONLY the question text, nothing else.`,
             | null
             | undefined) ?? null,
           synthesisFailureDetail: (deliveryAI.synthesisFailureDetail as string | null | undefined) ?? null,
+          // Task #1244 — supply the verified-phase body so the resolver's
+          // rescue rung can promote it. `gateFailRescueLookup.body` is
+          // null when the prediction's gates failed (cost guard skipped
+          // the lookup, or the body did not pass the same checks the
+          // resolver will re-run). Resolver re-validates regardless.
+          lastVerifiedPhaseOutput: gateFailRescueLookup?.body ?? null,
         });
     // V2 owns deliveryState + finalPublicAnswer* + publication mirror.
     const v2OwnsGateFailAI = legacyTerminalWriteShouldBypass();
@@ -4157,6 +4290,25 @@ Return ONLY the question text, nothing else.`,
         && deliveryAI.uncertaintyLevel === "high"
         ? "LOW"
         : "MODERATE");
+  // Task #1244 — verified-phase rescue lookup for the MAIN delivery path.
+  // Cost guard: ONLY queries `audit_logs` when `synthesizedOutput` is
+  // empty — every healthy gate-passed session bypasses the lookup at
+  // zero cost. F-002 baseline lock preserved (never touches
+  // `standardOutput`).
+  const mainPathRescueLookup = await predictVerifiedPhaseRescue({
+    sessionId,
+    synthesizedOutput: deliverySession?.synthesizedOutput ?? null,
+    phaseRoute: (deliverySession?.phaseRoute as string[] | null | undefined) ?? null,
+    routeProfile:
+      (deliverySession?.routeProfile as string | null)
+      ?? (deliveryAI.routeProfile as string | null)
+      ?? null,
+    userInput: userInput ?? "",
+    safetyBlocked: false,
+    structurallyIncoherent: !!deliveryGateResult?.structuralFailureReason
+      && !/infrastructure/i.test(deliveryGateResult.structuralFailureReason),
+  });
+
   const resolvedAnswer = resolveFinalPublicAnswer({
     sessionId,
     synthesizedOutput: deliverySession?.synthesizedOutput,
@@ -4172,6 +4324,9 @@ Return ONLY the question text, nothing else.`,
     structurallyIncoherent: !!deliveryGateResult?.structuralFailureReason
       && !/infrastructure/i.test(deliveryGateResult.structuralFailureReason),
     strictWithholdReasonCode: null,
+    // Task #1244 — rescue body for the MAIN path. Null when the prediction's
+    // gates didn't pass; the resolver still re-validates before delivering.
+    lastVerifiedPhaseOutput: mainPathRescueLookup.body,
     missingInputs: Array.isArray(deliveryAI.missingInputs)
       ? (deliveryAI.missingInputs as string[])
       : [],

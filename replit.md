@@ -139,6 +139,23 @@ The application features a two-tier role system (User and Admin) and comprises P
     - **Master Coherence Contract**: A system-wide single choke point for publication outcome, resolving to `certified | advisory | withheld` states.
     - **Internal Terminal-State Vocabulary**: Standardizes internal terminal states (`certified | advisory | withheld`).
     - **Decision Recovery**: Implements mandatory advisory recovery for safe decision-shaped prompts, preventing hardlocks as `INSUFFICIENT` except for specific canonical codes.
+    - **Verified-phase Rescue (Task #1244)**: A defense-in-depth rescue rung in
+      `server/lib/runtime/final-answer-resolver.ts` sits between Candidate 2
+      (`validated_public_decision_output`) and the Task #910 normalization
+      block. When `synthesizedOutput` is empty/whitespace, the rung promotes
+      the last `phase_passed` audit-log body — gated by ≥200-char length,
+      `containsNonDeliverableArtifact` null, `validateSynthesisCandidate` not
+      returning `boilerplate_abstain_generated`, no safety / structural /
+      strict-withhold blocker, and the route not being
+      `decision_ethics_tradeoff`. The chosen `finalPublicAnswerSource` is the
+      literal `"verified_phase_output"`; the corresponding publication reason
+      is `ADVISORY_VERIFIED_PHASE_RESCUE`. The rung NEVER reads
+      `standardOutput` (F-002 baseline-authority lock preserved). The MAIN
+      delivery path in `phase-controller.ts` cost-guards the audit-log
+      lookup, fetching only when `synthesizedOutput` is empty. Admin
+      `/api/admin/sessions/:id/content` exposes `auditLogReconstruction` and
+      `runtimeCandidate` booleans so viewers can distinguish a persisted
+      runtime candidate from a viewing-time reconstruction.
 
 ## Test Environments (Task #1086)
 The vitest suites are split by execution environment so render/interaction

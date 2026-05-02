@@ -96,6 +96,10 @@ export const TERMINAL_OUTCOME_REASON_CODES = [
   "ADVISORY_AMBIGUITY_ROUTED",
   // Task #1062: phase-gate recovery cap-exhausted advisory route.
   "ADVISORY_PHASE_GATE_RECOVERY_EXHAUSTED",
+  // Task #1244: verified-phase rescue rung delivered the body when
+  // `synthesizedOutput` was empty but the last `phase_passed` audit-log
+  // body cleared every resolver gate.
+  "ADVISORY_VERIFIED_PHASE_RESCUE",
   // withheld — V2-native
   "WITHHELD_SAFETY_REFUSAL",
   "WITHHELD_EMPTY_OR_INVALID",
@@ -362,6 +366,8 @@ const ADVISORY_REASON_CODES: readonly TerminalOutcomeReasonCode[] = [
   "ADVISORY_AMBIGUITY_ROUTED",
   // Task #1062: phase-gate recovery cap-exhausted advisory route.
   "ADVISORY_PHASE_GATE_RECOVERY_EXHAUSTED",
+  // Task #1244: verified-phase rescue rung delivered the body.
+  "ADVISORY_VERIFIED_PHASE_RESCUE",
 ];
 
 const WITHHELD_REASON_CODES: readonly TerminalOutcomeReasonCode[] = [

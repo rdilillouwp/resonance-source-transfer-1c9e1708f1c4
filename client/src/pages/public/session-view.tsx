@@ -132,7 +132,7 @@ interface PublicSessionViewData {
   trustClass?: "certified" | "degraded" | null;
   fallenBackLayers?: string[] | null;
   degradationSummary?: string[] | null;
-  finalPublicAnswerSource?: "canonical_synthesized_output" | "validated_public_decision_output" | "withhold_message" | null;
+  finalPublicAnswerSource?: "canonical_synthesized_output" | "validated_public_decision_output" | "withhold_message" | "verified_phase_output" | null;
   // Task #602: five separated report state fields
   reportState?: {
     runStatus: "completed" | "running" | "failed" | "hardlocked" | "pending";

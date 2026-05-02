@@ -57,6 +57,10 @@ import {
   type StrictWithholdCode,
 } from "../../../shared/decision-recovery-contract";
 import type { SynthesisFailureClass } from "../../../shared/synthesis-failure";
+// Task #1244 — verified-phase rescue rung uses the same candidate
+// contract validator the synthesizer uses, so the rescue body must clear
+// the same boilerplate-abstain bar before it can publish.
+import { validateSynthesisCandidate } from "../../../shared/synthesis-failure";
 
 // ── Inline canonical shell validator (mirrors phase-controller parseCanonicalShell) ─────────────
 // Kept inline to avoid circular dependency: phase-controller imports this module,
@@ -102,7 +106,13 @@ export type FinalPublicAnswerSource =
   | "validated_public_decision_output"
   | "provisional_baseline_fallback"
   | "advisory_recovery"
-  | "withhold_message";
+  | "withhold_message"
+  // Task #1244 — verified-phase rescue rung. Promoted body comes from the
+  // last `phase_passed` audit-log row when `synthesizedOutput` is empty.
+  // Caller supplies the body via `lastVerifiedPhaseOutput`. Strictly
+  // distinct from `provisional_baseline_fallback`: never reads or
+  // returns `standardOutput` — F-002 baseline-authority lock preserved.
+  | "verified_phase_output";
 
 export type ResolvedOutputStatus =
   | "delivered"
@@ -345,7 +355,13 @@ export function detectRefusal(text: string): { isRefusal: boolean; matchedPatter
 
 // Check if the candidate contains known non-deliverable artifact patterns.
 // Returns the matched sentinel string or null.
-function containsNonDeliverableArtifact(text: string): string | null {
+// Task #1244 — exported so phase-controller can run the SAME non-deliverable
+// scan against a candidate verified-phase rescue body BEFORE calling
+// `decidePublicationState`. Mirroring the resolver's gate guarantees the
+// publication-state engine's `verifiedPhaseRescueDelivered` prediction
+// matches what the resolver actually delivers (no advisory-without-body
+// mismatch on the gate-failed → resolver path).
+export function containsNonDeliverableArtifact(text: string): string | null {
   if (text.includes(ADES_HARD_FAIL_SENTINEL)) return "ades_hard_fail_sentinel";
   const trimmed = text.trim();
   if (trimmed === LOCKED_FAILURE_RESPONSE.trim()) return "locked_failure_response_exact";
@@ -372,6 +388,8 @@ const _sourceDistribution: Record<string, number> = {
   provisional_baseline_fallback: 0,
   advisory_recovery: 0,
   withhold_message: 0,
+  // Task #1244 — verified-phase rescue rung delivery counter.
+  verified_phase_output: 0,
 };
 // Task #995 — counters for advisory recovery routing.
 let _advisoryRecoveryDeliveredTotal = 0;
@@ -491,6 +509,19 @@ export interface ResolveFinalPublicAnswerParams {
   /** Task #1227 — sanitized human-readable detail for the failure
    *  class above. Null when no class was emitted. */
   synthesisFailureDetail?: string | null;
+  /**
+   * Task #1244 — verified-phase rescue rung input. When provided AND the
+   * rung's gates pass (synthesizedOutput empty, body trims to ≥ 200 chars,
+   * no non-deliverable artifact, candidate-contract not boilerplate, route
+   * is not `decision_ethics_tradeoff`, no safety / structural / strict-code
+   * blocker fired), the resolver delivers this body with source label
+   * `"verified_phase_output"`. Caller (phase-controller) is responsible
+   * for the audit-log lookup and the cost guard (skip the lookup when
+   * `synthesizedOutput` is non-empty). The resolver itself never reads
+   * `audit_logs` and never reads `standardOutput` (F-002 baseline lock
+   * preserved).
+   */
+  lastVerifiedPhaseOutput?: string | null;
 }
 
 /**
@@ -535,6 +566,8 @@ function _resolveFinalPublicAnswerImpl(
     structurallyIncoherent,
     subjectMissingBeyondRecovery,
     strictWithholdReasonCode,
+    // Task #1244 — caller-supplied rescue body for the verified_phase_output rung.
+    lastVerifiedPhaseOutput,
   } = params;
 
   // ── Task #995: Advisory recovery interceptor ──────────────────────────
@@ -1023,6 +1056,76 @@ function _resolveFinalPublicAnswerImpl(
         }
       } catch {
         rejectCandidate("publicDecisionOutput", "gate check threw exception");
+      }
+    }
+  }
+
+  // ── Task #1244 — Verified-phase rescue rung ─────────────────────────────
+  // Defense-in-depth: when `synthesizedOutput` is empty/whitespace AND the
+  // caller supplied a substantive `lastVerifiedPhaseOutput` (the last
+  // `phase_passed` audit-log row's body), promote it as a real candidate so
+  // users see the actual analysis instead of the canned 371-char withhold
+  // envelope. The body is supplied by the caller (`phase-controller.ts`)
+  // — the resolver does NOT query `audit_logs` itself.
+  //
+  // F-002 baseline-authority lock is preserved: this rung is strictly
+  // distinct from `provisional_baseline_fallback` and never reads or
+  // returns `standardOutput`. Source label = "verified_phase_output".
+  //
+  // Gates (ALL must hold to deliver):
+  //   (a) `synthesizedOutput` is empty/whitespace
+  //   (b) `lastVerifiedPhaseOutput` trims to ≥ 200 chars
+  //   (c) `containsNonDeliverableArtifact` returns null (no ADES marker)
+  //   (d) `validateSynthesisCandidate` does NOT return
+  //       `boilerplate_abstain_generated`
+  //   (e) `routeProfile` is not `"decision_ethics_tradeoff"` (refusal
+  //       contract preserved — ethics routes must embed-uncertainty, not
+  //       have a verified-phase body silently substituted)
+  //   (f) no safety / structural / subject-missing / strict-code blocker
+  //       fired upstream
+  const _synthIsEmpty =
+    !synthesizedOutput || synthesizedOutput.trim().length === 0;
+  if (
+    _synthIsEmpty &&
+    typeof lastVerifiedPhaseOutput === "string" &&
+    lastVerifiedPhaseOutput.trim().length >= 200 &&
+    !isEthicsRoute &&
+    safetyBlocked !== true &&
+    structurallyIncoherent !== true &&
+    subjectMissingBeyondRecovery !== true &&
+    !strictWithholdReasonCode
+  ) {
+    candidatesEvaluated++;
+    const phaseBody = lastVerifiedPhaseOutput.trim();
+    const nonDeliverable = containsNonDeliverableArtifact(phaseBody);
+    if (nonDeliverable) {
+      _leakDetectedTotal++;
+      rejectCandidate(
+        "verifiedPhaseOutput",
+        `non-deliverable artifact (${nonDeliverable})`,
+      );
+    } else {
+      const verdict = validateSynthesisCandidate({
+        originalUserInput: userInput || "",
+        candidate: phaseBody,
+        // routeFamily=null is conservative: the validator only uses
+        // routeFamily for the optional `route_prompt_mismatch` check, NOT
+        // for `boilerplate_abstain_generated` which is the failure class
+        // the rescue rung filters on. The synthesizer's own mapping helper
+        // is private and importing it would add a circular dependency.
+        routeFamily: null,
+      });
+      if (verdict.failureClass === "boilerplate_abstain_generated") {
+        rejectCandidate(
+          "verifiedPhaseOutput",
+          `candidate-contract: boilerplate_abstain_generated — ${verdict.failureDetail ?? "no detail"}`,
+        );
+      } else {
+        return returnDelivered(
+          phaseBody,
+          "verified_phase_output",
+          "rescue from last phase_passed audit log (synthesizedOutput empty)",
+        );
       }
     }
   }

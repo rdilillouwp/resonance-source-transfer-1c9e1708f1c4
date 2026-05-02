@@ -61,6 +61,18 @@ export interface PublicationDecisionInput {
    *  is the canonical low-confidence channel and has its own
    *  handled-ambiguity semantics. */
   advisoryRecoveryDelivered?: boolean;
+  /** Task #1244 — true when the resolver's verified-phase rescue rung will
+   *  deliver (or did deliver) the body via `finalPublicAnswerSource ===
+   *  "verified_phase_output"`. The caller MUST predict this BEFORE calling
+   *  `decidePublicationState` by running the same gate checks the resolver
+   *  will run, so the publication-state decision matches the resolver's
+   *  actual delivery. When true (and not infrastructure-failed), this
+   *  forces an `advisory` release with `ADVISORY_VERIFIED_PHASE_RESCUE`
+   *  reason — bypassing the otherwise-fatal `WITHHELD_MISSING_CORE_OUTPUT`
+   *  short-circuit since `synthesizedOutput` is empty by construction on
+   *  the rescue path. F-002 baseline lock preserved: never derived from
+   *  `standardOutput`. */
+  verifiedPhaseRescueDelivered?: boolean;
 }
 
 export interface PublicationDecision {
@@ -141,6 +153,32 @@ export function decidePublicationState(
           "Advisory delivered via decision-recovery (Task #995) — handled ambiguity, not degradation.",
       };
     }
+  }
+
+  // Task #1244 — verified-phase rescue rung delivered the body. Released
+  // as advisory: `synthesizedOutput` is empty by construction on this path
+  // (that's the rescue trigger), so we cannot certify; the body comes
+  // from the last `phase_passed` audit-log row, validated by the same
+  // non-deliverable scan and candidate contract the synthesizer applies.
+  // Must run BEFORE the `!isSubstantiveOutput(input.synthesizedOutput)`
+  // short-circuit below, otherwise that branch returns
+  // `WITHHELD_MISSING_CORE_OUTPUT` (the exact symptom this rescue exists
+  // to defend against). The caller is responsible for predicting the
+  // rung's gates accurately so this advisory release matches the
+  // resolver's actual delivery.
+  if (
+    input.verifiedPhaseRescueDelivered === true &&
+    !input.infrastructureFailed
+  ) {
+    return {
+      state: "advisory",
+      reasonCode: "ADVISORY_VERIFIED_PHASE_RESCUE",
+      advisoryEligible: true,
+      synthValidationState: "passed",
+      missingCertificateFields: listMissingFields(input.certificateFields),
+      rationale:
+        "Synthesized output was empty; verified-phase rescue rung promoted the last phase_passed audit-log body as the advisory body.",
+    };
   }
 
   const blocking = (input.refereeBlockingRules ?? []).filter(

@@ -105,7 +105,11 @@ export type ArtifactSource =
   | "ades_withhold_path"
   | "delivery_gate_structural_failure"
   | "system_error"
-  | "legacy";
+  | "legacy"
+  // Task #1244 — verified-phase rescue rung source identifier. Body comes
+  // from the last `phase_passed` audit-log row when `synthesizedOutput`
+  // is empty. Never derived from `standardOutput` (F-002 baseline lock).
+  | "verified_phase_output";
 
 export interface RouteFamilyDefinition {
   id: RouteFamilyId;
