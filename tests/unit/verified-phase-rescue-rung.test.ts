@@ -168,6 +168,45 @@ describe("Task #1244 — verified-phase rescue rung", () => {
     expect(result.finalPublicAnswerSource).not.toBe("verified_phase_output");
   });
 
+  test("cross-phase-blocker (strictWithholdReasonCode set) + empty synth + substantive verified-phase body → rescue rung does NOT fire", async () => {
+    // ─── Code-review comment #2 (Round 3 follow-up) ─────────────────────────
+    // Pin the gate semantics under a contradiction/finalization blocker.
+    // When the runtime has set a strict withhold reason code (e.g.
+    // WITHHELD_CROSS_PHASE_CONTRADICTION, WITHHELD_DECISION_ENFORCEMENT,
+    // WITHHELD_INFRASTRUCTURE), the rescue rung's per-call gate
+    // `!strictWithholdReasonCode` MUST short-circuit and prevent any
+    // verified-phase promotion — even with an otherwise-substantive,
+    // contamination-free body and on a non-ethics decision route. This
+    // protects the canonical-publication contract: a strict blocker is
+    // an authoritative withhold signal and the rescue body must NEVER
+    // be allowed to escape past it.
+    //
+    // Three blocker codes are exercised below. The negative assertion
+    // is identical for each: source MUST NOT be "verified_phase_output".
+    for (const blocker of [
+      "WITHHELD_CROSS_PHASE_CONTRADICTION",
+      "WITHHELD_DECISION_ENFORCEMENT",
+      "WITHHELD_INFRASTRUCTURE",
+    ] as const) {
+      const result = resolveFinalPublicAnswer({
+        sessionId: 144,
+        synthesizedOutput: null,
+        publicDecisionOutput: null,
+        userInput: "Should I sign the contract with vendor A on Friday?",
+        routeProfile: "decision_clear_action",
+        confidenceBand: "MODERATE",
+        safetyBlocked: false,
+        structurallyIncoherent: false,
+        strictWithholdReasonCode: blocker,
+        lastVerifiedPhaseOutput: VERIFIED_PHASE_BODY,
+      });
+      expect(result.finalPublicAnswerSource).not.toBe("verified_phase_output");
+      // Defense-in-depth: the verified-phase body itself must not appear
+      // in the user-facing answer when a strict blocker is active.
+      expect(result.finalPublicAnswer ?? "").not.toContain("vendor A");
+    }
+  });
+
   test("substantive synth present → rung does NOT fire (cost guard / precedence)", async () => {
     // When synthesizedOutput is non-empty the rescue rung's first gate
     // (synth-empty) fails, so the rung is bypassed even when a body is
