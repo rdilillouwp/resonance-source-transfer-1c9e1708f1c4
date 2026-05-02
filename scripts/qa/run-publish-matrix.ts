@@ -87,14 +87,19 @@ const ROOT_SNAPSHOT_PATH = path.join(process.cwd(), "PUBLISH_MATRIX.md");
 const PROMPTS = GROUNDED_PROMPTS.map(p => ({
   idx: p.idx,
   body: p.body,
-  expectedRouteFamily: (p as any).expectedRouteFamily ?? null,
+  // `expectedRouteFamily` is part of the `GroundedPrompt` interface in
+  // `shared/qa/grounded-prompts.ts`; no cast needed.
+  expectedRouteFamily: p.expectedRouteFamily ?? null,
 }));
 
 // ---------------------------------------------------------------------------
 // HTTP helpers (cookie jar + fetch wrapper)
 // ---------------------------------------------------------------------------
 class CookieJar {
-  private store = new Map<string, string>();
+  private store: Map<string, string>;
+  constructor(initial?: Record<string, string> | null) {
+    this.store = new Map(initial ? Object.entries(initial) : []);
+  }
   ingest(setCookies: string[]): void {
     for (const sc of setCookies) {
       const [pair] = sc.split(";");
@@ -111,18 +116,22 @@ class CookieJar {
   toHeader(): string { return [...this.store.entries()].map(([k, v]) => `${k}=${v}`).join("; "); }
   serialize(): Record<string, string> { return Object.fromEntries(this.store.entries()); }
   static deserialize(o: Record<string, string> | undefined | null): CookieJar {
-    const j = new CookieJar();
-    if (o) for (const [k, v] of Object.entries(o)) (j as any).store.set(k, v);
-    return j;
+    return new CookieJar(o ?? null);
   }
 }
 
+// Node 20+ exposes `getSetCookie()` on the WHATWG `Headers` class for
+// proper handling of multiple `Set-Cookie` headers, but the lib.dom.d.ts
+// shipped with TypeScript does not yet declare it. A NARROW typed cast
+// (NOT `any`) keeps the optional method discoverable while preserving
+// type safety on every other Headers method.
+type HeadersWithGetSetCookie = Headers & { getSetCookie?: () => string[] };
+
 function readSetCookieList(headers: Headers): string[] {
   const out: string[] = [];
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const anyHeaders = headers as any;
-  if (typeof anyHeaders.getSetCookie === "function") {
-    const arr = anyHeaders.getSetCookie();
+  const fn = (headers as HeadersWithGetSetCookie).getSetCookie;
+  if (typeof fn === "function") {
+    const arr = fn.call(headers);
     if (Array.isArray(arr)) return arr;
   }
   headers.forEach((value, key) => {
@@ -131,14 +140,14 @@ function readSetCookieList(headers: Headers): string[] {
   return out;
 }
 
-interface HttpResp<T = any> {
+interface HttpResp<T = unknown> {
   status: number;
   headers: Record<string, string>;
   json: T | string | null;
   raw: string;
 }
 
-async function http<T = any>(
+async function http<T = unknown>(
   jar: CookieJar,
   method: string,
   pathOnly: string,
@@ -168,8 +177,8 @@ async function http<T = any>(
   } finally { clearTimeout(tt); }
   jar.ingest(readSetCookieList(resp.headers));
   const raw = await resp.text();
-  let parsed: any = raw;
-  try { parsed = raw ? JSON.parse(raw) : null; } catch { /* ignore */ }
+  let parsed: T | string | null = raw;
+  try { parsed = raw ? (JSON.parse(raw) as T) : null; } catch { /* keep raw on parse failure */ }
   const hdrObj: Record<string, string> = {};
   resp.headers.forEach((v, k) => { hdrObj[k] = v; });
   return { status: resp.status, headers: hdrObj, json: parsed, raw };
@@ -192,9 +201,62 @@ async function loginAdmin(): Promise<CookieJar> {
   return jar;
 }
 
+// ---------------------------------------------------------------------------
+// API response shapes — narrow interfaces of ONLY the fields this harness
+// reads. Every response is parsed as `JsonObject` and then property access
+// produces `unknown` which we coerce via the small `pick*` helpers below.
+// ---------------------------------------------------------------------------
+
+interface InviteMintResponse {
+  id?: number | string;
+  code?: string;
+}
+
+interface RunSubmissionResponse {
+  sessionId?: number | string;
+  session_id?: number | string;
+  id?: number | string;
+}
+
+/** Loose helper: read a string property off an unknown value. */
+function pickString(v: unknown, key: string): string | null {
+  if (!v || typeof v !== "object") return null;
+  const raw = (v as Record<string, unknown>)[key];
+  return typeof raw === "string" ? raw : null;
+}
+
+/** Loose helper: read a number property (or numeric string) off an unknown value. */
+function pickNumberLike(v: unknown, key: string): number | null {
+  if (!v || typeof v !== "object") return null;
+  const raw = (v as Record<string, unknown>)[key];
+  if (typeof raw === "number" && Number.isFinite(raw)) return raw;
+  if (typeof raw === "string" && raw.trim() !== "") {
+    const n = Number(raw);
+    return Number.isFinite(n) ? n : null;
+  }
+  return null;
+}
+
+/** Loose helper: read a boolean property off an unknown value. */
+function pickBool(v: unknown, key: string): boolean | null {
+  if (!v || typeof v !== "object") return null;
+  const raw = (v as Record<string, unknown>)[key];
+  return typeof raw === "boolean" ? raw : null;
+}
+
+/** Loose helper: read an object property off an unknown value (returns null
+ *  when the property is absent or not an object). */
+function pickObject(v: unknown, key: string): Record<string, unknown> | null {
+  if (!v || typeof v !== "object") return null;
+  const raw = (v as Record<string, unknown>)[key];
+  return raw && typeof raw === "object" && !Array.isArray(raw)
+    ? (raw as Record<string, unknown>)
+    : null;
+}
+
 async function mintInvite(adminJar: CookieJar): Promise<{ id: number; code: string }> {
   const customCode = `T1244${Date.now().toString(36).toUpperCase().slice(-6)}`;
-  const resp = await http<any>(adminJar, "POST", "/api/admin/invites", {
+  const resp = await http<InviteMintResponse>(adminJar, "POST", "/api/admin/invites", {
     label: "TASK-1244-PUBLISH-MATRIX",
     maxUses: 50,
     customCode,
@@ -203,41 +265,47 @@ async function mintInvite(adminJar: CookieJar): Promise<{ id: number; code: stri
   if (resp.status !== 200 && resp.status !== 201) {
     throw new Error(`invite mint failed: ${resp.status} ${JSON.stringify(resp.json)}`);
   }
-  const j: any = resp.json;
-  return { id: j.id, code: j.code ?? customCode };
+  const idRaw = pickNumberLike(resp.json, "id");
+  if (idRaw === null) {
+    throw new Error(`invite mint succeeded but response had no numeric id: ${JSON.stringify(resp.json)}`);
+  }
+  return { id: idRaw, code: pickString(resp.json, "code") ?? customCode };
 }
 
-async function redeemInvite(jar: CookieJar, code: string): Promise<HttpResp> {
-  return http(jar, "POST", "/api/public/invite/redeem", { code, termsAccepted: true });
+async function redeemInvite(jar: CookieJar, code: string): Promise<HttpResp<unknown>> {
+  return http<unknown>(jar, "POST", "/api/public/invite/redeem", { code, termsAccepted: true });
 }
 
-async function submitRun(jar: CookieJar, input: string): Promise<{ sessionId: number | null; resp: HttpResp }> {
-  const resp = await http<any>(jar, "POST", "/api/public/run", { input, provider: "openai" });
-  const j: any = resp.json;
-  const sid = (j && typeof j === "object" && (j.sessionId ?? j.session_id ?? j.id)) ?? null;
-  return { sessionId: sid != null ? Number(sid) : null, resp };
+async function submitRun(jar: CookieJar, input: string): Promise<{ sessionId: number | null; resp: HttpResp<RunSubmissionResponse> }> {
+  const resp = await http<RunSubmissionResponse>(jar, "POST", "/api/public/run", { input, provider: "openai" });
+  const sid =
+    pickNumberLike(resp.json, "sessionId") ??
+    pickNumberLike(resp.json, "session_id") ??
+    pickNumberLike(resp.json, "id");
+  return { sessionId: sid, resp };
 }
 
-async function pollAutoRunStatus(jar: CookieJar, sessionId: number): Promise<HttpResp<any>> {
-  return http<any>(jar, "GET", `/api/public/sessions/${sessionId}/auto-run-status`, undefined, { timeoutMs: 20_000 });
+async function pollAutoRunStatus(jar: CookieJar, sessionId: number): Promise<HttpResp<unknown>> {
+  return http<unknown>(jar, "GET", `/api/public/sessions/${sessionId}/auto-run-status`, undefined, { timeoutMs: 20_000 });
 }
 
-async function fetchAdminContent(adminJar: CookieJar, sessionId: number): Promise<HttpResp<any>> {
-  return http<any>(adminJar, "GET", `/api/admin/sessions/${sessionId}/content`, undefined, { isAdmin: true, timeoutMs: 30_000 });
+async function fetchAdminContent(adminJar: CookieJar, sessionId: number): Promise<HttpResp<unknown>> {
+  return http<unknown>(adminJar, "GET", `/api/admin/sessions/${sessionId}/content`, undefined, { isAdmin: true, timeoutMs: 30_000 });
 }
 
-async function fetchAdminAdaptive(adminJar: CookieJar, sessionId: number): Promise<HttpResp<any>> {
-  return http<any>(adminJar, "GET", `/api/admin/sessions/${sessionId}/adaptive-intelligence`, undefined, { isAdmin: true, timeoutMs: 30_000 });
+async function fetchAdminAdaptive(adminJar: CookieJar, sessionId: number): Promise<HttpResp<unknown>> {
+  return http<unknown>(adminJar, "GET", `/api/admin/sessions/${sessionId}/adaptive-intelligence`, undefined, { isAdmin: true, timeoutMs: 30_000 });
 }
 
-function isTerminalStatusBody(b: any): boolean {
+function isTerminalStatusBody(b: unknown): boolean {
   if (!b || typeof b !== "object") return false;
-  const s = String(b.status ?? "").toLowerCase();
+  const obj = b as Record<string, unknown>;
+  const s = String(obj.status ?? "").toLowerCase();
   if (["completed", "failed", "withheld", "hardlocked", "blocked", "stopped"].includes(s)) return true;
-  const d = String(b.deliveryState ?? "").toLowerCase();
+  const d = String(obj.deliveryState ?? "").toLowerCase();
   if (["completed", "failed", "withheld", "hardlocked", "blocked"].includes(d)) return true;
-  if (b.isDelivered === true && b.deliveredAt) return true;
-  if (b.serverCompletedAt && (b.completedCount === b.totalPhases || b.deliveryState)) return true;
+  if (obj.isDelivered === true && obj.deliveredAt) return true;
+  if (obj.serverCompletedAt && (obj.completedCount === obj.totalPhases || obj.deliveryState)) return true;
   return false;
 }
 
@@ -258,8 +326,12 @@ interface PromptRecord {
   sessionId: number | null;
   pollDeadlineAt: string | null;
   finalStatus: string | null;
-  adminContent: any | null;
-  adminAdaptive: any | null;
+  // Raw admin endpoint payloads — kept as `unknown` so every read path
+  // goes through the typed `pick*` helpers below. The harness never
+  // assumes a particular shape beyond the keys the deriveRow function
+  // explicitly probes for.
+  adminContent: unknown;
+  adminAdaptive: unknown;
   derived: MatrixRow | null;
 }
 
@@ -364,52 +436,58 @@ function advanceCurrent(s: OrchestratorState): void {
 // matrix derivation
 // ---------------------------------------------------------------------------
 function deriveRow(rec: PromptRecord): MatrixRow {
-  const ac = rec.adminContent ?? {};
-  const aa = rec.adminAdaptive ?? {};
+  // Admin endpoint payloads are walked via the typed `pick*` helpers so
+  // every property read produces a checked `string | number | boolean |
+  // object | null` rather than `any`. The original deeply-chained
+  // optional-access tree is preserved, just expressed as nested helper
+  // calls.
+  const ac: unknown = rec.adminContent ?? null;
+  const aa: unknown = rec.adminAdaptive ?? null;
 
-  const session = ac.session ?? aa.session ?? null;
-  const lockedRouteFamily = (
-    session?.lockedRouteFamily ??
-    aa?.lockedRouteFamily ??
-    aa?.routeProfile ??
-    null
-  );
-  const synthesizedOutput = session?.synthesizedOutput ?? ac.synthesizedOutput ?? null;
-  const synthesizedOutputLength = typeof synthesizedOutput === "string" ? synthesizedOutput.length : 0;
+  const acSession = pickObject(ac, "session");
+  const aaSession = pickObject(aa, "session");
+  const session: unknown = acSession ?? aaSession;
+  const aaTerminal = pickObject(aa, "terminalOutcome");
 
-  const finalPublicAnswerSource = (
-    aa?.terminalOutcome?.finalPublicAnswerSource ??
-    aa?.finalPublicAnswerSource ??
-    ac?.finalPublicAnswerSource ??
-    null
-  );
+  const lockedRouteFamily =
+    pickString(session, "lockedRouteFamily") ??
+    pickString(aa, "lockedRouteFamily") ??
+    pickString(aa, "routeProfile");
+
+  const synthesizedOutput =
+    pickString(session, "synthesizedOutput") ??
+    pickString(ac, "synthesizedOutput");
+  const synthesizedOutputLength = synthesizedOutput ? synthesizedOutput.length : 0;
+
+  const finalPublicAnswerSource =
+    pickString(aaTerminal, "finalPublicAnswerSource") ??
+    pickString(aa, "finalPublicAnswerSource") ??
+    pickString(ac, "finalPublicAnswerSource");
   const verifiedPhaseRescueUsed = finalPublicAnswerSource === "verified_phase_output";
 
-  const publicationState = (
-    aa?.terminalOutcome?.publicationState ??
-    aa?.publicationState ??
-    ac?.publicationState ??
-    null
-  );
-  const publicationReasonCode = (
-    aa?.terminalOutcome?.publicationReasonCode ??
-    aa?.publicationReasonCode ??
-    ac?.publicationReasonCode ??
-    null
-  );
-  const synthesisFailureClass = (
-    aa?.terminalOutcome?.synthesisFailureClass ??
-    aa?.synthesisFailureClass ??
-    ac?.synthesisFailureClass ??
-    null
-  );
+  const publicationState =
+    pickString(aaTerminal, "publicationState") ??
+    pickString(aa, "publicationState") ??
+    pickString(ac, "publicationState");
+  const publicationReasonCode =
+    pickString(aaTerminal, "publicationReasonCode") ??
+    pickString(aa, "publicationReasonCode") ??
+    pickString(ac, "publicationReasonCode");
+  const synthesisFailureClass =
+    pickString(aaTerminal, "synthesisFailureClass") ??
+    pickString(aa, "synthesisFailureClass") ??
+    pickString(ac, "synthesisFailureClass");
 
-  const standardOutput = session?.standardOutput ?? ac?.standardOutput ?? null;
-  const standardOutputLen = typeof standardOutput === "string" ? standardOutput.length : 0;
-  const finalAnswer = aa?.terminalOutcome?.finalAnswer ?? ac?.finalOutput ?? "";
+  const standardOutput =
+    pickString(session, "standardOutput") ??
+    pickString(ac, "standardOutput");
+  const standardOutputLen = standardOutput ? standardOutput.length : 0;
+  const finalAnswer =
+    pickString(aaTerminal, "finalAnswer") ??
+    pickString(ac, "finalOutput") ??
+    "";
   const standardOutputUsed = (
     standardOutputLen > 0 &&
-    typeof finalAnswer === "string" &&
     finalAnswer.length > 0 &&
     standardOutput === finalAnswer
   );
@@ -420,17 +498,15 @@ function deriveRow(rec: PromptRecord): MatrixRow {
   // exactly the candidate the rescue rung would have evaluated. We capture
   // it here so Rule #2 can invoke `validateSynthesisCandidate` directly
   // instead of relying on a length heuristic.
-  const reconstructedFinal = typeof ac?.finalOutput === "string" ? ac.finalOutput : "";
-  const auditLogReconstruction = typeof ac?.auditLogReconstruction === "boolean" ? ac.auditLogReconstruction : null;
-  const runtimeCandidate = typeof ac?.runtimeCandidate === "boolean" ? ac.runtimeCandidate : null;
+  const reconstructedFinal = pickString(ac, "finalOutput") ?? "";
+  const auditLogReconstruction = pickBool(ac, "auditLogReconstruction");
+  const runtimeCandidate = pickBool(ac, "runtimeCandidate");
   const verifiedPhaseBody = auditLogReconstruction === true ? reconstructedFinal : null;
 
-  const withholdBlockerDetail = (
-    aa?.terminalOutcome?.failureReason ??
-    aa?.failureReason ??
-    ac?.failureReason ??
-    null
-  );
+  const withholdBlockerDetail =
+    pickString(aaTerminal, "failureReason") ??
+    pickString(aa, "failureReason") ??
+    pickString(ac, "failureReason");
 
   return {
     idx: rec.idx,
@@ -704,8 +780,8 @@ async function captureTerminal(rec: PromptRecord, s: OrchestratorState): Promise
       path.join(RAW_DIR, `prompt-${rec.idx}-content.json`),
       JSON.stringify(ac.json, null, 2),
     );
-  } catch (e: any) {
-    rec.adminContent = { error: e?.message ?? String(e) };
+  } catch (e: unknown) {
+    rec.adminContent = { error: e instanceof Error ? e.message : String(e) };
   }
   try {
     const aa = await fetchAdminAdaptive(adminJar, rec.sessionId!);
@@ -714,8 +790,8 @@ async function captureTerminal(rec: PromptRecord, s: OrchestratorState): Promise
       path.join(RAW_DIR, `prompt-${rec.idx}-adaptive.json`),
       JSON.stringify(aa.json, null, 2),
     );
-  } catch (e: any) {
-    rec.adminAdaptive = { error: e?.message ?? String(e) };
+  } catch (e: unknown) {
+    rec.adminAdaptive = { error: e instanceof Error ? e.message : String(e) };
   }
   rec.derived = deriveRow(rec);
   rec.state = "captured";
@@ -755,11 +831,12 @@ async function advanceOne(s: OrchestratorState, deadlineMs: number): Promise<voi
       rec.state = "polling";
       rec.pollDeadlineAt = new Date(Date.now() + HARD_TIMEOUT_MS).toISOString();
       console.log(`[#${rec.idx}] submitted sid=${rec.sessionId}`);
-    } catch (e: any) {
+    } catch (e: unknown) {
+      const msg = e instanceof Error ? e.message : String(e);
       rec.state = "error";
-      rec.finalStatus = `submit_exception:${e?.message ?? String(e)}`;
+      rec.finalStatus = `submit_exception:${msg}`;
       rec.completedAt = nowIso();
-      console.log(`[#${rec.idx}] submit exception: ${e?.message}`);
+      console.log(`[#${rec.idx}] submit exception: ${msg}`);
       advanceCurrent(s);
       return;
     }
@@ -774,13 +851,16 @@ async function advanceOne(s: OrchestratorState, deadlineMs: number): Promise<voi
         advanceCurrent(s);
         return;
       }
-      let body: any = null;
+      let body: unknown = null;
       try {
         const r = await pollAutoRunStatus(userJar, rec.sessionId!);
         body = r.json;
       } catch { /* keep polling */ }
       if (isTerminalStatusBody(body)) {
-        rec.finalStatus = body?.status ?? body?.deliveryState ?? "settled";
+        rec.finalStatus =
+          pickString(body, "status") ??
+          pickString(body, "deliveryState") ??
+          "settled";
         await captureTerminal(rec, s);
         advanceCurrent(s);
         return;
