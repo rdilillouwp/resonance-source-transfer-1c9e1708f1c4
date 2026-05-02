@@ -1572,3 +1572,9 @@ id = "hxamOWy2gm3UMR1yq-1lC"
 uri = "file://.local/qa/task1238-rootcause-bundle.md"
 type = "text"
 title = "Task #1238 — Root-Cause Code Bundle (single document, 2.2 MB, 42,760 lines, 29 source files + 4 indexes)"
+
+[[outputs]]
+id = "8V5XiyBmn6HeHWlK793PQ"
+uri = "file://.local/qa/task1238-EVERYTHING.md"
+type = "text"
+title = "Task #1238 — EVERYTHING in one file (2.3 MB, 45,308 lines): reports + indexes + 29 source files + raw session 138 telemetry)"
