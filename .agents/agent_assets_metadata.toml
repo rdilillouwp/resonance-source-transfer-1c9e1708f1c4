@@ -1578,3 +1578,9 @@ id = "8V5XiyBmn6HeHWlK793PQ"
 uri = "file://.local/qa/task1238-EVERYTHING.md"
 type = "text"
 title = "Task #1238 — EVERYTHING in one file (2.3 MB, 45,308 lines) — all 6 bundle items + reports + raw telemetry"
+
+[[outputs]]
+id = "0xJH8OM7HaySALzwThKs0"
+uri = "file://EXACT_FAILURE_PINPOINT.md"
+type = "text"
+title = "EXACT_FAILURE_PINPOINT.md — session 138 root-cause pinpoint (no fix)"
