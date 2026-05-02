@@ -311,6 +311,18 @@ export function resolveCanonicalPublication(
   const advisoryRecoveryDelivered =
     inputs.finalPublicAnswerSource === "advisory_recovery";
 
+  // Task #1244 — propagate the verified-phase rescue source through the
+  // canonical chokepoint, mirroring `advisoryRecoveryDelivered` above.
+  // Without this derivation a MAIN-path delivery whose resolver picked
+  // `verified_phase_output` would reach `decidePublicationState` with
+  // an empty `synthesizedOutput` (the rescue trigger) and short-circuit
+  // to `WITHHELD_MISSING_CORE_OUTPUT` — exactly the misclassification
+  // this rescue rung exists to prevent. The flag forces the advisory
+  // branch with `ADVISORY_VERIFIED_PHASE_RESCUE`, contract-aligned with
+  // the resolver's actual delivery.
+  const verifiedPhaseRescueDelivered =
+    inputs.finalPublicAnswerSource === "verified_phase_output";
+
   const decision = decidePublicationState({
     refereeBlockingRules: inputs.refereeBlockingRules ?? [],
     adesBlocked: inputs.adesBlocked === true,
@@ -324,6 +336,7 @@ export function resolveCanonicalPublication(
     forceDegraded: forceDeg.force,
     requiredPhaseDegradationPresent: requiredDeg,
     advisoryRecoveryDelivered,
+    verifiedPhaseRescueDelivered,
   });
 
   const tuple = tupleFromDecision(decision);

@@ -432,4 +432,45 @@ describe("Task #1017 — resolveCanonicalPublication canonical decision table", 
     expect(out.trustSignals.coverageUnknown).toBe(false);
     expect(out.decision.state).toBe("certified");
   });
+
+  // ─── Task #1244 — verified-phase rescue source must surface as advisory ────
+  // The MAIN-path delivery site routes through `resolveCanonicalPublication`,
+  // and on the rescue path `synthesizedOutput` is empty by construction (the
+  // rescue trigger). Without the `verifiedPhaseRescueDelivered` derivation
+  // inside this helper the call would short-circuit to
+  // WITHHELD_MISSING_CORE_OUTPUT — exactly the misclassification this rescue
+  // exists to prevent. These two tests pin that the canonical helper now
+  // propagates the source label into the publication-state engine.
+  it("Task #1244: finalPublicAnswerSource=verified_phase_output → advisory + ADVISORY_VERIFIED_PHASE_RESCUE", () => {
+    const out = resolveCanonicalPublication({
+      ai: cleanTrustAi(),
+      // Empty synthesizedOutput is the rescue precondition — the rung
+      // delivers the body straight from the last phase_passed audit-log row.
+      synthesizedOutput: "",
+      finalPublicAnswerSource: "verified_phase_output",
+      resolverFiredIntegrityGate: false,
+      executionCoverage: FULL_COVERAGE,
+    });
+    expect(out.decision.state).toBe("advisory");
+    expect(out.decision.reasonCode).toBe("ADVISORY_VERIFIED_PHASE_RESCUE");
+    expect(out.decision.advisoryEligible).toBe(true);
+    // Tuple maps to the canonical advisory release the rescue contract names.
+    expect(out.outputStatus).toBe("advisory");
+  });
+
+  it("Task #1244: verified-phase rescue is overridden by infrastructureFailed → withheld", () => {
+    // Infra failure must always win — the rescue body cannot be released
+    // when the pipeline itself failed. Mirrors the parallel guard for
+    // `advisoryRecoveryDelivered` in `decidePublicationState`.
+    const out = resolveCanonicalPublication({
+      ai: cleanTrustAi(),
+      synthesizedOutput: "",
+      finalPublicAnswerSource: "verified_phase_output",
+      resolverFiredIntegrityGate: false,
+      infrastructureFailed: true,
+      executionCoverage: FULL_COVERAGE,
+    });
+    expect(out.decision.state).toBe("withheld");
+    expect(out.decision.reasonCode).toBe("WITHHELD_INFRASTRUCTURE");
+  });
 });
