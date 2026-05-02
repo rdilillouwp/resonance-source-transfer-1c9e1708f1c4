@@ -1566,3 +1566,9 @@ id = "0b1VLVmFqpbFHWnwrzoGB"
 uri = "file://.local/qa/task1238-rootcause-bundle/failure-attribution-chain.txt"
 type = "text"
 title = "Failure attribution producer/consumer chain"
+
+[[outputs]]
+id = "hxamOWy2gm3UMR1yq-1lC"
+uri = "file://.local/qa/task1238-rootcause-bundle.md"
+type = "text"
+title = "Task #1238 — Root-Cause Code Bundle (single document, 2.2 MB, 42,760 lines, 29 source files + 4 indexes)"
