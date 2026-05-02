@@ -1,0 +1,52 @@
+Create task: Close Remaining Publish-Matrix Source Label Leaks
+
+What & Why
+
+Post-#1250 live publish matrix is BLOCKED with 3/5 rules passing. The system no longer has generic WITHHELD_OTHER, candidate_generation_empty, or missing-core-output problems for verified bodies. Prompt #1 now publishes advisory correctly.
+
+Two exact source-label paths remain:
+
+1. Prompt #6 / session 168:
+Published certified with finalPublicAnswerSource = provisional_baseline_fallback while synthesizedOutput.length = 1057.
+This violates the no-baseline-over-substantive-synth rule.
+
+2. Prompt #10 / session 173:
+Published advisory with finalPublicAnswerSource = withhold_message and synthesisFailureClass = structural_candidate_invalid.
+withhold_message must only appear on withheld rows, never published advisory/certified rows.
+
+Fix required
+
+A. Forbid baseline fallback over substantive synth
+If synthesizedOutput.length >= 200:
+- finalPublicAnswerSource must not be provisional_baseline_fallback
+- standardOutput must not be used
+- if synth is structurally valid, publish synth
+- if synth is structurally invalid, either withhold with specific structural reason OR use valid advisory recovery with canonical advisory source
+- never publish baseline over substantive synth
+
+B. Fix advisory recovery source label
+If publicationState is advisory or certified:
+- finalPublicAnswerSource must not be withhold_message
+- if advisory recovery produced the publishable answer, source must be advisory_recovery or the existing canonical equivalent
+- withhold_message is legal only when publicationState = withheld
+
+C. Add invariant
+Add runtime/test invariant:
+publicationState in {advisory, certified} implies finalPublicAnswerSource != withhold_message
+synthesizedOutput.length >= 200 implies finalPublicAnswerSource != provisional_baseline_fallback
+
+D. Regression tests
+Add tests using fixtures matching:
+- session 168: certified + synth length 1057 + attempted baseline fallback
+- session 173: advisory + structural_candidate_invalid + withhold_message label leak
+
+E. Re-run publish matrix
+After deploy, run full 10-prompt publish matrix again.
+
+Acceptance:
+- 5/5 hard rules pass
+- prompt #1 remains advisory/certified
+- no provisional_baseline_fallback when synth >= 200
+- no withhold_message on published rows
+- standardOutput_used = false everywhere
+- every withheld row has specific non-null blocker

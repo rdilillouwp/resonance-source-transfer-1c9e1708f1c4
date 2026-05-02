@@ -13,24 +13,30 @@
 //   truth. The build-time uniqueness check enforces this statically;
 //   this module enforces it dynamically.
 //
-// ROLLOUT POLICY (Task #1048 activation):
-//   • Dev / test / CI:     default ON (development confidence + canary).
-//   • Production:          default OFF (explicit opt-in via env var).
+// ROLLOUT POLICY (Task #1255 — finish V2 migration):
+//   • All environments: default ON. Production no longer requires explicit
+//     opt-in; the V2 writer is the canonical path and V1 writers are guarded
+//     out via legacyTerminalWriteShouldBypass(). Setting TERMINAL_OUTCOME_V2
+//     explicitly to a falsy value still works as an emergency rollback —
+//     in that case isTerminalOutcomeV2Enabled() emits a console.warn the
+//     first time it is read so the rollback is visible in startup logs.
 //   Setting TERMINAL_OUTCOME_V2 explicitly always wins over the default —
-//   set "0" / "false" / "no" / "off" to force-disable, or "1" / "true" /
-//   "yes" / "on" to force-enable in any environment.
+//   set "0" / "false" / "no" / "off" to force-disable (emergency rollback
+//   only), or "1" / "true" / "yes" / "on" to force-enable.
 //
 // Recognized truthy values: "1", "true", "yes", "on" (case-insensitive).
 // Recognized falsy values:  "0", "false", "no", "off" (case-insensitive).
-// Anything else is treated as "unset" → environment-default applies.
+// Anything else is treated as "unset" → environment-default applies (ON).
 // ═══════════════════════════════════════════════════════════════════════════
 
 const TRUTHY = new Set(["1", "true", "yes", "on"]);
 const FALSY = new Set(["0", "false", "no", "off"]);
 
 function envDefaultsToOn(): boolean {
-  const env = (process.env.NODE_ENV || "").toLowerCase();
-  return env === "development" || env === "test" || env === "" /* tsx/dev fallthrough */;
+  // Task #1255 — V2 is the single output path. Default ON in every
+  // environment, including production. The previous production-OFF default
+  // (Task #1048 rollout policy) has been retired.
+  return true;
 }
 
 /** Process-level cache so we read the env var once per process. Tests
@@ -44,9 +50,26 @@ export function isTerminalOutcomeV2Enabled(): boolean {
   if (typeof raw === "string") {
     const norm = raw.trim().toLowerCase();
     if (TRUTHY.has(norm)) { cached = true; return cached; }
-    if (FALSY.has(norm))  { cached = false; return cached; }
+    if (FALSY.has(norm)) {
+      cached = false;
+      // Task #1255 — V2 is the canonical writer path. An explicit
+      // disable is an emergency rollback, not a steady-state config.
+      // Emit one loud warning the first time anyone resolves the flag
+      // so the rollback shows up in startup / first-request logs.
+      // Suppress in test environments to keep test output clean.
+      if ((process.env.NODE_ENV || "").toLowerCase() !== "test") {
+        // eslint-disable-next-line no-console
+        console.warn(
+          "[TERMINAL_OUTCOME_V2] flag explicitly DISABLED via env — " +
+            "running on legacy V1 writers. This is an emergency rollback path; " +
+            "remove TERMINAL_OUTCOME_V2=" + raw + " from the environment to restore V2.",
+        );
+      }
+      return cached;
+    }
   }
-  // No explicit env override — fall back to environment-aware default.
+  // No explicit env override — fall back to environment-aware default
+  // (Task #1255: ON in every environment, including production).
   cached = envDefaultsToOn();
   return cached;
 }
