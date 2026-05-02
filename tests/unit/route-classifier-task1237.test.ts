@@ -71,31 +71,83 @@ describe("Task #1237 — grounded prompt #1 routes to personal_advisory_reflecti
 // ─────────────────────────────────────────────────────────────────────────
 
 describe("Task #1237 — other grounded prompts keep their prior classification", () => {
-  // Snapshot of the actual pre-fix classifier output (recorded by harness).
-  // Documents the existing routing surface so the precedence rule and the
-  // new personal-advisory patterns cannot silently shift any other prompt.
-  // The snapshot is the OBSERVED behavior, not the fixture's
-  // `expectedRouteFamily` aspiration — the broader research/ethics signal
-  // gaps are out of scope for Task #1237.
-  const PRE_FIX_OBSERVED: Record<number, string> = {
+  // Snapshot of the post-Task-#1239 classifier output. Task #1237
+  // documented the post-grief-fix surface; Task #1239 then closed the
+  // remaining research / ethics / moderation routing gaps so the entire
+  // grounded suite now lands on its declared `expectedRouteFamily` (with
+  // the single exception of #10, which still falls back to the safe
+  // advisory route — that IS its expectedRouteFamily, so the fallback is
+  // a correct outcome rather than a routing miss). This snapshot exists
+  // to lock in the precedence rule, the personal-advisory signals from
+  // #1237, and the research / ethics signals added in #1239 so none of
+  // them can silently regress one another.
+  const OBSERVED: Record<number, string> = {
     1: "personal_advisory_reflection", // FIXED by Task #1237
-    2: "symbolic_creative_platform",
-    3: "personal_advisory_reflection", // fallback
-    4: "personal_advisory_reflection", // fallback (0.24 < 0.25)
-    5: "symbolic_creative_platform",
-    6: "personal_advisory_reflection", // fallback
+    2: "research_analysis_evidence",   // FIXED by Task #1239 (was symbolic_creative_platform)
+    3: "decision_ethics_tradeoff",     // FIXED by Task #1239 (was advisory fallback)
+    4: "decision_ethics_tradeoff",     // FIXED by Task #1239 (was advisory fallback @ 0.24)
+    5: "research_analysis_evidence",   // FIXED by Task #1239 (was symbolic_creative_platform)
+    6: "research_analysis_evidence",   // FIXED by Task #1239 (was advisory fallback)
     7: "personal_advisory_reflection", // FIXED bonus by Task #1237 (was symbolic)
-    8: "symbolic_creative_platform",
-    9: "personal_advisory_reflection", // fallback
-    10: "personal_advisory_reflection", // fallback
+    8: "research_analysis_evidence",   // FIXED by Task #1239 (was symbolic_creative_platform)
+    9: "research_analysis_evidence",   // FIXED by Task #1239 (was advisory fallback)
+    10: "personal_advisory_reflection", // safe fallback — fixture intent already advisory
   };
 
   for (const p of GROUNDED_PROMPTS) {
-    it(`prompt ${p.idx} → ${PRE_FIX_OBSERVED[p.idx]}`, () => {
+    it(`prompt ${p.idx} → ${OBSERVED[p.idx]}`, () => {
       const result = classifyRouteFamily(p.body);
-      expect(result.routeFamily).toBe(PRE_FIX_OBSERVED[p.idx]);
+      expect(result.routeFamily).toBe(OBSERVED[p.idx]);
     });
   }
+});
+
+// ─────────────────────────────────────────────────────────────────────────
+// Task #1239 — every grounded prompt lands on its declared
+// expectedRouteFamily (with #10 as a documented safe-fallback exception)
+// ─────────────────────────────────────────────────────────────────────────
+
+describe("Task #1239 — grounded suite reaches its expectedRouteFamily", () => {
+  // The 10-prompt sweep is the canonical acceptance criterion for the
+  // task. Every prompt's classifier output must match the fixture's
+  // `expectedRouteFamily`. Prompt #10 is intentionally a safe-fallback
+  // case — it still resolves to its expected `personal_advisory_reflection`
+  // family via the fallback path even though no signal clears the 0.25
+  // confidence threshold, so the soft assertion still passes.
+  for (const p of GROUNDED_PROMPTS) {
+    it(`prompt ${p.idx} routes to expectedRouteFamily=${p.expectedRouteFamily}`, () => {
+      const result = classifyRouteFamily(p.body);
+      expect(result.routeFamily).toBe(p.expectedRouteFamily);
+    });
+  }
+
+  it("all non-fallback prompts (excluding #10) clear the confidence threshold", () => {
+    for (const p of GROUNDED_PROMPTS) {
+      if (p.idx === 10) continue; // documented safe-fallback exception
+      const result = classifyRouteFamily(p.body);
+      expect(result.fallbackUsed, `prompt #${p.idx} should not fall back`).toBe(false);
+      expect(
+        result.confidenceScore,
+        `prompt #${p.idx} should clear confidence threshold ${ROUTE_FAMILY_CONFIDENCE_THRESHOLD}`,
+      ).toBeGreaterThanOrEqual(ROUTE_FAMILY_CONFIDENCE_THRESHOLD);
+    }
+  });
+
+  it("regression guard — prompt #1 (personal-advisory) is unaffected by Task #1239 research/ethics signals", () => {
+    const p1 = GROUNDED_PROMPTS.find(p => p.idx === 1)!;
+    const result = classifyRouteFamily(p1.body);
+    expect(result.routeFamily).toBe("personal_advisory_reflection");
+    expect(result.fallbackUsed).toBe(false);
+    expect(result.confidenceScore).toBeGreaterThanOrEqual(ROUTE_FAMILY_CONFIDENCE_THRESHOLD);
+  });
+
+  it("regression guard — prompt #7 (personal-advisory) is unaffected by Task #1239 research/ethics signals", () => {
+    const p7 = GROUNDED_PROMPTS.find(p => p.idx === 7)!;
+    const result = classifyRouteFamily(p7.body);
+    expect(result.routeFamily).toBe("personal_advisory_reflection");
+    expect(result.fallbackUsed).toBe(false);
+    expect(result.confidenceScore).toBeGreaterThanOrEqual(ROUTE_FAMILY_CONFIDENCE_THRESHOLD);
+  });
 });
 
 // ─────────────────────────────────────────────────────────────────────────

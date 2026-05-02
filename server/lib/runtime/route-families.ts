@@ -174,6 +174,24 @@ export const ROUTE_FAMILIES: Record<RouteFamilyId, RouteFamilyDefinition> = {
       /\b(how\s+should\s+(a\s+)?(decision\s+be\s+made|we\s+decide))\b/i,
       /\b(what\s+(uncertainties|tradeoffs|factors)\s+(matter|are\s+relevant))\b/i,
       /\b(what\s+would\s+change\s+(the\s+)?answer|when\s+would\s+(you\s+)?reverse)\b/i,
+      // ── Task #1239: aestheticizing-trauma / depicting-suffering language ──
+      // Captures ethics-of-representation prompts where the moral question
+      // is HOW suffering, trauma, war, or violence is portrayed (and the
+      // tradeoff between awareness and exploitation). Needed for grounded
+      // prompt #3 ("risks of aestheticizing trauma") which currently
+      // matches no signals at all and falls back to advisory.
+      /\b(aestheticiz(e|es|ed|ing)|romanticiz(e|es|ed|ing)|sensationaliz(e|es|ed|ing)|trivializ(e|es|ed|ing)|exploit(s|ed|ing|ation))\s*(\w+\s+)?(trauma|suffering|grief|pain|violence|war|death|abuse|atrocit)/i,
+      /\b(depict(s|ed|ing)?\s+(suffering|trauma|violence|war|death|pain|abuse|atrocit)|portray(s|ed|ing)?\s+(suffering|trauma|violence|war|death|pain|abuse|atrocit))\b/i,
+      /\b(risks?\s+of\s+(aestheticiz|romanticiz|sensationaliz|trivializ|depict|portray|sharing|posting|publishing|broadcast)|(tension|tradeoff|conflict)\s+(should\s+)?(be\s+)?(evaluated|weighed|resolved|balanced|navigated|managed))\b/i,
+      // ── Task #1239: content-moderation tradeoff language ──
+      // Captures platform / content-moderation ethics prompts (leave-up vs
+      // label vs remove decisions). Needed for grounded prompt #4 ("how
+      // should a moderation team decide whether to leave it up, label it,
+      // or remove it") which currently lands on the personal-advisory
+      // fallback because only `decide` matches.
+      /\b(content\s+moderation|moderation\s+(team|policy|decision|tradeoff|tradeoffs|call|judgment|guidelines?)|moderate\s+(content|posts?|imagery|videos?|images?))\b/i,
+      /\b(leave\s+it\s+up|label\s+(it|the\s+(post|content|image|video))|remove\s+(it|the\s+(post|content|image|video))|take\s+(it|the\s+(post|content|video))\s+down|content\s+warning|trigger\s+warning)\b/i,
+      /\b(graphic\s+(imagery|content|violence|war|images?|video|footage|depiction)|shock\s+value|raise\s+(awareness|consciousness)|harm\s+reduction|public\s+interest)\b/i,
     ],
     allowedPhaseCategories: [
       "ethics_constraint_capture",
@@ -254,6 +272,31 @@ export const ROUTE_FAMILIES: Record<RouteFamilyId, RouteFamilyDefinition> = {
       /\b(source|citation|reference|peer.?reviewed|journal|paper|publication)\b/i,
       /\b(hypothesis|theory|model|framework|methodology|methodology)\b/i,
       /\b(compare|comparison|contrast|difference|similarity|correlation)\b/i,
+      // ── Task #1239: fair-use / IP / transformative-use language ──
+      // Captures research/legal-analytic prompts about whether a derivative
+      // work is transformative or infringing. Without these signals,
+      // grounded prompt #2 ("an artist recreates a famous photograph...
+      // under fair use principles") routes to symbolic_creative_platform
+      // because "artist" is the only matched signal.
+      /\b(fair[\s-]?use|copyright|infring(e|es|ed|ing|ement)|public\s+domain|intellectual\s+property|trademark|patent\s+law|derivative\s+work|plagiar(ism|iz))\b/i,
+      /\b(transformative(\s+(use|work))?|substantial\s+similarity|originality\s+(test|requirement)|attribution\s+(required|standard)|appropriation\s+(art|of\s+(work|imagery)))\b/i,
+      // ── Task #1239: critical-evaluation language ──
+      // Captures "critically evaluate / critical reading / critical analysis"
+      // markers that indicate a research-style evaluative prompt rather
+      // than a creative interpretation. Needed for grounded prompt #5
+      // ("how can we critically evaluate whether something is genuinely
+      // meaningful versus just familiar symbolism").
+      /\b(critically\s+(evaluate|evaluating|analyz(e|ed|ing)|assess(ed|ing)?|examine|examining|read|reading|interpret|interpreting|think|thinking)|critical\s+(reading|analysis|interpretation|evaluation|examination))\b/i,
+      /\b(genuinely\s+(meaningful|valuable|substantive|important|significant)|true\s+meaning|"true"\s+meaning|substantive\s+(meaning|value)|familiar\s+symbolism|widely\s+described\s+as)\b/i,
+      // ── Task #1239: interpretation epistemology / philosophy-of-meaning ──
+      // Captures prompts that ask HOW we know what a work means, the
+      // limits of certainty in interpretation, or where meaning comes
+      // from. Needed for grounded prompts #6 / #8 / #9 which currently
+      // fall below the 0.25 confidence threshold and default to the
+      // safe-fallback advisory route.
+      /\b(interpret(s|ed|ing|ation|ations|ive)?|hermeneut|epistemic|epistemolog|authorial\s+intent|reader[\s-]?response|philosophy\s+of\s+(interpretation|meaning|art|mind|language|aesthetic))\b/i,
+      /\b(where\s+does\s+meaning\s+come\s+from|meaning\s+comes?\s+from\s+the\s+(creator|work|observer|reader|author|text)|how\s+certain\s+(can\s+we|are\s+we)|limits?\s+(of|to|that)\s+(certainty|knowledge|interpretation|meaning))\b/i,
+      /\b(reasoning\s+(can|may|might|errors?|fallac|goes?\s+wrong|gone\s+wrong|go\s+wrong|breaks?\s+down)|biased\s+(reasoning|inference|thinking|interpretation)|cognitive\s+bias|points?\s+where\s+reasoning|ambigu(ous|ity)\s+(content|meaning|interpretation|signal|evidence|input))\b/i,
     ],
     allowedPhaseCategories: [
       "decision",
