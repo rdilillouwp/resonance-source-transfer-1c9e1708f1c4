@@ -28,6 +28,67 @@ export type CoverageOverwriteAction =
   | { action: "noop_idempotent" }
   | { action: "reject"; existing: unknown; rejected: unknown };
 
+// ─── Task #1255 §3 — Legacy V1-mirror writer kill ──────────────────────────
+//
+// Once a V2 envelope (`adaptiveIntelligence.terminalOutcome`) has been
+// persisted, the V1 mirror fields (`finalPublicAnswer`,
+// `finalPublicAnswerSource`) are owned exclusively by
+// `persistTerminalOutcome` → `persistTerminalTruthAtomic`. Any other
+// caller hitting `updateSessionAdaptiveIntelligence` with these fields
+// is by definition a legacy writer; the guard below classifies the
+// attempt so the storage layer can drop / reject it without false-
+// positive against the legitimate V2 path (which never goes through
+// this method).
+//
+//   - No persisted V2 envelope        → allow (legacy session path).
+//   - Incoming value === persisted    → noop_idempotent (drop the field;
+//                                       allows late-arriving copies to
+//                                       land harmlessly).
+//   - Incoming value !== persisted    → reject (legacy writer drift —
+//                                       the storage layer throws so
+//                                       divergence cannot be persisted).
+//
+// Pure function for unit testing without a DB.
+
+export type V1MirrorWriteAction =
+  | { action: "allow" }
+  | { action: "noop_idempotent"; field: string }
+  | {
+      action: "reject";
+      field: string;
+      persisted: string | null;
+      attempted: string | null;
+    };
+
+const V1_MIRROR_FIELDS = [
+  ["finalPublicAnswer", "finalAnswer"],
+  ["finalPublicAnswerSource", "sourceAnswerType"],
+] as const;
+
+export function checkV1MirrorLegacyWriter(
+  existing: Record<string, unknown> | null | undefined,
+  incoming: Record<string, unknown>,
+): V1MirrorWriteAction {
+  const env =
+    existing && typeof existing === "object" && existing.terminalOutcome &&
+    typeof existing.terminalOutcome === "object"
+      ? (existing.terminalOutcome as Record<string, unknown>)
+      : null;
+  if (!env) return { action: "allow" };
+  for (const [v1Field, v2Field] of V1_MIRROR_FIELDS) {
+    if (!Object.prototype.hasOwnProperty.call(incoming, v1Field)) continue;
+    const persisted =
+      typeof env[v2Field] === "string" ? (env[v2Field] as string) : null;
+    const raw = incoming[v1Field];
+    const attempted = typeof raw === "string" ? raw : null;
+    if (attempted === persisted) {
+      return { action: "noop_idempotent", field: v1Field };
+    }
+    return { action: "reject", field: v1Field, persisted, attempted };
+  }
+  return { action: "allow" };
+}
+
 /**
  * Pure guard: decide whether an incoming AI patch is allowed to mutate
  * the persisted `executionCoverage`. Inputs are not mutated.

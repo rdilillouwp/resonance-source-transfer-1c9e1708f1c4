@@ -112,7 +112,7 @@ import {
   isTerminalOutcomePublicationState,
 } from "@shared/terminal-outcome";
 import { PROTECTED_TERMINAL_STATUSES, NON_TERMINAL_TARGETS, validateCompletionInvariants } from "./lib/runtime/session-state-guards";
-import { checkExecutionCoverageOverwrite } from "./lib/runtime/adaptive-intelligence-guards";
+import { checkExecutionCoverageOverwrite, checkV1MirrorLegacyWriter } from "./lib/runtime/adaptive-intelligence-guards";
 import {
   deriveTerminalAssessmentFromSession,
   type TerminalAssessmentSourceRow,
@@ -5315,6 +5315,46 @@ export class DatabaseStorage implements IStorage {
     // MUST agree with the persisted sessions.publicationState column. If
     // it does not, the caller bypassed the canonical column-write path —
     // reject the mirror, emit an audit log, and surface the violation.
+    // Task #1255 §3 — Legacy V1-writer kill at the storage boundary.
+    // Once a V2 envelope is persisted, the V1 mirror fields are owned by
+    // `persistTerminalOutcome` (via `persistTerminalTruthAtomic`, which
+    // does NOT go through this method). Any other caller that still
+    // writes them here is a legacy writer; reject divergent attempts and
+    // drop idempotent ones. See `checkV1MirrorLegacyWriter` for the
+    // pure decision and `tests/unit/v1-mirror-legacy-writer-guard.test.ts`
+    // for the contract.
+    while (true) {
+      const decision = checkV1MirrorLegacyWriter(existing, incoming);
+      if (decision.action === "allow") break;
+      if (decision.action === "noop_idempotent") {
+        delete incoming[decision.field];
+        continue;
+      }
+      // reject
+      console.error(
+        `[V2-AUTHORITY] Session ${sessionId}: rejected legacy V1 mirror write of ` +
+          `'${decision.field}' — V2 persisted='${decision.persisted ?? "<null>"}' ` +
+          `incoming='${decision.attempted ?? "<null>"}'. Once a V2 outcome exists, ` +
+          `only persistTerminalOutcome may set this field.`,
+      );
+      try {
+        await this.createAuditLog({
+          sessionId,
+          action: "v1_mirror_legacy_writer_blocked",
+          details: {
+            task: 1255,
+            field: decision.field,
+            persisted: decision.persisted,
+            attempted: decision.attempted,
+          },
+        });
+      } catch { /* non-fatal */ }
+      throw new Error(
+        `[storage:updateSessionAdaptiveIntelligence] V1 mirror legacy writer blocked for session ${sessionId}: ` +
+          `field='${decision.field}' persisted='${decision.persisted ?? "<null>"}' incoming='${decision.attempted ?? "<null>"}'`,
+      );
+    }
+
     if (typeof incoming.publicationState === "string") {
       const columnPub =
         (session as { publicationState?: string | null }).publicationState ?? null;

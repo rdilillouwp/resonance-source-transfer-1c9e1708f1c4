@@ -72,14 +72,21 @@ describe("Task #1255 §5 — V2-first read helpers", () => {
     expect(isLegacySessionFallback({})).toBe(false);
   });
 
-  it("ignores empty-string V2 values and falls back to V1", () => {
+  it("V2 is the SOLE authority once an envelope exists — empty V2 must NOT fall back to V1", () => {
+    // Task #1255 §3 contract: once a V2 envelope is persisted, V2 wins
+    // unconditionally. Even if V2's finalAnswer is empty/null and V1
+    // still carries a stale legacy value, the helper must NOT silently
+    // promote V1 — that would re-introduce dual authority. The
+    // chokepoint normalizes both sides to null in this case; if a legacy
+    // writer left V1 non-null, the storage-boundary guard
+    // (`checkV1MirrorLegacyWriter`) blocks the write.
     const ai = {
       terminalOutcome: { finalAnswer: "", sourceAnswerType: "" },
       finalPublicAnswer: V1_LEGACY_BODY,
       finalPublicAnswerSource: "baseline",
     };
-    expect(getCanonicalFinalAnswer(ai)).toBe(V1_LEGACY_BODY);
-    expect(getCanonicalFinalAnswerSource(ai)).toBe("baseline");
+    expect(getCanonicalFinalAnswer(ai)).toBeNull();
+    expect(getCanonicalFinalAnswerSource(ai)).toBeNull();
   });
 });
 

@@ -76,8 +76,13 @@ export function getCanonicalFinalAnswer(
 ): string | null {
   if (!ai || typeof ai !== "object") return null;
   const env = (ai as V1MirrorShape).terminalOutcome;
-  const v2 = env ? asString(env.finalAnswer) : null;
-  if (v2 !== null) return v2;
+  // Once a V2 envelope exists, V2 is the SOLE authority — even when its
+  // finalAnswer is null/empty. Falling back to V1 in that case would
+  // re-introduce dual authority and let a stale legacy writer win.
+  if (env) {
+    return asString(env.finalAnswer);
+  }
+  // Legacy session predating V2 — V1 mirror is the authority.
   return asString((ai as V1MirrorShape).finalPublicAnswer);
 }
 
@@ -90,8 +95,11 @@ export function getCanonicalFinalAnswerSource(
 ): string | null {
   if (!ai || typeof ai !== "object") return null;
   const env = (ai as V1MirrorShape).terminalOutcome;
-  const v2 = env ? asString(env.sourceAnswerType) : null;
-  if (v2 !== null) return v2;
+  // Same authority rule as getCanonicalFinalAnswer: once V2 envelope
+  // exists it is the sole source for the source label.
+  if (env) {
+    return asString(env.sourceAnswerType);
+  }
   return asString((ai as V1MirrorShape).finalPublicAnswerSource);
 }
 
