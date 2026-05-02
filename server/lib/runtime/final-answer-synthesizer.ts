@@ -70,6 +70,20 @@ export interface SynthesisInput {
   phaseOutputs: Array<{ phaseId: string; output: string }>;
   standardOutput: string;
   routeProfile: string;
+  /**
+   * Task #1237: locked route family from the pre-execution classifier
+   * (`adaptiveIntelligence.lockedRouteFamily`). When present and matching
+   * one of the registered route-specific synthesis builders, the dispatcher
+   * uses it INSTEAD of `routeProfile`. This is necessary because
+   * `routeProfile` typically carries an execution-tier id ("full" /
+   * "creative" / "psych" / "express") rather than a route-family id, so
+   * route-aware builders never fired for personal_advisory_reflection or
+   * research_analysis_evidence (the ethics override was previously the
+   * only family that mutated routeProfile to a family id). All other
+   * synthesizer behavior — tier-conditioned formatting, validator routing,
+   * etc. — continues to read `routeProfile` and is unchanged.
+   */
+  lockedRouteFamily?: string | null;
   integrityScore: number;
   totalRetries: number;
   completionStatus: string;
@@ -2567,8 +2581,23 @@ function collectPhaseContentForRoutePrompt(input: SynthesisInput): { phaseConten
  * pre-Task-1227 behavior exactly.
  */
 export function selectAndBuildSynthesisPrompt(input: SynthesisInput): string {
-  const routeId = (input.routeProfile || "").toLowerCase();
-  switch (routeId) {
+  // Task #1237: prefer the locked route family (set from
+  // adaptiveIntelligence.lockedRouteFamily by the pre-execution classifier)
+  // over the legacy execution-tier routeProfile. The locked family is the
+  // immutable governance lock for the session; the routeProfile can be a
+  // tier id ("full" / "psych" / "creative" / "express") that doesn't match
+  // any registered route-specific builder, in which case the route-aware
+  // builders never fire even though the locked family is one of the three
+  // covered families.
+  const lockedId = (input.lockedRouteFamily || "").toLowerCase();
+  const fallbackId = (input.routeProfile || "").toLowerCase();
+  const dispatchId =
+    lockedId === "personal_advisory_reflection" ||
+    lockedId === "decision_ethics_tradeoff" ||
+    lockedId === "research_analysis_evidence"
+      ? lockedId
+      : fallbackId;
+  switch (dispatchId) {
     case "personal_advisory_reflection":
       return buildPersonalAdvisoryReflectionPrompt(input);
     case "decision_ethics_tradeoff":
@@ -7536,7 +7565,12 @@ export function applySynthesisCandidateContract(result: SynthesisResult, input: 
     };
   }
 
-  const routeFamily = mapRouteProfileToRouteFamily(input.routeProfile);
+  // Task #1237: prefer lockedRouteFamily for validator routing, mirroring
+  // the dispatcher in selectAndBuildSynthesisPrompt. Falls back to the
+  // tier-style routeProfile mapping when no locked family is provided.
+  const routeFamily =
+    mapRouteProfileToRouteFamily(input.lockedRouteFamily) ??
+    mapRouteProfileToRouteFamily(input.routeProfile);
   const verdict = validateSynthesisCandidate({
     originalUserInput: input.originalUserInput,
     candidate: result.synthesizedOutput,

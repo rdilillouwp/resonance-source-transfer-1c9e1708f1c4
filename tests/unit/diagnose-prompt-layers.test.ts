@@ -124,13 +124,18 @@ describe("diagnose-prompt-layers — output files", () => {
 });
 
 describe("diagnose-prompt-layers — root-cause classification on fixtures", () => {
-  it("classifies grief painting as route_misclassification when classifier picks the symbolic route", async () => {
+  it("classifies grief painting as personal_advisory_reflection (fixed by Task #1237)", async () => {
+    // Pre-fix this prompt routed to symbolic_creative_platform and produced
+    // a 5419-char essay that failed the candidate-contract validator.
+    // Task #1237 corrected the routing — the diagnostic now confirms the
+    // classifier matches the expected family and reports no failure.
     const opts = baseOptions(FIXTURE_GRIEF_PAINTING.prompt, "personal_advisory_reflection", testOutDir);
     const { report } = await runDiagnostic(opts);
-    expect(report.classifier.actual_route).toBe("symbolic_creative_platform");
-    expect(report.classifier.match).toBe(false);
-    expect(report.root_cause.primary_root_cause).toBe("route_misclassification");
+    expect(report.classifier.actual_route).toBe("personal_advisory_reflection");
+    expect(report.classifier.match).toBe(true);
     expect(report.best_route.best_route).toBe("personal_advisory_reflection");
+    expect(report.diagnostic_outcome).toBe("no_failure_detected");
+    expect(report.root_cause.primary_root_cause).toBeNull();
   });
 
   it("confirms symbolic_creative_platform is correctly chosen for the title/tag prompt", async () => {

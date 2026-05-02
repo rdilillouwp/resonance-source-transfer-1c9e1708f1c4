@@ -2395,11 +2395,21 @@ Return ONLY the question text, nothing else.`,
       const _t905SynthStart = Date.now();
       try {
         const { withSynthesisReceiptCollection } = await import("./final-answer-synthesizer");
+        // Task #1237: pass the session's lockedRouteFamily so the synthesis
+        // dispatcher can select the route-specific builder for
+        // personal_advisory_reflection / decision_ethics_tradeoff /
+        // research_analysis_evidence even when routeProfile carries a
+        // legacy execution-tier id ("full" / "creative" / "psych" / "express").
+        const synthLockedRouteFamily =
+          (typeof synthCurrentAI.lockedRouteFamily === "string" && synthCurrentAI.lockedRouteFamily.length > 0)
+            ? (synthCurrentAI.lockedRouteFamily as string)
+            : null;
         const collected = await withSynthesisReceiptCollection(() => synthesizeFinalAnswer({
           originalUserInput: synthOriginalInput,
           phaseOutputs: synthPhaseOutputsWithDiscard,
           standardOutput: synthStandard,
           routeProfile: synthRouteProfile,
+          lockedRouteFamily: synthLockedRouteFamily,
           integrityScore: 0,
           totalRetries: 0,
           completionStatus: "completed",

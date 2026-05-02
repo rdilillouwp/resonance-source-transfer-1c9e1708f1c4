@@ -274,6 +274,15 @@ const REASONING_LINK_PATTERNS: RegExp[] = [
   /\bfollows from\b/i,
   /\bif .* then\b/i,
   /\b(reflects|reveals|exposes|signals|indicates|conveys)\b/i,
+  // ── Task #1237: recognize canonical-shell + markdown-style reasoning
+  // headers produced by route-aware synthesis builders. The shell's
+  // `WHAT MATTERS MOST` section is the explicit reasoning chain that
+  // links the answer to the prompt, and `## Reasoning links` is the
+  // markdown-style equivalent some routes may emit. Marker is scoped
+  // exclusively to reasoning-link recognition (no double-counting in
+  // ACTIONABLE_PAYOFF — see comment there).
+  /^(\s*#{1,6}\s*)?WHAT\s+MATTERS\s+MOST\b/im,
+  /^\s*#{1,6}\s*Reasoning\s+links?\b/im,
 ];
 
 const UNCERTAINTY_BOUNDARY_PATTERNS: RegExp[] = [
@@ -283,11 +292,80 @@ const UNCERTAINTY_BOUNDARY_PATTERNS: RegExp[] = [
   /\b(less certain|not certain|uncertain|with the caveat|caveat)\b/i,
   /\b(would change if|would flip if|reverses if|under conditions where)\b/i,
   /\b(limit(s|ation|ations)?|boundary|boundaries)\b/i,
+  // ── Task #1237: canonical-shell + markdown-style uncertainty markers ──
+  /^(\s*#{1,6}\s*)?WHERE\s+THIS\s+GETS\s+UNSTABLE\b/im,
+  /^(\s*#{1,6}\s*)?WHEN\s+THE\s+ANSWER\s+CHANGES\b/im,
+  /^\s*#{1,6}\s*Uncertainty\s+boundary\b/im,
 ];
 
 const ACTIONABLE_PAYOFF_PATTERNS: RegExp[] = [
   /\b(recommend|recommendation|suggest|advise|the takeaway|bottom line|net assessment|on balance|the verdict|the call|next step|approach this|treat this)\b/i,
   /\b(I would|the framing|read it as|interpret it as)\b/i,
+  // ── Task #1237: canonical-shell + markdown-style payoff markers.
+  // NOTE: `WHAT MATTERS MOST` is intentionally NOT included here — that
+  // header serves the reasoning-link contract (see REASONING_LINK_PATTERNS).
+  // Reusing the same header across two contract checks would risk passing
+  // a candidate that has reasoning structure but no payoff statement, which
+  // would be a silent loosening of the validator. Payoff is recognized only
+  // via genuine payoff signals: `BOTTOM LINE`, `## Usable takeaway`, or
+  // any of the natural-prose payoff verbs above.
+  /^(\s*#{1,6}\s*)?BOTTOM\s+LINE\b/im,
+  /^\s*#{1,6}\s*(Usable\s+takeaway|Direct\s+answer|Recommendation)\b/im,
+];
+
+/**
+ * Task #1237 — `personal_advisory_reflection` route-contamination guard.
+ *
+ * When the synthesis route is locked to `personal_advisory_reflection`,
+ * the candidate body must NOT contain section markers that belong to the
+ * symbolic_creative_platform / commerce / compliance routes. Phase
+ * outputs from those routes occasionally bleed into the synthesizer's
+ * context, and a contaminated body presented under an advisory route
+ * fails the user's expectation of a personal-reflective response.
+ *
+ * The guard is intentionally narrow — it scans only for section header
+ * patterns that are unmistakably from the contaminating routes (e.g.
+ * "Compliance Review", "Platform Guideline Risk", "Affiliate Prompts",
+ * "Tag Reporting", "Bundle Construction", "Use Case Variants",
+ * "Traffic Forecasting", "Product Resonance Targeting"). Pure word
+ * matches like "playlist" or "song" are not flagged because they may
+ * legitimately appear inside a personal-reflective answer.
+ *
+ * On hit, the validator returns `structural_candidate_invalid` with a
+ * `route_contamination` detail so admin telemetry can attribute the
+ * structural failure to contamination rather than generic thinness.
+ */
+const PERSONAL_ADVISORY_BANNED_SECTION_PATTERNS: RegExp[] = [
+  // Commerce / marketing route contamination
+  /\bCompliance\s+Review\b/i,
+  /\bPlatform\s+Guideline(s)?\s+Risk\b/i,
+  /\bModeration\s+Risk\b/i,
+  /\bTag\s+Reporting\b/i,
+  /\bAffiliate\s+(Prompts?|Recommendations?)\b/i,
+  /\bBundle\s+Construction\b/i,
+  /\bSuppression\s+Risk\b/i,
+  /\bUse[-\s]+Case\s+Variants?\b/i,
+  /\bTraffic\s+Forecast(ing)?\b/i,
+  /\bProduct\s+Resonance\s+Targeting\b/i,
+  /\b(Operational|Marketing)\s+Workflow\b/i,
+  /\bPackaging\s+Strategy\b/i,
+  // Stakeholder / process / validation contamination — these are
+  // organizational-process language that should never appear in a
+  // personal-reflective answer.
+  /\bStakeholder\s+Feedback\b/i,
+  /\bStakeholder\s+(Sign[-\s]?off|Review)\b/i,
+  /\bDeliverables\s+Verified\b/i,
+  /\b(Validation|Verification)\s+Complete\b/i,
+  /\bAcceptance\s+Criteria\b/i,
+  /\bSign[-\s]?off\s+Required\b/i,
+  // Music-recommendation contamination as section markers — only the
+  // header forms (with a trailing colon or as markdown heading) are
+  // banned. Pure word matches like "song" or "playlist" appearing
+  // inline in a reflective answer are NOT flagged because the prompt
+  // legitimately may reference songs/artists/playlists.
+  /^(\s*#{1,6}\s*)?Recommended\s+(Songs?|Artists?|Albums?|Playlists?)\s*:?\s*$/im,
+  /^(\s*#{1,6}\s*)?(Song|Artist|Album|Playlist)\s+Recommendations?\s*:?\s*$/im,
+  /^(\s*#{1,6}\s*)?Suggested\s+Tracks?\s*:?\s*$/im,
 ];
 
 const HEDGE_BOILERPLATE_PATTERNS: RegExp[] = [
@@ -378,6 +456,26 @@ export function validateSynthesisCandidate(input: CandidateContractInput): Candi
           failureDetail: `route=${lockedFamily} locked but prompt contains no shape signals from that family (0 hits across ${signals.length} canonical markers) — likely route-classifier miscategorization`,
         };
       }
+    }
+  }
+
+  // ── Task #1237: personal_advisory_reflection route-contamination guard ──
+  // Scans candidate body for section headers that belong to other routes
+  // (commerce / compliance / symbolic_creative). Fires only when the locked
+  // route is personal_advisory_reflection — other routes legitimately use
+  // some of these headers and are not subject to this guard.
+  if (lockedFamily === "personal_advisory_reflection") {
+    const contaminationHits: string[] = [];
+    for (const pat of PERSONAL_ADVISORY_BANNED_SECTION_PATTERNS) {
+      const m = candidate.match(pat);
+      if (m) contaminationHits.push(m[0]);
+    }
+    if (contaminationHits.length > 0) {
+      return {
+        pass: false,
+        failureClass: "structural_candidate_invalid",
+        failureDetail: `route_contamination: personal_advisory_reflection candidate contains banned section markers from contaminating routes — hits=[${contaminationHits.slice(0, 5).join(", ")}]`,
+      };
     }
   }
 

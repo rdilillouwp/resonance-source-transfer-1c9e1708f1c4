@@ -132,7 +132,13 @@ export const ROUTE_FAMILIES: Record<RouteFamilyId, RouteFamilyDefinition> = {
       /\b(art|painting|film|movie|cinema|visual|aesthetic|creative\s+work)\b/i,
       /\b(etsy|handcraft|craft|sell\s+on|listing|shop|product\s+description)\b/i,
       /\b(resonance|emotional\s+depth|archetype|mytholog|symbol)\b/i,
-      /\b(grief|loss|mourning|memorial|tribute)\b/i,
+      // Task #1237: removed standalone /\b(grief|loss|mourning|memorial|tribute)\b/.
+      // The bare grief-keyword set was over-claiming personal-processing prompts
+      // (e.g. grounded prompt #1) into the symbolic_creative route. Personal
+      // grief-processing language now routes to personal_advisory_reflection.
+      // A creative/symbolic grief context (e.g. "tribute album", "memorial
+      // sculpture", "mourning poem") is still captured because the broader
+      // creative-medium signals fire alongside.
       /\b(brand\s+voice|creative\s+brief|content\s+strategy|marketing\s+copy)\b/i,
     ],
     allowedPhaseCategories: [
@@ -274,13 +280,29 @@ export const ROUTE_FAMILIES: Record<RouteFamilyId, RouteFamilyDefinition> = {
   personal_advisory_reflection: {
     id: "personal_advisory_reflection",
     displayName: "Personal Advisory & Reflection",
-    purpose: "Personal life decisions, career guidance, relationship questions, and general advisory requests.",
+    purpose: "Personal life decisions, career guidance, relationship questions, general advisory requests, and personal-emotional / interpretive-reflective prompts (grief, processing, projection onto art).",
     signalPatterns: [
       /\b(should\s+I|what\s+should\s+I|advice|advise|help\s+me)\b/i,
       /\b(my\s+(life|career|job|relationship|partner|family|health))\b/i,
       /\b(personal|personally|myself|my\s+situation)\b/i,
       /\b(decision|decide|choice|choose|options?)\b/i,
       /\b(pros?\s+and\s+cons?|tradeoff|weighing|torn\s+between)\b/i,
+      // ── Task #1237: personal-processing / interpretive-emotional signals ──
+      // These are tightly scoped to language that expresses a personal
+      // emotional / processing context. They are not "creative work
+      // analysis" patterns — they are "person navigating an emotional
+      // experience" patterns. They route grief-painting / breakup-art /
+      // emotional-impulse-buying prompts to the advisory builder rather
+      // than the symbolic_creative route, which lacks the contract
+      // sections (WHAT MATTERS MOST / WHERE THIS GETS UNSTABLE / WHEN
+      // THE ANSWER CHANGES) that the candidate validator requires.
+      /\b(grief|grieving|mourning|bereaved|bereavement)\b/i,
+      /\b(processing|going\s+through|dealing\s+with|coping\s+with|cope\s+with)\s+(grief|loss|trauma|emotion|emotions|breakup|divorce|change|crisis|transition|difficult|hard\s+time)\b/i,
+      /\b(emotional(ly)?\s+(interpret|interpreted|read|recognized?|process|processed|recognise|recognised))\b/i,
+      /\b(interpret(ed|ing)?\s+(emotional|emotionally))\b/i,
+      /\b(someone\s+(processing|going\s+through|dealing\s+with|in\s+grief|in\s+mourning|grieving))\b/i,
+      /\b(personal\s+(experience|experiences|situation|reflection)|project\s+personal)\b/i,
+      /\b(lasting\s+value|emotional\s+impulse|feels?\s+strongly\s+connected)\b/i,
     ],
     allowedPhaseCategories: [
       "decision",
@@ -401,6 +423,33 @@ export function classifyRouteFamily(
       bestScore = scores[familyId].score;
       bestFamily = familyId;
     }
+  }
+
+  // ── Task #1237: personal_advisory_reflection precedence over symbolic_creative ──
+  // When BOTH families clear the confidence threshold AND the prompt contains
+  // an explicit personal-processing / interpretive-emotional signal, prefer
+  // personal_advisory_reflection. This is needed because a prompt of the form
+  // "How might this image be interpreted emotionally, especially by someone
+  // processing grief?" matches symbolic_creative (`painting`) AND
+  // personal_advisory (grief / processing / interpreted-emotionally) — the
+  // user-facing intent is personal-advisory reflection on the image, not a
+  // creative-platform analysis of the artwork-as-product. The precedence is
+  // gated on a personal-processing hint to ensure pure creative-work prompts
+  // (e.g. "describe the symbolism in this painting") are not pulled into
+  // advisory.
+  const PERSONAL_PROCESSING_HINT = /\b(grief|grieving|mourning|bereav|processing\s+(grief|loss|trauma|emotion|emotions|breakup|divorce|change|crisis|transition|difficult|hard\s+time)|going\s+through\s+a\s+(breakup|divorce|loss|grief|crisis)|dealing\s+with\s+(grief|loss|trauma|emotion)|coping\s+with\s+(grief|loss|trauma|emotion)|emotional(ly)?\s+(interpret|read|process|recognize|recognise)|interpret(ed|ing)?\s+emotional|someone\s+(processing|going\s+through|in\s+grief|in\s+mourning|grieving)|personal\s+(experience|experiences)|project\s+personal|feels?\s+strongly\s+connected)\b/i;
+  const personalScore = scores.personal_advisory_reflection.score;
+  const symbolicScore = scores.symbolic_creative_platform.score;
+  if (
+    bestFamily === "symbolic_creative_platform" &&
+    personalScore >= ROUTE_FAMILY_CONFIDENCE_THRESHOLD &&
+    PERSONAL_PROCESSING_HINT.test(input)
+  ) {
+    bestFamily = "personal_advisory_reflection";
+    bestScore = personalScore;
+    scores.personal_advisory_reflection.matchedSignals.push(
+      `precedence_personal_over_symbolic(symbolic=${symbolicScore.toFixed(3)},personal=${personalScore.toFixed(3)})`,
+    );
   }
 
   const fallbackUsed = bestScore < ROUTE_FAMILY_CONFIDENCE_THRESHOLD;
