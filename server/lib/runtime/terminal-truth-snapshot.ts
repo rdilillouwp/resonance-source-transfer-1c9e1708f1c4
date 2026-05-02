@@ -815,7 +815,12 @@ export async function buildTerminalTruthSnapshot(
   const deliveryState = seed.deliveryState ?? (ai.deliveryState as string) ?? null;
 
   // 2. finalPublicAnswerExists — prefer seed value (DB write result from finalization)
-  const finalPublicAnswer = ai.finalPublicAnswer as string | null | undefined;
+  //    Task #1255 §5 — V2-first read. terminalOutcome.finalAnswer is the
+  //    canonical body; finalPublicAnswer is a compatibility mirror.
+  const v2Envelope = ai.terminalOutcome as { finalAnswer?: string | null } | undefined;
+  const finalPublicAnswer =
+    (v2Envelope?.finalAnswer as string | null | undefined) ??
+    (ai.finalPublicAnswer as string | null | undefined);
   const finalPublicAnswerExistsFromDB = typeof finalPublicAnswer === "string" && finalPublicAnswer.length > 0;
   const finalPublicAnswerExists = seed.finalPublicAnswerExists ?? finalPublicAnswerExistsFromDB;
 

@@ -468,8 +468,13 @@ function SelfAssessmentPanel() {
 
           if (pollSession.status === "completed") {
             stopPolling();
+            // Task #1255 §5 — V2-first read. terminalOutcome.finalAnswer is
+            // the canonical body; finalPublicAnswer survives only as a
+            // compatibility mirror and is read here for legacy_session_fallback.
             const ai = pollSession.adaptiveIntelligence as Record<string, unknown> | undefined;
-            const finalAnswer = (ai?.finalPublicAnswer as string) ||
+            const v2Envelope = ai?.terminalOutcome as { finalAnswer?: string | null } | undefined;
+            const finalAnswer = (v2Envelope?.finalAnswer as string) ||
+              (ai?.finalPublicAnswer as string) ||
               (ai?.publicDecisionOutput as string) ||
               pollSession.standardOutput ||
               null;

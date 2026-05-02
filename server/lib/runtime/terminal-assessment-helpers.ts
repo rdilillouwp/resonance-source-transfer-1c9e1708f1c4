@@ -79,11 +79,20 @@ export function deriveTerminalAssessmentFromSession(
   const ai = (session.adaptiveIntelligence ?? {}) as Record<string, unknown>;
   const snap = (session.terminalTruthSnapshot ?? {}) as Record<string, unknown>;
 
+  // Task #1255 §5 — V2-first read. The V2 `terminalOutcome` envelope on
+  // the AI mirror is the canonical source for the published body and its
+  // source label; the snapshot fields and the V1 mirror serve as a
+  // legacy_session_fallback for sessions finalized before the V2 cutover.
+  const v2Envelope = ai.terminalOutcome as
+    | { finalAnswer?: string | null; sourceAnswerType?: string | null }
+    | undefined;
   const finalPublicAnswerSource = pickString(
+    v2Envelope?.sourceAnswerType,
     snap.finalPublicAnswerSource,
     snap.final_public_answer_source,
   );
   const finalPublicAnswer = pickString(
+    v2Envelope?.finalAnswer,
     snap.finalPublicAnswer,
     snap.public_output,
     snap.publicOutput,

@@ -22,6 +22,7 @@ import { buildArtifact, type RunContext } from "../../artifact-quality/build-art
 import type { ArtifactDocument, PublicationState } from "../../../../shared/artifact-contract";
 import { captureFalsifiabilityForRun } from "../../falsifiability/capture";
 import { readBestDecisionPayloadFromUnknown } from "../../../../shared/best-decision-payload";
+import { assertV1MirrorMatchesV2 } from "../../../../shared/v2-output-authority";
 
 function asString(v: unknown): string | null {
   return typeof v === "string" && v.trim().length > 0 ? v.trim() : null;
@@ -78,7 +79,18 @@ export async function buildArtifactDocumentForSession(
   }
 
   const ai = (session.adaptiveIntelligence as Record<string, unknown> | null) || {};
-  const finalAnswer = asString(ai.finalPublicAnswer) ?? asString(session.synthesizedOutput);
+  // Task #1255 §5 — V2-first read. The V2 `terminalOutcome.finalAnswer` is
+  // the canonical body; `finalPublicAnswer` is a compatibility mirror and
+  // is consulted only for legacy_session_fallback paths.
+  // Task #1255 §6 — runtime V1↔V2 disagreement invariant. Throws in
+  // dev/test, logs P0 in production when ai.finalPublicAnswer disagrees
+  // with ai.terminalOutcome.finalAnswer.
+  assertV1MirrorMatchesV2(ai, `artifact-for-session:${sessionId}`);
+  const v2Envelope = ai.terminalOutcome as { finalAnswer?: string | null } | undefined;
+  const finalAnswer =
+    asString(v2Envelope?.finalAnswer) ??
+    asString(ai.finalPublicAnswer) ??
+    asString(session.synthesizedOutput);
   if (!finalAnswer) return null;
 
   const publicationState = derivePublicationState(ai);

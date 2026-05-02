@@ -38,10 +38,15 @@ export function registerSystemEvolutionHook(): void {
 
         const ai = (session?.adaptiveIntelligence as Record<string, unknown>) ?? {};
         const deliveredPayload = ai.deliveredPayloadSnapshot as Record<string, unknown> | undefined;
+        // Task #1255 §5 — V2-first read. Benchmark harvest uses the canonical
+        // V2 body when present; the V1 chain remains as legacy_session_fallback.
+        const v2Envelope = ai.terminalOutcome as { finalAnswer?: string | null } | undefined;
         const finalPublicAnswer =
+          (v2Envelope?.finalAnswer as string) ||
           (deliveredPayload?.synthesizedOutput as string) ||
           (deliveredPayload?.publicDecisionOutput as string) ||
           (session?.synthesizedOutput as string) ||
+          (ai.finalPublicAnswer as string) ||
           (ai.publicDecisionOutput as string) ||
           "";
 

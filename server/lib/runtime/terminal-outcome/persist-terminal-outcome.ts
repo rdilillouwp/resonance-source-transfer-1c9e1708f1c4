@@ -33,6 +33,7 @@ import {
 } from "@shared/terminal-outcome";
 import { assertTerminalOutcomeV2Enabled } from "./feature-flag";
 import { enforcePipelineInvariants } from "../output/assert-pipeline-invariants";
+import { assertV1MirrorMatchesV2 } from "@shared/v2-output-authority";
 
 // ─── Status mapping (master spec §8) ────────────────────────────────────
 // publicationState → sessions.status. Forbidden combinations are caught
@@ -132,9 +133,17 @@ export async function persistTerminalOutcome(
   const sanitizedStandardOutput = outcome.standardOutput
     ? sanitizePublicOutput(outcome.standardOutput)
     : null;
+  // Task #1255 §6 — normalize the empty-finalAnswer representation so
+  // V1 mirror (null when empty) and V2 envelope (null when empty) are
+  // byte-identical. Without this normalization the V2 envelope would
+  // store "" while the V1 mirror stored null, which is a divergence by
+  // the strict-parity invariant (asString-based normalization in the
+  // assert helper would mask it as a false-pass).
+  const normalizedFinalAnswer: string | null =
+    finalAnswer.length > 0 ? finalAnswer : null;
   const sanitizedOutcome: TerminalOutcome = {
     ...outcome,
-    finalAnswer,
+    finalAnswer: normalizedFinalAnswer,
     standardOutput: sanitizedStandardOutput,
     protocolOutput,
     userVisibleTitle: sanitizedTitle,
@@ -188,6 +197,16 @@ export async function persistTerminalOutcome(
       summary: sanitizedSummary,
     },
     finalPublicAnswerSource: outcome.sourceAnswerType,
+    // Task #1255 §4 — compatibility mirror. The V1 `finalPublicAnswer`
+    // column survives the migration as a read-only mirror written
+    // exclusively from this V2 chokepoint. Every legacy reader that
+    // still consults `ai.finalPublicAnswer` therefore reads a value
+    // that is byte-identical to `terminalOutcome.finalAnswer`. The
+    // copy-from-V2 invariant is enforced by
+    // `assertV1MirrorMatchesV2` on the read side and by the
+    // V1↔V2 writer-parity test in
+    // `tests/integration/v1-v2-writer-parity.test.ts`.
+    finalPublicAnswer: finalAnswer.length > 0 ? finalAnswer : null,
     validationResult: outcome.validationResult,
     // Governance contract fields — see comment block above.
     terminalState: v2InternalTerminalState,
@@ -255,6 +274,15 @@ export async function persistTerminalOutcome(
       bodyForPersist: finalAnswer.length > 0 ? finalAnswer : null,
     },
     "persistTerminalOutcome",
+  );
+
+  // Task #1255 §6 — runtime V1↔V2 disagreement invariant. Every mirror
+  // dict that leaves this chokepoint MUST satisfy
+  // mirror.finalPublicAnswer === mirror.terminalOutcome.finalAnswer.
+  // Throws in dev/test, logs P0 in production.
+  assertV1MirrorMatchesV2(
+    mirror,
+    `persistTerminalOutcome:session=${outcome.sessionId}`,
   );
 
   // Single atomic call. Throws on any failure — partial state is impossible.

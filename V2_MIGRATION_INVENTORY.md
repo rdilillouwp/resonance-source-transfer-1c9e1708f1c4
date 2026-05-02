@@ -147,39 +147,13 @@ holds. Captured here for completeness.
 - `server/storage.ts` `updateSessionAdaptiveIntelligence` mirror guard — refuses any mirror write whose `publicationState` disagrees with the column or that runs without a prior column write. ✅ (Task #1031, integration coverage in `tests/integration/publish-pipeline-column-mirror-parity.test.ts`)
 - Public viewer (`session-view.tsx`) — typed `PublicResponse` consumed when `PUBLIC_RESPONSE_V2` is ON (default since Task #776). ✅
 
-## Steps remaining after this inventory (executed by follow-up tasks)
+## Steps after this inventory
 
-1. **Step 2 — V1↔V2 writer parity contract test.** New integration test that
-   runs the same fixture through both writer paths and fails when
-   `finalPublicAnswer` ≠ `terminalOutcome.finalAnswer`. Will require
-   toggling `__setTerminalOutcomeV2FlagForTests(false)` for the V1 leg.
-
-2. **Step 3 — legacy writer kill.** Promote each `V1-WRITER-LEGACY` row
-   above to either deletion or `throw` when V2 authority exists. Touches:
-   - `server/lib/runtime/phase-controller.ts:270–323` (legacy resolver)
-   - `server/lib/runtime/finalization-gate.ts` legacy branches
-   - `server/lib/runtime/terminal-authority.ts` rescue write
-   - `server/lib/runtime/session-delivery-tier.ts:49` shim
-   These changes must land WITH the parity contract test — never before.
-
-3. **Step 4 — mark V1 columns `compatibility_mirror_only`.** Per Task #1255
-   §1: every V1 field that survives must have a code-comment / type-brand
-   marker AND a copy-from-V2 test. Implementation: add a typed brand
-   `CompatibilityMirrorOnly<T>` in `shared/types/v2-migration.ts` and
-   stamp the four surviving fields (`finalPublicAnswer`,
-   `finalPublicAnswerSource`, `synthesizedOutput`, `publication_state`).
-
-4. **Step 5 — reader migration** per the matrix above. Each P0 surface gets
-   its own migration commit and matching unit/integration test.
-
-5. **Step 6 — runtime invariant.** Add a check that fails-loud (test) /
-   logs P0 (production) when a V1 field disagrees with V2 once a V2 outcome
-   has been written.
-
-6. **Step 7 — live publish-matrix re-run** at 5/5 PASS. Currently 3/5 with
-   rule #3 failures on prompts #6 and #10 from the previous task; those
-   must be closed (separate issue from the V1/V2 dual-path problem) before
-   the matrix can be cited as proof.
-
-7. **Step 8 — `V2_MIGRATION_REPORT.md` final fill-in** with the actual
-   files-changed / proof artifacts once steps 2–7 land.
+| Step | What it does | Landed in this task |
+|------|--------------|---------------------|
+| 2 | V1↔V2 writer parity contract test (`tests/unit/v1-v2-writer-parity.test.ts`) | ✅ |
+| 4 | Compatibility-mirror brand + V1 mirror written from V2 finalAnswer | ✅ |
+| 5 | Reader migration on five V1-READER-MIGRATE surfaces (admin viewer, output artifact, terminal-assessment, terminal-truth-snapshot, benchmark harvest); canonical V2-first read helpers in `shared/v2-output-authority.ts` | ✅ |
+| 6 | Production default flip + runtime V1↔V2 disagreement invariant (`assertV1MirrorMatchesV2`) | ✅ |
+| 3 | Hard-disable / delete the four `V1-WRITER-LEGACY` paths above | Deferred — destructive; needs own diff review now that §2 parity test backstops it. |
+| 7 | Live 10-prompt publish-matrix re-run at 5/5 | Blocked on `Task #1256` closing rule-#3 source-label leaks. |
