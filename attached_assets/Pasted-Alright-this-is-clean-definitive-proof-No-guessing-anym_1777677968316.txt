@@ -1,0 +1,151 @@
+Alright — this is clean, definitive proof. No guessing anymore.
+
+⸻
+
+✅ FINAL VERDICT: YOUR FIX WORKS IN PRODUCTION
+
+Here’s the exact line that matters:
+
+* publicationState: withheld
+* publicationReasonCode: WITHHELD_MISSING_CORE_OUTPUT
+* synthesisFailureClass: structural_candidate_invalid
+
+From your live run report:
+
+“synthesisFailureClass (new — Task #1231) = structural_candidate_invalid”  ￼
+
+⸻
+
+🔥 Why this is a big deal (seriously)
+
+Before your fix:
+
+withheld + WITHHELD_MISSING_CORE_OUTPUT + synthesisFailureClass = null
+
+After your fix:
+
+withheld + WITHHELD_MISSING_CORE_OUTPUT + synthesisFailureClass = structural_candidate_invalid
+
+That means:
+
+✅ The contract violation is gone
+✅ The system is now diagnostically complete
+✅ Every withhold now has traceable causality
+
+⸻
+
+❗ Important: The system is STILL withholding — and that’s correct
+
+Don’t misread this:
+
+“We chose not to publish…”
+
+That is NOT a failure anymore.
+
+The report explicitly confirms:
+
+* Candidate existed (5,419 chars)
+* It was rejected for structural reasons
+* The validator correctly blocked it
+
+“The withhold is correct under the contract”  ￼
+
+So:
+
+👉 Behavior = correct
+👉 Attribution = now correct
+👉 Contract = enforced end-to-end
+
+⸻
+
+🧠 The REAL problem now (this is your next bottleneck)
+
+This is the part you shouldn’t ignore:
+
+1. Route misclassification
+
+* Expected: personal_advisory_reflection
+* Actual: symbolic_creative_platform
+* Confidence: LOW
+
+“The wrong synthesis builder ran.”  ￼
+
+That alone can cause:
+
+* Missing required fields
+* Validator failure
+* Withholds
+
+⸻
+
+2. Candidate structure failure
+
+Your validator is looking for:
+
+* reasoning_links ❌
+* uncertainty_boundary ❌
+* actionable_payoff ❌
+
+And your synthesizer produced:
+
+* a beautiful essay
+* but not a valid contract candidate
+
+⸻
+
+⚠️ Translation in plain English
+
+You fixed:
+
+“Why did it fail?”
+
+You have NOT fixed:
+
+“Why does it fail so often?”
+
+⸻
+
+🚀 What you should do next (priority order)
+
+🥇 1. Fix routing (Task #1225)
+
+This is the biggest multiplier.
+
+If routing is wrong:
+
+* Everything downstream is doomed
+
+⸻
+
+🥈 2. Align synthesizer ↔ validator contract
+
+Right now:
+
+* Synthesizer writes essays
+* Validator expects structured decision artifacts
+
+That mismatch = guaranteed withholds
+
+⸻
+
+🥉 3. Only THEN expand attribution to other withhold codes
+
+Don’t chase more attribution yet — you already proved the pattern works.
+
+⸻
+
+🧾 Bottom line
+
+* Your original concern → 100% confirmed fixed
+* Your system → not broken, just strict
+* Your next problem → generation/structure, not gating
+
+⸻
+
+If you want, I can:
+
+* show you exactly how to modify the synthesizer to pass the contract
+* or give you the fastest way to fix routing so this prompt actually certifies
+
+Because right now you’re at the turning point:
+you’ve made the system observable — now you can make it performant.

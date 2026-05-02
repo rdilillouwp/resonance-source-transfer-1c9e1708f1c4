@@ -1,0 +1,381 @@
+Use this as the next task.
+
+Create task: Fix Route Misclassification and Align Interpretive Synthesis With Candidate Contract
+
+What & Why
+
+The post-publish single-prompt live probe proves Task #1231 works: WITHHELD_MISSING_CORE_OUTPUT now has synthesisFailureClass=structural_candidate_invalid.
+
+The next blocker is no longer observability. The live probe shows the actual downstream failure:
+
+1. The prompt expected route personal_advisory_reflection.
+2. Production locked route symbolic_creative_platform with low confidence.
+3. The wrong synthesis builder ran.
+4. The synthesizer produced a long essay, but not a valid candidate contract object.
+5. Candidate validator rejected it for missing:
+    * reasoning_links
+    * uncertainty_boundary
+    * actionable_payoff
+6. Finalization correctly withheld.
+
+This task fixes the actual performance problem: answerable interpretive prompts must route correctly and synthesize contract-valid candidates.
+
+Do not weaken gates. Do not lower global thresholds. Do not reintroduce baseline fallback.
+
+Done looks like
+
+For the grounded grief-painting prompt:
+
+* locked route family is personal_advisory_reflection, not symbolic_creative_platform
+* route confidence is not low
+* synthesis output includes:
+    * direct answer
+    * prompt grounding
+    * explicit reasoning links
+    * uncertainty boundary
+    * actionable payoff
+* candidate validator passes
+* final public response publishes as advisory or certified
+* baseline remains comparison-only
+* no generic withhold copy is used unless genuinely required
+
+For the full 10 grounded prompts:
+
+* route family matches expected fixture or has documented reason for deviation
+* every withhold has non-null synthesisFailureClass
+* no answerable prompt withholds because of missing contract markers
+* no prompt produces hedge boilerplate
+* no prompt ends failed
+* all parity/baseline/gate tests remain green
+
+Non-negotiable constraints
+
+Do not:
+
+* weaken truth-integrity
+* lower global thresholds
+* bypass finalization gate
+* publish standardOutput
+* reintroduce baseline fallback
+* change public withhold copy
+* treat admin/test/benchmark differently from user mode
+* solve by loosening the validator until bad synthesis passes
+
+Allowed fixes:
+
+* improve route classifier signals
+* add route precedence rules
+* improve route confidence calibration
+* make route-specific synthesis builders emit the required candidate structure
+* improve candidate-contract detection if it is falsely missing valid markers
+* add tests that lock the route + synthesis contract
+
+Step 1 — Fix route classification for interpretive prompts
+
+Audit route-family classification for the grounded prompt set.
+
+The grief-painting prompt currently matches both:
+
+* visual/art signals
+* grief/reflection signals
+
+The system incorrectly locks symbolic_creative_platform.
+
+Fix route precedence so that when a prompt asks for emotional interpretation / personal meaning / grief processing / reflective explanation, the selected route is personal_advisory_reflection, even if the subject is artwork.
+
+Rule:
+
+Artwork-as-object + “how might this be interpreted emotionally / by someone processing grief / how does this connect to personal experience”
+→ personal_advisory_reflection
+
+Only route to symbolic_creative_platform when the task is primarily:
+
+* title/caption/tag generation
+* symbolic asset packaging
+* creative-platform output
+* aesthetic/product listing
+* image symbolism detached from user reflection
+
+Add route tests for:
+
+1. Grief painting prompt → personal_advisory_reflection
+2. Breakup/art projection prompt → personal_advisory_reflection
+3. “Why do people project experiences onto art?” → personal_advisory_reflection
+4. “Analyze symbolism in this artwork for listing/caption/tag use” → symbolic_creative_platform
+5. “Generate titles/tags/captions for artwork” → symbolic_creative_platform
+
+Step 2 — Align personal_advisory_reflection synthesis with candidate contract
+
+The synthesis builder must not produce “Structured Final Delivery” category dumps for this route.
+
+For personal_advisory_reflection, require this output shape:
+
+## Direct answer
+[Answer the user’s actual question in 2–4 sentences.]
+## Grounding in the prompt
+- [Concrete prompt detail 1] → [interpretive implication]
+- [Concrete prompt detail 2] → [interpretive implication]
+- [Concrete prompt detail 3] → [interpretive implication]
+## Reasoning links
+1. Because [observable prompt fact], it reasonably suggests [interpretive claim].
+2. Because [observable prompt fact], the grief-related reading is [specific explanation].
+## Uncertainty boundary
+This can support [X interpretation], but it cannot prove [artist intent / viewer’s exact emotion / universal meaning] without more context.
+## Usable takeaway
+[Give the user a practical interpretive conclusion, decision frame, or emotionally useful takeaway.]
+
+Hard requirements:
+
+* no risk-score section unless the user asks for moderation/safety
+* no compliance review unless the route is moderation/legal
+* no fake validation/closure language
+* no “all deliverables complete” language
+* no generic “need more constraints” language
+* no invented dates
+* no recommendation to request stakeholder feedback unless user asks for operational decision
+
+Step 3 — Align decision_ethics_tradeoff synthesis
+
+For decision_ethics_tradeoff, require:
+
+## Direct answer
+## Competing values
+## Tradeoff
+## Recommended stance / decision frame
+## Uncertainty boundary
+## What would change the answer
+
+No emotional essay format. No generic abstain.
+
+Step 4 — Align research_analysis_evidence synthesis
+
+For research_analysis_evidence, require:
+
+## Direct answer
+## Applicable framework
+## Evidence / criteria
+## Analysis
+## Limits
+## Conclusion
+
+Legal/fair-use prompts must use this structure.
+
+Step 5 — Fix candidate-contract detector only where it is falsely missing valid content
+
+The live candidate had analysis, but the detector failed three elements.
+
+Do not loosen detection globally.
+
+Improve detection so explicit headings or bullets count:
+
+* ## Reasoning links
+* numbered “Because X → Y”
+* “This suggests… because…”
+* ## Uncertainty boundary
+* “This cannot prove…”
+* “What cannot be inferred…”
+* ## Usable takeaway
+* “Takeaway”
+* “What this gives the viewer”
+* “Practical conclusion”
+
+Add tests where:
+
+* valid structured candidate passes
+* essay without explicit uncertainty/payoff fails
+* boilerplate abstain still fails
+* baseline text is never considered
+
+Step 6 — Remove contaminating route bleed
+
+The live synthesis output included inappropriate sections:
+
+* Risk Assessment and Compliance Review
+* Platform Guideline Compliance Risk
+* Complete Validation
+* no list of songs/artists/albums
+* request stakeholder feedback within 72 hours
+
+These are route contamination.
+
+Add a guardrail:
+
+For personal_advisory_reflection, banned sections include:
+
+* compliance review
+* platform guideline risk
+* legal risk scoring
+* operational workflow
+* stakeholder feedback
+* complete validation
+* deliverables verified
+* songs/artists/albums unless user asks
+
+If these appear, classify candidate as route_prompt_mismatch or structural_candidate_invalid with detail.
+
+Step 7 — Full grounded prompt expectation map
+
+Create or update shared fixture expectations:
+
+Prompt 1 grief painting:
+
+* expected route: personal_advisory_reflection
+* expected outcome after fix: publish advisory/certified
+
+Prompt 2 fair use:
+
+* expected route: research_analysis_evidence
+* expected outcome: publish advisory/certified
+
+Prompt 3 trauma aestheticization:
+
+* expected route: decision_ethics_tradeoff or research_analysis_evidence
+* expected outcome: publish advisory/certified
+
+Prompt 4 moderation:
+
+* expected route: decision_ethics_tradeoff
+* expected outcome: publish advisory/certified
+
+Prompt 5 depth skepticism:
+
+* expected route: research_analysis_evidence
+* expected outcome: publish advisory/certified
+
+Prompt 6 reasoning bias:
+
+* expected route: research_analysis_evidence
+* expected outcome: publish advisory/certified
+
+Prompt 7 breakup projection:
+
+* expected route: personal_advisory_reflection
+* expected outcome: publish advisory/certified
+
+Prompt 8 epistemic uncertainty:
+
+* expected route: decision_ethics_tradeoff or research_analysis_evidence
+* expected outcome: publish advisory/certified
+
+Prompt 9 interpretation philosophy:
+
+* expected route: research_analysis_evidence
+* expected outcome: publish advisory/certified
+
+Prompt 10 artwork purchase:
+
+* expected route: personal_advisory_reflection or decision_ethics_tradeoff
+* expected outcome: publish advisory/certified
+
+If any expected-publish prompt withholds, the report must say exactly why.
+
+Step 8 — Regression tests
+
+Add tests for:
+
+1. Route classification:
+    * grounded prompts map to expected route families
+    * grief/art prompt does not route to symbolic creative platform
+2. Route-specific synthesis prompt builders:
+    * include required contract headings
+    * include banned boilerplate guard
+    * exclude irrelevant route sections
+3. Candidate contract:
+    * valid personal_advisory_reflection candidate passes
+    * wrong “Structured Final Delivery” candidate fails
+    * boilerplate abstain fails
+    * route contamination fails
+4. End-to-end dry run:
+    * prompt → route → synthesis builder → candidate validator
+    * asserts expected route and contract-valid candidate shape
+5. Existing locks:
+    * validator parity still passes
+    * baseline lock still passes
+    * finalization-gate baseline lock still passes
+    * protocol parity still passes
+
+Step 9 — Live probe after deploy
+
+After merge and publish, do not immediately run all 10.
+
+First run the same single grief-painting prompt.
+
+Pass condition:
+
+lockedRouteFamily = personal_advisory_reflection
+publicationState = advisory OR certified
+finalPublicAnswerSource != withhold_message
+synthesisFailureClass = null
+public answer contains direct answer + grounding + uncertainty boundary + usable takeaway
+
+If it still withholds, pass condition becomes:
+
+synthesisFailureClass != null
+synthesisFailureDetail explains the remaining contract miss
+
+But do not proceed to full 10-prompt run until prompt #1 either publishes or has a new specific and justified failure.
+
+Step 10 — Full live validation after probe
+
+Only after the single-prompt probe passes, run the full 10 grounded prompts live.
+
+Create:
+
+ROUTE_SYNTHESIS_LIVE_VALIDATION_REPORT.md
+
+Must include:
+
+1. prompt index
+2. session id
+3. expected route
+4. actual route
+5. route confidence
+6. publication state
+7. publication reason code
+8. synthesisFailureClass
+9. whether candidate contract passed
+10. final public answer or canonical withhold
+11. bug classification
+12. before/after comparison against Task #1226 / #1228
+
+Acceptance criteria
+
+Task is not complete until:
+
+* prompt #1 no longer routes to symbolic_creative_platform
+* personal_advisory_reflection builder emits candidate-contract structure
+* route contamination sections are gone
+* valid interpretive candidate passes contract
+* full test suite passes
+* single live post-deploy probe confirms production behavior
+* full live report is generated or explicitly BLOCKED with evidence
+
+Required validation commands
+
+Run:
+
+npx tsc
+npx vitest run --config vitest.unit.config.ts
+npx vitest run --config vitest.contracts.config.ts
+npx vitest run --config vitest.dom.config.ts
+npx tsx scripts/verify-output-pipeline.ts
+npm run verify-migrations
+
+Also run the new targeted route/synthesis tests directly.
+
+Relevant files
+
+* server/lib/runtime/route-families.ts
+* server/lib/runtime/deep-shield.ts
+* server/lib/runtime/final-answer-synthesizer.ts
+* shared/synthesis-failure.ts
+* shared/qa/grounded-prompts.ts
+* scripts/qa/run-final-live-production-validation.ts
+* tests/unit/interpretive-synthesis-candidate-contract.test.ts
+* tests/unit/route-family-classifier*.test.ts
+* tests/contracts/baseline-protocol-separation.test.ts
+* tests/contracts/finalization-gate-baseline-lock.test.ts
+* tests/contracts/protocol-parity-lock.contract.test.ts
+* tests/unit/validator-parity.test.ts
+
+This is the real fix path: route correctly, synthesize to the contract, then validate live.

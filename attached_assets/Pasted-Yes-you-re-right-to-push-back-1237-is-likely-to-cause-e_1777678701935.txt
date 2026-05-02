@@ -1,0 +1,76 @@
+Yes — you’re right to push back.
+
+#1237 is likely to cause / expose downstream issues because it changes routing and output shape. So the task should include downstream checks, not pretend routing is isolated.
+
+Add this to #1237 before running it:
+
+Downstream regression sweep required
+Because this task changes route selection and synthesis output shape, the executor must audit and verify downstream consumers before completion.
+Check these downstream surfaces:
+1. Candidate contract detector
+Confirm the new route-specific output shapes are actually detected as valid:
+- reasoning_links
+- uncertainty_boundary
+- actionable_payoff
+- prompt_grounding
+2. Finalization gate
+Confirm newly structured interpretive answers are not rejected by:
+- missing core output
+- structural validators failed
+- R6 field projection gaps
+- synthesized output empty/corrupt
+3. Public response assembly
+Confirm advisory/certified answers render through:
+- publicResponse.answer
+- protocolOutput
+- terminalOutcome.finalAnswer
+And confirm no baseline field is used.
+4. Viewer/UI payload
+Confirm the public viewer shows only the protocol answer as primary and does not show:
+- raw baseline as answer
+- internal contract headings in a broken way
+- diagnostic-only synthesisFailureClass to users
+5. Admin telemetry
+Confirm if a prompt publishes successfully:
+- synthesisFailureClass = null
+- synthesisFailureDetail = null
+If a prompt withholds:
+- synthesisFailureClass != null
+- synthesisFailureDetail explains the miss
+6. Report/PDF/export surfaces
+Confirm any report builder or PDF export uses the protocol answer, not standardOutput, and does not accidentally include diagnostic/admin-only fields in public-facing output.
+7. Route contamination
+Confirm personal_advisory_reflection output does not include:
+- compliance review
+- platform guideline risk
+- legal risk scoring
+- operational workflow
+- stakeholder feedback
+- complete validation
+- deliverables verified
+- songs/artists/albums unless asked
+8. Cross-route regressions
+Run at least one fixture each for:
+- personal_advisory_reflection
+- decision_ethics_tradeoff
+- research_analysis_evidence
+- symbolic_creative_platform
+Confirm the new route precedence does not steal prompts that genuinely belong to symbolic_creative_platform.
+9. Mode parity
+Confirm user/admin/test/benchmark produce the same:
+- route family
+- candidate contract verdict
+- publicationState
+- synthesisFailureClass
+10. Live validation gate
+After deploy, do:
+- single grief-painting probe
+- then full 10 grounded prompts only if probe passes
+- include downstream regression findings in ROUTE_SYNTHESIS_LIVE_VALIDATION_REPORT.md
+Task is not complete unless downstream sweep is included in the final report.
+
+So the instruction should be:
+
+Approve #1237, but add the downstream regression sweep above before execution. This fix changes routing and synthesis output shape, so it must verify finalization, public response assembly, viewer payload, admin telemetry, reports/PDF exports, route contamination, cross-route regressions, and mode parity before completion.
+
+That’s the safer version.
