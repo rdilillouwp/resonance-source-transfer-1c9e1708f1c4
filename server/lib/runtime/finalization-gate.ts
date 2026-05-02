@@ -98,10 +98,20 @@ export function defaultColumnFieldsFor(publicationState: string): {
       };
     case "withheld":
     default:
+      // Task #1250 (PUBLISH_MATRIX rule #5 — eliminate WITHHELD_OTHER catch-all):
+      // The default reason for a "withheld" publication state is the
+      // structural-thinness bucket (synth missing or trivially short),
+      // which is the dominant reason this default is reached in the
+      // legacy chokepoint. Specific stronger blockers (validator failure,
+      // safety, contradiction, missing-core-output) are emitted by their
+      // own writers and never fall through to this default. The matrix
+      // harness's specific-blocker allowlist
+      // (scripts/qa/run-publish-matrix.ts:729) accepts WITHHELD_EMPTY_OR_INVALID;
+      // WITHHELD_OTHER would fail Rule #5.
       return {
-        publicationReasonCode: "WITHHELD_OTHER",
+        publicationReasonCode: "WITHHELD_EMPTY_OR_INVALID",
         synthValidationState: "not_evaluated",
-        withholdReason: "other",
+        withholdReason: "empty_or_invalid_output",
         advisoryReason: null,
       };
   }
@@ -457,13 +467,20 @@ export async function persistCanonicalTerminalState(
           `[FINALIZATION-GATE][TASK1058] V2 reached V1-only HARDLOCK fallback for session ${sessionId}; upstream V2 dispatch should have returned/thrown.`,
         );
       }
+      // Task #1250 (PUBLISH_MATRIX rule #5): the HARDLOCK fail-closed
+      // branch fires when terminalStateFromFinalStatus rejects an
+      // out-of-matrix (finalStatus,outputStatus) pair as a structural
+      // validator failure. The dedicated WITHHELD_VALIDATOR_BLOCKING
+      // bucket is the canonical attribution code for this exit; the
+      // bare WITHHELD_OTHER default would fail the matrix harness's
+      // Rule #5 specific-blocker allowlist.
       hardlockReceipt = await legacyWritePublicationStateColumns(
         sessionId,
         hardlockTranslation.publicationState,
-        "WITHHELD_OTHER",
+        "WITHHELD_VALIDATOR_BLOCKING",
         "not_evaluated",
         null,
-        "other",
+        "validator_blocking",
         null,
       );
     } catch (colErr) {

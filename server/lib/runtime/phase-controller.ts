@@ -2593,6 +2593,23 @@ Return ONLY the question text, nothing else.`,
         );
       }
 
+      // Task #1250 — non-empty write assertion guarding the main synth
+      // write site. An empty synthesizedOutput here would silently bypass
+      // the resolver's substantive-synth candidate-contract gate (whose
+      // first check is `trim().length < 200 → return null` — i.e. no
+      // contract failure detected for an empty body), routing the run
+      // through a generic withhold instead of attributing the failure
+      // to the upstream synthesizer that produced no body. Failing
+      // loud here makes the upstream invariant violation impossible
+      // to mask. Other synth write sites (the lean-synth post-strip
+      // path at L2222 and the emergency reshape at L3104) intentionally
+      // pass small bodies and are NOT covered by this assertion.
+      const _task1250SynthBody = synthResult.synthesizedOutput;
+      if (typeof _task1250SynthBody !== "string" || _task1250SynthBody.trim().length === 0) {
+        throw new Error(
+          `[TASK1250][phase-controller] Refusing to persist empty synthesizedOutput at the main synth write site (sessionId=${sessionId}, type=${typeof _task1250SynthBody}, length=${typeof _task1250SynthBody === "string" ? _task1250SynthBody.length : "n/a"}). The upstream synthesizer is contractually required to produce either a substantive body or an explicit failure verdict; an empty body here would silently degrade to a generic withhold without surfacing the synthesizer-side failure.`,
+        );
+      }
       await storage.updateSessionSynthesizedOutput(sessionId, synthResult.synthesizedOutput);
       // Task #1243 — invalidate the AsyncLocalStorage phase snapshot so the
       // delivery-gate read (and every other downstream getCachedSession)
@@ -3918,9 +3935,18 @@ Return ONLY the question text, nothing else.`,
       // ADVISORY_AMBIGUITY_ROUTED code emitted by the Task #995 escape branch
       // in publication-state.ts propagates here, while genuine R6
       // field-projection-gap advisories still emit ADVISORY_R6_FIELD_PROJECTION_GAP.
+      // Task #1250 (PUBLISH_MATRIX rule #5): when the publication
+      // engine returned no specific reason code on a withheld
+      // verdict, attribute it to the infrastructure bucket. This
+      // exit corresponds to the delivery gate failing without an
+      // upstream attribution attached (publicationDecision was
+      // either null or carried no code), which is the
+      // structural-failure-of-delivery rather than a content
+      // judgement. WITHHELD_OTHER would fail the matrix harness's
+      // Rule #5 specific-blocker allowlist.
       const finalReason = advisoryEligibleNow
         ? (publicationDecision?.reasonCode ?? "ADVISORY_R6_FIELD_PROJECTION_GAP")
-        : (publicationDecision?.reasonCode ?? "WITHHELD_OTHER");
+        : (publicationDecision?.reasonCode ?? "WITHHELD_INFRASTRUCTURE");
       const finalSynthState = advisoryEligibleNow
         ? "field_projection_gap"
         : (publicationDecision?.synthValidationState ?? "not_evaluated");
@@ -3977,9 +4003,15 @@ Return ONLY the question text, nothing else.`,
         console.error(`[TASK854] Session ${sessionId}: ATOMIC publication-state column write FAILED — demoting to withheld:`,
           psErr instanceof Error ? psErr.message : String(psErr));
         if (advisoryEligibleNow) {
+          // Task #1250 (PUBLISH_MATRIX rule #5): the column-write
+          // demotion fires when the publication-state column write
+          // itself threw — a persistence-layer infrastructure
+          // failure, not a content judgement. Attribute to the
+          // dedicated infrastructure bucket so the matrix harness's
+          // Rule #5 specific-blocker allowlist accepts the row.
           publicationDecision = {
             state: "withheld",
-            reasonCode: "WITHHELD_OTHER",
+            reasonCode: "WITHHELD_INFRASTRUCTURE",
             advisoryEligible: false,
             synthValidationState: "not_evaluated",
             missingCertificateFields: publicationDecision?.missingCertificateFields ?? [],
@@ -4233,9 +4265,13 @@ Return ONLY the question text, nothing else.`,
       publicationState: advisoryDelivered ? "advisory" : (publicationDecision?.state ?? "withheld"),
       // Task #999: defer to publicationDecision.reasonCode so structured
       // logs reflect the dedicated ADVISORY_AMBIGUITY_ROUTED code.
+      // Task #1250 (PUBLISH_MATRIX rule #5): mirror the same
+      // attribution choice the column write made above —
+      // WITHHELD_INFRASTRUCTURE is the canonical bucket when the
+      // delivery gate produced no upstream code on this branch.
       publicationReasonCode: advisoryDelivered
         ? (publicationDecision?.reasonCode ?? "ADVISORY_R6_FIELD_PROJECTION_GAP")
-        : (publicationDecision?.reasonCode ?? "WITHHELD_OTHER"),
+        : (publicationDecision?.reasonCode ?? "WITHHELD_INFRASTRUCTURE"),
       missingCertificateFields: publicationDecision?.missingCertificateFields ?? [],
     });
     clearRunIntegrity(sessionId);

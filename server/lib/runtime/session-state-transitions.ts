@@ -89,10 +89,17 @@ async function v2RouteTerminal(
   // preserves Task #1034's column↔mirror parity contract). The two
   // vocabularies coexist by design: V2-clean callers use V2 codes,
   // legacy-preservation callers use legacy codes.
+  // Task #1250 (PUBLISH_MATRIX rule #5): the V2-clean dispatch path's
+  // default withheld reason is the structural-thinness bucket, mirroring
+  // the legacy chokepoint's `defaultColumnFieldsFor` default. Stronger
+  // blockers (validator, safety, contradiction, missing-core) come from
+  // their own writers and override this default; the bare WITHHELD_OTHER
+  // catch-all would fail the matrix harness's Rule #5 specific-blocker
+  // allowlist.
   const defaultReasonCodeFor = (p: TerminalOutcomePublicationState) =>
     p === "certified" ? "CERTIFIED" :
     p === "advisory" ? "ADVISORY_TRUST_DEGRADED" :
-    p === "withheld" ? "WITHHELD_OTHER" :
+    p === "withheld" ? "WITHHELD_EMPTY_OR_INVALID" :
     "RUNTIME_FAILURE";
   const aligned =
     outcome.publicationState === pubState

@@ -85,12 +85,18 @@ old content
       adaptiveIntelligence: null,
     };
 
+    // Task #1250 (PUBLISH_MATRIX rule #3): selectCanonicalBody now emits
+    // canonical FinalPublicAnswerSource labels rather than legacy
+    // implementation-detail strings. The legacy string "synthesizedOutput"
+    // leaked straight onto the live PUBLISH_MATRIX row #4 source column
+    // when V2 was off — closed by mapping to canonical_synthesized_output
+    // / validated_public_decision_output / provisional_baseline_fallback.
     it("prefers synthesizedOutput when present", () => {
       const r = selectCanonicalBody({
         ...baseSession,
         synthesizedOutput: "synthesized body content here",
       });
-      expect(r.source).toBe("synthesizedOutput");
+      expect(r.source).toBe("canonical_synthesized_output");
       expect(r.body).toMatch(/synthesized/);
     });
 
@@ -100,7 +106,7 @@ old content
         synthesizedOutput: "",
         adaptiveIntelligence: { finalPublicAnswer: "the canonical answer body" },
       });
-      expect(r.source).toBe("adaptiveIntelligence.finalPublicAnswer");
+      expect(r.source).toBe("validated_public_decision_output");
     });
 
     it("falls back to standardOutput last", () => {
@@ -108,7 +114,7 @@ old content
         ...baseSession,
         standardOutput: "vanilla baseline content",
       });
-      expect(r.source).toBe("standardOutput");
+      expect(r.source).toBe("provisional_baseline_fallback");
     });
 
     it("returns empty + 'none' when nothing available", () => {
@@ -123,7 +129,7 @@ old content
         synthesizedOutput: "short",
         adaptiveIntelligence: { finalPublicAnswer: "actually long enough body" },
       });
-      expect(r.source).toBe("adaptiveIntelligence.finalPublicAnswer");
+      expect(r.source).toBe("validated_public_decision_output");
     });
   });
 });

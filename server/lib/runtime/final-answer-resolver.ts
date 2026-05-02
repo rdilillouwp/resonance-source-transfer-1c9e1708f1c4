@@ -60,7 +60,20 @@ import type { SynthesisFailureClass } from "../../../shared/synthesis-failure";
 // Task #1244 — verified-phase rescue rung uses the same candidate
 // contract validator the synthesizer uses, so the rescue body must clear
 // the same boilerplate-abstain bar before it can publish.
-import { validateSynthesisCandidate } from "../../../shared/synthesis-failure";
+// Task #1250 — the same validator is consulted on the certified-synth
+// path before the baseline-fallback / Task #911 usable-answer rescue
+// can fire. When a substantive synth body (≥200 chars) is present but
+// fails the contract (e.g. structural_candidate_invalid for a
+// personal-advisory body that contaminated other-route headers, or
+// route_prompt_mismatch on a miscategorized lock), the resolver MUST
+// withhold with a specific WITHHELD_* code rather than silently
+// substituting the standard-AI baseline under the PROVISIONAL banner.
+// PUBLISH_MATRIX rule #3 forbids substantive synth being replaced by
+// baseline.
+import {
+  validateSynthesisCandidate,
+  type SynthesisRouteFamily,
+} from "../../../shared/synthesis-failure";
 
 // ── Inline canonical shell validator (mirrors phase-controller parseCanonicalShell) ─────────────
 // Kept inline to avoid circular dependency: phase-controller imports this module,
@@ -145,6 +158,28 @@ The deep-analysis pipeline did not produce a certified answer for this prompt. T
 ---
 
 `;
+
+// Task #1250 — Map the resolver's loose `routeProfile` string into the
+// strict `SynthesisRouteFamily` enum the candidate-contract validator
+// expects. Mirrors `coerceRouteFamily` in
+// `scripts/qa/run-publish-matrix.ts:636-646` so the resolver-side gate
+// uses the same coercion the matrix harness's Rule #2 evaluator uses.
+// Unknown values fall back to `null`, which the validator accepts and
+// treats as "no route-family-specific contamination guard" — only
+// generic prompt-grounding / boilerplate-abstain checks fire.
+function coerceRouteFamilyForValidator(
+  raw: string | null | undefined,
+): SynthesisRouteFamily | null {
+  if (!raw) return null;
+  const known: Record<string, SynthesisRouteFamily> = {
+    symbolic_creative_platform: "symbolic_creative_platform",
+    decision_ethics_tradeoff: "decision_ethics_tradeoff",
+    diagnostic_software_architecture: "diagnostic_software_architecture",
+    research_analysis_evidence: "research_analysis_evidence",
+    personal_advisory_reflection: "personal_advisory_reflection",
+  };
+  return known[raw] ?? null;
+}
 
 function isBaselineEligibleForProvisionalFallback(
   standardOutput: string | null | undefined,
@@ -536,10 +571,21 @@ export function resolveFinalPublicAnswer(
   params: ResolveFinalPublicAnswerParams,
 ): FinalAnswerResolverResult {
   const result = _resolveFinalPublicAnswerImpl(params);
+  // Task #1250 — when the resolver impl POSITIVELY established its own
+  // synthesisFailureClass (e.g. the substantive-synth candidate-contract
+  // pre-check at L1404 fired with `structural_candidate_invalid` for a
+  // contaminated personal_advisory_reflection body), preserve it. Only
+  // fall back to caller-supplied attribution when the impl did not
+  // establish its own. The earlier (Task #1227) implementation
+  // unconditionally overwrote with caller attribution, which discarded
+  // the contract-validator's failureClass on PUBLISH_MATRIX rule #3
+  // withholds and left admin telemetry's `synthesisFailureClass` null.
   return {
     ...result,
-    synthesisFailureClass: params.synthesisFailureClass ?? null,
-    synthesisFailureDetail: params.synthesisFailureDetail ?? null,
+    synthesisFailureClass:
+      result.synthesisFailureClass ?? params.synthesisFailureClass ?? null,
+    synthesisFailureDetail:
+      result.synthesisFailureDetail ?? params.synthesisFailureDetail ?? null,
   };
 }
 
@@ -805,6 +851,111 @@ function _resolveFinalPublicAnswerImpl(
     }
   }
 
+  // Task #1250 (PUBLISH_MATRIX rule #3 — baseline must never substitute
+  // substantive synth). Single shared predicate consulted by BOTH the
+  // provisional-baseline fallback and the Task #911 usable-answer
+  // rescue. When the synthesizer produced a substantive body
+  // (≥CANDIDATE_CONTRACT_MIN_LEN chars — same threshold the contract
+  // validator itself enforces internally) that fails the candidate
+  // contract for any reason (e.g. structural_candidate_invalid for a
+  // personal_advisory_reflection body that contaminated other-route
+  // headers, or route_prompt_mismatch on a miscategorized lock), the
+  // resolver MUST NOT silently substitute the certified standard
+  // baseline OR surface the broken synth as PROVISIONAL. Both paths
+  // would mask a specific WITHHELD_* attribution behind a delivered
+  // body, violating PUBLISH_MATRIX rule #3.
+  //
+  // Returns the failing verdict (preserving `failureClass` +
+  // `failureDetail` so admin telemetry / `synthesisFailureClass` can
+  // be populated end-to-end) when withholding is required, or null
+  // otherwise (no substantive synth present, or substantive synth
+  // passes contract). The validator's `routeFamily` parameter is
+  // sourced from the `routeProfile` resolver input via
+  // `coerceRouteFamilyForValidator`, which mirrors the public
+  // `coerceRouteFamily` in `scripts/qa/run-publish-matrix.ts`.
+  function substantiveSynthCandidateContractVerdict():
+    | import("../../../shared/synthesis-failure").CandidateContractResult
+    | null {
+    if (typeof synthesizedOutput !== "string") return null;
+    const trimmed = synthesizedOutput.trim();
+    if (trimmed.length < 200) return null;
+    const verdict = validateSynthesisCandidate({
+      candidate: trimmed,
+      originalUserInput: userInput || "",
+      routeFamily: coerceRouteFamilyForValidator(routeProfile),
+    });
+    if (verdict.pass) return null;
+    return verdict;
+  }
+  // Thin boolean alias preserved for the existing in-line short-circuit
+  // guards inside `tryProvisionalFallback` and the usable-answer rescue
+  // — both still return null/skip on contract failure as defense-in-
+  // depth. The decisive withhold is constructed by the dedicated
+  // pre-check stage below using the verdict-shaped helper above.
+  function substantiveSynthFailsCandidateContract(): boolean {
+    return substantiveSynthCandidateContractVerdict() !== null;
+  }
+
+  // Task #1250 — strict-coded withhold builder for the substantive-
+  // synth candidate-contract failure branch. Mirrors the shape of the
+  // hard-gate withhold path (L982-998) but pins:
+  //   • finalPublicAnswerSource = "withhold_message" (canonical label)
+  //   • finalPublicAnswerClass  = "withhold_message"
+  //   • resolvedOutputStatus    = "withheld"
+  //   • withholdReasonCode      = "STRUCTURAL_INCOHERENCE" (the
+  //     resolver's strict 4-code whitelist value that semantically
+  //     matches "validator rejected the candidate's structural
+  //     validity"; downstream V2 publication-state derivation maps
+  //     this onto the WITHHELD_VALIDATOR_BLOCKING publicationReasonCode
+  //     bucket via deriveSubstantivePublicationRoute's blocking-
+  //     failures branch — see resolve-terminal-outcome.ts:325-345)
+  //   • synthesisFailureClass + synthesisFailureDetail populated from
+  //     the verdict so admin telemetry can attribute the withhold to
+  //     the specific contract failure (route_contamination,
+  //     route_prompt_mismatch, etc.) without a join across audit logs.
+  function buildSubstantiveSynthContractFailureWithhold(
+    verdict: import("../../../shared/synthesis-failure").CandidateContractResult,
+  ): FinalAnswerResolverResult {
+    _withheldTotal++;
+    _sourceDistribution.withhold_message++;
+    const synthLen =
+      typeof synthesizedOutput === "string" ? synthesizedOutput.trim().length : 0;
+    resolverReasons.push(
+      `selected: withhold_message — substantive synth (${synthLen} chars) failed candidate contract: ${verdict.failureClass} (Task #1250 / PUBLISH_MATRIX rule #3)`,
+    );
+    emitResolverEvent("FINAL_PUBLIC_ANSWER_RESOLVED", {
+      sessionId,
+      chosenSource: "withhold_message",
+      resolvedOutputStatus: "withheld",
+      resolverVersion: FINAL_ANSWER_RESOLVER_VERSION,
+      routeProfile,
+      isLegacyContext,
+      withholdReasonCode: "STRUCTURAL_INCOHERENCE",
+      withholdReasonDetail: verdict.failureDetail,
+      synthesisFailureClass: verdict.failureClass,
+      synthesisFailureDetail: verdict.failureDetail,
+      rule: "publish_matrix_rule_3",
+      synthLength: synthLen,
+    });
+    const withholdArtifact = buildWithholdArtifact();
+    const result: FinalAnswerResolverResult = {
+      finalPublicAnswer: PLAIN_LANGUAGE_WITHHOLD_MESSAGE,
+      finalPublicAnswerSource: "withhold_message",
+      finalPublicAnswerClass: "withhold_message",
+      resolvedOutputStatus: "withheld",
+      selectedArtifact: withholdArtifact,
+      resolverReasons,
+      resolverVersion: FINAL_ANSWER_RESOLVER_VERSION,
+      candidatesEvaluated,
+      candidatesRejected,
+      withholdReasonCode: "STRUCTURAL_INCOHERENCE",
+      withholdReasonDetail: verdict.failureDetail,
+      synthesisFailureClass: verdict.failureClass,
+      synthesisFailureDetail: verdict.failureDetail,
+    };
+    return attachTerminalAssessment(result, { synthesizedOutput, standardOutput });
+  }
+
   // Task #825 — provisional baseline fallback helper. Returns a delivered
   // result when eligible; null otherwise.
   //
@@ -821,6 +972,15 @@ function _resolveFinalPublicAnswerImpl(
     if (detectDecisionShape(userInput || "") && !safetyBlocked) {
       return null;
     }
+    // Task #1250 (PUBLISH_MATRIX rule #3 — baseline must never substitute
+    // substantive synth): if the synthesizer produced a substantive body
+    // (≥200 chars) that nonetheless fails the candidate contract (e.g.
+    // structural_candidate_invalid from personal_advisory_reflection
+    // route-contamination), refuse to silently swap in the certified
+    // standard baseline under the PROVISIONAL banner. The caller falls
+    // through to the advisory-recovery interceptor / strict-code
+    // withhold path, which surfaces a specific WITHHELD_* attribution.
+    if (substantiveSynthFailsCandidateContract()) return null;
     const baselineText = (standardOutput as string).trim();
     const wrapped = PROVISIONAL_PREAMBLE + baselineText;
     _sourceDistribution.provisional_baseline_fallback++;
@@ -1235,6 +1395,27 @@ function _resolveFinalPublicAnswerImpl(
     }
   }
 
+  // ── Task #1250 (PUBLISH_MATRIX rule #3) — substantive-synth contract
+  // failure pre-check. Substantive synth (≥200 chars) that fails the
+  // candidate contract MUST short-circuit to a STRICT-CODED withhold
+  // with `synthesisFailureClass` + `synthesisFailureDetail` populated
+  // on the result, so admin telemetry surfaces the actual contract
+  // failure (route_contamination / route_prompt_mismatch /
+  // structural_candidate_invalid / boilerplate_abstain_generated)
+  // rather than a generic withhold attribution. This pre-check runs
+  // BEFORE provisional baseline fallback, the Task #911 usable-answer
+  // rescue, and the Task #995 advisory-recovery interceptor — all of
+  // which would otherwise either swap in the certified standard
+  // baseline (rule #3 violation: live row #6 sid=147 / row #7 sid=148),
+  // surface the broken synth as PROVISIONAL, or fall through to a
+  // generic withhold without the candidate-contract attribution.
+  {
+    const verdict = substantiveSynthCandidateContractVerdict();
+    if (verdict !== null) {
+      return buildSubstantiveSynthContractFailureWithhold(verdict);
+    }
+  }
+
   // Task #825 — try provisional baseline fallback before falling through to withhold.
   {
     const fallback = tryProvisionalFallback("end_of_resolver:no_certified_candidate");
@@ -1277,7 +1458,15 @@ function _resolveFinalPublicAnswerImpl(
     !_suppressUsableRescueForDecisionShape &&
     typeof synthesizedOutput === "string" &&
     hasUsableAnswerText(synthesizedOutput) &&
-    !containsNonDeliverableArtifact(synthesizedOutput)
+    !containsNonDeliverableArtifact(synthesizedOutput) &&
+    // Task #1250 (PUBLISH_MATRIX rule #3 — baseline must never
+    // substitute substantive synth): same gate as
+    // tryProvisionalFallback — if the substantive synth body fails
+    // the candidate contract, refuse to surface it as PROVISIONAL
+    // and let the end-of-resolver advisory interceptor / strict-code
+    // withhold path attribute the failure with a specific WITHHELD_*
+    // code instead.
+    !substantiveSynthFailsCandidateContract()
   ) {
     const rescueText = synthesizedOutput.trim();
     _sourceDistribution.provisional_baseline_fallback =

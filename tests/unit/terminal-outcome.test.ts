@@ -380,8 +380,13 @@ describe("resolveTerminalOutcome — forcedTerminalWithhold (Task #1223)", () =>
     );
 
     // 1) Publication state + reason code are the canonical withhold pair.
+    // Task #1250 (PUBLISH_MATRIX rule #5): forced-terminal-withhold now
+    // attributes to the dedicated WITHHELD_EMPTY_OR_INVALID bucket
+    // (matches `sourceAnswerType: "empty_or_invalid"` below). The bare
+    // WITHHELD_OTHER value the matrix harness's Rule #5 specific-blocker
+    // allowlist rejects is no longer emitted by this branch.
     expect(out.publicationState).toBe("withheld");
-    expect(out.publicationReasonCode).toBe("WITHHELD_OTHER");
+    expect(out.publicationReasonCode).toBe("WITHHELD_EMPTY_OR_INVALID");
     expect(out.sourceAnswerType).toBe("empty_or_invalid");
 
     // 2) The body is the gate-canonical envelope (single body authority,

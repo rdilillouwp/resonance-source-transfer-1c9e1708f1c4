@@ -184,11 +184,24 @@ export function assertAdvisoryInvariant(verdict: TerminalVerdict, body: string):
 export function selectCanonicalBody(session: Session): { body: string; source: string } {
   const ai = (session.adaptiveIntelligence as Record<string, unknown> | null) || {};
   const synth = (session.synthesizedOutput || "") as string;
-  if (synth && synth.length >= 10) return { body: synth, source: "synthesizedOutput" };
+  // Task #1250 (PUBLISH_MATRIX rule #3 — finalPublicAnswerSource leak):
+  // The legacy V1 terminal-authority writer mirrors `source` into
+  // `adaptiveIntelligence.finalPublicAnswerSource`, which is the same
+  // field the canonical FinalPublicAnswerSource enum
+  // (server/lib/runtime/final-answer-resolver.ts:104) governs. Emit
+  // canonical labels here so the V1-active path matches V2's vocab and
+  // the matrix harness's Rule #3 allowlist
+  // (`canonical_synthesized_output | validated_public_decision_output |
+  //  verified_phase_output | advisory_recovery`) accepts the row.
+  // The non-canonical legacy strings ("synthesizedOutput",
+  // "adaptiveIntelligence.finalPublicAnswer", "standardOutput") leaked
+  // straight onto the live PUBLISH_MATRIX row #4 source column when V2
+  // was off — this is the leak that close.
+  if (synth && synth.length >= 10) return { body: synth, source: "canonical_synthesized_output" };
   const fpa = (ai.finalPublicAnswer as string | null | undefined) || "";
-  if (fpa && fpa.length >= 10) return { body: fpa, source: "adaptiveIntelligence.finalPublicAnswer" };
+  if (fpa && fpa.length >= 10) return { body: fpa, source: "validated_public_decision_output" };
   const std = (session.standardOutput || "") as string;
-  if (std && std.length >= 10) return { body: std, source: "standardOutput" };
+  if (std && std.length >= 10) return { body: std, source: "provisional_baseline_fallback" };
   return { body: "", source: "none" };
 }
 

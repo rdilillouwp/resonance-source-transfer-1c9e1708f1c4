@@ -261,7 +261,12 @@ describe("Task #1034 — publish pipeline column↔mirror parity", () => {
       expectColumnMirrorStrictParity(p, "withheld");
       expect(p.terminalState).toBe("FAILED");
       expect(p.terminalLocked).toBe(true);
-      expect(p.columnReason).toBe("WITHHELD_OTHER");
+      // Task #1250 (PUBLISH_MATRIX rule #5): the GATE-FAIL WITHHELD
+      // default reason is the structural-thinness bucket — see
+      // server/lib/runtime/finalization-gate.ts defaultColumnFieldsFor.
+      // Previously WITHHELD_OTHER, which the matrix harness's Rule #5
+      // specific-blocker allowlist rejects.
+      expect(p.columnReason).toBe("WITHHELD_EMPTY_OR_INVALID");
       expect(p.columnSynth).toBe("not_evaluated");
     });
 
@@ -283,7 +288,12 @@ describe("Task #1034 — publish pipeline column↔mirror parity", () => {
       expectColumnMirrorStrictParity(p, "withheld");
       expect(p.terminalState).toBe("HARDLOCK");
       expect(p.terminalLocked).toBe(true);
-      expect(p.columnReason).toBe("WITHHELD_OTHER");
+      // Task #1250 (PUBLISH_MATRIX rule #5): the HARDLOCK fail-closed
+      // branch attributes to WITHHELD_VALIDATOR_BLOCKING — the
+      // out-of-matrix (finalStatus,outputStatus) pair is a structural
+      // validator failure. Previously WITHHELD_OTHER, which the matrix
+      // harness's Rule #5 specific-blocker allowlist rejects.
+      expect(p.columnReason).toBe("WITHHELD_VALIDATOR_BLOCKING");
       expect(p.columnSynth).toBe("not_evaluated");
 
       const row = await storage.getSession(sid);

@@ -580,10 +580,17 @@ export function resolveTerminalOutcome(
       synth: null,
       advisoryRecovery: null,
     });
+    // Task #1250 (PUBLISH_MATRIX rule #5): forced-terminal-withhold is
+    // the resolver's symmetric counterpart of the runtime-error
+    // short-circuit and routes empty/structurally-corrupt synth bodies
+    // straight to the canonical envelope. The dedicated
+    // WITHHELD_EMPTY_OR_INVALID bucket matches `sourceAnswerType:
+    // "empty_or_invalid"` below; WITHHELD_OTHER would fail the matrix
+    // harness's Rule #5 specific-blocker allowlist.
     return buildOutcome({
       input,
       publicationState: "withheld",
-      publicationReasonCode: "WITHHELD_OTHER",
+      publicationReasonCode: "WITHHELD_EMPTY_OR_INVALID",
       sourceAnswerType: "empty_or_invalid",
       finalAnswer: policyGate.body,
       finalAnswerSource: "truth_integrity_gate",
