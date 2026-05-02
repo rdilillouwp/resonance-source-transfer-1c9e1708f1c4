@@ -23,6 +23,11 @@ import { db, startPoolHealthCheck, startPoolMetricsLogging } from "./db";
 import { sql, eq, and, or, desc, ilike, gte, lte } from "drizzle-orm";
 import { api } from "@shared/routes";
 import { ALL_PHASE_IDS, PHASE_NAME_MAP } from "@shared/constants";
+import {
+  getCanonicalFinalAnswer,
+  getCanonicalFinalAnswerSource,
+  isLegacySessionFallback,
+} from "@shared/v2-output-authority";
 
 const PHASE_ID_CATEGORY_MAP: Record<string, string> = {
   phase_1: "READING", phase_2: "READING", phase_3: "READING", phase_4: "READING",
@@ -15473,11 +15478,10 @@ Be specific about content differences, not process details. Do not mention inter
       const aiDataForCompletion = (session.adaptiveIntelligence as Record<string, any>) || {};
       const hasPublicDecisionOutput = !!(aiDataForCompletion.publicDecisionOutput && typeof aiDataForCompletion.publicDecisionOutput === "string" && (aiDataForCompletion.publicDecisionOutput as string).length > 30);
       const hasActualOutput = hasPublicDecisionOutput;
-      // Task #614: normalize outputStatus at read time — "certified" → "delivered"; also
-      // force "withheld" when finalPublicAnswerSource === "withhold_message".
-      const completionFinalPublicAnswerSource = typeof aiDataForCompletion.finalPublicAnswerSource === "string"
-        ? (aiDataForCompletion.finalPublicAnswerSource as string)
-        : null;
+      // Task #1255 §4: source label is read via the canonical V2-first
+      // helper so the V2 envelope is the authority once present, with
+      // explicit V1 fallback only for pre-V2 sessions.
+      const completionFinalPublicAnswerSource = getCanonicalFinalAnswerSource(aiDataForCompletion);
       // Task #650 global read rule: if a snapshot exists, read deliveryState from it exclusively
       // Pending-window rule: if snapshotStatus=pending but no snapshot yet, DO NOT recompute terminal truth
       const statusTerminalSnapshot = await storage.getTerminalTruthSnapshot(sessionId).catch(() => null) as Record<string, unknown> | null;
@@ -15622,20 +15626,13 @@ Be specific about content differences, not process details. Do not mention inter
       const isTerminal = status === "completed" || status === "finalizing" || status === "hardlocked" || status === "knowledge_gap" || status === "completed_with_errors";
       if (isAdmin || isTerminal) {
         const aiData = (session.adaptiveIntelligence as Record<string, any>) || {};
-        resolvedFinalPublicAnswerSource = typeof aiData.finalPublicAnswerSource === "string"
-          ? (aiData.finalPublicAnswerSource as string)
-          : null;
-        // TASK #613: Canonical Final Answer Unification.
-        // protocolOutput must always equal adaptiveIntelligence.finalPublicAnswer for
-        // both admin and non-admin. Role must never change the answer body.
-        // Admin may additionally receive diagnostic source fields separately.
-        //
-        // nativeFinalAnswer is used unconditionally when present (any non-empty string),
-        // including the withhold message — the client uses deliveryState + finalPublicAnswerSource
-        // to determine how to render it, not length or content inspection.
-        const nativeFinalAnswer = typeof aiData.finalPublicAnswer === "string" && aiData.finalPublicAnswer.length > 0
-          ? (aiData.finalPublicAnswer as string)
-          : null;
+        // Task #1255 §4: V2-first canonical reads. The helper returns the
+        // V2 envelope value when present and falls back to the V1 mirror
+        // only for pre-V2 (legacy) sessions; isLegacySessionFallback
+        // surfaces the legacy posture for diagnostic logging.
+        resolvedFinalPublicAnswerSource = getCanonicalFinalAnswerSource(aiData);
+        const nativeFinalAnswer = getCanonicalFinalAnswer(aiData);
+        const _completionLegacyFallback = isLegacySessionFallback(aiData);
 
         // storedInput is needed by runLockedOutputGates inside the resolver.
         // Prefer in-memory cache; fall back to the session_input audit log.
@@ -16462,9 +16459,11 @@ Be specific about content differences, not process details. Do not mention inter
       // for sessions that predate finalPublicAnswer persistence).
       let resolvedFinalPublicAnswerResolverVersion: string | null = null;
       const viewAiData = (session.adaptiveIntelligence as Record<string, any>) || {};
-      const nativeViewFinalAnswer = typeof viewAiData.finalPublicAnswer === "string" && viewAiData.finalPublicAnswer.length > 0
-        ? (viewAiData.finalPublicAnswer as string)
-        : null;
+      // Task #1255 §4: V2-first canonical read for the public/admin view.
+      // Once a V2 envelope is persisted it is the SOLE authority; legacy
+      // sessions still resolve via the V1 mirror through the helper.
+      const nativeViewFinalAnswer = getCanonicalFinalAnswer(viewAiData);
+      const _viewLegacyFallback = isLegacySessionFallback(viewAiData);
 
       const resolverViewUserInput = (logs.find(l => l.action === "session_input")?.prompt || "").slice(0, 2000);
 
@@ -16477,9 +16476,8 @@ Be specific about content differences, not process details. Do not mention inter
         : null;
       if (nativeViewFinalAnswer) {
         viewFinalPublicAnswer = nativeViewFinalAnswer;
-        resolvedFinalPublicAnswerSource = typeof viewAiData.finalPublicAnswerSource === "string"
-          ? (viewAiData.finalPublicAnswerSource as string)
-          : null;
+        // Task #1255 §4: V2-first canonical source label read.
+        resolvedFinalPublicAnswerSource = getCanonicalFinalAnswerSource(viewAiData);
         resolvedFinalPublicAnswerResolverVersion = typeof viewAiData.finalPublicAnswerResolverVersion === "string"
           ? (viewAiData.finalPublicAnswerResolverVersion as string)
           : null;
@@ -17533,9 +17531,8 @@ Be specific about content differences, not process details. Do not mention inter
       const completedCount = passedPhases.length;
 
       const aiData = (matchedSession.adaptiveIntelligence as Record<string, unknown> | null) || {};
-      const finalPublicAnswerNative = typeof aiData.finalPublicAnswer === "string" && (aiData.finalPublicAnswer as string).length > 0
-        ? aiData.finalPublicAnswer as string
-        : null;
+      // Task #1255 §4: V2-first canonical read for the public verification share.
+      const finalPublicAnswerNative = getCanonicalFinalAnswer(aiData);
 
       const auditLogsList = await storage.getAuditLogs(sessionId);
       const inputLog = auditLogsList.find(l => l.action === "session_input");

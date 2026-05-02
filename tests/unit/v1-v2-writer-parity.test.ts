@@ -95,8 +95,10 @@ async function runFixture(overrides: Record<string, unknown> = {}) {
       reason: "synth_authoritative",
     },
   } as typeof outcome;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  await persistTerminalOutcome(storage as any, outcomeWithIntegrity);
+  await persistTerminalOutcome(
+    storage as unknown as import("../../server/storage").IStorage,
+    outcomeWithIntegrity,
+  );
   return outcome;
 }
 
