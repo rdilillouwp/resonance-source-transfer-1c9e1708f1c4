@@ -1530,3 +1530,39 @@ id = "j3IDbLdobd9oda3zT8eAs"
 uri = "file://.local/qa/task1238-deliverables/_orchestrator.json"
 type = "unspecified"
 title = "Raw Session 138 Telemetry"
+
+[[outputs]]
+id = "pQ7aSidN9WCKkTipbUpmE"
+uri = "file://.local/qa/task1238-rootcause-bundle.tar.gz"
+type = "unspecified"
+title = "Task #1238 — Root-Cause Code Bundle (tar.gz, 507KB, 29 source files + 4 indexes)"
+
+[[outputs]]
+id = "_ZcQckgdYA4j1uQB-Ut9l"
+uri = "file://.local/qa/task1238-rootcause-bundle/INDEX.md"
+type = "text"
+title = "Bundle Navigation Index"
+
+[[outputs]]
+id = "RzgxeNMjtkW7OgJZffeRr"
+uri = "file://.local/qa/task1238-rootcause-bundle/grep_output.txt"
+type = "text"
+title = "Exact grep command output (1275 hits)"
+
+[[outputs]]
+id = "LALrUg76bpTD8fYmibQ4H"
+uri = "file://.local/qa/task1238-rootcause-bundle/phase-controller_callsites.txt"
+type = "text"
+title = "phase-controller.ts — call site line numbers"
+
+[[outputs]]
+id = "kcdh41XfZ3GrcuXvAhinR"
+uri = "file://.local/qa/task1238-rootcause-bundle/storage-writes.txt"
+type = "text"
+title = "storage.ts — column write line numbers"
+
+[[outputs]]
+id = "0b1VLVmFqpbFHWnwrzoGB"
+uri = "file://.local/qa/task1238-rootcause-bundle/failure-attribution-chain.txt"
+type = "text"
+title = "Failure attribution producer/consumer chain"

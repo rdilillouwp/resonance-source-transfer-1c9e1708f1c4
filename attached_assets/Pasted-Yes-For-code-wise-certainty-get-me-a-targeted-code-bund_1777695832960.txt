@@ -1,0 +1,76 @@
+Yes. For code-wise certainty, get me a targeted code bundle, not more run reports.
+
+Ask Replit/agent to export these exact files/sections:
+
+1. Finalization / publication path
+- server/lib/runtime/finalization-gate.ts
+- server/lib/runtime/terminal-outcome/resolve-terminal-outcome.ts
+- server/lib/runtime/terminal-outcome/persist-terminal-outcome.ts
+- server/lib/runtime/output/public-response-for-session.ts
+- server/lib/runtime/output/public-response-assembler.ts
+- server/lib/runtime/output/canonical-publication-decision.ts
+- server/lib/runtime/publication-state.ts
+- server/lib/runtime/hard-withhold-utils.ts
+- shared/publication-contract.ts
+- shared/terminal-outcome.ts
+- shared/truth-integrity.ts
+2. Synthesis path
+- server/lib/runtime/final-answer-synthesizer.ts
+- server/lib/runtime/final-answer-resolver.ts
+- server/lib/runtime/phase-controller.ts
+  especially:
+  - synthesizeFinalAnswer call site
+  - applyFinalizationGate call site
+  - terminal outcome persistence
+  - adaptiveIntelligence patch/write path
+3. Routing / route profile path
+- server/lib/runtime/route-families.ts
+- server/lib/runtime/deep-shield.ts
+- server/lib/runtime/decision-route-authority.ts
+- server/lib/runtime/route-audit-logger.ts
+- server/lib/runtime/four-layer-contract.ts
+4. Candidate / failure attribution
+- shared/synthesis-failure.ts
+- any tests touching:
+  - candidate_generation_empty
+  - WITHHELD_MISSING_CORE_OUTPUT
+  - synthesisFailureClass
+  - finalPublicAnswerSource
+  - withhold_message
+5. Storage / mirror writes
+- server/storage.ts sections that write:
+  - synthesizedOutput
+  - finalOutput
+  - sanitizedOutput
+  - protocolOutput
+  - terminalOutcome
+  - adaptiveIntelligence
+  - publicationState
+  - publicResponse
+6. Tests proving the intended behavior
+- tests/contracts/finalization-gate-baseline-lock.test.ts
+- tests/contracts/baseline-protocol-separation.test.ts
+- tests/contracts/protocol-parity-lock.contract.test.ts
+- tests/unit/pipeline-invariants.test.ts
+- tests/unit/interpretive-synthesis-candidate-contract.test.ts
+- tests/unit/interpretive-synthesis-pipeline-contract.test.ts
+- tests/unit/route-classifier-task1237.test.ts
+- tests/unit/missing-core-output-attribution.test.ts
+
+And tell it to include this command output:
+
+grep -R "WITHHELD_MISSING_CORE_OUTPUT\|candidate_generation_empty\|No deliverable output produced\|selected: withhold_message\|finalPublicAnswerSource\|synthesizedOutput\|sanitizedOutput\|finalOutput" \
+server shared tests \
+--line-number
+
+Use this exact request:
+
+Export a focused root-cause code bundle for the current live failure.
+Do not summarize. Provide the exact files and grep output listed below. I need to trace why session 138 had finalOutput/sanitizedOutput present but still ended as WITHHELD_MISSING_CORE_OUTPUT + candidate_generation_empty + withhold_message.
+Include all files in:
+[PASTE THE LIST ABOVE]
+Also include the grep command output.
+Goal:
+Find the exact conditional or data mapping where usable protocol output is lost, rejected, renamed, nulled, or not considered by finalization/publication.
+
+That is what I need. With that, we can stop guessing and trace the actual broken line.
