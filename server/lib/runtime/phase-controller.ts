@@ -468,11 +468,34 @@ async function predictVerifiedPhaseRescue(args: {
   userInput: string;
   safetyBlocked: boolean;
   structurallyIncoherent: boolean;
+  /**
+   * True when the cognition pipeline's failure was classified as
+   * "infrastructure" (provider outage, network failure, etc). The
+   * verified-phase rescue rung MUST NOT fire when infra failed —
+   * `WITHHELD_INFRASTRUCTURE` is a finalization blocker per the
+   * publication-decision contract.
+   */
+  infrastructureFailed: boolean;
+  /**
+   * The strict-withhold reason code that was POSITIVELY established
+   * upstream (SAFETY_BLOCKED, STRUCTURAL_INCOHERENCE,
+   * SUBJECT_MATTER_MISSING_BEYOND_RECOVERY, NO_DECISION_OBJECT). When
+   * any strict code is present, the rescue rung is hard-blocked so
+   * advisory_recovery / cross_phase_referee_held_output / the strict
+   * withhold all retain authority over the finalization outcome.
+   */
+  strictWithholdReasonCode: import("../../../shared/decision-recovery-contract").StrictWithholdCode | null;
 }): Promise<{ willFire: boolean; body: string | null }> {
   const synth = args.synthesizedOutput;
   const synthIsEmpty = !synth || synth.trim().length === 0;
   if (!synthIsEmpty) return { willFire: false, body: null };
   if (args.safetyBlocked || args.structurallyIncoherent) {
+    return { willFire: false, body: null };
+  }
+  if (args.infrastructureFailed) {
+    return { willFire: false, body: null };
+  }
+  if (args.strictWithholdReasonCode) {
     return { willFire: false, body: null };
   }
   if (args.routeProfile === "decision_ethics_tradeoff") {
@@ -3821,6 +3844,19 @@ Return ONLY the question text, nothing else.`,
       // synth is non-empty (every healthy session bypasses this block at
       // zero cost). The rescue body is also passed into the resolver call
       // below so the resolver's own gates re-validate before delivery.
+      // Task #1244 — strict-withhold context derivation for the gate-fail
+      // path. The rescue rung must NEVER fire when a finalization blocker
+      // is positively established. We surface SAFETY_BLOCKED for ADES,
+      // STRUCTURAL_INCOHERENCE for non-infra structural failures, and use
+      // the dedicated `infrastructureFailed` flag for infra failures (no
+      // strict code maps to "infrastructure"). The resolver re-applies the
+      // same context so the helper's `willFire` and the resolver's actual
+      // delivery stay in lock-step.
+      const gateFailStrictWithholdCode = adesBlockedNow
+        ? "SAFETY_BLOCKED" as const
+        : (!!deliveryGateResult?.structuralFailureReason && !isInfraFailure
+            ? "STRUCTURAL_INCOHERENCE" as const
+            : null);
       gateFailRescueLookup = await predictVerifiedPhaseRescue({
         sessionId,
         synthesizedOutput: deliverySession?.synthesizedOutput ?? null,
@@ -3833,6 +3869,8 @@ Return ONLY the question text, nothing else.`,
         safetyBlocked: adesBlockedNow,
         structurallyIncoherent: !!deliveryGateResult?.structuralFailureReason
           && !isInfraFailure,
+        infrastructureFailed: isInfraFailure,
+        strictWithholdReasonCode: gateFailStrictWithholdCode,
       });
 
       publicationDecision = decidePublicationState({
@@ -4295,6 +4333,17 @@ Return ONLY the question text, nothing else.`,
   // empty — every healthy gate-passed session bypasses the lookup at
   // zero cost. F-002 baseline lock preserved (never touches
   // `standardOutput`).
+  // Task #1244 — split the gate-result reason into "infra" vs "structural"
+  // so the helper (and the resolver call below) can hard-block the rescue
+  // rung when infra failed. Mirrors the gate-fail derivation above.
+  const mainPathIsInfraFailure =
+    !!deliveryGateResult?.structuralFailureReason
+    && /infrastructure/i.test(deliveryGateResult.structuralFailureReason);
+  const mainPathIsStructural =
+    !!deliveryGateResult?.structuralFailureReason && !mainPathIsInfraFailure;
+  const mainPathStrictWithholdCode = mainPathIsStructural
+    ? ("STRUCTURAL_INCOHERENCE" as const)
+    : null;
   const mainPathRescueLookup = await predictVerifiedPhaseRescue({
     sessionId,
     synthesizedOutput: deliverySession?.synthesizedOutput ?? null,
@@ -4305,8 +4354,9 @@ Return ONLY the question text, nothing else.`,
       ?? null,
     userInput: userInput ?? "",
     safetyBlocked: false,
-    structurallyIncoherent: !!deliveryGateResult?.structuralFailureReason
-      && !/infrastructure/i.test(deliveryGateResult.structuralFailureReason),
+    structurallyIncoherent: mainPathIsStructural,
+    infrastructureFailed: mainPathIsInfraFailure,
+    strictWithholdReasonCode: mainPathStrictWithholdCode,
   });
 
   const resolvedAnswer = resolveFinalPublicAnswer({
@@ -4321,12 +4371,17 @@ Return ONLY the question text, nothing else.`,
     totalRoutePhases: finalizeTotalRoutePhases,
     confidenceBand: resolverConfidenceBand,
     safetyBlocked: false,
-    structurallyIncoherent: !!deliveryGateResult?.structuralFailureReason
-      && !/infrastructure/i.test(deliveryGateResult.structuralFailureReason),
-    strictWithholdReasonCode: null,
+    structurallyIncoherent: mainPathIsStructural,
+    // Task #1244 — pass the same strict-withhold context the helper used so
+    // the resolver's `verified_phase_output` rung stays in lock-step with
+    // `predictVerifiedPhaseRescue`'s decision (and so existing rungs that
+    // already honor `strictWithholdReasonCode` continue to do so).
+    strictWithholdReasonCode: mainPathStrictWithholdCode,
     // Task #1244 — rescue body for the MAIN path. Null when the prediction's
     // gates didn't pass; the resolver still re-validates before delivering.
-    lastVerifiedPhaseOutput: mainPathRescueLookup.body,
+    // Body is forced to null when infrastructure failed (the rescue rung
+    // must not deliver content for an infra-failed session).
+    lastVerifiedPhaseOutput: mainPathIsInfraFailure ? null : mainPathRescueLookup.body,
     missingInputs: Array.isArray(deliveryAI.missingInputs)
       ? (deliveryAI.missingInputs as string[])
       : [],

@@ -549,17 +549,20 @@ function evaluateAcceptance(rows: MatrixRow[]): AcceptanceResult[] {
   });
 
   // Rule 3: Every published row's source is on the allowlist.
-  const r3Violations = rows.filter(r =>
-    isPublishedState(r.publicationState) &&
-    r.finalPublicAnswerSource !== null &&
-    !ALLOWED_PUBLISHED_SOURCES.has(r.finalPublicAnswerSource)
-  );
+  // A null/empty source on a published row is itself a violation —
+  // contract requires every published row carry an allowlisted label.
+  const r3Violations = rows.filter(r => {
+    if (!isPublishedState(r.publicationState)) return false;
+    const src = r.finalPublicAnswerSource;
+    if (src === null || src === undefined || src === "") return true;
+    return !ALLOWED_PUBLISHED_SOURCES.has(src);
+  });
   out.push({
     rule: "3. Every published row's finalPublicAnswerSource is on the allowlist",
     passed: r3Violations.length === 0,
     detail: r3Violations.length === 0
       ? `allowed: ${[...ALLOWED_PUBLISHED_SOURCES].join(" | ")}`
-      : `violating rows: ${r3Violations.map(r => `#${r.idx}=${r.finalPublicAnswerSource}`).join(", ")}`,
+      : `violating rows: ${r3Violations.map(r => `#${r.idx}=${r.finalPublicAnswerSource ?? "<null>"}`).join(", ")}`,
   });
 
   // Rule 4: standardOutput_used is false on every row.

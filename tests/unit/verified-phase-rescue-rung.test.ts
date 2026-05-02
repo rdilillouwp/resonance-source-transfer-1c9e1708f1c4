@@ -102,7 +102,23 @@ describe("Task #1244 — verified-phase rescue rung", () => {
       strictWithholdReasonCode: null,
       lastVerifiedPhaseOutput: ADES_CONTAMINATED_BODY,
     });
+    // Per Task #1244 §"Done looks like": ADES-contaminated phase bodies
+    // must NOT be promoted via verified_phase_output, AND the contaminated
+    // text must not reach the user via ANY downstream rung. For
+    // decision-shaped prompts the safe-decision recovery contract
+    // (decision-recovery-contract.ts) routes the fallthrough to
+    // `advisory_recovery`; for non-decision prompts it routes to
+    // `withhold_message`. Either is an explicit safe terminal state —
+    // what is forbidden is for the contaminated body to leak through.
     expect(result.finalPublicAnswerSource).not.toBe("verified_phase_output");
+    expect(["withhold_message", "advisory_recovery"]).toContain(
+      result.finalPublicAnswerSource,
+    );
+    // Hard-block leak: the resolver's final answer must NOT contain the
+    // ADES marker text, regardless of which safe terminal state was chosen.
+    expect(result.finalPublicAnswer ?? "").not.toContain(
+      "ades_blocking_withhold_required",
+    );
   });
 
   test("body shorter than 200 chars → rung's length gate rejects, no rescue", async () => {
