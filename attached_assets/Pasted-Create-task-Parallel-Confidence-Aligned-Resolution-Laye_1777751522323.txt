@@ -1,0 +1,327 @@
+Create task: Parallel Confidence-Aligned Resolution Layer
+
+What & Why
+
+The system already has validation, confidence scoring, certificate fields, synthesis gates, publication states, and baseline locks. But published answers can still feel weaker than the system’s actual reasoning because the final public answer does not always express the confidence and resolution the system already earned.
+
+This task adds a confidence-aligned resolution layer that improves how published answers are presented without changing what the protocol decided.
+
+This must be implemented as a post-finalization, non-authoritative presentation layer.
+
+It must not affect routing, synthesis, validation, publication eligibility, truth-integrity, finalization, source precedence, or audit authority.
+
+Core architecture
+
+Canonical protocol output remains authoritative.
+
+The resolution layer may create a separate enhanced presentation field, but it may not overwrite or mutate the canonical answer used by validation and audit.
+
+Required model:
+
+canonicalFinalAnswer = existing finalPublicAnswer
+resolvedPublicAnswer = confidence-aligned presentation of canonicalFinalAnswer
+
+The system may display resolvedPublicAnswer only after proving it was derived from the canonical answer and does not change the substantive claims.
+
+Non-negotiable constraints
+
+Do not:
+
+- weaken truth-integrity
+- lower thresholds
+- bypass finalization
+- reintroduce baseline fallback
+- publish standardOutput
+- change publicationState
+- change publicationReasonCode
+- change canonical finalPublicAnswer
+- mutate synthesizedOutput
+- feed resolvedPublicAnswer back into validators
+- run this before finalization
+- convert advisory to certified
+- fake confidence
+- remove uncertainty boundaries
+- add hype, sales pressure, artificial urgency, or manipulative persuasion
+- expose diagnostic/admin-only fields to public users
+- create user/admin/test/benchmark divergence
+
+Allowed:
+
+- append a confidence-aligned conclusion section to a separately stored/displayed resolved answer
+- clarify the final takeaway using existing answer/certificate content
+- preserve uncertainty boundaries
+- make certified answers sound resolved when the certificate supports it
+- make advisory answers sound useful and bounded
+- leave withheld answers unchanged
+
+Implementation requirements
+
+1. Add a new post-finalization formatter
+
+Create a formatter such as:
+
+server/lib/runtime/output/confidence-resolution-layer.ts
+
+It should export:
+
+applyConfidenceAlignedResolution(input): ConfidenceResolutionResult
+
+Input must include:
+
+- canonicalFinalAnswer
+- publicationState
+- publicationReasonCode
+- finalPublicAnswerSource
+- confidenceScore or confidenceTier
+- validation result
+- contradiction/referee result
+- certificate fields
+- synthesizedOutput or protocolOutput only as context
+- route family if available
+
+Output must include:
+
+- resolvedPublicAnswer
+- resolutionApplied: boolean
+- resolutionMode:
+  - none
+  - certified_final_answer
+  - advisory_best_supported_answer
+- resolutionReasons: string[]
+- sourceHash / canonicalHash proving derivation from canonical answer
+
+2. Run only after publication decision
+
+The formatter must run only after:
+
+- publicationState is already decided
+- finalPublicAnswerSource is already decided
+- finalPublicAnswer exists
+- withhold/advisory/certified state is locked
+
+Safe insertion point should be after final-answer resolver / terminal outcome resolution and before public response assembly or viewer projection.
+
+Do not run it inside:
+
+- final-answer-synthesizer.ts
+- validateSynthesisCandidate
+- truthIntegrityGate
+- finalization-gate publication decision
+- phase routing
+
+3. Preserve canonical authority
+
+The existing canonical fields remain unchanged:
+
+- finalPublicAnswer
+- finalPublicAnswerSource
+- synthesizedOutput
+- terminalOutcome.finalAnswer
+- publicationState
+- publicationReasonCode
+
+Add separate fields such as:
+
+- resolvedPublicAnswer
+- resolvedPublicAnswerSource = confidence_resolution_layer
+- resolutionApplied
+- resolutionMode
+- canonicalFinalAnswerHash
+
+If the current response shape cannot safely add fields, place the resolved answer under a clearly named presentation object:
+
+presentation.resolvedPublicAnswer
+
+4. Certified output behavior
+
+For certified output, append or render a section like:
+
+## Final answer
+
+The most supported answer is: [clear conclusion].
+
+This is supported by:
+1. [reason from canonical answer/certificate]
+2. [reason from canonical answer/certificate]
+3. [reason from canonical answer/certificate]
+
+This remains limited by: [honest boundary if any].
+
+What this means: [practical implication].
+
+Certified answers may be decisive only when:
+
+- publicationState = certified
+- validation passed
+- no contradiction blocker
+- confidence tier supports certainty
+
+5. Advisory output behavior
+
+For advisory output, append or render a section like:
+
+## Best supported answer
+
+The strongest answer the system can support is: [bounded conclusion].
+
+Why: [reasoning basis from canonical answer/certificate].
+
+Limit: [what cannot be known].
+
+What to do with this: [practical next step or implication].
+
+Advisory answers must sound useful, not weak, but must preserve uncertainty.
+
+6. Withheld output behavior
+
+If publicationState = withheld:
+
+- do not apply resolution layer
+- do not rewrite withhold copy
+- do not add persuasive framing
+- resolutionApplied = false
+- resolutionMode = none
+
+7. Claim-safety guard
+
+The layer must not introduce new substantive claims.
+
+Add a guard that checks the resolved answer against the canonical answer / certificate fields.
+
+If the resolved answer contains new entities, new claims, new dates, new factual assertions, or stronger certainty than supported:
+
+- reject the resolved version
+- return canonical answer only
+- resolutionApplied = false
+- log resolution rejection in admin telemetry
+
+8. Baseline lock
+
+The layer must never read or use standardOutput.
+
+Add explicit tests proving:
+
+- standardOutput is not an input
+- standardOutput cannot be selected
+- resolvedPublicAnswer cannot equal standardOutput
+- baseline fallback remains impossible
+
+9. Public response assembly
+
+Update public response assembly/viewer projection carefully:
+
+- canonical answer remains available for audit
+- resolvedPublicAnswer may be displayed as the user-facing body only if resolutionApplied = true
+- public metadata must not expose internal failure classes or admin-only diagnostics
+- viewer must not display both answers in a confusing way
+- reports/PDFs must use resolvedPublicAnswer only when marked safe; otherwise canonical answer
+
+10. Admin telemetry
+
+Admin surfaces should show:
+
+- canonicalFinalAnswer
+- resolvedPublicAnswer
+- resolutionApplied
+- resolutionMode
+- resolutionReasons
+- canonicalFinalAnswerHash
+- resolutionRejectedReason if rejected
+
+This makes it clear the presentation layer did not change the protocol decision.
+
+11. Tests
+
+Add unit tests:
+
+A. Certified answer gets a Final answer section.
+B. Advisory answer gets a Best supported answer section.
+C. Withheld answer is unchanged.
+D. Low-confidence advisory does not become overconfident.
+E. Contradiction-blocked answer does not get resolution.
+F. Formatter does not mutate canonicalFinalAnswer.
+G. Formatter does not mutate synthesizedOutput.
+H. Formatter rejects new claims not present in canonical/certificate inputs.
+I. Formatter preserves uncertainty boundaries.
+J. Formatter never reads standardOutput.
+K. Resolved answer source is separate from canonical finalPublicAnswerSource.
+L. Public response assembly displays resolved answer only when resolutionApplied = true.
+M. Reports/PDF exports do not leak admin-only fields.
+
+Add contract tests:
+
+- F-001 mode parity still passes.
+- F-002 baseline lock still passes.
+- finalization-gate baseline lock still passes.
+- protocol parity still passes.
+- #1250 publish-matrix hard rules still pass.
+
+12. 10-prompt validation
+
+After #1250 passes, re-run the 10 grounded prompts.
+
+For each row report:
+
+- prompt index
+- publicationState
+- canonical finalPublicAnswerSource
+- resolutionApplied
+- resolutionMode
+- resolved answer length
+- whether resolved answer changed claims
+- whether baseline was used
+- whether withhold copy changed
+- human-readable answer quality note
+
+Acceptance across all 10:
+
+- no withheld answer is rewritten
+- no baseline output is used
+- no source precedence changes
+- no publication state changes
+- resolved answers are clearer and more complete where advisory/certified
+- all #1250 hard rules still pass
+
+Done looks like
+
+Published answers still obey every protocol gate and source-authority rule.
+
+Certified answers end with a clear final answer that reflects earned confidence.
+
+Advisory answers end with a useful bounded conclusion instead of sounding vague or incomplete.
+
+Withheld answers remain unchanged.
+
+The system’s superiority becomes visible through clarity, completion, and confidence alignment — not through hype or weakened safeguards.
+
+Validation commands
+
+Run:
+
+npx tsc
+npx vitest run --config vitest.unit.config.ts
+npx vitest run --config vitest.contracts.config.ts
+npx vitest run --config vitest.dom.config.ts
+npx tsx scripts/verify-output-pipeline.ts
+npx tsx scripts/verify-migrations.ts
+npx tsx scripts/qa/run-publish-matrix.ts
+
+Relevant files
+
+server/lib/runtime/output/public-response-for-session.ts
+server/lib/runtime/output/public-response-assembler.ts
+server/lib/runtime/output/canonical-publication-decision.ts
+server/lib/runtime/terminal-outcome/resolve-terminal-outcome.ts
+server/lib/runtime/final-answer-resolver.ts
+server/lib/runtime/phase-controller.ts
+server/lib/runtime/publication-state.ts
+shared/publication-contract.ts
+shared/terminal-outcome.ts
+shared/synthesis-failure.ts
+scripts/qa/run-publish-matrix.ts
+scripts/qa/build-task1223-report-pdf.ts
+tests/contracts/baseline-protocol-separation.test.ts
+tests/contracts/finalization-gate-baseline-lock.test.ts
+tests/contracts/protocol-parity-lock.contract.test.ts
+tests/unit/validator-parity.test.ts
+tests/unit/interpretive-synthesis-candidate-contract.test.ts
