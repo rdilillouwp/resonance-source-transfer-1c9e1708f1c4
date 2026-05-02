@@ -159,10 +159,12 @@ What this PR adds is purely additive recognition in the validator: it now also a
 | `post_fix_classifier_score` | 0.528 (4 signal hits, no fallback) |
 | `synth_builder_dispatched` | `buildPersonalAdvisorySynthesisPrompt` (verified) |
 | `validator_route_used` | `personal_advisory_reflection` (via `lockedRouteFamily`) |
-| `runtime_route_used` | **PENDING (live)** |
-| `synth_attempt_count` | **PENDING (live)** — expected 1 |
-| `synth_failure_class` | `null` for canonical-shell output (verified end-to-end via `applySynthesisCandidateContract` test 6); `structural_candidate_invalid` + `route_contamination` for contaminated output (verified test 5b); `structural_candidate_invalid` (no contamination) for original 5,419-char essay shape (verified test 7 — proves no weakening) |
-| `final_envelope_kind` | **PENDING (live)** — expected `advisory`. In-process equivalent already proven: `applySynthesisCandidateContract` returns a clean `SynthesisResult` (`synthesisFailureClass=null`, `qualityPass=true`) for the realistic personal-advisory candidate. The remaining unverified hop is the orchestrator → public-envelope mapping, which is unchanged by this PR. |
+| `runtime_route_used` | `personal_advisory_reflection` (Task #1243 live repro, session 14725 against `http://localhost:5000`, 2026-05-02 05:01–05:03Z) |
+| `synth_attempt_count` | 1 (primary synthesis SUCCESS, 5579 chars, quality=true) |
+| `synth_failure_class` | `null` (live repro session 14725) |
+| `final_envelope_kind` | **`advisory`** — `publication_state=advisory`, `publication_reason_code=ADVISORY_R6_FIELD_PROJECTION_GAP`, `synth_len=5289` containing substantive grief-painting interpretation ("The painting portrays grief through its imagery of solitude…"). Pre-Task-#1243 baseline (session 14724): `withheld` / `WITHHELD_MISSING_CORE_OUTPUT` / 6244-char generic-analytical fallback body. |
+
+**Task #1243 — root cause and fix.** Session 14724 wrote `synthesizedOutput=6244` chars to the DB via the emergency contract enforcer, but the AsyncLocalStorage phase snapshot (`getCachedSession`) was primed with `synthesizedOutput=null` from before that write. `storage.updateSessionSynthesizedOutput` writes the row but does not invalidate the snapshot, so the downstream delivery-gate read at `phase-controller.ts` returned the stale null and `runDeliveryGate` reported "synthesized output is empty or structurally corrupt" — even though the DB row was correct. Fix (Task #1243, this PR): invalidate the phase snapshot via `invalidatePhaseSnapshot(sessionId)` immediately after each direct `storage.updateSessionSynthesizedOutput` write in `phase-controller.ts` (six sites: lean-synth, primary synth, emergency contract, ADES scenario-split rewrite, ADES soft-repair, ADES hard-fail blob). Read-after-write consistency restored within the phase pass; gate now sees the actual DB body.
 
 ---
 

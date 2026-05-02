@@ -13,6 +13,7 @@ import {
   getCachedSession,
   patchAdaptiveIntelligence,
   runWithPhaseContext,
+  invalidatePhaseSnapshot,
 } from "./execution-context";
 import { setSessionStatusTracked } from "./session-state-transitions";
 import { snapshotEvents } from "./snapshot-events";
@@ -2101,6 +2102,15 @@ Return ONLY the question text, nothing else.`,
 
               const leanSynthOutput = `[Lean synthesis — direct field generation from progressive state]\n\n${leanPublicOutput}`;
               await storage.updateSessionSynthesizedOutput(sessionId, leanSynthOutput);
+              // Task #1243 — invalidate the AsyncLocalStorage phase snapshot
+              // so subsequent getCachedSession() reads observe the freshly
+              // written synthesizedOutput instead of returning a stale (null)
+              // snapshot primed before this write. Without this, the
+              // delivery-gate read at the end of finalizeSession sees
+              // synthesizedOutput=null and reports
+              // "synthesized output is empty or structurally corrupt"
+              // even though the DB row holds the substantive body.
+              invalidatePhaseSnapshot(sessionId);
 
               const enforcedLeanOutput = leanPublicOutput;
               clearSessionTransitionLogs(sessionId);
@@ -2466,6 +2476,14 @@ Return ONLY the question text, nothing else.`,
       }
 
       await storage.updateSessionSynthesizedOutput(sessionId, synthResult.synthesizedOutput);
+      // Task #1243 — invalidate the AsyncLocalStorage phase snapshot so the
+      // delivery-gate read (and every other downstream getCachedSession)
+      // observes the freshly written synthesizedOutput. The storage writer
+      // can no-op (Task #1215 baseline lock + post-strip < 100 chars), so
+      // even when this call returns the snapshot's prior value MAY now
+      // disagree with the DB; invalidating restores read-after-write
+      // consistency for the rest of the phase pass.
+      invalidatePhaseSnapshot(sessionId);
       if (_834PartialOutput || _834BytesRemoved > 0) {
         await patchAdaptiveIntelligence(sessionId, {
           ...(_834PartialOutput ? { partialOutput: _834PartialOutput } : {}),
@@ -2966,6 +2984,16 @@ Return ONLY the question text, nothing else.`,
         "standard_output";
 
       await storage.updateSessionSynthesizedOutput(sessionId, emergencyOutput);
+      // Task #1243 — root-cause invalidation for the grief-painting repro:
+      // the emergency contract enforcer fires only after the primary
+      // synthesis writer no-op'd (post-strip < 100 chars), leaving the
+      // phase snapshot's synthesizedOutput pinned to null. Without
+      // invalidating here, the delivery-gate read (line ~3640) sees the
+      // stale null body and returns "synthesized output is empty or
+      // structurally corrupt" → publication-state withholds with
+      // WITHHELD_MISSING_CORE_OUTPUT, even though the DB row holds the
+      // ${emergencyOutput.length}-char substantive body just written.
+      invalidatePhaseSnapshot(sessionId);
 
       try {
         // NOTE: runAllDecisionValidators removed per Task #521 — Task #522 provides replacement
@@ -3142,6 +3170,10 @@ Return ONLY the question text, nothing else.`,
             scenarioBContent,
           ].join("\n");
           await storage.updateSessionSynthesizedOutput(sessionId, reshapedOutput);
+          // Task #1243 — keep the phase snapshot in sync with the DB after
+          // the ADES scenario-split rewrite so the delivery-gate read
+          // observes the reshaped body, not the stale pre-rewrite value.
+          invalidatePhaseSnapshot(sessionId);
           await patchAdaptiveIntelligence(sessionId, { publicDecisionOutput: reshapedOutput });
           console.log(`[ADES] Session ${sessionId}: Scenario A/B generated (conflictingOptions: ${conflictingOptions.join(", ")})`);
         }
@@ -3171,6 +3203,9 @@ Return ONLY the question text, nothing else.`,
 
     if (enforcement.passed && !enforcement.adesRecovery && adesOutput !== adesTargetOutput) {
       await storage.updateSessionSynthesizedOutput(sessionId, adesOutput);
+      // Task #1243 — same snapshot-mirror discipline for the ADES repair
+      // path so the delivery-gate sees the repaired body, not stale.
+      invalidatePhaseSnapshot(sessionId);
       console.log(`[ADES] Session ${sessionId}: Output repaired in ${enforcement.attempts} attempt(s)`);
     } else if (!enforcement.passed && enforcement.hardFailCap && !enforcement.adesRecovery) {
       // Only persist hard-fail blob for decision sessions — non-decision sessions with low-
@@ -3181,6 +3216,10 @@ Return ONLY the question text, nothing else.`,
       // a session that does not have a defined decision envelope.
       if (isDecisionForAdes) {
         await storage.updateSessionSynthesizedOutput(sessionId, adesOutput);
+        // Task #1243 — invalidate the phase snapshot after the ADES
+        // hard-fail blob is persisted so downstream gate / publication
+        // reads observe the just-written value rather than stale cache.
+        invalidatePhaseSnapshot(sessionId);
         console.error(`[ADES] Session ${sessionId}: Hard-fail cap after ${enforcement.attempts} attempts — hard-fail output persisted (decision session)`);
       } else {
         console.warn(`[ADES] Session ${sessionId}: Hard-fail cap on non-decision session — suppressed artifact write. Audit only.`);
