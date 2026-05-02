@@ -452,51 +452,94 @@ function advanceCurrent(s: OrchestratorState): void {
 export function deriveRow(rec: PromptRecord): MatrixRow {
   // Admin endpoint payloads are walked via the typed `pick*` helpers so
   // every property read produces a checked `string | number | boolean |
-  // object | null` rather than `any`. The original deeply-chained
-  // optional-access tree is preserved, just expressed as nested helper
-  // calls.
+  // object | null` rather than `any`.
+  //
+  // Payload shapes (live, as of Task #1244):
+  //   /admin/sessions/:id/content        → { session: {...}, finalOutput,
+  //                                           standardOutput, sanitizedOutput,
+  //                                           auditLogReconstruction,
+  //                                           runtimeCandidate, ... }
+  //     where `session` is the Task #1244 narrow observability sub-object
+  //     (routes.ts:6237 area) carrying lockedRouteFamily / routeProfile /
+  //     synthesizedOutput / publicationState / publicationReasonCode /
+  //     synthValidationState / failureReason.
+  //   /admin/sessions/:id/adaptive-intelligence → { telemetry, goalValidation }
+  //     where `telemetry === session.adaptiveIntelligence`. The V2
+  //     terminal-outcome mirror (persist-terminal-outcome.ts:172 area)
+  //     writes `terminalOutcome`, `publicationState`,
+  //     `publicationReasonCode`, `finalPublicAnswerSource`,
+  //     `synthValidationState`, `publicResponse`, etc. INTO that
+  //     telemetry blob — so the canonical read path here is
+  //     `aa.telemetry.terminalOutcome.*` (with `aa.telemetry.*` and
+  //     legacy root-level `aa.*` as defensive fallbacks).
   const ac: unknown = rec.adminContent ?? null;
   const aa: unknown = rec.adminAdaptive ?? null;
 
   const acSession = pickObject(ac, "session");
   const aaSession = pickObject(aa, "session");
+  const aaTelemetry = pickObject(aa, "telemetry");
+  // The v2 mirror lives under `telemetry.terminalOutcome` in the live
+  // payload; fall back to legacy `aa.terminalOutcome` for older fixtures.
+  const aaTerminal =
+    pickObject(aaTelemetry, "terminalOutcome") ??
+    pickObject(aa, "terminalOutcome");
+  // `session` for harness purposes = the Task #1244 observability
+  // sub-object on /content (preferred), with /adaptive-intelligence's
+  // legacy `session` field as a fallback for older payload shapes.
   const session: unknown = acSession ?? aaSession;
-  const aaTerminal = pickObject(aa, "terminalOutcome");
 
   const lockedRouteFamily =
     pickString(session, "lockedRouteFamily") ??
+    pickString(session, "routeFamily") ??
+    pickString(aaTelemetry, "lockedRouteFamily") ??
+    pickString(aaTelemetry, "routeProfile") ??
     pickString(aa, "lockedRouteFamily") ??
     pickString(aa, "routeProfile");
 
   const synthesizedOutput =
     pickString(session, "synthesizedOutput") ??
+    pickString(aaTelemetry, "synthesizedOutput") ??
     pickString(ac, "synthesizedOutput");
   const synthesizedOutputLength = synthesizedOutput ? synthesizedOutput.length : 0;
 
   const finalPublicAnswerSource =
     pickString(aaTerminal, "finalPublicAnswerSource") ??
+    pickString(aaTerminal, "sourceAnswerType") ??
+    pickString(aaTelemetry, "finalPublicAnswerSource") ??
     pickString(aa, "finalPublicAnswerSource") ??
     pickString(ac, "finalPublicAnswerSource");
   const verifiedPhaseRescueUsed = finalPublicAnswerSource === "verified_phase_output";
 
   const publicationState =
     pickString(aaTerminal, "publicationState") ??
+    pickString(aaTelemetry, "publicationState") ??
+    pickString(session, "publicationState") ??
     pickString(aa, "publicationState") ??
     pickString(ac, "publicationState");
   const publicationReasonCode =
     pickString(aaTerminal, "publicationReasonCode") ??
+    pickString(aaTelemetry, "publicationReasonCode") ??
+    pickString(session, "publicationReasonCode") ??
     pickString(aa, "publicationReasonCode") ??
     pickString(ac, "publicationReasonCode");
   const synthesisFailureClass =
     pickString(aaTerminal, "synthesisFailureClass") ??
+    pickString(aaTelemetry, "synthesisFailureClass") ??
+    pickString(session, "synthValidationState") ??
     pickString(aa, "synthesisFailureClass") ??
     pickString(ac, "synthesisFailureClass");
 
-  const standardOutput =
-    pickString(session, "standardOutput") ??
-    pickString(ac, "standardOutput");
+  // `standardOutput` lives on the session row, NOT on adaptiveIntelligence.
+  // `/content` exposes it at the top level; the Task #1244 `session`
+  // sub-object does not duplicate it (kept narrow). For the leak-equality
+  // check we compare against the published finalAnswer, which is mirrored
+  // into `telemetry.publicResponse.finalAnswer` and surfaces at /content's
+  // top-level `finalOutput`.
+  const standardOutput = pickString(ac, "standardOutput");
   const standardOutputLen = standardOutput ? standardOutput.length : 0;
+  const aaPublicResponse = pickObject(aaTelemetry, "publicResponse");
   const finalAnswer =
+    pickString(aaPublicResponse, "finalAnswer") ??
     pickString(aaTerminal, "finalAnswer") ??
     pickString(ac, "finalOutput") ??
     "";
@@ -519,6 +562,8 @@ export function deriveRow(rec: PromptRecord): MatrixRow {
 
   const withholdBlockerDetail =
     pickString(aaTerminal, "failureReason") ??
+    pickString(aaTelemetry, "failureReason") ??
+    pickString(session, "failureReason") ??
     pickString(aa, "failureReason") ??
     pickString(ac, "failureReason");
 

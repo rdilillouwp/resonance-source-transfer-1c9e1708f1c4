@@ -6368,7 +6368,27 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
       const ds = ai.decisionState as Record<string, unknown> | undefined;
       const constraintSelection = ds?.constraintSelection ?? null;
 
-      res.json({ userInput, finalOutput, sanitizedOutput, standardOutput, outputBundle, symbolExtractions, perspectiveAnalysis, compressionAudit, constraintSelection, auditLogReconstruction, runtimeCandidate });
+      // Task #1244 — narrow `session` sub-object exposing the columns the
+      // publish-matrix harness (`scripts/qa/run-publish-matrix.ts`) needs to
+      // populate the 8 contract columns from plan §"What & Why" #3 without
+      // requiring a second admin endpoint hop. These are all schema-backed
+      // session columns (publication-state.ts wires publicationState +
+      // publicationReasonCode + synthValidationState; route-families.ts
+      // wires routeFamily + routeProfile; finalize wires synthesizedOutput
+      // + failureReason). The values are already exposed via the
+      // `/full-export?format=json` payload — surfacing them here is a
+      // strictly additive observability change for the matrix harness.
+      const sessionObservability = session ? {
+        lockedRouteFamily: session.routeFamily ?? null,
+        routeProfile: session.routeProfile ?? null,
+        synthesizedOutput: session.synthesizedOutput ?? null,
+        publicationState: session.publicationState ?? null,
+        publicationReasonCode: session.publicationReasonCode ?? null,
+        synthValidationState: session.synthValidationState ?? null,
+        failureReason: session.failureReason ?? null,
+      } : null;
+
+      res.json({ userInput, finalOutput, sanitizedOutput, standardOutput, outputBundle, symbolExtractions, perspectiveAnalysis, compressionAudit, constraintSelection, auditLogReconstruction, runtimeCandidate, session: sessionObservability });
     } catch (err: any) {
       logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
