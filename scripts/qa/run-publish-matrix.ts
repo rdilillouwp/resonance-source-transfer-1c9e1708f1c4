@@ -172,8 +172,16 @@ async function http<T = unknown>(
     "x-validation-bypass": BYPASS,
     cookie: jar.toHeader(),
   };
-  const csrf = jar.get("csrf-token") ?? jar.get("XSRF-TOKEN");
+  const csrf = jar.get("resonance_csrf") ?? jar.get("csrf-token") ?? jar.get("XSRF-TOKEN");
   if (csrf) headers["x-csrf-token"] = csrf;
+  // Sensitive (admin) routes additionally require an explicit Origin/Referer
+  // header that matches the deployed host (server/lib/csrf.ts:172-186).
+  // Setting Origin to BASE satisfies the same-origin gate without weakening
+  // any other check.
+  if (opts.isAdmin) {
+    headers["origin"] = BASE;
+    headers["referer"] = `${BASE}/`;
+  }
   const ctrl = new AbortController();
   const tt = setTimeout(() => ctrl.abort(), opts.timeoutMs ?? 30_000);
   let resp: Response;
@@ -896,6 +904,11 @@ async function advanceOne(s: OrchestratorState, deadlineMs: number): Promise<voi
       rec.state = "polling";
       rec.pollDeadlineAt = new Date(Date.now() + HARD_TIMEOUT_MS).toISOString();
       console.log(`[#${rec.idx}] submitted sid=${rec.sessionId}`);
+      // Persist immediately so a process death mid-poll does not lose
+      // the submission (sessionId, cookies, deadline). Without this the
+      // outer step-loop save only fires after advanceOne returns, which
+      // for the polling phase can be many minutes later.
+      await saveState(s);
     } catch (e: unknown) {
       const msg = e instanceof Error ? e.message : String(e);
       rec.state = "error";
@@ -909,6 +922,7 @@ async function advanceOne(s: OrchestratorState, deadlineMs: number): Promise<voi
 
   if (rec.state === "polling") {
     const userJar = CookieJar.deserialize(rec.cookies);
+    let pollCount = 0;
     while (Date.now() < deadlineMs) {
       if (Date.now() > new Date(rec.pollDeadlineAt!).getTime()) {
         rec.finalStatus = "harness_timeout";
@@ -929,6 +943,13 @@ async function advanceOne(s: OrchestratorState, deadlineMs: number): Promise<voi
         await captureTerminal(rec, s);
         advanceCurrent(s);
         return;
+      }
+      pollCount += 1;
+      if (pollCount % 4 === 0) {
+        // Heartbeat log + checkpoint so death-during-polling doesn't
+        // lose progress and external observers can see liveness.
+        console.log(`[#${rec.idx}] still polling sid=${rec.sessionId} pollCount=${pollCount}`);
+        await saveState(s);
       }
       await sleep(POLL_INTERVAL_MS);
     }

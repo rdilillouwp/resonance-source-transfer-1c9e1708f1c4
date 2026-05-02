@@ -1584,3 +1584,33 @@ id = "0xJH8OM7HaySALzwThKs0"
 uri = "file://EXACT_FAILURE_PINPOINT.md"
 type = "text"
 title = "EXACT_FAILURE_PINPOINT.md — session 138 root-cause pinpoint (no fix)"
+
+[[outputs]]
+id = "XZxOgObENbXYJnAXc67W8"
+uri = "file://.local/qa/20260502T152752Z/exports/publish-matrix-20260502T152752Z.tar.gz"
+type = "unspecified"
+title = "Publish matrix bundle (all results + logs + raw payloads)"
+
+[[outputs]]
+id = "09Y96hHHZwO1kV4dza_jc"
+uri = "file://.local/qa/20260502T152752Z/COMBINED_REPORT.md"
+type = "text"
+title = "Combined Report — Task #1249"
+
+[[outputs]]
+id = "vkv3_vtOTcz4GrBpYiIrk"
+uri = "file://.local/qa/20260502T152752Z/PUBLISH_MATRIX.md"
+type = "text"
+title = "Publish Matrix (10 rows)"
+
+[[outputs]]
+id = "NJVk-88SyC6bu1qFCc39M"
+uri = "file://.local/qa/20260502T152752Z/FAILING_ROWS.md"
+type = "text"
+title = "Failing Rows attribution"
+
+[[outputs]]
+id = "oKx3QBBAAyp26Zg5qiQ3g"
+uri = "file://.local/qa/20260502T152752Z/exports/TASK_1249_FULL_REPORT.md"
+type = "text"
+title = "Task #1249 — Full Report (combined report + matrix + failing rows + bundle manifest)"
