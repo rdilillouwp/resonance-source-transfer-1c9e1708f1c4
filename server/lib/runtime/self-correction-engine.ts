@@ -171,10 +171,11 @@ const SELF_CONTAINED_TERMINATOR_RE = /[.?!](["'\u201d\u2019)\]]*)$/;
 const SELF_CONTAINED_COPULA_MODAL_RE =
   /\b(is|are|was|were|be|being|been|am|do|does|did|has|have|had|will|would|can|could|should|shall|may|might|must)\b/i;
 
-// Generic inflected-verb shape: any word of length >= 3 ending in -s/-es/-ed/-ing.
-// Approximate by design (not an NLP parser); paired with the copula/modal
-// alternative above so a clause with neither is treated as fragmentary.
-const SELF_CONTAINED_INFLECTED_VERB_RE = /\b[a-z]{3,}(?:s|es|ed|ing)\b/i;
+// Inflected-verb shape, conservative: -ed / -ing only. Excludes -s/-es because
+// most English plural nouns share that suffix, which lets noun-phrase
+// fragments masquerade as clauses. -ed and -ing are strong verb signals
+// (past-participle / gerund / present-participle).
+const SELF_CONTAINED_INFLECTED_VERB_RE = /\b[a-z]{3,}(?:ed|ing)\b/i;
 
 const REFERENTIAL_GAP_PATTERNS: RegExp[] = [
   /^\s*(this|that|those|these|it)\b/i,

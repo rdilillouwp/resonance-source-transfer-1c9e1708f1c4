@@ -38,6 +38,23 @@ describe("isSelfContainedPrompt", () => {
     expect(isSelfContainedPrompt(input)).toBe(false);
   });
 
+  it("rejects a long, terminated, noun-phrase-only fragment with no verb structure", () => {
+    // Architect regression case: long noun phrase ending in '?', plural-noun
+    // suffixes only (-s), no copula/modal/-ed/-ing verb. Must NOT be
+    // promoted to DIRECT_EXECUTION.
+    const input =
+      "The reasons people with difficult relationships, inconsistent boundaries, emotional conflicts, social pressures, family histories, and community expectations?";
+    expect(input.length).toBeGreaterThanOrEqual(80);
+    expect(isSelfContainedPrompt(input)).toBe(false);
+  });
+
+  it("rejects another noun-phrase-only fragment with plural nouns and final '?'", () => {
+    const input =
+      "The frameworks, structures, principles, methods, and policies of leaders, teams, and organizations across regions and decades?";
+    expect(input.length).toBeGreaterThanOrEqual(80);
+    expect(isSelfContainedPrompt(input)).toBe(false);
+  });
+
   it("rejects a prompt referring to a prior turn ('like you said earlier')", () => {
     const input =
       "Like you said earlier, the symbolism in this work is rich enough that it can sustain multiple interpretations across different audiences over time.";
