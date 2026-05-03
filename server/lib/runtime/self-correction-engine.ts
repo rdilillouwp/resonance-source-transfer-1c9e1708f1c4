@@ -168,23 +168,21 @@ const SELF_CONTAINED_MIN_LENGTH = 80;
 
 const SELF_CONTAINED_TERMINATOR_RE = /[.?!](["'\u201d\u2019)\]]*)$/;
 
-// A targeted set of verb-shaped tokens. Kept narrow on purpose: this is the
-// "complete clause" check, so we want real verbs (copulas, modals, common
-// action stems), not noun stems. Architect review (#1268) flagged that
-// over-broad stems like `us\w*` admit nouns ("usage", "usability").
-const SELF_CONTAINED_VERB_RE =
-  /\b(is|are|was|were|be|being|been|am|do|does|did|has|have|had|will|would|can|could|should|shall|may|might|must|analyze|analyzes|analyzed|analyzing|evaluate|evaluates|evaluated|evaluating|examine|examines|examined|examining|assess|assesses|assessed|assessing|review|reviews|reviewed|reviewing|compare|compares|compared|comparing|classify|classifies|classified|classifying|identify|identifies|identified|identifying|detect|detects|detected|detecting|explain|explains|explained|explaining|describe|describes|described|describing|interpret|interprets|interpreted|interpreting|reason|reasons|reasoned|reasoning|consider|considers|considered|considering|decide|decides|decided|deciding|determine|determines|determined|determining|distinguish|distinguishes|distinguished|distinguishing|recreate|recreates|recreated|recreating|change|changes|changed|changing|depict|depicts|depicted|depicting|project|projects|projected|projecting|process|processes|processed|processing|feel|feels|felt|feeling|think|thinks|thought|thinking|mean|means|meant|meaning|come|comes|came|coming|go|goes|went|going|sit|sits|sat|sitting|share|shares|shared|sharing|use|uses|used|using|show|shows|showed|showing|tell|tells|told|telling|write|writes|wrote|written|writing|read|reads|reading|find|finds|found|finding|look|looks|looked|looking|appear|appears|appeared|appearing|seem|seems|seemed|seeming|happen|happens|happened|happening|work|works|worked|working|play|plays|played|playing|build|builds|built|building|create|creates|created|creating|make|makes|made|making|get|gets|got|gotten|getting|take|takes|took|taken|taking|give|gives|gave|given|giving|help|helps|helped|helping|need|needs|needed|needing|want|wants|wanted|wanting|try|tries|tried|trying|ask|asks|asked|asking|run|runs|ran|running|call|calls|called|calling|put|puts|putting|keep|keeps|kept|keeping|let|lets|set|sets|setting|start|starts|started|starting|turn|turns|turned|turning|move|moves|moved|moving|pay|pays|paid|paying|learn|learns|learned|learning|follow|follows|followed|following|provide|provides|provided|providing|stand|stands|stood|standing|lose|loses|lost|losing|bring|brings|brought|bringing|hold|holds|held|holding|carry|carries|carried|carrying|remain|remains|remained|remaining|speak|speaks|spoke|spoken|speaking|lead|leads|led|leading|grow|grows|grew|grown|growing|open|opens|opened|opening|walk|walks|walked|walking|win|wins|won|winning|offer|offers|offered|offering|remember|remembers|remembered|remembering|meet|meets|met|meeting|serve|serves|served|serving|include|includes|included|including|suggest|suggests|suggested|suggesting|raise|raises|raised|raising|infringe|infringes|infringed|infringing|moderate|moderates|moderated|moderating|leave|leaves|left|leaving|label|labels|labeled|labeling|remove|removes|removed|removing|aestheticize|aestheticizes|aestheticized|aestheticizing|connect|connects|connected|connecting|mislead|misleads|misled|misleading|buy|buys|bought|buying|valuate|valuates|valuated|valuating)\b/i;
+const SELF_CONTAINED_COPULA_MODAL_RE =
+  /\b(is|are|was|were|be|being|been|am|do|does|did|has|have|had|will|would|can|could|should|shall|may|might|must)\b/i;
+
+// Generic inflected-verb shape: any word of length >= 3 ending in -s/-es/-ed/-ing.
+// Approximate by design (not an NLP parser); paired with the copula/modal
+// alternative above so a clause with neither is treated as fragmentary.
+const SELF_CONTAINED_INFLECTED_VERB_RE = /\b[a-z]{3,}(?:s|es|ed|ing)\b/i;
 
 const REFERENTIAL_GAP_PATTERNS: RegExp[] = [
-  // Anaphoric subject at the very start: "this is...", "that means...".
   /^\s*(this|that|those|these|it)\b/i,
   /\blike\s+(i|you)\s+(said|mentioned|noted)\b/i,
   /\byou\s+mentioned\b/i,
   /\bas\s+(i|you|we)\s+(said|noted|mentioned|discussed|established)\b/i,
   /\bas\s+(discussed|noted|established|mentioned)\b/i,
   /\bthe\s+above\b/i,
-  // Bare prior-turn reference per #1268 plan contract. Intentionally broad:
-  // any "the previous"/"the prior" occurrence implies a prior turn.
   /\bthe\s+(previous|prior)\b/i,
   /\byour\s+(previous|prior|last|earlier)\s+(answer|response|message|reply|turn|comment|point|note|post|statement)\b/i,
   /\bbased\s+on\s+(your|the)\s+(previous|prior|last|earlier)\b/i,
@@ -196,19 +194,6 @@ const REFERENTIAL_GAP_PATTERNS: RegExp[] = [
 const BARE_IMPERATIVE_RE =
   /^\s*(explain|expand|elaborate|continue|more|go\s*on|please|ok|okay|yes|no|sure|tell\s+me\s+more)[\s.!?]*$/i;
 
-/**
- * #1268 — Detect prompts that are already self-contained and need no
- * upstream scaffolding. A prompt is self-contained when it has a length
- * floor, sentence-final terminator, at least one verb-shaped token, no
- * referential gap markers (no antecedent assumed), and is not a bare
- * imperative.
- *
- * Pure / deterministic / cheap. No LLM, no I/O.
- *
- * Returning `true` causes `runSelfCorrection` to emit
- * `executionPath: "DIRECT_EXECUTION"` with `scaffoldGenerated: null` —
- * the user's prompt is forwarded verbatim to the synthesizer.
- */
 export function isSelfContainedPrompt(input: string): boolean {
   const trimmed = input.trim();
 
@@ -218,7 +203,12 @@ export function isSelfContainedPrompt(input: string): boolean {
 
   if (!SELF_CONTAINED_TERMINATOR_RE.test(trimmed)) return false;
 
-  if (!SELF_CONTAINED_VERB_RE.test(trimmed)) return false;
+  if (
+    !SELF_CONTAINED_COPULA_MODAL_RE.test(trimmed) &&
+    !SELF_CONTAINED_INFLECTED_VERB_RE.test(trimmed)
+  ) {
+    return false;
+  }
 
   for (const p of REFERENTIAL_GAP_PATTERNS) {
     if (p.test(trimmed)) return false;

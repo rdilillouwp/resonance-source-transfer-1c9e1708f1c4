@@ -1,18 +1,3 @@
-// tests/unit/scaffold-injection-self-contained-guard.test.ts
-//
-// Task #1268 — Self-contained prompt guard for the self-correction engine.
-//
-// Locks the post-fix behavior:
-//   1. `isSelfContainedPrompt` correctly classifies complete vs.
-//      fragmentary inputs.
-//   2. `runSelfCorrection` emits `executionPath: "DIRECT_EXECUTION"`
-//      with `scaffoldGenerated: null` and `correctedInput === input`
-//      for any of the 10 #1264 spec prompts (the live prompt set that
-//      previously triggered scaffold injection on sid 185).
-//   3. Fragmentary inputs (bare imperatives, single-word follow-ups,
-//      sub-length-floor inputs) still reach the scaffold path so we
-//      do not regress the genuine-fragment recovery behavior.
-
 import { describe, expect, it } from "vitest";
 import {
   isSelfContainedPrompt,
@@ -72,6 +57,15 @@ describe("isSelfContainedPrompt", () => {
     const input =
       "The prior discussion covered fair use, but how does the analysis change when the work is shared on a commercial platform with broad reach?";
     expect(isSelfContainedPrompt(input)).toBe(false);
+  });
+
+  it("accepts a self-contained prompt with verbs not in any explicit list", () => {
+    // 'sells', 'arises', 'rely' are common, unlisted verbs. The detector
+    // must accept them via the generic inflected/copula check, not a
+    // hand-maintained whitelist.
+    const input =
+      "A merchant sells handmade baskets at a crowded market every weekend during festival season. What concern arises when buyers rely on informal promises?";
+    expect(isSelfContainedPrompt(input)).toBe(true);
   });
 
   it("rejects a prompt that begins with a bare anaphor ('this is...')", () => {
