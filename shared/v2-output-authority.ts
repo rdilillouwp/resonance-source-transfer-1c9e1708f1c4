@@ -99,10 +99,16 @@ function isForceV1Fallback(
     return _forceV1FallbackCached;
   }
   try {
-    const raw =
-      typeof process !== "undefined" && process.env
-        ? process.env.FORCE_V1_FALLBACK
-        : undefined;
+    // Task #1260 — accept both `FORCE_V1_FALLBACK` (#1257 short name) and
+    // `FORCE_V1_READ_FALLBACK` (canonical spec / runbook name). Either
+    // truthy value enables V1-first reads.
+    const env =
+      typeof process !== "undefined" && process.env ? process.env : null;
+    const raw = env
+      ? (typeof env.FORCE_V1_READ_FALLBACK === "string"
+          ? env.FORCE_V1_READ_FALLBACK
+          : env.FORCE_V1_FALLBACK)
+      : undefined;
     if (typeof raw === "string") {
       const norm = raw.trim().toLowerCase();
       _forceV1FallbackCached = norm === "1" || norm === "true" || norm === "yes" || norm === "on";

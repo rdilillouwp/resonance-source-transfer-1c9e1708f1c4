@@ -376,10 +376,11 @@ export async function buildPublicResponseForSession(
   // ── Task #1253 — Confidence-Aligned Resolution Layer ────────────────────
   // Authority for the canonical input is the V2-first canonical final
   // answer, surfaced via `getCanonicalFinalAnswer(ai)` (Task #1257 §2 —
-  // single authority accessor). When a V2 envelope is present this
-  // returns `terminalOutcome.finalAnswer`; otherwise it falls back to
-  // the V1 mirror for pre-V2 sessions and honours `FORCE_V1_FALLBACK`.
-  // Falls through to the truth-integrity gate's chosen body when the
+  // single authority accessor; further hardened by Task #1260). When a
+  // V2 envelope is present this returns `terminalOutcome.finalAnswer`;
+  // otherwise it falls back to the V1 mirror for pre-V2 sessions and
+  // honours `FORCE_V1_READ_FALLBACK` / `FORCE_V1_FALLBACK`. Falls
+  // through to the truth-integrity gate's chosen body when the
   // canonical accessor returns null.
   const canonicalFinalAnswer = getCanonicalFinalAnswer(ai as Record<string, unknown>);
   const lockedFinalPublicAnswer =
@@ -416,6 +417,10 @@ export async function buildPublicResponseForSession(
       publicationState: canonicalState ?? null,
       publicationReasonCode:
         (ai.publicationReasonCode as string | null | undefined) ?? null,
+      // v1-read-allow: Task #1260 — paired with the lockedFinalPublicAnswer
+      // read above; same legacy_session_fallback rationale. Byte-identical
+      // to V2's sourceAnswerType under writer-parity. Migration to
+      // getCanonicalFinalAnswerSource() queued for #1261 Stream C.
       finalPublicAnswerSource:
         getCanonicalFinalAnswerSource(ai as Record<string, unknown>) ?? tiMeta.chosenSource,
       confidenceScore:

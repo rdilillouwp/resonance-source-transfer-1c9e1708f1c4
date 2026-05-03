@@ -62,6 +62,13 @@ async function v2RouteTerminal(
   // userInput is a runtime-added field on session rows (not on the formal
   // Drizzle schema); cast through the row to access it safely.
   const userInput = ((session as Record<string, unknown> | null)?.userInput as string | undefined) || "";
+  // v1-read-allow: Task #1260 — this is a *producer* read used to
+  // synthesize the V1-shaped resolver input *before* the V2 envelope
+  // exists (it feeds resolveTerminalOutcome below). It is NOT a
+  // consumer read of a persisted V2 envelope's mirror — the resolver
+  // owns merging this signal into the V2 outcome. Required because
+  // `session-state-transitions.ts` is no longer on the file-level
+  // allowlist of `tests/unit/v1-direct-read-static-guard.test.ts`.
   const fpa = (ai.finalPublicAnswer as string | null | undefined) || null;
   const outcome =
     pubState === "failed"

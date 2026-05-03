@@ -11,11 +11,55 @@
 
 import { describe, expect, it } from "vitest";
 import { execSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 
 interface Hit {
   file: string;
   line: number;
   text: string;
+}
+
+// Task #1260 — file-content cache for marker lookup. The marker scanner
+// needs to inspect the lines surrounding each rg hit to honour markers
+// placed on a trailing comment OR on the immediately-preceding comment
+// block. Cache by absolute file path to avoid re-reading the same file
+// once per regex pattern.
+const FILE_LINES_CACHE = new Map<string, string[]>();
+function fileLines(file: string): string[] {
+  let cached = FILE_LINES_CACHE.get(file);
+  if (cached) return cached;
+  try {
+    cached = readFileSync(file, "utf8").split("\n");
+  } catch {
+    cached = [];
+  }
+  FILE_LINES_CACHE.set(file, cached);
+  return cached;
+}
+
+/** True when the rg hit is masked by a `v1-read-allow:<reason>` marker
+ *  either on the same line (trailing comment) OR on any comment line
+ *  within the 12 lines preceding the hit. The 12-line window is
+ *  generous on purpose: many V1-mirror reads sit inside a multi-line
+ *  expression whose explanatory comment block is attached to the
+ *  enclosing `const X =` declaration, not the read line itself. The
+ *  marker is still explicit and reviewer-visible — adding one to a
+ *  new V1 read requires deliberate action, which is the protection
+ *  the static guard exists to enforce. */
+function hasAllowMarker(file: string, lineNumber: number, lineText: string): boolean {
+  if (/v1-read-allow\s*:/i.test(lineText)) return true;
+  const lines = fileLines(file);
+  for (let i = lineNumber - 2; i >= 0 && i >= lineNumber - 12; i--) {
+    const prev = lines[i] ?? "";
+    const trimmed = prev.trim();
+    if (trimmed === "") continue;
+    const isComment =
+      trimmed.startsWith("//") ||
+      trimmed.startsWith("*") ||
+      trimmed.startsWith("/*");
+    if (isComment && /v1-read-allow\s*:/i.test(prev)) return true;
+  }
+  return false;
 }
 
 function rg(pattern: string): Hit[] {
@@ -42,7 +86,18 @@ function rg(pattern: string): Hit[] {
       if (trimmed.startsWith("//") || trimmed.startsWith("*") || trimmed.startsWith("/*")) {
         return null;
       }
-      return { file: m[1], line: Number(m[2]), text };
+      const file = m[1];
+      const ln = Number(m[2]);
+      // Task #1260 — per-line allowlist marker. A line carrying the
+      // marker `v1-read-allow:<reason>` either as a trailing comment on
+      // the same line OR within the contiguous comment block
+      // immediately above is skipped. This narrows the previous
+      // file-level allowlist down to specific, documented sites
+      // instead of granting an entire decision-logic file blanket
+      // exemption. The static guard still fails on any other direct
+      // V1 read.
+      if (hasAllowMarker(file, ln, text)) return null;
+      return { file, line: ln, text };
     })
     .filter(Boolean) as Hit[];
 }
@@ -60,17 +115,20 @@ const ALLOWLIST = new Set<string>([
   "server/lib/runtime/terminal-outcome/persist-terminal-outcome.ts",
   // Writer-parity guard (asserts mirror == V2 by reading both).
   "server/lib/runtime/storage-boundary/check-v1-mirror-legacy-writer.ts",
-  // Producers — these synthesize the V1-shaped resolver input *before*
-  // the V2 envelope exists; they are dataflow inputs to the chokepoint,
-  // not consumer reads of the persisted state.
-  "server/lib/runtime/terminal-authority.ts",
-  "server/lib/runtime/session-state-transitions.ts",
   // V2 envelope projector — reads its own envelope input (not the V1
   // mirror) when projecting publicationState into the column writer.
   "server/lib/runtime/terminal-outcome/view-projector.ts",
   // Operator alert helper — string-literal mention of the field name in
   // an alert body, not an actual read.
   "server/lib/alerts/mirror-drift-alert.ts",
+  // Task #1260 — `terminal-authority.ts` and `session-state-transitions.ts`
+  // are NO LONGER on the file-level allowlist. They are V2-bypassed at
+  // their entry points (legacy V1-rollback paths only); any direct V1
+  // reads remaining in those files must be annotated with the per-line
+  // `v1-read-allow:<reason>` marker. This narrows the static guard so
+  // it actually protects the four decision-logic files named in the
+  // task spec from regressions, instead of granting them blanket
+  // exemption.
 ]);
 
 const SAFE_PREFIXES = [

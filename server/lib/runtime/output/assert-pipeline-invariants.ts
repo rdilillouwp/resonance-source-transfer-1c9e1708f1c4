@@ -58,7 +58,8 @@ export type PipelineInvariantCode =
   | "A2_BODY_STATE_INCONSISTENT"
   | "A3_POLICY_WITHHOLD_MISSING_CANDIDATES"
   | "A4_SYNTH_MISMATCH"
-  | "A5_FAILED_ENVELOPE_DRIFT";
+  | "A5_FAILED_ENVELOPE_DRIFT"
+  | "A6_V1_MIRROR_DISAGREES_WITH_V2";
 
 export interface PipelineInvariantViolation {
   code: PipelineInvariantCode;
@@ -76,6 +77,17 @@ export interface PipelineInvariantContext {
    *  reason about the bytes that will hit the DB rather than the
    *  pre-sanitize outcome value. */
   bodyForPersist?: string | null;
+  /** Task #1260 — V1 compatibility-mirror payload the chokepoint will
+   *  ship to the storage layer. When provided, A6 asserts it is
+   *  byte-identical to the V2 outcome on the three mirrored fields.
+   *  Optional so legacy callers (and unit fixtures) that don't build
+   *  a mirror don't accidentally trip A6 — the mirror-equality
+   *  contract is enforced once, at the persist chokepoint. */
+  v1Mirror?: {
+    finalPublicAnswer?: string | null;
+    finalPublicAnswerSource?: string | null;
+    publicationState?: string | null;
+  } | null;
 }
 
 type AssertionFn = (
@@ -292,12 +304,73 @@ const a5FailedEnvelopeStable: AssertionFn = (outcome, context) => {
   return null;
 };
 
+/** A6 — V1 compatibility-mirror byte-equality (Task #1260).
+ *
+ *  When the persist chokepoint constructs a V1 mirror payload alongside
+ *  the V2 outcome, the three mirrored fields MUST be byte-identical to
+ *  the V2 envelope:
+ *    - mirror.finalPublicAnswer       === bodyForPersist (or outcome.finalAnswer)
+ *    - mirror.finalPublicAnswerSource === outcome.sourceAnswerType
+ *    - mirror.publicationState        === outcome.publicationState
+ *
+ *  This closes the "mixed-source / dual-path" loop the spec asks for at
+ *  the pipeline boundary: if a future code path scribbles a divergent
+ *  V1 mirror after the chokepoint computes the canonical V2 envelope,
+ *  the persist row is rejected before it hits the DB.
+ *
+ *  PRIVACY: violation `fields` carry only non-content diagnostics
+ *  (lengths, null flags, sessionId, divergent source/state strings).
+ *  Bodies themselves never appear in structured log fields.
+ *
+ *  No-op when `context.v1Mirror` is omitted — legacy callers and unit
+ *  fixtures that don't build a mirror are unaffected. */
+const a6V1MirrorMatchesV2: AssertionFn = (outcome, context) => {
+  const mirror = context.v1Mirror;
+  if (mirror === undefined || mirror === null) return null;
+  const v2Body =
+    context.bodyForPersist !== undefined
+      ? context.bodyForPersist
+      : (outcome.finalAnswer ?? null);
+  const v2Source = outcome.sourceAnswerType ?? null;
+  const v2State = outcome.publicationState ?? null;
+  const v1Body = mirror.finalPublicAnswer ?? null;
+  const v1Source = mirror.finalPublicAnswerSource ?? null;
+  const v1State = mirror.publicationState ?? null;
+  const mismatches: Record<string, unknown> = {};
+  if (v1Body !== v2Body) {
+    mismatches.finalAnswer = {
+      v2IsNull: v2Body === null,
+      v2Length: typeof v2Body === "string" ? v2Body.length : 0,
+      v1IsNull: v1Body === null,
+      v1Length: typeof v1Body === "string" ? v1Body.length : 0,
+    };
+  }
+  if (v1Source !== v2Source) {
+    mismatches.sourceAnswerType = { v2: v2Source, v1: v1Source };
+  }
+  if (v1State !== v2State) {
+    mismatches.publicationState = { v2: v2State, v1: v1State };
+  }
+  if (Object.keys(mismatches).length === 0) return null;
+  return {
+    code: "A6_V1_MIRROR_DISAGREES_WITH_V2",
+    detail:
+      "V1 compatibility mirror disagrees with V2 envelope — V2 is the " +
+      "single authority and the mirror MUST be byte-identical at persist time",
+    fields: {
+      sessionId: outcome.sessionId,
+      mismatches,
+    },
+  };
+};
+
 const ASSERTIONS: ReadonlyArray<AssertionFn> = [
   a1GateMetadataPresent,
   a2BodyStateConsistent,
   a3PolicyWithholdHasCandidates,
   a4SynthOnlyCarriesSynth,
   a5FailedEnvelopeStable,
+  a6V1MirrorMatchesV2,
 ];
 
 /** Run every assertion. Pure. Returns the (possibly empty) list of

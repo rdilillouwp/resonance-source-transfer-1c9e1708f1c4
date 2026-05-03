@@ -99,7 +99,15 @@ let cachedForceV1Fallback: boolean | null = null;
 
 export function isForceV1FallbackEnabled(): boolean {
   if (cachedForceV1Fallback !== null) return cachedForceV1Fallback;
-  const raw = process.env.FORCE_V1_FALLBACK;
+  // Task #1260 — accept both `FORCE_V1_FALLBACK` (the original short name
+  // shipped under #1257) and `FORCE_V1_READ_FALLBACK` (the canonical name
+  // in the #1260 spec / runbook). Both are equivalent; whichever is set
+  // (truthy) flips reads to V1-first. If both are present, either truthy
+  // value enables the fallback. The canonical spec name takes precedence
+  // for FALSY explicit-disable to keep runbook expectations stable.
+  const rawSpec = process.env.FORCE_V1_READ_FALLBACK;
+  const rawShort = process.env.FORCE_V1_FALLBACK;
+  const raw = typeof rawSpec === "string" ? rawSpec : rawShort;
   if (typeof raw === "string") {
     const norm = raw.trim().toLowerCase();
     if (TRUTHY.has(norm)) {

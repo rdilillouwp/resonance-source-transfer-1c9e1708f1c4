@@ -272,6 +272,15 @@ export async function persistTerminalOutcome(
     {
       synthesizedOutputMode,
       bodyForPersist: finalAnswer.length > 0 ? finalAnswer : null,
+      // Task #1260 — wire the V1 compatibility mirror through to A6.
+      // A6 asserts byte-equality of the three mirrored fields against
+      // the V2 envelope at the persist boundary, closing the
+      // "no mixed-source / no dual-path" gap at the chokepoint.
+      v1Mirror: {
+        finalPublicAnswer: (mirror.finalPublicAnswer as string | null | undefined) ?? null,
+        finalPublicAnswerSource: (mirror.finalPublicAnswerSource as string | null | undefined) ?? null,
+        publicationState: (mirror.publicationState as string | null | undefined) ?? null,
+      },
     },
     "persistTerminalOutcome",
   );
