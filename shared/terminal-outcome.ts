@@ -111,6 +111,8 @@ export const TERMINAL_OUTCOME_REASON_CODES = [
   // withheld — column-vocab compatibility
   "WITHHELD_DECISION_ENFORCEMENT",
   "WITHHELD_INFRASTRUCTURE",
+  // Task #1272 — per-session orchestration wall-clock cap
+  "WITHHELD_ORCHESTRATION_TIMEOUT",
   // failed
   "RUNTIME_FAILURE",
 ] as const;
@@ -382,6 +384,8 @@ const WITHHELD_REASON_CODES: readonly TerminalOutcomeReasonCode[] = [
   // column-vocab compatibility
   "WITHHELD_DECISION_ENFORCEMENT",
   "WITHHELD_INFRASTRUCTURE",
+  // Task #1272 — per-session orchestration wall-clock cap
+  "WITHHELD_ORCHESTRATION_TIMEOUT",
 ];
 
 // Self-check: every per-state bucket entry must be a member of the

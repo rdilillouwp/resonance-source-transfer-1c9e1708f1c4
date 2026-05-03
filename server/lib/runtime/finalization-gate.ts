@@ -241,7 +241,12 @@ export async function persistCanonicalTerminalState(
                 reason: "hard_withhold",
                 cause: "empty_or_invalid_output",
               }
-            : undefined,
+            : v2Pub === "withheld" && callerReason === "orchestration_timeout"
+              ? {
+                  reason: "orchestration_timeout",
+                  cause: "orchestration_timeout",
+                }
+              : undefined,
       });
       // Force the publicationState to the legacy-derived value so the V2
       // adapter mirrors the upstream gate's verdict 1:1; the resolver's
@@ -285,12 +290,34 @@ export async function persistCanonicalTerminalState(
           );
         }
       }
+      // Task #1274 — ADVISORY_WITHOUT_CAUSE fix.
+      // The V2 chokepoint calls resolveTerminalOutcome with only
+      // synthesizedOutput / standardOutput — no validators, trust, or
+      // grounding signals — so the resolver can route to "certified"
+      // with advisoryCauses=[]. When the legacy gate then forces
+      // v2Pub="advisory" (e.g. advisory_recovery after synthesis-
+      // contract failure), the spread produces a contradictory outcome
+      // that the ADVISORY_WITHOUT_CAUSE invariant correctly rejects,
+      // flipping the session to failed/RUNTIME_FAILURE instead of the
+      // intended soft advisory.
+      //
+      // Fix: when we override publicationState to "advisory" but the
+      // resolver left advisoryCauses empty, supply a generic fallback
+      // cause so the ADVISORY_WITHOUT_CAUSE invariant is satisfied
+      // without changing what the user sees. Non-empty causes from the
+      // resolver (e.g. advisory_validator / advisory_trust routes) are
+      // preserved unchanged.
+      const alignedAdvisoryCauses: string[] =
+        v2Pub === "advisory" && outcome.advisoryCauses.length === 0
+          ? ["A supporting check did not fully pass."]
+          : outcome.advisoryCauses;
       const aligned = {
         ...outcome,
         publicationState: v2Pub,
         status: publicationStateToStatus(v2Pub),
         publicationReasonCode: resolvedReasonCode,
         validationResult: legacyDefaults.synthValidationState as ReturnType<typeof v2ValidationFor>,
+        advisoryCauses: alignedAdvisoryCauses,
       };
       void v2ValidationFor; // retained for symmetry; legacy synthValidationState wins
       await persistTerminalOutcome(storage, aligned);

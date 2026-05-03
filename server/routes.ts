@@ -713,6 +713,18 @@ async function runSequentialLoop(
   const SESSION_MAX_RUNTIME_MS = EXTENDED_ROUTE_PROFILES.has(routeProfile)
     ? 60 * 60 * 1000
     : 30 * 60 * 1000;
+  // Task #1272 — per-session orchestration wall-clock cap.
+  // Env-flag-gated (SESSION_WALLCLOCK_CAP_MS). Default: 8 minutes.
+  // Fires BEFORE the legacy 30-min harness guard so long-running sessions
+  // are terminated cleanly via the V2 chokepoint (withheld /
+  // WITHHELD_ORCHESTRATION_TIMEOUT) rather than the raw markSessionFailed
+  // path. Extended profiles (test_mode*) skip the cap entirely.
+  const _rawWallclockCap = process.env.SESSION_WALLCLOCK_CAP_MS;
+  const SESSION_WALLCLOCK_CAP_MS: number | null = EXTENDED_ROUTE_PROFILES.has(routeProfile)
+    ? null // disabled for test/sequential profiles — they have 60-min harness
+    : typeof _rawWallclockCap === "string" && /^\d+$/.test(_rawWallclockCap.trim())
+      ? Math.max(1, parseInt(_rawWallclockCap.trim(), 10))
+      : 8 * 60 * 1000; // 8-minute default
 
   const corePhaseIds = new Set(["phase_1","phase_2","phase_3","phase_4","phase_5","phase_6","phase_7","phase_8","phase_9","phase_9b","phase_10","phase_11","phase_12","phase_13","phase_14","phase_15","phase_15b","phase_16"]);
   const essentialCorePhaseIds = new Set(["phase_1","phase_2","phase_3","phase_4","phase_5","phase_6"]);
@@ -745,6 +757,44 @@ async function runSequentialLoop(
       }
 
       const sessionElapsedMs = Date.now() - sessionCreatedAt;
+      // Task #1272 — orchestration wall-clock cap (fires before the 30-min harness guard).
+      if (SESSION_WALLCLOCK_CAP_MS !== null && sessionElapsedMs >= SESSION_WALLCLOCK_CAP_MS) {
+        const capMinutes = Math.round(SESSION_WALLCLOCK_CAP_MS / 60000);
+        console.error(
+          `[SEQ-CAP] Session ${sessionId} exceeded orchestration wall-clock cap of ${capMinutes} minutes ` +
+          `(elapsed: ${Math.round(sessionElapsedMs / 1000)}s) — terminating via V2 withheld path`,
+        );
+        await storage.createAuditLog({
+          sessionId,
+          action: "session_wallclock_cap_exceeded",
+          details: {
+            elapsedMs: sessionElapsedMs,
+            capMs: SESSION_WALLCLOCK_CAP_MS,
+            capMinutes,
+            routeProfile,
+            phaseIndex: i,
+            completedPhases: [...completedPhaseIds],
+          },
+        });
+        try {
+          const { persistCanonicalTerminalState } = await import("./lib/runtime/finalization-gate");
+          await persistCanonicalTerminalState(
+            sessionId,
+            current?.status ?? null,
+            "failed",
+            "withheld",
+            {
+              reason: "orchestration_timeout",
+              publicationReasonCodeOverride: "WITHHELD_ORCHESTRATION_TIMEOUT",
+            },
+          );
+        } catch (capErr) {
+          console.error(`[SEQ-CAP] Session ${sessionId}: V2 withheld write failed (${(capErr as Error).message}) — falling back to markSessionFailedWithRetry`);
+          await storage.markSessionFailedWithRetry(sessionId, i, `Session exceeded orchestration cap of ${capMinutes} minutes`);
+        }
+        await storage.restoreSessionCredits(sessionId);
+        break;
+      }
       if (sessionElapsedMs >= SESSION_MAX_RUNTIME_MS) {
         const maxMinutes = Math.round(SESSION_MAX_RUNTIME_MS / 60000);
         console.error(`[SEQ] Session ${sessionId} exceeded maximum runtime of ${maxMinutes} minutes (elapsed: ${Math.round(sessionElapsedMs / 1000)}s) — terminating`);
