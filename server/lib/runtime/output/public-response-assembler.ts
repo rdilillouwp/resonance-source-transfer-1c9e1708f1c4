@@ -47,6 +47,11 @@ import {
   recoverFromSnapshot,
   type BestDecisionPayload,
 } from "@shared/best-decision-payload";
+import {
+  applyConfidenceAlignedResolution,
+  type ConfidenceResolutionInput,
+} from "./confidence-resolution-layer";
+import { toPublicConfidenceResolution } from "@shared/confidence-resolution";
 
 export type ResponseMode = "honest_failure" | "qualified" | "strong";
 
@@ -323,6 +328,27 @@ export interface AssembleOptions {
     confidenceTier: import("@shared/truth-integrity").ConfidenceTier;
     metadata: import("@shared/truth-integrity").TruthIntegrityMetadata;
   };
+  /** Task #1253 — Confidence-Aligned Resolution Layer context. When
+   *  provided, `finalizeResponse` runs the post-finalization formatter
+   *  against the locked canonical final answer (the caller is
+   *  responsible for sourcing it from `ai.finalPublicAnswer` /
+   *  `terminalOutcome.finalAnswer`) and attaches the public-safe
+   *  projection to `response.presentation`. The caller separately
+   *  retains the full result (including `resolutionRejectedReason`)
+   *  for admin diagnostics — this option is the public-boundary form. */
+  confidenceResolution?: Omit<
+    ConfidenceResolutionInput,
+    "publicSafetyValidator"
+  > & {
+    /** Optional admin-side sink to receive the FULL formatter result.
+     *  Invoked synchronously inside finalizeResponse with the raw
+     *  ConfidenceResolutionResult — including admin-only fields — so
+     *  callers can persist or log it for the admin diagnostic surface
+     *  without leaking those fields onto the public response. */
+    onResult?: (
+      result: import("@shared/confidence-resolution").ConfidenceResolutionResult,
+    ) => void;
+  };
 }
 
 /**
@@ -372,6 +398,7 @@ export function assemblePublicResponse(
     options?.calibrationProfile ?? null,
     options?.bestDecisionPayload ?? null,
     options?.truthIntegrity ?? null,
+    options?.confidenceResolution ?? null,
   );
 }
 
@@ -396,6 +423,7 @@ export function assemblePublicResponseUnflagged(
     options?.calibrationProfile ?? null,
     options?.bestDecisionPayload ?? null,
     options?.truthIntegrity ?? null,
+    options?.confidenceResolution ?? null,
   );
 }
 
@@ -535,6 +563,7 @@ function finalizeResponse(
   calibrationProfile?: CalibrationProfileSnapshot | null,
   bestDecisionPayload?: BestDecisionPayload | null,
   truthIntegrity?: AssembleOptions["truthIntegrity"] | null,
+  confidenceResolution?: AssembleOptions["confidenceResolution"] | null,
 ): PublicResponse {
   // Step 1: evidence-vs-posture coherence.
   const coherence = applyEvidenceBasis(assessment.evidenceCategories, draft.confidencePosture);
@@ -614,7 +643,43 @@ function finalizeResponse(
     response = applyTruthIntegrityCeiling(response, truthIntegrity);
   }
 
+  // Step 6 — Task #1253: Confidence-Aligned Resolution Layer. Pure,
+  // non-authoritative presentation. Runs only when the caller supplies
+  // canonical context (locked finalPublicAnswer, certificate fields,
+  // publication state). Public-safe projection is attached to
+  // response.presentation; the full result (incl. admin-only
+  // resolutionRejectedReason) is delivered to the caller's onResult
+  // sink for the admin diagnostic surface.
+  if (confidenceResolution) {
+    const { onResult, ...formatterInput } = confidenceResolution;
+    const result = applyConfidenceAlignedResolution({
+      ...formatterInput,
+      publicSafetyValidator: buildAssemblerPublicSafetyValidator(),
+    });
+    if (onResult) onResult(result);
+    response.presentation = toPublicConfidenceResolution(
+      result,
+    ) as PublicResponse["presentation"];
+  }
+
   return response;
+}
+
+/** Build a validator that mirrors stages 1–4 of the assembler's
+ *  SIX_STAGE_FILTER_PIPELINE so the resolution layer cannot ship a
+ *  resolved body that would have been rejected on `answer`. */
+function buildAssemblerPublicSafetyValidator() {
+  return (s: string) => {
+    const stage1 = sanitizePublicOutput(s);
+    const stage2 = repairCorruption(stage1);
+    const stage3 = repairNakedEstimates(stage2);
+    const candidate = stage3.text;
+    const banned = containsBannedLanguage(candidate);
+    if (banned) return { ok: false, reason: `banned_language:${banned.match.slice(0, 40)}` };
+    const naked = containsNakedEstimate(candidate);
+    if (naked) return { ok: false, reason: `naked_estimate:${naked.match.slice(0, 40)}` };
+    return { ok: true, sanitized: candidate };
+  };
 }
 
 /** Apply calibration caps to a draft response in place. Returns the

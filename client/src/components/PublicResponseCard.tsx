@@ -491,15 +491,27 @@ export function PublicResponseCard({
           Embedded signals (decisive factor, reversibility, falsifiability) ride
           inside this block — they are tail lines under the answer body, never
           their own sections. */}
-      {nonEmpty(response.answer) && (
-        <AnswerBlock
-          answer={response.answer}
-          posture={response.confidencePosture}
-          decisiveFactor={response.decisiveFactor}
-          reversibility={response.reversibility}
-          falsifiability={response.falsifiability}
-        />
-      )}
+      {/* Task #1253 — Confidence-Aligned Resolution Layer (presentation only).
+          When the post-finalization formatter applied AND its claim-safety
+          guard accepted the result, we render `resolvedPublicAnswer`. In
+          every other case we render the canonical `answer` exactly as
+          before. This branch never alters posture, blocks, or any audit-
+          relevant field. */}
+      {(() => {
+        const resolved =
+          response.presentation?.resolutionApplied === true
+            ? response.presentation.resolvedPublicAnswer
+            : response.answer;
+        return nonEmpty(resolved) ? (
+          <AnswerBlock
+            answer={resolved}
+            posture={response.confidencePosture}
+            decisiveFactor={response.decisiveFactor}
+            reversibility={response.reversibility}
+            falsifiability={response.falsifiability}
+          />
+        ) : null;
+      })()}
 
       {/* 2. Confidence posture (always rendered — the contract requires a posture) */}
       <ConfidencePostureBlock response={response} />

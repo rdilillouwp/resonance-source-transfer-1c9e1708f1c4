@@ -48,6 +48,69 @@ import { repairNakedEstimates } from "./banned-language-filter";
 import { containsBannedLanguage } from "./banned-language-filter";
 import { containsNakedEstimate } from "./banned-language-filter";
 import { coerceTerminalState } from "@shared/terminal-state";
+import type {
+  ConfidenceResolutionResult,
+} from "@shared/confidence-resolution";
+import type { CertificateRequiredFieldKey } from "@shared/publication-contract";
+
+/** Per-session admin diagnostic cache for Task #1253. Bounded LRU.
+ *  Captures the canonical body alongside the formatter result so the
+ *  admin surface can show canonical vs resolved side-by-side. Never
+ *  the source of truth for any persisted/audit field. */
+interface ConfidenceResolutionDiagnosticEntry {
+  canonicalFinalAnswer: string | null;
+  result: ConfidenceResolutionResult;
+}
+const CONFIDENCE_RESOLUTION_DIAGNOSTIC_CACHE = new Map<
+  number,
+  ConfidenceResolutionDiagnosticEntry
+>();
+const CONFIDENCE_RESOLUTION_DIAGNOSTIC_MAX = 256;
+
+function recordConfidenceResolutionDiagnostic(
+  sessionId: number,
+  canonicalFinalAnswer: string | null,
+  result: ConfidenceResolutionResult,
+): void {
+  if (CONFIDENCE_RESOLUTION_DIAGNOSTIC_CACHE.size >= CONFIDENCE_RESOLUTION_DIAGNOSTIC_MAX) {
+    const first = CONFIDENCE_RESOLUTION_DIAGNOSTIC_CACHE.keys().next().value;
+    if (first !== undefined) CONFIDENCE_RESOLUTION_DIAGNOSTIC_CACHE.delete(first);
+  }
+  CONFIDENCE_RESOLUTION_DIAGNOSTIC_CACHE.set(sessionId, { canonicalFinalAnswer, result });
+}
+
+/** Admin diagnostic surface for Task #1253. Returns canonical body,
+ *  resolved body, sha-256 hash, mode, reasons, and the admin-only
+ *  rejection reason for the last layer run on this session. Returns
+ *  null when the layer has not yet run for the session in this
+ *  process. INFORMATIONAL ONLY — the layer has no authority over
+ *  publicationState / source-precedence / audit. */
+export function getConfidenceResolutionDiagnosticForSession(
+  sessionId: number,
+): {
+  canonicalFinalAnswer: string | null;
+  canonicalFinalAnswerHash: string;
+  resolvedPublicAnswer: string;
+  resolvedPublicAnswerSource: ConfidenceResolutionResult["resolvedPublicAnswerSource"];
+  resolutionApplied: boolean;
+  resolutionMode: ConfidenceResolutionResult["resolutionMode"];
+  resolutionReasons: ConfidenceResolutionResult["resolutionReasons"];
+  resolutionRejectedReason: string | null;
+} | null {
+  const entry = CONFIDENCE_RESOLUTION_DIAGNOSTIC_CACHE.get(sessionId);
+  if (!entry) return null;
+  const r = entry.result;
+  return {
+    canonicalFinalAnswer: entry.canonicalFinalAnswer,
+    canonicalFinalAnswerHash: r.canonicalFinalAnswerHash,
+    resolvedPublicAnswer: r.resolvedPublicAnswer,
+    resolvedPublicAnswerSource: r.resolvedPublicAnswerSource,
+    resolutionApplied: r.resolutionApplied,
+    resolutionMode: r.resolutionMode,
+    resolutionReasons: r.resolutionReasons,
+    resolutionRejectedReason: r.resolutionRejectedReason ?? null,
+  };
+}
 
 /**
  * Extract the canonical publication state from a persisted session row.
@@ -306,11 +369,31 @@ export async function buildPublicResponseForSession(
   // this layer is non-bypassable to close.
   const chosenBody = gateResult.body;
 
-  // Task #1153: the gate's body (including the WITHHOLD envelope) is
-  // handed to the assembler as `chosenBody`. The assembler's honest-
-  // failure generator now honors the synthesized answer slot (see
-  // honest-failure-generator.ts), so the WITHHOLD body emerges via
-  // normal serialization — no post-assembly overlay is required.
+  // ── Task #1253 — Confidence-Aligned Resolution Layer ────────────────────
+  // Authority for the canonical input is `ai.finalPublicAnswer` — the
+  // locked terminal field written by phase-controller at delivery time
+  // (TASK #614). Falls through to the truth-integrity gate's chosen
+  // body when the column has not yet been populated. This is the same
+  // string used by `synthesizedOutput` / publication-state mirrors.
+  const lockedFinalPublicAnswer =
+    typeof ai.finalPublicAnswer === "string" && ai.finalPublicAnswer.length > 0
+      ? (ai.finalPublicAnswer as string)
+      : (chosenBody ?? null);
+  const certificateFields =
+    (ai.certificateRequiredFields as Record<string, unknown> | undefined) ??
+    (ai.certificateFields as Record<string, unknown> | undefined) ??
+    null;
+  const validationResult: "CERTIFIED" | "ADVISORY" | "WITHHELD" | "FAILED" | null =
+    canonicalState === "certified"
+      ? "CERTIFIED"
+      : canonicalState === "advisory"
+        ? "ADVISORY"
+        : canonicalState === "withheld"
+          ? "WITHHELD"
+          : canonicalState
+            ? "FAILED"
+            : null;
+
   const finalResponse = assemblePublicResponse(assessment, chosenBody, {
     disagreementResolution,
     calibrationProfile,
@@ -321,21 +404,42 @@ export async function buildPublicResponseForSession(
       confidenceTier: gateResult.confidence,
       metadata: tiMeta,
     },
+    confidenceResolution: {
+      canonicalFinalAnswer: lockedFinalPublicAnswer,
+      publicationState: canonicalState ?? null,
+      publicationReasonCode:
+        (ai.publicationReasonCode as string | null | undefined) ?? null,
+      finalPublicAnswerSource:
+        (ai.finalPublicAnswerSource as string | null | undefined) ?? tiMeta.chosenSource,
+      confidenceScore:
+        typeof tiMeta.consensusScore === "number" ? tiMeta.consensusScore : null,
+      confidenceTier: gateResult.confidence ?? null,
+      validationResult,
+      contradictionBlocked: false,
+      refereeBlocking: false,
+      certificateFields: certificateFields as
+        | Partial<Record<CertificateRequiredFieldKey, unknown>>
+        | null,
+      synthesizedOutput: synthesized,
+      protocolOutput: null,
+      onResult: (result) => {
+        recordConfidenceResolutionDiagnostic(sessionId, lockedFinalPublicAnswer, result);
+        console.log(
+          `[CONFIDENCE-RESOLUTION] session=${sessionId} applied=${result.resolutionApplied} ` +
+            `mode=${result.resolutionMode} reasons=${JSON.stringify(result.resolutionReasons)} ` +
+            `rejectedReason=${result.resolutionRejectedReason ?? "none"} ` +
+            `hash=${result.canonicalFinalAnswerHash.slice(0, 16)}`,
+        );
+      },
+    },
   });
 
-  // Per-run preservation triple: raw synthesis → parsed snapshot →
-  // rendered answer. Persists to the run logs so a regression in
-  // preservation can be diagnosed by grepping the run id.
-  try {
-    logPipelinePreserveTriple({
-      runId: String(sessionId),
-      rawSynthesis: synthesized ?? "",
-      parsedSnapshot: bestDecisionPayload,
-      finalRendered: finalResponse?.answer ?? "",
-    });
-  } catch {
-    // Telemetry must never break a successful response.
-  }
+  logPipelinePreserveTriple({
+    runId: String(sessionId),
+    rawSynthesis: synthesized ?? "",
+    parsedSnapshot: bestDecisionPayload,
+    finalRendered: finalResponse?.answer ?? "",
+  });
 
   return finalResponse;
 }

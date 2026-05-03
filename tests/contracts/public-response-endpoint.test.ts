@@ -279,11 +279,34 @@ function expectedPublicResponse(
   });
   const tiMeta = gateResult.metadata;
   const chosenBody = gateResult.body;
+  // Task #1253 — mirror the route's confidence-resolution wiring so
+  // the contract drift guard compares apples-to-apples. The route
+  // (public-response-for-session.ts) prefers ai.finalPublicAnswer as
+  // the canonical authority and falls back to chosenBody.
+  const lockedFinalPublicAnswer =
+    typeof ai.finalPublicAnswer === "string" && (ai.finalPublicAnswer as string).length > 0
+      ? (ai.finalPublicAnswer as string)
+      : (chosenBody ?? null);
   const response = assemblePublicResponseUnflagged(assessment, chosenBody, {
     truthIntegrity: {
       postureCeiling: gateResult.posture,
       confidenceTier: gateResult.confidence,
       metadata: tiMeta,
+    },
+    confidenceResolution: {
+      canonicalFinalAnswer: lockedFinalPublicAnswer,
+      publicationState: null,
+      publicationReasonCode: null,
+      finalPublicAnswerSource: tiMeta.chosenSource,
+      confidenceScore:
+        typeof tiMeta.consensusScore === "number" ? tiMeta.consensusScore : null,
+      confidenceTier: gateResult.confidence ?? null,
+      validationResult: null,
+      contradictionBlocked: false,
+      refereeBlocking: false,
+      certificateFields: null,
+      synthesizedOutput: draft,
+      protocolOutput: null,
     },
   });
   return response;

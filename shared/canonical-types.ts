@@ -241,6 +241,15 @@ export interface PublicResponse {
    * `shared/truth-integrity.ts` — kept loosely typed here so this
    * canonical-types module does not depend on the runtime engine.
    */
+  /**
+   * Task #1253 — Confidence-Aligned Resolution Layer (presentation only).
+   * NON-authoritative. When `presentation.resolutionApplied=true` the
+   * public viewer renders `presentation.resolvedPublicAnswer` instead
+   * of `answer`; otherwise `answer` is rendered exactly as today.
+   * Type imported via `import type` to keep this canonical-types
+   * module free of runtime dependencies.
+   */
+  presentation?: import("./confidence-resolution").ConfidenceResolutionResult;
   truthIntegrity?: {
     chosenSource: "synth" | "recovery" | "none";
     candidateCount: number;

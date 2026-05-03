@@ -77,6 +77,7 @@ const HARD_RULES_PRESERVED = [
   "MIN_SIGNAL_MATCH_COUNT — unchanged (no global threshold tuning)",
   "Admin-only diagnostics — withholdReasonCode stripped by public-response-assembler.ts",
   "Admin-only diagnostics — infraFailureClass / stackPreview persisted on session.adaptiveIntelligence.infraFailure (admin surface only; never returned by /api/public/run)",
+  "Confidence-Aligned Resolution Layer (Task #1253) — presentation-only; this static narrative report renders no per-session answer body, so the public/admin split is enforced at the runtime boundary (toPublicConfidenceResolution) rather than here. resolutionRejectedReason is admin-only and never reaches an export surface.",
 ];
 
 const VALIDATION = [
