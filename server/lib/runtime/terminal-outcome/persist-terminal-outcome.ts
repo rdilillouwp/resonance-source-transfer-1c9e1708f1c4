@@ -35,6 +35,7 @@ import { assertTerminalOutcomeV2Enabled } from "./feature-flag";
 import { enforcePipelineInvariants } from "../output/assert-pipeline-invariants";
 import { assertV1MirrorMatchesV2, assertSourceLabelInvariants } from "@shared/v2-output-authority";
 import { isCannedNoUsableAnswerEnvelope } from "@shared/source-precedence";
+import { recordSessionAggregate } from "../perf-instrumentation-1267";
 
 // ─── Task #1265 — publication-state invariant ────────────────────────────
 // Hard-fail on contradictory `(publicationState, body, reason-code, causes)`
@@ -502,6 +503,16 @@ export async function persistTerminalOutcome(
     mirror,
     synthesizedOutputMode,
     hasBypassBug: outcome.hasBypassBug === true,
+  });
+
+  // Task #1267 Phase 1 — top-of-session aggregate at the post-atomic-write
+  // boundary (so we only record sessions that actually persisted). The
+  // helper internally gates on `PERF_INSTRUMENTATION_1267=1` and clears
+  // its per-session counter map either way to bound memory.
+  recordSessionAggregate({
+    sessionId: outcome.sessionId,
+    terminalState: finalStatus,
+    publicationState: outcome.publicationState,
   });
 
   return {

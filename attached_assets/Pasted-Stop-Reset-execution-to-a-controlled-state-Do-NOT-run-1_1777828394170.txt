@@ -1,0 +1,101 @@
+Stop. Reset execution to a controlled state.
+
+Do NOT run #1269. It is operator-only and blocked until prerequisites are deployed. Close or mark #1269 as cannot-proceed with reason: prerequisites not satisfied; no validation results exist yet.
+
+We are not validating. We are fixing two known defects.
+
+Execute ONLY the following tracks:
+
+────────────────────────
+TRACK 1 — #1265 (CRITICAL)
+Fix terminal publication-state contract.
+
+Enforce invariant at persist boundary:
+
+- publicationState must match finalAnswer body and reason codes.
+- certified/advisory MUST contain a real substantive answer.
+- certified/advisory MUST NOT contain the canned “I can’t release a reliable answer” envelope.
+- withheld MUST have:
+  - non-empty withheldCauses
+  - non-null publicationReasonCode
+- withheld MUST NOT use "withheld_unspecified"
+- failed MUST have either failureCause OR publicationReasonCode (at least one non-empty)
+
+Hard requirement:
+Throw if any state/body/reason mismatch occurs.
+
+Acceptance:
+- Zero rows where publicationState=withheld AND publicationReasonCode=null
+- Zero rows with refusalReasonCode="withheld_unspecified"
+- Zero advisory/certified rows with canned envelope body
+- Prompts that generate valid answers are never silently hidden
+
+────────────────────────
+TRACK 2 — #1268 (CRITICAL, SEPARATE)
+Fix scaffold injection on self-contained prompts.
+
+Scope:
+server/lib/runtime/self-correction-engine.ts ONLY
+
+Add deterministic guard:
+
+If prompt is self-contained:
+→ force DIRECT_EXECUTION
+→ scaffoldGenerated = null
+
+Self-contained heuristic:
+- complete sentence
+- no dangling references (“this”, “that”, etc.)
+- ends with punctuation
+- not fragmentary (“explain”, “more”, etc.)
+
+Acceptance:
+- Prompt that produced sid 185 no longer scaffold-injected
+- All #1264 prompts behave correctly
+- Fragmentary prompts still scaffold
+
+Do NOT merge this into #1265.
+
+────────────────────────
+TRACK 3 — #1267 (INSTRUMENT ONLY)
+No performance guessing.
+
+Add logging for:
+- synthesizer retry count
+- total synthesis calls
+- wall time
+- fallback path taken
+
+Output:
+PERF_DIAGNOSIS_1267.md
+
+Do not change behavior unless data proves a bounded fix.
+
+────────────────────────
+GUARDRAILS (STRICT)
+- Do NOT run #1269
+- Do NOT ask for results
+- Do NOT modify prompts, scoring, or harness
+- Do NOT revert commits
+- Do NOT request credentials
+- Do NOT combine tasks
+- Do NOT expand scope
+
+────────────────────────
+SEQUENCE
+
+NOW:
+→ #1265
+→ #1268
+→ #1267 (instrumentation only)
+
+AFTER deploy of #1265 and #1268:
+→ I will run #1269 manually
+
+AFTER #1269 passes:
+→ #1270 CI ratchet
+
+────────────────────────
+GOAL
+
+Fix the two gating defects and restore correct output behavior so validation can produce a clean PASS signal.

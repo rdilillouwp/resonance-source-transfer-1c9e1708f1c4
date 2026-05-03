@@ -37,6 +37,18 @@ export async function withSynthesisReceiptCollection<T>(
 import { resolveServerApiKey } from "./providers/index";
 import { withConcurrencyThrottle } from "./concurrency-throttle";
 import { featureFlags } from "./feature-flags";
+import { isPerfInstrumentation1267Enabled, recordSynthAttempt, recordSynthSummary } from "./perf-instrumentation-1267";
+
+// Task #1267 — deterministic ladder-step → attempt-index map so the
+// instrumentation site inside `runLadderRung` can emit a stable
+// `attemptIndex` without threading state through the call chain.
+const __PERF_1267_LADDER_STEP_TO_ATTEMPT_INDEX: Record<string, number> = {
+  primary: 1,
+  primary_retry: 2,
+  reduced: 3,
+  fallback: 4,
+  failsafe: 5,
+};
 import {
   evaluateUsableDecision,
   lockBestDecisionPayload,
@@ -2952,6 +2964,8 @@ async function runLadderRung<T>(
   // No session id → can't write the lease row; just run with a wall-clock
   // controller in scope so the abort path is still wired.
   if (!sessionId || !Number.isFinite(sessionId)) {
+    // No-session path: still wire the wall-clock controller. Perf instrumentation
+    // skips emit (recordSynthAttempt early-returns on null sessionId).
     const wallController = new AbortController();
     const wallTimer = setTimeout(() => wallController.abort(), expectedTimeoutMs);
     try {
@@ -2992,11 +3006,28 @@ async function runLadderRung<T>(
     });
   }, 15_000);
 
+  // Task #1267 Phase 1 — single instrumentation touchpoint for every
+  // ladder rung. Capture rung start when the perf flag is on; emit one
+  // `synth_attempt` line on each exit path (success / wall-clock timeout /
+  // model error). Behavior is unchanged in both branches.
+  const __perfRungStartedAt = isPerfInstrumentation1267Enabled() ? Date.now() : 0;
+
   try {
     const result = await synthesisAbortStorage.run({ signal: wallController.signal }, fn);
     if (leaseAcquired) {
       storage.completeSynthesisAttempt(attemptId, null).catch(err => {
         console.warn(`[SYNTHESIS-LEASE] completeSynthesisAttempt failed (${ladderStep}):`, err instanceof Error ? err.message : String(err));
+      });
+    }
+    if (isPerfInstrumentation1267Enabled()) {
+      recordSynthAttempt({
+        sessionId,
+        attemptIndex: __PERF_1267_LADDER_STEP_TO_ATTEMPT_INDEX[ladderStep] ?? 0,
+        synthesisRoute: ladderStep,
+        inputCharCount: 0,
+        attemptDurationMs: Date.now() - __perfRungStartedAt,
+        attemptOutcome: "success",
+        rejectReason: null,
       });
     }
     return result;
@@ -3007,6 +3038,17 @@ async function runLadderRung<T>(
     if (leaseAcquired) {
       storage.failSynthesisAttempt(attemptId, reason).catch(failErr => {
         console.warn(`[SYNTHESIS-LEASE] failSynthesisAttempt failed (${ladderStep}):`, failErr instanceof Error ? failErr.message : String(failErr));
+      });
+    }
+    if (isPerfInstrumentation1267Enabled()) {
+      recordSynthAttempt({
+        sessionId,
+        attemptIndex: __PERF_1267_LADDER_STEP_TO_ATTEMPT_INDEX[ladderStep] ?? 0,
+        synthesisRoute: ladderStep,
+        inputCharCount: 0,
+        attemptDurationMs: Date.now() - __perfRungStartedAt,
+        attemptOutcome: wallController.signal.aborted ? "timeout" : "model_error",
+        rejectReason: reason,
       });
     }
     throw err;
@@ -7546,8 +7588,37 @@ BEGIN.`;
  *   synthesizer produced public-withhold copy as if it were a candidate.
  */
 export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<SynthesisResult> {
-  const result = await _synthesizeFinalAnswerImpl(input);
-  return applySynthesisCandidateContract(result, input);
+  // Task #1267 Phase 1 — observability-only summary at every exit path.
+  // The recorder is gated internally on `PERF_INSTRUMENTATION_1267=1`
+  // (no work when the flag is off). Behavior is unchanged in both branches.
+  const __perf1267StartedAt = isPerfInstrumentation1267Enabled() ? Date.now() : 0;
+  try {
+    const result = await _synthesizeFinalAnswerImpl(input);
+    const finalResult = applySynthesisCandidateContract(result, input);
+    if (isPerfInstrumentation1267Enabled()) {
+      recordSynthSummary({
+        sessionId: input.sessionId,
+        totalAttempts: finalResult.synthesisAttemptCount ?? 0,
+        totalSynthesisDurationMs: Date.now() - __perf1267StartedAt,
+        terminalAttemptOutcome: finalResult.usedFailsafe ? "exhausted_fallback" : "success",
+        chosenSource: finalResult.synthesisModeUsed ?? null,
+        fallbackUsed: finalResult.usedFailsafe === true,
+      });
+    }
+    return finalResult;
+  } catch (err) {
+    if (isPerfInstrumentation1267Enabled()) {
+      recordSynthSummary({
+        sessionId: input.sessionId,
+        totalAttempts: 0,
+        totalSynthesisDurationMs: Date.now() - __perf1267StartedAt,
+        terminalAttemptOutcome: "thrown",
+        chosenSource: null,
+        fallbackUsed: false,
+      });
+    }
+    throw err;
+  }
 }
 
 export function applySynthesisCandidateContract(result: SynthesisResult, input: SynthesisInput): SynthesisResult {

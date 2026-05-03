@@ -63,17 +63,35 @@ async function __runPhaseWithAttribution<T>(
   phaseId: string,
   fn: () => Promise<T>,
 ): Promise<T> {
-  // Gate on env var FIRST so the flag-OFF path skips wallclock capture,
-  // the AsyncLocalStorage frame setup, and the recorder calls entirely.
-  // Routed through the shared parser so `1`/`true`/`on`/`yes` all work
-  // identically across every instrumentation site.
-  if (!isRuntimeAttributionEnabled()) return fn();
-  __attribRecordPhaseStart(sessionId, phaseId);
+  // Task #1026 attribution and Task #1267 perf instrumentation are two
+  // independent observability gates. If neither is on, hot-path returns
+  // immediately with no Date.now() / no AsyncLocalStorage frame. If either
+  // is on, we capture wall-time once and dispatch to the recorders that
+  // are actually enabled (each helper short-circuits on its own flag).
+  const attribOn = isRuntimeAttributionEnabled();
+  const perfOn = isPerfInstrumentation1267Enabled();
+  if (!attribOn && !perfOn) return fn();
+  if (attribOn) __attribRecordPhaseStart(sessionId, phaseId);
   const t0 = Date.now();
+  let perfOutcome: "success" | "error" = "success";
   try {
-    return await Promise.resolve(__attribRunInContext({ sessionId, phaseId }, fn));
+    return await Promise.resolve(
+      attribOn ? __attribRunInContext({ sessionId, phaseId }, fn) : fn(),
+    );
+  } catch (err) {
+    perfOutcome = "error";
+    throw err;
   } finally {
-    __attribRecordPhaseEnd(sessionId, phaseId, Date.now() - t0);
+    const durationMs = Date.now() - t0;
+    if (attribOn) __attribRecordPhaseEnd(sessionId, phaseId, durationMs);
+    if (perfOn) {
+      recordPhase({
+        sessionId,
+        phaseName: phaseId,
+        phaseDurationMs: durationMs,
+        phaseOutcome: perfOutcome,
+      });
+    }
   }
 }
 import { runObservationAdapter } from "./observation-schema-adapter";
@@ -93,6 +111,7 @@ import type { DeliveryState } from "./delivery-gate";
 import { evaluateTerminalExitDecision } from "./execution-governor";
 import { benchKillSwitches } from "./feature-flags";
 import { featureFlags, isRuntimeAttributionEnabled } from "./feature-flags";
+import { isPerfInstrumentation1267Enabled, recordPhase } from "./perf-instrumentation-1267";
 import {
   computePhaseCacheKey,
   hashCacheKey,
