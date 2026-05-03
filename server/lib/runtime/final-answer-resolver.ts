@@ -972,15 +972,27 @@ function _resolveFinalPublicAnswerImpl(
     if (detectDecisionShape(userInput || "") && !safetyBlocked) {
       return null;
     }
-    // Task #1250 (PUBLISH_MATRIX rule #3 — baseline must never substitute
-    // substantive synth): if the synthesizer produced a substantive body
-    // (≥200 chars) that nonetheless fails the candidate contract (e.g.
-    // structural_candidate_invalid from personal_advisory_reflection
-    // route-contamination), refuse to silently swap in the certified
-    // standard baseline under the PROVISIONAL banner. The caller falls
-    // through to the advisory-recovery interceptor / strict-code
-    // withhold path, which surfaces a specific WITHHELD_* attribution.
-    if (substantiveSynthFailsCandidateContract()) return null;
+    // Task #1256 (PUBLISH_MATRIX rule #3 hardened — closes the prompt #6
+    // baseline-over-synth leak): the previous Task #1250 gate skipped the
+    // baseline only when the substantive synth FAILED the candidate
+    // contract. That left a leak when the synth was substantive (≥200
+    // chars) AND passed the candidate contract but failed the canonical
+    // shell parse — the resolver still substituted the baseline under
+    // the PROVISIONAL banner (live row #6 / session 168, synth length
+    // 1057). The hardened invariant is now strictly: any substantive
+    // synth (≥200 chars) blocks the baseline fallback regardless of
+    // contract-pass-or-fail. Substantive-but-shell-invalid synth flows
+    // through the end-of-resolver advisory-recovery interceptor (with
+    // `preBakedFromSynth` so the recovery helper reuses the analysis)
+    // or, if recovery is unavailable, to the strict-coded withhold
+    // path. The runtime invariant in `attachTerminalAssessment` enforces
+    // this end-to-end: synth ≥ 200 ⇒ source ≠ provisional_baseline_fallback.
+    if (
+      typeof synthesizedOutput === "string" &&
+      synthesizedOutput.trim().length >= 200
+    ) {
+      return null;
+    }
     const baselineText = (standardOutput as string).trim();
     const wrapped = PROVISIONAL_PREAMBLE + baselineText;
     _sourceDistribution.provisional_baseline_fallback++;
@@ -1395,23 +1407,57 @@ function _resolveFinalPublicAnswerImpl(
     }
   }
 
-  // ── Task #1250 (PUBLISH_MATRIX rule #3) — substantive-synth contract
-  // failure pre-check. Substantive synth (≥200 chars) that fails the
-  // candidate contract MUST short-circuit to a STRICT-CODED withhold
-  // with `synthesisFailureClass` + `synthesisFailureDetail` populated
-  // on the result, so admin telemetry surfaces the actual contract
-  // failure (route_contamination / route_prompt_mismatch /
-  // structural_candidate_invalid / boilerplate_abstain_generated)
-  // rather than a generic withhold attribution. This pre-check runs
-  // BEFORE provisional baseline fallback, the Task #911 usable-answer
-  // rescue, and the Task #995 advisory-recovery interceptor — all of
-  // which would otherwise either swap in the certified standard
-  // baseline (rule #3 violation: live row #6 sid=147 / row #7 sid=148),
-  // surface the broken synth as PROVISIONAL, or fall through to a
-  // generic withhold without the candidate-contract attribution.
+  // ── Task #1250 + Task #1256 (PUBLISH_MATRIX rule #3) — substantive-
+  // synth contract-failure pre-check. Substantive synth (≥200 chars)
+  // that fails the candidate contract must NOT silently swap in the
+  // certified standard baseline (Rule #3 violation) and must NOT fall
+  // through to a generic withhold without the candidate-contract
+  // attribution.
+  //
+  // Task #1256 step 3 closes the prompt #10 / session 173 leak where
+  // this branch returned `withhold_message` despite the downstream
+  // publication-state engine emitting `advisory` — producing the
+  // contradictory `(advisory, withhold_message)` pair. The hardened
+  // contract:
+  //
+  //   1. Try advisory recovery first, with the substantive synth
+  //      forwarded as `preBakedFromSynth` so the recovery helper
+  //      reuses the analysis instead of synthesizing from scratch.
+  //      On a decision-shaped prompt this delivers an
+  //      `advisory_recovery` artifact — the canonical low-confidence
+  //      channel — while preserving the synthesizer's failureClass +
+  //      failureDetail on the delivered result so admin telemetry
+  //      still attributes the recovery to the contract failure.
+  //
+  //   2. Only if recovery cannot deliver (no decision shape, validator
+  //      failure x2, or recovery helper positively established a
+  //      strict withhold code) do we emit the strict-coded withhold
+  //      via `buildSubstantiveSynthContractFailureWithhold`. That
+  //      builder pins `resolvedOutputStatus = "withheld"` so the
+  //      finalization gate (Task #614 rule) forces
+  //      `publicationState = withheld` — keeping the
+  //      `withhold_message ⇔ withheld` invariant locked.
   {
     const verdict = substantiveSynthCandidateContractVerdict();
     if (verdict !== null) {
+      const synthBody =
+        typeof synthesizedOutput === "string" ? synthesizedOutput.trim() : "";
+      const recovery = tryAdvisoryRecovery(
+        `substantive_synth_contract_failure:${verdict.failureClass}`,
+        { preBakedFromSynth: synthBody.length > 0 ? synthBody : null },
+      );
+      if (recovery.delivered) {
+        // Preserve the synthesizer's contract-failure attribution on
+        // the delivered advisory so admin telemetry still surfaces
+        // the specific failure that triggered the recovery path.
+        recovery.delivered.synthesisFailureClass = verdict.failureClass;
+        recovery.delivered.synthesisFailureDetail = verdict.failureDetail;
+        recovery.delivered.resolverReasons = [
+          ...recovery.delivered.resolverReasons,
+          `task_1256: substantive_synth_contract_failure(${verdict.failureClass}) → advisory_recovery delivered`,
+        ];
+        return recovery.delivered;
+      }
       return buildSubstantiveSynthContractFailureWithhold(verdict);
     }
   }
@@ -1459,14 +1505,20 @@ function _resolveFinalPublicAnswerImpl(
     typeof synthesizedOutput === "string" &&
     hasUsableAnswerText(synthesizedOutput) &&
     !containsNonDeliverableArtifact(synthesizedOutput) &&
-    // Task #1250 (PUBLISH_MATRIX rule #3 — baseline must never
-    // substitute substantive synth): same gate as
-    // tryProvisionalFallback — if the substantive synth body fails
-    // the candidate contract, refuse to surface it as PROVISIONAL
-    // and let the end-of-resolver advisory interceptor / strict-code
-    // withhold path attribute the failure with a specific WITHHELD_*
-    // code instead.
-    !substantiveSynthFailsCandidateContract()
+    // Task #1256 (PUBLISH_MATRIX rule #3 hardened — closes the prompt #6
+    // baseline-over-synth leak): the rescue would otherwise surface a
+    // substantive synth body (≥200 chars) as PROVISIONAL with source
+    // `provisional_baseline_fallback`, violating the new invariant
+    // (synth ≥ 200 ⇒ source ≠ provisional_baseline_fallback). Gate on
+    // synth < 200 so the rescue only fires for short usable bodies
+    // (which the hasUsableAnswerText predicate may still admit). For
+    // substantive synth we prefer the end-of-resolver advisory-recovery
+    // interceptor (decision-shaped prompts) or the strict-coded
+    // withhold path (non-decision prompts). The Task #1250 contract-
+    // failure gate is now redundant with the substantive-synth length
+    // check — kept implicit since the contract-failure pre-check at
+    // L1443 already short-circuits before this rescue runs.
+    synthesizedOutput.trim().length < 200
   ) {
     const rescueText = synthesizedOutput.trim();
     _sourceDistribution.provisional_baseline_fallback =
@@ -1584,6 +1636,86 @@ function attachTerminalAssessment(
   result: FinalAnswerResolverResult,
   raw: { synthesizedOutput?: string | null; standardOutput?: string | null },
 ): FinalAnswerResolverResult {
+  // ── Task #1256 — Hard runtime invariants on every resolver exit ─────────
+  // Two source-label leaks the live publish-matrix surfaced (prompt #6 and
+  // prompt #10) had common shape: the resolver's source field disagreed
+  // with the resolvedOutputStatus / synth-substantive contract, and the
+  // disagreement leaked downstream because no central guard ran on the
+  // resolver boundary. Enforce here, fail-closed by rewriting to a
+  // strict-coded withhold envelope so the leak is loud at the write
+  // site rather than silently published:
+  //
+  //   (A) resolvedOutputStatus !== "withheld" ⇒ source !== "withhold_message"
+  //       Closes prompt #10 / session 173: advisory + withhold_message.
+  //       The withhold_message label is reserved for `publicationState =
+  //       withheld`; the finalization gate already forces withheld when
+  //       the resolver said withheld, so any non-withheld result with
+  //       this source is a contradiction the runtime should never emit.
+  //
+  //   (B) synthesizedOutput.trim().length >= 200
+  //         ⇒ source !== "provisional_baseline_fallback"
+  //       Closes prompt #6 / session 168: certified + 1057-char synth
+  //       delivered with the baseline label. Substantive synth must
+  //       never be silently overwritten by the standardOutput baseline.
+  const synthLen =
+    typeof raw.synthesizedOutput === "string"
+      ? raw.synthesizedOutput.trim().length
+      : 0;
+  const violatesA =
+    result.resolvedOutputStatus !== "withheld" &&
+    result.finalPublicAnswerSource === "withhold_message";
+  const violatesB =
+    synthLen >= 200 &&
+    result.finalPublicAnswerSource === "provisional_baseline_fallback";
+  if (violatesA || violatesB) {
+    const violation = violatesA
+      ? "withhold_message_on_non_withheld_status"
+      : "provisional_baseline_over_substantive_synth";
+    emitResolverEvent("FINAL_PUBLIC_ANSWER_RESOLVED", {
+      chosenSource: "withhold_message",
+      resolvedOutputStatus: "withheld",
+      resolverVersion: FINAL_ANSWER_RESOLVER_VERSION,
+      task: "1256",
+      invariantViolation: violation,
+      offendingSource: result.finalPublicAnswerSource,
+      offendingResolvedOutputStatus: result.resolvedOutputStatus,
+      synthLength: synthLen,
+    });
+    const withholdArtifact = buildWithholdArtifact();
+    const failClosed: FinalAnswerResolverResult = {
+      ...result,
+      finalPublicAnswer: PLAIN_LANGUAGE_WITHHOLD_MESSAGE,
+      finalPublicAnswerSource: "withhold_message",
+      finalPublicAnswerClass: "withhold_message",
+      resolvedOutputStatus: "withheld",
+      selectedArtifact: withholdArtifact,
+      resolverReasons: [
+        ...result.resolverReasons,
+        `task_1256_invariant_violation:${violation} (was source=${result.finalPublicAnswerSource} status=${result.resolvedOutputStatus}) → rewrote to withhold_message/withheld`,
+      ],
+      withholdReasonCode: "STRUCTURAL_INCOHERENCE",
+      withholdReasonDetail:
+        result.withholdReasonDetail ??
+        `Task #1256 invariant violation: ${violation}`,
+    };
+    if (!featureFlags.deliveryTiersV1) {
+      return { ...failClosed, terminalAssessment: null };
+    }
+    const assessment = assessDeliveryTier({
+      resolvedOutputStatus: failClosed.resolvedOutputStatus,
+      finalPublicAnswerSource: failClosed.finalPublicAnswerSource,
+      finalPublicAnswer: failClosed.finalPublicAnswer,
+      finalPublicAnswerClass: failClosed.finalPublicAnswerClass,
+      resolverReasons: failClosed.resolverReasons,
+      terminalClass: failClosed.terminalClass ?? null,
+      withholdReasonCode: failClosed.withholdReasonCode ?? null,
+      withholdReasonDetail: failClosed.withholdReasonDetail ?? null,
+      isHardWithheld: true,
+      synthesizedOutput: raw.synthesizedOutput ?? null,
+      standardOutput: raw.standardOutput ?? null,
+    });
+    return { ...failClosed, terminalAssessment: assessment };
+  }
   if (!featureFlags.deliveryTiersV1) {
     return { ...result, terminalAssessment: null };
   }

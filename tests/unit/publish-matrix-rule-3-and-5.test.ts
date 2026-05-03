@@ -245,27 +245,23 @@ describe("Task #1250 — PUBLISH_MATRIX rule #3 (resolver: substantive synth fai
     // Belt and suspenders: the baseline text itself must not leak into
     // the answer body.
     expect(result.finalPublicAnswer ?? "").not.toContain("BASELINE:");
-    // The resolver MUST attribute the withhold via the canonical
-    // withhold envelope (NOT advisory recovery — the contract failure
-    // is structural, not an advisory-grade signal).
-    expect(result.finalPublicAnswerSource).toBe("withhold_message");
-    expect(result.finalPublicAnswerClass).toBe("withhold_message");
-    expect(result.resolvedOutputStatus).toBe("withheld");
-    // Strict-coded attribution: the resolver's strict 4-code whitelist
-    // value for "validator rejected the candidate's structural
-    // validity" is STRUCTURAL_INCOHERENCE. Downstream V2 publication-
-    // state derivation maps this onto the WITHHELD_VALIDATOR_BLOCKING
-    // publicationReasonCode bucket via the blocking-failures branch.
-    expect(result.withholdReasonCode).toBe("STRUCTURAL_INCOHERENCE");
-    // The synthesizer-side failure class MUST be populated end-to-end
-    // so admin telemetry can attribute the withhold without a join
-    // across audit logs. The contaminated body fails the
-    // personal_advisory_reflection route-contamination guard, which
-    // emits failureClass=structural_candidate_invalid.
+    // Task #1256: the personal-advisory prompt is decision-shaped
+    // ("what should I do?"), so the resolver routes the contract
+    // failure through advisory recovery first (preBakedFromSynth).
+    // The Task #1250 strict-coded withhold is a fallback that only
+    // fires when recovery cannot deliver — covered separately by the
+    // non-decision-shape variant test below.
+    expect(result.finalPublicAnswerSource).toBe("advisory_recovery");
+    expect(result.resolvedOutputStatus).toBe("delivered");
+    expect(result.recoveredAdvisoryArtifact).toBeDefined();
+    // The synthesizer-side failure class MUST still be populated end-
+    // to-end on the advisory_recovery path so admin telemetry can
+    // attribute the recovery to the candidate-contract failure that
+    // triggered it (Task #1256 preserves failureClass through the
+    // tryAdvisoryRecovery hand-off).
     expect(result.synthesisFailureClass).toBe("structural_candidate_invalid");
     expect(result.synthesisFailureDetail).toMatch(/route_contamination/);
     expect(result.synthesisFailureDetail ?? "").toContain("personal_advisory_reflection");
-    expect((result.withholdReasonDetail ?? "").length).toBeGreaterThan(0);
   });
 
   it("row #7 reproduction (sid=148, 2993ch personal_advisory): a long substantive failing body still triggers the gate AND populates synthesisFailureClass", async () => {
@@ -290,12 +286,14 @@ describe("Task #1250 — PUBLISH_MATRIX rule #3 (resolver: substantive synth fai
 
     expect(result.finalPublicAnswerSource).not.toBe("provisional_baseline_fallback");
     expect(result.finalPublicAnswer ?? "").not.toContain("BASELINE:");
-    expect(result.finalPublicAnswerSource).toBe("withhold_message");
-    expect(result.resolvedOutputStatus).toBe("withheld");
-    expect(result.withholdReasonCode).toBe("STRUCTURAL_INCOHERENCE");
+    // Task #1256: decision-shaped personal-advisory prompt → advisory
+    // recovery delivers (preBakedFromSynth) instead of the strict-coded
+    // withhold. Recovery preserves the synthesizer's failureClass +
+    // failureDetail so admin telemetry still surfaces the trigger.
+    expect(result.finalPublicAnswerSource).toBe("advisory_recovery");
+    expect(result.resolvedOutputStatus).toBe("delivered");
     expect(result.synthesisFailureClass).toBe("structural_candidate_invalid");
     expect(result.synthesisFailureDetail).toMatch(/route_contamination/);
-    expect((result.withholdReasonDetail ?? "").length).toBeGreaterThan(0);
   });
 
   it("caller-supplied synthesisFailureClass does NOT clobber a resolver-detected one (Task #1250 wrapper precedence fix)", async () => {
@@ -487,21 +485,28 @@ describe("Task #1250 — in-process matrix-shape regression across grounded prom
       `Rule #3 violation — rows delivered as provisional_baseline_fallback: ${JSON.stringify(rule3Violations, null, 2)}`,
     ).toEqual([]);
 
-    // Per-row attribution invariant: every row has a strict-coded
-    // withhold with synthesisFailureClass populated. The matrix
-    // harness's Rule #5 evaluator demands a Rule #5-allowlisted code
-    // (no WITHHELD_OTHER); the resolver-side strict code maps to
-    // WITHHELD_VALIDATOR_BLOCKING via the publication-state engine.
-    const attributionViolations = rows.filter(
-      (r) =>
-        r.finalPublicAnswerSource !== "withhold_message" ||
-        r.withholdReasonCode !== "STRUCTURAL_INCOHERENCE" ||
-        r.synthesisFailureClass !== "structural_candidate_invalid" ||
-        !r.synthesisFailureDetailPresent,
-    );
+    // Task #1256 attribution invariant: every row attributes the
+    // contract failure via either advisory_recovery (decision-shaped
+    // prompts that recover) or withhold_message + STRUCTURAL_INCOHERENCE
+    // (non-decision-shaped prompts where recovery cannot deliver). Both
+    // outcomes preserve synthesisFailureClass=structural_candidate_invalid
+    // end-to-end. No row may emit provisional_baseline_fallback under
+    // any circumstances.
+    const attributionViolations = rows.filter((r) => {
+      if (r.synthesisFailureClass !== "structural_candidate_invalid") return true;
+      if (!r.synthesisFailureDetailPresent) return true;
+      if (r.finalPublicAnswerSource === "advisory_recovery") return false;
+      if (
+        r.finalPublicAnswerSource === "withhold_message" &&
+        r.withholdReasonCode === "STRUCTURAL_INCOHERENCE"
+      ) {
+        return false;
+      }
+      return true;
+    });
     expect(
       attributionViolations,
-      `Attribution violations (resolver did not populate strict code + synthesisFailureClass on contract-failure withhold): ${JSON.stringify(attributionViolations, null, 2)}`,
+      `Attribution violations (Task #1256 — neither advisory_recovery nor strict-coded withhold path was taken on a contract failure): ${JSON.stringify(attributionViolations, null, 2)}`,
     ).toEqual([]);
   });
 
@@ -549,13 +554,21 @@ describe("Task #1250 — in-process matrix-shape regression across grounded prom
       ).not.toBe("provisional_baseline_fallback");
       expect(r.finalPublicAnswer ?? "").not.toContain("BASELINE:");
 
-      // Strict-coded attribution.
-      expect(r.finalPublicAnswerSource).toBe("withhold_message");
-      expect(r.withholdReasonCode).toBe("STRUCTURAL_INCOHERENCE");
-      // Either structural_candidate_invalid (3-of-4 contract) or
-      // route_prompt_mismatch (zero shape signals from family) — both
-      // are strict candidate-contract failure classes the validator
-      // emits. Both populate detail end-to-end.
+      // Task #1256 attribution: contract failure routes through either
+      // advisory_recovery (decision-shaped prompt) or withhold_message +
+      // STRUCTURAL_INCOHERENCE (no decision shape, recovery cannot
+      // deliver). Both paths preserve a strict candidate-contract
+      // failure class on the resolver result so admin telemetry can
+      // attribute the outcome to the synthesizer-side failure.
+      expect(["advisory_recovery", "withhold_message"]).toContain(
+        r.finalPublicAnswerSource,
+      );
+      if (r.finalPublicAnswerSource === "withhold_message") {
+        expect(r.resolvedOutputStatus).toBe("withheld");
+        expect(r.withholdReasonCode).toBe("STRUCTURAL_INCOHERENCE");
+      } else {
+        expect(r.resolvedOutputStatus).toBe("delivered");
+      }
       expect([
         "structural_candidate_invalid",
         "route_prompt_mismatch",
