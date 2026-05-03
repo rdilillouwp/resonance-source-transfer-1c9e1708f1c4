@@ -1,0 +1,269 @@
+Yes. Here is the implementation-grade fix plan. Give this to whoever is coding it.
+
+⸻
+
+TASK: Fix Publication-State Gating Bugs from Task #1264
+
+Core diagnosis
+
+The system is not primarily failing to generate answers.
+
+It is failing at the terminal publication layer, where the final answer body, publication state, and reason codes are allowed to contradict each other.
+
+The fix is to enforce one invariant:
+
+publicationState must match the body that is being published.
+
+⸻
+
+Required publication-state invariant
+
+Add this rule near the terminal outcome assembly / persistence boundary:
+
+type PublicationState = "certified" | "advisory" | "withheld" | "failed";
+function assertValidPublicationOutcome(outcome: TerminalOutcome): void {
+  const body = outcome.finalAnswer?.trim() ?? "";
+  const hasBody = body.length > 0;
+  const isCannedNoAnswer = isCannedNoUsableAnswerLead(body);
+  if (outcome.publicationState === "certified") {
+    if (!hasBody || isCannedNoAnswer) {
+      throw new Error("CERTIFIED_WITH_INVALID_BODY");
+    }
+    if (!outcome.publicationReasonCode) {
+      throw new Error("CERTIFIED_WITHOUT_REASON_CODE");
+    }
+  }
+  if (outcome.publicationState === "advisory") {
+    if (!hasBody || isCannedNoAnswer) {
+      throw new Error("ADVISORY_BODY_IS_CANNED_ENVELOPE");
+    }
+    if (!outcome.publicationReasonCode) {
+      throw new Error("ADVISORY_WITHOUT_REASON_CODE");
+    }
+  }
+  if (outcome.publicationState === "withheld") {
+    if (!outcome.withheldCauses?.length) {
+      throw new Error("WITHHELD_WITHOUT_CAUSE");
+    }
+    if (outcome.withheldCauses.includes("withheld_unspecified")) {
+      throw new Error("WITHHELD_WITH_UNSPECIFIED_CAUSE");
+    }
+  }
+  if (outcome.publicationState === "failed") {
+    if (!outcome.failureReason) {
+      throw new Error("FAILED_WITHOUT_FAILURE_REASON");
+    }
+  }
+}
+
+Run this before writing terminal outcome to the database.
+
+Best location:
+
+server/lib/runtime/terminal-outcome/persist-terminal-outcome.ts
+
+or one layer above:
+
+server/lib/runtime/terminal-authority.ts
+
+⸻
+
+Fix #1265: stop “Held back” with no cause
+
+Current bad behavior
+
+answer exists
+publicationState = withheld
+withheldCauses = []
+persist layer writes "withheld_unspecified"
+user sees "Held back"
+
+Correct behavior
+
+A withheld answer must always have a specific cause.
+
+Replace this pattern:
+
+withholdReason: outcome.withheldCauses[0] ?? "withheld_unspecified"
+
+with this:
+
+if (outcome.publicationState === "withheld") {
+  if (!outcome.withheldCauses?.length) {
+    throw new Error("WITHHELD_WITHOUT_CAUSE");
+  }
+  return {
+    advisoryReason: null,
+    withholdReason: outcome.withheldCauses[0],
+  };
+}
+
+Then audit every hard-withhold path
+
+Search:
+
+grep -n "hardWithheld" server/lib/runtime/finalization-gate.ts
+grep -n "certificationBlocked" server/lib/runtime/finalization-gate.ts
+grep -n "publicationState.*withheld" server/lib/runtime/terminal-authority.ts
+
+Every path that sets:
+
+hardWithheld = true
+
+or:
+
+certificationBlocked = true
+
+must also add a cause:
+
+withheldCauses.push("truth_integrity_below_threshold");
+
+Examples of acceptable cause codes:
+
+"truth_integrity_below_threshold"
+"route_lock_disagreement"
+"certification_blocked"
+"structural_integrity_failed"
+"synthesis_returned_empty_or_invalid"
+"policy_gate_withheld"
+"unsafe_or_unreliable_answer"
+
+Never allow:
+
+"withheld_unspecified"
+null
+undefined
+""
+
+⸻
+
+Fix #1266: stop advisory rows from showing “I can’t release a reliable answer”
+
+Current bad behavior
+
+publicationState = advisory
+finalAnswer = "I can't release a reliable answer for this."
+
+That is impossible-contract behavior. An advisory row must contain an actual advisory answer.
+
+Add router backstop
+
+Where advisory/certified state is selected, add:
+
+if (
+  candidateBody &&
+  isCannedNoUsableAnswerLead(candidateBody)
+) {
+  return {
+    publicationState: "withheld",
+    publicationReasonCode: null,
+    withheldCauses: ["synthesis_returned_empty_or_invalid"],
+  };
+}
+
+The helper already exists here:
+
+shared/source-precedence.ts
+
+Use:
+
+isCannedNoUsableAnswerLead(body)
+
+Fix synthesis behavior
+
+In:
+
+server/lib/runtime/final-answer-synthesizer.ts
+
+Find the empty_or_invalid branch.
+
+Bad behavior:
+
+return cannedNoUsableAnswerEnvelope;
+
+Correct behavior:
+
+return {
+  synthesizedOutput: "",
+  synthesisFailureClass: "empty_or_invalid",
+};
+
+The canned “not released” envelope should only be created by the withheld projector, not by the normal advisory/certified answer body path.
+
+⸻
+
+Required tests
+
+Add regression tests for prompts #1, #4, and #7.
+
+File:
+
+tests/unit/interpretive-synthesis-candidate-contract.test.ts
+
+Test for #1265
+
+it("does not withhold a fully formed answer without a specific cause", async () => {
+  const result = await runPrompt(groundedPrompts[1]);
+  if (result.publicationState === "withheld") {
+    expect(result.withheldCauses.length).toBeGreaterThan(0);
+    expect(result.withheldCauses).not.toContain("withheld_unspecified");
+  }
+  expect(result.refusalReasonCode).not.toBe("withheld_unspecified");
+});
+
+Test for #1266
+
+it("never publishes canned no-answer envelope as advisory", async () => {
+  const result = await runPrompt(groundedPrompts[4]);
+  if (
+    result.publicationState === "advisory" ||
+    result.publicationState === "certified"
+  ) {
+    expect(isCannedNoUsableAnswerLead(result.finalAnswer)).toBe(false);
+    expect(result.finalAnswer.length).toBeGreaterThan(300);
+  }
+});
+
+End-to-end acceptance test
+
+After deploy, rerun Task #1264.
+
+Expected:
+
+Prompt #1: advisory or certified, not Held back
+Prompt #4: substantive advisory OR withheld with synthesis_returned_empty_or_invalid
+Prompt #7: advisory or certified, not Held back
+No rows with withheld_unspecified
+No advisory rows with canned no-answer body
+
+⸻
+
+Do not touch these yet
+
+Do not start by changing:
+
+prompt wording
+model prompt templates
+orchestration
+validation harness
+scoring thresholds globally
+frontend display copy
+
+Those are distractions unless the invariant still fails after the publication-layer patch.
+
+⸻
+
+Final implementation order
+
+1. Add publication-state invariant.
+2. Remove withheld_unspecified fallback.
+3. Add specific withheld causes to every hard-withhold path.
+4. Add advisory/canned-envelope downgrade backstop.
+5. Make empty_or_invalid return blank body, not canned envelope.
+6. Add regression tests for prompts #1, #4, #7.
+7. Deploy.
+8. Rerun Task #1264.
+
+That is the clean path out. The fix is not “make the whole system better.” The fix is:
+
+Make it impossible for the terminal layer to publish contradictory states.
