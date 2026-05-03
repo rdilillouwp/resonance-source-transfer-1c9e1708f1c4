@@ -100,11 +100,13 @@ old content
       expect(r.body).toMatch(/synthesized/);
     });
 
-    it("falls back to ai.finalPublicAnswer", () => {
+    it("falls back to V2 terminalOutcome.finalAnswer (Task #1262)", () => {
       const r = selectCanonicalBody({
         ...baseSession,
         synthesizedOutput: "",
-        adaptiveIntelligence: { finalPublicAnswer: "the canonical answer body" },
+        adaptiveIntelligence: {
+          terminalOutcome: { finalAnswer: "the canonical answer body" },
+        },
       });
       expect(r.source).toBe("validated_public_decision_output");
     });
@@ -127,7 +129,9 @@ old content
       const r = selectCanonicalBody({
         ...baseSession,
         synthesizedOutput: "short",
-        adaptiveIntelligence: { finalPublicAnswer: "actually long enough body" },
+        adaptiveIntelligence: {
+          terminalOutcome: { finalAnswer: "actually long enough body" },
+        },
       });
       expect(r.source).toBe("validated_public_decision_output");
     });

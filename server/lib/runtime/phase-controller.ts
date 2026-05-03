@@ -1430,8 +1430,11 @@ Return ONLY the question text, nothing else.`,
       //   evaluate(synthesized_output?.standard_output || protocolOutput || standard_output)
       // Real-column mapping: synthesizedOutput || canonical-final-answer || standardOutput.
       const _qgAi = (currentSession?.adaptiveIntelligence as Record<string, unknown> | null) || {};
-      const { getCanonicalFinalAnswer: _qgGetCFA } = await import("@shared/v2-output-authority");
-      const _qgFinalPublicAnswer = _qgGetCFA(_qgAi) ?? "";
+      const _qgEnv = (_qgAi as { terminalOutcome?: { finalAnswer?: string | null } | null }).terminalOutcome;
+      const _qgFinalPublicAnswer =
+        typeof _qgEnv?.finalAnswer === "string" && _qgEnv.finalAnswer.length > 0
+          ? _qgEnv.finalAnswer
+          : "";
       const finalOutput =
         (currentSession?.synthesizedOutput || "") ||
         _qgFinalPublicAnswer ||

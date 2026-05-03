@@ -198,14 +198,13 @@ export function selectCanonicalBody(session: Session): { body: string; source: s
   // straight onto the live PUBLISH_MATRIX row #4 source column when V2
   // was off — this is the leak that close.
   if (synth && synth.length >= 10) return { body: synth, source: "canonical_synthesized_output" };
-  // v1-read-allow: Task #1260 — entire enforceTerminalAuthority entrypoint
-  // is V2-bypassed (line ~222); this V1-mirror read is reachable only on
-  // the legacy V1 path (TERMINAL_OUTCOME_V2 explicitly disabled, an
-  // emergency rollback). Under steady-state V2 it is dead code. Marker
-  // is required because `terminal-authority.ts` is no longer on the
-  // file-level allowlist of `tests/unit/v1-direct-read-static-guard.test.ts`.
-  const fpa = (ai.finalPublicAnswer as string | null | undefined) || "";
-  if (fpa && fpa.length >= 10) return { body: fpa, source: "validated_public_decision_output" };
+  // Decision-logic V2-only read on terminalOutcome.finalAnswer.
+  // Under steady-state V2 this branch is dead (enforceTerminalAuthority
+  // is V2-bypassed at line ~222); on rollback the V2 envelope is absent
+  // and the function falls through to standardOutput.
+  const env = (ai as { terminalOutcome?: { finalAnswer?: string | null } | null }).terminalOutcome;
+  const fpa = typeof env?.finalAnswer === "string" && env.finalAnswer.length >= 10 ? env.finalAnswer : "";
+  if (fpa) return { body: fpa, source: "validated_public_decision_output" };
   const std = (session.standardOutput || "") as string;
   if (std && std.length >= 10) return { body: std, source: "provisional_baseline_fallback" };
   return { body: "", source: "none" };

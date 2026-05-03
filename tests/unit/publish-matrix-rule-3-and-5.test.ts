@@ -149,11 +149,13 @@ describe("Task #1250 — PUBLISH_MATRIX rule #3 (canonical source labels, no lea
     expect(r.source).not.toBe("standardOutput");
   });
 
-  it("selectCanonicalBody emits a Rule #3-allowlisted canonical source for ai.finalPublicAnswer fallback", () => {
+  it("selectCanonicalBody emits a Rule #3-allowlisted canonical source for V2 terminalOutcome.finalAnswer fallback (Task #1262)", () => {
     const r = selectCanonicalBody({
       synthesizedOutput: null,
       standardOutput: null,
-      adaptiveIntelligence: { finalPublicAnswer: "y".repeat(50) },
+      adaptiveIntelligence: {
+        terminalOutcome: { finalAnswer: "y".repeat(50) },
+      },
     } as unknown as Parameters<typeof selectCanonicalBody>[0]);
     expect(MATRIX_ALLOWED_PUBLISHED_SOURCES.has(r.source)).toBe(true);
     expect(r.source).toBe("validated_public_decision_output");
