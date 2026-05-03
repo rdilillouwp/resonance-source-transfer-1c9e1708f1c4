@@ -53,6 +53,7 @@ import {
   containsNakedEstimate,
   repairNakedEstimates,
 } from "../output/banned-language-filter";
+import { isCannedNoUsableAnswerEnvelope } from "@shared/source-precedence";
 
 // ─── Resolver input shape ────────────────────────────────────────────────
 
@@ -877,6 +878,37 @@ export function resolveTerminalOutcome(
   // empty-or-invalid promotion and to compute the unused fallback for
   // diagnostics consistency.
   const publishedBody = gate.body;
+
+  // ── Task #1265 — canned-envelope downgrade backstop. ─────────────────
+  // Defense-in-depth: if the gate produced a non-withheld verdict but
+  // the body it returned IS the canonical "no usable answer" canned
+  // envelope (a contract drift in `runIntegrityGate` or in any future
+  // body-authority module), downgrade the outcome to a withheld
+  // envelope here rather than letting an advisory/certified row publish
+  // canned text under a "Released" caption. This is the F-2 backstop
+  // from Task #1264 — the persist-boundary assertion catches the same
+  // contradiction one layer deeper, but doing the downgrade here keeps
+  // production traffic graceful (real withhold envelope) instead of
+  // throwing. Routes through a fresh policy gate with NULL candidates
+  // so the body and metadata are gate-canonical.
+  if (isCannedNoUsableAnswerEnvelope(publishedBody)) {
+    const policyGate = runIntegrityGate({
+      synth: null,
+      advisoryRecovery: null,
+    });
+    return buildOutcome({
+      input,
+      publicationState: "withheld",
+      publicationReasonCode: "WITHHELD_EMPTY_OR_INVALID",
+      sourceAnswerType: "empty_or_invalid",
+      finalAnswer: policyGate.body,
+      finalAnswerSource: "truth_integrity_gate",
+      advisoryCauses: [],
+      withheldCauses: ["synthesis_returned_empty_or_invalid"],
+      failureCause: null,
+      truthIntegrityMetadata: policyGate.metadata,
+    });
+  }
 
   // ── 7-10. Substantive publication-state mapping ──────────────────────
   // Task #1168 / architect review #7: the substantive section now

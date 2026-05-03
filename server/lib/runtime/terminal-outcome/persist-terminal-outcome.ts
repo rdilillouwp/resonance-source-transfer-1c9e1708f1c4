@@ -34,6 +34,146 @@ import {
 import { assertTerminalOutcomeV2Enabled } from "./feature-flag";
 import { enforcePipelineInvariants } from "../output/assert-pipeline-invariants";
 import { assertV1MirrorMatchesV2, assertSourceLabelInvariants } from "@shared/v2-output-authority";
+import { isCannedNoUsableAnswerEnvelope } from "@shared/source-precedence";
+
+// ─── Task #1265 — publication-state invariant ────────────────────────────
+// Hard-fail on contradictory `(publicationState, body, reason-code, causes)`
+// triples at the persist boundary. This stops the F-1 (`withheld_unspecified`
+// / null reason-code) and F-2 (canned-envelope-as-advisory) symptoms from
+// task #1264 by refusing to write a row whose terminal fields disagree.
+//
+// Runs AFTER sanitization (so we evaluate the exact bytes that would be
+// persisted) and BEFORE `enforcePipelineInvariants` (so a bad row never
+// reaches the pipeline-invariant battery or the storage writer).
+//
+// Fail-closed: throws synchronously. Unlike the source-label invariant
+// helper (which logs P0 + returns the violation in production so a single
+// caller can opt into degraded-but-soft behaviour), the publication-state
+// triple is a structural integrity contract — there is no safe production
+// fallback for `publicationState='withheld'` paired with no cause and no
+// reason code, so the assertion is symmetric across environments.
+export function assertValidPublicationOutcome(
+  outcome: TerminalOutcome,
+  bodyForPersist: string | null,
+): void {
+  const ctx = `session=${outcome.sessionId}`;
+  const reasonCode = (outcome.publicationReasonCode ?? "").trim();
+  // Reason-code presence: required for certified/advisory/withheld
+  // (those states have meaningful per-state vocabularies enumerated in
+  // `assertTerminalOutcomeReasonCodeForWrite`). For `failed`, the task
+  // contract is OR-semantics — see `case "failed"` below for the
+  // failureCause / reasonCode disjunction. Enforcing a global non-empty
+  // reason-code check here would falsely reject failed rows that carry
+  // a populated failureCause but a transiently empty reason code.
+  if (outcome.publicationState !== "failed" && reasonCode.length === 0) {
+    throw new Error(
+      `[persistTerminalOutcome] PUBLICATION_REASON_CODE_MISSING (${ctx}): ` +
+      `publicationState='${outcome.publicationState}' but publicationReasonCode is empty/missing. ` +
+      `Refusing to persist contradictory terminal outcome.`,
+    );
+  }
+
+  const firstNonEmpty = (xs: string[] | null | undefined): string | null => {
+    if (!Array.isArray(xs)) return null;
+    for (const x of xs) {
+      if (typeof x === "string" && x.trim().length > 0) return x;
+    }
+    return null;
+  };
+
+  switch (outcome.publicationState) {
+    case "withheld": {
+      const cause = firstNonEmpty(outcome.withheldCauses);
+      if (cause === null) {
+        throw new Error(
+          `[persistTerminalOutcome] WITHHELD_WITHOUT_CAUSE (${ctx}): ` +
+          `publicationState='withheld' but withheldCauses has no non-empty entry. ` +
+          `Refusing to persist contradictory terminal outcome (would have surfaced ` +
+          `'withheld_unspecified' in withhold_reason — see Task #1264 F-1).`,
+        );
+      }
+      if (cause.trim().toLowerCase() === "withheld_unspecified") {
+        throw new Error(
+          `[persistTerminalOutcome] WITHHELD_UNSPECIFIED_CAUSE (${ctx}): ` +
+          `withheldCauses[0]='withheld_unspecified' is the forbidden placeholder ` +
+          `cause vocabulary. The resolver must populate a specific cause. ` +
+          `Refusing to persist contradictory terminal outcome.`,
+        );
+      }
+      break;
+    }
+    case "advisory": {
+      const cause = firstNonEmpty(outcome.advisoryCauses);
+      if (cause === null) {
+        throw new Error(
+          `[persistTerminalOutcome] ADVISORY_WITHOUT_CAUSE (${ctx}): ` +
+          `publicationState='advisory' but advisoryCauses has no non-empty entry. ` +
+          `Refusing to persist contradictory terminal outcome.`,
+        );
+      }
+      // Released states must carry a substantive body. Null / empty /
+      // whitespace-only bodies cannot be published as advisory — that
+      // would be a "Released as guidance" caption with nothing under
+      // it, which is exactly the contradictory triple the invariant
+      // exists to stop. Routes through resolver downgrade in production.
+      if (typeof bodyForPersist !== "string" || bodyForPersist.trim().length === 0) {
+        throw new Error(
+          `[persistTerminalOutcome] ADVISORY_WITH_EMPTY_BODY (${ctx}): ` +
+          `publicationState='advisory' but body is null/empty/whitespace-only. ` +
+          `Refusing to publish an empty advisory.`,
+        );
+      }
+      // F-2 backstop — advisory body must NOT be the canonical canned
+      // "no usable answer" envelope. If it is, the upstream resolver/gate
+      // produced a contradictory triple and we fail-closed. The resolver-
+      // level downgrade (resolve-terminal-outcome.ts) is the primary fix;
+      // this assert catches drift in any future writer.
+      if (isCannedNoUsableAnswerEnvelope(bodyForPersist)) {
+        throw new Error(
+          `[persistTerminalOutcome] CANNED_ENVELOPE_AS_ADVISORY (${ctx}): ` +
+          `publicationState='advisory' but body matches the canonical ` +
+          `'no usable answer' canned envelope. Refusing to publish a ` +
+          `withhold envelope under an advisory caption (see Task #1264 F-2).`,
+        );
+      }
+      break;
+    }
+    case "certified": {
+      if (typeof bodyForPersist !== "string" || bodyForPersist.trim().length === 0) {
+        throw new Error(
+          `[persistTerminalOutcome] CERTIFIED_WITH_EMPTY_BODY (${ctx}): ` +
+          `publicationState='certified' but body is null/empty/whitespace-only. ` +
+          `Refusing to certify an empty body.`,
+        );
+      }
+      if (isCannedNoUsableAnswerEnvelope(bodyForPersist)) {
+        throw new Error(
+          `[persistTerminalOutcome] CANNED_ENVELOPE_AS_CERTIFIED (${ctx}): ` +
+          `publicationState='certified' but body matches the canonical canned ` +
+          `'no usable answer' envelope. Refusing to certify a withhold body.`,
+        );
+      }
+      break;
+    }
+    case "failed": {
+      // OR-semantics: a failed row must carry at least ONE of a non-empty
+      // failureCause or a non-empty publicationReasonCode so the row is
+      // never machine-unattributable. Both can be present; either alone
+      // is acceptable. Empty/empty is the F-1 analogue for failed and is
+      // hard-failed here.
+      const failureCause = (outcome.failureCause ?? "").trim();
+      if (failureCause.length === 0 && reasonCode.length === 0) {
+        throw new Error(
+          `[persistTerminalOutcome] FAILED_WITHOUT_REASON (${ctx}): ` +
+          `publicationState='failed' but neither failureCause nor ` +
+          `publicationReasonCode is populated. Refusing to persist ` +
+          `contradictory terminal outcome.`,
+        );
+      }
+      break;
+    }
+  }
+}
 
 // ─── Status mapping (master spec §8) ────────────────────────────────────
 // publicationState → sessions.status. Forbidden combinations are caught
@@ -82,9 +222,28 @@ function deriveReasonColumns(outcome: TerminalOutcome): {
     };
   }
   if (outcome.publicationState === "withheld") {
+    // Task #1265 — no `withheld_unspecified` fallback. The publication-
+    // state invariant (`assertValidPublicationOutcome`) runs before this
+    // function in the persist flow and guarantees at least one non-empty
+    // trimmed cause exists in `withheldCauses`. Pick the FIRST non-empty
+    // entry (matching the invariant's lookup) so arrays like
+    // `["", "specific_cause"]` derive cleanly instead of throwing.
+    // Reaching this branch with no non-empty cause would be a programmer
+    // error, so we surface it loudly rather than silently writing a
+    // placeholder that hides upstream bugs (the F-1 failure mode in #1264).
+    const cause = outcome.withheldCauses.find(
+      (c) => typeof c === "string" && c.trim().length > 0,
+    );
+    if (cause === undefined) {
+      throw new Error(
+        `[persistTerminalOutcome] deriveReasonColumns: WITHHELD_WITHOUT_CAUSE ` +
+        `(session=${outcome.sessionId}) reached after invariant check — ` +
+        `programmer error.`,
+      );
+    }
     return {
       advisoryReason: null,
-      withholdReason: outcome.withheldCauses[0] ?? "withheld_unspecified",
+      withholdReason: cause,
     };
   }
   return { advisoryReason: null, withholdReason: null };
@@ -152,6 +311,17 @@ export async function persistTerminalOutcome(
     advisoryCauses: sanitizedAdvisoryCauses,
     withheldCauses: sanitizedWithheldCauses,
   };
+
+  // Task #1265 — publication-state invariant. Reject contradictory
+  // (publicationState, body, reason-code, causes) triples BEFORE deriving
+  // reason columns or running pipeline invariants. Throws on violation —
+  // the chokepoint refuses to persist a terminal row that would surface
+  // a `withheld_unspecified` reason (F-1) or a canned-envelope-as-advisory
+  // body (F-2) in admin/audit views.
+  assertValidPublicationOutcome(
+    sanitizedOutcome,
+    finalAnswer.length > 0 ? finalAnswer : null,
+  );
 
   // CRITICAL (Task #1048 round-4 fix): derive advisory_reason / withhold_reason
   // from the SANITIZED envelope, not the raw outcome. These columns are
