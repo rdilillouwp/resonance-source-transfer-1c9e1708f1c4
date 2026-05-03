@@ -1,0 +1,321 @@
+#1257 - V1 Writer Elimination and Authority Collapse
+
+What & Why
+
+The output layer is now fully stable (publish matrix 5/5 PASS). All known failure modes (empty synthesis, routing misclassification, source-label leaks, baseline fallback misuse) have been eliminated and verified in production.
+
+However, the system still contains a dual-path architecture:
+
+- V2 (TerminalOutcome) is the active writer
+- V1 (finalPublicAnswer-based path) still exists in runtime
+- V1 writers are still reachable in multiple files
+- V1 fields are still read as authority in some surfaces
+
+This creates:
+- unnecessary complexity
+- risk of divergence
+- confusion in debugging and validation
+- hidden fallback paths that can reintroduce bugs
+
+This task removes V1 as a runtime authority and makes V2 the single source of truth for all final answers.
+
+This is a consolidation task — NOT a behavior change.
+
+---
+
+Non-negotiable constraints
+
+DO NOT:
+- change routing logic
+- change synthesis behavior
+- change validation thresholds
+- change publication-state logic
+- change final answer content
+- introduce new fallback paths
+- reintroduce baseline usage
+- alter user-visible output wording
+
+The system must produce IDENTICAL outputs before and after this task.
+
+---
+
+Done looks like
+
+1. V2 is the ONLY runtime writer of final answers
+
+2. V1 writer paths are:
+   - deleted OR
+   - hard-disabled (throw if executed)
+
+3. V1 fields (finalPublicAnswer, etc.) are:
+   - written ONLY via V2 mirror step
+   - never computed independently
+
+4. No runtime code path:
+   - selects V1 as authority
+   - produces output via V1 logic
+   - branches between V1 and V2
+
+5. Public response, admin, reports, and exports:
+   - all read from terminalOutcome.finalAnswer
+
+6. Runtime invariants enforce:
+   - V1 cannot execute as writer if V2 exists
+   - V1 values must equal V2 mirrors
+
+7. All tests pass:
+   - unit
+   - contracts (F-001, F-002, baseline lock)
+   - DOM
+   - pipeline verification
+
+8. Publish matrix remains 5/5 PASS
+
+---
+
+Scope
+
+IN SCOPE:
+- removing V1 writer logic
+- enforcing V2-only authority
+- adding invariants and tests
+- ensuring all readers use V2
+
+OUT OF SCOPE:
+- deleting DB columns (separate migration)
+- confidence layer (#1253)
+- routing improvements
+- synthesis improvements
+- UI redesign
+
+---
+
+Step 1 — Identify all V1 writer paths
+
+Search for all locations writing or producing:
+
+- finalPublicAnswer
+- finalPublicAnswerSource
+- publicationState (V1 paths)
+- synthesizedOutput (if used as decision source)
+
+Key targets:
+
+- server/lib/runtime/final-answer-resolver.ts
+- server/lib/runtime/phase-controller.ts
+- server/lib/runtime/finalization-gate.ts
+- server/lib/runtime/session-delivery-tier.ts
+
+Classify each as:
+- active writer (must be removed)
+- mirror (allowed)
+- reader (handled later)
+
+---
+
+Step 2 — Disable V1 writers
+
+For each V1 writer:
+
+Option A (preferred):
+- delete the writer logic
+
+Option B (if removal unsafe in this step):
+- wrap with guard:
+
+  if (terminalOutcomeExists(session)) {
+    throw new Error("V1 writer path executed after V2 migration")
+  }
+
+This must FAIL LOUD in dev/test.
+
+No silent fallback.
+
+---
+
+Step 3 — Enforce V2-only write path
+
+Ensure:
+
+- All final answer writes go through:
+  server/lib/runtime/terminal-outcome/persist-terminal-outcome.ts
+
+- V1 fields are written ONLY inside:
+  the V2 persist step (mirror block)
+
+NO other file may write:
+- finalPublicAnswer
+- publication_state
+- finalPublicAnswerSource
+
+---
+
+Step 4 — Mirror-only enforcement
+
+Add invariant:
+
+finalPublicAnswer === terminalOutcome.finalAnswer
+
+publication_state === terminalOutcome.publicationState
+
+If mismatch:
+- throw in dev/test
+- log error in production
+- always use V2 as authority
+
+---
+
+Step 5 — Migrate readers to V2
+
+Update all readers to use:
+
+terminalOutcome.finalAnswer
+
+instead of:
+
+finalPublicAnswer
+
+Critical files:
+
+- public-response-assembler.ts
+- public-response-for-session.ts
+- artifact-for-session.ts (PDF/report)
+- terminal-assessment-helpers.ts
+- terminal-truth-snapshot.ts
+- system-evolution-hook.ts
+- admin viewer (ip-assessment.tsx)
+
+Rule:
+
+V1 may only be read if:
+- terminalOutcome does NOT exist
+- session is legacy (pre-migration)
+
+In that case:
+- mark response with legacySessionFallback = true
+
+---
+
+Step 6 — Runtime invariants
+
+Add invariant checks:
+
+1.
+If publicationState ∈ {advisory, certified}:
+  finalPublicAnswerSource must NOT be withhold_message
+
+2.
+If synthesizedOutput.length ≥ 200:
+  finalPublicAnswerSource must NOT be provisional_baseline_fallback
+
+3.
+If terminalOutcome exists:
+  V1 writer paths must not execute
+
+4.
+V1 mirror must equal V2 output
+
+Violations:
+- fail in dev/test
+- log in prod
+
+---
+
+Step 7 — Tests
+
+Add/extend tests:
+
+A. Writer elimination test
+- V1 writer path throws when V2 exists
+
+B. Mirror parity test
+- V1 fields always equal V2 output
+
+C. Reader authority test
+- public response uses V2
+- V1 never selected when V2 exists
+
+D. Legacy session test
+- old sessions still render correctly
+
+E. Invariant tests
+- no baseline fallback over synth ≥ 200
+- no withhold_message on published rows
+
+---
+
+Step 8 — Validation
+
+Run:
+
+- npx tsc
+- vitest unit
+- vitest contracts
+- vitest dom
+- verify-output-pipeline
+- verify-migrations
+
+Then:
+
+Run publish matrix (10 prompts)
+
+Must confirm:
+
+- 5/5 rules PASS
+- no regression in prompt #1
+- no new withholds
+- no baseline usage
+
+---
+
+Step 9 — Final report
+
+Produce V2_AUTHORITY_COLLAPSE_REPORT.md including:
+
+- files modified
+- V1 writer paths removed
+- readers migrated
+- remaining V1 references (if any, why allowed)
+- invariant checks
+- test results
+- publish matrix result
+
+---
+
+Acceptance criteria
+
+Task is complete ONLY if:
+
+- V2 is the only writer
+- V1 cannot produce output
+- V1 fields are mirror-only
+- no dual-path logic remains
+- system output is unchanged
+- all tests pass
+- publish matrix = 5/5 PASS
+
+---
+
+Stop condition
+
+If ANY regression appears:
+- STOP
+- report exact failure
+- do not continue deletion/migration
+
+---
+
+Relevant files
+
+server/lib/runtime/terminal-outcome/*
+server/lib/runtime/final-answer-resolver.ts
+server/lib/runtime/phase-controller.ts
+server/lib/runtime/finalization-gate.ts
+server/lib/runtime/session-delivery-tier.ts
+server/lib/runtime/output/*
+server/lib/runtime/terminal-truth-snapshot.ts
+server/lib/runtime/terminal-assessment-helpers.ts
+server/lib/runtime/system-evolution-hook.ts
+client/src/pages/admin/ip-assessment.tsx
+tests/*
+scripts/qa/run-publish-matrix.ts
