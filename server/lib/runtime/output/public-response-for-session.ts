@@ -48,6 +48,10 @@ import { repairNakedEstimates } from "./banned-language-filter";
 import { containsBannedLanguage } from "./banned-language-filter";
 import { containsNakedEstimate } from "./banned-language-filter";
 import { coerceTerminalState } from "@shared/terminal-state";
+import {
+  getCanonicalFinalAnswer,
+  getCanonicalFinalAnswerSource,
+} from "@shared/v2-output-authority";
 import type {
   ConfidenceResolutionResult,
 } from "@shared/confidence-resolution";
@@ -370,14 +374,17 @@ export async function buildPublicResponseForSession(
   const chosenBody = gateResult.body;
 
   // ── Task #1253 — Confidence-Aligned Resolution Layer ────────────────────
-  // Authority for the canonical input is `ai.finalPublicAnswer` — the
-  // locked terminal field written by phase-controller at delivery time
-  // (TASK #614). Falls through to the truth-integrity gate's chosen
-  // body when the column has not yet been populated. This is the same
-  // string used by `synthesizedOutput` / publication-state mirrors.
+  // Authority for the canonical input is the V2-first canonical final
+  // answer, surfaced via `getCanonicalFinalAnswer(ai)` (Task #1257 §2 —
+  // single authority accessor). When a V2 envelope is present this
+  // returns `terminalOutcome.finalAnswer`; otherwise it falls back to
+  // the V1 mirror for pre-V2 sessions and honours `FORCE_V1_FALLBACK`.
+  // Falls through to the truth-integrity gate's chosen body when the
+  // canonical accessor returns null.
+  const canonicalFinalAnswer = getCanonicalFinalAnswer(ai as Record<string, unknown>);
   const lockedFinalPublicAnswer =
-    typeof ai.finalPublicAnswer === "string" && ai.finalPublicAnswer.length > 0
-      ? (ai.finalPublicAnswer as string)
+    typeof canonicalFinalAnswer === "string" && canonicalFinalAnswer.length > 0
+      ? canonicalFinalAnswer
       : (chosenBody ?? null);
   const certificateFields =
     (ai.certificateRequiredFields as Record<string, unknown> | undefined) ??
@@ -410,7 +417,7 @@ export async function buildPublicResponseForSession(
       publicationReasonCode:
         (ai.publicationReasonCode as string | null | undefined) ?? null,
       finalPublicAnswerSource:
-        (ai.finalPublicAnswerSource as string | null | undefined) ?? tiMeta.chosenSource,
+        getCanonicalFinalAnswerSource(ai as Record<string, unknown>) ?? tiMeta.chosenSource,
       confidenceScore:
         typeof tiMeta.consensusScore === "number" ? tiMeta.consensusScore : null,
       confidenceTier: gateResult.confidence ?? null,
