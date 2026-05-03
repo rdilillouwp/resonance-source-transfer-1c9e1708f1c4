@@ -192,10 +192,13 @@ async function fetchAdminAdaptive(adminJar: CookieJar, sessionId: number): Promi
 function isTerminalStatusBody(b: any): boolean {
   if (!b || typeof b !== "object") return false;
   const s = String(b.status ?? "").toLowerCase();
-  if (["completed", "failed", "withheld", "hardlocked", "blocked", "stopped"].includes(s)) return true;
+  if (["completed", "failed", "withheld", "hardlocked", "blocked", "stopped",
+       "completed_with_errors", "knowledge_gap"].includes(s)) return true;
   // Also: deliveryState or isDelivered settled
   const d = String(b.deliveryState ?? "").toLowerCase();
   if (["completed", "failed", "withheld", "hardlocked", "blocked"].includes(d)) return true;
+  // delivered_* family — canonical terminal delivery states (shared/terminal-outcome.ts)
+  if (d.startsWith("delivered_")) return true;
   if (b.isDelivered === true && b.deliveredAt) return true;
   // A done session usually has a non-null serverCompletedAt
   if (b.serverCompletedAt && (b.completedCount === b.totalPhases || b.deliveryState)) return true;
