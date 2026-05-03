@@ -183,7 +183,10 @@ const REFERENTIAL_GAP_PATTERNS: RegExp[] = [
   /\bas\s+(i|you|we)\s+(said|noted|mentioned|discussed|established)\b/i,
   /\bas\s+(discussed|noted|established|mentioned)\b/i,
   /\bthe\s+above\b/i,
-  /\b(your|the)\s+(previous|prior|last|earlier)\s+(answer|response|message|reply|turn|comment|point|note|post|statement)\b/i,
+  // Bare prior-turn reference per #1268 plan contract. Intentionally broad:
+  // any "the previous"/"the prior" occurrence implies a prior turn.
+  /\bthe\s+(previous|prior)\b/i,
+  /\byour\s+(previous|prior|last|earlier)\s+(answer|response|message|reply|turn|comment|point|note|post|statement)\b/i,
   /\bbased\s+on\s+(your|the)\s+(previous|prior|last|earlier)\b/i,
   /\bcontinue\s+from\b/i,
   /\bpicking\s+up\s+(where|from)\b/i,

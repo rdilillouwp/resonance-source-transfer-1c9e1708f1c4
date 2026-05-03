@@ -59,6 +59,21 @@ describe("isSelfContainedPrompt", () => {
     expect(isSelfContainedPrompt(input)).toBe(false);
   });
 
+  it("rejects a long, terminated, verb-bearing prompt that references 'the previous' bare", () => {
+    // Plan-contract guardrail: bare 'the previous' must reject regardless
+    // of length / terminator / verb presence.
+    const input =
+      "The previous analysis was helpful, but can you explain how the artist's use of color changes the emotional interpretation for audiences today?";
+    expect(input.length).toBeGreaterThanOrEqual(80);
+    expect(isSelfContainedPrompt(input)).toBe(false);
+  });
+
+  it("rejects 'the prior' references the same way", () => {
+    const input =
+      "The prior discussion covered fair use, but how does the analysis change when the work is shared on a commercial platform with broad reach?";
+    expect(isSelfContainedPrompt(input)).toBe(false);
+  });
+
   it("rejects a prompt that begins with a bare anaphor ('this is...')", () => {
     const input =
       "This is the kind of question I keep coming back to whenever I reread the chapter and I'd love your read on it.";
