@@ -93,9 +93,14 @@ describe("Task #1255 §5 — V2-first read helpers", () => {
 describe("Task #1255 §6 — V1↔V2 disagreement invariant", () => {
   it("passes when V2 and V1 agree", () => {
     const ai = {
-      terminalOutcome: { finalAnswer: V2_BODY, sourceAnswerType: "synth" },
+      terminalOutcome: {
+        finalAnswer: V2_BODY,
+        sourceAnswerType: "synth",
+        publicationState: "certified",
+      },
       finalPublicAnswer: V2_BODY,
       finalPublicAnswerSource: "synth",
+      publicationState: "certified",
     };
     expect(assertV1MirrorMatchesV2(ai, "test:agree")).toBe(true);
   });
@@ -106,17 +111,32 @@ describe("Task #1255 §6 — V1↔V2 disagreement invariant", () => {
   });
 
   it("passes when both V2 and V1 are null (e.g. withhold-with-empty-body)", () => {
+    // Task #1257 — parity is now byte-equal across body, source, AND
+    // publicationState. Pin every mirrored surface to the same value
+    // on both sides; the chokepoint guarantees this in production.
     const ai = {
-      terminalOutcome: { finalAnswer: null, sourceAnswerType: "withhold_message" },
+      terminalOutcome: {
+        finalAnswer: null,
+        sourceAnswerType: "withhold_message",
+        publicationState: "withheld",
+      },
       finalPublicAnswer: null,
+      finalPublicAnswerSource: "withhold_message",
+      publicationState: "withheld",
     };
     expect(assertV1MirrorMatchesV2(ai, "test:both-null")).toBe(true);
   });
 
   it("throws in dev/test when V1 mirror disagrees with V2", () => {
     const ai = {
-      terminalOutcome: { finalAnswer: V2_BODY, sourceAnswerType: "synth" },
+      terminalOutcome: {
+        finalAnswer: V2_BODY,
+        sourceAnswerType: "synth",
+        publicationState: "certified",
+      },
       finalPublicAnswer: "DIFFERENT BODY (legacy writer leaked)",
+      finalPublicAnswerSource: "synth",
+      publicationState: "certified",
     };
     expect(() => assertV1MirrorMatchesV2(ai, "test:disagree")).toThrow(
       /V1↔V2 disagreement at test:disagree/,

@@ -1428,9 +1428,10 @@ Return ONLY the question text, nothing else.`,
       // Terminal Authority STEP 5: quality gate must evaluate the actual
       // outgoing answer, not the (often empty) baseline standardOutput. Spec:
       //   evaluate(synthesized_output?.standard_output || protocolOutput || standard_output)
-      // Real-column mapping: synthesizedOutput || ai.finalPublicAnswer || standardOutput.
+      // Real-column mapping: synthesizedOutput || canonical-final-answer || standardOutput.
       const _qgAi = (currentSession?.adaptiveIntelligence as Record<string, unknown> | null) || {};
-      const _qgFinalPublicAnswer = (_qgAi.finalPublicAnswer as string | null | undefined) || "";
+      const { getCanonicalFinalAnswer: _qgGetCFA } = await import("@shared/v2-output-authority");
+      const _qgFinalPublicAnswer = _qgGetCFA(_qgAi) ?? "";
       const finalOutput =
         (currentSession?.synthesizedOutput || "") ||
         _qgFinalPublicAnswer ||

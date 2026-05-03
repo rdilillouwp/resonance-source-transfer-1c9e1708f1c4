@@ -18,6 +18,10 @@ import { useToast } from "@/hooks/use-toast";
 import { PhaseTimelineStrip, CertificationSeal, AtAGlanceBar, ConfidenceSeal, UncertaintySection, ScopeConstraintsBanner, ContradictionFlagsPanel } from "@/components/shared/session-result-components";
 import { NarrationSidebar } from "@/components/shared/narration-sidebar";
 import type { NarrationEntry } from "@shared/canonical-types";
+import {
+  getCanonicalPublicationState,
+  getCanonicalFinalAnswerSource,
+} from "@shared/v2-output-authority";
 import { PatentNoticeFooter } from "@/components/patent-notice";
 import { buildProtocolOutputSections, buildExportTraceLines, triggerTextDownload, toAsciiSafe } from "@/lib/export-utils";
 import { DiffPanel } from "@/components/diff-panel";
@@ -2843,8 +2847,16 @@ export default function SessionView() {
   const publicOutcomeKind = effectiveData.publicOutcome?.kind ?? null;
   // V2 publicationState is the canonical truth when present; the legacy
   // reportState/outputStatus heuristics below only fire for archived V1 sessions.
-  const v2PublicationState = (effectiveData as unknown as Record<string, unknown>).publicationState as
+  // Task #1257 §7 — read both publicationState and source through the
+  // canonical accessor (V2 envelope first, V1 mirror only on the
+  // legacy_session_fallback branch).
+  const v2PublicationState = (getCanonicalPublicationState(
+    effectiveData as unknown as Record<string, unknown>,
+  ) ?? undefined) as
     | "certified" | "advisory" | "withheld" | "failed" | "unknown" | undefined;
+  const canonicalSourceLabel = getCanonicalFinalAnswerSource(
+    effectiveData as unknown as Record<string, unknown>,
+  );
   const isWithheld = v2PublicationState && v2PublicationState !== "unknown"
     ? v2PublicationState === "withheld" || v2PublicationState === "failed"
     : publicOutcomeKind
@@ -2855,7 +2867,7 @@ export default function SessionView() {
           || effectiveData.outputStatus === "withheld"
           || effectiveData.outputStatus === "failed_structural"
           || effectiveData.reportState?.releaseStatus === "withheld"
-          || effectiveData.finalPublicAnswerSource === "withhold_message");
+          || canonicalSourceLabel === "withhold_message");
   const isProvisional = v2PublicationState && v2PublicationState !== "unknown"
     ? v2PublicationState === "advisory"
     : publicOutcomeKind
@@ -3069,7 +3081,7 @@ export default function SessionView() {
             the user always knows the system's stance on its own answer. */}
         <div className="mb-5" data-testid="section-publication-state">
           <PublicationStateBanner
-            publicationState={effectiveData.publicationState ?? null}
+            publicationState={v2PublicationState}
             publicationReasonCode={effectiveData.publicationReasonCode ?? null}
           />
         </div>

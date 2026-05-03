@@ -22,7 +22,12 @@ import { buildArtifact, type RunContext } from "../../artifact-quality/build-art
 import type { ArtifactDocument, PublicationState } from "../../../../shared/artifact-contract";
 import { captureFalsifiabilityForRun } from "../../falsifiability/capture";
 import { readBestDecisionPayloadFromUnknown } from "../../../../shared/best-decision-payload";
-import { assertV1MirrorMatchesV2 } from "../../../../shared/v2-output-authority";
+import {
+  assertV1MirrorMatchesV2,
+  getCanonicalFinalAnswer,
+  hasV2TerminalOutcome,
+  getCanonicalPublicationState,
+} from "../../../../shared/v2-output-authority";
 
 function asString(v: unknown): string | null {
   return typeof v === "string" && v.trim().length > 0 ? v.trim() : null;
@@ -50,13 +55,13 @@ function deriveRouteFamily(routeProfile: string | null): string {
 }
 
 function derivePublicationState(ai: Record<string, unknown>): PublicationState {
-  // Task #1016: column-only read. The persisted publicationState (or
-  // coherenceState as a backstop for legacy rows) is the canonical truth —
-  // no source-label inference is permitted. If neither column is set, the
-  // run was finalized without a stamped publication state and we fail
-  // closed to `withheld` rather than synthesize a verdict from the source
-  // label (which was the bypass that produced the Task #1009 advisory mask).
-  const raw = asString(ai.publicationState) ?? asString(ai.coherenceState);
+  // Task #1257 §7 — read through the canonical accessor (V2 envelope
+  // first, V1 mirror only on the explicit legacy_session_fallback
+  // branch). `coherenceState` is retained as a tertiary backstop for
+  // pre-V2 legacy rows where neither V2 nor V1 publicationState is set;
+  // failure mode remains fail-closed to `withheld`.
+  const raw =
+    asString(getCanonicalPublicationState(ai)) ?? asString(ai.coherenceState);
   if (raw === "certified") return "certified";
   if (raw === "advisory") return "advisory";
   if (raw === "withheld") return "withheld";
@@ -86,11 +91,14 @@ export async function buildArtifactDocumentForSession(
   // dev/test, logs P0 in production when ai.finalPublicAnswer disagrees
   // with ai.terminalOutcome.finalAnswer.
   assertV1MirrorMatchesV2(ai, `artifact-for-session:${sessionId}`);
-  const v2Envelope = ai.terminalOutcome as { finalAnswer?: string | null } | undefined;
-  const finalAnswer =
-    asString(v2Envelope?.finalAnswer) ??
-    asString(ai.finalPublicAnswer) ??
-    asString(session.synthesizedOutput);
+  // Task #1257 §7 — single authority accessor read.
+  // When a V2 envelope is present it is the SOLE authority — even when
+  // its finalAnswer is null/empty (a V2-authoritative withhold). Falling
+  // back to `synthesizedOutput` in that case would let a stale synth
+  // body bypass the V2 withhold.
+  const finalAnswer = hasV2TerminalOutcome(ai)
+    ? asString(getCanonicalFinalAnswer(ai))
+    : asString(getCanonicalFinalAnswer(ai)) ?? asString(session.synthesizedOutput);
   if (!finalAnswer) return null;
 
   const publicationState = derivePublicationState(ai);

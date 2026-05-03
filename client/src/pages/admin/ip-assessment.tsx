@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { WolfPageHeader } from "@/components/wolf-page-header";
 import { useToast } from "@/hooks/use-toast";
+import { getCanonicalFinalAnswer } from "@shared/v2-output-authority";
 import {
   Shield, AlertTriangle, CheckCircle, XCircle, DollarSign, TrendingUp,
   Cpu, Lock, FileText, Zap, Brain, BarChart3, ExternalLink, Play,
@@ -468,13 +469,12 @@ function SelfAssessmentPanel() {
 
           if (pollSession.status === "completed") {
             stopPolling();
-            // Task #1255 §5 — V2-first read. terminalOutcome.finalAnswer is
-            // the canonical body; finalPublicAnswer survives only as a
-            // compatibility mirror and is read here for legacy_session_fallback.
+            // Task #1257 §7 — single authority accessor. The accessor
+            // returns the V2 envelope when present and falls back to the
+            // V1 mirror only on the explicit legacy_session_fallback
+            // branch (no terminalOutcome envelope persisted).
             const ai = pollSession.adaptiveIntelligence as Record<string, unknown> | undefined;
-            const v2Envelope = ai?.terminalOutcome as { finalAnswer?: string | null } | undefined;
-            const finalAnswer = (v2Envelope?.finalAnswer as string) ||
-              (ai?.finalPublicAnswer as string) ||
+            const finalAnswer = getCanonicalFinalAnswer(ai) ||
               (ai?.publicDecisionOutput as string) ||
               pollSession.standardOutput ||
               null;

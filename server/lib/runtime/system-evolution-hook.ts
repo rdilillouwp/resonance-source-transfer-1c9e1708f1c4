@@ -17,6 +17,7 @@ import { runBenchmarkHarvest } from "./benchmark-harvester";
 import { runAnomalyClusterUpdate } from "./anomaly-clustering";
 import { captureSessionReplayData } from "./session-replay-engine";
 import { storage } from "../../storage";
+import { getCanonicalFinalAnswer } from "@shared/v2-output-authority";
 
 let _registered = false;
 
@@ -38,15 +39,15 @@ export function registerSystemEvolutionHook(): void {
 
         const ai = (session?.adaptiveIntelligence as Record<string, unknown>) ?? {};
         const deliveredPayload = ai.deliveredPayloadSnapshot as Record<string, unknown> | undefined;
-        // Task #1255 §5 — V2-first read. Benchmark harvest uses the canonical
-        // V2 body when present; the V1 chain remains as legacy_session_fallback.
-        const v2Envelope = ai.terminalOutcome as { finalAnswer?: string | null } | undefined;
+        // Task #1257 §7 — single authority accessor read. The legacy
+        // delivered-payload + synthesizedOutput + publicDecisionOutput
+        // chain remains as a non-V1 backstop for benchmark harvest only;
+        // V1 mirror reads happen exclusively inside the accessor.
         const finalPublicAnswer =
-          (v2Envelope?.finalAnswer as string) ||
+          getCanonicalFinalAnswer(ai) ||
           (deliveredPayload?.synthesizedOutput as string) ||
           (deliveredPayload?.publicDecisionOutput as string) ||
           (session?.synthesizedOutput as string) ||
-          (ai.finalPublicAnswer as string) ||
           (ai.publicDecisionOutput as string) ||
           "";
 

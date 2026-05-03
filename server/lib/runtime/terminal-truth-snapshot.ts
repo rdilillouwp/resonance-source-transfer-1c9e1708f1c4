@@ -16,6 +16,7 @@
 import { storage } from "../../storage";
 import { snapshotEvents } from "./snapshot-events";
 import { getHardWithholdState } from "./hard-withhold-utils";
+import { getCanonicalFinalAnswer, getCanonicalFinalAnswerSource } from "@shared/v2-output-authority";
 
 // ── Terminal class enum ──────────────────────────────────────────────────────
 
@@ -815,12 +816,10 @@ export async function buildTerminalTruthSnapshot(
   const deliveryState = seed.deliveryState ?? (ai.deliveryState as string) ?? null;
 
   // 2. finalPublicAnswerExists — prefer seed value (DB write result from finalization)
-  //    Task #1255 §5 — V2-first read. terminalOutcome.finalAnswer is the
-  //    canonical body; finalPublicAnswer is a compatibility mirror.
-  const v2Envelope = ai.terminalOutcome as { finalAnswer?: string | null } | undefined;
-  const finalPublicAnswer =
-    (v2Envelope?.finalAnswer as string | null | undefined) ??
-    (ai.finalPublicAnswer as string | null | undefined);
+  //    Task #1257 §7 — V2-first read funnels through the single
+  //    authority accessor `getCanonicalFinalAnswer` so this surface
+  //    cannot reintroduce a divergent V1-direct read path.
+  const finalPublicAnswer = getCanonicalFinalAnswer(ai);
   const finalPublicAnswerExistsFromDB = typeof finalPublicAnswer === "string" && finalPublicAnswer.length > 0;
   const finalPublicAnswerExists = seed.finalPublicAnswerExists ?? finalPublicAnswerExistsFromDB;
 
@@ -913,10 +912,11 @@ export async function buildTerminalTruthSnapshot(
     integrityScore >= 50 ? "provisional" : "fail";
 
   // 8. isFallbackDelivered — prefer seed value from finalization context (direct source)
+  //    Task #1257 §7 — read through the canonical accessor.
   const finalPublicAnswerSource =
     "finalPublicAnswerSource" in seed
       ? (seed.finalPublicAnswerSource ?? null)
-      : ((ai.finalPublicAnswerSource as string) || null);
+      : getCanonicalFinalAnswerSource(ai);
   const isFallbackDelivered = finalPublicAnswerSource === "withhold_message";
 
   // hasDegradedPhases — prefer seed value (locked to delivery-time phase state)

@@ -12,6 +12,10 @@
 // list-view tiers stay in lockstep with detail-view tiers.
 import type { Session } from "@shared/schema";
 import { assessDeliveryTier, type TerminalAssessment } from "@shared/delivery-tier";
+import {
+  getCanonicalFinalAnswer,
+  getCanonicalFinalAnswerSource,
+} from "@shared/v2-output-authority";
 
 export function deriveSessionDeliveryTier(session: Session): TerminalAssessment | null {
   // Only completed/terminal runs have a meaningful tier.
@@ -45,8 +49,12 @@ export function deriveSessionDeliveryTier(session: Session): TerminalAssessment 
 
   return assessDeliveryTier({
     resolvedOutputStatus: outputStatus,
-    finalPublicAnswerSource: (ai.finalPublicAnswerSource as string | null) ?? null,
-    finalPublicAnswer: session.synthesizedOutput || session.standardOutput || null,
+    finalPublicAnswerSource: getCanonicalFinalAnswerSource(ai),
+    finalPublicAnswer:
+      getCanonicalFinalAnswer(ai) ??
+      session.synthesizedOutput ??
+      session.standardOutput ??
+      null,
     finalPublicAnswerClass: outputStatus === "withheld" ? "withhold_message" : "user_final_answer",
     certificationStatus,
     terminalClass,

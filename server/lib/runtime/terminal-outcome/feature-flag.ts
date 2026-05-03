@@ -80,6 +80,57 @@ export function __resetTerminalOutcomeV2FlagForTests(): void {
   cached = null;
 }
 
+// ═══════════════════════════════════════════════════════════════════════════
+// FORCE_V1_FALLBACK — Task #1257 §9
+//
+// Emergency rollback flag for the V2 authority collapse. When ON, **read**
+// surfaces (`shared/v2-output-authority.ts` accessors) flip to consulting
+// the V1 mirror first. Writers are NEVER affected: `persistTerminalOutcome`
+// remains the single chokepoint and V1 mirror columns continue to be
+// derived byte-identically from the V2 envelope. The flag exists only so
+// operators can roll back read behaviour without redeploy if a V1↔V2
+// disagreement is detected in production.
+//
+// Default: OFF in every environment. Setting `FORCE_V1_FALLBACK=1` (or
+// `true`/`yes`/`on`) at startup flips reads to V1-first; any other value
+// (or unset) keeps the normal V2-first ordering.
+// ═══════════════════════════════════════════════════════════════════════════
+let cachedForceV1Fallback: boolean | null = null;
+
+export function isForceV1FallbackEnabled(): boolean {
+  if (cachedForceV1Fallback !== null) return cachedForceV1Fallback;
+  const raw = process.env.FORCE_V1_FALLBACK;
+  if (typeof raw === "string") {
+    const norm = raw.trim().toLowerCase();
+    if (TRUTHY.has(norm)) {
+      cachedForceV1Fallback = true;
+      if ((process.env.NODE_ENV || "").toLowerCase() !== "test") {
+        // eslint-disable-next-line no-console
+        console.warn(
+          "[FORCE_V1_FALLBACK] flag ENABLED — read surfaces are reading V1 " +
+            "mirror fields first. This is an emergency rollback path; " +
+            "writers remain V2-only. Remove FORCE_V1_FALLBACK from the " +
+            "environment to restore V2-first reads.",
+        );
+      }
+      return cachedForceV1Fallback;
+    }
+    if (FALSY.has(norm)) { cachedForceV1Fallback = false; return cachedForceV1Fallback; }
+  }
+  cachedForceV1Fallback = false;
+  return cachedForceV1Fallback;
+}
+
+/** Test-only: clear FORCE_V1_FALLBACK cache. */
+export function __resetForceV1FallbackFlagForTests(): void {
+  cachedForceV1Fallback = null;
+}
+
+/** Test-only: explicitly set FORCE_V1_FALLBACK without touching env. */
+export function __setForceV1FallbackFlagForTests(value: boolean | null): void {
+  cachedForceV1Fallback = value;
+}
+
 /** Test-only: explicitly set the flag without touching process.env.
  *  Useful when a test wants to assert behavior under both flag states
  *  without having to remember to clear env vars afterward. */

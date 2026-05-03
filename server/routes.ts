@@ -26,6 +26,8 @@ import { ALL_PHASE_IDS, PHASE_NAME_MAP } from "@shared/constants";
 import {
   getCanonicalFinalAnswer,
   getCanonicalFinalAnswerSource,
+  getCanonicalPublicationState,
+  hasV2TerminalOutcome,
   isLegacySessionFallback,
 } from "@shared/v2-output-authority";
 
@@ -4243,11 +4245,12 @@ export async function registerRoutes(
       const publicVerdict = isInternalTerminalState(internalTerminalState)
         ? translateToPublic(internalTerminalState)
         : null;
-      // Read publicationState from the canonical adaptiveIntelligence record
-      // (the source persistCanonicalTerminalState writes), not the legacy
-      // top-level session column. The two can disagree during a resolver-
-      // forced-withhold incident; the canonical field is the trust source.
-      const canonicalPublicationState = (ai.publicationState as string | null | undefined) ?? null;
+      // Read publicationState through the canonical accessor — V2
+      // envelope is authoritative when present, otherwise the V1 mirror
+      // on the canonical adaptiveIntelligence record. The legacy top-
+      // level session column can drift during a resolver-forced-withhold
+      // incident and must NEVER be the trust source.
+      const canonicalPublicationState = getCanonicalPublicationState(ai);
       res.json({
         sessionId,
         systemVersion: SYSTEM_VERSION,
@@ -7184,7 +7187,9 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
       }
       const allSessions = await storage.getSessions();
       const candidates = allSessions.filter(s => {
-        const existing = getAiField<string>(s.adaptiveIntelligence, "finalPublicAnswer");
+        // Task #1257 §7 — canonical accessor: skip when either the V1
+        // mirror or the V2 envelope already has a final answer body.
+        const existing = getCanonicalFinalAnswer(s.adaptiveIntelligence as Record<string, unknown> | null);
         return (s.status === "completed" || s.status === "hardlocked") &&
           !(typeof existing === "string" && existing.length > 0);
       }).slice(0, limitParam);
@@ -7203,10 +7208,29 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
         let errorCount = 0;
         for (const session of candidates) {
           try {
-            // Idempotency guard: re-fetch session at write time to skip if already backfilled.
+            // Idempotency guard: re-fetch session at write time to skip
+            // if already backfilled. Use canonical accessor so a V2
+            // envelope counts as "already populated" too.
             const currentSession = await storage.getSession(session.id);
-            const currentFpa = getAiField<string>(currentSession?.adaptiveIntelligence, "finalPublicAnswer");
+            const currentFpa = getCanonicalFinalAnswer(
+              (currentSession?.adaptiveIntelligence as Record<string, unknown> | null) ?? null,
+            );
             if (typeof currentFpa === "string" && currentFpa.length > 0) {
+              continue;
+            }
+            // V2 authority guard (Task #1257): if a V2 envelope is already
+            // present on this session, the V1 mirror MUST have been written
+            // alongside it by `persistTerminalOutcome`. A V2-present /
+            // V1-empty row that reaches this backfill is itself an
+            // invariant violation. Refuse to write — the chokepoint is
+            // the only sanctioned writer once V2 exists.
+            const _aiObj = (currentSession?.adaptiveIntelligence as Record<string, unknown> | null) || {};
+            const _existingV2 = (_aiObj as { terminalOutcome?: { finalAnswer?: string | null } }).terminalOutcome;
+            if (_existingV2 && typeof _existingV2 === "object") {
+              console.error(
+                `[final-answer-backfill][P0] Session ${session.id}: V2 envelope present but V1 mirror empty — refusing backfill (V2 is the sole writer once present).`,
+              );
+              errorCount++;
               continue;
             }
             const logs = await storage.getAuditLogs(session.id);
@@ -15647,6 +15671,14 @@ Be specific about content differences, not process details. Do not mention inter
           resolvedFinalPublicAnswerResolverVersion = typeof aiData.finalPublicAnswerResolverVersion === "string"
             ? (aiData.finalPublicAnswerResolverVersion as string)
             : null;
+        } else if (hasV2TerminalOutcome(aiData)) {
+          // Task #1257 §7 — V2 envelope present with null/empty
+          // finalAnswer is a V2-AUTHORITATIVE withhold. Do NOT run the
+          // legacy resolver here — that would resurrect synth/baseline
+          // content the V2 path already declined to publish.
+          protocolOutput = null;
+          resolvedFinalPublicAnswerSource = "withhold_message";
+          resolvedFinalPublicAnswerResolverVersion = "v2";
         } else {
           // TASK #614: Compatibility resolver for legacy sessions that predate finalPublicAnswer.
           // Delegates to resolveFinalPublicAnswer (v2) — same strict stack as delivery time
@@ -16324,9 +16356,12 @@ Be specific about content differences, not process details. Do not mention inter
       //   - "withheld"               → always deny (with operator reason code)
       // The legacy status-based check is consulted only when publication_state
       // is unset (older rows that predate the publication-state engine).
+      // Task #1257 §7 — read AI-mirror publicationState through the
+      // canonical accessor, never directly off `aiForView.publicationState`.
+      const _aiViewPubState = getCanonicalPublicationState(aiForView);
       const explicitPublicationState: string | null =
         session.publicationState
-        ?? (typeof aiForView.publicationState === "string" ? aiForView.publicationState : null);
+        ?? _aiViewPubState;
       const explicitPublicationReason: string | null =
         session.publicationReasonCode
         ?? (typeof aiForView.publicationReasonCode === "string" ? aiForView.publicationReasonCode : null);
@@ -16335,9 +16370,10 @@ Be specific about content differences, not process details. Do not mention inter
       // on a successful column write, so observing column/envelope drift
       // here should be unreachable. If it ever happens, log loudly and
       // emit an audit log so the regression is immediately visible.
-      const envelopePub = typeof aiForView.publicationState === "string"
-        ? (aiForView.publicationState as string)
-        : null;
+      // Task #1257 §7 — drift-observability check reads the AI-mirror
+      // value through the canonical accessor (V2 envelope first, V1
+      // mirror only on legacy_session_fallback).
+      const envelopePub = _aiViewPubState;
       if (
         session.publicationState
         && envelopePub
@@ -16459,42 +16495,35 @@ Be specific about content differences, not process details. Do not mention inter
       // for sessions that predate finalPublicAnswer persistence).
       let resolvedFinalPublicAnswerResolverVersion: string | null = null;
       const viewAiData = (session.adaptiveIntelligence as Record<string, any>) || {};
-      // Task #1255 §4: V2-first canonical read for the public/admin view.
-      // Once a V2 envelope is persisted it is the SOLE authority; legacy
-      // sessions still resolve via the V1 mirror through the helper.
+      // Task #1257 §7 — single canonical accessor read. The accessor
+      // returns the V2 envelope's finalAnswer when present, falls back
+      // to V1 mirror only for pre-V2 sessions, and honours
+      // FORCE_V1_FALLBACK. No more direct envelope reads or
+      // V1-vs-V2 branch ladders here.
       const nativeViewFinalAnswer = getCanonicalFinalAnswer(viewAiData);
       const _viewLegacyFallback = isLegacySessionFallback(viewAiData);
 
       const resolverViewUserInput = (logs.find(l => l.action === "session_input")?.prompt || "").slice(0, 2000);
 
       let viewFinalPublicAnswer: string;
-      // Task #1049: V2 reads native → envelope → synthesis passthrough only;
-      // the legacy v2-backfill resolver runs only on the flag-OFF path.
       const v2OnFinalAnswer = isTerminalOutcomeV2Enabled();
-      const v2EnvelopeForFinalAnswer = v2OnFinalAnswer
-        ? (viewAiData.terminalOutcome as { finalAnswer?: string | null } | null) ?? null
-        : null;
       if (nativeViewFinalAnswer) {
         viewFinalPublicAnswer = nativeViewFinalAnswer;
-        // Task #1255 §4: V2-first canonical source label read.
         resolvedFinalPublicAnswerSource = getCanonicalFinalAnswerSource(viewAiData);
         resolvedFinalPublicAnswerResolverVersion = typeof viewAiData.finalPublicAnswerResolverVersion === "string"
           ? (viewAiData.finalPublicAnswerResolverVersion as string)
           : null;
-      } else if (v2OnFinalAnswer && v2EnvelopeForFinalAnswer && typeof v2EnvelopeForFinalAnswer.finalAnswer === "string") {
-        // V2: read directly from the persisted envelope (single projector).
-        viewFinalPublicAnswer = v2EnvelopeForFinalAnswer.finalAnswer;
-        resolvedFinalPublicAnswerSource = "v2_envelope";
+      } else if (v2OnFinalAnswer && hasV2TerminalOutcome(viewAiData)) {
+        // Task #1257 §7 — V2 envelope present with null/empty finalAnswer
+        // is a V2-AUTHORITATIVE withhold. Falling back to synthesizedOutput
+        // would let a stale synth body bypass the V2 withhold.
+        viewFinalPublicAnswer = "";
+        resolvedFinalPublicAnswerSource = "withhold_message";
         resolvedFinalPublicAnswerResolverVersion = "v2";
       } else if (v2OnFinalAnswer) {
-        // V2 with no envelope material → synthesis passthrough only.
-        // Task #1193 contract: the public answer chain must NEVER fall back
-        // to `standardOutput` (raw baseline). The baseline is sourced from
-        // a non-validated single-shot model and is published separately as
-        // an explicitly-warned comparison field on the view payload. If no
-        // synthesis is present, treat as withhold (empty answer body) and
-        // let the canonical withhold-state UI render — never promote the
-        // baseline into the protocol-answer slot.
+        // No V2 envelope at all → pre-V2 legacy session. Synthesis
+        // passthrough is the protocol-answer source; the raw baseline
+        // (#1193 contract) is never promoted to the protocol slot.
         viewFinalPublicAnswer = (session.synthesizedOutput || "") as string;
         resolvedFinalPublicAnswerSource = viewFinalPublicAnswer ? "v2_synth_passthrough" : "withhold_message";
         resolvedFinalPublicAnswerResolverVersion = "v2";
@@ -17232,6 +17261,22 @@ Be specific about content differences, not process details. Do not mention inter
         }
       }
 
+      // Task #1257 §9 — stamp FORCE_V1_FALLBACK onto the AI payload so
+      // browser-side accessor calls in `client/src/pages/public/session-view.tsx`
+      // honour the server's emergency-rollback flag for this response.
+      try {
+        const { stampRuntimeFlagsForClient } = await import("@shared/v2-output-authority");
+        const { isForceV1FallbackEnabled } = await import("./lib/runtime/terminal-outcome/feature-flag");
+        const _aiForStamp = (responsePayload as Record<string, unknown>).adaptiveIntelligence;
+        if (_aiForStamp && typeof _aiForStamp === "object") {
+          stampRuntimeFlagsForClient(_aiForStamp as Record<string, unknown>, {
+            forceV1Fallback: isForceV1FallbackEnabled(),
+          });
+        }
+      } catch (err) {
+        console.warn("[view-endpoint] runtime-flag stamp failed:", err instanceof Error ? err.message : String(err));
+      }
+
       if (isAdminViewer) {
         res.json(responsePayload);
       } else {
@@ -17560,24 +17605,18 @@ Be specific about content differences, not process details. Do not mention inter
       // comparison rendering, which is wrapped in the canonical
       // unvalidated-baseline warning on the public viewer.
       const v2OnVerifyShare = isTerminalOutcomeV2Enabled();
-      const v2VerifyEnvelope = v2OnVerifyShare
-        ? (aiData.terminalOutcome as { finalAnswer?: string | null } | null) ?? null
-        : null;
       let protocolOutput: string | null;
       if (finalPublicAnswerNative) {
+        // Task #1257 §7 — canonical accessor returned the V2/V1 body.
         protocolOutput = finalPublicAnswerNative;
-      } else if (
-        v2OnVerifyShare &&
-        v2VerifyEnvelope &&
-        typeof v2VerifyEnvelope.finalAnswer === "string" &&
-        v2VerifyEnvelope.finalAnswer.length > 0
-      ) {
-        protocolOutput = v2VerifyEnvelope.finalAnswer;
+      } else if (v2OnVerifyShare && hasV2TerminalOutcome(aiData)) {
+        // Task #1257 §7 — V2 envelope present with null/empty finalAnswer
+        // is a V2-AUTHORITATIVE withhold. Do not fall back to synth body.
+        protocolOutput = null;
       } else if (v2OnVerifyShare) {
-        // V2 with no envelope material → synth passthrough only. NEVER
-        // fall back to standardOutput per #1193 contract; missing
-        // protocol body is a withhold/no-answer state, not a license to
-        // promote the unvalidated baseline.
+        // No V2 envelope at all → pre-V2 legacy session. Synth
+        // passthrough only (per #1193 contract — never promote the
+        // unvalidated baseline).
         protocolOutput = matchedSession.synthesizedOutput || null;
       } else {
         const legacyResolved = resolveFinalPublicAnswerV2({

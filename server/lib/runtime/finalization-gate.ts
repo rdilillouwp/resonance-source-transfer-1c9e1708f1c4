@@ -1,5 +1,10 @@
 import { storage } from "../../storage";
 import {
+  getCanonicalFinalAnswer,
+  getCanonicalFinalAnswerSource,
+  getCanonicalPublicationState,
+} from "@shared/v2-output-authority";
+import {
   isTerminalOutcomeV2Enabled,
   persistTerminalOutcome,
   resolveTerminalOutcome,
@@ -183,7 +188,8 @@ export async function persistCanonicalTerminalState(
       // userInput is a runtime-added field on session rows (not on the
       // formal Drizzle schema); cast through the row to access it.
       const userInput = ((session as Record<string, unknown> | null)?.userInput as string | undefined) || "";
-      const fpa = (ai.finalPublicAnswer as string | null | undefined) || null;
+      // Task #1257 §7 — read the V1 mirror through the canonical accessor.
+      const fpa = getCanonicalFinalAnswer(ai);
       // Build a minimal but coherent resolver input. The resolver will
       // apply its precedence ladder; but if the upstream finalStatus
       // already disagrees with the resolver's branch (e.g. a hardlock),
@@ -340,7 +346,9 @@ export async function persistCanonicalTerminalState(
     const existingSession = await storage.getSession(sessionId);
     const existingAi = (existingSession?.adaptiveIntelligence as Record<string, unknown> | null) || {};
     const existingTerminal = existingAi.terminalState as InternalTerminalState | null | undefined;
-    const existingPublic = (existingAi.publicationState as string | null | undefined) ?? null;
+    // Task #1257 §7 — read publicationState through the canonical
+    // accessor so V2 envelope is the authority once present.
+    const existingPublic = getCanonicalPublicationState(existingAi);
     const existingLocked = existingAi.terminalStateLocked === true;
     if (existingLocked) {
       // Even on locked sessions we MUST revalidate the incoming tuple
@@ -1641,7 +1649,8 @@ export async function applyFinalizationGate(sessionId: number): Promise<Finaliza
   // If the v2 resolver determined the answer must be withheld, honor that regardless
   // of what computeFinalizationGate returns. This prevents a "delivered" outputStatus
   // from overriding a resolver-withheld session on subsequent finalization-gate runs.
-  const finalPublicAnswerSource = sessionAI.finalPublicAnswerSource as string | undefined;
+  // Task #1257 §7 — single authority accessor read.
+  const finalPublicAnswerSource = getCanonicalFinalAnswerSource(sessionAI) ?? undefined;
   const resolverForcedWithhold = finalPublicAnswerSource === "withhold_message";
 
   const result = await computeFinalizationGate(sessionId);
@@ -1701,7 +1710,7 @@ export async function applyFinalizationGate(sessionId: number): Promise<Finaliza
     // withheld tuple). Structural failures fall through unchanged.
     if (extractionFailed && !isStructural) {
       const finalAnswerText =
-        ((sessionAI.finalPublicAnswer as string | null | undefined) ??
+        (getCanonicalFinalAnswer(sessionAI) ??
           session?.synthesizedOutput ??
           "") || "";
       const substantive = isSubstantivePublicationOutput(finalAnswerText);

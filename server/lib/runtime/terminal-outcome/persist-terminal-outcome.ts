@@ -33,7 +33,7 @@ import {
 } from "@shared/terminal-outcome";
 import { assertTerminalOutcomeV2Enabled } from "./feature-flag";
 import { enforcePipelineInvariants } from "../output/assert-pipeline-invariants";
-import { assertV1MirrorMatchesV2 } from "@shared/v2-output-authority";
+import { assertV1MirrorMatchesV2, assertSourceLabelInvariants } from "@shared/v2-output-authority";
 
 // ─── Status mapping (master spec §8) ────────────────────────────────────
 // publicationState → sessions.status. Forbidden combinations are caught
@@ -284,6 +284,28 @@ export async function persistTerminalOutcome(
     mirror,
     `persistTerminalOutcome:session=${outcome.sessionId}`,
   );
+
+  // Task #1257 §8 — source-label invariants. Throws in dev/test; in
+  // production the helper logs a P0 line and returns the violation —
+  // we then fail-CLOSED by refusing to persist this outcome. Returning
+  // a violation without aborting would have allowed a contradictory
+  // (publicationState, sourceAnswerType) pair to leak into the DB.
+  const slv = assertSourceLabelInvariants({
+    publicationState: outcome.publicationState,
+    source: outcome.sourceAnswerType,
+    synthesizedOutput: typeof outcome.protocolOutput === "string"
+      ? outcome.protocolOutput
+      : (typeof outcome.standardOutput === "string" ? outcome.standardOutput : null),
+    context: `persistTerminalOutcome:session=${outcome.sessionId}`,
+  });
+  if (slv) {
+    throw new Error(
+      `[persistTerminalOutcome] fail-closed: source-label invariant ` +
+      `'${slv.invariant}' violated for session=${outcome.sessionId} ` +
+      `(publicationState=${slv.publicationState} source=${slv.source}). ` +
+      `Refusing to persist contradictory terminal outcome.`,
+    );
+  }
 
   // Single atomic call. Throws on any failure — partial state is impossible.
   await storage.persistTerminalTruthAtomic({

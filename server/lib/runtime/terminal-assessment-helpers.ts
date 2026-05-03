@@ -21,6 +21,10 @@ import {
   type TerminalAssessment,
   type TerminalAssessmentInput,
 } from "@shared/delivery-tier";
+import {
+  getCanonicalFinalAnswer,
+  getCanonicalFinalAnswerSource,
+} from "@shared/v2-output-authority";
 
 const HARD_WITHHOLD_TERMINAL_CLASSES = new Set<string>([
   "FAILED_PHASE_GATE",
@@ -79,20 +83,18 @@ export function deriveTerminalAssessmentFromSession(
   const ai = (session.adaptiveIntelligence ?? {}) as Record<string, unknown>;
   const snap = (session.terminalTruthSnapshot ?? {}) as Record<string, unknown>;
 
-  // Task #1255 §5 — V2-first read. The V2 `terminalOutcome` envelope on
-  // the AI mirror is the canonical source for the published body and its
-  // source label; the snapshot fields and the V1 mirror serve as a
-  // legacy_session_fallback for sessions finalized before the V2 cutover.
-  const v2Envelope = ai.terminalOutcome as
-    | { finalAnswer?: string | null; sourceAnswerType?: string | null }
-    | undefined;
+  // Task #1257 §7 — read every V1/V2 final-answer surface through the
+  // single authority accessor. The accessor returns the V2 envelope when
+  // present and uses the V1 mirror only on the explicit
+  // legacy_session_fallback branch. Snapshot fields remain as a tertiary
+  // fallback for legacy rows that pre-date the AI-mirror snapshot.
   const finalPublicAnswerSource = pickString(
-    v2Envelope?.sourceAnswerType,
+    getCanonicalFinalAnswerSource(ai),
     snap.finalPublicAnswerSource,
     snap.final_public_answer_source,
   );
   const finalPublicAnswer = pickString(
-    v2Envelope?.finalAnswer,
+    getCanonicalFinalAnswer(ai),
     snap.finalPublicAnswer,
     snap.public_output,
     snap.publicOutput,
