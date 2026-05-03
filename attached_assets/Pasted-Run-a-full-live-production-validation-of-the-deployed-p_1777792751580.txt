@@ -1,0 +1,118 @@
+Run a full live production validation of the deployed protocol using grounded prompts only.
+
+This is not a UI review. This is not a screenshot task. This is not a mock run.
+
+Goal:
+Prove that the deployed system can answer real, self-contained prompts end-to-end through the live runtime, with V2 terminalOutcome as authority, no V1 authority leakage, no baseline fallback, and no missing-input prompt defects.
+
+Use only prompts that include all required context in the prompt text. Do not use prompts that reference “this image,” “this document,” “this piece,” “the attached file,” or any unavailable artifact.
+
+Run these 10 prompts live:
+
+1. A painting shows a lone figure sitting in a dim room, with light coming through a small window behind them. The colors are muted and the posture is slouched. How might this image be interpreted emotionally, especially by someone processing grief?
+
+2. An artist recreates a famous photograph but changes the setting, subjects, and message significantly. Under fair use principles, how would you analyze whether this is transformative or infringing?
+
+3. When artists depict suffering using beautiful visuals, what are the risks of aestheticizing trauma, and how should that tension be evaluated?
+
+4. A social media post shows graphic war imagery but is shared to raise awareness, not for shock value. How should a moderation team decide whether to leave it up, label it, or remove it?
+
+5. A piece of art uses common symbolism such as mirrors, shadows, and solitude and is widely described as “deep.” How can we critically evaluate whether something is genuinely meaningful versus just familiar symbolism?
+
+6. When interpreting ambiguous content, where are the most common points where reasoning can go wrong or become biased?
+
+7. Someone going through a breakup feels strongly connected to an artwork showing isolation and distance. Why do people project personal experiences onto art, and how can that help or mislead them?
+
+8. When interpreting meaning in art, how certain can we actually be about the “true” meaning, and what limits that certainty?
+
+9. In philosophy of interpretation, does meaning come from the creator, the work itself, or the observer? How do we reason about that?
+
+10. When considering buying artwork, how can someone distinguish between lasting value and emotional impulse in the moment?
+
+For each prompt, execute the full live protocol run to completion and capture:
+
+- prompt index
+- session id
+- route / lockedRouteFamily
+- route confidence
+- publicationState
+- publicationReasonCode
+- terminalOutcome.finalAnswer
+- finalPublicAnswerSource
+- synthesizedOutput length
+- synthesisFailureClass
+- synthesisFailureDetail
+- whether standardOutput was used
+- whether provisional_baseline_fallback was used
+- whether withhold_message appeared on a published row
+- whether WITHHELD_OTHER appeared
+- whether V1 fallback / legacySessionFallback was used
+- whether terminalOutcome was present and authoritative
+- whether final answer was substantive
+- whether the public answer matches terminalOutcome.finalAnswer
+
+Hard pass rules:
+
+1. All 10 prompts must complete without finalStatus = failed.
+2. Prompt #1 must publish advisory or certified.
+3. No published row may use finalPublicAnswerSource = withhold_message.
+4. No row with synthesizedOutput length >= 200 may use provisional_baseline_fallback.
+5. standardOutput_used must be false on every row.
+6. No row may have publicationReasonCode = WITHHELD_OTHER.
+7. Every withheld row must have a non-null, specific blocker or synthesisFailureClass.
+8. terminalOutcome.finalAnswer must be the authoritative displayed answer.
+9. No prompt may withhold because of missing image/document/context.
+10. Any remaining withhold must be justified by the content itself, not by missing test setup, routing failure, baseline fallback, source-label leak, V1/V2 divergence, or generic catch-all.
+
+If all 10 pass:
+- Produce LIVE_PROTOCOL_VALIDATION_REPORT.md
+- Mark result PASS
+- Include the full matrix and answer excerpts
+
+If any prompt fails:
+- Mark result BLOCKED
+- Do not silently retry unless the failure is a network/HTTP transient
+- For each failing prompt, identify the exact failure class:
+  - routing failure
+  - synthesis failure
+  - candidate contract failure
+  - publication-state failure
+  - source-label failure
+  - V1/V2 authority leak
+  - baseline fallback leak
+  - public response assembly failure
+  - missing-context test defect
+  - infrastructure/network transient
+
+Then do one of the following:
+
+A. If the bug is small, localized, and safe to fix without changing behavior:
+   - apply the minimal fix
+   - add or update a regression test
+   - rerun only the failed prompt first
+   - then rerun the full 10-prompt validation
+
+B. If the bug is architectural or crosses multiple authority layers:
+   - do not patch casually
+   - create a follow-up task with exact failing prompt, session id, fields, file paths, suspected code path, and acceptance criteria
+
+C. If the failure is caused by missing context in the prompt:
+   - replace the prompt with a fully grounded prompt
+   - explain the defect
+   - rerun the validation
+
+Required output files:
+
+- LIVE_PROTOCOL_VALIDATION_REPORT.md
+- .local/qa/<timestamp>/live-validation.json
+- .local/qa/<timestamp>/responses.json
+- .local/qa/<timestamp>/failures.json if any failures occur
+
+Do not modify answer wording for style.
+Do not add confidence-aligned resolution layer behavior.
+Do not change routing, thresholds, or validation rules unless a failing prompt proves a specific bug and the fix is minimal.
+Do not use baseline as a publication answer.
+Do not treat advisory as failure.
+Do not treat a justified withhold as failure.
+
+The purpose is to prove the live deployed software works end-to-end with real self-contained prompts, or to identify the exact remaining backend bug and either fix it safely or open the right follow-up task.
