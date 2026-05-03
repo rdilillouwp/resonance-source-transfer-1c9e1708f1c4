@@ -53,7 +53,7 @@ export const GROUNDED_PROMPTS: readonly GroundedPrompt[] = [
     idx: 5,
     expectedRouteFamily: "research_analysis_evidence",
     body:
-      "A piece of art uses common symbolism (mirrors, shadows, solitude) and is widely described as \"deep.\" How can we critically evaluate whether something is genuinely meaningful versus just familiar symbolism?",
+      "A piece of art uses common symbolism such as mirrors, shadows, and solitude and is widely described as \"deep.\" How can we critically evaluate whether something is genuinely meaningful versus just familiar symbolism?",
   },
   {
     idx: 6,

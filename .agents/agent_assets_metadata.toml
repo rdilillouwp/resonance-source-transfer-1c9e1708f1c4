@@ -1614,3 +1614,45 @@ id = "oKx3QBBAAyp26Zg5qiQ3g"
 uri = "file://.local/qa/20260502T152752Z/exports/TASK_1249_FULL_REPORT.md"
 type = "text"
 title = "Task #1249 — Full Report (combined report + matrix + failing rows + bundle manifest)"
+
+[[outputs]]
+id = "oO8z-tCp9TGB2A59bjemN"
+uri = "file://.local/qa/task1264-20260503T073059Z/COMBINED_DELIVERABLE.md"
+type = "text"
+title = "Task #1264 — Combined Deliverable (everything in one file)"
+
+[[outputs]]
+id = "SSyCJbkVILD6YyNn7h3Tt"
+uri = "file://LIVE_PROTOCOL_VALIDATION_REPORT.md"
+type = "text"
+title = "LIVE_PROTOCOL_VALIDATION_REPORT.md"
+
+[[outputs]]
+id = "qrapcUOt6yiHYfWApKKst"
+uri = "file://.local/qa/task1264-20260503T073059Z/live-validation.json"
+type = "unspecified"
+title = "live-validation.json (matrix)"
+
+[[outputs]]
+id = "sGvtNOKBlSukLMw_BOB78"
+uri = "file://.local/qa/task1264-20260503T073059Z/failures.json"
+type = "unspecified"
+title = "failures.json (verdict + rule failures)"
+
+[[outputs]]
+id = "L_CV8wDxcq2TUaOHVOy0V"
+uri = "file://.local/qa/task1264-20260503T073059Z/responses.json"
+type = "unspecified"
+title = "responses.json (full per-prompt payloads)"
+
+[[outputs]]
+id = "FYG_tdBLL07YHJlfH1yfY"
+uri = "file://.local/qa/task1264-20260503T073059Z/p5_rerun_exact_spec.json"
+type = "unspecified"
+title = "p5_rerun_exact_spec.json (sid=198 re-run)"
+
+[[outputs]]
+id = "ImOwA34XSWL-EKoTQjolM"
+uri = "file://.local/qa/task1264-20260503T073059Z/COMBINED_FOLLOWUP_STRATEGY.md"
+type = "text"
+title = "Combined Follow-Up Strategy — #1265, #1266, #1267 fully expanded"
