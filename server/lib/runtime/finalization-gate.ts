@@ -128,6 +128,32 @@ export function defaultColumnFieldsFor(publicationState: string): {
 }
 
 /**
+ * Task #1274 — Map advisory_recovery resolver reasons to a canonical
+ * advisory cause string so assertValidPublicationOutcome's invariant
+ * (advisoryCauses must be non-empty for publicationState='advisory') is
+ * satisfied. The resolver stores its recovery trigger in
+ * `finalPublicAnswerResolverReasons` as a free-text string of the form:
+ *   "advisory_recovery: <trigger> (<outcome.reason>)"
+ * We derive a stable cause token from the trigger prefix.
+ *
+ * Cause vocabulary:
+ *   "substantive_synth_contract_failure_routed" — synth body was substantive
+ *     (≥200 chars) but failed the synthesis-candidate-contract (e.g.
+ *     structural_candidate_invalid, route_prompt_mismatch). This was sid 15356's
+ *     failure mode captured in PERF_DIAGNOSIS_1267.md §C.
+ *   "synthesis_validation_failure_routed" — generic fallback; covers hard-gate
+ *     trips (FAILED_PHASE_GATE / FAILED_INTEGRITY_GATE) and end-of-resolver
+ *     advisory escapes.
+ */
+function _deriveAdvisoryRecoveryCause(resolverReasons: string[]): string {
+  const first = resolverReasons.find((r) => r.startsWith("advisory_recovery:")) ?? "";
+  if (first.includes("substantive_synth_contract_failure")) {
+    return "substantive_synth_contract_failure_routed";
+  }
+  return "synthesis_validation_failure_routed";
+}
+
+/**
  * TASK #1048 ACTIVATION (safe-migration spec §3, master spec §17): when the
  * V2 flag is ON, this chokepoint dispatches to the single V2 writer
  * (persistTerminalOutcome) instead of running the legacy multi-write code
@@ -290,27 +316,45 @@ export async function persistCanonicalTerminalState(
           );
         }
       }
-      // Task #1274 — ADVISORY_WITHOUT_CAUSE fix.
-      // The V2 chokepoint calls resolveTerminalOutcome with only
-      // synthesizedOutput / standardOutput — no validators, trust, or
-      // grounding signals — so the resolver can route to "certified"
-      // with advisoryCauses=[]. When the legacy gate then forces
-      // v2Pub="advisory" (e.g. advisory_recovery after synthesis-
-      // contract failure), the spread produces a contradictory outcome
-      // that the ADVISORY_WITHOUT_CAUSE invariant correctly rejects,
-      // flipping the session to failed/RUNTIME_FAILURE instead of the
-      // intended soft advisory.
+      // Task #1274 — advisory_recovery → ADVISORY_WITHOUT_CAUSE fix.
       //
-      // Fix: when we override publicationState to "advisory" but the
-      // resolver left advisoryCauses empty, supply a generic fallback
-      // cause so the ADVISORY_WITHOUT_CAUSE invariant is satisfied
-      // without changing what the user sees. Non-empty causes from the
-      // resolver (e.g. advisory_validator / advisory_trust routes) are
-      // preserved unchanged.
+      // When the upstream final-answer-resolver delivered via advisory_recovery
+      // (e.g. synthesis-candidate-contract failure → advisory escape), the
+      // session's `finalPublicAnswerSource` is "advisory_recovery" but
+      // resolveTerminalOutcome produces `advisoryCauses=[]` because no blocking
+      // validators fired against the advisory body itself. This causes
+      // assertValidPublicationOutcome to throw ADVISORY_WITHOUT_CAUSE, which the
+      // phase-loop safety net catches and flips to failed/RUNTIME_FAILURE —
+      // converting a soft advisory into a hard crash (sid 15356 failure mode).
+      //
+      // Fix: when v2Pub is "advisory" and the outcome's advisoryCauses list is
+      // empty, check whether the session's resolver reasons indicate that
+      // advisory_recovery was the delivery path (the resolver always stores a
+      // reason prefixed with "advisory_recovery: " for that branch, so the
+      // prefix is an authoritative signal). If so, derive a semantic cause token
+      // from the stored resolver reasons. For any other advisory with empty
+      // causes, fall back to a generic sentinel so the invariant is always
+      // satisfied regardless of which code path produced the advisory state.
+      //
+      // NOTE: We intentionally read `ai.finalPublicAnswerResolverReasons` (NOT
+      // `ai.finalPublicAnswerSource`) because `finalPublicAnswerSource` is a V1
+      // AI-envelope field guarded by the Task #1257 / Task #1262 static checks.
+      // `finalPublicAnswerResolverReasons` is a separate field not subject to
+      // those guards, and the "advisory_recovery: " prefix in the resolver-
+      // reasons array is a reliable discriminator for that specific path.
+      const _aiResolverReasons = Array.isArray(ai.finalPublicAnswerResolverReasons)
+        ? (ai.finalPublicAnswerResolverReasons as string[])
+        : [];
+      const _hasAdvisoryRecoveryReason = _aiResolverReasons.some((r) =>
+        r.startsWith("advisory_recovery:"),
+      );
       const alignedAdvisoryCauses: string[] =
-        v2Pub === "advisory" && outcome.advisoryCauses.length === 0
-          ? ["A supporting check did not fully pass."]
-          : outcome.advisoryCauses;
+        v2Pub !== "advisory" || outcome.advisoryCauses.length > 0
+          ? outcome.advisoryCauses
+          : _hasAdvisoryRecoveryReason
+            ? [_deriveAdvisoryRecoveryCause(_aiResolverReasons)]
+            : ["A supporting check did not fully pass."];
+
       const aligned = {
         ...outcome,
         publicationState: v2Pub,

@@ -66,6 +66,7 @@
 import { describe, it, expect, beforeAll } from "vitest";
 import { storage } from "../../server/storage";
 import { finalizeSession } from "../../server/lib/runtime/phase-controller";
+import { persistCanonicalTerminalState } from "../../server/lib/runtime/finalization-gate";
 import {
   CROSS_PHASE_CONTRADICTION_WITHHOLD,
 } from "../../server/lib/runtime/cross-phase-contradiction-referee";
@@ -778,6 +779,124 @@ describe("Task #1006 — finalizeSession advisory recovery (E2E)", () => {
     const fallthroughDetails = fallthrough[0]?.details as Record<string, unknown> | undefined;
     expect(fallthroughDetails?.capArtifactValid).toBe(false);
     expect(String(fallthroughDetails?.capArtifactValidationFailureReason ?? "")).toContain("forceWithhold=true");
+  });
+
+  // ─────────────────────────────────────────────────────────────────────────
+  // Task #1274 regression coverage — advisory_recovery → ADVISORY_WITHOUT_CAUSE
+  // crash (sid 15356 failure mode).
+  //
+  // Root cause: when the final-answer-resolver delivers via advisory_recovery
+  // after the synthesis-candidate-contract rejects the synth body
+  // (structurally invalid / missing required contract elements), the gate's
+  // resolveTerminalOutcome call produces advisoryCauses=[] because no blocking
+  // validators fire against the advisory artifact itself. The downstream
+  // assertValidPublicationOutcome then throws ADVISORY_WITHOUT_CAUSE, which
+  // the phase-loop safety net catches and flips to failed/RUNTIME_FAILURE —
+  // converting a soft advisory into a hard crash.
+  //
+  // Fix (finalization-gate.ts _deriveAdvisoryRecoveryCause): when
+  //   v2Pub === "advisory" AND advisoryCauses.length === 0 AND
+  //   ai.finalPublicAnswerSource === "advisory_recovery",
+  // derive advisoryCauses from ai.finalPublicAnswerResolverReasons so the
+  // invariant is satisfied without weakening assertValidPublicationOutcome.
+  //
+  //   (8) Substantive synth that fails the candidate contract on a decision-
+  //       shaped prompt → advisory_recovery delivers → session must land as
+  //       advisory, NOT failed.
+  // ─────────────────────────────────────────────────────────────────────────
+
+  it("(8) Task #1274 sid-15356 write-site regression: advisory_recovery source + empty advisoryCauses → persistCanonicalTerminalState must NOT throw ADVISORY_WITHOUT_CAUSE", async () => {
+    // This test targets the write-site fix in persistCanonicalTerminalState
+    // (finalization-gate.ts) directly, reproducing the exact conditions of
+    // sid 15356:
+    //
+    //   Phase-controller:
+    //     1. Resolver returned advisory_recovery (synth failed candidate
+    //        contract → tryAdvisoryRecovery delivered an advisory body).
+    //     2. ai.finalPublicAnswerSource = "advisory_recovery" written to DB.
+    //     3. ai.finalPublicAnswerResolverReasons = [...] written to DB.
+    //     4. writeCanonicalTerminalStatus called with finalStatus="degraded",
+    //        outputStatus="delivered" (maps to v2Pub="advisory").
+    //
+    //   Bug (pre-fix):
+    //     resolveTerminalOutcome returns advisoryCauses=[] (no blocking
+    //     validators fired against the advisory body). The aligned object
+    //     inherited the empty array. assertValidPublicationOutcome threw
+    //     ADVISORY_WITHOUT_CAUSE. Phase-loop caught it and flipped to
+    //     failed/RUNTIME_FAILURE.
+    //
+    //   Fix:
+    //     _deriveAdvisoryRecoveryCause reads ai.finalPublicAnswerResolverReasons
+    //     and returns "substantive_synth_contract_failure_routed" (or the
+    //     generic sentinel), which is injected into aligned.advisoryCauses
+    //     before persistTerminalOutcome is called.
+    //
+    // We call persistCanonicalTerminalState directly (not finalizeSession) to
+    // bypass the full resolver and plant the exact pre-fix conditions in the
+    // database, just as the phase-controller would have left them.
+    const session = await storage.createSession({
+      protocolId,
+      provider: "openai",
+      status: "in_progress",
+    });
+    const sessionId = session.id;
+    await storage.updateSessionPhaseRoute(sessionId, ["phase_1"]);
+
+    // Plant the advisory body as synthesizedOutput (what the resolver stored
+    // as the advisory_recovery artifact body — substantive content).
+    await storage.updateSessionSynthesizedOutput(sessionId, SUBSTANTIVE_SYNTH);
+    await storage.updateSessionStandardOutput(sessionId, SUBSTANTIVE_SYNTH);
+
+    // Pre-seed the AI envelope exactly as the phase-controller would have
+    // written it after advisory_recovery delivered (step 2–3 above). The
+    // resolver reason string encodes the "substantive_synth_contract_failure"
+    // trigger so _deriveAdvisoryRecoveryCause returns the specific cause token.
+    await storage.updateSessionAdaptiveIntelligence(sessionId, {
+      isDecisionSession: true,
+      finalPublicAnswerSource: "advisory_recovery",
+      finalPublicAnswerResolverReasons: [
+        "advisory_recovery: substantive_synth_contract_failure:structural_candidate_invalid (advisory)",
+        "task_1256: substantive_synth_contract_failure(structural_candidate_invalid) → advisory_recovery delivered",
+      ],
+      deliveryState: "delivered",
+      isHardWithheld: false,
+    });
+
+    // Simulate the writeCanonicalTerminalStatus call with finalStatus="degraded"
+    // (set by the phase-controller for the advisory_recovery path) and
+    // outputStatus="delivered". deriveV2PublicationState maps this to "advisory".
+    // Before the fix this threw ADVISORY_WITHOUT_CAUSE inside persistTerminalOutcome.
+    await expect(
+      persistCanonicalTerminalState(
+        sessionId,
+        "completed_with_errors",  // status row value
+        "degraded",               // finalStatus → advisory via deriveV2PublicationState
+        "delivered",              // outputStatus
+        {},
+      ),
+    ).resolves.not.toThrow();
+
+    // Confirm the session row reflects advisory (not failed or in_progress).
+    const after = await storage.getSession(sessionId);
+    expect(after).toBeDefined();
+    expect(after!.publicationState).toBe("advisory");
+    expect(after!.status).not.toBe("failed");
+
+    // terminalOutcome is persisted inside adaptiveIntelligence (the V2 mirror
+    // stores it there via persist-terminal-outcome.ts).
+    const aiAfter = (after!.adaptiveIntelligence as Record<string, unknown>) || {};
+    const to = aiAfter.terminalOutcome as Record<string, unknown> | null | undefined;
+    expect(to).toBeDefined();
+    expect(to).not.toBeNull();
+
+    // The terminalOutcome must carry a non-empty advisoryCauses array so the
+    // invariant (advisory ⇒ advisoryCauses.length ≥ 1) holds.
+    const causes = (to ?? {}).advisoryCauses as string[] | undefined;
+    expect(Array.isArray(causes)).toBe(true);
+    expect((causes ?? []).length).toBeGreaterThan(0);
+    // The specific cause token derived from the substantive_synth_contract_failure
+    // resolver reason must be the dedicated token (not the generic fallback).
+    expect(causes![0]).toBe("substantive_synth_contract_failure_routed");
   });
 
   it("(7) Task #1062 idempotency: re-entry after prior advisory recovery does not re-fire the gate", async () => {
