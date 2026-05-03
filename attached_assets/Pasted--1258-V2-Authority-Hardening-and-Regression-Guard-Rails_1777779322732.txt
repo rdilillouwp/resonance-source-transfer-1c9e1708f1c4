@@ -1,0 +1,182 @@
+#1258 - V2 Authority Hardening and Regression Guard Rails
+
+What & Why
+
+Task #1257 establishes V2 (terminalOutcome) as the single authority for final answers and removes V1 as a runtime writer. However, several systemic risks remain that can silently reintroduce dual-path behavior or allow V1 fields to influence runtime decisions.
+
+This task hardens the system by enforcing strict read/write boundaries, centralizing authority access, and adding invariant guards and rollback safety.
+
+This is a protection task — NOT a behavior change.
+
+---
+
+Non-negotiable constraints
+
+- NO change to output content
+- NO change to routing, synthesis, validation, or publication logic
+- NO new fallback behavior
+- System output must remain byte-identical
+- All guards must fail loud in dev/test
+
+---
+
+Done looks like
+
+- All runtime reads of final answers go through a single authority helper
+- V1 fields cannot influence resolver, validation, or publication decisions
+- V1 mirror is strictly write-only from V2
+- A rollback flag exists to safely bypass V2 reads in emergencies
+- A parity test guarantees V1 and V2 outputs are identical
+- Any violation of authority rules throws (dev/test) or logs P0 (prod)
+
+---
+
+Step 1 — Introduce single authority helper
+
+Create:
+
+getCanonicalFinalAnswer(session)
+
+Behavior:
+
+- If terminalOutcome exists:
+    return terminalOutcome.finalAnswer
+
+- Else:
+    return finalPublicAnswer + set legacySessionFallback = true
+
+Rules:
+
+- ALL readers must use this helper
+- Direct access to finalPublicAnswer is forbidden outside legacy fallback
+
+---
+
+Step 2 — Ban V1 reads in decision logic
+
+Add invariant checks ensuring the following files NEVER read V1 fields:
+
+- final-answer-resolver.ts
+- phase-controller.ts
+- finalization-gate.ts
+- terminal-authority.ts
+
+Disallowed reads:
+
+- finalPublicAnswer
+- finalPublicAnswerSource
+- publication_state (V1)
+
+Violation:
+- throw in dev/test
+- log P0 in production
+
+---
+
+Step 3 — Enforce mirror is write-only
+
+Add invariant:
+
+If terminalOutcome exists:
+- V1 fields must NEVER be used as input into:
+  - resolver
+  - validator
+  - publication-state logic
+  - fallback logic
+
+Mirror is strictly:
+
+V2 → V1
+
+Never:
+
+V1 → V2 or V1 → decision logic
+
+---
+
+Step 4 — Add rollback safety flag
+
+Add feature flag:
+
+FORCE_V1_READ_FALLBACK (default OFF)
+
+When enabled:
+
+- Readers return V1 values even if V2 exists
+- Writers remain V2-only (no reactivation of V1 writers)
+
+Purpose:
+
+- emergency production rollback
+- debugging comparison
+
+---
+
+Step 5 — Add parity enforcement test
+
+Create test:
+
+v1_v2_output_parity.test.ts
+
+For a fixed session fixture:
+
+- Run V1 writer path (pre-migration snapshot)
+- Run V2 path
+
+Assert:
+
+finalPublicAnswer === terminalOutcome.finalAnswer
+
+Fail if any mismatch
+
+---
+
+Step 6 — Add authority invariant tests
+
+Add tests for:
+
+- V1 cannot be used when V2 exists
+- all readers use canonical helper
+- mirror fields equal V2 values
+- resolver never reads V1
+- rollback flag works as expected
+
+---
+
+Step 7 — Extend pipeline invariants
+
+Update assert-pipeline-invariants.ts:
+
+Add checks:
+
+- if terminalOutcome exists → V1 is never read
+- no mixed-source outputs
+- no dual-path execution
+
+---
+
+Step 8 — Validation
+
+Run:
+
+- full test suite
+- publish matrix (10 prompts)
+
+Acceptance:
+
+- no output changes
+- matrix still 5/5 PASS
+- no new logs or invariant violations
+
+---
+
+Acceptance criteria
+
+Task is complete only if:
+
+- All reads are centralized
+- V1 cannot influence decisions
+- rollback flag exists and works
+- parity test passes
+- system output unchanged
+- publish matrix remains 5/5 PASS

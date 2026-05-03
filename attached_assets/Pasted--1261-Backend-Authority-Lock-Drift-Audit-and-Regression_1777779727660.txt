@@ -1,0 +1,326 @@
+#1261 - Backend Authority Lock, Drift Audit, and Regression Hardening
+
+What & Why
+
+Post-#1257 the system has transitioned to V2 (terminalOutcome) as the single runtime writer of final answers. However, residual risks remain:
+
+- Legacy V1 fields may still be read in some code paths
+- Hidden fallback paths could reintroduce dual-path behavior
+- No centralized enforcement of read authority
+- Missing regression tests for critical publish invariants
+- No complete audit of remaining V1 references
+
+This task performs a coordinated backend sweep to:
+
+1. Enforce V2 as the ONLY authority
+2. Prevent V1 from influencing runtime decisions
+3. Audit all remaining legacy references
+4. Lock invariants with regression tests
+
+This is a **protection + verification task**.
+
+---
+
+Non-negotiable constraints
+
+- NO change to output content
+- NO change to routing, synthesis, validation, or publication logic
+- NO new fallback behavior
+- System output must remain byte-identical
+- Publish matrix must remain 5/5 PASS
+- Fail loud in dev/test, log P0 in production
+
+---
+
+## STREAM A — V2 Authority Hardening (Implementation)
+
+### Step A1 — Canonical authority helper
+
+Create:
+
+getCanonicalFinalAnswer(session)
+
+Behavior:
+
+- If terminalOutcome exists:
+    return terminalOutcome.finalAnswer
+
+- Else:
+    return finalPublicAnswer AND mark:
+    legacySessionFallback = true
+
+Rules:
+
+- ONLY display/read surfaces may use this helper
+- Decision logic MUST NOT use this helper
+
+---
+
+### Step A2 — Migrate read surfaces
+
+Replace direct reads ONLY in:
+
+- public-response-assembler.ts
+- public-response-for-session.ts
+- artifact-for-session.ts (PDF/report)
+- admin viewer (ip-assessment.tsx)
+- diagnostics / projection layers
+
+DO NOT use helper in:
+
+- final-answer-resolver.ts
+- phase-controller.ts
+- finalization-gate.ts
+- terminal-authority.ts
+- validators
+
+Those must read V2 directly.
+
+---
+
+### Step A3 — Ban V1 reads in decision logic
+
+Add runtime guards:
+
+Disallow reading:
+
+- finalPublicAnswer
+- finalPublicAnswerSource
+- V1 publication_state
+
+In:
+
+- final-answer-resolver.ts
+- phase-controller.ts
+- finalization-gate.ts
+- terminal-authority.ts
+
+Violation behavior:
+
+- dev/test → throw
+- prod → log P0
+
+---
+
+### Step A4 — Mirror is write-only
+
+Enforce invariant:
+
+If terminalOutcome exists:
+
+- V1 fields must NEVER be used as input into:
+  - resolver
+  - validator
+  - publication logic
+  - fallback logic
+
+Mirror direction:
+
+V2 → V1 ONLY
+
+---
+
+### Step A5 — Rollback safety flag
+
+Add:
+
+FORCE_V1_READ_FALLBACK (default OFF)
+
+When enabled:
+
+- helper returns V1 values even if V2 exists
+- V1 writers remain disabled
+
+Purpose:
+
+- emergency rollback
+- debugging comparison
+
+---
+
+### Step A6 — Extend pipeline invariants
+
+Update:
+
+assert-pipeline-invariants.ts
+
+Add checks:
+
+- if terminalOutcome exists → V1 is never read
+- no mixed-source outputs
+- no dual-path execution
+- V1 mirrors equal V2 values
+
+---
+
+## STREAM B — Backend Authority Drift Audit (Read-only)
+
+### Step B1 — Full code search
+
+Search for:
+
+- finalPublicAnswer
+- finalPublicAnswerSource
+- publication_state
+- synthesizedOutput (as fallback)
+- standardOutput
+- provisional_baseline_fallback
+- withhold_message
+- TERMINAL_OUTCOME_V2
+- PUBLIC_RESPONSE_V2
+
+---
+
+### Step B2 — Classify each occurrence
+
+For every finding:
+
+- file path
+- line number
+- code snippet
+
+Classification:
+
+- OK mirror
+- OK legacy fallback
+- forbidden decision read
+- forbidden writer
+- needs migration
+- test-only
+
+---
+
+### Step B3 — Produce report
+
+Output:
+
+BACKEND_AUTHORITY_DRIFT_AUDIT.md
+
+Include:
+
+- full findings list
+- summary by category
+- any remaining risk areas
+- recommended follow-up tasks (if needed)
+
+NO CODE CHANGES in this stream.
+
+---
+
+## STREAM C — Regression Hardening (Tests)
+
+### Step C1 — Core invariant tests
+
+Add tests proving:
+
+1. No published row uses:
+   finalPublicAnswerSource = withhold_message
+
+2. No synthesizedOutput ≥ 200 chars can result in:
+   provisional_baseline_fallback
+
+3. standardOutput is never selected as protocol answer
+
+4. V1 mirrors equal V2 terminalOutcome
+
+5. V1 cannot act as authority when V2 exists
+
+6. Legacy sessions render ONLY via:
+   legacySessionFallback = true
+
+---
+
+### Step C2 — Parity test
+
+Create:
+
+v1_v2_output_parity.test.ts
+
+For fixed fixture:
+
+- run V1 path (snapshot)
+- run V2 path
+
+Assert:
+
+finalPublicAnswer === terminalOutcome.finalAnswer
+
+---
+
+### Step C3 — Reader authority tests
+
+Verify:
+
+- all read surfaces use helper
+- no direct V1 reads outside fallback
+- decision logic never uses helper
+
+---
+
+### Step C4 — Publish matrix invariant tests
+
+Encode rules:
+
+- no baseline fallback over substantive synth
+- no withhold_message on published rows
+- no WITHHELD_OTHER
+- no candidate_generation_empty
+- standardOutput_used = false
+
+---
+
+## Validation
+
+Run:
+
+- npx tsc
+- vitest unit
+- vitest contracts
+- vitest DOM
+- verify-output-pipeline
+- verify-migrations
+
+Then:
+
+Run publish matrix (10 prompts)
+
+---
+
+## Acceptance criteria
+
+Task is complete ONLY if:
+
+- V2 is sole authority
+- V1 cannot influence decisions
+- helper is used correctly (read surfaces only)
+- rollback flag works
+- audit report is complete
+- all tests pass
+- publish matrix = 5/5 PASS
+- output is byte-identical
+
+---
+
+## Out of scope
+
+- confidence layer (#1253)
+- routing/synthesis changes
+- UI changes
+- DB column removal
+- new fallback logic
+
+---
+
+## Relevant files
+
+server/lib/runtime/*
+server/lib/runtime/output/*
+server/lib/runtime/terminal-outcome/*
+server/routes.ts
+server/storage.ts
+
+shared/*
+client/src/pages/admin/ip-assessment.tsx
+
+tests/*
+scripts/qa/run-publish-matrix.ts
