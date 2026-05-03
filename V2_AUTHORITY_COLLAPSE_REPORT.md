@@ -170,6 +170,47 @@ This task environment is isolated from the production runtime; the following mus
 
 This live publish-matrix smoke and the rollback drill are the only Task #1257 acceptance steps that **cannot** be executed from this environment.
 
+### 9.1 Round-2 Revalidation — Task #1269 (2026-05-03)
+
+**Run window:** `2026-05-03T22:32:30Z` → `2026-05-03T23:12:08Z`
+**Deployed build:** `f49b1066` (Published your App, includes #1265 + #1268 fixes)
+**Report artifact:** `.local/qa/task1269-r5-20260503T223220Z/LIVE_PROTOCOL_VALIDATION_REPORT.md`
+**Harness:** `scripts/qa/run-final-live-production-validation.ts` (step mode, bypass via `VALIDATION_BYPASS_SECRET` HMAC)
+
+**Per-row summary:**
+
+| Prompt | SID | pubState | pubReasonCode | R# |
+|--------|-----|---------|---------------|----|
+| P1 (personal_advisory_reflection) | 219 | **failed** | RUNTIME_FAILURE | **R1 = FAIL** |
+| P2 (research_analysis_evidence) | 220 | certified | CERTIFIED | R2 = PASS |
+| P3 (decision_ethics_tradeoff) | 221 | withheld | WITHHELD_EMPTY_OR_INVALID | R3 = PASS |
+| P4 (decision_ethics_tradeoff) | 222 | withheld | WITHHELD_EMPTY_OR_INVALID | R4 = PASS |
+| P5 (research_analysis_evidence) | 223 | certified | CERTIFIED | R5 = PASS |
+| P6 (research_analysis_evidence) | 224 | certified | CERTIFIED | R6 = PASS |
+| P7 (personal_advisory_reflection) | 225 | **failed** | RUNTIME_FAILURE | **R7 = FAIL** |
+| P8 (research_analysis_evidence) | 226 | certified | CERTIFIED | R8 = PASS |
+| P9 (research_analysis_evidence) | 227 | certified | CERTIFIED | R9 = PASS |
+| P10 (personal_advisory_reflection) | 229 | advisory | ADVISORY_R6_FIELD_PROJECTION_GAP | R10 = PASS |
+
+**Structural invariant checks (all absent = PASS):**
+
+| Check | Result |
+|-------|--------|
+| `withholdReason = 'withheld_unspecified'` (#1265 F-1) | NONE ✓ |
+| `publicationReasonCode = null` for certified/advisory/withheld (#1265 F-1) | NONE ✓ |
+| Canned no-usable-answer envelope published as advisory (#1265 F-2) | NONE ✓ |
+| `scaffoldGenerated` non-null (#1268 F-3) | NONE ✓ |
+| P0 invariant log lines (`assertValidPublicationOutcome`, `assertV1MirrorMatchesV2`, etc.) | ZERO ✓ |
+
+**Rerun consistency:** rerun-6 (P6) and rerun-9 (P9) both certified, matching their primaries ✓
+**Public viewer spot-check (SID 220):** viewer `protocolOutput` = admin `synthesizedOutput` ✓
+
+**VERDICT: BLOCKED — 8/10 rules pass**
+
+P1 and P7 both produced `RUNTIME_FAILURE / Routes terminal write (route_failed)` on the `personal_advisory_reflection` route family (`synthValidationState: FAILED`, `validationResult.passed: false`, zero hardlocks, zero explicit errors). This failure mode is NOT covered by #1265 or #1268. Per task spec: "New failure mode not covered → file a NEW task with the failure pattern, halt." #1270 is not promoted.
+
+**Operator:** Task #1269 round-2, Replit agent (main branch), 2026-05-03T23:12:08Z
+
 ## 10. Risk
 
 - **Behaviour change risk:** none expected. V2 was already the writer (Task #1255); this task only consolidates reads to a single accessor and bans V1 writes outside the chokepoint. The V1 mirror values are byte-equal to V2 by construction (`assertV1MirrorMatchesV2`), so the accessor's V2 branch and V1 branch return the same bytes.
