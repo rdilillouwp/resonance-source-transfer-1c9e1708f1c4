@@ -1,0 +1,82 @@
+Paste this as the quality floor master spec:
+
+Add a final, non-bypassable quality floor gate before user delivery.
+This gate must run after synthesis, after advisory recovery, after formatting, and immediately before persistence/user-visible delivery.
+The task is not complete unless the system cannot deliver a broken response while still reporting success.
+FINAL_OUTPUT_QUALITY_GATE
+For every user-visible output, assert:
+1. No internal markup
+FAIL if body contains:
+- "<!--"
+- "-->"
+- "BLOCK_"
+- "BLOCK_EXECUTIVE_BRIEF"
+- "BLOCK_CORE_READ"
+- "BLOCK_FULL_ANALYSIS"
+2. No answerable-prompt refusal
+If prompt is answerable and no safety/policy block exists, FAIL if body contains:
+- "I can't answer"
+- "I cannot answer"
+- "cannot be resolved"
+- "cannot be fully resolved"
+- "insufficient information"
+- "not enough information"
+- "please clarify"
+- "I can't release a reliable answer"
+Answerable means:
+- prompt contains a concrete scenario, object, subject, or dilemma
+- prompt asks for interpretation, advice, comparison, reasoning, or decision help
+- prompt does not require unavailable private facts
+- no safety/policy block applies
+If answerable but uncertain:
+- deliver advisory output
+- state assumptions
+- give conditional analysis
+- explain what would change the answer
+3. Personal advisory quality floor
+If route = personal_advisory_reflection, output must contain:
+- conditional reasoning
+- a decision boundary
+- at least one concrete next action
+FAIL if it is only a generic listicle or contains generic filler such as:
+- "clarify your why"
+- "stay consistent"
+- "fight perfectionism"
+- "set SMART goals"
+- "break it into smaller steps"
+unless those are supported by prompt-specific reasoning.
+4. Minimum substance check
+For advisory/certified answers:
+- body must be non-empty
+- body must be substantive
+- body must directly address the user’s prompt
+FAIL if:
+- body is under the configured route minimum
+- body is mostly caveats/refusal
+- body does not mention the concrete subject of the prompt
+5. Publication-state consistency
+Before persistence:
+- certified/advisory must have substantive body
+- certified/advisory must not contain canned no-answer envelope
+- withheld must have withheldCauses and publicationReasonCode
+- withheld must not use withheld_unspecified
+- failed must have failureCause or publicationReasonCode
+On failure:
+- do not silently publish
+- do not convert to generic failure unless safety requires it
+- route to one bounded repair pass
+- if repair still fails, withhold with explicit reason code
+Required tests:
+- P10 must no longer return refusal/template output
+- P14 must no longer return generic productivity listicle
+- P12/P13 must contain zero internal block markup
+- P11/P12 must not regress
+- all delivered outputs must pass FINAL_OUTPUT_QUALITY_GATE
+Do not change:
+- core protocol architecture
+- prompt wording
+- scoring rubric
+- validation harness
+- frontend copy
+Goal:
+Raise the product floor without weakening the protocol. The system may still be advisory, but it may not be empty, generic, internally marked up, or contradictory.

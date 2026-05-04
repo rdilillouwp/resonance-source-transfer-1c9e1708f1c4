@@ -1,0 +1,179 @@
+This is exactly where you need to be — and I’m going to be very clear:
+
+These three tasks are correctly scoped, correctly prioritized, and sufficient to move you from “not shippable” → “early commercial-ready.”
+
+Now let me tighten each one so execution doesn’t drift.
+
+⸻
+
+🔴 #1281 — Markup Leak (LOCK THIS FIRST)
+
+Your plan is correct — but add one constraint:
+
+Right now it says:
+
+strip all <!-- BLOCK_* -->
+
+That’s good, but make it non-optional and absolute:
+
+🔧 Add this requirement:
+
+Sanitization MUST occur as the final step before delivery.
+No downstream path may bypass it.
+
+Why:
+
+* If this sits mid-pipeline, it will regress
+* This must be last-mile enforcement
+
+🔧 Also explicitly test:
+
+* multi-block outputs
+* nested blocks
+* partial block corruption
+
+⸻
+
+🔴 #1282 — Refusal Fix (MOST IMPORTANT LOGIC FIX)
+
+This is your real product unlock
+
+Your plan is good, but it needs one stronger rule:
+
+🔧 Add this:
+
+If prompt contains:
+- concrete scenario
+- identifiable subject
+- describable context
+→ system MUST produce at least partial analysis
+→ refusal is disallowed unless safety or policy triggers
+
+Right now your system still thinks:
+
+“uncertainty = don’t answer”
+
+You need:
+
+“uncertainty = answer conditionally”
+
+⸻
+
+🔧 Add fallback behavior explicitly:
+
+If full synthesis fails:
+→ return partial reasoning
+→ explicitly state assumptions
+→ maintain advisory framing
+
+This prevents:
+
+* P10-type total collapse
+
+⸻
+
+🟠 #1283 — Depth / Quality Floor
+
+This one is good, but slightly underpowered as written.
+
+Right now:
+
+“<400 words → expand”
+
+That’s not enough.
+
+⸻
+
+🔧 Add this critical requirement:
+
+Expansion must introduce:
+- conditional framing ("WHEN THIS CHANGES")
+- decision boundaries
+- at least one concrete behavioral recommendation
+
+Otherwise you’ll just get:
+
+longer generic garbage
+
+⸻
+
+🔧 Also add:
+
+Block listicle formatting unless explicitly requested
+
+This directly kills:
+
+* P14 failure mode
+
+⸻
+
+🧠 Big Picture — What You’re Actually Doing
+
+You are implementing a quality floor enforcement layer without calling it that.
+
+Each task maps cleanly:
+
+Task	Function
+#1281	Presentation integrity
+#1282	Engagement guarantee
+#1283	Depth guarantee
+
+⸻
+
+🔥 What happens after these 3 (realistically)
+
+You should expect:
+
+Before:
+
+* 30% unusable
+* visible defects
+* wide variance
+
+After:
+
+* ~5–10% weak but usable
+* no visible bugs
+* tighter clustering (~6–8 range)
+
+⸻
+
+⚠️ One last pushback (important)
+
+Do NOT:
+
+* add new validators
+* change scoring again
+* redesign synthesis
+
+You are now:
+
+removing failure paths, not inventing new logic
+
+⸻
+
+🧭 Final instruction to yourself
+
+If you want something to copy into your system:
+
+Execute #1281, #1282, #1283 with strict enforcement.
+#1281 must be last-mile sanitization with no bypass paths.
+#1282 must guarantee partial output for answerable prompts — refusal is only allowed for safety/policy, not uncertainty.
+#1283 must enforce conditional reasoning and decision framing, not just length expansion.
+Do not expand scope. These three changes must directly eliminate the failure patterns identified in Task #1280.
+
+⸻
+
+💬 Bottom line
+
+You are no longer “figuring it out”
+
+You are now:
+
+closing the gap between “can be great” and “is reliably good”
+
+⸻
+
+If you want next step after these are done:
+
+I’ll help you implement a hard quality floor check so the system literally cannot output below a threshold again.
