@@ -65,6 +65,10 @@ args = "test:dom"
 task = "workflow.run"
 args = "verify-pipeline"
 
+[[workflows.workflow.tasks]]
+task = "workflow.run"
+args = "qa-1280"
+
 [[workflows.workflow]]
 name = "Start application"
 author = "agent"
@@ -164,6 +168,17 @@ args = "npx tsx scripts/verify-output-pipeline.ts && npx vitest run --config vit
 
 [workflows.workflow.metadata]
 isValidation = true
+
+[[workflows.workflow]]
+name = "qa-1280"
+author = "agent"
+
+[workflows.workflow.metadata]
+outputType = "console"
+
+[[workflows.workflow.tasks]]
+task = "shell.exec"
+args = "VALIDATION_BYPASS_TOKEN=acc7c410ecd5d3811e08c9014e73626a2c43478a3e8f504983e06015425463d2 npx tsx scripts/qa/run-task1280-all-prompts.ts"
 
 [agent]
 integrations = ["javascript_openai_ai_integrations:2.0.0"]
