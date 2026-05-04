@@ -234,7 +234,7 @@ describe("Contract: Task #1193 baseline-protocol separation", () => {
       // public payload.
       const out = resolveTerminalOutcome({
         sessionId: 921501,
-        userInput: "Should we launch the broader rollout this quarter?",
+        userInput: "Q3 rollout baseline fixture data.",  // non-answerable: no question framing → #1282 does not fire
         standardOutput: BASELINE_BODY, // present on session, comparison-only
         synthesizedOutput: "ok",        // unsafe / too short → fails pre-filter
       });

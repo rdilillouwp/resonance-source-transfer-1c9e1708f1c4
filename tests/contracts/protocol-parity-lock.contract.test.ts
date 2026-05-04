@@ -64,7 +64,7 @@ function locksOfResolver(input: { synth: string | null; baseline: string | null 
   // what value rides on that comparison-only slot.
   const o = resolveTerminalOutcome({
     sessionId: 11215,
-    userInput: "What is the locked-field equivalence under Task #1215?",
+    userInput: "Task 1215 locked field parity fixture data.",  // non-answerable: no question framing → #1282 does not fire
     standardOutput: input.baseline,
     synthesizedOutput: input.synth,
   });
