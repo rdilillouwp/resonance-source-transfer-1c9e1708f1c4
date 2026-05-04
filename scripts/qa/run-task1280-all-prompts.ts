@@ -14,6 +14,7 @@
  */
 import { promises as fs } from "node:fs";
 import * as path from "node:path";
+import { computeValidationBypassToken, utcDay } from "../../server/lib/validation-bypass.js";
 
 const BASE = process.env.BASE_URL ?? "https://urbanwolfprotocol.com";
 const ADMIN_EMAIL = process.env.ADMIN_EMAIL!;
@@ -196,29 +197,77 @@ async function run(): Promise<void> {
   }
   console.log("[1] Admin login OK");
 
-  // 1b. Fetch a fresh bypass token for the current workspace egress IP.
+  // 1b. Compute a fresh bypass token for the current workspace egress IP.
   //
-  // The static VALIDATION_BYPASS_TOKEN in the workflow env var is HMAC(secret, ip:day).
-  // It becomes stale when the Replit container is recycled (new egress IP) or the UTC
-  // day rolls over. When stale, verifyValidationBypass returns ok=false, the rate-limit
-  // gate fires after the 10th session, and blocked attempts escalate toward a permanent
-  // IP ban — even though a valid admin session and QA invite were used throughout.
+  // The static VALIDATION_BYPASS_TOKEN is HMAC(secret, ip:day) and becomes stale when
+  // the Replit container is recycled (new egress IP) or the UTC day rolls over. When
+  // stale, verifyValidationBypass returns ok=false, the gate fires after the 10th
+  // session, and blocked attempts escalate toward a permanent IP ban.
   //
-  // Fix: ask the server to mint a token for the caller's *current* IP using its own
-  // VALIDATION_BYPASS_SECRET. Admin auth is required; the secret never leaves the server.
-  // The computation is identical to mint-validation-token.ts — this is just the
-  // server-side counterpart that keeps the harness self-contained per run.
+  // Priority order:
+  //   A) VALIDATION_BYPASS_SECRET in env → compute token directly (same algorithm as
+  //      mint-validation-token.ts; no deployment or admin endpoint needed).
+  //   B) GET /api/admin/qa/bypass-token on the target server → works after the
+  //      endpoint is deployed to production.
+  //   C) Fall back to the static VALIDATION_BYPASS_TOKEN (may be stale).
+  //
+  // NOTE: the bypass check in the run gate (routes.ts) runs BEFORE the permanent-ban
+  // check, so a valid bypass token gates around any existing IP ban automatically.
+  // The explicit ban-clear below is belt-and-suspenders hygiene only.
   {
-    const bypassResp = await http(adminJar, "GET", "/api/admin/qa/bypass-token", undefined, true);
-    if (bypassResp.status === 200 && typeof bypassResp.json?.token === "string") {
-      BYPASS = bypassResp.json.token;
-      const egIp: string = bypassResp.json.ip ?? "?";
-      console.log(
-        `[1b] Fresh bypass token minted: ip=${egIp} day=${bypassResp.json.day ?? "?"} prefix=${BYPASS.slice(0, 8)}`,
-      );
-      // Clear any pre-existing IP ban accumulated from previous stale-token runs so
-      // the gate does not immediately block P1 of this run.
-      const encodedIp = encodeURIComponent(egIp);
+    let egressIp: string | null = null;
+
+    const bypassSecret = process.env.VALIDATION_BYPASS_SECRET;
+    if (bypassSecret) {
+      // Path A — compute locally; fetch egress IP from a neutral echo endpoint.
+      // This is what the production load balancer sees on the inbound run request
+      // (same NAT'd egress IP as outbound connections from this container).
+      try {
+        const ipResp = await fetch("https://api.ipify.org?format=text");
+        if (ipResp.ok) egressIp = (await ipResp.text()).trim();
+      } catch (err) {
+        console.warn(`[1b] api.ipify.org fetch failed: ${err}`);
+      }
+      if (egressIp) {
+        const day = utcDay();
+        BYPASS = computeValidationBypassToken(bypassSecret, egressIp, day);
+        console.log(
+          `[1b] Fresh bypass token computed locally: ip=${egressIp} day=${day} prefix=${BYPASS.slice(0, 8)}`,
+        );
+      } else {
+        console.warn("[1b] Could not determine egress IP — skipping local token computation");
+      }
+    }
+
+    if (!egressIp) {
+      // Path B — ask the server to compute the token for us (requires the
+      // GET /api/admin/qa/bypass-token endpoint to be deployed on the target).
+      const bypassResp = await http(adminJar, "GET", "/api/admin/qa/bypass-token", undefined, true);
+      if (bypassResp.status === 200 && typeof bypassResp.json?.token === "string") {
+        BYPASS = bypassResp.json.token;
+        egressIp = bypassResp.json.ip ?? null;
+        console.log(
+          `[1b] Fresh bypass token from server: ip=${egressIp ?? "?"} day=${bypassResp.json.day ?? "?"} prefix=${BYPASS.slice(0, 8)}`,
+        );
+      } else if (bypassResp.status === 503) {
+        console.warn(
+          "[1b] VALIDATION_BYPASS_SECRET not set on server — bypass will be inactive.",
+        );
+        BYPASS = "";
+      } else {
+        console.warn(
+          `[1b] Server bypass-token endpoint returned ${bypassResp.status} — ` +
+            "falling back to static VALIDATION_BYPASS_TOKEN (may be stale)",
+        );
+        // Path C — static fallback (BYPASS already holds VALIDATION_BYPASS_TOKEN).
+      }
+    }
+
+    // Belt-and-suspenders: clear any existing IP ban for the egress IP so that
+    // a previously banned run does not block session creation in the ban pre-check.
+    // (The bypass token already gates the permanent-ban check, so this is hygiene only.)
+    if (egressIp) {
+      const encodedIp = encodeURIComponent(egressIp);
       const banClearResp = await http(
         adminJar,
         "DELETE",
@@ -227,23 +276,12 @@ async function run(): Promise<void> {
         true,
       );
       if (banClearResp.status === 200) {
-        console.log(`[1b] Cleared any existing IP ban for ${egIp}`);
+        console.log(`[1b] Cleared any existing IP ban for ${egressIp}`);
       } else {
         console.warn(
-          `[1b] Ban-clear returned ${banClearResp.status} (no prior ban or non-fatal) — continuing`,
+          `[1b] Ban-clear returned ${banClearResp.status} (no prior ban, or non-fatal) — continuing`,
         );
       }
-    } else if (bypassResp.status === 503) {
-      console.warn(
-        "[1b] VALIDATION_BYPASS_SECRET not set on server — bypass will be inactive. " +
-          "Rate-limit gate will fire after 10 sessions.",
-      );
-      BYPASS = "";
-    } else {
-      console.warn(
-        `[1b] /api/admin/qa/bypass-token returned ${bypassResp.status} — ` +
-          "falling back to static BYPASS env var (may be stale)",
-      );
     }
   }
 
