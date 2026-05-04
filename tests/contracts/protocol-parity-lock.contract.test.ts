@@ -65,7 +65,7 @@ function locksOfResolver(input: { synth: string | null; baseline: string | null 
   // what value rides on that comparison-only slot.
   const o = resolveTerminalOutcome({
     sessionId: 11215,
-    userInput: "Task 1215 locked field parity fixture data.",  // non-answerable: no question framing → #1282 does not fire
+    userInput: "Task 1215 locked field parity fixture.",
     standardOutput: input.baseline,
     synthesizedOutput: input.synth,
   });
@@ -132,7 +132,7 @@ describe("Protocol parity lock — resolver locked fields are byte-equal across 
     // Guard: the fixture userInput in locksOfResolver must stay non-answerable.
     // If isAnswerable() ever returns true for it, #1282 fires and produces advisory
     // instead of withheld — breaking the F-002 invariant this test locks.
-    expect(isAnswerable("Task 1215 locked field parity fixture data.")).toBe(false);
+    expect(isAnswerable("Task 1215 locked field parity fixture.")).toBe(false);
     const results = new Map<Mode, ReturnType<typeof locksOfResolver>>();
     for (const m of MODES) {
       results.set(m, locksOfResolver({ synth: TINY_SYNTH, baseline: SUBSTANTIVE_BASELINE }));

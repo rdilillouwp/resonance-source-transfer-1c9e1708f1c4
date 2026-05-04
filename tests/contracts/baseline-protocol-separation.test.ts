@@ -236,10 +236,10 @@ describe("Contract: Task #1193 baseline-protocol separation", () => {
       // Guard: the fixture userInput must stay non-answerable. If isAnswerable()
       // ever returns true for this string, #1282 fires and the resolver produces
       // advisory instead of withheld — breaking the F-002 invariant this test locks.
-      expect(isAnswerable("Q3 rollout baseline fixture data.")).toBe(false);
+      expect(isAnswerable("Q3 rollout baseline comparison data.")).toBe(false);
       const out = resolveTerminalOutcome({
         sessionId: 921501,
-        userInput: "Q3 rollout baseline fixture data.",  // non-answerable: no question framing → #1282 does not fire
+        userInput: "Q3 rollout baseline comparison data.",
         standardOutput: BASELINE_BODY, // present on session, comparison-only
         synthesizedOutput: "ok",        // unsafe / too short → fails pre-filter
       });
