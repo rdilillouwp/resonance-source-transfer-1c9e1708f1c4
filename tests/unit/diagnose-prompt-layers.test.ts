@@ -766,6 +766,22 @@ describe("diagnose-prompt-layers — Stage 2 candidate-source contract", () => {
   });
 
   it("live opt-in surfaces a clear actionable Stage-2 error when no LLM credentials are available", async () => {
+    // This test verifies that the runner surfaces a clear Stage-2 error
+    // message when no LLM credentials are present. In environments WITH
+    // credentials (e.g. CI, post-merge) the live synthesis call succeeds
+    // and no exception is thrown — so the assertions never run and the
+    // test just burns the full 60s timeout. Skip when credentials are present.
+    // All three env vars mirror what openai.ts uses to detect credentials.
+    // The Replit managed integration injects AI_INTEGRATIONS_OPENAI_API_KEY;
+    // the direct-key path uses process.env.OpenAI or OPENAI_API_KEY.
+    const hasCredentials = !!(
+      process.env.AI_INTEGRATIONS_OPENAI_API_KEY ||
+      process.env.OpenAI ||
+      process.env.OPENAI_API_KEY
+    );
+    if (hasCredentials) {
+      return; // skip — credential-present environments cannot trigger the Stage-2 error path
+    }
     const dir = await fs.mkdtemp(path.join(os.tmpdir(), "dpl-stage2-live-optin-"));
     const opts = baseOptions(
       FIXTURE_GRIEF_PAINTING.prompt,
