@@ -1,0 +1,191 @@
+Stop. Reset execution to a controlled, deterministic state.
+
+We are preparing for a clean rerun of Task #1280 (Product Quality Evaluation).
+Do NOT run it yet.
+
+────────────────────────
+PHASE 0 — QA SUBMISSION PATH (REQUIRED FIRST)
+
+The evaluation harness must be able to submit prompts through the normal user flow without being blocked by IP, rate limiting, or anti-abuse controls.
+
+Implement a QA-safe submission path.
+
+Requirements:
+
+- Use a dedicated QA/test invite or QA session mode.
+- The QA runner must submit prompts through the SAME user-facing route as production users.
+- Do NOT globally disable or weaken security systems.
+
+Scope the allowance narrowly:
+- Only QA/test invite or explicit QA runner identity
+- Only evaluation sessions
+- Only the defined evaluation prompt set
+- Only during the test window or QA environment
+
+Logging (required):
+- session id
+- invite id
+- prompt id
+- timestamp
+- reason = qa_evaluation_allowance
+
+If a prompt is blocked:
+- classify as SECURITY_BLOCKED
+- do NOT treat it as output-quality failure
+
+Acceptance:
+- QA prompts pass through without false IP/security blocking
+- Production protections remain intact for real users
+- No workaround flows, retries, or bypass hacks are introduced
+
+Run one smoke test through the standard user path before continuing.
+
+────────────────────────
+PHASE 1 — FIX KNOWN FAILURE PATTERNS
+
+Execute ONLY these tasks:
+
+#1281 — Markup Leak (P0)
+- Strip all <!-- BLOCK_* --> tags
+- Sanitization MUST be the final step before delivery
+- No output may contain:
+  "<!--", "-->", "BLOCK_"
+
+FAIL if any appear in delivered output.
+
+────────────────────────
+
+#1282 — Refusal Fix (P0)
+
+Define answerable prompt:
+- contains concrete subject or scenario
+- contains describable context
+- asks for reasoning, interpretation, or advice
+- no safety/policy restriction
+
+HARD RULE:
+IF prompt is answerable:
+→ system MUST produce non-empty analysis
+→ refusal is forbidden
+
+FAIL if output contains:
+- "I can't answer"
+- "cannot be resolved"
+- "insufficient information"
+- "please clarify"
+- "I can't release a reliable answer"
+
+Fallback requirement:
+If full synthesis fails:
+→ return partial reasoning
+→ state assumptions
+→ maintain advisory framing
+
+────────────────────────
+
+#1283 — Personal Advisory Depth (P1)
+
+For route = personal_advisory_reflection:
+
+Output MUST include:
+1. Conditional reasoning ("WHEN this changes…")
+2. Decision boundary ("If X → do Y, else → do Z")
+3. At least one concrete action
+
+FAIL if:
+- generic listicle format
+- generic filler phrases:
+  "clarify your why"
+  "stay consistent"
+  "fight perfectionism"
+  "set SMART goals"
+  "break it into smaller steps"
+
+Expansion rule:
+If output lacks required structure → force one expansion pass.
+
+────────────────────────
+PHASE 2 — FINAL OUTPUT QUALITY GATE (NON-BYPASSABLE)
+
+Add a final gate before delivery:
+
+validateOutput(output):
+
+FAIL if:
+- internal markup present
+- answerable prompt returns refusal
+- advisory output lacks conditional reasoning
+- output is generic listicle
+- body is empty or non-substantive
+
+On failure:
+- do NOT silently publish
+- run one bounded repair pass
+- if still failing → WITHHOLD with explicit reason
+
+────────────────────────
+PHASE 3 — RERUN CONDITIONS
+
+ONLY run Task #1280 after:
+
+- QA submission path verified
+- #1281 implemented and active
+- #1282 implemented and active
+- #1283 implemented and active
+- Final Output Quality Gate enforced in runtime
+
+NO exceptions.
+
+────────────────────────
+PHASE 4 — RERUN EXECUTION
+
+Run EXACT same evaluation:
+
+- Same 15 prompts (P1–P15)
+- Same scoring rubric (D1–D7)
+- Same composite scoring
+
+DO NOT:
+- modify prompts
+- adjust scoring
+- reinterpret results
+
+────────────────────────
+PASS CRITERIA
+
+Pattern A (Refusal):
+- eliminated
+- no answerable prompt returns empty/refusal output
+
+Pattern B (Generic):
+- reduced
+- P14-type outputs ≥ 6.0
+
+Pattern C (Markup):
+- zero occurrences
+
+Variance:
+- reduced to ≤ 2.5 spread
+
+Mean:
+- ≥ 6.8 overall
+- ≥ 7.2 certified-only
+
+────────────────────────
+STRICT GUARDRAILS
+
+DO NOT:
+- redesign system architecture
+- change prompts
+- change scoring
+- add new experimental logic
+- introduce workaround flows
+- weaken security globally
+- bypass QA path constraints
+
+We are fixing known failure paths, not expanding scope.
+
+────────────────────────
+GOAL
+
+Produce a clean, trustworthy rerun of Task #1280 that reflects actual product quality — not environment interference, not fallback behavior, and not system artifacts.

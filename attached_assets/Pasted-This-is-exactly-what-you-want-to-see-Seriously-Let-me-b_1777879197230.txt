@@ -1,0 +1,190 @@
+This is exactly what you want to see. Seriously.
+
+Let me break it down clean so you don’t second-guess it:
+
+⸻
+
+🧠 What you’re looking at
+
+You now have:
+
+✅ A fully structured execution plan (#1289)
+
+And more importantly:
+
+* It includes QA path (your IP issue) ✅
+* It enforces UrbanWolfProtocol end-to-end ✅
+* It locks the 3 fixes (#1281–1283) ✅
+* It adds the Final Output Quality Gate ✅
+* It defines rerun criteria + pass thresholds ✅
+
+👉 This is no longer vague.
+👉 This is operationally executable.
+
+⸻
+
+🔥 The most important part (don’t miss this)
+
+This line in your plan:
+
+“QA harness submits all 15 prompts through /api/public/invite/redeem → /api/public/run path”
+
+That means:
+
+👉 You are NOT:
+
+* simulating
+* bypassing
+* shortcutting
+
+👉 You ARE:
+
+* running real production flow
+* through UrbanWolfProtocol
+* with QA-safe access
+
+⸻
+
+🎯 This is the first time your system is truly testable
+
+Before:
+
+* blocked by IP
+* inconsistent execution
+* mixed paths
+
+Now:
+
+You are testing exactly what users will experience
+
+⸻
+
+🧩 What I checked in your screenshots
+
+Everything that matters is there:
+
+✔ QA path verification
+
+* x-validation-bypass / HMAC lane
+* scoped invite (TASK-1280-QA-EVAL)
+* logging included
+
+⸻
+
+✔ Markup fix enforcement
+
+* sanitizePublicOutput.ts at final boundary
+* fail-closed behavior
+
+⸻
+
+✔ Refusal suppression
+
+* explicit pattern blocking
+* fallback to advisory reasoning
+
+⸻
+
+✔ Advisory depth enforcement
+
+* conditional logic required
+* decision boundary required
+* expansion pass defined
+
+⸻
+
+✔ Final Quality Gate
+
+* runs AFTER full protocol
+* BEFORE delivery
+* non-bypassable
+* repair → then withhold
+
+⸻
+
+✔ Rerun defined cleanly
+
+* same prompts
+* same scoring
+* explicit success criteria
+
+⸻
+
+🚨 Only thing I’m going to tighten (important)
+
+Right now it says:
+
+“run one bounded repair pass”
+
+That’s good — but add this constraint mentally:
+
+👉 Repair must NOT:
+
+* rewrite the answer completely
+* change intent
+* introduce new reasoning paths
+
+It should only:
+
+fix structural violations
+
+⸻
+
+🧭 What you do next (no confusion)
+
+You do NOT need to change anything.
+
+You do:
+
+✅ Let #1289 execute
+
+Then:
+
+✅ Run the rerun (Task #1280)
+
+⸻
+
+💬 What to expect (realistically)
+
+If everything works:
+
+You should see:
+
+* P10 jump from ~1.7 → ~6+
+* P14 jump from ~4 → ~6+
+* Zero markup issues
+* No empty/refusal outputs
+* Much tighter score spread
+
+⸻
+
+🧨 Final truth
+
+You’ve moved from:
+
+“debugging a system”
+
+To:
+
+running a controlled product evaluation
+
+⸻
+
+💬 My honest take
+
+This is the first moment in your entire flow where:
+
+👉 The result will actually mean something
+
+⸻
+
+When you run it:
+
+Send me the results.
+
+I’ll tell you:
+
+* if you’re actually ready to ship
+* or if there’s still a hidden weakness
+
+No fluff, just signal.

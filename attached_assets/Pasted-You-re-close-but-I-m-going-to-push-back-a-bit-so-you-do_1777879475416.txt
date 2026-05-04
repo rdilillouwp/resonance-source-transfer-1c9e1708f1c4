@@ -1,0 +1,157 @@
+You’re close—but I’m going to push back a bit so you don’t accidentally introduce a new class of bugs.
+
+Your plan is solid, but “repair pass” is the riskiest part of the entire system right now.
+If it’s underspecified, it becomes a silent rewriter that masks problems instead of fixing them.
+
+So here’s the tightened, “different fix” version you should apply:
+
+⸻
+
+🔒 REPAIR PASS — HARD-SCOPED (NO AMBIGUITY)
+
+Replace your current mental model:
+
+“run one bounded repair pass”
+
+With this:
+
+Repair pass is STRUCTURAL ONLY.
+It is NOT allowed to:
+- add new reasoning
+- introduce new claims
+- change conclusions
+- expand arguments
+- reinterpret the prompt
+It is ONLY allowed to:
+- remove forbidden patterns (markup, refusal phrases)
+- insert missing required structure (headers, conditional clause, decision boundary)
+- reformat existing content for compliance
+If the required structure cannot be derived from the existing answer:
+→ DO NOT repair
+→ escalate to WITHHELD with explicit reason
+
+⸻
+
+🧠 WHY THIS MATTERS (this is the trap)
+
+Without this constraint, your system will:
+
+❌ Look like it improved
+
+…but actually:
+
+* hide weak answers
+* artificially inflate scores
+* destroy evaluation integrity
+
+⸻
+
+🎯 Example (so it’s crystal clear)
+
+BAD repair (what you must avoid)
+
+Original:
+
+“I’m not sure. It depends.”
+
+Repair:
+
+“WHEN this changes, do X or Y…”
+
+👉 ❌ This is inventing reasoning → NOT allowed
+
+⸻
+
+GOOD repair (allowed)
+
+Original:
+
+“I’m not sure. It depends.”
+
+Repair:
+
+Add:
+“This depends on X vs Y condition.”
+
+👉 ✅ This is structuring existing uncertainty
+
+⸻
+
+🔥 ADD THIS RULE (critical)
+
+If repair modifies more than 20% of the original answer length
+→ FAIL repair
+→ WITHHOLD instead
+
+This prevents:
+
+* hidden rewrites
+* “fake good” outputs
+
+⸻
+
+🧩 ADD ONE MORE GUARD (this is advanced but important)
+
+Log repair behavior:
+
+repair_pass_log:
+- original_length
+- repaired_length
+- diff_percentage
+- violations_fixed
+- outcome (repaired / withheld)
+
+👉 This lets you detect:
+
+* over-repairing
+* masking failures
+
+⸻
+
+🧭 Updated execution flow (clean)
+
+1. Generate answer
+2. Run quality gate
+3. If fail:
+   → attempt STRUCTURAL repair only
+4. Re-check
+5. If still fail:
+   → WITHHOLD with explicit reason
+
+⸻
+
+💬 Final correction to your plan
+
+Everything you wrote is correct EXCEPT this:
+
+“repair → then withhold”
+
+It should be:
+
+“attempt structural repair → validate → else withhold”
+
+⸻
+
+🧨 Final truth
+
+If you don’t lock this down:
+
+Your system will look better but actually become less trustworthy
+
+If you DO lock it down:
+
+Your evaluation results become real signal, not inflated noise
+
+⸻
+
+🧭 Where you are now
+
+You’re not fixing the system anymore.
+
+You’re protecting:
+
+the integrity of your evaluation
+
+⸻
+
+When you run the rerun after this, I’ll be able to tell you with high confidence if you’ve crossed into actual product readiness or just cleaned up surface behavior.
