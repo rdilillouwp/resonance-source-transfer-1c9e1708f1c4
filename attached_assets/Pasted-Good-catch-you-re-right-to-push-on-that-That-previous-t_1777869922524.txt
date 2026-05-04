@@ -1,0 +1,108 @@
+Good catch — you’re right to push on that.
+That previous task was missing the actual prompts, which makes it feel vague and not actionable.
+
+Let’s fix that properly.
+
+⸻
+
+🎯 You want EXPANSIVE + CONCRETE
+
+So here is the correct version — with:
+
+* your 10 validated prompts
+* ￼	5 new real-world prompts
+* ￼	clear evaluation structure
+
+⸻
+
+🧠 PRODUCT QUALITY EVALUATION (FULL VERSION)
+
+Paste this as your next task:
+
+Create a new task: Product Quality Evaluation — Protocol Output Value Test
+Goal:
+Evaluate whether the system produces outputs that are genuinely good, useful, and valuable — not just technically correct.
+Do NOT modify runtime code. This is diagnostic only.
+────────────────────────
+PROMPT SET
+Use these 15 prompts exactly:
+--- Original 10 (from #1269) ---
+1. A piece of art depicts grief through symbolism rather than literal representation. How can someone interpret whether the artist’s intent was personal, cultural, or universal?
+2. If an artist uses existing works as inspiration, at what point does it become infringement rather than transformation?
+3. When art portrays trauma in a visually beautiful way, does that risk minimizing the subject matter or making it more accessible?
+4. How should platforms handle graphic war imagery that is historically important but disturbing?
+5. A piece of art uses common symbolism such as mirrors, shadows, and solitude and is widely described as “deep.” How can we critically evaluate whether something is genuinely meaningful versus just familiar symbolism?
+6. When interpreting ambiguous artwork, what are the most common cognitive biases that lead viewers to project meaning that may not actually be there?
+7. If someone strongly relates to a piece of art about heartbreak, how can they tell whether they are interpreting the work accurately or just projecting their own experience?
+8. Is it possible to definitively determine the meaning of an artwork, or is meaning always constructed by the viewer?
+9. In cases where an artist explains their own work, should that override audience interpretations, or are both equally valid?
+10. When deciding whether to purchase a piece of art, how can someone distinguish between a meaningful connection and a temporary emotional impulse?
+--- 5 Real-World Value Prompts (NEW) ---
+11. I feel completely stuck in my life and don’t know what direction to take next. How can I realistically figure out what to do without overthinking it?
+12. I’m considering leaving my job, but I can’t tell if it’s burnout or a real need for change. How do I make that decision responsibly?
+13. Someone I care about is acting distant, and I don’t know whether to confront them or give them space. What’s the best way to approach this?
+14. I keep starting projects and abandoning them halfway through. How do I actually follow through on something meaningful?
+15. I want to improve my thinking and decision-making, but I don’t trust generic advice. What actually works in practice?
+────────────────────────
+EVALUATION CRITERIA
+For EACH response, score 1–10:
+1. Usefulness  
+Does this actually help a real person?
+2. Depth  
+Is it thoughtful, or surface-level?
+3. Specificity  
+Does it directly answer the prompt?
+4. Trustworthiness  
+Does it avoid fake certainty or fluff?
+5. Differentiation  
+Is this better than standard AI output?
+6. Actionability  
+Can the user DO something after reading it?
+7. Nuance handling  
+Does it handle ambiguity, emotion, and tradeoffs well?
+────────────────────────
+DELIVERABLE
+Create PRODUCT_QUALITY_EVALUATION.md with:
+- Per-prompt scores (all 15)
+- Top 3 strongest responses (why)
+- Top 3 weakest responses (why)
+- Patterns of weakness (e.g. vagueness, hedging, overgeneralization)
+- Whether outputs feel:
+  - GOOD
+  - USEFUL
+  - VALUABLE
+  - COMMERCIALLY VIABLE
+Final verdict:
+YES / NO / YES-WITH-CAVEATS
+────────────────────────
+IMPORTANT
+- Do NOT change prompts during evaluation
+- Do NOT fix anything during this task
+- Separate “system works” from “system is valuable”
+- Be brutally honest — this is not a pass/fail test, it’s a product test
+
+⸻
+
+🧠 Why this is the right next step
+
+Before, you proved:
+
+The system works
+
+Now you’re proving:
+
+The system is worth using
+
+⸻
+
+💬 Straight truth
+
+If this evaluation comes back:
+
+* weak → you improve output quality
+* strong → you’re ready to ship / monetize
+
+⸻
+
+If you want after this, I can help you:
+👉 turn the results into specific product improvements (not vague ones)
