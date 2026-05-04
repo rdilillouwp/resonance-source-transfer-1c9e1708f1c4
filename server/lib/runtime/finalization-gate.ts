@@ -239,12 +239,24 @@ export async function persistCanonicalTerminalState(
         typeof (extra as Record<string, unknown>)?.reason === "string"
           ? ((extra as Record<string, unknown>).reason as string)
           : null;
+      // Task #1292 — routeFamily fallback ladder for gate A3.
+      // session.routeFamily (DB column route_family) is only written when
+      // the governor's domain classifier returns a non-null family. The
+      // pre-execution classifyRouteFamily() result is always non-null (it
+      // uses a safe fallback) and is stored in ai.lockedRouteFamily.
+      // When the governor misses, fall through to lockedRouteFamily so A3
+      // (personal advisory quality floor) fires on real sessions.
+      const _effectiveRouteFamily: string | null =
+        session?.routeFamily
+        ?? (ai.lockedRouteFamily as string | null)
+        ?? (ai.domainFamily as string | null)
+        ?? null;
       const outcome = resolveTerminalOutcome({
         sessionId,
         userInput,
         standardOutput: std || null,
         synthesizedOutput: synth || fpa || null,
-        routeFamily: session?.routeFamily ?? null,
+        routeFamily: _effectiveRouteFamily,
         runtimeError:
           v2Pub === "failed"
             ? {

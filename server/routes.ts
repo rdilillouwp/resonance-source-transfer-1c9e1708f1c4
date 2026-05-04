@@ -13497,11 +13497,15 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         );
       }
 
-      // Task #601: persist domain routing metadata to schema-backed session fields
-      if (_govDomainFamilyCapture !== null || _govDomainFamilyClassifierVersion !== null) {
+      // Task #601: persist domain routing metadata to schema-backed session fields.
+      // Task #1292: use _lockedRouteFamily (pre-execution classifier, always non-null)
+      // as fallback when the governor's domain classifier returns null, so that
+      // session.routeFamily is always populated and gate A3 fires on real sessions.
+      const _routeFamilyForSession = _govDomainFamilyCapture ?? _lockedRouteFamily;
+      if (_routeFamilyForSession !== null || _govDomainFamilyClassifierVersion !== null) {
         storage.updateSessionRouteFamily(
           session.id,
-          _govDomainFamilyCapture,
+          _routeFamilyForSession,
           _govDomainFamilyConfidenceNumeric,
           _govDomainFamilySignalsMatched ? _govDomainFamilySignalsMatched.join(",") : null,
           _govDomainFamilyClassifierVersion,
