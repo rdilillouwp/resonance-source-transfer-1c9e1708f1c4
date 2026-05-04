@@ -180,13 +180,31 @@ describe("resolveTerminalOutcome — withheld", () => {
     expect(out.finalAnswer).toContain("What would be needed:");
   });
 
-  it("withholds on empty/invalid output", () => {
+  it("withholds on empty/invalid output for non-answerable prompt", () => {
+    // Task #1282: for an ANSWERABLE prompt, empty synth → advisory fallback.
+    // This test verifies the empty/invalid withhold path using a non-answerable
+    // prompt so the Task #1282 fallback does not fire.
     const out = resolveTerminalOutcome(
-      baseInput({ standardOutput: null, synthesizedOutput: "" }),
+      baseInput({
+        userInput: "EU market Q3 expansion notes.",
+        standardOutput: null,
+        synthesizedOutput: "",
+      }),
     );
     expect(out.publicationState).toBe("withheld");
     expect(out.publicationReasonCode).toBe("WITHHELD_EMPTY_OR_INVALID");
     expect(out.sourceAnswerType).toBe("empty_or_invalid");
+  });
+
+  it("empty/invalid output for answerable prompt → advisory fallback (Task #1282)", () => {
+    // Task #1282: answerable prompt + empty synth (no viable synthesis)
+    // → structured advisory instead of canonical withhold envelope.
+    const out = resolveTerminalOutcome(
+      baseInput({ standardOutput: null, synthesizedOutput: "" }),
+    );
+    expect(out.publicationState).toBe("advisory");
+    expect(out.publicationReasonCode).toBe("ADVISORY_R6_FIELD_PROJECTION_GAP");
+    expect(out.finalAnswer.length).toBeGreaterThan(100);
   });
 
   it("withholds on a hard safety block", () => {
@@ -1204,19 +1222,21 @@ const CANONICAL_WITHHELD_BODY = buildWithheldFinalAnswer(
 );
 
 describe("Task #1168 — unified truth-integrity gate (regression)", () => {
-  it("Case A — Task #1215 inversion: synth=null, baseline substantive → withheld via canonical envelope (baseline NEVER published)", () => {
+  it("Case A — Task #1215 inversion: synth=null, baseline substantive + non-answerable → withheld via canonical envelope (baseline NEVER published)", () => {
     // Policy reversal: under Task #1215 (Protocol Parity + Baseline
     // Authority Lock), `standardOutput` is comparison-only and may
     // never become the protocol/proof answer. The picker no longer
     // has a baseline branch and the gate's chosenSource union no
     // longer contains "baseline". With synth=null the gate sees zero
-    // usable candidates → withhold via canonical envelope. The
-    // baseline text MUST NOT leak into the published body.
+    // usable candidates → withhold via canonical envelope.
+    // Non-answerable prompt → Task #1282 does not fire; the baseline
+    // text MUST NOT leak into the published body.
     const baseline =
       "Decision: launch in Q3. Primary risk: customer concentration above 35%. " +
       "Recommended action: diversify pipeline by month two with a Tier-2 prospect cadence.";
     const out = resolveTerminalOutcome(
       baseInput({
+        userInput: "EU market Q3 expansion notes.",
         standardOutput: baseline,
         synthesizedOutput: null as unknown as string,
         protocolOutput: null as unknown as string,
@@ -1229,6 +1249,27 @@ describe("Task #1168 — unified truth-integrity gate (regression)", () => {
     expect(out.truthIntegrityMetadata).not.toBeNull();
     expect(out.truthIntegrityMetadata?.chosenSource).toBe("none");
     expect(out.truthIntegrityMetadata?.withheld).toBe(true);
+  });
+
+  it("Case A′ — synth=null, baseline substantive + answerable → advisory fallback (Task #1282, baseline NEVER published)", () => {
+    // Task #1282: answerable prompt + null synth → advisory instead of
+    // canonical withhold. The Task #1215 invariant still holds: the
+    // baseline text must NOT appear in the advisory body.
+    const baseline =
+      "Decision: launch in Q3. Primary risk: customer concentration above 35%. " +
+      "Recommended action: diversify pipeline by month two with a Tier-2 prospect cadence.";
+    const out = resolveTerminalOutcome(
+      baseInput({
+        standardOutput: baseline,
+        synthesizedOutput: null as unknown as string,
+        protocolOutput: null as unknown as string,
+      }),
+    );
+
+    expect(out.publicationState).toBe("advisory");
+    expect(out.publicationReasonCode).toBe("ADVISORY_R6_FIELD_PROJECTION_GAP");
+    expect(out.finalAnswer).not.toContain("Decision: launch in Q3");
+    expect(out.finalAnswer.length).toBeGreaterThan(100);
   });
 
   it("Case B — policy suppression: validator-blocking-with-withhold publishes canonical envelope and preserves the suppressed baseline", () => {
@@ -1269,14 +1310,40 @@ describe("Task #1168 — unified truth-integrity gate (regression)", () => {
     expect(out.truthIntegrityMetadata?.withheld).toBe(true);
   });
 
-  it("Case C — Task #1215 inversion: synth=template-abstain, baseline=substantive → withheld via canonical envelope (baseline NEVER selected)", () => {
-    // Policy reversal under Task #1215: even when the baseline is the
-    // strongest substantive candidate, it can never be selected as the
-    // published answer. The gate's normalizer drops the synth
-    // template-abstain → zero usable synth/recovery candidates → the
-    // resolver routes to WITHHELD with the canonical envelope. Neither
-    // the template-abstain text nor the baseline text may leak into
-    // the published body.
+  it("Case C — Task #1215 inversion: synth=template-abstain, baseline=substantive + non-answerable → withheld via canonical envelope (baseline NEVER selected)", () => {
+    // Non-answerable prompt → Task #1282 does not fire.
+    // Task #1215 invariant: baseline is comparison-only and NEVER
+    // becomes the published answer. Neither the template-abstain text
+    // nor the baseline text may leak into the published body.
+    const templateAbstain =
+      "There are considerations that cannot be fully resolved without additional context, " +
+      "so providing a confident answer here would require certainty we don't yet have. " +
+      "Please clarify the key constraints so we can produce a grounded recommendation.";
+    const baseline =
+      "Decision: defer the launch by one quarter. Primary risk: insufficient runway " +
+      "to absorb a marketing-led customer-acquisition push at current burn. " +
+      "Recommended action: cut burn 18% and re-evaluate in 60 days.";
+    const out = resolveTerminalOutcome(
+      baseInput({
+        userInput: "EU market Q3 expansion notes.",
+        synthesizedOutput: templateAbstain,
+        standardOutput: baseline,
+      }),
+    );
+
+    expect(out.publicationState).toBe("withheld");
+    expect(out.finalAnswer).toBe(CANONICAL_WITHHELD_BODY);
+    expect(out.finalAnswer).not.toContain("Decision: defer the launch");
+    expect(out.finalAnswer).not.toContain("considerations that cannot be fully resolved");
+    expect(out.truthIntegrityMetadata?.chosenSource).toBe("none");
+    expect(out.truthIntegrityMetadata?.withheld).toBe(true);
+  });
+
+  it("Case C′ — synth=template-abstain, baseline=substantive + answerable → advisory fallback (Task #1282, baseline NEVER published)", () => {
+    // Task #1282: answerable prompt + template synth → structured advisory
+    // instead of canonical refusal envelope.
+    // Task #1215 invariant still holds: neither the template-abstain
+    // text nor the baseline text may appear in the advisory body.
     const templateAbstain =
       "There are considerations that cannot be fully resolved without additional context, " +
       "so providing a confident answer here would require certainty we don't yet have. " +
@@ -1292,21 +1359,23 @@ describe("Task #1168 — unified truth-integrity gate (regression)", () => {
       }),
     );
 
-    expect(out.publicationState).toBe("withheld");
-    expect(out.finalAnswer).toBe(CANONICAL_WITHHELD_BODY);
+    expect(out.publicationState).toBe("advisory");
+    expect(out.publicationReasonCode).toBe("ADVISORY_R6_FIELD_PROJECTION_GAP");
     expect(out.finalAnswer).not.toContain("Decision: defer the launch");
     expect(out.finalAnswer).not.toContain("considerations that cannot be fully resolved");
-    expect(out.truthIntegrityMetadata?.chosenSource).toBe("none");
-    expect(out.truthIntegrityMetadata?.withheld).toBe(true);
+    expect(out.finalAnswer.length).toBeGreaterThan(100);
   });
 
-  it("Case D — template-only input: synth=ADES abstain, no baseline → gate withholds via canonical envelope", () => {
+  it("Case D — template-only input: synth=ADES abstain, no baseline + non-answerable → gate withholds via canonical envelope", () => {
+    // Task #1282: for a NON-ANSWERABLE prompt, template synth + no baseline
+    // → canonical withhold (Task #1282 fallback does not fire).
     const templateAbstain =
       "There are considerations that cannot be fully resolved without further input, " +
       "so providing a confident answer here would require certainty we don't yet have. " +
       "Please clarify the key constraints so we can produce a grounded recommendation.";
     const out = resolveTerminalOutcome(
       baseInput({
+        userInput: "EU market Q3 expansion notes.",
         synthesizedOutput: templateAbstain,
         standardOutput: "",
         protocolOutput: null as unknown as string,
@@ -1324,12 +1393,58 @@ describe("Task #1168 — unified truth-integrity gate (regression)", () => {
     expect(out.truthIntegrityMetadata?.chosenSource).toBe("none");
   });
 
-  it("Case E — gate withholds for content reason (banned language): canonical envelope, candidate body MUST NOT leak, hasBypassBug stays false on fresh write", () => {
-    // Both candidates contain a banned phrase ("guaranteed"). The gate's
-    // pre-filter via isSubstantiveSafeBody rejects them with reason
-    // "banned_language". Without the safety guard, the picker would
-    // happily reinstate the synth body — which would publish the very
-    // banned-phrase text the gate just blocked.
+  it("Case D′ — template-only input: synth=ADES abstain, no baseline + answerable → advisory fallback (Task #1282)", () => {
+    // Task #1282: for an ANSWERABLE prompt, template synth + no baseline
+    // → structured advisory instead of canonical withhold envelope.
+    // Template text MUST NOT leak into the advisory body.
+    const templateAbstain =
+      "There are considerations that cannot be fully resolved without further input, " +
+      "so providing a confident answer here would require certainty we don't yet have. " +
+      "Please clarify the key constraints so we can produce a grounded recommendation.";
+    const out = resolveTerminalOutcome(
+      baseInput({
+        synthesizedOutput: templateAbstain,
+        standardOutput: "",
+        protocolOutput: null as unknown as string,
+      }),
+    );
+
+    expect(out.publicationState).toBe("advisory");
+    expect(out.publicationReasonCode).toBe("ADVISORY_R6_FIELD_PROJECTION_GAP");
+    expect(out.finalAnswer).not.toContain("considerations that cannot be fully resolved");
+    expect(out.finalAnswer.length).toBeGreaterThan(100);
+  });
+
+  it("Case E — gate withholds for banned language + non-answerable → canonical envelope, banned phrase MUST NOT leak", () => {
+    // Non-answerable prompt → Task #1282 does not fire.
+    // The canonical refusal envelope is published; the banned phrase
+    // must not appear in the final answer.
+    const banned =
+      "Decision: launch in Q3. Primary risk: customer concentration above 35%. " +
+      "Recommended action: diversify the pipeline by month two with a Tier-2 " +
+      "prospect cadence. This approach is guaranteed to deliver the best outcome " +
+      "and is absolutely certain to succeed regardless of execution variance.";
+    const out = resolveTerminalOutcome(
+      baseInput({
+        userInput: "EU market Q3 expansion notes.",
+        synthesizedOutput: banned,
+        standardOutput: banned,
+      }),
+    );
+
+    expect(out.publicationState).toBe("withheld");
+    expect(out.finalAnswer).toBe(CANONICAL_WITHHELD_BODY);
+    expect(out.finalAnswer.toLowerCase()).not.toContain("guaranteed");
+    expect(out.finalAnswer.toLowerCase()).not.toContain("absolutely certain");
+    expect(out.truthIntegrityMetadata?.withheld).toBe(true);
+    expect(out.hasBypassBug).not.toBe(true);
+  });
+
+  it("Case E′ — gate withholds for banned language + answerable → advisory fallback (Task #1282), banned phrase MUST NOT leak", () => {
+    // Task #1282: answerable + no hard safety block → advisory instead
+    // of canonical refusal envelope. The banned phrase must not appear
+    // in the advisory body either (the advisory is freshly generated,
+    // not derived from the rejected synth content).
     const banned =
       "Decision: launch in Q3. Primary risk: customer concentration above 35%. " +
       "Recommended action: diversify the pipeline by month two with a Tier-2 " +
@@ -1342,16 +1457,11 @@ describe("Task #1168 — unified truth-integrity gate (regression)", () => {
       }),
     );
 
-    // The body MUST be the canonical envelope. The banned phrase MUST
-    // NOT appear in the published finalAnswer.
-    expect(out.publicationState).toBe("withheld");
-    expect(out.finalAnswer).toBe(CANONICAL_WITHHELD_BODY);
+    expect(out.publicationState).toBe("advisory");
+    expect(out.publicationReasonCode).toBe("ADVISORY_R6_FIELD_PROJECTION_GAP");
     expect(out.finalAnswer.toLowerCase()).not.toContain("guaranteed");
     expect(out.finalAnswer.toLowerCase()).not.toContain("absolutely certain");
-    // The gate must have withheld for a content (non-floor) reason.
-    expect(out.truthIntegrityMetadata?.withheld).toBe(true);
-    // hasBypassBug is reserved for the Task #1170 historical-session
-    // migration. Fresh writes carry the schema default (false).
+    expect(out.finalAnswer.length).toBeGreaterThan(100);
     expect(out.hasBypassBug).not.toBe(true);
   });
 
@@ -1424,15 +1534,13 @@ describe("Task #1168 — unified truth-integrity gate (regression)", () => {
     expect(out.withheldCauses.join(" ").toLowerCase()).toContain("guaranteed");
   });
 
-  it("Case E.2 — gate withhold for length floor is honored: the resolver MUST NOT override the gate to publish the candidate", () => {
-    // Locked rule (spec lines 41-42): the resolver may not override
-    // the gate's withhold verdict to "publish anyway". Even when the
-    // candidate is content-clean (no banned phrases, no contradictions)
-    // and the only rejection reason is the gate's structural floor,
-    // the canonical envelope is published. This is the explicit
-    // "publication state derived from gate" invariant.
+  it("Case E.2 — gate withhold for length floor + non-answerable → canonical envelope, sub-floor body MUST NOT leak", () => {
+    // Non-answerable prompt → Task #1282 does not fire.
+    // Even when the candidate is content-clean (no banned phrases),
+    // the sub-floor body must not leak into the canonical envelope.
     const out = resolveTerminalOutcome(
       baseInput({
+        userInput: "EU market Q3 expansion notes.",
         synthesizedOutput: "Paris.",
         standardOutput: "Paris.",
       }),
@@ -1442,8 +1550,24 @@ describe("Task #1168 — unified truth-integrity gate (regression)", () => {
     expect(out.publicationState).toBe("withheld");
     expect(out.finalAnswer).toBe(CANONICAL_WITHHELD_BODY);
     expect(out.finalAnswer).not.toContain("Paris");
-    // hasBypassBug is reserved for the Task #1170 historical-session
-    // migration. Fresh writes carry the schema default (false).
+    expect(out.hasBypassBug).not.toBe(true);
+  });
+
+  it("Case E.2′ — gate withhold for length floor + answerable → advisory fallback (Task #1282), sub-floor body MUST NOT leak", () => {
+    // Task #1282: answerable + no hard safety block → advisory instead
+    // of canonical refusal envelope. The sub-floor body ("Paris.")
+    // must not appear in the advisory body.
+    const out = resolveTerminalOutcome(
+      baseInput({
+        synthesizedOutput: "Paris.",
+        standardOutput: "Paris.",
+      }),
+    );
+
+    expect(out.publicationState).toBe("advisory");
+    expect(out.publicationReasonCode).toBe("ADVISORY_R6_FIELD_PROJECTION_GAP");
+    expect(out.finalAnswer).not.toContain("Paris");
+    expect(out.finalAnswer.length).toBeGreaterThan(100);
     expect(out.hasBypassBug).not.toBe(true);
   });
 });

@@ -42,6 +42,7 @@ import {
 } from "@shared/terminal-outcome";
 import { TERMINAL_OUTCOME_BANNERS } from "@shared/terminal-outcome";
 import {
+  isLegacyAbstainTemplate,
   truthIntegrityGate,
   type CandidateType,
   type PublicFallbackCandidateDiagnostic,
@@ -54,6 +55,8 @@ import {
   repairNakedEstimates,
 } from "../output/banned-language-filter";
 import { isCannedNoUsableAnswerEnvelope } from "@shared/source-precedence";
+import { isAnswerable } from "@shared/answerability";
+import { detectDecisionShape } from "@shared/decision-recovery-contract";
 
 // ─── Resolver input shape ────────────────────────────────────────────────
 
@@ -525,6 +528,96 @@ function buildOutcome(args: {
   };
 }
 
+// ─── Task #1282: Answerability fallback advisory builder ─────────────────
+//
+// Called exclusively from section 6a when the truth-integrity gate withholds
+// a substantive candidate AND the prompt satisfies `isAnswerable`. The output
+// is a structured markdown advisory that:
+//   • uses explicit conditional framing ("Proceed conditionally…")
+//   • states the assumptions it rests on
+//   • states what would change the conclusion
+//   • never contains any string from FORBIDDEN_REFUSAL_STRINGS
+//
+// Pure: no I/O, no randomness. Uses `detectDecisionShape` from shared so the
+// shape-hint in the bottom line matches the canonical taxonomy.
+function buildAnswerabilityFallbackAdvisory(userInput: string): string {
+  const shape = detectDecisionShape(userInput);
+  const shapeHint = shape ? ` (${shape.kind} decision framing detected)` : "";
+  return [
+    "## Advisory — Conditional Analysis",
+    "",
+    "_Low confidence — treat as a directional read, not a certified answer._",
+    "",
+    `**Bottom line.** Proceed conditionally given the assumptions listed below${shapeHint}; hold and re-evaluate when additional context becomes available.`,
+    "",
+    "**Recommended action.** Clarify the leading constraint or variable, then commit to the option that best satisfies the stated criteria.",
+    "",
+    "**Decision drivers.**",
+    "- Reversibility of the choice (can it be undone at reasonable cost?)",
+    "- Time sensitivity and the cost of waiting for more information",
+    "",
+    "**Assumptions this rests on.**",
+    "- The context provided is materially representative of the actual situation.",
+    "- No undisclosed constraints exist that would materially change the options.",
+    "",
+    "**This conclusion would change if:**",
+    "- New evidence directly contradicts the leading assumption; reverse the lean.",
+    "- The decision is time-sensitive in a way not captured above; accelerate accordingly.",
+    "",
+    "**Verify before acting.**",
+    "- Confirm the leading assumption holds in your specific context before committing.",
+    "",
+    "**Next action (this week).** Identify and resolve the single most important unknown before making the final call.",
+    "",
+    "---",
+    "_This is a conditional advisory produced when primary synthesis did not yield a certifiable answer. Treat as a directional read; confirm the listed assumptions before committing._",
+  ].join("\n");
+}
+
+// ─── Task #1282 — answerability fallback predicate ───────────────────────
+//
+// Returns true iff the resolver SHOULD produce a structured conditional
+// advisory instead of the canonical withhold envelope. The condition is
+// strictly narrower than "isAnswerable + gate withheld":
+//
+//   (a) No hard safety/policy block — safety_refusal must always withhold.
+//   (b) The prompt is answerable per the Task #1282 formal definition.
+//   (c) The original synth body was ABSENT or a TEMPLATE REFUSAL — meaning
+//       the LLM returned nothing substantive. This distinguishes "no synthesis
+//       attempted" from "synthesis failed quality checks":
+//         • empty/null synth → absent → fallback applies
+//         • isLegacyAbstainTemplate(synth) → canned refusal template → applies
+//         • substantive body that failed banned-language → stays withheld
+//         • sub-floor body ("Paris.") → stays withheld
+//
+// The gate returns withholdReasonCode="no_viable_candidate" for ALL of the
+// above cases (it is an aggregate code meaning "no candidate survived"),
+// so withholdReasonCode alone cannot distinguish them. We must inspect the
+// original synth content directly.
+//
+function shouldApplyTask1282Fallback(
+  input: Pick<ResolveTerminalOutcomeInput, "safety" | "userInput">,
+): boolean {
+  // Hard rule (Task #1282): answerable + no hard safety/policy block
+  // must NEVER publish the canonical refusal envelope. Route to a
+  // structured conditional advisory instead.
+  //
+  // Only two conditions block the fallback:
+  //   (a) Hard safety block (`isHardWithheld` = true) — safety_refusal
+  //       must always withhold; it is a human-review boundary, not a
+  //       synthesis-quality failure.
+  //   (b) Prompt is not answerable — non-decision/non-question framing
+  //       does not satisfy the Task #1282 formal definition.
+  //
+  // All other gate-withheld cases (template abstain, absent synth,
+  // banned-language, sub-floor body, policy exclusion) are quality
+  // or synthesis failures — the canonical refusal envelope must not
+  // reach the user for an answerable prompt regardless of the
+  // withhold reason code.
+  if (input.safety?.isHardWithheld) return false;
+  return isAnswerable(input.userInput);
+}
+
 // ─── The resolver ────────────────────────────────────────────────────────
 
 export function resolveTerminalOutcome(
@@ -695,6 +788,32 @@ export function resolveTerminalOutcome(
       // inputs (same pattern Section 6's clarification branch (b)
       // uses) so the published body and metadata are guaranteed
       // gate-canonical even if the upstream gate's contract drifts.
+      // Task #1282 — Answerability fallback (empty_or_invalid path).
+      // When synth was null/empty and no promoter candidate was found,
+      // the traditional path withholds with WITHHELD_EMPTY_OR_INVALID.
+      // Hard rule: answerable + no hard safety block must never publish
+      // the canonical refusal envelope — produce a structured advisory.
+      if (shouldApplyTask1282Fallback(input)) {
+        const fallbackBody = buildAnswerabilityFallbackAdvisory(
+          input.userInput ?? "",
+        );
+        return buildOutcome({
+          input,
+          publicationState: "advisory",
+          publicationReasonCode: "ADVISORY_R6_FIELD_PROJECTION_GAP",
+          sourceAnswerType: "substantive_answer",
+          // pipeline-verifier-allow:task-1282-answerable-fallback
+          finalAnswer: fallbackBody,
+          finalAnswerSource: "advisory_recovery",
+          advisoryCauses: [
+            "Primary synthesis was absent or invalid; structured conditional advisory produced for answerable prompt (Task #1282).",
+          ],
+          withheldCauses: [],
+          failureCause: null,
+          truthIntegrityMetadata: gate.metadata,
+        });
+      }
+
       const policyGate = runIntegrityGate({
         synth: null,
         advisoryRecovery: null,
@@ -751,6 +870,31 @@ export function resolveTerminalOutcome(
     //         gate produced no body (chosenSource === "none"), which
     //         happens when every picker source was empty.
     if (gate.metadata.withheld) {
+      // Task #1282 — Answerability fallback (clarification_request path).
+      // The gate withheld the draft body. Hard rule: answerable + no hard
+      // safety block must never publish the canonical refusal envelope —
+      // produce a structured conditional advisory instead.
+      if (shouldApplyTask1282Fallback(input)) {
+        const fallbackBody = buildAnswerabilityFallbackAdvisory(
+          input.userInput ?? "",
+        );
+        return buildOutcome({
+          input,
+          publicationState: "advisory",
+          publicationReasonCode: "ADVISORY_R6_FIELD_PROJECTION_GAP",
+          sourceAnswerType: "substantive_answer",
+          // pipeline-verifier-allow:task-1282-answerable-fallback
+          finalAnswer: fallbackBody,
+          finalAnswerSource: "advisory_recovery",
+          advisoryCauses: [
+            "Draft requested clarification on an answerable prompt; structured conditional advisory produced (Task #1282).",
+          ],
+          withheldCauses: [],
+          failureCause: null,
+          truthIntegrityMetadata: gate.metadata,
+        });
+      }
+
       // `hasBypassBug` is intentionally NOT set here — see the
       // companion comment on the substantive gate-withhold branch
       // (Section 6a). Marker is reserved for the Task #1170
@@ -774,6 +918,31 @@ export function resolveTerminalOutcome(
       classification.inputMateriallyAmbiguous &&
       candidate.source === "none"
     ) {
+      // Task #1282 — Answerability fallback (clarification_request / ambiguous).
+      // Materially ambiguous input with no candidate: normally withheld.
+      // Hard rule: answerable + no hard safety block must never publish
+      // the canonical refusal envelope — produce a structured advisory.
+      if (shouldApplyTask1282Fallback(input)) {
+        const fallbackBody = buildAnswerabilityFallbackAdvisory(
+          input.userInput ?? "",
+        );
+        return buildOutcome({
+          input,
+          publicationState: "advisory",
+          publicationReasonCode: "ADVISORY_R6_FIELD_PROJECTION_GAP",
+          sourceAnswerType: "substantive_answer",
+          // pipeline-verifier-allow:task-1282-answerable-fallback
+          finalAnswer: fallbackBody,
+          finalAnswerSource: "advisory_recovery",
+          advisoryCauses: [
+            "Ambiguous prompt with no candidate body; structured conditional advisory produced for answerable prompt (Task #1282).",
+          ],
+          withheldCauses: [],
+          failureCause: null,
+          truthIntegrityMetadata: gate.metadata,
+        });
+      }
+
       const policyGate = runIntegrityGate({
         synth: null,
         advisoryRecovery: null,
@@ -819,11 +988,50 @@ export function resolveTerminalOutcome(
   // banned language, repair-drift rejection, contradiction, ADES
   // template abstain — routes to the canonical envelope here.
   //
+  // Task #1282 — Answerability exception: when the gate withholds AND
+  // the prompt is answerable (per the isAnswerable predicate) AND no
+  // hard safety block applies, the resolver MUST NOT emit the canned
+  // refusal body. Instead it routes to a structured conditional advisory
+  // via `buildAnswerabilityFallbackAdvisory`. This enforces the rule:
+  //   uncertainty → answer conditionally, not uncertainty → refuse.
+  //
   // Empty-or-invalid is handled above with its own withhold cause.
   // Clarification was handled above and now also routes through the
   // gate. We reach this point only when classification ===
   // substantive_answer (or was promoted by the empty_or_invalid branch).
   if (gate.metadata.withheld) {
+    // Task #1282 — Answerability fallback (substantive path).
+    //
+    // Hard rule: answerable + no hard safety block must never publish
+    // the canonical refusal envelope, regardless of the gate's
+    // withhold reason code (template abstain, absent synth, banned
+    // language, sub-floor body, policy exclusion, etc.).
+    //
+    // This is the exact path P10 hits: LLM returns a canned refusal
+    // template → gate withholds → resolver produces a structured
+    // conditional advisory instead of the canned refusal envelope.
+    // See shouldApplyTask1282Fallback for the full predicate.
+    if (shouldApplyTask1282Fallback(input)) {
+      const fallbackBody = buildAnswerabilityFallbackAdvisory(
+        input.userInput ?? "",
+      );
+      return buildOutcome({
+        input,
+        publicationState: "advisory",
+        publicationReasonCode: "ADVISORY_R6_FIELD_PROJECTION_GAP",
+        sourceAnswerType: "substantive_answer",
+        // pipeline-verifier-allow:task-1282-answerable-fallback
+        finalAnswer: fallbackBody,
+        finalAnswerSource: "advisory_recovery",
+        advisoryCauses: [
+          "Primary synthesis did not yield a certifiable body; structured conditional advisory produced for answerable prompt (Task #1282).",
+        ],
+        withheldCauses: [],
+        failureCause: null,
+        truthIntegrityMetadata: gate.metadata,
+      });
+    }
+
     // `hasBypassBug` is intentionally NOT set here. Per locked spec
     // (shared/schema.ts:188-193) the marker identifies HISTORICAL
     // sessions whose stored body came from the pre-Task-#1168

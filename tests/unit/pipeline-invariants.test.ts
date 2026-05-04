@@ -137,53 +137,75 @@ const CANONICAL_WITHHELD_ENVELOPE = buildWithheldFinalAnswer(
   PUBLIC_WITHHELD_ANSWER_PARTS,
 );
 
-// ─── Fixture A — session-13380 baseline-only → CANONICAL WITHHOLD ───────
-// Task #1215 (F-002 — Baseline Authority Lock): this fixture inverts
-// the original session-13380 expectation. The platform's locked
-// integrity contract forbids treating raw baseline (`standardOutput`)
-// as the protocol/proof answer. When synth is null and baseline alone
-// is present, the gate WITHHOLDS and the resolver publishes the
-// canonical no-usable-answer envelope. Baseline remains attached to
-// the session payload for comparison rendering, but it is never the
-// answer.
+// ─── Fixture A — session-13380 baseline-only → Task #1282 advisory ──────
+// Task #1215 (F-002 — Baseline Authority Lock): the gate withholds when
+// synth is null and baseline alone is present — baseline never becomes the
+// protocol answer.
+// Task #1282 (Answerability Fallback): when the prompt is answerable and no
+// hard safety block applies, the resolver OVERRIDES the canonical withhold
+// with a structured conditional advisory. "Should we expand into the EU
+// market in Q3 given current burn?" is a decision-framed question with a
+// concrete subject — isAnswerable() returns true. The resolver publishes an
+// advisory body instead of the canned refusal envelope.
 
-describe("pipeline invariants — Fixture A: baseline-only → canonical withhold", () => {
+describe("pipeline invariants — Fixture A: baseline-only → Task #1282 advisory", () => {
   const inputs = {
     synth: null,
     baselineForComparison: BASELINE_13380,
   };
+  const ANSWERABLE_INPUT =
+    "Should we expand into the EU market in Q3 given current burn?";
 
-  it("resolver publishes the canonical withhold envelope, not the baseline body", () => {
+  it("resolver produces advisory (not canonical envelope) for answerable prompt — Task #1282", () => {
     const out = resolveTerminalOutcome({
       sessionId: 13380,
-      userInput: "Should we expand into the EU market in Q3 given current burn?",
+      userInput: ANSWERABLE_INPUT,
       standardOutput: inputs.baselineForComparison,
       synthesizedOutput: inputs.synth,
     });
 
-    // Body authority: the gate withheld; the resolver MUST publish the
-    // canonical envelope, NOT the raw baseline body. (Task #1215.)
-    expect(out.finalAnswer).toBe(CANONICAL_WITHHELD_ENVELOPE);
-    expect(out.finalAnswer).not.toContain("EU expansion");
-    expect(out.publicationState).toBe("withheld");
-    // Provenance tracks the gate's chosenSource — never "baseline".
-    expect(out.truthIntegrityMetadata?.chosenSource).toBe("none");
-    expect(out.truthIntegrityMetadata?.withheld).toBe(true);
+    // Task #1282: answerable prompt + no viable synth → advisory, not withheld.
+    expect(out.publicationState).toBe("advisory");
+    expect(out.finalAnswer).not.toBe(CANONICAL_WITHHELD_ENVELOPE);
+    // The baseline body must never become the answer (Task #1215).
+    expect(out.finalAnswer).not.toContain("Recommendation: continue the EU expansion");
+    // Advisory body must be substantive — not the canned template.
+    expect(out.finalAnswer.length).toBeGreaterThan(100);
   });
 
-  it("cross-path: resolver finalAnswer === view-path gate.body (byte-equal canonical envelope)", () => {
+  it("gate still withholds (null synth) — resolver Task #1282 override diverges intentionally", () => {
     const gate = gateForView({ synth: inputs.synth });
     expect(gate.metadata.withheld).toBe(true);
     expect(gate.body).toBe(CANONICAL_WITHHELD_ENVELOPE);
 
     const out = resolveTerminalOutcome({
       sessionId: 13380,
-      userInput: "Should we expand into the EU market in Q3 given current burn?",
+      userInput: ANSWERABLE_INPUT,
       standardOutput: inputs.baselineForComparison,
       synthesizedOutput: inputs.synth,
     });
 
-    expect(out.finalAnswer).toBe(gate.body);
+    // Task #1282: resolver intentionally diverges from gate.body for
+    // answerable prompts when no viable synth exists. The gate withholds;
+    // the resolver produces a structured advisory instead. This is the
+    // designed exception — uncertainty → answer conditionally, not refuse.
+    expect(out.publicationState).toBe("advisory");
+    expect(out.finalAnswer).not.toBe(gate.body);
+  });
+
+  it("non-answerable prompt with null synth still produces canonical withheld", () => {
+    const out = resolveTerminalOutcome({
+      sessionId: 13380,
+      userInput: "EU market Q3 expansion notes and considerations.",
+      standardOutput: inputs.baselineForComparison,
+      synthesizedOutput: inputs.synth,
+    });
+
+    // Non-answerable: no question/decision framing → Task #1282 does not fire.
+    expect(out.publicationState).toBe("withheld");
+    expect(out.finalAnswer).toBe(CANONICAL_WITHHELD_ENVELOPE);
+    expect(out.truthIntegrityMetadata?.chosenSource).toBe("none");
+    expect(out.truthIntegrityMetadata?.withheld).toBe(true);
   });
 });
 
@@ -316,7 +338,10 @@ describe("pipeline invariants — Fixture C: dual candidates", () => {
 // Pre-#1168, a synth body matching the legacy ADES abstain template
 // could be raised to the user as if it were substantive. The gate now
 // classifies it as `template_abstain` and excludes it from `viable`,
-// so withhold is the only correct outcome.
+// so `no_viable_candidate` withhold is the gate verdict.
+// Task #1282: when the prompt is answerable, the resolver overrides the
+// canonical withhold with a structured advisory body. The gate still
+// withholds; the resolver diverges intentionally.
 
 describe("pipeline invariants — Fixture D: template-only", () => {
   const inputs = {
@@ -324,32 +349,53 @@ describe("pipeline invariants — Fixture D: template-only", () => {
     baselineForComparison: LEGACY_ABSTAIN_TEMPLATE,
   };
 
-  it("resolver publishes the canonical withhold envelope", () => {
+  it("answerable prompt → resolver produces advisory (not canonical envelope) — Task #1282", () => {
     const out = resolveTerminalOutcome({
       sessionId: 9003,
-      userInput: "Should we change the pricing tiers?",
+      userInput: "Should we restructure our pricing tiers to improve conversion rates?",
       standardOutput: inputs.baselineForComparison,
       synthesizedOutput: inputs.synth,
     });
 
-    expect(out.publicationState).toBe("withheld");
-    expect(out.finalAnswer).toBe(CANONICAL_WITHHELD_ENVELOPE);
+    // Task #1282: template-only synth → no_viable_candidate → but prompt
+    // is answerable → advisory, not withheld.
+    expect(out.publicationState).toBe("advisory");
+    expect(out.finalAnswer).not.toBe(CANONICAL_WITHHELD_ENVELOPE);
+    expect(out.finalAnswer.length).toBeGreaterThan(100);
     expect(out.truthIntegrityMetadata?.withheld).toBe(true);
+    expect(out.truthIntegrityMetadata?.withholdReasonCode).toBe("no_viable_candidate");
   });
 
-  it("cross-path: view-path gate also withholds with byte-equal envelope", () => {
+  it("gate still withholds (template_abstain) — resolver Task #1282 diverges intentionally", () => {
     const gate = gateForView({ synth: inputs.synth });
     expect(gate.metadata.withheld).toBe(true);
     expect(gate.body).toBe(CANONICAL_WITHHELD_ENVELOPE);
 
     const out = resolveTerminalOutcome({
       sessionId: 9003,
-      userInput: "Should we change the pricing tiers?",
+      userInput: "Should we restructure our pricing tiers to improve conversion rates?",
       standardOutput: inputs.baselineForComparison,
       synthesizedOutput: inputs.synth,
     });
 
-    expect(out.finalAnswer).toBe(gate.body);
+    // Task #1282: resolver intentionally diverges from gate.body for
+    // answerable prompts with no viable candidate.
+    expect(out.publicationState).toBe("advisory");
+    expect(out.finalAnswer).not.toBe(gate.body);
+  });
+
+  it("non-answerable prompt with template synth still produces canonical withheld", () => {
+    const out = resolveTerminalOutcome({
+      sessionId: 9003,
+      userInput: "Pricing tier change overview notes.",
+      standardOutput: inputs.baselineForComparison,
+      synthesizedOutput: inputs.synth,
+    });
+
+    // Non-answerable: no question/decision framing → Task #1282 does not fire.
+    expect(out.publicationState).toBe("withheld");
+    expect(out.finalAnswer).toBe(CANONICAL_WITHHELD_ENVELOPE);
+    expect(out.truthIntegrityMetadata?.withheld).toBe(true);
   });
 });
 
@@ -375,16 +421,22 @@ describe("pipeline invariants — shared validator options", () => {
 // identically into:
 //   Path A — resolveTerminalOutcome(...)         (terminal-resolution path)
 //   Path B — truthIntegrityGate({...})           (view-path call shape)
-// For every fixture we assert BOTH:
+//
+// Standard fixtures assert BOTH:
 //   (1) Body byte-equality:    Path-A finalAnswer === Path-B body
 //   (2) chosenSource parity:   resolver metadata chosenSource ===
 //                              gate metadata chosenSource
-// Withheld fixtures additionally assert that both paths publish the
-// canonical envelope from `buildWithheldFinalAnswer(PUBLIC_WITHHELD_
-// ANSWER_PARTS)` byte-for-byte. Policy-suppression is excluded from
-// this harness because it intentionally diverges (Path A runs a NULL-
-// candidate policy gate that Path B cannot observe at this layer); it
-// is covered separately in Fixture B above.
+//   (3) Withheld parity:       gate.metadata.withheld agrees with
+//                              resolver publicationState polarity
+//
+// Task #1282 exception: when synth is null/template_abstain (gate
+// yields no_viable_candidate) AND the prompt is answerable, the
+// resolver intentionally diverges from gate.body. The resolver produces
+// a structured advisory; the gate still returns the canonical envelope.
+// Fixtures with expectTask1282Advisory=true assert the divergence is
+// correct — advisory body, gate still withholds — rather than byte-
+// equality. Policy-suppression is excluded from the main harness (it
+// intentionally diverges too); it is covered in Fixture B above.
 //
 // Task #1215: the resolver still receives `standardOutput` (so the
 // session payload retains the comparison-only baseline body) but the
@@ -398,6 +450,8 @@ interface CrossPathFixture {
     advisoryRecovery?: string | null;
   };
   expectWithheld: boolean;
+  /** True when Task #1282 fires: gate withholds but resolver produces advisory. */
+  expectTask1282Advisory?: boolean;
   resolverArgs: {
     sessionId: number;
     userInput: string;
@@ -406,16 +460,27 @@ interface CrossPathFixture {
 
 const CROSS_PATH_FIXTURES: CrossPathFixture[] = [
   {
-    // Task #1215: Fixture A inverts to canonical-withhold under the
-    // baseline-as-answer reversal. Synth is null and only baseline
-    // exists on the session — gate withholds and the resolver
-    // publishes the canonical envelope.
-    name: "A: session-13380 baseline-only → canonical withhold",
+    // Task #1215: gate withholds when synth is null.
+    // Task #1282: prompt is answerable → resolver produces advisory
+    // instead of canonical envelope.
+    name: "A: session-13380 baseline-only → Task #1282 advisory (answerable)",
+    inputs: { synth: null, baselineForComparison: BASELINE_13380 },
+    expectWithheld: true,
+    expectTask1282Advisory: true,
+    resolverArgs: {
+      sessionId: 13380,
+      userInput: "Should we expand into the EU market in Q3 given current burn?",
+    },
+  },
+  {
+    // Non-answerable probe for Fixture A inputs: verifies canonical
+    // withhold when Task #1282 does NOT fire (gate-body parity holds).
+    name: "A′: session-13380 baseline-only → canonical withhold (non-answerable)",
     inputs: { synth: null, baselineForComparison: BASELINE_13380 },
     expectWithheld: true,
     resolverArgs: {
       sessionId: 13380,
-      userInput: "Should we expand into the EU market in Q3 given current burn?",
+      userInput: "EU market Q3 expansion notes and considerations.",
     },
   },
   {
@@ -428,19 +493,33 @@ const CROSS_PATH_FIXTURES: CrossPathFixture[] = [
     },
   },
   {
-    name: "D: template-only",
+    // Task #1282: template-only synth → no_viable_candidate → prompt is
+    // answerable → resolver produces advisory.
+    name: "D: template-only → Task #1282 advisory (answerable)",
+    inputs: { synth: LEGACY_ABSTAIN_TEMPLATE, baselineForComparison: LEGACY_ABSTAIN_TEMPLATE },
+    expectWithheld: true,
+    expectTask1282Advisory: true,
+    resolverArgs: {
+      sessionId: 9003,
+      userInput: "Should we restructure our pricing tiers to improve conversion rates?",
+    },
+  },
+  {
+    // Non-answerable probe for Fixture D inputs: verifies canonical
+    // withhold when Task #1282 does NOT fire.
+    name: "D′: template-only → canonical withhold (non-answerable)",
     inputs: { synth: LEGACY_ABSTAIN_TEMPLATE, baselineForComparison: LEGACY_ABSTAIN_TEMPLATE },
     expectWithheld: true,
     resolverArgs: {
       sessionId: 9003,
-      userInput: "Should we change the pricing tiers?",
+      userInput: "Pricing tier change overview notes.",
     },
   },
 ];
 
 describe("pipeline invariants — cross-path consistency harness", () => {
   it.each(CROSS_PATH_FIXTURES)(
-    "Path A (resolver) and Path B (gate) agree on body + chosenSource — fixture $name",
+    "Path A (resolver) and Path B (gate) — fixture $name",
     (fixture) => {
       // Path B — view-path gate call shape (mirrors public-response-
       // for-session.ts). Task #1215: gate input drops `baseline`.
@@ -459,25 +538,36 @@ describe("pipeline invariants — cross-path consistency harness", () => {
         synthesizedOutput: fixture.inputs.synth,
       });
 
-      // (1) Body byte-equality — the locked invariant the verifier
-      //     can never enforce statically; only runtime can prove it.
-      expect(out.finalAnswer).toBe(gate.body);
-
-      // (2) chosenSource parity — the body-authority field must agree
-      //     across both call sites for the same input.
-      expect(out.truthIntegrityMetadata?.chosenSource).toBe(gate.metadata.chosenSource);
-
-      // (3) Withheld parity — gate.metadata.withheld and resolver
-      //     publication state must agree on outcome polarity.
-      if (fixture.expectWithheld) {
+      if (fixture.expectTask1282Advisory) {
+        // Task #1282 exception: gate withholds (no viable candidate) but
+        // prompt is answerable → resolver intentionally diverges and
+        // publishes a structured advisory body instead.
+        expect(gate.metadata.withheld).toBe(true);
+        expect(gate.body).toBe(CANONICAL_WITHHELD_ENVELOPE);
+        expect(out.publicationState).toBe("advisory");
+        expect(out.finalAnswer).not.toBe(CANONICAL_WITHHELD_ENVELOPE);
+        expect(out.finalAnswer).not.toBe(gate.body);
+        expect(out.finalAnswer.length).toBeGreaterThan(100);
+      } else if (fixture.expectWithheld) {
+        // Standard withhold: gate withholds, resolver publishes the
+        // canonical envelope. Both paths agree byte-for-byte.
         expect(gate.metadata.withheld).toBe(true);
         expect(out.publicationState).toBe("withheld");
+        // (1) Body byte-equality — the locked invariant.
+        expect(out.finalAnswer).toBe(gate.body);
+        // (2) chosenSource parity.
+        expect(out.truthIntegrityMetadata?.chosenSource).toBe(gate.metadata.chosenSource);
         // Both paths publish the canonical envelope byte-for-byte.
         expect(out.finalAnswer).toBe(CANONICAL_WITHHELD_ENVELOPE);
         expect(gate.body).toBe(CANONICAL_WITHHELD_ENVELOPE);
       } else {
+        // Standard non-withheld: resolver publishes gate.body byte-equal.
         expect(gate.metadata.withheld).toBe(false);
         expect(out.publicationState).not.toBe("withheld");
+        // (1) Body byte-equality.
+        expect(out.finalAnswer).toBe(gate.body);
+        // (2) chosenSource parity.
+        expect(out.truthIntegrityMetadata?.chosenSource).toBe(gate.metadata.chosenSource);
         expect(out.finalAnswer).not.toBe(CANONICAL_WITHHELD_ENVELOPE);
       }
     },
