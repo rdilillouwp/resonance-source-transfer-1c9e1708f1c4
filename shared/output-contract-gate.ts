@@ -303,7 +303,7 @@ export function validateOutputContract(
         const subjectWords = promptMeta.userInput
           .toLowerCase()
           .split(/\s+/)
-          .filter(w => w.length > 4 && !STOP_WORDS_GATE.has(w.replace(/[^a-z]/g, "")));
+          .filter(w => w.length > 1 && !STOP_WORDS_GATE.has(w.replace(/[^a-z]/g, "")));
         if (subjectWords.length > 0) {
           const bodyLower = bodyStr.toLowerCase();
           const mentionsSubject = subjectWords.some(w => bodyLower.includes(w));
