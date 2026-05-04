@@ -16,9 +16,9 @@
 // anywhere." This module is the sole enforcement point.
 // ═══════════════════════════════════════════════════════════════════════════
 
-/** Matches every internal HTML-comment marker we emit anywhere in the
- *  pipeline. Historically this was scoped to `<!-- BLOCK_* -->` only, but
- *  Task #1140 widened it to every SCREAMING_SNAKE marker so that
+/** Matches every complete internal HTML-comment marker we emit anywhere in
+ *  the pipeline. Historically this was scoped to `<!-- BLOCK_* -->` only,
+ *  but Task #1140 widened it to every SCREAMING_SNAKE marker so that
  *  `<!-- DEPTH_PREVIEW -->` (and any future internal token of the same
  *  shape — `<!-- FOO_BAR -->`, `<!-- /FOO_BAR -->`) is stripped before
  *  it can reach the public surface or trip the banned-internal-token
@@ -31,17 +31,39 @@
  *  themselves are removed. */
 const BLOCK_MARKER_RE = /<!--\s*\/?[A-Z][A-Z0-9_]*\s*-->/g;
 
+/** Matches malformed / partial SCREAMING_SNAKE comment openers that are
+ *  missing their closing `-->`. These are left behind when the synthesis
+ *  pipeline emits an unclosed opener such as `<!-- BLOCK_` without a
+ *  terminating `-->`. The pattern is intentionally narrower than
+ *  BLOCK_MARKER_RE — it only activates on the `<!--` prefix followed by
+ *  optional whitespace, optional `/`, and a SCREAMING_SNAKE token (at
+ *  least one uppercase letter). It does NOT match ordinary lowercase HTML
+ *  comments (e.g. `<!-- a user note`). Run as a second pass after
+ *  BLOCK_MARKER_RE so that complete markers are already gone and only
+ *  orphaned openers remain. Task #1281. */
+const PARTIAL_BLOCK_MARKER_RE = /<!--\s*\/?[A-Z][A-Z0-9_]*/g;
+
 /** Strip every BLOCK_* marker from a public-output string and tidy the
  *  whitespace it leaves behind. Returns "" for null/undefined/empty input
- *  (callers always get a string, never undefined). */
+ *  (callers always get a string, never undefined).
+ *
+ *  Task #1281 — two-pass strategy:
+ *    Pass 1: remove all well-formed complete markers (`<!-- FOO_BAR -->`).
+ *    Pass 1b: remove any malformed/partial openers left over (e.g.
+ *             `<!-- BLOCK_` with no closing `-->`). Running this as a
+ *             second regex after the first guarantees that complete markers
+ *             are gone first, so the partial-match regex cannot
+ *             accidentally clip the interior of a complete marker. */
 export function sanitizePublicOutput(input: string | null | undefined): string {
   if (input === null || input === undefined) return "";
   if (typeof input !== "string") return "";
   if (input.length === 0) return "";
 
   let out = input;
-  // Pass 1 — strip every BLOCK_* marker.
+  // Pass 1 — strip every complete BLOCK_* marker (open and close).
   out = out.replace(BLOCK_MARKER_RE, "");
+  // Pass 1b — strip any malformed/partial openers that have no closing `-->`.
+  out = out.replace(PARTIAL_BLOCK_MARKER_RE, "");
   // Pass 2 — collapse the runs of blank lines that the strip leaves behind.
   out = out.replace(/[\t ]+\n/g, "\n");
   out = out.replace(/\n{3,}/g, "\n\n");
