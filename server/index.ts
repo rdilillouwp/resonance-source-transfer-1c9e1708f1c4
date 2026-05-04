@@ -413,6 +413,7 @@ app.use((req, res, next) => {
                   userInput,
                   standardOutput: s.standardOutput || null,
                   synthesizedOutput: s.synthesizedOutput || null,
+                  routeFamily: ((s as Record<string, unknown>).routeFamily as string | null) ?? null,
                 });
                 await persistTerminalOutcome(storage, outcome);
                 console.log(`[RECOVERY] Session ${s.id}: V2 chokepoint persisted publicationState='${outcome.publicationState}'`);

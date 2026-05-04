@@ -1147,6 +1147,7 @@ async function runSequentialLoop(
                           userInput: abortOriginalInput || "",
                           standardOutput: currentStatus?.standardOutput || null,
                           synthesizedOutput: partialResult.synthesizedOutput + partialWarning,
+                          routeFamily: ((currentStatus as Record<string, unknown> | null)?.routeFamily as string | null) ?? null,
                         });
                         const aligned = partialOutcome.publicationState === "advisory"
                           ? partialOutcome

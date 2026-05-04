@@ -94,6 +94,7 @@ export async function runFinalizationRescueTick(
           userInput,
           standardOutput: s.standardOutput || null,
           synthesizedOutput: s.synthesizedOutput || null,
+          routeFamily: s.routeFamily ?? null,
         });
         await persistTerminalOutcome(storage, outcome);
         await storage.createAuditLog({

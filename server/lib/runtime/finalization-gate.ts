@@ -244,6 +244,7 @@ export async function persistCanonicalTerminalState(
         userInput,
         standardOutput: std || null,
         synthesizedOutput: synth || fpa || null,
+        routeFamily: session?.routeFamily ?? null,
         runtimeError:
           v2Pub === "failed"
             ? {

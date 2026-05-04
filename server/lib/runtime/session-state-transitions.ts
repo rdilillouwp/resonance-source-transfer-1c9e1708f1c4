@@ -82,6 +82,7 @@ async function v2RouteTerminal(
           userInput,
           standardOutput: std || null,
           synthesizedOutput: synth || fpa || null,
+          routeFamily: session?.routeFamily ?? null,
         });
   // When forcing publicationState we MUST also override the dependent
   // fields (reasonCode, validationResult, status) to keep the per-state

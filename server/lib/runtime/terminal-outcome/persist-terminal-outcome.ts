@@ -36,6 +36,12 @@ import { enforcePipelineInvariants } from "../output/assert-pipeline-invariants"
 import { assertV1MirrorMatchesV2, assertSourceLabelInvariants } from "@shared/v2-output-authority";
 import { isCannedNoUsableAnswerEnvelope } from "@shared/source-precedence";
 import { recordSessionAggregate } from "../perf-instrumentation-1267";
+import {
+  validateOutputContract,
+  attemptOutputContractRepair,
+  GATE_FAILURE_WITHHOLD_REASON,
+  type PromptMeta,
+} from "@shared/output-contract-gate";
 
 // ─── Task #1265 — publication-state invariant ────────────────────────────
 // Hard-fail on contradictory `(publicationState, body, reason-code, causes)`
@@ -485,6 +491,186 @@ export async function persistTerminalOutcome(
       `(publicationState=${slv.publicationState} source=${slv.source}). ` +
       `Refusing to persist contradictory terminal outcome.`,
     );
+  }
+
+  // ─── Task #1284 — FINAL_OUTPUT_QUALITY_GATE ─────────────────────────────
+  // Runs IMMEDIATELY before the single atomic write. This is the last-mile
+  // contract assertion: if the sanitised body still violates any of the 5
+  // output-contract assertions, we attempt ONE bounded repair pass (pure
+  // string transformations — no LLM calls). If the repair body passes the
+  // gate, we deliver it instead of the original. If the repaired body still
+  // fails the gate, we force-withhold with a named reason code so the user
+  // never sees a broken response under a "success" publication state.
+  //
+  // LATENCY CONTRACT: every assertion is O(n) in output length (substring
+  // checks only). No additional inference calls are made.
+  //
+  // BYPASS GUARD: this block is inside persistTerminalOutcome — the single
+  // write authority for terminal truth. Any code path that bypasses this
+  // function also bypasses the existing sanitizer, pipeline invariants, and
+  // source-label checks, so the build-time writer-uniqueness guard
+  // (terminal-writer-uniqueness.test.ts) would catch the bypass first.
+  {
+    const gateBody = finalAnswer.length > 0 ? finalAnswer : null;
+    const promptMeta: PromptMeta = {
+      userInput: sanitizedOutcome.userInput ?? null,
+      safetyBlocked: sanitizedOutcome.sourceAnswerType === "safety_refusal",
+    };
+    // routeFamily is propagated through resolveTerminalOutcome from the session
+    // DB column at every callsite. Null means genuinely unclassified — A3 skips
+    // automatically when routeFamily is not "personal_advisory_reflection".
+    // No IO is performed here; the gate is O(n) string checks only.
+    const routeFamily = sanitizedOutcome.routeFamily ?? null;
+
+    // Build the optional A5 metadata so the gate can check withedCauses,
+    // publicationReasonCode, and failureCause for withheld/failed states.
+    const gateMeta: import("@shared/output-contract-gate").OutputContractStateMeta = {
+      withheldCauses: withholdReason ?? null,
+      publicationReasonCode: sanitizedOutcome.publicationReasonCode ?? null,
+      failureCause: sanitizedFailureCause ?? null,
+    };
+
+    const gateResult = validateOutputContract(
+      gateBody,
+      promptMeta,
+      routeFamily,
+      sanitizedOutcome.publicationState,
+      gateMeta,
+    );
+
+    if (!gateResult.pass) {
+      console.warn(
+        `[FINAL-OUTPUT-QUALITY-GATE] session=${outcome.sessionId} ` +
+        `publicationState=${sanitizedOutcome.publicationState} ` +
+        `failedAssertions=${JSON.stringify(gateResult.failedAssertions)} — ` +
+        `attempting bounded repair pass.`,
+      );
+
+      // One bounded repair pass (pure string operations — no LLM calls).
+      const repairedBody = attemptOutputContractRepair(
+        gateBody,
+        gateResult.failedAssertions,
+        promptMeta,
+        routeFamily,
+      );
+
+      const repairGateResult = validateOutputContract(
+        repairedBody,
+        promptMeta,
+        routeFamily,
+        sanitizedOutcome.publicationState,
+        gateMeta,
+      );
+
+      if (repairGateResult.pass) {
+        // Repair succeeded — use the repaired body. Re-normalise so that
+        // an empty repaired body maps to null (matches the V1 mirror).
+        const repairedNormalized = repairedBody.trim().length > 0 ? repairedBody.trim() : null;
+        // Patch the in-scope variables that flow into the atomic write and
+        // into the mirror so every persisted field is byte-identical.
+        // We shadow the outer `finalAnswer` and `normalizedFinalAnswer`
+        // with the repaired values via the storage payload below.
+        console.log(
+          `[FINAL-OUTPUT-QUALITY-GATE] session=${outcome.sessionId} ` +
+          `repair succeeded — delivering repaired body (len=${repairedBody.length}).`,
+        );
+        // Override the mirror's finalPublicAnswer + publicResponse fields.
+        // Use repairedNormalized (trimmed / null) in every field so the
+        // persisted storage value and the mirror are byte-identical.
+        mirror.finalPublicAnswer = repairedNormalized;
+        (mirror.publicResponse as Record<string, unknown>).finalAnswer = repairedNormalized;
+        if (mirror.terminalOutcome && typeof mirror.terminalOutcome === "object") {
+          (mirror.terminalOutcome as Record<string, unknown>).finalAnswer = repairedNormalized;
+        }
+        // Override the storage payload's finalAnswer below.
+        // We do this by mutating the variable used in the atomic call.
+        // eslint-disable-next-line no-inner-declarations
+        const _writeFinalAnswer = repairedNormalized;
+        // Fall through to the atomic write with the patched mirror and
+        // the repaired finalAnswer (captured in _writeFinalAnswer below).
+        await storage.persistTerminalTruthAtomic({
+          sessionId: outcome.sessionId,
+          publicationState: outcome.publicationState,
+          publicationReasonCode: outcome.publicationReasonCode,
+          synthValidationState: outcome.validationResult,
+          advisoryReason,
+          withholdReason,
+          finalAnswer: _writeFinalAnswer,
+          finalStatus,
+          outputStatus,
+          failureReason: sanitizedFailureCause,
+          targetStatus,
+          mirror,
+          synthesizedOutputMode,
+          hasBypassBug: outcome.hasBypassBug === true,
+        });
+        recordSessionAggregate({
+          sessionId: outcome.sessionId,
+          terminalState: finalStatus,
+          publicationState: outcome.publicationState,
+        });
+        return { sessionId: outcome.sessionId, publicationState: outcome.publicationState };
+      }
+
+      // Repair also failed — force-withhold with a named reason code.
+      // Do NOT silently publish a broken response.
+      console.error(
+        `[FINAL-OUTPUT-QUALITY-GATE] session=${outcome.sessionId} ` +
+        `repair failed — forcing withhold. ` +
+        `remainingFailures=${JSON.stringify(repairGateResult.failedAssertions)}.`,
+      );
+      const withholdMirror: typeof mirror = {
+        ...mirror,
+        publicationState: "withheld",
+        publicationReasonCode: GATE_FAILURE_WITHHOLD_REASON,
+        finalPublicAnswer: null,
+        withholdReason: GATE_FAILURE_WITHHOLD_REASON,
+        deliveryState: "withheld",
+        terminalState: "FAILED",
+        terminalStateLocked: true,
+        governanceContractStampedAt: new Date().toISOString(),
+        outputContractGateFailure: {
+          failedAssertions: gateResult.failedAssertions,
+          repairFailedAssertions: repairGateResult.failedAssertions,
+        },
+      };
+      // Mirror-consistency fix: also update the nested terminalOutcome block
+      // so no field in the mirror contradicts the top-level withheld state.
+      if (withholdMirror.terminalOutcome && typeof withholdMirror.terminalOutcome === "object") {
+        (withholdMirror.terminalOutcome as Record<string, unknown>).publicationState = "withheld";
+        (withholdMirror.terminalOutcome as Record<string, unknown>).publicationReasonCode = GATE_FAILURE_WITHHOLD_REASON;
+        (withholdMirror.terminalOutcome as Record<string, unknown>).finalAnswer = null;
+        // Use canonical withheldCauses array to match the structure written by
+        // normal withheld outcomes (sanitizedOutcome.withheldCauses at line ~319).
+        (withholdMirror.terminalOutcome as Record<string, unknown>).withheldCauses = [GATE_FAILURE_WITHHOLD_REASON];
+      }
+      if (withholdMirror.publicResponse && typeof withholdMirror.publicResponse === "object") {
+        (withholdMirror.publicResponse as Record<string, unknown>).finalAnswer = null;
+        (withholdMirror.publicResponse as Record<string, unknown>).outputStatus = "withheld";
+      }
+      await storage.persistTerminalTruthAtomic({
+        sessionId: outcome.sessionId,
+        publicationState: "withheld",
+        publicationReasonCode: GATE_FAILURE_WITHHOLD_REASON,
+        synthValidationState: "WITHHELD",
+        advisoryReason: null,
+        withholdReason: GATE_FAILURE_WITHHOLD_REASON,
+        finalAnswer: null,
+        finalStatus: "knowledge_gap",
+        outputStatus: "withheld",
+        failureReason: `output_contract_gate_failure: ${repairGateResult.failedAssertions.join(", ")}`,
+        targetStatus: "knowledge_gap",
+        mirror: withholdMirror,
+        synthesizedOutputMode: "preserve_and_mark_stale",
+        hasBypassBug: outcome.hasBypassBug === true,
+      });
+      recordSessionAggregate({
+        sessionId: outcome.sessionId,
+        terminalState: "knowledge_gap",
+        publicationState: "withheld",
+      });
+      return { sessionId: outcome.sessionId, publicationState: "withheld" };
+    }
   }
 
   // Single atomic call. Throws on any failure — partial state is impossible.

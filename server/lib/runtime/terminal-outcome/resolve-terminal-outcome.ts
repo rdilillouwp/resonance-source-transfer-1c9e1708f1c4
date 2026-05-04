@@ -161,6 +161,10 @@ export interface ResolveTerminalOutcomeInput {
   debugTraceId?: string;
   /** Override clock for tests. */
   nowIso?: string;
+  /** Task #1284 — route family forwarded to the outcome so the
+   *  Final Output Quality Gate can evaluate A3 (personal advisory
+   *  quality floor) without the caller having to re-inject it. */
+  routeFamily?: string | null;
 }
 
 // ─── Helpers ─────────────────────────────────────────────────────────────
@@ -525,6 +529,13 @@ function buildOutcome(args: {
         ? null
         : args.suppressedCandidates,
     hasBypassBug: args.hasBypassBug ?? false,
+    // ─── Task #1284 — gate context fields ────────────────────────
+    // Forwarded onto the outcome so persistTerminalOutcome can pass them
+    // to validateOutputContract (A2 answerability check, A3 personal
+    // advisory quality floor) without requiring every caller to re-inject
+    // them as overrides after resolution.
+    userInput: input.userInput ?? null,
+    routeFamily: input.routeFamily ?? null,
   };
 }
 

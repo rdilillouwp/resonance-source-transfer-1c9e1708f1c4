@@ -113,6 +113,9 @@ export const TERMINAL_OUTCOME_REASON_CODES = [
   "WITHHELD_INFRASTRUCTURE",
   // Task #1272 — per-session orchestration wall-clock cap
   "WITHHELD_ORCHESTRATION_TIMEOUT",
+  // Task #1284 — Final Output Quality Gate: bounded repair pass failed on
+  // delivery; content withheld rather than silently published.
+  "WITHHELD_OUTPUT_CONTRACT_GATE_FAILURE",
   // failed
   "RUNTIME_FAILURE",
 ] as const;
@@ -203,6 +206,18 @@ export interface TerminalOutcome {
     | null;
   suppressedCandidates?: SuppressedCandidate[] | null;
   hasBypassBug?: boolean;
+
+  // ─── Task #1284 — Final Output Quality Gate context ─────────────────────
+  // Optional gate-context metadata. When populated by the caller (resolver
+  // or persistCanonicalTerminalState), the FINAL_OUTPUT_QUALITY_GATE uses
+  // these values for Assertion 2 (refusal check) and Assertion 3 (personal
+  // advisory quality floor). When absent, the gate skips those assertions
+  // rather than false-positiving on missing context.
+  /** Route family identifier (e.g. "personal_advisory_reflection"). */
+  routeFamily?: string | null;
+  /** Raw user input — used by A2 to determine prompt answerability. When
+   *  absent the gate uses sourceAnswerType as a proxy. */
+  userInput?: string | null;
 }
 
 // ─── Deterministic mappings (publicationState is the source of truth) ────
@@ -386,6 +401,8 @@ const WITHHELD_REASON_CODES: readonly TerminalOutcomeReasonCode[] = [
   "WITHHELD_INFRASTRUCTURE",
   // Task #1272 — per-session orchestration wall-clock cap
   "WITHHELD_ORCHESTRATION_TIMEOUT",
+  // Task #1284 — Final Output Quality Gate
+  "WITHHELD_OUTPUT_CONTRACT_GATE_FAILURE",
 ];
 
 // Self-check: every per-state bucket entry must be a member of the
