@@ -2607,6 +2607,39 @@ async function runSequentialLoop(
       console.error(`[SEQ] Failed to restore credits for session ${sessionId}:`, creditErr);
     }
 
+    // Fix #1289 — invariant: finalOutput must never be null for any completed session.
+    // If the loop crashed before producing synthesizedOutput (early init failure, 0-2
+    // phases), write a minimal advisory body now so the session is never silently dead.
+    // The existing >=3-phase partial synthesis below may overwrite this with richer content.
+    try {
+      const preCheckSession = await storage.getSession(sessionId);
+      const alreadyHasOutput =
+        preCheckSession?.synthesizedOutput &&
+        preCheckSession.synthesizedOutput.trim().length > 10;
+      if (!alreadyHasOutput) {
+        const initFailureBody =
+          `The system encountered an initialization issue before completing analysis. ` +
+          `This is a system error, not a limitation of the question.\n\n` +
+          `WHEN TO RETRY: This type of error is transient. Submitting the same question ` +
+          `again will typically produce a full analysis.`;
+        await storage.updateSessionSynthesizedOutput(sessionId, initFailureBody);
+        const { persistCanonicalTerminalState } = await import("./lib/runtime/finalization-gate");
+        await persistCanonicalTerminalState(
+          sessionId,
+          preCheckSession?.status ?? null,
+          "completed_with_errors",
+          "advisory",
+          {
+            reason: "initialization_failure",
+            publicationReasonCodeOverride: "ADVISORY_INITIALIZATION_FAILURE",
+          },
+        );
+        console.log(`[SEQ] Session ${sessionId}: initialization_failure advisory fallback written — finalOutput guaranteed non-null`);
+      }
+    } catch (fallbackErr) {
+      console.error(`[SEQ] Session ${sessionId}: Advisory fallback write failed (non-fatal):`, fallbackErr);
+    }
+
     if (completedPhaseIds.size >= 3) {
       try {
         const synthLogs = await storage.getAuditLogs(sessionId);
@@ -10305,8 +10338,11 @@ Rules:
         redeemIpEarly,
       );
       if (bypassRedeem.ok) {
+        // QA allowance event at redeem time. session_id is null at this stage
+        // (session has not been created yet). The post-session canonical event
+        // (emitted after session creation in /api/public/run) includes all fields.
         console.info(
-          `[validation-bypass] route=/api/public/invite/redeem ip=${redeemIpEarly} tokenId=${bypassRedeem.tokenId}`,
+          `[validation-bypass:qa_allowance] route=/api/public/invite/redeem session_id=null invite_id=null prompt_id=null ip=${redeemIpEarly} tokenId=${bypassRedeem.tokenId} reason=qa_evaluation_allowance timestamp=${new Date().toISOString()}`,
         );
       }
 
@@ -13008,8 +13044,11 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         clientIp,
       );
       if (bypassRunGate.ok) {
+        // Informational pre-session trace only — not the canonical QA allowance event.
+        // Canonical event (with all required fields) is emitted after session creation.
+        const qaPromptId = (req.headers["x-qa-prompt-id"] as string | undefined) ?? null;
         console.info(
-          `[validation-bypass] route=/api/public/run ip=${clientIp} tokenId=${bypassRunGate.tokenId}`,
+          `[validation-bypass:info] route=/api/public/run ip=${clientIp} tokenId=${bypassRunGate.tokenId} prompt_id=${qaPromptId ?? "null"} timestamp=${new Date().toISOString()}`,
         );
       }
 
@@ -13447,6 +13486,16 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         return res.status(500).json({ message: "Failed to initialize session." });
       }
       const session = _sessionRef;
+
+      if (bypassRunGate.ok) {
+        // Canonical QA allowance event — all required fields present.
+        // This is the single structured log entry that satisfies the telemetry contract
+        // (session_id, invite_id, prompt_id, timestamp, reason all populated).
+        const qaPromptIdPost = (req.headers["x-qa-prompt-id"] as string | undefined) ?? null;
+        console.info(
+          `[validation-bypass:qa_allowance] session_id=${session.id} invite_id=${session.inviteCodeId ?? "none"} prompt_id=${qaPromptIdPost ?? "null"} ip=${clientIp} tokenId=${bypassRunGate.tokenId} reason=qa_evaluation_allowance timestamp=${new Date().toISOString()}`,
+        );
+      }
 
       // Task #601: persist domain routing metadata to schema-backed session fields
       if (_govDomainFamilyCapture !== null || _govDomainFamilyClassifierVersion !== null) {

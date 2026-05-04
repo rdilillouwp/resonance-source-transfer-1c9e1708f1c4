@@ -3821,6 +3821,72 @@ Return ONLY the question text, nothing else.`,
       skipCode: oc.skipCode ?? "CROSS_PHASE_CONTRADICTION_WITHHOLD",
     };
   })();
+  // ── TASK #1289: FINAL OUTPUT QUALITY GATE ─────────────────────────────────
+  // Non-bypassable gate: runs after ADES + cross-phase referee, before delivery.
+  // Checks: markup leakage, refusal language on answerable prompts, personal
+  // advisory structural depth (confirmatory), and minimum output substance.
+  // Applies one bounded repair pass on check failure; withholds on failed repair.
+  // ──────────────────────────────────────────────────────────────────────────
+  {
+    const { validateAndGateOutput } = await import("./final-output-quality-gate");
+    const finalGateResult = await validateAndGateOutput({
+      synthesizedOutput: deliverySession?.synthesizedOutput || null,
+      publicDecisionOutput: (deliveryAI.publicDecisionOutput as string | null) || null,
+      userInput: userInput || "",
+      // Task #1289: use lockedRouteFamily as the authoritative signal for route-family
+      // semantics (routeProfile can carry legacy tier values like "full"/"express").
+      routeFamily:
+        (typeof deliveryAI.lockedRouteFamily === "string" && deliveryAI.lockedRouteFamily.length > 0
+          ? (deliveryAI.lockedRouteFamily as string)
+          : null) ||
+        (deliveryAI.routeFamily as string | null) ||
+        (deliveryAI.routeProfile as string | null) ||
+        (deliverySession?.routeProfile as string | null) ||
+        null,
+      sessionId,
+    });
+
+    if (finalGateResult.action === "repaired") {
+      if (deliverySession && finalGateResult.repairedSynthesizedOutput) {
+        (deliverySession as Record<string, unknown>).synthesizedOutput =
+          finalGateResult.repairedSynthesizedOutput;
+      }
+      if (finalGateResult.repairedPublicDecisionOutput) {
+        (deliveryAI as Record<string, unknown>).publicDecisionOutput =
+          finalGateResult.repairedPublicDecisionOutput;
+      }
+      await patchAdaptiveIntelligence(sessionId, {
+        finalOutputQualityGateRepaired: true,
+        finalOutputQualityGateRepairReason: finalGateResult.reason,
+        finalOutputQualityGateChecksRun: finalGateResult.checksRun,
+        finalOutputQualityGateFailedChecks: finalGateResult.failedChecks,
+      });
+      console.log(
+        `[FINAL-OUTPUT-QUALITY-GATE] Session ${sessionId}: repair applied — ` +
+          `reason=${finalGateResult.reason} failedChecks=[${finalGateResult.failedChecks.join(",")}] ` +
+          `checksRun=[${finalGateResult.checksRun.join(",")}]`,
+      );
+    } else if (finalGateResult.action === "withhold") {
+      await patchAdaptiveIntelligence(sessionId, {
+        finalOutputQualityGateWithheld: true,
+        finalOutputQualityGateWithholdReason: finalGateResult.reason,
+        finalOutputQualityGateChecksRun: finalGateResult.checksRun,
+        finalOutputQualityGateFailedChecks: finalGateResult.failedChecks,
+      });
+      console.warn(
+        `[FINAL-OUTPUT-QUALITY-GATE] Session ${sessionId}: WITHHOLD — ` +
+          `reason=${finalGateResult.reason} failedChecks=[${finalGateResult.failedChecks.join(",")}] ` +
+          `checksRun=[${finalGateResult.checksRun.join(",")}]`,
+      );
+      deliveryIsHardlocked = true;
+    } else {
+      console.log(
+        `[FINAL-OUTPUT-QUALITY-GATE] Session ${sessionId}: pass — ` +
+          `reason=${finalGateResult.reason} checksRun=[${finalGateResult.checksRun.join(",")}]`,
+      );
+    }
+  }
+
   const deliveryGateResult = runDeliveryGate({
     isHardlocked: deliveryIsHardlocked,
     synthesizedOutput: deliverySession?.synthesizedOutput || null,

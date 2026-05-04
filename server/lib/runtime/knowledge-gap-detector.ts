@@ -103,3 +103,39 @@ export function detectKnowledgeGap(output: string): KnowledgeGapResult {
     hasSuggestions,
   };
 }
+
+/**
+ * Returns true if the user input is a general analytical or interpretive prompt
+ * that does not require specific named-entity training data. Such prompts should
+ * never trigger an early knowledge_gap exit on phase_1 attempt 0 — the model
+ * may output uncertainty hedges ("I don't have specific information about...")
+ * in response to open-ended questions, but that does not mean the question is
+ * unanswerable. Force synthesis-first policy for these inputs.
+ *
+ * Positive: "When art portrays trauma...", "How should platforms handle graphic
+ *           war imagery...", "Is it possible to definitively determine..."
+ * Negative: "Tell me about artist [unknown name]", "Who is [unknown figure]"
+ */
+export function isAnalyticalOrInterpretivePrompt(userInput: string): boolean {
+  const t = userInput.trim();
+  if (t.length < 30) return false;
+
+  // Analytical/interpretive lead-ins — general questions without a specific entity anchor
+  const ANALYTICAL_LEADS = /^(?:how\b|what\b|when\b|should\b|does\b|can\b|is it\b|why\b|to what extent\b|in what way\b|if (?:someone|a person|an artist|art|we|they)\b)/i;
+  if (ANALYTICAL_LEADS.test(t)) return true;
+
+  // Scenario framing — describes a general situation or concept rather than a named entity
+  const SCENARIO_PATTERNS: RegExp[] = [
+    /\b(?:a piece of|a work of|an artwork|a painting|a photograph|an image)\b/i,
+    /\bwhen (?:art|someone|a person|people|an artist|platforms?|companies?)\b/i,
+    /\bhow (?:can|should|do|might) (?:someone|we|platforms?|people|viewers?|artists?)\b/i,
+    /\bwhat (?:are the|is the|would be the)\b/i,
+    /\bshould (?:platforms?|people|someone|we|companies?|artists?|viewers?)\b/i,
+    /\bis it possible\b/i,
+    /\bdoes (?:this|that|art|beauty|violence|trauma|war|imagery)\b/i,
+    /\b(?:trauma|grief|violence|war imagery|graphic imagery)\b.{0,80}\b(?:risk|help|accessible|minimizing|ethical|moral|portray)/i,
+  ];
+  if (SCENARIO_PATTERNS.some(p => p.test(t))) return true;
+
+  return false;
+}

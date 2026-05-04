@@ -134,11 +134,13 @@ async function http(
   url: string,
   body?: unknown,
   isAdmin = false,
+  extraHeaders: Record<string, string> = {},
 ): Promise<{ status: number; json: any; text: string }> {
   const headers: Record<string, string> = {
     "user-agent": "QA-Task1280-AllPrompts/1.0",
     origin: BASE,
     referer: `${BASE}/`,
+    ...extraHeaders,
   };
   if (body !== undefined) headers["content-type"] = "application/json";
   const cookie = jar.toHeader();
@@ -204,7 +206,7 @@ async function run(): Promise<void> {
       "POST",
       "/api/admin/invites",
       {
-        label: "TASK-1280-ALL-PROMPTS-EVAL",
+        label: "TASK-1280-QA-EVAL",
         maxUses: 20,
         customCode: inviteCode,
         adaptiveCalibrationEnabled: true,
@@ -253,7 +255,13 @@ async function run(): Promise<void> {
       );
       record.redeemStatus = redeemResp.status;
       if (redeemResp.status !== 200) {
-        record.error = `redeem failed: ${redeemResp.status} — ${JSON.stringify(redeemResp.json).slice(0, 200)}`;
+        if (redeemResp.status === 403 || redeemResp.status === 429) {
+          record.classification = "SECURITY_BLOCKED";
+          record.error = `redeem security_blocked: ${redeemResp.status} — ${JSON.stringify(redeemResp.json).slice(0, 200)}`;
+          console.warn(`  [P${prompt.idx}] SECURITY_BLOCKED at redeem (${redeemResp.status})`);
+        } else {
+          record.error = `redeem failed: ${redeemResp.status} — ${JSON.stringify(redeemResp.json).slice(0, 200)}`;
+        }
         results.push(record);
         await fs.writeFile(
           path.join(OUT_DIR, "results.json"),
@@ -262,12 +270,29 @@ async function run(): Promise<void> {
         continue;
       }
 
-      // Submit run
-      const runResp = await http(userJar, "POST", "/api/public/run", {
-        input: prompt.body,
-        provider: "openai",
-      });
+      // Submit run — include prompt_id header for QA allowance telemetry
+      const runResp = await http(
+        userJar,
+        "POST",
+        "/api/public/run",
+        { input: prompt.body, provider: "openai" },
+        false,
+        { "x-qa-prompt-id": String(prompt.idx) },
+      );
       record.runStatus = runResp.status;
+
+      if (runResp.status === 403 || runResp.status === 429) {
+        record.classification = "SECURITY_BLOCKED";
+        record.error = `run security_blocked: ${runResp.status} — ${JSON.stringify(runResp.json).slice(0, 200)}`;
+        console.warn(`  [P${prompt.idx}] SECURITY_BLOCKED at run (${runResp.status})`);
+        results.push(record);
+        await fs.writeFile(
+          path.join(OUT_DIR, "results.json"),
+          JSON.stringify(results, null, 2),
+        );
+        continue;
+      }
+
       const rawSid =
         runResp.json?.sessionId ??
         runResp.json?.session_id ??

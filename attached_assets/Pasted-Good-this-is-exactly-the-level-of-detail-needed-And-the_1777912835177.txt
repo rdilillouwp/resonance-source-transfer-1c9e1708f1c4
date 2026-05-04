@@ -1,0 +1,212 @@
+Good — this is exactly the level of detail needed. And the diagnosis in your report is actually very accurate.
+
+I’m going to break this into two separate surgical fixes. Do NOT merge them together.
+
+⸻
+
+🧠 1. P1 — FAILED (this is a reliability bug)
+
+What actually happened
+
+session created → run accepted → status=failed → BEFORE synthesis
+finalOutput = null
+
+👉 This means:
+
+* pipeline never entered phase execution
+* NOT a model problem
+* NOT a quality gate problem
+
+⸻
+
+🔥 Real root cause (simplified)
+
+This is almost always one of:
+
+A. Cold-start init failure
+
+* missing session state
+* bad default in progressive state
+* null dependency in first phase
+
+B. Uncaught exception before phase loop
+
+* something throws during:
+    * session bootstrap
+    * routing
+    * phase array creation
+
+C. No fallback path on early failure
+
+* system goes straight to status=failed
+* instead of degrading to advisory/withheld
+
+⸻
+
+🎯 What you MUST fix
+
+Not “make it smarter”
+
+👉 Make it impossible to return nothing
+
+⸻
+
+💬 Exact fix instruction
+
+Give this to your agent:
+
+Fix session initialization failure path so no run can terminate with finalOutput = null.
+Requirements:
+- Wrap the entire pre-synthesis path (session bootstrap, routing, phase setup) in a top-level try/catch
+- On any error BEFORE phase execution:
+  → DO NOT set status = failed immediately
+  → instead route to a fallback terminal path
+Fallback behavior:
+- produce a minimal advisory response:
+  "The system encountered an initialization issue before completing analysis. This is a system error, not a limitation of the question."
+- set:
+  publicationState = advisory
+  advisoryCauses = ["initialization_failure"]
+- ensure persistCanonicalTerminalState is always called
+Add invariant:
+- finalOutput must NEVER be null for any completed session
+Add test:
+- simulate thrown error before first phase
+- assert session completes with advisory output, not failed/null
+
+⸻
+
+🧨 Why this matters
+
+Right now:
+
+your system can silently die
+
+After fix:
+
+your system always responds, even if degraded
+
+⸻
+
+🧠 2. P3 — WITHHELD (this is a routing bug)
+
+Your own report nailed it:
+
+knowledge_gap triggered BEFORE thinking
+
+⸻
+
+🔥 Real root cause
+
+keyword / sensitivity detection → early classification → knowledge_gap
+
+👉 This is happening:
+
+* BEFORE synthesis
+* BEFORE reasoning
+* purely from prompt surface
+
+⸻
+
+🚨 Why this is dangerous
+
+It creates:
+
+false negatives on high-value questions
+
+Exactly the ones your system is supposed to be best at.
+
+⸻
+
+🎯 What you MUST fix
+
+👉 No “knowledge_gap” allowed before synthesis for analytical prompts
+
+⸻
+
+💬 Exact fix instruction
+
+Fix early knowledge_gap routing so answerable analytical prompts cannot be classified as unanswerable before synthesis.
+Changes:
+- knowledge_gap classification must NOT trigger during initial prompt parsing
+- it can only be assigned AFTER at least one synthesis attempt
+Add rule:
+If prompt contains:
+- descriptive context
+- interpretive or advisory intent
+- no missing required inputs
+→ force executionPath = synthesis_attempt
+Block patterns:
+- trauma, war, violence keywords alone must NOT trigger knowledge_gap
+- content sensitivity cannot override answerability for analytical questions
+Fallback behavior:
+If synthesis fails to produce a strong answer:
+→ return advisory with partial reasoning
+→ NOT knowledge_gap
+Add test cases:
+- art + trauma interpretation prompt (P3)
+- war imagery ethics prompt (P4)
+→ must NOT early-exit
+→ must reach synthesis
+
+⸻
+
+🧠 Clean summary (this is important)
+
+You have:
+
+Problem 1
+
+P1 = system died
+→ FIX: never allow null output
+
+Problem 2
+
+P3 = system refused before thinking
+→ FIX: force synthesis-first policy
+
+⸻
+
+🧨 Final truth
+
+These are:
+
+❌ NOT intelligence problems
+❌ NOT model problems
+
+They are:
+
+✅ pipeline control bugs
+
+⸻
+
+🧭 Where you are now
+
+After these two fixes:
+
+FAILED → 0
+WITHHELD (incorrect) → near 0
+
+And then:
+
+you are very close to production-ready
+
+⸻
+
+💬 My advice (very direct)
+
+Do NOT:
+
+* tweak prompts
+* adjust scoring
+* add new features
+
+Only:
+
+fix these two control-path bugs
+
+⸻
+
+When you implement these and rerun, send results.
+
+At that point I can give you a yes/no ship decision with confidence.

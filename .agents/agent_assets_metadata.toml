@@ -1656,3 +1656,9 @@ id = "ImOwA34XSWL-EKoTQjolM"
 uri = "file://.local/qa/task1264-20260503T073059Z/COMBINED_FOLLOWUP_STRATEGY.md"
 type = "text"
 title = "Combined Follow-Up Strategy — #1265, #1266, #1267 fully expanded"
+
+[[outputs]]
+id = "yf19aG2xPaAkObOg-UT6s"
+uri = "file://.local/qa/task1280-live/combined-results.md"
+type = "text"
+title = "Task #1289 QA — Combined Prompt Results (P1–P15)"

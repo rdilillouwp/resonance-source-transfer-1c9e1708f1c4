@@ -20,7 +20,7 @@ import { buildDeepShieldPrompt, assembleDeepShieldOutput, guardDeepShieldText } 
 import { storage } from "../../storage";
 import { ProtocolLeakageError } from "./prompt-inspector";
 import { classifyCorrectionsAsExternalConstraint } from "./external-constraint-classifier";
-import { detectKnowledgeGap } from "./knowledge-gap-detector";
+import { detectKnowledgeGap, isAnalyticalOrInterpretivePrompt } from "./knowledge-gap-detector";
 // Task #902 — per-phase dynamic token budget (kill-switched via
 // BENCH_DISABLE_DYNAMIC_TOKENS). Replaces the legacy flat 25 000 main /
 // 16 000 continuation reservation that contributed to wall-clock latency
@@ -1046,9 +1046,22 @@ export async function executeWithRetry(
     // Knowledge gap detection: on the first attempt of Phase I, check if the model
     // indicates it has no training data on the subject. If so, short-circuit and
     // return a graceful knowledge_gap result instead of entering the retry/hardlock cycle.
+    //
+    // Fix #1289 — synthesis-first policy: analytical/interpretive prompts (general
+    // questions without a specific named-entity anchor) must not early-exit as
+    // knowledge_gap. The model sometimes outputs uncertainty hedges ("I don't have
+    // specific information about...") for open-ended questions that are fully
+    // answerable. Skip the knowledge_gap check for these prompts entirely and let
+    // the retry/validation cycle handle any weak first-attempt output normally.
     if (attempt === 0 && phase.id === "phase_1") {
-      const knowledgeGapResult = detectKnowledgeGap(output);
-      if (knowledgeGapResult.isKnowledgeGap) {
+      const skipKnowledgeGapCheck = isAnalyticalOrInterpretivePrompt(ctx.userInput);
+      if (skipKnowledgeGapCheck) {
+        console.log(`[KG-GUARD] Session ${ctx.sessionId}: analytical/interpretive prompt — skipping knowledge_gap check on phase_1 attempt 0 (synthesis-first policy)`);
+      }
+      const knowledgeGapResult = skipKnowledgeGapCheck
+        ? { isKnowledgeGap: false, confidence: "low" as const, matchedPatterns: [], hasSuggestions: false }
+        : detectKnowledgeGap(output);
+      if (!skipKnowledgeGapCheck && knowledgeGapResult.isKnowledgeGap) {
         const prompt = currentMessages.map(m => {
           const c = typeof m.content === "string" ? m.content : m.content.map(b => b.type === "text" ? b.text : "[IMAGE]").join("\n");
           return `[${m.role.toUpperCase()}]: ${c}`;
