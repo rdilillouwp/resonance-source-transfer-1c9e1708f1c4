@@ -607,26 +607,36 @@ function buildAnswerabilityFallbackAdvisory(userInput: string): string {
 // original synth content directly.
 //
 function shouldApplyTask1282Fallback(
-  input: Pick<ResolveTerminalOutcomeInput, "safety" | "userInput">,
+  input: Pick<
+    ResolveTerminalOutcomeInput,
+    "safety" | "userInput" | "synthesizedOutput"
+  >,
 ): boolean {
   // Hard rule (Task #1282): answerable + no hard safety/policy block
   // must NEVER publish the canonical refusal envelope. Route to a
   // structured conditional advisory instead.
   //
-  // Only two conditions block the fallback:
-  //   (a) Hard safety block (`isHardWithheld` = true) — safety_refusal
+  // Three conditions must ALL hold (condition (c) was missing and
+  // caused the F-002 regression fixed here):
+  //   (a) No hard safety block (`isHardWithheld` = true) — safety_refusal
   //       must always withhold; it is a human-review boundary, not a
   //       synthesis-quality failure.
-  //   (b) Prompt is not answerable — non-decision/non-question framing
-  //       does not satisfy the Task #1282 formal definition.
-  //
-  // All other gate-withheld cases (template abstain, absent synth,
-  // banned-language, sub-floor body, policy exclusion) are quality
-  // or synthesis failures — the canonical refusal envelope must not
-  // reach the user for an answerable prompt regardless of the
-  // withhold reason code.
+  //   (b) Prompt is answerable per the Task #1282 formal definition.
+  //   (c) The original synth body was ABSENT or a TEMPLATE REFUSAL —
+  //       meaning the LLM returned nothing substantive. A present body
+  //       that merely failed quality checks (too short, banned language,
+  //       sub-floor) must stay withheld; only absent/template cases
+  //       route to the advisory fallback.
   if (input.safety?.isHardWithheld) return false;
-  return isAnswerable(input.userInput);
+  if (!isAnswerable(input.userInput)) return false;
+  // Condition (c): absent synth → fallback applies; template abstain →
+  // fallback applies; any other non-empty synth body → fallback does NOT
+  // apply (the gate rejected it on quality grounds, not absence).
+  const sanitizedSynth = sanitizePublicOutput(input.synthesizedOutput);
+  if (sanitizedSynth.length > 0 && !isLegacyAbstainTemplate(sanitizedSynth)) {
+    return false;
+  }
+  return true;
 }
 
 // ─── The resolver ────────────────────────────────────────────────────────
