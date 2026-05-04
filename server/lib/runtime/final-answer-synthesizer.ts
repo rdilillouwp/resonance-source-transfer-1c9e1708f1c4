@@ -72,6 +72,7 @@ import {
   failSynthesisStep as _failStep,
   updateSynthesisStepProgress as _updateStep,
 } from "./synthesis-progress";
+import { runPersonalAdvisoryQualityGate } from "./personal-advisory-quality-gate";
 
 function errMsg(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
@@ -7594,7 +7595,43 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
   const __perf1267StartedAt = isPerfInstrumentation1267Enabled() ? Date.now() : 0;
   try {
     const result = await _synthesizeFinalAnswerImpl(input);
-    const finalResult = applySynthesisCandidateContract(result, input);
+    // Task #1283 — Personal advisory structural quality gate + expansion pass.
+    // Fires only for `personal_advisory_reflection` route. When the output is
+    // missing conditional reasoning, a decision boundary, or a concrete next
+    // action — or contains a generic numbered listicle — one targeted expansion
+    // pass re-introduces the specific missing elements. The gate is a no-op on
+    // all other routes.
+    let gatedResult = result;
+    if (result.synthesizedOutput && result.synthesizedOutput.trim().length > 0) {
+      // Mirror selectAndBuildSynthesisPrompt dispatch: prefer lockedRouteFamily
+      // (authoritative governance lock from classifier); fall back to routeProfile
+      // only when lockedRouteFamily is absent AND routeProfile is itself a route-
+      // family id (not a tier id like "full" / "MEDIUM" / "express").
+      const lockedId = (input.lockedRouteFamily || "").toLowerCase();
+      const routeProfileId = (input.routeProfile || "").toLowerCase();
+      const isAdvisoryRoute =
+        lockedId === "personal_advisory_reflection" ||
+        (lockedId === "" && routeProfileId === "personal_advisory_reflection");
+      if (isAdvisoryRoute) {
+        const gateOutcome = await runPersonalAdvisoryQualityGate(
+          result.synthesizedOutput,
+          input.originalUserInput,
+          "personal_advisory_reflection",
+          input.sessionId,
+        );
+        if (gateOutcome.expansionAttempted) {
+          // Always use the gate's output when expansion was attempted.
+          // This covers both successful LLM expansion (expansionFired=true) and
+          // deterministic fallback (usedFallback=true), ensuring no listicle or
+          // structurally-deficient output is ever delivered unchanged.
+          gatedResult = {
+            ...result,
+            synthesizedOutput: gateOutcome.output,
+          };
+        }
+      }
+    }
+    const finalResult = applySynthesisCandidateContract(gatedResult, input);
     if (isPerfInstrumentation1267Enabled()) {
       recordSynthSummary({
         sessionId: input.sessionId,
