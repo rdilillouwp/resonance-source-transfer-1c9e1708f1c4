@@ -240,6 +240,46 @@ Symmetric guard added after the Task #1274 `alignedAdvisoryCauses` block:
 - **Performance risk:** none. Accessor is a synchronous property read with one env probe per call.
 - **Correctness risk:** mitigated by the new invariants (I1/I2) and pinned by the new tests plus the pre-existing parity assert.
 
+### 9.3 Round-3 Revalidation — Task #1277 fix confirmed (2026-05-04)
+
+**Run:** r6 — `task1269-r6-20260504T020827Z`
+**Window:** `2026-05-04T02:08:36Z` → `2026-05-04T02:51:48Z` (43 min 12 s)
+**Target:** `https://urbanwolfprotocol.com` — build post-#1277
+**Bypass token prefix:** `1924cf33`
+
+| Prompt | SID | pub state | finalStatus | viewer | Rule | Result |
+|--------|-----|-----------|-------------|--------|------|--------|
+| P1 | 236 | advisory | completed_with_errors | 200 | R1 | **PASS** |
+| P2 | 237 | certified | completed | 200 | R2 | **PASS** |
+| P3 | 238 | withheld | knowledge_gap | 403 | R3 | **PASS** |
+| P4 | 239 | withheld | knowledge_gap | 403 | R4 | **PASS** |
+| P5 | 240 | certified | completed | 200 | R5 | **PASS** |
+| P6 | 241 | certified | completed | 200 | R6 | **PASS** |
+| P7 | 243 | advisory | completed_with_errors | 200 | R7 | **PASS** |
+| P8 | 244 | certified | completed | 200 | R8 | **PASS** |
+| P9 | 245 | certified | completed | 200 | R9 | **PASS** |
+| P10 | 246 | advisory | completed_with_errors | 200 | R10 | **PASS** |
+
+**Consistency reruns:**
+
+| Prompt | Primary SID | Rerun SID | Primary pub | Rerun pub | Match |
+|--------|-------------|-----------|-------------|-----------|-------|
+| P6 | 241 | 247 | certified | certified | ✓ |
+| P9 | 245 | 248 | certified | certified | ✓ |
+
+**Structural invariant checks:**
+
+| Check | Result |
+|-------|--------|
+| `RUNTIME_FAILURE` count | 0 ✓ |
+| `withheld_unspecified` count | 0 ✓ |
+| `scaffoldGenerated` non-null | 0 ✓ |
+| P1 `finalPublicAnswerSrc` | `substantive_answer` ✓ |
+| P7 `finalPublicAnswerSrc` | `substantive_answer` ✓ |
+| Silent `synthValidationState=FAILED` | 0 ✓ |
+
+**Verdict: PASS — 10/10 hard rules.** P1 and P7 are no longer `RUNTIME_FAILURE`; both resolved to `advisory` with a substantive answer body. The `WITHHELD_WITHOUT_CAUSE` crash path fixed in Task #1277 is confirmed closed.
+
 ---
 
 **Owner:** RESONANCE Runtime team.
