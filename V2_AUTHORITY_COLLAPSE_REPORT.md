@@ -211,6 +211,29 @@ P1 and P7 both produced `RUNTIME_FAILURE / Routes terminal write (route_failed)`
 
 **Operator:** Task #1269 round-2, Replit agent (main branch), 2026-05-03T23:12:08Z
 
+### 9.2 Root-Cause Diagnosis — Task #1277 (2026-05-04)
+
+**Traced failure path for P1 (sid 219) and P7 (sid 225):**
+
+1. `personal_advisory_reflection` synthesis produces a substantive body (≥200 chars).
+2. `validateSynthesisCandidate` rejects the body (`structural_candidate_invalid` — route contamination headers detected).
+3. `tryAdvisoryRecovery` fails: `detectDecisionShape` returns `null` for personal/emotional prompts → `recoverDecisionUnderUncertainty` returns `{ kind: "withhold", reasonCode: "NO_DECISION_OBJECT" }` → `delivered: null`.
+4. `buildSubstantiveSynthContractFailureWithhold` returns `finalPublicAnswerSource="withhold_message"`, `resolvedOutputStatus="withheld"`. `isHardWithheldNow = true`.
+5. Phase-controller calls `writeCanonicalTerminalStatus({ reason: "clean_completion", inputs: { hardWithheld: true, … } })` — note: reason is `"clean_completion"`, NOT `"hard_withhold"`.
+6. `writeCanonicalTerminalStatus` maps `hardWithheld: true` → `status="hardlocked"`, `finalStatus="hardlocked"`, `outputStatus="withheld"`, then calls `persistCanonicalTerminalState(…, extra: { reason: "clean_completion" })`.
+7. In `persistCanonicalTerminalState`: `callerReason = "clean_completion"` → `forcedTerminalWithhold` is NOT set. `resolveTerminalOutcome` runs the full content-aware ladder on the substantive synth body. Body passes the truth-integrity gate → resolver returns `publicationState="certified"` with `withheldCauses: []`.
+8. `v2Pub = "withheld"` (from `deriveV2PublicationState("hardlocked", "withheld")` → `outputStatus === "withheld"` → first branch). `aligned = { ...certifiedOutcome, publicationState: "withheld", withheldCauses: [] }`. No symmetric guard existed for `withheldCauses` (only Task #1274's `advisoryCauses` guard).
+9. `assertValidPublicationOutcome` throws `WITHHELD_WITHOUT_CAUSE` (withheld state with empty `withheldCauses`).
+10. Error propagates through `persistTerminalOutcome` → `persistCanonicalTerminalState` → `writeCanonicalTerminalStatus` → phase-controller. Phase-loop safety net classifies the throw as `"infra"` (WITHHELD_WITHOUT_CAUSE not on the route allow-list) → `failSession` → `finalStatus="failed"`, `RUNTIME_FAILURE`.
+
+**Fix (Task #1277, `finalization-gate.ts`):**
+
+Symmetric guard added after the Task #1274 `alignedAdvisoryCauses` block:
+- When `v2Pub === "withheld"` AND `outcome.publicationState === "certified"` (body passed the integrity gate → substantive and safe), promote `v2PubEffective` from `"withheld"` to `"advisory"` and derive an explicit `advisoryCause` from `ai.finalPublicAnswerResolverReasons`. Recomputes `legacyDefaultsEffective` and `resolvedReasonCodeEffective` for the promoted state so the persisted row is fully coherent.
+- When `v2Pub === "withheld"` AND `outcome.publicationState !== "certified"` (body failed the integrity gate → not safe), keeps `v2Pub = "withheld"` and populates `alignedWithheldCauses` with a fallback cause (`synthesis_candidate_contract_failed` or generic `synthesis_validation_failure_routed`) so `assertValidPublicationOutcome` never fires `WITHHELD_WITHOUT_CAUSE` on any path.
+
+**Regression tests added:** `tests/integration/finalize-advisory-recovery.test.ts` tests (9) and (10).
+
 ## 10. Risk
 
 - **Behaviour change risk:** none expected. V2 was already the writer (Task #1255); this task only consolidates reads to a single accessor and bans V1 writes outside the chokepoint. The V1 mirror values are byte-equal to V2 by construction (`assertV1MirrorMatchesV2`), so the accessor's V2 branch and V1 branch return the same bytes.

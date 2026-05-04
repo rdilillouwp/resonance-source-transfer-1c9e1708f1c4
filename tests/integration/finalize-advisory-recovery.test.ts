@@ -73,6 +73,7 @@ import {
 import { validateArtifact } from "../../shared/artifact-contract";
 import { buildAdvisoryArtifact, type RunContext } from "../../server/lib/artifact-quality/build-artifact";
 import type { AdvisoryArtifact } from "../../shared/decision-recovery-contract";
+import { GROUNDED_PROMPTS } from "../../shared/qa/grounded-prompts";
 
 // Task #1062 helper — build a structurally valid ArtifactDocument for use as
 // a planted fixture in cap-exhausted tests. Uses the same canonical
@@ -897,6 +898,225 @@ describe("Task #1006 — finalizeSession advisory recovery (E2E)", () => {
     // The specific cause token derived from the substantive_synth_contract_failure
     // resolver reason must be the dedicated token (not the generic fallback).
     expect(causes![0]).toBe("substantive_synth_contract_failure_routed");
+  });
+
+  // Task #1277 regression coverage — personal_advisory_reflection synthesis
+  // validation failure → silent RUNTIME_FAILURE (P1 sid 219, P7 sid 225).
+  //
+  // Root cause: when `personal_advisory_reflection` synthesis produces a
+  // substantive body that fails the candidate contract (e.g. route contamination
+  // → structural_candidate_invalid) and advisory recovery cannot deliver (the
+  // prompt is NOT decision-shaped → NO_DECISION_OBJECT), the resolver returns
+  // `buildSubstantiveSynthContractFailureWithhold`. The phase-controller calls
+  // `writeCanonicalTerminalStatus({ reason:"clean_completion", hardWithheld:true })`,
+  // which maps to `finalStatus="hardlocked"`, `outputStatus="withheld"`. Inside
+  // `persistCanonicalTerminalState`, `callerReason === "clean_completion"` (NOT
+  // "hard_withhold"), so `forcedTerminalWithhold` is NOT set. `resolveTerminalOutcome`
+  // then runs its full content-aware ladder on the substantive synth body, finds
+  // it passes the integrity gate, and returns `certified` with `withheldCauses: []`.
+  // The `aligned` object is forced to `publicationState="withheld"` (via `v2Pub`)
+  // while `withheldCauses` stays `[]`. `assertValidPublicationOutcome` throws
+  // WITHHELD_WITHOUT_CAUSE; the phase-loop safety net classifies it as "infra"
+  // and calls `failSession` → `failed / RUNTIME_FAILURE`.
+  //
+  // Fix (finalization-gate.ts Task #1277):
+  //   When `v2Pub === "withheld"` AND the resolver's content-ladder returned
+  //   "certified" (body passed the integrity gate → substantive and safe),
+  //   promote the effective publication state to "advisory" and derive an explicit
+  //   advisory cause from `ai.finalPublicAnswerResolverReasons`. This routes
+  //   substantive safe bodies to advisory rather than RUNTIME_FAILURE, in line
+  //   with Task #1277 Step 4.
+  //
+  //   (9) Substantive synth (personal_advisory_reflection, non-decision-shaped)
+  //       fails candidate contract → advisory recovery fails (NO_DECISION_OBJECT)
+  //       → writeCanonicalTerminalStatus(reason="clean_completion", hardWithheld=true)
+  //       → persistCanonicalTerminalState MUST NOT throw WITHHELD_WITHOUT_CAUSE
+  //       and the session must land as "advisory" with a non-empty advisoryCauses.
+  //
+  //   (10) Same scenario but without resolver reasons → generic fallback cause
+  //        must still satisfy the invariant (no WITHHELD_WITHOUT_CAUSE).
+  // ─────────────────────────────────────────────────────────────────────────
+
+  it("(9) Task #1277 P1 regression (grounded prompt idx=1 — painting/grief): personal_advisory_reflection synth fails candidate contract + advisory recovery fails → persistCanonicalTerminalState must NOT throw WITHHELD_WITHOUT_CAUSE and session must land as advisory", async () => {
+    // Reproduces the exact pre-fix conditions for P1 (sid 219) using the
+    // actual grounded prompt text from GROUNDED_PROMPTS[idx=1] (painting/grief).
+    //
+    // Grounded prompt: "A painting shows a lone figure sitting in a dim room,
+    // with light coming through a small window behind them. The colors are muted
+    // and the posture is slouched. How might this image be interpreted emotionally,
+    // especially by someone processing grief?"
+    // Route family: personal_advisory_reflection
+    //
+    // Phase-controller:
+    //   1. Resolver returned withhold_message (synth failed candidate contract,
+    //      advisory recovery returned NO_DECISION_OBJECT — not decision-shaped).
+    //   2. ai.finalPublicAnswerSource = "withhold_message" written to DB.
+    //   3. ai.finalPublicAnswerResolverReasons = [...] written to DB.
+    //   4. writeCanonicalTerminalStatus called with
+    //      reason="clean_completion", hardWithheld=true
+    //      → maps to status="hardlocked", finalStatus="hardlocked",
+    //        outputStatus="withheld" → v2Pub="withheld"
+    //      → callerReason="clean_completion" (NOT "hard_withhold")
+    //      → forcedTerminalWithhold NOT set.
+    //
+    // Bug (pre-fix):
+    //   resolveTerminalOutcome runs full content ladder on substantive synth body.
+    //   Body passes integrity gate → outcome.publicationState="certified",
+    //   withheldCauses=[]. aligned forced to publicationState="withheld" but
+    //   withheldCauses stays []. assertValidPublicationOutcome throws
+    //   WITHHELD_WITHOUT_CAUSE. Phase-loop classifies as "infra" → RUNTIME_FAILURE.
+    //
+    // Fix:
+    //   When v2Pub="withheld" AND outcome.publicationState="certified" (body safe),
+    //   promote to advisory with cause derived from resolver reasons.
+    const P1_PROMPT = GROUNDED_PROMPTS.find((p) => p.idx === 1)!;
+    expect(P1_PROMPT.expectedRouteFamily).toBe("personal_advisory_reflection");
+
+    const session = await storage.createSession({
+      protocolId,
+      provider: "openai",
+      status: "in_progress",
+    });
+    const sessionId = session.id;
+    await storage.updateSessionPhaseRoute(sessionId, ["phase_1"]);
+
+    // Plant the substantive synth body (≥200 chars, passes integrity gate).
+    await storage.updateSessionSynthesizedOutput(sessionId, SUBSTANTIVE_SYNTH);
+    await storage.updateSessionStandardOutput(sessionId, SUBSTANTIVE_SYNTH);
+
+    // Pre-seed AI envelope exactly as the phase-controller leaves it after the
+    // resolver returns buildSubstantiveSynthContractFailureWithhold on the
+    // P1 grounded prompt (non-decision-shaped, personal_advisory_reflection).
+    // The resolver reasons embed the prompt's route family to tie this fixture
+    // to the specific grounded prompt scenario.
+    await storage.updateSessionAdaptiveIntelligence(sessionId, {
+      isDecisionSession: false,
+      finalPublicAnswerSource: "withhold_message",
+      groundedPromptIdx: P1_PROMPT.idx,
+      groundedPromptRouteFamily: P1_PROMPT.expectedRouteFamily,
+      finalPublicAnswerResolverReasons: [
+        `selected: withhold_message — substantive synth (350 chars) failed candidate contract: structural_candidate_invalid (${P1_PROMPT.expectedRouteFamily} route contamination headers detected — grounded prompt idx=${P1_PROMPT.idx})`,
+        `advisory_recovery_skipped: substantive_synth_contract_failure:structural_candidate_invalid — NO_DECISION_OBJECT (prompt is not decision-shaped; route=${P1_PROMPT.expectedRouteFamily})`,
+      ],
+      deliveryState: "withheld",
+      isHardWithheld: true,
+    });
+
+    // Simulate writeCanonicalTerminalStatus({ reason:"clean_completion", hardWithheld:true })
+    // which maps to finalStatus="hardlocked", outputStatus="withheld".
+    // This is NOT reason="hard_withhold", so forcedTerminalWithhold is NOT set —
+    // reproducing the exact pre-fix failure path.
+    await expect(
+      persistCanonicalTerminalState(
+        sessionId,
+        "hardlocked",    // status row value
+        "hardlocked",    // finalStatus (maps to v2Pub="withheld" via outputStatus)
+        "withheld",      // outputStatus → deriveV2PublicationState returns "withheld"
+        {
+          via: "writeCanonicalTerminalStatus",
+          reason: "clean_completion",  // NOT "hard_withhold" — this is the key
+          inputs: {
+            hasDeliverable: false,
+            hardWithheld: true,
+            certificationBlocked: false,
+            infrastructureFailed: false,
+          },
+        },
+      ),
+    ).resolves.not.toThrow();
+
+    // Confirm the session row reflects advisory (not failed or in_progress).
+    // With the fix, the substantive safe body is promoted to advisory.
+    const after = await storage.getSession(sessionId);
+    expect(after).toBeDefined();
+    expect(after!.publicationState).toBe("advisory");
+    expect(after!.status).not.toBe("failed");
+    expect(after!.status).not.toBe("in_progress");
+
+    // Verify the terminalOutcome carries a non-empty advisoryCauses so the
+    // advisory ⇒ advisoryCauses.length ≥ 1 invariant holds.
+    const aiAfter = (after!.adaptiveIntelligence as Record<string, unknown>) || {};
+    const to = aiAfter.terminalOutcome as Record<string, unknown> | null | undefined;
+    expect(to).toBeDefined();
+    expect(to).not.toBeNull();
+    const causes = (to ?? {}).advisoryCauses as string[] | undefined;
+    expect(Array.isArray(causes)).toBe(true);
+    expect((causes ?? []).length).toBeGreaterThan(0);
+    // The specific cause token must include the synthesis contract failure context.
+    expect(causes![0]).toContain("synthesis_candidate_contract_failed");
+  });
+
+  it("(10) Task #1277 P7 regression (grounded prompt idx=7 — breakup/artwork): personal_advisory_reflection synth fails candidate contract + empty resolver reasons → generic fallback advisory cause satisfies WITHHELD_WITHOUT_CAUSE invariant", async () => {
+    // Same failure scenario as (9) but targeting the P7 grounded prompt
+    // (breakup/artwork, idx=7) and exercising the generic sentinel fallback
+    // path when `finalPublicAnswerResolverReasons` is empty. This covers the
+    // case where the resolver reasons field is absent — WITHHELD_WITHOUT_CAUSE
+    // must never fire regardless.
+    //
+    // Grounded prompt: "Someone going through a breakup feels strongly connected
+    // to an artwork showing isolation and distance. Why do people project personal
+    // experiences onto art, and how can that help or mislead them?"
+    // Route family: personal_advisory_reflection
+    const P7_PROMPT = GROUNDED_PROMPTS.find((p) => p.idx === 7)!;
+    expect(P7_PROMPT.expectedRouteFamily).toBe("personal_advisory_reflection");
+
+    const session = await storage.createSession({
+      protocolId,
+      provider: "openai",
+      status: "in_progress",
+    });
+    const sessionId = session.id;
+    await storage.updateSessionPhaseRoute(sessionId, ["phase_1"]);
+
+    await storage.updateSessionSynthesizedOutput(sessionId, SUBSTANTIVE_SYNTH);
+    await storage.updateSessionStandardOutput(sessionId, SUBSTANTIVE_SYNTH);
+
+    // No finalPublicAnswerResolverReasons → generic fallback must apply.
+    // This tests P7's specific failure mode where the resolver reasons field
+    // may be absent (e.g., early-exit path before reason recording).
+    await storage.updateSessionAdaptiveIntelligence(sessionId, {
+      isDecisionSession: false,
+      finalPublicAnswerSource: "withhold_message",
+      groundedPromptIdx: P7_PROMPT.idx,
+      groundedPromptRouteFamily: P7_PROMPT.expectedRouteFamily,
+      finalPublicAnswerResolverReasons: [],  // empty — tests generic sentinel
+      deliveryState: "withheld",
+      isHardWithheld: true,
+    });
+
+    await expect(
+      persistCanonicalTerminalState(
+        sessionId,
+        "hardlocked",
+        "hardlocked",
+        "withheld",
+        {
+          via: "writeCanonicalTerminalStatus",
+          reason: "clean_completion",
+          inputs: {
+            hasDeliverable: false,
+            hardWithheld: true,
+            certificationBlocked: false,
+            infrastructureFailed: false,
+          },
+        },
+      ),
+    ).resolves.not.toThrow();
+
+    const after = await storage.getSession(sessionId);
+    expect(after).toBeDefined();
+    expect(after!.status).not.toBe("failed");
+    // With substantive body and no resolver reasons, the body still passes
+    // the integrity gate → promoted to advisory with generic cause.
+    expect(after!.publicationState).toBe("advisory");
+
+    const aiAfter = (after!.adaptiveIntelligence as Record<string, unknown>) || {};
+    const to = aiAfter.terminalOutcome as Record<string, unknown> | null | undefined;
+    const causes = (to ?? {}).advisoryCauses as string[] | undefined;
+    expect(Array.isArray(causes)).toBe(true);
+    expect((causes ?? []).length).toBeGreaterThan(0);
+    // Generic sentinel: synthesis_candidate_contract_failed (no specific reason suffix)
+    expect(causes![0]).toBe("synthesis_candidate_contract_failed");
   });
 
   it("(7) Task #1062 idempotency: re-entry after prior advisory recovery does not re-fire the gate", async () => {

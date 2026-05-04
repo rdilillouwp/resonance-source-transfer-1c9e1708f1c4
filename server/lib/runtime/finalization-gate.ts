@@ -355,22 +355,109 @@ export async function persistCanonicalTerminalState(
             ? [_deriveAdvisoryRecoveryCause(_aiResolverReasons)]
             : ["A supporting check did not fully pass."];
 
+      // Task #1277 — withheld-without-cause guard + substantive-body advisory routing.
+      // Symmetric counterpart of the Task #1274 advisory-without-cause guard above.
+      //
+      // Root cause (P1 sid 219, P7 sid 225): when `personal_advisory_reflection`
+      // synthesis produces a substantive body that fails the candidate contract
+      // (e.g. route_contamination → structural_candidate_invalid) and advisory
+      // recovery cannot deliver (the prompt is NOT decision-shaped →
+      // NO_DECISION_OBJECT), the resolver returns `buildSubstantiveSynthContractFailureWithhold`
+      // with `finalPublicAnswerSource="withhold_message"`.  The phase-controller
+      // calls `writeCanonicalTerminalStatus({ reason:"clean_completion", hardWithheld:true })`,
+      // which maps to `status="hardlocked"` and then calls
+      // `persistCanonicalTerminalState` with `extra.reason="clean_completion"` —
+      // NOT "hard_withhold". Because `callerReason !== "hard_withhold"`,
+      // `forcedTerminalWithhold` is NOT set, so `resolveTerminalOutcome` runs
+      // its full content-aware ladder on the substantive synth body. The body
+      // passes the integrity gate → the resolver returns `certified` with
+      // `withheldCauses: []`. The `aligned` object is then forced to
+      // `publicationState="withheld"` (via `v2Pub`) while `withheldCauses`
+      // stays `[]`. `assertValidPublicationOutcome` throws WITHHELD_WITHOUT_CAUSE.
+      // The phase-loop safety net classifies the throw as "infra" and calls
+      // `failSession` → `failed / RUNTIME_FAILURE`.
+      //
+      // Fix (Step 4 of Task #1277): when `v2Pub === "withheld"` but the
+      // resolver's content-ladder returned "certified" (the body passed the
+      // truth-integrity gate → it IS substantive and safe), promote the
+      // effective publication state from "withheld" to "advisory" and derive
+      // an explicit advisory cause from the upstream synthesis-failure context
+      // stored in `ai.finalPublicAnswerResolverReasons`. This routes substantive
+      // safe bodies to advisory rather than RUNTIME_FAILURE, in line with the
+      // task's Step 4 directive. When the resolver returned any non-certified
+      // withheld state (body failed the integrity gate → not safe), we keep
+      // `v2Pub` as "withheld" and populate `withheldCauses` with a fallback so
+      // WITHHELD_WITHOUT_CAUSE never fires on any path.
+      const _resolverReturnedCertified = outcome.publicationState === "certified";
+      // Detect synthesis contract failure from resolver reasons so we can derive
+      // a meaningful cause token for the promoted advisory or fallback withheld row.
+      const _synthContractFailureReason = _aiResolverReasons.find((r) =>
+        r.includes("substantive_synth_contract_failure") ||
+        r.includes("candidate contract"),
+      );
+
+      // When v2Pub is "withheld" and the resolver said "certified" (body safe),
+      // Step 4 of Task #1277 instructs us to promote to advisory.
+      const v2PubEffective: TerminalOutcomePublicationState =
+        v2Pub === "withheld" && _resolverReturnedCertified ? "advisory" : v2Pub;
+
+      // When reclassifying withheld → advisory, recompute the column defaults
+      // and reason code for the promoted state so the persisted row is coherent.
+      const legacyDefaultsEffective =
+        v2PubEffective === v2Pub ? legacyDefaults : defaultColumnFieldsFor(v2PubEffective);
+      let resolvedReasonCodeEffective = resolvedReasonCode;
+      if (v2PubEffective !== v2Pub) {
+        if (callerOverride) {
+          try {
+            assertTerminalOutcomeReasonCodeForWrite(v2PubEffective, callerOverride);
+            resolvedReasonCodeEffective = callerOverride;
+          } catch {
+            resolvedReasonCodeEffective = legacyDefaultsEffective.publicationReasonCode;
+          }
+        } else {
+          resolvedReasonCodeEffective = legacyDefaultsEffective.publicationReasonCode;
+        }
+      }
+
+      // Advisory causes for the reclassified advisory path (withheld → advisory),
+      // or the original alignedAdvisoryCauses when no reclassification occurred.
+      const alignedAdvisoryCausesEffective: string[] =
+        v2PubEffective === "advisory" && v2Pub === "withheld"
+          ? [
+              _synthContractFailureReason
+                ? `synthesis_candidate_contract_failed: ${_synthContractFailureReason.slice(0, 200)}`
+                : "synthesis_candidate_contract_failed",
+            ]
+          : alignedAdvisoryCauses;
+
+      // Withheld causes for the (non-reclassified) withheld path. When the causes
+      // array is empty (e.g. the resolver returned "certified" on a withheld session
+      // that was NOT promoted to advisory, or any other certified-path spread),
+      // populate a fallback so WITHHELD_WITHOUT_CAUSE never fires.
+      const alignedWithheldCauses: string[] =
+        v2PubEffective !== "withheld" || outcome.withheldCauses.length > 0
+          ? outcome.withheldCauses
+          : _synthContractFailureReason
+            ? [`synthesis_candidate_contract_failed: ${_synthContractFailureReason.slice(0, 200)}`]
+            : ["synthesis_validation_failure_routed"];
+
       const aligned = {
         ...outcome,
-        publicationState: v2Pub,
-        status: publicationStateToStatus(v2Pub),
-        publicationReasonCode: resolvedReasonCode,
-        validationResult: legacyDefaults.synthValidationState as ReturnType<typeof v2ValidationFor>,
-        advisoryCauses: alignedAdvisoryCauses,
+        publicationState: v2PubEffective,
+        status: publicationStateToStatus(v2PubEffective),
+        publicationReasonCode: resolvedReasonCodeEffective,
+        validationResult: legacyDefaultsEffective.synthValidationState as ReturnType<typeof v2ValidationFor>,
+        advisoryCauses: alignedAdvisoryCausesEffective,
+        withheldCauses: alignedWithheldCauses,
       };
       void v2ValidationFor; // retained for symmetry; legacy synthValidationState wins
       await persistTerminalOutcome(storage, aligned);
       // Map V2 publicationState back to the legacy InternalTerminalState
       // so the function's legacy return contract remains unchanged.
       const v2Internal: InternalTerminalState =
-        v2Pub === "certified" ? "VALID_DECISION" :
-        v2Pub === "advisory" ? "DEGRADED_DECISION" :
-        v2Pub === "withheld" ? "FAILED" : "HARDLOCK";
+        v2PubEffective === "certified" ? "VALID_DECISION" :
+        v2PubEffective === "advisory" ? "DEGRADED_DECISION" :
+        v2PubEffective === "withheld" ? "FAILED" : "HARDLOCK";
       // Governance fields (terminalState, terminalStateLocked,
       // governanceContractStampedAt) are now written atomically inside
       // the V2 writer's mirror — see `persistTerminalOutcome`. We only
@@ -387,7 +474,9 @@ export async function persistCanonicalTerminalState(
           details: {
             inputFinalStatus: finalStatus,
             inputOutputStatus: outputStatus,
-            v2PublicationState: v2Pub,
+            v2PublicationState: v2PubEffective,
+            v2PubOriginal: v2Pub !== v2PubEffective ? v2Pub : undefined,
+            reclassifiedFromWithheld: v2Pub !== v2PubEffective ? true : undefined,
             sourceAnswerType: aligned.sourceAnswerType,
             via: "persistCanonicalTerminalState",
           },
@@ -395,7 +484,7 @@ export async function persistCanonicalTerminalState(
       } catch { /* non-fatal */ }
       return {
         terminalState: v2Internal,
-        publicationState: v2Pub,
+        publicationState: v2PubEffective,
       };
     } catch (e) {
       // V2 fail-loud: caller (watchdog/rescue) retries with proper envelope.

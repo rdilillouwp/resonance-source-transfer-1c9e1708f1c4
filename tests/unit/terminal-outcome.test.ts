@@ -50,6 +50,9 @@ import {
   projectTerminalOutcomeForView,
   type TerminalOutcomeProjectionInput,
 } from "../../server/lib/runtime/terminal-outcome/view-projector";
+import {
+  assertValidPublicationOutcome,
+} from "../../server/lib/runtime/terminal-outcome/persist-terminal-outcome";
 import type { TerminalOutcome } from "@shared/terminal-outcome";
 
 // ─── Test fixture helpers ───────────────────────────────────────────────
@@ -1442,5 +1445,153 @@ describe("Task #1168 — unified truth-integrity gate (regression)", () => {
     // hasBypassBug is reserved for the Task #1170 historical-session
     // migration. Fresh writes carry the schema default (false).
     expect(out.hasBypassBug).not.toBe(true);
+  });
+});
+
+// ─── Task #1277 — persistence-boundary invariant guard ───────────────────────
+//
+// These tests verify that `assertValidPublicationOutcome` (the persistence-
+// boundary sentinel) correctly enforces the cause-field non-emptiness invariant
+// for every publication state. The invariant prevents:
+//   • `publicationState='withheld'` without `withheldCauses` (→ RUNTIME_FAILURE)
+//   • `publicationState='advisory'` without `advisoryCauses` (→ RUNTIME_FAILURE)
+//   • `publicationState='failed'` without `failureCause` or `publicationReasonCode`
+//
+// Before Task #1277 the `withheldCauses` check fired when a substantive
+// synth body passed the integrity gate (resolver returned "certified") but the
+// upstream hard-withhold mapping forced `publicationState="withheld"`. The
+// empty `withheldCauses` array from the certified path caused the invariant to
+// throw WITHHELD_WITHOUT_CAUSE, which the phase-loop safety net escalated to
+// RUNTIME_FAILURE (P1 sid 219, P7 sid 225 from Task #1277).
+//
+// The Task #1277 fix in `finalization-gate.ts` prevents empty `withheldCauses`
+// from reaching the persistence boundary, but the invariant guard itself must
+// remain strict — these tests pin that behavior so any future regression
+// that bypasses the fix is caught before it silently reaches production.
+describe("assertValidPublicationOutcome — Task #1277 persistence-boundary invariant guard", () => {
+  // Minimal valid TerminalOutcome skeleton for the guard tests.
+  // Only the fields checked by assertValidPublicationOutcome are populated.
+  const baseOutcome = (overrides: Partial<TerminalOutcome>): TerminalOutcome => ({
+    sessionId: 9999,
+    publicationState: "withheld",
+    publicationReasonCode: "WITHHELD_EMPTY_OR_INVALID",
+    finalAnswer: "Cannot provide an answer for this request.",
+    sourceAnswerType: "empty_or_invalid",
+    status: "hardlocked",
+    withheldCauses: ["empty_or_invalid_output"],
+    advisoryCauses: [],
+    failureCause: null,
+    withholdReason: "empty_or_invalid_output",
+    advisoryReason: null,
+    validationResult: "WITHHELD",
+    hasBypassBug: false,
+    truthIntegrityMetadata: null,
+    ...overrides,
+  } as unknown as TerminalOutcome);
+
+  const SUBSTANTIVE_BODY =
+    "BOTTOM LINE: The evidence is clear. WHAT MATTERS MOST: The primary constraint is " +
+    "well-established by empirical research and multi-decade longitudinal data. " +
+    "WHERE THIS GETS UNSTABLE: When conflicting interests complicate the analysis. " +
+    "WHEN THE ANSWER CHANGES: If new findings emerge that contradict existing evidence.";
+
+  it("(I-1) withheld + non-empty withheldCauses → assertValidPublicationOutcome does NOT throw", () => {
+    expect(() =>
+      assertValidPublicationOutcome(
+        baseOutcome({
+          publicationState: "withheld",
+          publicationReasonCode: "WITHHELD_EMPTY_OR_INVALID",
+          withheldCauses: ["empty_or_invalid_output"],
+        }),
+        null,
+      ),
+    ).not.toThrow();
+  });
+
+  it("(I-2) withheld + empty withheldCauses → assertValidPublicationOutcome throws WITHHELD_WITHOUT_CAUSE", () => {
+    // This is exactly the pre-fix condition: P1/P7 sessions had
+    // publicationState="withheld" but withheldCauses=[]. The Task #1277
+    // fix in finalization-gate.ts prevents this from reaching the boundary,
+    // but the boundary guard itself must remain strict.
+    expect(() =>
+      assertValidPublicationOutcome(
+        baseOutcome({
+          publicationState: "withheld",
+          publicationReasonCode: "WITHHELD_EMPTY_OR_INVALID",
+          withheldCauses: [],
+        }),
+        null,
+      ),
+    ).toThrow("WITHHELD_WITHOUT_CAUSE");
+  });
+
+  it("(I-3) withheld + withheld_unspecified cause → assertValidPublicationOutcome throws WITHHELD_UNSPECIFIED_CAUSE", () => {
+    expect(() =>
+      assertValidPublicationOutcome(
+        baseOutcome({
+          publicationState: "withheld",
+          withheldCauses: ["withheld_unspecified"],
+        }),
+        null,
+      ),
+    ).toThrow("WITHHELD_UNSPECIFIED_CAUSE");
+  });
+
+  it("(I-4) advisory + non-empty advisoryCauses + substantive body → assertValidPublicationOutcome does NOT throw", () => {
+    expect(() =>
+      assertValidPublicationOutcome(
+        baseOutcome({
+          publicationState: "advisory",
+          publicationReasonCode: "ADVISORY_R6_FIELD_PROJECTION_GAP",
+          advisoryCauses: ["synthesis_candidate_contract_failed"],
+          withheldCauses: [],
+        }),
+        SUBSTANTIVE_BODY,
+      ),
+    ).not.toThrow();
+  });
+
+  it("(I-5) advisory + empty advisoryCauses → assertValidPublicationOutcome throws ADVISORY_WITHOUT_CAUSE", () => {
+    // Symmetric guard for Task #1274's fix: advisory with empty causes was
+    // the sid 15356 failure mode. The boundary guard must catch it.
+    expect(() =>
+      assertValidPublicationOutcome(
+        baseOutcome({
+          publicationState: "advisory",
+          publicationReasonCode: "ADVISORY_R6_FIELD_PROJECTION_GAP",
+          advisoryCauses: [],
+          withheldCauses: [],
+        }),
+        SUBSTANTIVE_BODY,
+      ),
+    ).toThrow("ADVISORY_WITHOUT_CAUSE");
+  });
+
+  it("(I-6) failed + non-empty failureCause → assertValidPublicationOutcome does NOT throw", () => {
+    expect(() =>
+      assertValidPublicationOutcome(
+        baseOutcome({
+          publicationState: "failed",
+          publicationReasonCode: "RUNTIME_FAILURE",
+          failureCause: "infrastructure_failure",
+          withheldCauses: [],
+        }),
+        null,
+      ),
+    ).not.toThrow();
+  });
+
+  it("(I-7) failed + empty failureCause + empty reasonCode → assertValidPublicationOutcome throws FAILED_WITHOUT_REASON", () => {
+    expect(() =>
+      assertValidPublicationOutcome(
+        baseOutcome({
+          publicationState: "failed",
+          publicationReasonCode: "",
+          failureCause: null,
+          withheldCauses: [],
+        }),
+        null,
+      ),
+    ).toThrow("FAILED_WITHOUT_REASON");
   });
 });
