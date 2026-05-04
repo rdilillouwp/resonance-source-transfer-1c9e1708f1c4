@@ -2620,6 +2620,8 @@ async function runSequentialLoop(
         const initFailureBody =
           `The system encountered an initialization issue before completing analysis. ` +
           `This is a system error, not a limitation of the question.\n\n` +
+          `**What this means.** The analysis pipeline was interrupted before it could ` +
+          `generate a response. The question itself is valid and can be answered on a retry.\n\n` +
           `WHEN TO RETRY: This type of error is transient. Submitting the same question ` +
           `again will typically produce a full analysis.`;
         await storage.updateSessionSynthesizedOutput(sessionId, initFailureBody);
@@ -2628,7 +2630,7 @@ async function runSequentialLoop(
           sessionId,
           preCheckSession?.status ?? null,
           "completed_with_errors",
-          "advisory",
+          "delivered",
           {
             reason: "initialization_failure",
             publicationReasonCodeOverride: "ADVISORY_INITIALIZATION_FAILURE",

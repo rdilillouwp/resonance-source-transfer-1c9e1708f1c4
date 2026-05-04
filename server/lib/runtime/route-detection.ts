@@ -531,13 +531,32 @@ export function detectPhaseRoute(
     || PSYCH_ELIGIBLE_CATEGORY_IDS.has(categoryId)
     || PSYCH_CONTENT_SIGNALS.some(rx => rx.test(input));
 
+  // Task #1280 Bug-A: guard against the upstream goal classifier misfiring
+  // "music-psych" on non-music prompts (e.g. art/grief interpretation). The
+  // pure PSYCH_ROUTE (psych_1…psych_10) expects a song/artist list in its
+  // first phase; without real music content in the input that phase crashes
+  // with empty/invalid output and the session ends as route_failed. Require at
+  // least one music-content keyword; if none found, suppress both the pure-route
+  // early return AND the psych_* phase injection so the standard analysis route
+  // is used instead.
+  const _MUSIC_CONTENT_VALIDATION_SIGNALS = [
+    /\b(song|songs|lyric|lyrics|album|albums|artist|artists|track|tracks|playlist|band|concert|melody|rhythm|chord|genre)\b/i,
+  ];
+  const _isMusicPsychMisfire =
+    typeId === "music-psych" &&
+    !_MUSIC_CONTENT_VALIDATION_SIGNALS.some(rx => rx.test(input));
+
   if (needsPsych) {
-    if (typeId === "music-psych") {
+    if (typeId === "music-psych" && !_isMusicPsychMisfire) {
       rationale.push("Music psych type selected: pure psych route");
       const mutLog = createInitialMutationLog("deep", [...PSYCH_ROUTE], "Music psych type: pure psych route");
       return { profile: "psych", phaseIds: [...PSYCH_ROUTE], rationale, complexityTier: "deep", routeMutationLog: mutLog, routeDepthLabel: getPublicRouteLabel("deep") };
     }
-    rationale.push(`Psych phases included (trigger: ${PSYCH_ELIGIBLE_TYPE_IDS.has(typeId) ? "typeId" : PSYCH_ELIGIBLE_CATEGORY_IDS.has(categoryId) ? "category" : "content signals"})`);
+    if (_isMusicPsychMisfire) {
+      rationale.push("music-psych typeId detected but input has no music content — classifier misfire guard active; psych phases suppressed, using standard analysis route");
+    } else {
+      rationale.push(`Psych phases included (trigger: ${PSYCH_ELIGIBLE_TYPE_IDS.has(typeId) ? "typeId" : PSYCH_ELIGIBLE_CATEGORY_IDS.has(categoryId) ? "category" : "content signals"})`);
+    }
   }
 
   let complexity = needsPsych ? "deep" : classifyComplexity(input, goalClassification, analysisType);
@@ -619,7 +638,7 @@ export function detectPhaseRoute(
     rationale.push(`[CONTAMINATION] Stage-1 preflight blocked ${contaminationPreflightBlocks.length} phases: ${contaminationPreflightBlocks.join(", ")}`);
   }
 
-  if (needsPsych) {
+  if (needsPsych && !_isMusicPsychMisfire) {
     PSYCH_ROUTE.forEach(p => activated.add(p));
     rationale.push("Psych pipeline activated (psych_1-10)");
   }
@@ -628,7 +647,7 @@ export function detectPhaseRoute(
 
   const profile: "full" | "creative" | "analysis" | "psych" | "express" =
     ordered.length >= ALL_PHASE_IDS.length ? "full"
-    : needsPsych && ordered.filter(id => id.startsWith("phase_")).length <= UNIVERSAL_PHASES.length + CLOSING_SEQUENCE.length ? "psych"
+    : needsPsych && !_isMusicPsychMisfire && ordered.filter(id => id.startsWith("phase_")).length <= UNIVERSAL_PHASES.length + CLOSING_SEQUENCE.length ? "psych"
     : ordered.length >= 20 ? "full"
     : ordered.length >= 14 ? "creative"
     : "analysis";

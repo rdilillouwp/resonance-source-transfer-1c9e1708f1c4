@@ -211,7 +211,7 @@ export async function persistCanonicalTerminalState(
       // single-writer invariant intact for already-locked sessions.
     } else {
     try {
-      const v2Pub = deriveV2PublicationState(finalStatus, outputStatus);
+      const _v2PubBase = deriveV2PublicationState(finalStatus, outputStatus);
       const session = _preCheckRow ?? (await storage.getSession(sessionId));
       const synth = (session?.synthesizedOutput || "") as string;
       const std = (session?.standardOutput || "") as string;
@@ -220,6 +220,23 @@ export async function persistCanonicalTerminalState(
       // formal Drizzle schema); cast through the row to access it.
       const userInput = ((session as Record<string, unknown> | null)?.userInput as string | undefined) || "";
       const fpa = _readV2FinalAnswer(ai);
+      // Task #1280 Bug-B / Bug-C: when the session has substantive standard
+      // output (≥ 300 chars) but no synthesized output or pre-computed final
+      // answer, salvage that content rather than discarding it.
+      //
+      //  Bug-B (P11, finalStatus="failed"): runtimeError injection would
+      //    short-circuit the resolver before it sees any content.  Promote
+      //    v2Pub "failed" → "advisory" so the standard output is evaluated
+      //    by the integrity gate and can be published.
+      //
+      //  Bug-C (P12/P14, v2Pub="withheld"): the resolver only gates on
+      //    synthesizedOutput, not on standardOutput.  Pass std as
+      //    synthesizedOutput so the integrity gate evaluates it; a gate
+      //    approval returns "certified" from the resolver → Task #1277
+      //    promotes "withheld" → "advisory".
+      const _stdIsSubstantive = std.length >= 300 && !synth && !fpa;
+      const v2Pub: TerminalOutcomePublicationState =
+        _v2PubBase === "failed" && _stdIsSubstantive ? "advisory" : _v2PubBase;
       // Build a minimal but coherent resolver input. The resolver will
       // apply its precedence ladder; but if the upstream finalStatus
       // already disagrees with the resolver's branch (e.g. a hardlock),
@@ -255,7 +272,7 @@ export async function persistCanonicalTerminalState(
         sessionId,
         userInput,
         standardOutput: std || null,
-        synthesizedOutput: synth || fpa || null,
+        synthesizedOutput: synth || fpa || (_stdIsSubstantive ? std : null) || null,
         routeFamily: _effectiveRouteFamily,
         runtimeError:
           v2Pub === "failed"
