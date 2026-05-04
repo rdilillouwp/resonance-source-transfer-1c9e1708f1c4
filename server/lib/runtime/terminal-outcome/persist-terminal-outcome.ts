@@ -582,6 +582,16 @@ export async function persistTerminalOutcome(
         if (mirror.terminalOutcome && typeof mirror.terminalOutcome === "object") {
           (mirror.terminalOutcome as Record<string, unknown>).finalAnswer = repairedNormalized;
         }
+        // Task #1291 — stamp gate-repaired metadata into the mirror so the admin
+        // output audit log can surface the assertion result without re-running
+        // the gate. The `repaired` flag distinguishes this path from a
+        // clean-pass (no gate failure at all) vs force-withhold (repair failed).
+        mirror.outputContractGate = {
+          pass: false,
+          failedAssertions: gateResult.failedAssertions,
+          repaired: true,
+          repairFailedAssertions: [],
+        };
         // Override the storage payload's finalAnswer below.
         // We do this by mutating the variable used in the atomic call.
         // eslint-disable-next-line no-inner-declarations
@@ -633,6 +643,13 @@ export async function persistTerminalOutcome(
           failedAssertions: gateResult.failedAssertions,
           repairFailedAssertions: repairGateResult.failedAssertions,
         },
+        // Task #1291 — standardized gate metadata field for admin audit log.
+        outputContractGate: {
+          pass: false,
+          failedAssertions: gateResult.failedAssertions,
+          repaired: false,
+          repairFailedAssertions: repairGateResult.failedAssertions,
+        },
       };
       // Mirror-consistency fix: also update the nested terminalOutcome block
       // so no field in the mirror contradicts the top-level withheld state.
@@ -672,6 +689,16 @@ export async function persistTerminalOutcome(
       return { sessionId: outcome.sessionId, publicationState: "withheld" };
     }
   }
+
+  // Task #1291 — stamp clean-pass gate metadata into the mirror so the admin
+  // output audit log has a uniform outputContractGate field on every session,
+  // regardless of which code path was taken (pass / repair / force-withhold).
+  // Gate block runs above and only reaches here when gate passed on first check.
+  mirror.outputContractGate = {
+    pass: true,
+    failedAssertions: [],
+    repaired: false,
+  };
 
   // Single atomic call. Throws on any failure — partial state is impossible.
   await storage.persistTerminalTruthAtomic({

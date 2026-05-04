@@ -17,7 +17,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Di
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { Loader2, Play, Terminal, Shield, Lock, Check, Activity, Globe, ShieldAlert, Server, Users, AlertTriangle, Trash2, Info, Clock, RefreshCw, XCircle, Award } from "lucide-react";
+import { Loader2, Play, Terminal, Shield, Lock, Check, Activity, Globe, ShieldAlert, Server, Users, AlertTriangle, Trash2, Info, Clock, RefreshCw, XCircle, Award, ShieldCheck } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { DetailPanel, DetailSection, DetailField } from "@/components/detail-panel";
 import { SectionHelper } from "@/components/section-helper";
@@ -28,6 +28,7 @@ import { SessionTimestamps } from "@/components/session-timestamps";
 import { useSortableTable, sortIndicator } from "@/hooks/use-sortable-table";
 import type { Session } from "@shared/schema";
 import type { TerminalAssessment, DeliveryTier } from "@shared/delivery-tier";
+import { GATE_FAILURE_WITHHOLD_REASON } from "@shared/output-contract-gate";
 
 type DeliveryTiersResponse = {
   enabled: boolean;
@@ -41,6 +42,17 @@ const DELIVERY_TIER_FILTERS: ReadonlyArray<DeliveryTier | "ALL" | "UNRATED"> = [
   "withheld",
   "UNRATED",
 ];
+
+const GATE_FILTERS = ["ALL", "gate-repaired", "gate-withheld"] as const;
+type GateFilter = typeof GATE_FILTERS[number];
+
+function sessionGateStatus(session: Session): "gate-repaired" | "gate-withheld" | null {
+  if (session.withholdReason === GATE_FAILURE_WITHHOLD_REASON) return "gate-withheld";
+  const ai = session.adaptiveIntelligence as Record<string, unknown> | null | undefined;
+  const gate = ai?.outputContractGate as Record<string, unknown> | null | undefined;
+  if (gate?.repaired === true) return "gate-repaired";
+  return null;
+}
 
 function DeliveryTierBadge({ tier }: { tier: DeliveryTier | null | undefined }) {
   if (!tier) return null;
@@ -258,6 +270,7 @@ export default function Sessions({ embedded }: { embedded?: boolean } = {}) {
   const tierAssessments = tiersData?.assessments ?? {};
   const tierFiltersEnabled = tiersData?.enabled ?? false;
   const [tierFilter, setTierFilter] = useState<typeof DELIVERY_TIER_FILTERS[number]>("ALL");
+  const [gateFilter, setGateFilter] = useState<GateFilter>("ALL");
 
   const tierBuckets = useMemo(() => {
     const counts: Record<DeliveryTier, number> = { certified: 0, advisory: 0, withheld: 0 };
@@ -276,15 +289,20 @@ export default function Sessions({ embedded }: { embedded?: boolean } = {}) {
     });
   }, [sortedData, tierAssessments, tierFilter, tierFiltersEnabled]);
 
-  const displayData = showAllRows ? tierFilteredSorted : tierFilteredSorted.slice(0, ROW_LIMIT);
-  const hasMoreRows = tierFilteredSorted.length > ROW_LIMIT;
+  const gateFilteredSorted = useMemo(() => {
+    if (gateFilter === "ALL") return tierFilteredSorted;
+    return tierFilteredSorted.filter(s => sessionGateStatus(s) === gateFilter);
+  }, [tierFilteredSorted, gateFilter]);
+
+  const displayData = showAllRows ? gateFilteredSorted : gateFilteredSorted.slice(0, ROW_LIMIT);
+  const hasMoreRows = gateFilteredSorted.length > ROW_LIMIT;
 
   // Reconcile selection when filters change: drop ids that are no longer in
   // the current filtered set so admins don't accidentally bulk-purge rows
   // they can no longer see.
   useEffect(() => {
     if (selectedIds.size === 0) return;
-    const visibleSet = new Set(tierFilteredSorted.map(s => s.id));
+    const visibleSet = new Set(gateFilteredSorted.map(s => s.id));
     let changed = false;
     const next = new Set<number>();
     for (const id of selectedIds) {
@@ -292,7 +310,7 @@ export default function Sessions({ embedded }: { embedded?: boolean } = {}) {
       else changed = true;
     }
     if (changed) setSelectedIds(next);
-  }, [tierFilteredSorted, selectedIds]);
+  }, [gateFilteredSorted, selectedIds]);
 
   const visibleSelectedIds = useMemo(
     () => displayData.filter(s => selectedIds.has(s.id)).map(s => s.id),
@@ -410,6 +428,19 @@ export default function Sessions({ embedded }: { embedded?: boolean } = {}) {
               </SelectContent>
             </Select>
           )}
+          <Select value={gateFilter} onValueChange={(v) => setGateFilter(v as GateFilter)}>
+            <SelectTrigger className="w-[150px] h-8 text-xs" data-testid="select-gate-filter">
+              <ShieldCheck className="w-3 h-3 mr-1 opacity-60" />
+              <SelectValue placeholder="All gate states" />
+            </SelectTrigger>
+            <SelectContent>
+              {GATE_FILTERS.map(g => (
+                <SelectItem key={g} value={g} data-testid={`option-gate-${g.toLowerCase()}`}>
+                  {g === "ALL" ? "All gate states" : g === "gate-repaired" ? "Gate repaired" : "Gate withheld"}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
           <Dialog open={open} onOpenChange={setOpen}>
             <DialogTrigger asChild>
               <Button className="hover-elevate shadow-lg shadow-primary/20 bg-primary hover:bg-primary/90 text-primary-foreground" data-testid="button-new-session">
@@ -935,23 +966,64 @@ export default function Sessions({ embedded }: { embedded?: boolean } = {}) {
               )}
               {selectedRow.adaptiveIntelligence && ((): ReactNode => {
                 const ai = selectedRow.adaptiveIntelligence as Record<string, unknown>;
+                const gate = ai.outputContractGate as Record<string, unknown> | null | undefined;
                 return (
-                  <DetailSection title="Adaptive Intelligence">
-                    {Boolean(ai.goalClassification) && <DetailField label="Goal" value={String(ai.goalClassification)} />}
-                    {ai.mutationTriggered !== undefined && <DetailField label="Mutation" value={ai.mutationTriggered ? `Yes (${String(ai.mutationType) || "-"})` : "No"} />}
-                    {typeof ai.divergenceScore === "number" && <DetailField label="Lexical Div." value={ai.divergenceScore.toFixed(3)} />}
-                    {typeof ai.outputDivergenceScore === "number" && <DetailField label="Output Div." value={ai.outputDivergenceScore.toFixed(3)} />}
-                    {typeof ai.memoryEntriesUsed === "number" && <DetailField label="Memory Used" value={`${ai.memoryEntriesUsed} entries`} />}
-                    {typeof ai.memoryInfluenceScore === "number" && <DetailField label="Memory Influence" value={`${(ai.memoryInfluenceScore * 100).toFixed(1)}%`} />}
-                    {ai.memoryIntegrityPass !== undefined && <DetailField label="Integrity" value={ai.memoryIntegrityPass ? "Pass" : "Fail"} color={ai.memoryIntegrityPass ? "text-green-400" : "text-red-400"} />}
-                    {typeof ai.valuePerRunScore === "number" && <DetailField label="Value/Run" value={`${ai.valuePerRunScore}/100`} color={ai.valuePerRunScore >= 70 ? "text-green-400" : ai.valuePerRunScore >= 40 ? "text-yellow-400" : "text-red-400"} />}
-                    {typeof ai.confidenceLevel === "string" && <DetailField label="Confidence" value={ai.confidenceLevel} color={ai.confidenceLevel === "High" ? "text-green-400" : ai.confidenceLevel === "Medium" ? "text-yellow-400" : "text-red-400"} />}
-                    {ai.qualityGate !== undefined && (() => {
-                      const qg = ai.qualityGate as Record<string, unknown>;
-                      return <DetailField label="Quality Gate" value={qg.passed ? "Passed" : "Flagged"} color={qg.passed ? "text-green-400" : "text-red-400"} />;
-                    })()}
-                    {typeof ai.simulatedMemoryNote === "string" && <DetailField label="Sim Memory" value={ai.simulatedMemoryNote} color="text-orange-400" />}
-                  </DetailSection>
+                  <>
+                    <DetailSection title="Adaptive Intelligence">
+                      {Boolean(ai.goalClassification) && <DetailField label="Goal" value={String(ai.goalClassification)} />}
+                      {ai.mutationTriggered !== undefined && <DetailField label="Mutation" value={ai.mutationTriggered ? `Yes (${String(ai.mutationType) || "-"})` : "No"} />}
+                      {typeof ai.divergenceScore === "number" && <DetailField label="Lexical Div." value={ai.divergenceScore.toFixed(3)} />}
+                      {typeof ai.outputDivergenceScore === "number" && <DetailField label="Output Div." value={ai.outputDivergenceScore.toFixed(3)} />}
+                      {typeof ai.memoryEntriesUsed === "number" && <DetailField label="Memory Used" value={`${ai.memoryEntriesUsed} entries`} />}
+                      {typeof ai.memoryInfluenceScore === "number" && <DetailField label="Memory Influence" value={`${(ai.memoryInfluenceScore * 100).toFixed(1)}%`} />}
+                      {ai.memoryIntegrityPass !== undefined && <DetailField label="Integrity" value={ai.memoryIntegrityPass ? "Pass" : "Fail"} color={ai.memoryIntegrityPass ? "text-green-400" : "text-red-400"} />}
+                      {typeof ai.valuePerRunScore === "number" && <DetailField label="Value/Run" value={`${ai.valuePerRunScore}/100`} color={ai.valuePerRunScore >= 70 ? "text-green-400" : ai.valuePerRunScore >= 40 ? "text-yellow-400" : "text-red-400"} />}
+                      {typeof ai.confidenceLevel === "string" && <DetailField label="Confidence" value={ai.confidenceLevel} color={ai.confidenceLevel === "High" ? "text-green-400" : ai.confidenceLevel === "Medium" ? "text-yellow-400" : "text-red-400"} />}
+                      {ai.qualityGate !== undefined && (() => {
+                        const qg = ai.qualityGate as Record<string, unknown>;
+                        return <DetailField label="Quality Gate" value={qg.passed ? "Passed" : "Flagged"} color={qg.passed ? "text-green-400" : "text-red-400"} />;
+                      })()}
+                      {typeof ai.simulatedMemoryNote === "string" && <DetailField label="Sim Memory" value={ai.simulatedMemoryNote} color="text-orange-400" />}
+                    </DetailSection>
+                    {gate && (
+                      <DetailSection title="Output Contract Gate">
+                        <div data-testid="field-gate-result">
+                          <DetailField
+                            label="Assertion result"
+                            value={gate.pass ? "Pass" : gate.repaired ? "Fail → repaired" : "Fail → withheld"}
+                            color={gate.pass ? "text-green-400" : gate.repaired ? "text-amber-400" : "text-red-400"}
+                          />
+                        </div>
+                        {!gate.pass && Array.isArray(gate.failedAssertions) && gate.failedAssertions.length > 0 && (
+                          <div className="flex flex-col gap-1" data-testid="field-gate-failed-assertions">
+                            <span className="text-xs font-mono text-white/55 uppercase tracking-widest">Failed assertions</span>
+                            <div className="flex flex-wrap gap-1">
+                              {(gate.failedAssertions as string[]).map((a) => (
+                                <Badge key={a} variant="outline" className="text-[10px] font-mono border-red-500/30 text-red-300/80 bg-red-950/20" data-testid={`badge-failed-assertion-${a}`}>
+                                  {a}
+                                </Badge>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+                        {gate.repaired === true && Array.isArray(gate.repairFailedAssertions) && gate.repairFailedAssertions.length === 0 && (
+                          <DetailField label="Repair" value="Succeeded — body substituted" color="text-amber-300" />
+                        )}
+                        {gate.repaired === false && Array.isArray(gate.repairFailedAssertions) && gate.repairFailedAssertions.length > 0 && (
+                          <div className="flex flex-col gap-1" data-testid="field-gate-repair-failures">
+                            <span className="text-xs font-mono text-white/55 uppercase tracking-widest">Repair also failed</span>
+                            <div className="flex flex-wrap gap-1">
+                              {(gate.repairFailedAssertions as string[]).map((a) => (
+                                <Badge key={a} variant="outline" className="text-[10px] font-mono border-orange-500/30 text-orange-300/80 bg-orange-950/20" data-testid={`badge-repair-assertion-${a}`}>
+                                  {a}
+                                </Badge>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+                      </DetailSection>
+                    )}
+                  </>
                 );
               })()}
               <div className="pt-2 space-y-2">

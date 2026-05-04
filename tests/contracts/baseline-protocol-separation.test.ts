@@ -245,6 +245,7 @@ describe("Contract: Task #1193 baseline-protocol separation", () => {
       });
       expect(out.publicationState).toBe("withheld");
       expect(out.finalAnswer).toBe(CANONICAL_WITHHOLD);
+      // F-002 invariant: baseline body must never surface on the public payload.
       expect(out.finalAnswer).not.toContain("Suggestion: launch the broader rollout");
       expect(out.truthIntegrityMetadata?.chosenSource).toBe("none");
       expect(out.truthIntegrityMetadata?.withheld).toBe(true);
