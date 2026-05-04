@@ -1,0 +1,44 @@
+Create a new focused task for #1269 r5 BLOCKED.
+
+Title:
+Fix silent RUNTIME_FAILURE on personal_advisory_reflection synthesis validation
+
+Problem:
+#1269 r5 passed 8/10. All prior #1265 and #1268 invariants are clear. The remaining failures are P1/SID 219 and P7/SID 225. Both are in route family personal_advisory_reflection and ended as failed / RUNTIME_FAILURE after Routes terminal write route_failed with synthValidationState=FAILED. There were zero hardlocks and zero explicit validation errors. This means the synthesis validator rejected the output without propagating a specific failure cause.
+
+This task must not revisit #1265, #1268, bypass-token handling, scaffold generation, canned advisory envelopes, withheld_unspecified, or publicationReasonCode nulls. Those are already clear in r5.
+
+Required work:
+1. Locate the exact path where personal_advisory_reflection output receives synthValidationState=FAILED.
+2. Identify why no explicit validator error/cause is attached.
+3. Fix cause propagation so every synth validation failure emits a stable canonical reason code.
+4. If the generated body is substantive and safe, route it to advisory with an explicit advisory cause instead of RUNTIME_FAILURE.
+5. If the generated body is empty/invalid, fail or withhold with an explicit cause. Do not use generic RUNTIME_FAILURE unless an actual thrown exception occurred.
+6. Add regression coverage for P1 and P7 using the exact #1269 prompts.
+7. Add a guard test: synthValidationState=FAILED may never persist without one of:
+   - validatorFailureCode
+   - advisoryCause
+   - withheldCause
+   - failureCause
+
+Acceptance:
+- P1/SID-equivalent no longer ends as failed / RUNTIME_FAILURE from silent validation rejection.
+- P7/SID-equivalent no longer ends as failed / RUNTIME_FAILURE from silent validation rejection.
+- personal_advisory_reflection can end as certified, advisory, or explicitly withheld/failed, but never silent RUNTIME_FAILURE.
+- #1269 rerun reaches 10/10 hard rules, unless it exposes a different named failure mode.
+- Existing validation suite remains green.
+
+Deliverables:
+- Code fix
+- Regression tests for P1 and P7
+- Short diagnosis note explaining the exact failed path and canonical cause added
+
+Hard guardrails:
+- Do not broaden scope.
+- Do not change prompt wording.
+- Do not change scoring thresholds globally.
+- Do not loosen assertValidPublicationOutcome.
+- Do not suppress the failure by catching and ignoring it.
+- Do not reclassify RUNTIME_FAILURE as advisory unless the answer body is substantive and safe.
+- Do not modify frontend copy.
+- Do not create new fallback paths.
