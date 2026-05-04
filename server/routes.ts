@@ -12,6 +12,8 @@ import { renderOgCardSvg } from "./lib/share-og-tags";
 import {
   verifyValidationBypass,
   readBypassHeader,
+  computeValidationBypassToken,
+  utcDay,
   type ValidationBypassResult,
 } from "./lib/validation-bypass";
 import type { CrossRunPattern, PhaseExecution, AuditLog, Session, InsertBenchmarkCase, BenchmarkCaseCategory, BenchmarkCaseVerdict, BenchmarkCaseConfidence, BenchmarkCaseProtocolStatus, BenchmarkCaseSourceType, InviteCode, Explanation as ExplanationRow } from "@shared/schema";
@@ -5887,6 +5889,35 @@ export async function registerRoutes(
       await storage.removeIpBan(ip);
       await storage.createAuditLog({ sessionId: null, action: "admin_ip_unbanned", details: { ip, timestamp: new Date().toISOString() } });
       res.json({ success: true });
+    } catch (err: any) {
+      logApiError(req, err);
+      res.status(500).json({ message: "Internal server error." });
+    }
+  });
+
+  // --- ADMIN QA TOOLING ---
+  // Task #1280 wiring fix — provides the QA harness with a dynamically-minted bypass
+  // token for the caller's current egress IP so the harness never depends on a static
+  // pre-minted token that becomes stale when the workspace container is recycled (new IP).
+  // Requires admin auth. VALIDATION_BYPASS_SECRET must be set; returns 503 if unset.
+  // The computation is identical to `scripts/qa/mint-validation-token.ts` — this endpoint
+  // is just the server-side counterpart that spares the harness from needing the secret.
+  app.get("/api/admin/qa/bypass-token", async (req, res) => {
+    try {
+      if (!(await requireAdminToken(req, res))) return;
+      const secret = process.env.VALIDATION_BYPASS_SECRET;
+      if (!secret) {
+        return res.status(503).json({
+          message: "VALIDATION_BYPASS_SECRET is not configured on this server. Set it to enable the QA bypass lane.",
+        });
+      }
+      const ip = getClientIp(req);
+      const day = utcDay();
+      const token = computeValidationBypassToken(secret, ip, day);
+      console.info(
+        `[validation-bypass:mint] route=/api/admin/qa/bypass-token ip=${ip} day=${day} tokenIdPrefix=${token.slice(0, 8)} timestamp=${new Date().toISOString()}`,
+      );
+      res.json({ token, ip, day });
     } catch (err: any) {
       logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });

@@ -18,7 +18,7 @@ import * as path from "node:path";
 const BASE = process.env.BASE_URL ?? "https://urbanwolfprotocol.com";
 const ADMIN_EMAIL = process.env.ADMIN_EMAIL!;
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD!;
-const BYPASS = process.env.VALIDATION_BYPASS_TOKEN!;
+let BYPASS = process.env.VALIDATION_BYPASS_TOKEN ?? "";
 const POLL_TIMEOUT = Number(process.env.POLL_TIMEOUT ?? 900) * 1000;
 const OUT_DIR =
   process.env.QA_OUT_DIR ??
@@ -195,6 +195,57 @@ async function run(): Promise<void> {
     throw new Error(`Admin login failed: ${loginResp.status}`);
   }
   console.log("[1] Admin login OK");
+
+  // 1b. Fetch a fresh bypass token for the current workspace egress IP.
+  //
+  // The static VALIDATION_BYPASS_TOKEN in the workflow env var is HMAC(secret, ip:day).
+  // It becomes stale when the Replit container is recycled (new egress IP) or the UTC
+  // day rolls over. When stale, verifyValidationBypass returns ok=false, the rate-limit
+  // gate fires after the 10th session, and blocked attempts escalate toward a permanent
+  // IP ban — even though a valid admin session and QA invite were used throughout.
+  //
+  // Fix: ask the server to mint a token for the caller's *current* IP using its own
+  // VALIDATION_BYPASS_SECRET. Admin auth is required; the secret never leaves the server.
+  // The computation is identical to mint-validation-token.ts — this is just the
+  // server-side counterpart that keeps the harness self-contained per run.
+  {
+    const bypassResp = await http(adminJar, "GET", "/api/admin/qa/bypass-token", undefined, true);
+    if (bypassResp.status === 200 && typeof bypassResp.json?.token === "string") {
+      BYPASS = bypassResp.json.token;
+      const egIp: string = bypassResp.json.ip ?? "?";
+      console.log(
+        `[1b] Fresh bypass token minted: ip=${egIp} day=${bypassResp.json.day ?? "?"} prefix=${BYPASS.slice(0, 8)}`,
+      );
+      // Clear any pre-existing IP ban accumulated from previous stale-token runs so
+      // the gate does not immediately block P1 of this run.
+      const encodedIp = encodeURIComponent(egIp);
+      const banClearResp = await http(
+        adminJar,
+        "DELETE",
+        `/api/admin/bans/${encodedIp}`,
+        undefined,
+        true,
+      );
+      if (banClearResp.status === 200) {
+        console.log(`[1b] Cleared any existing IP ban for ${egIp}`);
+      } else {
+        console.warn(
+          `[1b] Ban-clear returned ${banClearResp.status} (no prior ban or non-fatal) — continuing`,
+        );
+      }
+    } else if (bypassResp.status === 503) {
+      console.warn(
+        "[1b] VALIDATION_BYPASS_SECRET not set on server — bypass will be inactive. " +
+          "Rate-limit gate will fire after 10 sessions.",
+      );
+      BYPASS = "";
+    } else {
+      console.warn(
+        `[1b] /api/admin/qa/bypass-token returned ${bypassResp.status} — ` +
+          "falling back to static BYPASS env var (may be stale)",
+      );
+    }
+  }
 
   // 2. Mint or reuse invite
   let code = process.env.INVITE_CODE ?? "";
