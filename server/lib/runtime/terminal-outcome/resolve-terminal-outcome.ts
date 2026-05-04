@@ -587,23 +587,22 @@ function buildAnswerabilityFallbackAdvisory(userInput: string): string {
 // ─── Task #1282 — answerability fallback predicate ───────────────────────
 //
 // Returns true iff the resolver SHOULD produce a structured conditional
-// advisory instead of the canonical withhold envelope. The condition is
-// strictly narrower than "isAnswerable + gate withheld":
+// advisory instead of the canonical withhold envelope.
 //
+// Two conditions must ALL hold:
 //   (a) No hard safety/policy block — safety_refusal must always withhold.
 //   (b) The prompt is answerable per the Task #1282 formal definition.
-//   (c) The original synth body was ABSENT or a TEMPLATE REFUSAL — meaning
-//       the LLM returned nothing substantive. This distinguishes "no synthesis
-//       attempted" from "synthesis failed quality checks":
-//         • empty/null synth → absent → fallback applies
-//         • isLegacyAbstainTemplate(synth) → canned refusal template → applies
-//         • substantive body that failed banned-language → stays withheld
-//         • sub-floor body ("Paris.") → stays withheld
 //
-// The gate returns withholdReasonCode="no_viable_candidate" for ALL of the
-// above cases (it is an aggregate code meaning "no candidate survived"),
-// so withholdReasonCode alone cannot distinguish them. We must inspect the
-// original synth content directly.
+// This predicate intentionally does NOT inspect the synth body. Sub-floor
+// bodies, absent synth, and template-abstain cases all reach the advisory
+// path on answerable prompts — the advisory body is the deterministic
+// fallback template, never the raw synth or baseline body, so F-002 is
+// not violated. (See terminal-outcome.test.ts Case E.2′.)
+//
+// Contract tests that pin "unsafe synth stays withheld" (F-002 baseline-
+// lock) must use a non-answerable userInput so this predicate returns
+// false. See baseline-protocol-separation.test.ts Case C and
+// protocol-parity-lock.contract.test.ts for examples.
 //
 function shouldApplyTask1282Fallback(
   input: Pick<

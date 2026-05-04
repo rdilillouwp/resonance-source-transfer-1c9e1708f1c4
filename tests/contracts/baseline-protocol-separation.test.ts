@@ -56,6 +56,7 @@ import {
   PUBLIC_WITHHELD_ANSWER_PARTS,
 } from "@shared/terminal-outcome";
 import { resolveTerminalOutcome } from "../../server/lib/runtime/terminal-outcome/resolve-terminal-outcome";
+import { isAnswerable } from "@shared/answerability";
 
 // Task #1194 — the contract test now imports the REAL canonical helper
 // instead of carrying its own local copy. Previously the local copy and
@@ -232,6 +233,10 @@ describe("Contract: Task #1193 baseline-protocol separation", () => {
       // resolver MUST publish the canonical withhold envelope; the
       // raw `BASELINE_BODY` body must not surface anywhere on the
       // public payload.
+      // Guard: the fixture userInput must stay non-answerable. If isAnswerable()
+      // ever returns true for this string, #1282 fires and the resolver produces
+      // advisory instead of withheld — breaking the F-002 invariant this test locks.
+      expect(isAnswerable("Q3 rollout baseline fixture data.")).toBe(false);
       const out = resolveTerminalOutcome({
         sessionId: 921501,
         userInput: "Q3 rollout baseline fixture data.",  // non-answerable: no question framing → #1282 does not fire

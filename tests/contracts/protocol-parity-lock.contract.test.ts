@@ -28,6 +28,7 @@
 import { describe, it, expect } from "vitest";
 import { truthIntegrityGate } from "@shared/truth-integrity";
 import { resolveTerminalOutcome } from "../../server/lib/runtime/terminal-outcome/resolve-terminal-outcome";
+import { isAnswerable } from "@shared/answerability";
 import {
   containsBannedLanguage,
   containsNakedEstimate,
@@ -128,6 +129,10 @@ describe("Protocol parity lock — resolver locked fields are byte-equal across 
   });
 
   it("unsafe synth + substantive baseline: resolver WITHHOLDS uniformly (no baseline promotion in any mode)", () => {
+    // Guard: the fixture userInput in locksOfResolver must stay non-answerable.
+    // If isAnswerable() ever returns true for it, #1282 fires and produces advisory
+    // instead of withheld — breaking the F-002 invariant this test locks.
+    expect(isAnswerable("Task 1215 locked field parity fixture data.")).toBe(false);
     const results = new Map<Mode, ReturnType<typeof locksOfResolver>>();
     for (const m of MODES) {
       results.set(m, locksOfResolver({ synth: TINY_SYNTH, baseline: SUBSTANTIVE_BASELINE }));
