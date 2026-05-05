@@ -87,11 +87,18 @@ export function detectKnowledgeGap(output: string): KnowledgeGapResult {
     return { isKnowledgeGap: false, confidence: "low", matchedPatterns: [], hasSuggestions: false };
   }
 
-  for (const guard of FALSE_POSITIVE_GUARDS) {
-    if (guard.test(output)) {
-      const substantiveContentAfterGuard = output.split(guard).slice(1).join("").trim();
-      if (substantiveContentAfterGuard.length > 150) {
-        return { isKnowledgeGap: false, confidence: "low", matchedPatterns: allMatched, hasSuggestions: false };
+  // FALSE_POSITIVE_GUARDS only apply when no STRONG pattern fired.
+  // If a STRONG pattern is present ("not available in my training data"),
+  // advisory connectives in the same output (e.g. "However, based on what
+  // you've said, I can offer...") do NOT make it less of a knowledge gap —
+  // the named-entity gap is still real. Suppress only SUPPORTING-only matches.
+  if (matchedStrong.length === 0) {
+    for (const guard of FALSE_POSITIVE_GUARDS) {
+      if (guard.test(output)) {
+        const substantiveContentAfterGuard = output.split(guard).slice(1).join("").trim();
+        if (substantiveContentAfterGuard.length > 150) {
+          return { isKnowledgeGap: false, confidence: "low", matchedPatterns: allMatched, hasSuggestions: false };
+        }
       }
     }
   }

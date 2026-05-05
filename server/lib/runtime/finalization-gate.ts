@@ -264,10 +264,15 @@ export async function persistCanonicalTerminalState(
       // DB column retains the raw markers and the admin content endpoint reconstructs
       // finalOutput from it via sanitizeProtocolOutput (which does NOT strip BLOCK_*),
       // exposing the markers in admin observability even after the resolver sees clean prose.
-      if (synth && _synthSanitized && synth !== _synthSanitized) {
-        await storage.updateSessionSynthesizedOutput(sessionId, _synthSanitized);
+      // Condition: synth is non-empty AND sanitization changed it (includes the
+      // edge case where the entire synth was markers and _synthSanitized === "").
+      // The previous guard also required `_synthSanitized` to be truthy, which
+      // silently skipped marker-only synth bodies. Drop that check so the spec
+      // invariant holds for all cases where sanitization altered the content.
+      if (synth && synth !== _synthSanitized) {
+        await storage.updateSessionSynthesizedOutput(sessionId, _synthSanitized ?? "");
         console.log(
-          `[BLOCK-MARKER-WRITEBACK] Session ${sessionId}: synthesizedOutput had BLOCK_* markers — persisted sanitized version (${synth.length} → ${_synthSanitized.length} chars)`,
+          `[BLOCK-MARKER-WRITEBACK] Session ${sessionId}: synthesizedOutput had BLOCK_* markers — persisted sanitized version (${synth.length} → ${(_synthSanitized ?? "").length} chars)`,
         );
       }
       const _synthIsSubstantive = (_synthSanitized?.length ?? 0) >= 300 && !fpa;

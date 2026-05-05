@@ -163,6 +163,32 @@ describe("detectKnowledgeGap — genuine named-entity gap still fires", () => {
   });
 });
 
+// ─── 4b. detectKnowledgeGap — STRONG pattern with advisory connective still fires ─
+//
+// Guard against future false-negative drift: if a STRONG gap phrase is present
+// (e.g. "not available in my training data") but accompanied by advisory-sounding
+// connective language, the substantive-content guard must NOT suppress it because
+// the guard is explicitly gated to `matchedStrong.length === 0`.
+
+const STRONG_WITH_ADVISORY_CONNECTIVE =
+  "The artist 'Velendra Moraes' is not available in my training data. " +
+  "However, based on the name and context you've provided, I can offer some " +
+  "general guidance about how to research emerging or lesser-known artists. " +
+  "Consider checking independent gallery listings, regional art databases, or " +
+  "reaching out to curators in the relevant geographic area for more information.";
+
+describe("detectKnowledgeGap — STRONG pattern survives advisory connective phrasing", () => {
+  test("STRONG gap phrase + advisory connective language still returns isKnowledgeGap: true", () => {
+    const result = detectKnowledgeGap(STRONG_WITH_ADVISORY_CONNECTIVE);
+    expect(result.isKnowledgeGap).toBe(true);
+  });
+
+  test("STRONG gap phrase + advisory connective has medium or high confidence", () => {
+    const result = detectKnowledgeGap(STRONG_WITH_ADVISORY_CONNECTIVE);
+    expect(["medium", "high"]).toContain(result.confidence);
+  });
+});
+
 // ─── 5. detectKnowledgeGap — short and clean outputs are unaffected ──────────
 
 describe("detectKnowledgeGap — edge cases", () => {
