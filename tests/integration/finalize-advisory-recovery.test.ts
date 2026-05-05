@@ -1119,6 +1119,87 @@ describe("Task #1006 — finalizeSession advisory recovery (E2E)", () => {
     expect(causes![0]).toBe("synthesis_candidate_contract_failed");
   });
 
+  // Task #1300 Bug-D — P11 (sid 325) integration regression.
+  //
+  // Root cause: `persistCanonicalTerminalState` received `finalStatus="failed"` and
+  // a `standardOutput` that opened with `<!-- BLOCK_EXECUTIVE_BRIEF -->` (4412 chars).
+  // The old code passed raw `std` as `synthesizedOutput` to `resolveTerminalOutcome`.
+  // The truth-integrity gate's `containsBannedLanguage` detected "BLOCK_EXECUTIVE_BRIEF"
+  // (in BANNED_INTERNAL_TOKENS), returned the canned "no usable answer" envelope,
+  // paired with publicationState="advisory" → `assertValidPublicationOutcome` threw
+  // CANNED_ENVELOPE_AS_ADVISORY → session stamped "failed".
+  //
+  // Fix (finalization-gate.ts Bug-D block):
+  //   1. Compute `_stdSanitized = sanitizePublicOutput(std)`.
+  //   2. Use `_stdSanitized.length >= 300` for the substantive check.
+  //   3. Pass `_stdSanitized` (not raw `std`) as `synthesizedOutput` to the resolver.
+  //
+  // This test calls `persistCanonicalTerminalState` directly to reproduce the exact
+  // pre-fix conditions: `finalStatus="failed"` + BLOCK-prefixed standardOutput + no
+  // synthesizedOutput. It asserts the end-to-end persisted state is "advisory"
+  // (the finalization-gate alignment code overrides the resolver's "certified" return
+  // with `v2Pub="advisory"` because `_v2PubBase="failed"` was promoted).
+  it("(Task #1300 Bug-D) persistCanonicalTerminalState with failed + BLOCK-prefixed std → advisory (not failed)", async () => {
+    const session = await storage.createSession({
+      protocolId,
+      provider: "openai",
+      status: "in_progress",
+    });
+    const sessionId = session.id;
+    await storage.updateSessionPhaseRoute(sessionId, ["phase_1", "phase_2", "phase_3"]);
+
+    // Plant BLOCK-prefixed standardOutput matching the P11 (sid 325) shape:
+    // ≥300 chars of substantive prose wrapped in BLOCK_EXECUTIVE_BRIEF markers.
+    const BLOCK_PREFIXED_STD =
+      "<!-- BLOCK_EXECUTIVE_BRIEF -->\n" +
+      "The optimal acquisition strategy depends on three interlocking constraints. " +
+      "First, the target EBITDA multiple of 8.5× sits at the high end of comparable " +
+      "transactions in the sector, which means the buyer must model a realistic " +
+      "integration synergy capture of at least 18% within 24 months to justify the " +
+      "price. Second, the regulatory review timeline in this jurisdiction averages " +
+      "11 months for transactions above the filing threshold, introducing meaningful " +
+      "execution risk if the buyer financing package expires within that window. " +
+      "Third, the target has three key-person dependencies in product leadership; " +
+      "retention packages must be structured before close, not after close.\n" +
+      "<!-- /BLOCK_EXECUTIVE_BRIEF -->";
+    await storage.updateSessionStandardOutput(sessionId, BLOCK_PREFIXED_STD);
+    // No synthesizedOutput — simulates the P11 scenario where std is the only content.
+    await storage.updateSessionSynthesizedOutput(sessionId, "");
+
+    // Simulate the phase-controller's writeCanonicalTerminalStatus call for the
+    // failed path: finalStatus="failed", outputStatus="delivered".
+    // Before the Bug-D fix this threw CANNED_ENVELOPE_AS_ADVISORY and the session
+    // was persisted as "failed". After the fix it must resolve to "advisory".
+    await expect(
+      persistCanonicalTerminalState(
+        sessionId,
+        "failed",      // status row value
+        "failed",      // finalStatus → _v2PubBase="failed"; Bug-D promotes to "advisory"
+        "delivered",   // outputStatus
+        {},
+      ),
+    ).resolves.not.toThrow();
+
+    const after = await storage.getSession(sessionId);
+    expect(after).toBeDefined();
+
+    // Core invariant (Bug-D fix): substantive output + no fatal runtime error →
+    // publicationState must NOT be "failed".
+    expect(after!.publicationState).not.toBe("failed");
+    expect(after!.publicationState).toBe("advisory");
+
+    // The terminalOutcome mirror inside adaptiveIntelligence must be populated.
+    const aiAfter = (after!.adaptiveIntelligence as Record<string, unknown>) || {};
+    const to = aiAfter.terminalOutcome as Record<string, unknown> | null | undefined;
+    expect(to).toBeDefined();
+    expect(to).not.toBeNull();
+
+    // Advisory invariant: advisoryCauses must be non-empty.
+    const causes = (to ?? {}).advisoryCauses as string[] | undefined;
+    expect(Array.isArray(causes)).toBe(true);
+    expect((causes ?? []).length).toBeGreaterThan(0);
+  });
+
   it("(7) Task #1062 idempotency: re-entry after prior advisory recovery does not re-fire the gate", async () => {
     const session = await storage.createSession({
       protocolId,

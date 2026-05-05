@@ -1760,19 +1760,29 @@ describe("Task #1300 — Bug-D: BLOCK_*-prefixed standardOutput salvage", () => 
   });
 
   it("resolver with sanitized std → advisory or certified (not failed), body is substantive prose", () => {
-    // Simulates finalization-gate AFTER Bug-D fix: std is sanitized before
-    // being passed to the resolver as synthesizedOutput. The truth-integrity
-    // gate sees clean prose, passes it, and the salvage path produces advisory.
+    // Simulates what the finalization-gate Bug-D fix passes to resolveTerminalOutcome:
+    // std sanitized before being passed as synthesizedOutput. The truth-integrity gate
+    // sees clean prose, passes it, and returns "certified" (the resolver has no
+    // knowledge of the upstream v2Pub="advisory" override — that alignment is
+    // performed by the outer finalization-gate code after the resolver returns).
+    // The integration test in finalize-advisory-recovery.test.ts pins the end-to-end
+    // result as "advisory" through persistCanonicalTerminalState.
+    //
+    // At the resolver level: "certified" or "advisory" are both valid — the gate
+    // approves the content; it never returns "failed" for clean substantive prose.
     const clean = sanitizePublicOutput(BLOCK_PREFIXED_STD);
     const out = resolveTerminalOutcome({
       sessionId: 325,
       userInput:
         "What is the optimal acquisition strategy given current market conditions?",
-      standardOutput: clean,
-      synthesizedOutput: clean,
+      standardOutput: BLOCK_PREFIXED_STD,  // raw std mirrors finalization-gate call
+      synthesizedOutput: clean,             // sanitized std, exactly as the fix passes it
     });
     // Rule: substantive output exists + no fatal runtime error → must NOT be "failed".
     expect(out.publicationState).not.toBe("failed");
+    // "certified" is expected here: the resolver certifies clean sanitized prose.
+    // The outer finalization-gate alignment (v2Pub override) forces the persisted
+    // publicationState to "advisory" — see integration test for the end-to-end pin.
     expect(["advisory", "certified"]).toContain(out.publicationState);
     // Body must not be the canned "no usable answer" or failure envelopes.
     expect(out.finalAnswer).not.toBe(CANONICAL_WITHHOLD_FINAL_ANSWER);
