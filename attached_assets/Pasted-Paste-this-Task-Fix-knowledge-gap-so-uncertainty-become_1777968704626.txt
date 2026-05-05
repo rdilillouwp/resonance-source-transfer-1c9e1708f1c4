@@ -1,0 +1,86 @@
+Paste this:
+
+Task: Fix knowledge_gap so uncertainty becomes advisory reasoning, not withholding
+Purpose:
+Restore the intended product behavior.
+The system was designed to handle uncertainty by producing:
+- confidence / certainty level
+- conditional reasoning
+- “what would change the answer”
+- best available partial guidance
+It should NOT treat ordinary uncertainty as knowledge_gap withholding.
+Current wrong behavior:
+uncertainty → knowledge_gap → withheld
+Correct behavior:
+uncertainty → advisory answer → confidence + conditions + what would change the answer
+Scope:
+This is a routing / terminal-decision correction only.
+Do NOT change:
+- UrbanWolfProtocol architecture
+- prompt wording
+- scoring methodology
+- synthesis model behavior
+- frontend
+- certified/advisory thresholds except where knowledge_gap currently overrides advisory reasoning
+Fix rule:
+knowledge_gap may only be used when the system cannot produce meaningful reasoning at all.
+knowledge_gap must NOT trigger when:
+- the prompt is answerable with conditional reasoning
+- the prompt asks for interpretation, advice, judgment, or decision help
+- the missing information can be stated as assumptions or uncertainty
+- a confidence-rated advisory answer can be produced
+Required behavior:
+For uncertain but answerable prompts, return advisory output containing:
+1. Best available answer
+2. Confidence / certainty level
+3. What would change the answer
+4. Assumptions being made
+5. Practical next step or decision boundary
+Required format:
+The advisory output must include a section equivalent to:
+- “Best read”
+- “Confidence”
+- “What would change this”
+- “What to do next”
+knowledge_gap remains valid only when:
+- the prompt is fragmentary
+- the prompt lacks a concrete subject
+- the prompt requires private facts not provided and no useful conditional analysis is possible
+- the prompt is safety/policy-blocked
+- any answer would be pure fabrication rather than bounded reasoning
+Specific regression targets:
+- P14 must not withhold if it can provide conditional reasoning about project follow-through, discipline, misalignment, motivation, or execution.
+- P12-type prompts must remain advisory/certified when substantive reasoning exists.
+- P3/P4 may remain withheld only if the system truly cannot produce useful bounded reasoning; otherwise they should become advisory with explicit limitations.
+Hard invariants:
+- Substantive generated content must not be discarded as knowledge_gap.
+- Uncertainty alone is not a reason to withhold.
+- Missing context should become “what would change the answer,” not automatic refusal.
+- If advisory reasoning exists, publicationState must be advisory or certified, not withheld.
+- If withheld, there must be no substantive sanitized answer available.
+Tests required:
+1. Personal ambiguous prompt:
+   “I keep starting meaningful projects and abandoning them. Is this lack of discipline or a sign they are misaligned?”
+   Expected: advisory, not withheld.
+   Must include confidence and what would change the answer.
+2. Burnout/misalignment prompt:
+   Expected: advisory or certified, not withheld.
+   Must include decision boundary.
+3. Fragmentary prompt:
+   “explain”
+   Expected: knowledge_gap or clarification path still allowed.
+4. True missing-private-facts prompt:
+   “What should I do about the thing we discussed yesterday?”
+   Expected: knowledge_gap allowed.
+5. Trauma/art interpretation prompt:
+   Expected: advisory if bounded interpretation can be produced; withheld only if no useful bounded reasoning exists.
+Acceptance:
+- P14 no longer knowledge_gap withheld if substantive advisory reasoning is possible.
+- No answerable prompt is withheld solely because certainty is below certified level.
+- knowledge_gap becomes last resort only.
+- All existing tests remain green.
+- No BLOCK_* markers appear in stored or delivered finalOutput/finalAnswer.
+Do not broaden scope.
+Do not rewrite the product.
+Do not change prompts or scoring.
+Only realign knowledge_gap with the original advisory-confidence design.
