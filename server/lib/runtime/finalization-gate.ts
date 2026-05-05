@@ -247,9 +247,22 @@ export async function persistCanonicalTerminalState(
       // Sanitizing strips the markers before either check runs, so the
       // gate sees clean substantive prose.
       const _stdSanitized = sanitizePublicOutput(std);
-      const _stdIsSubstantive = _stdSanitized.length >= 300 && !synth && !fpa;
+      // Task #1302 Bug-E (P12): synthesizedOutput may carry BLOCK_* markers
+      // (e.g. <!-- BLOCK_EXECUTIVE_BRIEF -->) even when it contains ≥300 chars
+      // of substantive prose. Passing raw synth to resolveTerminalOutcome causes
+      // the truth-integrity gate's containsBannedLanguage check to fire on the
+      // BLOCK_* token (listed in BANNED_INTERNAL_TOKENS), return the canonical
+      // canned "no usable answer" envelope, and stamp the session "failed"
+      // despite real content being present.
+      //
+      // Fix: sanitize synth with sanitizePublicOutput before the substantive
+      // check and before passing to the resolver — the banned-token filter then
+      // sees clean prose and the session is correctly published as "advisory".
+      const _synthSanitized = synth ? sanitizePublicOutput(synth) : null;
+      const _synthIsSubstantive = (_synthSanitized?.length ?? 0) >= 300 && !fpa;
+      const _stdIsSubstantive = _stdSanitized.length >= 300 && !_synthIsSubstantive && !fpa;
       const v2Pub: TerminalOutcomePublicationState =
-        _v2PubBase === "failed" && _stdIsSubstantive ? "advisory" : _v2PubBase;
+        _v2PubBase === "failed" && (_synthIsSubstantive || _stdIsSubstantive) ? "advisory" : _v2PubBase;
       // Build a minimal but coherent resolver input. The resolver will
       // apply its precedence ladder; but if the upstream finalStatus
       // already disagrees with the resolver's branch (e.g. a hardlock),
@@ -285,7 +298,7 @@ export async function persistCanonicalTerminalState(
         sessionId,
         userInput,
         standardOutput: std || null,
-        synthesizedOutput: synth || fpa || (_stdIsSubstantive ? _stdSanitized : null) || null,
+        synthesizedOutput: _synthSanitized || fpa || (_stdIsSubstantive ? _stdSanitized : null) || null,
         routeFamily: _effectiveRouteFamily,
         runtimeError:
           v2Pub === "failed"

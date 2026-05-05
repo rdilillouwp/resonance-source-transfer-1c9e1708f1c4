@@ -1,0 +1,137 @@
+Stop. This is a surgical terminal-classification fix.
+
+Do NOT change:
+- UrbanWolfProtocol phase execution
+- synthesis logic
+- routing
+- knowledge-gap logic
+- advisory/certified thresholds
+- prompts or scoring
+- frontend behavior
+
+This task ONLY fixes a terminal-state bug where synthesized output containing internal BLOCK_* markers is incorrectly classified as "failed".
+
+────────────────────────
+PROBLEM
+
+In QA-1280 rerun, P12 produced a 33,232-character substantive answer but was marked:
+
+finalStatus = "failed"
+publicationState = "failed"
+
+The output contains internal markers:
+<!-- BLOCK_EXECUTIVE_BRIEF -->
+<!-- BLOCK_CORE_READ -->
+<!-- BLOCK_FULL_ANALYSIS -->
+<!-- BLOCK_CONFIDENCE -->
+<!-- BLOCK_DEEP_VIEW -->
+
+These markers trigger the banned-language filter inside resolveTerminalOutcome, causing the resolver to discard the answer and return the canned "no usable answer" envelope, which ultimately leads to publicationState="failed".
+
+This is the same class of bug as #1300, but occurring on the synthesizedOutput path instead of the standardOutput salvage path.
+
+────────────────────────
+ROOT CAUSE
+
+sanitizePublicOutput is applied only to standardOutput in finalization-gate.ts.
+
+Synthesized output (normal pipeline output) is passed to resolveTerminalOutcome WITHOUT sanitization.
+
+Therefore:
+synthesizedOutput → contains BLOCK_* → banned-language filter trips → output invalidated → session marked failed.
+
+────────────────────────
+FIX REQUIREMENT
+
+All synthesizedOutput MUST be sanitized BEFORE reaching resolveTerminalOutcome.
+
+No internal BLOCK_* markers may ever reach:
+- banned-language filter
+- truth-integrity gate
+- resolver classification logic
+
+────────────────────────
+IMPLEMENTATION
+
+1. Locate where synthesizedOutput is passed into resolveTerminalOutcome.
+
+Relevant areas:
+- server/lib/runtime/terminal-outcome/resolve-terminal-outcome.ts
+- server/lib/runtime/terminal-outcome/persist-terminal-outcome.ts
+- any caller passing synthesizedOutput into resolver
+
+2. Import sanitizer:
+import sanitizePublicOutput from @shared/sanitize-public-output
+
+3. Before passing synthesizedOutput into resolver:
+
+const _synthSanitized = synthesizedOutput
+  ? sanitizePublicOutput(synthesizedOutput)
+  : null;
+
+4. Replace all resolver calls:
+
+FROM:
+synthesizedOutput: synthesizedOutput
+
+TO:
+synthesizedOutput: _synthSanitized
+
+5. Ensure this happens BEFORE:
+- banned-language filter
+- any classification logic
+- any publicationState decision
+
+────────────────────────
+INVARIANTS (MUST HOLD)
+
+1. If synthesizedOutput contains substantive content (>=300 chars after sanitization):
+   → publicationState must NOT be "failed"
+
+2. Internal BLOCK_* markers must NEVER appear in:
+   → resolver input
+   → finalAnswer
+   → published output
+
+3. Sanitization must be:
+   → applied before classification
+   → NOT only at final delivery layer
+
+────────────────────────
+REGRESSION TEST (REQUIRED)
+
+Add test:
+
+Case:
+- synthesizedOutput contains BLOCK_* markers
+- length >= 300 chars
+- finalStatus initially "failed"
+
+Assert:
+- publicationState != "failed"
+- finalAnswer is substantive (not canned envelope)
+- no BLOCK_* markers present in finalAnswer
+
+────────────────────────
+OUT OF SCOPE
+
+Do NOT modify:
+- synthesis generation
+- routing decisions
+- knowledge-gap detection
+- advisory vs certified thresholds
+- repair pass logic
+- QA harness
+- rate limiting
+
+────────────────────────
+GOAL
+
+Fix classification consistency:
+
+If a valid answer exists,
+it must not be marked "failed"
+due to internal formatting artifacts.
+
+────────────────────────
+END

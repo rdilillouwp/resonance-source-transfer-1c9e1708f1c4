@@ -1808,3 +1808,97 @@ describe("Task #1300 — Bug-D: BLOCK_*-prefixed standardOutput salvage", () => 
     expect(out.finalAnswer).not.toContain("<!--");
   });
 });
+
+// ─── Task #1302 Bug-E regression — BLOCK_*-prefixed synthesizedOutput ────────
+//
+// Root cause (P12, sid ~11xxx): finalization-gate.ts passed raw session
+// synthesizedOutput (containing <!-- BLOCK_EXECUTIVE_BRIEF --> and sibling
+// markers) directly to resolveTerminalOutcome as `synthesizedOutput`. The
+// truth-integrity gate's containsBannedLanguage check found "BLOCK_EXECUTIVE_BRIEF"
+// (listed in BANNED_INTERNAL_TOKENS) and returned the canonical canned "no
+// usable answer" envelope. Because v2Pub stayed "failed" (the substantive
+// check used `!synth` — raw non-empty synth → false), runtimeError was also
+// injected, the resolver's runtime-error short-circuit fired, and the session
+// was stamped publicationState="failed" despite 33,232 chars of real prose.
+//
+// Fix (finalization-gate.ts): compute _synthSanitized = sanitizePublicOutput(synth)
+// immediately after _stdSanitized; check _synthIsSubstantive against the
+// sanitized length; promote v2Pub from "failed" → "advisory" when synth is
+// substantive after sanitization; pass _synthSanitized (not raw synth) to
+// the resolver so the banned-token filter sees clean prose.
+
+describe("Task #1302 — Bug-E: BLOCK_*-prefixed synthesizedOutput sanitization before resolver", () => {
+  // Mirrors the P12 shape: a long synthesizedOutput that opens with BLOCK_*
+  // markers and then contains ≥300 chars of substantive decision-quality prose.
+  // Real P12 output was 33,232 chars; we use a representative excerpt.
+  const BLOCK_PREFIXED_SYNTH =
+    "<!-- BLOCK_EXECUTIVE_BRIEF -->\n" +
+    "The commercial due-diligence analysis supports a conditional go decision, " +
+    "subject to three binding constraints that must be resolved before signing. " +
+    "The target's addressable market is substantially smaller than the deck claims " +
+    "once cohort retention is recomputed on a 12-month trailing basis rather than " +
+    "the 24-month basis used in the model, reducing the TAM estimate by roughly 40%. " +
+    "The unit economics remain positive at the restated scale, but the payback " +
+    "period extends from 14 months to 22 months, which requires the acquirer to " +
+    "carry the division through two additional funding cycles before it reaches " +
+    "contribution-margin breakeven.\n" +
+    "<!-- /BLOCK_EXECUTIVE_BRIEF -->\n" +
+    "<!-- BLOCK_CORE_READ -->\n" +
+    "Three binding pre-conditions must be satisfied before execution: (1) the " +
+    "retention methodology must be confirmed against raw cohort data; (2) the " +
+    "financing package must be extended to cover a 24-month runway rather than " +
+    "14; and (3) the key-person retention clause must be executed before close.\n" +
+    "<!-- /BLOCK_CORE_READ -->";
+
+  it("sanitizePublicOutput strips all BLOCK_* markers from synth body and retains substantive prose ≥300 chars", () => {
+    expect(containsBlockMarkers(BLOCK_PREFIXED_SYNTH)).toBe(true);
+    const clean = sanitizePublicOutput(BLOCK_PREFIXED_SYNTH);
+    expect(containsBlockMarkers(clean)).toBe(false);
+    expect(clean).not.toContain("<!--");
+    expect(clean.length).toBeGreaterThan(300);
+    expect(clean).toContain("commercial due-diligence");
+  });
+
+  it("resolver with sanitized synth → not 'failed', body is substantive, no BLOCK_* markers in finalAnswer", () => {
+    // This is the call shape finalization-gate now uses after the Bug-E fix:
+    // _synthSanitized (clean prose) replaces raw synth as synthesizedOutput.
+    // No runtimeError is injected because v2Pub is promoted to "advisory"
+    // when _synthIsSubstantive is true — so the resolver evaluates content
+    // normally and must not return "failed".
+    const clean = sanitizePublicOutput(BLOCK_PREFIXED_SYNTH);
+    const out = resolveTerminalOutcome({
+      sessionId: 512,
+      userInput:
+        "Should we proceed with the acquisition given the due-diligence findings?",
+      standardOutput: null,
+      synthesizedOutput: clean,
+    });
+    // Primary invariant: substantive sanitized synth must never yield "failed".
+    expect(out.publicationState).not.toBe("failed");
+    expect(["advisory", "certified"]).toContain(out.publicationState);
+    // Body must be substantive prose, not the canned envelopes.
+    expect(out.finalAnswer).not.toBe(CANONICAL_WITHHOLD_FINAL_ANSWER);
+    expect(out.finalAnswer).not.toBe(FAILURE_ENVELOPE_FINAL_ANSWER);
+    expect(out.finalAnswer.length).toBeGreaterThan(100);
+    // No BLOCK_* markers must appear in the published answer.
+    expect(containsBlockMarkers(out.finalAnswer)).toBe(false);
+    expect(out.finalAnswer).not.toContain("<!--");
+  });
+
+  it("resolver with raw BLOCK_*-prefixed synth (pre-fix shape) — finalAnswer never exposes markers", () => {
+    // Defense-in-depth guard: even if a caller mistakenly passes raw marked
+    // synth, the resolver's internal last-mile sanitization must strip markers
+    // before surfacing the finalAnswer. The gate-level fix is the primary
+    // defense; this documents the secondary layer.
+    const out = resolveTerminalOutcome({
+      sessionId: 512,
+      userInput:
+        "Should we proceed with the acquisition given the due-diligence findings?",
+      standardOutput: null,
+      synthesizedOutput: BLOCK_PREFIXED_SYNTH,
+    });
+    expect(out.finalAnswer).not.toContain("BLOCK_EXECUTIVE_BRIEF");
+    expect(out.finalAnswer).not.toContain("BLOCK_CORE_READ");
+    expect(out.finalAnswer).not.toContain("<!--");
+  });
+});
