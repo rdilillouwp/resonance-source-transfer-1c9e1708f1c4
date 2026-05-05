@@ -74,6 +74,7 @@ import { validateArtifact } from "../../shared/artifact-contract";
 import { buildAdvisoryArtifact, type RunContext } from "../../server/lib/artifact-quality/build-artifact";
 import type { AdvisoryArtifact } from "../../shared/decision-recovery-contract";
 import { GROUNDED_PROMPTS } from "../../shared/qa/grounded-prompts";
+import { CANONICAL_WITHHOLD_FINAL_ANSWER } from "../../shared/terminal-outcome";
 
 // Task #1062 helper — build a structurally valid ArtifactDocument for use as
 // a planted fixture in cap-exhausted tests. Uses the same canonical
@@ -1198,6 +1199,13 @@ describe("Task #1006 — finalizeSession advisory recovery (E2E)", () => {
     const causes = (to ?? {}).advisoryCauses as string[] | undefined;
     expect(Array.isArray(causes)).toBe(true);
     expect((causes ?? []).length).toBeGreaterThan(0);
+
+    // Body must not be the canonical canned envelope — the sanitized prose
+    // passed the truth-integrity gate and was published as-is (not replaced).
+    const finalAnswer = (to ?? {}).finalAnswer as string | undefined;
+    expect(typeof finalAnswer).toBe("string");
+    expect(finalAnswer).not.toBe(CANONICAL_WITHHOLD_FINAL_ANSWER);
+    expect((finalAnswer ?? "").length).toBeGreaterThan(100);
   });
 
   it("(7) Task #1062 idempotency: re-entry after prior advisory recovery does not re-fire the gate", async () => {
