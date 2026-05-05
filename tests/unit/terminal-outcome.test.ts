@@ -1719,3 +1719,82 @@ describe("assertValidPublicationOutcome — Task #1277 persistence-boundary inva
     ).toThrow("FAILED_WITHOUT_REASON");
   });
 });
+
+// ─── Task #1300 Bug-D regression — BLOCK_*-prefixed standardOutput salvage ──
+//
+// Root cause: finalization-gate.ts Bug-B was passing raw standardOutput (which
+// opens with `<!-- BLOCK_EXECUTIVE_BRIEF -->`) as synthesizedOutput to the
+// resolver. The truth-integrity gate's containsBannedLanguage detected
+// "BLOCK_EXECUTIVE_BRIEF" (listed in BANNED_INTERNAL_TOKENS) and returned the
+// canonical "no usable answer" canned envelope. That canned body paired with
+// publicationState="advisory" triggered CANNED_ENVELOPE_AS_ADVISORY in
+// assertValidPublicationOutcome, which propagated and stamped the session
+// "failed" despite 4412 chars of substantive output.
+//
+// Fix: sanitize std with sanitizePublicOutput before the substantive check and
+// before passing to the resolver, so the banned-token filter never sees the
+// markers.
+
+describe("Task #1300 — Bug-D: BLOCK_*-prefixed standardOutput salvage", () => {
+  // Matches the P11 (sid 325) shape: opens with BLOCK_EXECUTIVE_BRIEF then
+  // contains ≥300 chars of substantive decision-quality prose.
+  const BLOCK_PREFIXED_STD =
+    "<!-- BLOCK_EXECUTIVE_BRIEF -->\n" +
+    "The optimal acquisition strategy depends on three interlocking constraints. " +
+    "First, the target EBITDA multiple of 8.5× sits at the high end of comparable " +
+    "transactions in the sector, which means the buyer must model a realistic " +
+    "integration synergy capture of at least 18% within 24 months to justify the " +
+    "price. Second, the regulatory review timeline in this jurisdiction averages " +
+    "11 months for transactions above the filing threshold, introducing meaningful " +
+    "execution risk if the buyer financing package expires within that window. " +
+    "Third, the target has three key-person dependencies in product leadership; " +
+    "retention packages must be structured before close, not after close.\n" +
+    "<!-- /BLOCK_EXECUTIVE_BRIEF -->";
+
+  it("sanitizePublicOutput strips BLOCK_EXECUTIVE_BRIEF markers and leaves substantive prose ≥300 chars", () => {
+    const clean = sanitizePublicOutput(BLOCK_PREFIXED_STD);
+    expect(clean).not.toContain("BLOCK_EXECUTIVE_BRIEF");
+    expect(containsBlockMarkers(clean)).toBe(false);
+    expect(clean.length).toBeGreaterThan(300);
+    expect(clean).toContain("acquisition strategy");
+  });
+
+  it("resolver with sanitized std → advisory or certified (not failed), body is substantive prose", () => {
+    // Simulates finalization-gate AFTER Bug-D fix: std is sanitized before
+    // being passed to the resolver as synthesizedOutput. The truth-integrity
+    // gate sees clean prose, passes it, and the salvage path produces advisory.
+    const clean = sanitizePublicOutput(BLOCK_PREFIXED_STD);
+    const out = resolveTerminalOutcome({
+      sessionId: 325,
+      userInput:
+        "What is the optimal acquisition strategy given current market conditions?",
+      standardOutput: clean,
+      synthesizedOutput: clean,
+    });
+    // Rule: substantive output exists + no fatal runtime error → must NOT be "failed".
+    expect(out.publicationState).not.toBe("failed");
+    expect(["advisory", "certified"]).toContain(out.publicationState);
+    // Body must not be the canned "no usable answer" or failure envelopes.
+    expect(out.finalAnswer).not.toBe(CANONICAL_WITHHOLD_FINAL_ANSWER);
+    expect(out.finalAnswer).not.toBe(FAILURE_ENVELOPE_FINAL_ANSWER);
+    expect(out.finalAnswer.length).toBeGreaterThan(100);
+  });
+
+  it("resolver final answer never exposes raw BLOCK markers regardless of input", () => {
+    // Regression guard: the resolver's internal sanitization ensures BLOCK
+    // markers never reach the published finalAnswer, even if the caller
+    // passes raw BLOCK-prefixed content. The finalization-gate fix
+    // (sanitize before calling the resolver) is defense-in-depth on top
+    // of this — it prevents the markers from reaching the resolver at all.
+    const out = resolveTerminalOutcome({
+      sessionId: 325,
+      userInput:
+        "What is the optimal acquisition strategy given current market conditions?",
+      standardOutput: BLOCK_PREFIXED_STD,
+      synthesizedOutput: BLOCK_PREFIXED_STD,
+    });
+    // Body must never surface raw internal markers to the caller.
+    expect(out.finalAnswer).not.toContain("BLOCK_EXECUTIVE_BRIEF");
+    expect(out.finalAnswer).not.toContain("<!--");
+  });
+});

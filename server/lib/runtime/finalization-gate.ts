@@ -62,6 +62,7 @@ import {
   containsNakedEstimate,
   repairNakedEstimates,
 } from "./output/banned-language-filter";
+import { sanitizePublicOutput } from "../../../shared/sanitize-public-output";
 import {
   terminalStateFromFinalStatus,
   translateToPublic,
@@ -234,7 +235,19 @@ export async function persistCanonicalTerminalState(
       //    synthesizedOutput so the integrity gate evaluates it; a gate
       //    approval returns "certified" from the resolver → Task #1277
       //    promotes "withheld" → "advisory".
-      const _stdIsSubstantive = std.length >= 300 && !synth && !fpa;
+      // Task #1300 Bug-D: strip BLOCK_* markers from std before evaluating
+      // substantiveness and before passing to the resolver. Raw std may open
+      // with `<!-- BLOCK_EXECUTIVE_BRIEF -->` (or any other BLOCK_* token),
+      // which is listed verbatim in BANNED_INTERNAL_TOKENS. Passing raw std
+      // as synthesizedOutput causes the truth-integrity gate's
+      // containsBannedLanguage check to fire, withhold the content, and return
+      // the canonical canned envelope — which then paired with publicationState
+      // "advisory" triggers CANNED_ENVELOPE_AS_ADVISORY in
+      // assertValidPublicationOutcome and stamps the session "failed".
+      // Sanitizing strips the markers before either check runs, so the
+      // gate sees clean substantive prose.
+      const _stdSanitized = sanitizePublicOutput(std);
+      const _stdIsSubstantive = _stdSanitized.length >= 300 && !synth && !fpa;
       const v2Pub: TerminalOutcomePublicationState =
         _v2PubBase === "failed" && _stdIsSubstantive ? "advisory" : _v2PubBase;
       // Build a minimal but coherent resolver input. The resolver will
@@ -272,7 +285,7 @@ export async function persistCanonicalTerminalState(
         sessionId,
         userInput,
         standardOutput: std || null,
-        synthesizedOutput: synth || fpa || (_stdIsSubstantive ? std : null) || null,
+        synthesizedOutput: synth || fpa || (_stdIsSubstantive ? _stdSanitized : null) || null,
         routeFamily: _effectiveRouteFamily,
         runtimeError:
           v2Pub === "failed"
