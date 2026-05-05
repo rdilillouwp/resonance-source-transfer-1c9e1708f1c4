@@ -259,6 +259,17 @@ export async function persistCanonicalTerminalState(
       // check and before passing to the resolver — the banned-token filter then
       // sees clean prose and the session is correctly published as "advisory".
       const _synthSanitized = synth ? sanitizePublicOutput(synth) : null;
+      // Task #1302 Bug-E write-back: if sanitization stripped BLOCK_* markers from
+      // synthesizedOutput, persist the clean version immediately. Without this, the
+      // DB column retains the raw markers and the admin content endpoint reconstructs
+      // finalOutput from it via sanitizeProtocolOutput (which does NOT strip BLOCK_*),
+      // exposing the markers in admin observability even after the resolver sees clean prose.
+      if (synth && _synthSanitized && synth !== _synthSanitized) {
+        await storage.updateSessionSynthesizedOutput(sessionId, _synthSanitized);
+        console.log(
+          `[BLOCK-MARKER-WRITEBACK] Session ${sessionId}: synthesizedOutput had BLOCK_* markers — persisted sanitized version (${synth.length} → ${_synthSanitized.length} chars)`,
+        );
+      }
       const _synthIsSubstantive = (_synthSanitized?.length ?? 0) >= 300 && !fpa;
       const _stdIsSubstantive = _stdSanitized.length >= 300 && !_synthIsSubstantive && !fpa;
       const v2Pub: TerminalOutcomePublicationState =

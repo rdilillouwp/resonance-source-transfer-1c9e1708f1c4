@@ -29,7 +29,23 @@ const FALSE_POSITIVE_GUARDS = [
   /(?:however|but|that said|nonetheless),?\s+(?:i can|here is|let me|based on)/i,
   /(?:while i|although i) (?:don['']t|do not) have .{0,60}(?:i can|here is|let me|based on)/i,
   /(?:although|while|though) .{0,80}(?:limited|no specific) .{0,40}(?:i can|here is|let me|i'll|i will)/i,
+  // Task #1300/#1302 Bug-G: broader advisory-content guards.
+  // When the model acknowledges situational limits but immediately provides substantive
+  // guidance, the output is conditional advisory reasoning — not a true knowledge gap.
+  /(?:that said|with that said|still|even so),?\s+(?:here|you|your|the|based|let)/i,
+  /(?:without (?:knowing|access to)|given (?:the|your|what)|despite (?:this|limited|the lack))[^.]{0,100}(?:you (?:can|may|might|should|could)|i (?:recommend|suggest|would|can))/i,
 ];
+
+// Strips narrow situational-hedge clauses ("I don't have information about your
+// specific situation") from an output before measuring how much substantive advisory
+// content remains. Only matches the hedge phrase itself, not surrounding advice.
+const UNCERTAINTY_HEDGE_RE =
+  /I (?:don['']t|do not) have (?:any )?(?:specific )?(?:information|data|knowledge|context|details?) (?:about|on|regarding)[^.!?]*[.!?]\s*/gi;
+
+// If the output — after stripping uncertainty hedge phrases — still contains at least
+// this many characters, the model DID produce useful advisory reasoning and the gap
+// detection should be suppressed. Only applies when no STRONG pattern fired.
+const MIN_SUBSTANTIVE_CONTENT_AFTER_HEDGE = 400;
 
 const MIN_OUTPUT_LENGTH_FOR_GAP = 30;
 const MAX_OUTPUT_LENGTH_FOR_GAP = 3000;
@@ -80,6 +96,25 @@ export function detectKnowledgeGap(output: string): KnowledgeGapResult {
     }
   }
 
+  // Task #1300/#1302 Bug-G: substantive advisory content guard.
+  //
+  // When the model outputs a situational hedge ("I don't have information about your
+  // specific situation") followed by substantial advisory content, only SUPPORTING
+  // patterns fire — not STRONG ones. In that case, if the output after stripping the
+  // hedge clauses is still >= MIN_SUBSTANTIVE_CONTENT_AFTER_HEDGE chars, the model
+  // clearly produced useful reasoning. Treat as false positive so the session routes
+  // to advisory delivery rather than knowledge_gap withholding.
+  //
+  // STRONG patterns are intentionally excluded: they indicate the model explicitly
+  // states the subject is absent from its training data, which is a genuine gap
+  // regardless of surrounding prose length.
+  if (matchedStrong.length === 0 && matchedSupporting.length > 0) {
+    const strippedOutput = output.replace(UNCERTAINTY_HEDGE_RE, "").trim();
+    if (strippedOutput.length >= MIN_SUBSTANTIVE_CONTENT_AFTER_HEDGE) {
+      return { isKnowledgeGap: false, confidence: "low", matchedPatterns: allMatched, hasSuggestions: false };
+    }
+  }
+
   const hasSuggestions = KNOWLEDGE_GAP_SUGGESTION_PATTERNS.some(p => p.test(output));
 
   let confidence: "high" | "medium" | "low" = "low";
@@ -114,7 +149,28 @@ export function detectKnowledgeGap(output: string): KnowledgeGapResult {
  *
  * Positive: "When art portrays trauma...", "How should platforms handle graphic
  *           war imagery...", "Is it possible to definitively determine..."
+ *           "I'm considering leaving my job, but I can't tell if it's burnout
+ *           or a real need for change. How do I make that decision responsibly?"
+ *           "I keep starting projects and abandoning them halfway through.
+ *           How do I actually follow through on something meaningful?"
  * Negative: "Tell me about artist [unknown name]", "Who is [unknown figure]"
+ *
+ * Task #1300/#1302 Bug-F: expanded to cover three additional prompt shapes that
+ * are always answerable with conditional advisory reasoning:
+ *
+ *   1. First-person advisory/behavioral leads — prompts starting with "I'm",
+ *      "I keep", "I feel", "I've", "I want", etc. These ask for guidance about
+ *      the user's own situation or decisions; they NEVER require named-entity
+ *      training data. The model can always respond with conditional reasoning
+ *      ("Based on what you've described...", "If this is burnout, then...").
+ *
+ *   2. "How do I [verb]..." — first-person execution questions. The user asks
+ *      how to navigate a personal challenge. Always answerable conditionally.
+ *      Matched anywhere in the prompt so "...How do I make that decision?" works.
+ *
+ *   3. "Is this X or Y?" — interpretive discrimination questions. The user asks
+ *      the model to distinguish between two possible interpretations of their
+ *      situation. Always answerable by reasoning about each possibility in turn.
  */
 export function isAnalyticalOrInterpretivePrompt(userInput: string): boolean {
   const t = userInput.trim();
@@ -136,6 +192,31 @@ export function isAnalyticalOrInterpretivePrompt(userInput: string): boolean {
     /\b(?:trauma|grief|violence|war imagery|graphic imagery)\b.{0,80}\b(?:risk|help|accessible|minimizing|ethical|moral|portray)/i,
   ];
   if (SCENARIO_PATTERNS.some(p => p.test(t))) return true;
+
+  // Task #1300/#1302 Bug-F — first-person advisory/behavioral prompts.
+  //
+  // These prompts ask for guidance, interpretation, or judgment about the user's
+  // own situation, behaviour, or decisions. They never require named-entity training
+  // data — the model can always respond with conditional advisory reasoning.
+  //
+  // Anchored at start-of-string so only genuine first-person leads match; avoids
+  // false positives on "Explain how I might..." (already caught by ANALYTICAL_LEADS).
+  const FIRST_PERSON_ADVISORY_LEADS =
+    /^(?:i'?m\b|i'?ve\b|i'?d\b|i\s+(?:keep|always|never|tend|often|sometimes|struggle|find\s+myself|feel|notice|can'?t|cannot|don'?t|want|need|think|wonder|worry|am|was|have|had|get|got|seem|like|love|hate|wish|hope|fear|expect|understand|remember|forget|start|stop|avoid|manage|fail|succeed|continue|begin|try|tried|know|knew|believe|realize)\b)/i;
+  if (FIRST_PERSON_ADVISORY_LEADS.test(t)) return true;
+
+  // Task #1300/#1302 Bug-F — "How do I [verb]..." questions.
+  //
+  // First-person execution questions requesting guidance on a personal challenge.
+  // Matched anywhere in the prompt because these often appear as a trailing
+  // clause: "I'm considering X. How do I make that decision?"
+  if (/\bhow do i\b/i.test(t)) return true;
+
+  // Task #1300/#1302 Bug-F — "Is this X or Y?" interpretive discrimination.
+  //
+  // The user asks to distinguish between two possible explanations of their
+  // situation. Always answerable with conditional reasoning about each branch.
+  if (/\bis (?:this|that|it)\b.{0,100}\bor\b/i.test(t)) return true;
 
   return false;
 }

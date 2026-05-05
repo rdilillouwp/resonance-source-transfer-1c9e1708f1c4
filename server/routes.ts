@@ -84,6 +84,7 @@ import { hasPersistedV2TerminalOutcome } from "./lib/runtime/baseline-quarantine
 import { injectRetrospectiveFailure, precomputeInjectionSignatures, type FailureCode } from "./lib/runtime/failure-hardening-engine";
 import { createHash, randomUUID } from "crypto";
 import { sanitizeProtocolOutput } from "./lib/output-sanitizer";
+import { sanitizePublicOutput } from "@shared/sanitize-public-output";
 import { sanitizeRouteProfile, sanitizeRecoveryReason, sanitizeSelfCorrectionReport, sanitizeSessionForPublic, sanitizePhaseId, sanitizeDisplayMode, sanitizeNarrationEntries } from "@shared/public-mappings";
 import { buildNarrationEntries, recordRuntimeNarration } from "./lib/runtime/narration-builder";
 import { adminCacheHeaders, publicErrorNormalization, publicResponseLeakGuard } from "./lib/admin-access-control/middleware";
@@ -6409,6 +6410,15 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
         }
         auditLogReconstruction = true;
         runtimeCandidate = false;
+      }
+
+      // Task #1302 Bug-E defense-in-depth: strip any BLOCK_* markers from the
+      // assembled finalOutput before it appears in the admin content response.
+      // sanitizeProtocolOutput (used in the branches above) does NOT strip BLOCK_*;
+      // sanitizePublicOutput does. This catches stale DB columns that were not
+      // yet cleaned by the finalization-gate write-back path.
+      if (finalOutput) {
+        finalOutput = sanitizePublicOutput(finalOutput);
       }
 
       const standardOutput = session?.standardOutput ?? null;
