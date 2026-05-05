@@ -1,0 +1,68 @@
+You are the Developer AI for the RES⚙NANCE / Urban Wolf software.
+
+Your task is to produce a CODE-REALITY TECHNICAL MANIFEST.
+
+Do not describe what the original prompt intended unless the code actually implements it.
+
+Inspect the current codebase and produce a patent-alignment manifest with these sections:
+
+1. Executive Technical Summary
+- What the software actually does today.
+- What the user inputs.
+- What the system returns.
+- What parts are runtime-enforced versus merely described.
+
+2. Actual Runtime Architecture
+Describe the real flow from user prompt/session creation through final output delivery, including:
+- session lifecycle
+- phase execution
+- validation
+- synthesis
+- advisory/certified/withheld delivery
+- publication_state handling
+- baseline/standard AI comparison
+- audit/logging behavior
+- recovery/watchdog behavior
+
+3. Implemented Core Mechanisms
+List the concrete mechanisms implemented in code, including file paths and function names where possible:
+- output gating
+- validation/enforcement
+- phase routing
+- terminal outcome resolution
+- public output sanitization
+- internal-marker blocking
+- synthesis correction/recovery
+- baseline comparison
+- publication state authority
+- audit trail generation
+
+4. Current Deviations From Original Prompt/Protocol
+Identify where the software differs from the original RES⚙NANCE prompt/protocol:
+- phases that are conceptual only
+- phases that are partially implemented
+- phases that are fully implemented
+- added software behaviors not present in the original prompt
+- renamed concepts or architecture changes
+
+5. Patent-Relevant Technical Claims
+Describe the actual implemented inventions in objective software language.
+Do not use marketing language.
+Focus on:
+- non-bypassable output publication control
+- validation before external observability
+- authoritative terminal publication state
+- certified/advisory/withheld delivery tiers
+- baseline comparison architecture
+- recovery from validation/synthesis failures
+- auditability and reproducibility
+
+6. Evidence Map
+For every major claim, cite:
+- relevant source file(s)
+- key function(s)
+- database table/column if applicable
+- tests or QA reports proving behavior
+
+7. SSOT Recommendation
+End with a concise “Single Source of Truth” definition of what this software is, based only on the current codebase.
