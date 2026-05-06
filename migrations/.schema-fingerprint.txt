@@ -1088,12 +1088,20 @@ col sessions.updated_at type=timestamp without time zone/timestamp null=NO defau
 col sessions.user_session_id type=integer/int4 null=YES default=
 col sessions.verification_id type=text/text null=YES default=
 col sessions.withhold_reason type=text/text null=YES default=
+col source_documents.byte_range_end type=integer/int4 null=YES default=
+col source_documents.byte_range_start type=integer/int4 null=YES default=
 col source_documents.char_count type=integer/int4 null=NO default=
+col source_documents.chunk_count type=integer/int4 null=NO default=0
 col source_documents.extracted_text type=text/text null=NO default=
+col source_documents.extraction_method type=text/text null=YES default=
 col source_documents.filename type=text/text null=NO default=
 col source_documents.id type=integer/int4 null=NO default=nextval('source_documents_id_seq'::regclass)
+col source_documents.ingestion_status type=text/text null=NO default='pending'::text
 col source_documents.mime_type type=text/text null=NO default='application/pdf'::text
+col source_documents.original_char_count type=integer/int4 null=YES default=
+col source_documents.provenance_hash type=text/text null=YES default=
 col source_documents.session_id type=integer/int4 null=YES default=
+col source_documents.stored_char_count type=integer/int4 null=YES default=
 col source_documents.uploaded_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
 col source_documents.user_session_id type=integer/int4 null=YES default=
 col source_documents.was_truncated type=boolean/bool null=NO default=false

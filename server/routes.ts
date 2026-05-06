@@ -16,7 +16,7 @@ import {
   utcDay,
   type ValidationBypassResult,
 } from "./lib/validation-bypass";
-import type { CrossRunPattern, PhaseExecution, AuditLog, Session, InsertBenchmarkCase, BenchmarkCaseCategory, BenchmarkCaseVerdict, BenchmarkCaseConfidence, BenchmarkCaseProtocolStatus, BenchmarkCaseSourceType, InviteCode, Explanation as ExplanationRow } from "@shared/schema";
+import type { CrossRunPattern, PhaseExecution, AuditLog, Session, InsertBenchmarkCase, BenchmarkCaseCategory, BenchmarkCaseVerdict, BenchmarkCaseConfidence, BenchmarkCaseProtocolStatus, BenchmarkCaseSourceType, InviteCode, Explanation as ExplanationRow, ExtractionMethod } from "@shared/schema";
 import type { OutputBundle } from "@shared/canonical-types";
 import * as pubContractModule from "@shared/publication-contract";
 import * as governanceContractModule from "@shared/governance-contract";
@@ -13083,22 +13083,55 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         }
       }
 
+      // Task #1325C: capture provenance data from original extracted text BEFORE truncation
+      const originalCharCount = extractedText.length;
+      const provenanceHash = createHash("sha256").update(extractedText).digest("hex");
+      const extractionMethod: ExtractionMethod = isPdf ? "pdf-parse" : "mammoth";
+
       const { applyAttachmentTruncation } = await import("../shared/attachment-truncation");
       const truncResult = applyAttachmentTruncation(extractedText);
       extractedText = truncResult.extractedText;
       const wasTruncated = truncResult.wasTruncated;
 
+      const storedCharCount = extractedText.length;
+
       const runToken = getSessionToken(req) as string | undefined;
       const runUserSession = runToken ? await storage.getUserSessionByToken(runToken) : undefined;
 
       const doc = await storage.createSourceDocument({
-        userSessionId: runUserSession?.id ?? null,
+        userSessionId: runUserSession?.id ?? undefined,
         sessionId: null,
         filename,
         mimeType,
         extractedText,
         charCount: truncResult.charCount,
         wasTruncated,
+        provenanceHash,
+        extractionMethod,
+        originalCharCount,
+        storedCharCount,
+        ingestionStatus: "pending",
+      });
+
+      // Task #1325C: emit structured ingestion audit log entry.
+      // No session exists at upload time so sessionId is null (allowed by schema).
+      storage.createAuditLog({
+        sessionId: null,
+        action: "document_ingested",
+        details: {
+          documentId: doc.id,
+          filename,
+          mimeType,
+          extractionMethod,
+          provenanceHash,
+          originalCharCount,
+          storedCharCount,
+          wasTruncated,
+          ingestionStatus: "pending",
+          userSessionId: runUserSession?.id ?? undefined,
+        },
+      }).catch((auditErr: unknown) => {
+        console.warn("[upload-document] ingestion audit write failed (non-fatal):", auditErr instanceof Error ? auditErr.message : String(auditErr));
       });
 
       return res.json({

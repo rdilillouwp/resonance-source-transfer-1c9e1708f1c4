@@ -2416,11 +2416,38 @@ export const sourceDocuments = pgTable("source_documents", {
   // Task #1311 (rev2): server-side context budgeting — was this document truncated before storage?
   wasTruncated: boolean("was_truncated").notNull().default(false),
   uploadedAt: timestamp("uploaded_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  // Task #1325C — Attachment Storage & Provenance Layer
+  // provenanceHash: SHA-256 of the original extracted text (before truncation), 64 hex chars
+  provenanceHash: text("provenance_hash"),
+  // extractionMethod: which library performed text extraction
+  // values: 'pdf-parse' | 'mammoth' | 'plaintext'
+  extractionMethod: text("extraction_method"),
+  // originalCharCount: character count of extracted text BEFORE any server-side truncation
+  originalCharCount: integer("original_char_count"),
+  // storedCharCount: character count as actually stored (post-truncation)
+  storedCharCount: integer("stored_char_count"),
+  // byteRangeStart / byteRangeEnd: reserved for future chunk reference (task #1325D)
+  byteRangeStart: integer("byte_range_start"),
+  byteRangeEnd: integer("byte_range_end"),
+  // chunkCount: number of chunks produced; populated atomically by task #1325D; 0 until then
+  chunkCount: integer("chunk_count").notNull().default(0),
+  // ingestionStatus: lifecycle state — 'pending' on upload, 'chunked' after #1325D, 'failed' on error
+  ingestionStatus: text("ingestion_status").notNull().default("pending"),
 });
+
+export const EXTRACTION_METHODS = ["pdf-parse", "mammoth", "plaintext"] as const;
+export type ExtractionMethod = typeof EXTRACTION_METHODS[number];
+
+export const INGESTION_STATUSES = ["pending", "chunked", "failed"] as const;
+export type IngestionStatus = typeof INGESTION_STATUSES[number];
 
 export const insertSourceDocumentSchema = createInsertSchema(sourceDocuments).omit({
   id: true,
   uploadedAt: true,
+  chunkCount: true,
+}).extend({
+  extractionMethod: z.enum(EXTRACTION_METHODS).optional(),
+  ingestionStatus: z.enum(INGESTION_STATUSES).optional().default("pending"),
 });
 export type InsertSourceDocument = z.infer<typeof insertSourceDocumentSchema>;
 export type SourceDocument = typeof sourceDocuments.$inferSelect;
