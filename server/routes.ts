@@ -6529,6 +6529,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
         id: sourceDoc.id,
         filename: sourceDoc.filename,
         charCount: sourceDoc.charCount,
+        wasTruncated: sourceDoc.wasTruncated,
         mimeType: sourceDoc.mimeType,
         uploadedAt: sourceDoc.uploadedAt,
       } : null;
@@ -13001,17 +13002,11 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
     storage: multer.memoryStorage(),
     limits: { fileSize: 50 * 1024 * 1024 },
     fileFilter: (_req, file, cb) => {
-      const allowed = [
-        "application/pdf",
-        "text/plain", "text/markdown", "text/csv",
-        "application/json",
-      ];
-      const ext = (file.originalname || "").toLowerCase();
-      const extOk = ext.endsWith(".pdf") || ext.endsWith(".txt") || ext.endsWith(".md") || ext.endsWith(".csv") || ext.endsWith(".json");
-      if (allowed.includes(file.mimetype) || extOk) {
+      const isPdf = file.mimetype === "application/pdf" || (file.originalname || "").toLowerCase().endsWith(".pdf");
+      if (isPdf) {
         cb(null, true);
       } else {
-        cb(new Error("Unsupported file type. Please upload a PDF or text file."));
+        cb(new Error("Only PDF files are accepted."));
       }
     },
   });
@@ -13970,8 +13965,9 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
           resolvedSourceDocumentText = sourceDoc.extractedText;
           // Link the document to this session so admin views can show it.
           storage.linkSourceDocumentToSession(sourceDoc.id, session.id).catch(() => {});
-        } catch (docErr: any) {
-          console.warn(`[run] Failed to load source document ${documentId}:`, docErr?.message);
+        } catch (docErr: unknown) {
+          console.error(`[run] Failed to load source document ${documentId}:`, (docErr instanceof Error ? docErr.message : String(docErr)));
+          return res.status(500).json({ message: "Failed to load attached document. Please re-upload and try again." });
         }
       }
 
@@ -17374,7 +17370,7 @@ Be specific about content differences, not process details. Do not mention inter
           try {
             const doc = await storage.getSourceDocumentBySession(sessionId);
             if (!doc) return null;
-            return { id: doc.id, filename: doc.filename, charCount: doc.charCount, mimeType: doc.mimeType, uploadedAt: doc.uploadedAt };
+            return { id: doc.id, filename: doc.filename, charCount: doc.charCount, wasTruncated: doc.wasTruncated, mimeType: doc.mimeType, uploadedAt: doc.uploadedAt };
           } catch { return null; }
         })(),
       };
