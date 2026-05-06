@@ -299,6 +299,20 @@ export async function executeWithRetry(
     (ctx as import("./types").PhaseExecutionContext).contextAssembly = ctxAssembly;
   }
 
+  // Task #1340 — Retry-path chunk identity contract:
+  // `ctx.contextAssembly.attachedChunks` is set ONCE by the phase-controller
+  // via `retrieveChunksForPhase` before this function is called. The same
+  // array reference is reused on every retry attempt — both in the initial
+  // message-construction block below and in the `rehydrate_then_repair` retry
+  // rebuild (see the analogous block inside the `attempt > 0` branch).
+  // This is an intentional design choice: chunk retrieval happens upstream of
+  // `executeWithRetry` and the retry manager has no retrieval callback to
+  // invoke a fresh selection. The chunk set is therefore stable (frozen) for
+  // the entire lifetime of a single `executeWithRetry` call. If future work
+  // determines that retries should get a fresh or re-ranked chunk set, a
+  // retrieval callback must be threaded through `PhaseExecutionContext` and
+  // invoked at the top of the `attempt > 0` branch.
+
   // Task #1325E — message construction:
   // buildDeepShieldPrompt uses ctx.userInput (the adapter-transformed / enriched runtime
   // input stored by phase-controller as processedInput). This preserves full behavioral

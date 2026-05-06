@@ -447,3 +447,211 @@ describe("executeWithRetry — Task #1325E chunk label injection contract", () =
     expect(ctx.contextAssembly!.phaseSystemPrompt).toBe("Phase system instructions.");
   });
 });
+
+// ── Tests: retry-path chunk identity contract (Task #1340) ───────────────────
+
+/**
+ * Contract: `ctx.contextAssembly.attachedChunks` is set once by the
+ * phase-controller via `retrieveChunksForPhase` before `executeWithRetry` is
+ * called. The retry manager has no retrieval callback; it reuses the same
+ * array reference on every attempt. This is an intentional design choice —
+ * the chunk set is stable (frozen) for the entire lifetime of a single
+ * `executeWithRetry` call.
+ *
+ * These tests verify that contract:
+ *   1. The `attachedChunks` array reference is identical before and after a
+ *      retry, regardless of whether chunks are present or absent.
+ *   2. The system message passed to `callModel` on a retry attempt contains
+ *      the same chunk content as on the initial attempt.
+ *   3. An empty-chunks session remains empty-chunks across retries — no
+ *      phantom chunks are injected by the retry path.
+ */
+describe("executeWithRetry — Task #1340 retry-path chunk identity contract", () => {
+  const FAIL_VALIDATION_NON_PHRASE = {
+    phaseId: "phase_1",
+    passed: false,
+    hardlocked: false,
+    rules: [],
+    summary: "failed",
+    // Non-phrase-only correction: triggers the standard repair prompt path
+    // so the model is called again on the retry attempt.
+    corrections: ["Missing required headings: ## Analysis"],
+  };
+
+  it("ctx.contextAssembly.attachedChunks is the exact same array reference after a retry (chunks present)", async () => {
+    const chunks = [
+      {
+        documentId: "55",
+        documentName: "atlas.txt",
+        chunkIndex: 0,
+        byteRangeStart: 0,
+        byteRangeEnd: 400,
+        content: "France is in Western Europe.",
+        relevanceScore: 4.0,
+      },
+    ];
+    const assembly: ContextAssembly = {
+      userPrompt: "What is the capital of France?",
+      attachedChunks: chunks,
+      phaseSystemPrompt: "",
+    };
+    // retryLimit: 1 allows one retry attempt (two total model calls).
+    const phase = makePhase({ retryLimit: 1 });
+    const ctx = makeCtx(phase, assembly);
+
+    // Fail on the first validation, pass on the second.
+    validatePhaseOutputMock
+      .mockReturnValueOnce(FAIL_VALIDATION_NON_PHRASE)
+      .mockReturnValueOnce({ ...FAIL_VALIDATION_NON_PHRASE, passed: true, corrections: [] });
+    callModelMock.mockResolvedValue(HAPPY_MODEL_RESPONSE);
+
+    // Capture the array reference BEFORE the call.
+    const chunksBefore = ctx.contextAssembly!.attachedChunks;
+
+    await executeWithRetry(ctx, 30);
+
+    // The reference must be identical — no replacement or copy was made.
+    expect(ctx.contextAssembly!.attachedChunks).toBe(chunksBefore);
+    // Content is the original chunk set (no additions or removals).
+    expect(ctx.contextAssembly!.attachedChunks).toHaveLength(1);
+    expect(ctx.contextAssembly!.attachedChunks[0].documentId).toBe("55");
+    // Two model calls: initial attempt + one retry.
+    expect(callModelMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("the retry attempt injects the same chunk content into the system message as the initial attempt", async () => {
+    const assembly: ContextAssembly = {
+      userPrompt: "What is the capital of France?",
+      attachedChunks: [
+        {
+          documentId: "77",
+          documentName: "europe.txt",
+          chunkIndex: 2,
+          byteRangeStart: 200,
+          byteRangeEnd: 600,
+          content: "The capital of France is Paris.",
+          relevanceScore: 5.0,
+        },
+      ],
+      phaseSystemPrompt: "",
+    };
+    const phase = makePhase({ retryLimit: 1 });
+    const ctx = makeCtx(phase, assembly);
+
+    validatePhaseOutputMock
+      .mockReturnValueOnce(FAIL_VALIDATION_NON_PHRASE)
+      .mockReturnValueOnce({ ...FAIL_VALIDATION_NON_PHRASE, passed: true, corrections: [] });
+    callModelMock.mockResolvedValue(HAPPY_MODEL_RESPONSE);
+
+    await executeWithRetry(ctx, 31);
+
+    expect(callModelMock).toHaveBeenCalledTimes(2);
+
+    // Both calls must carry the same [CONTEXT DOCUMENTS] block in their
+    // system message — the retry does not produce a different chunk set.
+    const systemMsgForAttempt = (callIdx: number): string => {
+      const [callArgs] = callModelMock.mock.calls[callIdx] as [{ messages: { role: string; content: string }[] }];
+      const sysMsg = callArgs.messages.find((m) => m.role === "system");
+      expect(sysMsg).toBeDefined();
+      return sysMsg!.content;
+    };
+
+    const initialSystemMsg = systemMsgForAttempt(0);
+    const retrySystemMsg = systemMsgForAttempt(1);
+
+    // Both messages must contain the chunk content.
+    expect(initialSystemMsg).toContain("The capital of France is Paris.");
+    expect(retrySystemMsg).toContain("The capital of France is Paris.");
+
+    // Both messages must carry the [CONTEXT DOCUMENTS] wrapper.
+    expect(initialSystemMsg).toContain("[CONTEXT DOCUMENTS]");
+    expect(retrySystemMsg).toContain("[CONTEXT DOCUMENTS]");
+
+    // The chunk source label must appear in both calls.
+    expect(initialSystemMsg).toContain("[Source: europe.txt, Chunk 2, Bytes 200–600]");
+    expect(retrySystemMsg).toContain("[Source: europe.txt, Chunk 2, Bytes 200–600]");
+  });
+
+  it("empty-chunks session remains chunk-free across a retry — no phantom chunks injected", async () => {
+    const assembly: ContextAssembly = {
+      userPrompt: "What is the capital of France?",
+      attachedChunks: [],
+      phaseSystemPrompt: "",
+    };
+    const phase = makePhase({ retryLimit: 1 });
+    const ctx = makeCtx(phase, assembly);
+
+    validatePhaseOutputMock
+      .mockReturnValueOnce(FAIL_VALIDATION_NON_PHRASE)
+      .mockReturnValueOnce({ ...FAIL_VALIDATION_NON_PHRASE, passed: true, corrections: [] });
+    callModelMock.mockResolvedValue(HAPPY_MODEL_RESPONSE);
+
+    const chunksBefore = ctx.contextAssembly!.attachedChunks;
+
+    await executeWithRetry(ctx, 32);
+
+    // Array reference and length are both unchanged.
+    expect(ctx.contextAssembly!.attachedChunks).toBe(chunksBefore);
+    expect(ctx.contextAssembly!.attachedChunks).toHaveLength(0);
+
+    // Neither model call should have received a [CONTEXT DOCUMENTS] block.
+    for (let i = 0; i < callModelMock.mock.calls.length; i++) {
+      const [callArgs] = callModelMock.mock.calls[i] as [{ messages: { role: string; content: string }[] }];
+      const sysMsg = callArgs.messages.find((m) => m.role === "system");
+      expect(sysMsg).toBeDefined();
+      expect(sysMsg!.content).not.toContain("[CONTEXT DOCUMENTS]");
+    }
+  });
+
+  it("attachedChunks array length is unchanged after a retry (known-stable contract)", async () => {
+    const multiChunkAssembly: ContextAssembly = {
+      userPrompt: "Summarize the document.",
+      attachedChunks: [
+        {
+          documentId: "10",
+          documentName: "report.txt",
+          chunkIndex: 0,
+          byteRangeStart: 0,
+          byteRangeEnd: 250,
+          content: "First section content.",
+          relevanceScore: 3.2,
+        },
+        {
+          documentId: "10",
+          documentName: "report.txt",
+          chunkIndex: 1,
+          byteRangeStart: 251,
+          byteRangeEnd: 500,
+          content: "Second section content.",
+          relevanceScore: 2.8,
+        },
+        {
+          documentId: "10",
+          documentName: "report.txt",
+          chunkIndex: 2,
+          byteRangeStart: 501,
+          byteRangeEnd: 750,
+          content: "Third section content.",
+          relevanceScore: 2.1,
+        },
+      ],
+      phaseSystemPrompt: "",
+    };
+    const phase = makePhase({ retryLimit: 1 });
+    const ctx = makeCtx(phase, multiChunkAssembly);
+
+    validatePhaseOutputMock
+      .mockReturnValueOnce(FAIL_VALIDATION_NON_PHRASE)
+      .mockReturnValueOnce({ ...FAIL_VALIDATION_NON_PHRASE, passed: true, corrections: [] });
+    callModelMock.mockResolvedValue(HAPPY_MODEL_RESPONSE);
+
+    await executeWithRetry(ctx, 33);
+
+    // All three chunks must still be present — the retry did not trim or
+    // augment the chunk list.
+    expect(ctx.contextAssembly!.attachedChunks).toHaveLength(3);
+    expect(ctx.contextAssembly!.attachedChunks[0].chunkIndex).toBe(0);
+    expect(ctx.contextAssembly!.attachedChunks[1].chunkIndex).toBe(1);
+    expect(ctx.contextAssembly!.attachedChunks[2].chunkIndex).toBe(2);
+  });
+});
