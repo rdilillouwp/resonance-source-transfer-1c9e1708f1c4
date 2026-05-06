@@ -6376,12 +6376,33 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
     try {
       if (!(await requireAdminToken(req, res))) return;
       const sessionId = Number(req.params.id);
+      // Catches only schema-migration errors on optional tables so a partially
+      // migrated DB returns graceful nulls instead of a 500.
+      // PostgreSQL error codes handled:
+      //   42P01 — undefined_table  ("relation X does not exist")
+      //   42703 — undefined_column ("column X does not exist")
+      // All other errors are re-thrown; the outer catch still returns 500.
+      const tolerateSchemaMismatch = <T>(fallback: T, callSite: string) => (err: unknown): T => {
+        const code = (err as { code?: string }).code;
+        if (code === "42P01" || code === "42703") {
+          logApiError(req, err, `admin/sessions/content/${callSite}`);
+          return fallback;
+        }
+        throw err;
+      };
+
       const [logs, session, bundleRecord, symbolExtractionRows, sourceDoc] = await Promise.all([
         storage.getAuditLogs(sessionId),
         storage.getSession(sessionId),
-        storage.getOutputBundleBySession(sessionId),
-        storage.getSymbolExtractionsBySession(sessionId),
-        storage.getSourceDocumentBySession(sessionId),
+        storage.getOutputBundleBySession(sessionId).catch(
+          tolerateSchemaMismatch(undefined as Awaited<ReturnType<typeof storage.getOutputBundleBySession>>, "output-bundle"),
+        ),
+        storage.getSymbolExtractionsBySession(sessionId).catch(
+          tolerateSchemaMismatch([] as Awaited<ReturnType<typeof storage.getSymbolExtractionsBySession>>, "symbol-extractions"),
+        ),
+        storage.getSourceDocumentBySession(sessionId).catch(
+          tolerateSchemaMismatch(undefined as Awaited<ReturnType<typeof storage.getSourceDocumentBySession>>, "source-doc"),
+        ),
       ]);
 
       const inputLog = logs.find(l => l.action === "session_input");

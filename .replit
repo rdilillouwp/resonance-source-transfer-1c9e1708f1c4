@@ -191,6 +191,7 @@ PAYPAL_MODE = "live"
 [userenv.development]
 E2E_TEST_INVITE_CODE = "E2E_TEST_RUN"
 E2E_IDM_MODE = "true"
+BENCH_INVITE_CODE = "BENCH2026"
 
 [postMerge]
 path = "scripts/post-merge.sh"
