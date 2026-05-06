@@ -1,0 +1,154 @@
+Create a comprehensive architecture-hardening and attachment-ingestion implementation plan that resolves the remaining known structural limitations discovered during Tasks #1280–#1310.
+
+This is NOT a cosmetic patch task.
+This is a production-hardening pass intended to eliminate ambiguity, hidden fallback behavior, and attachment-processing limitations before broader launch.
+
+The implementation plan must be explicit, bounded, and testable with no room for interpretation.
+
+The plan must address ALL of the following areas together as one coordinated hardening pass:
+
+1. TRUE PDF ATTACHMENT ARCHITECTURE
+Current behavior:
+- PDFs are extracted client-side
+- truncated to 10,000 chars
+- merged into the prompt string
+
+This must be replaced with:
+- real binary/server-side attachment handling
+- preserved original document
+- distinct separation between:
+  - user prompt
+  - attached source material
+- chunking/retrieval pipeline for large documents
+- no silent truncation
+- attachment-aware context assembly
+- explicit token-budget accounting
+- attachment provenance tracking
+
+The protocol must understand:
+- "this is the user's question"
+vs
+- "this is supporting source material"
+
+2. FINALIZATION / PUBLICATION HARDENING
+Lock in and harden all fixes from:
+- #1265–#1307
+
+Specifically prevent regression of:
+- substantive output incorrectly marked failed
+- forced knowledge_gap suppression of substantive outputs
+- canned-envelope-as-advisory
+- BLOCK_* marker leakage
+- rescue-path bypasses
+- sanitizePublicOutput omissions
+- publication-state/body mismatches
+
+Define explicit invariants for:
+- failed
+- withheld
+- advisory
+- certified
+
+No state may publish contradictory body/state combinations.
+
+3. QUALITY-GATE HARDENING
+Strengthen advisory/certified quality enforcement WITHOUT destabilizing routing.
+
+The quality layer must:
+- require decision boundaries when applicable
+- require conditional reasoning when applicable
+- reject generic listicle outputs
+- avoid fake refusals disguised as advisory
+- preserve substantive salvage paths
+
+The repair pass must:
+- repair structure only
+- not rewrite semantic intent
+- not invent unsupported conclusions
+
+4. ATTACHMENT RETRIEVAL + CONTEXT SAFETY
+Large uploaded documents must:
+- be chunked deterministically
+- retrieved selectively
+- avoid prompt flooding
+- preserve source traceability
+
+The system must explicitly define:
+- chunk size
+- retrieval strategy
+- context-priority ordering
+- maximum attachment contribution
+- overflow handling behavior
+
+No hidden truncation allowed.
+
+5. REGRESSION LOCK / CI RATCET
+Freeze the post-#1307 behavior as the production baseline.
+
+Create deterministic regression fixtures preventing reintroduction of:
+- Bugs A/B/C/D/F/G/H/I
+- P11 failed-state bug
+- P12/P14 forced-withhold bug
+- BLOCK marker leakage
+- canned advisory envelopes
+- sanitize bypasses
+- attachment truncation regressions
+
+The full 15-prompt live suite must remain a release gate only, not per-merge CI.
+
+6. OBSERVABILITY + AUDITABILITY
+Add structured logging and audit traces for:
+- attachment ingestion
+- retrieval decisions
+- chunk selection
+- publication-state transitions
+- rescue-path promotions
+- repair-pass modifications
+- sanitizer actions
+
+Logs must clearly distinguish:
+- product failure
+- knowledge gap
+- retrieval failure
+- attachment truncation
+- infrastructure failure
+- QA bypass events
+
+7. DELIVERABLES REQUIRED
+The implementation plan must produce:
+- ARCHITECTURE_HARDENING_PLAN.md
+- ATTACHMENT_PIPELINE_SPEC.md
+- PUBLICATION_STATE_INVARIANTS.md
+- RETRIEVAL_AND_CONTEXT_POLICY.md
+- REGRESSION_LOCK_MATRIX.md
+
+Each document must contain:
+- explicit invariants
+- failure cases
+- edge-case handling
+- test strategy
+- rollout strategy
+- rollback criteria
+
+8. IMPORTANT CONSTRAINTS
+Do NOT:
+- weaken protocol rigor
+- bypass publication safeguards
+- remove knowledge-gap behavior entirely
+- increase hallucination risk
+- silently fall back to prompt flattening
+- create hidden heuristics without auditability
+
+Do:
+- preserve current stable production behavior
+- preserve post-#1307 outcomes
+- improve determinism
+- improve attachment fidelity
+- improve explainability
+- eliminate ambiguous runtime behavior
+
+Goal:
+Move the system from:
+“working experimental runtime”
+to
+“architecturally hardened production-grade protocol platform.”
