@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { insertProtocolSchema, insertSessionSchema, protocols, sessions, phaseExecutions, auditLogs, type AuditLog, type EmergentFunction, type EmergentStressRun, type BillingOrganization, type BillingApiKey, type ProtocolTier, type BillingEvent, type SubscriptionPlan } from './schema';
+import { insertProtocolSchema, insertSessionSchema, protocols, sessions, phaseExecutions, type AuditLog, type EmergentFunction, type EmergentStressRun, type BillingOrganization, type BillingApiKey, type ProtocolTier, type BillingEvent, type SubscriptionPlan } from './schema';
 export type { InsertProtocol, CreateSessionRequest } from './schema';
 
 export const errorSchemas = {

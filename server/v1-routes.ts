@@ -1,8 +1,8 @@
 import type { Express, Request, Response, NextFunction } from "express";
-import { createHmac, createHash, randomBytes } from "crypto";
+import { createHmac, randomBytes } from "crypto";
 import { storage } from "./storage";
 import { pool } from "./db";
-import { insertApiAccessRequestSchema, type ApiKey, type Organization, type Entitlement } from "@shared/schema";
+import { type ApiKey, type Organization, type Entitlement } from "@shared/schema";
 import type { DecisionProofObject } from "./lib/runtime/proof/decision-proof";
 
 declare global {
@@ -961,9 +961,7 @@ export function registerV1Routes(app: Express, requireAdmin: (req: any, res: any
 }
 
 import {
-  computeCanonicalStepHash,
   computeLegacyStepHashV1,
-  computeLogicalPhaseHash,
   buildCanonicalProofChain,
   buildLegacyProofChain,
   buildLogicalPhaseProofChain,
@@ -973,7 +971,6 @@ import {
   PROOF_VERSION_CANONICAL,
   PROOF_VERSION_PROVIDER_AWARE,
   PROOF_VERSION_LOGICAL_PHASE,
-  CURRENT_PROOF_VERSION,
 } from "./lib/runtime/proof/step-hash";
 
 export function computeStepHash(prevHash: string, phaseId: string, outputHash: string, timestamp: number): string {
@@ -1094,9 +1091,7 @@ async function dispatchParseRun(parseRunId: number, input: string, tier: any, mo
     const { readFileSync } = await import("fs");
     const { join } = await import("path");
     const phasesPath = join(process.cwd(), "protocol/generated/protocol.phases.json");
-    const metadataPath = join(process.cwd(), "protocol/generated/protocol.metadata.json");
     const phasesData = JSON.parse(readFileSync(phasesPath, "utf-8"));
-    const metadata = JSON.parse(readFileSync(metadataPath, "utf-8"));
 
     let phaseIds: string[];
     if (tier.phaseRoute && Array.isArray(tier.phaseRoute)) {

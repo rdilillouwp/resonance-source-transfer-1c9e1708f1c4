@@ -90,7 +90,6 @@ export const COHERENCE_TELEMETRY_BUCKETS = {
 // ─── Coherence decision shape ──────────────────────────────────────────────
 import type {
   PublicationState,
-  PublicationReasonCode,
 } from "./publication-contract";
 
 /**

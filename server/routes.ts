@@ -4676,7 +4676,6 @@ export async function registerRoutes(
       // Get updated session and latest log
       const updatedSession = await storage.getSession(sessionId);
       const recentLogs = await storage.getAuditLogs(sessionId);
-      const latestLog = recentLogs[0];
 
       // Find the most recent phase execution
       const phaseExecutions = await storage.getPhaseExecutions(sessionId);
@@ -11773,7 +11772,6 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
       if (!(await requireSessionToken(req, res))) return;
       const token = getSessionToken(req) as string;
       const userSession = await storage.getUserSessionByToken(token);
-      const clientIp = getClientIp(req);
 
       const accountUser = await getAuthenticatedAccount(req);
       const isAccountAuth = !!accountUser;
@@ -12439,7 +12437,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
 
       const { classifySessionLayers } = await import("./lib/runtime/runtime-layer-classifier");
 
-      const userSession = await (async () => {
+      await (async () => {
         const isAdminUser = await checkAdminToken(req);
         if (!isAdminUser) return null;
         const sessionToken = getSessionToken(req);
@@ -12482,7 +12480,6 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         };
       });
 
-      const inputLog = logs.find(l => l.action === "session_input");
       const phraseClass = (routeDetails?.profile as string) || session.routeProfile || "unknown";
 
       const goalValidationLog = logs.find(l => l.action === "goal_validation_result" || l.action === "goal_validation");
@@ -13339,9 +13336,6 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         rawExecutionMode === "express" ? "express" :
         rawExecutionMode === "analyze" ? "analyze" : null;
 
-      const validInteractionSignals = ["tensions", "limits", "dependencies", "system_decide"];
-      const interactionSignal: string | null = typeof rawInteractionSignal === "string" && validInteractionSignals.includes(rawInteractionSignal) ? rawInteractionSignal : null;
-
       if (typeof input !== "string") {
         return res.status(400).json({ error: "Input must be a string" });
       }
@@ -13503,7 +13497,6 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
       };
       // Task #601: Hoist govResult domainFamily so it is accessible after the routing branch
       let _govDomainFamilyCapture: string | null = null;
-      let _govDomainFamilyConfidence: "high" | "medium" | "low" | null = null;
       let _govDomainFamilyConfidenceNumeric: number | null = null;
       let _govDomainFamilySignalsMatched: string[] | null = null;
       let _govDomainFamilyClassifierVersion: string | null = null;
@@ -13527,7 +13520,6 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
       } else if (executionModeUser === "express") {
         const govResult = governorDetectRoute(input, inputContentType, analysisType, null, "LOW");
         _govDomainFamilyCapture = govResult.domainFamily ?? null;
-        _govDomainFamilyConfidence = govResult.domainFamilyConfidence;
         _govDomainFamilyConfidenceNumeric = govResult.domainFamilyConfidenceNumeric;
         _govDomainFamilySignalsMatched = govResult.domainFamilySignalsMatched;
         _govDomainFamilyClassifierVersion = govResult.domainFamilyClassifierVersion;
@@ -13547,7 +13539,6 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
       } else if (executionModeUser === "analyze") {
         const govResult = governorDetectRoute(input, inputContentType, analysisType, null, "HIGH");
         _govDomainFamilyCapture = govResult.domainFamily ?? null;
-        _govDomainFamilyConfidence = govResult.domainFamilyConfidence;
         _govDomainFamilyConfidenceNumeric = govResult.domainFamilyConfidenceNumeric;
         _govDomainFamilySignalsMatched = govResult.domainFamilySignalsMatched;
         _govDomainFamilyClassifierVersion = govResult.domainFamilyClassifierVersion;
@@ -13563,7 +13554,6 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
       } else {
         const govResult = governorDetectRoute(input, inputContentType, analysisType);
         _govDomainFamilyCapture = govResult.domainFamily ?? null;
-        _govDomainFamilyConfidence = govResult.domainFamilyConfidence;
         _govDomainFamilyConfidenceNumeric = govResult.domainFamilyConfidenceNumeric;
         _govDomainFamilySignalsMatched = govResult.domainFamilySignalsMatched;
         _govDomainFamilyClassifierVersion = govResult.domainFamilyClassifierVersion;
@@ -13585,7 +13575,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
       const govDomainFamily = _govDomainFamilyCapture;
 
       let isDecisionSession = false;
-      const { classifyDecisionInput: classifyDecisionInputFn, logRouteAuthorityEvent: logRouteAuthorityEventFn, applyDecisionRouteAuthority: applyDecisionRouteAuthorityFn, validateDecisionRouteAuthority: validateDRA } = await import("./lib/runtime/decision-route-authority");
+      const { logRouteAuthorityEvent: logRouteAuthorityEventFn, applyDecisionRouteAuthority: applyDecisionRouteAuthorityFn, validateDecisionRouteAuthority: validateDRA } = await import("./lib/runtime/decision-route-authority");
       const mainProtocolPhases = (protocol.definition as Record<string, unknown> | null)?.phases as Array<{ id: string; phaseFamily?: string }> ?? [];
       const decisionRouteAuth = applyDecisionRouteAuthorityFn(input, phaseRoute, mainProtocolPhases);
       if (decisionRouteAuth.classification.isDecision) {
@@ -14025,7 +14015,6 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
       if (isDecisionSession) {
         try {
           const { evaluateDecisionInevitability, applyDecisionExecutionOverride, logInevitabilityEvent, logExecutionOverrideEvent, DECISION_OVERRIDE_ROUTE_PROFILE } = await import("./lib/runtime/inevitability-evaluator");
-          const { PHASE_FAMILY_REGISTRY } = await import("./lib/runtime/decision-route-authority");
           const inevitabilityEval = await evaluateDecisionInevitability(input, decisionRouteAuth.classification);
 
           // Task #755: emit narration for the inevitability evaluation outcome.
@@ -14321,7 +14310,6 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
 
         const shadowSessionId = session.id;
         const shadowOrigInput = originalInput;
-        const shadowRefinedInput = goalValidation.refinedGoal;
         const shadowProvider = provider;
         const shadowApiKey = resolvedUserApiKey;
 
@@ -15608,7 +15596,6 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
       const results = await Promise.all(groupSessions.map(async (session) => {
         const phaseExecs = await storage.getPhaseExecutions(session.id);
         const passedPhases = phaseExecs.filter(pe => pe.status === "passed");
-        const totalRetries = phaseExecs.reduce((sum, pe) => sum + pe.retries, 0);
 
         const sessionPhaseRoute = session.phaseRoute || ALL_PHASE_IDS;
         const totalPhases = sessionPhaseRoute.length;
@@ -15667,7 +15654,6 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
 
         let hardlockReason: string | null = null;
         if (status === "hardlocked" || status === "hardlocked_reviewable") {
-          const hardlockLog = logs.find(l => l.action === "hardlock_triggered");
           hardlockReason = "The enforcement protocol determined that this content cannot be processed to completion.";
         }
 
@@ -15848,7 +15834,6 @@ Be specific about content differences, not process details. Do not mention inter
       const synthPhaseExec = phaseExecutions.find(pe => pe.phaseId === "_synthesis");
       const regularPhaseExecutions = phaseExecutions.filter(pe => pe.phaseId !== "_synthesis");
       const passedPhases = regularPhaseExecutions.filter(pe => pe.status === "passed");
-      const retriedPhases = regularPhaseExecutions.filter(pe => pe.retries > 0);
       const totalRetries = regularPhaseExecutions.reduce((sum, pe) => sum + pe.retries, 0);
       const totalExternalConstraintRetries = regularPhaseExecutions.reduce((sum, pe) => sum + (pe.externalConstraintRetries ?? 0), 0);
       const totalInfrastructureRetries = regularPhaseExecutions.reduce((sum, pe) => sum + (pe.infrastructureRetries ?? 0), 0);
@@ -15870,7 +15855,6 @@ Be specific about content differences, not process details. Do not mention inter
       const hasExplicitRoute = !!(session.phaseRoute?.length);
       const sessionPhaseRoute: string[] = hasExplicitRoute ? session.phaseRoute! : ALL_PHASE_IDS;
       const sessionRouteProfile = session.routeProfile || (hasExplicitRoute ? "full" : "derived");
-      const executedPhaseCount = passedPhases.length;
       // Exclude internal system phases (e.g. _synthesis) from regular protocol phase count.
       // _synthesis is appended to phaseRoute when synthesis begins in phase-controller.ts.
       const protocolPhaseRoute = sessionPhaseRoute.filter(id => !id.startsWith("_"));
@@ -16114,7 +16098,6 @@ Be specific about content differences, not process details. Do not mention inter
         // surfaces the legacy posture for diagnostic logging.
         resolvedFinalPublicAnswerSource = getCanonicalFinalAnswerSource(aiData);
         const nativeFinalAnswer = getCanonicalFinalAnswer(aiData);
-        const _completionLegacyFallback = isLegacySessionFallback(aiData);
 
         // storedInput is needed by runLockedOutputGates inside the resolver.
         // Prefer in-memory cache; fall back to the session_input audit log.
@@ -16959,7 +16942,6 @@ Be specific about content differences, not process details. Do not mention inter
       // FORCE_V1_FALLBACK. No more direct envelope reads or
       // V1-vs-V2 branch ladders here.
       const nativeViewFinalAnswer = getCanonicalFinalAnswer(viewAiData);
-      const _viewLegacyFallback = isLegacySessionFallback(viewAiData);
 
       const resolverViewUserInput = (logs.find(l => l.action === "session_input")?.prompt || "").slice(0, 2000);
 
@@ -22835,7 +22817,6 @@ Write like you're a trusted advisor giving a friendly status update. Keep it con
       }
 
       const protocolWins = completed.filter(r => r.verdict === "PROTOCOL_WIN" || r.verdict === "TIE_OUTCOME_PROTOCOL_WIN_PROCESS").length;
-      const baselineWins = completed.filter(r => r.verdict === "BASELINE_WIN").length;
       const ties = completed.filter(r => r.verdict === "TRUE_TIE" || r.verdict === "INCONCLUSIVE").length;
       const totalCompleted = completed.length;
       const overallWinRate = Math.round((protocolWins / totalCompleted) * 100);

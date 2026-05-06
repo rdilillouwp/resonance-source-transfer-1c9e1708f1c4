@@ -1,5 +1,5 @@
 import { pgTable, text, serial, integer, timestamp, json, jsonb, boolean, bigint, numeric, uniqueIndex, index, real } from "drizzle-orm/pg-core";
-import { relations, sql } from "drizzle-orm";
+import { sql } from "drizzle-orm";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 

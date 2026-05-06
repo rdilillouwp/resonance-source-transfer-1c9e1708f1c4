@@ -83,7 +83,7 @@ benchmarks, benchmarkRuns, benchmarkResults,
   userReports,
   type UserReport, type InsertUserReport,
   sessionSnapshotCorrections,
-  type SessionSnapshotCorrection, type InsertSessionSnapshotCorrection,
+  type SessionSnapshotCorrection,
   autoBenchmarkCases, anomalyClusters, anomalyClusterStaging, sessionReplay,
   type AutoBenchmarkCase, type InsertAutoBenchmarkCase,
   type AnomalyCluster, type AnomalyClusterStaging,
@@ -97,7 +97,7 @@ benchmarks, benchmarkRuns, benchmarkResults,
   decisionCalibrationProcessedResolutions,
   type FalsifiabilityRecord, type InsertFalsifiabilityRecord, type FalsifiabilityRecordStatus,
   explanations,
-  type Explanation, type InsertExplanation, type ExplanationVisibility, type ExplanationStatus, type ExplanationTargetType,
+  type Explanation, type ExplanationVisibility, type ExplanationStatus, type ExplanationTargetType,
   runtimeAttributionRecords,
   type RuntimeAttributionRecord, type InsertRuntimeAttributionRecord,
   synthesisAttempts,
@@ -1794,7 +1794,7 @@ export class DatabaseStorage implements IStorage {
       .orderBy(desc(phaseExecutions.createdAt));
   }
 
-  async getAuditLogs(sessionId?: number, limit?: number): Promise<AuditLog[]> {
+  async getAuditLogs(sessionId?: number, _limit?: number): Promise<AuditLog[]> {
     return retryQuery(async () => {
       let query = db.select().from(auditLogs).orderBy(desc(auditLogs.createdAt)).$dynamic();
       if (sessionId) {

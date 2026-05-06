@@ -468,7 +468,6 @@ export function applyResolvedRunToProfile(
 ): CalibrationProfileSnapshot {
   const heldCount = (update.resolvedStatus === "HELD" ? 1 : 0);
   const falsifiedCount = (update.resolvedStatus === "FALSIFIED" ? 1 : 0);
-  const inconclusiveCount = (update.resolvedStatus === "INCONCLUSIVE" ? 1 : 0);
   const newResolved = prior.resolvedRuns + 1;
   const newTotalRuns = prior.totalRuns + 1;
   const heldTotal = priorCount(prior.heldRate, prior.resolvedRuns) + heldCount;
