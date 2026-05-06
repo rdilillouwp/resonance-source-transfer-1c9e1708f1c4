@@ -135,6 +135,14 @@ export interface AdminSessionData {
   } | null;
   // Task #911 / #923: canonical three-tier delivery assessment.
   terminalAssessment?: TerminalAssessment | null;
+  // Task #1311: source document attached to this session (PDF/text uploaded separately from typed prompt).
+  sourceDocumentMeta?: {
+    id: number;
+    filename: string;
+    charCount: number;
+    mimeType: string;
+    uploadedAt: string | Date;
+  } | null;
 }
 
 interface AdminReportPanelProps {
@@ -865,6 +873,24 @@ function Section7InputSufficiency({ data }: { data: AdminSessionData }) {
         </div>
       )}
 
+      {data.sourceDocumentMeta && (
+        <div className="mt-3">
+          <span className="text-[10px] uppercase tracking-widest font-medium block mb-1.5" style={{ color: "rgba(0,229,255,0.40)" }}>
+            Attached Source Document
+          </span>
+          <div
+            className="flex flex-wrap items-center gap-2 text-[11px] font-mono rounded-lg px-3 py-2"
+            style={{ background: "rgba(0,0,0,0.25)", border: "1px solid rgba(255,255,255,0.06)" }}
+            data-testid="admin-source-document-meta"
+          >
+            <span style={{ color: "rgba(255,255,255,0.75)" }}>{data.sourceDocumentMeta.filename}</span>
+            <span style={{ color: "rgba(255,255,255,0.25)" }}>·</span>
+            <span style={{ color: "rgba(255,255,255,0.45)" }}>{data.sourceDocumentMeta.charCount.toLocaleString()} chars</span>
+            <span style={{ color: "rgba(255,255,255,0.25)" }}>·</span>
+            <span style={{ color: "rgba(255,255,255,0.30)" }}>ID #{data.sourceDocumentMeta.id}</span>
+          </div>
+        </div>
+      )}
       {data.userInput && (
         <div className="mt-3">
           <span className="text-[10px] uppercase tracking-widest font-medium block mb-1.5" style={{ color: "rgba(0,229,255,0.40)" }}>

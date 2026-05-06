@@ -295,6 +295,19 @@ export async function executeWithRetry(
     });
   }
 
+  // Task #1311: Inject source document as a distinct context layer in the system message.
+  // Kept separate from userInput (the typed prompt) so phase validators and prompt hashes
+  // can distinguish "what the user asked" from "what document they attached".
+  if (ctx.sourceDocumentText && ctx.sourceDocumentText.length > 0) {
+    const docBlock = `[SOURCE DOCUMENT]\n${ctx.sourceDocumentText}\n[END SOURCE DOCUMENT]`;
+    currentMessages = currentMessages.map(msg => {
+      if (msg.role === "system" && typeof msg.content === "string") {
+        return { ...msg, content: docBlock + "\n\n---\n\n" + msg.content };
+      }
+      return msg;
+    });
+  }
+
   // Task #836: append tone-driven STYLE snippets to the system message.
   // Two distinct seams — both pure delivery bias, never substantive change:
   //   (1) Packaging phases (phase_17–phase_24): TC2/TC6 packaging-family hint.
@@ -499,6 +512,16 @@ export async function executeWithRetry(
               currentMessages = currentMessages.map(msg => {
                 if (msg.role === "system" && typeof msg.content === "string") {
                   return { ...msg, content: ctx.hardeningContextBlock! + "\n\n---\n\n" + msg.content };
+                }
+                return msg;
+              });
+            }
+            // Task #1311: Re-inject source document after rehydrated rebuild on retry
+            if (ctx.sourceDocumentText && ctx.sourceDocumentText.length > 0) {
+              const docBlock = `[SOURCE DOCUMENT]\n${ctx.sourceDocumentText}\n[END SOURCE DOCUMENT]`;
+              currentMessages = currentMessages.map(msg => {
+                if (msg.role === "system" && typeof msg.content === "string") {
+                  return { ...msg, content: docBlock + "\n\n---\n\n" + msg.content };
                 }
                 return msg;
               });

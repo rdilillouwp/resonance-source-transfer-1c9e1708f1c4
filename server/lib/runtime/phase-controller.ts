@@ -6236,7 +6236,8 @@ export async function advanceSession(
   imageData?: string,
   analysisType?: AnalysisTypeSelection,
   signal?: AbortSignal,
-  modelOverride?: string
+  modelOverride?: string,
+  sourceDocumentText?: string,
 ): Promise<PhaseControllerResult> {
   const lockAcquired = await storage.tryAcquireSessionLock(sessionId);
   if (!lockAcquired) {
@@ -6259,7 +6260,7 @@ export async function advanceSession(
     // their patches via Object.assign (existing pattern at L5733).
     const initialSnapshot = await getCachedSession(sessionId);
     return await runWithPhaseContext(sessionId, initialSnapshot ?? null, () =>
-      advanceSessionInner(sessionId, protocol, userInput, provider, userApiKey, inputContentType, imageData, analysisType, signal, modelOverride),
+      advanceSessionInner(sessionId, protocol, userInput, provider, userApiKey, inputContentType, imageData, analysisType, signal, modelOverride, sourceDocumentText),
     );
   } finally {
     decrementActiveSessions(sessionId);
@@ -6277,7 +6278,8 @@ async function advanceSessionInner(
   imageData?: string,
   analysisType?: AnalysisTypeSelection,
   signal?: AbortSignal,
-  modelOverride?: string
+  modelOverride?: string,
+  sourceDocumentText?: string,
 ): Promise<PhaseControllerResult> {
   // Task #1186 (T001): use the per-phase snapshot primed by `advanceSession`
   // when present — eliminates the duplicate read-on-entry. Falls back to a
@@ -7818,6 +7820,7 @@ async function advanceSessionInner(
     domainFamily: ctxDomainFamily,
     signal,
     hardeningContextBlock: hardeningCtxBlock,
+    sourceDocumentText,
   };
 
   // Task #601/607: Runtime hard block — three-tier enforcement:

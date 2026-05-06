@@ -231,6 +231,14 @@ interface PublicSessionViewData {
   totalRoutePhases?: number | null;
   // Task #755: narration sidebar
   narration?: NarrationEntry[] | null;
+  // Task #1311: source document attached to this session.
+  sourceDocumentMeta?: {
+    id: number;
+    filename: string;
+    charCount: number;
+    mimeType: string;
+    uploadedAt: string | Date;
+  } | null;
 }
 
 interface ParsedBlock {

@@ -56,6 +56,7 @@ export interface PhaseExecutionContext {
   domainFamily?: string;
   signal?: AbortSignal;
   hardeningContextBlock?: string;
+  sourceDocumentText?: string;
 }
 
 export interface PhaseExecutionResult {

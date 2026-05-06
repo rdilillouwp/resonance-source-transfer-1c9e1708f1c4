@@ -13020,7 +13020,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
     try {
       if (!(await requireSessionToken(req, res))) return;
 
-      const file = (req as any).file as Express.Multer.File | undefined;
+      const file = req.file as Express.Multer.File | undefined;
       if (!file) {
         return res.status(400).json({ error: "No file uploaded" });
       }
@@ -13942,21 +13942,25 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
       }
 
       let enrichedInput = input;
+      let resolvedSourceDocumentText: string | undefined;
 
-      // Task #1311: inject source document text into enrichedInput if documentId provided.
-      // The extracted text is prepended as a labelled block so the AI sees it as authoritative
-      // source material, separate from the user's typed question/prompt.
+      // Task #1311: resolve source document as a distinct context layer (NOT merged into enrichedInput).
+      // The extracted text is passed separately to advanceSession → phase executor → retry manager,
+      // where it is injected into the system prompt as [SOURCE DOCUMENT] so prompt validators and
+      // hashes can distinguish "what the user asked" from "what document they attached".
       if (documentId) {
         try {
           const sourceDoc = await storage.getSourceDocument(documentId);
-          if (sourceDoc) {
-            const docBlock = `[ATTACHED DOCUMENT: ${sourceDoc.filename}]\n${sourceDoc.extractedText}\n[END DOCUMENT]`;
-            enrichedInput = enrichedInput.trim()
-              ? `${docBlock}\n\n---\n\n${enrichedInput.trim()}`
-              : docBlock;
-            // Link the document to this session so admin views can show it.
-            storage.linkSourceDocumentToSession(sourceDoc.id, session.id).catch(() => {});
+          if (!sourceDoc) {
+            return res.status(400).json({ message: "Attached document not found. Please re-upload and try again." });
           }
+          // Ownership check: document must belong to the current user session (or admin bypass).
+          if (!isAdminSession && sourceDoc.userSessionId !== (runUserSession?.id ?? null)) {
+            return res.status(403).json({ message: "You are not authorized to use this document." });
+          }
+          resolvedSourceDocumentText = sourceDoc.extractedText;
+          // Link the document to this session so admin views can show it.
+          storage.linkSourceDocumentToSession(sourceDoc.id, session.id).catch(() => {});
         } catch (docErr: any) {
           console.warn(`[run] Failed to load source document ${documentId}:`, docErr?.message);
         }
@@ -14460,7 +14464,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
             console.log(`[IIFE-TRACE] Session ${session.id}: Starting advanceSession for phase index ${i} (${liveRoute[i]})`);
             let advResult: Awaited<ReturnType<typeof advanceSession>>;
             try {
-              advResult = await advanceSession(session.id, protocolDef, enrichedInput, provider, resolvedUserApiKey, inputContentType, imageData, effectiveAnalysisType);
+              advResult = await advanceSession(session.id, protocolDef, enrichedInput, provider, resolvedUserApiKey, inputContentType, imageData, effectiveAnalysisType, undefined, undefined, resolvedSourceDocumentText);
               console.log(`[IIFE-TRACE] Session ${session.id}: advanceSession returned for phase ${liveRoute[i]} — success=${advResult.success}`);
             } catch (advErr: any) {
               console.error(`[IIFE-TRACE] Session ${session.id}: advanceSession THREW for phase ${liveRoute[i]}:`, advErr?.message || advErr);
@@ -17356,6 +17360,14 @@ Be specific about content differences, not process details. Do not mention inter
         publicShowPrompt: session.publicShowPrompt ?? true,
         // Task #834: required-sections gap signal (advisory, non-blocking)
         partialOutput: (aiData.partialOutput as Record<string, unknown> | null) ?? null,
+        // Task #1311: surface source document metadata so the admin report panel can show it.
+        sourceDocumentMeta: await (async () => {
+          try {
+            const doc = await storage.getSourceDocumentBySession(sessionId);
+            if (!doc) return null;
+            return { id: doc.id, filename: doc.filename, charCount: doc.charCount, mimeType: doc.mimeType, uploadedAt: doc.uploadedAt };
+          } catch { return null; }
+        })(),
       };
 
       // Task #992 — canonical Public Outcome.
