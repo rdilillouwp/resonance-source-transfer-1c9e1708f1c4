@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useLocation } from "wouter";
 import { useAuth } from "@/lib/auth";
-import { Loader2, CheckCircle2, Lock, AlertTriangle, Clock, ChevronRight, History, XCircle, ShieldCheck, ShieldAlert } from "lucide-react";
+import { Loader2, CheckCircle2, Lock, AlertTriangle, Clock, ChevronRight, History, XCircle, ShieldCheck, ShieldAlert, FileText } from "lucide-react";
 import { PatentNoticeFooter } from "@/components/patent-notice";
 
 interface TierBreakdownEntry {
@@ -31,6 +31,8 @@ interface HistorySession {
   certificationStatusLabel?: string | null;
   certificationStatusDetail?: string | null;
   certificationPendingChecks?: string[] | null;
+  // Task #1317: source document filename for document-based runs
+  sourceDocumentName?: string | null;
 }
 
 function CertificationDepthRow({ session }: { session: HistorySession }) {
@@ -250,6 +252,23 @@ function SessionRow({ session, onClick }: { session: HistorySession; onClick: ()
               </span>
             )}
           </div>
+
+          {session.sourceDocumentName && (
+            <div
+              className="flex items-center gap-1.5 mt-2"
+              data-testid={`source-doc-${session.id}`}
+            >
+              <FileText className="w-3 h-3 shrink-0" style={{ color: "rgba(0,229,255,0.5)" }} />
+              <span
+                className="font-mono text-[10px] truncate max-w-[260px]"
+                style={{ color: "rgba(0,229,255,0.6)" }}
+                title={session.sourceDocumentName}
+                data-testid={`text-source-doc-name-${session.id}`}
+              >
+                {session.sourceDocumentName}
+              </span>
+            </div>
+          )}
 
           <CertificationDepthRow session={session} />
         </div>

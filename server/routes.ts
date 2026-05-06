@@ -20,9 +20,9 @@ import type { CrossRunPattern, PhaseExecution, AuditLog, Session, InsertBenchmar
 import type { OutputBundle } from "@shared/canonical-types";
 import * as pubContractModule from "@shared/publication-contract";
 import * as governanceContractModule from "@shared/governance-contract";
-import { sessions, auditLogs, crossRunPatterns, resonancePatterns, organizations, inviteCodes, userSessions, evidenceClaims, billingOrganizations, creditsLedger, phaseExecutions } from "@shared/schema";
+import { sessions, auditLogs, crossRunPatterns, resonancePatterns, organizations, inviteCodes, userSessions, evidenceClaims, billingOrganizations, creditsLedger, phaseExecutions, sourceDocuments } from "@shared/schema";
 import { db, startPoolHealthCheck, startPoolMetricsLogging } from "./db";
-import { sql, eq, and, or, desc, ilike, gte, lte } from "drizzle-orm";
+import { sql, eq, and, or, desc, asc, ilike, gte, lte, inArray } from "drizzle-orm";
 import { api } from "@shared/routes";
 import { ALL_PHASE_IDS, PHASE_NAME_MAP } from "@shared/constants";
 import {
@@ -11800,6 +11800,20 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         return res.json({ sessions: [] });
       }
 
+      const sessionIds = allSessions.map(s => s.id);
+      const sourceDocRows = await db.select({
+        sessionId: sourceDocuments.sessionId,
+        filename: sourceDocuments.filename,
+      }).from(sourceDocuments).where(
+        inArray(sourceDocuments.sessionId, sessionIds),
+      ).orderBy(asc(sourceDocuments.uploadedAt));
+      const sourceDocBySessionId = new Map<number, string>();
+      for (const row of sourceDocRows) {
+        if (row.sessionId != null && !sourceDocBySessionId.has(row.sessionId)) {
+          sourceDocBySessionId.set(row.sessionId, row.filename);
+        }
+      }
+
       const sessionSummaries = await Promise.all(
         allSessions.map(async (s) => {
           const [logs, phaseExecs, insightLogs] = await Promise.all([
@@ -11885,6 +11899,8 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
             certificationStatusLabel: certDepth.label,
             certificationStatusDetail: certDepth.detail,
             certificationPendingChecks: certDepth.pendingChecks,
+            // Task #1317: surface source document filename for document-based runs
+            sourceDocumentName: sourceDocBySessionId.get(s.id) ?? null,
           };
         })
       );
