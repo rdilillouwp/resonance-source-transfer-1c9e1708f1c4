@@ -282,7 +282,62 @@ export async function executeWithRetry(
   let lastCallError: PhaseExecutionResult["callError"] | undefined;
 
   const buildPromptFn = buildDeepShieldPrompt;
+
+  // Task #1325E — ContextAssembly guard: every LLM call must be traceable to a
+  // ContextAssembly instance. Phase-controller always provides one; this guard
+  // covers any backward-compat caller (e.g. referee re-run pre-1325E) that builds
+  // a ctx without contextAssembly. We capture as a local const so TypeScript can
+  // prove non-nullability — no `?? ctx.userInput` fallback is needed below.
+  const ctxAssembly: import("../../../shared/types/context-assembly").ContextAssembly =
+    ctx.contextAssembly ?? {
+      userPrompt: ctx.userInput,
+      attachedChunks: [],
+      phaseSystemPrompt: "",
+    };
+  if (!ctx.contextAssembly) {
+    // Back-fill so subsequent code paths (chunk rebuild, phaseSystemPrompt write) see it.
+    (ctx as import("./types").PhaseExecutionContext).contextAssembly = ctxAssembly;
+  }
+
+  // Task #1325E — message construction:
+  // buildDeepShieldPrompt uses ctx.userInput (the adapter-transformed / enriched runtime
+  // input stored by phase-controller as processedInput). This preserves full behavioral
+  // parity for non-attachment sessions.
+  // ctxAssembly.userPrompt holds the ORIGINAL unmodified question (audit record) and is
+  // intentionally separate from the enriched prompt used for LLM message construction.
+  // The assembly contributes to the SYSTEM message via attachedChunks + phaseSystemPrompt
+  // (extracted below), not to the user-turn content.
   let currentMessages = buildPromptFn(phase, ctx.userInput, ctx.priorOutputs, ctx.imageData, ctx.analysisType, ctx.routeProfile, ctx.domainFamily as import("./deep-shield").DomainRouteFamily | null | undefined);
+
+  // Task #1325E — ContextAssembly protocol (initial call):
+  // (1) Extract the phase system prompt from the built messages.
+  // (2) Store it in ctx.contextAssembly.phaseSystemPrompt so the assembly is the
+  //     authoritative record of all three components (userPrompt / chunks / phaseSystemPrompt).
+  // (3) If the assembly has attached chunks, rebuild the system message FROM the
+  //     ContextAssembly fields rather than string-patching onto the existing blob.
+  //     The composed order is: [CONTEXT DOCUMENTS] → phase system instructions.
+  // Every LLM call is traceable to a ContextAssembly instance — ctx.contextAssembly is
+  // always present (set by phase-controller even when there are no attached chunks).
+  {
+    const builtSystemContent = currentMessages.reduce<string>((acc, msg) => {
+      if (!acc && msg.role === "system" && typeof msg.content === "string") return msg.content;
+      return acc;
+    }, "");
+    if (ctx.contextAssembly) {
+      ctx.contextAssembly.phaseSystemPrompt = builtSystemContent;
+    }
+    const attachedChunks = ctx.contextAssembly?.attachedChunks ?? [];
+    if (attachedChunks.length > 0) {
+      const { formatAttachedChunksBlock } = await import("../../../shared/types/context-assembly");
+      const assembledSystem = formatAttachedChunksBlock(attachedChunks) + "\n\n---\n\n" + builtSystemContent;
+      currentMessages = currentMessages.map(msg => {
+        if (msg.role === "system" && typeof msg.content === "string") {
+          return { ...msg, content: assembledSystem };
+        }
+        return msg;
+      });
+    }
+  }
 
   // TASK #582: Inject SLFL hardening context block into system message before first call.
   // Rules are prepended before the existing system content so they take precedence.
@@ -290,19 +345,6 @@ export async function executeWithRetry(
     currentMessages = currentMessages.map(msg => {
       if (msg.role === "system" && typeof msg.content === "string") {
         return { ...msg, content: ctx.hardeningContextBlock! + "\n\n---\n\n" + msg.content };
-      }
-      return msg;
-    });
-  }
-
-  // Task #1311: Inject source document as a distinct context layer in the system message.
-  // Kept separate from userInput (the typed prompt) so phase validators and prompt hashes
-  // can distinguish "what the user asked" from "what document they attached".
-  if (ctx.sourceDocumentText && ctx.sourceDocumentText.length > 0) {
-    const docBlock = `[SOURCE DOCUMENT]\n${ctx.sourceDocumentText}\n[END SOURCE DOCUMENT]`;
-    currentMessages = currentMessages.map(msg => {
-      if (msg.role === "system" && typeof msg.content === "string") {
-        return { ...msg, content: docBlock + "\n\n---\n\n" + msg.content };
       }
       return msg;
     });
@@ -506,22 +548,38 @@ export async function executeWithRetry(
         if (priorPhaseIds.length > 0) {
           const rehydrated = await rehydrateFullCanonicalOutputs(ctx.sessionId, priorPhaseIds);
           if (Object.keys(rehydrated).length > 0) {
+            // Task #1325E: use ctx.userInput (processedInput) for consistency with the initial call.
             currentMessages = buildPromptFn(phase, ctx.userInput, rehydrated, ctx.imageData, ctx.analysisType, ctx.routeProfile, ctx.domainFamily as import("./deep-shield").DomainRouteFamily | null | undefined);
+            // Task #1325E — ContextAssembly protocol (rehydrate_then_repair retry):
+            // Same three-step assembly as the initial call: extract the rebuilt phase
+            // system prompt, write it into the assembly, then rebuild the system message
+            // from ContextAssembly parts (chunks → phaseSystemPrompt). Hardening is
+            // re-prepended after, preserving its highest-priority position.
+            {
+              const rebuintSystem = currentMessages.reduce<string>((acc, msg) => {
+                if (!acc && msg.role === "system" && typeof msg.content === "string") return msg.content;
+                return acc;
+              }, "");
+              if (ctx.contextAssembly) {
+                ctx.contextAssembly.phaseSystemPrompt = rebuintSystem;
+              }
+              const attachedChunks = ctx.contextAssembly?.attachedChunks ?? [];
+              if (attachedChunks.length > 0) {
+                const { formatAttachedChunksBlock } = await import("../../../shared/types/context-assembly");
+                const assembledSystem = formatAttachedChunksBlock(attachedChunks) + "\n\n---\n\n" + rebuintSystem;
+                currentMessages = currentMessages.map(msg => {
+                  if (msg.role === "system" && typeof msg.content === "string") {
+                    return { ...msg, content: assembledSystem };
+                  }
+                  return msg;
+                });
+              }
+            }
             // TASK #582: Re-inject hardening context after rehydrated rebuild on retry
             if (ctx.hardeningContextBlock && ctx.hardeningContextBlock.length > 0) {
               currentMessages = currentMessages.map(msg => {
                 if (msg.role === "system" && typeof msg.content === "string") {
                   return { ...msg, content: ctx.hardeningContextBlock! + "\n\n---\n\n" + msg.content };
-                }
-                return msg;
-              });
-            }
-            // Task #1311: Re-inject source document after rehydrated rebuild on retry
-            if (ctx.sourceDocumentText && ctx.sourceDocumentText.length > 0) {
-              const docBlock = `[SOURCE DOCUMENT]\n${ctx.sourceDocumentText}\n[END SOURCE DOCUMENT]`;
-              currentMessages = currentMessages.map(msg => {
-                if (msg.role === "system" && typeof msg.content === "string") {
-                  return { ...msg, content: docBlock + "\n\n---\n\n" + msg.content };
                 }
                 return msg;
               });

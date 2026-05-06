@@ -445,16 +445,26 @@ async function rerunPhaseForReferee(args: {
     "ORIGINAL USER INPUT:",
   ].join("\n");
   const ai = (session.adaptiveIntelligence as Record<string, unknown> | undefined) || {};
+  const refereeUserInput = `${directiveBlock}\n${userInput}`;
+  // Task #1325E: wire a ContextAssembly so the referee rerun is also traceable
+  // to an assembly instance. No attachment context — chunks are empty.
+  // phaseSystemPrompt is populated by executeWithRetry's guard as usual.
+  const refereeAssembly: import("../../../shared/types/context-assembly").ContextAssembly = {
+    userPrompt: refereeUserInput,   // The effective input for this re-run (directive + original)
+    attachedChunks: [],
+    phaseSystemPrompt: "",
+  };
   const ctx: PhaseExecutionContext = {
     sessionId,
     phaseDefinition,
     phaseIndex,
     provider,
     model: typeof ai.modelOverride === "string" ? (ai.modelOverride as string) : undefined,
-    userInput: `${directiveBlock}\n${userInput}`,
+    userInput: refereeUserInput,
     priorOutputs,
     userApiKey,
     routeProfile: (session.routeProfile as string | undefined) ?? undefined,
+    contextAssembly: refereeAssembly,
   };
   try {
     const result = await executePhase(ctx);
@@ -6237,7 +6247,13 @@ export async function advanceSession(
   analysisType?: AnalysisTypeSelection,
   signal?: AbortSignal,
   modelOverride?: string,
-  sourceDocumentText?: string,
+  /** Task #1325E — replaces `sourceDocumentText`; retrieval is done per-phase inside the lock. */
+  attachmentDocumentId?: number,
+  /** Task #1325E — the original user question before any enrichment (self-correction /
+   *  goal-refinement / memory-context prefixing). Used for retrieval ranking and stored
+   *  as ContextAssembly.userPrompt so the assembly always references the raw question.
+   *  When omitted (backward-compat callers) `userInput` is used as the fallback. */
+  rawUserPrompt?: string,
 ): Promise<PhaseControllerResult> {
   const lockAcquired = await storage.tryAcquireSessionLock(sessionId);
   if (!lockAcquired) {
@@ -6260,7 +6276,7 @@ export async function advanceSession(
     // their patches via Object.assign (existing pattern at L5733).
     const initialSnapshot = await getCachedSession(sessionId);
     return await runWithPhaseContext(sessionId, initialSnapshot ?? null, () =>
-      advanceSessionInner(sessionId, protocol, userInput, provider, userApiKey, inputContentType, imageData, analysisType, signal, modelOverride, sourceDocumentText),
+      advanceSessionInner(sessionId, protocol, userInput, provider, userApiKey, inputContentType, imageData, analysisType, signal, modelOverride, attachmentDocumentId, rawUserPrompt),
     );
   } finally {
     decrementActiveSessions(sessionId);
@@ -6279,7 +6295,10 @@ async function advanceSessionInner(
   analysisType?: AnalysisTypeSelection,
   signal?: AbortSignal,
   modelOverride?: string,
-  sourceDocumentText?: string,
+  /** Task #1325E — source document ID for per-phase chunk retrieval. */
+  attachmentDocumentId?: number,
+  /** Task #1325E — raw pre-enrichment prompt; see advanceSession JSDoc. */
+  rawUserPrompt?: string,
 ): Promise<PhaseControllerResult> {
   // Task #1186 (T001): use the per-phase snapshot primed by `advanceSession`
   // when present — eliminates the duplicate read-on-entry. Falls back to a
@@ -7803,6 +7822,76 @@ async function advanceSessionInner(
       ? "decision_ethics_tradeoff"
       : effectiveRouteFamily ?? undefined;
 
+  // Task #1325E — per-phase retrieval-aware context assembly.
+  // A ContextAssembly is created for EVERY phase call to ensure all LLM calls are
+  // traceable to an assembly instance. For attachment phases the retriever populates
+  // attachedChunks; for non-attachment phases the array is empty.
+  // phaseSystemPrompt is left as "" here — the retry manager extracts and fills it
+  // from the built phase messages immediately after calling buildDeepShieldPrompt.
+  // userPrompt always holds the original, unmodified user question (not processedInput).
+  let phaseAttachedChunks: import("../../../shared/types/context-assembly").AttachmentChunk[] = [];
+  if (attachmentDocumentId) {
+    try {
+      const { retrieveChunksForPhase, isRetrievalFailure } = await import("../attachment/retriever");
+      // Task #1325E: use the raw pre-enrichment prompt for retrieval scoring.
+      // `userInput` (the advanceSessionInner parameter) may have been enriched by
+      // self-correction, goal-refinement, or memory-context prefixing before the
+      // advanceSession call. `rawUserPrompt` carries the original, unmodified
+      // question so chunk relevance is ranked against what the user actually asked.
+      // Falls back to `userInput` for backward-compat callers that omit it.
+      const retrieval = await retrieveChunksForPhase(rawUserPrompt ?? userInput, attachmentDocumentId, provider);
+      if (isRetrievalFailure(retrieval)) {
+        logSessionEvent(sessionId, "RETRIEVAL_FAILURE", {
+          phaseId: currentPhase.id,
+          documentId: retrieval.documentId,
+          errorReason: retrieval.error,
+          note: "Phase will execute with user prompt only — no attachment context injected",
+        }).catch(() => {});
+      } else {
+        logSessionEvent(sessionId, "RETRIEVAL_DECISION", {
+          phaseId: currentPhase.id,
+          documentId: retrieval.documentId,
+          documentName: retrieval.documentName,
+          chunksAvailable: retrieval.chunksAvailable,
+          chunksSelected: retrieval.chunksSelected,
+          chunksExcluded: retrieval.chunksExcluded,
+          tokenBudgetConsumed: retrieval.tokenBudgetConsumed,
+          charBudgetConsumed: retrieval.charBudgetConsumed,
+          selectionStrategy: retrieval.selectionStrategy,
+          // Concrete chunk identities for full audit traceability.
+          // selectedChunkRefs — reading-order refs for every injected chunk.
+          // excludedChunkRefs — overflow chunks sorted most-relevant-first.
+          selectedChunkRefs: retrieval.selectedChunkRefs,
+          excludedChunkRefs: retrieval.excludedChunkRefs,
+        }).catch(() => {});
+        phaseAttachedChunks = retrieval.chunks;
+      }
+    } catch (retrievalErr: unknown) {
+      const errMsg = retrievalErr instanceof Error ? retrievalErr.message : String(retrievalErr);
+      logSessionEvent(sessionId, "RETRIEVAL_FAILURE", {
+        phaseId: currentPhase.id,
+        documentId: String(attachmentDocumentId),
+        errorReason: `Retrieval threw: ${errMsg}`,
+        note: "Phase will execute with user prompt only — no attachment context injected",
+      }).catch(() => {});
+    }
+  }
+
+  // Build the ContextAssembly.
+  // userPrompt = the original, unmodified user question (rawUserPrompt from routes.ts).
+  // Falls back to userInput for backward-compat callers that omit rawUserPrompt.
+  // Per the ContextAssembly contract this is NEVER the adapter-transformed or
+  // memory/goal-enriched version — those live in ctx.userInput (= processedInput)
+  // and are what retry-manager passes to buildDeepShieldPrompt, preserving full
+  // behavioral parity for non-attachment sessions.
+  // phaseSystemPrompt starts as "" and is filled in by retry-manager after
+  // buildDeepShieldPrompt produces the phase messages.
+  const phaseContextAssembly: import("../../../shared/types/context-assembly").ContextAssembly = {
+    userPrompt: rawUserPrompt ?? userInput,   // Original user question — never processedInput
+    attachedChunks: phaseAttachedChunks,
+    phaseSystemPrompt: "",                    // Extracted by retry-manager from built phase messages
+  };
+
   const ctx: PhaseExecutionContext = {
     sessionId,
     phaseDefinition: currentPhase,
@@ -7820,7 +7909,7 @@ async function advanceSessionInner(
     domainFamily: ctxDomainFamily,
     signal,
     hardeningContextBlock: hardeningCtxBlock,
-    sourceDocumentText,
+    contextAssembly: phaseContextAssembly,
   };
 
   // Task #601/607: Runtime hard block — three-tier enforcement:

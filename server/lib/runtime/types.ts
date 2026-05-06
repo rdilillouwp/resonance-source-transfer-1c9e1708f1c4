@@ -56,7 +56,13 @@ export interface PhaseExecutionContext {
   domainFamily?: string;
   signal?: AbortSignal;
   hardeningContextBlock?: string;
-  sourceDocumentText?: string;
+  /**
+   * Task #1325E — Structured retrieval-aware context assembly.
+   * When an attachment is present, this replaces the legacy `sourceDocumentText`
+   * scalar. The retry manager assembles the final message array from its parts.
+   * Phases without attachments leave this undefined.
+   */
+  contextAssembly?: import("../../../shared/types/context-assembly").ContextAssembly;
 }
 
 export interface PhaseExecutionResult {

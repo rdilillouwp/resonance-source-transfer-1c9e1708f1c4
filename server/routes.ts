@@ -14114,12 +14114,12 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
       }
 
       let enrichedInput = input;
-      let resolvedSourceDocumentText: string | undefined;
+      // Task #1325E: resolvedAttachmentDocumentId replaces resolvedSourceDocumentText.
+      // Per-phase chunk retrieval happens inside advanceSession → phase-controller,
+      // where a ContextAssembly is built from the document_chunks table for each
+      // phase call. No whole-document text injection occurs here.
+      let resolvedAttachmentDocumentId: number | undefined;
 
-      // Task #1311: resolve source document as a distinct context layer (NOT merged into enrichedInput).
-      // The extracted text is passed separately to advanceSession → phase executor → retry manager,
-      // where it is injected into the system prompt as [SOURCE DOCUMENT] so prompt validators and
-      // hashes can distinguish "what the user asked" from "what document they attached".
       if (documentId) {
         try {
           const sourceDoc = await storage.getSourceDocument(documentId);
@@ -14130,7 +14130,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
           if (!isAdminSession && sourceDoc.userSessionId !== (runUserSession?.id ?? null)) {
             return res.status(403).json({ message: "You are not authorized to use this document." });
           }
-          resolvedSourceDocumentText = sourceDoc.extractedText;
+          resolvedAttachmentDocumentId = sourceDoc.id;
           // Link the document to this session so admin views can show it.
           storage.linkSourceDocumentToSession(sourceDoc.id, session.id).catch(() => {});
         } catch (docErr: unknown) {
@@ -14637,7 +14637,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
             console.log(`[IIFE-TRACE] Session ${session.id}: Starting advanceSession for phase index ${i} (${liveRoute[i]})`);
             let advResult: Awaited<ReturnType<typeof advanceSession>>;
             try {
-              advResult = await advanceSession(session.id, protocolDef, enrichedInput, provider, resolvedUserApiKey, inputContentType, imageData, effectiveAnalysisType, undefined, undefined, resolvedSourceDocumentText);
+              advResult = await advanceSession(session.id, protocolDef, enrichedInput, provider, resolvedUserApiKey, inputContentType, imageData, effectiveAnalysisType, undefined, undefined, resolvedAttachmentDocumentId, input);
               console.log(`[IIFE-TRACE] Session ${session.id}: advanceSession returned for phase ${liveRoute[i]} — success=${advResult.success}`);
             } catch (advErr: any) {
               console.error(`[IIFE-TRACE] Session ${session.id}: advanceSession THREW for phase ${liveRoute[i]}:`, advErr?.message || advErr);
