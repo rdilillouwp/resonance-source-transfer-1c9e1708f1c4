@@ -74,7 +74,8 @@ interface ContextAssembly {
 }
 
 type RetrievalStrategy =
-  | "keyword_overlap"          // TF-weighted keyword match against phase prompt
+  | "bm25"                     // Okapi BM25 — IDF × TF-saturated, length-normalised (default)
+  | "keyword_overlap"          // Legacy: TF-weighted keyword match against phase prompt
   | "positional_heuristic"     // Select first N + last N chunks
   | "full_document"            // Fallback: all chunks within budget
   | "no_attachment";           // No attachment in session
