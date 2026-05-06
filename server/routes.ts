@@ -13052,10 +13052,9 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         return res.status(422).json({ error: "Only PDF and Word (.docx) files are supported for document upload. For other content, please paste it directly." });
       }
 
-      // Task #1311 (rev2): server-side context budget. 150 k chars is a conservative
-      // cap that fits within typical model context windows after prompt overhead.
-      const MAX_SOURCE_DOCUMENT_CHARS = 150_000;
-
+      // Task #1311 (rev2): server-side context budget. Truncation contract is
+      // handled by applyAttachmentTruncation in shared/attachment-truncation.ts
+      // so the same logic is independently testable as a regression fixture.
       let extractedText = "";
       if (isPdf) {
         try {
@@ -13084,10 +13083,10 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         }
       }
 
-      const wasTruncated = extractedText.length > MAX_SOURCE_DOCUMENT_CHARS;
-      if (wasTruncated) {
-        extractedText = extractedText.slice(0, MAX_SOURCE_DOCUMENT_CHARS);
-      }
+      const { applyAttachmentTruncation } = await import("../shared/attachment-truncation");
+      const truncResult = applyAttachmentTruncation(extractedText);
+      extractedText = truncResult.extractedText;
+      const wasTruncated = truncResult.wasTruncated;
 
       const runToken = getSessionToken(req) as string | undefined;
       const runUserSession = runToken ? await storage.getUserSessionByToken(runToken) : undefined;
@@ -13098,7 +13097,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         filename,
         mimeType,
         extractedText,
-        charCount: extractedText.length,
+        charCount: truncResult.charCount,
         wasTruncated,
       });
 
