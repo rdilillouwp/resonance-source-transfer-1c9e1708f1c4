@@ -2413,6 +2413,8 @@ export const sourceDocuments = pgTable("source_documents", {
   mimeType: text("mime_type").notNull().default("application/pdf"),
   extractedText: text("extracted_text").notNull(),
   charCount: integer("char_count").notNull(),
+  // Task #1311 (rev2): server-side context budgeting — was this document truncated before storage?
+  wasTruncated: boolean("was_truncated").notNull().default(false),
   uploadedAt: timestamp("uploaded_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
 });
 

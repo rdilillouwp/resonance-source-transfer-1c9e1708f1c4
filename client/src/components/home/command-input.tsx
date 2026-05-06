@@ -51,6 +51,8 @@ export function CommandInput({ input, setInput, onRun, runState, selectedProvide
   const selectedOption = CONTENT_TYPE_OPTIONS.find(o => o.value === contentType)!;
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [uploadedFileName, setUploadedFileName] = useState<string | null>(null);
+  const [uploadedCharCount, setUploadedCharCount] = useState<number | null>(null);
+  const [uploadedWasTruncated, setUploadedWasTruncated] = useState(false);
   const fileConfig = ACCEPTED_FILE_TYPES[selectedProvider];
   const { tierTimes } = useRuntimeStats();
   const { toast } = useToast();
@@ -136,14 +138,16 @@ export function CommandInput({ input, setInput, onRun, runState, selectedProvide
           const errData = await uploadRes.json().catch(() => ({}));
           throw new Error((errData as { error?: string }).error || "Upload failed");
         }
-        const { documentId: docId, charCount, filename: docFilename } = await uploadRes.json() as { documentId: number; charCount: number; filename: string };
+        const { documentId: docId, charCount, filename: docFilename, wasTruncated } = await uploadRes.json() as { documentId: number; charCount: number; filename: string; wasTruncated: boolean };
         setDocumentId(String(docId));
         setDocumentFilename(docFilename ?? file.name);
         setImageData(null);
         setUploadedFileName(file.name);
+        setUploadedCharCount(charCount);
+        setUploadedWasTruncated(!!wasTruncated);
         toast({
           title: "Document ready",
-          description: `${docFilename ?? file.name} — ${charCount.toLocaleString()} characters extracted and attached for analysis.`,
+          description: `${docFilename ?? file.name} — ${charCount.toLocaleString()} characters extracted${wasTruncated ? " (first 150k used)" : ""} and attached for analysis.`,
         });
       } catch (err: unknown) {
         const msg = err instanceof Error ? err.message : "Could not upload the document.";
@@ -175,6 +179,8 @@ export function CommandInput({ input, setInput, onRun, runState, selectedProvide
     setDocumentId(null);
     setDocumentFilename(null);
     setUploadedFileName(null);
+    setUploadedCharCount(null);
+    setUploadedWasTruncated(false);
   }
 
   function handleDemoSelect(demo: DemoPrompt) {
@@ -183,6 +189,8 @@ export function CommandInput({ input, setInput, onRun, runState, selectedProvide
     setDocumentId(null);
     setDocumentFilename(null);
     setUploadedFileName(null);
+    setUploadedCharCount(null);
+    setUploadedWasTruncated(false);
     if (demo.contentTypeHint) {
       setContentType(demo.contentTypeHint);
     }
@@ -194,6 +202,8 @@ export function CommandInput({ input, setInput, onRun, runState, selectedProvide
     setDocumentId(null);
     setDocumentFilename(null);
     setUploadedFileName(null);
+    setUploadedCharCount(null);
+    setUploadedWasTruncated(false);
     if (cp.contentTypeHint) {
       setContentType(cp.contentTypeHint);
     }
@@ -358,7 +368,7 @@ export function CommandInput({ input, setInput, onRun, runState, selectedProvide
           {pdfParsing ? <Loader2 className="w-3 h-3 animate-spin" /> : <Upload className="w-3 h-3" />}
           {pdfParsing ? "Reading PDF…" : "Upload File"}
         </button>
-        <HelpIcon testId="help-upload" text="Upload text files (.txt, .md, .csv, .json, .pdf) or images (.jpg, .png, .webp, .gif) for analysis. You can also paste content directly." />
+        <HelpIcon testId="help-upload" text="Upload a PDF for analysis or an image (.jpg, .png, .webp, .gif). For other text content, paste it directly into the input." />
         {uploadedFileName ? (
           <div className="flex items-center gap-2 text-[12px] font-mono min-w-0" style={{ color: "rgba(74,222,128,0.88)" }}>
             {imageData ? (
@@ -366,7 +376,12 @@ export function CommandInput({ input, setInput, onRun, runState, selectedProvide
             ) : (
               <FileText className="w-3 h-3 shrink-0" />
             )}
-            <span className="truncate max-w-[180px]">{uploadedFileName}</span>
+            <span className="truncate max-w-[150px]" data-testid="text-uploaded-filename">{uploadedFileName}</span>
+            {uploadedCharCount !== null && !imageData && (
+              <span className="text-[11px] shrink-0" style={{ color: uploadedWasTruncated ? "rgba(251,191,36,0.85)" : "rgba(74,222,128,0.65)" }} data-testid="text-uploaded-charcount">
+                {uploadedCharCount.toLocaleString()} chars{uploadedWasTruncated ? " (capped)" : ""}
+              </span>
+            )}
             <button
               data-testid="button-clear-upload"
               onClick={clearUpload}
@@ -379,7 +394,7 @@ export function CommandInput({ input, setInput, onRun, runState, selectedProvide
           </div>
         ) : (
           <span className="text-[12px] font-mono text-white/60">
-            Text (.txt .md .csv .json .pdf) or image (.jpg .png .webp .gif)
+            PDF or image (.jpg .png .webp .gif)
           </span>
         )}
       </div>

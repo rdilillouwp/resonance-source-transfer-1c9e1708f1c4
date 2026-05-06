@@ -316,6 +316,13 @@
       "when": 1746499200000,
       "tag": "0041_source_documents",
       "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "7",
+      "when": 1746585600000,
+      "tag": "0042_source_documents_truncated",
+      "breakpoints": true
     }
   ]
 }

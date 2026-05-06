@@ -1096,6 +1096,7 @@ col source_documents.mime_type type=text/text null=NO default='application/pdf':
 col source_documents.session_id type=integer/int4 null=YES default=
 col source_documents.uploaded_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
 col source_documents.user_session_id type=integer/int4 null=YES default=
+col source_documents.was_truncated type=boolean/bool null=NO default=false
 col subscription_plans.allowed_tiers type=ARRAY/_text null=NO default='{}'::text[]
 col subscription_plans.created_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
 col subscription_plans.description type=text/text null=YES default=

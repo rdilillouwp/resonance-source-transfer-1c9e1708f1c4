@@ -13029,26 +13029,33 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
       const mimeType = file.mimetype || "application/octet-stream";
       const isPdf = mimeType === "application/pdf" || filename.toLowerCase().endsWith(".pdf");
 
+      // Task #1311 (rev2): scope is PDF-only; reject all other document types upfront.
+      if (!isPdf) {
+        return res.status(415).json({ error: "Only PDF files are supported for document upload. For other content, please paste it directly." });
+      }
+
+      // Task #1311 (rev2): server-side context budget. 150 k chars is a conservative
+      // cap that fits within typical model context windows after prompt overhead.
+      const MAX_SOURCE_DOCUMENT_CHARS = 150_000;
+
       let extractedText = "";
-      if (isPdf) {
-        try {
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          const pdfParseModule = await import("pdf-parse") as any;
-          const pdfParse = pdfParseModule.default ?? pdfParseModule;
-          const result = await pdfParse(file.buffer);
-          extractedText = result.text?.trim() ?? "";
-        } catch (pdfErr: any) {
-          console.warn(`[upload-document] pdf-parse failed for "${filename}":`, pdfErr?.message);
-          return res.status(422).json({ error: "Could not extract text from this PDF. It may be password-protected or image-only." });
-        }
-      } else {
-        extractedText = file.buffer.toString("utf-8").trim();
+      try {
+        const { PDFParse } = await import("pdf-parse");
+        const parser = new PDFParse({ data: new Uint8Array(file.buffer) });
+        const result = await parser.getText();
+        extractedText = result.text?.trim() ?? "";
+      } catch (pdfErr: unknown) {
+        console.warn(`[upload-document] pdf-parse failed for "${filename}":`, (pdfErr instanceof Error ? pdfErr.message : String(pdfErr)));
+        return res.status(422).json({ error: "Could not extract text from this PDF. It may be password-protected or image-only." });
       }
 
       if (!extractedText) {
-        return res.status(422).json({ error: isPdf
-          ? "This PDF contains no extractable text. Please use an image or paste the text manually."
-          : "The uploaded file appears to be empty." });
+        return res.status(422).json({ error: "This PDF contains no extractable text. Please use an image or paste the text manually." });
+      }
+
+      const wasTruncated = extractedText.length > MAX_SOURCE_DOCUMENT_CHARS;
+      if (wasTruncated) {
+        extractedText = extractedText.slice(0, MAX_SOURCE_DOCUMENT_CHARS);
       }
 
       const runToken = getSessionToken(req) as string | undefined;
@@ -13061,12 +13068,14 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         mimeType,
         extractedText,
         charCount: extractedText.length,
+        wasTruncated,
       });
 
       return res.json({
         documentId: doc.id,
         filename: doc.filename,
         charCount: doc.charCount,
+        wasTruncated: doc.wasTruncated,
       });
     } catch (err: any) {
       if (err?.code === "LIMIT_FILE_SIZE") {

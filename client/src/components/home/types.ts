@@ -441,15 +441,16 @@ export const CONTENT_TYPE_OPTIONS: { value: "auto" | "interpretive" | "factual";
 ];
 
 export const IMAGE_EXTS = [".jpg", ".jpeg", ".png", ".gif", ".webp"];
-export const TEXT_EXTS = [".txt", ".md", ".csv", ".json", ".pdf"];
+// Task #1311 (rev2): scope is PDF-only for document uploads; other text types are pasted directly.
+export const PDF_EXT = ".pdf";
+export const PDF_ACCEPT = "application/pdf,.pdf";
 export const IMAGE_ACCEPT = IMAGE_EXTS.join(",");
-export const TEXT_ACCEPT = TEXT_EXTS.join(",");
-export const ALL_ACCEPT = `${TEXT_ACCEPT},${IMAGE_ACCEPT}`;
+export const ALL_ACCEPT = `${PDF_ACCEPT},${IMAGE_ACCEPT}`;
 
 export const ACCEPTED_FILE_TYPES: Record<ProviderName, { exts: string[]; accept: string }> = {
-  openai:    { exts: [...TEXT_EXTS, ...IMAGE_EXTS], accept: ALL_ACCEPT },
-  anthropic: { exts: [...TEXT_EXTS, ...IMAGE_EXTS], accept: ALL_ACCEPT },
-  gemini:    { exts: [...TEXT_EXTS, ...IMAGE_EXTS], accept: ALL_ACCEPT },
+  openai:    { exts: [PDF_EXT, ...IMAGE_EXTS], accept: ALL_ACCEPT },
+  anthropic: { exts: [PDF_EXT, ...IMAGE_EXTS], accept: ALL_ACCEPT },
+  gemini:    { exts: [PDF_EXT, ...IMAGE_EXTS], accept: ALL_ACCEPT },
 };
 
 export const INPUT_LIMIT = 200000;
