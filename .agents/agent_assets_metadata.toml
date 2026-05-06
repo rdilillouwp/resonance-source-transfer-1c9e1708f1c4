@@ -1721,4 +1721,22 @@ title = "04 — Coder / Engineer Report"
 id = "ztb6iQKDtp1GdFyzusSkl"
 uri = "file://.local/qa/lodge-deal-review/lodge-deal-review-bundle.tar.gz"
 type = "unspecified"
-title = "lodge-deal-review-bundle.tar.gz — Full Bundle (all 5 files)"
+title = "lodge-deal-review-bundle.tar.gz — Full bundle (all files)"
+
+[[outputs]]
+id = "12l30UJt-j4y1jPx-8wVa"
+uri = "file://.local/qa/lodge-deal-review/LODGE-REPORT.md"
+type = "text"
+title = "LODGE-REPORT.md — Full 4-Section Combined Report (primary deliverable)"
+
+[[outputs]]
+id = "GojRJDkdPIce_8LCogKQR"
+uri = "file://.local/qa/lodge-deal-review/prompt.txt"
+type = "text"
+title = "prompt.txt — Exact prompt submitted to engine"
+
+[[outputs]]
+id = "H4GD5DBSJZy-kZlajMPlR"
+uri = "file://.local/qa/lodge-deal-review/invite-mint-record.json"
+type = "unspecified"
+title = "invite-mint-record.json — Invite code mint log"
