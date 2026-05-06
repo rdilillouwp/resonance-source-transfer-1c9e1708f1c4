@@ -1740,3 +1740,9 @@ id = "H4GD5DBSJZy-kZlajMPlR"
 uri = "file://.local/qa/lodge-deal-review/invite-mint-record.json"
 type = "unspecified"
 title = "invite-mint-record.json — Invite code mint log"
+
+[[outputs]]
+id = "syaFyHDBWo6wqZIGLJbkB"
+uri = "file://.local/qa/lodge-deal-review/LODGE-COMBINED.md"
+type = "text"
+title = "LODGE-COMBINED.md — Lodge at West Oaks: All Sections in One Document"
