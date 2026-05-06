@@ -63,7 +63,13 @@ function baseOutcome(overrides: Partial<TerminalOutcome> = {}): TerminalOutcome 
     publicationState: "certified",
     publicationReasonCode: "CERTIFIED",
     sourceAnswerType: "substantive_answer",
-    finalAnswer: "Decision: launch in Q3. Risks: customer concentration above 35%.",
+    finalAnswer:
+      "Decision: launch in Q3. The primary risk is customer concentration above 35%, " +
+      "which creates revenue dependency on a single cohort. Recommended action: diversify " +
+      "the pipeline by month two with a Tier-2 prospect cadence targeting at least three " +
+      "new accounts. This analysis is grounded in the constraint that burn rate exceeds " +
+      "projected inflow for Q4 if concentration does not decrease. Start today by " +
+      "scheduling the first pipeline review with the sales lead.",
     standardOutput: null,
     protocolOutput: null,
     userVisibleTitle: "Verified analysis",

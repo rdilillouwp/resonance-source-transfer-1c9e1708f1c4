@@ -47,6 +47,7 @@ import { checkInterPhaseCoherence } from "./semantic-coherence-checker";
 import { getPhaseClassification, isRequiredPhase, shouldForceDegraded, type PhaseSkipRecord, type PhaseSkipReason } from "./phase-classification";
 import { extractTrustInputsFromAI } from "./finalization-gate";
 import { incrementActiveSessions, decrementActiveSessions } from "./session-tracker";
+import { emitRepairPassApplied } from "./publication-lifecycle-audit";
 // Task #1026 — diagnostic-only Runtime Attribution recorder. All entry
 // points are no-ops when RUNTIME_ATTRIBUTION_ENABLED is OFF.
 import { recordPhaseStart as __attribRecordPhaseStart, recordPhaseEnd as __attribRecordPhaseEnd, finalizeAndPersist as __attribFinalize } from "./attribution-recorder";
@@ -3891,6 +3892,7 @@ Return ONLY the question text, nothing else.`,
     });
 
     if (finalGateResult.action === "repaired") {
+      const bodyLenBefore = (deliverySession?.synthesizedOutput ?? "").length;
       if (deliverySession && finalGateResult.repairedSynthesizedOutput) {
         (deliverySession as Record<string, unknown>).synthesizedOutput =
           finalGateResult.repairedSynthesizedOutput;
@@ -3905,6 +3907,19 @@ Return ONLY the question text, nothing else.`,
         finalOutputQualityGateChecksRun: finalGateResult.checksRun,
         finalOutputQualityGateFailedChecks: finalGateResult.failedChecks,
       });
+      // Task #1334 — REPAIR_PASS_APPLIED observability for the final-output
+      // quality gate (FOQG) repair path. Distinct from the output-contract-gate
+      // repair emitted in persist-terminal-outcome; this covers the LLM-powered
+      // bounded repair in final-output-quality-gate.ts.
+      emitRepairPassApplied(storage, {
+        sessionId,
+        sectionRepaired: "synthesizedOutput",
+        repairType: "structural",
+        reasonCode: finalGateResult.reason || "foqg_repair",
+        succeeded: true,
+        bodyLenBefore,
+        bodyLenAfter: (finalGateResult.repairedSynthesizedOutput ?? "").length,
+      });
       console.log(
         `[FINAL-OUTPUT-QUALITY-GATE] Session ${sessionId}: repair applied — ` +
           `reason=${finalGateResult.reason} failedChecks=[${finalGateResult.failedChecks.join(",")}] ` +
@@ -3916,6 +3931,17 @@ Return ONLY the question text, nothing else.`,
         finalOutputQualityGateWithholdReason: finalGateResult.reason,
         finalOutputQualityGateChecksRun: finalGateResult.checksRun,
         finalOutputQualityGateFailedChecks: finalGateResult.failedChecks,
+      });
+      // Task #1334 — REPAIR_PASS_APPLIED (failed) for the FOQG withhold path.
+      // The repair was attempted but could not satisfy the gate; emit with
+      // succeeded=false so audit consumers can distinguish repair-failed from
+      // repair-never-attempted.
+      emitRepairPassApplied(storage, {
+        sessionId,
+        sectionRepaired: "synthesizedOutput",
+        repairType: "structural",
+        reasonCode: finalGateResult.reason || "foqg_withhold",
+        succeeded: false,
       });
       console.warn(
         `[FINAL-OUTPUT-QUALITY-GATE] Session ${sessionId}: WITHHOLD — ` +

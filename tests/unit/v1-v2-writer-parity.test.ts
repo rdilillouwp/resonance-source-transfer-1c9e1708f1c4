@@ -67,8 +67,12 @@ afterAll(() => {
 });
 
 const SUBSTANTIVE =
-  "Decision: launch in Q3. Primary risk: customer concentration above 35%. " +
-  "Recommended action: diversify pipeline by month two with a Tier-2 prospect cadence.";
+  "Decision: launch in Q3. The primary risk is customer concentration above 35%, " +
+  "which creates revenue dependency on a single cohort. Recommended action: diversify " +
+  "the pipeline by month two with a Tier-2 prospect cadence targeting at least three " +
+  "new accounts. This analysis is grounded in the constraint that burn rate exceeds " +
+  "projected inflow for Q4 if concentration does not decrease. Start today by " +
+  "scheduling the first pipeline review with the sales lead.";
 
 async function runFixture(overrides: Record<string, unknown> = {}) {
   const { resolveTerminalOutcome } = await import(

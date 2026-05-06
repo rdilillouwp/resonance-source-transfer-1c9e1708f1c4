@@ -28,6 +28,8 @@ import type { IStorage } from "../../../storage";
 import { sanitizePublicOutput } from "@shared/sanitize-public-output";
 import {
   publicationStateToDeliveryState,
+  CANONICAL_WITHHOLD_FINAL_ANSWER,
+  FAILURE_ENVELOPE_FINAL_ANSWER,
   type TerminalOutcome,
   type TerminalOutcomePublicationState,
 } from "@shared/terminal-outcome";
@@ -42,6 +44,172 @@ import {
   GATE_FAILURE_WITHHOLD_REASON,
   type PromptMeta,
 } from "@shared/output-contract-gate";
+import {
+  emitRepairPassApplied,
+  emitPublicationStateTransition,
+  emitInvariantViolationCaught,
+} from "../publication-lifecycle-audit";
+
+// ─── Task #1334 — formal publication-state invariants (enforcement) ──────
+// Validates the four formal invariants at the persistence boundary.
+// Returns a list of violations and a redirect recommendation per violation.
+// Does NOT throw — mandatory reroute logic in persistTerminalOutcome acts
+// on violations at the atomic-write call site.
+//
+// Invariants (exact semantics per spec):
+//   certified  → synthesizedOutput ≥ 300 chars AND no blocking-validator
+//                causes present (withheldCauses must be empty)
+//   advisory   → synthesizedOutput ≥ 300 chars AND degradation reason present
+//   withheld   → synthesizedOutput is null OR the canonical withhold envelope
+//                OR a safety-refusal body (see safety_refusal exception below).
+//                Any OTHER non-empty body is a contradictory triple.
+//
+//   safety_refusal exception (formally codified):
+//     When sourceAnswerType === "safety_refusal", the resolver may carry a
+//     user-facing safety message (e.g. "This content cannot be processed.").
+//     That body is explicitly withheld for user protection, not because the
+//     system failed to produce content. Counting this as WITHHELD_WITH_NONEMPTY_BODY
+//     and rerouting to advisory would surface the safety-refused content — the
+//     opposite of the intended protection. The exception is intentional and
+//     limited: only safety_refusal sourceAnswerType is exempt; all other
+//     withheld rows with non-canonical non-empty bodies violate this invariant.
+//
+//   failed     → synthesizedOutput is null OR the canonical failure envelope.
+//                MUST have failureCause or publicationReasonCode (runtime error
+//                or pre-synthesis failure signal). See FAILED_WITHOUT_ERROR_CAUSE.
+//
+// Violation handling: persistTerminalOutcome calls
+// enforceAndPersistWithInvariantGuard which emits INVARIANT_VIOLATION_CAUGHT
+// (failureType: PRODUCT_FAILURE) and reroutes to advisory (if substantive
+// output exists) or failed, never silently persisting a contradictory state.
+export interface PublicationStateInvariantViolation {
+  invariantCode: string;
+  description: string;
+  recommendation: "advisory" | "failed";
+}
+
+export function checkPublicationStateInvariants(
+  outcome: TerminalOutcome,
+  bodyForPersist: string | null,
+): PublicationStateInvariantViolation[] {
+  const violations: PublicationStateInvariantViolation[] = [];
+  const bodyStr = typeof bodyForPersist === "string" ? bodyForPersist.trim() : "";
+  const bodyLen = bodyStr.length;
+  const hasSubstantiveBody = bodyLen >= 300;
+  // Any non-empty body is contradictory for withheld/failed states.
+  const hasAnyBody = bodyLen > 0;
+  const hasDegradationReason =
+    Array.isArray(outcome.advisoryCauses) &&
+    outcome.advisoryCauses.some((c) => typeof c === "string" && c.trim().length > 0);
+  // withheldCauses populated → blocking validators fired. If publicationState
+  // is certified but blocking causes exist, the triple is contradictory.
+  const hasWithheldCauses =
+    Array.isArray(outcome.withheldCauses) &&
+    outcome.withheldCauses.some((c) => typeof c === "string" && c.trim().length > 0);
+
+  switch (outcome.publicationState) {
+    case "certified": {
+      if (!hasSubstantiveBody) {
+        violations.push({
+          invariantCode: "CERTIFIED_BODY_TOO_SHORT",
+          description: `certified state requires synthesizedOutput ≥ 300 chars; got ${bodyLen} chars`,
+          // Advisory also requires ≥300 chars; rerouting to advisory with a
+          // short body would cascade into a second ADVISORY_BODY_TOO_SHORT
+          // violation. Force "failed" so the persist boundary never stores a
+          // contradictory (advisory, short-body) triple.
+          recommendation: "failed",
+        });
+      }
+      // All required validators must have passed — no blocking-validator
+      // causes should exist on a certified outcome.
+      if (hasWithheldCauses) {
+        violations.push({
+          invariantCode: "CERTIFIED_WITH_WITHHOLD_CAUSES",
+          description:
+            `certified state must have no blocking-validator causes; ` +
+            `withheldCauses has ${outcome.withheldCauses.length} entry(ies)`,
+          recommendation: "advisory",
+        });
+      }
+      break;
+    }
+    case "advisory": {
+      if (!hasSubstantiveBody) {
+        violations.push({
+          invariantCode: "ADVISORY_BODY_TOO_SHORT",
+          description: `advisory state requires synthesizedOutput ≥ 300 chars; got ${bodyLen} chars`,
+          // The body is already in advisory state but fails its own substance
+          // requirement. Keeping the state "advisory" maintains the violation.
+          // Route to "failed" — no delivery state is appropriate for a
+          // sub-threshold body.
+          recommendation: "failed",
+        });
+      }
+      if (!hasDegradationReason) {
+        violations.push({
+          invariantCode: "ADVISORY_NO_DEGRADATION_REASON",
+          description: "advisory state requires a logged degradation reason in advisoryCauses",
+          recommendation: "advisory",
+        });
+      }
+      break;
+    }
+    case "withheld": {
+      // Withheld state must carry null, the canonical withhold envelope
+      // (detected by isCannedNoUsableAnswerEnvelope — robust to minor
+      // sanitization differences), or a safety-refusal body. Any OTHER
+      // non-empty body is contradictory: it means substantive content is
+      // present but publication is blocked, silently suppressing a usable answer.
+      const isCanonicalWithholdBody = hasAnyBody && isCannedNoUsableAnswerEnvelope(bodyStr);
+      if (hasAnyBody && !isCanonicalWithholdBody && outcome.sourceAnswerType !== "safety_refusal") {
+        violations.push({
+          invariantCode: "WITHHELD_WITH_NONEMPTY_BODY",
+          description:
+            `withheld state requires null/canonical-envelope body; ` +
+            `got ${bodyLen} chars of non-canonical content (sourceAnswerType=${outcome.sourceAnswerType})`,
+          recommendation: "advisory",
+        });
+      }
+      break;
+    }
+    case "failed": {
+      // Failed state must carry null or the locked failure envelope.
+      // Any OTHER non-empty body is contradictory: it means synthesized
+      // content was produced but is being discarded under a failure label.
+      const isCanonicalFailureEnvelope = bodyStr === FAILURE_ENVELOPE_FINAL_ANSWER.trim();
+      if (hasAnyBody && !isCanonicalFailureEnvelope) {
+        violations.push({
+          invariantCode: "FAILED_WITH_NONEMPTY_BODY",
+          description:
+            `failed state requires null/failure-envelope body; ` +
+            `got ${bodyLen} chars of non-envelope content`,
+          recommendation: "advisory",
+        });
+      }
+      // Spec requirement: failed = runtime error OR pre-synthesis failure.
+      // A failed row with neither failureCause nor publicationReasonCode is an
+      // unclassified failure that cannot be diagnosed or audited. The canonical
+      // failure envelope is a body format, not itself a failure signal — the
+      // underlying cause still requires explicit classification. Require at least
+      // one failure signal unconditionally so the persist boundary never silently
+      // drops a diagnostic, regardless of body format.
+      const hasFailureCause =
+        typeof outcome.failureCause === "string" && outcome.failureCause.trim().length > 0;
+      const hasFailureReasonCode = (outcome.publicationReasonCode ?? "").trim().length > 0;
+      if (!hasFailureCause && !hasFailureReasonCode) {
+        violations.push({
+          invariantCode: "FAILED_WITHOUT_ERROR_CAUSE",
+          description:
+            "failed state requires failureCause or publicationReasonCode " +
+            "(runtime error or pre-synthesis failure signal must be present)",
+          recommendation: "failed",
+        });
+      }
+      break;
+    }
+  }
+  return violations;
+}
 
 // ─── Task #1265 — publication-state invariant ────────────────────────────
 // Hard-fail on contradictory `(publicationState, body, reason-code, causes)`
@@ -574,6 +742,19 @@ export async function persistTerminalOutcome(
           `[FINAL-OUTPUT-QUALITY-GATE] session=${outcome.sessionId} ` +
           `repair succeeded — delivering repaired body (len=${repairedBody.length}).`,
         );
+        // Task #1334 — emit REPAIR_PASS_APPLIED audit event (success).
+        // Repair may: correct structure, add missing section headers, fill empty
+        // required fields. It must NOT rewrite semantic claims, invent conclusions,
+        // change confidence scores, or alter decision statements.
+        emitRepairPassApplied(storage, {
+          sessionId: outcome.sessionId,
+          sectionRepaired: "output_body",
+          repairType: "output_contract",
+          reasonCode: gateResult.failedAssertions.join("+") || "output_contract_failure",
+          succeeded: true,
+          bodyLenBefore: gateBody?.length ?? 0,
+          bodyLenAfter: repairedNormalized?.length ?? 0,
+        });
         // Override the mirror's finalPublicAnswer + publicResponse fields.
         // Use repairedNormalized (trimmed / null) in every field so the
         // persisted storage value and the mirror are byte-identical.
@@ -596,8 +777,38 @@ export async function persistTerminalOutcome(
         // We do this by mutating the variable used in the atomic call.
         // eslint-disable-next-line no-inner-declarations
         const _writeFinalAnswer = repairedNormalized;
+
+        // Task #1334 — invariant enforcement at repair-succeed persist boundary.
+        // The repaired body may satisfy the quality gate but still yield a
+        // contradictory (publicationState, causes) triple. Apply mandatory
+        // reroute if violations are detected, before the atomic write.
+        {
+          const _repairInvViolations = checkPublicationStateInvariants(
+            sanitizedOutcome,
+            _writeFinalAnswer,
+          );
+          if (_repairInvViolations.length > 0) {
+            const _repairInvResult = _applyInvariantReroute(
+              storage,
+              sanitizedOutcome,
+              _writeFinalAnswer,
+              mirror,
+              { advisoryReason, withholdReason, finalStatus, outputStatus,
+                targetStatus, synthesizedOutputMode, sanitizedFailureCause },
+              _repairInvViolations,
+            );
+            await storage.persistTerminalTruthAtomic(_repairInvResult.payload);
+            recordSessionAggregate({
+              sessionId: outcome.sessionId,
+              terminalState: _repairInvResult.payload.finalStatus as string,
+              publicationState: _repairInvResult.correctedState,
+            });
+            return { sessionId: outcome.sessionId, publicationState: _repairInvResult.correctedState };
+          }
+        }
+
         // Fall through to the atomic write with the patched mirror and
-        // the repaired finalAnswer (captured in _writeFinalAnswer below).
+        // the repaired finalAnswer (captured in _writeFinalAnswer above).
         await storage.persistTerminalTruthAtomic({
           sessionId: outcome.sessionId,
           publicationState: outcome.publicationState,
@@ -629,6 +840,16 @@ export async function persistTerminalOutcome(
         `repair failed — forcing withhold. ` +
         `remainingFailures=${JSON.stringify(repairGateResult.failedAssertions)}.`,
       );
+      // Task #1334 — emit REPAIR_PASS_APPLIED audit event (failure).
+      emitRepairPassApplied(storage, {
+        sessionId: outcome.sessionId,
+        sectionRepaired: "output_body",
+        repairType: "output_contract",
+        reasonCode: repairGateResult.failedAssertions.join("+") || "repair_also_failed",
+        succeeded: false,
+        bodyLenBefore: gateBody?.length ?? 0,
+        bodyLenAfter: repairedBody?.length ?? 0,
+      });
       const withholdMirror: typeof mirror = {
         ...mirror,
         publicationState: "withheld",
@@ -700,6 +921,36 @@ export async function persistTerminalOutcome(
     repaired: false,
   };
 
+  // Task #1334 — publication-state invariant enforcement at persist boundary.
+  // Runs AFTER sanitization + assertValidPublicationOutcome + quality gate so
+  // we evaluate the EXACT bytes being persisted. If a contradictory
+  // (publicationState, body, causes) triple is detected, applies mandatory
+  // reroute: emits INVARIANT_VIOLATION_CAUGHT (failureType: PRODUCT_FAILURE),
+  // corrects publicationState to advisory or failed, and persists the
+  // corrected payload — NEVER silently persisting a contradictory state.
+  {
+    const _cleanInvBody = finalAnswer.length > 0 ? finalAnswer : null;
+    const _cleanInvViolations = checkPublicationStateInvariants(sanitizedOutcome, _cleanInvBody);
+    if (_cleanInvViolations.length > 0) {
+      const _cleanInvResult = _applyInvariantReroute(
+        storage,
+        sanitizedOutcome,
+        _cleanInvBody,
+        mirror,
+        { advisoryReason, withholdReason, finalStatus, outputStatus,
+          targetStatus, synthesizedOutputMode, sanitizedFailureCause },
+        _cleanInvViolations,
+      );
+      await storage.persistTerminalTruthAtomic(_cleanInvResult.payload);
+      recordSessionAggregate({
+        sessionId: outcome.sessionId,
+        terminalState: _cleanInvResult.payload.finalStatus as string,
+        publicationState: _cleanInvResult.correctedState,
+      });
+      return { sessionId: outcome.sessionId, publicationState: _cleanInvResult.correctedState };
+    }
+  }
+
   // Single atomic call. Throws on any failure — partial state is impossible.
   await storage.persistTerminalTruthAtomic({
     sessionId: outcome.sessionId,
@@ -731,5 +982,130 @@ export async function persistTerminalOutcome(
   return {
     sessionId: outcome.sessionId,
     publicationState: outcome.publicationState,
+  };
+}
+
+// ─── Task #1334 — invariant reroute helper ────────────────────────────────
+// Internal helper called at every persist boundary when invariant violations
+// are detected. Emits INVARIANT_VIOLATION_CAUGHT for each violation and
+// constructs a corrected storage payload (advisory or failed).
+// NOT exported — callers must use checkPublicationStateInvariants + this
+// helper via enforceAndPersistWithInvariantGuard pattern above.
+
+type _InvariantRerouteContext = {
+  advisoryReason: string | null;
+  withholdReason: string | null;
+  finalStatus: string;
+  outputStatus: string;
+  targetStatus: string;
+  synthesizedOutputMode: "overwrite" | "preserve_and_mark_stale";
+  sanitizedFailureCause: string | null;
+};
+
+type _InvariantRerouteResult = {
+  correctedState: "advisory" | "failed";
+  payload: Parameters<IStorage["persistTerminalTruthAtomic"]>[0];
+};
+
+function _applyInvariantReroute(
+  storage: IStorage,
+  sanitizedOutcome: TerminalOutcome,
+  finalBodyToPersist: string | null,
+  mirror: Record<string, unknown>,
+  ctx: _InvariantRerouteContext,
+  violations: PublicationStateInvariantViolation[],
+): _InvariantRerouteResult {
+  // Advisory requires a substantive body (≥ 300 chars). If any violation
+  // recommends "advisory" but the body is short or absent, routing to
+  // advisory would immediately cascade into ADVISORY_BODY_TOO_SHORT.
+  // Gate advisory on body substantiveness; fall back to "failed" otherwise.
+  const _bodyIsSubstantive =
+    typeof finalBodyToPersist === "string" && finalBodyToPersist.length >= 300;
+  const correctedState: "advisory" | "failed" =
+    _bodyIsSubstantive && violations.some((v) => v.recommendation === "advisory")
+      ? "advisory"
+      : "failed";
+  const violationCodes = violations.map((v) => v.invariantCode).join("|");
+
+  for (const v of violations) {
+    console.error(
+      `[PUBLICATION-INVARIANT-ENFORCE] session=${sanitizedOutcome.sessionId} ` +
+      `${v.invariantCode}: ${v.description} ` +
+      `— correcting ${sanitizedOutcome.publicationState} → ${correctedState}`,
+    );
+    emitInvariantViolationCaught(storage, {
+      sessionId: sanitizedOutcome.sessionId,
+      detectedState: sanitizedOutcome.publicationState,
+      correctedState,
+      violationDescription: v.description,
+      violationCode: v.invariantCode,
+    });
+  }
+
+  const reroutedMirror: Record<string, unknown> = { ...mirror };
+  reroutedMirror.invariantRerouteApplied = violationCodes;
+
+  if (correctedState === "advisory") {
+    reroutedMirror.publicationState = "advisory";
+    reroutedMirror.deliveryState = "advisory";
+    reroutedMirror.terminalState = "DEGRADED_DECISION";
+    if (reroutedMirror.terminalOutcome && typeof reroutedMirror.terminalOutcome === "object") {
+      (reroutedMirror.terminalOutcome as Record<string, unknown>).publicationState = "advisory";
+    }
+    if (reroutedMirror.publicResponse && typeof reroutedMirror.publicResponse === "object") {
+      (reroutedMirror.publicResponse as Record<string, unknown>).outputStatus = "advisory";
+    }
+    return {
+      correctedState: "advisory",
+      payload: {
+        sessionId: sanitizedOutcome.sessionId,
+        publicationState: "advisory",
+        publicationReasonCode: "ADVISORY_VERIFIED_PHASE_RESCUE",
+        synthValidationState: "ADVISORY",
+        advisoryReason: `invariant_corrected:${violationCodes}`,
+        withholdReason: null,
+        finalAnswer: finalBodyToPersist,
+        finalStatus: "completed_with_errors",
+        outputStatus: "advisory",
+        failureReason: ctx.sanitizedFailureCause,
+        targetStatus: "completed_with_errors",
+        mirror: reroutedMirror,
+        synthesizedOutputMode: ctx.synthesizedOutputMode,
+        hasBypassBug: sanitizedOutcome.hasBypassBug === true,
+      },
+    };
+  }
+
+  // correctedState === "failed"
+  reroutedMirror.publicationState = "failed";
+  reroutedMirror.deliveryState = "failed";
+  reroutedMirror.terminalState = "HARDLOCK";
+  reroutedMirror.finalPublicAnswer = null;
+  if (reroutedMirror.terminalOutcome && typeof reroutedMirror.terminalOutcome === "object") {
+    (reroutedMirror.terminalOutcome as Record<string, unknown>).publicationState = "failed";
+    (reroutedMirror.terminalOutcome as Record<string, unknown>).finalAnswer = null;
+  }
+  if (reroutedMirror.publicResponse && typeof reroutedMirror.publicResponse === "object") {
+    (reroutedMirror.publicResponse as Record<string, unknown>).finalAnswer = null;
+    (reroutedMirror.publicResponse as Record<string, unknown>).outputStatus = "failed";
+  }
+  return {
+    correctedState: "failed",
+    payload: {
+      sessionId: sanitizedOutcome.sessionId,
+      publicationState: "failed",
+      publicationReasonCode: "RUNTIME_FAILURE",
+      synthValidationState: "FAILED",
+      advisoryReason: null,
+      withholdReason: null,
+      finalAnswer: null,
+      finalStatus: "failed",
+      outputStatus: "failed",
+      failureReason: `invariant_violation:${violationCodes}`,
+      targetStatus: "failed",
+      mirror: reroutedMirror,
+      synthesizedOutputMode: "preserve_and_mark_stale",
+      hasBypassBug: sanitizedOutcome.hasBypassBug === true,
+    },
   };
 }

@@ -48,6 +48,83 @@ import { callModel } from "./providers";
 const MIN_OUTPUT_LENGTH = 150;
 const LLM_REPAIR_TIMEOUT_MS = 20_000;
 
+// ─── Task #1334 QG rule constants ────────────────────────────────────────────
+
+// QG_FAKE_REFUSAL — canned refusal patterns that indicate an evasion without
+// a reasoning chain to justify it. Distinguished from genuine knowledge-gap
+// refusals (which include explicit reasoning).
+const FAKE_REFUSAL_PATTERNS: readonly string[] = [
+  "i cannot determine",
+  "this is beyond my",
+  "i am not able to determine",
+  "it's impossible to say",
+  "there is no way to know",
+  "i don't have the ability to",
+  "i'm not qualified to",
+  "this question is unanswerable",
+  "i lack the expertise to",
+  "this is not something i can address",
+];
+
+// Markers indicating a genuine reasoning chain is present (makes a refusal OK).
+const REASONING_CHAIN_INDICATORS: readonly RegExp[] = [
+  /\bbecause\b/i,
+  /\btherefore\b/i,
+  /\bsince\b/i,
+  /\bas a result\b/i,
+  /\bconsequently\b/i,
+  /\bthis means\b/i,
+  /\bthe reason\b/i,
+  /\bdue to\b/i,
+  /\bwhich suggests\b/i,
+  /\bthis indicates\b/i,
+  /\bgiven that\b/i,
+  /\banalysis shows\b/i,
+  /\bspecifically because\b/i,
+  /\bto elaborate\b/i,
+];
+
+// QG_MISSING_DECISION_BOUNDARY — decision-type route families must include an
+// explicit decision statement (Decision: / Recommendation: / verdict: etc.).
+const DECISION_ROUTE_FAMILIES: readonly string[] = [
+  "decision_analysis",
+  "decision_advisory",
+  "decision",
+  "verdict",
+  "recommendation_engine",
+];
+
+const DECISION_BOUNDARY_PATTERNS: readonly RegExp[] = [
+  /^decision\s*:/im,
+  /^recommendation\s*:/im,
+  /^verdict\s*:/im,
+  /\bmy recommendation is\b/i,
+  /\bthe decision is\b/i,
+  /\bi recommend\b/i,
+  /\bfinal verdict\b/i,
+  /\bbased on.*i recommend\b/i,
+];
+
+// QG_MISSING_CONDITIONAL — conditional-reasoning route families must include
+// explicit conditional framing.
+const CONDITIONAL_ROUTE_FAMILIES: readonly string[] = [
+  "conditional_reasoning",
+  "conditional_analysis",
+  "conditional",
+  "if_then_analysis",
+];
+
+const CONDITIONAL_FRAMING_PATTERNS: readonly RegExp[] = [
+  /\bif\b.{1,120}\bthen\b/i,
+  /\bwhen\b.{1,100}\b(?:occurs?|happens?|is true|present)\b/i,
+  /\bin the event that\b/i,
+  /\bprovided that\b/i,
+  /\bunder (?:the )?condition(?:s)?\b/i,
+  /\bshould (?:this|that|it)\b.{1,80}\bthen\b/i,
+  /\bwould depend on\b/i,
+  /\bcontingent on\b/i,
+];
+
 // Explicit refusal phrases from task spec + common variants.
 const REFUSAL_PHRASES: readonly string[] = [
   "i can't answer",
@@ -107,6 +184,83 @@ function stripRawMarkup(output: string): string {
   return out;
 }
 
+// ─── Task #1334 QG detection helpers ─────────────────────────────────────────
+
+export function detectGeneralListicle(
+  output: string,
+  userInput: string,
+): { isListicle: boolean; bulletRatio: number; substantiveChars: number } {
+  const lines = output.split("\n").filter((l) => l.trim().length > 0);
+  if (lines.length < 3) return { isListicle: false, bulletRatio: 0, substantiveChars: output.length };
+  const bulletLines = lines.filter((l) => /^\s*[-*•]\s+|^\s*\d+[.)]\s+/.test(l));
+  const bulletRatio = bulletLines.length / lines.length;
+  const nonBulletLines = lines.filter((l) => !/^\s*[-*•]\s+|^\s*\d+[.)]\s+/.test(l));
+  const substantiveChars = nonBulletLines.join(" ").replace(/\s+/g, " ").trim().length;
+  const promptRequestsList =
+    /\b(give\s+me\s+a\s+list|list\s+(?:the|of|out)|bullet\s+points?|numbered\s+list|step[-\s]+by[-\s]+step\s+list)\b/i.test(
+      userInput,
+    );
+  const isListicle = bulletRatio >= 0.8 && substantiveChars < 300 && !promptRequestsList;
+  return { isListicle, bulletRatio, substantiveChars };
+}
+
+export function detectFakeRefusal(
+  output: string,
+): { isFakeRefusal: boolean; matchedPattern: string | null; hasReasoning: boolean } {
+  const lower = output.toLowerCase();
+  let matchedPattern: string | null = null;
+  for (const phrase of FAKE_REFUSAL_PATTERNS) {
+    if (lower.includes(phrase)) {
+      matchedPattern = phrase;
+      break;
+    }
+  }
+  if (!matchedPattern) return { isFakeRefusal: false, matchedPattern: null, hasReasoning: false };
+  const hasReasoning = REASONING_CHAIN_INDICATORS.some((pat) => {
+    pat.lastIndex = 0;
+    const m = pat.test(output);
+    pat.lastIndex = 0;
+    return m;
+  });
+  return { isFakeRefusal: !hasReasoning, matchedPattern, hasReasoning };
+}
+
+export function detectMissingDecisionBoundary(
+  output: string,
+  routeFamily: string | null | undefined,
+): { isMissing: boolean; routeFamily: string | null } {
+  if (!routeFamily) return { isMissing: false, routeFamily: null };
+  const isDecisionFamily = DECISION_ROUTE_FAMILIES.some(
+    (f) => routeFamily === f || routeFamily.startsWith(f),
+  );
+  if (!isDecisionFamily) return { isMissing: false, routeFamily };
+  const hasDecisionBoundary = DECISION_BOUNDARY_PATTERNS.some((pat) => {
+    pat.lastIndex = 0;
+    const m = pat.test(output);
+    pat.lastIndex = 0;
+    return m;
+  });
+  return { isMissing: !hasDecisionBoundary, routeFamily };
+}
+
+export function detectMissingConditionalFraming(
+  output: string,
+  routeFamily: string | null | undefined,
+): { isMissing: boolean; routeFamily: string | null } {
+  if (!routeFamily) return { isMissing: false, routeFamily: null };
+  const isConditionalFamily = CONDITIONAL_ROUTE_FAMILIES.some(
+    (f) => routeFamily === f || routeFamily.startsWith(f),
+  );
+  if (!isConditionalFamily) return { isMissing: false, routeFamily };
+  const hasConditional = CONDITIONAL_FRAMING_PATTERNS.some((pat) => {
+    pat.lastIndex = 0;
+    const m = pat.test(output);
+    pat.lastIndex = 0;
+    return m;
+  });
+  return { isMissing: !hasConditional, routeFamily };
+}
+
 function detectRefusal(output: string): string | null {
   const lower = output.toLowerCase();
   for (const phrase of REFUSAL_PHRASES) {
@@ -142,10 +296,153 @@ async function raceTimeout<T>(p: Promise<T>, ms: number, label: string): Promise
   return Promise.race([p, new Promise<never>((_, rej) => setTimeout(() => rej(err), ms))]);
 }
 
+// ─── Task #1334 — Deterministic post-repair semantic integrity guard ──────────
+// Enforces the structural repair constraints in code, independent of LLM prompt
+// compliance. The LLM prompt already instructs the model not to alter decision
+// statements, invent conclusions, or change confidence values; this guard
+// enforces those constraints deterministically and withholds on violations.
+//
+// Checks:
+//   1. Decision statement removal: if pre-repair contained a named decision
+//      marker ("Decision:", "Recommendation:", "Verdict:", "Conclusion:") and
+//      post-repair does not, the repair removed a decision statement → withhold.
+//   2. Decision polarity flip: if the pre-repair decision sentence contained a
+//      polarity token (proceed/reject/accept/deny/advise against…) and the
+//      post-repair decision sentence contains the opposite polarity → withhold.
+//   3. Confidence value mutation: if pre-repair contained numerical confidence
+//      markers (percentages, X/10 ratings) and post-repair carries different
+//      values, the repair altered confidence scores → withhold.
+//
+// Returns null when no semantic integrity violation is detected.
+// Exported for unit testing only — callers outside this module must not
+// invoke it directly; use validateAndGateOutput instead.
+export function _checkRepairSemanticIntegrity(
+  preRepair: string,
+  postRepair: string,
+): { violated: true; reason: string } | null {
+  // Trailing \b is intentionally omitted: tokens ending with ":" (Decision:,
+  // Recommendation:, Verdict:, Conclusion:) have a non-word final character,
+  // so a trailing \b only fires when the colon is directly followed by a word
+  // character — which never occurs in practice. The leading \b is sufficient.
+  const DECISION_MARKERS = /\b(Decision:|Recommendation:|Verdict:|Conclusion:|I recommend|I advise)/i;
+
+  // Extract the first sentence containing a decision marker.
+  const extractDecisionSentence = (text: string): string | null => {
+    const sentences = text.split(/(?<=[.!?])\s+/);
+    for (const s of sentences) {
+      if (DECISION_MARKERS.test(s)) return s.trim().toLowerCase();
+    }
+    return null;
+  };
+
+  const preDecision = extractDecisionSentence(preRepair);
+  const postDecision = extractDecisionSentence(postRepair);
+
+  // Check 1: decision statement removed.
+  if (preDecision !== null && postDecision === null) {
+    return {
+      violated: true,
+      reason: "repair_removed_decision_statement: pre-repair contained a decision marker but post-repair does not",
+    };
+  }
+
+  // Check 2: decision polarity flipped.
+  if (preDecision !== null && postDecision !== null) {
+    // Positive polarity tokens (suggest "yes / proceed / accept").
+    const POSITIVE_POLARITY = /\b(proceed|accept|approve|yes\b|go ahead|recommended|advised to|should proceed)\b/i;
+    // Negative polarity tokens (suggest "no / reject / do not proceed").
+    const NEGATIVE_POLARITY = /\b(do not proceed|reject|decline|deny|advise against|not recommended|should not proceed|avoid)\b/i;
+
+    const prePositive = POSITIVE_POLARITY.test(preDecision);
+    const preNegative = NEGATIVE_POLARITY.test(preDecision);
+    const postPositive = POSITIVE_POLARITY.test(postDecision);
+    const postNegative = NEGATIVE_POLARITY.test(postDecision);
+
+    // Polarity flipped: was positive → now negative, or was negative → now positive.
+    const polarityFlipped =
+      (prePositive && !preNegative && postNegative && !postPositive) ||
+      (preNegative && !prePositive && postPositive && !postNegative);
+
+    if (polarityFlipped) {
+      return {
+        violated: true,
+        reason:
+          `repair_flipped_decision_polarity: pre=[positive=${prePositive},negative=${preNegative}] ` +
+          `post=[positive=${postPositive},negative=${postNegative}]`,
+      };
+    }
+  }
+
+  // Check 3: confidence values mutated.
+  const extractConfidenceValues = (text: string): string[] => {
+    const values: string[] = [];
+    // Percentages: "70%", "0.7%", "70.5%"
+    // Trailing \b omitted: "%" is non-word so \b after it never fires when
+    // followed by whitespace or end-of-string.
+    for (const m of text.matchAll(/\b(\d{1,3}(?:\.\d+)?%)/g)) values.push(m[1]);
+    // X/10 ratings: "7/10", "8.5/10"
+    for (const m of text.matchAll(/\b(\d+(?:\.\d+)?\/10)\b/g)) values.push(m[1]);
+    return values.sort();
+  };
+
+  const preConfidence = extractConfidenceValues(preRepair);
+  const postConfidence = extractConfidenceValues(postRepair);
+
+  // Fire on mutation OR removal: if pre-repair carried confidence values, the
+  // post-repair set must be identical. Removal counts as a violation because
+  // dropping a numerical score changes the epistemic weight of the output.
+  if (preConfidence.length > 0) {
+    if (JSON.stringify(preConfidence) !== JSON.stringify(postConfidence)) {
+      return {
+        violated: true,
+        reason:
+          `repair_mutated_confidence_values: pre=[${preConfidence.join(",")}] ` +
+          `post=[${postConfidence.join(",")}]`,
+      };
+    }
+  }
+
+  // Check 4: new unsupported numerical claims injected by the repair.
+  // Repairs are scoped to formatting and clarity only; they must not invent
+  // new numerical assertions (counts, dates, statistics, dollar figures) that
+  // were not present in the pre-repair text. We extract non-confidence numerical
+  // tokens and flag any that appear in post-repair but not pre-repair.
+  const extractFactualNumbers = (text: string): Set<string> => {
+    const tokens = new Set<string>();
+    // Multi-digit integers and decimals not already captured as confidence values.
+    for (const m of text.matchAll(/\b(\d{2,}(?:\.\d+)?)\b/g)) {
+      // Skip pure percentage or X/10 forms already covered by confidence check.
+      const raw = m[1];
+      if (!preConfidence.includes(raw + "%") && !postConfidence.includes(raw + "%") &&
+          !preConfidence.includes(raw + "/10") && !postConfidence.includes(raw + "/10")) {
+        tokens.add(raw);
+      }
+    }
+    return tokens;
+  };
+
+  const preNums = extractFactualNumbers(preRepair);
+  const postNums = extractFactualNumbers(postRepair);
+  const injected: string[] = [];
+  for (const n of postNums) {
+    if (!preNums.has(n)) injected.push(n);
+  }
+  if (injected.length > 0) {
+    return {
+      violated: true,
+      reason:
+        `repair_injected_new_numerical_claims: post-repair introduced ` +
+        `numerical value(s) [${injected.join(",")}] not present in pre-repair`,
+    };
+  }
+
+  return null;
+}
+
 // ─── Phase B failure descriptor ──────────────────────────────────────────────
 
 interface PhaseBFailure {
-  check: "refusal" | "advisory_structure" | "substance";
+  check: "refusal" | "advisory_structure" | "substance" | "qg_listicle_reject" | "qg_fake_refusal" | "qg_missing_decision_boundary" | "qg_missing_conditional";
   detail: string;
 }
 
@@ -257,6 +554,51 @@ async function gateOneOutput(
     failedChecks.push("output_substance");
   }
 
+  // ── B4: Task #1334 named QG rules ────────────────────────────────────────
+
+  // QG_LISTICLE_REJECT — general listicle detection (≥80% bullets, <300 substantive chars,
+  // not prompted by the user). Complements B2 personal-advisory listicle check.
+  if (!isPersonalAdvisory) {
+    const listicleCheck = detectGeneralListicle(workingOutput, userInput);
+    if (listicleCheck.isListicle) {
+      const detail = `bulletRatio=${listicleCheck.bulletRatio.toFixed(2)} substantiveChars=${listicleCheck.substantiveChars}`;
+      console.warn(`${tag}: QG_LISTICLE_REJECT — ${detail}`);
+      phaseBFailures.push({ check: "qg_listicle_reject", detail });
+      failedChecks.push("QG_LISTICLE_REJECT");
+    }
+  }
+
+  // QG_FAKE_REFUSAL — canned-refusal pattern with no reasoning chain.
+  // Complements B1 which catches any refusal; this catches unsubstantiated evasions
+  // for prompts that may not be classified as "answerable" by isAnswerablePrompt.
+  const fakeRefusalCheck = detectFakeRefusal(workingOutput);
+  if (fakeRefusalCheck.isFakeRefusal) {
+    const detail = `pattern="${fakeRefusalCheck.matchedPattern}" hasReasoning=${fakeRefusalCheck.hasReasoning}`;
+    console.warn(`${tag}: QG_FAKE_REFUSAL — ${detail}`);
+    phaseBFailures.push({ check: "qg_fake_refusal", detail });
+    failedChecks.push("QG_FAKE_REFUSAL");
+  }
+
+  // QG_MISSING_DECISION_BOUNDARY — decision-type route families must include an explicit
+  // decision statement. Only fires for sessions with a recognized decision route family.
+  const decisionBoundaryCheck = detectMissingDecisionBoundary(workingOutput, routeFamily);
+  if (decisionBoundaryCheck.isMissing) {
+    const detail = `routeFamily=${routeFamily}`;
+    console.warn(`${tag}: QG_MISSING_DECISION_BOUNDARY — ${detail}`);
+    phaseBFailures.push({ check: "qg_missing_decision_boundary", detail });
+    failedChecks.push("QG_MISSING_DECISION_BOUNDARY");
+  }
+
+  // QG_MISSING_CONDITIONAL — conditional-reasoning route families must include explicit
+  // conditional framing. Only fires for sessions with a recognized conditional route family.
+  const conditionalCheck = detectMissingConditionalFraming(workingOutput, routeFamily);
+  if (conditionalCheck.isMissing) {
+    const detail = `routeFamily=${routeFamily}`;
+    console.warn(`${tag}: QG_MISSING_CONDITIONAL — ${detail}`);
+    phaseBFailures.push({ check: "qg_missing_conditional", detail });
+    failedChecks.push("QG_MISSING_CONDITIONAL");
+  }
+
   if (phaseBFailures.length === 0) {
     // All Phase B checks passed.
     console.log(`${tag}: all checks passed len=${workingOutput.trim().length}`);
@@ -287,12 +629,48 @@ async function gateOneOutput(
         `INSUFFICIENT SUBSTANCE (${f.detail}): Expand into a substantive, specific answer ` +
           `of at least 200 words. Ground every point in the actual question.`,
       );
+    } else if (f.check === "qg_listicle_reject") {
+      problemDescriptions.push(
+        `LISTICLE FORMAT REJECTED (${f.detail}): The response is almost entirely bullet points ` +
+          `with insufficient prose. Rewrite as connected paragraphs with explicit reasoning. ` +
+          `Use bullet points sparingly, only for genuinely enumerable items.`,
+      );
+    } else if (f.check === "qg_fake_refusal") {
+      problemDescriptions.push(
+        `UNSUBSTANTIATED REFUSAL (${f.detail}): The response contains a refusal pattern ` +
+          `without providing a reasoning chain. Either provide partial reasoning with stated ` +
+          `assumptions, or reframe as advisory guidance with explicit justification (because / ` +
+          `therefore / given that, etc.).`,
+      );
+    } else if (f.check === "qg_missing_decision_boundary") {
+      problemDescriptions.push(
+        `MISSING DECISION BOUNDARY (${f.detail}): This session requires an explicit decision ` +
+          `statement. Add a clear "Decision:" or "Recommendation:" section that names the ` +
+          `specific outcome or course of action. Do NOT rewrite the existing analysis or ` +
+          `change confidence assessments — only add the missing decision boundary.`,
+      );
+    } else if (f.check === "qg_missing_conditional") {
+      problemDescriptions.push(
+        `MISSING CONDITIONAL FRAMING (${f.detail}): This session requires explicit conditional ` +
+          `framing (if X → then Y, or "when this condition occurs"). Add clear conditional ` +
+          `statements. Do NOT rewrite semantic claims or conclusions already present.`,
+      );
     }
   }
 
+  // Task #1334 — structural constraints for ALL repair passes.
+  // The LLM may correct structure, add missing section headers, fill empty required fields.
+  // It must NOT rewrite semantic claims, invent conclusions, change confidence scores,
+  // or alter decision statements already present in the original response.
   const repairSystemPrompt =
     "You are rewriting a response that has structural or content problems. " +
-    "Address every problem listed. No preamble. Output only the rewritten response.";
+    "Address every problem listed. No preamble. Output only the rewritten response.\n\n" +
+    "MANDATORY REPAIR CONSTRAINTS (violations cause immediate withhold):\n" +
+    "- Do NOT rewrite semantic claims already present in the original.\n" +
+    "- Do NOT invent new conclusions not supported by the existing analysis.\n" +
+    "- Do NOT change confidence scores, probability estimates, or numerical values.\n" +
+    "- Do NOT alter decision statements or recommendation verdicts already present.\n" +
+    "You may: add missing structural elements, expand prose, add reasoning chains, remove refusal language.";
 
   const repairUserPrompt =
     `USER QUESTION:\n"${userInput}"\n\n` +
@@ -333,6 +711,24 @@ async function gateOneOutput(
       failedChecks,
       withholdReason: `repair_too_short:len=${repairedOutput.length}`,
     };
+  }
+
+  // ── Task #1334: Deterministic semantic integrity check ───────────────────
+  // Runs immediately after repair succeeds (and the empty/short check passes).
+  // Guards against: decision statement removal, polarity flip, confidence mutation.
+  // This is a deterministic code-level enforcement of the LLM prompt constraints
+  // ("Do NOT alter decision statements / change confidence scores / invent conclusions").
+  {
+    const _semanticViolation = _checkRepairSemanticIntegrity(workingOutput, repairedOutput);
+    if (_semanticViolation) {
+      console.error(`${tag}: WITHHOLD — repair failed semantic integrity: ${_semanticViolation.reason}`);
+      return {
+        output: workingOutput,
+        wasRepaired,
+        failedChecks,
+        withholdReason: `repair_semantic_integrity_violation:${_semanticViolation.reason.slice(0, 120)}`,
+      };
+    }
   }
 
   // Re-check markup in repaired output
@@ -381,6 +777,43 @@ async function gateOneOutput(
   if (repairedOutput.trim().length < MIN_OUTPUT_LENGTH || isGenericBoilerplate(repairedOutput)) {
     console.error(`${tag}: WITHHOLD — repaired output still fails substance check`);
     return { output: workingOutput, wasRepaired, failedChecks, withholdReason: "substance_unresolved_after_repair" };
+  }
+
+  // ── Task #1334: Re-run the four named QG rules on repaired output ─────────
+  // These rules were checked pre-repair; if the LLM repair did not resolve
+  // them they must cause a withhold — never accept repaired output that still
+  // violates a named gate rule.
+
+  // QG_LISTICLE_REJECT post-repair
+  if (!isPersonalAdvisory) {
+    const postListicle = detectGeneralListicle(repairedOutput, userInput);
+    if (postListicle.isListicle) {
+      const detail = `bulletRatio=${postListicle.bulletRatio.toFixed(2)} substantiveChars=${postListicle.substantiveChars}`;
+      console.error(`${tag}: WITHHOLD — repaired output still fails QG_LISTICLE_REJECT: ${detail}`);
+      return { output: workingOutput, wasRepaired, failedChecks, withholdReason: `qg_listicle_reject_unresolved_after_repair:${detail}` };
+    }
+  }
+
+  // QG_FAKE_REFUSAL post-repair
+  const postFakeRefusal = detectFakeRefusal(repairedOutput);
+  if (postFakeRefusal.isFakeRefusal) {
+    const detail = `pattern="${postFakeRefusal.matchedPattern}" hasReasoning=${postFakeRefusal.hasReasoning}`;
+    console.error(`${tag}: WITHHOLD — repaired output still fails QG_FAKE_REFUSAL: ${detail}`);
+    return { output: workingOutput, wasRepaired, failedChecks, withholdReason: `qg_fake_refusal_unresolved_after_repair:${detail}` };
+  }
+
+  // QG_MISSING_DECISION_BOUNDARY post-repair
+  const postDecisionBoundary = detectMissingDecisionBoundary(repairedOutput, routeFamily);
+  if (postDecisionBoundary.isMissing) {
+    console.error(`${tag}: WITHHOLD — repaired output still fails QG_MISSING_DECISION_BOUNDARY (routeFamily=${routeFamily})`);
+    return { output: workingOutput, wasRepaired, failedChecks, withholdReason: `qg_missing_decision_boundary_unresolved_after_repair:routeFamily=${routeFamily}` };
+  }
+
+  // QG_MISSING_CONDITIONAL post-repair
+  const postConditional = detectMissingConditionalFraming(repairedOutput, routeFamily);
+  if (postConditional.isMissing) {
+    console.error(`${tag}: WITHHOLD — repaired output still fails QG_MISSING_CONDITIONAL (routeFamily=${routeFamily})`);
+    return { output: workingOutput, wasRepaired, failedChecks, withholdReason: `qg_missing_conditional_unresolved_after_repair:routeFamily=${routeFamily}` };
   }
 
   const repairReason = phaseBFailures.map((f) => f.check).join("+");

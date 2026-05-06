@@ -228,7 +228,10 @@ export const auditLogs = pgTable("audit_logs", {
   output: text("output"),
   details: json("details"),
   // Task #1325D: top-level category for structured audit routing.
-  // Values: 'ATTACHMENT_INGESTION' (and future categories).
+  // Values:
+  //   'ATTACHMENT_INGESTION' — file attachment processing events (Task #1325D)
+  //   'PUBLICATION_LIFECYCLE' — publication state transitions, invariant violations,
+  //     rescue promotions, sanitizer applications, and repair passes (Task #1334)
   // NULL on all pre-1325D rows (additive, backward-compatible).
   eventCategory: text("event_category"),
   createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),

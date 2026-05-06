@@ -72,6 +72,13 @@ import {
   type HardlockCategory,
 } from "@shared/governance-contract";
 import type { AuditLog } from "../../../shared/schema";
+import {
+  emitPublicationStateTransition,
+  emitRescuePathPromoted,
+  emitSanitizerApplied,
+  emitInvariantViolationCaught,
+} from "./publication-lifecycle-audit";
+import { checkPublicationStateInvariants } from "./terminal-outcome/persist-terminal-outcome";
 
 /**
  * Task #887 wiring: derive canonical {terminalState, publicationState} from a
@@ -274,6 +281,14 @@ export async function persistCanonicalTerminalState(
         console.log(
           `[BLOCK-MARKER-WRITEBACK] Session ${sessionId}: synthesizedOutput had BLOCK_* markers — persisted sanitized version (${synth.length} → ${(_synthSanitized ?? "").length} chars)`,
         );
+        // Task #1334 — emit SANITIZER_APPLIED audit event when BLOCK_* markers are stripped.
+        const _markerCount = (synth.match(/<!--\s*BLOCK_[A-Z0-9_]*\s*-->/g) ?? []).length;
+        emitSanitizerApplied(storage, {
+          sessionId,
+          markersStrippedCount: _markerCount > 0 ? _markerCount : 1,
+          writebackPerformed: true,
+          field: "synthesizedOutput",
+        });
       }
       // Task #1306 Bug-I (P12 non-hard-fail ADES path): for decision-type sessions
       // where ADES ran to completion (no hard-fail) and produced a substantive
@@ -302,6 +317,17 @@ export async function persistCanonicalTerminalState(
       const _pdoOnlySubstantive = _pdoIsSubstantive && !_synthIsSubstantive && !_stdIsSubstantive && !fpa;
       const v2Pub: TerminalOutcomePublicationState =
         _v2PubBase === "failed" && (_synthIsSubstantive || _stdIsSubstantive || _pdoOnlySubstantive) ? "advisory" : _v2PubBase;
+      // Task #1334 — emit RESCUE_PATH_PROMOTED when Bug-B (failed → advisory) fires.
+      if (_v2PubBase === "failed" && v2Pub === "advisory") {
+        const _rescueType = _pdoOnlySubstantive ? "PDO" : _stdIsSubstantive ? "Bug-C" : "Bug-B";
+        emitRescuePathPromoted(storage, {
+          rescueType: _rescueType,
+          fromState: "failed",
+          toState: "advisory",
+          sessionId,
+          detail: `substantive content found: synth=${_synthIsSubstantive} std=${_stdIsSubstantive} pdo=${_pdoOnlySubstantive}`,
+        });
+      }
       // Build a minimal but coherent resolver input. The resolver will
       // apply its precedence ladder; but if the upstream finalStatus
       // already disagrees with the resolver's branch (e.g. a hardlock),
@@ -521,6 +547,16 @@ export async function persistCanonicalTerminalState(
       // Task #1306 Bug-G), promote the effective publication state to advisory.
       const v2PubEffective: TerminalOutcomePublicationState =
         v2Pub === "withheld" && _resolverReturnedPublishable ? "advisory" : v2Pub;
+      // Task #1334 — emit RESCUE_PATH_PROMOTED for withheld → advisory promotion.
+      if (v2Pub === "withheld" && v2PubEffective === "advisory") {
+        emitRescuePathPromoted(storage, {
+          rescueType: "withheld-advisory",
+          fromState: "withheld",
+          toState: "advisory",
+          sessionId,
+          detail: `resolverReturned=${outcome.publicationState} resolverReturnedCertified=${_resolverReturnedCertified}`,
+        });
+      }
 
       // When reclassifying withheld → advisory, recompute the column defaults
       // and reason code for the promoted state so the persisted row is coherent.
@@ -580,13 +616,59 @@ export async function persistCanonicalTerminalState(
         withheldCauses: alignedWithheldCauses,
       };
       void v2ValidationFor; // retained for symmetry; legacy synthValidationState wins
-      await persistTerminalOutcome(storage, aligned);
-      // Map V2 publicationState back to the legacy InternalTerminalState
+
+      // Task #1334 — run soft invariant check before persistence, emit
+      // INVARIANT_VIOLATION_CAUGHT audit log if violations are found.
+      // This is non-throwing: violations are logged for observability and the
+      // persist call proceeds (the hard assertValidPublicationOutcome inside
+      // persistTerminalOutcome is the fail-closed gate).
+      {
+        const _invariantViolations = checkPublicationStateInvariants(
+          aligned,
+          aligned.finalAnswer ?? null,
+        );
+        if (_invariantViolations.length > 0) {
+          for (const _v of _invariantViolations) {
+            console.warn(
+              `[PUBLICATION-INVARIANT] session=${sessionId} ${_v.invariantCode}: ${_v.description} (recommendation=${_v.recommendation})`,
+            );
+            emitInvariantViolationCaught(storage, {
+              sessionId,
+              detectedState: aligned.publicationState,
+              correctedState: _v.recommendation,
+              violationDescription: _v.description,
+              violationCode: _v.invariantCode,
+            });
+          }
+        }
+      }
+
+      // Task #1334 — capture the actual persisted publication state.
+      // persistTerminalOutcome may apply an invariant reroute at the
+      // persistence boundary (e.g. certified → advisory when withheldCauses
+      // are non-empty, or advisory → failed when body is < 300 chars). The
+      // returned publicationState reflects the ACTUAL bytes written to the DB,
+      // which must be used for all downstream state references.
+      const _persistResult = await persistTerminalOutcome(storage, aligned);
+      const _actualPersistedPub = _persistResult.publicationState;
+
+      // Task #1334 — emit PUBLICATION_STATE_TRANSITION after successful persist.
+      // Use _actualPersistedPub (not v2PubEffective) so the audit event
+      // correctly records any boundary reroute applied inside the persister.
+      emitPublicationStateTransition(storage, {
+        sessionId,
+        fromState: _v2PubBase,
+        toState: _actualPersistedPub,
+        reason: resolvedReasonCodeEffective,
+        via: "persistCanonicalTerminalState",
+      });
+
+      // Map actual persisted publicationState back to the legacy InternalTerminalState
       // so the function's legacy return contract remains unchanged.
       const v2Internal: InternalTerminalState =
-        v2PubEffective === "certified" ? "VALID_DECISION" :
-        v2PubEffective === "advisory" ? "DEGRADED_DECISION" :
-        v2PubEffective === "withheld" ? "FAILED" : "HARDLOCK";
+        _actualPersistedPub === "certified" ? "VALID_DECISION" :
+        _actualPersistedPub === "advisory" ? "DEGRADED_DECISION" :
+        _actualPersistedPub === "withheld" ? "FAILED" : "HARDLOCK";
       // Governance fields (terminalState, terminalStateLocked,
       // governanceContractStampedAt) are now written atomically inside
       // the V2 writer's mirror — see `persistTerminalOutcome`. We only
@@ -603,9 +685,15 @@ export async function persistCanonicalTerminalState(
           details: {
             inputFinalStatus: finalStatus,
             inputOutputStatus: outputStatus,
-            v2PublicationState: v2PubEffective,
+            v2PublicationState: _actualPersistedPub,
             v2PubOriginal: v2Pub !== v2PubEffective ? v2Pub : undefined,
             reclassifiedFromWithheld: v2Pub !== v2PubEffective ? true : undefined,
+            // Surface any further reroute applied inside the persister itself
+            // (e.g. v2PubEffective="advisory" but invariant boundary forced "failed").
+            invariantBoundaryReroute:
+              _actualPersistedPub !== v2PubEffective
+                ? `${v2PubEffective}→${_actualPersistedPub}`
+                : undefined,
             sourceAnswerType: aligned.sourceAnswerType,
             via: "persistCanonicalTerminalState",
           },
@@ -613,7 +701,7 @@ export async function persistCanonicalTerminalState(
       } catch { /* non-fatal */ }
       return {
         terminalState: v2Internal,
-        publicationState: v2PubEffective,
+        publicationState: _actualPersistedPub,
       };
     } catch (e) {
       // V2 fail-loud: caller (watchdog/rescue) retries with proper envelope.

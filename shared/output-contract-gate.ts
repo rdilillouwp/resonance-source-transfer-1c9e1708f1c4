@@ -242,8 +242,11 @@ export function validateOutputContract(
   const isDeliveryState = publicationState === "advisory" || publicationState === "certified";
   const bodyHasRefusal = bodyStr.length > 0 && containsAny(bodyStr, REFUSAL_STRINGS);
   if (bodyHasRefusal) {
-    if (answerable) {
-      // Case (a): provably answerable prompt returning a refusal body.
+    if (isDeliveryState && answerable) {
+      // Case (a): provably answerable prompt returning a refusal body in a
+      // delivery state (advisory or certified). Withheld/failed states
+      // legitimately carry a canonical canned-refusal envelope and must not
+      // be flagged — the canned body is correct and expected for those states.
       failedAssertions.push("A2_ANSWERABLE_PROMPT_REFUSAL");
     } else if (isDeliveryState && !promptMeta.safetyBlocked && !promptMeta.userInput) {
       // Case (b): fail-closed — delivering a refusal body with no prompt
