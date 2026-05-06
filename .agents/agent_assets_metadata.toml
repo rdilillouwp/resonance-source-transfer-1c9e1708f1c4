@@ -1686,3 +1686,39 @@ id = "12qsJRtaTpGhXfXMMkZ-F"
 uri = "file://.local/reports/task-1311-report.md"
 type = "text"
 title = "Task #1311 — Full Report (PDF Attachment Support)"
+
+[[outputs]]
+id = "qZMys7k4uFpRLxADC_zm9"
+uri = "file://.local/qa/lodge-deal-review/report/COMBINED.md"
+type = "text"
+title = "COMBINED.md — Full 4-Section Lodge Report"
+
+[[outputs]]
+id = "Y6LFsREAoeFYnZwie2aS9"
+uri = "file://.local/qa/lodge-deal-review/report/01-USER-REPORT.md"
+type = "text"
+title = "01 — User Report (Baseline vs. Deep Analysis)"
+
+[[outputs]]
+id = "B8-ETI4heezA8sQcO6tCr"
+uri = "file://.local/qa/lodge-deal-review/report/02-BUG-REPORT.md"
+type = "text"
+title = "02 — Bug Report (4 bugs found)"
+
+[[outputs]]
+id = "sF29XT0eBkvbXmdpxGls5"
+uri = "file://.local/qa/lodge-deal-review/report/03-VISUAL-UI-AUDIT.md"
+type = "text"
+title = "03 — Visual UI Audit"
+
+[[outputs]]
+id = "YH2G4bA8hRB5EG8lerXpe"
+uri = "file://.local/qa/lodge-deal-review/report/04-CODER-REPORT.md"
+type = "text"
+title = "04 — Coder / Engineer Report"
+
+[[outputs]]
+id = "ztb6iQKDtp1GdFyzusSkl"
+uri = "file://.local/qa/lodge-deal-review/lodge-deal-review-bundle.tar.gz"
+type = "unspecified"
+title = "lodge-deal-review-bundle.tar.gz — Full Bundle (all 5 files)"
