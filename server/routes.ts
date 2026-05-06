@@ -13088,6 +13088,12 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
       const provenanceHash = createHash("sha256").update(extractedText).digest("hex");
       const extractionMethod: ExtractionMethod = isPdf ? "pdf-parse" : "mammoth";
 
+      // Task #1325D: retain full pre-truncation text for chunking.
+      // The chunk pipeline runs on the complete extracted text so the 500-chunk
+      // ceiling is the only materialization limit — not the 150k legacy cap.
+      // The legacy prompt-flattening path (retry-manager.ts) is unmodified.
+      const fullExtractedText = extractedText;
+
       const { applyAttachmentTruncation } = await import("../shared/attachment-truncation");
       const truncResult = applyAttachmentTruncation(extractedText);
       extractedText = truncResult.extractedText;
@@ -13133,6 +13139,100 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
       }).catch((auditErr: unknown) => {
         console.warn("[upload-document] ingestion audit write failed (non-fatal):", auditErr instanceof Error ? auditErr.message : String(auditErr));
       });
+
+      // Task #1325D: deterministic chunking & ingestion audit logs.
+      // Runs immediately after provenance recording; never blocks the HTTP response.
+      // Chunking runs on the FULL pre-truncation text (fullExtractedText) so the
+      // 500-chunk ceiling is the only materialization limit. The legacy
+      // prompt-flattening path in retry-manager.ts uses the truncated extractedText
+      // stored in source_documents.extractedText and is unmodified.
+      (async () => {
+        try {
+          const { chunkDocument } = await import("./lib/attachment/chunker");
+
+          // ATTACHMENT_INGESTION_START
+          await storage.createAuditLog({
+            sessionId: null,
+            action: "attachment_ingestion_start",
+            eventCategory: "ATTACHMENT_INGESTION",
+            details: {
+              documentId: doc.id,
+              extractionMethod,
+              originalCharCount,
+            },
+          });
+
+          // Chunk the full pre-truncation text — not the 150k-capped version.
+          const chunkResult = chunkDocument(fullExtractedText);
+
+          // ATTACHMENT_TRUNCATION — fires only when the 500-chunk ceiling was reached.
+          if (chunkResult.wasTruncated) {
+            await storage.createAuditLog({
+              sessionId: null,
+              action: "attachment_truncation",
+              eventCategory: "ATTACHMENT_INGESTION",
+              details: {
+                documentId: doc.id,
+                chunksStored: chunkResult.chunks.length,
+                chunksWouldHaveBeenRequired: chunkResult.totalChunksIfUnlimited,
+                truncationThreshold: 500,
+                extractedTextLength: fullExtractedText.length,
+                charsDiscarded: chunkResult.charsDiscarded,
+              },
+            });
+          }
+
+          // Persist all materialised chunks and atomically update ingestion status.
+          // insertDocumentChunksAndFinalize wraps both writes in a transaction
+          // so partial success (chunks stored but status not updated) cannot occur.
+          // ON CONFLICT DO NOTHING guards against duplicate rows on retries.
+          const chunkRows = chunkResult.chunks.map(c => ({
+            sourceDocumentId: doc.id,
+            chunkIndex: c.chunkIndex,
+            content: c.content,
+            charCount: c.charCount,
+            byteRangeStart: c.byteRangeStart,
+            byteRangeEnd: c.byteRangeEnd,
+          }));
+          await storage.insertDocumentChunksAndFinalize(doc.id, chunkRows, chunkResult.chunks.length);
+
+          // ATTACHMENT_CHUNKED
+          await storage.createAuditLog({
+            sessionId: null,
+            action: "attachment_chunked",
+            eventCategory: "ATTACHMENT_INGESTION",
+            details: {
+              documentId: doc.id,
+              chunkCount: chunkResult.chunks.length,
+              wasTruncated: chunkResult.wasTruncated,
+            },
+          });
+
+          // ATTACHMENT_INGESTION_COMPLETE
+          await storage.createAuditLog({
+            sessionId: null,
+            action: "attachment_ingestion_complete",
+            eventCategory: "ATTACHMENT_INGESTION",
+            details: {
+              documentId: doc.id,
+              finalChunkCount: chunkResult.chunks.length,
+            },
+          });
+        } catch (chunkErr: unknown) {
+          console.warn("[upload-document] chunking failed (non-fatal):", chunkErr instanceof Error ? chunkErr.message : String(chunkErr));
+          // ATTACHMENT_INGESTION_FAILED
+          storage.createAuditLog({
+            sessionId: null,
+            action: "attachment_ingestion_failed",
+            eventCategory: "ATTACHMENT_INGESTION",
+            details: {
+              documentId: doc.id,
+              errorReason: chunkErr instanceof Error ? chunkErr.message : String(chunkErr),
+            },
+          }).catch(() => {});
+          storage.updateSourceDocumentIngestion(doc.id, 0, "failed").catch(() => {});
+        }
+      })();
 
       return res.json({
         documentId: doc.id,

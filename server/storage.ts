@@ -104,6 +104,8 @@ benchmarks, benchmarkRuns, benchmarkResults,
   type SynthesisAttempt,
   sourceDocuments,
   type SourceDocument, type InsertSourceDocument,
+  documentChunks,
+  type DocumentChunk, type InsertDocumentChunk,
 } from "@shared/schema";
 import { eq, desc, asc, and, or, gte, gt, count, lt, lte, sql, isNotNull, ne, isNull, sum } from "drizzle-orm";
 import { randomBytes, randomUUID, createHash } from "crypto";
@@ -526,6 +528,10 @@ export interface IStorage {
   getSourceDocument(id: number): Promise<SourceDocument | undefined>;
   getSourceDocumentBySession(sessionId: number): Promise<SourceDocument | undefined>;
   linkSourceDocumentToSession(documentId: number, sessionId: number): Promise<void>;
+  updateSourceDocumentIngestion(documentId: number, chunkCount: number, ingestionStatus: string): Promise<void>;
+  insertDocumentChunks(chunks: InsertDocumentChunk[]): Promise<DocumentChunk[]>;
+  insertDocumentChunksAndFinalize(documentId: number, chunks: InsertDocumentChunk[], chunkCount: number): Promise<DocumentChunk[]>;
+  getChunksBySourceDocument(sourceDocumentId: number): Promise<DocumentChunk[]>;
 
   getUserSessionByToken(token: string): Promise<UserSession | undefined>;
   getUserSessionById(id: number): Promise<UserSession | undefined>;
@@ -3673,6 +3679,39 @@ export class DatabaseStorage implements IStorage {
     await db.update(sourceDocuments)
       .set({ sessionId })
       .where(eq(sourceDocuments.id, documentId));
+  }
+
+  async updateSourceDocumentIngestion(documentId: number, chunkCount: number, ingestionStatus: string): Promise<void> {
+    await db.update(sourceDocuments)
+      .set({ chunkCount, ingestionStatus })
+      .where(eq(sourceDocuments.id, documentId));
+  }
+
+  async insertDocumentChunks(chunks: InsertDocumentChunk[]): Promise<DocumentChunk[]> {
+    if (chunks.length === 0) return [];
+    return await db.insert(documentChunks).values(chunks).onConflictDoNothing().returning();
+  }
+
+  async insertDocumentChunksAndFinalize(documentId: number, chunks: InsertDocumentChunk[], chunkCount: number): Promise<DocumentChunk[]> {
+    if (chunks.length === 0) {
+      await db.update(sourceDocuments)
+        .set({ chunkCount: 0, ingestionStatus: "chunked" })
+        .where(eq(sourceDocuments.id, documentId));
+      return [];
+    }
+    return await db.transaction(async (tx) => {
+      const inserted = await tx.insert(documentChunks).values(chunks).onConflictDoNothing().returning();
+      await tx.update(sourceDocuments)
+        .set({ chunkCount, ingestionStatus: "chunked" })
+        .where(eq(sourceDocuments.id, documentId));
+      return inserted;
+    });
+  }
+
+  async getChunksBySourceDocument(sourceDocumentId: number): Promise<DocumentChunk[]> {
+    return await db.select().from(documentChunks)
+      .where(eq(documentChunks.sourceDocumentId, sourceDocumentId))
+      .orderBy(asc(documentChunks.chunkIndex));
   }
 
   async getUserSessionByToken(token: string): Promise<UserSession | undefined> {

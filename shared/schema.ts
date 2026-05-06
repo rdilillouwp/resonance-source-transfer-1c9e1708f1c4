@@ -227,6 +227,10 @@ export const auditLogs = pgTable("audit_logs", {
   prompt: text("prompt"),
   output: text("output"),
   details: json("details"),
+  // Task #1325D: top-level category for structured audit routing.
+  // Values: 'ATTACHMENT_INGESTION' (and future categories).
+  // NULL on all pre-1325D rows (additive, backward-compatible).
+  eventCategory: text("event_category"),
   createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
 });
 
@@ -2451,3 +2455,27 @@ export const insertSourceDocumentSchema = createInsertSchema(sourceDocuments).om
 });
 export type InsertSourceDocument = z.infer<typeof insertSourceDocumentSchema>;
 export type SourceDocument = typeof sourceDocuments.$inferSelect;
+
+// Task #1325D — Deterministic Chunking & Ingestion Audit Logs
+// Each row is one deterministic chunk of a source_documents record.
+// Chunks are created immediately after text extraction and stored with full provenance.
+export const documentChunks = pgTable("document_chunks", {
+  id: serial("id").primaryKey(),
+  sourceDocumentId: integer("source_document_id").references(() => sourceDocuments.id).notNull(),
+  chunkIndex: integer("chunk_index").notNull(),
+  content: text("content").notNull(),
+  charCount: integer("char_count").notNull(),
+  byteRangeStart: integer("byte_range_start").notNull(),
+  byteRangeEnd: integer("byte_range_end").notNull(),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+}, (table) => ({
+  // Unique constraint prevents duplicate chunk rows on retries.
+  sourceChunkUnique: uniqueIndex("document_chunks_source_chunk_unique").on(table.sourceDocumentId, table.chunkIndex),
+}));
+
+export const insertDocumentChunkSchema = createInsertSchema(documentChunks).omit({
+  id: true,
+  createdAt: true,
+});
+export type InsertDocumentChunk = z.infer<typeof insertDocumentChunkSchema>;
+export type DocumentChunk = typeof documentChunks.$inferSelect;

@@ -73,6 +73,7 @@ col app_settings.value type=text/text null=NO default=
 col audit_logs.action type=text/text null=NO default=
 col audit_logs.created_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
 col audit_logs.details type=json/json null=YES default=
+col audit_logs.event_category type=text/text null=YES default=
 col audit_logs.id type=integer/int4 null=NO default=nextval('audit_logs_id_seq'::regclass)
 col audit_logs.output type=text/text null=YES default=
 col audit_logs.phase_execution_id type=integer/int4 null=YES default=
@@ -434,6 +435,14 @@ col decision_proof_objects.reasoning_fingerprint type=text/text null=NO default=
 col decision_proof_objects.replay_data type=json/json null=NO default=
 col decision_proof_objects.session_id type=integer/int4 null=NO default=
 col decision_proof_objects.timestamp type=text/text null=NO default=
+col document_chunks.byte_range_end type=integer/int4 null=NO default=
+col document_chunks.byte_range_start type=integer/int4 null=NO default=
+col document_chunks.char_count type=integer/int4 null=NO default=
+col document_chunks.chunk_index type=integer/int4 null=NO default=
+col document_chunks.content type=text/text null=NO default=
+col document_chunks.created_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col document_chunks.id type=integer/int4 null=NO default=nextval('document_chunks_id_seq'::regclass)
+col document_chunks.source_document_id type=integer/int4 null=NO default=
 col ecpe_pattern_memory.claim_id type=integer/int4 null=NO default=
 col ecpe_pattern_memory.created_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
 col ecpe_pattern_memory.credibility_score type=real/float4 null=NO default=
@@ -1287,6 +1296,8 @@ con decision_certificates u decision_certificates_session_id_unique: UNIQUE (ses
 con decision_proof_objects p decision_proof_objects_pkey: PRIMARY KEY (id)
 con decision_proof_objects f decision_proof_objects_session_id_sessions_id_fk: FOREIGN KEY (session_id) REFERENCES sessions(id)
 con decision_proof_objects u decision_proof_objects_session_id_unique: UNIQUE (session_id)
+con document_chunks p document_chunks_pkey: PRIMARY KEY (id)
+con document_chunks f document_chunks_source_document_id_fkey: FOREIGN KEY (source_document_id) REFERENCES source_documents(id)
 con ecpe_pattern_memory f ecpe_pattern_memory_claim_id_claim_objects_id_fk: FOREIGN KEY (claim_id) REFERENCES claim_objects(id)
 con ecpe_pattern_memory p ecpe_pattern_memory_pkey: PRIMARY KEY (id)
 con emergent_functions u emergent_functions_ef_id_unique: UNIQUE (ef_id)
@@ -1501,6 +1512,8 @@ idx decision_certificates.decision_certificates_pkey: CREATE UNIQUE INDEX decisi
 idx decision_certificates.decision_certificates_session_id_unique: CREATE UNIQUE INDEX decision_certificates_session_id_unique ON public.decision_certificates USING btree (session_id)
 idx decision_proof_objects.decision_proof_objects_pkey: CREATE UNIQUE INDEX decision_proof_objects_pkey ON public.decision_proof_objects USING btree (id)
 idx decision_proof_objects.decision_proof_objects_session_id_unique: CREATE UNIQUE INDEX decision_proof_objects_session_id_unique ON public.decision_proof_objects USING btree (session_id)
+idx document_chunks.document_chunks_pkey: CREATE UNIQUE INDEX document_chunks_pkey ON public.document_chunks USING btree (id)
+idx document_chunks.document_chunks_source_chunk_unique: CREATE UNIQUE INDEX document_chunks_source_chunk_unique ON public.document_chunks USING btree (source_document_id, chunk_index)
 idx ecpe_pattern_memory.ecpe_pattern_memory_pkey: CREATE UNIQUE INDEX ecpe_pattern_memory_pkey ON public.ecpe_pattern_memory USING btree (id)
 idx emergent_functions.emergent_functions_ef_id_unique: CREATE UNIQUE INDEX emergent_functions_ef_id_unique ON public.emergent_functions USING btree (ef_id)
 idx emergent_functions.emergent_functions_pkey: CREATE UNIQUE INDEX emergent_functions_pkey ON public.emergent_functions USING btree (id)
