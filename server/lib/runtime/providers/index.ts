@@ -89,7 +89,16 @@ export function getAdminIntegratedProviders(): string[] {
 // cannot diverge from the fingerprint. See `dispatchProviderCall`.
 export const PROVIDER_DEFAULT_MODELS: Record<ProviderName, string> = {
   openai: "gpt-4o",
-  anthropic: "claude-3-5-sonnet-latest",
+  // Task #1321 — the server-side API key is provisioned for Claude 4 and has
+  // NO access to Claude 3.x models (all returned 404). The startup provider
+  // health check (server/lib/provider-health.ts) probes available models and
+  // patches this value at runtime to the first working model it finds. The
+  // initial value here is the preferred baseline for BYOK users who bring a
+  // Claude 3.5-capable key; it will be overridden immediately on startup if
+  // the server-side key reports a different accessible model family.
+  // NOTE: This object is intentionally mutable to allow runtime patching by
+  // the health-check probe. Do not freeze/seal it.
+  anthropic: "claude-sonnet-4-6",
   gemini: "gemini-1.5-flash",
 };
 

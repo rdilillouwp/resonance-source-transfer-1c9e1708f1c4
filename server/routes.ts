@@ -3444,6 +3444,17 @@ export async function registerRoutes(
     startPoolMetricsLogging(5 * 60 * 1000);
   });
 
+  // Task #1321 — startup provider health check (fire-and-forget, non-blocking).
+  // Runs 5 s after bind so the HTTP listener is fully settled and keepalive
+  // pools are initialised before probes fire. Results are stored in memory and
+  // surfaced via GET /api/system/status → providerHealth.
+  bindGate.then(() => {
+    console.log("[BOOT-BG] starting: provider health probes");
+    import("./lib/provider-health").then(({ scheduleStartupProviderHealthCheck }) => {
+      scheduleStartupProviderHealthCheck(5_000);
+    }).catch(err => console.warn("[BOOT-BG] provider-health import failed:", err instanceof Error ? err.message : String(err)));
+  });
+
   // --- PERIODIC: re-run cleanup every 5 minutes for sessions orphaned after startup ---
   // Started after bindGate so the HTTP listener binds before background work runs.
   bindGate.then(() => {

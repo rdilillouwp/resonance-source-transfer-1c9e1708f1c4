@@ -13,6 +13,7 @@ import {
 import { PROVIDER_RECEIPT_BODY_ARCHIVE_AGE_DAYS } from "../lib/runtime/audit-logger";
 import { getRegisteredFailureAlarmSnapshots } from "../lib/background/failure-alarm";
 import { MIRROR_DRIFT_AUDIT_KINDS, type MirrorDriftKind } from "../lib/alerts/mirror-drift-alert";
+import { getProviderHealth, runProviderHealthChecks } from "../lib/provider-health";
 
 // Task #1037 — recent-window for admin mirror-drift triage.
 const MIRROR_DRIFT_WINDOW_MS = 24 * 60 * 60 * 1000;
@@ -170,6 +171,8 @@ systemHealthRouter.get("/api/system/status", async (req, res) => {
       version: "1.1",
       section0: "ENFORCED",
       providers: { openai: "ACTIVE" },
+      // Task #1321 — per-provider live health derived from startup probes.
+      providerHealth: getProviderHealth(),
       stats: {
         protocols: protocols.length,
         sessions: sessions.length,
@@ -196,6 +199,25 @@ systemHealthRouter.get("/api/system/status", async (req, res) => {
   } catch (err) {
     logRouteError(req, err, "SYSTEM-STATUS");
     return res.status(500).json({ message: "Internal server error." });
+  }
+});
+
+// Task #1321 — allow admins to manually re-probe all AI providers without
+// restarting the server (e.g. after rotating an API key or to confirm a
+// degraded provider has recovered).
+systemHealthRouter.post("/api/admin/provider-health/refresh", async (req, res) => {
+  if (!(await checkIsAdmin(req))) {
+    return res.status(404).end();
+  }
+  try {
+    const health = await runProviderHealthChecks();
+    return res.json({ ok: true, providerHealth: health });
+  } catch (err) {
+    logRouteError(req, err, "PROVIDER-HEALTH-REFRESH");
+    return res.status(500).json({
+      ok: false,
+      message: err instanceof Error ? err.message : "Internal server error.",
+    });
   }
 });
 

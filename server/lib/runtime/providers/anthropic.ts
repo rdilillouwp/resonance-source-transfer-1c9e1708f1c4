@@ -56,7 +56,14 @@ function isTransientHttpStatus(status: number): boolean {
 export async function callAnthropic(
   messages: ModelMessage[],
   userApiKey: string,
-  model: string = "claude-sonnet-4-20250514",
+  // Task #1321 — aligned with PROVIDER_DEFAULT_MODELS (claude-sonnet-4-6);
+  // the hardcoded per-function default is only a last-resort guard for
+  // direct callers that bypass callModel(). callModel() always resolves
+  // from the PROVIDER_DEFAULT_MODELS table and passes the value explicitly,
+  // so this default is effectively unreachable from the normal runtime path.
+  // The health-check probe may patch PROVIDER_DEFAULT_MODELS at runtime to a
+  // different model if this key is in a restricted workspace.
+  model: string = "claude-sonnet-4-6",
   // Task #1103 — production run #93 hung on synthesis Step 1/5 because the
   // Anthropic fallback's raw fetch had no abort path. The synthesizer's
   // Promise.race timeout would resolve, but the underlying fetch held the

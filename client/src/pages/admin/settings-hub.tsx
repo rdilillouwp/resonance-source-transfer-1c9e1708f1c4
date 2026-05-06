@@ -4,7 +4,7 @@ import { queryClient, apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { WolfPageHeader } from "@/components/wolf-page-header";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Settings, BookOpen, ShieldCheck, Database, CheckCircle2, AlertTriangle, RefreshCw, Archive, ShieldAlert } from "lucide-react";
+import { Settings, BookOpen, ShieldCheck, Database, CheckCircle2, AlertTriangle, RefreshCw, Archive, ShieldAlert, Wifi, WifiOff, Loader2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Link } from "wouter";
 
@@ -37,8 +37,25 @@ interface MirrorDriftStatus {
   truncated: boolean;
 }
 
+type ProviderHealthStatus = "ok" | "degraded" | "unconfigured" | "pending";
+
+interface ProviderHealthResult {
+  status: ProviderHealthStatus;
+  model: string | null;
+  checkedAt: string | null;
+  latencyMs: number | null;
+  error: string | null;
+}
+
+interface AllProviderHealth {
+  openai: ProviderHealthResult;
+  anthropic: ProviderHealthResult;
+  gemini: ProviderHealthResult;
+}
+
 interface SystemStatusEnvelope {
   mirrorDriftAlerts?: MirrorDriftStatus | null;
+  providerHealth?: AllProviderHealth | null;
 }
 
 const MIRROR_DRIFT_KIND_LABEL: Record<MirrorDriftKind, string> = {
@@ -398,6 +415,162 @@ function formatInterval(ms: number): string {
   if (hr < 24) return `${hr}h`;
   const d = Math.floor(hr / 24);
   return `${d}d`;
+}
+
+const PROVIDER_LABEL: Record<string, string> = {
+  openai: "OpenAI",
+  anthropic: "Anthropic",
+  gemini: "Gemini",
+};
+
+function ProviderHealthBadge({ result }: { result: ProviderHealthResult }) {
+  if (result.status === "ok") {
+    return (
+      <Badge className="bg-emerald-500/15 text-emerald-400 border-emerald-500/30" data-testid="provider-health-badge-ok">
+        <CheckCircle2 className="w-3 h-3 mr-1" /> OK
+      </Badge>
+    );
+  }
+  if (result.status === "degraded") {
+    return (
+      <Badge className="bg-red-500/15 text-red-400 border-red-500/40" data-testid="provider-health-badge-degraded">
+        <WifiOff className="w-3 h-3 mr-1" /> Degraded
+      </Badge>
+    );
+  }
+  if (result.status === "unconfigured") {
+    return (
+      <Badge className="bg-yellow-500/15 text-yellow-400 border-yellow-500/30" data-testid="provider-health-badge-unconfigured">
+        <AlertTriangle className="w-3 h-3 mr-1" /> Unconfigured
+      </Badge>
+    );
+  }
+  return (
+    <Badge className="bg-white/5 text-white/40 border-white/10" data-testid="provider-health-badge-pending">
+      Pending
+    </Badge>
+  );
+}
+
+function ProviderHealthPanel() {
+  const { toast } = useToast();
+  const { data, isLoading } = useQuery<SystemStatusEnvelope>({
+    queryKey: ["/api/system/status"],
+    refetchInterval: 60_000,
+  });
+
+  const refresh = useMutation({
+    mutationFn: async () => {
+      const res = await apiRequest("POST", "/api/admin/provider-health/refresh");
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/system/status"] });
+      toast({ title: "Provider health refreshed", description: "Probe results updated." });
+    },
+    onError: (err: unknown) => {
+      queryClient.invalidateQueries({ queryKey: ["/api/system/status"] });
+      toast({
+        title: "Refresh failed",
+        description: err instanceof Error ? err.message : "Unknown error.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const health = data?.providerHealth;
+  const anyDegraded = health && (
+    health.openai.status === "degraded" ||
+    health.anthropic.status === "degraded" ||
+    health.gemini.status === "degraded"
+  );
+  const accent = anyDegraded ? "rgba(239,68,68,0.95)" : "rgba(0,229,255,0.85)";
+  const borderAccent = anyDegraded ? "rgba(239,68,68,0.35)" : "rgba(0,229,255,0.15)";
+
+  return (
+    <div
+      className="glass-panel rounded-xl p-6 space-y-4"
+      style={{ border: `1px solid ${borderAccent}` }}
+      data-testid="provider-health-panel"
+    >
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-2">
+          <Wifi className="w-4 h-4" style={{ color: accent }} />
+          <span className="font-orbitron text-sm tracking-wider font-bold" style={{ color: accent }}>
+            AI Provider Health
+          </span>
+        </div>
+        <button
+          onClick={() => refresh.mutate()}
+          disabled={refresh.isPending}
+          className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-mono text-white/55 hover:text-white/80 transition-colors"
+          style={{ background: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.08)" }}
+          data-testid="button-provider-health-refresh"
+        >
+          {refresh.isPending ? (
+            <Loader2 className="w-3 h-3 animate-spin" />
+          ) : (
+            <RefreshCw className="w-3 h-3" />
+          )}
+          Re-probe
+        </button>
+      </div>
+
+      {isLoading ? (
+        <div className="text-sm font-mono text-white/40" data-testid="provider-health-loading">Loading...</div>
+      ) : !health ? (
+        <div className="text-sm font-mono text-white/40" data-testid="provider-health-unavailable">
+          Probe results not yet available — results appear ~5 s after server start.
+        </div>
+      ) : (
+        <div className="space-y-3" data-testid="provider-health-rows">
+          {(["openai", "anthropic", "gemini"] as const).map((p) => {
+            const r = health[p];
+            return (
+              <div
+                key={p}
+                className="rounded-lg p-3 space-y-1.5"
+                style={{ background: "rgba(255,255,255,0.03)", border: "1px solid rgba(255,255,255,0.06)" }}
+                data-testid={`provider-health-row-${p}`}
+              >
+                <div className="flex items-center justify-between">
+                  <span className="text-sm font-mono font-semibold text-white/80">{PROVIDER_LABEL[p] ?? p}</span>
+                  <ProviderHealthBadge result={r} />
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs font-mono text-white/50">
+                  <div data-testid={`provider-health-model-${p}`}>
+                    <span className="text-white/30 uppercase tracking-wider">Model</span>
+                    <div className="text-white/65 truncate">{r.model ?? "—"}</div>
+                  </div>
+                  <div data-testid={`provider-health-latency-${p}`}>
+                    <span className="text-white/30 uppercase tracking-wider">Latency</span>
+                    <div className="text-white/65">
+                      {r.latencyMs != null ? `${r.latencyMs.toLocaleString()} ms` : "—"}
+                    </div>
+                  </div>
+                  <div data-testid={`provider-health-checked-${p}`}>
+                    <span className="text-white/30 uppercase tracking-wider">Last checked</span>
+                    <div className="text-white/65">
+                      {r.checkedAt ? new Date(r.checkedAt).toLocaleTimeString() : "—"}
+                    </div>
+                  </div>
+                </div>
+                {r.error && (
+                  <div
+                    className="mt-1 rounded p-2 text-xs font-mono text-red-300/80 break-words"
+                    style={{ background: "rgba(239,68,68,0.06)", border: "1px solid rgba(239,68,68,0.20)" }}
+                    data-testid={`provider-health-error-${p}`}
+                  >
+                    {r.error}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
 }
 
 function ReceiptArchivePanel() {
@@ -797,6 +970,7 @@ export default function SettingsHub() {
         </TabsContent>
         <TabsContent value="schema" className="mt-6 space-y-6">
           <SchemaHealthPanel />
+          <ProviderHealthPanel />
           <MirrorDriftPanel />
           <ReceiptArchivePanel />
         </TabsContent>
