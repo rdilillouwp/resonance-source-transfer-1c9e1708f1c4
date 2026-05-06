@@ -20,7 +20,7 @@ import {
 import { HelpIcon } from "./shared-ui";
 import { AnalysisTypeSelector } from "./analysis-type-selector";
 
-export function CommandInput({ input, setInput, onRun, runState, selectedProvider, contentType, setContentType, imageData, setImageData, documentId, setDocumentId, documentFilename, setDocumentFilename, viewOnly, isAdmin, analysisType, setAnalysisType, notifyEmail, setNotifyEmail, disableMemory, setDisableMemory, complexityWarning, onDismissWarning, creditBalance, executionMode, onExecutionModeChange, autoSuggestedMode }: {
+export function CommandInput({ input, setInput, onRun, runState, selectedProvider, contentType, setContentType, imageData, setImageData, documentId, setDocumentId, documentFilename, setDocumentFilename, onDocumentUploaded, viewOnly, isAdmin, analysisType, setAnalysisType, notifyEmail, setNotifyEmail, disableMemory, setDisableMemory, complexityWarning, onDismissWarning, creditBalance, executionMode, onExecutionModeChange, autoSuggestedMode }: {
   input: string; setInput: (v: string) => void;
   onRun: () => void; runState: RunState;
   selectedProvider: ProviderName;
@@ -32,6 +32,7 @@ export function CommandInput({ input, setInput, onRun, runState, selectedProvide
   setDocumentId: (v: string | null) => void;
   documentFilename: string | null;
   setDocumentFilename: (v: string | null) => void;
+  onDocumentUploaded?: (meta: { filename: string; charCount: number }) => void;
   viewOnly?: boolean;
   isAdmin?: boolean;
   analysisType: SelectedAnalysisType | null;
@@ -150,6 +151,7 @@ export function CommandInput({ input, setInput, onRun, runState, selectedProvide
         setUploadedFileName(file.name);
         setUploadedCharCount(charCount);
         setUploadedWasTruncated(!!wasTruncated);
+        onDocumentUploaded?.({ filename: docFilename ?? file.name, charCount });
         toast({
           title: "Document ready",
           description: `${docFilename ?? file.name} — ${charCount.toLocaleString()} characters extracted${wasTruncated ? " (first 150k used)" : ""} and attached for analysis.`,

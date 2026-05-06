@@ -8,7 +8,7 @@ import {
   Shield, CheckCircle2, Lock, Copy, Download, ChevronDown, ChevronRight,
   AlertCircle, Hash, Clock, Loader2, ExternalLink, MessageSquare, Brain,
   Zap, ArrowLeftRight, FileCheck, Award, Info, ThumbsUp, Microscope, Gauge,
-  Eye, EyeOff, ShieldCheck, Target, AlertTriangle, XCircle,
+  Eye, EyeOff, ShieldCheck, Target, AlertTriangle, XCircle, FileText,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip";
@@ -3093,6 +3093,25 @@ export default function SessionView() {
             publicationReasonCode={effectiveData.publicationReasonCode ?? null}
           />
         </div>
+
+        {effectiveData.sourceDocumentMeta && (
+          <div className="mb-5 flex items-center gap-2" data-testid="section-source-document">
+            <span
+              className="inline-flex items-center gap-1.5 text-[12px] font-mono px-2 py-1 rounded"
+              style={{ background: "rgba(0,229,255,0.06)", border: "1px solid rgba(0,229,255,0.20)", color: "rgba(0,229,255,0.80)" }}
+              data-testid="badge-source-document"
+            >
+              <FileText className="w-3 h-3" />
+              SOURCE DOCUMENT
+            </span>
+            <span className="text-sm font-mono" style={{ color: "rgba(255,255,255,0.70)" }} data-testid="text-source-document-filename">
+              {effectiveData.sourceDocumentMeta.filename}
+            </span>
+            <span className="text-xs font-mono" style={{ color: "rgba(255,255,255,0.35)" }} data-testid="text-source-document-charcount">
+              {effectiveData.sourceDocumentMeta.charCount.toLocaleString()} chars
+            </span>
+          </div>
+        )}
 
         {/* Task #775 — PublicResponseCard. The query lands with `null` while
             the server-side PUBLIC_RESPONSE_V2 flag is OFF, in which case the

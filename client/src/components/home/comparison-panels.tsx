@@ -311,7 +311,7 @@ function HomeDepthPreviewPanel({ bullets, userInput, sessionId }: { bullets: str
   );
 }
 
-export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, isAdmin, activeTab, etaSecs, onInteractionSignal, interactionSignal, showInteraction, synthesizing: synthesizingProp, userInput, clarificationCountdown }: {
+export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, isAdmin, activeTab, etaSecs, onInteractionSignal, interactionSignal, showInteraction, synthesizing: synthesizingProp, userInput, clarificationCountdown, sourceDocumentMeta }: {
   status: PublicStatus | null; runState: RunState; elapsedSeconds: number; sessionId: number | null; isAdmin?: boolean; activeTab?: ResultTab; etaSecs: EtaResult;
   onInteractionSignal?: (signal: StructureInteractionSignal) => void;
   interactionSignal?: StructureInteractionSignal | null;
@@ -319,6 +319,7 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
   synthesizing?: boolean;
   userInput?: string;
   clarificationCountdown?: number;
+  sourceDocumentMeta?: { filename: string; charCount: number | null } | null;
 }) {
   const [generatedImage, setGeneratedImage] = useState<{ imageBase64: string; prompt: string } | null>(null);
   const [showIpModal, setShowIpModal] = useState(false);
@@ -563,11 +564,12 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
           boxShadow: runState === "completed" ? "0 0 24px rgba(0,229,255,0.08)" : runState === "hardlocked" ? "0 0 24px rgba(239,68,68,0.04)" : runState === "knowledge_gap" ? "0 0 24px rgba(245,158,11,0.04)" : synthesizing ? "0 0 20px rgba(0,229,255,0.05)" : "none",
         }}
         data-testid="panel-resonance">
-        <div className="px-3 py-2 border-b flex items-center justify-between shrink-0"
+        <div className="px-3 py-2 border-b flex flex-col gap-1 shrink-0"
           style={{
             borderColor: runState === "hardlocked" ? "rgba(239,68,68,0.12)" : runState === "knowledge_gap" ? "rgba(245,158,11,0.12)" : "rgba(0,229,255,0.08)",
             background: runState === "hardlocked" ? "rgba(30,8,8,0.3)" : runState === "knowledge_gap" ? "rgba(30,20,0,0.3)" : "rgba(0,229,255,0.03)",
           }}>
+          <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Shield className="w-3 h-3" style={{ color: runState === "hardlocked" ? "rgba(239,68,68,0.65)" : runState === "knowledge_gap" ? "rgba(245,158,11,0.65)" : "rgba(0,229,255,0.88)" }} />
             <span className="font-orbitron text-sm tracking-wider" style={{ color: runState === "hardlocked" ? "rgba(239,68,68,0.7)" : runState === "knowledge_gap" ? "rgba(245,158,11,0.7)" : "rgba(0,229,255,0.88)" }}>
@@ -626,6 +628,27 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
               </span>
             )}
           </div>
+          </div>
+          {sourceDocumentMeta && (
+            <div className="flex items-center gap-2 pt-0.5" data-testid="row-source-document-protocol">
+              <span
+                className="inline-flex items-center gap-1 text-[11px] font-mono px-1.5 py-0.5 rounded"
+                style={{ background: "rgba(0,229,255,0.06)", border: "1px solid rgba(0,229,255,0.18)", color: "rgba(0,229,255,0.70)" }}
+                data-testid="badge-source-document-protocol"
+              >
+                <FileText className="w-2.5 h-2.5" />
+                SOURCE DOCUMENT
+              </span>
+              <span className="text-[11px] font-mono truncate max-w-[180px]" style={{ color: "rgba(255,255,255,0.60)" }} data-testid="text-source-document-filename-protocol">
+                {sourceDocumentMeta.filename}
+              </span>
+              {sourceDocumentMeta.charCount != null && (
+                <span className="text-[11px] font-mono" style={{ color: "rgba(255,255,255,0.30)" }} data-testid="text-source-document-charcount-protocol">
+                  {sourceDocumentMeta.charCount.toLocaleString()} chars
+                </span>
+              )}
+            </div>
+          )}
         </div>
         <div className="flex-1 p-3 min-h-[120px] flex flex-col overflow-auto" style={{ maxHeight: "600px" }}>
           {runState === "knowledge_gap" ? (

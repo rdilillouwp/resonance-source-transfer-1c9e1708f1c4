@@ -236,6 +236,8 @@ export default function PublicHome() {
   const [imageData, setImageData] = useState<string | null>(null);
   const [documentId, setDocumentId] = useState<string | null>(null);
   const [documentFilename, setDocumentFilename] = useState<string | null>(null);
+  const [documentCharCount, setDocumentCharCount] = useState<number | null>(null);
+  const [activeRunSourceDocumentMeta, setActiveRunSourceDocumentMeta] = useState<{ filename: string; charCount: number | null } | null>(null);
   const [analysisType, setAnalysisType] = useState<SelectedAnalysisType | null>(null);
   const [byokKeys, setByokKeys]   = useState<Record<string, string>>({});
   const [byokComparisonProvider, setByokComparisonProvider] = useState<"anthropic" | "gemini" | null>(null);
@@ -685,8 +687,12 @@ export default function PublicHome() {
     const effectiveContentType = contentType === "auto" ? undefined : contentType;
     const compInput = input.trim();
     const compDocumentId = documentId ? Number(documentId) : undefined;
+    const compDocumentFilename = documentFilename;
+    const compDocumentCharCount = documentCharCount;
     setDocumentId(null);
     setDocumentFilename(null);
+    setDocumentCharCount(null);
+    setActiveRunSourceDocumentMeta(compDocumentFilename ? { filename: compDocumentFilename, charCount: compDocumentCharCount } : null);
 
     try {
       const res = await fetch("/api/public/run-comparison", {
@@ -1361,6 +1367,8 @@ export default function PublicHome() {
       setImageData(null);
       setDocumentId(null);
       setDocumentFilename(null);
+      setDocumentCharCount(null);
+      setActiveRunSourceDocumentMeta(null);
       setReviewSubmitted(false);
       setShowFeedbackForm(false);
       setFeedbackDismissed(false);
@@ -1423,6 +1431,8 @@ export default function PublicHome() {
     setImageData(null);
     setDocumentId(null);
     setDocumentFilename(null);
+    setDocumentCharCount(null);
+    setActiveRunSourceDocumentMeta(null);
     if (!adminFlag) {
       setOriginalCode(code);
       try { localStorage.setItem("resonance_original_code", code); } catch { }
@@ -1834,7 +1844,7 @@ export default function PublicHome() {
                                     <button
                                       key={s.id}
                                       data-testid={`recall-prompt-${s.id}`}
-                                      onClick={() => { setInput(s.prompt); setImageData(null); setDocumentId(null); setDocumentFilename(null); setShowPromptRecall(false); }}
+                                      onClick={() => { setInput(s.prompt); setImageData(null); setDocumentId(null); setDocumentFilename(null); setDocumentCharCount(null); setShowPromptRecall(false); }}
                                       className="flex items-start gap-3 w-full px-3 py-2.5 text-left transition-all hover:bg-white/[0.04] border-b"
                                       style={{ borderColor: "rgba(255,255,255,0.04)" }}
                                     >
@@ -1854,7 +1864,7 @@ export default function PublicHome() {
                           </div>}
                         </div>
                       )}
-                      <CommandInput input={input} setInput={setInput} onRun={multiSelectMode && selectedProviders.length >= 2 ? handleRunComparison : handleRun} runState={runState === "idle" && preScanLoading ? "running" : runState} selectedProvider={provider} contentType={contentType} setContentType={setContentType} imageData={imageData} setImageData={setImageData} documentId={documentId} setDocumentId={setDocumentId} documentFilename={documentFilename} setDocumentFilename={setDocumentFilename} viewOnly={viewOnly} isAdmin={isAdmin} analysisType={analysisType} setAnalysisType={setAnalysisType} notifyEmail={notifyEmail} setNotifyEmail={setNotifyEmail} disableMemory={disableMemory} setDisableMemory={setDisableMemory} complexityWarning={complexityWarning} onDismissWarning={() => setComplexityWarning(null)} creditBalance={creditBalance} executionMode={executionMode} onExecutionModeChange={handleExecutionModeChange} autoSuggestedMode={autoSuggestedMode} />
+                      <CommandInput input={input} setInput={setInput} onRun={multiSelectMode && selectedProviders.length >= 2 ? handleRunComparison : handleRun} runState={runState === "idle" && preScanLoading ? "running" : runState} selectedProvider={provider} contentType={contentType} setContentType={setContentType} imageData={imageData} setImageData={setImageData} documentId={documentId} setDocumentId={setDocumentId} documentFilename={documentFilename} setDocumentFilename={setDocumentFilename} onDocumentUploaded={(meta) => setDocumentCharCount(meta.charCount)} viewOnly={viewOnly} isAdmin={isAdmin} analysisType={analysisType} setAnalysisType={setAnalysisType} notifyEmail={notifyEmail} setNotifyEmail={setNotifyEmail} disableMemory={disableMemory} setDisableMemory={setDisableMemory} complexityWarning={complexityWarning} onDismissWarning={() => setComplexityWarning(null)} creditBalance={creditBalance} executionMode={executionMode} onExecutionModeChange={handleExecutionModeChange} autoSuggestedMode={autoSuggestedMode} />
                       {!sessionId && !viewOnly && (
                         <LiveInputPanel
                           analysis={liveInput.analysis}
@@ -2250,10 +2260,10 @@ export default function PublicHome() {
                               )}
                             </>
                           )}
-                          <ComparisonPanels status={status} runState={runState} elapsedSeconds={elapsedSeconds} sessionId={sessionId} isAdmin={isAdmin} activeTab={isFinished ? resultTab : undefined} etaSecs={etaSecs} onInteractionSignal={handleInteractionSignal} interactionSignal={interactionSignal} showInteraction={executionMode === "analyze"} synthesizing={synthesizing} userInput={input} clarificationCountdown={runState === "awaiting_clarification" ? clarificationCountdown : undefined} />
+                          <ComparisonPanels status={status} runState={runState} elapsedSeconds={elapsedSeconds} sessionId={sessionId} isAdmin={isAdmin} activeTab={isFinished ? resultTab : undefined} etaSecs={etaSecs} onInteractionSignal={handleInteractionSignal} interactionSignal={interactionSignal} showInteraction={executionMode === "analyze"} synthesizing={synthesizing} userInput={input} clarificationCountdown={runState === "awaiting_clarification" ? clarificationCountdown : undefined} sourceDocumentMeta={activeRunSourceDocumentMeta} />
                         </div>
                       ) : (
-                        <ComparisonPanels status={status} runState={runState} elapsedSeconds={elapsedSeconds} sessionId={sessionId} isAdmin={isAdmin} activeTab={isFinished ? resultTab : undefined} etaSecs={etaSecs} onInteractionSignal={handleInteractionSignal} interactionSignal={interactionSignal} showInteraction={executionMode === "analyze"} synthesizing={synthesizing} userInput={input} clarificationCountdown={runState === "awaiting_clarification" ? clarificationCountdown : undefined} />
+                        <ComparisonPanels status={status} runState={runState} elapsedSeconds={elapsedSeconds} sessionId={sessionId} isAdmin={isAdmin} activeTab={isFinished ? resultTab : undefined} etaSecs={etaSecs} onInteractionSignal={handleInteractionSignal} interactionSignal={interactionSignal} showInteraction={executionMode === "analyze"} synthesizing={synthesizing} userInput={input} clarificationCountdown={runState === "awaiting_clarification" ? clarificationCountdown : undefined} sourceDocumentMeta={activeRunSourceDocumentMeta} />
                       )}
                       </div>
 
