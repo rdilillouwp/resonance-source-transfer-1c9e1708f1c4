@@ -441,16 +441,17 @@ export const CONTENT_TYPE_OPTIONS: { value: "auto" | "interpretive" | "factual";
 ];
 
 export const IMAGE_EXTS = [".jpg", ".jpeg", ".png", ".gif", ".webp"];
-// Task #1311 (rev2): scope is PDF-only for document uploads; other text types are pasted directly.
 export const PDF_EXT = ".pdf";
+export const DOCX_EXT = ".docx";
 export const PDF_ACCEPT = "application/pdf,.pdf";
+export const DOCX_ACCEPT = "application/vnd.openxmlformats-officedocument.wordprocessingml.document,.docx";
 export const IMAGE_ACCEPT = IMAGE_EXTS.join(",");
-export const ALL_ACCEPT = `${PDF_ACCEPT},${IMAGE_ACCEPT}`;
+export const ALL_ACCEPT = `${PDF_ACCEPT},${DOCX_ACCEPT},${IMAGE_ACCEPT}`;
 
 export const ACCEPTED_FILE_TYPES: Record<ProviderName, { exts: string[]; accept: string }> = {
-  openai:    { exts: [PDF_EXT, ...IMAGE_EXTS], accept: ALL_ACCEPT },
-  anthropic: { exts: [PDF_EXT, ...IMAGE_EXTS], accept: ALL_ACCEPT },
-  gemini:    { exts: [PDF_EXT, ...IMAGE_EXTS], accept: ALL_ACCEPT },
+  openai:    { exts: [PDF_EXT, DOCX_EXT, ...IMAGE_EXTS], accept: ALL_ACCEPT },
+  anthropic: { exts: [PDF_EXT, DOCX_EXT, ...IMAGE_EXTS], accept: ALL_ACCEPT },
+  gemini:    { exts: [PDF_EXT, DOCX_EXT, ...IMAGE_EXTS], accept: ALL_ACCEPT },
 };
 
 export const INPUT_LIMIT = 200000;

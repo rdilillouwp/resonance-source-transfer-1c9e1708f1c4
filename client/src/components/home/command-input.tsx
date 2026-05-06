@@ -85,8 +85,13 @@ export function CommandInput({ input, setInput, onRun, runState, selectedProvide
   }, []);
 
   const isImageFile = (file: File) => file.type.startsWith("image/");
-  const isPdfFile = (file: File) =>
-    file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf");
+  const isDocumentFile = (file: File) => {
+    const name = file.name.toLowerCase();
+    return (
+      file.type === "application/pdf" || name.endsWith(".pdf") ||
+      file.type === "application/vnd.openxmlformats-officedocument.wordprocessingml.document" || name.endsWith(".docx")
+    );
+  };
 
   const [pdfParsing, setPdfParsing] = useState(false);
 
@@ -124,7 +129,7 @@ export function CommandInput({ input, setInput, onRun, runState, selectedProvide
         setUploadedFileName(file.name);
       };
       reader.readAsDataURL(file);
-    } else if (isPdfFile(file)) {
+    } else if (isDocumentFile(file)) {
       setPdfParsing(true);
       try {
         const formData = new FormData();
@@ -366,9 +371,9 @@ export function CommandInput({ input, setInput, onRun, runState, selectedProvide
           className="flex items-center gap-1.5 px-3 py-2 rounded text-[12px] font-mono tracking-wide border border-white/10 text-white/60 hover:text-white/80 hover:border-white/20 transition-all disabled:opacity-40 disabled:cursor-not-allowed shrink-0"
         >
           {pdfParsing ? <Loader2 className="w-3 h-3 animate-spin" /> : <Upload className="w-3 h-3" />}
-          {pdfParsing ? "Reading PDF…" : "Upload File"}
+          {pdfParsing ? "Reading…" : "Upload File"}
         </button>
-        <HelpIcon testId="help-upload" text="Upload a PDF for analysis or an image (.jpg, .png, .webp, .gif). For other text content, paste it directly into the input." />
+        <HelpIcon testId="help-upload" text="Upload a PDF or Word (.docx) document for analysis, or an image (.jpg, .png, .webp, .gif). For other text content, paste it directly into the input." />
         {uploadedFileName ? (
           <div className="flex items-center gap-2 text-[12px] font-mono min-w-0" style={{ color: "rgba(74,222,128,0.88)" }}>
             {imageData ? (
@@ -394,7 +399,7 @@ export function CommandInput({ input, setInput, onRun, runState, selectedProvide
           </div>
         ) : (
           <span className="text-[12px] font-mono text-white/60">
-            PDF or image (.jpg .png .webp .gif)
+            PDF, Word (.docx), or image (.jpg .png .webp .gif)
           </span>
         )}
       </div>

@@ -13001,13 +13001,8 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
   const uploadMemory = multer({
     storage: multer.memoryStorage(),
     limits: { fileSize: 50 * 1024 * 1024 },
-    fileFilter: (_req, file, cb) => {
-      const isPdf = file.mimetype === "application/pdf" || (file.originalname || "").toLowerCase().endsWith(".pdf");
-      if (isPdf) {
-        cb(null, true);
-      } else {
-        cb(new Error("Only PDF files are accepted."));
-      }
+    fileFilter: (_req, _file, cb) => {
+      cb(null, true);
     },
   });
 
@@ -13022,11 +13017,12 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
 
       const filename = file.originalname || "document";
       const mimeType = file.mimetype || "application/octet-stream";
-      const isPdf = mimeType === "application/pdf" || filename.toLowerCase().endsWith(".pdf");
+      const nameLower = filename.toLowerCase();
+      const isPdf = mimeType === "application/pdf" || nameLower.endsWith(".pdf");
+      const isDocx = mimeType === "application/vnd.openxmlformats-officedocument.wordprocessingml.document" || nameLower.endsWith(".docx");
 
-      // Task #1311 (rev2): scope is PDF-only; reject all other document types upfront.
-      if (!isPdf) {
-        return res.status(415).json({ error: "Only PDF files are supported for document upload. For other content, please paste it directly." });
+      if (!isPdf && !isDocx) {
+        return res.status(422).json({ error: "Only PDF and Word (.docx) files are supported for document upload. For other content, please paste it directly." });
       }
 
       // Task #1311 (rev2): server-side context budget. 150 k chars is a conservative
@@ -13034,18 +13030,31 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
       const MAX_SOURCE_DOCUMENT_CHARS = 150_000;
 
       let extractedText = "";
-      try {
-        const { PDFParse } = await import("pdf-parse");
-        const parser = new PDFParse({ data: new Uint8Array(file.buffer) });
-        const result = await parser.getText();
-        extractedText = result.text?.trim() ?? "";
-      } catch (pdfErr: unknown) {
-        console.warn(`[upload-document] pdf-parse failed for "${filename}":`, (pdfErr instanceof Error ? pdfErr.message : String(pdfErr)));
-        return res.status(422).json({ error: "Could not extract text from this PDF. It may be password-protected or image-only." });
-      }
-
-      if (!extractedText) {
-        return res.status(422).json({ error: "This PDF contains no extractable text. Please use an image or paste the text manually." });
+      if (isPdf) {
+        try {
+          const { PDFParse } = await import("pdf-parse");
+          const parser = new PDFParse({ data: new Uint8Array(file.buffer) });
+          const result = await parser.getText();
+          extractedText = result.text?.trim() ?? "";
+        } catch (pdfErr: unknown) {
+          console.warn(`[upload-document] pdf-parse failed for "${filename}":`, (pdfErr instanceof Error ? pdfErr.message : String(pdfErr)));
+          return res.status(422).json({ error: "Could not extract text from this PDF. It may be password-protected or image-only." });
+        }
+        if (!extractedText) {
+          return res.status(422).json({ error: "This PDF contains no extractable text. Please use an image or paste the text manually." });
+        }
+      } else {
+        try {
+          const mammoth = await import("mammoth");
+          const result = await mammoth.extractRawText({ buffer: file.buffer });
+          extractedText = result.value?.trim() ?? "";
+        } catch (docxErr: unknown) {
+          console.warn(`[upload-document] mammoth failed for "${filename}":`, (docxErr instanceof Error ? docxErr.message : String(docxErr)));
+          return res.status(422).json({ error: "Could not extract text from this Word document. It may be corrupted or password-protected." });
+        }
+        if (!extractedText) {
+          return res.status(422).json({ error: "This Word document contains no extractable text. Please paste the text manually." });
+        }
       }
 
       const wasTruncated = extractedText.length > MAX_SOURCE_DOCUMENT_CHARS;
