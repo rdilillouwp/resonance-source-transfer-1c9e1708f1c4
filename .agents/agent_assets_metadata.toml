@@ -1668,3 +1668,15 @@ id = "trOVARaW_xPQIFrAMMgh8"
 uri = "file://.local/tasks/code-reality-technical-manifest.md"
 type = "text"
 title = "Code-Reality Technical Manifest — RESONANCE / Urban Wolf Protocol"
+
+[[outputs]]
+id = "V0ySNgRPnNORWkDmYGgWh"
+uri = "file://scripts/qa/reports/task-1307-regression-report.md"
+type = "text"
+title = "Task #1307 QA Regression Report — All 15 Prompts Pass"
+
+[[outputs]]
+id = "b5pbg7_Br6BEsBpi0Zk0D"
+uri = "file://scripts/qa/reports/task-1307-combined.md"
+type = "text"
+title = "Task #1307 — Combined QA Report (Regression Analysis + Raw Results)"
