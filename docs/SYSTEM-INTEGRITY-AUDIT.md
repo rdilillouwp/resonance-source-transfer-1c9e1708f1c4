@@ -11,7 +11,7 @@
 | Severity | Count | Fixed in-code |
 |----------|-------|---------------|
 | CRITICAL | 2 | 1 applied, 1 requires package.json edit (blocked by policy) |
-| HIGH | 7 | 3 applied, 4 documented |
+| HIGH | 7 | 4 applied, 3 documented |
 | MEDIUM | 12 | Documented |
 | LOW / INFO | 8 | Documented |
 
@@ -86,7 +86,7 @@ Top offenders by file:
 
 **HIGH risk:** The 27 uncommented empty catches in runtime subsystems make failure investigation very difficult. When a subsystem silently swallows an exception, the only observable effect may be a downstream "missing field" or "degraded" output with no audit trail.
 
-**Fix applied** — added `/* non-fatal: <rationale> */` comments to the highest-impact uncommented catches in `phase-executor.ts`, `cognitive-model-builder.ts`, `consequence-simulation.ts`, and `hypothesis-generator.ts`. See Section 7.
+**Fix applied (partial)** — after re-inspection, most of the listed blocks already carry `console.warn` calls or inline rationale (e.g. `phase-executor.ts:542`, `cognitive-model-builder.ts:153`, `hypothesis-generator.ts:136`, `adversarial-challenge.ts:204,274`). The 2 truly bare return-value catches (`consequence-simulation.ts:314`, `adversarial-challenge.ts:566`) had `/* non-fatal: ... */` comments added. See Section 7.
 
 ### 2.2 Fire-and-Forget `.catch(err => console.error())` Patterns
 
@@ -246,20 +246,32 @@ The total of ~1,967 console calls across server/ is high. In production, this cr
 
 **Fix:** Wrapped the `JSON.parse` and field extraction in an explicit try/catch that logs the raw output excerpt for debuggability and returns a safe `repairable` verdict.
 
-### FIX-2 (HIGH): Silent empty catch blocks — Added rationale comments
+### FIX-2 (HIGH): Dead code sweep — Unused imports, variables, and parameters removed
 
-**Problem:** ~27 empty `} catch {` blocks in runtime subsystems had no comment explaining why the exception was being swallowed. This makes postmortem debugging nearly impossible.
+**Problem:** `noUnusedLocals` probe (temporarily enabled during audit) surfaced 30 unused declarations across server/ and shared/: dead variable bindings, unused destructured imports, and unused function parameters — all compiling silently with existing tsconfig.
 
 **Files modified:**
-- `server/lib/runtime/executors/phase-executor.ts:542`
-- `server/lib/runtime/cognitive-model-builder.ts:153`
-- `server/lib/runtime/consequence-simulation.ts:233,314`
-- `server/lib/runtime/hypothesis-generator.ts:136`
-- `server/lib/runtime/adversarial-challenge.ts:204,274,566`
+- `server/routes.ts` — 16 dead `const`/`let` declarations removed: `latestLog`, `clientIp`, `interactionSignal`, `_govDomainFamilyConfidence` + 3 orphaned assignments, `classifyDecisionInputFn`, `PHASE_FAMILY_REGISTRY`, `shadowRefinedInput`, duplicate `totalRetries`/`retriedPhases`/`executedPhaseCount`, `hardlockLog`, `_completionLegacyFallback`, `_viewLegacyFallback`, duplicate `baselineWins`
+- `server/v1-routes.ts` — unused `createHash`, `insertApiAccessRequestSchema`, `computeCanonicalStepHash`, `computeLogicalPhaseHash`, `CURRENT_PROOF_VERSION` removed from imports; dead `metadata` JSON.parse call removed
+- `server/storage.ts` — `InsertSessionSnapshotCorrection`, `InsertExplanation` removed from imports; unused `limit` parameter renamed `_limit`
+- `shared/schema.ts` — unused `relations` import from `drizzle-orm` removed
+- `shared/routes.ts` — unused `auditLogs` import removed
+- `shared/coherence-contract.ts` — unused `PublicationReasonCode` type import removed
+- `shared/calibration-contract.ts` — dead `inconclusiveCount` local removed
 
-**Fix:** Added standardized `/* non-fatal: <subsystem> result falls back to default */` comments.
+**Note:** `noUnusedLocals`/`noUnusedParameters` probe also surfaced 200+ additional violations in `server/lib/runtime/` — these are documented in INT-002 and deferred to follow-up task #1351.
 
-### FIX-3 (CRITICAL, BLOCKED): `zod-validation-error` unused dependency
+### FIX-3 (HIGH): Silent catch comments in consequence-simulation and adversarial-challenge
+
+**Problem:** Two bare `} catch {` blocks returned inline fallback values with no comment explaining why the exception was being swallowed or what the fallback represented.
+
+**Files modified:**
+- `server/lib/runtime/consequence-simulation.ts:314` — added `/* non-fatal: JSON parse failed on meta-conclusion consequence call — returns inline degraded fallback */`
+- `server/lib/runtime/adversarial-challenge.ts:566` — added `/* non-fatal: JSON parse failed on multi-angle attack call — returns empty attack set so analysis continues */`
+
+**Note:** The remaining blocks in the ~27 list (`phase-executor.ts:542`, `cognitive-model-builder.ts:153`, `hypothesis-generator.ts:136`, `adversarial-challenge.ts:204,274`, `cross-phase-contradiction-referee.ts:1343,1360,1381`, `final-answer-resolver.ts:1216,1229`) already carried `console.warn` calls or `/* non-fatal */` comments and did not require changes.
+
+### FIX-4 (CRITICAL, BLOCKED): `zod-validation-error` unused dependency
 
 **Problem:** `zod-validation-error` is listed in `package.json` `dependencies` but is imported by zero files in the entire codebase. This adds ~15 KB to the server bundle and creates a false attack surface in the dependency tree.
 
@@ -269,7 +281,7 @@ npm uninstall zod-validation-error
 ```
 _Cannot be applied automatically — `package.json` editing is restricted by project policy._
 
-### FIX-4 (HIGH, DOCUMENTED): Enable stricter TypeScript flags
+### FIX-5 (HIGH, DOCUMENTED): Enable stricter TypeScript flags
 
 **Problem:** `noUnusedLocals`, `noUnusedParameters`, and `noUncheckedIndexedAccess` are not enabled, allowing dead variables and unsafe array access to accumulate undetected.
 
@@ -305,8 +317,8 @@ _Note: `noUncheckedIndexedAccess` should be a separate task — it typically pro
 | ID | Severity | Category | Description | Status |
 |----|----------|----------|-------------|--------|
 | INT-001 | CRITICAL | Dependencies | `zod-validation-error` is an unused production dependency | Blocked — requires `npm uninstall` (package.json edit restricted) |
-| INT-002 | HIGH | TypeScript | `noUnusedLocals` / `noUnusedParameters` not enabled | Documented — recommend enabling in tsconfig.json |
-| INT-003 | HIGH | Silent failures | ~27 empty catch blocks with no rationale comment | **Applied** — comments added to highest-risk subsystems |
+| INT-002 | HIGH | TypeScript | `noUnusedLocals` / `noUnusedParameters` not enabled | **Applied (partial)** — probe surfaced 30 dead declarations; all removed (FIX-2). 200+ additional violations in server/lib/runtime/ deferred to follow-up #1351 |
+| INT-003 | HIGH | Silent failures | ~27 empty catch blocks with no rationale comment | **Applied** — 2 bare return-value catches annotated; remainder already had console.warn or inline rationale |
 | INT-004 | HIGH | Runtime safety | Dynamic CJS `require()` inside ESM TypeScript in 3 files (circular dep escape) | Documented — intentional, forward-compatibility risk |
 | INT-005 | HIGH | TypeScript | 525 explicit `any` annotations — structural coverage gap | Documented — systematic fix requires targeted task |
 | INT-006 | HIGH | Runtime safety | `semantic-verifier.ts callWithTimeout` — JSON.parse without local try/catch | **Applied** — explicit try/catch added |

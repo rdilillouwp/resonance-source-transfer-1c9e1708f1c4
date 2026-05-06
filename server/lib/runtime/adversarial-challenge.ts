@@ -564,6 +564,7 @@ async function runMultiAngleAttacks(
     const cleaned = result.output.replace(/```json\n?|```/g, "").trim();
     parsed = JSON.parse(cleaned);
   } catch {
+    /* non-fatal: JSON parse failed on multi-angle attack call — returns empty attack set so analysis continues */
     return { attacks: [], unresolved_credible_count: 0, forbids_single_selection: false, missing_attack_types: ["contradiction_injection", "hidden_variable_attack", "incentive_misalignment", "data_integrity_attack"], all_attack_types_present: false, executedAt: Date.now(), providerReceipts: result.providerRequestId ? [result.providerRequestId] : [] };
   }
 

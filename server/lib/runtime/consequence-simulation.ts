@@ -312,6 +312,7 @@ async function simulateForMetaConclusion(
     const cleaned = result.output.replace(/```json\n?|```/g, "").trim();
     parsed = JSON.parse(cleaned) as RawConsequenceResponse;
   } catch {
+    /* non-fatal: JSON parse failed on meta-conclusion consequence call — returns inline degraded fallback */
     return {
       target_id: "meta_conclusion",
       target_type: "meta_conclusion",
