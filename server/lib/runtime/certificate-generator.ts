@@ -204,7 +204,8 @@ export async function generateProofCertificate(sessionId: number, baseUrl: strin
     phases,
   };
 
-  const html = renderProofCertificateHtml(certData);
+  const sourceDoc = await storage.getSourceDocumentBySession(sessionId);
+  const html = renderProofCertificateHtml(certData, sourceDoc ?? null);
   return { html, data: certData };
 }
 
@@ -217,7 +218,7 @@ function escHtml(str: string): string {
     .replace(/'/g, "&#039;");
 }
 
-function renderProofCertificateHtml(data: ProofCertificateData): string {
+function renderProofCertificateHtml(data: ProofCertificateData, sourceDoc?: { filename: string; charCount: number } | null): string {
   const dateStr = new Date(data.createdAt).toLocaleDateString("en-US", {
     year: "numeric",
     month: "long",
@@ -493,6 +494,10 @@ function renderProofCertificateHtml(data: ProofCertificateData): string {
         <div class="meta-value">${escHtml(data.validationResult)}</div>
       </div>
     </div>
+    ${sourceDoc ? `<div style="margin-top:16px;padding-top:12px;border-top:1px solid rgba(0,229,255,0.08);">
+      <div class="meta-label" style="margin-bottom:4px;">Source Document</div>
+      <div style="font-family:monospace;font-size:13px;color:#c8d6e5;">${escHtml(sourceDoc.filename)} <span style="color:rgba(200,214,229,0.45);font-size:11px;">(${sourceDoc.charCount.toLocaleString()} chars)</span></div>
+    </div>` : ""}
   </div>
 
   <div class="section">

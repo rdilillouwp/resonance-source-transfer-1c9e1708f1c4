@@ -1197,7 +1197,7 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
                 // If fetch fails, proceed without objective scores
               }
               try {
-                const report = buildFullRunReport({ sessionId, userInput, status, runState, objectiveScoreResult });
+                const report = buildFullRunReport({ sessionId, userInput, status, runState, objectiveScoreResult, sourceDocumentMeta: sourceDocumentMeta ? { filename: sourceDocumentMeta.filename, charCount: sourceDocumentMeta.charCount ?? 0 } : null });
                 exportFullRunPdf(report);
               } finally {
                 setExportingFullPdf(false);
@@ -1213,7 +1213,7 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
           <button
             data-testid="button-export-report"
             onClick={() => {
-              const report = buildFullRunReport({ sessionId, userInput, status, runState });
+              const report = buildFullRunReport({ sessionId, userInput, status, runState, sourceDocumentMeta: sourceDocumentMeta ? { filename: sourceDocumentMeta.filename, charCount: sourceDocumentMeta.charCount ?? 0 } : null });
               const doc = buildTxtFromReport(report);
               const proof = status?.proof;
               triggerTextDownload(doc, `resonance-report-${proof?.runId || sessionId}.txt`);

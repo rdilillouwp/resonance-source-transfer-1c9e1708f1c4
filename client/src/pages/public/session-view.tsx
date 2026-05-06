@@ -2016,6 +2016,7 @@ function generateRunReportDoc(data: PublicSessionViewData): string {
     `Steps:             ${data.completedCount} / ${data.routePhaseCount}`,
     `Quality Gate:      ${data.status === "completed" ? ((data.trustSignals?.qualityGatePassed ?? (data.integrityScore >= 70)) ? "PASS" : "REVIEW") : "N/A"}`,
     ...(data.trustSignals?.confidenceLevel ? [`Confidence:        ${data.trustSignals.confidenceLevel}`] : []),
+    ...(data.sourceDocumentMeta ? [`Source document:   ${data.sourceDocumentMeta.filename} (${data.sourceDocumentMeta.charCount.toLocaleString()} chars)`] : []),
     "",
   ];
 

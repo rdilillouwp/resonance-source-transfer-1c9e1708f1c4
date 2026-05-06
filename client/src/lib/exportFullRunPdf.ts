@@ -415,6 +415,9 @@ export function exportFullRunPdf(report: FullRunReport): void {
     ["RUNTIME", report.runtimeVersion, C.TEXT_MUTED],
   ];
 
+  // Source document row — rendered below the metadata grid when present
+  const srcDoc = report.sourceDocumentMeta ?? null;
+
   const cellW = CONTENT_W / 4;
   const cellH = 11;
   for (let i = 0; i < metaCells.length; i++) {
@@ -440,6 +443,25 @@ export function exportFullRunPdf(report: FullRunReport): void {
   }
 
   y += Math.ceil(metaCells.length / 4) * (cellH + 2) + 5;
+
+  // ── Source Document (Task #1318) ────────────────────────────────────────────
+  if (srcDoc) {
+    y = checkPageBreak(doc, y, 12);
+    setFill(doc, C.PANEL_ALT);
+    setDraw(doc, C.BORDER);
+    doc.setLineWidth(0.2);
+    doc.roundedRect(MARGIN, y, CONTENT_W, 10, 1, 1, "FD");
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(6.5);
+    setTextColor(doc, C.TEXT_DIM);
+    doc.text("SOURCE DOCUMENT", MARGIN + 3, y + 4);
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(8.5);
+    setTextColor(doc, C.WHITE);
+    const srcLabel = `${srcDoc.filename}  (${srcDoc.charCount.toLocaleString()} chars)`;
+    doc.text(srcLabel, MARGIN + 42, y + 7.5);
+    y += 14;
+  }
 
   // ── Delivery Tier Banner (Task #911) ────────────────────────────────────────
   // Three-tier classification: CERTIFIED / PROVISIONAL / FAILED. Driven by the

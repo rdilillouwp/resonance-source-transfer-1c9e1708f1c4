@@ -242,6 +242,7 @@ export interface FullRunReport {
   runtimeVersion: string;
   durationMs: number | null;
   runState: RunState;
+  sourceDocumentMeta?: { filename: string; charCount: number } | null;
   /** Task #911 — canonical three-tier delivery assessment. Single source
    *  of truth for the displayed banner across every export surface. null
    *  when the server kill switch is off (legacy heuristic in use). */
@@ -377,8 +378,9 @@ export function buildFullRunReport(params: {
   status: PublicStatus | null;
   runState: EngineRunState;
   objectiveScoreResult?: ObjectiveScoreResult | null;
+  sourceDocumentMeta?: { filename: string; charCount: number } | null;
 }): FullRunReport {
-  const { sessionId, userInput, status, runState, objectiveScoreResult } = params;
+  const { sessionId, userInput, status, runState, objectiveScoreResult, sourceDocumentMeta } = params;
 
   const proof = status?.proof ?? null;
   const phaseTimeline = (status?.phaseTimeline ?? []) as PhaseTimelineEntry[];
@@ -606,6 +608,7 @@ export function buildFullRunReport(params: {
     executionTrace,
     comparison,
     scorecard,
+    sourceDocumentMeta: sourceDocumentMeta ?? null,
     objectiveScoreResult: objectiveScoreResult ?? null,
     // failureMetadata: populated for any session with synthesis failure or retry history.
     // Includes original failure reason (server preserves it from before retries overwrite it),
@@ -658,6 +661,9 @@ export function buildTxtFromReport(report: FullRunReport): string {
   if (report.sessionMetadata.integrityScore !== null) lines.push(`Integrity Score:   ${report.sessionMetadata.integrityScore}/100`);
   if (report.sessionMetadata.qualityGatePassed !== null) lines.push(`Quality Gate:      ${report.sessionMetadata.qualityGatePassed ? "PASS" : "FAIL"}`);
   if (report.sessionMetadata.outputStatus) lines.push(`Output Status:     ${report.sessionMetadata.outputStatus.toUpperCase()}`);
+  if (report.sourceDocumentMeta) {
+    lines.push(`Source document:   ${report.sourceDocumentMeta.filename} (${report.sourceDocumentMeta.charCount.toLocaleString()} chars)`);
+  }
   lines.push("");
 
   // ── Public Outcome (Task #992) ─────────────────────────────────────────────
