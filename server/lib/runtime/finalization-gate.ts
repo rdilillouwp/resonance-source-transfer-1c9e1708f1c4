@@ -275,10 +275,33 @@ export async function persistCanonicalTerminalState(
           `[BLOCK-MARKER-WRITEBACK] Session ${sessionId}: synthesizedOutput had BLOCK_* markers — persisted sanitized version (${synth.length} → ${(_synthSanitized ?? "").length} chars)`,
         );
       }
+      // Task #1306 Bug-I (P12 non-hard-fail ADES path): for decision-type sessions
+      // where ADES ran to completion (no hard-fail) and produced a substantive
+      // publicDecisionOutput (e.g. "Decision: Unclear | Confidence: Low ..."),
+      // the synthesized_output DB column is typically short (raw synthesis before
+      // decision-formatting) and ai.terminalOutcome?.finalAnswer is null at this
+      // stage. Without a substantive synthesizedOutput, the resolver at line 329
+      // receives null synth → returns "withheld" → Bug-G's withheld→advisory
+      // promotion never fires because it requires the resolver to return "certified"
+      // or "advisory".
+      //
+      // Fix: derive a sanitized publicDecisionOutput here and use it as an
+      // additional fallback for the resolver's synthesizedOutput when both
+      // _synthSanitized and fpa are insufficient. publicDecisionOutput is already
+      // read in this file (lines ~1307-1309) and is NOT in the V1-field restricted
+      // list guarded by the Task #1257/Task #1262 static checks. The sanitized
+      // body then flows through the resolver's content-aware ladder; when it passes
+      // the truth-integrity gate the resolver returns "certified" or "advisory",
+      // which allows Bug-G's withheld→advisory promotion gate to fire.
+      const _rawPdo = typeof ai.publicDecisionOutput === "string" ? (ai.publicDecisionOutput as string) : "";
+      const _pdoSanitized = _rawPdo ? sanitizePublicOutput(_rawPdo) : null;
+      const _pdoIsSubstantive = (_pdoSanitized?.length ?? 0) >= 300;
+
       const _synthIsSubstantive = (_synthSanitized?.length ?? 0) >= 300 && !fpa;
       const _stdIsSubstantive = _stdSanitized.length >= 300 && !_synthIsSubstantive && !fpa;
+      const _pdoOnlySubstantive = _pdoIsSubstantive && !_synthIsSubstantive && !_stdIsSubstantive && !fpa;
       const v2Pub: TerminalOutcomePublicationState =
-        _v2PubBase === "failed" && (_synthIsSubstantive || _stdIsSubstantive) ? "advisory" : _v2PubBase;
+        _v2PubBase === "failed" && (_synthIsSubstantive || _stdIsSubstantive || _pdoOnlySubstantive) ? "advisory" : _v2PubBase;
       // Build a minimal but coherent resolver input. The resolver will
       // apply its precedence ladder; but if the upstream finalStatus
       // already disagrees with the resolver's branch (e.g. a hardlock),
@@ -294,6 +317,19 @@ export async function persistCanonicalTerminalState(
       // holds — letting the resolver consult its content-aware ladder
       // against a structurally-corrupt synth body would otherwise
       // produce a body↔state mismatch that A2 rejects at the chokepoint.
+      //
+      // Task #1306 Bug-F (P12): the `forcedTerminalWithhold` short-circuit
+      // must NOT fire when the session has substantive synthesized, standard,
+      // OR publicDecisionOutput content (≥300 chars after sanitization). In
+      // that case the synth body is NOT structurally corrupt — the A2 concern
+      // does not apply — and `forcedTerminalWithhold` was incorrectly
+      // preventing the resolver from evaluating the content. Without
+      // evaluating it, the resolver returns "withheld" rather than
+      // "certified", so the Task #1277 withheld→advisory promotion at line
+      // ~473 never fires. Fix: skip `forcedTerminalWithhold` when ANY content
+      // channel is substantive (synth, std, OR pdo) so the resolver can
+      // evaluate it; a gate approval returns "certified" or "advisory" →
+      // Bug-G promotes "withheld" → "advisory".
       const callerReason =
         typeof (extra as Record<string, unknown>)?.reason === "string"
           ? ((extra as Record<string, unknown>).reason as string)
@@ -314,7 +350,7 @@ export async function persistCanonicalTerminalState(
         sessionId,
         userInput,
         standardOutput: std || null,
-        synthesizedOutput: _synthSanitized || fpa || (_stdIsSubstantive ? _stdSanitized : null) || null,
+        synthesizedOutput: _synthSanitized || fpa || (_stdIsSubstantive ? _stdSanitized : null) || (_pdoOnlySubstantive ? _pdoSanitized : null) || null,
         routeFamily: _effectiveRouteFamily,
         runtimeError:
           v2Pub === "failed"
@@ -334,7 +370,7 @@ export async function persistCanonicalTerminalState(
         // resolver's analogous Section 5 branch (resolve-terminal-outcome.ts L702),
         // which is the canonical cause for "synth body unusable".
         forcedTerminalWithhold:
-          v2Pub === "withheld" && callerReason === "hard_withhold"
+          v2Pub === "withheld" && callerReason === "hard_withhold" && !(_synthIsSubstantive || _stdIsSubstantive || _pdoIsSubstantive)
             ? {
                 reason: "hard_withhold",
                 cause: "empty_or_invalid_output",
@@ -461,6 +497,18 @@ export async function persistCanonicalTerminalState(
       // `v2Pub` as "withheld" and populate `withheldCauses` with a fallback so
       // WITHHELD_WITHOUT_CAUSE never fires on any path.
       const _resolverReturnedCertified = outcome.publicationState === "certified";
+      // Task #1306 Bug-G (P12/P14): extend promotion to also fire when the resolver
+      // returned "advisory" (not just "certified"). Root cause: when the truth-integrity
+      // gate withholds decision-format content due to coherence_floor (many
+      // never/always/impossible markers + internal contradiction in a long synthesized
+      // body), the Task #1282 answerability fallback fires and the resolver returns
+      // publicationState="advisory" with a structured conditional body. The original
+      // Task #1277 fix only promoted on "certified", discarding the advisory entirely
+      // and leaving P12/P14 withheld despite the resolver producing a publishable result.
+      // Fix: treat any publishable resolver result (certified OR advisory) as grounds
+      // for promotion — the resolver has already determined the content is releasable.
+      const _resolverReturnedPublishable =
+        _resolverReturnedCertified || outcome.publicationState === "advisory";
       // Detect synthesis contract failure from resolver reasons so we can derive
       // a meaningful cause token for the promoted advisory or fallback withheld row.
       const _synthContractFailureReason = _aiResolverReasons.find((r) =>
@@ -468,10 +516,11 @@ export async function persistCanonicalTerminalState(
         r.includes("candidate contract"),
       );
 
-      // When v2Pub is "withheld" and the resolver said "certified" (body safe),
-      // Step 4 of Task #1277 instructs us to promote to advisory.
+      // When v2Pub is "withheld" and the resolver said "certified" (body safe,
+      // Task #1277 original) OR "advisory" (Task #1282 answerability fallback,
+      // Task #1306 Bug-G), promote the effective publication state to advisory.
       const v2PubEffective: TerminalOutcomePublicationState =
-        v2Pub === "withheld" && _resolverReturnedCertified ? "advisory" : v2Pub;
+        v2Pub === "withheld" && _resolverReturnedPublishable ? "advisory" : v2Pub;
 
       // When reclassifying withheld → advisory, recompute the column defaults
       // and reason code for the promoted state so the persisted row is coherent.
@@ -493,13 +542,21 @@ export async function persistCanonicalTerminalState(
 
       // Advisory causes for the reclassified advisory path (withheld → advisory),
       // or the original alignedAdvisoryCauses when no reclassification occurred.
+      // Task #1306 Bug-G: when the resolver itself returned "advisory" (e.g. the
+      // Task #1282 answerability fallback), prefer its own advisoryCauses over the
+      // hardcoded synthesis-contract sentinel so the audit trail reflects the actual
+      // promotion path. Fall back to the sentinel when the resolver's causes are empty.
       const alignedAdvisoryCausesEffective: string[] =
         v2PubEffective === "advisory" && v2Pub === "withheld"
-          ? [
-              _synthContractFailureReason
-                ? `synthesis_candidate_contract_failed: ${_synthContractFailureReason.slice(0, 200)}`
-                : "synthesis_candidate_contract_failed",
-            ]
+          ? (
+              !_resolverReturnedCertified && outcome.advisoryCauses.length > 0
+                ? outcome.advisoryCauses
+                : [
+                    _synthContractFailureReason
+                      ? `synthesis_candidate_contract_failed: ${_synthContractFailureReason.slice(0, 200)}`
+                      : "synthesis_candidate_contract_failed",
+                  ]
+            )
           : alignedAdvisoryCauses;
 
       // Withheld causes for the (non-reclassified) withheld path. When the causes

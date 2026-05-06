@@ -3534,6 +3534,40 @@ Return ONLY the question text, nothing else.`,
             resolvedAt: new Date().toISOString(),
           },
         });
+        // Task #1306 Bug-H (P12 fix): when the ADES hard-fail old-resolver call
+        // produced a substantive advisory body via recoverDecisionUnderUncertainty
+        // (finalPublicAnswerSource="advisory_recovery"), write it to the
+        // synthesized_output DB column so persistCanonicalTerminalState sees
+        // _synthIsSubstantive=true and does NOT fire forcedTerminalWithhold.
+        //
+        // Root cause: for decision-type sessions the synthesized_output DB column
+        // is typically short (raw synthesis before decision-formatting), and
+        // ai.terminalOutcome?.finalAnswer is null before any V2 write. With both
+        // _synthIsSubstantive and _stdIsSubstantive false, forcedTerminalWithhold
+        // fires unconditionally, discarding the 27k-char advisory recovery body
+        // that the old resolver just generated.
+        //
+        // Fix: mirror the advisory body into synthesized_output so the standard
+        // _synthIsSubstantive path picks it up; the resolver then evaluates it
+        // and Bug-G (Task #1277 + Task #1306 extension) promotes the result to
+        // "advisory" via the withheld→advisory promotion gate.
+        if (
+          adesHardFailResolved.finalPublicAnswerSource === "advisory_recovery" &&
+          typeof adesHardFailResolved.finalPublicAnswer === "string" &&
+          adesHardFailResolved.finalPublicAnswer.length >= 300
+        ) {
+          try {
+            await storage.updateSessionSynthesizedOutput(sessionId, adesHardFailResolved.finalPublicAnswer);
+            console.log(
+              `[ADES][Bug-H] Session ${sessionId}: advisory_recovery body (${adesHardFailResolved.finalPublicAnswer.length} chars) mirrored to synthesized_output for finalization gate evaluation`,
+            );
+          } catch (bugHErr) {
+            console.warn(
+              `[ADES][Bug-H] Session ${sessionId}: failed to mirror advisory body to synthesized_output (non-blocking):`,
+              bugHErr instanceof Error ? bugHErr.message : String(bugHErr),
+            );
+          }
+        }
       } else if (!publicEnforcement.passed && publicEnforcement.hardFailCap && publicEnforcement.adesRecovery) {
         console.log(`[ADES] Session ${sessionId}: publicDecisionOutput hard-fail with adesRecovery — scenario-split output retained`);
       } else if (publicEnforcement.passed) {
