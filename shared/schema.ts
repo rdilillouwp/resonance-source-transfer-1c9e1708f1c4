@@ -2404,3 +2404,21 @@ export const insertSynthesisAttemptSchema = createInsertSchema(synthesisAttempts
 
 export type SynthesisAttempt = typeof synthesisAttempts.$inferSelect;
 export type InsertSynthesisAttempt = z.infer<typeof insertSynthesisAttemptSchema>;
+
+export const sourceDocuments = pgTable("source_documents", {
+  id: serial("id").primaryKey(),
+  userSessionId: integer("user_session_id").references(() => userSessions.id),
+  sessionId: integer("session_id").references(() => sessions.id),
+  filename: text("filename").notNull(),
+  mimeType: text("mime_type").notNull().default("application/pdf"),
+  extractedText: text("extracted_text").notNull(),
+  charCount: integer("char_count").notNull(),
+  uploadedAt: timestamp("uploaded_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+
+export const insertSourceDocumentSchema = createInsertSchema(sourceDocuments).omit({
+  id: true,
+  uploadedAt: true,
+});
+export type InsertSourceDocument = z.infer<typeof insertSourceDocumentSchema>;
+export type SourceDocument = typeof sourceDocuments.$inferSelect;

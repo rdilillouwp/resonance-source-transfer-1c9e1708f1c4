@@ -234,7 +234,8 @@ export default function PublicHome() {
   const [provider, setProvider]   = useState<ProviderName>("openai");
   const [contentType, setContentType] = useState<"auto" | "interpretive" | "factual">("auto");
   const [imageData, setImageData] = useState<string | null>(null);
-  const [pdfExtractedText, setPdfExtractedText] = useState<string | null>(null);
+  const [documentId, setDocumentId] = useState<string | null>(null);
+  const [documentFilename, setDocumentFilename] = useState<string | null>(null);
   const [analysisType, setAnalysisType] = useState<SelectedAnalysisType | null>(null);
   const [byokKeys, setByokKeys]   = useState<Record<string, string>>({});
   const [byokComparisonProvider, setByokComparisonProvider] = useState<"anthropic" | "gemini" | null>(null);
@@ -666,7 +667,7 @@ export default function PublicHome() {
   };
 
   const handleRunComparison = async () => {
-    if (!input.trim() && !imageData && !pdfExtractedText) return;
+    if (!input.trim() && !imageData && !documentId) return;
     if (selectedProviders.length < 2) return;
 
     const clientKeys: Record<string, string> = {};
@@ -682,11 +683,10 @@ export default function PublicHome() {
     setTickerMessages([]); setCrossModelSummary(null); setComparisonGroupStatus(null);
     setActiveSection("execution");
     const effectiveContentType = contentType === "auto" ? undefined : contentType;
-    const compBaseInput = input.trim();
-    const compInput = pdfExtractedText
-      ? compBaseInput ? `${compBaseInput}\n\n---\n${pdfExtractedText}` : pdfExtractedText
-      : compBaseInput;
-    setPdfExtractedText(null);
+    const compInput = input.trim();
+    const compDocumentId = documentId ? Number(documentId) : undefined;
+    setDocumentId(null);
+    setDocumentFilename(null);
 
     try {
       const res = await fetch("/api/public/run-comparison", {
@@ -699,6 +699,7 @@ export default function PublicHome() {
           byokKeys: clientKeys,
           ...(effectiveContentType ? { inputContentType: effectiveContentType } : {}),
           ...(imageData ? { imageData } : {}),
+          ...(compDocumentId ? { documentId: compDocumentId } : {}),
           ...(analysisType ? { analysisType: { categoryId: analysisType.categoryId, typeId: analysisType.typeId } } : {}),
           ...(notifyEmail.trim() && /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(notifyEmail.trim()) ? { notifyEmail: notifyEmail.trim() } : {}),
           ...(disableMemory ? { disableMemory: true } : {}),
@@ -1041,10 +1042,10 @@ export default function PublicHome() {
 
   const executeRun = async (enrichedInput?: string) => {
     const baseInput = enrichedInput || input.trim();
-    const finalInput = pdfExtractedText
-      ? baseInput ? `${baseInput}\n\n---\n${pdfExtractedText}` : pdfExtractedText
-      : baseInput;
-    setPdfExtractedText(null);
+    const finalInput = baseInput;
+    const submittedDocumentId = documentId ? Number(documentId) : undefined;
+    setDocumentId(null);
+    setDocumentFilename(null);
     const pInfo = PROVIDER_LIST.find(p => p.id === provider);
     const isProviderIntegrated = pInfo?.integrated || adminIntegratedProviders.includes(provider);
     const userApiKey = !isProviderIntegrated
@@ -1093,6 +1094,7 @@ export default function PublicHome() {
           ...(userApiKey ? { userApiKey } : {}),
           ...(effectiveContentType ? { inputContentType: effectiveContentType } : {}),
           ...(imageData ? { imageData } : {}),
+          ...(submittedDocumentId ? { documentId: submittedDocumentId } : {}),
           ...(analysisType ? { analysisType: { categoryId: analysisType.categoryId, typeId: analysisType.typeId } } : {}),
           ...(notifyEmail.trim() && /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(notifyEmail.trim()) ? { notifyEmail: notifyEmail.trim() } : {}),
           ...(disableMemory ? { disableMemory: true } : {}),
@@ -1192,7 +1194,7 @@ export default function PublicHome() {
   };
 
   const handleRun = async () => {
-    if (!input.trim() && !imageData && !pdfExtractedText) return;
+    if (!input.trim() && !imageData && !documentId) return;
     if (runState === "running") return;
     if (runSubmitGuardRef.current) return;
     runSubmitGuardRef.current = true;
@@ -1359,7 +1361,8 @@ export default function PublicHome() {
       setInput("");
       setNotifyEmail("");
       setImageData(null);
-      setPdfExtractedText(null);
+      setDocumentId(null);
+      setDocumentFilename(null);
       setReviewSubmitted(false);
       setShowFeedbackForm(false);
       setFeedbackDismissed(false);
@@ -1420,7 +1423,8 @@ export default function PublicHome() {
     setUserCode(adminFlag ? "ADMIN" : code);
     setInput(prefillPrompt || "");
     setImageData(null);
-    setPdfExtractedText(null);
+    setDocumentId(null);
+    setDocumentFilename(null);
     if (!adminFlag) {
       setOriginalCode(code);
       try { localStorage.setItem("resonance_original_code", code); } catch { }
@@ -1832,7 +1836,7 @@ export default function PublicHome() {
                                     <button
                                       key={s.id}
                                       data-testid={`recall-prompt-${s.id}`}
-                                      onClick={() => { setInput(s.prompt); setImageData(null); setPdfExtractedText(null); setShowPromptRecall(false); }}
+                                      onClick={() => { setInput(s.prompt); setImageData(null); setDocumentId(null); setDocumentFilename(null); setShowPromptRecall(false); }}
                                       className="flex items-start gap-3 w-full px-3 py-2.5 text-left transition-all hover:bg-white/[0.04] border-b"
                                       style={{ borderColor: "rgba(255,255,255,0.04)" }}
                                     >
@@ -1852,7 +1856,7 @@ export default function PublicHome() {
                           </div>}
                         </div>
                       )}
-                      <CommandInput input={input} setInput={setInput} onRun={multiSelectMode && selectedProviders.length >= 2 ? handleRunComparison : handleRun} runState={runState === "idle" && preScanLoading ? "running" : runState} selectedProvider={provider} contentType={contentType} setContentType={setContentType} imageData={imageData} setImageData={setImageData} pdfExtractedText={pdfExtractedText} setPdfExtractedText={setPdfExtractedText} viewOnly={viewOnly} isAdmin={isAdmin} analysisType={analysisType} setAnalysisType={setAnalysisType} notifyEmail={notifyEmail} setNotifyEmail={setNotifyEmail} disableMemory={disableMemory} setDisableMemory={setDisableMemory} complexityWarning={complexityWarning} onDismissWarning={() => setComplexityWarning(null)} creditBalance={creditBalance} executionMode={executionMode} onExecutionModeChange={handleExecutionModeChange} autoSuggestedMode={autoSuggestedMode} />
+                      <CommandInput input={input} setInput={setInput} onRun={multiSelectMode && selectedProviders.length >= 2 ? handleRunComparison : handleRun} runState={runState === "idle" && preScanLoading ? "running" : runState} selectedProvider={provider} contentType={contentType} setContentType={setContentType} imageData={imageData} setImageData={setImageData} documentId={documentId} setDocumentId={setDocumentId} documentFilename={documentFilename} setDocumentFilename={setDocumentFilename} viewOnly={viewOnly} isAdmin={isAdmin} analysisType={analysisType} setAnalysisType={setAnalysisType} notifyEmail={notifyEmail} setNotifyEmail={setNotifyEmail} disableMemory={disableMemory} setDisableMemory={setDisableMemory} complexityWarning={complexityWarning} onDismissWarning={() => setComplexityWarning(null)} creditBalance={creditBalance} executionMode={executionMode} onExecutionModeChange={handleExecutionModeChange} autoSuggestedMode={autoSuggestedMode} />
                       {!sessionId && !viewOnly && (
                         <LiveInputPanel
                           analysis={liveInput.analysis}

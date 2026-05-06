@@ -102,6 +102,8 @@ benchmarks, benchmarkRuns, benchmarkResults,
   type RuntimeAttributionRecord, type InsertRuntimeAttributionRecord,
   synthesisAttempts,
   type SynthesisAttempt,
+  sourceDocuments,
+  type SourceDocument, type InsertSourceDocument,
 } from "@shared/schema";
 import { eq, desc, asc, and, or, gte, gt, count, lt, lte, sql, isNotNull, ne, isNull, sum } from "drizzle-orm";
 import { randomBytes, randomUUID, createHash } from "crypto";
@@ -519,6 +521,11 @@ export interface IStorage {
   createGeneratedAsset(data: InsertGeneratedAsset): Promise<GeneratedAsset>;
   getGeneratedAssetBySession(sessionId: number): Promise<GeneratedAsset | undefined>;
   deleteGeneratedAsset(sessionId: number): Promise<void>;
+
+  createSourceDocument(data: InsertSourceDocument): Promise<SourceDocument>;
+  getSourceDocument(id: number): Promise<SourceDocument | undefined>;
+  getSourceDocumentBySession(sessionId: number): Promise<SourceDocument | undefined>;
+  linkSourceDocumentToSession(documentId: number, sessionId: number): Promise<void>;
 
   getUserSessionByToken(token: string): Promise<UserSession | undefined>;
   getUserSessionById(id: number): Promise<UserSession | undefined>;
@@ -3642,6 +3649,30 @@ export class DatabaseStorage implements IStorage {
 
   async deleteGeneratedAsset(sessionId: number): Promise<void> {
     await db.delete(generatedAssets).where(eq(generatedAssets.sessionId, sessionId));
+  }
+
+  async createSourceDocument(data: InsertSourceDocument): Promise<SourceDocument> {
+    const [row] = await db.insert(sourceDocuments).values(data).returning();
+    return row;
+  }
+
+  async getSourceDocument(id: number): Promise<SourceDocument | undefined> {
+    const [row] = await db.select().from(sourceDocuments).where(eq(sourceDocuments.id, id));
+    return row;
+  }
+
+  async getSourceDocumentBySession(sessionId: number): Promise<SourceDocument | undefined> {
+    const [row] = await db.select().from(sourceDocuments)
+      .where(eq(sourceDocuments.sessionId, sessionId))
+      .orderBy(desc(sourceDocuments.uploadedAt))
+      .limit(1);
+    return row;
+  }
+
+  async linkSourceDocumentToSession(documentId: number, sessionId: number): Promise<void> {
+    await db.update(sourceDocuments)
+      .set({ sessionId })
+      .where(eq(sourceDocuments.id, documentId));
   }
 
   async getUserSessionByToken(token: string): Promise<UserSession | undefined> {

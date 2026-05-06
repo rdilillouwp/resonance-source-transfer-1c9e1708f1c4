@@ -1088,6 +1088,14 @@ col sessions.updated_at type=timestamp without time zone/timestamp null=NO defau
 col sessions.user_session_id type=integer/int4 null=YES default=
 col sessions.verification_id type=text/text null=YES default=
 col sessions.withhold_reason type=text/text null=YES default=
+col source_documents.char_count type=integer/int4 null=NO default=
+col source_documents.extracted_text type=text/text null=NO default=
+col source_documents.filename type=text/text null=NO default=
+col source_documents.id type=integer/int4 null=NO default=nextval('source_documents_id_seq'::regclass)
+col source_documents.mime_type type=text/text null=NO default='application/pdf'::text
+col source_documents.session_id type=integer/int4 null=YES default=
+col source_documents.uploaded_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col source_documents.user_session_id type=integer/int4 null=YES default=
 col subscription_plans.allowed_tiers type=ARRAY/_text null=NO default='{}'::text[]
 col subscription_plans.created_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
 col subscription_plans.description type=text/text null=YES default=
@@ -1399,6 +1407,9 @@ con sessions f sessions_account_id_accounts_id_fk: FOREIGN KEY (account_id) REFE
 con sessions c sessions_completed_requires_standard_output: CHECK (((status <> ALL (ARRAY['completed'::text, 'completed_with_errors'::text])) OR (standard_output IS NOT NULL) OR (final_status = 'hardlocked'::text)))
 con sessions p sessions_pkey: PRIMARY KEY (id)
 con sessions f sessions_protocol_id_protocols_id_fk: FOREIGN KEY (protocol_id) REFERENCES protocols(id)
+con source_documents p source_documents_pkey: PRIMARY KEY (id)
+con source_documents f source_documents_session_id_fkey: FOREIGN KEY (session_id) REFERENCES sessions(id)
+con source_documents f source_documents_user_session_id_fkey: FOREIGN KEY (user_session_id) REFERENCES user_sessions(id)
 con subscription_plans p subscription_plans_pkey: PRIMARY KEY (id)
 con subscription_plans u subscription_plans_slug_unique: UNIQUE (slug)
 con symbol_extractions p symbol_extractions_pkey: PRIMARY KEY (id)
@@ -1572,6 +1583,7 @@ idx sessions.sessions_search_vector_gin_idx: CREATE INDEX sessions_search_vector
 idx sessions.sessions_snapshot_status_idx: CREATE INDEX sessions_snapshot_status_idx ON public.sessions USING btree (snapshot_status) WHERE (snapshot_status IS NOT NULL)
 idx sessions.sessions_terminal_class_benchmark_eligible_idx: CREATE INDEX sessions_terminal_class_benchmark_eligible_idx ON public.sessions USING btree (((terminal_truth_snapshot ->> 'terminalClass'::text)), ((terminal_truth_snapshot ->> 'benchmarkEligible'::text))) WHERE (terminal_truth_snapshot IS NOT NULL)
 idx sessions.sessions_verification_id_idx: CREATE INDEX sessions_verification_id_idx ON public.sessions USING btree (verification_id) WHERE (verification_id IS NOT NULL)
+idx source_documents.source_documents_pkey: CREATE UNIQUE INDEX source_documents_pkey ON public.source_documents USING btree (id)
 idx subscription_plans.subscription_plans_pkey: CREATE UNIQUE INDEX subscription_plans_pkey ON public.subscription_plans USING btree (id)
 idx subscription_plans.subscription_plans_slug_unique: CREATE UNIQUE INDEX subscription_plans_slug_unique ON public.subscription_plans USING btree (slug)
 idx symbol_extractions.symbol_extractions_pkey: CREATE UNIQUE INDEX symbol_extractions_pkey ON public.symbol_extractions USING btree (id)

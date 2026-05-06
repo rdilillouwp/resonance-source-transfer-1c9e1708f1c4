@@ -8,8 +8,6 @@ import {
   Upload, XCircle, Mail, ChevronDown, ChevronRight,
   Gauge, Microscope, AlertTriangle, Lightbulb, Sparkles,
 } from "lucide-react";
-import * as pdfjsLib from "pdfjs-dist";
-pdfjsLib.GlobalWorkerOptions.workerSrc = "/pdf.worker.min.mjs";
 import { useRuntimeStats } from "@/hooks/use-runtime-stats";
 import { useToast } from "@/hooks/use-toast";
 import { type SelectedAnalysisType } from "@/lib/analysis-types";
@@ -22,7 +20,7 @@ import {
 import { HelpIcon } from "./shared-ui";
 import { AnalysisTypeSelector } from "./analysis-type-selector";
 
-export function CommandInput({ input, setInput, onRun, runState, selectedProvider, contentType, setContentType, imageData, setImageData, pdfExtractedText, setPdfExtractedText, viewOnly, isAdmin, analysisType, setAnalysisType, notifyEmail, setNotifyEmail, disableMemory, setDisableMemory, complexityWarning, onDismissWarning, creditBalance, executionMode, onExecutionModeChange, autoSuggestedMode }: {
+export function CommandInput({ input, setInput, onRun, runState, selectedProvider, contentType, setContentType, imageData, setImageData, documentId, setDocumentId, documentFilename, setDocumentFilename, viewOnly, isAdmin, analysisType, setAnalysisType, notifyEmail, setNotifyEmail, disableMemory, setDisableMemory, complexityWarning, onDismissWarning, creditBalance, executionMode, onExecutionModeChange, autoSuggestedMode }: {
   input: string; setInput: (v: string) => void;
   onRun: () => void; runState: RunState;
   selectedProvider: ProviderName;
@@ -30,8 +28,10 @@ export function CommandInput({ input, setInput, onRun, runState, selectedProvide
   setContentType: (v: "auto" | "interpretive" | "factual") => void;
   imageData: string | null;
   setImageData: (v: string | null) => void;
-  pdfExtractedText: string | null;
-  setPdfExtractedText: (v: string | null) => void;
+  documentId: string | null;
+  setDocumentId: (v: string | null) => void;
+  documentFilename: string | null;
+  setDocumentFilename: (v: string | null) => void;
   viewOnly?: boolean;
   isAdmin?: boolean;
   analysisType: SelectedAnalysisType | null;
@@ -117,52 +117,39 @@ export function CommandInput({ input, setInput, onRun, runState, selectedProvide
         const dataUrl = (ev.target?.result as string) ?? "";
         setImageData(dataUrl);
         setInput("");
-        setPdfExtractedText(null);
+        setDocumentId(null);
+        setDocumentFilename(null);
         setUploadedFileName(file.name);
       };
       reader.readAsDataURL(file);
     } else if (isPdfFile(file)) {
       setPdfParsing(true);
       try {
-        const arrayBuffer = await file.arrayBuffer();
-        const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
-        const pages: string[] = [];
-        for (let i = 1; i <= pdf.numPages; i++) {
-          const page = await pdf.getPage(i);
-          const content = await page.getTextContent();
-          pages.push(
-            content.items
-              .map((item) => ("str" in item ? (item as { str: string }).str : ""))
-              .join(" ")
-          );
+        const formData = new FormData();
+        formData.append("file", file);
+        const uploadRes = await fetch("/api/public/upload-document", {
+          method: "POST",
+          credentials: "include",
+          body: formData,
+        });
+        if (!uploadRes.ok) {
+          const errData = await uploadRes.json().catch(() => ({}));
+          throw new Error((errData as { error?: string }).error || "Upload failed");
         }
-        const fullText = pages.join("\n\n").trim();
-        if (!fullText) {
-          toast({
-            title: "PDF has no extractable text",
-            description: "This PDF appears to contain only images or scanned content. Please paste the text manually instead.",
-            variant: "destructive",
-          });
-        } else {
-          const trimmed = isAdmin ? fullText : fullText.slice(0, INPUT_LIMIT);
-          if (!isAdmin && fullText.length > INPUT_LIMIT) {
-            toast({
-              title: "PDF content trimmed",
-              description: "PDF content was trimmed to 10,000 characters — the maximum input length.",
-            });
-          }
-          setPdfExtractedText(trimmed);
-          setImageData(null);
-          setUploadedFileName(file.name);
-        }
-      } catch (err: unknown) {
-        const isPasswordProtected =
-          err !== null && typeof err === "object" && (err as { name?: string }).name === "PasswordException";
+        const { documentId: docId, charCount, filename: docFilename } = await uploadRes.json() as { documentId: number; charCount: number; filename: string };
+        setDocumentId(String(docId));
+        setDocumentFilename(docFilename ?? file.name);
+        setImageData(null);
+        setUploadedFileName(file.name);
         toast({
-          title: isPasswordProtected ? "PDF is password-protected" : "Could not read PDF",
-          description: isPasswordProtected
-            ? "This PDF is password-protected and cannot be read. Please remove the password and try again."
-            : "An error occurred while reading the PDF. Please try a different file.",
+          title: "Document ready",
+          description: `${docFilename ?? file.name} — ${charCount.toLocaleString()} characters extracted and attached for analysis.`,
+        });
+      } catch (err: unknown) {
+        const msg = err instanceof Error ? err.message : "Could not upload the document.";
+        toast({
+          title: "Document upload failed",
+          description: msg,
           variant: "destructive",
         });
       } finally {
@@ -174,7 +161,8 @@ export function CommandInput({ input, setInput, onRun, runState, selectedProvide
         const text = (ev.target?.result as string) ?? "";
         setInput(isAdmin ? text : text.slice(0, INPUT_LIMIT));
         setImageData(null);
-        setPdfExtractedText(null);
+        setDocumentId(null);
+        setDocumentFilename(null);
         setUploadedFileName(file.name);
       };
       reader.readAsText(file);
@@ -184,14 +172,16 @@ export function CommandInput({ input, setInput, onRun, runState, selectedProvide
   function clearUpload() {
     setInput("");
     setImageData(null);
-    setPdfExtractedText(null);
+    setDocumentId(null);
+    setDocumentFilename(null);
     setUploadedFileName(null);
   }
 
   function handleDemoSelect(demo: DemoPrompt) {
     setInput(demo.prompt);
     setImageData(null);
-    setPdfExtractedText(null);
+    setDocumentId(null);
+    setDocumentFilename(null);
     setUploadedFileName(null);
     if (demo.contentTypeHint) {
       setContentType(demo.contentTypeHint);
@@ -201,7 +191,8 @@ export function CommandInput({ input, setInput, onRun, runState, selectedProvide
   function handleCalibrationPromptSelect(cp: CalibrationPrompt) {
     setInput(cp.prompt);
     setImageData(null);
-    setPdfExtractedText(null);
+    setDocumentId(null);
+    setDocumentFilename(null);
     setUploadedFileName(null);
     if (cp.contentTypeHint) {
       setContentType(cp.contentTypeHint);
@@ -547,7 +538,7 @@ export function CommandInput({ input, setInput, onRun, runState, selectedProvide
         <Button
           data-testid="button-run-protocol"
           onClick={viewOnly ? undefined : onRun}
-          disabled={viewOnly || (!input.trim() && !imageData && !pdfExtractedText) || isRunning || pdfParsing || (!isAdmin && input.length > INPUT_LIMIT)}
+          disabled={viewOnly || (!input.trim() && !imageData && !documentId) || isRunning || pdfParsing || (!isAdmin && input.length > INPUT_LIMIT)}
           size="sm"
           className="font-orbitron tracking-widest text-sm min-w-[120px] sm:min-w-[160px] min-h-[44px] shrink-0"
           style={{ background: "rgba(74,222,128,0.95)", color: "#0b0f14", boxShadow: isRunning ? "none" : "0 0 20px rgba(74,222,128,0.38)" }}>

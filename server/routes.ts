@@ -49,6 +49,7 @@ const CATEGORY_ORDER_SERVER = ["READING", "ANALYSIS", "STRUCTURE", "REVIEW", "QU
 import { z } from "zod";
 import { readFileSync } from "fs";
 import { join } from "path";
+import multer from "multer";
 import { advanceSession } from "./lib/runtime/phase-controller";
 import {
   isTerminalOutcomeV2Enabled,
@@ -6364,11 +6365,12 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
     try {
       if (!(await requireAdminToken(req, res))) return;
       const sessionId = Number(req.params.id);
-      const [logs, session, bundleRecord, symbolExtractionRows] = await Promise.all([
+      const [logs, session, bundleRecord, symbolExtractionRows, sourceDoc] = await Promise.all([
         storage.getAuditLogs(sessionId),
         storage.getSession(sessionId),
         storage.getOutputBundleBySession(sessionId),
         storage.getSymbolExtractionsBySession(sessionId),
+        storage.getSourceDocumentBySession(sessionId),
       ]);
 
       const inputLog = logs.find(l => l.action === "session_input");
@@ -6523,7 +6525,15 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
         failureReason: session.failureReason ?? null,
       } : null;
 
-      res.json({ userInput, finalOutput, sanitizedOutput, standardOutput, outputBundle, symbolExtractions, perspectiveAnalysis, compressionAudit, constraintSelection, auditLogReconstruction, runtimeCandidate, session: sessionObservability });
+      const sourceDocumentMeta = sourceDoc ? {
+        id: sourceDoc.id,
+        filename: sourceDoc.filename,
+        charCount: sourceDoc.charCount,
+        mimeType: sourceDoc.mimeType,
+        uploadedAt: sourceDoc.uploadedAt,
+      } : null;
+
+      res.json({ userInput, finalOutput, sanitizedOutput, standardOutput, outputBundle, symbolExtractions, perspectiveAnalysis, compressionAudit, constraintSelection, auditLogReconstruction, runtimeCandidate, sourceDocumentMeta, session: sessionObservability });
     } catch (err: any) {
       logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });
@@ -12986,6 +12996,87 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
     }
   });
 
+  // --- DOCUMENT UPLOAD (server-side PDF/text extraction, Task #1311) ---
+  const uploadMemory = multer({
+    storage: multer.memoryStorage(),
+    limits: { fileSize: 50 * 1024 * 1024 },
+    fileFilter: (_req, file, cb) => {
+      const allowed = [
+        "application/pdf",
+        "text/plain", "text/markdown", "text/csv",
+        "application/json",
+      ];
+      const ext = (file.originalname || "").toLowerCase();
+      const extOk = ext.endsWith(".pdf") || ext.endsWith(".txt") || ext.endsWith(".md") || ext.endsWith(".csv") || ext.endsWith(".json");
+      if (allowed.includes(file.mimetype) || extOk) {
+        cb(null, true);
+      } else {
+        cb(new Error("Unsupported file type. Please upload a PDF or text file."));
+      }
+    },
+  });
+
+  app.post("/api/public/upload-document", uploadMemory.single("file"), async (req, res) => {
+    try {
+      if (!(await requireSessionToken(req, res))) return;
+
+      const file = (req as any).file as Express.Multer.File | undefined;
+      if (!file) {
+        return res.status(400).json({ error: "No file uploaded" });
+      }
+
+      const filename = file.originalname || "document";
+      const mimeType = file.mimetype || "application/octet-stream";
+      const isPdf = mimeType === "application/pdf" || filename.toLowerCase().endsWith(".pdf");
+
+      let extractedText = "";
+      if (isPdf) {
+        try {
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          const pdfParseModule = await import("pdf-parse") as any;
+          const pdfParse = pdfParseModule.default ?? pdfParseModule;
+          const result = await pdfParse(file.buffer);
+          extractedText = result.text?.trim() ?? "";
+        } catch (pdfErr: any) {
+          console.warn(`[upload-document] pdf-parse failed for "${filename}":`, pdfErr?.message);
+          return res.status(422).json({ error: "Could not extract text from this PDF. It may be password-protected or image-only." });
+        }
+      } else {
+        extractedText = file.buffer.toString("utf-8").trim();
+      }
+
+      if (!extractedText) {
+        return res.status(422).json({ error: isPdf
+          ? "This PDF contains no extractable text. Please use an image or paste the text manually."
+          : "The uploaded file appears to be empty." });
+      }
+
+      const runToken = getSessionToken(req) as string | undefined;
+      const runUserSession = runToken ? await storage.getUserSessionByToken(runToken) : undefined;
+
+      const doc = await storage.createSourceDocument({
+        userSessionId: runUserSession?.id ?? null,
+        sessionId: null,
+        filename,
+        mimeType,
+        extractedText,
+        charCount: extractedText.length,
+      });
+
+      return res.json({
+        documentId: doc.id,
+        filename: doc.filename,
+        charCount: doc.charCount,
+      });
+    } catch (err: any) {
+      if (err?.code === "LIMIT_FILE_SIZE") {
+        return res.status(413).json({ error: "File exceeds the 50MB size limit." });
+      }
+      logApiError(req, err, "upload-document");
+      return res.status(500).json({ error: "Document upload failed. Please try again." });
+    }
+  });
+
   // --- PRE-SCAN (detect contradictions/ambiguity before execution) ---
   app.post("/api/public/pre-scan", async (req, res) => {
     try {
@@ -13014,7 +13105,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
 
       if (!(await requireSessionToken(req, res))) return;
 
-      const { input, provider = "openai", userApiKey, inputContentType: userContentType, imageData, analysisType: rawAnalysisType, deviceInfo: rawDeviceInfo, executionMode: rawExecutionMode, interactionSignal: rawInteractionSignal, byokProvider: rawByokProvider, byokApiKey: rawByokApiKey, liveInputFlags: rawLiveInputFlags } = req.body;
+      const { input, provider = "openai", userApiKey, inputContentType: userContentType, imageData, analysisType: rawAnalysisType, deviceInfo: rawDeviceInfo, executionMode: rawExecutionMode, interactionSignal: rawInteractionSignal, byokProvider: rawByokProvider, byokApiKey: rawByokApiKey, liveInputFlags: rawLiveInputFlags, documentId: rawDocumentId } = req.body;
 
       // Live-input pre-submission flags carried from the client analyzer (Task #756).
       // These are guidance, not gates — they're persisted as an audit event so the run's
@@ -13133,7 +13224,9 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         }
       }
 
-      if (!input.trim()) {
+      const documentId: number | null = typeof rawDocumentId === "number" && rawDocumentId > 0 ? rawDocumentId : null;
+
+      if (!input.trim() && !documentId) {
         return res.status(400).json({ message: "Input is required" });
       }
 
@@ -13849,6 +13942,26 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
       }
 
       let enrichedInput = input;
+
+      // Task #1311: inject source document text into enrichedInput if documentId provided.
+      // The extracted text is prepended as a labelled block so the AI sees it as authoritative
+      // source material, separate from the user's typed question/prompt.
+      if (documentId) {
+        try {
+          const sourceDoc = await storage.getSourceDocument(documentId);
+          if (sourceDoc) {
+            const docBlock = `[ATTACHED DOCUMENT: ${sourceDoc.filename}]\n${sourceDoc.extractedText}\n[END DOCUMENT]`;
+            enrichedInput = enrichedInput.trim()
+              ? `${docBlock}\n\n---\n\n${enrichedInput.trim()}`
+              : docBlock;
+            // Link the document to this session so admin views can show it.
+            storage.linkSourceDocumentToSession(sourceDoc.id, session.id).catch(() => {});
+          }
+        } catch (docErr: any) {
+          console.warn(`[run] Failed to load source document ${documentId}:`, docErr?.message);
+        }
+      }
+
       let effectiveAnalysisType = analysisType;
       let activePhaseRoute = phaseRoute;
 
