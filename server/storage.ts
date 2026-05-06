@@ -2228,7 +2228,7 @@ export class DatabaseStorage implements IStorage {
   }
 
   async createInviteCode(label?: string, maxUses: number = 1, customCode?: string, adaptiveCalibrationEnabled: boolean = true, runMode?: string | null, creditGrant: number = 0): Promise<InviteCode> {
-    const code = customCode?.trim() || generateCode();
+    const code = (customCode?.trim() || generateCode()).toUpperCase();
     const expiresAt = new Date(Date.now() + 5 * 24 * 60 * 60 * 1000);
     const resolvedMaxUses = creditGrant > 0 ? creditGrant : maxUses;
     const [created] = await db.insert(inviteCodes).values({ code, label: label || null, maxUses: resolvedMaxUses, expiresAt, adaptiveCalibrationEnabled, runMode: runMode ?? null, creditGrant }).returning();

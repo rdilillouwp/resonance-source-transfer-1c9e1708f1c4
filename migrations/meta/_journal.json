@@ -323,6 +323,13 @@
       "when": 1746585600000,
       "tag": "0042_source_documents_truncated",
       "breakpoints": true
+    },
+    {
+      "idx": 46,
+      "version": "7",
+      "when": 1746672000000,
+      "tag": "0043_uppercase_invite_codes",
+      "breakpoints": true
     }
   ]
 }
