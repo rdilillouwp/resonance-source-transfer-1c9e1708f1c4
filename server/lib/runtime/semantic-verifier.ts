@@ -237,7 +237,15 @@ async function callWithTimeout(
 
   const result = await Promise.race([modelCallPromise, timeoutPromise]);
 
-  const parsed = JSON.parse(result.output.replace(/```json\n?|```/g, "").trim());
+  let parsed: Record<string, unknown>;
+  try {
+    parsed = JSON.parse(result.output.replace(/```json\n?|```/g, "").trim()) as Record<string, unknown>;
+  } catch (parseErr) {
+    const rawExcerpt = result.output.slice(0, 120).replace(/\n/g, "\\n");
+    throw new Error(
+      `[SEMANTIC-VERIFY] JSON.parse failed for phase ${currentPhaseId}: ${parseErr instanceof Error ? parseErr.message : String(parseErr)} — raw excerpt: ${rawExcerpt}`,
+    );
+  }
 
   const coherenceScore = typeof parsed.coherence_score === "number"
     ? Math.max(0, Math.min(10, Math.round(parsed.coherence_score)))
@@ -262,6 +270,6 @@ async function callWithTimeout(
     contradictionDetected,
     unsupportedInference,
     verdict,
-    reason: parsed.reason || parsed.failure_context || "",
+    reason: (typeof parsed.reason === "string" ? parsed.reason : "") || (typeof parsed.failure_context === "string" ? parsed.failure_context : ""),
   };
 }
