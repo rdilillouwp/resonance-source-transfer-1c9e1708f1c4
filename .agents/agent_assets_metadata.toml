@@ -1746,3 +1746,33 @@ id = "syaFyHDBWo6wqZIGLJbkB"
 uri = "file://.local/qa/lodge-deal-review/LODGE-COMBINED.md"
 type = "text"
 title = "LODGE-COMBINED.md — Lodge at West Oaks: All Sections in One Document"
+
+[[outputs]]
+id = "LDzq2uHpq5_FLqW9DkU0t"
+uri = "file://ARCHITECTURE_HARDENING_PLAN.md"
+type = "text"
+title = "1325A-1: Architecture Hardening Plan"
+
+[[outputs]]
+id = "1_9-Np-A3ohw28jbYRwQa"
+uri = "file://ATTACHMENT_PIPELINE_SPEC.md"
+type = "text"
+title = "1325A-2: Attachment Pipeline Spec"
+
+[[outputs]]
+id = "lBLJJkJe3987TsaSfiq3D"
+uri = "file://PUBLICATION_STATE_INVARIANTS.md"
+type = "text"
+title = "1325A-3: Publication State Invariants"
+
+[[outputs]]
+id = "AEJbofDfo70C_yH9h05Q2"
+uri = "file://RETRIEVAL_AND_CONTEXT_POLICY.md"
+type = "text"
+title = "1325A-4: Retrieval & Context Policy"
+
+[[outputs]]
+id = "IZBd6mdzEP98azxUcYk7A"
+uri = "file://REGRESSION_LOCK_MATRIX.md"
+type = "text"
+title = "1325A-5: Regression Lock Matrix"
