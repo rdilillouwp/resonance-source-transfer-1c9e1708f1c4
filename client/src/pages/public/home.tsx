@@ -1044,8 +1044,6 @@ export default function PublicHome() {
     const baseInput = enrichedInput || input.trim();
     const finalInput = baseInput;
     const submittedDocumentId = documentId ? Number(documentId) : undefined;
-    setDocumentId(null);
-    setDocumentFilename(null);
     const pInfo = PROVIDER_LIST.find(p => p.id === provider);
     const isProviderIntegrated = pInfo?.integrated || adminIntegratedProviders.includes(provider);
     const userApiKey = !isProviderIntegrated
