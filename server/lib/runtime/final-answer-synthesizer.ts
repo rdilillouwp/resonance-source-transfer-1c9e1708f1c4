@@ -8351,6 +8351,30 @@ export async function synthesizeWithContradictionDetection(input: SynthesisInput
 // synthesizeRecoveryScenario generates a complete, real Scenario B decision analysis via LLM.
 // Called by the ADES recovery path when a recoverable contradiction is detected between two options.
 // This produces genuine synthesized reasoning for the alternative scenario — not a placeholder.
+/**
+ * Task #1358 — V2 synthesis recovery ladder: exported thin wrapper around
+ * the private `callSynthesis` so the recovery ladder module can call the
+ * AI provider without importing from inside the synthesis pipeline.
+ *
+ * Returns the trimmed output text, or null on provider failure.
+ */
+export async function callSynthesisForRecovery(
+  prompt: string,
+  systemPrompt: string,
+  maxTokens: number,
+  timeoutMs: number,
+  sessionId?: number | null,
+): Promise<string | null> {
+  try {
+    const result = await callSynthesis(prompt, systemPrompt, maxTokens, timeoutMs, sessionId);
+    return result.output?.trim() || null;
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : String(err);
+    console.warn(`[SYNTHESIS-RECOVERY-CALL] callSynthesisForRecovery failed: ${msg}`);
+    return null;
+  }
+}
+
 export async function synthesizeRecoveryScenario(params: {
   originalUserInput: string;
   scenarioAOutput: string;

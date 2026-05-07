@@ -80,7 +80,8 @@ import {
 } from "./publication-lifecycle-audit";
 import { checkPublicationStateInvariants } from "./terminal-outcome/persist-terminal-outcome";
 import { checkOutputIntegrityGate } from "./output/output-integrity-gate";
-import { runSynthesisRecoveryLadder } from "./output/synthesis-recovery-ladder";
+import { runSynthesisRecoveryLadder, RECOVERY_SYSTEM_PROMPT } from "./output/synthesis-recovery-ladder";
+import { callSynthesisForRecovery } from "./final-answer-synthesizer";
 
 /**
  * Task #887 wiring: derive canonical {terminalState, publicationState} from a
@@ -513,7 +514,7 @@ export async function persistCanonicalTerminalState(
           // from alternative content sources (standardOutput, publicDecisionOutput).
           // If a source passes the integrity gate, persist it and keep the
           // current publication state. If all steps are exhausted, downgrade.
-          const _recoveryResult = runSynthesisRecoveryLadder({
+          const _recoveryResult = await runSynthesisRecoveryLadder({
             sessionId,
             primaryBody: _synthBodyForGate,
             synthesizedOutput: _synthSanitized,
@@ -521,6 +522,16 @@ export async function persistCanonicalTerminalState(
             publicDecisionOutput: _pdoSanitized,
             baselineOutput: _stdSanitized || null,
             publicationState: v2Pub as "certified" | "advisory",
+            // V2: wire in the provider retry function so the ladder can
+            // attempt LLM re-synthesis (P1 no-compression → P2 reduced-context
+            // → P3 fallback) before falling through to content-substitution.
+            providerRetrySynthesisFn: async (rung, prompt, maxTokens, timeoutMs) => {
+              console.info(
+                `[SYNTHESIS-RECOVERY][PROVIDER-RUNG] session=${sessionId} rung=${rung} ` +
+                `maxTokens=${maxTokens} timeoutMs=${timeoutMs}`,
+              );
+              return callSynthesisForRecovery(prompt, RECOVERY_SYSTEM_PROMPT, maxTokens, timeoutMs, sessionId);
+            },
           });
           if (_recoveryResult.recovered && _recoveryResult.recoveredBody) {
             console.info(

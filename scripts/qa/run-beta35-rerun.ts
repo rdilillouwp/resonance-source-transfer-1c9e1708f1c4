@@ -932,6 +932,16 @@ async function run(): Promise<void> {
     ? Math.round(syntheticMsValues.reduce((a, b) => a + b, 0) / syntheticMsValues.length)
     : null;
 
+  // Task #1358: isExplicitTerminal — hoisted here so it is available to all summary
+  // calculations below (unknownCount) AND to the completion gate enforcement section.
+  // Explicit terminal outcomes:
+  //   • runnerStatus === "terminal"  (session reached terminal within poll window)
+  //   • runnerStatus === "timeout_waiting_for_terminal" AND forceFailed === true
+  //     (timed out but admin force-fail succeeded — DB record has a terminal state)
+  const isExplicitTerminal = (r: any) =>
+    r.runnerStatus === "terminal" ||
+    (r.runnerStatus === "timeout_waiting_for_terminal" && r.forceFailed === true);
+
   // Task #1358 Step 9 — named runner summary fields required by the spec.
   const requestedPrompts = ALL_PROMPTS.length;
   const completedPrompts = results.length;
@@ -1031,18 +1041,8 @@ async function run(): Promise<void> {
   );
 
   // ── Completion gate enforcement ────────────────────────────────────────────
-  // Task #1358: Fail-closed — non-zero exit and "INCOMPLETE" verdict if any
-  // prompt does not have an explicit terminal outcome.
-  // Explicit acceptable terminal outcomes:
-  //   • runnerStatus === "terminal" (session reached terminal within poll window)
-  //   • runnerStatus === "timeout_waiting_for_terminal" AND forceFailed === true
-  //     (session timed out but was explicitly force-failed to failed_terminal via
-  //     the admin API — the DB record has an explicit terminal state)
-  // A gate violation is a prompt that timed out AND the force-fail call either
-  // was not attempted or failed (forceFailed === false/undefined).
-  const isExplicitTerminal = (r: any) =>
-    r.runnerStatus === "terminal" ||
-    (r.runnerStatus === "timeout_waiting_for_terminal" && r.forceFailed === true);
+  // isExplicitTerminal is hoisted above (before summary section) — reused here.
+  // A gate violation: prompt lacks an explicit terminal outcome (see definition above).
   const gateViolations = results.filter(r => !isExplicitTerminal(r));
   const completionGatePassed = gateViolations.length === 0;
 
@@ -1079,7 +1079,7 @@ async function run(): Promise<void> {
     const baseLen = (r.baselineOutput ?? "").length;
     const breach = r.outputIntegrityGate?.breach ? " ⚡BREACH" : "";
     const errFlag = r.errors.length > 0 ? " ⚠" : "";
-    const gateFlag = !ACCEPTABLE_RUNNER_STATUSES.has(r.runnerStatus) ? " ✗GATE" : "";
+    const gateFlag = !isExplicitTerminal(r) ? " ✗GATE" : "";
     console.log(
       `P${pad2(r.idx)} sid=${String(r.sessionId ?? "?").padEnd(6)} pub=${String(r.publicationState ?? "?").padEnd(12)} ` +
       `status=${String(r.finalStatus ?? "?").padEnd(24)} synthMs=${String(r.synthesisMs ?? "?").padEnd(8)} ` +

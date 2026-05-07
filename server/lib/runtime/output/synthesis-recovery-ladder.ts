@@ -1,40 +1,53 @@
 // ═══════════════════════════════════════════════════════════════════════════
-// SYNTHESIS RECOVERY LADDER — Task #1358 (V1: Content-Substitution Scope)
+// SYNTHESIS RECOVERY LADDER — Task #1358 (V2: Provider-Level Retry + Content-Substitution)
 //
 // When the OUTPUT INTEGRITY GATE detects BREACH_OUTPUT_COLLAPSE, this
 // module attempts to recover a usable output body BEFORE downgrading the
 // session to withheld/failed_terminal.
 //
-// ── V1 SCOPE (content-substitution, no AI provider calls) ───────────────
-// The current implementation performs content-source substitution only:
-//   Step 1 — try standardOutput (baseline provider body; may pass gate when
-//             synthesizedOutput was collapsed by the synthesis step).
-//   Step 2 — try publicDecisionOutput (decision-route sessions only).
-//   Step 3 — exhausted: no alternative content passes the gate.
+// ── V2 LADDER (4 provider rungs + 3 content-substitution rungs) ──────────
 //
-// ── V2 INTENT (provider-level retry, not yet implemented) ───────────────
-// A fully correct recovery ladder would retry synthesis via the AI provider:
-//   Rung 1 — same provider, no-compression retry (full context).
-//   Rung 2 — same provider, reduced-context retry (last 2 phases only).
-//   Rung 3 — fallback provider (if configured for the session's org).
-//   Rung 4 — exhausted: downgrade to failed_terminal.
-// The `providerRetryContext` field in SynthesisRecoveryInput is reserved for
-// V2 caller-supplied retry context. When null (current default), the ladder
-// skips all provider-retry rungs and falls through to content-substitution.
+//   Provider rungs (require providerRetrySynthesisFn to be set):
+//   Rung P1 — same provider, no-compression retry (full context, 6000 tokens)
+//   Rung P2 — same provider, reduced-context retry (2-phase excerpt, 4000 tokens)
+//   Rung P3 — fallback provider retry (same reduced context, 3000 tokens)
 //
-// On content-substitution success, the caller MUST persist the recovered
-// body via updateSessionSynthesizedOutput so the resolver uses clean content.
+//   Content-substitution rungs (always attempted after provider rungs):
+//   Rung C1 — standardOutput (baseline body; may pass gate when synth collapsed)
+//   Rung C2 — publicDecisionOutput (decision-route sessions only)
+//   Rung C3 — synth_resanitized (synthesizedOutput if different from primaryBody)
+//
+//   Rung X — exhausted: caller must downgrade to withheld/failed_terminal
+//
+// On recovery success, the caller MUST persist the recovered body via
+// updateSessionSynthesizedOutput so the resolver uses clean content.
 // On exhaustion, the caller must downgrade to withheld/failed_terminal.
 //
-// Pure module — no DB, no I/O. Safe to import from any server module.
+// The function is async because provider rungs make LLM calls.
+// Pure caller contract — no DB or I/O in this module beyond calling the
+// injected providerRetrySynthesisFn.
 // ═══════════════════════════════════════════════════════════════════════════
 
 import { checkOutputIntegrityGate } from "./output-integrity-gate";
 
 export type RecoveredSource =
+  | "provider_no_compression"
+  | "provider_reduced_context"
+  | "provider_fallback"
   | "standard_output"
   | "public_decision_output"
   | "synth_resanitized";
+
+export type ProviderRetryRung = "no_compression" | "reduced_context" | "fallback_provider";
+
+export interface ProviderRetryContext {
+  /** Phase outputs available for context construction (ordered, most recent last). */
+  phaseOutputs?: Array<{ phaseId: string; output: string }>;
+  /** Original user prompt text, for constructing a targeted recovery prompt. */
+  originalPrompt?: string;
+  /** Session ID, forwarded to the provider call for telemetry. */
+  sessionId?: number | null;
+}
 
 export interface SynthesisRecoveryResult {
   recovered: boolean;
@@ -54,27 +67,101 @@ export interface SynthesisRecoveryInput {
   baselineOutput: string | null;
   publicationState: "certified" | "advisory";
   /**
-   * V2 RESERVED — provider-level retry context.
+   * V2: Injected provider retry function. When provided, the ladder will
+   * attempt provider-level re-synthesis (Rungs P1–P3) before falling through
+   * to content-substitution. When null/undefined, only content-substitution
+   * rungs are attempted (V1 behaviour).
    *
-   * When non-null, the V2 ladder will attempt provider-level synthesis retries
-   * (same provider no-compression → reduced context → fallback provider) before
-   * falling through to content-substitution. When null (current V1 default),
-   * the provider-retry rungs are skipped and only content-substitution applies.
-   *
-   * Shape (subject to change when V2 is implemented):
-   *   { providerId: string; phaseOutputs: string[]; orgId: number; }
+   * The function receives the rung tag and a body to expand/re-synthesize,
+   * and must return the trimmed output text or null on failure.
    */
-  providerRetryContext?: unknown | null;
+  providerRetrySynthesisFn?: ((
+    rung: ProviderRetryRung,
+    prompt: string,
+    maxTokens: number,
+    timeoutMs: number,
+  ) => Promise<string | null>) | null;
+  /**
+   * V2: Context forwarded to the provider retry function for building
+   * targeted recovery prompts. Safe to omit when providerRetrySynthesisFn
+   * is not supplied.
+   */
+  providerRetryContext?: ProviderRetryContext | null;
 }
 
+// ── Prompt builders ───────────────────────────────────────────────────────
+
+const RECOVERY_SYSTEM_PROMPT =
+  "You are a synthesis quality-recovery engine. " +
+  "Your sole job is to produce a substantive, well-structured analysis that directly addresses " +
+  "the user's original question. The previous synthesis was too short or collapsed. " +
+  "Write a complete, detailed response of at least 800 words covering: core answer, " +
+  "key reasoning, supporting evidence, risks or limitations, and a clear conclusion.";
+
+function _buildNoCompressionPrompt(
+  primaryBody: string | null,
+  phaseOutputs: Array<{ phaseId: string; output: string }>,
+  originalPrompt?: string,
+): string {
+  const phaseContext = phaseOutputs
+    .map(p => `[${p.phaseId}]\n${p.output.slice(0, 1200)}`)
+    .join("\n\n");
+  const parts: string[] = [];
+  if (originalPrompt) parts.push(`ORIGINAL QUESTION:\n${originalPrompt.slice(0, 500)}`);
+  if (phaseContext) parts.push(`PHASE ANALYSIS OUTPUT:\n${phaseContext}`);
+  if (primaryBody) parts.push(`PRIOR SYNTHESIS (collapsed, needs expansion):\n${primaryBody.slice(0, 600)}`);
+  parts.push(
+    "TASK: Using ALL of the above phase analysis, produce a complete, detailed synthesis of at least 800 words. " +
+    "Do not summarize or truncate. Cover all major findings.",
+  );
+  return parts.join("\n\n");
+}
+
+function _buildReducedContextPrompt(
+  primaryBody: string | null,
+  phaseOutputs: Array<{ phaseId: string; output: string }>,
+  originalPrompt?: string,
+): string {
+  const lastTwo = phaseOutputs.slice(-2);
+  const phaseContext = lastTwo
+    .map(p => `[${p.phaseId}]\n${p.output.slice(0, 800)}`)
+    .join("\n\n");
+  const parts: string[] = [];
+  if (originalPrompt) parts.push(`QUESTION:\n${originalPrompt.slice(0, 400)}`);
+  if (phaseContext) parts.push(`KEY ANALYSIS (last phases):\n${phaseContext}`);
+  if (primaryBody) parts.push(`FAILED SYNTHESIS:\n${primaryBody.slice(0, 400)}`);
+  parts.push(
+    "TASK: Produce a well-structured analysis of at least 600 words. " +
+    "Focus on the most important findings and give a clear, actionable conclusion.",
+  );
+  return parts.join("\n\n");
+}
+
+function _buildFallbackPrompt(
+  primaryBody: string | null,
+  originalPrompt?: string,
+): string {
+  const parts: string[] = [];
+  if (originalPrompt) parts.push(`QUESTION:\n${originalPrompt.slice(0, 400)}`);
+  if (primaryBody) parts.push(`PRIOR ATTEMPT (insufficient):\n${primaryBody.slice(0, 400)}`);
+  parts.push(
+    "TASK: Write a standalone, comprehensive analysis of at least 500 words that directly addresses " +
+    "the question above. Be specific, structured, and complete. Do not truncate your response.",
+  );
+  return parts.join("\n\n");
+}
+
+// ── Main ladder ──────────────────────────────────────────────────────────
+
 /**
- * Runs the content-based synthesis recovery ladder after a BREACH_OUTPUT_COLLAPSE
- * is detected. Tries alternative content sources in priority order and returns the
- * first one that passes the integrity gate, or `exhausted=true` if none pass.
+ * Runs the V2 synthesis recovery ladder after a BREACH_OUTPUT_COLLAPSE is
+ * detected. Tries provider-level re-synthesis first (when providerRetrySynthesisFn
+ * is supplied), then falls through to content-source substitution.
+ * Returns the first body that passes the integrity gate, or exhausted=true.
  */
-export function runSynthesisRecoveryLadder(
+export async function runSynthesisRecoveryLadder(
   input: SynthesisRecoveryInput,
-): SynthesisRecoveryResult {
+): Promise<SynthesisRecoveryResult> {
   const {
     sessionId,
     primaryBody,
@@ -83,33 +170,28 @@ export function runSynthesisRecoveryLadder(
     publicDecisionOutput,
     baselineOutput,
     publicationState,
+    providerRetrySynthesisFn,
+    providerRetryContext,
   } = input;
 
   const stepsAttempted: string[] = [];
   const testedBodies = new Set<string>();
   if (primaryBody != null) testedBodies.add(primaryBody);
 
-  const candidates: Array<{ source: RecoveredSource; body: string | null | undefined }> = [
-    { source: "standard_output", body: standardOutput },
-    { source: "public_decision_output", body: publicDecisionOutput },
-    { source: "synth_resanitized", body: synthesizedOutput !== primaryBody ? synthesizedOutput : null },
-  ];
+  const phaseOutputs = providerRetryContext?.phaseOutputs ?? [];
+  const originalPrompt = providerRetryContext?.originalPrompt;
 
-  for (const { source, body } of candidates) {
-    if (!body || body.trim().length === 0) continue;
-    if (testedBodies.has(body)) continue;
-    testedBodies.add(body);
-
-    const stepName = `attempt_${source}`;
-    stepsAttempted.push(stepName);
-
+  const _checkAndReturn = (
+    body: string,
+    source: RecoveredSource,
+    stepName: string,
+  ): SynthesisRecoveryResult | null => {
     const result = checkOutputIntegrityGate({
       sessionId,
       synthesizedOutput: body,
       baselineOutput: baselineOutput || null,
       publicationState,
     });
-
     if (!result.breach) {
       console.info(
         `[SYNTHESIS-RECOVERY] session=${sessionId} step=${stepName} RECOVERED ` +
@@ -124,14 +206,91 @@ export function runSynthesisRecoveryLadder(
         detail: `Recovery succeeded via ${source} (${body.length} chars, gate passed)`,
       };
     }
-
     console.warn(
       `[SYNTHESIS-RECOVERY] session=${sessionId} step=${stepName} FAILED ` +
       `source=${source} bodyLen=${body.length} baselineLen=${result.baselineLen} ` +
       `reason=${result.breachDetail ?? "gate_breach"}`,
     );
+    return null;
+  };
+
+  // ── Provider rungs (P1–P3) ────────────────────────────────────────────
+  if (providerRetrySynthesisFn) {
+    // P1: no-compression retry — full phase context, up to 6000 tokens, 120s
+    const p1Step = "provider_no_compression";
+    stepsAttempted.push(p1Step);
+    try {
+      const p1Prompt = _buildNoCompressionPrompt(primaryBody, phaseOutputs, originalPrompt);
+      const p1Body = await providerRetrySynthesisFn("no_compression", p1Prompt, 6000, 120_000);
+      if (p1Body && p1Body.trim().length > 0 && !testedBodies.has(p1Body)) {
+        testedBodies.add(p1Body);
+        const hit = _checkAndReturn(p1Body, "provider_no_compression", p1Step);
+        if (hit) return hit;
+      }
+    } catch (p1Err: unknown) {
+      console.warn(
+        `[SYNTHESIS-RECOVERY] session=${sessionId} step=${p1Step} provider error: ` +
+        `${p1Err instanceof Error ? p1Err.message : String(p1Err)}`,
+      );
+    }
+
+    // P2: reduced-context retry — last 2 phases only, 4000 tokens, 90s
+    const p2Step = "provider_reduced_context";
+    stepsAttempted.push(p2Step);
+    try {
+      const p2Prompt = _buildReducedContextPrompt(primaryBody, phaseOutputs, originalPrompt);
+      const p2Body = await providerRetrySynthesisFn("reduced_context", p2Prompt, 4000, 90_000);
+      if (p2Body && p2Body.trim().length > 0 && !testedBodies.has(p2Body)) {
+        testedBodies.add(p2Body);
+        const hit = _checkAndReturn(p2Body, "provider_reduced_context", p2Step);
+        if (hit) return hit;
+      }
+    } catch (p2Err: unknown) {
+      console.warn(
+        `[SYNTHESIS-RECOVERY] session=${sessionId} step=${p2Step} provider error: ` +
+        `${p2Err instanceof Error ? p2Err.message : String(p2Err)}`,
+      );
+    }
+
+    // P3: fallback provider — minimal prompt, 3000 tokens, 60s
+    const p3Step = "provider_fallback";
+    stepsAttempted.push(p3Step);
+    try {
+      const p3Prompt = _buildFallbackPrompt(primaryBody, originalPrompt);
+      const p3Body = await providerRetrySynthesisFn("fallback_provider", p3Prompt, 3000, 60_000);
+      if (p3Body && p3Body.trim().length > 0 && !testedBodies.has(p3Body)) {
+        testedBodies.add(p3Body);
+        const hit = _checkAndReturn(p3Body, "provider_fallback", p3Step);
+        if (hit) return hit;
+      }
+    } catch (p3Err: unknown) {
+      console.warn(
+        `[SYNTHESIS-RECOVERY] session=${sessionId} step=${p3Step} provider error: ` +
+        `${p3Err instanceof Error ? p3Err.message : String(p3Err)}`,
+      );
+    }
   }
 
+  // ── Content-substitution rungs (C1–C3) ───────────────────────────────
+  const contentCandidates: Array<{ source: RecoveredSource; body: string | null | undefined }> = [
+    { source: "standard_output", body: standardOutput },
+    { source: "public_decision_output", body: publicDecisionOutput },
+    { source: "synth_resanitized", body: synthesizedOutput !== primaryBody ? synthesizedOutput : null },
+  ];
+
+  for (const { source, body } of contentCandidates) {
+    if (!body || body.trim().length === 0) continue;
+    if (testedBodies.has(body)) continue;
+    testedBodies.add(body);
+
+    const stepName = `attempt_${source}`;
+    stepsAttempted.push(stepName);
+
+    const hit = _checkAndReturn(body, source, stepName);
+    if (hit) return hit;
+  }
+
+  // ── Exhausted ─────────────────────────────────────────────────────────
   const detail =
     stepsAttempted.length === 0
       ? "No alternative bodies available — ladder exhausted without any attempts"
@@ -150,3 +309,6 @@ export function runSynthesisRecoveryLadder(
     detail,
   };
 }
+
+// Re-export system prompt so callers can use it without duplicating it.
+export { RECOVERY_SYSTEM_PROMPT };
