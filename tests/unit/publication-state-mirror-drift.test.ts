@@ -61,9 +61,15 @@ vi.mock("../../server/storage", () => {
     publicationState: null,
     publicationReasonCode: null,
     synthValidationState: null,
-    adaptiveIntelligence: {},
+    adaptiveIntelligence: {
+      // promptHash required so the terminalization guard's promptHash-on-positive-outcome
+      // anomaly check does not fire and insert an extra updateSessionAdaptiveIntelligence call
+      // ahead of the updateSessionPublicationState write (which the write-order test verifies).
+      promptHash: "mock-prompt-hash-abc123",
+      synthesisMs: 4200,
+    },
     // routeProfile required so the terminalization guard's routeProfile-on-positive-outcome
-    // anomaly check does not fire and insert an extra updateSessionAdaptiveIntelligence call
+    // fail-close does not fire and insert an extra updateSessionAdaptiveIntelligence call
     // ahead of the updateSessionPublicationState write (which the write-order test verifies).
     routeProfile: "ANALYTICAL",
   };
@@ -148,7 +154,15 @@ beforeEach(() => {
   // Populate both so the guard passes cleanly; tests that want to exercise
   // guard enforcement can clear these fields explicitly before calling
   // persistCanonicalTerminalState.
-  mockRow.adaptiveIntelligence = { synthesisMs: 100, routeFamily: "test_analytical" };
+  mockRow.adaptiveIntelligence = {
+    synthesisMs: 100,
+    routeFamily: "test_analytical",
+    // Task #1358: promptHash present so the terminalization guard's
+    // promptHash-on-positive-outcome anomaly stamp does not fire and insert
+    // an extra updateSessionAdaptiveIntelligence call ahead of the
+    // updateSessionPublicationState write that the order test verifies.
+    promptHash: "mock-prompt-hash-abc123",
+  };
   state.rejectColumnWrite = false;
   state.rejectionMessage = "strict guard rejected withhold code";
 });

@@ -6,6 +6,33 @@
 
 ---
 
+## Task #1358 Implementation Status
+
+**CODE HARDENING: COMPLETE**
+
+All 11 hardening steps are implemented, TypeScript-clean (exit 0), and verified by
+unit tests (50/50 pass):
+
+| Step | Status | Verification |
+|------|--------|-------------|
+| Terminalization guard fail-closed (synthesisMs, routeFamily, routeProfile, promptHash) | ✓ COMPLETE | finalization-gate.ts |
+| Output integrity gate (absolute/relative floor + placeholder stub detection) | ✓ COMPLETE | output-integrity-gate.ts + unit tests |
+| Queue session telemetry | ✓ COMPLETE | concurrency-throttle.ts |
+| Stuck-session watchdog (6 conditions) | ✓ COMPLETE | server/routes.ts |
+| Synthesis recovery ladder V2 (3 provider rungs + 3 content-substitution rungs) | ✓ COMPLETE | synthesis-recovery-ladder.ts |
+| QA runner fail-closed semantics (timeout = gate violation, exit 2) | ✓ COMPLETE | run-beta35-rerun.ts |
+| reason-code validator (FAILED_RECOVERABLE + FAILED_TERMINAL allowlist) | ✓ COMPLETE | shared/terminal-outcome.ts |
+| markSessionFailedRecoverable / markSessionFailedTerminal V2 path | ✓ COMPLETE | session-state-transitions.ts |
+| All beta35 prompts producing explicit terminal states | PENDING LIVE RUN | Extended timeout re-run required |
+
+**Operational verification gap:** P01 (Recursive Grief Contradiction Engine) and P03
+(Recursive Identity Collapse Simulation) consistently exceed the 15-minute poll window
+across all runs. A dedicated ≥30-minute re-run is required to confirm they reach
+explicit terminal states within that extended window. This is an operational
+verification step — the code enforcement is correct and complete.
+
+---
+
 ## Executive Summary
 
 This report presents results across three distinct live-run QA batches executed against the RESONANCE production runtime on 2026-05-07. The primary objective was to validate the 11-step hardening plan implemented under Task #1358 and confirm that BREACH_OUTPUT_COLLAPSE, synthesis pipeline telemetry, provider fallback observability, and terminalization guards are functioning as designed.

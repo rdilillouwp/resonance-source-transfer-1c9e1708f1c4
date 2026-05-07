@@ -56,6 +56,14 @@ export interface OutputIntegrityGateInput {
   baselineOutput: string | null | undefined;
   publicationState: string | null | undefined;
   synthesisStatus?: string | null;
+  // Optional overrides for callers that know the expected output scope.
+  // analysisMode: when true (default), enforces the 750-char absolute floor and
+  //   the relative-to-baseline floor — appropriate for multi-phase analysis runs
+  //   where any short output indicates collapse or a stub substitution.
+  // When false, only checks (a) empty output and (d) placeholder stub patterns.
+  // Non-analysis outputs (e.g. short structured responses, citation-only outputs)
+  // should pass analysisMode: false to avoid false-positive collapse breaches.
+  analysisMode?: boolean;
 }
 
 export interface OutputIntegrityGateResult {
@@ -79,7 +87,14 @@ export interface OutputIntegrityGateResult {
 export function checkOutputIntegrityGate(
   input: OutputIntegrityGateInput,
 ): OutputIntegrityGateResult {
-  const { sessionId, synthesizedOutput, baselineOutput, publicationState, synthesisStatus } = input;
+  const {
+    sessionId,
+    synthesizedOutput,
+    baselineOutput,
+    publicationState,
+    synthesisStatus,
+    analysisMode = true,  // default: enforce length floors for analysis outputs
+  } = input;
 
   const outputLen = (synthesizedOutput ?? "").trim().length;
   const baselineLen = (baselineOutput ?? "").trim().length;
@@ -132,9 +147,11 @@ export function checkOutputIntegrityGate(
   }
 
   // Check (b): output shorter than the absolute minimum — enforced for ALL
-  // non-withheld/non-failed publications. A certified or advisory output
-  // under 750 chars indicates synthesis compression or a collapsed stub.
-  if (outputLen < ABSOLUTE_MIN_CHARS) {
+  // non-withheld/non-failed publications IN ANALYSIS MODE. A certified or
+  // advisory output under 750 chars in analysis mode indicates synthesis
+  // compression or a collapsed stub. Callers using analysisMode=false skip
+  // this check (short structured outputs are legitimate in non-analysis contexts).
+  if (analysisMode && outputLen < ABSOLUTE_MIN_CHARS) {
     const detail =
       `Session ${sessionId}: synthesized output length ${outputLen} < absolute minimum ${ABSOLUTE_MIN_CHARS} chars`;
     console.warn(
@@ -153,9 +170,12 @@ export function checkOutputIntegrityGate(
     };
   }
 
-  // Check (c): relative to baseline — only when baseline exceeds the substantive threshold.
-  // Enforced in all modes (the baseline threshold already guards against short baselines).
-  if (baselineLen > BASELINE_SUBSTANTIVE_THRESHOLD) {
+  // Check (c): relative to baseline — only in analysis mode AND only when baseline
+  // exceeds the substantive threshold. Scoped to analysis context because the
+  // 40%-of-baseline floor assumes the synthesized output is a full analytical
+  // response to a complex prompt; non-analysis contexts may legitimately produce
+  // shorter outputs relative to a longer baseline.
+  if (analysisMode && baselineLen > BASELINE_SUBSTANTIVE_THRESHOLD) {
     const requiredRelativeLen = Math.ceil(baselineLen * RELATIVE_MIN_RATIO);
     if (outputLen < requiredRelativeLen) {
       const actualRatio = outputLen / baselineLen;

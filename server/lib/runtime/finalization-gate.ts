@@ -340,13 +340,30 @@ export async function persistCanonicalTerminalState(
           _effectiveFinalStatus = "failed";
           _effectiveOutputStatus = "failed";
         } else {
-          // All guards passed: synthesisMs is present (or exempted), routeFamily
-          // is present (or has an unavailableReason recorded), routeProfile present.
+          // All guards passed for synthesisMs, routeFamily, and routeProfile.
+          // Additional check: promptHash in adaptiveIntelligence (stamped by the
+          // intake/canonical-proof chain from the hashed input). A missing promptHash
+          // on a positive outcome suggests the canonical-proof path was bypassed.
+          // Task #1358: stamp anomaly (non-fail-close — promptHash is a data-integrity
+          // field and may legitimately be absent on legacy or admin-created sessions).
+          const _guardPromptHash =
+            typeof _guardAi.promptHash === "string" ? _guardAi.promptHash : null;
+          if (_positiveOutcome && !_guardPromptHash) {
+            console.warn(
+              `[TERMINALIZATION_GUARD][ANOMALY] session=${sessionId} finalStatus=${_effectiveFinalStatus} ` +
+              `promptHash is absent from adaptiveIntelligence for a positive outcome — canonical-proof path may have been bypassed`,
+            );
+            await storage.updateSessionAdaptiveIntelligence(sessionId, {
+              terminalizationGuardAnomaly: "promptHash_missing_on_positive_outcome",
+              terminalizationGuardAnomalyAt: new Date().toISOString(),
+            }).catch(() => {});
+          }
           console.info(
             `[TERMINALIZATION_GUARD] session=${sessionId} finalStatus=${_effectiveFinalStatus} ` +
             `synthesisMs=${_guardSynthMs} synthesisStatus=${_synthStatusValue ?? "null"} ` +
             `routeFamily=${_guardRouteFamily ?? (_guardRouteFamilyUnavailableReason ? "unavailable_reason_recorded" : "?")} ` +
-            `routeProfile=${_guardSession.routeProfile ?? "absent"} — OK`,
+            `routeProfile=${_guardSession.routeProfile ?? "absent"} ` +
+            `promptHash=${_guardPromptHash ? "present" : "absent"} — OK`,
           );
         }
       }
