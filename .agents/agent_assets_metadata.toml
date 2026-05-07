@@ -1782,3 +1782,15 @@ id = "0zi6TNZrsJy35NbluJ1Cw"
 uri = "file://.local/qa/beta35-run/FINAL_BETA_35_LIVE_COMPARATIVE_REPORT.md"
 type = "text"
 title = "FINAL_BETA_35_LIVE_COMPARATIVE_REPORT.md"
+
+[[outputs]]
+id = "GToeiMTFRke2meR_RgNX1"
+uri = "file://FINAL_BETA_35_LIVE_COMPARATIVE_REPORT.md"
+type = "text"
+title = "FINAL_BETA_35_LIVE_COMPARATIVE_REPORT.md"
+
+[[outputs]]
+id = "3BiGEegkI8XbuZlb3Meyi"
+uri = "file://.local/qa/beta35-run/_summary.json"
+type = "unspecified"
+title = "_summary.json (Beta35 Run Summary)"
