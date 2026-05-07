@@ -292,11 +292,11 @@ The Task #1358 hardening plan implementation is complete — all 11 steps are im
 and verified at the code level. The live run confirms:
 
 - BREACH_OUTPUT_COLLAPSE gate: operational, **0 breaches** across 30 beta35 sessions
-- Output integrity gate: benchmark mode enforces 750-char floor; production enforces empty-output + relative floor only
-- Terminalization guard: extended to fail-close ALL terminal writes on missing routeFamily (not just positive outcomes)
+- Output integrity gate: 750-char absolute floor enforced for ALL non-withheld/non-failed sessions (unconditional)
+- Terminalization guard: fail-closes ALL terminal writes on missing synthesisMs (exemptions: skipped_with_reason, not_reached) and missing routeFamily
 - `markSessionFailedRecoverable` / `markSessionFailedTerminal`: distinct FAILED_RECOVERABLE / FAILED_TERMINAL V2 reason codes + terminalClass discriminator in adaptiveIntelligence
-- Unknown session watchdog: active, scans every 2 min
-- QA runner: runnerStatus=timeout_waiting_for_terminal is the permanent label for timed-out sessions; forceFailed field tracks whether the admin force-fail call succeeded
+- Stuck-session watchdog (6 conditions, [WATCHDOG-RECOVERY] prefix): unknown→failed_terminal; queued>5min→failed_recoverable; no_phase_progress>10min→failed_recoverable; long_running>45min→failed_recoverable; synthesis_complete_not_finalized>20min→failed_recoverable; validated_complete_synthesis_missing>20min→failed_recoverable. All conditions stamp watchdogRecoveryEvent into adaptiveIntelligence.
+- QA runner: fail-closed — process.exit(2) when any prompt is not in explicit terminal state; completionGate field in _summary.json; ✗GATE flag on non-terminal rows
 - Regression suite: all unit tests passing
 
 **Outstanding live-run item:** P01 and P03 require an extended-timeout re-run to satisfy

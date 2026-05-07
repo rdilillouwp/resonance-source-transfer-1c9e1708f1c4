@@ -984,20 +984,56 @@ async function run(): Promise<void> {
     JSON.stringify(summary, null, 2),
   );
 
+  // ── Completion gate enforcement ────────────────────────────────────────────
+  // Task #1358: Fail-closed — non-zero exit and "INCOMPLETE" verdict if any
+  // prompt has a non-explicit-terminal runner status (timeout, unknown, etc.).
+  // Explicit acceptable terminal states: certified, advisory, withheld,
+  // failed_terminal (via markSessionFailedTerminal), failed_recoverable.
+  // Anything else (timeout_waiting_for_terminal, unknown) is a gate violation.
+  const ACCEPTABLE_RUNNER_STATUSES = new Set(["terminal"]);
+  const gateViolations = results.filter(
+    r => !ACCEPTABLE_RUNNER_STATUSES.has(r.runnerStatus) || (!r.finalStatus || r.finalStatus === "unknown"),
+  );
+  const completionGatePassed = gateViolations.length === 0;
+
+  // Stamp the verdict into the summary for audit consumers.
+  (summary as any).completionGate = completionGatePassed ? "PASSED" : "INCOMPLETE";
+  (summary as any).completionGateViolations = gateViolations.map(r => ({
+    idx: r.idx,
+    label: r.label,
+    runnerStatus: r.runnerStatus,
+    finalStatus: r.finalStatus ?? null,
+  }));
+  // Re-write the summary file with the verdict stamped.
+  await fs.writeFile(
+    path.join(OUT_DIR, "_summary.json"),
+    JSON.stringify(summary, null, 2),
+  );
+
   // ── Console summary ───────────────────────────────────────────────────────
-  console.log("\n══ BETA 35 RERUN COMPLETE (Task #1358) ══════════════════════════════");
+  const gateHeader = completionGatePassed
+    ? "══ BETA 35 RERUN — COMPLETE (all prompts explicit terminal) ══════════"
+    : "══ BETA 35 RERUN — INCOMPLETE (completion gate NOT satisfied) ══════════";
+  console.log(`\n${gateHeader}`);
   console.log(`Output dir: ${OUT_DIR}`);
   console.log(`Prompts: ${results.length} / ${ALL_PROMPTS.length}`);
+  if (!completionGatePassed) {
+    console.error(`\n[GATE VIOLATION] ${gateViolations.length} prompt(s) did not reach an explicit terminal state:`);
+    for (const v of gateViolations) {
+      console.error(`  P${pad2(v.idx)} (${v.label}): runnerStatus=${v.runnerStatus} finalStatus=${v.finalStatus ?? "null"}`);
+    }
+  }
   console.log("\n── Per-prompt summary ──────────────────────────────────────────");
   for (const r of results) {
     const outputLen = (r.synthesizedOutput ?? "").length;
     const baseLen = (r.baselineOutput ?? "").length;
     const breach = r.outputIntegrityGate?.breach ? " ⚡BREACH" : "";
     const errFlag = r.errors.length > 0 ? " ⚠" : "";
+    const gateFlag = !ACCEPTABLE_RUNNER_STATUSES.has(r.runnerStatus) ? " ✗GATE" : "";
     console.log(
       `P${pad2(r.idx)} sid=${String(r.sessionId ?? "?").padEnd(6)} pub=${String(r.publicationState ?? "?").padEnd(12)} ` +
       `status=${String(r.finalStatus ?? "?").padEnd(24)} synthMs=${String(r.synthesisMs ?? "?").padEnd(8)} ` +
-      `baseline=${baseLen}ch output=${outputLen}ch${breach}${errFlag}`,
+      `baseline=${baseLen}ch output=${outputLen}ch${breach}${errFlag}${gateFlag}`,
     );
   }
   console.log("\n── Terminal counts ──────────────────────────────────────────────");
@@ -1012,6 +1048,16 @@ async function run(): Promise<void> {
     const bc = r.baselineComparison;
     const improved = bc.improved ? "✓" : "=";
     console.log(`  P${pad2(r.idx)} [${improved}] ${bc.outcomeChange}`);
+  }
+  console.log(`\n── Completion gate ──────────────────────────────────────────────`);
+  console.log(`  Status: ${completionGatePassed ? "PASSED" : "INCOMPLETE"}`);
+  console.log(`  Violations: ${gateViolations.length}`);
+
+  // Exit non-zero when the completion gate is not satisfied so CI and the
+  // task runner can detect incomplete runs without parsing JSON output.
+  if (!completionGatePassed) {
+    console.error(`\n[COMPLETION GATE FAIL] Exiting with code 2 — ${gateViolations.length} non-terminal prompt(s).`);
+    process.exit(2);
   }
 }
 

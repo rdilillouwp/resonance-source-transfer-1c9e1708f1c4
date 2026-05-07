@@ -4079,6 +4079,26 @@ export async function registerRoutes(
       "hardlocked_reviewable", "completed_with_errors", "advisory", "withheld",
     ]);
 
+    // Structured recovery event stamped into adaptiveIntelligence for every
+    // watchdog-recovered session. Fields required by the spec:
+    //   detected_at, condition, session_age_ms, last_phase, recovery_action, outcome
+    function _buildRecoveryEvent(
+      condition: string,
+      ageMs: number,
+      lastPhase: number | null,
+      recoveryAction: "failed_terminal" | "failed_recoverable",
+    ): Record<string, unknown> {
+      return {
+        detected_at: new Date().toISOString(),
+        condition,
+        session_age_ms: ageMs,
+        last_phase: lastPhase ?? 0,
+        recovery_action: recoveryAction,
+        outcome: recoveryAction === "failed_terminal" ? "terminal_override" : "recoverable_override",
+        watchdog: "stuck-session-1358",
+      };
+    }
+
     const _runWatchdog = async () => {
       try {
         // ── (A) unknown status ─────────────────────────────────────────────
@@ -4086,24 +4106,26 @@ export async function registerRoutes(
         for (const s of unknownSessions) {
           try {
             const ageMs = Date.now() - new Date(s.createdAt).getTime();
+            const recoveryEvent = _buildRecoveryEvent("unknown_status", ageMs, s.currentPhaseIndex ?? 0, "failed_terminal");
             await _markFT(s.id, s.currentPhaseIndex ?? 0, "unknown_status_recovery", {
               errorClass: "UnknownStatusRecovery",
               errorPhase: String(s.currentPhaseIndex ?? "unknown"),
               reason: `Session found in status=unknown with age=${Math.round(ageMs / 1000)}s — not a valid terminal state; bypassed normal execution path.`,
               userVisibleImpact: "Analysis could not be completed. The session has been marked as failed for diagnostic review.",
             });
+            await storage.updateSessionAdaptiveIntelligence(s.id, { watchdogRecoveryEvent: recoveryEvent }).catch(() => {});
             await storage.createAuditLog({
               sessionId: s.id,
               action: "watchdog_unknown_status_recovered",
-              details: { ageMs, previousStatus: "unknown", recoveryAction: "failed_terminal", watchdog: "stuck-session-1358", detectedAt: new Date().toISOString() },
+              details: { ...recoveryEvent, previousStatus: "unknown" },
             });
-            console.warn(`[WATCHDOG-1358][A] session=${s.id} status=unknown age=${Math.round(ageMs / 1000)}s → failed_terminal`);
+            console.warn(`[WATCHDOG-RECOVERY][A] session=${s.id} condition=unknown_status age=${Math.round(ageMs / 1000)}s → failed_terminal`);
           } catch (e) {
-            console.error(`[WATCHDOG-1358][A] session=${s.id} error:`, e instanceof Error ? e.message : String(e));
+            console.error(`[WATCHDOG-RECOVERY][A] session=${s.id} error:`, e instanceof Error ? e.message : String(e));
           }
         }
 
-        // ── (B–E) in_progress and queued conditions ────────────────────────
+        // ── (B–F) in_progress and queued conditions ────────────────────────
         const activeSessions = await storage.getSessionsByStatuses(["in_progress", "queued"]);
         const now = Date.now();
 
@@ -4114,20 +4136,22 @@ export async function registerRoutes(
           // (B) queued > 5 min
           if (s.status === "queued" && ageMs > QUEUED_TIMEOUT_MS) {
             try {
+              const recoveryEvent = _buildRecoveryEvent("queued_timeout", ageMs, s.currentPhaseIndex ?? 0, "failed_recoverable");
               await _markFR(s.id, s.currentPhaseIndex ?? 0, "queued_timeout_watchdog", {
                 errorClass: "QueuedSessionTimeout",
                 errorPhase: String(s.currentPhaseIndex ?? 0),
                 reason: `Session remained in status=queued for ${Math.round(ageMs / 60000)} min without being dequeued — executor may have crashed during dispatch.`,
                 userVisibleImpact: "Analysis could not start. Please retry.",
               });
+              await storage.updateSessionAdaptiveIntelligence(s.id, { watchdogRecoveryEvent: recoveryEvent }).catch(() => {});
               await storage.createAuditLog({
                 sessionId: s.id,
                 action: "watchdog_queued_timeout_recovered",
-                details: { ageMs, previousStatus: "queued", recoveryAction: "failed_recoverable", watchdog: "stuck-session-1358", detectedAt: new Date().toISOString() },
+                details: { ...recoveryEvent, previousStatus: "queued" },
               });
-              console.warn(`[WATCHDOG-1358][B] session=${s.id} status=queued age=${Math.round(ageMs / 60000)}min → failed_recoverable`);
+              console.warn(`[WATCHDOG-RECOVERY][B] session=${s.id} condition=queued_timeout age=${Math.round(ageMs / 60000)}min → failed_recoverable`);
             } catch (e) {
-              console.error(`[WATCHDOG-1358][B] session=${s.id} error:`, e instanceof Error ? e.message : String(e));
+              console.error(`[WATCHDOG-RECOVERY][B] session=${s.id} error:`, e instanceof Error ? e.message : String(e));
             }
             continue;
           }
@@ -4137,20 +4161,22 @@ export async function registerRoutes(
           // (C) in_progress, phase=0, > 10 min — no phase progress
           if ((s.currentPhaseIndex ?? 0) === 0 && ageMs > NO_PROGRESS_TIMEOUT_MS) {
             try {
+              const recoveryEvent = _buildRecoveryEvent("no_phase_progress", ageMs, 0, "failed_recoverable");
               await _markFR(s.id, 0, "no_phase_progress_watchdog", {
                 errorClass: "NoPhaseProgress",
                 errorPhase: "0",
-                reason: `Session has been in_progress with currentPhaseIndex=0 for ${Math.round(ageMs / 60000)} min — phase 0 never completed (provider failure before first phase completed?).`,
+                reason: `Session has been in_progress with currentPhaseIndex=0 for ${Math.round(ageMs / 60000)} min — phase 0 never completed.`,
                 userVisibleImpact: "Analysis stalled before the first step could complete. Please retry.",
               });
+              await storage.updateSessionAdaptiveIntelligence(s.id, { watchdogRecoveryEvent: recoveryEvent }).catch(() => {});
               await storage.createAuditLog({
                 sessionId: s.id,
                 action: "watchdog_no_phase_progress_recovered",
-                details: { ageMs, currentPhaseIndex: s.currentPhaseIndex, recoveryAction: "failed_recoverable", watchdog: "stuck-session-1358", detectedAt: new Date().toISOString() },
+                details: { ...recoveryEvent },
               });
-              console.warn(`[WATCHDOG-1358][C] session=${s.id} status=in_progress phase=0 age=${Math.round(ageMs / 60000)}min → failed_recoverable`);
+              console.warn(`[WATCHDOG-RECOVERY][C] session=${s.id} condition=no_phase_progress age=${Math.round(ageMs / 60000)}min → failed_recoverable`);
             } catch (e) {
-              console.error(`[WATCHDOG-1358][C] session=${s.id} error:`, e instanceof Error ? e.message : String(e));
+              console.error(`[WATCHDOG-RECOVERY][C] session=${s.id} error:`, e instanceof Error ? e.message : String(e));
             }
             continue;
           }
@@ -4158,20 +4184,22 @@ export async function registerRoutes(
           // (D) in_progress > 45 min — long-running without terminal
           if (ageMs > LONG_RUNNING_TIMEOUT_MS) {
             try {
+              const recoveryEvent = _buildRecoveryEvent("long_running_stuck", ageMs, s.currentPhaseIndex ?? 0, "failed_recoverable");
               await _markFR(s.id, s.currentPhaseIndex ?? 0, "long_running_stuck_watchdog", {
                 errorClass: "LongRunningSession",
                 errorPhase: String(s.currentPhaseIndex ?? "unknown"),
                 reason: `Session has been in_progress for ${Math.round(ageMs / 60000)} min without reaching a terminal state — exceeds maximum expected wall-clock time.`,
                 userVisibleImpact: "Analysis took too long and could not complete. Please retry.",
               });
+              await storage.updateSessionAdaptiveIntelligence(s.id, { watchdogRecoveryEvent: recoveryEvent }).catch(() => {});
               await storage.createAuditLog({
                 sessionId: s.id,
                 action: "watchdog_long_running_stuck_recovered",
-                details: { ageMs, currentPhaseIndex: s.currentPhaseIndex, recoveryAction: "failed_recoverable", watchdog: "stuck-session-1358", detectedAt: new Date().toISOString() },
+                details: { ...recoveryEvent },
               });
-              console.warn(`[WATCHDOG-1358][D] session=${s.id} status=in_progress age=${Math.round(ageMs / 60000)}min → failed_recoverable`);
+              console.warn(`[WATCHDOG-RECOVERY][D] session=${s.id} condition=long_running_stuck age=${Math.round(ageMs / 60000)}min → failed_recoverable`);
             } catch (e) {
-              console.error(`[WATCHDOG-1358][D] session=${s.id} error:`, e instanceof Error ? e.message : String(e));
+              console.error(`[WATCHDOG-RECOVERY][D] session=${s.id} error:`, e instanceof Error ? e.message : String(e));
             }
             continue;
           }
@@ -4179,25 +4207,57 @@ export async function registerRoutes(
           // (E) in_progress with synthesizedOutput set > 20 min — synthesis complete, finalization never ran
           if (s.synthesizedOutput && s.synthesizedOutput.trim().length > 0 && ageMs > SYNTH_COMPLETE_TIMEOUT_MS) {
             try {
+              const synthLen = s.synthesizedOutput.trim().length;
+              const recoveryEvent = _buildRecoveryEvent("synthesis_complete_not_finalized", ageMs, s.currentPhaseIndex ?? 0, "failed_recoverable");
               await _markFR(s.id, s.currentPhaseIndex ?? 0, "synthesis_complete_not_finalized_watchdog", {
                 errorClass: "SynthesisCompleteNotFinalized",
                 errorPhase: String(s.currentPhaseIndex ?? "unknown"),
-                reason: `Session has synthesizedOutput (${s.synthesizedOutput.trim().length} chars) but remained in_progress for ${Math.round(ageMs / 60000)} min — finalization gate did not execute.`,
-                userVisibleImpact: "Analysis completed synthesis but could not be finalized. The session has been recovered. Please retry if the output is not visible.",
+                reason: `Session has synthesizedOutput (${synthLen} chars) but remained in_progress for ${Math.round(ageMs / 60000)} min — finalization gate did not execute.`,
+                userVisibleImpact: "Analysis completed synthesis but could not be finalized. Please retry if the output is not visible.",
               });
+              await storage.updateSessionAdaptiveIntelligence(s.id, { watchdogRecoveryEvent: { ...recoveryEvent, synthesized_output_len: synthLen } }).catch(() => {});
               await storage.createAuditLog({
                 sessionId: s.id,
                 action: "watchdog_synthesis_complete_not_finalized_recovered",
-                details: { ageMs, synthesizedOutputLen: s.synthesizedOutput.trim().length, currentPhaseIndex: s.currentPhaseIndex, recoveryAction: "failed_recoverable", watchdog: "stuck-session-1358", detectedAt: new Date().toISOString() },
+                details: { ...recoveryEvent, synthesized_output_len: synthLen },
               });
-              console.warn(`[WATCHDOG-1358][E] session=${s.id} status=in_progress synthesizedOutputLen=${s.synthesizedOutput.trim().length} age=${Math.round(ageMs / 60000)}min → failed_recoverable`);
+              console.warn(`[WATCHDOG-RECOVERY][E] session=${s.id} condition=synthesis_complete_not_finalized synthLen=${synthLen} age=${Math.round(ageMs / 60000)}min → failed_recoverable`);
             } catch (e) {
-              console.error(`[WATCHDOG-1358][E] session=${s.id} error:`, e instanceof Error ? e.message : String(e));
+              console.error(`[WATCHDOG-RECOVERY][E] session=${s.id} error:`, e instanceof Error ? e.message : String(e));
+            }
+            continue;
+          }
+
+          // (F) in_progress with standardOutput (baseline complete) but synthesizedOutput null > 20 min
+          // — validated/baseline complete but synthesis never started.
+          if (
+            s.standardOutput && s.standardOutput.trim().length > 0 &&
+            (!s.synthesizedOutput || s.synthesizedOutput.trim().length === 0) &&
+            ageMs > SYNTH_COMPLETE_TIMEOUT_MS
+          ) {
+            try {
+              const stdLen = s.standardOutput.trim().length;
+              const recoveryEvent = _buildRecoveryEvent("validated_complete_synthesis_missing", ageMs, s.currentPhaseIndex ?? 0, "failed_recoverable");
+              await _markFR(s.id, s.currentPhaseIndex ?? 0, "validated_complete_synthesis_missing_watchdog", {
+                errorClass: "ValidatedCompleteSynthesisMissing",
+                errorPhase: String(s.currentPhaseIndex ?? "unknown"),
+                reason: `Session has standardOutput (${stdLen} chars) but synthesizedOutput is absent after ${Math.round(ageMs / 60000)} min — synthesis phase did not run or failed silently.`,
+                userVisibleImpact: "Analysis baseline completed but deep synthesis did not run. Please retry.",
+              });
+              await storage.updateSessionAdaptiveIntelligence(s.id, { watchdogRecoveryEvent: { ...recoveryEvent, standard_output_len: stdLen } }).catch(() => {});
+              await storage.createAuditLog({
+                sessionId: s.id,
+                action: "watchdog_validated_complete_synthesis_missing_recovered",
+                details: { ...recoveryEvent, standard_output_len: stdLen },
+              });
+              console.warn(`[WATCHDOG-RECOVERY][F] session=${s.id} condition=validated_complete_synthesis_missing stdLen=${stdLen} age=${Math.round(ageMs / 60000)}min → failed_recoverable`);
+            } catch (e) {
+              console.error(`[WATCHDOG-RECOVERY][F] session=${s.id} error:`, e instanceof Error ? e.message : String(e));
             }
           }
         }
       } catch (err) {
-        console.error("[WATCHDOG-1358] Watchdog tick error:", err instanceof Error ? err.message : String(err));
+        console.error("[WATCHDOG-RECOVERY] Watchdog tick error:", err instanceof Error ? err.message : String(err));
       }
     };
 
