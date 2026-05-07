@@ -114,6 +114,43 @@ async function acquire(sessionId?: number): Promise<AcquireResult> {
             aiQueueTimeoutAt: new Date().toISOString(),
             aiQueueWaitMs: waitMs,
           });
+          // Task #1358 — queue timeout transitions the session to failed_recoverable
+          // so it has an explicit terminal state rather than silently remaining
+          // in a non-terminal limbo. The 5-second delay allows the phase-controller's
+          // error handler to run first; if it already marks the session terminal the
+          // deferred call is a no-op (terminal-state-locked check).
+          const _capturedSessionId = sessionId;
+          const _capturedWaitMs = waitMs;
+          setTimeout(() => {
+            import("../../storage")
+              .then(({ storage: _st }) =>
+                import("./session-state-transitions")
+                  .then(({ markSessionFailedRecoverable: _markFR }) =>
+                    _st.getSession(_capturedSessionId).then(sess => {
+                      if (!sess) return;
+                      const TERMINAL_STATUSES = new Set([
+                        "completed", "failed", "hardlocked", "knowledge_gap",
+                        "hardlocked_reviewable", "completed_with_errors", "advisory", "withheld",
+                      ]);
+                      if (TERMINAL_STATUSES.has(sess.status)) return;
+                      console.warn(
+                        `[AI-QUEUE][RECOVERY] session=${_capturedSessionId} still non-terminal after queue timeout — marking failed_recoverable`,
+                      );
+                      return _markFR(
+                        sess.id,
+                        sess.currentPhaseIndex ?? 0,
+                        "ai_queue_timeout",
+                        {
+                          errorClass: "AiQueueTimeout",
+                          errorPhase: String(sess.currentPhaseIndex ?? "unknown"),
+                          reason: `Session waited ${_capturedWaitMs}ms for an AI concurrency slot (timeout=${QUEUE_TIMEOUT_MS}ms). Retry may succeed when system load decreases.`,
+                          userVisibleImpact: "Analysis could not start due to high system load. Please retry in a moment.",
+                        },
+                      );
+                    }).catch(() => {}),
+                  ).catch(() => {}),
+              ).catch(() => {});
+          }, 5000);
         }
         reject(err);
       },

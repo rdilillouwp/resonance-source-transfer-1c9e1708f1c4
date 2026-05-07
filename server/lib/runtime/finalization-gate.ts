@@ -80,6 +80,7 @@ import {
 } from "./publication-lifecycle-audit";
 import { checkPublicationStateInvariants } from "./terminal-outcome/persist-terminal-outcome";
 import { checkOutputIntegrityGate } from "./output/output-integrity-gate";
+import { runSynthesisRecoveryLadder } from "./output/synthesis-recovery-ladder";
 
 /**
  * Task #887 wiring: derive canonical {terminalState, publicationState} from a
@@ -229,15 +230,21 @@ export async function persistCanonicalTerminalState(
         }).catch(() => {});
       }
 
-      // FAIL-CLOSED ENFORCEMENT: synthesisMs is a mandatory field for any
-      // positive publication outcome (certified or advisory/degraded).
-      // Missing synthesisMs on these paths means synthesis was bypassed —
-      // route to failed_terminal so admin observability can identify and
-      // investigate the bypass anomaly.
+      // FAIL-CLOSED ENFORCEMENT: required fields for any positive publication
+      // outcome (certified or advisory/degraded). Missing fields indicate a
+      // bypass anomaly — route to failed_terminal with structured evidence.
       const _positiveOutcome = _effectiveFinalStatus === "certified" || _effectiveFinalStatus === "degraded";
       const _synthMsMissing = _guardSynthMs === null;
+      // synthesisStatus=skipped_with_reason is the only exemption from synthesisMs enforcement.
+      const _synthStatusSkipped = _guardAi.synthesisStatus === "skipped_with_reason";
+      // routeFamily is satisfied by either ai.routeFamily, ai.lockedRouteFamily, session.routeFamily,
+      // OR an explicit routeFamilyUnavailableReason (e.g. for sessions terminated before route resolution).
+      const _guardRouteFamilyUnavailableReason =
+        typeof _guardAi.routeFamilyUnavailableReason === "string" &&
+        (_guardAi.routeFamilyUnavailableReason as string).length > 0;
+      const _routeFamilyEffectivelyMissing = !_guardRouteFamily && !_guardRouteFamilyUnavailableReason;
 
-      if (_positiveOutcome && _synthMsMissing) {
+      if (_positiveOutcome && _synthMsMissing && !_synthStatusSkipped) {
         const _bypassEvidence = {
           errorClass: "TerminalizationGuardBypassDetected",
           errorPhase: String(_guardSession.currentPhaseIndex ?? "unknown"),
@@ -260,10 +267,38 @@ export async function persistCanonicalTerminalState(
         }).catch(() => {});
         _effectiveFinalStatus = "failed";
         _effectiveOutputStatus = "failed";
+      } else if (_positiveOutcome && _routeFamilyEffectivelyMissing) {
+        // routeFamily (or routeFamilyUnavailableReason) is mandatory for certified/advisory
+        // outcomes. A missing routeFamily means the execution governor never classified the
+        // session, which is a structural invariant violation.
+        const _routeFamilyEvidence = {
+          errorClass: "TerminalizationGuardRouteFamilyMissing",
+          errorPhase: String(_guardSession.currentPhaseIndex ?? "unknown"),
+          reason: `routeFamily_missing_for_positive_outcome: finalStatus=${_effectiveFinalStatus} but neither routeFamily nor routeFamilyUnavailableReason was recorded — execution governor classification was skipped`,
+          recoverable: false as const,
+          userVisibleImpact: "Analysis could not be route-classified. The session has been marked as failed for diagnostic review.",
+          retryAvailable: false as const,
+          detectedAt: new Date().toISOString(),
+        };
+        console.error(
+          `[TERMINALIZATION_GUARD][FAIL-CLOSED] session=${sessionId} finalStatus=${_effectiveFinalStatus} ` +
+          `outputStatus=${_effectiveOutputStatus} → OVERRIDING TO failed/failed: routeFamily missing for positive outcome. ` +
+          `routeProfile=${_guardSession.routeProfile ?? "?"} phase=${_guardSession.currentPhaseIndex ?? "?"}`,
+        );
+        await storage.updateSessionAdaptiveIntelligence(sessionId, {
+          failedTerminalEvidence: _routeFamilyEvidence,
+          failedTerminalAt: _routeFamilyEvidence.detectedAt,
+          terminalizationGuardEnforced: true,
+          terminalizationGuardReason: "routeFamily_missing_for_positive_outcome",
+        }).catch(() => {});
+        _effectiveFinalStatus = "failed";
+        _effectiveOutputStatus = "failed";
       } else {
         const _guardWarnings: string[] = [];
-        if (_synthMsMissing && !_positiveOutcome) _guardWarnings.push("synthesisMs_missing_non_positive");
-        if (!_guardRouteFamily) _guardWarnings.push("routeFamily_missing");
+        if (_synthMsMissing && !_positiveOutcome && !_synthStatusSkipped)
+          _guardWarnings.push("synthesisMs_missing_non_positive");
+        if (_routeFamilyEffectivelyMissing && !_positiveOutcome)
+          _guardWarnings.push("routeFamily_missing_non_positive");
 
         if (_guardWarnings.length > 0) {
           console.warn(
@@ -278,7 +313,7 @@ export async function persistCanonicalTerminalState(
         } else {
           console.info(
             `[TERMINALIZATION_GUARD] session=${sessionId} finalStatus=${_effectiveFinalStatus} ` +
-            `synthesisMs=${_guardSynthMs} routeFamily=${_guardRouteFamily} — OK`,
+            `synthesisMs=${_guardSynthMs} routeFamily=${_guardRouteFamily ?? (_guardRouteFamilyUnavailableReason ? "unavailable_reason_recorded" : "?")} — OK`,
           );
         }
       }
@@ -451,25 +486,78 @@ export async function persistCanonicalTerminalState(
         if (_integrityResult.breach) {
           console.error(
             `[OUTPUT-INTEGRITY][RUNTIME][BREACH] session=${sessionId} ` +
-            `BREACH_OUTPUT_COLLAPSE detected — downgrading ${v2Pub} → withheld. ` +
-            `outputLen=${_integrityResult.outputLen} baselineLen=${_integrityResult.baselineLen} ` +
+            `BREACH_OUTPUT_COLLAPSE detected — invoking synthesis recovery ladder before downgrade. ` +
+            `pub=${v2Pub} outputLen=${_integrityResult.outputLen} baselineLen=${_integrityResult.baselineLen} ` +
             `detail: ${_integrityResult.breachDetail}`,
           );
-          storage.updateSessionAdaptiveIntelligence(sessionId, {
-            breachOutputCollapse: true,
-            breachOutputCollapseAt: new Date().toISOString(),
-            breachOutputCollapseDetail: _integrityResult.breachDetail,
-            breachOutputCollapseDowngradedFrom: v2Pub,
-            breachOutputCollapseOutputLen: _integrityResult.outputLen,
-            breachOutputCollapseBaselineLen: _integrityResult.baselineLen,
-          }).catch(() => {});
-          v2Pub = "withheld";
+          // ── Task #1358: SYNTHESIS RECOVERY LADDER ───────────────────────
+          // Before downgrading to withheld, attempt to recover a usable body
+          // from alternative content sources (standardOutput, publicDecisionOutput).
+          // If a source passes the integrity gate, persist it and keep the
+          // current publication state. If all steps are exhausted, downgrade.
+          const _recoveryResult = runSynthesisRecoveryLadder({
+            sessionId,
+            primaryBody: _synthBodyForGate,
+            synthesizedOutput: _synthSanitized,
+            standardOutput: _stdSanitized || null,
+            publicDecisionOutput: _pdoSanitized,
+            baselineOutput: _stdSanitized || null,
+            publicationState: v2Pub as "certified" | "advisory",
+          });
+          if (_recoveryResult.recovered && _recoveryResult.recoveredBody) {
+            console.info(
+              `[OUTPUT-INTEGRITY][RUNTIME][RECOVERY] session=${sessionId} ` +
+              `recovery SUCCEEDED via ${_recoveryResult.recoveredSource} — ` +
+              `bodyLen=${_recoveryResult.recoveredBody.length} keeping pub=${v2Pub}`,
+            );
+            // Persist recovered body so the resolver uses it.
+            await storage.updateSessionSynthesizedOutput(sessionId, _recoveryResult.recoveredBody).catch(() => {});
+            storage.updateSessionAdaptiveIntelligence(sessionId, {
+              breachOutputCollapse: true,
+              breachOutputCollapseAt: new Date().toISOString(),
+              breachOutputCollapseDetail: _integrityResult.breachDetail,
+              breachOutputCollapseOutputLen: _integrityResult.outputLen,
+              breachOutputCollapseBaselineLen: _integrityResult.baselineLen,
+              outputIntegrityPassed: true,
+              outputIntegrityBreaches: [_integrityResult.breachDetail],
+              recoveryAttempted: true,
+              recoverySucceeded: true,
+              recoverySource: _recoveryResult.recoveredSource,
+              recoveryLadderSteps: _recoveryResult.ladderStepsAttempted,
+            }).catch(() => {});
+          } else {
+            console.error(
+              `[OUTPUT-INTEGRITY][RUNTIME][RECOVERY] session=${sessionId} ` +
+              `recovery EXHAUSTED after ${_recoveryResult.ladderStepsAttempted.length} step(s) — ` +
+              `downgrading ${v2Pub} → withheld. detail: ${_recoveryResult.detail}`,
+            );
+            storage.updateSessionAdaptiveIntelligence(sessionId, {
+              breachOutputCollapse: true,
+              breachOutputCollapseAt: new Date().toISOString(),
+              breachOutputCollapseDetail: _integrityResult.breachDetail,
+              breachOutputCollapseDowngradedFrom: v2Pub,
+              breachOutputCollapseOutputLen: _integrityResult.outputLen,
+              breachOutputCollapseBaselineLen: _integrityResult.baselineLen,
+              outputIntegrityPassed: false,
+              outputIntegrityBreaches: [_integrityResult.breachDetail],
+              recoveryAttempted: true,
+              recoverySucceeded: false,
+              synthesisRecoveryLadderExhausted: true,
+              recoveryLadderSteps: _recoveryResult.ladderStepsAttempted,
+              recoveryExhaustionDetail: _recoveryResult.detail,
+            }).catch(() => {});
+            v2Pub = "withheld";
+          }
+          // ── END Task #1358: SYNTHESIS RECOVERY LADDER ───────────────────
         } else {
           console.info(
             `[OUTPUT-INTEGRITY][RUNTIME] session=${sessionId} gate passed — ` +
             `pub=${v2Pub} outputLen=${_integrityResult.outputLen} baselineLen=${_integrityResult.baselineLen} ` +
             `bypass=${_integrityResult.gateBypassReason ?? "none"}`,
           );
+          storage.updateSessionAdaptiveIntelligence(sessionId, {
+            outputIntegrityPassed: true,
+          }).catch(() => {});
         }
       }
       // ─── END Task #1358: OUTPUT INTEGRITY GATE ────────────────────────

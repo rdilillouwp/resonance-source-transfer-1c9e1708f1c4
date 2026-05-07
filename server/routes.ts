@@ -4048,6 +4048,73 @@ export async function registerRoutes(
     });
   });
 
+  // ── Task #1358: UNKNOWN SESSION RECOVERY WATCHDOG ───────────────────────
+  // Scans for sessions with status='unknown' every 2 minutes. 'unknown' is
+  // not a valid terminal state; any session left in 'unknown' has bypassed
+  // the normal execution path. Each detected session is transitioned to
+  // failed_terminal with structured root-cause evidence so audit consumers
+  // can distinguish orphaned sessions from deliberate failures.
+  bindGate.then(async () => {
+    const { markSessionFailedTerminal: _markFT } = await import(
+      "./lib/runtime/session-state-transitions"
+    );
+    const UNKNOWN_WATCHDOG_INTERVAL_MS = 2 * 60 * 1000;
+
+    const _scanUnknownSessions = async () => {
+      try {
+        const unknownSessions = await storage.getSessionsByStatuses(["unknown"]);
+        if (unknownSessions.length === 0) return;
+        console.warn(
+          `[WATCHDOG-UNKNOWN] Detected ${unknownSessions.length} session(s) with status=unknown — marking failed_terminal`,
+        );
+        for (const s of unknownSessions) {
+          try {
+            const sessionAgeMs = Date.now() - new Date(s.createdAt).getTime();
+            await _markFT(s.id, s.currentPhaseIndex ?? 0, "unknown_status_recovery", {
+              errorClass: "UnknownStatusRecovery",
+              errorPhase: String(s.currentPhaseIndex ?? "unknown"),
+              reason:
+                `Session found in status=unknown with age=${Math.round(sessionAgeMs / 1000)}s. ` +
+                `'unknown' is not a valid terminal state — the session bypassed the normal execution path.`,
+              userVisibleImpact:
+                "Analysis could not be completed. The session has been marked as failed for diagnostic review.",
+            });
+            await storage.createAuditLog({
+              sessionId: s.id,
+              action: "unknown_status_recovered_as_failed_terminal",
+              details: {
+                sessionAgeMs,
+                previousStatus: "unknown",
+                recoveryAction: "failed_terminal",
+                detectedAt: new Date().toISOString(),
+                watchdog: "unknown-session-recovery",
+              },
+            });
+            console.warn(
+              `[WATCHDOG-UNKNOWN] Session ${s.id}: marked failed_terminal ` +
+              `(was unknown, age=${Math.round(sessionAgeMs / 1000)}s)`,
+            );
+          } catch (sessionErr) {
+            console.error(
+              `[WATCHDOG-UNKNOWN] Session ${s.id}: failed to mark failed_terminal:`,
+              sessionErr instanceof Error ? sessionErr.message : String(sessionErr),
+            );
+          }
+        }
+      } catch (err) {
+        console.error(
+          "[WATCHDOG-UNKNOWN] Unknown session scan error:",
+          err instanceof Error ? err.message : String(err),
+        );
+      }
+    };
+
+    // Initial scan shortly after bind, then recurring every 2 minutes.
+    setTimeout(_scanUnknownSessions, 8000);
+    setInterval(_scanUnknownSessions, UNKNOWN_WATCHDOG_INTERVAL_MS);
+  });
+  // ── END Task #1358: UNKNOWN SESSION RECOVERY WATCHDOG ───────────────────
+
   // Task #880 — adopt the shared `createFailureAlarm` helper (see the
   // stuck-session-watchdog comment above). The alarm wraps the existing tick;
   // behavior on a healthy tick is unchanged.

@@ -29,6 +29,22 @@ const OUT_DIR =
   process.env.QA_OUT_DIR ??
   `.local/qa/beta35/${new Date().toISOString().replace(/[:.]/g, "-")}`;
 
+// Task #1358 — default to sequential execution so sessions are never flooded
+// simultaneously, which causes `unknown` status on sessions that wait for a
+// concurrency slot beyond the runner's poll timeout. Max of 3 without explicit
+// override. The for-loop below is inherently sequential; this constant documents
+// the intended maximum and guards against accidental parallel rewrites.
+const BETA35_RUNNER_CONCURRENCY = Math.min(
+  3,
+  Number(process.env.BETA35_RUNNER_CONCURRENCY ?? 1),
+);
+if (BETA35_RUNNER_CONCURRENCY > 1) {
+  console.warn(
+    `[init] BETA35_RUNNER_CONCURRENCY=${BETA35_RUNNER_CONCURRENCY} — non-sequential mode active; ` +
+    `this may cause 'unknown' session status at high load (recommended: 1).`,
+  );
+}
+
 // ---------------------------------------------------------------------------
 // 15 RES⚙NANCE Cross-Model Stress Test Suite prompts (verbatim from spec)
 // ---------------------------------------------------------------------------
@@ -582,6 +598,7 @@ async function run(): Promise<void> {
       redeemStatus: null,
       runStatus: null,
       finalStatus: null,
+      runnerStatus: null,
       publicationState: null,
       sessionFinalStatus: null,
       routeFamily: null,
@@ -726,6 +743,7 @@ async function run(): Promise<void> {
           if (TERMINAL_STATUSES.has(status)) {
             terminal = true;
             record.finalStatus = status;
+            record.runnerStatus = "terminal";
           }
         } catch (e: any) {
           if (pollCount % 6 === 0)
@@ -734,10 +752,42 @@ async function run(): Promise<void> {
       }
 
       if (!terminal) {
-        record.finalStatus = "harness_timeout";
+        // Task #1358 — force-fail timed-out sessions via the admin API so every
+        // session has an explicit terminal state. `harness_timeout` / `unknown`
+        // are not acceptable terminal states; the runner must not treat them as
+        // valid completion outcomes.
+        record.runnerStatus = "timeout_waiting_for_terminal";
         record.errors.push("Poll timeout reached without terminal status");
+        if (record.sessionId) {
+          try {
+            const ffResp = await http(
+              adminJar,
+              "POST",
+              `/api/admin/sessions/${record.sessionId}/force-fail`,
+              { reason: "QA runner poll timeout — force-failing for explicit terminal state" },
+              true,
+            );
+            if (ffResp.status === 200) {
+              record.finalStatus = "failed";
+              record.runnerStatus = "timeout_force_failed";
+              console.log(
+                `  [${tag}] Timed-out session ${record.sessionId} force-failed via admin API`,
+              );
+            } else {
+              record.finalStatus = "timeout_waiting_for_terminal";
+              console.warn(
+                `  [${tag}] force-fail returned ${ffResp.status}: ${JSON.stringify(ffResp.json).slice(0, 200)}`,
+              );
+            }
+          } catch (fe: any) {
+            record.finalStatus = "timeout_waiting_for_terminal";
+            record.errors.push(`force-fail error: ${fe?.message}`);
+          }
+        } else {
+          record.finalStatus = "timeout_waiting_for_terminal";
+        }
       }
-      console.log(`  [${tag}] Terminal: ${record.finalStatus} (${pollCount} polls)`);
+      console.log(`  [${tag}] Terminal: ${record.finalStatus} runnerStatus=${record.runnerStatus} (${pollCount} polls)`);
 
       // ── Admin content capture ───────────────────────────────────────────
       try {
@@ -852,7 +902,31 @@ async function run(): Promise<void> {
     runStartedAt,
     runCompletedAt: new Date().toISOString(),
     promptCount: ALL_PROMPTS.length,
+    sequentialMode: BETA35_RUNNER_CONCURRENCY === 1,
+    runnerConcurrency: BETA35_RUNNER_CONCURRENCY,
     terminalCounts: countTerminals(results),
+    certifiedCount: results.filter(r => r.publicationState === "certified").length,
+    advisoryCount: results.filter(r => r.publicationState === "advisory").length,
+    withheldCount: results.filter(r => r.publicationState === "withheld").length,
+    failedTerminalCount: results.filter(r =>
+      r.runnerStatus === "terminal" && ["failed", "hardlocked", "hardlocked_reviewable"].includes(r.finalStatus ?? ""),
+    ).length,
+    failedRecoverableCount: results.filter(r => r.runnerStatus === "timeout_force_failed").length,
+    unknownCount: results.filter(r => !r.finalStatus || r.finalStatus === "unknown").length,
+    timeoutCount: results.filter(r => r.runnerStatus === "timeout_waiting_for_terminal").length,
+    outputCollapseCount: results.filter(r =>
+      (r.adminContentRaw?.session?.adaptiveIntelligence?.breachOutputCollapse) === true,
+    ).length,
+    avgQueueWaitMs: (() => {
+      const vals = results
+        .map(r => r.adminContentRaw?.session?.adaptiveIntelligence?.aiQueueWaitMs)
+        .filter((v): v is number => typeof v === "number");
+      return vals.length > 0 ? Math.round(vals.reduce((a, b) => a + b, 0) / vals.length) : null;
+    })(),
+    avgSynthesisMs: (() => {
+      const vals = results.map(r => r.synthesisMs).filter((v): v is number => typeof v === "number");
+      return vals.length > 0 ? Math.round(vals.reduce((a, b) => a + b, 0) / vals.length) : null;
+    })(),
     prompts: results.map((r) => ({
       idx: r.idx,
       label: r.label,
