@@ -2554,6 +2554,12 @@ Return ONLY the question text, nothing else.`,
           liveHashByPhase.get(a.phaseId) === a.sourceHash,
         );
       } catch { /* warm-start advisory only */ }
+      // Task #1352: resolve source-document presence before entering the synthesis
+      // try-block so it can be referenced inside the object-literal argument
+      // (await is not allowed in non-async callback positions).
+      const _synthHasSourceDocument = await storage.getSourceDocumentBySession(sessionId)
+        .then(d => !!d)
+        .catch(() => false);
       const _t905SynthStart = Date.now();
       try {
         const { withSynthesisReceiptCollection } = await import("./final-answer-synthesizer");
@@ -2582,6 +2588,10 @@ Return ONLY the question text, nothing else.`,
           outputStatus: (synthSession?.outputStatus as string | null) ?? null,
           sessionTerminalClass: (synthCurrentAI.terminalClass as string | null) ?? null,
           warmStartArtifacts: _t905WarmArtifacts,
+          // Task #1352: thread explicit source-document presence so the synthesis
+          // scaffold predicate doesn't rely solely on phase-output-size heuristic.
+          // Hoisted before the call — await is not allowed in an object-literal arg.
+          hasSourceDocument: _synthHasSourceDocument,
         }));
         synthResult = collected.result;
         synthProviderReceipts = collected.providerReceipts;
@@ -6811,9 +6821,16 @@ async function advanceSessionInner(
             try {
               const doc = await storage.getSourceDocument(attachmentDocumentId);
               const charCount = doc?.storedCharCount ?? doc?.charCount ?? 30_000;
-              // Linear scale: 25s at ≤5k → 90s at 30k, cap 120s.
-              const scaled = Math.round(25_000 + (charCount / 30_000) * 65_000);
-              const resolved = Math.min(120_000, Math.max(25_000, scaled));
+              // Anchored linear interpolation: exactly 25s at ≤5k chars,
+              // exactly 90s at 30k chars, capped at 120s for larger docs.
+              // Formula: 25s + ((charCount-5k)/(30k-5k)) * (90s-25s)
+              let resolved: number;
+              if (charCount <= 5_000) {
+                resolved = 25_000;
+              } else {
+                const scaled = Math.round(25_000 + ((charCount - 5_000) / 25_000) * 65_000);
+                resolved = Math.min(120_000, scaled);
+              }
               console.log(`[COGNITIVE] Session ${sessionId}: document-aware cognitive timeout = ${resolved}ms (docId=${attachmentDocumentId}, charCount=${charCount})`);
               return resolved;
             } catch {

@@ -111,6 +111,14 @@ export interface SynthesisInput {
   /** Task #741: Optional session id passed through for sharpening telemetry */
   sessionId?: number | null;
   /**
+   * Task #1352: Explicit signal that a source document was attached to this
+   * session. When true (and the domain is financial/real-estate), the synthesis
+   * prompt receives a mandatory structural-block contract. When omitted, the
+   * synthesizer falls back to a phase-output-size heuristic for backward
+   * compatibility with call sites that have not been updated.
+   */
+  hasSourceDocument?: boolean;
+  /**
    * Task #905: warm-start artefacts prepared incrementally as stable phase
    * outputs landed. Treated as advisory context only — the synthesizer
    * never substitutes a prepared artefact for the canonical phase output.
@@ -2291,11 +2299,13 @@ function buildSynthesisPrompt(input: SynthesisInput): string {
   // continue to be provided by CANONICAL_RESPONSE_SHELL later in the prompt.
   const _totalPhaseChars = input.phaseOutputs.reduce((s, p) => s + (p.output?.length ?? 0), 0);
   const _financialRealEstatePattern = /\b(cap rate|net operating income|noi|ebitda|acquisition cost|purchase price|cash.on.cash|debt service|dscr|loan.to.value|\bltv\b|vacancy rate|occupancy rate|cap ex|capex|pro.?forma|real estate|real-estate|deal review|property acquisition|hotel|lodge|resort|multifamily|apartment complex|commercial real estate|\bcre\b|industrial property|retail center|office building|investment property)\b/i;
-  // Both conditions must be true: large phase output (proxy for source document present)
-  // AND a financial/real-estate domain. Using OR was too broad — any long session
-  // (creative, psychological) would also receive the scaffold. AND scopes the anchor
-  // injection to exactly the Lodge-style document review case.
-  const _isDocumentHeavySession = _totalPhaseChars > 15_000 && _financialRealEstatePattern.test(input.originalUserInput);
+  // Use the explicit hasSourceDocument flag when the caller provides it (threaded
+  // from session attachmentDocumentId). Fall back to a phase-output-size heuristic
+  // only for legacy call sites that have not yet been updated (undefined).
+  const _hasSourceDocument = typeof input.hasSourceDocument === "boolean"
+    ? input.hasSourceDocument
+    : _totalPhaseChars > 15_000;
+  const _isDocumentHeavySession = _hasSourceDocument && _financialRealEstatePattern.test(input.originalUserInput);
   const documentStructureAnchor = _isDocumentHeavySession
     ? `STRUCTURAL CONTRACT — READ THIS BEFORE ANYTHING ELSE:
 Your output MUST contain all five of these delimiter blocks, in this order, each delimiter on its own line:

@@ -183,7 +183,7 @@ export function getEffectiveAnthropicModel(): string {
   return _effectiveAnthropicModel;
 }
 
-async function probeAnthropicModel(apiKey: string, model: string): Promise<{ ok: boolean; latencyMs: number; error: string | null }> {
+async function probeAnthropicModel(apiKey: string, model: string): Promise<{ ok: boolean; latencyMs: number; error: string | null; noAccess: boolean }> {
   const t0 = Date.now();
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 15_000);
@@ -206,15 +206,18 @@ async function probeAnthropicModel(apiKey: string, model: string): Promise<{ ok:
     const latencyMs = Date.now() - t0;
     if (!response.ok) {
       const body = await response.text().catch(() => "");
-      return { ok: false, latencyMs, error: `HTTP ${response.status}: ${body.slice(0, 200)}` };
+      // 401/403/404 = key-level access denial (no-access); 5xx = transient outage.
+      const noAccess = response.status === 401 || response.status === 403 || response.status === 404;
+      return { ok: false, latencyMs, error: `HTTP ${response.status}: ${body.slice(0, 200)}`, noAccess };
     }
-    return { ok: true, latencyMs, error: null };
+    return { ok: true, latencyMs, error: null, noAccess: false };
   } catch (err) {
     clearTimeout(timer);
     return {
       ok: false,
       latencyMs: Date.now() - t0,
       error: err instanceof Error ? err.message : String(err),
+      noAccess: false, // network / timeout error — treat as transient
     };
   }
 }
@@ -286,7 +289,14 @@ async function probeAnthropic(): Promise<ProviderHealthResult> {
   }
 
   // Probe candidates in order; adopt the first that responds HTTP 200.
+  // Track whether any failure was transient (5xx / network) vs. a hard access
+  // denial (401/403/404). This determines the final status if all probes fail:
+  //   - All no-access (4xx) → "unconfigured": config gap, permanently exclude
+  //     Anthropic from the failover chain.
+  //   - Any transient (5xx / network) → "degraded": possibly a startup blip;
+  //     keep Anthropic in the failover chain for a runtime retry.
   let lastError: string | null = null;
+  let anyTransient = false;
   for (const candidate of candidates) {
     const probe = await probeAnthropicModel(apiKey, candidate);
     if (probe.ok) {
@@ -304,21 +314,25 @@ async function probeAnthropic(): Promise<ProviderHealthResult> {
       };
     }
     lastError = probe.error;
+    if (!probe.noAccess) anyTransient = true;
     console.warn(`[provider-health] Anthropic model "${candidate}" probe failed: ${probe.error}`);
   }
 
-  // All candidates exhausted — key exists but has no usable model access.
-  // Return "unconfigured" (not "degraded"): this is a configuration gap (wrong key,
-  // workspace restrictions) rather than a transient provider outage. The failover
-  // gate in providers/index.ts will exclude Anthropic from the runtime failover chain.
+  // All candidates exhausted.
+  // "unconfigured" = every probe returned a 4xx access denial → this key has
+  //   no accessible Claude model (config gap). Failover will be disabled.
+  // "degraded" = at least one failure was transient (5xx / network) → keep
+  //   Anthropic in the failover chain; a runtime attempt may succeed.
+  const finalStatus: "unconfigured" | "degraded" = anyTransient ? "degraded" : "unconfigured";
+
   const diagError = discoveredModels.length === 0
-    ? `API key has no accessible Claude models (all known models returned 404 and /v1/models returned 0 results). ` +
+    ? `API key has no accessible Claude models (all known models returned errors; /v1/models returned 0 results). ` +
       `This likely indicates the Anthropic workspace has all models disabled or the key is for a restricted integration. ` +
       `Replace the Anthropic_API / ANTHROPIC_API_KEY env var with a key that has model access.`
     : `All ${discoveredModels.length} discovered model(s) also failed. Last error: ${lastError}`;
 
   return {
-    status: "unconfigured",
+    status: finalStatus,
     model: PROVIDER_DEFAULT_MODELS.anthropic,
     checkedAt: new Date().toISOString(),
     latencyMs: null,
@@ -416,7 +430,11 @@ export async function runProviderHealthChecks(): Promise<AllProviderHealth> {
   // The gate is re-enabled automatically on any subsequent successful probe
   // (e.g. admin manual refresh after the key is rotated).
   const anthropicOperational = anthropic.status === "ok";
-  setAnthropicFailoverEnabled(anthropicOperational);
+  // Disable failover only when the probe confirms a hard access denial
+  // ("unconfigured" — all probes returned 4xx). A "degraded" result means at
+  // least one failure was transient (5xx / network), so Anthropic stays in the
+  // failover chain for a runtime retry attempt.
+  setAnthropicFailoverEnabled(anthropic.status !== "unconfigured");
 
   console.log(
     `[provider-health] OpenAI: ${openai.status} | Anthropic: ${anthropic.status} | Gemini: ${gemini.status}`
