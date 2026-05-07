@@ -870,6 +870,17 @@ export async function executeWithRetry(
       if (isRetryableProviderError(error) && failoverProviders.length > 1) {
         const currentIdx = failoverProviders.indexOf(activeProvider);
         let failedOver = false;
+        // Task #1358 Step 8 — mark this session as fallback-eligible now
+        // that we know the primary provider has a retryable error and
+        // alternates are configured.
+        storage.updateSessionAdaptiveIntelligence(ctx.sessionId, {
+          fallbackEligible: true,
+          fallbackTriggered: false,
+          fallbackAttemptCount: 0,
+          fallbackOutcome: "pending",
+          primaryProvider: ctx.provider,
+        }).catch(() => {});
+        console.log(`[PROVIDER-FALLBACK] Session ${ctx.sessionId} phase=${phase.id} eligible=true primary=${activeProvider} error="${errorMessage}"`);
 
         for (let fi = currentIdx + 1; fi < failoverProviders.length; fi++) {
           const fallbackProvider = failoverProviders[fi];
@@ -912,6 +923,16 @@ export async function executeWithRetry(
             pushReceipt(fallbackResult.providerRequestId, fallbackResult.providerResponseBody);
 
             console.log(`[FAILOVER] Session ${redactId(ctx.sessionId)}, phase ${phase.id}: Successfully failed over to ${fallbackProvider}`);
+            // Task #1358 Step 8 — stamp fallback success into adaptiveIntelligence
+            // so QA capture can surface it in the comparison report.
+            console.log(`[PROVIDER-FALLBACK] Session ${ctx.sessionId} phase=${phase.id} triggered=true from=${ctx.provider} to=${fallbackProvider} outcome=success`);
+            storage.updateSessionAdaptiveIntelligence(ctx.sessionId, {
+              fallbackTriggered: true,
+              fallbackProvider,
+              fallbackAttemptCount: fi - currentIdx,
+              fallbackOutcome: "success",
+              validatedProvider: fallbackProvider,
+            }).catch(() => {});
 
             logSessionEvent(ctx.sessionId, "provider_failover_success", {
               phaseId: phase.id,
@@ -1079,6 +1100,15 @@ export async function executeWithRetry(
       } else {
         if (isRetryableProviderError(error)) {
           lastAttemptWasInfrastructureFailure = true;
+          // Task #1358 Step 8 — retryable error but no failover providers
+          // available (single-provider config). This is a diagnostic marker
+          // so QA capture can flag it as FALLBACK_NOT_TRIGGERED.
+          console.log(`[PROVIDER-FALLBACK] Session ${ctx.sessionId} phase=${phase.id} FALLBACK_NOT_TRIGGERED: retryable error but no alternate providers configured (primary=${activeProvider})`);
+          storage.updateSessionAdaptiveIntelligence(ctx.sessionId, {
+            fallbackEligible: false,
+            fallbackTriggered: false,
+            fallbackOutcome: "FALLBACK_NOT_TRIGGERED",
+          }).catch(() => {});
         }
         if (error instanceof PhaseTimeoutError) {
           logTelemetryEvent(ctx.sessionId, {

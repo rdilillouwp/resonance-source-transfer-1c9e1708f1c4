@@ -709,6 +709,20 @@ async function runSequentialLoop(
   const isLegacy = !executionVersion || executionVersion === "legacy";
   console.log(`[SEQ] Starting sequential loop for session ${sessionId} (execution_version=${executionVersion}, mode=${isLegacy ? "legacy-sequential" : "governor-sequential"})`);
 
+  // Task #1358 Step 8 — stamp primaryProvider at loop start so every
+  // terminal session has provider observability fields in adaptiveIntelligence.
+  // This is fire-and-forget: we never block phase execution on this write.
+  const _providerForAI = provider || "openai";
+  storage.updateSessionAdaptiveIntelligence(sessionId, {
+    primaryProvider: _providerForAI,
+    validatedProvider: _providerForAI,
+    fallbackEligible: false,
+    fallbackTriggered: false,
+    fallbackAttemptCount: 0,
+    fallbackOutcome: "not_triggered",
+  }).catch((e: unknown) => console.warn(`[PROVIDER-FALLBACK] Failed to stamp primaryProvider for session ${sessionId}:`, (e instanceof Error ? e.message : String(e))));
+  console.log(`[PROVIDER-FALLBACK] Session ${sessionId} primary: provider=${_providerForAI} fallbackEligible=false`);
+
   const session = await storage.getSession(sessionId);
   let routePhases = session?.phaseRoute ?? ALL_PHASE_IDS.slice();
   const sessionCreatedAt = session?.createdAt ? new Date(session.createdAt).getTime() : Date.now();
@@ -1895,6 +1909,8 @@ async function runSequentialLoop(
             throw preSynthErr;
           }
 
+          // Task #1358 — stamp synthesis start time so synthesisMs is visible on terminal sessions.
+          const _synthFallbackStartMs = Date.now();
           const synthResult = await synthesizeWithContradictionDetection({
             originalUserInput: synthOriginalInput,
             phaseOutputs: synthPhaseOutputsForSynth,
@@ -1908,10 +1924,17 @@ async function runSequentialLoop(
             governorTier,
             preSynthesisDecisionType: preSynthDecisionType,
           });
+          const _synthFallbackDurationMs = Date.now() - _synthFallbackStartMs;
           await storage.updateSessionSynthesizedOutput(sessionId, synthResult.synthesizedOutput);
           if (synthResult.contradictionFlags && synthResult.contradictionFlags.length > 0) {
             await storage.updateSessionAdaptiveIntelligence(sessionId, { contradictionFlags: synthResult.contradictionFlags });
           }
+          // Task #1358 — write synthesisMs + routeFamily metadata so admin/QA can observe them on terminal sessions.
+          await storage.updateSessionAdaptiveIntelligence(sessionId, {
+            synthesisDurationMs: _synthFallbackDurationMs,
+            synthesisMs: _synthFallbackDurationMs,
+            synthesisSource: "sequential_loop_fallback",
+          }).catch(err => console.warn(`[SYNTHESIS] Session ${sessionId}: failed to write synthesisDurationMs:`, err));
           const governorDecisionType = classifyDecisionType(synthResult.synthesizedOutput);
           governorFinalDecisionType = governorDecisionType;
 
@@ -2204,6 +2227,8 @@ async function runSequentialLoop(
             throw preSynthErr;
           }
 
+          // Task #1358 — stamp synthesis start time so synthesisMs is visible on terminal sessions.
+          const _synthSafetyStartMs = Date.now();
           const synthResult = await synthesizeSafety({
             originalUserInput: safetyInput,
             phaseOutputs: safetyPhaseOutputsForSynth,
@@ -2217,11 +2242,18 @@ async function runSequentialLoop(
             governorTier,
             preSynthesisDecisionType: safetyPreSynthType,
           });
+          const _synthSafetyDurationMs = Date.now() - _synthSafetyStartMs;
 
           await storage.updateSessionSynthesizedOutput(sessionId, synthResult.synthesizedOutput);
           if (synthResult.contradictionFlags && synthResult.contradictionFlags.length > 0) {
             await storage.updateSessionAdaptiveIntelligence(sessionId, { contradictionFlags: synthResult.contradictionFlags });
           }
+          // Task #1358 — write synthesisMs + routeFamily metadata.
+          await storage.updateSessionAdaptiveIntelligence(sessionId, {
+            synthesisDurationMs: _synthSafetyDurationMs,
+            synthesisMs: _synthSafetyDurationMs,
+            synthesisSource: "sequential_loop_safety_net",
+          }).catch(err => console.warn(`[SEQ-SYNTHESIS-SAFETY] Session ${sessionId}: failed to write synthesisDurationMs:`, err));
           const safetyDecisionType = classifyDecisionType(synthResult.synthesizedOutput);
           governorFinalDecisionType = safetyDecisionType;
 

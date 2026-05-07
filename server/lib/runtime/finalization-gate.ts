@@ -188,6 +188,57 @@ export async function persistCanonicalTerminalState(
   outputStatus: string,
   extra: Record<string, unknown> = {},
 ): Promise<{ terminalState: InternalTerminalState | null; publicationState: string | null }> {
+  // ─── Task #1358: TERMINALIZATION GUARD ───────────────────────────────
+  // Before committing any terminal state, perform a non-blocking audit of
+  // the session's runtime metadata completeness.  Missing synthesisMs or
+  // routeFamily at terminal time indicates the session bypassed the normal
+  // synthesis path (e.g. watchdog recovery, concurrency queue drain) and
+  // must be logged so the hardened runtime can surface these as anomalies.
+  // This block NEVER throws — it is purely observational.
+  try {
+    const _guardSession = await storage.getSession(sessionId).catch(() => null);
+    if (_guardSession) {
+      const _guardAi = (_guardSession.adaptiveIntelligence as Record<string, unknown> | null) ?? {};
+      const _guardSynthMs = _guardAi.synthesisMs ?? _guardAi.synthesisDurationMs ?? null;
+      const _guardRouteFamily = _guardAi.routeFamily ?? _guardAi.lockedRouteFamily ?? _guardSession.routeFamily ?? null;
+
+      // Back-fill routeFamily into adaptiveIntelligence if it exists on the
+      // session column but was never written to AI (common for watchdog-recovered
+      // sessions whose synthesis path was never reached).
+      if (!(_guardAi.routeFamily) && _guardSession.routeFamily) {
+        storage.updateSessionAdaptiveIntelligence(sessionId, {
+          routeFamily: _guardSession.routeFamily,
+          routeFamilyBackfilledAtTerminal: true,
+          routeFamilyBackfilledAt: new Date().toISOString(),
+        }).catch(() => {});
+      }
+
+      const _guardWarnings: string[] = [];
+      if (_guardSynthMs === null) _guardWarnings.push("synthesisMs_missing");
+      if (!_guardRouteFamily) _guardWarnings.push("routeFamily_missing");
+
+      if (_guardWarnings.length > 0) {
+        console.warn(
+          `[TERMINALIZATION_GUARD] session=${sessionId} finalStatus=${finalStatus} outputStatus=${outputStatus} ` +
+          `warnings=${_guardWarnings.join(",")} ` +
+          `status_at_terminal=${_guardSession.status ?? "unknown"} ` +
+          `currentPhase=${_guardSession.currentPhaseIndex ?? "?"} ` +
+          `routeProfile=${_guardSession.routeProfile ?? "?"} ` +
+          `lockedRouteFamily=${_guardAi.lockedRouteFamily ?? "?"} ` +
+          `sessionRouteFamily=${_guardSession.routeFamily ?? "?"}`,
+        );
+      } else {
+        console.info(
+          `[TERMINALIZATION_GUARD] session=${sessionId} finalStatus=${finalStatus} ` +
+          `synthesisMs=${_guardSynthMs} routeFamily=${_guardRouteFamily} — OK`,
+        );
+      }
+    }
+  } catch (_guardErr) {
+    // Guard must never block the terminal write.
+  }
+  // ─── END Task #1358: TERMINALIZATION GUARD ───────────────────────────
+
   // ─── V2 DISPATCH (Task #1048 activation) ─────────────────────────────
   // Under TERMINAL_OUTCOME_V2: build a TerminalOutcome from the inputs
   // and route through the single V2 writer. This is the chokepoint that

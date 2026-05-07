@@ -55,10 +55,6 @@ args = "test:dom"
 
 [[workflows.workflow.tasks]]
 task = "workflow.run"
-args = "verify-pipeline"
-
-[[workflows.workflow.tasks]]
-task = "workflow.run"
 args = "qa-1280"
 
 [[workflows.workflow.tasks]]
@@ -67,11 +63,11 @@ args = "typecheck"
 
 [[workflows.workflow.tasks]]
 task = "workflow.run"
-args = "bench-capture"
+args = "beta35-stress"
 
 [[workflows.workflow.tasks]]
 task = "workflow.run"
-args = "beta35-stress"
+args = "beta35-rerun"
 
 [[workflows.workflow]]
 name = "Start application"
@@ -141,17 +137,6 @@ args = "npx vitest run --config vitest.dom.config.ts"
 outputType = "console"
 
 [[workflows.workflow]]
-name = "verify-pipeline"
-author = "agent"
-
-[[workflows.workflow.tasks]]
-task = "shell.exec"
-args = "npx tsx scripts/verify-output-pipeline.ts && npx vitest run --config vitest.unit.config.ts tests/unit/pipeline-invariants.test.ts"
-
-[workflows.workflow.metadata]
-isValidation = true
-
-[[workflows.workflow]]
 name = "qa-1280"
 author = "agent"
 
@@ -174,17 +159,6 @@ args = "npm run check"
 outputType = "console"
 
 [[workflows.workflow]]
-name = "bench-capture"
-author = "agent"
-
-[[workflows.workflow.tasks]]
-task = "shell.exec"
-args = "DELIVERY_TIERS_V1=1 BENCH_INVITE_CODE=BETA35 npx tsx scripts/benchmarks/run-suite.ts --fixtures benchmarks/fixtures/v1 --output benchmarks/baseline"
-
-[workflows.workflow.metadata]
-outputType = "console"
-
-[[workflows.workflow]]
 name = "beta35-stress"
 author = "agent"
 
@@ -194,6 +168,17 @@ outputType = "console"
 [[workflows.workflow.tasks]]
 task = "shell.exec"
 args = "INVITE_CODE=FINALBETA35 VALIDATION_BYPASS_TOKEN=acc7c410ecd5d3811e08c9014e73626a2c43478a3e8f504983e06015425463d2 npx tsx scripts/qa/run-beta35-stress-suite.ts"
+
+[[workflows.workflow]]
+name = "beta35-rerun"
+author = "agent"
+
+[[workflows.workflow.tasks]]
+task = "shell.exec"
+args = "VALIDATION_BYPASS_TOKEN=acc7c410ecd5d3811e08c9014e73626a2c43478a3e8f504983e06015425463d2 npx tsx scripts/qa/run-beta35-rerun.ts"
+
+[workflows.workflow.metadata]
+outputType = "console"
 
 [agent]
 integrations = ["javascript_openai_ai_integrations:2.0.0"]

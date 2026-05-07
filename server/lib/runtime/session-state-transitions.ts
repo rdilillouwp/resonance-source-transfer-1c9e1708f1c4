@@ -184,6 +184,90 @@ export async function failSession(sessionId: number, phaseIndex: number, reason:
   return { status: SESSION_STATUS.FAILED };
 }
 
+// ─── Task #1358 — Explicit failed-state transition helpers ────────────────────
+//
+// `markSessionFailedRecoverable` is used when a transient infrastructure fault
+// (AI provider error, concurrency-queue timeout, transient DB error) prevents
+// completion but a retry may succeed. It stamps the session `failed` through
+// the V2 chokepoint and records structured `failedRecoverableEvidence` in
+// `adaptiveIntelligence` so the retry surface and admin dashboard can render
+// a human-readable reason and retry button.
+//
+// `markSessionFailedTerminal` is used when a permanent failure condition is
+// detected (corrupt input that cannot be repaired, budget exhausted with no
+// output, synthesis recovery exhausted). It stamps the session `failed` and
+// records `failedTerminalEvidence` so audit consumers can distinguish permanent
+// from transient failures without scanning raw failure reasons.
+
+export interface FailedRecoverableEvidence {
+  errorClass: string;
+  errorPhase?: string | null;
+  reason: string;
+  recoverable: true;
+  userVisibleImpact: string;
+  retryAvailable: boolean;
+  detectedAt: string;
+}
+
+export interface FailedTerminalEvidence {
+  errorClass: string;
+  errorPhase?: string | null;
+  reason: string;
+  recoverable: false;
+  userVisibleImpact: string;
+  retryAvailable: false;
+  detectedAt: string;
+}
+
+export async function markSessionFailedRecoverable(
+  sessionId: number,
+  phaseIndex: number,
+  reason: string,
+  evidence: Omit<FailedRecoverableEvidence, "detectedAt" | "recoverable" | "retryAvailable">,
+): Promise<TerminalTransitionResult> {
+  const ev: FailedRecoverableEvidence = {
+    ...evidence,
+    recoverable: true,
+    retryAvailable: true,
+    detectedAt: new Date().toISOString(),
+  };
+  // Stamp evidence into adaptiveIntelligence before failing so admin can see it.
+  await storage.updateSessionAdaptiveIntelligence(sessionId, {
+    failedRecoverableEvidence: ev,
+    failedRecoverableAt: ev.detectedAt,
+  }).catch(err =>
+    console.warn(`[STATE-TRANSITION] Session ${sessionId}: failed to write failedRecoverableEvidence:`, err),
+  );
+  console.warn(
+    `[STATE-TRANSITION] Session ${sessionId}: marking failed_recoverable — class=${ev.errorClass} phase=${ev.errorPhase ?? "?"} reason=${ev.reason}`,
+  );
+  return failSession(sessionId, phaseIndex, `[RECOVERABLE] ${reason}`);
+}
+
+export async function markSessionFailedTerminal(
+  sessionId: number,
+  phaseIndex: number,
+  reason: string,
+  evidence: Omit<FailedTerminalEvidence, "detectedAt" | "recoverable" | "retryAvailable">,
+): Promise<TerminalTransitionResult> {
+  const ev: FailedTerminalEvidence = {
+    ...evidence,
+    recoverable: false,
+    retryAvailable: false,
+    detectedAt: new Date().toISOString(),
+  };
+  await storage.updateSessionAdaptiveIntelligence(sessionId, {
+    failedTerminalEvidence: ev,
+    failedTerminalAt: ev.detectedAt,
+  }).catch(err =>
+    console.warn(`[STATE-TRANSITION] Session ${sessionId}: failed to write failedTerminalEvidence:`, err),
+  );
+  console.warn(
+    `[STATE-TRANSITION] Session ${sessionId}: marking failed_terminal — class=${ev.errorClass} phase=${ev.errorPhase ?? "?"} reason=${ev.reason}`,
+  );
+  return failSession(sessionId, phaseIndex, `[TERMINAL] ${reason}`);
+}
+
 /**
  * Task #1186 (T001): Snapshot-aware wrapper for `storage.updateSessionStatus`.
  *

@@ -170,7 +170,15 @@ export async function triggerByokBaselineSidecar(params: {
   const { sessionId, provider, apiKey, userInput } = params;
   try {
     const result = await runByokBaseline({ provider, apiKey, userInput });
-    await storage.updateSessionAdaptiveIntelligence(sessionId, { byokBaseline: result });
+    // Task #1358 Step 8 — stamp baselineProvider alongside the byok result
+    // so the provider fallback observability layer can compare it against
+    // the primaryProvider used for the main sequential run.
+    await storage.updateSessionAdaptiveIntelligence(sessionId, {
+      byokBaseline: result,
+      baselineProvider: provider,
+      baselineProviderStatus: result.status,
+    });
+    console.log(`[PROVIDER-FALLBACK] Session ${sessionId} baseline: provider=${provider} status=${result.status}`);
   } catch (err) {
     console.error(`[byok-sidecar] Unhandled error for session ${sessionId}:`, err instanceof Error ? err.message : err);
   }
