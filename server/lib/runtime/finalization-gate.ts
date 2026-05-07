@@ -267,38 +267,44 @@ export async function persistCanonicalTerminalState(
         }).catch(() => {});
         _effectiveFinalStatus = "failed";
         _effectiveOutputStatus = "failed";
-      } else if (_positiveOutcome && _routeFamilyEffectivelyMissing) {
-        // routeFamily (or routeFamilyUnavailableReason) is mandatory for certified/advisory
-        // outcomes. A missing routeFamily means the execution governor never classified the
-        // session, which is a structural invariant violation.
+      } else if (_routeFamilyEffectivelyMissing) {
+        // routeFamily (or routeFamilyUnavailableReason) is mandatory for ALL terminal
+        // writes — not just positive outcomes. Route classification is the execution
+        // governor's first act; a missing routeFamily on any terminal state means the
+        // governor's classification step was bypassed entirely, which is a structural
+        // invariant violation regardless of whether the outcome is certified, advisory,
+        // withheld, or failed.
         const _routeFamilyEvidence = {
           errorClass: "TerminalizationGuardRouteFamilyMissing",
           errorPhase: String(_guardSession.currentPhaseIndex ?? "unknown"),
-          reason: `routeFamily_missing_for_positive_outcome: finalStatus=${_effectiveFinalStatus} but neither routeFamily nor routeFamilyUnavailableReason was recorded — execution governor classification was skipped`,
+          reason: `routeFamily_missing: finalStatus=${_effectiveFinalStatus} but neither routeFamily nor routeFamilyUnavailableReason was recorded — execution governor classification was skipped`,
           recoverable: false as const,
-          userVisibleImpact: "Analysis could not be route-classified. The session has been marked as failed for diagnostic review.",
+          userVisibleImpact: "Session route classification was never performed. The session has been marked as failed for diagnostic review.",
           retryAvailable: false as const,
           detectedAt: new Date().toISOString(),
         };
         console.error(
           `[TERMINALIZATION_GUARD][FAIL-CLOSED] session=${sessionId} finalStatus=${_effectiveFinalStatus} ` +
-          `outputStatus=${_effectiveOutputStatus} → OVERRIDING TO failed/failed: routeFamily missing for positive outcome. ` +
+          `outputStatus=${_effectiveOutputStatus} → OVERRIDING TO failed/failed: routeFamily missing (all terminal writes). ` +
           `routeProfile=${_guardSession.routeProfile ?? "?"} phase=${_guardSession.currentPhaseIndex ?? "?"}`,
         );
         await storage.updateSessionAdaptiveIntelligence(sessionId, {
           failedTerminalEvidence: _routeFamilyEvidence,
           failedTerminalAt: _routeFamilyEvidence.detectedAt,
           terminalizationGuardEnforced: true,
-          terminalizationGuardReason: "routeFamily_missing_for_positive_outcome",
+          terminalizationGuardReason: "routeFamily_missing_all_terminal_writes",
         }).catch(() => {});
         _effectiveFinalStatus = "failed";
         _effectiveOutputStatus = "failed";
       } else {
+        // routeFamily check has already been handled above (all terminals).
+        // This branch covers the remaining metadata anomaly: synthesisMs missing
+        // on a non-positive terminal (failed/withheld/hardlocked). These sessions
+        // legitimately may not have run synthesis (early-phase failures), so we
+        // stamp a queryable anomaly marker without overriding the terminal state.
         const _guardAnomalies: string[] = [];
         if (_synthMsMissing && !_positiveOutcome && !_synthStatusSkipped)
           _guardAnomalies.push("synthesisMs_missing_non_positive");
-        if (_routeFamilyEffectivelyMissing && !_positiveOutcome)
-          _guardAnomalies.push("routeFamily_missing_non_positive");
 
         if (_guardAnomalies.length > 0) {
           // Task #1358: non-positive terminals (failed/withheld/hardlocked) with

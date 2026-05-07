@@ -599,6 +599,7 @@ async function run(): Promise<void> {
       runStatus: null,
       finalStatus: null,
       runnerStatus: null,
+      forceFailed: false,
       publicationState: null,
       sessionFinalStatus: null,
       routeFamily: null,
@@ -752,11 +753,13 @@ async function run(): Promise<void> {
       }
 
       if (!terminal) {
-        // Task #1358 — force-fail timed-out sessions via the admin API so every
-        // session has an explicit terminal state. `harness_timeout` / `unknown`
-        // are not acceptable terminal states; the runner must not treat them as
-        // valid completion outcomes.
+        // Task #1358 — poll timeout: runnerStatus=timeout_waiting_for_terminal is the
+        // permanent label for this class of result. It must NOT be mutated even if a
+        // subsequent force-fail call succeeds, because that would hide the fact that
+        // the session did not produce an explicit terminal state within the runner's
+        // poll window. Force-fail success/failure is tracked separately via forceFailed.
         record.runnerStatus = "timeout_waiting_for_terminal";
+        record.finalStatus = "timeout_waiting_for_terminal";
         record.errors.push("Poll timeout reached without terminal status");
         if (record.sessionId) {
           try {
@@ -768,26 +771,23 @@ async function run(): Promise<void> {
               true,
             );
             if (ffResp.status === 200) {
-              record.finalStatus = "failed";
-              record.runnerStatus = "timeout_force_failed";
+              record.forceFailed = true;
               console.log(
-                `  [${tag}] Timed-out session ${record.sessionId} force-failed via admin API`,
+                `  [${tag}] Timed-out session ${record.sessionId} force-failed via admin API (runnerStatus stays timeout_waiting_for_terminal)`,
               );
             } else {
-              record.finalStatus = "timeout_waiting_for_terminal";
+              record.forceFailed = false;
               console.warn(
                 `  [${tag}] force-fail returned ${ffResp.status}: ${JSON.stringify(ffResp.json).slice(0, 200)}`,
               );
             }
           } catch (fe: any) {
-            record.finalStatus = "timeout_waiting_for_terminal";
+            record.forceFailed = false;
             record.errors.push(`force-fail error: ${fe?.message}`);
           }
-        } else {
-          record.finalStatus = "timeout_waiting_for_terminal";
         }
       }
-      console.log(`  [${tag}] Terminal: ${record.finalStatus} runnerStatus=${record.runnerStatus} (${pollCount} polls)`);
+      console.log(`  [${tag}] Terminal: ${record.finalStatus} runnerStatus=${record.runnerStatus} forceFailed=${record.forceFailed} (${pollCount} polls)`);
 
       // ── Admin content capture ───────────────────────────────────────────
       try {

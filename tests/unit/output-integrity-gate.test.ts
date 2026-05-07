@@ -94,14 +94,18 @@ describe("checkOutputIntegrityGate", () => {
     expect(result.outputLen).toBe(0);
   });
 
-  // ── Breach condition (b): below absolute minimum ────────────────────────
+  // ── Breach condition (b): below absolute minimum (benchmark mode only) ──
+  // The 750-char absolute floor is a QA benchmark condition guard. In production
+  // (benchmarkMode=false/omitted) short but valid outputs are allowed. Pass
+  // benchmarkMode: true to activate the absolute-minimum enforcement.
 
-  it("(b1) breaches when outputLen < 750 (short advisory stub)", () => {
+  it("(b1) breaches when outputLen < 750 in benchmarkMode (short advisory stub)", () => {
     const result = checkOutputIntegrityGate({
       sessionId,
       synthesizedOutput: str(371),  // Beta 35's observed compressed output
       baselineOutput: null,
       publicationState: "advisory",
+      benchmarkMode: true,
     });
     expect(result.passed).toBe(false);
     expect(result.breach).toBe(true);
@@ -109,18 +113,31 @@ describe("checkOutputIntegrityGate", () => {
     expect(result.outputLen).toBe(371);
   });
 
-  it("(b2) breaches at exactly 749 chars (boundary — 1 below minimum)", () => {
+  it("(b2) breaches at exactly 749 chars in benchmarkMode (boundary — 1 below minimum)", () => {
+    const result = checkOutputIntegrityGate({
+      sessionId,
+      synthesizedOutput: str(ABSOLUTE_MIN_CHARS - 1),
+      baselineOutput: null,
+      publicationState: "certified",
+      benchmarkMode: true,
+    });
+    expect(result.passed).toBe(false);
+    expect(result.breach).toBe(true);
+  });
+
+  it("(b2a) passes at 749 chars in production mode (benchmarkMode not set — no absolute floor)", () => {
     const result = checkOutputIntegrityGate({
       sessionId,
       synthesizedOutput: str(ABSOLUTE_MIN_CHARS - 1),
       baselineOutput: null,
       publicationState: "certified",
     });
-    expect(result.passed).toBe(false);
-    expect(result.breach).toBe(true);
+    // In production, short but non-empty outputs are valid (no absolute floor applied).
+    expect(result.passed).toBe(true);
+    expect(result.breach).toBe(false);
   });
 
-  it("(b3) passes at exactly 750 chars (boundary — at minimum)", () => {
+  it("(b3) passes at exactly 750 chars (boundary — at minimum, both modes)", () => {
     const result = checkOutputIntegrityGate({
       sessionId,
       synthesizedOutput: str(ABSOLUTE_MIN_CHARS),

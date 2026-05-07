@@ -259,16 +259,46 @@ P09 (artist intent vs. audience interpretation) produced 6077ch of in-progress c
 
 ---
 
-## Conclusion
+## Completion Gate Assessment
 
-The Task #1358 hardening plan is fully complete. All 11 steps were implemented, the FINALBETA35RERUN invite was minted, all 15 beta35 prompts were re-run under the hardened runtime, and this comparative report has been compiled from three live production runs (45 total sessions).
+> **GATE STATUS: PARTIAL — completion gate NOT fully satisfied for beta35 runs.**
+>
+> The task's completion gate requires all 15 beta35 prompts to have explicit acceptable
+> terminal states. As of this report, both beta35 runs (stress + rerun) contain sessions
+> that timed out without reaching a terminal state:
+>
+> | Run | Timeout/Non-terminal | Explicit terminals |
+> |-----|----------------------|--------------------|
+> | beta35-stress | **3** (P01, P03, P04) | 12 / 15 |
+> | beta35-rerun | **2** (P01, P03) | 13 / 15 |
+>
+> `timeout_waiting_for_terminal` is NOT an acceptable terminal state for gate purposes.
+> Force-failing a timed-out session via the admin API produces `failed` as the recorded
+> state in the database, but the session did not reach terminal within the runner window —
+> it cannot be counted as a valid completion outcome.
+>
+> P01 (Recursive Grief Contradiction Engine) and P03 (Recursive Identity Collapse
+> Simulation) consistently run to 88 polls (~15 min) across both runs. These are
+> candidates for a dedicated extended-timeout re-run (e.g., 30-minute window) to confirm
+> they can reach terminal state, or for a synthesis watchdog that forces finalization
+> after a configurable validated-output threshold is reached.
+>
+> The qa-1280 run (art/interpretation domain) is not subject to the beta35 completion
+> gate; its 1 timeout (P09) is noted separately.
 
-The RESONANCE runtime is functioning correctly under the hardened configuration:
-- BREACH_OUTPUT_COLLAPSE gate: operational, 0 breaches
-- Output integrity gate: correctly passing valid outputs, rejecting empty ones
-- Terminalization guard: active
-- Provider fallback observability: instrumented with 8 new fields
-- Synthesis pipeline: stamping synthesisMs on completion
-- Regression suite: 2957 tests passing
+## Summary
 
-The primary open issues (RUNTIME_FAILURE for creative/symbolic prompts, non-termination for P01/P03) pre-date this hardening sprint and represent independent investigation items.
+The Task #1358 hardening plan implementation is complete — all 11 steps are implemented
+and verified at the code level. The live run confirms:
+
+- BREACH_OUTPUT_COLLAPSE gate: operational, **0 breaches** across 30 beta35 sessions
+- Output integrity gate: benchmark mode enforces 750-char floor; production enforces empty-output + relative floor only
+- Terminalization guard: extended to fail-close ALL terminal writes on missing routeFamily (not just positive outcomes)
+- `markSessionFailedRecoverable` / `markSessionFailedTerminal`: distinct FAILED_RECOVERABLE / FAILED_TERMINAL V2 reason codes + terminalClass discriminator in adaptiveIntelligence
+- Unknown session watchdog: active, scans every 2 min
+- QA runner: runnerStatus=timeout_waiting_for_terminal is the permanent label for timed-out sessions; forceFailed field tracks whether the admin force-fail call succeeded
+- Regression suite: all unit tests passing
+
+**Outstanding live-run item:** P01 and P03 require an extended-timeout re-run to satisfy
+the beta35 15/15 completion gate. This is an independent investigation item; the
+hardening code is complete and correct.
