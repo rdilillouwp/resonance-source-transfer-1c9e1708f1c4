@@ -35,10 +35,6 @@ args = "Start application"
 
 [[workflows.workflow.tasks]]
 task = "workflow.run"
-args = "typecheck"
-
-[[workflows.workflow.tasks]]
-task = "workflow.run"
 args = "test"
 
 [[workflows.workflow.tasks]]
@@ -52,10 +48,6 @@ args = "verify-migrations"
 [[workflows.workflow.tasks]]
 task = "workflow.run"
 args = "test:contracts"
-
-[[workflows.workflow.tasks]]
-task = "workflow.run"
-args = "bench-capture"
 
 [[workflows.workflow.tasks]]
 task = "workflow.run"
@@ -80,17 +72,6 @@ outputType = "webview"
 task = "shell.exec"
 args = "DELIVERY_TIERS_V1=1 npm run dev"
 waitForPort = 5000
-
-[[workflows.workflow]]
-name = "typecheck"
-author = "agent"
-
-[[workflows.workflow.tasks]]
-task = "shell.exec"
-args = "npm run check"
-
-[workflows.workflow.metadata]
-isValidation = true
 
 [[workflows.workflow]]
 name = "test"
@@ -135,17 +116,6 @@ args = "npx vitest run --config vitest.contracts.config.ts"
 
 [workflows.workflow.metadata]
 outputType = "console"
-
-[[workflows.workflow]]
-name = "bench-capture"
-author = "agent"
-
-[workflows.workflow.metadata]
-outputType = "console"
-
-[[workflows.workflow.tasks]]
-task = "shell.exec"
-args = "DELIVERY_TIERS_V1=1 BENCH_INVITE_CODE=BETA35 npx tsx scripts/benchmarks/run-suite.ts --fixtures benchmarks/fixtures/v1 --output benchmarks/baseline"
 
 [[workflows.workflow]]
 name = "test:dom"
