@@ -261,9 +261,33 @@ async function probeAnthropic(): Promise<ProviderHealthResult> {
     };
   }
 
-  // Phase 1: try known high-quality models in priority order.
+  // Task #1352 — Use /v1/models discovery as a candidate pre-filter BEFORE probing.
+  // Previously the probe tried all 11 ANTHROPIC_MODEL_PRIORITY candidates sequentially
+  // (up to 165s at 15s per probe), then fell back to /v1/models. Reversed order:
+  //   1. Call /v1/models first to learn which models the API key can actually access.
+  //   2. Build the candidate list as the intersection of ANTHROPIC_MODEL_PRIORITY
+  //      (quality ordering) and the discovered set, with any discovery-only models
+  //      appended at the end.
+  //   3. If discovery returns nothing (network error or key without list permission),
+  //      fall back to probing the full priority list.
+  // This dramatically reduces probe time: a key with 2 accessible models now runs
+  // at most 2 probes instead of potentially all 11.
+  const discoveredModels = await listAnthropicModels(apiKey);
+
+  let candidates: string[];
+  if (discoveredModels.length > 0) {
+    const priorityFiltered = ANTHROPIC_MODEL_PRIORITY.filter(m => discoveredModels.includes(m));
+    const discoveryOnly = discoveredModels.filter(m => !ANTHROPIC_MODEL_PRIORITY.includes(m));
+    candidates = [...priorityFiltered, ...discoveryOnly];
+    console.log(`[provider-health] Anthropic: /v1/models returned ${discoveredModels.length} model(s); probing ${candidates.length} candidate(s)`);
+  } else {
+    candidates = ANTHROPIC_MODEL_PRIORITY;
+    console.log(`[provider-health] Anthropic: /v1/models returned no results — probing full priority list (${candidates.length} candidates)`);
+  }
+
+  // Probe candidates in order; adopt the first that responds HTTP 200.
   let lastError: string | null = null;
-  for (const candidate of ANTHROPIC_MODEL_PRIORITY) {
+  for (const candidate of candidates) {
     const probe = await probeAnthropicModel(apiKey, candidate);
     if (probe.ok) {
       if (candidate !== _effectiveAnthropicModel) {
@@ -283,41 +307,18 @@ async function probeAnthropic(): Promise<ProviderHealthResult> {
     console.warn(`[provider-health] Anthropic model "${candidate}" probe failed: ${probe.error}`);
   }
 
-  // Phase 2: all known candidates failed — ask the API which models are
-  // actually available for this key (Anthropic workspace model restrictions).
-  console.warn(`[provider-health] All known Anthropic models failed. Querying /v1/models to discover available models...`);
-  const availableModels = await listAnthropicModels(apiKey);
-
-  if (availableModels.length > 0) {
-    // Prefer the best model from our priority list that the API reports.
-    const bestKnown = ANTHROPIC_MODEL_PRIORITY.find(m => availableModels.includes(m));
-    const candidate = bestKnown ?? availableModels[0];
-    const probe = await probeAnthropicModel(apiKey, candidate);
-    if (probe.ok) {
-      console.log(`[provider-health] Anthropic: adopted model "${candidate}" via /v1/models discovery`);
-      _effectiveAnthropicModel = candidate;
-      PROVIDER_DEFAULT_MODELS.anthropic = candidate;
-      return {
-        status: "ok",
-        model: candidate,
-        checkedAt: new Date().toISOString(),
-        latencyMs: probe.latencyMs,
-        error: null,
-      };
-    }
-    lastError = probe.error;
-    console.warn(`[provider-health] Anthropic discovered model "${candidate}" also failed: ${probe.error}`);
-  }
-
-  // All candidates and discovery exhausted — key has no usable model access.
-  const diagError = availableModels.length === 0
+  // All candidates exhausted — key exists but has no usable model access.
+  // Return "unconfigured" (not "degraded"): this is a configuration gap (wrong key,
+  // workspace restrictions) rather than a transient provider outage. The failover
+  // gate in providers/index.ts will exclude Anthropic from the runtime failover chain.
+  const diagError = discoveredModels.length === 0
     ? `API key has no accessible Claude models (all known models returned 404 and /v1/models returned 0 results). ` +
       `This likely indicates the Anthropic workspace has all models disabled or the key is for a restricted integration. ` +
       `Replace the Anthropic_API / ANTHROPIC_API_KEY env var with a key that has model access.`
-    : `All ${availableModels.length} discovered model(s) also failed. Last error: ${lastError}`;
+    : `All ${discoveredModels.length} discovered model(s) also failed. Last error: ${lastError}`;
 
   return {
-    status: "degraded",
+    status: "unconfigured",
     model: PROVIDER_DEFAULT_MODELS.anthropic,
     checkedAt: new Date().toISOString(),
     latencyMs: null,
@@ -420,8 +421,12 @@ export async function runProviderHealthChecks(): Promise<AllProviderHealth> {
   console.log(
     `[provider-health] OpenAI: ${openai.status} | Anthropic: ${anthropic.status} | Gemini: ${gemini.status}`
   );
-  if (!anthropicOperational && anthropic.status !== "unconfigured") {
-    console.warn(`[provider-health] Anthropic degraded — removed from failover chain. Error: ${anthropic.error}`);
+  if (!anthropicOperational && resolveServerApiKey("anthropic")) {
+    // Key is present but the probe found no working model — this is a
+    // configuration gap that warrants a visible warning. When status is
+    // "unconfigured" purely because no key is set, resolveServerApiKey()
+    // returns null/undefined and we skip the warning (expected BYOK-only mode).
+    console.warn(`[provider-health] Anthropic ${anthropic.status} (key configured, no accessible model) — removed from failover chain. Error: ${anthropic.error}`);
   }
 
   return _health;

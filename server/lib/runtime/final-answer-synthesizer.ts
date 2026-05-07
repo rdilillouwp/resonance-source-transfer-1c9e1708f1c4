@@ -2291,7 +2291,11 @@ function buildSynthesisPrompt(input: SynthesisInput): string {
   // continue to be provided by CANONICAL_RESPONSE_SHELL later in the prompt.
   const _totalPhaseChars = input.phaseOutputs.reduce((s, p) => s + (p.output?.length ?? 0), 0);
   const _financialRealEstatePattern = /\b(cap rate|net operating income|noi|ebitda|acquisition cost|purchase price|cash.on.cash|debt service|dscr|loan.to.value|\bltv\b|vacancy rate|occupancy rate|cap ex|capex|pro.?forma|real estate|real-estate|deal review|property acquisition|hotel|lodge|resort|multifamily|apartment complex|commercial real estate|\bcre\b|industrial property|retail center|office building|investment property)\b/i;
-  const _isDocumentHeavySession = _totalPhaseChars > 15_000 || _financialRealEstatePattern.test(input.originalUserInput);
+  // Both conditions must be true: large phase output (proxy for source document present)
+  // AND a financial/real-estate domain. Using OR was too broad — any long session
+  // (creative, psychological) would also receive the scaffold. AND scopes the anchor
+  // injection to exactly the Lodge-style document review case.
+  const _isDocumentHeavySession = _totalPhaseChars > 15_000 && _financialRealEstatePattern.test(input.originalUserInput);
   const documentStructureAnchor = _isDocumentHeavySession
     ? `STRUCTURAL CONTRACT — READ THIS BEFORE ANYTHING ELSE:
 Your output MUST contain all five of these delimiter blocks, in this order, each delimiter on its own line:

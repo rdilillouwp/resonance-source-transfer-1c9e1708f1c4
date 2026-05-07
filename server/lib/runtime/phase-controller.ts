@@ -6791,26 +6791,36 @@ async function advanceSessionInner(
         // with a 34k-char PDF injected into each sub-call prompt, GPT-4o legitimately
         // takes 30–60s on calls it would have completed. Cutting them off triggers a
         // wasted infrastructure retry and (in the Lodge session) a broken Anthropic
-        // failover attempt. Scale the ceiling based on context volume signals:
+        // failover attempt.
         //
-        //   (a) Attachment present → 45s base, scaling linearly up to 120s at 40k
-        //       input chars. The attachment text volume is assembled per-phase later
-        //       and isn't visible here, but attachment presence is a reliable signal
-        //       that per-prompt volume is large.
-        //   (b) No attachment → step table keyed on userInput char count:
-        //       < 5k chars  → 25s  (original baseline, short queries)
-        //       < 10k chars → 45s
-        //       < 20k chars → 60s
-        //       ≥ 20k chars → 90s
+        // When a source document is attached, we look up the stored `charCount` from
+        // the source_documents row (a fast PK lookup already in storage) and apply a
+        // linear formula: 25s at ≤5k chars, scaling to 90s at 30k chars, capped at
+        // 120s. This matches the actual document volume — not the length of the user
+        // question — and prevents GPT-4o from being cut off on a valid in-progress
+        // call. The resolved ceiling is logged for audit visibility.
         //
-        // The ceiling is logged so it is visible in the server console and any
-        // attached log drain for post-hoc audit.
-        const COGNITIVE_TIMEOUT_MS = (() => {
+        // When no attachment is present, a step table keyed on userInput char count
+        // is used as a lightweight proxy:
+        //   < 5k chars  → 25s  (original baseline)
+        //   < 10k chars → 45s
+        //   < 20k chars → 60s
+        //   ≥ 20k chars → 90s
+        const COGNITIVE_TIMEOUT_MS = await (async () => {
           if (attachmentDocumentId) {
-            const scaled = 45_000 + Math.round((userInput.length / 40_000) * 75_000);
-            const resolved = Math.min(120_000, Math.max(45_000, scaled));
-            console.log(`[COGNITIVE] Session ${sessionId}: document-attached — cognitive timeout scaled to ${resolved}ms (inputChars=${userInput.length})`);
-            return resolved;
+            try {
+              const doc = await storage.getSourceDocument(attachmentDocumentId);
+              const charCount = doc?.storedCharCount ?? doc?.charCount ?? 30_000;
+              // Linear scale: 25s at ≤5k → 90s at 30k, cap 120s.
+              const scaled = Math.round(25_000 + (charCount / 30_000) * 65_000);
+              const resolved = Math.min(120_000, Math.max(25_000, scaled));
+              console.log(`[COGNITIVE] Session ${sessionId}: document-aware cognitive timeout = ${resolved}ms (docId=${attachmentDocumentId}, charCount=${charCount})`);
+              return resolved;
+            } catch {
+              // Storage lookup failed — use a safe large-document default.
+              console.warn(`[COGNITIVE] Session ${sessionId}: failed to look up source document charCount; using 90s fallback`);
+              return 90_000;
+            }
           }
           const chars = userInput.length;
           if (chars >= 20_000) return 90_000;
