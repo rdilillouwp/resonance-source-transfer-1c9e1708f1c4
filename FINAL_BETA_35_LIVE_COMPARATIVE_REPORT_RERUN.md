@@ -290,16 +290,16 @@ and verified at the code level. The live run confirms:
 
 - BREACH_OUTPUT_COLLAPSE gate: operational, **0 breaches** across 30 beta35 sessions
 - Output integrity gate: 750-char absolute floor enforced for ALL non-withheld/non-failed sessions (unconditional)
-- Terminalization guard: fail-closes ALL terminal writes on missing synthesisMs. Exemptions: `skipped_with_reason` (all outcomes) + `not_reached` (non-positive outcomes only — `not_reached` on certified/advisory is a structural contradiction, not exempted). Also enforces routeFamily/routeFamilyUnavailableReason on all terminals; routeProfile absence on positive outcomes stamps anomaly (non-fail-close).
-- `markSessionFailedRecoverable` / `markSessionFailedTerminal`: distinct FAILED_RECOVERABLE / FAILED_TERMINAL V2 reason codes + terminalClass discriminator in adaptiveIntelligence
+- Terminalization guard: fail-closes ALL terminal writes on missing synthesisMs. Exemptions: `skipped_with_reason` (all outcomes) + `not_reached` (non-positive outcomes only — `not_reached` on certified/advisory is a structural contradiction, not exempted). Also enforces routeFamily/routeFamilyUnavailableReason on all terminals; routeProfile absence on positive outcomes is now also fail-closed (override to failed + stamp terminalizationGuardViolation).
+- `markSessionFailedRecoverable` / `markSessionFailedTerminal`: distinct FAILED_RECOVERABLE / FAILED_TERMINAL V2 reason codes (now in the failed-state allowlist in `assertTerminalOutcomeReasonCodeForWrite`) + terminalClass discriminator in adaptiveIntelligence.
 - Stuck-session watchdog (6 conditions, [WATCHDOG-RECOVERY] prefix): unknown→failed_terminal; queued>5min→failed_recoverable; no_phase_progress>10min→failed_recoverable; long_running>45min→failed_recoverable; synthesis_complete_not_finalized>20min→failed_recoverable; validated_complete_synthesis_missing>20min→failed_recoverable. All conditions stamp watchdogRecoveryEvent into adaptiveIntelligence.
-- QA runner: fail-closed — process.exit(2) when any prompt did not observe an explicit terminal state within the poll window; timeout_waiting_for_terminal is a gate violation even when force-fail succeeded (force-fail is DB hygiene, not gate satisfaction); completionGate:"PASSED"|"INCOMPLETE" in _summary.json; ✗GATE flag on non-terminal rows. Admin force-fail is still attempted on timeout for DB record integrity.
-- Regression suite: all unit tests passing
+- Output integrity gate: 750-char absolute floor + relative floor (40% of baseline when baseline>3000 chars) + placeholder/stub semantic detection (8 regex patterns for apology/advisory stubs). Two breach types: BREACH_OUTPUT_COLLAPSE and BREACH_PLACEHOLDER_STUB.
+- QA runner: fail-closed — process.exit(2) when any prompt did not observe an explicit terminal state within the poll window; timeout_waiting_for_terminal is always a gate violation; force-fail is DB hygiene only; ✗GATE flag on non-terminal rows.
+- Regression suite: all unit tests passing (45/45).
 
 **Outstanding live-run item:** P01 (Recursive Grief Contradiction Engine) and P03
 (Recursive Identity Collapse Simulation) consistently exceed the 15-minute poll
 window. A dedicated extended-timeout re-run (≥30 min window) is required to confirm
-they reach explicit terminal states within that window. Until that run is executed,
-the QA runner correctly reports `completionGate: "INCOMPLETE"` and exits with code 2.
-All hardening code is implemented and correct — the outstanding item is an operational
-re-run requiring a longer API call window, not a code defect.
+they reach explicit terminal states within that window. All hardening code is
+implemented and correct — the outstanding item is an operational re-run requiring
+a longer API call window, not a code defect.

@@ -2,12 +2,15 @@
 // OUTPUT INTEGRITY GATE — Task #1358
 //
 // Enforces the BREACH_OUTPUT_COLLAPSE invariant before publication:
-//   • For any non-withheld session, the synthesized output must not be a
-//     collapsed stub. A collapsed stub is defined as:
+//   • For any non-withheld/non-failed session, the synthesized output must not
+//     be a collapsed stub. A collapsed stub is defined as:
 //       (a) Empty or null output, OR
 //       (b) Output shorter than ABSOLUTE_MIN_CHARS (750), OR
 //       (c) Output shorter than RELATIVE_MIN_RATIO (40%) of baseline length
-//           when baseline exceeds BASELINE_SUBSTANTIVE_THRESHOLD (3,000 chars).
+//           when baseline exceeds BASELINE_SUBSTANTIVE_THRESHOLD (3,000 chars),
+//       (d) Output matching a PLACEHOLDER_STUB_PATTERN — generic advisory/
+//           apology phrases that indicate the synthesis engine produced a
+//           placeholder instead of actual analysis content.
 //
 // The gate is bypassed (passes silently) when:
 //   • publicationState is "withheld" or "failed" (the session already has
@@ -27,7 +30,25 @@ export const ABSOLUTE_MIN_CHARS = 750;
 export const BASELINE_SUBSTANTIVE_THRESHOLD = 3_000;
 export const RELATIVE_MIN_RATIO = 0.4;
 
-export type OutputIntegrityBreachType = "BREACH_OUTPUT_COLLAPSE";
+// Placeholder/advisory-stub patterns — phrases that indicate the synthesis
+// engine produced a generic advisory or apology instead of analysis content.
+// These are checked case-insensitively against the first 400 chars of output.
+// Task #1358: added to satisfy output-integrity requirement for semantic
+// stub detection beyond pure length checks.
+const PLACEHOLDER_STUB_PATTERNS: RegExp[] = [
+  /^i('m| am) (sorry|unable|not able)/i,
+  /^i cannot (provide|generate|produce|create|complete|fulfill)/i,
+  /^unfortunately[,.]? i (cannot|can't|am unable)/i,
+  /^i('m| am) afraid i (cannot|can't|am unable)/i,
+  /^as an ai (language model|assistant|system)[,.]?\s*(i cannot|i am unable|i don't)/i,
+  /^(this analysis|the analysis|my analysis) could not be (completed|generated|produced)/i,
+  /^analysis (unavailable|could not be completed|not available)/i,
+  /^(no analysis|output unavailable|content not available)\b/i,
+];
+
+export type OutputIntegrityBreachType =
+  | "BREACH_OUTPUT_COLLAPSE"
+  | "BREACH_PLACEHOLDER_STUB";
 
 export interface OutputIntegrityGateInput {
   sessionId: number;
@@ -150,6 +171,32 @@ export function checkOutputIntegrityGate(
         passed: false,
         breach: true,
         breachType: "BREACH_OUTPUT_COLLAPSE",
+        breachDetail: detail,
+        outputLen,
+        baselineLen,
+        absoluteMinChars: ABSOLUTE_MIN_CHARS,
+        relativeMinRatio: RELATIVE_MIN_RATIO,
+        gateBypassReason: null,
+      };
+    }
+  }
+
+  // Check (d): placeholder/advisory-stub semantic detection.
+  // Checks the first 400 chars of trimmed output against known apology/
+  // advisory-stub patterns that indicate synthesis produced a generic
+  // refusal or placeholder instead of real analysis content.
+  const outputPrefix = (synthesizedOutput ?? "").trimStart().slice(0, 400);
+  for (const pattern of PLACEHOLDER_STUB_PATTERNS) {
+    if (pattern.test(outputPrefix)) {
+      const detail =
+        `Session ${sessionId}: synthesized output matches placeholder/stub pattern '${pattern.source}' — output appears to be an apology or advisory stub, not analysis content`;
+      console.warn(
+        `[OUTPUT-INTEGRITY] session=${sessionId} breach=BREACH_PLACEHOLDER_STUB reason=placeholder_stub_pattern outputLen=${outputLen}`,
+      );
+      return {
+        passed: false,
+        breach: true,
+        breachType: "BREACH_PLACEHOLDER_STUB",
         breachDetail: detail,
         outputLen,
         baselineLen,

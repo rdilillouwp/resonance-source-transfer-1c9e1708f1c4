@@ -323,27 +323,32 @@ export async function persistCanonicalTerminalState(
         // routeFamily check has already been handled above (all terminals).
         // Additional guard for positive outcomes: routeProfile must be present.
         // Missing routeProfile on a certified/advisory result means the execution
-        // governor's route-selection step was bypassed or never recorded — stamp
-        // an anomaly into adaptiveIntelligence but do NOT override to failed
-        // (routeProfile is metadata, not a structural invariant like routeFamily).
+        // governor's route-selection step was bypassed or never recorded.
+        // Task #1358: fail-close this condition — a certified/advisory output
+        // without routeProfile is a structural contradiction because the execution
+        // governor MUST run to classify route complexity and produce a routeProfile
+        // before any phase executes. Override to failed + stamp evidence.
         if (_positiveOutcome && !_guardSession.routeProfile) {
           console.warn(
-            `[TERMINALIZATION_GUARD][ANOMALY] session=${sessionId} finalStatus=${_effectiveFinalStatus} ` +
-            `routeProfile is absent for a positive outcome — execution governor route-selection step may have been skipped`,
+            `[TERMINALIZATION_GUARD][FAIL-CLOSED] session=${sessionId} finalStatus=${_effectiveFinalStatus} ` +
+            `routeProfile is absent for a positive outcome — execution governor bypassed; overriding to failed`,
           );
           await storage.updateSessionAdaptiveIntelligence(sessionId, {
-            terminalizationGuardAnomaly: "routeProfile_missing_on_positive_outcome",
-            terminalizationGuardAnomalyAt: new Date().toISOString(),
+            terminalizationGuardViolation: "routeProfile_missing_on_positive_outcome",
+            terminalizationGuardViolationAt: new Date().toISOString(),
           }).catch(() => {});
+          _effectiveFinalStatus = "failed";
+          _effectiveOutputStatus = "failed";
+        } else {
+          // All guards passed: synthesisMs is present (or exempted), routeFamily
+          // is present (or has an unavailableReason recorded), routeProfile present.
+          console.info(
+            `[TERMINALIZATION_GUARD] session=${sessionId} finalStatus=${_effectiveFinalStatus} ` +
+            `synthesisMs=${_guardSynthMs} synthesisStatus=${_synthStatusValue ?? "null"} ` +
+            `routeFamily=${_guardRouteFamily ?? (_guardRouteFamilyUnavailableReason ? "unavailable_reason_recorded" : "?")} ` +
+            `routeProfile=${_guardSession.routeProfile ?? "absent"} — OK`,
+          );
         }
-        // All guards passed: synthesisMs is present (or exempted) and routeFamily
-        // is present (or has an unavailableReason recorded). Log OK and continue.
-        console.info(
-          `[TERMINALIZATION_GUARD] session=${sessionId} finalStatus=${_effectiveFinalStatus} ` +
-          `synthesisMs=${_guardSynthMs} synthesisStatus=${_synthStatusValue ?? "null"} ` +
-          `routeFamily=${_guardRouteFamily ?? (_guardRouteFamilyUnavailableReason ? "unavailable_reason_recorded" : "?")} ` +
-          `routeProfile=${_guardSession.routeProfile ?? "absent"} — OK`,
-        );
       }
     }
   } catch (_guardErr) {

@@ -5,6 +5,8 @@
 //   (a) empty output
 //   (b) output < 750 chars absolute
 //   (c) output < 40% of baseline when baseline > 3,000 chars
+// And BREACH_PLACEHOLDER_STUB detection:
+//   (g) output matches a known apology/advisory-stub pattern
 // And all gate-bypass conditions:
 //   (d) publicationState = withheld
 //   (e) publicationState = failed
@@ -198,6 +200,74 @@ describe("checkOutputIntegrityGate", () => {
     // 750 / 1000 = 75% — would fail 40% check, but baseline < 3000 so check skipped
     expect(result.passed).toBe(true);
     expect(result.breach).toBe(false);
+  });
+
+  // ── Breach condition (g): placeholder/advisory-stub semantic detection ──
+  // Task #1358: outputs matching known apology/stub patterns are rejected
+  // with BREACH_PLACEHOLDER_STUB even when they pass length checks.
+
+  it("(g1) detects 'I'm sorry, I cannot' apology stub", () => {
+    const stub = "I'm sorry, I cannot provide a detailed analysis of this topic. " + "a".repeat(800);
+    const result = checkOutputIntegrityGate({
+      sessionId,
+      synthesizedOutput: stub,
+      baselineOutput: null,
+      publicationState: "certified",
+    });
+    expect(result.breach).toBe(true);
+    expect(result.breachType).toBe("BREACH_PLACEHOLDER_STUB");
+    expect(result.passed).toBe(false);
+  });
+
+  it("(g2) detects 'I cannot provide' stub", () => {
+    const stub = "I cannot provide the requested analysis. " + "a".repeat(900);
+    const result = checkOutputIntegrityGate({
+      sessionId,
+      synthesizedOutput: stub,
+      baselineOutput: null,
+      publicationState: "advisory",
+    });
+    expect(result.breach).toBe(true);
+    expect(result.breachType).toBe("BREACH_PLACEHOLDER_STUB");
+  });
+
+  it("(g3) detects 'As an AI language model, I cannot' stub", () => {
+    const stub = "As an AI language model, I cannot generate content of this nature. " + "a".repeat(900);
+    const result = checkOutputIntegrityGate({
+      sessionId,
+      synthesizedOutput: stub,
+      baselineOutput: null,
+      publicationState: "certified",
+    });
+    expect(result.breach).toBe(true);
+    expect(result.breachType).toBe("BREACH_PLACEHOLDER_STUB");
+  });
+
+  it("(g4) does NOT flag legitimate analysis output that mentions inability in passing", () => {
+    // A real analysis that happens to contain words like "cannot" deep in the text
+    const legitimate = "a".repeat(200) + " cannot be determined without further evidence. " + "b".repeat(900);
+    const result = checkOutputIntegrityGate({
+      sessionId,
+      synthesizedOutput: legitimate,
+      baselineOutput: null,
+      publicationState: "certified",
+    });
+    // Pattern only checks the first 400 chars and requires the phrase at the start
+    expect(result.breach).toBe(false);
+    expect(result.passed).toBe(true);
+  });
+
+  it("(g5) placeholder stub bypassed when publicationState=withheld (bypass takes precedence)", () => {
+    const stub = "I'm sorry, I cannot provide this. " + "a".repeat(800);
+    const result = checkOutputIntegrityGate({
+      sessionId,
+      synthesizedOutput: stub,
+      baselineOutput: null,
+      publicationState: "withheld",
+    });
+    expect(result.passed).toBe(true);
+    expect(result.breach).toBe(false);
+    expect(result.gateBypassReason).toBe("publication_state_withheld");
   });
 
   // ── Gate result structure validation ───────────────────────────────────
