@@ -32,7 +32,11 @@ const BASE = process.env.BASE_URL ?? "https://urbanwolfprotocol.com";
 const ADMIN_EMAIL = process.env.ADMIN_EMAIL!;
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD!;
 let BYPASS = process.env.VALIDATION_BYPASS_TOKEN ?? "";
-const POLL_TIMEOUT = Number(process.env.POLL_TIMEOUT ?? 900) * 1000;
+// Task #1358 — default raised to 1800 s (30 min) so long-running sessions
+// (e.g. P01/P03 multi-phase analytical routes) have sufficient window to
+// reach an explicit terminal state without hitting the poll timeout. Override
+// with POLL_TIMEOUT env var when needed.
+const POLL_TIMEOUT = Number(process.env.POLL_TIMEOUT ?? 1800) * 1000;
 const OUT_DIR =
   process.env.QA_OUT_DIR ??
   `.local/qa/beta35-rerun/${new Date().toISOString().replace(/[:.]/g, "-")}`;
@@ -357,7 +361,13 @@ class CookieJar {
 }
 
 function readSetCookieList(headers: Headers): string[] {
-  const raw = (headers as any).getSetCookie?.() as string[] | undefined;
+  // Node.js 18+ fetch Headers exposes getSetCookie() for multi-value
+  // Set-Cookie handling. The method is part of the WHATWG spec but not yet
+  // reflected in every TypeScript lib — use a typed interface rather than `any`.
+  interface HeadersWithSetCookie extends Headers {
+    getSetCookie?(): string[];
+  }
+  const raw = (headers as HeadersWithSetCookie).getSetCookie?.();
   if (raw && Array.isArray(raw)) return raw;
   const single = headers.get("set-cookie");
   return single ? [single] : [];
@@ -1048,19 +1058,19 @@ async function run(): Promise<void> {
   // A gate violation: prompt lacks an explicit terminal outcome (see definition above).
   const gateViolations = results.filter(r => !isExplicitTerminal(r));
   const completionGatePassed = gateViolations.length === 0;
-
-  // Stamp the verdict into the summary for audit consumers.
-  (summary as any).completionGate = completionGatePassed ? "PASSED" : "INCOMPLETE";
-  (summary as any).completionGateViolations = gateViolations.map(r => ({
+  const completionGate = completionGatePassed ? "PASSED" : "INCOMPLETE";
+  const completionGateViolations = gateViolations.map(r => ({
     idx: r.idx,
     label: r.label,
     runnerStatus: r.runnerStatus,
     finalStatus: r.finalStatus ?? null,
   }));
-  // Re-write the summary file with the verdict stamped.
+
+  // Stamp the completion gate verdict into the summary and re-write.
+  const summaryWithGate = { ...summary, completionGate, completionGateViolations };
   await fs.writeFile(
     path.join(OUT_DIR, "_summary.json"),
-    JSON.stringify(summary, null, 2),
+    JSON.stringify(summaryWithGate, null, 2),
   );
 
   // ── Console summary ───────────────────────────────────────────────────────
