@@ -159,6 +159,9 @@ export interface SynthesisResult {
   synthesisModeUsed: SynthesisMode;
   synthesisAttemptCount: number;
   synthesisFailureReason: string | null;
+  /** Task #1358 — provider/model attribution surfaced for the synthesis-metadata contract. */
+  synthesisProvider?: string;
+  synthesisModel?: string;
   unstableOutput: boolean;
   volatilityRatio: number;
   lengthSpread: number;

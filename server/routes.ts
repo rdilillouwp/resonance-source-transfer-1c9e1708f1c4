@@ -1937,16 +1937,21 @@ async function runSequentialLoop(
             (synthOriginalInput?.length ?? 0) +
             synthPhaseOutputsForSynth.reduce((acc, p) => acc + (p?.output?.length ?? 0), 0);
           const _synthFallbackOutputChars = synthResult.synthesizedOutput?.length ?? 0;
-          const _synthFallbackStatus =
+          // Task #1358 — hardened synthesis-status enum:
+          //   succeeded | succeeded_after_recovery | failed_recoverable | failed_terminal | skipped_with_reason
+          // (not_started/running are pre-terminal and never written here.)
+          const _synthFallbackStatus: "succeeded" | "succeeded_after_recovery" | "failed_recoverable" | "failed_terminal" =
             synthResult.qualityPass && _synthFallbackOutputChars > 0
-              ? "completed"
-              : (synthResult.synthesisFailureReason ? "failed" : "completed_degraded");
+              ? (synthResult.resynthesized || synthResult.synthesisAttemptCount > 1
+                  ? "succeeded_after_recovery"
+                  : "succeeded")
+              : (_synthFallbackOutputChars > 0 ? "failed_recoverable" : "failed_terminal");
           await storage.updateSessionAdaptiveIntelligence(sessionId, {
             synthesis_started_at: new Date(_synthFallbackStartMs).toISOString(),
             synthesis_finished_at: new Date(_synthFallbackStartMs + _synthFallbackDurationMs).toISOString(),
             synthesis_ms: _synthFallbackDurationMs,
-            synthesis_provider: (synthResult as any).synthesisProvider ?? process.env.SYNTHESIS_PROVIDER ?? "openai",
-            synthesis_model: (synthResult as any).synthesisModel ?? process.env.SYNTHESIS_MODEL ?? synthResult.synthesisModeUsed ?? "unknown",
+            synthesis_provider: synthResult.synthesisProvider ?? process.env.SYNTHESIS_PROVIDER ?? "openai",
+            synthesis_model: synthResult.synthesisModel ?? process.env.SYNTHESIS_MODEL ?? synthResult.synthesisModeUsed ?? "unknown",
             synthesis_input_chars: _synthFallbackInputChars,
             synthesis_output_chars: _synthFallbackOutputChars,
             synthesis_status: _synthFallbackStatus,
@@ -2275,16 +2280,19 @@ async function runSequentialLoop(
             (safetyInput?.length ?? 0) +
             safetyPhaseOutputsForSynth.reduce((acc, p) => acc + (p?.output?.length ?? 0), 0);
           const _synthSafetyOutputChars = synthResult.synthesizedOutput?.length ?? 0;
-          const _synthSafetyStatus =
+          // Task #1358 — hardened synthesis-status enum (see fallback site above).
+          const _synthSafetyStatus: "succeeded" | "succeeded_after_recovery" | "failed_recoverable" | "failed_terminal" =
             synthResult.qualityPass && _synthSafetyOutputChars > 0
-              ? "completed"
-              : (synthResult.synthesisFailureReason ? "failed" : "completed_degraded");
+              ? (synthResult.resynthesized || synthResult.synthesisAttemptCount > 1
+                  ? "succeeded_after_recovery"
+                  : "succeeded")
+              : (_synthSafetyOutputChars > 0 ? "failed_recoverable" : "failed_terminal");
           await storage.updateSessionAdaptiveIntelligence(sessionId, {
             synthesis_started_at: new Date(_synthSafetyStartMs).toISOString(),
             synthesis_finished_at: new Date(_synthSafetyStartMs + _synthSafetyDurationMs).toISOString(),
             synthesis_ms: _synthSafetyDurationMs,
-            synthesis_provider: (synthResult as any).synthesisProvider ?? process.env.SYNTHESIS_PROVIDER ?? "openai",
-            synthesis_model: (synthResult as any).synthesisModel ?? process.env.SYNTHESIS_MODEL ?? synthResult.synthesisModeUsed ?? "unknown",
+            synthesis_provider: synthResult.synthesisProvider ?? process.env.SYNTHESIS_PROVIDER ?? "openai",
+            synthesis_model: synthResult.synthesisModel ?? process.env.SYNTHESIS_MODEL ?? synthResult.synthesisModeUsed ?? "unknown",
             synthesis_input_chars: _synthSafetyInputChars,
             synthesis_output_chars: _synthSafetyOutputChars,
             synthesis_status: _synthSafetyStatus,
