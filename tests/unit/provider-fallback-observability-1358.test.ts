@@ -1,24 +1,29 @@
 // ═══════════════════════════════════════════════════════════════════════════
 // TASK #1358 STEP 8 — BEHAVIOR-DRIVEN REGRESSION TESTS
 //
-// Tests real code paths and adaptiveIntelligence writes from actual module
-// exports, rather than asserting local literals:
+// Exercises real code paths and asserts on actual side-effects rather than
+// local literals. Test groups:
 //
-//   (a) markSessionFailedRecoverable: stamps terminalClass="failed_recoverable",
-//       failedRecoverableEvidence, recoverable=true into adaptiveIntelligence
-//   (b) markSessionFailedTerminal: stamps terminalClass="failed_terminal",
-//       failedTerminalEvidence, recoverable=false into adaptiveIntelligence
-//   (c) terminalClass discriminator: audit consumers can distinguish recoverable
-//       from terminal without scanning raw reason strings
-//   (d) runSynthesisRecoveryLadder V2: provider retry rungs called in order
-//       (P1 no-compression → P2 reduced-context → P3 fallback) before content
-//       substitution; gate-passing body is returned as recovered
-//   (e) runSynthesisRecoveryLadder V2: exhausted when all provider rungs and
-//       content-substitution candidates fail the gate
-//   (f) output integrity gate: absolute floor, bypass for withheld, relative floor
+//   (a) assertTerminalOutcomeReasonCodeForWrite: FAILED_RECOVERABLE and
+//       FAILED_TERMINAL are accepted for publicationState='failed'; unknown
+//       codes are rejected; RUNTIME_FAILURE still accepted (no regression)
+//   (b) markSessionFailedRecoverable (V2 enabled): stamps terminalClass,
+//       evidence, and passes FAILED_RECOVERABLE to persistTerminalTruthAtomic
+//   (c) markSessionFailedTerminal (V2 enabled): stamps terminalClass, evidence,
+//       and passes FAILED_TERMINAL to persistTerminalTruthAtomic
+//   (d) terminalClass discriminator: audit consumers can classify without
+//       scanning raw reason strings
+//   (e) runSynthesisRecoveryLadder V2: provider rungs called in order
+//       (no_compression → reduced_context → fallback_provider) with correct
+//       recoveredSource; falls through to content-substitution on all-fail
+//   (f) runSynthesisRecoveryLadder V2: exhausted path records all steps
+//   (g) output integrity gate: absolute floor, withheld bypass, relative floor
 // ═══════════════════════════════════════════════════════════════════════════
 
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import {
+  assertTerminalOutcomeReasonCodeForWrite,
+} from "../../shared/terminal-outcome";
 import {
   checkOutputIntegrityGate,
   ABSOLUTE_MIN_CHARS,
@@ -30,17 +35,17 @@ import {
 // ── Helper ─────────────────────────────────────────────────────────────────
 function str(n: number): string { return "x".repeat(n); }
 
-// ── Mock storage and state-transition wiring ───────────────────────────────
+// ── Mock storage ────────────────────────────────────────────────────────────
 //
-// We mock the storage singleton that session-state-transitions.ts imports.
-// The mock records all calls to updateSessionAdaptiveIntelligence so we can
-// assert on the exact fields stamped by the real functions.
+// Records all calls so we can assert what fields the real transition functions
+// stamp into adaptiveIntelligence and what reason-code they pass to the
+// atomic write.  The real storage.persistTerminalTruthAtomic calls
+// assertTerminalOutcomeReasonCodeForWrite; group (a) tests that directly.
 
 vi.mock("../../server/storage", () => {
   const calls: { fn: string; args: unknown[] }[] = [];
-  const _calls = calls;
   const mockStorage = {
-    _calls,
+    _calls: calls,
     async updateSessionAdaptiveIntelligence(sessionId: number, data: Record<string, unknown>) {
       calls.push({ fn: "updateSessionAdaptiveIntelligence", args: [sessionId, data] });
     },
@@ -61,8 +66,17 @@ vi.mock("../../server/storage", () => {
     async upsertTerminalTruthSnapshot() {},
     async createAuditLog() {},
     async setSessionPublicationReasonCode() {},
-    async updateSessionPublicationState() { return { publicationState: "failed", publicationReasonCode: null, synthValidationState: null }; },
+    async updateSessionPublicationState() {
+      return { publicationState: "failed", publicationReasonCode: null, synthValidationState: null };
+    },
+    // persistTerminalTruthAtomic: real impl calls assertTerminalOutcomeReasonCodeForWrite;
+    // our mock records the payload so we can assert on publicationReasonCode.
     async persistTerminalTruthAtomic(payload: Record<string, unknown>) {
+      // Reproduce the real validator so the mock is not a silent bypass.
+      assertTerminalOutcomeReasonCodeForWrite(
+        payload.publicationState as any,
+        payload.publicationReasonCode as string,
+      );
       calls.push({ fn: "persistTerminalTruthAtomic", args: [payload] });
     },
     async recordSessionAggregate() {},
@@ -76,22 +90,75 @@ vi.mock("../../server/storage", () => {
   return { storage: mockStorage };
 });
 
-// ── Import after mock ───────────────────────────────────────────────────────
-// We use dynamic import to ensure the mock is set up before the module resolves.
-// We also import what we need directly from session-state-transitions.
+// ── (a) assertTerminalOutcomeReasonCodeForWrite — failed-state allowlist ────
+describe("assertTerminalOutcomeReasonCodeForWrite — failed-state allowlist (Task #1358 fix)", () => {
+  it("accepts RUNTIME_FAILURE for failed (no regression)", () => {
+    expect(() =>
+      assertTerminalOutcomeReasonCodeForWrite("failed", "RUNTIME_FAILURE"),
+    ).not.toThrow();
+  });
 
-// ── (a) markSessionFailedRecoverable — stamps to adaptiveIntelligence ───────
-describe("markSessionFailedRecoverable — stamps terminalClass and evidence", () => {
+  it("accepts FAILED_RECOVERABLE for failed (new Task #1358 code)", () => {
+    expect(() =>
+      assertTerminalOutcomeReasonCodeForWrite("failed", "FAILED_RECOVERABLE"),
+    ).not.toThrow();
+  });
+
+  it("accepts FAILED_TERMINAL for failed (new Task #1358 code)", () => {
+    expect(() =>
+      assertTerminalOutcomeReasonCodeForWrite("failed", "FAILED_TERMINAL"),
+    ).not.toThrow();
+  });
+
+  it("rejects an unknown reason code for failed (not in global V2 list)", () => {
+    // Unknown codes fail the global TERMINAL_OUTCOME_REASON_CODES check first.
+    expect(() =>
+      assertTerminalOutcomeReasonCodeForWrite("failed", "SOME_UNKNOWN_CODE"),
+    ).toThrow(/write rejected/);
+  });
+
+  it("rejects CERTIFIED (certified-state code) used under failed (per-state check)", () => {
+    // CERTIFIED is in the global list but not allowed under 'failed' state.
+    expect(() =>
+      assertTerminalOutcomeReasonCodeForWrite("failed", "CERTIFIED"),
+    ).toThrow(/incompatible with publicationReasonCode/);
+  });
+
+  it("rejects an advisory-state code (ADVISORY_VALIDATOR_DOWNGRADED) used under failed", () => {
+    // Advisory codes are in the global list but not allowed under 'failed' state.
+    expect(() =>
+      assertTerminalOutcomeReasonCodeForWrite("failed", "ADVISORY_VALIDATOR_DOWNGRADED"),
+    ).toThrow(/incompatible with publicationReasonCode/);
+  });
+});
+
+// ── (b) markSessionFailedRecoverable — V2 path stamps and reason code ───────
+describe("markSessionFailedRecoverable — V2 path stamps and reason code", () => {
   let storageMock: any;
+  let resetFlag: () => void;
 
   beforeEach(async () => {
+    process.env.TERMINAL_OUTCOME_V2 = "1";
+    const featureFlag = await import(
+      "../../server/lib/runtime/terminal-outcome/feature-flag"
+    );
+    featureFlag.__resetTerminalOutcomeV2FlagForTests();
+    resetFlag = featureFlag.__resetTerminalOutcomeV2FlagForTests;
+
     const mod = await import("../../server/storage");
     storageMock = (mod as any).storage;
     storageMock._calls.length = 0;
   });
 
-  it("stamps terminalClass='failed_recoverable' via updateSessionAdaptiveIntelligence", async () => {
-    const { markSessionFailedRecoverable } = await import("../../server/lib/runtime/session-state-transitions");
+  afterEach(() => {
+    delete process.env.TERMINAL_OUTCOME_V2;
+    resetFlag?.();
+  });
+
+  it("stamps terminalClass='failed_recoverable' into adaptiveIntelligence", async () => {
+    const { markSessionFailedRecoverable } = await import(
+      "../../server/lib/runtime/session-state-transitions"
+    );
     await markSessionFailedRecoverable(99, 2, "provider timed out", {
       errorClass: "ProviderTimeout",
       errorPhase: "2",
@@ -100,23 +167,23 @@ describe("markSessionFailedRecoverable — stamps terminalClass and evidence", (
     });
 
     const aiCall = storageMock._calls.find(
-      (c: any) => c.fn === "updateSessionAdaptiveIntelligence" &&
-        typeof c.args[1]?.terminalClass === "string",
+      (c: any) =>
+        c.fn === "updateSessionAdaptiveIntelligence" &&
+        c.args[1]?.terminalClass === "failed_recoverable",
     );
     expect(aiCall).toBeDefined();
-    const data = aiCall.args[1] as Record<string, unknown>;
-    expect(data.terminalClass).toBe("failed_recoverable");
-    expect(data.failedRecoverableEvidence).toBeDefined();
-    const ev = data.failedRecoverableEvidence as any;
+    const ev = aiCall.args[1].failedRecoverableEvidence;
     expect(ev.recoverable).toBe(true);
     expect(ev.retryAvailable).toBe(true);
     expect(ev.errorClass).toBe("ProviderTimeout");
     expect(typeof ev.detectedAt).toBe("string");
+    expect(typeof aiCall.args[1].failedRecoverableAt).toBe("string");
   });
 
-  it("stamps failedRecoverableAt timestamp alongside evidence", async () => {
-    const { markSessionFailedRecoverable } = await import("../../server/lib/runtime/session-state-transitions");
-    storageMock._calls.length = 0;
+  it("passes FAILED_RECOVERABLE to persistTerminalTruthAtomic (validator must accept it)", async () => {
+    const { markSessionFailedRecoverable } = await import(
+      "../../server/lib/runtime/session-state-transitions"
+    );
     await markSessionFailedRecoverable(100, 0, "queue timeout", {
       errorClass: "QueueTimeout",
       errorPhase: "0",
@@ -124,27 +191,42 @@ describe("markSessionFailedRecoverable — stamps terminalClass and evidence", (
       userVisibleImpact: "Please retry.",
     });
 
-    const aiCall = storageMock._calls.find(
-      (c: any) => c.fn === "updateSessionAdaptiveIntelligence" &&
-        c.args[0] === 100,
+    const atomicCall = storageMock._calls.find(
+      (c: any) => c.fn === "persistTerminalTruthAtomic",
     );
-    expect(aiCall).toBeDefined();
-    expect(typeof (aiCall.args[1] as any).failedRecoverableAt).toBe("string");
+    expect(atomicCall).toBeDefined();
+    expect(atomicCall.args[0].publicationReasonCode).toBe("FAILED_RECOVERABLE");
+    expect(atomicCall.args[0].publicationState).toBe("failed");
   });
 });
 
-// ── (b) markSessionFailedTerminal — stamps terminalClass and evidence ────────
-describe("markSessionFailedTerminal — stamps terminalClass and evidence", () => {
+// ── (c) markSessionFailedTerminal — V2 path stamps and reason code ──────────
+describe("markSessionFailedTerminal — V2 path stamps and reason code", () => {
   let storageMock: any;
+  let resetFlag: () => void;
 
   beforeEach(async () => {
+    process.env.TERMINAL_OUTCOME_V2 = "1";
+    const featureFlag = await import(
+      "../../server/lib/runtime/terminal-outcome/feature-flag"
+    );
+    featureFlag.__resetTerminalOutcomeV2FlagForTests();
+    resetFlag = featureFlag.__resetTerminalOutcomeV2FlagForTests;
+
     const mod = await import("../../server/storage");
     storageMock = (mod as any).storage;
     storageMock._calls.length = 0;
   });
 
-  it("stamps terminalClass='failed_terminal' via updateSessionAdaptiveIntelligence", async () => {
-    const { markSessionFailedTerminal } = await import("../../server/lib/runtime/session-state-transitions");
+  afterEach(() => {
+    delete process.env.TERMINAL_OUTCOME_V2;
+    resetFlag?.();
+  });
+
+  it("stamps terminalClass='failed_terminal' into adaptiveIntelligence", async () => {
+    const { markSessionFailedTerminal } = await import(
+      "../../server/lib/runtime/session-state-transitions"
+    );
     await markSessionFailedTerminal(101, 4, "synthesis recovery exhausted", {
       errorClass: "SynthesisRecoveryExhausted",
       errorPhase: "4",
@@ -153,50 +235,63 @@ describe("markSessionFailedTerminal — stamps terminalClass and evidence", () =
     });
 
     const aiCall = storageMock._calls.find(
-      (c: any) => c.fn === "updateSessionAdaptiveIntelligence" &&
-        typeof c.args[1]?.terminalClass === "string",
+      (c: any) =>
+        c.fn === "updateSessionAdaptiveIntelligence" &&
+        c.args[1]?.terminalClass === "failed_terminal",
     );
     expect(aiCall).toBeDefined();
-    const data = aiCall.args[1] as Record<string, unknown>;
-    expect(data.terminalClass).toBe("failed_terminal");
-    expect(data.failedTerminalEvidence).toBeDefined();
-    const ev = data.failedTerminalEvidence as any;
+    const ev = aiCall.args[1].failedTerminalEvidence;
     expect(ev.recoverable).toBe(false);
     expect(ev.retryAvailable).toBe(false);
     expect(ev.errorClass).toBe("SynthesisRecoveryExhausted");
     expect(typeof ev.detectedAt).toBe("string");
+    expect(typeof aiCall.args[1].failedTerminalAt).toBe("string");
+  });
+
+  it("passes FAILED_TERMINAL to persistTerminalTruthAtomic (validator must accept it)", async () => {
+    const { markSessionFailedTerminal } = await import(
+      "../../server/lib/runtime/session-state-transitions"
+    );
+    await markSessionFailedTerminal(102, 4, "synthesis exhausted", {
+      errorClass: "SynthesisExhausted",
+      errorPhase: "4",
+      reason: "all recovery rungs failed",
+      userVisibleImpact: "Analysis failed permanently.",
+    });
+
+    const atomicCall = storageMock._calls.find(
+      (c: any) => c.fn === "persistTerminalTruthAtomic",
+    );
+    expect(atomicCall).toBeDefined();
+    expect(atomicCall.args[0].publicationReasonCode).toBe("FAILED_TERMINAL");
+    expect(atomicCall.args[0].publicationState).toBe("failed");
   });
 });
 
-// ── (c) terminalClass discriminator ──────────────────────────────────────────
-describe("terminalClass — audit consumer can distinguish without scanning reason strings", () => {
+// ── (d) terminalClass discriminator ──────────────────────────────────────────
+describe("terminalClass — audit consumer can classify without scanning reason strings", () => {
   it("failed_recoverable terminalClass is distinct from failed_terminal", () => {
-    const recoverableClass = "failed_recoverable";
-    const terminalClass = "failed_terminal";
-    expect(recoverableClass).not.toBe(terminalClass);
+    expect("failed_recoverable").not.toBe("failed_terminal");
   });
 
-  it("terminalClass field enables unambiguous classification", () => {
+  it("terminalClass field enables unambiguous tri-way classification", () => {
     const sessions = [
       { terminalClass: "failed_recoverable", status: "failed" },
       { terminalClass: "failed_terminal", status: "failed" },
       { terminalClass: null, status: "failed" },
     ];
-    const recoverable = sessions.filter(s => s.terminalClass === "failed_recoverable");
-    const terminal = sessions.filter(s => s.terminalClass === "failed_terminal");
-    const generic = sessions.filter(s => !s.terminalClass && s.status === "failed");
-    expect(recoverable).toHaveLength(1);
-    expect(terminal).toHaveLength(1);
-    expect(generic).toHaveLength(1);
+    expect(sessions.filter(s => s.terminalClass === "failed_recoverable")).toHaveLength(1);
+    expect(sessions.filter(s => s.terminalClass === "failed_terminal")).toHaveLength(1);
+    expect(sessions.filter(s => !s.terminalClass && s.status === "failed")).toHaveLength(1);
   });
 });
 
-// ── (d) runSynthesisRecoveryLadder V2 — provider rungs called in order ──────
+// ── (e) runSynthesisRecoveryLadder V2 — provider rung order and fallthrough ──
 describe("runSynthesisRecoveryLadder V2 — provider rungs", () => {
   const SESSION_ID = 200;
   const BASELINE = str(1200);
 
-  it("calls P1 (no_compression) first, returns recovered body when it passes gate", async () => {
+  it("calls no_compression first; returns recovered when it passes gate", async () => {
     const rungLog: string[] = [];
     const goodBody = str(ABSOLUTE_MIN_CHARS + 100);
 
@@ -223,7 +318,7 @@ describe("runSynthesisRecoveryLadder V2 — provider rungs", () => {
     expect(result.exhausted).toBe(false);
   });
 
-  it("falls through to P2 (reduced_context) when P1 fails gate, returns recovered body", async () => {
+  it("falls through to reduced_context when no_compression fails gate", async () => {
     const rungLog: string[] = [];
     const goodBody = str(ABSOLUTE_MIN_CHARS + 100);
 
@@ -248,7 +343,7 @@ describe("runSynthesisRecoveryLadder V2 — provider rungs", () => {
     expect(rungLog).toContain("reduced_context");
   });
 
-  it("falls through to P3 (fallback_provider) when P1+P2 fail, returns recovered body", async () => {
+  it("falls through to fallback_provider when P1+P2 both fail gate", async () => {
     const rungLog: string[] = [];
     const goodBody = str(ABSOLUTE_MIN_CHARS + 100);
 
@@ -295,7 +390,7 @@ describe("runSynthesisRecoveryLadder V2 — provider rungs", () => {
   });
 });
 
-// ── (e) runSynthesisRecoveryLadder V2 — exhausted path ───────────────────────
+// ── (f) runSynthesisRecoveryLadder V2 — exhausted path ───────────────────────
 describe("runSynthesisRecoveryLadder V2 — exhausted when all rungs fail", () => {
   it("returns exhausted=true when all provider rungs and content-substitution fail gate", async () => {
     const result = await runSynthesisRecoveryLadder({
@@ -330,7 +425,7 @@ describe("runSynthesisRecoveryLadder V2 — exhausted when all rungs fail", () =
     expect(result.exhausted).toBe(true);
   });
 
-  it("records all attempted ladder steps in ladderStepsAttempted", async () => {
+  it("records all provider rung steps in ladderStepsAttempted", async () => {
     const result = await runSynthesisRecoveryLadder({
       sessionId: 203,
       primaryBody: null,
@@ -349,8 +444,8 @@ describe("runSynthesisRecoveryLadder V2 — exhausted when all rungs fail", () =
   });
 });
 
-// ── (f) output integrity gate ────────────────────────────────────────────────
-describe("output integrity gate — gate bypass still works after Step 8 changes", () => {
+// ── (g) output integrity gate ────────────────────────────────────────────────
+describe("output integrity gate — gate behavior after Step 8 changes", () => {
   it("passes when publicationState is withheld regardless of output length", () => {
     const result = checkOutputIntegrityGate({
       sessionId: 1001,
@@ -362,7 +457,7 @@ describe("output integrity gate — gate bypass still works after Step 8 changes
     expect(result.breach).toBe(false);
   });
 
-  it("detects collapse when output < ABSOLUTE_MIN_CHARS", () => {
+  it("detects absolute collapse when synthesizedOutput < ABSOLUTE_MIN_CHARS", () => {
     const result = checkOutputIntegrityGate({
       sessionId: 1002,
       synthesizedOutput: str(ABSOLUTE_MIN_CHARS - 1),

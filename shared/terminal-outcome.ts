@@ -446,7 +446,13 @@ export function assertTerminalOutcomeReasonCodeForWrite(
       case "withheld":
         return WITHHELD_REASON_CODES;
       case "failed":
-        return ["RUNTIME_FAILURE"];
+        // Task #1358: FAILED_RECOVERABLE (transient infra fault, retry available) and
+        // FAILED_TERMINAL (permanent — synthesis recovery exhausted, corrupt input) are
+        // both valid publication-reason codes for publicationState='failed'. They were
+        // added to TERMINAL_OUTCOME_REASON_CODES in Task #1358 but the per-state switch
+        // was not updated, causing assertTerminalOutcomeReasonCodeForWrite to reject
+        // both codes at atomic-persist time. This fix closes that incompatibility.
+        return ["RUNTIME_FAILURE", "FAILED_RECOVERABLE", "FAILED_TERMINAL"];
     }
   })();
   if (!allowed.includes(publicationReasonCode)) {
