@@ -6832,6 +6832,19 @@ async function advanceSessionInner(
                 resolved = Math.min(120_000, scaled);
               }
               console.log(`[COGNITIVE] Session ${sessionId}: document-aware cognitive timeout = ${resolved}ms (docId=${attachmentDocumentId}, charCount=${charCount})`);
+              // Emit a structured audit event so the resolved ceiling is
+              // traceable in the session record alongside phase diagnostics.
+              storage.createAuditLog({
+                sessionId,
+                action: "cognitive_timeout_resolved",
+                details: {
+                  phaseId: "cognitive_pipeline",
+                  sourceDocumentId: attachmentDocumentId,
+                  sourceDocumentCharCount: charCount,
+                  resolvedTimeoutMs: resolved,
+                  scalingBasis: "document_char_count",
+                },
+              }).catch(() => { /* non-fatal — console log already recorded */ });
               return resolved;
             } catch {
               // Storage lookup failed — use a safe large-document default.

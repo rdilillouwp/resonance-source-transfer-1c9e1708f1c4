@@ -440,11 +440,15 @@ export async function runProviderHealthChecks(): Promise<AllProviderHealth> {
     `[provider-health] OpenAI: ${openai.status} | Anthropic: ${anthropic.status} | Gemini: ${gemini.status}`
   );
   if (!anthropicOperational && resolveServerApiKey("anthropic")) {
-    // Key is present but the probe found no working model — this is a
-    // configuration gap that warrants a visible warning. When status is
-    // "unconfigured" purely because no key is set, resolveServerApiKey()
-    // returns null/undefined and we skip the warning (expected BYOK-only mode).
-    console.warn(`[provider-health] Anthropic ${anthropic.status} (key configured, no accessible model) — removed from failover chain. Error: ${anthropic.error}`);
+    // Key is present but the probe found no working model. Log a status-accurate
+    // message that matches the actual failover gate behavior:
+    //   unconfigured = all probes returned 4xx hard-denial → gate closed (removed from chain)
+    //   degraded     = at least one transient 5xx/network failure → gate stays open for runtime retry
+    if (anthropic.status === "unconfigured") {
+      console.warn(`[provider-health] Anthropic unconfigured (all probes 4xx access denial) — removed from failover chain. Error: ${anthropic.error}`);
+    } else {
+      console.warn(`[provider-health] Anthropic degraded (transient probe failure at startup) — kept in failover chain for runtime retry. Error: ${anthropic.error}`);
+    }
   }
 
   return _health;
