@@ -116,8 +116,16 @@ export const TERMINAL_OUTCOME_REASON_CODES = [
   // Task #1284 — Final Output Quality Gate: bounded repair pass failed on
   // delivery; content withheld rather than silently published.
   "WITHHELD_OUTPUT_CONTRACT_GATE_FAILURE",
-  // failed
+  // failed — generic infrastructure failure
   "RUNTIME_FAILURE",
+  // failed — Task #1358: structured failure taxonomy visible to audit consumers.
+  // FAILED_RECOVERABLE: transient infrastructure fault (AI provider error,
+  //   queue timeout, DB transient). Session may succeed on retry.
+  // FAILED_TERMINAL: permanent failure (corrupt input, budget exhausted, synthesis
+  //   recovery exhausted). No retry path exists. Distinct from RUNTIME_FAILURE
+  //   which is reserved for unexpected unclassified errors.
+  "FAILED_RECOVERABLE",
+  "FAILED_TERMINAL",
 ] as const;
 export type TerminalOutcomeReasonCode =
   (typeof TERMINAL_OUTCOME_REASON_CODES)[number];

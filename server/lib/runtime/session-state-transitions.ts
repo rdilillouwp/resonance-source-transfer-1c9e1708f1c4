@@ -45,6 +45,7 @@ async function v2RouteTerminal(
   sessionId: number,
   pubState: TerminalOutcomePublicationState,
   reason: string | null,
+  reasonCodeOverride?: string | null,
 ): Promise<void> {
   const session = await storage.getSession(sessionId).catch(() => null);
   // ─── LOCK CHECK (parity with persistCanonicalTerminalState) ──────────
@@ -109,14 +110,19 @@ async function v2RouteTerminal(
     p === "advisory" ? "ADVISORY_TRUST_DEGRADED" :
     p === "withheld" ? "WITHHELD_EMPTY_OR_INVALID" :
     "RUNTIME_FAILURE";
+  // Task #1358: callers supplying a reasonCodeOverride (e.g. FAILED_RECOVERABLE,
+  // FAILED_TERMINAL) get a structured failure taxonomy instead of the generic
+  // RUNTIME_FAILURE bucket. The override must be in TERMINAL_OUTCOME_REASON_CODES
+  // (enforced by assertTerminalOutcomeReasonCodeForWrite at the chokepoint).
+  const effectiveReasonCode = reasonCodeOverride ?? defaultReasonCodeFor(pubState);
   const aligned =
-    outcome.publicationState === pubState
+    outcome.publicationState === pubState && !reasonCodeOverride
       ? outcome
       : {
           ...outcome,
           publicationState: pubState,
           status: publicationStateToStatus(pubState),
-          publicationReasonCode: defaultReasonCodeFor(pubState),
+          publicationReasonCode: effectiveReasonCode,
           validationResult: publicationStateToValidationResult(pubState),
         };
   await persistTerminalOutcome(storage, aligned);
@@ -235,12 +241,21 @@ export async function markSessionFailedRecoverable(
   await storage.updateSessionAdaptiveIntelligence(sessionId, {
     failedRecoverableEvidence: ev,
     failedRecoverableAt: ev.detectedAt,
+    // Task #1358: terminalClass discriminator so downstream metrics/audit can
+    // distinguish this from FAILED_TERMINAL and the generic RUNTIME_FAILURE bucket
+    // without scanning raw reason strings.
+    terminalClass: "failed_recoverable",
   }).catch(err =>
     console.warn(`[STATE-TRANSITION] Session ${sessionId}: failed to write failedRecoverableEvidence:`, err),
   );
   console.warn(
     `[STATE-TRANSITION] Session ${sessionId}: marking failed_recoverable — class=${ev.errorClass} phase=${ev.errorPhase ?? "?"} reason=${ev.reason}`,
   );
+  // Route through V2 with FAILED_RECOVERABLE reason code (distinct from RUNTIME_FAILURE).
+  if (isTerminalOutcomeV2Enabled()) {
+    await v2RouteTerminal(sessionId, "failed", `[RECOVERABLE] ${reason}`, "FAILED_RECOVERABLE");
+    return { status: SESSION_STATUS.FAILED };
+  }
   return failSession(sessionId, phaseIndex, `[RECOVERABLE] ${reason}`);
 }
 
@@ -259,12 +274,20 @@ export async function markSessionFailedTerminal(
   await storage.updateSessionAdaptiveIntelligence(sessionId, {
     failedTerminalEvidence: ev,
     failedTerminalAt: ev.detectedAt,
+    // Task #1358: terminalClass discriminator so downstream metrics/audit can
+    // distinguish this from FAILED_RECOVERABLE and the generic RUNTIME_FAILURE bucket.
+    terminalClass: "failed_terminal",
   }).catch(err =>
     console.warn(`[STATE-TRANSITION] Session ${sessionId}: failed to write failedTerminalEvidence:`, err),
   );
   console.warn(
     `[STATE-TRANSITION] Session ${sessionId}: marking failed_terminal — class=${ev.errorClass} phase=${ev.errorPhase ?? "?"} reason=${ev.reason}`,
   );
+  // Route through V2 with FAILED_TERMINAL reason code (distinct from RUNTIME_FAILURE).
+  if (isTerminalOutcomeV2Enabled()) {
+    await v2RouteTerminal(sessionId, "failed", `[TERMINAL] ${reason}`, "FAILED_TERMINAL");
+    return { status: SESSION_STATUS.FAILED };
+  }
   return failSession(sessionId, phaseIndex, `[TERMINAL] ${reason}`);
 }
 

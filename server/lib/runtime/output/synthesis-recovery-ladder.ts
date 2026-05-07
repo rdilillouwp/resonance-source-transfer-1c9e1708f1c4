@@ -1,20 +1,29 @@
 // ═══════════════════════════════════════════════════════════════════════════
-// SYNTHESIS RECOVERY LADDER — Task #1358
+// SYNTHESIS RECOVERY LADDER — Task #1358 (V1: Content-Substitution Scope)
 //
 // When the OUTPUT INTEGRITY GATE detects BREACH_OUTPUT_COLLAPSE, this
-// module attempts to recover a usable output body from alternative
-// content sources BEFORE downgrading the session to withheld/failed.
+// module attempts to recover a usable output body BEFORE downgrading the
+// session to withheld/failed_terminal.
 //
-// Recovery ladder (content-based, no AI calls required):
-//   Step 1 — try sanitized synthesizedOutput (already done; breach means it
-//             failed, so this step is a no-op guard).
-//   Step 2 — try standardOutput (may be larger than synthesizedOutput when
-//             the gate selected synth as the primary body).
-//   Step 3 — try publicDecisionOutput (for decision-route sessions).
-//   Step 4 — exhausted: no alternative body passes the gate.
+// ── V1 SCOPE (content-substitution, no AI provider calls) ───────────────
+// The current implementation performs content-source substitution only:
+//   Step 1 — try standardOutput (baseline provider body; may pass gate when
+//             synthesizedOutput was collapsed by the synthesis step).
+//   Step 2 — try publicDecisionOutput (decision-route sessions only).
+//   Step 3 — exhausted: no alternative content passes the gate.
 //
-// On success, the caller MUST persist the recovered body to the DB via
-// updateSessionSynthesizedOutput so the resolver sees clean content.
+// ── V2 INTENT (provider-level retry, not yet implemented) ───────────────
+// A fully correct recovery ladder would retry synthesis via the AI provider:
+//   Rung 1 — same provider, no-compression retry (full context).
+//   Rung 2 — same provider, reduced-context retry (last 2 phases only).
+//   Rung 3 — fallback provider (if configured for the session's org).
+//   Rung 4 — exhausted: downgrade to failed_terminal.
+// The `providerRetryContext` field in SynthesisRecoveryInput is reserved for
+// V2 caller-supplied retry context. When null (current default), the ladder
+// skips all provider-retry rungs and falls through to content-substitution.
+//
+// On content-substitution success, the caller MUST persist the recovered
+// body via updateSessionSynthesizedOutput so the resolver uses clean content.
 // On exhaustion, the caller must downgrade to withheld/failed_terminal.
 //
 // Pure module — no DB, no I/O. Safe to import from any server module.
@@ -44,6 +53,18 @@ export interface SynthesisRecoveryInput {
   publicDecisionOutput: string | null;
   baselineOutput: string | null;
   publicationState: "certified" | "advisory";
+  /**
+   * V2 RESERVED — provider-level retry context.
+   *
+   * When non-null, the V2 ladder will attempt provider-level synthesis retries
+   * (same provider no-compression → reduced context → fallback provider) before
+   * falling through to content-substitution. When null (current V1 default),
+   * the provider-retry rungs are skipped and only content-substitution applies.
+   *
+   * Shape (subject to change when V2 is implemented):
+   *   { providerId: string; phaseOutputs: string[]; orgId: number; }
+   */
+  providerRetryContext?: unknown | null;
 }
 
 /**

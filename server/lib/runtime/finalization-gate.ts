@@ -294,16 +294,30 @@ export async function persistCanonicalTerminalState(
         _effectiveFinalStatus = "failed";
         _effectiveOutputStatus = "failed";
       } else {
-        const _guardWarnings: string[] = [];
+        const _guardAnomalies: string[] = [];
         if (_synthMsMissing && !_positiveOutcome && !_synthStatusSkipped)
-          _guardWarnings.push("synthesisMs_missing_non_positive");
+          _guardAnomalies.push("synthesisMs_missing_non_positive");
         if (_routeFamilyEffectivelyMissing && !_positiveOutcome)
-          _guardWarnings.push("routeFamily_missing_non_positive");
+          _guardAnomalies.push("routeFamily_missing_non_positive");
 
-        if (_guardWarnings.length > 0) {
-          console.warn(
-            `[TERMINALIZATION_GUARD] session=${sessionId} finalStatus=${_effectiveFinalStatus} outputStatus=${_effectiveOutputStatus} ` +
-            `warnings=${_guardWarnings.join(",")} ` +
+        if (_guardAnomalies.length > 0) {
+          // Task #1358: non-positive terminals (failed/withheld/hardlocked) with
+          // missing required metadata fields are not overridden (the session is
+          // already in a terminal failed/withheld state — re-failing serves no
+          // purpose). Instead, stamp a structured anomaly marker to adaptiveIntelligence
+          // so the data is queryable by audit consumers and the admin dashboard can
+          // surface incomplete sessions for diagnostic review.
+          const _anomalyPayload = {
+            terminalizationMetadataAnomalies: _guardAnomalies,
+            terminalizationMetadataAnomalyAt: new Date().toISOString(),
+            terminalizationMetadataAnomalyFinalStatus: _effectiveFinalStatus,
+            terminalizationMetadataAnomalyOutputStatus: _effectiveOutputStatus,
+          };
+          await storage.updateSessionAdaptiveIntelligence(sessionId, _anomalyPayload).catch(() => {});
+          console.error(
+            `[TERMINALIZATION_GUARD][ANOMALY] session=${sessionId} finalStatus=${_effectiveFinalStatus} ` +
+            `outputStatus=${_effectiveOutputStatus} anomalies=${_guardAnomalies.join(",")} — ` +
+            `stamped terminalizationMetadataAnomalies for audit review. ` +
             `status_at_terminal=${_guardSession.status ?? "unknown"} ` +
             `currentPhase=${_guardSession.currentPhaseIndex ?? "?"} ` +
             `routeProfile=${_guardSession.routeProfile ?? "?"} ` +
