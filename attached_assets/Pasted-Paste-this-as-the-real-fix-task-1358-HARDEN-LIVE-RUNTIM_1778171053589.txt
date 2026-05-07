@@ -1,0 +1,486 @@
+Paste this as the real fix task.
+
+# 1358 — HARDEN LIVE RUNTIME: NO UNKNOWN SESSIONS, NO PARTIAL COMPLETIONS, NO VALIDATED COMPRESSION
+## Core Diagnosis
+FINAL BETA 35 did not fail because the prompts were too hard.
+It failed because the live orchestration layer allowed too many recursive sessions to enter AI execution simultaneously, then failed to preserve deterministic terminal state when the production AI concurrency cap was saturated.
+The visible symptoms were:
+- 9 / 15 sessions ended as status=unknown.
+- Successful sessions were marked completed_with_errors.
+- All successful sessions were advisory, none certified.
+- synthesisMs was missing/null.
+- routeFamily was missing/null.
+- Some validated outputs collapsed to ~371 chars while baselines were 5,000–7,000 chars.
+- No Anthropic failover naturally triggered.
+- The runner treated overloaded/incomplete sessions as captureable final states instead of blocked/retryable states.
+This means the live system currently has at least five coupled failures:
+1. Queue admission failure
+2. Unknown terminal-state failure
+3. Partial-output publication failure
+4. Validated-output compression failure
+5. Weak recovery/failover observability
+This task fixes all five.
+━━━━━━━━━━━━━━━━━━
+PRIMARY RULE
+━━━━━━━━━━━━━━━━━━
+After this task, a live user session may only end in one of these explicit states:
+- certified
+- advisory
+- withheld
+- failed_recoverable
+- failed_terminal
+The system must never leave a user-facing or QA-captured session in:
+- unknown
+- running forever
+- completed_with_errors without structured error classification
+- completed with missing validated output
+- completed with compressed placeholder output
+- completed with missing terminal audit metadata
+Unknown is not a valid terminal state.
+━━━━━━━━━━━━━━━━━━
+PART 1 — ADD AI EXECUTION QUEUE DISCIPLINE
+━━━━━━━━━━━━━━━━━━
+Problem:
+The production system has a 4-slot AI concurrency cap. FINAL BETA 35 launched or allowed more active recursive sessions than the live AI execution layer could safely process.
+Fix:
+Implement a production-safe AI execution queue.
+Requirements:
+1. Centralize AI slot acquisition.
+   All phase execution, baseline generation, synthesis, recovery calls, and fallback calls must acquire an AI execution slot through one shared gate.
+2. Respect configured production cap.
+   Default:
+   MAX_AI_CONCURRENT_SESSIONS=4
+3. Add queue states:
+   - queued
+   - admitted
+   - executing
+   - waiting_for_slot
+   - recovering
+   - terminal
+4. Do not start a new AI-heavy session while 4 sessions are active.
+5. If a session is waiting for a slot, it must:
+   - remain visible as queued/waiting,
+   - not be marked unknown,
+   - not be counted as failed,
+   - not consume invite uses incorrectly beyond accepted session creation,
+   - not be abandoned by the poller.
+6. Add queue telemetry:
+   - queue_entered_at
+   - queue_admitted_at
+   - queue_wait_ms
+   - active_ai_slot_count_at_admission
+   - ai_slot_owner_session_id
+   - ai_slot_release_reason
+7. Add log prefix:
+   [AI-QUEUE]
+Example logs:
+[AI-QUEUE] session=735 state=waiting_for_slot active=4 cap=4
+[AI-QUEUE] session=735 admitted waitMs=184220 active=3 cap=4
+[AI-QUEUE] session=735 released reason=terminal_advisory
+Done:
+No session becomes unknown simply because the cap is saturated.
+━━━━━━━━━━━━━━━━━━
+PART 2 — FIX SESSION TERMINAL STATE MACHINE
+━━━━━━━━━━━━━━━━━━
+Problem:
+Sessions reached status=unknown with null publicationState, null routeFamily, null synthesisMs, and zero output lengths.
+Fix:
+Make terminal state explicit and guarded.
+Requirements:
+1. Define canonical terminal states:
+   - certified
+   - advisory
+   - withheld
+   - failed_recoverable
+   - failed_terminal
+2. Define non-terminal states:
+   - created
+   - queued
+   - intake_complete
+   - baseline_running
+   - protocol_running
+   - synthesis_running
+   - validation_running
+   - recovery_running
+3. `unknown` must not be written as terminal state.
+   If unknown appears, it is a bug and must trigger recovery.
+4. Add a terminalization guard:
+   Before marking a session complete, require:
+   - sessionId exists
+   - prompt hash exists
+   - provider/model recorded
+   - routeProfile exists
+   - routeFamily exists or explicit routeFamilyUnavailableReason exists
+   - baseline status recorded
+   - validated status recorded
+   - synthesis status recorded
+   - publicationState set
+   - terminal audit record written
+   - output visibility decision recorded
+5. Add structured failure states:
+   If output cannot be produced:
+   - failed_recoverable if retry/fallback may succeed
+   - failed_terminal if all recovery exhausted
+6. completed_with_errors must include:
+   - errorClass
+   - errorPhase
+   - recoverable boolean
+   - userVisibleImpact
+   - retryAvailable boolean
+7. Add database migration if needed:
+   - terminal_error_class
+   - terminal_error_phase
+   - terminal_recoverable
+   - terminalized_at
+   - terminalization_source
+   - terminal_audit_json
+Done:
+No capture file should show null publicationState for any terminal or failed_terminal session.
+━━━━━━━━━━━━━━━━━━
+PART 3 — HARDEN WATCHDOG RECOVERY
+━━━━━━━━━━━━━━━━━━
+Problem:
+Sessions reached unknown instead of being recovered or explicitly failed.
+Fix:
+Watchdog must detect stuck, abandoned, saturated, and non-terminal sessions.
+Requirements:
+1. Watchdog scans for:
+   - running longer than max phase threshold
+   - synthesis_running too long
+   - validation_running too long
+   - queued too long
+   - no heartbeat
+   - no phase progress
+   - null route after execution began
+   - baseline complete but validated missing
+   - validated complete but synthesis missing
+   - status unknown
+2. For each condition, watchdog must choose:
+   - resume
+   - retry phase
+   - retry synthesis
+   - invoke fallback
+   - mark failed_recoverable
+   - mark failed_terminal
+3. Add log prefix:
+   [WATCHDOG-RECOVERY]
+4. Watchdog must write structured recovery events:
+   - detected_at
+   - condition
+   - session_age_ms
+   - last_phase
+   - last_heartbeat
+   - recovery_action
+   - outcome
+5. If status=unknown is detected:
+   - immediately inspect latest phase/audit state
+   - if work is still active, resume
+   - if work is abandoned, retry from last safe checkpoint
+   - if impossible, failed_terminal with evidence
+Done:
+Unknown sessions self-heal or become explicit failed_terminal with evidence.
+━━━━━━━━━━━━━━━━━━
+PART 4 — FIX VALIDATED OUTPUT COMPRESSION COLLAPSE
+━━━━━━━━━━━━━━━━━━
+Problem:
+P04, P05, and P07 produced baselines of 5,000–6,000+ chars but validated outputs of only 371 chars. That is almost certainly a collapse, placeholder, advisory stub, validation fallback, or synthesis compression bug.
+Fix:
+Validated output must pass minimum structural integrity checks before publication.
+Requirements:
+1. Add Validated Output Integrity Gate.
+Before publication, validated output must satisfy:
+- non-empty
+- not placeholder
+- not apology stub
+- not “unable to complete” unless withheld/failed
+- not generic advisory wrapper only
+- length ratio check against baseline and prompt complexity
+- required section coverage check
+- prompt requirement coverage check
+- no Section 0 compression breach
+- no missing synthesis body
+- no missing final answer body
+2. Length-ratio rule:
+For long-form prompts, validated output should generally be at least:
+- 40% of baseline length, OR
+- 2,000 chars minimum, OR
+- explicitly justified by output type
+If validated output is < 750 chars for a multi-requirement benchmark prompt, it must trigger:
+BREACH_OUTPUT_COLLAPSE
+3. On BREACH_OUTPUT_COLLAPSE:
+   - do not mark certified
+   - do not mark advisory as if successful
+   - run synthesis recovery
+   - if recovery succeeds, publish recovered output
+   - if recovery fails, failed_recoverable or failed_terminal
+4. Add log prefix:
+   [OUTPUT-INTEGRITY]
+Example:
+[OUTPUT-INTEGRITY] session=712 breach=BREACH_OUTPUT_COLLAPSE baselineLen=6462 validatedLen=371 action=recover_synthesis
+5. Add explicit fields:
+   - baselineLength
+   - validatedLength
+   - validatedToBaselineRatio
+   - outputIntegrityPassed
+   - outputIntegrityBreaches[]
+   - recoveryAttempted
+   - recoverySucceeded
+Done:
+A 371-character validated answer cannot pass as a completed advisory result for a complex recursive prompt.
+━━━━━━━━━━━━━━━━━━
+PART 5 — FIX SYNTHESIS METADATA AND RECOVERY
+━━━━━━━━━━━━━━━━━━
+Problem:
+synthesisMs was null for completed sessions. That means synthesis telemetry is missing or synthesis did not run cleanly.
+Fix:
+Synthesis must be measured, audited, and recoverable.
+Requirements:
+1. Every synthesis attempt records:
+   - synthesis_started_at
+   - synthesis_finished_at
+   - synthesis_ms
+   - synthesis_provider
+   - synthesis_model
+   - synthesis_input_chars
+   - synthesis_output_chars
+   - synthesis_status
+   - synthesis_error
+   - synthesis_recovery_count
+2. Synthesis status enum:
+   - not_started
+   - running
+   - succeeded
+   - succeeded_after_recovery
+   - failed_recoverable
+   - failed_terminal
+   - skipped_with_reason
+3. If synthesisMs is null and session is terminal:
+   terminalization must fail.
+4. If synthesis output is too short:
+   trigger synthesis recovery.
+5. Recovery ladder:
+   Step 1: retry same provider with stricter no-compression instruction
+   Step 2: retry with reduced context but preserve prompt requirements
+   Step 3: fallback provider if available
+   Step 4: produce failed_terminal with complete evidence
+6. Add log prefix:
+   [SYNTHESIS-RECOVERY]
+Done:
+No terminal completed/advisory/certified session has null synthesisMs unless synthesis_status=skipped_with_reason and the reason is valid.
+━━━━━━━━━━━━━━━━━━
+PART 6 — FIX ROUTE METADATA
+━━━━━━━━━━━━━━━━━━
+Problem:
+routeProfile existed but routeFamily was null.
+Fix:
+Route metadata must be complete and stable.
+Requirements:
+1. For every session, record:
+   - routeFamily
+   - routeProfile
+   - routeReason
+   - governorTier
+   - complexityScore
+   - promptLength
+   - promptHash
+2. If routeFamily cannot be determined:
+   write routeFamilyUnavailableReason.
+3. Terminalization requires either:
+   - routeFamily present
+   OR
+   - routeFamilyUnavailableReason present
+4. Add route metadata to session-view payload and QA captures.
+Done:
+No more null routeFamily without explanation.
+━━━━━━━━━━━━━━━━━━
+PART 7 — FIX BASELINE / VALIDATED / FALLBACK COMPARISON CAPTURE
+━━━━━━━━━━━━━━━━━━
+Problem:
+Anthropic fallback did not trigger naturally, and capture did not prove fallback readiness.
+Fix:
+Do not force Anthropic primary, but instrument fallback readiness.
+Requirements:
+1. Record:
+   - primaryProvider
+   - baselineProvider
+   - validatedProvider
+   - fallbackEligible
+   - fallbackTriggered
+   - fallbackReason
+   - fallbackProvider
+   - fallbackAttemptCount
+   - fallbackOutcome
+2. If fallback does not trigger, report:
+   fallbackTriggered=false
+   fallbackReason=null
+   fallbackEligible=true/false
+3. If provider errors occur and fallback does not trigger, mark bug:
+   FALLBACK_NOT_TRIGGERED
+4. Add log prefix:
+   [PROVIDER-FALLBACK]
+Done:
+The absence of Anthropic fallback is explainable, not ambiguous.
+━━━━━━━━━━━━━━━━━━
+PART 8 — FIX QA RUNNER SO IT DOES NOT OVERLOAD PRODUCTION
+━━━━━━━━━━━━━━━━━━
+Problem:
+The runner likely launched too many sessions against a 4-slot production cap.
+Fix:
+Make the runner queue-aware and sequential-safe.
+Update:
+scripts/qa/run-beta35-stress-suite.ts
+Requirements:
+1. Default execution mode:
+   sequential
+2. Optional concurrency:
+   BETA35_RUNNER_CONCURRENCY
+   default=1
+   max=3 unless explicitly overridden
+3. The runner must not submit all 15 sessions at once.
+4. For each prompt:
+   - create session
+   - submit prompt
+   - poll until explicit terminal state
+   - only then continue to next prompt unless concurrency > 1
+5. Poll timeout:
+   900 seconds per prompt minimum
+   But timeout must not convert to unknown.
+   It must write:
+   runner_status=timeout_waiting_for_terminal
+   session_status=current live value
+6. If status unknown appears:
+   - continue polling recovery endpoint if available
+   - capture full evidence
+   - mark runner failure
+   - do not treat as success
+7. Add runner summary fields:
+   - requestedPrompts
+   - completedPrompts
+   - certifiedCount
+   - advisoryCount
+   - withheldCount
+   - failedRecoverableCount
+   - failedTerminalCount
+   - unknownCount
+   - outputCollapseCount
+   - avgQueueWaitMs
+   - avgSynthesisMs
+Done:
+The QA runner must never create production saturation that invalidates the test.
+━━━━━━━━━━━━━━━━━━
+PART 9 — FIX REPORT GENERATION QUALITY
+━━━━━━━━━━━━━━━━━━
+Problem:
+The first report cannot satisfy “all prompts generated actual answers” because 9 outputs were missing.
+Fix:
+Report generator must refuse to call the run complete unless all prompts have explicit terminal state and output or explicit failed_terminal evidence.
+Requirements:
+1. If any prompt status unknown:
+   report verdict must be:
+   NOT COMPLETE
+2. If any validated output is collapsed:
+   report verdict must include:
+   OUTPUT INTEGRITY FAILURE
+3. If any prompt lacks full output:
+   it must be marked:
+   MISSING_OUTPUT
+4. Do not score missing outputs as if valid.
+5. Add hard report validation:
+   - all 15 prompt sections present
+   - all terminal states explicit
+   - all output paths exist
+   - all scoring dimensions populated only when outputs exist
+   - no placeholders
+   - no “N/A” unless justified
+Done:
+FINAL_BETA_35_LIVE_COMPARATIVE_REPORT.md cannot claim beta readiness from incomplete data.
+━━━━━━━━━━━━━━━━━━
+PART 10 — ADD REGRESSION TESTS
+━━━━━━━━━━━━━━━━━━
+Add tests for:
+1. AI queue cap
+   - more than 4 sessions submitted
+   - extra sessions wait
+   - none become unknown
+2. terminalization guard
+   - missing publicationState blocks terminal complete
+3. output collapse
+   - baseline 6000 chars, validated 371 chars
+   - triggers BREACH_OUTPUT_COLLAPSE
+4. synthesis metadata
+   - terminal session with null synthesisMs rejected
+5. route metadata
+   - null routeFamily requires reason
+6. watchdog unknown recovery
+   - status unknown triggers recovery or failed_terminal
+7. QA runner sequential mode
+   - confirms no more than configured concurrency active
+8. report validator
+   - unknown prompt prevents complete verdict
+Run:
+- npm test
+- npm run test:unit
+- npm run test:contracts
+- npm run typecheck
+- npm run verify-migrations
+Do not skip failing tests.
+━━━━━━━━━━━━━━━━━━
+PART 11 — RERUN FINAL BETA 35 AFTER FIX
+━━━━━━━━━━━━━━━━━━
+After fixes are complete:
+1. Reset or create fresh invite code:
+   FINALBETA35RERUN
+2. Max uses:
+   35
+3. Run all 15 prompts sequentially unless queue-aware concurrency is proven safe.
+4. Capture to:
+   .local/qa/beta35-rerun/<timestamp>/
+5. Generate:
+   FINAL_BETA_35_LIVE_COMPARATIVE_REPORT_RERUN.md
+6. Compare before/after:
+   - unknown count
+   - completed count
+   - certified/advisory/withheld
+   - output collapse count
+   - synthesisMs completeness
+   - routeFamily completeness
+   - average runtime
+   - bug recurrence
+━━━━━━━━━━━━━━━━━━
+DONE LOOKS LIKE
+━━━━━━━━━━━━━━━━━━
+This task is complete only when:
+1. Unknown terminal sessions are impossible or auto-recovered.
+2. Production AI concurrency cap is respected by queueing.
+3. QA runner no longer overloads production.
+4. Terminal state machine is explicit and audited.
+5. Validated output compression collapse is detected and recovered.
+6. Null synthesisMs cannot appear on completed sessions.
+7. Null routeFamily cannot appear without explanation.
+8. Fallback eligibility and behavior are observable.
+9. Report generation refuses incomplete success.
+10. Regression tests cover all above behaviors.
+11. FINAL_BETA_35 rerun produces all 15 explicit terminal outcomes.
+12. Every prompt has either:
+    - full baseline + validated output,
+    OR
+    - explicit failed_terminal evidence with root cause.
+13. The final report gives an honest beta-readiness verdict based on complete data.
+━━━━━━━━━━━━━━━━━━
+NON-NEGOTIABLE
+━━━━━━━━━━━━━━━━━━
+Do not solve this by:
+- increasing the timeout only,
+- increasing the concurrency cap only,
+- suppressing unknown statuses,
+- marking unknown as advisory,
+- accepting short validated stubs,
+- hiding failed prompts,
+- modifying the benchmark prompts,
+- disabling validation,
+- bypassing synthesis,
+- weakening publication gates,
+- forcing Anthropic as primary,
+- or reporting success from partial captures.
+The system must become structurally unable to lose recursive sessions under load.
+Fix the runtime, not the report.
