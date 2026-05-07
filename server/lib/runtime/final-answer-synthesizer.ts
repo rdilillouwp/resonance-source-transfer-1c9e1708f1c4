@@ -2280,56 +2280,9 @@ function buildSynthesisPrompt(input: SynthesisInput): string {
       ? "\n" + HIGH_STAKES_DECISION_CONTRACT + "\n"
       : "";
 
-  // Task #1352 — Front-load mandatory block scaffold for large-document and
-  // financial/real-estate sessions. The root cause of the Lodge session 16109
-  // synthesis failure was that the first synthesis candidate passed all 15
-  // quality checks but was missing all 5 required block delimiters — the
-  // CANONICAL_RESPONSE_SHELL at the bottom of the prompt was being drowned out
-  // by 60k chars of phase content between it and the model's attention.
-  //
-  // Detection: any session where (a) total phase output exceeds 15k chars
-  // (proxy for document-heavy analysis), or (b) the user input contains
-  // real-estate / financial deal-review keywords. Either condition signals
-  // that the synthesizer is working with long-form document content where
-  // structural emphasis must appear at token 1, not at the end of the prompt.
-  //
-  // The injected block is intentionally terse — it lists only the five anchor
-  // lines required to pass the structural contract validator, with a single
-  // declarative sentence of instruction. The full per-block requirements
-  // continue to be provided by CANONICAL_RESPONSE_SHELL later in the prompt.
-  const _totalPhaseChars = input.phaseOutputs.reduce((s, p) => s + (p.output?.length ?? 0), 0);
-  const _financialRealEstatePattern = /\b(cap rate|net operating income|noi|ebitda|acquisition cost|purchase price|cash.on.cash|debt service|dscr|loan.to.value|\bltv\b|vacancy rate|occupancy rate|cap ex|capex|pro.?forma|real estate|real-estate|deal review|property acquisition|hotel|lodge|resort|multifamily|apartment complex|commercial real estate|\bcre\b|industrial property|retail center|office building|investment property)\b/i;
-  // Use the explicit hasSourceDocument flag when the caller provides it (threaded
-  // from session attachmentDocumentId). Fall back to a phase-output-size heuristic
-  // only for legacy call sites that have not yet been updated (undefined).
-  const _hasSourceDocument = typeof input.hasSourceDocument === "boolean"
-    ? input.hasSourceDocument
-    : _totalPhaseChars > 15_000;
-  const _isDocumentHeavySession = _hasSourceDocument && _financialRealEstatePattern.test(input.originalUserInput);
-  const documentStructureAnchor = _isDocumentHeavySession
-    ? `STRUCTURAL CONTRACT — READ THIS BEFORE ANYTHING ELSE:
-Your output MUST contain all five of these delimiter blocks, in this order, each delimiter on its own line:
-
-<!-- BLOCK_EXECUTIVE_BRIEF -->
-[content]
-<!-- /BLOCK_EXECUTIVE_BRIEF -->
-<!-- BLOCK_CORE_READ -->
-[content]
-<!-- /BLOCK_CORE_READ -->
-<!-- BLOCK_FULL_ANALYSIS -->
-[content]
-<!-- /BLOCK_FULL_ANALYSIS -->
-<!-- BLOCK_CONFIDENCE -->
-[content]
-<!-- /BLOCK_CONFIDENCE -->
-<!-- BLOCK_DEEP_VIEW -->
-[content]
-<!-- /BLOCK_DEEP_VIEW -->
-
-Omitting, renaming, or reordering ANY of these five blocks is a contract violation. Full requirements for each block appear later in this prompt.
-
-`
-    : "";
+  // Task #1352 / #1354 — Front-load mandatory block scaffold via shared helper.
+  // See `buildDocumentStructureAnchor` for full rationale.
+  const documentStructureAnchor = buildDocumentStructureAnchor(input);
 
   return `${documentStructureAnchor}${FIDELITY_CORE}
 
@@ -2439,6 +2392,74 @@ Generate exactly 2-3 bullets. Each bullet must describe what a FULL analysis wou
 // satisfy. The output shape contract (CANONICAL_RESPONSE_SHELL) is
 // preserved.
 // ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Task #1352 / #1354 — Shared helper: compute the front-loaded structural
+ * block scaffold for large-document and financial/real-estate sessions.
+ *
+ * The root cause of the Lodge session 16109 synthesis failure was that the
+ * first synthesis candidate passed all 15 quality checks but was missing all
+ * 5 required block delimiters — the CANONICAL_RESPONSE_SHELL at the bottom of
+ * the prompt was being drowned out by 60k chars of phase content between it
+ * and the model's attention.
+ *
+ * Detection: the scaffold fires when ANY of the following is true:
+ *   (a) the explicit `hasSourceDocument` flag is true (threaded from
+ *       session attachmentDocumentId), OR
+ *   (b) total phase output exceeds 15 000 chars (proxy for document-heavy
+ *       analysis on legacy call sites where the flag has not been threaded), OR
+ *   (c) the user input contains real-estate / financial deal-review keywords.
+ *
+ * The OR semantics are intentional: a large non-financial personal advisory
+ * session (e.g. 34k chars of phase content) should receive the scaffold even
+ * without financial keywords, and a financial/real-estate prompt should receive
+ * it even if the phase content happens to be short. Either signal alone is
+ * sufficient to indicate that structural failure risk is elevated.
+ *
+ * The injected block is intentionally terse — it lists only the five anchor
+ * lines required to pass the structural contract validator, with a single
+ * declarative sentence of instruction. The full per-block requirements
+ * continue to be provided by CANONICAL_RESPONSE_SHELL later in the prompt.
+ *
+ * Extracted here (Task #1354) so that the three route-specific builders
+ * (`buildPersonalAdvisoryReflectionPrompt`, `buildDecisionEthicsTradeoffPrompt`,
+ * `buildResearchAnalysisEvidencePrompt`) receive the same scaffold under the
+ * same conditions as `buildSynthesisPrompt`.
+ */
+function buildDocumentStructureAnchor(input: SynthesisInput): string {
+  const totalPhaseChars = input.phaseOutputs.reduce((s, p) => s + (p.output?.length ?? 0), 0);
+  const financialRealEstatePattern = /\b(cap rate|net operating income|noi|ebitda|acquisition cost|purchase price|cash.on.cash|debt service|dscr|loan.to.value|\bltv\b|vacancy rate|occupancy rate|cap ex|capex|pro.?forma|real estate|real-estate|deal review|property acquisition|hotel|lodge|resort|multifamily|apartment complex|commercial real estate|\bcre\b|industrial property|retail center|office building|investment property)\b/i;
+  // Explicit flag takes precedence when set; fall back to the size heuristic for
+  // legacy call sites that have not yet been updated (hasSourceDocument === undefined).
+  const isLargeDocument = typeof input.hasSourceDocument === "boolean"
+    ? input.hasSourceDocument
+    : totalPhaseChars > 15_000;
+  // OR semantics: either large-document OR financial/real-estate keyword is enough.
+  const isDocumentHeavySession = isLargeDocument || financialRealEstatePattern.test(input.originalUserInput);
+  if (!isDocumentHeavySession) return "";
+  return `STRUCTURAL CONTRACT — READ THIS BEFORE ANYTHING ELSE:
+Your output MUST contain all five of these delimiter blocks, in this order, each delimiter on its own line:
+
+<!-- BLOCK_EXECUTIVE_BRIEF -->
+[content]
+<!-- /BLOCK_EXECUTIVE_BRIEF -->
+<!-- BLOCK_CORE_READ -->
+[content]
+<!-- /BLOCK_CORE_READ -->
+<!-- BLOCK_FULL_ANALYSIS -->
+[content]
+<!-- /BLOCK_FULL_ANALYSIS -->
+<!-- BLOCK_CONFIDENCE -->
+[content]
+<!-- /BLOCK_CONFIDENCE -->
+<!-- BLOCK_DEEP_VIEW -->
+[content]
+<!-- /BLOCK_DEEP_VIEW -->
+
+Omitting, renaming, or reordering ANY of these five blocks is a contract violation. Full requirements for each block appear later in this prompt.
+
+`;
+}
 
 function buildRoutePromptHeader(input: SynthesisInput, phaseContent: string, structuralHintsBlock: string): string {
   const interactionBlock = buildInteractionWeighting(input.interactionSignal);
@@ -2550,8 +2571,10 @@ function buildPersonalAdvisoryReflectionPrompt(input: SynthesisInput): string {
   const { phaseContent, structuralHintsBlock } = collectPhaseContentForRoutePrompt(input);
   const header = buildRoutePromptHeader(input, phaseContent, structuralHintsBlock);
   const sharedBullets = renderRouteContractBullets("personal_advisory_reflection");
+  // Task #1354 — apply the same document-heavy structural scaffold as buildSynthesisPrompt.
+  const documentStructureAnchor = buildDocumentStructureAnchor(input);
 
-  return `${header}
+  return `${documentStructureAnchor}${header}
 ROUTE-SPECIFIC CONTRACT — PERSONAL ADVISORY & REFLECTION:
 ${sharedBullets}
 - ROUTE-SPECIFIC FLAVOR: For grief / breakup / loss / personal-meaning prompts, speak to what someone in that emotional state might recognize in the artifact, why that recognition occurs, and how it might be sat with — not how it should be "treated" or "resolved". Use plain reflective language; do NOT use clinical / diagnostic terminology unless the prompt asks for it.
@@ -2572,8 +2595,10 @@ function buildDecisionEthicsTradeoffPrompt(input: SynthesisInput): string {
   const { phaseContent, structuralHintsBlock } = collectPhaseContentForRoutePrompt(input);
   const header = buildRoutePromptHeader(input, phaseContent, structuralHintsBlock);
   const sharedBullets = renderRouteContractBullets("decision_ethics_tradeoff");
+  // Task #1354 — apply the same document-heavy structural scaffold as buildSynthesisPrompt.
+  const documentStructureAnchor = buildDocumentStructureAnchor(input);
 
-  return `${header}
+  return `${documentStructureAnchor}${header}
 ROUTE-SPECIFIC CONTRACT — DECISION & ETHICS TRADEOFF:
 ${sharedBullets}
 - ROUTE-SPECIFIC FLAVOR: For aestheticization / moderation / harm-tradeoff prompts, name the competing principles (e.g., dignity vs. awareness, expression vs. harm), commit to a recommended decision frame, and state under what circumstances that frame would reverse.
@@ -2594,8 +2619,10 @@ function buildResearchAnalysisEvidencePrompt(input: SynthesisInput): string {
   const { phaseContent, structuralHintsBlock } = collectPhaseContentForRoutePrompt(input);
   const header = buildRoutePromptHeader(input, phaseContent, structuralHintsBlock);
   const sharedBullets = renderRouteContractBullets("research_analysis_evidence");
+  // Task #1354 — apply the same document-heavy structural scaffold as buildSynthesisPrompt.
+  const documentStructureAnchor = buildDocumentStructureAnchor(input);
 
-  return `${header}
+  return `${documentStructureAnchor}${header}
 ROUTE-SPECIFIC CONTRACT — RESEARCH & EVIDENCE ANALYSIS:
 ${sharedBullets}
 - ROUTE-SPECIFIC FLAVOR: For interpretation / hermeneutic / epistemic-limit prompts, name the interpretive traditions (intentionalism, formalism, reader-response), commit to a defensible position about how the question should be reasoned about, and state the boundary of that position. Where a doctrine or framework is implicated (e.g., the fair-use four-factor test), name it and apply it criterion by criterion.
