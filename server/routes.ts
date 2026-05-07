@@ -4158,23 +4158,30 @@ export async function registerRoutes(
 
           if (s.status !== "in_progress") continue;
 
-          // (C) in_progress, phase=0, > 10 min — no phase progress
-          if ((s.currentPhaseIndex ?? 0) === 0 && ageMs > NO_PROGRESS_TIMEOUT_MS) {
+          // (C) in_progress, phase=0, > 10 min — no phase progress.
+          // Uses lastPhaseCompletedAt as the heartbeat timestamp when available
+          // (set by the sequencer each time a phase completes), falling back to
+          // createdAt for sessions that pre-date the heartbeat column.
+          const _phaseHeartbeatTs = s.lastPhaseCompletedAt
+            ? new Date(s.lastPhaseCompletedAt).getTime()
+            : new Date(s.createdAt).getTime();
+          const _phaseHeartbeatAge = now - _phaseHeartbeatTs;
+          if ((s.currentPhaseIndex ?? 0) === 0 && _phaseHeartbeatAge > NO_PROGRESS_TIMEOUT_MS) {
             try {
-              const recoveryEvent = _buildRecoveryEvent("no_phase_progress", ageMs, 0, "failed_recoverable");
+              const recoveryEvent = _buildRecoveryEvent("no_phase_progress", _phaseHeartbeatAge, 0, "failed_recoverable");
               await _markFR(s.id, 0, "no_phase_progress_watchdog", {
                 errorClass: "NoPhaseProgress",
                 errorPhase: "0",
-                reason: `Session has been in_progress with currentPhaseIndex=0 for ${Math.round(ageMs / 60000)} min — phase 0 never completed.`,
+                reason: `Session has been in_progress with currentPhaseIndex=0 for ${Math.round(_phaseHeartbeatAge / 60000)} min (heartbeat age) — phase 0 never completed.`,
                 userVisibleImpact: "Analysis stalled before the first step could complete. Please retry.",
               });
-              await storage.updateSessionAdaptiveIntelligence(s.id, { watchdogRecoveryEvent: recoveryEvent }).catch(() => {});
+              await storage.updateSessionAdaptiveIntelligence(s.id, { watchdogRecoveryEvent: { ...recoveryEvent, heartbeat_ts: new Date(_phaseHeartbeatTs).toISOString() } }).catch(() => {});
               await storage.createAuditLog({
                 sessionId: s.id,
                 action: "watchdog_no_phase_progress_recovered",
-                details: { ...recoveryEvent },
+                details: { ...recoveryEvent, heartbeat_ts: new Date(_phaseHeartbeatTs).toISOString() },
               });
-              console.warn(`[WATCHDOG-RECOVERY][C] session=${s.id} condition=no_phase_progress age=${Math.round(ageMs / 60000)}min → failed_recoverable`);
+              console.warn(`[WATCHDOG-RECOVERY][C] session=${s.id} condition=no_phase_progress heartbeatAge=${Math.round(_phaseHeartbeatAge / 60000)}min → failed_recoverable`);
             } catch (e) {
               console.error(`[WATCHDOG-RECOVERY][C] session=${s.id} error:`, e instanceof Error ? e.message : String(e));
             }

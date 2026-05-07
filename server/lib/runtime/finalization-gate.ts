@@ -311,12 +311,28 @@ export async function persistCanonicalTerminalState(
         _effectiveOutputStatus = "failed";
       } else {
         // routeFamily check has already been handled above (all terminals).
+        // Additional guard for positive outcomes: routeProfile must be present.
+        // Missing routeProfile on a certified/advisory result means the execution
+        // governor's route-selection step was bypassed or never recorded — stamp
+        // an anomaly into adaptiveIntelligence but do NOT override to failed
+        // (routeProfile is metadata, not a structural invariant like routeFamily).
+        if (_positiveOutcome && !_guardSession.routeProfile) {
+          console.warn(
+            `[TERMINALIZATION_GUARD][ANOMALY] session=${sessionId} finalStatus=${_effectiveFinalStatus} ` +
+            `routeProfile is absent for a positive outcome — execution governor route-selection step may have been skipped`,
+          );
+          await storage.updateSessionAdaptiveIntelligence(sessionId, {
+            terminalizationGuardAnomaly: "routeProfile_missing_on_positive_outcome",
+            terminalizationGuardAnomalyAt: new Date().toISOString(),
+          }).catch(() => {});
+        }
         // All guards passed: synthesisMs is present (or exempted) and routeFamily
         // is present (or has an unavailableReason recorded). Log OK and continue.
         console.info(
           `[TERMINALIZATION_GUARD] session=${sessionId} finalStatus=${_effectiveFinalStatus} ` +
           `synthesisMs=${_guardSynthMs} synthesisStatus=${_synthStatusValue ?? "null"} ` +
-          `routeFamily=${_guardRouteFamily ?? (_guardRouteFamilyUnavailableReason ? "unavailable_reason_recorded" : "?")} — OK`,
+          `routeFamily=${_guardRouteFamily ?? (_guardRouteFamilyUnavailableReason ? "unavailable_reason_recorded" : "?")} ` +
+          `routeProfile=${_guardSession.routeProfile ?? "absent"} — OK`,
         );
       }
     }

@@ -62,6 +62,10 @@ vi.mock("../../server/storage", () => {
     publicationReasonCode: null,
     synthValidationState: null,
     adaptiveIntelligence: {},
+    // routeProfile required so the terminalization guard's routeProfile-on-positive-outcome
+    // anomaly check does not fire and insert an extra updateSessionAdaptiveIntelligence call
+    // ahead of the updateSessionPublicationState write (which the write-order test verifies).
+    routeProfile: "ANALYTICAL",
   };
 
   const state = {

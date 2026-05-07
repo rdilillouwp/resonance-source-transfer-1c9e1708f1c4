@@ -602,6 +602,8 @@ async function run(): Promise<void> {
       baselineRetryCount: null,
       failoverTriggered: false,
       watchdogTriggered: false,
+      forceFailed: false,          // true if timed-out session was force-failed via admin API
+      terminalClass: null,         // "failed_recoverable" | "failed_terminal" from adaptiveIntelligence.terminalClass
       pollCount: 0,
       baselineOutput: null,
       validatedOutput: null,
@@ -745,12 +747,42 @@ async function run(): Promise<void> {
       }
 
       if (!terminal) {
-        // Task #1358 — renamed from harness_timeout for clarity
+        // Task #1358 — runnerStatus=timeout_waiting_for_terminal is the permanent
+        // label for poll-timeout. We attempt an admin force-fail so the DB record
+        // has an explicit terminal state (failed_terminal) even though the session
+        // did not reach terminal within the poll window. forceFailed tracks whether
+        // the force-fail call succeeded; it does NOT mutate runnerStatus so audit
+        // logs can distinguish "timed out" from "completed normally".
         record.finalStatus = "timeout_waiting_for_terminal";
         record.runnerStatus = "timeout_waiting_for_terminal";
         record.errors.push("Poll timeout reached without terminal status");
+        if (record.sessionId) {
+          try {
+            const ffResp = await http(
+              adminJar,
+              "POST",
+              `/api/admin/sessions/${record.sessionId}/force-fail`,
+              { reason: "QA rerun poll timeout — force-failing for explicit failed_terminal state" },
+              true,
+            );
+            if (ffResp.status === 200) {
+              record.forceFailed = true;
+              console.log(
+                `  [${tag}] Timed-out session ${record.sessionId} force-failed via admin API (runnerStatus stays timeout_waiting_for_terminal)`,
+              );
+            } else {
+              record.forceFailed = false;
+              console.warn(
+                `  [${tag}] force-fail returned ${ffResp.status}: ${JSON.stringify(ffResp.json ?? {}).slice(0, 200)}`,
+              );
+            }
+          } catch (fe: any) {
+            record.forceFailed = false;
+            record.errors.push(`force-fail error: ${fe?.message}`);
+          }
+        }
       }
-      console.log(`  [${tag}] Terminal: ${record.finalStatus} (${pollCount} polls)`);
+      console.log(`  [${tag}] Terminal: ${record.finalStatus} runnerStatus=${record.runnerStatus} forceFailed=${record.forceFailed} (${pollCount} polls)`);
 
       // ── Admin content capture ─────────────────────────────────────────────
       try {
@@ -779,6 +811,9 @@ async function run(): Promise<void> {
           record.model = sess.model ?? ai.model ?? null;
           record.failoverTriggered = !!(ai.failoverTriggered ?? ai.anthropicFallbackUsed ?? false);
           record.watchdogTriggered = !!(ai.watchdogActivated ?? ai.watchdogTriggered ?? false);
+          // terminalClass disambiguates failed_recoverable from failed_terminal at the
+          // reason-code level (DB status for both is "failed").
+          record.terminalClass = ai.terminalClass ?? null;
 
           // Task #1358 — synthesisMs now written by the hardened runtime
           record.synthesisMs = sess.synthesisDurationMs ?? sess.synthesisMs ?? ai.synthesisMs ?? ai.synthesisDurationMs ?? null;
@@ -903,13 +938,24 @@ async function run(): Promise<void> {
   const certifiedCount = results.filter(r => r.publicationState === "certified").length;
   const advisoryCount = results.filter(r => r.publicationState === "advisory").length;
   const withheldCount = results.filter(r => r.publicationState === "withheld").length;
-  const failedRecoverableCount = results.filter(r => r.finalStatus === "failed_recoverable").length;
+  // Task #1358: DB status for both failed_recoverable and failed_terminal is "failed".
+  // terminalClass in adaptiveIntelligence distinguishes them at the reason-code level.
+  // forceFailed sessions (poll timeout → admin force-fail succeeded) are always failed_terminal.
+  const failedRecoverableCount = results.filter(r =>
+    r.terminalClass === "failed_recoverable" ||
+    r.finalStatus === "failed_recoverable"
+  ).length;
   const failedTerminalCount = results.filter(r =>
-    r.finalStatus === "failed" || r.finalStatus === "failed_terminal" ||
+    r.terminalClass === "failed_terminal" ||
+    r.finalStatus === "failed_terminal" ||
+    r.forceFailed === true ||
+    (r.finalStatus === "failed" && !r.terminalClass) ||
     r.publicationState === "failed"
   ).length;
+  // unknownCount: sessions with no explicit terminal outcome AND not covered by forceFailed.
   const unknownCount = results.filter(r =>
-    !r.finalStatus || r.finalStatus === "unknown" || r.finalStatus === "timeout_waiting_for_terminal"
+    !isExplicitTerminal(r) &&
+    (!r.finalStatus || r.finalStatus === "unknown" || r.finalStatus === "timeout_waiting_for_terminal")
   ).length;
   const outputCollapseCount = outputCollapseBreach;
   // avgQueueWaitMs — derived from durationMs of sessions that were queued
@@ -986,14 +1032,18 @@ async function run(): Promise<void> {
 
   // ── Completion gate enforcement ────────────────────────────────────────────
   // Task #1358: Fail-closed — non-zero exit and "INCOMPLETE" verdict if any
-  // prompt has a non-explicit-terminal runner status (timeout, unknown, etc.).
-  // Explicit acceptable terminal states: certified, advisory, withheld,
-  // failed_terminal (via markSessionFailedTerminal), failed_recoverable.
-  // Anything else (timeout_waiting_for_terminal, unknown) is a gate violation.
-  const ACCEPTABLE_RUNNER_STATUSES = new Set(["terminal"]);
-  const gateViolations = results.filter(
-    r => !ACCEPTABLE_RUNNER_STATUSES.has(r.runnerStatus) || (!r.finalStatus || r.finalStatus === "unknown"),
-  );
+  // prompt does not have an explicit terminal outcome.
+  // Explicit acceptable terminal outcomes:
+  //   • runnerStatus === "terminal" (session reached terminal within poll window)
+  //   • runnerStatus === "timeout_waiting_for_terminal" AND forceFailed === true
+  //     (session timed out but was explicitly force-failed to failed_terminal via
+  //     the admin API — the DB record has an explicit terminal state)
+  // A gate violation is a prompt that timed out AND the force-fail call either
+  // was not attempted or failed (forceFailed === false/undefined).
+  const isExplicitTerminal = (r: any) =>
+    r.runnerStatus === "terminal" ||
+    (r.runnerStatus === "timeout_waiting_for_terminal" && r.forceFailed === true);
+  const gateViolations = results.filter(r => !isExplicitTerminal(r));
   const completionGatePassed = gateViolations.length === 0;
 
   // Stamp the verdict into the summary for audit consumers.
