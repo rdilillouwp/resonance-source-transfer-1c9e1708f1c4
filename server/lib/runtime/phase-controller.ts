@@ -106,6 +106,7 @@ import { createHash } from "crypto";
 import { createInitialDecisionState, mergeStateDelta, extractStateDeltaFromPhaseOutput, DecisionTerminalState, type DecisionState, type StateTransitionRecord } from "./decision-state";
 import { runDeterministicCognitionPipeline, validateCognitionStateIntegrity } from "./deterministic-cognition";
 import { createCognitiveCommitToken } from "./cognitive-commit-token";
+import { resolveCognitiveTimeoutFromInputLength, resolveCognitiveTimeoutFromDocumentCharCount } from "./cognitive-timeout-resolver";
 import { detectPhaseCorruption, buildCorruptionRetryContext, createRunIntegrity, validateTerminalTruth, MAX_CORRUPTION_RECOVERY_ATTEMPTS, type RunIntegrity } from "./corruption-detector";
 import { isEnhancingPhase } from "./sufficiency-gate";
 import type { DeliveryState } from "./delivery-gate";
@@ -6821,16 +6822,9 @@ async function advanceSessionInner(
             try {
               const doc = await storage.getSourceDocument(attachmentDocumentId);
               const charCount = doc?.storedCharCount ?? doc?.charCount ?? 30_000;
-              // Anchored linear interpolation: exactly 25s at ≤5k chars,
-              // exactly 90s at 30k chars, capped at 120s for larger docs.
-              // Formula: 25s + ((charCount-5k)/(30k-5k)) * (90s-25s)
-              let resolved: number;
-              if (charCount <= 5_000) {
-                resolved = 25_000;
-              } else {
-                const scaled = Math.round(25_000 + ((charCount - 5_000) / 25_000) * 65_000);
-                resolved = Math.min(120_000, scaled);
-              }
+              // Anchored linear interpolation via extracted helper (tested in
+              // tests/unit/cognitive-timeout-resolver.test.ts).
+              const resolved = resolveCognitiveTimeoutFromDocumentCharCount(charCount);
               console.log(`[COGNITIVE] Session ${sessionId}: document-aware cognitive timeout = ${resolved}ms (docId=${attachmentDocumentId}, charCount=${charCount})`);
               // Emit a structured audit event so the resolved ceiling is
               // traceable in the session record alongside phase diagnostics.
@@ -6852,11 +6846,9 @@ async function advanceSessionInner(
               return 90_000;
             }
           }
-          const chars = userInput.length;
-          if (chars >= 20_000) return 90_000;
-          if (chars >= 10_000) return 60_000;
-          if (chars >= 5_000) return 45_000;
-          return 25_000;
+          // Step-table via extracted helper (tested in
+          // tests/unit/cognitive-timeout-resolver.test.ts).
+          return resolveCognitiveTimeoutFromInputLength(userInput.length);
         })();
         const cogToken = createCognitiveCommitToken();
         // Single-commit protocol: ALL cognitive artifacts are buffered in local variables
