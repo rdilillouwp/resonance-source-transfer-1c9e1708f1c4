@@ -1787,10 +1787,16 @@ title = "FINAL_BETA_35_LIVE_COMPARATIVE_REPORT.md"
 id = "GToeiMTFRke2meR_RgNX1"
 uri = "file://FINAL_BETA_35_LIVE_COMPARATIVE_REPORT.md"
 type = "text"
-title = "FINAL_BETA_35_LIVE_COMPARATIVE_REPORT.md"
+title = "FINAL BETA 35 — Live Cross-Model Validation Report"
 
 [[outputs]]
 id = "3BiGEegkI8XbuZlb3Meyi"
 uri = "file://.local/qa/beta35-run/_summary.json"
 type = "unspecified"
 title = "_summary.json (Beta35 Run Summary)"
+
+[[outputs]]
+id = "hfAPZSXOX_efIshV7KGj0"
+uri = "file://.local/qa/beta35/2026-05-07T08-41-26-138Z/_summary.json"
+type = "unspecified"
+title = "Beta 35 Run Summary JSON (all 15 prompts)"
