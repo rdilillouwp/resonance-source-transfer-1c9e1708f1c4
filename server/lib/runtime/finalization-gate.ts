@@ -79,6 +79,7 @@ import {
   emitInvariantViolationCaught,
 } from "./publication-lifecycle-audit";
 import { checkPublicationStateInvariants } from "./terminal-outcome/persist-terminal-outcome";
+import { checkOutputIntegrityGate } from "./output/output-integrity-gate";
 
 /**
  * Task #887 wiring: derive canonical {terminalState, publicationState} from a
@@ -188,13 +189,28 @@ export async function persistCanonicalTerminalState(
   outputStatus: string,
   extra: Record<string, unknown> = {},
 ): Promise<{ terminalState: InternalTerminalState | null; publicationState: string | null }> {
-  // ─── Task #1358: TERMINALIZATION GUARD ───────────────────────────────
-  // Before committing any terminal state, perform a non-blocking audit of
-  // the session's runtime metadata completeness.  Missing synthesisMs or
-  // routeFamily at terminal time indicates the session bypassed the normal
-  // synthesis path (e.g. watchdog recovery, concurrency queue drain) and
-  // must be logged so the hardened runtime can surface these as anomalies.
-  // This block NEVER throws — it is purely observational.
+  // ─── Task #1358: TERMINALIZATION GUARD (FAIL-CLOSED) ────────────────
+  // Fail-closed enforcement before committing any terminal state.
+  //
+  // INVARIANT: Any session being published as certified or advisory MUST
+  // have a non-null synthesisMs in adaptiveIntelligence. Missing synthesisMs
+  // on a positive publication outcome means the session bypassed the
+  // synthesis path — this is a structural integrity violation that must
+  // force the session to failed_terminal with explicit evidence rather than
+  // silently publishing an unsynthesized output.
+  //
+  // Enforcement rules:
+  //   • finalStatus ∈ {"certified", "degraded"} AND synthesisMs missing
+  //     → override to failed/failed, stamp failedTerminalEvidence, block publish
+  //   • All other finalStatus values (failed, knowledge_gap, hardlocked, etc.)
+  //     → synthesisMs may legitimately be absent; no enforcement, just backfill
+  //   • routeFamily missing on ANY outcome → backfill from session column (non-blocking)
+  //
+  // Mutates _effectiveFinalStatus / _effectiveOutputStatus which the V2
+  // dispatch below reads instead of the caller-supplied parameters.
+  let _effectiveFinalStatus = finalStatus;
+  let _effectiveOutputStatus = outputStatus;
+
   try {
     const _guardSession = await storage.getSession(sessionId).catch(() => null);
     if (_guardSession) {
@@ -213,31 +229,66 @@ export async function persistCanonicalTerminalState(
         }).catch(() => {});
       }
 
-      const _guardWarnings: string[] = [];
-      if (_guardSynthMs === null) _guardWarnings.push("synthesisMs_missing");
-      if (!_guardRouteFamily) _guardWarnings.push("routeFamily_missing");
+      // FAIL-CLOSED ENFORCEMENT: synthesisMs is a mandatory field for any
+      // positive publication outcome (certified or advisory/degraded).
+      // Missing synthesisMs on these paths means synthesis was bypassed —
+      // route to failed_terminal so admin observability can identify and
+      // investigate the bypass anomaly.
+      const _positiveOutcome = _effectiveFinalStatus === "certified" || _effectiveFinalStatus === "degraded";
+      const _synthMsMissing = _guardSynthMs === null;
 
-      if (_guardWarnings.length > 0) {
-        console.warn(
-          `[TERMINALIZATION_GUARD] session=${sessionId} finalStatus=${finalStatus} outputStatus=${outputStatus} ` +
-          `warnings=${_guardWarnings.join(",")} ` +
-          `status_at_terminal=${_guardSession.status ?? "unknown"} ` +
-          `currentPhase=${_guardSession.currentPhaseIndex ?? "?"} ` +
-          `routeProfile=${_guardSession.routeProfile ?? "?"} ` +
-          `lockedRouteFamily=${_guardAi.lockedRouteFamily ?? "?"} ` +
-          `sessionRouteFamily=${_guardSession.routeFamily ?? "?"}`,
+      if (_positiveOutcome && _synthMsMissing) {
+        const _bypassEvidence = {
+          errorClass: "TerminalizationGuardBypassDetected",
+          errorPhase: String(_guardSession.currentPhaseIndex ?? "unknown"),
+          reason: `synthesisMs_missing_for_positive_outcome: finalStatus=${_effectiveFinalStatus} indicates certified/advisory but synthesisMs was never stamped — synthesis path was bypassed`,
+          recoverable: false as const,
+          userVisibleImpact: "Analysis could not be verified as complete. The session has been marked as failed for diagnostic review.",
+          retryAvailable: false as const,
+          detectedAt: new Date().toISOString(),
+        };
+        console.error(
+          `[TERMINALIZATION_GUARD][FAIL-CLOSED] session=${sessionId} finalStatus=${_effectiveFinalStatus} ` +
+          `outputStatus=${_effectiveOutputStatus} → OVERRIDING TO failed/failed: synthesisMs missing for positive outcome. ` +
+          `routeProfile=${_guardSession.routeProfile ?? "?"} phase=${_guardSession.currentPhaseIndex ?? "?"}`,
         );
+        await storage.updateSessionAdaptiveIntelligence(sessionId, {
+          failedTerminalEvidence: _bypassEvidence,
+          failedTerminalAt: _bypassEvidence.detectedAt,
+          terminalizationGuardEnforced: true,
+          terminalizationGuardReason: "synthesisMs_missing_for_positive_outcome",
+        }).catch(() => {});
+        _effectiveFinalStatus = "failed";
+        _effectiveOutputStatus = "failed";
       } else {
-        console.info(
-          `[TERMINALIZATION_GUARD] session=${sessionId} finalStatus=${finalStatus} ` +
-          `synthesisMs=${_guardSynthMs} routeFamily=${_guardRouteFamily} — OK`,
-        );
+        const _guardWarnings: string[] = [];
+        if (_synthMsMissing && !_positiveOutcome) _guardWarnings.push("synthesisMs_missing_non_positive");
+        if (!_guardRouteFamily) _guardWarnings.push("routeFamily_missing");
+
+        if (_guardWarnings.length > 0) {
+          console.warn(
+            `[TERMINALIZATION_GUARD] session=${sessionId} finalStatus=${_effectiveFinalStatus} outputStatus=${_effectiveOutputStatus} ` +
+            `warnings=${_guardWarnings.join(",")} ` +
+            `status_at_terminal=${_guardSession.status ?? "unknown"} ` +
+            `currentPhase=${_guardSession.currentPhaseIndex ?? "?"} ` +
+            `routeProfile=${_guardSession.routeProfile ?? "?"} ` +
+            `lockedRouteFamily=${_guardAi.lockedRouteFamily ?? "?"} ` +
+            `sessionRouteFamily=${_guardSession.routeFamily ?? "?"}`,
+          );
+        } else {
+          console.info(
+            `[TERMINALIZATION_GUARD] session=${sessionId} finalStatus=${_effectiveFinalStatus} ` +
+            `synthesisMs=${_guardSynthMs} routeFamily=${_guardRouteFamily} — OK`,
+          );
+        }
       }
     }
   } catch (_guardErr) {
-    // Guard must never block the terminal write.
+    // Guard catch: log and continue — do not override effective status on
+    // unexpected errors (e.g. DB fetch failure) to avoid cascading failures.
+    console.error(`[TERMINALIZATION_GUARD][CATCH] session=${sessionId}:`, _guardErr);
   }
-  // ─── END Task #1358: TERMINALIZATION GUARD ───────────────────────────
+  // ─── END Task #1358: TERMINALIZATION GUARD (FAIL-CLOSED) ─────────────
 
   // ─── V2 DISPATCH (Task #1048 activation) ─────────────────────────────
   // Under TERMINAL_OUTCOME_V2: build a TerminalOutcome from the inputs
@@ -256,11 +307,11 @@ export async function persistCanonicalTerminalState(
     const _preCheckRow = await storage.getSession(sessionId).catch(() => null);
     const _preCheckAi = (_preCheckRow?.adaptiveIntelligence as Record<string, unknown> | null) || {};
     const _preLocked = _preCheckAi.terminalStateLocked === true;
-    const _derivedTerm = terminalStateFromFinalStatus(finalStatus, outputStatus);
+    const _derivedTerm = terminalStateFromFinalStatus(_effectiveFinalStatus, _effectiveOutputStatus);
     if (!_derivedTerm) {
       // V2 fail-loud: refuse to fall through to the legacy HARDLOCK column write.
       throw new Error(
-        `[V2-TERMINAL] persistCanonicalTerminalState: cannot derive terminal state from (finalStatus='${finalStatus}', outputStatus='${outputStatus}') for session ${sessionId}; refusing to fall back to legacy HARDLOCK write under V2.`,
+        `[V2-TERMINAL] persistCanonicalTerminalState: cannot derive terminal state from (finalStatus='${_effectiveFinalStatus}', outputStatus='${_effectiveOutputStatus}') for session ${sessionId}; refusing to fall back to legacy HARDLOCK write under V2.`,
       );
     }
     if (_preLocked) {
@@ -270,7 +321,7 @@ export async function persistCanonicalTerminalState(
       // single-writer invariant intact for already-locked sessions.
     } else {
     try {
-      const _v2PubBase = deriveV2PublicationState(finalStatus, outputStatus);
+      const _v2PubBase = deriveV2PublicationState(_effectiveFinalStatus, _effectiveOutputStatus);
       const session = _preCheckRow ?? (await storage.getSession(sessionId));
       const synth = (session?.synthesizedOutput || "") as string;
       const std = (session?.standardOutput || "") as string;
@@ -366,7 +417,7 @@ export async function persistCanonicalTerminalState(
       const _synthIsSubstantive = (_synthSanitized?.length ?? 0) >= 300 && !fpa;
       const _stdIsSubstantive = _stdSanitized.length >= 300 && !_synthIsSubstantive && !fpa;
       const _pdoOnlySubstantive = _pdoIsSubstantive && !_synthIsSubstantive && !_stdIsSubstantive && !fpa;
-      const v2Pub: TerminalOutcomePublicationState =
+      let v2Pub: TerminalOutcomePublicationState =
         _v2PubBase === "failed" && (_synthIsSubstantive || _stdIsSubstantive || _pdoOnlySubstantive) ? "advisory" : _v2PubBase;
       // Task #1334 — emit RESCUE_PATH_PROMOTED when Bug-B (failed → advisory) fires.
       if (_v2PubBase === "failed" && v2Pub === "advisory") {
@@ -379,6 +430,49 @@ export async function persistCanonicalTerminalState(
           detail: `substantive content found: synth=${_synthIsSubstantive} std=${_stdIsSubstantive} pdo=${_pdoOnlySubstantive}`,
         });
       }
+      // ─── Task #1358: OUTPUT INTEGRITY GATE — runtime enforcement ──────
+      // Before routing to the resolver, check BREACH_OUTPUT_COLLAPSE for any
+      // session that is about to be published as certified or advisory. A breach
+      // means the synthesized output is below the minimum substance threshold
+      // relative to the baseline, indicating a collapsed response that must not
+      // be published. On breach, downgrade to withheld and record evidence.
+      //
+      // This wires checkOutputIntegrityGate into the ACTUAL runtime publication
+      // path (not just the QA script), satisfying the hardening requirement that
+      // collapsed advisory/certified outputs are blocked before persistence.
+      if (v2Pub === "certified" || v2Pub === "advisory") {
+        const _synthBodyForGate = _synthSanitized || fpa || (_stdIsSubstantive ? _stdSanitized : null) || (_pdoOnlySubstantive ? _pdoSanitized : null) || null;
+        const _integrityResult = checkOutputIntegrityGate({
+          sessionId,
+          synthesizedOutput: _synthBodyForGate,
+          baselineOutput: _stdSanitized || null,
+          publicationState: v2Pub,
+        });
+        if (_integrityResult.breach) {
+          console.error(
+            `[OUTPUT-INTEGRITY][RUNTIME][BREACH] session=${sessionId} ` +
+            `BREACH_OUTPUT_COLLAPSE detected — downgrading ${v2Pub} → withheld. ` +
+            `outputLen=${_integrityResult.outputLen} baselineLen=${_integrityResult.baselineLen} ` +
+            `detail: ${_integrityResult.breachDetail}`,
+          );
+          storage.updateSessionAdaptiveIntelligence(sessionId, {
+            breachOutputCollapse: true,
+            breachOutputCollapseAt: new Date().toISOString(),
+            breachOutputCollapseDetail: _integrityResult.breachDetail,
+            breachOutputCollapseDowngradedFrom: v2Pub,
+            breachOutputCollapseOutputLen: _integrityResult.outputLen,
+            breachOutputCollapseBaselineLen: _integrityResult.baselineLen,
+          }).catch(() => {});
+          v2Pub = "withheld";
+        } else {
+          console.info(
+            `[OUTPUT-INTEGRITY][RUNTIME] session=${sessionId} gate passed — ` +
+            `pub=${v2Pub} outputLen=${_integrityResult.outputLen} baselineLen=${_integrityResult.baselineLen} ` +
+            `bypass=${_integrityResult.gateBypassReason ?? "none"}`,
+          );
+        }
+      }
+      // ─── END Task #1358: OUTPUT INTEGRITY GATE ────────────────────────
       // Build a minimal but coherent resolver input. The resolver will
       // apply its precedence ladder; but if the upstream finalStatus
       // already disagrees with the resolver's branch (e.g. a hardlock),
@@ -734,8 +828,8 @@ export async function persistCanonicalTerminalState(
           sessionId,
           action: "v2_terminal_outcome_dispatched",
           details: {
-            inputFinalStatus: finalStatus,
-            inputOutputStatus: outputStatus,
+            inputFinalStatus: _effectiveFinalStatus,
+            inputOutputStatus: _effectiveOutputStatus,
             v2PublicationState: _actualPersistedPub,
             v2PubOriginal: v2Pub !== v2PubEffective ? v2Pub : undefined,
             reclassifiedFromWithheld: v2Pub !== v2PubEffective ? true : undefined,

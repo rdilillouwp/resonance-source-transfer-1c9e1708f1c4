@@ -15,7 +15,7 @@ const MAX_CONCURRENT = readEnvInt("MAX_CONCURRENT_AI_CALLS", 4);
 const QUEUE_TIMEOUT_MS = readEnvInt("THROTTLE_QUEUE_TIMEOUT_MS", 120000);
 
 let activeCount = 0;
-const waitQueue: Array<{ resolve: () => void; reject: (err: Error) => void; enteredAt: number }> = [];
+const waitQueue: Array<{ resolve: () => void; reject: (err: Error) => void; enteredAt: number; sessionId?: number }> = [];
 let lastQueueLogTime = 0;
 const QUEUE_LOG_INTERVAL_MS = 2000;
 
@@ -25,33 +25,62 @@ export function getConcurrencyStats(): { active: number; queued: number; max: nu
 
 // Task #1358 — structured AI-queue telemetry. Returns the wait duration in ms
 // for the admission path, or 0 when the slot was immediately available.
+// sessionId is optional: when provided, queue entry/exit events are mirrored
+// into the session's adaptiveIntelligence for per-session observability.
 interface AcquireResult {
   waitMs: number;
   activeAtAdmission: number;
 }
 
-async function acquire(): Promise<AcquireResult> {
+// Write queue telemetry to a session's adaptiveIntelligence without blocking
+// the hot path. Import is deferred to avoid circular dependency.
+function _writeQueueTelemetry(sessionId: number, fields: Record<string, unknown>): void {
+  import("../../storage").then(({ storage }) => {
+    storage.updateSessionAdaptiveIntelligence(sessionId, fields).catch(() => {});
+  }).catch(() => {});
+}
+
+async function acquire(sessionId?: number): Promise<AcquireResult> {
   if (activeCount < MAX_CONCURRENT) {
     const activeAtAdmission = activeCount;
     activeCount++;
     console.log(
-      `[AI-QUEUE] slot_acquired immediately active=${activeCount}/${MAX_CONCURRENT} queued=${waitQueue.length}`,
+      `[AI-QUEUE] slot_acquired immediately active=${activeCount}/${MAX_CONCURRENT} queued=${waitQueue.length}${sessionId ? ` session=${sessionId}` : ""}`,
     );
+    if (sessionId) {
+      _writeQueueTelemetry(sessionId, {
+        aiQueueStatus: "admitted_immediately",
+        aiSlotAdmittedAt: new Date().toISOString(),
+        aiQueueWaitMs: 0,
+        aiQueueDepthAtAdmission: waitQueue.length,
+      });
+    }
     return { waitMs: 0, activeAtAdmission };
   }
   const enteredAt = Date.now();
   const now = enteredAt;
   if (now - lastQueueLogTime >= QUEUE_LOG_INTERVAL_MS) {
     console.log(
-      `[AI-QUEUE] queue_entered queue_depth=${waitQueue.length + 1} active=${activeCount}/${MAX_CONCURRENT} timeout_ms=${QUEUE_TIMEOUT_MS}`,
+      `[AI-QUEUE] queue_entered queue_depth=${waitQueue.length + 1} active=${activeCount}/${MAX_CONCURRENT} timeout_ms=${QUEUE_TIMEOUT_MS}${sessionId ? ` session=${sessionId}` : ""}`,
     );
     lastQueueLogTime = now;
+  }
+  // Write session-level queue state so admin can see sessions waiting for a slot
+  if (sessionId) {
+    _writeQueueTelemetry(sessionId, {
+      aiQueueStatus: "waiting_for_slot",
+      aiQueueEnteredAt: new Date(enteredAt).toISOString(),
+      aiQueueDepthAtEntry: waitQueue.length + 1,
+      aiConcurrencyMax: MAX_CONCURRENT,
+      aiConcurrencyActiveAtEntry: activeCount,
+    });
   }
   return new Promise<AcquireResult>((resolve, reject) => {
     let settled = false;
 
     const entry = {
       enteredAt,
+      sessionId,
       resolve: () => {
         if (settled) return;
         settled = true;
@@ -60,8 +89,16 @@ async function acquire(): Promise<AcquireResult> {
         activeCount++;
         const waitMs = Date.now() - enteredAt;
         console.log(
-          `[AI-QUEUE] slot_acquired after_wait wait_ms=${waitMs} active=${activeCount}/${MAX_CONCURRENT} queue_depth=${waitQueue.length} active_at_admission=${activeAtAdmission}`,
+          `[AI-QUEUE] slot_acquired after_wait wait_ms=${waitMs} active=${activeCount}/${MAX_CONCURRENT} queue_depth=${waitQueue.length} active_at_admission=${activeAtAdmission}${sessionId ? ` session=${sessionId}` : ""}`,
         );
+        if (sessionId) {
+          _writeQueueTelemetry(sessionId, {
+            aiQueueStatus: "admitted_after_wait",
+            aiSlotAdmittedAt: new Date().toISOString(),
+            aiQueueWaitMs: waitMs,
+            aiQueueDepthAtAdmission: waitQueue.length,
+          });
+        }
         resolve({ waitMs, activeAtAdmission });
       },
       reject: (err: Error) => {
@@ -69,8 +106,15 @@ async function acquire(): Promise<AcquireResult> {
         settled = true;
         const waitMs = Date.now() - enteredAt;
         console.warn(
-          `[AI-QUEUE] queue_timeout wait_ms=${waitMs} active=${activeCount}/${MAX_CONCURRENT} queue_depth=${waitQueue.length} reason=THROTTLE_QUEUE_TIMEOUT`,
+          `[AI-QUEUE] queue_timeout wait_ms=${waitMs} active=${activeCount}/${MAX_CONCURRENT} queue_depth=${waitQueue.length} reason=THROTTLE_QUEUE_TIMEOUT${sessionId ? ` session=${sessionId}` : ""}`,
         );
+        if (sessionId) {
+          _writeQueueTelemetry(sessionId, {
+            aiQueueStatus: "queue_timeout",
+            aiQueueTimeoutAt: new Date().toISOString(),
+            aiQueueWaitMs: waitMs,
+          });
+        }
         reject(err);
       },
     };
@@ -105,7 +149,10 @@ function release(releaseReason: "success" | "error" = "success"): void {
   }
 }
 
-export async function withConcurrencyThrottle<T>(fn: () => Promise<T>): Promise<T> {
+// Optional meta allows callers to pass a sessionId for per-session queue
+// state telemetry written to adaptiveIntelligence. When omitted, only
+// console logs are emitted (original behavior).
+export async function withConcurrencyThrottle<T>(fn: () => Promise<T>, meta?: { sessionId?: number }): Promise<T> {
   // Task #1026 — observation-only lock-wait timing for the runtime
   // attribution recorder. Strict zero-impact when the flag is OFF: we
   // gate FIRST and skip wallclock capture / dynamic imports / context
@@ -115,7 +162,7 @@ export async function withConcurrencyThrottle<T>(fn: () => Promise<T>): Promise<
   // storage writer wrappers).
   const __attribOn = isRuntimeAttributionEnabled();
   const __attribStart = __attribOn ? Date.now() : 0;
-  const { waitMs, activeAtAdmission } = await acquire();
+  const { waitMs, activeAtAdmission } = await acquire(meta?.sessionId);
   let releaseReason: "success" | "error" = "success";
   try {
     if (__attribOn) {

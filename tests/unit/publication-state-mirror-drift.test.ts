@@ -139,7 +139,11 @@ beforeEach(() => {
   mockRow.publicationState = null;
   mockRow.publicationReasonCode = null;
   mockRow.synthValidationState = null;
-  mockRow.adaptiveIntelligence = {};
+  // Task #1358: terminalization guard enforces synthesisMs is present for
+  // certified/advisory outcomes. Populate it so the guard passes without
+  // overriding finalStatus; tests that want to exercise guard enforcement
+  // can clear this field explicitly.
+  mockRow.adaptiveIntelligence = { synthesisMs: 100 };
   state.rejectColumnWrite = false;
   state.rejectionMessage = "strict guard rejected withhold code";
 });
