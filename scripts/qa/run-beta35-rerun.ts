@@ -934,13 +934,16 @@ async function run(): Promise<void> {
 
   // Task #1358: isExplicitTerminal — hoisted here so it is available to all summary
   // calculations below (unknownCount) AND to the completion gate enforcement section.
-  // Explicit terminal outcomes:
-  //   • runnerStatus === "terminal"  (session reached terminal within poll window)
-  //   • runnerStatus === "timeout_waiting_for_terminal" AND forceFailed === true
-  //     (timed out but admin force-fail succeeded — DB record has a terminal state)
-  const isExplicitTerminal = (r: any) =>
-    r.runnerStatus === "terminal" ||
-    (r.runnerStatus === "timeout_waiting_for_terminal" && r.forceFailed === true);
+  //
+  // Strict definition: ONLY sessions that observed an explicit terminal state from
+  // the normal session lifecycle within the poll window pass as explicit terminal.
+  //
+  // timeout_waiting_for_terminal is NOT an explicit terminal regardless of whether
+  // force-fail succeeded. Force-fail is attempted for DB hygiene (so the session
+  // has a terminal DB record), but a timed-out session represents a quality gap in
+  // the runner's observation window — not a clean terminal outcome. The gate must
+  // capture these so the report accurately reflects missing live terminal coverage.
+  const isExplicitTerminal = (r: any) => r.runnerStatus === "terminal";
 
   // Task #1358 Step 9 — named runner summary fields required by the spec.
   const requestedPrompts = ALL_PROMPTS.length;

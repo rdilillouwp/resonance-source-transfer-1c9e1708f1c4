@@ -248,8 +248,17 @@ export async function persistCanonicalTerminalState(
       const _positiveOutcome = _effectiveFinalStatus === "certified" || _effectiveFinalStatus === "degraded";
       const _synthMsMissing = _guardSynthMs === null;
       const _synthStatusValue = typeof _guardAi.synthesisStatus === "string" ? _guardAi.synthesisStatus : null;
+      // synthesisMs exemption policy (Task #1358 tightened):
+      //   • "skipped_with_reason" — synthesis was intentionally skipped with a
+      //     recorded reason. Applies to ALL terminal states (positive and negative).
+      //   • "not_reached" — synthesis was not reached because the session failed
+      //     before the synthesis phase ran. Only exempted for non-positive outcomes
+      //     (failed, withheld, hardlocked, knowledge_gap). On a certified/advisory
+      //     session, "not_reached" is a structural contradiction — synthesis must
+      //     have run to produce a positive outcome — so it is NOT exempted there.
       const _synthStatusExempted =
-        _synthStatusValue === "skipped_with_reason" || _synthStatusValue === "not_reached";
+        _synthStatusValue === "skipped_with_reason" ||
+        (_synthStatusValue === "not_reached" && !_positiveOutcome);
       // routeFamily is satisfied by either ai.routeFamily, ai.lockedRouteFamily, session.routeFamily,
       // OR an explicit routeFamilyUnavailableReason (e.g. for sessions terminated before route resolution).
       const _guardRouteFamilyUnavailableReason =
