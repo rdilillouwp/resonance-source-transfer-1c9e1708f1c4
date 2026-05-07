@@ -254,12 +254,16 @@ describe("Task #1292 — Integration: finalization-gate reads ai.lockedRouteFami
     const mockSession = {
       id: 1292100,
       routeFamily: null,      // DB column null — governor returned no domain family
+      routeProfile: "full",   // Task #1359: satisfies terminalization guard routeProfile check
       synthesizedOutput: COMPLIANT_ADVISORY_BODY,
       standardOutput: COMPLIANT_ADVISORY_BODY,
       adaptiveIntelligence: {
         lockedRouteFamily: "personal_advisory_reflection",   // pre-execution classifier
         domainFamily: null,
         terminalStateLocked: false,
+        synthesisMs: 1000,               // Task #1359: satisfies terminalization guard synthesisMs check
+        synthesisStatus: "completed",    // Task #1359: bypasses output-integrity gate (completed + no collapse)
+        promptHash: "test-prompt-hash",  // Task #1359: satisfies terminalization guard promptHash check
       },
       failureReason: null,
     };
@@ -306,6 +310,8 @@ describe("Task #1292 — Integration: finalization-gate reads ai.lockedRouteFami
         lockedRouteFamily: null,
         domainFamily: null,
         terminalStateLocked: false,
+        synthesisMs: 1000,            // Task #1359: satisfies terminalization guard synthesisMs check
+        synthesisStatus: "completed", // Task #1359: bypasses output-integrity gate (completed + no collapse)
       },
       failureReason: null,
     };
@@ -337,12 +343,16 @@ describe("Task #1292 — Integration: finalization-gate reads ai.lockedRouteFami
     const mockSession = {
       id: 1292102,
       routeFamily: "decision_ethics_tradeoff",   // session DB column is set
+      routeProfile: "full",                      // Task #1359: satisfies terminalization guard routeProfile check
       synthesizedOutput: COMPLIANT_ADVISORY_BODY,
       standardOutput: COMPLIANT_ADVISORY_BODY,
       adaptiveIntelligence: {
         lockedRouteFamily: "personal_advisory_reflection",  // different from session col
         domainFamily: null,
         terminalStateLocked: false,
+        synthesisMs: 1000,               // Task #1359: satisfies terminalization guard synthesisMs check
+        synthesisStatus: "completed",    // Task #1359: bypasses output-integrity gate (completed + no collapse)
+        promptHash: "test-prompt-hash",  // Task #1359: satisfies terminalization guard promptHash check
       },
       failureReason: null,
     };

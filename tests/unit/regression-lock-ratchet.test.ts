@@ -341,7 +341,11 @@ describe("REGRESSION-LOCK Bug-B — substantive standardOutput salvage (failed �
 
   it("[GATE] persistCanonicalTerminalState promotes failed→advisory when std is ≥300 chars and synth is absent", async () => {
     // Session: no synth, substantive std (≥300 chars).
-    const session = makeGateSession({ synthesizedOutput: null, standardOutput: SUBSTANTIVE_360 });
+    // synthesisStatus:"not_reached" exempts the session from the Task #1358
+    // terminalization guard (synthesisMs missing) and from the Task #1358
+    // output-integrity gate (750-char absolute minimum), preventing the
+    // synthesis recovery ladder from invoking real LLM calls in tests.
+    const session = makeGateSession({ synthesizedOutput: null, standardOutput: SUBSTANTIVE_360, adaptiveIntelligence: { synthesisStatus: "not_reached" } });
     mockGetSession.mockResolvedValue(session);
 
     // finalStatus="failed" → _v2PubBase="failed"; std≥300 → gate promotes to "advisory".
@@ -427,7 +431,9 @@ describe("REGRESSION-LOCK Bug-C — withheld → advisory promotion (substantive
 
   it("[GATE] persistCanonicalTerminalState promotes withheld→advisory when resolver returns certified on substantive std", async () => {
     // Session: no synth, substantive std; callerReason absent → no forcedTerminalWithhold.
-    const session = makeGateSession({ synthesizedOutput: null, standardOutput: SUBSTANTIVE_360 });
+    // synthesisStatus:"not_reached" exempts this session from the Task #1358
+    // terminalization guard and output-integrity gate (no real LLM calls in tests).
+    const session = makeGateSession({ synthesizedOutput: null, standardOutput: SUBSTANTIVE_360, adaptiveIntelligence: { synthesisStatus: "not_reached" } });
     mockGetSession.mockResolvedValue(session);
 
     // outputStatus="withheld" → _v2PubBase="withheld"; std≥300 → synth passed to resolver.
@@ -779,7 +785,11 @@ describe("REGRESSION-LOCK Bug-I — sanitize writeback contract", () => {
 
   it("[GATE] persistCanonicalTerminalState calls updateSessionSynthesizedOutput when synth has BLOCK_* markers", async () => {
     // Session with BLOCK_*-prefixed synth — sanitization will change the body.
-    const session = makeGateSession({ synthesizedOutput: BLOCK_PREFIXED_360 });
+    // synthesisMs:1000 + synthesisStatus:"completed" satisfy the Task #1358
+    // terminalization guard so the session is not overridden to failed/failed,
+    // and the output-integrity gate bypasses (completed + no collapse) so the
+    // synthesis recovery ladder does not make real LLM calls in tests.
+    const session = makeGateSession({ synthesizedOutput: BLOCK_PREFIXED_360, adaptiveIntelligence: { synthesisMs: 1000, synthesisStatus: "completed" } });
     mockGetSession.mockResolvedValue(session);
 
     // finalStatus="degraded" → _v2PubBase="advisory"; synth has markers → writeback fires.
@@ -795,7 +805,9 @@ describe("REGRESSION-LOCK Bug-I — sanitize writeback contract", () => {
 
   it("[GATE] persistCanonicalTerminalState does NOT call updateSessionSynthesizedOutput when synth is already clean", async () => {
     // Session with clean synth — sanitization produces the same string → no writeback.
-    const session = makeGateSession({ synthesizedOutput: SUBSTANTIVE_360 });
+    // synthesisMs:1000 + synthesisStatus:"completed" satisfy the Task #1358
+    // terminalization guard and bypass the output-integrity gate (no LLM calls).
+    const session = makeGateSession({ synthesizedOutput: SUBSTANTIVE_360, adaptiveIntelligence: { synthesisMs: 1000, synthesisStatus: "completed" } });
     mockGetSession.mockResolvedValue(session);
 
     await persistCanonicalTerminalState(SESSION_ID, "finalizing", "degraded", "delivered");

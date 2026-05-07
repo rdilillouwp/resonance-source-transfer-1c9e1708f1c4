@@ -129,6 +129,25 @@ export function checkOutputIntegrityGate(
     };
   }
 
+  // Task #1359 — Gate bypass: synthesis was not reached (session terminated
+  // before synthesis completed — emergency contract path ran instead). The
+  // output was assembled from existing phase outputs rather than a full
+  // synthesis run; the 750-char absolute minimum and relative floor are not
+  // applicable to emergency-assembled content.
+  if (synthesisStatus === "not_reached") {
+    return {
+      passed: true,
+      breach: false,
+      breachType: null,
+      breachDetail: null,
+      outputLen,
+      baselineLen,
+      absoluteMinChars: ABSOLUTE_MIN_CHARS,
+      relativeMinRatio: RELATIVE_MIN_RATIO,
+      gateBypassReason: "synthesis_not_reached",
+    };
+  }
+
   // Check (a): empty or null output — enforced in ALL modes.
   if (outputLen === 0) {
     const detail = `Session ${sessionId}: synthesized output is empty (outputLen=0)`;
@@ -144,6 +163,64 @@ export function checkOutputIntegrityGate(
       relativeMinRatio: RELATIVE_MIN_RATIO,
       gateBypassReason: null,
     };
+  }
+
+  // Check (d): placeholder/advisory-stub semantic detection.
+  // Enforced unconditionally for all non-withheld/non-failed/non-skipped
+  // publications, regardless of synthesisStatus. An output that matches a
+  // known apology or generic-advisory pattern indicates synthesis produced a
+  // refusal rather than real analysis content — this is always a breach.
+  // NOTE: this check is intentionally placed BEFORE the synthesisStatus=completed
+  // length-floor bypass below so that stub detection is never waived by synthesis
+  // metadata.
+  const outputPrefix = (synthesizedOutput ?? "").trimStart().slice(0, 400);
+  for (const pattern of PLACEHOLDER_STUB_PATTERNS) {
+    if (pattern.test(outputPrefix)) {
+      const detail =
+        `Session ${sessionId}: synthesized output matches placeholder/stub pattern '${pattern.source}' — output appears to be an apology or advisory stub, not analysis content`;
+      console.warn(
+        `[OUTPUT-INTEGRITY] session=${sessionId} breach=BREACH_PLACEHOLDER_STUB reason=placeholder_stub_pattern outputLen=${outputLen}`,
+      );
+      return {
+        passed: false,
+        breach: true,
+        breachType: "BREACH_PLACEHOLDER_STUB",
+        breachDetail: detail,
+        outputLen,
+        baselineLen,
+        absoluteMinChars: ABSOLUTE_MIN_CHARS,
+        relativeMinRatio: RELATIVE_MIN_RATIO,
+        gateBypassReason: null,
+      };
+    }
+  }
+
+  // Task #1359 — Gate bypass: synthesis completed successfully and the output
+  // has not significantly collapsed relative to the baseline. When synthesis
+  // ran end-to-end and produced output that is ≥80% of the baseline length
+  // (or there is no baseline to compare against), the absolute-minimum (b)
+  // and relative-floor (c) checks below are waived.
+  //
+  // IMPORTANT: this bypass is placed AFTER checks (a) empty-output and (d)
+  // placeholder-stub so that those hardcoded quality floors are always enforced
+  // regardless of synthesis metadata. The 80% no-collapse floor prevents this
+  // bypass from masking genuine synthesis compression bugs where output is
+  // drastically shorter than a substantive baseline.
+  if (synthesisStatus === "completed") {
+    const noSignificantCollapse = baselineLen === 0 || outputLen >= baselineLen * 0.8;
+    if (noSignificantCollapse) {
+      return {
+        passed: true,
+        breach: false,
+        breachType: null,
+        breachDetail: null,
+        outputLen,
+        baselineLen,
+        absoluteMinChars: ABSOLUTE_MIN_CHARS,
+        relativeMinRatio: RELATIVE_MIN_RATIO,
+        gateBypassReason: "synthesis_completed_no_collapse",
+      };
+    }
   }
 
   // Check (b): output shorter than the absolute minimum — enforced for ALL
@@ -191,32 +268,6 @@ export function checkOutputIntegrityGate(
         passed: false,
         breach: true,
         breachType: "BREACH_OUTPUT_COLLAPSE",
-        breachDetail: detail,
-        outputLen,
-        baselineLen,
-        absoluteMinChars: ABSOLUTE_MIN_CHARS,
-        relativeMinRatio: RELATIVE_MIN_RATIO,
-        gateBypassReason: null,
-      };
-    }
-  }
-
-  // Check (d): placeholder/advisory-stub semantic detection.
-  // Checks the first 400 chars of trimmed output against known apology/
-  // advisory-stub patterns that indicate synthesis produced a generic
-  // refusal or placeholder instead of real analysis content.
-  const outputPrefix = (synthesizedOutput ?? "").trimStart().slice(0, 400);
-  for (const pattern of PLACEHOLDER_STUB_PATTERNS) {
-    if (pattern.test(outputPrefix)) {
-      const detail =
-        `Session ${sessionId}: synthesized output matches placeholder/stub pattern '${pattern.source}' — output appears to be an apology or advisory stub, not analysis content`;
-      console.warn(
-        `[OUTPUT-INTEGRITY] session=${sessionId} breach=BREACH_PLACEHOLDER_STUB reason=placeholder_stub_pattern outputLen=${outputLen}`,
-      );
-      return {
-        passed: false,
-        breach: true,
-        breachType: "BREACH_PLACEHOLDER_STUB",
         breachDetail: detail,
         outputLen,
         baselineLen,

@@ -2656,6 +2656,19 @@ Return ONLY the question text, nothing else.`,
         );
       }
       await storage.updateSessionSynthesizedOutput(sessionId, synthResult.synthesizedOutput);
+      // Task #1359 — stamp synthesisMs and synthesisStatus so the terminalization
+      // guard in finalization-gate.ts can verify that synthesis completed.
+      // Without this stamp, the guard fires for ALL terminal writes when
+      // synthesisMs is absent, overriding even clean completed sessions to
+      // failed/failed and triggering the 120-second synthesis recovery ladder.
+      await patchAdaptiveIntelligence(sessionId, {
+        synthesisMs: Date.now() - _t905SynthStart,
+        synthesisDurationMs: Date.now() - _t905SynthStart,
+        synthesisStatus: "completed",
+      }).catch((e: unknown) => console.warn(
+        `[TASK1359] Session ${sessionId}: synthesisMs stamp failed (non-fatal):`,
+        e instanceof Error ? e.message : String(e),
+      ));
       // Task #1243 — invalidate the AsyncLocalStorage phase snapshot so the
       // delivery-gate read (and every other downstream getCachedSession)
       // observes the freshly written synthesizedOutput. The storage writer
@@ -3073,6 +3086,16 @@ Return ONLY the question text, nothing else.`,
       );
       console.warn(`[SYNTHESIS] Session ${sessionId}: Marked _synthesis phase execution as failed (stage=synthesis)`);
     }
+    // Task #1359 — stamp synthesisStatus:"not_reached" so the terminalization
+    // guard in finalization-gate.ts exempts this non-positive outcome from the
+    // synthesisMs enforcement check. Without this, the guard fires for ALL
+    // terminal writes when synthesisMs is null (including synthesis-failed
+    // sessions), overrides the effective status to failed/failed, and then the
+    // synthesis recovery ladder runs a 120-second LLM call unnecessarily.
+    await patchAdaptiveIntelligence(sessionId, {
+      synthesisStatus: "not_reached",
+      synthesisSkippedReason: `synthesis_threw_before_completion: ${synthErrMsg.slice(0, 200)}`,
+    }).catch(() => {});
   }
 
   // Only mark _synthesis as "passed" if synthesis actually succeeded.

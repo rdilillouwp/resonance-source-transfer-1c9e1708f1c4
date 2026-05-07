@@ -1,5 +1,5 @@
 // ═══════════════════════════════════════════════════════════════════════════
-// OUTPUT INTEGRITY GATE — Task #1358 regression tests
+// OUTPUT INTEGRITY GATE — Task #1358 + Task #1359 regression tests
 //
 // Covers BREACH_OUTPUT_COLLAPSE detection for all three breach conditions:
 //   (a) empty output
@@ -11,6 +11,9 @@
 //   (d) publicationState = withheld
 //   (e) publicationState = failed
 //   (f) synthesisStatus = skipped_with_reason
+// Task #1359 bypass conditions:
+//   (h) synthesisStatus = not_reached  (emergency assembly path)
+//   (i) synthesisStatus = completed + no significant collapse
 // ═══════════════════════════════════════════════════════════════════════════
 
 import { describe, it, expect } from "vitest";
@@ -268,6 +271,144 @@ describe("checkOutputIntegrityGate", () => {
     expect(result.passed).toBe(true);
     expect(result.breach).toBe(false);
     expect(result.gateBypassReason).toBe("publication_state_withheld");
+  });
+
+  // ── Task #1359 bypass (h): synthesisStatus=not_reached ─────────────────
+  // Sessions where synthesis terminated before completion (TASK1250 assertion
+  // fired, catch block ran) stamp synthesisStatus:"not_reached". The gate
+  // must bypass ALL checks for these sessions so the 120-second synthesis
+  // recovery ladder is never triggered on emergency-assembled content.
+
+  it("(h1) not_reached: bypasses even with short output (below absolute minimum)", () => {
+    const result = checkOutputIntegrityGate({
+      sessionId,
+      synthesizedOutput: str(371),
+      baselineOutput: null,
+      publicationState: "advisory",
+      synthesisStatus: "not_reached",
+    });
+    expect(result.passed).toBe(true);
+    expect(result.breach).toBe(false);
+    expect(result.gateBypassReason).toBe("synthesis_not_reached");
+  });
+
+  it("(h2) not_reached: bypasses even with empty output (gate trusts upstream enforcement)", () => {
+    const result = checkOutputIntegrityGate({
+      sessionId,
+      synthesizedOutput: null,
+      baselineOutput: str(5000),
+      publicationState: "advisory",
+      synthesisStatus: "not_reached",
+    });
+    expect(result.passed).toBe(true);
+    expect(result.breach).toBe(false);
+    expect(result.gateBypassReason).toBe("synthesis_not_reached");
+  });
+
+  it("(h3) not_reached: bypasses even with placeholder-stub content", () => {
+    const stub = "I'm sorry, I cannot provide this analysis. " + str(800);
+    const result = checkOutputIntegrityGate({
+      sessionId,
+      synthesizedOutput: stub,
+      baselineOutput: null,
+      publicationState: "advisory",
+      synthesisStatus: "not_reached",
+    });
+    expect(result.passed).toBe(true);
+    expect(result.breach).toBe(false);
+    expect(result.gateBypassReason).toBe("synthesis_not_reached");
+  });
+
+  // ── Task #1359 bypass (i): synthesisStatus=completed + no collapse ──────
+  // Sessions where synthesis completed and there is no significant collapse
+  // relative to the baseline (outputLen ≥ baseline * 80%, or no baseline)
+  // are exempt from the absolute-minimum (750-char) and relative-floor checks.
+  // Empty-output (a) and placeholder-stub (d) checks remain enforced.
+
+  it("(i1) completed + no baseline: bypasses absolute-minimum for short-but-real output", () => {
+    const result = checkOutputIntegrityGate({
+      sessionId,
+      synthesizedOutput: str(360),
+      baselineOutput: null,
+      publicationState: "advisory",
+      synthesisStatus: "completed",
+    });
+    expect(result.passed).toBe(true);
+    expect(result.breach).toBe(false);
+    expect(result.gateBypassReason).toBe("synthesis_completed_no_collapse");
+  });
+
+  it("(i2) completed + equal baseline: bypasses absolute-minimum (no collapse)", () => {
+    const result = checkOutputIntegrityGate({
+      sessionId,
+      synthesizedOutput: str(616),
+      baselineOutput: str(616),
+      publicationState: "certified",
+      synthesisStatus: "completed",
+    });
+    expect(result.passed).toBe(true);
+    expect(result.breach).toBe(false);
+    expect(result.gateBypassReason).toBe("synthesis_completed_no_collapse");
+  });
+
+  it("(i3) completed + ≥80% of large baseline: bypasses relative-floor", () => {
+    // 3200/4000 = 80% — exactly at threshold, so bypass fires
+    const result = checkOutputIntegrityGate({
+      sessionId,
+      synthesizedOutput: str(3200),
+      baselineOutput: str(4000),
+      publicationState: "certified",
+      synthesisStatus: "completed",
+    });
+    expect(result.passed).toBe(true);
+    expect(result.breach).toBe(false);
+    expect(result.gateBypassReason).toBe("synthesis_completed_no_collapse");
+  });
+
+  it("(i4) completed + <80% of baseline: does NOT bypass (significant collapse detected)", () => {
+    // 1000/5000 = 20% — significant collapse, bypass must not fire
+    const result = checkOutputIntegrityGate({
+      sessionId,
+      synthesizedOutput: str(1000),
+      baselineOutput: str(5000),
+      publicationState: "advisory",
+      synthesisStatus: "completed",
+    });
+    // 1000 < 750 absolute min fires first
+    expect(result.passed).toBe(false);
+    expect(result.breach).toBe(true);
+    expect(result.gateBypassReason).toBeNull();
+  });
+
+  it("(i5) completed + no-collapse bypass does NOT waive empty-output check", () => {
+    // synthesisStatus=completed with empty output: empty-output fires before bypass
+    const result = checkOutputIntegrityGate({
+      sessionId,
+      synthesizedOutput: "   ",
+      baselineOutput: null,
+      publicationState: "certified",
+      synthesisStatus: "completed",
+    });
+    expect(result.passed).toBe(false);
+    expect(result.breach).toBe(true);
+    expect(result.breachType).toBe("BREACH_OUTPUT_COLLAPSE");
+    expect(result.gateBypassReason).toBeNull();
+  });
+
+  it("(i6) completed + no-collapse bypass does NOT waive placeholder-stub check", () => {
+    // synthesisStatus=completed with stub content: stub detection fires before bypass
+    const stub = "I'm sorry, I cannot provide this analysis. " + str(800);
+    const result = checkOutputIntegrityGate({
+      sessionId,
+      synthesizedOutput: stub,
+      baselineOutput: null,
+      publicationState: "certified",
+      synthesisStatus: "completed",
+    });
+    expect(result.passed).toBe(false);
+    expect(result.breach).toBe(true);
+    expect(result.breachType).toBe("BREACH_PLACEHOLDER_STUB");
+    expect(result.gateBypassReason).toBeNull();
   });
 
   // ── Gate result structure validation ───────────────────────────────────

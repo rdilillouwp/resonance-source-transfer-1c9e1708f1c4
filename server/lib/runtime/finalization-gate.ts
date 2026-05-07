@@ -430,6 +430,11 @@ export async function persistCanonicalTerminalState(
       // formal Drizzle schema); cast through the row to access it.
       const userInput = ((session as Record<string, unknown> | null)?.userInput as string | undefined) || "";
       const fpa = _readV2FinalAnswer(ai);
+      // Task #1359 — read synthesisStatus for downstream gate bypass decisions.
+      // Passed to checkOutputIntegrityGate so the gate can bypass the 750-char
+      // absolute minimum when synthesis did not complete (not_reached) or
+      // when synthesis completed without significant output collapse (completed).
+      const _synthStatusForGate = typeof ai.synthesisStatus === "string" ? ai.synthesisStatus as string : null;
       // Task #1280 Bug-B / Bug-C: when the session has substantive standard
       // output (≥ 300 chars) but no synthesized output or pre-computed final
       // answer, salvage that content rather than discarding it.
@@ -547,6 +552,7 @@ export async function persistCanonicalTerminalState(
           synthesizedOutput: _synthBodyForGate,
           baselineOutput: _stdSanitized || null,
           publicationState: v2Pub,
+          synthesisStatus: _synthStatusForGate,
         });
         if (_integrityResult.breach) {
           console.error(
