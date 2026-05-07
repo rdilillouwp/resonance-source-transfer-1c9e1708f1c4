@@ -311,42 +311,13 @@ export async function persistCanonicalTerminalState(
         _effectiveOutputStatus = "failed";
       } else {
         // routeFamily check has already been handled above (all terminals).
-        // This branch is reached only when BOTH the synthesisMs guard AND the
-        // routeFamily guard passed (i.e. synthesisMs is present or exempted, AND
-        // routeFamily is present or has an unavailableReason). No enforcement
-        // action is needed; log OK and continue.
-        const _guardAnomalies: string[] = [];
-
-        if (_guardAnomalies.length > 0) {
-          // Task #1358: non-positive terminals (failed/withheld/hardlocked) with
-          // missing required metadata fields are not overridden (the session is
-          // already in a terminal failed/withheld state — re-failing serves no
-          // purpose). Instead, stamp a structured anomaly marker to adaptiveIntelligence
-          // so the data is queryable by audit consumers and the admin dashboard can
-          // surface incomplete sessions for diagnostic review.
-          const _anomalyPayload = {
-            terminalizationMetadataAnomalies: _guardAnomalies,
-            terminalizationMetadataAnomalyAt: new Date().toISOString(),
-            terminalizationMetadataAnomalyFinalStatus: _effectiveFinalStatus,
-            terminalizationMetadataAnomalyOutputStatus: _effectiveOutputStatus,
-          };
-          await storage.updateSessionAdaptiveIntelligence(sessionId, _anomalyPayload).catch(() => {});
-          console.error(
-            `[TERMINALIZATION_GUARD][ANOMALY] session=${sessionId} finalStatus=${_effectiveFinalStatus} ` +
-            `outputStatus=${_effectiveOutputStatus} anomalies=${_guardAnomalies.join(",")} — ` +
-            `stamped terminalizationMetadataAnomalies for audit review. ` +
-            `status_at_terminal=${_guardSession.status ?? "unknown"} ` +
-            `currentPhase=${_guardSession.currentPhaseIndex ?? "?"} ` +
-            `routeProfile=${_guardSession.routeProfile ?? "?"} ` +
-            `lockedRouteFamily=${_guardAi.lockedRouteFamily ?? "?"} ` +
-            `sessionRouteFamily=${_guardSession.routeFamily ?? "?"}`,
-          );
-        } else {
-          console.info(
-            `[TERMINALIZATION_GUARD] session=${sessionId} finalStatus=${_effectiveFinalStatus} ` +
-            `synthesisMs=${_guardSynthMs} routeFamily=${_guardRouteFamily ?? (_guardRouteFamilyUnavailableReason ? "unavailable_reason_recorded" : "?")} — OK`,
-          );
-        }
+        // All guards passed: synthesisMs is present (or exempted) and routeFamily
+        // is present (or has an unavailableReason recorded). Log OK and continue.
+        console.info(
+          `[TERMINALIZATION_GUARD] session=${sessionId} finalStatus=${_effectiveFinalStatus} ` +
+          `synthesisMs=${_guardSynthMs} synthesisStatus=${_synthStatusValue ?? "null"} ` +
+          `routeFamily=${_guardRouteFamily ?? (_guardRouteFamilyUnavailableReason ? "unavailable_reason_recorded" : "?")} — OK`,
+        );
       }
     }
   } catch (_guardErr) {

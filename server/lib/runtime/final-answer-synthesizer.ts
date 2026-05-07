@@ -2970,7 +2970,7 @@ function buildSynthesisCallSignal(timeoutMs: number): {
   };
 }
 
-async function callSynthesis(prompt: string, systemPrompt: string, maxTokens: number = 4000, timeoutMs: number = 120_000): Promise<ModelCallResult> {
+async function callSynthesis(prompt: string, systemPrompt: string, maxTokens: number = 4000, timeoutMs: number = 120_000, sessionId?: number | null): Promise<ModelCallResult> {
   const messages = [
     { role: "system" as const, content: systemPrompt },
     { role: "user" as const, content: prompt },
@@ -2982,8 +2982,9 @@ async function callSynthesis(prompt: string, systemPrompt: string, maxTokens: nu
   // outer rung wall-clock kill, or the watchdog stall reap.
   const openaiCallSignal = buildSynthesisCallSignal(timeoutMs);
   try {
-    const result = await withConcurrencyThrottle(() =>
-      callOpenAI(messages, "gpt-4o", maxTokens, openaiCallSignal.signal),
+    const result = await withConcurrencyThrottle(
+      () => callOpenAI(messages, "gpt-4o", maxTokens, openaiCallSignal.signal),
+      { sessionId: sessionId ?? undefined },
     );
     pushSynthesisReceipt(result.providerRequestId);
     return result;
@@ -3002,8 +3003,9 @@ async function callSynthesis(prompt: string, systemPrompt: string, maxTokens: nu
     if (!anthropicKey) throw openaiErr;
     const anthropicCallSignal = buildSynthesisCallSignal(timeoutMs);
     try {
-      const result = await withConcurrencyThrottle(() =>
-        callAnthropic(messages, anthropicKey, "claude-sonnet-4-20250514", anthropicCallSignal.signal),
+      const result = await withConcurrencyThrottle(
+        () => callAnthropic(messages, anthropicKey, "claude-sonnet-4-20250514", anthropicCallSignal.signal),
+        { sessionId: sessionId ?? undefined },
       );
       pushSynthesisReceipt(result.providerRequestId);
       return result;

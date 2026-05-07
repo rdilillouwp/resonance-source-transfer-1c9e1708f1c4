@@ -911,7 +911,7 @@ async function run(): Promise<void> {
     failedTerminalCount: results.filter(r =>
       r.runnerStatus === "terminal" && ["failed", "hardlocked", "hardlocked_reviewable"].includes(r.finalStatus ?? ""),
     ).length,
-    failedRecoverableCount: results.filter(r => r.runnerStatus === "timeout_force_failed").length,
+    failedRecoverableCount: results.filter(r => r.forceFailed === true).length,
     unknownCount: results.filter(r => !r.finalStatus || r.finalStatus === "unknown").length,
     timeoutCount: results.filter(r => r.runnerStatus === "timeout_waiting_for_terminal").length,
     outputCollapseCount: results.filter(r =>

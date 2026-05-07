@@ -245,13 +245,12 @@ describe("output integrity gate — gate bypass still works after Step 8 changes
     expect(result.breach).toBe(false);
   });
 
-  it("detects collapse when output < ABSOLUTE_MIN_CHARS in benchmarkMode", () => {
+  it("detects collapse when output < ABSOLUTE_MIN_CHARS", () => {
     const result = checkOutputIntegrityGate({
       sessionId: 1002,
       synthesizedOutput: str(ABSOLUTE_MIN_CHARS - 1),
       baselineOutput: null,
       publicationState: "certified",
-      benchmarkMode: true,
     });
     expect(result.breach).toBe(true);
     expect(result.breachType).toBe("BREACH_OUTPUT_COLLAPSE");

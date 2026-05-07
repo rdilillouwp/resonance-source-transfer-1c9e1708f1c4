@@ -47,8 +47,10 @@ export async function runByokBaseline(params: {
   apiKey: string;
   userInput: string;
   replayConfig?: BaselineConfig | null;
+  /** Task #1358 — optional session id for per-session queue telemetry in adaptiveIntelligence. */
+  sessionId?: number;
 }): Promise<RunByokBaselineResult> {
-  const { provider, apiKey, userInput, replayConfig } = params;
+  const { provider, apiKey, userInput, replayConfig, sessionId } = params;
   const createdAt = new Date().toISOString();
   // If a replay config is supplied, derive model + maxTokens from it (so future
   // default drift can never silently change what "reproduce baseline" means).
@@ -169,7 +171,7 @@ export async function triggerByokBaselineSidecar(params: {
 }): Promise<void> {
   const { sessionId, provider, apiKey, userInput } = params;
   try {
-    const result = await runByokBaseline({ provider, apiKey, userInput });
+    const result = await runByokBaseline({ provider, apiKey, userInput, sessionId });
     // Task #1358 Step 8 — stamp baselineProvider alongside the byok result
     // so the provider fallback observability layer can compare it against
     // the primaryProvider used for the main sequential run.

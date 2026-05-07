@@ -35,21 +35,6 @@ export interface OutputIntegrityGateInput {
   baselineOutput: string | null | undefined;
   publicationState: string | null | undefined;
   synthesisStatus?: string | null;
-  /**
-   * Task #1358: When true, enforces the ABSOLUTE_MIN_CHARS (750) floor for all
-   * non-withheld/non-failed publications. When false or omitted (production
-   * default), the absolute minimum is NOT enforced — only empty-output (check a)
-   * and the relative-floor check (check c, requires substantive baseline) apply.
-   *
-   * Rationale: the 750-char absolute minimum is a multi-requirement benchmark
-   * condition guard, not a universal publication invariant. Many legitimate
-   * certified/advisory outputs (e.g. direct factual answers, short structured
-   * decisions) are under 750 chars and are valid. Applying the absolute minimum
-   * universally causes false positive BREACH_OUTPUT_COLLAPSE on valid outputs.
-   *
-   * Set to true only in QA benchmark runners and synthesis stress suites.
-   */
-  benchmarkMode?: boolean;
 }
 
 export interface OutputIntegrityGateResult {
@@ -73,7 +58,7 @@ export interface OutputIntegrityGateResult {
 export function checkOutputIntegrityGate(
   input: OutputIntegrityGateInput,
 ): OutputIntegrityGateResult {
-  const { sessionId, synthesizedOutput, baselineOutput, publicationState, synthesisStatus, benchmarkMode } = input;
+  const { sessionId, synthesizedOutput, baselineOutput, publicationState, synthesisStatus } = input;
 
   const outputLen = (synthesizedOutput ?? "").trim().length;
   const baselineLen = (baselineOutput ?? "").trim().length;
@@ -125,15 +110,14 @@ export function checkOutputIntegrityGate(
     };
   }
 
-  // Check (b): output shorter than absolute minimum — BENCHMARK MODE ONLY.
-  // The 750-char floor is a multi-requirement benchmark condition guard.
-  // In production, legitimate short outputs (factual answers, structured
-  // decisions) below 750 chars are valid; apply only in QA stress suites.
-  if (benchmarkMode === true && outputLen < ABSOLUTE_MIN_CHARS) {
+  // Check (b): output shorter than the absolute minimum — enforced for ALL
+  // non-withheld/non-failed publications. A certified or advisory output
+  // under 750 chars indicates synthesis compression or a collapsed stub.
+  if (outputLen < ABSOLUTE_MIN_CHARS) {
     const detail =
-      `Session ${sessionId}: synthesized output length ${outputLen} < absolute minimum ${ABSOLUTE_MIN_CHARS} chars (benchmark mode)`;
+      `Session ${sessionId}: synthesized output length ${outputLen} < absolute minimum ${ABSOLUTE_MIN_CHARS} chars`;
     console.warn(
-      `[OUTPUT-INTEGRITY] session=${sessionId} breach=BREACH_OUTPUT_COLLAPSE reason=below_absolute_min outputLen=${outputLen} threshold=${ABSOLUTE_MIN_CHARS} benchmarkMode=true`,
+      `[OUTPUT-INTEGRITY] session=${sessionId} breach=BREACH_OUTPUT_COLLAPSE reason=below_absolute_min outputLen=${outputLen} threshold=${ABSOLUTE_MIN_CHARS}`,
     );
     return {
       passed: false,

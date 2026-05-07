@@ -158,6 +158,13 @@ export interface ProviderCallOptions {
    */
   noCoalesce?: boolean;
   /**
+   * Task #1358 — optional session id threaded into the concurrency
+   * throttle so per-session queue telemetry (wait time, depth, admission
+   * state) is mirrored into adaptiveIntelligence for observability. When
+   * omitted, only global console queue logs are emitted.
+   */
+  sessionId?: number;
+  /**
    * Task #1104 — optional caller AbortSignal threaded into the
    * underlying provider fetch. When the synthesizer's per-rung
    * wall-clock kill (or watchdog stall reap) fires, this signal
@@ -254,7 +261,7 @@ export async function callModel(options: ProviderCallOptions): Promise<ModelCall
   // The throttle still bounds the number of *distinct* upstream calls.
   const outcome: CoalesceOutcome = await coalesceInFlight(
     fingerprint,
-    () => withConcurrencyThrottle(() => dispatchProviderCall(options, effectiveModel)),
+    () => withConcurrencyThrottle(() => dispatchProviderCall(options, effectiveModel), { sessionId: options.sessionId }),
   );
   return outcome.result;
 }

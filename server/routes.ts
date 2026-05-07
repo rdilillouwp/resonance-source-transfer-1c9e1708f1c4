@@ -4048,72 +4048,163 @@ export async function registerRoutes(
     });
   });
 
-  // ── Task #1358: UNKNOWN SESSION RECOVERY WATCHDOG ───────────────────────
-  // Scans for sessions with status='unknown' every 2 minutes. 'unknown' is
-  // not a valid terminal state; any session left in 'unknown' has bypassed
-  // the normal execution path. Each detected session is transitioned to
-  // failed_terminal with structured root-cause evidence so audit consumers
-  // can distinguish orphaned sessions from deliberate failures.
+  // ── Task #1358: STUCK-SESSION WATCHDOG (multi-condition) ─────────────────
+  //
+  // Scans every 2 minutes for sessions caught in five distinct stuck conditions.
+  // Each condition has a staleness window and routes to either failed_terminal
+  // (unrecoverable bypass) or failed_recoverable (retry is safe):
+  //
+  //   (A) status='unknown' — never a valid terminal state (failed_terminal)
+  //   (B) status='queued'  > 5 min — executor never dequeued the session
+  //   (C) status='in_progress', phase=0, > 10 min — no phase made progress
+  //   (D) status='in_progress', > 45 min — long-running without terminal
+  //   (E) status='in_progress', synthesizedOutput non-null, > 20 min
+  //       — synthesis completed but finalization gate did not close
+  //
+  // Conditions B–E use failed_recoverable so admin-free retry is possible.
+  // All conditions emit an audit log row for per-session diagnostics.
   bindGate.then(async () => {
-    const { markSessionFailedTerminal: _markFT } = await import(
+    const { markSessionFailedTerminal: _markFT, markSessionFailedRecoverable: _markFR } = await import(
       "./lib/runtime/session-state-transitions"
     );
-    const UNKNOWN_WATCHDOG_INTERVAL_MS = 2 * 60 * 1000;
+    const WATCHDOG_INTERVAL_MS = 2 * 60 * 1000;
 
-    const _scanUnknownSessions = async () => {
+    const QUEUED_TIMEOUT_MS         = 5  * 60 * 1000;
+    const NO_PROGRESS_TIMEOUT_MS    = 10 * 60 * 1000;
+    const LONG_RUNNING_TIMEOUT_MS   = 45 * 60 * 1000;
+    const SYNTH_COMPLETE_TIMEOUT_MS = 20 * 60 * 1000;
+
+    const TERMINAL_STATUSES = new Set([
+      "completed", "failed", "hardlocked", "knowledge_gap",
+      "hardlocked_reviewable", "completed_with_errors", "advisory", "withheld",
+    ]);
+
+    const _runWatchdog = async () => {
       try {
+        // ── (A) unknown status ─────────────────────────────────────────────
         const unknownSessions = await storage.getSessionsByStatuses(["unknown"]);
-        if (unknownSessions.length === 0) return;
-        console.warn(
-          `[WATCHDOG-UNKNOWN] Detected ${unknownSessions.length} session(s) with status=unknown — marking failed_terminal`,
-        );
         for (const s of unknownSessions) {
           try {
-            const sessionAgeMs = Date.now() - new Date(s.createdAt).getTime();
+            const ageMs = Date.now() - new Date(s.createdAt).getTime();
             await _markFT(s.id, s.currentPhaseIndex ?? 0, "unknown_status_recovery", {
               errorClass: "UnknownStatusRecovery",
               errorPhase: String(s.currentPhaseIndex ?? "unknown"),
-              reason:
-                `Session found in status=unknown with age=${Math.round(sessionAgeMs / 1000)}s. ` +
-                `'unknown' is not a valid terminal state — the session bypassed the normal execution path.`,
-              userVisibleImpact:
-                "Analysis could not be completed. The session has been marked as failed for diagnostic review.",
+              reason: `Session found in status=unknown with age=${Math.round(ageMs / 1000)}s — not a valid terminal state; bypassed normal execution path.`,
+              userVisibleImpact: "Analysis could not be completed. The session has been marked as failed for diagnostic review.",
             });
             await storage.createAuditLog({
               sessionId: s.id,
-              action: "unknown_status_recovered_as_failed_terminal",
-              details: {
-                sessionAgeMs,
-                previousStatus: "unknown",
-                recoveryAction: "failed_terminal",
-                detectedAt: new Date().toISOString(),
-                watchdog: "unknown-session-recovery",
-              },
+              action: "watchdog_unknown_status_recovered",
+              details: { ageMs, previousStatus: "unknown", recoveryAction: "failed_terminal", watchdog: "stuck-session-1358", detectedAt: new Date().toISOString() },
             });
-            console.warn(
-              `[WATCHDOG-UNKNOWN] Session ${s.id}: marked failed_terminal ` +
-              `(was unknown, age=${Math.round(sessionAgeMs / 1000)}s)`,
-            );
-          } catch (sessionErr) {
-            console.error(
-              `[WATCHDOG-UNKNOWN] Session ${s.id}: failed to mark failed_terminal:`,
-              sessionErr instanceof Error ? sessionErr.message : String(sessionErr),
-            );
+            console.warn(`[WATCHDOG-1358][A] session=${s.id} status=unknown age=${Math.round(ageMs / 1000)}s → failed_terminal`);
+          } catch (e) {
+            console.error(`[WATCHDOG-1358][A] session=${s.id} error:`, e instanceof Error ? e.message : String(e));
+          }
+        }
+
+        // ── (B–E) in_progress and queued conditions ────────────────────────
+        const activeSessions = await storage.getSessionsByStatuses(["in_progress", "queued"]);
+        const now = Date.now();
+
+        for (const s of activeSessions) {
+          if (TERMINAL_STATUSES.has(s.status)) continue;
+          const ageMs = now - new Date(s.createdAt).getTime();
+
+          // (B) queued > 5 min
+          if (s.status === "queued" && ageMs > QUEUED_TIMEOUT_MS) {
+            try {
+              await _markFR(s.id, s.currentPhaseIndex ?? 0, "queued_timeout_watchdog", {
+                errorClass: "QueuedSessionTimeout",
+                errorPhase: String(s.currentPhaseIndex ?? 0),
+                reason: `Session remained in status=queued for ${Math.round(ageMs / 60000)} min without being dequeued — executor may have crashed during dispatch.`,
+                userVisibleImpact: "Analysis could not start. Please retry.",
+              });
+              await storage.createAuditLog({
+                sessionId: s.id,
+                action: "watchdog_queued_timeout_recovered",
+                details: { ageMs, previousStatus: "queued", recoveryAction: "failed_recoverable", watchdog: "stuck-session-1358", detectedAt: new Date().toISOString() },
+              });
+              console.warn(`[WATCHDOG-1358][B] session=${s.id} status=queued age=${Math.round(ageMs / 60000)}min → failed_recoverable`);
+            } catch (e) {
+              console.error(`[WATCHDOG-1358][B] session=${s.id} error:`, e instanceof Error ? e.message : String(e));
+            }
+            continue;
+          }
+
+          if (s.status !== "in_progress") continue;
+
+          // (C) in_progress, phase=0, > 10 min — no phase progress
+          if ((s.currentPhaseIndex ?? 0) === 0 && ageMs > NO_PROGRESS_TIMEOUT_MS) {
+            try {
+              await _markFR(s.id, 0, "no_phase_progress_watchdog", {
+                errorClass: "NoPhaseProgress",
+                errorPhase: "0",
+                reason: `Session has been in_progress with currentPhaseIndex=0 for ${Math.round(ageMs / 60000)} min — phase 0 never completed (provider failure before first phase completed?).`,
+                userVisibleImpact: "Analysis stalled before the first step could complete. Please retry.",
+              });
+              await storage.createAuditLog({
+                sessionId: s.id,
+                action: "watchdog_no_phase_progress_recovered",
+                details: { ageMs, currentPhaseIndex: s.currentPhaseIndex, recoveryAction: "failed_recoverable", watchdog: "stuck-session-1358", detectedAt: new Date().toISOString() },
+              });
+              console.warn(`[WATCHDOG-1358][C] session=${s.id} status=in_progress phase=0 age=${Math.round(ageMs / 60000)}min → failed_recoverable`);
+            } catch (e) {
+              console.error(`[WATCHDOG-1358][C] session=${s.id} error:`, e instanceof Error ? e.message : String(e));
+            }
+            continue;
+          }
+
+          // (D) in_progress > 45 min — long-running without terminal
+          if (ageMs > LONG_RUNNING_TIMEOUT_MS) {
+            try {
+              await _markFR(s.id, s.currentPhaseIndex ?? 0, "long_running_stuck_watchdog", {
+                errorClass: "LongRunningSession",
+                errorPhase: String(s.currentPhaseIndex ?? "unknown"),
+                reason: `Session has been in_progress for ${Math.round(ageMs / 60000)} min without reaching a terminal state — exceeds maximum expected wall-clock time.`,
+                userVisibleImpact: "Analysis took too long and could not complete. Please retry.",
+              });
+              await storage.createAuditLog({
+                sessionId: s.id,
+                action: "watchdog_long_running_stuck_recovered",
+                details: { ageMs, currentPhaseIndex: s.currentPhaseIndex, recoveryAction: "failed_recoverable", watchdog: "stuck-session-1358", detectedAt: new Date().toISOString() },
+              });
+              console.warn(`[WATCHDOG-1358][D] session=${s.id} status=in_progress age=${Math.round(ageMs / 60000)}min → failed_recoverable`);
+            } catch (e) {
+              console.error(`[WATCHDOG-1358][D] session=${s.id} error:`, e instanceof Error ? e.message : String(e));
+            }
+            continue;
+          }
+
+          // (E) in_progress with synthesizedOutput set > 20 min — synthesis complete, finalization never ran
+          if (s.synthesizedOutput && s.synthesizedOutput.trim().length > 0 && ageMs > SYNTH_COMPLETE_TIMEOUT_MS) {
+            try {
+              await _markFR(s.id, s.currentPhaseIndex ?? 0, "synthesis_complete_not_finalized_watchdog", {
+                errorClass: "SynthesisCompleteNotFinalized",
+                errorPhase: String(s.currentPhaseIndex ?? "unknown"),
+                reason: `Session has synthesizedOutput (${s.synthesizedOutput.trim().length} chars) but remained in_progress for ${Math.round(ageMs / 60000)} min — finalization gate did not execute.`,
+                userVisibleImpact: "Analysis completed synthesis but could not be finalized. The session has been recovered. Please retry if the output is not visible.",
+              });
+              await storage.createAuditLog({
+                sessionId: s.id,
+                action: "watchdog_synthesis_complete_not_finalized_recovered",
+                details: { ageMs, synthesizedOutputLen: s.synthesizedOutput.trim().length, currentPhaseIndex: s.currentPhaseIndex, recoveryAction: "failed_recoverable", watchdog: "stuck-session-1358", detectedAt: new Date().toISOString() },
+              });
+              console.warn(`[WATCHDOG-1358][E] session=${s.id} status=in_progress synthesizedOutputLen=${s.synthesizedOutput.trim().length} age=${Math.round(ageMs / 60000)}min → failed_recoverable`);
+            } catch (e) {
+              console.error(`[WATCHDOG-1358][E] session=${s.id} error:`, e instanceof Error ? e.message : String(e));
+            }
           }
         }
       } catch (err) {
-        console.error(
-          "[WATCHDOG-UNKNOWN] Unknown session scan error:",
-          err instanceof Error ? err.message : String(err),
-        );
+        console.error("[WATCHDOG-1358] Watchdog tick error:", err instanceof Error ? err.message : String(err));
       }
     };
 
-    // Initial scan shortly after bind, then recurring every 2 minutes.
-    setTimeout(_scanUnknownSessions, 8000);
-    setInterval(_scanUnknownSessions, UNKNOWN_WATCHDOG_INTERVAL_MS);
+    setTimeout(_runWatchdog, 8000);
+    setInterval(_runWatchdog, WATCHDOG_INTERVAL_MS);
   });
-  // ── END Task #1358: UNKNOWN SESSION RECOVERY WATCHDOG ───────────────────
+  // ── END Task #1358: STUCK-SESSION WATCHDOG ───────────────────────────────
 
   // Task #880 — adopt the shared `createFailureAlarm` helper (see the
   // stuck-session-watchdog comment above). The alarm wraps the existing tick;

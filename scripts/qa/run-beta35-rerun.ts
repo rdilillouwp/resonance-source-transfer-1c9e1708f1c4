@@ -821,16 +821,13 @@ async function run(): Promise<void> {
       record.output = record.synthesizedOutput ?? record.validatedOutput ?? record.standardOutput ?? "";
 
       // ── Task #1358: BREACH_OUTPUT_COLLAPSE gate ───────────────────────────
-      // benchmarkMode: true — this is the beta35 QA benchmark runner; enforce
-      // the absolute 750-char minimum floor in addition to the empty-output and
-      // relative-floor checks. Production sessions use benchmarkMode: false
-      // (the default) and only the empty-output + relative-floor checks apply.
+      // Enforces the 750-char absolute minimum, empty-output, and relative-floor
+      // checks for all non-withheld/non-failed sessions.
       const gateResult = checkOutputIntegrityGate({
         sessionId: record.sessionId ?? 0,
         synthesizedOutput: record.synthesizedOutput ?? record.output,
         baselineOutput: record.baselineOutput,
         publicationState: record.publicationState,
-        benchmarkMode: true,
       });
       record.outputIntegrityGate = {
         passed: gateResult.passed,
