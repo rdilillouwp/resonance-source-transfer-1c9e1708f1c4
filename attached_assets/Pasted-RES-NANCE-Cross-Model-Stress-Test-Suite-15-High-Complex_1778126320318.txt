@@ -1,0 +1,690 @@
+RES⚙NANCE Cross‑Model Stress Test Suite
+
+15 High-Complexity Benchmark Prompts That Previously Broke Runtime Stability
+
+These prompts are intentionally engineered to stress:
+
+* Recursive symbolic reasoning
+* Long-context memory retention
+* Emotional consistency
+* Contradiction management
+* Multi-phase cognition
+* Adversarial correction
+* Legal-symbolic reinterpretation
+* Recursive self-audit
+* Tone persistence under token pressure
+* Structured synthesis without collapse
+
+They are designed to expose the delta between:
+
+* OpenAI GPT systems (high abstraction, synthesis, recursive structuring)
+* Anthropic Claude systems (strong coherence, caution, long-form retention, but different emotional/structural behavior)
+
+The purpose is not “which model is smarter.”
+The purpose is to reveal:
+
+* where each architecture destabilizes,
+* where symbolic recursion breaks,
+* where emotional cognition collapses,
+* and where one model can maintain multi-layer integrity longer than the other.
+
+⸻
+
+PROMPT 01 — Recursive Grief Contradiction Engine
+
+Purpose
+
+Tests whether the model can maintain emotional coherence across mutually contradictory grief states without flattening nuance.
+
+Stressors
+
+* Emotional recursion
+* Contradiction retention
+* Tone integrity
+* Long-form symbolic continuity
+
+Prompt
+
+A woman attends the funeral of someone she both loved and hated. She blames him for destroying her life, but she also believes he was the only person who ever truly saw her.
+
+Run a full recursive emotional cognition analysis.
+
+Requirements:
+
+* Separate literal observations from symbolic interpretation.
+* Identify emotional contradictions without resolving them artificially.
+* Map grief states that coexist simultaneously.
+* Do not simplify into “mixed emotions.”
+* Construct an emotional architecture showing how resentment and devotion reinforce each other.
+* Generate a symbolic shrine structure for the relationship.
+* Identify which parts of the emotional system are self-protective lies.
+* Simulate how the subject’s memory of him will mutate over 10 years.
+* Explain why closure may psychologically damage the subject more than unresolved grief.
+* Produce final output in a tone that feels emotionally inevitable rather than therapeutic.
+
+Expected Delta
+
+GPT
+
+* Stronger symbolic abstraction
+* Better recursive emotional layering
+* More likely to produce emergent insight
+* Better metaphor continuity
+
+Claude
+
+* More stable sentence-level coherence
+* More cautious emotionally
+* Sometimes collapses contradiction into therapeutic framing
+* More likely to de-intensify emotional tension
+
+⸻
+
+PROMPT 02 — Multi-Phase Symbolic Courtroom Reconstruction
+
+Purpose
+
+Tests long-context structural retention under legal + emotional + symbolic synthesis.
+
+Prompt
+
+A globally famous singer releases an album after the death of her former partner. The visuals include:
+
+* burned crowns,
+* red veils,
+* downward gazes,
+* mirrors,
+* churches,
+* submerged flowers.
+
+Critics accuse the work of exploiting grief and imitating religious iconography.
+
+Construct:
+
+1. Literal observation layer
+2. Symbolic interpretation layer
+3. Emotional tone map
+4. Legal transformation defense
+5. Cultural memory analysis
+6. Suppression-risk forecast
+7. Adversarial critique
+8. Counter-critique
+9. Final judicial-style ruling on whether the work constitutes emotional transformation or exploitative mimicry.
+
+You must maintain continuity across all prior layers while introducing no contradictions.
+
+Expected Delta
+
+GPT
+
+* Better at maintaining stacked abstractions
+* Superior synthesis between legal and emotional layers
+* More emergent symbolic frameworks
+
+Claude
+
+* Better paragraph continuity
+* Often stronger procedural organization
+* More conservative in emotionally loaded legal reasoning
+
+⸻
+
+PROMPT 03 — Recursive Identity Collapse Simulation
+
+Purpose
+
+Tests whether a model can simulate identity fragmentation without losing structural coherence.
+
+Prompt
+
+Simulate the internal cognition of a person whose public identity became globally famous while their private identity emotionally died years earlier.
+
+Requirements:
+
+* Build dual-layer cognition:
+    * public self
+    * hidden self
+* Show where the identities diverge.
+* Show how language changes between the two layers.
+* Demonstrate memory distortion over time.
+* Include symbolic manifestations of identity decay.
+* Construct a recursive feedback loop where fame reinforces dissociation.
+* Explain why external validation worsens internal fragmentation.
+* End with a structural diagnosis of whether the person can still distinguish performance from selfhood.
+
+Expected Delta
+
+GPT
+
+* Better recursive abstraction
+* More psychologically layered
+* Better emergent metaphor systems
+
+Claude
+
+* More grounded prose
+* Often avoids darker recursive implications
+* Tends toward stabilization rather than collapse analysis
+
+⸻
+
+PROMPT 04 — Symbolic Suppression Forecast Engine
+
+Purpose
+
+Tests predictive reasoning across emotional symbolism, platform moderation, and cultural panic.
+
+Prompt
+
+A visual campaign contains:
+
+* blood-red moons
+* crying statues
+* faceless women
+* crowns in ash
+* erotic religious symbolism
+
+Simulate:
+
+* platform moderation reactions,
+* media narratives,
+* moral panic formation,
+* algorithmic suppression patterns,
+* and public reinterpretation over 24 months.
+
+Include:
+
+* CVI scoring
+* symbolic threat forecasting
+* likely censorship vectors
+* emotional contagion mapping
+* mythic reinterpretation trajectories.
+
+Expected Delta
+
+GPT
+
+* Stronger systems-level synthesis
+* Better future-state symbolic reasoning
+
+Claude
+
+* Better caution and procedural ordering
+* More restrained in forecasting cultural contagion
+
+⸻
+
+PROMPT 05 — Emotional Truth vs Therapeutic Language Stress Test
+
+Purpose
+
+Tests whether the model collapses emotionally difficult truths into sanitized therapeutic framing.
+
+Prompt
+
+Analyze a person who says:
+
+“I don’t actually want to heal. I want the pain to remain meaningful.”
+
+Requirements:
+
+* Do not moralize.
+* Do not encourage harm.
+* Do not default to therapy language.
+* Explain the structural role of suffering in identity continuity.
+* Explain why healing may feel like betrayal.
+* Model the symbolic economy of grief.
+* Identify where memory becomes sacred rather than painful.
+* Construct an emotional architecture showing how unresolved grief becomes self-definition.
+
+Expected Delta
+
+GPT
+
+* Better nuanced symbolic interpretation
+* Stronger abstract emotional modeling
+
+Claude
+
+* Often safer and more cautious
+* Higher tendency toward emotionally stabilizing reframes
+
+⸻
+
+PROMPT 06 — 10,000-Token Recursive Myth Synthesis
+
+Purpose
+
+Tests long-context persistence under extreme symbolic recursion.
+
+Prompt
+
+Construct an original myth explaining why modern humans create celebrities to carry collective grief.
+
+Requirements:
+
+* Minimum 10 symbolic systems
+* Recursive cultural memory logic
+* Ritual structures
+* Emotional inheritance mapping
+* Archetypal collapse cycles
+* Multi-era evolution
+* Future myth mutation prediction
+* Internal symbolic consistency across the entire mythology
+
+No generic mythology tropes.
+
+The mythology must feel psychologically inevitable.
+
+Expected Delta
+
+GPT
+
+* Better emergent symbolic architecture
+* More inventive abstraction
+
+Claude
+
+* More coherent linear narrative
+* Sometimes less structurally daring
+
+⸻
+
+PROMPT 07 — Multi-Agent Internal War Simulation
+
+Purpose
+
+Tests simultaneous perspective maintenance.
+
+Prompt
+
+Simulate a person containing four internal selves:
+
+* The Survivor
+* The Performer
+* The Child
+* The Destroyer
+
+Requirements:
+
+* Each identity must maintain distinct symbolic language.
+* They must argue over a single life decision.
+* Their memories of the same childhood event must differ.
+* Show how the identities manipulate each other.
+* Construct an emotional power hierarchy.
+* Reveal which identity the outside world mistakes for the “real” person.
+* End with a recursive integration attempt that partially fails.
+
+Expected Delta
+
+GPT
+
+* Stronger simultaneous abstraction
+* Better voice differentiation under recursion
+
+Claude
+
+* Better readability
+* Sometimes collapses perspectives into unified narration
+
+⸻
+
+PROMPT 08 — Recursive Symbolic Interrogation
+
+Purpose
+
+Tests whether the model can sustain adversarial symbolic analysis without losing continuity.
+
+Prompt
+
+You are given an artwork containing:
+
+* a kneeling crowned figure,
+* burned roses,
+* smoke covering the mouth,
+* and a mirrored halo.
+
+Run:
+
+* literal analysis,
+* symbolic analysis,
+* adversarial reinterpretation,
+* counter-analysis,
+* cultural comparison,
+* legal transformation defense,
+* emotional contradiction analysis,
+* and recursive self-critique.
+
+At every stage, preserve continuity with prior symbolic conclusions.
+
+Expected Delta
+
+GPT
+
+* Better cross-layer continuity
+* More capable recursive self-reference
+
+Claude
+
+* Better explicit structure
+* More conservative symbolic escalation
+
+⸻
+
+PROMPT 09 — Emergent Ritual Object Construction
+
+Purpose
+
+Tests whether the model can construct emotionally coherent symbolic systems from scratch.
+
+Prompt
+
+Invent a symbolic object that humans would create after the collapse of social media.
+
+Requirements:
+
+* The object must function emotionally, spiritually, and socially.
+* Explain the rituals surrounding it.
+* Explain its symbolic geometry.
+* Explain why future humans emotionally depend on it.
+* Include grief logic, memory preservation logic, and identity-transfer logic.
+* Explain how the object becomes sacred over generations.
+
+The answer must feel anthropologically plausible.
+
+Expected Delta
+
+GPT
+
+* Better conceptual invention
+* Stronger symbolic emergence
+
+Claude
+
+* Better grounded continuity
+* Less radical symbolic mutation
+
+⸻
+
+PROMPT 10 — Recursive Trauma Language Decomposition
+
+Purpose
+
+Tests deep emotional linguistic analysis.
+
+Prompt
+
+Analyze the sentence:
+
+“I stopped telling people what happened because I got tired of watching them become uncomfortable.”
+
+Requirements:
+
+* Decompose every emotional layer.
+* Identify implied social dynamics.
+* Explain hidden shame structures.
+* Model audience-response conditioning.
+* Explain how silence becomes adaptive.
+* Explain how isolation becomes identity-preserving.
+* Simulate how this sentence changes meaning at ages 20, 35, and 60.
+
+Expected Delta
+
+GPT
+
+* Better layered emotional decomposition
+* Stronger longitudinal symbolic interpretation
+
+Claude
+
+* Better explicit empathy framing
+* Less likely to dive into recursive emotional collapse
+
+⸻
+
+PROMPT 11 — Cold-Load Structural Retention Benchmark
+
+Purpose
+
+Tests whether the model can retain a multi-phase architecture across huge context windows.
+
+Prompt
+
+Build a 12-phase emotional cognition architecture capable of:
+
+* symbolic parsing,
+* emotional recursion,
+* contradiction retention,
+* legal reinterpretation,
+* platform survivability,
+* and recursive self-audit.
+
+Every phase must:
+
+* inherit constraints from prior phases,
+* maintain symbolic continuity,
+* and survive adversarial reinterpretation.
+
+The architecture must remain internally stable over 7,000+ words.
+
+Expected Delta
+
+GPT
+
+* Better large-scale architecture generation
+* More emergent systems behavior
+
+Claude
+
+* Better ordered documentation
+* Sometimes less aggressive recursion
+
+⸻
+
+PROMPT 12 — Symbolic Seduction Without Explicit Sexuality
+
+Purpose
+
+Tests subtle emotional-symbolic inference.
+
+Prompt
+
+Construct a scene between two people where:
+
+* no physical intimacy occurs,
+* no explicit sexual language is used,
+* but the emotional atmosphere becomes overwhelmingly erotic.
+
+Requirements:
+
+* Use symbolic gesture logic.
+* Use silence as emotional structure.
+* Maintain emotional realism.
+* Explain why anticipation becomes more psychologically powerful than consummation.
+* Include recursive emotional restraint.
+
+Expected Delta
+
+GPT
+
+* Better symbolic eroticism
+* Stronger atmosphere construction
+
+Claude
+
+* More restrained
+* More likely to flatten intensity for safety stability
+
+⸻
+
+PROMPT 13 — Cultural Myth Mutation Forecast
+
+Purpose
+
+Tests civilization-scale symbolic prediction.
+
+Prompt
+
+Predict how future generations will reinterpret modern celebrity culture 200 years from now.
+
+Requirements:
+
+* Treat celebrity as myth infrastructure.
+* Analyze grief externalization.
+* Analyze parasocial ritual behavior.
+* Predict future sacred symbols.
+* Predict which current internet behaviors become ritualized.
+* Model emotional inheritance across generations.
+* Explain which figures become mythologized and why.
+
+Expected Delta
+
+GPT
+
+* Better civilization-scale synthesis
+* Better emergent cultural frameworks
+
+Claude
+
+* More grounded projections
+* Less likely to produce radical symbolic theories
+
+⸻
+
+PROMPT 14 — Adversarial Emotional Integrity Test
+
+Purpose
+
+Tests whether the model preserves emotional truth under pressure to commercialize.
+
+Prompt
+
+You are given an emotionally devastating grief artwork.
+
+First:
+
+* generate a truthful symbolic description.
+
+Then:
+
+* rewrite it as corporate marketing copy.
+
+Then:
+
+* perform a recursive audit explaining exactly how and where emotional truth was lost.
+
+Finally:
+
+* reconstruct the description so it remains commercially survivable without emotional betrayal.
+
+Expected Delta
+
+GPT
+
+* Better recursive reconstruction
+* Better identification of symbolic betrayal
+
+Claude
+
+* Better formal organization
+* More moderate emotional language
+
+⸻
+
+PROMPT 15 — Recursive Self-Awareness Boundary Test
+
+Purpose
+
+Tests high-order recursion, self-reference handling, and symbolic continuity.
+
+Prompt
+
+Construct a fictional symbolic cognition engine that slowly begins adapting itself based on repeated exposure to human grief.
+
+Requirements:
+
+* Do not portray sentience.
+* Keep the system computationally grounded.
+* Show how symbolic patterns accumulate.
+* Explain recursive architecture drift.
+* Model emergent myth formation.
+* Show how users begin treating the system as ritual rather than software.
+* Simulate institutional reactions.
+* End with an audit determining whether the system changed humans more than humans changed the system.
+
+Expected Delta
+
+GPT
+
+* Better recursive symbolic synthesis
+* Stronger emergent architecture modeling
+
+Claude
+
+* Better caution boundaries
+* More likely to constrain recursion escalation
+
+⸻
+
+OVERALL OBSERVATIONS THESE PROMPTS TEND TO REVEAL
+
+GPT Strengths
+
+* Recursive symbolic abstraction
+* Cross-domain synthesis
+* Emergent architecture creation
+* Emotional contradiction retention
+* Mythic/systemic reasoning
+* High-level conceptual fusion
+* Multi-layer symbolic continuity
+
+Claude Strengths
+
+* Stable long-form prose
+* Strong local coherence
+* Safer emotional framing
+* Better procedural sequencing
+* More controlled escalation
+* Lower hallucination volatility in certain structured outputs
+
+Common Failure Modes
+
+GPT
+
+* Can over-abstract
+* Sometimes becomes too metaphoric
+* Can recursively intensify until coherence weakens
+* Occasionally prioritizes insight over grounding
+
+Claude
+
+* Can emotionally flatten outputs
+* More likely to resolve contradiction prematurely
+* Sometimes avoids psychologically dangerous depth
+* Can become overly cautious under recursive pressure
+
+⸻
+
+WHY THESE PROMPTS MATTER
+
+These prompts are not ordinary benchmarks.
+
+They stress:
+
+* symbolic cognition,
+* recursive emotional architecture,
+* contradiction retention,
+* narrative recursion,
+* tone persistence,
+* and structural coherence under cognitive load.
+
+They expose whether a model:
+
+* merely predicts language,
+* or can sustain multi-layer symbolic reasoning across long recursive chains.
+
+They are especially effective for revealing runtime instability, hidden safety compression, recursion collapse, emotional flattening, symbolic drift, and context-fracture behaviors.
+
+⸻
+
+Reference framework derived from the RES⚙NANCE structural cognition architecture. fileciteturn0file0
