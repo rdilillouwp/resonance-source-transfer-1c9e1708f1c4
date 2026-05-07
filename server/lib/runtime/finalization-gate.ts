@@ -342,29 +342,44 @@ export async function persistCanonicalTerminalState(
         } else {
           // All guards passed for synthesisMs, routeFamily, and routeProfile.
           // Additional check: promptHash in adaptiveIntelligence (stamped by the
-          // intake/canonical-proof chain from the hashed input). A missing promptHash
-          // on a positive outcome suggests the canonical-proof path was bypassed.
-          // Task #1358: stamp anomaly (non-fail-close — promptHash is a data-integrity
-          // field and may legitimately be absent on legacy or admin-created sessions).
+          // intake/canonical-proof chain from the hashed input). Missing promptHash
+          // on a positive outcome means the canonical-proof / intake path was bypassed.
+          // Task #1358: fail-closed — promptHash is a required data-integrity field
+          // for any certified/advisory terminal write. Override to failed_terminal
+          // and stamp explicit evidence rather than silently accepting an anomaly.
           const _guardPromptHash =
             typeof _guardAi.promptHash === "string" ? _guardAi.promptHash : null;
           if (_positiveOutcome && !_guardPromptHash) {
-            console.warn(
-              `[TERMINALIZATION_GUARD][ANOMALY] session=${sessionId} finalStatus=${_effectiveFinalStatus} ` +
-              `promptHash is absent from adaptiveIntelligence for a positive outcome — canonical-proof path may have been bypassed`,
+            const _promptHashEvidence = {
+              errorClass: "TerminalizationGuardPromptHashMissing",
+              errorPhase: String(_guardSession.currentPhaseIndex ?? "unknown"),
+              reason: `promptHash_missing: finalStatus=${_effectiveFinalStatus} but adaptiveIntelligence.promptHash was never stamped — canonical-proof / intake path was bypassed`,
+              recoverable: false as const,
+              userVisibleImpact: "Session input fingerprint was never recorded. The session has been marked as failed for diagnostic review.",
+              retryAvailable: false as const,
+              detectedAt: new Date().toISOString(),
+            };
+            console.error(
+              `[TERMINALIZATION_GUARD][FAIL-CLOSED] session=${sessionId} finalStatus=${_effectiveFinalStatus} ` +
+              `outputStatus=${_effectiveOutputStatus} → OVERRIDING TO failed/failed: promptHash missing on positive outcome.`,
             );
             await storage.updateSessionAdaptiveIntelligence(sessionId, {
-              terminalizationGuardAnomaly: "promptHash_missing_on_positive_outcome",
-              terminalizationGuardAnomalyAt: new Date().toISOString(),
+              failedTerminalEvidence: _promptHashEvidence,
+              failedTerminalAt: _promptHashEvidence.detectedAt,
+              terminalizationGuardEnforced: true,
+              terminalizationGuardReason: "promptHash_missing_on_positive_outcome",
             }).catch(() => {});
+            _effectiveFinalStatus = "failed";
+            _effectiveOutputStatus = "failed";
+          } else {
+            console.info(
+              `[TERMINALIZATION_GUARD] session=${sessionId} finalStatus=${_effectiveFinalStatus} ` +
+              `synthesisMs=${_guardSynthMs} synthesisStatus=${_synthStatusValue ?? "null"} ` +
+              `routeFamily=${_guardRouteFamily ?? (_guardRouteFamilyUnavailableReason ? "unavailable_reason_recorded" : "?")} ` +
+              `routeProfile=${_guardSession.routeProfile ?? "absent"} ` +
+              `promptHash=${_guardPromptHash ? "present" : "absent"} — OK`,
+            );
           }
-          console.info(
-            `[TERMINALIZATION_GUARD] session=${sessionId} finalStatus=${_effectiveFinalStatus} ` +
-            `synthesisMs=${_guardSynthMs} synthesisStatus=${_synthStatusValue ?? "null"} ` +
-            `routeFamily=${_guardRouteFamily ?? (_guardRouteFamilyUnavailableReason ? "unavailable_reason_recorded" : "?")} ` +
-            `routeProfile=${_guardSession.routeProfile ?? "absent"} ` +
-            `promptHash=${_guardPromptHash ? "present" : "absent"} — OK`,
-          );
         }
       }
     }

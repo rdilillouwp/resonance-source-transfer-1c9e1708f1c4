@@ -1929,10 +1929,31 @@ async function runSequentialLoop(
           if (synthResult.contradictionFlags && synthResult.contradictionFlags.length > 0) {
             await storage.updateSessionAdaptiveIntelligence(sessionId, { contradictionFlags: synthResult.contradictionFlags });
           }
-          // Task #1358 — write synthesisMs + routeFamily metadata so admin/QA can observe them on terminal sessions.
+          // Task #1358 — write the FULL synthesis-metadata contract so admin/QA can
+          // observe per-session synthesis telemetry on every terminal session.
+          // Snake_case keys are the contract names; legacy camelCase fields are kept
+          // alongside for backward compatibility with existing readers.
+          const _synthFallbackInputChars =
+            (synthOriginalInput?.length ?? 0) +
+            synthPhaseOutputsForSynth.reduce((acc, p) => acc + (p?.output?.length ?? 0), 0);
+          const _synthFallbackOutputChars = synthResult.synthesizedOutput?.length ?? 0;
+          const _synthFallbackStatus =
+            synthResult.qualityPass && _synthFallbackOutputChars > 0
+              ? "completed"
+              : (synthResult.synthesisFailureReason ? "failed" : "completed_degraded");
           await storage.updateSessionAdaptiveIntelligence(sessionId, {
+            synthesis_started_at: new Date(_synthFallbackStartMs).toISOString(),
+            synthesis_finished_at: new Date(_synthFallbackStartMs + _synthFallbackDurationMs).toISOString(),
+            synthesis_ms: _synthFallbackDurationMs,
+            synthesis_provider: (synthResult as any).synthesisProvider ?? process.env.SYNTHESIS_PROVIDER ?? "openai",
+            synthesis_model: (synthResult as any).synthesisModel ?? process.env.SYNTHESIS_MODEL ?? synthResult.synthesisModeUsed ?? "unknown",
+            synthesis_input_chars: _synthFallbackInputChars,
+            synthesis_output_chars: _synthFallbackOutputChars,
+            synthesis_status: _synthFallbackStatus,
+            // Legacy camelCase mirrors (kept for backward compatibility with existing readers)
             synthesisDurationMs: _synthFallbackDurationMs,
             synthesisMs: _synthFallbackDurationMs,
+            synthesisStatus: _synthFallbackStatus,
             synthesisSource: "sequential_loop_fallback",
           }).catch(err => console.warn(`[SYNTHESIS] Session ${sessionId}: failed to write synthesisDurationMs:`, err));
           const governorDecisionType = classifyDecisionType(synthResult.synthesizedOutput);
@@ -2248,10 +2269,29 @@ async function runSequentialLoop(
           if (synthResult.contradictionFlags && synthResult.contradictionFlags.length > 0) {
             await storage.updateSessionAdaptiveIntelligence(sessionId, { contradictionFlags: synthResult.contradictionFlags });
           }
-          // Task #1358 — write synthesisMs + routeFamily metadata.
+          // Task #1358 — write the FULL synthesis-metadata contract (snake_case
+          // contract names + legacy camelCase mirrors for backward compatibility).
+          const _synthSafetyInputChars =
+            (safetyInput?.length ?? 0) +
+            safetyPhaseOutputsForSynth.reduce((acc, p) => acc + (p?.output?.length ?? 0), 0);
+          const _synthSafetyOutputChars = synthResult.synthesizedOutput?.length ?? 0;
+          const _synthSafetyStatus =
+            synthResult.qualityPass && _synthSafetyOutputChars > 0
+              ? "completed"
+              : (synthResult.synthesisFailureReason ? "failed" : "completed_degraded");
           await storage.updateSessionAdaptiveIntelligence(sessionId, {
+            synthesis_started_at: new Date(_synthSafetyStartMs).toISOString(),
+            synthesis_finished_at: new Date(_synthSafetyStartMs + _synthSafetyDurationMs).toISOString(),
+            synthesis_ms: _synthSafetyDurationMs,
+            synthesis_provider: (synthResult as any).synthesisProvider ?? process.env.SYNTHESIS_PROVIDER ?? "openai",
+            synthesis_model: (synthResult as any).synthesisModel ?? process.env.SYNTHESIS_MODEL ?? synthResult.synthesisModeUsed ?? "unknown",
+            synthesis_input_chars: _synthSafetyInputChars,
+            synthesis_output_chars: _synthSafetyOutputChars,
+            synthesis_status: _synthSafetyStatus,
+            // Legacy camelCase mirrors
             synthesisDurationMs: _synthSafetyDurationMs,
             synthesisMs: _synthSafetyDurationMs,
+            synthesisStatus: _synthSafetyStatus,
             synthesisSource: "sequential_loop_safety_net",
           }).catch(err => console.warn(`[SEQ-SYNTHESIS-SAFETY] Session ${sessionId}: failed to write synthesisDurationMs:`, err));
           const safetyDecisionType = classifyDecisionType(synthResult.synthesizedOutput);

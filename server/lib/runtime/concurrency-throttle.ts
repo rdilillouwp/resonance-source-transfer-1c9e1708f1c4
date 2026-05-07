@@ -11,7 +11,24 @@ function readEnvInt(name: string, defaultValue: number, min = 1): number {
   return parsed;
 }
 
-const MAX_CONCURRENT = readEnvInt("MAX_CONCURRENT_AI_CALLS", 4);
+// Task #1358 — primary live control knob is `MAX_AI_CONCURRENT_SESSIONS`.
+// `MAX_CONCURRENT_AI_CALLS` is preserved as a backward-compatible alias for
+// existing deployments. Resolution order: MAX_AI_CONCURRENT_SESSIONS (primary)
+// → MAX_CONCURRENT_AI_CALLS (legacy) → default 4.
+function _resolveMaxConcurrent(): number {
+  const primary = process.env.MAX_AI_CONCURRENT_SESSIONS;
+  if (primary !== undefined && primary !== "") {
+    return readEnvInt("MAX_AI_CONCURRENT_SESSIONS", 4);
+  }
+  if (process.env.MAX_CONCURRENT_AI_CALLS !== undefined && process.env.MAX_CONCURRENT_AI_CALLS !== "") {
+    console.warn(
+      "[THROTTLE] Using legacy MAX_CONCURRENT_AI_CALLS; please set MAX_AI_CONCURRENT_SESSIONS instead.",
+    );
+    return readEnvInt("MAX_CONCURRENT_AI_CALLS", 4);
+  }
+  return 4;
+}
+const MAX_CONCURRENT = _resolveMaxConcurrent();
 const QUEUE_TIMEOUT_MS = readEnvInt("THROTTLE_QUEUE_TIMEOUT_MS", 120000);
 
 let activeCount = 0;
