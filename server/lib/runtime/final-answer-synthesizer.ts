@@ -2272,7 +2272,52 @@ function buildSynthesisPrompt(input: SynthesisInput): string {
       ? "\n" + HIGH_STAKES_DECISION_CONTRACT + "\n"
       : "";
 
-  return `${FIDELITY_CORE}
+  // Task #1352 — Front-load mandatory block scaffold for large-document and
+  // financial/real-estate sessions. The root cause of the Lodge session 16109
+  // synthesis failure was that the first synthesis candidate passed all 15
+  // quality checks but was missing all 5 required block delimiters — the
+  // CANONICAL_RESPONSE_SHELL at the bottom of the prompt was being drowned out
+  // by 60k chars of phase content between it and the model's attention.
+  //
+  // Detection: any session where (a) total phase output exceeds 15k chars
+  // (proxy for document-heavy analysis), or (b) the user input contains
+  // real-estate / financial deal-review keywords. Either condition signals
+  // that the synthesizer is working with long-form document content where
+  // structural emphasis must appear at token 1, not at the end of the prompt.
+  //
+  // The injected block is intentionally terse — it lists only the five anchor
+  // lines required to pass the structural contract validator, with a single
+  // declarative sentence of instruction. The full per-block requirements
+  // continue to be provided by CANONICAL_RESPONSE_SHELL later in the prompt.
+  const _totalPhaseChars = input.phaseOutputs.reduce((s, p) => s + (p.output?.length ?? 0), 0);
+  const _financialRealEstatePattern = /\b(cap rate|net operating income|noi|ebitda|acquisition cost|purchase price|cash.on.cash|debt service|dscr|loan.to.value|\bltv\b|vacancy rate|occupancy rate|cap ex|capex|pro.?forma|real estate|real-estate|deal review|property acquisition|hotel|lodge|resort|multifamily|apartment complex|commercial real estate|\bcre\b|industrial property|retail center|office building|investment property)\b/i;
+  const _isDocumentHeavySession = _totalPhaseChars > 15_000 || _financialRealEstatePattern.test(input.originalUserInput);
+  const documentStructureAnchor = _isDocumentHeavySession
+    ? `STRUCTURAL CONTRACT — READ THIS BEFORE ANYTHING ELSE:
+Your output MUST contain all five of these delimiter blocks, in this order, each delimiter on its own line:
+
+<!-- BLOCK_EXECUTIVE_BRIEF -->
+[content]
+<!-- /BLOCK_EXECUTIVE_BRIEF -->
+<!-- BLOCK_CORE_READ -->
+[content]
+<!-- /BLOCK_CORE_READ -->
+<!-- BLOCK_FULL_ANALYSIS -->
+[content]
+<!-- /BLOCK_FULL_ANALYSIS -->
+<!-- BLOCK_CONFIDENCE -->
+[content]
+<!-- /BLOCK_CONFIDENCE -->
+<!-- BLOCK_DEEP_VIEW -->
+[content]
+<!-- /BLOCK_DEEP_VIEW -->
+
+Omitting, renaming, or reordering ANY of these five blocks is a contract violation. Full requirements for each block appear later in this prompt.
+
+`
+    : "";
+
+  return `${documentStructureAnchor}${FIDELITY_CORE}
 
 ${QUESTION_SHAPE_RULES}
 

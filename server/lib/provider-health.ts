@@ -41,7 +41,7 @@
 // fall back to the next candidate anyway.
 // ─────────────────────────────────────────────────────────────────────────────
 
-import { resolveServerApiKey, PROVIDER_DEFAULT_MODELS } from "./runtime/providers/index";
+import { resolveServerApiKey, PROVIDER_DEFAULT_MODELS, setAnthropicFailoverEnabled } from "./runtime/providers/index";
 
 export type ProviderHealthStatus = "ok" | "degraded" | "unconfigured" | "pending";
 
@@ -409,11 +409,19 @@ export async function runProviderHealthChecks(): Promise<AllProviderHealth> {
 
   _health = { openai, anthropic, gemini };
 
+  // Task #1352 — Sync the failover-chain gate with the probe result.
+  // When no working model was found, Anthropic is removed from the runtime
+  // failover list so a genuine GPT failure doesn't burn a 404 round-trip.
+  // The gate is re-enabled automatically on any subsequent successful probe
+  // (e.g. admin manual refresh after the key is rotated).
+  const anthropicOperational = anthropic.status === "ok";
+  setAnthropicFailoverEnabled(anthropicOperational);
+
   console.log(
     `[provider-health] OpenAI: ${openai.status} | Anthropic: ${anthropic.status} | Gemini: ${gemini.status}`
   );
-  if (anthropic.status !== "ok" && anthropic.status !== "unconfigured") {
-    console.warn(`[provider-health] Anthropic degraded — fallback provider is non-functional. Error: ${anthropic.error}`);
+  if (!anthropicOperational && anthropic.status !== "unconfigured") {
+    console.warn(`[provider-health] Anthropic degraded — removed from failover chain. Error: ${anthropic.error}`);
   }
 
   return _health;

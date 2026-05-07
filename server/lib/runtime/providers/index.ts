@@ -43,6 +43,26 @@ export function getActiveLlmCallCount(): number {
 export function getGlobalLlmCallCount(): number { return _globalLlmCallCount; }
 export function resetGlobalLlmCallCount(): void { _globalLlmCallCount = 0; }
 
+// Task #1352 — Runtime flag maintained by the provider health probe.
+// When the Anthropic probe finds no working model at startup (all candidates
+// return 404), this flag is set to false and Anthropic is excluded from the
+// failover chain — preventing a guaranteed-to-fail 404 round-trip on every
+// genuine GPT failure. The probe re-enables the flag whenever a re-check
+// finds a working model. Starts true (optimistic) so Anthropic remains in the
+// chain before the first health check runs.
+let _anthropicFailoverEnabled = true;
+
+export function setAnthropicFailoverEnabled(enabled: boolean): void {
+  if (_anthropicFailoverEnabled !== enabled) {
+    if (enabled) {
+      console.log("[provider-health] Anthropic failover ENABLED — working model confirmed");
+    } else {
+      console.warn("[provider-health] WARN: Anthropic failover DISABLED — no accessible model found; Anthropic removed from failover chain");
+    }
+  }
+  _anthropicFailoverEnabled = enabled;
+}
+
 export type ProviderName = "openai" | "anthropic" | "gemini";
 
 const PROVIDER_ENV_KEYS: Record<string, string[]> = {
@@ -277,6 +297,13 @@ function getConfiguredFailoverPriority(): ProviderName[] {
 function isProviderAvailableAsFailover(provider: ProviderName): boolean {
   if (provider === "openai") {
     return resolveProviderStatus(provider) === "ACTIVE";
+  }
+  // Task #1352 — Anthropic: also require that the health probe confirmed at
+  // least one accessible model. Without this gate, every genuine GPT failure
+  // burns a guaranteed 404 round-trip against Anthropic when the API key has
+  // no model access, wasting the retry budget and masking the real failure.
+  if (provider === "anthropic") {
+    return _anthropicFailoverEnabled && !!resolveServerApiKey(provider);
   }
   return !!resolveServerApiKey(provider);
 }

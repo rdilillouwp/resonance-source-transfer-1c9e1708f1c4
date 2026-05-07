@@ -6776,7 +6776,7 @@ async function advanceSessionInner(
           .catch(() => {});
 
         // Hard timeout: if the full cognitive pipeline (hypothesis → adversarial →
-        // consequence sim → knowledge confidence) does not complete within 25 seconds,
+        // consequence sim → knowledge confidence) does not complete within the ceiling,
         // commit a fallback result and allow the session to advance without blocking.
         //
         // Commit-token protocol (single-writer guarantee):
@@ -6785,7 +6785,39 @@ async function advanceSessionInner(
         //   caller to claimCognitiveWrite wins and may write cognitiveModelingResult to DB.
         //   cognitiveTimedOut=true is set simultaneously by the timeout winner to prevent
         //   new intermediate writes from starting after the timeout has fired.
-        const COGNITIVE_TIMEOUT_MS = 25_000;
+        //
+        // Task #1352 — Document-aware cognitive sub-call ceiling.
+        // The previous hard 25s cap fires prematurely for large-document sessions:
+        // with a 34k-char PDF injected into each sub-call prompt, GPT-4o legitimately
+        // takes 30–60s on calls it would have completed. Cutting them off triggers a
+        // wasted infrastructure retry and (in the Lodge session) a broken Anthropic
+        // failover attempt. Scale the ceiling based on context volume signals:
+        //
+        //   (a) Attachment present → 45s base, scaling linearly up to 120s at 40k
+        //       input chars. The attachment text volume is assembled per-phase later
+        //       and isn't visible here, but attachment presence is a reliable signal
+        //       that per-prompt volume is large.
+        //   (b) No attachment → step table keyed on userInput char count:
+        //       < 5k chars  → 25s  (original baseline, short queries)
+        //       < 10k chars → 45s
+        //       < 20k chars → 60s
+        //       ≥ 20k chars → 90s
+        //
+        // The ceiling is logged so it is visible in the server console and any
+        // attached log drain for post-hoc audit.
+        const COGNITIVE_TIMEOUT_MS = (() => {
+          if (attachmentDocumentId) {
+            const scaled = 45_000 + Math.round((userInput.length / 40_000) * 75_000);
+            const resolved = Math.min(120_000, Math.max(45_000, scaled));
+            console.log(`[COGNITIVE] Session ${sessionId}: document-attached — cognitive timeout scaled to ${resolved}ms (inputChars=${userInput.length})`);
+            return resolved;
+          }
+          const chars = userInput.length;
+          if (chars >= 20_000) return 90_000;
+          if (chars >= 10_000) return 60_000;
+          if (chars >= 5_000) return 45_000;
+          return 25_000;
+        })();
         const cogToken = createCognitiveCommitToken();
         // Single-commit protocol: ALL cognitive artifacts are buffered in local variables
         // and written to DB in exactly one call inside if(pipelineWon). This guarantees
