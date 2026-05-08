@@ -157,6 +157,10 @@ integrations = ["javascript_openai_ai_integrations:2.0.0"]
 
 [userenv.shared]
 PAYPAL_MODE = "live"
+SYNTHESIS_NORMALIZATION_V1 = "1"
+DELIVERY_TIERS_V1 = "1"
+MASTER_COHERENCE_V1 = "1"
+RUNTIME_ATTRIBUTION_ENABLED = "1"
 
 [userenv.development]
 E2E_TEST_INVITE_CODE = "E2E_TEST_RUN"

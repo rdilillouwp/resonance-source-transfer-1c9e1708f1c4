@@ -7,8 +7,11 @@
  *
  * Eligibility conditions (all four must pass):
  *   1. benchmarkEligible === true
- *   2. Clean terminalClass (not DELIVERED_BUT_INCONSISTENT, FAILED_FINALIZATION, WITHHELD_OR_REJECTED)
- *   3. No structural-inconsistency advisoryWarnings
+ *   2. Clean terminalClass: HEALTHY_COMPLETED, COMPLETED_WITH_DEGRADED_PHASES,
+ *      COMPLETED_WITH_QUALITY_DEFICIENCY, or DELIVERED_BUT_INCONSISTENT
+ *      (FAILED_FINALIZATION and WITHHELD_OR_REJECTED remain excluded)
+ *   3. Fewer than 2 structural-inconsistency advisoryWarnings
+ *      (a single advisory note on an otherwise clean session is acceptable)
  *   4. isFallbackDelivered === false
  */
 
@@ -20,12 +23,19 @@ const CLEAN_TERMINAL_CLASSES = new Set<string>([
   TerminalClass.HEALTHY_COMPLETED,
   TerminalClass.COMPLETED_WITH_DEGRADED_PHASES,
   TerminalClass.COMPLETED_WITH_QUALITY_DEFICIENCY,
+  // DELIVERED_BUT_INCONSISTENT sessions still produced a usable answer and
+  // are valuable benchmark cases — minor structural notes should not exclude
+  // clean solo-testing runs from the harvest pool.
+  TerminalClass.DELIVERED_BUT_INCONSISTENT,
 ]);
 
 function hasStructuralInconsistencyWarning(advisoryWarnings: string[]): boolean {
-  return advisoryWarnings.some(w =>
+  // Only block when there are multiple structural inconsistency warnings —
+  // a single advisory note on an otherwise clean session is acceptable.
+  const matches = advisoryWarnings.filter(w =>
     /structural[\s_-]inconsistency/i.test(w) || /inconsistent[\s_-]structure/i.test(w)
   );
+  return matches.length >= 2;
 }
 
 export async function runBenchmarkHarvest(

@@ -391,8 +391,15 @@ async function checkCrossRunMemoryGate(sessionId: number): Promise<{
     }
 
     const conflicts = await storage.getEvidenceConflictsBySession(sessionId);
-    const hasUnresolvedConflicts = conflicts.some(c => c.conflictStatus === "unresolved_conflict" || c.conflictStatus === "strong_conflict");
-    if (hasUnresolvedConflicts) return { status: "ineligible", eligibleCount: eligibleItems.length, totalCount: items.length, eligibleSourceClasses, confidencePenalty: 1.0 };
+    // Only hard-block on strong (severe) conflicts — minor/unresolved conflicts
+    // allow degraded-mode contribution rather than full exclusion.
+    const hasStrongConflicts = conflicts.some(c => c.conflictStatus === "strong_conflict");
+    if (hasStrongConflicts) return { status: "ineligible", eligibleCount: eligibleItems.length, totalCount: items.length, eligibleSourceClasses, confidencePenalty: 1.0 };
+    const hasMinorConflicts = conflicts.some(c => c.conflictStatus === "unresolved_conflict");
+    if (hasMinorConflicts) {
+      console.warn(`[CRP] Cross-run memory gate: minor unresolved conflicts for session ${sessionId} — degraded mode (penalty 0.4)`);
+      return { status: "degraded", eligibleCount: eligibleItems.length, totalCount: items.length, eligibleSourceClasses, confidencePenalty: 0.4 };
+    }
 
     const hasProvenance = eligibleItems.every(i => !!i.sourceName && !!i.sourceType && !!i.evidenceType && !!i.collectionContext && !!i.timestampOrDateRange);
     if (!hasProvenance) {
@@ -439,7 +446,7 @@ export async function runCrossRunPatternDetection(currentSessionId: number): Pro
         sessionId: currentSessionId,
         action: "cross_run_pattern_memory_blocked",
         details: {
-          reason: "Evidence credibility gate: memory ineligible  -  unresolved conflicts detected",
+          reason: "Evidence credibility gate: memory ineligible — strong conflicts detected (minor/unresolved conflicts proceed in degraded mode)",
           eligibleCount: memoryGate.eligibleCount,
           totalCount: memoryGate.totalCount,
           eligibleSourceClasses: memoryGate.eligibleSourceClasses,
@@ -537,13 +544,15 @@ export async function runCrossRunPatternDetection(currentSessionId: number): Pro
       };
 
       const writeTimeConflicts = await storage.getEvidenceConflictsBySession(currentSessionId);
-      const writeTimeUnresolved = writeTimeConflicts.some(c => c.conflictStatus === "unresolved_conflict" || c.conflictStatus === "strong_conflict");
-      if (writeTimeUnresolved) {
+      // Only block pattern persistence on strong (severe) conflicts at write time.
+      // Minor unresolved conflicts allow degraded-mode contribution (penalty applied at gate above).
+      const writeTimeStrong = writeTimeConflicts.some(c => c.conflictStatus === "strong_conflict");
+      if (writeTimeStrong) {
         await storage.createAuditLog({
           sessionId: currentSessionId,
           action: "cross_run_pattern_memory_blocked",
           details: {
-            reason: "Write-time contradiction survival check failed: unresolved conflicts detected at persistence time",
+            reason: "Write-time contradiction survival check failed: strong conflicts detected at persistence time — minor/unresolved conflicts continue in degraded mode",
             signature,
           },
         });
