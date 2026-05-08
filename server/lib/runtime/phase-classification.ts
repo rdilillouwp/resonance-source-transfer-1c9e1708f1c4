@@ -149,21 +149,6 @@ const PHASE_CLASSIFICATION_REGISTRY: Record<string, PhaseClassification> = {
   "synthesis": "REQUIRED_ENFORCEMENT_PHASE",
   "final_synthesis": "REQUIRED_ENFORCEMENT_PHASE",
   "packaging": "REQUIRED_ENFORCEMENT_PHASE",
-
-  // Task #1371: ethics phase graph (decision_ethics_tradeoff route).
-  // Phases 1–9 are REQUIRED: the entire 10-step pipeline must execute for a
-  // valid ethics trace. Phase 10 (confidence classification) is OPTIONAL —
-  // its absence degrades the confidence signal but does not block synthesis.
-  "ethics_phase_1":  "REQUIRED_ENFORCEMENT_PHASE",
-  "ethics_phase_2":  "REQUIRED_ENFORCEMENT_PHASE",
-  "ethics_phase_3":  "REQUIRED_ENFORCEMENT_PHASE",
-  "ethics_phase_4":  "REQUIRED_ENFORCEMENT_PHASE",
-  "ethics_phase_5":  "REQUIRED_ENFORCEMENT_PHASE",
-  "ethics_phase_6":  "REQUIRED_ENFORCEMENT_PHASE",
-  "ethics_phase_7":  "REQUIRED_ENFORCEMENT_PHASE",
-  "ethics_phase_8":  "REQUIRED_ENFORCEMENT_PHASE",
-  "ethics_phase_9":  "REQUIRED_ENFORCEMENT_PHASE",
-  "ethics_phase_10": "OPTIONAL_ENHANCEMENT_PHASE",
 };
 
 // ═══════════════════════════════════════════════════════════════════════════
