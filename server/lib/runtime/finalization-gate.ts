@@ -202,10 +202,12 @@ export async function persistCanonicalTerminalState(
   // silently publishing an unsynthesized output.
   //
   // Enforcement rules:
-  //   • finalStatus ∈ {"certified", "degraded"} AND synthesisMs missing
+  //   • finalStatus ∈ {"certified", "degraded"} AND synthesisMs missing AND no exemption
   //     → override to failed/failed, stamp failedTerminalEvidence, block publish
-  //   • All other finalStatus values (failed, knowledge_gap, hardlocked, etc.)
-  //     → synthesisMs may legitimately be absent; no enforcement, just backfill
+  //   • finalStatus ∈ {"failed", "knowledge_gap", "hardlocked", etc.} AND synthesisMs missing
+  //     → diagnostic log only; backfill synthesisStatus="skipped_with_reason" if absent.
+  //     Non-positive outcomes legitimately have no synthesisMs (force-fail, early crash,
+  //     phase gate, provider error). Status is already failed — no override needed.
   //   • routeFamily missing on ANY outcome → backfill from session column (non-blocking)
   //
   // Mutates _effectiveFinalStatus / _effectiveOutputStatus which the V2
@@ -266,11 +268,20 @@ export async function persistCanonicalTerminalState(
         (_guardAi.routeFamilyUnavailableReason as string).length > 0;
       const _routeFamilyEffectivelyMissing = !_guardRouteFamily && !_guardRouteFamilyUnavailableReason;
 
-      if (_synthMsMissing && !_synthStatusExempted) {
+      // synthesisMs enforcement applies ONLY to positive outcomes (certified/degraded).
+      // Non-positive outcomes (failed, knowledge_gap, hardlocked, etc.) may legitimately
+      // have no synthesisMs — the synthesis path was never reached (force-fail, early crash,
+      // phase gate, provider error). Enforcing synthesisMs on failed sessions would
+      // incorrectly override every stall-recovered or early-failed session to failed/failed,
+      // which is already their final state (no-op) but stamps misleading guardian evidence.
+      //
+      // For positive outcomes (certified/degraded) synthesisMs MUST be present — a session
+      // publishing as advisory or certified without having run synthesis is a bypass anomaly.
+      if (_synthMsMissing && !_synthStatusExempted && _positiveOutcome) {
         const _bypassEvidence = {
           errorClass: "TerminalizationGuardBypassDetected",
           errorPhase: String(_guardSession.currentPhaseIndex ?? "unknown"),
-          reason: `synthesisMs_missing: finalStatus=${_effectiveFinalStatus} but synthesisMs was never stamped and no synthesis exemption (skipped_with_reason/not_reached) was recorded — synthesis path was bypassed or terminated without recording`,
+          reason: `synthesisMs_missing: finalStatus=${_effectiveFinalStatus} (positive outcome) but synthesisMs was never stamped and synthesisStatus is not "skipped_with_reason" — synthesis path was bypassed or terminated without recording`,
           recoverable: false as const,
           userVisibleImpact: "Analysis synthesis path could not be verified. The session has been marked as failed for diagnostic review.",
           retryAvailable: false as const,
@@ -278,19 +289,36 @@ export async function persistCanonicalTerminalState(
         };
         console.error(
           `[TERMINALIZATION_GUARD][FAIL-CLOSED] session=${sessionId} finalStatus=${_effectiveFinalStatus} ` +
-          `outputStatus=${_effectiveOutputStatus} → OVERRIDING TO failed/failed: synthesisMs missing (all terminal writes). ` +
-          `positiveOutcome=${_positiveOutcome} synthesisStatus=${_synthStatusValue ?? "null"} ` +
+          `outputStatus=${_effectiveOutputStatus} → OVERRIDING TO failed/failed: synthesisMs missing on positive outcome. ` +
+          `synthesisStatus=${_synthStatusValue ?? "null"} ` +
           `routeProfile=${_guardSession.routeProfile ?? "?"} phase=${_guardSession.currentPhaseIndex ?? "?"}`,
         );
         await storage.updateSessionAdaptiveIntelligence(sessionId, {
           failedTerminalEvidence: _bypassEvidence,
           failedTerminalAt: _bypassEvidence.detectedAt,
           terminalizationGuardEnforced: true,
-          terminalizationGuardReason: "synthesisMs_missing_all_terminal_writes",
+          terminalizationGuardReason: "synthesisMs_missing_positive_outcome",
         }).catch(() => {});
         _effectiveFinalStatus = "failed";
         _effectiveOutputStatus = "failed";
-      } else if (_routeFamilyEffectivelyMissing) {
+      } else if (_synthMsMissing && !_synthStatusExempted && !_positiveOutcome) {
+        // Non-positive outcome with missing synthesisMs — log for diagnostics but do NOT
+        // override the status (session already failed; override adds no information).
+        console.warn(
+          `[TERMINALIZATION_GUARD][DIAGNOSTIC] session=${sessionId} finalStatus=${_effectiveFinalStatus} ` +
+          `synthesisMs missing on non-positive outcome (expected for force-fail/early-crash paths). ` +
+          `synthesisStatus=${_synthStatusValue ?? "null"} phase=${_guardSession.currentPhaseIndex ?? "?"}`,
+        );
+        // Backfill synthesisStatus so future reads know this was a pre-synthesis failure.
+        if (!_synthStatusValue) {
+          storage.updateSessionAdaptiveIntelligence(sessionId, {
+            synthesisStatus: "skipped_with_reason",
+            synthesisSkippedReason: `pre_synthesis_terminal: session failed before reaching synthesis (finalStatus=${_effectiveFinalStatus})`,
+            synthesisSkippedBackfilledAtTerminal: true,
+          }).catch(() => {});
+        }
+      }
+      if (_routeFamilyEffectivelyMissing) {
         // routeFamily (or routeFamilyUnavailableReason) is mandatory for ALL terminal
         // writes — not just positive outcomes. Route classification is the execution
         // governor's first act; a missing routeFamily on any terminal state means the

@@ -537,7 +537,7 @@ async function run(): Promise<void> {
     adminFlowLog.inviteSource = "env_INVITE_CODE";
   }
 
-  const verifyResp = await http(adminJar, "GET", "/api/admin/invite-codes", undefined, true);
+  const verifyResp = await http(adminJar, "GET", "/api/admin/invites", undefined, true);
   const allCodes: any[] = verifyResp.json?.inviteCodes ?? verifyResp.json?.codes ?? [];
   const verifiedInvite = allCodes.find((c: any) => c.code === inviteCode) ?? inviteRecord;
   adminFlowLog.inviteVerification = {
