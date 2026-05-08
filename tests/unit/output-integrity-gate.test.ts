@@ -273,13 +273,13 @@ describe("checkOutputIntegrityGate", () => {
     expect(result.gateBypassReason).toBe("publication_state_withheld");
   });
 
-  // ── Task #1359 bypass (h): synthesisStatus=not_reached ─────────────────
-  // Sessions where synthesis terminated before completion (TASK1250 assertion
-  // fired, catch block ran) stamp synthesisStatus:"not_reached". The gate
-  // must bypass ALL checks for these sessions so the 120-second synthesis
-  // recovery ladder is never triggered on emergency-assembled content.
+  // ── synthesisStatus=not_reached: hardened invariant (Fix 2, Task #1358) ──
+  // "not_reached" is NOT a gate bypass. Fix 2 retired this exemption so that
+  // sessions terminating before synthesis still face the absolute floor and
+  // placeholder-stub checks. A session with synthesisStatus="not_reached" is
+  // treated identically to a session with no synthesisStatus.
 
-  it("(h1) not_reached: bypasses even with short output (below absolute minimum)", () => {
+  it("(h1) not_reached + short output: BREACHES absolute minimum (no bypass granted)", () => {
     const result = checkOutputIntegrityGate({
       sessionId,
       synthesizedOutput: str(371),
@@ -287,12 +287,13 @@ describe("checkOutputIntegrityGate", () => {
       publicationState: "advisory",
       synthesisStatus: "not_reached",
     });
-    expect(result.passed).toBe(true);
-    expect(result.breach).toBe(false);
-    expect(result.gateBypassReason).toBe("synthesis_not_reached");
+    expect(result.passed).toBe(false);
+    expect(result.breach).toBe(true);
+    expect(result.breachType).toBe("BREACH_OUTPUT_COLLAPSE");
+    expect(result.gateBypassReason).toBeNull();
   });
 
-  it("(h2) not_reached: bypasses even with empty output (gate trusts upstream enforcement)", () => {
+  it("(h2) not_reached + empty output: BREACHES (gate enforces absolute floor, no not_reached bypass)", () => {
     const result = checkOutputIntegrityGate({
       sessionId,
       synthesizedOutput: null,
@@ -300,12 +301,13 @@ describe("checkOutputIntegrityGate", () => {
       publicationState: "advisory",
       synthesisStatus: "not_reached",
     });
-    expect(result.passed).toBe(true);
-    expect(result.breach).toBe(false);
-    expect(result.gateBypassReason).toBe("synthesis_not_reached");
+    expect(result.passed).toBe(false);
+    expect(result.breach).toBe(true);
+    expect(result.breachType).toBe("BREACH_OUTPUT_COLLAPSE");
+    expect(result.gateBypassReason).toBeNull();
   });
 
-  it("(h3) not_reached: bypasses even with placeholder-stub content", () => {
+  it("(h3) not_reached + placeholder-stub: BREACHES stub detection (no not_reached bypass)", () => {
     const stub = "I'm sorry, I cannot provide this analysis. " + str(800);
     const result = checkOutputIntegrityGate({
       sessionId,
@@ -314,18 +316,20 @@ describe("checkOutputIntegrityGate", () => {
       publicationState: "advisory",
       synthesisStatus: "not_reached",
     });
-    expect(result.passed).toBe(true);
-    expect(result.breach).toBe(false);
-    expect(result.gateBypassReason).toBe("synthesis_not_reached");
+    expect(result.passed).toBe(false);
+    expect(result.breach).toBe(true);
+    expect(result.breachType).toBe("BREACH_PLACEHOLDER_STUB");
+    expect(result.gateBypassReason).toBeNull();
   });
 
-  // ── Task #1359 bypass (i): synthesisStatus=completed + no collapse ──────
-  // Sessions where synthesis completed and there is no significant collapse
-  // relative to the baseline (outputLen ≥ baseline * 80%, or no baseline)
-  // are exempt from the absolute-minimum (750-char) and relative-floor checks.
-  // Empty-output (a) and placeholder-stub (d) checks remain enforced.
+  // ── synthesisStatus=completed: hardened absolute floor (Fix 1, Task #1358) ─
+  // The absolute minimum (750-char) is now unconditional: it runs BEFORE the
+  // synthesis_completed_no_collapse bypass. "completed" (and its canonical alias
+  // "succeeded") only waive the RELATIVE floor (check c), never the absolute
+  // floor (check b). Sessions where synthesis "completed" with < 750 chars
+  // indicate a canned-stub output, not legitimate short analysis.
 
-  it("(i1) completed + no baseline: bypasses absolute-minimum for short-but-real output", () => {
+  it("(i1) completed + no baseline + short output (360ch): BREACHES absolute minimum", () => {
     const result = checkOutputIntegrityGate({
       sessionId,
       synthesizedOutput: str(360),
@@ -333,12 +337,13 @@ describe("checkOutputIntegrityGate", () => {
       publicationState: "advisory",
       synthesisStatus: "completed",
     });
-    expect(result.passed).toBe(true);
-    expect(result.breach).toBe(false);
-    expect(result.gateBypassReason).toBe("synthesis_completed_no_collapse");
+    expect(result.passed).toBe(false);
+    expect(result.breach).toBe(true);
+    expect(result.breachType).toBe("BREACH_OUTPUT_COLLAPSE");
+    expect(result.gateBypassReason).toBeNull();
   });
 
-  it("(i2) completed + equal baseline: bypasses absolute-minimum (no collapse)", () => {
+  it("(i2) completed + equal baseline (616ch): BREACHES absolute minimum (616 < 750)", () => {
     const result = checkOutputIntegrityGate({
       sessionId,
       synthesizedOutput: str(616),
@@ -346,9 +351,10 @@ describe("checkOutputIntegrityGate", () => {
       publicationState: "certified",
       synthesisStatus: "completed",
     });
-    expect(result.passed).toBe(true);
-    expect(result.breach).toBe(false);
-    expect(result.gateBypassReason).toBe("synthesis_completed_no_collapse");
+    expect(result.passed).toBe(false);
+    expect(result.breach).toBe(true);
+    expect(result.breachType).toBe("BREACH_OUTPUT_COLLAPSE");
+    expect(result.gateBypassReason).toBeNull();
   });
 
   it("(i3) completed + ≥80% of large baseline: bypasses relative-floor", () => {

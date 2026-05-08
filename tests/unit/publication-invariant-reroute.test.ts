@@ -72,7 +72,8 @@ afterAll(() => {
 // ─── Helpers ────────────────────────────────────────────────────────────────
 
 // A substantive body that satisfies every quality gate assertion: no BLOCK_*
-// markers, not a canned refusal, ≥ 300 chars, contains a decision statement.
+// markers, not a canned refusal, ≥ 750 chars (Task #1358 collapse floor),
+// contains a decision statement.
 const CLEAN_SUBSTANTIVE_BODY =
   "Decision: Proceed with the proposed strategy. The evidence across all evaluated " +
   "perspectives consistently supports a measured implementation with explicit " +
@@ -80,7 +81,14 @@ const CLEAN_SUBSTANTIVE_BODY =
   "during the initial phase — this is the binding factor that determines execution " +
   "velocity. If resource availability changes, the sequencing should be revisited " +
   "before the next milestone. Start today by confirming team capacity and setting " +
-  "the first checkpoint date.";
+  "the first checkpoint date. " +
+  "Secondary consideration: the regulatory environment in two of the three target regions " +
+  "is shifting in ways that favour early movers. Proceeding now positions the team ahead " +
+  "of the compliance window and creates a measurable advantage over competitors who defer. " +
+  "Resource allocation for this initiative should be ring-fenced at the leadership level to " +
+  "prevent mid-cycle reprioritisation from collapsing the timeline. The single most " +
+  "important near-term action is confirming the execution lead and setting the first " +
+  "milestone review date.";
 
 async function resolveAndEnrich(sessionId: number, overrides: Record<string, unknown> = {}) {
   const { resolveTerminalOutcome } = await import(

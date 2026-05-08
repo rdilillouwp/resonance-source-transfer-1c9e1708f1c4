@@ -148,7 +148,7 @@ outputType = "console"
 
 [[workflows.workflow.tasks]]
 task = "shell.exec"
-args = "BASE_URL=http://localhost:5000 INVITE_CODE=FINALBETA35RERUN START_FROM_IDX=14 npx tsx scripts/qa/run-beta35-rerun.ts"
+args = "BASE_URL=http://localhost:5000 INVITE_CODE=FINALBETA35RERUN npx tsx scripts/qa/run-beta35-rerun.ts"
 
 [agent]
 integrations = ["javascript_openai_ai_integrations:2.0.0"]

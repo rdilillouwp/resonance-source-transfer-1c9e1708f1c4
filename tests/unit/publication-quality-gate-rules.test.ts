@@ -34,7 +34,9 @@ import {
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
 const SHORT_BODY = "Short answer.";
-const LONG_BODY = "A".repeat(305);
+// Must be ≥750 chars to satisfy the Task #1358 CERTIFIED/ADVISORY_OUTPUT_COLLAPSE floor
+// that checkPublicationStateInvariants now enforces.
+const LONG_BODY = "A".repeat(760);
 
 function makeOutcome(
   overrides: Partial<TerminalOutcome> & { publicationState: TerminalOutcome["publicationState"] },

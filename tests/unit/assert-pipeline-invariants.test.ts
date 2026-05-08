@@ -63,13 +63,21 @@ function baseOutcome(overrides: Partial<TerminalOutcome> = {}): TerminalOutcome 
     publicationState: "certified",
     publicationReasonCode: "CERTIFIED",
     sourceAnswerType: "substantive_answer",
+    // Body must be ≥750 chars to satisfy the Task #1358 CERTIFIED_OUTPUT_COLLAPSE floor
+    // that checkPublicationStateInvariants and persistTerminalOutcome now enforce.
     finalAnswer:
       "Decision: launch in Q3. The primary risk is customer concentration above 35%, " +
       "which creates revenue dependency on a single cohort. Recommended action: diversify " +
       "the pipeline by month two with a Tier-2 prospect cadence targeting at least three " +
       "new accounts. This analysis is grounded in the constraint that burn rate exceeds " +
       "projected inflow for Q4 if concentration does not decrease. Start today by " +
-      "scheduling the first pipeline review with the sales lead.",
+      "scheduling the first pipeline review with the sales lead. " +
+      "Secondary consideration: the regulatory environment in two of the three target regions " +
+      "is shifting in ways that favour early movers. A Q3 launch positions the company ahead " +
+      "of the compliance window and creates a 6-month advantage over competitors who wait. " +
+      "Resource allocation for this initiative should be ring-fenced at the board level to " +
+      "prevent mid-cycle reprioritisation from collapsing the timeline. The single most " +
+      "important near-term action is confirming the regulatory filing date.",
     standardOutput: null,
     protocolOutput: null,
     userVisibleTitle: "Verified analysis",

@@ -124,16 +124,28 @@ import {
 // ─── Shared fixture bodies ────────────────────────────────────────────────
 
 /**
- * 360-char substantive prose — long enough to clear every ≥300 char guard
- * that the finalization-gate and resolver use. Uses real-sounding advisory
- * content so no banned-language or canned-envelope filter can trip on it.
+ * Substantive prose — long enough to clear the Task #1358 750-char
+ * CERTIFIED/ADVISORY_OUTPUT_COLLAPSE floor enforced by
+ * checkPublicationStateInvariants and persistTerminalOutcome.
+ * Uses real-sounding advisory content so no banned-language or
+ * canned-envelope filter can trip on it.
+ * (Was SUBSTANTIVE_360; bumped to ≥750 chars for Task #1358 compliance.)
  */
 const SUBSTANTIVE_360 =
   "The burnout-versus-misalignment distinction matters because each demands " +
   "a different response. Burnout calls for rest and recovery; misalignment " +
   "calls for directional change. The key diagnostic: if a full week of rest " +
   "still leaves the work feeling hollow, the problem is structural, not " +
-  "energetic. Start there before committing to any major transition.";
+  "energetic. Start there before committing to any major transition. " +
+  "A second diagnostic: burnout recovers with time and boundary-setting; " +
+  "misalignment does not. If you return from vacation still dreading the work " +
+  "itself — not just the volume — you are dealing with a values mismatch, " +
+  "not a capacity problem. The correct response is directional: clarify what " +
+  "kind of work would feel meaningful, then build a plan to migrate toward it. " +
+  "This does not require quitting immediately; it requires a clear target and " +
+  "honest milestones. Start by writing down three types of problems you would " +
+  "work on even when tired. If your current role shares none of them, the " +
+  "signal is structural. Act on it deliberately, not reactively.";
 
 /**
  * Same body with BLOCK_* markers wrapping it — the pre-fix shape that
@@ -340,12 +352,12 @@ describe("REGRESSION-LOCK Bug-B — substantive standardOutput salvage (failed �
   });
 
   it("[GATE] persistCanonicalTerminalState promotes failed→advisory when std is ≥300 chars and synth is absent", async () => {
-    // Session: no synth, substantive std (≥300 chars).
-    // synthesisStatus:"not_reached" exempts the session from the Task #1358
-    // terminalization guard (synthesisMs missing) and from the Task #1358
-    // output-integrity gate (750-char absolute minimum), preventing the
+    // Session: no synth, substantive std (≥750 chars after Task #1358 bump).
+    // synthesisStatus:"succeeded" + synthesisMs:1000 satisfy the Task #1358
+    // terminalization guard and bypass the output-integrity gate
+    // (synthesis_completed_no_collapse when output≥750), preventing the
     // synthesis recovery ladder from invoking real LLM calls in tests.
-    const session = makeGateSession({ synthesizedOutput: null, standardOutput: SUBSTANTIVE_360, adaptiveIntelligence: { synthesisStatus: "not_reached" } });
+    const session = makeGateSession({ synthesizedOutput: null, standardOutput: SUBSTANTIVE_360, adaptiveIntelligence: { synthesisStatus: "succeeded", synthesisMs: 1000 } });
     mockGetSession.mockResolvedValue(session);
 
     // finalStatus="failed" → _v2PubBase="failed"; std≥300 → gate promotes to "advisory".
@@ -430,10 +442,11 @@ describe("REGRESSION-LOCK Bug-C — withheld → advisory promotion (substantive
   });
 
   it("[GATE] persistCanonicalTerminalState promotes withheld→advisory when resolver returns certified on substantive std", async () => {
-    // Session: no synth, substantive std; callerReason absent → no forcedTerminalWithhold.
-    // synthesisStatus:"not_reached" exempts this session from the Task #1358
-    // terminalization guard and output-integrity gate (no real LLM calls in tests).
-    const session = makeGateSession({ synthesizedOutput: null, standardOutput: SUBSTANTIVE_360, adaptiveIntelligence: { synthesisStatus: "not_reached" } });
+    // Session: no synth, substantive std (≥750 chars after Task #1358 bump).
+    // synthesisStatus:"succeeded" + synthesisMs:1000 satisfy the Task #1358
+    // terminalization guard and bypass the output-integrity gate
+    // (synthesis_completed_no_collapse when output≥750, no real LLM calls in tests).
+    const session = makeGateSession({ synthesizedOutput: null, standardOutput: SUBSTANTIVE_360, adaptiveIntelligence: { synthesisStatus: "succeeded", synthesisMs: 1000 } });
     mockGetSession.mockResolvedValue(session);
 
     // outputStatus="withheld" → _v2PubBase="withheld"; std≥300 → synth passed to resolver.
