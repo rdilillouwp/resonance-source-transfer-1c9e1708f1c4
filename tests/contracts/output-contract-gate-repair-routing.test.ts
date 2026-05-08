@@ -57,7 +57,13 @@ const SUBSTANTIVE_CLEAN =
   "cash-flow pressure while customer concentration remains above 30%. " +
   "Recommended action: extend the credit line before the next payroll cycle. " +
   "This analysis is grounded in the constraint that cash reserves cover only " +
-  "six weeks of operations. Start today by calling your bank relationship manager.";
+  "six weeks of operations. Start today by calling your bank relationship manager. " +
+  "The dominant constraint is liquidity: until the credit line is extended, all " +
+  "discretionary spending should be paused. If the bank declines the extension, " +
+  "the fallback is a factored receivables arrangement — slower but achievable " +
+  "within two weeks. WHEN THIS CHANGES: if customer concentration drops below " +
+  "20% organically within the next quarter, the urgency of the credit extension " +
+  "decreases and a more conservative cash-management posture becomes viable.";
 
 const PERSONAL_ADVISORY_COMPLIANT =
   "Being stuck is often a symptom of trying to choose direction before testing it.\n\n" +

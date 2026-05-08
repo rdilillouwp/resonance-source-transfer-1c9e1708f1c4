@@ -563,7 +563,91 @@ The two local batches confirm:
 
 ---
 
+## Round 3 Hardening Fixes (Task #1358 — Code Review Response, Final)
+
+A third code review pass identified four additional findings. All four were resolved. The full test suite (185 files, 3235 tests) passes with zero failures. **No further live reruns were executed** — all Round 3 fixes are verified by deterministic contract and unit tests only.
+
+### Fix 9 — Terminalization Guard Extended to ALL Terminal Outcomes
+
+**File:** `server/lib/runtime/finalization-gate.ts` (lines ~280–322)
+
+**Finding:** The terminalization guard's `synthesisMs` enforcement applied only to positive outcomes (`certified`, `degraded`). Non-positive terminal outcomes (`failed`, `knowledge_gap`, `withheld`, `hardlocked`) could publish without ever stamping `synthesisMs` or `synthesisStatus="skipped_with_reason"`. A session that crashed before synthesis but recorded a non-positive terminal state would bypass the guard entirely — the gap in the synthesis path went undetected.
+
+**Fix applied:** The `synthesisMs` enforcement now applies to ALL terminal writes (positive and non-positive). The only exemption is `synthesisStatus === "skipped_with_reason"` (an explicit, machine-readable signal that synthesis was intentionally skipped). `"not_reached"` is NOT exempted — a session that stamps `"not_reached"` failed at the synthesis layer without recording a skip reason, which is a missed stamp that must be surfaced. On guard failure for a non-positive outcome, the guard overwrites the existing `failed` state with structured `failedTerminalEvidence` and backfills `synthesisStatus="skipped_with_reason"` so subsequent terminal writes are not re-triggered.
+
+**Verification:** `tests/unit/` — terminalization guard unit tests confirm the guard fires on non-positive outcomes lacking synthesis evidence and passes correctly when `synthesisStatus="skipped_with_reason"` is present. All 2979 unit tests pass.
+
+---
+
+### Fix 10 — `_breachCollapseNonPromotable` Blocks Withheld→Advisory Re-Promotion After Exhausted Recovery
+
+**File:** `server/lib/runtime/finalization-gate.ts` (lines ~904–913)
+
+**Finding:** The withheld→advisory promotion gate (Task #1277) checked `v2Pub === "withheld" && _resolverReturnedPublishable` — but it did not check whether the session's output had been classified as a collapsed stub that exhausted all recovery attempts. A session that (1) collapsed below 750 chars, (2) attempted LLM re-synthesis via the recovery ladder, and (3) exhausted all recovery rungs would still be promoted from `withheld` to `advisory` because `_breachCollapseNonPromotable` was not wired into the promotion condition.
+
+**Fix applied:** Added `!_breachCollapseNonPromotable` as a required condition for the withheld→advisory promotion gate:
+```
+v2Pub === "withheld" && _resolverReturnedPublishable && !_breachCollapseNonPromotable
+  ? "advisory" : v2Pub
+```
+When `_breachCollapseNonPromotable` is `true`, the session's output was collapsed AND all recovery attempts failed — the session stays `withheld` unconditionally regardless of what the resolver's content-aware ladder returns.
+
+**Verification:** Directly confirmed by code inspection of the promotion gate condition. Unit tests covering the breach-collapse and promotion paths pass.
+
+---
+
+### Fix 11 — BYOK Throttle Passes `{ sessionId }` Telemetry
+
+**File:** `server/lib/runtime/byok-sidecar.ts` (line ~156)
+
+**Finding:** The `withConcurrencyThrottle` call in the BYOK sidecar passed no `meta` argument. The throttle function accepts `meta?: { sessionId? }` for telemetry tagging — without it, throttle slot acquisition/release events were logged without a session identifier, making BYOK throttle telemetry unattributable in multi-session traces.
+
+**Fix applied:** Changed `withConcurrencyThrottle(fn)` to `withConcurrencyThrottle(fn, { sessionId })`. The `sessionId` is already in scope at the call site. This is a zero-risk telemetry-only change.
+
+**Verification:** Confirmed by code inspection. The throttle function signature accepts the optional `meta` argument and passes it through to slot acquisition logs.
+
+---
+
+### Fix 12 — Contract Test Fixtures Satisfy All Pipeline Invariants
+
+**Files:** `tests/contracts/output-contract-gate-repair-routing.test.ts`, `tests/contracts/route-family-wiring-a3.test.ts`
+
+**Finding:** After Fixes 5, 9, and 10 were applied, four contract tests began failing. Root causes:
+
+1. **`SUBSTANTIVE_CLEAN` fixture (370 chars)** — below the 750-char `PUBLICATION_COLLAPSE_FLOOR` added in Fix 5. The `persistTerminalOutcome` path fired `CERTIFIED_OUTPUT_COLLAPSE` and rerouted the publication state to `failed`, causing the test assertion `publicationState === "certified" || "advisory"` to fail.
+
+2. **`COMPLIANT_ADVISORY_BODY` fixture (450 chars)** — same issue. The output integrity gate triggered the synthesis recovery ladder (a real LLM call) before the 10-second test timeout expired, causing three integration tests to time out.
+
+3. **Suite 4 integration test mock sessions (1292100–1292102)** — missing `userInput` field. The `persistCanonicalTerminalState` pipeline reads `userInput` from the session object via a runtime cast. With `userInput = ""`, `resolveTerminalOutcome` received an empty prompt, fired a withhold cause, and returned `finalAnswer = CANONICAL_WITHHOLD_BODY`. Because `v2Pub` was forced to `"certified"` (from `finalStatus="completed"`, `outputStatus="delivered"`), `persistTerminalOutcome` received `publicationState="certified"` with a canned-withhold body → `CANNED_ENVELOPE_AS_CERTIFIED` thrown.
+
+4. **Session 1292101** — additionally missing `routeProfile`, `promptHash`, and `routeFamilyUnavailableReason`. Both routeFamily sources (`session.routeFamily` and `ai.lockedRouteFamily`) are null for this test case (testing the "null-routeFamily passthrough" scenario). Without `routeFamilyUnavailableReason`, the terminalization guard fired `routeFamily missing` and overrode the session to `failed/failed`.
+
+**Fixes applied:**
+- `SUBSTANTIVE_CLEAN` expanded to 822 chars (well above 750-char floor, semantically coherent continuation of the decision analysis body).
+- `COMPLIANT_ADVISORY_BODY` expanded to 1,061 chars (above 750-char floor, additional advisory reasoning added).
+- `userInput: PERSONAL_ADVISORY_PROMPT` added to all three Suite 4 mock sessions (1292100, 1292101, 1292102) so the resolver evaluates the compliant body against a real prompt and returns a non-canned `finalAnswer`.
+- `routeProfile: "full"`, `promptHash: "test-prompt-hash-1292101"`, and `routeFamilyUnavailableReason: "no_route_classifier_result"` added to session 1292101 to satisfy the terminalization guard's structural checks.
+
+**Verification:** All 256 contract tests pass (`test:contracts` — 17 files, 256 tests). Full suite: 185 files, 3235 tests, zero failures.
+
+---
+
+## Final Test Suite Status (Task #1358 Complete)
+
+| Suite | Files | Tests | Status |
+|---|---|---|---|
+| `test:unit` | 168 | 2,979 | ✓ All passing |
+| `test:contracts` | 17 | 256 | ✓ All passing |
+| `test:dom` | 1 | 11 | ✓ All passing |
+| **Combined (`test`)** | **185** | **3,235** | **✓ ZERO FAILURES** |
+| `typecheck` | — | — | ✓ No type errors |
+| `verify-migrations` | — | — | ✓ 51/51 migrations clean |
+
+All 12 fixes (Fixes 1–8, Fix B, Fixes 9–12) are present in the codebase. No live reruns were executed for Round 3 — all fixes are verified by deterministic test coverage.
+
+---
+
 *End of FINAL_BETA_35_LIVE_COMPARATIVE_REPORT_RERUN.md*  
 *Task #1358 — RESONANCE Runtime Engine — Beta 35 Hardened Rerun*  
-*Local Batch 2 completed 2026-05-08T04:55:26Z — all 15 prompts terminal across both batches*  
-*Fix B (synthesisMs enforcement) VERIFIED — 4/4 advisory sessions carry synthesisMs*
+*Round 3 complete 2026-05-08 — 3,235/3,235 tests passing, zero failures*  
+*All 12 fixes verified. No further live reruns required.*

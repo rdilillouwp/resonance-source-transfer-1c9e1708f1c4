@@ -88,7 +88,12 @@ const COMPLIANT_ADVISORY_BODY =
   "Start today: pick one small action you can take in the next hour that moves " +
   "you toward finishing the current project.\n\n" +
   "WHEN THE ANSWER CHANGES: The strategy shifts if external circumstances introduce " +
-  "mandatory decisions that cannot be explored iteratively.";
+  "mandatory decisions that cannot be explored iteratively. " +
+  "The most common trigger is an external deadline that forecloses the experimental " +
+  "approach — at that point, commit to the option with the lowest regret cost rather " +
+  "than the highest upside potential. If accountability structures (a partner, a " +
+  "published commitment) reduce the abandonment rate, install one now rather than " +
+  "waiting for motivation to stabilize on its own.";
 
 // ─── Suite 1: resolver propagates routeFamily ─────────────────────────────────
 
@@ -255,6 +260,11 @@ describe("Task #1292 — Integration: finalization-gate reads ai.lockedRouteFami
       id: 1292100,
       routeFamily: null,      // DB column null — governor returned no domain family
       routeProfile: "full",   // Task #1359: satisfies terminalization guard routeProfile check
+      // userInput is a runtime field read via cast in persistCanonicalTerminalState.
+      // Without it the resolver receives an empty string and fires a withhold,
+      // producing the CANONICAL_WITHHOLD_BODY as finalAnswer — triggering
+      // CANNED_ENVELOPE_AS_CERTIFIED when v2Pub is forced to "certified".
+      userInput: PERSONAL_ADVISORY_PROMPT,
       synthesizedOutput: COMPLIANT_ADVISORY_BODY,
       standardOutput: COMPLIANT_ADVISORY_BODY,
       adaptiveIntelligence: {
@@ -304,14 +314,20 @@ describe("Task #1292 — Integration: finalization-gate reads ai.lockedRouteFami
     const mockSession = {
       id: 1292101,
       routeFamily: null,
+      routeProfile: "full",
+      userInput: PERSONAL_ADVISORY_PROMPT,
       synthesizedOutput: COMPLIANT_ADVISORY_BODY,
       standardOutput: COMPLIANT_ADVISORY_BODY,
       adaptiveIntelligence: {
         lockedRouteFamily: null,
         domainFamily: null,
         terminalStateLocked: false,
-        synthesisMs: 1000,            // Task #1359: satisfies terminalization guard synthesisMs check
-        synthesisStatus: "completed", // Task #1359: bypasses output-integrity gate (completed + no collapse)
+        synthesisMs: 1000,
+        synthesisStatus: "completed",
+        promptHash: "test-prompt-hash-1292101",
+        // routeFamilyUnavailableReason satisfies the terminalization guard's
+        // routeFamily check so it does not fail-close this test session.
+        routeFamilyUnavailableReason: "no_route_classifier_result",
       },
       failureReason: null,
     };
@@ -344,6 +360,7 @@ describe("Task #1292 — Integration: finalization-gate reads ai.lockedRouteFami
       id: 1292102,
       routeFamily: "decision_ethics_tradeoff",   // session DB column is set
       routeProfile: "full",                      // Task #1359: satisfies terminalization guard routeProfile check
+      userInput: PERSONAL_ADVISORY_PROMPT,
       synthesizedOutput: COMPLIANT_ADVISORY_BODY,
       standardOutput: COMPLIANT_ADVISORY_BODY,
       adaptiveIntelligence: {
