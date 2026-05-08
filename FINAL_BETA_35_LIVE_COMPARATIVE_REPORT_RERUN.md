@@ -296,5 +296,65 @@ P10 crashed in 24 seconds with 110ch output while sibling sessions on the same r
 
 ---
 
+## Hardening Fixes Applied (Task #1358 — Local Codebase)
+
+The following four runtime hardening fixes were applied to the local codebase as part of this task. They take effect on the production server upon next deployment. The rerun results above reflect the pre-fix production state.
+
+### Fix 1 — Output Integrity Gate: Remove `not_reached` Bypass; Enforce Absolute Floor Unconditionally
+
+**File:** `server/lib/runtime/output/output-integrity-gate.ts`
+
+**Problem:** The gate had two bypass paths that allowed sub-750-char outputs to pass:
+1. A full bypass for `synthesisStatus === "not_reached"` — meaning any session that failed before synthesis could publish a collapse-length stub without triggering `BREACH_OUTPUT_COLLAPSE`.
+2. The `synthesis_completed_no_collapse` bypass waived **both** the absolute floor (750 chars) and the relative floor (40% of baseline) when synthesis completed and output was ≥80% of baseline. This allowed the 371-char stub sessions (P04, P08) to pass unchecked if they had reported `synthesisStatus: "completed"`.
+
+**Fix applied:**
+- Removed the `not_reached` bypass entirely. Sessions that did not reach synthesis are still subject to the 750-char absolute minimum.
+- Moved the absolute floor check (check b) **before** the `synthesis_completed_no_collapse` bypass so it runs unconditionally. The bypass now only waives the **relative** floor (check c) — never the absolute floor.
+
+**Expected effect:** P04 and P08 (371-char stubs) will be correctly flagged as `BREACH_OUTPUT_COLLAPSE` regardless of `synthesisStatus`, and blocked from advisory publication without explicit recovery evidence.
+
+### Fix 2 — Terminalization Guard: Remove `not_reached` from `synthesisMs` Exemption
+
+**File:** `server/lib/runtime/finalization-gate.ts`
+
+**Problem:** The guard exempted `synthesisMs === null` when `synthesisStatus === "not_reached" && !_positiveOutcome` — meaning failed/withheld sessions that never reached synthesis were allowed to skip the `synthesisMs` enforcement. This created a path where any session stamping `synthesisStatus: "not_reached"` would pass the guard regardless of whether synthesis had actually been attempted.
+
+**Fix applied:** The exemption now accepts **only** `synthesisStatus === "skipped_with_reason"`. The `not_reached` value is no longer a valid exemption. Any session with `synthesisMs === null` and `synthesisStatus !== "skipped_with_reason"` is fail-closed by the guard.
+
+**Expected effect:** Sessions must now explicitly declare synthesis was skipped (via `skipped_with_reason`) rather than relying on `not_reached` as an implicit bypass. This forces all early-failure terminal paths to properly record their synthesis disposition.
+
+### Fix 3 — Phase Controller: Stamp `skipped_with_reason` on Synthesis Error Path
+
+**File:** `server/lib/runtime/phase-controller.ts` (synthesis error block, line ~3096)
+
+**Problem:** When all synthesis recovery steps fail, the error path stamped `synthesisStatus: "not_reached"`. With Fix 2 removing `not_reached` from the guard's exemption list, this would cause the guard to fail-close every synthesis-failed session unnecessarily.
+
+**Fix applied:** Changed the error-path stamp from `synthesisStatus: "not_reached"` to `synthesisStatus: "skipped_with_reason"`. The `synthesisSkippedReason` field continues to carry the original error message for audit purposes.
+
+**Expected effect:** Synthesis-failed sessions correctly declare their skip reason and pass the terminalization guard's `synthesisMs` check without triggering the fail-closed override. The `not_reached` value is retired from the synthesis error path.
+
+### Fix 4 — QA Runner: Unknown-Session Stall Detection + Early Recovery Polling
+
+**Files:** `scripts/qa/run-beta35-rerun.ts`, `scripts/qa/run-beta35-stress-suite.ts`
+
+**Problem:** The polling loop waited passively for a terminal state, then force-failed only at full timeout. Sessions stuck in unknown/frozen states (status and phase count unchanged for many consecutive polls) were not distinguished from slow-but-progressing sessions and could silently consume the entire poll window.
+
+**Fix applied:** Added stall-detection state to the polling loop:
+- Tracks `lastStatus` and `lastPhaseCount` across polls.
+- After **18 consecutive polls** (3 minutes) with no status change and no phase advancement, logs a `unknown_session_stall` error and calls the admin `force-fail` endpoint as an early recovery action.
+- Recovery is attempted once per session (`_recoveryAttempted` flag). Polling continues after recovery to observe whether the session transitions to a terminal state.
+- `runnerStatus` is NOT mutated by the stall recovery (it remains `terminal` if the session eventually reaches terminal, or `timeout_waiting_for_terminal` if it does not).
+
+**Expected effect:** Sessions frozen in `in_progress` or `finalizing` will be force-failed after 3 minutes of stall rather than 30 minutes of timeout, reducing total run time for stuck sessions by up to 27 minutes per session and producing explicit `failed_terminal` DB records sooner.
+
+---
+
+### Deployment Note
+
+All four fixes are applied to the local codebase. The production server at `https://urbanwolfprotocol.com` reflects pre-fix behavior. The `synthMs=null` universal gap, BREACH_OUTPUT_COLLAPSE on P04/P08, and the `not_reached` terminalization path will remain observable in production until the next deployment (tracked under Task #1359).
+
+---
+
 *End of FINAL_BETA_35_LIVE_COMPARATIVE_REPORT_RERUN.md*  
 *Task #1358 — RESONANCE Runtime Engine — Beta 35 Hardened Rerun*

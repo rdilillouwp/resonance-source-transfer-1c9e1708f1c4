@@ -248,17 +248,17 @@ export async function persistCanonicalTerminalState(
       const _positiveOutcome = _effectiveFinalStatus === "certified" || _effectiveFinalStatus === "degraded";
       const _synthMsMissing = _guardSynthMs === null;
       const _synthStatusValue = typeof _guardAi.synthesisStatus === "string" ? _guardAi.synthesisStatus : null;
-      // synthesisMs exemption policy (Task #1358 tightened):
-      //   • "skipped_with_reason" — synthesis was intentionally skipped with a
-      //     recorded reason. Applies to ALL terminal states (positive and negative).
-      //   • "not_reached" — synthesis was not reached because the session failed
-      //     before the synthesis phase ran. Only exempted for non-positive outcomes
-      //     (failed, withheld, hardlocked, knowledge_gap). On a certified/advisory
-      //     session, "not_reached" is a structural contradiction — synthesis must
-      //     have run to produce a positive outcome — so it is NOT exempted there.
+      // synthesisMs exemption policy (Task #1358 hardened):
+      //   • "skipped_with_reason" — the ONLY exemption. Synthesis was intentionally
+      //     skipped (or failed before starting) and a reason was explicitly recorded
+      //     by the phase-controller. This applies to ALL terminal states.
+      //   • "not_reached" is NOT exempted. A session that stamps "not_reached" failed
+      //     at the synthesis layer without recording a skip reason — this is a path
+      //     that should have stamped "skipped_with_reason" instead. If synthesisMs is
+      //     null and synthesisStatus is anything other than "skipped_with_reason", the
+      //     guard must fail-close so the issue is surfaced rather than silently elided.
       const _synthStatusExempted =
-        _synthStatusValue === "skipped_with_reason" ||
-        (_synthStatusValue === "not_reached" && !_positiveOutcome);
+        _synthStatusValue === "skipped_with_reason";
       // routeFamily is satisfied by either ai.routeFamily, ai.lockedRouteFamily, session.routeFamily,
       // OR an explicit routeFamilyUnavailableReason (e.g. for sessions terminated before route resolution).
       const _guardRouteFamilyUnavailableReason =

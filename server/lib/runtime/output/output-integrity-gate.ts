@@ -115,6 +115,9 @@ export function checkOutputIntegrityGate(
   }
 
   // Gate bypass: synthesis was intentionally skipped with a recorded reason.
+  // Only "skipped_with_reason" is exempt — "not_reached" is NOT a bypass;
+  // a session that terminated before synthesis still must pass the absolute
+  // minimum floor so that a collapse stub is never silently published.
   if (synthesisStatus === "skipped_with_reason") {
     return {
       passed: true,
@@ -126,25 +129,6 @@ export function checkOutputIntegrityGate(
       absoluteMinChars: ABSOLUTE_MIN_CHARS,
       relativeMinRatio: RELATIVE_MIN_RATIO,
       gateBypassReason: "synthesis_skipped_with_reason",
-    };
-  }
-
-  // Task #1359 — Gate bypass: synthesis was not reached (session terminated
-  // before synthesis completed — emergency contract path ran instead). The
-  // output was assembled from existing phase outputs rather than a full
-  // synthesis run; the 750-char absolute minimum and relative floor are not
-  // applicable to emergency-assembled content.
-  if (synthesisStatus === "not_reached") {
-    return {
-      passed: true,
-      breach: false,
-      breachType: null,
-      breachDetail: null,
-      outputLen,
-      baselineLen,
-      absoluteMinChars: ABSOLUTE_MIN_CHARS,
-      relativeMinRatio: RELATIVE_MIN_RATIO,
-      gateBypassReason: "synthesis_not_reached",
     };
   }
 
@@ -195,39 +179,14 @@ export function checkOutputIntegrityGate(
     }
   }
 
-  // Task #1359 — Gate bypass: synthesis completed successfully and the output
-  // has not significantly collapsed relative to the baseline. When synthesis
-  // ran end-to-end and produced output that is ≥80% of the baseline length
-  // (or there is no baseline to compare against), the absolute-minimum (b)
-  // and relative-floor (c) checks below are waived.
-  //
-  // IMPORTANT: this bypass is placed AFTER checks (a) empty-output and (d)
-  // placeholder-stub so that those hardcoded quality floors are always enforced
-  // regardless of synthesis metadata. The 80% no-collapse floor prevents this
-  // bypass from masking genuine synthesis compression bugs where output is
-  // drastically shorter than a substantive baseline.
-  if (synthesisStatus === "completed") {
-    const noSignificantCollapse = baselineLen === 0 || outputLen >= baselineLen * 0.8;
-    if (noSignificantCollapse) {
-      return {
-        passed: true,
-        breach: false,
-        breachType: null,
-        breachDetail: null,
-        outputLen,
-        baselineLen,
-        absoluteMinChars: ABSOLUTE_MIN_CHARS,
-        relativeMinRatio: RELATIVE_MIN_RATIO,
-        gateBypassReason: "synthesis_completed_no_collapse",
-      };
-    }
-  }
-
   // Check (b): output shorter than the absolute minimum — enforced for ALL
-  // non-withheld/non-failed publications IN ANALYSIS MODE. A certified or
-  // advisory output under 750 chars in analysis mode indicates synthesis
-  // compression or a collapsed stub. Callers using analysisMode=false skip
-  // this check (short structured outputs are legitimate in non-analysis contexts).
+  // non-withheld/non-failed/non-skipped publications IN ANALYSIS MODE.
+  // This check is UNCONDITIONAL: no synthesisStatus metadata (including
+  // "completed") waives the 750-char absolute floor. A certified or advisory
+  // output under 750 chars always indicates a collapsed stub regardless of
+  // whether synthesis technically completed — the fixed 371-char stubs seen
+  // in beta35 are a prime example of synthesis "completing" with a canned
+  // error body rather than real analysis content.
   if (analysisMode && outputLen < ABSOLUTE_MIN_CHARS) {
     const detail =
       `Session ${sessionId}: synthesized output length ${outputLen} < absolute minimum ${ABSOLUTE_MIN_CHARS} chars`;
@@ -245,6 +204,28 @@ export function checkOutputIntegrityGate(
       relativeMinRatio: RELATIVE_MIN_RATIO,
       gateBypassReason: null,
     };
+  }
+
+  // Check (c) pre-gate: when synthesis completed end-to-end and the output
+  // has not significantly collapsed relative to the baseline (≥80%), the
+  // relative-floor check (c) below is waived. The absolute minimum (b)
+  // above already ran unconditionally, so this bypass only ever skips the
+  // 40%-of-baseline relative floor — it never masks a collapse below 750 chars.
+  if (synthesisStatus === "completed") {
+    const noSignificantCollapse = baselineLen === 0 || outputLen >= baselineLen * 0.8;
+    if (noSignificantCollapse) {
+      return {
+        passed: true,
+        breach: false,
+        breachType: null,
+        breachDetail: null,
+        outputLen,
+        baselineLen,
+        absoluteMinChars: ABSOLUTE_MIN_CHARS,
+        relativeMinRatio: RELATIVE_MIN_RATIO,
+        gateBypassReason: "synthesis_completed_no_collapse",
+      };
+    }
   }
 
   // Check (c): relative to baseline — only in analysis mode AND only when baseline

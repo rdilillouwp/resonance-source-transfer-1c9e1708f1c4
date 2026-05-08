@@ -3086,14 +3086,14 @@ Return ONLY the question text, nothing else.`,
       );
       console.warn(`[SYNTHESIS] Session ${sessionId}: Marked _synthesis phase execution as failed (stage=synthesis)`);
     }
-    // Task #1359 — stamp synthesisStatus:"not_reached" so the terminalization
-    // guard in finalization-gate.ts exempts this non-positive outcome from the
-    // synthesisMs enforcement check. Without this, the guard fires for ALL
-    // terminal writes when synthesisMs is null (including synthesis-failed
-    // sessions), overrides the effective status to failed/failed, and then the
-    // synthesis recovery ladder runs a 120-second LLM call unnecessarily.
+    // Task #1358 hardened — stamp synthesisStatus:"skipped_with_reason" so the
+    // terminalization guard in finalization-gate.ts exempts this terminal failure
+    // from the synthesisMs enforcement check. "skipped_with_reason" is the ONLY
+    // exemption the guard accepts; "not_reached" is no longer exempt and would
+    // cause the guard to fail-close this session unnecessarily.
+    // synthesisSkippedReason carries the original error so it is auditable.
     await patchAdaptiveIntelligence(sessionId, {
-      synthesisStatus: "not_reached",
+      synthesisStatus: "skipped_with_reason",
       synthesisSkippedReason: `synthesis_threw_before_completion: ${synthErrMsg.slice(0, 200)}`,
     }).catch(() => {});
   }

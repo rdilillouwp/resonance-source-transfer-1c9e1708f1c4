@@ -705,6 +705,16 @@ async function run(): Promise<void> {
       let pollCount = 0;
       let terminal = false;
 
+      // Unknown-session recovery state: track consecutive polls with no progress
+      // (unchanged status + unchanged phase count). After STALL_RECOVERY_THRESHOLD
+      // polls of zero progress, attempt an early force-fail recovery instead of
+      // silently waiting for the full deadline.
+      const STALL_RECOVERY_THRESHOLD = 18; // 18 × 10s = 3 min stall before recovery
+      let _stallSinceStatus: string | null = null;
+      let _stallSincePhase: number = 0;
+      let _stallPollCount: number = 0;
+      let _recoveryAttempted: boolean = false;
+
       while (Date.now() < deadline && !terminal) {
         await sleep(10000);
         pollCount++;
@@ -750,6 +760,51 @@ async function run(): Promise<void> {
             terminal = true;
             record.finalStatus = status;
             record.runnerStatus = "terminal";
+          } else {
+            // Unknown-session recovery: detect sessions stuck with no progress.
+            // A session is "stalling" when its status and phase count have not
+            // changed across consecutive polls. After STALL_RECOVERY_THRESHOLD
+            // polls of stall, the session is in an unknown / frozen state and
+            // we attempt an early recovery force-fail rather than waiting for the
+            // full poll timeout.
+            const statusChanged = status !== _stallSinceStatus;
+            const phaseAdvanced = completed > _stallSincePhase;
+            if (statusChanged || phaseAdvanced) {
+              _stallSinceStatus = status;
+              _stallSincePhase = completed;
+              _stallPollCount = 0;
+            } else {
+              _stallPollCount++;
+              if (_stallPollCount >= STALL_RECOVERY_THRESHOLD && !_recoveryAttempted) {
+                _recoveryAttempted = true;
+                console.warn(
+                  `  [${tag}] Poll #${pollCount}: session ${record.sessionId} stalled ` +
+                  `(status=${status} phases=${completed}/${total} for ${_stallPollCount} polls) — ` +
+                  `attempting early recovery force-fail`,
+                );
+                record.errors.push(
+                  `unknown_session_stall: status=${status} phases=${completed}/${total} stalled for ${_stallPollCount} polls — early recovery triggered`,
+                );
+                try {
+                  const recoveryResp = await http(
+                    adminJar,
+                    "POST",
+                    `/api/admin/sessions/${record.sessionId}/force-fail`,
+                    { reason: `QA stall-recovery: status=${status} phases=${completed}/${total} stalled ${_stallPollCount} polls (10s each)` },
+                    true,
+                  );
+                  if (recoveryResp.status === 200) {
+                    console.log(`  [${tag}] Stall-recovery force-fail succeeded — continuing to poll for terminal`);
+                  } else {
+                    console.warn(
+                      `  [${tag}] Stall-recovery force-fail returned ${recoveryResp.status}: ${JSON.stringify(recoveryResp.json ?? {}).slice(0, 200)}`,
+                    );
+                  }
+                } catch (re: any) {
+                  record.errors.push(`stall-recovery error: ${re?.message}`);
+                }
+              }
+            }
           }
         } catch (e: any) {
           if (pollCount % 6 === 0) console.log(`  [${tag}] Poll error: ${e?.message}`);
