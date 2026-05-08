@@ -1800,3 +1800,9 @@ id = "hfAPZSXOX_efIshV7KGj0"
 uri = "file://.local/qa/beta35/2026-05-07T08-41-26-138Z/_summary.json"
 type = "unspecified"
 title = "Beta 35 Run Summary JSON (all 15 prompts)"
+
+[[outputs]]
+id = "RdAVM4bqqOhLBwULeuWwx"
+uri = "file://FINAL_BETA_35_LIVE_COMPARATIVE_REPORT_RERUN.md"
+type = "text"
+title = "FINAL_BETA_35_LIVE_COMPARATIVE_REPORT_RERUN.md"

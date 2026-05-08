@@ -57,6 +57,10 @@ args = "test:dom"
 task = "workflow.run"
 args = "typecheck"
 
+[[workflows.workflow.tasks]]
+task = "workflow.run"
+args = "beta35-rerun"
+
 [[workflows.workflow]]
 name = "Start application"
 author = "agent"
@@ -131,6 +135,17 @@ author = "agent"
 [[workflows.workflow.tasks]]
 task = "shell.exec"
 args = "npm run check"
+
+[workflows.workflow.metadata]
+outputType = "console"
+
+[[workflows.workflow]]
+name = "beta35-rerun"
+author = "agent"
+
+[[workflows.workflow.tasks]]
+task = "shell.exec"
+args = "INVITE_CODE=FINALBETA35RERUN npx tsx scripts/qa/run-beta35-rerun.ts"
 
 [workflows.workflow.metadata]
 outputType = "console"

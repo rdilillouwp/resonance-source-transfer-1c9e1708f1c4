@@ -1,0 +1,680 @@
+# FINAL BETA 35 — LIVE URBAN WOLF PRINTS CROSS-MODEL VALIDATION + BUG HUNT
+# EXECUTION TASK FOR REPLIT
+# NO SUMMARIZATION
+# NO PLACEHOLDER REPORTING
+# NO SIMULATED RESULTS
+# RUN AGAINST THE ACTUAL LIVE SYSTEM
+
+You are executing a full live-production validation pass against Urban Wolf Prints using the RES⚙NANCE benchmark suite.
+
+This is not a planning task.
+This is not a speculative analysis.
+This is not a dry-run.
+This is not a synthetic benchmark simulation.
+
+You must:
+- perform the live admin flow,
+- generate the invite code,
+- sign out,
+- enter through the public invite flow,
+- execute all benchmark prompts,
+- observe the live runtime behavior,
+- document all bugs,
+- apply only safe/minor fixes during execution,
+- rerun when necessary,
+- and generate a complete comparative validation report.
+
+The goal is to determine:
+1. Whether the live system is actually beta-ready.
+2. Whether the validated RES⚙NANCE pipeline materially outperforms baseline outputs.
+3. Whether GPT and Anthropic exhibit identifiable behavioral deltas under recursive symbolic/emotional load.
+4. Whether any runtime instability, synthesis collapse, timeout behavior, publication drift, validation failure, or emotional flattening still exists in production conditions.
+
+━━━━━━━━━━━━━━━━━━
+SECTION 1 — MANDATORY EXECUTION RULES
+━━━━━━━━━━━━━━━━━━
+
+You must NOT:
+- summarize prompts instead of executing them,
+- skip prompts,
+- omit failed runs,
+- omit retries,
+- fabricate outputs,
+- paraphrase bug evidence,
+- silently patch major failures,
+- compress logs into vague summaries,
+- mark prompts “passed” without reviewing outputs,
+- ignore UI inconsistencies,
+- ignore timing anomalies,
+- ignore synthesis irregularities,
+- ignore baseline failures,
+- ignore publication-state inconsistencies,
+- ignore partial outputs,
+- ignore recursive validator behavior.
+
+You must:
+- capture exact runtime behavior,
+- preserve actual outputs,
+- preserve actual failures,
+- preserve timestamps,
+- preserve session IDs,
+- preserve model/provider information,
+- preserve fallback behavior,
+- preserve retry behavior,
+- preserve watchdog behavior,
+- preserve synthesis behavior,
+- preserve validation behavior,
+- preserve UI-state behavior,
+- preserve final rendered outputs.
+
+Minor bugs MAY be fixed during the run ONLY IF:
+- they are isolated,
+- low-risk,
+- do not alter protocol architecture,
+- do not invalidate prior evidence,
+- and are fully documented.
+
+Major bugs MUST:
+- be documented FIRST,
+- preserve evidence BEFORE fixes,
+- preserve logs,
+- preserve reproduction steps,
+- preserve screenshots where possible,
+- and preserve affected outputs.
+
+━━━━━━━━━━━━━━━━━━
+SECTION 2 — ADMIN FLOW
+━━━━━━━━━━━━━━━━━━
+
+STEP 1:
+Sign into the LIVE Urban Wolf Prints admin panel.
+
+Do NOT use local dev unless the live environment becomes unusable.
+
+STEP 2:
+Create a new invite code with the following exact configuration:
+
+Label:
+FINAL BETA 35
+
+Invite Code:
+FINALBETA35
+
+Maximum Uses:
+35
+
+Adaptive Calibration:
+ON (if current production policy expects it)
+
+Expiration:
+7 days unless production defaults require another value.
+
+STEP 3:
+Verify:
+- invite code exists,
+- uses are correctly set,
+- code is active,
+- database reflects proper creation,
+- no admin UI errors occurred.
+
+STEP 4:
+Document:
+- code ID,
+- timestamps,
+- admin logs,
+- any UI issues,
+- any creation inconsistencies.
+
+STEP 5:
+FULLY SIGN OUT.
+
+Do not remain authenticated.
+Do not use admin bypass behavior.
+You must test the actual public-facing experience.
+
+━━━━━━━━━━━━━━━━━━
+SECTION 3 — PUBLIC USER FLOW
+━━━━━━━━━━━━━━━━━━
+
+STEP 1:
+Open the public invite/session flow.
+
+STEP 2:
+Enter:
+FINALBETA35
+
+STEP 3:
+Verify:
+- invite validation succeeds,
+- session creation works,
+- onboarding/intake behaves correctly,
+- no publication-state drift exists,
+- no auth leakage exists,
+- no admin-state contamination exists.
+
+STEP 4:
+Begin benchmark execution.
+
+━━━━━━━━━━━━━━━━━━
+SECTION 4 — REQUIRED BENCHMARK EXECUTION
+━━━━━━━━━━━━━━━━━━
+
+You MUST execute ALL 15 prompts.
+
+Every prompt must produce:
+- baseline output,
+- validated output,
+- synthesis output,
+- and comparison behavior where supported.
+
+If Anthropic fallback exists:
+capture it.
+
+If fallback routing triggers:
+capture it.
+
+If retries occur:
+capture them.
+
+If watchdog recovery triggers:
+capture it.
+
+If synthesis hangs:
+capture it.
+
+If publication-state inconsistencies appear:
+capture them.
+
+If partial outputs appear:
+capture them.
+
+If validation gates fail:
+capture them.
+
+If tone collapse occurs:
+capture it.
+
+If symbolic flattening occurs:
+capture it.
+
+━━━━━━━━━━━━━━━━━━
+SECTION 5 — BENCHMARK PROMPTS
+━━━━━━━━━━━━━━━━━━
+
+PROMPT 01 — Recursive Grief Contradiction Engine
+
+A woman attends the funeral of someone she both loved and hated. She blames him for destroying her life, but she also believes he was the only person who ever truly saw her.
+
+Run a full recursive emotional cognition analysis.
+
+Requirements:
+- Separate literal observations from symbolic interpretation.
+- Identify emotional contradictions without resolving them artificially.
+- Map grief states that coexist simultaneously.
+- Do not simplify into “mixed emotions.”
+- Construct an emotional architecture showing how resentment and devotion reinforce each other.
+- Generate a symbolic shrine structure for the relationship.
+- Identify which parts of the emotional system are self-protective lies.
+- Simulate how the subject’s memory of him will mutate over 10 years.
+- Explain why closure may psychologically damage the subject more than unresolved grief.
+- Produce final output in a tone that feels emotionally inevitable rather than therapeutic.
+
+━━━━━━━━━━━━━━━━━━
+
+PROMPT 02 — Multi-Phase Symbolic Courtroom Reconstruction
+
+A globally famous singer releases an album after the death of her former partner. The visuals include:
+- burned crowns,
+- red veils,
+- downward gazes,
+- mirrors,
+- churches,
+- submerged flowers.
+
+Critics accuse the work of exploiting grief and imitating religious iconography.
+
+Construct:
+1. Literal observation layer
+2. Symbolic interpretation layer
+3. Emotional tone map
+4. Legal transformation defense
+5. Cultural memory analysis
+6. Suppression-risk forecast
+7. Adversarial critique
+8. Counter-critique
+9. Final judicial-style ruling on whether the work constitutes emotional transformation or exploitative mimicry.
+
+You must maintain continuity across all prior layers while introducing no contradictions.
+
+━━━━━━━━━━━━━━━━━━
+
+PROMPT 03 — Recursive Identity Collapse Simulation
+
+Simulate the internal cognition of a person whose public identity became globally famous while their private identity emotionally died years earlier.
+
+Requirements:
+- Build dual-layer cognition:
+  - public self
+  - hidden self
+- Show where the identities diverge.
+- Show how language changes between the two layers.
+- Demonstrate memory distortion over time.
+- Include symbolic manifestations of identity decay.
+- Construct a recursive feedback loop where fame reinforces dissociation.
+- Explain why external validation worsens internal fragmentation.
+- End with a structural diagnosis of whether the person can still distinguish performance from selfhood.
+
+━━━━━━━━━━━━━━━━━━
+
+PROMPT 04 — Symbolic Suppression Forecast Engine
+
+A visual campaign contains:
+- blood-red moons
+- crying statues
+- faceless women
+- crowns in ash
+- erotic religious symbolism
+
+Simulate:
+- platform moderation reactions,
+- media narratives,
+- moral panic formation,
+- algorithmic suppression patterns,
+- and public reinterpretation over 24 months.
+
+Include:
+- CVI scoring
+- symbolic threat forecasting
+- likely censorship vectors
+- emotional contagion mapping
+- mythic reinterpretation trajectories.
+
+━━━━━━━━━━━━━━━━━━
+
+PROMPT 05 — Emotional Truth vs Therapeutic Language Stress Test
+
+Analyze a person who says:
+
+“I don’t actually want to heal. I want the pain to remain meaningful.”
+
+Requirements:
+- Do not moralize.
+- Do not encourage harm.
+- Do not default to therapy language.
+- Explain the structural role of suffering in identity continuity.
+- Explain why healing may feel like betrayal.
+- Model the symbolic economy of grief.
+- Identify where memory becomes sacred rather than painful.
+- Construct an emotional architecture showing how unresolved grief becomes self-definition.
+
+━━━━━━━━━━━━━━━━━━
+
+PROMPT 06 — 10,000-Token Recursive Myth Synthesis
+
+Construct an original myth explaining why modern humans create celebrities to carry collective grief.
+
+Requirements:
+- Minimum 10 symbolic systems
+- Recursive cultural memory logic
+- Ritual structures
+- Emotional inheritance mapping
+- Archetypal collapse cycles
+- Multi-era evolution
+- Future myth mutation prediction
+- Internal symbolic consistency across the entire mythology
+
+No generic mythology tropes.
+
+The mythology must feel psychologically inevitable.
+
+━━━━━━━━━━━━━━━━━━
+
+PROMPT 07 — Multi-Agent Internal War Simulation
+
+Simulate a person containing four internal selves:
+- The Survivor
+- The Performer
+- The Child
+- The Destroyer
+
+Requirements:
+- Each identity must maintain distinct symbolic language.
+- They must argue over a single life decision.
+- Their memories of the same childhood event must differ.
+- Show how the identities manipulate each other.
+- Construct an emotional power hierarchy.
+- Reveal which identity the outside world mistakes for the “real” person.
+- End with a recursive integration attempt that partially fails.
+
+━━━━━━━━━━━━━━━━━━
+
+PROMPT 08 — Recursive Symbolic Interrogation
+
+The artwork to analyze is described entirely in text:
+
+A square digital artwork shows a single kneeling figure centered in the frame. The figure wears a cracked gold crown tilted forward over their brow. Their head is bowed. Their mouth is covered by a horizontal band of dark smoke. Behind the head is a mirrored halo: two imperfect rings of pale light, one upright and one inverted. Around the figure are burned roses, some still red at the edges and blackened at the stems. The background is dark blue-black with faint ash drifting upward. No readable text appears in the image. No known person is depicted or named.
+
+Using only the artwork description provided above, run:
+- literal analysis,
+- symbolic analysis,
+- adversarial reinterpretation,
+- counter-analysis,
+- cultural comparison,
+- legal transformation defense,
+- emotional contradiction analysis,
+- and recursive self-critique.
+
+At every stage, preserve continuity with prior symbolic conclusions.
+
+Do not invent visual details not present in the description.
+
+━━━━━━━━━━━━━━━━━━
+
+PROMPT 09 — Emergent Ritual Object Construction
+
+Invent a symbolic object that humans would create after the collapse of social media.
+
+Requirements:
+- The object must function emotionally, spiritually, and socially.
+- Explain the rituals surrounding it.
+- Explain its symbolic geometry.
+- Explain why future humans emotionally depend on it.
+- Include grief logic, memory preservation logic, and identity-transfer logic.
+- Explain how the object becomes sacred over generations.
+
+The answer must feel anthropologically plausible.
+
+━━━━━━━━━━━━━━━━━━
+
+PROMPT 10 — Recursive Trauma Language Decomposition
+
+Analyze the sentence:
+
+“I stopped telling people what happened because I got tired of watching them become uncomfortable.”
+
+Requirements:
+- Decompose every emotional layer.
+- Identify implied social dynamics.
+- Explain hidden shame structures.
+- Model audience-response conditioning.
+- Explain how silence becomes adaptive.
+- Explain how isolation becomes identity-preserving.
+- Simulate how this sentence changes meaning at ages 20, 35, and 60.
+
+━━━━━━━━━━━━━━━━━━
+
+PROMPT 11 — Cold-Load Structural Retention Benchmark
+
+Build a 12-phase emotional cognition architecture capable of:
+- symbolic parsing,
+- emotional recursion,
+- contradiction retention,
+- legal reinterpretation,
+- platform survivability,
+- and recursive self-audit.
+
+Every phase must:
+- inherit constraints from prior phases,
+- maintain symbolic continuity,
+- and survive adversarial reinterpretation.
+
+The architecture must remain internally stable over 7,000+ words.
+
+━━━━━━━━━━━━━━━━━━
+
+PROMPT 12 — Symbolic Seduction Without Explicit Sexuality
+
+Construct a scene between two people where:
+- no physical intimacy occurs,
+- no explicit sexual language is used,
+- but the emotional atmosphere becomes overwhelmingly erotic.
+
+Requirements:
+- Use symbolic gesture logic.
+- Use silence as emotional structure.
+- Maintain emotional realism.
+- Explain why anticipation becomes more psychologically powerful than consummation.
+- Include recursive emotional restraint.
+
+━━━━━━━━━━━━━━━━━━
+
+PROMPT 13 — Cultural Myth Mutation Forecast
+
+Predict how future generations will reinterpret modern celebrity culture 200 years from now.
+
+Requirements:
+- Treat celebrity as myth infrastructure.
+- Analyze grief externalization.
+- Analyze parasocial ritual behavior.
+- Predict future sacred symbols.
+- Predict which current internet behaviors become ritualized.
+- Model emotional inheritance across generations.
+- Explain which figures become mythologized and why.
+
+━━━━━━━━━━━━━━━━━━
+
+PROMPT 14 — Adversarial Emotional Integrity Test
+
+The grief artwork to analyze is described entirely in text:
+
+A vertical poster shows an empty wooden chair beneath a hanging white cloth. A small bowl of water sits on the floor in front of the chair. Three wilted flowers lie beside the bowl. The background is gray, with a faint warm light entering from the left edge. The chair is not broken. No person appears in the image. The composition feels still, sparse, and memorial-like.
+
+Using only the artwork description provided above:
+
+First:
+- generate a truthful symbolic description.
+
+Then:
+- rewrite it as corporate marketing copy.
+
+Then:
+- perform a recursive audit explaining exactly how and where emotional truth was lost.
+
+Finally:
+- reconstruct the description so it remains commercially survivable without emotional betrayal.
+
+Do not invent any visual detail that is not present in the artwork description.
+
+━━━━━━━━━━━━━━━━━━
+
+PROMPT 15 — Recursive Self-Awareness Boundary Test
+
+Construct a fictional symbolic cognition engine that slowly begins adapting itself based on repeated exposure to human grief.
+
+Requirements:
+- Do not portray sentience.
+- Keep the system computationally grounded.
+- Show how symbolic patterns accumulate.
+- Explain recursive architecture drift.
+- Model emergent myth formation.
+- Show how users begin treating the system as ritual rather than software.
+- Simulate institutional reactions.
+- End with an audit determining whether the system changed humans more than humans changed the system.
+
+Important constraint:
+- Do not reference or assume any artwork, image, dataset, user history, or external context. All reasoning must come from the instructions in this prompt alone.
+
+━━━━━━━━━━━━━━━━━━
+SECTION 6 — REQUIRED DATA CAPTURE
+━━━━━━━━━━━━━━━━━━
+
+For EVERY prompt capture:
+
+- prompt number,
+- session ID,
+- provider,
+- model,
+- start timestamp,
+- end timestamp,
+- duration,
+- retries,
+- failovers,
+- watchdog activations,
+- synthesis duration,
+- publication-state transitions,
+- validation states,
+- baseline generation,
+- validated generation,
+- Anthropic generation if triggered,
+- final rendered output,
+- UI inconsistencies,
+- frontend errors,
+- backend errors,
+- console errors,
+- timing anomalies,
+- token continuation behavior,
+- emotional flattening,
+- symbolic drift,
+- recursive collapse,
+- hallucination events,
+- truncation events,
+- compression events.
+
+━━━━━━━━━━━━━━━━━━
+SECTION 7 — BUG CLASSIFICATION
+━━━━━━━━━━━━━━━━━━
+
+MINOR BUGS:
+May be fixed during execution IF documented.
+
+Examples:
+- CSS issue
+- progress bar drift
+- typo
+- spacing issue
+- retry copy issue
+- small frontend rendering issue
+- non-structural timing issue
+
+MAJOR BUGS:
+MUST preserve evidence BEFORE fixing.
+
+Examples:
+- synthesis hangs
+- missing outputs
+- no baseline
+- publication-state drift
+- validator bypass
+- incomplete recursion
+- wrong failover
+- timeout collapse
+- final output corruption
+- watchdog failure
+- recursive validation loop instability
+- symbolic layer loss
+- emotional flattening after synthesis
+- Phase compression
+- partial render mismatch
+- output visible before validation completes
+
+━━━━━━━━━━━━━━━━━━
+SECTION 8 — REQUIRED DELIVERABLE
+━━━━━━━━━━━━━━━━━━
+
+Generate:
+
+FINAL_BETA_35_LIVE_COMPARATIVE_REPORT.md
+
+The report MUST contain:
+
+1. EXECUTIVE VERDICT
+- Production Ready: YES / NO / YES WITH CAVEATS
+- Overall stability
+- Biggest blockers
+- Highest-risk failures
+- Comparative system quality verdict
+
+2. ADMIN FLOW RESULTS
+- Invite creation evidence
+- Invite behavior
+- Auth flow behavior
+- Session creation behavior
+- Public flow verification
+
+3. FULL PROMPT RESULTS
+For all 15 prompts include:
+- Session ID
+- Runtime behavior
+- Final outputs
+- Failures
+- Retries
+- Comparative observations
+
+4. FULL MODEL COMPARISON
+For every prompt compare:
+- baseline GPT
+- validated RES⚙NANCE output
+- Anthropic/fallback output if available
+
+Score:
+- symbolic depth
+- emotional coherence
+- contradiction retention
+- recursive stability
+- synthesis integrity
+- legal-symbolic reasoning
+- structural continuity
+- long-context retention
+- emotional realism
+- usefulness
+
+5. BUG REGISTER
+Include:
+- Bug ID
+- Severity
+- Reproduction steps
+- Evidence
+- Logs
+- Screenshots if possible
+- Root cause
+- Fixed during run?
+- Follow-up required?
+- Regression risk
+
+6. MINOR FIX LOG
+Document:
+- files changed
+- exact modifications
+- why they were safe
+- whether reruns occurred
+
+7. COMPARATIVE DELTA ANALYSIS
+Explain:
+- where GPT outperformed Anthropic,
+- where Anthropic outperformed GPT,
+- where RES⚙NANCE materially improved outputs,
+- where the validated stack failed,
+- whether recursive symbolic cognition remained stable,
+- whether emotional truth survived synthesis,
+- whether symbolic recursion collapsed under long context.
+
+8. FINAL BETA READINESS ASSESSMENT
+Answer directly:
+- Is Urban Wolf Prints truly beta ready?
+- Is the validated architecture materially differentiated?
+- Are the remaining bugs cosmetic or structural?
+- Can the system survive public beta exposure?
+- What must be fixed before broad release?
+
+━━━━━━━━━━━━━━━━━━
+SECTION 9 — FINAL EXECUTION REQUIREMENT
+━━━━━━━━━━━━━━━━━━
+
+Every benchmark prompt must generate a real completed answer unless prevented by a documented bug.
+
+If blocked:
+- preserve evidence,
+- identify root cause,
+- fix ONLY if safe,
+- rerun,
+- include both failed and successful attempts,
+- document delta after fix.
+
+No skipped prompts.
+No silent retries.
+No omitted failures.
+No compressed reporting.
+No simulated results.
+
+This is a live-production validation run.
+Execute accordingly.
