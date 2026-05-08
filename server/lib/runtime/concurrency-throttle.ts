@@ -1,4 +1,5 @@
 import { isRuntimeAttributionEnabled } from "./feature-flags";
+import type { AttributionFrame } from "./attribution-context";
 
 function readEnvInt(name: string, defaultValue: number, min = 1): number {
   const raw = process.env[name];
@@ -223,7 +224,7 @@ export async function withConcurrencyThrottle<T>(fn: () => Promise<T>, meta?: { 
   // slot is held only for the duration of fn() itself.
   const __attribOn = isRuntimeAttributionEnabled();
   const __attribStart = __attribOn ? Date.now() : 0;
-  let __getAttributionFrame: (() => { sessionId: number; phaseId: string } | null) | null = null;
+  let __getAttributionFrame: (() => AttributionFrame | undefined) | null = null;
   let __recordLockWait: ((sid: number, pid: string, ms: number) => void) | null = null;
   if (__attribOn) {
     try {
