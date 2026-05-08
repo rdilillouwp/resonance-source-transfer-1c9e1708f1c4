@@ -1,0 +1,135 @@
+#1375 - Surgical Fix for QA-1280 Remaining Runtime Failures
+
+What & Why
+
+The May 8 QA-1280 rerun exposed four concrete runtime failures with known root causes. This task is not diagnostic and must not broaden scope. Implement the four known fixes directly.
+
+Affected sessions:
+- P3 sid=842
+- P4 sid=843
+- P10 sid=849
+- P14 sid=853
+
+Do not create new architecture. Do not add broad investigation. Do not rewrite QA harness. Do not modify protocol behavior outside the identified failure branches.
+
+Fix A — P3 TERMINALIZATION_GUARD reason-code mismatch
+
+Problem:
+P3 hard_withhold correctly produced publicationReasonCode=WITHHELD_EMPTY_OR_INVALID, but TERMINALIZATION_GUARD converted hardlocked/withheld → failed/failed because synthesisMs was missing on a non-positive outcome. The failed write then reused WITHHELD_EMPTY_OR_INVALID, which is not allowed for publicationState="failed". persistTerminalTruthAtomic rejected the write, threw, and PHASE-LOOP-SAFETY-NET reclassified it as infra failure.
+
+Required fix:
+When TERMINALIZATION_GUARD forcibly overrides any terminal outcome to failed/failed, it must also remap publicationReasonCode to a failed-compatible code, preferably RUNTIME_FAILURE or FAILED_TERMINAL, and preserve the original reason in diagnostic metadata.
+
+Do NOT add WITHHELD_EMPTY_OR_INVALID to the failed allowlist unless there is already a designed reason-code bridge for failed states. Failed should not carry withhold-only reason codes.
+
+Acceptance:
+- P3 no longer throws during terminal persistence.
+- No failed state is persisted with WITHHELD_EMPTY_OR_INVALID.
+- Original withhold reason remains visible in admin/debug metadata.
+- Deterministic regression test covers hardlocked/withheld → forced failed remapping.
+
+Fix B — P4 missing ethics_phase_* registry entries
+
+Problem:
+P4 routeFamily=decision_ethics_tradeoff selected phases ethics_phase_1 through ethics_phase_10, but the phase classification registry does not know those phase IDs. The system treated all unknown phases as REQUIRED, resulting in 0/10 phase gate pass, hard_withhold, then failed/failed.
+
+Required fix:
+Register ethics_phase_1 through ethics_phase_10 in the phase classification registry for decision_ethics_tradeoff.
+
+Each registered phase must have the correct phase class:
+- required enforcement phases only where failure should truly block output
+- optional enhancement phases where failure should degrade/advisory rather than hard-fail
+
+Do not leave unknown phase IDs in any active route.
+
+Acceptance:
+- P4 no longer fails because ethics_phase_* IDs are unknown.
+- Unknown active route phase IDs are detected by a deterministic test.
+- decision_ethics_tradeoff can execute or cleanly withhold; it must not fail solely due to missing registry metadata.
+
+Fix C — P10 ADES post-delivery wipe overriding TASK521 frozen payload
+
+Problem:
+P10 completed synthesis successfully:
+- primary synthesis produced 4155 chars
+- quality gate sanitized to 3878 chars and passed
+- TASK521 froze delivery
+Then ADES-DELIVERY-GATE ran after delivery freeze, classified the artifact as user_partial_answer, wiped all candidate outputs, and committed a canned withheld envelope. The final result became a 371-char canned no-answer message published as advisory.
+
+Required fix:
+ADES-DELIVERY-GATE must not clear or replace already frozen TASK521-delivered public payloads.
+
+Implement a hard precedence rule:
+- once TASK521 delivery freeze has committed a validated public payload, later ADES checks may annotate, downgrade metadata, or flag diagnostics, but may not wipe candidate outputs or replace finalAnswer with a canned envelope unless a safety-critical/fatal class is present.
+
+Also fix user_partial_answer classification for this prompt class if it is misclassifying a substantive advisory as non-deliverable.
+
+Acceptance:
+- P10 cannot publish canned clarification/refusal as advisory.
+- Post-freeze ADES cannot overwrite validated delivery payload.
+- If ADES blocks after freeze, it must create explicit fatal/safety diagnostic metadata and route to proper withheld, not advisory.
+- Regression test reproduces: validated 3878-char advisory frozen → ADES user_partial_answer attempt → final output remains substantive or cleanly withheld, never canned advisory.
+
+Fix D — P14 LOCKED-BUILDER full-sentence constraint injection
+
+Problem:
+Constraint extraction produced zero valid candidates. Fallback selected a full sentence:
+"The decision tradeoff creates a real constraint that must be resolved"
+LOCKED-BUILDER inserted that sentence into template slots expecting a short noun phrase, producing corrupted output:
+"The decision tradeoff creates a real constraint that must be resolved is the deciding variable..."
+and
+"Within 72 hours, apparently define it outcome."
+
+Required fix:
+LOCKED-BUILDER must never inject raw full-sentence tension strings into noun-phrase template slots.
+
+Implement one of these exact safe behaviors:
+1. Normalize fallback constraint strings into short noun-phrase labels before insertion.
+   Example:
+   "The decision tradeoff creates a real constraint that must be resolved"
+   → "the unresolved decision tradeoff"
+2. Or detect full-sentence constraints and use sentence-safe templates that do not concatenate the phrase into grammar slots.
+
+Also add grammar/placeholder guards for nextAction repair:
+- block “apparently define it outcome”
+- block unresolved pronoun substitutions where “it” replaces the actual object and breaks grammar
+- block template fragments containing “creates a real constraint that” inside final public output
+
+Acceptance:
+- P14 no longer contains malformed sentence stitching.
+- LOCKED-BUILDER rejects full-sentence constraint labels in noun-phrase slots.
+- nextAction repair cannot output “apparently define it outcome.”
+- Deterministic regression test covers this exact tension-derived fallback string.
+
+Global Out of Scope
+
+Do not:
+- rewrite QA harness
+- change security bypass
+- change admin content endpoint
+- change attachment architecture
+- redesign publication taxonomy
+- change scoring thresholds broadly
+- rerun full 15 prompts first
+- add new diagnostic framework
+
+Required Verification
+
+1. Add deterministic regression tests for all four fixes.
+2. Run unit/contract/typecheck.
+3. Run targeted live reruns only:
+   - P3
+   - P4
+   - P10
+   - P14
+4. Only after all four targeted prompts pass, run full QA-1280 release gate.
+
+Final Acceptance
+
+- P3: no persistence throw; no illegal failed reason-code pair.
+- P4: no unknown ethics_phase_* route failure.
+- P10: no canned advisory; ADES cannot wipe frozen validated payload.
+- P14: no malformed LOCKED-BUILDER/template output.
+- No BLOCK_* leakage.
+- adminContentStatus remains 200.
+- No SECURITY_BLOCKED.
