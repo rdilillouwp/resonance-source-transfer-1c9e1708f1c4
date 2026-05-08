@@ -852,7 +852,8 @@ async function run(): Promise<void> {
   let securityBlockedOccurred = false;
 
   const manifest: Record<string, any> = {
-    taskRef: "1370",
+    taskRef: "1280",
+    implementationTaskRef: "1370",
     qaSpec: "QA-1280",
     runStartedAt: new Date().toISOString(),
     inviteCode: code,
