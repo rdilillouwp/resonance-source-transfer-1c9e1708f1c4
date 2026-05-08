@@ -105,9 +105,27 @@ const Q_SECTION_LABELS: Record<string, string> = {
   Q10: "Q10 FAIL — Expansion Verifier: output is compressed reasoning or shallow summary without causal chain",
 };
 
+// Q1-Q10 hard validation checks are decision-framework specific:
+// they test for explicit sacrifices, 4-layer coverage, reversal conditions,
+// and risk alignment — structures that only exist in decision_ethics_tradeoff
+// content. Applying them to interpretive, creative, or personal-advisory
+// routes produces systematic false negatives because those prompts do not
+// produce (and should not produce) those structural elements.
+//
+// This set contains the ONLY route family where Q1-Q10 should fire.
+const DECISION_FRAMEWORK_ROUTE_FAMILIES = new Set<string>([
+  "decision_ethics_tradeoff",
+]);
+
+function isDecisionFrameworkRoute(routeFamily: string | null | undefined): boolean {
+  if (!routeFamily) return false;
+  return DECISION_FRAMEWORK_ROUTE_FAMILIES.has(routeFamily);
+}
+
 export async function runQualityGate(
   protocolOutput: string,
   userInput: string,
+  routeFamily?: string | null,
 ): Promise<QualityGateResult> {
   const emptyHardChecks = {
     Q1_constraintIntegrity: false,
@@ -194,8 +212,26 @@ export async function runQualityGate(
 
   const issues: string[] = Array.isArray(evaluationResult.issues) ? evaluationResult.issues : [];
 
-  const standardPassed = evaluationResult.passed !== false
-    && evaluationResult.contradictions?.found !== true
+  // Q1-Q10 are decision-framework checks. Only run them for decision_ethics_tradeoff
+  // routes. For interpretive, creative, research, and personal-advisory routes these
+  // criteria (sacrifice naming, 4-layer structural/emotional/legal/market, reversal
+  // conditions, risk alignment) do not apply — the content is not structured as a
+  // decision and will always fail them, producing systematic false negatives.
+  //
+  // null/undefined routeFamily is treated the same as any non-decision route:
+  // isDecisionFrameworkRoute returns false → hard validation is skipped. This is
+  // intentional — applying decision-framework criteria to a session whose route is
+  // unknown would produce the same false negatives as applying them to interpretive
+  // content.
+  const runHardValidation = isDecisionFrameworkRoute(routeFamily);
+
+  // Derive standardPassed from individual boolean fields ONLY — not from the
+  // top-level `evaluationResult.passed`. The LLM evaluator sets `passed` after
+  // considering all checks including Q1-Q10, so for non-decision routes it can
+  // be false even when every standard check passes. Using individual booleans
+  // prevents that false negative from propagating.
+  const standardPassed =
+    evaluationResult.contradictions?.found !== true
     && evaluationResult.synthesisAligned !== false
     && evaluationResult.reasoningComplete !== false
     && evaluationResult.nonGeneric !== false
@@ -206,19 +242,26 @@ export async function runQualityGate(
     : {};
 
   const hardValidationFailures: string[] = [];
-  const hardChecksRun: Record<string, boolean> = {};
+  // Initialize from emptyHardChecks so all boolean fields are always present in
+  // checksRun regardless of which branch executes — prevents undefined at consumers.
+  const hardChecksRun: Record<string, boolean> = { ...emptyHardChecks };
 
-  for (const key of ["Q1", "Q2", "Q3", "Q4", "Q5", "Q6", "Q7", "Q8", "Q9", "Q10"] as const) {
-    const section = hv[key];
-    const fieldKey = `${key}_${getHardCheckFieldSuffix(key)}`;
-    if (!section || section.pass !== true) {
-      const reason = section?.reason ? `: ${section.reason}` : (section ? "" : ": section missing from evaluation response");
-      hardValidationFailures.push(`${Q_SECTION_LABELS[key]}${reason}`);
-      hardChecksRun[fieldKey] = false;
-    } else {
-      hardChecksRun[fieldKey] = true;
+  if (runHardValidation) {
+    for (const key of ["Q1", "Q2", "Q3", "Q4", "Q5", "Q6", "Q7", "Q8", "Q9", "Q10"] as const) {
+      const section = hv[key];
+      const fieldKey = `${key}_${getHardCheckFieldSuffix(key)}`;
+      if (!section || section.pass !== true) {
+        const reason = section?.reason ? `: ${section.reason}` : (section ? "" : ": section missing from evaluation response");
+        hardValidationFailures.push(`${Q_SECTION_LABELS[key]}${reason}`);
+        hardChecksRun[fieldKey] = false;
+      } else {
+        hardChecksRun[fieldKey] = true;
+      }
     }
   }
+  // For non-decision routes, hardChecksRun retains emptyHardChecks defaults
+  // (all false) but hardValidationFailures stays empty, so they do NOT cause
+  // overallPassed to be false.
 
   const hardPassed = hardValidationFailures.length === 0;
   const overallPassed = standardPassed && hardPassed;

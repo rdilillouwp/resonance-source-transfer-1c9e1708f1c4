@@ -1471,8 +1471,17 @@ Return ONLY the question text, nothing else.`,
         _qgFinalPublicAnswer ||
         (currentSession?.standardOutput || "");
 
+      const _qgRouteFamily =
+        (typeof _qgAi.lockedRouteFamily === "string" && (_qgAi.lockedRouteFamily as string).length > 0
+          ? (_qgAi.lockedRouteFamily as string)
+          : null) ||
+        (typeof _qgAi.routeFamily === "string" && (_qgAi.routeFamily as string).length > 0
+          ? (_qgAi.routeFamily as string)
+          : null) ||
+        (currentSession?.routeFamily as string | null | undefined) ||
+        null;
       const { runQualityGate } = await import("./quality-gate");
-      const preGateResult = await runQualityGate(finalOutput, preUserInput);
+      const preGateResult = await runQualityGate(finalOutput, preUserInput, _qgRouteFamily);
       await storage.createAuditLog({
         sessionId,
         action: "quality_gate_result",
