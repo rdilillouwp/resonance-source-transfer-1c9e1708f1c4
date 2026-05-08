@@ -107,6 +107,14 @@ export function checkPublicationStateInvariants(
     Array.isArray(outcome.withheldCauses) &&
     outcome.withheldCauses.some((c) => typeof c === "string" && c.trim().length > 0);
 
+  // Task #1358 — Publication output-collapse floor (750 chars).
+  // Advisory and certified sessions must carry a substantive analysis body —
+  // a stub output of 371 chars (or any body below this floor) represents a
+  // collapsed synthesis and must NOT be published as advisory/certified.
+  // This is the server-side enforcement companion to the QA-runner's
+  // checkOutputIntegrityGate diagnostic. The two values must stay in sync.
+  const PUBLICATION_COLLAPSE_FLOOR = 750;
+
   switch (outcome.publicationState) {
     case "certified": {
       if (!hasSubstantiveBody) {
@@ -117,6 +125,18 @@ export function checkPublicationStateInvariants(
           // short body would cascade into a second ADVISORY_BODY_TOO_SHORT
           // violation. Force "failed" so the persist boundary never stores a
           // contradictory (advisory, short-body) triple.
+          recommendation: "failed",
+        });
+      } else if (bodyLen < PUBLICATION_COLLAPSE_FLOOR) {
+        // Body is substantive (≥300 chars) but below the analysis publication
+        // floor (750 chars). This is the BREACH_OUTPUT_COLLAPSE case — the
+        // synthesis produced a fixed-length stub instead of real analysis content.
+        // Redirect to failed rather than certifying a collapsed output.
+        violations.push({
+          invariantCode: "CERTIFIED_OUTPUT_COLLAPSE",
+          description:
+            `certified state requires synthesizedOutput ≥ ${PUBLICATION_COLLAPSE_FLOOR} chars ` +
+            `(BREACH_OUTPUT_COLLAPSE); got ${bodyLen} chars — stub artifact detected`,
           recommendation: "failed",
         });
       }
@@ -142,6 +162,18 @@ export function checkPublicationStateInvariants(
           // requirement. Keeping the state "advisory" maintains the violation.
           // Route to "failed" — no delivery state is appropriate for a
           // sub-threshold body.
+          recommendation: "failed",
+        });
+      } else if (bodyLen < PUBLICATION_COLLAPSE_FLOOR) {
+        // Body is substantive (≥300 chars) but below the analysis publication
+        // floor (750 chars). Publishing a 371-char stub as advisory misleads
+        // users into thinking they received a real analysis. Redirect to failed
+        // so the session surfaces as a genuine failure requiring investigation.
+        violations.push({
+          invariantCode: "ADVISORY_OUTPUT_COLLAPSE",
+          description:
+            `advisory state requires synthesizedOutput ≥ ${PUBLICATION_COLLAPSE_FLOOR} chars ` +
+            `(BREACH_OUTPUT_COLLAPSE); got ${bodyLen} chars — stub artifact detected`,
           recommendation: "failed",
         });
       }

@@ -211,7 +211,11 @@ export function checkOutputIntegrityGate(
   // relative-floor check (c) below is waived. The absolute minimum (b)
   // above already ran unconditionally, so this bypass only ever skips the
   // 40%-of-baseline relative floor — it never masks a collapse below 750 chars.
-  if (synthesisStatus === "completed") {
+  //
+  // Vocabulary: the canonical success stamp is "succeeded". The legacy value
+  // "completed" is accepted as a backward-compatible alias so that sessions
+  // persisted before the vocabulary was standardized continue to pass the gate.
+  if (synthesisStatus === "succeeded" || synthesisStatus === "completed") {
     const noSignificantCollapse = baselineLen === 0 || outputLen >= baselineLen * 0.8;
     if (noSignificantCollapse) {
       return {

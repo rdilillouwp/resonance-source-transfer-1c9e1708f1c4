@@ -2664,7 +2664,10 @@ Return ONLY the question text, nothing else.`,
       await patchAdaptiveIntelligence(sessionId, {
         synthesisMs: Date.now() - _t905SynthStart,
         synthesisDurationMs: Date.now() - _t905SynthStart,
-        synthesisStatus: "completed",
+        // Task #1358 — canonical vocabulary: "succeeded" (not "completed").
+        // output-integrity-gate.ts accepts both as backward-compat aliases,
+        // but all new writes must use "succeeded" per the task spec.
+        synthesisStatus: "succeeded",
       }).catch((e: unknown) => console.warn(
         `[TASK1359] Session ${sessionId}: synthesisMs stamp failed (non-fatal):`,
         e instanceof Error ? e.message : String(e),

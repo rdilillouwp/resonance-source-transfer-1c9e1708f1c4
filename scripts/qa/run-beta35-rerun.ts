@@ -44,6 +44,9 @@ const BASELINE_DIR = process.env.BASELINE_DIR ?? null;
 const TASK_REF = "1358";
 const INVITE_CODE_NAME = "FINALBETA35RERUN";
 const MAX_USES = 35;
+// START_FROM_IDX: skip prompts with idx < this value (1-based). Useful for
+// resuming a partial run without re-executing already-captured prompts.
+const START_FROM_IDX = Number(process.env.START_FROM_IDX ?? 1);
 
 // ---------------------------------------------------------------------------
 // 15 RES⚙NANCE Cross-Model Stress Test Suite prompts (verbatim)
@@ -511,7 +514,7 @@ async function run(): Promise<void> {
 
     if (inviteResp.status !== 200 && inviteResp.status !== 201) {
       // Check if already exists
-      const lookupResp = await http(adminJar, "GET", "/api/admin/invite-codes", undefined, true);
+      const lookupResp = await http(adminJar, "GET", "/api/admin/invites", undefined, true);
       const codes: any[] = lookupResp.json?.inviteCodes ?? lookupResp.json?.codes ?? [];
       const existing = codes.find((c: any) => c.code === INVITE_CODE_NAME);
       if (existing) {
@@ -584,7 +587,7 @@ async function run(): Promise<void> {
     "interrupted",
   ]);
 
-  for (const prompt of ALL_PROMPTS) {
+  for (const prompt of ALL_PROMPTS.filter(p => p.idx >= START_FROM_IDX)) {
     const tag = `P${pad2(prompt.idx)}`;
     console.log(`\n[${tag}] ── ${prompt.label} ──────────────────────`);
     console.log(`[${tag}] Prompt preview: "${prompt.body.slice(0, 80).replace(/\n/g, " ")}..."`);
@@ -1110,16 +1113,57 @@ async function run(): Promise<void> {
 
   // ── Completion gate enforcement ────────────────────────────────────────────
   // isExplicitTerminal is hoisted above (before summary section) — reused here.
-  // A gate violation: prompt lacks an explicit terminal outcome (see definition above).
-  const gateViolations = results.filter(r => !isExplicitTerminal(r));
+  //
+  // Task #1358 — Gate spec (Done #10):
+  // A prompt passes the completion gate IFF it satisfies BOTH:
+  //   1. Explicit terminal status: runnerStatus === "terminal" (poll observed
+  //      a terminal session state within the poll window — no timeouts).
+  //   2. Evidence of substance: EITHER
+  //      (a) Substantive synthesized output ≥ 750 chars (real analysis delivered),
+  //      (b) Failed-terminal evidence (publicationState === "failed" or "withheld",
+  //          terminalClass === "failed_terminal" or "failed_recoverable",
+  //          or forceFailed === true — all represent explicit failure signals with
+  //          recorded causes; no analysis was expected and none was delivered).
+  //
+  // Rationale for (2): a session that is "terminal" but carries a collapsed stub
+  // (e.g. 371-char advisory) or no output at all (empty advisory) is technically
+  // explicit-terminal yet has NO evidence of completed analysis or recorded failure.
+  // Such sessions would cause the gate to report PASSED while hiding genuine quality
+  // gaps. The evidence check closes this loophole.
+  const COMPLETION_GATE_OUTPUT_FLOOR = 750; // must match PUBLICATION_COLLAPSE_FLOOR
+  const hasSubstantiveGateOutput = (r: any) =>
+    (r.synthesizedOutput ?? r.validatedOutput ?? r.output ?? "").length >= COMPLETION_GATE_OUTPUT_FLOOR;
+  const hasFailedTerminalEvidence = (r: any) =>
+    r.terminalClass === "failed_terminal" ||
+    r.terminalClass === "failed_recoverable" ||
+    r.publicationState === "failed" ||
+    r.publicationState === "withheld" ||
+    r.forceFailed === true;
+  const isCompletionGatePassed = (r: any) =>
+    isExplicitTerminal(r) && (hasSubstantiveGateOutput(r) || hasFailedTerminalEvidence(r));
+
+  const gateViolations = results.filter(r => !isCompletionGatePassed(r));
   const completionGatePassed = gateViolations.length === 0;
   const completionGate = completionGatePassed ? "PASSED" : "INCOMPLETE";
-  const completionGateViolations = gateViolations.map(r => ({
-    idx: r.idx,
-    label: r.label,
-    runnerStatus: r.runnerStatus,
-    finalStatus: r.finalStatus ?? null,
-  }));
+  const completionGateViolations = gateViolations.map(r => {
+    const notTerminal = !isExplicitTerminal(r);
+    const noOutput = !hasSubstantiveGateOutput(r);
+    const noEvidence = !hasFailedTerminalEvidence(r);
+    const gateFailReason = notTerminal
+      ? `not_explicit_terminal: runnerStatus=${r.runnerStatus}`
+      : noOutput && noEvidence
+        ? `terminal_no_substance_no_evidence: outputLen=${(r.synthesizedOutput ?? r.validatedOutput ?? r.output ?? "").length} pub=${r.publicationState ?? "null"} termClass=${r.terminalClass ?? "null"}`
+        : "unknown";
+    return {
+      idx: r.idx,
+      label: r.label,
+      runnerStatus: r.runnerStatus,
+      finalStatus: r.finalStatus ?? null,
+      publicationState: r.publicationState ?? null,
+      outputLen: (r.synthesizedOutput ?? r.validatedOutput ?? r.output ?? "").length,
+      gateFailReason,
+    };
+  });
 
   // Stamp the completion gate verdict into the summary and re-write.
   const summaryWithGate = { ...summary, completionGate, completionGateViolations };
