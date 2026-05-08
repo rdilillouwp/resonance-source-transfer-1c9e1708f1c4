@@ -143,6 +143,11 @@ export const ADAPTIVE_INTELLIGENCE_NARROW_FIELDS: ReadonlySet<string> = new Set(
   "deliveryState",
   "toneCodeSelected",
   "nonObviousFlavor",
+  // Task #1371: promptHash must be written atomically (jsonb_set) to avoid
+  // being clobbered by concurrent read-modify-write calls to
+  // updateSessionAdaptiveIntelligence that read the row before this stamp
+  // commits and then overwrite the full adaptiveIntelligence blob.
+  "promptHash",
 ]);
 
 // SQL fragment derived from PROTECTED_TERMINAL_STATUSES so the DB-level

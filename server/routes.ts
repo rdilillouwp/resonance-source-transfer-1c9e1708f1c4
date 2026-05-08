@@ -14142,6 +14142,23 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         }).catch(err => console.error(`[SKIP-RECORDS] Failed to persist initial pre-skip records for session ${session.id}:`, err));
       }
 
+      // Task #1371: stamp promptHash in adaptiveIntelligence at session creation so
+      // the TERMINALIZATION_GUARD (Task #1358 fail-closed) can verify input integrity
+      // on positive (certified/degraded) outcomes. Required for all session types
+      // including ethics routes (ethics_phase_* graph) which would otherwise reach
+      // finalStatus=degraded and trigger the promptHash missing override → failed.
+      //
+      // Uses updateSessionAdaptiveIntelligenceField (atomic jsonb_set, Task #1187)
+      // instead of the full blob-rewrite updateSessionAdaptiveIntelligence, so that
+      // concurrent fire-and-forget writes (domain audit IIFE, skip-records, etc.)
+      // that read the blob before this call commits cannot clobber this field by
+      // overwriting the full adaptiveIntelligence column without it.
+      await storage.updateSessionAdaptiveIntelligenceField(
+        session.id,
+        "promptHash",
+        createHash("sha256").update(input).digest("hex"),
+      ).catch(err => console.error(`[PROMPT-HASH] Failed to stamp promptHash for session ${session.id}:`, err));
+
       // Task #756: Persist live-input pre-submission flags so the run's narration
       // can echo "we submitted with these N known gaps".
       if (sanitizedLiveInputFlags) {
@@ -14969,7 +14986,15 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
                   console.error(`[structure-stream] Extraction failed for session ${session.id}, phase ${currentPhaseId}:`, structErr);
                 }
               }
-              if (!shouldSkipRouteAdaptation(sessionInevitableMode)) {
+              // Task #1371: skip governor route adaptation for ethics sessions.
+              // applyRouteAdaptation orders the tail using ALL_PHASE_IDS which does
+              // not include ethics_phase_* entries (they live in a dedicated phase
+              // graph, not protocol.phases.json). Without this guard, adaptation
+              // strips ALL remaining ethics phases from the tail and replaces the
+              // full 10-phase ethics route with a single standard phase (phase_9b),
+              // causing only 1–2 phases to execute instead of the full ethics graph.
+              const _isEthicsRoute = liveRoute.some(id => id.startsWith("ethics_phase_"));
+              if (!shouldSkipRouteAdaptation(sessionInevitableMode) && !_isEthicsRoute) {
                 const govAdapt = governorAdaptRoute(governorSessionTier, currentPhaseId, advResult.result.output, liveRoute, completedIds, detected.complexityTier, { lowDepthEntry: (detected.routeMutationLog as RouteMutationLog | null)?.lowDepthEntry === true, originalInput: input, isDecisionSession, domainFamily: govDomainFamily });
                 if (govAdapt.preSkipRecords && govAdapt.preSkipRecords.length > 0) {
                   try {
@@ -15054,9 +15079,30 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
                 await storage.updateSessionPhaseRoute(session.id, liveRoute);
                 const { finalizeSession } = await import("./lib/runtime/phase-controller");
                 await finalizeSession(session.id, enrichedInput);
-                const { applyFinalizationGate } = await import("./lib/runtime/finalization-gate");
-                const gateResult = await applyFinalizationGate(session.id);
-                console.log(`[IIFE-FINALIZE] Session ${session.id}: Post-loop finalization complete — finalStatus=${gateResult.finalStatus}`);
+                // Task #1371: Re-read session status after finalizeSession. For
+                // ethics-routed sessions, if the synthesis quality gate hardlocked
+                // the session (→ completed_with_errors) skip applyFinalizationGate.
+                // Without this guard, the gate sees completed=N/M where M is the
+                // full ethics route length but N is the subset committed before the
+                // internal finalization write, computes finalStatus=failed, and
+                // overwrites the withheld/hardlocked state that finalizeSession
+                // correctly produced.
+                //
+                // The guard is intentionally SCOPED to ethics routes: for standard
+                // non-ethics sessions that reach this post-loop path, the gate must
+                // still run to finalize certification (finalStatus=certified) even
+                // if finalizeSession has already set status=completed.
+                const _postFinalSess = await storage.getSession(session.id);
+                const _postFinalStatus = _postFinalSess?.status ?? "in_progress";
+                const _postFinalIsEthicsRoute = liveRoute.some(id => id.startsWith("ethics_phase_"));
+                const _shouldSkipGate = _postFinalIsEthicsRoute && _postFinalStatus !== "in_progress";
+                if (_shouldSkipGate) {
+                  console.log(`[IIFE-FINALIZE] Session ${session.id}: ethics route — finalizeSession produced terminal state (${_postFinalStatus}) — skipping applyFinalizationGate to preserve hardlock`);
+                } else {
+                  const { applyFinalizationGate } = await import("./lib/runtime/finalization-gate");
+                  const gateResult = await applyFinalizationGate(session.id);
+                  console.log(`[IIFE-FINALIZE] Session ${session.id}: Post-loop finalization complete — finalStatus=${gateResult.finalStatus}`);
+                }
               } catch (finErr: any) {
                 console.error(`[IIFE-FINALIZE] Session ${session.id}: Post-loop finalization error:`, finErr?.message || finErr);
               }

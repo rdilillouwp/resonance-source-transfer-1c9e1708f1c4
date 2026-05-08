@@ -217,6 +217,82 @@ export function buildEthicsPhaseGraph(): string[] {
   return [...ETHICS_PHASE_SEQUENCE];
 }
 
+// ── Task #1371: ethics protocol phase definitions ─────────────────────────────
+// Converts the ETHICS_PHASES catalogue into the PhaseDefinition-compatible
+// shape that phase-controller.ts injects into allPhasesById. Without these
+// entries the filter(Boolean) in advanceSessionInner produces phases=[] for
+// every decision_ethics_tradeoff session, causing immediate finalization with
+// zero phases and status:failed under MASTER_COHERENCE_V1.
+//
+// Phase 9 (Final Synthesis) carries the full output-contract headings because
+// that is the phase that must produce the public-facing two-layer output.
+// Phases 1–8 and 10 use empty requiredHeadings so the generic user-prompt
+// builder doesn't inject conflicting heading constraints.
+// ─────────────────────────────────────────────────────────────────────────────
+function _getEthicsPhaseRequiredHeadings(phaseId: EthicsPhaseId): string[] {
+  if (phaseId === "ethics_phase_9") {
+    return [
+      "BOTTOM LINE",
+      "WHAT ACTUALLY MATTERS",
+      "WHERE THIS GETS UNSTABLE",
+      "WHEN THE ANSWER CHANGES",
+      "DECISION PROCEDURE",
+      "COMPETING PRINCIPLES",
+      "UNCERTAINTIES",
+      "MORAL ASSUMPTIONS",
+      "RECOMMENDATION",
+      "CONDITIONS THAT WOULD REVERSE THE RECOMMENDATION",
+    ];
+  }
+  return [];
+}
+
+export interface EthicsProtocolPhase {
+  id: string;
+  name: string;
+  order: number;
+  description: string;
+  requiredInputs: string[];
+  requiredOutputs: string[];
+  requiredHeadings: string[];
+  forbiddenPatterns: string[];
+  repassTriggers: string[];
+  retryLimit: number;
+  retryStrategy: "rehydrate_then_repair" | "repair_only";
+  moduleType: "cognition" | "classification";
+  moduleOwner: "model";
+  hardlockTriggers: string[];
+  validators: string[];
+  nextPhaseIds: string[];
+  phaseFamily: "decision";
+}
+
+export function buildEthicsProtocolPhases(): EthicsProtocolPhase[] {
+  return ETHICS_PHASE_SEQUENCE.map((id, idx) => {
+    const def = ETHICS_PHASES[id];
+    const nextId = idx < ETHICS_PHASE_SEQUENCE.length - 1 ? ETHICS_PHASE_SEQUENCE[idx + 1] : null;
+    return {
+      id: def.id,
+      name: def.name,
+      order: def.precedenceLevel,
+      description: def.description,
+      requiredInputs: def.outputContributions,
+      requiredOutputs: def.outputContributions,
+      requiredHeadings: _getEthicsPhaseRequiredHeadings(id),
+      forbiddenPatterns: [],
+      repassTriggers: ["missing_heading"],
+      retryLimit: 3,
+      retryStrategy: "rehydrate_then_repair" as const,
+      moduleType: "cognition" as const,
+      moduleOwner: "model" as const,
+      hardlockTriggers: [],
+      validators: [],
+      nextPhaseIds: nextId ? [nextId] : [],
+      phaseFamily: "decision" as const,
+    };
+  });
+}
+
 export function isEthicsPhase(phaseId: string): phaseId is EthicsPhaseId {
   return phaseId in ETHICS_PHASES;
 }

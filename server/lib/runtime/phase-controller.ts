@@ -6582,6 +6582,33 @@ async function advanceSessionInner(
   const allPhases = protocol.definition.phases;
   const sessionPhaseRoute = session.phaseRoute;
   const allPhasesById = new Map(allPhases.map((p: any) => [p.id, p]));
+
+  // Task #1371: inject ethics phase definitions when the session routes to
+  // decision_ethics_tradeoff. Ethics phases (ethics_phase_1–ethics_phase_10)
+  // are intentionally absent from protocol.phases.json (they use a dedicated
+  // phase graph, not the standard protocol). Without this injection every
+  // allPhasesById.get(ethics_phase_N) returns undefined, filter(Boolean)
+  // produces phases=[], and currentPhaseIndex(0) >= phases.length(0) triggers
+  // immediate finalization with zero phases completed. Under MASTER_COHERENCE_V1
+  // (enabled by Task #1365) that zero-phase finalization resolves to status:failed
+  // instead of the pre-task withheld, causing the P3/P4 regression.
+  const _hasEthicsRoute = sessionPhaseRoute?.some(id => id.startsWith("ethics_phase_"));
+  if (_hasEthicsRoute) {
+    try {
+      const { buildEthicsProtocolPhases } = await import("./ethics-phase-graph");
+      for (const ep of buildEthicsProtocolPhases()) {
+        if (!allPhasesById.has(ep.id)) {
+          allPhasesById.set(ep.id, ep);
+        }
+      }
+    } catch (epInjectErr) {
+      console.error(
+        `[ETHICS-PHASE-INJECT] Session ${sessionId}: Failed to inject ethics phase definitions — ` +
+        (epInjectErr instanceof Error ? epInjectErr.message : String(epInjectErr))
+      );
+    }
+  }
+
   const phases = sessionPhaseRoute
     ? sessionPhaseRoute.map(id => allPhasesById.get(id)).filter(Boolean) as typeof allPhases
     : allPhases;
