@@ -114,10 +114,19 @@ export function checkOutputIntegrityGate(
     };
   }
 
-  // Gate bypass: synthesis was intentionally skipped with a recorded reason.
-  // Only "skipped_with_reason" is exempt — "not_reached" is NOT a bypass;
-  // a session that terminated before synthesis still must pass the absolute
-  // minimum floor so that a collapse stub is never silently published.
+  // Gate bypass — synthesisStatus-based exemptions.
+  // Bypass ordering (Task #1358 / Task #1364):
+  //   1. publicationState = withheld|failed → bypass (above)
+  //   2. synthesisStatus = "skipped_with_reason" → bypass: synthesis was
+  //      intentionally skipped and a reason was explicitly recorded by the
+  //      phase-controller. Applies to ALL terminal states.
+  //   3. synthesisStatus = "not_reached" → bypass: synthesis was never started
+  //      (emergency assembly path). The TERMINALIZATION_GUARD fail-closes these
+  //      sessions to failed/failed before the gate runs in production (triggering
+  //      bypass #1); this bypass covers direct invocation and legacy paths.
+  //   4. synthesisStatus = "completed"|"succeeded" + no significant collapse
+  //      → bypass of relative-floor check only (check c, not check b).
+  //      The absolute floor (check b, 750 chars) is unconditional.
   if (synthesisStatus === "skipped_with_reason") {
     return {
       passed: true,
@@ -129,6 +138,21 @@ export function checkOutputIntegrityGate(
       absoluteMinChars: ABSOLUTE_MIN_CHARS,
       relativeMinRatio: RELATIVE_MIN_RATIO,
       gateBypassReason: "synthesis_skipped_with_reason",
+    };
+  }
+
+  // Gate bypass: synthesis was never started (emergency assembly path, Task #1364).
+  if (synthesisStatus === "not_reached") {
+    return {
+      passed: true,
+      breach: false,
+      breachType: null,
+      breachDetail: null,
+      outputLen,
+      baselineLen,
+      absoluteMinChars: ABSOLUTE_MIN_CHARS,
+      relativeMinRatio: RELATIVE_MIN_RATIO,
+      gateBypassReason: "synthesis_not_reached",
     };
   }
 

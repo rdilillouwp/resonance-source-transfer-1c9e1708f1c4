@@ -80,8 +80,12 @@ import {
 } from "./publication-lifecycle-audit";
 import { checkPublicationStateInvariants } from "./terminal-outcome/persist-terminal-outcome";
 import { checkOutputIntegrityGate } from "./output/output-integrity-gate";
-import { runSynthesisRecoveryLadder, RECOVERY_SYSTEM_PROMPT } from "./output/synthesis-recovery-ladder";
-import { callSynthesisForRecovery } from "./final-answer-synthesizer";
+// synthesis-recovery-ladder and final-answer-synthesizer are intentionally NOT
+// imported here at module level. They pull in large AI SDK modules (OpenAI,
+// Anthropic, Gemini) which inflate finalization-gate.ts's load time significantly.
+// Both are dynamically imported inside the breach block below — they are only
+// ever needed when checkOutputIntegrityGate returns breach=true, which is a
+// rare production path and never occurs during normal test execution.
 
 /**
  * Task #887 wiring: derive canonical {terminalState, publicationState} from a
@@ -256,17 +260,20 @@ export async function persistCanonicalTerminalState(
       const _positiveOutcome = _effectiveFinalStatus === "certified" || _effectiveFinalStatus === "degraded";
       const _synthMsMissing = _guardSynthMs === null;
       const _synthStatusValue = typeof _guardAi.synthesisStatus === "string" ? _guardAi.synthesisStatus : null;
-      // synthesisMs exemption policy (Task #1358 hardened):
-      //   • "skipped_with_reason" — the ONLY exemption. Synthesis was intentionally
-      //     skipped (or failed before starting) and a reason was explicitly recorded
-      //     by the phase-controller. This applies to ALL terminal states.
-      //   • "not_reached" is NOT exempted. A session that stamps "not_reached" failed
-      //     at the synthesis layer without recording a skip reason — this is a path
-      //     that should have stamped "skipped_with_reason" instead. If synthesisMs is
-      //     null and synthesisStatus is anything other than "skipped_with_reason", the
-      //     guard must fail-close so the issue is surfaced rather than silently elided.
+      // synthesisMs exemption policy (Task #1358 / Task #1364):
+      //   • "skipped_with_reason" — full exemption. Synthesis was intentionally skipped
+      //     and a reason was explicitly recorded by the phase-controller.
+      //   • "not_reached" — guard fast-close (no async evidence write). Synthesis was
+      //     never started. These sessions are overridden to failed/failed immediately —
+      //     no synthesis recovery ladder triggered. The downstream output integrity gate
+      //     also grants an explicit bypass for "not_reached" (gateBypassReason:
+      //     "synthesis_not_reached"), so the guard fast-close and gate bypass together
+      //     ensure no collapse checks or recovery paths are invoked.
+      //   • All other values or null: full fail-close with structured evidence stamping.
       const _synthStatusExempted =
         _synthStatusValue === "skipped_with_reason";
+      const _synthStatusNotReached =
+        _synthStatusValue === "not_reached";
       // routeFamily is satisfied by either ai.routeFamily, ai.lockedRouteFamily, session.routeFamily,
       // OR an explicit routeFamilyUnavailableReason (e.g. for sessions terminated before route resolution).
       const _guardRouteFamilyUnavailableReason =
@@ -275,7 +282,7 @@ export async function persistCanonicalTerminalState(
       const _routeFamilyEffectivelyMissing = !_guardRouteFamily && !_guardRouteFamilyUnavailableReason;
 
       // synthesisMs enforcement applies to ALL terminal outcomes.
-      // The ONLY exemption is synthesisStatus === "skipped_with_reason".
+      // The ONLY full exemption is synthesisStatus === "skipped_with_reason".
       //
       // For positive outcomes (certified/degraded): synthesisMs MUST be present.
       // A session publishing as advisory/certified without having run synthesis
@@ -290,43 +297,63 @@ export async function persistCanonicalTerminalState(
       // the override is already their final state, so we stamp evidence and
       // ensure synthesisStatus="skipped_with_reason" is backfilled so the gate
       // is not re-triggered on subsequent reads.
+      //
+      // Special case: synthesisStatus="not_reached" with absent synthesisMs.
+      // These sessions terminated before synthesis started. Override to failed/failed
+      // immediately — no evidence-stamping async write, no synthesis recovery ladder.
+      // Recovery is structurally impossible (no synthesis output to recover from)
+      // and the output integrity gate will not trigger recovery on the resulting
+      // failed/failed v2Pub state (gate only runs for certified/advisory).
       if (_synthMsMissing && !_synthStatusExempted) {
-        const _isPositive = _positiveOutcome;
-        const _bypassEvidence = {
-          errorClass: "TerminalizationGuardBypassDetected",
-          errorPhase: String(_guardSession.currentPhaseIndex ?? "unknown"),
-          reason: `synthesisMs_missing: finalStatus=${_effectiveFinalStatus} (${_isPositive ? "positive" : "non-positive"} outcome) but synthesisMs was never stamped and synthesisStatus is not "skipped_with_reason" — synthesis path was bypassed or terminated without recording`,
-          recoverable: false as const,
-          userVisibleImpact: "Analysis synthesis path could not be verified. The session has been marked as failed for diagnostic review.",
-          retryAvailable: false as const,
-          detectedAt: new Date().toISOString(),
-        };
-        console.error(
-          `[TERMINALIZATION_GUARD][FAIL-CLOSED] session=${sessionId} finalStatus=${_effectiveFinalStatus} ` +
-          `outputStatus=${_effectiveOutputStatus} → OVERRIDING TO failed/failed: synthesisMs missing on ${_isPositive ? "positive" : "non-positive"} outcome. ` +
-          `synthesisStatus=${_synthStatusValue ?? "null"} ` +
-          `routeProfile=${_guardSession.routeProfile ?? "?"} phase=${_guardSession.currentPhaseIndex ?? "?"}`,
-        );
-        await storage.updateSessionAdaptiveIntelligence(sessionId, {
-          failedTerminalEvidence: _bypassEvidence,
-          failedTerminalAt: _bypassEvidence.detectedAt,
-          terminalizationGuardEnforced: true,
-          terminalizationGuardReason: `synthesisMs_missing_${_isPositive ? "positive" : "non_positive"}_outcome`,
-          // Backfill synthesisStatus so future reads know this was a pre-synthesis failure
-          // (prevents re-triggering the guard on subsequent terminal writes).
-          ...((!_synthStatusValue) ? {
-            synthesisStatus: "skipped_with_reason",
-            synthesisSkippedReason: `pre_synthesis_terminal: session reached terminal state without synthesisMs (finalStatus=${_effectiveFinalStatus})`,
-            synthesisSkippedBackfilledAtTerminal: true,
-          } : {}),
-        }).catch((e: unknown) => console.error(
-          `[TERMINALIZATION_GUARD][ADJUNCT-WRITE-FAILED] session=${sessionId}: ` +
-          `synthesisMs guard evidence write failed — session overridden to failed/failed in memory ` +
-          `but DB record may be inconsistent. Error:`,
-          e instanceof Error ? e.message : String(e),
-        ));
-        _effectiveFinalStatus = "failed";
-        _effectiveOutputStatus = "failed";
+        if (_synthStatusNotReached) {
+          // Fast fail-close for not_reached: synthesis never started, no output
+          // to recover. Set failed/failed without async evidence write so the
+          // synthesis recovery ladder is never reached.
+          console.warn(
+            `[TERMINALIZATION_GUARD][FAIL-CLOSED] session=${sessionId} finalStatus=${_effectiveFinalStatus} ` +
+            `outputStatus=${_effectiveOutputStatus} → OVERRIDING TO failed/failed: ` +
+            `synthesisStatus=not_reached with no synthesisMs — synthesis never started, no recovery possible.`,
+          );
+          _effectiveFinalStatus = "failed";
+          _effectiveOutputStatus = "failed";
+        } else {
+          const _isPositive = _positiveOutcome;
+          const _bypassEvidence = {
+            errorClass: "TerminalizationGuardBypassDetected",
+            errorPhase: String(_guardSession.currentPhaseIndex ?? "unknown"),
+            reason: `synthesisMs_missing: finalStatus=${_effectiveFinalStatus} (${_isPositive ? "positive" : "non-positive"} outcome) but synthesisMs was never stamped and synthesisStatus is not "skipped_with_reason" — synthesis path was bypassed or terminated without recording`,
+            recoverable: false as const,
+            userVisibleImpact: "Analysis synthesis path could not be verified. The session has been marked as failed for diagnostic review.",
+            retryAvailable: false as const,
+            detectedAt: new Date().toISOString(),
+          };
+          console.error(
+            `[TERMINALIZATION_GUARD][FAIL-CLOSED] session=${sessionId} finalStatus=${_effectiveFinalStatus} ` +
+            `outputStatus=${_effectiveOutputStatus} → OVERRIDING TO failed/failed: synthesisMs missing on ${_isPositive ? "positive" : "non-positive"} outcome. ` +
+            `synthesisStatus=${_synthStatusValue ?? "null"} ` +
+            `routeProfile=${_guardSession.routeProfile ?? "?"} phase=${_guardSession.currentPhaseIndex ?? "?"}`,
+          );
+          await storage.updateSessionAdaptiveIntelligence(sessionId, {
+            failedTerminalEvidence: _bypassEvidence,
+            failedTerminalAt: _bypassEvidence.detectedAt,
+            terminalizationGuardEnforced: true,
+            terminalizationGuardReason: `synthesisMs_missing_${_isPositive ? "positive" : "non_positive"}_outcome`,
+            // Backfill synthesisStatus so future reads know this was a pre-synthesis failure
+            // (prevents re-triggering the guard on subsequent terminal writes).
+            ...((!_synthStatusValue) ? {
+              synthesisStatus: "skipped_with_reason",
+              synthesisSkippedReason: `pre_synthesis_terminal: session reached terminal state without synthesisMs (finalStatus=${_effectiveFinalStatus})`,
+              synthesisSkippedBackfilledAtTerminal: true,
+            } : {}),
+          }).catch((e: unknown) => console.error(
+            `[TERMINALIZATION_GUARD][ADJUNCT-WRITE-FAILED] session=${sessionId}: ` +
+            `synthesisMs guard evidence write failed — session overridden to failed/failed in memory ` +
+            `but DB record may be inconsistent. Error:`,
+            e instanceof Error ? e.message : String(e),
+          ));
+          _effectiveFinalStatus = "failed";
+          _effectiveOutputStatus = "failed";
+        }
       }
       if (_routeFamilyEffectivelyMissing) {
         // routeFamily (or routeFamilyUnavailableReason) is mandatory for ALL terminal
@@ -626,6 +653,15 @@ export async function persistCanonicalTerminalState(
           // from alternative content sources (standardOutput, publicDecisionOutput).
           // If a source passes the integrity gate, persist it and keep the
           // current publication state. If all steps are exhausted, downgrade.
+          //
+          // Dynamic imports: synthesis-recovery-ladder and final-answer-synthesizer
+          // are loaded on-demand here (breach path only) to keep finalization-gate.ts
+          // lean at module-load time — they pull in large AI SDK modules that would
+          // otherwise inflate import time for all callers of this gate.
+          const { runSynthesisRecoveryLadder, RECOVERY_SYSTEM_PROMPT } = await import(
+            "./output/synthesis-recovery-ladder"
+          );
+          const { callSynthesisForRecovery } = await import("./final-answer-synthesizer");
           const _recoveryResult = await runSynthesisRecoveryLadder({
             sessionId,
             primaryBody: _synthBodyForGate,
