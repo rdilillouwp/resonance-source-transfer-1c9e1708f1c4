@@ -1811,16 +1811,16 @@ title = "FINAL_BETA_35_LIVE_COMPARATIVE_REPORT_RERUN.md"
 id = "G51xjT2MR-h78rGnTYLHr"
 uri = "file://.local/qa/task1280-all-prompts/2026-05-08T19-25-31-702Z/QA_1280_SUMMARY.md"
 type = "text"
-title = "QA_1280_SUMMARY.md — Corrected run report (data-driven criteria)"
+title = "QA-1280 Summary — corrected v2 logic"
 
 [[outputs]]
 id = "gLcKts3sH0cSA6SSedhW1"
 uri = "file://.local/qa/task1280-all-prompts/2026-05-08T19-25-31-702Z/manifest.json"
 type = "unspecified"
-title = "manifest.json — Corrected manifest with strict acceptance logic"
+title = "QA-1280 Manifest — corrected v2 logic"
 
 [[outputs]]
 id = "TYq2fy5sHTBWqSzFEeLKT"
 uri = "file://.local/qa/task1280-all-prompts/2026-05-08T19-25-31-702Z/results.json"
 type = "unspecified"
-title = "results.json — Full per-prompt results"
+title = "QA-1280 Raw Results (all 15 prompts)"

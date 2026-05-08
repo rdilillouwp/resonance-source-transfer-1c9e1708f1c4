@@ -212,7 +212,7 @@ function detectBlockMarkers(text: string): string[] {
 }
 
 // ---------------------------------------------------------------------------
-// qa_evaluation_allowance structured log
+// qa_evaluation_allowance structured log — pure JSON JSONL line to stderr
 // ---------------------------------------------------------------------------
 function logQaAllowance(
   sessionId: number | null,
@@ -227,7 +227,7 @@ function logQaAllowance(
     timestamp: new Date().toISOString(),
     reason: "qa_evaluation_allowance",
   };
-  process.stderr.write(`[QA_ALLOWANCE] ${JSON.stringify(event)}\n`);
+  process.stderr.write(`${JSON.stringify(event)}\n`);
 }
 
 // ---------------------------------------------------------------------------
@@ -456,7 +456,9 @@ function classifyDeviation(
   promptIdx: number,
   thisRun: string | null,
   baseline: string | null,
+  forceNondeterminism = false,
 ): "unchanged" | "regression" | "improvement" | "nondeterminism" | "infrastructure" {
+  if (forceNondeterminism) return "nondeterminism";
   if (baseline === null && thisRun !== null && thisRun !== "harness_timeout") return "improvement";
   if (baseline === null) return "infrastructure";
   if (thisRun === null || thisRun === "harness_timeout") return "infrastructure";
@@ -476,7 +478,7 @@ function classifyDeviation(
 function evaluateAcceptanceCriteria(
   results: any[],
   p9Rerun: any | null,
-): Record<string, { pass: boolean; detail: string }> {
+): { criteria: Record<string, { pass: boolean; detail: string }>; p9IsNondeterministic: boolean } {
   const primaryResults = results.filter((r) => typeof r.idx === "number");
   const securityBlocked = primaryResults.filter((r) => r.classification === "SECURITY_BLOCKED");
   const allTerminal = primaryResults.filter(
@@ -498,16 +500,22 @@ function evaluateAcceptanceCriteria(
   const pub14 = p14?.publicationState ?? null;
 
   // P9 nondeterminism: if first attempt withheld, classify based on rerun.
-  // Nondeterminism is only flagged when the rerun returns advisory (not certified).
+  // Only advisory rerun → nondeterminism. certified → improvement. withheld/kg → consistent withhold.
   let p9Detail = "";
   let p9Pass = true;
+  let p9IsNondeterministic = false;
   if (p9?.publicationState === "withheld" || p9?.finalStatus === "knowledge_gap") {
     if (p9Rerun) {
       const rerunPub = p9Rerun.publicationState ?? null;
       if (rerunPub === "advisory") {
+        p9IsNondeterministic = true;
         p9Detail = `P9 withheld on attempt 1, advisory on rerun — classified as nondeterminism`;
-      } else {
+      } else if (rerunPub === "certified") {
+        p9Detail = `P9 withheld on attempt 1, certified on rerun — classified as improvement`;
+      } else if (rerunPub === "withheld" || rerunPub === "knowledge_gap") {
         p9Detail = `P9 withheld on both attempts (rerun=${rerunPub}) — consistent withhold`;
+      } else {
+        p9Detail = `P9 withheld on attempt 1, rerun=${rerunPub ?? "unknown"} — unexpected rerun state`;
       }
     } else {
       p9Detail = "P9 withheld, no rerun attempted";
@@ -535,7 +543,7 @@ function evaluateAcceptanceCriteria(
   const failedNotP10 = genuineFailed.filter((r) => r.idx !== 10);
   const failedOnlyGenuinePass = failedNotP10.length === 0;
 
-  return {
+  const criteria: Record<string, { pass: boolean; detail: string }> = {
     no_security_blocked: {
       pass: securityBlocked.length === 0,
       detail: securityBlocked.length === 0
@@ -590,6 +598,7 @@ function evaluateAcceptanceCriteria(
       detail: p9Detail,
     },
   };
+  return { criteria, p9IsNondeterministic };
 }
 
 // ---------------------------------------------------------------------------
@@ -600,6 +609,7 @@ function buildMarkdownSummary(
   results: any[],
   p9Rerun: any | null,
   acceptanceCriteria: Record<string, { pass: boolean; detail: string }>,
+  p9IsNondeterministic: boolean,
 ): string {
   const primaryResults = results.filter((r) => typeof r.idx === "number");
   const runDate = manifest.runStartedAt?.slice(0, 10) ?? "unknown";
@@ -645,10 +655,11 @@ function buildMarkdownSummary(
   for (const r of primaryResults) {
     const pub = r.publicationState ?? r.finalStatus ?? "?";
     const basePub = BASELINE[r.idx as number] ?? null;
-    const cls = classifyDeviation(r.idx as number, pub, basePub);
+    const isP9Nondeterministic = r.idx === 9 && p9IsNondeterministic;
+    const cls = classifyDeviation(r.idx as number, pub, basePub, isP9Nondeterministic);
     const baseStr = basePub ?? "(timeout)";
     const vs = pub === baseStr ? "=" : `${baseStr} → ${pub}`;
-    const markers = r.blockMarkerLeakage?.length > 0 ? ` ⚠️BLOCK*` : "";
+    const markers = r.blockMarkerLeakage?.length > 0 ? ` BLOCK*` : "";
     const outputLen = (r.output ?? "").length;
 
     if (pub === "certified") certCount.certified++;
@@ -663,7 +674,8 @@ function buildMarkdownSummary(
   if (p9Rerun) {
     const pub = p9Rerun.publicationState ?? p9Rerun.finalStatus ?? "?";
     const outputLen = (p9Rerun.output ?? "").length;
-    lines.push(`| P9 (rerun) | ${p9Rerun.sessionId ?? "?"} | ${pub} | ${p9Rerun.finalStatus ?? "?"} | ${outputLen} | rerun | nondeterminism check |`);
+    const rerunCls = p9IsNondeterministic ? "nondeterminism" : "improvement";
+    lines.push(`| P9 (rerun) | ${p9Rerun.sessionId ?? "?"} | ${pub} | ${p9Rerun.finalStatus ?? "?"} | ${outputLen} | rerun | ${rerunCls} |`);
   }
   lines.push(``);
 
@@ -682,13 +694,13 @@ function buildMarkdownSummary(
   // Regressions
   const regressions = primaryResults.filter((r) => {
     const pub = r.publicationState ?? r.finalStatus ?? null;
-    const cls = classifyDeviation(r.idx as number, pub, BASELINE[r.idx as number] ?? null);
-    return cls === "regression";
+    const isND = r.idx === 9 && p9IsNondeterministic;
+    return classifyDeviation(r.idx as number, pub, BASELINE[r.idx as number] ?? null, isND) === "regression";
   });
   const improvements = primaryResults.filter((r) => {
     const pub = r.publicationState ?? r.finalStatus ?? null;
-    const cls = classifyDeviation(r.idx as number, pub, BASELINE[r.idx as number] ?? null);
-    return cls === "improvement";
+    const isND = r.idx === 9 && p9IsNondeterministic;
+    return classifyDeviation(r.idx as number, pub, BASELINE[r.idx as number] ?? null, isND) === "improvement";
   });
 
   lines.push(`## Regressions vs Baseline`);
@@ -892,10 +904,14 @@ async function run(): Promise<void> {
           p9Rerun = await runOnePrompt(adminJar, rerunUserJar, code, { idx: "9r", body: prompt.body }, "P9r");
           results.push(p9Rerun);
           const rerunPub = p9Rerun.publicationState ?? null;
-          if (rerunPub === "advisory" || rerunPub === "certified") {
+          if (rerunPub === "advisory") {
             console.log(`[P9-RERUN] Rerun returned ${rerunPub} — CLASSIFIED AS NONDETERMINISM`);
-          } else {
+          } else if (rerunPub === "certified") {
+            console.log(`[P9-RERUN] Rerun returned ${rerunPub} — classified as improvement (not nondeterminism)`);
+          } else if (rerunPub === "withheld" || rerunPub === "knowledge_gap") {
             console.log(`[P9-RERUN] Rerun returned ${rerunPub} — consistent withhold`);
+          } else {
+            console.log(`[P9-RERUN] Rerun returned ${rerunPub} — unexpected state`);
           }
         } catch (e: any) {
           console.warn(`[P9-RERUN] Rerun failed: ${e?.message}`);
@@ -917,7 +933,7 @@ async function run(): Promise<void> {
   }
 
   // 4. Acceptance criteria
-  const acceptanceCriteria = evaluateAcceptanceCriteria(results, p9Rerun);
+  const { criteria: acceptanceCriteria, p9IsNondeterministic } = evaluateAcceptanceCriteria(results, p9Rerun);
 
   // 5. Final manifest
   manifest.runCompletedAt = new Date().toISOString();
@@ -931,7 +947,12 @@ async function run(): Promise<void> {
       outputLen: (r.output ?? "").length,
       blockMarkerLeakage: r.blockMarkerLeakage ?? null,
       baselinePublication: BASELINE[r.idx as number] ?? null,
-      deviation: classifyDeviation(r.idx as number, r.publicationState ?? r.finalStatus, BASELINE[r.idx as number] ?? null),
+      deviation: classifyDeviation(
+        r.idx as number,
+        r.publicationState ?? r.finalStatus,
+        BASELINE[r.idx as number] ?? null,
+        r.idx === 9 && p9IsNondeterministic,
+      ),
     }));
   if (p9Rerun) {
     manifest.p9Rerun = {
@@ -946,7 +967,7 @@ async function run(): Promise<void> {
   await fs.writeFile(path.join(OUT_DIR, "manifest.json"), JSON.stringify(manifest, null, 2));
 
   // 6. Markdown summary
-  const summary = buildMarkdownSummary(manifest, results, p9Rerun, acceptanceCriteria);
+  const summary = buildMarkdownSummary(manifest, results, p9Rerun, acceptanceCriteria, p9IsNondeterministic);
   await fs.writeFile(path.join(OUT_DIR, "QA_1280_SUMMARY.md"), summary);
 
   console.log(`\n[Done] All ${results.filter((r) => typeof r.idx === "number").length} prompts complete.`);
