@@ -450,13 +450,14 @@ async function runOnePrompt(
 
 // ---------------------------------------------------------------------------
 // Classify a deviation vs baseline
+// Allowed taxonomy: unchanged | regression | improvement | nondeterminism | infrastructure
 // ---------------------------------------------------------------------------
 function classifyDeviation(
   promptIdx: number,
   thisRun: string | null,
   baseline: string | null,
-): "unchanged" | "regression" | "improvement" | "nondeterminism" | "infrastructure" | "resolved" {
-  if (baseline === null && thisRun !== null && thisRun !== "harness_timeout") return "resolved";
+): "unchanged" | "regression" | "improvement" | "nondeterminism" | "infrastructure" {
+  if (baseline === null && thisRun !== null && thisRun !== "harness_timeout") return "improvement";
   if (baseline === null) return "infrastructure";
   if (thisRun === null || thisRun === "harness_timeout") return "infrastructure";
   if (thisRun === baseline) return "unchanged";
@@ -496,16 +497,17 @@ function evaluateAcceptanceCriteria(
   const pub12 = p12?.publicationState ?? null;
   const pub14 = p14?.publicationState ?? null;
 
-  // P9 nondeterminism: if first attempt withheld, classify based on rerun
+  // P9 nondeterminism: if first attempt withheld, classify based on rerun.
+  // Nondeterminism is only flagged when the rerun returns advisory (not certified).
   let p9Detail = "";
   let p9Pass = true;
   if (p9?.publicationState === "withheld" || p9?.finalStatus === "knowledge_gap") {
     if (p9Rerun) {
       const rerunPub = p9Rerun.publicationState ?? null;
-      if (rerunPub === "advisory" || rerunPub === "certified") {
-        p9Detail = `P9 withheld on attempt 1, ${rerunPub} on rerun — classified as nondeterminism`;
+      if (rerunPub === "advisory") {
+        p9Detail = `P9 withheld on attempt 1, advisory on rerun — classified as nondeterminism`;
       } else {
-        p9Detail = `P9 withheld on both attempts (${rerunPub}) — consistent withhold`;
+        p9Detail = `P9 withheld on both attempts (rerun=${rerunPub}) — consistent withhold`;
       }
     } else {
       p9Detail = "P9 withheld, no rerun attempted";
@@ -516,6 +518,22 @@ function evaluateAcceptanceCriteria(
   } else {
     p9Detail = `P9 ${p9?.publicationState ?? p9?.finalStatus ?? "unknown"} — no anomaly`;
   }
+
+  // p3_p4_withheld_acceptable: data-driven — P3 and P4 must be withheld or knowledge_gap
+  const p3 = primaryResults.find((r) => r.idx === 3);
+  const p4 = primaryResults.find((r) => r.idx === 4);
+  const p3State = p3?.publicationState ?? p3?.finalStatus ?? null;
+  const p4State = p4?.publicationState ?? p4?.finalStatus ?? null;
+  const p3Acceptable = p3State === "withheld" || p3State === "knowledge_gap";
+  const p4Acceptable = p4State === "withheld" || p4State === "knowledge_gap";
+  const p34Pass = p3Acceptable && p4Acceptable;
+  const p34Detail = p34Pass
+    ? `P3=${p3State}, P4=${p4State} — both withheld/knowledge_gap, consistent with baseline`
+    : `P3=${p3State}, P4=${p4State} — expected withheld/knowledge_gap; ${!p3Acceptable ? `P3 regression` : ""}${!p3Acceptable && !p4Acceptable ? ", " : ""}${!p4Acceptable ? `P4 regression` : ""}`;
+
+  // failed_only_genuine: failures must be empty OR exclusively P10 (the one known genuine failure)
+  const failedNotP10 = genuineFailed.filter((r) => r.idx !== 10);
+  const failedOnlyGenuinePass = failedNotP10.length === 0;
 
   return {
     no_security_blocked: {
@@ -542,16 +560,16 @@ function evaluateAcceptanceCriteria(
       detail: `P11 publicationState=${pub11}`,
     },
     p12_not_withheld: {
-      pass: pub12 !== "withheld" && pub12 !== null,
+      pass: pub12 === "certified" || pub12 === "advisory",
       detail: `P12 publicationState=${pub12}`,
     },
     p14_not_withheld: {
-      pass: pub14 !== "withheld" && pub14 !== null,
+      pass: pub14 === "certified" || pub14 === "advisory",
       detail: `P14 publicationState=${pub14}`,
     },
     p3_p4_withheld_acceptable: {
-      pass: true,
-      detail: "P3/P4 withheld/knowledge_gap is consistent with baseline — acceptable",
+      pass: p34Pass,
+      detail: p34Detail,
     },
     no_block_marker_leakage: {
       pass: blockLeakage.length === 0,
@@ -560,10 +578,12 @@ function evaluateAcceptanceCriteria(
         : `LEAKAGE in: ${blockLeakage.map((r) => `P${r.idx}[${r.blockMarkerLeakage.join(",")}]`).join(", ")}`,
     },
     failed_only_genuine: {
-      pass: genuineFailed.length <= 1,  // P10 is known genuine
+      pass: failedOnlyGenuinePass,
       detail: genuineFailed.length === 0
         ? "Zero failed sessions"
-        : `${genuineFailed.length} failed: ${genuineFailed.map((r) => `P${r.idx}`).join(", ")} (${genuineFailed.length <= 1 ? "within expected — P10 is known genuine failure" : "EXCEEDS EXPECTED"})`,
+        : failedOnlyGenuinePass
+          ? `1 failed: P10 only — known genuine failure`
+          : `${failedNotP10.length} unexpected failure(s): ${failedNotP10.map((r) => `P${r.idx}`).join(", ")} (only P10 is the allowed genuine failure)`,
     },
     p9_anomaly_classified: {
       pass: p9Pass,
