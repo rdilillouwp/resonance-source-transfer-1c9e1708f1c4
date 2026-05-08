@@ -690,6 +690,20 @@ A fourth code review pass identified four additional findings, all targeting met
 
 ---
 
+### Fix 15b — Completion Gate Tightened: Withheld No Longer Satisfies Failed-Terminal Evidence
+
+**File:** `scripts/qa/run-beta35-rerun.ts` (line ~1157)
+
+**Finding:** `hasFailedTerminalEvidence` accepted `publicationState === "withheld"` as terminal evidence. Withheld is a quality gate outcome — the system evaluated content and chose to withhold publication — not explicit recorded failure evidence. A session that reached a collapsed stub and was reclassified as `withheld` by the output integrity gate could falsely satisfy the evidence arm of the completion gate, masking genuine quality gaps from the completion report.
+
+**Fix applied:** Removed `r.publicationState === "withheld"` from `hasFailedTerminalEvidence`. Withheld sessions with substantive output (≥750 chars) continue to pass via `hasSubstantiveGateOutput`. Withheld sessions without substantive output — i.e., collapsed stubs that exhausted recovery — now correctly FAIL the completion gate, which is the appropriate signal: the session reached a terminal state but delivered no real analysis and has no explicit failure record.
+
+Evidence arm is now strictly: `terminalClass === "failed_terminal" || terminalClass === "failed_recoverable" || publicationState === "failed" || forceFailed === true`.
+
+**Verification:** All 3,235 tests pass.
+
+---
+
 ### Fix 16 — Report: Historical Evidence Separated from Post-Fix Code Verification
 
 **File:** `FINAL_BETA_35_LIVE_COMPARATIVE_REPORT_RERUN.md`

@@ -2730,7 +2730,10 @@ Return ONLY the question text, nothing else.`,
               trailingLinesRemoved: _834TrailingLinesRemoved,
               bytesRemoved: _834BytesRemoved,
             },
-          }).catch(() => {});
+          }).catch((e: unknown) => console.warn(
+            `[TASK834] Session ${sessionId}: synthesis_tail_repaired audit write failed:`,
+            e instanceof Error ? e.message : String(e),
+          ));
         }
         if (_834PartialOutput) {
           await storage.createAuditLog({
@@ -2742,7 +2745,10 @@ Return ONLY the question text, nothing else.`,
               total_required: _834PartialOutput.total_required,
               reason: _834PartialOutput.reason,
             },
-          }).catch(() => {});
+          }).catch((e: unknown) => console.warn(
+            `[TASK834] Session ${sessionId}: synthesis_required_sections_missing audit write failed:`,
+            e instanceof Error ? e.message : String(e),
+          ));
         }
       }
       await storage.createAuditLog({
@@ -2810,9 +2816,15 @@ Return ONLY the question text, nothing else.`,
               synthesizedOutputLength: synthResult.synthesizedOutput.length,
               severity: "warning",
             },
-          }).catch(() => {});
+          }).catch((e: unknown) => console.warn(
+            `[BASELINE-CONTRACT] Session ${sessionId}: synthesis_completion_baseline_warning audit write failed:`,
+            e instanceof Error ? e.message : String(e),
+          ));
         }
-      }).catch(() => {});
+      }).catch((e: unknown) => console.warn(
+        `[BASELINE-CONTRACT] Session ${sessionId}: synthesis completion baseline check failed:`,
+        e instanceof Error ? e.message : String(e),
+      ));
       console.log(`[SYNTHESIS] Session ${sessionId}: triggered from finalizeSession`);
       console.log(`[SYNTHESIS] Session ${sessionId}: Synthesis complete via ${synthResult.synthesisModeUsed} (${synthResult.synthesizedOutput.length} chars, attempts=${synthResult.synthesisAttemptCount}, quality=${synthResult.qualityPass})`);
       await storage.touchLastPhaseCompleted(sessionId).catch((e: unknown) => console.warn(`[SYNTH] touchLastPhaseCompleted failed for session ${sessionId}:`, (e instanceof Error ? e.message : String(e))));
@@ -3078,7 +3090,10 @@ Return ONLY the question text, nothing else.`,
           console.error(`[CONVERGENCE] Session ${sessionId}: Convergence engine threw:`, convErrMsg);
           await patchAdaptiveIntelligence(sessionId, {
             decisionConvergence: { status: "failed", reason: convErrMsg.slice(0, 500) },
-          }).catch(() => {});
+          }).catch((e: unknown) => console.warn(
+            `[CONVERGENCE] Session ${sessionId}: convergence state write failed:`,
+            e instanceof Error ? e.message : String(e),
+          ));
         }
         // ── End Task #570 ──────────────────────────────────────────────────
 
@@ -3172,7 +3187,10 @@ Return ONLY the question text, nothing else.`,
       standardOutputLength: postSynthSession?.standardOutput?.length ?? 0,
       healthVerdict: "baseline_integrity_warning",
       severity: "warning",
-    }).catch(() => {});
+    }).catch((e: unknown) => console.warn(
+      `[INTEGRITY] Session ${sessionId}: raw_missing_formatted_present event write failed:`,
+      e instanceof Error ? e.message : String(e),
+    ));
   }
 
   if (!postSynthSession?.synthesizedOutput) {

@@ -2282,9 +2282,15 @@ export async function computeFinalizationGate(sessionId: number): Promise<Finali
           phaseRoute,
           routeAdminTrace,
         },
-      }).catch(() => {});
+      }).catch((e: unknown) => console.warn(
+        `[CONTAMINATION] session=${sessionId}: route_contamination_summary audit write failed:`,
+        e instanceof Error ? e.message : String(e),
+      ));
     }
-  }).catch(() => {});
+  }).catch((e: unknown) => console.warn(
+    `[CONTAMINATION] session=${sessionId}: contamination audit log fetch/write block failed:`,
+    e instanceof Error ? e.message : String(e),
+  ));
 
   const isDecisionSession = ai.isDecisionSession === true;
   const hasFullDeliverableOutput = isDecisionSession ? hasPublicDecisionOutput : (hasSynthesizedOutput || hasStandardOutput);

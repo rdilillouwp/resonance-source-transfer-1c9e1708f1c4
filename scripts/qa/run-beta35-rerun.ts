@@ -1154,11 +1154,17 @@ async function run(): Promise<void> {
   const COMPLETION_GATE_OUTPUT_FLOOR = 750; // must match PUBLICATION_COLLAPSE_FLOOR
   const hasSubstantiveGateOutput = (r: any) =>
     (r.synthesizedOutput ?? r.validatedOutput ?? r.output ?? "").length >= COMPLETION_GATE_OUTPUT_FLOOR;
+  // hasFailedTerminalEvidence: strict failed-terminal-evidence path only.
+  // "withheld" is a quality gate outcome (system evaluated but chose to withhold)
+  // and does NOT constitute recorded failure evidence — a withheld session with
+  // substantive output passes via hasSubstantiveGateOutput instead.
+  // Allowing withheld-only to satisfy the evidence arm would allow sessions that
+  // reached no real analysis (e.g., collapsed stubs reclassified as withheld) to
+  // falsely satisfy the completion gate.
   const hasFailedTerminalEvidence = (r: any) =>
     r.terminalClass === "failed_terminal" ||
     r.terminalClass === "failed_recoverable" ||
     r.publicationState === "failed" ||
-    r.publicationState === "withheld" ||
     r.forceFailed === true;
   const isCompletionGatePassed = (r: any) =>
     isExplicitTerminal(r) && (hasSubstantiveGateOutput(r) || hasFailedTerminalEvidence(r));
