@@ -363,8 +363,11 @@ class CookieJar {
 }
 
 function readSetCookieList(headers: Headers): string[] {
-  const raw = (headers as any).getSetCookie?.() as string[] | undefined;
-  if (raw && Array.isArray(raw)) return raw;
+  // Node 18+ fetch Headers exposes getSetCookie() as a typed method.
+  // Use a structural check rather than an any-cast to avoid unsafe widening.
+  type HeadersWithGetSetCookie = Headers & { getSetCookie(): string[] };
+  const h = headers as HeadersWithGetSetCookie;
+  if (typeof h.getSetCookie === "function") return h.getSetCookie();
   const single = headers.get("set-cookie");
   return single ? [single] : [];
 }

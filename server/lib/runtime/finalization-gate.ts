@@ -575,6 +575,13 @@ export async function persistCanonicalTerminalState(
       // This wires checkOutputIntegrityGate into the ACTUAL runtime publication
       // path (not just the QA script), satisfying the hardening requirement that
       // collapsed advisory/certified outputs are blocked before persistence.
+      //
+      // _breachCollapseNonPromotable: set to true when BREACH_OUTPUT_COLLAPSE
+      // recovery is exhausted. Blocks the downstream withheld→advisory promotion
+      // gate so a collapsed session can NEVER be re-classified to advisory/certified
+      // after exhausting recovery. A non-zero flag here means: the output was
+      // collapsed AND all recovery attempts failed — publish nothing.
+      let _breachCollapseNonPromotable = false;
       if (v2Pub === "certified" || v2Pub === "advisory") {
         const _synthBodyForGate = _synthSanitized || fpa || (_stdIsSubstantive ? _stdSanitized : null) || (_pdoOnlySubstantive ? _pdoSanitized : null) || null;
         const _integrityResult = checkOutputIntegrityGate({
@@ -640,7 +647,7 @@ export async function persistCanonicalTerminalState(
             console.error(
               `[OUTPUT-INTEGRITY][RUNTIME][RECOVERY] session=${sessionId} ` +
               `recovery EXHAUSTED after ${_recoveryResult.ladderStepsAttempted.length} step(s) — ` +
-              `downgrading ${v2Pub} → withheld. detail: ${_recoveryResult.detail}`,
+              `downgrading ${v2Pub} → withheld (NON-PROMOTABLE). detail: ${_recoveryResult.detail}`,
             );
             storage.updateSessionAdaptiveIntelligence(sessionId, {
               breachOutputCollapse: true,
@@ -656,8 +663,13 @@ export async function persistCanonicalTerminalState(
               synthesisRecoveryLadderExhausted: true,
               recoveryLadderSteps: _recoveryResult.ladderStepsAttempted,
               recoveryExhaustionDetail: _recoveryResult.detail,
+              // Task #1358 — mark withheld as non-promotable so the downstream
+              // withheld→advisory promotion gate cannot re-classify this session.
+              // A collapsed output that exhausted recovery must never be published.
+              breachCollapseNonPromotable: true,
             }).catch(() => {});
             v2Pub = "withheld";
+            _breachCollapseNonPromotable = true;
           }
           // ── END Task #1358: SYNTHESIS RECOVERY LADDER ───────────────────
         } else {
@@ -889,8 +901,16 @@ export async function persistCanonicalTerminalState(
       // When v2Pub is "withheld" and the resolver said "certified" (body safe,
       // Task #1277 original) OR "advisory" (Task #1282 answerability fallback,
       // Task #1306 Bug-G), promote the effective publication state to advisory.
+      // EXCEPTION (Task #1358): when _breachCollapseNonPromotable is true, the
+      // session's output was collapsed AND all recovery attempts were exhausted —
+      // the withheld→advisory promotion gate is BLOCKED. A collapsed session that
+      // exhausted recovery must never be published, regardless of what the resolver
+      // returns. The resolver operates on the (collapsed) body and would incorrectly
+      // return "certified" or "advisory" for it, which is structurally wrong.
       const v2PubEffective: TerminalOutcomePublicationState =
-        v2Pub === "withheld" && _resolverReturnedPublishable ? "advisory" : v2Pub;
+        v2Pub === "withheld" && _resolverReturnedPublishable && !_breachCollapseNonPromotable
+          ? "advisory"
+          : v2Pub;
       // Task #1334 — emit RESCUE_PATH_PROMOTED for withheld → advisory promotion.
       if (v2Pub === "withheld" && v2PubEffective === "advisory") {
         emitRescuePathPromoted(storage, {
