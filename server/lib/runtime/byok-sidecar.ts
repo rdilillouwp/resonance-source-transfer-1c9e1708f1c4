@@ -150,7 +150,7 @@ export async function runByokBaseline(params: {
       }
 
       throw new Error(`Unsupported BYOK provider: ${provider}`);
-    });
+    }, { sessionId });
   } catch (err) {
     return {
       status: "failed",
