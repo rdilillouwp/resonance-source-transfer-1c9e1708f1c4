@@ -214,18 +214,36 @@ export async function withConcurrencyThrottle<T>(fn: () => Promise<T>, meta?: { 
   // `1`/`true`/`on`/`yes` all enable identically across every
   // instrumentation site (recorder, throttle, phase-controller,
   // storage writer wrappers).
+  //
+  // IMPORTANT: pre-warm attribution module imports BEFORE acquiring a slot.
+  // Dynamic imports inside the critical section (after acquire()) add async
+  // latency that holds the slot without doing real work — this skews queue
+  // accounting, breaks timing-sensitive tests, and inflates apparent slot
+  // occupancy. We resolve modules here, before the slot is taken, so the
+  // slot is held only for the duration of fn() itself.
   const __attribOn = isRuntimeAttributionEnabled();
   const __attribStart = __attribOn ? Date.now() : 0;
+  let __getAttributionFrame: (() => { sessionId: number; phaseId: string } | null) | null = null;
+  let __recordLockWait: ((sid: number, pid: string, ms: number) => void) | null = null;
+  if (__attribOn) {
+    try {
+      const [acMod, arMod] = await Promise.all([
+        import("./attribution-context"),
+        import("./attribution-recorder"),
+      ]);
+      __getAttributionFrame = acMod.getAttributionFrame;
+      __recordLockWait = arMod.recordLockWait;
+    } catch { /* instrumentation must never block execution */ }
+  }
+
   const { waitMs, activeAtAdmission } = await acquire(meta?.sessionId);
   let releaseReason: "success" | "error" = "success";
   try {
-    if (__attribOn) {
+    if (__attribOn && __getAttributionFrame && __recordLockWait) {
       const __waitMs = waitMs > 0 ? waitMs : (Date.now() - __attribStart);
       try {
-        const { getAttributionFrame } = await import("./attribution-context");
-        const { recordLockWait } = await import("./attribution-recorder");
-        const frame = getAttributionFrame();
-        if (frame) recordLockWait(frame.sessionId, frame.phaseId, __waitMs);
+        const frame = __getAttributionFrame();
+        if (frame) __recordLockWait(frame.sessionId, frame.phaseId, __waitMs);
       } catch { /* instrumentation must never break execution */ }
     }
     // Suppress unused-variable warning — activeAtAdmission is logged in acquire().
