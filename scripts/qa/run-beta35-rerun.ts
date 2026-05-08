@@ -691,6 +691,9 @@ async function run(): Promise<void> {
 
       const rawSid = runResp.json?.sessionId ?? runResp.json?.session_id ?? runResp.json?.id;
       record.sessionId = rawSid ? Number(rawSid) : null;
+      // Track submission time for queue wait computation: queueWaitMs = firstActiveAt - submittedAt.
+      // firstActiveAt is recorded on the first poll where status transitions out of pending/queued.
+      record.submittedAt = Date.now();
 
       if (!record.sessionId) {
         record.errors.push(`no sessionId: ${runResp.status} ${JSON.stringify(runResp.json).slice(0, 300)}`);
@@ -752,6 +755,15 @@ async function run(): Promise<void> {
             record.routeFamily = sess.routeFamily ?? sess.route;
           if (!record.routeProfile && sess.routeProfile)
             record.routeProfile = sess.routeProfile;
+
+          // Queue wait: record the first poll where status has left pending/queued.
+          // queueWaitMs = firstActiveAt - submittedAt approximates time in queue.
+          if (!record.firstActiveAt && status && status !== "pending" && status !== "queued") {
+            record.firstActiveAt = Date.now();
+            if (typeof record.submittedAt === "number") {
+              record.queueWaitMs = record.firstActiveAt - record.submittedAt;
+            }
+          }
 
           if (pollCount % 3 === 0 || TERMINAL_STATUSES.has(status)) {
             console.log(
@@ -1039,10 +1051,19 @@ async function run(): Promise<void> {
     (!r.finalStatus || r.finalStatus === "unknown" || r.finalStatus === "timeout_waiting_for_terminal")
   ).length;
   const outputCollapseCount = outputCollapseBreach;
-  // avgQueueWaitMs — derived from durationMs of sessions that were queued
-  // (duration includes queue wait time; we can't isolate it without server
-  // telemetry, so we leave null when no queue data is captured).
-  const avgQueueWaitMs: number | null = null;
+  // avgQueueWaitMs — computed from per-session queue wait: time from submission
+  // (recorded when POST /api/public/run responds) to firstActiveAt (first poll
+  // where status has transitioned out of pending/queued). This is a runner-side
+  // approximation bounded by the 10-second poll interval; it overestimates by
+  // up to 10s per session (sessions that entered active state between polls).
+  // Sessions where firstActiveAt was never observed (e.g. already active on
+  // first poll, or crashed before first poll) are excluded from the average.
+  const _queueWaitMsValues = results
+    .filter(r => typeof r.queueWaitMs === "number")
+    .map(r => r.queueWaitMs as number);
+  const avgQueueWaitMs: number | null = _queueWaitMsValues.length > 0
+    ? Math.round(_queueWaitMsValues.reduce((a, b) => a + b, 0) / _queueWaitMsValues.length)
+    : null;
 
   const summary = {
     taskRef: TASK_REF,

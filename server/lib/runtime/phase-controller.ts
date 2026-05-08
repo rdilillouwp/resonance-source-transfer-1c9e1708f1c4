@@ -2661,17 +2661,41 @@ Return ONLY the question text, nothing else.`,
       // Without this stamp, the guard fires for ALL terminal writes when
       // synthesisMs is absent, overriding even clean completed sessions to
       // failed/failed and triggering the 120-second synthesis recovery ladder.
+      const _synthFinishedAt = Date.now();
+      const _synthMs = _synthFinishedAt - _t905SynthStart;
+      // Synthesis metadata contract — all six required fields written atomically.
+      // If this write fails the terminalization guard will fire (synthesisMs null)
+      // and override the session to failed/failed. The catch is fail-loud: it emits
+      // a structured audit record so the missing stamp is traceable, rather than
+      // silently accepting metadata loss.
       await patchAdaptiveIntelligence(sessionId, {
-        synthesisMs: Date.now() - _t905SynthStart,
-        synthesisDurationMs: Date.now() - _t905SynthStart,
-        // Task #1358 — canonical vocabulary: "succeeded" (not "completed").
-        // output-integrity-gate.ts accepts both as backward-compat aliases,
-        // but all new writes must use "succeeded" per the task spec.
+        synthesisMs: _synthMs,
+        synthesisDurationMs: _synthMs,
+        synthesisStartedAt: new Date(_t905SynthStart).toISOString(),
+        synthesisFinishedAt: new Date(_synthFinishedAt).toISOString(),
+        synthesisInputChars: typeof synthOriginalInput === "string" ? synthOriginalInput.length : null,
+        synthesisOutputChars: synthResult.synthesizedOutput.length,
+        synthesisProvider: synthProviderReceipts.length > 0 ? synthProviderReceipts[0] : null,
         synthesisStatus: "succeeded",
-      }).catch((e: unknown) => console.warn(
-        `[TASK1359] Session ${sessionId}: synthesisMs stamp failed (non-fatal):`,
-        e instanceof Error ? e.message : String(e),
-      ));
+      }).catch((stampErr: unknown) => {
+        const stampErrMsg = stampErr instanceof Error ? stampErr.message : String(stampErr);
+        console.error(
+          `[SYNTHESIS][STAMP-FAILED] Session ${sessionId}: synthesis metadata stamp failed — ` +
+          `synthesisMs and required fields NOT written. Terminalization guard will fail-close ` +
+          `this session (synthesisMs will be null). Error: ${stampErrMsg}`,
+        );
+        storage.createAuditLog({
+          sessionId,
+          action: "synthesis_metadata_stamp_failed",
+          details: {
+            error: stampErrMsg.slice(0, 400),
+            synthesisMs: _synthMs,
+            synthesisStartedAt: new Date(_t905SynthStart).toISOString(),
+            synthesisFinishedAt: new Date(_synthFinishedAt).toISOString(),
+            note: "synthesisMs not persisted; terminalization guard will override session to failed/failed",
+          },
+        }).catch(() => { /* audit write failure is non-fatal */ });
+      });
       // Task #1243 — invalidate the AsyncLocalStorage phase snapshot so the
       // delivery-gate read (and every other downstream getCachedSession)
       // observes the freshly written synthesizedOutput. The storage writer
@@ -3098,7 +3122,11 @@ Return ONLY the question text, nothing else.`,
     await patchAdaptiveIntelligence(sessionId, {
       synthesisStatus: "skipped_with_reason",
       synthesisSkippedReason: `synthesis_threw_before_completion: ${synthErrMsg.slice(0, 200)}`,
-    }).catch(() => {});
+    }).catch((e: unknown) => console.error(
+      `[SYNTHESIS][SKIP-STAMP-FAILED] Session ${sessionId}: synthesisStatus skipped_with_reason stamp failed — ` +
+      `terminalization guard will not see the skip exemption and will fail-close this session:`,
+      e instanceof Error ? e.message : String(e),
+    ));
   }
 
   // Only mark _synthesis as "passed" if synthesis actually succeeded.

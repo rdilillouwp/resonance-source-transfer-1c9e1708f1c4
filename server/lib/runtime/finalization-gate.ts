@@ -230,7 +230,10 @@ export async function persistCanonicalTerminalState(
           routeFamily: _guardSession.routeFamily,
           routeFamilyBackfilledAtTerminal: true,
           routeFamilyBackfilledAt: new Date().toISOString(),
-        }).catch(() => {});
+        }).catch((e: unknown) => console.warn(
+          `[TERMINALIZATION_GUARD] session=${sessionId}: routeFamily backfill write failed (non-blocking):`,
+          e instanceof Error ? e.message : String(e),
+        ));
       }
 
       // FAIL-CLOSED ENFORCEMENT: required metadata for ALL terminal writes.
@@ -316,7 +319,12 @@ export async function persistCanonicalTerminalState(
             synthesisSkippedReason: `pre_synthesis_terminal: session reached terminal state without synthesisMs (finalStatus=${_effectiveFinalStatus})`,
             synthesisSkippedBackfilledAtTerminal: true,
           } : {}),
-        }).catch(() => {});
+        }).catch((e: unknown) => console.error(
+          `[TERMINALIZATION_GUARD][ADJUNCT-WRITE-FAILED] session=${sessionId}: ` +
+          `synthesisMs guard evidence write failed — session overridden to failed/failed in memory ` +
+          `but DB record may be inconsistent. Error:`,
+          e instanceof Error ? e.message : String(e),
+        ));
         _effectiveFinalStatus = "failed";
         _effectiveOutputStatus = "failed";
       }
@@ -346,7 +354,12 @@ export async function persistCanonicalTerminalState(
           failedTerminalAt: _routeFamilyEvidence.detectedAt,
           terminalizationGuardEnforced: true,
           terminalizationGuardReason: "routeFamily_missing_all_terminal_writes",
-        }).catch(() => {});
+        }).catch((e: unknown) => console.error(
+          `[TERMINALIZATION_GUARD][ADJUNCT-WRITE-FAILED] session=${sessionId}: ` +
+          `routeFamily guard evidence write failed — session overridden to failed/failed in memory ` +
+          `but DB record may be inconsistent. Error:`,
+          e instanceof Error ? e.message : String(e),
+        ));
         _effectiveFinalStatus = "failed";
         _effectiveOutputStatus = "failed";
       } else {
@@ -366,7 +379,12 @@ export async function persistCanonicalTerminalState(
           await storage.updateSessionAdaptiveIntelligence(sessionId, {
             terminalizationGuardViolation: "routeProfile_missing_on_positive_outcome",
             terminalizationGuardViolationAt: new Date().toISOString(),
-          }).catch(() => {});
+          }).catch((e: unknown) => console.error(
+            `[TERMINALIZATION_GUARD][ADJUNCT-WRITE-FAILED] session=${sessionId}: ` +
+            `routeProfile guard evidence write failed — session overridden to failed/failed in memory ` +
+            `but DB record may be inconsistent. Error:`,
+            e instanceof Error ? e.message : String(e),
+          ));
           _effectiveFinalStatus = "failed";
           _effectiveOutputStatus = "failed";
         } else {
@@ -398,7 +416,12 @@ export async function persistCanonicalTerminalState(
               failedTerminalAt: _promptHashEvidence.detectedAt,
               terminalizationGuardEnforced: true,
               terminalizationGuardReason: "promptHash_missing_on_positive_outcome",
-            }).catch(() => {});
+            }).catch((e: unknown) => console.error(
+              `[TERMINALIZATION_GUARD][ADJUNCT-WRITE-FAILED] session=${sessionId}: ` +
+              `promptHash guard evidence write failed — session overridden to failed/failed in memory ` +
+              `but DB record may be inconsistent. Error:`,
+              e instanceof Error ? e.message : String(e),
+            ));
             _effectiveFinalStatus = "failed";
             _effectiveOutputStatus = "failed";
           } else {
@@ -629,7 +652,11 @@ export async function persistCanonicalTerminalState(
               `bodyLen=${_recoveryResult.recoveredBody.length} keeping pub=${v2Pub}`,
             );
             // Persist recovered body so the resolver uses it.
-            await storage.updateSessionSynthesizedOutput(sessionId, _recoveryResult.recoveredBody).catch(() => {});
+            await storage.updateSessionSynthesizedOutput(sessionId, _recoveryResult.recoveredBody).catch((e: unknown) => console.error(
+              `[OUTPUT-INTEGRITY][RECOVERY-WRITE-FAILED] session=${sessionId}: ` +
+              `recovered body write failed — session will finalize with original collapsed output. Error:`,
+              e instanceof Error ? e.message : String(e),
+            ));
             storage.updateSessionAdaptiveIntelligence(sessionId, {
               breachOutputCollapse: true,
               breachOutputCollapseAt: new Date().toISOString(),
@@ -642,7 +669,10 @@ export async function persistCanonicalTerminalState(
               recoverySucceeded: true,
               recoverySource: _recoveryResult.recoveredSource,
               recoveryLadderSteps: _recoveryResult.ladderStepsAttempted,
-            }).catch(() => {});
+            }).catch((e: unknown) => console.warn(
+              `[OUTPUT-INTEGRITY][RECOVERY-STAMP-FAILED] session=${sessionId}: recovery success AI stamp failed:`,
+              e instanceof Error ? e.message : String(e),
+            ));
           } else {
             console.error(
               `[OUTPUT-INTEGRITY][RUNTIME][RECOVERY] session=${sessionId} ` +
@@ -663,11 +693,13 @@ export async function persistCanonicalTerminalState(
               synthesisRecoveryLadderExhausted: true,
               recoveryLadderSteps: _recoveryResult.ladderStepsAttempted,
               recoveryExhaustionDetail: _recoveryResult.detail,
-              // Task #1358 — mark withheld as non-promotable so the downstream
-              // withheld→advisory promotion gate cannot re-classify this session.
-              // A collapsed output that exhausted recovery must never be published.
               breachCollapseNonPromotable: true,
-            }).catch(() => {});
+            }).catch((e: unknown) => console.error(
+              `[OUTPUT-INTEGRITY][EXHAUSTION-STAMP-FAILED] session=${sessionId}: ` +
+              `recovery exhaustion stamp failed — breachCollapseNonPromotable NOT persisted; ` +
+              `downstream withheld→advisory gate may incorrectly re-classify this session. Error:`,
+              e instanceof Error ? e.message : String(e),
+            ));
             v2Pub = "withheld";
             _breachCollapseNonPromotable = true;
           }
@@ -680,7 +712,10 @@ export async function persistCanonicalTerminalState(
           );
           storage.updateSessionAdaptiveIntelligence(sessionId, {
             outputIntegrityPassed: true,
-          }).catch(() => {});
+          }).catch((e: unknown) => console.warn(
+            `[OUTPUT-INTEGRITY][GATE-STAMP-FAILED] session=${sessionId}: gate-passed stamp failed (non-blocking):`,
+            e instanceof Error ? e.message : String(e),
+          ));
         }
       }
       // ─── END Task #1358: OUTPUT INTEGRITY GATE ────────────────────────
