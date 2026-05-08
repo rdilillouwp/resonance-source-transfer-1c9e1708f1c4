@@ -366,9 +366,16 @@ function deriveTensionConstraint(decision: string, context: string): { shortForm
 
   // Zero-signal guard: if no axis has any signal, return the specified final fallback.
   // This must never appear when tension is detectable — only when all axis scores are 0.
+  // Task #1376 Fix-D: the previous fallback was a full declarative sentence
+  // ("The decision tradeoff creates a real constraint that must be resolved").
+  // When used as `effectiveConstraint` in noun-phrase template slots (e.g.
+  // "If ${shortForm.toLowerCase()} shifts…"), it produced broken grammar:
+  // "If the decision tradeoff creates a real constraint that must be resolved
+  // shifts, this decision can reverse." Fix: use a short noun phrase instead so
+  // the string slots cleanly into all template positions.
   if (best.score === 0) {
-    const zeroFallback = "The decision tradeoff creates a real constraint that must be resolved";
-    console.log(`[TENSION-RESOLVER] zero-signal: no tension axis detected — using final fallback: "${zeroFallback}"`);
+    const zeroFallback = "the core decision tradeoff";
+    console.log(`[TENSION-RESOLVER] zero-signal: no tension axis detected — using noun-phrase fallback: "${zeroFallback}"`);
     return { shortForm: zeroFallback };
   }
 
@@ -1133,6 +1140,37 @@ export function buildLockedPublicResponse(fields: LockedResponseFields, userInpu
   }
   if (containsChainedAction(cleanAction)) {
     console.error(`[LOCKED-BUILDER] nextAction still contains chained actions after repair.`);
+    return null;
+  }
+
+  // ── Grammar guard — block full-sentence tension fragments in any field ───────────────────────
+  // Task #1376 Fix-D: the zero-signal fallback previously returned a full declarative
+  // sentence ("The decision tradeoff creates a real constraint that must be resolved"),
+  // which produced broken grammar when slotted into noun-phrase positions. Guard here
+  // as a defence-in-depth safety net: if any cached or legacy path re-introduces the
+  // pattern, block it rather than render malformed output.
+  const FULL_SENTENCE_TENSION_PATTERN = /creates a real constraint that/i;
+  const fullSentenceFields: [string, string][] = [
+    ["why", cleanWhy],
+    ["risk", cleanRisk],
+    ["nextAction", cleanAction],
+  ];
+  for (const [fName, fVal] of fullSentenceFields) {
+    if (FULL_SENTENCE_TENSION_PATTERN.test(fVal)) {
+      console.error(
+        `[LOCKED-BUILDER][FIX-D] Grammar guard: full-sentence tension fragment detected in '${fName}' — rejecting output. Value: "${fVal.slice(0, 120)}"`,
+      );
+      return null;
+    }
+  }
+  // Also block unresolved pronoun substitution artifacts (e.g. "apparently define it outcome")
+  // that arise when safelyVaryPhrase fires on a multi-verb phrase producing ill-formed "it" usage.
+  const UNRESOLVED_PRONOUN_PATTERN = /\bapparently\s+define\s+it\b|\bdefine\s+it\s+outcome\b/i;
+  const allFieldText = [cleanDecision, cleanWhy, cleanRisk, cleanAction].join(" ");
+  if (UNRESOLVED_PRONOUN_PATTERN.test(allFieldText)) {
+    console.error(
+      `[LOCKED-BUILDER][FIX-D] Unresolved pronoun substitution detected in output — rejecting.`,
+    );
     return null;
   }
 
@@ -1948,6 +1986,9 @@ export const _test = {
   formatReversalAsBullets,
   augmentReversalBullets,
   truncateToFirstSentence,
+  // Task #1376 Fix-D regression test hook: expose deriveTensionConstraint so tests can
+  // assert the zero-signal fallback is a noun phrase that slots cleanly into templates.
+  deriveTensionConstraint,
 };
 
 export function serializeAuditArtifact(

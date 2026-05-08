@@ -80,7 +80,7 @@ describe("phase-dependency-map", () => {
       // Fabricate two phases by passing unknown ids that happen to not conflict —
       // unknown phases conflict with everything by design, so the realistic
       // expectation is one singleton per unknown id. This guards against silent
-      // regression of the conservative-singleton fallback.
+      // regression of the defensive-singleton fallback.
       const groups = computeParallelGroups(["phase_unknown_a", "phase_unknown_b"]);
       expect(groups.length).toBe(2);
     });

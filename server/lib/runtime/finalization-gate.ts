@@ -121,6 +121,23 @@ export function defaultColumnFieldsFor(publicationState: string): {
         withholdReason: null,
         advisoryReason: null,
       };
+    case "failed":
+      // Task #1376 Fix-A — TERMINALIZATION_GUARD reason-code remap:
+      // When the terminalization guard overrides finalStatus to "failed",
+      // deriveV2PublicationState("failed","failed") returns "failed". Without
+      // an explicit case here, the switch fell through to `default` and
+      // returned WITHHELD_EMPTY_OR_INVALID — a withheld-bucket code —
+      // which caused assertTerminalOutcomeReasonCodeForWrite to throw
+      // ("failed" only accepts RUNTIME_FAILURE / FAILED_RECOVERABLE /
+      // FAILED_TERMINAL). Callers that need FAILED_RECOVERABLE or
+      // FAILED_TERMINAL pass an explicit publicationReasonCodeOverride in
+      // `extra`; the default here covers the generic unclassified path.
+      return {
+        publicationReasonCode: "RUNTIME_FAILURE",
+        synthValidationState: "FAILED",
+        withholdReason: null,
+        advisoryReason: null,
+      };
     case "withheld":
     default:
       // Task #1250 (PUBLISH_MATRIX rule #5 — eliminate WITHHELD_OTHER catch-all):
@@ -875,6 +892,22 @@ export async function persistCanonicalTerminalState(
           console.warn(
             `[V2-TERMINAL][TASK1062] Session ${sessionId}: rejecting publicationReasonCodeOverride='${callerOverride}' for state='${v2Pub}' — ${(e as Error).message}; using default '${legacyDefaults.publicationReasonCode}'.`,
           );
+          // Task #1376 Fix-A — Preserve original withheld reason code in admin metadata
+          // when TERMINALIZATION_GUARD remaps the publication state from a non-failed
+          // state (advisory/withheld) to "failed". The callerOverride was bucket-valid
+          // for the original state but is now incompatible with the overridden "failed"
+          // state. Record it as a diagnostic so admin observability surfaces the root cause
+          // without allowing the incompatible code to reach persistTerminalOutcome.
+          if (_effectiveFinalStatus !== finalStatus) {
+            storage.updateSessionAdaptiveIntelligence(sessionId, {
+              terminalizationGuardOriginalReasonCode: callerOverride,
+              terminalizationGuardRemappedReasonCode: legacyDefaults.publicationReasonCode,
+              terminalizationGuardRemappedAt: new Date().toISOString(),
+            }).catch((err: unknown) => console.warn(
+              `[TERMINALIZATION_GUARD][META-WRITE-FAILED] session=${sessionId}: admin metadata write failed:`,
+              err instanceof Error ? err.message : String(err),
+            ));
+          }
         }
       }
       // Task #1274 — advisory_recovery → ADVISORY_WITHOUT_CAUSE fix.
@@ -1785,6 +1818,80 @@ export async function computeAndPersistExecutionCoverage(
   }
 }
 
+// ── Task #1376 Fix-C — ADES delivery-freeze guard predicate ──────────────────
+// Exported for deterministic unit testing (see tests/unit/qa-1280-fixes.test.ts).
+// Determines whether the ADES Path A body-wipe should be skipped because the
+// session already has a TASK521-frozen validated payload.
+//
+// Rules:
+//   • isAlreadyDelivered — deliveryState ∈ {delivered, post_processing, complete,
+//     complete_with_warnings}
+//   • isSafetyCriticalWithhold — rejectionReason contains "safety", "banned_language",
+//     or "security"
+//   • shouldSkipWipe = isAlreadyDelivered && !isSafetyCriticalWithhold
+//
+// Three states that must be made impossible (invariant a/b/c):
+//   (a) canned envelope published as advisory
+//   (b) advisory publication metadata alongside a withheld/canned body
+//   (c) partial candidate buffer clear while stale publicationState=advisory persists
+export function adesDeliveryFreezeGuard(
+  deliveryState: string | undefined | null,
+  rejectionReason: string | undefined | null,
+  /** Authoritative AI-level safety flag from `adaptive_intelligence.safetyBlocked`.
+   *  Set by `persist-terminal-outcome.ts` when `sourceAnswerType === "safety_refusal"`.
+   *  Takes precedence over substring matching because `bodySelection.rejectionReason`
+   *  is a generic label (e.g. "truth_integrity_gate_withhold") that never contains
+   *  safety-specific text in production. */
+  safetyBlockedByAI?: boolean,
+): { isAlreadyDelivered: boolean; isSafetyCriticalWithhold: boolean; shouldSkipWipe: boolean } {
+  const isAlreadyDelivered =
+    deliveryState === "delivered" ||
+    deliveryState === "post_processing" ||
+    deliveryState === "complete" ||
+    deliveryState === "complete_with_warnings";
+  // Normalize to lowercase before substring checks so mixed-case rejection
+  // reason strings (e.g. "Safety_Refusal", "BANNED_LANGUAGE") are not missed.
+  // NOTE: rejectionReason is a generic label from selectPublishableBodyViaTruthIntegrityGate
+  // (e.g. "truth_integrity_gate_withhold"). Substrings "safety"/"security" never appear
+  // in practice for that path. "banned_language" DOES propagate from isSubstantiveSafeBody.
+  // The primary authoritative signal is safetyBlockedByAI (ai.safetyBlocked from session AI).
+  const normalizedReason = rejectionReason?.toLowerCase();
+  const isSafetyCriticalWithhold =
+    safetyBlockedByAI === true ||
+    (normalizedReason?.includes("safety") ?? false) ||
+    (normalizedReason?.includes("banned_language") ?? false) ||
+    (normalizedReason?.includes("security") ?? false);
+  return {
+    isAlreadyDelivered,
+    isSafetyCriticalWithhold,
+    shouldSkipWipe: isAlreadyDelivered && !isSafetyCriticalWithhold,
+  };
+}
+
+/**
+ * Task #1376 Fix-C — exported for deterministic contract testing.
+ *
+ * Returns the safety-critical extension fields that are merged into the
+ * atomic withhold patch when a post-delivery safety-critical wipe fires.
+ * Returns `null` if the guard conditions are not met (non-safety or not
+ * already-delivered), which maps to the non-safety path that omits these
+ * fields. Callers can verify the delivery-state invalidation and advisory
+ * metadata clear are always present together in a single transactional write.
+ */
+export function deriveSafetyCriticalWipePatchFields(
+  freezeGuard: ReturnType<typeof adesDeliveryFreezeGuard>,
+  rejectionDetail: string,
+): Record<string, unknown> | null {
+  if (!freezeGuard.isAlreadyDelivered || !freezeGuard.isSafetyCriticalWithhold) return null;
+  return {
+    adesPostDeliverySafetyCriticalWipe: true,
+    adesPostDeliverySafetyCriticalReason: rejectionDetail,
+    deliveryState: "withheld_safety_critical",
+    advisoryCauses: null,
+    advisoryReason: null,
+  };
+}
+
 export async function computeFinalizationGate(sessionId: number): Promise<FinalizationResult> {
   const session = await storage.getSession(sessionId);
   const emptyDetails = {
@@ -1882,10 +1989,18 @@ export async function computeFinalizationGate(sessionId: number): Promise<Finali
   // silent skip — it's an unreachable phase the route planner over-included.
   // Treat them as implicitly accounted-for so they don't trigger the
   // silent-skip integrity violation.
+  // Task #1376 Fix-C — extend the route-family fallback ladder to include
+  // ai.routeFamily and session.routeFamily so that ethics-route sessions whose
+  // lockedRouteFamily was not stamped in AI still produce a valid routeFamily
+  // for the truth-integrity gate. Without this, _routeFamilyForGate = null,
+  // and isDeliverableForRouteFamily("user_partial_answer", null) returns false,
+  // causing the gate to withhold a substantive ethics advisory output.
   const _sessionDomainFamilyForExclusion =
     (ai.domainFamily as string | null)
     ?? (ai.domainRouteFamily as string | null)
     ?? (ai.lockedRouteFamily as string | null)
+    ?? (ai.routeFamily as string | null)
+    ?? (session.routeFamily as string | null)
     ?? null;
   const _hardExcludedRoutePhases = new Set<string>();
   if (_sessionDomainFamilyForExclusion) {
@@ -2079,6 +2194,19 @@ export async function computeFinalizationGate(sessionId: number): Promise<Finali
       // produce a contradictory advisory/provisional state that the
       // strict validator would (correctly) reject, converging the run
       // to HARDLOCK.
+      //
+      // Task #1376 Fix-C — TASK521 delivery-freeze guard:
+      // Delegates to the exported `adesDeliveryFreezeGuard` predicate so the
+      // single-source-of-truth guard is both testable and used in production.
+      const _deliveryStateFG = ai.deliveryState as string | undefined;
+      // Pass ai.safetyBlocked as the authoritative third parameter. This flag is set by
+      // persist-terminal-outcome.ts when sourceAnswerType === "safety_refusal" and is the
+      // only reliable signal that reaches here from the safety/policy refusal path.
+      // bodySelection.rejectionReason is a generic label ("truth_integrity_gate_withhold")
+      // that never carries safety-specific text in production.
+      const _safetyBlockedByAI = ai.safetyBlocked === true;
+      const _freezeGuard = adesDeliveryFreezeGuard(_deliveryStateFG, bodySelection.rejectionReason, _safetyBlockedByAI);
+
       const withheldArtifact = bodySelection.selectedArtifact;
       const rejectionDetail = bodySelection.rejectionReason ?? "truth_integrity_gate_withhold";
       const auditTrail = bodySelection.auditLog.slice(-2).join("; ");
@@ -2086,17 +2214,44 @@ export async function computeFinalizationGate(sessionId: number): Promise<Finali
         `Truth-integrity gate or post-gate class/leak filter rejected all candidates — ${rejectionDetail}` +
         (auditTrail ? ` (${auditTrail})` : "");
 
-      await storage.updateSessionSynthesizedOutput(sessionId, withheldArtifact.content);
-      await storage.updateSessionAdaptiveIntelligence(sessionId, {
-        publicDecisionOutput: null,
-        deliveryGateRejected: true,
-        deliveryGateRejectedAt: new Date().toISOString(),
-        withheldOutputSource: withheldArtifact.source,
-      });
-      console.log(
-        `[ADES-DELIVERY-GATE] Session ${sessionId}: truth-integrity gate withheld — ` +
-        `committed withheld message; cleared all candidate outputs (source: ${withheldArtifact.source}, reason: ${rejectionDetail})`,
-      );
+      if (_freezeGuard.shouldSkipWipe) {
+        // TASK521-frozen: annotate metadata only, do not wipe the validated payload.
+        // The frozen synthesizedOutput remains as-is; applyFinalizationGate's
+        // TASK521 guard will see isDelivered=true and suppress the downgrade.
+        console.warn(
+          `[ADES-DELIVERY-GATE][FIX-C] Session ${sessionId}: TASK521-frozen payload — ` +
+          `skipping body wipe for non-safety-critical withhold (deliveryState=${_deliveryStateFG}, reason=${rejectionDetail}). ` +
+          `Metadata-only annotation; TASK521 guard will suppress status downgrade.`,
+        );
+        await storage.updateSessionAdaptiveIntelligence(sessionId, {
+          adesPostDeliveryWithholdAttempted: true,
+          adesPostDeliveryWithholdReason: rejectionDetail,
+          adesPostDeliveryWithholdAt: new Date().toISOString(),
+          adesPostDeliveryFrozenPayloadPreserved: true,
+        });
+      } else {
+        // Not frozen (first delivery pass) or safety-critical: full wipe required.
+        // Task #1376 Fix-C — use the transactional atomic writer to prevent partial
+        // state: synthesized_output + adaptive_intelligence are written in a single
+        // db.transaction, making impossible states (a)/(b)/(c) structurally excluded.
+        // Task #1376 Fix-C (sub-fix 1): Use deriveSafetyCriticalWipePatchFields as
+        // the single source of truth for safety-critical extension fields (same
+        // function exercised by the integration contract tests). This ensures the
+        // production code and the regression tests can never diverge.
+        const atomicPatch: Record<string, unknown> = {
+          publicDecisionOutput: null,
+          deliveryGateRejected: true,
+          deliveryGateRejectedAt: new Date().toISOString(),
+          withheldOutputSource: withheldArtifact.source,
+          ...(deriveSafetyCriticalWipePatchFields(_freezeGuard, rejectionDetail) ?? {}),
+        };
+        await storage.updateSessionWithholdTransactional(sessionId, withheldArtifact.content, atomicPatch);
+        console.log(
+          `[ADES-DELIVERY-GATE] Session ${sessionId}: truth-integrity gate withheld — ` +
+          `committed withheld message; cleared all candidate outputs atomically ` +
+          `(source: ${withheldArtifact.source}, reason: ${rejectionDetail})`,
+        );
+      }
 
       // Canonical mapping: finalStatus='degraded' + outputStatus='withheld'
       // maps via terminalStateFromFinalStatus's special rule to
@@ -2474,11 +2629,31 @@ export async function applyFinalizationGate(sessionId: number): Promise<Finaliza
 
   const result = await computeFinalizationGate(sessionId);
 
+  // Task #1376 Fix-C (sub-fix 2): Distinguish safety-critical post-delivery wipes from
+  // the TASK521-frozen path. Both return outputStatus="withheld" from computeFinalizationGate,
+  // but they require opposite handling:
+  //   • TASK521-frozen (shouldSkipWipe=true): payload preserved; suppression must fire to
+  //     restore delivered state.
+  //   • Safety-critical wipe (shouldSkipWipe=false, isSafetyCriticalWithhold=true): payload
+  //     wiped and deliveryState atomically set to "withheld_safety_critical"; suppression
+  //     must NOT fire — the withheld state is authoritative.
+  // We re-read the session AI only when necessary (isDelivered + withheld result) to check
+  // the post-wipe deliveryState written atomically by updateSessionWithholdTransactional.
+  let isSafetyCriticalWiped = false;
+  if (isDelivered && result.outputStatus === "withheld") {
+    const freshSession = await storage.getSession(sessionId);
+    const freshAI = (freshSession?.adaptiveIntelligence as Record<string, unknown>) ?? {};
+    isSafetyCriticalWiped =
+      freshAI.deliveryState === "withheld_safety_critical" ||
+      freshAI.adesPostDeliverySafetyCriticalWipe === true;
+  }
+
   // Post-delivery guard: downgrading to failed or degraded for non-structural quality reasons
   // (coverage, trust, validation score, skip-record logic) conflicts with delivery-gate authority.
   // Once a session is delivered, the finalization-gate may only write advisory metadata.
   // True structural failures (empty output, corrupt payload) are still allowed through.
-  if (isDelivered && (
+  // Safety-critical post-delivery wipes are excluded from suppression via isSafetyCriticalWiped.
+  if (isDelivered && !isSafetyCriticalWiped && (
     result.finalStatus === "failed" || result.outputStatus === "failed" ||
     result.finalStatus === "degraded" || result.outputStatus === "degraded"
   )) {

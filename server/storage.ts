@@ -805,6 +805,26 @@ export interface IStorage {
     field: string,
     value: unknown,
   ): Promise<void>;
+  /**
+   * Task #1376 Fix-C — TASK521 transactional withhold writer.
+   *
+   * Atomically writes `withheldContent` to `synthesized_output` AND merges
+   * `aiPatch` into `adaptive_intelligence` in a single `db.transaction`, so
+   * no partial (inconsistent) state is ever observable between the two
+   * columns.  Used exclusively by the ADES safety-critical post-freeze wipe
+   * path where single-write consistency is required (three impossible states:
+   * canned envelope as advisory / advisory metadata alongside withheld body /
+   * partial candidate clear with stale publicationState=advisory).
+   *
+   * Callers MUST NOT include `lockedRouteFamily`, `executionCoverage`, or
+   * `publicationState` in `aiPatch` — those fields are governed by separate
+   * immutability contracts and are not validated here.
+   */
+  updateSessionWithholdTransactional(
+    sessionId: number,
+    withheldContent: string,
+    aiPatch: Record<string, unknown>,
+  ): Promise<void>;
   // Task #961: persist the typed ArtifactDocument and its discrete
   // falsifiability fields atomically. `falsifiability` may be null when the
   // artifact carries no falsifiability statement.
@@ -5622,6 +5642,40 @@ export class DatabaseStorage implements IStorage {
         );
       } catch { /* non-fatal */ }
     }
+  }
+
+  // ── Task #1376 Fix-C — TASK521 transactional withhold writer ────────────
+  // Single db.transaction that writes synthesized_output + adaptive_intelligence
+  // atomically. Prevents the three impossible states (advisory metadata / withheld
+  // body / partial candidate clear) that the dual-write code produced.
+  async updateSessionWithholdTransactional(
+    sessionId: number,
+    withheldContent: string,
+    aiPatch: Record<string, unknown>,
+  ): Promise<void> {
+    const GUARDED_FIELDS = ["lockedRouteFamily", "executionCoverage", "publicationState"];
+    for (const gf of GUARDED_FIELDS) {
+      if (gf in aiPatch) {
+        throw new Error(
+          `[storage:updateSessionWithholdTransactional] guarded field '${gf}' must ` +
+          `not appear in aiPatch — use the canonical column writer for that field`,
+        );
+      }
+    }
+    const [session] = await db.select().from(sessions).where(eq(sessions.id, sessionId));
+    if (!session) return;
+    const existing = (session.adaptiveIntelligence && typeof session.adaptiveIntelligence === "object")
+      ? session.adaptiveIntelligence as Record<string, unknown>
+      : {};
+    const merged = { ...existing, ...aiPatch };
+    await db.transaction(async (tx) => {
+      await tx.update(sessions)
+        .set({ synthesizedOutput: withheldContent })
+        .where(eq(sessions.id, sessionId));
+      await tx.update(sessions)
+        .set({ adaptiveIntelligence: merged, updatedAt: new Date() })
+        .where(eq(sessions.id, sessionId));
+    });
   }
 
   /**

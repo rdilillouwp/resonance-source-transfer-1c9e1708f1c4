@@ -114,6 +114,27 @@ const PHASE_CLASSIFICATION_REGISTRY: Record<string, PhaseClassification> = {
   "phase_9b": "REQUIRED_ENFORCEMENT_PHASE",
   "phase_15b": "REQUIRED_ENFORCEMENT_PHASE",
 
+  // Task #1376 Fix-B — Register ethics_phase_1 through ethics_phase_10 for
+  // the decision_ethics_tradeoff route. All 10 phases have mandatory:true in
+  // ethics-phase-graph.ts. Classification follows the hard-block rule:
+  //   REQUIRED_ENFORCEMENT_PHASE — failure blocks output (core analysis
+  //     pipeline: constraint capture, harm surface, criteria extraction,
+  //     uncertainty decomposition, reversal threshold, recommendation
+  //     construction, final synthesis).
+  //   OPTIONAL_ENHANCEMENT_PHASE — failure annotates but does not hard-block
+  //     (enhancement phases: framework comparison, counterargument challenge,
+  //     confidence classification).
+  "ethics_phase_1":  "REQUIRED_ENFORCEMENT_PHASE",  // Constraint Capture
+  "ethics_phase_2":  "REQUIRED_ENFORCEMENT_PHASE",  // Stakeholder and Harm Surface
+  "ethics_phase_3":  "REQUIRED_ENFORCEMENT_PHASE",  // Decision Criteria Extraction
+  "ethics_phase_4":  "OPTIONAL_ENHANCEMENT_PHASE",  // Ethical Framework Comparison
+  "ethics_phase_5":  "REQUIRED_ENFORCEMENT_PHASE",  // Uncertainty Decomposition
+  "ethics_phase_6":  "REQUIRED_ENFORCEMENT_PHASE",  // Reversal Threshold Mapping [MANDATORY]
+  "ethics_phase_7":  "REQUIRED_ENFORCEMENT_PHASE",  // Recommendation Construction
+  "ethics_phase_8":  "OPTIONAL_ENHANCEMENT_PHASE",  // Counterargument Challenge
+  "ethics_phase_9":  "REQUIRED_ENFORCEMENT_PHASE",  // Final Synthesis
+  "ethics_phase_10": "OPTIONAL_ENHANCEMENT_PHASE",  // Report Truth / Confidence Classification
+
   "psych_1": "OPTIONAL_ENHANCEMENT_PHASE",
   "psych_2": "OPTIONAL_ENHANCEMENT_PHASE",
   "psych_3": "OPTIONAL_ENHANCEMENT_PHASE",
