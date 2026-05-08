@@ -1806,3 +1806,21 @@ id = "RdAVM4bqqOhLBwULeuWwx"
 uri = "file://FINAL_BETA_35_LIVE_COMPARATIVE_REPORT_RERUN.md"
 type = "text"
 title = "FINAL_BETA_35_LIVE_COMPARATIVE_REPORT_RERUN.md"
+
+[[outputs]]
+id = "G51xjT2MR-h78rGnTYLHr"
+uri = "file://.local/qa/task1280-all-prompts/2026-05-08T19-25-31-702Z/QA_1280_SUMMARY.md"
+type = "text"
+title = "QA_1280_SUMMARY.md — Human-readable run report"
+
+[[outputs]]
+id = "gLcKts3sH0cSA6SSedhW1"
+uri = "file://.local/qa/task1280-all-prompts/2026-05-08T19-25-31-702Z/manifest.json"
+type = "unspecified"
+title = "manifest.json — Structured run manifest with acceptance criteria"
+
+[[outputs]]
+id = "TYq2fy5sHTBWqSzFEeLKT"
+uri = "file://.local/qa/task1280-all-prompts/2026-05-08T19-25-31-702Z/results.json"
+type = "unspecified"
+title = "results.json — Full per-prompt results (crash-safe)"
