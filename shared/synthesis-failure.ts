@@ -133,6 +133,26 @@ export const ROUTE_PROMPT_SHAPE_SIGNALS: Partial<Record<SynthesisRouteFamily, re
     "principle", "principles", "values", "value", "tension",
     "do the right thing", "is it ok", "is it okay", "would it be",
     "may i", "can i", "is it acceptable", "acceptable",
+    // Arts / creative content ethics signals
+    "art", "artwork", "image", "images", "photo", "photograph", "depict",
+    "depiction", "portray", "portrayal", "visual", "creative", "museum",
+    "gallery", "exhibit", "artistic", "imagery", "depictions",
+    // Trauma / disturbing content signals
+    "trauma", "traumatic", "traumatizing", "disturbing", "graphic",
+    "sensitive", "trigger", "triggering", "distressing", "distress",
+    "upsetting", "offensive", "shock", "shocking",
+    // War / conflict imagery signals
+    "war", "combat", "conflict", "military", "violence", "violent",
+    "weapon", "weapons", "death", "casualties", "soldier", "battlefield",
+    "atrocity", "atrocities", "genocide", "massacre", "torture",
+    // Cultural sensitivity signals
+    "culture", "cultural", "tradition", "traditional", "indigenous",
+    "appropriation", "insensitive", "diversity", "inclusion",
+    "representation", "stereotype", "stereotyping", "discriminat",
+    // Platform / content policy signals
+    "platform", "community standards", "terms of service", "content policy",
+    "content moderation", "take down", "takedown", "flag", "flagged",
+    "post", "posting", "share", "sharing", "upload",
   ],
   research_analysis_evidence: [
     "research", "study", "studies", "evidence", "data", "analyze",

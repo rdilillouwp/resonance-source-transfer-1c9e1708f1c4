@@ -46,6 +46,12 @@ import { callModel } from "./providers";
 // ─── Constants ───────────────────────────────────────────────────────────────
 
 const MIN_OUTPUT_LENGTH = 150;
+// Task #1379 — Ethics analysis sessions (decision_ethics_tradeoff) require a
+// substantively longer output to be considered passable. The ethics contract
+// mandates four top-layer headings plus six structured headings; a correct
+// output cannot fit in fewer than 750 chars. Outputs below this threshold are
+// routed to the single LLM repair pass with an explicit expansion instruction.
+const MIN_ETHICS_OUTPUT_LENGTH = 750;
 const LLM_REPAIR_TIMEOUT_MS = 20_000;
 
 // ─── Task #1334 QG rule constants ────────────────────────────────────────────
@@ -230,6 +236,12 @@ export function detectMissingDecisionBoundary(
   routeFamily: string | null | undefined,
 ): { isMissing: boolean; routeFamily: string | null } {
   if (!routeFamily) return { isMissing: false, routeFamily: null };
+  // decision_ethics_tradeoff is an ethics ANALYSIS route, not a pure decision
+  // route. Its output format uses structured ethics headings ("## Recommendation",
+  // "Bottom Line", etc.) rather than inline "Decision:" / "Recommendation:" markers.
+  // Excluding it prevents QG_MISSING_DECISION_BOUNDARY false-positives on ethics
+  // sessions that startsWith("decision") but are not decision-output routes.
+  if (routeFamily === "decision_ethics_tradeoff") return { isMissing: false, routeFamily };
   const isDecisionFamily = DECISION_ROUTE_FAMILIES.some(
     (f) => routeFamily === f || routeFamily.startsWith(f),
   );
@@ -442,7 +454,7 @@ export function _checkRepairSemanticIntegrity(
 // ─── Phase B failure descriptor ──────────────────────────────────────────────
 
 interface PhaseBFailure {
-  check: "refusal" | "advisory_structure" | "substance" | "qg_listicle_reject" | "qg_fake_refusal" | "qg_missing_decision_boundary" | "qg_missing_conditional";
+  check: "refusal" | "advisory_structure" | "substance" | "qg_listicle_reject" | "qg_fake_refusal" | "qg_missing_decision_boundary" | "qg_missing_conditional" | "qg_ethics_too_short";
   detail: string;
 }
 
@@ -554,6 +566,20 @@ async function gateOneOutput(
     failedChecks.push("output_substance");
   }
 
+  // B4 (ethics): Task #1379 — decision_ethics_tradeoff sessions must produce
+  // a substantive ethics analysis of ≥750 chars. The ethics contract mandates
+  // four top-layer headings + six structured headings; correct output cannot
+  // fit below this threshold. Only fires when the global B3 substance check
+  // did NOT already flag the output as too short (avoids duplicate repair
+  // instruction for the same root cause).
+  const isEthicsRoute = routeFamily === "decision_ethics_tradeoff";
+  if (isEthicsRoute && !tooShort && workingOutput.trim().length < MIN_ETHICS_OUTPUT_LENGTH) {
+    const detail = `ethics_too_short:len=${workingOutput.trim().length} required=${MIN_ETHICS_OUTPUT_LENGTH}`;
+    console.warn(`${tag}: QG_ETHICS_TOO_SHORT — ${detail}`);
+    phaseBFailures.push({ check: "qg_ethics_too_short", detail });
+    failedChecks.push("QG_ETHICS_TOO_SHORT");
+  }
+
   // ── B4: Task #1334 named QG rules ────────────────────────────────────────
 
   // QG_LISTICLE_REJECT — general listicle detection (≥80% bullets, <300 substantive chars,
@@ -654,6 +680,18 @@ async function gateOneOutput(
         `MISSING CONDITIONAL FRAMING (${f.detail}): This session requires explicit conditional ` +
           `framing (if X → then Y, or "when this condition occurs"). Add clear conditional ` +
           `statements. Do NOT rewrite semantic claims or conclusions already present.`,
+      );
+    } else if (f.check === "qg_ethics_too_short") {
+      problemDescriptions.push(
+        `ETHICS ANALYSIS TOO SHORT (${f.detail}): This ethics analysis session requires a ` +
+          `substantive response of at least 750 characters. The output must include all required ` +
+          `ethics contract sections: "Bottom Line", "What Actually Matters", "Where This Gets ` +
+          `Unstable", "When the Answer Changes" (top layer); plus "Decision Procedure", ` +
+          `"Competing Principles" (≥2 ethical frameworks), "Uncertainties" (≥2 concrete), ` +
+          `"Moral Assumptions", "Recommendation" (conditional, not absolute), and "Conditions ` +
+          `That Would Reverse the Recommendation". Expand each section with substantive prose ` +
+          `grounded in the specific scenario. Do NOT invent new conclusions — only expand the ` +
+          `existing analysis with additional depth and supporting reasoning.`,
       );
     }
   }
@@ -816,6 +854,20 @@ async function gateOneOutput(
     return { output: workingOutput, wasRepaired, failedChecks, withholdReason: `qg_missing_conditional_unresolved_after_repair:routeFamily=${routeFamily}` };
   }
 
+  // QG_ETHICS_TOO_SHORT post-repair — Task #1379
+  // Ethics outputs must be ≥750 chars even after repair. If the repair pass
+  // could not expand the output to meet the ethics length contract, withhold.
+  if (isEthicsRoute && repairedOutput.trim().length < MIN_ETHICS_OUTPUT_LENGTH) {
+    const postLen = repairedOutput.trim().length;
+    console.error(`${tag}: WITHHOLD — repaired ethics output still too short (len=${postLen} < required=${MIN_ETHICS_OUTPUT_LENGTH})`);
+    return {
+      output: workingOutput,
+      wasRepaired,
+      failedChecks,
+      withholdReason: `qg_ethics_too_short_unresolved_after_repair:len=${postLen}`,
+    };
+  }
+
   const repairReason = phaseBFailures.map((f) => f.check).join("+");
   console.log(
     `${tag}: Phase B repair accepted — fixed=[${repairReason}] len=${workingOutput.length} → ${repairedOutput.length}`,
@@ -841,6 +893,10 @@ export async function validateAndGateOutput(
     (typeof routeFamily === "string" && routeFamily.includes("personal_advisory"))
   ) {
     checksRun.push("advisory_structure");
+  }
+  // Task #1379 — ethics-specific length gate
+  if (routeFamily === "decision_ethics_tradeoff") {
+    checksRun.push("QG_ETHICS_TOO_SHORT");
   }
 
   // Gate synthesizedOutput (primary output for all sessions)
