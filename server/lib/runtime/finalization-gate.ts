@@ -80,6 +80,7 @@ import {
 } from "./publication-lifecycle-audit";
 import { checkPublicationStateInvariants } from "./terminal-outcome/persist-terminal-outcome";
 import { checkOutputIntegrityGate } from "./output/output-integrity-gate";
+import { hasAllRequiredSections } from "./synthesis-quality-utils";
 // synthesis-recovery-ladder and final-answer-synthesizer are intentionally NOT
 // imported here at module level. They pull in large AI SDK modules (OpenAI,
 // Anthropic, Gemini) which inflate finalization-gate.ts's load time significantly.
@@ -2663,6 +2664,38 @@ export async function applyFinalizationGate(sessionId: number): Promise<Finaliza
   const finalPublicAnswerSource = _readV2FinalAnswerSource(sessionAI) ?? undefined;
   const resolverForcedWithhold = finalPublicAnswerSource === "withhold_message";
 
+  // Task #1398 Step 3: Safety net — if the resolver forced withhold AND the session's
+  // synthesisFailureClass is exactly "sentence_count_advisory_degradation" (the explicit
+  // token set by the Step 2 graceful-degradation path in final-answer-synthesizer), AND
+  // the synthesized output is substantive (>800 chars) AND contains all required canonical
+  // sections, clear the forced-withhold flag so the session routes to advisory instead of
+  // the 371-char canned withhold envelope.
+  //
+  // Three-part guard (all must be true to override):
+  //   1. Exact token match: synthesisFailureClass === "sentence_count_advisory_degradation"
+  //      (not heuristic substring matching — all other failure classes leave withhold intact)
+  //   2. Substantive output: synthesizedText.length > 800
+  //   3. Required sections present: all four canonical headings found in synthesized text,
+  //      proving the output is genuine structured content (not just a long unformatted blob)
+  //
+  // This is a defense-in-depth measure; Step 2 in final-answer-synthesizer should already
+  // prevent qualityPass=false for sentence-count-only near-miss-rich failures before they
+  // reach here. hasAllRequiredSections is imported from synthesis-quality-utils.
+  let resolverForcedWithholdEffective = resolverForcedWithhold;
+  if (resolverForcedWithhold) {
+    const synthesizedText = (session?.synthesizedOutput ?? "").trim();
+    const synthFailureClass = (sessionAI.synthesisFailureClass as string | undefined) ?? "";
+    const isSentenceCountAdvisoryDegradation =
+      synthFailureClass === "sentence_count_advisory_degradation";
+    const hasSections = hasAllRequiredSections(synthesizedText);
+    if (isSentenceCountAdvisoryDegradation && synthesizedText.length > 800 && hasSections) {
+      console.warn(
+        `[FINALIZATION-GATE][WITHHOLD-OVERRIDE] Session ${sessionId}: withhold_message set but synthesisFailureClass=sentence_count_advisory_degradation with substantive output (${synthesizedText.length} chars, all required sections present) — routing to advisory instead of withhold envelope.`,
+      );
+      resolverForcedWithholdEffective = false;
+    }
+  }
+
   const result = await computeFinalizationGate(sessionId);
 
   // Task #1376 Fix-C (sub-fix 2): Distinguish safety-critical post-delivery wipes from
@@ -2780,7 +2813,7 @@ export async function applyFinalizationGate(sessionId: number): Promise<Finaliza
   // Task #614: If the v2 resolver set finalPublicAnswerSource = "withhold_message", that is
   // authoritative. Force outputStatus to "withheld" so the frontend receives a consistent
   // withheld signal regardless of what finalization computed from structural/coverage data.
-  if (resolverForcedWithhold && result.outputStatus !== "withheld") {
+  if (resolverForcedWithholdEffective && result.outputStatus !== "withheld") {
     console.log(
       `[FINALIZATION-GATE][TASK614] Session ${sessionId}: Resolver finalPublicAnswerSource=withhold_message ` +
       `is authoritative — forcing outputStatus from '${result.outputStatus}' to 'withheld'.`

@@ -66,6 +66,7 @@ import {
   type SynthesisRouteFamily,
 } from "../../../shared/synthesis-failure";
 import { applyFinalLanguageSharpening } from "./final-language-sharpening";
+import { COMPOUND_MARKERS_RE, isBottomLineRichSingle, isBottomLineNearMissRich } from "./synthesis-quality-utils";
 import {
   beginSynthesisStep as _beginStep,
   completeSynthesisStep as _completeStep,
@@ -6986,20 +6987,68 @@ async function applyFinalIntentGuard(
         const wmBulletLines = whatMattersMost!.match(/^\s*[-•*]\s+/gm);
         const wmBullets = wmBulletLines ? wmBulletLines.length : whatMattersMost!.split("\n").filter(l => l.trim().length > 0).length;
         const structureFailures: string[] = [];
+        // Step 1 (Task #1398): Widen BOTTOM LINE acceptance — a rich single sentence (>80 chars
+        // with compound structure markers: semicolon, colon, em-dash, or comma+conjunction)
+        // passes without requiring the 2-sentence minimum.
+        // isBottomLineRichSingle and isBottomLineNearMissRich are imported from
+        // synthesis-quality-utils — single source of truth for both synthesizer and tests.
+        const bottomLineIsRichSingle = isBottomLineRichSingle(bottomLine!);
+        // "Near-miss rich": >80 chars but no compound markers — eligible for Step 2 advisory
+        // degradation. Thin sentences (≤80 chars) never qualify; they hard-fail.
+        const bottomLineIsNearMissRich = isBottomLineNearMissRich(bottomLine!);
         if (bottomLineSentences > 0 && bottomLineSentences < 2) {
-          structureFailures.push(`BOTTOM LINE: ${bottomLineSentences} sentence (spec requires 2-4)`);
+          if (bottomLineIsRichSingle) {
+            console.warn(
+              `[CANONICAL-SHELL] BOTTOM LINE is a single rich sentence (${bottomLine!.length} chars, compound markers present) — accepted under rich-single-sentence rule`,
+            );
+          } else {
+            structureFailures.push(`BOTTOM LINE: ${bottomLineSentences} sentence (spec requires 2-4)`);
+          }
         }
         if (wmBullets > 0 && wmBullets < 3) {
           structureFailures.push(`WHAT MATTERS MOST: ${wmBullets} items (spec requires 3-5)`);
         }
         if (structureFailures.length > 0) {
           console.log(`[CANONICAL-SHELL] STRUCTURE VALIDATION FAILURE — Core Read spec not met: ${structureFailures.join("; ")}`);
+          // Step 2 (Task #1398): Graceful degradation — when failures are exclusively
+          // sentence-count issues (BOTTOM LINE only, not missing-field failures which are
+          // caught in the !allFieldsPresent branch above) AND synthesized output is
+          // substantive (>800 chars), set canonicalShellValid=false but do NOT set
+          // qualityPass=false. This routes to advisory/degraded delivery rather than the
+          // canned withhold envelope.
+          // Invariant: sentence-count-only failures with substantive output (>800 chars)
+          // never set qualityPass=false regardless of snapshot presence — symmetric with
+          // the haveSnapshot suppression path above.
+          const onlySentenceCountFailures = structureFailures.every(f => f.includes("sentence"));
+          // Advisory degradation (Step 2, Task #1398) is ONLY eligible when:
+          //   1. All failures are sentence-count only (no bullet/section failures)
+          //   2. The BOTTOM LINE sentence was "near-miss rich" (>80 chars, no compound
+          //      markers) — i.e. substantive but lacking compound structure.
+          //   3. Thin BOTTOM LINE sentences (≤80 chars) are NOT eligible — they must
+          //      always hard-fail regardless of synthesized output length.
+          // bottomLineIsNearMissRich is computed above from synthesis-quality-utils.
+          const sentenceCountAdvisoryEligible = onlySentenceCountFailures && bottomLineIsNearMissRich;
+          const synthesizedLen = (currentResult.synthesizedOutput ?? "").length;
           if (haveSnapshot) {
             console.log(`[PIPELINE-PRESERVE] Suppressing canonical-shell qualityPass flip — snapshot supplies usable decision content`);
             currentResult = {
               ...currentResult,
               canonicalShellValid: false,
               synthesisFailureReason: currentResult.synthesisFailureReason ?? `Core Read structure insufficient (preserved via snapshot): ${structureFailures.join("; ")}`,
+            };
+          } else if (sentenceCountAdvisoryEligible && synthesizedLen > 800) {
+            // Near-miss rich single sentence with substantive output: degrade to advisory,
+            // never collapse to the canned withhold envelope (Task #1398 invariant).
+            // Set synthesisFailureClass to the explicit token so the finalization-gate
+            // Step 3 safety-net can precisely identify this path if needed.
+            console.warn(
+              `[CANONICAL-SHELL] Near-miss-rich single BOTTOM LINE (${bottomLine!.length} chars, no compound markers) with substantive output (${synthesizedLen} chars) — degrading to advisory; qualityPass preserved. structureFailures=${structureFailures.join("; ")}`,
+            );
+            currentResult = {
+              ...currentResult,
+              canonicalShellValid: false,
+              synthesisFailureClass: "sentence_count_advisory_degradation",
+              synthesisFailureReason: currentResult.synthesisFailureReason ?? `Core Read structure insufficient (advisory degradation): ${structureFailures.join("; ")}`,
             };
           } else {
             currentResult = {

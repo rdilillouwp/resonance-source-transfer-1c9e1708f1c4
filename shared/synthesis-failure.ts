@@ -32,7 +32,13 @@ export type SynthesisFailureClass =
   | "route_prompt_mismatch"
   | "candidate_generation_empty"
   | "boilerplate_abstain_generated"
-  | "structural_candidate_invalid";
+  | "structural_candidate_invalid"
+  /** Task #1398: BOTTOM LINE was a single sentence-count-only structure failure with
+   *  substantive output (>800 chars). qualityPass was preserved (no hard fail) and
+   *  the session was routed to advisory/degraded delivery. This class is used as an
+   *  explicit, non-heuristic token so the finalization-gate safety-net guard (Step 3)
+   *  can precisely identify and clear resolver-forced withholds arising from this path. */
+  | "sentence_count_advisory_degradation";
 
 export const SYNTHESIS_FAILURE_CLASSES: readonly SynthesisFailureClass[] = [
   "missing_core_input",
@@ -40,6 +46,7 @@ export const SYNTHESIS_FAILURE_CLASSES: readonly SynthesisFailureClass[] = [
   "candidate_generation_empty",
   "boilerplate_abstain_generated",
   "structural_candidate_invalid",
+  "sentence_count_advisory_degradation",
 ] as const;
 
 /**

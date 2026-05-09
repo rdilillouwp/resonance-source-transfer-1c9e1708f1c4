@@ -235,13 +235,14 @@ describe("Task #1227 — validateSynthesisCandidate failure-class coverage", () 
     expect(verdict.failureDetail).toMatch(/missing=\[/);
   });
 
-  it("exposes a stable enum: SYNTHESIS_FAILURE_CLASSES has all five members", () => {
+  it("exposes a stable enum: SYNTHESIS_FAILURE_CLASSES has all members", () => {
     expect(SYNTHESIS_FAILURE_CLASSES).toEqual([
       "missing_core_input",
       "route_prompt_mismatch",
       "candidate_generation_empty",
       "boilerplate_abstain_generated",
       "structural_candidate_invalid",
+      "sentence_count_advisory_degradation",
     ]);
     for (const cls of SYNTHESIS_FAILURE_CLASSES) {
       expect(isSynthesisFailureClass(cls)).toBe(true);
