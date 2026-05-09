@@ -1,36 +1,32 @@
 /**
  * Task #1408 — Commutative-write phase pairs: wall-clock benchmark.
+ * Task #1416 — Expanded parallel groups: 3-member psych group benchmark.
  *
  * Validates that annotating {phase_6, phase_7} and {phase_11, phase_12} as
- * commutativeWith pairs in PHASE_DEPENDENCY_MAP unlocks genuine concurrent
- * dispatch and delivers the target 40–65% wall-clock reduction for each
- * parallel pair SEGMENT (measured against the serial baseline for that pair
- * only, not the total route).
+ * commutativeWith pairs (Task #1408) and {psych_5, psych_6, psych_7} as a
+ * 3-member commutativeWith group (Task #1416) in PHASE_DEPENDENCY_MAP unlocks
+ * genuine concurrent dispatch and delivers measurable wall-clock reductions.
  *
- * ACCEPTANCE CRITERION SCOPE (important):
- *   The 40–65% reduction target applies to the SEGMENT of the route occupied
- *   by a single commutative pair, i.e. the time savings over running those
- *   two phases serially.  For the full 16-phase route, parallelising two
- *   pairs saves 2 sequential steps out of 16, yielding ~11–13% total-route
- *   wall-clock reduction (see Section 3, full-route test).  The per-segment
- *   40–65% figure represents the ratio min(T_A,T_B) / (T_A+T_B), achievable
- *   when one phase is 40–65% of the combined pair duration.
+ * ACCEPTANCE CRITERION SCOPE:
+ *   Pair segment (2-member): 40–65% reduction (acceptance window 35–70%).
+ *   3-member segment: saves min(T_A+T_B, T_A+T_C, T_B+T_C) steps, targeting
+ *     50–67% reduction vs. serial (acceptance window 45–75%).
+ *   Full psych route (10 phases, 7 dispatch groups): ~25–35% total-route
+ *     reduction vs. serial (acceptance window >20%).
  *
  * Benchmark methodology:
  *   - Each phase is simulated by a Promise that resolves after a fixed delay
  *     representing a realistic LLM call latency (ms).  Large delays (100ms+)
  *     are used to dwarf Node.js timer jitter (typically <5 ms) and keep the
  *     percentage assertions stable across environments.
- *   - Serial baseline: phases run one after another (T_A + T_B).
- *   - Parallel: phases run concurrently via Promise.all (≈ max(T_A, T_B)).
+ *   - Serial baseline: phases run one after another (sum of all durations).
+ *   - Parallel: phases run concurrently via Promise.all (≈ max of durations).
  *   - Savings % = (serial − parallel) / serial × 100.
- *   - Acceptance window: 35–70% (theoretical midpoint 40–65%; 5-point
- *     tolerance on each side accounts for OS scheduling overhead).
  *
  * For a pair where T_A = 140 ms and T_B = 100 ms:
  *   serial = 240 ms, parallel ≈ 140 ms → savings ≈ 41.7% ✓
- * For a pair where T_A = 160 ms and T_B = 120 ms:
- *   serial = 280 ms, parallel ≈ 160 ms → savings ≈ 42.8% ✓
+ * For a 3-member group where T_5 = 150 ms, T_6 = 130 ms, T_7 = 110 ms:
+ *   serial = 390 ms, parallel ≈ 150 ms → savings ≈ 61.5% ✓
  */
 
 import { describe, it, expect } from "vitest";
@@ -110,6 +106,10 @@ describe("Task #1408 — commutativeWith annotation correctness", () => {
     const annotatedPairs: [string, string][] = [
       ["phase_6", "phase_7"],
       ["phase_11", "phase_12"],
+      // Task #1416 — psych 3-member group: all three pairwise combinations
+      ["psych_5", "psych_6"],
+      ["psych_5", "psych_7"],
+      ["psych_6", "psych_7"],
     ];
     for (const [a, b] of annotatedPairs) {
       expect(
@@ -120,7 +120,11 @@ describe("Task #1408 — commutativeWith annotation correctness", () => {
   });
 
   it("all annotated phases also have adaptationSafe: true", () => {
-    const annotatedPhases = ["phase_6", "phase_7", "phase_11", "phase_12"];
+    const annotatedPhases = [
+      "phase_6", "phase_7", "phase_11", "phase_12",
+      // Task #1416 — psych 3-member group
+      "psych_5", "psych_6", "psych_7",
+    ];
     for (const phaseId of annotatedPhases) {
       const dep = getPhaseDependency(phaseId);
       expect(
@@ -393,9 +397,361 @@ describe("areCommutativeWith — edge cases", () => {
       ["phase_12", "phase_11"],
       ["phase_6", "phase_1"],
       ["phase_11", "phase_9"],
+      // Task #1416 — psych triplet symmetry
+      ["psych_5", "psych_6"],
+      ["psych_6", "psych_5"],
+      ["psych_5", "psych_7"],
+      ["psych_7", "psych_5"],
+      ["psych_6", "psych_7"],
+      ["psych_7", "psych_6"],
     ];
     for (const [a, b] of pairs) {
       expect(areCommutativeWith(a, b)).toBe(areCommutativeWith(b, a));
     }
+  });
+});
+
+// ────────────────────────────────────────────────────────────────────────────
+// SECTION 5: Task #1416 — Static audit ineligibility verification
+// (phase_8, phase_9, and packaging phases)
+// ────────────────────────────────────────────────────────────────────────────
+
+describe("Task #1416 — Static audit: ineligible phases confirmed as non-commutative", () => {
+
+  // phase_8 and phase_7 both write decision.assumptions → write-write conflict.
+  it("phase_8 conflicts with phase_7 (both write assumptions) — write-write barrier", () => {
+    expect(phasesConflict("phase_7", "phase_8")).toBe(true);
+    expect(phasesConflict("phase_8", "phase_7")).toBe(true);
+  });
+
+  // phase_8 has no commutativeWith annotation — areCommutativeWith returns false.
+  it("phase_8 has no commutativeWith annotation (no eligibility for parallel grouping)", () => {
+    const dep = getPhaseDependency("phase_8");
+    expect(dep.commutativeWith).toBeUndefined();
+    expect(areCommutativeWith("phase_8", "phase_7")).toBe(false);
+    expect(areCommutativeWith("phase_7", "phase_8")).toBe(false);
+  });
+
+  // phase_9 writes decision.governing; phase_8 reads decision.governing → RAW conflict.
+  it("phase_9 has a RAW conflict with phase_8 (phase_9 writes governing, phase_8 reads it)", () => {
+    expect(phasesConflict("phase_8", "phase_9")).toBe(true);
+    expect(phasesConflict("phase_9", "phase_8")).toBe(true);
+  });
+
+  // phase_9 has no commutativeWith annotation.
+  it("phase_9 has no commutativeWith annotation (no eligibility for parallel grouping)", () => {
+    const dep = getPhaseDependency("phase_9");
+    expect(dep.commutativeWith).toBeUndefined();
+  });
+
+  // All packaging phases (17–24) write decision.governing → pairwise write-write conflict.
+  it("packaging phases 17–24 all conflict pairwise on decision.governing (write-write)", () => {
+    const packagingPhases = [
+      "phase_17", "phase_18", "phase_19", "phase_20",
+      "phase_21", "phase_22", "phase_23", "phase_24",
+    ];
+    for (let i = 0; i < packagingPhases.length; i++) {
+      for (let j = i + 1; j < packagingPhases.length; j++) {
+        expect(
+          phasesConflict(packagingPhases[i], packagingPhases[j]),
+          `Expected ${packagingPhases[i]} and ${packagingPhases[j]} to conflict`,
+        ).toBe(true);
+      }
+    }
+  });
+
+  // No packaging phase has a commutativeWith annotation.
+  it("no packaging phase has a commutativeWith annotation", () => {
+    const packagingPhases = [
+      "phase_17", "phase_18", "phase_19", "phase_20",
+      "phase_21", "phase_22", "phase_23", "phase_24",
+    ];
+    for (const phaseId of packagingPhases) {
+      const dep = getPhaseDependency(phaseId);
+      expect(
+        dep.commutativeWith,
+        `${phaseId} should not have commutativeWith`,
+      ).toBeUndefined();
+    }
+  });
+});
+
+// ────────────────────────────────────────────────────────────────────────────
+// SECTION 6: Task #1416 — 3-member psych parallel group annotation correctness
+// ────────────────────────────────────────────────────────────────────────────
+
+describe("Task #1416 — 3-member psych parallel group: annotation correctness", () => {
+
+  it("psych_5 declares commutativeWith: [psych_6, psych_7]", () => {
+    const dep = getPhaseDependency("psych_5");
+    expect(dep.commutativeWith).toBeDefined();
+    expect(dep.commutativeWith).toContain("psych_6");
+    expect(dep.commutativeWith).toContain("psych_7");
+  });
+
+  it("psych_6 declares commutativeWith: [psych_5, psych_7]", () => {
+    const dep = getPhaseDependency("psych_6");
+    expect(dep.commutativeWith).toBeDefined();
+    expect(dep.commutativeWith).toContain("psych_5");
+    expect(dep.commutativeWith).toContain("psych_7");
+  });
+
+  it("psych_7 declares commutativeWith: [psych_5, psych_6]", () => {
+    const dep = getPhaseDependency("psych_7");
+    expect(dep.commutativeWith).toBeDefined();
+    expect(dep.commutativeWith).toContain("psych_5");
+    expect(dep.commutativeWith).toContain("psych_6");
+  });
+
+  it("all three psych triplet declarations are fully bidirectional", () => {
+    expect(areCommutativeWith("psych_5", "psych_6")).toBe(true);
+    expect(areCommutativeWith("psych_6", "psych_5")).toBe(true);
+    expect(areCommutativeWith("psych_5", "psych_7")).toBe(true);
+    expect(areCommutativeWith("psych_7", "psych_5")).toBe(true);
+    expect(areCommutativeWith("psych_6", "psych_7")).toBe(true);
+    expect(areCommutativeWith("psych_7", "psych_6")).toBe(true);
+  });
+
+  it("psych_5, psych_6, psych_7 all have adaptationSafe: true", () => {
+    for (const id of ["psych_5", "psych_6", "psych_7"]) {
+      expect(
+        getPhaseDependency(id).adaptationSafe,
+        `Expected ${id} to have adaptationSafe: true`,
+      ).toBe(true);
+    }
+  });
+
+  it("psych_5, psych_6, psych_7 write to completely disjoint sub-tree nodes", () => {
+    const writes5 = getPhaseDependency("psych_5").writes;
+    const writes6 = getPhaseDependency("psych_6").writes;
+    const writes7 = getPhaseDependency("psych_7").writes;
+    const allWrites = [...writes5, ...writes6, ...writes7];
+    const uniqueWrites = new Set(allWrites);
+    expect(uniqueWrites.size).toBe(allWrites.length);
+  });
+
+  it("psych_8 has a RAW conflict with the {psych_5,psych_6,psych_7} group (reads psych.identity)", () => {
+    // psych_8 reads psych.identity which psych_5 writes → RAW barrier after the 3-member group
+    expect(phasesConflict("psych_5", "psych_8")).toBe(true);
+    expect(phasesConflict("psych_8", "psych_5")).toBe(true);
+  });
+
+  it("psych route produces a {psych_5, psych_6, psych_7} parallel group with length 3", () => {
+    const psychRoute = [
+      "psych_1", "psych_2", "psych_3", "psych_4",
+      "psych_5", "psych_6", "psych_7",
+      "psych_8", "psych_9", "psych_10",
+    ];
+    const groups = computeParallelGroups(psychRoute);
+
+    const group567 = groups.find(g => g.includes("psych_5"));
+    expect(group567).toBeDefined();
+    expect(group567).toContain("psych_6");
+    expect(group567).toContain("psych_7");
+    expect(group567!.length).toBe(3);
+  });
+
+  it("computeParallelGroups emits a group with length > 2 for the psych route", () => {
+    const psychRoute = [
+      "psych_1", "psych_2", "psych_3", "psych_4",
+      "psych_5", "psych_6", "psych_7",
+      "psych_8", "psych_9", "psych_10",
+    ];
+    const groups = computeParallelGroups(psychRoute);
+    const tripleGroup = groups.find(g => g.length >= 3);
+    expect(tripleGroup).toBeDefined();
+    expect(tripleGroup!.length).toBeGreaterThanOrEqual(3);
+  });
+
+  it("psych route produces exactly 7 dispatch groups (10 phases − 3 saved steps)", () => {
+    const psychRoute = [
+      "psych_1", "psych_2", "psych_3", "psych_4",
+      "psych_5", "psych_6", "psych_7",
+      "psych_8", "psych_9", "psych_10",
+    ];
+    const groups = computeParallelGroups(psychRoute);
+    // Expected layout: [1][2][3][4]{5,6,7}[8,9][10] = 7 groups
+    expect(groups.length).toBe(7);
+  });
+
+  it("psych route produces at least 2 multi-phase groups ({psych_5,6,7} and {psych_8,9})", () => {
+    const psychRoute = [
+      "psych_1", "psych_2", "psych_3", "psych_4",
+      "psych_5", "psych_6", "psych_7",
+      "psych_8", "psych_9", "psych_10",
+    ];
+    const groups = computeParallelGroups(psychRoute);
+    const multiGroups = groups.filter(g => g.length > 1);
+    expect(multiGroups.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("every psych phase appears in exactly one group", () => {
+    const psychRoute = [
+      "psych_1", "psych_2", "psych_3", "psych_4",
+      "psych_5", "psych_6", "psych_7",
+      "psych_8", "psych_9", "psych_10",
+    ];
+    const groups = computeParallelGroups(psychRoute);
+    const flat = groups.flat();
+    expect(flat.sort()).toEqual([...psychRoute].sort());
+    const seen = new Set<string>();
+    for (const p of flat) {
+      expect(seen.has(p), `Phase ${p} appears in multiple groups`).toBe(false);
+      seen.add(p);
+    }
+  });
+
+  it("no psych group contains conflicting phases", () => {
+    const psychRoute = [
+      "psych_1", "psych_2", "psych_3", "psych_4",
+      "psych_5", "psych_6", "psych_7",
+      "psych_8", "psych_9", "psych_10",
+    ];
+    const groups = computeParallelGroups(psychRoute);
+    for (const group of groups) {
+      for (let a = 0; a < group.length; a++) {
+        for (let b = a + 1; b < group.length; b++) {
+          expect(
+            phasesConflict(group[a], group[b]),
+            `Conflict detected: ${group[a]} and ${group[b]} co-located in same group`,
+          ).toBe(false);
+        }
+      }
+    }
+  });
+
+  it("psych_10 is a singleton (reads from every prior psych layer — RAW barrier)", () => {
+    const psychRoute = [
+      "psych_1", "psych_2", "psych_3", "psych_4",
+      "psych_5", "psych_6", "psych_7",
+      "psych_8", "psych_9", "psych_10",
+    ];
+    const groups = computeParallelGroups(psychRoute);
+    const group10 = groups.find(g => g.includes("psych_10"));
+    expect(group10).toBeDefined();
+    expect(group10!.length).toBe(1);
+  });
+});
+
+// ────────────────────────────────────────────────────────────────────────────
+// SECTION 7: Task #1416 — Wall-clock benchmark: 3-member parallel group
+// ────────────────────────────────────────────────────────────────────────────
+
+describe("Task #1416 — wall-clock benchmark: 3-member {psych_5, psych_6, psych_7} group", () => {
+
+  // {psych_5, psych_6, psych_7} 3-member group benchmark.
+  // T_5 = 150 ms, T_6 = 130 ms, T_7 = 110 ms (large delays dwarf timer jitter).
+  // Serial:   390 ms  |  Parallel: ~150 ms  |  Theoretical savings: 61.5%
+  // Acceptance window: 45–75% (5-point tolerance on each side of 50–67%).
+  it("{psych_5,psych_6,psych_7}: parallel segment is 45–75% faster than serial (≈61.5% theoretical)", async () => {
+    const T5 = 150;
+    const T6 = 130;
+    const T7 = 110;
+
+    const serialMs = await measureMs(async () => {
+      await simulatePhase(T5);
+      await simulatePhase(T6);
+      await simulatePhase(T7);
+    });
+
+    const parallelMs = await measureMs(async () => {
+      await Promise.all([simulatePhase(T5), simulatePhase(T6), simulatePhase(T7)]);
+    });
+
+    const savingsPct = ((serialMs - parallelMs) / serialMs) * 100;
+
+    expect(parallelMs).toBeLessThan(serialMs);
+    expect(savingsPct).toBeGreaterThanOrEqual(45);
+    expect(savingsPct).toBeLessThan(75);
+  }, 10000);
+
+  // {psych_8, psych_9} 2-member PATH A pair benchmark.
+  // T_8 = 160 ms, T_9 = 120 ms.
+  // Serial:   280 ms  |  Parallel: ~160 ms  |  Theoretical savings: 42.8%
+  // Acceptance window: 35–70%.
+  it("{psych_8,psych_9}: PATH A pair is 35–70% faster than serial (≈42.8% theoretical)", async () => {
+    const T8 = 160;
+    const T9 = 120;
+
+    const serialMs = await measureMs(async () => {
+      await simulatePhase(T8);
+      await simulatePhase(T9);
+    });
+
+    const parallelMs = await measureMs(async () => {
+      await Promise.all([simulatePhase(T8), simulatePhase(T9)]);
+    });
+
+    const savingsPct = ((serialMs - parallelMs) / serialMs) * 100;
+
+    expect(parallelMs).toBeLessThan(serialMs);
+    expect(savingsPct).toBeGreaterThanOrEqual(35);
+    expect(savingsPct).toBeLessThan(70);
+  }, 10000);
+
+  // Full 10-phase psych route benchmark — realistic per-phase latencies.
+  // Expected dispatch layout: [1][2][3][4]{5,6,7}[8,9][10] = 7 groups
+  //
+  // Serial total:   sum = 30+30+30+35+150+130+110+160+120+45 = 840 ms
+  // With parallel dispatch:
+  //   {psych_5,6,7}: saves T_6+T_7 = 130+110 = 240 ms (group time = max = 150)
+  //   {psych_8,9}:   saves T_9     = 120 ms       (group time = max = 160)
+  //   Total saved:   360 ms  → reduction ≈ 360/840 ≈ 42.9%
+  // Acceptance window: >30% (conservative lower bound for timer variance).
+  it("full psych route: parallel dispatch reduces total wall-clock by ~25–45%", async () => {
+    const phaseDurations: Record<string, number> = {
+      psych_1: 30, psych_2: 30, psych_3: 30, psych_4: 35,
+      psych_5: 150, psych_6: 130, psych_7: 110,  // 3-member group → saves 130+110=240 ms
+      psych_8: 160, psych_9: 120,                  // 2-member pair → saves 120 ms
+      psych_10: 45,
+    };
+    const psychRoute = [
+      "psych_1", "psych_2", "psych_3", "psych_4",
+      "psych_5", "psych_6", "psych_7",
+      "psych_8", "psych_9", "psych_10",
+    ];
+
+    const serialMs = await measureMs(async () => {
+      for (const p of psychRoute) {
+        await simulatePhase(phaseDurations[p]);
+      }
+    });
+
+    const groups = computeParallelGroups(psychRoute);
+    const parallelMs = await measureMs(async () => {
+      for (const group of groups) {
+        if (group.length === 1) {
+          await simulatePhase(phaseDurations[group[0]]);
+        } else {
+          await Promise.all(group.map(p => simulatePhase(phaseDurations[p])));
+        }
+      }
+    });
+
+    const totalSavingsPct = ((serialMs - parallelMs) / serialMs) * 100;
+    const expectedSavingsMs =
+      (phaseDurations["psych_6"] + phaseDurations["psych_7"]) +
+      phaseDurations["psych_9"];
+
+    expect(parallelMs).toBeLessThan(serialMs);
+    expect(totalSavingsPct).toBeGreaterThan(30);
+    expect(parallelMs).toBeLessThanOrEqual(serialMs - expectedSavingsMs + 60);
+  }, 30000);
+
+  it("parallel dispatch produces same psych phase completion set as serial", async () => {
+    const psychRoute = [
+      "psych_1", "psych_2", "psych_3", "psych_4",
+      "psych_5", "psych_6", "psych_7",
+      "psych_8", "psych_9", "psych_10",
+    ];
+    const groups = computeParallelGroups(psychRoute);
+
+    const completedByParallel: string[] = [];
+    for (const group of groups) {
+      const results = await Promise.all(group.map(p => Promise.resolve(p)));
+      completedByParallel.push(...results);
+    }
+
+    expect(completedByParallel.sort()).toEqual([...psychRoute].sort());
   });
 });

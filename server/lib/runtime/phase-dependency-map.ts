@@ -1,5 +1,6 @@
 /**
  * Task #765 — Phase dependency map and parallel-grouping helper.
+ * Task #1416 — Expanded parallel groups: psych sub-tree annotation for 3-member groups.
  *
  * Documents what each runtime phase reads from / writes to DecisionState and
  * the cognitive products produced before phase_1 (problemModel, hypotheses,
@@ -29,6 +30,21 @@
  *   - "cognitive.uncertaintyMap" / "cognitive.knowledgeConfidence"
  *   - "cognitive.evidenceGrounding" / "cognitive.consequenceSimulation"
  *   - "user.input"            → free-form user prompt (always available)
+ *
+ * Psych sub-tree vocabulary (Task #1416):
+ *   Each psych phase writes to a completely isolated sub-tree node.  Phases
+ *   that share no read-after-write or write-write dependency on these nodes
+ *   are eligible for commutativeWith annotation.
+ *   - "psych.intake"       → psych_1 literal observations (track_catalogue)
+ *   - "psych.symbolic"     → psych_2 symbolic parsing layer
+ *   - "psych.emotional"    → psych_3 emotional tone codes + shape
+ *   - "psych.trauma"       → psych_4 trauma signal reconstruction
+ *   - "psych.identity"     → psych_5 identity tiers + identity map
+ *   - "psych.resonance"    → psych_6 archetypes + resistance map + symbolic core
+ *   - "psych.readiness"    → psych_7 readiness factors + resistance vectors + trauma loop
+ *   - "psych.sequence"     → psych_8 trauma sequence + stabilization strategy
+ *   - "psych.relationship" → psych_9 ideal partner structure + attachment indicators
+ *   - "psych.healing"      → psych_10 final portrait + healing pathways
  */
 
 export type DependencyNode =
@@ -46,7 +62,19 @@ export type DependencyNode =
   | "cognitive.uncertaintyMap"
   | "cognitive.knowledgeConfidence"
   | "cognitive.evidenceGrounding"
-  | "cognitive.consequenceSimulation";
+  | "cognitive.consequenceSimulation"
+  // Psych sub-tree nodes (Task #1416) — each psych phase writes to its own
+  // fully isolated node, enabling conflict-free parallel dispatch.
+  | "psych.intake"
+  | "psych.symbolic"
+  | "psych.emotional"
+  | "psych.trauma"
+  | "psych.identity"
+  | "psych.resonance"
+  | "psych.readiness"
+  | "psych.sequence"
+  | "psych.relationship"
+  | "psych.healing";
 
 export interface PhaseDependency {
   /** What this phase reads. If a prior phase writes to one of these, we cannot run them in parallel. */
@@ -291,6 +319,32 @@ export const PHASE_DEPENDENCY_MAP: Record<string, PhaseDependency> = {
     notes: "Conservative singleton — same governing-field writes as phase_15.",
   },
 
+  // ── Static audit results for un-annotated decision phases (Task #1416) ────
+  //
+  // Phase_8 — Ineligible for commutativeWith:
+  //   (a) Phase_8 writes {assumptions}; phase_7 also writes {assumptions} →
+  //       write-write conflict with the adjacent phase_7. Cannot join
+  //       {phase_6, phase_7} group or any group containing phase_7.
+  //   (b) evaluateRouteAdaptation has a removal rule keyed on
+  //       completedPhaseId === "phase_8" that removes phase_15 → not
+  //       fully adaptationSafe (removal of a sibling is possible).
+  //   Verdict: conservative singleton; no commutativeWith annotation added.
+  //
+  // Phase_9 — Ineligible for commutativeWith:
+  //   (a) Phase_9 writes {governing}; phase_8 reads {governing, constraints}
+  //       → read-after-write conflict (phase_9 write invalidates phase_8
+  //       read in the opposite ordering). Cannot be co-located with phase_8.
+  //   (b) Phase_9 writes {governing} which is read by virtually every
+  //       downstream phase — no adjacent peer writes to a disjoint sub-tree.
+  //   Verdict: conservative singleton; no commutativeWith annotation added.
+  //
+  // Packaging phases (17–24) — Ineligible for commutativeWith:
+  //   All packaging phases read {governing, constraints, assumptions} and
+  //   write {governing} → write-write conflict pairwise on {governing}.
+  //   No pair is conflict-free. No commutativeWith annotations are possible
+  //   without a dedicated static audit of the packaging executor internals.
+  //   Verdict: all remain explicit conservative singletons.
+
   // ── Packaging phases (17–24) ─────────────────────────────────────────────
   // Task #1403 CR fix: explicitly declared as conservative singletons so the
   // map is exhaustive over all active PACKAGING_PHASE_IDS and callers do not
@@ -336,6 +390,124 @@ export const PHASE_DEPENDENCY_MAP: Record<string, PhaseDependency> = {
     reads: ["decision.governing", "decision.constraints", "decision.assumptions"],
     writes: ["decision.governing"],
     notes: "Packaging singleton — reads full governing set; no adaptationSafe annotation.",
+  },
+
+  // ── Psych phases (psych_1–psych_10) ─────────────────────────────────────
+  // Task #1416: Static audit of the music_psych route family.
+  //
+  // Each psych phase writes to a completely isolated sub-tree node
+  // (psych.intake, psych.symbolic, …, psych.healing) that no other psych
+  // phase reads until the later synthesis phases.  The psych sub-tree is
+  // fully disjoint from the decision.* and cognitive.* sub-trees used by
+  // the decision phases, so psych phases can never conflict with decision
+  // phases on data grounds.
+  //
+  // Adaptation safety: evaluateRouteAdaptation (route-detection.ts) has a
+  // single psych-keyed trigger: completedPhaseId.startsWith("psych_4") can
+  // ADD phase_6 to the decision route. It cannot REMOVE any psych phase from
+  // the psych route. All other psych-phase completion IDs (psych_1 through
+  // psych_10) have no removal rules targeting any other phase in the psych
+  // route.  Therefore ALL psych phases have adaptationSafe: true.
+  //
+  // ── 3-member parallel group {psych_5, psych_6, psych_7} ────────────────
+  // Methodology (Task #1416):
+  //   (a) Non-overlapping write sets:
+  //       psych_5 writes {psych.identity}
+  //       psych_6 writes {psych.resonance}
+  //       psych_7 writes {psych.readiness}
+  //       No pair shares a write target — no write-write conflict.
+  //   (b) Non-overlapping read sets (vs. the other pair's writes):
+  //       psych_5 reads {psych.intake, psych.symbolic, psych.emotional, psych.trauma}
+  //       psych_6 reads {psych.intake, psych.symbolic, psych.emotional, psych.trauma}
+  //       psych_7 reads {psych.intake, psych.trauma, psych.emotional}
+  //       None of these intersects with {psych.identity, psych.resonance,
+  //       psych.readiness} — no read-after-write conflict in any direction.
+  //   (c) Route position: psych_5 → psych_6 → psych_7 appear consecutively
+  //       in PSYCH_ROUTE after the upstream psych_4 barrier. computeParallelGroups
+  //       will accumulate all three into one group before encountering psych_8
+  //       (which reads psych.identity, creating a RAW barrier).
+  //   (d) evaluateRouteAdaptation has no removal rule for completedPhaseId ===
+  //       "psych_5", "psych_6", or "psych_7" — no phase can be dropped from
+  //       the live route as a consequence of any of these completing.
+  // Expected dispatch layout for PSYCH_ROUTE:
+  //   [psych_1][psych_2][psych_3][psych_4]{psych_5,psych_6,psych_7}[psych_8,psych_9][psych_10]
+  //   (7 dispatch groups from 10 phases → 30% total-route step reduction)
+  //
+  // ── 2-member parallel pair {psych_8, psych_9} ───────────────────────────
+  // Methodology (Task #1416):
+  //   (a) psych_8 writes {psych.sequence}; psych_9 reads {psych.identity, psych.emotional}
+  //       → no RAW conflict.
+  //   (b) psych_9 writes {psych.relationship}; psych_8 reads {psych.trauma, psych.emotional, psych.identity}
+  //       → no RAW conflict.
+  //   (c) No write-write overlap: psych.sequence ≠ psych.relationship.
+  //   (d) No removal rule for psych_8 or psych_9 in evaluateRouteAdaptation.
+  //   PATH A (general adaptationSafe clearance) applies — no explicit
+  //   commutativeWith required; both phases will be grouped automatically.
+  //
+  "psych_1": {
+    reads: ["user.input"],
+    writes: ["psych.intake"],
+    adaptationSafe: true,
+    notes: "Literal Observation Lock — seeds psych sub-tree from user input. No downstream removal rules.",
+  },
+  "psych_2": {
+    reads: ["user.input", "psych.intake"],
+    writes: ["psych.symbolic"],
+    adaptationSafe: true,
+    notes: "Symbolic Parsing — reads psych.intake (psych_1); writes isolated psych.symbolic. Singleton (RAW dependency on psych_1).",
+  },
+  "psych_3": {
+    reads: ["user.input", "psych.intake", "psych.symbolic"],
+    writes: ["psych.emotional"],
+    adaptationSafe: true,
+    notes: "Emotional Tone Mapping — reads psych.symbolic (psych_2); writes isolated psych.emotional. Singleton (RAW dependency on psych_2).",
+  },
+  "psych_4": {
+    reads: ["user.input", "psych.intake", "psych.symbolic", "psych.emotional"],
+    writes: ["psych.trauma"],
+    adaptationSafe: true,
+    notes: "Trauma Signal Reconstruction — reads psych.emotional (psych_3); writes isolated psych.trauma. Singleton (RAW dependency on psych_3). Note: psych_4 completion can ADD phase_6 (decision domain) but cannot REMOVE any psych phase from the route.",
+  },
+  // ── 3-member parallel group: psych_5, psych_6, psych_7 ──────────────────
+  "psych_5": {
+    reads: ["psych.intake", "psych.symbolic", "psych.emotional", "psych.trauma"],
+    writes: ["psych.identity"],
+    adaptationSafe: true,
+    commutativeWith: ["psych_6", "psych_7"],
+    notes: "Identity Tiering — reads psych_1–4 outputs only; writes isolated psych.identity. No RAW or WW conflict with psych_6 (writes psych.resonance) or psych_7 (writes psych.readiness). evaluateRouteAdaptation has no removal rule for completedPhaseId === 'psych_5'.",
+  },
+  "psych_6": {
+    reads: ["psych.intake", "psych.symbolic", "psych.emotional", "psych.trauma"],
+    writes: ["psych.resonance"],
+    adaptationSafe: true,
+    commutativeWith: ["psych_5", "psych_7"],
+    notes: "Psychographic Resonance Map — reads psych_1–4 outputs only; writes isolated psych.resonance. No RAW or WW conflict with psych_5 (writes psych.identity) or psych_7 (writes psych.readiness). evaluateRouteAdaptation has no removal rule for completedPhaseId === 'psych_6'.",
+  },
+  "psych_7": {
+    reads: ["psych.intake", "psych.trauma", "psych.emotional"],
+    writes: ["psych.readiness"],
+    adaptationSafe: true,
+    commutativeWith: ["psych_5", "psych_6"],
+    notes: "Therapeutic Readiness Assessment — reads psych.intake, psych.trauma, psych.emotional; writes isolated psych.readiness. No RAW or WW conflict with psych_5 (writes psych.identity) or psych_6 (writes psych.resonance). evaluateRouteAdaptation has no removal rule for completedPhaseId === 'psych_7'.",
+  },
+  // ── 2-member parallel pair: psych_8, psych_9 (PATH A — adaptationSafe) ──
+  "psych_8": {
+    reads: ["psych.trauma", "psych.emotional", "psych.identity"],
+    writes: ["psych.sequence"],
+    adaptationSafe: true,
+    notes: "Trauma Sequence Unpacking — reads psych.identity (psych_5); must run after {psych_5,psych_6,psych_7} group (RAW barrier). Pairs with psych_9 via PATH A (adaptationSafe): psych_8 writes psych.sequence; psych_9 reads {psych.identity, psych.emotional} — no overlap. No removal rule in evaluateRouteAdaptation.",
+  },
+  "psych_9": {
+    reads: ["psych.identity", "psych.emotional"],
+    writes: ["psych.relationship"],
+    adaptationSafe: true,
+    notes: "Relationship Compatibility Map — reads psych.identity (psych_5); pairs with psych_8 via PATH A (adaptationSafe). psych_9 writes psych.relationship; psych_8 reads {psych.trauma, psych.emotional, psych.identity} — no overlap. No removal rule in evaluateRouteAdaptation.",
+  },
+  "psych_10": {
+    reads: ["psych.identity", "psych.resonance", "psych.readiness", "psych.sequence", "psych.relationship"],
+    writes: ["psych.healing"],
+    adaptationSafe: true,
+    notes: "Ritual Repair and Healing Gateway — synthesis phase reading ALL prior psych sub-tree outputs. Cannot be co-located with psych_9 (psych_9 writes psych.relationship which psych_10 reads). Conservative singleton.",
   },
 };
 
@@ -405,9 +577,14 @@ export function areCommutativeWith(a: string, b: string): boolean {
  *                 the general adaptationSafe flag.
  * Otherwise a new singleton group is started.
  *
- * Annotated pairs that unlock real concurrency (as of Task #1408):
- *   {phase_6, phase_7}  — pressure/stability ↔ assumptions (creative routes)
- *   {phase_11, phase_12} — monitoring ↔ stability sharpening (full routes)
+ * Annotated groups that unlock real concurrency:
+ *   {phase_6, phase_7}       — pressure/stability ↔ assumptions (creative routes, Task #1408)
+ *   {phase_11, phase_12}     — monitoring ↔ stability sharpening (full routes, Task #1408)
+ *   {psych_5, psych_6, psych_7} — identity ↔ resonance ↔ readiness (psych route, Task #1416)
+ *                              First 3-MEMBER parallel group — saves 2 sequential steps in the
+ *                              psych route instead of 1, pushing psych-route reduction to ~30%.
+ *   {psych_8, psych_9}       — trauma sequence ↔ relationship map (psych route, Task #1416)
+ *                              PATH A pair (both adaptationSafe: true, no commutativeWith needed).
  */
 export function computeParallelGroups(phaseRoute: string[]): string[][] {
   const groups: string[][] = [];
