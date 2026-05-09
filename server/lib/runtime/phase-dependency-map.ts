@@ -323,10 +323,11 @@ export function phasesConflict(a: string, b: string): boolean {
  *      governorAdaptRoute, preserving serial-equivalence of route adaptation.
  * Otherwise a new singleton group is started.
  *
- * Under the current conservative dependency map (no phase has adaptationSafe:
- * true) every group is a singleton, so parallel dispatch is never triggered.
- * The infrastructure is in place for follow-up tasks to explicitly annotate
- * phases as adaptation-safe after a static audit of the route-adaptation logic.
+ * phase_6 and phase_7 are annotated adaptationSafe: true and are conflict-free
+ * (phase_6 writes {pressure, stability}; phase_7 reads {governing, hypotheses}
+ * — no overlap).  They appear consecutively in CREATIVE_ROUTE and full-protocol
+ * routes, forming the first genuine parallel group the engine dispatches.
+ * Additional phases may be annotated after the same static-analysis process.
  */
 export function computeParallelGroups(phaseRoute: string[]): string[][] {
   const groups: string[][] = [];

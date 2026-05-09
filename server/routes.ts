@@ -64,7 +64,7 @@ import {
   mapColumnToCanonicalPublicationState,
   type TerminalOutcomePublicationState,
 } from "./lib/runtime/terminal-outcome";
-import { getConcurrencyStats, runWithBatchReservation } from "./lib/runtime/concurrency-throttle";
+import { getConcurrencyStats, runWithPartialBatchReservation } from "./lib/runtime/concurrency-throttle";
 import { classifyGhostInProgress } from "./lib/runtime/session-state-guards";
 import { getHardWithholdState } from "./lib/runtime/hard-withhold-utils";
 import { resolveFinalPublicAnswer as resolveFinalPublicAnswerV2, detectRefusal } from "./lib/runtime/final-answer-resolver";
@@ -15015,14 +15015,18 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
               }
             }
 
-            // Task #1403 Fix #3+#4: Parallel group dispatch on primary IIFE route.
+            // Task #1407: Parallel group dispatch on primary IIFE route (live user sessions).
+            // Task #1403 Fix #3+#4 implemented the infrastructure; Task #1407 activates it
+            // by annotating phase_6 and phase_7 as adaptationSafe:true in PHASE_DEPENDENCY_MAP,
+            // making them the first live parallel group dispatched for real user sessions.
+            //
             // Detect if we're at the start of a multi-phase parallel group. If so,
             // acquire the session lock once, dispatch all group members concurrently
             // (wall-clock reduction from concurrent LLM calls), run post-phase logic
             // for each result sequentially, and advance the loop index past the group.
             // Falls through to the serial path when:
-            //   - DISABLE_PARALLEL_PHASE_GROUPS=true (kill switch)
-            //   - The first group has length === 1 (current conservative model)
+            //   - DISABLE_PARALLEL_PHASE_GROUPS=true or "1" (kill switch)
+            //   - The first group has length === 1 (singleton — no parallel benefit)
             //   - The session lock cannot be acquired
             {
               const _disableParallel = process.env.DISABLE_PARALLEL_PHASE_GROUPS === "true"
@@ -15042,23 +15046,27 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
                     let _parallelShouldBreak = false;
                     const _groupDispatchStart = Date.now();
                     try {
-                      // Task #1403 Fix #1+#4: pre-reserve N slots via acquireBatch, then
-                      // run the group inside an ALS context (runWithBatchReservation) where
-                      // isParallelGroupSlotReserved()=true. Providers/index.ts checks this
-                      // flag and skips withConcurrencyThrottle — eliminating the N+N
-                      // double-slot accounting that prior rounds had. acquireBatch throws
-                      // when fewer than N slots are available; catch and fall through to
-                      // serial in that case (excess serialization / graceful degradation).
-                      // Attempt batch reservation; on failure (throttle queue full / excess
-                      // group size) fall through gracefully to the serial path by leaving
-                      // _parallelHandled=false. A bare `return` here would abort the whole
-                      // IIFE — use a flag instead so the serial path runs below.
+                      // Task #1407: use runWithPartialBatchReservation (non-blocking partial
+                      // slot reservation) instead of runWithBatchReservation (blocking
+                      // all-or-nothing that throws after THROTTLE_QUEUE_TIMEOUT_MS).
+                      // partialAcquireBatch immediately claims min(N, freeSslots) bypass
+                      // tokens without queuing. Inside the ALS context, the first k
+                      // advanceSession calls claim bypass tokens; the remaining N-k go
+                      // through normal throttle. This guarantees:
+                      //   - No 120-second timeout before falling back to serial.
+                      //   - Maximum parallelism available at dispatch time is used.
+                      //   - Under full saturation (k=0), falls through to serial immediately.
                       let _groupSettled: PromiseSettledResult<Awaited<ReturnType<typeof advanceSession>>>[] | null = null;
-                      try {
-                        _groupSettled = await runWithBatchReservation(
-                          _firstGroup.length,
-                          session.id,
-                          () => Promise.allSettled(
+                      await runWithPartialBatchReservation(
+                        _firstGroup.length,
+                        session.id,
+                        async (parallelSlots) => {
+                          if (parallelSlots === 0) {
+                            console.warn(`[PARALLEL-DISPATCH-IIFE] Session ${session.id}: no free slots — serial fallback for [${_firstGroup.join(", ")}]`);
+                            return; // _groupSettled stays null → serial path below
+                          }
+                          console.log(`[PARALLEL-DISPATCH-IIFE] Session ${session.id}: partial batch k=${parallelSlots}/${_firstGroup.length} — dispatching [${_firstGroup.join(", ")}]`);
+                          _groupSettled = await Promise.allSettled(
                             _firstGroup.map((_phaseId, _k) =>
                               advanceSession(
                                 session.id, protocolDef, enrichedInput, provider, resolvedUserApiKey,
@@ -15068,12 +15076,9 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
                                 true,             /* _internalSkipLock */
                               )
                             )
-                          ),
-                        );
-                      } catch (_batchErr) {
-                        console.warn(`[PARALLEL-DISPATCH-IIFE] Session ${session.id}: batch reservation failed — serial fallback for [${_firstGroup.join(", ")}]:`, _batchErr instanceof Error ? _batchErr.message : String(_batchErr));
-                        // _groupSettled remains null → post-dispatch block below is skipped
-                      }
+                          );
+                        },
+                      );
                       if (_groupSettled !== null) {
                       // Coordinator write: advance currentPhaseIndex only when no
                       // group member hardlocked (a hardlocked phase already wrote
