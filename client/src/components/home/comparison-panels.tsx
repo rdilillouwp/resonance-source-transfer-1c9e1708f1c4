@@ -1,4 +1,5 @@
 import { useState, useMemo } from "react";
+import ReactMarkdown from "react-markdown";
 import { useMutation } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
 import { Shield, Lock, Loader2, CheckCircle2, AlertTriangle, AlertCircle, ImageIcon, FileText, RefreshCw, ChevronRight, ChevronDown, ScrollText, X, Microscope, Gauge } from "lucide-react";
@@ -21,6 +22,56 @@ import { REFUSAL_PATTERNS } from "@shared/refusal-patterns";
 function containsLiveRefusal(text: string): boolean {
   if (!text || text.length < 20) return false;
   return REFUSAL_PATTERNS.some(p => { p.lastIndex = 0; return p.test(text); });
+}
+
+function ProtocolMarkdown({ text, textColor = "rgba(255,255,255,0.75)", fontSize = "12.5px", testId }: {
+  text: string;
+  textColor?: string;
+  fontSize?: string;
+  testId?: string;
+}) {
+  return (
+    <div
+      className="flex-1 leading-relaxed break-words"
+      style={{ color: textColor, fontSize }}
+      data-testid={testId}
+    >
+      <ReactMarkdown
+        allowedElements={["p", "strong", "em", "ul", "ol", "li", "hr", "code", "pre", "h1", "h2", "h3", "h4"]}
+        unwrapDisallowed={true}
+        components={{
+          p: ({ children }) => <p className="mb-2 last:mb-0 leading-relaxed">{children}</p>,
+          strong: ({ children }) => <strong className="font-semibold" style={{ color: "rgba(255,255,255,0.95)" }}>{children}</strong>,
+          em: ({ children }) => <em className="italic" style={{ color: "rgba(255,255,255,0.80)" }}>{children}</em>,
+          h1: ({ children }) => <h1 className="font-orbitron text-sm font-bold tracking-wider uppercase mb-2 mt-4 first:mt-0" style={{ color: "rgba(0,229,255,0.88)" }}>{children}</h1>,
+          h2: ({ children }) => <h2 className="font-orbitron text-[13px] font-bold tracking-wider uppercase mb-2 mt-3 first:mt-0" style={{ color: "rgba(0,229,255,0.82)" }}>{children}</h2>,
+          h3: ({ children }) => <h3 className="font-orbitron text-xs font-bold tracking-wide uppercase mb-1.5 mt-3 first:mt-0" style={{ color: "rgba(0,229,255,0.75)" }}>{children}</h3>,
+          h4: ({ children }) => <h4 className="font-semibold text-xs uppercase tracking-wide mb-1 mt-2 first:mt-0" style={{ color: "rgba(0,229,255,0.65)" }}>{children}</h4>,
+          ul: ({ children }) => <ul className="pl-4 mb-2 space-y-1">{children}</ul>,
+          ol: ({ children }) => <ol className="pl-4 mb-2 space-y-1 list-decimal">{children}</ol>,
+          li: ({ children }) => (
+            <li className="flex items-start gap-2 list-none">
+              <span className="mt-2 w-1 h-1 rounded-full shrink-0" style={{ background: "rgba(0,229,255,0.40)" }} />
+              <span>{children}</span>
+            </li>
+          ),
+          hr: () => <hr className="my-3" style={{ borderColor: "rgba(255,255,255,0.08)" }} />,
+          code: ({ children }) => (
+            <code className="px-1 py-0.5 rounded text-[11px] font-mono" style={{ background: "rgba(0,229,255,0.07)", color: "rgba(0,229,255,0.80)" }}>
+              {children}
+            </code>
+          ),
+          pre: ({ children }) => (
+            <pre className="p-2 rounded text-[11px] font-mono overflow-x-auto mb-2" style={{ background: "rgba(0,0,0,0.25)", border: "1px solid rgba(255,255,255,0.06)" }}>
+              {children}
+            </pre>
+          ),
+        }}
+      >
+        {text}
+      </ReactMarkdown>
+    </div>
+  );
 }
 
 function parseDepthPreview(text: string | null | undefined): { cleanOutput: string; depthBullets: string[] } {
@@ -842,7 +893,7 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
                       )}
                     </div>
                   </div>
-                  <pre className="text-[12.5px] font-mono text-white/75 whitespace-pre-wrap break-words leading-relaxed flex-1">{normalizedOutput}</pre>
+                  <ProtocolMarkdown text={normalizedOutput} textColor="rgba(255,255,255,0.75)" fontSize="12.5px" testId="protocol-output-completed" />
                   {depthBullets.length > 0 && (
                     <HomeDepthPreviewPanel bullets={depthBullets} userInput={userInput} sessionId={sessionId} />
                   )}
@@ -855,7 +906,7 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
               const normalizedOutput = normalizeRawProtocolText(cleanOutput);
               return (
                 <>
-                  <pre className="text-[12px] font-mono text-white/70 whitespace-pre-wrap break-words leading-relaxed flex-1">{normalizedOutput}</pre>
+                  <ProtocolMarkdown text={normalizedOutput} textColor="rgba(255,255,255,0.70)" fontSize="12px" testId="protocol-output-progressive" />
                   {hasProgressiveOutput && (
                     <div className="mt-2 pt-2 flex items-center justify-between gap-2 text-[12px] font-mono" style={{ borderTop: "1px solid rgba(0,229,255,0.06)", color: "rgba(0,229,255,0.88)" }}>
                       <span className="flex items-center gap-1.5">
