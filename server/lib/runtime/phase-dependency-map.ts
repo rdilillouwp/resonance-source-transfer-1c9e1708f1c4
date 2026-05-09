@@ -60,11 +60,11 @@ export interface PhaseDependency {
    * a phase to be co-located in a multi-phase parallel group.
    *
    * `computeParallelGroups` enforces: BOTH phases must have
-   * `adaptationSafe: true` before they can share a group.  This preserves
-   * serial-equivalence of route-adaptation outcomes — running phases A and B
-   * concurrently produces the same live route as running them sequentially in
-   * either order, because neither phase's output removes the other from the
-   * route.
+   * `adaptationSafe: true` before they can share a group under the general
+   * clearance path.  This preserves serial-equivalence of route-adaptation
+   * outcomes — running phases A and B concurrently produces the same live
+   * route as running them sequentially in either order, because neither
+   * phase's output removes the other from the route.
    *
    * DEFAULT: undefined (treated as false) — phases are singletons by default.
    * Only annotate after static analysis confirms the route-adaptation logic
@@ -72,6 +72,32 @@ export interface PhaseDependency {
    * that could appear in the same parallel group.
    */
   adaptationSafe?: boolean;
+  /**
+   * Explicit commutative-write annotation (Task #1408).
+   *
+   * Lists the phase IDs that this phase has been statically verified safe to
+   * execute concurrently with.  Two phases A and B form an eligible parallel
+   * pair when ALL three of the following hold:
+   *   1. A.commutativeWith includes B  (A declares B safe)
+   *   2. B.commutativeWith includes A  (B declares A safe)
+   *   3. phasesConflict(A, B) === false  (no read-after-write or write-write overlap)
+   *
+   * This provides an EXPLICIT, auditable record of the commutative-write
+   * relationship and acts as an independent grouping path in
+   * `computeParallelGroups`, separate from the general `adaptationSafe`
+   * clearance flag.  A phase need not have `adaptationSafe: true` to use
+   * this mechanism, but in practice both should be set together after the
+   * same static audit.
+   *
+   * Methodology: derived by:
+   *   (a) Confirming non-overlapping write sets via PHASE_DEPENDENCY_MAP.
+   *   (b) Auditing evaluateRouteAdaptation() in route-detection.ts to confirm
+   *       neither phase has a removal rule targeting the other.
+   *   (c) Verifying the pair appears consecutively in at least one live route.
+   *
+   * DEFAULT: undefined — no explicit commutative pairs declared.
+   */
+  commutativeWith?: string[];
   /** Notes / source. */
   notes?: string;
 }
@@ -156,13 +182,18 @@ export const PHASE_DEPENDENCY_MAP: Record<string, PhaseDependency> = {
   // keyed on completedPhaseId === "phase_6"). The only universal triggers
   // (contradiction-signal → adds phase_9b; symbolic → adds phase_15b) are
   // additions, not removals, so they cannot invalidate a co-located partner.
-  // Data-conflict check: phase_6 writes {pressure, stability}; phase_7
-  // reads {governing, hypotheses} — no overlap — so {phase_6, phase_7} is
-  // the canonical safe parallel pair in creative/full routes.
+  // commutativeWith {phase_7}: confirmed by static audit (Task #1408) —
+  //   (a) phase_6 writes {pressure, stability}; phase_7 reads {governing,
+  //       hypotheses} — zero overlap, no conflict in either direction.
+  //   (b) evaluateRouteAdaptation has no removal rule triggered by
+  //       completedPhaseId === "phase_6" that targets phase_7.
+  //   (c) The pair appears consecutively in CREATIVE_ROUTE and full-protocol
+  //       routes, making them the first live parallel group dispatched.
   "phase_6": {
     reads: ["decision.governing", "decision.stability", "decision.pressure", "cognitive.adversarial"],
     writes: ["decision.pressure", "decision.stability"],
     adaptationSafe: true,
+    commutativeWith: ["phase_7"],
   },
   // Phase 7 — Optional perspective expansion.
   // adaptationSafe: phase_7's output does not trigger removal of any other
@@ -172,10 +203,13 @@ export const PHASE_DEPENDENCY_MAP: Record<string, PhaseDependency> = {
   // directions. These two phases appear consecutively in CREATIVE_ROUTE and
   // full-protocol routes, making them the first live parallel group the
   // engine will actually dispatch.
+  // commutativeWith {phase_6}: mirrors the phase_6 annotation — bidirectional
+  //   declaration required by the commutativeWith contract (Task #1408).
   "phase_7": {
     reads: ["decision.governing", "cognitive.hypotheses"],
     writes: ["decision.assumptions"],
     adaptationSafe: true,
+    commutativeWith: ["phase_6"],
   },
   // Phase 8 — Optional adjacency.
   "phase_8": {
@@ -193,14 +227,36 @@ export const PHASE_DEPENDENCY_MAP: Record<string, PhaseDependency> = {
     writes: ["decision.execution"],
   },
   // Phase 11 — Monitoring plan.
+  // adaptationSafe: evaluateRouteAdaptation has no removal rule triggered by
+  // completedPhaseId === "phase_11" that targets phase_12 (or any other phase
+  // that can appear consecutively after it). The only universal triggers are
+  // additions (phase_9b, phase_15b), not removals.
+  // commutativeWith {phase_12}: confirmed by static audit (Task #1408) —
+  //   (a) phase_11 writes {monitoring}; phase_12 reads {governing, stability}
+  //       and writes {stability} — zero overlap in either direction.
+  //   (b) evaluateRouteAdaptation has no removal rule triggered by
+  //       completedPhaseId === "phase_11" that targets phase_12.
+  //   (c) The pair appears consecutively in the full 16-phase route
+  //       (...phase_10 → phase_11 → phase_12 → phase_13...).
   "phase_11": {
     reads: ["decision.governing", "decision.execution"],
     writes: ["decision.monitoring"],
+    adaptationSafe: true,
+    commutativeWith: ["phase_12"],
   },
   // Phase 12 — Optional reversal sharpening.
+  // adaptationSafe: evaluateRouteAdaptation has no removal rule triggered by
+  // completedPhaseId === "phase_12" that targets phase_11. The only universal
+  // triggers are additions (phase_9b, phase_15b). Note: phase_3 CAN add
+  // phase_12 dynamically, but that is an addition to the route, not a removal
+  // of phase_11 — so it cannot invalidate a co-located parallel partner.
+  // commutativeWith {phase_11}: mirrors the phase_11 annotation — bidirectional
+  //   declaration required by the commutativeWith contract (Task #1408).
   "phase_12": {
     reads: ["decision.governing", "decision.stability"],
     writes: ["decision.stability"],
+    adaptationSafe: true,
+    commutativeWith: ["phase_11"],
   },
   // Phase 13 — Final risk.
   "phase_13": {
@@ -314,20 +370,44 @@ export function phasesConflict(a: string, b: string): boolean {
 }
 
 /**
+ * Returns true when phases A and B are eligible to share a parallel group
+ * under the commutativeWith path (Task #1408).
+ *
+ * Both phases must explicitly list each other in their `commutativeWith`
+ * arrays (bidirectional declaration), and must not conflict on read-after-
+ * write or write-write grounds.
+ */
+export function areCommutativeWith(a: string, b: string): boolean {
+  const da = getPhaseDependency(a);
+  const db = getPhaseDependency(b);
+  return (
+    (da.commutativeWith?.includes(b) ?? false) &&
+    (db.commutativeWith?.includes(a) ?? false) &&
+    !phasesConflict(a, b)
+  );
+}
+
+/**
  * Compute conflict-free parallel groups across an ordered phase route.
  * Preserves route order: a phase is added to the most recent open group iff
  * it satisfies BOTH of the following conditions for every existing member:
  *   1. No read-after-write or write-write conflict (phasesConflict === false).
- *   2. Both phases have adaptationSafe: true — guaranteeing that neither
- *      phase's output can remove the other from the live route via
- *      governorAdaptRoute, preserving serial-equivalence of route adaptation.
+ *   2. At least one of two clearance paths holds for the pair:
+ *        PATH A — General adaptationSafe clearance: both phases have
+ *                 adaptationSafe: true, guaranteeing neither phase's output
+ *                 can remove the other from the live route via
+ *                 governorAdaptRoute, preserving serial-equivalence of route
+ *                 adaptation.
+ *        PATH B — Explicit commutativeWith declaration (Task #1408): both
+ *                 phases list each other in their commutativeWith arrays
+ *                 (areCommutativeWith returns true), providing a targeted,
+ *                 auditable record of the safe concurrent pair instead of
+ *                 the general adaptationSafe flag.
  * Otherwise a new singleton group is started.
  *
- * phase_6 and phase_7 are annotated adaptationSafe: true and are conflict-free
- * (phase_6 writes {pressure, stability}; phase_7 reads {governing, hypotheses}
- * — no overlap).  They appear consecutively in CREATIVE_ROUTE and full-protocol
- * routes, forming the first genuine parallel group the engine dispatches.
- * Additional phases may be annotated after the same static-analysis process.
+ * Annotated pairs that unlock real concurrency (as of Task #1408):
+ *   {phase_6, phase_7}  — pressure/stability ↔ assumptions (creative routes)
+ *   {phase_11, phase_12} — monitoring ↔ stability sharpening (full routes)
  */
 export function computeParallelGroups(phaseRoute: string[]): string[][] {
   const groups: string[][] = [];
@@ -336,10 +416,14 @@ export function computeParallelGroups(phaseRoute: string[]): string[][] {
     const last = groups[groups.length - 1];
     if (
       last &&
-      dep.adaptationSafe === true &&
       last.every(p => {
         const pDep = getPhaseDependency(p);
-        return pDep.adaptationSafe === true && !phasesConflict(p, phaseId);
+        if (phasesConflict(p, phaseId)) return false;
+        // PATH A: general adaptationSafe clearance
+        if (dep.adaptationSafe === true && pDep.adaptationSafe === true) return true;
+        // PATH B: explicit commutativeWith bidirectional declaration
+        if (areCommutativeWith(p, phaseId)) return true;
+        return false;
       })
     ) {
       last.push(phaseId);
