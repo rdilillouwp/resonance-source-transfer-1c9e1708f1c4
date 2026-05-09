@@ -2,7 +2,13 @@ import { useQuery } from "@tanstack/react-query";
 import { adminFetch } from "@/lib/queryClient";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Brain, Target, GitBranch, Shield, BarChart3, Layers } from "lucide-react";
+import { Brain, Target, GitBranch, Shield, BarChart3, Layers, Zap } from "lucide-react";
+
+interface ParallelGroupRecord {
+  group: string[];
+  durationMs: number;
+  baseIndex: number;
+}
 
 interface AdaptiveIntelligenceData {
   telemetry: {
@@ -18,6 +24,7 @@ interface AdaptiveIntelligenceData {
     memoryInfluenceScore?: number;
     memoryIntegrityPass?: boolean;
     compressionIntegrityPass?: boolean;
+    parallelGroupsUsed?: ParallelGroupRecord[];
   };
   goalValidation: {
     id: number;
@@ -159,7 +166,35 @@ export function AdaptiveIntelligenceTelemetry({ sessionId }: { sessionId: number
             </div>
           </div>
         )}
+
+        {telemetry.parallelGroupsUsed && telemetry.parallelGroupsUsed.length > 0 && (
+          <div className="flex items-center gap-2 p-2 rounded bg-[rgba(0,229,255,0.04)] border border-[rgba(0,229,255,0.15)]" data-testid="parallel-groups-used">
+            <Zap className="w-3.5 h-3.5 text-cyan-400/60" />
+            <div>
+              <p className="text-[10px] text-gray-500">Parallel Groups</p>
+              <span className="text-xs font-mono text-cyan-300">{telemetry.parallelGroupsUsed.length} group{telemetry.parallelGroupsUsed.length !== 1 ? "s" : ""}</span>
+            </div>
+          </div>
+        )}
       </div>
+
+      {telemetry.parallelGroupsUsed && telemetry.parallelGroupsUsed.length > 0 && (
+        <div className="p-2 rounded bg-[rgba(0,229,255,0.03)] border border-[rgba(0,229,255,0.12)]" data-testid="parallel-groups-detail">
+          <div className="flex items-center gap-1.5 mb-1.5">
+            <Zap className="w-3 h-3 text-cyan-400/70" />
+            <p className="text-[10px] text-cyan-400/80 font-medium">Parallel Dispatch — Task #1403</p>
+          </div>
+          <div className="space-y-1">
+            {telemetry.parallelGroupsUsed.map((g, idx) => (
+              <div key={idx} className="flex items-center gap-2 text-[10px]" data-testid={`parallel-group-row-${idx}`}>
+                <span className="text-gray-500">G{idx + 1}:</span>
+                <span className="font-mono text-gray-300">[{g.group.join(", ")}]</span>
+                <span className="text-gray-600 ml-auto">{g.durationMs}ms</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {goalValidation?.mutationReasoning && (
         <div className="p-2 rounded bg-[rgba(255,255,255,0.02)] border border-[rgba(255,255,255,0.06)]" data-testid="mutation-reasoning">

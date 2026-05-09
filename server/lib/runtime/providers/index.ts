@@ -3,7 +3,7 @@ import { callOpenAI, type ModelMessage, type ModelCallResult, type ContentBlock 
 import { callAnthropic } from "./anthropic";
 import { callGemini } from "./gemini";
 import { inspectOutgoingPrompt } from "../prompt-inspector";
-import { withConcurrencyThrottle } from "../concurrency-throttle";
+import { withConcurrencyThrottle, tryAcquireBatchToken } from "../concurrency-throttle";
 import { computeRequestFingerprint, deriveCredentialScope } from "./request-fingerprint";
 import { coalesceInFlight, type CoalesceOutcome } from "./coalescer";
 
@@ -259,11 +259,25 @@ export async function callModel(options: ProviderCallOptions): Promise<ModelCall
   //  - duplicates that arrive while the originator is queued still find the
   //    in-flight entry and join it, maximizing dedupe under back-pressure.
   // The throttle still bounds the number of *distinct* upstream calls.
-  const outcome: CoalesceOutcome = await coalesceInFlight(
-    fingerprint,
-    () => withConcurrencyThrottle(() => dispatchProviderCall(options, effectiveModel), { sessionId: options.sessionId }),
-  );
-  return outcome.result;
+  // Task #1403: inside runWithBatchReservation, each LLM call claims ONE token
+  // from the pre-reserved pool via tryAcquireBatchToken(). The token is
+  // replenished in a finally block so sequential retries each get a fresh
+  // bypass without accumulating slot debt. Excess calls (concurrent intra-phase
+  // sub-calls that exhaust the token pool) fall back to withConcurrencyThrottle
+  // — the global concurrency limit is never exceeded. coalesceInFlight
+  // deduplication is preserved in both branches.
+  const _batchTokenRelease = tryAcquireBatchToken();
+  try {
+    const outcome: CoalesceOutcome = await coalesceInFlight(
+      fingerprint,
+      _batchTokenRelease !== null
+        ? () => dispatchProviderCall(options, effectiveModel)
+        : () => withConcurrencyThrottle(() => dispatchProviderCall(options, effectiveModel), { sessionId: options.sessionId }),
+    );
+    return outcome.result;
+  } finally {
+    if (_batchTokenRelease) _batchTokenRelease(); // replenish token for sequential retries
+  }
 }
 
 export type ProviderStatus = "ACTIVE" | "BYOK" | "UNAVAILABLE";

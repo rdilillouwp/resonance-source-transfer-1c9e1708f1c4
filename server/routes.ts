@@ -64,7 +64,7 @@ import {
   mapColumnToCanonicalPublicationState,
   type TerminalOutcomePublicationState,
 } from "./lib/runtime/terminal-outcome";
-import { getConcurrencyStats } from "./lib/runtime/concurrency-throttle";
+import { getConcurrencyStats, runWithBatchReservation } from "./lib/runtime/concurrency-throttle";
 import { classifyGhostInProgress } from "./lib/runtime/session-state-guards";
 import { getHardWithholdState } from "./lib/runtime/hard-withhold-utils";
 import { resolveFinalPublicAnswer as resolveFinalPublicAnswerV2, detectRefusal } from "./lib/runtime/final-answer-resolver";
@@ -15015,6 +15015,161 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
               }
             }
 
+            // Task #1403 Fix #3+#4: Parallel group dispatch on primary IIFE route.
+            // Detect if we're at the start of a multi-phase parallel group. If so,
+            // acquire the session lock once, dispatch all group members concurrently
+            // (wall-clock reduction from concurrent LLM calls), run post-phase logic
+            // for each result sequentially, and advance the loop index past the group.
+            // Falls through to the serial path when:
+            //   - DISABLE_PARALLEL_PHASE_GROUPS=true (kill switch)
+            //   - The first group has length === 1 (current conservative model)
+            //   - The session lock cannot be acquired
+            {
+              const _disableParallel = process.env.DISABLE_PARALLEL_PHASE_GROUPS === "true"
+                || process.env.DISABLE_PARALLEL_PHASE_GROUPS === "1";
+              if (!_disableParallel) {
+                const { computeParallelGroups } = await import("./lib/runtime/phase-dependency-map");
+                const _remainingRoute = liveRoute.slice(i);
+                const _parallelGroups = computeParallelGroups(_remainingRoute);
+                const _firstGroup = _parallelGroups[0] ?? [];
+                if (_firstGroup.length > 1) {
+                  const _groupLock = await storage.tryAcquireSessionLock(session.id);
+                  if (_groupLock) {
+                    const _groupStart = i;
+                    const _groupEnd = _groupStart + _firstGroup.length;
+                    executionPipelinePhaseStarted = true;
+                    let _parallelHandled = false;
+                    let _parallelShouldBreak = false;
+                    const _groupDispatchStart = Date.now();
+                    try {
+                      // Task #1403 Fix #1+#4: pre-reserve N slots via acquireBatch, then
+                      // run the group inside an ALS context (runWithBatchReservation) where
+                      // isParallelGroupSlotReserved()=true. Providers/index.ts checks this
+                      // flag and skips withConcurrencyThrottle — eliminating the N+N
+                      // double-slot accounting that prior rounds had. acquireBatch throws
+                      // when fewer than N slots are available; catch and fall through to
+                      // serial in that case (excess serialization / graceful degradation).
+                      // Attempt batch reservation; on failure (throttle queue full / excess
+                      // group size) fall through gracefully to the serial path by leaving
+                      // _parallelHandled=false. A bare `return` here would abort the whole
+                      // IIFE — use a flag instead so the serial path runs below.
+                      let _groupSettled: PromiseSettledResult<Awaited<ReturnType<typeof advanceSession>>>[] | null = null;
+                      try {
+                        _groupSettled = await runWithBatchReservation(
+                          _firstGroup.length,
+                          session.id,
+                          () => Promise.allSettled(
+                            _firstGroup.map((_phaseId, _k) =>
+                              advanceSession(
+                                session.id, protocolDef, enrichedInput, provider, resolvedUserApiKey,
+                                inputContentType, imageData, effectiveAnalysisType,
+                                undefined, undefined, resolvedAttachmentDocumentId, input,
+                                _groupStart + _k, /* _internalGroupPhaseIndex */
+                                true,             /* _internalSkipLock */
+                              )
+                            )
+                          ),
+                        );
+                      } catch (_batchErr) {
+                        console.warn(`[PARALLEL-DISPATCH-IIFE] Session ${session.id}: batch reservation failed — serial fallback for [${_firstGroup.join(", ")}]:`, _batchErr instanceof Error ? _batchErr.message : String(_batchErr));
+                        // _groupSettled remains null → post-dispatch block below is skipped
+                      }
+                      if (_groupSettled !== null) {
+                      // Coordinator write: advance currentPhaseIndex only when no
+                      // group member hardlocked (a hardlocked phase already wrote
+                      // its own terminal status — overwriting would corrupt state).
+                      const _anyHardlocked = _groupSettled.some(
+                        s => s.status === "fulfilled" && s.value.hardlocked
+                      );
+                      if (!_anyHardlocked) {
+                        try {
+                          await storage.updateSessionStatus(session.id, "in_progress", _groupEnd);
+                        } catch (_coordErr) {
+                          console.warn(`[PARALLEL-DISPATCH-IIFE] Session ${session.id}: coordinator write failed:`, _coordErr instanceof Error ? _coordErr.message : String(_coordErr));
+                        }
+                      } else {
+                        console.log(`[PARALLEL-DISPATCH-IIFE] Session ${session.id}: skipping coordinator write — group member hardlocked`);
+                      }
+                      // Post-phase logic for each group member (sequential after concurrent LLM calls).
+                      for (let _k = 0; _k < _groupSettled.length; _k++) {
+                        const _settled = _groupSettled[_k];
+                        const _gPhaseId = _firstGroup[_k];
+                        const _gPhaseIdx = _groupStart + _k;
+                        if (_settled.status !== "fulfilled") {
+                          const _phaseErr = (_settled as PromiseRejectedResult).reason;
+                          console.error(`[PARALLEL-DISPATCH-IIFE] Session ${session.id}: phase ${_gPhaseId} threw:`, _phaseErr?.message ?? _phaseErr);
+                          throw _phaseErr; // propagate to outer catch
+                        }
+                        const _gAdv = _settled.value;
+                        if (_gAdv.success && _gPhaseId) {
+                          completedIds.add(_gPhaseId);
+                        }
+                        if (_gAdv.success && _gAdv.result?.output && _gPhaseId) {
+                          if (executionModeUser !== "express" && !shouldSkipInvariantStructure(sessionInevitableMode)) {
+                            try {
+                              extractInvariantStructure(session.id, _gPhaseId, _gAdv.result.output, enrichedInput, _gPhaseIdx, liveRoute.length);
+                            } catch (_structErr) {
+                              console.error(`[structure-stream] Parallel extraction failed for ${_gPhaseId}:`, _structErr);
+                            }
+                          }
+                          const _isEthicsRoute = liveRoute.some(id => id.startsWith("ethics_phase_"));
+                          if (!shouldSkipRouteAdaptation(sessionInevitableMode) && !_isEthicsRoute) {
+                            const _govAdapt = governorAdaptRoute(governorSessionTier, _gPhaseId, _gAdv.result.output, liveRoute, completedIds, detected.complexityTier, {
+                              lowDepthEntry: (detected.routeMutationLog as RouteMutationLog | null)?.lowDepthEntry === true,
+                              originalInput: input,
+                              isDecisionSession,
+                              domainFamily: govDomainFamily,
+                            });
+                            if ((_govAdapt.adaptation.added.length > 0 || _govAdapt.adaptation.removed.length > 0) && _govAdapt.approved && _govAdapt.newRoute) {
+                              liveRoute = _govAdapt.newRoute;
+                              await storage.updateSessionPhaseRoute(session.id, liveRoute);
+                              await storage.createAuditLog({
+                                sessionId: session.id,
+                                action: "route_adaptation",
+                                details: { trigger: _gPhaseId, added: _govAdapt.adaptation.added, removed: _govAdapt.adaptation.removed, reasons: _govAdapt.adaptation.reasons, newRouteLength: liveRoute.length, newRoute: liveRoute, governorAuthority: _govAdapt.authority, parallelDispatch: true },
+                              });
+                            }
+                          }
+                        }
+                      }
+                      // Task #1403 Fix #2: persist parallelGroupsUsed telemetry so the admin
+                      // session-detail panel reflects parallel execution from the IIFE path.
+                      // Uses read-modify-write append semantics (same as runSessionToCompletionInner)
+                      // so multiple parallel groups in the same run accumulate correctly instead
+                      // of the last group overwriting all prior entries.
+                      // Task #1403 Fix #2: await the read-modify-write append while the
+                      // session lock is still held — guarantees ordering across groups in
+                      // the same run and prevents the fire-and-forget race that could
+                      // drop entries when multiple groups complete close together.
+                      const _groupDurationMs = Date.now() - _groupDispatchStart;
+                      try {
+                        const _aiSnap = (await storage.getSession(session.id))?.adaptiveIntelligence as Record<string, unknown> | null | undefined;
+                        const _existingGroups = (_aiSnap?.parallelGroupsUsed as Array<{ group: string[]; durationMs: number; baseIndex: number }>) ?? [];
+                        await storage.updateSessionAdaptiveIntelligence(session.id, {
+                          parallelGroupsUsed: [
+                            ..._existingGroups,
+                            { group: [..._firstGroup], durationMs: _groupDurationMs, baseIndex: _groupStart },
+                          ],
+                        });
+                      } catch (_telErr) {
+                        console.warn(`[PARALLEL-DISPATCH-IIFE] Session ${session.id}: parallelGroupsUsed telemetry failed:`, _telErr instanceof Error ? _telErr.message : String(_telErr));
+                      }
+                      i = _groupEnd - 1; // for-loop i++ will advance to _groupEnd
+                      _parallelHandled = true;
+                      if (_anyHardlocked) _parallelShouldBreak = true;
+                      } // end if (_groupSettled !== null)
+                    } finally {
+                      await storage.releaseSessionLock(session.id);
+                    }
+                    if (_parallelShouldBreak) break;
+                    if (_parallelHandled) continue;
+                  } else {
+                    console.log(`[PARALLEL-DISPATCH-IIFE] Session ${session.id}: lock not acquired — serial fallback for [${_firstGroup.join(", ")}]`);
+                  }
+                }
+              }
+            }
+
             executionPipelinePhaseStarted = true;
             console.log(`[IIFE-TRACE] Session ${session.id}: Starting advanceSession for phase index ${i} (${liveRoute[i]})`);
             let advResult: Awaited<ReturnType<typeof advanceSession>>;
@@ -15025,14 +15180,37 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
               console.error(`[IIFE-TRACE] Session ${session.id}: advanceSession THREW for phase ${liveRoute[i]}:`, advErr?.message || advErr);
               throw advErr;
             }
+            // Task #1403 — Fix #2: capture the phase ID that ACTUALLY ran
+            // before any skip-ahead mutation of i.  The skip below can jump i
+            // forward; using liveRoute[i] AFTER the mutation would attribute
+            // output, invariant extraction, and route adaptation to the LAST
+            // phase of the skipped block — corrupting bookkeeping.
             const currentPhaseId = liveRoute[i];
+            // Task #1403 CR fix: capture the pre-skip index BEFORE the skip
+            // mutation below. extractInvariantStructure must receive the index
+            // of the phase that actually ran. If we passed `i` after the
+            // skip-ahead mutation, and nextPhaseIndex > i+1, we would record
+            // the telemetry index of the LAST skipped phase instead of the
+            // executing one — corrupting invariant-structure bookkeeping.
+            const _iBeforeSkip = i;
+            // Skip logic: if currentPhaseIndex advanced past i+1 (e.g. due to
+            // parallel group dispatch or a skip), jump the IIFE loop index
+            // ahead so we don't re-execute already-completed phases.
+            if (advResult.success && typeof advResult.nextPhaseIndex === "number" && advResult.nextPhaseIndex > i + 1) {
+              console.log(`[IIFE-SKIP] Session ${session.id}: nextPhaseIndex=${advResult.nextPhaseIndex} skips ahead from i=${i} (phase ${currentPhaseId}) — fast-forwarding loop`);
+              i = advResult.nextPhaseIndex - 1; // for-loop i++ will increment to nextPhaseIndex
+            }
             if (advResult.success && currentPhaseId) {
               completedIds.add(currentPhaseId);
             }
             if (advResult.success && advResult.result?.output && currentPhaseId) {
               if (executionModeUser !== "express" && !shouldSkipInvariantStructure(sessionInevitableMode)) {
                 try {
-                  extractInvariantStructure(session.id, currentPhaseId, advResult.result.output, enrichedInput, i, liveRoute.length);
+                  // Task #1403 CR fix: pass _iBeforeSkip (captured before the
+                  // skip-ahead mutation above) so the invariant-structure index
+                  // always reflects the phase that ACTUALLY ran, not the last
+                  // index of the skipped block.
+                  extractInvariantStructure(session.id, currentPhaseId, advResult.result.output, enrichedInput, _iBeforeSkip, liveRoute.length);
                 } catch (structErr) {
                   console.error(`[structure-stream] Extraction failed for session ${session.id}, phase ${currentPhaseId}:`, structErr);
                 }

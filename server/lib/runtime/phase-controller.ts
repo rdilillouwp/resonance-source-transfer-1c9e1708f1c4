@@ -172,6 +172,38 @@ import {
   type ToneClassificationResult,
 } from "./tone-classifier";
 
+// ── Task #1403 — Parallel phase group dispatch ────────────────────────────────
+// Kill switch is read at dispatch time (inside runSessionToCompletionInner),
+// not at module load, so DISABLE_PARALLEL_PHASE_GROUPS can be toggled without
+// a process restart. The helper below keeps the two paths in sync.
+
+// Per-session mutex for progressiveDecisionStateMerge.  Parallel phases in the
+// same group may call this concurrently; the mutex serialises the
+// read-modify-write on decisionState so no delta is lost.
+const _dsWriteQueues = new Map<number, Promise<void>>();
+
+async function _withDecisionStateLock<T>(sessionId: number, fn: () => Promise<T>): Promise<T> {
+  const prev = _dsWriteQueues.get(sessionId) ?? Promise.resolve();
+  let release!: () => void;
+  const gate = new Promise<void>((res) => { release = res; });
+  // Task #1403 Fix #4: capture the new tail promise and delete the map entry
+  // once it drains so the map does not grow unboundedly across sessions.
+  let next: Promise<void>;
+  next = prev.then(() => gate).finally(() => {
+    if (_dsWriteQueues.get(sessionId) === next) {
+      _dsWriteQueues.delete(sessionId);
+    }
+  });
+  _dsWriteQueues.set(sessionId, next);
+  await prev;
+  try {
+    return await fn();
+  } finally {
+    release();
+  }
+}
+// ─────────────────────────────────────────────────────────────────────────────
+
 const sessionTransitionLogs = new Map<number, StateTransitionRecord[]>();
 const sessionRunIntegrity = new Map<number, RunIntegrity>();
 
@@ -6195,13 +6227,78 @@ async function runSessionToCompletionInner(
   const { getActiveLlmCallCount } = await import("./providers");
   const groups = computeParallelGroups(phaseRoute);
 
+  // Task #1403 Fix (Issue 3): read the session's currentPhaseIndex once before
+  // the group loop so we can skip groups whose phases have already been executed
+  // in a prior run (resumed sessions, recovery after partial completion).
+  // phaseRoute is assumed to be the full route starting from index 0; groups[i]
+  // covers phaseRoute positions [_cumulativePhaseCount, _cumulativePhaseCount + group.length).
+  // A group is entirely below _basePhaseIndex when its cumulative end ≤ the
+  // session's starting currentPhaseIndex — those phases are already done.
+  const _sessionAtLoopStart = await getCachedSession(sessionId);
+  const _basePhaseIndex = _sessionAtLoopStart?.currentPhaseIndex ?? 0;
+  let _cumulativePhaseCount = 0;
+
   for (const group of groups) {
+    // Task #1403 CR fix: capture _groupRouteStart BEFORE incrementing
+    // _cumulativePhaseCount.  This is the deterministic route offset of the
+    // first phase in this group and is used as groupStartIndex below.
+    const _groupRouteStart = _cumulativePhaseCount;
+    const _groupCumulativeEnd = _cumulativePhaseCount + group.length;
+    if (_groupCumulativeEnd <= _basePhaseIndex) {
+      // All phases in this group are below the session's current index — skip.
+      _cumulativePhaseCount = _groupCumulativeEnd;
+      continue;
+    }
+    _cumulativePhaseCount = _groupCumulativeEnd;
+
     const currentSession = await getCachedSession(sessionId);
     if (!currentSession || currentSession.status === "hardlocked" || currentSession.status === "completed") {
       break;
     }
 
-    const runOne = async (phaseId: string) => {
+    // Task #1403 CR fix: groupStartIndex is the deterministic route offset,
+    // not session.currentPhaseIndex.  Reading currentPhaseIndex from the DB
+    // causes index drift on resumed sessions: if a previous run completed
+    // some but not all phases of this group (partial-group failure), the DB
+    // value is mid-group rather than group-start, mapping group[0] to the
+    // wrong protocol phase and corrupting downstream phase execution.
+    const groupStartIndex = _groupRouteStart;
+
+    // Partial-group resume guard: if _basePhaseIndex falls inside this group
+    // (i.e. some members were already completed in a prior run), only dispatch
+    // the remaining members.  _effectiveGroup is a suffix of `group`;
+    // _effectiveGroupStart is the route index of its first element.
+    const _firstUnexecutedK = Math.max(0, _basePhaseIndex - _groupRouteStart);
+    const _effectiveGroup = _firstUnexecutedK > 0 ? group.slice(_firstUnexecutedK) : group;
+    const _effectiveGroupStart = _groupRouteStart + _firstUnexecutedK;
+    if (_effectiveGroup.length === 0) {
+      // All members already completed; skip the group.
+      continue;
+    }
+
+    // ─── Task #1403 — Parallel group dispatch ────────────────────────────────
+    // When a group has multiple phases AND the kill switch is off, we:
+    //   1. Acquire the session lock once for the whole group.
+    //   2. Dispatch each phase concurrently via advanceSession with
+    //      _internalSkipLock=true and an explicit _internalGroupPhaseIndex.
+    //   3. The existing `isStale` check in advanceSessionInner handles any
+    //      concurrent DB write races: the last phase to finish writes the
+    //      highest currentPhaseIndex; earlier finishers see a stale
+    //      refreshedSession and skip the redundant write.
+    //   4. Release the session lock after Promise.all resolves.
+    //   5. Record telemetry in adaptiveIntelligence.parallelGroupsUsed.
+    // If the kill switch is active or group.length === 1 we fall through to
+    // the existing serial path below (no behaviour change).
+    // ─────────────────────────────────────────────────────────────────────────
+    // Read kill switch at dispatch time (not module load) so env changes take
+    // effect without a restart — consistent with the routes.ts IIFE path.
+    const _disableParallel = process.env.DISABLE_PARALLEL_PHASE_GROUPS === "true"
+      || process.env.DISABLE_PARALLEL_PHASE_GROUPS === "1";
+    // Use _effectiveGroup.length (not group.length) so a partial-group resume
+    // that leaves only 1 remaining member falls through to the serial path.
+    const useParallel = !_disableParallel && _effectiveGroup.length > 1;
+
+    const runOneSingle = async (phaseId: string) => {
       const startTs = Date.now();
       const llmCallsBefore = getActiveLlmCallCount();
       const result = await advanceSession(sessionId, protocol, userInput, provider, userApiKey, inputContentType);
@@ -6216,21 +6313,214 @@ async function runSessionToCompletionInner(
       };
     };
 
-    // SAFETY: advanceSession() acquires a per-session lock and implicitly
-    // advances the next phase from session state — it is NOT safe to call
-    // concurrently for multiple phases on the same session. Today every group
-    // returned by computeParallelGroups is a singleton under the conservative
-    // dependency model, so we always hit the single-phase path. If a future
-    // change (see follow-up #802) starts producing multi-phase groups, the
-    // controller MUST first be refactored to dispatch by explicit phase id
-    // through a session-lock-free executor — until then, we run group members
-    // serially to preserve correctness.
-    const groupResults: Awaited<ReturnType<typeof runOne>>[] = [];
-    if (group.length > 1) {
-      console.warn(`[RUN-TO-COMPLETION] Multi-phase group [${group.join(", ")}] received; ` +
-        `executing serially because advanceSession is not concurrency-safe on a single session. ` +
-        `Refactor required before enabling true parallel dispatch (see follow-up #802).`);
+    const runOneParallel = async (phaseId: string, phaseIdx: number) => {
+      const startTs = Date.now();
+      const llmCallsBefore = getActiveLlmCallCount();
+      const result = await advanceSession(
+        sessionId, protocol, userInput, provider, userApiKey, inputContentType,
+        undefined, undefined, undefined, undefined, undefined, undefined,
+        phaseIdx, true,
+      );
+      const llmCallsAfter = getActiveLlmCallCount();
+      return {
+        phaseId,
+        status: (result.success ? "passed" : result.hardlocked ? "hardlocked" : "failed") as "passed" | "hardlocked" | "failed",
+        durationMs: Date.now() - startTs,
+        llmCalls: llmCallsAfter - llmCallsBefore,
+        hardlocked: result.hardlocked,
+        hardlockReason: result.hardlockReason,
+      };
+    };
+
+    const groupResults: Awaited<ReturnType<typeof runOneSingle>>[] = [];
+
+    if (useParallel) {
+      // ── Parallel dispatch path ──────────────────────────────────────────
+      // Acquire the session lock once for the whole group.
+      const lockAcquiredForGroup = await storage.tryAcquireSessionLock(sessionId);
+      if (!lockAcquiredForGroup) {
+        console.warn(`[RUN-TO-COMPLETION] Session ${sessionId}: Failed to acquire group lock for parallel group [${_effectiveGroup.join(", ")}] — falling back to serial`);
+        // Fall back to serial dispatch below (handled by the else-if serial path).
+      } else {
+        console.log(`[PARALLEL-DISPATCH] Session ${sessionId}: Dispatching group [${_effectiveGroup.join(", ")}] (${_effectiveGroup.length} phases) at base index ${_effectiveGroupStart}`);
+        const groupDispatchStart = Date.now();
+        try {
+          // Task #1403 CR fix: runWithPartialBatchReservation grabs only the slots
+          // that are IMMEDIATELY FREE (non-blocking, no queuing, no whole-group
+          // fallback on timeout). The callback receives `parallelSlots` (k):
+          //   - k >= 2: first k phases run concurrently via bypass tokens; the
+          //             remaining N-k phases (serial tail) run sequentially through
+          //             withConcurrencyThrottle — ONLY the excess is serialized.
+          //   - k < 2: all phases go to the serial tail (no parallel overhead).
+          // Unlike the previous all-or-nothing acquireBatch design this never blocks.
+          const { runWithPartialBatchReservation } = await import("./concurrency-throttle");
+          let _parallelSettled: PromiseSettledResult<Awaited<ReturnType<typeof runOneParallel>>>[] | null = null;
+          let _serialTailIds: string[] = [];
+          let _parallelCount = 0;
+          // Per-phase start times for structured telemetry log at the end.
+          const _phaseStartTimes: number[] = _effectiveGroup.map(() => 0);
+
+          await runWithPartialBatchReservation(
+            _effectiveGroup.length,
+            sessionId,
+            async (parallelSlots) => {
+              if (parallelSlots >= 2) {
+                const parallelPart = _effectiveGroup.slice(0, parallelSlots);
+                _serialTailIds = _effectiveGroup.slice(parallelSlots);
+                _parallelSettled = await Promise.allSettled(parallelPart.map((phaseId, k) => {
+                  _phaseStartTimes[k] = Date.now();
+                  return runOneParallel(phaseId, _effectiveGroupStart + k);
+                }));
+                _parallelCount = parallelPart.length;
+              } else {
+                // 0 or 1 slot immediately available — not enough for meaningful
+                // concurrency; serialize everything through the serial tail below.
+                _serialTailIds = [..._effectiveGroup];
+              }
+            },
+          );
+
+          // ── Process parallel results ──────────────────────────────────────
+          if (_parallelSettled !== null) {
+            const { handlePhaseLoopFailure } = await import("./phase-loop-safety-net");
+            const { EnrichedInfraFailure } = await import("./phase-loop-error-classifier");
+
+            // Type assertion required: TypeScript cannot narrow a `let` variable
+            // that was assigned inside an async closure (the closure assignment
+            // is not visible to the control-flow narrowing at this call site).
+            type _ParallelResult = Awaited<ReturnType<typeof runOneParallel>>;
+            const parallelResultsSettled = _parallelSettled as PromiseSettledResult<_ParallelResult>[];
+            for (let k = 0; k < parallelResultsSettled.length; k++) {
+              const settled = parallelResultsSettled[k];
+              const phaseId = _effectiveGroup[k];
+              if (settled.status === "fulfilled") {
+                groupResults.push(settled.value);
+              } else {
+                const phaseErr = settled.reason;
+                const outcome = await handlePhaseLoopFailure({
+                  sessionId,
+                  err: phaseErr,
+                  lastPhaseIndex: _effectiveGroupStart + k,
+                  lastPhaseId: phaseId,
+                  source: `parallel_group_dispatch[session=${sessionId},phase=${phaseId}]`,
+                  storage,
+                });
+                if (outcome.action === "route_withhold") {
+                  phaseEvents.push({ phaseId, status: "failed", durationMs: 0, llmCalls: 0 });
+                  // do NOT release the lock here — the `finally` block handles it.
+                  return { finalized: true, hardlocked: false, phaseEvents };
+                }
+                throw new EnrichedInfraFailure(
+                  outcome.classification,
+                  phaseErr,
+                  `parallel_group[session=${sessionId},phase=${phaseId}]`,
+                );
+              }
+            }
+          }
+
+          // ── Serial tail: excess phases under contention ───────────────────
+          // Phases not covered by the partial reservation run through normal
+          // withConcurrencyThrottle sequentially. Skipped when a parallel phase
+          // hardlocked (groupResults captures the hardlock; coordinator write is
+          // suppressed below and the outer loop handles the hardlock state).
+          const _anyParallelHardlocked = groupResults.some(r => r.hardlocked);
+          if (_serialTailIds.length > 0 && !_anyParallelHardlocked) {
+            const { handlePhaseLoopFailure: _hplf } = await import("./phase-loop-safety-net");
+            const { EnrichedInfraFailure: _EIF } = await import("./phase-loop-error-classifier");
+            for (let ki = 0; ki < _serialTailIds.length; ki++) {
+              const _tailPhaseId = _serialTailIds[ki];
+              const _tailPhaseIdx = _effectiveGroupStart + _parallelCount + ki;
+              _phaseStartTimes[_parallelCount + ki] = Date.now();
+              try {
+                const _tailResult = await runOneSingle(_tailPhaseId);
+                groupResults.push(_tailResult);
+                if (_tailResult.hardlocked) break;
+              } catch (tailErr) {
+                const outcome = await _hplf({
+                  sessionId,
+                  err: tailErr,
+                  lastPhaseIndex: _tailPhaseIdx,
+                  lastPhaseId: _tailPhaseId,
+                  source: `parallel_group_serial_tail[session=${sessionId},phase=${_tailPhaseId}]`,
+                  storage,
+                });
+                if (outcome.action === "route_withhold") {
+                  phaseEvents.push({ phaseId: _tailPhaseId, status: "failed", durationMs: 0, llmCalls: 0 });
+                  return { finalized: true, hardlocked: false, phaseEvents };
+                }
+                throw new _EIF(
+                  outcome.classification,
+                  tailErr,
+                  `parallel_group_serial_tail[session=${sessionId},phase=${_tailPhaseId}]`,
+                );
+              }
+            }
+          }
+
+          // ── Structured log + coordinator write + telemetry ────────────────
+          // Runs only when at least some phases completed (parallel or serial).
+          // The outer serial path (`groupResults.length === 0`) handles the pure
+          // k=0/k=1 case where _serialTailIds drove all phases through runOneSingle
+          // and groupResults was populated above.
+          if (groupResults.length > 0) {
+            const groupEndTime = Date.now();
+            const groupDurationMs = groupEndTime - groupDispatchStart;
+
+            const _perPhaseLog = _effectiveGroup.map((phaseId, k) => ({
+              phaseId,
+              index: _effectiveGroupStart + k,
+              durationMs: _phaseStartTimes[k] > 0 ? groupEndTime - _phaseStartTimes[k] : null,
+              status: groupResults[k]
+                ? (groupResults[k].hardlocked ? "hardlocked" : groupResults[k].status === "passed" ? "ok" : groupResults[k].status)
+                : "pending",
+              dispatched: k < _parallelCount ? "parallel" : "serial",
+            }));
+            console.log(JSON.stringify({
+              event: "PARALLEL-DISPATCH",
+              sessionId,
+              groupWallClockMs: groupDurationMs,
+              baseIndex: _effectiveGroupStart,
+              parallelSlots: _parallelCount,
+              serialTailCount: _serialTailIds.length,
+              phases: _perPhaseLog,
+            }));
+
+            // Coordinator write: advance currentPhaseIndex past ALL group members.
+            // groupFinalIndex uses _groupRouteStart + group.length (the full group's
+            // terminal route offset) so partial-group resume also advances correctly.
+            const anyGroupHardlocked = groupResults.some(r => r.hardlocked);
+            const groupFinalIndex = _groupRouteStart + group.length;
+            if (!anyGroupHardlocked) {
+              try {
+                await storage.updateSessionStatus(sessionId, "in_progress", groupFinalIndex);
+                console.log(`[PARALLEL-DISPATCH] Session ${sessionId}: Coordinator wrote currentPhaseIndex=${groupFinalIndex} after group [${_effectiveGroup.join(", ")}]`);
+              } catch (coordWriteErr) {
+                console.warn(`[PARALLEL-DISPATCH] Session ${sessionId}: Coordinator currentPhaseIndex write failed (index=${groupFinalIndex}):`, coordWriteErr instanceof Error ? coordWriteErr.message : String(coordWriteErr));
+              }
+            } else {
+              console.log(`[PARALLEL-DISPATCH] Session ${sessionId}: Skipping coordinator currentPhaseIndex write — at least one group member hardlocked`);
+            }
+
+            try {
+              const aiSnap = (await getCachedSession(sessionId))?.adaptiveIntelligence as Record<string, unknown> | null | undefined;
+              const existing = (aiSnap?.parallelGroupsUsed as Array<{ group: string[]; durationMs: number; baseIndex: number; phases?: unknown[] }>) || [];
+              await patchAdaptiveIntelligence(sessionId, {
+                parallelGroupsUsed: [
+                  ...existing,
+                  { group: [..._effectiveGroup], durationMs: groupDurationMs, baseIndex: _effectiveGroupStart, parallelSlots: _parallelCount, phases: _perPhaseLog },
+                ],
+              });
+            } catch (telemetryErr) {
+              console.warn(`[PARALLEL-DISPATCH] Session ${sessionId}: Failed to record parallelGroupsUsed telemetry:`, telemetryErr);
+            }
+          }
+        } finally {
+          await storage.releaseSessionLock(sessionId);
+        }
+      }
     }
+
     // ─── Task #1226 — Two-class phase-loop safety net ───────────────────
     // Anything thrown from `runOne` / `advanceSession` / a phase handler
     // historically bubbled up uncaught and forced `finalStatus="failed"`
@@ -6243,9 +6533,14 @@ async function runSessionToCompletionInner(
     // failure attribution). The classifier rule is a closed allow-list:
     // only known route markers route to "route"; everything else
     // (including unrecognised throws) routes to "infra" by default.
-    for (const phaseId of group) {
+    // Serial path: used when kill switch is active OR _effectiveGroup.length === 1 OR
+    // the parallel lock failed above (groupResults still empty).
+    // Uses _effectiveGroup (not group) so partial-group resume only executes
+    // the phases that are not yet complete, matching the parallel path behaviour.
+    if (!useParallel || groupResults.length === 0) {
+    for (const phaseId of _effectiveGroup) {
       try {
-        groupResults.push(await runOne(phaseId));
+        groupResults.push(await runOneSingle(phaseId));
       } catch (phaseErr: unknown) {
         const { handlePhaseLoopFailure } = await import("./phase-loop-safety-net");
         const { EnrichedInfraFailure } = await import("./phase-loop-error-classifier");
@@ -6293,6 +6588,7 @@ async function runSessionToCompletionInner(
           `phase_loop[session=${sessionId},phase=${phaseId}]`,
         );
       }
+    }
     }
 
     for (const r of groupResults) {
@@ -6377,17 +6673,32 @@ export async function advanceSession(
    *  as ContextAssembly.userPrompt so the assembly always references the raw question.
    *  When omitted (backward-compat callers) `userInput` is used as the fallback. */
   rawUserPrompt?: string,
+  /**
+   * Task #1403 — internal-only: when set, this phase index is used instead of
+   * `session.currentPhaseIndex` for phase selection. ONLY used by the parallel
+   * group dispatcher in `runSessionToCompletionInner`. Must never be set by
+   * external callers (routes, tests, etc.).
+   */
+  _internalGroupPhaseIndex?: number,
+  /**
+   * Task #1403 — internal-only: when true, the per-session DB lock is NOT
+   * acquired / released. The group dispatcher holds a single lock for the
+   * entire parallel group. Must never be set by external callers.
+   */
+  _internalSkipLock?: boolean,
 ): Promise<PhaseControllerResult> {
-  const lockAcquired = await storage.tryAcquireSessionLock(sessionId);
-  if (!lockAcquired) {
-    console.warn(`[LOCK-CONTENTION] Session ${sessionId}: advanceSession failed to acquire lock — another process holds it`);
-    return {
-      success: false,
-      hardlocked: false,
-      sessionComplete: false,
-      nextPhaseIndex: -1,
-      message: `Session ${sessionId} is already being executed by another process`,
-    };
+  if (!_internalSkipLock) {
+    const lockAcquired = await storage.tryAcquireSessionLock(sessionId);
+    if (!lockAcquired) {
+      console.warn(`[LOCK-CONTENTION] Session ${sessionId}: advanceSession failed to acquire lock — another process holds it`);
+      return {
+        success: false,
+        hardlocked: false,
+        sessionComplete: false,
+        nextPhaseIndex: -1,
+        message: `Session ${sessionId} is already being executed by another process`,
+      };
+    }
   }
   incrementActiveSessions(sessionId);
   try {
@@ -6399,11 +6710,13 @@ export async function advanceSession(
     // their patches via Object.assign (existing pattern at L5733).
     const initialSnapshot = await getCachedSession(sessionId);
     return await runWithPhaseContext(sessionId, initialSnapshot ?? null, () =>
-      advanceSessionInner(sessionId, protocol, userInput, provider, userApiKey, inputContentType, imageData, analysisType, signal, modelOverride, attachmentDocumentId, rawUserPrompt),
+      advanceSessionInner(sessionId, protocol, userInput, provider, userApiKey, inputContentType, imageData, analysisType, signal, modelOverride, attachmentDocumentId, rawUserPrompt, _internalGroupPhaseIndex),
     );
   } finally {
     decrementActiveSessions(sessionId);
-    await storage.releaseSessionLock(sessionId);
+    if (!_internalSkipLock) {
+      await storage.releaseSessionLock(sessionId);
+    }
   }
 }
 
@@ -6422,6 +6735,8 @@ async function advanceSessionInner(
   attachmentDocumentId?: number,
   /** Task #1325E — raw pre-enrichment prompt; see advanceSession JSDoc. */
   rawUserPrompt?: string,
+  /** Task #1403 — explicit phase index override for parallel group dispatch. */
+  _internalGroupPhaseIndex?: number,
 ): Promise<PhaseControllerResult> {
   // Task #1186 (T001): use the per-phase snapshot primed by `advanceSession`
   // when present — eliminates the duplicate read-on-entry. Falls back to a
@@ -6631,7 +6946,14 @@ async function advanceSessionInner(
     ? sessionPhaseRoute.map(id => allPhasesById.get(id)).filter(Boolean) as typeof allPhases
     : allPhases;
 
-  const currentPhaseIndex = session.currentPhaseIndex;
+  // Task #1403: when parallel group dispatch provides an explicit phase index,
+  // use it instead of session.currentPhaseIndex. The group coordinator (in
+  // runSessionToCompletionInner) holds the session lock for the whole group and
+  // will write the final currentPhaseIndex after all members complete.
+  const currentPhaseIndex =
+    _internalGroupPhaseIndex !== undefined
+      ? _internalGroupPhaseIndex
+      : session.currentPhaseIndex;
 
   if (currentPhaseIndex < 0) {
     console.log(`[PHASE-CTRL] Session ${sessionId}: currentPhaseIndex=${currentPhaseIndex} — finalization already ran, skipping reactivated phase`);
@@ -9385,7 +9707,14 @@ async function advanceSessionInner(
   const refreshedSession = await getCachedSession(sessionId);
   const isReviewableGate = refreshedSession?.status === "hardlocked_reviewable";
 
-  const isStale = refreshedSession && (refreshedSession.currentPhaseIndex ?? 0) > currentPhaseIndex;
+  // Task #1403: parallel group phases are NEVER stale — the group coordinator
+  // owns the currentPhaseIndex write after Promise.all resolves.  Applying the
+  // stale-execution guard here would silently drop logPhaseCompletionSignal,
+  // progressiveDecisionStateMerge, and all other per-phase audit writes for the
+  // "late-finishing" phase in the group.
+  const isStale = _internalGroupPhaseIndex === undefined
+    && !!refreshedSession
+    && (refreshedSession.currentPhaseIndex ?? 0) > currentPhaseIndex;
   if (isStale) {
     console.warn(`[phase-controller] Session ${sessionId}: Stale phase execution for phase ${currentPhase.id} (index ${currentPhaseIndex}) — session already at index ${refreshedSession.currentPhaseIndex}. Skipping DB writes.`);
   }
@@ -9399,6 +9728,12 @@ async function advanceSessionInner(
     // Non-terminal lifecycle transitions still write directly (via helper).
     if (isHardlocked && legacyTerminalWriteShouldBypass()) {
       // V2 active: defer hardlocked status write to the V2 chokepoint.
+    } else if (_internalGroupPhaseIndex !== undefined && !isHardlocked) {
+      // Task #1403: parallel group mode — skip currentPhaseIndex write for
+      // successful phases. The group coordinator writes the consolidated
+      // currentPhaseIndex (groupStartIndex + groupSize) after Promise.all
+      // resolves, preventing the "last writer wins" race. Hardlocked phases
+      // still write immediately so the hardlock is visible right away.
     } else {
       await legacyWriteSessionStatusColumns(sessionId, newStatus, nextPhaseIndex);
     }
@@ -9569,67 +9904,79 @@ async function progressiveDecisionStateMerge(
   const deltaKeys = Object.keys(delta).filter(k => delta[k as keyof typeof delta] !== undefined);
   if (deltaKeys.length === 0) return { expectedPhasesCount: 0 };
 
-  const currentAI = (session?.adaptiveIntelligence as Record<string, unknown>) || {};
-  let currentState = currentAI.decisionState as DecisionState | undefined;
+  // Task #1403 — Serialize DecisionState read-modify-write per session so that
+  // two parallel phases in the same group never overwrite each other's delta.
+  // The lock is a pure in-process promise chain; it adds no DB round-trips.
+  return _withDecisionStateLock(sessionId, async () => {
+    // Re-fetch the session inside the lock so we always see the latest state
+    // written by a sibling phase that may have just released the lock.
+    const latestSession = await getCachedSession(sessionId);
+    const currentAI =
+      (latestSession?.adaptiveIntelligence as Record<string, unknown>) ||
+      (session?.adaptiveIntelligence as Record<string, unknown>) ||
+      {};
+    let currentState = currentAI.decisionState as DecisionState | undefined;
 
-  const routeProfile = (currentAI.routeProfile as string) || session?.routeProfile || "standard";
+    const routeProfile =
+      (currentAI.routeProfile as string) || session?.routeProfile || "standard";
 
-  if (!currentState || !currentState.sessionId) {
-    currentState = createInitialDecisionState(sessionId, userInput, routeProfile);
-    console.log(`[PROGRESSIVE-DS] Session ${sessionId}: Created initial DecisionState at phase ${phaseId}`);
-  }
+    if (!currentState || !currentState.sessionId) {
+      currentState = createInitialDecisionState(sessionId, userInput, routeProfile);
+      console.log(`[PROGRESSIVE-DS] Session ${sessionId}: Created initial DecisionState at phase ${phaseId}`);
+    }
 
-  const mergeResult = mergeStateDelta(currentState, delta, phaseId);
+    const mergeResult = mergeStateDelta(currentState, delta, phaseId);
 
-  if (!sessionTransitionLogs.has(sessionId)) {
-    sessionTransitionLogs.set(sessionId, []);
-  }
-  const transitions = sessionTransitionLogs.get(sessionId)!;
+    if (!sessionTransitionLogs.has(sessionId)) {
+      sessionTransitionLogs.set(sessionId, []);
+    }
+    const transitions = sessionTransitionLogs.get(sessionId)!;
 
-  const rejectedFields = new Set<string>();
-  for (const reason of mergeResult.rejected) {
-    const fieldMatch = reason.match(/modify (?:governing field: )?(\w+)|set (\w+)|change (\w+)/);
-    const rejectedField = fieldMatch?.[1] || fieldMatch?.[2] || fieldMatch?.[3] || "unknown";
-    rejectedFields.add(rejectedField);
-    transitions.push({
-      phaseId,
-      field: rejectedField,
-      rejected: true,
-      reason,
-    });
-  }
-
-  for (const field of deltaKeys) {
-    if (!rejectedFields.has(field)) {
+    const rejectedFields = new Set<string>();
+    for (const reason of mergeResult.rejected) {
+      const fieldMatch = reason.match(/modify (?:governing field: )?(\w+)|set (\w+)|change (\w+)/);
+      const rejectedField = fieldMatch?.[1] || fieldMatch?.[2] || fieldMatch?.[3] || "unknown";
+      rejectedFields.add(rejectedField);
       transitions.push({
         phaseId,
-        field,
-        rejected: false,
+        field: rejectedField,
+        rejected: true,
+        reason,
       });
     }
-  }
 
-  if (mergeResult.rejected.length > 0) {
-    await logSessionEvent(sessionId, "decision_state_authority_rejection", {
+    for (const field of deltaKeys) {
+      if (!rejectedFields.has(field)) {
+        transitions.push({
+          phaseId,
+          field,
+          rejected: false,
+        });
+      }
+    }
+
+    if (mergeResult.rejected.length > 0) {
+      await logSessionEvent(sessionId, "decision_state_authority_rejection", {
+        phaseId,
+        rejectedCount: mergeResult.rejected.length,
+        rejections: mergeResult.rejected,
+      });
+      console.log(`[PROGRESSIVE-DS] Session ${sessionId} phase ${phaseId}: ${mergeResult.rejected.length} field(s) rejected by authority tier`);
+    }
+
+    const expectedPhases = [
+      ...((currentAI.progressiveStatePhases as string[]) || []),
       phaseId,
-      rejectedCount: mergeResult.rejected.length,
-      rejections: mergeResult.rejected,
+    ];
+
+    await patchAdaptiveIntelligence(sessionId, {
+      decisionState: mergeResult.state,
+      progressiveStatePhases: expectedPhases,
     });
-    console.log(`[PROGRESSIVE-DS] Session ${sessionId} phase ${phaseId}: ${mergeResult.rejected.length} field(s) rejected by authority tier`);
-  }
 
-  const expectedPhases = [
-    ...((currentAI.progressiveStatePhases as string[]) || []),
-    phaseId,
-  ];
-
-  await patchAdaptiveIntelligence(sessionId, {
-    decisionState: mergeResult.state,
-    progressiveStatePhases: expectedPhases,
+    console.log(`[PROGRESSIVE-DS] Session ${sessionId} phase ${phaseId}: merged ${deltaKeys.length} field(s), rejected ${mergeResult.rejected.length}`);
+    return { expectedPhasesCount: expectedPhases.length };
   });
-
-  console.log(`[PROGRESSIVE-DS] Session ${sessionId} phase ${phaseId}: merged ${deltaKeys.length} field(s), rejected ${mergeResult.rejected.length}`);
-  return { expectedPhasesCount: expectedPhases.length };
 }
 
 export function getSessionTransitionLogs(sessionId: number): StateTransitionRecord[] {

@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { isRuntimeAttributionEnabled } from "./feature-flags";
 import type { AttributionFrame } from "./attribution-context";
 
@@ -39,6 +40,22 @@ const QUEUE_LOG_INTERVAL_MS = 2000;
 
 export function getConcurrencyStats(): { active: number; queued: number; max: number } {
   return { active: activeCount, queued: waitQueue.length, max: MAX_CONCURRENT };
+}
+
+// Task #1403 CR fix: module-level counters for batch-reservation outcomes so
+// operators can confirm real-world parallel dispatch is working.  Exposed via
+// getBatchReservationStats(); reset on process restart only.
+let _batchSuccessCount = 0;
+let _batchFailureCount = 0;
+
+/**
+ * Returns lifetime counts of runWithBatchReservation outcomes:
+ * - `successes`: batch acquired successfully → parallel dispatch proceeded.
+ * - `failures`: acquireBatch threw → caller fell back to serial dispatch.
+ * Used for admin observability and telemetry.
+ */
+export function getBatchReservationStats(): { successes: number; failures: number } {
+  return { successes: _batchSuccessCount, failures: _batchFailureCount };
 }
 
 // Task #1358 — structured AI-queue telemetry. Returns the wait duration in ms
@@ -201,6 +218,208 @@ function release(releaseReason: "success" | "error" = "success"): void {
     console.log(
       `[AI-QUEUE] slot_released release_reason=${releaseReason} active=${activeCount}/${MAX_CONCURRENT} queue_empty=true`,
     );
+  }
+}
+
+/**
+ * Task #1403 — Batch-acquire N concurrency slots for a parallel phase group.
+ * Acquires N slots atomically when available; if fewer than N free slots exist
+ * it falls back to acquiring them one-at-a-time (serialising the excess).
+ * The caller receives a release function that frees all N slots at once.
+ *
+ * Graceful degradation: when N > MAX_CONCURRENT the batch is clamped to
+ * MAX_CONCURRENT so the group is never permanently blocked.
+ *
+ * Atomicity: if any intermediate acquire() throws (e.g. THROTTLE_QUEUE_TIMEOUT),
+ * all previously acquired slots are released before the error is re-thrown, so
+ * partial batch failures never leak concurrency slots.
+ *
+ * NOTE (Task #1403): acquireBatch is used by runWithBatchReservation to
+ * pre-reserve N concurrency slots before parallel-group phases start.  Phases
+ * dispatched inside runWithBatchReservation bypass withConcurrencyThrottle
+ * (via isParallelGroupSlotReserved ALS context) to avoid double-counting.
+ */
+export async function acquireBatch(n: number, sessionId?: number): Promise<() => void> {
+  const clamped = Math.min(n, MAX_CONCURRENT);
+  const releaseFns: Array<() => void> = [];
+
+  try {
+    for (let i = 0; i < clamped; i++) {
+      const sid = i === 0 ? sessionId : undefined;
+      await acquire(sid);
+      // Only push AFTER a successful acquire so partial-failure rollback
+      // releases exactly the slots that were successfully obtained.
+      releaseFns.push(() => release("success"));
+    }
+  } catch (err) {
+    // Rollback: release every slot acquired before the failure.
+    for (const fn of releaseFns) fn();
+    throw err;
+  }
+
+  return () => {
+    for (const fn of releaseFns) fn();
+  };
+}
+
+// ─── Partial non-blocking batch reservation ───────────────────────────────────
+// Task #1403 CR fix: grab only the slots that are IMMEDIATELY FREE without
+// queuing. The caller dispatches exactly `count` phases in parallel and
+// serializes the remaining N-count through normal withConcurrencyThrottle —
+// so only the EXCESS is serialized, never the whole group.
+
+/**
+ * Non-blocking single-slot try. Returns true and increments activeCount if a
+ * slot is free right now; returns false without queuing if none is available.
+ * Internal helper for partialAcquireBatch.
+ */
+function tryAcquireImmediate(): boolean {
+  if (activeCount < MAX_CONCURRENT) {
+    activeCount++;
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Task #1403 CR fix — Partial non-blocking batch reservation.
+ *
+ * Grabs up to `n` (clamped to MAX_CONCURRENT) slots that are IMMEDIATELY FREE
+ * without queuing or waiting. Returns `{ count, release }` where `count` is the
+ * number of slots actually reserved (0 … min(n, MAX_CONCURRENT)).
+ *
+ * Callers should:
+ *   - Dispatch `count` phases in parallel (via ALS bypass tokens).
+ *   - Serialize the remaining `n - count` phases through withConcurrencyThrottle.
+ *
+ * This is the preferred reservation path for parallel groups under contention.
+ * Unlike acquireBatch it never blocks, never throws, and never serializes the
+ * whole group on timeout.
+ */
+export function partialAcquireBatch(
+  n: number,
+  sessionId?: number,
+): { count: number; release: () => void } {
+  const target = Math.min(n, MAX_CONCURRENT);
+  const releaseFns: Array<() => void> = [];
+  while (releaseFns.length < target && tryAcquireImmediate()) {
+    releaseFns.push(() => release("success"));
+  }
+  const count = releaseFns.length;
+  if (count > 0 && sessionId) {
+    _writeQueueTelemetry(sessionId, {
+      aiQueueStatus: "batch_partial_reserved",
+      batchRequestedSlots: n,
+      batchReservedSlots: count,
+      batchReservedAt: new Date().toISOString(),
+    });
+  }
+  return { count, release: () => { for (const fn of releaseFns) fn(); } };
+}
+
+/**
+ * Task #1403 CR fix — Partial batch reservation variant of runWithBatchReservation.
+ *
+ * Immediately reserves min(n, MAX_CONCURRENT, freeSlots) slots via partialAcquireBatch
+ * (non-blocking), then calls fn(parallelSlots) inside an ALS token pool.
+ * The callback receives the actual number of slots reserved so it can dispatch
+ * exactly that many phases in parallel and serialize the remaining `n - parallelSlots`
+ * through withConcurrencyThrottle — only the excess is serialized, never the whole group.
+ *
+ * Does NOT throw on contention. If parallelSlots === 0, fn(0) is called without
+ * an ALS context and all throttle calls use normal queuing.
+ */
+export async function runWithPartialBatchReservation<T>(
+  n: number,
+  sessionId: number | undefined,
+  fn: (parallelSlots: number) => Promise<T>,
+): Promise<T> {
+  const { count, release } = partialAcquireBatch(n, sessionId);
+  if (count > 0) _batchSuccessCount++;
+  try {
+    if (count === 0) {
+      return await fn(0);
+    }
+    return await _batchCtxALS.run({ tokens: count }, () => fn(count));
+  } finally {
+    release();
+  }
+}
+
+// ─── Parallel-group batch reservation ────────────────────────────────────────
+// Task #1403: ALS context carrying a mutable token pool so providers can
+// claim bypass tokens on a per-call basis. Each token represents one
+// pre-reserved concurrency slot; the token is replenished after every call
+// (success or failure), allowing sequential retries to bypass throttle too.
+// Intra-phase concurrent calls (if any) compete for the shared token pool —
+// the (N+1)th simultaneous call gets null and uses normal throttle, ensuring
+// the global concurrency limit is never exceeded.
+
+/** Exported for test inspection and for runWithBatchReservation sizing. */
+export function getMaxConcurrent(): number {
+  return MAX_CONCURRENT;
+}
+
+interface _BatchTokenCtx {
+  /** Mutable token count. Decremented per LLM call; replenished on completion. */
+  tokens: number;
+}
+
+const _batchCtxALS = new AsyncLocalStorage<_BatchTokenCtx>();
+
+/**
+ * Try to claim one bypass token for a single LLM call inside a batch
+ * reservation context.
+ *
+ * Returns a release function that replenishes the token when the call
+ * finishes (success OR failure) — so sequential retries within the same
+ * phase each get a fresh token and bypass throttle. Returns null when no
+ * tokens remain (group.length > MAX_CONCURRENT or another concurrent call
+ * already holds all tokens); callers fall back to withConcurrencyThrottle.
+ *
+ * Token semantics (one token ≙ one pre-reserved slot):
+ *   - Token claimed  → bypass withConcurrencyThrottle for this LLM call.
+ *   - Token released → replenish for the next sequential call (retry etc.).
+ *   - N tokens for N pre-reserved slots → at most N concurrent bypasses.
+ *
+ * Callers MUST call the returned release fn in a finally block so the token
+ * is always replenished regardless of whether the LLM call succeeded.
+ */
+export function tryAcquireBatchToken(): (() => void) | null {
+  const ctx = _batchCtxALS.getStore();
+  if (!ctx || ctx.tokens <= 0) return null;
+  ctx.tokens--;
+  return () => { ctx.tokens++; };
+}
+
+/**
+ * Pre-reserve min(n, MAX_CONCURRENT) slots via acquireBatch, run `fn` inside
+ * an ALS batch context initialised with that many bypass tokens. Phases
+ * dispatched inside fn call tryAcquireBatchToken() per LLM call; the token
+ * is released (replenished) in a finally block after each call. Excess calls
+ * beyond the token pool use normal throttle — the global limit is never
+ * breached. Slots are released unconditionally in a finally block.
+ *
+ * Throws if acquireBatch fails; callers must catch and fall back to serial.
+ */
+export async function runWithBatchReservation<T>(
+  n: number,
+  sessionId: number | undefined,
+  fn: () => Promise<T>,
+): Promise<T> {
+  const clamped = Math.min(n, MAX_CONCURRENT);
+  let releaseSlots: (() => void) | undefined;
+  try {
+    releaseSlots = await acquireBatch(clamped, sessionId);
+  } catch (err) {
+    _batchFailureCount++;
+    throw err;
+  }
+  _batchSuccessCount++;
+  try {
+    return await _batchCtxALS.run({ tokens: clamped }, fn);
+  } finally {
+    releaseSlots();
   }
 }
 

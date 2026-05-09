@@ -2,19 +2,28 @@ let activeSessionCount = 0;
 let isDraining = false;
 let drainResolve: (() => void) | null = null;
 
-const activeSessionIds = new Set<number>();
+// Task #1403 CR fix: per-session refcount Map (was Set) so that
+// isSessionActive() returns true until ALL concurrent same-session callers
+// have finished, preventing false negatives during parallel group execution
+// where multiple advanceSession calls for the same session overlap in time.
+const activeSessionIds = new Map<number, number>(); // sessionId → refcount
 
 export function incrementActiveSessions(sessionId?: number): void {
   activeSessionCount++;
   if (sessionId !== undefined) {
-    activeSessionIds.add(sessionId);
+    activeSessionIds.set(sessionId, (activeSessionIds.get(sessionId) ?? 0) + 1);
   }
 }
 
 export function decrementActiveSessions(sessionId?: number): void {
   activeSessionCount--;
   if (sessionId !== undefined) {
-    activeSessionIds.delete(sessionId);
+    const current = activeSessionIds.get(sessionId) ?? 0;
+    if (current <= 1) {
+      activeSessionIds.delete(sessionId);
+    } else {
+      activeSessionIds.set(sessionId, current - 1);
+    }
   }
   if (isDraining && activeSessionCount <= 0 && drainResolve) {
     drainResolve();
@@ -22,11 +31,11 @@ export function decrementActiveSessions(sessionId?: number): void {
 }
 
 export function isSessionActive(sessionId: number): boolean {
-  return activeSessionIds.has(sessionId);
+  return (activeSessionIds.get(sessionId) ?? 0) > 0;
 }
 
 export function getActiveSessionIds(): ReadonlySet<number> {
-  return activeSessionIds;
+  return new Set(activeSessionIds.keys());
 }
 
 export function getActiveSessionCount(): number {

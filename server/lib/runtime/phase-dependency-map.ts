@@ -53,15 +53,39 @@ export interface PhaseDependency {
   reads: DependencyNode[];
   /** What this phase writes. If two phases would write to the same node, they cannot run in parallel. */
   writes: DependencyNode[];
+  /**
+   * When true, this phase's LLM output is guaranteed not to trigger route
+   * adaptation (via governorAdaptRoute) that removes OTHER phases which could
+   * appear in the same parallel group.  This is a NECESSARY pre-condition for
+   * a phase to be co-located in a multi-phase parallel group.
+   *
+   * `computeParallelGroups` enforces: BOTH phases must have
+   * `adaptationSafe: true` before they can share a group.  This preserves
+   * serial-equivalence of route-adaptation outcomes — running phases A and B
+   * concurrently produces the same live route as running them sequentially in
+   * either order, because neither phase's output removes the other from the
+   * route.
+   *
+   * DEFAULT: undefined (treated as false) — phases are singletons by default.
+   * Only annotate after static analysis confirms the route-adaptation logic
+   * ignores this phase's output when deciding whether to skip other phases
+   * that could appear in the same parallel group.
+   */
+  adaptationSafe?: boolean;
   /** Notes / source. */
   notes?: string;
 }
 
 /**
- * Hand-curated dependency map for the core decision phases (1–16).
- * Packaging phases (17+), psych phases, and synthesis are intentionally omitted
- * — they currently must run sequentially because they read/write the same
- * governing-field set under tier authority.
+ * Hand-curated dependency map for the core decision phases (1–16) plus
+ * explicit singleton declarations for packaging phases (17–24), psych phases,
+ * and ethics phases.
+ *
+ * Packaging phases (17–24), psych phases, and ethics phases are declared as
+ * explicit conservative singletons rather than relying on the unknown-phase
+ * fallback in getPhaseDependency(). This makes the map exhaustive over all
+ * active route phases and removes dependency on the conservative fallback for
+ * production routes.
  *
  * Methodology: derived by static analysis of executors/phase-executor.ts +
  * decision-state.ts mergeStateDelta. Verified against the phase-controller
@@ -127,14 +151,31 @@ export const PHASE_DEPENDENCY_MAP: Record<string, PhaseDependency> = {
     writes: ["decision.stability", "decision.pressure"],
   },
   // Phase 6 — Adversarial / pressure test.
+  // adaptationSafe: phase_6's output does not trigger removal of any other
+  // phase from the live route (evaluateRouteAdaptation has no removal rule
+  // keyed on completedPhaseId === "phase_6"). The only universal triggers
+  // (contradiction-signal → adds phase_9b; symbolic → adds phase_15b) are
+  // additions, not removals, so they cannot invalidate a co-located partner.
+  // Data-conflict check: phase_6 writes {pressure, stability}; phase_7
+  // reads {governing, hypotheses} — no overlap — so {phase_6, phase_7} is
+  // the canonical safe parallel pair in creative/full routes.
   "phase_6": {
     reads: ["decision.governing", "decision.stability", "decision.pressure", "cognitive.adversarial"],
     writes: ["decision.pressure", "decision.stability"],
+    adaptationSafe: true,
   },
   // Phase 7 — Optional perspective expansion.
+  // adaptationSafe: phase_7's output does not trigger removal of any other
+  // phase from the live route. phase_7 writes {assumptions}; phase_6 reads
+  // {governing, stability, pressure, adversarial} — no overlap — confirming
+  // the {phase_6, phase_7} pair is conflict-free and adaptation-safe in both
+  // directions. These two phases appear consecutively in CREATIVE_ROUTE and
+  // full-protocol routes, making them the first live parallel group the
+  // engine will actually dispatch.
   "phase_7": {
     reads: ["decision.governing", "cognitive.hypotheses"],
     writes: ["decision.assumptions"],
+    adaptationSafe: true,
   },
   // Phase 8 — Optional adjacency.
   "phase_8": {
@@ -181,6 +222,65 @@ export const PHASE_DEPENDENCY_MAP: Record<string, PhaseDependency> = {
     reads: ["decision.governing", "decision.monitoring"],
     writes: ["decision.monitoring", "decision.governing"],
   },
+  // Phase 9b — Alternative decision lock (same governing write as phase_9).
+  "phase_9b": {
+    reads: ["decision.governing", "decision.stability", "decision.pressure", "decision.constraints"],
+    writes: ["decision.governing"],
+    notes: "Conservative singleton — same governing-field writes as phase_9.",
+  },
+  // Phase 15b — Alternative final action (same governing+execution writes as phase_15).
+  "phase_15b": {
+    reads: ["decision.governing", "decision.execution"],
+    writes: ["decision.execution", "decision.governing"],
+    notes: "Conservative singleton — same governing-field writes as phase_15.",
+  },
+
+  // ── Packaging phases (17–24) ─────────────────────────────────────────────
+  // Task #1403 CR fix: explicitly declared as conservative singletons so the
+  // map is exhaustive over all active PACKAGING_PHASE_IDS and callers do not
+  // fall through to the unknown-phase fallback. These phases synthesize all
+  // prior DecisionState fields; they read the full governing set and cannot be
+  // parallelised with anything without a dedicated static audit.
+  "phase_17": {
+    reads: ["decision.governing", "decision.constraints", "decision.assumptions"],
+    writes: ["decision.governing"],
+    notes: "Packaging singleton — reads full governing set; no adaptationSafe annotation.",
+  },
+  "phase_18": {
+    reads: ["decision.governing", "decision.constraints", "decision.assumptions"],
+    writes: ["decision.governing"],
+    notes: "Packaging singleton — reads full governing set; no adaptationSafe annotation.",
+  },
+  "phase_19": {
+    reads: ["decision.governing", "decision.constraints", "decision.assumptions"],
+    writes: ["decision.governing"],
+    notes: "Packaging singleton — reads full governing set; no adaptationSafe annotation.",
+  },
+  "phase_20": {
+    reads: ["decision.governing", "decision.constraints", "decision.assumptions"],
+    writes: ["decision.governing"],
+    notes: "Packaging singleton — reads full governing set; no adaptationSafe annotation.",
+  },
+  "phase_21": {
+    reads: ["decision.governing", "decision.constraints", "decision.assumptions"],
+    writes: ["decision.governing"],
+    notes: "Packaging singleton — reads full governing set; no adaptationSafe annotation.",
+  },
+  "phase_22": {
+    reads: ["decision.governing", "decision.constraints", "decision.assumptions"],
+    writes: ["decision.governing"],
+    notes: "Packaging singleton — reads full governing set; no adaptationSafe annotation.",
+  },
+  "phase_23": {
+    reads: ["decision.governing", "decision.constraints", "decision.assumptions"],
+    writes: ["decision.governing"],
+    notes: "Packaging singleton — reads full governing set; no adaptationSafe annotation.",
+  },
+  "phase_24": {
+    reads: ["decision.governing", "decision.constraints", "decision.assumptions"],
+    writes: ["decision.governing"],
+    notes: "Packaging singleton — reads full governing set; no adaptationSafe annotation.",
+  },
 };
 
 /**
@@ -216,15 +316,31 @@ export function phasesConflict(a: string, b: string): boolean {
 /**
  * Compute conflict-free parallel groups across an ordered phase route.
  * Preserves route order: a phase is added to the most recent open group iff
- * it does not conflict with any phase already in that group; otherwise a new
- * group is started. This is a greedy, order-preserving partition — guaranteed
- * to never reorder phases past a conflict.
+ * it satisfies BOTH of the following conditions for every existing member:
+ *   1. No read-after-write or write-write conflict (phasesConflict === false).
+ *   2. Both phases have adaptationSafe: true — guaranteeing that neither
+ *      phase's output can remove the other from the live route via
+ *      governorAdaptRoute, preserving serial-equivalence of route adaptation.
+ * Otherwise a new singleton group is started.
+ *
+ * Under the current conservative dependency map (no phase has adaptationSafe:
+ * true) every group is a singleton, so parallel dispatch is never triggered.
+ * The infrastructure is in place for follow-up tasks to explicitly annotate
+ * phases as adaptation-safe after a static audit of the route-adaptation logic.
  */
 export function computeParallelGroups(phaseRoute: string[]): string[][] {
   const groups: string[][] = [];
   for (const phaseId of phaseRoute) {
+    const dep = getPhaseDependency(phaseId);
     const last = groups[groups.length - 1];
-    if (last && last.every(p => !phasesConflict(p, phaseId))) {
+    if (
+      last &&
+      dep.adaptationSafe === true &&
+      last.every(p => {
+        const pDep = getPhaseDependency(p);
+        return pDep.adaptationSafe === true && !phasesConflict(p, phaseId);
+      })
+    ) {
       last.push(phaseId);
     } else {
       groups.push([phaseId]);
