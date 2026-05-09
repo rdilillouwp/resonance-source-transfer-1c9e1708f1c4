@@ -178,23 +178,48 @@ export function AdaptiveIntelligenceTelemetry({ sessionId }: { sessionId: number
         )}
       </div>
 
-      {telemetry.parallelGroupsUsed && telemetry.parallelGroupsUsed.length > 0 && (
-        <div className="p-2 rounded bg-[rgba(0,229,255,0.03)] border border-[rgba(0,229,255,0.12)]" data-testid="parallel-groups-detail">
-          <div className="flex items-center gap-1.5 mb-1.5">
-            <Zap className="w-3 h-3 text-cyan-400/70" />
-            <p className="text-[10px] text-cyan-400/80 font-medium">Parallel Dispatch — Task #1403</p>
-          </div>
-          <div className="space-y-1">
-            {telemetry.parallelGroupsUsed.map((g, idx) => (
-              <div key={idx} className="flex items-center gap-2 text-[10px]" data-testid={`parallel-group-row-${idx}`}>
-                <span className="text-gray-500">G{idx + 1}:</span>
-                <span className="font-mono text-gray-300">[{g.group.join(", ")}]</span>
-                <span className="text-gray-600 ml-auto">{g.durationMs}ms</span>
+      {telemetry.parallelGroupsUsed && telemetry.parallelGroupsUsed.length > 0 && (() => {
+        const groups = telemetry.parallelGroupsUsed!;
+        const serialMs = groups.reduce((sum, g) => sum + g.durationMs, 0);
+        const parallelMs = Math.max(...groups.map((g) => g.durationMs));
+        const savedMs = serialMs - parallelMs;
+        const savedPct = serialMs > 0 ? Math.round((savedMs / serialMs) * 100) : 0;
+        return (
+          <div className="p-2 rounded bg-[rgba(0,229,255,0.03)] border border-[rgba(0,229,255,0.12)]" data-testid="parallel-groups-detail">
+            <div className="flex items-center gap-1.5 mb-1.5">
+              <Zap className="w-3 h-3 text-cyan-400/70" />
+              <p className="text-[10px] text-cyan-400/80 font-medium">Parallel Dispatch</p>
+            </div>
+            <div className="space-y-1 mb-2">
+              {groups.map((g, idx) => (
+                <div key={idx} className="flex items-center gap-2 text-[10px]" data-testid={`parallel-group-row-${idx}`}>
+                  <span className="text-gray-500">G{idx + 1}:</span>
+                  <span className="font-mono text-gray-300">[{g.group.join(", ")}]</span>
+                  <span className="text-gray-600 ml-auto">{g.durationMs}ms</span>
+                </div>
+              ))}
+            </div>
+            {groups.length > 0 && (
+              <div className="mt-1.5 pt-1.5 border-t border-[rgba(0,229,255,0.1)]" data-testid="parallel-dispatch-savings">
+                <div className="flex items-center justify-between text-[10px] mb-0.5">
+                  <span className="text-gray-500">Serial equivalent</span>
+                  <span className="font-mono text-gray-500">{serialMs}ms</span>
+                </div>
+                <div className="flex items-center justify-between text-[10px] mb-0.5">
+                  <span className="text-gray-500">Parallel wall time</span>
+                  <span className="font-mono text-gray-500">{parallelMs}ms</span>
+                </div>
+                <div className="flex items-center justify-between text-[10px]">
+                  <span className="text-cyan-400/80 font-medium">Dispatch saved</span>
+                  <span className="font-mono text-cyan-300 font-semibold" data-testid="parallel-savings-value">
+                    ~{savedMs}ms / {savedPct}%
+                  </span>
+                </div>
               </div>
-            ))}
+            )}
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {goalValidation?.mutationReasoning && (
         <div className="p-2 rounded bg-[rgba(255,255,255,0.02)] border border-[rgba(255,255,255,0.06)]" data-testid="mutation-reasoning">
