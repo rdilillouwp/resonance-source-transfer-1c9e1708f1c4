@@ -35,9 +35,24 @@ echo -e "${BOLD} RESONANCE Protocol Integrity Gate${RESET}"
 echo -e "${BOLD}========================================${RESET}"
 echo ""
 
+# ── Required-file guard ────────────────────────────────────────────────────────
+# Explicitly verify that the ethics-route e2e suite has not been deleted.
+# Removing or renaming this file is a regression that must block deployment.
+ETHICS_SUITE="tests/unit/ethics-route-e2e.test.ts"
+echo -e "${BOLD}[Guard] Verifying required test suite is present: ${ETHICS_SUITE}${RESET}"
+if [ ! -f "${ETHICS_SUITE}" ]; then
+  echo -e "${RED}[FAIL] Required file missing: ${ETHICS_SUITE}${RESET}"
+  echo -e "${RED}       The ethics-route e2e suite must not be deleted. Deployment blocked.${RESET}"
+  exit 1
+fi
+echo -e "${GREEN}[OK] ${ETHICS_SUITE} is present.${RESET}"
+echo ""
+
 # ── Layer 1 & 2: Unit + Corruption Resilience ─────────────────────────────────
 echo -e "${BOLD}[Layer 1/2] Unit tests (deterministic correctness + corruption resilience)...${RESET}"
-if npx vitest run tests/serializer.test.ts; then
+echo -e "            Runs full unit suite via vitest.unit.config.ts, which includes"
+echo -e "            ethics-route-e2e.test.ts as a required passing check."
+if npx vitest run --config vitest.unit.config.ts; then
   echo -e "${GREEN}[PASS] Layer 1/2: All unit tests passed.${RESET}"
 else
   echo -e "${RED}[FAIL] Layer 1/2: Unit tests failed. Deployment blocked.${RESET}"
