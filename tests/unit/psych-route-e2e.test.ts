@@ -1,6 +1,7 @@
 // tests/unit/psych-route-e2e.test.ts
 //
 // Task #1391 — Contract tests anchoring the psych route end-to-end pipeline.
+// Updated Task #1394 — imports buildPsychProtocolPhases from psych-phase-graph.ts.
 //
 // Root cause context:
 //   Task #1387 added ethics-route-e2e.test.ts to lock the ethics pipeline after
@@ -11,9 +12,10 @@
 //
 // Structural differences from ethics-route-e2e.test.ts that this file respects:
 //
-//   1. No dedicated buildPsychProtocolPhases function exists — psych phases are
-//      referenced via the exported PSYCH_ROUTE constant from route-detection.ts and
-//      the PHASE_NAME_MAP / ALL_PHASE_IDS from shared/constants.ts.
+//   1. buildPsychProtocolPhases is exported from server/lib/runtime/psych-phase-graph.ts
+//      (Task #1394). Psych phases are also referenced via the exported PSYCH_ROUTE
+//      constant from route-detection.ts and the PHASE_NAME_MAP / ALL_PHASE_IDS from
+//      shared/constants.ts.
 //
 //   2. ALL_PHASE_IDS INCLUDES psych_1..psych_10 (unlike ethics_phase_* which are
 //      deliberately absent). This means psych phases are resolved from the standard
@@ -52,6 +54,12 @@
 import { describe, it, expect } from "vitest";
 
 import {
+  buildPsychProtocolPhases,
+  PSYCH_PHASES,
+  PSYCH_ROUTE_FAMILY,
+  type PsychPhaseId,
+} from "../../server/lib/runtime/psych-phase-graph";
+import {
   PSYCH_ROUTE,
 } from "../../server/lib/runtime/route-detection";
 import {
@@ -78,8 +86,6 @@ const PSYCH_PHASE_IDS = [
   "psych_9",
   "psych_10",
 ] as const;
-
-type PsychPhaseId = typeof PSYCH_PHASE_IDS[number];
 
 // All psych phases are OPTIONAL_ENHANCEMENT_PHASE per phase-classification.ts.
 // This is intentional: psych is an enhancement pipeline, not a gate-blocking one.
@@ -580,5 +586,137 @@ describe("Suite C — Route isolation: psych route is self-contained and registe
         `ALL_PHASE_IDS must not include ethics phase '${id}'`,
       ).toBe(false);
     }
+  });
+});
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// Suite D — buildPsychProtocolPhases() output contract (Task #1394)
+//
+// Asserts that the new psych-phase-graph.ts module exports buildPsychProtocolPhases(),
+// PSYCH_PHASES, and PSYCH_ROUTE_FAMILY with the correct shape and content, analogous
+// to the ethics-phase-graph.ts contracts in ethics-route-e2e.test.ts.
+// ═══════════════════════════════════════════════════════════════════════════════
+
+describe("Suite D — buildPsychProtocolPhases() output contract (psych-phase-graph.ts)", () => {
+  it("buildPsychProtocolPhases() returns exactly 10 phases", () => {
+    const phases = buildPsychProtocolPhases();
+    expect(phases).toHaveLength(10);
+  });
+
+  it("buildPsychProtocolPhases() returns phases in canonical psych_1..psych_10 order", () => {
+    const phases = buildPsychProtocolPhases();
+    const ids = phases.map(p => p.id);
+    expect(ids).toEqual([
+      "psych_1","psych_2","psych_3","psych_4","psych_5",
+      "psych_6","psych_7","psych_8","psych_9","psych_10",
+    ]);
+  });
+
+  it("every phase has a non-empty id, name, and description", () => {
+    for (const phase of buildPsychProtocolPhases()) {
+      expect(phase.id.length, `phase.id must be non-empty`).toBeGreaterThan(0);
+      expect(phase.name.length, `phase.name (${phase.id}) must be non-empty`).toBeGreaterThan(0);
+      expect(phase.description.length, `phase.description (${phase.id}) must be non-empty`).toBeGreaterThan(0);
+    }
+  });
+
+  it("every phase id starts with 'psych_'", () => {
+    for (const phase of buildPsychProtocolPhases()) {
+      expect(
+        phase.id.startsWith("psych_"),
+        `Phase id '${phase.id}' must start with 'psych_'`,
+      ).toBe(true);
+    }
+  });
+
+  it("every phase has phaseFamily === 'psych'", () => {
+    for (const phase of buildPsychProtocolPhases()) {
+      expect(phase.phaseFamily, `${phase.id}.phaseFamily must be 'psych'`).toBe("psych");
+    }
+  });
+
+  it("every phase has order matching its 1-based position in the sequence", () => {
+    const phases = buildPsychProtocolPhases();
+    for (let i = 0; i < phases.length; i++) {
+      expect(phases[i].order, `${phases[i].id}.order should equal ${i + 1}`).toBe(i + 1);
+    }
+  });
+
+  it("nextPhaseIds chains psych_1..psych_9 correctly; psych_10 has empty nextPhaseIds", () => {
+    const phases = buildPsychProtocolPhases();
+    for (let i = 0; i < phases.length - 1; i++) {
+      expect(phases[i].nextPhaseIds).toEqual([phases[i + 1].id]);
+    }
+    expect(phases[phases.length - 1].nextPhaseIds).toEqual([]);
+  });
+
+  it("every phase has retryLimit === 3 and retryStrategy === 'rehydrate_then_repair'", () => {
+    for (const phase of buildPsychProtocolPhases()) {
+      expect(phase.retryLimit, `${phase.id}.retryLimit`).toBe(3);
+      expect(phase.retryStrategy, `${phase.id}.retryStrategy`).toBe("rehydrate_then_repair");
+    }
+  });
+
+  it("every phase has moduleType === 'cognition' and moduleOwner === 'model'", () => {
+    for (const phase of buildPsychProtocolPhases()) {
+      expect(phase.moduleType, `${phase.id}.moduleType`).toBe("cognition");
+      expect(phase.moduleOwner, `${phase.id}.moduleOwner`).toBe("model");
+    }
+  });
+
+  it("PSYCH_PHASES catalogue has exactly 10 entries", () => {
+    expect(Object.keys(PSYCH_PHASES)).toHaveLength(10);
+  });
+
+  it("PSYCH_PHASES catalogue mandatory flag is false for all phases (optional enhancement pipeline)", () => {
+    for (const id of Object.keys(PSYCH_PHASES) as PsychPhaseId[]) {
+      expect(
+        PSYCH_PHASES[id].mandatory,
+        `PSYCH_PHASES[${id}].mandatory must be false (psych is optional enhancement)`,
+      ).toBe(false);
+    }
+  });
+
+  it("PSYCH_PHASES catalogue has non-empty category for every phase", () => {
+    for (const id of Object.keys(PSYCH_PHASES) as PsychPhaseId[]) {
+      expect(
+        PSYCH_PHASES[id].category.length,
+        `PSYCH_PHASES[${id}].category must be non-empty`,
+      ).toBeGreaterThan(0);
+    }
+  });
+
+  it("PSYCH_PHASES catalogue categories all start with 'psych_'", () => {
+    for (const id of Object.keys(PSYCH_PHASES) as PsychPhaseId[]) {
+      expect(
+        PSYCH_PHASES[id].category.startsWith("psych_"),
+        `PSYCH_PHASES[${id}].category='${PSYCH_PHASES[id].category}' must start with 'psych_'`,
+      ).toBe(true);
+    }
+  });
+
+  it("PSYCH_ROUTE_FAMILY is a non-empty string", () => {
+    expect(typeof PSYCH_ROUTE_FAMILY).toBe("string");
+    expect(PSYCH_ROUTE_FAMILY.length).toBeGreaterThan(0);
+  });
+
+  it("PSYCH_ROUTE_FAMILY does not collide with the ethics route family identifier", () => {
+    expect(PSYCH_ROUTE_FAMILY).not.toBe("decision_ethics_tradeoff");
+  });
+
+  it("buildPsychProtocolPhases() is idempotent: calling it twice yields identical results", () => {
+    const first = buildPsychProtocolPhases();
+    const second = buildPsychProtocolPhases();
+    expect(first).toEqual(second);
+  });
+
+  it("phase IDs from buildPsychProtocolPhases() match the canonical PSYCH_PHASE_IDS ordering", () => {
+    const phaseIds = buildPsychProtocolPhases().map(p => p.id);
+    expect(phaseIds).toEqual([...PSYCH_PHASE_IDS]);
+  });
+
+  it("PSYCH_ROUTE array and buildPsychProtocolPhases() phase IDs are in sync", () => {
+    const graphIds = buildPsychProtocolPhases().map(p => p.id);
+    expect(graphIds).toEqual([...PSYCH_ROUTE]);
   });
 });
