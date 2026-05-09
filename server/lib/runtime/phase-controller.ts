@@ -52,6 +52,11 @@ import { emitRepairPassApplied } from "./publication-lifecycle-audit";
 // points are no-ops when RUNTIME_ATTRIBUTION_ENABLED is OFF.
 import { recordPhaseStart as __attribRecordPhaseStart, recordPhaseEnd as __attribRecordPhaseEnd, finalizeAndPersist as __attribFinalize } from "./attribution-recorder";
 import { runInAttributionContext as __attribRunInContext } from "./attribution-context";
+// Task #1396: static imports eliminate the dynamic-import failure surface for
+// ethics and psych phase graphs. A missing/broken graph file now causes a loud
+// module-load failure at startup instead of a silent phases=[] at runtime.
+import { buildEthicsProtocolPhases } from "./ethics-phase-graph";
+import { buildPsychProtocolPhases } from "./psych-phase-graph";
 
 /**
  * Task #1026 — wrap one phase execution with observation-only timing
@@ -6592,44 +6597,25 @@ async function advanceSessionInner(
   // immediate finalization with zero phases completed. Under MASTER_COHERENCE_V1
   // (enabled by Task #1365) that zero-phase finalization resolves to status:failed
   // instead of the pre-task withheld, causing the P3/P4 regression.
+  // Task #1396: static import (top of file) replaces the former dynamic
+  // import + silent-catch pattern. A bundler/file failure is now a loud
+  // module-load error at startup, not a silent phases=[] at runtime.
   const _hasEthicsRoute = sessionPhaseRoute?.some(id => id.startsWith("ethics_phase_"));
   if (_hasEthicsRoute) {
-    try {
-      const { buildEthicsProtocolPhases } = await import("./ethics-phase-graph");
-      for (const ep of buildEthicsProtocolPhases()) {
-        if (!allPhasesById.has(ep.id)) {
-          allPhasesById.set(ep.id, ep);
-        }
+    for (const ep of buildEthicsProtocolPhases()) {
+      if (!allPhasesById.has(ep.id)) {
+        allPhasesById.set(ep.id, ep);
       }
-    } catch (epInjectErr) {
-      console.error(
-        `[ETHICS-PHASE-INJECT] Session ${sessionId}: Failed to inject ethics phase definitions — ` +
-        (epInjectErr instanceof Error ? epInjectErr.message : String(epInjectErr))
-      );
     }
   }
 
-  // Task #1395: inject psych phase definitions when the session routes to
-  // music_psych. Psych phases (psych_1–psych_10) are intentionally absent from
-  // protocol.phases.json (they use a dedicated phase graph, not the standard
-  // protocol). Without this injection every allPhasesById.get(psych_N) returns
-  // undefined, filter(Boolean) produces phases=[], and currentPhaseIndex(0) >=
-  // phases.length(0) triggers immediate finalization with zero phases completed,
-  // mirroring the P3/P4 regression fixed for ethics in Task #1371.
+  // Task #1396: same static-import fix for psych phases (mirrors ethics above).
   const _hasPsychRoute = sessionPhaseRoute?.some(id => id.startsWith("psych_"));
   if (_hasPsychRoute) {
-    try {
-      const { buildPsychProtocolPhases } = await import("./psych-phase-graph");
-      for (const pp of buildPsychProtocolPhases()) {
-        if (!allPhasesById.has(pp.id)) {
-          allPhasesById.set(pp.id, pp);
-        }
+    for (const pp of buildPsychProtocolPhases()) {
+      if (!allPhasesById.has(pp.id)) {
+        allPhasesById.set(pp.id, pp);
       }
-    } catch (ppInjectErr) {
-      console.error(
-        `[PSYCH-PHASE-INJECT] Session ${sessionId}: Failed to inject psych phase definitions — ` +
-        (ppInjectErr instanceof Error ? ppInjectErr.message : String(ppInjectErr))
-      );
     }
   }
 
