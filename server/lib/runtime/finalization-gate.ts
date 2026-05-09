@@ -1540,6 +1540,10 @@ function deriveHardlockCategory(reason: string | null | undefined): HardlockCate
   if (r.includes("delivery gate")) return "delivery_gate_no_deliverable_artifact";
   if (r.includes("ades")) return "ades_diagnostic_leak_unrecoverable";
   if (r.includes("ethics")) return "ethics_contract_failure";
+  // QG_MISSING_DECISION_BOUNDARY on ethics-routed sessions: the synthesis
+  // could not produce a decision-format output for a nuanced tradeoff question.
+  // This is NOT a structural incoherence — the prompt is valid.
+  if (r.includes("qg_missing_decision_boundary") || r.includes("decision_boundary")) return "ethics_contract_failure";
   if (r.includes("missing") && r.includes("phase")) return "missing_required_phases";
   if (r.includes("infrastructure") || r.includes("timeout")) return "infrastructure_failure";
   return "structural_validators_failed";

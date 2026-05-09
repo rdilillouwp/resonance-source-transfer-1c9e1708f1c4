@@ -131,6 +131,11 @@ export const WITHHOLD_REASON_USER_LINES = {
     "We held this back because the underlying reasoning didn't hold together end to end.",
   infrastructure_failure:
     "We held this back because something on our side got in the way of finishing the run.",
+  // Task #1380: ethics/tradeoff sessions where the synthesis reached a
+  // preliminary conclusion but could not produce a single definitive answer.
+  // This is distinct from a structural failure — the question is valid.
+  ethics_decision_boundary:
+    "This is a nuanced question with competing considerations. Our analysis produced a preliminary response but could not reach a single definitive conclusion.",
   // Canonical persisted `WithholdReason` enum aliases.
   safety:
     "We held this back because the question crossed a safety boundary we don't release answers on.",

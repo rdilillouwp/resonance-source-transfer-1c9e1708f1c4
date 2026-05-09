@@ -221,6 +221,10 @@ interface PublicSessionViewData {
   withholdReasonDetail?: string | null;
   // Task #946: canonical persisted withhold reason for the in-page panel copy.
   withholdReason?: string | null;
+  // Task #1380: FOQG withhold reason exposed so the client can detect
+  // ethics/tradeoff sessions that failed QG_MISSING_DECISION_BOUNDARY,
+  // even when withholdReasonDetail has been overwritten by the resolver path.
+  finalOutputQualityGateWithholdReason?: string | null;
   // Task #1082: surface canonical publication-state + reason on the result
   // page banner. Already returned by the /view payload (routes.ts) but not
   // previously typed on the client. Read-only here.
@@ -765,6 +769,12 @@ function ProvisionalBanner() {
 
 function sanitizeFailureReason(reason: string | null): string | null {
   if (!reason) return null;
+  // Task #1380: ethics/tradeoff sessions that hit QG_MISSING_DECISION_BOUNDARY
+  // should show a user-friendly message, not raw technical strings or the
+  // misleading "prompt is internally contradictory" detail.
+  if (/qg_missing_decision_boundary/i.test(reason) && /ethics|tradeoff|decision_ethics/i.test(reason)) {
+    return "This question involves competing considerations where the analysis reached a preliminary response rather than a single definitive conclusion. Adding more context or narrowing the scope often helps.";
+  }
   const INTERNAL_PATTERNS: [RegExp, string][] = [
     [/Canonical shell blocks missing[^.]*/i, "The analysis couldn't be structured for display. Running a new analysis usually resolves this."],
     [/Core Read fields missing[^.]*/i, "The analysis couldn't be structured for display. Running a new analysis usually resolves this."],
@@ -862,21 +872,36 @@ function HardFailurePanel({
   passedPhaseCount,
   totalRoutePhases,
   integrityScore,
+  finalOutputQualityGateWithholdReason,
 }: {
   terminalClass: string;
   withholdReasonDetail: string | null;
   passedPhaseCount: number | null;
   totalRoutePhases: number | null;
   integrityScore: number;
+  finalOutputQualityGateWithholdReason?: string | null;
 }) {
   const isPhaseGate = terminalClass === "FAILED_PHASE_GATE";
-  const title = isPhaseGate
-    ? "Session blocked — insufficient phase completion"
-    : "Session blocked — integrity threshold not met";
+  // Task #1380: detect ethics/tradeoff sessions where QG_MISSING_DECISION_BOUNDARY fired.
+  // These are valid questions — the synthesis could not produce a single definitive answer,
+  // not because the prompt is incoherent but because it involves genuine ethical tradeoffs.
+  // Check both the withholdReasonDetail (for the raw QG string) and the FOQG reason field
+  // (for the case where the resolver produced a different withholdReasonDetail).
+  const foqgSignal = finalOutputQualityGateWithholdReason ?? "";
+  const isEthicsDecisionBoundary =
+    (/qg_missing_decision_boundary/i.test(withholdReasonDetail ?? "") && /ethics|tradeoff|decision_ethics/i.test(withholdReasonDetail ?? "")) ||
+    (/qg_missing_decision_boundary/i.test(foqgSignal) && /ethics|tradeoff|decision_ethics/i.test(foqgSignal));
+  const title = isEthicsDecisionBoundary
+    ? "Analysis concluded with preliminary findings"
+    : isPhaseGate
+      ? "Session blocked — insufficient phase completion"
+      : "Session blocked — integrity threshold not met";
 
-  const displayDetail = withholdReasonDetail
-    ? sanitizeFailureReason(withholdReasonDetail)
-    : null;
+  const displayDetail = isEthicsDecisionBoundary
+    ? "This question involves nuanced tradeoffs. The analysis reached a preliminary response but could not settle on a single definitive conclusion. Adding more context or narrowing the scope of your question often helps."
+    : withholdReasonDetail
+      ? sanitizeFailureReason(withholdReasonDetail)
+      : null;
 
   return (
     <div
@@ -985,6 +1010,7 @@ function CanonicalShellView({
   confidenceLevel,
   qualityGatePassed,
   publicOutcomeRefusalSummary,
+  finalOutputQualityGateWithholdReason,
 }: {
   shell: CanonicalShell | null;
   isProvisional: boolean;
@@ -1000,6 +1026,7 @@ function CanonicalShellView({
   confidenceLevel?: string;
   qualityGatePassed?: boolean;
   publicOutcomeRefusalSummary?: string | null;
+  finalOutputQualityGateWithholdReason?: string | null;
 }) {
   if (isHardWithheld) {
     const derivedTerminalClass = hardTerminalClass
@@ -1011,6 +1038,7 @@ function CanonicalShellView({
         passedPhaseCount={passedPhaseCount ?? null}
         totalRoutePhases={totalRoutePhases ?? null}
         integrityScore={integrityScore ?? 0}
+        finalOutputQualityGateWithholdReason={finalOutputQualityGateWithholdReason ?? null}
       />
     );
   }
@@ -3166,6 +3194,7 @@ export default function SessionView() {
             confidenceLevel={effectiveData.trustSignals?.confidenceLevel}
             qualityGatePassed={effectiveData.trustSignals?.qualityGatePassed}
             publicOutcomeRefusalSummary={effectiveData.publicOutcome?.refusalSummary ?? null}
+            finalOutputQualityGateWithholdReason={effectiveData.finalOutputQualityGateWithholdReason ?? null}
           />
         ) : isHardWithheld ? (
           <HardFailurePanel
@@ -3177,6 +3206,7 @@ export default function SessionView() {
             passedPhaseCount={effectiveData.passedPhaseCount ?? null}
             totalRoutePhases={effectiveData.totalRoutePhases ?? effectiveData.routePhaseCount ?? null}
             integrityScore={effectiveData.integrityScore}
+            finalOutputQualityGateWithholdReason={effectiveData.finalOutputQualityGateWithholdReason ?? null}
           />
         ) : isWithheld && !isHardWithheld && effectiveData.trustSignals?.confidenceLevel?.toUpperCase() === "LOW" && typeof effectiveData.integrityScore === "number" && effectiveData.integrityScore >= 70 && effectiveData.standardOutput ? (
           // Task #681: Partial results for legacy sessions — confidence explicitly LOW + integrity ≥ 70.

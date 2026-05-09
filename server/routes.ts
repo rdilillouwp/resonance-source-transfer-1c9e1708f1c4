@@ -16565,8 +16565,20 @@ Be specific about content differences, not process details. Do not mention inter
           SECTION_0_VIOLATION: "Your content triggered a foundational compliance rule that applies universally to all submissions. This determination is final.",
           LEGAL_SAFETY_FAILURE: "Your submission raised concerns during the legal and safety review stage. Content flagged at this level cannot be released.",
         };
-        hardlockReason = (breachType && HARDLOCK_REASON_MAP[breachType])
-          || "The enforcement protocol determined that this content cannot be processed to completion. The analysis has concluded without output release.";
+        // Task #1380: detect ethics/tradeoff sessions that failed QG_MISSING_DECISION_BOUNDARY.
+        // These are valid questions — the synthesis couldn't reach a single definitive answer,
+        // not because the prompt is incoherent but because the topic involves genuine tradeoffs.
+        const ai = (session.adaptiveIntelligence as Record<string, unknown> | null) || {};
+        const foqgWithholdReason = (ai.finalOutputQualityGateWithholdReason as string | null) || "";
+        const isEthicsDecisionBoundary =
+          /qg_missing_decision_boundary/i.test(foqgWithholdReason) &&
+          /ethics|tradeoff|decision_ethics/i.test(foqgWithholdReason);
+        if (isEthicsDecisionBoundary) {
+          hardlockReason = "This question involves nuanced ethical tradeoffs where our analysis reached a preliminary response rather than a single definitive conclusion. You can refine your question or add more context and try again.";
+        } else {
+          hardlockReason = (breachType && HARDLOCK_REASON_MAP[breachType])
+            || "The enforcement protocol determined that this content cannot be processed to completion. The analysis has concluded without output release.";
+        }
       }
 
       const userTimeline = timeline.map(s => {
@@ -16888,6 +16900,12 @@ Be specific about content differences, not process details. Do not mention inter
         withholdReasonDetail: (() => {
           const ai = session.adaptiveIntelligence as Record<string, unknown> | null;
           return (ai?.withholdReasonDetail as string | null) ?? null;
+        })(),
+        // Task #1380: expose the FOQG withhold reason so the client can detect
+        // ethics/tradeoff sessions that failed QG_MISSING_DECISION_BOUNDARY.
+        finalOutputQualityGateWithholdReason: (() => {
+          const ai = session.adaptiveIntelligence as Record<string, unknown> | null;
+          return (ai?.finalOutputQualityGateWithholdReason as string | null) ?? null;
         })(),
         // Task #1178 — suppressed-candidate COUNT only (no token list, no
         // bodies, no reason classifier). Exposes a redacted non-negative
@@ -17818,6 +17836,9 @@ Be specific about content differences, not process details. Do not mention inter
         })(),
         withholdReasonCode: (aiData.withholdReasonCode as string | null) ?? null,
         withholdReasonDetail: (aiData.withholdReasonDetail as string | null) ?? null,
+        // Task #1380: expose the FOQG withhold reason so the client can detect
+        // ethics/tradeoff sessions that failed QG_MISSING_DECISION_BOUNDARY.
+        finalOutputQualityGateWithholdReason: (aiData.finalOutputQualityGateWithholdReason as string | null) ?? null,
         // Task #946: surface the canonical persisted withhold reason on the
         // 200 view payload so the in-page WithheldStatePanel can render the
         // matching "why we held this back" line from withholdReasonLine,
