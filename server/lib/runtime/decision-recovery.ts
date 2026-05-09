@@ -267,12 +267,29 @@ function pickBottomLine(
     const cleaned = sanitize(ctx.preBakedDecisionFrame);
     if (!isForbiddenContent(cleaned)) return cleaned;
   }
-  const cond = assumptions[0]
-    ? `IF ${stripLeadingClause(assumptions[0])}`
-    : "given the listed assumptions";
-  const verb = leanCommand(lean);
-  const shapeHint = shape ? ` (${shape.kind} decision)` : "";
-  return capSentence(`${verb} ${cond}; otherwise hold and re-evaluate when new information surfaces${shapeHint}.`);
+  // Task #1411: only compose the conditional template when there is real
+  // grounded content to anchor on. The old fallback emitted
+  // "Proceed cautiously IF …; otherwise hold and re-evaluate when new
+  // information surfaces" — a generic template not anchored to any specific
+  // prompt subject. We now require a grounded lean (a real signal, not the
+  // default insufficient-signal message).
+  const hasGroundedLean = !!(
+    ctx.preBakedRecommendedAction?.trim() ||
+    ctx.preBakedDecisionDrivers?.[0] ||
+    ctx.supportSignals?.[0] ||
+    ctx.weaknessSignals?.[0]
+  );
+  if (hasGroundedLean) {
+    const shapeHint = shape ? ` (${shape.kind} decision)` : "";
+    if (assumptions[0]) {
+      const cond = `IF ${stripLeadingClause(assumptions[0])}`;
+      const verb = leanCommand(lean);
+      return capSentence(`${verb} ${cond}${shapeHint}.`);
+    }
+    return capSentence(`${lean}${shapeHint}.`);
+  }
+  // No grounded content — return honest insufficient-signal statement.
+  return "A specific assessment cannot be formed from this prompt alone; additional context about the situation would be needed.";
 }
 
 function pickLean(ctx: RecoveryContext, _shape: DecisionShape | null): string {
@@ -280,12 +297,18 @@ function pickLean(ctx: RecoveryContext, _shape: DecisionShape | null): string {
     const cleaned = sanitize(ctx.preBakedRecommendedAction);
     if (!isForbiddenContent(cleaned)) return cleaned;
   }
-  // Fallback lean: a direction anchored to the first decision driver.
+  // Task #1411: use the first real driver signal to ground the lean direction.
+  // Do NOT fall back to "Proceed conditionally, anchored on the dominant
+  // constraint" — that phrase is a generic framework placeholder that cannot
+  // be grounded to any specific prompt context.
   const driver = ctx.preBakedDecisionDrivers?.[0]
     ?? ctx.supportSignals?.[0]
-    ?? ctx.weaknessSignals?.[0]
-    ?? "the dominant constraint";
-  return capSentence(`Proceed conditionally, anchored on ${truncate(driver, 18)}.`);
+    ?? ctx.weaknessSignals?.[0];
+  if (driver) {
+    return capSentence(`This decision turns on ${truncate(driver, 18)}.`);
+  }
+  // No grounded signal — return honest insufficient-signal statement.
+  return "A specific direction cannot be established from this prompt without more context.";
 }
 
 function pickNextAction(ctx: RecoveryContext, _shape: DecisionShape | null): string {
@@ -305,13 +328,15 @@ function pickDecisionDrivers(ctx: RecoveryContext): string[] {
   const weakness = (ctx.weaknessSignals ?? []).map(sanitize).filter(Boolean);
   const merged = uniqStrings([...baked, ...support, ...weakness]).slice(0, 5);
   if (merged.length >= 2) return merged;
-  // Pad with synthetic drivers so the schema's min-2 rule passes. These are
-  // explicit, minimal, and never substitute for real signal — the caller
-  // should always populate at least one upstream driver in practice.
+  // Task #1411: pad with honest insufficient-signal markers rather than
+  // generic framework placeholder phrases ("Reversibility of the choice",
+  // "Time sensitivity and cost of waiting"). Schema requires ≥ 2 non-empty
+  // strings; these are explicit about the absence of real signal without
+  // fabricating decision-theory specificity.
   while (merged.length < 2) {
     merged.push(merged.length === 0
-      ? "Reversibility of the choice"
-      : "Time sensitivity and cost of waiting");
+      ? "Specific decision factors are not apparent from the prompt alone."
+      : "Additional context is needed to identify the constraints that matter most here.");
   }
   return merged;
 }

@@ -1826,7 +1826,14 @@ BANNED CHATBOT PHRASES (never use in any block):
 BANNED INTERNAL LANGUAGE (never use in any block):
 - enforcement, contradiction scan, quality gate, route family, pipeline
 - ADES, CDL, synthesis layer, phase output, decision engine
-- "the system", "the protocol", "analysis process", "our analysis"`;
+- "the system", "the protocol", "analysis process", "our analysis"
+
+GROUNDING REQUIREMENT (mandatory for all sections):
+- Reference named facts, entities, constraints, or tradeoffs from the original input
+- Avoid generic decision-theory labels ("reversibility", "time sensitivity", "dominant constraint") unless grounded in the user's specific context
+- Do not use abstract framework phrases as standalone section content
+- Do not pad missing evidence with universal advice or filler
+- If the available signal is insufficient to make a section specific, say so briefly instead of inventing or using generic filler`;
 
 
 function buildInteractionWeighting(signal: string | null | undefined): string {
