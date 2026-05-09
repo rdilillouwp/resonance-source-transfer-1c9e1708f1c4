@@ -21,5 +21,11 @@ npx tsx scripts/backfill-terminal-assessment.ts
 echo "--- Running typecheck ---"
 npm run check
 
+echo "--- Checking phase-classification.ts for duplicate registry keys (Task #1382) ---"
+# Duplicate keys compile cleanly in TypeScript but silently overwrite earlier
+# entries, changing phase classifications without any type error. This catches
+# any repeat of the #1371/#1376 duplicate-ethics-phase merge conflict.
+npx tsx scripts/check-registry-duplicates.ts
+
 echo "--- Running fast tests (unit + contracts) ---"
 npx vitest run --config vitest.config.ts
