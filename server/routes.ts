@@ -15056,7 +15056,8 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
                       //   - No 120-second timeout before falling back to serial.
                       //   - Maximum parallelism available at dispatch time is used.
                       //   - Under full saturation (k=0), falls through to serial immediately.
-                      let _groupSettled: PromiseSettledResult<Awaited<ReturnType<typeof advanceSession>>>[] | null = null;
+                      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                      let _groupSettled: PromiseSettledResult<any>[] | null = null;
                       await runWithPartialBatchReservation(
                         _firstGroup.length,
                         session.id,
@@ -15079,12 +15080,17 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
                           );
                         },
                       );
-                      if (_groupSettled !== null) {
+                      // TypeScript CFA does not track mutations made inside async
+                      // callbacks passed to other functions. Re-bind with an explicit
+                      // cast so the null-check below narrows correctly.
+                      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                      const _groupSettledResult = _groupSettled as PromiseSettledResult<any>[] | null;
+                      if (_groupSettledResult !== null) {
                       // Coordinator write: advance currentPhaseIndex only when no
                       // group member hardlocked (a hardlocked phase already wrote
                       // its own terminal status — overwriting would corrupt state).
-                      const _anyHardlocked = _groupSettled.some(
-                        s => s.status === "fulfilled" && s.value.hardlocked
+                      const _anyHardlocked = _groupSettledResult.some(
+                        (s: PromiseSettledResult<any>) => s.status === "fulfilled" && (s as PromiseFulfilledResult<any>).value.hardlocked
                       );
                       if (!_anyHardlocked) {
                         try {
@@ -15096,8 +15102,8 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
                         console.log(`[PARALLEL-DISPATCH-IIFE] Session ${session.id}: skipping coordinator write — group member hardlocked`);
                       }
                       // Post-phase logic for each group member (sequential after concurrent LLM calls).
-                      for (let _k = 0; _k < _groupSettled.length; _k++) {
-                        const _settled = _groupSettled[_k];
+                      for (let _k = 0; _k < _groupSettledResult.length; _k++) {
+                        const _settled = _groupSettledResult[_k];
                         const _gPhaseId = _firstGroup[_k];
                         const _gPhaseIdx = _groupStart + _k;
                         if (_settled.status !== "fulfilled") {
