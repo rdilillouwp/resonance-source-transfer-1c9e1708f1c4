@@ -434,6 +434,79 @@ export function computeParallelGroups(phaseRoute: string[]): string[][] {
   return groups;
 }
 
+/**
+ * Startup-time guard for commutativeWith annotations (Task #1418).
+ *
+ * Iterates every entry in PHASE_DEPENDENCY_MAP that carries a `commutativeWith`
+ * array and asserts three invariants for every declared peer:
+ *
+ *   1. EXISTENCE   — the peer phase ID exists in PHASE_DEPENDENCY_MAP.
+ *   2. BIDIRECTIONALITY — the peer's commutativeWith list also names this phase.
+ *   3. NO CONFLICT — phasesConflict(phaseId, peer) === false.
+ *
+ * Any violation throws a descriptive Error immediately.  The function is called
+ * at import-time (module bottom) so a misconfigured annotation aborts the
+ * server before it can dispatch a corrupted parallel group.
+ *
+ * Safe to call in test suites: pass a custom map via the optional `map`
+ * parameter to test intentionally broken annotations without mutating the
+ * production PHASE_DEPENDENCY_MAP.
+ */
+export function validateCommutativeAnnotations(
+  map: Record<string, PhaseDependency> = PHASE_DEPENDENCY_MAP,
+): void {
+  for (const [phaseId, dep] of Object.entries(map)) {
+    if (!dep.commutativeWith || dep.commutativeWith.length === 0) continue;
+
+    for (const peer of dep.commutativeWith) {
+      // Invariant 1 — peer must exist in the map.
+      if (!(peer in map)) {
+        throw new Error(
+          `[commutativeWith] ${phaseId} references unknown phase "${peer}". ` +
+            `Add "${peer}" to PHASE_DEPENDENCY_MAP or remove the annotation.`,
+        );
+      }
+
+      // Invariant 2 — declaration must be bidirectional.
+      const peerDep = map[peer];
+      if (!peerDep.commutativeWith?.includes(phaseId)) {
+        throw new Error(
+          `[commutativeWith] Asymmetric annotation: ${phaseId} declares "${peer}" commutative ` +
+            `but "${peer}" does not list "${phaseId}" in its commutativeWith array. ` +
+            `Both sides must declare the pair.`,
+        );
+      }
+
+      // Invariant 3 — no read-after-write or write-write conflict.
+      // Recompute directly from the supplied map (not getPhaseDependency which
+      // falls back to the production PHASE_DEPENDENCY_MAP for unknown phases).
+      const da = map[phaseId];
+      const db = map[peer];
+      let conflict = false;
+      for (const w of da.writes) {
+        if (db.reads.includes(w) || db.writes.includes(w)) { conflict = true; break; }
+      }
+      if (!conflict) {
+        for (const w of db.writes) {
+          if (da.reads.includes(w) || da.writes.includes(w)) { conflict = true; break; }
+        }
+      }
+      if (conflict) {
+        throw new Error(
+          `[commutativeWith] Data conflict detected: ${phaseId} and "${peer}" share ` +
+            `overlapping read/write nodes but are declared commutativeWith each other. ` +
+            `Remove the annotation or fix the dependency map entries.`,
+        );
+      }
+    }
+  }
+}
+
+// ── Startup-time validation ─────────────────────────────────────────────────
+// Called immediately at module load so any misconfigured annotation aborts
+// the process before routes or the phase controller are registered.
+validateCommutativeAnnotations();
+
 // ── LLM call counter (for latency profiling) ───────────────────────────────
 // A simple per-session counter that the providers layer increments on every
 // model invocation. Profile reports read this through `snapshotLlmCalls`.
