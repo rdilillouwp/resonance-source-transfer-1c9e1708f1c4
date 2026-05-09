@@ -6609,6 +6609,30 @@ async function advanceSessionInner(
     }
   }
 
+  // Task #1395: inject psych phase definitions when the session routes to
+  // music_psych. Psych phases (psych_1–psych_10) are intentionally absent from
+  // protocol.phases.json (they use a dedicated phase graph, not the standard
+  // protocol). Without this injection every allPhasesById.get(psych_N) returns
+  // undefined, filter(Boolean) produces phases=[], and currentPhaseIndex(0) >=
+  // phases.length(0) triggers immediate finalization with zero phases completed,
+  // mirroring the P3/P4 regression fixed for ethics in Task #1371.
+  const _hasPsychRoute = sessionPhaseRoute?.some(id => id.startsWith("psych_"));
+  if (_hasPsychRoute) {
+    try {
+      const { buildPsychProtocolPhases } = await import("./psych-phase-graph");
+      for (const pp of buildPsychProtocolPhases()) {
+        if (!allPhasesById.has(pp.id)) {
+          allPhasesById.set(pp.id, pp);
+        }
+      }
+    } catch (ppInjectErr) {
+      console.error(
+        `[PSYCH-PHASE-INJECT] Session ${sessionId}: Failed to inject psych phase definitions — ` +
+        (ppInjectErr instanceof Error ? ppInjectErr.message : String(ppInjectErr))
+      );
+    }
+  }
+
   const phases = sessionPhaseRoute
     ? sessionPhaseRoute.map(id => allPhasesById.get(id)).filter(Boolean) as typeof allPhases
     : allPhases;
