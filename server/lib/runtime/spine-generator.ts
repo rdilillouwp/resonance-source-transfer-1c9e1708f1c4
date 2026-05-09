@@ -210,7 +210,11 @@ export function validateSpineIntegrity(
     entityOverlapRatio = 1;
   }
   
-  const shortInputBypass = inputEntities.size <= 4;
+  // Task #1397: raised from 4 → 8. Medium-length conceptual prompts (e.g. "A founder:
+  // Burn $120k/month with 8 months runway...") extract 6–8 content tokens that fully
+  // represent the user's semantic space. A 10% entity-overlap threshold is inappropriate
+  // for such inputs; bypass grounding enforcement for short/medium inputs.
+  const shortInputBypass = inputEntities.size <= 8;
   // Reasoning/analytical phases (e.g. legal risk, reputational analysis, market positioning,
   // life-decision analysis) naturally synthesize at a higher abstraction level than the user's
   // literal words. If the spine is substantive (≥SUBSTANTIVE_SPINE_MIN_ENTITIES distinct
@@ -256,16 +260,21 @@ export function validateSpineIntegrity(
   //   - NOT a strict-evidence phase (those must reference user-domain entities)
   //   - no contradiction with prior conclusions
   //   - no unsupported concrete entities (monetary amounts, statistics, quoted citations)
-  //   - at least 1 spine entity exists (silent / empty spine cannot be soft-demoted)
+  //   - spine text is non-empty (truly empty/silent spine cannot be soft-demoted)
   // Zero entity overlap IS allowed under this path — abstract phases (phase_1–3, phase_6)
-  // operate at a conceptual level that does not repeat the user's literal vocabulary.
+  // and ethics phases operate at a conceptual/normative level that does not repeat the
+  // user's literal vocabulary. Normative vocabulary ("harm", "fairness", "obligation")
+  // may fall below the extraction threshold; a non-empty spine text is sufficient signal.
+  // Task #1397: removed spineEntities.size > 0 guard; replaced with spineText.trim().length > 0
+  // so that ethics phases with zero extractable entities (pure normative vocabulary)
+  // yield "degraded" rather than "fail".
   const hasUnsupportedConcretes = detectUnsupportedConcreteEntities(spineText, userInput);
   const groundingSoftDemote =
     !entityGroundingPassed &&
     effectiveMode !== "strict_evidence" &&
     !contradictionDetected &&
     !hasUnsupportedConcretes &&
-    spineEntities.size > 0;
+    spineText.trim().length > 0;
 
   if (groundingSoftDemote) {
     trust_impact.push(`spine_grounding_soft_demote: overlap=${(entityOverlapRatio * 100).toFixed(1)}% (abstraction-distance — advisory only, not blocking)`);

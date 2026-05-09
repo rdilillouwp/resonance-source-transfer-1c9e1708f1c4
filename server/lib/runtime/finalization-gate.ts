@@ -1672,7 +1672,7 @@ export function extractTrustInputsFromAI(ai: Record<string, unknown>): TrustInpu
     passed?: boolean;
   } | undefined;
 
-  const spineIntegrityHistory = (ai.spineIntegrityHistory as Array<{ passed: boolean }>) || [];
+  const spineIntegrityHistory = (ai.spineIntegrityHistory as Array<{ passed: boolean; enforcement_verdict?: string }>) || [];
   const spineIntegrity = ai.spineIntegrityResult as {
     passed?: boolean;
     enforcement_verdict?: string;
@@ -1704,10 +1704,32 @@ export function extractTrustInputsFromAI(ai: Record<string, unknown>): TrustInpu
     ? false
     : (semanticValidation ? semanticValidation.passed === true : true);
 
-  const anySpineFailed = spineIntegrityHistory.some(h => h.passed === false);
-  const spineIntegrityPassed = anySpineFailed
+  // Task #1397: distinguish hard-failed spines (verdict="fail") from soft-demoted spines
+  // (verdict="degraded", no contradiction). Hard-failed spines block certification;
+  // degraded-coverage is "degraded-but-usable" and must NOT collapse into a hard failure.
+  // A missing enforcement_verdict on a history entry is treated as "fail" (legacy safety
+  // — entries written before Task #1397 may lack the field, conservatively treat as fail).
+  const anySpineHardFailed = spineIntegrityHistory.some(
+    h => h.passed === false && (h.enforcement_verdict === "fail" || !h.enforcement_verdict),
+  );
+  const anySpineDegraded = spineIntegrityHistory.some(
+    h => h.passed === false && h.enforcement_verdict === "degraded",
+  );
+  // spineIntegrityPassed=false only when there is a hard fail (verdict="fail").
+  // Degraded-coverage phases contribute to spineHasDegradedCoverage instead —
+  // they do NOT block certification on their own.
+  const spineIntegrityPassed = anySpineHardFailed
     ? false
-    : (spineIntegrity ? spineIntegrity.passed === true : true);
+    : (spineIntegrity
+      ? (spineIntegrity.passed === true || spineIntegrity.enforcement_verdict === "degraded")
+      : true);
+  // Surface degraded coverage for downstream observability (admin telemetry, cert math).
+  // Exported via the TrustInputs quality_gate_degraded bucket so callers can distinguish
+  // runs with clean spine passes from runs with degraded-but-usable coverage.
+  // NOTE: spineHasDegradedCoverage does NOT block certification on its own — it only
+  // influences the quality_gate_degraded signal when combined with a failed qualityGate.
+  // The task-1397 goal is observability + not collapsing degraded into hard-fail.
+  const spineHasDegradedCoverage = anySpineDegraded && !anySpineHardFailed;
 
   const fourLayerEnforcement = cognitiveTrustAssessment?.fourLayerEnforcement;
   const fourLayerAllPassed = fourLayerEnforcement?.allLayersPassed ?? true;
@@ -1725,7 +1747,10 @@ export function extractTrustInputsFromAI(ai: Record<string, unknown>): TrustInpu
     insufficientEvidence: selectionMode === "selection_failed",
     fourLayerEnforcementFailed: !fourLayerAllPassed || fourLayerRunFailed,
     uncertaintyLevel,
-    qualityGateDegraded: qualityGate?.passed === false,
+    // Task #1397: quality_gate_degraded is true when the quality gate itself failed OR when
+    // there is degraded-but-usable spine coverage (soft-demoted phases). This distinguishes
+    // clean certified runs from runs that completed with grounding degradation.
+    qualityGateDegraded: qualityGate?.passed === false || spineHasDegradedCoverage,
     semanticValidationPassed,
     spineIntegrityPassed,
     epistemicGroundingPassed: epistemicGroundingPassed ?? undefined,
@@ -1796,6 +1821,11 @@ export async function computeAndPersistExecutionCoverage(
       (ai.skipRecords as PhaseSkipRecord[] | undefined) ?? [];
     const enforcementGateFailures: string[] =
       (ai.enforcementGateFailures as string[] | undefined) ?? [];
+    // Task #1397: read degraded grounding phase IDs from adaptiveIntelligence.
+    // These are phases that soft-demoted (verdict=degraded, non-evidence route) —
+    // tracked separately from hard-failed phases in enforcement coverage math.
+    const degradedGroundingPhaseIds: string[] =
+      (ai.degradedGroundingPhaseIds as string[] | undefined) ?? [];
     const preRouteSkipIds = skipRecords
       .filter((r) => r.trustImpact?.includes("pre-route"))
       .map((r) => r.phaseId)
@@ -1807,6 +1837,7 @@ export async function computeAndPersistExecutionCoverage(
       skipRecords,
       enforcementGateFailures,
       preRouteSkipIds,
+      degradedGroundingPhaseIds,
     );
 
     await storage.updateSessionAdaptiveIntelligence(sessionId, {
@@ -2055,6 +2086,7 @@ export async function computeFinalizationGate(sessionId: number): Promise<Finali
       skipRecords,
       enforcementGateFailures,
       preRouteSkipIds,
+      (ai.degradedGroundingPhaseIds as string[] | undefined) ?? [],
     );
   const trustInputs = extractTrustInputsFromAI(ai);
 

@@ -37,6 +37,15 @@ export interface ExecutionCoverage {
   enforcement_coverage_ratio: number;
   skip_records: PhaseSkipRecord[];
   route_required_enforcement_skipped: boolean;
+  /**
+   * Task #1397: phases that soft-demoted under the grounding gate (verdict=degraded,
+   * no contradiction, non-evidence route). These are "degraded-but-usable" — they ran
+   * and contributed output but their spine had low entity overlap with user input.
+   * Distinguished from hard-failed phases (in skipped_required_phase_ids) and from
+   * cleanly-passed phases (in executed_phase_ids). Certification math may use this
+   * to differentiate clean runs from degraded-coverage runs.
+   */
+  degraded_phase_ids: string[];
 }
 
 export interface SelectionRecord {
@@ -223,6 +232,15 @@ export function computeExecutionCoverage(
   skipRecords: PhaseSkipRecord[],
   enforcementFailedPhaseIds: string[] = [],
   preRouteSkippedPhaseIds: string[] = [],
+  /**
+   * Task #1397: phase IDs that soft-demoted (verdict=degraded, non-evidence route).
+   * These phases ran and produced output but had low entity-overlap with user input.
+   * They are "degraded-but-usable" — distinct from hard-failed phases and clean passes.
+   * Degraded phases DO count as executed for coverage ratio purposes (they were not
+   * MERGE_SKIPPED), but are listed separately so certification math can distinguish
+   * clean runs from degraded-coverage runs.
+   */
+  degradedPhaseIds: string[] = [],
 ): ExecutionCoverage {
   const executedSet = new Set(executedPhaseIds);
   const enforcementFailedSet = new Set(enforcementFailedPhaseIds);
@@ -255,7 +273,50 @@ export function computeExecutionCoverage(
     enforcement_coverage_ratio: totalRequired > 0 ? requiredEffective / totalRequired : 1,
     skip_records: skipRecords,
     route_required_enforcement_skipped: skippedRequired.length > 0 || preRouteSkippedPhaseIds.some(id => isRequiredPhase(id)),
+    degraded_phase_ids: degradedPhaseIds.filter(id => expectedPhaseIds.includes(id) || executedPhaseIds.includes(id)),
   };
+}
+
+/**
+ * Task #1397: Registry guard — validates that every phase ID in a route is known
+ * to the PHASE_CLASSIFICATION_REGISTRY. Unknown phase IDs must be caught at
+ * route-build time (startup or test), not silently skipped at runtime.
+ *
+ * Returns an array of unrecognized phase IDs. An empty array means the route is clean.
+ * Callers should call validateAndThrowOnUnknownPhaseRoute() to enforce a hard failure.
+ */
+export function validatePhaseRoute(phaseIds: string[]): { unknownPhaseIds: string[]; valid: boolean } {
+  const unknownPhaseIds = phaseIds.filter(id => !(id in PHASE_CLASSIFICATION_REGISTRY));
+  if (unknownPhaseIds.length > 0) {
+    console.error(
+      `[PHASE-REGISTRY-GUARD] Route contains unknown phase IDs: [${unknownPhaseIds.join(", ")}]. ` +
+      `These must be registered in PHASE_CLASSIFICATION_REGISTRY before route execution. ` +
+      `Unknown phases default to REQUIRED_ENFORCEMENT_PHASE at runtime but certification math is unreliable.`,
+    );
+  }
+  return { unknownPhaseIds, valid: unknownPhaseIds.length === 0 };
+}
+
+/**
+ * Route-construction guard: calls validatePhaseRoute and throws immediately if any
+ * phase ID is not registered in PHASE_CLASSIFICATION_REGISTRY.
+ *
+ * Call this at route-build/startup time — before a session begins execution — so that
+ * unknown phase IDs cause a hard failure rather than silently degrading certification
+ * math at runtime.
+ *
+ * @throws {Error} with [PHASE-REGISTRY-GUARD] prefix listing unknown phase IDs.
+ */
+export function validateAndThrowOnUnknownPhaseRoute(phaseIds: string[], context = "route"): void {
+  const { unknownPhaseIds, valid } = validatePhaseRoute(phaseIds);
+  if (!valid) {
+    throw new Error(
+      `[PHASE-REGISTRY-GUARD] ${context}: route construction rejected — ` +
+      `unknown phase IDs [${unknownPhaseIds.join(", ")}] are not registered ` +
+      `in PHASE_CLASSIFICATION_REGISTRY. ` +
+      `Register these phase IDs before deployment.`,
+    );
+  }
 }
 
 export function buildTrustInputs(params: {

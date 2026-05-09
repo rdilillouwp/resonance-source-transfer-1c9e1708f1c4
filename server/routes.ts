@@ -8506,6 +8506,14 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
         }
       }
 
+      // Task #1397: registry guard — validate the finalized admin phase route before
+      // the session record is created. Throws to prevent session creation with an
+      // unregistered route; unknown IDs must be added to PHASE_CLASSIFICATION_REGISTRY.
+      {
+        const { validateAndThrowOnUnknownPhaseRoute: _guardAdminRoute } = await import("./lib/runtime/phase-classification");
+        _guardAdminRoute(phaseRoute, "admin route construction");
+      }
+
       const allProtocolPhases = protocolJson.phases;
       const routedPhaseSet = new Set(phaseRoute);
       const filteredPhases = useFullProtocol
@@ -14050,6 +14058,14 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         console.error(`[PUBLIC RUN] Invalid phase route — cannot create session. phaseRoute=${JSON.stringify(phaseRoute)}`);
         await restoreRunDebit();
         return res.status(500).json({ message: "Routing failed. Please try again." });
+      }
+
+      // Task #1397: registry guard — reject session creation if the finalized phase route
+      // contains unregistered phase IDs. Fires at route-build time before any DB write,
+      // so unknown IDs cause a hard failure here, not silently during execution.
+      {
+        const { validateAndThrowOnUnknownPhaseRoute: _guardPublicRoute } = await import("./lib/runtime/phase-classification");
+        _guardPublicRoute(phaseRoute, "public route construction");
       }
 
       try {

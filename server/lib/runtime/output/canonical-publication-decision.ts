@@ -141,6 +141,7 @@ const FAIL_CLOSED_COVERAGE: ExecutionCoverage = {
   enforcement_coverage_ratio: 0,
   skip_records: [],
   route_required_enforcement_skipped: true,
+  degraded_phase_ids: [],
 };
 
 /** Map publication reason code → canonical advisoryReason vocabulary. */

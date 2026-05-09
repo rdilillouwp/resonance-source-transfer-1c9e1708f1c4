@@ -44,7 +44,7 @@ import {
 import { extractSpineFromOutput, formatSpineForContext, validateSpineIntegrity, type RuntimeSpine, type PhaseGroundingMode } from "./spine-generator";
 import { HANDOFF_VERSION, packPhaseHandoff, formatHandoffForPrompt, summarizePackedFields, estimatePromptTokens } from "./inter-phase-packer";
 import { checkInterPhaseCoherence } from "./semantic-coherence-checker";
-import { getPhaseClassification, isRequiredPhase, resolveEffectiveRouteFamily, shouldForceDegraded, type PhaseSkipRecord, type PhaseSkipReason } from "./phase-classification";
+import { getPhaseClassification, isRequiredPhase, resolveEffectiveRouteFamily, shouldForceDegraded, validateAndThrowOnUnknownPhaseRoute, type PhaseSkipRecord, type PhaseSkipReason } from "./phase-classification";
 import { extractTrustInputsFromAI } from "./finalization-gate";
 import { incrementActiveSessions, decrementActiveSessions } from "./session-tracker";
 import { emitRepairPassApplied } from "./publication-lifecycle-audit";
@@ -6633,6 +6633,14 @@ async function advanceSessionInner(
     }
   }
 
+  // Task #1397: registry guard — validate the full phase route before any phase
+  // executes. Fires once (currentPhaseIndex === 0 is first entry) so we catch
+  // unknown phase IDs at route-construction time, not silently at execution time.
+  // Throws to prevent execution from proceeding with an unregistered route.
+  if (sessionPhaseRoute && session.currentPhaseIndex === 0) {
+    validateAndThrowOnUnknownPhaseRoute(sessionPhaseRoute, `session ${sessionId}`);
+  }
+
   const phases = sessionPhaseRoute
     ? sessionPhaseRoute.map(id => allPhasesById.get(id)).filter(Boolean) as typeof allPhases
     : allPhases;
@@ -8861,13 +8869,26 @@ async function advanceSessionInner(
       try {
         const priorConclusions = Object.values(priorOutputs).filter(v => typeof v === "string").slice(-3) as string[];
         const spineText = [spine.keyFindings, ...(spine.reloadTriggers || [])].filter(Boolean).join(" ");
-        // Evidence/credibility phases (phase_9x, phase_10, phase_15x, phase_16, phase_17) must strictly
-        // enforce entity overlap because their spine should directly reference user-domain facts.
-        // Abstract reasoning phases (phase_1–3, phase_6) use different vocabulary by design;
-        // synthesis phases (phase_19, phase_23, phase_24) operate at a conceptual level.
-        const enforceEntityGrounding = /^phase_(9|10|15|16|17)b?$/.test(currentPhase.id);
+        // Task #1397: fetch session once up-front so route family is available for
+        // grounding-mode selection AND for spineIntegrityHistory persistence below.
+        const spineSession = await getCachedSession(sessionId);
+        const spineAI = (spineSession?.adaptiveIntelligence as Record<string, unknown>) || {};
+        const spineRouteFamily = resolveEffectiveRouteFamily(spineAI);
+        // Task #1397: enforce entity grounding strictly ONLY when the current phase is in
+        // the evidence/credibility set (9, 10, 15, 16, 17) AND the session is on the
+        // research_analysis_evidence route family. All other route families
+        // (decision_ethics_tradeoff, personal_advisory_reflection, symbolic_creative_platform,
+        // diagnostic_software_architecture, unclassified) use "mixed" mode for these
+        // phase IDs — vocabulary divergence is expected and must not hard-fail.
+        // Ethics phases (ethics_phase_N) always use mixed mode — normative vocabulary
+        // ("harm", "fairness", "obligation") is expected to diverge from input tokens.
+        const isEvidencePhase = /^phase_(9|10|15|16|17)b?$/.test(currentPhase.id);
+        const isEthicsPhase = currentPhase.id.startsWith("ethics_phase_");
+        const enforceEntityGrounding = isEvidencePhase && spineRouteFamily === "research_analysis_evidence";
         const phaseGroundingMode: PhaseGroundingMode = enforceEntityGrounding
           ? "strict_evidence"
+          : isEthicsPhase
+          ? "mixed"
           : /^phase_[1-3]$/.test(currentPhase.id) || currentPhase.id === "phase_6"
           ? "abstract_reasoning"
           : /^phase_(19|23|24)$/.test(currentPhase.id)
@@ -8892,7 +8913,7 @@ async function advanceSessionInner(
             await logSessionEvent(sessionId, "spine_enforcement_gate_triggered",
               buildSpineEnforcementFailPayload(currentPhase.id, spineIntegrity));
           } else if (phaseRequired && isGroundingSoftDemote) {
-            console.warn(`[SPINE-INTEGRITY-GATE] Session ${sessionId} phase ${currentPhase.id}: grounding soft-demote on REQUIRED phase — advisory only, not blocking — overlap=${(spineIntegrity.entityOverlapRatio * 100).toFixed(1)}%`);
+            console.warn(`[SPINE-INTEGRITY-GATE] Session ${sessionId} phase ${currentPhase.id}: grounding soft-demote on REQUIRED phase — advisory only, not blocking — overlap=${(spineIntegrity.entityOverlapRatio * 100).toFixed(1)}% routeFamily=${spineRouteFamily ?? "unclassified"}`);
             await logSessionEvent(sessionId, "spine_enforcement_gate_triggered",
               buildSpineEnforcementSoftDemotePayload(currentPhase.id, spineIntegrity));
           } else {
@@ -8907,13 +8928,24 @@ async function advanceSessionInner(
           phaseId: currentPhase.id,
           timestamp: Date.now(),
         };
-        const spineSession = await getCachedSession(sessionId);
-        const spineAI = (spineSession?.adaptiveIntelligence as Record<string, unknown>) || {};
         const spineHistory = (spineAI.spineIntegrityHistory as Array<Record<string, unknown>>) || [];
-        await patchAdaptiveIntelligence(sessionId, {
+        // Task #1397: track degraded phases separately for coverage math.
+        // A soft-demoted phase (verdict=degraded, no contradiction) is "degraded-but-usable",
+        // not a hard fail. Record it in degradedGroundingPhaseIds so finalization-gate
+        // can distinguish clean runs from degraded-coverage runs without collapsing them.
+        const isDegradedSoftDemote =
+          !spineIntegrity.passed &&
+          spineIntegrity.enforcement_verdict === "degraded" &&
+          !spineIntegrity.contradictionDetected;
+        const priorDegraded = (spineAI.degradedGroundingPhaseIds as string[]) || [];
+        const patchPayload: Record<string, unknown> = {
           spineIntegrityResult: spineRecord,
           spineIntegrityHistory: [...spineHistory, spineRecord],
-        });
+        };
+        if (isDegradedSoftDemote && !priorDegraded.includes(currentPhase.id)) {
+          patchPayload.degradedGroundingPhaseIds = [...priorDegraded, currentPhase.id];
+        }
+        await patchAdaptiveIntelligence(sessionId, patchPayload);
       } catch (spineErr: unknown) {
         const spineErrMsg = spineErr instanceof Error ? spineErr.message : String(spineErr);
         const phaseRequired = isRequiredPhase(currentPhase.id);
