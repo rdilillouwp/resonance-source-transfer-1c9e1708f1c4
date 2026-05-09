@@ -1,0 +1,192 @@
+Use this tightened version for #1411. #1410 is already straightforward UI rendering; #1411 is the one that needs hard guardrails.
+
+#1411 - Eliminate Generic Boilerplate in Synthesized Deep Analysis Output
+What & Why
+The Deep Analysis output is producing sections that appear structured but are not grounded in the user’s actual question.
+Observed bad pattern:
+- “Decision drivers: Reversibility of the choice”
+- “Time sensitivity and cost of waiting”
+- “Proceed conditionally, anchored on the dominant constraint”
+These phrases are framework placeholders, not real analysis. They make different prompts look copy-pasted and undermine trust.
+Root cause:
+decision-recovery.ts fallback pickers synthesize generic decision-theory phrases when upstream signal is weak or missing. The synthesis layer then treats those placeholders as valid content, and the quality gate does not reliably reject framework-only sections.
+Goal:
+Make fallback output grounded, honest, and non-fabricated.
+This task must fix the fallback behavior without changing publication taxonomy, routing, certification thresholds, or finalization rules.
+Scope allowed:
+- decision-recovery fallback pickers
+- canonical synthesis prompt specificity instructions
+- deterministic generic-boilerplate detection
+- regression tests
+Out of scope:
+- publication-state logic
+- certification threshold changes
+- route-family changes
+- finalization-gate behavior
+- QA harness changes
+- UI rendering
+- new LLM repair loops
+- attachment architecture
+Required Fixes
+1. Replace generic fallback pickers
+In decision-recovery.ts, audit:
+- pickDecisionDrivers
+- pickLean
+- pickBottomLine
+- any helper that emits generic framework text
+Remove or quarantine hardcoded placeholder phrases including:
+- “Reversibility of the choice”
+- “Time sensitivity and cost of waiting”
+- “Proceed conditionally”
+- “anchored on the dominant constraint”
+- “decision tradeoff”
+- “constraint that must be resolved”
+Fallbacks must use one of three safe modes:
+A. grounded fallback:
+Use actual nouns/entities/tradeoffs extracted from:
+- user input
+- route metadata
+- phase outputs
+- constraint candidates
+B. honest insufficient-signal fallback:
+If no grounded signal exists, state that the section lacks enough signal.
+C. omit section content:
+For optional advisory recovery fields, omit generic filler rather than pad.
+Never fabricate specificity.
+2. Add noun/entity overlap requirement
+For generated fallback sections:
+- Decision drivers
+- Recommended action
+- Bottom line
+- What matters most
+Require meaningful overlap with the input or phase outputs unless the section is explicitly marked insufficient-signal.
+Examples:
+Good:
+- “patient welfare”
+- “survival probability”
+- “caregiver dependency”
+- “burnout vs misalignment”
+- “project abandonment pattern”
+Bad:
+- “reversibility”
+- “time sensitivity”
+- “dominant constraint”
+- “decision tradeoff”
+- “cost of waiting”
+Framework concepts may appear only if paired with concrete prompt-specific content.
+3. Strengthen canonical synthesis prompt
+In final-answer-synthesizer.ts, update the canonical shell instructions:
+The model must:
+- reference named facts, entities, constraints, or tradeoffs from the original input
+- avoid generic decision-theory labels unless grounded
+- not use abstract framework phrases as standalone section content
+- not pad missing evidence with universal advice
+- preserve uncertainty honestly
+Required instruction:
+“If the available signal is insufficient to make a section specific, say so briefly instead of inventing or using generic filler.”
+4. Add boilerplate detector
+In synthesis-quality-utils.ts or the relevant deterministic quality helper, add a generic-boilerplate detector.
+It should flag outputs where key sections contain:
+- only abstract framework vocabulary
+- no noun/entity overlap with input
+- repeated universal fallback phrases
+- template residue
+- dominant-constraint filler
+- malformed placeholder fragments
+Detection should produce a named rejection/degradation code, e.g.:
+GENERIC_FRAMEWORK_BOILERPLATE
+UNGROUNDED_DECISION_DRIVERS
+UNSPECIFIC_RECOMMENDED_ACTION
+TEMPLATE_RESIDUE_IN_PUBLIC_OUTPUT
+5. Do not overblock legitimate abstract reasoning
+The detector must not reject valid conceptual analysis merely because the prompt is abstract.
+Allowed:
+- conceptual language
+- philosophical framing
+- art theory vocabulary
+- ethics vocabulary
+Blocked:
+- content that could apply unchanged to almost any decision prompt
+- placeholder language not tied to the input
+- generic decision labels standing alone as analysis
+6. Advisory behavior
+If boilerplate is detected:
+- do not certify
+- attempt deterministic fallback cleanup if available
+- otherwise publish as advisory only if the answer remains substantive and honest
+- if the only available content is canned/generic filler, withhold cleanly
+Never publish fake-specific advisory content.
+7. Anti-fabrication rule
+Do not invent named facts, people, constraints, legal standards, medical facts, financial numbers, or source details.
+If extraction finds no usable specifics:
+Use:
+“Specific drivers are not available from the prompt; the analysis should remain conditional.”
+Do not generate fake concrete examples to satisfy overlap.
+8. Regression tests
+Add deterministic tests for:
+A. pickDecisionDrivers does not return:
+- “Reversibility of the choice”
+- “Time sensitivity and cost of waiting”
+as the sole drivers.
+B. fallback output uses input terms when available.
+Example input:
+“I’m deciding whether to leave my job because I can’t tell if this is burnout or real misalignment.”
+Expected fallback references:
+- job
+- burnout
+- misalignment
+- leaving
+Not only:
+- reversibility
+- time sensitivity
+C. insufficient signal does not fabricate specifics.
+D. canonical synthesis prompt contains the grounding instruction.
+E. generic boilerplate detector flags framework-only sections.
+F. detector does not flag valid abstract-but-specific ethics/art responses.
+G. malformed template fragments are blocked:
+- “decision tradeoff creates a real constraint”
+- “anchored on the dominant constraint”
+- “apparently define it outcome”
+9. Targeted validation prompts
+Before full QA, run targeted prompts covering:
+- ethics:
+“How should platforms handle graphic war imagery that is historically important but disturbing?”
+- art interpretation:
+“When art portrays trauma beautifully, does that risk minimizing it or making it more accessible?”
+- personal decision:
+“I’m considering leaving my job, but I can’t tell if it’s burnout or a real need for change. How do I make that decision responsibly?”
+- project follow-through:
+“I keep starting projects and abandoning them halfway through. How do I actually follow through on something meaningful?”
+- business decision:
+“I’m deciding whether to continue a partnership that is financially unstable and emotionally draining, but leaving could destroy years of work. How should I decide?”
+Acceptance Criteria
+- Deep Analysis no longer uses generic decision-driver filler.
+- Decision drivers reference the actual prompt subject.
+- Recommended action is question-specific or honestly marked insufficient-signal.
+- No fake specificity is introduced.
+- No canonical shell sections are padded with universal placeholder phrases.
+- No malformed template residue appears in public output.
+- Valid abstract prompts still receive substantive conceptual analysis.
+- Publication/finalization behavior is unchanged.
+- Existing tests pass.
+- New regression tests pass.
+- Targeted validation prompts show grounded sections.
+
+For #1410, add only this small guard:
+
+#1410 additional guard
+Use ReactMarkdown with a safe component allowlist only:
+- p
+- strong
+- em
+- ul
+- ol
+- li
+- hr
+- code
+- pre
+- h1-h4 if already present
+Do not allow raw HTML rendering.
+Do not use dangerouslySetInnerHTML.
+Preserve line breaks and streaming partial-output behavior.
+Do not change generated content.
