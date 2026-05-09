@@ -48,8 +48,15 @@ function ProtocolMarkdown({ text, textColor = "rgba(255,255,255,0.75)", fontSize
           h3: ({ children }) => <h3 className="font-orbitron text-xs font-bold tracking-wide uppercase mb-1.5 mt-3 first:mt-0" style={{ color: "rgba(0,229,255,0.75)" }}>{children}</h3>,
           h4: ({ children }) => <h4 className="font-semibold text-xs uppercase tracking-wide mb-1 mt-2 first:mt-0" style={{ color: "rgba(0,229,255,0.65)" }}>{children}</h4>,
           ul: ({ children }) => <ul className="pl-4 mb-2 space-y-1">{children}</ul>,
-          ol: ({ children }) => <ol className="pl-4 mb-2 space-y-1 list-decimal">{children}</ol>,
-          li: ({ children }) => (
+          ol: ({ children }) => <ol className="pl-4 mb-2 space-y-1">{children}</ol>,
+          li: ({ children, ordered, index }: { children?: React.ReactNode; ordered?: boolean; index?: number }) => ordered ? (
+            <li className="flex items-start gap-2 list-none">
+              <span className="shrink-0 text-[11px] font-mono font-bold min-w-[1.1rem] text-right mt-0.5" style={{ color: "rgba(0,229,255,0.55)" }}>
+                {(index ?? 0) + 1}.
+              </span>
+              <span>{children}</span>
+            </li>
+          ) : (
             <li className="flex items-start gap-2 list-none">
               <span className="mt-2 w-1 h-1 rounded-full shrink-0" style={{ background: "rgba(0,229,255,0.40)" }} />
               <span>{children}</span>
