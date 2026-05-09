@@ -69,18 +69,44 @@ if (braceClose === -1) {
 
 const registryBlock = src.slice(braceOpen, braceClose + 1);
 
-// Extract all quoted string keys from the registry object literal.
-// Matches both single-quoted and double-quoted key forms:
-//   "phase_1":       ← double-quoted
+// Extract all object keys from the registry block.
+// Handles three TypeScript/JavaScript key forms:
+//   "phase_1":        ← double-quoted
 //   'ethics_phase_4': ← single-quoted
-// Ignores comment lines.
-const keyPattern = /["']([a-zA-Z0-9_]+)["']\s*:/g;
-const seen = new Map<string, number>();
-let match: RegExpExecArray | null;
+//   phase_1:          ← unquoted identifier (no quotes)
+//
+// Strategy: strip single-line comments (// …) first so comment text containing
+// colons cannot be misread as object keys, then apply two patterns in sequence.
 
-while ((match = keyPattern.exec(registryBlock)) !== null) {
+const blockNoComments = registryBlock.replace(/\/\/.*/g, "");
+
+const seen = new Map<string, number>();
+
+// Pass 1 — quoted keys (double or single quote).
+const quotedPattern = /["']([a-zA-Z0-9_]+)["']\s*:/g;
+let match: RegExpExecArray | null;
+while ((match = quotedPattern.exec(blockNoComments)) !== null) {
   const key = match[1];
   seen.set(key, (seen.get(key) ?? 0) + 1);
+}
+
+// Pass 2 — unquoted identifier keys at the start of a line (after optional
+// whitespace).  This catches merge-conflict formatting that drops quotes.
+// The value side is always a quoted string ("REQUIRED…" / "OPTIONAL…"), so
+// an identifier followed by `: "` is unambiguously a property key, not a
+// type annotation or variable name.
+const unquotedPattern = /^[ \t]*([a-zA-Z_][a-zA-Z0-9_]*)\s*:\s*["']/gm;
+while ((match = unquotedPattern.exec(blockNoComments)) !== null) {
+  const key = match[1];
+  // Skip keys already counted by the quoted pattern (they were surrounded by quotes)
+  if (!seen.has(key)) {
+    seen.set(key, 1);
+  } else {
+    // Only increment if this unquoted occurrence is genuinely a second occurrence
+    // (the quoted pass would have already counted quoted occurrences).
+    // We need to count the unquoted key separately; mark it as an additional hit.
+    seen.set(key, (seen.get(key) ?? 0) + 1);
+  }
 }
 
 const duplicates = [...seen.entries()].filter(([, count]) => count > 1);

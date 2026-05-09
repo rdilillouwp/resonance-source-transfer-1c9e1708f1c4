@@ -44,7 +44,7 @@ import {
 import { extractSpineFromOutput, formatSpineForContext, validateSpineIntegrity, type RuntimeSpine, type PhaseGroundingMode } from "./spine-generator";
 import { HANDOFF_VERSION, packPhaseHandoff, formatHandoffForPrompt, summarizePackedFields, estimatePromptTokens } from "./inter-phase-packer";
 import { checkInterPhaseCoherence } from "./semantic-coherence-checker";
-import { getPhaseClassification, isRequiredPhase, shouldForceDegraded, type PhaseSkipRecord, type PhaseSkipReason } from "./phase-classification";
+import { getPhaseClassification, isRequiredPhase, resolveEffectiveRouteFamily, shouldForceDegraded, type PhaseSkipRecord, type PhaseSkipReason } from "./phase-classification";
 import { extractTrustInputsFromAI } from "./finalization-gate";
 import { incrementActiveSessions, decrementActiveSessions } from "./session-tracker";
 import { emitRepairPassApplied } from "./publication-lifecycle-audit";
@@ -8004,16 +8004,15 @@ async function advanceSessionInner(
   // as the authoritative source of truth. Legacy routeFamily field is used only as fallback for
   // sessions created before classifier was wired (backward compatibility).
   // Ethics route: routeProfile === "decision_ethics_tradeoff" OR lockedRouteFamily matches.
+  // Task #1382 sweep: resolution delegated to resolveEffectiveRouteFamily() — the exported
+  // single source of truth in phase-classification.ts — so tests assert against production logic.
   const sessionRouteProfileStr = (session.routeProfile as string) || undefined;
   const sessionAIForDomain = (session.adaptiveIntelligence as Record<string, unknown>) || {};
   const lockedRouteFamilyFromAI = typeof sessionAIForDomain.lockedRouteFamily === "string" && sessionAIForDomain.lockedRouteFamily.length > 0
     ? sessionAIForDomain.lockedRouteFamily
     : null;
-  const legacyRouteFamilyFromAI = typeof sessionAIForDomain.routeFamily === "string" && sessionAIForDomain.routeFamily.length > 0
-    ? sessionAIForDomain.routeFamily
-    : null;
   // lockedRouteFamily is authoritative; fall back to legacy routeFamily for older sessions
-  const effectiveRouteFamily = lockedRouteFamilyFromAI || legacyRouteFamilyFromAI;
+  const effectiveRouteFamily = resolveEffectiveRouteFamily(sessionAIForDomain);
   const ctxDomainFamily: string | undefined = sessionRouteProfileStr === "decision_ethics_tradeoff"
     ? "decision_ethics_tradeoff"
     : lockedRouteFamilyFromAI === "decision_ethics_tradeoff"

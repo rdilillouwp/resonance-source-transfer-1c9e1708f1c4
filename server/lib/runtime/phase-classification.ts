@@ -186,6 +186,37 @@ export function isRequiredPhase(phaseId: string): boolean {
   return getPhaseClassification(phaseId) === "REQUIRED_ENFORCEMENT_PHASE";
 }
 
+/**
+ * Task #1382 sweep — exported pure helper for routeFamily resolution.
+ *
+ * Resolves the effective routeFamily from a session's adaptiveIntelligence blob
+ * using the canonical precedence order: lockedRouteFamily (authoritative, set by
+ * the pre-execution classifier in routes.ts) → legacy routeFamily field (backward
+ * compat for sessions created before the classifier was wired) → null.
+ *
+ * This function is the single source of truth for the resolution pattern that was
+ * previously duplicated inline in phase-controller.ts (lines 8009-8016) and
+ * quality-gate.ts (line 1475).  Exporting it here allows tests to assert directly
+ * against production logic rather than a mirrored copy, so any future drift is
+ * caught immediately by the test suite.
+ */
+export function resolveEffectiveRouteFamily(
+  adaptiveIntelligence: Record<string, unknown>,
+): string | null {
+  const locked =
+    typeof adaptiveIntelligence.lockedRouteFamily === "string" &&
+    adaptiveIntelligence.lockedRouteFamily.length > 0
+      ? (adaptiveIntelligence.lockedRouteFamily as string)
+      : null;
+  const legacy =
+    typeof adaptiveIntelligence.routeFamily === "string" &&
+    adaptiveIntelligence.routeFamily.length > 0
+      ? (adaptiveIntelligence.routeFamily as string)
+      : null;
+  // lockedRouteFamily is authoritative; fall back to legacy routeFamily for older sessions
+  return locked || legacy;
+}
+
 export function computeExecutionCoverage(
   expectedPhaseIds: string[],
   executedPhaseIds: string[],

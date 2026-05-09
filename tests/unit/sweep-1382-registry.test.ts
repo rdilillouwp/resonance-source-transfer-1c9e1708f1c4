@@ -189,25 +189,14 @@ describe("Suite 2 (Finding-2-B): ethics phase classifications are correct and id
 // verify the full chain: wrong resolution order → wrong gate decision →
 // systematic false negatives (non-decision routes fail Q1-Q10).
 
-// Mirrors the exact resolution logic in phase-controller.ts lines 8009-8016.
-// Kept as a pure local function so it stays in lock-step with the production
-// code: any drift between the two is caught immediately by these tests.
-function resolveEffectiveRouteFamilyFromAI(
-  ai: Record<string, unknown>,
-): string | null {
-  const locked =
-    typeof ai.lockedRouteFamily === "string" && ai.lockedRouteFamily.length > 0
-      ? (ai.lockedRouteFamily as string)
-      : null;
-  const legacy =
-    typeof ai.routeFamily === "string" && ai.routeFamily.length > 0
-      ? (ai.routeFamily as string)
-      : null;
-  return locked || legacy;
-}
+// Import the production resolveEffectiveRouteFamily directly from phase-classification.ts
+// so this suite asserts against real production logic — any drift in the exported
+// function is caught here immediately, rather than testing a stale mirror copy.
+import { resolveEffectiveRouteFamily } from "../../server/lib/runtime/phase-classification";
 
-// Mirrors the isDecisionFrameworkRoute guard in quality-gate.ts lines 120-123.
-// Only "decision_ethics_tradeoff" triggers Q1-Q10 hard validation.
+// Mirrors the isDecisionFrameworkRoute guard in quality-gate.ts lines 116-123.
+// quality-gate.ts does not export this function (private guard), so we replicate
+// only the Set membership check; it cannot drift because the Set is a single line.
 const DECISION_FRAMEWORK_FAMILIES = new Set(["decision_ethics_tradeoff"]);
 function isDecisionFramework(routeFamily: string | null | undefined): boolean {
   if (!routeFamily) return false;
@@ -218,59 +207,58 @@ describe("Suite 3 (Finding-2-C): routeFamily fallback chain resolution order", (
   // ── Resolution order: lockedRouteFamily beats legacy routeFamily ────────
   it("lockedRouteFamily wins over routeFamily when both are present", () => {
     const ai = { lockedRouteFamily: "decision_ethics_tradeoff", routeFamily: "research" };
-    expect(resolveEffectiveRouteFamilyFromAI(ai)).toBe("decision_ethics_tradeoff");
+    expect(resolveEffectiveRouteFamily(ai)).toBe("decision_ethics_tradeoff");
   });
 
   it("lockedRouteFamily wins even when routeFamily is decision-family too", () => {
-    // Both present and equal — should still work
     const ai = { lockedRouteFamily: "decision_ethics_tradeoff", routeFamily: "decision_ethics_tradeoff" };
-    expect(resolveEffectiveRouteFamilyFromAI(ai)).toBe("decision_ethics_tradeoff");
+    expect(resolveEffectiveRouteFamily(ai)).toBe("decision_ethics_tradeoff");
   });
 
   it("routeFamily is used when lockedRouteFamily is absent", () => {
     const ai = { routeFamily: "decision_ethics_tradeoff" };
-    expect(resolveEffectiveRouteFamilyFromAI(ai)).toBe("decision_ethics_tradeoff");
+    expect(resolveEffectiveRouteFamily(ai)).toBe("decision_ethics_tradeoff");
   });
 
   it("routeFamily is used when lockedRouteFamily is empty string (treated as absent)", () => {
     const ai = { lockedRouteFamily: "", routeFamily: "research" };
-    expect(resolveEffectiveRouteFamilyFromAI(ai)).toBe("research");
+    expect(resolveEffectiveRouteFamily(ai)).toBe("research");
   });
 
   it("null is returned when both lockedRouteFamily and routeFamily are absent", () => {
-    expect(resolveEffectiveRouteFamilyFromAI({})).toBeNull();
-    expect(resolveEffectiveRouteFamilyFromAI({ lockedRouteFamily: null, routeFamily: null })).toBeNull();
-    expect(resolveEffectiveRouteFamilyFromAI({ lockedRouteFamily: "", routeFamily: "" })).toBeNull();
+    expect(resolveEffectiveRouteFamily({})).toBeNull();
+    expect(resolveEffectiveRouteFamily({ lockedRouteFamily: null, routeFamily: null })).toBeNull();
+    expect(resolveEffectiveRouteFamily({ lockedRouteFamily: "", routeFamily: "" })).toBeNull();
   });
 
   it("non-string lockedRouteFamily falls through to legacy routeFamily", () => {
     const ai = { lockedRouteFamily: 42, routeFamily: "research" };
-    expect(resolveEffectiveRouteFamilyFromAI(ai)).toBe("research");
+    expect(resolveEffectiveRouteFamily(ai)).toBe("research");
   });
 
   // ── Quality-gate consequence: wrong routeFamily → wrong gate decision ──
   it("null effectiveRouteFamily → quality gate does NOT fire Q1-Q10 (no false negatives)", () => {
-    const effective = resolveEffectiveRouteFamilyFromAI({});
+    const effective = resolveEffectiveRouteFamily({});
     expect(isDecisionFramework(effective)).toBe(false);
   });
 
   it('"research" effectiveRouteFamily → quality gate does NOT fire Q1-Q10', () => {
-    const effective = resolveEffectiveRouteFamilyFromAI({ routeFamily: "research" });
+    const effective = resolveEffectiveRouteFamily({ routeFamily: "research" });
     expect(isDecisionFramework(effective)).toBe(false);
   });
 
   it('"personal_advisory_reflection" → quality gate does NOT fire Q1-Q10', () => {
-    const effective = resolveEffectiveRouteFamilyFromAI({ routeFamily: "personal_advisory_reflection" });
+    const effective = resolveEffectiveRouteFamily({ routeFamily: "personal_advisory_reflection" });
     expect(isDecisionFramework(effective)).toBe(false);
   });
 
   it('"decision_ethics_tradeoff" via lockedRouteFamily → quality gate fires Q1-Q10', () => {
-    const effective = resolveEffectiveRouteFamilyFromAI({ lockedRouteFamily: "decision_ethics_tradeoff" });
+    const effective = resolveEffectiveRouteFamily({ lockedRouteFamily: "decision_ethics_tradeoff" });
     expect(isDecisionFramework(effective)).toBe(true);
   });
 
   it('"decision_ethics_tradeoff" via fallback routeFamily → quality gate fires Q1-Q10', () => {
-    const effective = resolveEffectiveRouteFamilyFromAI({ routeFamily: "decision_ethics_tradeoff" });
+    const effective = resolveEffectiveRouteFamily({ routeFamily: "decision_ethics_tradeoff" });
     expect(isDecisionFramework(effective)).toBe(true);
   });
 
@@ -279,7 +267,7 @@ describe("Suite 3 (Finding-2-C): routeFamily fallback chain resolution order", (
     // a session with lockedRouteFamily="research" and routeFamily="decision_ethics_tradeoff"
     // would incorrectly fire Q1-Q10, producing systematic false negatives on research routes.
     const ai = { lockedRouteFamily: "research", routeFamily: "decision_ethics_tradeoff" };
-    const effective = resolveEffectiveRouteFamilyFromAI(ai);
+    const effective = resolveEffectiveRouteFamily(ai);
     expect(effective).toBe("research");
     expect(isDecisionFramework(effective)).toBe(false);
   });
@@ -288,7 +276,7 @@ describe("Suite 3 (Finding-2-C): routeFamily fallback chain resolution order", (
     // Regression: if resolution order were reversed, an ethics session whose legacy
     // routeFamily was not updated would silently skip Q1-Q10.
     const ai = { lockedRouteFamily: "decision_ethics_tradeoff", routeFamily: "research" };
-    const effective = resolveEffectiveRouteFamilyFromAI(ai);
+    const effective = resolveEffectiveRouteFamily(ai);
     expect(effective).toBe("decision_ethics_tradeoff");
     expect(isDecisionFramework(effective)).toBe(true);
   });
