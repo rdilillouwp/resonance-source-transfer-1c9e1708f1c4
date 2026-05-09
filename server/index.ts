@@ -305,6 +305,32 @@ app.use((req, res, next) => {
   bootReady = true;
   console.log(`[BOOT] All required seeds completed in ${Date.now() - seedStart}ms — awaiting bind.`);
 
+  // Task #1404 — flag-state audit log so every process start produces a
+  // verifiable record of which output flags are active. Each flag maps to an
+  // env var that must be "1" in both dev and prod (shared environment). This
+  // log line is present in every boot trace and is checked by the production
+  // verification step.
+  {
+    const FLAG_NAMES = [
+      "SYNTHESIS_NORMALIZATION_V1",
+      "DELIVERY_TIERS_V1",
+      "MASTER_COHERENCE_V1",
+      "RUNTIME_ATTRIBUTION_ENABLED",
+    ] as const;
+    // Use the same truthy set as feature-flags.ts readBoolEnv to avoid
+    // false negatives for other accepted values ("true"/"on"/"yes").
+    const TRUTHY_ENV = new Set(["1", "true", "on", "yes"]);
+    const flagStates = Object.fromEntries(
+      FLAG_NAMES.map((k) => [k, process.env[k] ?? "(unset)"]),
+    );
+    const allActive = FLAG_NAMES.every((k) =>
+      TRUTHY_ENV.has((process.env[k] ?? "").trim().toLowerCase()),
+    );
+    console.log(
+      `[BOOT] Output flags (Task #1404): ${JSON.stringify(flagStates)} — all active: ${allActive}`,
+    );
+  }
+
   app.use((err: any, _req: Request, res: Response, next: NextFunction) => {
     const status = err.status || err.statusCode || 500;
     const message = err.message || "Internal Server Error";

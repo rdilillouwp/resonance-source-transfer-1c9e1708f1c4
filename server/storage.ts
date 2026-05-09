@@ -470,6 +470,13 @@ export interface IStorage {
      * `false`.
      */
     hasBypassBug?: boolean;
+    /**
+     * Task #1404 — canonical R6 outcome reason from the coherence resolver.
+     * When MASTER_COHERENCE_V1 is ON, the V2 persist path derives this from
+     * the publicationReasonCode and passes it here. When absent (legacy callers
+     * or flag OFF), the column is written as null (pre-existing behavior).
+     */
+    r6OutcomeReason?: string | null;
   }): Promise<void>;
   /**
    * Task #924 — persist the canonical TerminalAssessment on a session row.
@@ -3155,6 +3162,8 @@ export class DatabaseStorage implements IStorage {
     mirror: Record<string, unknown>;
     synthesizedOutputMode?: "overwrite" | "preserve_and_mark_stale";
     hasBypassBug?: boolean;
+    /** Task #1404 — canonical R6 outcome reason; null for legacy callers. */
+    r6OutcomeReason?: string | null;
   }): Promise<void> {
     const ctx = `persistTerminalTruthAtomic(${payload.sessionId})`;
 
@@ -3188,7 +3197,7 @@ export class DatabaseStorage implements IStorage {
         .set({
           publicationState: payload.publicationState,
           publicationReasonCode: payload.publicationReasonCode,
-          r6OutcomeReason: null,
+          r6OutcomeReason: payload.r6OutcomeReason ?? null,
           synthValidationState: payload.synthValidationState,
           advisoryReason: payload.advisoryReason,
           withholdReason: payload.withholdReason,

@@ -49,6 +49,7 @@ import {
   emitPublicationStateTransition,
   emitInvariantViolationCaught,
 } from "../publication-lifecycle-audit";
+import { featureFlags } from "../feature-flags";
 
 // ─── Task #1334 — formal publication-state invariants (enforcement) ──────
 // Validates the four formal invariants at the persistence boundary.
@@ -537,6 +538,51 @@ export async function persistTerminalOutcome(
   // leak straight into persistence — violating the master spec's "every
   // persisted user-facing string is sanitized" invariant.
   const { advisoryReason, withholdReason } = deriveReasonColumns(sanitizedOutcome);
+
+  // Task #1404 — MASTER_COHERENCE_V1 integration for the V2 persist path.
+  // When the flag is ON, override the cause-string advisory/withhold reason with
+  // canonical AdvisoryReason / WithholdReason enum values (matching the coherence
+  // contract spec) and derive r6OutcomeReason from the publicationReasonCode.
+  // When the flag is OFF, fall back to the pre-existing cause-string derivation
+  // (unchanged behavior).
+  let coherenceAdvisoryReason = advisoryReason;
+  let coherenceWithholdReason = withholdReason;
+  let r6OutcomeReason: string | null = null;
+  if (featureFlags.masterCoherenceV1) {
+    const rc = outcome.publicationReasonCode as string;
+    if (outcome.publicationState === "advisory") {
+      if (rc === "ADVISORY_AMBIGUITY_ROUTED" || rc === "ADVISORY_TRUST_DEGRADED") {
+        coherenceAdvisoryReason = "publication_boundary_only";
+        r6OutcomeReason = "passed";
+      } else if (rc === "ADVISORY_R6_FIELD_PROJECTION_GAP") {
+        coherenceAdvisoryReason = "structural_validation_only";
+        r6OutcomeReason = "schema_mismatch";
+      } else {
+        coherenceAdvisoryReason = "structural_validation_only";
+        r6OutcomeReason = "passed";
+      }
+    } else if (outcome.publicationState === "withheld") {
+      if (rc === "WITHHELD_SAFETY_REFUSAL" || rc === "WITHHELD_DECISION_ENFORCEMENT") {
+        coherenceWithholdReason = "safety";
+      } else if (rc === "WITHHELD_CROSS_PHASE_CONTRADICTION") {
+        coherenceWithholdReason = "contradiction";
+      } else if (
+        rc === "WITHHELD_MISSING_CORE_OUTPUT" ||
+        rc === "WITHHELD_EMPTY_OR_INVALID" ||
+        rc === "WITHHELD_CLARIFICATION_REQUEST"
+      ) {
+        coherenceWithholdReason = "missing_core_content";
+      } else if (rc === "WITHHELD_OUTPUT_CONTRACT_GATE_FAILURE") {
+        coherenceWithholdReason = "malformed_output";
+      } else {
+        coherenceWithholdReason = withholdReason ?? "other";
+      }
+      r6OutcomeReason = "passed";
+    } else {
+      r6OutcomeReason = "passed";
+    }
+  }
+
   const { finalStatus, outputStatus } = publicationStateToFinalStatus(
     outcome.publicationState,
   );
@@ -846,8 +892,9 @@ export async function persistTerminalOutcome(
           publicationState: outcome.publicationState,
           publicationReasonCode: outcome.publicationReasonCode,
           synthValidationState: outcome.validationResult,
-          advisoryReason,
-          withholdReason,
+          advisoryReason: coherenceAdvisoryReason,
+          withholdReason: coherenceWithholdReason,
+          r6OutcomeReason,
           finalAnswer: _writeFinalAnswer,
           finalStatus,
           outputStatus,
@@ -989,8 +1036,9 @@ export async function persistTerminalOutcome(
     publicationState: outcome.publicationState,
     publicationReasonCode: outcome.publicationReasonCode,
     synthValidationState: outcome.validationResult,
-    advisoryReason,
-    withholdReason,
+    advisoryReason: coherenceAdvisoryReason,
+    withholdReason: coherenceWithholdReason,
+    r6OutcomeReason,
     finalAnswer: finalAnswer.length > 0 ? finalAnswer : null,
     finalStatus,
     outputStatus,

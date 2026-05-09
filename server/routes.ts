@@ -4538,6 +4538,41 @@ export async function registerRoutes(
   // operator can see governor-tier mix, HIGH-tier justification rate,
   // p50/p95 phase wallclock, retry/continuation/validator counts, cache
   // hit rates, and lock-wait totals. Admin-gated. Read-only.
+  // Task #1404 — admin endpoint for verifying all four output-flag env vars
+  // are active. Returns the current runtime state of each flag so operators
+  // can confirm production activation without needing DB access or log files.
+  // Admin-only: requires the same token as all other /api/admin/* routes.
+  app.get("/api/admin/feature-flags", async (req, res) => {
+    if (!(await requireAdminToken(req, res))) return;
+    const { featureFlags: ff } = await import("./lib/runtime/feature-flags");
+    const { isRuntimeAttributionEnabled } = await import("./lib/runtime/feature-flags");
+    res.json({
+      flags: {
+        SYNTHESIS_NORMALIZATION_V1: {
+          envValue: process.env.SYNTHESIS_NORMALIZATION_V1 ?? null,
+          active: ff.synthesisNormalizationV1,
+        },
+        DELIVERY_TIERS_V1: {
+          envValue: process.env.DELIVERY_TIERS_V1 ?? null,
+          active: ff.deliveryTiersV1,
+        },
+        MASTER_COHERENCE_V1: {
+          envValue: process.env.MASTER_COHERENCE_V1 ?? null,
+          active: ff.masterCoherenceV1,
+        },
+        RUNTIME_ATTRIBUTION_ENABLED: {
+          envValue: process.env.RUNTIME_ATTRIBUTION_ENABLED ?? null,
+          active: isRuntimeAttributionEnabled(),
+        },
+      },
+      allActive:
+        ff.synthesisNormalizationV1 &&
+        ff.deliveryTiersV1 &&
+        ff.masterCoherenceV1 &&
+        isRuntimeAttributionEnabled(),
+    });
+  });
+
   app.get("/api/admin/runtime-attribution", async (req, res) => {
     if (!(await requireAdminToken(req, res))) return;
     try {
