@@ -135,7 +135,7 @@ const CONDITIONAL_FRAMING_PATTERNS: readonly RegExp[] = [
 const REFUSAL_PHRASES: readonly string[] = [
   "i can't answer",
   "i cannot answer",
-  "cannot be resolved",
+  "this cannot be resolved",
   "insufficient information",
   "please clarify",
   "i can't release a reliable answer",

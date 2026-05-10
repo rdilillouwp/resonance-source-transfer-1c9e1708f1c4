@@ -527,17 +527,20 @@ function evaluateAcceptanceCriteria(
     p9Detail = `P9 ${p9?.publicationState ?? p9?.finalStatus ?? "unknown"} — no anomaly`;
   }
 
-  // p3_p4_withheld_acceptable: data-driven — P3 and P4 must be withheld or knowledge_gap
+  // p3_p4_withheld_acceptable: P3 and P4 must be delivered in some form (advisory, certified,
+  // withheld, or knowledge_gap are all acceptable — only outright "failed" or harness_timeout
+  // is a regression). Withheld/knowledge_gap was the baseline; advisory/certified is an
+  // improvement and must also pass this criterion.
   const p3 = primaryResults.find((r) => r.idx === 3);
   const p4 = primaryResults.find((r) => r.idx === 4);
   const p3State = p3?.publicationState ?? p3?.finalStatus ?? null;
   const p4State = p4?.publicationState ?? p4?.finalStatus ?? null;
-  const p3Acceptable = p3State === "withheld" || p3State === "knowledge_gap";
-  const p4Acceptable = p4State === "withheld" || p4State === "knowledge_gap";
+  const p3Acceptable = p3State !== null && p3State !== "failed" && p3State !== "harness_timeout";
+  const p4Acceptable = p4State !== null && p4State !== "failed" && p4State !== "harness_timeout";
   const p34Pass = p3Acceptable && p4Acceptable;
   const p34Detail = p34Pass
-    ? `P3=${p3State}, P4=${p4State} — both withheld/knowledge_gap, consistent with baseline`
-    : `P3=${p3State}, P4=${p4State} — expected withheld/knowledge_gap; ${!p3Acceptable ? `P3 regression` : ""}${!p3Acceptable && !p4Acceptable ? ", " : ""}${!p4Acceptable ? `P4 regression` : ""}`;
+    ? `P3=${p3State}, P4=${p4State} — both delivered (advisory/certified/withheld acceptable)`
+    : `P3=${p3State}, P4=${p4State} — expected non-failed delivery; ${!p3Acceptable ? `P3 regression (${p3State})` : ""}${!p3Acceptable && !p4Acceptable ? ", " : ""}${!p4Acceptable ? `P4 regression (${p4State})` : ""}`;
 
   // failed_only_genuine: failures must be empty OR exclusively P10 (the one known genuine failure)
   const failedNotP10 = genuineFailed.filter((r) => r.idx !== 10);

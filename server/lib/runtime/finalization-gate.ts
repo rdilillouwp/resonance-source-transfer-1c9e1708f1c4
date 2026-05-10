@@ -571,6 +571,15 @@ export async function persistCanonicalTerminalState(
       // check and before passing to the resolver — the banned-token filter then
       // sees clean prose and the session is correctly published as "advisory".
       const _synthSanitized = synth ? sanitizePublicOutput(synth) : null;
+      // Task #1431: mutable post-recovery body. When the synthesis recovery
+      // ladder succeeds (BREACH_OUTPUT_COLLAPSE path), the recovered body is
+      // written to DB but _synthSanitized remains the pre-recovery (collapsed)
+      // value. The resolver at line ~820 receives the stale body, and
+      // checkPublicationStateInvariants fires CERTIFIED_OUTPUT_COLLAPSE on the
+      // old length, downgrading the session from certified → failed despite
+      // the recovered body being substantive. Fix: track the recovered body
+      // here and prefer it over _synthSanitized in the resolver call.
+      let _synthRecovered: string | null = null;
       // Task #1302 Bug-E write-back: if sanitization stripped BLOCK_* markers from
       // synthesizedOutput, persist the clean version immediately. Without this, the
       // DB column retains the raw markers and the admin content endpoint reconstructs
@@ -705,6 +714,13 @@ export async function persistCanonicalTerminalState(
               `recovery SUCCEEDED via ${_recoveryResult.recoveredSource} — ` +
               `bodyLen=${_recoveryResult.recoveredBody.length} keeping pub=${v2Pub}`,
             );
+            // Task #1431: capture recovered body so the resolver call below
+            // uses the substantive recovered output instead of the collapsed
+            // pre-recovery _synthSanitized body. Without this, the resolver
+            // passes the old body to persistTerminalOutcome, causing
+            // checkPublicationStateInvariants to fire CERTIFIED_OUTPUT_COLLAPSE
+            // on the stale length and downgrade certified → failed.
+            _synthRecovered = _recoveryResult.recoveredBody;
             // Persist recovered body so the resolver uses it.
             await storage.updateSessionSynthesizedOutput(sessionId, _recoveryResult.recoveredBody).catch((e: unknown) => console.error(
               `[OUTPUT-INTEGRITY][RECOVERY-WRITE-FAILED] session=${sessionId}: ` +
@@ -821,7 +837,7 @@ export async function persistCanonicalTerminalState(
         sessionId,
         userInput,
         standardOutput: std || null,
-        synthesizedOutput: _synthSanitized || fpa || (_stdIsSubstantive ? _stdSanitized : null) || (_pdoOnlySubstantive ? _pdoSanitized : null) || null,
+        synthesizedOutput: _synthRecovered || _synthSanitized || fpa || (_stdIsSubstantive ? _stdSanitized : null) || (_pdoOnlySubstantive ? _pdoSanitized : null) || null,
         routeFamily: _effectiveRouteFamily,
         runtimeError:
           v2Pub === "failed"
