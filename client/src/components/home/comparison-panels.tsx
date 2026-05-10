@@ -412,6 +412,14 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
     },
   });
 
+  // Task #1427 — track whether a synthesis retry was just initiated so the
+  // protocol panel can show a clear "Retrying synthesis…" note while polling.
+  const [isSynthesisRetryPending, setIsSynthesisRetryPending] = useState(false);
+  // Guards against clearing the flag before the session has left its
+  // pre-retry terminal state. Set to false on retry start, flipped to true
+  // the first time we observe a non-terminal runState after the retry call.
+  const seenNonTerminalAfterRetryRef = useRef(false);
+
   const retrySynthesisMutation = useMutation({
     mutationFn: async () => {
       // Use user-accessible endpoint (validates ownership server-side).
@@ -419,12 +427,39 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
       return res.json();
     },
     onSuccess: () => {
+      seenNonTerminalAfterRetryRef.current = false;
+      setIsSynthesisRetryPending(true);
       toast({ title: "Synthesis retry started", description: "The session will update automatically when synthesis completes." });
     },
     onError: (err: Error) => {
       toast({ title: "Retry failed", description: err.message || "Could not start synthesis retry.", variant: "destructive" });
     },
   });
+
+  // Task #1427 — two-phase lifecycle for the retry-pending flag:
+  // Phase 1: wait until we observe a non-terminal runState (session left
+  //          its pre-retry "failed" state and entered "running"/synthesizing).
+  // Phase 2: once a non-terminal state has been observed, clear the flag as
+  //          soon as the session reaches a terminal state again (retry done).
+  // Also reset if sessionId changes to prevent stale banner bleed-over.
+  useEffect(() => {
+    if (!isSynthesisRetryPending) return;
+    if (!isTerminalRunState(runState)) {
+      seenNonTerminalAfterRetryRef.current = true;
+    } else if (seenNonTerminalAfterRetryRef.current) {
+      seenNonTerminalAfterRetryRef.current = false;
+      setIsSynthesisRetryPending(false);
+    }
+  }, [runState, isSynthesisRetryPending]);
+
+  // Reset retry banner if the user navigates to a different session.
+  useEffect(() => {
+    if (isSynthesisRetryPending) {
+      seenNonTerminalAfterRetryRef.current = false;
+      setIsSynthesisRetryPending(false);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sessionId]);
 
   // Task #1426 — diagnostic log guard: emit once per sessionId per mount.
   const loggedSessionRef = useRef<number | null>(null);
@@ -815,6 +850,24 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
               const longWait = elapsedSyn > 180;
               return (
                 <div className="flex flex-col items-center justify-start flex-1 gap-3 text-center px-4 pt-4" data-testid="synthesis-placeholder">
+                  {/* Task #1427 — retry-pending banner shown inside synthesizing placeholder */}
+                  {isSynthesisRetryPending && (
+                    <div
+                      className="flex items-center gap-2 w-full max-w-[360px] px-3 py-2 rounded-lg text-left"
+                      style={{ background: "rgba(0,229,255,0.06)", border: "1px solid rgba(0,229,255,0.22)" }}
+                      data-testid="banner-synthesis-retry-pending"
+                    >
+                      <RefreshCw className="w-3.5 h-3.5 shrink-0 animate-spin" style={{ color: "rgba(0,229,255,0.80)" }} />
+                      <div className="flex-1 min-w-0">
+                        <p className="text-[12px] font-semibold font-mono" style={{ color: "rgba(0,229,255,0.92)" }}>
+                          Retrying synthesis…
+                        </p>
+                        <p className="text-[11px] font-mono leading-snug mt-0.5" style={{ color: "rgba(255,255,255,0.40)" }}>
+                          Re-running synthesis using existing phase outputs. This typically takes under a minute.
+                        </p>
+                      </div>
+                    </div>
+                  )}
                   <div className="w-10 h-10 rounded-full flex items-center justify-center" style={{ background: "rgba(0,229,255,0.06)", border: "1px solid rgba(0,229,255,0.20)" }}>
                     <Loader2 className="w-5 h-5 animate-spin" style={{ color: "rgba(0,229,255,0.90)" }} />
                   </div>
@@ -1098,6 +1151,24 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
             })()
           ) : (
             <div className="flex flex-col flex-1 gap-3">
+              {/* Task #1427 — retry-pending banner in the running (non-synthesizing) fallback state */}
+              {isSynthesisRetryPending && (
+                <div
+                  className="flex items-center gap-2 px-3 py-2 rounded-lg"
+                  style={{ background: "rgba(0,229,255,0.06)", border: "1px solid rgba(0,229,255,0.22)" }}
+                  data-testid="banner-synthesis-retry-pending-running"
+                >
+                  <RefreshCw className="w-3.5 h-3.5 shrink-0 animate-spin" style={{ color: "rgba(0,229,255,0.80)" }} />
+                  <div className="flex-1 min-w-0">
+                    <p className="text-[12px] font-semibold font-mono" style={{ color: "rgba(0,229,255,0.92)" }}>
+                      Retrying synthesis…
+                    </p>
+                    <p className="text-[11px] font-mono leading-snug mt-0.5" style={{ color: "rgba(255,255,255,0.40)" }}>
+                      Re-running synthesis using existing phase outputs. This typically takes under a minute.
+                    </p>
+                  </div>
+                </div>
+              )}
               <div className="flex items-center gap-3 mb-1">
                 <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" style={{ color: "rgba(0,229,255,0.90)" }} />
                 <span className="text-[12px] font-mono font-semibold" style={{ color: "rgba(0,229,255,0.92)" }}>
