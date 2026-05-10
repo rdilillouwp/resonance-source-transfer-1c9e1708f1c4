@@ -652,7 +652,8 @@ import {
   containsBannedLanguage,
 } from "../../server/lib/runtime/output/banned-language-filter";
 
-describe("Task #1436 Fix B — containsBannedLanguage sentence-level guarantee classifier", () => {
+describe("Task #1436 Fix B — containsBannedLanguage governance-local guarantee classifier", () => {
+  // ── Safe cases: negation/hedge directly governs the guarantee word ──────
   it("'not guaranteed' short form — passes (isNegatedHit primary guard)", () => {
     const text = "This approach is not guaranteed to work for every person in every context.";
     expect(containsBannedLanguage(text)).toBeNull();
@@ -663,60 +664,78 @@ describe("Task #1436 Fix B — containsBannedLanguage sentence-level guarantee c
     expect(containsBannedLanguage(text)).toBeNull();
   });
 
-  it("distal 'not' in same sentence — passes (sentence-level classifier)", () => {
-    // Negation is ~53 chars before 'guaranteed' — beyond primary 60-char window
-    // but within the same sentence. Sentence-level classifier catches it.
-    const text = "The evidence does not conclusively support the claim that outcomes are guaranteed for all.";
-    expect(containsBannedLanguage(text)).toBeNull();
-  });
-
-  it("'you cannot guarantee how they will respond' — long distal negation — passes", () => {
-    // The P13 regression case: distal 'cannot' in same sentence.
-    const text = "In relationship advice, you simply cannot guarantee how they will respond to the conversation.";
-    expect(containsBannedLanguage(text)).toBeNull();
-  });
-
-  it("negation in PRIOR sentence, bare guarantee in next sentence — flagged", () => {
-    // A negation from a prior sentence must NOT exempt a bare guarantee in a later sentence.
-    const text = "There is no certainty here. The outcome is guaranteed to succeed.";
-    const hit = containsBannedLanguage(text);
-    expect(hit).not.toBeNull();
-    expect(hit?.match.toLowerCase()).toMatch(/guaranteen?d?/i);
-  });
-
-  it("bare 'guaranteed' with no negation anywhere in sentence — flagged", () => {
-    const text = "The outcome is guaranteed to succeed under all conditions.";
-    const hit = containsBannedLanguage(text);
-    expect(hit).not.toBeNull();
-    expect(hit?.match.toLowerCase()).toMatch(/guaranteen?d?/i);
-  });
-
-  it("'guaranteed to fail without the fix' — 'without' is AFTER match, not before — flagged", () => {
-    // 'without' appears after 'guaranteed' — classifier only scans before the match.
-    const text = "The pipeline is guaranteed to fail without the fix applied.";
-    const hit = containsBannedLanguage(text);
-    expect(hit).not.toBeNull();
-  });
-
-  it("'cannot be guaranteed' — 'cannot' before match — safe", () => {
+  it("'cannot be guaranteed' — 'cannot' directly before match — safe", () => {
     const text = "Results cannot be guaranteed in this context.";
     expect(containsBannedLanguage(text)).toBeNull();
   });
 
-  it("'rarely guarantee' hedge governance — passes", () => {
-    // Hedge: "rarely guarantee" should be classified safe by _HEDGE_PRE_MATCH_RX.
+  it("P13 regression: distal 'cannot' in same clause — passes", () => {
+    // The P13 failure case. "cannot" governs "guarantee" with no clause boundary
+    // between them. Governance-local classifier correctly allows this.
+    const text = "In relationship advice, you simply cannot guarantee how they will respond to the conversation.";
+    // Trace: beforeInSentence = "In relationship advice, you simply cannot "
+    //   lastNeg = "cannot", governingSpan = " " → no clause boundary → safe.
+    expect(containsBannedLanguage(text)).toBeNull();
+  });
+
+  it("distal 'not' in same clause — passes (governance-local)", () => {
+    // 'not' governs 'guaranteed' with no clause boundary in the governing span.
+    const text = "The evidence does not conclusively support the claim that outcomes are guaranteed for all.";
+    expect(containsBannedLanguage(text)).toBeNull();
+  });
+
+  it("'rarely guarantee' hedge — passes (hedge directly governs guarantee)", () => {
     const text = "Advisors rarely guarantee specific outcomes in complex personal decisions.";
     expect(containsBannedLanguage(text)).toBeNull();
   });
 
-  it("'I guarantee' bare positive claim — flagged", () => {
+  // ── Unsafe cases: bare guarantee or cross-clause negation ────────────────
+  it("bare 'guaranteed' with no negation in sentence — flagged", () => {
+    const text = "The outcome is guaranteed to succeed under all conditions.";
+    const hit = containsBannedLanguage(text);
+    expect(hit).not.toBeNull();
+    expect(hit?.match.toLowerCase()).toMatch(/guarantee(?:s|d)?/i);
+  });
+
+  it("'I guarantee' bare active-voice claim — flagged", () => {
     const text = "I guarantee this will work perfectly for you.";
     const hit = containsBannedLanguage(text);
     expect(hit).not.toBeNull();
   });
 
-  it("'this guarantees' bare positive — flagged", () => {
+  it("'this guarantees' bare active-voice verb — flagged", () => {
     const text = "Following this plan guarantees success in your career transition.";
+    const hit = containsBannedLanguage(text);
+    expect(hit).not.toBeNull();
+  });
+
+  it("cross-clause: negation before 'but', guarantee after — flagged", () => {
+    // "I cannot predict everything, but I guarantee..." — "cannot" governs an
+    // earlier clause; "but" is a clause boundary in the governing span.
+    // The guarantee in the second clause is bare and must be flagged.
+    const text = "I cannot predict everything, but I guarantee this will work.";
+    const hit = containsBannedLanguage(text);
+    expect(hit).not.toBeNull();
+  });
+
+  it("cross-clause: 'unlikely' before comma, guarantee after — flagged", () => {
+    // "It's unlikely, but this guarantees..." — comma in governing span.
+    const text = "It's unlikely, but this guarantees results every single time.";
+    const hit = containsBannedLanguage(text);
+    expect(hit).not.toBeNull();
+  });
+
+  it("negation in PRIOR sentence, bare guarantee in next — flagged", () => {
+    // Cross-sentence: _extractSentenceAround limits context to one sentence.
+    const text = "There is no certainty here. The outcome is guaranteed to succeed.";
+    const hit = containsBannedLanguage(text);
+    expect(hit).not.toBeNull();
+    expect(hit?.match.toLowerCase()).toMatch(/guarantee(?:s|d)?/i);
+  });
+
+  it("'guaranteed to fail without the fix' — 'without' is AFTER match — flagged", () => {
+    // 'without' appears AFTER 'guaranteed'; the pre-match governing span has no negation.
+    const text = "The pipeline is guaranteed to fail without the fix applied.";
     const hit = containsBannedLanguage(text);
     expect(hit).not.toBeNull();
   });

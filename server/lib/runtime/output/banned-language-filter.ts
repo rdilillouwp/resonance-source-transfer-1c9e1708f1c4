@@ -72,29 +72,36 @@ function isNegatedHit(haystack: string, matchIndex: number): boolean {
   return NEGATION_LEADINS_BEFORE_MATCH.some(rx => rx.test(lookBehind));
 }
 
-// Task #1436 Fix B — sentence-level negation classifier for the "guarantee" family.
+// Task #1436 Fix B — governance-local negation classifier for the "guarantee" family.
 //
-// The 60-char look-behind in isNegatedHit correctly handles short negations
-// ("not guaranteed", "no guarantee") but misses distal negations that appear
-// earlier in the same sentence — e.g.:
-//   "You simply cannot guarantee how they will respond to the conversation."
-// Here "cannot" is >60 chars before "guarantee" so isNegatedHit misses it.
+// Two failure modes are addressed:
 //
-// This sentence-level classifier is the authoritative decision for the guarantee
-// family: extract the full sentence around the match, then scan ALL text that
-// precedes the match within that sentence for any negation/hedge marker. No
-// arbitrary char cap is applied — the sentence boundary is the only delimiter.
+// (1) Cross-sentence contamination: a negation in a prior sentence ("There is no
+//     risk here.") must not exempt a bare guarantee in the next sentence ("The
+//     outcome is guaranteed."). _extractSentenceAround prevents this by limiting
+//     the classification window to the match's own sentence.
 //
-// Hedge governance: forms like "rarely guarantee", "hard to guarantee" are also
-// classified as safe because they do not assert a certainty claim.
+// (2) Cross-clause contamination: a negation in one independent clause ("I cannot
+//     predict everything, but I guarantee this will work.") must NOT exempt a bare
+//     guarantee in a later clause. Governance-local check:
+//       a. Extract the containing sentence to prevent cross-sentence leak.
+//       b. In the pre-match text, find the LAST/closest negation or hedge token.
+//       c. Inspect the governing span — the text from that negation token to the
+//          guarantee word. If any clause-boundary marker (, ; but however yet
+//          although though while whereas) appears in the governing span, the
+//          negation belongs to an earlier independent clause and does NOT govern
+//          the guarantee word. Flag as unsafe.
+//       d. If no clause boundary separates the last negation from the guarantee,
+//          the negation directly modifies it — classify as safe.
 //
-// Only applied to GUARANTEE_FAMILY matches (the pattern that produced the most
-// false-positive advisory-body rejections in QA runs).
+// Only applied to GUARANTEE_FAMILY matches.
 const _SENTENCE_BOUNDARY_RX = /[.!?\n]/;
-const _SENTENCE_NEGATION_RX =
-  /\b(?:not|no|never|without|cannot|can'?t|won'?t|don'?t|doesn'?t|didn'?t|isn'?t|aren'?t|wasn'?t|weren'?t|nothing|none|n'?t|impossible|unlikely|uncertain|unclear)\b/i;
-const _HEDGE_PRE_MATCH_RX =
-  /\b(?:rarely|seldom|infrequently|hard\s+to|difficult\s+to|impossible\s+to|challenging\s+to)\s+(?:\w+\s+){0,3}$/i;
+// Markers that split a sentence into independent clauses; a negation before one
+// of these does not govern a guarantee that follows after it.
+const _CLAUSE_BOUNDARY_RX = /[,;]|\b(?:but|however|yet|although|though|while|whereas|still|nevertheless|nonetheless)\b/i;
+// Negation and hedge tokens that can make a guarantee safe when they directly
+// govern it (no intervening clause boundary).
+const _GOVERNANCE_NEG_SRC = "\\b(?:not|no|never|without|cannot|can'?t|won'?t|don'?t|doesn'?t|didn'?t|isn'?t|aren'?t|wasn'?t|weren'?t|nothing|none|n'?t|impossible|unlikely|uncertain|unclear|rarely|seldom|infrequently)\\b";
 const _GUARANTEE_FAMILY_RX = /^guarantee(?:s|d)?$/i;
 
 function _extractSentenceAround(text: string, matchIndex: number): string {
@@ -117,18 +124,22 @@ function _extractSentenceAround(text: string, matchIndex: number): string {
 
 function _isGuaranteeSafeInContext(haystack: string, matchText: string, matchIndex: number): boolean {
   if (!_GUARANTEE_FAMILY_RX.test(matchText)) return false;
-  // Extract the full containing sentence and locate the match within it.
+  // (1) Extract the containing sentence — eliminates cross-sentence contamination.
   const sentence = _extractSentenceAround(haystack, matchIndex);
   const matchWithinSentence = sentence.toLowerCase().indexOf(matchText.toLowerCase());
   if (matchWithinSentence === -1) return false;
-  // Authoritative sentence-level check: scan ALL text before the guarantee
-  // word within its sentence. If any negation/hedge appears there the usage
-  // is classified as safe (epistemic humility, not a certainty claim).
   const beforeInSentence = sentence.slice(0, matchWithinSentence);
-  if (_SENTENCE_NEGATION_RX.test(beforeInSentence)) return true;
-  // Hedge governance: "rarely guarantee", "hard to guarantee", etc.
-  if (_HEDGE_PRE_MATCH_RX.test(beforeInSentence)) return true;
-  return false;
+  // (2) Find the LAST (closest to guarantee) negation/hedge token in the pre-match
+  // text. Using greedy matchAll returns all occurrences; the last one is closest.
+  const allNegMatches = [...beforeInSentence.matchAll(new RegExp(_GOVERNANCE_NEG_SRC, "gi"))];
+  if (allNegMatches.length === 0) return false;
+  const lastNeg = allNegMatches[allNegMatches.length - 1];
+  const lastNegEnd = lastNeg.index! + lastNeg[0].length;
+  // (3) Governing span: text from end of last negation token to the guarantee word.
+  // If a clause boundary exists in this span, the negation governs an earlier
+  // clause — it does NOT exempt the guarantee.
+  const governingSpan = beforeInSentence.slice(lastNegEnd);
+  return !_CLAUSE_BOUNDARY_RX.test(governingSpan);
 }
 
 export function containsBannedLanguage(s: string): BannedLanguageHit | null {
