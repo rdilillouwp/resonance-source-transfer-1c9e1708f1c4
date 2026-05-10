@@ -434,13 +434,16 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
   const synthesizing = synthesizingProp ?? !!status?.synthesisInProgress;
   const hasProgressiveOutput = !!status?.protocolOutput && !status?.protocolComplete && !synthesizing && runState !== "hardlocked" && runState !== "awaiting_clarification" && !containsLiveRefusal(status?.protocolOutput ?? "");
 
-  // Task #1426 — detect provisional fallback state. True only when the
-  // progressive-output path would fire AND the source is provisional_baseline_fallback.
+  // Task #1426 — detect provisional fallback state. Conditions mirror the
+  // render gate exactly so the log (below) only fires when the block renders.
   const isProvisionalFallback =
     !!status?.protocolOutput &&
     !containsLiveRefusal(status.protocolOutput) &&
     status?.finalPublicAnswerSource === "provisional_baseline_fallback" &&
-    !status?.protocolComplete;
+    !status?.protocolComplete &&
+    !synthesizing &&
+    runState !== "hardlocked" &&
+    runState !== "awaiting_clarification";
 
   // Task #1426 — emit diagnostic log once per sessionId per mount via ref guard.
   // useEffect runs after paint so it never fires twice in strict-mode double-invoke.
