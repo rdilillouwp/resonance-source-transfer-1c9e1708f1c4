@@ -1848,3 +1848,9 @@ id = "LiDODAUe5ZLDiESaYRTuc"
 uri = "file://.local/qa/task1280-all-prompts/2026-05-10T06-32-02-426Z/QA_1280_CORRECTED_VERDICT.md"
 type = "text"
 title = "QA-1280 Corrected Verdict — OVERALL PASS"
+
+[[outputs]]
+id = "ERw7OZHdOtGIxlDx-TY78"
+uri = "file://.local/qa/task1280-all-prompts/2026-05-10T17-18-01-528Z/QA_1280_SUMMARY.md"
+type = "text"
+title = "QA-1280 Run 3 Summary (FAIL — p12_not_withheld)"
