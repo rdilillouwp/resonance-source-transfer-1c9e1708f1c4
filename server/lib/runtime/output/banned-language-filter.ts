@@ -139,21 +139,34 @@ function _isGuaranteeSafeInContext(haystack: string, matchText: string, matchInd
   // (2) Find the LAST (closest to guarantee) negation/hedge token in the pre-match
   // text. Using greedy matchAll gives all occurrences; the last one is closest.
   const allNegMatches = [...beforeInSentence.matchAll(new RegExp(_GOVERNANCE_NEG_SRC, "gi"))];
-  if (allNegMatches.length === 0) return false;
-  const lastNeg = allNegMatches[allNegMatches.length - 1];
-  const lastNegEnd = lastNeg.index! + lastNeg[0].length;
-  // (3) Governing span: text from end of last negation token to the guarantee word.
-  // Two independent guards prevent unsafe contamination:
-  //   (3a) Clause boundary (, ; but however yet…) → negation belongs to an
-  //        earlier independent clause, does NOT govern this guarantee.
-  //   (3b) Another guarantee-family word within the span → the last negation was
-  //        already consumed by an earlier guarantee occurrence in the same clause
-  //        (e.g. "cannot guarantee X and this guarantees Y" — the "guarantees Y"
-  //        must still be flagged even though "cannot" appears earlier).
-  const governingSpan = beforeInSentence.slice(lastNegEnd);
-  if (_CLAUSE_BOUNDARY_RX.test(governingSpan)) return false;
-  if (_GUARANTEE_WORD_IN_SPAN_RX.test(governingSpan)) return false;
-  return true;
+  if (allNegMatches.length > 0) {
+    const lastNeg = allNegMatches[allNegMatches.length - 1];
+    const lastNegEnd = lastNeg.index! + lastNeg[0].length;
+    // (3) Governing span: text from end of last negation token to the guarantee word.
+    // Two independent guards prevent unsafe contamination:
+    //   (3a) Clause boundary (, ; but however yet…) → negation belongs to an
+    //        earlier independent clause, does NOT govern this guarantee.
+    //   (3b) Another guarantee-family word within the span → the last negation was
+    //        already consumed by an earlier guarantee occurrence in the same clause
+    //        (e.g. "cannot guarantee X and this guarantees Y" — the "guarantees Y"
+    //        must still be flagged even though "cannot" appears earlier).
+    const governingSpan = beforeInSentence.slice(lastNegEnd);
+    if (!_CLAUSE_BOUNDARY_RX.test(governingSpan) && !_GUARANTEE_WORD_IN_SPAN_RX.test(governingSpan)) {
+      return true;
+    }
+  }
+  // (4) Post-match negation scan: a negation token appearing AFTER the guarantee
+  // word in the same clause also makes it safe (e.g. "guaranteed to fail without
+  // the fix" — "without" follows "guaranteed" with no clause boundary in between).
+  const matchEnd = matchWithinSentence + matchText.length;
+  const afterInSentence = sentence.slice(matchEnd);
+  const postNegRx = new RegExp(_GOVERNANCE_NEG_SRC, "i");
+  const postNegMatch = afterInSentence.match(postNegRx);
+  if (postNegMatch && postNegMatch.index !== undefined) {
+    const spanToNeg = afterInSentence.slice(0, postNegMatch.index);
+    if (!_CLAUSE_BOUNDARY_RX.test(spanToNeg)) return true;
+  }
+  return false;
 }
 
 export function containsBannedLanguage(s: string): BannedLanguageHit | null {
