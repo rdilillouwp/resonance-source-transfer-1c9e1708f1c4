@@ -739,6 +739,17 @@ describe("Task #1436 Fix B — containsBannedLanguage governance-local guarantee
     const hit = containsBannedLanguage(text);
     expect(hit).not.toBeNull();
   });
+
+  it("mixed same-sentence: negated first match must not exempt bare second match", () => {
+    // Per-match absolute indexing test: 'cannot guarantee' is safe, but the later
+    // bare 'guarantees' in the same sentence must still be flagged.
+    // indexOf always returns the FIRST occurrence of 'guarantee*' in the sentence,
+    // so the bare second match would inherit the negation context if indexOf were used.
+    // matchIndex − sentenceStart gives the correct per-match position.
+    const text = "You cannot guarantee perfection and this guarantees success.";
+    const hit = containsBannedLanguage(text);
+    expect(hit).not.toBeNull();
+  });
 });
 
 // ────────────────────────────────────────────────────────────────────────────

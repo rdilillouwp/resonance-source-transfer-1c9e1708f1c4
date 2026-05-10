@@ -103,8 +103,10 @@ const _CLAUSE_BOUNDARY_RX = /[,;]|\b(?:but|however|yet|although|though|while|whe
 // govern it (no intervening clause boundary).
 const _GOVERNANCE_NEG_SRC = "\\b(?:not|no|never|without|cannot|can'?t|won'?t|don'?t|doesn'?t|didn'?t|isn'?t|aren'?t|wasn'?t|weren'?t|nothing|none|n'?t|impossible|unlikely|uncertain|unclear|rarely|seldom|infrequently)\\b";
 const _GUARANTEE_FAMILY_RX = /^guarantee(?:s|d)?$/i;
+// Unanchored variant for detecting another guarantee-family word inside a span.
+const _GUARANTEE_WORD_IN_SPAN_RX = /\bguarantee(?:s|d)?\b/i;
 
-function _extractSentenceAround(text: string, matchIndex: number): string {
+function _extractSentenceAround(text: string, matchIndex: number): { sentence: string; sentenceStart: number } {
   let sentenceStart = 0;
   for (let i = matchIndex - 1; i >= 0; i--) {
     if (_SENTENCE_BOUNDARY_RX.test(text[i])) {
@@ -119,27 +121,39 @@ function _extractSentenceAround(text: string, matchIndex: number): string {
       break;
     }
   }
-  return text.slice(sentenceStart, sentenceEnd).trim();
+  return { sentence: text.slice(sentenceStart, sentenceEnd), sentenceStart };
 }
 
 function _isGuaranteeSafeInContext(haystack: string, matchText: string, matchIndex: number): boolean {
   if (!_GUARANTEE_FAMILY_RX.test(matchText)) return false;
   // (1) Extract the containing sentence — eliminates cross-sentence contamination.
-  const sentence = _extractSentenceAround(haystack, matchIndex);
-  const matchWithinSentence = sentence.toLowerCase().indexOf(matchText.toLowerCase());
-  if (matchWithinSentence === -1) return false;
+  const { sentence, sentenceStart } = _extractSentenceAround(haystack, matchIndex);
+  // Derive the match position within the sentence from the absolute matchIndex.
+  // Using indexOf would always return the FIRST occurrence, causing a later bare
+  // guarantee to inherit context from an earlier negated one in the same sentence
+  // (e.g. "You cannot guarantee perfection and this guarantees success." — the
+  // second 'guarantees' must still be flagged). Absolute offset is always correct.
+  const matchWithinSentence = matchIndex - sentenceStart;
+  if (matchWithinSentence < 0 || matchWithinSentence >= sentence.length) return false;
   const beforeInSentence = sentence.slice(0, matchWithinSentence);
   // (2) Find the LAST (closest to guarantee) negation/hedge token in the pre-match
-  // text. Using greedy matchAll returns all occurrences; the last one is closest.
+  // text. Using greedy matchAll gives all occurrences; the last one is closest.
   const allNegMatches = [...beforeInSentence.matchAll(new RegExp(_GOVERNANCE_NEG_SRC, "gi"))];
   if (allNegMatches.length === 0) return false;
   const lastNeg = allNegMatches[allNegMatches.length - 1];
   const lastNegEnd = lastNeg.index! + lastNeg[0].length;
   // (3) Governing span: text from end of last negation token to the guarantee word.
-  // If a clause boundary exists in this span, the negation governs an earlier
-  // clause — it does NOT exempt the guarantee.
+  // Two independent guards prevent unsafe contamination:
+  //   (3a) Clause boundary (, ; but however yet…) → negation belongs to an
+  //        earlier independent clause, does NOT govern this guarantee.
+  //   (3b) Another guarantee-family word within the span → the last negation was
+  //        already consumed by an earlier guarantee occurrence in the same clause
+  //        (e.g. "cannot guarantee X and this guarantees Y" — the "guarantees Y"
+  //        must still be flagged even though "cannot" appears earlier).
   const governingSpan = beforeInSentence.slice(lastNegEnd);
-  return !_CLAUSE_BOUNDARY_RX.test(governingSpan);
+  if (_CLAUSE_BOUNDARY_RX.test(governingSpan)) return false;
+  if (_GUARANTEE_WORD_IN_SPAN_RX.test(governingSpan)) return false;
+  return true;
 }
 
 export function containsBannedLanguage(s: string): BannedLanguageHit | null {
