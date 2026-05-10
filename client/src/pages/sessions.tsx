@@ -17,7 +17,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Di
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { Loader2, Play, Terminal, Shield, Lock, Check, Activity, Globe, ShieldAlert, Server, Users, AlertTriangle, Trash2, Info, Clock, RefreshCw, XCircle, Award, ShieldCheck } from "lucide-react";
+import { Loader2, Play, Terminal, Shield, Lock, Check, Activity, Globe, ShieldAlert, Server, Users, AlertTriangle, Trash2, Info, Clock, RefreshCw, XCircle, Award, ShieldCheck, TriangleAlert } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { DetailPanel, DetailSection, DetailField } from "@/components/detail-panel";
 import { SectionHelper } from "@/components/section-helper";
@@ -937,8 +937,45 @@ export default function Sessions({ embedded }: { embedded?: boolean } = {}) {
           const totalPhases = selRoute ? selRoute.length : phases.length;
           const phasePct = totalPhases > 0 ? Math.round((selectedRow.currentPhaseIndex / totalPhases) * 100) : 0;
           const intel = ipIntelMap?.[selectedRow.clientIp ?? ""];
+          const aiMeta = selectedRow.adaptiveIntelligence as Record<string, unknown> | null | undefined;
+          const finalPublicAnswerSource = typeof aiMeta?.finalPublicAnswerSource === "string" ? aiMeta.finalPublicAnswerSource : null;
+          const isProvisionalFallback = finalPublicAnswerSource === "provisional_baseline_fallback";
+
           return (
             <>
+              {isProvisionalFallback && (
+                <div
+                  className="mb-3 flex items-start gap-2.5 rounded-lg border border-amber-500/40 bg-amber-950/30 px-3 py-2.5"
+                  data-testid="banner-provisional-fallback"
+                >
+                  <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Badge
+                        variant="outline"
+                        className="border-amber-500/50 bg-amber-950/40 text-amber-300 text-[10px] px-1.5 py-0 h-4 font-mono tracking-wide"
+                        data-testid="badge-provisional-fallback"
+                      >
+                        PROVISIONAL FALLBACK
+                      </Badge>
+                      <span className="font-mono text-[10px] text-amber-400/70" data-testid="text-provisional-fallback-source">
+                        source: {finalPublicAnswerSource}
+                      </span>
+                    </div>
+                    <p className="text-xs text-amber-300/80">
+                      This session's public answer was served from the standard AI baseline, not the full protocol synthesis. Review the phase timeline to investigate why synthesis did not produce a valid output.
+                    </p>
+                    <Link href={`/sessions/${selectedRow.id}`}>
+                      <button
+                        className="mt-0.5 text-[11px] font-mono text-amber-400/80 underline underline-offset-2 hover:text-amber-300 transition-colors"
+                        data-testid="link-provisional-fallback-phase-timeline"
+                      >
+                        View phase timeline →
+                      </button>
+                    </Link>
+                  </div>
+                </div>
+              )}
               <DetailSection title="Run Info">
                 <DetailField label="Run ID" value={selectedRow.id} />
                 <DetailField label="Status" value={selectedRow.status === "hardlocked" ? "Blocked" : selectedRow.status === "in_progress" ? "Running" : selectedRow.status} />
