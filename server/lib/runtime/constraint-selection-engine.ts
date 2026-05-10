@@ -968,6 +968,33 @@ function buildHardFailTrace(
   };
 }
 
+// Task #1436 Fix C — low-confidence fallback candidate derived from user input.
+// Used when personal_advisory_reflection sessions produce zero extractable or
+// zero valid constraint candidates.  Provides a minimal advisory-only anchor
+// so the session can reach a Low-confidence advisory outcome rather than
+// cascading to INSUFFICIENT.
+function _buildPersonalAdvisoryFallbackCandidate(
+  userInput: string,
+): ConstraintSelectionCandidate {
+  const trimmed = userInput.trim();
+  const constraint =
+    trimmed.length <= 160
+      ? trimmed
+      : `${trimmed.slice(0, 157)}...`;
+  return {
+    constraint,
+    category: "opportunity",
+    source: "extracted",
+    extractionSource: "explicit_user_input",
+    affectedSystem: "personal_decision_context",
+    failureMode: "unresolved_ambiguity",
+    consequencePath: "decision_paralysis_risk",
+    description:
+      "Low-confidence fallback: derived from prompt when phase outputs yielded no extractable constraints (personal_advisory_reflection, Task #1436 Fix C)",
+    sourceEvidence: trimmed.slice(0, 200),
+  };
+}
+
 export async function runConstraintSelectionEngine(
   sessionId: number,
   decisionState: DecisionState,
@@ -983,6 +1010,41 @@ export async function runConstraintSelectionEngine(
       reason: "zero_candidates_extracted",
       phaseOutputCount: phaseOutputs.length,
     });
+
+    // Task #1436 Fix C — zero-candidate fallback for personal_advisory_reflection.
+    // When the route is personal_advisory_reflection and phase outputs yield zero
+    // extractable constraint candidates, generate a minimal low-confidence
+    // fallback from the user's input rather than cascading to INSUFFICIENT.
+    // The fallback only supports advisory publication (max confidence = Low).
+    const _routeProfile = decisionState.metadata?.routeProfile ?? null;
+    if (_routeProfile === "personal_advisory_reflection" && userInput && userInput.trim().length >= 10) {
+      const _fallbackCandidate = _buildPersonalAdvisoryFallbackCandidate(userInput);
+      const _fallbackReason = "Zero-candidate advisory fallback: derived from prompt (personal_advisory_reflection route, Fix C)";
+      console.warn(
+        `[CONSTRAINT-SELECTION] Session ${sessionId}: personal_advisory_reflection zero-candidate — ` +
+        `using derived fallback candidate. constraint="${_fallbackCandidate.constraint.slice(0, 80)}..."`,
+      );
+      await logSessionEvent(sessionId, "constraint_extraction_advisory_fallback", {
+        reason: "zero_candidates_personal_advisory_fallback",
+        fallbackConstraint: _fallbackCandidate.constraint.slice(0, 200),
+      });
+      const _fallbackSelection: ConstraintSelection = {
+        candidates: [_fallbackCandidate],
+        eliminations: [],
+        dominant: _fallbackCandidate.constraint,
+        selectionReason: _fallbackReason,
+        discarded: [],
+        tieBreakUsed: false,
+        crossValidationPassed: false,
+        reselectionTriggered: false,
+        reselectionReason: null,
+        originalDominant: null,
+        newDominant: null,
+        selectionTrace: buildHardFailTrace(mode, decisionState, _fallbackReason),
+      };
+      return { constraintSelection: _fallbackSelection, confidenceAdjustment: confidenceLabelToScore("Low") };
+    }
+
     const hardFailReason = "HARD FAIL: zero candidates extracted — extraction contract requires minimum 3 meaningful-failure candidates";
     const hardFailSelection: ConstraintSelection = {
       candidates: [],
@@ -1022,6 +1084,45 @@ export async function runConstraintSelectionEngine(
       extractedCount: extractedCandidates.length,
       minimum: MIN_EXTRACTION_CANDIDATES,
     });
+
+    // Task #1436 Fix C — underflow fallback for personal_advisory_reflection.
+    // When zero valid candidates survive filtering on the personal advisory route,
+    // generate a minimal derived fallback rather than cascading to INSUFFICIENT.
+    const _routeProfileU = decisionState.metadata?.routeProfile ?? null;
+    if (
+      _routeProfileU === "personal_advisory_reflection" &&
+      validCandidates.length === 0 &&
+      userInput &&
+      userInput.trim().length >= 10
+    ) {
+      const _fallbackCandidateU = _buildPersonalAdvisoryFallbackCandidate(userInput);
+      const _fallbackReasonU = "Zero-valid-candidate advisory fallback: derived from prompt (personal_advisory_reflection route, Fix C)";
+      console.warn(
+        `[CONSTRAINT-SELECTION] Session ${sessionId}: personal_advisory_reflection underflow — ` +
+        `using derived fallback candidate. constraint="${_fallbackCandidateU.constraint.slice(0, 80)}..."`,
+      );
+      await logSessionEvent(sessionId, "constraint_extraction_advisory_fallback", {
+        reason: "underflow_candidates_personal_advisory_fallback",
+        validCount: validCandidates.length,
+        fallbackConstraint: _fallbackCandidateU.constraint.slice(0, 200),
+      });
+      const _fallbackSelectionU: ConstraintSelection = {
+        candidates: [_fallbackCandidateU],
+        eliminations: [],
+        dominant: _fallbackCandidateU.constraint,
+        selectionReason: _fallbackReasonU,
+        discarded: [],
+        tieBreakUsed: false,
+        crossValidationPassed: false,
+        reselectionTriggered: false,
+        reselectionReason: null,
+        originalDominant: null,
+        newDominant: null,
+        selectionTrace: buildHardFailTrace(mode, decisionState, _fallbackReasonU),
+      };
+      return { constraintSelection: _fallbackSelectionU, confidenceAdjustment: confidenceLabelToScore("Low") };
+    }
+
     const underflowReason = `Extraction contract violated: ${validCandidates.length} valid candidates below minimum ${MIN_EXTRACTION_CANDIDATES}`;
     const failSelection: ConstraintSelection = {
       candidates: validCandidates.length > 0 ? validCandidates : extractedCandidates.slice(0, 1),

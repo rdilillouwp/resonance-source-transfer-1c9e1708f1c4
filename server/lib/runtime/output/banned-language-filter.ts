@@ -72,6 +72,62 @@ function isNegatedHit(haystack: string, matchIndex: number): boolean {
   return NEGATION_LEADINS_BEFORE_MATCH.some(rx => rx.test(lookBehind));
 }
 
+// Task #1436 Fix B — sentence-level negation guard for the "guarantee" family.
+//
+// The 60-char look-behind in isNegatedHit correctly handles short negations
+// ("not guaranteed", "no guarantee") but can miss indirect or distal negations
+// that appear earlier in the same sentence — e.g.:
+//   "There's simply no way to guarantee that this relationship advice applies
+//    to every reader, but the approach described below is guaranteed to surface
+//    your real priorities."
+// In that example the second "guaranteed" is a legitimate banned hit, but the
+// look-behind for the first would skip it even though "no way to" appears
+// further back.  This sentence-level check extracts the full sentence and
+// scans for any negation/hedge pattern anywhere within it — a broader guard
+// that catches distal negations without widening the look-behind window.
+//
+// Only applied to GUARANTEE_FAMILY matches (the regex that produced the most
+// false-positive advisory-body rejections in QA runs).
+const _SENTENCE_BOUNDARY_RX = /[.!?\n]/;
+const _SENTENCE_NEGATION_RX =
+  /\b(?:not|no|never|without|cannot|can'?t|won'?t|don'?t|doesn'?t|didn'?t|isn'?t|aren'?t|wasn'?t|weren'?t|nothing|none|n'?t|impossible|unlikely|uncertain|unclear)\b/i;
+const _GUARANTEE_FAMILY_RX = /^guaranteed?$/i;
+
+function _extractSentenceAround(text: string, matchIndex: number): string {
+  let sentenceStart = 0;
+  for (let i = matchIndex - 1; i >= 0; i--) {
+    if (_SENTENCE_BOUNDARY_RX.test(text[i])) {
+      sentenceStart = i + 1;
+      break;
+    }
+  }
+  let sentenceEnd = text.length;
+  for (let i = matchIndex + 1; i < text.length; i++) {
+    if (_SENTENCE_BOUNDARY_RX.test(text[i])) {
+      sentenceEnd = i + 1;
+      break;
+    }
+  }
+  return text.slice(sentenceStart, sentenceEnd).trim();
+}
+
+function _isGuaranteeSafeInContext(haystack: string, matchText: string, matchIndex: number): boolean {
+  if (!_GUARANTEE_FAMILY_RX.test(matchText)) return false;
+  // Only consider negation tokens that appear BEFORE the match within the
+  // sentence.  Tokens appearing AFTER the match almost never negate the
+  // guarantee word itself (e.g. "guaranteed to fail without the fix" — the
+  // "without" is a conditional on "fail", not on "guaranteed").
+  let sentenceStart = 0;
+  for (let i = matchIndex - 1; i >= 0; i--) {
+    if (_SENTENCE_BOUNDARY_RX.test(haystack[i])) {
+      sentenceStart = i + 1;
+      break;
+    }
+  }
+  const beforeMatchInSentence = haystack.slice(sentenceStart, matchIndex);
+  return _SENTENCE_NEGATION_RX.test(beforeMatchInSentence);
+}
+
 export function containsBannedLanguage(s: string): BannedLanguageHit | null {
   if (!s) return null;
   for (const rx of BANNED_PHRASES) {
@@ -85,6 +141,8 @@ export function containsBannedLanguage(s: string): BannedLanguageHit | null {
     for (const m of s.matchAll(globalRx)) {
       if (m.index === undefined) continue;
       if (isNegatedHit(s, m.index)) continue;
+      // Task #1436 Fix B — sentence-level second-chance for guarantee family.
+      if (_isGuaranteeSafeInContext(s, m[0], m.index)) continue;
       return { field: "", match: m[0], kind: "banned_phrase" };
     }
   }

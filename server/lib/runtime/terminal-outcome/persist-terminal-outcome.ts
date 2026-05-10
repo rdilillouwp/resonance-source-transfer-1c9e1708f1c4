@@ -757,7 +757,43 @@ export async function persistTerminalOutcome(
   // source-label checks, so the build-time writer-uniqueness guard
   // (terminal-writer-uniqueness.test.ts) would catch the bypass first.
   {
-    const gateBody = finalAnswer.length > 0 ? finalAnswer : null;
+    // Task #1436 Fix A — when publication state is advisory but the finalAnswer
+    // is a canned INSUFFICIENT decision envelope, the gate body is wrong: it
+    // must evaluate the substantive synthesis (protocolOutput), not the canned
+    // refusal text.  The contradiction arises when the Task #1277 advisory-
+    // promotion gate fires for a session whose resolver wrote the canned
+    // INSUFFICIENT withhold body as finalAnswer but whose synth body
+    // independently passed the truth-integrity gate.  Without this correction
+    // the gate's A3 repair appends conditional framing to the canned body; the
+    // re-check then fails A2 because the refusal string is still present.
+    const _ADVISORY_CANNED_LEADS = [
+      "i can't release a reliable answer for this.", // pipeline-verifier-allow: Fix A gate-body selection literal
+      "the run did not produce a usable answer body",
+    ] as const;
+    const _finalAnswerIsCannedEnvelope =
+      sanitizedOutcome.publicationState === "advisory" &&
+      _ADVISORY_CANNED_LEADS.some(lead =>
+        finalAnswer.toLowerCase().trimStart().startsWith(lead),
+      );
+    const _substantiveSynthBody =
+      _finalAnswerIsCannedEnvelope &&
+      protocolOutput &&
+      protocolOutput.trim().length >= 300
+        ? protocolOutput.trim()
+        : null;
+    if (_finalAnswerIsCannedEnvelope && _substantiveSynthBody) {
+      console.info(
+        `[FINAL-OUTPUT-QUALITY-GATE] session=${outcome.sessionId} ` +
+        `advisory+canned-body mismatch: substituting protocolOutput ` +
+        `(len=${_substantiveSynthBody.length}) as gate body ` +
+        `(finalAnswer was canned ${finalAnswer.length}-char envelope). Task #1436 Fix A.`,
+      );
+    }
+    const gateBody: string | null = _substantiveSynthBody
+      ? _substantiveSynthBody
+      : finalAnswer.length > 0
+        ? finalAnswer
+        : null;
     const promptMeta: PromptMeta = {
       userInput: sanitizedOutcome.userInput ?? null,
       safetyBlocked: sanitizedOutcome.sourceAnswerType === "safety_refusal",
