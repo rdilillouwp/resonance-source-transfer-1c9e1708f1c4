@@ -46,6 +46,9 @@
 import { execSync } from "child_process";
 import * as fs from "fs";
 import * as path from "path";
+import { db } from "../../server/db";
+import { inviteCodes } from "../../shared/schema";
+import { eq } from "drizzle-orm";
 import {
   REPORT_SCHEMA_VERSION,
   type AggregateReport,
@@ -765,6 +768,66 @@ function buildAggregate(
   };
 }
 
+/**
+ * Task #1433 — Pre-flight invite code validation.
+ *
+ * Before running any fixtures, verify that the configured invite code exists
+ * and has at least `needed` remaining uses. Exits the process non-zero with a
+ * human-readable error when the code is absent, expired, or exhausted so the
+ * harness never silently writes scaffold_pending_regeneration records.
+ *
+ * Uses a direct DB query (same pattern as scripts/qa/_invite-lookup.ts) so the
+ * check is authoritative and does not consume a use.
+ */
+async function assertInviteCodeUsable(code: string, needed: number): Promise<void> {
+  let invite: typeof inviteCodes.$inferSelect | undefined;
+  try {
+    const [row] = await db
+      .select()
+      .from(inviteCodes)
+      .where(eq(inviteCodes.code, code));
+    invite = row;
+  } catch (dbErr) {
+    console.error(
+      `[bench] FATAL: could not query invite code "${code}" from DB — refusing to start fixtures without a confirmed valid code.` +
+      ` (${(dbErr as Error).message})` +
+      ` Fix the DB connection or pass --scaffold to skip live capture.`,
+    );
+    process.exit(1);
+  }
+
+  if (!invite) {
+    console.error(
+      `[bench] FATAL: invite code "${code}" does not exist in the database.` +
+      ` Run \`tsx scripts/benchmarks/ensure-bench-invite.ts\` or pass a valid --invite-code.`,
+    );
+    process.exit(1);
+  }
+
+  const isExpired = invite.expiresAt ? new Date(invite.expiresAt).getTime() < Date.now() : false;
+  if (isExpired) {
+    console.error(
+      `[bench] FATAL: invite code "${code}" expired at ${invite.expiresAt?.toISOString()}.` +
+      ` Run \`tsx scripts/benchmarks/ensure-bench-invite.ts\` to provision a fresh code.`,
+    );
+    process.exit(1);
+  }
+
+  const remaining = invite.maxUses - invite.useCount;
+  if (remaining < needed) {
+    console.error(
+      `[bench] FATAL: invite code "${code}" has ${remaining} remaining use(s) but ${needed} fixture(s) need to run.` +
+      ` useCount=${invite.useCount} maxUses=${invite.maxUses}.` +
+      ` Run \`tsx scripts/benchmarks/ensure-bench-invite.ts\` to top up the code, or pass a different --invite-code.`,
+    );
+    process.exit(1);
+  }
+
+  console.log(
+    `[bench] invite code "${code}" OK — ${remaining} remaining use(s), need ${needed}.`,
+  );
+}
+
 async function main(): Promise<void> {
   const args = parseArgs(process.argv);
   const idx = readFixtureIndex(args.fixturesDir);
@@ -773,6 +836,32 @@ async function main(): Promise<void> {
 
   fs.mkdirSync(args.outputDir, { recursive: true });
   fs.mkdirSync(path.join(args.outputDir, "runs"), { recursive: true });
+
+  // Task #1433 — pre-flight: validate the invite code has enough uses before
+  // starting any fixtures. Skipped in scaffold mode (no live runs are made).
+  if (!args.scaffold) {
+    const inviteCode = args.inviteCode ?? process.env.BENCH_INVITE_CODE;
+    if (inviteCode) {
+      // Count fixtures that will actually consume a use (not skipped/pre-captured).
+      let fixturesNeeded = 0;
+      for (const fixture of idx.fixtures) {
+        if (args.onlyIds && !args.onlyIds.has(fixture.id)) continue;
+        if (args.skipCaptured) {
+          const existingPath = path.join(args.outputDir, "runs", `${fixture.id}.json`);
+          if (fs.existsSync(existingPath)) {
+            try {
+              const prior = JSON.parse(fs.readFileSync(existingPath, "utf8"));
+              if (prior.capture_status === "captured") continue;
+            } catch { /* will re-run */ }
+          }
+        }
+        fixturesNeeded++;
+      }
+      if (fixturesNeeded > 0) {
+        await assertInviteCodeUsable(inviteCode, fixturesNeeded);
+      }
+    }
+  }
 
   const records: PerRunRecord[] = [];
 

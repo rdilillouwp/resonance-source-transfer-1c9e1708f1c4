@@ -32,3 +32,9 @@ npx tsx scripts/check-registry-duplicates.ts
 
 echo "--- Running fast tests (unit + contracts) ---"
 npx vitest run --config vitest.config.ts
+
+echo "--- Provisioning benchmark invite code (Task #1433) ---"
+# Idempotent — creates BENCH-BASELINE with 50 uses if absent, or tops it up
+# when remaining uses drop below the minimum. Ensures the benchmark harness
+# always has a valid invite code available after every merge.
+npx tsx scripts/benchmarks/ensure-bench-invite.ts
