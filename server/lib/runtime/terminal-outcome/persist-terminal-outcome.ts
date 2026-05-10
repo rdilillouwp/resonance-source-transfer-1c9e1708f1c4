@@ -756,6 +756,12 @@ export async function persistTerminalOutcome(
   // function also bypasses the existing sanitizer, pipeline invariants, and
   // source-label checks, so the build-time writer-uniqueness guard
   // (terminal-writer-uniqueness.test.ts) would catch the bypass first.
+  //
+  // Task #1436 Fix A — declared before the gate block so it is visible at the
+  // invariant-check and atomic-write sites below. Default is the sanitized
+  // finalAnswer; overridden to protocolOutput when advisory+canned-envelope
+  // substitution is active and the gate passes on first check.
+  let _effectiveFinalAnswer: string = finalAnswer;
   {
     // Task #1436 Fix A — when publication state is advisory but the finalAnswer
     // is a canned INSUFFICIENT decision envelope, the gate body is wrong: it
@@ -794,6 +800,11 @@ export async function persistTerminalOutcome(
       : finalAnswer.length > 0
         ? finalAnswer
         : null;
+    // Task #1436 Fix A — assign the canonical persist value. When gate evaluates
+    // _substantiveSynthBody, the persisted/mirrored answer must also be the
+    // substantive body. Assign to the outer-scoped let so the invariant-check
+    // and atomic-write sites below see the correct value.
+    _effectiveFinalAnswer = _substantiveSynthBody ?? finalAnswer;
     const promptMeta: PromptMeta = {
       userInput: sanitizedOutcome.userInput ?? null,
       safetyBlocked: sanitizedOutcome.sourceAnswerType === "safety_refusal",
@@ -1036,6 +1047,25 @@ export async function persistTerminalOutcome(
     repaired: false,
   };
 
+  // Task #1436 Fix A — if the gate body was substituted with _substantiveSynthBody
+  // (advisory + canned-envelope case), canonicalize the mirror NOW so that
+  // finalPublicAnswer, publicResponse.finalAnswer, and terminalOutcome.finalAnswer
+  // all reflect the substantive body before the invariant check and atomic write.
+  if (_effectiveFinalAnswer !== finalAnswer) {
+    const _effectiveNormalized = _effectiveFinalAnswer.trim().length > 0 ? _effectiveFinalAnswer.trim() : null;
+    mirror.finalPublicAnswer = _effectiveNormalized;
+    if (mirror.publicResponse && typeof mirror.publicResponse === "object") {
+      (mirror.publicResponse as Record<string, unknown>).finalAnswer = _effectiveNormalized;
+    }
+    if (mirror.terminalOutcome && typeof mirror.terminalOutcome === "object") {
+      (mirror.terminalOutcome as Record<string, unknown>).finalAnswer = _effectiveNormalized;
+    }
+    console.info(
+      `[FINAL-OUTPUT-QUALITY-GATE] session=${outcome.sessionId} ` +
+      `Fix A: mirror canonicalized to substantive synth body (len=${_effectiveFinalAnswer.length}).`,
+    );
+  }
+
   // Task #1334 — publication-state invariant enforcement at persist boundary.
   // Runs AFTER sanitization + assertValidPublicationOutcome + quality gate so
   // we evaluate the EXACT bytes being persisted. If a contradictory
@@ -1044,7 +1074,7 @@ export async function persistTerminalOutcome(
   // corrects publicationState to advisory or failed, and persists the
   // corrected payload — NEVER silently persisting a contradictory state.
   {
-    const _cleanInvBody = finalAnswer.length > 0 ? finalAnswer : null;
+    const _cleanInvBody = _effectiveFinalAnswer.length > 0 ? _effectiveFinalAnswer : null;
     const _cleanInvViolations = checkPublicationStateInvariants(sanitizedOutcome, _cleanInvBody);
     if (_cleanInvViolations.length > 0) {
       const _cleanInvResult = _applyInvariantReroute(
@@ -1067,6 +1097,8 @@ export async function persistTerminalOutcome(
   }
 
   // Single atomic call. Throws on any failure — partial state is impossible.
+  // Task #1436 Fix A — use _effectiveFinalAnswer (substantive synth body when
+  // advisory+canned-envelope substitution is active; otherwise unchanged finalAnswer).
   await storage.persistTerminalTruthAtomic({
     sessionId: outcome.sessionId,
     publicationState: outcome.publicationState,
@@ -1075,7 +1107,7 @@ export async function persistTerminalOutcome(
     advisoryReason: coherenceAdvisoryReason,
     withholdReason: coherenceWithholdReason,
     r6OutcomeReason,
-    finalAnswer: finalAnswer.length > 0 ? finalAnswer : null,
+    finalAnswer: _effectiveFinalAnswer.length > 0 ? _effectiveFinalAnswer : null,
     finalStatus,
     outputStatus,
     failureReason: sanitizedFailureCause,

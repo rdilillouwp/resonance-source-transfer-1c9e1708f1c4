@@ -912,10 +912,17 @@ describe("persistTerminalOutcome — null-out stale finalAnswer (stale-output pr
     // The persist module must pass `null` (not the raw outcome.finalAnswer)
     // into the atomic writer when the sanitized body is empty. The inverse
     // (`outcome.finalAnswer` fallback) is the bug fixed in round 3.
-    expect(src).toMatch(/finalAnswer:\s*finalAnswer\.length\s*>\s*0\s*\?\s*finalAnswer\s*:\s*null/);
+    //
+    // Task #1436 Fix A updated the atomic write to use `_effectiveFinalAnswer`
+    // (the canonical persist variable that holds either protocolOutput or
+    // finalAnswer). The null-out contract is the same — the variable must
+    // be length-guarded against null. Accept either form.
+    const hasOldForm = /finalAnswer:\s*finalAnswer\.length\s*>\s*0\s*\?\s*finalAnswer\s*:\s*null/.test(src);
+    const hasNewForm = /finalAnswer:\s*_effectiveFinalAnswer\.length\s*>\s*0\s*\?\s*_effectiveFinalAnswer\s*:\s*null/.test(src);
+    expect(hasOldForm || hasNewForm).toBe(true);
     // And the atomic writer payload must NOT contain an `outcome.finalAnswer`
     // fallback (which would re-introduce raw unsanitized text).
-    expect(src).not.toMatch(/finalAnswer:\s*finalAnswer\.length\s*>\s*0\s*\?\s*finalAnswer\s*:\s*outcome\.finalAnswer/);
+    expect(src).not.toMatch(/finalAnswer:\s*(?:finalAnswer|_effectiveFinalAnswer)\.length\s*>\s*0\s*\?\s*(?:finalAnswer|_effectiveFinalAnswer)\s*:\s*outcome\.finalAnswer/);
   });
 });
 

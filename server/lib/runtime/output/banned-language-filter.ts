@@ -111,12 +111,19 @@ function _extractSentenceAround(text: string, matchIndex: number): string {
   return text.slice(sentenceStart, sentenceEnd).trim();
 }
 
+// Maximum chars to look back for a distal negation — extends the primary
+// isNegatedHit window (60 chars) to 90, but caps there to prevent a negation
+// from an earlier unrelated clause contaminating a later bare guarantee word.
+// Example safe extension: "not guaranteed to work for everyone, [75 chars] ... outcome"
+// Example correctly rejected: "no risk here. [>90 chars later] guaranteed to succeed."
+const _EXTENDED_LOOKBEHIND_WINDOW = 90;
+
 function _isGuaranteeSafeInContext(haystack: string, matchText: string, matchIndex: number): boolean {
   if (!_GUARANTEE_FAMILY_RX.test(matchText)) return false;
-  // Only consider negation tokens that appear BEFORE the match within the
-  // sentence.  Tokens appearing AFTER the match almost never negate the
-  // guarantee word itself (e.g. "guaranteed to fail without the fix" — the
-  // "without" is a conditional on "fail", not on "guaranteed").
+  // Resolve the sentence start so we never cross a sentence boundary, but cap
+  // the look-back at _EXTENDED_LOOKBEHIND_WINDOW chars from the match. This
+  // avoids false-safe on mixed sentences where a negation from an earlier clause
+  // is semantically unrelated to the guarantee word being checked.
   let sentenceStart = 0;
   for (let i = matchIndex - 1; i >= 0; i--) {
     if (_SENTENCE_BOUNDARY_RX.test(haystack[i])) {
@@ -124,8 +131,9 @@ function _isGuaranteeSafeInContext(haystack: string, matchText: string, matchInd
       break;
     }
   }
-  const beforeMatchInSentence = haystack.slice(sentenceStart, matchIndex);
-  return _SENTENCE_NEGATION_RX.test(beforeMatchInSentence);
+  const windowStart = Math.max(sentenceStart, matchIndex - _EXTENDED_LOOKBEHIND_WINDOW);
+  const beforeMatchInWindow = haystack.slice(windowStart, matchIndex);
+  return _SENTENCE_NEGATION_RX.test(beforeMatchInWindow);
 }
 
 export function containsBannedLanguage(s: string): BannedLanguageHit | null {

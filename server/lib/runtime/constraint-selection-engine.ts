@@ -981,16 +981,26 @@ function _buildPersonalAdvisoryFallbackCandidate(
     trimmed.length <= 160
       ? trimmed
       : `${trimmed.slice(0, 157)}...`;
+  // Task #1436 Fix C (corrected): use extractionSource "phase_output" (rank 2)
+  // rather than "explicit_user_input" (rank 4). The fallback is DERIVED from the
+  // user's prompt text, not an explicitly stated constraint by the user — semantically
+  // closer to a phase-output inference. Rank-2 prevents the fallback from winning
+  // deduplication priority over any genuine phase-extracted candidates.
+  //
+  // Advisory-only guarantee: the caller ALWAYS returns this with
+  // confidenceAdjustment=confidenceLabelToScore("Low"), and crossValidationPassed
+  // is false — these two signals together cap the session at advisory and prevent
+  // promotion to certified outcomes.
   return {
     constraint,
     category: "opportunity",
     source: "extracted",
-    extractionSource: "explicit_user_input",
+    extractionSource: "phase_output",
     affectedSystem: "personal_decision_context",
     failureMode: "unresolved_ambiguity",
     consequencePath: "decision_paralysis_risk",
     description:
-      "Low-confidence fallback: derived from prompt when phase outputs yielded no extractable constraints (personal_advisory_reflection, Task #1436 Fix C)",
+      "Low-confidence advisory-only fallback: derived from prompt text when phase outputs yielded no extractable constraints (personal_advisory_reflection, Task #1436 Fix C). Max outcome: advisory.",
     sourceEvidence: trimmed.slice(0, 200),
   };
 }

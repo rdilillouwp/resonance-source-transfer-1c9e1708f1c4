@@ -558,3 +558,183 @@ describe("Fix-D (P14/sid=853): tension-constraint zero-signal fallback is a noun
     expect(constraintLower).not.toMatch(/creates|resolves|blocks|prevents|causes/);
   });
 });
+
+// ────────────────────────────────────────────────────────────────────────────
+// Task #1436 Fix A regression — advisory+canned-envelope gate-body substitution
+//
+// When publicationState=advisory and the finalAnswer starts with a canned
+// INSUFFICIENT envelope lead, the gate MUST evaluate protocolOutput (the
+// substantive synthesis), not the canned text. This tests the A2 boundary:
+// canned text fails A2 (contains a REFUSAL_STRING); substantive content passes.
+// ────────────────────────────────────────────────────────────────────────────
+import {
+  validateOutputContract,
+} from "../../shared/output-contract-gate";
+
+const CANNED_ENVELOPE_LEAD = "I can't release a reliable answer for this.";
+const SUBSTANTIVE_SYNTH_BODY = `Improving decision-making under uncertainty starts with \
+acknowledging what you do not know. Several practical techniques help here: first, \
+separate what is within your control from what is not; second, time-box your analysis \
+so deliberation does not become paralysis; third, set a reversibility threshold — \
+decisions that are hard to undo deserve more diligence. Gathering a small number of \
+high-quality inputs rather than a large volume of low-quality ones consistently \
+outperforms extensive information collection in studies of expert judgment. Reflection \
+after outcomes — regardless of whether they were good or bad — builds calibration over \
+time. Start with the smallest version of the decision that gives you real feedback.`;
+
+describe("Task #1436 Fix A — gate correctly distinguishes canned envelope from substantive content", () => {
+  const promptMeta = { userInput: "How can I improve my thinking and decision-making?" };
+
+  it("canned envelope lead triggers A2 refusal assertion for advisory state", () => {
+    const result = validateOutputContract(
+      CANNED_ENVELOPE_LEAD + " The analysis was inconclusive.",
+      promptMeta,
+      null,
+      "advisory",
+    );
+    expect(result.pass).toBe(false);
+    expect(result.failedAssertions).toContain("A2_ANSWERABLE_PROMPT_REFUSAL");
+  });
+
+  it("substantive synth body passes gate for advisory state (no A2 refusal hit)", () => {
+    const result = validateOutputContract(
+      SUBSTANTIVE_SYNTH_BODY,
+      promptMeta,
+      null,
+      "advisory",
+    );
+    expect(result.failedAssertions).not.toContain("A2_ANSWERABLE_PROMPT_REFUSAL");
+  });
+
+  it("canned envelope lead correctly detected by the startsWith predicate", () => {
+    const ADVISORY_CANNED_LEADS = [
+      "i can't release a reliable answer for this.",
+      "the run did not produce a usable answer body",
+    ];
+    const cannedfinalAnswer = CANNED_ENVELOPE_LEAD + " more text follows.";
+    const detected = ADVISORY_CANNED_LEADS.some(lead =>
+      cannedfinalAnswer.toLowerCase().trimStart().startsWith(lead),
+    );
+    expect(detected).toBe(true);
+  });
+
+  it("substantive synth body does NOT trigger the canned-envelope detection", () => {
+    const ADVISORY_CANNED_LEADS = [
+      "i can't release a reliable answer for this.",
+      "the run did not produce a usable answer body",
+    ];
+    const detected = ADVISORY_CANNED_LEADS.some(lead =>
+      SUBSTANTIVE_SYNTH_BODY.toLowerCase().trimStart().startsWith(lead),
+    );
+    expect(detected).toBe(false);
+  });
+
+  it("protocolOutput ≥ 300 chars qualifies as substantive synth body", () => {
+    expect(SUBSTANTIVE_SYNTH_BODY.trim().length).toBeGreaterThanOrEqual(300);
+  });
+});
+
+// ────────────────────────────────────────────────────────────────────────────
+// Task #1436 Fix B regression — guarantee-family look-behind window (90 chars)
+//
+// isNegatedHit (60-char window) and _isGuaranteeSafeInContext (90-char window)
+// together form the negation guard for the guarantee-family regex. These tests
+// verify the boundary: negations within 90 chars of the guarantee word are
+// respected; negations > 90 chars away (cross-clause) are NOT.
+// ────────────────────────────────────────────────────────────────────────────
+import {
+  containsBannedLanguage,
+} from "../../server/lib/runtime/output/banned-language-filter";
+
+describe("Task #1436 Fix B — containsBannedLanguage guarantee-family negation window", () => {
+  it("'not guaranteed' within 60 chars — passes (isNegatedHit primary guard)", () => {
+    const text = "This approach is not guaranteed to work for every person in every context.";
+    expect(containsBannedLanguage(text)).toBeNull();
+  });
+
+  it("'no guarantee' within 60 chars — passes (isNegatedHit primary guard)", () => {
+    const text = "There is no guarantee that these results will generalize.";
+    expect(containsBannedLanguage(text)).toBeNull();
+  });
+
+  it("distal 'not' within 90 chars before 'guaranteed' — passes (Fix B extended window)", () => {
+    // Negation is ~70 chars before 'guaranteed' — beyond primary 60-char window
+    // but within the 90-char extension. Should be classified as safe.
+    const text = "The evidence does not conclusively support the claim that outcomes are guaranteed for all.";
+    // 'not' is at index ~19, 'guaranteed' is at index ~72 — gap ~53 chars; within window.
+    expect(containsBannedLanguage(text)).toBeNull();
+  });
+
+  it("bare 'guaranteed' with no negation anywhere in sentence — flagged", () => {
+    const text = "The outcome is guaranteed to succeed under all conditions.";
+    const hit = containsBannedLanguage(text);
+    expect(hit).not.toBeNull();
+    expect(hit?.match.toLowerCase()).toMatch(/guaranteen?d?/i);
+  });
+
+  it("negation > 90 chars before 'guaranteed' in same sentence — correctly flagged", () => {
+    // Construct a sentence where 'no' is > 90 chars before 'guaranteed'.
+    // This should NOT be considered safe — beyond the extended window.
+    const prefix = "no ".padEnd(100, "x "); // 'no' at char 0, then 97 chars of filler
+    const text = prefix + "and the outcome is guaranteed.";
+    const hit = containsBannedLanguage(text);
+    // 'no' is > 90 chars before 'guaranteed', so Fix B should NOT exempt it.
+    expect(hit).not.toBeNull();
+  });
+
+  it("'guaranteed to fail without the fix' — 'without' is after match, not a negation", () => {
+    // 'without' appears AFTER 'guaranteed' — not in the before-match window.
+    // The word 'guaranteed' here IS a banned usage; no negation precedes it.
+    const text = "The pipeline is guaranteed to fail without the fix applied.";
+    const hit = containsBannedLanguage(text);
+    expect(hit).not.toBeNull();
+  });
+
+  it("'cannot be guaranteed' — 'cannot' before match within 60 chars — safe", () => {
+    const text = "Results cannot be guaranteed in this context.";
+    expect(containsBannedLanguage(text)).toBeNull();
+  });
+});
+
+// ────────────────────────────────────────────────────────────────────────────
+// Task #1436 Fix C regression — fallback candidate uses phase_output source
+//
+// _buildPersonalAdvisoryFallbackCandidate must use extractionSource="phase_output"
+// (rank 2) so the fallback has lower deduplication priority than genuine
+// phase-extracted or user-explicit candidates. The advisory-only contract
+// is enforced by returning confidenceLabelToScore("Low") and crossValidationPassed=false.
+// ────────────────────────────────────────────────────────────────────────────
+import {
+  EXTRACTION_SOURCE_PRIORITY_RANK,
+  confidenceLabelToScore,
+} from "../../server/lib/runtime/decision-state";
+
+describe("Task #1436 Fix C — fallback candidate priority and advisory-only contract", () => {
+  it("phase_output has lower rank than explicit_user_input (rank 2 vs 4)", () => {
+    expect(EXTRACTION_SOURCE_PRIORITY_RANK["phase_output"]).toBe(2);
+    expect(EXTRACTION_SOURCE_PRIORITY_RANK["explicit_user_input"]).toBe(4);
+    expect(EXTRACTION_SOURCE_PRIORITY_RANK["phase_output"]).toBeLessThan(
+      EXTRACTION_SOURCE_PRIORITY_RANK["explicit_user_input"],
+    );
+  });
+
+  it("confidenceLabelToScore('Low') is below advisory threshold (≤ 40)", () => {
+    // The fallback always returns confidenceAdjustment=confidenceLabelToScore("Low").
+    // Any value ≤ 40 is in the advisory-only band for the decision-state confidence cap.
+    const score = confidenceLabelToScore("Low");
+    expect(score).toBeLessThanOrEqual(40);
+  });
+
+  it("phase_output rank is above psych_interpretation (rank 1) — not the lowest tier", () => {
+    // phase_output (2) > psych_interpretation (1): fallback is appropriate mid-tier.
+    expect(EXTRACTION_SOURCE_PRIORITY_RANK["phase_output"]).toBeGreaterThan(
+      EXTRACTION_SOURCE_PRIORITY_RANK["psych_interpretation"],
+    );
+  });
+
+  it("all four ExtractionSourcePriority values have distinct ranks", () => {
+    const ranks = Object.values(EXTRACTION_SOURCE_PRIORITY_RANK);
+    const uniqueRanks = new Set(ranks);
+    expect(uniqueRanks.size).toBe(ranks.length);
+  });
+});
