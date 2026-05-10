@@ -1824,3 +1824,21 @@ id = "TYq2fy5sHTBWqSzFEeLKT"
 uri = "file://.local/qa/task1280-all-prompts/2026-05-08T19-25-31-702Z/results.json"
 type = "unspecified"
 title = "QA-1280 Raw Results (all 15 prompts)"
+
+[[outputs]]
+id = "OiJ35GB2XSrTd1JzfBR-6"
+uri = "file://.local/qa/task1280-all-prompts/2026-05-10T04-56-33-633Z/QA_1280_SUMMARY.md"
+type = "text"
+title = "QA-1280 Summary Report"
+
+[[outputs]]
+id = "u5wtn3cGknA7rFkL1P1NR"
+uri = "file://.local/qa/task1280-all-prompts/2026-05-10T04-56-33-633Z/results.json"
+type = "unspecified"
+title = "QA-1280 Full Results (JSON)"
+
+[[outputs]]
+id = "LZDYq1CQCaJaXDH86TIGw"
+uri = "file://.local/qa/task1280-all-prompts/2026-05-10T04-56-33-633Z/manifest.json"
+type = "unspecified"
+title = "QA-1280 Manifest"
