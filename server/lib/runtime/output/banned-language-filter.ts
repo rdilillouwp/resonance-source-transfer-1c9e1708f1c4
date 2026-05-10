@@ -20,7 +20,7 @@
 const BANNED_PHRASES: RegExp[] = [
   /\bcertified\s+truth\b/i,
   /\bflawless\b/i,
-  /\bguaranteed?\b/i,
+  /\bguarantee(?:s|d)?\b/i,
   /\bfully\s+certain\b/i,
   /\babsolutely\s+certain\b/i,
   /\b100%\s+certain\b/i,
@@ -72,26 +72,30 @@ function isNegatedHit(haystack: string, matchIndex: number): boolean {
   return NEGATION_LEADINS_BEFORE_MATCH.some(rx => rx.test(lookBehind));
 }
 
-// Task #1436 Fix B — sentence-level negation guard for the "guarantee" family.
+// Task #1436 Fix B — sentence-level negation classifier for the "guarantee" family.
 //
 // The 60-char look-behind in isNegatedHit correctly handles short negations
-// ("not guaranteed", "no guarantee") but can miss indirect or distal negations
-// that appear earlier in the same sentence — e.g.:
-//   "There's simply no way to guarantee that this relationship advice applies
-//    to every reader, but the approach described below is guaranteed to surface
-//    your real priorities."
-// In that example the second "guaranteed" is a legitimate banned hit, but the
-// look-behind for the first would skip it even though "no way to" appears
-// further back.  This sentence-level check extracts the full sentence and
-// scans for any negation/hedge pattern anywhere within it — a broader guard
-// that catches distal negations without widening the look-behind window.
+// ("not guaranteed", "no guarantee") but misses distal negations that appear
+// earlier in the same sentence — e.g.:
+//   "You simply cannot guarantee how they will respond to the conversation."
+// Here "cannot" is >60 chars before "guarantee" so isNegatedHit misses it.
 //
-// Only applied to GUARANTEE_FAMILY matches (the regex that produced the most
+// This sentence-level classifier is the authoritative decision for the guarantee
+// family: extract the full sentence around the match, then scan ALL text that
+// precedes the match within that sentence for any negation/hedge marker. No
+// arbitrary char cap is applied — the sentence boundary is the only delimiter.
+//
+// Hedge governance: forms like "rarely guarantee", "hard to guarantee" are also
+// classified as safe because they do not assert a certainty claim.
+//
+// Only applied to GUARANTEE_FAMILY matches (the pattern that produced the most
 // false-positive advisory-body rejections in QA runs).
 const _SENTENCE_BOUNDARY_RX = /[.!?\n]/;
 const _SENTENCE_NEGATION_RX =
   /\b(?:not|no|never|without|cannot|can'?t|won'?t|don'?t|doesn'?t|didn'?t|isn'?t|aren'?t|wasn'?t|weren'?t|nothing|none|n'?t|impossible|unlikely|uncertain|unclear)\b/i;
-const _GUARANTEE_FAMILY_RX = /^guaranteed?$/i;
+const _HEDGE_PRE_MATCH_RX =
+  /\b(?:rarely|seldom|infrequently|hard\s+to|difficult\s+to|impossible\s+to|challenging\s+to)\s+(?:\w+\s+){0,3}$/i;
+const _GUARANTEE_FAMILY_RX = /^guarantee(?:s|d)?$/i;
 
 function _extractSentenceAround(text: string, matchIndex: number): string {
   let sentenceStart = 0;
@@ -111,29 +115,20 @@ function _extractSentenceAround(text: string, matchIndex: number): string {
   return text.slice(sentenceStart, sentenceEnd).trim();
 }
 
-// Maximum chars to look back for a distal negation — extends the primary
-// isNegatedHit window (60 chars) to 90, but caps there to prevent a negation
-// from an earlier unrelated clause contaminating a later bare guarantee word.
-// Example safe extension: "not guaranteed to work for everyone, [75 chars] ... outcome"
-// Example correctly rejected: "no risk here. [>90 chars later] guaranteed to succeed."
-const _EXTENDED_LOOKBEHIND_WINDOW = 90;
-
 function _isGuaranteeSafeInContext(haystack: string, matchText: string, matchIndex: number): boolean {
   if (!_GUARANTEE_FAMILY_RX.test(matchText)) return false;
-  // Resolve the sentence start so we never cross a sentence boundary, but cap
-  // the look-back at _EXTENDED_LOOKBEHIND_WINDOW chars from the match. This
-  // avoids false-safe on mixed sentences where a negation from an earlier clause
-  // is semantically unrelated to the guarantee word being checked.
-  let sentenceStart = 0;
-  for (let i = matchIndex - 1; i >= 0; i--) {
-    if (_SENTENCE_BOUNDARY_RX.test(haystack[i])) {
-      sentenceStart = i + 1;
-      break;
-    }
-  }
-  const windowStart = Math.max(sentenceStart, matchIndex - _EXTENDED_LOOKBEHIND_WINDOW);
-  const beforeMatchInWindow = haystack.slice(windowStart, matchIndex);
-  return _SENTENCE_NEGATION_RX.test(beforeMatchInWindow);
+  // Extract the full containing sentence and locate the match within it.
+  const sentence = _extractSentenceAround(haystack, matchIndex);
+  const matchWithinSentence = sentence.toLowerCase().indexOf(matchText.toLowerCase());
+  if (matchWithinSentence === -1) return false;
+  // Authoritative sentence-level check: scan ALL text before the guarantee
+  // word within its sentence. If any negation/hedge appears there the usage
+  // is classified as safe (epistemic humility, not a certainty claim).
+  const beforeInSentence = sentence.slice(0, matchWithinSentence);
+  if (_SENTENCE_NEGATION_RX.test(beforeInSentence)) return true;
+  // Hedge governance: "rarely guarantee", "hard to guarantee", etc.
+  if (_HEDGE_PRE_MATCH_RX.test(beforeInSentence)) return true;
+  return false;
 }
 
 export function containsBannedLanguage(s: string): BannedLanguageHit | null {

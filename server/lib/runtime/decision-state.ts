@@ -150,13 +150,17 @@ export const CONSTRAINT_CATEGORY_RANK: Record<ConstraintCategory, number> = {
   opportunity: 1,
 };
 
-export type ExtractionSourcePriority = "explicit_user_input" | "decision_state_fact" | "phase_output" | "psych_interpretation";
+export type ExtractionSourcePriority = "explicit_user_input" | "decision_state_fact" | "phase_output" | "psych_interpretation" | "derived_from_prompt";
 
 export const EXTRACTION_SOURCE_PRIORITY_RANK: Record<ExtractionSourcePriority, number> = {
   explicit_user_input: 4,
   decision_state_fact: 3,
   phase_output: 2,
   psych_interpretation: 1,
+  // Task #1436 Fix C: fallback candidates derived directly from the user's prompt
+  // (not from phase outputs) carry the lowest possible rank — they never out-compete
+  // any genuine extracted candidate during deduplication / tie-breaking.
+  derived_from_prompt: 0,
 };
 
 export type WinningCriterion = "non_recoverability" | "time_sensitivity" | "dependency_impact" | "systemic_cascade" | "financial_impact" | "protected_system_override" | "category_rank" | "tie_break";

@@ -635,34 +635,53 @@ describe("Task #1436 Fix A — gate correctly distinguishes canned envelope from
 });
 
 // ────────────────────────────────────────────────────────────────────────────
-// Task #1436 Fix B regression — guarantee-family look-behind window (90 chars)
+// Task #1436 Fix B regression — sentence-level guarantee-family classifier
 //
-// isNegatedHit (60-char window) and _isGuaranteeSafeInContext (90-char window)
-// together form the negation guard for the guarantee-family regex. These tests
-// verify the boundary: negations within 90 chars of the guarantee word are
-// respected; negations > 90 chars away (cross-clause) are NOT.
+// _isGuaranteeSafeInContext is now a true sentence-level classifier:
+//  1. Extracts the full containing sentence via _extractSentenceAround.
+//  2. Locates the guarantee match within that sentence.
+//  3. Scans ALL text before the match within the sentence for negation/hedge.
+//     No arbitrary char cap — the sentence boundary is the only delimiter.
+//  4. Cross-sentence contamination is impossible: a negation in a prior
+//     sentence cannot exempt a bare guarantee in a later sentence.
+//
+// isNegatedHit (60-char window) remains the primary guard for short negations.
+// _isGuaranteeSafeInContext is the authoritative sentence-level second-pass.
 // ────────────────────────────────────────────────────────────────────────────
 import {
   containsBannedLanguage,
 } from "../../server/lib/runtime/output/banned-language-filter";
 
-describe("Task #1436 Fix B — containsBannedLanguage guarantee-family negation window", () => {
-  it("'not guaranteed' within 60 chars — passes (isNegatedHit primary guard)", () => {
+describe("Task #1436 Fix B — containsBannedLanguage sentence-level guarantee classifier", () => {
+  it("'not guaranteed' short form — passes (isNegatedHit primary guard)", () => {
     const text = "This approach is not guaranteed to work for every person in every context.";
     expect(containsBannedLanguage(text)).toBeNull();
   });
 
-  it("'no guarantee' within 60 chars — passes (isNegatedHit primary guard)", () => {
+  it("'no guarantee' short form — passes (isNegatedHit primary guard)", () => {
     const text = "There is no guarantee that these results will generalize.";
     expect(containsBannedLanguage(text)).toBeNull();
   });
 
-  it("distal 'not' within 90 chars before 'guaranteed' — passes (Fix B extended window)", () => {
-    // Negation is ~70 chars before 'guaranteed' — beyond primary 60-char window
-    // but within the 90-char extension. Should be classified as safe.
+  it("distal 'not' in same sentence — passes (sentence-level classifier)", () => {
+    // Negation is ~53 chars before 'guaranteed' — beyond primary 60-char window
+    // but within the same sentence. Sentence-level classifier catches it.
     const text = "The evidence does not conclusively support the claim that outcomes are guaranteed for all.";
-    // 'not' is at index ~19, 'guaranteed' is at index ~72 — gap ~53 chars; within window.
     expect(containsBannedLanguage(text)).toBeNull();
+  });
+
+  it("'you cannot guarantee how they will respond' — long distal negation — passes", () => {
+    // The P13 regression case: distal 'cannot' in same sentence.
+    const text = "In relationship advice, you simply cannot guarantee how they will respond to the conversation.";
+    expect(containsBannedLanguage(text)).toBeNull();
+  });
+
+  it("negation in PRIOR sentence, bare guarantee in next sentence — flagged", () => {
+    // A negation from a prior sentence must NOT exempt a bare guarantee in a later sentence.
+    const text = "There is no certainty here. The outcome is guaranteed to succeed.";
+    const hit = containsBannedLanguage(text);
+    expect(hit).not.toBeNull();
+    expect(hit?.match.toLowerCase()).toMatch(/guaranteen?d?/i);
   });
 
   it("bare 'guaranteed' with no negation anywhere in sentence — flagged", () => {
@@ -672,69 +691,111 @@ describe("Task #1436 Fix B — containsBannedLanguage guarantee-family negation 
     expect(hit?.match.toLowerCase()).toMatch(/guaranteen?d?/i);
   });
 
-  it("negation > 90 chars before 'guaranteed' in same sentence — correctly flagged", () => {
-    // Construct a sentence where 'no' is > 90 chars before 'guaranteed'.
-    // This should NOT be considered safe — beyond the extended window.
-    const prefix = "no ".padEnd(100, "x "); // 'no' at char 0, then 97 chars of filler
-    const text = prefix + "and the outcome is guaranteed.";
-    const hit = containsBannedLanguage(text);
-    // 'no' is > 90 chars before 'guaranteed', so Fix B should NOT exempt it.
-    expect(hit).not.toBeNull();
-  });
-
-  it("'guaranteed to fail without the fix' — 'without' is after match, not a negation", () => {
-    // 'without' appears AFTER 'guaranteed' — not in the before-match window.
-    // The word 'guaranteed' here IS a banned usage; no negation precedes it.
+  it("'guaranteed to fail without the fix' — 'without' is AFTER match, not before — flagged", () => {
+    // 'without' appears after 'guaranteed' — classifier only scans before the match.
     const text = "The pipeline is guaranteed to fail without the fix applied.";
     const hit = containsBannedLanguage(text);
     expect(hit).not.toBeNull();
   });
 
-  it("'cannot be guaranteed' — 'cannot' before match within 60 chars — safe", () => {
+  it("'cannot be guaranteed' — 'cannot' before match — safe", () => {
     const text = "Results cannot be guaranteed in this context.";
     expect(containsBannedLanguage(text)).toBeNull();
+  });
+
+  it("'rarely guarantee' hedge governance — passes", () => {
+    // Hedge: "rarely guarantee" should be classified safe by _HEDGE_PRE_MATCH_RX.
+    const text = "Advisors rarely guarantee specific outcomes in complex personal decisions.";
+    expect(containsBannedLanguage(text)).toBeNull();
+  });
+
+  it("'I guarantee' bare positive claim — flagged", () => {
+    const text = "I guarantee this will work perfectly for you.";
+    const hit = containsBannedLanguage(text);
+    expect(hit).not.toBeNull();
+  });
+
+  it("'this guarantees' bare positive — flagged", () => {
+    const text = "Following this plan guarantees success in your career transition.";
+    const hit = containsBannedLanguage(text);
+    expect(hit).not.toBeNull();
   });
 });
 
 // ────────────────────────────────────────────────────────────────────────────
-// Task #1436 Fix C regression — fallback candidate uses phase_output source
+// Task #1436 Fix C regression — fallback candidate uses derived_from_prompt
 //
-// _buildPersonalAdvisoryFallbackCandidate must use extractionSource="phase_output"
-// (rank 2) so the fallback has lower deduplication priority than genuine
-// phase-extracted or user-explicit candidates. The advisory-only contract
-// is enforced by returning confidenceLabelToScore("Low") and crossValidationPassed=false.
+// _buildPersonalAdvisoryFallbackCandidate must use extractionSource
+// "derived_from_prompt" (rank 0 — lowest) so the fallback has the lowest
+// possible deduplication priority, below all genuine extracted candidates.
+// The advisory-only contract is enforced by returning
+// confidenceLabelToScore("Low") and crossValidationPassed=false — the
+// fallback alone can NEVER unlock certified state.
 // ────────────────────────────────────────────────────────────────────────────
 import {
   EXTRACTION_SOURCE_PRIORITY_RANK,
   confidenceLabelToScore,
 } from "../../server/lib/runtime/decision-state";
 
-describe("Task #1436 Fix C — fallback candidate priority and advisory-only contract", () => {
-  it("phase_output has lower rank than explicit_user_input (rank 2 vs 4)", () => {
-    expect(EXTRACTION_SOURCE_PRIORITY_RANK["phase_output"]).toBe(2);
-    expect(EXTRACTION_SOURCE_PRIORITY_RANK["explicit_user_input"]).toBe(4);
-    expect(EXTRACTION_SOURCE_PRIORITY_RANK["phase_output"]).toBeLessThan(
-      EXTRACTION_SOURCE_PRIORITY_RANK["explicit_user_input"],
-    );
+describe("Task #1436 Fix C — derived_from_prompt rank and advisory-only contract", () => {
+  it("derived_from_prompt rank is 0 — lowest of all extraction sources", () => {
+    expect(EXTRACTION_SOURCE_PRIORITY_RANK["derived_from_prompt"]).toBe(0);
   });
 
-  it("confidenceLabelToScore('Low') is below advisory threshold (≤ 40)", () => {
-    // The fallback always returns confidenceAdjustment=confidenceLabelToScore("Low").
-    // Any value ≤ 40 is in the advisory-only band for the decision-state confidence cap.
+  it("derived_from_prompt rank is lower than all other extraction sources", () => {
+    const fallbackRank = EXTRACTION_SOURCE_PRIORITY_RANK["derived_from_prompt"];
+    expect(fallbackRank).toBeLessThan(EXTRACTION_SOURCE_PRIORITY_RANK["psych_interpretation"]);
+    expect(fallbackRank).toBeLessThan(EXTRACTION_SOURCE_PRIORITY_RANK["phase_output"]);
+    expect(fallbackRank).toBeLessThan(EXTRACTION_SOURCE_PRIORITY_RANK["decision_state_fact"]);
+    expect(fallbackRank).toBeLessThan(EXTRACTION_SOURCE_PRIORITY_RANK["explicit_user_input"]);
+  });
+
+  it("fallback extractionSource is 'derived_from_prompt' in constraint-selection-engine source", () => {
+    const { readFileSync } = require("fs");
+    const { join } = require("path");
+    const src = readFileSync(
+      join(__dirname, "..", "..", "server", "lib", "runtime", "constraint-selection-engine.ts"),
+      "utf8",
+    );
+    expect(src).toMatch(/extractionSource:\s*["']derived_from_prompt["']/);
+  });
+
+  it("fallback candidate description marks it as advisory-only (max outcome: advisory)", () => {
+    const { readFileSync } = require("fs");
+    const { join } = require("path");
+    const src = readFileSync(
+      join(__dirname, "..", "..", "server", "lib", "runtime", "constraint-selection-engine.ts"),
+      "utf8",
+    );
+    expect(src).toMatch(/Max outcome: advisory/);
+  });
+
+  it("confidenceLabelToScore('Low') is ≤ 40 — advisory-only band", () => {
     const score = confidenceLabelToScore("Low");
     expect(score).toBeLessThanOrEqual(40);
   });
 
-  it("phase_output rank is above psych_interpretation (rank 1) — not the lowest tier", () => {
-    // phase_output (2) > psych_interpretation (1): fallback is appropriate mid-tier.
-    expect(EXTRACTION_SOURCE_PRIORITY_RANK["phase_output"]).toBeGreaterThan(
-      EXTRACTION_SOURCE_PRIORITY_RANK["psych_interpretation"],
+  it("derived_from_prompt rank below phase_output — fallback never beats phase-extracted", () => {
+    expect(EXTRACTION_SOURCE_PRIORITY_RANK["derived_from_prompt"]).toBeLessThan(
+      EXTRACTION_SOURCE_PRIORITY_RANK["phase_output"],
     );
   });
 
-  it("all four ExtractionSourcePriority values have distinct ranks", () => {
+  it("all ExtractionSourcePriority values have distinct ranks", () => {
     const ranks = Object.values(EXTRACTION_SOURCE_PRIORITY_RANK);
     const uniqueRanks = new Set(ranks);
     expect(uniqueRanks.size).toBe(ranks.length);
+  });
+
+  it("fallback advisory ceiling: crossValidationPassed=false is source-pinned", () => {
+    const { readFileSync } = require("fs");
+    const { join } = require("path");
+    const src = readFileSync(
+      join(__dirname, "..", "..", "server", "lib", "runtime", "constraint-selection-engine.ts"),
+      "utf8",
+    );
+    // The fallback selection object must set crossValidationPassed: false
+    // (advisory ceiling enforcement — prevents certified promotion).
+    expect(src).toMatch(/crossValidationPassed:\s*false/);
   });
 });

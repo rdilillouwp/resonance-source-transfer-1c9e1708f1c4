@@ -913,11 +913,12 @@ export async function extractConstraintsFromPhaseOutputs(
       decision_state_fact: [],
       phase_output: [],
       psych_interpretation: [],
+      derived_from_prompt: [],
     };
     for (const e of rawEntries) bySource[e.source].push(e);
 
     const kept: typeof rawEntries = [];
-    for (const source of ["explicit_user_input", "decision_state_fact", "phase_output", "psych_interpretation"] as ExtractionSourcePriority[]) {
+    for (const source of ["explicit_user_input", "decision_state_fact", "phase_output", "psych_interpretation", "derived_from_prompt"] as ExtractionSourcePriority[]) {
       for (const entry of bySource[source]) {
         if (kept.length < MAX_EXTRACTION_CANDIDATES) kept.push(entry);
       }
@@ -981,21 +982,20 @@ function _buildPersonalAdvisoryFallbackCandidate(
     trimmed.length <= 160
       ? trimmed
       : `${trimmed.slice(0, 157)}...`;
-  // Task #1436 Fix C (corrected): use extractionSource "phase_output" (rank 2)
-  // rather than "explicit_user_input" (rank 4). The fallback is DERIVED from the
-  // user's prompt text, not an explicitly stated constraint by the user — semantically
-  // closer to a phase-output inference. Rank-2 prevents the fallback from winning
-  // deduplication priority over any genuine phase-extracted candidates.
+  // Task #1436 Fix C: use extractionSource "derived_from_prompt" (rank 0 — lowest).
+  // The fallback constraint is synthesized directly from the user's prompt text,
+  // NOT inferred from phase outputs. Rank 0 ensures it never out-competes any
+  // genuine extracted candidate during deduplication or tie-breaking.
   //
   // Advisory-only guarantee: the caller ALWAYS returns this with
-  // confidenceAdjustment=confidenceLabelToScore("Low"), and crossValidationPassed
-  // is false — these two signals together cap the session at advisory and prevent
-  // promotion to certified outcomes.
+  // confidenceAdjustment=confidenceLabelToScore("Low") and crossValidationPassed=false.
+  // These two signals together cap the session ceiling at advisory; this fallback
+  // alone can NEVER unlock certified state.
   return {
     constraint,
     category: "opportunity",
     source: "extracted",
-    extractionSource: "phase_output",
+    extractionSource: "derived_from_prompt",
     affectedSystem: "personal_decision_context",
     failureMode: "unresolved_ambiguity",
     consequencePath: "decision_paralysis_risk",
