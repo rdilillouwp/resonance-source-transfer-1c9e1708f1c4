@@ -314,6 +314,7 @@ export interface PublicStatus {
     disclosure: string;
   } | null;
   protocolOutput: string | null; protocolComplete: boolean;
+  finalPublicAnswerSource?: string | null;
   synthesisInProgress?: boolean;
   hardlockReason: string | null;
   knowledgeGapDetected?: boolean;

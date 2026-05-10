@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useRef, useEffect } from "react";
 import ReactMarkdown from "react-markdown";
 import { useMutation } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
@@ -426,10 +426,32 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
     },
   });
 
+  // Task #1426 — diagnostic log guard: emit once per sessionId per mount.
+  const loggedSessionRef = useRef<number | null>(null);
+
   const completedCount = status?.completedCount ?? 0;
   const routePhaseCount = status?.routePhaseCount ?? TOTAL_PHASES;
   const synthesizing = synthesizingProp ?? !!status?.synthesisInProgress;
   const hasProgressiveOutput = !!status?.protocolOutput && !status?.protocolComplete && !synthesizing && runState !== "hardlocked" && runState !== "awaiting_clarification" && !containsLiveRefusal(status?.protocolOutput ?? "");
+
+  // Task #1426 — detect provisional fallback state. True only when the
+  // progressive-output path would fire AND the source is provisional_baseline_fallback.
+  const isProvisionalFallback =
+    !!status?.protocolOutput &&
+    !containsLiveRefusal(status.protocolOutput) &&
+    status?.finalPublicAnswerSource === "provisional_baseline_fallback" &&
+    !status?.protocolComplete;
+
+  // Task #1426 — emit diagnostic log once per sessionId per mount via ref guard.
+  // useEffect runs after paint so it never fires twice in strict-mode double-invoke.
+  useEffect(() => {
+    if (!isProvisionalFallback || sessionId === null) return;
+    if (loggedSessionRef.current === sessionId) return;
+    loggedSessionRef.current = sessionId;
+    console.log(
+      `[protocol-ui] provisional baseline fallback rendered sessionId=${sessionId} publicationState=${status?.publicState ?? null} finalPublicAnswerSource=provisional_baseline_fallback`,
+    );
+  }, [isProvisionalFallback, sessionId, status?.publicState]);
 
   const stageLabel = useMemo(() => {
     if (synthesizing) return "Synthesizing final answer";
@@ -909,6 +931,51 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
             })()
           ) : status?.protocolOutput && !containsLiveRefusal(status.protocolOutput) ? (
             (() => {
+              // Task #1426 — provisional fallback guard.
+              // containsLiveRefusal already cleared above so true refusal/safety states
+              // are never masked. If source is provisional_baseline_fallback, render a
+              // distinctive warning block and suppress ALL baseline-derived body text.
+              if (isProvisionalFallback) {
+                const canRetryProvisional = completedCount > 0 && sessionId !== null;
+                return (
+                  <div className="flex flex-col flex-1 gap-3" data-testid="panel-provisional-fallback">
+                    <div className="flex items-start gap-3 p-3 rounded-lg" style={{ background: "rgba(245,158,11,0.05)", border: "1px solid rgba(245,158,11,0.20)" }}>
+                      <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" style={{ color: "rgba(245,158,11,0.75)" }} />
+                      <div className="flex-1 min-w-0">
+                        <p className="text-[12px] font-semibold font-mono mb-1" style={{ color: "rgba(245,158,11,0.90)" }} data-testid="text-provisional-fallback-heading">
+                          Deep analysis did not produce a unique result
+                        </p>
+                        <p className="text-[11px] font-mono leading-relaxed" style={{ color: "rgba(255,255,255,0.45)" }} data-testid="text-provisional-fallback-body">
+                          The standard AI baseline is the only output available for this run. The comparison panel on the left contains that result.
+                        </p>
+                      </div>
+                    </div>
+                    {canRetryProvisional && (
+                      <div className="flex items-center gap-2">
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => retrySynthesisMutation.mutate()}
+                          disabled={retrySynthesisMutation.isPending}
+                          className="text-[11px] font-mono h-7 gap-1.5"
+                          style={{ borderColor: "rgba(245,158,11,0.30)", color: "rgba(245,158,11,0.85)" }}
+                          data-testid="button-retry-synthesis-provisional"
+                        >
+                          {retrySynthesisMutation.isPending
+                            ? <Loader2 className="w-3 h-3 animate-spin" />
+                            : <RefreshCw className="w-3 h-3" />
+                          }
+                          Retry Synthesis
+                        </Button>
+                        <span className="text-[10px] font-mono" style={{ color: "rgba(255,255,255,0.25)" }}>
+                          Re-runs synthesis using existing phase outputs
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                );
+              }
+
               const { cleanOutput } = parseDepthPreview(status.protocolOutput);
               const normalizedOutput = normalizeRawProtocolText(cleanOutput);
               return (
