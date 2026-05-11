@@ -17005,6 +17005,7 @@ Be specific about content differences, not process details. Do not mention inter
         selfCorrectionReport: wasAutoCorrected && isAdmin ? selfCorrectionInfo : null,
         structureBlocks: getStructureBlocks(sessionId),
         synthesisProgressSteps: getSynthesisProgress(sessionId),
+        routePhaseIds: protocolPhaseRoute,
         remainingPhaseIds: status === "running" ? (() => {
           const completedIds = new Set(passedPhases.map(pe => pe.phaseId));
           return sessionPhaseRoute.filter(id => !completedIds.has(id));

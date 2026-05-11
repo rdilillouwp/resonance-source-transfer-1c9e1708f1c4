@@ -1696,18 +1696,19 @@ export default function PublicHome() {
         retries: p.retries ?? 0,
       }));
     }
+    const routeIds: string[] | undefined = status?.routePhaseIds;
     const engineTotal = mainRoutePhaseCount > 0 ? mainRoutePhaseCount : TOTAL_PHASES;
     return Array.from({ length: engineTotal }, (_, i) => {
       const num = i + 1;
-      const phaseId = ALL_PHASE_IDS[i] ?? null;
-      const label = phaseId ? (PHASE_NAME_MAP[phaseId] ?? null) : null;
+      const phaseId = routeIds?.[i] ?? (i < ALL_PHASE_IDS.length ? ALL_PHASE_IDS[i] : `phase_${num}`);
+      const label = PHASE_NAME_MAP[phaseId] ?? null;
       let state: "complete" | "processing" | "pending" | "hardlock" = "pending";
       if (num <= completedCount) state = "complete";
       else if (runState === "running" && num === completedCount + 1) state = "processing";
       else if (runState === "hardlocked" && num === completedCount + 1) state = "hardlock";
-      return { phaseNumber: num, phaseId: phaseId ?? undefined, label: label ?? undefined, state, retries: 0 };
+      return { phaseNumber: num, phaseId, label: label ?? undefined, state, retries: 0 };
     });
-  }, [completedCount, runState, status?.phaseTimeline, mainRoutePhaseCount]);
+  }, [completedCount, runState, status?.phaseTimeline, status?.routePhaseIds, mainRoutePhaseCount]);
 
   const inlineEngineRef = useRef<HTMLDivElement>(null);
 
