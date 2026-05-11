@@ -211,9 +211,10 @@ app.use((req, res, next) => {
     console.error("[SECURITY] Failed to clear legacy admin sessions:", err);
   }
 
-  // TODO(Task #1461 follow-up): Move this legacy inline migration to a versioned
-  // SQL migration file. It is guarded by IF NOT EXISTS and is a no-op on databases
-  // where the index already exists, but should live in migrations/ for consistency.
+  // Task #1470: phase_executions dedup + unique index now live in
+  // migrations/0048_phase_executions_session_phase_unique.sql. As a
+  // defense-in-depth check (Replit deployments do not run drizzle-kit
+  // migrate automatically), verify the index exists at boot.
   try {
     const { db: migDb } = await import("./db");
     const { sql: migSql } = await import("drizzle-orm");
@@ -221,32 +222,14 @@ app.use((req, res, next) => {
       SELECT 1 FROM pg_indexes WHERE indexname = 'phase_executions_session_phase_unique'
     `).then(r => r.rows);
     if (!idxCheck) {
-      console.log("[MIGRATION] Deduplicating phase_executions before adding unique constraint...");
-      await migDb.execute(migSql`
-        UPDATE audit_logs SET phase_execution_id = NULL
-        WHERE phase_execution_id IS NOT NULL
-        AND phase_execution_id NOT IN (
-          SELECT DISTINCT ON (session_id, phase_id) id
-          FROM phase_executions
-          ORDER BY session_id, phase_id, updated_at DESC
-        )
-      `);
-      await migDb.execute(migSql`
-        DELETE FROM phase_executions
-        WHERE id NOT IN (
-          SELECT DISTINCT ON (session_id, phase_id) id
-          FROM phase_executions
-          ORDER BY session_id, phase_id, updated_at DESC
-        )
-      `);
-      await migDb.execute(migSql`
-        CREATE UNIQUE INDEX IF NOT EXISTS phase_executions_session_phase_unique
-        ON phase_executions (session_id, phase_id)
-      `);
-      console.log("[MIGRATION] phase_executions unique constraint applied successfully");
+      console.error(
+        "[MIGRATION] FATAL: phase_executions_session_phase_unique index missing. " +
+          "Apply migrations/0048_phase_executions_session_phase_unique.sql before booting."
+      );
+      process.exit(1);
     }
   } catch (err) {
-    console.error("[MIGRATION] FATAL: Failed to apply phase_executions unique constraint:", err);
+    console.error("[MIGRATION] FATAL: Failed to verify phase_executions unique index:", err);
     process.exit(1);
   }
 

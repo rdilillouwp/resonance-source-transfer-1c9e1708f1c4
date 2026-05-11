@@ -358,6 +358,13 @@
       "when": 1746852000000,
       "tag": "0047_document_chunks_unique_index",
       "breakpoints": true
+    },
+    {
+      "idx": 51,
+      "version": "7",
+      "when": 1746938400000,
+      "tag": "0048_phase_executions_session_phase_unique",
+      "breakpoints": true
     }
   ]
 }
