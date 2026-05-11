@@ -170,6 +170,19 @@ app.use((req, res, next) => {
 });
 
 (async () => {
+  // Task #1461: Run pending migrations before anything else so the DB schema
+  // is up-to-date before schema-health checks, seeds, or route registration.
+  // drizzle-orm's migrate() is idempotent — it reads drizzle.__drizzle_migrations
+  // and only applies entries not yet recorded. Safe to run on every boot.
+  const { runMigrations } = await import("./lib/boot/run-migrations");
+  const migStart = Date.now();
+  const migResult = await runMigrations();
+  if (!migResult.applied) {
+    console.error(`[MIGRATIONS] Failed to apply migrations: ${migResult.error}`);
+    process.exit(1);
+  }
+  console.log(`[MIGRATIONS] Migration check completed in ${Date.now() - migStart}ms`);
+
   const { checkSchemaHealth } = await import("./lib/schema-health");
   try {
     const health = await checkSchemaHealth();
@@ -181,10 +194,7 @@ app.use((req, res, next) => {
       if (health.missingColumns.length > 0) {
         console.error(`[SCHEMA-HEALTH] Missing columns: ${health.missingColumns.map(c => `${c.table}.${c.column}`).join(", ")}`);
       }
-      // Task #1052 step 7: post-merge runs `drizzle-kit migrate` against the
-      // canonical journal — fix drift by adding a migration entry, not by
-      // force-syncing schema.ts to the database.
-      console.error("[SCHEMA-HEALTH] Run 'npx drizzle-kit generate' to author a migration for the schema drift, then 'npx drizzle-kit migrate' to apply it.");
+      console.error("[SCHEMA-HEALTH] Run 'npx drizzle-kit generate' to author a migration for the schema drift, then 'npm run db:migrate' to apply it.");
       process.exit(1);
     }
     console.log(`[SCHEMA-HEALTH] Schema validation passed at ${health.checkedAt}`);
@@ -201,6 +211,9 @@ app.use((req, res, next) => {
     console.error("[SECURITY] Failed to clear legacy admin sessions:", err);
   }
 
+  // TODO(Task #1461 follow-up): Move this legacy inline migration to a versioned
+  // SQL migration file. It is guarded by IF NOT EXISTS and is a no-op on databases
+  // where the index already exists, but should live in migrations/ for consistency.
   try {
     const { db: migDb } = await import("./db");
     const { sql: migSql } = await import("drizzle-orm");

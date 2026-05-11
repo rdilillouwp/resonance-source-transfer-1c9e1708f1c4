@@ -9,7 +9,7 @@ set -e
 # this script — `migrate` is idempotent (skips already-applied
 # entries) and Drizzle-tracked, so prior good state is reproducible.
 npm install
-npx drizzle-kit migrate
+npm run db:migrate
 
 echo "--- Backfilling persisted TerminalAssessment (Task #924) ---"
 # Idempotent — only updates rows where terminal_assessment IS NULL.
