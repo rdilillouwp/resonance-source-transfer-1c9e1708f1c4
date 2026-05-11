@@ -34,6 +34,28 @@ export async function requireAdminToken(req: Request, res: Response): Promise<bo
 }
 
 /**
+ * Gate a handler behind session-token or admin auth.
+ * Returns true when the caller is authorized, false (with 401 sent) otherwise.
+ */
+export async function requireSessionToken(req: any, res: any): Promise<boolean> {
+  const isAccountAdmin = await checkIsAdmin(req);
+  if (isAccountAdmin) return true;
+
+  const token = getSessionToken(req);
+  if (!token) {
+    res.status(401).json({ message: "Access token required. Please enter your invite code." });
+    return false;
+  }
+  const { storage } = await import("../../storage");
+  const valid = await storage.validateSessionToken(token);
+  if (!valid) {
+    res.status(401).json({ message: "Invalid or expired access token. Please re-enter your invite code." });
+    return false;
+  }
+  return true;
+}
+
+/**
  * Structured error logger for API handlers. Keeps a single, grep-able format.
  */
 export function logApiError(req: Request, err: unknown, label?: string): void {

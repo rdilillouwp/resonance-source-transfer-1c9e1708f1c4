@@ -1,0 +1,635 @@
+import { Router } from "express";
+import { z } from "zod";
+import { storage } from "../storage";
+import { db } from "../db";
+import { sql } from "drizzle-orm";
+import { requireAdminToken, logApiError } from "../lib/http/helpers";
+import { loadProtocolDefinition } from "../lib/http/route-helpers";
+import { logSessionEvent } from "../lib/runtime/audit-logger";
+import { injectRetrospectiveFailure, precomputeInjectionSignatures, type FailureCode } from "../lib/runtime/failure-hardening-engine";
+
+const router = Router();
+
+// ── Operations Dashboard (Cost & Speed) ────────────────────────────────────
+router.get("/api/admin/operations/summary", async (req, res) => {
+  if (!(await requireAdminToken(req, res))) return;
+  try {
+    const result = await db.execute(sql`
+      SELECT
+        COUNT(DISTINCT a.session_id) AS total_sessions,
+        COALESCE(SUM((a.details->>'promptTokens')::int), 0) AS total_prompt_tokens,
+        COALESCE(SUM((a.details->>'completionTokens')::int), 0) AS total_completion_tokens
+      FROM audit_logs a
+      WHERE a.action IN ('phase_passed', 'phase_failed')
+        AND a.details->>'promptTokens' IS NOT NULL
+    `);
+
+    const routeResult = await db.execute(sql`
+      SELECT
+        s.route_profile,
+        COUNT(DISTINCT s.id) AS session_count,
+        COALESCE(SUM((a.details->>'promptTokens')::int), 0) AS total_prompt_tokens,
+        COALESCE(SUM((a.details->>'completionTokens')::int), 0) AS total_completion_tokens,
+        COUNT(DISTINCT a.session_id) AS sessions_with_data
+      FROM sessions s
+      LEFT JOIN audit_logs a ON a.session_id = s.id
+        AND a.action IN ('phase_passed', 'phase_failed')
+        AND a.details->>'promptTokens' IS NOT NULL
+      WHERE s.status IN ('completed', 'hardlocked', 'hardlocked_reviewable', 'running', 'in_progress')
+      GROUP BY s.route_profile
+      ORDER BY session_count DESC
+    `);
+
+    const phaseSkipResult = await db.execute(sql`
+      SELECT
+        s.id AS session_id,
+        s.route_profile,
+        array_length(COALESCE(s.phase_route::text[], ARRAY[]::text[]), 1) AS route_length
+      FROM sessions s
+      WHERE s.status = 'completed'
+        AND s.phase_route IS NOT NULL
+      ORDER BY s.created_at DESC
+      LIMIT 500
+    `);
+
+    const latencyResult = await db.execute(sql`
+      SELECT
+        s.id AS session_id,
+        s.route_profile,
+        EXTRACT(EPOCH FROM (s.updated_at - s.created_at)) AS duration_seconds
+      FROM sessions s
+      WHERE s.status = 'completed'
+      ORDER BY s.created_at DESC
+      LIMIT 500
+    `);
+
+    const row = (result as any).rows?.[0] || {};
+    const totalSessions = parseInt(row.total_sessions || "0", 10);
+    const totalPromptTokens = parseInt(row.total_prompt_tokens || "0", 10);
+    const totalCompletionTokens = parseInt(row.total_completion_tokens || "0", 10);
+
+    const { estimateCost } = await import("../lib/pricing-lookup");
+
+    const modelCostResult = await db.execute(sql`
+      SELECT
+        COALESCE(a.details->>'model', 'gpt-4o') AS model,
+        COALESCE(SUM((a.details->>'promptTokens')::int), 0) AS prompt_tokens,
+        COALESCE(SUM((a.details->>'completionTokens')::int), 0) AS completion_tokens
+      FROM audit_logs a
+      WHERE a.action IN ('phase_passed', 'phase_failed')
+        AND a.details->>'promptTokens' IS NOT NULL
+      GROUP BY COALESCE(a.details->>'model', 'gpt-4o')
+    `);
+    const modelCostRows = (modelCostResult as any).rows || [];
+    const totalCost = modelCostRows.reduce((sum: number, r: any) => {
+      return sum + estimateCost(parseInt(r.prompt_tokens || "0", 10), parseInt(r.completion_tokens || "0", 10), r.model);
+    }, 0);
+    const avgCostPerSession = totalSessions > 0 ? totalCost / totalSessions : 0;
+
+    const latencyRows = (latencyResult as any).rows || [];
+    const validLatencies = latencyRows.filter((r: any) => parseFloat(r.duration_seconds) > 0 && parseFloat(r.duration_seconds) < 7200);
+    const avgLatencySeconds = validLatencies.length > 0
+      ? validLatencies.reduce((sum: number, r: any) => sum + parseFloat(r.duration_seconds), 0) / validLatencies.length
+      : 0;
+
+    const protocolDef = loadProtocolDefinition();
+    const totalAllPhases = protocolDef.phases.filter((p: any) => p.order != null && p.id).length;
+    const skipRows = (phaseSkipResult as any).rows || [];
+    const avgRouteLength = skipRows.length > 0
+      ? skipRows.reduce((sum: number, r: any) => sum + parseInt(r.route_length || "0", 10), 0) / skipRows.length
+      : totalAllPhases;
+    const avgSkippedPhases = totalAllPhases - avgRouteLength;
+    const skipRate = totalAllPhases > 0 ? avgSkippedPhases / totalAllPhases : 0;
+
+    const routeRows = (routeResult as any).rows || [];
+    const routeCostResult = await db.execute(sql`
+      SELECT
+        s.route_profile,
+        COALESCE(a.details->>'model', 'gpt-4o') AS model,
+        COALESCE(SUM((a.details->>'promptTokens')::int), 0) AS prompt_tokens,
+        COALESCE(SUM((a.details->>'completionTokens')::int), 0) AS completion_tokens
+      FROM sessions s
+      JOIN audit_logs a ON a.session_id = s.id
+        AND a.action IN ('phase_passed', 'phase_failed')
+        AND a.details->>'promptTokens' IS NOT NULL
+      WHERE s.status IN ('completed', 'hardlocked', 'hardlocked_reviewable', 'running', 'in_progress')
+      GROUP BY s.route_profile, COALESCE(a.details->>'model', 'gpt-4o')
+    `);
+    const routeCostRows = (routeCostResult as any).rows || [];
+    const routeCostMap = new Map<string, number>();
+    for (const r of routeCostRows) {
+      const rp = r.route_profile || "unknown";
+      const cost = estimateCost(parseInt(r.prompt_tokens || "0", 10), parseInt(r.completion_tokens || "0", 10), r.model);
+      routeCostMap.set(rp, (routeCostMap.get(rp) || 0) + cost);
+    }
+    const routeProfiles = routeRows.map((r: any) => {
+      const rp = r.route_profile || "unknown";
+      const sessionCount = parseInt(r.session_count || "0", 10);
+      const sessionsWithData = parseInt(r.sessions_with_data || "0", 10);
+      const totalCostForRoute = routeCostMap.get(rp) || 0;
+      return {
+        routeProfile: rp,
+        sessionCount,
+        totalPromptTokens: parseInt(r.total_prompt_tokens || "0", 10),
+        totalCompletionTokens: parseInt(r.total_completion_tokens || "0", 10),
+        avgCost: sessionsWithData > 0 ? totalCostForRoute / sessionsWithData : 0,
+      };
+    });
+
+    const avgSavingsPerSession = avgSkippedPhases * avgCostPerSession / (avgRouteLength > 0 ? avgRouteLength : 1);
+
+    res.json({
+      totalSessions,
+      totalPromptTokens,
+      totalCompletionTokens,
+      totalCost,
+      avgCostPerSession,
+      avgLatencySeconds,
+      avgSkippedPhases: Math.round(avgSkippedPhases * 10) / 10,
+      phaseSkipRate: Math.round(skipRate * 1000) / 10,
+      avgSavingsPerSession: Math.round(avgSavingsPerSession * 10000) / 10000,
+      routeProfiles,
+    });
+  } catch (err: any) {
+    console.error("[operations] summary error:", err);
+    res.status(500).json({ message: "Failed to load operations summary" });
+  }
+});
+
+router.get("/api/admin/operations/sessions", async (req, res) => {
+  if (!(await requireAdminToken(req, res))) return;
+  try {
+    const limit = Math.min(parseInt(req.query.limit as string || "50", 10), 200);
+    const offset = parseInt(req.query.offset as string || "0", 10);
+
+    const result = await db.execute(sql`
+      SELECT
+        s.id,
+        s.status,
+        s.provider,
+        s.route_profile,
+        s.created_at,
+        s.updated_at,
+        EXTRACT(EPOCH FROM (s.updated_at - s.created_at)) AS duration_seconds,
+        array_length(COALESCE(s.phase_route::text[], ARRAY[]::text[]), 1) AS route_length,
+        (
+          SELECT json_agg(json_build_object(
+            'phaseId', a.details->>'phaseId',
+            'phaseName', a.details->>'phaseName',
+            'model', a.details->>'model',
+            'provider', a.details->>'provider',
+            'promptTokens', (a.details->>'promptTokens')::int,
+            'completionTokens', (a.details->>'completionTokens')::int,
+            'retries', (a.details->>'retries')::int,
+            'status', a.action,
+            'createdAt', a.created_at
+          ) ORDER BY a.created_at)
+          FROM audit_logs a
+          WHERE a.session_id = s.id
+            AND a.action IN ('phase_passed', 'phase_failed')
+            AND a.details->>'phaseId' IS NOT NULL
+        ) AS phases
+      FROM sessions s
+      WHERE s.status IN ('completed', 'hardlocked', 'hardlocked_reviewable', 'running', 'in_progress', 'failed')
+      ORDER BY s.created_at DESC
+      LIMIT ${limit} OFFSET ${offset}
+    `);
+
+    const { estimateCost } = await import("../lib/pricing-lookup");
+
+    const rows = ((result as any).rows || []).map((r: any) => {
+      const phases = (r.phases || []).map((p: any) => {
+        const pt = typeof p.promptTokens === "number" ? p.promptTokens : 0;
+        const ct = typeof p.completionTokens === "number" ? p.completionTokens : 0;
+        return {
+          ...p,
+          promptTokens: pt,
+          completionTokens: ct,
+          estimatedCost: (pt > 0 || ct > 0)
+            ? estimateCost(pt, ct, p.model || "gpt-4o")
+            : 0,
+        };
+      });
+      const totalPrompt = phases.reduce((s: number, p: any) => s + (p.promptTokens || 0), 0);
+      const totalCompletion = phases.reduce((s: number, p: any) => s + (p.completionTokens || 0), 0);
+      const totalCost = phases.reduce((s: number, p: any) => s + (p.estimatedCost || 0), 0);
+
+      return {
+        id: r.id,
+        status: r.status,
+        provider: r.provider,
+        routeProfile: r.route_profile,
+        createdAt: r.created_at,
+        updatedAt: r.updated_at,
+        durationSeconds: parseFloat(r.duration_seconds || "0"),
+        routeLength: parseInt(r.route_length || "0", 10),
+        totalPromptTokens: totalPrompt,
+        totalCompletionTokens: totalCompletion,
+        totalCost,
+        phases,
+      };
+    });
+
+    res.json(rows);
+  } catch (err: any) {
+    console.error("[operations] sessions error:", err);
+    res.status(500).json({ message: "Failed to load session details" });
+  }
+});
+
+router.get("/api/admin/operations/models", async (req, res) => {
+  if (!(await requireAdminToken(req, res))) return;
+  try {
+    const result = await db.execute(sql`
+      SELECT
+        a.details->>'model' AS model,
+        a.details->>'provider' AS provider,
+        COUNT(*) AS call_count,
+        COALESCE(SUM((a.details->>'promptTokens')::int), 0) AS total_prompt_tokens,
+        COALESCE(SUM((a.details->>'completionTokens')::int), 0) AS total_completion_tokens
+      FROM audit_logs a
+      WHERE a.action IN ('phase_passed', 'phase_failed')
+        AND a.details->>'model' IS NOT NULL
+      GROUP BY a.details->>'model', a.details->>'provider'
+      ORDER BY total_prompt_tokens DESC
+    `);
+
+    const { estimateCost, getModelPricing } = await import("../lib/pricing-lookup");
+
+    const rows = ((result as any).rows || []).map((r: any) => {
+      const promptTokens = parseInt(r.total_prompt_tokens || "0", 10);
+      const completionTokens = parseInt(r.total_completion_tokens || "0", 10);
+      const modelName = r.model || "unknown";
+      const pricing = getModelPricing(modelName);
+      return {
+        model: modelName,
+        displayName: pricing.displayName,
+        provider: r.provider || pricing.provider,
+        callCount: parseInt(r.call_count || "0", 10),
+        totalPromptTokens: promptTokens,
+        totalCompletionTokens: completionTokens,
+        totalTokens: promptTokens + completionTokens,
+        estimatedCost: estimateCost(promptTokens, completionTokens, modelName),
+        inputPer1k: pricing.inputPer1k,
+        outputPer1k: pricing.outputPer1k,
+      };
+    });
+
+    res.json(rows);
+  } catch (err: any) {
+    console.error("[operations] models error:", err);
+    res.status(500).json({ message: "Failed to load model usage" });
+  }
+});
+
+router.get("/api/admin/operations/trends", async (req, res) => {
+  if (!(await requireAdminToken(req, res))) return;
+  try {
+    const sessionCountResult = await db.execute(sql`
+      SELECT
+        DATE(a.created_at) AS day,
+        COUNT(DISTINCT a.session_id) AS session_count,
+        COALESCE(SUM((a.details->>'promptTokens')::int), 0) AS total_prompt_tokens,
+        COALESCE(SUM((a.details->>'completionTokens')::int), 0) AS total_completion_tokens,
+        COUNT(*) AS phase_calls
+      FROM audit_logs a
+      WHERE a.action IN ('phase_passed', 'phase_failed')
+        AND a.details->>'promptTokens' IS NOT NULL
+        AND a.created_at >= NOW() - INTERVAL '30 days'
+      GROUP BY DATE(a.created_at)
+      ORDER BY day ASC
+    `);
+
+    const modelCostByDayResult = await db.execute(sql`
+      SELECT
+        DATE(a.created_at) AS day,
+        COALESCE(a.details->>'model', 'gpt-4o') AS model,
+        COALESCE(SUM((a.details->>'promptTokens')::int), 0) AS prompt_tokens,
+        COALESCE(SUM((a.details->>'completionTokens')::int), 0) AS completion_tokens
+      FROM audit_logs a
+      WHERE a.action IN ('phase_passed', 'phase_failed')
+        AND a.details->>'promptTokens' IS NOT NULL
+        AND a.created_at >= NOW() - INTERVAL '30 days'
+      GROUP BY DATE(a.created_at), COALESCE(a.details->>'model', 'gpt-4o')
+    `);
+
+    const latencyResult = await db.execute(sql`
+      SELECT
+        DATE(s.created_at) AS day,
+        AVG(EXTRACT(EPOCH FROM (s.updated_at - s.created_at))) AS avg_latency_seconds
+      FROM sessions s
+      WHERE s.status = 'completed'
+        AND s.created_at >= NOW() - INTERVAL '30 days'
+      GROUP BY DATE(s.created_at)
+      ORDER BY day ASC
+    `);
+
+    const { estimateCost } = await import("../lib/pricing-lookup");
+
+    const latencyMap = new Map<string, number>();
+    for (const r of ((latencyResult as any).rows || [])) {
+      const dayKey = r.day instanceof Date ? r.day.toISOString().split("T")[0] : String(r.day);
+      latencyMap.set(dayKey, parseFloat(r.avg_latency_seconds || "0"));
+    }
+
+    const dayCostMap = new Map<string, number>();
+    for (const r of ((modelCostByDayResult as any).rows || [])) {
+      const dayStr = r.day instanceof Date ? r.day.toISOString().split("T")[0] : String(r.day);
+      const cost = estimateCost(parseInt(r.prompt_tokens || "0", 10), parseInt(r.completion_tokens || "0", 10), r.model);
+      dayCostMap.set(dayStr, (dayCostMap.get(dayStr) || 0) + cost);
+    }
+
+    const rows = ((sessionCountResult as any).rows || []).map((r: any) => {
+      const dayStr = r.day instanceof Date ? r.day.toISOString().split("T")[0] : String(r.day);
+      return {
+        day: dayStr,
+        sessionCount: parseInt(r.session_count || "0", 10),
+        totalPromptTokens: parseInt(r.total_prompt_tokens || "0", 10),
+        totalCompletionTokens: parseInt(r.total_completion_tokens || "0", 10),
+        phaseCalls: parseInt(r.phase_calls || "0", 10),
+        estimatedCost: dayCostMap.get(dayStr) || 0,
+        avgLatencySeconds: latencyMap.get(dayStr) ?? null,
+      };
+    });
+
+    res.json(rows);
+  } catch (err: any) {
+    console.error("[operations] trends error:", err);
+    res.status(500).json({ message: "Failed to load trend data" });
+  }
+});
+
+// --- MULTI-PERSONA LIVE EVALUATION RUNNER ---
+router.post("/api/admin/evaluation/run", async (req, res) => {
+  try {
+    if (!(await requireAdminToken(req, res))) return;
+
+    const { inviteCode } = req.body;
+    if (!inviteCode || typeof inviteCode !== "string" || !inviteCode.trim()) {
+      return res.status(400).json({ message: "inviteCode is required" });
+    }
+
+    res.setHeader("Content-Type", "text/event-stream");
+    res.setHeader("Cache-Control", "no-cache");
+    res.setHeader("Connection", "keep-alive");
+    res.setHeader("X-Accel-Buffering", "no");
+    res.flushHeaders();
+
+    const baseUrl = `http://127.0.0.1:${process.env.PORT || 5000}`;
+
+    const { runEvaluation } = await import("../lib/evaluation/runner");
+
+    const sendEvent = (data: unknown) => {
+      try {
+        res.write(`data: ${JSON.stringify(data)}\n\n`);
+        if ((res as any).flush) (res as any).flush();
+      } catch (e) {
+        console.error("[EVAL] Failed to write SSE event:", e);
+      }
+    };
+
+    sendEvent({ type: "started", totalPersonas: 17 });
+
+    let finalProgress: any = null;
+    await runEvaluation(inviteCode.trim(), baseUrl, (progress) => {
+      finalProgress = progress;
+      sendEvent({ type: "progress", progress });
+    });
+
+    if (finalProgress) {
+      const { generateReport } = await import("../lib/evaluation/report-generator");
+      const report = generateReport(finalProgress);
+      const terminalType = finalProgress.status === "complete" ? "complete" : "error";
+      sendEvent({ type: terminalType, progress: finalProgress, report: { json: report.json, markdown: report.markdown } });
+    }
+
+    res.end();
+  } catch (err: any) {
+    console.error("[EVAL] Error in evaluation run:", err);
+    try {
+      res.write(`data: ${JSON.stringify({ type: "error", message: err?.message || "Internal server error" })}\n\n`);
+      res.end();
+    } catch (writeErr) {
+      console.error("[EVAL] Failed to write error event:", writeErr);
+    }
+  }
+});
+
+// ── TASK #582: ADES + SLFL Admin Routes ─────────────────────────────────
+// Admin-only endpoints for viewing hardening logs, memory entries, and stats.
+// All routes require admin token.
+// ──────────────────────────────────────────────────────────────────────────
+
+router.get("/api/admin/hardening/logs", async (req, res) => {
+  if (!(await requireAdminToken(req, res))) return;
+  try {
+    const limit = Math.min(parseInt((req.query.limit as string) || "100"), 500);
+    const logs = await storage.getRunHardeningLogs(limit);
+    res.json({ logs });
+  } catch (err) {
+    console.error("[HARDENING-ADMIN] Failed to fetch hardening logs:", err);
+    res.status(500).json({ error: "Failed to fetch hardening logs" });
+  }
+});
+
+router.get("/api/admin/hardening/memory", async (req, res) => {
+  if (!(await requireAdminToken(req, res))) return;
+  try {
+    const limit = Math.min(parseInt((req.query.limit as string) || "100"), 500);
+    const entries = await storage.getHardeningMemoryEntries(limit);
+    res.json({ entries });
+  } catch (err) {
+    console.error("[HARDENING-ADMIN] Failed to fetch memory entries:", err);
+    res.status(500).json({ error: "Failed to fetch memory entries" });
+  }
+});
+
+router.get("/api/admin/hardening/stats", async (req, res) => {
+  if (!(await requireAdminToken(req, res))) return;
+  try {
+    const stats = await storage.getHardeningStats();
+    res.json(stats);
+  } catch (err) {
+    console.error("[HARDENING-ADMIN] Failed to fetch hardening stats:", err);
+    res.status(500).json({ error: "Failed to fetch hardening stats" });
+  }
+});
+
+router.get("/api/admin/hardening/rules", async (req, res) => {
+  if (!(await requireAdminToken(req, res))) return;
+  try {
+    const rules = await storage.getActiveHardeningRules();
+    res.json({ rules });
+  } catch (err) {
+    console.error("[HARDENING-ADMIN] Failed to fetch active rules:", err);
+    res.status(500).json({ error: "Failed to fetch active rules" });
+  }
+});
+
+// TASK #582: Root-pattern escalation visibility (threshold D).
+// Returns audit log entries with action = slfl_root_pattern_escalation, representing
+// failure codes that have reached the highest recurrence threshold and been flagged for
+// systemic review. These are distinct from threshold-C corrective rule activations.
+router.get("/api/admin/hardening/escalations", async (req, res) => {
+  if (!(await requireAdminToken(req, res))) return;
+  try {
+    const limit = Math.min(parseInt((req.query.limit as string) || "100"), 500);
+    const allLogs = await storage.getAuditLogs(undefined);
+    const escalations = allLogs
+      .filter(l => l.action === "slfl_root_pattern_escalation")
+      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+      .slice(0, limit);
+    res.json({ escalations });
+  } catch (err) {
+    console.error("[HARDENING-ADMIN] Failed to fetch root-pattern escalations:", err);
+    res.status(500).json({ error: "Failed to fetch escalations" });
+  }
+});
+
+// --- SLFL RETROSPECTIVE FAILURE INJECTION ---
+// TASK #590: Allow admins to inject missed failures retroactively into SLFL memory,
+// using the same severity, recurrence, and escalation pipeline as live failures.
+router.post("/api/admin/slfl/inject-failure", async (req, res) => {
+  if (!(await requireAdminToken(req, res))) return;
+
+  const bodySchema = z.object({
+    sessionId: z.number().int().positive(),
+    outputText: z.string().min(1),
+    failureCodes: z.array(
+      z.enum(["F1","F2","F3","F4","F5","F6","F7","F8","F9","F10","F11","F12"])
+    ).min(1),
+    scenarioText: z.string().optional(),
+    triggerReasons: z.record(z.string()).optional(),
+  });
+
+  const parsed = bodySchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({ error: "Invalid request body.", issues: parsed.error.issues });
+  }
+
+  const { sessionId, outputText, failureCodes, triggerReasons } = parsed.data;
+  let { scenarioText } = parsed.data;
+
+  let inputSource = "provided_scenario_text";
+  try {
+    const logs = await storage.getAuditLogs(sessionId);
+    const inputLog = logs.find(l => l.action === "session_input");
+    if (inputLog?.prompt) {
+      scenarioText = inputLog.prompt;
+      inputSource = "stored_session_input";
+    }
+  } catch {
+    // Fall through to provided scenarioText
+  }
+
+  if (!scenarioText) {
+    return res.status(422).json({ error: "Could not find original session input and no scenarioText fallback provided." });
+  }
+
+  // Log which input source was used (spec 2.3: log source used)
+  await logSessionEvent(sessionId, "slfl_retrospective_injection_source", {
+    inputSource,
+    failureCodes,
+    scenarioTextLength: scenarioText.length,
+  }).catch(() => {});
+
+  // Validate that all triggerReasons keys belong to failureCodes (spec 2.3)
+  if (triggerReasons) {
+    const invalidKeys = Object.keys(triggerReasons).filter(k => !failureCodes.includes(k as FailureCode));
+    if (invalidKeys.length > 0) {
+      return res.status(400).json({ error: `triggerReasons contains keys not in failureCodes: ${invalidKeys.join(", ")}` });
+    }
+  }
+
+  // Precompute normalized signatures once per request — reused across all codes to avoid
+  // redundant normalizeForSignature calls proportional to the number of failure codes.
+  const precomputed = precomputeInjectionSignatures(scenarioText, outputText);
+
+  const results: Array<{ code: string; created: boolean; updated: boolean; deduped: boolean; recurrenceCount: number }> = [];
+
+  for (const code of failureCodes) {
+    const reason = triggerReasons?.[code] || `Retrospective admin injection for failure code ${code}`;
+    try {
+      const result = await injectRetrospectiveFailure(
+        scenarioText,
+        outputText,
+        code as FailureCode,
+        reason,
+        sessionId,
+        precomputed,
+      );
+
+      results.push({
+        code,
+        created: result.created,
+        updated: result.updated,
+        deduped: result.deduped,
+        recurrenceCount: result.recurrenceCount,
+      });
+    } catch (err) {
+      console.error(`[SLFL-ADMIN] Failed to inject failure ${code} for session ${sessionId}:`, err);
+      results.push({ code, created: false, updated: false, deduped: false, recurrenceCount: 0 });
+    }
+  }
+
+  const injectedCount = results.filter(r => r.created || r.updated).length;
+  const httpStatus = results.some(r => !r.created && !r.updated && !r.deduped) ? 207 : 200;
+  return res.status(httpStatus).json({
+    injected: injectedCount,
+    codes: results.map(r => r.code),
+    results: results,
+    details: results,
+  });
+});
+
+// --- ADMIN ISSUE REPORTS ---
+router.get("/api/admin/reports/count", async (req, res) => {
+  if (!(await requireAdminToken(req, res))) return;
+  try {
+    const counts = await storage.countUserReportsByStatus();
+    return res.json(counts);
+  } catch (err: any) {
+    console.error("[REPORTS] GET /api/admin/reports/count error:", err);
+    return res.status(500).json({ error: "Internal server error." });
+  }
+});
+
+router.get("/api/admin/reports", async (req, res) => {
+  if (!(await requireAdminToken(req, res))) return;
+  try {
+    const status = typeof req.query.status === "string" && req.query.status !== "all" ? req.query.status : undefined;
+    const category = typeof req.query.category === "string" && req.query.category !== "all" ? req.query.category : undefined;
+    const limit = Math.min(parseInt((req.query.limit as string) || "50", 10), 200);
+    const offset = parseInt((req.query.offset as string) || "0", 10);
+    const result = await storage.listUserReports({ status, category, limit, offset });
+    return res.json(result);
+  } catch (err: any) {
+    console.error("[REPORTS] GET /api/admin/reports error:", err);
+    return res.status(500).json({ error: "Internal server error." });
+  }
+});
+
+router.patch("/api/admin/reports/:id", async (req, res) => {
+  if (!(await requireAdminToken(req, res))) return;
+  try {
+    const id = parseInt(req.params.id, 10);
+    if (isNaN(id)) return res.status(400).json({ error: "Invalid report ID." });
+    const schema = z.object({
+      status: z.enum(["open", "investigating", "resolved", "dismissed"]).optional(),
+      adminNote: z.string().max(5000).optional(),
+    });
+    const parsed = schema.safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ error: "Invalid data." });
+    const updateData: Record<string, unknown> = { ...parsed.data };
+    if (parsed.data.status === "resolved") updateData.resolvedAt = new Date();
+    const updated = await storage.updateUserReport(id, parsed.data);
+    return res.json(updated);
+  } catch (err: any) {
+    console.error("[REPORTS] PATCH /api/admin/reports/:id error:", err);
+    return res.status(500).json({ error: "Internal server error." });
+  }
+});
+
+
+
+export default router;

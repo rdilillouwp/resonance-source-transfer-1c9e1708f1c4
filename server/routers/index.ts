@@ -5,6 +5,15 @@ import { verifyRouter } from "./verify";
 import { webhooksRouter } from "./webhooks";
 import memoryRouter from "./memory";
 import evidenceRouter from "./evidence";
+import analyticsRouter from "./analytics";
+import benchmarksRouter from "./benchmarks";
+import billingRouter from "./billing";
+import emergenceRouter from "./emergence";
+import evolutionRouter from "./evolution";
+import explainRouter from "./explain";
+import invitesRouter from "./invites";
+import operationsRouter from "./operations";
+import patternsRouter from "./patterns";
 
 /**
  * Mount domain routers onto the Express app.
@@ -24,16 +33,19 @@ import evidenceRouter from "./evidence";
  *   - webhooks      : PayPal webhook ingestion
  *   - memory        : adaptive-memory entries + status (Zod-validated)
  *   - evidence      : ECPE intake/score/evaluate (Zod-validated)
+ *   - analytics     : admin usage/cost, session usage, enriched IP detail
+ *   - benchmarks    : benchmark system, cases, harness, failure-family regression
+ *   - billing       : admin billing orgs, keys, credits, tiers, entitlements
+ *   - emergence     : admin EFDL, intelligence backfill, final answer backfill
+ *   - evolution     : system evolution layer, benchmark cases, anomaly clusters
+ *   - explain       : ECPE endpoints, explanations, forensic audit, adaptive intel
+ *   - invites       : admin bans, QA bypass, invite codes, access requests
+ *   - operations    : cost & speed dashboard, evaluation runner, issue reports
+ *   - patterns      : cross-run patterns, behavioral feedback, resonance patterns
  *
  * Shared HTTP helpers (so future router extractions are mechanical):
  *   server/lib/http/helpers.ts — getSessionToken, requireAdminToken,
  *   logApiError, getClientIp, AuthedRequest.
- *
- * Domains still inside `server/routes.ts` (deferred — see task drift notes):
- *   auth, sessions, billing, admin (broad), public-api, benchmark-harness,
- *   certificates (non-verify), governance, ades-monitor,
- *   email/notifications, intelligence, EFDL, and the long tail of /api/admin/*
- *   diagnostic endpoints.
  */
 export function mountDomainRouters(app: Express): void {
   app.use(runtimeStatsRouter);
@@ -42,4 +54,13 @@ export function mountDomainRouters(app: Express): void {
   app.use(webhooksRouter);
   app.use(memoryRouter);
   app.use(evidenceRouter);
+  app.use(analyticsRouter);
+  app.use(benchmarksRouter);
+  app.use(billingRouter);
+  app.use(emergenceRouter);
+  app.use(evolutionRouter);
+  app.use(explainRouter);
+  app.use(invitesRouter);
+  app.use(operationsRouter);
+  app.use(patternsRouter);
 }
