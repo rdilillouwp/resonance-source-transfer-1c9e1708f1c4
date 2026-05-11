@@ -61,6 +61,53 @@ const INTERNAL_SECTION_PATTERNS = [
   /^[-\s]*FINAL\s+OUTPUT\s+PACKAGE\b/i,
 ];
 
+// Conservative subset of INTERNAL_SECTION_PATTERNS used when no FINAL OUTPUT PACKAGE
+// marker is present (e.g. Claude/Gemini, which may not emit GPT-style packaging markers).
+// The full INTERNAL_SECTION_PATTERNS list contains many terms that can appear in
+// legitimate analytical content (IRONY, GAP ANALYSIS, SIGNALS:, FOREGROUND, etc.)
+// and running stripInternalSections on unmarked Claude output causes those sections
+// and everything after them to be silently dropped — the root cause of the 0.8x
+// public output ratio observed in session 180 (Admin+Claude).
+// This conservative list only includes patterns that are unambiguously protocol-internal
+// and will never appear in substantive analytical output from any provider.
+const CONSERVATIVE_INTERNAL_PATTERNS = [
+  /^[-\s]*GPT FAILURE\b/i,
+  /^[-\s]*WHAT NORMAL AI WOULD DO\b/i,
+  /^[-\s]*SUPPRESSION RISK SCORE\b/i,
+  /^[-\s]*SUPPRESSION OVERRIDES\b/i,
+  /^[-\s]*PHASE COMPLETION MATRIX\b/i,
+  /^[-\s]*STRUCTURAL DEVIATION REPORT\b/i,
+  /^[-\s]*RUNTIME TERMINATION LOG\b/i,
+  /^[-\s]*SESSION ARCHIVE\b/i,
+  /^[-\s]*INTEGRITY PRE-REPORT\b/i,
+  /^[-\s]*CORRECTION LOG\b/i,
+  /^[-\s]*BEHAVIORAL COMMIT\b/i,
+  /^[-\s]*RESPONSE.GENERATION LOGIC\b/i,
+  /^[-\s]*STORED SESSION ELEMENT\b/i,
+  /^[-\s]*RECURSIVE VALIDATION\b/i,
+  /^[-\s]*STRUCTURAL CORRUPTION\b/i,
+  /^[-\s]*PHASE.MIXING\b/i,
+  /^[-\s]*suppression_risk_score\b/,
+  /^[-\s]*suppression_overrides\b/,
+  /^[-\s]*platform_risk_map\b/,
+  /^[-\s]*FINAL\s+OUTPUT\s+PACKAGE\b/i,
+];
+
+function isConservativeInternalLine(line: string): boolean {
+  const trimmed = line.trim();
+  return CONSERVATIVE_INTERNAL_PATTERNS.some(p => p.test(trimmed));
+}
+
+// Light strip for provider output that lacks FOP packaging markers.
+// Unlike stripInternalSections (which skips entire blocks below matching headers),
+// this only removes individual lines that are unambiguously protocol-internal.
+// It does NOT skip subsequent content — each line is evaluated independently.
+function lightStripInternalArtifacts(text: string): string {
+  const lines = text.split("\n");
+  const result = lines.filter(line => !isConservativeInternalLine(line));
+  return result.join("\n").replace(/\n{3,}/g, "\n\n").trim();
+}
+
 const FINAL_OUTPUT_MARKERS = [
   /^[-\s#*]*FINAL\s+OUTPUT\s+PACKAGE\b/i,
   /^\*\*final_output_package\*\*$/i,
@@ -193,10 +240,14 @@ export function sanitizeProtocolOutput(raw: string | null): string | null {
   const fopLine = findFinalOutputLine(lines);
 
   if (fopLine === -1) {
+    // No FINAL OUTPUT PACKAGE marker — provider did not emit GPT-style packaging
+    // (common for Claude and Gemini). Use the conservative strip so we don't
+    // over-strip legitimate analytical sections (IRONY, GAP ANALYSIS, SIGNALS:,
+    // etc.) that the full stripInternalSections would silently drop.
     const endIdx = findSectionBreakAfter(lines, 0);
     const content = lines.slice(0, endIdx).join("\n").trim();
     if (!content || content.length < 20) return null;
-    let cleaned = stripInternalSections(content);
+    let cleaned = lightStripInternalArtifacts(content);
     cleaned = cleaned.replace(/\n{3,}/g, "\n\n");
     return cleaned && cleaned.length >= 20 ? cleaned : null;
   }

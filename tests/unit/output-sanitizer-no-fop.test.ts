@@ -1,0 +1,345 @@
+// ═══════════════════════════════════════════════════════════════════════════
+// sanitizeProtocolOutput — no-FOP (Claude/Gemini) path regression tests
+//
+// Task #198 / #199: Claude produces output without FINAL OUTPUT PACKAGE
+// markers. The sanitizer's fopLine === -1 branch previously called
+// stripInternalSections which uses INTERNAL_SECTION_PATTERNS containing
+// terms like IRONY, GAP ANALYSIS, SIGNALS:, FOREGROUND that appear in
+// legitimate analytical content. When any matched, everything after it was
+// silently dropped — root cause of the 0.8x public output ratio seen in
+// session 180 (Admin+Claude had 4.6x admin output but only 0.8x public).
+//
+// Fix: the fopLine === -1 branch now calls lightStripInternalArtifacts
+// (conservative subset: only unambiguously protocol-internal labels) so
+// legitimate analytical sections are preserved in full.
+// ═══════════════════════════════════════════════════════════════════════════
+
+import { describe, it, expect } from "vitest";
+import { sanitizeProtocolOutput } from "../../server/lib/output-sanitizer";
+
+describe("sanitizeProtocolOutput — no-FOP marker (Claude/Gemini) path", () => {
+  describe("Regression: analytical section terms that appeared in INTERNAL_SECTION_PATTERNS must be preserved", () => {
+    it("preserves content after an IRONY section heading", () => {
+      const claudeOutput = [
+        "LITERARY ANALYSIS",
+        "",
+        "The poem operates on several registers simultaneously.",
+        "",
+        "IRONY",
+        "",
+        "The speaker's claim of detachment is undercut by the urgency of the imagery.",
+        "",
+        "METAPHOR",
+        "",
+        "The mirror motif recurs as a symbol of self-scrutiny.",
+      ].join("\n");
+
+      const result = sanitizeProtocolOutput(claudeOutput);
+      expect(result).not.toBeNull();
+      expect(result).toContain("IRONY");
+      expect(result).toContain("The speaker's claim of detachment");
+      expect(result).toContain("METAPHOR");
+      expect(result).toContain("The mirror motif");
+    });
+
+    it("preserves content after a GAP ANALYSIS section heading", () => {
+      const claudeOutput = [
+        "STRATEGIC OVERVIEW",
+        "",
+        "The current product strategy covers three market segments.",
+        "",
+        "GAP ANALYSIS",
+        "",
+        "The mid-market segment lacks a dedicated pricing tier.",
+        "",
+        "RECOMMENDATIONS",
+        "",
+        "Introduce a mid-tier plan at the $49 price point.",
+      ].join("\n");
+
+      const result = sanitizeProtocolOutput(claudeOutput);
+      expect(result).not.toBeNull();
+      expect(result).toContain("GAP ANALYSIS");
+      expect(result).toContain("The mid-market segment lacks a dedicated pricing tier.");
+      expect(result).toContain("RECOMMENDATIONS");
+      expect(result).toContain("Introduce a mid-tier plan");
+    });
+
+    it("preserves content after a SIGNALS: line", () => {
+      const claudeOutput = [
+        "BEHAVIORAL ASSESSMENT",
+        "",
+        "The subject demonstrates consistent patterns of avoidance.",
+        "",
+        "SIGNALS:",
+        "- Withdrawal from social interactions",
+        "- Reduced verbal output in group settings",
+        "",
+        "CLINICAL IMPLICATIONS",
+        "",
+        "These signals are consistent with anxiety-driven avoidance.",
+      ].join("\n");
+
+      const result = sanitizeProtocolOutput(claudeOutput);
+      expect(result).not.toBeNull();
+      expect(result).toContain("SIGNALS:");
+      expect(result).toContain("Withdrawal from social interactions");
+      expect(result).toContain("CLINICAL IMPLICATIONS");
+      expect(result).toContain("anxiety-driven avoidance");
+    });
+
+    it("preserves content after a FOREGROUND section heading", () => {
+      const claudeOutput = [
+        "VISUAL ANALYSIS",
+        "",
+        "The composition employs contrast effectively.",
+        "",
+        "FOREGROUND",
+        "",
+        "The subject occupies the lower-left quadrant, creating visual tension.",
+        "",
+        "BACKGROUND",
+        "",
+        "Negative space directs attention toward the subject.",
+      ].join("\n");
+
+      const result = sanitizeProtocolOutput(claudeOutput);
+      expect(result).not.toBeNull();
+      expect(result).toContain("FOREGROUND");
+      expect(result).toContain("lower-left quadrant");
+      expect(result).toContain("BACKGROUND");
+      expect(result).toContain("Negative space");
+    });
+
+    it("preserves content after ADAPTATION NOTES", () => {
+      const claudeOutput = [
+        "CROSS-CULTURAL REVIEW",
+        "",
+        "The source text carries regional idioms that require adaptation.",
+        "",
+        "ADAPTATION NOTES",
+        "",
+        "The phrase 'knock on wood' should be localized for Brazilian Portuguese audiences.",
+        "",
+        "FINAL RECOMMENDATIONS",
+        "",
+        "Prioritize naturalness over literal accuracy.",
+      ].join("\n");
+
+      const result = sanitizeProtocolOutput(claudeOutput);
+      expect(result).not.toBeNull();
+      expect(result).toContain("ADAPTATION NOTES");
+      expect(result).toContain("knock on wood");
+      expect(result).toContain("FINAL RECOMMENDATIONS");
+    });
+
+    it("preserves content after EMOTIONAL DEFENSES", () => {
+      const claudeOutput = [
+        "PSYCHOLOGICAL PROFILE",
+        "",
+        "The client employs several consistent defensive patterns.",
+        "",
+        "EMOTIONAL DEFENSES",
+        "",
+        "Intellectualization and projection are the dominant mechanisms.",
+        "",
+        "TREATMENT CONSIDERATIONS",
+        "",
+        "Gradual exposure to emotional content may be beneficial.",
+      ].join("\n");
+
+      const result = sanitizeProtocolOutput(claudeOutput);
+      expect(result).not.toBeNull();
+      expect(result).toContain("EMOTIONAL DEFENSES");
+      expect(result).toContain("Intellectualization and projection");
+      expect(result).toContain("TREATMENT CONSIDERATIONS");
+    });
+  });
+
+  describe("Conservative strip: unambiguously protocol-internal labels are removed", () => {
+    it("removes a GPT FAILURE line", () => {
+      const raw = [
+        "Substantive analysis content here.",
+        "GPT FAILURE",
+        "This line should not appear.",
+        "More analysis content.",
+      ].join("\n");
+
+      const result = sanitizeProtocolOutput(raw);
+      expect(result).not.toBeNull();
+      expect(result).not.toContain("GPT FAILURE");
+      expect(result).toContain("Substantive analysis content here.");
+    });
+
+    it("removes a WHAT NORMAL AI WOULD DO line", () => {
+      const raw = [
+        "The answer to your question is nuanced.",
+        "WHAT NORMAL AI WOULD DO",
+        "This is the standard response.",
+        "Continued analysis.",
+      ].join("\n");
+
+      const result = sanitizeProtocolOutput(raw);
+      expect(result).not.toBeNull();
+      expect(result).not.toContain("WHAT NORMAL AI WOULD DO");
+      expect(result).toContain("The answer to your question is nuanced.");
+    });
+
+    it("removes PHASE COMPLETION MATRIX lines", () => {
+      const raw = [
+        "Primary analysis body.",
+        "PHASE COMPLETION MATRIX",
+        "Phase 1: complete",
+        "More substantive content.",
+      ].join("\n");
+
+      const result = sanitizeProtocolOutput(raw);
+      expect(result).not.toBeNull();
+      expect(result).not.toContain("PHASE COMPLETION MATRIX");
+      expect(result).toContain("Primary analysis body.");
+    });
+
+    it("removes STRUCTURAL DEVIATION REPORT lines", () => {
+      const raw = [
+        "Core analytical content.",
+        "STRUCTURAL DEVIATION REPORT",
+        "No deviations.",
+        "Continuing analysis.",
+      ].join("\n");
+
+      const result = sanitizeProtocolOutput(raw);
+      expect(result).not.toBeNull();
+      expect(result).not.toContain("STRUCTURAL DEVIATION REPORT");
+      expect(result).toContain("Core analytical content.");
+    });
+
+    it("removes SESSION ARCHIVE and stops at it", () => {
+      const raw = [
+        "Main content body.",
+        "More main content.",
+        "SESSION ARCHIVE",
+        "Archive data that should not appear.",
+      ].join("\n");
+
+      const result = sanitizeProtocolOutput(raw);
+      expect(result).not.toBeNull();
+      expect(result).not.toContain("SESSION ARCHIVE");
+      expect(result).not.toContain("Archive data");
+      expect(result).toContain("Main content body.");
+    });
+
+    it("removes RUNTIME TERMINATION LOG and stops at it", () => {
+      const raw = [
+        "Phase output content.",
+        "RUNTIME TERMINATION LOG",
+        "This should not appear.",
+      ].join("\n");
+
+      const result = sanitizeProtocolOutput(raw);
+      expect(result).not.toBeNull();
+      expect(result).not.toContain("RUNTIME TERMINATION LOG");
+      expect(result).toContain("Phase output content.");
+    });
+  });
+
+  describe("Proportionality: Claude output length is preserved", () => {
+    it("output ratio stays near 1.0 when no protocol markers are present", () => {
+      const longClaudeOutput = Array.from({ length: 20 }, (_, i) =>
+        `SECTION ${i + 1}\n\nThis is substantive analytical content for section ${i + 1}. ` +
+        `It includes detailed reasoning, evidence, and conclusions relevant to the topic. ` +
+        `The analysis draws on multiple perspectives and acknowledges complexity.`
+      ).join("\n\n");
+
+      const result = sanitizeProtocolOutput(longClaudeOutput);
+      expect(result).not.toBeNull();
+      const ratio = result!.length / longClaudeOutput.length;
+      expect(ratio).toBeGreaterThan(0.9);
+    });
+
+    it("output with IRONY, SIGNALS:, GAP ANALYSIS, FOREGROUND sections is not collapsed", () => {
+      const fullClaudeOutput = [
+        "LITERARY INTERPRETATION",
+        "Extended analysis of the text's thematic concerns.",
+        "",
+        "IRONY",
+        "The narrator's stated confidence masks deep uncertainty about the future.",
+        "",
+        "SIGNALS:",
+        "- Repeated use of conditional phrasing",
+        "- Avoidance of definitive statements",
+        "",
+        "GAP ANALYSIS",
+        "The text leaves the resolution deliberately ambiguous.",
+        "",
+        "FOREGROUND",
+        "The central image of water functions as a boundary marker.",
+        "",
+        "EMOTIONAL DEFENSES",
+        "The narrator intellectualizes grief rather than engaging with it directly.",
+        "",
+        "SYNTHESIS",
+        "The poem operates as a meditation on irresolution.",
+      ].join("\n");
+
+      const result = sanitizeProtocolOutput(fullClaudeOutput);
+      expect(result).not.toBeNull();
+
+      const sectionCount = [
+        "IRONY", "SIGNALS:", "GAP ANALYSIS", "FOREGROUND",
+        "EMOTIONAL DEFENSES", "SYNTHESIS",
+      ].filter(s => result!.includes(s)).length;
+
+      expect(sectionCount).toBe(6);
+      const ratio = result!.length / fullClaudeOutput.length;
+      expect(ratio).toBeGreaterThan(0.9);
+    });
+  });
+
+  describe("FOP path (GPT-style) is unaffected", () => {
+    it("GPT output with FINAL OUTPUT PACKAGE still routes through the FOP path", () => {
+      const gptOutput = [
+        "INTERNAL PROCESSING",
+        "Some internal analysis.",
+        "",
+        "FINAL OUTPUT PACKAGE",
+        "",
+        "Here is the clean final answer for the user.",
+        "It spans multiple paragraphs.",
+        "",
+        "SESSION ARCHIVE",
+        "Internal archive data.",
+      ].join("\n");
+
+      const result = sanitizeProtocolOutput(gptOutput);
+      expect(result).not.toBeNull();
+      expect(result).toContain("Here is the clean final answer for the user.");
+      expect(result).not.toContain("FINAL OUTPUT PACKAGE");
+      expect(result).not.toContain("SESSION ARCHIVE");
+      expect(result).not.toContain("Internal archive data.");
+    });
+  });
+
+  describe("Edge cases", () => {
+    it("returns null for null input", () => {
+      expect(sanitizeProtocolOutput(null)).toBeNull();
+    });
+
+    it("returns null for empty string", () => {
+      expect(sanitizeProtocolOutput("")).toBeNull();
+    });
+
+    it("returns null for very short content (< 20 chars)", () => {
+      expect(sanitizeProtocolOutput("short")).toBeNull();
+    });
+
+    it("handles clean plain-prose Claude output unchanged", () => {
+      const prose =
+        "The most important consideration in evaluating this question is the distinction " +
+        "between correlation and causation. Multiple studies have examined this relationship " +
+        "and found consistent patterns, though the mechanisms remain debated.";
+      const result = sanitizeProtocolOutput(prose);
+      expect(result).not.toBeNull();
+      expect(result!.length).toBeGreaterThan(100);
+    });
+  });
+});
