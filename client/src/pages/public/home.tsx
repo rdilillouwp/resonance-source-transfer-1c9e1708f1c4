@@ -10,6 +10,7 @@ import {
 import {
   Loader2, CheckCircle2, AlertCircle, RefreshCw,
   FileText, ChevronDown, CheckCheck, Square, MessageSquare, Key, Trash2, Flag,
+  Terminal, Zap, ShieldCheck,
 } from "lucide-react";
 import type { SelectedAnalysisType } from "@/lib/analysis-types";
 
@@ -1810,6 +1811,47 @@ export default function PublicHome() {
 
                   {!returningChecking && returningPhases === null && (runState === "idle" || runState === "error") && (
                     <>
+                      <div className="glass-panel rounded-xl overflow-hidden" style={{ border: "1px solid rgba(0,229,255,0.10)" }} data-testid="panel-getting-started">
+                        <div className="px-4 py-2.5 border-b flex items-center gap-2" style={{ borderColor: "rgba(0,229,255,0.08)", background: "rgba(0,229,255,0.03)" }}>
+                          <Terminal className="w-3.5 h-3.5" style={{ color: "rgba(0,229,255,0.90)" }} />
+                          <span className="font-orbitron text-[11px] tracking-[0.12em] uppercase" style={{ color: "rgba(0,229,255,0.92)" }}>Getting Started</span>
+                        </div>
+                        <div className="px-4 py-3 space-y-1.5">
+                          <div className="flex items-start gap-2">
+                            <div className="w-1.5 h-1.5 rounded-full mt-1.5 shrink-0" style={{ background: "rgba(0,229,255,0.80)" }} />
+                            <span className="text-[12px] font-mono" style={{ color: "rgba(229,233,240,0.72)" }}>Describe the decision you're working through — or paste any document, question, or situation</span>
+                          </div>
+                          <div className="flex items-start gap-2">
+                            <div className="w-1.5 h-1.5 rounded-full mt-1.5 shrink-0" style={{ background: "rgba(0,229,255,0.80)" }} />
+                            <span className="text-[12px] font-mono" style={{ color: "rgba(229,233,240,0.72)" }}>Choose a <span style={{ color: "rgba(0,229,255,0.92)" }}>Focus Area</span> for targeted depth, or leave it on Auto</span>
+                          </div>
+                          <div className="flex items-start gap-2">
+                            <div className="w-1.5 h-1.5 rounded-full mt-1.5 shrink-0" style={{ background: "rgba(0,229,255,0.80)" }} />
+                            <span className="text-[12px] font-mono" style={{ color: "rgba(229,233,240,0.72)" }}>Hit <span style={{ color: "rgba(0,229,255,0.92)" }}>Analyze</span> and you'll see where the answer holds up — and where it doesn't</span>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="glass-panel rounded-xl overflow-hidden" style={{ border: "1px solid rgba(251,191,36,0.12)" }} data-testid="panel-what-makes-different">
+                        <div className="px-4 py-2.5 border-b flex items-center gap-2" style={{ borderColor: "rgba(251,191,36,0.08)", background: "rgba(251,191,36,0.03)" }}>
+                          <Zap className="w-3.5 h-3.5" style={{ color: "rgba(251,191,36,0.92)" }} />
+                          <span className="font-orbitron text-[11px] tracking-[0.12em] uppercase" style={{ color: "rgba(251,191,36,0.90)" }}>What Makes This Different</span>
+                        </div>
+                        <div className="px-4 py-3 grid grid-cols-1 sm:grid-cols-3 gap-2">
+                          <div className="flex items-start gap-2">
+                            <Zap className="w-3 h-3 shrink-0 mt-0.5" style={{ color: "rgba(251,191,36,0.72)" }} />
+                            <span className="text-[11px] font-mono" style={{ color: "rgba(229,233,240,0.65)" }}>Surfaces hidden risks and unstated assumptions</span>
+                          </div>
+                          <div className="flex items-start gap-2">
+                            <ShieldCheck className="w-3 h-3 shrink-0 mt-0.5" style={{ color: "rgba(251,191,36,0.72)" }} />
+                            <span className="text-[11px] font-mono" style={{ color: "rgba(229,233,240,0.65)" }}>Every conclusion is verified before you see it</span>
+                          </div>
+                          <div className="flex items-start gap-2">
+                            <ShieldCheck className="w-3 h-3 shrink-0 mt-0.5" style={{ color: "rgba(251,191,36,0.72)" }} />
+                            <span className="text-[11px] font-mono" style={{ color: "rgba(229,233,240,0.65)" }}>Flags uncertainty instead of inventing answers</span>
+                          </div>
+                        </div>
+                      </div>
 
                       <ProviderPanel
                         selectedProvider={provider}
