@@ -1,13 +1,11 @@
 #!/bin/bash
 set -e
-# Task #1052 step 7 (#793): merges run `drizzle-kit migrate` against the
-# 40-entry _journal.json so production state is journal-derivable. The
-# previous merge-time strategy (force-syncing schema.ts directly to the
-# database) synthesised the diff at merge time and silently swallowed
-# any drift between schema.ts and the migrations directory.
+# Task #1461: merges run `npm run db:migrate` (scripts/migrate.ts) which
+# applies pending SQL migration files from migrations/ via drizzle-orm's
+# built-in migrator, with advisory-lock protection for concurrency safety.
 # Rollback procedure: revert the offending migration commit, re-run
-# this script — `migrate` is idempotent (skips already-applied
-# entries) and Drizzle-tracked, so prior good state is reproducible.
+# this script — migrate is idempotent (skips already-applied entries)
+# and Drizzle-tracked, so prior good state is reproducible.
 npm install
 npm run db:migrate
 
