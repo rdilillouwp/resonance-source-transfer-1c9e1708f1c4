@@ -16634,7 +16634,7 @@ Be specific about content differences, not process details. Do not mention inter
           : status === "running";
       const standardError = cached?.error
         || session.standardError
-        || (!session.standardOutput && status !== "running" ? "Standard output unavailable." : null);
+        || (!session.standardOutput && status !== "running" ? "Baseline unavailable." : null);
       // Task #678: derive baselineFailureReason for the single-run status
       // endpoint, matching the comparison status endpoint's plumbing so the
       // frontend can show descriptive failure suffixes and icons.
