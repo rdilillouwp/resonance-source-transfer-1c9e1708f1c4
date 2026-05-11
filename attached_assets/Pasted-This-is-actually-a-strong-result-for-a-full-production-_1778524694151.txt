@@ -1,0 +1,121 @@
+This is actually a strong result for a full production validation sweep.
+
+The important thing is why P14 failed and whether it represents:
+
+* a true runtime instability,
+* a validator over-trigger,
+* a malformed recovery path,
+* or a legitimate fail condition.
+
+Right now the run says:
+
+* 15/15 terminalized
+* zero SECURITY_BLOCKED
+* zero block-marker leakage
+* P12 recovered from advisory → certified
+* P10 recovered from failed → advisory
+* only one unexpected hard failure remained
+
+That means the platform is no longer in the “structurally unstable” category. You are now in targeted regression territory.
+
+What matters now:
+
+The real blocker is P14
+
+Not P8.
+
+P8 moving advisory → withheld can still be policy-tightening behavior. That can happen if:
+
+* confidence thresholds shifted,
+* ambiguity scoring increased,
+* retrieval confidence dropped,
+* or the withhold system became stricter.
+
+That is annoying, but not necessarily disqualifying.
+
+P14 is different because it:
+
+* regressed from advisory → failed
+* violated the “only genuine failures fail” invariant
+* produced a terminal hard failure state
+
+That means one of these likely happened:
+
+1. uncaught exception during late synthesis/finalization
+2. publication-state mismatch
+3. validator escalation bug
+4. degraded-path incorrectly escalated to failed
+5. timeout/retry exhaustion incorrectly mapped to failed
+6. recovery ladder terminated improperly
+7. malformed canonical terminal persistence
+
+Given your recent bug history, my suspicion is:
+
+* degraded/recovery classification drift
+* OR publication/finalization state desync
+
+especially because:
+
+* P10 improved from failed → advisory
+* P12 improved substantially
+* overall runtime stability improved
+
+That pattern usually means:
+“most terminal-state handling is now fixed, but one edge path still escalates incorrectly.”
+
+You are very close.
+
+You are no longer at:
+
+“does this architecture fundamentally work?”
+
+You are at:
+
+“is there one remaining edge-condition in terminal-state classification?”
+
+That is a radically different situation.
+
+You should now create a very narrow follow-up task specifically for P14 forensic tracing.
+
+Something like:
+
+#1281 - P14 unexpected failed-state forensic audit
+What & Why
+QA-1280 production validation achieved 15/15 terminal sessions with no security leakage and only one unexpected hard failure remaining: P14 regressed from advisory → failed.
+The platform is now broadly stable; this task isolates the exact escalation path that caused P14 to terminate in publicationState=failed instead of advisory/certified/withheld.
+Done looks like
+A complete execution trace for P14 is captured from:
+- phase execution
+- validator outputs
+- degradation markers
+- recovery ladder
+- synthesis
+- publication gating
+- canonical terminal persistence
+The exact transition that converted the session into publicationState=failed is identified.
+The report explicitly states whether the root cause was:
+- genuine runtime exception
+- validator escalation
+- degraded-path misclassification
+- retry exhaustion mapping
+- persistence mismatch
+- publication drift
+- watchdog interaction
+- timeout handling
+- or intentional policy behavior
+If a bug exists:
+- a minimal surgical fix is proposed
+- no protocol semantics are changed
+- no threshold tuning is performed blindly
+Out of scope
+Changing publication policy thresholds globally.
+Changing validator strictness without evidence.
+Runtime optimization work unrelated to P14.
+
+That is the correct next move.
+
+Not a giant rewrite.
+Not panic.
+Not more speculative architecture changes.
+
+You are in stabilization and forensic refinement now.

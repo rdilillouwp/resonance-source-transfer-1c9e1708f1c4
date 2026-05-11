@@ -62,6 +62,7 @@ import {
   containsNakedEstimate,
   repairNakedEstimates,
 } from "./output/banned-language-filter";
+import { containsNonDeliverableArtifact } from "./final-answer-resolver";
 import { sanitizePublicOutput } from "../../../shared/sanitize-public-output";
 import {
   terminalStateFromFinalStatus,
@@ -629,17 +630,87 @@ export async function persistCanonicalTerminalState(
       const _synthIsSubstantive = (_synthSanitized?.length ?? 0) >= 300 && !fpa;
       const _stdIsSubstantive = _stdSanitized.length >= 300 && !_synthIsSubstantive && !fpa;
       const _pdoOnlySubstantive = _pdoIsSubstantive && !_synthIsSubstantive && !_stdIsSubstantive && !fpa;
+
+      // Task #1478 — Audit-log rescue: when all primary content channels (synth,
+      // std, pdo, fpa) are absent and the session would publish as "failed", check
+      // the last `phase_passed` audit-log body as a final rescue candidate.
+      //
+      // Root cause (P14 sid=1307): Anthropic credit exhaustion during synthesis
+      // leaves synthesizedOutput=null while phase-passed bodies carry 5,000+
+      // chars of substantive content. The admin content endpoint already
+      // reconstructs this body from audit logs (routes.ts ~L6396); the terminal
+      // finalization path did not, losing it entirely. This mirrors that same
+      // logic so provider-error sessions publish as advisory instead of failed.
+      //
+      // Gates (ALL must hold to attempt rescue):
+      //   (a) _v2PubBase === "failed" — only rescue failing sessions
+      //   (b) No primary content channel is substantive
+      //   (c) The rescued body is ≥ 500 chars after sanitization
+      //   (d) containsNonDeliverableArtifact returns null (no ADES markers)
+      let _auditLogRescueBody: string | null = null;
+      let _auditLogRescueIsSubstantive = false;
+      if (_v2PubBase === "failed" && !_synthIsSubstantive && !_stdIsSubstantive && !_pdoOnlySubstantive && !fpa) {
+        try {
+          const _phaseLogs = await storage.getAuditLogs(sessionId);
+          const _passedLogs = _phaseLogs.filter((l: AuditLog) => l.action === "phase_passed" && l.output);
+          if (_passedLogs.length > 0) {
+            let _lastBody: string | null = null;
+            const _phaseRoute = session?.phaseRoute as string[] | null | undefined;
+            if (_phaseRoute && _phaseRoute.length > 0) {
+              const _routeIdx = new Map(_phaseRoute.map((pid, i) => [pid, i]));
+              const _sorted = _passedLogs
+                .filter((l: AuditLog) => {
+                  const d = l.details as Record<string, unknown> | null;
+                  return d && typeof d.phaseId === "string" && _routeIdx.has(d.phaseId);
+                })
+                .sort((a: AuditLog, b: AuditLog) => {
+                  const da = (a.details as Record<string, unknown> | null)?.phaseId as string ?? "";
+                  const db = (b.details as Record<string, unknown> | null)?.phaseId as string ?? "";
+                  return (_routeIdx.get(da) ?? 0) - (_routeIdx.get(db) ?? 0);
+                });
+              _lastBody = _sorted.length > 0 ? _sorted[_sorted.length - 1].output : _passedLogs[0].output;
+            } else {
+              const _byTime = [..._passedLogs].sort((a: AuditLog, b: AuditLog) =>
+                new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime(),
+              );
+              _lastBody = _byTime[_byTime.length - 1].output;
+            }
+            if (_lastBody) {
+              const _rescued = sanitizePublicOutput(_lastBody);
+              if (_rescued.length >= 500 && containsNonDeliverableArtifact(_rescued) === null) {
+                _auditLogRescueBody = _rescued;
+                _auditLogRescueIsSubstantive = true;
+                console.log(
+                  `[TASK1478-AUDIT-LOG-RESCUE] Session ${sessionId}: rescued ${_rescued.length}-char body ` +
+                  `from last phase_passed log — promoting to advisory instead of failed.`,
+                );
+              } else {
+                console.log(
+                  `[TASK1478-AUDIT-LOG-RESCUE] Session ${sessionId}: last phase_passed body rejected ` +
+                  `(len=${(_rescued).length} nonDeliverable=${containsNonDeliverableArtifact(_rescued) !== null})`,
+                );
+              }
+            }
+          }
+        } catch (_rescueErr) {
+          console.warn(
+            `[TASK1478-AUDIT-LOG-RESCUE] Session ${sessionId}: audit-log rescue failed:`,
+            _rescueErr instanceof Error ? _rescueErr.message : String(_rescueErr),
+          );
+        }
+      }
+
       let v2Pub: TerminalOutcomePublicationState =
-        _v2PubBase === "failed" && (_synthIsSubstantive || _stdIsSubstantive || _pdoOnlySubstantive) ? "advisory" : _v2PubBase;
+        _v2PubBase === "failed" && (_synthIsSubstantive || _stdIsSubstantive || _pdoOnlySubstantive || _auditLogRescueIsSubstantive) ? "advisory" : _v2PubBase;
       // Task #1334 — emit RESCUE_PATH_PROMOTED when Bug-B (failed → advisory) fires.
       if (_v2PubBase === "failed" && v2Pub === "advisory") {
-        const _rescueType = _pdoOnlySubstantive ? "PDO" : _stdIsSubstantive ? "Bug-C" : "Bug-B";
+        const _rescueType = _pdoOnlySubstantive ? "PDO" : _stdIsSubstantive ? "Bug-C" : _auditLogRescueIsSubstantive ? "audit-log-rescue" : "Bug-B";
         emitRescuePathPromoted(storage, {
           rescueType: _rescueType,
           fromState: "failed",
           toState: "advisory",
           sessionId,
-          detail: `substantive content found: synth=${_synthIsSubstantive} std=${_stdIsSubstantive} pdo=${_pdoOnlySubstantive}`,
+          detail: `substantive content found: synth=${_synthIsSubstantive} std=${_stdIsSubstantive} pdo=${_pdoOnlySubstantive} auditLogRescue=${_auditLogRescueIsSubstantive}`,
         });
       }
       // ─── Task #1358: OUTPUT INTEGRITY GATE — runtime enforcement ──────
@@ -660,7 +731,7 @@ export async function persistCanonicalTerminalState(
       // collapsed AND all recovery attempts failed — publish nothing.
       let _breachCollapseNonPromotable = false;
       if (v2Pub === "certified" || v2Pub === "advisory") {
-        const _synthBodyForGate = _synthSanitized || fpa || (_stdIsSubstantive ? _stdSanitized : null) || (_pdoOnlySubstantive ? _pdoSanitized : null) || null;
+        const _synthBodyForGate = _synthSanitized || fpa || (_stdIsSubstantive ? _stdSanitized : null) || (_pdoOnlySubstantive ? _pdoSanitized : null) || _auditLogRescueBody || null;
         const _integrityResult = checkOutputIntegrityGate({
           sessionId,
           synthesizedOutput: _synthBodyForGate,
@@ -837,7 +908,7 @@ export async function persistCanonicalTerminalState(
         sessionId,
         userInput,
         standardOutput: std || null,
-        synthesizedOutput: _synthRecovered || _synthSanitized || fpa || (_stdIsSubstantive ? _stdSanitized : null) || (_pdoOnlySubstantive ? _pdoSanitized : null) || null,
+        synthesizedOutput: _synthRecovered || _synthSanitized || fpa || (_stdIsSubstantive ? _stdSanitized : null) || (_pdoOnlySubstantive ? _pdoSanitized : null) || _auditLogRescueBody || null,
         routeFamily: _effectiveRouteFamily,
         runtimeError:
           v2Pub === "failed"

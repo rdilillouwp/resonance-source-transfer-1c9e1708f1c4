@@ -36,7 +36,7 @@ export interface InvariantViolationCaughtEvent {
 }
 
 export interface RescuePathPromotedEvent {
-  rescueType: "Bug-B" | "Bug-C" | "PDO" | "verified-phase" | "withheld-advisory";
+  rescueType: "Bug-B" | "Bug-C" | "PDO" | "verified-phase" | "withheld-advisory" | "audit-log-rescue";
   fromState: string;
   toState: string;
   sessionId: number;

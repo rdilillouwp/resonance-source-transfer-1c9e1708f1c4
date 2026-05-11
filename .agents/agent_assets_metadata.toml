@@ -1878,3 +1878,21 @@ id = "WKAuFT6fF2iB-HP9UYRMV"
 uri = "file://.local/qa/task1280-all-prompts/2026-05-11T16-14-39-517Z/results.json"
 type = "unspecified"
 title = "QA-1280 Full Results (all 15 sessions)"
+
+[[outputs]]
+id = "a-y8f0tfnsFQy3aGvs2eK"
+uri = "file://.local/qa/task1280-all-prompts/2026-05-11T18-34-29-390Z/QA_1280_SUMMARY.md"
+type = "text"
+title = "QA-1280 Run-2 Summary (Markdown)"
+
+[[outputs]]
+id = "Hyspxenin9PQhYBGBOEN_"
+uri = "file://.local/qa/task1280-all-prompts/2026-05-11T18-34-29-390Z/FINAL_REPORT.json"
+type = "unspecified"
+title = "QA-1280 Run-2 Final Report (JSON)"
+
+[[outputs]]
+id = "HvP5aHU1K9ECym8Afvokf"
+uri = "file://.local/qa/task1280-all-prompts/2026-05-11T18-34-29-390Z/results.json"
+type = "unspecified"
+title = "QA-1280 Run-2 Raw Results (all 15 sessions)"
