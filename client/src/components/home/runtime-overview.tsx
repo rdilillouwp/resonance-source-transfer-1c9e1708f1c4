@@ -1,7 +1,7 @@
 import { useRuntimeStats } from "@/hooks/use-runtime-stats";
 import CircularProtocolEngine from "@/components/CircularProtocolEngine";
 import { Button } from "@/components/ui/button";
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Terminal, Zap, Search, BarChart3, GitCompareArrows, Sparkles, Brain, ShieldCheck } from "lucide-react";
 import { useMemo } from "react";
 import { WheelLegend } from "./wheel-legend";
@@ -295,8 +295,7 @@ export function RuntimeOverviewSection({ onGoToExecution, isAuthenticated }: { o
           </div>
 
           {/* ── Analysis Modes ── */}
-          <TooltipProvider>
-            <div className="rounded flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 px-3 sm:px-4 py-1.5 sm:py-2" data-testid="analysis-categories-overview"
+          <div className="rounded flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 px-3 sm:px-4 py-1.5 sm:py-2" data-testid="analysis-categories-overview"
               style={{ border: "1px solid rgba(0,229,255,0.10)", background: "rgba(0,229,255,0.03)" }}>
               <span className="font-mono text-[12px] tracking-[0.18em] uppercase shrink-0 hidden sm:inline"
                 style={{ color: "rgba(0,229,255,0.92)" }}>MODES</span>
@@ -305,21 +304,20 @@ export function RuntimeOverviewSection({ onGoToExecution, isAuthenticated }: { o
                 { label: "Creative", depth: "Expanded", time: `${tierTimes.creative.min}–${tierTimes.creative.max}m`, color: "rgba(251,191,36,0.8)", tip: "Creative analysis with voice, identity, and artistic depth" },
                 { label: "Full", depth: "Comprehensive", time: `${tierTimes.full.min}–${tierTimes.full.max}m`, color: "rgba(0,229,255,0.9)", tip: "Maximum depth: the most comprehensive analysis available" },
               ].map((tier, i) => (
-                <Tooltip key={tier.label}>
-                  <TooltipTrigger asChild>
-                    <span className="inline-flex items-center gap-1.5 cursor-default font-mono text-[12px]">
+                <Popover key={tier.label}>
+                  <PopoverTrigger asChild>
+                    <button type="button" className="inline-flex items-center gap-1.5 font-mono text-[12px] cursor-help">
                       {i > 0 && <span className="text-[12px] mr-0.5 hidden sm:inline" style={{ color: "rgba(0,229,255,0.38)" }}>●</span>}
                       <span className="text-white/65">{tier.label}</span>
                       <span className="font-bold text-[12px]" style={{ color: tier.color }}>{tier.time}</span>
-                    </span>
-                  </TooltipTrigger>
-                  <TooltipContent side="bottom" className="font-mono text-[12px] max-w-[220px] border-amber-500/20 bg-[#0b1018] text-amber-200/70">
+                    </button>
+                  </PopoverTrigger>
+                  <PopoverContent side="bottom" className="font-mono text-[12px] max-w-[220px] px-3 py-2 border-amber-500/20 bg-[#0b1018] text-amber-200/70">
                     {tier.tip}
-                  </TooltipContent>
-                </Tooltip>
+                  </PopoverContent>
+                </Popover>
               ))}
             </div>
-          </TooltipProvider>
 
         </div>
       </div>

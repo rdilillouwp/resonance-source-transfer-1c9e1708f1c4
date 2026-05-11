@@ -11,7 +11,7 @@
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { AlertTriangle, Lock, Download, RotateCcw, Send } from "lucide-react";
 import {
   FAIL_CLOSED_CONTRACT_ROW,
@@ -272,43 +272,43 @@ export function RunOutcomeCard({ status, userInput, sessionId, onRetry, onSendRe
 
         {/* Slot 8: confidence + integrity chip + action row */}
         <div className="flex items-center justify-between flex-wrap gap-3 pt-2 border-t border-white/5">
-          <TooltipProvider delayDuration={150}>
             <div className="flex items-center gap-3 text-[11px] font-mono text-white/55">
               {integrity != null && (
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <span
+                <Popover>
+                  <PopoverTrigger asChild>
+                    <button
+                      type="button"
                       data-testid="chip-integrity"
-                      className="cursor-help underline-offset-2 underline decoration-dotted decoration-white/25"
+                      className="cursor-help underline-offset-2 underline decoration-dotted decoration-white/25 text-[11px] font-mono text-white/55"
                     >
                       Integrity: {integrity}%
-                    </span>
-                  </TooltipTrigger>
-                  <TooltipContent side="top" className="max-w-[260px] text-xs">
+                    </button>
+                  </PopoverTrigger>
+                  <PopoverContent side="top" className="max-w-[260px] text-xs px-3 py-2 border-cyan-500/20 bg-[#0b1018] text-cyan-200/70">
                     Integrity measures how well each step of the analysis is grounded in the prior step's evidence. Higher means stronger end-to-end traceability.
-                  </TooltipContent>
-                </Tooltip>
+                  </PopoverContent>
+                </Popover>
               )}
               {confidence != null && (
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <span
+                <Popover>
+                  <PopoverTrigger asChild>
+                    <button
+                      type="button"
                       data-testid="chip-confidence"
-                      className="cursor-help underline-offset-2 underline decoration-dotted decoration-white/25"
+                      className="cursor-help underline-offset-2 underline decoration-dotted decoration-white/25 text-[11px] font-mono text-white/55"
                     >
                       Confidence: {confidence}%
-                    </span>
-                  </TooltipTrigger>
-                  <TooltipContent side="top" className="max-w-[260px] text-xs">
+                    </button>
+                  </PopoverTrigger>
+                  <PopoverContent side="top" className="max-w-[260px] text-xs px-3 py-2 border-cyan-500/20 bg-[#0b1018] text-cyan-200/70">
                     Confidence reflects how strongly the model's own consistency checks support a single, coherent conclusion. Higher means fewer internal contradictions.
-                  </TooltipContent>
-                </Tooltip>
+                  </PopoverContent>
+                </Popover>
               )}
               {safeStatus.runId && (
                 <span data-testid="chip-run-id">Run: {safeStatus.runId}</span>
               )}
             </div>
-          </TooltipProvider>
           <div className="flex items-center gap-2">
             {row.actionRowVariant === "withheld_with_retry_only" && onRetry && (
               <Button

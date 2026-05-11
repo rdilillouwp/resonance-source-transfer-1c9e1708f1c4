@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Activity, Shield, CheckCircle, XCircle, Loader2, Info } from "lucide-react";
 import { type PhaseTimelineEntry, type ExecutionTraceSignal, type ExecutionProof } from "./types";
 import { SystemBundleCard, SystemBundleField } from "./system-mode";
-import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip";
+import { Popover, PopoverTrigger, PopoverContent } from "@/components/ui/popover";
 import { PHASE_INFO } from "@shared/constants";
 
 const TRACE_PHASE_NAMES: Record<string, string> = Object.fromEntries(
@@ -279,14 +279,16 @@ export function ExecutionProofPanel({ proof, integrityScore }: { proof: Executio
               {verifyState === "idle" && <Shield className="w-3 h-3" />}
               {verifyState === "idle" ? "Verify Integrity (Internal)" : verifyState === "loading" ? "Verifying..." : verifyState === "valid" ? "Integrity Verified" : "Verification Failed"}
             </button>
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Info className="w-3 h-3 cursor-help" style={{ color: "rgba(0,229,255,0.4)" }} data-testid="tooltip-verify-info" />
-              </TooltipTrigger>
-              <TooltipContent side="top" className="max-w-[220px] text-[11px]">
+            <Popover>
+              <PopoverTrigger asChild>
+                <button type="button" className="inline-flex items-center justify-center" aria-label="Verification info" data-testid="tooltip-verify-info">
+                  <Info className="w-3 h-3 cursor-help" style={{ color: "rgba(0,229,255,0.4)" }} />
+                </button>
+              </PopoverTrigger>
+              <PopoverContent side="top" className="max-w-[220px] text-[11px] px-3 py-2 border-cyan-500/20 bg-[#0b1018] text-cyan-200/70">
                 Confirms internal data integrity by re-checking stored hashes. This is not a third-party validation.
-              </TooltipContent>
-            </Tooltip>
+              </PopoverContent>
+            </Popover>
           </div>
           {verifyDetails && (
             <div className="mt-1.5 text-[11px] font-mono" style={{ color: verifyState === "valid" ? "rgba(0,229,255,0.6)" : "rgba(255,92,92,0.6)" }}>
