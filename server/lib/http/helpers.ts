@@ -37,7 +37,7 @@ export async function requireAdminToken(req: Request, res: Response): Promise<bo
  * Gate a handler behind session-token or admin auth.
  * Returns true when the caller is authorized, false (with 401 sent) otherwise.
  */
-export async function requireSessionToken(req: any, res: any): Promise<boolean> {
+export async function requireSessionToken(req: Request, res: Response): Promise<boolean> {
   const isAccountAdmin = await checkIsAdmin(req);
   if (isAccountAdmin) return true;
 

@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { logRoute } from "../lib/logging/route-logger";
 import { storage } from "../storage";
 import { requireAdminToken, logApiError } from "../lib/http/helpers";
 
@@ -94,7 +95,7 @@ router.get("/api/admin/snapshot-diff", async (req, res) => {
     const { diffSnapshots } = await import("../lib/runtime/snapshot-diff");
     const diffResult = diffSnapshots(snapshotA, snapshotB);
 
-    console.log(`[SNAPSHOT-DIFF-COMPUTED] sessionA=${sessionAId} sessionB=${sessionBId} changedFields=${diffResult.changedFields.length}`);
+    logRoute("info", `[SNAPSHOT-DIFF-COMPUTED] sessionA=${sessionAId} sessionB=${sessionBId} changedFields=${diffResult.changedFields.length}`);
 
     return res.json({
       sessionA: sessionAId,

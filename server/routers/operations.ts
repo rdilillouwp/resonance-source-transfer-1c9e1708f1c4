@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { logRoute } from "../lib/logging/route-logger";
 import { z } from "zod";
 import { storage } from "../storage";
 import { db } from "../db";
@@ -151,7 +152,7 @@ router.get("/api/admin/operations/summary", async (req, res) => {
       routeProfiles,
     });
   } catch (err: any) {
-    console.error("[operations] summary error:", err);
+    logRoute("error", "[operations] summary error:" + " " + (err instanceof Error ? err.message : String(err)));
     res.status(500).json({ message: "Failed to load operations summary" });
   }
 });
@@ -232,7 +233,7 @@ router.get("/api/admin/operations/sessions", async (req, res) => {
 
     res.json(rows);
   } catch (err: any) {
-    console.error("[operations] sessions error:", err);
+    logRoute("error", "[operations] sessions error:" + " " + (err instanceof Error ? err.message : String(err)));
     res.status(500).json({ message: "Failed to load session details" });
   }
 });
@@ -277,7 +278,7 @@ router.get("/api/admin/operations/models", async (req, res) => {
 
     res.json(rows);
   } catch (err: any) {
-    console.error("[operations] models error:", err);
+    logRoute("error", "[operations] models error:" + " " + (err instanceof Error ? err.message : String(err)));
     res.status(500).json({ message: "Failed to load model usage" });
   }
 });
@@ -354,7 +355,7 @@ router.get("/api/admin/operations/trends", async (req, res) => {
 
     res.json(rows);
   } catch (err: any) {
-    console.error("[operations] trends error:", err);
+    logRoute("error", "[operations] trends error:" + " " + (err instanceof Error ? err.message : String(err)));
     res.status(500).json({ message: "Failed to load trend data" });
   }
 });
@@ -384,7 +385,7 @@ router.post("/api/admin/evaluation/run", async (req, res) => {
         res.write(`data: ${JSON.stringify(data)}\n\n`);
         if ((res as any).flush) (res as any).flush();
       } catch (e) {
-        console.error("[EVAL] Failed to write SSE event:", e);
+        logRoute("error", "[EVAL] Failed to write SSE event:" + " " + (e instanceof Error ? e.message : String(e)));
       }
     };
 
@@ -405,12 +406,12 @@ router.post("/api/admin/evaluation/run", async (req, res) => {
 
     res.end();
   } catch (err: any) {
-    console.error("[EVAL] Error in evaluation run:", err);
+    logRoute("error", "[EVAL] Error in evaluation run:" + " " + (err instanceof Error ? err.message : String(err)));
     try {
       res.write(`data: ${JSON.stringify({ type: "error", message: err?.message || "Internal server error" })}\n\n`);
       res.end();
     } catch (writeErr) {
-      console.error("[EVAL] Failed to write error event:", writeErr);
+      logRoute("error", "[EVAL] Failed to write error event:" + " " + (writeErr instanceof Error ? writeErr.message : String(writeErr)));
     }
   }
 });
@@ -427,7 +428,7 @@ router.get("/api/admin/hardening/logs", async (req, res) => {
     const logs = await storage.getRunHardeningLogs(limit);
     res.json({ logs });
   } catch (err) {
-    console.error("[HARDENING-ADMIN] Failed to fetch hardening logs:", err);
+    logRoute("error", "[HARDENING-ADMIN] Failed to fetch hardening logs:" + " " + (err instanceof Error ? err.message : String(err)));
     res.status(500).json({ error: "Failed to fetch hardening logs" });
   }
 });
@@ -439,7 +440,7 @@ router.get("/api/admin/hardening/memory", async (req, res) => {
     const entries = await storage.getHardeningMemoryEntries(limit);
     res.json({ entries });
   } catch (err) {
-    console.error("[HARDENING-ADMIN] Failed to fetch memory entries:", err);
+    logRoute("error", "[HARDENING-ADMIN] Failed to fetch memory entries:" + " " + (err instanceof Error ? err.message : String(err)));
     res.status(500).json({ error: "Failed to fetch memory entries" });
   }
 });
@@ -450,7 +451,7 @@ router.get("/api/admin/hardening/stats", async (req, res) => {
     const stats = await storage.getHardeningStats();
     res.json(stats);
   } catch (err) {
-    console.error("[HARDENING-ADMIN] Failed to fetch hardening stats:", err);
+    logRoute("error", "[HARDENING-ADMIN] Failed to fetch hardening stats:" + " " + (err instanceof Error ? err.message : String(err)));
     res.status(500).json({ error: "Failed to fetch hardening stats" });
   }
 });
@@ -461,7 +462,7 @@ router.get("/api/admin/hardening/rules", async (req, res) => {
     const rules = await storage.getActiveHardeningRules();
     res.json({ rules });
   } catch (err) {
-    console.error("[HARDENING-ADMIN] Failed to fetch active rules:", err);
+    logRoute("error", "[HARDENING-ADMIN] Failed to fetch active rules:" + " " + (err instanceof Error ? err.message : String(err)));
     res.status(500).json({ error: "Failed to fetch active rules" });
   }
 });
@@ -481,7 +482,7 @@ router.get("/api/admin/hardening/escalations", async (req, res) => {
       .slice(0, limit);
     res.json({ escalations });
   } catch (err) {
-    console.error("[HARDENING-ADMIN] Failed to fetch root-pattern escalations:", err);
+    logRoute("error", "[HARDENING-ADMIN] Failed to fetch root-pattern escalations:" + " " + (err instanceof Error ? err.message : String(err)));
     res.status(500).json({ error: "Failed to fetch escalations" });
   }
 });
@@ -567,7 +568,7 @@ router.post("/api/admin/slfl/inject-failure", async (req, res) => {
         recurrenceCount: result.recurrenceCount,
       });
     } catch (err) {
-      console.error(`[SLFL-ADMIN] Failed to inject failure ${code} for session ${sessionId}:`, err);
+      logRoute("error", `[SLFL-ADMIN] Failed to inject failure ${code} for session ${sessionId}:` + " " + (err instanceof Error ? err.message : String(err)));
       results.push({ code, created: false, updated: false, deduped: false, recurrenceCount: 0 });
     }
   }
@@ -589,7 +590,7 @@ router.get("/api/admin/reports/count", async (req, res) => {
     const counts = await storage.countUserReportsByStatus();
     return res.json(counts);
   } catch (err: any) {
-    console.error("[REPORTS] GET /api/admin/reports/count error:", err);
+    logRoute("error", "[REPORTS] GET /api/admin/reports/count error:" + " " + (err instanceof Error ? err.message : String(err)));
     return res.status(500).json({ error: "Internal server error." });
   }
 });
@@ -604,7 +605,7 @@ router.get("/api/admin/reports", async (req, res) => {
     const result = await storage.listUserReports({ status, category, limit, offset });
     return res.json(result);
   } catch (err: any) {
-    console.error("[REPORTS] GET /api/admin/reports error:", err);
+    logRoute("error", "[REPORTS] GET /api/admin/reports error:" + " " + (err instanceof Error ? err.message : String(err)));
     return res.status(500).json({ error: "Internal server error." });
   }
 });
@@ -625,7 +626,7 @@ router.patch("/api/admin/reports/:id", async (req, res) => {
     const updated = await storage.updateUserReport(id, parsed.data);
     return res.json(updated);
   } catch (err: any) {
-    console.error("[REPORTS] PATCH /api/admin/reports/:id error:", err);
+    logRoute("error", "[REPORTS] PATCH /api/admin/reports/:id error:" + " " + (err instanceof Error ? err.message : String(err)));
     return res.status(500).json({ error: "Internal server error." });
   }
 });

@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { logRoute } from "../lib/logging/route-logger";
 import { storage } from "../storage";
 import { requireAdminToken, logApiError, getClientIp } from "../lib/http/helpers";
 import { computeValidationBypassToken, utcDay } from "../lib/validation-bypass";
@@ -51,7 +52,7 @@ router.get("/api/admin/qa/bypass-token", async (req, res) => {
     const ip = getClientIp(req);
     const day = utcDay();
     const token = computeValidationBypassToken(secret, ip, day);
-    console.log(
+    logRoute("info", 
       `[validation-bypass:mint] route=/api/admin/qa/bypass-token ip=${ip} day=${day} tokenIdPrefix=${token.slice(0, 8)} timestamp=${new Date().toISOString()}`,
     );
     res.json({ token, ip, day });
@@ -105,7 +106,7 @@ router.post("/api/admin/invites", async (req, res) => {
     if (err.message?.includes("duplicate key") || err.message?.includes("unique constraint") || err.code === "23505") {
       return res.status(409).json({ message: "That code already exists. Please choose a different one." });
     }
-    console.error("[admin/invites] Error creating invite code:", err);
+    logRoute("error", "[admin/invites] Error creating invite code:" + " " + (err instanceof Error ? err.message : String(err)));
     res.status(500).json({ message: "Failed to create invite code." });
   }
 });
@@ -165,7 +166,7 @@ router.get("/api/admin/invites/:id/sessions", async (req, res) => {
             ? inputLog.prompt.slice(0, 120) + "..."
             : inputLog.prompt;
         }
-      } catch (err) { console.error("Failed to fetch audit logs for session subject:", err); }
+      } catch (err) { logRoute("error", `Failed to fetch audit logs for session subject: ${err instanceof Error ? err.message : String(err)}`); }
       return {
         id: s.id,
         status: s.status,
@@ -249,7 +250,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
 
     res.json({ pitch: result.output });
   } catch (err: any) {
-    console.error("[admin/invites] Error generating pitch:", err);
+    logRoute("error", "[admin/invites] Error generating pitch:" + " " + (err instanceof Error ? err.message : String(err)));
     res.status(500).json({ message: "Failed to generate personalized pitch." });
   }
 });
@@ -301,7 +302,7 @@ router.post("/api/admin/invites/:id/personalization", async (req, res) => {
     await storage.createAuditLog({ sessionId: null, action: "admin_personalized_invite_created", details: { inviteCodeId, recipientName: recipientName.trim(), timestamp: new Date().toISOString() } });
     res.status(201).json(personalization);
   } catch (err: any) {
-    console.error("[admin/invites] Error saving personalization:", err);
+    logRoute("error", "[admin/invites] Error saving personalization:" + " " + (err instanceof Error ? err.message : String(err)));
     res.status(500).json({ message: "Failed to save personalization." });
   }
 });
@@ -380,13 +381,13 @@ router.post("/api/admin/access-requests/:id/approve", async (req, res) => {
           await storage.updateReferral(referral.id, { referredInviteCodeId: inviteCode.id });
         }
       } catch (refErr) {
-        console.error("[REFERRAL] Failed to link invite code to referral:", refErr);
+        logRoute("error", "[REFERRAL] Failed to link invite code to referral:" + " " + (refErr instanceof Error ? refErr.message : String(refErr)));
       }
     }
 
     res.json({ request: updated, inviteCode: inviteCode.code });
   } catch (err: any) {
-    console.error("POST /api/admin/access-requests/:id/approve error:", err);
+    logRoute("error", "POST /api/admin/access-requests/:id/approve error:" + " " + (err instanceof Error ? err.message : String(err)));
     res.status(500).json({ message: "Internal server error." });
   }
 });

@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { logRoute } from "../lib/logging/route-logger";
 import { randomUUID } from "crypto";
 import { storage } from "../storage";
 import { db } from "../db";
@@ -26,7 +27,7 @@ router.post("/api/admin/benchmarks/seed", async (req, res) => {
     }
     res.json({ message: "Seed data loaded", count: created.length });
   } catch (err: any) {
-    console.error("[BENCHMARK] Seed error:", err);
+    logRoute("error", "[BENCHMARK] Seed error:" + " " + (err instanceof Error ? err.message : String(err)));
     res.status(500).json({ message: "Internal server error." });
   }
 });
@@ -70,7 +71,7 @@ router.post("/api/admin/benchmarks/:id/run", async (req, res) => {
             status: "failed",
             errorMessage: errors.join("; "),
           });
-          console.log(`[BENCHMARK] Run failed for benchmark ${benchmarkId}, result ${resultRow.id}: ${errors.join("; ")}`);
+          logRoute("info", `[BENCHMARK] Run failed for benchmark ${benchmarkId}, result ${resultRow.id}: ${errors.join("; ")}`);
           return;
         }
 
@@ -107,18 +108,18 @@ router.post("/api/admin/benchmarks/:id/run", async (req, res) => {
           status: "completed",
           scoredAt: new Date(),
         });
-        console.log(`[BENCHMARK] Run completed for benchmark ${benchmarkId}, result ${resultRow.id}`);
+        logRoute("info", `[BENCHMARK] Run completed for benchmark ${benchmarkId}, result ${resultRow.id}`);
       } catch (err: unknown) {
         const errorMessage = err instanceof Error ? err.message : String(err);
-        console.error(`[BENCHMARK] Run failed for benchmark ${benchmarkId}:`, err);
+        logRoute("error", `[BENCHMARK] Run failed for benchmark ${benchmarkId}:` + " " + (err instanceof Error ? err.message : String(err)));
         await storage.updateBenchmarkResult(resultRow.id, {
           status: "failed",
           errorMessage,
-        }).catch((e: unknown) => console.log(`[BENCHMARK] updateBenchmarkResult failed:`, (e instanceof Error ? e.message : String(e))));
+        }).catch((e: unknown) => logRoute("info", `[BENCHMARK] updateBenchmarkResult failed: ${e instanceof Error ? e.message : String(e)}`));
       }
     })();
   } catch (err: any) {
-    console.error("[BENCHMARK] Run error:", err);
+    logRoute("error", "[BENCHMARK] Run error:" + " " + (err instanceof Error ? err.message : String(err)));
     res.status(500).json({ message: "Internal server error." });
   }
 });
@@ -176,7 +177,7 @@ router.get("/api/admin/benchmarks", async (req, res) => {
     }));
     res.json(data);
   } catch (err: any) {
-    console.error("[BENCHMARK] List error:", err);
+    logRoute("error", "[BENCHMARK] List error:" + " " + (err instanceof Error ? err.message : String(err)));
     res.status(500).json({ message: "Internal server error." });
   }
 });
@@ -285,7 +286,7 @@ router.get("/api/admin/benchmarks/aggregate", async (req, res) => {
       appliedTierFilter: (tiersOn && tierFilter && validTiers.has(tierFilter)) ? tierFilter : null,
     });
   } catch (err: any) {
-    console.error("[BENCHMARK] Aggregate error:", err);
+    logRoute("error", "[BENCHMARK] Aggregate error:" + " " + (err instanceof Error ? err.message : String(err)));
     res.status(500).json({ message: "Internal server error." });
   }
 });
@@ -329,7 +330,7 @@ router.get("/api/admin/benchmarks/export", async (req, res) => {
     res.setHeader("Content-Disposition", `attachment; filename=benchmark-results-${new Date().toISOString().slice(0, 10)}.json`);
     res.json(exportData);
   } catch (err: any) {
-    console.error("[BENCHMARK] Export error:", err);
+    logRoute("error", "[BENCHMARK] Export error:" + " " + (err instanceof Error ? err.message : String(err)));
     res.status(500).json({ message: "Internal server error." });
   }
 });
@@ -340,7 +341,7 @@ router.get("/api/admin/benchmarks/models", async (req, res) => {
     const { AVAILABLE_MODELS } = await import("../lib/benchmark/runner");
     res.json(AVAILABLE_MODELS);
   } catch (err: any) {
-    console.error("[BENCHMARK] Models list error:", err);
+    logRoute("error", "[BENCHMARK] Models list error:" + " " + (err instanceof Error ? err.message : String(err)));
     res.status(500).json({ message: "Internal server error." });
   }
 });
@@ -351,7 +352,7 @@ router.get("/api/admin/benchmarks/runs", async (req, res) => {
     const runs = await storage.listBenchmarkRuns();
     res.json(runs);
   } catch (err: any) {
-    console.error("[BENCHMARK] List runs error:", err);
+    logRoute("error", "[BENCHMARK] List runs error:" + " " + (err instanceof Error ? err.message : String(err)));
     res.status(500).json({ message: "Internal server error." });
   }
 });
@@ -373,7 +374,7 @@ router.get("/api/admin/benchmarks/runs/:id", async (req, res) => {
     }));
     res.json({ ...run, results: enrichedResults });
   } catch (err: any) {
-    console.error("[BENCHMARK] Get run error:", err);
+    logRoute("error", "[BENCHMARK] Get run error:" + " " + (err instanceof Error ? err.message : String(err)));
     res.status(500).json({ message: "Internal server error." });
   }
 });
@@ -420,7 +421,7 @@ router.post("/api/admin/benchmarks/run-batch", async (req, res) => {
 
       for (const benchmark of toRun) {
         try {
-          console.log(`[BENCHMARK-BATCH] Run ${runRow.id}: Running benchmark ${benchmark.id}: "${benchmark.inputText.slice(0, 60)}..."`);
+          logRoute("info", `[BENCHMARK-BATCH] Run ${runRow.id}: Running benchmark ${benchmark.id}: "${benchmark.inputText.slice(0, 60)}..."`);
           const benchResult = await runBenchmark(benchmark.inputText, { baselineModel: bModel, pipelineModel: pModel });
 
           if (benchResult.singlePassFailed || benchResult.pipelineFailed) {
@@ -490,7 +491,7 @@ router.post("/api/admin/benchmarks/run-batch", async (req, res) => {
             ties: tieCount,
           });
         } catch (err: any) {
-          console.error(`[BENCHMARK-BATCH] Run ${runRow.id}: Benchmark ${benchmark.id} failed:`, err);
+          logRoute("error", `[BENCHMARK-BATCH] Run ${runRow.id}: Benchmark ${benchmark.id} failed:` + " " + (err instanceof Error ? err.message : String(err)));
           await storage.createBenchmarkResult({
             benchmarkId: benchmark.id, runId: runRow.id, status: "failed",
             baselineModel: bModel, pipelineModel: pModel,
@@ -511,13 +512,13 @@ router.post("/api/admin/benchmarks/run-batch", async (req, res) => {
         ties: tieCount,
         completedAt: new Date(),
       });
-      console.log(`[BENCHMARK-BATCH] Run ${runRow.id} complete: ${completedCount} succeeded, ${failedCount} failed, ${pWins} protocol wins`);
+      logRoute("info", `[BENCHMARK-BATCH] Run ${runRow.id} complete: ${completedCount} succeeded, ${failedCount} failed, ${pWins} protocol wins`);
     })().catch(err => {
-      console.error(`[BENCHMARK-BATCH] Run ${runRow.id} crashed:`, err);
-      storage.updateBenchmarkRun(runRow.id, { status: "failed", completedAt: new Date() }).catch((e: unknown) => console.log(`[BENCHMARK-BATCH] updateBenchmarkRun failed for run ${runRow.id}:`, (e instanceof Error ? e.message : String(e))));
+      logRoute("error", `[BENCHMARK-BATCH] Run ${runRow.id} crashed:` + " " + (err instanceof Error ? err.message : String(err)));
+      storage.updateBenchmarkRun(runRow.id, { status: "failed", completedAt: new Date() }).catch((e: unknown) => logRoute("info", `[BENCHMARK-BATCH] updateBenchmarkRun failed for run ${runRow.id}: ${e instanceof Error ? e.message : String(e)}`));
     });
   } catch (err: any) {
-    console.error("[BENCHMARK-BATCH] Batch run error:", err);
+    logRoute("error", "[BENCHMARK-BATCH] Batch run error:" + " " + (err instanceof Error ? err.message : String(err)));
     if (!res.headersSent) {
       res.status(500).json({ message: "Internal server error." });
     }
@@ -532,7 +533,7 @@ router.get("/api/admin/benchmark-cases", async (req, res) => {
     const cases = await storage.listBenchmarkCases();
     res.json(cases);
   } catch (err: any) {
-    console.error("[BENCHMARK-CASES] List error:", err);
+    logRoute("error", "[BENCHMARK-CASES] List error:" + " " + (err instanceof Error ? err.message : String(err)));
     res.status(500).json({ message: "Internal server error." });
   }
 });
@@ -546,7 +547,7 @@ router.post("/api/admin/benchmark-cases", async (req, res) => {
     const created = await storage.createBenchmarkCase(parsed.data);
     res.json(created);
   } catch (err: any) {
-    console.error("[BENCHMARK-CASES] Create error:", err);
+    logRoute("error", "[BENCHMARK-CASES] Create error:" + " " + (err instanceof Error ? err.message : String(err)));
     res.status(500).json({ message: "Internal server error." });
   }
 });
@@ -582,7 +583,7 @@ router.put("/api/admin/benchmark-cases/:id", async (req, res) => {
     const updated = await storage.updateBenchmarkCase(id, sanitized);
     res.json(updated);
   } catch (err: any) {
-    console.error("[BENCHMARK-CASES] Update error:", err);
+    logRoute("error", "[BENCHMARK-CASES] Update error:" + " " + (err instanceof Error ? err.message : String(err)));
     res.status(500).json({ message: "Internal server error." });
   }
 });
@@ -810,7 +811,7 @@ router.post("/api/admin/benchmark-cases/convert-session", async (req, res) => {
     const created = await storage.createBenchmarkCase(caseData);
     res.json(created);
   } catch (err: any) {
-    console.error("[BENCHMARK-CASES] Convert session error:", err);
+    logRoute("error", "[BENCHMARK-CASES] Convert session error:" + " " + (err instanceof Error ? err.message : String(err)));
     res.status(500).json({ message: "Internal server error." });
   }
 });
@@ -830,7 +831,7 @@ router.post("/api/admin/benchmark-cases/seed", async (req, res) => {
     }
     res.json({ message: `Seeded ${count} benchmark cases`, count });
   } catch (err: any) {
-    console.error("[BENCHMARK-CASES] Seed error:", err);
+    logRoute("error", "[BENCHMARK-CASES] Seed error:" + " " + (err instanceof Error ? err.message : String(err)));
     res.status(500).json({ message: "Internal server error." });
   }
 });
@@ -862,7 +863,7 @@ router.get("/api/public/benchmark-cases", async (_req, res) => {
     }));
     res.json(publicCases);
   } catch (err: any) {
-    console.error("[PUBLIC] Error fetching benchmark cases:", err);
+    logRoute("error", "[PUBLIC] Error fetching benchmark cases:" + " " + (err instanceof Error ? err.message : String(err)));
     res.status(500).json({ message: "Internal server error." });
   }
 });
@@ -979,7 +980,7 @@ router.get("/api/admin/analytics/trends", async (req, res) => {
       dateRange: { from: fromDate.toISOString(), to: new Date().toISOString(), daysBack },
     });
   } catch (err: any) {
-    console.error("[ANALYTICS] Trends query error:", err);
+    logRoute("error", "[ANALYTICS] Trends query error:" + " " + (err instanceof Error ? err.message : String(err)));
     res.status(500).json({ message: "Internal server error." });
   }
 });
@@ -1009,7 +1010,7 @@ router.post("/api/admin/evaluations/create", async (req, res) => {
     });
     res.json(evalSet);
   } catch (err: any) {
-    console.error("POST /api/admin/evaluations/create error:", err);
+    logRoute("error", "POST /api/admin/evaluations/create error:" + " " + (err instanceof Error ? err.message : String(err)));
     res.status(500).json({ message: "Internal server error" });
   }
 });
@@ -1041,7 +1042,7 @@ router.post("/api/admin/evaluations/create-batch", async (req, res) => {
     }
     res.json({ created: results.length, items: results });
   } catch (err: any) {
-    console.error("POST /api/admin/evaluations/create-batch error:", err);
+    logRoute("error", "POST /api/admin/evaluations/create-batch error:" + " " + (err instanceof Error ? err.message : String(err)));
     res.status(500).json({ message: "Internal server error" });
   }
 });
@@ -1058,7 +1059,7 @@ router.get("/api/admin/evaluations", async (req, res) => {
     );
     res.json(setsWithCounts);
   } catch (err: any) {
-    console.error("GET /api/admin/evaluations error:", err);
+    logRoute("error", "GET /api/admin/evaluations error:" + " " + (err instanceof Error ? err.message : String(err)));
     res.status(500).json({ message: "Internal server error" });
   }
 });
@@ -1173,7 +1174,7 @@ router.get("/api/admin/evaluations/aggregate", async (req, res) => {
       categoryBreakdown,
     });
   } catch (err: any) {
-    console.error("GET /api/admin/evaluations/aggregate error:", err);
+    logRoute("error", "GET /api/admin/evaluations/aggregate error:" + " " + (err instanceof Error ? err.message : String(err)));
     res.status(500).json({ message: "Internal server error" });
   }
 });
@@ -1186,7 +1187,7 @@ router.get("/api/admin/evaluations/:id/responses", async (req, res) => {
     const responses = await storage.getEvaluationResponsesBySet(id);
     res.json(responses);
   } catch (err: any) {
-    console.error("GET /api/admin/evaluations/:id/responses error:", err);
+    logRoute("error", "GET /api/admin/evaluations/:id/responses error:" + " " + (err instanceof Error ? err.message : String(err)));
     res.status(500).json({ message: "Internal server error" });
   }
 });
@@ -1199,7 +1200,7 @@ router.delete("/api/admin/evaluations/:id", async (req, res) => {
     await storage.deleteEvaluationSet(id);
     res.json({ success: true });
   } catch (err: any) {
-    console.error("DELETE /api/admin/evaluations/:id error:", err);
+    logRoute("error", "DELETE /api/admin/evaluations/:id error:" + " " + (err instanceof Error ? err.message : String(err)));
     res.status(500).json({ message: "Internal server error" });
   }
 });
@@ -1217,7 +1218,7 @@ router.get("/api/public/evaluate/:token", async (req, res) => {
       category: evalSet.category,
     });
   } catch (err: any) {
-    console.error("GET /api/public/evaluate/:token error:", err);
+    logRoute("error", "GET /api/public/evaluate/:token error:" + " " + (err instanceof Error ? err.message : String(err)));
     res.status(500).json({ message: "Internal server error" });
   }
 });
@@ -1270,7 +1271,7 @@ router.post("/api/public/evaluate/:token", async (req, res) => {
     });
     res.json(response);
   } catch (err: any) {
-    console.error("POST /api/public/evaluate/:token error:", err);
+    logRoute("error", "POST /api/public/evaluate/:token error:" + " " + (err instanceof Error ? err.message : String(err)));
     res.status(500).json({ message: "Internal server error" });
   }
 });
@@ -1337,7 +1338,7 @@ router.get("/api/public/benchmark-stats", async (_req, res) => {
       humanEvalStats: null,
     });
   } catch (err: any) {
-    console.error("[PUBLIC] Error fetching benchmark stats:", err);
+    logRoute("error", "[PUBLIC] Error fetching benchmark stats:" + " " + (err instanceof Error ? err.message : String(err)));
     res.status(500).json({ message: "Internal server error." });
   }
 });
@@ -1346,19 +1347,21 @@ router.get("/api/public/benchmark-stats", async (_req, res) => {
 
 // ── Failure-Family Regression Benchmark Harness ─────────────────────────
 
-router.get("/api/benchmark-harness/families", requireAdminToken, async (_req, res) => {
+router.get("/api/benchmark-harness/families", async (req, res) => {
+  if (!(await requireAdminToken(req, res))) return;
   try {
     const { ensureBenchmarkDataSeeded } = await import("../lib/benchmark/benchmark-service");
     await ensureBenchmarkDataSeeded();
     const families = await storage.getBenchmarkFamilies();
     res.json({ families });
   } catch (err: any) {
-    console.error("[benchmark-harness] GET /families error:", err);
+    logRoute("error", "[benchmark-harness] GET /families error:" + " " + (err instanceof Error ? err.message : String(err)));
     res.status(500).json({ error: err.message });
   }
 });
 
-router.get("/api/benchmark-harness/families/:key", requireAdminToken, async (req, res) => {
+router.get("/api/benchmark-harness/families/:key", async (req, res) => {
+  if (!(await requireAdminToken(req, res))) return;
   try {
     const family = await storage.getBenchmarkFamilyByKey(req.params.key as string);
     if (!family) return res.status(404).json({ error: "Family not found" });
@@ -1369,7 +1372,8 @@ router.get("/api/benchmark-harness/families/:key", requireAdminToken, async (req
   }
 });
 
-router.get("/api/benchmark-harness/cases", requireAdminToken, async (_req, res) => {
+router.get("/api/benchmark-harness/cases", async (req, res) => {
+  if (!(await requireAdminToken(req, res))) return;
   try {
     const cases = await storage.getBenchmarkCaseItems();
     res.json({ cases });
@@ -1378,7 +1382,8 @@ router.get("/api/benchmark-harness/cases", requireAdminToken, async (_req, res) 
   }
 });
 
-router.post("/api/benchmark-harness/cases/promote", requireAdminToken, async (req, res) => {
+router.post("/api/benchmark-harness/cases/promote", async (req, res) => {
+  if (!(await requireAdminToken(req, res))) return;
   try {
     const { failureCodes, promptText, rawOutput, evaluatorNotes, sourceRunId } = req.body;
     if ((!failureCodes || failureCodes.length === 0) || !promptText || !rawOutput) {
@@ -1398,7 +1403,8 @@ router.post("/api/benchmark-harness/cases/promote", requireAdminToken, async (re
   }
 });
 
-router.get("/api/benchmark-harness/runs", requireAdminToken, async (req, res) => {
+router.get("/api/benchmark-harness/runs", async (req, res) => {
+  if (!(await requireAdminToken(req, res))) return;
   try {
     const limit = parseInt(req.query.limit as string) || 20;
     const runs = await storage.listRegressionBenchmarkRuns(limit);
@@ -1408,7 +1414,8 @@ router.get("/api/benchmark-harness/runs", requireAdminToken, async (req, res) =>
   }
 });
 
-router.get("/api/benchmark-harness/runs/:id", requireAdminToken, async (req, res) => {
+router.get("/api/benchmark-harness/runs/:id", async (req, res) => {
+  if (!(await requireAdminToken(req, res))) return;
   try {
     const id = parseInt(req.params.id as string);
     const run = await storage.getRegressionBenchmarkRun(id);
@@ -1422,7 +1429,8 @@ router.get("/api/benchmark-harness/runs/:id", requireAdminToken, async (req, res
   }
 });
 
-router.post("/api/benchmark-harness/runs", requireAdminToken, async (req, res) => {
+router.post("/api/benchmark-harness/runs", async (req, res) => {
+  if (!(await requireAdminToken(req, res))) return;
   try {
     const { patchId, targetedFamilyKeys, model, triggerType, runAllFamilies } = req.body;
     const { runBenchmarkHarness } = await import("../lib/benchmark/benchmark-service");
@@ -1435,12 +1443,13 @@ router.post("/api/benchmark-harness/runs", requireAdminToken, async (req, res) =
     });
     res.json({ result });
   } catch (err: any) {
-    console.error("[benchmark-harness] POST /runs error:", err);
+    logRoute("error", "[benchmark-harness] POST /runs error:" + " " + (err instanceof Error ? err.message : String(err)));
     res.status(500).json({ error: err.message });
   }
 });
 
-router.get("/api/benchmark-harness/reports", requireAdminToken, async (req, res) => {
+router.get("/api/benchmark-harness/reports", async (req, res) => {
+  if (!(await requireAdminToken(req, res))) return;
   try {
     const limit = parseInt(req.query.limit as string) || 20;
     const reports = await storage.listPatchImpactReports(limit);
@@ -1450,7 +1459,8 @@ router.get("/api/benchmark-harness/reports", requireAdminToken, async (req, res)
   }
 });
 
-router.get("/api/benchmark-harness/reports/:id", requireAdminToken, async (req, res) => {
+router.get("/api/benchmark-harness/reports/:id", async (req, res) => {
+  if (!(await requireAdminToken(req, res))) return;
   try {
     const id = parseInt(req.params.id as string);
     const report = await storage.getPatchImpactReport(id);
@@ -1461,7 +1471,8 @@ router.get("/api/benchmark-harness/reports/:id", requireAdminToken, async (req, 
   }
 });
 
-router.get("/api/benchmark-harness/promotions", requireAdminToken, async (req, res) => {
+router.get("/api/benchmark-harness/promotions", async (req, res) => {
+  if (!(await requireAdminToken(req, res))) return;
   try {
     const limit = parseInt(req.query.limit as string) || 50;
     const records = await storage.listFailurePromotionRecords(limit);
@@ -1471,7 +1482,8 @@ router.get("/api/benchmark-harness/promotions", requireAdminToken, async (req, r
   }
 });
 
-router.get("/api/benchmark-harness/longitudinal/:familyKey", requireAdminToken, async (req, res) => {
+router.get("/api/benchmark-harness/longitudinal/:familyKey", async (req, res) => {
+  if (!(await requireAdminToken(req, res))) return;
   try {
     const familyKey = req.params.familyKey as string;
     const lastN = parseInt(req.query.lastN as string) || 10;
@@ -1821,7 +1833,7 @@ router.get("/api/report/waste-pdf", async (_req, res) => {
 
     doc.end();
   } catch (err: any) {
-    console.error("[waste-pdf] PDF generation failed:", err.message);
+    logRoute("error", "[waste-pdf] PDF generation failed:" + " " + (err.message instanceof Error ? err.message.message : String(err.message)));
     if (!res.headersSent) {
       res.status(500).json({ error: "PDF generation failed" });
     }

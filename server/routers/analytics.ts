@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { logRoute } from "../lib/logging/route-logger";
 import { z } from "zod";
 import { storage } from "../storage";
 import { db } from "../db";
@@ -449,7 +450,7 @@ router.get("/api/admin/ip-detail/:ip", async (req, res) => {
 
     const sessionParseResult = z.array(IpSessionRowSchema).safeParse(sessionRows.rows);
     if (!sessionParseResult.success) {
-      console.log(`[ip-detail] Session rows failed schema validation (${sessionParseResult.error.issues.length} issues)`);
+      logRoute("info", `[ip-detail] Session rows failed schema validation (${sessionParseResult.error.issues.length} issues)`);
     }
     const sessionData = sessionParseResult.success ? sessionParseResult.data : [];
     const accessCodes = [...new Set(sessionData.filter(r => r.invite_code).map(r => r.invite_code))];
@@ -469,13 +470,13 @@ router.get("/api/admin/ip-detail/:ip", async (req, res) => {
 
     const intelParseResult = IpIntelRowSchema.safeParse(ipIntelRow.rows[0]);
     if (ipIntelRow.rows[0] && !intelParseResult.success) {
-      console.log(`[ip-detail] Intel row failed schema validation (${intelParseResult.error.issues.length} issues)`);
+      logRoute("info", `[ip-detail] Intel row failed schema validation (${intelParseResult.error.issues.length} issues)`);
     }
     const intel = intelParseResult.success ? intelParseResult.data : undefined;
 
     const banParseResult = IpBanRowSchema.safeParse(banRow.rows[0]);
     if (banRow.rows[0] && !banParseResult.success) {
-      console.log(`[ip-detail] Ban row failed schema validation (${banParseResult.error.issues.length} issues)`);
+      logRoute("info", `[ip-detail] Ban row failed schema validation (${banParseResult.error.issues.length} issues)`);
     }
     const ban = banParseResult.success ? banParseResult.data : undefined;
 
@@ -515,7 +516,7 @@ router.get("/api/admin/ip-detail/:ip", async (req, res) => {
       accessRequests: (() => {
         const arParseResult = z.array(AccessRequestRowSchema).safeParse(accessRequestRows.rows);
         if (!arParseResult.success) {
-          console.log(`[ip-detail] Access request rows failed schema validation (${arParseResult.error.issues.length} issues)`);
+          logRoute("info", `[ip-detail] Access request rows failed schema validation (${arParseResult.error.issues.length} issues)`);
         }
         return (arParseResult.success ? arParseResult.data : []).map(r => ({
           id: r.id, fullName: r.full_name, email: r.email,

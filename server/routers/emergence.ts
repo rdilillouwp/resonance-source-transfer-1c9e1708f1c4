@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { logRoute } from "../lib/logging/route-logger";
 import { storage } from "../storage";
 import { requireAdminToken, logApiError } from "../lib/http/helpers";
 import { runStressTest, stressRunStore, DEFAULT_LIMITS } from "../lib/runtime/efdl-stress-test";
@@ -256,11 +257,11 @@ router.post("/api/admin/emergence/stress-test", async (req, res) => {
     // Call runStressTest in background
     runStressTest(runId, input, stressConfig).catch(async (err: unknown) => {
       const failReason = err instanceof Error ? err.message : String(err);
-      console.error(`Stress test ${runId} failed:`, failReason);
+      logRoute("error", `Stress test ${runId} failed: ${failReason}`);
       try {
         await storage.updateStressRun(runId, { status: "failed", terminationReason: failReason });
       } catch (updateErr) {
-        console.error(`[stress-test] Failed to mark run ${runId} as failed:`, updateErr);
+        logRoute("error", `[stress-test] Failed to mark run ${runId} as failed:` + " " + (updateErr instanceof Error ? updateErr.message : String(updateErr)));
       }
     });
 
@@ -330,16 +331,16 @@ router.post("/api/admin/intelligence/backfill", async (req, res) => {
           successCount++;
         } catch (err: any) {
           errorCount++;
-          console.error(`[backfill] Session ${session.id} failed:`, err?.message || String(err));
+          logRoute("error", `[backfill] Session ${session.id} failed:`, err?.message || String(err));
         }
       }
-      console.log(`[backfill] Complete: ${successCount} succeeded, ${errorCount} failed out of ${sessionsToBackfill.length} sessions`);
+      logRoute("info", `[backfill] Complete: ${successCount} succeeded, ${errorCount} failed out of ${sessionsToBackfill.length} sessions`);
       await storage.createAuditLog({
         sessionId: null,
         action: "intelligence_backfill_complete",
         details: { totalSessions: sessionsToBackfill.length, successCount, errorCount },
       });
-    })().catch(err => console.error("[backfill] Unhandled error in backfill IIFE:", err));
+    })().catch(err => logRoute("error", "[backfill] Unhandled error in backfill IIFE:", err));
   } catch (err: any) {
     logApiError(req, err);
     res.status(500).json({ message: "Internal server error." });
@@ -419,7 +420,7 @@ router.post("/api/admin/final-answer/backfill", async (req, res) => {
           const _aiObj = (currentSession?.adaptiveIntelligence as Record<string, unknown> | null) || {};
           const _existingV2 = (_aiObj as { terminalOutcome?: { finalAnswer?: string | null } }).terminalOutcome;
           if (_existingV2 && typeof _existingV2 === "object") {
-            console.error(
+            logRoute("error", 
               `[final-answer-backfill][P0] Session ${session.id}: V2 envelope present but V1 mirror empty — refusing backfill (V2 is the sole writer once present).`,
             );
             errorCount++;
@@ -461,16 +462,16 @@ router.post("/api/admin/final-answer/backfill", async (req, res) => {
           successCount++;
         } catch (err: unknown) {
           errorCount++;
-          console.error(`[final-answer-backfill] Session ${session.id} failed:`, err instanceof Error ? err.message : String(err));
+          logRoute("error", `[final-answer-backfill] Session ${session.id} failed: ${err instanceof Error ? err.message : String(err)}`);
         }
       }
-      console.log(`[final-answer-backfill] Complete: ${successCount} updated (${withheldCount} withheld), ${errorCount} errors out of ${candidates.length} candidates`);
+      logRoute("info", `[final-answer-backfill] Complete: ${successCount} updated (${withheldCount} withheld), ${errorCount} errors out of ${candidates.length} candidates`);
       await storage.createAuditLog({
         sessionId: null,
         action: "final_answer_backfill_complete",
         details: { totalCandidates: candidates.length, successCount, withheldCount, errorCount },
       });
-    })().catch(err => console.error("[final-answer-backfill] Unhandled error:", err));
+    })().catch(err => logRoute("error", "[final-answer-backfill] Unhandled error:", err));
   } catch (err: any) {
     logApiError(req, err);
     res.status(500).json({ message: "Internal server error." });

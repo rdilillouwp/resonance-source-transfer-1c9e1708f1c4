@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { logRoute } from "../lib/logging/route-logger";
 import { z } from "zod";
 import { storage } from "../storage";
 import { db } from "../db";
@@ -439,7 +440,7 @@ router.get("/api/public/auth-status", async (req, res) => {
     }
     return res.json({ authenticated: true, sessionId: userSession.id });
   } catch (e) {
-    console.log("[routes] Auth check failed:", e);
+    logRoute("info", "[routes] Auth check failed:" + " " + (e instanceof Error ? e.message : String(e)));
     return res.json({ authenticated: false });
   }
 });
@@ -449,7 +450,7 @@ router.get("/api/public/paypal-health", async (_req, res) => {
     const health = await checkPaypalHealth();
     res.json(health);
   } catch (err: any) {
-    console.error("[PUBLIC] Error checking PayPal health:", err);
+    logRoute("error", "[PUBLIC] Error checking PayPal health:" + " " + (err instanceof Error ? err.message : String(err)));
     res.json({ configured: false, apiReachable: false, webhookConfigured: false });
   }
 });
@@ -459,7 +460,7 @@ router.get("/api/public/subscription-plans", async (_req, res) => {
     const plans = await storage.listSubscriptionPlans(true);
     res.json(plans);
   } catch (err: any) {
-    console.error("[PUBLIC] Error fetching subscription plans:", err);
+    logRoute("error", "[PUBLIC] Error fetching subscription plans:" + " " + (err instanceof Error ? err.message : String(err)));
     res.status(500).json({ message: "Internal server error." });
   }
 });
@@ -497,7 +498,7 @@ async function activateSubscription(orgId: number, planSlug: string, paypalOrder
 
     return { org: updated, plan };
   } catch (dbErr: any) {
-    console.error(`[payment] DB transaction failed for subscription activation (orgId=${orgId}, plan=${planSlug}, paypal=${paypalOrderId}):`, dbErr.message);
+    logRoute("error", `[payment] DB transaction failed for subscription activation (orgId=${orgId}, plan=${planSlug}, paypal=${paypalOrderId}):` + " " + (dbErr.message instanceof Error ? dbErr.message.message : String(dbErr.message)));
     await storage.createAuditLog({
       sessionId: null,
       action: "payment_activation_failed",
@@ -529,7 +530,7 @@ router.post("/api/public/accept-terms", async (req, res) => {
     });
     res.json({ success: true, acceptedAt: new Date().toISOString() });
   } catch (err: any) {
-    console.error("[PUBLIC] Error accepting terms:", err);
+    logRoute("error", "[PUBLIC] Error accepting terms:" + " " + (err instanceof Error ? err.message : String(err)));
     res.status(500).json({ message: "Internal server error." });
   }
 });
@@ -556,7 +557,7 @@ router.get("/api/public/terms-status", async (req, res) => {
       acceptedAt: termsLog ? termsLog.details?.acceptedAt || termsLog.createdAt?.toISOString() : null,
     });
   } catch (err: any) {
-    console.error("[PUBLIC] Error checking terms status:", err);
+    logRoute("error", "[PUBLIC] Error checking terms status:" + " " + (err instanceof Error ? err.message : String(err)));
     res.status(500).json({ message: "Internal server error." });
   }
 });
@@ -640,7 +641,7 @@ router.post("/api/public/subscribe", async (req, res) => {
     const result = await activateSubscription(org.id, planSlug);
     res.json({ success: true, orgId: org.id, ...result });
   } catch (err: any) {
-    console.error("POST /api/public/subscribe error:", err);
+    logRoute("error", "POST /api/public/subscribe error:" + " " + (err instanceof Error ? err.message : String(err)));
     res.status(500).json({ message: err.message?.includes("account upgrade") ? err.message : "Internal server error." });
   }
 });
@@ -703,7 +704,7 @@ router.post("/api/public/subscribe/capture", async (req, res) => {
     const result = await activateSubscription(pending.orgId, pending.planSlug, parsed.data.orderId);
     res.json({ success: true, orgId: pending.orgId, ...result });
   } catch (err: any) {
-    console.error("POST /api/public/subscribe/capture error:", err);
+    logRoute("error", "POST /api/public/subscribe/capture error:" + " " + (err instanceof Error ? err.message : String(err)));
     res.status(500).json({ message: err.message?.includes("account upgrade") ? err.message : "Internal server error." });
   }
 });
@@ -727,7 +728,7 @@ router.get("/api/public/my-subscription", async (req, res) => {
     }
     return res.json({ subscribed: true, ...status });
   } catch (err: any) {
-    console.error("[PUBLIC] Error fetching subscription:", err);
+    logRoute("error", "[PUBLIC] Error fetching subscription:" + " " + (err instanceof Error ? err.message : String(err)));
     res.status(500).json({ message: "Internal server error." });
   }
 });
@@ -794,7 +795,7 @@ router.post("/api/billing/subscribe", async (req, res) => {
     const result = await activateSubscription(orgId, planSlug);
     res.json({ success: true, ...result });
   } catch (err: any) {
-    console.error("POST /api/billing/subscribe error:", err);
+    logRoute("error", "POST /api/billing/subscribe error:" + " " + (err instanceof Error ? err.message : String(err)));
     res.status(500).json({ message: "Internal server error." });
   }
 });
@@ -834,7 +835,7 @@ router.post("/api/billing/subscribe/capture", async (req, res) => {
     const result = await activateSubscription(pending.orgId, pending.planSlug, parsed.data.orderId);
     res.json({ success: true, ...result });
   } catch (err: any) {
-    console.error("POST /api/billing/subscribe/capture error:", err);
+    logRoute("error", "POST /api/billing/subscribe/capture error:" + " " + (err instanceof Error ? err.message : String(err)));
     res.status(500).json({ message: err.message?.includes("account upgrade") ? err.message : "Internal server error." });
   }
 });

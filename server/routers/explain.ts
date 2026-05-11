@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { logRoute } from "../lib/logging/route-logger";
 import { storage } from "../storage";
 import { requireAdminToken, logApiError } from "../lib/http/helpers";
 import { callModel } from "../lib/runtime/providers";
@@ -257,7 +258,7 @@ router.get("/api/admin/sessions/:id/conflict-report", async (req, res) => {
 
 (async () => {
   await bindGate;
-  console.log("[BOOT-BG] starting: adaptive-intelligence schema migration check");
+  logRoute("info", "[BOOT-BG] starting: adaptive-intelligence schema migration check");
   try {
     const { pool } = await import("../db");
     await pool.query(`
@@ -296,9 +297,9 @@ router.get("/api/admin/sessions/:id/conflict-report", async (req, res) => {
     await pool.query(`
       ALTER TABLE adaptive_memory_entries ADD COLUMN IF NOT EXISTS recurrence_count INTEGER NOT NULL DEFAULT 1;
     `);
-    console.log("[adaptive-intelligence] Schema migration check complete.");
+    logRoute("info", "[adaptive-intelligence] Schema migration check complete.");
   } catch (err) {
-    console.error("[adaptive-intelligence] Schema migration failed:", err);
+    logRoute("error", "[adaptive-intelligence] Schema migration failed:" + " " + (err instanceof Error ? err.message : String(err)));
   }
 })();
 
@@ -306,12 +307,12 @@ router.get("/api/admin/sessions/:id/conflict-report", async (req, res) => {
 
 (async () => {
   await bindGate;
-  console.log("[BOOT-BG] starting: system-evolution hook registration");
+  logRoute("info", "[BOOT-BG] starting: system-evolution hook registration");
   try {
     const { registerSystemEvolutionHook } = await import("../lib/runtime/system-evolution-hook");
     registerSystemEvolutionHook();
   } catch (e) {
-    console.error("[SYSTEM-EVOLUTION] Failed to register system evolution hook:", e instanceof Error ? e.message : String(e));
+    logRoute("error", `[SYSTEM-EVOLUTION] Failed to register system evolution hook: ${e instanceof Error ? e.message : String(e)}`);
   }
 })();
 
@@ -329,9 +330,9 @@ router.post("/api/admin/explain/session/:id", async (req, res) => {
     const session = await storage.getSession(sessionId);
     if (!session) return res.status(404).json({ message: "Session not found" });
 
-    const phaseExecs = await storage.getPhaseExecutions(sessionId).catch(err => { console.error(`[SPINE] Failed to get phase executions:`, err); return []; });
-    const auditLogs = await storage.getAuditLogs(sessionId, 100).catch(err => { console.error(`[SPINE] Failed to get audit logs:`, err); return []; });
-    const emergentFns = await storage.getEmergentFunctions().catch(err => { console.error(`[SPINE] Failed to get emergent functions:`, err); return []; });
+    const phaseExecs = await storage.getPhaseExecutions(sessionId).catch(err => { logRoute("error", `[SPINE] Failed to get phase executions:`, err); return []; });
+    const auditLogs = await storage.getAuditLogs(sessionId, 100).catch(err => { logRoute("error", `[SPINE] Failed to get audit logs:`, err); return []; });
+    const emergentFns = await storage.getEmergentFunctions().catch(err => { logRoute("error", `[SPINE] Failed to get emergent functions:`, err); return []; });
     const sessionEfs = emergentFns.filter((e: any) => e.firstSeenSessionId === sessionId || e.lastSeenSessionId === sessionId);
 
     const forceRegenerate = req.query.regenerate === "1" || req.query.regenerate === "true" || req.body?.regenerate === true;
@@ -413,7 +414,7 @@ Write like you're a friend explaining it over coffee. Keep it casual, clear, and
 
     res.json(serializeExplanationForAdmin(resolution));
   } catch (err: any) {
-    console.error("[explain] Session explanation error:", err);
+    logRoute("error", "[explain] Session explanation error:" + " " + (err instanceof Error ? err.message : String(err)));
     res.status(500).json({ message: "Failed to generate session explanation. Please try again." });
   }
 });
@@ -432,9 +433,9 @@ router.post("/api/admin/explain/system", async (req, res) => {
       statusCounts[s.status] = (statusCounts[s.status] || 0) + 1;
     }
 
-    const emergentFns = await storage.getEmergentFunctions().catch(err => { console.error(`[SPINE] Failed to get emergent functions:`, err); return []; });
-    const crossRunPatterns = await storage.getCrossRunPatterns().catch(err => { console.error(`[SPINE] Failed to get cross-run patterns:`, err); return []; });
-    const recentLogs = await storage.getAuditLogs(undefined, 50).catch(err => { console.error(`[SPINE] Failed to get recent audit logs:`, err); return []; });
+    const emergentFns = await storage.getEmergentFunctions().catch(err => { logRoute("error", `[SPINE] Failed to get emergent functions:`, err); return []; });
+    const crossRunPatterns = await storage.getCrossRunPatterns().catch(err => { logRoute("error", `[SPINE] Failed to get cross-run patterns:`, err); return []; });
+    const recentLogs = await storage.getAuditLogs(undefined, 50).catch(err => { logRoute("error", `[SPINE] Failed to get recent audit logs:`, err); return []; });
 
     const dataForAI = {
       totalSessions: allSessions.length,
@@ -509,7 +510,7 @@ Write like you're a trusted advisor giving a friendly status update. Keep it con
 
     res.json(serializeExplanationForAdmin(resolution));
   } catch (err: any) {
-    console.error("[explain] System overview error:", err);
+    logRoute("error", "[explain] System overview error:" + " " + (err instanceof Error ? err.message : String(err)));
     res.status(500).json({ message: "Failed to generate system overview. Please try again." });
   }
 });
@@ -535,7 +536,7 @@ router.patch("/api/admin/explanations/:id/visibility", async (req, res) => {
     // round-trip.
     return res.json(serializeExplanationForAdmin({ explanation: updated, reused: true, regenerated: false }));
   } catch (err: any) {
-    console.error("[explain] Visibility update error:", err);
+    logRoute("error", "[explain] Visibility update error:" + " " + (err instanceof Error ? err.message : String(err)));
     return res.status(500).json({ message: "Failed to update visibility" });
   }
 });
@@ -554,7 +555,7 @@ router.get("/api/admin/explanations/:targetType/:targetId", async (req, res) => 
     if (!row) return res.status(404).json({ message: "No explanation found" });
     return res.json(serializeExplanationForAdmin({ explanation: row, reused: true, regenerated: false }));
   } catch (err: any) {
-    console.error("[explain] Lookup error:", err);
+    logRoute("error", "[explain] Lookup error:" + " " + (err instanceof Error ? err.message : String(err)));
     return res.status(500).json({ message: "Failed to load explanation" });
   }
 });
@@ -877,7 +878,7 @@ router.post("/api/admin/forensic-audit", async (req, res) => {
       },
     });
   } catch (err: any) {
-    console.error("[forensic-audit] Error:", err);
+    logRoute("error", "[forensic-audit] Error:" + " " + (err instanceof Error ? err.message : String(err)));
     res.status(500).json({ message: "Internal server error." });
   }
 });

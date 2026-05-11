@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { logRoute } from "../lib/logging/route-logger";
 import { storage } from "../storage";
 import { requireAdminToken, logApiError } from "../lib/http/helpers";
 import type { CrossRunPattern } from "@shared/schema";
@@ -158,7 +159,7 @@ router.post("/api/admin/analysis/backfill", async (req, res) => {
     let errors = 0;
     const results: { sessionId: number; status: string; enginesRun: string[]; enginesFailed: string[] }[] = [];
 
-    const allEFs = await storage.getEmergentFunctions().catch(err => { console.error(`[SPINE] Failed to get emergent functions:`, err); return []; });
+    const allEFs = await storage.getEmergentFunctions().catch(err => { logRoute("error", `[SPINE] Failed to get emergent functions:`, err); return []; });
     const efSessionIds = new Set<number>();
     for (const ef of allEFs) {
       if (!ef.isSeed) {
@@ -168,13 +169,13 @@ router.post("/api/admin/analysis/backfill", async (req, res) => {
       }
     }
 
-    const allResonance = await storage.getResonancePatterns().catch(err => { console.error(`[SPINE] Failed to get resonance patterns:`, err); return []; });
+    const allResonance = await storage.getResonancePatterns().catch(err => { logRoute("error", `[SPINE] Failed to get resonance patterns:`, err); return []; });
     const resonanceSessionIds = new Set<number>();
     for (const rp of allResonance) {
       for (const sid of (rp.sessionIds || [])) resonanceSessionIds.add(sid);
     }
 
-    const allCrossRun = await storage.getCrossRunPatterns().catch(err => { console.error(`[SPINE] Failed to get cross-run patterns:`, err); return []; });
+    const allCrossRun = await storage.getCrossRunPatterns().catch(err => { logRoute("error", `[SPINE] Failed to get cross-run patterns:`, err); return []; });
     const crossRunSessionIds = new Set<number>();
     for (const crp of allCrossRun) {
       for (const rid of (crp.matchedRunIds || [])) crossRunSessionIds.add(rid);
@@ -195,7 +196,7 @@ router.post("/api/admin/analysis/backfill", async (req, res) => {
           await storage.createAuditLog({ sessionId: session.id, action: "analysis_pipeline_completed", details: { engine: "emergence_detection", trigger: "backfill" } });
           enginesRun.push("emergence_detection");
         } catch (err: any) {
-          console.error(`[BACKFILL] Emergence detection error for session ${session.id}:`, err?.message);
+          logRoute("error", `[BACKFILL] Emergence detection error for session ${session.id}:` + " " + (err?.message instanceof Error ? err?.message.message : String(err?.message)));
           enginesFailed.push("emergence_detection");
         }
       }
@@ -206,7 +207,7 @@ router.post("/api/admin/analysis/backfill", async (req, res) => {
           await storage.createAuditLog({ sessionId: session.id, action: "analysis_pipeline_completed", details: { engine: "cross_run_pattern_detection", trigger: "backfill" } });
           enginesRun.push("cross_run_pattern_detection");
         } catch (err: any) {
-          console.error(`[BACKFILL] Cross-run pattern detection error for session ${session.id}:`, err?.message);
+          logRoute("error", `[BACKFILL] Cross-run pattern detection error for session ${session.id}:` + " " + (err?.message instanceof Error ? err?.message.message : String(err?.message)));
           enginesFailed.push("cross_run_pattern_detection");
         }
       }
@@ -217,7 +218,7 @@ router.post("/api/admin/analysis/backfill", async (req, res) => {
           await storage.createAuditLog({ sessionId: session.id, action: "analysis_pipeline_completed", details: { engine: "resonance_pattern_extraction", trigger: "backfill" } });
           enginesRun.push("resonance_pattern_extraction");
         } catch (err: any) {
-          console.error(`[BACKFILL] Resonance pattern extraction error for session ${session.id}:`, err?.message);
+          logRoute("error", `[BACKFILL] Resonance pattern extraction error for session ${session.id}:` + " " + (err?.message instanceof Error ? err?.message.message : String(err?.message)));
           enginesFailed.push("resonance_pattern_extraction");
         }
       }
@@ -254,7 +255,8 @@ router.post("/api/admin/analysis/backfill", async (req, res) => {
 
 // ── Behavioral Feedback Integration Layer Routes ─────────────────────────
 
-router.post("/api/admin/sessions/:id/behavioral-events", requireAdminToken, async (req, res) => {
+router.post("/api/admin/sessions/:id/behavioral-events", async (req, res) => {
+  if (!(await requireAdminToken(req, res))) return;
   try {
     const sessionId = parseInt(req.params.id as string);
     const { events } = req.body;
@@ -276,7 +278,8 @@ router.post("/api/admin/sessions/:id/behavioral-events", requireAdminToken, asyn
   }
 });
 
-router.get("/api/admin/sessions/:id/behavioral-events", requireAdminToken, async (req, res) => {
+router.get("/api/admin/sessions/:id/behavioral-events", async (req, res) => {
+  if (!(await requireAdminToken(req, res))) return;
   try {
     const sessionId = parseInt(req.params.id as string);
     const events = await storage.getBehavioralEventsBySession(sessionId);
@@ -287,7 +290,8 @@ router.get("/api/admin/sessions/:id/behavioral-events", requireAdminToken, async
   }
 });
 
-router.get("/api/admin/sessions/:id/behavioral-resonance", requireAdminToken, async (req, res) => {
+router.get("/api/admin/sessions/:id/behavioral-resonance", async (req, res) => {
+  if (!(await requireAdminToken(req, res))) return;
   try {
     const sessionId = parseInt(req.params.id as string);
     const score = await storage.getBehavioralResonanceScore(sessionId);
@@ -300,7 +304,8 @@ router.get("/api/admin/sessions/:id/behavioral-resonance", requireAdminToken, as
   }
 });
 
-router.post("/api/admin/sessions/:id/run-phase-15b", requireAdminToken, async (req, res) => {
+router.post("/api/admin/sessions/:id/run-phase-15b", async (req, res) => {
+  if (!(await requireAdminToken(req, res))) return;
   try {
     const sessionId = parseInt(req.params.id as string);
     const symbolExtractions = await storage.getSymbolExtractionsBySession(sessionId);
@@ -331,7 +336,8 @@ router.post("/api/admin/sessions/:id/run-phase-15b", requireAdminToken, async (r
   }
 });
 
-router.get("/api/admin/sessions/:id/evidence-credibility", requireAdminToken, async (req, res) => {
+router.get("/api/admin/sessions/:id/evidence-credibility", async (req, res) => {
+  if (!(await requireAdminToken(req, res))) return;
   try {
     const sessionId = parseInt(req.params.id as string);
     const report = await storage.getEvidenceCredibilityReport(sessionId);
@@ -463,7 +469,8 @@ router.get("/api/admin/sessions/:id/evidence-credibility", requireAdminToken, as
   }
 });
 
-router.post("/api/admin/sessions/:id/run-phase-9b", requireAdminToken, async (req, res) => {
+router.post("/api/admin/sessions/:id/run-phase-9b", async (req, res) => {
+  if (!(await requireAdminToken(req, res))) return;
   try {
     const sessionId = parseInt(req.params.id as string);
     const { executePhase9B } = await import("../lib/runtime/executors/phase-9b-executor");
@@ -475,7 +482,8 @@ router.post("/api/admin/sessions/:id/run-phase-9b", requireAdminToken, async (re
   }
 });
 
-router.get("/api/admin/behavioral-resonance/summary", requireAdminToken, async (req, res) => {
+router.get("/api/admin/behavioral-resonance/summary", async (req, res) => {
+  if (!(await requireAdminToken(req, res))) return;
   try {
     const summary = await storage.getBehavioralResonanceSummary();
     res.json(summary);
@@ -485,7 +493,8 @@ router.get("/api/admin/behavioral-resonance/summary", requireAdminToken, async (
   }
 });
 
-router.get("/api/admin/behavioral-resonance/scores", requireAdminToken, async (req, res) => {
+router.get("/api/admin/behavioral-resonance/scores", async (req, res) => {
+  if (!(await requireAdminToken(req, res))) return;
   try {
     const scores = await storage.getAllBehavioralResonanceScores();
     res.json(scores);
@@ -495,7 +504,8 @@ router.get("/api/admin/behavioral-resonance/scores", requireAdminToken, async (r
   }
 });
 
-router.get("/api/admin/behavioral-resonance/patterns", requireAdminToken, async (req, res) => {
+router.get("/api/admin/behavioral-resonance/patterns", async (req, res) => {
+  if (!(await requireAdminToken(req, res))) return;
   try {
     const emergentOnly = req.query.emergent === "true";
     const patterns = await storage.getBehavioralPatterns({ emergentOnly });
@@ -506,7 +516,8 @@ router.get("/api/admin/behavioral-resonance/patterns", requireAdminToken, async 
   }
 });
 
-router.get("/api/admin/behavioral-resonance/citations", requireAdminToken, async (req, res) => {
+router.get("/api/admin/behavioral-resonance/citations", async (req, res) => {
+  if (!(await requireAdminToken(req, res))) return;
   try {
     const limit = parseInt(req.query.limit as string) || 50;
     const citations = await storage.getRecentResearchCitations(limit);
@@ -517,7 +528,8 @@ router.get("/api/admin/behavioral-resonance/citations", requireAdminToken, async
   }
 });
 
-router.get("/api/admin/behavioral-resonance/correlations", requireAdminToken, async (req, res) => {
+router.get("/api/admin/behavioral-resonance/correlations", async (req, res) => {
+  if (!(await requireAdminToken(req, res))) return;
   try {
     const { getSymbolBehaviorCorrelations } = await import("../lib/intelligence/symbol-behavior-correlator");
     const correlations = await getSymbolBehaviorCorrelations();
@@ -528,7 +540,8 @@ router.get("/api/admin/behavioral-resonance/correlations", requireAdminToken, as
   }
 });
 
-router.get("/api/admin/behavioral-resonance/feedback-loop-status", requireAdminToken, async (req, res) => {
+router.get("/api/admin/behavioral-resonance/feedback-loop-status", async (req, res) => {
+  if (!(await requireAdminToken(req, res))) return;
   try {
     const sessions = await storage.getSessions();
     const completedSessions = sessions.filter(s => s.status === "completed" || s.status === "hardlocked" || s.status === "hardlocked_reviewable").slice(0, 50);
