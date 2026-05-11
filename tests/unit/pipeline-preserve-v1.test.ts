@@ -170,12 +170,12 @@ describe("Task #989 — render parity: assembled answer == snapshot conclusion",
     const u = evaluateUsableDecision(KNOWN_GOOD_SYNTHESIS);
     const snap = lockBestDecisionPayload(KNOWN_GOOD_SYNTHESIS, u);
 
-    // A draft whose answer would otherwise be scrubbed (bare banned word
-    // "guaranteed" with no negation or post-match hedge) — the recovery
-    // path must put the snapshot's conclusion back in verbatim.
+    // A draft whose answer would otherwise be scrubbed (bare "guaranteed"
+    // with no governing negation) — the recovery path must put the
+    // snapshot's conclusion back in verbatim, not paraphrase it.
     const draft: PublicResponse = {
       confidencePosture: "strongly_supported",
-      answer: "I guarantee this outcome will be correct for you.",
+      answer: "I guarantee this advice is correct for every situation.",
       confidenceReason: "Indemnification term shifts unbounded risk to the buyer.",
     };
 
@@ -189,7 +189,7 @@ describe("Task #989 — render parity: assembled answer == snapshot conclusion",
   test("fail-closed: when snapshot is missing AND answer is scrubbed, posture collapses honestly", () => {
     const draft: PublicResponse = {
       confidencePosture: "strongly_supported",
-      answer: "I guarantee this outcome will be correct for you.",
+      answer: "I guarantee this advice is correct for every situation.",
       confidenceReason: "Indemnification term shifts unbounded risk to the buyer.",
     };
     const { response, collapsed } = applyContentFilters(draft, null);

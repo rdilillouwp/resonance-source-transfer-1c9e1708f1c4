@@ -72,39 +72,43 @@ function isNegatedHit(haystack: string, matchIndex: number): boolean {
   return NEGATION_LEADINS_BEFORE_MATCH.some(rx => rx.test(lookBehind));
 }
 
-// Task #1436 Fix B — governance-local negation classifier for the "guarantee" family.
+// Task #1436 Fix B / Task #1439 — governance-local negation classifier for all banned phrases.
+//
+// Originally only covered the "guarantee" family; Task #1439 generalises it to
+// every entry in BANNED_PHRASES so that post-match negations such as
+// "flawless only without the constraints" or "absolutely certain without the data"
+// are correctly exempted regardless of which banned phrase triggered the match.
 //
 // Two failure modes are addressed:
 //
 // (1) Cross-sentence contamination: a negation in a prior sentence ("There is no
-//     risk here.") must not exempt a bare guarantee in the next sentence ("The
+//     risk here.") must not exempt a bare banned phrase in the next sentence ("The
 //     outcome is guaranteed."). _extractSentenceAround prevents this by limiting
 //     the classification window to the match's own sentence.
 //
 // (2) Cross-clause contamination: a negation in one independent clause ("I cannot
 //     predict everything, but I guarantee this will work.") must NOT exempt a bare
-//     guarantee in a later clause. Governance-local check:
+//     banned phrase in a later clause. Governance-local check:
 //       a. Extract the containing sentence to prevent cross-sentence leak.
 //       b. In the pre-match text, find the LAST/closest negation or hedge token.
 //       c. Inspect the governing span — the text from that negation token to the
-//          guarantee word. If any clause-boundary marker (, ; but however yet
+//          banned phrase. If any clause-boundary marker (, ; but however yet
 //          although though while whereas) appears in the governing span, the
 //          negation belongs to an earlier independent clause and does NOT govern
-//          the guarantee word. Flag as unsafe.
-//       d. If no clause boundary separates the last negation from the guarantee,
-//          the negation directly modifies it — classify as safe.
-//
-// Only applied to GUARANTEE_FAMILY matches.
+//          the banned phrase. Flag as unsafe.
+//       d. Additionally, if another occurrence of the same banned phrase appears
+//          in the governing span, the negation was already consumed by that earlier
+//          occurrence and does NOT carry forward. Flag as unsafe.
+//       e. If no clause boundary and no earlier same-phrase occurrence separates
+//          the last negation from the match, the negation directly modifies it —
+//          classify as safe.
 const _SENTENCE_BOUNDARY_RX = /[.!?\n]/;
 // Markers that split a sentence into independent clauses; a negation before one
-// of these does not govern a guarantee that follows after it.
+// of these does not govern a banned phrase that follows after it.
 const _CLAUSE_BOUNDARY_RX = /[,;]|\b(?:but|however|yet|although|though|while|whereas|still|nevertheless|nonetheless)\b/i;
-// Negation and hedge tokens that can make a guarantee safe when they directly
+// Negation and hedge tokens that can make a banned phrase safe when they directly
 // govern it (no intervening clause boundary).
 const _GOVERNANCE_NEG_SRC = "\\b(?:not|no|never|without|cannot|can'?t|won'?t|don'?t|doesn'?t|didn'?t|isn'?t|aren'?t|wasn'?t|weren'?t|nothing|none|n'?t|impossible|unlikely|uncertain|unclear|rarely|seldom|infrequently)\\b";
-const _GUARANTEE_FAMILY_RX = /^guarantee(?:s|d)?$/i;
-// Unanchored variant for detecting another guarantee-family word inside a span.
-const _GUARANTEE_WORD_IN_SPAN_RX = /\bguarantee(?:s|d)?\b/i;
 
 function _extractSentenceAround(text: string, matchIndex: number): { sentence: string; sentenceStart: number } {
   let sentenceStart = 0;
@@ -124,40 +128,55 @@ function _extractSentenceAround(text: string, matchIndex: number): { sentence: s
   return { sentence: text.slice(sentenceStart, sentenceEnd), sentenceStart };
 }
 
-function _isGuaranteeSafeInContext(haystack: string, matchText: string, matchIndex: number): boolean {
-  if (!_GUARANTEE_FAMILY_RX.test(matchText)) return false;
+/**
+ * Governance-local negation classifier for any banned phrase.
+ *
+ * Returns true when the match at `matchIndex` is governed by a negation token
+ * either before or after it (within the same sentence and clause), making it
+ * safe to exempt from the banned-language filter.
+ *
+ * `phraseRx` is the original (non-global) regex that produced this match; it is
+ * used to detect a prior occurrence of the same phrase in the governing span so
+ * that "cannot guarantee X and guarantees Y" does not falsely exempt the second
+ * occurrence.
+ */
+function _isBannedPhraseSafeInContext(
+  haystack: string,
+  matchText: string,
+  matchIndex: number,
+  phraseRx: RegExp,
+): boolean {
   // (1) Extract the containing sentence — eliminates cross-sentence contamination.
   const { sentence, sentenceStart } = _extractSentenceAround(haystack, matchIndex);
   // Derive the match position within the sentence from the absolute matchIndex.
   // Using indexOf would always return the FIRST occurrence, causing a later bare
-  // guarantee to inherit context from an earlier negated one in the same sentence
-  // (e.g. "You cannot guarantee perfection and this guarantees success." — the
-  // second 'guarantees' must still be flagged). Absolute offset is always correct.
+  // phrase to inherit context from an earlier negated one in the same sentence.
+  // Absolute offset is always correct.
   const matchWithinSentence = matchIndex - sentenceStart;
   if (matchWithinSentence < 0 || matchWithinSentence >= sentence.length) return false;
   const beforeInSentence = sentence.slice(0, matchWithinSentence);
-  // (2) Find the LAST (closest to guarantee) negation/hedge token in the pre-match
+  // (2) Find the LAST (closest to match) negation/hedge token in the pre-match
   // text. Using greedy matchAll gives all occurrences; the last one is closest.
   const allNegMatches = [...beforeInSentence.matchAll(new RegExp(_GOVERNANCE_NEG_SRC, "gi"))];
   if (allNegMatches.length > 0) {
     const lastNeg = allNegMatches[allNegMatches.length - 1];
     const lastNegEnd = lastNeg.index! + lastNeg[0].length;
-    // (3) Governing span: text from end of last negation token to the guarantee word.
+    // (3) Governing span: text from end of last negation token to the banned phrase.
     // Two independent guards prevent unsafe contamination:
     //   (3a) Clause boundary (, ; but however yet…) → negation belongs to an
-    //        earlier independent clause, does NOT govern this guarantee.
-    //   (3b) Another guarantee-family word within the span → the last negation was
-    //        already consumed by an earlier guarantee occurrence in the same clause
-    //        (e.g. "cannot guarantee X and this guarantees Y" — the "guarantees Y"
-    //        must still be flagged even though "cannot" appears earlier).
+    //        earlier independent clause, does NOT govern this match.
+    //   (3b) Another occurrence of the same banned phrase within the span → the
+    //        last negation was already consumed by that earlier occurrence.
     const governingSpan = beforeInSentence.slice(lastNegEnd);
-    if (!_CLAUSE_BOUNDARY_RX.test(governingSpan) && !_GUARANTEE_WORD_IN_SPAN_RX.test(governingSpan)) {
+    const phraseInSpanRx = new RegExp(phraseRx.source, "i");
+    if (!_CLAUSE_BOUNDARY_RX.test(governingSpan) && !phraseInSpanRx.test(governingSpan)) {
       return true;
     }
   }
-  // (4) Post-match negation scan: a negation token appearing AFTER the guarantee
-  // word in the same clause also makes it safe (e.g. "guaranteed to fail without
-  // the fix" — "without" follows "guaranteed" with no clause boundary in between).
+  // (4) Post-match negation scan: a negation token appearing AFTER the banned
+  // phrase in the same clause also makes it safe (e.g. "guaranteed to fail without
+  // the fix", "flawless only without the constraints" — the negation follows the
+  // match with no clause boundary in between).
   const matchEnd = matchWithinSentence + matchText.length;
   const afterInSentence = sentence.slice(matchEnd);
   const postNegRx = new RegExp(_GOVERNANCE_NEG_SRC, "i");
@@ -167,6 +186,12 @@ function _isGuaranteeSafeInContext(haystack: string, matchText: string, matchInd
     if (!_CLAUSE_BOUNDARY_RX.test(spanToNeg)) return true;
   }
   return false;
+}
+
+/** @deprecated Use `_isBannedPhraseSafeInContext` directly. Kept for internal
+ *  backwards-compatibility only; will be removed in a future cleanup. */
+function _isGuaranteeSafeInContext(haystack: string, matchText: string, matchIndex: number): boolean {
+  return _isBannedPhraseSafeInContext(haystack, matchText, matchIndex, /\bguarantee(?:s|d)?\b/i);
 }
 
 export function containsBannedLanguage(s: string): BannedLanguageHit | null {
@@ -182,8 +207,8 @@ export function containsBannedLanguage(s: string): BannedLanguageHit | null {
     for (const m of s.matchAll(globalRx)) {
       if (m.index === undefined) continue;
       if (isNegatedHit(s, m.index)) continue;
-      // Task #1436 Fix B — sentence-level second-chance for guarantee family.
-      if (_isGuaranteeSafeInContext(s, m[0], m.index)) continue;
+      // Task #1436 Fix B / Task #1439 — sentence-level second-chance for all banned phrases.
+      if (_isBannedPhraseSafeInContext(s, m[0], m.index, rx)) continue;
       return { field: "", match: m[0], kind: "banned_phrase" };
     }
   }

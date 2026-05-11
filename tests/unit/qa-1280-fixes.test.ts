@@ -733,11 +733,13 @@ describe("Task #1436 Fix B — containsBannedLanguage governance-local guarantee
     expect(hit?.match.toLowerCase()).toMatch(/guarantee(?:s|d)?/i);
   });
 
-  it("'guaranteed to fail without the fix' — post-match 'without' exempts — safe", () => {
-    // Task #1438: post-match negation ('without' follows 'guaranteed') now correctly
-    // exempts the phrase. The fix ensures epistemic patterns like this aren't banned.
+  it("'guaranteed to fail without the fix' — post-match 'without' governs guarantee — safe (Task #1438/1439)", () => {
+    // Task #1438 added the post-match negation path: a negation token appearing
+    // AFTER the banned phrase in the same clause makes it safe. "without" follows
+    // "guaranteed" with no clause boundary → the phrase is correctly exempted.
     const text = "The pipeline is guaranteed to fail without the fix applied.";
-    expect(containsBannedLanguage(text)).toBeNull();
+    const hit = containsBannedLanguage(text);
+    expect(hit).toBeNull();
   });
 
   it("mixed same-sentence: negated first match must not exempt bare second match", () => {
