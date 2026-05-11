@@ -2,7 +2,7 @@ import { Square } from "lucide-react";
 import type { RunState, ComparisonGroupStatus } from "./types";
 import type { EtaResult } from "./shared-ui";
 
-export function TelemetryConsole({ runState, completedCount, totalPhases, elapsedSeconds, provider, outputStatus, finalStatus }: {
+export function TelemetryConsole({ runState, completedCount, totalPhases, elapsedSeconds, provider, outputStatus, finalStatus, comparisonGroupStatus }: {
   runState: RunState;
   completedCount: number;
   totalPhases: number;
@@ -10,6 +10,7 @@ export function TelemetryConsole({ runState, completedCount, totalPhases, elapse
   provider?: string;
   outputStatus?: "delivered" | "withheld" | "missing" | "partial" | "failed_structural" | null;
   finalStatus?: string | null;
+  comparisonGroupStatus?: ComparisonGroupStatus | null;
 }) {
   const isRunning = runState === "running";
   const isComplete = runState === "completed";
@@ -35,7 +36,22 @@ export function TelemetryConsole({ runState, completedCount, totalPhases, elapse
     : isComplete && !isFullyDelivered ? "INCOMPLETE"
     : isLocked ? "ERROR" : "STANDBY";
 
-  const sealFilled = isIdle || totalPhases <= 0 ? 0 : Math.round(8 * Math.min(1, (isRunning ? (completedCount + 0.5) : completedCount) / totalPhases));
+  const compSessions = comparisonGroupStatus?.sessions ?? null;
+  const isActiveComparisonConsole = compSessions != null
+    && compSessions.filter(s => s.routePhaseCount > 0).length >= 2;
+  const compAgg = isActiveComparisonConsole
+    ? compSessions!.reduce(
+        (acc, s) => {
+          const eff = s.status === "running" ? Math.min(s.completedCount + 1, s.routePhaseCount) : s.completedCount;
+          return { completed: acc.completed + eff, total: acc.total + s.routePhaseCount };
+        },
+        { completed: 0, total: 0 }
+      )
+    : null;
+  const sealCompleted = compAgg && compAgg.total > 0 ? compAgg.completed : (isRunning ? completedCount + 0.5 : completedCount);
+  const sealTotal = compAgg && compAgg.total > 0 ? compAgg.total : totalPhases;
+
+  const sealFilled = isIdle || sealTotal <= 0 ? 0 : Math.round(8 * Math.min(1, sealCompleted / sealTotal));
 
   const fmtTime = (s: number) => {
     if (!Number.isFinite(s) || s < 0) return "--:--";
@@ -43,10 +59,13 @@ export function TelemetryConsole({ runState, completedCount, totalPhases, elapse
     return `${String(Math.floor(r / 60)).padStart(2, "0")}:${String(r % 60).padStart(2, "0")}`;
   };
 
+  const stepCompleted = compAgg && compAgg.total > 0 ? compAgg.completed : (isRunning ? Math.min(completedCount + 1, totalPhases) : completedCount);
+  const stepTotal = compAgg && compAgg.total > 0 ? compAgg.total : totalPhases;
+
   const modules = [
     { label: "ENGINE STATUS", value: stateLabel, color: stateColor },
     { label: "ANALYSIS STATE", value: protoState, color: isRunning ? "rgba(102,240,255,0.70)" : "rgba(0,229,255,0.92)" },
-    { label: "STEP PROGRESS", value: isIdle ? "READY" : `${isRunning ? Math.min(completedCount + 1, totalPhases) : completedCount} / ${totalPhases}`, color: "rgba(0,229,255,0.62)" },
+    { label: "STEP PROGRESS", value: isIdle ? "READY" : `${stepCompleted} / ${stepTotal}`, color: "rgba(0,229,255,0.62)" },
     { label: "QUALITY", value: "ENFORCED", color: "rgba(0,229,255,0.88)" },
     { label: "RUNTIME", value: elapsedSeconds !== undefined && elapsedSeconds > 0 ? fmtTime(elapsedSeconds) : "ACTIVE", color: "rgba(0,229,255,0.88)" },
   ];
@@ -66,7 +85,7 @@ export function TelemetryConsole({ runState, completedCount, totalPhases, elapse
   });
 
   return (
-    <div className="shrink-0 flex flex-wrap" role="status" aria-label={`Engine status: ${stateLabel}. Step progress: ${completedCount} of ${totalPhases}`} style={{ background: "#06080c", borderTop: "1px solid rgba(0,229,255,0.88)" }}>
+    <div className="shrink-0 flex flex-wrap" role="status" aria-label={`Engine status: ${stateLabel}. Step progress: ${stepCompleted} of ${stepTotal}`} style={{ background: "#06080c", borderTop: "1px solid rgba(0,229,255,0.88)" }}>
       {modules.map(({ label, value, color }) => (
         <div key={label} className="telem-module" style={{ minWidth: 0 }}>
           <div className="text-[12px] sm:text-[12px] font-mono font-semibold uppercase tracking-[0.08em] sm:tracking-[0.16em] mb-0.5 whitespace-nowrap" style={{ color: "rgba(0,229,255,0.90)" }}>
@@ -127,7 +146,22 @@ export function EngineTelemetryStrip({ runState, completedCount, totalPhases, el
     : isComplete && !isFullyDelivered ? "rgba(251,191,36,0.85)"
     : isLocked ? "rgba(255,92,92,0.80)" : "rgba(0,229,255,0.95)";
 
-  const sealFilled = totalPhases <= 0 ? 0 : Math.round(8 * Math.min(1, (isRunning ? (completedCount + 0.5) : completedCount) / totalPhases));
+  const compSessions = comparisonGroupStatus?.sessions ?? null;
+  const isActiveComparison = compSessions != null
+    && compSessions.filter(s => s.routePhaseCount > 0).length >= 2;
+  const compStepAggregate = isActiveComparison
+    ? compSessions!.reduce(
+        (acc, s) => {
+          const eff = s.status === "running" ? Math.min(s.completedCount + 1, s.routePhaseCount) : s.completedCount;
+          return { completed: acc.completed + eff, total: acc.total + s.routePhaseCount };
+        },
+        { completed: 0, total: 0 }
+      )
+    : null;
+
+  const sealCompletedStrip = compStepAggregate && compStepAggregate.total > 0 ? compStepAggregate.completed : (isRunning ? completedCount + 0.5 : completedCount);
+  const sealTotalStrip = compStepAggregate && compStepAggregate.total > 0 ? compStepAggregate.total : totalPhases;
+  const sealFilled = sealTotalStrip <= 0 ? 0 : Math.round(8 * Math.min(1, sealCompletedStrip / sealTotalStrip));
 
   const fmtTime = (s: number) => {
     if (!Number.isFinite(s) || s < 0) return "--:--";
@@ -152,20 +186,6 @@ export function EngineTelemetryStrip({ runState, completedCount, totalPhases, el
       }} />
     );
   });
-
-  const compSessions = comparisonGroupStatus?.sessions ?? null;
-  // Only treat as an active comparison when ≥2 models have route data (guards against stale or partial state)
-  const isActiveComparison = compSessions != null
-    && compSessions.filter(s => s.routePhaseCount > 0).length >= 2;
-  const compStepAggregate = isActiveComparison
-    ? compSessions!.reduce(
-        (acc, s) => {
-          const eff = s.status === "running" ? Math.min(s.completedCount + 1, s.routePhaseCount) : s.completedCount;
-          return { completed: acc.completed + eff, total: acc.total + s.routePhaseCount };
-        },
-        { completed: 0, total: 0 }
-      )
-    : null;
   const compStepText = compStepAggregate && compStepAggregate.total > 0
     ? `${compStepAggregate.completed}/${compStepAggregate.total}`
     : null;

@@ -1638,11 +1638,28 @@ export default function PublicHome() {
   const remainingPhaseIds = status?.remainingPhaseIds;
   const etaSecs = useEta(completedCount, elapsedSeconds, mainRoutePhaseCount, runState, executionTrace, synthesizing, remainingPhaseIds);
 
+  const compSessionsHome = comparisonGroupStatus?.sessions ?? null;
+  const isActiveComparisonHome = compSessionsHome != null
+    && compSessionsHome.filter(s => s.routePhaseCount > 0).length >= 2;
+  const compAggHome = isActiveComparisonHome
+    ? compSessionsHome!.reduce(
+        (acc, s) => {
+          const eff = s.status === "running" ? Math.min(s.completedCount + 1, s.routePhaseCount) : s.completedCount;
+          const raw = s.completedCount;
+          return { completed: acc.completed + eff, total: acc.total + s.routePhaseCount, rawCompleted: acc.rawCompleted + raw };
+        },
+        { completed: 0, total: 0, rawCompleted: 0 }
+      )
+    : null;
+  const effectiveCompleted = compAggHome && compAggHome.total > 0 ? compAggHome.completed : completedCount;
+  const effectiveTotal = compAggHome && compAggHome.total > 0 ? compAggHome.total : mainRoutePhaseCount;
+
   const smoothProgress = useMemo(() => {
-    if (mainRoutePhaseCount <= 0) return 0;
-    if (runState !== "running") return Math.min(completedCount / mainRoutePhaseCount, 1);
-    return Math.min((completedCount + 0.5) / mainRoutePhaseCount, 1);
-  }, [completedCount, mainRoutePhaseCount, runState]);
+    if (effectiveTotal <= 0) return 0;
+    if (runState !== "running") return Math.min(effectiveCompleted / effectiveTotal, 1);
+    const adjustedCompleted = compAggHome && compAggHome.total > 0 ? effectiveCompleted : effectiveCompleted + 0.5;
+    return Math.min(adjustedCompleted / effectiveTotal, 1);
+  }, [effectiveCompleted, effectiveTotal, runState, compAggHome]);
 
   const [execEngineSize, setExecEngineSize] = useState(() => {
     const w = typeof window !== "undefined" ? window.innerWidth : 1024;
@@ -2081,7 +2098,9 @@ export default function PublicHome() {
                           <CircularProtocolEngine
                             phaseTimeline={enginePhaseTimeline}
                             runState={runState}
-                            completedCount={completedCount}
+                            completedCount={compAggHome && compAggHome.total > 0
+                              ? Math.round(enginePhaseTimeline.length * (compAggHome.rawCompleted / compAggHome.total))
+                              : completedCount}
                             size={execEngineSize}
                             onCenterClick={() => setPhaseDetailOpen(true)}
                             synthesizing={synthesizing}
