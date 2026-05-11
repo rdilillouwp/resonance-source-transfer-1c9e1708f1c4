@@ -2,7 +2,7 @@ import { useState, useMemo, useRef, useEffect } from "react";
 import ReactMarkdown from "react-markdown";
 import { useMutation } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
-import { Shield, Lock, Loader2, CheckCircle2, AlertTriangle, AlertCircle, ImageIcon, FileText, RefreshCw, ChevronRight, ChevronDown, ScrollText, X, Microscope, Gauge } from "lucide-react";
+import { Shield, Lock, Loader2, CheckCircle2, AlertTriangle, AlertCircle, ImageIcon, FileText, RefreshCw, ChevronRight, ChevronDown, ScrollText, X, Microscope, Gauge, KeyRound } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
 import { DiffPanel } from "@/components/diff-panel";
@@ -621,11 +621,28 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
             </div>
           )}
           <div className="flex-1 p-3 min-h-[120px] flex flex-col overflow-auto" style={{ maxHeight: "600px" }}>
-            {status?.standardError && !status?.standardOutput ? (
-              <div className="flex items-center gap-2 text-xs text-white/55 m-auto font-mono">
-                <span className="opacity-60">{status.standardError}</span>
-              </div>
-            ) : status?.standardLoading ? (
+            {status?.standardError && !status?.standardOutput ? (() => {
+              const reason = status.baselineFailureReason ?? null;
+              const isKeyError = reason === "missing_key";
+              const isTransientError = reason === "transient";
+              return (
+                <div className="flex flex-col items-center justify-center flex-1 gap-1.5 text-center px-2" data-testid="baseline-error-single-run">
+                  {isKeyError ? (
+                    <KeyRound className="w-3.5 h-3.5" style={{ color: "rgba(245,158,11,0.55)" }} />
+                  ) : isTransientError ? (
+                    <RefreshCw className="w-3.5 h-3.5" style={{ color: "rgba(245,158,11,0.55)" }} />
+                  ) : (
+                    <AlertCircle className="w-3.5 h-3.5 text-white/30" />
+                  )}
+                  <span className="text-[12px] font-mono" style={{ color: isKeyError || isTransientError ? "rgba(245,158,11,0.65)" : "rgba(255,255,255,0.40)" }}>
+                    {status.standardError}
+                  </span>
+                  {isKeyError && (
+                    <span className="text-[11px] font-mono text-white/30">Protocol analysis is unaffected.</span>
+                  )}
+                </div>
+              );
+            })() : status?.standardLoading ? (
               <div className="flex items-center gap-2 text-[12px] text-white/55 m-auto font-mono">
                 <Loader2 className="w-3 h-3 animate-spin" />Generating...
               </div>

@@ -3017,6 +3017,42 @@ export async function registerRoutes(
       WHERE action = 'stuck_session_email_sent'
   `).catch(err => console.error("[STARTUP] Failed to ensure audit_logs stuck session email dedup index:", err));
 
+  // Task #702: deduplicate any pre-existing duplicate run-start email rows,
+  // then create the partial unique index to prevent future duplicates atomically.
+  await db.execute(sql`
+    DELETE FROM audit_logs
+    WHERE action = 'run_start_email_sent'
+      AND id NOT IN (
+        SELECT DISTINCT ON (session_id) id
+        FROM audit_logs
+        WHERE action = 'run_start_email_sent'
+        ORDER BY session_id, id DESC
+      )
+  `).catch(err => console.error("[STARTUP] Failed to deduplicate run_start_email_sent rows:", err));
+  await db.execute(sql`
+    CREATE UNIQUE INDEX IF NOT EXISTS audit_logs_run_start_email_sent_unique
+      ON audit_logs (session_id)
+      WHERE action = 'run_start_email_sent'
+  `).catch(err => console.error("[STARTUP] Failed to ensure audit_logs run start email dedup index:", err));
+
+  // Task #702: deduplicate any pre-existing duplicate completion email rows,
+  // then create the partial unique index to prevent future duplicates atomically.
+  await db.execute(sql`
+    DELETE FROM audit_logs
+    WHERE action = 'completion_email_sent'
+      AND id NOT IN (
+        SELECT DISTINCT ON (session_id) id
+        FROM audit_logs
+        WHERE action = 'completion_email_sent'
+        ORDER BY session_id, id DESC
+      )
+  `).catch(err => console.error("[STARTUP] Failed to deduplicate completion_email_sent rows:", err));
+  await db.execute(sql`
+    CREATE UNIQUE INDEX IF NOT EXISTS audit_logs_completion_email_sent_unique
+      ON audit_logs (session_id)
+      WHERE action = 'completion_email_sent'
+  `).catch(err => console.error("[STARTUP] Failed to ensure audit_logs completion email dedup index:", err));
+
   // --- STARTUP: detect restart-interrupted sessions & auto-resume or restore tokens ---
   (async () => {
     await bindGate;
@@ -16599,6 +16635,14 @@ Be specific about content differences, not process details. Do not mention inter
       const standardError = cached?.error
         || session.standardError
         || (!session.standardOutput && status !== "running" ? "Standard output unavailable." : null);
+      // Task #678: derive baselineFailureReason for the single-run status
+      // endpoint, matching the comparison status endpoint's plumbing so the
+      // frontend can show descriptive failure suffixes and icons.
+      const baselineFailureReason: "missing_key" | "transient" | "unknown" | null = cached?.baselineFailureReason ?? (
+        standardError?.includes("API key not configured") ? "missing_key" :
+        standardError?.includes("temporary error") ? "transient" :
+        standardError ? "unknown" : null
+      );
       // Task #660: expose baseline source type so the UI can label displayed content honestly.
       // Falls back to "raw" for legacy sessions that predate this field (pre-#660 sessions
       // will have null in the DB; "raw" is the safe assumption since all pre-#660 writes
@@ -16889,6 +16933,7 @@ Be specific about content differences, not process details. Do not mention inter
         standardOutput,
         standardLoading,
         standardError,
+        baselineFailureReason,
         baselineSourceType,
         // Task #754: surface the recorded baseline config + asymmetry disclosure
         // on the live status endpoint so the home comparison panel can drive

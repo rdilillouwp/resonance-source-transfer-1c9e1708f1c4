@@ -304,6 +304,7 @@ export interface PublicStatus {
   externalConstraintRetries?: number;
   contentRetries?: number;
   standardOutput: string | null; standardLoading: boolean; standardError: string | null;
+  baselineFailureReason?: "missing_key" | "transient" | "unknown" | null;
   baselineSourceType?: string | null;
   // Task #754: baseline reproducibility config + comparison-panel asymmetry disclosure.
   baselineConfig?: Record<string, unknown> | null;
