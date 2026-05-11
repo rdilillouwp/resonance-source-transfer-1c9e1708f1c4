@@ -226,6 +226,33 @@ export const PHASE_STATUS_PHRASES: Record<number, string> = {
   36: "Building final structural profile",
 };
 
+/**
+ * Display descriptions for string-keyed phase IDs (ethics and psych routes).
+ * Canonical descriptions pulled from ethics-phase-graph.ts and psych-phase-graph.ts.
+ */
+export const PHASE_STRING_ID_DESCRIPTIONS: Record<string, string> = {
+  ethics_phase_1: "Identify and lock all stated constraints, boundary conditions, and limiting factors in the ethical scenario.",
+  ethics_phase_2: "Map all affected stakeholders and enumerate the harm surface — who is harmed, how, and to what degree.",
+  ethics_phase_3: "Extract the explicit criteria against which the ethical decision should be evaluated.",
+  ethics_phase_4: "Apply at least 2 distinct ethical frameworks (e.g., utilitarian, deontological, virtue ethics) and show where they diverge.",
+  ethics_phase_5: "Decompose at least 2 concrete, materially relevant uncertainties that affect the ethical analysis.",
+  ethics_phase_6: "Map the concrete conditions that would reverse or materially change the ethical recommendation. Minimum 1 concrete trigger tied to prior uncertainties or assumptions.",
+  ethics_phase_7: "Build a conditional (not absolute) recommendation with explicit normative priority and moral assumptions stated.",
+  ethics_phase_8: "Challenge the recommendation with the strongest counterarguments and address them explicitly.",
+  ethics_phase_9: "Synthesize all prior phases into the two-layer output contract (human-facing top layer + structured analysis layer).",
+  ethics_phase_10: "Classify the confidence and truth dimension of the ethical analysis. Emit the five separated report state fields.",
+  psych_1: "Catalogue every song/artist/piece with pure literal observations: language, delivery style, instrumentation, textual elements, and visual themes. No emotional or symbolic inference at this stage.",
+  psych_2: "Transform each observed literal element into its symbolic function. Identify stacked symbols across tracks and map symbolic contradictions or inversions.",
+  psych_3: "Assign structural emotional tone codes to each track via symbolic resonance. Identify the overall emotional shape and map recursive contradictions across the full set.",
+  psych_4: "Triangulate each track against emotional reversal indicators to reconstruct trauma signals. Identify the subject's central emotional paradox and trauma profile type.",
+  psych_5: "Identify and tier the symbolic identity voices the subject operates from. Build an identity map showing how tiers layer, and surface dominant, concealed, and emergent voices.",
+  psych_6: "Match the subject's symbolic and emotional output against deep psychological archetypes. Map primary, secondary, and tertiary archetypes, resistance patterns, primary wound, and symbolic core.",
+  psych_7: "Decode what therapy must pass through: readiness factors, resistance vectors, trauma loop reconstruction, and therapy red flags. Does not diagnose — decodes structural readiness.",
+  psych_8: "Full chronological and structural unpacking of the trauma architecture: trauma sequence reconstruction, stabilization strategy, and unprocessed material mapping.",
+  psych_9: "Construct the ideal partner symbol structure based on the subject's emotional architecture: partner needs vs. seeks, attachment indicators, relationship paradox, and intimacy architecture.",
+  psych_10: "Final synthesis and integration. Complete psychological portrait: core self, mask, hidden voice, healing pathways, ritual repair in the subject's own symbolic language, and resonance profile.",
+};
+
 export const PHASE_DESCRIPTIONS: Record<number, string> = {
   1: "Catalogues raw surface elements without interpretation",
   2: "Decomposes input into discrete signal components",

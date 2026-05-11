@@ -1,7 +1,7 @@
 import { useEffect, useCallback, useMemo, useState } from "react";
 import { X, CheckCircle2, Loader2, Circle, AlertTriangle, SkipForward, RotateCw, ChevronDown, ChevronRight } from "lucide-react";
 import type { PhaseTimelineEntry, RunState, PhaseState } from "./wheelTypes";
-import { DEFAULT_PHASE_LABELS, PHASE_CATEGORY_MAP, PHASE_ID_CATEGORY_MAP, PHASE_STRING_ID_LABELS, CATEGORY_ORDER, CATEGORY_RING_COLORS, PHASE_DESCRIPTIONS } from "./wheelConfig";
+import { DEFAULT_PHASE_LABELS, PHASE_CATEGORY_MAP, PHASE_ID_CATEGORY_MAP, PHASE_STRING_ID_LABELS, CATEGORY_ORDER, CATEGORY_RING_COLORS, PHASE_DESCRIPTIONS, PHASE_STRING_ID_DESCRIPTIONS } from "./wheelConfig";
 
 interface PhaseDetailPanelProps {
   open: boolean;
@@ -61,6 +61,14 @@ export function PhaseDetailPanel({ open, onClose, phaseTimeline, runState }: Pha
         (p.phaseId ? PHASE_STRING_ID_LABELS[p.phaseId] : undefined) ||
         DEFAULT_PHASE_LABELS[p.phaseNumber] ||
         `Phase ${p.phaseNumber}`;
+    });
+    return m;
+  }, [phaseTimeline]);
+
+  const timelinePhaseIds = useMemo(() => {
+    const m: Record<number, string> = {};
+    phaseTimeline.forEach(p => {
+      if (p.phaseId) m[p.phaseNumber] = p.phaseId;
     });
     return m;
   }, [phaseTimeline]);
@@ -284,7 +292,8 @@ export function PhaseDetailPanel({ open, onClose, phaseTimeline, runState }: Pha
                       {orderedPhases.map(num => {
                         const state = getState(num);
                         const label = timelineLabels[num] ?? DEFAULT_PHASE_LABELS[num] ?? `Phase ${num}`;
-                        const desc = PHASE_DESCRIPTIONS[num] ?? "";
+                        const phaseId = timelinePhaseIds[num];
+                        const desc = PHASE_DESCRIPTIONS[num] || (phaseId ? PHASE_STRING_ID_DESCRIPTIONS[phaseId] : undefined) || "";
                         const isActive = ACTIVE_STATES.has(state);
                         const isDone = state === "complete";
 
