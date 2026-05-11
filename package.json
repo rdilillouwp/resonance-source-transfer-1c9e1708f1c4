@@ -10,6 +10,7 @@
     "check": "tsc",
     "db:push": "tsx scripts/db-push-guard.ts",
     "db:migrate": "tsx scripts/migrate.ts",
+    "db:check-sync": "tsx scripts/check-schema-migration-sync.ts",
     "test": "vitest run",
     "test:watch": "vitest"
   },

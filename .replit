@@ -65,6 +65,10 @@ args = "beta35-rerun"
 task = "workflow.run"
 args = "qa-1280-run"
 
+[[workflows.workflow.tasks]]
+task = "workflow.run"
+args = "schema-migration-sync"
+
 [[workflows.workflow]]
 name = "Start application"
 author = "agent"
@@ -164,6 +168,17 @@ args = "BASE_URL=https://urbanwolfprotocol.com POLL_TIMEOUT=1200 npx tsx scripts
 
 [workflows.workflow.metadata]
 outputType = "console"
+
+[[workflows.workflow]]
+name = "schema-migration-sync"
+author = "agent"
+
+[[workflows.workflow.tasks]]
+task = "shell.exec"
+args = "npm run db:check-sync"
+
+[workflows.workflow.metadata]
+isValidation = true
 
 [agent]
 integrations = ["javascript_openai_ai_integrations:2.0.0"]

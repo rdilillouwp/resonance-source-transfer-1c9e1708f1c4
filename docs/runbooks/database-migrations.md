@@ -62,8 +62,81 @@ incident note explaining why migration files were not used.
 6. Deployment runs `npm run db:migrate` automatically; the runner takes a
    PostgreSQL advisory lock so concurrent deploys do not race.
 
+## CI check — missing migration guard (`db:check-sync`)
+
+`scripts/check-schema-migration-sync.ts` catches the class of bug where a
+developer edits `shared/schema.ts`, runs `db:push` locally, but forgets to
+commit a corresponding `migrations/*.sql` file.  The check uses `git diff` to
+inspect the changed files in the current commit/PR and fails if `shared/schema.ts`
+was modified without at least one new `.sql` file being added under `migrations/`.
+
+### Running the check
+
+```bash
+npm run db:check-sync
+```
+
+It exits `0` (pass) when:
+- `shared/schema.ts` was not touched in the range, or
+- The schema was touched **and** at least one new `migrations/*.sql` was added.
+
+It exits `1` (fail) when `shared/schema.ts` changed but no migration file was
+added — printing a clear remediation message.
+
+### Diff range selection
+
+The check evaluates the following env vars in order to determine which commits
+to compare:
+
+| Env var | Format | When to use |
+|---------|--------|-------------|
+| `BASE_SHA` + `HEAD_SHA` | explicit SHAs | GitHub Actions `pull_request` event |
+| `BASE_REF` | branch name / ref | Branch-vs-HEAD comparison |
+| _(none)_ | `HEAD~1..HEAD` | Squash-merge CI, local one-off runs |
+
+### Integrating into CI (GitHub Actions example)
+
+```yaml
+- name: Check schema has matching migration
+  run: npm run db:check-sync
+  env:
+    BASE_SHA: ${{ github.event.pull_request.base.sha }}
+    HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+```
+
+### Escape hatches
+
+| Env var | Effect |
+|---------|--------|
+| `SKIP_SCHEMA_MIGRATION_CHECK=1` | Bypass entirely (emergency only — document why) |
+| `SCHEMA_MIGRATION_CHECK_WARN=1` | Downgrade failures to warnings; exits `0` |
+
+Neither escape hatch should appear in normal workflow definitions.
+
+### Integration in the test pipeline
+
+`npm run db:check-sync` is registered as a named validation step
+(`schema-migration-sync`). Run it as part of pre-PR checks:
+
+```bash
+npm run db:check-sync   # run standalone
+```
+
+Or alongside the typecheck and unit-test suite:
+
+```bash
+npm run check && npm run db:check-sync && npm test
+```
+
 ## Verifying migrations match the schema
 
-`scripts/verify-migrations.ts` (workflow: `verify-migrations`) builds a clean
-DB from the migration files and compares it against `shared/schema.ts`. Run it
-before opening a PR that touches schema or migrations.
+`scripts/verify-migrations.ts` builds a clean DB from the migration files and
+compares it against a committed schema fingerprint. Run it before opening a PR
+that touches schema or migrations:
+
+```bash
+npx tsx scripts/verify-migrations.ts
+```
+
+This is a deeper structural check (journal parity, fresh-apply, fingerprint
+drift) that complements the lightweight `db:check-sync` commit guard above.
