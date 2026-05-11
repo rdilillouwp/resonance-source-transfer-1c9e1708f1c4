@@ -154,6 +154,87 @@ describe("Fix C — non-personal route: zero candidates → hard-fail", () => {
   });
 });
 
+// ─── Fix C — underflow path: non-empty extracted but all fail isValidConstraintCandidate ───
+
+// Phase output that triggers extraction (contains "DOMINANT CONSTRAINT:" + "risk")
+// but produces a candidate with null affectedSystem / failureMode / consequencePath,
+// so isValidConstraintCandidate returns false for every candidate.
+//
+// "general risk of being stuck":
+//   - isNonConstraintByKeyword → false ("risk" keyword) → lands in deterministicFiltered,
+//     so classifyNonConstraintsWithModel is NOT called (unresolved.length === 0).
+//   - extractMeaningfulFailureComponents: no child/family/income/… → affectedSystem null
+//                                         no loss-of/collapse/failure/… → failureMode null
+//                                         no leading-to/resulting-in/… → consequencePath null
+//   - PERSONAL_INPUT also has null for all three, so buildCandidate cannot supplement.
+//   → isValidConstraintCandidate(candidate) === false → validCandidates.length === 0 → underflow.
+const UNDERFLOW_PHASE_OUTPUT = "DOMINANT CONSTRAINT: general risk of being stuck";
+
+describe("Fix C — underflow path: non-empty candidates, all fail isValidConstraintCandidate", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  const phaseOutputs = [{ phaseId: "phase_analysis", output: UNDERFLOW_PHASE_OUTPUT }];
+
+  it("injects exactly one fallback candidate when all extracted candidates are invalid", async () => {
+    const result = await runConstraintSelectionEngine(
+      10, makeDecisionState("personal_advisory_reflection"), phaseOutputs, PERSONAL_INPUT, "strict",
+    );
+    expect(result.constraintSelection.candidates).toHaveLength(1);
+  });
+
+  it("fallback candidate has extractionSource 'derived_from_prompt'", async () => {
+    const result = await runConstraintSelectionEngine(
+      10, makeDecisionState("personal_advisory_reflection"), phaseOutputs, PERSONAL_INPUT, "strict",
+    );
+    expect(result.constraintSelection.candidates[0].extractionSource).toBe("derived_from_prompt");
+  });
+
+  it("confidenceAdjustment is Low (25)", async () => {
+    const result = await runConstraintSelectionEngine(
+      10, makeDecisionState("personal_advisory_reflection"), phaseOutputs, PERSONAL_INPUT, "strict",
+    );
+    expect(result.confidenceAdjustment).toBe(25);
+  });
+
+  it("dominant is set to the fallback candidate's constraint", async () => {
+    const result = await runConstraintSelectionEngine(
+      10, makeDecisionState("personal_advisory_reflection"), phaseOutputs, PERSONAL_INPUT, "strict",
+    );
+    const { dominant, candidates } = result.constraintSelection;
+    expect(dominant).toBe(candidates[0].constraint);
+  });
+
+  it("crossValidationPassed is false — advisory-only guarantee holds", async () => {
+    const result = await runConstraintSelectionEngine(
+      10, makeDecisionState("personal_advisory_reflection"), phaseOutputs, PERSONAL_INPUT, "strict",
+    );
+    expect(result.constraintSelection.crossValidationPassed).toBe(false);
+  });
+
+  it("selectionReason identifies the Fix C advisory fallback branch", async () => {
+    const result = await runConstraintSelectionEngine(
+      10, makeDecisionState("personal_advisory_reflection"), phaseOutputs, PERSONAL_INPUT, "strict",
+    );
+    expect(result.constraintSelection.selectionReason).toMatch(/Zero-valid-candidate advisory fallback/);
+    expect(result.constraintSelection.selectionReason).toMatch(/derived from prompt/);
+  });
+
+  it("non-personal route with same phase output takes the hard-fail underflow path, not the advisory fallback", async () => {
+    const result = await runConstraintSelectionEngine(
+      11, makeDecisionState("research_analysis_evidence"), phaseOutputs, PERSONAL_INPUT, "strict",
+    );
+    // Non-personal route: no advisory fallback injection.
+    // extractedCandidates.slice(0,1) is used as the candidate list (the raw invalid candidate),
+    // and selectionReason is the "Extraction contract violated" underflow string.
+    expect(result.constraintSelection.selectionReason).toMatch(/Extraction contract violated/);
+    expect(result.constraintSelection.crossValidationPassed).toBe(false);
+    // Candidate comes from the raw extraction, not derived_from_prompt
+    const candidate = result.constraintSelection.candidates[0];
+    expect(candidate).toBeDefined();
+    expect(candidate.extractionSource).not.toBe("derived_from_prompt");
+  });
+});
+
 // ─── Fix C — short input (<10 chars) is NOT rescued ──────────────────────────
 
 describe("Fix C — short input below 10-char threshold: fallback not injected", () => {
