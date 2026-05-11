@@ -65,73 +65,117 @@ interface RunResult {
   error: string | null;
 }
 
-async function redeemInvite(): Promise<string | null> {
-  try {
-    const res = await fetch(`${BASE_URL}/api/invite/redeem`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ code: INVITE_CODE }),
-    });
-    if (!res.ok) {
-      const body = await res.text().catch(() => "");
-      console.warn(`Invite redeem returned ${res.status}: ${body}`);
-    }
-    const setCookie = res.headers.get("set-cookie");
-    return setCookie || null;
-  } catch (e) {
-    console.warn("Invite redeem failed:", e);
-    return null;
+let csrfToken = "";
+let csrfCookie = "";
+
+function extractCookiesFromRes(res: Response): string[] {
+  const raw = res.headers.get("set-cookie") || "";
+  if (typeof (res.headers as any).getSetCookie === "function") {
+    const all = (res.headers as any).getSetCookie();
+    if (Array.isArray(all) && all.length) return all;
+  }
+  if (!raw) return [];
+  return raw.split(/,(?=\s*\w+=)/).map(c => c.trim());
+}
+
+function findCookie(cookies: string[], prefix: string): string | undefined {
+  for (const c of cookies) if (c.startsWith(prefix)) return c.split(";")[0];
+  return undefined;
+}
+
+async function ensureCsrf() {
+  if (csrfToken) return;
+  const res = await fetch(`${BASE_URL}/api/health`);
+  const set = extractCookiesFromRes(res);
+  const c = set.find(x => x.includes("resonance_csrf="));
+  if (c) {
+    const m = c.match(/resonance_csrf=([^;]+)/);
+    if (m) { csrfToken = m[1]; csrfCookie = `resonance_csrf=${csrfToken}`; }
   }
 }
 
-async function submitAndPoll(prompt: string, label: string, cookie: string | null): Promise<RunResult> {
+async function redeemInvite(): Promise<string> {
+  await ensureCsrf();
+  const res = await fetch(`${BASE_URL}/api/public/invite/redeem`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "x-csrf-token": csrfToken,
+      Cookie: csrfCookie,
+    },
+    body: JSON.stringify({ code: INVITE_CODE, termsAccepted: true }),
+    redirect: "manual",
+  });
+  const set = extractCookiesFromRes(res);
+  const session = findCookie(set, "resonance_session=");
+  if (!session) {
+    const body = await res.json().catch(() => null);
+    throw new Error(`Invite redeem failed: ${res.status} ${JSON.stringify(body)}`);
+  }
+  return session;
+}
+
+async function submitAndPoll(prompt: string, label: string, cookie: string): Promise<RunResult> {
   const startMs = Date.now();
-  const headers: Record<string, string> = { "Content-Type": "application/json" };
-  if (cookie) headers["Cookie"] = cookie;
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+    "x-csrf-token": csrfToken,
+    Cookie: [cookie, csrfCookie].filter(Boolean).join("; "),
+  };
 
   try {
-    const res = await fetch(`${BASE_URL}/v1/parses`, {
+    const res = await fetch(`${BASE_URL}/api/public/run`, {
       method: "POST",
       headers,
-      body: JSON.stringify({ prompt, tier: "standard", analysisType: "general", category: "general" }),
+      body: JSON.stringify({
+        input: prompt,
+        provider: "openai",
+        analysisType: { categoryId: "full-protocol", typeId: "default" },
+      }),
     });
 
     if (!res.ok) {
       return { label, status: "error", sessionId: null, runtimeMs: Date.now() - startMs, outputLen: 0, error: `Submit failed: ${res.status}` };
     }
 
-    const body = await res.json();
-    const runId = body.id;
-    const deadline = Date.now() + MAX_POLL_WAIT_MS;
+    const body = await res.json() as any;
+    const sessionId = body.sessionId;
+    if (!sessionId) {
+      return { label, status: "error", sessionId: null, runtimeMs: Date.now() - startMs, outputLen: 0, error: "No sessionId in response" };
+    }
 
+    const deadline = Date.now() + MAX_POLL_WAIT_MS;
     while (Date.now() < deadline) {
       await new Promise((r) => setTimeout(r, POLL_INTERVAL_MS));
-      const pollRes = await fetch(`${BASE_URL}/v1/parses/${runId}`, { headers: cookie ? { Cookie: cookie } : {} });
-      const pollBody = await pollRes.json();
+      const pollRes = await fetch(`${BASE_URL}/api/public/sessions/${sessionId}/auto-run-status`, {
+        headers: { Cookie: [cookie, csrfCookie].filter(Boolean).join("; ") },
+      });
+      const pollBody = await pollRes.json() as any;
+      const st = pollBody?.status;
 
-      if (pollBody.status === "succeeded") {
+      if (st === "completed") {
+        const viewRes = await fetch(`${BASE_URL}/api/public/session/${sessionId}/view`, {
+          headers: { Cookie: [cookie, csrfCookie].filter(Boolean).join("; ") },
+        });
+        const viewBody = await viewRes.json() as any;
+        const output = viewBody?.synthesizedOutput || "";
         return {
-          label,
-          status: "succeeded",
-          sessionId: pollBody.result?.sessionId ?? null,
+          label, status: "succeeded", sessionId,
           runtimeMs: Date.now() - startMs,
-          outputLen: typeof pollBody.result?.synthesizedOutput === "string" ? pollBody.result.synthesizedOutput.length : 0,
+          outputLen: typeof output === "string" ? output.length : 0,
           error: null,
         };
       }
-      if (pollBody.status === "failed") {
+      if (["hardlocked", "hardlocked_reviewable", "failed", "cancelled", "knowledge_gap"].includes(st)) {
         return {
-          label,
-          status: "failed",
-          sessionId: pollBody.result?.sessionId ?? null,
-          runtimeMs: Date.now() - startMs,
-          outputLen: 0,
-          error: pollBody.error || "Run failed",
+          label, status: "failed", sessionId,
+          runtimeMs: Date.now() - startMs, outputLen: 0,
+          error: `Terminal status: ${st}`,
         };
       }
     }
 
-    return { label, status: "timeout", sessionId: null, runtimeMs: Date.now() - startMs, outputLen: 0, error: "Poll timeout exceeded" };
+    return { label, status: "timeout", sessionId, runtimeMs: Date.now() - startMs, outputLen: 0, error: "Poll timeout exceeded" };
   } catch (e: any) {
     return { label, status: "error", sessionId: null, runtimeMs: Date.now() - startMs, outputLen: 0, error: e.message };
   }
@@ -176,10 +220,10 @@ async function main() {
   console.log(`\nAvg runtime: ${(avgMs / 1000).toFixed(1)}s`);
 
   if (passRate >= PASS_THRESHOLD) {
-    console.log("\n✓ PASS — suite meets threshold.");
+    console.log("\nPASS — suite meets threshold.");
     process.exit(0);
   } else {
-    console.log("\n✗ FAIL — suite below threshold.");
+    console.log("\nFAIL — suite below threshold.");
     process.exit(1);
   }
 }
