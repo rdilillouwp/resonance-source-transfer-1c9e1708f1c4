@@ -1860,3 +1860,21 @@ id = "Vx3uCzOWYSO76kiYKUSYT"
 uri = "file://.local/qa/task1280-all-prompts/REGRESSION_ANALYSIS_1152_1153.md"
 type = "text"
 title = "Regression Analysis — Sessions 1152 & 1153"
+
+[[outputs]]
+id = "mB6PTUwmVXpNzBadsa2kl"
+uri = "file://.local/qa/task1280-all-prompts/2026-05-11T16-14-39-517Z/QA_1280_SUMMARY.md"
+type = "text"
+title = "QA-1280 Summary Report"
+
+[[outputs]]
+id = "YWDZGiMMrqmTFYaAL30lJ"
+uri = "file://.local/qa/task1280-all-prompts/2026-05-11T16-14-39-517Z/manifest.json"
+type = "unspecified"
+title = "QA-1280 Manifest (run metadata)"
+
+[[outputs]]
+id = "WKAuFT6fF2iB-HP9UYRMV"
+uri = "file://.local/qa/task1280-all-prompts/2026-05-11T16-14-39-517Z/results.json"
+type = "unspecified"
+title = "QA-1280 Full Results (all 15 sessions)"

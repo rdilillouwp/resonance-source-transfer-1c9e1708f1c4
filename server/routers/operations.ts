@@ -631,6 +631,91 @@ router.patch("/api/admin/reports/:id", async (req, res) => {
   }
 });
 
+// ── Admin log-sessions, pricing, and shielded-mode settings ───────────────
 
+router.get("/api/admin/log-sessions", async (req, res) => {
+  if (!(await requireAdminToken(req, res))) return;
+  try {
+    const sessions = await storage.getLogSessions();
+    res.json(sessions);
+  } catch (err) {
+    logApiError(req, err);
+    res.status(500).json({ message: "Internal server error." });
+  }
+});
+
+router.post("/api/admin/log-sessions", async (req, res) => {
+  if (!(await requireAdminToken(req, res))) return;
+  try {
+    const { title, startDate } = req.body;
+    if (!title?.trim()) return res.status(400).json({ message: "Title is required" });
+    if (!startDate) return res.status(400).json({ message: "Start date is required" });
+    const session = await storage.createLogSession({ title: title.trim(), startDate: new Date(startDate) });
+    res.json(session);
+  } catch (err) {
+    logApiError(req, err);
+    res.status(500).json({ message: "Internal server error." });
+  }
+});
+
+router.delete("/api/admin/log-sessions/:id", async (req, res) => {
+  if (!(await requireAdminToken(req, res))) return;
+  try {
+    await storage.deleteLogSession(Number(req.params.id));
+    res.status(204).send();
+  } catch (err) {
+    logApiError(req, err);
+    res.status(500).json({ message: "Internal server error." });
+  }
+});
+
+router.get("/api/admin/settings/pricing", async (req, res) => {
+  if (!(await requireAdminToken(req, res))) return;
+  try {
+    const inputPer1m = parseFloat(await storage.getSetting("price_input_per_1m") || "2.50");
+    const outputPer1m = parseFloat(await storage.getSetting("price_output_per_1m") || "10.00");
+    const waterLitersPer1m = parseFloat(await storage.getSetting("water_liters_per_1m_tokens") || "0.5");
+    res.json({ inputPer1m, outputPer1m, waterLitersPer1m });
+  } catch (err) {
+    logApiError(req, err);
+    res.status(500).json({ message: "Internal server error." });
+  }
+});
+
+router.post("/api/admin/settings/pricing", async (req, res) => {
+  if (!(await requireAdminToken(req, res))) return;
+  try {
+    const { inputPer1m, outputPer1m, waterLitersPer1m } = req.body;
+    if (inputPer1m !== undefined) {
+      const val = parseFloat(inputPer1m);
+      if (!Number.isFinite(val) || val < 0) return res.status(400).json({ message: "Invalid input rate" });
+      await storage.setSetting("price_input_per_1m", String(val));
+    }
+    if (outputPer1m !== undefined) {
+      const val = parseFloat(outputPer1m);
+      if (!Number.isFinite(val) || val < 0) return res.status(400).json({ message: "Invalid output rate" });
+      await storage.setSetting("price_output_per_1m", String(val));
+    }
+    if (waterLitersPer1m !== undefined) {
+      const val = parseFloat(waterLitersPer1m);
+      if (!Number.isFinite(val) || val < 0) return res.status(400).json({ message: "Invalid water rate" });
+      await storage.setSetting("water_liters_per_1m_tokens", String(val));
+    }
+    await storage.createAuditLog({ sessionId: null, action: "admin_pricing_updated", details: { inputPer1m, outputPer1m, waterLitersPer1m, timestamp: new Date().toISOString() } });
+    res.json({ ok: true });
+  } catch (err) {
+    logApiError(req, err);
+    res.status(500).json({ message: "Internal server error." });
+  }
+});
+
+router.get("/api/admin/settings/shielded", async (_req, res) => {
+  res.json({ enabled: true, mode: "deep-shield", locked: true });
+});
+
+router.post("/api/admin/settings/shielded", async (req, res) => {
+  if (!(await requireAdminToken(req, res))) return;
+  res.json({ ok: true, enabled: true, mode: "deep-shield", locked: true, message: "Shield is always active (deep-shield). This setting cannot be changed." });
+});
 
 export default router;

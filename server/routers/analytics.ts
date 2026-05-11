@@ -530,5 +530,44 @@ router.get("/api/admin/ip-detail/:ip", async (req, res) => {
   }
 });
 
+// ── Symbol intelligence + creator insights ────────────────────────────────
+
+router.get("/api/admin/symbol-intelligence", async (req, res) => {
+  try {
+    if (!(await requireAdminToken(req, res))) return;
+    const [symbolFrequency, creatorInsights] = await Promise.all([
+      storage.getSymbolFrequency(),
+      storage.getAllCreatorInsights(),
+    ]);
+
+    const [lensRows, totalSessionsRow] = await Promise.all([
+      db.execute(sql`SELECT lens, COUNT(*) as count, COUNT(DISTINCT session_id) as sessions FROM symbol_extractions GROUP BY lens`),
+      db.execute(sql`SELECT COUNT(DISTINCT session_id) as total FROM symbol_extractions`),
+    ]);
+
+    const totalSessions = Number((totalSessionsRow as { rows?: { total?: unknown }[] }).rows?.[0]?.total ?? 0);
+
+    res.json({
+      symbolFrequency: symbolFrequency.slice(0, 100),
+      lensBreakdown: (lensRows as { rows?: unknown[] }).rows || [],
+      creatorInsights,
+      totalSessions,
+    });
+  } catch (err) {
+    logApiError(req, err);
+    res.status(500).json({ message: "Internal server error." });
+  }
+});
+
+router.get("/api/admin/creator-insights", async (req, res) => {
+  try {
+    if (!(await requireAdminToken(req, res))) return;
+    const insights = await storage.getAllCreatorInsights();
+    res.json(insights);
+  } catch (err) {
+    logApiError(req, err);
+    res.status(500).json({ message: "Internal server error." });
+  }
+});
 
 export default router;

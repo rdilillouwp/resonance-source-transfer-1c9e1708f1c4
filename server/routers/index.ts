@@ -33,14 +33,19 @@ import patternsRouter from "./patterns";
  *   - webhooks      : PayPal webhook ingestion
  *   - memory        : adaptive-memory entries + status (Zod-validated)
  *   - evidence      : ECPE intake/score/evaluate (Zod-validated)
- *   - analytics     : admin usage/cost, session usage, enriched IP detail
+ *   - analytics     : admin usage/cost, session usage, enriched IP detail,
+ *                     symbol intelligence, creator insights
  *   - benchmarks    : benchmark system, cases, harness, failure-family regression
  *   - billing       : admin billing orgs, keys, credits, tiers, entitlements
  *   - emergence     : admin EFDL, intelligence backfill, final answer backfill
- *   - evolution     : system evolution layer, benchmark cases, anomaly clusters
+ *   - evolution     : system evolution layer, benchmark cases, anomaly clusters,
+ *                     patent validation campaigns (/api/validation/*)
  *   - explain       : ECPE endpoints, explanations, forensic audit, adaptive intel
  *   - invites       : admin bans, QA bypass, invite codes, access requests
- *   - operations    : cost & speed dashboard, evaluation runner, issue reports
+ *   - memory        : /api/memory/*, /api/public/memory/*, /api/admin/memory/*,
+ *                     /api/admin/outcome-stats
+ *   - operations    : cost & speed dashboard, evaluation runner, issue reports,
+ *                     admin log-sessions, pricing & shielded-mode settings
  *   - patterns      : cross-run patterns, behavioral feedback, resonance patterns
  *
  * Shared HTTP helpers (so future router extractions are mechanical):
