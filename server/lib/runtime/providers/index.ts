@@ -312,7 +312,13 @@ function getConfiguredFailoverPriority(): ProviderName[] {
       .filter((s): s is ProviderName => ALL_PROVIDERS.includes(s as ProviderName));
     if (parsed.length > 0) return parsed;
   }
-  return ["openai", "anthropic", "gemini"];
+  // Anthropic is NOT in the default failover chain — it is reserved for
+  // explicit emergency use only. To enable Anthropic failover, set:
+  //   FAILOVER_PROVIDER_PRIORITY=openai,gemini,anthropic  (last resort)
+  //   FAILOVER_PROVIDER_PRIORITY=openai,anthropic          (if no Gemini)
+  // Without explicit configuration, a failed OpenAI call surfaces as a
+  // session error rather than silently burning Anthropic API credits.
+  return ["openai", "gemini"];
 }
 
 function isProviderAvailableAsFailover(provider: ProviderName): boolean {

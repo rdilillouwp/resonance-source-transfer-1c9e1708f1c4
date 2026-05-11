@@ -38,6 +38,20 @@ function removeFakeAnthropicKey() {
   }
 }
 
+// Anthropic is NOT in the default failover chain — it requires both:
+//   1. FAILOVER_PROVIDER_PRIORITY explicitly lists "anthropic"
+//   2. _anthropicFailoverEnabled flag is true
+//   3. A server API key is configured
+// These helpers manage the explicit priority env var for tests that exercise
+// the "emergency Anthropic" path.
+function enableAnthropicInPriority() {
+  process.env.FAILOVER_PROVIDER_PRIORITY = "openai,gemini,anthropic";
+}
+
+function clearAnthropicFromPriority() {
+  delete process.env.FAILOVER_PROVIDER_PRIORITY;
+}
+
 beforeEach(() => {
   installFakeAnthropicKey();
   // Start from a known-good state: flag enabled (optimistic default).
@@ -46,6 +60,7 @@ beforeEach(() => {
 
 afterEach(() => {
   removeFakeAnthropicKey();
+  clearAnthropicFromPriority();
   // Reset to the module default so other test files aren't affected.
   setAnthropicFailoverEnabled(true);
 });
@@ -78,17 +93,32 @@ describe("setAnthropicFailoverEnabled(false)", () => {
 });
 
 // ---------------------------------------------------------------------------
-// Flag = true: Anthropic MUST appear when a server key is configured
+// Default chain: Anthropic must NOT appear even with flag=true and key present
 // ---------------------------------------------------------------------------
 
-describe("setAnthropicFailoverEnabled(true)", () => {
-  it("includes Anthropic in the failover list when primary is OpenAI", () => {
+describe("default failover chain (no FAILOVER_PROVIDER_PRIORITY set)", () => {
+  it("does not include Anthropic even when flag=true and key is configured", () => {
+    setAnthropicFailoverEnabled(true);
+    // No FAILOVER_PROVIDER_PRIORITY set — Anthropic is emergency-only by default
+    const providers = getFailoverProviders("openai");
+    expect(providers).not.toContain("anthropic");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Flag = true + explicit priority: Anthropic MUST appear when configured
+// ---------------------------------------------------------------------------
+
+describe("setAnthropicFailoverEnabled(true) + explicit FAILOVER_PROVIDER_PRIORITY", () => {
+  it("includes Anthropic in the failover list when primary is OpenAI and priority lists it", () => {
+    enableAnthropicInPriority();
     setAnthropicFailoverEnabled(true);
     const providers = getFailoverProviders("openai");
     expect(providers).toContain("anthropic");
   });
 
   it("does NOT list the primary provider in the failover tail", () => {
+    enableAnthropicInPriority();
     setAnthropicFailoverEnabled(true);
     const providers = getFailoverProviders("anthropic");
     // The primary appears only as the first entry; the tail must not
@@ -98,6 +128,7 @@ describe("setAnthropicFailoverEnabled(true)", () => {
   });
 
   it("re-enables Anthropic after it was previously disabled", () => {
+    enableAnthropicInPriority();
     setAnthropicFailoverEnabled(false);
     expect(getFailoverProviders("openai")).not.toContain("anthropic");
 
@@ -111,7 +142,8 @@ describe("setAnthropicFailoverEnabled(true)", () => {
 // ---------------------------------------------------------------------------
 
 describe("Anthropic key absent — flag irrelevant", () => {
-  it("does not include Anthropic when no server key is set, regardless of flag", () => {
+  it("does not include Anthropic when no server key is set, regardless of flag or priority", () => {
+    enableAnthropicInPriority();
     removeFakeAnthropicKey();
     setAnthropicFailoverEnabled(true);
     const providers = getFailoverProviders("openai");
