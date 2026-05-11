@@ -62,6 +62,8 @@ export interface RouteDetectionResult {
 // `registerLegacyRouteDelegates` runtime registration entry point were
 // removed. The same helpers are imported directly from `./route-detection`
 // (see import block above) and the Governor calls them inline.
+// Task #1459 (#779): verified cleanup complete — no remaining legacy
+// delegate registration call sites anywhere in the codebase.
 
 export type GovernorTier = "LOW" | "MEDIUM" | "HIGH";
 

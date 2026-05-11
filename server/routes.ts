@@ -2935,9 +2935,10 @@ export async function registerRoutes(
 ): Promise<Server> {
   // Task #1052 step 4 (#779): legacy delegate registration removed.
   // The Governor now imports detectPhaseRoute / evaluateRouteAdaptation /
-  // applyRouteAdaptation directly from
-  // server/lib/runtime/route-detection.ts at module load time, so there is
-  // no first-call slot-filling sequence to manage from this entry point.
+  // applyRouteAdaptation directly from route-detection.ts at module load
+  // time, so there is no first-call slot-filling sequence to manage from
+  // this entry point. Task #1459 (#779) verified: no remaining legacy
+  // registration call sites — all routing flows use Governor wrappers.
 
   app.use(cookieParser());
   app.use(adminCacheHeaders);

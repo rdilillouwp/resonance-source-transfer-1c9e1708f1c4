@@ -1,19 +1,18 @@
 // ═══════════════════════════════════════════════════════════════════════════
-// ROUTE DETECTION — physical home for the three legacy routing helpers
-// previously slotted into the Governor at runtime via
-// `registerLegacyRouteDelegates`.
+// ROUTE DETECTION — physical home for the three routing helpers consumed
+// exclusively by the Execution Governor.
 //
-// Task #1052 step 4 (#779): the runtime delegate-registration pattern was
-// fragile (Governor threw on first call until routes.ts wired the slots).
+// Task #1052 step 4 (#779): the runtime delegate-registration pattern
+// (registerLegacyRouteDelegates + _legacyDetect/_legacyAdapt/_legacyApply
+// slots that threw on first call until routes.ts wired them) was removed.
 // This file contains the helpers — and all their constants — directly so
 // the Governor can `import { detectPhaseRoute, evaluateRouteAdaptation,
 // applyRouteAdaptation } from "./route-detection"` at module-load time.
 //
-// Behavior is byte-for-byte identical to the prior `_legacyDetectPhaseRoute`
-// / `_legacyEvaluateRouteAdaptation` / `_legacyApplyRouteAdaptation`
-// implementations that lived in routes.ts. Constants moved here are no
-// longer referenced anywhere outside this module (verified via grep before
-// the move).
+// Task #1459 (#779 verification): confirmed no remaining legacy delegate
+// registration call sites, no registerRouteAdapter references, and no
+// direct calls to these helpers outside the Governor. All routing flows
+// go through governorDetectRoute / governorAdaptRoute.
 // ═══════════════════════════════════════════════════════════════════════════
 
 import { ALL_PHASE_IDS } from "@shared/constants";
