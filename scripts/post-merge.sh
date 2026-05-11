@@ -1,38 +1,32 @@
 #!/bin/bash
 set -e
-# Task #1461: merges run `npm run db:migrate` (scripts/migrate.ts) which
-# applies pending SQL migration files from migrations/ via drizzle-orm's
-# built-in migrator, with advisory-lock protection for concurrency safety.
-# Rollback procedure: revert the offending migration commit, re-run
-# this script — migrate is idempotent (skips already-applied entries)
-# and Drizzle-tracked, so prior good state is reproducible.
+# Post-merge: keep this FAST. Anything slow (full vitest run, integration
+# tests, benchmarks) belongs in dedicated workflows, not here. The platform
+# post-merge runner ("river") will cancel jobs that take too long, and a
+# slow merge step blocks every other merge.
+#
+# Migrations: applied via `npm run db:migrate` (scripts/migrate.ts) which
+# runs versioned SQL files from migrations/ via drizzle-orm's migrator with
+# advisory-lock protection. Idempotent — skips already-applied entries.
+# Rollback: revert the offending migration commit, re-run this script.
+
 npm install
 npm run db:migrate
 
 echo "--- Backfilling persisted TerminalAssessment (Task #924) ---"
 # Idempotent — only updates rows where terminal_assessment IS NULL.
-# Mandatory: any row-level derivation error fails the merge so the
-# "all completed sessions" guarantee in the task spec is enforceable
-# and auditable. Re-run after fixing whatever caused the failure.
 npx tsx scripts/backfill-terminal-assessment.ts
 
 echo "--- Running typecheck ---"
 npm run check
 
-echo "--- Checking all phase registries for duplicate keys (Tasks #1382, #1386) ---"
-# Duplicate keys/entries compile cleanly in TypeScript but cause silent
-# overwrites or doubled execution. Covers four registries across three files:
-#   • PHASE_CLASSIFICATION_REGISTRY  (phase-classification.ts)
-#   • TIER_ASSERTING_PHASE_IDS       (phase-classification.ts)
-#   • ROUTE_PHASE_MAPPINGS           (route-governance.ts)
-#   • ETHICS_PHASE_GRAPH             (deep-shield.ts)
+echo "--- Checking phase registries for duplicate keys (Tasks #1382, #1386) ---"
+# Catches silent overwrites in PHASE_CLASSIFICATION_REGISTRY,
+# TIER_ASSERTING_PHASE_IDS, ROUTE_PHASE_MAPPINGS, ETHICS_PHASE_GRAPH.
 npx tsx scripts/check-registry-duplicates.ts
 
-echo "--- Running fast tests (unit + contracts) ---"
-npx vitest run --config vitest.config.ts
-
 echo "--- Provisioning benchmark invite code (Task #1433) ---"
-# Idempotent — creates BENCH-BASELINE with 50 uses if absent, or tops it up
-# when remaining uses drop below the minimum. Ensures the benchmark harness
-# always has a valid invite code available after every merge.
+# Idempotent — creates BENCH-BASELINE with 50 uses if absent, tops up if low.
 npx tsx scripts/benchmarks/ensure-bench-invite.ts
+
+echo "--- Post-merge complete. Full test suites run in dedicated workflows (test, test:unit, test:contracts, test:dom). ---"
