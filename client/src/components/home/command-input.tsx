@@ -219,14 +219,14 @@ export function CommandInput({ input, setInput, onRun, runState, selectedProvide
 
   return (
     <div className="glass-panel rounded-xl overflow-hidden command-input" style={{ border: "1px solid rgba(74,222,128,0.10)" }}>
-      <div className="px-3 sm:px-5 py-2.5 sm:py-3 border-b flex flex-wrap items-center gap-x-2 gap-y-1 justify-between" style={{ borderColor: "rgba(74,222,128,0.08)", background: "rgba(74,222,128,0.02)" }}>
-        <div className="flex items-center gap-2 min-w-0">
+      <div className="px-3 sm:px-5 py-2.5 sm:py-3 border-b flex items-center gap-x-2 gap-y-1 justify-between" style={{ borderColor: "rgba(74,222,128,0.08)", background: "rgba(74,222,128,0.02)" }}>
+        <div className="flex items-center gap-2 min-w-0 flex-1">
           <Terminal className="w-3.5 h-3.5 shrink-0" style={{ color: "rgba(74,222,128,0.88)" }} />
           <span className="text-sm font-semibold uppercase tracking-wider shrink-0" style={{ color: "rgba(229,233,240,0.60)" }}>Your Content</span>
-          <span className="hidden sm:inline text-sm" style={{ color: "rgba(74,222,128,0.38)" }} data-testid="text-runtime-tagline">- Paste text or upload a file to analyze</span>
+          <span className="hidden sm:inline text-sm truncate" style={{ color: "rgba(74,222,128,0.38)" }} data-testid="text-runtime-tagline">- Paste text or upload a file to analyze</span>
           <HelpIcon testId="help-submit-input" text="Paste or type the content you want analyzed, or upload a file. The engine will examine it across multiple analytical dimensions." />
         </div>
-        <div className="flex items-center gap-2 text-[12px] font-mono border px-2 sm:px-3 py-1 rounded-md shrink-0" style={{ borderColor: "rgba(74,222,128,0.12)", color: "rgba(229,233,240,0.65)" }}>
+        <div className="hidden sm:flex items-center gap-2 text-[12px] font-mono border px-2 sm:px-3 py-1 rounded-md shrink-0" style={{ borderColor: "rgba(74,222,128,0.12)", color: "rgba(229,233,240,0.65)" }}>
           <div className="w-1.5 h-1.5 rounded-full" style={{ background: "rgba(74,222,128,0.90)", boxShadow: "0 0 4px rgba(74,222,128,0.80)" }} />
           {PROVIDER_LIST.find(p => p.id === selectedProvider)?.label ?? "OpenAI"}
         </div>
@@ -469,6 +469,9 @@ export function CommandInput({ input, setInput, onRun, runState, selectedProvide
             </div>
             <span className="text-[12px] font-mono text-white/55 ml-1 hidden sm:inline">{selectedOption.desc}</span>
           </div>
+          {selectedOption.desc && (
+            <p className="sm:hidden mt-1.5 text-[11px] font-mono text-white/40 leading-relaxed" data-testid="text-content-type-desc-mobile">{selectedOption.desc}</p>
+          )}
           {!isRunning && emailCapable && (
             <div className="px-3 sm:px-5 py-2 border-t border-white/5 flex items-center gap-2">
               <Mail className="w-3.5 h-3.5 shrink-0" style={{ color: "rgba(74,222,128,0.45)" }} />
