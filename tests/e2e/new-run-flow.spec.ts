@@ -29,7 +29,7 @@ async function redeemInvite(context: BrowserContext): Promise<void> {
 }
 
 test.describe("New Run flow e2e (#709)", () => {
-  test.describe("3A — UI structure (no invite required)", () => {
+  test.describe("UI structure — no invite required", () => {
     test("home page loads with a visible text input area", async ({ page }) => {
       await page.goto(BASE_URL, { waitUntil: "domcontentloaded" });
       await page.waitForTimeout(3000);
@@ -67,7 +67,7 @@ test.describe("New Run flow e2e (#709)", () => {
     });
   });
 
-  test.describe("3B — Session lifecycle (invite gated)", () => {
+  test.describe("Session lifecycle — invite gated", () => {
     test.skip(!HAS_INVITE, "E2E_TEST_INVITE_CODE not set — skipping lifecycle tests");
 
     test("can redeem invite, submit a prompt, and see progress", async ({ page, context }) => {
@@ -120,6 +120,60 @@ test.describe("New Run flow e2e (#709)", () => {
       for (const field of internalFields) {
         expect(bodyText, `Public output must not contain internal field: ${field}`).not.toContain(field);
       }
+    });
+
+    test("clicking New Run from completed session resets UI for fresh input", async ({ page, context }) => {
+      await redeemInvite(context);
+      await page.goto(BASE_URL, { waitUntil: "domcontentloaded" });
+      await page.waitForTimeout(3000);
+
+      const inputArea = page.locator(
+        '[data-testid="input-prompt"], textarea',
+      ).first();
+      await expect(inputArea).toBeVisible({ timeout: 10_000 });
+      await inputArea.fill("Is it better to rent or buy a home?");
+
+      const submitBtn = page.locator(
+        'button:has-text("Analyze"), button:has-text("Submit"), button:has-text("Run"), [data-testid*="submit"]',
+      ).first();
+      await submitBtn.click();
+
+      const completionMarker = page.locator(
+        '[data-testid*="complete"], [data-testid*="result"], [data-testid*="output"], [data-testid*="synthesis"]',
+      ).first();
+      await expect(completionMarker).toBeVisible({ timeout: 300_000 });
+
+      const newRunBtn = page.locator(
+        '[data-testid="button-run-again"], [data-testid="button-new-run-returning"], [data-testid="button-new-run-viewonly"], button:has-text("New Run"), button:has-text("Run Another"), button:has-text("Start New")',
+      ).first();
+      await expect(newRunBtn).toBeVisible({ timeout: 10_000 });
+      await newRunBtn.click();
+
+      await page.waitForTimeout(3000);
+
+      const freshInput = page.locator(
+        '[data-testid="input-prompt"], textarea',
+      ).first();
+      await expect(freshInput).toBeVisible({ timeout: 10_000 });
+
+      const inputValue = await freshInput.inputValue().catch(() => "");
+      expect(
+        inputValue.trim(),
+        "After clicking New Run, the input area should be empty (UI reset)",
+      ).toBe("");
+
+      const previousOutput = page.locator(
+        '[data-testid*="synthesis"], [data-testid*="output"]',
+      ).first();
+      const outputStillVisible = await previousOutput.isVisible().catch(() => false);
+
+      const previousCompleteBanner = page.locator('[data-testid*="complete"]').first();
+      const bannerStillVisible = await previousCompleteBanner.isVisible().catch(() => false);
+
+      expect(
+        outputStillVisible && bannerStillVisible,
+        "After clicking New Run, the previous analysis result should no longer be the primary content",
+      ).toBe(false);
     });
   });
 });

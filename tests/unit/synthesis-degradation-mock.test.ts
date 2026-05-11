@@ -3,6 +3,7 @@ import {
   buildPhaseDegradation,
   hasRequiredPhaseDegradation,
   getRequiredFallenBackLayers,
+  getRequiredPhaseDegradations,
   REQUIRED_ENFORCEMENT_LAYERS,
 } from "../../server/lib/runtime/phase-degradation-tracker";
 import type { PhaseDegradation } from "../../shared/canonical-types";
@@ -85,6 +86,73 @@ describe("synthesis degradation mock fix (#723)", () => {
       });
       expect(d.severity).toBe("required");
       expect(REQUIRED_ENFORCEMENT_LAYERS.has(d.layer)).toBe(true);
+    });
+  });
+
+  describe("canonical mock response compatibility — no false degradation (#723)", () => {
+    it("clean session with no degradations is certified-eligible", () => {
+      const ai: Record<string, unknown> = {
+        phaseDegradations: [],
+      };
+      expect(hasRequiredPhaseDegradation(ai)).toBe(false);
+      expect(getRequiredPhaseDegradations(ai)).toHaveLength(0);
+      expect(getRequiredFallenBackLayers(ai)).toHaveLength(0);
+    });
+
+    it("session with only optional degradations from mock infrastructure remains certified", () => {
+      const ai: Record<string, unknown> = {
+        phaseDegradations: [
+          buildPhaseDegradation({ layer: "telemetry.timing", reason: "mock slow response", severity: "optional" }),
+          buildPhaseDegradation({ layer: "tone-classifier.hint", reason: "mock tone hint missed", severity: "optional" }),
+          buildPhaseDegradation({ layer: "cache.miss", reason: "mock cache miss", severity: "optional" }),
+        ],
+      };
+      expect(hasRequiredPhaseDegradation(ai)).toBe(false);
+    });
+
+    it("synthesis layer degradation during mocked test triggers downgrade even when other phases pass", () => {
+      const ai: Record<string, unknown> = {
+        phaseDegradations: [
+          buildPhaseDegradation({ layer: "telemetry.timing", reason: "mock slow response", severity: "optional" }),
+          buildPhaseDegradation({
+            layer: "final-answer-synthesizer.uncertainty-fallback",
+            reason: "mock synthesis fallback triggered",
+            severity: "required",
+          }),
+        ],
+      };
+      expect(hasRequiredPhaseDegradation(ai)).toBe(true);
+      const layers = getRequiredFallenBackLayers(ai);
+      expect(layers).toHaveLength(1);
+      expect(layers[0]).toBe("final-answer-synthesizer.uncertainty-fallback");
+    });
+
+    it("all canonical synthesis degradation layers are present in REQUIRED_ENFORCEMENT_LAYERS", () => {
+      const synthesisLayers = [
+        "final-answer-synthesizer.uncertainty-fallback",
+        "final-answer-synthesizer.failsafe",
+      ];
+      for (const layer of synthesisLayers) {
+        expect(
+          REQUIRED_ENFORCEMENT_LAYERS.has(layer),
+          `${layer} must be in REQUIRED_ENFORCEMENT_LAYERS`,
+        ).toBe(true);
+      }
+    });
+
+    it("all canonical enforcement degradation layers are present in REQUIRED_ENFORCEMENT_LAYERS", () => {
+      const enforcementLayers = [
+        "semantic-verifier.verification",
+        "absolute-decision-enforcer.fail-open",
+        "retry-manager.exhausted-best-available",
+        "evidence-grounding.fallback",
+      ];
+      for (const layer of enforcementLayers) {
+        expect(
+          REQUIRED_ENFORCEMENT_LAYERS.has(layer),
+          `${layer} must be in REQUIRED_ENFORCEMENT_LAYERS`,
+        ).toBe(true);
+      }
     });
   });
 
