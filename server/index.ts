@@ -104,7 +104,7 @@ app.get("/healthz/live", (_req, res) => {
   });
 });
 
-app.get("/healthz/ready", async (_req, res) => {
+async function handleReadinessCheck(_req: import("express").Request, res: import("express").Response) {
   if (!bootReady) {
     return res.status(503).json({
       status: "not_ready",
@@ -112,9 +112,6 @@ app.get("/healthz/ready", async (_req, res) => {
       uptimeMs: Date.now() - PROCESS_START_TIME,
     });
   }
-  // Strict bound+ready contract: even if seeds completed, do not report ready
-  // until the HTTP listener has actually bound. Defensive — under normal flow
-  // both flip together, but this guards against any ordering regression.
   if (!isServerBound()) {
     return res.status(503).json({
       status: "not_ready",
@@ -122,7 +119,6 @@ app.get("/healthz/ready", async (_req, res) => {
       uptimeMs: Date.now() - PROCESS_START_TIME,
     });
   }
-  // Verify DB connectivity as part of readiness.
   try {
     const { db } = await import("./db");
     const { sql } = await import("drizzle-orm");
@@ -138,14 +134,14 @@ app.get("/healthz/ready", async (_req, res) => {
       error: err instanceof Error ? err.message : String(err),
     });
   }
-});
+}
 
-// Backwards-compatible alias: `/healthz` redirects to the readiness endpoint
-// so deployment platforms that poll /healthz receive a 503 when the server is
-// not yet ready (seeds pending, DB unreachable, etc.) instead of a spurious 200.
-app.get("/healthz", (_req, res) => {
-  res.redirect(307, "/healthz/ready");
-});
+app.get("/healthz/ready", handleReadinessCheck);
+
+// Task #1459 (#778): `/healthz` returns the same readiness payload directly
+// (not a redirect) so health probes that do not follow 3xx still receive a
+// proper 503/200 based on boot + bind + DB state.
+app.get("/healthz", handleReadinessCheck);
 
 app.use((req, res, next) => {
   const start = Date.now();
@@ -520,131 +516,110 @@ app.use((req, res, next) => {
     }
   };
 
-  // ── Task #834: periodic finalization-stall watchdog ─────────────────────
+  // ── Task #834 / Task #1459 (#777): periodic finalization-stall watchdog ──
   // Sessions that crossed into the `finalizing` status but never reached
   // their atomicFinalizeSession boundary (e.g., the finalize pipeline
   // threw before the gated finalize was invoked) would otherwise sit in
   // `finalizing` indefinitely until the next process restart.  This sweep
   // re-runs the same recovery logic as the boot-time pass on a 2-minute
   // cadence so stuck sessions self-heal within the soft window.
-  void (async () => {
-    await bindGate;
-    console.log("[BOOT-BG] starting: finalization-stall watchdog (Task #834)");
-    const { decideStuckFinalizationAction } = await import("./lib/runtime/output-tail-cleanup");
-    const sweep = async () => {
-      try {
-        const candidates = await storage.getSessionsByStatuses(["finalizing"]);
-        const now = Date.now();
-        for (const s of candidates) {
-          const updatedAtMs = s.updatedAt ? new Date(s.updatedAt).getTime() : 0;
-          const createdAtMs = s.createdAt ? new Date(s.createdAt).getTime() : 0;
-          const lastActivity = Math.max(updatedAtMs, createdAtMs);
-          if (lastActivity === 0) continue;
-          const decision = decideStuckFinalizationAction({
-            status: s.status,
-            synthesizedOutputPresent: !!(s.synthesizedOutput && s.synthesizedOutput.trim().length > 0),
-            msSinceLastActivity: now - lastActivity,
-          });
-          if (!decision.rescue) continue;
-          console.warn(`[FINALIZATION-WATCHDOG] Session ${s.id}: ${decision.action} — ${decision.reason}`);
-          // V2: route watchdog rescue through persistTerminalOutcome.
-          const { isTerminalOutcomeV2Enabled: _v2On, persistTerminalOutcome: _v2Persist, resolveTerminalOutcome: _v2Resolve, buildFailureEnvelopeOutcome: _v2Failure } =
-            await import("./lib/runtime/terminal-outcome");
-          const _watchdogV2 = _v2On();
-          if (decision.action === "atomic_finalize") {
-            try {
-              if (_watchdogV2) {
-                const userInput =
-                  ((s as Record<string, unknown>).userInput as string | undefined) ?? "";
-                const outcome = _v2Resolve({
-                  sessionId: s.id,
-                  userInput,
-                  standardOutput: s.standardOutput || null,
-                  synthesizedOutput: s.synthesizedOutput || null,
-                });
-                await _v2Persist(storage, outcome);
-                await storage.createAuditLog({
-                  sessionId: s.id,
-                  action: "session_recovery_finalized",
-                  details: {
-                    previousStatus: "finalizing",
-                    trigger: "periodic_watchdog",
-                    msSinceLastActivity: now - lastActivity,
-                    recoveredAt: new Date().toISOString(),
-                    via: "persistTerminalOutcome",
-                    v2: true,
-                    publicationState: outcome.publicationState,
-                  },
-                }).catch(() => {});
-                continue;
-              }
-              const finalizeResult = await storage.atomicFinalizeSession(
-                s.id,
-                s.currentPhaseIndex,
-                s.phaseRoute ?? undefined,
-              );
-              if (finalizeResult.success) {
-                try {
-                  const { applyFinalizationGate } = await import("./lib/runtime/finalization-gate");
-                  await applyFinalizationGate(s.id);
-                } catch (fgErr) {
-                  console.warn(`[FINALIZATION-WATCHDOG] Session ${s.id}: gate failed during rescue:`, fgErr);
-                }
-                await storage.createAuditLog({
-                  sessionId: s.id,
-                  action: "session_recovery_finalized",
-                  details: {
-                    previousStatus: "finalizing",
-                    trigger: "periodic_watchdog",
-                    msSinceLastActivity: now - lastActivity,
-                    recoveredAt: new Date().toISOString(),
-                  },
-                }).catch(() => {});
-              } else {
-                await storage.createAuditLog({
-                  sessionId: s.id,
-                  action: "session_recovery_failed",
-                  details: {
-                    previousStatus: "finalizing",
-                    trigger: "periodic_watchdog",
-                    reason: finalizeResult.reason || "atomicFinalizeSession returned !success",
-                    recoveredAt: new Date().toISOString(),
-                  },
-                }).catch(() => {});
-              }
-            } catch (rescueErr) {
-              console.error(`[FINALIZATION-WATCHDOG] Session ${s.id}: rescue threw:`, rescueErr);
+  //
+  // Task #1459 (#777): converted from a raw IIFE with manual setTimeout /
+  // setInterval to registerWorker, giving it overlap protection and
+  // shutdown coordination consistent with the other background sweeps.
+  const { decideStuckFinalizationAction } = await import("./lib/runtime/output-tail-cleanup");
+  const finalizationStallSweep = async () => {
+    try {
+      const candidates = await storage.getSessionsByStatuses(["finalizing"]);
+      const now = Date.now();
+      for (const s of candidates) {
+        const updatedAtMs = s.updatedAt ? new Date(s.updatedAt).getTime() : 0;
+        const createdAtMs = s.createdAt ? new Date(s.createdAt).getTime() : 0;
+        const lastActivity = Math.max(updatedAtMs, createdAtMs);
+        if (lastActivity === 0) continue;
+        const decision = decideStuckFinalizationAction({
+          status: s.status,
+          synthesizedOutputPresent: !!(s.synthesizedOutput && s.synthesizedOutput.trim().length > 0),
+          msSinceLastActivity: now - lastActivity,
+        });
+        if (!decision.rescue) continue;
+        console.warn(`[FINALIZATION-WATCHDOG] Session ${s.id}: ${decision.action} — ${decision.reason}`);
+        const { isTerminalOutcomeV2Enabled: _v2On, persistTerminalOutcome: _v2Persist, resolveTerminalOutcome: _v2Resolve, buildFailureEnvelopeOutcome: _v2Failure } =
+          await import("./lib/runtime/terminal-outcome");
+        const _watchdogV2 = _v2On();
+        if (decision.action === "atomic_finalize") {
+          try {
+            if (_watchdogV2) {
+              const userInput =
+                ((s as Record<string, unknown>).userInput as string | undefined) ?? "";
+              const outcome = _v2Resolve({
+                sessionId: s.id,
+                userInput,
+                standardOutput: s.standardOutput || null,
+                synthesizedOutput: s.synthesizedOutput || null,
+              });
+              await _v2Persist(storage, outcome);
+              await storage.createAuditLog({
+                sessionId: s.id,
+                action: "session_recovery_finalized",
+                details: {
+                  previousStatus: "finalizing",
+                  trigger: "periodic_watchdog",
+                  msSinceLastActivity: now - lastActivity,
+                  recoveredAt: new Date().toISOString(),
+                  via: "persistTerminalOutcome",
+                  v2: true,
+                  publicationState: outcome.publicationState,
+                },
+              }).catch(() => {});
+              continue;
             }
-          } else if (decision.action === "force_failed") {
-            try {
-              if (_watchdogV2) {
-                const failureOutcome = _v2Failure({
-                  sessionId: s.id,
-                  errorMessage: `finalization_stall: stuck in finalizing for ${Math.round((now - lastActivity) / 1000)}s with no synthesized output`,
-                  errorClass: "finalization_stall_no_synth",
-                });
-                await _v2Persist(storage, failureOutcome);
-                await storage.createAuditLog({
-                  sessionId: s.id,
-                  action: "session_recovery_failed",
-                  details: {
-                    previousStatus: "finalizing",
-                    trigger: "periodic_watchdog",
-                    reason: "finalization_stall_no_synth",
-                    msSinceLastActivity: now - lastActivity,
-                    recoveredAt: new Date().toISOString(),
-                    severity: "critical",
-                    via: "persistTerminalOutcome",
-                    v2: true,
-                  },
-                }).catch(() => {});
-                continue;
+            const finalizeResult = await storage.atomicFinalizeSession(
+              s.id,
+              s.currentPhaseIndex,
+              s.phaseRoute ?? undefined,
+            );
+            if (finalizeResult.success) {
+              try {
+                const { applyFinalizationGate } = await import("./lib/runtime/finalization-gate");
+                await applyFinalizationGate(s.id);
+              } catch (fgErr) {
+                console.warn(`[FINALIZATION-WATCHDOG] Session ${s.id}: gate failed during rescue:`, fgErr);
               }
-              await legacyWriteSessionStatusColumns(s.id, "failed", s.currentPhaseIndex);
-              await storage.updateSessionStandardError(
-                s.id,
-                `finalization_stall: stuck in finalizing for ${Math.round((now - lastActivity) / 1000)}s with no synthesized output`,
-              ).catch(() => {});
+              await storage.createAuditLog({
+                sessionId: s.id,
+                action: "session_recovery_finalized",
+                details: {
+                  previousStatus: "finalizing",
+                  trigger: "periodic_watchdog",
+                  msSinceLastActivity: now - lastActivity,
+                  recoveredAt: new Date().toISOString(),
+                },
+              }).catch(() => {});
+            } else {
+              await storage.createAuditLog({
+                sessionId: s.id,
+                action: "session_recovery_failed",
+                details: {
+                  previousStatus: "finalizing",
+                  trigger: "periodic_watchdog",
+                  reason: finalizeResult.reason || "atomicFinalizeSession returned !success",
+                  recoveredAt: new Date().toISOString(),
+                },
+              }).catch(() => {});
+            }
+          } catch (rescueErr) {
+            console.error(`[FINALIZATION-WATCHDOG] Session ${s.id}: rescue threw:`, rescueErr);
+          }
+        } else if (decision.action === "force_failed") {
+          try {
+            if (_watchdogV2) {
+              const failureOutcome = _v2Failure({
+                sessionId: s.id,
+                errorMessage: `finalization_stall: stuck in finalizing for ${Math.round((now - lastActivity) / 1000)}s with no synthesized output`,
+                errorClass: "finalization_stall_no_synth",
+              });
+              await _v2Persist(storage, failureOutcome);
               await storage.createAuditLog({
                 sessionId: s.id,
                 action: "session_recovery_failed",
@@ -655,21 +630,38 @@ app.use((req, res, next) => {
                   msSinceLastActivity: now - lastActivity,
                   recoveredAt: new Date().toISOString(),
                   severity: "critical",
+                  via: "persistTerminalOutcome",
+                  v2: true,
                 },
               }).catch(() => {});
-            } catch (forceErr) {
-              console.error(`[FINALIZATION-WATCHDOG] Session ${s.id}: force-failed threw:`, forceErr);
+              continue;
             }
+            await legacyWriteSessionStatusColumns(s.id, "failed", s.currentPhaseIndex);
+            await storage.updateSessionStandardError(
+              s.id,
+              `finalization_stall: stuck in finalizing for ${Math.round((now - lastActivity) / 1000)}s with no synthesized output`,
+            ).catch(() => {});
+            await storage.createAuditLog({
+              sessionId: s.id,
+              action: "session_recovery_failed",
+              details: {
+                previousStatus: "finalizing",
+                trigger: "periodic_watchdog",
+                reason: "finalization_stall_no_synth",
+                msSinceLastActivity: now - lastActivity,
+                recoveredAt: new Date().toISOString(),
+                severity: "critical",
+              },
+            }).catch(() => {});
+          } catch (forceErr) {
+            console.error(`[FINALIZATION-WATCHDOG] Session ${s.id}: force-failed threw:`, forceErr);
           }
         }
-      } catch (err) {
-        console.error("[FINALIZATION-WATCHDOG] sweep failed:", err);
       }
-    };
-    // Initial sweep after 60s, then every 2 minutes.
-    setTimeout(() => { void sweep(); }, 60_000).unref?.();
-    setInterval(() => { void sweep(); }, 2 * 60_000).unref?.();
-  })();
+    } catch (err) {
+      console.error("[FINALIZATION-WATCHDOG] sweep failed:", err);
+    }
+  };
 
   // Task #1052 step 5 (#778): startup integrity scan — task #762.
   // Same restructure as the stuck-session sweep: was a one-shot post-bind
@@ -802,6 +794,15 @@ app.use((req, res, next) => {
     // workers. Wait 30 s after bind so cold-start logs stay quiet, then
     // run the first sweep and repeat hourly via registerWorker (which
     // gives us overlap protection and shutdown coordination for free).
+    // Task #1459 (#777): finalization-stall watchdog — converted from raw
+    // IIFE to registerWorker. 2-minute interval, first run on start.
+    registerWorker({
+      name: "finalization-stall-watchdog",
+      intervalMs: 2 * 60_000,
+      runOnStart: true,
+      task: finalizationStallSweep,
+    });
+
     setTimeout(() => {
       registerWorker({
         name: "stuck-session-recovery",
