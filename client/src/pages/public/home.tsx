@@ -38,7 +38,7 @@ import { PublicSidebar, NAV_ITEMS } from "@/components/home/public-sidebar";
 import { ReviewGate } from "@/components/home/review-gate";
 import { InviteGate } from "@/components/home/invite-gate";
 import { ApiAccessRequestDialog } from "@/components/home/modals";
-import { POLLING_INTERVAL_ACTIVE_MS, POLLING_INTERVAL_IDLE_MS } from "@shared/constants";
+import { POLLING_INTERVAL_ACTIVE_MS, POLLING_INTERVAL_IDLE_MS, ALL_PHASE_IDS, PHASE_NAME_MAP } from "@shared/constants";
 import { PatentNoticeFooter } from "@/components/patent-notice";
 import { AttestationSummary } from "@/components/shared/attestation-summary";
 import { usePublicResponse } from "@/lib/use-public-response";
@@ -1682,11 +1682,13 @@ export default function PublicHome() {
     const engineTotal = mainRoutePhaseCount > 0 ? mainRoutePhaseCount : TOTAL_PHASES;
     return Array.from({ length: engineTotal }, (_, i) => {
       const num = i + 1;
+      const phaseId = ALL_PHASE_IDS[i] ?? null;
+      const label = phaseId ? (PHASE_NAME_MAP[phaseId] ?? null) : null;
       let state: "complete" | "processing" | "pending" | "hardlock" = "pending";
       if (num <= completedCount) state = "complete";
       else if (runState === "running" && num === completedCount + 1) state = "processing";
       else if (runState === "hardlocked" && num === completedCount + 1) state = "hardlock";
-      return { phaseNumber: num, state, retries: 0 };
+      return { phaseNumber: num, phaseId: phaseId ?? undefined, label: label ?? undefined, state, retries: 0 };
     });
   }, [completedCount, runState, status?.phaseTimeline, mainRoutePhaseCount]);
 
@@ -2103,6 +2105,7 @@ export default function PublicHome() {
                             synthesizing={synthesizing}
                             outputStatus={status?.outputStatus}
                             finalStatus={status?.finalStatus}
+                            comparisonGroupStatus={comparisonGroupStatus}
                           />
                           {runState === "running" && (
                             <div className="h-0.5 overflow-hidden" style={{ background: "rgba(0,229,255,0.06)" }}>
@@ -2544,6 +2547,7 @@ export default function PublicHome() {
         onClose={() => setPhaseDetailOpen(false)}
         phaseTimeline={enginePhaseTimeline}
         runState={runState}
+        comparisonSessions={comparisonGroupStatus?.sessions ?? null}
       />
 
 

@@ -57,7 +57,8 @@ export function MultiModelComparisonView({
           // suppressed so the Run Outcome card is the single source of
           // truth for the user-facing verdict.
           const isTerminal = isTerminalRunState(session.status);
-          const progress = session.routePhaseCount > 0 ? session.completedCount / session.routePhaseCount : 0;
+          const effectiveCompleted = isRunning ? Math.min(session.completedCount + 1, session.routePhaseCount) : session.completedCount;
+          const progress = session.routePhaseCount > 0 ? effectiveCompleted / session.routePhaseCount : 0;
 
           return (
             <div key={session.sessionId} className="space-y-3" data-testid={`comparison-model-${session.provider}`}>
@@ -99,7 +100,7 @@ export function MultiModelComparisonView({
                     )}
                     {isRunning && (
                       <span className="text-[12px] font-mono px-1.5 py-0.5 rounded animate-pulse" style={{ background: "rgba(0,229,255,0.08)", border: "1px solid rgba(0,229,255,0.2)", color: "rgba(0,229,255,0.88)" }}>
-                        <Loader2 className="w-2 h-2 animate-spin inline mr-1" />{session.completedCount}/{session.routePhaseCount}
+                        <Loader2 className="w-2 h-2 animate-spin inline mr-1" />{effectiveCompleted}/{session.routePhaseCount}
                       </span>
                     )}
                   </div>
@@ -196,7 +197,7 @@ export function MultiModelComparisonView({
                     <div className="flex flex-col items-center justify-center flex-1 gap-2">
                       <Loader2 className="w-4 h-4 animate-spin" style={{ color: "rgba(0,229,255,0.90)" }} />
                       <span className="text-[12px] font-mono" style={{ color: "rgba(0,229,255,0.92)" }}>
-                        Step {session.completedCount}/{session.routePhaseCount}
+                        Step {effectiveCompleted}/{session.routePhaseCount}
                       </span>
                     </div>
                   ) : (

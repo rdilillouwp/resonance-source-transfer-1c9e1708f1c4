@@ -1,5 +1,5 @@
 import { Square } from "lucide-react";
-import type { RunState } from "./types";
+import type { RunState, ComparisonGroupStatus } from "./types";
 import type { EtaResult } from "./shared-ui";
 
 export function TelemetryConsole({ runState, completedCount, totalPhases, elapsedSeconds, provider, outputStatus, finalStatus }: {
@@ -92,7 +92,7 @@ export function TelemetryConsole({ runState, completedCount, totalPhases, elapse
   );
 }
 
-export function EngineTelemetryStrip({ runState, completedCount, totalPhases, elapsedSeconds, provider, executionHash, hasRetried, stopping, onStop, sessionId, etaSecs, synthesizing, outputStatus, finalStatus }: {
+export function EngineTelemetryStrip({ runState, completedCount, totalPhases, elapsedSeconds, provider, executionHash, hasRetried, stopping, onStop, sessionId, etaSecs, synthesizing, outputStatus, finalStatus, comparisonGroupStatus }: {
   runState: RunState;
   completedCount: number;
   totalPhases: number;
@@ -107,6 +107,7 @@ export function EngineTelemetryStrip({ runState, completedCount, totalPhases, el
   synthesizing?: boolean;
   outputStatus?: "delivered" | "withheld" | "missing" | "partial" | "failed_structural" | null;
   finalStatus?: string | null;
+  comparisonGroupStatus?: ComparisonGroupStatus | null;
 }) {
   const isRunning = runState === "running";
   const isComplete = runState === "completed";
@@ -152,13 +153,30 @@ export function EngineTelemetryStrip({ runState, completedCount, totalPhases, el
     );
   });
 
+  const compSessions = comparisonGroupStatus?.sessions ?? null;
+  // Only treat as an active comparison when ≥2 models have route data (guards against stale or partial state)
+  const isActiveComparison = compSessions != null
+    && compSessions.filter(s => s.routePhaseCount > 0).length >= 2;
+  const compStepAggregate = isActiveComparison
+    ? compSessions!.reduce(
+        (acc, s) => {
+          const eff = s.status === "running" ? Math.min(s.completedCount + 1, s.routePhaseCount) : s.completedCount;
+          return { completed: acc.completed + eff, total: acc.total + s.routePhaseCount };
+        },
+        { completed: 0, total: 0 }
+      )
+    : null;
+  const compStepText = compStepAggregate && compStepAggregate.total > 0
+    ? `${compStepAggregate.completed}/${compStepAggregate.total}`
+    : null;
+
   return (
     <div
       className="shrink-0 flex items-center px-3 sm:px-5 py-2 flex-wrap gap-y-1"
       role="status"
       aria-live="polite"
       aria-atomic="false"
-      aria-label={`Engine ${stateLabel}. Step ${synthesizing ? `${totalPhases} of ${totalPhases} — synthesizing` : isRunning ? `${Math.min(completedCount + 1, totalPhases)} of ${totalPhases}` : `${completedCount} of ${totalPhases}`}. Elapsed ${elapsedSeconds > 0 ? fmtTime(elapsedSeconds) : "not started"}.`}
+      aria-label={`Engine ${stateLabel}. Step ${compStepText ? compStepText.replace("/", " of ") : synthesizing ? `${totalPhases} of ${totalPhases} — synthesizing` : isRunning ? `${Math.min(completedCount + 1, totalPhases)} of ${totalPhases}` : `${completedCount} of ${totalPhases}`}. Elapsed ${elapsedSeconds > 0 ? fmtTime(elapsedSeconds) : "not started"}.`}
       data-testid="telemetry-strip"
       style={{ background: "#06080c", borderTop: "1px solid rgba(0,229,255,0.12)" }}
     >
@@ -170,7 +188,11 @@ export function EngineTelemetryStrip({ runState, completedCount, totalPhases, el
         {sep}
         <span className="text-[11px] sm:text-[12px] font-mono uppercase tracking-widest" style={{ color: "rgba(0,229,255,0.88)" }}>STEP</span>
         <span className={`text-[11px] sm:text-[12px] font-mono ml-1 ${isRunning ? "animate-telemetry" : ""}`} style={{ color: "rgba(0,229,255,0.90)" }}>
-          {synthesizing ? `${totalPhases}/${totalPhases}` : isRunning ? `${Math.min(completedCount + 1, totalPhases)}/${totalPhases}` : `${completedCount}/${totalPhases}`}
+          {compStepText
+            ? compStepText
+            : synthesizing ? `${totalPhases}/${totalPhases}`
+            : isRunning ? `${Math.min(completedCount + 1, totalPhases)}/${totalPhases}`
+            : `${completedCount}/${totalPhases}`}
         </span>
         {sep}
         <span className="text-[11px] sm:text-[12px] font-mono uppercase tracking-widest" style={{ color: "rgba(0,229,255,0.88)" }}>TIME</span>

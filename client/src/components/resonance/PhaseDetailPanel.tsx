@@ -1,13 +1,22 @@
 import { useEffect, useCallback, useMemo, useState } from "react";
-import { X, CheckCircle2, Loader2, Circle, AlertTriangle, SkipForward, RotateCw, ChevronDown, ChevronRight } from "lucide-react";
+import { X, CheckCircle2, Loader2, Circle, AlertTriangle, SkipForward, RotateCw, ChevronDown, ChevronRight, ArrowLeftRight } from "lucide-react";
 import type { PhaseTimelineEntry, RunState, PhaseState } from "./wheelTypes";
 import { DEFAULT_PHASE_LABELS, PHASE_CATEGORY_MAP, PHASE_ID_CATEGORY_MAP, PHASE_STRING_ID_LABELS, CATEGORY_ORDER, CATEGORY_RING_COLORS, PHASE_DESCRIPTIONS, PHASE_STRING_ID_DESCRIPTIONS } from "./wheelConfig";
+
+interface ComparisonSessionSummary {
+  sessionId: number;
+  provider: string;
+  status: string;
+  completedCount: number;
+  routePhaseCount: number;
+}
 
 interface PhaseDetailPanelProps {
   open: boolean;
   onClose: () => void;
   phaseTimeline: PhaseTimelineEntry[];
   runState: RunState;
+  comparisonSessions?: ComparisonSessionSummary[] | null;
 }
 
 const STATE_CONFIG: Record<PhaseState | "pending", { label: string; color: string; icon: typeof CheckCircle2 }> = {
@@ -34,7 +43,15 @@ function getCategoryColor(catIdx: number) {
   return CATEGORY_RING_COLORS[catIdx % CATEGORY_RING_COLORS.length];
 }
 
-export function PhaseDetailPanel({ open, onClose, phaseTimeline, runState }: PhaseDetailPanelProps) {
+const PROVIDER_LABELS: Record<string, string> = {
+  openai: "GPT-5", anthropic: "Claude", google: "Gemini",
+};
+
+function getProviderLabel(p: string): string {
+  return PROVIDER_LABELS[p] ?? p.toUpperCase().slice(0, 8);
+}
+
+export function PhaseDetailPanel({ open, onClose, phaseTimeline, runState, comparisonSessions }: PhaseDetailPanelProps) {
   const handleEscape = useCallback((e: KeyboardEvent) => {
     if (e.key === "Escape") onClose();
   }, [onClose]);
@@ -188,6 +205,56 @@ export function PhaseDetailPanel({ open, onClose, phaseTimeline, runState }: Pha
           className="overflow-y-auto flex-1 px-3 py-3 space-y-2.5"
           style={{ scrollbarWidth: "thin", scrollbarColor: "rgba(0,229,255,0.15) transparent" }}
         >
+          {/* Comparison mode: per-model breakdown */}
+          {comparisonSessions && comparisonSessions.length > 0 && (
+            <div
+              className="rounded-xl overflow-hidden mb-1"
+              style={{ border: "1px solid rgba(0,229,255,0.14)", background: "rgba(0,229,255,0.03)" }}
+              data-testid="comparison-phases-breakdown"
+            >
+              <div
+                className="px-3 py-2 flex items-center gap-2"
+                style={{ borderBottom: "1px solid rgba(0,229,255,0.08)", background: "rgba(0,229,255,0.04)" }}
+              >
+                <ArrowLeftRight className="w-3 h-3" style={{ color: "rgba(0,229,255,0.70)" }} />
+                <span className="text-[10px] font-mono uppercase tracking-[0.18em] font-bold" style={{ color: "rgba(0,229,255,0.80)" }}>
+                  Comparison Progress
+                </span>
+              </div>
+              <div className="px-3 py-2.5 space-y-2">
+                {comparisonSessions.map(s => {
+                  const effectiveCompleted = s.status === "running"
+                    ? Math.min(s.completedCount + 1, s.routePhaseCount)
+                    : s.completedCount;
+                  const ratio = s.routePhaseCount > 0 ? effectiveCompleted / s.routePhaseCount : 0;
+                  const pct = Math.round(ratio * 100);
+                  const isDone = s.status === "completed";
+                  const isFailed = s.status === "failed" || s.status === "hardlocked";
+                  const barColor = isFailed ? "rgba(255,92,92,0.80)" : isDone ? "rgba(74,222,128,0.85)" : "rgba(0,229,255,0.85)";
+                  return (
+                    <div key={s.sessionId} data-testid={`comparison-model-progress-${s.provider}`}>
+                      <div className="flex items-center justify-between mb-1">
+                        <span className="text-[11px] font-mono font-bold" style={{ color: isDone ? "rgba(74,222,128,0.90)" : isFailed ? "rgba(255,92,92,0.80)" : "rgba(0,229,255,0.85)" }}>
+                          {getProviderLabel(s.provider)}
+                        </span>
+                        <span className="text-[10px] font-mono" style={{ color: "rgba(229,233,240,0.50)" }}>
+                          {effectiveCompleted}/{s.routePhaseCount}
+                          {s.status === "running" && <span className="ml-1.5 text-[9px] animate-pulse" style={{ color: "rgba(0,229,255,0.60)" }}>●</span>}
+                          {isDone && <span className="ml-1.5 text-[9px]" style={{ color: "rgba(74,222,128,0.80)" }}>✓</span>}
+                        </span>
+                      </div>
+                      <div className="h-[3px] rounded-full overflow-hidden" style={{ background: "rgba(255,255,255,0.06)" }}>
+                        <div
+                          className="h-full rounded-full transition-all duration-700"
+                          style={{ width: `${pct}%`, background: barColor }}
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
           {grouped.map(({ name, phases, catIdx, doneCount, allDone }) => {
             const catColor = getCategoryColor(catIdx);
             const pct = phases.length > 0 ? (doneCount / phases.length) * 100 : 0;
