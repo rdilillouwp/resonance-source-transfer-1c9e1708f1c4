@@ -2944,7 +2944,7 @@ export default function SessionView() {
     <div className="min-h-screen" style={{ background: "#060d14" }}>
       {data.isAdmin && viewingAsUser && adminReportUnlocked && (
         <div
-          className="fixed bottom-0 left-0 right-0 z-50 flex items-center justify-between px-5 py-3"
+          className="fixed bottom-14 md:bottom-0 left-0 right-0 z-50 flex items-center justify-between px-5 py-3"
           style={{
             background: "rgba(0,4,12,0.95)",
             borderTop: "1px solid rgba(0,229,255,0.25)",

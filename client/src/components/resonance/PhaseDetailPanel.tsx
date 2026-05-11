@@ -1,7 +1,7 @@
 import { useEffect, useCallback, useMemo, useState } from "react";
 import { X, CheckCircle2, Loader2, Circle, AlertTriangle, SkipForward, RotateCw, ChevronDown, ChevronRight } from "lucide-react";
 import type { PhaseTimelineEntry, RunState, PhaseState } from "./wheelTypes";
-import { DEFAULT_PHASE_LABELS, PHASE_CATEGORY_MAP, PHASE_ID_CATEGORY_MAP, CATEGORY_ORDER, CATEGORY_RING_COLORS, PHASE_DESCRIPTIONS } from "./wheelConfig";
+import { DEFAULT_PHASE_LABELS, PHASE_CATEGORY_MAP, PHASE_ID_CATEGORY_MAP, PHASE_STRING_ID_LABELS, CATEGORY_ORDER, CATEGORY_RING_COLORS, PHASE_DESCRIPTIONS } from "./wheelConfig";
 
 interface PhaseDetailPanelProps {
   open: boolean;
@@ -18,6 +18,7 @@ const STATE_CONFIG: Record<PhaseState | "pending", { label: string; color: strin
   hardlock: { label: "Blocked", color: "rgba(255,92,92,0.90)", icon: AlertTriangle },
   skipped: { label: "Skipped", color: "rgba(255,255,255,0.25)", icon: SkipForward },
   timed_out: { label: "Timed Out", color: "rgba(251,146,60,0.90)", icon: AlertTriangle },
+  degraded: { label: "Degraded", color: "rgba(245,158,11,0.90)", icon: AlertTriangle },
 };
 
 const ACTIVE_STATES: Set<PhaseState> = new Set(["processing", "retry", "hardlock", "timed_out"]);
@@ -54,7 +55,13 @@ export function PhaseDetailPanel({ open, onClose, phaseTimeline, runState }: Pha
 
   const timelineLabels = useMemo(() => {
     const m: Record<number, string> = {};
-    phaseTimeline.forEach(p => { m[p.phaseNumber] = p.label || DEFAULT_PHASE_LABELS[p.phaseNumber] || `Phase ${p.phaseNumber}`; });
+    phaseTimeline.forEach(p => {
+      m[p.phaseNumber] =
+        p.label ||
+        (p.phaseId ? PHASE_STRING_ID_LABELS[p.phaseId] : undefined) ||
+        DEFAULT_PHASE_LABELS[p.phaseNumber] ||
+        `Phase ${p.phaseNumber}`;
+    });
     return m;
   }, [phaseTimeline]);
 
@@ -293,9 +300,13 @@ export function PhaseDetailPanel({ open, onClose, phaseTimeline, runState }: Pha
                                 ? "rgba(251,191,36,0.05)"
                                 : state === "hardlock"
                                 ? "rgba(255,92,92,0.05)"
+                                : state === "degraded"
+                                ? "rgba(245,158,11,0.05)"
                                 : "transparent",
                               border: isActive
                                 ? `1px solid ${state === "processing" ? "rgba(0,229,255,0.12)" : state === "retry" ? "rgba(251,191,36,0.12)" : "rgba(255,92,92,0.12)"}`
+                                : state === "degraded"
+                                ? "1px solid rgba(245,158,11,0.18)"
                                 : "1px solid transparent",
                             }}
                             data-testid={`phase-item-${num}`}
@@ -309,6 +320,8 @@ export function PhaseDetailPanel({ open, onClose, phaseTimeline, runState }: Pha
                                 style={{
                                   color: isDone
                                     ? "rgba(229,233,240,0.50)"
+                                    : state === "degraded"
+                                    ? "rgba(245,158,11,0.85)"
                                     : isActive
                                     ? "rgba(229,233,240,0.90)"
                                     : "rgba(229,233,240,0.45)",

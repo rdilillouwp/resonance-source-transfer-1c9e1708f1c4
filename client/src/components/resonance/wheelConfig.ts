@@ -61,6 +61,33 @@ export const PHASE_CATEGORY_MAP: Record<number, string> = {
   33: "PSYCH", 34: "PSYCH", 35: "PSYCH", 36: "PSYCH",
 };
 
+/**
+ * Display labels for string-keyed phase IDs (ethics and psych routes).
+ * Canonical names pulled from ethics-phase-graph.ts and psych-phase-graph.ts.
+ */
+export const PHASE_STRING_ID_LABELS: Record<string, string> = {
+  ethics_phase_1: "Constraint Capture",
+  ethics_phase_2: "Stakeholder and Harm Surface",
+  ethics_phase_3: "Decision Criteria Extraction",
+  ethics_phase_4: "Ethical Framework Comparison",
+  ethics_phase_5: "Uncertainty Decomposition",
+  ethics_phase_6: "Reversal Threshold Mapping",
+  ethics_phase_7: "Recommendation Construction",
+  ethics_phase_8: "Counterargument Challenge",
+  ethics_phase_9: "Final Synthesis",
+  ethics_phase_10: "Report Truth / Confidence Classification",
+  psych_1: "Literal Observation Lock",
+  psych_2: "Symbolic Parsing",
+  psych_3: "Emotional Tone Mapping",
+  psych_4: "Trauma Signal Reconstruction",
+  psych_5: "Identity Tiering",
+  psych_6: "Psychographic Resonance Map",
+  psych_7: "Therapeutic Readiness Assessment",
+  psych_8: "Trauma Sequence Unpacking",
+  psych_9: "Relationship Compatibility Map",
+  psych_10: "Ritual Repair and Healing Gateway",
+};
+
 export const PHASE_ID_CATEGORY_MAP: Record<string, string> = {
   phase_1: "READING", phase_2: "READING", phase_3: "READING", phase_4: "READING",
   phase_5: "ANALYSIS", phase_6: "ANALYSIS", phase_7: "ANALYSIS", phase_8: "ANALYSIS", phase_9: "ANALYSIS", phase_9b: "ANALYSIS", phase_10: "ANALYSIS",

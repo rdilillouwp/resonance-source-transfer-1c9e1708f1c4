@@ -14,6 +14,7 @@ import {
   RefreshCw,
   Loader2,
   Tag,
+  Download,
 } from "lucide-react";
 import { format, parseISO } from "date-fns";
 
@@ -63,6 +64,52 @@ const CHECK_LABELS: Record<string, string> = {
 
 // ─── Component ────────────────────────────────────────────────────────────────
 
+function exportToCsv(data: AdesMonitorData, days: number) {
+  const escape = (v: string | number | null | undefined) => {
+    const s = v == null ? "" : String(v);
+    return s.includes(",") || s.includes('"') || s.includes("\n") ? `"${s.replace(/"/g, '""')}"` : s;
+  };
+
+  const sections: string[] = [];
+
+  sections.push(`ADES Withhold Monitor Export — last ${days} day(s)`);
+  sections.push(`Generated: ${new Date().toISOString()}`);
+  sections.push(`Total Withheld,${data.totalWithheld}`);
+  sections.push(`Total Alerts,${data.totalAlerts}`);
+  sections.push("");
+
+  sections.push("ADES Check Failure Breakdown");
+  sections.push("Check,Description,Count");
+  for (const item of data.checkFailureCounts) {
+    sections.push([escape(item.check), escape(CHECK_LABELS[item.check] ?? item.check), escape(item.count)].join(","));
+  }
+  sections.push("");
+
+  sections.push("Withheld Sessions by Invite Code");
+  sections.push("Invite Code ID,Code,Label,Withheld,Alerts");
+  for (const stat of data.inviteCodeStats) {
+    sections.push([escape(stat.inviteCodeId), escape(stat.code), escape(stat.label), escape(stat.withheldCount), escape(stat.alertCount)].join(","));
+  }
+  sections.push("");
+
+  sections.push("Repeat-Trigger Alert Log");
+  sections.push("Alert ID,Invite Code ID,Session ID,Withhold Count,Window (min),Created At");
+  for (const alert of data.repeatAlerts) {
+    sections.push([
+      escape(alert.id), escape(alert.inviteCodeId), escape(alert.sessionId),
+      escape(alert.withholdCount), escape(alert.windowMinutes), escape(alert.createdAt),
+    ].join(","));
+  }
+
+  const blob = new Blob([sections.join("\n")], { type: "text/csv;charset=utf-8;" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `ades-monitor-${days}d-${new Date().toISOString().slice(0, 10)}.csv`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
 export default function AdesMonitor() {
   const [days, setDays] = useState(7);
 
@@ -110,6 +157,17 @@ export default function AdesMonitor() {
           className="ml-auto"
         >
           {isFetching ? <Loader2 className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />}
+        </Button>
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={() => data && exportToCsv(data, days)}
+          disabled={!data}
+          data-testid="button-export-csv"
+          className="gap-1.5"
+        >
+          <Download className="w-4 h-4" />
+          Export CSV
         </Button>
       </div>
 

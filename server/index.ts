@@ -140,9 +140,11 @@ app.get("/healthz/ready", async (_req, res) => {
   }
 });
 
-// Backwards-compatible alias: `/healthz` returns liveness only.
+// Backwards-compatible alias: `/healthz` redirects to the readiness endpoint
+// so deployment platforms that poll /healthz receive a 503 when the server is
+// not yet ready (seeds pending, DB unreachable, etc.) instead of a spurious 200.
 app.get("/healthz", (_req, res) => {
-  res.status(200).json({ status: "alive" });
+  res.redirect(307, "/healthz/ready");
 });
 
 app.use((req, res, next) => {
