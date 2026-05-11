@@ -3,7 +3,6 @@ import { registerRoutes, seedDatabase } from "./routes";
 import { legacyWriteSessionStatusColumns } from "./lib/runtime/terminal-outcome/legacy-fallback";
 import { seedEfRegistry } from "./lib/runtime/seed-ef-registry";
 import { seedProtocolTiers, seedSubscriptionPlans, seedCreditPacks } from "./v1-routes";
-import { ensureSchemaPatches } from "./lib/boot/schema-patches";
 import { signalBound, bindGate, isServerBound } from "./lib/background/lifecycle";
 import { serveStatic } from "./static";
 import { createServer } from "http";
@@ -211,28 +210,6 @@ app.use((req, res, next) => {
     console.error("[SECURITY] Failed to clear legacy admin sessions:", err);
   }
 
-  // Task #1470: phase_executions dedup + unique index now live in
-  // migrations/0048_phase_executions_session_phase_unique.sql. As a
-  // defense-in-depth check (Replit deployments do not run drizzle-kit
-  // migrate automatically), verify the index exists at boot.
-  try {
-    const { db: migDb } = await import("./db");
-    const { sql: migSql } = await import("drizzle-orm");
-    const [idxCheck] = await migDb.execute(migSql`
-      SELECT 1 FROM pg_indexes WHERE indexname = 'phase_executions_session_phase_unique'
-    `).then(r => r.rows);
-    if (!idxCheck) {
-      console.error(
-        "[MIGRATION] FATAL: phase_executions_session_phase_unique index missing. " +
-          "Apply migrations/0048_phase_executions_session_phase_unique.sql before booting."
-      );
-      process.exit(1);
-    }
-  } catch (err) {
-    console.error("[MIGRATION] FATAL: Failed to verify phase_executions unique index:", err);
-    process.exit(1);
-  }
-
   if (isEmailConfigured()) {
     console.log("[EMAIL] SMTP is configured — completion emails will be sent.");
   } else {
@@ -269,10 +246,6 @@ app.use((req, res, next) => {
   // cannot see stale or empty data. If any required seed fails, fail closed:
   // log and exit non-zero so the deploy / restart loop surfaces the error.
   const requiredSeeds: Array<{ name: string; run: () => Promise<unknown> }> = [
-    // Idempotent boot-time schema patches MUST run first so any seed/route
-    // that depends on a recently-added column does not crash on cold prod
-    // boots where the migration was authored after the table existed.
-    { name: "ensureSchemaPatches", run: ensureSchemaPatches },
     { name: "seedDatabase", run: seedDatabase },
     { name: "seedEfRegistry", run: seedEfRegistry },
     { name: "seedProtocolTiers", run: seedProtocolTiers },
