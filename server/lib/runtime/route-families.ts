@@ -98,6 +98,7 @@ export function isDeliverableForRouteFamily(
 // These map directly to FinalPublicAnswerSource in final-answer-resolver.ts.
 export type ArtifactSource =
   | "canonical_synthesized_output"
+  | "plain_text_synthesized_output"
   | "validated_public_decision_output"
   | "provisional_baseline_fallback"
   | "advisory_recovery"

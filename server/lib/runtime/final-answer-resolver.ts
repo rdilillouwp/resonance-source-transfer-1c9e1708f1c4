@@ -116,6 +116,7 @@ export const FINAL_ANSWER_RESOLVER_VERSION = "v2";
 
 export type FinalPublicAnswerSource =
   | "canonical_synthesized_output"
+  | "plain_text_synthesized_output"
   | "validated_public_decision_output"
   | "provisional_baseline_fallback"
   | "advisory_recovery"
@@ -1162,7 +1163,27 @@ function _resolveFinalPublicAnswerImpl(
       } else {
         const shellParse = parseCanonicalShellLocal(synth);
         if (!shellParse.valid) {
-          rejectCandidate("synthesizedOutput", `canonical shell parse failed: ${shellParse.reason}`);
+          // Canonical shell tags absent — synthesis produces plain text. Accept if
+          // content is substantive (≥500 chars). Apply same refusal gate on ethics routes.
+          if (synth.length >= 500) {
+            if (isEthicsRoute) {
+              const refusalCheck = detectRefusal(synth);
+              if (refusalCheck.isRefusal) {
+                _refusalRejectedTotal++;
+                rejectCandidate(
+                  "synthesizedOutput",
+                  "refusal text on decision_ethics_tradeoff route (embed_uncertainty required)",
+                  { matchedPatterns: refusalCheck.matchedPatterns },
+                );
+              } else {
+                return returnDelivered(synth, "plain_text_synthesized_output", "canonical shell absent, plain-text accepted");
+              }
+            } else {
+              return returnDelivered(synth, "plain_text_synthesized_output", "canonical shell absent, plain-text accepted");
+            }
+          } else {
+            rejectCandidate("synthesizedOutput", `canonical shell parse failed: ${shellParse.reason}`);
+          }
         } else if (isEthicsRoute) {
           // On ethics routes, refusal text must be rejected — uncertainty must be embedded.
           const refusalCheck = detectRefusal(synth);
