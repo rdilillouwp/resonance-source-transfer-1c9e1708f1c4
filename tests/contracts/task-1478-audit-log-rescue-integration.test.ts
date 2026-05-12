@@ -1,0 +1,323 @@
+// ═══════════════════════════════════════════════════════════════════════════
+// Task #1478 — Integration: persistCanonicalTerminalState audit-log rescue
+//
+// Verifies the full wiring of the P14 provider-error graceful-degradation
+// fix inside persistCanonicalTerminalState. The test exercises the real
+// production function with a mocked storage layer that reproduces the exact
+// failure conditions from session sid=1307:
+//
+//   • synthesizedOutput = null (Anthropic credit exhausted → null synth)
+//   • standardOutput = null
+//   • synthesisStatus = "skipped_with_reason" (provider error path)
+//   • phase_passed audit log carries 3,900+ chars of substantive Phase 1 output
+//
+// Two key bypass conditions keep the test fast (no AI calls):
+//   (a) synthesisStatus="skipped_with_reason" → terminalization guard exempted
+//   (b) synthesisStatus="skipped_with_reason" → output integrity gate bypassed
+//
+// The rescue gate (finalization-gate.ts) then:
+//   1. Confirms terminalizationGuardEnforced !== true (no structural hard-fail)
+//   2. Reads getAuditLogs → finds the phase_passed body
+//   3. Sanitizes it via sanitizePublicOutput (strips BLOCKED sections)
+//   4. Confirms ≥ 500 chars + no ADES markers → _auditLogRescueIsSubstantive=true
+//   5. Promotes v2Pub "failed" → "advisory" (line 703–704)
+//
+// This is the integration proof the pure-function tests in
+// tests/unit/task-1478-audit-log-rescue.test.ts cannot provide: it proves
+// the rescue logic is wired into persistCanonicalTerminalState and fires
+// on a real call with real production code paths.
+// ═══════════════════════════════════════════════════════════════════════════
+
+import { describe, it, expect, vi, beforeEach, afterAll } from "vitest";
+import {
+  __setTerminalOutcomeV2FlagForTests,
+  __resetTerminalOutcomeV2FlagForTests,
+} from "../../server/lib/runtime/terminal-outcome/feature-flag";
+
+// ─── Typed fixture interfaces ─────────────────────────────────────────────────
+
+interface MockAdaptiveIntelligence {
+  synthesisStatus: string;
+  synthesisSkippedReason?: string;
+  terminalStateLocked: boolean;
+  lockedRouteFamily: string | null;
+  routeFamilyUnavailableReason?: string | null;
+  terminalizationGuardEnforced?: boolean;
+  terminalizationGuardReason?: string;
+}
+
+interface MockSession {
+  id: number;
+  routeFamily: string | null;
+  routeProfile: string | null;
+  phaseRoute: string[];
+  userInput: string;
+  synthesizedOutput: string | null;
+  standardOutput: string | null;
+  adaptiveIntelligence: MockAdaptiveIntelligence;
+  failureReason: string | null;
+}
+
+interface MockAuditLog {
+  id: number;
+  sessionId: number;
+  action: string;
+  output: string;
+  details: Record<string, unknown> | null;
+  createdAt: string;
+}
+
+// ─── Storage mock ─────────────────────────────────────────────────────────────
+
+type StoragePayload = Record<string, unknown>;
+type AuditLogPayload = Record<string, unknown>;
+const persistCaptures: StoragePayload[] = [];
+const auditLogCaptures: AuditLogPayload[] = [];
+
+vi.mock("../../server/storage", () => ({
+  storage: {
+    getSession: vi.fn(async (_id: number): Promise<MockSession | null> => null),
+    getAuditLogs: vi.fn(async (_id: number): Promise<MockAuditLog[]> => []),
+    persistTerminalTruthAtomic: vi.fn(async (payload: StoragePayload) => {
+      persistCaptures.push({ ...payload });
+    }),
+    updateSessionAdaptiveIntelligence: vi.fn(async () => {}),
+    updateSessionSynthesizedOutput: vi.fn(async () => {}),
+    createAuditLog: vi.fn(async (payload: AuditLogPayload) => {
+      auditLogCaptures.push({ ...payload });
+    }),
+  },
+}));
+
+beforeEach(() => {
+  persistCaptures.length = 0;
+  auditLogCaptures.length = 0;
+  // vi.clearAllMocks() resets recorded call history (counts, args, results)
+  // without removing mock implementations — so mockResolvedValue overrides
+  // set in individual tests are cleared before the next test starts.
+  vi.clearAllMocks();
+  __setTerminalOutcomeV2FlagForTests(true);
+  process.env.NODE_ENV = "test";
+});
+
+afterAll(() => {
+  __resetTerminalOutcomeV2FlagForTests();
+});
+
+// ─── Fixtures ─────────────────────────────────────────────────────────────────
+
+const P14_PROMPT =
+  "I keep starting projects and abandoning them halfway through";
+
+function substantivePhase1Output(): string {
+  const core =
+    "DECISION: Prioritize defining clear project alignment with personal values " +
+    "and establish external accountability systems immediately.\n" +
+    "PRIMARY RISK: Lack of authentic project alignment causing rapid disengagement. " +
+    "— compounding consequences from unresolved inaction\n\n" +
+    "This recurring pattern of abandoning projects stems from a mix of persistent " +
+    "lack of discipline and unclear alignment between chosen projects and deeper " +
+    "personal values. The critical solution is to ensure projects resonate strongly " +
+    "with a defined purpose, paired with systems of accountability that reinforce " +
+    "consistent action. Confidence in this conclusion is high, rooted in the direct " +
+    "acknowledgment of cyclical behavior and the expressed desire for meaningful completion.\n\n" +
+    "BOTTOM LINE You must focus on how projects align with your intrinsic goals, " +
+    "combined with establishing structured accountability systems to maintain " +
+    "commitment. Without clarity on purpose or external mechanisms to prevent " +
+    "disengagement, the pattern of early abandonment will persist.\n\n" +
+    "WHAT MATTERS MOST\n" +
+    "- Clarity of Meaning: Projects need a defined 'why' to emotionally and " +
+    "intellectually justify sustained effort.\n" +
+    "- Accountability Systems: External markers such as deadlines, social " +
+    "commitments, or feedback loops hold you accountable when motivation dips.\n" +
+    "- Incremental Goals: Smaller, trackable milestones prevent overwhelm and " +
+    "build momentum toward completion.\n" +
+    "- Pattern Recognition: Address cycles of excitement followed by discouragement " +
+    "to anticipate and counteract abandonment tendencies.\n\n" +
+    "WHERE THIS GETS UNSTABLE\n" +
+    "This depends on accurately identifying which projects feel meaningful. If the " +
+    "sense of purpose is forced or unclear, external accountability may fail, and " +
+    "the cycle may repeat.\n\n" +
+    "WHEN THE ANSWER CHANGES\n" +
+    "Should a more pressing intrinsic factor surface — such as major life constraints " +
+    "or revelations about your actual values — projects might need realignment or " +
+    "reprioritization. If external accountability mechanisms are misaligned with your " +
+    "patterns, their efficacy could diminish.\n";
+  return core.repeat(2).slice(0, 3900);
+}
+
+function blockedSection(stepName: string, reason: string): string {
+  return (
+    "\n\n════════════════════════════════════════\n" +
+    stepName + "\n" +
+    "════════════════════════════════════════\n\n" +
+    "PHASE STATUS: BLOCKED\n" +
+    "REASON: " + reason + "\n"
+  );
+}
+
+function p14PhasePassedBody(): string {
+  return (
+    substantivePhase1Output() +
+    blockedSection(
+      "DECISION STABILITY REPORT (Phase 2)",
+      "Phase 2 execution failed — Anthropic rejected the request.",
+    ) +
+    blockedSection(
+      "ADVERSARIAL PRESSURE SIMULATION (Phase 3)",
+      "Phase 2 did not produce required confidenceScore and stabilityVerdict",
+    ) +
+    blockedSection(
+      "DECISION COMMITMENT & ACTION BINDING (Phase 4)",
+      "Phase 2 dependency not met",
+    ) +
+    blockedSection(
+      "DECISION MONITORING DASHBOARD (Phase 5)",
+      "Phase 4 did not complete successfully",
+    )
+  );
+}
+
+function makePhasePassedLog(sessionId: number, phaseId: string, body: string): MockAuditLog {
+  return {
+    id: sessionId * 100 + 1,
+    sessionId,
+    action: "phase_passed",
+    output: body,
+    details: { phaseId },
+    createdAt: new Date().toISOString(),
+  };
+}
+
+function baseSession(id: number, overrides: Partial<MockAdaptiveIntelligence> = {}): MockSession {
+  return {
+    id,
+    routeFamily: "personal_advisory_reflection",
+    routeProfile: null,
+    phaseRoute: ["decision-alignment-phase-1", "decision-stability-phase-2"],
+    userInput: P14_PROMPT,
+    synthesizedOutput: null,
+    standardOutput: null,
+    adaptiveIntelligence: {
+      synthesisStatus: "skipped_with_reason",
+      synthesisSkippedReason: "provider_error_anthropic_credit_exhausted",
+      terminalStateLocked: false,
+      lockedRouteFamily: "personal_advisory_reflection",
+      ...overrides,
+    },
+    failureReason: "Anthropic API: credit exhausted (402)",
+  };
+}
+
+function rescueEventIn(captures: AuditLogPayload[]): AuditLogPayload | undefined {
+  return captures.find(
+    (e) =>
+      e.action === "RESCUE_PATH_PROMOTED" &&
+      typeof e.details === "object" &&
+      e.details !== null &&
+      (e.details as Record<string, unknown>).rescueType === "audit-log-rescue",
+  );
+}
+
+// ─── Tests ────────────────────────────────────────────────────────────────────
+
+describe("Task #1478 — persistCanonicalTerminalState: audit-log rescue wiring", () => {
+  it(
+    "P14 regression: failed session with null synth + substantive phase_passed log " +
+    "→ RESCUE_PATH_PROMOTED(audit-log-rescue) emitted, publicationState=advisory",
+    async () => {
+      const { storage } = await import("../../server/storage");
+      const { persistCanonicalTerminalState } = await import(
+        "../../server/lib/runtime/finalization-gate"
+      );
+
+      const mockSession = baseSession(1478001);
+      const phaseLog = makePhasePassedLog(1478001, "decision-alignment-phase-1", p14PhasePassedBody());
+
+      vi.mocked(storage.getSession).mockResolvedValue(mockSession);
+      vi.mocked(storage.getAuditLogs).mockResolvedValue([phaseLog]);
+
+      await persistCanonicalTerminalState(1478001, "failed", "failed", "failed");
+
+      expect(persistCaptures).toHaveLength(1);
+
+      // KEY ASSERTION: publicationState must be "advisory" — the regression fix.
+      // Before Task #1478, this session finalized as "failed" (sid=1307 evidence).
+      expect(persistCaptures[0].publicationState).toBe("advisory");
+      expect(persistCaptures[0].publicationState).not.toBe("failed");
+
+      // Audit logs were queried — rescue gate reached the storage read.
+      expect(vi.mocked(storage.getAuditLogs)).toHaveBeenCalledWith(1478001);
+
+      // RESCUE_PATH_PROMOTED with rescueType="audit-log-rescue" must be emitted —
+      // smoking-gun proof the audit-log rescue path specifically (not any other
+      // recovery mechanism) produced the advisory promotion.
+      const rescueEvent = rescueEventIn(auditLogCaptures);
+      expect(rescueEvent).toBeDefined();
+    },
+  );
+
+  it(
+    "control: failed session with NO phase_passed logs → audit-log rescue gate " +
+    "finds nothing, no RESCUE_PATH_PROMOTED(audit-log-rescue) event emitted",
+    async () => {
+      const { storage } = await import("../../server/storage");
+      const { persistCanonicalTerminalState } = await import(
+        "../../server/lib/runtime/finalization-gate"
+      );
+
+      const mockSession = baseSession(1478002);
+
+      vi.mocked(storage.getSession).mockResolvedValue(mockSession);
+      vi.mocked(storage.getAuditLogs).mockResolvedValue([]);
+
+      await persistCanonicalTerminalState(1478002, "failed", "failed", "failed");
+
+      expect(persistCaptures).toHaveLength(1);
+
+      // Audit log was queried (rescue gate ran but found no logs).
+      expect(vi.mocked(storage.getAuditLogs)).toHaveBeenCalledWith(1478002);
+
+      // No audit-log-rescue RESCUE_PATH_PROMOTED — the gate found nothing to rescue.
+      // Other promotion mechanisms may fire independently (e.g. PUBLICATION-INVARIANT-ENFORCE),
+      // but the audit-log rescue specifically did not promote this session.
+      expect(rescueEventIn(auditLogCaptures)).toBeUndefined();
+    },
+  );
+
+  it(
+    "hard-exception guard: terminalizationGuardEnforced=true blocks audit-log rescue " +
+    "even when substantive phase_passed logs exist",
+    async () => {
+      const { storage } = await import("../../server/storage");
+      const { persistCanonicalTerminalState } = await import(
+        "../../server/lib/runtime/finalization-gate"
+      );
+
+      // Session where the terminalization guard previously enforced a fail-close
+      // (e.g. synthesisMs missing on a certified outcome → structural integrity
+      // violation, NOT a recoverable provider-error degradation).
+      const mockSession = baseSession(1478003, {
+        terminalizationGuardEnforced: true,
+        terminalizationGuardReason: "synthesisMs_missing_positive_outcome",
+      });
+
+      // Provide a substantive audit-log body — rescue MUST NOT fire despite this.
+      const phaseLog = makePhasePassedLog(1478003, "decision-alignment-phase-1", p14PhasePassedBody());
+
+      vi.mocked(storage.getSession).mockResolvedValue(mockSession);
+      vi.mocked(storage.getAuditLogs).mockResolvedValue([phaseLog]);
+
+      await persistCanonicalTerminalState(1478003, "failed", "failed", "failed");
+
+      expect(persistCaptures).toHaveLength(1);
+
+      // Audit-log rescue MUST NOT have fired for a hard-exception session.
+      // The terminalizationGuardEnforced=true flag explicitly blocks entry
+      // to the rescue gate, so getAuditLogs is NOT called and no rescue event
+      // is emitted — genuine structural integrity violations stay "failed".
+      expect(vi.mocked(storage.getAuditLogs)).not.toHaveBeenCalled();
+      expect(rescueEventIn(auditLogCaptures)).toBeUndefined();
+    },
+  );
+});

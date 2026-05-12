@@ -645,11 +645,26 @@ export async function persistCanonicalTerminalState(
       // Gates (ALL must hold to attempt rescue):
       //   (a) _v2PubBase === "failed" — only rescue failing sessions
       //   (b) No primary content channel is substantive
-      //   (c) The rescued body is ≥ 500 chars after sanitization
-      //   (d) containsNonDeliverableArtifact returns null (no ADES markers)
+      //   (c) terminalizationGuardEnforced !== true — explicit hard-exception
+      //       exclusion: sessions where the terminalization guard enforced a
+      //       fail-close (synthesisMs missing on positive outcome, routeFamily
+      //       missing, etc.) are GENUINE structural integrity violations and must
+      //       remain "failed" regardless of audit-log content. These are not
+      //       provider-error degradations; promoting them via audit-log bodies
+      //       would misclassify a real system fault as a recoverable advisory.
+      //   (d) The rescued body is ≥ 500 chars after sanitization
+      //   (e) containsNonDeliverableArtifact returns null (no ADES markers)
+      //
+      // Rationale for gate (c): the terminalization guard stamps
+      // `ai.terminalizationGuardEnforced = true` only when it actively overrides
+      // a session to failed (e.g. synthesisMs_missing_positive_outcome,
+      // routeFamily_missing_all_terminal_writes). Provider-error sessions with
+      // synthesisStatus="skipped_with_reason" are EXEMPTED by the guard and do
+      // NOT have this flag — so the P14 rescue path remains open for them.
+      const _isTerminalizationGuardEnforced = ai.terminalizationGuardEnforced === true;
       let _auditLogRescueBody: string | null = null;
       let _auditLogRescueIsSubstantive = false;
-      if (_v2PubBase === "failed" && !_synthIsSubstantive && !_stdIsSubstantive && !_pdoOnlySubstantive && !fpa) {
+      if (_v2PubBase === "failed" && !_isTerminalizationGuardEnforced && !_synthIsSubstantive && !_stdIsSubstantive && !_pdoOnlySubstantive && !fpa) {
         try {
           const _phaseLogs = await storage.getAuditLogs(sessionId);
           const _passedLogs = _phaseLogs.filter((l: AuditLog) => l.action === "phase_passed" && l.output);
@@ -1694,6 +1709,64 @@ const REQUIRED_OUTPUT_SECTION_MARKERS = [
     contentValidators: [/contradiction.?injection|hidden.?variable|incentive.?misalignment|data.?integrity|UNRESOLVED|RESOLVED|NON.?CREDIBLE|MISSING|DEGRADED/i],
   },
 ];
+
+/**
+ * Task #1478 — Audit-log rescue candidate evaluator (exported for unit testing).
+ *
+ * Applies the same two-gate check used inside persistCanonicalTerminalState
+ * when deciding whether a phase_passed audit-log body is substantive enough to
+ * promote a failed session to advisory:
+ *
+ *   1. sanitizePublicOutput strips BLOCK_* markers and PHASE STATUS: BLOCKED
+ *      sections before the length check so contaminated bodies don't
+ *      artificially inflate character counts.
+ *   2. Sanitized body must be ≥ 500 chars.
+ *   3. containsNonDeliverableArtifact must return null (no ADES markers).
+ *
+ * Returns the sanitized body and whether it is substantive.
+ */
+export function evaluateAuditLogRescueCandidate(rawBody: string | null | undefined): {
+  rescued: string;
+  isSubstantive: boolean;
+} {
+  if (!rawBody) return { rescued: "", isSubstantive: false };
+  const rescued = sanitizePublicOutput(rawBody);
+  const isSubstantive = rescued.length >= 500 && containsNonDeliverableArtifact(rescued) === null;
+  return { rescued, isSubstantive };
+}
+
+/**
+ * Task #1478 — Terminal-classification promotion gate (exported for unit testing).
+ *
+ * Pure function that mirrors the v2Pub promotion decision on line ~703 of
+ * persistCanonicalTerminalState. A session that would finalize as "failed"
+ * is promoted to "advisory" when ANY content channel is substantive — including
+ * the audit-log rescue body produced by evaluateAuditLogRescueCandidate.
+ *
+ * This is the boundary the regression test exercises to assert that the P14
+ * provider-error scenario (null synth + substantive phase-passed audit body)
+ * results in "advisory" rather than "failed".
+ */
+export function computeV2PubWithRescue(
+  v2PubBase: TerminalOutcomePublicationState,
+  options: {
+    synthIsSubstantive: boolean;
+    stdIsSubstantive: boolean;
+    pdoOnlySubstantive: boolean;
+    auditLogRescueIsSubstantive: boolean;
+  },
+): TerminalOutcomePublicationState {
+  if (
+    v2PubBase === "failed" &&
+    (options.synthIsSubstantive ||
+      options.stdIsSubstantive ||
+      options.pdoOnlySubstantive ||
+      options.auditLogRescueIsSubstantive)
+  ) {
+    return "advisory";
+  }
+  return v2PubBase;
+}
 
 export function validateFourLayerOutputSections(output: string): { passed: boolean; missingSections: string[] } {
   if (!output || output.length < 50) {

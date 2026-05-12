@@ -31,6 +31,29 @@
  *  themselves are removed. */
 const BLOCK_MARKER_RE = /<!--\s*\/?[A-Z][A-Z0-9_]*\s*-->/g;
 
+/** Task #1478 — Strip `PHASE STATUS: BLOCKED` diagnostic sections emitted
+ *  by the synthesis engine when a provider error (e.g. Anthropic credit
+ *  exhaustion) causes synthesis steps to fail mid-run. These sections are
+ *  internal diagnostics that must never reach public-facing output.
+ *
+ *  Format produced by final-answer-synthesizer.ts:
+ *    \n\n═{40}\n{STEP NAME}\n═{40}\n\nPHASE STATUS: BLOCKED\nREASON: {msg}\n
+ *
+ *  The regex matches:
+ *    • Optional leading newlines (the "\n\n" preceding the first separator)
+ *    • A line of ═ box-drawing characters (U+2550), 20 or more
+ *    • A non-empty step-name line
+ *    • A second ═ separator line
+ *    • A blank line
+ *    • The literal "PHASE STATUS: BLOCKED" marker
+ *    • The "REASON:" line (full line content)
+ *    • Any continuation lines that start with whitespace (indented wrap)
+ *
+ *  Global flag — a single pass strips all blocked sections at once.
+ *  Idempotent — running twice produces the same result. */
+const BLOCKED_PHASE_SECTION_RE =
+  /\n*\u2550{20,}\n[^\n]+\n\u2550{20,}\n\nPHASE STATUS: BLOCKED\nREASON:[^\n]*(?:\n[ \t]+[^\n]*)*/g;
+
 /** Matches malformed / partial SCREAMING_SNAKE comment openers that are
  *  missing their closing `-->`. These are left behind when the synthesis
  *  pipeline emits an unclosed opener such as `<!-- BLOCK_` without a
@@ -64,6 +87,12 @@ export function sanitizePublicOutput(input: string | null | undefined): string {
   out = out.replace(BLOCK_MARKER_RE, "");
   // Pass 1b — strip any malformed/partial openers that have no closing `-->`.
   out = out.replace(PARTIAL_BLOCK_MARKER_RE, "");
+  // Pass 1c — Task #1478: strip PHASE STATUS: BLOCKED diagnostic sections
+  // emitted by the synthesis engine when provider errors cascade to blocked
+  // synthesis steps. These are internal pipeline diagnostics and must never
+  // appear in public-facing output.
+  BLOCKED_PHASE_SECTION_RE.lastIndex = 0;
+  out = out.replace(BLOCKED_PHASE_SECTION_RE, "");
   // Pass 2 — collapse the runs of blank lines that the strip leaves behind.
   out = out.replace(/[\t ]+\n/g, "\n");
   out = out.replace(/\n{3,}/g, "\n\n");
