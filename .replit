@@ -199,4 +199,4 @@ BENCH_INVITE_CODE = "BENCH2026"
 
 [postMerge]
 path = "scripts/post-merge.sh"
-timeoutMs = 600000
+timeoutMs = 120000

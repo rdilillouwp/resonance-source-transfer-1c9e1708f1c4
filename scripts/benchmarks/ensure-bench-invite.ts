@@ -88,7 +88,15 @@ async function main(): Promise<void> {
   );
 }
 
-main().catch((e) => {
-  console.error("[ensure-bench-invite] Error:", (e as Error).message ?? e);
-  process.exit(1);
-});
+import { pool } from "../../server/db";
+
+main()
+  .then(async () => {
+    await pool.end().catch(() => {});
+    process.exit(0);
+  })
+  .catch(async (e) => {
+    console.error("[ensure-bench-invite] Error:", (e as Error).message ?? e);
+    await pool.end().catch(() => {});
+    process.exit(1);
+  });
