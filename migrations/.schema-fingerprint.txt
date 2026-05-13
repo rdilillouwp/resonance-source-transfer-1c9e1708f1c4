@@ -850,6 +850,18 @@ col patch_impact_reports.total_cases_failed type=integer/int4 null=NO default=0
 col patch_impact_reports.total_cases_passed type=integer/int4 null=NO default=0
 col patch_impact_reports.total_cases_run type=integer/int4 null=NO default=0
 col patch_impact_reports.unchanged_failures type=json/json null=NO default='[]'::json
+col patent_change_logs.affected_claims type=text/text null=YES default=
+col patent_change_logs.change_description type=text/text null=NO default=
+col patent_change_logs.commit_ref type=text/text null=YES default=
+col patent_change_logs.id type=integer/int4 null=NO default=nextval('patent_change_logs_id_seq'::regclass)
+col patent_change_logs.impact_level type=text/text null=NO default='low'::text
+col patent_change_logs.logged_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col patent_change_logs.logged_by type=text/text null=NO default='admin'::text
+col patent_change_logs.notes type=text/text null=YES default=
+col patent_change_logs.reviewed type=boolean/bool null=NO default=false
+col patent_change_logs.reviewed_at type=timestamp without time zone/timestamp null=YES default=
+col patent_change_logs.reviewed_by type=text/text null=YES default=
+col patent_change_logs.system_components type=ARRAY/_text null=NO default='{}'::text[]
 col pattern_evolution_log.created_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
 col pattern_evolution_log.details type=json/json null=YES default=
 col pattern_evolution_log.event_type type=text/text null=NO default=
@@ -1385,6 +1397,7 @@ con password_reset_tokens u password_reset_tokens_token_unique: UNIQUE (token)
 con patch_impact_reports f patch_impact_reports_benchmark_run_id_fkey: FOREIGN KEY (benchmark_run_id) REFERENCES regression_benchmark_runs(id)
 con patch_impact_reports u patch_impact_reports_benchmark_run_id_key: UNIQUE (benchmark_run_id)
 con patch_impact_reports p patch_impact_reports_pkey: PRIMARY KEY (id)
+con patent_change_logs p patent_change_logs_pkey: PRIMARY KEY (id)
 con pattern_evolution_log f pattern_evolution_log_pattern_id_resonance_patterns_id_fk: FOREIGN KEY (pattern_id) REFERENCES resonance_patterns(id)
 con pattern_evolution_log p pattern_evolution_log_pkey: PRIMARY KEY (id)
 con pattern_evolution_log f pattern_evolution_log_session_id_sessions_id_fk: FOREIGN KEY (session_id) REFERENCES sessions(id)
@@ -1568,6 +1581,7 @@ idx password_reset_tokens.password_reset_tokens_pkey: CREATE UNIQUE INDEX passwo
 idx password_reset_tokens.password_reset_tokens_token_unique: CREATE UNIQUE INDEX password_reset_tokens_token_unique ON public.password_reset_tokens USING btree (token)
 idx patch_impact_reports.patch_impact_reports_benchmark_run_id_key: CREATE UNIQUE INDEX patch_impact_reports_benchmark_run_id_key ON public.patch_impact_reports USING btree (benchmark_run_id)
 idx patch_impact_reports.patch_impact_reports_pkey: CREATE UNIQUE INDEX patch_impact_reports_pkey ON public.patch_impact_reports USING btree (id)
+idx patent_change_logs.patent_change_logs_pkey: CREATE UNIQUE INDEX patent_change_logs_pkey ON public.patent_change_logs USING btree (id)
 idx pattern_evolution_log.pattern_evolution_log_pkey: CREATE UNIQUE INDEX pattern_evolution_log_pkey ON public.pattern_evolution_log USING btree (id)
 idx paypal_customers.paypal_customers_invite_code_id_unique: CREATE UNIQUE INDEX paypal_customers_invite_code_id_unique ON public.paypal_customers USING btree (invite_code_id)
 idx paypal_customers.paypal_customers_paypal_payer_id_unique: CREATE UNIQUE INDEX paypal_customers_paypal_payer_id_unique ON public.paypal_customers USING btree (paypal_payer_id)
