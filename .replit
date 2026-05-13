@@ -59,14 +59,6 @@ args = "typecheck"
 
 [[workflows.workflow.tasks]]
 task = "workflow.run"
-args = "beta35-rerun"
-
-[[workflows.workflow.tasks]]
-task = "workflow.run"
-args = "qa-1280-run"
-
-[[workflows.workflow.tasks]]
-task = "workflow.run"
 args = "schema-migration-sync"
 
 [[workflows.workflow]]
@@ -143,28 +135,6 @@ author = "agent"
 [[workflows.workflow.tasks]]
 task = "shell.exec"
 args = "npm run check"
-
-[workflows.workflow.metadata]
-outputType = "console"
-
-[[workflows.workflow]]
-name = "beta35-rerun"
-author = "agent"
-
-[workflows.workflow.metadata]
-outputType = "console"
-
-[[workflows.workflow.tasks]]
-task = "shell.exec"
-args = "BASE_URL=http://localhost:5000 INVITE_CODE=FINALBETA35RERUN npx tsx scripts/qa/run-beta35-rerun.ts"
-
-[[workflows.workflow]]
-name = "qa-1280-run"
-author = "agent"
-
-[[workflows.workflow.tasks]]
-task = "shell.exec"
-args = "BASE_URL=https://urbanwolfprotocol.com POLL_TIMEOUT=1200 npx tsx scripts/qa/run-task1280-all-prompts.ts"
 
 [workflows.workflow.metadata]
 outputType = "console"
