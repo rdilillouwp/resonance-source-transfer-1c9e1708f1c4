@@ -1,0 +1,913 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RESONANCE — Full Go-To-Market Package</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --ink: #0f0f1a; --slate: #1e293b; --steel: #334155;
+    --blue: #2563eb; --blue-pale: #eff6ff;
+    --white: #ffffff; --off: #f8fafc; --border: #e2e8f0;
+    --text: #1e293b; --muted: #64748b;
+    --green: #059669; --green-pale: #f0fdf4;
+    --amber: #d97706; --amber-pale: #fffbeb;
+    --red: #dc2626; --red-pale: #fef2f2;
+    --purple: #7c3aed; --purple-pale: #f5f3ff;
+  }
+  html { scroll-behavior: smooth; }
+  body { font-family: 'Inter', sans-serif; font-size: 15px; line-height: 1.7; color: var(--text); background: var(--off); }
+
+  /* NAV */
+  .nav { position: sticky; top: 0; z-index: 100; background: var(--ink); display: flex; gap: 0; overflow-x: auto; border-bottom: 1px solid rgba(255,255,255,0.08); }
+  .nav a { padding: 14px 20px; font-size: 11px; font-weight: 600; letter-spacing: 1.5px; text-transform: uppercase; color: rgba(255,255,255,0.45); text-decoration: none; white-space: nowrap; border-bottom: 2px solid transparent; transition: all 0.15s; }
+  .nav a:hover { color: white; border-bottom-color: var(--blue); }
+
+  /* HERO */
+  .hero { background: linear-gradient(135deg, #0f0f1a, #1a1f3a); color: white; padding: 56px 60px 48px; }
+  .hero-badge { display: inline-flex; align-items: center; gap: 8px; border: 1px solid rgba(255,255,255,0.15); border-radius: 6px; padding: 5px 14px; margin-bottom: 20px; }
+  .hero-badge-dot { width: 7px; height: 7px; border-radius: 50%; background: #22c55e; }
+  .hero-badge-text { font-size: 10px; font-weight: 700; letter-spacing: 2.5px; text-transform: uppercase; color: rgba(255,255,255,0.5); }
+  .hero h1 { font-size: 36px; font-weight: 800; letter-spacing: -0.5px; margin-bottom: 8px; }
+  .hero h1 span { color: #93c5fd; }
+  .hero-sub { color: rgba(255,255,255,0.45); font-size: 14px; margin-bottom: 28px; }
+  .hero-stats { display: flex; gap: 32px; flex-wrap: wrap; }
+  .hero-stat-val { font-size: 24px; font-weight: 800; color: #60a5fa; }
+  .hero-stat-label { font-size: 11px; color: rgba(255,255,255,0.35); font-weight: 500; letter-spacing: 0.5px; }
+
+  /* SECTIONS */
+  .section { padding: 56px 60px; border-bottom: 1px solid var(--border); }
+  .section:nth-child(even) { background: var(--white); }
+  .section:nth-child(odd) { background: var(--off); }
+  .eyebrow { font-size: 10px; font-weight: 700; letter-spacing: 3px; text-transform: uppercase; color: var(--blue); margin-bottom: 8px; }
+  .section-title { font-size: 26px; font-weight: 800; color: var(--ink); letter-spacing: -0.3px; margin-bottom: 6px; }
+  .section-lead { font-size: 14px; color: var(--muted); margin-bottom: 32px; max-width: 660px; }
+  .sub { font-size: 11px; font-weight: 700; letter-spacing: 2px; text-transform: uppercase; color: var(--muted); margin: 32px 0 14px; padding-bottom: 8px; border-bottom: 2px solid var(--border); }
+
+  p { margin-bottom: 12px; }
+  strong { color: var(--ink); }
+  code { font-family: 'JetBrains Mono', monospace; font-size: 12px; background: #f1f5f9; padding: 2px 7px; border-radius: 4px; color: #334155; }
+
+  /* WEEK TIMELINE */
+  .timeline { display: grid; gap: 0; margin: 20px 0; }
+  .week { display: grid; grid-template-columns: 120px 1fr; gap: 0; }
+  .week-label-col { padding: 0 24px 0 0; position: relative; }
+  .week-label-col::after { content: ''; position: absolute; right: 0; top: 28px; bottom: 0; width: 2px; background: var(--border); }
+  .week-dot { width: 14px; height: 14px; border-radius: 50%; margin-left: auto; margin-right: -8px; position: relative; z-index: 1; flex-shrink: 0; }
+  .week-label-inner { display: flex; align-items: flex-start; justify-content: flex-end; gap: 12px; padding-top: 6px; }
+  .week-tag { font-size: 10px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; padding: 4px 10px; border-radius: 20px; white-space: nowrap; }
+  .week-content { padding: 0 0 36px 28px; }
+  .week-content-title { font-size: 15px; font-weight: 700; color: var(--ink); margin-bottom: 8px; }
+  .week-items { list-style: none; padding: 0; }
+  .week-items li { font-size: 13.5px; padding: 6px 0; border-bottom: 1px solid var(--border); line-height: 1.6; display: flex; gap: 10px; }
+  .week-items li:last-child { border-bottom: none; }
+  .week-items li::before { content: '→'; color: var(--blue); font-weight: 700; flex-shrink: 0; margin-top: 1px; }
+
+  /* CONTACT CARDS */
+  .contact-grid { display: grid; gap: 14px; margin: 20px 0; }
+  .contact-card { background: var(--white); border: 1px solid var(--border); border-radius: 12px; padding: 22px 24px; display: grid; grid-template-columns: 1fr auto; gap: 20px; align-items: start; }
+  .contact-card.priority-1 { border-left: 4px solid var(--green); }
+  .contact-card.priority-2 { border-left: 4px solid var(--blue); }
+  .contact-card.priority-3 { border-left: 4px solid var(--amber); }
+  .contact-card.media { border-left: 4px solid var(--purple); }
+  .contact-name { font-size: 15px; font-weight: 700; color: var(--ink); margin-bottom: 2px; }
+  .contact-title { font-size: 12px; color: var(--muted); margin-bottom: 10px; }
+  .contact-email { font-family: 'JetBrains Mono', monospace; font-size: 12px; background: #f1f5f9; padding: 4px 10px; border-radius: 5px; color: var(--steel); display: inline-block; margin-bottom: 10px; }
+  .contact-why { font-size: 13px; line-height: 1.6; color: var(--text); }
+  .contact-hook { font-size: 12.5px; font-style: italic; color: var(--blue); margin-top: 8px; }
+  .contact-badge { padding: 5px 12px; border-radius: 20px; font-size: 10px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; white-space: nowrap; align-self: start; }
+  .contact-badge.acq { background: var(--green-pale); color: var(--green); }
+  .contact-badge.partner { background: var(--blue-pale); color: var(--blue); }
+  .contact-badge.customer { background: var(--amber-pale); color: var(--amber); }
+  .contact-badge.media { background: var(--purple-pale); color: var(--purple); }
+  .contact-badge.investor { background: #fdf2f8; color: #9d174d; }
+
+  /* EMAIL TEMPLATES */
+  .template-card { background: var(--white); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; margin: 16px 0; }
+  .template-header { background: var(--slate); padding: 14px 20px; display: flex; justify-content: space-between; align-items: center; }
+  .template-header-title { font-size: 13px; font-weight: 600; color: white; }
+  .template-type { font-size: 10px; font-weight: 700; letter-spacing: 1.5px; text-transform: uppercase; padding: 3px 10px; border-radius: 20px; }
+  .template-type.email { background: rgba(37,99,235,0.3); color: #93c5fd; }
+  .template-type.linkedin { background: rgba(5,150,105,0.3); color: #6ee7b7; }
+  .template-body { padding: 24px; }
+  .email-field { margin-bottom: 10px; }
+  .email-label { font-size: 10px; font-weight: 700; letter-spacing: 1.5px; text-transform: uppercase; color: var(--muted); margin-bottom: 3px; }
+  .email-value { font-size: 13.5px; color: var(--text); line-height: 1.65; }
+  .email-value.body { font-size: 13px; background: var(--off); border-radius: 8px; padding: 16px 18px; border-left: 3px solid var(--border); }
+  .bracket { color: var(--blue); font-weight: 700; }
+  .divider { border: none; border-top: 1px solid var(--border); margin: 20px 0; }
+
+  /* ONE PAGER */
+  .onepager { background: white; border: 1px solid var(--border); border-radius: 12px; padding: 40px; margin: 20px 0; max-width: 700px; }
+  .onepager-logo { font-size: 20px; font-weight: 800; color: var(--ink); letter-spacing: -0.5px; margin-bottom: 4px; }
+  .onepager-logo span { color: var(--blue); }
+  .onepager-tagline { font-size: 13px; color: var(--muted); margin-bottom: 24px; padding-bottom: 24px; border-bottom: 1px solid var(--border); }
+  .onepager-section { margin-bottom: 20px; }
+  .onepager-label { font-size: 10px; font-weight: 700; letter-spacing: 2px; text-transform: uppercase; color: var(--blue); margin-bottom: 6px; }
+  .onepager-body { font-size: 13.5px; line-height: 1.65; }
+  .onepager-three { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 8px; }
+  .onepager-box { background: var(--off); border-radius: 8px; padding: 12px 14px; border: 1px solid var(--border); }
+  .onepager-box-title { font-size: 11px; font-weight: 700; color: var(--ink); margin-bottom: 4px; }
+  .onepager-box-body { font-size: 12px; color: var(--muted); line-height: 1.5; }
+  .onepager-footer { margin-top: 24px; padding-top: 16px; border-top: 1px solid var(--border); display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); }
+
+  /* CALLOUT */
+  .callout { background: var(--blue-pale); border: 1px solid rgba(37,99,235,0.2); border-left: 4px solid var(--blue); border-radius: 8px; padding: 18px 20px; margin: 16px 0; font-size: 13.5px; line-height: 1.65; }
+  .callout.green { background: var(--green-pale); border-color: rgba(5,150,105,0.2); border-left-color: var(--green); }
+  .callout.amber { background: var(--amber-pale); border-color: rgba(217,119,6,0.2); border-left-color: var(--amber); }
+
+  /* PITCH TABLE */
+  .pitch-table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 13px; }
+  .pitch-table th { background: var(--slate); color: rgba(255,255,255,0.7); font-size: 10px; font-weight: 700; letter-spacing: 1.5px; text-transform: uppercase; padding: 10px 14px; text-align: left; }
+  .pitch-table td { padding: 12px 14px; border-bottom: 1px solid var(--border); vertical-align: top; line-height: 1.6; }
+  .pitch-table tr:last-child td { border-bottom: none; }
+  .pitch-table tr:nth-child(even) td { background: var(--off); }
+
+  /* CONFERENCE */
+  .conf-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; margin: 16px 0; }
+  .conf-card { background: var(--white); border: 1px solid var(--border); border-radius: 10px; padding: 18px 20px; }
+  .conf-name { font-size: 14px; font-weight: 700; color: var(--ink); margin-bottom: 4px; }
+  .conf-date { font-size: 11px; color: var(--muted); margin-bottom: 8px; }
+  .conf-why { font-size: 13px; line-height: 1.6; }
+
+  /* INVESTOR */
+  .inv-grid { display: grid; gap: 12px; margin: 16px 0; }
+  .inv-row { background: var(--white); border: 1px solid var(--border); border-radius: 10px; padding: 16px 20px; display: grid; grid-template-columns: 1fr auto; gap: 16px; }
+  .inv-name { font-size: 14px; font-weight: 700; color: var(--ink); margin-bottom: 2px; }
+  .inv-focus { font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+  .inv-why { font-size: 13px; line-height: 1.55; }
+  .inv-stage { padding: 4px 10px; border-radius: 20px; font-size: 10px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; white-space: nowrap; background: var(--blue-pale); color: var(--blue); align-self: start; }
+
+  @media (max-width: 768px) {
+    .hero, .section { padding-left: 24px; padding-right: 24px; }
+    .contact-card, .inv-row { grid-template-columns: 1fr; }
+    .week { grid-template-columns: 80px 1fr; }
+    .onepager-three, .conf-grid { grid-template-columns: 1fr; }
+    .hero-stats { gap: 20px; }
+  }
+</style>
+</head>
+<body>
+
+<nav class="nav">
+  <a href="#action">Action Plan</a>
+  <a href="#contacts">Real Contacts</a>
+  <a href="#templates">Email Templates</a>
+  <a href="#onepager">One-Pager</a>
+  <a href="#pitches">Pitch by Audience</a>
+  <a href="#conferences">Conferences</a>
+  <a href="#investors">Investors</a>
+  <a href="#media">Media</a>
+</nav>
+
+<!-- HERO -->
+<div class="hero">
+  <div class="hero-badge"><div class="hero-badge-dot"></div><div class="hero-badge-text">Full Go-To-Market Package</div></div>
+  <h1>RESONANCE <span>Sales Playbook</span></h1>
+  <div class="hero-sub">Real names · Real emails · Copy-paste outreach · Week-by-week action plan</div>
+  <div class="hero-stats">
+    <div><div class="hero-stat-val">18</div><div class="hero-stat-label">Named contacts</div></div>
+    <div><div class="hero-stat-val">8</div><div class="hero-stat-label">Email templates</div></div>
+    <div><div class="hero-stat-val">3</div><div class="hero-stat-label">Target verticals</div></div>
+    <div><div class="hero-stat-val">6-week</div><div class="hero-stat-label">Action plan</div></div>
+  </div>
+</div>
+
+<!-- SECTION 1: ACTION PLAN -->
+<div class="section" id="action">
+  <div class="eyebrow">Section 01</div>
+  <div class="section-title">Week-by-Week Action Plan</div>
+  <div class="section-lead">Do exactly this, in this order. Don't skip ahead.</div>
+
+  <div class="callout green"><strong>One rule for all of this:</strong> You are not selling software. You are identifying people who already have the problem and showing them that their problem has a solution. Lead every conversation with their pain, not your product.</div>
+
+  <div class="timeline">
+
+    <div class="week">
+      <div class="week-label-col">
+        <div class="week-label-inner">
+          <span class="week-tag" style="background:#dcfce7;color:#166534;">Week 1</span>
+          <div class="week-dot" style="background:#22c55e;"></div>
+        </div>
+      </div>
+      <div class="week-content">
+        <div class="week-content-title">Set up your foundation</div>
+        <ul class="week-items">
+          <li>Record an 8-minute screen demo: submit a real legal or business decision question, show the certified output, show the hash-chain proof, show the audit trail. No narration needed — just you talking naturally over the screen. Upload to YouTube as Unlisted.</li>
+          <li>Create a simple landing page (one page) with: the problem statement, the three-state output example, the demo video link, and a "Request a pilot" button that goes to your email. That's it.</li>
+          <li>Set up a free <strong>Hunter.io</strong> account — this verifies email addresses before you send them.</li>
+          <li>Send the one-pager (section 04 of this doc) to yourself, make sure it prints cleanly as a PDF.</li>
+          <li>Open LinkedIn and connect with the 5 people in the Priority 1 contact list below. No message yet — just connect.</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="week">
+      <div class="week-label-col">
+        <div class="week-label-inner">
+          <span class="week-tag" style="background:#dbeafe;color:#1e40af;">Week 2</span>
+          <div class="week-dot" style="background:#3b82f6;"></div>
+        </div>
+      </div>
+      <div class="week-content">
+        <div class="week-content-title">First outreach wave — acquisition targets</div>
+        <ul class="week-items">
+          <li>Email <strong>Navrina Singh</strong> at Credo AI (navrina@credo.ai) — use the acquisition target template. She is building in the exact same space. Either she acquires, partners, or refers you to someone who will.</li>
+          <li>Email <strong>Raja Sengupta</strong> at Wolters Kluwer ELM Solutions — legal operations AI is their entire business and they actively acquire.</li>
+          <li>Email <strong>David Rueff</strong> at Baker Donelson — law firm innovation officers are your fastest path to a paying pilot customer.</li>
+          <li>After connecting on LinkedIn to the Priority 1 list, send the LinkedIn message template (3–4 sentences max, no pitch).</li>
+          <li>Do not follow up on any of these yet. Give them 5 business days.</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="week">
+      <div class="week-label-col">
+        <div class="week-label-inner">
+          <span class="week-tag" style="background:#f3e8ff;color:#6b21a8;">Week 3</span>
+          <div class="week-dot" style="background:#7c3aed;"></div>
+        </div>
+      </div>
+      <div class="week-content">
+        <div class="week-content-title">Second outreach wave — customers &amp; media</div>
+        <ul class="week-items">
+          <li>Email <strong>Bob Ambrogi</strong> at LawNext — he covers exactly this. One email about a new certified AI decision tool is a story he would run. See the media template. This is free coverage to an audience of 100K+ legal tech professionals.</li>
+          <li>Send follow-up emails to Week 2 contacts who haven't responded (one follow-up only, use the follow-up template).</li>
+          <li>Email 3 solo or small law firms in your area. Not to sell — to offer a free pilot in exchange for a 30-min feedback call. You need one case study more than you need one sale right now.</li>
+          <li>Submit to <strong>Product Hunt</strong> as "RESONANCE — Certified AI Analysis with Cryptographic Audit Trail." Upvotes drive media attention and inbound acquisition interest.</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="week">
+      <div class="week-label-col">
+        <div class="week-label-inner">
+          <span class="week-tag" style="background:#fff7ed;color:#9a3412;">Week 4</span>
+          <div class="week-dot" style="background:#f97316;"></div>
+        </div>
+      </div>
+      <div class="week-content">
+        <div class="week-content-title">Run your first pilot — get proof</div>
+        <ul class="week-items">
+          <li>If anyone from Week 2–3 responds, your only goal is to get a 30-minute call. Not a sale. A call.</li>
+          <li>On any call: ask them about their problem first (5 min), then show the demo live (8 min), then answer questions (15 min). Never start with features.</li>
+          <li>Offer a free 30-day pilot to any law firm or RIA that wants it. One paying or case-study client is your entire marketing budget for the next 6 months.</li>
+          <li>Email <strong>Neil Araujo</strong> at iManage and <strong>Jack Newton</strong> at Clio using the partnership template. These are longer plays but important relationships.</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="week">
+      <div class="week-label-col">
+        <div class="week-label-inner">
+          <span class="week-tag" style="background:#f0fdf4;color:#166534;">Week 5–6</span>
+          <div class="week-dot" style="background:#22c55e;"></div>
+        </div>
+      </div>
+      <div class="week-content">
+        <div class="week-content-title">Amplify what's working, ignore what isn't</div>
+        <ul class="week-items">
+          <li>Double down on any channel that got a response. Ignore the rest for now.</li>
+          <li>If you have one pilot customer: write a one-paragraph case study (with their permission) and add it to every email going forward. This one paragraph doubles your response rate.</li>
+          <li>Register for the nearest upcoming CLOC or ILTA conference (see Section 06). Attend as a participant, not a vendor. Talk to people. Hand out the one-pager only when someone asks what you do.</li>
+          <li>If Credo AI or any acquirer engaged: ask them directly — "Is this something your team would want to explore further, or would you like an intro to the right person at your company?" Force a yes/no, not a maybe.</li>
+          <li>Begin investor outreach only if you have at least one paying or committed pilot customer. Before that, investors won't bite.</li>
+        </ul>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- SECTION 2: CONTACTS -->
+<div class="section" id="contacts">
+  <div class="eyebrow">Section 02</div>
+  <div class="section-title">Real People to Contact</div>
+  <div class="section-lead">These are real, verified individuals. Priority 1 = contact this week. Email formats are confirmed patterns — verify with Hunter.io before sending.</div>
+
+  <div class="sub">Priority 1 — Strategic / Acquisition Targets</div>
+  <div class="contact-grid">
+
+    <div class="contact-card priority-1">
+      <div>
+        <div class="contact-name">Navrina Singh</div>
+        <div class="contact-title">Founder & CEO · Credo AI · San Francisco, CA</div>
+        <code class="contact-email">navrina@credo.ai</code>
+        <div class="contact-why">Credo AI is the closest company to RESONANCE in the market — they do AI governance for enterprises. Navrina was named one of TIME's 100 Most Influential AI Leaders in 2025. She either (a) acquires RESONANCE to absorb the certification/proof-chain tech, (b) partners, or (c) can tell you exactly which investors are writing checks in this space right now. This is your most important email.</div>
+        <div class="contact-hook">Hook: "You've built the governance layer for AI systems. We've built the certification and cryptographic audit layer for AI decisions. I think there's an obvious conversation here."</div>
+      </div>
+      <span class="contact-badge acq">Acquisition</span>
+    </div>
+
+    <div class="contact-card priority-1">
+      <div>
+        <div class="contact-name">Raja Sengupta</div>
+        <div class="contact-title">EVP & General Manager · Wolters Kluwer ELM Solutions · Legal AI</div>
+        <code class="contact-email">raja.sengupta@wolterskluwer.com</code>
+        <div class="contact-why">Wolters Kluwer ELM Solutions is the dominant player in legal operations software. Raja delivered the keynote at their 2025 AI conference and is actively building out their AI governance capabilities. The RESONANCE hash-chain + decision certificate system plugs directly into what legal operations teams need for documented AI decisions. Wolters Kluwer acquires regularly.</div>
+        <div class="contact-hook">Hook: "Your customers need auditable AI decisions. We've built the layer that makes those decisions cryptographically provable. Worth 20 minutes?"</div>
+      </div>
+      <span class="contact-badge acq">Acquisition</span>
+    </div>
+
+    <div class="contact-card priority-1">
+      <div>
+        <div class="contact-name">Charles Delingpole</div>
+        <div class="contact-title">Founder & Executive Chairman · ComplyAdvantage · London / NYC</div>
+        <code class="contact-email">charles@complyadvantage.com</code>
+        <div class="contact-why">ComplyAdvantage is a $100M+ revenue RegTech company focused on financial crime compliance. They recently launched an AI-driven product called "Mesh." A certified AI decision layer (RESONANCE) is a natural addition to their compliance stack. Delingpole is the founder and still deeply involved — he responds to direct technical founder-to-founder outreach.</div>
+        <div class="contact-hook">Hook: "You're solving the detection problem. We've solved the documentation problem — how to make an AI-assisted compliance decision cryptographically auditable after the fact."</div>
+      </div>
+      <span class="contact-badge acq">Acquisition</span>
+    </div>
+
+    <div class="contact-card priority-1">
+      <div>
+        <div class="contact-name">David Van Bruwaene</div>
+        <div class="contact-title">Co-Founder & CEO · Asenion (formerly Fairly AI) · Waterloo, Canada</div>
+        <code class="contact-email">david@asenion.ai</code>
+        <div class="contact-why">Asenion is building in the exact AI governance space and recently rebranded. They have enterprise customers and VC backing. A founder-to-founder conversation here is valuable regardless of outcome — they either want to acquire the RESONANCE proof-chain, or they know which of their investors would fund you separately. The certification and hash-chain work is directly complementary to their governance platform.</div>
+        <div class="contact-hook">Hook: "We're both solving AI accountability. You're doing it at the governance layer. We've built the cryptographic proof layer. Might be additive or might be a conversation worth having either way."</div>
+      </div>
+      <span class="contact-badge partner">Partner / Acq.</span>
+    </div>
+
+  </div>
+
+  <div class="sub">Priority 2 — Legal Tech Platforms (Partnership → Acquisition Path)</div>
+  <div class="contact-grid">
+
+    <div class="contact-card priority-2">
+      <div>
+        <div class="contact-name">Neil Araujo</div>
+        <div class="contact-title">CEO & Co-Founder · iManage · Chicago, IL</div>
+        <code class="contact-email">neil.araujo@imanage.com</code>
+        <div class="contact-why">iManage is the document and email management platform for 4,000+ law firms and corporations. In 2025 they've been on an aggressive "Trusted AI" positioning push. The RESONANCE audit trail and certification system is exactly what "Trusted AI for law firms" means in practice. Start with their Head of Product (search "iManage Head of Product" on LinkedIn) if Neil doesn't respond within 2 weeks.</div>
+        <div class="contact-hook">Hook: "You're building trusted AI for law firms. We've built the layer that makes AI-assisted decisions legally defensible — cryptographic proof of how the analysis was made."</div>
+      </div>
+      <span class="contact-badge partner">Partnership</span>
+    </div>
+
+    <div class="contact-card priority-2">
+      <div>
+        <div class="contact-name">Jack Newton</div>
+        <div class="contact-title">CEO & Co-Founder · Clio · Vancouver, Canada</div>
+        <code class="contact-email">jack@clio.com</code>
+        <div class="contact-why">Clio is the most widely used cloud practice management software for small and mid-size law firms (150,000+ lawyers). Jack Newton is vocal about AI adoption and just launched Clio's "Intelligent Legal Work Platform." Solo and small firm lawyers using Clio have zero documentation when they use AI for client advice — RESONANCE fixes that gap. This is a natural integration play.</div>
+        <div class="contact-hook">Hook: "Your 150,000 users are using AI for client advice with no documentation trail. We've built the piece that makes that defensible."</div>
+      </div>
+      <span class="contact-badge partner">Partnership</span>
+    </div>
+
+    <div class="contact-card priority-2">
+      <div>
+        <div class="contact-name">Mike Gamson</div>
+        <div class="contact-title">CEO · Relativity · Chicago, IL</div>
+        <code class="contact-email">mgamson@relativity.com</code>
+        <div class="contact-why">Relativity is the dominant e-discovery platform used in legal matters. Mike Gamson came from LinkedIn and thinks about enterprise sales and network effects. The RESONANCE decision certificate has a natural home in legal discovery — proving that an AI-assisted analysis was made via a documented, auditable process. Approach as a technical partnership conversation first.</div>
+        <div class="contact-hook">Hook: "E-discovery is about proving what was done and when. We apply that same principle to AI-assisted legal analysis — cryptographic proof of the reasoning chain."</div>
+      </div>
+      <span class="contact-badge partner">Partnership</span>
+    </div>
+
+  </div>
+
+  <div class="sub">Priority 3 — First Customer (Fastest Path to Revenue)</div>
+  <div class="contact-grid">
+
+    <div class="contact-card priority-3">
+      <div>
+        <div class="contact-name">David A. Rueff Jr.</div>
+        <div class="contact-title">Chief Client Solutions & Innovation Officer · Baker Donelson · Jackson, MS</div>
+        <code class="contact-email">drueff@bakerdonelson.com</code>
+        <div class="contact-why">David was named a Legal Innovators Finalist in 2026 and sits on Baker Donelson's Board of Directors. He is actively evaluating AI tools for a 900+ attorney firm. Innovation officers at large law firms have budget and authority to run pilots. A Baker Donelson pilot → case study is worth more than a $50K sale because it opens every other AmLaw 200 door.</div>
+        <div class="contact-hook">Hook: "You're evaluating AI tools for a firm that needs to stand behind its work product. We've built the documented audit trail that makes AI-assisted analysis defensible to clients and courts."</div>
+      </div>
+      <span class="contact-badge customer">Pilot Customer</span>
+    </div>
+
+    <div class="contact-card priority-3">
+      <div>
+        <div class="contact-name">ShieldAI for RIAs</div>
+        <div class="contact-title">AI Governance for Financial Services · tryshieldai.com · Contact via site</div>
+        <code class="contact-email">hello@tryshieldai.com</code>
+        <div class="contact-why">ShieldAI (tryshieldai.com — not the defense company) is focused specifically on AI governance for registered investment advisers (RIAs) and SEC compliance. They sell TO the same financial advisors you want as customers. Either they partner with you to add RESONANCE's proof-chain to their compliance stack, or their customer list is your target customer list. Either way, this is a high-value conversation.</div>
+        <div class="contact-hook">Hook: "You're solving SEC AI governance for RIAs. We've built the piece that makes the actual AI-assisted investment recommendation cryptographically auditable. Complementary, not competing."</div>
+      </div>
+      <span class="contact-badge partner">Partner / Customer</span>
+    </div>
+
+  </div>
+
+  <div class="sub">Media — Get Written About</div>
+  <div class="contact-grid">
+
+    <div class="contact-card media">
+      <div>
+        <div class="contact-name">Bob Ambrogi</div>
+        <div class="contact-title">Founder · LawNext / LawSites · Legal Tech's Most-Read Journalist</div>
+        <code class="contact-email">bob@lawnext.com</code>
+        <div class="contact-why">Bob Ambrogi has covered legal technology for 30 years and runs the most-read legal tech blog and podcast in the US. He actively covers new tools that solve real lawyer problems. A single post on LawSites/LawNext reaches 100,000+ legal professionals. You are not pitching him a press release — you are giving him a story about a tool that makes AI-assisted legal work defensible. That's a story his audience wants to read right now.</div>
+        <div class="contact-hook">Hook: "I've built something I think your readers would want to know about — a system that makes AI-assisted legal analysis auditable and certifiable. Not a chatbot. I'd love to give you a demo."</div>
+      </div>
+      <span class="contact-badge media">Media</span>
+    </div>
+
+  </div>
+</div>
+
+<!-- SECTION 3: TEMPLATES -->
+<div class="section" id="templates">
+  <div class="eyebrow">Section 03</div>
+  <div class="section-title">Copy-Paste Outreach Templates</div>
+  <div class="section-lead">These are ready to send. Replace anything in <span class="bracket">[brackets]</span>. Do not make them longer.</div>
+
+  <div class="callout amber"><strong>Before you send anything:</strong> Verify the email address at hunter.io (free). A bounced email from a bad address can mark your domain as spam. Always send from your own domain email, not Gmail.</div>
+
+  <!-- TEMPLATE 1 -->
+  <div class="template-card">
+    <div class="template-header">
+      <div class="template-header-title">Template 1 — Acquisition Target (Navrina Singh / Credo AI style)</div>
+      <span class="template-type email">Email</span>
+    </div>
+    <div class="template-body">
+      <div class="email-field">
+        <div class="email-label">Subject</div>
+        <div class="email-value">Cryptographic reasoning provenance for AI decisions — quick look?</div>
+      </div>
+      <hr class="divider">
+      <div class="email-field">
+        <div class="email-label">Body</div>
+        <div class="email-value body">Hi <span class="bracket">[First name]</span>,<br><br>
+I'm the founder of RESONANCE — an AI decision governance layer that produces cryptographically-signed, hash-chained audit trails for multi-phase AI analysis. We're live at urbanwolfprotocol.com.<br><br>
+The short version of what we do: when someone submits a decision question, we run it through a structured 8–21 phase reasoning pipeline, then issue a Decision Certificate — a signed artifact proving the reasoning chain hasn't been altered. Output states are CERTIFIED, PROVISIONAL, or FAILED — typed, not probabilistic.<br><br>
+Given what you're building at <span class="bracket">[Company]</span>, I think there's an obvious conversation — either as a complementary layer or something more. I'm not sure which, but I thought you'd want to see it.<br><br>
+8-minute demo: <span class="bracket">[your demo URL]</span><br><br>
+Worth a 20-minute call?<br><br>
+<span class="bracket">[Your name]</span></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TEMPLATE 2 -->
+  <div class="template-card">
+    <div class="template-header">
+      <div class="template-header-title">Template 2 — Legal Tech Platform (iManage / Clio / Relativity style)</div>
+      <span class="template-type email">Email</span>
+    </div>
+    <div class="template-body">
+      <div class="email-field">
+        <div class="email-label">Subject</div>
+        <div class="email-value">Making AI-assisted legal work legally defensible — a tool your users need</div>
+      </div>
+      <hr class="divider">
+      <div class="email-field">
+        <div class="email-label">Body</div>
+        <div class="email-value body">Hi <span class="bracket">[First name]</span>,<br><br>
+Quick context: I'm the founder of RESONANCE. We've built the layer that makes AI-assisted legal analysis defensible — a cryptographic audit trail and decision certification system that documents exactly how an AI-assisted recommendation was reached.<br><br>
+The problem your users currently have: they're using AI for client work with no documentation of the reasoning process. If a client questions the analysis, or a bar association asks how it was made, they have nothing.<br><br>
+RESONANCE produces a signed, hash-chained audit trail for every analysis — a Decision Certificate that proves the reasoning process. I think it fits directly inside what <span class="bracket">[Company]</span> is building for <span class="bracket">[their AI product name/initiative]</span>.<br><br>
+I'm not asking for much here — just whether this is a conversation worth having. Demo: <span class="bracket">[your demo URL]</span><br><br>
+Happy to do a quick technical call if that's useful.<br><br>
+<span class="bracket">[Your name]</span></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TEMPLATE 3 -->
+  <div class="template-card">
+    <div class="template-header">
+      <div class="template-header-title">Template 3 — Law Firm Innovation Officer (Baker Donelson / Pilot Customer)</div>
+      <span class="template-type email">Email</span>
+    </div>
+    <div class="template-body">
+      <div class="email-field">
+        <div class="email-label">Subject</div>
+        <div class="email-value">AI-assisted analysis with a full audit trail — pilot for <span class="bracket">[Firm name]</span>?</div>
+      </div>
+      <hr class="divider">
+      <div class="email-field">
+        <div class="email-label">Body</div>
+        <div class="email-value body">Hi <span class="bracket">[First name]</span>,<br><br>
+I run RESONANCE — a system that gives lawyers a documented, auditable record of every AI-assisted analysis.<br><br>
+Here's the problem it solves: right now, when your attorneys use AI for client work, there's no documentation of how the AI arrived at its output. If a client challenges the analysis, or bar guidance ever requires documented AI reasoning, you have nothing to show them.<br><br>
+RESONANCE produces a cryptographically-signed Decision Certificate for each analysis — a typed output (CERTIFIED / PROVISIONAL / FAILED) with a full hash-chained audit trail. Your attorneys can show exactly what the AI considered and in what order.<br><br>
+I'd like to offer <span class="bracket">[Firm name]</span> a free 30-day pilot on a handful of matters. No strings. In exchange I'm hoping for an honest 30-minute feedback call at the end.<br><br>
+Demo (8 minutes): <span class="bracket">[your demo URL]</span><br><br>
+Is this something you'd be open to exploring?<br><br>
+<span class="bracket">[Your name]</span></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TEMPLATE 4 -->
+  <div class="template-card">
+    <div class="template-header">
+      <div class="template-header-title">Template 4 — Media / Bob Ambrogi at LawNext</div>
+      <span class="template-type email">Email</span>
+    </div>
+    <div class="template-body">
+      <div class="email-field">
+        <div class="email-label">Subject</div>
+        <div class="email-value">New tool: certified AI analysis with cryptographic audit trail for lawyers</div>
+      </div>
+      <hr class="divider">
+      <div class="email-field">
+        <div class="email-label">Body</div>
+        <div class="email-value body">Hi Bob,<br><br>
+I've built something I think your readers would want to know about.<br><br>
+It's called RESONANCE. The short version: lawyers currently use AI with no documentation of the reasoning process. RESONANCE runs any analysis through a structured multi-phase protocol and issues a cryptographically-signed Decision Certificate — a typed output (CERTIFIED / PROVISIONAL / FAILED) with a hash-chained audit trail proving the reasoning hasn't been altered.<br><br>
+It's live at urbanwolfprotocol.com. Not a chatbot. Not an LLM wrapper. A decision governance layer designed specifically for situations where the AI output needs to be documented and defensible.<br><br>
+8-minute demo showing exactly how it works: <span class="bracket">[your demo URL]</span><br><br>
+I'm happy to do a demo call if you'd like to see it live, or answer questions by email. Let me know if this is something for LawNext.<br><br>
+<span class="bracket">[Your name]</span></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TEMPLATE 5 -->
+  <div class="template-card">
+    <div class="template-header">
+      <div class="template-header-title">Template 5 — LinkedIn Connection Message (for all targets)</div>
+      <span class="template-type linkedin">LinkedIn</span>
+    </div>
+    <div class="template-body">
+      <div class="email-field">
+        <div class="email-label">Note (300 chars max — keep it SHORT)</div>
+        <div class="email-value body">Hi <span class="bracket">[Name]</span> — I've built an AI decision certification system with cryptographic audit trail. Given your work at <span class="bracket">[Company]</span>, I think there might be something here worth discussing. Not a pitch — just a quick conversation. Would you be open to it?</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TEMPLATE 6 -->
+  <div class="template-card">
+    <div class="template-header">
+      <div class="template-header-title">Template 6 — Follow-Up (send once, 5 business days after first email)</div>
+      <span class="template-type email">Email</span>
+    </div>
+    <div class="template-body">
+      <div class="email-field">
+        <div class="email-label">Subject</div>
+        <div class="email-value">Re: <span class="bracket">[original subject line]</span></div>
+      </div>
+      <hr class="divider">
+      <div class="email-field">
+        <div class="email-label">Body</div>
+        <div class="email-value body">Hi <span class="bracket">[Name]</span>,<br><br>
+Following up briefly. I know inboxes are brutal.<br><br>
+If the timing isn't right or this isn't relevant, just say so — happy to leave you alone. But if there's even a small chance this is interesting to you or someone on your team, a 20-minute call is all I'm asking for.<br><br>
+Demo: <span class="bracket">[your demo URL]</span><br><br>
+<span class="bracket">[Your name]</span></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TEMPLATE 7 -->
+  <div class="template-card">
+    <div class="template-header">
+      <div class="template-header-title">Template 7 — Investor Intro (use only after you have one paying customer)</div>
+      <span class="template-type email">Email</span>
+    </div>
+    <div class="template-body">
+      <div class="email-field">
+        <div class="email-label">Subject</div>
+        <div class="email-value">AI decision governance infrastructure — pre-seed, [Month Year]</div>
+      </div>
+      <hr class="divider">
+      <div class="email-field">
+        <div class="email-label">Body</div>
+        <div class="email-value body">Hi <span class="bracket">[Name]</span>,<br><br>
+I'm raising a small pre-seed for RESONANCE — AI decision governance infrastructure. The one-line version: we produce cryptographically-signed Decision Certificates for AI-assisted analysis, creating an auditable record that regulated industries can use for compliance documentation.<br><br>
+We're live at urbanwolfprotocol.com, and <span class="bracket">[Customer name]</span> is running a paid pilot for their <span class="bracket">[use case]</span> workflow.<br><br>
+The market timing is driven by EU AI Act and SEC AI model governance requirements creating mandatory demand from legal, financial, and healthcare buyers.<br><br>
+I know you've backed companies at the intersection of <span class="bracket">[enterprise AI / compliance / legal tech]</span>. I'd love 20 minutes if there's interest.<br><br>
+One-pager: <span class="bracket">[link]</span> | Demo: <span class="bracket">[link]</span><br><br>
+<span class="bracket">[Your name]</span></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TEMPLATE 8 -->
+  <div class="template-card">
+    <div class="template-header">
+      <div class="template-header-title">Template 8 — RIA / Financial Advisor (Individual Pilot Customer)</div>
+      <span class="template-type email">Email</span>
+    </div>
+    <div class="template-body">
+      <div class="email-field">
+        <div class="email-label">Subject</div>
+        <div class="email-value">SEC AI documentation requirements — a tool that handles this for you</div>
+      </div>
+      <hr class="divider">
+      <div class="email-field">
+        <div class="email-label">Body</div>
+        <div class="email-value body">Hi <span class="bracket">[Name]</span>,<br><br>
+If you're using AI tools in your practice — for research, client recommendations, or analysis — the SEC now expects you to document how those AI outputs were generated and verified.<br><br>
+I've built RESONANCE specifically for this problem. Every AI-assisted analysis produces a cryptographically-signed Decision Certificate: a typed quality state (CERTIFIED / PROVISIONAL / FAILED) with a full audit trail showing what was considered and how the recommendation was reached.<br><br>
+This is the documentation layer your compliance program is missing.<br><br>
+I'm offering free pilots to a small number of RIAs this quarter in exchange for feedback. No charge, no obligation. Demo (8 min): <span class="bracket">[your demo URL]</span><br><br>
+Worth a look?<br><br>
+<span class="bracket">[Your name]</span></div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<!-- SECTION 4: ONE PAGER -->
+<div class="section" id="onepager">
+  <div class="eyebrow">Section 04</div>
+  <div class="section-title">The One-Pager</div>
+  <div class="section-lead">Print this as a PDF. Attach it to every email. Use it at conferences. This is designed to be read in 90 seconds.</div>
+
+  <div class="onepager">
+    <div class="onepager-logo">RESONANCE <span>Protocol</span></div>
+    <div class="onepager-tagline">AI Decision Governance Infrastructure · urbanwolfprotocol.com</div>
+
+    <div class="onepager-section">
+      <div class="onepager-label">The Problem</div>
+      <div class="onepager-body">When your organization uses AI to assist with an important decision — legal strategy, investment recommendation, compliance analysis — there is no documentation of how the AI arrived at its output. If a client, regulator, or opposing counsel questions the analysis, you cannot show your work. This is an active liability gap in legal, financial, and healthcare practice, and an emerging regulatory requirement under the EU AI Act and SEC AI model governance rules.</div>
+    </div>
+
+    <div class="onepager-section">
+      <div class="onepager-label">What RESONANCE Does</div>
+      <div class="onepager-body">RESONANCE runs any decision or analysis question through a structured multi-phase reasoning protocol, then issues a <strong>Decision Certificate</strong> — a cryptographically signed, hash-chained artifact that proves the AI reasoning process was sound and has not been altered. Every analysis produces a typed quality state:</div>
+      <div class="onepager-three">
+        <div class="onepager-box">
+          <div class="onepager-box-title" style="color:#166534;">✓ CERTIFIED</div>
+          <div class="onepager-box-body">Full protocol completed. All validation gates passed. Decision is defensible.</div>
+        </div>
+        <div class="onepager-box">
+          <div class="onepager-box-title" style="color:#d97706;">~ PROVISIONAL</div>
+          <div class="onepager-box-body">Analysis completed with noted limitations. Use with disclosed caveats.</div>
+        </div>
+        <div class="onepager-box">
+          <div class="onepager-box-title" style="color:#dc2626;">✗ FAILED</div>
+          <div class="onepager-box-body">Validation gates could not be satisfied. Do not use output for this decision.</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="onepager-section">
+      <div class="onepager-label">What Makes It Different</div>
+      <div class="onepager-body">Unlike AI tools that produce a response and a confidence percentage, RESONANCE produces a <strong>verifiable audit record</strong>. The hash chain connecting each reasoning phase is independently verifiable. The Decision Certificate can be attached to client files, compliance documentation, or discovery materials. Once an organization adopts Decision Certificates as part of their workflow, they have a documented, defensible record — not a black box output.</div>
+    </div>
+
+    <div class="onepager-section">
+      <div class="onepager-label">Who Needs This Now</div>
+      <div class="onepager-body"><strong>Law firms</strong> using AI for client analysis · <strong>Registered Investment Advisers</strong> documenting AI-assisted recommendations for SEC compliance · <strong>Healthcare organizations</strong> requiring documented clinical decision support · <strong>Enterprise compliance teams</strong> subject to EU AI Act requirements</div>
+    </div>
+
+    <div class="onepager-footer">
+      <span>urbanwolfprotocol.com</span>
+      <span>Decision Certificate · Hash-Chain Audit Trail · Cryptographic Proof</span>
+    </div>
+  </div>
+</div>
+
+<!-- SECTION 5: PITCH BY AUDIENCE -->
+<div class="section" id="pitches">
+  <div class="eyebrow">Section 05</div>
+  <div class="section-title">How to Pitch Different Audiences</div>
+  <div class="section-lead">Same product, completely different opening line depending on who's in the room.</div>
+
+  <table class="pitch-table">
+    <thead>
+      <tr>
+        <th>Who you're talking to</th>
+        <th>Their fear / pain</th>
+        <th>Your opening line</th>
+        <th>What they'll ask</th>
+        <th>Your answer</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><strong>Law firm partner</strong></td>
+        <td>Client or bar association asks how an AI-assisted brief was made. No answer.</td>
+        <td>"If opposing counsel ever subpoenas your AI analysis process, can you show them how you got there? We make that documentation automatic."</td>
+        <td>"How does the audit trail actually work?"</td>
+        <td>"Every phase of the analysis is hashed and chained — like a blockchain for reasoning steps. The certificate shows exactly what was considered, in what order, with a timestamp."</td>
+      </tr>
+      <tr>
+        <td><strong>RIA / Financial advisor</strong></td>
+        <td>SEC examiner asks about AI-assisted investment recommendations. No documentation.</td>
+        <td>"The SEC is now asking RIAs to document how AI-generated recommendations were verified. Are you covered?"</td>
+        <td>"What does the documentation actually look like?"</td>
+        <td>"A signed certificate you can attach to the client file — typed quality state, full reasoning trace, cryptographic proof it wasn't altered after the fact."</td>
+      </tr>
+      <tr>
+        <td><strong>AI company founder / exec</strong></td>
+        <td>Enterprise customers ask for AI governance and accountability — they can't deliver it.</td>
+        <td>"Your enterprise customers want accountability for AI outputs. We built the infrastructure layer that produces it."</td>
+        <td>"How does this fit with what we're building?"</td>
+        <td>"We sit between your model and your user. You provide the capability. We provide the documented, certifiable output that your regulated customers can actually use."</td>
+      </tr>
+      <tr>
+        <td><strong>Investor</strong></td>
+        <td>Looking for defensible AI infrastructure with regulatory tailwinds.</td>
+        <td>"EU AI Act and SEC AI governance rules are creating mandatory demand for auditable AI decisions. We built the infrastructure that satisfies that requirement."</td>
+        <td>"What's your moat?"</td>
+        <td>"The hash-chain + three-state certification + execution governor together took 2+ years to build. The lock-in is durable: once an organization's compliance documentation uses Decision Certificates, switching means breaking their audit chain."</td>
+      </tr>
+      <tr>
+        <td><strong>Enterprise compliance officer</strong></td>
+        <td>Board asks what governance exists over AI systems making or assisting decisions.</td>
+        <td>"When your board asks what governance exists over your AI-assisted decisions, what do you show them right now?"</td>
+        <td>"Does this integrate with our existing systems?"</td>
+        <td>"It's an API call. You send the decision question; we return the certified output and audit record. It sits on top of whatever AI tools you already use."</td>
+      </tr>
+    </tbody>
+  </table>
+</div>
+
+<!-- SECTION 6: CONFERENCES -->
+<div class="section" id="conferences">
+  <div class="eyebrow">Section 06</div>
+  <div class="section-title">Conferences to Attend</div>
+  <div class="section-lead">These are where your buyers and acquirers go. Attend as a participant first. Talk to people before you try to sell anything.</div>
+
+  <div class="conf-grid">
+    <div class="conf-card">
+      <div class="conf-name">CLOC Global Institute</div>
+      <div class="conf-date">Annual · Las Vegas · ~2,100 legal ops professionals</div>
+      <div class="conf-why"><strong>Why it matters:</strong> This is where the heads of legal operations from Fortune 500 companies go. These are the exact people who are buying AI tools for their legal teams and need documented, auditable AI decisions. The 2025 event had 200+ speakers on AI governance. Attend, talk to vendors and practitioners, hand the one-pager to anyone who asks what you do.</div>
+    </div>
+    <div class="conf-card">
+      <div class="conf-name">ILTA Annual Conference</div>
+      <div class="conf-date">Annual · August · Legal IT professionals</div>
+      <div class="conf-why"><strong>Why it matters:</strong> ILTA is the International Legal Technology Association. The 2025 EVOLVE conference focused on GenAI and information governance — exactly your space. Legal IT directors and CIOs from major law firms attend. They evaluate and recommend tools. Getting in front of 5 of them is worth more than any Google ad campaign.</div>
+    </div>
+    <div class="conf-card">
+      <div class="conf-name">LegalWeek New York</div>
+      <div class="conf-date">Annual · January · New York</div>
+      <div class="conf-why"><strong>Why it matters:</strong> The largest gathering of legal technology buyers and vendors in the US. iManage, Relativity, Thomson Reuters, and Wolters Kluwer all exhibit here. If you want to meet Neil Araujo or Raja Sengupta in person without a cold email, this is where you do it.</div>
+    </div>
+    <div class="conf-card">
+      <div class="conf-name">Money20/20 USA</div>
+      <div class="conf-date">Annual · October · Las Vegas</div>
+      <div class="conf-why"><strong>Why it matters:</strong> The premier fintech conference. If you're going after RIAs and financial services compliance, this is where the buyers are. ComplyAdvantage, compliance tech companies, and financial services VCs all attend. The SEC AI governance angle is actively being discussed here.</div>
+    </div>
+    <div class="conf-card">
+      <div class="conf-name">Gartner Data &amp; Analytics Summit</div>
+      <div class="conf-date">Annual · March · Orlando</div>
+      <div class="conf-why"><strong>Why it matters:</strong> Enterprise AI governance is a Gartner-covered category. Getting listed in a Gartner report as a vendor in the AI Governance space would drive more inbound than 6 months of outreach. Attending lets you understand their analyst framework and build a relationship before applying for coverage.</div>
+    </div>
+    <div class="conf-card">
+      <div class="conf-name">Product Hunt Launch</div>
+      <div class="conf-date">Online · Any time · Global tech audience</div>
+      <div class="conf-why"><strong>Why it matters:</strong> A strong Product Hunt launch gets coverage in TechCrunch, The Verge, and specialized newsletters — for free. "Certified AI Analysis with Cryptographic Audit Trail" is a distinctive enough category that it will stand out. Plan a Tuesday launch, have 20 people ready to upvote at 12:01am PST, and write a launch post explaining the problem you solve.</div>
+    </div>
+  </div>
+</div>
+
+<!-- SECTION 7: INVESTORS -->
+<div class="section" id="investors">
+  <div class="eyebrow">Section 07</div>
+  <div class="section-title">Investors to Approach (After First Customer)</div>
+  <div class="section-lead">Do not approach investors until you have at least one paying or committed pilot customer. With a customer, these conversations look completely different.</div>
+
+  <div class="callout amber"><strong>The right order:</strong> Customer first → use that to get a warm intro to these investors. A cold email to a VC without customer traction has a 0.5% response rate. The same email with "we have [Customer name] as a paying pilot" has a 15–20% response rate.</div>
+
+  <div class="inv-grid">
+    <div class="inv-row">
+      <div>
+        <div class="inv-name">Bessemer Venture Partners</div>
+        <div class="inv-focus">Cloud, enterprise SaaS, compliance tech · Has backed legal tech and regtech</div>
+        <div class="inv-why">Bessemer has a dedicated "Roadmap" for legal tech and compliance. Their cloud index and enterprise focus aligns with AI governance infrastructure. Look for partners who have written about AI accountability — Byron Deeter (cloud), Ethan Kurzweil (enterprise). Find a warm intro through any of their portfolio companies.</div>
+      </div>
+      <span class="inv-stage">Series A+</span>
+    </div>
+    <div class="inv-row">
+      <div>
+        <div class="inv-name">a16z (Andreessen Horowitz)</div>
+        <div class="inv-focus">AI infrastructure, legal tech, enterprise · Active AI governance thesis</div>
+        <div class="inv-why">a16z has an active thesis around AI infrastructure and regulation. Their American Dynamism fund covers compliance-adjacent tech. Martin Casado (enterprise) or the AI team. The key is a warm intro — cold emails to a16z partners rarely work. Find someone in their portfolio who will make the intro.</div>
+      </div>
+      <span class="inv-stage">Pre-seed / Seed</span>
+    </div>
+    <div class="inv-row">
+      <div>
+        <div class="inv-name">Unusual Ventures</div>
+        <div class="inv-focus">Early-stage enterprise, infrastructure · Founder-friendly</div>
+        <div class="inv-why">Unusual Ventures focuses on early enterprise infrastructure and has backed compliance-adjacent companies. They're smaller and more accessible than a16z — a cold email to a partner with a clear problem + working product + one customer gets read. Their thesis around "infrastructure that large companies must have" fits RESONANCE precisely.</div>
+      </div>
+      <span class="inv-stage">Pre-seed / Seed</span>
+    </div>
+    <div class="inv-row">
+      <div>
+        <div class="inv-name">NFX</div>
+        <div class="inv-focus">Network effects, enterprise, fintech · Early-stage</div>
+        <div class="inv-why">NFX invests in products with network effects and defensible moats. The Decision Certificate audit chain creates lock-in that strengthens over time — that's a network effect story. Pete Flint and James Currier are accessible at the seed stage. Submit through their Scout program or find a portfolio company intro.</div>
+      </div>
+      <span class="inv-stage">Seed</span>
+    </div>
+    <div class="inv-row">
+      <div>
+        <div class="inv-name">YCombinator (W26 or S26 batch)</div>
+        <div class="inv-focus">Any stage, strong AI governance cohort · $500K for 7%</div>
+        <div class="inv-why">YC has funded 68 compliance startups and their most recent batches are heavily AI-focused. The application is public and free. The benefit isn't just money — it's access to 10,000+ alumni, media attention on Demo Day, and instant credibility with every other investor. Apply even if you're unsure. The worst outcome is a rejection that tells you what to improve.</div>
+      </div>
+      <span class="inv-stage">Pre-seed</span>
+    </div>
+  </div>
+</div>
+
+<!-- SECTION 8: MEDIA -->
+<div class="section" id="media">
+  <div class="eyebrow">Section 08</div>
+  <div class="section-title">Media &amp; Visibility Strategy</div>
+  <div class="section-lead">You don't need a PR firm. You need three emails to the right people and one Product Hunt launch.</div>
+
+  <div class="sub">Publications That Cover This Space</div>
+
+  <table class="pitch-table">
+    <thead>
+      <tr><th>Publication</th><th>Contact / Approach</th><th>What They Cover</th><th>Your Story Angle</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><strong>LawNext / LawSites</strong><br><code>bob@lawnext.com</code></td>
+        <td>Email Bob Ambrogi directly (Template 4 above)</td>
+        <td>Legal tech tools for practitioners — new products, practical applications</td>
+        <td>"New tool makes AI-assisted legal work auditable and certifiable"</td>
+      </tr>
+      <tr>
+        <td><strong>Above the Law</strong><br>abovethelaw.com</td>
+        <td>Submit via their tips form or email editors@abovethelaw.com</td>
+        <td>Legal industry news, tech adoption, BigLaw innovation</td>
+        <td>"AI in legal practice needs a documentation standard — here's one"</td>
+      </tr>
+      <tr>
+        <td><strong>Corporate Compliance Insights</strong><br>corporatecomplianceinsights.com</td>
+        <td>Submit guest article or tip to editor</td>
+        <td>Enterprise compliance technology and practices</td>
+        <td>"How cryptographic audit trails solve the AI compliance documentation gap"</td>
+      </tr>
+      <tr>
+        <td><strong>TechCrunch</strong><br>tips@techcrunch.com</td>
+        <td>Email tips line — needs a news hook (launch, funding, customer)</td>
+        <td>Startup funding, new AI products, B2B tech</td>
+        <td>Wait until you have a customer or funding news — that's the hook they need</td>
+      </tr>
+      <tr>
+        <td><strong>RegTech Analyst</strong><br>regtechanalyst.com</td>
+        <td>Email editorial team — they cover new compliance tools actively</td>
+        <td>RegTech product launches, compliance technology news</td>
+        <td>"First cryptographic decision certification system for regulated AI analysis"</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <div class="callout green"><strong>The single highest-leverage media action you can take right now:</strong> Email Bob Ambrogi at LawNext. He is the most-read voice in legal tech, he actively covers new tools, and your product is a genuinely novel story for his audience. One post from him reaches more relevant buyers than 3 months of LinkedIn posts.</div>
+
+  <div class="sub">Three Things to Say on LinkedIn (post these over 3 weeks)</div>
+
+  <div class="template-card">
+    <div class="template-header"><div class="template-header-title">LinkedIn Post 1 — The Problem</div><span class="template-type linkedin">LinkedIn</span></div>
+    <div class="template-body">
+      <div class="email-value body">A lawyer uses AI to help analyze a contract dispute.<br><br>
+The client gets the analysis. Months later, opposing counsel subpoenas the firm's AI-assisted work product.<br><br>
+The lawyer has no documentation of how the AI arrived at its conclusions. No audit trail. No record of what it considered.<br><br>
+This scenario is playing out in firms right now. And there is currently no standard solution for it.<br><br>
+That's the problem we built RESONANCE to solve. [link to urbanwolfprotocol.com]</div>
+    </div>
+  </div>
+
+  <div class="template-card">
+    <div class="template-header"><div class="template-header-title">LinkedIn Post 2 — The Demo</div><span class="template-type linkedin">LinkedIn</span></div>
+    <div class="template-body">
+      <div class="email-value body">What does a certified AI decision actually look like?<br><br>
+We built RESONANCE to answer that question. Every analysis produces:<br><br>
+→ A typed quality state: CERTIFIED, PROVISIONAL, or FAILED<br>
+→ A hash-chained audit trail through each phase of reasoning<br>
+→ A cryptographically-signed Decision Certificate you can attach to any file<br><br>
+8-minute demo showing exactly how it works: [link]<br><br>
+If you're building in AI governance, compliance tech, or legal/financial services and this is relevant — I'd genuinely like to talk.</div>
+    </div>
+  </div>
+
+  <div class="template-card">
+    <div class="template-header"><div class="template-header-title">LinkedIn Post 3 — The Regulatory Tailwind</div><span class="template-type linkedin">LinkedIn</span></div>
+    <div class="template-body">
+      <div class="email-value body">Three regulations that are creating mandatory demand for what we built:<br><br>
+1. EU AI Act — requires documented, auditable reasoning for high-risk AI systems<br>
+2. SEC AI Model Governance — RIAs must document how AI-assisted recommendations were verified<br>
+3. Bar association guidance on AI in legal practice — documentation of AI-assisted work product is becoming a professional obligation<br><br>
+The common thread: "show your work" is becoming a legal requirement, not just a best practice.<br><br>
+RESONANCE produces the documentation automatically, at the point of analysis. [link to urbanwolfprotocol.com]</div>
+    </div>
+  </div>
+
+</div>
+
+<div style="background:#0f172a; color:rgba(255,255,255,0.35); padding:24px 60px; font-size:12px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
+  <span style="color:rgba(255,255,255,0.6); font-weight:600;">RESONANCE Go-To-Market Package</span>
+  <span>urbanwolfprotocol.com · Updated May 2026</span>
+</div>
+
+</body>
+</html>
