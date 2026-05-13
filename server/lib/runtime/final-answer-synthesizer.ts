@@ -8082,7 +8082,27 @@ async function _synthesizeFinalAnswerImpl(input: SynthesisInput): Promise<Synthe
   if (attemptCount >= governorMaxAttempts) {
     console.log(`[SYNTHESIS] Governor budget exhausted after ${attemptCount} attempts (max=${governorMaxAttempts}, tier=${governorTier}, policy=${synthBudget.policy})`);
     if (synthBudget.uncertaintyFallback) {
-      const fallbackText = input.standardOutput?.trim() || input.phaseOutputs?.[input.phaseOutputs.length - 1]?.output?.trim() || "";
+      // Task #1280 — When standardOutput alone is too short (e.g., synthesis
+      // providers both failed before producing substantive content), the
+      // 201-char fallback triggered CERTIFIED_BODY_TOO_SHORT, which cascaded
+      // into conflicting invariant recommendations and phase_loop_safety_net
+      // infra failure (P5 regression). Fix: aggregate all phase outputs when
+      // the primary source is below the 300-char publication floor, ensuring
+      // the fallback body is substantive enough for advisory degradation.
+      const _stdOutput = input.standardOutput?.trim() || "";
+      const _phaseTexts = (input.phaseOutputs || [])
+        .map(p => p.output?.trim() || "")
+        .filter(t => t.length > 0);
+      const fallbackText: string = (() => {
+        if (_stdOutput.length >= 300) return _stdOutput;
+        if (_phaseTexts.length > 0) {
+          const combined = _stdOutput.length > 0
+            ? `${_stdOutput}\n\n${_phaseTexts.join("\n\n")}`
+            : _phaseTexts.join("\n\n");
+          return combined;
+        }
+        return _stdOutput;
+      })();
       if (fallbackText.length > 0) {
         const disclaimerOutput = `${fallbackText}\n\nNOTE: This response was produced under constrained synthesis (${governorTier} tier). Full validation was not completed. Treat this as preliminary guidance.`;
         console.log(`[SYNTHESIS] Uncertainty fallback triggered — returning best available output with disclaimer (${fallbackText.length} chars)`);

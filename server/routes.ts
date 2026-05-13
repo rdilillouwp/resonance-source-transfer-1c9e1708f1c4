@@ -1276,6 +1276,18 @@ async function runSequentialLoop(
       if (phaseResult.dependencyViolation) {
         console.log(`[SEQ] Session ${sessionId} dependency violation at phase ${i + 1}: ${phaseResult.message}`);
         await storage.updateSessionStatus(sessionId, "in_progress", i + 1);
+        if (!isPackaging) {
+          // Task #1280 — Core-phase prerequisite not met (e.g. phase_7 checked
+          // before phase_6 audit log was visible due to a timing/ordering issue).
+          // Continuing with `continue` causes every subsequent phase that depends
+          // on this one to also be BLOCKED, cascading into hard_phase_gate_failed
+          // with the session left stuck in `in_progress` until the watchdog fires.
+          // Breaking here lets the loop end cleanly so finalization (hard-phase-gate
+          // → Bug-C advisory rescue or proper failed terminal write) can run
+          // immediately rather than after a 10-minute watchdog timeout.
+          console.error(`[SEQ] Session ${sessionId}: Core phase ${currentPhaseId} blocked by unmet prerequisite — breaking loop to prevent cascade (prereq timing or ordering fault)`);
+          break;
+        }
         continue;
       }
 
