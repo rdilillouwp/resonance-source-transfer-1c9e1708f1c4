@@ -85,8 +85,8 @@ const IMPACT_CONFIG: Record<ImpactLevel, { label: string; color: string; bg: str
 };
 
 const CATEGORY_CONFIG: Record<string, { color: string; icon: typeof FileText }> = {
-  Specification: { color: "text-amber-400",   icon: FileText },
-  Filing:        { color: "text-cyan-400",    icon: FileBadge },
+  Application:   { color: "text-emerald-400", icon: FileBadge },
+  Provisional:   { color: "text-amber-400",   icon: FileText },
   Claims:        { color: "text-violet-400",  icon: FileSearch },
   Reference:     { color: "text-white/60",    icon: BookOpen },
 };
@@ -446,15 +446,14 @@ export default function PatentPanel() {
       <WolfPageHeader
         icon={Shield}
         title="Patent Panel"
-        subtitle="Track provisional application documents and log code changes that may affect patent claims"
-        iconColor="text-amber-400"
+        subtitle="Non-provisional utility application 19/675,458 — filed May 12, 2026 — pending examination"
       />
 
       {/* Stats strip */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
         {[
-          { label: "Active Provisional",  value: "v2",                     sub: "Filed ~May 2026",        color: "text-amber-400" },
-          { label: "Non-Prov. Deadline",  value: "~May 2027",              sub: "12 months from filing",  color: "text-cyan-400" },
+          { label: "Application #",       value: "19/675,458",              sub: "Filed May 12, 2026",     color: "text-emerald-400" },
+          { label: "Status",              value: "Pending",                 sub: "Conf. #8878 — USPTO",    color: "text-cyan-400" },
           { label: "Unreviewed Changes",  value: String(unreviewed.length), sub: "Pending review",         color: unreviewed.length > 0 ? "text-orange-400" : "text-white/50" },
           { label: "High/Critical Items", value: String(critical.length),   sub: "Require attention",      color: critical.length > 0 ? "text-red-400" : "text-white/50" },
         ].map(stat => (
@@ -491,7 +490,7 @@ export default function PatentPanel() {
             </div>
           ) : (
             <>
-              {(["Specification", "Filing", "Claims", "Reference"] as const).map(cat => {
+              {(["Application", "Provisional", "Claims", "Reference"] as const).map(cat => {
                 const catFiles = categorized(cat);
                 if (catFiles.length === 0) return null;
                 const catCfg = CATEGORY_CONFIG[cat];

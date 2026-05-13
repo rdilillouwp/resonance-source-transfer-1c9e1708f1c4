@@ -17973,18 +17973,21 @@ Rules:
       const pathModule = await import("path");
 
       const PATENT_FILES = [
-        { path: "patent/new_provisional/PROVISIONAL_SPEC_v2.md",   label: "Provisional Spec v2",       category: "Specification", desc: "Complete filing-ready specification (18,954 words)" },
-        { path: "patent/new_provisional/PROVISIONAL_SPEC_v2.pdf",   label: "Provisional Spec v2 (PDF)", category: "Specification", desc: "Print-ready version for USPTO filing" },
-        { path: "patent/new_provisional/FILING_INSTRUCTIONS.md",    label: "Filing Instructions",       category: "Filing",        desc: "Step-by-step USPTO Patent Center guide + deadline tracker" },
-        { path: "patent/new_provisional/STEP_BY_STEP_FILE_TODAY.md",label: "Step-by-Step Guide",        category: "Filing",        desc: "Immediate filing action checklist" },
-        { path: "patent/new_provisional/PROVISIONAL_COVER_SHEET.md",label: "Provisional Cover Sheet",   category: "Filing",        desc: "USPTO cover sheet for provisional application" },
-        { path: "patent/new_provisional/MICRO_ENTITY_CERTIFICATION.md", label: "Micro-Entity Certification", category: "Filing",   desc: "PTO/SB/15A micro-entity fee certification" },
-        { path: "patent/claims/01_independent_claims.md",            label: "Independent Claims",        category: "Claims",        desc: "Primary independent claims" },
-        { path: "patent/specification/specification.md",              label: "Specification",             category: "Claims",        desc: "Full detailed description" },
-        { path: "patent/continuation/CLAIMS.md",                      label: "Continuation Claims",       category: "Claims",        desc: "Continuation application claims" },
-        { path: "patent/README.md",                                   label: "Patent Overview",           category: "Reference",     desc: "Patent portfolio overview and index" },
-        { path: "patent/SELF_AUDIT.md",                               label: "Self-Audit",               category: "Reference",     desc: "Internal patent readiness self-audit" },
-        { path: "patent/FILING_INSTRUCTIONS.md",                      label: "Root Filing Instructions",  category: "Reference",     desc: "Original filing instructions" },
+        // ── Filed non-provisional application (19/675,458 — filed May 12, 2026) ──
+        { path: "patent/non_provisional/NONPROVISIONAL_SPEC.docx",   label: "Non-Provisional Specification",  category: "Application", desc: "Filed utility application 19/675,458 — full technical specification" },
+        { path: "patent/non_provisional/DRAWINGS_ALL_FIGS.pdf",       label: "All Figures (FIG. 1–22)",        category: "Application", desc: "System architecture, phase pipeline, CSE, hardlock state machine, proof chain" },
+        { path: "patent/non_provisional/INVENTOR_DECLARATION.pdf",    label: "Inventor Declaration",           category: "Application", desc: "Signed PTO/AIA/08 — Russell DiLillo, sole inventor" },
+        { path: "patent/non_provisional/MICRO_ENTITY_CERT.pdf",       label: "Micro-Entity Certification",     category: "Application", desc: "Signed PTO/SB/15A — micro-entity fee basis" },
+        // ── Provisional 63/804,085 (priority basis) ──
+        { path: "patent/new_provisional/PROVISIONAL_SPEC_v2.md",      label: "Provisional Spec (Priority)",    category: "Provisional", desc: "63/804,085 priority basis — incorporated by reference in 19/675,458" },
+        { path: "patent/new_provisional/PROVISIONAL_SPEC_v2.pdf",     label: "Provisional Spec PDF",           category: "Provisional", desc: "Print version of priority provisional" },
+        // ── Claims & specification source ──
+        { path: "patent/claims/01_independent_claims.md",             label: "Independent Claims",             category: "Claims",      desc: "Primary independent claims" },
+        { path: "patent/specification/specification.md",               label: "Specification Source",           category: "Claims",      desc: "Full detailed description" },
+        { path: "patent/continuation/CLAIMS.md",                       label: "Continuation Claims",            category: "Claims",      desc: "Continuation application claims" },
+        // ── Reference ──
+        { path: "patent/README.md",                                    label: "Patent Overview",                category: "Reference",   desc: "Patent portfolio overview and index" },
+        { path: "patent/SELF_AUDIT.md",                                label: "Self-Audit",                     category: "Reference",   desc: "Internal patent readiness self-audit" },
       ];
 
       const files = PATENT_FILES.map(f => {
