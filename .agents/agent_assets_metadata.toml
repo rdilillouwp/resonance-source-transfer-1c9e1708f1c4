@@ -2220,3 +2220,9 @@ id = "xNvVM9yQGs2zUVWlerQtF"
 uri = "file://PATENT_UPLOAD_PACKAGE.zip"
 type = "unspecified"
 title = "PATENT_UPLOAD_PACKAGE.zip — ALL 9 files (DOCX + PDFs) in one download"
+
+[[outputs]]
+id = "V-6IC_WHoYmN7QIMm-naj"
+uri = "file://attached_assets/resonance-go-to-market-package.zip"
+type = "unspecified"
+title = "RESONANCE Go-To-Market Package"
