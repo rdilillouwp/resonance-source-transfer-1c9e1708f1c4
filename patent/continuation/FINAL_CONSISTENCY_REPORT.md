@@ -1,3 +1,4 @@
+> **Technical draft materials for attorney review only. Not valid as filed. Not legal advice. Not a substitute for a registered patent attorney or patent agent. All claims and disclosures require attorney review, reformulation, and final approval before filing.**
 # FINAL CONSISTENCY REPORT
 
 **Pass:** Final consistency hardening — non-numeric mechanism enumeration, terminology generalization, and explicit non-bypassability for the two structural chokepoints.

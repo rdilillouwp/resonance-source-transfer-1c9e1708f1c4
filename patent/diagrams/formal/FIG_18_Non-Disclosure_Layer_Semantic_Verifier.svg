@@ -1,0 +1,132 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="850" height="1100" viewBox="0 0 850 1100">
+<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="black"/></marker></defs>
+<rect width="850" height="1100" fill="white"/>
+<rect x="20" y="20" width="810" height="1060" fill="none" stroke="black" stroke-width="1.5"/>
+<text x="425" y="48" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="12" font-weight="bold" fill="black">FIG. 18 — Non-Disclosure Layer, Semantic Verifier &amp; ECRE Conflict Engine</text>
+<rect x="40" y="65" width="380" height="430" fill="none" stroke="black" stroke-width="1" stroke-dasharray="6,3" rx="4"/>
+<text x="46" y="77" font-family="Arial,Helvetica,sans-serif" font-size="9" font-weight="bold" fill="black">Non-Disclosure Layer (NDL)</text>
+<rect x="55" y="90" width="350" height="55" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="59" y="100" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(NA)</text>
+<text x="230.0" y="121.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">NA: AI Model Call Preparation</text>
+<line x1="230" y1="145" x2="230" y2="175" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<rect x="55" y="175" width="350" height="80" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="59" y="185" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(NB)</text>
+<text x="230.0" y="201.0" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">NB: Inject NDL Instruction Layer</text>
+<text x="230.0" y="213.0" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">Permitted: conclusion, confidence, validation outcome,</text>
+<text x="230.0" y="225.0" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">conflict status, revision status, change conditions, input sufficiency</text>
+<text x="230.0" y="237.0" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">Prohibited: mechanism, phase names, internal labels, chain-of-thought</text>
+<line x1="230" y1="255" x2="230" y2="285" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<rect x="55" y="285" width="350" height="55" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="59" y="295" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(NC)</text>
+<text x="230.0" y="310.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">NC: Mandatory Abstraction Rule</text>
+<text x="230.0" y="322.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">mechanism → outcome language substitution</text>
+<line x1="230" y1="340" x2="230" y2="370" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<rect x="55" y="370" width="350" height="55" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="59" y="380" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(ND)</text>
+<text x="230.0" y="395.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">ND: Non-Reconstruction Standard</text>
+<text x="230.0" y="407.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">responses are filtered to reduce architectural reconstruction risk</text>
+<line x1="230" y1="425" x2="230" y2="455" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<rect x="55" y="455" width="350" height="70" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="59" y="465" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(NE)</text>
+<text x="230.0" y="482.0" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">NE: Prompt Inspector</text>
+<text x="230.0" y="494.0" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">Protocol extraction detection</text>
+<text x="230.0" y="506.0" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">Self-reference detection | Recursive restart detection</text>
+<line x1="230" y1="525" x2="230" y2="555" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<polygon points="230,557.0 310.0,582 230,607.0 150.0,582" fill="white" stroke="black" stroke-width="1.5"/>
+<text x="230" y="554.0" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(NF)</text>
+<text x="230" y="580" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" fill="black">NF: Extraction</text>
+<text x="230" y="592" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" fill="black">Attempt?</text>
+<line x1="150" y1="582" x2="55" y2="582" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<text x="106.5" y="579.0" font-family="Arial,Helvetica,sans-serif" font-size="8" fill="black">No</text>
+<line x1="55" y1="582" x2="55" y2="90" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<line x1="55" y1="90" x2="110" y2="90" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<line x1="230" y1="607" x2="230" y2="637" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<text x="234.0" y="619.0" font-family="Arial,Helvetica,sans-serif" font-size="8" fill="black">Yes</text>
+<rect x="55" y="637" width="350" height="55" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="59" y="647" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(NG)</text>
+<text x="230.0" y="662.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">NG: Meta-Handler</text>
+<text x="230.0" y="674.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">Redirect to permitted surface categories only</text>
+<rect x="55" y="710" width="350" height="55" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="59" y="720" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(NH)</text>
+<text x="230.0" y="741.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">NH: Normal Execution with NDL Active</text>
+<line x1="310" y1="582" x2="370" y2="582" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<text x="344.0" y="579.0" font-family="Arial,Helvetica,sans-serif" font-size="8" fill="black">No → Normal</text>
+<line x1="370" y1="582" x2="370" y2="737" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<line x1="370" y1="737" x2="405" y2="737" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<rect x="440" y="65" width="370" height="350" fill="none" stroke="black" stroke-width="1" stroke-dasharray="6,3" rx="4"/>
+<text x="446" y="77" font-family="Arial,Helvetica,sans-serif" font-size="9" font-weight="bold" fill="black">Semantic Verifier (AI-Powered)</text>
+<rect x="455" y="90" width="165" height="55" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="459" y="100" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(SA)</text>
+<text x="537.5" y="121.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">SA: Current Phase Output</text>
+<rect x="625" y="90" width="165" height="55" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="629" y="100" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(SB)</text>
+<text x="707.5" y="121.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">SB: Prior Phase Outputs</text>
+<line x1="537" y1="145" x2="537" y2="175" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<rect x="455" y="175" width="335" height="45" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="459" y="185" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(SC)</text>
+<text x="622.5" y="201.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">SC: Entity Continuity Check (% prior entities in current)</text>
+<rect x="455" y="230" width="335" height="45" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="459" y="240" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(SD)</text>
+<text x="622.5" y="256.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">SD: Contradiction Detection (affirmation-negation pairs)</text>
+<rect x="455" y="285" width="335" height="45" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="459" y="295" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(SE)</text>
+<text x="622.5" y="311.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">SE: Tone Shift Detection (formal/casual marker density delta)</text>
+<line x1="622" y1="330" x2="622" y2="360" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<rect x="455" y="360" width="335" height="55" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="459" y="370" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(SF)</text>
+<text x="622.5" y="391.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">SF: Composite Score: &gt;=0.7 pass | 0.4-0.7 degraded | &lt;0.4 fail</text>
+<line x1="622" y1="415" x2="622" y2="445" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<rect x="455" y="445" width="335" height="70" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="459" y="455" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(SG)</text>
+<text x="622.5" y="478.0" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">SG: LLM Coherence Judge (gpt-4.1-mini, 15s timeout, 500 token cap)</text>
+<text x="622.5" y="490.0" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">Coherence 0-10 | Contradiction Y/N | Unsupported Inference Y/N</text>
+<line x1="622" y1="515" x2="622" y2="545" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<rect x="455" y="545" width="335" height="45" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="459" y="555" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(SI)</text>
+<text x="622.5" y="571.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">SI: Verdict: pass / repairable / major_failure</text>
+<rect x="440" y="440" width="370" height="360" fill="none" stroke="black" stroke-width="1" stroke-dasharray="6,3" rx="4"/>
+<text x="446" y="452" font-family="Arial,Helvetica,sans-serif" font-size="9" font-weight="bold" fill="black">ECRE Conflict Engine (5-Dimension)</text>
+<rect x="455" y="465" width="155" height="55" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="459" y="475" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(EA)</text>
+<text x="532.5" y="496.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">EA: Evidence Claim A</text>
+<rect x="625" y="465" width="165" height="55" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="629" y="475" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(EB)</text>
+<text x="707.5" y="496.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">EB: Evidence Claim B</text>
+<line x1="537" y1="520" x2="537" y2="550" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<rect x="455" y="550" width="335" height="80" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="459" y="560" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(EC)</text>
+<text x="622.5" y="582.0" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">EC: 5-Dimension Alignment Check</text>
+<text x="622.5" y="594.0" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">construct | population | temporal</text>
+<text x="622.5" y="606.0" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">artifact | measurement</text>
+<line x1="622" y1="630" x2="622" y2="660" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<rect x="455" y="660" width="335" height="55" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="459" y="670" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(ED)</text>
+<text x="622.5" y="685.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">ED: Conflict Classification</text>
+<text x="622.5" y="697.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">duplicate / mismatch / no_conflict / partial / strong / unresolved</text>
+<line x1="622" y1="715" x2="622" y2="745" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<polygon points="622,745.0 702.0,770 622,795.0 542.0,770" fill="white" stroke="black" stroke-width="1.5"/>
+<text x="622" y="742.0" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(EE)</text>
+<text x="622" y="768" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" fill="black">EE: Strong</text>
+<text x="622" y="780" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" fill="black">Conflict?</text>
+<line x1="542" y1="770" x2="455" y2="770" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<text x="502.5" y="767.0" font-family="Arial,Helvetica,sans-serif" font-size="8" fill="black">No</text>
+<line x1="455" y1="770" x2="455" y2="840" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<line x1="622" y1="795" x2="622" y2="820" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<text x="626.0" y="804.5" font-family="Arial,Helvetica,sans-serif" font-size="8" fill="black">Yes</text>
+<rect x="540" y="820" width="170" height="55" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="544" y="830" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(EF)</text>
+<text x="625.0" y="845.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">EF: Source Authority</text>
+<text x="625.0" y="857.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">Hierarchy Lookup</text>
+<line x1="540" y1="847" x2="455" y2="875" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<line x1="622" y1="875" x2="622" y2="875" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<rect x="400" y="875" width="280" height="55" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="404" y="885" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(EG)</text>
+<text x="540.0" y="906.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">EG: Winner/Loser — Adjusted Evidence Weights</text>
+<line x1="540" y1="930" x2="540" y2="960" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<rect x="390" y="960" width="280" height="50" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="394" y="970" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(EH)</text>
+<text x="530.0" y="989.0" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">EH: Memory Effect: memory_blocked / quarantined / allowed</text>
+<text x="425" y="1070" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="15" font-weight="bold" fill="black">FIG. 18</text>
+<text x="425" y="1086" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="9" fill="black">Non-Disclosure Layer, Semantic Verifier &amp; ECRE Conflict Engine</text>
+</svg>

@@ -1,3 +1,4 @@
+> **Technical draft materials for attorney review only. Not valid as filed. Not legal advice. Not a substitute for a registered patent attorney or patent agent. All claims and disclosures require attorney review, reformulation, and final approval before filing.**
 > **DISCLAIMER:** This document was prepared by an AI assistant. It is **not** legal advice. The author is **not a patent attorney**. The inventor is responsible for verifying every value, every citation, and every triage decision before signing the corresponding USPTO submission. See `patent/README.md` and `patent/SELF_AUDIT.md` for full limit-of-competence statements.
 
 # Prior-Art Search Re-Run — Continuation / CIP Companion

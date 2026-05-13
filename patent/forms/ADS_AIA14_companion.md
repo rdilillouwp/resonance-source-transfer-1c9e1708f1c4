@@ -1,3 +1,4 @@
+> **Technical draft materials for attorney review only. Not valid as filed. Not legal advice. Not a substitute for a registered patent attorney or patent agent. All claims and disclosures require attorney review, reformulation, and final approval before filing.**
 > **DISCLAIMER:** This document was prepared by an AI assistant. It is **not** legal advice. The author is **not a patent attorney**. The inventor is responsible for verifying every value before signing the corresponding official USPTO form. See `patent/README.md` and `patent/SELF_AUDIT.md` for full limit-of-competence statements.
 
 # ADS — Application Data Sheet Companion (Form PTO/AIA/14)

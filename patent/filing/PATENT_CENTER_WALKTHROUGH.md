@@ -1,3 +1,4 @@
+> **Technical draft materials for attorney review only. Not valid as filed. Not legal advice. Not a substitute for a registered patent attorney or patent agent. All claims and disclosures require attorney review, reformulation, and final approval before filing.**
 # USPTO Patent Center — Step-by-Step Filing Walkthrough
 
 This is the script you follow on the day you file. Sit down with the entire `patent/` directory open, this document on screen, and `patent/filing/COVER_CHECKLIST.md` as your pre-flight checklist (complete that checklist *first*, then return here).

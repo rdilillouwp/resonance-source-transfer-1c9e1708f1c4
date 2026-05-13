@@ -1,0 +1,63 @@
+%% RESONANCE Runtime Engine — Publication Pipeline / Four-Layer Contract (FIG. 7 / FIG. 17)
+%% Draft for attorney review only. Not valid as filed. Not legal advice.
+%% All claims and disclosures require attorney review, reformulation, and final approval before filing.
+
+flowchart TD
+    A([Synthesis Output Ready]) --> B
+
+    subgraph LAYER1 [Layer 1 — Structural Validation]
+        B[Structural checks on synthesized output\nRequired section headers present\nMinimum content thresholds met\nOutput not empty or near-empty]
+    end
+
+    LAYER1 --> C{Layer 1 pass?}
+    C -->|Fail| R1[Recovery Procedure\nCascade to less-constrained synthesis\nSee synthesis-recovery-ladder.ts]
+    R1 --> B
+    C -->|Pass| D
+
+    subgraph LAYER2 [Layer 2 — Protocol Language Removal]
+        D[Remove protocol-internal language\nfrom synthesized output\nSemantic hardening audit\nVerify no mechanism-describing content]
+    end
+
+    LAYER2 --> E{Layer 2 pass?}
+    E -->|Fail| R2[Recovery Procedure]
+    R2 --> D
+    E -->|Pass| F
+
+    subgraph LAYER3 [Layer 3 — Output Collapse and Stub Detection]
+        F[Detect output collapse indicators\nDetect semantic placeholder stubs\nApply forbidden refusal string check\nCanonical forbidden strings maintained\nInsight-preserved whitelist applied\nPrevents removal of genuine content\nthat superficially resembles stub]
+    end
+
+    LAYER3 --> G{Layer 3 pass?}
+    G -->|Forbidden refusal string detected| R3[Reject synthesis output\nRoute to synthesis recovery procedure]
+    R3 --> F
+    G -->|Pass| H
+
+    subgraph LAYER4 [Layer 4 — Canonical Publication Decision]
+        H[Single canonical publication decision module\nMaster Coherence Contract\nFour-factor evaluation:\n• Spine Integrity\n• Evidence Grounding\n• Constraint Compliance\n• Coherence Gate\nResolves to exactly ONE state]
+    end
+
+    LAYER4 --> I{Publication State}
+
+    I -->|Strong confidence band\nAll four factors pass| J[CERTIFIED\nFull output released\nCertification badge displayed\nHero output promoted]
+
+    I -->|Qualified confidence band\nor structural evidence insufficiency\nwith decision shape| K[ADVISORY\nDegraded output released\nExplicit uncertainty caveats\nAdvisory notice displayed]
+
+    I -->|Low confidence band\nNo exception applies\nor hardlock active| L[WITHHELD\nNo output released\nWithhold message delivered\nReason sanitized for public display]
+
+    J & K & L --> M[Certificate Object Generated\nrun_id · execution_hash\nhmac_signature · reproduction_nonce\nSee CERTIFICATION_FLOW.mmd]
+
+    M --> N[Three-Layer Session Status Set\nSession-layer: completed / hardlocked / failed\nFinalization-layer: certified / advisory / withheld\nOutput-layer: delivered / withheld / none\nDB-layer legal-combination enforcement\nIllegal combinations rejected at DB layer]
+
+    N --> O[Immutable Terminal Lock Set\nNo further writes to session record\nThrough any code path\nIncluding administrative paths]
+
+    O --> P[Public Session Evidence Endpoint\n/verify/:sessionId\nExposes: finalization status · output status\nHides: phase data · validation results\nConstraint identifiers · Internal labels]
+
+    P --> Q([Session Complete])
+
+    style J fill:#1a4a1a,color:#90ee90
+    style K fill:#4a3a0a,color:#ffd700
+    style L fill:#4a1a1a,color:#ff9090
+    style LAYER1 fill:#1a1a2e,stroke:#444
+    style LAYER2 fill:#1a1a2e,stroke:#444
+    style LAYER3 fill:#1a1a2e,stroke:#444
+    style LAYER4 fill:#1a1a2e,stroke:#444

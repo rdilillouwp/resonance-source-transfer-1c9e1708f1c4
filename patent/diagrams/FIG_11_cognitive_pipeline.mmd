@@ -1,0 +1,45 @@
+---
+title: "FIG. 11 — Deterministic Cognitive Pipeline: 9-Step Pre-Phase Reasoning Layer"
+---
+flowchart TD
+    INPUT([1100: User Prompt Received]) --> STEP1
+
+    subgraph PRE_PHASE["1100: Pre-Phase Cognitive Pipeline (Mandatory, Ordered)"]
+        STEP1["1101: STEP 1 — Problem Model Construction\ncognitive-model-builder.ts\n───────────────────────────\nOutputs typed ProblemModel:\n• entities, goals, constraints\n• knownFacts, unknowns\n• assumptions (type × fragility)\n• causalLinks (from, to, strength, reversible)\n• decisionAxes, failureModes\n• modelHash (SHA-256)\n• _providerReceipts"]
+
+        STEP2["1102: STEP 2 — Hypothesis Generation\nhypothesis-generator.ts\n───────────────────────────\nProduces ranked Hypothesis set:\n• id, summary, supportingEvidence\n• assumptions, disconfirmers, risk\n• scores: evidenceSupport, assumptionFragility,\n  explanatoryPower, constraintFit\n• compositeScore"]
+
+        STEP3["1103: STEP 3 — Adversarial Challenge\nadversarial-challenge.ts\n───────────────────────────\nPer hypothesis — 4 Boolean flags:\n• contradiction\n• unsupportedAssumption\n• inferiorExplanation\n• scenarioFailure\n→ verdict: pass | partial | fail"]
+
+        STEP4["1104: STEP 4 — Uncertainty Map\nuncertainty-map.ts\n───────────────────────────\n• supportedClaims\n• assumptions\n• criticalUnknowns\n• fragilePoints\n• confidenceLevel: high | medium | low"]
+
+        STEP5["1105: STEP 5 — Evidence Grounding\nevidence-grounding.ts\n───────────────────────────\nEpistemic control layer:\n• premise tracking\n• source grounding\n• uncertainty flagging"]
+
+        STEP6["1106: STEP 6 — Consequence Simulation\nconsequence-simulation.ts\n───────────────────────────\nPer hypothesis:\n• primaryOutcome\n• secondaryEffects\n• worstCase\n• reversibility: fully | partially | irreversible\n• timeHorizon: immediate → long_term\n• failureSeverity: catastrophic → minor\n• trustWarning"]
+
+        STEP7["1107: STEP 7 — Knowledge Confidence\nknowledge-confidence.ts\n───────────────────────────\nSession-level confidence score:\nfacts vs. inference ratio"]
+
+        STEP8["1108: STEP 8 — Cognitive Commit Token\ncognitive-commit-token.ts\n───────────────────────────\nHMAC of all cognitive products:\nprobleModel + hypotheses +\nuncertaintyMap + evidenceGrounding\n+ consequenceSimulations\n→ appended to Proof Chain"]
+
+        STEP9["1109: STEP 9 — Inevitability Evaluation\ninevitability-evaluator.ts\n───────────────────────────\n5 criteria checked:\n• dominantConstraintIdentifiable\n• nonRecoverableDownside\n• timeSensitive\n• noCompetingFactorOutranks\n• isDecisionRequest"]
+
+        STEP1 --> STEP2
+        STEP2 --> STEP3
+        STEP3 --> STEP4
+        STEP4 --> STEP5
+        STEP5 --> STEP6
+        STEP6 --> STEP7
+        STEP7 --> STEP8
+        STEP8 --> STEP9
+    end
+
+    STEP9 --> INEVITABLE{1110: All 5 Criteria\nMet?}
+    INEVITABLE -->|Yes| OVERRIDE[1111: Execution Override\n6-Phase Minimal Route\nDECISION_OVERRIDE_MINIMAL_ROUTE]
+    INEVITABLE -->|No| NORMAL[1112: Normal Phase\nExecution Route\nGovernor-assigned]
+
+    OVERRIDE --> PHASE_EXEC[1113: Phase Pipeline Execution\nwith Cognitive Products Injected\ninto DecisionRuntimeState]
+    NORMAL --> PHASE_EXEC
+
+    style PRE_PHASE fill:#0d2137,color:#d4af37,stroke:#d4af37
+    style STEP8 fill:#1a3a1a,color:#00ff88,stroke:#00ff88
+    style OVERRIDE fill:#3a1a00,color:#ffaa44,stroke:#ffaa44

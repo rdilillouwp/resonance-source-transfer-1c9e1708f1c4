@@ -1,0 +1,37 @@
+---
+title: "FIG. 22 — Live Input Analyzer and Inevitability Detection"
+---
+flowchart TD
+    A([2201 Input Event:\nUser Composing Prompt]) --> BUDGET
+
+    BUDGET[2202 Hard Time Budget\n< 900 ms from Trigger\nto Result Delivery]
+
+    BUDGET --> AI_PASS
+
+    subgraph AI_PASS["2203 AI-Assisted Rapid Analysis Pass"]
+        direction TB
+        C1[2204 Contradiction Detection\nOpposing premises or\nconflicting goals]
+        C2[2205 Assumption Detection\nImplicit premises\npipeline would inherit]
+        C3[2206 Missing-Context Detection\nAbsent information that would\nmaterially weaken analysis]
+        C4[2207 Difficulty Classification\nTrivial · Express · Analyze · Deep]
+    end
+
+    AI_PASS --> INEV[2208 Inevitability Determination\nTrue: outcome structurally\npre-determined regardless\nof analytical effort\nFalse: default]
+
+    BUDGET --> TIMEOUT{2209 Time Budget\nExpired Before\nAI Pass Completes?}
+
+    TIMEOUT -- No → AI Result Available --> MERGE
+    TIMEOUT -- Yes → Fallback --> FALLBACK
+
+    subgraph FALLBACK["2210 Pattern-Based Fallback\nNo AI Model Call"]
+        direction LR
+        P1[Pre-Compiled Regex\nContradiction Patterns]
+        P2[Pre-Compiled Regex\nAssumption Patterns]
+        P3[Inevitability = false\nAlways]
+    end
+
+    FALLBACK --> MERGE
+
+    MERGE[2211 Combined Pre-Submission Result\nContradiction Signals\n· Assumption Signals\n· Missing-Context Signals\n· Difficulty Tier\n· Inevitability Determination]
+
+    MERGE --> UI([Return to User Interface\nBefore Input Submitted])

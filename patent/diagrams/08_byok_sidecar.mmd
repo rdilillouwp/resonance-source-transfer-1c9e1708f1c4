@@ -1,0 +1,59 @@
+---
+title: "FIG. 11 — BYOK Baseline Sidecar: Isolation Architecture"
+---
+flowchart TD
+    subgraph CLIENT["CLIENT SIDE"]
+        KEY["User-Supplied API Key (910)\nstored EXCLUSIVELY in\nbrowser sessionStorage (912)\nNEVER in server-side storage"]
+    end
+
+    subgraph BOUNDARY["━━━━ ISOLATION BOUNDARY (902) ━━━━"]
+        direction TB
+        ISO["No data crosses boundary between\nBYOK Sidecar and Protocol Runtime\nError in BYOK cannot affect Protocol"]
+    end
+
+    subgraph SIDECAR["BYOK SIDECAR (900) — Isolated Execution Path"]
+        SR["runByokBaseline\nreceive key in request body\ndiscard after call — never stored"]
+        RULES["STRICT CONTROL GROUP RULES (916)\n✓ NO system prompt (918)\n  systemPromptHash = sha256(empty string)\n✓ Provider-default model (920)\n  PROVIDER_DEFAULT_MODELS[provider]\n✓ No temperature override (926)\n✓ Maximum tokens: 8192 (924)"]
+        CALL["AI Inference Call (906)\nraw user input only\nno shielded prompt\nno governance constraints"]
+        OUT["BYOK Baseline Output (928)\nraw unstructured AI response"]
+        BC["BaselineConfig Record (930)\n─────────────────────────\nprovider (932)\nmodel: specific model used (934)\npromptHash: sha256(userInput) (936)\nsystemPromptHash: sha256('') (938)\ntemperatureSentinel (940)\nmaxTokens: 8192 (942)"]
+        STORE["Stored in session.baselineRequest (944)\nassociated with session record"]
+    end
+
+    subgraph PROTOCOL["PROTOCOL RUNTIME (904) — Main Execution Path"]
+        PROT["Multi-phase governed execution\nFull shielded prompt library\nAll governance contracts enforced\nCertificate generated"]
+        POUT["Governed Protocol Output (908)\ncertified / advisory / withheld"]
+    end
+
+    subgraph REPLAY["REPRODUCE EXECUTION FLOW"]
+        REQ["Replay Request (946)\nUser clicks 'Reproduce Execution'"]
+        RREAD["Read stored BaselineConfig (930)\nmodel (934) + maxTokens (942)"]
+        RCALL["New AI Inference Call (948)\nSame control group rules\nSame model + maxTokens as original"]
+        RCOMP["Compare outputs\noriginal (928) vs replay (948)"]
+        MATCH["MATCH (950)\nVerification: REPRODUCIBLE ✓"]
+        MISMATCH["MISMATCH (952)\nModel behavior changed\nLog in verificationResult (954)"]
+    end
+
+    KEY --> SR
+    SR --> RULES
+    RULES --> CALL
+    CALL --> OUT
+    OUT --> BC
+    BC --> STORE
+    BOUNDARY -.-> SIDECAR
+    BOUNDARY -.-> PROTOCOL
+
+    OUT --> COMPARE["Side-by-side presentation\nto user"]
+    POUT --> COMPARE
+
+    REQ --> RREAD
+    RREAD --> RCALL
+    RCALL --> RCOMP
+    RCOMP --> MATCH
+    RCOMP --> MISMATCH
+
+    style KEY fill:#4a3a1a,color:#ffe0c0
+    style BOUNDARY fill:#2a2a2a,color:#a0a0a0
+    style RULES fill:#1a3a4a,color:#e0f0ff
+    style MATCH fill:#1a4a1a,color:#e0ffe0
+    style MISMATCH fill:#4a2a1a,color:#ffe0c0

@@ -1,0 +1,43 @@
+---
+title: "FIG. 9 — Terminal Authority: Internal-to-Public State Translation"
+---
+flowchart LR
+    subgraph INPUTS["INPUTS TO TERMINAL AUTHORITY"]
+        I1["finalStatus (810)"]
+        I2["outputStatus (812)"]
+        I3["publicationState (816)\nif already set"]
+        I4["integrityScore (818)\nmin threshold: 70"]
+        I5["terminalAssessment\n.certification_passed (820)"]
+        I6["crossPhaseRefereeOutcome\n(676)"]
+        I7["synthesizedOutput\n(830)"]
+    end
+
+    subgraph TA["TERMINAL AUTHORITY (800)\nSINGLE AUTHORIZED CHOKEPOINT"]
+        CF["Critical Failure Evaluation (822)\nAny failure → cannot be certified"]
+        TT["Translation Table (824)\nINTERNAL → PUBLIC\n━━━━━━━━━━━━━━━━━━\nVALID_DECISION → certified\nDEGRADED_DECISION → advisory\nFAILED → withheld*\nHARDLOCK → withheld\n\n*recovery path: advisory\nfor safe decision-shaped inputs"]
+    end
+
+    subgraph OUTPUTS["USER-FACING FIELDS GOVERNED (828)"]
+        O1["publicationState (804)\ncertified / advisory / withheld"]
+        O2["finalStatus + outputStatus\n(810 / 812)"]
+        O3["synthesizedOutput body\n(830) — what the user reads"]
+        O4["terminalAssessment\n.delivery_tier (832)\n.certification_passed (834)"]
+        O5["confidenceLevel (836)\nconfidenceJustification (838)"]
+    end
+
+    subgraph CTP["CANONICAL TUPLE PRESERVATION (840)"]
+        CTP1["derivePreservedCanonicalTuple (844)\nPriority Rule 1: publicationState already set?\n  → derive tuple from it\nPriority Rule 2: prior finalStatus/outputStatus set?\n  → preserve them\nPriority Rule 3: default → certified/delivered"]
+    end
+
+    INPUTS --> CF
+    CF --> TT
+    TT --> OUTPUTS
+    OUTPUTS --> CTP
+
+    GC["GOVERNANCE CONSTRAINT (806)\nNo other module may write\nthese fields after TA executes"]
+
+    CTP --> GC
+
+    style TA fill:#1a1a4a,color:#e0e0ff
+    style GC fill:#4a1a1a,color:#ffe0e0
+    style CTP fill:#1a3a1a,color:#e0ffe0

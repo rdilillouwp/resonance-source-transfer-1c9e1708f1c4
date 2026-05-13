@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="850" height="1100" viewBox="0 0 850 1100">
+<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="black"/></marker></defs>
+<rect width="850" height="1100" fill="white"/>
+<rect x="20" y="20" width="810" height="1060" fill="none" stroke="black" stroke-width="1.5"/>
+<text x="425" y="48" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="12" font-weight="bold" fill="black">FIG. 17 — Canonical Session State Machine &amp; Four-Layer Publication Contract</text>
+<rect x="40" y="65" width="500" height="600" fill="none" stroke="black" stroke-width="1" stroke-dasharray="6,3" rx="4"/>
+<text x="46" y="77" font-family="Arial,Helvetica,sans-serif" font-size="9" font-weight="bold" fill="black">Session State Machine (Three-Layer Status)</text>
+<text x="290" y="100" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="10" font-weight="bold" fill="black">Session-Layer States</text>
+<rect x="55" y="110" width="480" height="42" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="59" y="120" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(S01)</text>
+<text x="295.0" y="135.0" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">in_progress →  Input received, not yet running</text>
+<line x1="295" y1="152" x2="295" y2="157" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<rect x="55" y="157" width="480" height="42" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="59" y="167" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(S02)</text>
+<text x="295.0" y="182.0" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">running →  Phase execution in progress</text>
+<line x1="295" y1="199" x2="295" y2="204" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<rect x="55" y="204" width="480" height="42" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="59" y="214" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(S03)</text>
+<text x="295.0" y="229.0" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">finalizing →  All phases complete, synthesis underway</text>
+<line x1="295" y1="246" x2="295" y2="251" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<rect x="55" y="251" width="480" height="42" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="59" y="261" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(S04)</text>
+<text x="295.0" y="276.0" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">completed →  Synthesis + 4-layer contract passed</text>
+<rect x="55" y="298" width="480" height="42" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="59" y="308" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(S05)</text>
+<text x="295.0" y="323.0" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">completed_with_errors →  Synthesis partial success</text>
+<rect x="55" y="345" width="480" height="42" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="59" y="355" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(S06)</text>
+<text x="295.0" y="370.0" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">degraded →  Baseline missing at completion</text>
+<rect x="55" y="392" width="480" height="42" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="59" y="402" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(S07)</text>
+<text x="295.0" y="417.0" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">hardlocked →  Hardlock triggered during execution</text>
+<rect x="55" y="439" width="480" height="42" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="59" y="449" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(S08)</text>
+<text x="295.0" y="464.0" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">hardlocked_reviewable →  Reviewable hardlock — admin may review</text>
+<rect x="55" y="486" width="480" height="42" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="59" y="496" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(S09)</text>
+<text x="295.0" y="511.0" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">knowledge_gap →  Knowledge gap detected — advisory</text>
+<rect x="55" y="533" width="480" height="42" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="59" y="543" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(S10)</text>
+<text x="295.0" y="558.0" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">failed →  Critical failure — unrecoverable</text>
+<rect x="555" y="65" width="255" height="250" fill="none" stroke="black" stroke-width="1" stroke-dasharray="6,3" rx="4"/>
+<text x="561" y="77" font-family="Arial,Helvetica,sans-serif" font-size="9" font-weight="bold" fill="black">Finalization-Layer Status</text>
+<rect x="565" y="90" width="235" height="47" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="569" y="100" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(F01)</text>
+<text x="682.5" y="111.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">certified</text>
+<text x="682.5" y="123.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">Full output — all layers pass</text>
+<rect x="565" y="142" width="235" height="47" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="569" y="152" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(F02)</text>
+<text x="682.5" y="163.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">advisory</text>
+<text x="682.5" y="175.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">Degraded — partial pass</text>
+<rect x="565" y="194" width="235" height="47" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="569" y="204" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(F03)</text>
+<text x="682.5" y="215.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">withheld</text>
+<text x="682.5" y="227.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">No output — layer 1 fail</text>
+<rect x="565" y="246" width="235" height="47" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="569" y="256" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(F04)</text>
+<text x="682.5" y="267.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">failed</text>
+<text x="682.5" y="279.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">Unrecoverable error</text>
+<rect x="555" y="335" width="255" height="200" fill="none" stroke="black" stroke-width="1" stroke-dasharray="6,3" rx="4"/>
+<text x="561" y="347" font-family="Arial,Helvetica,sans-serif" font-size="9" font-weight="bold" fill="black">Output-Layer Status</text>
+<rect x="565" y="355" width="235" height="37" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="569" y="365" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(O01)</text>
+<text x="682.5" y="371.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">delivered</text>
+<text x="682.5" y="383.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">Payload snapshot frozen</text>
+<rect x="565" y="397" width="235" height="37" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="569" y="407" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(O02)</text>
+<text x="682.5" y="413.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">pending</text>
+<text x="682.5" y="425.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">Awaiting synthesis</text>
+<rect x="565" y="439" width="235" height="37" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="569" y="449" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(O03)</text>
+<text x="682.5" y="455.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">withheld</text>
+<text x="682.5" y="467.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">Content withheld</text>
+<rect x="565" y="481" width="235" height="37" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="569" y="491" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(O04)</text>
+<text x="682.5" y="497.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">none</text>
+<text x="682.5" y="509.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">No output produced</text>
+<rect x="40" y="690" width="770" height="150" fill="none" stroke="black" stroke-width="1" stroke-dasharray="6,3" rx="4"/>
+<text x="46" y="702" font-family="Arial,Helvetica,sans-serif" font-size="9" font-weight="bold" fill="black">DB Persistence Enforcement — Canonical Legal Combinations</text>
+<rect x="55" y="715" width="720" height="55" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="59" y="725" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(DBL)</text>
+<text x="415.0" y="734.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">Legal combination enforcement at database persistence layer (not application layer)</text>
+<text x="415.0" y="746.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">Any write producing an illegal combination of Session-Layer + Finalization-Layer + Output-Layer status</text>
+<text x="415.0" y="758.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">is rejected at the database level — impossible to produce inconsistent state via application bugs</text>
+<rect x="55" y="780" width="720" height="45" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="59" y="790" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(TSL)</text>
+<text x="415.0" y="800.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">terminalStateLocked = true upon reaching any terminal state — prevents ALL further writes</text>
+<text x="415.0" y="812.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">including writes attempted through administrative authorization paths</text>
+<text x="425" y="1070" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="15" font-weight="bold" fill="black">FIG. 17</text>
+<text x="425" y="1086" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="9" fill="black">Canonical Session State Machine &amp; Four-Layer Publication Contract</text>
+</svg>

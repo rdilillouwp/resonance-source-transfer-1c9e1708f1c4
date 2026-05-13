@@ -1,0 +1,41 @@
+---
+title: "FIG. 5 — Hardlock Manager: Terminal Lockout and Credit Restoration"
+---
+flowchart TD
+    A(["Phase Validator fires\nvalidatorResults.hardlocked = true"]) --> B["checkHardlockConditions\nmap ruleId to breachType"]
+    B --> C{"Breach Type\nClassification"}
+    C --> D["no_symbolic_validator\n→ SYMBOLIC_CONTAMINATION"]
+    C --> E["forbidden_pattern_validator\n→ SECTION_0_VIOLATION"]
+    C --> F["legal_safety_validator\n→ LEGAL_SAFETY_FAILURE"]
+    C --> G["default\n→ HARDLOCK_CONDITION_MET"]
+    D --> H["triggerHardlock\nsessionId + phaseId + reason + breachType"]
+    E --> H
+    F --> H
+    G --> H
+    H --> I{"TERMINAL_OUTCOME_V2\nenabled?"}
+    I -- Yes --> J["buildFailureEnvelopeOutcome\npersistTerminalOutcome\nSingle atomic DB transaction"]
+    I -- No --> K["legacyWriteSessionStatusColumns\nstatus: hardlocked"]
+    J --> L["restoreTokenUsage"]
+    K --> L
+    L --> M{"Prior token_restored\naudit event found?"}
+    M -- Yes --> N["Log: token_restore_skipped\ndouble_restore_prevented"]
+    M -- No --> O["Retrieve user session\ncheck hasRun flag"]
+    O --> P{"hasRun = true?"}
+    P -- No --> N
+    P -- Yes --> Q["tryUnmarkSessionTokenUsed\nrestore session token"]
+    Q --> R{"inviteCodeId\npresent?"}
+    R -- Yes --> S["decrementInviteCodeUseCount\nrestore invite credit"]
+    R -- No --> T["Log: token_restored\nno invite code"]
+    S --> T
+    N --> U["logHardlock:\nimmutable audit record\nbreachType + phaseId + timestamp"]
+    T --> U
+    U --> V(["SESSION FROZEN: hardlocked\nNo further phase writes permitted"])
+
+    V --> W{"Admin review\nrequired?"}
+    W -- Yes --> X["overrideHardlock\njustification + overrideBy"]
+    X --> Y["SHA-256 overrideHash =\nsha256(sessionId:justification:overrideBy:timestamp)"]
+    Y --> Z["Log: hardlock_override\nAUDIT_CRITICAL severity\noverrideHash + justification stored"]
+    Z --> AA(["Session resumed at currentPhaseIndex"])
+
+    style V fill:#4a1a1a,color:#ffe0e0
+    style AA fill:#1a4a1a,color:#e0ffe0

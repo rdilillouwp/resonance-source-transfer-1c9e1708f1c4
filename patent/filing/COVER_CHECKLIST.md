@@ -1,3 +1,4 @@
+> **Technical draft materials for attorney review only. Not valid as filed. Not legal advice. Not a substitute for a registered patent attorney or patent agent. All claims and disclosures require attorney review, reformulation, and final approval before filing.**
 # Cover Checklist — Pre-Flight Before Filing
 
 Complete every item below **before** you sit down at Patent Center. If any item is unchecked, do not begin the submission flow in `PATENT_CENTER_WALKTHROUGH.md`.

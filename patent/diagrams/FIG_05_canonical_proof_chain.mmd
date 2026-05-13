@@ -1,0 +1,40 @@
+---
+title: "FIG. 5 — Canonical Proof Chain v4: Hash-Chain Certificate Architecture"
+---
+flowchart LR
+    subgraph INPUT_BLOCK["700: Session Input Block"]
+        SID["710: session_id\n(UUID)"]
+        TS["711: timestamp_utc\n(ISO 8601)"]
+        PROMPT_H["712: prompt_hash\n(SHA-256 of raw input)"]
+        ROUTE["713: route_profile\n(EXPRESS | ANALYZE)"]
+    end
+
+    subgraph PHASE_CHAIN["720: Phase Hash Chain"]
+        PH1["721: Phase 1 Hash\nHMAC-SHA256(\n  prev_hash=genesis,\n  phase_id,\n  phase_output,\n  validation_result\n)"]
+        PH2["722: Phase 2 Hash\nHMAC-SHA256(\n  prev_hash=PH1,\n  phase_id,\n  phase_output,\n  validation_result\n)"]
+        PHN["723: Phase N Hash\nHMAC-SHA256(\n  prev_hash=PH(N-1),\n  phase_id,\n  phase_output,\n  validation_result\n)"]
+        PH1 -->|"chain"| PH2
+        PH2 -->|"chain"| PHN
+    end
+
+    subgraph CONSTRAINT_BLOCK["730: Constraint Evidence Block"]
+        DOMINANT["731: dominant_constraint_id"]
+        SCORE["732: composite_score"]
+        CONFLICT["733: conflict_flags\n(array)"]
+    end
+
+    subgraph CERT_BLOCK["740: Certificate Object"]
+        RUN_ID["741: run_id (UUID)"]
+        FINAL_H["742: final_chain_hash\nHMAC-SHA256(\n  PHN + constraint_block\n  + publication_state\n)"]
+        PUB_STATE["743: publication_state\ncertified | advisory | withheld"]
+        SIG["744: HMAC Signature\nHMAC-SHA256(full cert, secret)"]
+        REPRODUCED["745: reproduction_nonce\n(for Reproduce Execution)"]
+    end
+
+    INPUT_BLOCK --> PHASE_CHAIN
+    INPUT_BLOCK --> CONSTRAINT_BLOCK
+    PHASE_CHAIN --> CERT_BLOCK
+    CONSTRAINT_BLOCK --> CERT_BLOCK
+
+    style CERT_BLOCK fill:#0d2137,color:#d4af37,stroke:#d4af37
+    style FINAL_H fill:#1a3a1a,color:#00ff88,stroke:#00ff88

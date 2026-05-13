@@ -1,3 +1,4 @@
+> **Technical draft materials for attorney review only. Not valid as filed. Not legal advice. Not a substitute for a registered patent attorney or patent agent. All claims and disclosures require attorney review, reformulation, and final approval before filing.**
 # PATENT APPLICATION SPECIFICATION
 
 **Authoritative Artifact.** This specification is mirrored byte-for-byte at two paths in the repository: this file (`.local/patent/PATENT_DRAFT.md`) and the platform-tracked copy at `patent/continuation/PATENT_DRAFT.md`. The platform-tracked copy at `patent/continuation/PATENT_DRAFT.md` is the canonical superseding draft for downstream tooling and supersedes any prior narrower `PATENT_DRAFT.md`. Both paths are kept in sync; downstream consumers should treat them as equivalent.

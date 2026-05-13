@@ -1,0 +1,40 @@
+---
+title: "FIG. 8 — BYOK (Bring Your Own Key) Architecture: Browser-Bounded Key Management"
+---
+flowchart TD
+    subgraph BROWSER["900: Browser Secure Zone\n(Client-Side Only)"]
+        USER_KEY["901: User Enters API Key\n(Anthropic or Gemini)"]
+        SESSION_STORE["902: sessionStorage Vault\nKey stored ONLY in\nbrowser sessionStorage\nNever persisted to server"]
+        KEY_CHECK{903: Key Present\nin sessionStorage?}
+        USER_KEY --> SESSION_STORE
+        SESSION_STORE --> KEY_CHECK
+    end
+
+    subgraph REQUEST_LAYER["910: Per-Request Key Injection"]
+        HEADER_INJECT["911: Inject Key as\nRequest Header\nX-Anthropic-Key /\nX-Gemini-Key"]
+        VALIDATION["912: Server-Side\nKey Format Validation\n(prefix check only)"]
+        PASS_THROUGH["913: Key Passed to\nAI Provider Call\nNot stored server-side"]
+        HEADER_INJECT --> VALIDATION
+        VALIDATION --> PASS_THROUGH
+    end
+
+    subgraph SERVER["920: Server (Stateless re: BYOK)"]
+        OPENAI_NATIVE["921: OpenAI GPT\n(Platform Integration Key)"]
+        ANT_BYOK["922: Anthropic Claude\n(BYOK Header Only)"]
+        GEM_BYOK["923: Google Gemini\n(BYOK Header Only)"]
+        NO_LOG["924: BYOK Keys\nNEVER Written to Logs\nor Database"]
+    end
+
+    KEY_CHECK -->|"Key found"| HEADER_INJECT
+    KEY_CHECK -->|"No key"| PROMPT_USER["904: Prompt User\nto Enter Key\n(Modal UI)"]
+    PROMPT_USER --> USER_KEY
+
+    PASS_THROUGH --> ANT_BYOK
+    PASS_THROUGH --> GEM_BYOK
+
+    SESSION_EXPIRE["905: Key Auto-Cleared\non Tab/Session Close\n(sessionStorage behavior)"]
+    SESSION_STORE -.->|"on session end"| SESSION_EXPIRE
+
+    style BROWSER fill:#1a1a2e,color:#d4af37,stroke:#d4af37
+    style SESSION_STORE fill:#0d2137,color:#00ff88,stroke:#00ff88
+    style NO_LOG fill:#3a0000,color:#ff9999,stroke:#ff9999

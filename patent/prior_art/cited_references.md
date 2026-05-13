@@ -1,3 +1,4 @@
+> **Technical draft materials for attorney review only. Not valid as filed. Not legal advice. Not a substitute for a registered patent attorney or patent agent. All claims and disclosures require attorney review, reformulation, and final approval before filing.**
 # Cited References — for Information Disclosure Statement
 
 This list is the canonical record of references disclosed to USPTO in the IDS at `patent/forms/IDS_SB08.md`. Detailed relevance and differentiation discussion is in `PRIOR_ART_REPORT.md` §3. None of these references is believed to be invalidating; all are cited under the duty of candor (37 CFR 1.56) as material background art.

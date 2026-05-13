@@ -1,0 +1,103 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="850" height="1100" viewBox="0 0 850 1100">
+<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="black"/></marker></defs>
+<rect width="850" height="1100" fill="white"/>
+<rect x="20" y="20" width="810" height="1060" fill="none" stroke="black" stroke-width="1.5"/>
+<text x="425" y="48" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="12" font-weight="bold" fill="black">FIG. 5 — Canonical Proof Chain v4</text>
+<rect x="40" y="65" width="370" height="130" fill="none" stroke="black" stroke-width="1" stroke-dasharray="6,3" rx="4"/>
+<text x="46" y="77" font-family="Arial,Helvetica,sans-serif" font-size="9" font-weight="bold" fill="black">700: Session Input Block</text>
+<rect x="55" y="85" width="160" height="45" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="59" y="95" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(710)</text>
+<text x="135.0" y="105.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">710: session_id (UUID)</text>
+<text x="135.0" y="117.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">711: timestamp_utc</text>
+<rect x="230" y="85" width="165" height="45" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="234" y="95" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(712)</text>
+<text x="312.5" y="105.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">712: prompt_hash (SHA-256)</text>
+<text x="312.5" y="117.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">713: route_profile</text>
+<rect x="55" y="140" width="340" height="45" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="59" y="150" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(714)</text>
+<text x="225.0" y="166.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">714: inputContentType  715: model parameters</text>
+<rect x="40" y="220" width="370" height="220" fill="none" stroke="black" stroke-width="1" stroke-dasharray="6,3" rx="4"/>
+<text x="46" y="232" font-family="Arial,Helvetica,sans-serif" font-size="9" font-weight="bold" fill="black">720: Phase Hash Chain</text>
+<rect x="55" y="245" width="155" height="55" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="59" y="255" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(721)</text>
+<text x="132.5" y="258.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="7" font-weight="normal" fill="black">721: Phase 1 Hash</text>
+<text x="132.5" y="270.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="7" font-weight="normal" fill="black">HMAC-SHA256</text>
+<text x="132.5" y="282.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="7" font-weight="normal" fill="black">(genesis + phase_id</text>
+<text x="132.5" y="294.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="7" font-weight="normal" fill="black">+ output + result)</text>
+<line x1="210" y1="272" x2="235" y2="272" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<rect x="235" y="245" width="80" height="55" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="239" y="255" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(722)</text>
+<text x="275.0" y="258.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="7" font-weight="normal" fill="black">722: Phase 2</text>
+<text x="275.0" y="270.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="7" font-weight="normal" fill="black">Hash (prev</text>
+<text x="275.0" y="282.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="7" font-weight="normal" fill="black">+ phase_id</text>
+<text x="275.0" y="294.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="7" font-weight="normal" fill="black">+ output)</text>
+<line x1="315" y1="272" x2="335" y2="272" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<rect x="335" y="245" width="65" height="55" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="367.5" y="264.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="7" font-weight="normal" fill="black">...</text>
+<text x="367.5" y="276.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="7" font-weight="normal" fill="black">...</text>
+<text x="367.5" y="288.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="7" font-weight="normal" fill="black">...</text>
+<line x1="400" y1="272" x2="415" y2="272" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<rect x="415" y="245" width="160" height="55" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="419" y="255" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(723)</text>
+<text x="495.0" y="258.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="7" font-weight="normal" fill="black">723: Phase N Hash</text>
+<text x="495.0" y="270.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="7" font-weight="normal" fill="black">HMAC-SHA256</text>
+<text x="495.0" y="282.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="7" font-weight="normal" fill="black">(prev + phase_id</text>
+<text x="495.0" y="294.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="7" font-weight="normal" fill="black">+ output + result)</text>
+<text x="225" y="370" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">Chain: each hash includes all prior hashes</text>
+<rect x="40" y="460" width="370" height="110" fill="none" stroke="black" stroke-width="1" stroke-dasharray="6,3" rx="4"/>
+<text x="46" y="472" font-family="Arial,Helvetica,sans-serif" font-size="9" font-weight="bold" fill="black">730: Constraint Evidence Block</text>
+<rect x="55" y="480" width="155" height="75" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="59" y="490" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(731)</text>
+<text x="132.5" y="509.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">731: dominant_constraint_id</text>
+<text x="132.5" y="521.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">732: composite_score</text>
+<text x="132.5" y="533.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">733: conflict_flags (array)</text>
+<rect x="225" y="480" width="170" height="75" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="229" y="490" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(734)</text>
+<text x="310.0" y="509.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">734: phase_route_family</text>
+<text x="310.0" y="521.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">735: commutativity map</text>
+<text x="310.0" y="533.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">736: override_log</text>
+<rect x="440" y="65" width="370" height="340" fill="none" stroke="black" stroke-width="1" stroke-dasharray="6,3" rx="4"/>
+<text x="446" y="77" font-family="Arial,Helvetica,sans-serif" font-size="9" font-weight="bold" fill="black">740: Certificate Object (Decision Proof)</text>
+<rect x="455" y="90" width="155" height="55" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="459" y="100" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(741)</text>
+<text x="532.5" y="109.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">741: run_id (UUID)</text>
+<text x="532.5" y="121.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">742: session_id</text>
+<text x="532.5" y="133.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">743: proof_version</text>
+<rect x="625" y="90" width="165" height="55" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="629" y="100" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(744)</text>
+<text x="707.5" y="109.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">744: execution_hash</text>
+<text x="707.5" y="121.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">SHA-256(sorted fields)</text>
+<text x="707.5" y="133.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">key-order invariant</text>
+<rect x="455" y="160" width="335" height="65" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="459" y="170" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(745)</text>
+<text x="622.5" y="184.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">745: final_chain_hash — HMAC-SHA256</text>
+<text x="622.5" y="196.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">(Phase N Hash + constraint_block</text>
+<text x="622.5" y="208.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">+ publication_state)</text>
+<rect x="455" y="240" width="335" height="65" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="459" y="250" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(746)</text>
+<text x="622.5" y="264.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">746: HMAC Signature</text>
+<text x="622.5" y="276.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">HMAC-SHA256(execution_hash, server_secret)</text>
+<text x="622.5" y="288.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">tamper-evident binding</text>
+<rect x="455" y="320" width="335" height="65" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="459" y="330" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(747)</text>
+<text x="622.5" y="344.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">747: publication_state: certified|advisory|withheld</text>
+<text x="622.5" y="356.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">748: reproduction_nonce (Reproduce Execution)</text>
+<text x="622.5" y="368.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">749: timestamp_utc  750: model_provider</text>
+<rect x="440" y="430" width="370" height="145" fill="none" stroke="black" stroke-width="1" stroke-dasharray="6,3" rx="4"/>
+<text x="446" y="442" font-family="Arial,Helvetica,sans-serif" font-size="9" font-weight="bold" fill="black">760: Verification Function</text>
+<rect x="455" y="450" width="335" height="55" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="459" y="460" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(761)</text>
+<text x="622.5" y="475.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">761: Recompute execution_hash from fields</text>
+<text x="622.5" y="487.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">762: Validate HMAC signature</text>
+<rect x="455" y="520" width="335" height="45" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="459" y="530" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(763)</text>
+<text x="622.5" y="540.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">763: Check replay.inputHash == top-level inputHash</text>
+<text x="622.5" y="552.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">764: Report field-level mismatches as structured diffs</text>
+<line x1="410" y1="130" x2="455" y2="130" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<line x1="410" y1="330" x2="455" y2="250" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<line x1="625" y1="405" x2="625" y2="430" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<line x1="410" y1="515" x2="455" y2="515" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<text x="425" y="1070" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="15" font-weight="bold" fill="black">FIG. 5</text>
+<text x="425" y="1086" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="9" fill="black">Canonical Proof Chain v4 — Hash-Chain Certificate Architecture</text>
+</svg>

@@ -1,3 +1,4 @@
+> **Technical draft materials for attorney review only. Not valid as filed. Not legal advice. Not a substitute for a registered patent attorney or patent agent. All claims and disclosures require attorney review, reformulation, and final approval before filing.**
 # RESONANCE Continuation / CIP Filing Package — DRAFT
 
 **Status:** Draft prepared April 20, 2026, in advance of the May 12, 2026 utility filing.

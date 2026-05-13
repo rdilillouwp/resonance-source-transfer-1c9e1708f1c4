@@ -1,0 +1,39 @@
+---
+title: "FIG. 9 — Adaptive Routing & Phase Classification: Content-Aware Execution Governor"
+---
+flowchart TD
+    INPUT([200: Request Received\nRaw User Prompt]) --> NORMALIZE[201: Input Normalization\nStrip PII Markers\nDetect Content Type]
+
+    NORMALIZE --> CONTENT_TYPE{202: inputContentType\nDetection}
+    CONTENT_TYPE -->|"Auto-detected: Factual"| FACTUAL_FRAME[203F: Apply Factual\nDomain Frame]
+    CONTENT_TYPE -->|"Auto-detected: Interpretive"| INTERP_FRAME[203I: Apply Interpretive\nDomain Frame]
+    CONTENT_TYPE -->|"User Override"| OVERRIDE[203O: Apply User-Selected\nContent Type]
+
+    FACTUAL_FRAME --> GOV_SCORE[204: Execution Governor\nComplexity Scoring\n– Token density\n– Domain specificity\n– Ambiguity index\n– Decision shape]
+
+    INTERP_FRAME --> GOV_SCORE
+    OVERRIDE --> GOV_SCORE
+
+    GOV_SCORE --> ROUTE_DECISION{205: Route Assignment}
+    ROUTE_DECISION -->|"Low complexity"| EXPRESS_ROUTE[206E: EXPRESS Mode\n2-Phase Pipeline\nSpeed-Optimized]
+    ROUTE_DECISION -->|"High complexity\nor decision shape"| ANALYZE_ROUTE[206A: ANALYZE Mode\nFull Phase Set\nCalibrated Route]
+
+    ANALYZE_ROUTE --> PHASE_CLASS["207: Phase Classification\n────────────────────────\nREQUIRED_ENFORCEMENT_PHASE\n  → always executed\nOPTIONAL_ENHANCEMENT_PHASE\n  → content-aware gate"]
+
+    PHASE_CLASS --> SKIP_GATE{208: Skip Gate\nper Phase}
+    SKIP_GATE -->|"Content relevant"| EXECUTE_PHASE[209A: Execute Phase\nFull LLM Call]
+    SKIP_GATE -->|"Content irrelevant"| DIM_PHASE[209B: Dim Phase\nLog Skip Reason\nNo LLM Call]
+
+    EXPRESS_ROUTE --> EXECUTE_PHASE_E[209E: Execute Express\n2-Phase Sequence]
+
+    EXECUTE_PHASE --> BUDGET{210: Budget Check\nCost Governor}
+    BUDGET -->|"Within budget"| CONTINUE[211: Continue to\nNext Phase]
+    BUDGET -->|"Budget exceeded"| TERMINATE_BUDGET[212: Terminate\nLog Budget Hardlock]
+
+    DIM_PHASE --> CONTINUE
+    EXECUTE_PHASE_E --> SYNTH_DIRECT[213: Direct to Synthesis\n(Express Path)]
+
+    CONTINUE --> PHASE_CLASS
+
+    style PHASE_CLASS fill:#1a1a2e,color:#d4af37,stroke:#d4af37
+    style SKIP_GATE fill:#0d2137,color:#88ccff,stroke:#88ccff

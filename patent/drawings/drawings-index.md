@@ -1,3 +1,4 @@
+> **Technical draft materials for attorney review only. Not valid as filed. Not legal advice. Not a substitute for a registered patent attorney or patent agent. All claims and disclosures require attorney review, reformulation, and final approval before filing.**
 # Drawings Index — RESONANCE Patent Filing
 
 Ten (10) sheets of formal drawings, US Letter portrait, 37 CFR 1.84 compliant. SVG sources in this directory; rendered PDFs produced by `node patent/drawings/_render_pw.mjs` (Playwright + nix-store chromium binary; see `_DRAWING_NOTES.md`).

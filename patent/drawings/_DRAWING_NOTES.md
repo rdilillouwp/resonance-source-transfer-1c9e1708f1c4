@@ -1,3 +1,4 @@
+> **Technical draft materials for attorney review only. Not valid as filed. Not legal advice. Not a substitute for a registered patent attorney or patent agent. All claims and disclosures require attorney review, reformulation, and final approval before filing.**
 # Drawing Sheet Notes — USPTO Rule 84 Compliance
 
 All ten drawings (`fig_01.svg` through `fig_10.svg`) are designed to comply with **37 CFR 1.84** ("Standards for Drawings"):

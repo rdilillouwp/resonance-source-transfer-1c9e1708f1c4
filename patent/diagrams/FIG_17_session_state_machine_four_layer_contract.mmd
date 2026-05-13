@@ -1,0 +1,29 @@
+---
+title: "FIG. 17 — Canonical Session State Machine & Four-Layer Publication Contract"
+---
+stateDiagram-v2
+    [*] --> in_progress : session created
+    in_progress --> running : phase execution begins
+    running --> finalizing : all phases complete
+    finalizing --> completed : synthesis + 4-layer contract pass
+    finalizing --> completed_with_errors : synthesis partial
+    finalizing --> degraded : baseline missing at completion
+    finalizing --> failed : unrecoverable error
+    running --> hardlocked : hardlock triggered
+    running --> hardlocked_reviewable : reviewable hardlock
+    running --> knowledge_gap : knowledge gap detected
+    running --> failed : critical failure
+    in_progress --> failed : input error
+    completed --> [*] : TERMINAL (immutable)
+    completed_with_errors --> [*] : TERMINAL
+    degraded --> [*] : TERMINAL
+    hardlocked --> [*] : TERMINAL
+    hardlocked_reviewable --> [*] : TERMINAL (unless admin review)
+    knowledge_gap --> [*] : TERMINAL
+    failed --> [*] : TERMINAL
+
+note right of completed
+  terminalStateLocked = true
+  prevents ALL further writes
+  including admin overrides
+end note

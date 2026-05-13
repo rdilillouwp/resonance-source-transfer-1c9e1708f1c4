@@ -1,3 +1,4 @@
+> **Technical draft materials for attorney review only. Not valid as filed. Not legal advice. Not a substitute for a registered patent attorney or patent agent. All claims and disclosures require attorney review, reformulation, and final approval before filing.**
 # DRAWINGS
 
 This document provides numbered-component descriptions for each figure of the patent application. Each component reference number is cited in the body of the PATENT_SPECIFICATION document and in the relevant CLAIMS dependent claims. Build instructions for recreating each figure in draw.io and Figma are provided in the accompanying FIGURES_INSTRUCTIONS document.

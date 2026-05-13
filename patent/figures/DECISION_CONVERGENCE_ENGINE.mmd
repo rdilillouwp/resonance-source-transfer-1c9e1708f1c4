@@ -1,0 +1,47 @@
+---
+title: "FIG. 19 — Decision Class Convergence Engine"
+---
+flowchart TD
+    A([1901 Synthesized Output Text]) --> H1[1903 Compute Pre-Scoring\nIntegrity Hash SHA-256]
+    B([1902 Decision State Object]) --> DIMS
+
+    H1 --> GUARD
+
+    subgraph GUARD["1911 Hard Constraint Rule"]
+        direction LR
+        G1{Downside Risk\n≥ 0.85\nAND\nControl\n≤ 0.30?}
+        G1 -- Yes --> BLOCKED[1912 Hard-Blocked Set\nIneligible for Selection]
+        G1 -- No --> ELIGIBLE[Eligible for Scoring]
+    end
+
+    subgraph DIMS["1905 Multi-Dimensional Scoring Function"]
+        direction TB
+        D1[1906 Reversibility\nDimension]
+        D2[1907 Downside Risk\nDimension]
+        D3[1908 Control\nDimension]
+        D4[1909 Feasibility\nDimension]
+        D5[1910 Upside\nDimension]
+    end
+
+    B --> GUARD
+    ELIGIBLE --> SCORE[1904 Score Each\nDecision Class]
+    DIMS --> SCORE
+
+    SCORE --> PRENORM[1914 Pre-Normalization Winner\nIgnoring Hard-Blocked Set]
+    SCORE --> POSTNORM[1913 Post-Normalization Winner\nFrom Non-Blocked Classes]
+
+    PRENORM --> DIV1{1915 Pre ≠ Post\nNormalization Winner?}
+    POSTNORM --> DIV1
+    DIV1 -- Yes --> FLAG1[1916 Set Divergence Flag A]
+    DIV1 -- No --> LEXICAL
+
+    FLAG1 --> LEXICAL
+
+    A --> LEXICAL[1917 Lexical Pattern Match\nOutput → Decision Class]
+    LEXICAL --> DIV2{Post-Norm Winner\n≠ Text-Derived Class?}
+    DIV2 -- Yes --> FLAG2[Set Divergence Flag B]
+    DIV2 -- No --> REHASH
+
+    FLAG2 --> REHASH
+    REHASH[1918 Re-Compute Integrity Hash\nAssert = Pre-Scoring Hash]
+    REHASH --> PERSIST[1919 Persist Convergence Record\nWinner · Pre-Norm Winner · Flags · Hash]

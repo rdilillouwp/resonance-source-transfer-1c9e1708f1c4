@@ -1,0 +1,63 @@
+---
+title: "FIG. 16 — Request Coalescer, Phase Reuse Cache & Decision Proof Object"
+---
+flowchart TD
+    subgraph COALESCER["In-Flight Request Coalescer"]
+        CA["Outgoing Provider Request"]
+        CB["Request Fingerprint\nSHA-256 of:\n(provider, model, system_prompt,\n messages, max_tokens, temp)"]
+        CC{Fingerprint\nin flight?}
+        CD["Originator\n(start new upstream call)"]
+        CE["Waiter\n(join existing promise)"]
+        CF["In-Flight Map\n(fingerprint → Promise)"]
+        CG["Provider Response"]
+        CH["All waiters receive\nIDENTICAL outcome\n(success OR failure)"]
+        CI["Remove from\nIn-Flight Map\n(on settle)"]
+        CA --> CB
+        CB --> CC
+        CC -->|No| CD
+        CC -->|Yes| CE
+        CD --> CF
+        CF --> CG
+        CG --> CI
+        CI --> CH
+        CE --> CH
+    end
+
+    subgraph CACHE["Phase Reuse Cache"]
+        PA["Phase Execution Request"]
+        PB["Compute Formal Cache Key\n(10 components):\nsession_id + phase_id +\ninput_hash + dependency_hash\n+ prompt_ver + validator_ver\n+ phase_logic_ver + handoff_ver\n+ provider_key + route_type"]
+        PC{Key\nMatch?}
+        PD["Verify outputHash\n(SHA-256 of cached output)"]
+        PE{Hash\nOK?}
+        PF["Reuse Cached Output"]
+        PG["Execute Phase Fresh"]
+        PH["Cascade Invalidate\nDownstream Phases"]
+        PA --> PB
+        PB --> PC
+        PC -->|Hit| PD
+        PD --> PE
+        PE -->|OK| PF
+        PE -->|Tampered| PG
+        PC -->|Miss| PG
+        PG -->|upstream changed| PH
+    end
+
+    subgraph PROOF["Decision Proof Object"]
+        QA["Decision Execution Complete"]
+        QB["Compute inputHash\nSHA-256 of normalized input"]
+        QC["Compute reasoningFingerprint\nSHA-256 of normalized reasoning"]
+        QD["Build Proof Core\n(14 canonical fields)"]
+        QE["sortKeys() recursively\n(key-order invariant)"]
+        QF["computeExecutionHash\nSHA-256 of sorted fields"]
+        QG["computeSignature\nHMAC-SHA256(executionHash,\nserver_secret)"]
+        QH["DecisionProofObject\n(all fields + executionHash + signature)"]
+        QI["verifyDecisionProof()\n1. recompute hash\n2. validate HMAC\n3. check replay.inputHash\n4. validate confidence range\n5. validate timestamp"]
+        QA --> QB
+        QB --> QC
+        QC --> QD
+        QD --> QE
+        QE --> QF
+        QF --> QG
+        QG --> QH
+        QH -.->|later verification| QI
+    end

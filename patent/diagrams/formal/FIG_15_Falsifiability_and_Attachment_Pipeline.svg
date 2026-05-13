@@ -1,0 +1,119 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="850" height="1100" viewBox="0 0 850 1100">
+<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="black"/></marker></defs>
+<rect width="850" height="1100" fill="white"/>
+<rect x="20" y="20" width="810" height="1060" fill="none" stroke="black" stroke-width="1.5"/>
+<text x="425" y="48" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="12" font-weight="bold" fill="black">FIG. 15 — Falsifiability Evaluation Layer &amp; Attachment Processing Pipeline</text>
+<rect x="40" y="65" width="380" height="600" fill="none" stroke="black" stroke-width="1" stroke-dasharray="6,3" rx="4"/>
+<text x="46" y="77" font-family="Arial,Helvetica,sans-serif" font-size="9" font-weight="bold" fill="black">Falsifiability Evaluation Layer</text>
+<rect x="55" y="90" width="350" height="55" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="59" y="100" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(FA)</text>
+<text x="230.0" y="115.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">FA: Synthesis Output</text>
+<text x="230.0" y="127.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">(Conditional Predictions Extracted)</text>
+<line x1="230" y1="145" x2="230" y2="175" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<rect x="55" y="175" width="350" height="80" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="59" y="185" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(FB)</text>
+<text x="230.0" y="201.0" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">FB: Falsifiability Capture</text>
+<text x="230.0" y="213.0" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">Observable condition gate</text>
+<text x="230.0" y="225.0" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">Vague-phrasing rejection | Timeframe parser</text>
+<text x="230.0" y="237.0" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">Content hash (prevent duplicate enrollment)</text>
+<line x1="230" y1="255" x2="230" y2="285" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<polygon points="230,287.0 310.0,312 230,337.0 150.0,312" fill="white" stroke="black" stroke-width="1.5"/>
+<text x="230" y="284.0" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(FC)</text>
+<text x="230" y="310" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" fill="black">FC: Capture</text>
+<text x="230" y="322" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" fill="black">Validation</text>
+<line x1="310" y1="312" x2="390" y2="312" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<text x="354.0" y="309.0" font-family="Arial,Helvetica,sans-serif" font-size="8" fill="black">Invalid</text>
+<line x1="390" y1="312" x2="390" y2="370" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<rect x="335" y="370" width="110" height="50" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="339" y="380" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(FX)</text>
+<text x="390.0" y="393.0" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">FX: Rejected</text>
+<text x="390.0" y="405.0" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">non-blocking</text>
+<line x1="230" y1="337" x2="230" y2="367" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<text x="234.0" y="349.0" font-family="Arial,Helvetica,sans-serif" font-size="8" fill="black">Valid</text>
+<rect x="55" y="367" width="350" height="80" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="59" y="377" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(FD)</text>
+<text x="230.0" y="393.0" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">FD: Falsifiability Record (status: PENDING)</text>
+<text x="230.0" y="405.0" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">evaluationDueAt timestamp</text>
+<text x="230.0" y="417.0" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">content hash stored</text>
+<text x="230.0" y="429.0" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">grace window for unparseable timeframes</text>
+<line x1="230" y1="447" x2="230" y2="477" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<rect x="55" y="477" width="350" height="55" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="59" y="487" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(FE)</text>
+<text x="230.0" y="502.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">FE: Background Evaluator</text>
+<text x="230.0" y="514.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">batch tick, max 200 records/tick</text>
+<line x1="230" y1="532" x2="230" y2="562" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<polygon points="230,565.0 310.0,590 230,615.0 150.0,590" fill="white" stroke="black" stroke-width="1.5"/>
+<text x="230" y="562.0" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(FF)</text>
+<text x="230" y="588" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" fill="black">FF: Due Date</text>
+<text x="230" y="600" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" fill="black">Passed?</text>
+<line x1="150" y1="590" x2="55" y2="590" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<text x="106.5" y="587.0" font-family="Arial,Helvetica,sans-serif" font-size="8" fill="black">No</text>
+<line x1="55" y1="590" x2="55" y2="407" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<line x1="55" y1="407" x2="110" y2="407" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<line x1="230" y1="615" x2="230" y2="645" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<text x="234.0" y="627.0" font-family="Arial,Helvetica,sans-serif" font-size="8" fill="black">Yes</text>
+<rect x="55" y="645" width="350" height="80" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="59" y="655" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(FG)</text>
+<text x="230.0" y="671.0" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">FG: Conservative Honesty Contract</text>
+<text x="230.0" y="683.0" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">Resolve: HELD | FALSIFIED | INCONCLUSIVE</text>
+<text x="230.0" y="695.0" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">INCONCLUSIVE when no confirming/refuting signal</text>
+<text x="230.0" y="707.0" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">system avoids generating unsupported HELD or FALSIFIED resolutions</text>
+<line x1="230" y1="725" x2="230" y2="760" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<rect x="55" y="760" width="160" height="55" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="59" y="770" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(FH)</text>
+<text x="135.0" y="785.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">FH: Calibration</text>
+<text x="135.0" y="797.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">Profile Updater</text>
+<rect x="230" y="760" width="175" height="55" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="234" y="770" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(FI)</text>
+<text x="317.5" y="785.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">FI: Accuracy Ledger</text>
+<text x="317.5" y="797.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">null rates ≠ 0 rates</text>
+<rect x="440" y="65" width="370" height="500" fill="none" stroke="black" stroke-width="1" stroke-dasharray="6,3" rx="4"/>
+<text x="446" y="77" font-family="Arial,Helvetica,sans-serif" font-size="9" font-weight="bold" fill="black">Attachment Processing Pipeline</text>
+<rect x="455" y="90" width="335" height="55" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="459" y="100" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(AA)</text>
+<text x="622.5" y="115.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">AA: Document Input</text>
+<text x="622.5" y="127.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">text, PDF, image</text>
+<line x1="622" y1="145" x2="622" y2="175" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<rect x="455" y="175" width="335" height="80" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="459" y="185" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(AB)</text>
+<text x="622.5" y="207.0" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">AB: Deterministic Chunker</text>
+<text x="622.5" y="219.0" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">8,000 char chunks | 800 char overlap</text>
+<text x="622.5" y="231.0" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">7,200 char stride | max 500 chunks</text>
+<line x1="622" y1="255" x2="622" y2="285" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<rect x="455" y="285" width="335" height="55" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="459" y="295" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(AC)</text>
+<text x="622.5" y="310.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">AC: Byte Range Tracking</text>
+<text x="622.5" y="322.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">byteRangeStart / byteRangeEnd (UTF-8)</text>
+<line x1="622" y1="340" x2="622" y2="370" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<rect x="455" y="370" width="335" height="80" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="459" y="380" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(AD)</text>
+<text x="622.5" y="396.0" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">AD: BM25 Retrieval Engine</text>
+<text x="622.5" y="408.0" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">IDF corpus scoring</text>
+<text x="622.5" y="420.0" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">TF saturation-bounded</text>
+<text x="622.5" y="432.0" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">Length normalization</text>
+<line x1="622" y1="450" x2="622" y2="480" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<rect x="455" y="480" width="335" height="55" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="459" y="490" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(AE)</text>
+<text x="622.5" y="505.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">AE: Token Budget Gate</text>
+<text x="622.5" y="517.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">30% of model context max</text>
+<line x1="622" y1="535" x2="622" y2="565" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<polygon points="622,567.0 702.0,592 622,617.0 542.0,592" fill="white" stroke="black" stroke-width="1.5"/>
+<text x="622" y="564.0" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(AF)</text>
+<text x="622" y="596" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" fill="black">AF: Budget OK?</text>
+<line x1="622" y1="617" x2="622" y2="647" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<text x="626.0" y="629.0" font-family="Arial,Helvetica,sans-serif" font-size="8" fill="black">Yes</text>
+<line x1="702" y1="592" x2="780" y2="592" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<text x="745.0" y="589.0" font-family="Arial,Helvetica,sans-serif" font-size="8" fill="black">No</text>
+<line x1="780" y1="592" x2="780" y2="680" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<rect x="455" y="647" width="335" height="55" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="459" y="657" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(AG)</text>
+<text x="622.5" y="678.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">AG: Top-N Chunks Injected into Context</text>
+<rect x="700" y="680" width="100" height="55" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="704" y="690" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(AH)</text>
+<text x="750.0" y="699.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="7" font-weight="normal" fill="black">AH: RETRIEVAL_</text>
+<text x="750.0" y="711.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="7" font-weight="normal" fill="black">FAILURE Audit</text>
+<text x="750.0" y="723.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="7" font-weight="normal" fill="black">no silent fallback</text>
+<text x="425" y="1070" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="15" font-weight="bold" fill="black">FIG. 15</text>
+<text x="425" y="1086" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="9" fill="black">Falsifiability Evaluation Layer &amp; Attachment Processing Pipeline</text>
+</svg>

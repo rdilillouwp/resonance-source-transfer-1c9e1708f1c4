@@ -1,3 +1,4 @@
+> **Technical draft materials for attorney review only. Not valid as filed. Not legal advice. Not a substitute for a registered patent attorney or patent agent. All claims and disclosures require attorney review, reformulation, and final approval before filing.**
 # Fee Calculation — Filing Day Worksheet
 
 **VERIFY every figure on the day of filing** at https://www.uspto.gov/learning-and-resources/fees-and-payment/uspto-fee-schedule. USPTO updates the fee schedule periodically; what Patent Center calculates at submission is authoritative.

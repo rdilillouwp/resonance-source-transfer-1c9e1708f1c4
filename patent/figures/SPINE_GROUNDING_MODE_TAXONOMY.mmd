@@ -1,0 +1,38 @@
+---
+title: "FIG. 21 — Phase Grounding Mode Taxonomy and Fabrication Detection"
+---
+flowchart TD
+    A([2101 Phase Grounding\nMode Assignment]) --> MT
+
+    subgraph MT["Grounding Mode Taxonomy"]
+        direction TB
+        M1[2102 STRICT-EVIDENCE MODE\nEvidence evaluation · credibility scoring\nHigh overlap threshold\nFailure = Hard Enforcement Failure]
+        M2[2103 ABSTRACT-REASONING MODE\nCognitive modeling · early analysis\nRelaxed overlap threshold\nAbstraction distance expected]
+        M3[2104 SYNTHESIS MODE\nFinal synthesis phases\nMost permissive threshold\nVocabulary divergence expected]
+        M4[2105 MIXED MODE\nAll other phases\nSoft enforcement\nFailure = Quality Demotion only]
+    end
+
+    MT --> EXT[2106 Extract Named Entities\nfrom Phase Output]
+    EXT --> RATIO[2107 Compute Entity Overlap Ratio\nFraction of Phase Entities\nPresent in User Input or\nPrior Phase Outputs]
+    RATIO --> THRESH{2108 Overlap Ratio ≥\nMode Threshold?}
+
+    THRESH -- Strict-Evidence FAIL --> HARD[2109 Hard Enforcement Failure\nSession Quality Gate Triggered]
+    THRESH -- Other Mode FAIL --> SOFT[2110 Soft Quality Demotion\nSession Quality Score Reduced]
+    THRESH -- PASS --> FAB
+
+    HARD --> FAB
+    SOFT --> FAB
+
+    subgraph FAB["2111 Concrete Claim Fabrication Detector"]
+        direction LR
+        F1[2112 Monetary Amount\nPattern Matching]
+        F2[2113 Percentage Figure\nPattern Matching]
+        F3[2114 Quoted Citation\nPattern Matching]
+    end
+
+    FAB --> CROSS{2115 Item Present\nin Phase Output\nbut Absent from\nUser Input?}
+    CROSS -- Yes --> FLAG[Flag as Potential\nFabrication Signal]
+    CROSS -- No --> LOG
+
+    FLAG --> LOG[2116 Record in\nSession Audit Log]
+    LOG --> QG[Surface to Quality Gate\nfor Weighted Scoring]

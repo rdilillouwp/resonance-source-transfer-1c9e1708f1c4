@@ -1,3 +1,4 @@
+> **Technical draft materials for attorney review only. Not valid as filed. Not legal advice. Not a substitute for a registered patent attorney or patent agent. All claims and disclosures require attorney review, reformulation, and final approval before filing.**
 # Continuation / CIP Specification — Copy-Paste Additions
 
 This file consolidates the three specification additions introduced by R1, R2, and R3 (R3 affects only claims, not the specification body — R3 entries below are pointers only). The continuation specification consists of:

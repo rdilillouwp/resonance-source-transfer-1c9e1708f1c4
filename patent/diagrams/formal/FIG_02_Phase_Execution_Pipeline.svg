@@ -1,0 +1,96 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="850" height="1100" viewBox="0 0 850 1100">
+<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="black"/></marker></defs>
+<rect width="850" height="1100" fill="white"/>
+<rect x="20" y="20" width="810" height="1060" fill="none" stroke="black" stroke-width="1.5"/>
+<text x="425" y="48" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="12" font-weight="bold" fill="black">FIG. 2 — Phase Execution Pipeline with Validation Gates</text>
+<ellipse cx="425" cy="80" rx="100" ry="20" fill="white" stroke="black" stroke-width="1.5"/>
+<text x="425" y="57" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(210)</text>
+<text x="425" y="84" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="9" fill="black">210: Receive Validated Request</text>
+<line x1="425" y1="100" x2="425" y2="130" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<rect x="295" y="130" width="260" height="55" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="299" y="140" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(211)</text>
+<text x="425.0" y="155.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="9" font-weight="normal" fill="black">211: Execution Governor</text>
+<text x="425.0" y="167.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="9" font-weight="normal" fill="black">Classify Input Complexity</text>
+<line x1="425" y1="185" x2="425" y2="215" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<polygon points="425,215.0 525.0,240 425,265.0 325.0,240" fill="white" stroke="black" stroke-width="1.5"/>
+<text x="425" y="212.0" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(212)</text>
+<text x="425" y="238" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" fill="black">212: Route Decision</text>
+<text x="425" y="250" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" fill="black">EXPRESS or ANALYZE?</text>
+<line x1="325" y1="240" x2="200" y2="290" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<text x="230" y="265" font-family="Arial,Helvetica,sans-serif" font-size="8" fill="black">EXPRESS</text>
+<rect x="90" y="290" width="220" height="55" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="94" y="300" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(213E)</text>
+<text x="200.0" y="315.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="9" font-weight="normal" fill="black">213E: Phase 1 — Baseline</text>
+<text x="200.0" y="327.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="9" font-weight="normal" fill="black">First-Pass Generation</text>
+<line x1="525" y1="240" x2="425" y2="290" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<text x="540" y="265" font-family="Arial,Helvetica,sans-serif" font-size="8" fill="black">ANALYZE</text>
+<rect x="315" y="290" width="220" height="55" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="319" y="300" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(213A)</text>
+<text x="425.0" y="315.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="9" font-weight="normal" fill="black">213A: Phase 1 — Alignment</text>
+<text x="425.0" y="327.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="9" font-weight="normal" fill="black">Calibration &amp; Domain Frame</text>
+<line x1="425" y1="345" x2="425" y2="375" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<polygon points="425,375.0 525.0,400 425,425.0 325.0,400" fill="white" stroke="black" stroke-width="1.5"/>
+<text x="425" y="372.0" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(214)</text>
+<text x="425" y="398" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" fill="black">214: Content-Aware</text>
+<text x="425" y="410" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" fill="black">Skip Gate?</text>
+<line x1="425" y1="425" x2="425" y2="455" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<text x="435" y="442" font-family="Arial,Helvetica,sans-serif" font-size="8" fill="black">Execute</text>
+<line x1="625" y1="400" x2="700" y2="400" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<text x="632" y="395" font-family="Arial,Helvetica,sans-serif" font-size="8" fill="black">Skip</text>
+<line x1="700" y1="400" x2="700" y2="480" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<rect x="315" y="455" width="220" height="55" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="319" y="465" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(216)</text>
+<text x="425.0" y="480.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="9" font-weight="normal" fill="black">216: Phase N — Active Phase</text>
+<text x="425.0" y="492.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="9" font-weight="normal" fill="black">LLM Call + Validation</text>
+<line x1="425" y1="510" x2="425" y2="540" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<polygon points="425,540.0 525.0,565 425,590.0 325.0,565" fill="white" stroke="black" stroke-width="1.5"/>
+<text x="425" y="537.0" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(217)</text>
+<text x="425" y="563" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" fill="black">217: Validation</text>
+<text x="425" y="575" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" fill="black">Passed?</text>
+<line x1="525" y1="565" x2="750" y2="565" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<text x="560" y="558" font-family="Arial,Helvetica,sans-serif" font-size="8" fill="black">FAIL &lt;3</text>
+<line x1="750" y1="565" x2="750" y2="480" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<line x1="750" y1="480" x2="535" y2="480" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<rect x="315" y="455" width="220" height="55" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="319" y="465" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(216)</text>
+<text x="425.0" y="480.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="9" font-weight="normal" fill="black">216: Phase N — Active Phase</text>
+<text x="425.0" y="492.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="9" font-weight="normal" fill="black">LLM Call + Validation</text>
+<line x1="425" y1="590" x2="425" y2="620" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<text x="435" y="608" font-family="Arial,Helvetica,sans-serif" font-size="8" fill="black">FAIL ≥3 / Hardlock</text>
+<rect x="315" y="620" width="220" height="55" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="319" y="630" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(500)</text>
+<text x="425.0" y="645.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="9" font-weight="normal" fill="black">500: Hardlock Manager</text>
+<text x="425.0" y="657.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="9" font-weight="normal" fill="black">Terminate Session</text>
+<line x1="200" y1="590" x2="200" y2="680" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<text x="205" y="635" font-family="Arial,Helvetica,sans-serif" font-size="8" fill="black">PASS</text>
+<rect x="90" y="680" width="220" height="50" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="94" y="690" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(221)</text>
+<text x="200.0" y="703.0" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="9" font-weight="normal" fill="black">221: Compute Phase Hash</text>
+<text x="200.0" y="715.0" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="9" font-weight="normal" fill="black">Append to Proof Chain</text>
+<line x1="200" y1="730" x2="200" y2="775" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<polygon points="200,777.5 290.0,800 200,822.5 110.0,800" fill="white" stroke="black" stroke-width="1.5"/>
+<text x="200" y="774.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(222)</text>
+<text x="200" y="804" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" fill="black">222: More Phases?</text>
+<line x1="110" y1="800" x2="40" y2="800" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<text x="60" y="795" font-family="Arial,Helvetica,sans-serif" font-size="8" fill="black">Yes</text>
+<line x1="40" y1="800" x2="40" y2="415" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<line x1="40" y1="415" x2="315" y2="415" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<line x1="200" y1="822" x2="200" y2="860" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<text x="204.0" y="838.0" font-family="Arial,Helvetica,sans-serif" font-size="8" fill="black">No</text>
+<rect x="90" y="860" width="220" height="55" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="94" y="870" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(223)</text>
+<text x="200.0" y="885.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="9" font-weight="normal" fill="black">223: Synthesis Engine</text>
+<text x="200.0" y="897.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="9" font-weight="normal" fill="black">Final Answer Generation</text>
+<line x1="315" y1="480" x2="300" y2="480" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<line x1="300" y1="480" x2="300" y2="860" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<line x1="300" y1="887" x2="315" y2="887" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<line x1="535" y1="887" x2="700" y2="887" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<rect x="315" y="860" width="500" height="55" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="319" y="870" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(224-226)</text>
+<text x="565.0" y="891.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">224-226: Publication Contract — certified / advisory / withheld</text>
+<line x1="700" y1="887" x2="700" y2="700" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<line x1="700" y1="650" x2="755" y2="650" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<text x="425" y="1070" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="15" font-weight="bold" fill="black">FIG. 2</text>
+<text x="425" y="1086" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="9" fill="black">Phase Execution Pipeline with Validation Gates</text>
+</svg>

@@ -1,0 +1,123 @@
+These two are actually in pretty good shape overall.  ￼  ￼
+
+The actual fixes I would make:
+
+1. FIX THE INVENTION TITLE LENGTH IF POSSIBLE
+
+Current title:
+
+“SYSTEM AND METHOD FOR DETERMINISTIC MULTI-PHASE ARTIFICIAL INTELLIGENCE OUTPUT GOVERNANCE WITH CRYPTOGRAPHIC EXECUTION PROOF AND CONFIDENCE-TIERED PUBLICATION CONTROL”  ￼
+
+It is extremely long.
+
+Not fatal.
+But cumbersome.
+
+A cleaner filing title would help:
+Example:
+
+* “SYSTEM AND METHOD FOR AI OUTPUT GOVERNANCE WITH CRYPTOGRAPHIC EXECUTION VERIFICATION”
+
+or similar.
+
+Not legally required —
+but strongly recommended.
+
+2. MICRO ENTITY FORM: YOU MUST FILL THE APPLICATION COUNT
+
+Currently:
+
+“______ (enter 0 if none; must be 4 or fewer)”  ￼
+
+Leaving blank is bad.
+
+If true:
+put:
+
+0
+
+3. MICRO ENTITY FORM: YOU MUST CHECK THE YES BOX
+
+Currently:
+
+“☐ YES”  ￼
+
+Must actually be checked before submission.
+
+4. DATES CANNOT BE LEFT BLANK AT FILING
+
+Both forms still contain:
+
+___________________________  ￼  ￼
+
+Must be dated at execution/signature time.
+
+5. MAKE SURE THE SIGNATURE STYLE MATCHES EXACTLY ACROSS FORMS
+
+Currently:
+
+/Russell DiLillo/  ￼
+
+Good.
+
+Keep identical formatting everywhere:
+
+* same capitalization,
+* same spacing,
+* same slash formatting.
+
+6. DECLARATION: REMOVE “I QUALIFY AUTOMATICALLY”
+
+Current:
+
+“As an independent inventor I qualify automatically.”  ￼
+
+That wording is sloppy/legal-conclusion-ish.
+
+Safer:
+
+* remove the sentence entirely,
+    or
+* replace with:
+    “I qualify as a small entity under 37 C.F.R. § 1.27.”
+
+7. VERIFY THE MICRO ENTITY INCOME LIMIT IS CURRENT
+
+Current:
+
+$239,754  ￼
+
+These limits update yearly.
+
+Verify the exact limit for filing year before submission.
+
+8. IMPORTANT:
+    MAKE SURE THE NAME MATCHES THE ADS EXACTLY
+
+Right now:
+
+Russell DiLillo  ￼
+
+That exact capitalization/spelling must match:
+
+* ADS
+* declaration
+* application
+* signatures
+* assignment docs
+* Patent Center account
+
+exactly.
+
+9. NOTHING ELSE HERE IS A MAJOR PROBLEM
+
+Honestly:
+these forms are cleaner than the spec at this point.
+
+The real remaining work is:
+
+* claims,
+* final spec wording cleanup,
+* figure cleanup/corruption fixes,
+* ADS verification,
+* and filing package consistency.

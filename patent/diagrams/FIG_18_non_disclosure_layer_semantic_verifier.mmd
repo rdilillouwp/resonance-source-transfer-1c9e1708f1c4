@@ -1,0 +1,65 @@
+---
+title: "FIG. 18 — Non-Disclosure Layer, Semantic Verifier & ECRE Conflict Engine"
+---
+flowchart TD
+    subgraph NDL["Non-Disclosure Layer"]
+        NA["AI Model Call Preparation"]
+        NB["Inject NDL Instruction Layer\n• Permitted: conclusion, confidence,\n  validation outcome, conflict status,\n  revision status, change conditions,\n  input sufficiency\n• Prohibited: mechanism, phase names,\n  internal labels, chain-of-thought"]
+        NC["Mandatory Abstraction Rule\n(mechanism → outcome language)"]
+        ND["Non-Reconstruction Standard\n(skilled reader cannot reconstruct\n architecture from response)"]
+        NE["Prompt Inspector\n• Protocol extraction detection\n• Self-reference detection\n• Recursive restart detection"]
+        NF{Extraction\nAttempt?}
+        NG["Meta-Handler\n(redirect to permitted\n surface categories)"]
+        NH["Normal Execution\nwith NDL active"]
+        NA --> NB
+        NB --> NC
+        NC --> ND
+        ND --> NE
+        NE --> NF
+        NF -->|Yes| NG
+        NF -->|No| NH
+    end
+
+    subgraph SEMVER["Semantic Verifier (AI-powered)"]
+        SA["Phase Output (current)"]
+        SB["Prior Phase Outputs"]
+        SC["Entity Continuity Check\n(% of prior entities in current)"]
+        SD["Contradiction Detection\n(affirmation-negation pattern pairs)"]
+        SE["Tone Shift Detection\n(formal/casual marker density delta)"]
+        SF["Composite Score\n≥0.7 → pass\n0.4-0.7 → degraded\n<0.4 → fail"]
+        SG["LLM Coherence Judge\n(gpt-4.1-mini, 15s timeout,\n 500 token cap)\nCoherence 0-10\nContradiction Y/N\nUnsupported Inference Y/N"]
+        SH{Verdict}
+        SI["pass / repairable /\nmajor_failure"]
+        SA --> SC
+        SA --> SD
+        SA --> SE
+        SB --> SC
+        SB --> SD
+        SB --> SE
+        SC --> SF
+        SD --> SF
+        SE --> SF
+        SA --> SG
+        SB --> SG
+        SG --> SH
+        SH --> SI
+    end
+
+    subgraph ECRE["ECRE Conflict Engine"]
+        EA["Evidence Claim A"]
+        EB["Evidence Claim B"]
+        EC["5-Dimension Alignment\n• construct\n• population\n• temporal\n• artifact\n• measurement"]
+        ED["Conflict Classification\nduplicate / mismatch /\nno_conflict / partial /\nstrong / unresolved"]
+        EE{Strong\nConflict?}
+        EF["Source Authority Hierarchy\nA=10, D=8, B=9, C=7,\nI=6, E=5, F=4, H=2, G=1, J=0"]
+        EG["Winner / Loser\nAdjusted Weights"]
+        EH["Memory Effect:\nmemory_blocked /\nquarantined / allowed"]
+        EA --> EC
+        EB --> EC
+        EC --> ED
+        ED --> EE
+        EE -->|Yes| EF
+        EF --> EG
+        EG --> EH
+        EE -->|No| EH
+    end

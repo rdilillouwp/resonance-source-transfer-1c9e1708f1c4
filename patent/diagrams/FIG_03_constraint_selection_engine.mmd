@@ -1,0 +1,27 @@
+---
+title: "FIG. 3 — Constraint Selection Engine (CSE): Dominant Constraint Determination"
+---
+flowchart TD
+    INPUT([400: CSE Entry Point\nReceive Raw Constraint Set]) --> PARSE[401: Atomic Constraint Parser\nDecompose Constraint Blobs]
+    PARSE --> EXTRACT[402: Extract Constraint Atoms\nNormalize & Deduplicate]
+
+    EXTRACT --> SCORE_GRID["403: Multi-Axis Scoring Grid\n───────────────────────────\nw1 · Severity Score\nw2 · Breadth Score\nw3 · Reversibility Score\nw4 · Stakeholder Impact\nw5 · Temporal Urgency"]
+
+    SCORE_GRID --> RANK[404: Rank All Constraints\nby Composite Score]
+    RANK --> DOMINANCE{405: Unique Dominant\nConstraint Identified?}
+
+    DOMINANCE -->|Yes — clear winner| SELECT[406: Select Dominant Constraint\nLock as Governing Rule]
+    DOMINANCE -->|No — tie detected| TIEBREAK[407: Tie-Break Protocol\nApply Severity → Reversibility\nPriority Cascade]
+    TIEBREAK --> SELECT
+
+    SELECT --> CONFLICT{408: Cross-Constraint\nConflict Check}
+    CONFLICT -->|Conflict found| RESOLVE[409: Conflict Resolution\nDefer to Dominant + Flag]
+    CONFLICT -->|No conflict| INJECT[410: Inject into DecisionRuntimeState\nPropagate to All Phases]
+    RESOLVE --> INJECT
+
+    INJECT --> ENFORCE[411: Phase-Level Enforcement\nConstraint Inherited per Phase]
+    ENFORCE --> AUDIT_C[412: Log Constraint Decision\nAudit Trail Entry]
+    AUDIT_C --> DONE([413: Constraint Locked\nPhase Execution Authorized])
+
+    style SCORE_GRID fill:#1a1a2e,color:#d4af37,stroke:#d4af37
+    style SELECT fill:#0d2137,color:#00ff88,stroke:#00ff88

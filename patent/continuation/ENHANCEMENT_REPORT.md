@@ -1,3 +1,4 @@
+> **Technical draft materials for attorney review only. Not valid as filed. Not legal advice. Not a substitute for a registered patent attorney or patent agent. All claims and disclosures require attorney review, reformulation, and final approval before filing.**
 # ENHANCEMENT REPORT
 
 This report records the targeted enhancement pass applied on top of the round-6 final patch. The pass is additive only: it inserts five clarifying paragraphs into the DETAILED DESCRIPTION of `PATENT_SPECIFICATION.md` and appends one dependent claim to `CLAIMS.md`. No existing language was modified, removed, restructured, or renumbered.

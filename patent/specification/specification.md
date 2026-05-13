@@ -1,3 +1,4 @@
+> **Technical draft materials for attorney review only. Not valid as filed. Not legal advice. Not a substitute for a registered patent attorney or patent agent. All claims and disclosures require attorney review, reformulation, and final approval before filing.**
 # SPECIFICATION
 
 **This file is a Markdown navigation wrapper, NOT the filing source.** The canonical, full-prose USPTO-section-ordered specification body that you convert to `SPECIFICATION_FOR_FILING.pdf` is `patent/specification/specification.txt` (~2,155 lines, Sections 1 through 9). This `specification.md` mirrors the same USPTO section order at a structural level so reviewers can navigate, but every section below explicitly cross-references the corresponding numbered section in `specification.txt` for the full prose. See `patent/filing/PATENT_CENTER_WALKTHROUGH.md` §1 for the filing assembly procedure.

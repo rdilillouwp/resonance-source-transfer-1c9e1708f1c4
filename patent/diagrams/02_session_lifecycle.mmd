@@ -1,0 +1,45 @@
+---
+title: "FIG. 2 — Full Session Lifecycle Flowchart"
+---
+flowchart TD
+    A(["User submits input\nPOST /api/sessions"]) --> B["API validates request\ntoken, rate limit, CSRF"]
+    B --> C["Create session record\nstatus: pending"]
+    C --> D["Execution Governor\nclassifyInput — weighted 5-D scoring"]
+    D --> E{"Protected category\nmatch?"}
+    E -- Yes --> F["Apply minimum tier floor\nforce standard or deep"]
+    E -- No --> G["Assign complexity tier\nexpress / standard / deep"]
+    F --> G
+    G --> H["Map to route profile\nassign ordered phase list"]
+    H --> I["Session status: in_progress"]
+    I --> J["Phase Controller:\nrunSessionToCompletion"]
+    J --> K{"Next phase\nin route?"}
+    K -- Yes --> L["Build PhaseExecutionContext\nprior outputs + DecisionState + memory"]
+    L --> M["Four-Layer Contract\nphase entry evaluation\nL1 + L2 required now"]
+    M --> N["executePhase: AI provider call\nwith shielded prompt"]
+    N --> O["Phase Validator:\nvalidate output"]
+    O --> P{"Hardlock\ncondition?"}
+    P -- Yes --> Q["triggerHardlock\natomic write + credit restore + audit"]
+    Q --> R(["Session: hardlocked\nUser receives sanitized reason\nCredits restored"])
+    P -- No --> S["mergeStateDelta:\naccumulate DecisionState\nauthority-tier enforcement"]
+    S --> T{"Decision-type\nphase?"}
+    T -- Yes --> U["Constraint Selection Engine\nextract → normalize → tournament → lock"]
+    U --> S
+    T -- No --> K
+    K -- Route complete --> V["Cross-Phase Referee\nevaluate R1–R6 in priority order"]
+    V --> W{"Blocking\nviolation?"}
+    W -- Yes, repairable --> X["Re-execute affected phase\nwith stricter prompting"]
+    X --> W
+    W -- Yes, unrepairable --> Y["Action: withhold\nsuppress certificate"]
+    Y --> Z(["Delivery: withhold_message artifact"])
+    W -- No --> AA["synthesizeFinalAnswer\nbuild canonical shell output"]
+    AA --> BB["ADES Containment:\nartifact class gate + diagnostic leak scan"]
+    BB --> CC{"Artifact\napproved?"}
+    CC -- No --> DD["buildWithholdArtifact\nwithhold_message class"]
+    CC -- Yes --> EE["Delivery Gate:\nstructural completeness checks"]
+    DD --> EE
+    EE --> FF{"Gate\npassed?"}
+    FF -- No --> GG(["Delivery blocked: failed_structural"])
+    FF -- Yes --> HH["Terminal Authority:\nmap internal state to publication state"]
+    HH --> II["atomicFinalizeSession\nsingle DB transaction — all terminal fields"]
+    II --> JJ["Async post-delivery:\nCertificate Generator\nOutput Bundle\nEmergence Detector\nQuality Gate"]
+    II --> KK(["Session: completed\nUser receives finalPublicAnswer\npublicationState: certified/advisory/withheld"])

@@ -1,0 +1,112 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="850" height="1100" viewBox="0 0 850 1100">
+<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="black"/></marker></defs>
+<rect width="850" height="1100" fill="white"/>
+<rect x="20" y="20" width="810" height="1060" fill="none" stroke="black" stroke-width="1.5"/>
+<text x="425" y="48" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="12" font-weight="bold" fill="black">FIG. 13 — ADES Containment, Artifact Class System &amp; Delivery Gate</text>
+<rect x="40" y="65" width="380" height="220" fill="none" stroke="black" stroke-width="1" stroke-dasharray="6,3" rx="4"/>
+<text x="46" y="77" font-family="Arial,Helvetica,sans-serif" font-size="9" font-weight="bold" fill="black">1300: ADES Containment States (Runtime-Only)</text>
+<rect x="55" y="85" width="350" height="32" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="59" y="95" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(1301)</text>
+<text x="230.0" y="105.0" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="7" font-weight="normal" fill="black">ades_ok  —  No violations</text>
+<rect x="55" y="122" width="350" height="32" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="59" y="132" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(1302)</text>
+<text x="230.0" y="142.0" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="7" font-weight="normal" fill="black">ades_warning_recoverable  —  Minor; recoverable</text>
+<rect x="55" y="159" width="350" height="32" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="59" y="169" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(1303)</text>
+<text x="230.0" y="179.0" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="7" font-weight="normal" fill="black">ades_contradiction_repairable  —  Repair attempted</text>
+<rect x="55" y="196" width="350" height="32" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="59" y="206" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(1304)</text>
+<text x="230.0" y="216.0" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="7" font-weight="normal" fill="black">ades_contradiction_unresolved  —  Repair failed → BLOCK</text>
+<rect x="55" y="233" width="350" height="32" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="59" y="243" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(1305)</text>
+<text x="230.0" y="253.0" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="7" font-weight="normal" fill="black">ades_blocking_withhold_required  —  withhold-required state</text>
+<rect x="440" y="65" width="370" height="220" fill="none" stroke="black" stroke-width="1" stroke-dasharray="6,3" rx="4"/>
+<text x="446" y="77" font-family="Arial,Helvetica,sans-serif" font-size="9" font-weight="bold" fill="black">1310: Artifact Class Taxonomy</text>
+<rect x="455" y="85" width="340" height="22" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="459" y="95" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(1311)</text>
+<text x="625.0" y="100.0" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="7" font-weight="normal" fill="black">user_final_answer  → DELIVERABLE</text>
+<rect x="455" y="112" width="340" height="22" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="459" y="122" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(1312)</text>
+<text x="625.0" y="127.0" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="7" font-weight="normal" fill="black">withhold_message  → DELIVERABLE (withhold path)</text>
+<rect x="455" y="139" width="340" height="22" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="459" y="149" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(1313)</text>
+<text x="625.0" y="154.0" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="7" font-weight="normal" fill="black">user_partial_answer  → CONDITIONAL</text>
+<rect x="455" y="166" width="340" height="22" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="459" y="176" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(1314)</text>
+<text x="625.0" y="181.0" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="7" font-weight="normal" fill="black">internal_enforcement_diagnostic  → BLOCKED</text>
+<rect x="455" y="193" width="340" height="22" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="459" y="203" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(1315)</text>
+<text x="625.0" y="208.0" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="7" font-weight="normal" fill="black">audit_note  → BLOCKED</text>
+<rect x="455" y="220" width="340" height="22" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="459" y="230" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(1316)</text>
+<text x="625.0" y="235.0" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="7" font-weight="normal" fill="black">quality_gate_note  → BLOCKED</text>
+<rect x="455" y="247" width="340" height="22" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="459" y="257" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(1317)</text>
+<text x="625.0" y="262.0" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="7" font-weight="normal" fill="black">phase_intermediate  → BLOCKED</text>
+<rect x="40" y="305" width="760" height="130" fill="none" stroke="black" stroke-width="1" stroke-dasharray="6,3" rx="4"/>
+<text x="46" y="317" font-family="Arial,Helvetica,sans-serif" font-size="9" font-weight="bold" fill="black">1320: ADES Diagnostic Leak Scanner</text>
+<rect x="55" y="330" width="720" height="90" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="59" y="340" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(1321)</text>
+<text x="415.0" y="367.0" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">1321: Regex Bank — Scans for: ades_ok, ades_warning_*, ades_contradiction_*, [ades],</text>
+<text x="415.0" y="379.0" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">ades state, enforcement state, decision space contradiction, route_contamination_detected,</text>
+<text x="415.0" y="391.0" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">all InternalTerminalState identifiers — Bank extends automatically when new identifiers added</text>
+<rect x="250" y="450" width="200" height="55" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="254" y="460" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(1340)</text>
+<text x="350.0" y="475.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="9" font-weight="normal" fill="black">1340: Candidate Output</text>
+<text x="350.0" y="487.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="9" font-weight="normal" fill="black">Produced by Synthesis Engine</text>
+<line x1="350" y1="505" x2="350" y2="535" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<polygon points="350,537.0 450.0,562 350,587.0 250.0,562" fill="white" stroke="black" stroke-width="1.5"/>
+<text x="350" y="534.0" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(1341)</text>
+<text x="350" y="560" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" fill="black">1341: Artifact Class</text>
+<text x="350" y="572" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" fill="black">Check</text>
+<line x1="250" y1="562" x2="100" y2="562" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<text x="110" y="557" font-family="Arial,Helvetica,sans-serif" font-size="8" fill="black">Non-deliverable</text>
+<line x1="100" y1="562" x2="100" y2="617" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<line x1="350" y1="587" x2="350" y2="617" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<text x="354.0" y="599.0" font-family="Arial,Helvetica,sans-serif" font-size="8" fill="black">Deliverable</text>
+<rect x="40" y="617" width="130" height="55" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="44" y="627" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(1342)</text>
+<text x="105.0" y="642.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">1342: BLOCKED</text>
+<text x="105.0" y="654.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">BY CLASS</text>
+<rect x="285" y="617" width="130" height="55" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="289" y="627" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(1343)</text>
+<text x="350.0" y="642.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">1343: ADES Leak</text>
+<text x="350.0" y="654.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">Scan</text>
+<polygon points="350,692.0 440.0,717 350,742.0 260.0,717" fill="white" stroke="black" stroke-width="1.5"/>
+<text x="350" y="689.0" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(1344)</text>
+<text x="350" y="721" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" fill="black">1344: Leak Found?</text>
+<line x1="350" y1="672" x2="350" y2="692" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<line x1="440" y1="717" x2="550" y2="717" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<text x="499.0" y="714.0" font-family="Arial,Helvetica,sans-serif" font-size="8" fill="black">Clean</text>
+<line x1="550" y1="717" x2="550" y2="770" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<line x1="350" y1="742" x2="350" y2="780" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<text x="354.0" y="758.0" font-family="Arial,Helvetica,sans-serif" font-size="8" fill="black">Leak found</text>
+<rect x="285" y="780" width="130" height="55" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="289" y="790" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(1344b)</text>
+<text x="350.0" y="805.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">1344: BLOCKED</text>
+<text x="350.0" y="817.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">Leak Detected</text>
+<polygon points="550,770.0 640.0,795 550,820.0 460.0,795" fill="white" stroke="black" stroke-width="1.5"/>
+<text x="550" y="767.0" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(1345)</text>
+<text x="550" y="799" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" fill="black">1345: ADES State?</text>
+<line x1="550" y1="820" x2="550" y2="860" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<text x="554.0" y="837.0" font-family="Arial,Helvetica,sans-serif" font-size="8" fill="black">ades_ok / warning</text>
+<line x1="460" y1="795" x2="380" y2="795" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<text x="424.0" y="792.0" font-family="Arial,Helvetica,sans-serif" font-size="8" fill="black">blocking/unresolved</text>
+<line x1="380" y1="795" x2="380" y2="860" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<rect x="490" y="860" width="130" height="55" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="494" y="870" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(1349)</text>
+<text x="555.0" y="885.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">1349: DELIVERED</text>
+<text x="555.0" y="897.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">Payload Frozen</text>
+<rect x="310" y="860" width="130" height="55" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="314" y="870" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(1346)</text>
+<text x="375.0" y="885.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">1346: WITHHELD</text>
+<text x="375.0" y="897.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">withhold_message</text>
+<line x1="555" y1="915" x2="555" y2="955" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<rect x="420" y="955" width="280" height="55" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="424" y="965" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(1350)</text>
+<text x="560.0" y="980.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">1350: ASYNC Post-Delivery</text>
+<text x="560.0" y="992.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">Quality gate, ECPE, certificates</text>
+<text x="425" y="1070" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="15" font-weight="bold" fill="black">FIG. 13</text>
+<text x="425" y="1086" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="9" fill="black">ADES Containment, Artifact Class System &amp; Delivery Gate State Machine</text>
+</svg>

@@ -1,0 +1,37 @@
+---
+title: "FIG. 12 — Tone Classifier (TC1–TC8) with Terminal Precedence & SLFL Hardening System"
+---
+flowchart TD
+    subgraph TONE["1200: Tone Classifier (Deterministic)"]
+        INPUT_T([1201: Raw User Input]) --> NORM[1202: normalizeInput\nLowercase + whitespace strip\nPreserve original for audit]
+
+        NORM --> DETECTORS["1203: Parallel Pure Detectors (Side-Effect Free)\n────────────────────────────────────────────\ndetectAdversarialPhrases → adversarial hits\ndetectMetaSystemReferences → meta hits\ndetectDirectiveModals → directive hits\ndetectGenerativeVerbs → generative hits\ndetectHedgingTokens → hedging hits\ndetectMultiClauseQuestion → structural\ndetectSentenceInitialBareVerb → imperative\ndetectTc7Signals → meta-systemic\ncomputeAffectiveDensity → density ratio"]
+
+        DETECTORS --> PRECEDENCE["1204: Terminal Precedence Chain\n(First-Match-Wins)\n─────────────────────────────\nTC5: Adversarial-Hostile     ← HIGHEST\nTC8: Affective-Expressive\nTC2: Directive-Imperative\nTC6: Hedging-Uncertain\nTC4: Evaluative-Comparative\nTC3: Generative-Creative\nTC7: Meta-Systemic\nTC1: Analytic-Neutral        ← LOWEST"]
+
+        PRECEDENCE --> WINNER[1205: First bucket meeting\nthreshold WINS\nAll others → suppressedCompetingSignals]
+
+        WINNER --> RESULT["1206: ToneClassificationResult\n• toneCode: TC1–TC8\n• matchedSignals\n• dominantSignals\n• suppressedCompetingSignals\n• decisionPath (full ordered trace)\n• fallbackUsed\nProperty: same input → same output, always"]
+    end
+
+    RESULT --> ROUTING[1207: Route + Phase Set\n+ Synthesis Mode\nDetermined by toneCode]
+
+    subgraph SLFL["1210: Self-Learning Failure Hardening (Post-Run)"]
+        SESSION_END([1211: Session Completes]) --> DETECT[1212: M-SLF1: Failure Detector\nDid ADES pass?\nHard-fail cap reached?]
+
+        DETECT -->|Failure found| CLASSIFY["1213: M-SLF2: Failure Classifier\n12 Failure Codes:\nF1: Constraint Ignored\nF2: Invented Option\nF3: Decorative Constraint\nF4: No Sacrifice Named\nF5: Single-Layer Capture\nF6: Safety Language Avoidance\nF7: Pressure Reduced vs Solved\nF8: Vague Reversal\nF9: Risk-Tradeoff Misaligned\nF10: Compressed Reasoning\nF11: ADES Hard-Fail Cap\nF12: Causal Dominance Fail"]
+
+        CLASSIFY --> SEVERITY[1214: M-SLF3: Severity Scorer\n1-5 (F11,F12 → mandatory 5)]
+        SEVERITY --> BSIG[1215: Compute Behavioral Signature\nSHA-256(phaseRoute | retries |\nvalidators | symbols)]
+        BSIG --> RECUR[1216: M-SLF4: Recurrence Engine\nThreshold A(1)→record\nThreshold B(2)→escalate\nThreshold C(3)→auto-rule\nThreshold D(5)→root-cause]
+
+        RECUR -->|Threshold C| DRIFT_GUARD{1217: M-SLF7: Drift Guard\nRule exhibits:\nscope broadening?\nconstraint weakening?\ncommitment softening?\nsilent policy change?}
+        DRIFT_GUARD -->|Reject| REJECTED[1218: Rule Rejected\nAudit Log]
+        DRIFT_GUARD -->|Pass| REGISTRY[1219: M-SLF6: Reinforcement\nRegistry\nRule stored with confidence score]
+
+        REGISTRY --> PRE_RUN[1220: M-SLF9: Pre-Run Injection\nSimilarity ≥ 0.72 → inject\ninto next matching session]
+    end
+
+    style PRECEDENCE fill:#1a1a2e,color:#d4af37,stroke:#d4af37
+    style CLASSIFY fill:#0d2137,color:#ff9999,stroke:#ff9999
+    style DRIFT_GUARD fill:#3a0000,color:#ff6666,stroke:#ff6666

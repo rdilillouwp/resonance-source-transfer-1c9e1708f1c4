@@ -1,0 +1,36 @@
+---
+title: "FIG. 2 — Adaptive Phase Execution Pipeline with Content-Aware Skipping"
+---
+flowchart TD
+    START([210: Receive Validated Request]) --> CLASSIFY[211: Execution Governor\nClassify Input Complexity]
+    CLASSIFY --> ROUTE{212: Route Decision\nEXPRESS or ANALYZE?}
+
+    ROUTE -->|EXPRESS| EP1[213E: Phase 1 — Baseline\nFirst-Pass Generation]
+    ROUTE -->|ANALYZE| AP1[213A: Phase 1 — Alignment\nCalibration & Domain Frame]
+
+    AP1 --> SKIP1{214: Content-Aware\nSkip Gate}
+    SKIP1 -->|"Skip — not applicable"| SKIP_LOG1[215: Log Dimmed Phase\nSkip Reason Recorded]
+    SKIP1 -->|"Execute"| AP2[216: Phase N — Active Phase\nLLM Call + Validation]
+
+    AP2 --> RETRY{217: Validation\nPassed?}
+    RETRY -->|"FAIL — attempt < 3"| BACKOFF[218: Exponential Backoff\nRetry with Correction]
+    BACKOFF --> AP2
+    RETRY -->|"FAIL — attempt ≥ 3"| HARD_CHECK{219: Hardlock\nEligibility?}
+    HARD_CHECK -->|Yes| HARDLOCK[500: Hardlock Manager\nTerminate Session]
+    HARD_CHECK -->|No| ADVISORY[220: Emit Advisory\nDegraded Output]
+    RETRY -->|PASS| PROOF_HASH[221: Compute Phase Hash\nAppend to Proof Chain]
+
+    PROOF_HASH --> SKIP_LOG1
+    SKIP_LOG1 --> NEXT{222: More\nPhases?}
+    NEXT -->|Yes| SKIP1
+    NEXT -->|No| SYNTH[223: Synthesis Engine\nFinal Answer Generation]
+
+    EP1 --> SYNTH
+    SYNTH --> AQC[224: Artifact Quality Contract\nBuild ArtifactDocument]
+    AQC --> MCC[225: Master Coherence Contract\nResolve Publication State]
+    MCC --> TERMINAL[226: Terminal Authority\ncertified / advisory / withheld]
+    TERMINAL --> CERT[700: Issue Proof Certificate]
+    CERT --> DONE([227: Session Complete])
+
+    HARDLOCK --> DONE
+    ADVISORY --> SYNTH

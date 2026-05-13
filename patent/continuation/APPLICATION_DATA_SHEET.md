@@ -1,3 +1,4 @@
+> **Technical draft materials for attorney review only. Not valid as filed. Not legal advice. Not a substitute for a registered patent attorney or patent agent. All claims and disclosures require attorney review, reformulation, and final approval before filing.**
 # APPLICATION DATA SHEET (ADS)
 
 *Equivalent in form to USPTO Form PTO/AIA/14. This document carries placeholder values for fields that must be supplied by the inventors and counsel of record at filing time. Do not file as-is; complete the bracketed fields first.*

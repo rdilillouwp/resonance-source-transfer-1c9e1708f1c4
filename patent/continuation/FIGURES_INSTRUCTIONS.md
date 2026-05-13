@@ -1,3 +1,4 @@
+> **Technical draft materials for attorney review only. Not valid as filed. Not legal advice. Not a substitute for a registered patent attorney or patent agent. All claims and disclosures require attorney review, reformulation, and final approval before filing.**
 # FIGURES — BUILD INSTRUCTIONS
 
 This document provides step-by-step instructions for recreating each of the five figures described in the DRAWINGS document, in two diagramming tools: **draw.io** (also known as diagrams.net) and **Figma**. Component reference numbers and labels match those in the DRAWINGS document.

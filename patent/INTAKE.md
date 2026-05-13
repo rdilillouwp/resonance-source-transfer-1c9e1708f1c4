@@ -1,3 +1,4 @@
+> **Technical draft materials for attorney review only. Not valid as filed. Not legal advice. Not a substitute for a registered patent attorney or patent agent. All claims and disclosures require attorney review, reformulation, and final approval before filing.**
 # Patent Filing Intake — RESONANCE Protocol
 
 **Purpose:** Information you (the inventor) must supply or verify before submitting the application. Every `[USER: ...]` placeholder in this filing package must be replaced with your actual data before you click Submit on USPTO Patent Center. Every `[VERIFY: ...]` placeholder marks a fee, threshold, or USPTO procedural value that you must confirm against the live USPTO website on the day you file (USPTO updates fees periodically and an outdated value will cause rejection or wrong payment).

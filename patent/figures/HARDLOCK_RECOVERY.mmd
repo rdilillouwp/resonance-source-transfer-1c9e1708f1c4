@@ -1,0 +1,67 @@
+%% RESONANCE Runtime Engine — Hardlock State Machine and Recovery (FIG. 4)
+%% Draft for attorney review only. Not valid as filed. Not legal advice.
+%% All claims and disclosures require attorney review, reformulation, and final approval before filing.
+
+stateDiagram-v2
+    [*] --> ACTIVE : Session created
+
+    ACTIVE --> PHASE_RUNNING : Execution Governor routes session
+
+    PHASE_RUNNING --> VALIDATION_PASS : Phase output satisfies\nvalidation gate
+    PHASE_RUNNING --> VALIDATION_FAIL : Phase output does not\nsatisfy validation gate
+
+    VALIDATION_PASS --> PROOF_APPEND : Phase hash computed\nAppended to proof chain
+    PROOF_APPEND --> PHASE_RUNNING : Additional phases remain
+    PROOF_APPEND --> SYNTHESIZING : All phases complete
+
+    VALIDATION_FAIL --> RETRY_1 : Attempt 1 — exponential backoff
+    RETRY_1 --> PHASE_RUNNING : Retry succeeds
+    RETRY_1 --> RETRY_2 : Retry fails
+    RETRY_2 --> PHASE_RUNNING : Retry succeeds
+    RETRY_2 --> HARDLOCK_EVAL : All retries exhausted
+
+    HARDLOCK_EVAL --> HARDLOCK_TRIGGERED : Session matches\nenumerated canonical code
+    HARDLOCK_EVAL --> ADVISORY_RECOVERY : Decision shape detected\nAdvisory recovery criteria met
+    HARDLOCK_EVAL --> SYNTHESIZING : Non-blocking failure\nDegraded path
+
+    ADVISORY_RECOVERY --> SYNTHESIZING : Last validated phase output\npromoted to synthesis input
+
+    HARDLOCK_TRIGGERED --> HARDLOCK_ACTIVE : Canonical code assigned\nSanitized reason prepared\nAudit log written
+
+    state HARDLOCK_ACTIVE {
+        [*] --> TERMINAL_LOCK_SET
+        TERMINAL_LOCK_SET --> [*] : Immutable flag set in session record\nPrevents ALL further writes\nEnforced at DB persistence layer\nnot application layer
+    }
+
+    HARDLOCK_ACTIVE --> TERMINATED_HARDLOCK : Session permanently closed
+
+    SYNTHESIZING --> CERTIFIED : Four-layer contract passes\nAll layers · Strong confidence band
+    SYNTHESIZING --> ADVISORY_STATE : Partial contract pass\nQualified confidence band\nor structural evidence insufficiency\nwith decision shape
+    SYNTHESIZING --> WITHHELD : Contract fails\nLow confidence band\nNo safety exception applies
+
+    TERMINATED_HARDLOCK --> [*] : Terminal state — immutable
+    CERTIFIED --> [*] : Terminal state — immutable
+    ADVISORY_STATE --> [*] : Terminal state — immutable
+    WITHHELD --> [*] : Terminal state — immutable
+
+    note right of HARDLOCK_ACTIVE
+        Enumerated Canonical Codes:
+        Each code identifies a specific
+        failure reason. Administrative
+        override requires override
+        authorization level matching
+        the assigned canonical code.
+        Override matrix maintained
+        separately from hardlock logic.
+    end note
+
+    note right of ADVISORY_RECOVERY
+        Decision-shape inputs:
+        Binary choice · Comparative analysis
+        Prioritization · Experiment design
+        Timing decision · Remediation planning
+
+        Structural evidence insufficiency:
+        Low confidence caused by evidence
+        limits — not safety or policy concern
+    end note

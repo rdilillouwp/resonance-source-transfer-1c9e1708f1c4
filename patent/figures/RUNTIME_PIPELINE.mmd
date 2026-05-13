@@ -1,0 +1,39 @@
+%% RESONANCE Runtime Engine — Runtime Pipeline (FIG. 2 / FIG. 9)
+%% Draft for attorney review only. Not valid as filed. Not legal advice.
+%% All claims and disclosures require attorney review, reformulation, and final approval before filing.
+
+flowchart TD
+    A([User Input Received]) --> B[Input Normalization\nPII marker strip\nContent type detection]
+    B --> C{Content Type}
+    C -->|Factual| D1[Apply Factual Domain Frame]
+    C -->|Interpretive| D2[Apply Interpretive Domain Frame]
+    C -->|User Override| D3[Apply User-Selected Frame]
+    D1 & D2 & D3 --> E[Execution Governor\nComplexity Scoring\nToken density · Domain specificity\nAmbiguity index · Decision-shape detection]
+    E --> F{Route Decision}
+    F -->|Low complexity| G[EXPRESS MODE\n2-phase pipeline]
+    F -->|High complexity\nor decision-shape| H[ANALYZE MODE\nFull calibrated phase set]
+
+    H --> I[Deterministic Cognitive Pipeline\n9 mandatory steps — fixed order]
+    I --> J{Inevitability Criteria\nAll 5 satisfied?}
+    J -->|Yes| K[Minimal 6-phase\nRoute Override]
+    J -->|No| L[Governor-assigned\nFull Route]
+
+    K & L & G --> M[Phase Loop Start]
+    M --> N{Skip Gate\nPhase classification check}
+    N -->|OPTIONAL_ENHANCEMENT_PHASE\nContent irrelevant| O[Phase Dimmed\nSkip logged\nNo LLM call]
+    N -->|REQUIRED_ENFORCEMENT_PHASE\nor content relevant| P[Phase LLM Call\nWith NDL · Constraint · Domain frame]
+    O --> Q{More phases?}
+    P --> R[Validation Gate\nPhase-specific criteria]
+    R -->|Pass| S[Phase Hash Computed\nAppended to proof chain]
+    S --> Q
+    R -->|Fail| T{Retry threshold\nexceeded?}
+    T -->|No| U[Exponential backoff\nRetry phase]
+    U --> P
+    T -->|Yes| V[Hardlock Eligibility\nEvaluation]
+    V -->|Hardlock criteria met| W([HARDLOCK TRIGGERED\nsee HARDLOCK_RECOVERY.mmd])
+    V -->|Advisory recovery eligible| X[Promote last validated\nphase output]
+    X --> Q
+    Q -->|Yes| M
+    Q -->|No| Y[Referee Module\nSpine integrity · Contradiction detection\nSemantic coherence · Alignment gate]
+    Y --> Z[Synthesis Engine]
+    Z --> AA([Publication Contract\nsee PUBLICATION_PIPELINE.mmd])

@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="850" height="1100" viewBox="0 0 850 1100">
+<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="black"/></marker></defs>
+<rect width="850" height="1100" fill="white"/>
+<rect x="20" y="20" width="810" height="1060" fill="none" stroke="black" stroke-width="1.5"/>
+<text x="425" y="48" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="12" font-weight="bold" fill="black">FIG. 8 — BYOK Architecture: Browser-Bounded Key Management</text>
+<rect x="40" y="65" width="380" height="310" fill="none" stroke="black" stroke-width="1" stroke-dasharray="6,3" rx="4"/>
+<text x="46" y="77" font-family="Arial,Helvetica,sans-serif" font-size="9" font-weight="bold" fill="black">900: Browser Secure Zone (Client-Side Only)</text>
+<rect x="55" y="90" width="160" height="55" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="59" y="100" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(901)</text>
+<text x="135.0" y="115.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="9" font-weight="normal" fill="black">901: User Enters API Key</text>
+<text x="135.0" y="127.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="9" font-weight="normal" fill="black">Anthropic or Gemini</text>
+<line x1="135" y1="145" x2="135" y2="175" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<rect x="55" y="175" width="340" height="75" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="59" y="185" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(902)</text>
+<text x="225.0" y="198.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">902: sessionStorage Vault</text>
+<text x="225.0" y="210.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">Key stored ONLY in browser sessionStorage</text>
+<text x="225.0" y="222.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">NEVER persisted to server</text>
+<text x="225.0" y="234.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">NEVER written to network logs</text>
+<line x1="225" y1="250" x2="225" y2="285" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<polygon points="225,287.5 325.0,315 225,342.5 125.0,315" fill="white" stroke="black" stroke-width="1.5"/>
+<text x="225" y="284.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(903)</text>
+<text x="225" y="313" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" fill="black">903: Key Present</text>
+<text x="225" y="325" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" fill="black">in sessionStorage?</text>
+<line x1="125" y1="315" x2="40" y2="315" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<text x="60" y="310" font-family="Arial,Helvetica,sans-serif" font-size="8" fill="black">No</text>
+<line x1="40" y1="315" x2="40" y2="145" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<line x1="40" y1="145" x2="55" y2="120" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<line x1="225" y1="342" x2="225" y2="372" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<text x="229.0" y="354.0" font-family="Arial,Helvetica,sans-serif" font-size="8" fill="black">Yes</text>
+<rect x="55" y="372" width="340" height="55" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="59" y="382" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(905)</text>
+<text x="225.0" y="397.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">905: Key Auto-Cleared on Tab/Session Close</text>
+<text x="225.0" y="409.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">sessionStorage native behavior</text>
+<line x1="225" y1="355" x2="225" y2="427" stroke="black" stroke-width="1" stroke-dasharray="4,3"/>
+<rect x="440" y="65" width="370" height="200" fill="none" stroke="black" stroke-width="1" stroke-dasharray="6,3" rx="4"/>
+<text x="446" y="77" font-family="Arial,Helvetica,sans-serif" font-size="9" font-weight="bold" fill="black">910: Per-Request Key Injection</text>
+<rect x="455" y="90" width="335" height="55" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="459" y="100" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(911)</text>
+<text x="622.5" y="115.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="9" font-weight="normal" fill="black">911: Inject Key as Request Header</text>
+<text x="622.5" y="127.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="9" font-weight="normal" fill="black">X-Anthropic-Key / X-Gemini-Key</text>
+<line x1="622" y1="145" x2="622" y2="175" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<rect x="455" y="175" width="335" height="55" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="459" y="185" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(912)</text>
+<text x="622.5" y="200.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="9" font-weight="normal" fill="black">912: Server-Side Key Format Validation</text>
+<text x="622.5" y="212.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="9" font-weight="normal" fill="black">(prefix check only — not stored)</text>
+<line x1="622" y1="230" x2="622" y2="260" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<rect x="455" y="260" width="335" height="55" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="459" y="270" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(913)</text>
+<text x="622.5" y="285.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="9" font-weight="normal" fill="black">913: Key Passed to AI Provider Call</text>
+<text x="622.5" y="297.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="9" font-weight="normal" fill="black">NOT stored server-side</text>
+<line x1="225" y1="370" x2="455" y2="370" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<rect x="440" y="340" width="370" height="290" fill="none" stroke="black" stroke-width="1" stroke-dasharray="6,3" rx="4"/>
+<text x="446" y="352" font-family="Arial,Helvetica,sans-serif" font-size="9" font-weight="bold" fill="black">920: Server (Stateless re: BYOK)</text>
+<rect x="455" y="370" width="160" height="55" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="459" y="380" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(921)</text>
+<text x="535.0" y="395.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">921: OpenAI GPT</text>
+<text x="535.0" y="407.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">Platform Integration Key</text>
+<rect x="625" y="370" width="165" height="55" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="629" y="380" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(922)</text>
+<text x="707.5" y="395.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">922: Anthropic Claude</text>
+<text x="707.5" y="407.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">BYOK Header Only</text>
+<rect x="455" y="445" width="160" height="55" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="459" y="455" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(923)</text>
+<text x="535.0" y="470.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">923: Google Gemini</text>
+<text x="535.0" y="482.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">BYOK Header Only</text>
+<rect x="625" y="445" width="165" height="55" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="629" y="455" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(924)</text>
+<text x="707.5" y="470.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">924: BYOK Keys NEVER Written</text>
+<text x="707.5" y="482.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">to Logs or Database</text>
+<line x1="622" y1="315" x2="622" y2="370" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<line x1="622" y1="370" x2="790" y2="370" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<line x1="790" y1="370" x2="790" y2="472" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<line x1="790" y1="472" x2="622" y2="472" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<rect x="270" y="560" width="380" height="80" fill="white" stroke="black" stroke-width="1.5" rx="3" stroke-dasharray="6,3"/>
+<text x="460.0" y="586.0" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="9" font-weight="normal" fill="black">SECURITY BOUNDARY</text>
+<text x="460.0" y="598.0" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="9" font-weight="normal" fill="black">Keys exist only in browser sessionStorage</text>
+<text x="460.0" y="610.0" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="9" font-weight="normal" fill="black">Server receives keys only in request headers</text>
+<text x="460.0" y="622.0" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="9" font-weight="normal" fill="black">Keys are not logged, stored, or persisted anywhere</text>
+<text x="425" y="1070" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="15" font-weight="bold" fill="black">FIG. 8</text>
+<text x="425" y="1086" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="9" fill="black">BYOK Architecture — Browser-Bounded Key Management</text>
+</svg>

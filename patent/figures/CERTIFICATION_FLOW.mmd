@@ -1,0 +1,41 @@
+%% RESONANCE Runtime Engine — Certification Flow / Canonical Proof Chain v4 (FIG. 5 / FIG. 7)
+%% Draft for attorney review only. Not valid as filed. Not legal advice.
+%% All claims and disclosures require attorney review, reformulation, and final approval before filing.
+
+flowchart TD
+    A([Session Begins]) --> B[Session Input Block\n• Session ID — UUID\n• Timestamp UTC ISO-8601\n• Prompt hash — SHA-256 of raw input\n• Route profile — EXPRESS or ANALYZE\n• Input content type\n• Model parameters]
+
+    B --> C[Phase 1 Executes]
+    C --> D["Phase 1 Hash\nHMAC-SHA256(\n  prev_hash=genesis_value,\n  phase_id,\n  phase_output,\n  validation_result\n)"]
+
+    D --> E[Phase 2 Executes]
+    E --> F["Phase 2 Hash\nHMAC-SHA256(\n  prev_hash=Phase1Hash,\n  phase_id,\n  phase_output,\n  validation_result\n)"]
+
+    F --> G["... Phase N Hash\nEach hash depends on all prior hashes\nTamper-evident chain"]
+
+    G --> H[Constraint Evidence Block\n• Dominant constraint ID\n• Composite score\n• Conflict flags\n• Phase route family\n• Commutativity map\n• Override log entries]
+
+    H --> I[Certificate Object Assembly\nAll 14 canonical fields]
+
+    I --> J["Recursive Key Sort\nAll object keys sorted at every\nnesting level — invariant to\nkey insertion order"]
+
+    J --> K["Execution Hash\nSHA-256 of all sorted fields\nInvariant across environments"]
+
+    K --> L["HMAC Signature\nHMAC-SHA256(\n  execution_hash,\n  server_held_secret_key\n)"]
+
+    L --> M[Certificate Object\n• run_id — UUID\n• session_id\n• proof_version\n• execution_hash\n• final_chain_hash\n• hmac_signature\n• publication_state\n• reproduction_nonce\n• utc_timestamp\n• model_provider]
+
+    M --> N[Bundle Store Persistence\nOutput Bundle Store · Audit Log]
+    N --> O[HTML Proof Certificate\nSelf-contained exportable\nSelf-verifying]
+    O --> P[Public Verify Endpoint\n/verify/:runId\nExposes: publication state · timestamp\nHides: phase data · constraint IDs]
+
+    P --> Q{Verification Function}
+    Q --> R[Recompute execution hash\nfrom Certificate Object fields]
+    R --> S[Validate HMAC signature\nusing server-held secret key]
+    S --> T[Confirm replay input hash\n= top-level input hash\nDetects input substitution attacks]
+    T --> U[Validate confidence range\nValidate timestamp]
+    U --> V{All checks pass?}
+    V -->|Yes| W([VERIFIED — Authentic\nUnmodified execution record])
+    V -->|No| X([MISMATCH DETECTED\nField-level discrepancy report])
+
+    M --> Y[Reproduce Execution Function\nUses reproduction_nonce\n+ archived session inputs\nProduces identical output\nConfirms consistency]

@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="850" height="1100" viewBox="0 0 850 1100">
+<defs>
+  <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+    <path d="M0,0 L10,5 L0,10 z" fill="black"/>
+  </marker>
+</defs>
+<rect width="850" height="1100" fill="white"/>
+<rect x="20" y="20" width="810" height="1060" fill="none" stroke="black" stroke-width="1.5"/>
+
+<text x="425" y="55" text-anchor="middle" font-family="Arial" font-size="13" font-weight="bold">FIG. 21</text>
+<text x="425" y="72" text-anchor="middle" font-family="Arial" font-size="10" font-weight="normal">Phase Grounding Mode Taxonomy and Fabrication Detection</text>
+<rect x="290" y="90" width="250" height="40" rx="20" fill="#e8e8e8" stroke="black" stroke-width="1.5"/>
+<text x="415.0" y="103.0" text-anchor="middle" font-family="Arial" font-size="11" font-weight="normal">2101 Phase Grounding</text>
+<text x="415.0" y="118.0" text-anchor="middle" font-family="Arial" font-size="11" font-weight="normal">Mode Assignment</text>
+<rect x="60" y="165" width="720" height="220" rx="6" fill="#f0f4ff" stroke="black" stroke-width="1" stroke-dasharray="4,3"/>
+<text x="68" y="179" font-family="Arial" font-size="9" font-weight="bold" fill="#444">Grounding Mode Taxonomy</text>
+<rect x="75" y="185" width="160" height="62" rx="4" fill="white" stroke="black" stroke-width="1.5"/>
+<text x="155.0" y="195.0" text-anchor="middle" font-family="Arial" font-size="9" font-weight="normal">2102 STRICT-EVIDENCE</text>
+<text x="155.0" y="210.0" text-anchor="middle" font-family="Arial" font-size="9" font-weight="normal">Evidence evaluation</text>
+<text x="155.0" y="225.0" text-anchor="middle" font-family="Arial" font-size="9" font-weight="normal">High overlap threshold</text>
+<text x="155.0" y="240.0" text-anchor="middle" font-family="Arial" font-size="9" font-weight="normal">Hard enforcement on fail</text>
+<rect x="248" y="185" width="160" height="62" rx="4" fill="white" stroke="black" stroke-width="1.5"/>
+<text x="328.0" y="195.0" text-anchor="middle" font-family="Arial" font-size="9" font-weight="normal">2103 ABSTRACT-REASONING</text>
+<text x="328.0" y="210.0" text-anchor="middle" font-family="Arial" font-size="9" font-weight="normal">Cognitive modeling</text>
+<text x="328.0" y="225.0" text-anchor="middle" font-family="Arial" font-size="9" font-weight="normal">Relaxed threshold</text>
+<text x="328.0" y="240.0" text-anchor="middle" font-family="Arial" font-size="9" font-weight="normal">Abstraction expected</text>
+<rect x="421" y="185" width="160" height="62" rx="4" fill="white" stroke="black" stroke-width="1.5"/>
+<text x="501.0" y="195.0" text-anchor="middle" font-family="Arial" font-size="9" font-weight="normal">2104 SYNTHESIS MODE</text>
+<text x="501.0" y="210.0" text-anchor="middle" font-family="Arial" font-size="9" font-weight="normal">Final synthesis phases</text>
+<text x="501.0" y="225.0" text-anchor="middle" font-family="Arial" font-size="9" font-weight="normal">Most permissive</text>
+<text x="501.0" y="240.0" text-anchor="middle" font-family="Arial" font-size="9" font-weight="normal">Vocabulary divergence OK</text>
+<rect x="594" y="185" width="160" height="62" rx="4" fill="white" stroke="black" stroke-width="1.5"/>
+<text x="674.0" y="195.0" text-anchor="middle" font-family="Arial" font-size="9" font-weight="normal">2105 MIXED MODE</text>
+<text x="674.0" y="210.0" text-anchor="middle" font-family="Arial" font-size="9" font-weight="normal">All other phases</text>
+<text x="674.0" y="225.0" text-anchor="middle" font-family="Arial" font-size="9" font-weight="normal">Soft enforcement</text>
+<text x="674.0" y="240.0" text-anchor="middle" font-family="Arial" font-size="9" font-weight="normal">Quality demotion only</text>
+<line x1="415" y1="130" x2="415" y2="165" stroke="black" stroke-width="1.2" marker-end="url(#arr)"/>
+<rect x="285" y="430" width="260" height="38" rx="4" fill="white" stroke="black" stroke-width="1.5"/>
+<text x="415.0" y="442.0" text-anchor="middle" font-family="Arial" font-size="11" font-weight="normal">2106 Extract Named Entities</text>
+<text x="415.0" y="457.0" text-anchor="middle" font-family="Arial" font-size="11" font-weight="normal">from Phase Output</text>
+<line x1="415" y1="385" x2="415" y2="430" stroke="black" stroke-width="1.2" marker-end="url(#arr)"/>
+<rect x="270" y="515" width="290" height="42" rx="4" fill="white" stroke="black" stroke-width="1.5"/>
+<text x="415.0" y="522.0" text-anchor="middle" font-family="Arial" font-size="11" font-weight="normal">2107 Compute Entity Overlap Ratio</text>
+<text x="415.0" y="537.0" text-anchor="middle" font-family="Arial" font-size="11" font-weight="normal">Fraction Present in User Input</text>
+<text x="415.0" y="552.0" text-anchor="middle" font-family="Arial" font-size="11" font-weight="normal">or Prior Phase Outputs</text>
+<line x1="415" y1="468" x2="415" y2="515" stroke="black" stroke-width="1.2" marker-end="url(#arr)"/>
+<polygon points="420.0,600 545,632.5 420.0,665 295,632.5" fill="white" stroke="black" stroke-width="1.5"/>
+<text x="420.0" y="625.5" text-anchor="middle" font-family="Arial" font-size="9">2108 Overlap Ratio ≥</text>
+<text x="420.0" y="639.5" text-anchor="middle" font-family="Arial" font-size="9">Mode Threshold?</text>
+<line x1="415" y1="557" x2="415" y2="600" stroke="black" stroke-width="1.2" marker-end="url(#arr)"/>
+<rect x="90" y="710" width="200" height="46" rx="4" fill="#ffe0e0" stroke="black" stroke-width="1.5"/>
+<text x="190.0" y="719.0" text-anchor="middle" font-family="Arial" font-size="9" font-weight="normal">2109 Hard Enforcement</text>
+<text x="190.0" y="734.0" text-anchor="middle" font-family="Arial" font-size="9" font-weight="normal">Failure</text>
+<text x="190.0" y="749.0" text-anchor="middle" font-family="Arial" font-size="9" font-weight="normal">Session Quality Gate</text>
+<line x1="295" y1="648" x2="190" y2="710" stroke="black" stroke-width="1.2" marker-end="url(#arr)"/>
+<text x="246.5" y="679.0" font-family="Arial" font-size="9" fill="#333">Strict-Evidence FAIL</text>
+<rect x="325" y="710" width="200" height="46" rx="4" fill="#fff3cd" stroke="black" stroke-width="1.5"/>
+<text x="425.0" y="719.0" text-anchor="middle" font-family="Arial" font-size="9" font-weight="normal">2110 Soft Quality</text>
+<text x="425.0" y="734.0" text-anchor="middle" font-family="Arial" font-size="9" font-weight="normal">Demotion</text>
+<text x="425.0" y="749.0" text-anchor="middle" font-family="Arial" font-size="9" font-weight="normal">Score Reduced</text>
+<line x1="400" y1="665" x2="425" y2="710" stroke="black" stroke-width="1.2" marker-end="url(#arr)"/>
+<text x="416.5" y="687.5" font-family="Arial" font-size="9" fill="#333">Other Mode FAIL</text>
+<line x1="545" y1="632" x2="620" y2="700" stroke="black" stroke-width="1.2" marker-end="url(#arr)"/>
+<text x="550" y="660" text-anchor="middle" font-family="Arial" font-size="9" font-weight="normal">PASS</text>
+<rect x="60" y="800" width="720" height="110" rx="6" fill="#fff0e0" stroke="black" stroke-width="1" stroke-dasharray="4,3"/>
+<text x="68" y="814" font-family="Arial" font-size="9" font-weight="bold" fill="#444">2111 Concrete Claim Fabrication Detector</text>
+<rect x="80" y="820" width="200" height="40" rx="4" fill="white" stroke="black" stroke-width="1.5"/>
+<text x="180.0" y="833.0" text-anchor="middle" font-family="Arial" font-size="9" font-weight="normal">2112 Monetary Amount</text>
+<text x="180.0" y="848.0" text-anchor="middle" font-family="Arial" font-size="9" font-weight="normal">Pattern Matching</text>
+<rect x="310" y="820" width="200" height="40" rx="4" fill="white" stroke="black" stroke-width="1.5"/>
+<text x="410.0" y="833.0" text-anchor="middle" font-family="Arial" font-size="9" font-weight="normal">2113 Percentage Figure</text>
+<text x="410.0" y="848.0" text-anchor="middle" font-family="Arial" font-size="9" font-weight="normal">Pattern Matching</text>
+<rect x="540" y="820" width="200" height="40" rx="4" fill="white" stroke="black" stroke-width="1.5"/>
+<text x="640.0" y="833.0" text-anchor="middle" font-family="Arial" font-size="9" font-weight="normal">2114 Quoted Citation</text>
+<text x="640.0" y="848.0" text-anchor="middle" font-family="Arial" font-size="9" font-weight="normal">Pattern Matching</text>
+<line x1="190" y1="756" x2="190" y2="800" stroke="black" stroke-width="1.2" marker-end="url(#arr)"/>
+<line x1="425" y1="756" x2="425" y2="800" stroke="black" stroke-width="1.2" marker-end="url(#arr)"/>
+<line x1="640" y1="700" x2="640" y2="800" stroke="black" stroke-width="1.2" marker-end="url(#arr)"/>
+<polygon points="415.0,940 525,970.0 415.0,1000 305,970.0" fill="white" stroke="black" stroke-width="1.5"/>
+<text x="415.0" y="956.0" text-anchor="middle" font-family="Arial" font-size="9">2115 Item Present in</text>
+<text x="415.0" y="970.0" text-anchor="middle" font-family="Arial" font-size="9">Output but Absent</text>
+<text x="415.0" y="984.0" text-anchor="middle" font-family="Arial" font-size="9">from User Input?</text>
+<line x1="415" y1="910" x2="415" y2="940" stroke="black" stroke-width="1.2" marker-end="url(#arr)"/>
+<rect x="560" y="948" width="140" height="38" rx="4" fill="#fff3cd" stroke="black" stroke-width="1.5"/>
+<text x="630.0" y="960.0" text-anchor="middle" font-family="Arial" font-size="9" font-weight="normal">Flag as Potential</text>
+<text x="630.0" y="975.0" text-anchor="middle" font-family="Arial" font-size="9" font-weight="normal">Fabrication Signal</text>
+<line x1="525" y1="970" x2="560" y2="965" stroke="black" stroke-width="1.2" marker-end="url(#arr)"/>
+<text x="546.5" y="967.5" font-family="Arial" font-size="9" fill="#333">Yes</text>
+<text x="415" y="1020" text-anchor="middle" font-family="Arial" font-size="9" font-weight="normal">2116 Record in Session Audit Log → Quality Gate</text>
+<line x1="415" y1="1000" x2="415" y2="1030" stroke="black" stroke-width="1.2" marker-end="url(#arr)"/>
+</svg>

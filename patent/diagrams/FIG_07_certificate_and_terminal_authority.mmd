@@ -1,0 +1,36 @@
+---
+title: "FIG. 7 — Certificate Generation & Terminal Authority: Publication State Resolution"
+---
+flowchart TD
+    subgraph MCC_LAYER["820: Master Coherence Contract"]
+        MCC_IN([821: Receive Synthesis Output\n+ Referee Verdict\n+ Constraint Record])
+        MCC_CHECK["822: Four-Layer Contract Evaluation\n────────────────────────────\nLayer 1: Spine Integrity\nLayer 2: Evidence Grounding\nLayer 3: Constraint Compliance\nLayer 4: Coherence Gate"]
+        MCC_IN --> MCC_CHECK
+    end
+
+    MCC_CHECK --> PUB_RESOLVE{823: Publication\nState Resolver}
+
+    PUB_RESOLVE -->|"All layers PASS"| CERTIFIED_STATE[824: → certified\nFull Output Released]
+    PUB_RESOLVE -->|"Layer 2–4 partial"| ADVISORY_STATE[825: → advisory\nDegraded Output + Notice]
+    PUB_RESOLVE -->|"Layer 1 FAIL or\nHardlock Active"| WITHHELD_STATE[826: → withheld\nNo Output Released]
+
+    subgraph CERT_GEN["700: Certificate Generator"]
+        CERT_BUILD[741: Assemble Certificate Object\nrun_id, final_chain_hash,\npublication_state, HMAC sig,\nreproduction_nonce]
+        CERT_STORE[742: Persist to Bundle Store\n+ Audit Log Entry]
+        CERT_EXPORT[743: Generate Exportable HTML\nProof Certificate]
+        CERT_BUILD --> CERT_STORE
+        CERT_STORE --> CERT_EXPORT
+    end
+
+    CERTIFIED_STATE --> CERT_GEN
+    ADVISORY_STATE --> CERT_GEN
+    WITHHELD_STATE --> CERT_GEN
+
+    CERT_EXPORT --> PUBLIC_VERIFY["744: Public Verify Endpoint\n/verify/:runId\nEvidence Layer (no internals)"]
+    CERT_EXPORT --> REPRODUCE["745: Reproduce Execution\nDeterministic Re-run\nusing nonce + archived inputs"]
+
+    CERT_GEN --> TERMINAL_STATE([800: Terminal Authority\nSession Immutably Closed])
+
+    style MCC_LAYER fill:#0d2137,color:#d4af37,stroke:#d4af37
+    style CERT_GEN fill:#1a3a1a,color:#00ff88,stroke:#00ff88
+    style TERMINAL_STATE fill:#3a0000,color:#ff6666,stroke:#ff6666

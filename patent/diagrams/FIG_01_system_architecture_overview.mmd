@@ -1,0 +1,60 @@
+---
+title: "FIG. 1 — RESONANCE Runtime Engine: System Architecture Overview"
+---
+graph TB
+    subgraph CLIENT["Client Layer"]
+        UI["User Interface (110)\nReact/Vite Frontend"]
+        BYOK["BYOK Key Vault (900)\nsessionStorage Only"]
+    end
+
+    subgraph GATEWAY["API Gateway Layer"]
+        API["REST API Gateway (120)\nExpress.js"]
+        AUTH["Auth Middleware (121)\nRole Enforcement"]
+    end
+
+    subgraph ENGINE["Core Runtime Engine (100)"]
+        GOV["Execution Governor (130)\nRouting Authority"]
+        CSE["Constraint Selection Engine (140)\nDominant Constraint"]
+        PHASES["Phase Execution Pipeline (150)\nAdaptive Phase Router"]
+        HARD["Hardlock Manager (500)\nTermination Authority"]
+        REF["Referee Module (600)\nCoherence Checker"]
+        SYNTH["Synthesis Engine (160)\nFinal Answer Generator"]
+    end
+
+    subgraph CONTRACTS["Contract Layer (800)"]
+        AQC["Artifact Quality Contract (810)\nArtifactDocument Builder"]
+        MCC["Master Coherence Contract (820)\nPublication Resolver"]
+        PROOF["Canonical Proof Chain v4 (700)\nHMAC-Signed Certificates"]
+    end
+
+    subgraph PERSISTENCE["Persistence Layer"]
+        DB[("PostgreSQL (170)\nDrizzle ORM")]
+        AUDIT["Audit Log Store (171)"]
+        BUNDLE["Output Bundle Store (172)"]
+    end
+
+    subgraph AI_TIER["AI Provider Tier"]
+        OAI["OpenAI GPT (180)"]
+        ANT["Anthropic Claude (181)"]
+        GEM["Google Gemini (182)"]
+    end
+
+    UI -->|"HTTPS + API Key"| API
+    BYOK -->|"In-request headers"| API
+    API --> AUTH
+    AUTH --> GOV
+    GOV --> CSE
+    GOV --> PHASES
+    CSE --> PHASES
+    PHASES --> HARD
+    PHASES --> REF
+    PHASES --> AI_TIER
+    REF --> SYNTH
+    SYNTH --> AQC
+    AQC --> MCC
+    MCC --> PROOF
+    PROOF --> DB
+    PHASES --> AUDIT
+    SYNTH --> BUNDLE
+    DB --> AUDIT
+    DB --> BUNDLE

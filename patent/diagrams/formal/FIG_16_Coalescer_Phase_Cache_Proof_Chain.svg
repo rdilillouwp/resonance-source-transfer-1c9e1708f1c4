@@ -1,0 +1,141 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="850" height="1100" viewBox="0 0 850 1100">
+<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="black"/></marker></defs>
+<rect width="850" height="1100" fill="white"/>
+<rect x="20" y="20" width="810" height="1060" fill="none" stroke="black" stroke-width="1.5"/>
+<text x="425" y="48" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="12" font-weight="bold" fill="black">FIG. 16 — Request Coalescer, Phase Reuse Cache &amp; Decision Proof Object</text>
+<rect x="40" y="65" width="370" height="360" fill="none" stroke="black" stroke-width="1" stroke-dasharray="6,3" rx="4"/>
+<text x="46" y="77" font-family="Arial,Helvetica,sans-serif" font-size="9" font-weight="bold" fill="black">In-Flight Request Coalescer</text>
+<rect x="55" y="90" width="335" height="55" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="59" y="100" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(CA)</text>
+<text x="222.5" y="121.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">CA: Outgoing Provider Request</text>
+<line x1="222" y1="145" x2="222" y2="175" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<rect x="55" y="175" width="335" height="80" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="59" y="185" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(CB)</text>
+<text x="222.5" y="207.0" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">CB: Request Fingerprint</text>
+<text x="222.5" y="219.0" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">SHA-256 of: (provider, model, system_prompt,</text>
+<text x="222.5" y="231.0" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">messages, max_tokens, temperature)</text>
+<line x1="222" y1="255" x2="222" y2="285" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<polygon points="222,287.0 312.0,312 222,337.0 132.0,312" fill="white" stroke="black" stroke-width="1.5"/>
+<text x="222" y="284.0" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(CC)</text>
+<text x="222" y="310" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" fill="black">CC: Fingerprint</text>
+<text x="222" y="322" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" fill="black">In Flight?</text>
+<line x1="132" y1="312" x2="55" y2="312" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<text x="97.5" y="309.0" font-family="Arial,Helvetica,sans-serif" font-size="8" fill="black">No</text>
+<line x1="55" y1="312" x2="55" y2="380" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<line x1="222" y1="337" x2="222" y2="380" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<text x="226.0" y="355.5" font-family="Arial,Helvetica,sans-serif" font-size="8" fill="black">Yes</text>
+<rect x="40" y="380" width="120" height="55" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="44" y="390" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(CD)</text>
+<text x="100.0" y="405.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">CD: Originator</text>
+<text x="100.0" y="417.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">Start new call</text>
+<rect x="160" y="380" width="120" height="55" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="164" y="390" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(CE)</text>
+<text x="220.0" y="405.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">CE: Waiter</text>
+<text x="220.0" y="417.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">Join promise</text>
+<rect x="40" y="455" width="120" height="55" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="44" y="465" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(CF)</text>
+<text x="100.0" y="480.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">CF: In-Flight Map</text>
+<text x="100.0" y="492.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">fingerprint → Promise</text>
+<line x1="100" y1="435" x2="100" y2="455" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<rect x="160" y="455" width="120" height="55" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="164" y="465" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(CG)</text>
+<text x="220.0" y="480.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">CG: Provider</text>
+<text x="220.0" y="492.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">Response</text>
+<line x1="220" y1="435" x2="220" y2="455" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<line x1="220" y1="510" x2="220" y2="540" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<rect x="40" y="540" width="330" height="55" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="44" y="550" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(CH)</text>
+<text x="205.0" y="565.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">CH: All Waiters Receive IDENTICAL Outcome</text>
+<text x="205.0" y="577.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">(success OR failure — both get same result)</text>
+<line x1="220" y1="595" x2="220" y2="625" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<rect x="100" y="625" width="240" height="50" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="104" y="635" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(CI)</text>
+<text x="220.0" y="654.0" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">CI: Remove from In-Flight Map on Settle</text>
+<rect x="440" y="65" width="370" height="360" fill="none" stroke="black" stroke-width="1" stroke-dasharray="6,3" rx="4"/>
+<text x="446" y="77" font-family="Arial,Helvetica,sans-serif" font-size="9" font-weight="bold" fill="black">Phase Reuse Cache</text>
+<rect x="455" y="90" width="335" height="55" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="459" y="100" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(PA)</text>
+<text x="622.5" y="121.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">PA: Phase Execution Request</text>
+<line x1="622" y1="145" x2="622" y2="175" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<rect x="455" y="175" width="335" height="80" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="459" y="185" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(PB)</text>
+<text x="622.5" y="201.0" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">PB: Compute Formal Cache Key (10 components):</text>
+<text x="622.5" y="213.0" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">session_id + phase_id + input_hash + dependency_hash</text>
+<text x="622.5" y="225.0" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">+ prompt_ver + validator_ver + phase_logic_ver</text>
+<text x="622.5" y="237.0" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">+ handoff_ver + provider_key + route_type</text>
+<line x1="622" y1="255" x2="622" y2="285" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<polygon points="622,287.0 697.0,312 622,337.0 547.0,312" fill="white" stroke="black" stroke-width="1.5"/>
+<text x="622" y="284.0" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(PC)</text>
+<text x="622" y="316" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" fill="black">PC: Key Match?</text>
+<line x1="547" y1="312" x2="455" y2="312" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<text x="505.0" y="309.0" font-family="Arial,Helvetica,sans-serif" font-size="8" fill="black">Miss</text>
+<line x1="455" y1="312" x2="455" y2="380" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<line x1="622" y1="337" x2="622" y2="380" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<text x="626.0" y="355.5" font-family="Arial,Helvetica,sans-serif" font-size="8" fill="black">Hit</text>
+<rect x="440" y="380" width="120" height="55" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="444" y="390" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(PG)</text>
+<text x="500.0" y="405.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">PG: Execute</text>
+<text x="500.0" y="417.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">Phase Fresh</text>
+<rect x="560" y="380" width="130" height="55" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="564" y="390" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(PD)</text>
+<text x="625.0" y="405.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">PD: Verify outputHash</text>
+<text x="625.0" y="417.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">SHA-256 cached output</text>
+<line x1="625" y1="435" x2="625" y2="465" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<polygon points="625,469.5 695.0,492 625,514.5 555.0,492" fill="white" stroke="black" stroke-width="1.5"/>
+<text x="625" y="466.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(PE)</text>
+<text x="625" y="496" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" fill="black">PE: Hash OK?</text>
+<line x1="625" y1="514" x2="625" y2="544" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<text x="629.0" y="526.0" font-family="Arial,Helvetica,sans-serif" font-size="8" fill="black">OK</text>
+<line x1="695" y1="492" x2="760" y2="492" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<text x="731.5" y="489.0" font-family="Arial,Helvetica,sans-serif" font-size="8" fill="black">Tampered</text>
+<line x1="760" y1="492" x2="760" y2="407" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<line x1="760" y1="407" x2="560" y2="407" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<rect x="555" y="544" width="140" height="55" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="559" y="554" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(PF)</text>
+<text x="625.0" y="569.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">PF: Reuse</text>
+<text x="625.0" y="581.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">Cached Output</text>
+<line x1="455" y1="435" x2="455" y2="550" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<line x1="455" y1="550" x2="555" y2="550" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<rect x="40" y="720" width="770" height="300" fill="none" stroke="black" stroke-width="1" stroke-dasharray="6,3" rx="4"/>
+<text x="46" y="732" font-family="Arial,Helvetica,sans-serif" font-size="9" font-weight="bold" fill="black">Decision Proof Object</text>
+<rect x="55" y="745" width="335" height="55" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="59" y="755" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(QA)</text>
+<text x="222.5" y="776.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">QA: Decision Execution Complete</text>
+<line x1="222" y1="800" x2="222" y2="830" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<rect x="55" y="830" width="145" height="50" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="59" y="840" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(QB)</text>
+<text x="127.5" y="853.0" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">QB: inputHash</text>
+<text x="127.5" y="865.0" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">SHA-256 normalized input</text>
+<line x1="200" y1="830" x2="215" y2="830" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<rect x="215" y="830" width="145" height="50" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="219" y="840" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(QC)</text>
+<text x="287.5" y="853.0" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">QC: reasoningFingerprint</text>
+<text x="287.5" y="865.0" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">SHA-256 reasoning text</text>
+<line x1="360" y1="830" x2="375" y2="830" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<rect x="375" y="830" width="145" height="50" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="379" y="840" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(QD)</text>
+<text x="447.5" y="853.0" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">QD: Build Proof Core</text>
+<text x="447.5" y="865.0" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">14 canonical fields</text>
+<line x1="520" y1="830" x2="535" y2="830" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<rect x="535" y="830" width="105" height="50" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="539" y="840" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(QE)</text>
+<text x="587.5" y="853.0" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">QE: sortKeys()</text>
+<text x="587.5" y="865.0" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">recursively</text>
+<line x1="640" y1="830" x2="655" y2="830" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<rect x="655" y="830" width="145" height="50" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="659" y="840" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(QF)</text>
+<text x="727.5" y="853.0" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">QF: computeExecutionHash</text>
+<text x="727.5" y="865.0" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">SHA-256 sorted fields</text>
+<line x1="727" y1="880" x2="727" y2="910" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<rect x="560" y="910" width="310" height="50" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="564" y="920" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(QG)</text>
+<text x="715.0" y="939.0" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">QG: HMAC-SHA256(executionHash, server_secret) = signature</text>
+<line x1="560" y1="935" x2="400" y2="985" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<rect x="200" y="985" width="380" height="55" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="204" y="995" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(QH)</text>
+<text x="390.0" y="1010.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">QH: DecisionProofObject + signature → verifyDecisionProof()</text>
+<text x="390.0" y="1022.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">Recompute, validate HMAC, check replay hash, validate confidence</text>
+<text x="425" y="1070" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="15" font-weight="bold" fill="black">FIG. 16</text>
+<text x="425" y="1086" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="9" fill="black">Request Coalescer, Phase Reuse Cache &amp; Decision Proof Object</text>
+</svg>

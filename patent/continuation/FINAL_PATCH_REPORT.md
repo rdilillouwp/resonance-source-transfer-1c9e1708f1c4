@@ -1,3 +1,4 @@
+> **Technical draft materials for attorney review only. Not valid as filed. Not legal advice. Not a substitute for a registered patent attorney or patent agent. All claims and disclosures require attorney review, reformulation, and final approval before filing.**
 # FINAL PATCH REPORT — Round 6
 
 This report documents the round-6 surgical patch applied to the patent filing package. The objective of round 6 was to make the package consistently frame the invention as a **non-bypassable system-wide invariant enforcement architecture for machine-generated or programmatically generated outputs**, while preserving every prior round's hardening (rounds 1–5) intact.

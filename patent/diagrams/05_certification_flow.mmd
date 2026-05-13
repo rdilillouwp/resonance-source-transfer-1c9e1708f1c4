@@ -1,0 +1,46 @@
+---
+title: "FIG. 10 — Certificate Generator: SHA-256 Hash Chain Construction"
+---
+flowchart TD
+    A(["Session finalized\nwith synthesizedOutput"]) --> B["Certificate Generation Eligibility Check"]
+    B --> C{"internalTerminalState\n=== VALID_DECISION?"}
+    C -- No --> D(["Skip: WRONG_TERMINAL_STATE"])
+    C -- Yes --> E{"Cross-phase referee\nwithhold action?"}
+    E -- Yes --> F(["Skip: CROSS_PHASE_CONTRADICTION_WITHHOLD"])
+    E -- No --> G{"Decision validation\nresults present?"}
+    G -- No --> H(["Skip: NO_VALIDATION_RESULTS"])
+    G -- Yes --> I{"Structural validators\nrequiredFieldsHard + stateCompleteness\npassed?"}
+    I -- No --> J(["Skip: STRUCTURAL_VALIDATORS_FAILED"])
+    I -- Yes --> K["Check phase-degradation-tracker\nhasRequiredPhaseDegradation?"]
+    K --> L{"Degradation\ndetected?"}
+    L -- Yes --> M["trustClass: degraded\nfallen-back layers: L3/L4"]
+    L -- No --> N["trustClass: certified"]
+    M --> O["Build constraintSelectionSnapshot\nfrom DecisionState.constraintSelection"]
+    N --> O
+    O --> P["Build validatedFields\ndecision + risk + reasoning + reversal + action + confidence"]
+    P --> Q["Attach baselineConfig + protocolConfig\nfor reproducibility attestation"]
+    Q --> R["Build timestampChain\nsessionCreated / phasesCompleted /\nselectionLocked / synthesisCompleted /\ncertificateGenerated"]
+    R --> S["Build publicNarration\nsanitized for non-admin"]
+
+    subgraph HASHCHAIN["Five-Step SHA-256 Hash Chain"]
+        T1["step1 = sha256(\nsessionId + inputHash +\nconstraintSelectionSnapshot_json\n)"]
+        T2["step2 = sha256(\nstep1 + validatedFields_json\n)"]
+        T3["step3 = sha256(\nstep2 + sha256(v2Output)\n)"]
+        T4["step4 = sha256(\nstep3 + validationResults_json\n)"]
+        T5["step5 = sha256(\nstep4 + timestampChain_json\n)"]
+        T6["final = sha256(\nstep5 + publicNarration_json\n)\n[if narration non-empty]"]
+        T1 --> T2 --> T3 --> T4 --> T5 --> T6
+    end
+
+    S --> T1
+
+    T6 --> U["certificateHash (780)\nstored in decision_certificates table"]
+    U --> V["HTML certificate export (788)\nself-contained — all verification inputs included"]
+    V --> W["verifyCertificateIntegrity (794)\nRecompute hash from stored inputs\nCompare recomputed (792) vs stored (780)"]
+    W --> X{"Match?"}
+    X -- Yes --> Y(["Certificate VERIFIED ✓"])
+    X -- No --> Z(["Certificate TAMPERED ✗"])
+
+    style U fill:#1a3a1a,color:#e0ffe0
+    style Y fill:#1a4a1a,color:#e0ffe0
+    style Z fill:#4a1a1a,color:#ffe0e0

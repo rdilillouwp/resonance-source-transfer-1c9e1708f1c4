@@ -236,7 +236,9 @@ export default function TermsPage() {
             </p>
             <p className="mb-3">
               This system is the subject of one or more pending patent applications,
-              including Provisional Patent No. 63/804,085. All rights are reserved.
+              including U.S. Patent Application No. 19/675,458 (nonprovisional, filed May 12, 2026),
+              which claims priority to U.S. Provisional Application No. 63/804,085 (filed May 12, 2025).
+              All rights are reserved.
             </p>
             <p className="mb-3 text-white/70 font-bold">Output Ownership:</p>
             <ul className="list-disc list-inside space-y-1 text-white/55 ml-2 mb-3">

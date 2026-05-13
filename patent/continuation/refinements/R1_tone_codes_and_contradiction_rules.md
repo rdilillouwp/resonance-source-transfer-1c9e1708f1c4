@@ -1,3 +1,4 @@
+> **Technical draft materials for attorney review only. Not valid as filed. Not legal advice. Not a substitute for a registered patent attorney or patent agent. All claims and disclosures require attorney review, reformulation, and final approval before filing.**
 # R1 — Codified Tone-Code Vocabulary and Contradiction-Detection Rules
 
 **Audit origin:** `patent/SELF_AUDIT.md` Section H.3 item 1.

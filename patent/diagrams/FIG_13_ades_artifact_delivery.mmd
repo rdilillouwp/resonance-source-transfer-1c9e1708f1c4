@@ -1,0 +1,56 @@
+---
+title: "FIG. 13 — ADES Containment, Artifact Class System & Delivery Gate State Machine"
+---
+flowchart TD
+    subgraph ADES_STATES["1300: ADES Containment States (Runtime-Only, Never User-Facing)"]
+        S1["ades_ok\nNo violations"]
+        S2["ades_warning_recoverable\nMinor; output recoverable"]
+        S3["ades_contradiction_repairable\nContradiction detected;\nrepair attempted"]
+        S4["ades_contradiction_unresolved\nRepair failed → BLOCK"]
+        S5["ades_blocking_withhold_required\nMandatory withhold → NO OUTPUT"]
+    end
+
+    subgraph ARTIFACT_CLASS["1310: Artifact Class Taxonomy (Every Candidate Must Be Tagged)"]
+        AC1["user_final_answer\n✓ DELIVERABLE (unconditional)"]
+        AC2["withhold_message\n✓ DELIVERABLE (withhold path only)"]
+        AC3["user_partial_answer\n⚠ CONDITIONAL (route-family policy)"]
+        AC4["internal_enforcement_diagnostic\n✗ NON-DELIVERABLE"]
+        AC5["audit_note\n✗ NON-DELIVERABLE"]
+        AC6["quality_gate_note\n✗ NON-DELIVERABLE"]
+        AC7["phase_intermediate\n✗ NON-DELIVERABLE"]
+    end
+
+    subgraph LEAK_SCANNER["1320: ADES Diagnostic Leak Pattern Scanner"]
+        REGEX["1321: Regex Bank\n(Dynamic — extends automatically\nwhen governance contract adds\nnew internal state identifier)\n\nScans for: ades_ok, ades_warning_*,\nades_contradiction_*, [ades],\nades state, enforcement state,\ndecision space contradiction,\nroute_contamination_detected,\nall InternalTerminalState identifiers"]
+    end
+
+    subgraph DELIVERY_STATES["1330: Delivery Gate State Machine"]
+        DS1([processing]) --> DS2([synthesizing])
+        DS2 --> DS3([validating_for_delivery])
+        DS3 -->|BLOCKING GATE| DS4
+        DS3 -->|Gate FAIL| DS8([failed_structural\nDelivery blocked])
+        DS4([delivered\nPayload snapshot FROZEN]) --> DS5([post_processing])
+        DS5 --> DS6([complete])
+        DS5 --> DS7([complete_with_warnings])
+    end
+
+    CANDIDATE["1340: Candidate Output\nProduced by Synthesis Engine"] --> CLASS_CHECK{1341: Artifact Class\nCheck}
+    CLASS_CHECK -->|Non-deliverable class| BLOCKED_CLASS[1342: BLOCKED BY CLASS\nNo text check needed]
+    CLASS_CHECK -->|Deliverable class| LEAK_SCAN{1343: ADES Leak\nScan}
+    LEAK_SCAN -->|Leak pattern found| BLOCKED_LEAK[1344: BLOCKED: Internal\nstate leaked into output]
+    LEAK_SCAN -->|Clean| ADES_STATE{1345: ADES State\nCheck}
+    ADES_STATE -->|ades_blocking_withhold_required\nor contradiction_unresolved| WITHHELD[1346: WITHHELD\nwithhold_message released]
+    ADES_STATE -->|ades_ok or\nades_warning_recoverable| STRUCT_CHECK{1347: Structural Check\n(Decision sessions:\nRequired section headers\npresent?)}
+    STRUCT_CHECK -->|FAIL| BLOCKED_STRUCT[1348: BLOCKED: Missing\nrequired decision fields]
+    STRUCT_CHECK -->|PASS| DELIVER[1349: DELIVERED\nPayload snapshot frozen atomically]
+
+    DELIVER --> ASYNC["1350: ASYNC (Post-Delivery, Cannot Modify Snapshot)\n• Quality gate\n• ECPE credibility\n• Objective scoring\n• Terminal convergence\n• Certificate generation"]
+
+    style ADES_STATES fill:#1a1a2e,color:#d4af37,stroke:#d4af37
+    style ARTIFACT_CLASS fill:#0d2137,color:#88ccff,stroke:#88ccff
+    style AC1 fill:#1a3a1a,color:#00ff88,stroke:#00ff88
+    style AC2 fill:#1a3a1a,color:#00ff88,stroke:#00ff88
+    style DELIVER fill:#1a3a1a,color:#00ff88,stroke:#00ff88
+    style BLOCKED_CLASS fill:#3a0000,color:#ff6666,stroke:#ff6666
+    style BLOCKED_LEAK fill:#3a0000,color:#ff6666,stroke:#ff6666
+    style BLOCKED_STRUCT fill:#3a0000,color:#ff6666,stroke:#ff6666

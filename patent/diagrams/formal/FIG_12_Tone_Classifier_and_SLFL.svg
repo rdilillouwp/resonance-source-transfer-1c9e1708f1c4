@@ -1,0 +1,101 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="850" height="1100" viewBox="0 0 850 1100">
+<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="black"/></marker></defs>
+<rect width="850" height="1100" fill="white"/>
+<rect x="20" y="20" width="810" height="1060" fill="none" stroke="black" stroke-width="1.5"/>
+<text x="425" y="48" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="12" font-weight="bold" fill="black">FIG. 12 — Tone Classifier (TC1-TC8) &amp; Self-Learning Failure Hardening (SLFL)</text>
+<rect x="40" y="65" width="760" height="340" fill="none" stroke="black" stroke-width="1" stroke-dasharray="6,3" rx="4"/>
+<text x="46" y="77" font-family="Arial,Helvetica,sans-serif" font-size="9" font-weight="bold" fill="black">1200: Tone Classifier (Deterministic)</text>
+<ellipse cx="425" cy="90" rx="150" ry="22" fill="white" stroke="black" stroke-width="1.5"/>
+<text x="425" y="65" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(1201)</text>
+<text x="425" y="94" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="9" fill="black">1201: Raw User Input</text>
+<line x1="425" y1="112" x2="425" y2="142" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<rect x="245" y="142" width="360" height="55" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="249" y="152" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(1202)</text>
+<text x="425.0" y="167.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">1202: normalizeInput</text>
+<text x="425.0" y="179.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">Lowercase + whitespace strip | Preserve original for audit</text>
+<line x1="425" y1="197" x2="425" y2="227" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<rect x="55" y="227" width="720" height="80" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="59" y="237" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(1203)</text>
+<text x="415.0" y="253.0" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">1203: Parallel Pure Detectors (Side-Effect Free)</text>
+<text x="415.0" y="265.0" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">detectAdversarialPhrases  |  detectMetaSystemReferences  |  detectDirectiveModals</text>
+<text x="415.0" y="277.0" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">detectGenerativeVerbs  |  detectHedgingTokens  |  detectMultiClauseQuestion</text>
+<text x="415.0" y="289.0" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">computeAffectiveDensity  |  detectSentenceInitialBareVerb  |  detectTc7Signals</text>
+<line x1="425" y1="307" x2="425" y2="337" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<rect x="55" y="337" width="720" height="50" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="59" y="347" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(1204)</text>
+<text x="415.0" y="366.0" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="7" font-weight="normal" fill="black">1204: Terminal Precedence Chain (First-Match-Wins): TC5:Adversarial-Hostile &gt; TC8:Affective &gt; TC2:Directive &gt; TC6:Hedging &gt; TC4:Evaluative &gt; TC3:Generative &gt; TC7:Meta &gt; TC1:Analytic</text>
+<line x1="425" y1="387" x2="425" y2="407" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<rect x="245" y="407" width="360" height="55" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="249" y="417" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(1206)</text>
+<text x="425.0" y="432.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">1206: ToneClassificationResult</text>
+<text x="425.0" y="444.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">toneCode: TC1-TC8 | decisionPath | suppressedCompetingSignals</text>
+<line x1="425" y1="462" x2="425" y2="492" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<rect x="245" y="492" width="360" height="40" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="249" y="502" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(1207)</text>
+<text x="425.0" y="516.0" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">1207: Route + Phase Set + Synthesis Mode determined by toneCode</text>
+<rect x="40" y="450" width="200" height="80" fill="none" stroke="black" stroke-width="1" stroke-dasharray="6,3" rx="4"/>
+<text x="46" y="462" font-family="Arial,Helvetica,sans-serif" font-size="9" font-weight="bold" fill="black">SLFL Entry</text>
+<ellipse cx="100" cy="470" rx="60" ry="18" fill="white" stroke="black" stroke-width="1.5"/>
+<text x="100" y="449" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(1211)</text>
+<text x="100" y="474" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" fill="black">1211: Session End</text>
+<line x1="100" y1="490" x2="100" y2="520" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<rect x="40" y="520" width="150" height="50" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="44" y="530" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(1212)</text>
+<text x="115.0" y="543.0" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">1212: M-SLF1</text>
+<text x="115.0" y="555.0" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">Failure Detector</text>
+<rect x="40" y="595" width="760" height="310" fill="none" stroke="black" stroke-width="1" stroke-dasharray="6,3" rx="4"/>
+<text x="46" y="607" font-family="Arial,Helvetica,sans-serif" font-size="9" font-weight="bold" fill="black">1210: Self-Learning Failure Hardening (SLFL)</text>
+<rect x="55" y="615" width="170" height="75" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="59" y="625" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(1213)</text>
+<text x="140.0" y="638.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="7" font-weight="normal" fill="black">1213: M-SLF2: Failure Classifier</text>
+<text x="140.0" y="650.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="7" font-weight="normal" fill="black">12 Failure Codes F1-F12</text>
+<text x="140.0" y="662.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="7" font-weight="normal" fill="black">F11: ADES Hard-Fail Cap</text>
+<text x="140.0" y="674.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="7" font-weight="normal" fill="black">F12: Causal Dominance Fail</text>
+<line x1="225" y1="652" x2="255" y2="652" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<rect x="255" y="615" width="140" height="75" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="259" y="625" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(1214)</text>
+<text x="325.0" y="638.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="7" font-weight="normal" fill="black">1214: M-SLF3</text>
+<text x="325.0" y="650.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="7" font-weight="normal" fill="black">Severity Scorer</text>
+<text x="325.0" y="662.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="7" font-weight="normal" fill="black">1-5 scale</text>
+<text x="325.0" y="674.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="7" font-weight="normal" fill="black">(F11,F12 → 5)</text>
+<line x1="395" y1="652" x2="425" y2="652" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<rect x="425" y="615" width="170" height="75" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="429" y="625" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(1215)</text>
+<text x="510.0" y="638.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="7" font-weight="normal" fill="black">1215: Behavioral Signature</text>
+<text x="510.0" y="650.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="7" font-weight="normal" fill="black">SHA-256(phaseRoute</text>
+<text x="510.0" y="662.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="7" font-weight="normal" fill="black">| retries | validators</text>
+<text x="510.0" y="674.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="7" font-weight="normal" fill="black">| symbols)</text>
+<line x1="595" y1="652" x2="625" y2="652" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<rect x="625" y="615" width="155" height="75" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="629" y="625" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(1216)</text>
+<text x="702.5" y="638.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="7" font-weight="normal" fill="black">1216: M-SLF4</text>
+<text x="702.5" y="650.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="7" font-weight="normal" fill="black">Recurrence Engine</text>
+<text x="702.5" y="662.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="7" font-weight="normal" fill="black">A(1)→record</text>
+<text x="702.5" y="674.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="7" font-weight="normal" fill="black">C(3)→auto-rule</text>
+<line x1="700" y1="690" x2="700" y2="730" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<polygon points="700,735.0 780.0,760 700,785.0 620.0,760" fill="white" stroke="black" stroke-width="1.5"/>
+<text x="700" y="732.0" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(1217)</text>
+<text x="700" y="758" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" fill="black">1217: Drift Guard</text>
+<text x="700" y="770" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" fill="black">Scope OK?</text>
+<line x1="620" y1="760" x2="500" y2="760" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<text x="540" y="755" font-family="Arial,Helvetica,sans-serif" font-size="8" fill="black">Reject</text>
+<line x1="500" y1="760" x2="500" y2="820" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<line x1="700" y1="785" x2="700" y2="820" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<text x="704.0" y="799.5" font-family="Arial,Helvetica,sans-serif" font-size="8" fill="black">Pass</text>
+<rect x="560" y="820" width="280" height="55" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="564" y="830" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(1219)</text>
+<text x="700.0" y="845.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">1219: M-SLF6 Reinforcement Registry</text>
+<text x="700.0" y="857.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">Rule stored with confidence score</text>
+<rect x="340" y="820" width="155" height="55" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="344" y="830" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(1218)</text>
+<text x="417.5" y="845.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">1218: Rule Rejected</text>
+<text x="417.5" y="857.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">Audit Log Written</text>
+<line x1="700" y1="875" x2="700" y2="910" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<rect x="560" y="910" width="280" height="50" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="564" y="920" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(1220)</text>
+<text x="700.0" y="933.0" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">1220: M-SLF9 Pre-Run Injection</text>
+<text x="700.0" y="945.0" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">Similarity ≥ 0.72 → inject rule</text>
+<text x="425" y="1070" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="15" font-weight="bold" fill="black">FIG. 12</text>
+<text x="425" y="1086" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="9" fill="black">Tone Classifier TC1-TC8 &amp; SLFL Hardening System</text>
+</svg>

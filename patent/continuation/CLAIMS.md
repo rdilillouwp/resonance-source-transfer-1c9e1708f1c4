@@ -1,3 +1,4 @@
+> **Technical draft materials for attorney review only. Not valid as filed. Not legal advice. Not a substitute for a registered patent attorney or patent agent. All claims and disclosures require attorney review, reformulation, and final approval before filing.**
 # CLAIMS
 
 The following claims are presented for the patent application titled *System and Method for Deterministic AI Output Integrity, Multi-Surface Consistency Enforcement, and Structured Decision-State Publication*.

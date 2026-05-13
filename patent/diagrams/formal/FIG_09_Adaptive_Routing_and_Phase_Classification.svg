@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="850" height="1100" viewBox="0 0 850 1100">
+<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="black"/></marker></defs>
+<rect width="850" height="1100" fill="white"/>
+<rect x="20" y="20" width="810" height="1060" fill="none" stroke="black" stroke-width="1.5"/>
+<text x="425" y="48" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="12" font-weight="bold" fill="black">FIG. 9 — Adaptive Routing &amp; Phase Classification</text>
+<ellipse cx="425" cy="75" rx="150" ry="22" fill="white" stroke="black" stroke-width="1.5"/>
+<text x="425" y="50" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(200)</text>
+<text x="425" y="79" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="9" fill="black">200: Request Received — Raw User Prompt</text>
+<line x1="425" y1="97" x2="425" y2="127" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<rect x="265" y="127" width="320" height="55" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="269" y="137" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(201)</text>
+<text x="425.0" y="152.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="9" font-weight="normal" fill="black">201: Input Normalization</text>
+<text x="425.0" y="164.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="9" font-weight="normal" fill="black">Strip PII Markers — Detect Content Type</text>
+<line x1="425" y1="182" x2="425" y2="215" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<polygon points="425,214.5 545.0,242 425,269.5 305.0,242" fill="white" stroke="black" stroke-width="1.5"/>
+<text x="425" y="211.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(202)</text>
+<text x="425" y="240" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" fill="black">202: inputContentType</text>
+<text x="425" y="252" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" fill="black">Detection</text>
+<line x1="305" y1="242" x2="80" y2="242" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<text x="90" y="237" font-family="Arial,Helvetica,sans-serif" font-size="8" fill="black">Factual</text>
+<line x1="80" y1="242" x2="80" y2="310" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<line x1="425" y1="269" x2="425" y2="310" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<text x="430" y="290" font-family="Arial,Helvetica,sans-serif" font-size="8" fill="black">Interpretive</text>
+<line x1="545" y1="242" x2="750" y2="242" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<text x="580" y="237" font-family="Arial,Helvetica,sans-serif" font-size="8" fill="black">User Override</text>
+<line x1="750" y1="242" x2="750" y2="310" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<rect x="40" y="310" width="175" height="55" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="44" y="320" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(203F)</text>
+<text x="127.5" y="335.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">203F: Apply Factual</text>
+<text x="127.5" y="347.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">Domain Frame</text>
+<rect x="340" y="310" width="170" height="55" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="344" y="320" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(203I)</text>
+<text x="425.0" y="335.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">203I: Apply Interpretive</text>
+<text x="425.0" y="347.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">Domain Frame</text>
+<rect x="665" y="310" width="165" height="55" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="669" y="320" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(203O)</text>
+<text x="747.5" y="335.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">203O: Apply User-Selected</text>
+<text x="747.5" y="347.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">Content Type</text>
+<line x1="127" y1="365" x2="425" y2="420" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<line x1="425" y1="365" x2="425" y2="420" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<line x1="747" y1="365" x2="435" y2="420" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<rect x="225" y="420" width="400" height="80" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="229" y="430" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(204)</text>
+<text x="425.0" y="452.0" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">204: Execution Governor — Complexity Scoring</text>
+<text x="425.0" y="464.0" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">Token density — Domain specificity</text>
+<text x="425.0" y="476.0" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">Ambiguity index — Decision shape detection</text>
+<line x1="425" y1="500" x2="425" y2="532" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<polygon points="425,532.5 540.0,560 425,587.5 310.0,560" fill="white" stroke="black" stroke-width="1.5"/>
+<text x="425" y="529.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(205)</text>
+<text x="425" y="564" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" fill="black">205: Route Assignment</text>
+<line x1="310" y1="560" x2="130" y2="560" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<text x="145" y="555" font-family="Arial,Helvetica,sans-serif" font-size="8" fill="black">Low complexity</text>
+<line x1="130" y1="560" x2="130" y2="617" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<line x1="540" y1="560" x2="720" y2="560" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<text x="540" y="555" font-family="Arial,Helvetica,sans-serif" font-size="8" fill="black">High complexity</text>
+<line x1="720" y1="560" x2="720" y2="617" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<rect x="40" y="617" width="175" height="55" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="44" y="627" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(206E)</text>
+<text x="127.5" y="642.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">206E: EXPRESS Mode</text>
+<text x="127.5" y="654.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">2-Phase Pipeline</text>
+<rect x="635" y="617" width="170" height="55" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="639" y="627" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(206A)</text>
+<text x="720.0" y="642.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">206A: ANALYZE Mode</text>
+<text x="720.0" y="654.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">Full Phase Set</text>
+<line x1="720" y1="672" x2="425" y2="722" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<rect x="225" y="722" width="400" height="75" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="229" y="732" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(207)</text>
+<text x="425.0" y="751.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">207: Phase Classification</text>
+<text x="425.0" y="763.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">REQUIRED_ENFORCEMENT_PHASE → configured for execution regardless of content type</text>
+<text x="425.0" y="775.5" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">OPTIONAL_ENHANCEMENT_PHASE → content-aware gate</text>
+<line x1="425" y1="797" x2="425" y2="832" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<polygon points="425,835.0 525.0,860 425,885.0 325.0,860" fill="white" stroke="black" stroke-width="1.5"/>
+<text x="425" y="832.0" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(208)</text>
+<text x="425" y="858" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" fill="black">208: Skip Gate</text>
+<text x="425" y="870" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" fill="black">per Phase</text>
+<line x1="325" y1="860" x2="80" y2="860" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<text x="90" y="855" font-family="Arial,Helvetica,sans-serif" font-size="8" fill="black">Irrelevant</text>
+<line x1="80" y1="860" x2="80" y2="920" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<line x1="425" y1="885" x2="425" y2="920" stroke="black" stroke-width="1.5" marker-end="url(#arr)"/>
+<text x="429.0" y="899.5" font-family="Arial,Helvetica,sans-serif" font-size="8" fill="black">Relevant</text>
+<rect x="40" y="920" width="160" height="50" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="44" y="930" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(209B)</text>
+<text x="120.0" y="943.0" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">209B: Dim Phase</text>
+<text x="120.0" y="955.0" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">Log Skip Reason</text>
+<rect x="325" y="920" width="200" height="50" fill="white" stroke="black" stroke-width="1.5" rx="3" />
+<text x="329" y="930" font-family="Arial,Helvetica,sans-serif" font-size="7.5" fill="black" font-style="italic">(209A)</text>
+<text x="425.0" y="943.0" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">209A: Execute Phase</text>
+<text x="425.0" y="955.0" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="8" font-weight="normal" fill="black">Full LLM Call</text>
+<text x="425" y="1070" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="15" font-weight="bold" fill="black">FIG. 9</text>
+<text x="425" y="1086" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="9" fill="black">Adaptive Routing &amp; Phase Classification</text>
+</svg>

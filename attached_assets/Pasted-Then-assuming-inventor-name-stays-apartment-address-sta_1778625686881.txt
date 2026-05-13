@@ -1,0 +1,183 @@
+Then assuming:
+
+* inventor name stays,
+* apartment address stays,
+* and we are ONLY fixing actual specification weaknesses,
+
+these are the remaining fixes I would make before filing the spec.  ￼
+
+1. FIX THE SECTION NUMBERING
+
+You currently jump:
+
+* §18
+    to
+* §21.  ￼
+
+That is a real drafting error.
+
+Rename:
+
+* §21 → §19
+* §22 → §20
+* §23 → §21
+    and continue sequentially afterward.
+
+Your FIG references already imply that numbering anyway.
+
+2. REMOVE “NO PRIOR ART AI SYSTEM” LANGUAGE
+
+Current:
+
+“No prior art AI system…”  ￼
+
+Replace with:
+
+* “Conventional AI systems generally do not…”
+* “Existing systems typically fail to…”
+
+Reason:
+you do not want categorical prior-art assertions inside the spec.
+
+3. FIX “THE SAME INPUT ALWAYS PRODUCES THE SAME OUTPUT”
+
+Current:
+
+“the same input always produces the same tone classification”  ￼
+
+Replace “always produces” with:
+
+* “deterministically produces under equivalent execution conditions”
+    or
+* “is configured to produce substantially consistent classifications”
+
+Same issue applies to:
+
+“same inputs produce the same output”  ￼
+
+Modern LLM systems drift.
+Absolute guarantees are dangerous.
+
+4. REMOVE “NEVER STORED / NEVER LOGGED / NEVER PERSISTED”
+
+Current:
+
+“not stored, logged, or persisted anywhere on the server side”  ￼
+
+Replace with:
+
+* “excluded from persistent storage”
+* “configured to avoid persistence”
+* “not intentionally persisted”
+
+Absolute “never” language creates attack surface.
+
+5. REMOVE “NO LAYER MAY BE SKIPPED OR REORDERED”
+
+Current:
+
+“no layer may be skipped or reordered”  ￼
+
+Replace with:
+
+* “evaluated in an ordered sequence in preferred embodiments”
+    or
+* “configured for sequential evaluation”
+
+Otherwise you unnecessarily narrow the invention.
+
+6. REMOVE FRAMEWORK-SPECIFIC IMPLEMENTATION REFERENCES
+
+Replace:
+
+* React/Vite  ￼
+* Express.js  ￼
+* Drizzle ORM  ￼
+
+with generalized language:
+
+* browser-based frontend
+* API gateway
+* relational persistence layer
+* ORM abstraction layer
+
+These frameworks are not your invention.
+
+7. REMOVE HARD-CODED NUMERIC THRESHOLDS UNLESS ABSOLUTELY NECESSARY
+
+Examples:
+
+* 0.72 similarity  ￼
+* 0.85 downside risk  ￼
+* 45-day retention window  ￼
+
+Convert to:
+
+* configurable thresholds
+* predetermined thresholds
+* threshold ranges
+* dynamically adjustable thresholds
+
+Otherwise competitors simply move outside your numbers.
+
+8. SOFTEN “IMMUTABLE” WHERE IT ISN’T LITERALLY TRUE
+
+Examples:
+
+“immutable record”  ￼
+“immutable terminal lock”  ￼
+
+If technically alterable by infrastructure admins, use:
+
+* tamper-evident
+* append-only
+* write-restricted
+* cryptographically integrity-protected
+
+“Immutable” is a very strong word.
+
+9. FIX “SKILLED READER” LANGUAGE IN NON-RECONSTRUCTION STANDARD
+
+Current:
+
+“enable a skilled reader to reconstruct…”  ￼
+
+Replace with:
+
+* “materially reconstruct”
+* “operationally reconstruct”
+* “meaningfully reconstruct”
+
+Avoid weird legal ambiguity.
+
+10. MOST IMPORTANT REMAINING FIX:
+    STOP DESCRIBING EXEMPLARY IMPLEMENTATIONS AS UNIVERSAL REQUIREMENTS
+
+Throughout the draft, many sections still read as:
+
+* “the invention MUST operate exactly this way.”
+
+Patent specs should preserve flexibility.
+
+Add more phrases like:
+
+* “in certain embodiments”
+* “in preferred embodiments”
+* “may”
+* “can”
+* “optionally”
+* “in one implementation”
+
+especially around:
+
+* phase ordering,
+* thresholds,
+* routing,
+* scoring,
+* replay,
+* cache behavior,
+* validation sequencing,
+* memory retention,
+* provider handling.
+
+Right now the biggest residual risk is accidental self-limitation.

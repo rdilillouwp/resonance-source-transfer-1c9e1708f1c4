@@ -1,3 +1,4 @@
+> **Technical draft materials for attorney review only. Not valid as filed. Not legal advice. Not a substitute for a registered patent attorney or patent agent. All claims and disclosures require attorney review, reformulation, and final approval before filing.**
 # Prior Art Search Log
 
 This log records the queries executed during the prior-art search supporting this application. The full report (results, NPL references, examiner-aiding summary) is in `PRIOR_ART_REPORT.md`. The references to be disclosed to USPTO via the IDS are in `cited_references.md` and `patent/forms/IDS_SB08.md`.

@@ -1,3 +1,4 @@
+> **Technical draft materials for attorney review only. Not valid as filed. Not legal advice. Not a substitute for a registered patent attorney or patent agent. All claims and disclosures require attorney review, reformulation, and final approval before filing.**
 # Prior Art Search Report — RESONANCE Protocol
 
 **Search date:** April 2026 (recompute against live USPTO and Google Patents on the day of filing — prior art continues to publish).

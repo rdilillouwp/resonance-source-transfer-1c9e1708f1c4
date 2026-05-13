@@ -1,0 +1,44 @@
+---
+title: "FIG. 7 — Cross-Phase Contradiction Referee: Rule Evaluation"
+---
+flowchart TD
+    A(["All protocol phases complete"]) --> B["Build CrossPhaseEvaluationContext\nFREEZE snapshot of all phase outputs\nNo mutations permitted during evaluation"]
+    B --> C["Evaluate R6:\nCERTIFICATE_PRECONDITION_VIOLATION\n[BLOCKING — highest priority]"]
+    C --> D{"R6 fires?"}
+    D -- Yes --> E["R6: DISPOSITIVE BLOCKING\nAll other rules → SUPERSEDED without evaluation"]
+    D -- No --> F["Evaluate R1:\nTIER_ASSERTION_MISMATCH\n[BLOCKING]"]
+    F --> G{"R1 fires?"}
+    G -- Yes --> H["R1: blocking disposition"]
+    G -- No --> I["Evaluate R2:\nCONSTRAINT_INVERSION\n[BLOCKING]"]
+    I --> J{"R2 fires?"}
+    J -- Yes --> K["R2: blocking disposition"]
+    J -- No --> L["Evaluate R5:\nCONFIDENCE_FLOOR_VIOLATION\n[BLOCKING or ADVISORY under IDM]"]
+    L --> M{"R5 fires?"}
+    M -- Yes --> N{"Inevitable Decision\nMode (IDM) active?"}
+    N -- Yes --> O["R5: ADVISORY under IDM\nDo not block"]
+    N -- No --> P["R5: blocking disposition"]
+    M -- No --> Q["Evaluate R3:\nTONAL_REGISTER_DRIFT\n[REPAIRABLE]"]
+    O --> Q
+    Q --> R{"R3 fires?"}
+    R -- Yes --> S["Re-execute affected phase\nwith stricter register prompting"]
+    S --> T{"R3 fires on\nre-execution?"}
+    T -- Yes --> U["R3 ESCALATED → blocking"]
+    T -- No --> V["R3: REPAIRED\nRepaired phase output replaces original"]
+    R -- No --> W["Evaluate R4:\nPHASE_FAMILY_CONTAMINATION\n[REPAIRABLE]"]
+    V --> W
+    W --> X{"R4 fires?"}
+    X -- Yes --> Y["Re-execute affected phase\nwith cross-family guard prompting"]
+    Y --> Z{"R4 fires on\nre-execution?"}
+    Z -- Yes --> AA["R4 ESCALATED → blocking"]
+    Z -- No --> BB["R4: REPAIRED"]
+    X -- No --> CC["All 6 rules evaluated"]
+    BB --> CC
+    CC --> DD{"Any BLOCKING\ndispositions?"}
+    DD -- Yes --> EE["Identify DISPOSITIVE blocker\n(highest priority in fixed order)\nMark others: SUPERSEDED"]
+    EE --> FF["Action: WITHHOLD or ESCALATE\nSuppress certificate generation\nSKIP_CODE: CROSS_PHASE_CONTRADICTION_WITHHOLD"]
+    FF --> GG(["Delivery: withhold_message artifact\ncrossPhaseRefereeOutcome → adaptiveIntelligence field"])
+    DD -- No --> HH(["All rules PASS or REPAIRED\nProceed to Terminal Authority"])
+
+    style E fill:#4a1a1a,color:#ffe0e0
+    style GG fill:#4a1a1a,color:#ffe0e0
+    style HH fill:#1a4a1a,color:#e0ffe0

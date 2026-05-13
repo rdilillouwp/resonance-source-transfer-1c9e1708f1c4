@@ -1,0 +1,57 @@
+---
+title: "FIG. 10 — Multi-Perspective Analysis Engine & Synthesis Isolation Harness"
+---
+flowchart TD
+    subgraph MPAE["1000: Multi-Perspective Analysis Engine"]
+        REQUEST[1001: Normalized Request\n+ Domain Frame\n+ Constraint Set]
+        PERSPECTIVE_SELECT[1002: Perspective Selector\nDynamic perspective set\nbased on domain + content type]
+
+        REQUEST --> PERSPECTIVE_SELECT
+
+        subgraph PERSPECTIVES["1003: Parallel Perspective Threads"]
+            P1["1003A: Analytical\nPerspective\n(Logic-first)"]
+            P2["1003B: Empirical\nPerspective\n(Evidence-first)"]
+            P3["1003C: Critical\nPerspective\n(Adversary pass)"]
+            P4["1003D: Domain-Specific\nPerspective\n(Field context)"]
+        end
+
+        PERSPECTIVE_SELECT --> PERSPECTIVES
+
+        NORMALIZE_PERSP[1004: Normalize Perspective\nOutputs to Shared\nStructural Schema]
+        PERSPECTIVES --> NORMALIZE_PERSP
+    end
+
+    subgraph COGNITIVE["1010: Cognitive Modeling Layer"]
+        INTENSITY[1011: Adaptive Intensity\nScoring\n– Prompt complexity\n– Domain depth\n– Evidence density]
+        EPISTEMIC[1012: Evidence Grounding Layer\nEpistemic Control\n– Premise tracking\n– Source grounding\n– Uncertainty flagging]
+        WHY_LOGIC[1013: WHY Logic Correctness\nEnforcement\n– Non-contradiction check\n– Causal chain validation]
+        INTENSITY --> EPISTEMIC
+        EPISTEMIC --> WHY_LOGIC
+    end
+
+    subgraph SYNTH_HARNESS["1020: Synthesis Isolation Harness"]
+        FIELD_GEN[1021: Field-First Generation\n6 Output Fields via\nTargeted LLM Calls]
+        ADVERSARY[1022: Deterministic\nAdversary Pass\nChallenge each field]
+        DECISION_STR[1023: Decision Strength\nCalculation\nComposite score]
+        UNIFY_CONF[1024: Confidence Unification\nSingle confidence value\nflows to public output]
+        FIELD_GEN --> ADVERSARY
+        ADVERSARY --> DECISION_STR
+        DECISION_STR --> UNIFY_CONF
+    end
+
+    NORMALIZE_PERSP --> COGNITIVE
+    COGNITIVE --> SYNTH_HARNESS
+    UNIFY_CONF --> AQC[810: Artifact Quality Contract\nBuild Final ArtifactDocument]
+
+    subgraph PUBLIC_OUTPUT["1030: Public Output Layer"]
+        HERO["1031: Synthesized Result\n(Hero Output)"]
+        BASELINE["1032: Standard AI\nFirst-Pass (Baseline)"]
+        CERT_BADGE["1033: Certification Badge\ncertified / advisory / withheld"]
+        PROOF_LINK["1034: Proof Certificate Link\n/verify/:runId"]
+    end
+
+    AQC --> PUBLIC_OUTPUT
+
+    style MPAE fill:#0d2137,color:#d4af37,stroke:#d4af37
+    style SYNTH_HARNESS fill:#1a3a1a,color:#00ff88,stroke:#00ff88
+    style PUBLIC_OUTPUT fill:#1a1a3a,color:#88aaff,stroke:#88aaff

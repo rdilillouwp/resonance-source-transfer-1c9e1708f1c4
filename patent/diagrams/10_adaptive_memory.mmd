@@ -1,0 +1,47 @@
+---
+title: "FIG. 13 — Adaptive Memory Engine: Decay-Weighted Retrieval"
+---
+flowchart TD
+    A(["Session start\nuser input received"]) --> B{"disableMemory\nflag set?"}
+    B -- Yes --> C(["Return empty memory context\nNo memory enrichment"])
+    B -- No --> D["checkMembershipStatus (1006)\nuserSessionId → organizations → subscriptionPlanSlug"]
+
+    subgraph MEMBERSHIP["MEMBERSHIP GATE (1002)"]
+        M1["Retrieve user session (1010)"]
+        M2["Find organization (1012)"]
+        M3["Check subscription plan (1014):\nnot 'free'"]
+        M4["Check plan active (1016)"]
+        M5["Check period start date (1018):\nwithin 45-day window"]
+        M1 --> M2 --> M3 --> M4 --> M5
+    end
+
+    D --> MEMBERSHIP
+    MEMBERSHIP --> E{"Active paid\nsubscription confirmed?"}
+    E -- No --> C
+    E -- Yes --> F["getAdaptiveMemoryEntries (1028)\nRetrieve all entries for userSessionId"]
+
+    F --> G["Filter: decayScore (1032) >= PRUNE_THRESHOLD 0.15 (1034)"]
+    G --> H["Rank by scoring formula (1040):"]
+
+    subgraph FORMULA["WEIGHTED SCORING FORMULA"]
+        FM["score = impactWeight (1042)\n  × confidenceScore (1044)\n  × decayScore (1046)\n  × log₂(recurrenceCount + 1) (1048)\n\nDECAY_RATE = 0.05 per cycle\nMIN_DECAY_SCORE = 0.10\nMERGE_SIMILARITY_THRESHOLD = 0.80"]
+    end
+
+    H --> FORMULA
+    FORMULA --> I["Slice: top MAX_RETRIEVAL_COUNT = 8 entries (1050)"]
+    I --> J{"Any entries\nremaining?"}
+    J -- No --> C
+    J -- Yes --> K["Format as context block (1052)"]
+
+    subgraph CONTEXTBLOCK["CONTEXT BLOCK FORMAT"]
+        CB["HISTORICAL SIGNALS\n(from prior validated runs)\n─────────────────────────\n[entry 1]: content + impact + confidence\n[entry 2]: content + impact + confidence\n...\n\n⚠ READ-ONLY CONTEXT\nDo not override protocol logic\nDo not skip protocol steps (1056)"]
+    end
+
+    K --> CONTEXTBLOCK
+    CONTEXTBLOCK --> L["Compute memoryInfluenceScore\nnormalized weighted sum"]
+    L --> M["Inject into Phase 1 context only\nas supplemental context (1056)"]
+    M --> N(["Phase 1 executes\nwith memory-enriched context\nMemory cannot override protocol phases"])
+
+    style C fill:#2a2a2a,color:#a0a0a0
+    style N fill:#1a3a4a,color:#e0f0ff
+    style CB fill:#1a1a3a,color:#c0c0ff

@@ -1896,3 +1896,327 @@ id = "HvP5aHU1K9ECym8Afvokf"
 uri = "file://.local/qa/task1280-all-prompts/2026-05-11T18-34-29-390Z/results.json"
 type = "unspecified"
 title = "QA-1280 Run-2 Raw Results (all 15 sessions)"
+
+[[outputs]]
+id = "0yBiHqemlCm-mdMq8Q9R_"
+uri = "file://patent-package-complete.tar.gz"
+type = "unspecified"
+title = "COMPLETE Patent Package — /patent/ + /patent-handoff/ (all files)"
+
+[[outputs]]
+id = "vlTQGmWO6vzj5cEcf9UI4"
+uri = "file://patent/support_citations/01_technical_support_citations.md"
+type = "text"
+title = "Support Citations — Technical Reference Library (30+ refs, 9 categories)"
+
+[[outputs]]
+id = "iKUBO3ncfN6di1rTI9VjW"
+uri = "file://patent/prior_art_notes/01_prior_art_landscape.md"
+type = "text"
+title = "Prior Art Notes — Landscape Analysis (7 clusters, FTO notes)"
+
+[[outputs]]
+id = "wEE0AoBN5LXDQD04ijnrD"
+uri = "file://patent/prior_art_notes/02_distinguishing_arguments_draft.md"
+type = "text"
+title = "Prior Art Notes — Distinguishing Arguments (all 8 independent claims)"
+
+[[outputs]]
+id = "4DXRxD0g81Pz42lWzV5PD"
+uri = "file://patent-package-v2-complete.tar.gz"
+type = "unspecified"
+title = "Patent Package v2.0 — Complete Tarball (719KB, all 50+ files)"
+
+[[outputs]]
+id = "mj6msiwvq9UUg02cab0Di"
+uri = "file://patent-handoff/MASTER_INDEX.md"
+type = "text"
+title = "MASTER_INDEX v3.0 — Navigation guide (41 docs, ~110 claims, 80+ systems)"
+
+[[outputs]]
+id = "sthOaRJ75A4sSF3K09kTD"
+uri = "file://patent-handoff/21_COGNITIVE_PIPELINE_DISCLOSURE.md"
+type = "text"
+title = "Doc 21 — Deterministic Cognitive Pipeline (9-step)"
+
+[[outputs]]
+id = "v_E7SAuIGf806H6aMAJ3I"
+uri = "file://patent-handoff/22_TONE_CLASSIFIER_DISCLOSURE.md"
+type = "text"
+title = "Doc 22 — Tone Classifier TC1–TC8 (Terminal Precedence)"
+
+[[outputs]]
+id = "gGceyIQInIH_IDsNUV1wu"
+uri = "file://patent-handoff/23_SELF_LEARNING_FAILURE_HARDENING_DISCLOSURE.md"
+type = "text"
+title = "Doc 23 — Self-Learning Failure Hardening (SLFL)"
+
+[[outputs]]
+id = "3A7bDhbI4vfuKuxmsSAbU"
+uri = "file://patent-handoff/24_ADAPTIVE_MEMORY_ENGINE_DISCLOSURE.md"
+type = "text"
+title = "Doc 24 — Adaptive Memory Engine (Decay-Scored)"
+
+[[outputs]]
+id = "JreZADfE5sxrXxg3Q-tXD"
+uri = "file://patent-handoff/25_ADES_ARTIFACT_CLASS_DELIVERY_GATE_DISCLOSURE.md"
+type = "text"
+title = "Doc 25 — ADES Containment, Artifact Classes & Delivery Gate"
+
+[[outputs]]
+id = "j6U-OJABsBASOGWqsk63n"
+uri = "file://patent-handoff/26_ROUTE_FAMILIES_ETHICS_SCOPE_DISCLOSURE.md"
+type = "text"
+title = "Doc 26 — Route Families, Ethics Gate & Scope Governor"
+
+[[outputs]]
+id = "X0ixN92T5TnyH8hFuOZse"
+uri = "file://patent-handoff/27_TRUTH_INTEGRITY_TERMINAL_AUTHORITY_DISCLOSURE.md"
+type = "text"
+title = "Doc 27 — Truth Integrity Arbitration & Terminal Authority"
+
+[[outputs]]
+id = "gmpT3rYKi6H7vsteDMnJd"
+uri = "file://patent-handoff/28_BEHAVIORAL_INTELLIGENCE_ECPE_CROSS_RUN_DISCLOSURE.md"
+type = "text"
+title = "Doc 28 — Behavioral Intelligence, ECPE & Cross-Run Patterns"
+
+[[outputs]]
+id = "Dk6k8-OSzlJzp_HxRO-rM"
+uri = "file://patent-handoff/29_BENCHMARK_REPLAY_STREAMING_DISCLOSURE.md"
+type = "text"
+title = "Doc 29 — Benchmark System, Session Replay & Streaming"
+
+[[outputs]]
+id = "TYQmgSiVG9OtUTXQVDVys"
+uri = "file://patent-handoff/30_BILLING_AUTH_PLATFORM_SYSTEMS_DISCLOSURE.md"
+type = "text"
+title = "Doc 30 — Billing, Auth & Platform Infrastructure"
+
+[[outputs]]
+id = "8WwE68jRdMJcTiDtZQIVm"
+uri = "file://patent/claims/06_cognitive_pipeline_and_platform_claims.md"
+type = "text"
+title = "Claims File 06 — Claims 9–29 (Cognitive, Tone, SLFL, Memory, Delivery, Routes)"
+
+[[outputs]]
+id = "VzvZE8vg0vC9D3sMzs8g_"
+uri = "file://patent/claims/07_truth_integrity_and_ades_claims.md"
+type = "text"
+title = "Claims File 07 — Claims 30–48 (Truth Integrity, ECPE, Replay, Benchmark)"
+
+[[outputs]]
+id = "Upwi7D_EhNdZ6BisgO0Zt"
+uri = "file://patent/application_draft/13_supplementary_new_systems.md"
+type = "text"
+title = "App Draft §13 — Supplementary Detailed Description (New Systems, USPTO Format)"
+
+[[outputs]]
+id = "E0112VOs5NCD7E10bgip4"
+uri = "file://patent-package-v3-complete.tar.gz"
+type = "unspecified"
+title = "Patent Package v3.0 — Complete (tarball, all 41 docs + 9 claim files + 18 diagrams)"
+
+[[outputs]]
+id = "kw2rO-J33Owo4SQ160JmW"
+uri = "file://patent-handoff/31_FALSIFIABILITY_LAYER_ATTACHMENT_PROCESSING_DISCLOSURE.md"
+type = "text"
+title = "Doc 31 — Falsifiability Ledger & BM25 Attachment Processing"
+
+[[outputs]]
+id = "9-g3943_wiSOtEzd_tPZI"
+uri = "file://patent-handoff/32_MULTI_PROVIDER_AI_ARCHITECTURE_DISCLOSURE.md"
+type = "text"
+title = "Doc 32 — Multi-Provider Architecture, Coalescer & Phase Reuse Cache"
+
+[[outputs]]
+id = "Y5RcGQ3EQOJo2umviWQxu"
+uri = "file://patent-handoff/33_OUTPUT_ASSEMBLY_SUBSYSTEM_DISCLOSURE.md"
+type = "text"
+title = "Doc 33 — Output Assembly Subsystem (Answerability Contract, Output Integrity Gate, Banned Language Filter)"
+
+[[outputs]]
+id = "i9FeBHKCGCc5zLT_amhkv"
+uri = "file://patent-handoff/34_SYNTHESIS_CORRECTION_FOUR_LAYER_CONTRACT_DISCLOSURE.md"
+type = "text"
+title = "Doc 34 — Synthesis Correction Layer & Four-Layer Publication Enforcement Contract"
+
+[[outputs]]
+id = "XDMoZ9n-eqk98u8yJ6Z0R"
+uri = "file://patent-handoff/35_SESSION_STATE_MACHINE_BACKGROUND_CONCURRENCY_DISCLOSURE.md"
+type = "text"
+title = "Doc 35 — Canonical Session State Machine, Background Watchdog & Concurrency Controls"
+
+[[outputs]]
+id = "HlAlhE51QNYflYtttoyoL"
+uri = "file://patent-handoff/36_PROOF_SUBSYSTEM_ATTRIBUTION_OBJECTIVE_SCORING_DISCLOSURE.md"
+type = "text"
+title = "Doc 36 — Decision Proof Objects, Attribution System & Objective Scoring"
+
+[[outputs]]
+id = "EVW78tU8WUakmFXR17JrY"
+uri = "file://patent-handoff/37_KNOWLEDGE_SYSTEMS_PRESCAN_ANOMALY_HYPOTHESIS_DISCLOSURE.md"
+type = "text"
+title = "Doc 37 — Knowledge Confidence, Pre-Scan Service, Hypothesis Generator & Anomaly Clustering"
+
+[[outputs]]
+id = "OdkGSHZM0NigkNLLrydLV"
+uri = "file://patent-handoff/38_NON_DISCLOSURE_SHIELDING_NARRATION_PROMPT_INFRASTRUCTURE_DISCLOSURE.md"
+type = "text"
+title = "Doc 38 — Non-Disclosure Layer, Deep Shield, Narration Builder & Prompt Infrastructure"
+
+[[outputs]]
+id = "YWsmgDviEisI_-TWsxu8E"
+uri = "file://patent-handoff/39_SEMANTIC_VERIFICATION_ECRE_EMERGENCE_DOMAIN_BOUNDARY_DISCLOSURE.md"
+type = "text"
+title = "Doc 39 — Semantic Verifier, ECRE Conflict Engine, Emergence Detector & Domain Boundary"
+
+[[outputs]]
+id = "d8tmFqE0n12vHRIWeXDNd"
+uri = "file://patent-handoff/40_VALIDATION_SUITE_API_SPEC_SHARED_CONTRACTS_DISCLOSURE.md"
+type = "text"
+title = "Doc 40 — Validation Campaign Suite, REST API Spec & 18 Shared Contracts"
+
+[[outputs]]
+id = "KhBy8wt--mTrDyDpT92Eg"
+uri = "file://patent/claims/08_falsifiability_provider_output_assembly_claims.md"
+type = "text"
+title = "Claims 08 — Draft Claims 49–56 (Falsifiability, Coalescer, Phase Cache, Answerability, Output Gate)"
+
+[[outputs]]
+id = "bcLjpELLxhSTpIchPiFfX"
+uri = "file://patent/claims/09_session_state_proof_knowledge_nondisclosure_semantic_claims.md"
+type = "text"
+title = "Claims 09 — Draft Claims 57–67 (Session State, Proof Object, Knowledge, NDL, ECRE, Campaign Runner)"
+
+[[outputs]]
+id = "LoVcKNuDY21CjWCa2mEv_"
+uri = "file://RESONANCE_patent_package_COMPLETE.zip"
+type = "unspecified"
+title = "RESONANCE Patent Package — Complete ZIP (241 files, 1.2 MB)"
+
+[[outputs]]
+id = "510XHk2yGd1ltTb1Urj9D"
+uri = "file://RESONANCE_COMBINED_PATENT_PACKAGE.md"
+type = "text"
+title = "RESONANCE Combined Patent Package — Markdown (1071 KB, 149,729 words)"
+
+[[outputs]]
+id = "QEjJAyi1muxSeSocLj1x1"
+uri = "file://RESONANCE_COMBINED_PATENT_PACKAGE.pdf"
+type = "pdf"
+title = "RESONANCE Combined Patent Package — PDF (11 MB, all 9 parts)"
+
+[[outputs]]
+id = "UFPPhrYvy6sK4xcyKzJuS"
+uri = "file://RESONANCE_provisional_v2_filing_package.zip"
+type = "unspecified"
+title = "Provisional v2 Filing Package — ZIP (391 KB, 8 files)"
+
+[[outputs]]
+id = "ryKw1l_KaGBT4XHcFadLV"
+uri = "file://patent/new_provisional/PROVISIONAL_SPEC_v2.pdf"
+type = "pdf"
+title = "Specification — upload to Patent Center (497 KB)"
+
+[[outputs]]
+id = "wvuV7cOM7KWjh2Mpz51bX"
+uri = "file://patent/new_provisional/PROVISIONAL_SPEC_v2.md"
+type = "text"
+title = "Provisional Application v2 — Markdown source (130 KB, 18,954 words)"
+
+[[outputs]]
+id = "nHEm5MVejT_u2FBEdGm3x"
+uri = "file://RESONANCE_file_today_package.zip"
+type = "unspecified"
+title = "FILE TODAY — Complete Package (4 PDFs, 458 KB)"
+
+[[outputs]]
+id = "lchZAnXaFPv8CKIGkXsIf"
+uri = "file://patent/new_provisional/STEP_BY_STEP_FILE_TODAY.pdf"
+type = "pdf"
+title = "Step-by-Step Filing Guide (read this first)"
+
+[[outputs]]
+id = "dvnJkSrGiMmbsh-zOYDKx"
+uri = "file://patent/new_provisional/PROVISIONAL_COVER_SHEET.pdf"
+type = "pdf"
+title = "Cover Sheet — upload to Patent Center"
+
+[[outputs]]
+id = "Z9ofH1KKfXpOoF_8ixsVh"
+uri = "file://patent/new_provisional/MICRO_ENTITY_CERTIFICATION.pdf"
+type = "pdf"
+title = "Micro-Entity Certification — sign, then upload"
+
+[[outputs]]
+id = "XpgvFgvFhPdJePQzYAROq"
+uri = "file://RESONANCE_PROVISIONAL_COMPLETE.pdf"
+type = "pdf"
+title = "RESONANCE Provisional — Complete Package (543 KB, 1 PDF, 4 documents)"
+
+[[outputs]]
+id = "lmTN5LEc2hcwuUZGhzeb0"
+uri = "file://PATENT_FILE_TODAY.zip"
+type = "unspecified"
+title = "PATENT_FILE_TODAY.zip — Complete 6-File Filing Package (Updated)"
+
+[[outputs]]
+id = "hhD4QImpyHm2vNxO_jSiQ"
+uri = "file://PATENT_FILE_TODAY/01_READ_THIS_FIRST.pdf"
+type = "pdf"
+title = "01 — Read This First (filing instructions)"
+
+[[outputs]]
+id = "2_WyFC-B12nBqXdYyLiRk"
+uri = "file://PATENT_FILE_TODAY/02_SPECIFICATION.pdf"
+type = "pdf"
+title = "02 — Specification (PDF backup, only if DOCX upload fails)"
+
+[[outputs]]
+id = "0zWpC_5jOxtlp79QjT5JM"
+uri = "file://PATENT_FILE_TODAY/03_DRAWINGS_ALL_FIGS.pdf"
+type = "pdf"
+title = "03_DRAWINGS_ALL_FIGS.pdf — All 22 Figures, Clean (608KB)"
+
+[[outputs]]
+id = "YN9X-WvqfeA-bcZyy4c9v"
+uri = "file://PATENT_FILE_TODAY/04_ADS.pdf"
+type = "pdf"
+title = "04 — Application Data Sheet (PDF)"
+
+[[outputs]]
+id = "9OVmNVIuWHiwJITbbdiQE"
+uri = "file://PATENT_FILE_TODAY/05_INVENTOR_DECLARATION.pdf"
+type = "pdf"
+title = "05_INVENTOR_DECLARATION.pdf — Upload as “Oath or Declaration”"
+
+[[outputs]]
+id = "m-3ycft5ATGZslo6UsHxW"
+uri = "file://PATENT_FILE_TODAY/06_MICRO_ENTITY_CERT.pdf"
+type = "pdf"
+title = "06_MICRO_ENTITY_CERT.pdf — Upload as “Micro Entity Certification”"
+
+[[outputs]]
+id = "kMmMT8Z9xw6GDFcIG3jX1"
+uri = "file://PATENT_FILE_TODAY/02_SPECIFICATION.docx"
+type = "word_document"
+title = "02_SPECIFICATION.docx — Fixed v2"
+
+[[outputs]]
+id = "wbHNPQyVTZDQj736GB679"
+uri = "file://PATENT_FILE_TODAY/02b_CLAIMS_STANDALONE.docx"
+type = "word_document"
+title = "02b — Claims standalone (DOCX, optional split upload)"
+
+[[outputs]]
+id = "mTxPkhCSFP6oUWp8_Iunz"
+uri = "file://PATENT_FILE_TODAY/02c_ABSTRACT_STANDALONE.docx"
+type = "word_document"
+title = "02c — Abstract standalone (DOCX, optional split upload)"
+
+[[outputs]]
+id = "xNvVM9yQGs2zUVWlerQtF"
+uri = "file://PATENT_UPLOAD_PACKAGE.zip"
+type = "unspecified"
+title = "PATENT_UPLOAD_PACKAGE.zip — ALL 9 files (DOCX + PDFs) in one download"

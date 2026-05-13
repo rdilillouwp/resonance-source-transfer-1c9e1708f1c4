@@ -1,0 +1,45 @@
+---
+title: "FIG. 8 — ADES Containment and Artifact Class Delivery Gate"
+---
+flowchart TD
+    A(["Candidate output(s) from synthesis"]) --> B["Artifact Classification Module (688)\nassign ArtifactClass (686) to each candidate"]
+
+    subgraph CLASSES["ARTIFACT CLASS TAXONOMY (692)"]
+        DC1["user_final_answer ✅ DELIVERABLE"]
+        DC2["withhold_message ✅ DELIVERABLE"]
+        ND1["internal_enforcement_diagnostic ❌"]
+        ND2["audit_note ❌"]
+        ND3["quality_gate_note ❌"]
+        ND4["phase_intermediate ❌"]
+        ND5["user_partial_answer ✅ PERMISSIVE ONLY"]
+    end
+
+    B --> CLASSES
+
+    CLASSES --> C["DELIVERY GATE LAYER 1 (694)\nClass Membership Check\nDelivery Gate Module (696)"]
+    C --> D{"Artifact class\nin deliverable set (698)?"}
+    D -- No --> E["REJECTED by class\n→ Sanitized Withhold Generator (724)"]
+    D -- Yes, permissive-only --> F{"Route family has\npermissive fallback\npolicy (704)?"}
+    F -- No --> E
+    F -- Yes --> G["PASS Layer 1\nproceed to Layer 2"]
+    D -- Yes, always-deliverable --> G
+
+    G --> H["DELIVERY GATE LAYER 2 (706)\nDiagnostic Leak Pattern Scan\nADES_DIAGNOSTIC_LEAK_PATTERNS (708)"]
+
+    subgraph PATTERNS["PATTERN LIBRARY SOURCES (708)"]
+        P1["Internal terminal state labels (714)\nVALID_DECISION, DEGRADED_DECISION,\nFAILED, HARDLOCK etc."]
+        P2["ADES containment state strings (716)\nades_ok, ades_blocking_withhold_required etc."]
+        P3["Internal enforcement diagnostic IDs (718)\nphase IDs, validator names, audit event codes"]
+    end
+
+    H --> PATTERNS
+    PATTERNS --> I{"Any pattern (712)\nmatches output content?"}
+    I -- Yes --> E
+    I -- No --> J["DELIVERY APPROVED\nArtifact passes to Terminal Authority (800)"]
+
+    E --> K["Sanitized Withhold Generator (724)\nBuild withhold artifact (726)\nReason from WithholdReason enum (730) ONLY\nNo internal labels permitted in message"]
+    K --> L["Withhold artifact (726)\nclass: withhold_message\n→ passes to Terminal Authority as withheld candidate"]
+
+    style J fill:#1a4a1a,color:#e0ffe0
+    style E fill:#4a1a1a,color:#ffe0e0
+    style K fill:#3a2a1a,color:#ffe0c0

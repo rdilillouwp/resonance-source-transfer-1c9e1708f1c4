@@ -1,3 +1,4 @@
+> **Technical draft materials for attorney review only. Not valid as filed. Not legal advice. Not a substitute for a registered patent attorney or patent agent. All claims and disclosures require attorney review, reformulation, and final approval before filing.**
 # RESONANCE Protocol — Patent Filing Package
 
 **Status:** Substantively complete. Ready for attorney review (see `attorney_consult_email.md`) and then USPTO Patent Center submission.

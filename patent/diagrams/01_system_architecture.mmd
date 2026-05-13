@@ -1,0 +1,66 @@
+---
+title: "FIG. 1 — RESONANCE Runtime Engine System Architecture"
+---
+flowchart TD
+    subgraph ZONE1["INPUT CLASSIFICATION & ROUTING ZONE (110)"]
+        EG["Execution Governor\n(200)\nSole Routing Authority"]
+    end
+
+    subgraph ZONE2["PHASE EXECUTION LOOP ZONE (120)"]
+        PC["Phase Controller\n(300)"]
+        PE["Phase Executor\n(324)"]
+        PP["Provider Call\nOpenAI (160) / Anthropic (162) / Gemini (164)"]
+        BYOK["BYOK Sidecar\n(900)\nIsolated Path"]
+        AME["Adaptive Memory Engine\n(320)"]
+    end
+
+    subgraph ZONE3["STATE ACCUMULATION & ENFORCEMENT ZONE (130)"]
+        DS["DecisionState Accumulator\n(310)\nAuthority-Tier Field Ownership"]
+        CSE["Constraint Selection Engine\n(400)\nPairwise Tournament"]
+        FLC["Four-Layer Contract Enforcer\n(350)\nL1/L2/L3/L4"]
+    end
+
+    subgraph ZONE4["POST-ANALYSIS GOVERNANCE ZONE (140)"]
+        CPR["Cross-Phase Contradiction Referee\n(600)\nR1-R6 Rules"]
+        SYN["Synthesis Module\n(684)"]
+        ADES["ADES Containment +\nArtifact Class Delivery Gate\n(696)"]
+        HM["Hardlock Manager\n(516)"]
+    end
+
+    subgraph ZONE5["CERTIFICATION & PUBLICATION ZONE (150)"]
+        TA["Terminal Authority\n(800)\nSingle Chokepoint"]
+        CG["Certificate Generator\n(700)\nSHA-256 Hash Chain"]
+        OBA["Output Bundle Assembler"]
+    end
+
+    DB[("PostgreSQL Database\n(180)")]
+    USER(["User Input (202)"])
+    RESP(["User Response\nfinalPublicAnswer"])
+
+    USER --> EG
+    EG -->|"route profile + phase list"| PC
+    PC --> PE
+    PE -->|"shielded prompt (326)"| PP
+    PP -->|"phase output (328)"| PE
+    PE -->|"parallel path"| BYOK
+    AME -->|"memory context (318)"| PC
+    PE -->|"validated output"| DS
+    DS <-->|"constraint selection"| CSE
+    DS --> FLC
+    PE -->|"hardlock condition"| HM
+    HM -->|"terminal state + audit"| DB
+    DS -->|"complete state"| CPR
+    CPR --> SYN
+    SYN --> ADES
+    ADES --> TA
+    TA --> CG
+    CG --> OBA
+    OBA --> DB
+    CG --> DB
+    TA --> RESP
+
+    style ZONE1 fill:#1a1a2e,color:#e0e0e0
+    style ZONE2 fill:#16213e,color:#e0e0e0
+    style ZONE3 fill:#0f3460,color:#e0e0e0
+    style ZONE4 fill:#1a1a2e,color:#e0e0e0
+    style ZONE5 fill:#16213e,color:#e0e0e0

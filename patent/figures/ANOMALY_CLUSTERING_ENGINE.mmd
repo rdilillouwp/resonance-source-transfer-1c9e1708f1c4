@@ -1,0 +1,35 @@
+---
+title: "FIG. 20 — Cross-Session Anomaly Clustering Engine"
+---
+flowchart TD
+    A([Session Reaches\nTerminal State]) --> SNAP
+
+    subgraph SNAP["2001 Terminal State Snapshot Assembly"]
+        direction LR
+        S1[2002 Terminal Class\nIdentifier]
+        S2[2003 Advisory Warning\nIdentifier Set]
+        S3[2004 Quality Gate\nState Value]
+        S4[2005 Integrity\nState Value]
+    end
+
+    SNAP --> ANOMCHECK{2006 Anomaly Criterion:\nTerminal Class ≠ HEALTHY_COMPLETED\nOR Warnings Non-Empty\nOR QG State ≠ Pass\nOR Integrity ≠ Pass}
+
+    ANOMCHECK -- Not Anomalous --> SKIP([No Further Processing])
+    ANOMCHECK -- Anomalous --> HASH
+
+    HASH[2007 Compute Cluster Key\nSHA-256 of Canonical Concatenation\nTerminal Class · Sorted Warnings\n· QG State · Integrity State\n→ First 32 Hex Chars]
+
+    HASH --> QUERY[2008 Query Durable\nRelational Database]
+    QUERY --> EXIST{Record Exists?}
+
+    EXIST -- No Record --> STAGE1[2012 Insert Staging Record\nOccurrence Count = 1\nFirst Staging Table]
+    EXIST -- Staging Count < 3 --> STAGE2[2013 Increment Staging\nOccurrence Count]
+    EXIST -- Staging Count = 3 → Promote --> PROMOTE[2014 Delete Staging Record\nInsert Promoted Cluster Record\nSecond Permanent Table\nCount = 3]
+    EXIST -- Promoted Record Exists --> INC[2015 Increment Promoted\nCluster Occurrence Count]
+
+    STAGE1 --> LOG
+    STAGE2 --> LOG
+    PROMOTE --> LOG
+    INC --> LOG
+
+    LOG[2016 Emit Canonical Audit Log\nCluster Key · Occurrence Count\n· Session ID · Route Type\n· Terminal Class]

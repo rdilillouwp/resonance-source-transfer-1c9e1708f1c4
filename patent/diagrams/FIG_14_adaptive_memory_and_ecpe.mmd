@@ -1,0 +1,74 @@
+---
+title: "FIG. 14 — Adaptive Memory Engine (Decay-Scored) & ECPE 12-Dimension Credibility Scoring"
+---
+flowchart TD
+    subgraph MEMORY["1400: Adaptive Memory Engine (Cross-Session)"]
+        subgraph GATE["1401: Membership Gate (Fail-Closed)"]
+            MG1["Check 1: User has linked org"]
+            MG2["Check 2: Org has active non-free plan"]
+            MG3["Check 3: Plan is active"]
+            MG4["Check 4: Period ≤ 45 days"]
+            MG1 --> MG2 --> MG3 --> MG4
+        end
+
+        GATE -->|Any check fails| EMPTY[1402: Empty Result\nNo memory injected\n(Fail-closed)]
+        GATE -->|All pass| LOAD[1403: Load Memory Entries\nfor User]
+
+        LOAD --> FILTER[1404: Filter:\ndecayScore ≥ 0.15 (pruneThreshold)]
+
+        FILTER --> RANK["1405: Composite Retrieval Ranking\n────────────────────────────────\nretrievalScore =\n  impactWeight\n  × confidenceScore\n  × decayScore\n  × log₂(recurrenceCount + 1)\n\nTop 8 entries selected (max retrieval)"]
+
+        RANK --> INTEGRITY{1406: Integrity Pass\nCheck}
+        INTEGRITY -->|Fail| EMPTY
+        INTEGRITY -->|Pass| INJECT["1407: Context Block Injection\n'HISTORICAL SIGNALS (read-only)\n— do not override protocol logic\n— do not skip protocol steps'\n\nmemoryInfluenceScore computed"]
+
+        subgraph DECAY["1410: Decay Model (Per Cycle)"]
+            D1["decayScore -= 0.05 (decay rate)"]
+            D2["Floor: decayScore ≥ 0.10 (min floor)"]
+            D1 --> D2
+        end
+
+        subgraph MERGE["1411: Merge-on-Similarity"]
+            M1["New entry similarity ≥ 0.80?"]
+            M1 -->|Yes| M2["Merge: increment recurrenceCount\nUpdate confidenceScore\n(No duplicate created)"]
+            M1 -->|No| M3["Create new entry\n(Max 10 stored per user)"]
+        end
+    end
+
+    subgraph ECPE["1420: ECPE Credibility Engine (12-Dimension Scoring)"]
+        EV_INPUT([1421: Evidence Object\n• claim text\n• sourceType\n• metadata]) --> DIM_SCORE
+
+        subgraph DIM_SCORE["1422: 12-Dimension Credibility Score (Weighted)"]
+            direction LR
+            D01["traceability (0.10)"]
+            D02["verification (0.12)"]
+            D03["methodologicalQuality (0.10)"]
+            D04["sampleAdequacy (0.08)"]
+            D05["domainRelevance (0.09)"]
+            D06["temporalRelevance (0.07)"]
+            D07["independence (0.10)"]
+            D08["internalConsistency (0.09)"]
+            D09["crossEvidenceConsistency (0.08)"]
+            D10["falsifiability (0.06)"]
+            D11["constructPrecision (0.06)"]
+            D12["manipulationRisk (0.05)"]
+        end
+
+        DIM_SCORE --> SOURCE_CAP{1423: Source Type Cap\nApplied?}
+        SOURCE_CAP -->|PromptProvidedClaim\n(cap: 0.35)| CAPPED[1424: Score Capped\nat Source Maximum]
+        SOURCE_CAP -->|AnecdotalReport\n(cap: 0.55)| CAPPED
+        SOURCE_CAP -->|CrowdsourcedData\n(cap: 0.60)| CAPPED
+        SOURCE_CAP -->|PeerReviewed / DirectTelemetry\n(no cap)| UNCAPPED[1425: Score Uncapped\nDimension score preserved]
+
+        CAPPED --> STRENGTH[1426: Strength Factor Score\n• directness (0.25)\n• effectMagnitude (0.20)\n• specificity (0.20)\n• claimTypeWeight (0.15)\n• replicationSupport (0.20)]
+        UNCAPPED --> STRENGTH
+
+        STRENGTH --> CLAIM_TYPE["1427: Claim Type Weight Lookup\ncausal(0.9) > predictive(0.8) >\ncorrelational(0.7) > evaluative(0.6) >\ncomparative(0.65) > descriptive(0.5) >\nexistential(0.5) > definitional(0.4)"]
+
+        CLAIM_TYPE --> COMPOSITE_ECPE[1428: Composite\nCredibility+Strength Score\nfor Evidence Weighting\nin Synthesis]
+    end
+
+    style MEMORY fill:#0d2137,color:#d4af37,stroke:#d4af37
+    style INJECT fill:#1a3a1a,color:#00ff88,stroke:#00ff88
+    style ECPE fill:#1a1a2e,color:#88ccff,stroke:#88ccff
+    style SOURCE_CAP fill:#3a1a00,color:#ffaa44,stroke:#ffaa44

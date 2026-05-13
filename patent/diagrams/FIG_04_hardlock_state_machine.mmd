@@ -1,0 +1,45 @@
+---
+title: "FIG. 4 — Hardlock State Machine: Termination Authority & Canonical Codes"
+---
+stateDiagram-v2
+    [*] --> ACTIVE : Session Created
+
+    ACTIVE --> PHASE_RUNNING : Governor Routes\nPhase N Starts
+
+    PHASE_RUNNING --> VALIDATION_PASS : LLM Output\nPasses Validation
+    PHASE_RUNNING --> VALIDATION_FAIL : LLM Output\nFails Validation
+
+    VALIDATION_PASS --> PROOF_APPEND : Hash Appended\nto Proof Chain
+    PROOF_APPEND --> PHASE_RUNNING : Next Phase\nQueued
+    PROOF_APPEND --> SYNTHESIZING : All Phases\nComplete
+
+    VALIDATION_FAIL --> RETRY_1 : Attempt 1\nExponential Backoff
+    RETRY_1 --> PHASE_RUNNING : Retry Succeeds
+    RETRY_1 --> RETRY_2 : Retry Fails
+    RETRY_2 --> PHASE_RUNNING : Retry Succeeds
+    RETRY_2 --> HARDLOCK_EVAL : Max Retries\nExhausted
+
+    HARDLOCK_EVAL --> HARDLOCK_TRIGGERED : Canonical Code\nMatches (HL-001–HL-008)
+    HARDLOCK_EVAL --> ADVISORY_RECOVERY : Safe Decision Shape\nAdvisory Eligible
+
+    HARDLOCK_TRIGGERED --> HARDLOCK_ACTIVE : 510 Hardlock Manager\nLocks Session
+
+    state HARDLOCK_ACTIVE {
+        [*] --> CODE_ASSIGNED : Assign Canonical\nHardlock Code
+        CODE_ASSIGNED --> REASON_SANITIZED : Sanitize Reason\nfor Public Display
+        REASON_SANITIZED --> AUDIT_LOGGED : Write to\nAudit Log
+        AUDIT_LOGGED --> [*]
+    }
+
+    HARDLOCK_ACTIVE --> TERMINATED_HARDLOCK : 511 Terminal State\n(hardlocked)
+
+    ADVISORY_RECOVERY --> SYNTHESIZING : Promote Last\nPhase Output
+
+    SYNTHESIZING --> CERTIFIED : Master Coherence\nContract → certified
+    SYNTHESIZING --> ADVISORY_STATE : Master Coherence\nContract → advisory
+    SYNTHESIZING --> WITHHELD : Master Coherence\nContract → withheld
+
+    CERTIFIED --> [*] : Certificate Issued\nSession Complete
+    ADVISORY_STATE --> [*] : Degraded Certificate\nSession Complete
+    WITHHELD --> [*] : No Output Released\nSession Complete
+    TERMINATED_HARDLOCK --> [*] : Hardlock Record\nPermanent

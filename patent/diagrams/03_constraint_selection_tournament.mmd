@@ -1,0 +1,21 @@
+---
+title: "FIG. 4 — Constraint Selection Engine: Pairwise Elimination Tournament"
+---
+flowchart TD
+    A(["Decision-type phase output\n+ user input"]) --> B["Step 1: Candidate Extraction\nLLM call — max 7 candidates"]
+    B --> C["Step 2: Non-Constraint Filtering\nNON_CONSTRAINT_KEYWORDS regex\nRemove: preferences, aspirations, emotions"]
+    C --> D["Step 3: Proxy Label Expansion\nPROXY_EXPANSION_MAP\ne.g. 'financial stress' → explicit consequence chain"]
+    D --> E["Step 4: Semantic Clustering\nSEMANTIC_CLUSTERS normalization\nMerge synonyms → cluster representative"]
+    E --> F["Step 5: Category Classification\nCONSTRAINT_CATEGORY_RANK\nsurvival=6 / dependency=5 / time=4\nirrversibility=3 / structural=2 / opportunity=1"]
+    F --> G["Step 6: Pairwise Elimination Tournament\nPAIRWISE_CRITERIA_ORDER:\n1. non_recoverability\n2. time_sensitivity\n3. dependency_impact\n4. systemic_cascade\n5. financial_impact\n6. category_rank tiebreaker"]
+    G --> H["Tournament Winner"]
+    H --> I{"Winner in\nPROTECTED_SYSTEM_OVERRIDE_TARGETS?\ne.g. career growth, identity fulfillment,\nupside opportunity"}
+    I -- Yes + non-protected exists --> J["Step 7: Protected Override\nReplace with next-highest non-protected candidate"]
+    I -- No --> K["Step 8: Cross-Validation\nRe-run tournament up to MAX_PSYCH_SELECTION_RUNS=2\nVerify stability"]
+    J --> K
+    K --> L["DOMINANT CONSTRAINT LOCKED\nin DecisionState.dominantConstraint\nCannot be overwritten by later phases"]
+    L --> M[/"ConstraintSelectionTrace (462)\nAll candidates + rounds + winner + reason\nCollapse risk flag + stability result"/]
+    M --> N["Incorporated into\nCryptographic Certificate\nSHA-256 hash chain step 1"]
+
+    style L fill:#2d4a2d,color:#e0ffe0
+    style M fill:#1a3a4a,color:#e0f0ff

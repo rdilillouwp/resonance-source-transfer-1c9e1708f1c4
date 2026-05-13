@@ -1,0 +1,34 @@
+---
+title: "FIG. 6 — Referee Module: Inter-Phase Semantic Coherence Verification"
+---
+flowchart TD
+    TRIGGER([600: Referee Trigger\nPhase N Completes]) --> GATHER[601: Gather Phase Outputs\nPhase 1 … Phase N]
+
+    GATHER --> SPINE_CHECK[602: Spine Integrity Check\nEntity Grounding Validation\n– Named entities consistent?\n– Premises non-contradictory?]
+
+    SPINE_CHECK --> CROSS[603: Cross-Phase Contradiction\nDetection\n– Claim A vs Claim B\n– Factual drift analysis]
+
+    CROSS --> SEMANTIC[604: AI-Powered Semantic\nCoherence Score\n(LLM referee call)]
+
+    SEMANTIC --> THRESHOLD{605: Coherence Score\n≥ Minimum Threshold?}
+
+    THRESHOLD -->|Yes — coherent| EVIDENCE[606: Decision-to-Evidence\nAlignment Gate\n– Evidence supports decision?\n– Epistemic grounding OK?]
+
+    THRESHOLD -->|No — incoherent| SELF_CORRECT[607: Self-Correction Trigger\nInject Correction Prompt\ninto Next Phase]
+    SELF_CORRECT --> GATHER
+
+    EVIDENCE --> ALIGN_OK{608: Alignment\nPassed?}
+    ALIGN_OK -->|Yes| EFDL[609: EFDL Check\nEmergent Function\nDetection Layer]
+    ALIGN_OK -->|No| FLAG_ADVISORY[610: Flag for Advisory\nLog Evidence Gap]
+
+    EFDL --> NOVEL{611: Novel Behavior\nDetected?}
+    NOVEL -->|Yes| LOG_NOVEL[612: Log Novel Pattern\nAlert Admin\nContinue with Flag]
+    NOVEL -->|No| PASS[613: Referee PASS\nAuthorize Synthesis]
+    LOG_NOVEL --> PASS
+
+    FLAG_ADVISORY --> SYNTH_ADVISORY[614: Forward to Synthesis\nwith Advisory Flag]
+
+    PASS --> SYNTH_NORMAL[615: Forward to Synthesis\nFull Certification Path]
+
+    style SEMANTIC fill:#1a1a2e,color:#d4af37,stroke:#d4af37
+    style EFDL fill:#1a0a2e,color:#cc88ff,stroke:#cc88ff

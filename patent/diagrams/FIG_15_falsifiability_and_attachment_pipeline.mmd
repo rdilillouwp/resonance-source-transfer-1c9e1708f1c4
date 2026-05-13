@@ -1,0 +1,43 @@
+---
+title: "FIG. 15 — Falsifiability Evaluation Layer & Attachment Processing Pipeline"
+---
+flowchart TD
+    subgraph FALSIFIABILITY["Falsifiability Evaluation Layer"]
+        FA["Synthesis Output\n(Conditional Predictions)"]
+        FB["Falsifiability Capture\n• Observable condition gate\n• Vague-phrasing rejection\n• Timeframe parser\n• Content hash"]
+        FC{Capture\nValidation}
+        FD["Falsifiability Record\n(status: PENDING)\nevaluationDueAt"]
+        FE["Background Evaluator\n(batch tick, max 200/tick)"]
+        FF{Due\nDate\nPassed?}
+        FG["Resolve:\nINCONCLUSIVE\n(no signal available)"]
+        FH["Calibration Profile\nUpdater"]
+        FI["Accuracy Ledger\nSnapshot\n(null rates ≠ 0 rates)"]
+        FA --> FB
+        FB --> FC
+        FC -->|valid| FD
+        FC -->|invalid| FX["Rejected\n(non-blocking)"]
+        FD --> FE
+        FE --> FF
+        FF -->|No| FD
+        FF -->|Yes| FG
+        FG -->|HELD/FALSIFIED/INCONCLUSIVE| FH
+        FD --> FI
+    end
+
+    subgraph ATTACH["Attachment Processing Pipeline"]
+        AA["Document Input\n(text, PDF, image)"]
+        AB["Deterministic Chunker\n• 8,000 char chunks\n• 800 char overlap\n• 7,200 char stride\n• max 500 chunks"]
+        AC["Byte Range Tracking\nbyteRangeStart / byteRangeEnd\n(UTF-8 incremental)"]
+        AD["BM25 Retrieval Engine\n• IDF corpus scoring\n• TF saturation-bounded\n• Length normalization"]
+        AE["Token Budget Gate\n• 30% of model context\n• OpenAI:128K Anthropic:200K\n  Gemini:1M"]
+        AF{Budget\nOK?}
+        AG["Top-N Chunks\nInjected into Context"]
+        AH["RETRIEVAL_FAILURE\nAudit Event\n(no silent fallback)"]
+        AA --> AB
+        AB --> AC
+        AC --> AD
+        AD --> AE
+        AE --> AF
+        AF -->|Yes| AG
+        AF -->|No / Error| AH
+    end
