@@ -365,6 +365,13 @@
       "when": 1746938400000,
       "tag": "0048_phase_executions_session_phase_unique",
       "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "7",
+      "when": 1747094400000,
+      "tag": "0049_patent_change_logs",
+      "breakpoints": true
     }
   ]
 }

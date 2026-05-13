@@ -1078,6 +1078,13 @@ export interface IStorage {
       prior: import("@shared/schema").DecisionCalibrationProfile | undefined,
     ) => import("@shared/schema").InsertDecisionCalibrationProfile,
   ): Promise<{ applied: boolean; profile?: import("@shared/schema").DecisionCalibrationProfile }>;
+
+  // Patent Change Log
+  createPatentChangeLog(data: import("@shared/schema").InsertPatentChangeLog): Promise<import("@shared/schema").PatentChangeLog>;
+  getPatentChangeLogs(): Promise<import("@shared/schema").PatentChangeLog[]>;
+  getPatentChangeLog(id: number): Promise<import("@shared/schema").PatentChangeLog | undefined>;
+  updatePatentChangeLog(id: number, updates: Partial<import("@shared/schema").PatentChangeLog>): Promise<import("@shared/schema").PatentChangeLog>;
+  deletePatentChangeLog(id: number): Promise<void>;
 }
 
 export type TransactionDB = Parameters<Parameters<typeof db.transaction>[0]>[0];
@@ -7093,6 +7100,36 @@ export class DatabaseStorage implements IStorage {
       .orderBy(desc(explanations.id))
       .limit(1);
     return rows[0];
+  }
+
+  // ── Patent Change Log ──
+
+  async createPatentChangeLog(data: import("@shared/schema").InsertPatentChangeLog): Promise<import("@shared/schema").PatentChangeLog> {
+    const { patentChangeLogs } = await import("@shared/schema");
+    const [row] = await db.insert(patentChangeLogs).values(data).returning();
+    return row;
+  }
+
+  async getPatentChangeLogs(): Promise<import("@shared/schema").PatentChangeLog[]> {
+    const { patentChangeLogs } = await import("@shared/schema");
+    return db.select().from(patentChangeLogs).orderBy(desc(patentChangeLogs.loggedAt));
+  }
+
+  async getPatentChangeLog(id: number): Promise<import("@shared/schema").PatentChangeLog | undefined> {
+    const { patentChangeLogs } = await import("@shared/schema");
+    const [row] = await db.select().from(patentChangeLogs).where(eq(patentChangeLogs.id, id));
+    return row;
+  }
+
+  async updatePatentChangeLog(id: number, updates: Partial<import("@shared/schema").PatentChangeLog>): Promise<import("@shared/schema").PatentChangeLog> {
+    const { patentChangeLogs } = await import("@shared/schema");
+    const [row] = await db.update(patentChangeLogs).set(updates).where(eq(patentChangeLogs.id, id)).returning();
+    return row;
+  }
+
+  async deletePatentChangeLog(id: number): Promise<void> {
+    const { patentChangeLogs } = await import("@shared/schema");
+    await db.delete(patentChangeLogs).where(eq(patentChangeLogs.id, id));
   }
 }
 

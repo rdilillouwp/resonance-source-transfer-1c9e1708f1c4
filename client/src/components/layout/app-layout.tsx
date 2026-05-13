@@ -1,7 +1,7 @@
 import wolfMaskPath from "@assets/D2F6D6BE-55E5-48CE-AA36-8B6166934DEE_1773213051756.png";
 import { Link, useLocation } from "wouter";
 import { useState, useEffect, useRef } from "react";
-import { Activity, Terminal, LogOut, Settings, ChevronRight, MoreHorizontal, X, TrendingUp, ArrowLeft, CreditCard, Inbox, Info, Brain, Download, Trophy, Gauge, FlaskConical, Flag, ShieldCheck, ShieldOff, MailWarning } from "lucide-react";
+import { Activity, Terminal, LogOut, Settings, ChevronRight, MoreHorizontal, X, TrendingUp, ArrowLeft, CreditCard, Inbox, Info, Brain, Download, Trophy, Gauge, FlaskConical, Flag, ShieldCheck, ShieldOff, MailWarning, ScrollText } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { AdminSearch } from "@/components/admin-search";
 import {
@@ -62,6 +62,7 @@ const navGroups: NavGroup[] = [
       { title: "Live Evaluation", subtitle: "17-persona system evaluation runner", url: "/evaluation", icon: FlaskConical },
       { title: "IP Assessment", subtitle: "IP valuation and acquisition analysis", url: "/ip-assessment", icon: ShieldCheck },
       { title: "ADES Monitor", subtitle: "Withhold patterns and repeat-abuse alerts", url: "/ades-monitor", icon: ShieldOff },
+      { title: "Patent Panel", subtitle: "Patent documents and change impact log", url: "/patent", icon: ScrollText },
     ],
   },
   {

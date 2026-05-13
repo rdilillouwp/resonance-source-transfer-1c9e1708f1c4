@@ -2482,3 +2482,51 @@ export const insertDocumentChunkSchema = createInsertSchema(documentChunks).omit
 });
 export type InsertDocumentChunk = z.infer<typeof insertDocumentChunkSchema>;
 export type DocumentChunk = typeof documentChunks.$inferSelect;
+
+// Patent Change Log — tracks code/system changes that may affect patent claims
+export const patentChangeLogs = pgTable("patent_change_logs", {
+  id: serial("id").primaryKey(),
+  loggedAt: timestamp("logged_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  changeDescription: text("change_description").notNull(),
+  systemComponents: text("system_components").array().notNull().default(sql`'{}'::text[]`),
+  impactLevel: text("impact_level").notNull().default("low"),
+  affectedClaims: text("affected_claims"),
+  notes: text("notes"),
+  loggedBy: text("logged_by").notNull().default("admin"),
+  reviewed: boolean("reviewed").notNull().default(false),
+  reviewedAt: timestamp("reviewed_at"),
+  reviewedBy: text("reviewed_by"),
+  commitRef: text("commit_ref"),
+});
+
+export const PATENT_IMPACT_LEVELS = ["none", "low", "moderate", "high", "critical"] as const;
+export type PatentImpactLevel = typeof PATENT_IMPACT_LEVELS[number];
+
+export const PATENT_SYSTEM_COMPONENTS = [
+  "runtime-engine",
+  "phase-routing",
+  "synthesis",
+  "validation",
+  "proof-chain",
+  "certification",
+  "constraint-engine",
+  "decision-state",
+  "evidence-layer",
+  "cognitive-modeling",
+  "api",
+  "other",
+] as const;
+export type PatentSystemComponent = typeof PATENT_SYSTEM_COMPONENTS[number];
+
+export const insertPatentChangeLogSchema = createInsertSchema(patentChangeLogs).omit({
+  id: true,
+  loggedAt: true,
+  reviewed: true,
+  reviewedAt: true,
+  reviewedBy: true,
+}).extend({
+  impactLevel: z.enum(PATENT_IMPACT_LEVELS).default("low"),
+  systemComponents: z.array(z.string()).default([]),
+});
+export type InsertPatentChangeLog = z.infer<typeof insertPatentChangeLogSchema>;
+export type PatentChangeLog = typeof patentChangeLogs.$inferSelect;

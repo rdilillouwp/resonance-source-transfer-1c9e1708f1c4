@@ -17960,6 +17960,141 @@ Rules:
     }
   });
 
+  // ── Patent Panel API ──────────────────────────────────────────────────────
+  // GET    /api/admin/patent/files         — list key patent files with metadata
+  // GET    /api/admin/patent/change-logs   — list all change log entries
+  // POST   /api/admin/patent/change-logs   — create a change log entry
+  // PATCH  /api/admin/patent/change-logs/:id — update (mark reviewed, etc.)
+  // DELETE /api/admin/patent/change-logs/:id — delete an entry
+
+  app.get("/api/admin/patent/files", requireAdminToken, async (_req, res) => {
+    try {
+      const fsModule = await import("fs");
+      const pathModule = await import("path");
+
+      const PATENT_FILES = [
+        { path: "patent/new_provisional/PROVISIONAL_SPEC_v2.md",   label: "Provisional Spec v2",       category: "Specification", desc: "Complete filing-ready specification (18,954 words)" },
+        { path: "patent/new_provisional/PROVISIONAL_SPEC_v2.pdf",   label: "Provisional Spec v2 (PDF)", category: "Specification", desc: "Print-ready version for USPTO filing" },
+        { path: "patent/new_provisional/FILING_INSTRUCTIONS.md",    label: "Filing Instructions",       category: "Filing",        desc: "Step-by-step USPTO Patent Center guide + deadline tracker" },
+        { path: "patent/new_provisional/STEP_BY_STEP_FILE_TODAY.md",label: "Step-by-Step Guide",        category: "Filing",        desc: "Immediate filing action checklist" },
+        { path: "patent/new_provisional/PROVISIONAL_COVER_SHEET.md",label: "Provisional Cover Sheet",   category: "Filing",        desc: "USPTO cover sheet for provisional application" },
+        { path: "patent/new_provisional/MICRO_ENTITY_CERTIFICATION.md", label: "Micro-Entity Certification", category: "Filing",   desc: "PTO/SB/15A micro-entity fee certification" },
+        { path: "patent/claims/01_independent_claims.md",            label: "Independent Claims",        category: "Claims",        desc: "Primary independent claims" },
+        { path: "patent/specification/specification.md",              label: "Specification",             category: "Claims",        desc: "Full detailed description" },
+        { path: "patent/continuation/CLAIMS.md",                      label: "Continuation Claims",       category: "Claims",        desc: "Continuation application claims" },
+        { path: "patent/README.md",                                   label: "Patent Overview",           category: "Reference",     desc: "Patent portfolio overview and index" },
+        { path: "patent/SELF_AUDIT.md",                               label: "Self-Audit",               category: "Reference",     desc: "Internal patent readiness self-audit" },
+        { path: "patent/FILING_INSTRUCTIONS.md",                      label: "Root Filing Instructions",  category: "Reference",     desc: "Original filing instructions" },
+      ];
+
+      const files = PATENT_FILES.map(f => {
+        const abs = pathModule.resolve(process.cwd(), f.path);
+        let size = 0;
+        let exists = false;
+        let modifiedAt: string | null = null;
+        try {
+          const stat = fsModule.statSync(abs);
+          size = stat.size;
+          exists = true;
+          modifiedAt = stat.mtime.toISOString();
+        } catch { /* file not present */ }
+        return { ...f, exists, size, modifiedAt };
+      }).filter(f => f.exists);
+
+      res.json({ files });
+    } catch (err: any) {
+      console.error("[PATENT] Error listing files:", err);
+      res.status(500).json({ message: "Failed to list patent files." });
+    }
+  });
+
+  app.get("/api/admin/patent/files/content", requireAdminToken, async (req, res) => {
+    try {
+      const { path: filePath } = req.query;
+      if (!filePath || typeof filePath !== "string") {
+        return res.status(400).json({ message: "path query param required." });
+      }
+      const pathModule = await import("path");
+      const fsModule = await import("fs");
+      const resolved = pathModule.resolve(process.cwd(), filePath);
+      const cwd = process.cwd();
+      if (!resolved.startsWith(pathModule.join(cwd, "patent"))) {
+        return res.status(403).json({ message: "Access denied." });
+      }
+      if (!fsModule.existsSync(resolved)) {
+        return res.status(404).json({ message: "File not found." });
+      }
+      const content = fsModule.readFileSync(resolved, "utf-8");
+      const ext = pathModule.extname(resolved).toLowerCase();
+      if (ext === ".pdf") {
+        res.setHeader("Content-Type", "application/pdf");
+        res.sendFile(resolved);
+      } else {
+        res.json({ content, path: filePath });
+      }
+    } catch (err: any) {
+      console.error("[PATENT] Error reading file:", err);
+      res.status(500).json({ message: "Failed to read file." });
+    }
+  });
+
+  app.get("/api/admin/patent/change-logs", requireAdminToken, async (_req, res) => {
+    try {
+      const logs = await storage.getPatentChangeLogs();
+      res.json({ logs });
+    } catch (err: any) {
+      console.error("[PATENT] Error fetching change logs:", err);
+      res.status(500).json({ message: "Failed to fetch change logs." });
+    }
+  });
+
+  app.post("/api/admin/patent/change-logs", requireAdminToken, async (req, res) => {
+    try {
+      const { insertPatentChangeLogSchema } = await import("@shared/schema");
+      const parsed = insertPatentChangeLogSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ message: "Invalid data.", errors: parsed.error.errors });
+      }
+      const entry = await storage.createPatentChangeLog(parsed.data);
+      res.status(201).json(entry);
+    } catch (err: any) {
+      console.error("[PATENT] Error creating change log:", err);
+      res.status(500).json({ message: "Failed to create change log entry." });
+    }
+  });
+
+  app.patch("/api/admin/patent/change-logs/:id", requireAdminToken, async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) return res.status(400).json({ message: "Invalid id." });
+      const existing = await storage.getPatentChangeLog(id);
+      if (!existing) return res.status(404).json({ message: "Entry not found." });
+      const updates = req.body as Partial<import("@shared/schema").PatentChangeLog>;
+      if (updates.reviewed === true && !updates.reviewedAt) {
+        updates.reviewedAt = new Date();
+      }
+      const entry = await storage.updatePatentChangeLog(id, updates);
+      res.json(entry);
+    } catch (err: any) {
+      console.error("[PATENT] Error updating change log:", err);
+      res.status(500).json({ message: "Failed to update change log entry." });
+    }
+  });
+
+  app.delete("/api/admin/patent/change-logs/:id", requireAdminToken, async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) return res.status(400).json({ message: "Invalid id." });
+      const existing = await storage.getPatentChangeLog(id);
+      if (!existing) return res.status(404).json({ message: "Entry not found." });
+      await storage.deletePatentChangeLog(id);
+      res.json({ success: true });
+    } catch (err: any) {
+      console.error("[PATENT] Error deleting change log:", err);
+      res.status(500).json({ message: "Failed to delete change log entry." });
+    }
+  });
+
   // GET  /api/system/status     — extracted to server/routers/system-health.ts (#758)
   // POST /v1/webhooks/paypal    — extracted to server/routers/webhooks.ts (#758)
 
