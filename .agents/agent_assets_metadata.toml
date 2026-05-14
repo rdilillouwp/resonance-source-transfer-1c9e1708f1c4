@@ -2226,3 +2226,219 @@ id = "V-6IC_WHoYmN7QIMm-naj"
 uri = "file://attached_assets/resonance-go-to-market-package.zip"
 type = "unspecified"
 title = "RESONANCE Go-To-Market Package"
+
+[[outputs]]
+id = "GGUmy5R2yO9gAN2tlh_wL"
+uri = "file://.local/qa/task1280-parallel-claude/2026-05-13T22-31-17-051Z/QA_1280_CLAUDE_SUMMARY.md"
+type = "text"
+title = "QA_1280_CLAUDE_SUMMARY.md — Run summary & verdict"
+
+[[outputs]]
+id = "TJgx8bHAgGJiTc_PHSt3Z"
+uri = "file://.local/qa/task1280-parallel-claude/2026-05-13T22-31-17-051Z/manifest.json"
+type = "unspecified"
+title = "manifest.json — Run manifest with acceptance criteria"
+
+[[outputs]]
+id = "Nqz44b0UL7U7fD_ftmvUe"
+uri = "file://.local/qa/task1280-parallel-claude/2026-05-13T22-31-17-051Z/results.json"
+type = "unspecified"
+title = "results.json — All 15 prompt results (raw)"
+
+[[outputs]]
+id = "a9RAy5pBAA_eABt0FXZVW"
+uri = "file://.local/qa/task1280-parallel-claude/2026-05-13T22-31-17-051Z/p01.json"
+type = "unspecified"
+title = "p01.json — Prompt 1 (sid 1599)"
+
+[[outputs]]
+id = "Tfh97mT_CHxxrB1fiM5tl"
+uri = "file://.local/qa/task1280-parallel-claude/2026-05-13T22-31-17-051Z/p02.json"
+type = "unspecified"
+title = "p02.json — Prompt 2 (sid 1604)"
+
+[[outputs]]
+id = "TCsPIx2opoHSIECaLr2fp"
+uri = "file://.local/qa/task1280-parallel-claude/2026-05-13T22-31-17-051Z/p03.json"
+type = "unspecified"
+title = "p03.json — Prompt 3 (sid 1609, zero-output)"
+
+[[outputs]]
+id = "C1ThLp8X_cnDKSRQwyLjL"
+uri = "file://.local/qa/task1280-parallel-claude/2026-05-13T22-31-17-051Z/p04.json"
+type = "unspecified"
+title = "p04.json — Prompt 4 (sid 1610)"
+
+[[outputs]]
+id = "nV5wIPb9PAP-X6sqWrKb2"
+uri = "file://.local/qa/task1280-parallel-claude/2026-05-13T22-31-17-051Z/p05.json"
+type = "unspecified"
+title = "p05.json — Prompt 5 (sid 1603)"
+
+[[outputs]]
+id = "fYlCiju555o5PlWvlorYN"
+uri = "file://.local/qa/task1280-parallel-claude/2026-05-13T22-31-17-051Z/p06.json"
+type = "unspecified"
+title = "p06.json — Prompt 6 (sid 1612)"
+
+[[outputs]]
+id = "FGNMTfaJEcIb4Jsv1z5eC"
+uri = "file://.local/qa/task1280-parallel-claude/2026-05-13T22-31-17-051Z/p07.json"
+type = "unspecified"
+title = "p07.json — Prompt 7 (sid 1613)"
+
+[[outputs]]
+id = "k3P0Ih0nRirCkGRHFm59h"
+uri = "file://.local/qa/task1280-parallel-claude/2026-05-13T22-31-17-051Z/p08.json"
+type = "unspecified"
+title = "p08.json — Prompt 8 (sid 1600)"
+
+[[outputs]]
+id = "GnOzIq0mgExVlvFP9-Llh"
+uri = "file://.local/qa/task1280-parallel-claude/2026-05-13T22-31-17-051Z/p09.json"
+type = "unspecified"
+title = "p09.json — Prompt 9 (sid 1601)"
+
+[[outputs]]
+id = "nwNr1K68De9mVT8jYLxgW"
+uri = "file://.local/qa/task1280-parallel-claude/2026-05-13T22-31-17-051Z/p10.json"
+type = "unspecified"
+title = "p10.json — Prompt 10 (sid 1605, zero-output, expected)"
+
+[[outputs]]
+id = "Ogwi9KnG-zCmQkHUI7u5z"
+uri = "file://.local/qa/task1280-parallel-claude/2026-05-13T22-31-17-051Z/p11.json"
+type = "unspecified"
+title = "p11.json — Prompt 11 (sid 1602)"
+
+[[outputs]]
+id = "Z6x1tlykuN_Ws7Ezly2XH"
+uri = "file://.local/qa/task1280-parallel-claude/2026-05-13T22-31-17-051Z/p12.json"
+type = "unspecified"
+title = "p12.json — Prompt 12 (sid 1607)"
+
+[[outputs]]
+id = "01sIA8MOuC9q_ddThBhHy"
+uri = "file://.local/qa/task1280-parallel-claude/2026-05-13T22-31-17-051Z/p13.json"
+type = "unspecified"
+title = "p13.json — Prompt 13 (sid 1606)"
+
+[[outputs]]
+id = "Ei9wTXn7VYe8RLUY_twhy"
+uri = "file://.local/qa/task1280-parallel-claude/2026-05-13T22-31-17-051Z/p14.json"
+type = "unspecified"
+title = "p14.json — Prompt 14 (sid 1611)"
+
+[[outputs]]
+id = "9bWYnFB2i3v2J97a9q6wn"
+uri = "file://.local/qa/task1280-parallel-claude/2026-05-13T22-31-17-051Z/p15.json"
+type = "unspecified"
+title = "p15.json — Prompt 15 (sid 1608)"
+
+[[outputs]]
+id = "Zv9B6sBKoqNG0goqjnVcU"
+uri = "file://.local/qa/task1280-parallel-claude/2026-05-13T23-07-15-283Z/QA_1280_CLAUDE_SUMMARY.md"
+type = "text"
+title = "QA_1280_CLAUDE_SUMMARY.md"
+
+[[outputs]]
+id = "Co19w5G9qHTBByU2M3rPm"
+uri = "file://.local/qa/task1280-parallel-claude/2026-05-13T23-07-15-283Z/manifest.json"
+type = "unspecified"
+title = "manifest.json"
+
+[[outputs]]
+id = "6q81KApkEWGpQHEATtMoJ"
+uri = "file://.local/qa/task1280-parallel-claude/2026-05-13T23-07-15-283Z/results.json"
+type = "unspecified"
+title = "results.json (all sessions, 184K)"
+
+[[outputs]]
+id = "7rIDdqrlGMBFd4K5Yi9of"
+uri = "file://.local/qa/task1280-parallel-claude/2026-05-13T23-07-15-283Z/p01.json"
+type = "unspecified"
+title = "p01.json"
+
+[[outputs]]
+id = "88M9Cpx_gD8UohJTo1S15"
+uri = "file://.local/qa/task1280-parallel-claude/2026-05-13T23-07-15-283Z/p02.json"
+type = "unspecified"
+title = "p02.json"
+
+[[outputs]]
+id = "UogRsL4IK4d9xG1pvmlf0"
+uri = "file://.local/qa/task1280-parallel-claude/2026-05-13T23-07-15-283Z/p03.json"
+type = "unspecified"
+title = "p03.json"
+
+[[outputs]]
+id = "8QCDzQrX0SDXNNrERppim"
+uri = "file://.local/qa/task1280-parallel-claude/2026-05-13T23-07-15-283Z/p04.json"
+type = "unspecified"
+title = "p04.json"
+
+[[outputs]]
+id = "zJW59HDV4AOy-jqlp9kGA"
+uri = "file://.local/qa/task1280-parallel-claude/2026-05-13T23-07-15-283Z/p05.json"
+type = "unspecified"
+title = "p05.json"
+
+[[outputs]]
+id = "2aHDoMFZf9_vjph09KEy_"
+uri = "file://.local/qa/task1280-parallel-claude/2026-05-13T23-07-15-283Z/p06.json"
+type = "unspecified"
+title = "p06.json"
+
+[[outputs]]
+id = "RmqfP8iR0nH4Cyt6Yx6wZ"
+uri = "file://.local/qa/task1280-parallel-claude/2026-05-13T23-07-15-283Z/p07.json"
+type = "unspecified"
+title = "p07.json"
+
+[[outputs]]
+id = "EZoimmmBHMV_s-NX3APqr"
+uri = "file://.local/qa/task1280-parallel-claude/2026-05-13T23-07-15-283Z/p08.json"
+type = "unspecified"
+title = "p08.json"
+
+[[outputs]]
+id = "uB8Vq42m0GZkjahxf3tz9"
+uri = "file://.local/qa/task1280-parallel-claude/2026-05-13T23-07-15-283Z/p09.json"
+type = "unspecified"
+title = "p09.json"
+
+[[outputs]]
+id = "i999s40TK0XAKAoZSLyVI"
+uri = "file://.local/qa/task1280-parallel-claude/2026-05-13T23-07-15-283Z/p10.json"
+type = "unspecified"
+title = "p10.json"
+
+[[outputs]]
+id = "kTm8Hb1KZiGXzPa66lnGw"
+uri = "file://.local/qa/task1280-parallel-claude/2026-05-13T23-07-15-283Z/p11.json"
+type = "unspecified"
+title = "p11.json"
+
+[[outputs]]
+id = "hzqxnWaZnLJY8WHsz8R9q"
+uri = "file://.local/qa/task1280-parallel-claude/2026-05-13T23-07-15-283Z/p12.json"
+type = "unspecified"
+title = "p12.json"
+
+[[outputs]]
+id = "Dc2idw8V_eJkYc-2UAvFg"
+uri = "file://.local/qa/task1280-parallel-claude/2026-05-13T23-07-15-283Z/p13.json"
+type = "unspecified"
+title = "p13.json"
+
+[[outputs]]
+id = "4e6oZPtO6ZZHr93gJaKSQ"
+uri = "file://.local/qa/task1280-parallel-claude/2026-05-13T23-07-15-283Z/p14.json"
+type = "unspecified"
+title = "p14.json"
+
+[[outputs]]
+id = "S0HVEtZHVeHG3CX8pB5ls"
+uri = "file://.local/qa/task1280-parallel-claude/2026-05-13T23-07-15-283Z/p15.json"
+type = "unspecified"
+title = "p15.json"

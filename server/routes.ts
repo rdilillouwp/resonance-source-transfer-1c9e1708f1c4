@@ -12566,38 +12566,49 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         }
       })();
 
-      // Task #607: Post-session-creation — initialize route audit session with pre-execution classifier result.
-      // _classifierResult was computed BEFORE governorDetectRoute (see pre-routing block above).
-      // Here we: (a) init the audit logger so recordPhaseTraceEntry calls work throughout execution,
-      // (b) persist lockedRouteFamily as immutable governance lock to adaptiveIntelligence,
-      // (c) emit durable low-confidence audit event if applicable.
+      // Task #607 / Task #1485: Post-session-creation — initialize route audit session with
+      // pre-execution classifier result and persist lockedRouteFamily as an immutable governance lock.
+      //
+      // Task #1485 changes:
+      //   (a) lockedRouteFamily now always persists — even when the classifier threw — using
+      //       _lockedRouteFamily (the fallback-applied local variable) instead of
+      //       _classifierResult.routeFamily (the raw classifier result, which can be null).
+      //   (b) The `if (_classifierResult)` guard for the persistence call has been removed so
+      //       the safe-fallback route is written even when the classifier threw. initRouteAuditSession
+      //       and the low-confidence event still require a non-null _classifierResult.
+      //   (c) lockedRouteFamily uses _lockedRouteFamily (guaranteed non-null: always at least
+      //       SAFE_FALLBACK_ROUTE) rather than _classifierResult.routeFamily (possibly null when
+      //       the classifier returns no family, which would make the TerminalizationGuard fire).
       try {
+        const { SAFE_FALLBACK_ROUTE } = await import("./lib/runtime/route-families");
+
         if (_classifierResult) {
           const { initRouteAuditSession } = await import("./lib/runtime/route-audit-logger");
-          const { SAFE_FALLBACK_ROUTE } = await import("./lib/runtime/route-families");
           initRouteAuditSession(session.id, _classifierResult);
-
-          // Persist immutable locked route family — phase-controller reads this as authoritative lock.
-          await storage.updateSessionAdaptiveIntelligence(session.id, {
-            lockedRouteFamily: _classifierResult.routeFamily,
-            lockedRouteFamilyConfidence: _classifierResult.confidenceScore,
-            lockedRouteFamilyFallback: _classifierResult.fallbackUsed,
-            lockedRouteFamilySignals: _classifierResult.matchedSignals,
-          });
-
-          // Emit durable audit event for low-confidence or fallback classification
-          if (_classifierResult.fallbackUsed || _classifierResult.confidenceScore < 0.25) {
-            logSessionEvent(session.id, "route_family_low_confidence", {
-              routeFamily: _classifierResult.routeFamily,
-              confidenceScore: _classifierResult.confidenceScore,
-              fallbackUsed: _classifierResult.fallbackUsed,
-              safeFallbackRoute: SAFE_FALLBACK_ROUTE,
-              matchedSignals: _classifierResult.matchedSignals,
-            }).catch(() => {});
-          }
-
-          console.log(`[ROUTE-AUDIT] Session ${session.id}: route family locked — family=${_classifierResult.routeFamily}, confidence=${_classifierResult.confidenceScore.toFixed(3)}, fallback=${_classifierResult.fallbackUsed}`);
         }
+
+        // Persist immutable locked route family — phase-controller and TerminalizationGuard
+        // read this as authoritative lock. Use _lockedRouteFamily (fallback-applied, always
+        // non-null) rather than _classifierResult.routeFamily (raw, possibly null).
+        await storage.updateSessionAdaptiveIntelligence(session.id, {
+          lockedRouteFamily: _lockedRouteFamily ?? SAFE_FALLBACK_ROUTE,
+          lockedRouteFamilyConfidence: _classifierResult?.confidenceScore ?? 0,
+          lockedRouteFamilyFallback: _classifierResult?.fallbackUsed ?? true,
+          lockedRouteFamilySignals: _classifierResult?.matchedSignals ?? [],
+        });
+
+        // Emit durable audit event for low-confidence or fallback classification
+        if (_classifierResult && (_classifierResult.fallbackUsed || _classifierResult.confidenceScore < 0.25)) {
+          logSessionEvent(session.id, "route_family_low_confidence", {
+            routeFamily: _lockedRouteFamily,
+            confidenceScore: _classifierResult.confidenceScore,
+            fallbackUsed: _classifierResult.fallbackUsed,
+            safeFallbackRoute: SAFE_FALLBACK_ROUTE,
+            matchedSignals: _classifierResult.matchedSignals,
+          }).catch(() => {});
+        }
+
+        console.log(`[ROUTE-AUDIT] Session ${session.id}: route family locked — family=${_lockedRouteFamily}, confidence=${_classifierResult?.confidenceScore?.toFixed(3) ?? "n/a"}, fallback=${_classifierResult?.fallbackUsed ?? true}`);
       } catch (err) {
         console.error(`[ROUTE-AUDIT] Failed to initialize route audit session for ${session.id}:`, err);
       }

@@ -5608,8 +5608,32 @@ export class DatabaseStorage implements IStorage {
       return;
     }
 
-    const merged = { ...existing, ...incoming };
-    await db.update(sessions).set({ adaptiveIntelligence: merged, updatedAt: new Date() }).where(eq(sessions.id, sessionId));
+    // Task #1485: Use DB-level atomic JSONB merge instead of application-level
+    // read-modify-write to eliminate lost-update races under concurrent load.
+    //
+    // The previous `{ ...existing, ...incoming }` pattern reads the blob at T=0,
+    // then writes back at T=N. Any concurrent write that lands between T=0 and T=N
+    // (e.g. the domain-audit IIFE in routes.ts) would be silently overwritten,
+    // erasing fields like lockedRouteFamily that were written concurrently.
+    //
+    // `COALESCE(adaptive_intelligence, '{}')::jsonb || $incoming::jsonb` merges
+    // directly in the database. Right-side (incoming) values win for duplicate
+    // keys; absent keys in incoming are preserved from the current DB state.
+    // This is atomic: no application-level read is involved in the final write,
+    // so no concurrent write can be lost.
+    //
+    // The guards above still use `existing` (read at method entry) for validation
+    // only. The `existing` object is intentionally NOT used in the final write —
+    // the DB-level merge reads the current blob at write time instead.
+    // Cast back to ::json to match the column type (adaptive_intelligence is json, not jsonb).
+    // The `||` operator requires jsonb operands; jsonb_set (used in the narrow-field writer)
+    // does the same cast. The final ::json ensures the column type is preserved on write.
+    await db.execute(sql`
+      UPDATE sessions
+      SET adaptive_intelligence = (COALESCE(adaptive_intelligence::jsonb, '{}'::jsonb) || ${JSON.stringify(incoming)}::jsonb)::json,
+          updated_at = NOW()
+      WHERE id = ${sessionId}
+    `);
 
     if (coverageOverwriteAudit) {
       try {
