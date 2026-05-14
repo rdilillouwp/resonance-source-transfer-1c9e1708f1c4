@@ -61,14 +61,6 @@ args = "typecheck"
 task = "workflow.run"
 args = "schema-migration-sync"
 
-[[workflows.workflow.tasks]]
-task = "workflow.run"
-args = "qa-1280"
-
-[[workflows.workflow.tasks]]
-task = "workflow.run"
-args = "qa-1280-claude"
-
 [[workflows.workflow]]
 name = "Start application"
 author = "agent"
@@ -157,28 +149,6 @@ args = "npm run db:check-sync"
 
 [workflows.workflow.metadata]
 isValidation = true
-
-[[workflows.workflow]]
-name = "qa-1280"
-author = "agent"
-
-[[workflows.workflow.tasks]]
-task = "shell.exec"
-args = "npx tsx scripts/qa/run-task1280-all-prompts.ts"
-
-[workflows.workflow.metadata]
-outputType = "console"
-
-[[workflows.workflow]]
-name = "qa-1280-claude"
-author = "agent"
-
-[workflows.workflow.metadata]
-outputType = "console"
-
-[[workflows.workflow.tasks]]
-task = "shell.exec"
-args = "ADMIN_EMAIL=$ADMIN_EMAIL ADMIN_PASSWORD=$ADMIN_PASSWORD VALIDATION_BYPASS_TOKEN=$VALIDATION_BYPASS_TOKEN POLL_TIMEOUT=2400 npx tsx scripts/qa/run-task1280-parallel-claude.ts"
 
 [agent]
 integrations = ["javascript_openai_ai_integrations:2.0.0"]
