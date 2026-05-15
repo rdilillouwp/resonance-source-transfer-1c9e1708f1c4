@@ -14,7 +14,18 @@
  * Optional env vars:
  *   QA_OUT_DIR   — output directory (default: .local/qa/task1280-parallel-claude/<timestamp>)
  *   INVITE_CODE  — reuse an existing invite code instead of minting a new one
- *   POLL_TIMEOUT — max seconds to poll per prompt (default: 1200)
+ *                  (when set, one code is used for all prompts — only use for debugging)
+ *   POLL_TIMEOUT — max seconds to poll per prompt (default: 1800)
+ *
+ * Fix (2026-05-15): Per-prompt invite codes — each of the 15 parallel prompts
+ * gets its own freshly-minted invite code so that parallel sessions are
+ * completely isolated users. A single shared code caused the server's
+ * "one active run per user" gate to return 409 for prompts that fired while
+ * a sibling prompt's session was still in progress (P2 blocked by P1, P4 by P3).
+ *
+ * Fix (2026-05-15): POLL_TIMEOUT raised to 1800 s (30 min). Claude sessions
+ * consistently take 18–21 min; the previous 1200 s default caused 7/15 prompts
+ * to be cut off by the harness before the server reached a terminal state.
  */
 import { promises as fs } from "node:fs";
 import * as path from "node:path";
@@ -24,7 +35,7 @@ const BASE = process.env.BASE_URL ?? "https://urbanwolfprotocol.com";
 const ADMIN_EMAIL = process.env.ADMIN_EMAIL!;
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD!;
 let BYPASS = process.env.VALIDATION_BYPASS_TOKEN ?? "";
-const POLL_TIMEOUT = Number(process.env.POLL_TIMEOUT ?? 1200) * 1000;
+const POLL_TIMEOUT = Number(process.env.POLL_TIMEOUT ?? 1800) * 1000;
 const OUT_DIR =
   process.env.QA_OUT_DIR ??
   `.local/qa/task1280-parallel-claude/${new Date().toISOString().replace(/[:.]/g, "-")}`;
@@ -651,7 +662,10 @@ function buildMarkdownSummary(
   lines.push(`**Started:** ${manifest.runStartedAt}`);
   lines.push(`**Completed:** ${manifest.runCompletedAt ?? "in-progress"}`);
   lines.push(`**Provider:** anthropic (Claude) — parallel execution`);
-  lines.push(`**Invite code:** ${manifest.inviteCode}`);
+  const inviteCodeSummary = manifest.perPromptInviteCodes
+    ? `${manifest.perPromptInviteCodes.length} per-prompt codes (P${manifest.perPromptInviteCodes[0]?.idx}…P${manifest.perPromptInviteCodes[manifest.perPromptInviteCodes.length - 1]?.idx})`
+    : manifest.inviteCode ?? "unknown";
+  lines.push(`**Invite codes:** ${inviteCodeSummary}`);
   lines.push(`**Base URL:** ${manifest.baseUrl}`);
   lines.push(`**Baseline reference:** 2026-05-07T17-10-26-966Z (OpenAI sequential)`);
   lines.push(`**Poll timeout:** ${POLL_TIMEOUT / 1000}s per prompt`);
@@ -856,31 +870,52 @@ async function run(): Promise<void> {
     }
   }
 
-  // 2. Mint or reuse invite — 20 uses minimum to cover 15 parallel + rerun headroom
-  let code = process.env.INVITE_CODE ?? "";
-  let inviteId: number | null = null;
-  if (!code) {
-    const suffix = Date.now().toString(36).toUpperCase().slice(-6);
-    const inviteCode = `QA1280C${suffix}`;
-    const inviteResp = await http(
-      adminJar,
-      "POST",
-      "/api/admin/invites",
-      {
-        label: "QA-1280-CLAUDE-PARALLEL",
-        maxUses: 20,
-        customCode: inviteCode,
-        adaptiveCalibrationEnabled: true,
-      },
-      true,
-    );
-    if (![200, 201].includes(inviteResp.status)) {
-      throw new Error(`Invite mint failed: ${inviteResp.status} — ${JSON.stringify(inviteResp.json).slice(0, 200)}`);
+  // 2. Mint per-prompt invite codes — one per parallel slot for complete user isolation.
+  // A single shared code causes the server's "one active run per user" gate to return
+  // 409 for any prompt that fires while a sibling's session is still in-progress
+  // (observed: P2 blocked by P1/sid=1685, P4 blocked by P3/sid=1687).
+  // When INVITE_CODE env var is set, it is used for ALL prompts (debug mode only).
+  const debugCode = process.env.INVITE_CODE ?? "";
+  const perPromptCodes: string[] = [];
+  const perPromptIds: (number | null)[] = [];
+
+  if (debugCode) {
+    console.log(`[2] INVITE_CODE override — using single code for all prompts (debug): ${debugCode}`);
+    for (let i = 0; i < ALL_PROMPTS.length; i++) {
+      perPromptCodes.push(debugCode);
+      perPromptIds.push(null);
     }
-    code = inviteResp.json?.code ?? inviteCode;
-    inviteId = inviteResp.json?.id ?? inviteResp.json?.inviteId ?? null;
+  } else {
+    console.log(`[2] Minting ${ALL_PROMPTS.length} per-prompt invite codes (maxUses=2 each)...`);
+    const batchSuffix = Date.now().toString(36).toUpperCase().slice(-4);
+    for (let i = 0; i < ALL_PROMPTS.length; i++) {
+      const p = ALL_PROMPTS[i];
+      const customCode = `QA1280C${batchSuffix}P${String(p.idx).padStart(2, "0")}`;
+      const inviteResp = await http(
+        adminJar,
+        "POST",
+        "/api/admin/invites",
+        {
+          label: `QA-1280-CLAUDE-P${p.idx}`,
+          maxUses: 2,
+          customCode,
+          adaptiveCalibrationEnabled: true,
+        },
+        true,
+      );
+      if (![200, 201].includes(inviteResp.status)) {
+        throw new Error(
+          `Invite mint failed for P${p.idx}: ${inviteResp.status} — ${JSON.stringify(inviteResp.json).slice(0, 200)}`,
+        );
+      }
+      const mintedCode = inviteResp.json?.code ?? customCode;
+      const mintedId = inviteResp.json?.id ?? inviteResp.json?.inviteId ?? null;
+      perPromptCodes.push(mintedCode);
+      perPromptIds.push(mintedId);
+      console.log(`  [P${p.idx}] code=${mintedCode} id=${mintedId ?? "?"}`);
+    }
+    console.log(`[2] All ${ALL_PROMPTS.length} invite codes minted.`);
   }
-  console.log(`[2] Invite code: ${code} (id=${inviteId ?? "unknown"})`);
 
   const manifest: Record<string, any> = {
     taskRef: "1484",
@@ -889,10 +924,13 @@ async function run(): Promise<void> {
     provider: "anthropic",
     executionMode: "parallel",
     runStartedAt: new Date().toISOString(),
-    inviteCode: code,
-    inviteId,
+    perPromptInviteCodes: perPromptCodes.map((c, i) => ({
+      idx: ALL_PROMPTS[i].idx,
+      code: c,
+      id: perPromptIds[i],
+    })),
     inviteLabel: "QA-1280-CLAUDE-PARALLEL",
-    inviteMaxUses: 20,
+    inviteMaxUses: 2,
     baseUrl: BASE,
     promptCount: ALL_PROMPTS.length,
     pollTimeoutSeconds: POLL_TIMEOUT / 1000,
@@ -908,6 +946,8 @@ async function run(): Promise<void> {
       // 500 ms stagger per slot applied BEFORE all HTTP calls including redeem,
       // spreading all 15 sessions (redeem + run POST) over ~7 s to avoid the
       // IP burst-rate gate that fires when all fire simultaneously.
+      // Each prompt now uses its own dedicated invite code so there is no
+      // shared-user collision even when sessions overlap in time.
       const staggerMs = promptIndex * 500;
       if (staggerMs > 0) {
         await sleep(staggerMs);
@@ -917,7 +957,7 @@ async function run(): Promise<void> {
         await http(userJar, "GET", "/api/health").catch(() => {});
         await http(userJar, "GET", "/");
         console.log(`\n[${label}] Submitting: "${prompt.body.slice(0, 70)}..."`);
-        return await runOnePrompt(adminJar, userJar, code, prompt, label, 0);
+        return await runOnePrompt(adminJar, userJar, perPromptCodes[promptIndex], prompt, label, 0);
       } catch (e: any) {
         console.error(`[${label}] Unhandled error: ${e?.message}`);
         return {
@@ -958,7 +998,9 @@ async function run(): Promise<void> {
       const rerunUserJar = new CookieJar();
       await http(rerunUserJar, "GET", "/api/health").catch(() => {});
       await http(rerunUserJar, "GET", "/");
-      p9Rerun = await runOnePrompt(adminJar, rerunUserJar, code, { idx: "9r", body: p9.body }, "P9r");
+      // P9 rerun uses P9's own invite code (index 8 in the 0-based array)
+      const p9Code = perPromptCodes[ALL_PROMPTS.findIndex((p) => p.idx === 9)] ?? perPromptCodes[8] ?? perPromptCodes[0];
+      p9Rerun = await runOnePrompt(adminJar, rerunUserJar, p9Code, { idx: "9r", body: p9.body }, "P9r");
       results.push(p9Rerun);
       const rerunPub = p9Rerun.publicationState ?? null;
       if (rerunPub === "advisory") {
