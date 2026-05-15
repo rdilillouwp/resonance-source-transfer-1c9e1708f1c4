@@ -29,6 +29,15 @@ export function LegalFooterLinks() {
       >
         AI & Data Disclosure
       </Link>
+      <span className="text-[10px]" style={{ color: "rgba(0,229,255,0.15)" }}>·</span>
+      <Link
+        href="/pricing"
+        className="text-[10px] font-mono hover:underline transition-colors"
+        style={{ color: "rgba(0,229,255,0.35)" }}
+        data-testid="link-footer-pricing"
+      >
+        Pricing
+      </Link>
     </div>
   );
 }
