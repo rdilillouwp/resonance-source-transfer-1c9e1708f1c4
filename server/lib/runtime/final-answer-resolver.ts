@@ -1180,63 +1180,34 @@ function _resolveFinalPublicAnswerImpl(
                 _shellAbsentRefusalRejected = true;
               }
             }
-            // Task #1487 — governance gates for shell-absent substantive synth.
+            // Task #1487 — remove the premature plain_text_synthesized_output short-circuit.
             //
-            // The prior code returned `plain_text_synthesized_output` here unconditionally,
-            // which was a regression: it short-circuited before the candidate-contract
-            // gate (Task #1250 / #1256), the normalization fast-path (Task #910), advisory
-            // recovery on decision-shaped prompts, and synthesisFailureClass attribution
-            // could execute. Two paths replace it:
+            // The prior code returned `plain_text_synthesized_output` here unconditionally
+            // (after the refusal gate), firing before the candidate-contract gate (L1519),
+            // the SYNTHESIS_NORMALIZATION_V1 fast-path (L1326), advisory recovery on
+            // decision-shaped prompts, and synthesisFailureClass attribution could execute.
             //
-            //   (A) Refusal already rejected above → do nothing; fall through.
-            //   (B) Flag ON  → reject candidate and fall through to the L1326
-            //       SYNTHESIS_NORMALIZATION_V1 block. For contract-passing label-drifted
-            //       synth it delivers `canonical_synthesized_output`. For contract-failing
-            //       synth the normalization block falls through to the existing L1461
-            //       substantive-synth contract-failure pre-check, which routes via
-            //       advisory_recovery (decision-shaped) or withhold_message (others).
-            //   (C) Flag OFF → withhold inline — pre-Task-#910 behavior preserved exactly.
-            //       Advisory recovery is NOT attempted here; the pre-910 semantics never
-            //       had a normalization path and the flag-OFF withhold is a safety net for
-            //       label-drifted output that must not silently reach the user.
+            // Fix: reject this candidate (regardless of featureFlags.synthesisNormalizationV1)
+            // and fall through to the governed downstream chain:
+            //
+            //   Flag ON  → L1326 normalization block recovers contract-passing label-drifted
+            //              synth as canonical_synthesized_output; normalization failures fall
+            //              through to L1519 / end-of-resolver advisory interceptor.
+            //   Flag OFF → L1326 is skipped; L1519 substantive-synth contract-failure
+            //              pre-check fires for contract-failing synth (advisory_recovery on
+            //              decision-shaped prompts, withhold_message otherwise), preserving
+            //              the pre-Task-#910 behavior. Contract-valid bodies fall to the
+            //              end-of-resolver advisory interceptor (decision-shaped → advisory)
+            //              or the final withhold fallthrough (others).
+            //
+            // The plain_text_synthesized_output delivery label is no longer emitted from
+            // this branch. Normalization (L1326) and advisory recovery (L1519 + end-of-
+            // resolver) are the two governed channels for shell-absent substantive synth.
             if (!_shellAbsentRefusalRejected) {
-              if (featureFlags.synthesisNormalizationV1) {
-                rejectCandidate(
-                  "synthesizedOutput",
-                  "canonical shell absent — deferring to SYNTHESIS_NORMALIZATION_V1 fast-path (Task #1487)",
-                );
-              } else {
-                _withheldTotal++;
-                _sourceDistribution.withhold_message++;
-                resolverReasons.push(
-                  "selected: withhold_message — canonical shell absent, SYNTHESIS_NORMALIZATION_V1 disabled (Task #1487 pre-910 preservation)",
-                );
-                emitResolverEvent("FINAL_PUBLIC_ANSWER_RESOLVED", {
-                  sessionId,
-                  chosenSource: "withhold_message",
-                  resolvedOutputStatus: "withheld",
-                  resolverVersion: FINAL_ANSWER_RESOLVER_VERSION,
-                  routeProfile,
-                  isLegacyContext,
-                  withholdReasonCode: "STRUCTURAL_INCOHERENCE",
-                  withholdReasonDetail: "canonical shell absent, normalization disabled",
-                });
-                const withholdArtifact = buildWithholdArtifact();
-                const preNormWithholdResult: FinalAnswerResolverResult = {
-                  finalPublicAnswer: PLAIN_LANGUAGE_WITHHOLD_MESSAGE,
-                  finalPublicAnswerSource: "withhold_message",
-                  finalPublicAnswerClass: "withhold_message",
-                  resolvedOutputStatus: "withheld",
-                  selectedArtifact: withholdArtifact,
-                  resolverReasons,
-                  resolverVersion: FINAL_ANSWER_RESOLVER_VERSION,
-                  candidatesEvaluated,
-                  candidatesRejected,
-                  withholdReasonCode: "STRUCTURAL_INCOHERENCE",
-                  withholdReasonDetail: "canonical shell absent, normalization disabled",
-                };
-                return attachTerminalAssessment(preNormWithholdResult, { synthesizedOutput, standardOutput });
-              }
+              rejectCandidate(
+                "synthesizedOutput",
+                "canonical shell absent — deferring to governance channels (Task #1487)",
+              );
             }
           } else {
             rejectCandidate("synthesizedOutput", `canonical shell parse failed: ${shellParse.reason}`);
