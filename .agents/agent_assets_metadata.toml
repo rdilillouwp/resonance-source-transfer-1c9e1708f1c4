@@ -2484,3 +2484,9 @@ id = "MuVQQMDHQQhYGzGGh3eW-"
 uri = "file://.local/qa/task1280-parallel-claude/2026-05-15T20-45-26-344Z/manifest.json"
 type = "unspecified"
 title = "Claude — manifest.json"
+
+[[outputs]]
+id = "NNCJc03im7LU89TnzQ-yH"
+uri = "file://.local/qa/QA_1280_COMBINED.md"
+type = "text"
+title = "QA-1280 Combined Export (GPT + Claude, 2026-05-15)"
