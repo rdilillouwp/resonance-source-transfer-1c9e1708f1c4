@@ -14860,6 +14860,7 @@ Be specific about content differences, not process details. Do not mention inter
           state: synthState,
           retries: synthPhaseExec.retries ?? 0,
           externalConstraintRetries: 0,
+          backoffApplied: false,
         });
       }
 
