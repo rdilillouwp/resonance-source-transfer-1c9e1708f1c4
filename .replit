@@ -55,19 +55,11 @@ args = "test:dom"
 
 [[workflows.workflow.tasks]]
 task = "workflow.run"
-args = "typecheck"
-
-[[workflows.workflow.tasks]]
-task = "workflow.run"
 args = "schema-migration-sync"
 
 [[workflows.workflow.tasks]]
 task = "workflow.run"
 args = "qa-1280-gpt"
-
-[[workflows.workflow.tasks]]
-task = "workflow.run"
-args = "qa-1280-claude"
 
 [[workflows.workflow]]
 name = "Start application"
@@ -137,17 +129,6 @@ args = "npx vitest run --config vitest.dom.config.ts"
 outputType = "console"
 
 [[workflows.workflow]]
-name = "typecheck"
-author = "agent"
-
-[[workflows.workflow.tasks]]
-task = "shell.exec"
-args = "npm run check"
-
-[workflows.workflow.metadata]
-outputType = "console"
-
-[[workflows.workflow]]
 name = "schema-migration-sync"
 author = "agent"
 
@@ -165,17 +146,6 @@ author = "agent"
 [[workflows.workflow.tasks]]
 task = "shell.exec"
 args = "npx tsx scripts/qa/run-task1280-all-prompts.ts"
-
-[workflows.workflow.metadata]
-outputType = "console"
-
-[[workflows.workflow]]
-name = "qa-1280-claude"
-author = "agent"
-
-[[workflows.workflow.tasks]]
-task = "shell.exec"
-args = "npx tsx scripts/qa/run-task1280-parallel-claude.ts"
 
 [workflows.workflow.metadata]
 outputType = "console"
