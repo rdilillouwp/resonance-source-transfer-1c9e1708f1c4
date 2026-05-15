@@ -13,10 +13,12 @@
 // What this helper guarantees:
 //   1. A single explicit lifecycle is persisted to `sessions.baseline_*`:
 //        pending → running → (retrying →) succeeded | failed
-//   2. One automatic retry on retryable provider errors (5xx / network /
-//      isRetryableProviderError === true). The retry counter is bumped
-//      via `incrementBaselineRetryCount` so a manual retry route can
-//      enforce per-session retry budgets.
+//   2. Up to BASELINE_MAX_RETRIES automatic retries on retryable provider
+//      errors (5xx / network / isRetryableProviderError === true), with
+//      exponential back-off (1000 × 2^attempt, capped at 8000ms). Default
+//      is 1 retry (original behaviour). The retry counter is bumped via
+//      `incrementBaselineRetryCount` so a manual retry route can enforce
+//      per-session retry budgets.
 //   3. On final failure, `baselineRetryAvailable` is set to true ONLY
 //      when the failure is plausibly transient (retryable or unknown) so
 //      the manual retry route can refuse retries on permanent failures
@@ -33,7 +35,7 @@
 import { storage } from "../../storage";
 import { callModel, isRetryableProviderError, type ProviderName } from "./providers";
 import type { ContentBlock } from "./providers/openai";
-import { benchKillSwitches } from "./feature-flags";
+import { benchKillSwitches, featureFlags } from "./feature-flags";
 
 export type BaselineFailureReason = "missing_key" | "transient" | "unknown";
 export type BaselineLifecycleStatus = "running" | "retrying" | "succeeded" | "failed";
@@ -153,8 +155,16 @@ async function persistSuccess(opts: BaselineRunOptions, output: string, retryCou
 }
 
 /**
- * Run the baseline call with the explicit lifecycle. Single auto-retry on
- * retryable errors. Always persists outcome to `sessions.baseline_*`.
+ * Run the baseline call with the explicit lifecycle. Auto-retries up to
+ * `BASELINE_MAX_RETRIES` times (default 1) on retryable errors, using
+ * exponential back-off (1000 × 2^attempt, capped at 8000ms). Always
+ * persists outcome to `sessions.baseline_*`.
+ *
+ * The retry loop uses a local per-invocation counter so that every call
+ * (including the manual-retry route) always gets up to `maxRetries`
+ * attempts regardless of any prior auto-retries recorded in the database.
+ * The persisted `incrementBaselineRetryCount` value is used only for
+ * audit-logging and manual-retry budget accounting.
  *
  * Returns a result instead of throwing so callers (the IIFEs) keep their
  * existing fire-and-forget `.catch(err => console.error(...))` semantics
@@ -204,39 +214,91 @@ export async function runBaselineWithLifecycle(opts: BaselineRunOptions): Promis
       return { ok: false, error: finalError, failureReason: "unknown", retryAvailable, retryCount: 0 };
     }
 
-    // Retryable path — wait then auto-retry once.
-    await storage.setBaselineStatus(opts.sessionId, "retrying", { lastError: errMsg.slice(0, 500) });
-    const { count: retryCount } = await storage.incrementBaselineRetryCount(opts.sessionId);
-    await storage.createAuditLog({
-      sessionId: opts.sessionId,
-      action: "baseline_auto_retry",
-      details: { retryCount, firstError: errMsg.slice(0, 500), callSite: opts.callSite },
-    }).catch(() => {});
+    // Retryable path — auto-retry up to BASELINE_MAX_RETRIES times with
+    // exponential back-off (1000 × 2^attempt, capped at 8000ms).
+    //
+    // `iteration` is a local per-invocation counter that controls the loop so
+    // every call (including the manual-retry route) always gets up to
+    // `maxRetries` attempts regardless of how many auto-retries are already
+    // recorded for this session in the database.
+    //
+    // `persistedRetryCount` (from `incrementBaselineRetryCount`) reflects the
+    // session-lifetime total and is used only for audit logging and downstream
+    // manual-retry budget accounting — it does NOT gate the loop.
+    const maxRetries = featureFlags.baselineMaxRetries;
+    const firstErrMsg = errMsg; // original first-attempt error — stable across all retry iterations
+    let lastErrMsg = errMsg;    // updated to the most recent error on each failed attempt
+    let persistedRetryCount = 0;
 
-    // kill-switch: BENCH_DISABLE_RETRY_BACKOFF — see benchmarks/CONTRACT.md
-    const backoffAttempt = retryCount - 1; // 0-indexed: first auto-retry = attempt 0
-    const backoffMs = benchKillSwitches.retryBackoffDisabled
-      ? 0
-      : Math.min(1000 * Math.pow(2, backoffAttempt), 8000);
-    await storage.createAuditLog({
-      sessionId: opts.sessionId,
-      action: "baseline_retry_backoff_delay",
-      details: { backoffMs, backoffAttempt, retryCount, disabled: benchKillSwitches.retryBackoffDisabled },
-    }).catch(() => {});
-    if (backoffMs > 0) {
-      await new Promise<void>(resolve => setTimeout(resolve, backoffMs));
+    for (let iteration = 0; iteration < maxRetries; iteration++) {
+      await storage.setBaselineStatus(opts.sessionId, "retrying", { lastError: lastErrMsg.slice(0, 500) });
+      const { count } = await storage.incrementBaselineRetryCount(opts.sessionId);
+      persistedRetryCount = count;
+
+      await storage.createAuditLog({
+        sessionId: opts.sessionId,
+        action: "baseline_auto_retry",
+        details: {
+          iteration,                        // 0-indexed per-invocation attempt number
+          retryCount: persistedRetryCount,  // backward-compat alias
+          persistedRetryCount,              // session-lifetime auto-retry total
+          maxRetries,
+          firstError: firstErrMsg.slice(0, 500), // always the original first-attempt error
+          lastError: lastErrMsg.slice(0, 500),   // most recent error (same as firstError on first retry)
+          callSite: opts.callSite,
+        },
+      }).catch(() => {});
+
+      // kill-switch: BENCH_DISABLE_RETRY_BACKOFF — see benchmarks/CONTRACT.md
+      // `iteration` is 0-indexed: first auto-retry = 1000ms, second = 2000ms, …
+      const backoffMs = benchKillSwitches.retryBackoffDisabled
+        ? 0
+        : Math.min(1000 * Math.pow(2, iteration), 8000);
+      await storage.createAuditLog({
+        sessionId: opts.sessionId,
+        action: "baseline_retry_backoff_delay",
+        details: {
+          backoffMs,
+          backoffAttempt: iteration,
+          retryCount: persistedRetryCount,  // backward-compat alias
+          persistedRetryCount,
+          maxRetries,
+          disabled: benchKillSwitches.retryBackoffDisabled,
+        },
+      }).catch(() => {});
+      if (backoffMs > 0) {
+        await new Promise<void>(resolve => setTimeout(resolve, backoffMs));
+      }
+
+      try {
+        const retryResult = await callModel(callOptions);
+        await persistSuccess(opts, retryResult.output, persistedRetryCount);
+        return { ok: true, output: retryResult.output, retryAvailable: false, retryCount: persistedRetryCount };
+      } catch (retryErr: unknown) {
+        lastErrMsg = retryErr instanceof Error ? retryErr.message : String(retryErr);
+        console.error(`[baseline-runner] Retry ${iteration + 1}/${maxRetries} failed for session ${opts.sessionId}:`, lastErrMsg);
+        const retryErrCls = classifyFailure(retryErr);
+        // If a subsequent attempt hits a permanent failure, stop immediately.
+        if (retryErrCls.isMissingKey) {
+          const finalError = "Baseline unavailable — API key not configured.";
+          const { retryAvailable } = await persistFailure(opts.sessionId, finalError, "missing_key", persistedRetryCount);
+          try { opts.onFailure?.(finalError, "missing_key"); } catch {}
+          return { ok: false, error: finalError, failureReason: "missing_key", retryAvailable, retryCount: persistedRetryCount };
+        }
+        if (!retryErrCls.isRetryable) {
+          const finalError = "Baseline unavailable.";
+          const { retryAvailable } = await persistFailure(opts.sessionId, finalError, "unknown", persistedRetryCount);
+          try { opts.onFailure?.(finalError, "unknown"); } catch {}
+          return { ok: false, error: finalError, failureReason: "unknown", retryAvailable, retryCount: persistedRetryCount };
+        }
+        // Still retryable — continue loop if budget remains.
+      }
     }
-    try {
-      const retryResult = await callModel(callOptions);
-      await persistSuccess(opts, retryResult.output, retryCount);
-      return { ok: true, output: retryResult.output, retryAvailable: false, retryCount };
-    } catch (retryErr: unknown) {
-      const retryMsg = retryErr instanceof Error ? retryErr.message : String(retryErr);
-      console.error(`[baseline-runner] Retry also failed for session ${opts.sessionId}:`, retryMsg);
-      const finalError = "Baseline unavailable — temporary error, please retry.";
-      const { retryAvailable } = await persistFailure(opts.sessionId, finalError, "transient", retryCount);
-      try { opts.onFailure?.(finalError, "transient"); } catch {}
-      return { ok: false, error: finalError, failureReason: "transient", retryAvailable, retryCount };
-    }
+
+    // All retries exhausted.
+    const finalError = "Baseline unavailable — temporary error, please retry.";
+    const { retryAvailable } = await persistFailure(opts.sessionId, finalError, "transient", persistedRetryCount);
+    try { opts.onFailure?.(finalError, "transient"); } catch {}
+    return { ok: false, error: finalError, failureReason: "transient", retryAvailable, retryCount: persistedRetryCount };
   }
 }

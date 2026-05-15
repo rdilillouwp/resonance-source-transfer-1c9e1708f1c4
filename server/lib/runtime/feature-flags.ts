@@ -16,6 +16,17 @@ function readBoolEnv(name: string, defaultValue = false): boolean {
   return TRUTHY.has(raw.trim().toLowerCase());
 }
 
+function readIntEnv(name: string, defaultValue: number): number {
+  const raw = process.env[name];
+  if (raw === undefined || raw === null || raw === "") return defaultValue;
+  const trimmed = raw.trim();
+  // Require the entire value to be a non-negative integer string so partial
+  // numeric strings like "3abc" are rejected and fall back to the default.
+  if (!/^\d+$/.test(trimmed)) return defaultValue;
+  const parsed = parseInt(trimmed, 10);
+  return Number.isFinite(parsed) ? parsed : defaultValue;
+}
+
 /**
  * Single source of truth for the Task #1026 attribution gate. Hot-path
  * call sites that cannot import the full `featureFlags` registry (e.g.
@@ -173,6 +184,26 @@ export const featureFlags = {
    */
   get runtimeAttributionEnabled(): boolean {
     return readBoolEnv("RUNTIME_ATTRIBUTION_ENABLED", false);
+  },
+  /**
+   * BASELINE_MAX_RETRIES — Task #1495 configurable baseline auto-retry cap.
+   *
+   * Controls how many automatic retries `runBaselineWithLifecycle` may
+   * attempt after a transient error. Default 1 preserves the original
+   * single-retry behaviour. Raise to 2 or 3 to let the exponential
+   * back-off formula (1000 × 2^attempt, cap 8000ms) progress through
+   * additional wait buckets during sustained 429 spikes.
+   *
+   * A value of 0 disables automatic retries entirely (first failure is
+   * final). Non-negative integers only; invalid values fall back to the
+   * default of 1. Hard-capped at 10 to prevent runaway delays under
+   * misconfiguration (10 retries ≈ 8s × 7 + 1s + 2s + 4s ≈ 63s max wait).
+   *
+   * Non-cached: re-read on every access so operators can adjust the cap
+   * at runtime without a process restart.
+   */
+  get baselineMaxRetries(): number {
+    return Math.min(readIntEnv("BASELINE_MAX_RETRIES", 1), 10);
   },
 };
 
