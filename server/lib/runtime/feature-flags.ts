@@ -243,6 +243,14 @@ export const benchKillSwitches = {
   get perPhaseCognitiveDisabled(): boolean {
     return flag("BENCH_DISABLE_PER_PHASE_COGNITIVE", false);
   },
+  /**
+   * Task #1491 — disables exponential back-off between transient-error
+   * retries. When set, retries start immediately with no delay. Non-cached
+   * so tests and operators can flip it without a redeploy or cache reset.
+   */
+  get retryBackoffDisabled(): boolean {
+    return readBoolEnv("BENCH_DISABLE_RETRY_BACKOFF", false);
+  },
 };
 
 /** Test-only: reset cached flag values so env changes are re-read. */

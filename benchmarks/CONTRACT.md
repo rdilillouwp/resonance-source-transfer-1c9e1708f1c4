@@ -99,6 +99,7 @@ If a downstream task adds a new optimization, it must:
 | `BENCH_DISABLE_PER_PHASE_COGNITIVE` | Per-phase cognitive-pipeline toggle (Task #902); forces cognitive pipeline enabled for every phase regardless of override |
 | `BENCH_DISABLE_PHASE_REUSE` | Same-session phase result reuse on retry/resume (Task #906); also disabled by `PHASE_REUSE_DISABLED=1` and the legacy `BENCH_DISABLE_CACHING=1` |
 | `PROVIDER_KEEPALIVE_DISABLED` | Explicit undici Agent / global dispatcher install (Task #950); falls back to Node's default dispatcher and removes the `keepalive: true` flag from raw provider fetches. |
+| `BENCH_DISABLE_RETRY_BACKOFF` | Exponential back-off between transient-error retries (Task #1491); when set, retries start immediately with no delay. Non-cached — effective immediately without process restart. |
 
 ### Provider keep-alive pool tunables (Task #950)
 

@@ -27,7 +27,7 @@
  *      no floor_applied event emitted.
  */
 
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 const callModelMock = vi.fn();
 const validatePhaseOutputMock = vi.fn();
@@ -40,6 +40,7 @@ const storageGetSessionMock = vi.fn().mockResolvedValue(null);
 const storageUpdatePhaseExecutionMock = vi.fn().mockResolvedValue(undefined);
 const storageUpdateSessionAdaptiveIntelligenceMock = vi.fn().mockResolvedValue(undefined);
 const isRetryableProviderErrorMock = vi.fn();
+const getFailoverProvidersMock = vi.fn().mockReturnValue(["openai"]);
 
 vi.mock("../../server/lib/runtime/providers", async () => {
   const actual = await vi.importActual<typeof import("../../server/lib/runtime/providers")>(
@@ -48,7 +49,7 @@ vi.mock("../../server/lib/runtime/providers", async () => {
   return {
     ...actual,
     callModel: (...args: unknown[]) => callModelMock(...args),
-    getFailoverProviders: vi.fn().mockReturnValue(["openai"]),
+    getFailoverProviders: (...args: unknown[]) => getFailoverProvidersMock(...args),
     isRetryableProviderError: (...args: unknown[]) => isRetryableProviderErrorMock(...args),
   };
 });
@@ -171,8 +172,17 @@ beforeEach(() => {
   storageUpdatePhaseExecutionMock.mockReset().mockResolvedValue(undefined);
   storageUpdateSessionAdaptiveIntelligenceMock.mockReset().mockResolvedValue(undefined);
   isRetryableProviderErrorMock.mockReset();
+  getFailoverProvidersMock.mockReset().mockReturnValue(["openai"]);
 
   checkHardlockConditionsMock.mockReturnValue({ shouldHardlock: false });
+
+  // Task #1491 — disable retry backoff in all base tests so they run at full
+  // speed; the dedicated backoff describe block uses fake timers instead.
+  process.env.BENCH_DISABLE_RETRY_BACKOFF = "1";
+});
+
+afterEach(() => {
+  delete process.env.BENCH_DISABLE_RETRY_BACKOFF;
 });
 
 describe("executeWithRetry — Task #1488 transient-error retry floor", () => {
@@ -341,5 +351,191 @@ describe("executeWithRetry — Task #1488 transient-error retry floor", () => {
       (c) => c[1] === "phase_retry_limit_transient_floor_applied",
     );
     expect(floorEvent, "floor must fire for NaN retryLimit").toBeTruthy();
+  });
+});
+
+describe("executeWithRetry — Task #1491 exponential backoff between retries", () => {
+  beforeEach(() => {
+    // Allow backoff in this describe block (global beforeEach disables it).
+    delete process.env.BENCH_DISABLE_RETRY_BACKOFF;
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    process.env.BENCH_DISABLE_RETRY_BACKOFF = "1";
+  });
+
+  it("logs phase_retry_backoff_delay with 1 000 ms for attempt 0 (no-failover path)", async () => {
+    const phase = makePhase({ retryLimit: undefined as unknown as number });
+    isRetryableProviderErrorMock.mockReturnValue(true);
+
+    callModelMock
+      .mockRejectedValueOnce(new Error("rate limit exceeded — 429"))
+      .mockResolvedValueOnce(SUCCESS_CALL);
+
+    validatePhaseOutputMock.mockReturnValue(PASS_VALIDATION);
+
+    const runPromise = executeWithRetry(makeCtx(phase), 201);
+    await vi.runAllTimersAsync();
+    const { result } = await runPromise;
+
+    expect(result.status).toBe("passed");
+    expect(callModelMock).toHaveBeenCalledTimes(2);
+
+    const backoffEvent = logSessionEventMock.mock.calls.find(
+      (c) => c[1] === "phase_retry_backoff_delay",
+    );
+    expect(backoffEvent, "phase_retry_backoff_delay must be logged").toBeTruthy();
+    expect(backoffEvent![2]).toMatchObject({
+      phaseId: "phase_1",
+      attempt: 0,
+      delayMs: 1_000,
+      path: "no_failover",
+    });
+  });
+
+  it("logs 2 000 ms delay for attempt 1 (exponential growth)", async () => {
+    const phase = makePhase({ retryLimit: 2 });
+    isRetryableProviderErrorMock.mockReturnValue(true);
+
+    callModelMock
+      .mockRejectedValueOnce(new Error("rate limit — 429"))
+      .mockRejectedValueOnce(new Error("rate limit — 429"))
+      .mockResolvedValueOnce(SUCCESS_CALL);
+
+    validatePhaseOutputMock
+      .mockReturnValueOnce(FAIL_VALIDATION)
+      .mockReturnValueOnce(FAIL_VALIDATION)
+      .mockReturnValue(PASS_VALIDATION);
+
+    const runPromise = executeWithRetry(makeCtx(phase), 202);
+    await vi.runAllTimersAsync();
+    const { result } = await runPromise;
+
+    expect(result.status).toBe("passed");
+
+    const backoffEvents = logSessionEventMock.mock.calls.filter(
+      (c) => c[1] === "phase_retry_backoff_delay",
+    );
+    expect(backoffEvents).toHaveLength(2);
+    expect(backoffEvents[0][2]).toMatchObject({ attempt: 0, delayMs: 1_000 });
+    expect(backoffEvents[1][2]).toMatchObject({ attempt: 1, delayMs: 2_000 });
+  });
+
+  it("no backoff event on the last attempt (attempt === effectiveRetryLimit)", async () => {
+    const phase = makePhase({ retryLimit: 1 });
+    isRetryableProviderErrorMock.mockReturnValue(true);
+
+    callModelMock
+      .mockRejectedValueOnce(new Error("rate limit — 429"))
+      .mockResolvedValueOnce(SUCCESS_CALL);
+
+    validatePhaseOutputMock
+      .mockReturnValueOnce(FAIL_VALIDATION)
+      .mockReturnValue(PASS_VALIDATION);
+
+    const runPromise = executeWithRetry(makeCtx(phase), 203);
+    await vi.runAllTimersAsync();
+    const { result } = await runPromise;
+
+    expect(result.status).toBe("passed");
+
+    const backoffEvents = logSessionEventMock.mock.calls.filter(
+      (c) => c[1] === "phase_retry_backoff_delay",
+    );
+    // attempt 0 < effectiveRetryLimit (1) → delay fired
+    expect(backoffEvents).toHaveLength(1);
+    expect(backoffEvents[0][2]).toMatchObject({ attempt: 0, delayMs: 1_000 });
+  });
+
+  it("BENCH_DISABLE_RETRY_BACKOFF=1 suppresses all backoff events and delays", async () => {
+    process.env.BENCH_DISABLE_RETRY_BACKOFF = "1";
+
+    const phase = makePhase({ retryLimit: undefined as unknown as number });
+    isRetryableProviderErrorMock.mockReturnValue(true);
+
+    callModelMock
+      .mockRejectedValueOnce(new Error("rate limit exceeded — 429"))
+      .mockResolvedValueOnce(SUCCESS_CALL);
+
+    validatePhaseOutputMock.mockReturnValue(PASS_VALIDATION);
+
+    const { result } = await executeWithRetry(makeCtx(phase), 204);
+
+    expect(result.status).toBe("passed");
+    expect(callModelMock).toHaveBeenCalledTimes(2);
+
+    const backoffEvent = logSessionEventMock.mock.calls.find(
+      (c) => c[1] === "phase_retry_backoff_delay",
+    );
+    expect(backoffEvent, "no backoff event when kill switch is on").toBeUndefined();
+  });
+
+  it("delay is capped at 8 000 ms for high attempt numbers", async () => {
+    const phase = makePhase({ retryLimit: 5 });
+    isRetryableProviderErrorMock.mockReturnValue(true);
+
+    callModelMock
+      .mockRejectedValueOnce(new Error("429"))
+      .mockRejectedValueOnce(new Error("429"))
+      .mockRejectedValueOnce(new Error("429"))
+      .mockRejectedValueOnce(new Error("429"))
+      .mockResolvedValueOnce(SUCCESS_CALL);
+
+    validatePhaseOutputMock
+      .mockReturnValueOnce(FAIL_VALIDATION)
+      .mockReturnValueOnce(FAIL_VALIDATION)
+      .mockReturnValueOnce(FAIL_VALIDATION)
+      .mockReturnValueOnce(FAIL_VALIDATION)
+      .mockReturnValue(PASS_VALIDATION);
+
+    const runPromise = executeWithRetry(makeCtx(phase), 205);
+    await vi.runAllTimersAsync();
+    await runPromise;
+
+    const backoffEvents = logSessionEventMock.mock.calls.filter(
+      (c) => c[1] === "phase_retry_backoff_delay",
+    );
+    // attempt 3 → 1000 * 2^3 = 8000 (at cap); attempt 4 would also be 8000
+    // but attempt 4 < effectiveRetryLimit (5) so it fires
+    const delays = backoffEvents.map((c: unknown[]) => (c[2] as { delayMs: number }).delayMs);
+    expect(Math.max(...delays)).toBe(8_000);
+  });
+
+  it("failover-exhausted path: phase_retry_backoff_delay logged with path=failover_exhausted and correct delay", async () => {
+    // Two providers configured → triggers the failover branch.
+    // Both the primary and the failover fail with a retryable error,
+    // so failedOver=false and the backoff runs in the failover-exhausted path.
+    const phase = makePhase({ retryLimit: undefined as unknown as number });
+    isRetryableProviderErrorMock.mockReturnValue(true);
+    getFailoverProvidersMock.mockReturnValue(["openai", "anthropic"]);
+
+    callModelMock
+      // attempt 0: primary openai fails
+      .mockRejectedValueOnce(new Error("rate limit — 429"))
+      // attempt 0: failover anthropic also fails
+      .mockRejectedValueOnce(new Error("rate limit — 429"))
+      // attempt 1: primary openai succeeds
+      .mockResolvedValueOnce(SUCCESS_CALL);
+
+    validatePhaseOutputMock.mockReturnValue(PASS_VALIDATION);
+
+    const runPromise = executeWithRetry(makeCtx(phase), 206);
+    await vi.runAllTimersAsync();
+    const { result } = await runPromise;
+
+    expect(result.status).toBe("passed");
+
+    const backoffEvent = logSessionEventMock.mock.calls.find(
+      (c) => c[1] === "phase_retry_backoff_delay",
+    );
+    expect(backoffEvent, "phase_retry_backoff_delay must be emitted on failover-exhausted path").toBeTruthy();
+    expect(backoffEvent![2]).toMatchObject({
+      phaseId: "phase_1",
+      attempt: 0,
+      delayMs: 1_000,
+      path: "failover_exhausted",
+    });
   });
 });

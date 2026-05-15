@@ -40,6 +40,18 @@ import {
 
 const PHASE_CALL_TIMEOUT_MS = 180_000;
 
+// Task #1491 — exponential back-off constants for transient-error retries.
+const RETRY_BACKOFF_BASE_MS = 1_000;
+const RETRY_BACKOFF_MAX_MS = 8_000;
+
+function retryBackoffDelayMs(attempt: number): number {
+  return Math.min(RETRY_BACKOFF_BASE_MS * Math.pow(2, attempt), RETRY_BACKOFF_MAX_MS);
+}
+
+function sleepMs(ms: number): Promise<void> {
+  return new Promise<void>(resolve => setTimeout(resolve, ms));
+}
+
 function redactId(id: string | number): string {
   const s = String(id);
   return s.length > 8 ? s.slice(0, 8) + "…" : s;
@@ -1141,6 +1153,19 @@ export async function executeWithRetry(
             attempt,
           };
           output = `[MODEL ERROR]: ${errorMessage}`;
+          // Task #1491 — exponential back-off: delay before next attempt so
+          // the provider rate-limit window can reset between infrastructure retries.
+          // kill-switch: BENCH_DISABLE_RETRY_BACKOFF — see benchmarks/CONTRACT.md
+          if (!benchKillSwitches.retryBackoffDisabled && attempt < effectiveRetryLimit) {
+            const backoffMs = retryBackoffDelayMs(attempt);
+            logSessionEvent(ctx.sessionId, "phase_retry_backoff_delay", {
+              phaseId: phase.id,
+              attempt,
+              delayMs: backoffMs,
+              path: "failover_exhausted",
+            }).catch(() => { /* advisory */ });
+            await sleepMs(backoffMs);
+          }
         }
       } else {
         if (isRetryableProviderError(error)) {
@@ -1169,6 +1194,19 @@ export async function executeWithRetry(
               path: "no_failover",
               errorMessage,
             }).catch(() => { /* advisory */ });
+          }
+          // Task #1491 — exponential back-off: delay before next attempt so
+          // the provider rate-limit window can reset between infrastructure retries.
+          // kill-switch: BENCH_DISABLE_RETRY_BACKOFF — see benchmarks/CONTRACT.md
+          if (!benchKillSwitches.retryBackoffDisabled && attempt < effectiveRetryLimit) {
+            const backoffMs = retryBackoffDelayMs(attempt);
+            logSessionEvent(ctx.sessionId, "phase_retry_backoff_delay", {
+              phaseId: phase.id,
+              attempt,
+              delayMs: backoffMs,
+              path: "no_failover",
+            }).catch(() => { /* advisory */ });
+            await sleepMs(backoffMs);
           }
         }
         if (error instanceof PhaseTimeoutError) {
