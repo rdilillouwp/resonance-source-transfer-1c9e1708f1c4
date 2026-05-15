@@ -281,16 +281,21 @@ export async function executeWithRetry(
   // error (429, 503, network blip) on that lone attempt, which causes a
   // FAILED_PHASE_GATE with 0 phases passing.
   //
-  // Fix: when the raw value was NOT an explicit valid non-negative integer, we
-  // allow `effectiveRetryLimit` (the actual loop bound) to be bumped up to
-  // TRANSIENT_RETRY_FLOOR (2 retries = 3 total attempts) if a transient error
-  // is detected inside the catch block. Hard validation failures and explicitly-
-  // set retryLimits are unaffected — only missing/unset retryLimits get the
+  // Fix: when the raw value was NOT an explicit finite non-negative number
+  // (i.e. it was undefined, NaN, Infinity, negative, null, or non-numeric),
+  // we allow `effectiveRetryLimit` (the actual loop bound) to be bumped up
+  // to TRANSIENT_RETRY_FLOOR (2 retries = 3 total attempts) if a transient
+  // error is detected inside the catch block. Hard validation failures and
+  // explicitly-set retryLimits (including 0, 1, or any finite non-negative
+  // value) are unaffected — only missing/unset/invalid retryLimits get the
   // floor, and only when the error is classified as transient by
   // `isRetryableProviderError`.
   const TRANSIENT_RETRY_FLOOR = 2;
   // True when normalization was applied (raw value was not a valid explicit
-  // non-negative integer). This is the gating condition for the floor.
+  // finite non-negative number). Fractional values like 0.5 are treated as
+  // explicit (floor is not applied) since they represent an intentional
+  // configuration, even if they round down to 0 after Math.floor.
+  // This is the gating condition for the transient floor.
   const rawRetryLimitWasMissing = !(
     typeof rawRetryLimit === "number" &&
     Number.isFinite(rawRetryLimit) &&
