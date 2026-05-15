@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { MoreHorizontal, X, Activity, Play, Star, BarChart3, Tag } from "lucide-react";
+import { MoreHorizontal, X, Activity, Play, Star, BarChart3, Tag, History, LineChart, Brain, ShieldCheck } from "lucide-react";
 import { useKeyboardOpen } from "@/hooks/use-keyboard-open";
 import { useLocation } from "wouter";
 import { NAV_ITEMS_DATA } from "@shared/constants";
@@ -37,12 +37,23 @@ const moreItems = NAV_ITEMS_DATA
     icon: ICON_MAP[item.key] || Activity,
   }));
 
+const AUTH_MORE_ITEMS = [
+  { key: "history", label: "History", tip: "View your past sessions", path: "/history", icon: History },
+  { key: "analytics", label: "Analytics", tip: "Your usage analytics", path: "/analytics", icon: LineChart },
+  { key: "memory", label: "Memory", tip: "Manage your memory context", path: "/memory", icon: Brain },
+];
+
+const PUBLIC_MORE_ITEMS: Array<{ key: string; label: string; tip: string; path: string; icon: typeof Activity }> = [];
+
+const VERIFY_PRIMARY_ITEM = { key: "verify", label: "Verify", tip: "Verify a certificate", path: "/verify", icon: ShieldCheck };
+
 interface Props {
   activeSection: Section;
   onSelect: (s: Section) => void;
+  isAuthenticated?: boolean;
 }
 
-export function PublicMobileBottomNav({ activeSection, onSelect }: Props) {
+export function PublicMobileBottomNav({ activeSection, onSelect, isAuthenticated = false }: Props) {
   const [moreOpen, setMoreOpen] = useState(false);
   const [, setLocation] = useLocation();
   const keyboardOpen = useKeyboardOpen();
@@ -84,7 +95,7 @@ export function PublicMobileBottomNav({ activeSection, onSelect }: Props) {
                 <X className="w-4 h-4" />
               </button>
             </div>
-            {moreItems.map(item => {
+            {[...moreItems, ...PUBLIC_MORE_ITEMS, ...(isAuthenticated ? AUTH_MORE_ITEMS : [])].map(item => {
               return (
                 <button
                   key={item.key}
@@ -128,7 +139,7 @@ export function PublicMobileBottomNav({ activeSection, onSelect }: Props) {
         }}
       >
         <div className="flex items-center justify-around h-14 px-1">
-          {primaryItems.map(item => {
+          {[...primaryItems, VERIFY_PRIMARY_ITEM].map(item => {
             const isActive = SECTION_KEYS.has(item.key) && activeSection === item.key;
             return (
               <button

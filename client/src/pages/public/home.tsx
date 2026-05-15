@@ -2461,7 +2461,7 @@ export default function PublicHome() {
             </main>
           </div>
         </SidebarInset>
-        <PublicMobileBottomNav activeSection={activeSection} onSelect={(s) => {
+        <PublicMobileBottomNav activeSection={activeSection} isAuthenticated={!!isAccountAuthenticated} onSelect={(s) => {
           if (s === "execution" && !accessToken) {
             setShowInviteGateModal(true);
           } else {

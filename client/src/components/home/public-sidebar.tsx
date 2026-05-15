@@ -5,7 +5,7 @@ import {
   SidebarHeader, SidebarMenu, SidebarMenuButton, SidebarMenuItem,
 } from "@/components/ui/sidebar";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { Activity, Play, Star, Terminal, KeyRound, History, LogOut, BarChart3, Tag } from "lucide-react";
+import { Activity, Play, Star, Terminal, KeyRound, History, LogOut, BarChart3, Tag, LineChart, Brain, ShieldCheck } from "lucide-react";
 import { NAV_ITEMS_DATA } from "@shared/constants";
 import { PatentNoticeSidebar } from "@/components/patent-notice";
 import { KeyboardShortcutsHint } from "@/components/home/keyboard-shortcuts-sheet";
@@ -208,6 +208,18 @@ export function PublicSidebar({ activeSection, onSelect, onCogClick, onApiAccess
             <KeyRound className="w-3 h-3" />
             <span>Admin Access</span>
           </button>
+          <button
+            data-testid="link-verify"
+            onClick={() => setLocation("/verify")}
+            aria-label="Verify a session certificate"
+            className="w-full flex items-center gap-2 text-[11px] font-mono tracking-[0.1em] uppercase py-2.5 rounded-sm transition-colors duration-200 hover:bg-[rgba(0,229,255,0.05)]"
+            style={{ color: "rgba(0,229,255,0.55)" }}
+            onMouseEnter={e => (e.currentTarget.style.color = "rgba(0,229,255,0.85)")}
+            onMouseLeave={e => (e.currentTarget.style.color = "rgba(0,229,255,0.55)")}
+          >
+            <ShieldCheck className="w-3 h-3" />
+            <span>Verify</span>
+          </button>
           {isAuthenticated && (
             <>
               <div className="h-px" style={{ background: "rgba(0,229,255,0.08)" }} />
@@ -222,6 +234,42 @@ export function PublicSidebar({ activeSection, onSelect, onCogClick, onApiAccess
               >
                 <History className="w-3 h-3" />
                 <span>Profile</span>
+              </button>
+              <button
+                data-testid="link-history"
+                onClick={() => setLocation("/history")}
+                aria-label="View your session history"
+                className="w-full flex items-center gap-2 text-[11px] font-mono tracking-[0.1em] uppercase py-2.5 rounded-sm transition-colors duration-200 hover:bg-[rgba(0,229,255,0.05)]"
+                style={{ color: "rgba(0,229,255,0.55)" }}
+                onMouseEnter={e => (e.currentTarget.style.color = "rgba(0,229,255,0.85)")}
+                onMouseLeave={e => (e.currentTarget.style.color = "rgba(0,229,255,0.55)")}
+              >
+                <History className="w-3 h-3" />
+                <span>History</span>
+              </button>
+              <button
+                data-testid="link-analytics"
+                onClick={() => setLocation("/analytics")}
+                aria-label="View your analytics"
+                className="w-full flex items-center gap-2 text-[11px] font-mono tracking-[0.1em] uppercase py-2.5 rounded-sm transition-colors duration-200 hover:bg-[rgba(0,229,255,0.05)]"
+                style={{ color: "rgba(0,229,255,0.55)" }}
+                onMouseEnter={e => (e.currentTarget.style.color = "rgba(0,229,255,0.85)")}
+                onMouseLeave={e => (e.currentTarget.style.color = "rgba(0,229,255,0.55)")}
+              >
+                <LineChart className="w-3 h-3" />
+                <span>Analytics</span>
+              </button>
+              <button
+                data-testid="link-memory"
+                onClick={() => setLocation("/memory")}
+                aria-label="Manage your memory context"
+                className="w-full flex items-center gap-2 text-[11px] font-mono tracking-[0.1em] uppercase py-2.5 rounded-sm transition-colors duration-200 hover:bg-[rgba(0,229,255,0.05)]"
+                style={{ color: "rgba(0,229,255,0.55)" }}
+                onMouseEnter={e => (e.currentTarget.style.color = "rgba(0,229,255,0.85)")}
+                onMouseLeave={e => (e.currentTarget.style.color = "rgba(0,229,255,0.55)")}
+              >
+                <Brain className="w-3 h-3" />
+                <span>Memory</span>
               </button>
               <button
                 data-testid="button-logout"

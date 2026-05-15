@@ -38,6 +38,15 @@ export function LegalFooterLinks() {
       >
         Pricing
       </Link>
+      <span className="text-[10px]" style={{ color: "rgba(0,229,255,0.15)" }}>·</span>
+      <Link
+        href="/verify"
+        className="text-[10px] font-mono hover:underline transition-colors"
+        style={{ color: "rgba(0,229,255,0.35)" }}
+        data-testid="link-footer-verify"
+      >
+        Verify
+      </Link>
     </div>
   );
 }

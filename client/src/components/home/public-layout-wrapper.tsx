@@ -2,6 +2,7 @@ import { PublicMobileBottomNav } from "@/components/home/public-mobile-nav";
 import { SystemStatusBar } from "@/components/home/status-bar";
 import type { Section } from "./types";
 import { useLocation } from "wouter";
+import { useAuth } from "@/lib/auth";
 
 const ROUTE_TO_SECTION: Record<string, Section> = {
   "/": "runtime",
@@ -9,6 +10,7 @@ const ROUTE_TO_SECTION: Record<string, Section> = {
 
 export function PublicLayoutWrapper({ children }: { children: React.ReactNode }) {
   const [location, setLocation] = useLocation();
+  const { user } = useAuth();
 
   const activeSection = ROUTE_TO_SECTION[location] ?? "runtime";
 
@@ -24,7 +26,7 @@ export function PublicLayoutWrapper({ children }: { children: React.ReactNode })
     <>
       <SystemStatusBar />
       {children}
-      <PublicMobileBottomNav activeSection={activeSection} onSelect={handleSelect} />
+      <PublicMobileBottomNav activeSection={activeSection} onSelect={handleSelect} isAuthenticated={!!user} />
     </>
   );
 }
