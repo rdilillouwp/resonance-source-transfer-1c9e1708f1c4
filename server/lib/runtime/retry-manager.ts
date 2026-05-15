@@ -273,6 +273,33 @@ export async function executeWithRetry(
     }).catch(() => { /* advisory */ });
   }
 
+  // Task #1488 — transient-error retry floor.
+  //
+  // When `rawRetryLimit` was missing/invalid (undefined, NaN, negative, null,
+  // non-numeric) the normalization above coerces it to 0, meaning only a single
+  // attempt is made. At cold-start, P1/P3 consistently hit a transient provider
+  // error (429, 503, network blip) on that lone attempt, which causes a
+  // FAILED_PHASE_GATE with 0 phases passing.
+  //
+  // Fix: when the raw value was NOT an explicit valid non-negative integer, we
+  // allow `effectiveRetryLimit` (the actual loop bound) to be bumped up to
+  // TRANSIENT_RETRY_FLOOR (2 retries = 3 total attempts) if a transient error
+  // is detected inside the catch block. Hard validation failures and explicitly-
+  // set retryLimits are unaffected — only missing/unset retryLimits get the
+  // floor, and only when the error is classified as transient by
+  // `isRetryableProviderError`.
+  const TRANSIENT_RETRY_FLOOR = 2;
+  // True when normalization was applied (raw value was not a valid explicit
+  // non-negative integer). This is the gating condition for the floor.
+  const rawRetryLimitWasMissing = !(
+    typeof rawRetryLimit === "number" &&
+    Number.isFinite(rawRetryLimit) &&
+    rawRetryLimit >= 0
+  );
+  // Mutable effective limit — starts equal to normalizedRetryLimit, may be
+  // elevated inside the catch block. All loop guards use this variable.
+  let effectiveRetryLimit = normalizedRetryLimit;
+
   // Task #1072 — function-scoped capture of the most recent provider call
   // failure. Set inside the catch block whenever `callModel` (or its
   // failover) throws, plumbed onto every `PhaseExecutionResult` returned
@@ -528,7 +555,7 @@ export async function executeWithRetry(
     }
   }
 
-  for (let attempt = 0; attempt <= normalizedRetryLimit; attempt++) {
+  for (let attempt = 0; attempt <= effectiveRetryLimit; attempt++) {
     if (ctx.signal?.aborted) {
       throw new Error(`Phase ${phase.id} aborted by signal before attempt ${attempt}`);
     }
@@ -553,7 +580,7 @@ export async function executeWithRetry(
       }
       await logRetry(ctx.sessionId, phaseExecutionId, phase.id, attempt, lastValidation!.corrections, retryType);
 
-      const isFinalAttempt = attempt >= normalizedRetryLimit;
+      const isFinalAttempt = attempt >= effectiveRetryLimit;
       const isFirstRetry = attempt === 1;
 
       // On the first retry with rehydrate_then_repair: restore full canonical prior outputs
@@ -1073,6 +1100,19 @@ export async function executeWithRetry(
 
         if (!failedOver) {
           lastAttemptWasInfrastructureFailure = true;
+          // Task #1488 — transient-error floor (failover-tried-but-all-failed path).
+          // All configured failover providers also failed; treat as infrastructure
+          // failure for the floor logic below.
+          if (rawRetryLimitWasMissing && effectiveRetryLimit < TRANSIENT_RETRY_FLOOR) {
+            effectiveRetryLimit = TRANSIENT_RETRY_FLOOR;
+            logSessionEvent(ctx.sessionId, "phase_retry_limit_transient_floor_applied", {
+              phaseId: phase.id,
+              attempt,
+              transientFloor: TRANSIENT_RETRY_FLOOR,
+              path: "failover_exhausted",
+              errorMessage,
+            }).catch(() => { /* advisory */ });
+          }
           if (error instanceof PhaseTimeoutError) {
             logTelemetryEvent(ctx.sessionId, {
               event: "phase_timeout",
@@ -1109,6 +1149,22 @@ export async function executeWithRetry(
             fallbackTriggered: false,
             fallbackOutcome: "FALLBACK_NOT_TRIGGERED",
           }).catch(() => {});
+          // Task #1488 — transient-error floor (no-failover / single-provider path).
+          // When the raw retryLimit was missing/invalid (not an explicit non-negative
+          // integer), elevate effectiveRetryLimit to TRANSIENT_RETRY_FLOOR so the
+          // loop continues instead of exiting after a single transient failure.
+          // Hard validation failures never reach this branch so only genuine
+          // infrastructure errors benefit from the floor.
+          if (rawRetryLimitWasMissing && effectiveRetryLimit < TRANSIENT_RETRY_FLOOR) {
+            effectiveRetryLimit = TRANSIENT_RETRY_FLOOR;
+            logSessionEvent(ctx.sessionId, "phase_retry_limit_transient_floor_applied", {
+              phaseId: phase.id,
+              attempt,
+              transientFloor: TRANSIENT_RETRY_FLOOR,
+              path: "no_failover",
+              errorMessage,
+            }).catch(() => { /* advisory */ });
+          }
         }
         if (error instanceof PhaseTimeoutError) {
           logTelemetryEvent(ctx.sessionId, {
@@ -1353,7 +1409,7 @@ export async function executeWithRetry(
     const hardlockCheck = checkHardlockConditions(output, phase.id, validation);
 
     // Emit retry_exhausted AFTER the final attempt completes, reporting the actual outcome
-    if (attempt >= normalizedRetryLimit && attempt > 0) {
+    if (attempt >= effectiveRetryLimit && attempt > 0) {
       const exhaustedOutcome = hardlockCheck.shouldHardlock
         ? "hardlocked"
         : validation.passed
@@ -1446,8 +1502,8 @@ export async function executeWithRetry(
     }
 
     // If this was the last attempt, accept the best available output and continue
-    if (attempt >= normalizedRetryLimit) {
-      const reason = `Retry limit (${normalizedRetryLimit}) exhausted. Accepting best available output. Last validation issues: ${validation.corrections.join("; ")}`;
+    if (attempt >= effectiveRetryLimit) {
+      const reason = `Retry limit (${effectiveRetryLimit}) exhausted. Accepting best available output. Last validation issues: ${validation.corrections.join("; ")}`;
       // Task #753: required-enforcement degradation — retry budget exhausted
       // and we are accepting an output that did not pass validation. This is
       // the canonical retry-manager fail-open path that downstream
@@ -1457,7 +1513,7 @@ export async function executeWithRetry(
         await tracker.recordPhaseDegradation(
           ctx.sessionId,
           "retry-manager.exhausted-best-available",
-          `phase ${phase.id} retry limit ${normalizedRetryLimit} exhausted; accepted best-available output (${validation.corrections.slice(0, 2).join("; ")})`,
+          `phase ${phase.id} retry limit ${effectiveRetryLimit} exhausted; accepted best-available output (${validation.corrections.slice(0, 2).join("; ")})`,
           { severity: "required", phaseId: phase.id },
         );
       } catch (degErr) {
