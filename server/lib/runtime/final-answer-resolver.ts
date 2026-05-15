@@ -1166,6 +1166,8 @@ function _resolveFinalPublicAnswerImpl(
           // Canonical shell tags absent — synthesis produces plain text. Accept if
           // content is substantive (≥500 chars). Apply same refusal gate on ethics routes.
           if (synth.length >= 500) {
+            // Task #1487 — refusal gate (ethics routes only; unchanged).
+            let _shellAbsentRefusalRejected = false;
             if (isEthicsRoute) {
               const refusalCheck = detectRefusal(synth);
               if (refusalCheck.isRefusal) {
@@ -1175,11 +1177,66 @@ function _resolveFinalPublicAnswerImpl(
                   "refusal text on decision_ethics_tradeoff route (embed_uncertainty required)",
                   { matchedPatterns: refusalCheck.matchedPatterns },
                 );
-              } else {
-                return returnDelivered(synth, "plain_text_synthesized_output", "canonical shell absent, plain-text accepted");
+                _shellAbsentRefusalRejected = true;
               }
-            } else {
-              return returnDelivered(synth, "plain_text_synthesized_output", "canonical shell absent, plain-text accepted");
+            }
+            // Task #1487 — governance gates for shell-absent substantive synth.
+            //
+            // The prior code returned `plain_text_synthesized_output` here unconditionally,
+            // which was a regression: it short-circuited before the candidate-contract
+            // gate (Task #1250 / #1256), the normalization fast-path (Task #910), advisory
+            // recovery on decision-shaped prompts, and synthesisFailureClass attribution
+            // could execute. Two paths replace it:
+            //
+            //   (A) Refusal already rejected above → do nothing; fall through.
+            //   (B) Flag ON  → reject candidate and fall through to the L1326
+            //       SYNTHESIS_NORMALIZATION_V1 block. For contract-passing label-drifted
+            //       synth it delivers `canonical_synthesized_output`. For contract-failing
+            //       synth the normalization block falls through to the existing L1461
+            //       substantive-synth contract-failure pre-check, which routes via
+            //       advisory_recovery (decision-shaped) or withhold_message (others).
+            //   (C) Flag OFF → withhold inline — pre-Task-#910 behavior preserved exactly.
+            //       Advisory recovery is NOT attempted here; the pre-910 semantics never
+            //       had a normalization path and the flag-OFF withhold is a safety net for
+            //       label-drifted output that must not silently reach the user.
+            if (!_shellAbsentRefusalRejected) {
+              if (featureFlags.synthesisNormalizationV1) {
+                rejectCandidate(
+                  "synthesizedOutput",
+                  "canonical shell absent — deferring to SYNTHESIS_NORMALIZATION_V1 fast-path (Task #1487)",
+                );
+              } else {
+                _withheldTotal++;
+                _sourceDistribution.withhold_message++;
+                resolverReasons.push(
+                  "selected: withhold_message — canonical shell absent, SYNTHESIS_NORMALIZATION_V1 disabled (Task #1487 pre-910 preservation)",
+                );
+                emitResolverEvent("FINAL_PUBLIC_ANSWER_RESOLVED", {
+                  sessionId,
+                  chosenSource: "withhold_message",
+                  resolvedOutputStatus: "withheld",
+                  resolverVersion: FINAL_ANSWER_RESOLVER_VERSION,
+                  routeProfile,
+                  isLegacyContext,
+                  withholdReasonCode: "STRUCTURAL_INCOHERENCE",
+                  withholdReasonDetail: "canonical shell absent, normalization disabled",
+                });
+                const withholdArtifact = buildWithholdArtifact();
+                const preNormWithholdResult: FinalAnswerResolverResult = {
+                  finalPublicAnswer: PLAIN_LANGUAGE_WITHHOLD_MESSAGE,
+                  finalPublicAnswerSource: "withhold_message",
+                  finalPublicAnswerClass: "withhold_message",
+                  resolvedOutputStatus: "withheld",
+                  selectedArtifact: withholdArtifact,
+                  resolverReasons,
+                  resolverVersion: FINAL_ANSWER_RESOLVER_VERSION,
+                  candidatesEvaluated,
+                  candidatesRejected,
+                  withholdReasonCode: "STRUCTURAL_INCOHERENCE",
+                  withholdReasonDetail: "canonical shell absent, normalization disabled",
+                };
+                return attachTerminalAssessment(preNormWithholdResult, { synthesizedOutput, standardOutput });
+              }
             }
           } else {
             rejectCandidate("synthesizedOutput", `canonical shell parse failed: ${shellParse.reason}`);
