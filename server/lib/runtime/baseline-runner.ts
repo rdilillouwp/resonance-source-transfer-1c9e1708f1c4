@@ -33,6 +33,7 @@
 import { storage } from "../../storage";
 import { callModel, isRetryableProviderError, type ProviderName } from "./providers";
 import type { ContentBlock } from "./providers/openai";
+import { benchKillSwitches } from "./feature-flags";
 
 export type BaselineFailureReason = "missing_key" | "transient" | "unknown";
 export type BaselineLifecycleStatus = "running" | "retrying" | "succeeded" | "failed";
@@ -212,7 +213,19 @@ export async function runBaselineWithLifecycle(opts: BaselineRunOptions): Promis
       details: { retryCount, firstError: errMsg.slice(0, 500), callSite: opts.callSite },
     }).catch(() => {});
 
-    await new Promise<void>(resolve => setTimeout(resolve, 2000));
+    // kill-switch: BENCH_DISABLE_RETRY_BACKOFF — see benchmarks/CONTRACT.md
+    const backoffAttempt = retryCount - 1; // 0-indexed: first auto-retry = attempt 0
+    const backoffMs = benchKillSwitches.retryBackoffDisabled
+      ? 0
+      : Math.min(1000 * Math.pow(2, backoffAttempt), 8000);
+    await storage.createAuditLog({
+      sessionId: opts.sessionId,
+      action: "baseline_retry_backoff_delay",
+      details: { backoffMs, backoffAttempt, retryCount, disabled: benchKillSwitches.retryBackoffDisabled },
+    }).catch(() => {});
+    if (backoffMs > 0) {
+      await new Promise<void>(resolve => setTimeout(resolve, backoffMs));
+    }
     try {
       const retryResult = await callModel(callOptions);
       await persistSuccess(opts, retryResult.output, retryCount);
