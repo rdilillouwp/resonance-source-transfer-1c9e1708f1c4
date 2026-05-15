@@ -14820,7 +14820,7 @@ Be specific about content differences, not process details. Do not mention inter
         const label = PHASE_NAME_MAP[phaseId] ?? phaseId;
 
         if (!inRoute) {
-          return { phaseNumber, phaseId, label, state: "skipped" as const, retries: 0, externalConstraintRetries: 0 };
+          return { phaseNumber, phaseId, label, state: "skipped" as const, retries: 0, externalConstraintRetries: 0, backoffApplied: false };
         }
 
         if (!exec) {
@@ -14833,6 +14833,7 @@ Be specific about content differences, not process details. Do not mention inter
             state: (status === "running" && isNext) ? "processing" as const : "pending" as const,
             retries: 0,
             externalConstraintRetries: 0,
+            backoffApplied: false,
           };
         }
 
@@ -14845,7 +14846,7 @@ Be specific about content differences, not process details. Do not mention inter
           : exec.retries > 0 ? "retry" as const
           : "processing" as const;
 
-        return { phaseNumber, phaseId, label, state: phaseState, retries: exec.retries, externalConstraintRetries: exec.externalConstraintRetries ?? 0 };
+        return { phaseNumber, phaseId, label, state: phaseState, retries: exec.retries, externalConstraintRetries: exec.externalConstraintRetries ?? 0, backoffApplied: false };
       });
 
       if (synthPhaseExec) {
@@ -15019,6 +15020,22 @@ Be specific about content differences, not process details. Do not mention inter
       // for sessions that predate finalPublicAnswer persistence).
       let resolvedFinalPublicAnswerResolverVersion: string | null = null;
       const logs = await storage.getAuditLogs(sessionId);
+      // Task #1497: enrich live phaseTimeline with backoffApplied for admin operators.
+      // Logs are available here; backoff detection mirrors the completed-session view endpoint.
+      if (isAdmin) {
+        const backoffPhaseIds = new Set<string>(
+          logs
+            .filter(l => l.action === "phase_retry_backoff_delay" && (l.details as Record<string, unknown> | null)?.phaseId)
+            .map(l => (l.details as Record<string, unknown>).phaseId as string)
+        );
+        if (backoffPhaseIds.size > 0) {
+          for (const entry of phaseTimeline) {
+            if (entry.phaseId && backoffPhaseIds.has(entry.phaseId)) {
+              entry.backoffApplied = true;
+            }
+          }
+        }
+      }
       const isTerminal = status === "completed" || status === "finalizing" || status === "hardlocked" || status === "knowledge_gap" || status === "completed_with_errors";
       if (isAdmin || isTerminal) {
         const aiData = (session.adaptiveIntelligence as Record<string, any>) || {};
