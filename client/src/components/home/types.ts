@@ -231,6 +231,7 @@ export interface PhaseTimelineEntry {
   state: "pending" | "processing" | "complete" | "retry" | "hardlock" | "skipped" | "timed_out";
   retries: number;
   externalConstraintRetries?: number;
+  backoffApplied?: boolean;
 }
 
 export interface ExecutionProof {

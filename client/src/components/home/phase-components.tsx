@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { ChevronDown, ChevronRight, Layers } from "lucide-react";
+import { ChevronDown, ChevronRight, Layers, Clock } from "lucide-react";
 import { type PhaseTimelineEntry, PHASE_STATE_INFO } from "./types";
 import { PHASE_INFO } from "@shared/constants";
 
@@ -188,6 +188,14 @@ export function PhaseBreakdownSection({ phaseTimeline, isAdmin = false }: { phas
                             ? `${p.retries} quality check${p.retries === 1 ? "" : "s"} (${p.externalConstraintRetries} external constraint)`
                             : `Required ${p.retries} quality check${p.retries === 1 ? "" : "s"} to pass`}
                       </p>
+                    )}
+                    {p.backoffApplied && (
+                      <div className="flex items-center gap-1.5 mt-1" data-testid={`backoff-applied-${p.phaseNumber}`}>
+                        <Clock className="w-2.5 h-2.5 shrink-0" style={{ color: "rgba(251,146,60,0.6)" }} />
+                        <p className="text-[12px] font-mono" style={{ color: "rgba(251,146,60,0.6)" }}>
+                          Backoff applied — infrastructure retry delay was enforced for this phase
+                        </p>
+                      </div>
                     )}
                   </div>
                 )}

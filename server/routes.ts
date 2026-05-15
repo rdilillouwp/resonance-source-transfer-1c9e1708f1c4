@@ -15989,21 +15989,30 @@ Be specific about content differences, not process details. Do not mention inter
       const isPsychRoute = sessionPhaseRoute.some(id => id.startsWith("psych_"));
       const isSubRoute = sessionRouteProfile !== "full" || isPsychRoute;
       const timelinePhaseIds = isSubRoute ? sessionPhaseRoute : ALL_PHASE_IDS;
+      // Task #1494 — build set of phaseIds that received at least one backoff delay event.
+      // Admin-only: backoff event presence is not exposed to non-admin consumers of this endpoint.
+      const backoffPhaseIds: Set<string> = isAdminViewer
+        ? new Set<string>(
+            logs
+              .filter(l => l.action === "phase_retry_backoff_delay" && (l.details as Record<string, unknown> | null)?.phaseId)
+              .map(l => (l.details as Record<string, unknown>).phaseId as string)
+          )
+        : new Set<string>();
       const phaseTimeline = timelinePhaseIds.map((phaseId) => {
         const inRoute = sessionPhaseRoute.includes(phaseId);
         const exec = phaseExecMap.get(phaseId);
         const canonicalOrdinal = ALL_PHASE_IDS.indexOf(phaseId) + 1;
         const phaseNumber = canonicalOrdinal > 0 ? canonicalOrdinal : 0;
         const label = PHASE_NAME_MAP[phaseId] ?? phaseId;
-        if (!inRoute) return { phaseNumber, phaseId, label, state: "skipped" as const, retries: 0, externalConstraintRetries: 0 };
-        if (!exec) return { phaseNumber, phaseId, label, state: "pending" as const, retries: 0, externalConstraintRetries: 0 };
+        if (!inRoute) return { phaseNumber, phaseId, label, state: "skipped" as const, retries: 0, externalConstraintRetries: 0, backoffApplied: false };
+        if (!exec) return { phaseNumber, phaseId, label, state: "pending" as const, retries: 0, externalConstraintRetries: 0, backoffApplied: false };
         const phaseState = exec.status === "passed" && exec.retries > 0 ? "retry" as const
           : exec.status === "passed" ? "complete" as const
           : exec.status === "hardlocked" ? "hardlock" as const
           : exec.status === "timed_out" ? "timed_out" as const
           : exec.status === "failed" ? "failed" as const
           : exec.retries > 0 ? "retry" as const : "pending" as const;
-        return { phaseNumber, phaseId, label, state: phaseState, retries: exec.retries, externalConstraintRetries: exec.externalConstraintRetries ?? 0 };
+        return { phaseNumber, phaseId, label, state: phaseState, retries: exec.retries, externalConstraintRetries: exec.externalConstraintRetries ?? 0, backoffApplied: backoffPhaseIds.has(phaseId) };
       });
 
       const storedDisplayMode = (session.displayMode as DisplayMode) || "STANDARD";

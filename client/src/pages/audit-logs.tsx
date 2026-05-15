@@ -17,7 +17,7 @@ import {
   Check, RefreshCw, X, Activity, ArrowLeft, AlertTriangle,
   Cpu, Zap, Terminal, FileText, Layers, Package, Hash, Scale,
   Type, Eye, Bot, DollarSign, Droplets, ShieldCheck, UserCheck,
-  Download
+  Download, Clock
 } from "lucide-react";
 import { format } from "date-fns";
 import { Link, useSearch, useLocation } from "wouter";
@@ -238,6 +238,7 @@ type PhaseGroup = {
   phaseNum: number;
   phaseName: string;
   retries: { attempt: number; corrections: string[] }[];
+  backoffDelays: { attempt: number; delayMs: number; path: string }[];
   outcome: "passed" | "hardlocked" | "accepted" | "pending" | "failed";
   hardlockReason?: string;
   validatorRules?: { ruleId: string; ruleName: string; passed: boolean; message?: string; evidence?: string }[];
@@ -263,6 +264,7 @@ function buildPhaseGroups(logs: AuditLog[], phaseRoute?: string[] | null): Phase
         phaseNum,
         phaseName: getPhaseDisplayName(phaseId, phaseRoute),
         retries: [],
+        backoffDelays: [],
         outcome: "pending",
         retryCount: 0,
         rawLogs: [],
@@ -271,6 +273,14 @@ function buildPhaseGroups(logs: AuditLog[], phaseRoute?: string[] | null): Phase
     }
     const group = phaseMap.get(phaseId)!;
     group.rawLogs.push(log);
+
+    if (log.action === "phase_retry_backoff_delay") {
+      group.backoffDelays.push({
+        attempt: (d?.attempt as number | undefined) ?? 0,
+        delayMs: (d?.delayMs as number | undefined) ?? 0,
+        path: (d?.path as string | undefined) ?? "unknown",
+      });
+    }
 
     if (log.action === "retry_triggered") {
       group.retries.push({
@@ -402,6 +412,11 @@ function PhaseItem({ group }: { group: PhaseGroup }) {
           {outcomeIcon}
           <span className="text-xs font-medium text-foreground/80 flex-1 truncate">{group.phaseName}</span>
           <div className="flex items-center gap-3 shrink-0">
+            {group.backoffDelays.length > 0 && (
+              <span className="flex items-center gap-1 text-xs font-mono text-orange-400/60" title={`${group.backoffDelays.length} backoff event${group.backoffDelays.length > 1 ? "s" : ""}`}>
+                <Clock className="w-2.5 h-2.5" />{group.backoffDelays.length}b
+              </span>
+            )}
             {group.retryCount > 0 && (
               <span className="flex items-center gap-1 text-xs font-mono text-yellow-400/70">
                 <RefreshCw className="w-2.5 h-2.5" />{group.retryCount}r
@@ -468,12 +483,46 @@ function PhaseItem({ group }: { group: PhaseGroup }) {
             <div>
               <p className="text-xs font-mono text-muted-foreground/50 uppercase mb-2">Retry History</p>
               <div className="space-y-1.5">
-                {group.retries.map((r) => (
-                  <div key={r.attempt} className="bg-black/20 border border-yellow-900/20 rounded px-3 py-2">
-                    <span className="text-xs font-mono text-yellow-400/60 uppercase">Attempt {r.attempt}</span>
-                    {r.corrections.map((c, i) => (
-                      <p key={i} className="text-xs text-foreground/60 mt-0.5">{c}</p>
-                    ))}
+                {group.retries.map((r) => {
+                  const backoff = group.backoffDelays.find(b => b.attempt === r.attempt - 1);
+                  return (
+                    <div key={r.attempt} className="bg-black/20 border border-yellow-900/20 rounded px-3 py-2">
+                      {backoff && (
+                        <div className="flex items-center gap-1.5 mb-1.5 pb-1.5 border-b border-orange-900/20">
+                          <Clock className="w-2.5 h-2.5 text-orange-400/60 shrink-0" />
+                          <span className="text-xs font-mono text-orange-400/70">
+                            Backoff: {backoff.delayMs}ms
+                          </span>
+                          <span className="text-xs font-mono text-muted-foreground/30">
+                            ({backoff.path.replace(/_/g, " ")})
+                          </span>
+                        </div>
+                      )}
+                      <span className="text-xs font-mono text-yellow-400/60 uppercase">Attempt {r.attempt}</span>
+                      {r.corrections.map((c, i) => (
+                        <p key={i} className="text-xs text-foreground/60 mt-0.5">{c}</p>
+                      ))}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+          {group.backoffDelays.length > 0 && (
+            <div>
+              <p className="text-xs font-mono text-muted-foreground/50 uppercase mb-2">Infrastructure Retry Backoffs</p>
+              <div className="space-y-1" data-testid={`backoff-delays-${group.phaseId}`}>
+                {group.backoffDelays.map((b, i) => (
+                  <div key={i} className="flex items-center gap-2 text-xs font-mono bg-orange-950/10 border border-orange-900/20 rounded px-3 py-1.5" data-testid={`backoff-delay-${group.phaseId}-${i}`}>
+                    <Clock className="w-3 h-3 text-orange-400/60 shrink-0" />
+                    <span className="text-orange-400/80">Attempt {b.attempt + 1}</span>
+                    <span className="text-muted-foreground/40">→</span>
+                    <span className="text-orange-300/70 font-semibold">
+                      {b.delayMs}ms delay applied
+                    </span>
+                    <span className="text-muted-foreground/30 text-[10px] ml-1">
+                      {b.path.replace(/_/g, " ")}
+                    </span>
                   </div>
                 ))}
               </div>
@@ -665,6 +714,13 @@ function RawTrace({ logs }: { logs: AuditLog[] }) {
     if (log.action === "hardlock_triggered") {
       const reason = d?.hardlockReason || d?.reason || "";
       return `${phase}BLOCKED: ${reason.slice(0, 90)}${reason.length > 90 ? "…" : ""}`;
+    }
+    if (log.action === "phase_retry_backoff_delay") {
+      const delayMs = d?.delayMs as number | undefined;
+      const attempt = d?.attempt as number | undefined;
+      const path = d?.path as string | undefined;
+      const delayLabel = delayMs != null ? `${delayMs}ms` : "?";
+      return `${phase}Backoff ${delayLabel} applied before attempt ${(attempt ?? 0) + 1}${path ? ` (${path.replace(/_/g, " ")})` : ""}`;
     }
     if (log.action === "phase_started") return `${phase}Phase started`;
     if (log.action === "security_violation") return `Security issue: ${(d?.reason || "").slice(0, 80)}`;
