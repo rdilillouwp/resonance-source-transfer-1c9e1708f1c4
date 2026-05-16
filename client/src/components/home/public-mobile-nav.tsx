@@ -56,8 +56,11 @@ interface Props {
 
 export function PublicMobileBottomNav({ activeSection, onSelect, isAuthenticated = false }: Props) {
   const [moreOpen, setMoreOpen] = useState(false);
-  const [, setLocation] = useLocation();
+  const [location, setLocation] = useLocation();
   const keyboardOpen = useKeyboardOpen();
+
+  const visibleMoreItems = [...moreItems, ...PUBLIC_MORE_ITEMS, ...(isAuthenticated ? AUTH_MORE_ITEMS : [])];
+  const isMoreActive = visibleMoreItems.some(i => i.path === location);
 
   const handleNavClick = (key: string, path: string) => {
     if (SECTION_KEYS.has(key)) {
@@ -96,7 +99,8 @@ export function PublicMobileBottomNav({ activeSection, onSelect, isAuthenticated
                 <X className="w-4 h-4" />
               </button>
             </div>
-            {[...moreItems, ...PUBLIC_MORE_ITEMS, ...(isAuthenticated ? AUTH_MORE_ITEMS : [])].map(item => {
+            {visibleMoreItems.map(item => {
+              const isItemActive = item.path === location;
               return (
                 <button
                   key={item.key}
@@ -104,8 +108,8 @@ export function PublicMobileBottomNav({ activeSection, onSelect, isAuthenticated
                   className="flex items-center gap-3 px-3 py-2.5 rounded-lg transition-colors w-full text-left"
                   data-testid={`mobile-more-${item.key}`}
                   style={{
-                    color: "rgba(229,233,240,0.65)",
-                    background: "transparent",
+                    color: isItemActive ? "rgba(0,229,255,0.92)" : "rgba(229,233,240,0.65)",
+                    background: isItemActive ? "rgba(0,229,255,0.06)" : "transparent",
                   }}
                 >
                   <item.icon
@@ -171,8 +175,8 @@ export function PublicMobileBottomNav({ activeSection, onSelect, isAuthenticated
             className="flex flex-col items-center justify-center gap-0.5 px-2 py-1 rounded-md transition-colors"
             data-testid="button-public-mobile-more"
             style={{
-              color: moreOpen ? "rgba(0,229,255,0.92)" : "rgba(229,233,240,0.65)",
-              background: moreOpen ? "rgba(0,229,255,0.06)" : "transparent",
+              color: (moreOpen || isMoreActive) ? "rgba(0,229,255,0.92)" : "rgba(229,233,240,0.65)",
+              background: (moreOpen || isMoreActive) ? "rgba(0,229,255,0.06)" : "transparent",
             }}
           >
             <MoreHorizontal className="w-4 h-4" />
