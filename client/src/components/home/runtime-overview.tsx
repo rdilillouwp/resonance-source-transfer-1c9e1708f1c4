@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Terminal, Zap, Search, BarChart3, GitCompareArrows, Sparkles, Brain, ShieldCheck } from "lucide-react";
 import { useMemo } from "react";
+import { Link } from "wouter";
 import { WheelLegend } from "./wheel-legend";
 import { ExamplePreviewButton } from "./example-preview";
 
@@ -67,6 +68,18 @@ export function RuntimeOverviewSection({ onGoToExecution, isAuthenticated }: { o
                   Invite code required — click above to enter your code
                 </p>
               )}
+              <Link
+                href="/faq"
+                data-testid="link-faq-hero"
+                className="text-[12px] font-mono transition-colors duration-150 underline-offset-2 hover:underline focus-visible:underline focus-visible:outline-none rounded-sm"
+                style={{ color: "rgba(229,233,240,0.52)" }}
+                onMouseOver={e => (e.currentTarget.style.color = "rgba(0,229,255,0.70)")}
+                onMouseOut={e => (e.currentTarget.style.color = "rgba(229,233,240,0.52)")}
+                onFocus={e => (e.currentTarget.style.color = "rgba(0,229,255,0.70)")}
+                onBlur={e => (e.currentTarget.style.color = "rgba(229,233,240,0.52)")}
+              >
+                Have questions? Read the FAQ →
+              </Link>
             </div>
           </div>
 
