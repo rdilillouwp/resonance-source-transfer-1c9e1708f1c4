@@ -6262,8 +6262,17 @@ export async function registerRoutes(
 
   // GET /api/admin/schema-health — extracted to server/routers/system-health.ts (#758)
 
-  // TASK #614: Final answer resolver metrics endpoint
+  // TASK #614: Final answer resolver metrics endpoint (legacy path — kept for backwards compat).
+  // Prefer /api/admin/resolver-metrics (Task #1513) for new integrations.
   app.get("/api/admin/final-answer/metrics", async (req, res) => {
+    if (!(await requireAdminToken(req, res))) return;
+    const { getFinalAnswerMetrics } = await import("./lib/runtime/final-answer-resolver");
+    res.json({ ...getFinalAnswerMetrics(), fetchedAt: new Date().toISOString() });
+  });
+
+  // TASK #1513: Resolver telemetry counters — canonical admin diagnostics endpoint.
+  // Both endpoints share the same getFinalAnswerMetrics() source to prevent drift.
+  app.get("/api/admin/resolver-metrics", async (req, res) => {
     if (!(await requireAdminToken(req, res))) return;
     const { getFinalAnswerMetrics } = await import("./lib/runtime/final-answer-resolver");
     res.json({ ...getFinalAnswerMetrics(), fetchedAt: new Date().toISOString() });

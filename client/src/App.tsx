@@ -64,6 +64,7 @@ const AdminReports = lazy(() => import("@/pages/admin/reports"));
 const IPAssessment = lazy(() => import("@/pages/admin/ip-assessment"));
 const AdesMonitor = lazy(() => import("@/pages/admin/ades-monitor"));
 const PatentPanel = lazy(() => import("@/pages/admin/patent-panel"));
+const ResolverTelemetry = lazy(() => import("@/pages/admin/resolver-telemetry"));
 
 function PageLoadingFallback() {
   return (
@@ -117,6 +118,7 @@ function AdminPanel() {
               <Route path="/ip-assessment" component={IPAssessment} />
               <Route path="/ades-monitor" component={AdesMonitor} />
               <Route path="/patent" component={PatentPanel} />
+              <Route path="/resolver-telemetry" component={ResolverTelemetry} />
               <Route path="/invites">{() => <Redirect to="/requests#invites" />}</Route>
               <Route path="/usage">{() => <Redirect to="/billing#usage" />}</Route>
               <Route path="/test-run" component={TestRun} />

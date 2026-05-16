@@ -1,7 +1,7 @@
 import wolfMaskPath from "@assets/D2F6D6BE-55E5-48CE-AA36-8B6166934DEE_1773213051756.png";
 import { Link, useLocation } from "wouter";
 import { useState, useEffect, useRef } from "react";
-import { Activity, Terminal, LogOut, Settings, ChevronRight, MoreHorizontal, X, TrendingUp, ArrowLeft, CreditCard, Inbox, Info, Brain, Download, Trophy, Gauge, FlaskConical, Flag, ShieldCheck, ShieldOff, MailWarning, ScrollText } from "lucide-react";
+import { Activity, Terminal, LogOut, Settings, ChevronRight, MoreHorizontal, X, TrendingUp, ArrowLeft, CreditCard, Inbox, Info, Brain, Download, Trophy, Gauge, FlaskConical, Flag, ShieldCheck, ShieldOff, MailWarning, ScrollText, Radio } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { AdminSearch } from "@/components/admin-search";
 import {
@@ -50,6 +50,7 @@ const navGroups: NavGroup[] = [
     items: [
       { title: "Sessions", subtitle: "All runs and activity log", url: "/sessions", icon: Terminal },
       { title: "Cost & Speed", subtitle: "Token costs, latency, and savings", url: "/operations", icon: Gauge },
+      { title: "Resolver Telemetry", subtitle: "Final-answer resolver counters and source distribution", url: "/resolver-telemetry", icon: Radio },
     ],
   },
   {
