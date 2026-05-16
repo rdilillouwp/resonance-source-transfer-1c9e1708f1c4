@@ -2,7 +2,7 @@
 // CANONICAL GOVERNANCE CONTRACT — Task #887
 //
 // Single source of truth for the structural-governance layer described in the
-// pro se non-provisional utility patent (priority to provisional 63/804,085).
+// pro se non-provisional utility patent application No. 19/675,458.
 //
 // This module is intentionally PURE (no I/O, no storage, no fetch). Every
 // downstream layer — finalization gate, certificate generator, public payload

@@ -18067,8 +18067,8 @@ Rules:
         { path: "patent/non_provisional/DRAWINGS_ALL_FIGS.pdf",       label: "All Figures (FIG. 1–22)",        category: "Application", desc: "System architecture, phase pipeline, CSE, hardlock state machine, proof chain" },
         { path: "patent/non_provisional/INVENTOR_DECLARATION.pdf",    label: "Inventor Declaration",           category: "Application", desc: "Signed PTO/AIA/08 — Russell DiLillo, sole inventor" },
         { path: "patent/non_provisional/MICRO_ENTITY_CERT.pdf",       label: "Micro-Entity Certification",     category: "Application", desc: "Signed PTO/SB/15A — micro-entity fee basis" },
-        // ── Provisional 63/804,085 (priority basis) ──
-        { path: "patent/new_provisional/PROVISIONAL_SPEC_v2.md",      label: "Provisional Spec (Priority)",    category: "Provisional", desc: "63/804,085 priority basis — incorporated by reference in 19/675,458" },
+        // ── Provisional application (priority basis for 19/675,458) ──
+        { path: "patent/new_provisional/PROVISIONAL_SPEC_v2.md",      label: "Provisional Spec (Priority)",    category: "Provisional", desc: "Priority provisional — incorporated by reference in 19/675,458" },
         { path: "patent/new_provisional/PROVISIONAL_SPEC_v2.pdf",     label: "Provisional Spec PDF",           category: "Provisional", desc: "Print version of priority provisional" },
         // ── Claims & specification source ──
         { path: "patent/claims/01_independent_claims.md",             label: "Independent Claims",             category: "Claims",      desc: "Primary independent claims" },
