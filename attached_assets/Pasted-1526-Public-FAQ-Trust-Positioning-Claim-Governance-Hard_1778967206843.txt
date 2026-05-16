@@ -1,0 +1,427 @@
+1526 - Public FAQ, Trust Positioning & Claim-Governance Hardening
+
+What & Why
+
+RESONANCE needs a public-facing FAQ and outreach layer that accurately communicates what the platform does without:
+- overstating capabilities,
+- creating legal exposure,
+- leaking implementation-sensitive architecture,
+- creating discoverable inconsistencies with the patent filings,
+- implying guarantees the runtime cannot support,
+- or creating future FTC/UDAAP/regulatory risk through marketing drift.
+
+The FAQ is not merely a marketing page.
+
+It becomes:
+- a sales asset,
+- a trust document,
+- a buyer qualification layer,
+- a regulatory positioning artifact,
+- a public technical representation,
+- and potential future litigation/discovery evidence.
+
+That means every statement on the page must be:
+- technically supportable,
+- operationally accurate,
+- legally defensible,
+- patent-consistent,
+- and safe for broad public disclosure.
+
+The current platform has evolved far beyond:
+"AI with certificates."
+
+The FAQ must correctly position RESONANCE as:
+- a post-model enforcement and verification layer,
+- a structured reasoning governance system,
+- an output-control architecture,
+- and an auditability/trust infrastructure sitting above commodity model generation.
+
+However:
+the page must NOT disclose operationally sensitive internals or implementation topology that materially aids reverse engineering or weakens patent posture.
+
+This task establishes:
+- public positioning,
+- disclosure boundaries,
+- legal-claim governance,
+- static authored FAQ infrastructure,
+- objection-preemption outreach templates,
+- and regression protections preventing future marketing drift.
+
+Done looks like
+
+A public `/faq` route exists and is accessible without authentication.
+
+The FAQ is linked from:
+- public sidebar,
+- footer,
+- home page,
+- and public navigation/header.
+
+The FAQ contains:
+- 12 major sections,
+- 40–50 total questions,
+- accordion or expandable UX,
+- static authored content,
+- plain-English explanations,
+- enterprise-grade positioning,
+- and legally-safe capability framing.
+
+The page accurately represents RESONANCE as:
+- a post-model enforcement layer,
+- not merely a chatbot wrapper,
+- not merely a certificate generator,
+- not autonomous decision software,
+- and not a guaranteed-truth engine.
+
+All public-facing claims are:
+- technically supportable by current runtime behavior,
+- consistent with active patent filings,
+- non-deceptive,
+- operationally defensible,
+- and phrased as system capabilities rather than guarantees.
+
+No FAQ answer:
+- implies guaranteed correctness,
+- implies hallucination elimination,
+- implies legal advice,
+- implies financial advice,
+- implies regulatory certification,
+- implies autonomous decision authority,
+- exposes sensitive enforcement architecture,
+- reveals internal phase counts,
+- reveals validator topology,
+- reveals route-family structure,
+- reveals scoring formulas,
+- reveals recovery ladder sequencing,
+- reveals normalization architecture,
+- or reveals anti-reverse-engineering mechanisms procedurally.
+
+All regulatory references use support-language only:
+- "designed to support"
+- "intended to assist"
+- "aligned with"
+- "built for"
+- "helps organizations"
+
+NOT:
+- "certified compliant"
+- "approved"
+- "guaranteed compliant"
+- "legally validated"
+- "SEC approved"
+- "EU AI Act certified"
+
+The FAQ contains:
+- patent notice footer,
+- trust-positioning language,
+- falsifiability/accountability framing,
+- disclosure-safe cryptographic explanations,
+- and clear explanation of WITHHELD behavior.
+
+A set of 6 updated outreach email templates exists in an admin-only route or exportable document:
+- acquisition target
+- legal-tech partner
+- law-firm pilot
+- investor
+- journalist/media
+- financial-services/compliance
+
+Each template:
+- is materially shorter than prior versions,
+- pre-empts the primary objection for that audience,
+- avoids hype language,
+- avoids unverifiable superiority claims,
+- and links naturally to the FAQ.
+
+The FAQ page is:
+- SSR-safe,
+- indexable,
+- mobile-stable,
+- hydration-safe,
+- accessible,
+- and public-only.
+
+No admin-only data leaks into public routes.
+
+Out of scope
+
+Publishing technical whitepapers
+Exposing runtime internals
+Publishing phase diagrams
+Publishing validator logic
+Publishing enforcement thresholds
+Publishing confidence formulas
+Publishing orchestration details
+Publishing provider-routing logic
+Publishing prompt-construction methods
+Publishing synthesis normalization details
+Publishing audit event taxonomy
+Publishing recovery ladder logic
+Publishing scoring heuristics
+Publishing anti-reverse-engineering implementation details
+Changing pricing
+Changing runtime behavior
+Changing protocol enforcement
+Changing patent filings
+Dynamic AI-generated FAQ generation
+Sales CRM integration
+SEO campaign work
+Analytics integrations
+Live chat widgets
+Investor deck changes
+
+Public-disclosure guardrails
+
+The FAQ is a public trust layer — not a technical specification.
+
+It must explain:
+- observable behavior,
+- governance concepts,
+- trust mechanisms,
+- and user outcomes.
+
+It must NOT disclose:
+- exact phase counts,
+- route-family names,
+- validator identifiers,
+- enforcement topology,
+- failover sequencing,
+- recovery ladders,
+- confidence scoring formulas,
+- threshold constants,
+- contract assertion identifiers,
+- audit event names,
+- normalization internals,
+- provider orchestration,
+- anti-reverse-engineering operational methods,
+- or implementation-specific security mechanisms.
+
+Patent-sensitive mechanisms must be described:
+- functionally,
+- behaviorally,
+- conceptually,
+NOT procedurally.
+
+The FAQ must never become a reverse-engineering guide.
+
+Legal claim governance
+
+Every FAQ answer and outreach template must be reviewed against:
+
+- FTC deception risk
+- UDAAP-style overstatement risk
+- implied guarantee language
+- unverifiable superiority claims
+- implied regulatory certification
+- implied professional advice
+- implied fiduciary delegation
+- implied autonomous decision-making
+- implied hallucination elimination
+- implied infallibility
+- implied prediction guarantees
+- implied legal admissibility guarantees
+
+Disallowed language includes:
+- "guaranteed accurate"
+- "hallucination-proof"
+- "bias-free"
+- "eliminates liability"
+- "cannot fail"
+- "proves truth"
+- "tamper-proof"
+- "impossible to manipulate"
+- "SEC approved"
+- "EU AI Act certified"
+- "guaranteed compliant"
+- "always correct"
+
+Allowed framing includes:
+- "designed to"
+- "helps organizations"
+- "supports verification"
+- "adds auditability"
+- "adds enforcement layers"
+- "creates traceability"
+- "reduces risk of"
+- "improves accountability"
+- "supports structured reasoning"
+
+Trust-positioning requirements
+
+The FAQ must clearly explain:
+- why withholding output is intentional,
+- why uncertainty disclosure matters,
+- why auditability matters,
+- why falsifiability matters,
+- why reproducibility matters,
+- and why output governance differs from raw AI generation.
+
+The system must not be framed as:
+- replacing experts,
+- replacing lawyers,
+- replacing fiduciaries,
+- replacing human judgment,
+- or autonomous decision software.
+
+Instead:
+RESONANCE is positioned as:
+- an enforcement/governance layer,
+- a structured reasoning system,
+- and an accountability infrastructure around AI outputs.
+
+FAQ content architecture
+
+Required sections:
+
+1 — What RESONANCE actually is
+2 — Structured reasoning pipeline
+3 — Constraint engine
+4 — Evidence scoring
+5 — Decision certificates
+6 — Cryptographic proof chain
+7 — Hardlock / withholding system
+8 — Non-disclosure architecture
+9 — Falsifiability & accuracy tracking
+10 — Legal & regulatory fit
+11 — Integration & API
+12 — Trust & differentiation
+
+Each section:
+- 3–5 questions minimum
+- plain-English answers
+- enterprise-safe wording
+- no internal jargon
+- no protocol labels
+- no route names
+- no implementation leakage
+
+Trust & differentiation section wording
+
+Do NOT say:
+"competitors can't copy it"
+
+Use:
+"what areas of the system are covered by pending patent filings; why the architecture is operationally difficult to replicate; and what 'patent pending' means in practical business terms."
+
+Outreach-template governance
+
+Templates must:
+- pre-empt audience-specific objections,
+- avoid hype,
+- avoid long protocol explanations,
+- avoid overpromising,
+- avoid legal-risk language,
+- and naturally direct readers to the FAQ.
+
+Each template should answer:
+"Why should this specific audience believe this is materially different from raw AI?"
+
+without:
+- oversharing architecture,
+- overselling certainty,
+- or sounding speculative.
+
+Implementation requirements
+
+The FAQ must be:
+- static authored content,
+- checked into the frontend codebase,
+- NOT runtime-generated,
+- NOT AI-generated at request-time,
+- NOT dynamically synthesized.
+
+No FAQ answer may depend on:
+- live protocol execution,
+- runtime prompts,
+- synthesis generation,
+- or model calls.
+
+The FAQ becomes a controlled trust artifact.
+
+UI/UX requirements
+
+Use:
+- accordion/expand-collapse interaction,
+- readable typography,
+- strong spacing hierarchy,
+- stable mobile rendering,
+- accessible semantic structure,
+- and enterprise-appropriate styling.
+
+The FAQ must not:
+- look like a marketing landing page,
+- look crypto-speculative,
+- or resemble AI hype copy.
+
+Regression protections
+
+Verify:
+- existing public routes remain stable
+- no hydration mismatches
+- no mobile-nav overlap
+- no SSR issues
+- no admin-route leakage
+- no duplicate PatentNoticeFooter render
+- FAQ remains public-only
+- outreach templates remain admin-only
+- sidebar/footer navigation stable
+- no broken public-route transitions
+
+Additional implementation protections
+
+Do not:
+- reuse internal admin copy directly on the FAQ,
+- expose internal audit terminology,
+- expose raw publication-state taxonomy,
+- expose internal enforcement labels,
+- expose QA prompt examples,
+- expose internal failure-class names,
+- expose synthesisFailureClass taxonomy,
+- expose hardcoded runtime terminology.
+
+Convert all public wording into:
+- plain-English governance language.
+
+SEO and discovery protections
+
+The FAQ must not accidentally create:
+- unsupported medical claims,
+- unsupported legal claims,
+- unsupported financial claims,
+- autonomous-agent positioning,
+- or misleading AI advertising language.
+
+No FAQ answer may imply:
+"AI made the decision for you."
+
+Instead:
+"The platform structures, evaluates, and governs AI-generated reasoning before publication."
+
+Required verification
+
+Before completion:
+- legal-language sweep
+- claim-governance sweep
+- disclosure-risk sweep
+- patent-consistency sweep
+- SSR/mobile regression sweep
+- accessibility sweep
+- navigation sweep
+
+If any FAQ answer:
+- leaks implementation-sensitive detail,
+- overstates runtime capability,
+- conflicts with the patent posture,
+- or introduces unverifiable claims,
+
+the task is not complete.
+
+Relevant files
+
+client/src/App.tsx
+client/src/pages/public/home.tsx
+client/src/components/home/public-sidebar.tsx
+client/src/components/patent-notice.tsx
+client/src/pages/public/terms.tsx
+client/src/pages/public/pricing.tsx
+shared/constants.ts
