@@ -96,6 +96,7 @@ export const NAV_ITEMS_DATA = [
   { key: "reviews", label: "Reviews", tip: "What others are saying", path: "/reviews", hash: "" },
   { key: "benchmarks", label: "Benchmarks", tip: "Side-by-side quality comparison vs. standard AI", path: "/benchmarks", hash: "" },
   { key: "pricing", label: "Pricing", tip: "View plans and pricing", path: "/pricing", hash: "" },
+  { key: "faq", label: "FAQ", tip: "Frequently asked questions about RESONANCE", path: "/faq", hash: "" },
 ] as const;
 
 export const POLLING_INTERVAL_ACTIVE_MS = 3000;

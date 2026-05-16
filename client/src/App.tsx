@@ -36,6 +36,7 @@ const WasteReportPage = lazy(() => import("@/pages/public/waste-report"));
 const SessionHistoryPage = lazy(() => import("@/pages/public/session-history"));
 const SessionAnalyticsPage = lazy(() => import("@/pages/public/session-analytics"));
 const PatentValidationPage = lazy(() => import("@/pages/public/patent-validation"));
+const FAQPage = lazy(() => import("@/pages/public/faq"));
 const PublicResponsePreview = lazy(() => import("@/pages/preview/public-response-preview"));
 
 const Dashboard = lazy(() => import("@/pages/dashboard"));
@@ -65,6 +66,7 @@ const IPAssessment = lazy(() => import("@/pages/admin/ip-assessment"));
 const AdesMonitor = lazy(() => import("@/pages/admin/ades-monitor"));
 const PatentPanel = lazy(() => import("@/pages/admin/patent-panel"));
 const ResolverTelemetry = lazy(() => import("@/pages/admin/resolver-telemetry"));
+const OutreachTemplates = lazy(() => import("@/pages/admin/outreach-templates"));
 
 function PageLoadingFallback() {
   return (
@@ -119,6 +121,7 @@ function AdminPanel() {
               <Route path="/ades-monitor" component={AdesMonitor} />
               <Route path="/patent" component={PatentPanel} />
               <Route path="/resolver-telemetry" component={ResolverTelemetry} />
+              <Route path="/outreach" component={OutreachTemplates} />
               <Route path="/invites">{() => <Redirect to="/requests#invites" />}</Route>
               <Route path="/usage">{() => <Redirect to="/billing#usage" />}</Route>
               <Route path="/test-run" component={TestRun} />
@@ -203,6 +206,7 @@ function AppRouter() {
           <Route path="/history">{() => <PublicLayoutWrapper><SessionHistoryPage /></PublicLayoutWrapper>}</Route>
           <Route path="/analytics">{() => <PublicLayoutWrapper><SessionAnalyticsPage /></PublicLayoutWrapper>}</Route>
           <Route path="/patent-validation">{() => <PublicLayoutWrapper><PatentValidationPage /></PublicLayoutWrapper>}</Route>
+          <Route path="/faq" component={FAQPage} />
           <Route path="/analyze">{() => <Redirect to="/" />}</Route>
           <Route path="/dashboard">{() => <Redirect to="/" />}</Route>
           <Route path="/execution">{() => <Redirect to="/" />}</Route>

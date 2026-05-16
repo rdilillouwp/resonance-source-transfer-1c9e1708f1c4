@@ -47,6 +47,15 @@ export function LegalFooterLinks() {
       >
         Verify
       </Link>
+      <span className="text-[10px]" style={{ color: "rgba(0,229,255,0.15)" }}>·</span>
+      <Link
+        href="/faq"
+        className="text-[10px] font-mono hover:underline transition-colors"
+        style={{ color: "rgba(0,229,255,0.35)" }}
+        data-testid="link-footer-faq"
+      >
+        FAQ
+      </Link>
     </div>
   );
 }

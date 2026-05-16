@@ -5,7 +5,7 @@ import {
   SidebarHeader, SidebarMenu, SidebarMenuButton, SidebarMenuItem,
 } from "@/components/ui/sidebar";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { Activity, Play, Star, Terminal, KeyRound, History, LogOut, BarChart3, Tag, LineChart, Brain, ShieldCheck } from "lucide-react";
+import { Activity, Play, Star, Terminal, KeyRound, History, LogOut, BarChart3, Tag, LineChart, Brain, ShieldCheck, HelpCircle } from "lucide-react";
 import { NAV_ITEMS_DATA } from "@shared/constants";
 import { PatentNoticeSidebar } from "@/components/patent-notice";
 import { KeyboardShortcutsHint } from "@/components/home/keyboard-shortcuts-sheet";
@@ -17,9 +17,10 @@ const ICON_MAP: Record<string, typeof Activity> = {
   reviews: Star,
   benchmarks: BarChart3,
   pricing: Tag,
+  faq: HelpCircle,
 };
 
-const EXTERNAL_NAV_KEYS = new Set(["reviews", "benchmarks", "pricing"]);
+const EXTERNAL_NAV_KEYS = new Set(["reviews", "benchmarks", "pricing", "faq"]);
 
 export const NAV_ITEMS = NAV_ITEMS_DATA
   .filter(item => !EXTERNAL_NAV_KEYS.has(item.key))

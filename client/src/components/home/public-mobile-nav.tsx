@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { MoreHorizontal, X, Activity, Play, Star, BarChart3, Tag, History, LineChart, Brain, ShieldCheck } from "lucide-react";
+import { MoreHorizontal, X, Activity, Play, Star, BarChart3, Tag, History, LineChart, Brain, ShieldCheck, HelpCircle } from "lucide-react";
 import { useKeyboardOpen } from "@/hooks/use-keyboard-open";
 import { useLocation } from "wouter";
 import { NAV_ITEMS_DATA } from "@shared/constants";
@@ -11,11 +11,12 @@ const ICON_MAP: Record<string, typeof Activity> = {
   reviews: Star,
   benchmarks: BarChart3,
   pricing: Tag,
+  faq: HelpCircle,
 };
 
 const SECTION_KEYS: Set<string> = new Set(["runtime", "execution"]);
 const PRIMARY_KEYS = ["runtime", "execution", "reviews"];
-const MORE_KEYS = ["benchmarks", "pricing"];
+const MORE_KEYS = ["benchmarks", "pricing", "faq"];
 
 const primaryItems = NAV_ITEMS_DATA
   .filter(item => PRIMARY_KEYS.includes(item.key))
