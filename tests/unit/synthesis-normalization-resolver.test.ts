@@ -12,9 +12,15 @@
  *     output is correctly withheld (pre-task behavior preserved).
  *   - The recovery path enforces ADES sentinel and ethics-route refusal
  *     detection (no truth-fail check is bypassed).
+ *
+ * Task #1510 regression additions:
+ *   (B) normalization failure after deferred routing → must not recurse into
+ *       Candidate 1 or deliver as plain_text_synthesized_output.
+ *   (C) single candidate → must emit exactly one FINAL_PUBLIC_ANSWER_RESOLVED
+ *       telemetry event (no double-delivery).
  */
 
-import { describe, test, expect, beforeEach, afterEach } from "vitest";
+import { describe, test, expect, beforeEach, afterEach, vi } from "vitest";
 import { resolveFinalPublicAnswer } from "../../server/lib/runtime/final-answer-resolver";
 import { PLAIN_LANGUAGE_WITHHOLD_MESSAGE } from "../../server/lib/runtime/ades-containment";
 
@@ -190,5 +196,150 @@ Confidence: 60
       totalRoutePhases: 6,
     });
     expect(r2.finalPublicAnswerSource).toBe("withhold_message");
+  });
+});
+
+// ── Task #1510 regression tests ────────────────────────────────────────────
+
+describe("Task #1510 — (B) normalization failure: no recursion back into Candidate 1", () => {
+  test("flag ON: synth ≥500 chars that fails normalization (missing reasoning field) falls to withhold/advisory, never plain_text_synthesized_output", () => {
+    enableFlag();
+    // Build a synth ≥500 chars that has canonical label style but omits the
+    // required 'reasoning' / 'Why this is correct' field so normalization
+    // extracts a CanonicalSynthesisOutput that fails isSubstantivelyValid.
+    // Candidate 1 defers it (Task #1487 fix). The normalization block then
+    // runs and must NOT loop back to deliver as plain_text_synthesized_output.
+    const BASE = [
+      "Decision: Proceed with option A over option B.",
+      "Main Risk: the integration timeline could slip by two weeks if the team",
+      "underestimates the migration window during the kickoff planning phase.",
+      "What would change the answer: if vendor A fails the on-site test next",
+      "week, or a P0 bug surfaces in the connector during pre-production canary.",
+      "What to do next: sign the letter of intent on Friday and book the",
+      "integration kickoff for the following Monday with all stakeholders.",
+      "Confidence: 70",
+      // Deliberately OMIT 'Why this is correct' / reasoning so normalization
+      // yields a CanonicalSynthesisOutput with reasoning=undefined → fails.
+    ].join("\n");
+    // Pad to ≥500 chars to engage the Candidate 1 length gate.
+    const normFailSynth =
+      BASE.length >= 500 ? BASE : BASE + "\n" + "Additional context.".repeat(Math.ceil((500 - BASE.length) / 19));
+    expect(normFailSynth.trim().length).toBeGreaterThanOrEqual(500);
+
+    const result = resolveFinalPublicAnswer({
+      synthesizedOutput: normFailSynth,
+      publicDecisionOutput: null,
+      standardOutput: null,
+      routeProfile: "decision_action_choice",
+      integrityScore: 100,
+      passedPhaseCount: 6,
+      totalRoutePhases: 6,
+    });
+
+    // The pre-regression code would have short-circuited here and returned
+    // plain_text_synthesized_output before any governance layers executed.
+    // Post-fix: that label must never appear.
+    expect(result.finalPublicAnswerSource).not.toBe("plain_text_synthesized_output");
+
+    // After normalization fails, control falls through to the governed paths
+    // (advisory recovery on decision-shaped prompts, withhold otherwise) —
+    // never re-entering Candidate 1.
+    const GOVERNED: Array<string> = [
+      "withhold_message",
+      "advisory_recovery",
+      "canonical_synthesized_output",
+    ];
+    expect(GOVERNED.includes(result.finalPublicAnswerSource as string)).toBe(
+      true,
+    );
+  });
+});
+
+describe("Task #1510 — (C) double-delivery guard: single candidate emits exactly one FINAL_PUBLIC_ANSWER_RESOLVED event", () => {
+  test("flag ON: valid canonical shell delivers exactly one FINAL_PUBLIC_ANSWER_RESOLVED telemetry event", () => {
+    enableFlag();
+
+    const logSpy = vi.spyOn(console, "log");
+    logSpy.mockImplementation(() => {});
+
+    try {
+      resolveFinalPublicAnswer({
+        synthesizedOutput: VALID_CANONICAL_SHELL,
+        publicDecisionOutput: null,
+        standardOutput: null,
+        routeProfile: "decision_action_choice",
+        integrityScore: 100,
+        passedPhaseCount: 6,
+        totalRoutePhases: 6,
+      });
+
+      // Count calls that JSON.parse to an object with event===FINAL_PUBLIC_ANSWER_RESOLVED.
+      const resolvedEvents = logSpy.mock.calls.filter((args) => {
+        try {
+          const parsed = JSON.parse(String(args[0]));
+          return parsed.event === "FINAL_PUBLIC_ANSWER_RESOLVED";
+        } catch {
+          return false;
+        }
+      });
+
+      // Exactly one delivery event must be emitted — no double-attribution.
+      expect(
+        resolvedEvents,
+        `Expected exactly 1 FINAL_PUBLIC_ANSWER_RESOLVED event but got ${resolvedEvents.length}`,
+      ).toHaveLength(1);
+    } finally {
+      logSpy.mockRestore();
+    }
+  });
+
+  test("flag ON: label-drift synth recovered via normalization also emits exactly one FINAL_PUBLIC_ANSWER_RESOLVED event and candidatesEvaluated=1", () => {
+    enableFlag();
+
+    const logSpy = vi.spyOn(console, "log");
+    logSpy.mockImplementation(() => {});
+
+    try {
+      const result = resolveFinalPublicAnswer({
+        synthesizedOutput: LABEL_DRIFT_OUTPUT,
+        publicDecisionOutput: null,
+        standardOutput: null,
+        routeProfile: "decision_action_choice",
+        integrityScore: 100,
+        passedPhaseCount: 6,
+        totalRoutePhases: 6,
+      });
+
+      const resolvedEvents = logSpy.mock.calls.filter((args) => {
+        try {
+          const parsed = JSON.parse(String(args[0]));
+          return parsed.event === "FINAL_PUBLIC_ANSWER_RESOLVED";
+        } catch {
+          return false;
+        }
+      });
+
+      // Normalization path must not fire Candidate 1 delivery AND then
+      // normalization delivery — exactly one event, one source.
+      expect(
+        resolvedEvents,
+        `Expected exactly 1 FINAL_PUBLIC_ANSWER_RESOLVED event but got ${resolvedEvents.length}`,
+      ).toHaveLength(1);
+
+      // The single event must attribute the canonical normalized delivery.
+      const parsed = JSON.parse(String(resolvedEvents[0][0]));
+      expect(parsed.chosenSource).toBe("canonical_synthesized_output");
+
+      // Task #1510 Step 4 pin: the deferredToNormalization guard must
+      // prevent Candidate 1's increment AND the normalization block's
+      // increment from both firing. candidatesEvaluated must be exactly
+      // 1 — Candidate 1 registered it, normalization skipped re-count.
+      expect(
+        result.candidatesEvaluated,
+        `candidatesEvaluated must be 1 (Candidate 1 registered; normalization block guarded by deferredToNormalization). Got ${result.candidatesEvaluated}.`,
+      ).toBe(1);
+    } finally {
+      logSpy.mockRestore();
+    }
   });
 });

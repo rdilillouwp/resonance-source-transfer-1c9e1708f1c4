@@ -1101,6 +1101,12 @@ function _resolveFinalPublicAnswerImpl(
   const isEthicsRoute = routeProfile === "decision_ethics_tradeoff";
   let candidatesEvaluated = 0;
   let candidatesRejected = 0;
+  // Task #1510 — Step 3: normalization loop guard.
+  // Set to true when Candidate 1 defers (shell-absent substantive synth)
+  // to the normalization block. Readable by all downstream control-flow
+  // paths so the normalization block can avoid double-counting
+  // candidatesEvaluated and cannot recurse back into Candidate 1.
+  let deferredToNormalization = false;
 
   // Helper: build a successful return for a delivered candidate.
   function returnDelivered(
@@ -1208,6 +1214,11 @@ function _resolveFinalPublicAnswerImpl(
                 "synthesizedOutput",
                 "canonical shell absent — deferring to governance channels (Task #1487)",
               );
+              // Task #1510 — Step 3: mark as deferred so the normalization
+              // block (L1366+) knows Candidate 1 already registered this
+              // synthesizedOutput in candidatesEvaluated and must not
+              // increment it a second time (Step 4 double-delivery guard).
+              deferredToNormalization = true;
             }
           } else {
             rejectCandidate("synthesizedOutput", `canonical shell parse failed: ${shellParse.reason}`);
@@ -1402,7 +1413,15 @@ function _resolveFinalPublicAnswerImpl(
         co.decision, co.primary_risk, co.reasoning,
         co.reversal_condition, co.next_action,
       ].join("\n");
-      candidatesEvaluated++;
+      // Task #1510 — Step 4: double-delivery guard.
+      // When Candidate 1 deferred (deferredToNormalization=true), it already
+      // incremented candidatesEvaluated for this synthesizedOutput. Only
+      // increment again when normalization is processing a synth that was
+      // NOT registered by Candidate 1 (shouldn't happen in current flow, but
+      // defends against future control-flow drift).
+      if (!deferredToNormalization) {
+        candidatesEvaluated++;
+      }
       try {
         const adesHit = containsNonDeliverableArtifact(fieldValuesForGating);
         if (adesHit) {
