@@ -92,7 +92,7 @@ export default function TermsPage() {
           Terms of Use
         </h1>
         <p className="text-sm font-mono text-white/40 mb-10">
-          Last updated: March 2026
+          Last updated: May 2026
         </p>
 
         <div className="space-y-8 text-sm font-mono text-white/65 leading-relaxed">
