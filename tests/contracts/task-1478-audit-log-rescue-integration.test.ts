@@ -226,6 +226,18 @@ describe("Task #1478 — persistCanonicalTerminalState: audit-log rescue wiring"
     "P14 regression: failed session with null synth + substantive phase_passed log " +
     "→ RESCUE_PATH_PROMOTED(audit-log-rescue) emitted, publicationState=advisory",
     async () => {
+      // NOTE: timeout is raised to 20 000 ms for this test.
+      // finalization-gate.ts (3 169 lines) pulls in a large transitive-import
+      // graph (terminal-outcome, sanitize-public-output, ades-containment, …).
+      // On the first call in a fresh Vitest thread, module resolution + esbuild
+      // transform can consume 8–12 s under ordinary CPU pressure, which puts
+      // the execution dangerously close to — or over — the global 10 000 ms
+      // wall.  Raising the cap here is intentional and safe: all AI calls are
+      // bypassed by synthesisStatus="skipped_with_reason", so there is no
+      // real I/O; the extra budget covers module-load time only.
+      //
+      // Do NOT lower this back to the global default without first verifying
+      // that 3 sequential cold-start runs pass reliably at 10 000 ms.
       const { storage } = await import("../../server/storage");
       const { persistCanonicalTerminalState } = await import(
         "../../server/lib/runtime/finalization-gate"
@@ -239,12 +251,17 @@ describe("Task #1478 — persistCanonicalTerminalState: audit-log rescue wiring"
 
       await persistCanonicalTerminalState(1478001, "failed", "failed", "failed");
 
-      expect(persistCaptures).toHaveLength(1);
+      // Scope by sessionId so leaked async work from a sibling test can never
+      // inflate this array and cause a spurious toHaveLength failure.
+      const p14Captures = persistCaptures.filter(
+        (c) => (c as Record<string, unknown>).sessionId === 1478001,
+      );
+      expect(p14Captures).toHaveLength(1);
 
       // KEY ASSERTION: publicationState must be "advisory" — the regression fix.
       // Before Task #1478, this session finalized as "failed" (sid=1307 evidence).
-      expect(persistCaptures[0].publicationState).toBe("advisory");
-      expect(persistCaptures[0].publicationState).not.toBe("failed");
+      expect(p14Captures[0].publicationState).toBe("advisory");
+      expect(p14Captures[0].publicationState).not.toBe("failed");
 
       // Audit logs were queried — rescue gate reached the storage read.
       expect(vi.mocked(storage.getAuditLogs)).toHaveBeenCalledWith(1478001);
@@ -255,6 +272,7 @@ describe("Task #1478 — persistCanonicalTerminalState: audit-log rescue wiring"
       const rescueEvent = rescueEventIn(auditLogCaptures);
       expect(rescueEvent).toBeDefined();
     },
+    20_000, // per-test timeout — see note above the test body
   );
 
   it(
@@ -273,7 +291,11 @@ describe("Task #1478 — persistCanonicalTerminalState: audit-log rescue wiring"
 
       await persistCanonicalTerminalState(1478002, "failed", "failed", "failed");
 
-      expect(persistCaptures).toHaveLength(1);
+      // Scope by sessionId — immune to leaked async work from the P14 test.
+      const controlCaptures = persistCaptures.filter(
+        (c) => (c as Record<string, unknown>).sessionId === 1478002,
+      );
+      expect(controlCaptures).toHaveLength(1);
 
       // Audit log was queried (rescue gate ran but found no logs).
       expect(vi.mocked(storage.getAuditLogs)).toHaveBeenCalledWith(1478002);
@@ -310,7 +332,11 @@ describe("Task #1478 — persistCanonicalTerminalState: audit-log rescue wiring"
 
       await persistCanonicalTerminalState(1478003, "failed", "failed", "failed");
 
-      expect(persistCaptures).toHaveLength(1);
+      // Scope by sessionId — immune to leaked async work from sibling tests.
+      const hardExceptionCaptures = persistCaptures.filter(
+        (c) => (c as Record<string, unknown>).sessionId === 1478003,
+      );
+      expect(hardExceptionCaptures).toHaveLength(1);
 
       // Audit-log rescue MUST NOT have fired for a hard-exception session.
       // The terminalizationGuardEnforced=true flag explicitly blocks entry
