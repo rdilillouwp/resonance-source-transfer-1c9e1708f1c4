@@ -226,18 +226,15 @@ describe("Task #1478 — persistCanonicalTerminalState: audit-log rescue wiring"
     "P14 regression: failed session with null synth + substantive phase_passed log " +
     "→ RESCUE_PATH_PROMOTED(audit-log-rescue) emitted, publicationState=advisory",
     async () => {
-      // NOTE: timeout is raised to 20 000 ms for this test.
+      // NOTE: the per-test timeout below (20 000 ms) now matches the global
+      // default raised in task #1517 (vitest.shared.ts testTimeout → 20 000).
+      // This override is kept as in-place documentation of WHY 20 s is needed:
       // finalization-gate.ts (3 169 lines) pulls in a large transitive-import
       // graph (terminal-outcome, sanitize-public-output, ades-containment, …).
       // On the first call in a fresh Vitest thread, module resolution + esbuild
-      // transform can consume 8–12 s under ordinary CPU pressure, which puts
-      // the execution dangerously close to — or over — the global 10 000 ms
-      // wall.  Raising the cap here is intentional and safe: all AI calls are
-      // bypassed by synthesisStatus="skipped_with_reason", so there is no
+      // transform can consume 8–12 s under ordinary CPU pressure. All AI calls
+      // are bypassed by synthesisStatus="skipped_with_reason", so there is no
       // real I/O; the extra budget covers module-load time only.
-      //
-      // Do NOT lower this back to the global default without first verifying
-      // that 3 sequential cold-start runs pass reliably at 10 000 ms.
       const { storage } = await import("../../server/storage");
       const { persistCanonicalTerminalState } = await import(
         "../../server/lib/runtime/finalization-gate"
