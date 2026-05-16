@@ -4458,11 +4458,18 @@ export async function registerRoutes(
             const phaseExecs = await storage.getPhaseExecutions(s.id).catch(() => []);
             const hasHeartbeat = logs.some(l => l.action === "phase_heartbeat" || l.action === "heartbeat");
             // Task #764: shared classification predicate (see import above).
+            // Task #1508: raise threshold to 120 s so sessions waiting in the concurrency
+            // throttle queue (up to 11 sessions in a 15-parallel QA run with MAX_CONCURRENT=4)
+            // are not mis-classified as stalled before they have had time to acquire a slot
+            // and emit their first phase_execution row.  The phase_heartbeat written just
+            // before advanceSession() is called (see parallel/serial dispatch paths above)
+            // provides a first line of defence; this extended threshold is belt-and-suspenders.
             const stallKind = classifyGhostInProgress({
               hasSessionInput,
               phaseExecutionCount: phaseExecs.length,
               hasHeartbeat,
               sessionAgeMs: sessionAge,
+              stallThresholdMs: 120_000,
             });
             if (stallKind === "execution_pipeline_stalled") {
               console.warn(`[GHOST-WATCHDOG] Session ${s.id}: Has session_input but no phase executions and no heartbeat after ${Math.round(sessionAge / 1000)}s — marking failed (execution_pipeline_stalled)`);
@@ -13309,7 +13316,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
           for (let i = 0; i < liveRoute.length; i++) {
             lastPhaseIndex = i;
             const currentSession = await storage.getSession(session.id);
-            if (!currentSession || currentSession.status === "hardlocked" || currentSession.status === "hardlocked_reviewable" || currentSession.status === "completed" || currentSession.status === "knowledge_gap") {
+            if (!currentSession || currentSession.status === "hardlocked" || currentSession.status === "hardlocked_reviewable" || currentSession.status === "completed" || currentSession.status === "knowledge_gap" || currentSession.status === "failed" || currentSession.status === "degraded" || currentSession.status === "completed_with_errors") {
               break;
             }
 
@@ -13373,6 +13380,13 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
                     const _groupStart = i;
                     const _groupEnd = _groupStart + _firstGroup.length;
                     executionPipelinePhaseStarted = true;
+                    // Task #1508: write phase_heartbeat so the ghost watchdog does not kill this
+                    // session while group phases wait for throttle-bypass slot allocation.
+                    storage.createAuditLog({
+                      sessionId: session.id,
+                      action: "phase_heartbeat",
+                      details: { phaseIndex: i, phaseIds: _firstGroup, stage: "pre_parallel_dispatch" },
+                    }).catch(() => {});
                     let _parallelHandled = false;
                     let _parallelShouldBreak = false;
                     const _groupDispatchStart = Date.now();
@@ -13513,6 +13527,14 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
             }
 
             executionPipelinePhaseStarted = true;
+            // Task #1508: write phase_heartbeat so the ghost watchdog does not kill this
+            // session while advanceSession is waiting in the concurrency throttle queue.
+            // The heartbeat is fire-and-forget; a DB error here must not abort phase execution.
+            storage.createAuditLog({
+              sessionId: session.id,
+              action: "phase_heartbeat",
+              details: { phaseIndex: i, phaseId: liveRoute[i], stage: "pre_throttle_admission" },
+            }).catch(() => {});
             console.log(`[IIFE-TRACE] Session ${session.id}: Starting advanceSession for phase index ${i} (${liveRoute[i]})`);
             let advResult: Awaited<ReturnType<typeof advanceSession>>;
             try {
