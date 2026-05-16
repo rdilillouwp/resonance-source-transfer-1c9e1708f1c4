@@ -448,6 +448,20 @@ export function getFinalAnswerMetrics(): Record<string, unknown> {
   };
 }
 
+export function resetFinalAnswerMetrics(): void {
+  _leakDetectedTotal = 0;
+  _refusalRejectedTotal = 0;
+  _withheldTotal = 0;
+  for (const key of Object.keys(_sourceDistribution)) {
+    _sourceDistribution[key] = 0;
+  }
+  _advisoryRecoveryDeliveredTotal = 0;
+  _advisoryRecoveryValidationFailedTotal = 0;
+  _strictWithholdAfterRecoveryTotal = 0;
+  // Note: _adminOutputMismatchTotal is declared const — it is an invariant that must stay 0;
+  // no reset is needed or permitted for it.
+}
+
 // ─── Task #995: Advisory artifact renderer ───────────────────────────────
 // Render the 9-field AdvisoryArtifact as the user-facing answer body. Each
 // field is a discrete labeled section (no prose collapse) so the user can

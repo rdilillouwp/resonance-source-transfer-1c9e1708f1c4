@@ -1,10 +1,11 @@
-import { useQuery } from "@tanstack/react-query";
-import { adminFetch } from "@/lib/queryClient";
+import { useQuery, useMutation } from "@tanstack/react-query";
+import { adminFetch, queryClient } from "@/lib/queryClient";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Loader2, RefreshCw, ShieldAlert, Activity, AlertTriangle, CheckCircle, BarChart2, Zap } from "lucide-react";
+import { Loader2, RefreshCw, ShieldAlert, Activity, AlertTriangle, CheckCircle, BarChart2, Zap, RotateCcw } from "lucide-react";
 import { WolfPageHeader } from "@/components/wolf-page-header";
+import { useToast } from "@/hooks/use-toast";
 import { useState } from "react";
 import { format } from "date-fns";
 
@@ -92,6 +93,7 @@ function StatCard({
 
 export default function ResolverTelemetryPage() {
   const [autoRefresh, setAutoRefresh] = useState(false);
+  const { toast } = useToast();
 
   const { data, isLoading, isError, refetch, isFetching } = useQuery<ResolverMetrics>({
     queryKey: ["/api/admin/resolver-metrics"],
@@ -101,6 +103,21 @@ export default function ResolverTelemetryPage() {
       return res.json();
     },
     refetchInterval: autoRefresh ? 10000 : false,
+  });
+
+  const resetMutation = useMutation({
+    mutationFn: async () => {
+      const res = await adminFetch("/api/admin/resolver-metrics/reset", { method: "POST" });
+      if (!res.ok) throw new Error(`Failed (${res.status})`);
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/resolver-metrics"] });
+      toast({ title: "Counters reset", description: "All resolver telemetry counters have been zeroed." });
+    },
+    onError: () => {
+      toast({ title: "Reset failed", description: "Could not reset counters. Please try again.", variant: "destructive" });
+    },
   });
 
   const totalDeliveries = data
@@ -141,6 +158,17 @@ export default function ResolverTelemetryPage() {
           >
             {isFetching ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />}
             <span className="ml-1.5">Refresh</span>
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            className="text-xs border-red-500/30 text-red-400/80 hover:bg-red-500/10 hover:text-red-400"
+            onClick={() => resetMutation.mutate()}
+            disabled={resetMutation.isPending}
+            data-testid="button-reset-resolver-counters"
+          >
+            {resetMutation.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RotateCcw className="w-3.5 h-3.5" />}
+            <span className="ml-1.5">Reset counters</span>
           </Button>
         </div>
       </div>

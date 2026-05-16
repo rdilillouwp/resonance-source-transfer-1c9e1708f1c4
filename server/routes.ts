@@ -6278,6 +6278,14 @@ export async function registerRoutes(
     res.json({ ...getFinalAnswerMetrics(), fetchedAt: new Date().toISOString() });
   });
 
+  // TASK #1518: Reset all in-process resolver telemetry counters on demand.
+  app.post("/api/admin/resolver-metrics/reset", async (req, res) => {
+    if (!(await requireAdminToken(req, res))) return;
+    const { resetFinalAnswerMetrics, getFinalAnswerMetrics } = await import("./lib/runtime/final-answer-resolver");
+    resetFinalAnswerMetrics();
+    res.json({ ok: true, ...getFinalAnswerMetrics(), resetAt: new Date().toISOString() });
+  });
+
   app.post("/api/admin/logout", async (req, res) => {
     const token = req.cookies?.["resonance_auth"];
     if (token) {
