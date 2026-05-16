@@ -3,13 +3,13 @@ import { adminFetch, queryClient } from "@/lib/queryClient";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Loader2, RefreshCw, ShieldAlert, Activity, AlertTriangle, CheckCircle, BarChart2, Zap, RotateCcw } from "lucide-react";
+import { Loader2, RefreshCw, ShieldAlert, Activity, AlertTriangle, CheckCircle, BarChart2, Zap, RotateCcw, History, Clock } from "lucide-react";
 import { WolfPageHeader } from "@/components/wolf-page-header";
 import { useToast } from "@/hooks/use-toast";
 import { useState } from "react";
 import { format } from "date-fns";
 
-interface ResolverMetrics {
+interface ResolverCounterSet {
   final_answer_leak_detected_total: number;
   final_answer_refusal_rejected_total: number;
   final_answer_withheld_total: number;
@@ -18,6 +18,10 @@ interface ResolverMetrics {
   advisory_recovery_delivered_total: number;
   advisory_recovery_validation_failed_total: number;
   strict_withhold_after_recovery_total: number;
+}
+
+interface ResolverMetrics extends ResolverCounterSet {
+  all_time: ResolverCounterSet;
   fetchedAt: string;
 }
 
@@ -50,37 +54,48 @@ const SOURCE_BAR_COLORS: Record<string, string> = {
 
 function StatCard({
   label,
-  value,
+  sinceRestart,
+  allTime,
   icon: Icon,
   accent,
   note,
   testId,
   alert,
+  showAllTime,
 }: {
   label: string;
-  value: number;
+  sinceRestart: number;
+  allTime: number;
   icon: React.ElementType;
   accent: string;
   note?: string;
   testId: string;
   alert?: boolean;
+  showAllTime: boolean;
 }) {
+  const displayValue = showAllTime ? allTime : sinceRestart;
+  const isAlert = alert && displayValue > 0;
   return (
     <Card className="bg-black/40 border-white/8" data-testid={testId}>
       <CardContent className="pt-5 pb-4 px-5">
         <div className="flex items-start justify-between gap-2">
           <div className="flex flex-col gap-1">
             <span className="text-[11px] font-mono uppercase tracking-widest text-white/40">{label}</span>
-            <span className={`text-3xl font-mono font-bold ${accent} ${alert && value > 0 ? "text-red-400" : ""}`} data-testid={`value-${testId}`}>
-              {value.toLocaleString()}
+            <span className={`text-3xl font-mono font-bold ${accent} ${isAlert ? "text-red-400" : ""}`} data-testid={`value-${testId}`}>
+              {displayValue.toLocaleString()}
             </span>
             {note && <span className="text-[10px] font-mono text-white/30 leading-tight">{note}</span>}
+            {showAllTime && sinceRestart !== allTime && (
+              <span className="text-[10px] font-mono text-white/25 leading-tight" data-testid={`since-restart-${testId}`}>
+                {sinceRestart.toLocaleString()} since restart
+              </span>
+            )}
           </div>
-          <div className={`p-2 rounded-lg bg-white/4 ${alert && value > 0 ? "bg-red-500/10" : ""}`}>
-            <Icon className={`w-5 h-5 ${accent} ${alert && value > 0 ? "text-red-400" : ""}`} />
+          <div className={`p-2 rounded-lg bg-white/4 ${isAlert ? "bg-red-500/10" : ""}`}>
+            <Icon className={`w-5 h-5 ${accent} ${isAlert ? "text-red-400" : ""}`} />
           </div>
         </div>
-        {alert && value > 0 && (
+        {isAlert && (
           <div className="mt-3 flex items-center gap-1.5 text-[10px] font-mono text-red-400/80 bg-red-500/8 border border-red-500/20 rounded px-2 py-1" data-testid={`alert-${testId}`}>
             <AlertTriangle className="w-3 h-3 shrink-0" />
             Non-zero value — investigate immediately
@@ -94,6 +109,7 @@ function StatCard({
 export default function ResolverTelemetryPage() {
   const [autoRefresh, setAutoRefresh] = useState(false);
   const { toast } = useToast();
+  const [showAllTime, setShowAllTime] = useState(false);
 
   const { data, isLoading, isError, refetch, isFetching } = useQuery<ResolverMetrics>({
     queryKey: ["/api/admin/resolver-metrics"],
@@ -120,15 +136,17 @@ export default function ResolverTelemetryPage() {
     },
   });
 
-  const totalDeliveries = data
-    ? Object.values(data.final_answer_source_distribution).reduce((a, b) => a + b, 0)
+  const active = showAllTime ? data?.all_time : data;
+
+  const totalDeliveries = active
+    ? Object.values(active.final_answer_source_distribution).reduce((a, b) => a + b, 0)
     : 0;
 
   return (
     <div className="space-y-6" data-testid="page-resolver-telemetry">
       <WolfPageHeader
         title="Resolver Telemetry"
-        subtitle="Final-answer resolver counters — per-process since last restart"
+        subtitle="Final-answer resolver counters — in-process and all-time historical totals"
         badge="DIAGNOSTICS"
       />
 
@@ -139,6 +157,17 @@ export default function ResolverTelemetryPage() {
             : "Counters reflect in-process state since last server restart"}
         </div>
         <div className="flex items-center gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            className={`text-xs gap-1.5 ${showAllTime ? "border-cyan-500/40 text-cyan-400" : ""}`}
+            onClick={() => setShowAllTime(v => !v)}
+            data-testid="button-toggle-scope"
+          >
+            {showAllTime
+              ? <><History className="w-3.5 h-3.5" />All-time</>
+              : <><Clock className="w-3.5 h-3.5" />Since restart</>}
+          </Button>
           <Button
             variant="outline"
             size="sm"
@@ -173,6 +202,20 @@ export default function ResolverTelemetryPage() {
         </div>
       </div>
 
+      {/* Scope indicator banner */}
+      <div
+        className={`flex items-center gap-2 px-3 py-2 rounded border text-xs font-mono ${
+          showAllTime
+            ? "bg-cyan-500/8 border-cyan-500/20 text-cyan-400/80"
+            : "bg-white/4 border-white/8 text-white/40"
+        }`}
+        data-testid="banner-scope"
+      >
+        {showAllTime
+          ? <><History className="w-3.5 h-3.5 shrink-0" />Showing all-time cumulative totals (all server lifetimes)</>
+          : <><Clock className="w-3.5 h-3.5 shrink-0" />Showing since-restart counters (current process only)</>}
+      </div>
+
       {isLoading && (
         <div className="flex justify-center py-20" data-testid="loader-resolver-metrics">
           <Loader2 className="w-6 h-6 animate-spin text-cyan-400/60" />
@@ -187,69 +230,83 @@ export default function ResolverTelemetryPage() {
         </Card>
       )}
 
-      {data && (
+      {data && active && (
         <div className="space-y-6 animate-in fade-in duration-300">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <StatCard
               label="Leak Detected"
-              value={data.final_answer_leak_detected_total}
+              sinceRestart={data.final_answer_leak_detected_total}
+              allTime={data.all_time.final_answer_leak_detected_total}
               icon={ShieldAlert}
               accent="text-red-400"
               note="Protocol/internal content leaks"
               testId="stat-leak-detected"
               alert
+              showAllTime={showAllTime}
             />
             <StatCard
               label="Refusal Rejected"
-              value={data.final_answer_refusal_rejected_total}
+              sinceRestart={data.final_answer_refusal_rejected_total}
+              allTime={data.all_time.final_answer_refusal_rejected_total}
               icon={AlertTriangle}
               accent="text-orange-400"
               note="Refusal-style outputs rejected"
               testId="stat-refusal-rejected"
+              showAllTime={showAllTime}
             />
             <StatCard
               label="Total Withheld"
-              value={data.final_answer_withheld_total}
+              sinceRestart={data.final_answer_withheld_total}
+              allTime={data.all_time.final_answer_withheld_total}
               icon={ShieldAlert}
               accent="text-amber-400"
               note="Sessions resolved with canned withhold"
               testId="stat-withheld-total"
+              showAllTime={showAllTime}
             />
             <StatCard
               label="Output Mismatch"
-              value={data.admin_user_output_mismatch_total}
+              sinceRestart={data.admin_user_output_mismatch_total}
+              allTime={data.all_time.admin_user_output_mismatch_total}
               icon={AlertTriangle}
               accent="text-green-400"
               note="Admin ≠ user output — must be 0"
               testId="stat-output-mismatch"
               alert
+              showAllTime={showAllTime}
             />
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <StatCard
               label="Advisory Delivered"
-              value={data.advisory_recovery_delivered_total}
+              sinceRestart={data.advisory_recovery_delivered_total}
+              allTime={data.all_time.advisory_recovery_delivered_total}
               icon={CheckCircle}
               accent="text-violet-400"
               note="Successful advisory recovery deliveries"
               testId="stat-advisory-delivered"
+              showAllTime={showAllTime}
             />
             <StatCard
               label="Advisory Validation Failed"
-              value={data.advisory_recovery_validation_failed_total}
+              sinceRestart={data.advisory_recovery_validation_failed_total}
+              allTime={data.all_time.advisory_recovery_validation_failed_total}
               icon={AlertTriangle}
               accent="text-orange-400"
               note="Recovery attempts failing schema validation"
               testId="stat-advisory-validation-failed"
+              showAllTime={showAllTime}
             />
             <StatCard
               label="Strict Withhold After Recovery"
-              value={data.strict_withhold_after_recovery_total}
+              sinceRestart={data.strict_withhold_after_recovery_total}
+              allTime={data.all_time.strict_withhold_after_recovery_total}
               icon={ShieldAlert}
               accent="text-red-400"
               note="Withheld even after advisory recovery attempt"
               testId="stat-strict-withhold-after-recovery"
+              showAllTime={showAllTime}
             />
           </div>
 
@@ -268,17 +325,22 @@ export default function ResolverTelemetryPage() {
               </div>
 
               <div className="space-y-3">
-                {Object.entries(data.final_answer_source_distribution).map(([key, count]) => {
+                {Object.entries(active.final_answer_source_distribution).map(([key, count]) => {
                   const pct = totalDeliveries > 0 ? (count / totalDeliveries) * 100 : 0;
                   const label = SOURCE_LABELS[key] ?? key;
                   const textColor = SOURCE_COLORS[key] ?? "text-white/60";
                   const barColor = SOURCE_BAR_COLORS[key] ?? "bg-white/20";
+                  const restartCount = data.final_answer_source_distribution[key] ?? 0;
                   return (
                     <div key={key} className="space-y-1" data-testid={`row-source-${key}`}>
                       <div className="flex items-center justify-between text-xs font-mono">
                         <span className={textColor}>{label}</span>
                         <span className="text-white/50">
-                          {count.toLocaleString()} <span className="text-white/25">({pct.toFixed(1)}%)</span>
+                          {count.toLocaleString()}
+                          {showAllTime && restartCount !== count && (
+                            <span className="text-white/25 ml-1">({restartCount.toLocaleString()} this session)</span>
+                          )}
+                          <span className="text-white/25 ml-1">({pct.toFixed(1)}%)</span>
                         </span>
                       </div>
                       <div className="h-1.5 w-full bg-white/5 rounded-full overflow-hidden">
@@ -296,7 +358,7 @@ export default function ResolverTelemetryPage() {
               {totalDeliveries === 0 && (
                 <div className="flex items-center gap-2 text-xs font-mono text-white/30 py-2" data-testid="text-no-deliveries">
                   <Activity className="w-3.5 h-3.5" />
-                  No deliveries recorded since last server restart
+                  {showAllTime ? "No deliveries recorded in history" : "No deliveries recorded since last server restart"}
                 </div>
               )}
             </CardContent>
@@ -307,14 +369,17 @@ export default function ResolverTelemetryPage() {
               <div className="flex items-center gap-2 mb-3">
                 <Zap className="w-4 h-4 text-cyan-400/70" />
                 <span className="text-xs font-mono uppercase tracking-widest text-white/50">Resolver Health Summary</span>
+                <Badge variant="outline" className="text-[10px] font-mono text-white/30 border-white/10 ml-auto">
+                  {showAllTime ? "All-time" : "Since restart"}
+                </Badge>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs font-mono">
                 <div className="space-y-1.5">
                   <div className="flex justify-between text-white/40">
                     <span>Advisory recovery rate</span>
                     <span className="text-white/60" data-testid="value-advisory-rate">
-                      {data.advisory_recovery_delivered_total + data.advisory_recovery_validation_failed_total > 0
-                        ? `${((data.advisory_recovery_delivered_total / (data.advisory_recovery_delivered_total + data.advisory_recovery_validation_failed_total)) * 100).toFixed(1)}%`
+                      {active.advisory_recovery_delivered_total + active.advisory_recovery_validation_failed_total > 0
+                        ? `${((active.advisory_recovery_delivered_total / (active.advisory_recovery_delivered_total + active.advisory_recovery_validation_failed_total)) * 100).toFixed(1)}%`
                         : "—"}
                     </span>
                   </div>
@@ -322,7 +387,7 @@ export default function ResolverTelemetryPage() {
                     <span>Withhold rate (of total)</span>
                     <span className="text-white/60" data-testid="value-withhold-rate">
                       {totalDeliveries > 0
-                        ? `${(((data.final_answer_source_distribution.withhold_message ?? 0) / totalDeliveries) * 100).toFixed(1)}%`
+                        ? `${(((active.final_answer_source_distribution.withhold_message ?? 0) / totalDeliveries) * 100).toFixed(1)}%`
                         : "—"}
                     </span>
                   </div>
@@ -332,14 +397,14 @@ export default function ResolverTelemetryPage() {
                     <span>Canonical delivery rate</span>
                     <span className="text-white/60" data-testid="value-canonical-rate">
                       {totalDeliveries > 0
-                        ? `${(((data.final_answer_source_distribution.canonical_synthesized_output ?? 0) / totalDeliveries) * 100).toFixed(1)}%`
+                        ? `${(((active.final_answer_source_distribution.canonical_synthesized_output ?? 0) / totalDeliveries) * 100).toFixed(1)}%`
                         : "—"}
                     </span>
                   </div>
                   <div className="flex justify-between text-white/40">
                     <span>Mismatch invariant</span>
-                    <span className={data.admin_user_output_mismatch_total === 0 ? "text-green-400" : "text-red-400"} data-testid="value-mismatch-invariant">
-                      {data.admin_user_output_mismatch_total === 0 ? "CLEAN" : "VIOLATED"}
+                    <span className={active.admin_user_output_mismatch_total === 0 ? "text-green-400" : "text-red-400"} data-testid="value-mismatch-invariant">
+                      {active.admin_user_output_mismatch_total === 0 ? "CLEAN" : "VIOLATED"}
                     </span>
                   </div>
                 </div>

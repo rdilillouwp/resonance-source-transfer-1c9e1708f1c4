@@ -2530,3 +2530,15 @@ export const insertPatentChangeLogSchema = createInsertSchema(patentChangeLogs).
 });
 export type InsertPatentChangeLog = z.infer<typeof insertPatentChangeLogSchema>;
 export type PatentChangeLog = typeof patentChangeLogs.$inferSelect;
+
+// Task #1519 — Resolver counter persistence.
+// A single-row accumulator table that holds the all-time resolver counters
+// accumulated from all previous process lifetimes.  On startup the row is
+// loaded as the historical baseline; on periodic flush and graceful shutdown
+// the running totals (baseline + in-process delta) are written back.
+export const resolverAccumulatedCounters = pgTable("resolver_accumulated_counters", {
+  id: integer("id").primaryKey().default(1),
+  updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  counters: jsonb("counters").notNull(),
+});
+export type ResolverAccumulatedCounters = typeof resolverAccumulatedCounters.$inferSelect;

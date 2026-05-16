@@ -372,6 +372,13 @@
       "when": 1747094400000,
       "tag": "0049_patent_change_logs",
       "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1747353600000,
+      "tag": "0050_resolver_accumulated_counters",
+      "breakpoints": true
     }
   ]
 }

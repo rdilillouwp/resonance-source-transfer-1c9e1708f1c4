@@ -435,7 +435,40 @@ let _strictWithholdAfterRecoveryTotal = 0;
 // Incremented only on verified mismatch; any nonzero value is a critical alert.
 const _adminOutputMismatchTotal = 0;
 
-export function getFinalAnswerMetrics(): Record<string, unknown> {
+// ─── Task #1519: Historical baseline loaded from DB on startup ─────────────
+// Holds the accumulated totals from all previous process lifetimes.
+// In-process counters above start at 0 each restart; all-time = baseline + in-process.
+interface ResolverCounterBlob {
+  final_answer_leak_detected_total: number;
+  final_answer_refusal_rejected_total: number;
+  final_answer_withheld_total: number;
+  final_answer_source_distribution: Record<string, number>;
+  admin_user_output_mismatch_total: number;
+  advisory_recovery_delivered_total: number;
+  advisory_recovery_validation_failed_total: number;
+  strict_withhold_after_recovery_total: number;
+}
+
+let _historicalBaseline: ResolverCounterBlob = {
+  final_answer_leak_detected_total: 0,
+  final_answer_refusal_rejected_total: 0,
+  final_answer_withheld_total: 0,
+  final_answer_source_distribution: {
+    canonical_synthesized_output: 0,
+    validated_public_decision_output: 0,
+    provisional_baseline_fallback: 0,
+    advisory_recovery: 0,
+    withhold_message: 0,
+    verified_phase_output: 0,
+  },
+  admin_user_output_mismatch_total: 0,
+  advisory_recovery_delivered_total: 0,
+  advisory_recovery_validation_failed_total: 0,
+  strict_withhold_after_recovery_total: 0,
+};
+
+// Build the current in-process snapshot.
+function _currentInProcess(): ResolverCounterBlob {
   return {
     final_answer_leak_detected_total: _leakDetectedTotal,
     final_answer_refusal_rejected_total: _refusalRejectedTotal,
@@ -460,6 +493,152 @@ export function resetFinalAnswerMetrics(): void {
   _strictWithholdAfterRecoveryTotal = 0;
   // Note: _adminOutputMismatchTotal is declared const — it is an invariant that must stay 0;
   // no reset is needed or permitted for it.
+}
+
+// Merge baseline + in-process to get all-time totals.
+function _computeAllTime(): ResolverCounterBlob {
+  const src = _currentInProcess();
+  const merged: Record<string, number> = { ..._historicalBaseline.final_answer_source_distribution };
+  for (const [k, v] of Object.entries(src.final_answer_source_distribution)) {
+    merged[k] = (merged[k] ?? 0) + v;
+  }
+  return {
+    final_answer_leak_detected_total:
+      _historicalBaseline.final_answer_leak_detected_total + src.final_answer_leak_detected_total,
+    final_answer_refusal_rejected_total:
+      _historicalBaseline.final_answer_refusal_rejected_total + src.final_answer_refusal_rejected_total,
+    final_answer_withheld_total:
+      _historicalBaseline.final_answer_withheld_total + src.final_answer_withheld_total,
+    final_answer_source_distribution: merged,
+    admin_user_output_mismatch_total:
+      _historicalBaseline.admin_user_output_mismatch_total + src.admin_user_output_mismatch_total,
+    advisory_recovery_delivered_total:
+      _historicalBaseline.advisory_recovery_delivered_total + src.advisory_recovery_delivered_total,
+    advisory_recovery_validation_failed_total:
+      _historicalBaseline.advisory_recovery_validation_failed_total +
+      src.advisory_recovery_validation_failed_total,
+    strict_withhold_after_recovery_total:
+      _historicalBaseline.strict_withhold_after_recovery_total +
+      src.strict_withhold_after_recovery_total,
+  };
+}
+export function getFinalAnswerMetrics(): Record<string, unknown> {
+  const sinceRestart = _currentInProcess();
+  const allTime = _computeAllTime();
+  return {
+    // Since-restart (in-process) counters
+    final_answer_leak_detected_total: sinceRestart.final_answer_leak_detected_total,
+    final_answer_refusal_rejected_total: sinceRestart.final_answer_refusal_rejected_total,
+    final_answer_withheld_total: sinceRestart.final_answer_withheld_total,
+    final_answer_source_distribution: sinceRestart.final_answer_source_distribution,
+    admin_user_output_mismatch_total: sinceRestart.admin_user_output_mismatch_total,
+    advisory_recovery_delivered_total: sinceRestart.advisory_recovery_delivered_total,
+    advisory_recovery_validation_failed_total: sinceRestart.advisory_recovery_validation_failed_total,
+    strict_withhold_after_recovery_total: sinceRestart.strict_withhold_after_recovery_total,
+    // All-time (baseline + in-process) counters — Task #1519
+    all_time: {
+      final_answer_leak_detected_total: allTime.final_answer_leak_detected_total,
+      final_answer_refusal_rejected_total: allTime.final_answer_refusal_rejected_total,
+      final_answer_withheld_total: allTime.final_answer_withheld_total,
+      final_answer_source_distribution: allTime.final_answer_source_distribution,
+      admin_user_output_mismatch_total: allTime.admin_user_output_mismatch_total,
+      advisory_recovery_delivered_total: allTime.advisory_recovery_delivered_total,
+      advisory_recovery_validation_failed_total: allTime.advisory_recovery_validation_failed_total,
+      strict_withhold_after_recovery_total: allTime.strict_withhold_after_recovery_total,
+    },
+  };
+}
+
+// ─── Task #1519: Persistence — load / flush / periodic flusher ────────────
+
+/**
+ * loadResolverCounters — called once at server startup.
+ * Reads the accumulated totals row from the DB and sets _historicalBaseline.
+ */
+export async function loadResolverCounters(): Promise<void> {
+  try {
+    const { db } = await import("../../db");
+    const { resolverAccumulatedCounters } = await import("../../../shared/schema");
+    const { eq } = await import("drizzle-orm");
+    const rows = await db.select().from(resolverAccumulatedCounters).where(eq(resolverAccumulatedCounters.id, 1));
+    if (rows.length > 0 && rows[0].counters) {
+      const stored = rows[0].counters as Partial<ResolverCounterBlob>;
+      _historicalBaseline = {
+        final_answer_leak_detected_total: Number(stored.final_answer_leak_detected_total ?? 0),
+        final_answer_refusal_rejected_total: Number(stored.final_answer_refusal_rejected_total ?? 0),
+        final_answer_withheld_total: Number(stored.final_answer_withheld_total ?? 0),
+        final_answer_source_distribution: {
+          canonical_synthesized_output: 0,
+          validated_public_decision_output: 0,
+          provisional_baseline_fallback: 0,
+          advisory_recovery: 0,
+          withhold_message: 0,
+          verified_phase_output: 0,
+          ...(stored.final_answer_source_distribution ?? {}),
+        },
+        admin_user_output_mismatch_total: Number(stored.admin_user_output_mismatch_total ?? 0),
+        advisory_recovery_delivered_total: Number(stored.advisory_recovery_delivered_total ?? 0),
+        advisory_recovery_validation_failed_total: Number(stored.advisory_recovery_validation_failed_total ?? 0),
+        strict_withhold_after_recovery_total: Number(stored.strict_withhold_after_recovery_total ?? 0),
+      };
+      console.log("[RESOLVER-COUNTERS] Loaded historical baseline from DB.");
+    } else {
+      console.log("[RESOLVER-COUNTERS] No historical baseline found — starting fresh.");
+    }
+  } catch (err) {
+    console.error("[RESOLVER-COUNTERS] Failed to load historical baseline (non-fatal):", err);
+  }
+}
+
+/**
+ * flushResolverCounters — writes current all-time totals back to the DB.
+ * Safe to call from periodic worker or shutdown handler.
+ */
+export async function flushResolverCounters(): Promise<void> {
+  try {
+    const { db } = await import("../../db");
+    const { resolverAccumulatedCounters } = await import("../../../shared/schema");
+    const { sql: drizzleSql } = await import("drizzle-orm");
+    const allTime = _computeAllTime();
+    await db
+      .insert(resolverAccumulatedCounters)
+      .values({ id: 1, counters: allTime as unknown as Record<string, unknown>, updatedAt: new Date() })
+      .onConflictDoUpdate({
+        target: resolverAccumulatedCounters.id,
+        set: {
+          counters: allTime as unknown as Record<string, unknown>,
+          updatedAt: new Date(),
+        },
+      });
+    console.log("[RESOLVER-COUNTERS] Flushed all-time totals to DB.");
+  } catch (err) {
+    console.error("[RESOLVER-COUNTERS] Failed to flush counters (non-fatal):", err);
+  }
+}
+
+let _counterFlusherHandle: ReturnType<typeof setInterval> | null = null;
+
+/**
+ * startResolverCounterFlusher — starts a periodic 5-minute flush worker.
+ * Call once after server startup.
+ */
+export function startResolverCounterFlusher(): void {
+  if (_counterFlusherHandle) return;
+  _counterFlusherHandle = setInterval(() => {
+    flushResolverCounters().catch(() => {});
+  }, 5 * 60_000);
+  _counterFlusherHandle.unref?.();
+  console.log("[RESOLVER-COUNTERS] Periodic flush scheduled every 5 minutes.");
+}
+
+/**
+ * stopResolverCounterFlusher — clears the periodic interval (used in tests / shutdown).
+ */
+export function stopResolverCounterFlusher(): void {
+  if (_counterFlusherHandle) {
+    clearInterval(_counterFlusherHandle);
+    _counterFlusherHandle = null;
+  }
 }
 
 // ─── Task #995: Advisory artifact renderer ───────────────────────────────

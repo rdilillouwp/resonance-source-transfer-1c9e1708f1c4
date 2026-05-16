@@ -798,6 +798,13 @@ app.use((req, res, next) => {
     startReceiptArchiveScheduler();
   });
 
+  // Task #1519: Load persisted resolver counters from DB and start periodic flush.
+  bindGate.then(async () => {
+    const { loadResolverCounters, startResolverCounterFlusher } = await import("./lib/runtime/final-answer-resolver");
+    await loadResolverCounters();
+    startResolverCounterFlusher();
+  });
+
   let isShuttingDown = false;
   const shutdown = async (signal: string) => {
     if (isShuttingDown) return;
@@ -814,6 +821,15 @@ app.use((req, res, next) => {
       process.exit(0);
     }, HARD_EXIT_MS);
     hardTimer.unref();
+
+    // Task #1519: Flush resolver counters to DB before draining sessions.
+    try {
+      const { flushResolverCounters, stopResolverCounterFlusher } = await import("./lib/runtime/final-answer-resolver");
+      stopResolverCounterFlusher();
+      await flushResolverCounters();
+    } catch (flushErr) {
+      console.error("[SHUTDOWN] Resolver counter flush failed (non-fatal):", flushErr);
+    }
 
     // Task #758: stop background workers first so they don't queue work mid-drain.
     stopAllWorkers();

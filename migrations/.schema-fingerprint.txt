@@ -977,6 +977,9 @@ col research_citations.relevance_score type=integer/int4 null=NO default=0
 col research_citations.session_id type=integer/int4 null=NO default=
 col research_citations.source_api type=text/text null=NO default=
 col research_citations.year type=integer/int4 null=YES default=
+col resolver_accumulated_counters.counters type=jsonb/jsonb null=NO default=
+col resolver_accumulated_counters.id type=integer/int4 null=NO default=1
+col resolver_accumulated_counters.updated_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
 col resonance_patterns.archetype_cluster type=ARRAY/_text null=NO default='{}'::text[]
 col resonance_patterns.average_resonance_score type=numeric/numeric null=NO default='0'::numeric
 col resonance_patterns.behavior_signature type=json/json null=YES default=
@@ -1426,6 +1429,7 @@ con regression_benchmark_runs p regression_benchmark_runs_pkey: PRIMARY KEY (id)
 con regression_benchmark_runs u regression_benchmark_runs_run_key_key: UNIQUE (run_key)
 con research_citations p research_citations_pkey: PRIMARY KEY (id)
 con research_citations f research_citations_session_id_sessions_id_fk: FOREIGN KEY (session_id) REFERENCES sessions(id)
+con resolver_accumulated_counters p resolver_accumulated_counters_pkey: PRIMARY KEY (id)
 con resonance_patterns p resonance_patterns_pkey: PRIMARY KEY (id)
 con rewards_claimed f rewards_claimed_invite_code_id_invite_codes_id_fk: FOREIGN KEY (invite_code_id) REFERENCES invite_codes(id)
 con rewards_claimed p rewards_claimed_pkey: PRIMARY KEY (id)
@@ -1602,6 +1606,7 @@ idx referrals.referrals_pkey: CREATE UNIQUE INDEX referrals_pkey ON public.refer
 idx regression_benchmark_runs.regression_benchmark_runs_pkey: CREATE UNIQUE INDEX regression_benchmark_runs_pkey ON public.regression_benchmark_runs USING btree (id)
 idx regression_benchmark_runs.regression_benchmark_runs_run_key_key: CREATE UNIQUE INDEX regression_benchmark_runs_run_key_key ON public.regression_benchmark_runs USING btree (run_key)
 idx research_citations.research_citations_pkey: CREATE UNIQUE INDEX research_citations_pkey ON public.research_citations USING btree (id)
+idx resolver_accumulated_counters.resolver_accumulated_counters_pkey: CREATE UNIQUE INDEX resolver_accumulated_counters_pkey ON public.resolver_accumulated_counters USING btree (id)
 idx resonance_patterns.resonance_patterns_pkey: CREATE UNIQUE INDEX resonance_patterns_pkey ON public.resonance_patterns USING btree (id)
 idx rewards_claimed.rewards_claimed_code_type_idx: CREATE UNIQUE INDEX rewards_claimed_code_type_idx ON public.rewards_claimed USING btree (invite_code_id, reward_type)
 idx rewards_claimed.rewards_claimed_pkey: CREATE UNIQUE INDEX rewards_claimed_pkey ON public.rewards_claimed USING btree (id)
