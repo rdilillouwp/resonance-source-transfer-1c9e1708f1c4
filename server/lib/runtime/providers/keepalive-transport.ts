@@ -139,28 +139,30 @@ export function initKeepAliveTransport(): void {
 
   _config = resolveConfig();
 
-  _agent = new Agent({
-    connections: _config.connections,
-    keepAliveTimeout: _config.keepAliveTimeoutMs,
-    keepAliveMaxTimeout: _config.keepAliveMaxTimeoutMs,
-    headersTimeout: _config.headersTimeoutMs,
-    bodyTimeout: _config.bodyTimeoutMs,
-    pipelining: _config.pipelining,
-    factory: (origin, opts) => {
-      const pool = new Pool(origin as string | URL, opts);
-      _pools.set(originKey(origin), pool);
-      return pool;
-    },
-  });
-
   try {
+    _agent = new Agent({
+      connections: _config.connections,
+      keepAliveTimeout: _config.keepAliveTimeoutMs,
+      keepAliveMaxTimeout: _config.keepAliveMaxTimeoutMs,
+      headersTimeout: _config.headersTimeoutMs,
+      bodyTimeout: _config.bodyTimeoutMs,
+      pipelining: _config.pipelining,
+      factory: (origin, opts) => {
+        const pool = new Pool(origin as string | URL, opts);
+        _pools.set(originKey(origin), pool);
+        return pool;
+      },
+    });
     setGlobalDispatcher(_agent);
   } catch {
-    // Defensive: if undici refuses to install (e.g. test env mocked it),
-    // we fall back to defaults rather than crashing the server. We also
-    // flip the public flag to false so observability accurately reflects
-    // that the explicit pool is NOT in effect — otherwise admin readouts
-    // would claim keep-alive is on while metrics stay at zero.
+    // Defensive: if undici Agent construction or dispatcher install fails
+    // (e.g. test env resource constraints, mocked undici, or parallel
+    // worker thread contention), fall back to defaults rather than
+    // crashing the module load. Without this guard, an unhandled throw
+    // from new Agent() propagates through the module-level
+    // initKeepAliveTransport() call and corrupts the CJS export object,
+    // causing resolveProviderCallTimeoutMs and other exports to appear as
+    // undefined in subsequent imports (Task #1543 full-suite flake).
     _agent = null;
     _sharedKeepAlive = false;
   }

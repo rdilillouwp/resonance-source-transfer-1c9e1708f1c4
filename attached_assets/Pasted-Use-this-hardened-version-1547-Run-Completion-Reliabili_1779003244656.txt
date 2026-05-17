@@ -1,0 +1,811 @@
+Use this hardened version:
+
+#1547 - Run Completion Reliability Hardening
+
+What & Why
+
+Sessions are failing to complete reliably because provider failure handling, baseline execution, provider health state, and terminal completion are not governed by one consistent run-completion contract.
+
+The immediate trigger is Anthropic credit exhaustion returning HTTP 400. The system currently treats this as a hard non-retryable provider failure instead of a failover condition. That causes protocol phases and baseline generation to fail even when OpenAI is available.
+
+But the deeper issue is broader:
+
+* protocol phases and baseline calls do not share equivalent failover behavior
+* provider health does not distinguish exhausted credits from transient degradation
+* baseline generation can remain running/unresolved after protocol output is ready
+* finalization can complete while baseline is still incomplete
+* stuck sessions with zero completed phases sit too long before recovery
+* startup integrity scans report corrupt states that are actually intentional baseline-unavailable states
+* provider recovery requires restart instead of periodic reprobe
+* admin health UI does not tell operators what action is needed
+
+This task hardens the full run-completion path without changing protocol reasoning, synthesis logic, publication taxonomy, scoring, or output behavior.
+
+The goal is:
+
+A session should complete cleanly when at least one healthy provider is available.
+
+A provider credit failure should degrade/fail over, not collapse the run.
+
+A completed protocol session must not leave baseline state ambiguous.
+
+Provider health must be explicit, actionable, and recoverable.
+
+Done Looks Like
+
+Provider failover
+
+When Anthropic or any provider returns a credit/quota exhaustion error, the system:
+
+* classifies it as credits_exhausted
+* marks that provider unhealthy for future calls
+* skips that provider on subsequent attempts
+* fails over to the next healthy provider, usually OpenAI
+* does this for both protocol phases and baseline generation
+
+Credit/quota exhaustion includes provider errors such as:
+
+* credit balance too low
+* insufficient credits
+* quota exceeded
+* insufficient_quota
+* billing quota exceeded
+* account balance exhausted
+* payment required
+* usage limit exhausted
+
+Baseline reliability
+
+Baseline generation:
+
+* attempts provider failover before marking itself unavailable
+* records every attempted provider
+* records the failure reason per provider
+* never silently fails
+* never remains indefinitely running after terminal session completion
+
+Finalization safety
+
+A session is not marked completed while baseline is still actively running unless the finalization gate first waits a bounded period.
+
+If baseline remains unresolved after the wait window, the system explicitly marks baseline as:
+
+* timed_out
+* unavailable
+* failed_over
+* or credits_exhausted
+
+depending on the cause.
+
+No terminal session should contain ambiguous baseline state.
+
+Health state
+
+Provider health distinguishes:
+
+* healthy
+* transient_degraded
+* rate_limited
+* credits_exhausted
+* auth_invalid
+* provider_unavailable
+* unknown
+
+credits_exhausted is treated as persistent until a health reprobe succeeds.
+
+Preflight behavior
+
+At session creation, the system checks provider health.
+
+If the requested provider is credits_exhausted but a healthy fallback exists:
+
+* allow the session
+* route automatically to fallback
+* do not reject the user
+
+If the requested provider is credits_exhausted and no healthy fallback exists:
+
+* reject before creating a session row
+* return clear 503
+* do not consume tokens
+* do not create half-started runs
+
+Watchdog behavior
+
+Sessions stuck at zero completed phases are detected and recovered faster.
+
+If a session is in progress, has user input, and has completed zero phases after 3 minutes:
+
+* classify as early-phase stall
+* restart/recover/fail according to existing watchdog policy
+* do not wait the full 8-minute stuck-session threshold
+
+Provider recovery
+
+Provider health reprobes run every 10 minutes.
+
+If a previously exhausted/degraded provider becomes healthy again:
+
+* clear the degraded/exhausted state
+* log recovery
+* re-enable provider for future failover chains
+* no server restart required
+
+Admin visibility
+
+Admin provider health panel clearly shows:
+
+* Credits Exhausted
+* Rate Limited
+* Auth Invalid
+* Provider Unavailable
+* Transient Degraded
+* Healthy
+
+For credits_exhausted, show operator guidance:
+
+* billing/account action required
+* provider will be retried by background health probe
+* failover providers remain active if available
+
+Integrity scans
+
+raw_missing_formatted_present should not appear for new intentional baseline-unavailable states.
+
+Do not write fake baseline text into standard_output unless no structured status fields exist.
+
+Preferred fix:
+
+* use explicit baseline status fields
+* update integrity scan to recognize those fields
+* do not pollute baseline content with sentinel strings
+
+Out of Scope
+
+Do not change:
+
+* protocol phase logic
+* routing semantics
+* synthesis logic
+* final-answer resolver logic
+* publication taxonomy
+* certification/advisory thresholds
+* QA prompt set
+* comparison panel UI behavior except provider-health badge display
+* pricing
+* invite-code behavior
+* attachment architecture
+* benchmark scoring
+
+Do not add:
+
+* new providers
+* new retry architecture
+* new baseline UI redesign
+* new protocol phases
+* new output states
+
+Keepalive test export/import repair may be included only if required to restore green tests.
+
+Routes label cleanup may be included only if behavior is unchanged.
+
+Core Run-Completion Contract
+
+A run may end only in one of these coherent states:
+
+State 1 — Protocol complete, baseline complete
+
+* protocol output available
+* baseline output available
+* session terminal
+* comparison panel fully populated
+
+State 2 — Protocol complete, baseline unavailable after failover
+
+* protocol output available
+* baseline attempted all eligible providers
+* baseline marked unavailable with explicit reason
+* session terminal
+* no baseline still running
+
+State 3 — Protocol complete, baseline timed out
+
+* protocol output available
+* baseline still unresolved after bounded wait
+* baseline marked timed_out
+* session terminal
+* no baseline still running
+
+State 4 — Protocol failed genuinely
+
+* no recoverable protocol provider exists
+* all failover attempts exhausted
+* failure reason explicit
+* session terminal
+
+State 5 — Rejected before run
+
+* requested provider unavailable
+* no fallback provider available
+* session row not created
+* user receives clear 503
+
+Forbidden states:
+
+* completed session with baseline_status = running
+* completed session with baseline null and no reason
+* provider credit exhaustion treated as non-retryable runtime failure
+* Anthropic 400 causing run failure when OpenAI is healthy
+* baseline single-provider failure without failover attempt
+* raw_missing_formatted_present for intentional baseline-unavailable state
+* stuck zero-phase session waiting 8+ minutes
+* provider remains disabled after recovery until restart
+
+Implementation Steps
+
+Step 1 — Classify provider credit/quota exhaustion correctly
+
+Files:
+
+* server/lib/runtime/retry-manager.ts
+* server/lib/runtime/providers/index.ts
+* server/lib/provider-health.ts
+
+Update provider error classification.
+
+HTTP 400 is not automatically non-retryable.
+
+If HTTP 400 body contains quota/credit/billing exhaustion signals, classify as:
+
+credits_exhausted
+
+and make it failover-triggering.
+
+Detection should inspect:
+
+* status code
+* provider error body
+* error message
+* provider-specific error type/code if available
+
+Recognize examples:
+
+credit balance is too low
+insufficient_quota
+quota exceeded
+billing quota exceeded
+credits exhausted
+insufficient credits
+payment required
+account balance too low
+usage limit exceeded
+
+Do not classify all 400s as retryable.
+
+Still treat these as non-retryable request errors:
+
+* malformed request
+* invalid model
+* invalid input
+* context length exceeded
+* invalid API key format
+* schema validation error
+
+Acceptance:
+
+* Anthropic credit exhaustion triggers failover
+* malformed 400 does not trigger blind failover
+* provider health is updated to credits_exhausted
+* next call skips exhausted provider
+
+Step 2 — Add explicit provider health states
+
+Files:
+
+* server/lib/provider-health.ts
+* provider health types
+* admin provider health API route if applicable
+
+Add or normalize provider health enum:
+
+healthy
+transient_degraded
+rate_limited
+credits_exhausted
+auth_invalid
+provider_unavailable
+unknown
+
+Rules:
+
+* credits_exhausted persists until reprobe succeeds
+* auth_invalid persists until reprobe succeeds
+* rate_limited may be temporary
+* transient_degraded may clear after successful call
+* provider_unavailable covers network/provider outage
+
+Acceptance:
+
+* exhausted billing state is not shown as generic degraded
+* provider failover chain can exclude credits_exhausted providers
+* admin UI can distinguish operator action required
+
+Step 3 — Update failover provider selection
+
+Files:
+
+* server/lib/runtime/retry-manager.ts
+* server/lib/runtime/providers/index.ts
+
+Failover chain must skip providers marked:
+
+* credits_exhausted
+* auth_invalid
+* provider_unavailable if fresh
+* disabled/unconfigured
+
+But it may include providers marked:
+
+* transient_degraded
+* rate_limited
+
+only according to existing retry/backoff logic.
+
+Precedence:
+
+1. requested provider if healthy
+2. configured failover providers
+3. degraded providers only if no healthy provider exists and policy allows
+4. never use credits_exhausted unless reprobe has cleared it
+
+Acceptance:
+
+* if Anthropic credits exhausted and OpenAI healthy, calls go to OpenAI
+* if all providers exhausted/unavailable, fail cleanly
+* exhausted provider does not burn retry slots repeatedly
+
+Step 4 — Add failover to baseline-runner
+
+File:
+
+* server/lib/runtime/baseline-runner.ts
+
+Baseline currently makes one provider call.
+
+Refactor baseline generation to use the same provider failover chain as protocol phases.
+
+Required behavior:
+
+* try primary provider
+* if retryable/failover-triggering error occurs, try next healthy provider
+* record every attempt
+* record provider, status, error code, and duration
+* write final baseline output if any provider succeeds
+* only mark unavailable after all eligible providers fail
+
+Do not make baseline use protocol reasoning pipeline.
+
+This is provider failover only.
+
+Acceptance:
+
+* baseline fails over Anthropic → OpenAI
+* baseline unavailable only after all providers fail
+* baseline records failure reason
+* baseline hooks log errors instead of swallowing them silently
+
+Step 5 — Raise baseline retry limit carefully
+
+File:
+
+* server/lib/runtime/baseline-runner.ts
+
+Raise:
+
+BASELINE_MAX_RETRIES = 3
+
+But define semantics clearly:
+
+* per provider or total attempts must be explicit
+* avoid multiplying retries across providers uncontrollably
+* include max total provider attempts guard
+
+Recommended:
+
+maxAttemptsPerProvider = 1 or 2
+maxTotalBaselineAttempts = 3
+
+Do not allow baseline to delay session completion indefinitely.
+
+Acceptance:
+
+* baseline gets reasonable recovery opportunity
+* no runaway retry loop
+* finalization wait remains bounded
+
+Step 6 — Fix baseline completion race
+
+Files:
+
+* server/lib/runtime/finalization-gate.ts
+* server/routes.ts
+* storage baseline update methods
+
+At finalization:
+
+If protocol output is ready but baseline_status is still running:
+
+* wait up to 30 seconds
+* poll every 3 seconds
+* if baseline resolves, proceed normally
+* if still running after 30 seconds:
+    * mark baseline_status = timed_out
+    * record baseline_error_code = baseline_timeout_at_finalization
+    * record baseline_completed_at
+    * allow protocol completion
+
+Forbidden:
+
+* leaving baseline_status running after session terminal
+* marking baseline unavailable without reason
+* blocking protocol completion forever
+
+Acceptance:
+
+* completed sessions never show baseline running
+* baseline timeout is explicit
+* UI can distinguish baseline timeout from protocol failure
+
+Step 7 — Do not use fake standard_output sentinel unless unavoidable
+
+Original proposal suggested:
+
+standard_output = "__baseline_unavailable__"
+
+Do not do this unless there are no structured fields available.
+
+Preferred model:
+
+Add or use structured fields:
+
+baseline_status
+baseline_error_code
+baseline_provider_attempts
+baseline_completed_at
+baseline_final_provider
+
+Update integrity scan to treat these as intentional:
+
+baseline_status IN ('timed_out', 'unavailable', 'credits_exhausted', 'failed_over')
+AND standard_output IS NULL
+
+as valid.
+
+Only if schema constraints absolutely require non-null standard_output, use a sentinel, but then:
+
+* never render sentinel to users
+* never include sentinel in benchmark comparisons
+* never treat sentinel as baseline text
+* strip it from exports
+* document it clearly
+
+Acceptance:
+
+* no raw_missing_formatted_present for intentional unavailable baseline
+* no fake baseline appears in UI/export/benchmark
+
+Step 8 — Add session creation preflight check
+
+Files:
+
+* server/routes.ts
+* public run route
+* comparison route
+
+Before session row creation:
+
+Check requested provider health.
+
+If requested provider is credits_exhausted:
+
+* if healthy fallback exists:
+    * proceed
+    * mark selected provider as fallback
+    * record preflight provider substitution
+* if no fallback exists:
+    * return HTTP 503
+    * clear user message
+    * do not create session
+    * do not consume tokens
+
+Suggested user message:
+
+The selected AI provider is temporarily unavailable because its account quota is exhausted. No fallback provider is currently available. Please try again later.
+
+Admin log should include exact provider and reason.
+
+Acceptance:
+
+* no dead session created when no provider can run
+* fallback allows session when possible
+* user-facing error is clear and non-technical
+
+Step 9 — Periodic provider health reprobes
+
+File:
+
+* server/index.ts
+* server/lib/provider-health.ts
+
+Add background reprobe worker:
+
+interval = 10 minutes
+
+For each configured provider:
+
+* run lightweight health probe
+* if success:
+    * mark healthy
+    * clear credits_exhausted/degraded/rate_limited
+    * log provider recovery
+* if failure:
+    * update status using classifier
+    * do not spam logs
+
+Requirements:
+
+* interval must not duplicate on hot reload
+* interval must shut down cleanly
+* probe must be low-cost
+* probe must not consume large tokens
+* failures must not crash server
+
+Acceptance:
+
+* recharged provider becomes available without restart
+* repeated failures do not flood logs
+* provider state is current enough for preflight
+
+Step 10 — Admin provider health panel update
+
+Files:
+
+* admin provider health component/page
+* provider health API response if needed
+
+Add distinct badge:
+
+Credits Exhausted
+
+Do not display it as generic degraded.
+
+Show:
+
+* provider name
+* status
+* last probe time
+* last error code/message summary
+* next reprobe interval
+* whether fallback is available
+
+For Anthropic, optionally show billing guidance link if already allowed in UI patterns.
+
+No major redesign.
+
+Acceptance:
+
+* operator immediately sees billing/quota issue
+* operator can distinguish transient vs permanent-until-recharged
+
+Step 11 — Tighten early-phase stall detection
+
+Files:
+
+* stuck-session-watchdog
+* session recovery logic
+
+Current stuck threshold is too long for sessions that never complete phase 1.
+
+Add early stall rule:
+
+If:
+
+status = in_progress
+completed_count = 0
+created_at older than 3 minutes
+user input exists
+not currently inside active provider call
+
+then:
+
+* classify as early_phase_stall
+* run existing recovery/restart/fail policy
+* do not wait 8 minutes
+
+Guard against false positives:
+
+* do not kill session during an active provider call if heartbeat is fresh
+* do not kill known long-running document sessions if phase call is active
+* use last progress timestamp / heartbeat if available
+
+Acceptance:
+
+* dead-at-start sessions recover within 2–3 minutes
+* legitimate long first phase is not killed while active
+
+Step 12 — Fix keepalive transport test export/import only if blocking
+
+Files:
+
+* server/lib/runtime/providers/keepalive-transport.ts
+* tests/unit/keepalive-transport.test.ts
+
+Issue:
+
+resolveProviderCallTimeoutMs is not a function
+
+Fix export/import mismatch.
+
+Do not change timeout behavior unless test proves the current behavior is wrong.
+
+Acceptance:
+
+* all keepalive transport tests pass
+* no runtime timeout policy changes unless directly required
+
+Step 13 — Baseline error label consistency only if behavior unchanged
+
+File:
+
+* server/routes.ts
+
+Normalize baseline unavailable strings only if this does not change runtime behavior.
+
+Allowed:
+
+Baseline unavailable
+
+Not allowed:
+
+* changing retry behavior
+* changing publication state
+* changing comparison semantics
+
+Acceptance:
+
+* labels consistent
+* no behavior drift
+
+Required Tests
+
+Add targeted tests covering:
+
+Provider classification
+
+* Anthropic credit-exhaustion HTTP 400 classified as credits_exhausted
+* quota/credit 400 triggers failover
+* malformed 400 does not trigger failover
+
+Protocol failover
+
+* protocol phase fails Anthropic credits_exhausted → retries OpenAI
+* exhausted provider skipped on next call
+
+Baseline failover
+
+* baseline Anthropic credits_exhausted → retries OpenAI
+* baseline unavailable only after all providers fail
+* baseline provider attempts recorded
+
+Finalization race
+
+* baseline running during finalization waits up to bounded window
+* baseline resolved during wait → normal completion
+* baseline unresolved after wait → baseline_status timed_out and session completes
+
+Preflight
+
+* requested provider exhausted + fallback available → session proceeds via fallback
+* requested provider exhausted + no fallback → 503 before session row creation
+
+Health reprobe
+
+* credits_exhausted provider becomes healthy after successful reprobe
+* reprobe failure does not crash process
+
+Watchdog
+
+* 0-phase stalled session recovers at 3 minutes
+* active first-phase call with fresh heartbeat is not killed
+
+Integrity scan
+
+* standard_output null + baseline_status timed_out/unavailable is valid
+* no raw_missing_formatted_present for intentional baseline-unavailable state
+
+Keepalive
+
+* resolveProviderCallTimeoutMs export/import works
+* existing timeout tests pass
+
+Verification Commands
+
+Run:
+
+npm run check
+npx vitest run tests/unit/keepalive-transport.test.ts
+npx vitest run
+npm run test:contracts
+npm run verify-migrations
+
+If full test names differ, use the repository’s canonical commands.
+
+Production Verification
+
+After merge:
+
+Run one targeted production session with Anthropic marked/exhausted or simulated:
+
+Expected:
+
+* protocol routes to OpenAI
+* baseline routes to OpenAI
+* no session failure from Anthropic 400
+* baseline_status resolves
+* admin health shows Anthropic credits_exhausted
+* provider reprobe scheduled
+
+Then run a normal OpenAI-backed session:
+
+Expected:
+
+* no regression
+* baseline completes
+* protocol completes
+* no integrity scan warning
+
+Acceptance Criteria
+
+Task is complete only if:
+
+* credit/quota 400s trigger failover
+* baseline uses failover chain
+* finalization never leaves baseline running
+* no fake baseline text appears in UI/output/export
+* provider health distinguishes credits_exhausted
+* preflight rejects only when no fallback exists
+* periodic reprobe can re-enable provider
+* zero-phase sessions recover faster
+* tests pass
+* no protocol behavior changes
+* no publication taxonomy changes
+* no synthesis changes
+
+Rollback Rule
+
+If this task causes regressions in:
+
+* protocol phase execution
+* synthesis output
+* publication state
+* finalization resolver
+* ADES behavior
+* QA-1280 outputs
+
+stop and revert this task.
+
+Do not patch unrelated runtime layers inside this task.
+
+Relevant Files
+
+* server/lib/runtime/retry-manager.ts
+* server/lib/runtime/providers/index.ts
+* server/lib/runtime/providers/keepalive-transport.ts
+* server/lib/runtime/baseline-runner.ts
+* server/lib/runtime/finalization-gate.ts
+* server/lib/provider-health.ts
+* server/routes.ts
+* server/index.ts
+* stuck-session watchdog file
+* admin provider health component/page
+* tests/unit/keepalive-transport.test.ts

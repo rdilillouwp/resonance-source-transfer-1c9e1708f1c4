@@ -19,6 +19,7 @@ export {
   isKeepAliveEnabled,
   getKeepAlivePoolConfig,
   getKeepAlivePoolMetrics,
+  resolveProviderCallTimeoutMs,
   type KeepAlivePoolConfig,
   type KeepAlivePoolMetrics,
 } from "./keepalive-transport";

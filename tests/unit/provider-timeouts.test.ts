@@ -17,7 +17,7 @@
 // caller-supplied externalSignal aborts the fetch immediately — which exercises
 // exactly the same abort wiring that the local ceiling timer would trigger.
 
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { callAnthropic } from "../../server/lib/runtime/providers/anthropic";
 import { callGemini } from "../../server/lib/runtime/providers/gemini";
 
@@ -117,13 +117,19 @@ describe("callAnthropic — hard-timeout + bounded retry", () => {
 });
 
 describe("provider local 60s ceiling — fake timers", () => {
-  // Pin the per-provider DEFAULT 60s ceiling explicitly. Real time would
-  // make this test 60+ seconds; vi.useFakeTimers() lets us advance the
-  // wall clock instantly so the local AbortController fires its
-  // setTimeout() callback, which in turn aborts the in-flight fetch.
-  // This exercises the branch where NO externalSignal is passed and the
-  // upstream simply hangs forever — the ceiling is the only thing that
-  // can cancel the call.
+  // Pin the per-provider ceiling to 60 s via the env-var so the test
+  // advances fake time by exactly 60_001 ms and the provider's internal
+  // AbortController fires.  After #1543 the providers read the ceiling
+  // dynamically (default 180 s), so we must set it explicitly here.
+  // The afterEach below always restores real timers so a test timeout
+  // cannot leave fake timers installed for subsequent describe blocks.
+  beforeEach(() => {
+    process.env.PROVIDER_CALL_TIMEOUT_MS = "60000";
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    delete process.env.PROVIDER_CALL_TIMEOUT_MS;
+  });
 
   it("callAnthropic aborts at the local 60s ceiling when no externalSignal is passed", async () => {
     vi.useFakeTimers();
