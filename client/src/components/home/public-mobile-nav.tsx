@@ -145,7 +145,9 @@ export function PublicMobileBottomNav({ activeSection, onSelect, isAuthenticated
       >
         <div className="flex items-center justify-around h-14 px-1">
           {[...primaryItems, VERIFY_PRIMARY_ITEM].map(item => {
-            const isActive = SECTION_KEYS.has(item.key) && activeSection === item.key;
+            const isActive = SECTION_KEYS.has(item.key)
+              ? location === "/" && activeSection === item.key
+              : item.path === location;
             return (
               <button
                 key={item.key}
