@@ -37,7 +37,17 @@ interface MirrorDriftStatus {
   truncated: boolean;
 }
 
-type ProviderHealthStatus = "ok" | "degraded" | "unconfigured" | "pending";
+// Task #1547 — Extended health states mirroring server/lib/provider-health.ts.
+type ProviderHealthStatus =
+  | "ok"
+  | "degraded"
+  | "credits_exhausted"
+  | "rate_limited"
+  | "auth_invalid"
+  | "transient_degraded"
+  | "provider_unavailable"
+  | "unconfigured"
+  | "pending";
 
 interface ProviderHealthResult {
   status: ProviderHealthStatus;
@@ -423,11 +433,57 @@ const PROVIDER_LABEL: Record<string, string> = {
   gemini: "Gemini",
 };
 
+// Task #1547 — Operator-facing guidance per health state.
+const PROVIDER_HEALTH_GUIDANCE: Partial<Record<ProviderHealthStatus, string>> = {
+  credits_exhausted: "Credit balance exhausted. Top up at the provider's billing console to restore failover capability.",
+  rate_limited: "Provider is throttling requests. Reduce call volume or upgrade plan.",
+  auth_invalid: "API key rejected (401/403). Rotate the server-side key.",
+  transient_degraded: "Transient probe failure (5xx / network). Provider kept in failover chain — may self-heal.",
+  degraded: "Probe failed. Check provider status and server-side API key.",
+  unconfigured: "No API key configured. Set the server-side key to enable this provider.",
+  provider_unavailable: "Provider returned an unexpected error. Check provider status page.",
+};
+
 function ProviderHealthBadge({ result }: { result: ProviderHealthResult }) {
   if (result.status === "ok") {
     return (
       <Badge className="bg-emerald-500/15 text-emerald-400 border-emerald-500/30" data-testid="provider-health-badge-ok">
         <CheckCircle2 className="w-3 h-3 mr-1" /> OK
+      </Badge>
+    );
+  }
+  if (result.status === "credits_exhausted") {
+    return (
+      <Badge className="bg-orange-500/15 text-orange-400 border-orange-500/40" data-testid="provider-health-badge-credits-exhausted">
+        <AlertTriangle className="w-3 h-3 mr-1" /> Credits Exhausted
+      </Badge>
+    );
+  }
+  if (result.status === "rate_limited") {
+    return (
+      <Badge className="bg-amber-500/15 text-amber-400 border-amber-500/40" data-testid="provider-health-badge-rate-limited">
+        <Wifi className="w-3 h-3 mr-1" /> Rate Limited
+      </Badge>
+    );
+  }
+  if (result.status === "auth_invalid") {
+    return (
+      <Badge className="bg-red-500/15 text-red-400 border-red-500/40" data-testid="provider-health-badge-auth-invalid">
+        <ShieldAlert className="w-3 h-3 mr-1" /> Auth Invalid
+      </Badge>
+    );
+  }
+  if (result.status === "transient_degraded") {
+    return (
+      <Badge className="bg-yellow-500/15 text-yellow-400 border-yellow-500/30" data-testid="provider-health-badge-transient-degraded">
+        <WifiOff className="w-3 h-3 mr-1" /> Transient
+      </Badge>
+    );
+  }
+  if (result.status === "provider_unavailable") {
+    return (
+      <Badge className="bg-red-500/15 text-red-400 border-red-500/40" data-testid="provider-health-badge-provider-unavailable">
+        <WifiOff className="w-3 h-3 mr-1" /> Unavailable
       </Badge>
     );
   }
@@ -555,6 +611,16 @@ function ProviderHealthPanel() {
                     </div>
                   </div>
                 </div>
+                {/* Task #1547 — Operator guidance for non-ok states */}
+                {r.status !== "ok" && r.status !== "pending" && PROVIDER_HEALTH_GUIDANCE[r.status] && (
+                  <div
+                    className="mt-1 rounded p-2 text-xs text-amber-300/80 break-words"
+                    style={{ background: "rgba(251,191,36,0.06)", border: "1px solid rgba(251,191,36,0.18)" }}
+                    data-testid={`provider-health-guidance-${p}`}
+                  >
+                    {PROVIDER_HEALTH_GUIDANCE[r.status]}
+                  </div>
+                )}
                 {r.error && (
                   <div
                     className="mt-1 rounded p-2 text-xs font-mono text-red-300/80 break-words"

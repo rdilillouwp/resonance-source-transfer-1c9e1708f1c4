@@ -2,7 +2,7 @@ import type { PhaseDefinition, PhaseExecutionContext, PhaseExecutionResult } fro
 import { validatePhaseOutput } from "./validators";
 import { checkHardlockConditions } from "./hardlock-manager";
 import { logRetry, logSecurityViolation, logTelemetryEvent, logSessionEvent } from "./audit-logger";
-import { callModel, getFailoverProviders, isRetryableProviderError } from "./providers";
+import { callModel, getFailoverProviders, isProviderCreditExhausted, isRetryableProviderError, isCreditsExhaustedError, setProviderCreditExhausted } from "./providers";
 import type { ProviderName } from "./providers";
 import { hashPrompt } from "./validators";
 import { buildPhasePrompt, sanitizePriorOutput } from "./executors/phase-executor";
@@ -496,6 +496,21 @@ export async function executeWithRetry(
   let activeProvider: ProviderName = ctx.provider as ProviderName;
   const failoverProviders = getFailoverProviders(ctx.provider as ProviderName, ctx.userApiKey);
 
+  // Task #1547 — If the primary provider is already runtime-marked credit-exhausted
+  // before this session even makes a call, skip it proactively and start from the
+  // first viable alternative. This avoids consuming a phase attempt on a known-dead
+  // provider, which would waste retry budget and delay the session.
+  if (isProviderCreditExhausted(activeProvider) && failoverProviders.length > 0) {
+    const preSkipTarget = failoverProviders[0];
+    console.warn(`[RETRY-MANAGER] Session ${ctx.sessionId}: primary "${activeProvider}" pre-marked credit-exhausted — starting with "${preSkipTarget}"`);
+    logSessionEvent(ctx.sessionId, "provider_primary_skipped_exhausted", {
+      fromProvider: activeProvider,
+      toProvider: preSkipTarget,
+      timestamp: Date.now(),
+    }).catch(() => {});
+    activeProvider = preSkipTarget;
+  }
+
   // Task #1052 step 2 — carried across retry-loop iterations so the
   // deterministic phrase-strip path and the post-call length guard can
   // both see the same `sanitizedLastOutput` and parsed phrase set without
@@ -911,8 +926,19 @@ export async function executeWithRetry(
         };
       }
 
-      if (isRetryableProviderError(error) && failoverProviders.length > 1) {
-        const currentIdx = failoverProviders.indexOf(activeProvider);
+      const isCreditExhaustion = isCreditsExhaustedError(error);
+      if (isCreditExhaustion) {
+        setProviderCreditExhausted(activeProvider as ProviderName);
+        console.warn(`[RETRY-MANAGER] Session ${ctx.sessionId} phase=${phase.id}: provider "${activeProvider}" credit exhaustion — marking exhausted and triggering failover`);
+      }
+      // Task #1547 — Compute currentIdx BEFORE the failover gate so we can correctly
+      // handle the case where the exhausted primary was pre-excluded from the chain
+      // (activeProvider not found → currentIdx = -1, fi starts at 0).  The old
+      // `length > 1` guard was wrong: a single-entry chain ["openai"] is valid when
+      // the primary "anthropic" is not in the list at all.
+      const currentIdx = failoverProviders.indexOf(activeProvider);
+      const hasFailoverCandidates = currentIdx + 1 < failoverProviders.length;
+      if ((isRetryableProviderError(error) || isCreditExhaustion) && hasFailoverCandidates) {
         let failedOver = false;
         // Task #1358 Step 8 — mark this session as fallback-eligible now
         // that we know the primary provider has a retryable error and

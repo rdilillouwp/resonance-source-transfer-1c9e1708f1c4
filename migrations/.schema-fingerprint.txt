@@ -1080,6 +1080,8 @@ col sessions.advisory_reason type=text/text null=YES default=
 col sessions.analysis_type type=json/json null=YES default=
 col sessions.archetype_prediction type=json/json null=YES default=
 col sessions.artifact_document type=jsonb/jsonb null=YES default=
+col sessions.baseline_completed_at type=timestamp without time zone/timestamp null=YES default=
+col sessions.baseline_error_code type=text/text null=YES default=
 col sessions.baseline_last_attempt_at type=timestamp without time zone/timestamp null=YES default=
 col sessions.baseline_last_error type=text/text null=YES default=
 col sessions.baseline_retry_available type=boolean/bool null=NO default=false

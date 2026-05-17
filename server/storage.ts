@@ -293,11 +293,13 @@ export interface IStorage {
   // is allowed to attempt another retry given the persisted retry count.
   setBaselineStatus(
     sessionId: number,
-    status: "pending" | "running" | "retrying" | "succeeded" | "failed",
+    status: "pending" | "running" | "retrying" | "succeeded" | "failed" | "timed_out" | "credits_exhausted" | "failed_over" | "unavailable",
     opts?: {
       retryAvailable?: boolean;
       lastError?: string | null;
       bumpAttemptAt?: boolean;
+      errorCode?: string | null;
+      completedAt?: Date | null;
     },
   ): Promise<void>;
   incrementBaselineRetryCount(sessionId: number): Promise<{ count: number }>;
@@ -2054,11 +2056,13 @@ export class DatabaseStorage implements IStorage {
   // ─────────────────────────────────────────────────────────────────────
   async setBaselineStatus(
     sessionId: number,
-    status: "pending" | "running" | "retrying" | "succeeded" | "failed",
+    status: "pending" | "running" | "retrying" | "succeeded" | "failed" | "timed_out" | "credits_exhausted" | "failed_over" | "unavailable",
     opts: {
       retryAvailable?: boolean;
       lastError?: string | null;
       bumpAttemptAt?: boolean;
+      errorCode?: string | null;
+      completedAt?: Date | null;
     } = {},
   ): Promise<void> {
     await retryQuery(async () => {
@@ -2066,6 +2070,8 @@ export class DatabaseStorage implements IStorage {
       if (opts.retryAvailable !== undefined) patch.baselineRetryAvailable = opts.retryAvailable;
       if (opts.lastError !== undefined) patch.baselineLastError = opts.lastError;
       if (opts.bumpAttemptAt) patch.baselineLastAttemptAt = new Date();
+      if (opts.errorCode !== undefined) patch.baselineErrorCode = opts.errorCode;
+      if (opts.completedAt !== undefined) patch.baselineCompletedAt = opts.completedAt;
       await db.update(sessions).set(patch as typeof sessions.$inferInsert).where(eq(sessions.id, sessionId));
     }, 3, `setBaselineStatus(${sessionId}, ${status})`);
   }

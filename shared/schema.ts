@@ -176,6 +176,14 @@ export const sessions = pgTable("sessions", {
   baselineRetryCount: integer("baseline_retry_count").notNull().default(0),
   baselineLastError: text("baseline_last_error"),
   baselineLastAttemptAt: timestamp("baseline_last_attempt_at"),
+  // Task #1547 — explicit baseline terminal-state metadata.
+  // baselineErrorCode: machine-readable code for the terminal failure reason
+  //   (e.g. "baseline_timeout_at_finalization", "credits_exhausted", "failover_exhausted").
+  // baselineCompletedAt: timestamp when the baseline reached a terminal state
+  //   (succeeded, failed, timed_out) — distinct from baselineLastAttemptAt which
+  //   records the START of each attempt.
+  baselineErrorCode: text("baseline_error_code"),
+  baselineCompletedAt: timestamp("baseline_completed_at"),
   // Task #1168 — gate-driven `synthesized_output` write rule.
   // synthesizedOutputStale = true when the gate's chosenSource is NOT
   // "synth" (baseline / recovery / none). The synthesized_output column

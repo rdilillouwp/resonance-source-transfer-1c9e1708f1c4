@@ -43,7 +43,25 @@
 
 import { resolveServerApiKey, PROVIDER_DEFAULT_MODELS, setAnthropicFailoverEnabled } from "./runtime/providers/index";
 
-export type ProviderHealthStatus = "ok" | "degraded" | "unconfigured" | "pending";
+// Task #1547 — Extended health states for explicit operator visibility.
+// "credits_exhausted" — probe returned HTTP 400 with a billing/credit signal
+//   (Anthropic: "credit balance is too low"). The key is valid but the account
+//   has run out of credits. Anthropic is removed from the failover chain.
+// "rate_limited"      — probe hit a 429. Key is valid; provider is throttling.
+// "auth_invalid"      — probe returned 401/403. Key is present but rejected.
+// "transient_degraded"— probe hit 5xx / network error. May self-heal.
+// "provider_unavailable" — probe returned non-200 that doesn't match any known
+//   category (e.g. 503 without JSON body).
+export type ProviderHealthStatus =
+  | "ok"
+  | "degraded"
+  | "credits_exhausted"
+  | "rate_limited"
+  | "auth_invalid"
+  | "transient_degraded"
+  | "provider_unavailable"
+  | "unconfigured"
+  | "pending";
 
 export interface ProviderHealthResult {
   status: ProviderHealthStatus;
@@ -78,6 +96,31 @@ export function getProviderHealth(): AllProviderHealth {
 }
 
 // ─── Probe implementations ────────────────────────────────────────────────────
+
+// Task #1547 — Shared HTTP-status → ProviderHealthStatus classifier used by
+// probeOpenAI and probeGemini so all three probes produce consistent, granular
+// actionable states instead of collapsing everything to "degraded".
+function classifyHttpProbeStatus(statusCode: number, body: string): ProviderHealthStatus {
+  // Billing / credit exhaustion — check body first (provider-specific signals)
+  if (bodyIndicatesCreditsExhausted(body)) return "credits_exhausted";
+  const lowerBody = body.toLowerCase();
+  if (
+    lowerBody.includes("insufficient_quota") ||
+    lowerBody.includes("billing") ||
+    lowerBody.includes("quota exceeded") ||
+    lowerBody.includes("resource_exhausted") ||
+    lowerBody.includes("resource exhausted") ||
+    statusCode === 402
+  ) return "credits_exhausted";
+  // Auth / key invalid
+  if (statusCode === 401 || statusCode === 403) return "auth_invalid";
+  // Rate limiting — key is valid but throttled
+  if (statusCode === 429) return "rate_limited";
+  // Server-side transient errors — may self-heal
+  if (statusCode >= 500) return "transient_degraded";
+  // Any other non-OK HTTP status
+  return "provider_unavailable";
+}
 
 async function probeOpenAI(): Promise<ProviderHealthResult> {
   const model = PROVIDER_DEFAULT_MODELS.openai;
@@ -128,7 +171,7 @@ async function probeOpenAI(): Promise<ProviderHealthResult> {
     if (!response.ok) {
       const body = await response.text().catch(() => "");
       return {
-        status: "degraded",
+        status: classifyHttpProbeStatus(response.status, body),
         model,
         checkedAt: new Date().toISOString(),
         latencyMs,
@@ -138,7 +181,7 @@ async function probeOpenAI(): Promise<ProviderHealthResult> {
     return { status: "ok", model, checkedAt: new Date().toISOString(), latencyMs, error: null };
   } catch (err) {
     return {
-      status: "degraded",
+      status: "provider_unavailable",
       model,
       checkedAt: new Date().toISOString(),
       latencyMs: Date.now() - t0,
@@ -183,7 +226,30 @@ export function getEffectiveAnthropicModel(): string {
   return _effectiveAnthropicModel;
 }
 
-async function probeAnthropicModel(apiKey: string, model: string): Promise<{ ok: boolean; latencyMs: number; error: string | null; noAccess: boolean }> {
+// Task #1547 — Helper to detect billing/credit exhaustion signals in a response body.
+// Anthropic returns HTTP 400 (not 402) with these strings when the account
+// has run out of prepaid credits. We must NOT treat this as transient degradation —
+// it is a permanent billing barrier until the account is topped up.
+function bodyIndicatesCreditsExhausted(body: string): boolean {
+  const lower = body.toLowerCase();
+  return (
+    lower.includes("credit balance is too low") ||
+    lower.includes("insufficient_quota") ||
+    lower.includes("billing_error") ||
+    lower.includes("out of credit") ||
+    lower.includes("credits exhausted") ||
+    lower.includes("payment required") ||
+    lower.includes("quota_exceeded")
+  );
+}
+
+async function probeAnthropicModel(apiKey: string, model: string): Promise<{
+  ok: boolean;
+  latencyMs: number;
+  error: string | null;
+  noAccess: boolean;
+  creditsExhausted: boolean;
+}> {
   const t0 = Date.now();
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 15_000);
@@ -206,18 +272,25 @@ async function probeAnthropicModel(apiKey: string, model: string): Promise<{ ok:
     const latencyMs = Date.now() - t0;
     if (!response.ok) {
       const body = await response.text().catch(() => "");
+      // Task #1547 — HTTP 400 with credit/billing signal → credits_exhausted.
+      // Must be checked BEFORE the noAccess (401/403/404) check so a 400
+      // credit error is classified correctly rather than falling into the
+      // transient bucket (anyTransient = true → "degraded" → kept in failover
+      // chain even though the account cannot make any calls).
+      const creditsExhausted = response.status === 400 && bodyIndicatesCreditsExhausted(body);
       // 401/403/404 = key-level access denial (no-access); 5xx = transient outage.
-      const noAccess = response.status === 401 || response.status === 403 || response.status === 404;
-      return { ok: false, latencyMs, error: `HTTP ${response.status}: ${body.slice(0, 200)}`, noAccess };
+      const noAccess = !creditsExhausted && (response.status === 401 || response.status === 403 || response.status === 404);
+      return { ok: false, latencyMs, error: `HTTP ${response.status}: ${body.slice(0, 200)}`, noAccess, creditsExhausted };
     }
-    return { ok: true, latencyMs, error: null, noAccess: false };
+    return { ok: true, latencyMs, error: null, noAccess: false, creditsExhausted: false };
   } catch (err) {
     clearTimeout(timer);
     return {
       ok: false,
       latencyMs: Date.now() - t0,
       error: err instanceof Error ? err.message : String(err),
-      noAccess: false, // network / timeout error — treat as transient
+      noAccess: false,
+      creditsExhausted: false, // network / timeout error — treat as transient
     };
   }
 }
@@ -289,14 +362,13 @@ async function probeAnthropic(): Promise<ProviderHealthResult> {
   }
 
   // Probe candidates in order; adopt the first that responds HTTP 200.
-  // Track whether any failure was transient (5xx / network) vs. a hard access
-  // denial (401/403/404). This determines the final status if all probes fail:
-  //   - All no-access (4xx) → "unconfigured": config gap, permanently exclude
-  //     Anthropic from the failover chain.
-  //   - Any transient (5xx / network) → "degraded": possibly a startup blip;
-  //     keep Anthropic in the failover chain for a runtime retry.
+  // Task #1547 — Track specific failure categories across all model probes.
+  // "noAccess"        (4xx auth denial) → "unconfigured": config gap
+  // "creditsExhausted" (400 billing)   → "credits_exhausted": billing gap; remove from failover
+  // transient         (5xx / network)  → "transient_degraded": keep in failover; may self-heal
   let lastError: string | null = null;
   let anyTransient = false;
+  let anyCreditExhausted = false;
   for (const candidate of candidates) {
     const probe = await probeAnthropicModel(apiKey, candidate);
     if (probe.ok) {
@@ -314,22 +386,37 @@ async function probeAnthropic(): Promise<ProviderHealthResult> {
       };
     }
     lastError = probe.error;
+    if (probe.creditsExhausted) {
+      anyCreditExhausted = true;
+      // Credit exhaustion is account-wide — no point probing other models.
+      console.warn(`[provider-health] Anthropic model "${candidate}" probe → credit balance exhausted (HTTP 400). Stopping probe loop — all models share the same billing account.`);
+      break;
+    }
     if (!probe.noAccess) anyTransient = true;
     console.warn(`[provider-health] Anthropic model "${candidate}" probe failed: ${probe.error}`);
   }
 
   // All candidates exhausted.
-  // "unconfigured" = every probe returned a 4xx access denial → this key has
-  //   no accessible Claude model (config gap). Failover will be disabled.
-  // "degraded" = at least one failure was transient (5xx / network) → keep
-  //   Anthropic in the failover chain; a runtime attempt may succeed.
-  const finalStatus: "unconfigured" | "degraded" = anyTransient ? "degraded" : "unconfigured";
+  // "credits_exhausted" = probe returned HTTP 400 with a billing/credit signal.
+  //   Account has no credits — all models will fail. Remove from failover chain.
+  // "unconfigured" = every probe returned a 4xx access denial → config gap.
+  //   Failover will be disabled.
+  // "transient_degraded" = at least one failure was transient (5xx / network).
+  //   Keep Anthropic in the failover chain; a runtime attempt may succeed.
+  const finalStatus: ProviderHealthStatus = anyCreditExhausted
+    ? "credits_exhausted"
+    : anyTransient
+      ? "transient_degraded"
+      : "unconfigured";
 
-  const diagError = discoveredModels.length === 0
-    ? `API key has no accessible Claude models (all known models returned errors; /v1/models returned 0 results). ` +
-      `This likely indicates the Anthropic workspace has all models disabled or the key is for a restricted integration. ` +
-      `Replace the Anthropic_API / ANTHROPIC_API_KEY env var with a key that has model access.`
-    : `All ${discoveredModels.length} discovered model(s) also failed. Last error: ${lastError}`;
+  const diagError = anyCreditExhausted
+    ? `Anthropic account credit balance is too low. Top up credits at console.anthropic.com to restore failover capability. ` +
+      `(HTTP 400 — credit balance too low; all models share the same billing account) Last error: ${lastError}`
+    : discoveredModels.length === 0
+      ? `API key has no accessible Claude models (all known models returned errors; /v1/models returned 0 results). ` +
+        `This likely indicates the Anthropic workspace has all models disabled or the key is for a restricted integration. ` +
+        `Replace the Anthropic_API / ANTHROPIC_API_KEY env var with a key that has model access.`
+      : `All ${discoveredModels.length} discovered model(s) also failed. Last error: ${lastError}`;
 
   return {
     status: finalStatus,
@@ -371,7 +458,7 @@ async function probeGemini(): Promise<ProviderHealthResult> {
     if (!response.ok) {
       const body = await response.text().catch(() => "");
       return {
-        status: "degraded",
+        status: classifyHttpProbeStatus(response.status, body),
         model,
         checkedAt: new Date().toISOString(),
         latencyMs,
@@ -381,7 +468,7 @@ async function probeGemini(): Promise<ProviderHealthResult> {
     return { status: "ok", model, checkedAt: new Date().toISOString(), latencyMs, error: null };
   } catch (err) {
     return {
-      status: "degraded",
+      status: "provider_unavailable",
       model,
       checkedAt: new Date().toISOString(),
       latencyMs: Date.now() - t0,
@@ -424,17 +511,20 @@ export async function runProviderHealthChecks(): Promise<AllProviderHealth> {
 
   _health = { openai, anthropic, gemini };
 
-  // Task #1352 — Sync the failover-chain gate with the probe result.
+  // Task #1352 / Task #1547 — Sync the failover-chain gate with the probe result.
   // When no working model was found, Anthropic is removed from the runtime
-  // failover list so a genuine GPT failure doesn't burn a 404 round-trip.
-  // The gate is re-enabled automatically on any subsequent successful probe
-  // (e.g. admin manual refresh after the key is rotated).
+  // failover list so a genuine GPT failure doesn't burn a 404/400 round-trip.
+  // The gate is re-enabled automatically on any subsequent successful probe.
   const anthropicOperational = anthropic.status === "ok";
-  // Disable failover only when the probe confirms a hard access denial
-  // ("unconfigured" — all probes returned 4xx). A "degraded" result means at
-  // least one failure was transient (5xx / network), so Anthropic stays in the
-  // failover chain for a runtime retry attempt.
-  setAnthropicFailoverEnabled(anthropic.status !== "unconfigured");
+  // Task #1547 — Disable failover for BOTH hard access denials ("unconfigured")
+  // AND credit exhaustion ("credits_exhausted"). A "transient_degraded" result
+  // means at least one failure was transient (5xx / network), so Anthropic stays
+  // in the failover chain for a runtime retry attempt. "degraded" (legacy) is
+  // kept for backwards-compat with existing test fixtures.
+  const anthropicShouldBeDisabled =
+    anthropic.status === "unconfigured" ||
+    anthropic.status === "credits_exhausted";
+  setAnthropicFailoverEnabled(!anthropicShouldBeDisabled);
 
   console.log(
     `[provider-health] OpenAI: ${openai.status} | Anthropic: ${anthropic.status} | Gemini: ${gemini.status}`
@@ -442,12 +532,12 @@ export async function runProviderHealthChecks(): Promise<AllProviderHealth> {
   if (!anthropicOperational && resolveServerApiKey("anthropic")) {
     // Key is present but the probe found no working model. Log a status-accurate
     // message that matches the actual failover gate behavior:
-    //   unconfigured = all probes returned 4xx hard-denial → gate closed (removed from chain)
-    //   degraded     = at least one transient 5xx/network failure → gate stays open for runtime retry
     if (anthropic.status === "unconfigured") {
       console.warn(`[provider-health] Anthropic unconfigured (all probes 4xx access denial) — removed from failover chain. Error: ${anthropic.error}`);
+    } else if (anthropic.status === "credits_exhausted") {
+      console.warn(`[provider-health] Anthropic credits_exhausted (HTTP 400 billing) — removed from failover chain. Top up at console.anthropic.com. Error: ${anthropic.error}`);
     } else {
-      console.warn(`[provider-health] Anthropic degraded (transient probe failure at startup) — kept in failover chain for runtime retry. Error: ${anthropic.error}`);
+      console.warn(`[provider-health] Anthropic ${anthropic.status} (transient probe failure at startup) — kept in failover chain for runtime retry. Error: ${anthropic.error}`);
     }
   }
 

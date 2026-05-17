@@ -64,6 +64,97 @@ export function setAnthropicFailoverEnabled(enabled: boolean): void {
   _anthropicFailoverEnabled = enabled;
 }
 
+// Task #1547 — Per-provider runtime credit-exhaustion state.
+// When a runtime API call (baseline, phase, synthesis) returns HTTP 400 with
+// a credit/billing signal, the provider is immediately marked exhausted so
+// subsequent calls in the same process (e.g. the baseline runner failover
+// loop) skip it without burning another round-trip. The flag is cleared by
+// a successful probe (manual refresh or periodic reprobe).
+const _providerCreditExhaustedSet = new Set<string>();
+
+export function setProviderCreditExhausted(provider: string): void {
+  if (!_providerCreditExhaustedSet.has(provider)) {
+    console.warn(`[provider-runtime] ${provider} marked as credits_exhausted — will be skipped in failover chain until reprobe clears the flag`);
+    _providerCreditExhaustedSet.add(provider);
+  }
+}
+
+export function clearProviderCreditExhausted(provider: string): void {
+  _providerCreditExhaustedSet.delete(provider);
+}
+
+export function isProviderCreditExhausted(provider: string): boolean {
+  return _providerCreditExhaustedSet.has(provider);
+}
+
+export function getExhaustedProviders(): string[] {
+  return [..._providerCreditExhaustedSet];
+}
+
+// Task #1547 — Classify a runtime provider error with a specific error type.
+// Returns a classification object indicating the error category so callers
+// can decide whether to retry, failover, or abort.
+export interface ProviderErrorClassification {
+  isCreditsExhausted: boolean;
+  isRetryable: boolean;
+  isAuthFailure: boolean;
+  isNetworkError: boolean;
+  isRateLimited: boolean;
+  httpStatus?: number;
+}
+
+// Helper: detect billing/credit exhaustion signals in an error message.
+// Matches the same set of signals as provider-health.ts bodyIndicatesCreditsExhausted().
+function messageIndicatesCreditsExhausted(msg: string): boolean {
+  const lower = msg.toLowerCase();
+  return (
+    lower.includes("credit balance is too low") ||
+    lower.includes("insufficient_quota") ||
+    lower.includes("billing_error") ||
+    lower.includes("out of credit") ||
+    lower.includes("credits exhausted") ||
+    lower.includes("payment required") ||
+    lower.includes("quota_exceeded")
+  );
+}
+
+export function classifyProviderError(error: unknown): ProviderErrorClassification {
+  const message = error instanceof Error ? error.message : String(error);
+  const e = (error !== null && typeof error === "object") ? error as Record<string, unknown> : {};
+  const statusRaw = e["status"] ?? e["statusCode"] ?? (e["response"] as Record<string, unknown> | undefined)?.["status"];
+  const httpStatus = typeof statusRaw === "number" ? statusRaw : undefined;
+  const lower = message.toLowerCase();
+
+  // Task #1547 — HTTP 400 with credit signal → credits_exhausted.
+  // Check this BEFORE rate-limit / retryable checks so it is classified
+  // correctly rather than falling into the transient retry bucket.
+  const isCreditsExhausted =
+    (httpStatus === 400 || httpStatus === 402 || httpStatus === undefined) &&
+    messageIndicatesCreditsExhausted(message);
+
+  const isRateLimited = httpStatus === 429 || lower.includes("rate limit") || lower.includes("429");
+  const isAuthFailure = httpStatus === 401 || httpStatus === 403;
+  const isNetworkError =
+    lower.includes("econnrefused") ||
+    lower.includes("etimedout") ||
+    lower.includes("enotfound") ||
+    lower.includes("econnreset") ||
+    lower.includes("fetch failed") ||
+    lower.includes("network") ||
+    lower.includes("timed out") ||
+    typeof e["name"] === "string" && e["name"] === "AbortError" ||
+    (e["code"] === "ECONNREFUSED" || e["code"] === "ETIMEDOUT" || e["code"] === "ENOTFOUND");
+
+  // Retryable = rate limited or 5xx or network error, but NOT credits_exhausted
+  // (credit exhaustion requires a billing fix, not a retry) and NOT auth failure.
+  const isRetryable =
+    !isCreditsExhausted &&
+    !isAuthFailure &&
+    (isRateLimited || isNetworkError || (typeof httpStatus === "number" && httpStatus >= 500 && httpStatus < 600) || lower.includes("api error 5"));
+
+  return { isCreditsExhausted, isRetryable, isAuthFailure, isNetworkError, isRateLimited, httpStatus };
+}
+
 export type ProviderName = "openai" | "anthropic" | "gemini";
 
 const PROVIDER_ENV_KEYS: Record<string, string[]> = {
@@ -323,6 +414,30 @@ function getConfiguredFailoverPriority(): ProviderName[] {
 }
 
 function isProviderAvailableAsFailover(provider: ProviderName): boolean {
+  // Task #1547 — Skip any provider that has been runtime-marked as credits_exhausted.
+  // This is set when a live API call returns HTTP 400 with a billing signal,
+  // ensuring subsequent calls in the same process don't waste a round-trip.
+  if (_providerCreditExhaustedSet.has(provider)) return false;
+
+  // Task #1547 — Also exclude providers with hard-failure probe states.
+  // auth_invalid: key rejected → always skip (will never succeed without operator action).
+  // credits_exhausted (probe-detected): billing signal → skip same as runtime flag.
+  // transient_degraded (5xx/network): may self-heal → keep in failover chain.
+  // provider_unavailable: non-recoverable non-200 → skip.
+  // Lazy import to avoid module-load circular dependency.
+  try {
+    const { getProviderHealth } = require("../../provider-health") as { getProviderHealth: () => unknown };
+    const ph = getProviderHealth() as Record<string, { status: string } | undefined>;
+    const probedStatus = ph[provider]?.status;
+    if (
+      probedStatus === "auth_invalid" ||
+      probedStatus === "credits_exhausted" ||
+      probedStatus === "provider_unavailable"
+    ) return false;
+  } catch {
+    // provider-health module not available (e.g. test environment) — ignore
+  }
+
   if (provider === "openai") {
     return resolveProviderStatus(provider) === "ACTIVE";
   }
@@ -341,7 +456,32 @@ export function getFailoverProviders(
   _userApiKey?: string
 ): ProviderName[] {
   const priority = getConfiguredFailoverPriority();
-  const ordered: ProviderName[] = [primaryProvider];
+  const ordered: ProviderName[] = [];
+
+  // Include primary only if it is not known to be unhealthy.
+  // Hard-failure probe states (auth_invalid, credits_exhausted, provider_unavailable)
+  // on the primary are treated identically to a runtime credits_exhausted flag: the
+  // primary is excluded so the failover loop does not re-allocate budget to it.
+  let _primaryExcluded = _providerCreditExhaustedSet.has(primaryProvider);
+  if (!_primaryExcluded) {
+    try {
+      const { getProviderHealth } = require("../../provider-health") as { getProviderHealth: () => unknown };
+      const ph = getProviderHealth() as Record<string, { status: string } | undefined>;
+      const primaryProbedStatus = ph[primaryProvider]?.status;
+      if (
+        primaryProbedStatus === "auth_invalid" ||
+        primaryProbedStatus === "credits_exhausted" ||
+        primaryProbedStatus === "provider_unavailable"
+      ) {
+        _primaryExcluded = true;
+      }
+    } catch {
+      // provider-health not available (test env) — treat primary as healthy
+    }
+  }
+  if (!_primaryExcluded) {
+    ordered.push(primaryProvider);
+  }
 
   for (const candidate of priority) {
     if (candidate === primaryProvider) continue;
@@ -354,37 +494,18 @@ export function getFailoverProviders(
 }
 
 export function isRetryableProviderError(error: unknown): boolean {
-  const message = (error instanceof Error ? error.message : "").toLowerCase();
+  // Task #1547 — Delegate to classifyProviderError for consistent classification.
+  // Credit exhaustion (HTTP 400 billing signal) returns false — it is NOT retryable
+  // within the same provider. The baseline-runner failover loop uses classifyProviderError
+  // directly to detect credit exhaustion and switch to the next provider instead.
+  return classifyProviderError(error).isRetryable;
+}
 
-  if (message.includes("rate limit") || message.includes("429")) return true;
-
-  const e = (error !== null && typeof error === "object") ? error as Record<string, unknown> : {};
-  const statusRaw = e["status"] ?? e["statusCode"] ?? (e["response"] as Record<string, unknown> | undefined)?.["status"];
-  const status = typeof statusRaw === "number" ? statusRaw : undefined;
-  if (typeof status === "number") {
-    if (status === 429) return true;
-    if (status >= 500 && status < 600) return true;
-  }
-
-  if (message.includes("api error 5")) return true;
-
-  if (
-    message.includes("econnrefused") ||
-    message.includes("etimedout") ||
-    message.includes("enotfound") ||
-    message.includes("econnreset") ||
-    message.includes("fetch failed") ||
-    message.includes("network") ||
-    message.includes("timed out")
-  ) {
-    return true;
-  }
-
-  if (typeof e["name"] === "string" && e["name"] === "AbortError") return true;
-  const code = typeof e["code"] === "string" ? e["code"] : undefined;
-  if (code === "ECONNREFUSED" || code === "ETIMEDOUT" || code === "ENOTFOUND") return true;
-
-  return false;
+// Task #1547 — Exported for baseline runner and runtime engine to detect
+// credit exhaustion during live calls and immediately mark the provider
+// as exhausted, then trigger failover to the next available provider.
+export function isCreditsExhaustedError(error: unknown): boolean {
+  return classifyProviderError(error).isCreditsExhausted;
 }
 
 export { type ModelMessage, type ModelCallResult, type ContentBlock };

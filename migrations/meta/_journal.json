@@ -407,6 +407,13 @@
       "when": 1747699200000,
       "tag": "0054_nda_version_content_immutability",
       "breakpoints": true
+    },
+    {
+      "idx": 58,
+      "version": "7",
+      "when": 1779007839000,
+      "tag": "0055_baseline_terminal_metadata",
+      "breakpoints": true
     }
   ]
 }

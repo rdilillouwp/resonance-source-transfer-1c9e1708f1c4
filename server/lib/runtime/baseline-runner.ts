@@ -33,7 +33,15 @@
 //   - the manual retry route `POST /api/sessions/:id/baseline/retry`
 
 import { storage } from "../../storage";
-import { callModel, isRetryableProviderError, type ProviderName } from "./providers";
+import {
+  callModel,
+  isRetryableProviderError,
+  isCreditsExhaustedError,
+  setProviderCreditExhausted,
+  getFailoverProviders,
+  getDefaultModelForProvider,
+  type ProviderName,
+} from "./providers";
 import type { ContentBlock } from "./providers/openai";
 import { benchKillSwitches, featureFlags } from "./feature-flags";
 
@@ -160,6 +168,12 @@ async function persistSuccess(opts: BaselineRunOptions, output: string, retryCou
  * exponential back-off (1000 × 2^attempt, capped at 8000ms). Always
  * persists outcome to `sessions.baseline_*`.
  *
+ * Task #1547 — Provider failover loop: when the primary provider returns a
+ * non-retryable error (including credit exhaustion), the runner now advances
+ * to the next provider in the failover chain before declaring permanent failure.
+ * Maximum 3 total providers are tried (primary + 2 failovers) with up to
+ * `BASELINE_MAX_RETRIES` auto-retries per provider on transient errors.
+ *
  * The retry loop uses a local per-invocation counter so that every call
  * (including the manual-retry route) always gets up to `maxRetries`
  * attempts regardless of any prior auto-retries recorded in the database.
@@ -171,15 +185,6 @@ async function persistSuccess(opts: BaselineRunOptions, output: string, retryCou
  * while still being able to inspect the outcome if they want.
  */
 export async function runBaselineWithLifecycle(opts: BaselineRunOptions): Promise<BaselineRunResult> {
-  const callOptions = {
-    provider: opts.provider,
-    model: opts.model,
-    messages: buildMessages(opts),
-    maxTokens: 8192,
-    skipInspection: true,
-    ...(opts.userApiKey ? { userApiKey: opts.userApiKey } : {}),
-  };
-
   await storage.setBaselineStatus(opts.sessionId, "running", { bumpAttemptAt: true, lastError: null });
   await storage.createAuditLog({
     sessionId: opts.sessionId,
@@ -187,70 +192,141 @@ export async function runBaselineWithLifecycle(opts: BaselineRunOptions): Promis
     details: { provider: opts.provider, model: opts.model, callSite: opts.callSite },
   }).catch(() => {});
 
-  // First attempt.
-  try {
-    const callResult = await callModel(callOptions);
-    await persistSuccess(opts, callResult.output, 0);
-    return { ok: true, output: callResult.output, retryAvailable: false, retryCount: 0 };
-  } catch (err: unknown) {
-    const errMsg = err instanceof Error ? err.message : String(err);
-    console.error(`[baseline-runner] First attempt failed for session ${opts.sessionId}:`, errMsg);
-    const cls = classifyFailure(err);
+  // Task #1547 — Build provider failover chain. The primary provider is always
+  // first. Failover candidates are appended in priority order and filtered by
+  // runtime health state (credits_exhausted providers are excluded). The chain
+  // is capped at 3 entries (primary + 2 failovers) to bound total attempt cost.
+  const fullChain = getFailoverProviders(opts.provider);
+  const providerChain = fullChain.slice(0, 3);
 
-    // Permanent failure path — no retry.
-    if (cls.isMissingKey) {
-      const finalError = "Baseline unavailable — API key not configured.";
-      const { retryAvailable } = await persistFailure(opts.sessionId, finalError, "missing_key", 0);
-      try { opts.onFailure?.(finalError, "missing_key"); } catch {}
-      return { ok: false, error: finalError, failureReason: "missing_key", retryAvailable, retryCount: 0 };
+  let globalRetryCount = 0;
+  let lastErrMsg = "";
+  let lastFailureReason: BaselineFailureReason = "unknown";
+
+  for (let providerIdx = 0; providerIdx < providerChain.length; providerIdx++) {
+    const activeProvider = providerChain[providerIdx];
+    // Derive failover by provider identity, not position index.
+    // When the primary is pre-marked credit-exhausted, getFailoverProviders()
+    // excludes it from the chain, so the first entry (index 0) is already a
+    // fallback provider — comparing by identity handles this correctly.
+    const isFailoverProvider = activeProvider !== opts.provider;
+
+    // For failover providers, use the server-side key rather than the user's
+    // BYOK key (which is only valid for the provider the user selected).
+    const activeApiKey = isFailoverProvider
+      ? (opts.userApiKey && activeProvider === opts.provider ? opts.userApiKey : undefined)
+      : (opts.userApiKey ?? undefined);
+
+    const callOptions = {
+      provider: activeProvider,
+      model: isFailoverProvider ? getDefaultModelForProvider(activeProvider as ProviderName) : opts.model,
+      messages: buildMessages(opts),
+      maxTokens: 8192,
+      skipInspection: true,
+      ...(activeApiKey ? { userApiKey: activeApiKey } : {}),
+    };
+
+    if (isFailoverProvider) {
+      console.log(`[baseline-runner] Failover: trying provider "${activeProvider}" for session ${opts.sessionId} (primary "${opts.provider}" unavailable)`);
+      await storage.setBaselineStatus(opts.sessionId, "retrying", {
+        lastError: `Failing over to ${activeProvider} — ${lastErrMsg.slice(0, 200)}`,
+      });
+      await storage.createAuditLog({
+        sessionId: opts.sessionId,
+        action: "baseline_provider_failover",
+        details: {
+          primaryProvider: opts.provider,
+          failoverProvider: activeProvider,
+          providerIdx,
+          lastError: lastErrMsg.slice(0, 500),
+          callSite: opts.callSite,
+        },
+      }).catch(() => {});
     }
 
-    // Non-retryable, non-missing-key path — fail immediately, retry-eligible
-    // (we can't tell if a manual retry will succeed; let the user try once).
-    if (!cls.isRetryable) {
-      const finalError = "Baseline unavailable.";
-      const { retryAvailable } = await persistFailure(opts.sessionId, finalError, "unknown", 0);
-      try { opts.onFailure?.(finalError, "unknown"); } catch {}
-      return { ok: false, error: finalError, failureReason: "unknown", retryAvailable, retryCount: 0 };
-    }
-
-    // Retryable path — auto-retry up to BASELINE_MAX_RETRIES times with
-    // exponential back-off (1000 × 2^attempt, capped at 8000ms).
-    //
-    // `iteration` is a local per-invocation counter that controls the loop so
-    // every call (including the manual-retry route) always gets up to
-    // `maxRetries` attempts regardless of how many auto-retries are already
-    // recorded for this session in the database.
-    //
-    // `persistedRetryCount` (from `incrementBaselineRetryCount`) reflects the
-    // session-lifetime total and is used only for audit logging and downstream
-    // manual-retry budget accounting — it does NOT gate the loop.
+    // --- Per-provider attempt loop ---
     const maxRetries = featureFlags.baselineMaxRetries;
-    const firstErrMsg = errMsg; // original first-attempt error — stable across all retry iterations
-    let lastErrMsg = errMsg;    // updated to the most recent error on each failed attempt
-    let persistedRetryCount = 0;
+    let providerLastErr = "";
+
+    // First attempt for this provider.
+    let firstAttemptResult: Awaited<ReturnType<typeof callModel>> | null = null;
+    let firstAttemptErr: unknown = null;
+    try {
+      firstAttemptResult = await callModel(callOptions);
+    } catch (err: unknown) {
+      firstAttemptErr = err;
+    }
+
+    if (firstAttemptResult) {
+      await persistSuccess(opts, firstAttemptResult.output, globalRetryCount);
+      return { ok: true, output: firstAttemptResult.output, retryAvailable: false, retryCount: globalRetryCount };
+    }
+
+    providerLastErr = firstAttemptErr instanceof Error ? firstAttemptErr.message : String(firstAttemptErr);
+    console.error(`[baseline-runner] First attempt (provider=${activeProvider}) failed for session ${opts.sessionId}:`, providerLastErr);
+
+    const clsFirst = classifyFailure(firstAttemptErr);
+
+    // Missing key — no point retrying this provider or failing over (the key
+    // won't materialize). Mark as permanently failed.
+    if (clsFirst.isMissingKey) {
+      const finalError = "Baseline unavailable — API key not configured.";
+      const { retryAvailable } = await persistFailure(opts.sessionId, finalError, "missing_key", globalRetryCount);
+      try { opts.onFailure?.(finalError, "missing_key"); } catch {}
+      return { ok: false, error: finalError, failureReason: "missing_key", retryAvailable, retryCount: globalRetryCount };
+    }
+
+    // Task #1547 — Credit exhaustion: mark this provider as exhausted so the
+    // process-wide failover gate excludes it, then advance to the next provider.
+    if (isCreditsExhaustedError(firstAttemptErr)) {
+      setProviderCreditExhausted(activeProvider);
+      lastErrMsg = providerLastErr;
+      lastFailureReason = "transient"; // allow manual retry after account is topped up
+      console.warn(`[baseline-runner] Provider "${activeProvider}" returned credit exhaustion — advancing to next failover candidate`);
+      continue; // next provider
+    }
+
+    // Non-retryable (but not missing key or credit exhaustion) — advance to next
+    // provider rather than declaring permanent failure immediately.
+    if (!clsFirst.isRetryable) {
+      lastErrMsg = providerLastErr;
+      lastFailureReason = "unknown";
+      // If there are more providers to try, advance without stopping.
+      if (providerIdx < providerChain.length - 1) continue;
+      // Last provider in chain — fail permanently.
+      const finalError = "Baseline unavailable.";
+      const { retryAvailable } = await persistFailure(opts.sessionId, finalError, "unknown", globalRetryCount);
+      try { opts.onFailure?.(finalError, "unknown"); } catch {}
+      return { ok: false, error: finalError, failureReason: "unknown", retryAvailable, retryCount: globalRetryCount };
+    }
+
+    // Retryable path — auto-retry up to `maxRetries` times for this provider
+    // with exponential back-off (1000 × 2^attempt, capped at 8000ms).
+    const firstErrMsg = providerLastErr; // original first-attempt error — stable across iterations
+    let lastRetryMsg = providerLastErr;
+    let providerRetryCount = 0;
 
     for (let iteration = 0; iteration < maxRetries; iteration++) {
-      await storage.setBaselineStatus(opts.sessionId, "retrying", { lastError: lastErrMsg.slice(0, 500) });
+      await storage.setBaselineStatus(opts.sessionId, "retrying", { lastError: lastRetryMsg.slice(0, 500) });
       const { count } = await storage.incrementBaselineRetryCount(opts.sessionId);
-      persistedRetryCount = count;
+      providerRetryCount = count;
+      globalRetryCount = count;
 
       await storage.createAuditLog({
         sessionId: opts.sessionId,
         action: "baseline_auto_retry",
         details: {
-          iteration,                        // 0-indexed per-invocation attempt number
-          retryCount: persistedRetryCount,  // backward-compat alias
-          persistedRetryCount,              // session-lifetime auto-retry total
+          iteration,
+          retryCount: providerRetryCount,
+          persistedRetryCount: providerRetryCount,
           maxRetries,
-          firstError: firstErrMsg.slice(0, 500), // always the original first-attempt error
-          lastError: lastErrMsg.slice(0, 500),   // most recent error (same as firstError on first retry)
+          provider: activeProvider,
+          firstError: firstErrMsg.slice(0, 500),
+          lastError: lastRetryMsg.slice(0, 500),
           callSite: opts.callSite,
         },
       }).catch(() => {});
 
-      // kill-switch: BENCH_DISABLE_RETRY_BACKOFF — see benchmarks/CONTRACT.md
-      // `iteration` is 0-indexed: first auto-retry = 1000ms, second = 2000ms, …
       const backoffMs = benchKillSwitches.retryBackoffDisabled
         ? 0
         : Math.min(1000 * Math.pow(2, iteration), 8000);
@@ -260,8 +336,8 @@ export async function runBaselineWithLifecycle(opts: BaselineRunOptions): Promis
         details: {
           backoffMs,
           backoffAttempt: iteration,
-          retryCount: persistedRetryCount,  // backward-compat alias
-          persistedRetryCount,
+          retryCount: providerRetryCount,
+          persistedRetryCount: providerRetryCount,
           maxRetries,
           disabled: benchKillSwitches.retryBackoffDisabled,
         },
@@ -272,33 +348,43 @@ export async function runBaselineWithLifecycle(opts: BaselineRunOptions): Promis
 
       try {
         const retryResult = await callModel(callOptions);
-        await persistSuccess(opts, retryResult.output, persistedRetryCount);
-        return { ok: true, output: retryResult.output, retryAvailable: false, retryCount: persistedRetryCount };
+        await persistSuccess(opts, retryResult.output, globalRetryCount);
+        return { ok: true, output: retryResult.output, retryAvailable: false, retryCount: globalRetryCount };
       } catch (retryErr: unknown) {
-        lastErrMsg = retryErr instanceof Error ? retryErr.message : String(retryErr);
-        console.error(`[baseline-runner] Retry ${iteration + 1}/${maxRetries} failed for session ${opts.sessionId}:`, lastErrMsg);
+        lastRetryMsg = retryErr instanceof Error ? retryErr.message : String(retryErr);
+        console.error(`[baseline-runner] Retry ${iteration + 1}/${maxRetries} (provider=${activeProvider}) failed for session ${opts.sessionId}:`, lastRetryMsg);
         const retryErrCls = classifyFailure(retryErr);
-        // If a subsequent attempt hits a permanent failure, stop immediately.
         if (retryErrCls.isMissingKey) {
           const finalError = "Baseline unavailable — API key not configured.";
-          const { retryAvailable } = await persistFailure(opts.sessionId, finalError, "missing_key", persistedRetryCount);
+          const { retryAvailable } = await persistFailure(opts.sessionId, finalError, "missing_key", globalRetryCount);
           try { opts.onFailure?.(finalError, "missing_key"); } catch {}
-          return { ok: false, error: finalError, failureReason: "missing_key", retryAvailable, retryCount: persistedRetryCount };
+          return { ok: false, error: finalError, failureReason: "missing_key", retryAvailable, retryCount: globalRetryCount };
+        }
+        // Credit exhaustion on retry — mark provider and advance to next.
+        if (isCreditsExhaustedError(retryErr)) {
+          setProviderCreditExhausted(activeProvider);
+          lastErrMsg = lastRetryMsg;
+          lastFailureReason = "transient";
+          break; // break inner retry loop — outer loop will advance provider
         }
         if (!retryErrCls.isRetryable) {
-          const finalError = "Baseline unavailable.";
-          const { retryAvailable } = await persistFailure(opts.sessionId, finalError, "unknown", persistedRetryCount);
-          try { opts.onFailure?.(finalError, "unknown"); } catch {}
-          return { ok: false, error: finalError, failureReason: "unknown", retryAvailable, retryCount: persistedRetryCount };
+          // Non-retryable error mid-retry — advance to next provider.
+          lastErrMsg = lastRetryMsg;
+          lastFailureReason = "unknown";
+          break;
         }
-        // Still retryable — continue loop if budget remains.
+        lastErrMsg = lastRetryMsg;
       }
     }
 
-    // All retries exhausted.
-    const finalError = "Baseline unavailable — temporary error, please retry.";
-    const { retryAvailable } = await persistFailure(opts.sessionId, finalError, "transient", persistedRetryCount);
-    try { opts.onFailure?.(finalError, "transient"); } catch {}
-    return { ok: false, error: finalError, failureReason: "transient", retryAvailable, retryCount: persistedRetryCount };
-  }
+    // This provider's retries are exhausted (or we broke due to non-retryable).
+    // If another provider is available, the outer loop will try it.
+    lastFailureReason = "transient";
+  } // end provider chain loop
+
+  // All providers in the chain are exhausted.
+  const finalError = "Baseline unavailable — temporary error, please retry.";
+  const { retryAvailable } = await persistFailure(opts.sessionId, finalError, lastFailureReason, globalRetryCount);
+  try { opts.onFailure?.(finalError, lastFailureReason); } catch {}
+  return { ok: false, error: finalError, failureReason: lastFailureReason, retryAvailable, retryCount: globalRetryCount };
 }

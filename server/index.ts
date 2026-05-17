@@ -706,18 +706,34 @@ app.use((req, res, next) => {
         }
 
         if (!hasRawBaseline && hasFormattedOutput) {
-          rawMissingSessions.push(s.id);
-          await storage.createAuditLog({
-            sessionId: s.id,
-            action: "startup_integrity_warning",
-            details: {
-              issue: "raw_missing_formatted_present",
-              sessionStatus: s.status,
-              standardOutputLength: stdOutput.length,
-              synthesizedOutputLength: s.synthesizedOutput?.length ?? 0,
-              severity: "warning",
-            },
-          });
+          // Task #1547 — Intentional baseline-unavailable states must NOT be
+          // flagged as integrity violations. When the baseline runner fails over
+          // (or gives up after all providers are exhausted), it persists a
+          // non-null baseline_status of "failed", "timed_out", or "unavailable".
+          // These are expected machine-readable markers: flagging them as corrupt
+          // produces noisy false positives in every startup scan.
+          const baselineStatusOk = (s as Record<string, unknown>).baselineStatus;
+          const isIntentionalAbsence =
+            baselineStatusOk === "failed" ||
+            baselineStatusOk === "timed_out" ||
+            baselineStatusOk === "unavailable" ||
+            baselineStatusOk === "credits_exhausted" ||
+            baselineStatusOk === "failed_over";
+          if (!isIntentionalAbsence) {
+            rawMissingSessions.push(s.id);
+            await storage.createAuditLog({
+              sessionId: s.id,
+              action: "startup_integrity_warning",
+              details: {
+                issue: "raw_missing_formatted_present",
+                sessionStatus: s.status,
+                baselineStatus: baselineStatusOk ?? null,
+                standardOutputLength: stdOutput.length,
+                synthesizedOutputLength: s.synthesizedOutput?.length ?? 0,
+                severity: "warning",
+              },
+            });
+          }
         }
       }
 
@@ -786,6 +802,53 @@ app.use((req, res, next) => {
         task: startupIntegrityScanSweep,
       });
     }, 30_000).unref?.();
+
+    // Task #1547 — Periodic provider health reprobe (every 10 minutes).
+    // Runs after the startup probe has completed (60s delay) so the first
+    // reprobe doesn't race with the startup probe. When a reprobe detects
+    // that a previously-exhausted provider has been topped up (e.g. Anthropic
+    // credits refilled), clearProviderCreditExhausted() removes it from the
+    // runtime exclusion set so subsequent calls can reach it again.
+    // Never throws — a failing reprobe must not crash the server.
+    setTimeout(() => {
+      registerWorker({
+        name: "provider-health-reprobe",
+        intervalMs: 10 * 60_000,
+        runOnStart: false, // startup probe already ran
+        task: async () => {
+          try {
+            const { runProviderHealthChecks, getProviderHealth } = await import("./lib/provider-health");
+            const { clearProviderCreditExhausted, getExhaustedProviders } = await import("./lib/runtime/providers/index");
+            const before = getProviderHealth();
+            await runProviderHealthChecks();
+            const after = getProviderHealth();
+            // Clear runtime credit-exhaustion markers for providers that probed OK.
+            const recovered: string[] = [];
+            const exhaustedBefore = getExhaustedProviders();
+            for (const provider of exhaustedBefore) {
+              const afterStatus = (after as unknown as Record<string, { status: string }>)[provider]?.status;
+              if (afterStatus === "ok") {
+                clearProviderCreditExhausted(provider);
+                recovered.push(provider);
+              }
+            }
+            if (recovered.length > 0) {
+              console.log(`[provider-reprobe] Recovered from credit_exhausted: ${recovered.join(", ")} — re-added to failover chain`);
+            }
+            // Log status changes for operator visibility.
+            for (const provider of ["openai", "anthropic", "gemini"]) {
+              const prev = (before as unknown as Record<string, { status: string }>)[provider]?.status;
+              const curr = (after as unknown as Record<string, { status: string }>)[provider]?.status;
+              if (prev !== curr) {
+                console.log(`[provider-reprobe] ${provider}: ${prev} → ${curr}`);
+              }
+            }
+          } catch (reprobeErr) {
+            console.warn("[provider-reprobe] Periodic reprobe failed (non-critical):", reprobeErr instanceof Error ? reprobeErr.message : String(reprobeErr));
+          }
+        },
+      });
+    }, 60_000).unref?.();
   });
 
   // Background-recurring (post-bind, [BOOT-BG]): Gemini receipt-body archive — task #868.

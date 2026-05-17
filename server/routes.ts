@@ -79,7 +79,8 @@ import { registerV1Routes, seedProtocolTiers, seedSubscriptionPlans, seedCreditP
 import { bindGate } from "./lib/background/lifecycle";
 import { runStressTest, stressRunStore, DEFAULT_LIMITS } from "./lib/runtime/efdl-stress-test";
 import { generateImageBuffer } from "./replit_integrations/image/client";
-import { callModel, resolveAdminApiKey, getAdminIntegratedProviders, getDefaultModelForProvider, isRetryableProviderError, getCoalescerMetrics, resetCoalescerMetrics, getInFlightCount } from "./lib/runtime/providers";
+import { callModel, resolveAdminApiKey, getAdminIntegratedProviders, getDefaultModelForProvider, isRetryableProviderError, getCoalescerMetrics, resetCoalescerMetrics, getInFlightCount, isProviderCreditExhausted, getFailoverProviders } from "./lib/runtime/providers";
+import { getProviderHealth } from "./lib/provider-health";
 import { buildBaselineConfig } from "./lib/runtime/baseline-config";
 import { hasPersistedV2TerminalOutcome } from "./lib/runtime/baseline-quarantine-bypass";
 import { injectRetrospectiveFailure, precomputeInjectionSignatures, type FailureCode } from "./lib/runtime/failure-hardening-engine";
@@ -1772,6 +1773,51 @@ async function runSequentialLoop(
             console.error(`[ALIGNMENT-GATE] Session ${sessionId}: check failed:`, alignErr);
           }
         }
+        // Bounded baseline wait — before finalizing, give the baseline up to 30s to
+        // complete. If it does not complete in time, stamp baseline_timeout_at_finalization
+        // and mark the baseline as timed_out so downstream readers have a clean status.
+        try {
+          const preFinSession = await storage.getSession(sessionId);
+          const baselineInFlight = preFinSession?.baselineStatus === "running"
+            || preFinSession?.baselineStatus === "pending"
+            || preFinSession?.baselineStatus === "retrying";
+          if (baselineInFlight) {
+            const BASELINE_FINALIZATION_TIMEOUT_MS = 30_000;
+            const BASELINE_POLL_INTERVAL_MS = 1_000;
+            const bfWaitStart = Date.now();
+            let bfTimedOut = false;
+            while (Date.now() - bfWaitStart < BASELINE_FINALIZATION_TIMEOUT_MS) {
+              await new Promise<void>(resolve => setTimeout(resolve, BASELINE_POLL_INTERVAL_MS));
+              const polled = await storage.getSession(sessionId);
+              const stillRunning = polled?.baselineStatus === "running"
+                || polled?.baselineStatus === "pending"
+                || polled?.baselineStatus === "retrying";
+              if (!stillRunning) break;
+              if (Date.now() - bfWaitStart >= BASELINE_FINALIZATION_TIMEOUT_MS) {
+                bfTimedOut = true;
+                break;
+              }
+            }
+            if (bfTimedOut) {
+              const bfElapsed = Date.now() - bfWaitStart;
+              const bfCompletedAt = new Date();
+              await storage.setBaselineStatus(sessionId, "timed_out", {
+                lastError: `Baseline did not complete within ${BASELINE_FINALIZATION_TIMEOUT_MS / 1000}s of session finalization`,
+                errorCode: "baseline_timeout_at_finalization",
+                completedAt: bfCompletedAt,
+              });
+              await storage.createAuditLog({
+                sessionId,
+                action: "baseline_timeout_at_finalization",
+                details: { waitMs: bfElapsed, baselineStatusAtTimeout: "running", completedAt: bfCompletedAt.toISOString() },
+              });
+              console.warn(`[FINALIZATION] Session ${sessionId}: baseline timed out after ${bfElapsed}ms — stamped baseline_timeout_at_finalization`);
+            }
+          }
+        } catch (bfWaitErr: unknown) {
+          console.warn(`[FINALIZATION] Session ${sessionId}: baseline finalization wait failed (non-fatal):`, bfWaitErr instanceof Error ? bfWaitErr.message : String(bfWaitErr));
+        }
+
         const { applyFinalizationGate } = await import("./lib/runtime/finalization-gate");
         const gateResult = await applyFinalizationGate(sessionId);
         console.log(`[FINALIZATION-GATE] Session ${sessionId}: Gate applied in sequential loop — finalStatus=${gateResult.finalStatus}, outputStatus=${gateResult.outputStatus}`);
@@ -3688,10 +3734,22 @@ export async function registerRoutes(
       const allInProgress = await storage.getActiveInProgressSessions();
       const allSessionIds = new Set<number>();
       for (const s of stuckSessions) allSessionIds.add(s.id);
+
+      // Task #1547 — Early stall rule: sessions with 0 completed phases that
+      // are older than 3 minutes are likely stuck at provider initialisation.
+      // These would otherwise wait 8 minutes before the prefilter surfaces them,
+      // leaving users on a perpetual spinner. Add them to the inspection set so
+      // the per-stage evaluation below can assess and potentially restart them.
+      const EARLY_STALL_MIN_AGE_MS = 3 * 60_000;
       for (const s of allInProgress) {
+        if (isSessionActive(s.id)) continue; // actively running — skip
+        const sessionAge = Date.now() - new Date(s.createdAt).getTime();
+        const currentPhaseIndex = s.currentPhaseIndex ?? 0;
+        const isEarlyStall = currentPhaseIndex === 0 && sessionAge >= EARLY_STALL_MIN_AGE_MS;
         if (!stuckSessionIds.has(s.id)) {
-          const sessionAge = Date.now() - new Date(s.createdAt).getTime();
-          if (sessionAge >= 5 * 60 * 1000) allSessionIds.add(s.id);
+          if (isEarlyStall || sessionAge >= 5 * 60 * 1000) {
+            allSessionIds.add(s.id);
+          }
         }
       }
 
@@ -12043,7 +12101,10 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
 
       if (!(await requireSessionToken(req, res))) return;
 
-      const { input, provider = "openai", userApiKey, inputContentType: userContentType, imageData, analysisType: rawAnalysisType, deviceInfo: rawDeviceInfo, executionMode: rawExecutionMode, interactionSignal: rawInteractionSignal, byokProvider: rawByokProvider, byokApiKey: rawByokApiKey, liveInputFlags: rawLiveInputFlags, documentId: rawDocumentId } = req.body;
+      const { input, provider: _reqProvider = "openai", userApiKey, inputContentType: userContentType, imageData, analysisType: rawAnalysisType, deviceInfo: rawDeviceInfo, executionMode: rawExecutionMode, interactionSignal: rawInteractionSignal, byokProvider: rawByokProvider, byokApiKey: rawByokApiKey, liveInputFlags: rawLiveInputFlags, documentId: rawDocumentId } = req.body;
+      // Task #1547 — mutable so the preflight can silently substitute an exhausted
+      // primary with the first viable fallback before any session row is created.
+      let provider: string = _reqProvider;
 
       // Live-input pre-submission flags carried from the client analyzer (Task #756).
       // These are guidance, not gates — they're persisted as an audit event so the run's
@@ -12215,6 +12276,39 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
           return res.status(400).json({ message: `No server-side API key configured for provider "${provider}". Set the appropriate environment variable.` });
         }
         return res.status(400).json({ message: `Provider "${provider}" requires a user-supplied API key.` });
+      }
+
+      // Preflight: check both runtime exhaustion state AND probe-detected health.
+      // If the primary is exhausted/unhealthy but a viable fallback exists, silently
+      // substitute the fallback before the session row is created (no 503).
+      // Only return 503 when NO viable candidate exists at all.
+      {
+        const _probedHealth = getProviderHealth() as unknown as Record<string, { status: string }>;
+        const _isUnhealthy = (p: string) => {
+          if (isProviderCreditExhausted(p as ProviderName)) return true;
+          const st = _probedHealth[p]?.status;
+          return st === "credits_exhausted" || st === "auth_invalid";
+        };
+        if (_isUnhealthy(provider)) {
+          const viableChain = getFailoverProviders(provider as ProviderName).filter(
+            p => !_isUnhealthy(p),
+          );
+          if (viableChain.length === 0) {
+            return res.status(503).json({
+              error: "PROVIDER_UNAVAILABLE",
+              message: "The selected AI provider is temporarily unavailable (credit limit reached). Please try again later or select a different provider.",
+            });
+          }
+          // Substitute the first viable fallback transparently.
+          const substituted = viableChain[0];
+          console.warn(`[PREFLIGHT] Session request: substituting exhausted/unhealthy provider "${provider}" with "${substituted}" before session creation`);
+          storage.createAuditLog({
+            sessionId: -1,
+            action: "preflight_provider_substitution",
+            details: { requestedProvider: provider, substitutedProvider: substituted, reason: "exhausted_or_unhealthy" },
+          }).catch(() => {});
+          provider = substituted;
+        }
       }
 
       const inputContentType: "interpretive" | "factual" =
@@ -14195,6 +14289,34 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
           } else {
             return res.status(400).json({ message: `Provider "${p}" requires a user-supplied API key.` });
           }
+        }
+      }
+
+      // Preflight: check both runtime exhaustion state AND probe-detected health so
+      // that a provider flagged by health probes (but not yet runtime-marked) is
+      // also caught before a session row is created.
+      {
+        const _cmpProbedHealth = getProviderHealth() as unknown as Record<string, { status: string }>;
+        const _cmpIsExhausted = (p: string) =>
+          isProviderCreditExhausted(p as ProviderName) ||
+          _cmpProbedHealth[p]?.status === "credits_exhausted";
+        const exhaustedWithNoFallback: string[] = [];
+        for (const p of requestedProviders) {
+          if (_cmpIsExhausted(p)) {
+            const viableChain = getFailoverProviders(p as ProviderName).filter(
+              fp => !_cmpIsExhausted(fp),
+            );
+            if (viableChain.length === 0) {
+              exhaustedWithNoFallback.push(p);
+            }
+          }
+        }
+        if (exhaustedWithNoFallback.length > 0) {
+          return res.status(503).json({
+            error: "PROVIDER_UNAVAILABLE",
+            message: `The following AI providers are temporarily unavailable (credit limit reached): ${exhaustedWithNoFallback.join(", ")}. Please try again later or select different providers.`,
+            exhaustedProviders: exhaustedWithNoFallback,
+          });
         }
       }
 
