@@ -25,6 +25,7 @@ The RESONANCE Runtime Engine is a full-stack application for multi-phase AI cont
 - Time estimates are shown during analysis (e.g., "~3–8 minutes"), with stage labels (Analyzing, Validating, etc.) and long-wait reassurance after 3 minutes.
 - Completed analysis shows a "Final analysis ready" completion banner and the synthesized result is visually promoted as the hero output.
 - **Deliverable presentation**: ALWAYS present every output file (reports, JSON exports, bundles, audit results, COMBINED.md, tarballs, etc.) as a downloadable item directly in the chat using the asset-presentation tool. Never leave a deliverable referenced only by file path. When a task produces multiple files, present all of them; when it produces both individual files and a consolidated/bundled file, present both.
+- **Adversarial spec review**: When reviewing specifications, task plans, architecture decisions, or design documents — actively look for flaws, over-scope, false assumptions, unimplementable requirements, and dangerous or fragile implementations before accepting anything. Push back directly and specifically. Do not treat explicit framing from the user as automatically correct. If something in a spec is wrong, risky, or will cause regressions, say so and explain why, even if the user wrote it with confidence. Blind obedience to a bad spec is a failure mode, not helpfulness.
 
 ## System Architecture
 

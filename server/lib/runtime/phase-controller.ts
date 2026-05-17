@@ -2001,34 +2001,94 @@ Return ONLY the question text, nothing else.`,
     // Both checks are required for belt-and-suspenders resilience: some execution paths
     // may produce real-looking short output but still flag the result as timed-out in
     // details; others may produce the full placeholder but omit the status field.
-    const TIMED_OUT_PLACEHOLDER_PREFIX = "[PHASE TIMED OUT]";
-    const _synthPhaseOutputsAll = synthLogs
-      .filter(l => l.action === "phase_passed" && l.output)
-      .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime())
-      .map(l => ({
-        phaseId: (l.details as Record<string, unknown>)?.phaseId as string || "unknown",
-        output: l.output || "",
-        _timedOutByDetails: (l.details as Record<string, unknown>)?.status === "timed_out",
-      }));
-    const _synthTimedOutOutputs = _synthPhaseOutputsAll.filter(
-      p => p.output.startsWith(TIMED_OUT_PLACEHOLDER_PREFIX) || p._timedOutByDetails,
-    );
-    const synthPhaseOutputs = _synthPhaseOutputsAll
-      .filter(p => !p.output.startsWith(TIMED_OUT_PLACEHOLDER_PREFIX) && !p._timedOutByDetails)
-      .map(p => ({ phaseId: p.phaseId, output: p.output }));
-    if (_synthTimedOutOutputs.length > 0) {
-      console.warn(`[SYNTHESIS] Session ${sessionId}: Excluded ${_synthTimedOutOutputs.length} timed-out phase output(s) from synthesis context: [${_synthTimedOutOutputs.map(p => p.phaseId).join(", ")}] — ${synthPhaseOutputs.length} non-degraded output(s) remaining`);
+    // Task #1564 — Phase Artifact Validity Gate.
+    // Replaces the bare "phase_passed + output" filter with a structured gate
+    // that evaluates every candidate artifact for synthesis eligibility.
+    // phase_passed is necessary but not sufficient:
+    //   phase_passed + artifact validity = synthesis truth
+    //
+    // Timed-out detection is now subsumed by the gate (Rule 2).
+    // The old TIMED_OUT_PLACEHOLDER_PREFIX check is retained as a named
+    // constant inside phase-artifact-validity.ts — no longer needed here.
+    const {
+      collectPhasePassedCandidates,
+      evaluatePhaseArtifact,
+      computeSynthesisCoverage,
+    } = await import("./phase-artifact-validity");
+
+    const _synthArtifactCandidates = collectPhasePassedCandidates(synthLogs);
+    const _synthEvaluated = _synthArtifactCandidates.map(c => evaluatePhaseArtifact(c));
+    const _synthEligible = _synthEvaluated.filter(e => e.eligibility.eligible);
+    const _synthRejected = _synthEvaluated.filter(e => !e.eligibility.eligible);
+    const _synthCoverage = computeSynthesisCoverage(_synthEvaluated);
+
+    if (_synthRejected.length > 0) {
+      console.warn(
+        `[SYNTHESIS] Session ${sessionId}: Artifact gate excluded ${_synthRejected.length} phase artifact(s): ` +
+        `[${_synthRejected.map(r => `${r.phaseId}(${r.eligibility.rejectionCode})`).join(", ")}] — ` +
+        `${_synthEligible.length} eligible artifact(s) remaining — mode=${_synthCoverage.synthesisMode}`,
+      );
       storage.createAuditLog({
         sessionId,
-        action: "synthesis_timedout_phases_excluded",
+        action: "synthesis_artifact_gate_applied",
         details: {
-          excludedCount: _synthTimedOutOutputs.length,
-          excludedPhaseIds: _synthTimedOutOutputs.map(p => p.phaseId),
-          remainingCount: synthPhaseOutputs.length,
-          severity: "warning",
+          eligibleCount: _synthEligible.length,
+          rejectedCount: _synthRejected.length,
+          rejectedPhaseIds: _synthRejected.map(r => r.phaseId),
+          rejectedCodes: _synthRejected.map(r => r.eligibility.rejectionCode),
+          governingRequiredMissing: _synthCoverage.governingRequiredMissing,
+          synthesisMode: _synthCoverage.synthesisMode,
+          severity: _synthCoverage.synthesisMode === "withhold_structural" ? "critical" : "warning",
         },
       }).catch(() => {});
+
+      if (_synthCoverage.synthesisMode === "withhold_structural") {
+        // A required governing phase artifact failed the validity gate.
+        // Synthesising from the remaining partial set would produce garbage.
+        // Persist structural withhold and return early.
+        // Protection 1 (task spec): finalization is NOT allowed to override
+        // this outcome to advisory based on baseline or recovery text.
+        const _artifactGateWithholdCode = "WITHHELD_REQUIRED_PHASE_ARTIFACT_INVALID";
+        const _artifactGateWithholdDetail =
+          `Required governing phase artifact(s) rejected by validity gate: ` +
+          `[${_synthCoverage.governingRequiredMissing.join(", ")}] — ` +
+          `codes=[${_synthCoverage.rejectedArtifacts.filter(r => r.required).map(r => r.rejectionCode).join(", ")}]`;
+        const v2OwnsArtifactGateAI = legacyTerminalWriteShouldBypass();
+        await patchAdaptiveIntelligence(sessionId, {
+          outputStatus: "withheld",
+          terminalClass: "SYNTHESIS_ARTIFACT_GATE_WITHHOLD",
+          withholdReasonCode: _artifactGateWithholdCode,
+          withholdReasonDetail: _artifactGateWithholdDetail,
+          withheldAt: Date.now(),
+          isHardWithheld: true,
+          passedPhaseCount: finalizePassedPhaseCount,
+          totalRoutePhases: finalizeTotalRoutePhases,
+          synthesisMs: 0,
+          synthesisStatus: "skipped_with_reason",
+          synthesisSkippedReason: `synthesis_artifact_gate: ${_artifactGateWithholdCode} — required phase outputs failed validity gate`,
+          ...(v2OwnsArtifactGateAI ? {} : {
+            deliveryState: "withheld",
+            finalPublicAnswer: PLAIN_LANGUAGE_WITHHOLD_MESSAGE,
+            finalPublicAnswerSource: "withhold_message",
+            finalPublicAnswerResolvedAt: new Date().toISOString(),
+            finalPublicAnswerResolverVersion: "v2-artifact-gate",
+            finalPublicAnswerResolverReasons: [
+              `${_artifactGateWithholdCode}: ${_artifactGateWithholdDetail}`,
+            ],
+          }),
+        });
+        await writeCanonicalTerminalStatus({
+          sessionId,
+          reason: "hard_withhold",
+          inputs: { hasDeliverable: false, hardWithheld: true, certificationBlocked: false, infrastructureFailed: false },
+          storage,
+        });
+        if (_finalizationHeartbeatInterval !== null) clearInterval(_finalizationHeartbeatInterval);
+        return { ecpeSummary: null };
+      }
     }
+
+    const synthPhaseOutputs = _synthEligible.map(e => ({ phaseId: e.phaseId, output: e.output }));
     const synthStandard = synthSession?.standardOutput || "";
     // baseline_truth_mismatch: emitted when synthesis begins without a valid raw baseline.
     // standardOutput is the contract anchor — if it is absent here, the synthesis pipeline

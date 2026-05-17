@@ -438,6 +438,35 @@ export async function logPhaseExecution(
     : isPackagingPhase
       ? "packaging"
       : undefined;
+  // Task #1564 — Compute synthesis validity metadata once, before the audit
+  // write. Used both in the details payload (so the Phase Artifact Validity
+  // Gate can do metadata-primary checks) and in the warm-start hook below.
+  // Centralising here avoids duplicating the validator logic.
+  const _lgValidator = result.validatorResults as { passed?: boolean } | undefined;
+  const _lgValidatorTrulyPassed = result.status === "passed" && _lgValidator?.passed === true;
+  const _lgIsStable =
+    result.status === "passed" &&
+    !result.hardlockReason &&
+    typeof result.output === "string" &&
+    result.output.length > 0;
+  const _lgHasCallError = !!result.callError;
+  // synthesisEligible: true only when validator truly passed, output is stable,
+  // and no call error was recorded. A best-available fail-open path
+  // (status=passed, validator.passed=false) produces synthesisEligible=false.
+  const _lgSynthesisEligible = _lgValidatorTrulyPassed && _lgIsStable && !_lgHasCallError;
+  // phaseStatus: "degraded" for fail-open passes (validator.passed=false),
+  // otherwise mirrors the raw execution status.
+  const _lgPhaseStatus =
+    result.status === "passed" && _lgValidator?.passed === false
+      ? "degraded"
+      : result.status;
+  const _lgDegradedReason =
+    result.status === "passed" && _lgValidator?.passed === false
+      ? "validator_not_passed_best_available"
+      : undefined;
+  // retryExhausted: callError present after at least one retry attempt.
+  const _lgRetryExhausted = _lgHasCallError && result.retries > 0;
+
   // Task #1556: this write MUST remain awaited — phase-controller.ts reads
   // phase_passed / hardlock_triggered / knowledge_gap_detected rows from
   // audit_logs to verify prerequisite satisfaction before each phase executes
@@ -506,6 +535,15 @@ export async function logPhaseExecution(
       // placeholder is debuggable from the audit row alone — without
       // ever exposing the raw provider error to public output.
       callError: result.callError,
+      // Task #1564 — synthesis validity metadata consumed by the Phase
+      // Artifact Validity Gate in finalizeSession(). Metadata-primary checks
+      // in the gate use these fields; text scanning is the fallback only.
+      // synthesisEligible=false on any fail-open or call-error path so the
+      // gate can reject contaminated output without text scanning alone.
+      synthesisEligible: _lgSynthesisEligible,
+      phaseStatus: _lgPhaseStatus,
+      retryExhausted: _lgRetryExhausted,
+      degradedReason: _lgDegradedReason,
       failureLocation: {
         file: "server/lib/runtime/executors/phase-executor.ts",
         function: "executePhase",
@@ -533,25 +571,19 @@ export async function logPhaseExecution(
   // On any non-pass we invalidate prior prep for the phase + dependents,
   // so the final synthesizer never sees stale draft artefacts.
   try {
-    const validator = result.validatorResults as { passed?: boolean } | undefined;
-    const validatorTrulyPassed =
-      result.status === "passed" && validator?.passed === true;
-    const isStable =
-      result.status === "passed" &&
-      !result.hardlockReason &&
-      typeof result.output === "string" &&
-      result.output.length > 0;
+    // Task #1564: reuse pre-computed validity metadata (_lgValidatorTrulyPassed,
+    // _lgIsStable) rather than re-deriving them here. Logic is identical.
     const dependenciesResolved = result.status === "passed";
-    if (validatorTrulyPassed && isStable && dependenciesResolved && result.output) {
+    if (_lgValidatorTrulyPassed && _lgIsStable && dependenciesResolved && result.output) {
       const { prepareFromPhase } = await import("./synthesis-warm-start");
       prepareFromPhase(sessionId, result.output, {
         phaseId: result.phaseId,
         attemptVersion: typeof result.retries === "number" ? result.retries + 1 : 1,
-        validatorPassed: validatorTrulyPassed,
-        stable: isStable,
+        validatorPassed: _lgValidatorTrulyPassed,
+        stable: _lgIsStable,
         dependenciesResolved,
       });
-    } else if (result.status !== "passed" || validator?.passed === false) {
+    } else if (result.status !== "passed" || _lgValidator?.passed === false) {
       // Either the phase did not pass or it passed only via the
       // best-available fail-open path — both invalidate any prior prep
       // so a downstream synthesis cannot reuse a stale clean snapshot.

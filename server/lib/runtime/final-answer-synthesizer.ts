@@ -2,6 +2,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { callOpenAI } from "./providers/openai";
 import type { ModelCallResult } from "./providers/openai";
 import { callAnthropic } from "./providers/anthropic";
+import { containsInvalidPhaseArtifactText } from "./phase-artifact-validity";
 
 // Task #856: AsyncLocalStorage-backed receipt aggregator. Every callSynthesis
 // invocation pushes its providerRequestId into the active context's array,
@@ -2651,9 +2652,25 @@ No phase references. No internal labels. No process commentary.`;
 }
 
 function collectPhaseContentForRoutePrompt(input: SynthesisInput): { phaseContent: string; structuralHintsBlock: string } {
-  const phaseContent = input.phaseOutputs
+  // Task #1564 — Defense-in-depth: reject obvious invalid artifacts even if
+  // the upstream gate in finalizeSession() missed them (old logs, direct test
+  // callers, etc.). This is NOT the primary authority — the gate in
+  // phase-artifact-validity.ts is. This is last-resort protection.
+  const cleanOutputs = input.phaseOutputs.filter(p => {
+    if (!p.output || p.output.length <= 20) return false;
+    if (containsInvalidPhaseArtifactText(p.output)) {
+      if (input.sessionId) {
+        console.warn(
+          `[SYNTHESIZER] Session ${input.sessionId}: SYNTHESIS_INPUT_DEFENSE_REJECTED — ` +
+          `phase ${p.phaseId} output contains invalid artifact text (${p.output.length} chars)`,
+        );
+      }
+      return false;
+    }
+    return true;
+  });
+  const phaseContent = cleanOutputs
     .map(p => p.output)
-    .filter(o => o && o.length > 20)
     .join("\n\n---\n\n");
 
   const verifiedWarm = (input.warmStartArtifacts ?? []).filter(a => {
