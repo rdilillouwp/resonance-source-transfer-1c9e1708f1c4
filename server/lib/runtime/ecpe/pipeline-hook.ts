@@ -53,7 +53,7 @@ export async function runEcpeInterception(
     gatePass: c.reasoningWeight >= 0.30,
   }));
 
-  await logSessionEvent(sessionId, "ecpe_pipeline_interception", {
+  logSessionEvent(sessionId, "ecpe_pipeline_interception", {
     phase_id: phaseId,
     evidence_id: evidence.id,
     claim_count: claims.length || 1,
@@ -71,7 +71,7 @@ export async function runEcpeInterception(
         gate_pass: c.reasoningWeight >= 0.30,
       })),
     } : null,
-  });
+  }).catch(err => console.error("[audit-logger] write failed", { sessionId, phase: phaseId, err }));
 
   return {
     evidenceId: evidence.id,
@@ -107,11 +107,11 @@ export async function intakeEvidenceOnly(
     claims: claims.length > 0 ? claims : undefined,
   });
 
-  await logSessionEvent(sessionId, "ecpe_evidence_intake_phase", {
+  logSessionEvent(sessionId, "ecpe_evidence_intake_phase", {
     phase_id: phaseId,
     evidence_id: evidence.id,
     claim_count: claims.length || 1,
-  });
+  }).catch(err => console.error("[audit-logger] write failed", { sessionId, phase: phaseId, err }));
 
   return evidence.id;
 }

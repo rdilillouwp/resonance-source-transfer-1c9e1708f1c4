@@ -438,6 +438,13 @@ export async function logPhaseExecution(
     : isPackagingPhase
       ? "packaging"
       : undefined;
+  // Task #1556: this write MUST remain awaited — phase-controller.ts reads
+  // phase_passed / hardlock_triggered / knowledge_gap_detected rows from
+  // audit_logs to verify prerequisite satisfaction before each phase executes
+  // (SATISFIED_PREREQ_ACTIONS gate at the top of runPhase). Making it
+  // fire-and-forget would cause intermittent BLOCKED false-positives under DB
+  // load because the next phase could start its prereq check before this row
+  // is committed. All other non-phase-result audit writes remain fire-and-forget.
   await storage.createAuditLog({
     sessionId,
     phaseExecutionId,

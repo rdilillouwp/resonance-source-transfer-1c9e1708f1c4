@@ -159,13 +159,14 @@ export async function intakeEvidence(input: EvidenceIntakeInput): Promise<Eviden
     run_id: input.runId,
   };
   if (input.sessionId) {
-    await logSessionEvent(input.sessionId, "ecpe_evidence_intake", intakeLog);
+    logSessionEvent(input.sessionId, "ecpe_evidence_intake", intakeLog)
+      .catch(err => console.error("[audit-logger] write failed", { sessionId: input.sessionId, phase: "ecpe_evidence_intake", err }));
   } else {
-    await storage.createAuditLog({
+    storage.createAuditLog({
       sessionId: null,
       action: "ecpe_evidence_intake",
       details: intakeLog,
-    });
+    }).catch(err => console.error("[audit-logger] write failed", { sessionId: null, phase: "ecpe_evidence_intake", err }));
   }
 
   return evidenceObj;
@@ -519,13 +520,14 @@ export async function scoreEvidence(evidenceId: number): Promise<CredibilityRepo
     };
 
     if (evidence.sessionId) {
-      await logSessionEvent(evidence.sessionId, "ecpe_credibility_decision", decisionLog);
+      logSessionEvent(evidence.sessionId, "ecpe_credibility_decision", decisionLog)
+        .catch(err => console.error("[audit-logger] write failed", { sessionId: evidence.sessionId, phase: "ecpe_credibility_decision", err }));
     } else {
-      await storage.createAuditLog({
+      storage.createAuditLog({
         sessionId: null,
         action: "ecpe_credibility_decision",
         details: decisionLog,
-      });
+      }).catch(err => console.error("[audit-logger] write failed", { sessionId: null, phase: "ecpe_credibility_decision", err }));
     }
   }
 
@@ -620,13 +622,13 @@ export async function evaluateEvidence(evidenceId: number): Promise<{
 
         telemetryOverrides.push(override);
 
-        await logSessionEvent(evidence.sessionId, "ecpe_telemetry_override", {
+        logSessionEvent(evidence.sessionId, "ecpe_telemetry_override", {
           telemetryClaim: claim.claimId,
           credibility: claim.baseCredibilityScore,
           instrumentationVerified: true,
           overriddenCount: override.overriddenClaims.length,
           overriddenClaims: override.overriddenClaims,
-        });
+        }).catch(err => console.error("[audit-logger] write failed", { sessionId: evidence.sessionId, phase: "ecpe_telemetry_override", err }));
       }
     }
   }
