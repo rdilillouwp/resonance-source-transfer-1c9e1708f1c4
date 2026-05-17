@@ -1,5 +1,5 @@
 import type { ModelMessage, ModelCallResult, ContentBlock } from "./openai";
-import { sharedFetchInit } from "./keepalive-transport";
+import { sharedFetchInit, resolveProviderCallTimeoutMs } from "./keepalive-transport";
 
 function toAnthropicContent(content: string | ContentBlock[]) {
   if (typeof content === "string") return content;
@@ -15,14 +15,6 @@ function toAnthropicContent(content: string | ContentBlock[]) {
     return { type: "text", text: "" };
   });
 }
-
-// Task #1104 — default per-call wall-clock ceiling (ms) when the caller
-// passes no externalSignal. Mirrors OpenAI's CALL_TIMEOUT_MS but at a
-// shorter 60s budget (an Anthropic call this slow is almost always a
-// hung socket, not a legitimately slow legitimate completion). The
-// synthesizer's per-rung ceiling supplies its own externalSignal and
-// will preempt this default.
-const ANTHROPIC_CALL_TIMEOUT_MS = 60_000;
 
 // Task #1104 — single bounded retry on transient errors (5xx, network,
 // rate limit). Modeled on the OpenAI provider's REPLIT_RETRY behaviour
@@ -100,6 +92,9 @@ export async function callAnthropic(
   // get exactly one second chance before propagating. Caller-driven
   // aborts and 4xx auth/validation errors do NOT trigger a retry.
   const ATTEMPTS = 2;
+  // Task #1543 — read fresh per-call so a runtime PROVIDER_CALL_TIMEOUT_MS
+  // env change takes effect without a process restart.
+  const ANTHROPIC_CALL_TIMEOUT_MS = resolveProviderCallTimeoutMs();
   let lastError: unknown = null;
   for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
     // Task #1104 — even if the caller passed a signal (e.g. synthesis

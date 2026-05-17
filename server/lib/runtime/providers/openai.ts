@@ -1,5 +1,6 @@
 import OpenAI from "openai";
 import type { ChatCompletionMessageParam } from "openai/resources/chat/completions";
+import { resolveProviderCallTimeoutMs } from "./keepalive-transport";
 
 const replitApiKey  = process.env.AI_INTEGRATIONS_OPENAI_API_KEY;
 const replitBaseURL = process.env.AI_INTEGRATIONS_OPENAI_BASE_URL;
@@ -108,8 +109,6 @@ export interface ModelCallResult {
   error?: string;
 }
 
-const CALL_TIMEOUT_MS = 300_000;
-
 async function doCall(
   client: OpenAI,
   messages: ModelMessage[],
@@ -164,11 +163,14 @@ export async function callOpenAI(
   maxTokens: number = 8192,
   // Task #1103 — opt-in caller signal so the synthesis ladder can really
   // cancel a wedged provider call when the rung's wall-clock kill fires.
-  // We compose this signal with the existing CALL_TIMEOUT_MS controller so
-  // either source aborts the underlying request. Existing callers that pass
-  // no signal keep the prior 300s-only behavior.
+  // We compose this signal with the CALL_TIMEOUT_MS controller so either
+  // source aborts the underlying request. Existing callers that pass no
+  // signal rely solely on the configured timeout ceiling.
   externalSignal?: AbortSignal,
 ): Promise<ModelCallResult> {
+  // Task #1543 — read fresh per-call so a runtime PROVIDER_CALL_TIMEOUT_MS
+  // env change takes effect without a process restart.
+  const CALL_TIMEOUT_MS = resolveProviderCallTimeoutMs();
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), CALL_TIMEOUT_MS);
 
@@ -196,7 +198,7 @@ export async function callOpenAI(
             return await doCall(replitClient, messages, model, maxTokens, controller.signal);
           } catch (err: unknown) {
             if (controller.signal.aborted || (err instanceof Error && err.name === "AbortError")) {
-              throw new Error("Phase execution timed out after 300s");
+              throw new Error(`Phase execution timed out after ${CALL_TIMEOUT_MS / 1000}s`);
             }
             lastErr = err;
 
@@ -245,12 +247,12 @@ export async function callOpenAI(
   } catch (error: unknown) {
     if (controller.signal.aborted || (error instanceof Error && error.name === "AbortError")) {
       // Task #1103 — distinguish caller-driven cancellation (rung wall-clock
-      // kill, watchdog stall reap) from the internal 300s ceiling so the
+      // kill, watchdog stall reap) from the internal timeout ceiling so the
       // synthesizer can log the rung step accurately.
       if (externalSignal?.aborted) {
         throw new Error("Provider call cancelled by caller (synthesis rung wall-clock kill or watchdog reap)");
       }
-      throw new Error("Phase execution timed out after 300s");
+      throw new Error(`Phase execution timed out after ${CALL_TIMEOUT_MS / 1000}s`);
     }
     throw error;
   } finally {

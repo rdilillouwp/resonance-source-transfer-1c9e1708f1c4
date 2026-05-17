@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import type { ModelMessage, ModelCallResult, ContentBlock } from "./openai";
-import { sharedFetchInit } from "./keepalive-transport";
+import { sharedFetchInit, resolveProviderCallTimeoutMs } from "./keepalive-transport";
 
 function toGeminiParts(content: string | ContentBlock[]) {
   if (typeof content === "string") return [{ text: content }];
@@ -13,12 +13,6 @@ function toGeminiParts(content: string | ContentBlock[]) {
     return { text: "" };
   });
 }
-
-// Task #1104 — default per-call wall-clock ceiling (ms) when the caller
-// passes no externalSignal. Same shape as the Anthropic provider; see
-// rationale there. Synthesizer rungs supply their own externalSignal
-// and will preempt this default.
-const GEMINI_CALL_TIMEOUT_MS = 60_000;
 
 // Task #1104 — single bounded retry on transient errors (5xx, network).
 const GEMINI_RETRY_BACKOFF_MS = 1_500;
@@ -78,6 +72,9 @@ export async function callGemini(
     generationConfig: { maxOutputTokens: 8192 },
   });
 
+  // Task #1543 — read fresh per-call so a runtime PROVIDER_CALL_TIMEOUT_MS
+  // env change takes effect without a process restart.
+  const GEMINI_CALL_TIMEOUT_MS = resolveProviderCallTimeoutMs();
   // Task #1104 — bounded single-attempt retry on transient errors.
   // Caller-driven aborts and 4xx auth/validation errors do NOT trigger
   // a retry. See callAnthropic for matching pattern.

@@ -200,6 +200,25 @@ export function getKeepAlivePoolConfig(): KeepAlivePoolConfig {
 }
 
 /**
+ * Resolves the per-LLM-call wall-clock timeout used by all three provider
+ * modules (OpenAI, Anthropic, Gemini).
+ *
+ * Priority:
+ *   1. `PROVIDER_CALL_TIMEOUT_MS` env var (positive integer, milliseconds)
+ *   2. Hard-coded default: 180 000 ms (3 minutes)
+ *
+ * The value is read fresh on every call so runtime env changes take effect
+ * without a restart. Provider modules cache the result per-call via a local
+ * `const` inside their function scope.
+ *
+ * Task #1543 — extracted from the OpenAI provider's `CALL_TIMEOUT_MS = 300_000`
+ * and extended to Anthropic and Gemini so a single env var controls all three.
+ */
+export function resolveProviderCallTimeoutMs(): number {
+  return readEnvInt("PROVIDER_CALL_TIMEOUT_MS", 180_000);
+}
+
+/**
  * Aggregate socket / queue stats across all per-origin pools managed by
  * the explicit dispatcher. Returns zeros when the kill switch is on
  * (no dispatcher installed → nothing to measure here).

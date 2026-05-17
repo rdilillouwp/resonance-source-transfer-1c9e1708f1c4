@@ -10,7 +10,7 @@
  *   - P9 auto-rerun if withheld/knowledge_gap
  *   - acceptance-criteria block in manifest.json
  *   - QA_1280_SUMMARY.md generation with baseline diff
- *   - POLL_TIMEOUT default raised to 1200 s
+ *   - POLL_TIMEOUT default raised to 1800 s (Task #1543)
  *
  * Usage:
  *   ADMIN_EMAIL=... ADMIN_PASSWORD=... VALIDATION_BYPASS_TOKEN=... \
@@ -19,7 +19,7 @@
  * Optional env vars:
  *   QA_OUT_DIR   — output directory (default: .local/qa/task1280-all-prompts/<timestamp>)
  *   INVITE_CODE  — reuse an existing invite code instead of minting a new one
- *   POLL_TIMEOUT — max seconds to poll per prompt (default: 1200)
+ *   POLL_TIMEOUT — max seconds to poll per prompt (default: 1800)
  */
 import { promises as fs } from "node:fs";
 import * as path from "node:path";
@@ -29,7 +29,7 @@ const BASE = process.env.BASE_URL ?? "https://urbanwolfprotocol.com";
 const ADMIN_EMAIL = process.env.ADMIN_EMAIL!;
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD!;
 let BYPASS = process.env.VALIDATION_BYPASS_TOKEN ?? "";
-const POLL_TIMEOUT = Number(process.env.POLL_TIMEOUT ?? 1200) * 1000;
+const POLL_TIMEOUT = Number(process.env.POLL_TIMEOUT ?? 1800) * 1000;
 const OUT_DIR =
   process.env.QA_OUT_DIR ??
   `.local/qa/task1280-all-prompts/${new Date().toISOString().replace(/[:.]/g, "-")}`;

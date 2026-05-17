@@ -16,6 +16,7 @@ import {
   getKeepAlivePoolMetrics,
   initKeepAliveTransport,
   isKeepAliveEnabled,
+  resolveProviderCallTimeoutMs,
   sharedFetchInit,
 } from "../../server/lib/runtime/providers/keepalive-transport";
 
@@ -27,6 +28,7 @@ const TUNABLE_ENV_KEYS = [
   "PROVIDER_KEEPALIVE_HEADERS_TIMEOUT_MS",
   "PROVIDER_KEEPALIVE_BODY_TIMEOUT_MS",
   "PROVIDER_KEEPALIVE_PIPELINING",
+  "PROVIDER_CALL_TIMEOUT_MS",
 ] as const;
 
 function clearEnv() {
@@ -58,6 +60,39 @@ describe("keepalive-transport (default state)", () => {
       expect(typeof m[k]).toBe("number");
       expect(m[k]).toBeGreaterThanOrEqual(0);
     }
+  });
+});
+
+describe("resolveProviderCallTimeoutMs", () => {
+  afterEach(() => {
+    delete process.env.PROVIDER_CALL_TIMEOUT_MS;
+  });
+
+  it("returns 180_000 when PROVIDER_CALL_TIMEOUT_MS is not set", () => {
+    delete process.env.PROVIDER_CALL_TIMEOUT_MS;
+    expect(resolveProviderCallTimeoutMs()).toBe(180_000);
+  });
+
+  it("returns the env value when PROVIDER_CALL_TIMEOUT_MS is a valid positive integer", () => {
+    process.env.PROVIDER_CALL_TIMEOUT_MS = "120000";
+    expect(resolveProviderCallTimeoutMs()).toBe(120_000);
+  });
+
+  it("returns default when PROVIDER_CALL_TIMEOUT_MS is non-numeric", () => {
+    process.env.PROVIDER_CALL_TIMEOUT_MS = "not-a-number";
+    expect(resolveProviderCallTimeoutMs()).toBe(180_000);
+  });
+
+  it("returns default when PROVIDER_CALL_TIMEOUT_MS is zero or negative", () => {
+    process.env.PROVIDER_CALL_TIMEOUT_MS = "0";
+    expect(resolveProviderCallTimeoutMs()).toBe(180_000);
+    process.env.PROVIDER_CALL_TIMEOUT_MS = "-5000";
+    expect(resolveProviderCallTimeoutMs()).toBe(180_000);
+  });
+
+  it("returns custom value when PROVIDER_CALL_TIMEOUT_MS is set to 300_000 (old default)", () => {
+    process.env.PROVIDER_CALL_TIMEOUT_MS = "300000";
+    expect(resolveProviderCallTimeoutMs()).toBe(300_000);
   });
 });
 
