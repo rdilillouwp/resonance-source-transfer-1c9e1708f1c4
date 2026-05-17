@@ -358,6 +358,7 @@ async function runOnePrompt(
   code: string,
   prompt: { idx: number | string; body: string },
   label: string,
+  staggerMs = 0,
 ): Promise<any> {
   const record: any = {
     idx: prompt.idx,
@@ -384,6 +385,9 @@ async function runOnePrompt(
     record.completedAt = new Date().toISOString();
     return record;
   }
+
+  // Stagger run submissions to avoid IP-burst concurrent-request gate
+  if (staggerMs > 0) await sleep(staggerMs);
 
   // Submit run
   const runResp = await http(
@@ -627,7 +631,7 @@ function buildMarkdownSummary(
   lines.push(`**Run date:** ${runDate}`);
   lines.push(`**Started:** ${manifest.runStartedAt}`);
   lines.push(`**Completed:** ${manifest.runCompletedAt ?? "in-progress"}`);
-  lines.push(`**Invite code:** ${manifest.inviteCode}`);
+  lines.push(`**Execution mode:** ${manifest.executionMode ?? "parallel-openai"} (15 prompts run simultaneously)`);
   lines.push(`**Base URL:** ${manifest.baseUrl}`);
   lines.push(`**Baseline reference:** 2026-05-07T17-10-26-966Z`);
   lines.push(`**Poll timeout:** ${POLL_TIMEOUT / 1000}s per prompt`);
@@ -825,116 +829,98 @@ async function run(): Promise<void> {
     }
   }
 
-  // 2. Mint or reuse invite — min 35 uses per spec
-  let code = process.env.INVITE_CODE ?? "";
-  let inviteId: number | null = null;
-  if (!code) {
-    const suffix = Date.now().toString(36).toUpperCase().slice(-6);
-    const inviteCode = `QA1280R${suffix}`;
-    const inviteResp = await http(
-      adminJar,
-      "POST",
-      "/api/admin/invites",
-      {
-        label: "QA-1280-P15-FULL-RERUN",
-        maxUses: 35,
-        customCode: inviteCode,
-        adaptiveCalibrationEnabled: true,
-      },
-      true,
-    );
+  // 2. Mint 15 per-prompt invite codes — parallel execution requires isolated user sessions
+  //    (a single shared code causes 409s when sibling sessions are still active)
+  const perPromptCodes: Array<{ code: string; id: number | null }> = [];
+  console.log(`[2] Minting 15 per-prompt invite codes (maxUses=2 each)...`);
+  for (const prompt of ALL_PROMPTS) {
+    const suffix = Date.now().toString(36).toUpperCase().slice(-5);
+    const inviteCode = `QA1280G${suffix}P${String(prompt.idx).padStart(2, "0")}`;
+    const inviteResp = await http(adminJar, "POST", "/api/admin/invites", {
+      label: `QA-1280-GPT-P${prompt.idx}`,
+      maxUses: 2,
+      customCode: inviteCode,
+      adaptiveCalibrationEnabled: true,
+    }, true);
     if (![200, 201].includes(inviteResp.status)) {
-      throw new Error(`Invite mint failed: ${inviteResp.status} — ${JSON.stringify(inviteResp.json).slice(0, 200)}`);
+      throw new Error(`Invite mint failed for P${prompt.idx}: ${inviteResp.status} — ${JSON.stringify(inviteResp.json).slice(0, 200)}`);
     }
-    code = inviteResp.json?.code ?? inviteCode;
-    inviteId = inviteResp.json?.id ?? inviteResp.json?.inviteId ?? null;
+    const minted = inviteResp.json?.code ?? inviteCode;
+    const id = inviteResp.json?.id ?? null;
+    perPromptCodes.push({ code: minted, id });
+    console.log(`  [P${prompt.idx}] code=${minted} id=${id}`);
   }
-  console.log(`[2] Invite code: ${code} (id=${inviteId ?? "unknown"})`);
+  console.log(`[2] All 15 invite codes minted.`);
 
-  const results: any[] = [];
   let p9Rerun: any | null = null;
-  let securityBlockedOccurred = false;
 
   const manifest: Record<string, any> = {
     taskRef: "1280",
     implementationTaskRef: "1370",
     qaSpec: "QA-1280",
+    executionMode: "parallel-openai",
     runStartedAt: new Date().toISOString(),
-    inviteCode: code,
-    inviteId,
-    inviteLabel: "QA-1280-P15-FULL-RERUN",
-    inviteMaxUses: 35,
+    inviteCodes: perPromptCodes.map((c, i) => ({ idx: ALL_PROMPTS[i].idx, code: c.code, id: c.id })),
     baseUrl: BASE,
     promptCount: ALL_PROMPTS.length,
     pollTimeoutSeconds: POLL_TIMEOUT / 1000,
     baselineRef: "2026-05-07T17-10-26-966Z",
   };
 
-  // 3. Submit and poll each prompt sequentially
-  for (const prompt of ALL_PROMPTS) {
-    console.log(`\n[P${prompt.idx}] Submitting: "${prompt.body.slice(0, 70)}..."`);
+  // 3. Submit all 15 prompts in parallel (provider=openai)
+  console.log(`[3] Submitting all 15 prompts in parallel (provider=openai)...`);
+  const parallelTasks = ALL_PROMPTS.map((prompt, i) => {
+    return (async (): Promise<any> => {
+      const { code } = perPromptCodes[i];
+      const staggerMs = i * 400; // 400 ms ramp — avoids IP-burst spike
+      console.log(`[P${prompt.idx}] Submitting: "${prompt.body.slice(0, 70)}..."`);
+      try {
+        const userJar = new CookieJar();
+        await http(userJar, "GET", "/api/health").catch(() => {});
+        await http(userJar, "GET", "/");
+        return await runOnePrompt(adminJar, userJar, code, prompt, `P${prompt.idx}`, staggerMs);
+      } catch (e: any) {
+        return {
+          idx: prompt.idx,
+          body: prompt.body,
+          error: e?.message ?? String(e),
+          completedAt: new Date().toISOString(),
+        };
+      }
+    })();
+  });
 
+  const rawResults = await Promise.all(parallelTasks);
+  const results: any[] = rawResults.sort((a, b) => (a.idx as number) - (b.idx as number));
+
+  // Crash-safe save after all parallel runs complete
+  await fs.writeFile(path.join(OUT_DIR, "results.json"), JSON.stringify(results, null, 2));
+
+  // P9 auto-rerun if withheld (runs after all parallel results are in)
+  const p9 = results.find((r) => r.idx === 9);
+  if (p9 && (p9.publicationState === "withheld" || p9.finalStatus === "knowledge_gap")) {
+    console.log(`\n[P9-RERUN] P9 returned ${p9.publicationState}/${p9.finalStatus} — triggering automatic rerun per spec`);
     try {
-      const userJar = new CookieJar();
-      await http(userJar, "GET", "/api/health").catch(() => {});
-      await http(userJar, "GET", "/");
-
-      const record = await runOnePrompt(adminJar, userJar, code, prompt, `P${prompt.idx}`);
-      results.push(record);
-
-      if (record.classification === "SECURITY_BLOCKED") {
-        securityBlockedOccurred = true;
-        console.error(`\n[ABORT] SECURITY_BLOCKED on P${prompt.idx}. Diagnosing...`);
-        console.error(`  Bypass header was: ${BYPASS ? `set (prefix=${BYPASS.slice(0, 8)})` : "NOT SET"}`);
-        console.error(`  Redeem status: ${record.redeemStatus}`);
-        console.error(`  Run status: ${record.runStatus ?? "not reached"}`);
-        console.error(`  Error: ${record.error}`);
-        await fs.writeFile(path.join(OUT_DIR, "results.json"), JSON.stringify(results, null, 2));
-        manifest.abortedAt = new Date().toISOString();
-        manifest.abortReason = `SECURITY_BLOCKED at P${prompt.idx}`;
-        await fs.writeFile(path.join(OUT_DIR, "manifest.json"), JSON.stringify(manifest, null, 2));
-        throw new Error(`SECURITY_BLOCKED at P${prompt.idx} — stopping run. See manifest for bypass diagnostics.`);
+      const p9RerunCode = perPromptCodes[8]; // reuse P9's code (maxUses=2)
+      const rerunUserJar = new CookieJar();
+      await http(rerunUserJar, "GET", "/api/health").catch(() => {});
+      await http(rerunUserJar, "GET", "/");
+      p9Rerun = await runOnePrompt(adminJar, rerunUserJar, p9RerunCode.code, { idx: "9r", body: p9.body }, "P9r");
+      results.push(p9Rerun);
+      const rerunPub = p9Rerun.publicationState ?? null;
+      if (rerunPub === "advisory") {
+        console.log(`[P9-RERUN] Rerun returned ${rerunPub} — CLASSIFIED AS NONDETERMINISM`);
+      } else if (rerunPub === "certified") {
+        console.log(`[P9-RERUN] Rerun returned ${rerunPub} — classified as improvement`);
+      } else if (rerunPub === "withheld" || rerunPub === "knowledge_gap") {
+        console.log(`[P9-RERUN] Rerun returned ${rerunPub} — consistent withhold`);
+      } else {
+        console.log(`[P9-RERUN] Rerun returned ${rerunPub} — unexpected state`);
       }
-
-      // P9 auto-rerun if withheld
-      if (
-        prompt.idx === 9 &&
-        (record.publicationState === "withheld" || record.finalStatus === "knowledge_gap")
-      ) {
-        console.log(`\n[P9-RERUN] P9 returned ${record.publicationState}/${record.finalStatus} — triggering automatic rerun per spec`);
-        try {
-          const rerunUserJar = new CookieJar();
-          await http(rerunUserJar, "GET", "/api/health").catch(() => {});
-          await http(rerunUserJar, "GET", "/");
-          p9Rerun = await runOnePrompt(adminJar, rerunUserJar, code, { idx: "9r", body: prompt.body }, "P9r");
-          results.push(p9Rerun);
-          const rerunPub = p9Rerun.publicationState ?? null;
-          if (rerunPub === "advisory") {
-            console.log(`[P9-RERUN] Rerun returned ${rerunPub} — CLASSIFIED AS NONDETERMINISM`);
-          } else if (rerunPub === "certified") {
-            console.log(`[P9-RERUN] Rerun returned ${rerunPub} — classified as improvement (not nondeterminism)`);
-          } else if (rerunPub === "withheld" || rerunPub === "knowledge_gap") {
-            console.log(`[P9-RERUN] Rerun returned ${rerunPub} — consistent withhold`);
-          } else {
-            console.log(`[P9-RERUN] Rerun returned ${rerunPub} — unexpected state`);
-          }
-        } catch (e: any) {
-          console.warn(`[P9-RERUN] Rerun failed: ${e?.message}`);
-        }
-      }
+      await fs.writeFile(path.join(OUT_DIR, "results.json"), JSON.stringify(results, null, 2));
     } catch (e: any) {
-      if (securityBlockedOccurred) throw e;
-      const errRecord: any = {
-        idx: prompt.idx,
-        body: prompt.body,
-        error: e?.message ?? String(e),
-        completedAt: new Date().toISOString(),
-      };
-      results.push(errRecord);
+      console.warn(`[P9-RERUN] Rerun failed: ${e?.message}`);
     }
-
-    // Crash-safe incremental save
-    await fs.writeFile(path.join(OUT_DIR, "results.json"), JSON.stringify(results, null, 2));
   }
 
   // 4. Acceptance criteria
