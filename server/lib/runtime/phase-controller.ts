@@ -579,8 +579,18 @@ async function predictVerifiedPhaseRescue(args: {
     );
     return { willFire: false, body: null };
   }
+  // Task #1544 — exclude timed-out placeholder outputs from the rescue rung.
+  // Including these would cause the rescue body to consist entirely of timeout
+  // messages, producing an uninformative advisory. Both the output-prefix check
+  // and the details.status flag are required for belt-and-suspenders resilience.
+  const RESCUE_TIMED_OUT_PREFIX = "[PHASE TIMED OUT]";
   const passedLogs = logs.filter(
-    (l) => l.action === "phase_passed" && typeof l.output === "string" && l.output.length > 0,
+    (l) =>
+      l.action === "phase_passed" &&
+      typeof l.output === "string" &&
+      l.output.length > 0 &&
+      !l.output.startsWith(RESCUE_TIMED_OUT_PREFIX) &&
+      (l.details as Record<string, unknown> | null)?.status !== "timed_out",
   );
   if (passedLogs.length === 0) return { willFire: false, body: null };
 
@@ -1346,6 +1356,12 @@ export async function finalizeSession(
         passedPhaseCount: finalizePassedPhaseCount,
         totalRoutePhases: finalizeTotalRoutePhases,
         phaseCompletionRatio: phaseGateState.phaseCompletionRatio,
+        // Task #1544 — synthesis never reached (phase gate fired first). Stamp
+        // synthesisMs=0 + synthesisStatus=skipped_with_reason so the terminalization
+        // guard does not fail-close the session for missing synthesisMs.
+        synthesisMs: 0,
+        synthesisStatus: "skipped_with_reason",
+        synthesisSkippedReason: `phase_gate_hard_withhold: ${phaseGateStrictCode} — synthesis section never reached`,
         ...(v2OwnsPhaseGateAI ? {} : {
           deliveryState: "withheld",
           finalPublicAnswer: PLAIN_LANGUAGE_WITHHOLD_MESSAGE,
@@ -1938,6 +1954,12 @@ Return ONLY the question text, nothing else.`,
 
   await patchAdaptiveIntelligence(sessionId, { deliveryState: "synthesizing" as DeliveryState });
 
+  // Task #1544 — hoisted to function scope so it is readable both inside the
+  // synthesis try/catch (where it is set) and after it (emergency-contract guard,
+  // delivery gate).  Declaring it inside the synthesis try would make it a
+  // block-scoped local, invisible to the post-synthesis code at line ~3387.
+  let _synthSkippedMinimalContext = false;
+
   try {
     const { synthesizeFinalAnswer } = await import("./final-answer-synthesizer");
     const { getInteractionSignal } = await import("./structure-stream");
@@ -1966,10 +1988,47 @@ Return ONLY the question text, nothing else.`,
           : `\n\n[CLARIFICATION ANSWER]: ${clarAnswer}`;
       synthOriginalInput = synthBaseInput + clarContext;
     }
-    const synthPhaseOutputs = synthLogs
+    // Task #1544 — filter timed-out placeholder outputs before assembling synthesis context.
+    // Phases that time out produce a well-known sentinel string (TIMED_OUT_PLACEHOLDER_PREFIX)
+    // rather than real analytical content. Including these in the synthesis context inflates
+    // the token budget with noise and can cause the synthesizer to attempt structure extraction
+    // on non-content, leading to nulls and downstream throws. Filtered outputs are logged so
+    // finalization telemetry reflects the actual non-degraded context size.
+    // Task #1544 — dual-criteria timed-out detection.
+    // A phase output is classified as degraded/timed-out when EITHER:
+    //   (a) its text starts with the well-known placeholder sentinel ("output prefix" path), OR
+    //   (b) its audit log details carry `status: "timed_out"` ("details flag" path).
+    // Both checks are required for belt-and-suspenders resilience: some execution paths
+    // may produce real-looking short output but still flag the result as timed-out in
+    // details; others may produce the full placeholder but omit the status field.
+    const TIMED_OUT_PLACEHOLDER_PREFIX = "[PHASE TIMED OUT]";
+    const _synthPhaseOutputsAll = synthLogs
       .filter(l => l.action === "phase_passed" && l.output)
       .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime())
-      .map(l => ({ phaseId: l.details?.phaseId || "unknown", output: l.output || "" }));
+      .map(l => ({
+        phaseId: (l.details as Record<string, unknown>)?.phaseId as string || "unknown",
+        output: l.output || "",
+        _timedOutByDetails: (l.details as Record<string, unknown>)?.status === "timed_out",
+      }));
+    const _synthTimedOutOutputs = _synthPhaseOutputsAll.filter(
+      p => p.output.startsWith(TIMED_OUT_PLACEHOLDER_PREFIX) || p._timedOutByDetails,
+    );
+    const synthPhaseOutputs = _synthPhaseOutputsAll
+      .filter(p => !p.output.startsWith(TIMED_OUT_PLACEHOLDER_PREFIX) && !p._timedOutByDetails)
+      .map(p => ({ phaseId: p.phaseId, output: p.output }));
+    if (_synthTimedOutOutputs.length > 0) {
+      console.warn(`[SYNTHESIS] Session ${sessionId}: Excluded ${_synthTimedOutOutputs.length} timed-out phase output(s) from synthesis context: [${_synthTimedOutOutputs.map(p => p.phaseId).join(", ")}] — ${synthPhaseOutputs.length} non-degraded output(s) remaining`);
+      storage.createAuditLog({
+        sessionId,
+        action: "synthesis_timedout_phases_excluded",
+        details: {
+          excludedCount: _synthTimedOutOutputs.length,
+          excludedPhaseIds: _synthTimedOutOutputs.map(p => p.phaseId),
+          remainingCount: synthPhaseOutputs.length,
+          severity: "warning",
+        },
+      }).catch(() => {});
+    }
     const synthStandard = synthSession?.standardOutput || "";
     // baseline_truth_mismatch: emitted when synthesis begins without a valid raw baseline.
     // standardOutput is the contract anchor — if it is absent here, the synthesis pipeline
@@ -2359,7 +2418,63 @@ Return ONLY the question text, nothing else.`,
       }
     }
 
-    if (!leanSynthesisUsed && (synthPhaseOutputs.length > 0 || synthStandard.length > 0)) {
+    // Task #1544 — minimal context skip.
+    // Placed here (after leanSynthesisUsed is fully resolved) to avoid a temporal
+    // dead zone ReferenceError: leanSynthesisUsed is declared via `let` at line ~2044
+    // and can be set to `true` by the lean synthesis block above. Placing this check
+    // earlier (before the declaration) caused "Cannot access 'leanSynthesisUsed' before
+    // initialization" errors that bypassed the skip entirely and left synthesisMs=null.
+    //
+    // When ALL non-degraded phase outputs were filtered out (every phase timed out or
+    // carried a timed_out flag), there is no real analytical content to hand to the
+    // synthesis LLM. Sending an oversized prompt of placeholder strings causes the
+    // synthesizer to extract structure from noise (null fields, downstream throws). Instead:
+    //   1. Skip the synthesis LLM call entirely.
+    //   2. Stamp synthesisStatus="skipped_with_reason" AND synthesisMs=0 so the
+    //      terminalization guard exempts this session from the synthesisMs fail-close check.
+    //   3. Allow the session to proceed to the delivery resolver — the verified-phase
+    //      rescue rung (predictVerifiedPhaseRescue) will attempt to promote the last
+    //      real phase_passed body if any valid non-timed-out output exists elsewhere.
+    const _synthMinPhaseOutputs = parseInt(process.env.SYNTHESIS_MIN_PHASE_OUTPUTS || "1", 10);
+    // _synthSkippedMinimalContext is declared at function scope (before the synthesis try)
+    // so it remains accessible after the try/catch block closes (emergency-contract guard).
+    // This line resets it in case of re-entry, then the condition below sets it to true.
+    _synthSkippedMinimalContext = false;
+    if (!leanSynthesisUsed && synthPhaseOutputs.length < _synthMinPhaseOutputs) {
+      _synthSkippedMinimalContext = true;
+      const _skipReason = _synthTimedOutOutputs.length > 0
+        ? `all_phases_timed_out (${_synthTimedOutOutputs.length} excluded, ${synthPhaseOutputs.length} remaining < threshold ${_synthMinPhaseOutputs})`
+        : `no_phase_outputs (${synthPhaseOutputs.length} remaining < threshold ${_synthMinPhaseOutputs})`;
+      console.warn(
+        `[SYNTHESIS] Session ${sessionId}: Skipping synthesis LLM call — minimal context: ${_skipReason}. ` +
+        `Rescue rung will activate at delivery resolver if any valid phase output is available.`,
+      );
+      // Awaited (not fire-and-forget) so integration tests can reliably find the row
+      // immediately after finalizeSession returns. The write is fast (<5ms) and the
+      // synthesis LLM call is skipped anyway, so there is no throughput cost.
+      await storage.createAuditLog({
+        sessionId,
+        action: "synthesis_skipped_minimal_context",
+        details: {
+          skipReason: _skipReason,
+          timedOutPhaseCount: _synthTimedOutOutputs.length,
+          remainingPhaseCount: synthPhaseOutputs.length,
+          minThreshold: _synthMinPhaseOutputs,
+          severity: "warning",
+          rescueRungWillAttempt: true,
+        },
+      }).catch(() => {});
+      // synthesisMs: 0 is required so the terminalization guard does not treat this as
+      // a "synthesis never ran" session and fail-close to `failed`. `synthesisMs=0` means
+      // "synthesis completed in 0ms by skipping the LLM call" — a truthful description.
+      await patchAdaptiveIntelligence(sessionId, {
+        synthesisStatus: "skipped_with_reason",
+        synthesisSkippedReason: _skipReason,
+        synthesisMs: 0,
+      }).catch(() => {});
+    }
+
+    if (!leanSynthesisUsed && !_synthSkippedMinimalContext && (synthPhaseOutputs.length > 0 || synthStandard.length > 0)) {
       const synthSessionForTier = await getCachedSession(sessionId);
       const synthAIForTier = (synthSessionForTier?.adaptiveIntelligence as Record<string, unknown>) || {};
       const synthGovernorTier = synthAIForTier.governorTier as GovernorTier | undefined;
@@ -2601,6 +2716,48 @@ Return ONLY the question text, nothing else.`,
           liveHashByPhase.get(a.phaseId) === a.sourceHash,
         );
       } catch { /* warm-start advisory only */ }
+      // Task #1544 — long-route token budget guard.
+      // For sessions with 15+ phases the assembled synthesis context can exceed a safe LLM
+      // token window (~90k tokens by default). An oversized prompt causes the LLM call to
+      // fail or return a truncated/malformed response, which then cascades into a synthesis
+      // exception. Guard by truncating the OLDEST (lowest-signal) phase outputs first when
+      // the estimated character count exceeds the configurable budget.
+      const _synthMaxContextTokens = parseInt(process.env.SYNTHESIS_MAX_CONTEXT_TOKENS || "90000", 10);
+      const _synthCharsPerToken = 4; // conservative estimate for English text
+      const _synthMaxContextChars = _synthMaxContextTokens * _synthCharsPerToken;
+      const _synthRawContextChars = synthPhaseOutputsWithDiscard.reduce((s, p) => s + p.output.length, 0)
+        + (synthStandard?.length ?? 0)
+        + (synthOriginalInput?.length ?? 0);
+      if (_synthRawContextChars > _synthMaxContextChars && synthPhaseOutputsWithDiscard.length > 1) {
+        const _budgetOriginalCount = synthPhaseOutputsWithDiscard.length;
+        const _budgetTruncated: typeof synthPhaseOutputsWithDiscard = [...synthPhaseOutputsWithDiscard];
+        let _budgetChars = _synthRawContextChars;
+        while (_budgetTruncated.length > 1 && _budgetChars > _synthMaxContextChars) {
+          const _removed = _budgetTruncated.shift()!;
+          _budgetChars -= _removed.output.length;
+        }
+        const _budgetRemovedCount = _budgetOriginalCount - _budgetTruncated.length;
+        console.warn(
+          `[SYNTHESIS] Session ${sessionId}: Long-route token budget exceeded (est. ${Math.round(_synthRawContextChars / 1000)}k chars > ${Math.round(_synthMaxContextChars / 1000)}k limit) — ` +
+          `truncated ${_budgetRemovedCount} oldest phase output(s), retaining ${_budgetTruncated.length}/${_budgetOriginalCount}`,
+        );
+        // Awaited so tests and monitoring can reliably observe the row immediately
+        // after finalizeSession returns. This write precedes the synthesis LLM call
+        // so latency impact is negligible.
+        await storage.createAuditLog({
+          sessionId,
+          action: "synthesis_long_route_truncated",
+          details: {
+            originalPhaseCount: _budgetOriginalCount,
+            retainedPhaseCount: _budgetTruncated.length,
+            truncatedCount: _budgetRemovedCount,
+            estimatedContextChars: _synthRawContextChars,
+            maxContextChars: _synthMaxContextChars,
+            severity: "warning",
+          },
+        }).catch(() => {});
+        synthPhaseOutputsWithDiscard = _budgetTruncated;
+      }
       // Task #1352: resolve source-document presence before entering the synthesis
       // try-block so it can be referenced inside the object-literal argument
       // (await is not allowed in non-async callback positions).
@@ -3239,7 +3396,7 @@ Return ONLY the question text, nothing else.`,
     ));
   }
 
-  if (!postSynthSession?.synthesizedOutput) {
+  if (!postSynthSession?.synthesizedOutput && !_synthSkippedMinimalContext) {
     console.warn(`[SYNTHESIS-CONTRACT] Session ${sessionId}: No synthesized output after all recovery steps. Enforcing completion contract...`);
     try {
       const contractLogs = await storage.getAuditLogs(sessionId);
@@ -5769,6 +5926,95 @@ Return ONLY the question text, nothing else.`,
   });
 
   return { ecpeSummary };
+
+  } catch (_finalizationFatalErr: unknown) {
+    // Task #1544 — top-level finalization catch.
+    //
+    // Any exception that escapes all inner try/catches within the finalization pipeline
+    // is caught here. The design principle: "synthesis threw an exception" is NOT a
+    // sufficient reason to mark a session `failed`. Instead:
+    //   1. Log the exception with full context.
+    //   2. Stamp synthesisStatus="skipped_with_reason" so the terminalization guard
+    //      exempts this session from the synthesisMs fail-close check.
+    //   3. If synthesizedOutput is already present (synthesis succeeded before the
+    //      exception), attempt to apply the finalization gate so the session lands as
+    //      advisory or certified rather than staying stuck.
+    //   4. If no synthesizedOutput is available, write a failed terminal state so the
+    //      session is not left indefinitely in "finalizing".
+    const _fatalErrMsg = _finalizationFatalErr instanceof Error
+      ? _finalizationFatalErr.message
+      : String(_finalizationFatalErr);
+    console.error(
+      `[FINALIZATION] Session ${sessionId}: Unhandled exception escaped finalization pipeline — falling through to advisory-recovery: ${_fatalErrMsg}`,
+    );
+    try {
+      await storage.createAuditLog({
+        sessionId,
+        action: "finalization_unhandled_exception",
+        details: {
+          error: _fatalErrMsg.slice(0, 500),
+          severity: "critical",
+          recovery: "advisory_fallthrough",
+          timestamp: new Date().toISOString(),
+        },
+      });
+    } catch { /* audit write failure is non-fatal here */ }
+    try {
+      await patchAdaptiveIntelligence(sessionId, {
+        synthesisStatus: "skipped_with_reason",
+        synthesisSkippedReason: `finalization_fatal_exception: ${_fatalErrMsg.slice(0, 200)}`,
+        // synthesisMs=0 is required so the terminalization guard does not fail-close
+        // the session for missing synthesisMs. The synthesis LLM call was never completed
+        // (fatal exception interrupted finalization), so 0ms is an accurate representation.
+        synthesisMs: 0,
+        finalizationFatalException: _fatalErrMsg.slice(0, 200),
+        finalizationFatalAt: new Date().toISOString(),
+      });
+    } catch { /* best-effort metadata stamp */ }
+    try {
+      const _rescueSession = await storage.getSession(sessionId).catch(() => null);
+      // Task #1544: ALWAYS attempt the finalization gate first, regardless of
+      // whether synthesizedOutput is present. `applyFinalizationGate` handles
+      // both branches internally — it will attempt advisory recovery when
+      // synthesizedOutput is absent (via the verified-phase rescue rung inside
+      // the resolver). Only if `applyFinalizationGate` itself throws do we fall
+      // back to `writeCanonicalTerminalStatus(infrastructure_failure)` as a
+      // last-resort "not stuck in finalizing" guarantee.
+      //
+      // This prevents the scenario where `writeCanonicalTerminalStatus` drives
+      // the session to `failed` for a degraded-but-recoverable session (e.g.
+      // all-phases-timed-out) that the finalization gate could have resolved as
+      // `advisory` by promoting the last valid phase output via rescue rung.
+      const _hasSynthOutput = _rescueSession?.synthesizedOutput &&
+        (_rescueSession.synthesizedOutput as string).trim().length > 50;
+      if (_hasSynthOutput) {
+        console.log(`[FINALIZATION] Session ${sessionId}: synthesizedOutput present after fatal exception — attempting finalization gate for advisory recovery`);
+      } else {
+        console.warn(`[FINALIZATION] Session ${sessionId}: No synthesizedOutput after fatal exception — attempting finalization gate (rescue rung will activate if valid phase output exists)`);
+      }
+      const { applyFinalizationGate } = await import("./finalization-gate");
+      try {
+        await applyFinalizationGate(sessionId);
+      } catch (_gateErr: unknown) {
+        const _gateErrMsg = _gateErr instanceof Error ? _gateErr.message : String(_gateErr);
+        console.error(
+          `[FINALIZATION] Session ${sessionId}: applyFinalizationGate also threw after fatal exception — ` +
+          `writing infrastructure_failure terminal state as last resort: ${_gateErrMsg}`,
+        );
+        await writeCanonicalTerminalStatus({
+          sessionId,
+          reason: "infrastructure_failure",
+          inputs: { hasDeliverable: false, hardWithheld: false, certificationBlocked: false, infrastructureFailed: true },
+          storage,
+        });
+      }
+    } catch (_recoveryErr: unknown) {
+      const _recoveryErrMsg = _recoveryErr instanceof Error ? _recoveryErr.message : String(_recoveryErr);
+      console.error(
+        `[FINALIZATION] Session ${sessionId}: Advisory recovery after fatal exception also failed: ${_recoveryErrMsg}`,
+      );
+    }
+    return { ecpeSummary: null };
 
   } finally {
     // Guaranteed cleanup for _finalizationHeartbeatInterval regardless of exit path.

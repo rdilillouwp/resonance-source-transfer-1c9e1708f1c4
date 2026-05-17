@@ -61,6 +61,10 @@ args = "schema-migration-sync"
 task = "workflow.run"
 args = "qa-1280-gpt"
 
+[[workflows.workflow.tasks]]
+task = "workflow.run"
+args = "integration-1544"
+
 [[workflows.workflow]]
 name = "Start application"
 author = "agent"
@@ -149,6 +153,17 @@ args = "npx tsx scripts/qa/run-task1280-all-prompts.ts"
 
 [workflows.workflow.metadata]
 outputType = "console"
+
+[[workflows.workflow]]
+name = "integration-1544"
+author = "agent"
+
+[[workflows.workflow.tasks]]
+task = "shell.exec"
+args = "npx vitest run --config vitest.integration.config.ts tests/integration/finalization-resilience-1544.test.ts"
+
+[workflows.workflow.metadata]
+isValidation = true
 
 [agent]
 integrations = ["javascript_openai_ai_integrations:2.0.0"]
