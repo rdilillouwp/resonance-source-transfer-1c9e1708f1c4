@@ -2490,3 +2490,9 @@ id = "NNCJc03im7LU89TnzQ-yH"
 uri = "file://.local/qa/QA_1280_COMBINED.md"
 type = "text"
 title = "QA-1280 Combined Export (GPT + Claude, 2026-05-15)"
+
+[[outputs]]
+id = "yMrA8Fvgkoj13JCu9kRgK"
+uri = "file://.local/qa/TASK1280_COMBINED_REPORT.md"
+type = "text"
+title = "Task 1280 — Combined QA Report (GPT + Claude)"
