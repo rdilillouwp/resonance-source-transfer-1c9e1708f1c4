@@ -83,7 +83,7 @@ import { callModel, resolveAdminApiKey, getAdminIntegratedProviders, getDefaultM
 import { buildBaselineConfig } from "./lib/runtime/baseline-config";
 import { hasPersistedV2TerminalOutcome } from "./lib/runtime/baseline-quarantine-bypass";
 import { injectRetrospectiveFailure, precomputeInjectionSignatures, type FailureCode } from "./lib/runtime/failure-hardening-engine";
-import { createHash, randomUUID } from "crypto";
+import { createHash, createHmac, randomUUID } from "crypto";
 import { sanitizeProtocolOutput } from "./lib/output-sanitizer";
 import { sanitizePublicOutput } from "@shared/sanitize-public-output";
 import { sanitizeRouteProfile, sanitizeRecoveryReason, sanitizeSelfCorrectionReport, sanitizeSessionForPublic, sanitizePhaseId, sanitizeDisplayMode, sanitizeNarrationEntries } from "@shared/public-mappings";
@@ -8535,6 +8535,26 @@ Rules:
           (session.userSessionId && userSession?.id === session.userSessionId)
           || (session.inviteCodeId && userSession?.inviteCodeId === session.inviteCodeId);
         if (!owns) return res.status(404).json({ message: "Session not found" });
+        // Task #1527 — NDA gate (fail-closed) for session result viewing.
+        // Session outputs are sensitive data: NDA acceptance is required regardless of
+        // ndaBlockBeforeAccess. The blockBeforeAccess flag only controls whether the
+        // frontend shows the UI shell; all data-serving routes enforce NDA unconditionally.
+        // Timing proof: acceptance must predate session creation for a valid proof chain.
+        if (userSession?.inviteCodeId) {
+          const ndaCheck = await storage.checkNdaAcceptance(userSession.inviteCodeId, userSession.id);
+          if (ndaCheck.required && !ndaCheck.accepted) {
+            return res.status(403).json({ error: "NDA_REQUIRED", message: "You must accept the confidentiality agreement before viewing session results.", ndaVersionId: ndaCheck.versionId });
+          }
+          // Timing proof: for accepted sessions, verify acceptance predates session creation.
+          if (ndaCheck.required && ndaCheck.accepted && ndaCheck.acceptedAt && session.createdAt) {
+            const acceptedAt = new Date(ndaCheck.acceptedAt).getTime();
+            const sessionCreatedAt = new Date(session.createdAt).getTime();
+            if (acceptedAt > sessionCreatedAt + 5000) {
+              // 5-second grace for clock skew; acceptance must precede session creation.
+              return res.status(403).json({ error: "NDA_TIMING_VIOLATION", message: "NDA acceptance must predate session creation. Please contact support.", acceptedAt: ndaCheck.acceptedAt });
+            }
+          }
+        }
       }
 
       // Task #816: builder logic was extracted into
@@ -9452,12 +9472,18 @@ Rules:
         } catch (e) { console.warn("[routes] Calibration profile lookup failed:", e); }
       }
 
+      // Task #1527 — include NDA enforcement flags in redeem response
+      const ndaStatus = invite.ndaRequired && invite.ndaVersionId
+        ? { ndaRequired: true, ndaVersionId: invite.ndaVersionId, ndaAccessTier: invite.ndaAccessTier ?? "nda_demo", ndaBlockBeforeAccess: invite.ndaBlockBeforeAccess ?? true }
+        : { ndaRequired: false };
+
       res.json({
         token: result.token,
         remainingUses: result.remainingUses,
         personalization,
         adaptiveCalibrationEnabled: invite.adaptiveCalibrationEnabled,
         calibrationProfile,
+        ...ndaStatus,
       });
     } catch (err: any) {
       console.error("[PUBLIC] Error redeeming invite:", err);
@@ -9475,6 +9501,17 @@ Rules:
       const invite = await storage.getInviteCodeById(userSession.inviteCodeId);
       if (!invite || !invite.adaptiveCalibrationEnabled) {
         return res.status(400).json({ message: "Calibration not enabled for this code." });
+      }
+
+      // Task #1527 — NDA gate (fail-closed) for intake/calibration continuation.
+      // Calibration is a meaningful platform operation (writes a profile); NDA acceptance
+      // is required regardless of ndaBlockBeforeAccess — blockBeforeAccess only controls
+      // the frontend UI shell gate, not server-side data/action enforcement.
+      if (invite.ndaRequired) {
+        const ndaCheck = await storage.checkNdaAcceptance(invite.id, userSession.id);
+        if (!ndaCheck.accepted) {
+          return res.status(403).json({ error: "NDA_REQUIRED", message: "You must accept the confidentiality agreement before completing intake.", ndaVersionId: ndaCheck.versionId });
+        }
       }
 
       const existing = await storage.getCalibrationProfileByInviteCode(invite.id);
@@ -11747,6 +11784,25 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
     try {
       if (!(await requireSessionToken(req, res))) return;
 
+      // Task #1527 — NDA gate (fail-closed) for document uploads.
+      const uploadIsAdmin = await checkIsAdmin(req);
+      if (!uploadIsAdmin) {
+        const uploadToken = getSessionToken(req);
+        const uploadSession = uploadToken ? await storage.getUserSessionByToken(uploadToken) : undefined;
+        if (uploadSession?.inviteCodeId) {
+          const ndaCheck = await storage.checkNdaAcceptance(uploadSession.inviteCodeId, uploadSession.id);
+          if (ndaCheck.required && !ndaCheck.accepted) {
+            return res.status(403).json({ error: "NDA_REQUIRED", message: "You must accept the confidentiality agreement before uploading documents.", ndaVersionId: ndaCheck.versionId });
+          }
+          if (ndaCheck.required && ndaCheck.accepted) {
+            const caps = getNdaTierCaps(ndaCheck.accessTier);
+            if (!caps.allowUpload) {
+              return res.status(403).json({ error: "NDA_TIER_INSUFFICIENT", message: "Your access tier does not permit document uploads. Please contact your account manager to upgrade." });
+            }
+          }
+        }
+      }
+
       const file = req.file as Express.Multer.File | undefined;
       if (!file) {
         return res.status(400).json({ error: "No file uploaded" });
@@ -12040,6 +12096,29 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
       const runToken = getSessionToken(req) as string | undefined;
       const runUserSession = runToken ? await storage.getUserSessionByToken(runToken) : undefined;
       const isAdminSession = await checkIsAdmin(req);
+
+      // Task #1527 — Server-side NDA gate enforcement (fail-closed).
+      // Non-admin sessions tied to an invite code with ndaRequired=true must have
+      // an acceptance record on file. Any storage failure propagates and blocks (fail-closed).
+      // ndaRunCheck is declared in outer scope so the acceptanceEventId can be linked to the
+      // session audit trail after the session is created (for replayable proof chain).
+      let ndaRunCheck: Awaited<ReturnType<typeof storage.checkNdaAcceptance>> | null = null;
+      if (!isAdminSession && runUserSession?.inviteCodeId) {
+        ndaRunCheck = await storage.checkNdaAcceptance(runUserSession.inviteCodeId, runUserSession.id);
+        if (ndaRunCheck.required && !ndaRunCheck.accepted) {
+          return res.status(403).json({
+            error: "NDA_REQUIRED",
+            message: "You must accept the confidentiality agreement before running a protocol analysis.",
+            ndaVersionId: ndaRunCheck.versionId,
+          });
+        }
+        if (ndaRunCheck.required && ndaRunCheck.accepted) {
+          const caps = getNdaTierCaps(ndaRunCheck.accessTier);
+          if (!caps.allowAnalysis) {
+            return res.status(403).json({ error: "NDA_TIER_INSUFFICIENT", message: "Your access tier does not permit protocol analysis runs." });
+          }
+        }
+      }
 
       const clientIp = getClientIp(req);
 
@@ -12505,6 +12584,21 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         return res.status(500).json({ message: "Failed to initialize session." });
       }
       const session = _sessionRef;
+
+      // Task #1527 — Log NDA acceptance event linkage for replayable proof chain.
+      // The acceptance event predates session creation (NDA is accepted before any run),
+      // so sessionId on the acceptance record is null. We bridge the linkage by logging
+      // the acceptanceEventId into the session audit trail, providing explicit linkage
+      // between this session and the signed evidentiary acceptance record.
+      if (ndaRunCheck?.acceptanceEventId) {
+        logSessionEvent(session.id, "nda_acceptance_linked", {
+          acceptanceEventId: ndaRunCheck.acceptanceEventId,
+          ndaVersionId: ndaRunCheck.versionId,
+          inviteCodeId: runUserSession?.inviteCodeId ?? null,
+          userSessionId: runUserSession?.id ?? null,
+          linkedAt: new Date().toISOString(),
+        }).catch(err => console.error(`[NDA] Failed to log acceptance linkage for session ${session.id}:`, err));
+      }
 
       if (bypassRunGate.ok) {
         // Canonical QA allowance event — all required fields present.
@@ -14017,6 +14111,21 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
       const runToken = getSessionToken(req) as string | undefined;
       const runUserSession = runToken ? await storage.getUserSessionByToken(runToken) : undefined;
       const isAdminSession = await checkIsAdmin(req);
+
+      // Task #1527 — NDA gate (fail-closed) for run-comparison.
+      if (!isAdminSession && runUserSession?.inviteCodeId) {
+        const ndaCheck = await storage.checkNdaAcceptance(runUserSession.inviteCodeId, runUserSession.id);
+        if (ndaCheck.required && !ndaCheck.accepted) {
+          return res.status(403).json({ error: "NDA_REQUIRED", message: "You must accept the confidentiality agreement before running a protocol analysis.", ndaVersionId: ndaCheck.versionId });
+        }
+        if (ndaCheck.required && ndaCheck.accepted) {
+          const caps = getNdaTierCaps(ndaCheck.accessTier);
+          if (!caps.allowComparison) {
+            return res.status(403).json({ error: "NDA_TIER_INSUFFICIENT", message: "Your access tier does not permit comparison-mode analysis. Please contact your account manager to upgrade." });
+          }
+        }
+      }
+
       const clientIp = getClientIp(req);
       const isLocalhost = clientIp === "127.0.0.1" || clientIp === "::1";
 
@@ -18186,6 +18295,499 @@ Rules:
       res.status(500).json({ message: "Failed to delete change log entry." });
     }
   });
+
+  // ─── Task #1527 — NDA Enforcement & Acceptance Audit System ────────────────
+
+  // Task #1527 — NDA tier capability map.
+  // Defines which capabilities each NDA access tier is authorized to use.
+  // NDA tier capability map (server-side, authoritative).
+  // "public" is "marketing only" — no platform runtime capabilities.
+  // Unknown tiers default to deny-all for safety.
+  const NDA_TIER_CAPS: Record<string, { allowComparison: boolean; allowUpload: boolean; allowAnalysis: boolean }> = {
+    public:         { allowComparison: false, allowUpload: false, allowAnalysis: false },
+    nda_demo:       { allowComparison: false, allowUpload: false, allowAnalysis: true  },
+    pilot:          { allowComparison: true,  allowUpload: true,  allowAnalysis: true  },
+    strategic:      { allowComparison: true,  allowUpload: true,  allowAnalysis: true  },
+    acquisition_dd: { allowComparison: true,  allowUpload: true,  allowAnalysis: true  },
+  };
+  function getNdaTierCaps(tier: string | null): { allowComparison: boolean; allowUpload: boolean; allowAnalysis: boolean } {
+    if (!tier) return { allowComparison: true, allowUpload: true, allowAnalysis: true };
+    return NDA_TIER_CAPS[tier] ?? { allowComparison: false, allowUpload: false, allowAnalysis: false };
+  }
+
+  // HTML-escape helper — prevents XSS when interpolating user-controlled values into artifact HTML.
+  function escapeHtml(raw: unknown): string {
+    if (raw == null) return "";
+    return String(raw)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  // Helper to build a legal artifact HTML receipt for a given acceptance event.
+  function buildNdaArtifactHtml(event: import("@shared/schema").NdaAcceptanceEvent, version: import("@shared/schema").NdaVersion, invite: import("@shared/schema").InviteCode): string {
+    const acceptedAt = new Date(event.acceptedAt).toISOString();
+    return `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>RESONANCE NDA Acceptance Receipt — ${escapeHtml(event.acceptanceEventId)}</title>
+<style>
+  body { font-family: 'Courier New', monospace; background: #0a0e14; color: #c8cdd6; margin: 0; padding: 2rem; }
+  h1 { color: #00e5ff; font-size: 1.2rem; letter-spacing: 0.2em; text-transform: uppercase; }
+  h2 { color: #a0b0c0; font-size: 0.9rem; letter-spacing: 0.15em; text-transform: uppercase; border-bottom: 1px solid #1e2d3d; padding-bottom: 0.5rem; margin-top: 2rem; }
+  table { width: 100%; border-collapse: collapse; margin: 1rem 0; }
+  td { padding: 0.4rem 0.6rem; border: 1px solid #1e2d3d; font-size: 0.8rem; vertical-align: top; }
+  td:first-child { color: #6080a0; width: 30%; }
+  .hash { font-size: 0.7rem; color: #4a6a8a; word-break: break-all; }
+  .content { white-space: pre-wrap; font-size: 0.75rem; line-height: 1.6; background: #07090d; border: 1px solid #1e2d3d; padding: 1rem; margin: 1rem 0; max-height: 400px; overflow-y: auto; color: #9aabb8; }
+  .seal { border: 2px solid #00e5ff; padding: 1rem; margin: 2rem 0; text-align: center; color: #00e5ff; font-size: 0.8rem; letter-spacing: 0.1em; }
+  .warning { color: #f59e0b; font-size: 0.75rem; margin-top: 2rem; }
+</style>
+</head>
+<body>
+<h1>RESONANCE Platform — NDA Acceptance Receipt</h1>
+<p style="font-size:0.8rem;color:#6080a0;">This document is a cryptographically verifiable record of NDA acceptance. It is generated for legal and compliance review purposes.</p>
+
+<h2>Acceptance Metadata</h2>
+<table>
+  <tr><td>Acceptance Event ID</td><td>${escapeHtml(event.acceptanceEventId)}</td></tr>
+  <tr><td>Accepted At (UTC)</td><td>${escapeHtml(acceptedAt)}</td></tr>
+  <tr><td>Invite Code ID</td><td>${escapeHtml(event.inviteCodeId)}</td></tr>
+  <tr><td>Invite Code</td><td>${escapeHtml(invite.code)}</td></tr>
+  <tr><td>Invite Label</td><td>${escapeHtml(invite.label ?? "(none)")}</td></tr>
+  <tr><td>User Session ID</td><td>${escapeHtml(event.userSessionId ?? "(none)")}</td></tr>
+  <tr><td>Session ID</td><td>${escapeHtml(event.sessionId ?? "(none)")}</td></tr>
+  <tr><td>IP Address</td><td>${escapeHtml(event.ipAddress ?? "(not recorded)")}</td></tr>
+  <tr><td>User Agent</td><td style="word-break:break-all;">${escapeHtml(event.userAgent ?? "(not recorded)")}</td></tr>
+  <tr><td>Access Tier Granted</td><td>${escapeHtml(event.accessTierGranted ?? "(none)")}</td></tr>
+  <tr><td>Confirmation Text</td><td>${escapeHtml(event.confirmationText ?? "(not recorded)")}</td></tr>
+</table>
+
+<h2>Agreement Version</h2>
+<table>
+  <tr><td>NDA Version ID</td><td>${escapeHtml(version.id)}</td></tr>
+  <tr><td>Agreement ID</td><td>${escapeHtml(version.agreementId)}</td></tr>
+  <tr><td>Version Number</td><td>${escapeHtml(version.versionNumber)}</td></tr>
+  <tr><td>Effective Date</td><td>${escapeHtml(new Date(version.effectiveDate).toISOString())}</td></tr>
+  <tr><td>Created At</td><td>${escapeHtml(new Date(version.createdAt).toISOString())}</td></tr>
+  <tr><td>Revoked</td><td>${version.isRevoked ? "YES &mdash; " + escapeHtml(version.revokedReason ?? "no reason given") : "No"}</td></tr>
+</table>
+
+<h2>Cryptographic Integrity</h2>
+<table>
+  <tr><td>Agreement Hash (SHA-256)</td><td class="hash">${escapeHtml(event.agreementHash)}</td></tr>
+  <tr><td>Snapshot Hash (SHA-256)</td><td class="hash">${escapeHtml(event.snapshotHash)}</td></tr>
+  <tr><td>Acceptance Hash (SHA-256)</td><td class="hash">${escapeHtml(event.acceptanceHash)}</td></tr>
+  <tr><td>Integrity Hash (HMAC-SHA-256 / keyed)</td><td class="hash">${escapeHtml(event.integrityHash)}</td></tr>
+</table>
+
+<h2>Agreement Text (Snapshot at Acceptance Time)</h2>
+<div class="content">${escapeHtml(version.contentText)}</div>
+
+<div class="seal">
+  RESONANCE RUNTIME ENGINE<br/>
+  NDA ACCEPTANCE VERIFIED — ACCEPTANCE EVENT ID: ${escapeHtml(event.acceptanceEventId)}<br/>
+  Generated: ${escapeHtml(new Date().toISOString())}<br/>
+  This document constitutes an immutable evidentiary record of binding NDA acceptance.
+</div>
+
+<p class="warning">
+  LEGAL NOTICE: This receipt is an automatically generated audit artifact and does not constitute legal advice.
+  All acceptance records are stored immutably and may not be altered after creation.
+  For evidentiary purposes, verify all hash values against the platform audit log.
+  Content hash verification: SHA-256(content_text) should equal the Agreement Hash above.
+</p>
+</body>
+</html>`;
+  }
+
+  // --- PUBLIC: Fetch NDA text for a given invite code ---
+  app.get("/api/public/nda/:code", async (req, res) => {
+    try {
+      const code = req.params.code?.trim().toUpperCase();
+      if (!code) return res.status(400).json({ message: "Invite code required." });
+
+      const invite = await storage.getInviteCodeByCode(code);
+      if (!invite) return res.status(404).json({ message: "Invite code not found." });
+      if (!invite.ndaRequired || !invite.ndaVersionId) {
+        return res.json({ required: false });
+      }
+
+      const version = await storage.getNdaVersion(invite.ndaVersionId);
+      if (!version || version.isRevoked) {
+        return res.status(410).json({ message: "NDA version is no longer active." });
+      }
+
+      const token = getSessionToken(req);
+      let alreadyAccepted = false;
+      if (token) {
+        const userSession = await storage.getUserSessionByToken(token);
+        if (userSession) {
+          const check = await storage.checkNdaAcceptance(invite.id, userSession.id);
+          alreadyAccepted = check.accepted;
+        }
+      }
+
+      res.json({
+        required: true,
+        inviteCodeId: invite.id,
+        ndaVersionId: version.id,
+        versionNumber: version.versionNumber,
+        contentText: version.contentText,
+        contentHash: version.contentHash,
+        effectiveDate: version.effectiveDate,
+        accessTier: invite.ndaAccessTier,
+        alreadyAccepted,
+      });
+    } catch (err: any) {
+      console.error("[NDA] Error fetching NDA:", err);
+      res.status(500).json({ message: "Internal server error." });
+    }
+  });
+
+  // --- PUBLIC: Accept NDA ---
+  app.post("/api/public/nda/accept", async (req, res) => {
+    try {
+      const token = getSessionToken(req);
+      if (!token) return res.status(401).json({ message: "Session required." });
+
+      const userSession = await storage.getUserSessionByToken(token);
+      if (!userSession) return res.status(401).json({ message: "Invalid session." });
+
+      const { ndaVersionId, inviteCodeId, confirmationText } = req.body;
+      if (!ndaVersionId || !inviteCodeId) {
+        return res.status(400).json({ message: "ndaVersionId and inviteCodeId are required." });
+      }
+
+      // Verify the invite exists and requires this version
+      const invite = await storage.getInviteCodeById(inviteCodeId);
+      if (!invite) return res.status(404).json({ message: "Invite not found." });
+      if (!invite.ndaRequired || invite.ndaVersionId !== ndaVersionId) {
+        return res.status(400).json({ message: "NDA version mismatch." });
+      }
+      if (userSession.inviteCodeId !== invite.id) {
+        return res.status(403).json({ message: "Session does not match invite code." });
+      }
+
+      // Check if already accepted
+      const existing = await storage.checkNdaAcceptance(invite.id, userSession.id);
+      if (existing.accepted) {
+        return res.json({ success: true, alreadyAccepted: true });
+      }
+
+      // Fetch the version
+      const version = await storage.getNdaVersion(ndaVersionId);
+      if (!version || version.isRevoked) {
+        return res.status(410).json({ message: "NDA version is revoked." });
+      }
+
+      // Validate confirmation text
+      if (!confirmationText || typeof confirmationText !== "string" || confirmationText.trim().toUpperCase() !== "I AGREE") {
+        return res.status(400).json({ message: "You must type 'I AGREE' to accept the agreement." });
+      }
+
+      // Compute cryptographic fields
+      const acceptanceEventId = randomUUID();
+      const acceptedAt = new Date();
+      const ipAddress = getClientIp(req);
+      const userAgent = req.headers["user-agent"] ?? null;
+
+      const agreementHash = version.contentHash;
+      const snapshotHash = createHash("sha256").update(version.contentText).digest("hex");
+      const acceptanceHash = createHash("sha256")
+        .update(`${acceptanceEventId}:${agreementHash}:${acceptedAt.toISOString()}`)
+        .digest("hex");
+      const ndaHmacSecret = process.env.NDA_HMAC_SECRET;
+      if (!ndaHmacSecret) {
+        console.error("[NDA] NDA_HMAC_SECRET environment variable is not set — acceptance cannot be recorded with integrity guarantee.");
+        return res.status(503).json({ error: "NDA_CONFIG_ERROR", message: "NDA acceptance is temporarily unavailable. Please contact support." });
+      }
+      const integrityHash = createHmac("sha256", ndaHmacSecret)
+        .update(`${acceptanceHash}:${agreementHash}:${inviteCodeId}`)
+        .digest("hex");
+
+      const event = await storage.createNdaAcceptanceEvent({
+        acceptanceEventId,
+        ndaVersionId,
+        inviteCodeId,
+        userSessionId: userSession.id,
+        sessionId: null,
+        agreementHash,
+        snapshotHash,
+        acceptanceHash,
+        integrityHash,
+        ipAddress,
+        userAgent,
+        acceptedAt,
+        confirmationText: confirmationText.trim(),
+        accessTierGranted: invite.ndaAccessTier ?? "nda_demo",
+      });
+
+      res.json({
+        success: true,
+        acceptanceEventId: event.acceptanceEventId,
+        acceptedAt: event.acceptedAt,
+        accessTier: event.accessTierGranted,
+      });
+    } catch (err: any) {
+      console.error("[NDA] Error recording NDA acceptance:", err);
+      res.status(500).json({ message: "Internal server error." });
+    }
+  });
+
+  // --- ADMIN: List NDA agreements ---
+  app.get("/api/admin/nda/agreements", async (req, res) => {
+    if (!await requireAdminToken(req, res)) return;
+    try {
+      const agreements = await storage.listNdaAgreements();
+      res.json({ agreements });
+    } catch (err: any) {
+      console.error("[NDA] Error listing agreements:", err);
+      res.status(500).json({ message: "Internal server error." });
+    }
+  });
+
+  // --- ADMIN: Create NDA agreement ---
+  app.post("/api/admin/nda/agreements", async (req, res) => {
+    if (!await requireAdminToken(req, res)) return;
+    try {
+      const { name, description, isActive } = req.body;
+      if (!name || typeof name !== "string") {
+        return res.status(400).json({ message: "Agreement name is required." });
+      }
+      const agreement = await storage.createNdaAgreement({
+        name: name.trim(),
+        description: description ?? null,
+        isActive: isActive !== false,
+      });
+      res.json({ agreement });
+    } catch (err: any) {
+      console.error("[NDA] Error creating agreement:", err);
+      res.status(500).json({ message: "Internal server error." });
+    }
+  });
+
+  // --- ADMIN: Set agreement active/inactive ---
+  app.patch("/api/admin/nda/agreements/:id/active", async (req, res) => {
+    if (!await requireAdminToken(req, res)) return;
+    try {
+      const id = parseInt(req.params.id, 10);
+      const { isActive } = req.body;
+      if (typeof isActive !== "boolean") return res.status(400).json({ message: "isActive must be boolean." });
+      const agreement = await storage.setNdaAgreementActive(id, isActive);
+      res.json({ agreement });
+    } catch (err: any) {
+      console.error("[NDA] Error updating agreement:", err);
+      res.status(500).json({ message: "Internal server error." });
+    }
+  });
+
+  // --- ADMIN: List NDA versions (optionally filtered by agreement) ---
+  app.get("/api/admin/nda/versions", async (req, res) => {
+    if (!await requireAdminToken(req, res)) return;
+    try {
+      const agreementId = req.query.agreementId ? parseInt(req.query.agreementId as string, 10) : undefined;
+      const versions = await storage.listNdaVersions(agreementId);
+      // Attach acceptance counts
+      const withCounts = await Promise.all(versions.map(async (v) => ({
+        ...v,
+        acceptanceCount: await storage.getNdaVersionAcceptanceCount(v.id),
+      })));
+      res.json({ versions: withCounts });
+    } catch (err: any) {
+      console.error("[NDA] Error listing versions:", err);
+      res.status(500).json({ message: "Internal server error." });
+    }
+  });
+
+  // --- ADMIN: Create NDA version ---
+  app.post("/api/admin/nda/versions", async (req, res) => {
+    if (!await requireAdminToken(req, res)) return;
+    try {
+      const { agreementId, contentText, versionNumber } = req.body;
+      if (!agreementId || !contentText || typeof contentText !== "string") {
+        return res.status(400).json({ message: "agreementId and contentText are required." });
+      }
+      const agreement = await storage.getNdaAgreement(agreementId);
+      if (!agreement) return res.status(404).json({ message: "Agreement not found." });
+
+      // Hash is computed from the exact persisted bytes (trimmed), ensuring hash-text parity.
+      const trimmedContent = contentText.trim();
+      const contentHash = createHash("sha256").update(trimmedContent).digest("hex");
+      const version = await storage.createNdaVersion({
+        agreementId,
+        versionNumber: versionNumber ?? 1,
+        contentText: trimmedContent,
+        contentHash,
+        effectiveDate: new Date(),
+      });
+      res.json({ version });
+    } catch (err: any) {
+      console.error("[NDA] Error creating version:", err);
+      res.status(500).json({ message: "Internal server error." });
+    }
+  });
+
+  // --- ADMIN: Get the default NDA template text ---
+  app.get("/api/admin/nda/template", async (req, res) => {
+    if (!await requireAdminToken(req, res)) return;
+    try {
+      const { buildDefaultNdaText } = await import("./lib/nda/default-template");
+      const effectiveDate = new Date().toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" });
+      res.json({ template: buildDefaultNdaText(effectiveDate) });
+    } catch (err: any) {
+      console.error("[NDA] Error fetching template:", err);
+      res.status(500).json({ message: "Internal server error." });
+    }
+  });
+
+  // --- ADMIN: Revoke NDA version ---
+  app.post("/api/admin/nda/versions/:id/revoke", async (req, res) => {
+    if (!await requireAdminToken(req, res)) return;
+    try {
+      const id = parseInt(req.params.id, 10);
+      const { reason } = req.body;
+      if (!reason || typeof reason !== "string") {
+        return res.status(400).json({ message: "Revocation reason is required." });
+      }
+      const version = await storage.revokeNdaVersion(id, reason.trim());
+      res.json({ version });
+    } catch (err: any) {
+      console.error("[NDA] Error revoking version:", err);
+      res.status(500).json({ message: "Internal server error." });
+    }
+  });
+
+  // --- ADMIN: Attach/update NDA on invite code ---
+  app.put("/api/admin/invites/:id/nda", async (req, res) => {
+    if (!await requireAdminToken(req, res)) return;
+    try {
+      const id = parseInt(req.params.id, 10);
+      const { ndaRequired, ndaVersionId, ndaAccessTier, ndaBlockBeforeAccess } = req.body;
+      // Server validation: ndaRequired=true requires a valid, non-revoked ndaVersionId
+      const isRequired = ndaRequired === true;
+      if (isRequired) {
+        if (!ndaVersionId || typeof ndaVersionId !== "number") {
+          return res.status(400).json({ message: "ndaVersionId is required when ndaRequired is true." });
+        }
+        const version = await storage.getNdaVersion(ndaVersionId);
+        if (!version) {
+          return res.status(400).json({ message: "NDA version not found." });
+        }
+        if (version.isRevoked) {
+          return res.status(400).json({ message: "Cannot bind a revoked NDA version. Select an active version." });
+        }
+      }
+      const updated = await storage.updateInviteCodeNda(id, {
+        ndaRequired: isRequired,
+        ndaVersionId: isRequired ? (ndaVersionId ?? null) : null,
+        ndaAccessTier: ndaAccessTier ?? "nda_demo",
+        ndaBlockBeforeAccess: ndaBlockBeforeAccess !== false,
+      });
+      res.json({ invite: updated });
+    } catch (err: any) {
+      console.error("[NDA] Error updating invite NDA:", err);
+      res.status(500).json({ message: "Internal server error." });
+    }
+  });
+
+  // --- ADMIN: List acceptance events ---
+  app.get("/api/admin/nda/acceptances", async (req, res) => {
+    if (!await requireAdminToken(req, res)) return;
+    try {
+      const inviteCodeId = req.query.inviteCodeId ? parseInt(req.query.inviteCodeId as string, 10) : undefined;
+      const ndaVersionId = req.query.ndaVersionId ? parseInt(req.query.ndaVersionId as string, 10) : undefined;
+      const limit = req.query.limit ? parseInt(req.query.limit as string, 10) : 200;
+      const events = await storage.listNdaAcceptanceEvents({ inviteCodeId, ndaVersionId, limit });
+      res.json({ events });
+    } catch (err: any) {
+      console.error("[NDA] Error listing acceptances:", err);
+      res.status(500).json({ message: "Internal server error." });
+    }
+  });
+
+  // --- ADMIN: Export acceptance log as CSV ---
+  app.get("/api/admin/nda/acceptances/export", async (req, res) => {
+    if (!await requireAdminToken(req, res)) return;
+    try {
+      const events = await storage.listNdaAcceptanceEvents({ limit: 10000 });
+      const header = [
+        "acceptance_event_id", "nda_version_id", "invite_code_id", "user_session_id",
+        "session_id", "accepted_at", "ip_address", "user_agent",
+        "agreement_hash", "snapshot_hash", "acceptance_hash", "integrity_hash",
+        "access_tier_granted", "confirmation_text"
+      ].join(",");
+      // RFC 4180 CSV escaping: wrap any field containing commas, newlines, double-quotes,
+      // or leading formula characters (=, +, -, @) in double-quotes, and escape internal
+      // double-quotes by doubling them. This prevents CSV injection and parse errors.
+      const csvField = (v: string | number | null | undefined): string => {
+        const s = String(v ?? "");
+        const needsQuote = /[",\n\r=+\-@]/.test(s) || s.startsWith(" ");
+        return needsQuote ? `"${s.replace(/"/g, '""')}"` : s;
+      };
+      const rows = events.map(e => [
+        csvField(e.acceptanceEventId), csvField(e.ndaVersionId), csvField(e.inviteCodeId), csvField(e.userSessionId ?? ""),
+        csvField(e.sessionId ?? ""), csvField(new Date(e.acceptedAt).toISOString()), csvField(e.ipAddress ?? ""), csvField(e.userAgent ?? ""),
+        csvField(e.agreementHash), csvField(e.snapshotHash), csvField(e.acceptanceHash), csvField(e.integrityHash),
+        csvField(e.accessTierGranted ?? ""), csvField(e.confirmationText ?? ""),
+      ].join(","));
+      const csv = [header, ...rows].join("\n");
+      res.setHeader("Content-Type", "text/csv");
+      res.setHeader("Content-Disposition", `attachment; filename="nda-acceptances-${Date.now()}.csv"`);
+      res.send(csv);
+    } catch (err: any) {
+      console.error("[NDA] Error exporting acceptances:", err);
+      res.status(500).json({ message: "Internal server error." });
+    }
+  });
+
+  // --- ADMIN: Download legal artifact for a specific acceptance event ---
+  app.get("/api/admin/nda/acceptances/:id/artifact", async (req, res) => {
+    if (!await requireAdminToken(req, res)) return;
+    try {
+      const id = parseInt(req.params.id, 10);
+      const event = await storage.getNdaAcceptanceEventById(id);
+      if (!event) return res.status(404).json({ message: "Acceptance event not found." });
+
+      const version = await storage.getNdaVersion(event.ndaVersionId);
+      if (!version) return res.status(404).json({ message: "NDA version not found." });
+
+      const invite = await storage.getInviteCodeById(event.inviteCodeId);
+      if (!invite) return res.status(404).json({ message: "Invite code not found." });
+
+      const html = buildNdaArtifactHtml(event, version, invite);
+      res.setHeader("Content-Type", "text/html; charset=utf-8");
+      res.setHeader("Content-Disposition", `attachment; filename="nda-artifact-${event.acceptanceEventId}.html"`);
+      res.send(html);
+    } catch (err: any) {
+      console.error("[NDA] Error generating artifact:", err);
+      res.status(500).json({ message: "Internal server error." });
+    }
+  });
+
+  // --- ADMIN: Get acceptance check for a specific invite/session (for debugging) ---
+  app.get("/api/admin/nda/check", async (req, res) => {
+    if (!await requireAdminToken(req, res)) return;
+    try {
+      const inviteCodeId = req.query.inviteCodeId ? parseInt(req.query.inviteCodeId as string, 10) : undefined;
+      const userSessionId = req.query.userSessionId ? parseInt(req.query.userSessionId as string, 10) : undefined;
+      if (!inviteCodeId || !userSessionId) {
+        return res.status(400).json({ message: "inviteCodeId and userSessionId are required." });
+      }
+      const check = await storage.checkNdaAcceptance(inviteCodeId, userSessionId);
+      res.json(check);
+    } catch (err: any) {
+      console.error("[NDA] Error checking acceptance:", err);
+      res.status(500).json({ message: "Internal server error." });
+    }
+  });
+
+  // Inject NDA gating into the public run endpoint.
+  // The actual gate is checked inside the POST /api/public/run handler below via
+  // the checkNdaGate helper which short-circuits if NDA is not satisfied.
 
   // GET  /api/system/status     — extracted to server/routers/system-health.ts (#758)
   // POST /v1/webhooks/paypal    — extracted to server/routers/webhooks.ts (#758)

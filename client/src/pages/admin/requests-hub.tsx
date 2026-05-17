@@ -7,16 +7,18 @@ import { Inbox, FileText, Shield, Key } from "lucide-react";
 import ApiRequests from "@/pages/admin/api-requests";
 import AccessRequests from "@/pages/admin/access-requests";
 import AdminInvites from "@/pages/admin/invites";
+import NdaPanel from "@/pages/admin/nda-panel";
 
 const TABS = [
   { value: "invites", label: "Invites", icon: Key, description: "Create and manage invite codes" },
   { value: "api", label: "API Requests", icon: FileText, description: "Organizations requesting API access" },
   { value: "access", label: "Access Requests", icon: Shield, description: "People requesting platform access" },
+  { value: "nda", label: "NDA", icon: Shield, description: "Manage confidentiality agreements and acceptance records" },
 ] as const;
 
 type TabValue = (typeof TABS)[number]["value"];
 
-const TAB_HASH_MAP: Record<string, TabValue> = { api: "api", access: "access", invites: "invites" };
+const TAB_HASH_MAP: Record<string, TabValue> = { api: "api", access: "access", invites: "invites", nda: "nda" };
 
 function getInitialTab(): TabValue {
   const hash = window.location.hash.replace("#", "");
@@ -90,6 +92,9 @@ export default function RequestsHub() {
           </TabsContent>
           <TabsContent value="invites" className="mt-4">
             <AdminInvites />
+          </TabsContent>
+          <TabsContent value="nda" className="mt-4">
+            <NdaPanel />
           </TabsContent>
         </EmbeddedProvider>
       </Tabs>

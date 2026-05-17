@@ -271,6 +271,15 @@ export const inviteCodes = pgTable("invite_codes", {
   creditGrant: integer("credit_grant").notNull().default(0),
   createdAt: timestamp("created_at").defaultNow(),
   expiresAt: timestamp("expires_at").$defaultFn(() => new Date(Date.now() + 5 * 24 * 60 * 60 * 1000)),
+  // Task #1527 — NDA enforcement fields
+  // ndaRequired: when true, user must accept the NDA before any protocol access
+  ndaRequired: boolean("nda_required").notNull().default(false),
+  // ndaVersionId: which NDA version must be accepted for this invite
+  ndaVersionId: integer("nda_version_id").references(() => ndaVersions.id, { onDelete: "set null" }),
+  // ndaAccessTier: controls what the user may do after acceptance
+  ndaAccessTier: text("nda_access_tier").default("nda_demo"),
+  // ndaBlockBeforeAccess: if true, NDA must be accepted before even seeing the main UI
+  ndaBlockBeforeAccess: boolean("nda_block_before_access").notNull().default(true),
 });
 
 export const personalizedInvites = pgTable("personalized_invites", {
@@ -2542,3 +2551,90 @@ export const resolverAccumulatedCounters = pgTable("resolver_accumulated_counter
   counters: jsonb("counters").notNull(),
 });
 export type ResolverAccumulatedCounters = typeof resolverAccumulatedCounters.$inferSelect;
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Task #1527 — NDA Enforcement & Acceptance Audit System
+// ─────────────────────────────────────────────────────────────────────────────
+
+// Top-level agreement metadata. An agreement is the logical NDA entity;
+// all actual text lives in versioned nda_versions rows.
+export const ndaAgreements = pgTable("nda_agreements", {
+  id: serial("id").primaryKey(),
+  name: text("name").notNull(),
+  description: text("description"),
+  isActive: boolean("is_active").notNull().default(true),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+export type NdaAgreement = typeof ndaAgreements.$inferSelect;
+export const insertNdaAgreementSchema = createInsertSchema(ndaAgreements).omit({ id: true, createdAt: true, updatedAt: true });
+export type InsertNdaAgreement = z.infer<typeof insertNdaAgreementSchema>;
+
+// Immutable versioned snapshots of agreement text.
+// Once acceptance records exist against a version, its text is locked.
+// Admins may revoke a version (preventing future use) but never edit its text.
+export const ndaVersions = pgTable("nda_versions", {
+  id: serial("id").primaryKey(),
+  agreementId: integer("agreement_id").notNull().references(() => ndaAgreements.id),
+  versionNumber: integer("version_number").notNull().default(1),
+  contentText: text("content_text").notNull(),
+  // SHA-256 of the UTF-8 content_text — computed at insert time, verified on read.
+  contentHash: text("content_hash").notNull(),
+  // Effective date the version became active.
+  effectiveDate: timestamp("effective_date").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  // When true this version cannot be attached to new invites and
+  // will not be served for new acceptances. Prior acceptances remain valid.
+  isRevoked: boolean("is_revoked").notNull().default(false),
+  revokedAt: timestamp("revoked_at"),
+  revokedReason: text("revoked_reason"),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+export type NdaVersion = typeof ndaVersions.$inferSelect;
+export const insertNdaVersionSchema = createInsertSchema(ndaVersions).omit({ id: true, createdAt: true, isRevoked: true, revokedAt: true, revokedReason: true });
+export type InsertNdaVersion = z.infer<typeof insertNdaVersionSchema>;
+
+// Immutable acceptance event log. No row in this table may ever be updated
+// or deleted — they are the evidentiary record. Soft-delete is not permitted.
+export const ndaAcceptanceEvents = pgTable("nda_acceptance_events", {
+  id: serial("id").primaryKey(),
+  // Stable UUID for this acceptance event — referenced in legal artifacts.
+  acceptanceEventId: text("acceptance_event_id").notNull().unique(),
+  ndaVersionId: integer("nda_version_id").notNull().references(() => ndaVersions.id),
+  inviteCodeId: integer("invite_code_id").notNull().references(() => inviteCodes.id),
+  // The user_sessions row associated with this acceptance.
+  userSessionId: integer("user_session_id").references(() => userSessions.id),
+  // Session created after acceptance (may be null if session not yet started).
+  sessionId: integer("session_id").references(() => sessions.id),
+  // Cryptographic fields — all computed server-side at acceptance time.
+  // agreementHash: SHA-256 of the NDA version's content_text (mirrors ndaVersions.contentHash).
+  agreementHash: text("agreement_hash").notNull(),
+  // snapshotHash: SHA-256 of the full rendered text as served (may include header/footer markup).
+  snapshotHash: text("snapshot_hash").notNull(),
+  // acceptanceHash: SHA-256 of (acceptanceEventId + agreementHash + acceptedAt ISO string).
+  acceptanceHash: text("acceptance_hash").notNull(),
+  // integrityHash: HMAC-SHA-256(acceptanceHash, agreementHash) — tamper-evidence seal.
+  integrityHash: text("integrity_hash").notNull(),
+  // Metadata captured at acceptance time.
+  ipAddress: text("ip_address"),
+  userAgent: text("user_agent"),
+  acceptedAt: timestamp("accepted_at").notNull(),
+  // Confirmation string entered by user — e.g. "I AGREE".
+  confirmationText: text("confirmation_text"),
+  // Access tier granted at acceptance (mirrors ndaAccessTier on the invite code).
+  accessTierGranted: text("access_tier_granted"),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+export type NdaAcceptanceEvent = typeof ndaAcceptanceEvents.$inferSelect;
+export const insertNdaAcceptanceEventSchema = createInsertSchema(ndaAcceptanceEvents).omit({ id: true, createdAt: true });
+export type InsertNdaAcceptanceEvent = z.infer<typeof insertNdaAcceptanceEventSchema>;
+
+// Access tier vocabulary — controls what the user may do after acceptance.
+// Values are checked server-side; the schema stores the tier as a text column.
+export const NDA_ACCESS_TIERS = [
+  "public",           // Marketing only — no protocol access
+  "nda_demo",         // Limited runs, no uploads
+  "pilot",            // Real uploads, standard run limits
+  "strategic",        // Expanded access (more runs, admin-visible sessions)
+  "acquisition_dd",   // Full controlled review — all features enabled
+] as const;
+export type NdaAccessTier = typeof NDA_ACCESS_TIERS[number];

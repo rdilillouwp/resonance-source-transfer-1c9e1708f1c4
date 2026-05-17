@@ -729,6 +729,10 @@ col invite_codes.expires_at type=timestamp without time zone/timestamp null=YES 
 col invite_codes.id type=integer/int4 null=NO default=nextval('invite_codes_id_seq'::regclass)
 col invite_codes.label type=text/text null=YES default=
 col invite_codes.max_uses type=integer/int4 null=NO default=1
+col invite_codes.nda_access_tier type=text/text null=YES default='nda_demo'::text
+col invite_codes.nda_block_before_access type=boolean/bool null=NO default=true
+col invite_codes.nda_required type=boolean/bool null=NO default=false
+col invite_codes.nda_version_id type=integer/int4 null=YES default=
 col invite_codes.referral_slug type=text/text null=YES default=
 col invite_codes.use_count type=integer/int4 null=NO default=0
 col ip_bans.banned_at type=timestamp without time zone/timestamp null=YES default=now()
@@ -784,6 +788,38 @@ col messages.conversation_id type=integer/int4 null=NO default=
 col messages.created_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
 col messages.id type=integer/int4 null=NO default=nextval('messages_id_seq'::regclass)
 col messages.role type=text/text null=NO default=
+col nda_acceptance_events.acceptance_event_id type=text/text null=NO default=
+col nda_acceptance_events.acceptance_hash type=text/text null=NO default=
+col nda_acceptance_events.accepted_at type=timestamp without time zone/timestamp null=NO default=
+col nda_acceptance_events.access_tier_granted type=text/text null=YES default=
+col nda_acceptance_events.agreement_hash type=text/text null=NO default=
+col nda_acceptance_events.confirmation_text type=text/text null=YES default=
+col nda_acceptance_events.created_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col nda_acceptance_events.id type=integer/int4 null=NO default=nextval('nda_acceptance_events_id_seq'::regclass)
+col nda_acceptance_events.integrity_hash type=text/text null=NO default=
+col nda_acceptance_events.invite_code_id type=integer/int4 null=NO default=
+col nda_acceptance_events.ip_address type=text/text null=YES default=
+col nda_acceptance_events.nda_version_id type=integer/int4 null=NO default=
+col nda_acceptance_events.session_id type=integer/int4 null=YES default=
+col nda_acceptance_events.snapshot_hash type=text/text null=NO default=
+col nda_acceptance_events.user_agent type=text/text null=YES default=
+col nda_acceptance_events.user_session_id type=integer/int4 null=YES default=
+col nda_agreements.created_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col nda_agreements.description type=text/text null=YES default=
+col nda_agreements.id type=integer/int4 null=NO default=nextval('nda_agreements_id_seq'::regclass)
+col nda_agreements.is_active type=boolean/bool null=NO default=true
+col nda_agreements.name type=text/text null=NO default=
+col nda_agreements.updated_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col nda_versions.agreement_id type=integer/int4 null=NO default=
+col nda_versions.content_hash type=text/text null=NO default=
+col nda_versions.content_text type=text/text null=NO default=
+col nda_versions.created_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col nda_versions.effective_date type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col nda_versions.id type=integer/int4 null=NO default=nextval('nda_versions_id_seq'::regclass)
+col nda_versions.is_revoked type=boolean/bool null=NO default=false
+col nda_versions.revoked_at type=timestamp without time zone/timestamp null=YES default=
+col nda_versions.revoked_reason type=text/text null=YES default=
+col nda_versions.version_number type=integer/int4 null=NO default=1
 col organizations.contact_email type=text/text null=NO default=
 col organizations.created_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
 col organizations.current_period_start type=timestamp without time zone/timestamp null=YES default=
@@ -1364,6 +1400,7 @@ con goal_validation_results f goal_validation_results_session_id_sessions_id_fk:
 con hardening_memory_entries f hardening_memory_entries_last_seen_session_id_fkey: FOREIGN KEY (last_seen_session_id) REFERENCES sessions(id)
 con hardening_memory_entries p hardening_memory_entries_pkey: PRIMARY KEY (id)
 con invite_codes u invite_codes_code_unique: UNIQUE (code)
+con invite_codes f invite_codes_nda_version_id_fk: FOREIGN KEY (nda_version_id) REFERENCES nda_versions(id) ON DELETE SET NULL
 con invite_codes p invite_codes_pkey: PRIMARY KEY (id)
 con invite_codes u invite_codes_referral_slug_unique: UNIQUE (referral_slug)
 con ip_bans u ip_bans_ip_unique: UNIQUE (ip)
@@ -1378,6 +1415,15 @@ con memory_entries p memory_entries_pkey: PRIMARY KEY (id)
 con memory_entries f memory_entries_source_session_id_sessions_id_fk: FOREIGN KEY (source_session_id) REFERENCES sessions(id)
 con messages f messages_conversation_id_conversations_id_fk: FOREIGN KEY (conversation_id) REFERENCES conversations(id)
 con messages p messages_pkey: PRIMARY KEY (id)
+con nda_acceptance_events u nda_acceptance_events_acceptance_event_id_key: UNIQUE (acceptance_event_id)
+con nda_acceptance_events f nda_acceptance_events_invite_code_id_fkey: FOREIGN KEY (invite_code_id) REFERENCES invite_codes(id)
+con nda_acceptance_events f nda_acceptance_events_nda_version_id_fkey: FOREIGN KEY (nda_version_id) REFERENCES nda_versions(id)
+con nda_acceptance_events p nda_acceptance_events_pkey: PRIMARY KEY (id)
+con nda_acceptance_events f nda_acceptance_events_session_id_fkey: FOREIGN KEY (session_id) REFERENCES sessions(id)
+con nda_acceptance_events f nda_acceptance_events_user_session_id_fkey: FOREIGN KEY (user_session_id) REFERENCES user_sessions(id)
+con nda_agreements p nda_agreements_pkey: PRIMARY KEY (id)
+con nda_versions f nda_versions_agreement_id_fkey: FOREIGN KEY (agreement_id) REFERENCES nda_agreements(id)
+con nda_versions p nda_versions_pkey: PRIMARY KEY (id)
 con organizations p organizations_pkey: PRIMARY KEY (id)
 con outcome_feedback c chk_outcome_rating: CHECK ((rating = ANY (ARRAY['spot_on'::text, 'partially_right'::text, 'missed_the_mark'::text, 'too_early'::text])))
 con outcome_feedback f outcome_feedback_account_id_fkey: FOREIGN KEY (account_id) REFERENCES accounts(id)
@@ -1573,6 +1619,10 @@ idx longitudinal_benchmark_metrics.longitudinal_benchmark_metrics_pkey: CREATE U
 idx longitudinal_benchmark_metrics.longitudinal_metrics_family_bucket_run_idx: CREATE UNIQUE INDEX longitudinal_metrics_family_bucket_run_idx ON public.longitudinal_benchmark_metrics USING btree (family_key, time_bucket, benchmark_run_id)
 idx memory_entries.memory_entries_pkey: CREATE UNIQUE INDEX memory_entries_pkey ON public.memory_entries USING btree (id)
 idx messages.messages_pkey: CREATE UNIQUE INDEX messages_pkey ON public.messages USING btree (id)
+idx nda_acceptance_events.nda_acceptance_events_acceptance_event_id_key: CREATE UNIQUE INDEX nda_acceptance_events_acceptance_event_id_key ON public.nda_acceptance_events USING btree (acceptance_event_id)
+idx nda_acceptance_events.nda_acceptance_events_pkey: CREATE UNIQUE INDEX nda_acceptance_events_pkey ON public.nda_acceptance_events USING btree (id)
+idx nda_agreements.nda_agreements_pkey: CREATE UNIQUE INDEX nda_agreements_pkey ON public.nda_agreements USING btree (id)
+idx nda_versions.nda_versions_pkey: CREATE UNIQUE INDEX nda_versions_pkey ON public.nda_versions USING btree (id)
 idx organizations.organizations_pkey: CREATE UNIQUE INDEX organizations_pkey ON public.organizations USING btree (id)
 idx outcome_feedback.outcome_feedback_pkey: CREATE UNIQUE INDEX outcome_feedback_pkey ON public.outcome_feedback USING btree (id)
 idx outcome_feedback.outcome_feedback_session_idx: CREATE UNIQUE INDEX outcome_feedback_session_idx ON public.outcome_feedback USING btree (session_id)

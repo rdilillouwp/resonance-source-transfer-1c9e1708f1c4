@@ -7,6 +7,7 @@ import { RequestAccessDialog } from "./modals";
 import { Loader2, CheckCircle2, AlertCircle, FileText, LogIn, Info, UserPlus, ChevronDown, ChevronUp, Brain } from "lucide-react";
 import wolfMaskPath from "@assets/D2F6D6BE-55E5-48CE-AA36-8B6166934DEE_1773213051756.png";
 import { CalibrationIntake, PersonalizedLanding, type CalibrationResult } from "./calibration-intake";
+import { NdaGate } from "./nda-gate";
 
 function getRandomSuggestion(): { main: string; category: string } | null {
   try {
@@ -180,6 +181,10 @@ export function InviteGate({ onUnlocked, initialError, onClose, showTermsConsent
   const [skipHovered, setSkipHovered] = useState(false);
   const [intakeSubmitting, setIntakeSubmitting] = useState(false);
   const [landingData, setLandingData] = useState<{ greeting: string; description: string; prompts: { title: string; prompt: string }[] } | null>(null);
+  // Task #1527 — NDA gate state
+  const [ndaRequired, setNdaRequired] = useState(false);
+  const [ndaBlockBeforeAccess, setNdaBlockBeforeAccess] = useState(true);
+  const [ndaAccepted, setNdaAccepted] = useState(false);
 
   const handleRedeem = async () => {
     const trimmed = code.trim();
@@ -217,6 +222,12 @@ export function InviteGate({ onUnlocked, initialError, onClose, showTermsConsent
         if (data.isAdmin) {
           onUnlocked(data.token, trimmed, true, data.remainingUses);
         } else {
+          // Task #1527 — capture NDA enforcement flags from redeem response
+          if (data.ndaRequired) {
+            setNdaRequired(true);
+            setNdaBlockBeforeAccess(data.ndaBlockBeforeAccess !== false);
+          }
+
           let expiresAt: string | null = null;
           try {
             const infoRes = await fetch("/api/public/token-info", { credentials: "include" });
@@ -309,6 +320,32 @@ export function InviteGate({ onUnlocked, initialError, onClose, showTermsConsent
 
   if (certificateOnlyData) {
     return <CertificateOnlyView data={certificateOnlyData} />;
+  }
+
+  // Task #1527 — NDA gate with hard/soft distinction.
+  // POLICY: ndaBlockBeforeAccess controls enforcement strictness at two layers:
+  //   Hard gate (true): full-screen blocking — user cannot proceed at all until accepted.
+  //     Both client and server enforce; no partial access state is possible.
+  //   Soft gate (false): NDA gate is shown with a dismissable "Skip for now" option.
+  //     User may enter the app shell before accepting. Server-side enforcement blocks all
+  //     protected operations (run/upload/comparison/session-view) until acceptance occurs.
+  //     This "partial access state" is an intentional product decision: users can explore
+  //     the shell but cannot access or produce any sensitive outputs.
+  // This means soft-gate users are never dead-ended: they see both the acceptance path
+  // (via NdaGate) AND can enter the shell knowing operations will be gated.
+  if (welcomeData && ndaRequired && !ndaAccepted) {
+    const handleSkipSoftGate = () => {
+      // Soft gate only: user proceeds to app but will be server-blocked on operations.
+      setNdaAccepted(false);
+      onUnlocked(welcomeData.token, welcomeData.code, welcomeData.isAdmin, welcomeData.remainingUses);
+    };
+    return (
+      <NdaGate
+        inviteCode={welcomeData.code}
+        onAccepted={(_tier) => setNdaAccepted(true)}
+        onSkip={!ndaBlockBeforeAccess ? handleSkipSoftGate : undefined}
+      />
+    );
   }
 
   if (intakeSubmitting) {

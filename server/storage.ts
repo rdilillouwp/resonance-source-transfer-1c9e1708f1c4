@@ -106,6 +106,10 @@ benchmarks, benchmarkRuns, benchmarkResults,
   type SourceDocument, type InsertSourceDocument,
   documentChunks,
   type DocumentChunk, type InsertDocumentChunk,
+  ndaAgreements, ndaVersions, ndaAcceptanceEvents,
+  type NdaAgreement, type InsertNdaAgreement,
+  type NdaVersion, type InsertNdaVersion,
+  type NdaAcceptanceEvent, type InsertNdaAcceptanceEvent,
 } from "@shared/schema";
 import { eq, desc, asc, and, or, gte, gt, count, lt, lte, sql, isNotNull, ne, isNull, sum } from "drizzle-orm";
 import { randomBytes, randomUUID, createHash } from "crypto";
@@ -391,6 +395,24 @@ export interface IStorage {
 
   createPersonalizedInvite(data: InsertPersonalizedInvite): Promise<PersonalizedInvite>;
   getPersonalizedInviteByCodeId(inviteCodeId: number): Promise<PersonalizedInvite | undefined>;
+
+  // Task #1527 — NDA Enforcement & Acceptance Audit System
+  createNdaAgreement(data: InsertNdaAgreement): Promise<NdaAgreement>;
+  listNdaAgreements(): Promise<NdaAgreement[]>;
+  getNdaAgreement(id: number): Promise<NdaAgreement | undefined>;
+  setNdaAgreementActive(id: number, isActive: boolean): Promise<NdaAgreement>;
+  createNdaVersion(data: InsertNdaVersion): Promise<NdaVersion>;
+  listNdaVersions(agreementId?: number): Promise<NdaVersion[]>;
+  getNdaVersion(id: number): Promise<NdaVersion | undefined>;
+  revokeNdaVersion(id: number, reason: string): Promise<NdaVersion>;
+  updateInviteCodeNda(id: number, opts: { ndaRequired: boolean; ndaVersionId: number | null; ndaAccessTier: string; ndaBlockBeforeAccess: boolean }): Promise<import("@shared/schema").InviteCode>;
+  createNdaAcceptanceEvent(data: InsertNdaAcceptanceEvent): Promise<NdaAcceptanceEvent>;
+  getNdaAcceptanceBySession(userSessionId: number): Promise<NdaAcceptanceEvent | undefined>;
+  getNdaAcceptanceByInvite(inviteCodeId: number, ndaVersionId: number): Promise<NdaAcceptanceEvent | undefined>;
+  listNdaAcceptanceEvents(opts?: { inviteCodeId?: number; ndaVersionId?: number; limit?: number }): Promise<NdaAcceptanceEvent[]>;
+  getNdaAcceptanceEventById(id: number): Promise<NdaAcceptanceEvent | undefined>;
+  checkNdaAcceptance(inviteCodeId: number, userSessionId: number): Promise<{ required: boolean; accepted: boolean; versionId: number | null; accessTier: string | null; blockBeforeAccess: boolean; acceptanceEventId: string | null; acceptedAt: string | null }>;
+  getNdaVersionAcceptanceCount(ndaVersionId: number): Promise<number>;
 
   createSymbolExtraction(data: InsertSymbolExtraction): Promise<SymbolExtraction>;
   getSymbolExtractionsBySession(sessionId: number): Promise<SymbolExtraction[]>;
@@ -2859,6 +2881,165 @@ export class DatabaseStorage implements IStorage {
   async getPersonalizedInviteByCodeId(inviteCodeId: number): Promise<PersonalizedInvite | undefined> {
     const [row] = await db.select().from(personalizedInvites).where(eq(personalizedInvites.inviteCodeId, inviteCodeId));
     return row;
+  }
+
+  // ─── Task #1527 — NDA Enforcement & Acceptance Audit System ───────────────
+
+  async createNdaAgreement(data: InsertNdaAgreement): Promise<NdaAgreement> {
+    const [row] = await db.insert(ndaAgreements).values(data).returning();
+    return row;
+  }
+
+  async listNdaAgreements(): Promise<NdaAgreement[]> {
+    return await db.select().from(ndaAgreements).orderBy(desc(ndaAgreements.createdAt));
+  }
+
+  async getNdaAgreement(id: number): Promise<NdaAgreement | undefined> {
+    const [row] = await db.select().from(ndaAgreements).where(eq(ndaAgreements.id, id));
+    return row;
+  }
+
+  async setNdaAgreementActive(id: number, isActive: boolean): Promise<NdaAgreement> {
+    const [row] = await db.update(ndaAgreements)
+      .set({ isActive, updatedAt: new Date() })
+      .where(eq(ndaAgreements.id, id))
+      .returning();
+    return row;
+  }
+
+  async createNdaVersion(data: InsertNdaVersion): Promise<NdaVersion> {
+    const [row] = await db.insert(ndaVersions).values(data).returning();
+    return row;
+  }
+
+  async listNdaVersions(agreementId?: number): Promise<NdaVersion[]> {
+    if (agreementId != null) {
+      return await db.select().from(ndaVersions)
+        .where(eq(ndaVersions.agreementId, agreementId))
+        .orderBy(desc(ndaVersions.createdAt));
+    }
+    return await db.select().from(ndaVersions).orderBy(desc(ndaVersions.createdAt));
+  }
+
+  async getNdaVersion(id: number): Promise<NdaVersion | undefined> {
+    const [row] = await db.select().from(ndaVersions).where(eq(ndaVersions.id, id));
+    return row;
+  }
+
+  async revokeNdaVersion(id: number, reason: string): Promise<NdaVersion> {
+    // Verify no acceptance records prevent revocation (they don't — revocation only prevents future use)
+    const [row] = await db.update(ndaVersions)
+      .set({ isRevoked: true, revokedAt: new Date(), revokedReason: reason })
+      .where(eq(ndaVersions.id, id))
+      .returning();
+    return row;
+  }
+
+  async updateInviteCodeNda(id: number, opts: { ndaRequired: boolean; ndaVersionId: number | null; ndaAccessTier: string; ndaBlockBeforeAccess: boolean }): Promise<InviteCode> {
+    const [row] = await db.update(inviteCodes)
+      .set({
+        ndaRequired: opts.ndaRequired,
+        ndaVersionId: opts.ndaVersionId,
+        ndaAccessTier: opts.ndaAccessTier,
+        ndaBlockBeforeAccess: opts.ndaBlockBeforeAccess,
+      })
+      .where(eq(inviteCodes.id, id))
+      .returning();
+    return row;
+  }
+
+  async createNdaAcceptanceEvent(data: InsertNdaAcceptanceEvent): Promise<NdaAcceptanceEvent> {
+    // Acceptance events are immutable — insert only, never update.
+    const [row] = await db.insert(ndaAcceptanceEvents).values(data).returning();
+    return row;
+  }
+
+  async getNdaAcceptanceBySession(userSessionId: number): Promise<NdaAcceptanceEvent | undefined> {
+    const [row] = await db.select().from(ndaAcceptanceEvents)
+      .where(eq(ndaAcceptanceEvents.userSessionId, userSessionId))
+      .orderBy(desc(ndaAcceptanceEvents.acceptedAt))
+      .limit(1);
+    return row;
+  }
+
+  async getNdaAcceptanceByInvite(inviteCodeId: number, ndaVersionId: number): Promise<NdaAcceptanceEvent | undefined> {
+    const [row] = await db.select().from(ndaAcceptanceEvents)
+      .where(and(
+        eq(ndaAcceptanceEvents.inviteCodeId, inviteCodeId),
+        eq(ndaAcceptanceEvents.ndaVersionId, ndaVersionId),
+      ))
+      .orderBy(desc(ndaAcceptanceEvents.acceptedAt))
+      .limit(1);
+    return row;
+  }
+
+  async listNdaAcceptanceEvents(opts?: { inviteCodeId?: number; ndaVersionId?: number; limit?: number }): Promise<NdaAcceptanceEvent[]> {
+    const conditions = [];
+    if (opts?.inviteCodeId != null) conditions.push(eq(ndaAcceptanceEvents.inviteCodeId, opts.inviteCodeId));
+    if (opts?.ndaVersionId != null) conditions.push(eq(ndaAcceptanceEvents.ndaVersionId, opts.ndaVersionId));
+
+    const query = db.select().from(ndaAcceptanceEvents)
+      .where(conditions.length > 0 ? and(...conditions) : undefined)
+      .orderBy(desc(ndaAcceptanceEvents.acceptedAt));
+
+    if (opts?.limit) {
+      return await query.limit(opts.limit);
+    }
+    return await query;
+  }
+
+  async getNdaAcceptanceEventById(id: number): Promise<NdaAcceptanceEvent | undefined> {
+    const [row] = await db.select().from(ndaAcceptanceEvents).where(eq(ndaAcceptanceEvents.id, id)).limit(1);
+    return row;
+  }
+
+  async checkNdaAcceptance(inviteCodeId: number, userSessionId: number): Promise<{ required: boolean; accepted: boolean; versionId: number | null; accessTier: string | null; blockBeforeAccess: boolean; acceptanceEventId: string | null; acceptedAt: string | null }> {
+    const [invite] = await db.select({
+      ndaRequired: inviteCodes.ndaRequired,
+      ndaVersionId: inviteCodes.ndaVersionId,
+      ndaAccessTier: inviteCodes.ndaAccessTier,
+      ndaBlockBeforeAccess: inviteCodes.ndaBlockBeforeAccess,
+    }).from(inviteCodes).where(eq(inviteCodes.id, inviteCodeId));
+
+    if (!invite || !invite.ndaRequired) {
+      return { required: false, accepted: true, versionId: null, accessTier: null, blockBeforeAccess: false, acceptanceEventId: null, acceptedAt: null };
+    }
+    if (!invite.ndaVersionId) {
+      return { required: true, accepted: false, versionId: null, accessTier: invite.ndaAccessTier ?? null, blockBeforeAccess: invite.ndaBlockBeforeAccess ?? true, acceptanceEventId: null, acceptedAt: null };
+    }
+
+    // Task #1527 — Exact version match: acceptance must be for the invite's currently
+    // configured ndaVersionId. If admin updates the invite to require a new version,
+    // users must accept that specific version. Historical acceptances of prior versions
+    // are preserved in the audit log but do not satisfy the current gate.
+    const [acceptance] = await db.select({
+      id: ndaAcceptanceEvents.id,
+      acceptanceEventId: ndaAcceptanceEvents.acceptanceEventId,
+      acceptedAt: ndaAcceptanceEvents.acceptedAt,
+    })
+      .from(ndaAcceptanceEvents)
+      .where(and(
+        eq(ndaAcceptanceEvents.userSessionId, userSessionId),
+        eq(ndaAcceptanceEvents.ndaVersionId, invite.ndaVersionId),
+        eq(ndaAcceptanceEvents.inviteCodeId, inviteCodeId),
+      ))
+      .limit(1);
+
+    return {
+      required: true,
+      accepted: !!acceptance,
+      versionId: invite.ndaVersionId,
+      accessTier: invite.ndaAccessTier ?? null,
+      blockBeforeAccess: invite.ndaBlockBeforeAccess ?? true,
+      acceptanceEventId: acceptance?.acceptanceEventId ?? null,
+      acceptedAt: acceptance?.acceptedAt ? new Date(acceptance.acceptedAt).toISOString() : null,
+    };
+  }
+
+  async getNdaVersionAcceptanceCount(ndaVersionId: number): Promise<number> {
+    const [row] = await db.select({ cnt: count() }).from(ndaAcceptanceEvents)
+      .where(eq(ndaAcceptanceEvents.ndaVersionId, ndaVersionId));
+    return row?.cnt ?? 0;
   }
 
   async createSymbolExtraction(data: InsertSymbolExtraction): Promise<SymbolExtraction> {
