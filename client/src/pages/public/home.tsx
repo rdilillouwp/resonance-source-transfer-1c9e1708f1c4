@@ -38,6 +38,7 @@ import { RuntimeOverviewSection } from "@/components/home/runtime-overview";
 import { PublicSidebar, NAV_ITEMS } from "@/components/home/public-sidebar";
 import { ReviewGate } from "@/components/home/review-gate";
 import { InviteGate } from "@/components/home/invite-gate";
+import { NdaGate } from "@/components/home/nda-gate";
 import { ApiAccessRequestDialog } from "@/components/home/modals";
 import { POLLING_INTERVAL_ACTIVE_MS, POLLING_INTERVAL_IDLE_MS, ALL_PHASE_IDS, PHASE_NAME_MAP } from "@shared/constants";
 import { PatentNoticeFooter } from "@/components/patent-notice";
@@ -300,6 +301,7 @@ export default function PublicHome() {
   const [codeExhaustedMsg, setCodeExhaustedMsg] = useState<string | null>(null);
   const [apiAccessDialogOpen, setApiAccessDialogOpen] = useState(false);
   const [showInviteGateModal, setShowInviteGateModal] = useState(false);
+  const [showNdaGate, setShowNdaGate] = useState(false);
   const [phaseDetailOpen, setPhaseDetailOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [completedWithWarning, setCompletedWithWarning] = useState(false);
@@ -522,6 +524,25 @@ export default function PublicHome() {
     })();
   }, [accessToken]);
 
+  // Task #1536: proactive NDA check — when workspace loads for a non-admin user,
+  // silently check if NDA acceptance is required for their invite code and surface
+  // the gate before they attempt a run and receive a 403.
+  useEffect(() => {
+    if (!accessToken || !userCode || isAdmin || userCode === "ADMIN") return;
+    (async () => {
+      try {
+        const res = await fetch(`/api/public/nda/${encodeURIComponent(userCode)}`, { credentials: "include" });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (data.required && !data.alreadyAccepted) {
+          setShowNdaGate(true);
+        }
+      } catch {
+        // Non-critical: silently ignore
+      }
+    })();
+  }, [accessToken, userCode, isAdmin]);
+
   // Task #681: clarification countdown timer
   useEffect(() => {
     if (clarCountdownRef.current) { clearInterval(clarCountdownRef.current); clarCountdownRef.current = null; }
@@ -720,6 +741,11 @@ export default function PublicHome() {
       }
       if (res.status === 403) {
         const body = await res.json();
+        if (body.error === "NDA_REQUIRED") {
+          setRunState("idle");
+          setShowNdaGate(true);
+          return;
+        }
         if (body.viewOnly) {
           const prepared = await prepareRunIfNeeded();
           if (!prepared) {
@@ -1129,6 +1155,11 @@ export default function PublicHome() {
       }
       if (res.status === 403) {
         const body = await res.json();
+        if (body.error === "NDA_REQUIRED") {
+          setRunState("idle");
+          setShowNdaGate(true);
+          return;
+        }
         if (body.viewOnly) {
           const prepared = await prepareRunIfNeeded();
           if (!prepared) {
@@ -2603,6 +2634,14 @@ export default function PublicHome() {
       </Dialog>
 
       <KeyboardShortcutsSheet open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
+
+      {showNdaGate && userCode && userCode !== "ADMIN" && (
+        <NdaGate
+          inviteCode={userCode}
+          onAccepted={() => setShowNdaGate(false)}
+          onSkip={() => setShowNdaGate(false)}
+        />
+      )}
 
       <PhaseDetailPanel
         open={phaseDetailOpen}
