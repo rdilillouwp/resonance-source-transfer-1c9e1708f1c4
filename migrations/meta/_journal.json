@@ -414,6 +414,13 @@
       "when": 1779007839000,
       "tag": "0055_baseline_terminal_metadata",
       "breakpoints": true
+    },
+    {
+      "idx": 59,
+      "version": "7",
+      "when": 1747785600000,
+      "tag": "0056_sessions_hot_path_indexes",
+      "breakpoints": true
     }
   ]
 }

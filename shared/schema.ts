@@ -201,7 +201,12 @@ export const sessions = pgTable("sessions", {
   hasBypassBug: boolean("has_bypass_bug").notNull().default(false),
   createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
   updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
-});
+}, (table) => ({
+  statusIdx: index("idx_sessions_status").on(table.status),
+  createdAtIdx: index("idx_sessions_created_at").on(table.createdAt),
+  inviteCodeIdIdx: index("idx_sessions_invite_code_id").on(table.inviteCodeId),
+  userSessionIdIdx: index("idx_sessions_user_session_id").on(table.userSessionId),
+}));
 
 export const phaseExecutions = pgTable("phase_executions", {
   id: serial("id").primaryKey(),
