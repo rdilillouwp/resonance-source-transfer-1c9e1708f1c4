@@ -57,6 +57,10 @@ args = "test:dom"
 task = "workflow.run"
 args = "schema-migration-sync"
 
+[[workflows.workflow.tasks]]
+task = "workflow.run"
+args = "qa-1280-gpt"
+
 [[workflows.workflow]]
 name = "Start application"
 author = "agent"
@@ -134,6 +138,17 @@ args = "npm run db:check-sync"
 
 [workflows.workflow.metadata]
 isValidation = true
+
+[[workflows.workflow]]
+name = "qa-1280-gpt"
+author = "agent"
+
+[[workflows.workflow.tasks]]
+task = "shell.exec"
+args = "npx tsx scripts/qa/run-task1280-all-prompts.ts"
+
+[workflows.workflow.metadata]
+outputType = "console"
 
 [agent]
 integrations = ["javascript_openai_ai_integrations:2.0.0"]
