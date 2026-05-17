@@ -7,7 +7,7 @@ import { queryClient, adminFetch } from "@/lib/queryClient";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
-import { Loader2, Copy, Check, Trash2, Plus, Key, Shield, X, Mail, TicketCheck, Users, Zap, MessageSquare, Download, Image, Pencil, ChevronDown, ChevronRight, ExternalLink, Share2 } from "lucide-react";
+import { Loader2, Copy, Check, Trash2, Plus, Key, Shield, X, Mail, TicketCheck, Users, Zap, MessageSquare, Download, Image, Pencil, ChevronDown, ChevronRight, ExternalLink, Share2, FileText, Lock } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { useSortableTable, sortIndicator } from "@/hooks/use-sortable-table";
 import { useMemo } from "react";
@@ -24,7 +24,28 @@ interface InviteCode {
   isFullyUsed?: boolean;
   runMode?: string | null;
   creditGrant?: number;
+  ndaRequired?: boolean;
+  ndaVersionId?: number | null;
+  ndaAccessTier?: string | null;
+  ndaBlockBeforeAccess?: boolean;
 }
+
+interface NdaVersion {
+  id: number;
+  agreementId: number;
+  versionNumber: number;
+  effectiveDate: string;
+  isRevoked: boolean;
+  agreementName?: string;
+}
+
+const NDA_ACCESS_TIER_LABELS: Record<string, string> = {
+  public: "Public",
+  nda_demo: "NDA Demo",
+  pilot: "Pilot Customer",
+  strategic: "Strategic Partner",
+  acquisition_dd: "Acquisition DD",
+};
 
 interface InviteSession {
   id: number;
@@ -847,6 +868,51 @@ export default function AdminInvites() {
     onError: () => toast({ title: "Error", description: "Failed to update uses", variant: "destructive" }),
   });
 
+  const [ndaCodeId, setNdaCodeId] = useState<number | null>(null);
+  const [ndaRequired, setNdaRequired] = useState(false);
+  const [ndaVersionId, setNdaVersionId] = useState<number | null>(null);
+  const [ndaAccessTier, setNdaAccessTier] = useState("nda_demo");
+  const [ndaBlockBeforeAccess, setNdaBlockBeforeAccess] = useState(true);
+
+  const { data: ndaVersionsData } = useQuery({
+    queryKey: ["/api/admin/nda/versions"],
+    queryFn: () => adminFetch("/api/admin/nda/versions").then(r => r.json()),
+  });
+  const ndaVersions: NdaVersion[] = Array.isArray(ndaVersionsData?.versions) ? (ndaVersionsData.versions as NdaVersion[]).filter((v) => !v.isRevoked) : [];
+
+  const ndaMutation = useMutation({
+    mutationFn: async ({ id }: { id: number }) => {
+      const res = await adminFetch(`/api/admin/invites/${id}/nda`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ndaRequired,
+          ndaVersionId: ndaRequired ? ndaVersionId : null,
+          ndaAccessTier,
+          ndaBlockBeforeAccess,
+        }),
+      });
+      if (!res.ok) throw new Error("Failed to update NDA settings");
+      return res.json();
+    },
+    onSuccess: () => {
+      toast({ title: "NDA settings saved" });
+      setNdaCodeId(null);
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/invites"] });
+    },
+    onError: (err: unknown) => toast({ title: "Failed to save NDA settings", description: err instanceof Error ? err.message : undefined, variant: "destructive" }),
+  });
+
+  const openNdaPanel = (code: InviteCode, e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (ndaCodeId === code.id) { setNdaCodeId(null); return; }
+    setNdaCodeId(code.id);
+    setNdaRequired(code.ndaRequired ?? false);
+    setNdaVersionId(code.ndaVersionId ?? null);
+    setNdaAccessTier(code.ndaAccessTier ?? "nda_demo");
+    setNdaBlockBeforeAccess(code.ndaBlockBeforeAccess ?? true);
+  };
+
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editValue, setEditValue] = useState("");
   const editInputRef = useRef<HTMLInputElement>(null);
@@ -1617,6 +1683,12 @@ export default function AdminInvites() {
                               {code.creditGrant}cr
                             </Badge>
                           ) : null}
+                          {code.ndaRequired ? (
+                            <Badge variant="outline" className="h-3.5 px-1.5 text-[9px] font-mono shrink-0 text-violet-400/70 border-violet-500/20 flex items-center gap-0.5" data-testid={`badge-nda-${code.id}`}>
+                              <Lock className="w-2 h-2" />
+                              NDA{code.ndaAccessTier && NDA_ACCESS_TIER_LABELS[code.ndaAccessTier] ? ` · ${NDA_ACCESS_TIER_LABELS[code.ndaAccessTier]}` : ""}
+                            </Badge>
+                          ) : null}
                         </div>
                         <div className="space-y-1 min-w-[100px]" onClick={(e) => e.stopPropagation()}>
                           <div className="flex items-center justify-between gap-2 text-xs font-mono">
@@ -1740,6 +1812,15 @@ export default function AdminInvites() {
                         title="Generate email template"
                       >
                         <Mail className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        data-testid={`button-nda-code-${code.id}`}
+                        onClick={(e) => openNdaPanel(code, e)}
+                        className={`p-1.5 rounded transition-colors shrink-0 ${ndaCodeId === code.id ? "text-violet-400 bg-violet-500/10" : code.ndaRequired ? "text-violet-400/70 hover:text-violet-400 hover:bg-violet-500/10" : "text-white/55 hover:text-violet-400 hover:bg-violet-500/10"}`}
+                        aria-label={`NDA settings for ${code.code}`}
+                        title="NDA settings"
+                      >
+                        <FileText className="w-3.5 h-3.5" />
                       </button>
                       <button
                         data-testid={`button-graphic-code-${code.id}`}
@@ -1907,6 +1988,15 @@ export default function AdminInvites() {
                           <Mail className="w-3.5 h-3.5" />
                         </button>
                         <button
+                          data-testid={`button-nda-code-${code.id}-mobile`}
+                          onClick={(e) => openNdaPanel(code, e)}
+                          className={`p-1.5 rounded transition-colors ${ndaCodeId === code.id ? "text-violet-400 bg-violet-500/10" : code.ndaRequired ? "text-violet-400/70 hover:text-violet-400 hover:bg-violet-500/10" : "text-white/55 hover:text-violet-400 hover:bg-violet-500/10"}`}
+                          aria-label={`NDA settings for ${code.code}`}
+                          title="NDA settings"
+                        >
+                          <FileText className="w-3.5 h-3.5" />
+                        </button>
+                        <button
                           data-testid={`button-graphic-code-${code.id}-mobile`}
                           onClick={(e) => { e.stopPropagation(); setGraphicCode({ code: code.code, label: code.label, maxUses: code.maxUses, expiresAt: code.expiresAt }); }}
                           className="p-1.5 rounded text-white/55 hover:text-amber-400 hover:bg-amber-500/10 transition-colors"
@@ -1927,6 +2017,136 @@ export default function AdminInvites() {
                       </div>
                     </div>
                   </div>
+                  {ndaCodeId === code.id && (
+                    <div
+                      data-testid={`panel-nda-${code.id}`}
+                      className="border-b border-white/5 px-4 py-4 space-y-4"
+                      style={{ background: "rgba(139,92,246,0.04)", borderLeft: "2px solid rgba(139,92,246,0.25)" }}
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-2">
+                          <FileText className="w-3.5 h-3.5 text-violet-400/70" />
+                          <span className="text-xs font-mono uppercase tracking-[0.12em] text-violet-400/70">NDA Settings</span>
+                          <span className="text-[10px] font-mono text-white/35">{code.code}</span>
+                        </div>
+                        <button
+                          onClick={() => setNdaCodeId(null)}
+                          className="p-1 rounded text-white/40 hover:text-white/60 hover:bg-white/5 transition-colors"
+                          data-testid={`button-close-nda-${code.id}`}
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+
+                      {code.ndaRequired ? (
+                        <div className="flex items-start gap-2 px-3 py-2.5 rounded-md text-xs font-mono" style={{ background: "rgba(139,92,246,0.08)", border: "1px solid rgba(139,92,246,0.20)" }} data-testid={`status-nda-active-${code.id}`}>
+                          <Lock className="w-3 h-3 text-violet-400/70 shrink-0 mt-0.5" />
+                          <div className="space-y-0.5">
+                            <div className="text-violet-300/80 font-semibold">NDA enforcement active</div>
+                            <div className="text-violet-200/50">
+                              Version ID: {code.ndaVersionId ?? "—"}
+                              {code.ndaAccessTier ? ` · Tier: ${NDA_ACCESS_TIER_LABELS[code.ndaAccessTier] ?? code.ndaAccessTier}` : ""}
+                              {code.ndaBlockBeforeAccess ? " · Blocks access until signed" : " · Non-blocking (advisory)"}
+                            </div>
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="flex items-center gap-2 px-3 py-2 rounded-md text-xs font-mono" style={{ background: "rgba(255,255,255,0.03)", border: "1px solid rgba(255,255,255,0.08)" }} data-testid={`status-nda-inactive-${code.id}`}>
+                          <FileText className="w-3 h-3 text-white/30 shrink-0" />
+                          <span className="text-white/40">No NDA currently required for this invite code</span>
+                        </div>
+                      )}
+
+                      <label className="flex items-center gap-3 cursor-pointer select-none" data-testid={`toggle-nda-required-${code.id}`}>
+                        <div
+                          className={`relative w-9 h-5 rounded-full transition-colors ${ndaRequired ? "bg-violet-500/40" : "bg-white/10"}`}
+                          onClick={() => setNdaRequired(!ndaRequired)}
+                        >
+                          <div className={`absolute top-0.5 w-4 h-4 rounded-full transition-transform ${ndaRequired ? "translate-x-4 bg-violet-400" : "translate-x-0.5 bg-white/40"}`} />
+                        </div>
+                        <span className="text-xs font-mono text-white/65">Require NDA</span>
+                        {ndaRequired && <span className="text-[10px] font-mono text-violet-400/60">User must accept before accessing</span>}
+                      </label>
+
+                      {ndaRequired && (
+                        <div className="space-y-3 pl-1">
+                          <div className="space-y-1.5">
+                            <label className="text-xs font-mono text-white/55">NDA Version</label>
+                            {ndaVersions.length === 0 ? (
+                              <div className="text-xs font-mono text-white/40 italic">No active NDA versions found. Create one in the NDA panel first.</div>
+                            ) : (
+                              <select
+                                data-testid={`select-nda-version-${code.id}`}
+                                value={ndaVersionId ?? ""}
+                                onChange={e => setNdaVersionId(e.target.value ? Number(e.target.value) : null)}
+                                className="w-full bg-white/[0.04] border border-white/10 rounded-md px-3 py-2 text-xs font-mono text-white/70 focus:outline-none focus:border-violet-500/40 transition-colors"
+                              >
+                                <option value="">— Select a version —</option>
+                                {ndaVersions.map(v => (
+                                  <option key={v.id} value={v.id}>
+                                    {v.agreementName ? `${v.agreementName} v${v.versionNumber}` : `Version ${v.versionNumber}`} · {new Date(v.effectiveDate).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}
+                                  </option>
+                                ))}
+                              </select>
+                            )}
+                          </div>
+
+                          <div className="space-y-1.5">
+                            <label className="text-xs font-mono text-white/55">Access Tier Granted</label>
+                            <select
+                              data-testid={`select-nda-tier-${code.id}`}
+                              value={ndaAccessTier}
+                              onChange={e => setNdaAccessTier(e.target.value)}
+                              className="w-full bg-white/[0.04] border border-white/10 rounded-md px-3 py-2 text-xs font-mono text-white/70 focus:outline-none focus:border-violet-500/40 transition-colors"
+                            >
+                              {Object.entries(NDA_ACCESS_TIER_LABELS).map(([value, label]) => (
+                                <option key={value} value={value}>{label}</option>
+                              ))}
+                            </select>
+                          </div>
+
+                          <label className="flex items-center gap-3 cursor-pointer select-none" data-testid={`toggle-nda-block-${code.id}`}>
+                            <div
+                              className={`relative w-9 h-5 rounded-full transition-colors ${ndaBlockBeforeAccess ? "bg-violet-500/40" : "bg-white/10"}`}
+                              onClick={() => setNdaBlockBeforeAccess(!ndaBlockBeforeAccess)}
+                            >
+                              <div className={`absolute top-0.5 w-4 h-4 rounded-full transition-transform ${ndaBlockBeforeAccess ? "translate-x-4 bg-violet-400" : "translate-x-0.5 bg-white/40"}`} />
+                            </div>
+                            <span className="text-xs font-mono text-white/65">Block access until signed</span>
+                            {ndaBlockBeforeAccess
+                              ? <span className="text-[10px] font-mono text-violet-400/60">User cannot proceed without accepting</span>
+                              : <span className="text-[10px] font-mono text-white/35">NDA shown but not enforced</span>}
+                          </label>
+                        </div>
+                      )}
+
+                      <div className="flex items-center gap-2 pt-1">
+                        <Button
+                          data-testid={`button-save-nda-${code.id}`}
+                          size="sm"
+                          onClick={() => ndaMutation.mutate({ id: code.id })}
+                          disabled={ndaMutation.isPending || (ndaRequired && !ndaVersionId)}
+                          className="font-mono text-xs bg-violet-600 hover:bg-violet-700 border-violet-500/30"
+                        >
+                          {ndaMutation.isPending ? <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" /> : <Check className="w-3.5 h-3.5 mr-1.5" />}
+                          Save NDA Settings
+                        </Button>
+                        <Button
+                          data-testid={`button-cancel-nda-${code.id}`}
+                          size="sm"
+                          variant="outline"
+                          onClick={() => setNdaCodeId(null)}
+                          className="font-mono text-xs border-white/10 text-white/55"
+                        >
+                          Cancel
+                        </Button>
+                        {ndaRequired && !ndaVersionId && (
+                          <span className="text-[11px] font-mono text-amber-400/60">Select a version to save</span>
+                        )}
+                      </div>
+                    </div>
+                  )}
                   {emailCodeId === code.id && (
                     <div
                       data-testid={`panel-email-${code.id}`}
