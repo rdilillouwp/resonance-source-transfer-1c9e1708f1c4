@@ -2021,6 +2021,10 @@ Return ONLY the question text, nothing else.`,
     const _synthEligible = _synthEvaluated.filter(e => e.eligibility.eligible);
     const _synthRejected = _synthEvaluated.filter(e => !e.eligibility.eligible);
     const _synthCoverage = computeSynthesisCoverage(_synthEvaluated);
+    // Task #1564: derive timed-out subset from gate results.
+    // Previously tracked by a standalone filter variable; now derived from the
+    // artifact gate so the two sources of truth stay in sync.
+    const _synthTimedOutOutputs = _synthRejected.filter(e => e.eligibility.rejectionCode === "TIMED_OUT_ARTIFACT");
 
     if (_synthRejected.length > 0) {
       console.warn(
@@ -2041,6 +2045,22 @@ Return ONLY the question text, nothing else.`,
           severity: _synthCoverage.synthesisMode === "withhold_structural" ? "critical" : "warning",
         },
       }).catch(() => {});
+      // Task #1544 audit row: write a dedicated synthesis_timedout_phases_excluded entry
+      // whenever the gate excluded at least one TIMED_OUT_ARTIFACT. This is separate from
+      // synthesis_artifact_gate_applied (which covers all rejection codes) so downstream
+      // consumers can query timed-out exclusions without parsing rejectedCodes arrays.
+      // Awaited — integration tests rely on finding this row immediately after finalizeSession.
+      if (_synthTimedOutOutputs.length > 0) {
+        await storage.createAuditLog({
+          sessionId,
+          action: "synthesis_timedout_phases_excluded",
+          details: {
+            excludedCount: _synthTimedOutOutputs.length,
+            remainingCount: _synthEligible.length,
+            excludedPhaseIds: _synthTimedOutOutputs.map(e => e.phaseId),
+          },
+        }).catch(() => {});
+      }
 
       if (_synthCoverage.synthesisMode === "withhold_structural") {
         // A required governing phase artifact failed the validity gate.
@@ -2077,6 +2097,26 @@ Return ONLY the question text, nothing else.`,
             ],
           }),
         });
+        // Task #1544: when the withhold is caused by all-timed-out phases (not a
+        // different validity failure), also write synthesis_skipped_minimal_context
+        // so downstream consumers / integration tests can distinguish the cause.
+        // This mirrors the later minimal-context skip at line ~2503, which is
+        // unreachable from this early-return path.
+        if (_synthTimedOutOutputs.length > 0 && _synthEligible.length === 0) {
+          const _skipReason = `all_phases_timed_out (${_synthTimedOutOutputs.length} excluded, 0 remaining < threshold 1)`;
+          await storage.createAuditLog({
+            sessionId,
+            action: "synthesis_skipped_minimal_context",
+            details: {
+              skipReason: _skipReason,
+              timedOutPhaseCount: _synthTimedOutOutputs.length,
+              remainingPhaseCount: 0,
+              minThreshold: 1,
+              severity: "warning",
+              rescueRungWillAttempt: false,
+            },
+          }).catch(() => {});
+        }
         await writeCanonicalTerminalStatus({
           sessionId,
           reason: "hard_withhold",
