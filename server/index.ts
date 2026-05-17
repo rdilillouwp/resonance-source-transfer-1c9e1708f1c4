@@ -1,4 +1,5 @@
 import express, { type Request, Response, NextFunction } from "express";
+import compression from "compression";
 import { registerRoutes, seedDatabase } from "./routes";
 import { legacyWriteSessionStatusColumns } from "./lib/runtime/terminal-outcome/legacy-fallback";
 import { seedEfRegistry } from "./lib/runtime/seed-ef-registry";
@@ -10,12 +11,124 @@ import cookieParser from "cookie-parser";
 import { csrfProtection } from "./lib/csrf";
 import { isEmailConfigured } from "./lib/email-service";
 import type { Socket } from "net";
+import { HTTP_TIMEOUT_CONFIG, WATCHDOG_CONFIG } from "./lib/config/infra-timeouts";
+
+// Task #1554 — all HTTP timeout and watchdog values resolved from env-configurable
+// helpers in server/lib/config/infra-timeouts.ts (exported, unit-tested).
+const HTTP_KEEPALIVE_TIMEOUT_MS   = HTTP_TIMEOUT_CONFIG.keepAliveTimeoutMs;
+const _effectiveHeadersTimeout    = HTTP_TIMEOUT_CONFIG.headersTimeoutMs;
+const HTTP_REQUEST_TIMEOUT_MS     = HTTP_TIMEOUT_CONFIG.requestTimeoutMs;
+const WATCHDOG_INTERVAL_MS        = WATCHDOG_CONFIG.intervalMs;
+const WATCHDOG_STUCK_THRESHOLD_MS = WATCHDOG_CONFIG.stuckThresholdMs;
 
 const app = express();
 app.disable("x-powered-by");
 app.set("trust proxy", 1);
+
+// Task #1554 — gzip compression. Registered as the first middleware so all
+// eligible responses (JSON, HTML, JS, CSS, text) are compressed before
+// reaching the client.
+//
+// Streaming safety: SSE (text/event-stream), chunked progressive output, and
+// live-progress feeds must NEVER be buffered by compression. We bypass on:
+//  1. Content-Type includes "text/event-stream" — explicit SSE routes
+//  2. Transfer-Encoding includes "chunked" — already-chunked streaming output
+//  3. Known streaming route path prefixes (stream, progress, live-progress)
+//  4. Caller's explicit x-no-compression header
+//
+// Websocket upgrades never reach Express middleware (handled at TCP level).
+
+// Routes whose progressive/streaming nature makes compression unsafe.
+// These are path prefixes checked against req.path before any buffering occurs.
+const STREAMING_PATH_PREFIXES = [
+  "/api/sessions/",   // covers /api/sessions/:id/stream and progress feeds
+  "/api/progress/",
+  "/api/live",
+];
+
+function isStreamingPath(path: string): boolean {
+  return STREAMING_PATH_PREFIXES.some(prefix => path.startsWith(prefix))
+    && /\/(stream|progress|live|sse|feed|events)(\/|$)/i.test(path);
+}
+
+// Exported for unit testing.
+export function compressionFilter(req: import("express").Request, res: import("express").Response): boolean {
+  // 1. SSE content-type — most reliable signal when headers are set early.
+  const contentType = res.getHeader("Content-Type");
+  if (typeof contentType === "string" && contentType.includes("text/event-stream")) {
+    return false;
+  }
+  // 2. Chunked transfer-encoding — response is already being streamed.
+  const transferEncoding = res.getHeader("Transfer-Encoding");
+  if (typeof transferEncoding === "string" && transferEncoding.includes("chunked")) {
+    return false;
+  }
+  // 3. Known streaming route paths — defence-in-depth before Content-Type is set.
+  if (isStreamingPath(req.path)) {
+    return false;
+  }
+  // 4. Caller explicitly opts out.
+  if (req.headers["x-no-compression"]) {
+    return false;
+  }
+  return compression.filter(req, res);
+}
+
+app.use(
+  compression({
+    filter: compressionFilter,
+    level: 6,       // balanced CPU/compression ratio
+    threshold: 1024, // skip responses under 1 KB (not worth the CPU)
+  }),
+);
+console.log("[compression] gzip middleware registered; SSE/chunked/streaming routes bypassed");
+
 app.use(cookieParser());
 const httpServer = createServer(app);
+
+// Task #1554 — apply HTTP server-level timeouts after server creation.
+// keepAliveTimeout: closes idle keepalive connections after N ms (prevents zombie sockets).
+// headersTimeout: must be > keepAliveTimeout (enforced by _effectiveHeadersTimeout above).
+// requestTimeout: applies per-request; 600 s keeps long-running AI sessions alive without
+//   infinite hangs on truly abandoned connections. Does NOT use short express middleware
+//   timeouts which would kill valid runs.
+httpServer.keepAliveTimeout = HTTP_KEEPALIVE_TIMEOUT_MS;
+httpServer.headersTimeout = _effectiveHeadersTimeout;
+httpServer.requestTimeout = HTTP_REQUEST_TIMEOUT_MS;
+
+console.log(
+  `[http-timeout] configured keepAliveTimeout=${HTTP_KEEPALIVE_TIMEOUT_MS}ms headersTimeout=${_effectiveHeadersTimeout}ms requestTimeout=${HTTP_REQUEST_TIMEOUT_MS}ms`,
+);
+
+// Task #1554 — aborted-request observability and cleanup.
+// When a client disconnects mid-flight (network drop, browser navigation away,
+// proxy timeout), Node emits a "close" event on the request before the response
+// is finished. We log this so orphaned long-running AI tasks become visible in
+// operator logs, and we destroy the underlying socket to release file descriptors.
+httpServer.on("request", (req, res) => {
+  // Timeout: requestTimeout fired — the socket is still alive but the request
+  // stalled. Node will auto-destroy the socket; we log for observability.
+  res.once("timeout", () => {
+    console.warn(
+      `[http-abort] request_timeout fired method=${req.method} url=${req.url ?? "?"} — socket will be destroyed`,
+    );
+  });
+
+  // Abort: client disconnected before the response completed.
+  // `res.writableEnded` guards against spurious close events that fire after a
+  // normal completed response.
+  req.once("close", () => {
+    if (!res.writableEnded) {
+      console.warn(
+        `[http-abort] client_disconnected method=${req.method} url=${req.url ?? "?"} — response was not completed; orphaned work may still be running`,
+      );
+      // Ensure the socket is torn down so kernel file descriptors are released.
+      if (req.socket && !req.socket.destroyed) {
+        req.socket.destroy();
+      }
+    }
+  });
+});
 
 // Track active connections so we can force-destroy them during shutdown,
 // ensuring the port is released before process.exit().
@@ -497,6 +610,7 @@ app.use((req, res, next) => {
   // setInterval to registerWorker, giving it overlap protection and
   // shutdown coordination consistent with the other background sweeps.
   const { decideStuckFinalizationAction } = await import("./lib/runtime/output-tail-cleanup");
+  const { isSessionActive } = await import("./lib/runtime/session-tracker");
   const finalizationStallSweep = async () => {
     try {
       const candidates = await storage.getSessionsByStatuses(["finalizing"]);
@@ -506,10 +620,27 @@ app.use((req, res, next) => {
         const createdAtMs = s.createdAt ? new Date(s.createdAt).getTime() : 0;
         const lastActivity = Math.max(updatedAtMs, createdAtMs);
         if (lastActivity === 0) continue;
+
+        // Task #1554 — watchdog safety: never kill a session that has an active
+        // provider call in flight (tracked by session-tracker refcount). An active
+        // session has a known live call — the heartbeat is fresh by definition.
+        // Interrupting it here would race with the in-flight call's completion path.
+        if (isSessionActive(s.id)) {
+          console.log(
+            `[watchdog] Session ${s.id}: skipping — isSessionActive=true (active provider call in flight)`,
+          );
+          continue;
+        }
+
+        // Task #1554 — pass env-configurable soft threshold to predicate.
+        // WATCHDOG_STUCK_THRESHOLD_MS (default 240 s) is the soft window;
+        // hard cutoff is 3× soft to preserve the original ratio heuristic.
         const decision = decideStuckFinalizationAction({
           status: s.status,
           synthesizedOutputPresent: !!(s.synthesizedOutput && s.synthesizedOutput.trim().length > 0),
           msSinceLastActivity: now - lastActivity,
+          softThresholdMs: WATCHDOG_STUCK_THRESHOLD_MS,
+          hardThresholdMs: WATCHDOG_STUCK_THRESHOLD_MS * 3,
         });
         if (!decision.rescue) continue;
         console.warn(`[FINALIZATION-WATCHDOG] Session ${s.id}: ${decision.action} — ${decision.reason}`);
@@ -779,11 +910,16 @@ app.use((req, res, next) => {
     // workers. Wait 30 s after bind so cold-start logs stay quiet, then
     // run the first sweep and repeat hourly via registerWorker (which
     // gives us overlap protection and shutdown coordination for free).
-    // Task #1459 (#777): finalization-stall watchdog — converted from raw
-    // IIFE to registerWorker. 2-minute interval, first run on start.
+    // Task #1459 (#777) / Task #1554: finalization-stall watchdog — converted
+    // from raw IIFE to registerWorker. Interval is now env-configurable via
+    // WATCHDOG_INTERVAL_MS (default 60 s, down from 120 s). Stuck threshold
+    // is env-configurable via WATCHDOG_STUCK_THRESHOLD_MS (default 240 s).
+    console.log(
+      `[watchdog] configured interval=${WATCHDOG_INTERVAL_MS}ms stuck_threshold=${WATCHDOG_STUCK_THRESHOLD_MS}ms`,
+    );
     registerWorker({
       name: "finalization-stall-watchdog",
-      intervalMs: 2 * 60_000,
+      intervalMs: WATCHDOG_INTERVAL_MS,
       runOnStart: true,
       task: finalizationStallSweep,
     });

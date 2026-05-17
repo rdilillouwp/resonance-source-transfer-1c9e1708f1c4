@@ -11,19 +11,34 @@ if (!process.env.DATABASE_URL) {
   );
 }
 
+// Task #1554 — pool sizing and idle timeout are now runtime-configurable.
+// Parsing, clamping, and fallback logic lives in server/lib/config/infra-timeouts.ts
+// (exported for unit testing). Import the resolved values here.
+import { POOL_CONFIG } from "./lib/config/infra-timeouts";
+const PG_POOL_MAX = POOL_CONFIG.max;
+const PG_POOL_IDLE_TIMEOUT_MS = POOL_CONFIG.idleTimeoutMs;
+
 export const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
-  max: 20,
+  max: PG_POOL_MAX,
   min: 2,
-  idleTimeoutMillis: 60000,
+  idleTimeoutMillis: PG_POOL_IDLE_TIMEOUT_MS,
   connectionTimeoutMillis: 15000,
   keepAlive: true,
   keepAliveInitialDelayMillis: 10000,
   statement_timeout: 30000,
 });
 
+console.log(
+  `[db-pool] configured max=${PG_POOL_MAX} idleTimeoutMillis=${PG_POOL_IDLE_TIMEOUT_MS} (total=${pool.totalCount} idle=${pool.idleCount} waiting=${pool.waitingCount})`,
+);
+
 pool.on("error", (err) => {
-  console.error("[DB-POOL] Unexpected pool error (connection will be removed):", err.message);
+  console.error("[db-pool] Unexpected pool error (connection will be removed):", err.message);
+  // Emit pool saturation warning when waiting clients spike.
+  if (pool.waitingCount > 0) {
+    console.warn(`[db-pool] Pool saturation warning: waiting=${pool.waitingCount} total=${pool.totalCount} idle=${pool.idleCount}`);
+  }
 });
 
 export const db = drizzle(pool, { schema });

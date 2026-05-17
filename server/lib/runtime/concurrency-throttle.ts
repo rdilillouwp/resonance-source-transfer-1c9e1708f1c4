@@ -2,13 +2,17 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { isRuntimeAttributionEnabled } from "./feature-flags";
 import type { AttributionFrame } from "./attribution-context";
 
-function readEnvInt(name: string, defaultValue: number, min = 1): number {
+function readEnvInt(name: string, defaultValue: number, min = 1, max?: number): number {
   const raw = process.env[name];
   if (raw === undefined || raw === "") return defaultValue;
   const parsed = parseInt(raw, 10);
   if (!Number.isFinite(parsed) || parsed < min) {
-    console.warn(`[THROTTLE] Invalid value for ${name} ("${raw}") — using default ${defaultValue}`);
+    console.warn(`[concurrency-throttle] Invalid value for ${name} ("${raw}") — below min ${min}; using default ${defaultValue}`);
     return defaultValue;
+  }
+  if (max !== undefined && parsed > max) {
+    console.warn(`[concurrency-throttle] Value for ${name} ("${raw}") exceeds max ${max} — clamping to ${max}`);
+    return max;
   }
   return parsed;
 }
@@ -16,22 +20,36 @@ function readEnvInt(name: string, defaultValue: number, min = 1): number {
 // Task #1358 — primary live control knob is `MAX_AI_CONCURRENT_SESSIONS`.
 // `MAX_CONCURRENT_AI_CALLS` is preserved as a backward-compatible alias for
 // existing deployments. Resolution order: MAX_AI_CONCURRENT_SESSIONS (primary)
-// → MAX_CONCURRENT_AI_CALLS (legacy) → default 4.
+// → MAX_CONCURRENT_AI_CALLS (legacy) → default 8.
+// Task #1554 — default raised from 4 → 8 to reduce queue-timeout failures
+// under normal multi-user load. Remains bounded; queue pressure is observable
+// via getConcurrencyStats(). All limits are runtime-configurable via env vars.
+// Absolute upper bounds to prevent runaway concurrency/queue from misconfiguration.
+const MAX_CONCURRENT_UPPER_BOUND = 64;    // beyond this the pool/DB would saturate anyway
+const QUEUE_TIMEOUT_UPPER_BOUND = 600_000; // 10 minutes — longer would be indistinguishable from a hang
+
 function _resolveMaxConcurrent(): number {
   const primary = process.env.MAX_AI_CONCURRENT_SESSIONS;
   if (primary !== undefined && primary !== "") {
-    return readEnvInt("MAX_AI_CONCURRENT_SESSIONS", 4);
+    return readEnvInt("MAX_AI_CONCURRENT_SESSIONS", 8, 1, MAX_CONCURRENT_UPPER_BOUND);
   }
   if (process.env.MAX_CONCURRENT_AI_CALLS !== undefined && process.env.MAX_CONCURRENT_AI_CALLS !== "") {
     console.warn(
-      "[THROTTLE] Using legacy MAX_CONCURRENT_AI_CALLS; please set MAX_AI_CONCURRENT_SESSIONS instead.",
+      "[concurrency-throttle] Using legacy MAX_CONCURRENT_AI_CALLS; please set MAX_AI_CONCURRENT_SESSIONS instead.",
     );
-    return readEnvInt("MAX_CONCURRENT_AI_CALLS", 4);
+    return readEnvInt("MAX_CONCURRENT_AI_CALLS", 8, 1, MAX_CONCURRENT_UPPER_BOUND);
   }
-  return 4;
+  return 8;
 }
 const MAX_CONCURRENT = _resolveMaxConcurrent();
-const QUEUE_TIMEOUT_MS = readEnvInt("THROTTLE_QUEUE_TIMEOUT_MS", 120000);
+// Task #1554 — default raised from 120 000 ms → 180 000 ms so legitimate
+// long-running sessions can wait for a slot without premature failure.
+// Upper bound ensures the queue still expires and rejects under overload.
+const QUEUE_TIMEOUT_MS = readEnvInt("THROTTLE_QUEUE_TIMEOUT_MS", 180000, 1000, QUEUE_TIMEOUT_UPPER_BOUND);
+
+console.log(
+  `[concurrency-throttle] configured max_concurrent=${MAX_CONCURRENT} queue_timeout_ms=${QUEUE_TIMEOUT_MS}`,
+);
 
 let activeCount = 0;
 const waitQueue: Array<{ resolve: () => void; reject: (err: Error) => void; enteredAt: number; sessionId?: number }> = [];
