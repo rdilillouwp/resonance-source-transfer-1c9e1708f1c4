@@ -2508,3 +2508,135 @@ id = "UNwgQnfyR7DiqGBnwA5Md"
 uri = "file://reports/BUYER-PERSONA-SUMMARY.md"
 type = "text"
 title = "BUYER-PERSONA-SUMMARY.md — Task #1565 Demo Readiness Report"
+
+[[outputs]]
+id = "CzIYTxdUVCANKZPAoKZJZ"
+uri = "file://.local/qa/buyer-persona-direct/buyer-persona-qa-2026-05-18.tar.gz"
+type = "unspecified"
+title = "BUNDLE — All 18 QA results + report (tar.gz)"
+
+[[outputs]]
+id = "bqp04EflM8LJioUOubIr7"
+uri = "file://.local/qa/buyer-persona-direct/2026-05-18T22-35-55-562Z/BUYER-PERSONA-QA-REPORT.md"
+type = "text"
+title = "QA Report — Root cause analysis & recommendations"
+
+[[outputs]]
+id = "tv6VP57HQjaESxBGPGzbM"
+uri = "file://.local/qa/buyer-persona-direct/2026-05-18T22-35-55-562Z/BUYER-PERSONA-SUMMARY.md"
+type = "text"
+title = "QA Summary — Per-prompt results table"
+
+[[outputs]]
+id = "aPhoJSZRzGds83EHY25QH"
+uri = "file://.local/qa/buyer-persona-direct/2026-05-18T22-35-55-562Z/all-results.json"
+type = "unspecified"
+title = "all-results.json — Machine-readable results"
+
+[[outputs]]
+id = "cd7IDz98i1W4zZ8yle8nV"
+uri = "file://.local/qa/buyer-persona-direct/2026-05-18T22-35-55-562Z/LEGAL-1.json"
+type = "unspecified"
+title = "LEGAL-1 — AI contract enforceability"
+
+[[outputs]]
+id = "bEEIEjaY8bW0bFh0zf-oh"
+uri = "file://.local/qa/buyer-persona-direct/2026-05-18T22-35-55-562Z/LEGAL-2.json"
+type = "unspecified"
+title = "LEGAL-2 — Hallucinated citations, attorney ethics"
+
+[[outputs]]
+id = "h6C9qG53e70TJjqUYk3FS"
+uri = "file://.local/qa/buyer-persona-direct/2026-05-18T22-35-55-562Z/LEGAL-3.json"
+type = "unspecified"
+title = "LEGAL-3 — AI due diligence M&A liability"
+
+[[outputs]]
+id = "EQZ6TeoMX4KCuN1QFgXJX"
+uri = "file://.local/qa/buyer-persona-direct/2026-05-18T22-35-55-562Z/LEGAL-4.json"
+type = "unspecified"
+title = "LEGAL-4 — Title VII disparate impact / AI hiring"
+
+[[outputs]]
+id = "ov4ViK1Nl-zKP5KeSLuAg"
+uri = "file://.local/qa/buyer-persona-direct/2026-05-18T22-35-55-562Z/TECH-1.json"
+type = "unspecified"
+title = "TECH-1 — Model card & transparency obligations"
+
+[[outputs]]
+id = "SzEqS9dSfUunWjBUXiowh"
+uri = "file://.local/qa/buyer-persona-direct/2026-05-18T22-35-55-562Z/TECH-2.json"
+type = "unspecified"
+title = "TECH-2 — IP exposure from restricted training data"
+
+[[outputs]]
+id = "5dTZ1xaZ64-6yPrh39dOH"
+uri = "file://.local/qa/buyer-persona-direct/2026-05-18T22-35-55-562Z/TECH-3.json"
+type = "unspecified"
+title = "TECH-3 — Prior art vs transformer patent"
+
+[[outputs]]
+id = "Bc0ntWAttiyg8lAm1AlI2"
+uri = "file://.local/qa/buyer-persona-direct/2026-05-18T22-35-55-562Z/TECH-4.json"
+type = "unspecified"
+title = "TECH-4 — Open-source LLM fine-tune risk checklist"
+
+[[outputs]]
+id = "wMIrL-vN9B2iudfOg_Zwh"
+uri = "file://.local/qa/buyer-persona-direct/2026-05-18T22-35-55-562Z/HEALTH-1.json"
+type = "unspecified"
+title = "HEALTH-1 — AI triage failure malpractice theories"
+
+[[outputs]]
+id = "X75NTG22jMAnPDbSiSW4w"
+uri = "file://.local/qa/buyer-persona-direct/2026-05-18T22-35-55-562Z/HEALTH-2.json"
+type = "unspecified"
+title = "HEALTH-2 — FDA 510(k) pathway for AI radiology device"
+
+[[outputs]]
+id = "kQNq06rWOXdREsWwWkzb-"
+uri = "file://.local/qa/buyer-persona-direct/2026-05-18T22-35-55-562Z/HEALTH-3.json"
+type = "unspecified"
+title = "HEALTH-3 — Mental health LLM duty-of-care / crisis"
+
+[[outputs]]
+id = "RXl4w24mpj2AUfHg1QZC5"
+uri = "file://.local/qa/buyer-persona-direct/2026-05-18T22-35-55-562Z/FINANCE-1.json"
+type = "unspecified"
+title = "FINANCE-1 — Flash crash SEC/CFTC exposure"
+
+[[outputs]]
+id = "85VyagSdm9Ya7rWTZEs1k"
+uri = "file://.local/qa/buyer-persona-direct/2026-05-18T22-35-55-562Z/FINANCE-2.json"
+type = "unspecified"
+title = "FINANCE-2 — AI investment recs RIA exemptions"
+
+[[outputs]]
+id = "OaLssC4nYzjFy4DKCFU8q"
+uri = "file://.local/qa/buyer-persona-direct/2026-05-18T22-35-55-562Z/FINANCE-3.json"
+type = "unspecified"
+title = "FINANCE-3 — Biased fraud detection ECOA obligations"
+
+[[outputs]]
+id = "UPMR7oc9OSP26_vUhR9wj"
+uri = "file://.local/qa/buyer-persona-direct/2026-05-18T22-35-55-562Z/EDU-1.json"
+type = "unspecified"
+title = "EDU-1 — AI plagiarism detection due process"
+
+[[outputs]]
+id = "ZRyXaKuhDfC1jmWeOLsUK"
+uri = "file://.local/qa/buyer-persona-direct/2026-05-18T22-35-55-562Z/EDU-2.json"
+type = "unspecified"
+title = "EDU-2 — Adaptive AI curriculum / IEP discrimination"
+
+[[outputs]]
+id = "0wv38qz3hOYr3hTHCuwK4"
+uri = "file://.local/qa/buyer-persona-direct/2026-05-18T22-35-55-562Z/CREATIVE-1.json"
+type = "unspecified"
+title = "CREATIVE-1 — GenAI copyright infringement / artist style"
+
+[[outputs]]
+id = "VHKwm8SEruUWPvMONg_Hj"
+uri = "file://.local/qa/buyer-persona-direct/2026-05-18T22-35-55-562Z/CREATIVE-2.json"
+type = "unspecified"
+title = "CREATIVE-2 — Audio AI right-of-publicity / Lanham Act"

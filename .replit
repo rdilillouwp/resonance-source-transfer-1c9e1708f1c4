@@ -65,6 +65,10 @@ args = "qa-1280-gpt"
 task = "workflow.run"
 args = "integration-1544"
 
+[[workflows.workflow.tasks]]
+task = "workflow.run"
+args = "qa-buyer-persona"
+
 [[workflows.workflow]]
 name = "Start application"
 author = "agent"
@@ -164,6 +168,17 @@ args = "npx vitest run --config vitest.integration.config.ts tests/integration/f
 
 [workflows.workflow.metadata]
 isValidation = true
+
+[[workflows.workflow]]
+name = "qa-buyer-persona"
+author = "agent"
+
+[[workflows.workflow.tasks]]
+task = "shell.exec"
+args = "node --max-old-space-size=2048 node_modules/.bin/tsx scripts/qa/run-buyer-persona-direct.ts"
+
+[workflows.workflow.metadata]
+outputType = "console"
 
 [agent]
 integrations = ["javascript_openai_ai_integrations:2.0.0"]
