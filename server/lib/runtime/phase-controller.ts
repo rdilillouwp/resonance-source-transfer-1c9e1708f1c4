@@ -2574,6 +2574,23 @@ Return ONLY the question text, nothing else.`,
       }).catch(() => {});
     }
 
+    // Task #1565: Skip synthesis when synthesizedOutput is already present on the session.
+    // This handles re-entry scenarios where synthesis completed but a downstream step threw
+    // before the session reached a terminal state. Re-synthesizing wastes time and risks
+    // producing inferior output (quality gate may fail on the second attempt).
+    if (!leanSynthesisUsed && !_synthSkippedMinimalContext) {
+      const _priorSynthOut = preFinalizeSession?.synthesizedOutput;
+      if (typeof _priorSynthOut === "string" && _priorSynthOut.trim().length >= 150) {
+        _synthSkippedMinimalContext = true;
+        console.log(`[SYNTHESIS] Session ${sessionId}: Skipping synthesis — synthesizedOutput already present (${_priorSynthOut.length} chars).`);
+        await patchAdaptiveIntelligence(sessionId, {
+          synthesisStatus: "skipped_with_reason",
+          synthesisSkippedReason: "synthesized_output_already_present",
+          synthesisMs: 0,
+        }).catch(() => {});
+      }
+    }
+
     if (!leanSynthesisUsed && !_synthSkippedMinimalContext && (synthPhaseOutputs.length > 0 || synthStandard.length > 0)) {
       const synthSessionForTier = await getCachedSession(sessionId);
       const synthAIForTier = (synthSessionForTier?.adaptiveIntelligence as Record<string, unknown>) || {};

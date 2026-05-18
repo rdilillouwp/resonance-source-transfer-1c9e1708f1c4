@@ -4477,6 +4477,15 @@ export async function registerRoutes(
             sessionAgeMs: sessionAge,
           });
           if (earlyKind === "no_input_recorded") {
+            // Task #1565: Don't classify as ghost if finalizeSession is actively running.
+            // finalizeSession stamps deliveryState="processing" onto adaptiveIntelligence before
+            // synthesis begins. Integration-test sessions that seed phase outputs directly (without
+            // going through recordSessionInput) legitimately have has_user_input=false, but they
+            // are NOT ghosts — they are actively being finalized.
+            const _ghostCheckAI = (s.adaptiveIntelligence as Record<string, unknown>) || {};
+            if (_ghostCheckAI.deliveryState === "processing") {
+              console.log(`[GHOST-WATCHDOG] Session ${s.id}: Skipping no_input_recorded — deliveryState=processing (actively finalizing, not a ghost).`);
+            } else {
             console.warn(`[GHOST-WATCHDOG] Session ${s.id}: No session_input audit log after ${Math.round(sessionAge / 1000)}s — marking failed (no_input_recorded)`);
             await failSession(s.id, 0, "Routes terminal write (route_failed)");
             await storage.createAuditLog({
@@ -4505,6 +4514,7 @@ export async function registerRoutes(
                 });
               }
             }
+            } // end else (deliveryState !== "processing")
           }
         }
 

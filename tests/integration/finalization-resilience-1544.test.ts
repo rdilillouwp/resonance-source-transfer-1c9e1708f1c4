@@ -71,6 +71,28 @@ const BASELINE_OUTPUT =
   "satisfy the minimum-length guard (> 50 chars) that the storage layer enforces " +
   "on the standardOutput column at finalization time.";
 
+// Pre-written synthesizedOutput for test (c): must be ≥750 chars to pass the
+// ADVISORY_OUTPUT_COLLAPSE floor (Task #1358).  Simulates a session where
+// synthesis ran successfully but a downstream post-synthesis step threw before
+// the session reached a terminal state.
+const TEST_C_SYNTHESIZED_OUTPUT =
+  "BOTTOM LINE: The evidence supports a cautious approach to the budget expansion decision. " +
+  "The dominant constraint is the uncertainty around the second-year revenue projection, " +
+  "which rests on an assumption of 30% customer retention that has not been validated " +
+  "against historical churn in comparable markets. Without stress-testing this assumption, " +
+  "the decision is structurally underdetermined.\n\n" +
+  "TRADEOFF ANALYSIS: Committing to Year 2 budget expansion before validating the " +
+  "30% retention assumption creates a risk of overextension if actual churn exceeds " +
+  "projections. The tradeoff is between moving quickly (competitive advantage) versus " +
+  "moving carefully (financial safety). The dominant constraint — unvalidated retention — " +
+  "argues strongly for caution before committing to expanded headcount or infrastructure.\n\n" +
+  "RECOMMENDED ACTION: Commission a lightweight churn analysis against comparable " +
+  "market cohorts before finalizing Year 2 budget commitments. This validation can " +
+  "typically be completed in 2–3 weeks and will either confirm or invalidate the " +
+  "critical assumption driving the revenue projection. The cost of delay is low; " +
+  "the cost of proceeding on an incorrect assumption is high and may require a " +
+  "painful mid-year budget correction that damages team morale and investor confidence.";
+
 describe("Task #1544 — finalization resilience on degraded / long-route sessions", () => {
   let protocolId: number;
 
@@ -435,9 +457,15 @@ describe("Task #1544 — finalization resilience on degraded / long-route sessio
       lockedRouteFamily: "qualitative-advisory",
       isDecisionSession: false,
     });
+    // Write synthesizedOutput directly to simulate a session where synthesis
+    // already completed but a downstream post-synthesis step threw before
+    // the session reached a terminal state (matches the test description).
+    await db.update(sessions).set({ synthesizedOutput: TEST_C_SYNTHESIZED_OUTPUT }).where(eq(sessions.id, sessionId2));
     await bypassClarificationPause(sessionId2);
 
     // finalizeSession must not throw regardless of what happens inside.
+    // With synthesizedOutput already present, finalizeSession skips re-synthesis
+    // and completes quickly via the existing output (Task #1565 fix).
     const result = await finalizeSession(sessionId2, "top-level catch test input");
     expect(result).toBeDefined();
 
