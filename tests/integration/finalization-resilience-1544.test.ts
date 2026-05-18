@@ -352,15 +352,21 @@ describe("Task #1544 — finalization resilience on degraded / long-route sessio
       () => SUBSTANTIVE_PHASE_OUTPUT,
     );
 
-    // Spy fires on call #1 — the very first getAuditLogs in finalizeSession
-    // (line ~730: `const executedLogs = await storage.getAuditLogs(sessionId)`).
-    // That call is inside the outer try block but outside every inner try/catch,
-    // so the exception propagates directly to the outer catch.  Calls #2+ are
-    // normal (spy is restored before throwing) so the outer-catch recovery path
+    // Spy fires on the FIRST getAuditLogs call for the target session —
+    // `const executedLogs = await storage.getAuditLogs(sessionId)` inside the
+    // outer try block but outside every inner try/catch, so the exception
+    // propagates directly to the outer catch.
+    //
+    // The spy is SESSION-SCOPED: calls for other session IDs are passed through
+    // unchanged so that background async operations from previous tests (e.g.
+    // post-synthesis VPR recomputation fire-and-forget) cannot prematurely
+    // consume the injection before the target session's finalization begins.
+    // The spy is restored BEFORE throwing so the outer-catch recovery path
     // (applyFinalizationGate, rescue rung) can read audit logs normally.
     let callIdx = 0;
     const realGetAuditLogs = storage.getAuditLogs.bind(storage);
     const spy = vi.spyOn(storage, "getAuditLogs").mockImplementation(async (sid: number) => {
+      if (sid !== sessionId) return realGetAuditLogs(sid);
       callIdx++;
       if (callIdx >= 1) {
         spy.mockRestore();

@@ -8,28 +8,31 @@
  * production and captures certification state, Decision Certificate presence,
  * synthesis excerpt, and phase/timing data for each.
  *
- * This is a sales-readiness test: the output tells us whether the system
- * handles prompts a law firm CIO, RIA compliance officer, AI governance
- * buyer, RegTech analyst, legal-ops director, or journalist would actually
- * submit — and whether those runs produce defensible CERTIFIED/ADVISORY/
- * WITHHELD/FAILED outcomes.
+ * Execution model mirrors run-task1280-all-prompts.ts:
+ *   - One invite code per prompt (isolated user sessions, no 409 collisions)
+ *   - All 18 prompts submitted in parallel via Promise.all with 400 ms stagger
+ *   - Admin session polls results; per-prompt user jars handle run submission
  *
  * Usage:
  *   ADMIN_EMAIL=... ADMIN_PASSWORD=... \
  *     npx tsx scripts/qa/run-buyer-persona-prompts.ts
  *
  * Optional env vars:
- *   BASE_URL     — override production URL (default: https://urbanwolfprotocol.com)
- *   QA_OUT_DIR   — output directory (default: .local/qa/buyer-persona/<timestamp>)
- *   POLL_TIMEOUT — max seconds to poll per prompt (default: 1800)
- *   INVITE_CODE  — reuse an existing invite code instead of minting a new one
+ *   BASE_URL              — override production URL (default: https://urbanwolfprotocol.com)
+ *   QA_OUT_DIR            — output directory (default: .local/qa/buyer-persona/<timestamp>)
+ *   POLL_TIMEOUT          — max seconds to poll per prompt (default: 1800)
+ *   VALIDATION_BYPASS_SECRET — if set, bypass token is computed locally (same as 1280 script)
+ *   VALIDATION_BYPASS_TOKEN  — pre-computed bypass token (skips token fetch)
  */
 import { promises as fs } from "node:fs";
 import * as path from "node:path";
+import { computeValidationBypassToken, utcDay } from "../../server/lib/validation-bypass.js";
 
 const BASE = process.env.BASE_URL ?? "https://urbanwolfprotocol.com";
-const ADMIN_EMAIL = process.env.ADMIN_EMAIL!;
-const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD!;
+const ADMIN_EMAIL = process.env.ADMIN_EMAIL ?? "";
+const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD ?? "";
+const ADMIN_AUTH_TOKEN = process.env.ADMIN_AUTH_TOKEN ?? "";
+let BYPASS = process.env.VALIDATION_BYPASS_TOKEN ?? "";
 const POLL_TIMEOUT = Number(process.env.POLL_TIMEOUT ?? 1800) * 1000;
 const OUT_DIR =
   process.env.QA_OUT_DIR ??
@@ -212,10 +215,11 @@ async function http(
   method: string,
   url: string,
   body?: unknown,
+  isAdmin = false,
   extraHeaders: Record<string, string> = {},
 ): Promise<{ status: number; json: any; text: string }> {
   const headers: Record<string, string> = {
-    "user-agent": "QA-BuyerPersona/1.0",
+    "user-agent": "QA-BuyerPersona/2.0",
     origin: BASE,
     referer: `${BASE}/`,
     ...extraHeaders,
@@ -225,6 +229,7 @@ async function http(
   if (cookie) headers["cookie"] = cookie;
   const csrf = jar.get("resonance_csrf");
   if (csrf) headers["x-csrf-token"] = csrf;
+  if (!isAdmin && BYPASS) headers["x-validation-bypass"] = BYPASS;
 
   const res = await fetch(`${BASE}${url}`, {
     method,
@@ -278,6 +283,8 @@ async function pollSession(
         adminJar,
         "GET",
         `/api/admin/sessions/${sessionId}`,
+        undefined,
+        true,
       );
       let sess: any =
         pollResp.status === 200
@@ -288,6 +295,8 @@ async function pollSession(
           adminJar,
           "GET",
           "/api/admin/sessions?limit=20",
+          undefined,
+          true,
         );
         const sessions: any[] = listResp.json?.sessions ?? [];
         sess = sessions.find((s: any) => s.id === sessionId) ?? null;
@@ -365,6 +374,8 @@ async function fetchSessionCapture(
       adminJar,
       "GET",
       `/api/admin/sessions/${sessionId}/content`,
+      undefined,
+      true,
     );
     if (contentResp.status !== 200 || !contentResp.json) {
       return { ...blank, adminContentStatus: contentResp.status };
@@ -388,7 +399,6 @@ async function fetchSessionCapture(
       phaseCount: sess.routePhaseCount ?? null,
     };
 
-    // Certificate fields — check multiple locations in the response shape
     const cert =
       data.certificate ??
       data.decisionCertificate ??
@@ -456,18 +466,13 @@ interface PromptResult {
 
 async function runOnePrompt(
   adminJar: CookieJar,
-  inviteCode: string,
+  userJar: CookieJar,
+  code: string,
   prompt: PersonaPrompt,
-  promptIndex: number,
-  totalPrompts: number,
+  label: string,
+  staggerMs: number,
 ): Promise<PromptResult> {
   const startedAt = new Date();
-  const label = `${prompt.id}`;
-
-  console.log(
-    `\n[${promptIndex + 1}/${totalPrompts}] ${prompt.id} — ${prompt.vertical}`,
-  );
-  console.log(`  Prompt: "${prompt.body.slice(0, 100)}..."`);
 
   const result: PromptResult = {
     id: prompt.id,
@@ -495,20 +500,20 @@ async function runOnePrompt(
     error: null,
   };
 
-  // Fresh user session per prompt
-  const userJar = new CookieJar();
-  await http(userJar, "GET", "/api/health").catch(() => {});
-  await http(userJar, "GET", "/");
-
-  // Redeem invite
+  // Redeem invite code into userJar
   const redeemResp = await http(userJar, "POST", "/api/public/invite/redeem", {
-    code: inviteCode,
+    code,
     termsAccepted: true,
   });
   result.redeemStatus = redeemResp.status;
 
   if (redeemResp.status !== 200) {
-    result.error = `redeem failed: ${redeemResp.status} — ${JSON.stringify(redeemResp.json).slice(0, 200)}`;
+    if (redeemResp.status === 403 || redeemResp.status === 429) {
+      result.error = `redeem security_blocked: ${redeemResp.status} — ${JSON.stringify(redeemResp.json).slice(0, 200)}`;
+      console.warn(`  [${label}] SECURITY_BLOCKED at redeem (${redeemResp.status})`);
+    } else {
+      result.error = `redeem failed: ${redeemResp.status} — ${JSON.stringify(redeemResp.json).slice(0, 200)}`;
+    }
     result.demoRisk = true;
     const completedAt = new Date();
     result.completedAt = completedAt.toISOString();
@@ -517,15 +522,29 @@ async function runOnePrompt(
     return result;
   }
 
+  // Stagger run submissions to avoid IP-burst concurrent-request gate
+  if (staggerMs > 0) await sleep(staggerMs);
+
   // Submit run
   const runResp = await http(
     userJar,
     "POST",
     "/api/public/run",
     { input: prompt.body, provider: "openai" },
+    false,
     { "x-qa-prompt-id": prompt.id },
   );
   result.runStatus = runResp.status;
+
+  if (runResp.status === 403 || runResp.status === 429) {
+    result.error = `run security_blocked: ${runResp.status} — ${JSON.stringify(runResp.json).slice(0, 200)}`;
+    result.demoRisk = true;
+    const completedAt = new Date();
+    result.completedAt = completedAt.toISOString();
+    result.durationSeconds = Math.round((completedAt.getTime() - startedAt.getTime()) / 1000);
+    console.warn(`  [${label}] SECURITY_BLOCKED at run (${runResp.status})`);
+    return result;
+  }
 
   if (![200, 201, 202].includes(runResp.status)) {
     result.error = `run submit failed: ${runResp.status} — ${JSON.stringify(runResp.json).slice(0, 200)}`;
@@ -608,7 +627,7 @@ function buildMarkdownSummary(
   results: PromptResult[],
   runStartedAt: string,
   runCompletedAt: string,
-  inviteCode: string,
+  inviteCodes: Array<{ id: string; code: string }>,
 ): string {
   const lines: string[] = [];
   const runDate = runStartedAt.slice(0, 10);
@@ -619,7 +638,7 @@ function buildMarkdownSummary(
   lines.push(`**Started:** ${runStartedAt}`);
   lines.push(`**Completed:** ${runCompletedAt}`);
   lines.push(`**Base URL:** ${BASE}`);
-  lines.push(`**Invite code:** ${inviteCode}`);
+  lines.push(`**Execution mode:** parallel (18 prompts simultaneously)`);
   lines.push(`**Poll timeout:** ${POLL_TIMEOUT / 1000}s per prompt`);
   lines.push(`**Total prompts:** ${results.length}`);
   lines.push(``);
@@ -773,8 +792,10 @@ function buildMarkdownSummary(
 // Main
 // ---------------------------------------------------------------------------
 async function run(): Promise<void> {
-  if (!ADMIN_EMAIL || !ADMIN_PASSWORD) {
-    throw new Error("ADMIN_EMAIL and ADMIN_PASSWORD env vars are required");
+  if (!ADMIN_AUTH_TOKEN && (!ADMIN_EMAIL || !ADMIN_PASSWORD)) {
+    throw new Error(
+      "Provide either ADMIN_AUTH_TOKEN (pre-existing session token) or both ADMIN_EMAIL and ADMIN_PASSWORD",
+    );
   }
 
   await fs.mkdir(OUT_DIR, { recursive: true });
@@ -783,111 +804,183 @@ async function run(): Promise<void> {
   console.log(`[init] Base URL: ${BASE}`);
   console.log(`[init] Total prompts: ${BUYER_PERSONA_PROMPTS.length}`);
 
-  // 1. Admin login
+  // 1. Admin login (or token injection if ADMIN_AUTH_TOKEN is provided)
   const adminJar = new CookieJar();
-  await http(adminJar, "GET", "/api/health").catch(() => {});
-  await http(adminJar, "GET", "/");
-  const loginResp = await http(adminJar, "POST", "/api/auth/login", {
-    email: ADMIN_EMAIL,
-    password: ADMIN_PASSWORD,
-  });
-  if (loginResp.status !== 200) {
-    throw new Error(`Admin login failed: ${loginResp.status} — ${JSON.stringify(loginResp.json).slice(0, 200)}`);
-  }
-  console.log("[1] Admin login OK");
-
-  // 2. Mint invite code (maxUses=20, label BUYER-PERSONA-QA)
-  let inviteCode: string;
-  if (process.env.INVITE_CODE) {
-    inviteCode = process.env.INVITE_CODE;
-    console.log(`[2] Reusing supplied invite code: ${inviteCode}`);
-  } else {
-    const suffix = Date.now().toString(36).toUpperCase().slice(-6);
-    const customCode = `BPQA${suffix}`;
-    const inviteResp = await http(adminJar, "POST", "/api/admin/invites", {
-      label: "BUYER-PERSONA-QA",
-      maxUses: 20,
-      customCode,
-      adaptiveCalibrationEnabled: true,
-    });
-    if (![200, 201].includes(inviteResp.status)) {
+  if (ADMIN_AUTH_TOKEN) {
+    // Inject existing session token directly — bypasses POST login (used when
+    // the production login endpoint is unavailable due to infrastructure issues)
+    adminJar.ingest([`resonance_auth=${ADMIN_AUTH_TOKEN}; Path=/; HttpOnly`]);
+    await http(adminJar, "GET", "/", undefined, true); // seeds CSRF cookie
+    const meResp = await http(adminJar, "GET", "/api/auth/me", undefined, true);
+    if (meResp.status !== 200 || meResp.json?.role !== "admin") {
       throw new Error(
-        `Invite mint failed: ${inviteResp.status} — ${JSON.stringify(inviteResp.json).slice(0, 200)}`,
+        `ADMIN_AUTH_TOKEN is invalid or not admin: ${meResp.status} — ${JSON.stringify(meResp.json).slice(0, 200)}`,
       );
     }
-    inviteCode = inviteResp.json?.code ?? customCode;
-    console.log(`[2] Minted invite code: ${inviteCode} (maxUses=20)`);
+    console.log(`[1] Admin token injection OK (${meResp.json.email})`);
+  } else {
+    await http(adminJar, "GET", "/api/health", undefined, true).catch(() => {});
+    await http(adminJar, "GET", "/", undefined, true);
+    const loginResp = await http(
+      adminJar,
+      "POST",
+      "/api/auth/login",
+      { email: ADMIN_EMAIL, password: ADMIN_PASSWORD },
+      true,
+    );
+    if (loginResp.status !== 200) {
+      throw new Error(`Admin login failed: ${loginResp.status} — ${JSON.stringify(loginResp.json).slice(0, 200)}`);
+    }
+    console.log("[1] Admin login OK");
   }
+
+  // 1b. Bypass token + IP ban clear (mirrors 1280 script pattern exactly)
+  {
+    let egressIp: string | null = null;
+
+    const bypassSecret = process.env.VALIDATION_BYPASS_SECRET;
+    if (bypassSecret) {
+      try {
+        const ipResp = await fetch("https://api.ipify.org?format=text");
+        if (ipResp.ok) egressIp = (await ipResp.text()).trim();
+      } catch (err) {
+        console.warn(`[1b] api.ipify.org fetch failed: ${err}`);
+      }
+      if (egressIp) {
+        const day = utcDay();
+        BYPASS = computeValidationBypassToken(bypassSecret, egressIp, day);
+        console.log(`[1b] Fresh bypass token computed locally: ip=${egressIp} day=${day} prefix=${BYPASS.slice(0, 8)}`);
+      }
+    }
+
+    if (!egressIp) {
+      const bypassResp = await http(adminJar, "GET", "/api/admin/qa/bypass-token", undefined, true);
+      if (bypassResp.status === 200 && typeof bypassResp.json?.token === "string") {
+        BYPASS = bypassResp.json.token;
+        egressIp = bypassResp.json.ip ?? null;
+        console.log(`[1b] Fresh bypass token from server: ip=${egressIp ?? "?"} prefix=${BYPASS.slice(0, 8)}`);
+      } else if (bypassResp.status === 503) {
+        console.warn("[1b] VALIDATION_BYPASS_SECRET not set on server — keeping pre-supplied VALIDATION_BYPASS_TOKEN if any.");
+      } else {
+        console.warn(`[1b] Server bypass-token endpoint returned ${bypassResp.status} — falling back to static VALIDATION_BYPASS_TOKEN`);
+      }
+    }
+
+    if (egressIp) {
+      const encodedIp = encodeURIComponent(egressIp);
+      const banClearResp = await http(adminJar, "DELETE", `/api/admin/bans/${encodedIp}`, undefined, true);
+      if (banClearResp.status === 200) {
+        console.log(`[1b] Cleared any existing IP ban for ${egressIp}`);
+      } else {
+        console.warn(`[1b] Ban-clear returned ${banClearResp.status} (no prior ban, or non-fatal) — continuing`);
+      }
+    }
+  }
+
+  // 2. Mint 18 per-prompt invite codes — parallel execution requires isolated user sessions
+  //    (a single shared code causes 409s when sibling sessions are still active)
+  const perPromptCodes: Array<{ id: string; code: string; inviteId: number | null }> = [];
+  console.log(`[2] Minting ${BUYER_PERSONA_PROMPTS.length} per-prompt invite codes (maxUses=2 each)...`);
+  for (const prompt of BUYER_PERSONA_PROMPTS) {
+    const suffix = Date.now().toString(36).toUpperCase().slice(-5);
+    const inviteCode = `BP${suffix}${prompt.id.replace(/[^A-Z0-9]/gi, "").toUpperCase().slice(0, 8)}`;
+    const inviteResp = await http(adminJar, "POST", "/api/admin/invites", {
+      label: `BUYER-PERSONA-${prompt.id}`,
+      maxUses: 2,
+      customCode: inviteCode,
+      adaptiveCalibrationEnabled: true,
+    }, true);
+    if (![200, 201].includes(inviteResp.status)) {
+      throw new Error(`Invite mint failed for ${prompt.id}: ${inviteResp.status} — ${JSON.stringify(inviteResp.json).slice(0, 200)}`);
+    }
+    const minted = inviteResp.json?.code ?? inviteCode;
+    const inviteId = inviteResp.json?.id ?? null;
+    perPromptCodes.push({ id: prompt.id, code: minted, inviteId });
+    console.log(`  [${prompt.id}] code=${minted} id=${inviteId}`);
+  }
+  console.log(`[2] All ${BUYER_PERSONA_PROMPTS.length} invite codes minted.`);
 
   const runStartedAt = new Date().toISOString();
-  const results: PromptResult[] = [];
 
-  // 3. Sequential prompt execution
-  console.log(
-    `\n[3] Running ${BUYER_PERSONA_PROMPTS.length} prompts sequentially...`,
+  // 3. Submit all 18 prompts in parallel (provider=openai)
+  console.log(`\n[3] Submitting all ${BUYER_PERSONA_PROMPTS.length} prompts in parallel (provider=openai)...`);
+  const parallelTasks = BUYER_PERSONA_PROMPTS.map((prompt, i) => {
+    return (async (): Promise<PromptResult> => {
+      const { code } = perPromptCodes[i];
+      const staggerMs = i * 400; // 400 ms ramp — avoids IP-burst spike
+      const label = prompt.id;
+      console.log(`[${label}] Submitting: "${prompt.body.slice(0, 70)}..."`);
+      try {
+        const userJar = new CookieJar();
+        await http(userJar, "GET", "/api/health").catch(() => {});
+        await http(userJar, "GET", "/");
+        return await runOnePrompt(adminJar, userJar, code, prompt, label, staggerMs);
+      } catch (e: any) {
+        return {
+          id: prompt.id,
+          vertical: prompt.vertical,
+          body: prompt.body,
+          expectedMin: prompt.expectedMin,
+          startedAt: new Date().toISOString(),
+          completedAt: new Date().toISOString(),
+          durationSeconds: 0,
+          sessionId: null,
+          redeemStatus: null,
+          runStatus: null,
+          finalStatus: null,
+          publicationState: null,
+          phaseCount: null,
+          certPresent: false,
+          certRunId: null,
+          certCanonicalHash: null,
+          certIntegrity: null,
+          synthesizedExcerpt: null,
+          hardlockReason: null,
+          withholdReason: null,
+          meetsExpectedMin: false,
+          demoRisk: true,
+          error: e?.message ?? String(e),
+        };
+      }
+    })();
+  });
+
+  const rawResults = await Promise.all(parallelTasks);
+
+  // Sort results back to prompt order
+  const promptOrder = BUYER_PERSONA_PROMPTS.map((p) => p.id);
+  const results: PromptResult[] = rawResults.sort(
+    (a, b) => promptOrder.indexOf(a.id) - promptOrder.indexOf(b.id),
   );
-  for (let i = 0; i < BUYER_PERSONA_PROMPTS.length; i++) {
-    const prompt = BUYER_PERSONA_PROMPTS[i];
-    try {
-      const result = await runOnePrompt(
-        adminJar,
-        inviteCode,
-        prompt,
-        i,
-        BUYER_PERSONA_PROMPTS.length,
-      );
-      results.push(result);
-
-      // Save per-prompt JSON capture immediately
-      const captureFile = path.join(OUT_DIR, `${prompt.id}.json`);
-      await fs.writeFile(captureFile, JSON.stringify(result, null, 2));
-    } catch (e: any) {
-      console.error(`  [${prompt.id}] Unexpected error: ${e?.message}`);
-      const errResult: PromptResult = {
-        id: prompt.id,
-        vertical: prompt.vertical,
-        body: prompt.body,
-        expectedMin: prompt.expectedMin,
-        startedAt: new Date().toISOString(),
-        completedAt: new Date().toISOString(),
-        durationSeconds: 0,
-        sessionId: null,
-        redeemStatus: null,
-        runStatus: null,
-        finalStatus: null,
-        publicationState: null,
-        phaseCount: null,
-        certPresent: false,
-        certRunId: null,
-        certCanonicalHash: null,
-        certIntegrity: null,
-        synthesizedExcerpt: null,
-        hardlockReason: null,
-        withholdReason: null,
-        meetsExpectedMin: false,
-        demoRisk: true,
-        error: e?.message ?? String(e),
-      };
-      results.push(errResult);
-      const captureFile = path.join(OUT_DIR, `${prompt.id}.json`);
-      await fs.writeFile(captureFile, JSON.stringify(errResult, null, 2));
-    }
-
-    // Small gap between prompts to avoid rate-limit spikes
-    if (i < BUYER_PERSONA_PROMPTS.length - 1) await sleep(2000);
-  }
 
   const runCompletedAt = new Date().toISOString();
 
-  // 4. Write combined results JSON
-  const combinedResults = { runStartedAt, runCompletedAt, inviteCode, baseUrl: BASE, results };
+  // 4. Write combined results JSON (crash-safe — written after all parallel runs)
+  const combinedResults = {
+    runStartedAt,
+    runCompletedAt,
+    executionMode: "parallel-openai",
+    inviteCodes: perPromptCodes,
+    baseUrl: BASE,
+    promptCount: BUYER_PERSONA_PROMPTS.length,
+    pollTimeoutSeconds: POLL_TIMEOUT / 1000,
+    results,
+  };
   await fs.writeFile(
     path.join(OUT_DIR, "all-results.json"),
     JSON.stringify(combinedResults, null, 2),
   );
 
+  // Also write individual per-prompt JSON captures
+  for (const result of results) {
+    await fs.writeFile(
+      path.join(OUT_DIR, `${result.id}.json`),
+      JSON.stringify(result, null, 2),
+    );
+  }
+
   // 5. Generate BUYER-PERSONA-SUMMARY.md
-  const summary = buildMarkdownSummary(results, runStartedAt, runCompletedAt, inviteCode);
+  const summary = buildMarkdownSummary(results, runStartedAt, runCompletedAt, perPromptCodes);
   const summaryPath = path.join(OUT_DIR, "BUYER-PERSONA-SUMMARY.md");
   await fs.writeFile(summaryPath, summary);
 

@@ -2502,3 +2502,9 @@ id = "-MLk3SnnwHziyVfBO5aSs"
 uri = "file://.local/execution-authority-audit.md"
 type = "text"
 title = "Execution Authority Code Audit — RESONANCE Runtime Engine"
+
+[[outputs]]
+id = "UNwgQnfyR7DiqGBnwA5Md"
+uri = "file://reports/BUYER-PERSONA-SUMMARY.md"
+type = "text"
+title = "BUYER-PERSONA-SUMMARY.md — Task #1565 Demo Readiness Report"

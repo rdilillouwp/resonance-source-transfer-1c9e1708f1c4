@@ -7963,6 +7963,36 @@ export async function registerRoutes(
     }
   });
 
+  app.post("/api/admin/qa/persona-batch", async (req, res) => {
+    try {
+      if (!(await requireAdminToken(req, res))) return;
+      const protocolJson = loadProtocolDefinition();
+      const protocols = await storage.getProtocols();
+      if (!protocols.length) return res.status(503).json({ message: "No protocol available" });
+      const protocol = protocols[0];
+      const protocolDef = { id: protocol.id, name: protocol.name, version: protocol.version, definition: { phases: protocolJson.phases } };
+      const { applyDecisionRouteAuthority: applyDRA } = await import("./lib/runtime/decision-route-authority");
+      const { runSessionToCompletion } = await import("./lib/runtime/phase-controller");
+      const prompts: Array<{ id: string; body: string }> = req.body.prompts;
+      if (!Array.isArray(prompts) || prompts.length === 0) return res.status(400).json({ message: "prompts array required" });
+      const sessionIds: Record<string, number> = {};
+      for (const p of prompts) {
+        const phaseRoute = ALL_PHASE_IDS.slice();
+        const dra = applyDRA(p.body, phaseRoute, protocolJson.phases);
+        const finalRoute = dra.isDecisionSession ? dra.phaseRoute : phaseRoute;
+        const routeProfile = (dra.isDecisionSession && dra.routeProfile) ? dra.routeProfile : "standard";
+        const session = await storage.createSession({ protocolId: protocol.id, provider: "openai", phaseRoute: finalRoute, routeProfile, clientIp: "127.0.0.1", accountId: null });
+        await storage.recordSessionInput(session.id, p.body, { inputLength: p.body.length, provider: "openai", routeProfile, isDecisionSession: dra.isDecisionSession });
+        sessionIds[p.id] = session.id;
+        runSessionToCompletion(session.id, protocolDef, p.body, "openai", finalRoute, undefined, "factual").catch((err: any) => console.error(`[PERSONA-BATCH] session ${session.id} error:`, err?.message));
+      }
+      res.json({ sessionIds, count: prompts.length, status: "dispatched" });
+    } catch (err: any) {
+      logApiError(req, err);
+      res.status(500).json({ message: "Internal server error." });
+    }
+  });
+
   app.get("/api/admin/sequential-run/:id", async (req, res) => {
     try {
       if (!(await requireAdminToken(req, res))) return;
