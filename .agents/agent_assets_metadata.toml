@@ -2676,3 +2676,9 @@ id = "TK75veUiYuu0rkIAkJRR5"
 uri = "file://.local/qa/buyer-persona-safe/2026-05-19T04-51-47-452Z/all-results.json"
 type = "unspecified"
 title = "all-results.json — 18 sessions, Run 9"
+
+[[outputs]]
+id = "KkuwlYtuNg_rQT1_pYmU3"
+uri = "file://.local/qa/diagnosis-2026-05-19/COMBINED.md"
+type = "text"
+title = "Output-Quality Diagnostic Dump — Synthesis Internals + 3 Sample Outputs"
