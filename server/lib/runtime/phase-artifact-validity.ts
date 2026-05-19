@@ -604,7 +604,7 @@ export function computeSynthesisCoverage(
     optionalRejected,
     degradedEligible,
     rejectedArtifacts,
-    canSynthesize: synthesisMode !== "withhold_structural" && synthesisMode !== "fail_runtime",
+    canSynthesize: synthesisMode !== "withhold_structural",
     synthesisMode,
   };
 }

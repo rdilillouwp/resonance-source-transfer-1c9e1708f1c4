@@ -7989,10 +7989,10 @@ export async function registerRoutes(
       for (const p of prompts) {
         const phaseRoute = ALL_PHASE_IDS.slice();
         const dra = applyDRA(p.body, phaseRoute, protocolJson.phases);
-        const finalRoute = dra.isDecisionSession ? dra.phaseRoute : phaseRoute;
-        const routeProfile = (dra.isDecisionSession && dra.routeProfile) ? dra.routeProfile : "standard";
+        const finalRoute = dra.classification.isDecision ? (dra.enforcedPhaseIds ?? phaseRoute) : phaseRoute;
+        const routeProfile = (dra.classification.isDecision && dra.routeProfile) ? dra.routeProfile : "standard";
         const session = await storage.createSession({ protocolId: protocol.id, provider: "openai", phaseRoute: finalRoute, routeProfile, clientIp: "127.0.0.1", accountId: null });
-        await storage.recordSessionInput(session.id, p.body, { inputLength: p.body.length, provider: "openai", routeProfile, isDecisionSession: dra.isDecisionSession });
+        await storage.recordSessionInput(session.id, p.body, { inputLength: p.body.length, provider: "openai", routeProfile, isDecisionSession: dra.classification.isDecision });
         sessionIds[p.id] = session.id;
         runSessionToCompletion(session.id, protocolDef, p.body, "openai", finalRoute, undefined, "factual").catch((err: any) => console.error(`[PERSONA-BATCH] session ${session.id} error:`, err?.message));
       }

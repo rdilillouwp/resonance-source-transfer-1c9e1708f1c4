@@ -147,7 +147,7 @@ export default function ResolverTelemetryPage() {
       <WolfPageHeader
         title="Resolver Telemetry"
         subtitle="Final-answer resolver counters — in-process and all-time historical totals"
-        badge="DIAGNOSTICS"
+        icon={Activity}
       />
 
       <div className="flex flex-wrap items-center gap-2 justify-between">
