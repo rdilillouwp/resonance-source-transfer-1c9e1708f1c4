@@ -2906,12 +2906,14 @@ Return ONLY the question text, nothing else.`,
         if (featureFlags.authoritativeSynthesisStateV1) {
           try {
             const { buildAuthoritativeSynthesisState } = await import("./authoritative-synthesis-state");
+            const { detectPromptDomain } = await import("./final-answer-synthesizer");
             _synthASSState = buildAuthoritativeSynthesisState({
               sessionId,
               decisionState: synthProgressiveState ?? null,
               validPhaseArtifacts: synthPhaseOutputsWithDiscard,
               userInput: synthOriginalInput,
               routeFamily: synthLockedRouteFamily,
+              detectedDomain: detectPromptDomain(synthOriginalInput),
             });
           } catch (assErr) {
             console.log(

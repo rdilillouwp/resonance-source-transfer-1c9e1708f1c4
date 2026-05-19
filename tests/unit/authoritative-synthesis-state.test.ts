@@ -162,11 +162,13 @@ describe("buildAuthoritativeSynthesisState (#1576)", () => {
     expect(result.synthesisAuthority.cannotCertifyReasons).toContain("generic_dominant_constraint");
   });
 
-  it("sets authority to 'insufficient' when decisionState is null", () => {
+  it("sets authority to 'degraded' (not 'insufficient') when decisionState is null, per spec", () => {
     const result = buildAuthoritativeSynthesisState(
       makeParams({ decisionState: null }),
     );
-    expect(result.synthesisAuthority.authorityLevel).toBe("insufficient");
+    // Spec: if decisionState is null → governingSource="validated_phase_outputs", authorityLevel="degraded"
+    // "insufficient" is reserved for callers to mark the ASS as entirely unusable — not for DS-null.
+    expect(result.synthesisAuthority.authorityLevel).toBe("degraded");
     expect(result.synthesisAuthority.governingSource).toBe("validated_phase_outputs");
     expect(result.synthesisAuthority.cannotCertifyReasons).toContain("no_decision_state");
   });

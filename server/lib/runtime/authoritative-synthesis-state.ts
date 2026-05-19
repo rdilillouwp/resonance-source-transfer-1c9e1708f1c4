@@ -85,6 +85,8 @@ export interface BuildAuthoritativeSynthesisStateParams {
   routeFamily: string | null;
   preSynthesisDecisionType?: "deterministic" | "conditional" | "underdetermined" | null;
   buyerVertical?: string | null;
+  /** Conservative domain hint from caller's detectPromptDomain() call — used as step 3 in voice selection. */
+  detectedDomain?: string | null;
   publicationSignals?: {
     advisoryCauses?: string[];
     cannotCertifyReasons?: string[];
@@ -183,10 +185,12 @@ const VOICE_CONFIGS: Record<VoiceProfile, VoiceConfig> = {
 };
 
 // ─── Voice profile inference ─────────────────────────────────────────────────
-// Conservative: no buyer context invented. Priority order:
-//   1. explicit buyerVertical from session metadata
-//   2. conservative keyword inference from prompt text
-//   3. general (default)
+// Priority order (first match wins):
+//   1. explicit buyerVertical from session/invite metadata
+//   2. routeFamily → profile mapping
+//   3. detectedDomain from caller's detectPromptDomain() result
+//   4. conservative keyword inference from prompt text
+//   5. general (default, no buyer context invented)
 
 function inferVoiceProfileFromPrompt(userInput: string): VoiceProfile {
   const lower = userInput.toLowerCase();
@@ -199,11 +203,28 @@ function inferVoiceProfileFromPrompt(userInput: string): VoiceProfile {
   return "general";
 }
 
+function mapRouteFamilyToVoice(routeFamily: string | null): VoiceProfile | null {
+  if (!routeFamily) return null;
+  // ethics-tradeoff route sits at the legal/ethical crossover — conservative legal voice is appropriate
+  if (routeFamily === "decision_ethics_tradeoff") return "legal";
+  return null;
+}
+
+function mapDetectedDomainToVoice(detectedDomain: string | null | undefined): VoiceProfile | null {
+  if (!detectedDomain) return null;
+  // Maps from detectPromptDomain() return values to voice profiles
+  if (detectedDomain === "compliance") return "regtech";
+  if (detectedDomain === "ethics") return "legal";
+  return null;
+}
+
 function inferVoiceProfile(
   buyerVertical: string | null | undefined,
-  _routeFamily: string | null,
+  routeFamily: string | null,
   userInput: string,
+  detectedDomain?: string | null,
 ): VoiceProfile {
+  // 1. Explicit buyerVertical from session/invite metadata
   if (buyerVertical?.trim()) {
     const v = buyerVertical.toLowerCase();
     if (v.includes("legal_ops") || v.includes("legal ops")) return "legal_ops";
@@ -213,6 +234,13 @@ function inferVoiceProfile(
     if (v.includes("regtech")) return "regtech";
     if (v.includes("media")) return "media_skeptic";
   }
+  // 2. routeFamily mapping
+  const fromRoute = mapRouteFamilyToVoice(routeFamily);
+  if (fromRoute) return fromRoute;
+  // 3. detectedDomain from caller's detectPromptDomain()
+  const fromDomain = mapDetectedDomainToVoice(detectedDomain);
+  if (fromDomain) return fromDomain;
+  // 4. Conservative keyword inference from prompt text
   return inferVoiceProfileFromPrompt(userInput);
 }
 
@@ -324,9 +352,13 @@ export function buildAuthoritativeSynthesisState(
     const psLevel = preSynthesisTypeToLevel(preSynthesisDecisionType);
     authorityLevel = psLevel ? lowerAuthorityLevel(dsLevel, psLevel) : dsLevel;
   } else {
+    // DS absent: per spec, governing source falls back to phase outputs and authority is "degraded".
+    // "insufficient" is reserved for the caller to signal the whole ASS is unusable — not for DS-null.
+    // preSynthesisDecisionType can lower authority further (underdetermined stays "degraded").
+    governingSource = "validated_phase_outputs";
     cannotCertifyReasons.push("no_decision_state");
     const psLevel = preSynthesisTypeToLevel(preSynthesisDecisionType);
-    authorityLevel = psLevel ?? "insufficient";
+    authorityLevel = psLevel ? lowerAuthorityLevel("degraded", psLevel) : "degraded";
   }
 
   // If DS existed but all governing fields are null/empty, degrade governing source.
@@ -414,7 +446,7 @@ export function buildAuthoritativeSynthesisState(
 
   // ── Voice profile ───────────────────────────────────────────────────────────
 
-  const voiceProfile = inferVoiceProfile(buyerVertical, routeFamily, userInput);
+  const voiceProfile = inferVoiceProfile(buyerVertical, routeFamily, userInput, params.detectedDomain);
   const voiceConfig = VOICE_CONFIGS[voiceProfile];
 
   return {

@@ -2323,6 +2323,16 @@ function buildSupportingEvidenceBlock(ass: AuthoritativeSynthesisState): string 
   return `SUPPORTING EVIDENCE (selected excerpts — secondary context; do not treat as primary authority):\n\n${lines.join("\n\n---\n\n")}`;
 }
 
+// Task #1576 — Returns only the governing-state preamble block for placement BEFORE FIDELITY_CORE.
+// Supporting evidence goes separately in the content section after FIDELITY_CORE.
+// Returns an empty string when the ASS is not active or the governing block is empty.
+function _buildAssGoverningPreamble1576(input: SynthesisInput): string {
+  const ass = _resolveAssState(input);
+  if (!ass) return "";
+  const block = buildAuthoritativeGoverningBlock(ass);
+  return block ? `${block}\n\n` : "";
+}
+
 function buildDomainVoiceInstructions(voiceProfile: string): string {
   const UNIVERSAL =
     `Write like a domain expert giving the shortest defensible answer, not like a general AI explaining the topic. No filler opening. No generic overview. No educational preamble. No invented certainty. No unsupported legal or financial advice. Sharper expert tone must not convert advisory uncertainty into false certainty. If the answer is genuinely conditional, state the condition explicitly: "[specific condition]; the defensible move is [specific action]." Never use "Possibly." as a standalone sentence.`;
@@ -2427,11 +2437,12 @@ function buildSynthesisPrompt(input: SynthesisInput): string {
   const _domainVoice1576 = _activeAss1576
     ? `\n${buildDomainVoiceInstructions(_activeAss1576.domain.voiceProfile)}\n`
     : "";
+  const _assGoverningPreamble1576 = _activeAss1576 ? `${buildAuthoritativeGoverningBlock(_activeAss1576)}\n\n` : "";
   const _contentSection1576 = _activeAss1576
-    ? `${buildAuthoritativeGoverningBlock(_activeAss1576)}\n\n${buildSupportingEvidenceBlock(_activeAss1576)}${structuralHintsBlock}`
+    ? `${buildSupportingEvidenceBlock(_activeAss1576)}${structuralHintsBlock}`
     : `DEEP ANALYSIS CONTENT (from ${input.phaseCount} verification phases):\n${phaseContent.slice(0, 60000)}${structuralHintsBlock}`;
 
-  return `${documentStructureAnchor}${FIDELITY_CORE}
+  return `${documentStructureAnchor}${_assGoverningPreamble1576}${FIDELITY_CORE}
 
 ${QUESTION_SHAPE_RULES}
 
@@ -2623,7 +2634,7 @@ function buildRoutePromptHeader(input: SynthesisInput, phaseContent: string, str
     ? `\n${buildDomainVoiceInstructions(_routeAss1576.domain.voiceProfile)}\n`
     : "";
   const _routeContentSection1576 = _routeAss1576
-    ? `${buildAuthoritativeGoverningBlock(_routeAss1576)}\n\n${buildSupportingEvidenceBlock(_routeAss1576)}${structuralHintsBlock}`
+    ? `${buildSupportingEvidenceBlock(_routeAss1576)}${structuralHintsBlock}`
     : `DEEP ANALYSIS CONTENT (from ${input.phaseCount} verification phases):\n${phaseContent.slice(0, 60000)}${structuralHintsBlock}`;
 
   return `${FIDELITY_CORE}
@@ -2728,7 +2739,7 @@ function buildPersonalAdvisoryReflectionPrompt(input: SynthesisInput): string {
   // Task #1354 — apply the same document-heavy structural scaffold as buildSynthesisPrompt.
   const documentStructureAnchor = buildDocumentStructureAnchor(input);
 
-  return `${documentStructureAnchor}${header}
+  return `${documentStructureAnchor}${_buildAssGoverningPreamble1576(input)}${header}
 ROUTE-SPECIFIC CONTRACT — PERSONAL ADVISORY & REFLECTION:
 ${sharedBullets}
 - ROUTE-SPECIFIC FLAVOR: For grief / breakup / loss / personal-meaning prompts, speak to what someone in that emotional state might recognize in the artifact, why that recognition occurs, and how it might be sat with — not how it should be "treated" or "resolved". Use plain reflective language; do NOT use clinical / diagnostic terminology unless the prompt asks for it.
@@ -2752,7 +2763,7 @@ function buildDecisionEthicsTradeoffPrompt(input: SynthesisInput): string {
   // Task #1354 — apply the same document-heavy structural scaffold as buildSynthesisPrompt.
   const documentStructureAnchor = buildDocumentStructureAnchor(input);
 
-  return `${documentStructureAnchor}${header}
+  return `${documentStructureAnchor}${_buildAssGoverningPreamble1576(input)}${header}
 ROUTE-SPECIFIC CONTRACT — DECISION & ETHICS TRADEOFF:
 ${sharedBullets}
 - ROUTE-SPECIFIC FLAVOR: For aestheticization / moderation / harm-tradeoff prompts, name the competing principles (e.g., dignity vs. awareness, expression vs. harm), commit to a recommended decision frame, and state under what circumstances that frame would reverse.
@@ -2776,7 +2787,7 @@ function buildResearchAnalysisEvidencePrompt(input: SynthesisInput): string {
   // Task #1354 — apply the same document-heavy structural scaffold as buildSynthesisPrompt.
   const documentStructureAnchor = buildDocumentStructureAnchor(input);
 
-  return `${documentStructureAnchor}${header}
+  return `${documentStructureAnchor}${_buildAssGoverningPreamble1576(input)}${header}
 ROUTE-SPECIFIC CONTRACT — RESEARCH & EVIDENCE ANALYSIS:
 ${sharedBullets}
 - ROUTE-SPECIFIC FLAVOR: For interpretation / hermeneutic / epistemic-limit prompts, name the interpretive traditions (intentionalism, formalism, reader-response), commit to a defensible position about how the question should be reasoned about, and state the boundary of that position. Where a doctrine or framework is implicated (e.g., the fair-use four-factor test), name it and apply it criterion by criterion.
@@ -2932,7 +2943,14 @@ function buildReducedSynthesisPrompt(input: SynthesisInput): string {
       ? "\n" + HIGH_STAKES_DECISION_CONTRACT + "\n"
       : "";
 
-  return `${FIDELITY_CORE}
+  const _redAss1576 = _resolveAssState(input);
+  const _redGovPreamble1576 = _redAss1576 ? `${buildAuthoritativeGoverningBlock(_redAss1576)}\n\n` : "";
+  const _redVoice1576 = _redAss1576 ? `\n${buildDomainVoiceInstructions(_redAss1576.domain.voiceProfile)}\n` : "";
+  const _redContent1576 = _redAss1576
+    ? `${buildSupportingEvidenceBlock(_redAss1576)}`
+    : `KEY ANALYSIS FINDINGS:\n${phaseContent.slice(0, 20000)}`;
+
+  return `${_redGovPreamble1576}${FIDELITY_CORE}
 
 ${QUESTION_SHAPE_RULES}
 
@@ -2942,21 +2960,12 @@ ${PRIORITY_ENFORCEMENT}
 
 ${ANTI_GENERIC_FILTER}
 
-${SYNTHESIS_QUALITY_ENFORCEMENT}
-${(() => {
-  const _redAss1576 = _resolveAssState(input);
-  return _redAss1576 ? `\n${buildDomainVoiceInstructions(_redAss1576.domain.voiceProfile)}\n` : "";
-})()}
+${SYNTHESIS_QUALITY_ENFORCEMENT}${_redVoice1576}
 ${decisionContract}
 ORIGINAL USER QUESTION:
 ${input.originalUserInput}
 
-${(() => {
-  const _ass = _resolveAssState(input);
-  return _ass
-    ? `${buildAuthoritativeGoverningBlock(_ass)}\n\n${buildSupportingEvidenceBlock(_ass)}`
-    : `KEY ANALYSIS FINDINGS:\n${phaseContent.slice(0, 20000)}`;
-})()}
+${_redContent1576}
 
 STANDARD AI RESPONSE (for reference):
 ${input.standardOutput.slice(0, 4000)}
@@ -2994,9 +3003,16 @@ function buildFallbackPrompt(input: SynthesisInput): string {
   const questionShape = classifyQuestionShape(input.originalUserInput);
   const formatDirective = buildFormatDirective(questionShape);
 
+  const _fbAss1576 = _resolveAssState(input);
+  const _fbGovPreamble1576 = _fbAss1576 ? `${buildAuthoritativeGoverningBlock(_fbAss1576)}\n\n` : "";
+  const _fbVoice1576 = _fbAss1576 ? `${buildDomainVoiceInstructions(_fbAss1576.domain.voiceProfile)}\n\n` : "";
+  const _fbContent1576 = _fbAss1576
+    ? `${buildSupportingEvidenceBlock(_fbAss1576)}`
+    : `ANALYSIS FINDINGS (selected for highest analytical signal):\n${findings.slice(0, 12000) || "No substantive analysis findings survived filtering. Answer from first principles using your own knowledge, maintaining the same decisive voice."}`;
+
   return `You are synthesizing a final answer under constrained conditions. Prior synthesis attempts failed quality checks, so you are working from partial analysis. Despite limited context, your output must still meet the same standards: decisive, specific, and free of filler.
 
-${FIDELITY_CORE}
+${_fbGovPreamble1576}${FIDELITY_CORE}
 
 ${QUESTION_SHAPE_RULES}
 
@@ -3010,13 +3026,7 @@ ${SYNTHESIS_QUALITY_ENFORCEMENT}
 
 QUESTION: ${input.originalUserInput}
 
-${(() => {
-  const _fbAss1576 = _resolveAssState(input);
-  if (_fbAss1576) {
-    return `${buildDomainVoiceInstructions(_fbAss1576.domain.voiceProfile)}\n\n${buildAuthoritativeGoverningBlock(_fbAss1576)}\n\n${buildSupportingEvidenceBlock(_fbAss1576)}`;
-  }
-  return `ANALYSIS FINDINGS (selected for highest analytical signal):\n${findings.slice(0, 12000) || "No substantive analysis findings survived filtering. Answer from first principles using your own knowledge, maintaining the same decisive voice."}`;
-})()}
+${_fbVoice1576}${_fbContent1576}
 ${interactionBlock}
 ${buildRouteSpecificContractTail(input.routeProfile)}
 FALLBACK-SPECIFIC INSTRUCTIONS:
@@ -4712,7 +4722,7 @@ function buildDynamicGptFailureBullets(
   return bullets;
 }
 
-function detectPromptDomain(userInput: string): PromptDomain {
+export function detectPromptDomain(userInput: string): PromptDomain {
   const lower = (userInput || "").toLowerCase();
   const startupTerms = /\b(runway|burn rate|loi|b2b|saas|startup|founder|paying customer|no revenue|enterprise|venture|seed|series [a-d]|mvp|product.market fit|co-?founder)\b/i;
   if (startupTerms.test(lower)) return "startup";
@@ -7914,6 +7924,9 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
   // The recorder is gated internally on `PERF_INSTRUMENTATION_1267=1`
   // (no work when the flag is off). Behavior is unchanged in both branches.
   const __perf1267StartedAt = isPerfInstrumentation1267Enabled() ? Date.now() : 0;
+  // Task #1576: Track synthesis wall-clock start independently of perf flag.
+  // The specificity-gate budget guard (90s) must work even when perf is OFF.
+  const _synthStartedAt = Date.now();
 
   // Task #1576 CR: Resolve ASS ONCE at dispatch. Flag is read here — never re-read inside builders.
   // Builders receive a pre-resolved input so _resolveAssState() only checks the field, not the flag.
@@ -7973,7 +7986,7 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
       _dispatchInput.authoritativeSynthesisState != null &&
       gatedResult.synthesizedOutput?.trim()
     ) {
-      const synthElapsedMs = Date.now() - __perf1267StartedAt;
+      const synthElapsedMs = Date.now() - _synthStartedAt;
       const hasSpecificity = _checkOutputSpecificity(
         gatedResult.synthesizedOutput,
         _dispatchInput.originalUserInput,
