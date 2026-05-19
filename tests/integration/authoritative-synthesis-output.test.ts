@@ -43,7 +43,7 @@ function makeDecisionState(overrides: Partial<DecisionState> = {}): DecisionStat
       ],
     },
     stability: {
-      confidenceScore: 0.8,
+      confidenceScore: 80,
       stabilityVerdict: "stable",
       volatilityLevel: "low",
       reversalThreshold: "Revenue drops below $500k",

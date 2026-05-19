@@ -2262,17 +2262,33 @@ async function applyDecisionQualityGuards(
 function _assHasGoverningFields(ass: unknown): ass is AuthoritativeSynthesisState {
   // Structural guard: if a malformed object enters synthesizeFinalAnswer (e.g. partial
   // serialization from a broken builder), this must return false (fallback) rather than throw.
+  // Must validate governing, domain, AND support sub-objects: prompt builders reach into
+  // ass.domain.voiceProfile and ass.support.selectedPhaseExcerpts directly; a malformed
+  // object that passes only the governing check would still throw downstream.
   if (!ass || typeof ass !== "object") return false;
   const a = ass as Record<string, unknown>;
+
+  // governing: required — at least one meaningful governing field must be present
   if (!a.governing || typeof a.governing !== "object") return false;
   const g = a.governing as Record<string, unknown>;
-  return !!(
+  const hasGoverning = !!(
     (typeof g.finalDecision === "string" && g.finalDecision.trim()) ||
     (typeof g.dominantConstraint === "string" && g.dominantConstraint.trim()) ||
     (typeof g.primaryRisk === "string" && g.primaryRisk.trim()) ||
     (typeof g.reversalThreshold === "string" && g.reversalThreshold.trim()) ||
     (typeof g.recommendedAction === "string" && g.recommendedAction.trim())
   );
+  if (!hasGoverning) return false;
+
+  // domain: must exist as an object (voiceProfile may be null but the key must be present)
+  if (!a.domain || typeof a.domain !== "object") return false;
+
+  // support: must exist as an object with selectedPhaseExcerpts as an array
+  if (!a.support || typeof a.support !== "object") return false;
+  const sup = a.support as Record<string, unknown>;
+  if (!Array.isArray(sup.selectedPhaseExcerpts)) return false;
+
+  return true;
 }
 
 function _resolveAssState(input: SynthesisInput): AuthoritativeSynthesisState | null {
