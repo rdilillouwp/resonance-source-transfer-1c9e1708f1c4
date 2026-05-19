@@ -193,6 +193,8 @@ export interface SynthesisResult {
   crossDomainContaminationFailed?: boolean;
   contradictionFlags?: ContradictionFlag[];
   canonicalShellValid?: boolean;
+  /** Task #1576 — set true when specificity-gate retry still fails (diagnostic only; never affects publication state). */
+  lowSpecificity?: boolean;
   /**
    * Task #989 — frozen snapshot of the first synthesis output that
    * satisfied the "usable decision" contract (clear conclusion + clear
@@ -2084,8 +2086,9 @@ function hasInsightFloor(output: string): boolean {
 }
 
 // Builds a targeted repair prompt for shallow synthesis (weak-output markers without a bottom line).
-function buildShallowSynthesisRepairPrompt(userInput: string, currentOutput: string, markers: string[]): string {
-  return `The current answer was flagged for SHALLOW SYNTHESIS. It contained weak-output markers (${markers.join(", ")}) without a clear bottom line and dominant-driver explanation. This is a quality failure that must be corrected.
+function buildShallowSynthesisRepairPrompt(userInput: string, currentOutput: string, markers: string[], governingBlock?: string): string {
+  const governingSection = governingBlock ? `\n${governingBlock}\n\n` : "";
+  return `The current answer was flagged for SHALLOW SYNTHESIS. It contained weak-output markers (${markers.join(", ")}) without a clear bottom line and dominant-driver explanation. This is a quality failure that must be corrected.${governingSection}
 
 REQUIRED FIXES — the revised answer MUST:
 1. State a CLEAR BOTTOM LINE / DIRECT RECOMMENDATION in the BLOCK_CORE_READ section — no hedging, no deferral to the user's "priorities" or "values", no "only you can decide"
@@ -2174,7 +2177,8 @@ Output ONLY the revised answer with all required structural markers: <!-- BLOCK_
 async function applyDecisionQualityGuards(
   output: string,
   userInput: string,
-  systemPrompt: string
+  systemPrompt: string,
+  governingBlock?: string,
 ): Promise<{ output: string; tokens: { prompt: number; completion: number }; antiWeaknessTriggered: boolean; confidenceCalibrationTriggered: boolean; insightFloorTriggered: boolean }> {
   let currentOutput = output;
   let totalPrompt = 0;
@@ -2188,7 +2192,7 @@ async function applyDecisionQualityGuards(
   if (weaknessCheck.isShallow) {
     console.log(`[QUALITY-GUARDS] Anti-weakness guard triggered. Markers: ${weaknessCheck.markers.join(", ")}`);
     antiWeaknessTriggered = true;
-    const repairPrompt = buildShallowSynthesisRepairPrompt(userInput, currentOutput, weaknessCheck.markers);
+    const repairPrompt = buildShallowSynthesisRepairPrompt(userInput, currentOutput, weaknessCheck.markers, governingBlock);
     try {
       const repaired = await callSynthesis(repairPrompt, systemPrompt, 5000, 90_000);
       if (repaired.output && repaired.output.trim().length >= currentOutput.trim().length * 0.4) {
@@ -2267,10 +2271,9 @@ function _assHasGoverningFields(ass: AuthoritativeSynthesisState): boolean {
 }
 
 function _resolveAssState(input: SynthesisInput): AuthoritativeSynthesisState | null {
-  if (!featureFlags.authoritativeSynthesisStateV1) return null;
+  // Flag is pre-resolved at synthesizeFinalAnswer dispatch — builders trust the input field directly.
   const ass = input.authoritativeSynthesisState ?? null;
-  if (!ass) return null;
-  if (!_assHasGoverningFields(ass)) return null;
+  if (!ass || !_assHasGoverningFields(ass)) return null;
   return ass;
 }
 
@@ -2614,6 +2617,15 @@ function buildRoutePromptHeader(input: SynthesisInput, phaseContent: string, str
   const questionShape = classifyQuestionShape(input.originalUserInput);
   const formatDirective = buildFormatDirective(questionShape);
 
+  // Task #1576: Resolve ASS for domain voice (flag already pre-resolved in input by synthesizeFinalAnswer dispatch)
+  const _routeAss1576 = _resolveAssState(input);
+  const _routeDomainVoice1576 = _routeAss1576
+    ? `\n${buildDomainVoiceInstructions(_routeAss1576.domain.voiceProfile)}\n`
+    : "";
+  const _routeContentSection1576 = _routeAss1576
+    ? `${buildAuthoritativeGoverningBlock(_routeAss1576)}\n\n${buildSupportingEvidenceBlock(_routeAss1576)}${structuralHintsBlock}`
+    : `DEEP ANALYSIS CONTENT (from ${input.phaseCount} verification phases):\n${phaseContent.slice(0, 60000)}${structuralHintsBlock}`;
+
   return `${FIDELITY_CORE}
 
 ${QUESTION_SHAPE_RULES}
@@ -2624,17 +2636,12 @@ ${PRIORITY_ENFORCEMENT}
 
 ${ANTI_GENERIC_FILTER}
 
-${SYNTHESIS_QUALITY_ENFORCEMENT}
+${SYNTHESIS_QUALITY_ENFORCEMENT}${_routeDomainVoice1576}
 ${domainBoundary}
 ORIGINAL USER QUESTION:
 ${input.originalUserInput}
 
-${(() => {
-  const _ass = _resolveAssState(input);
-  return _ass
-    ? `${buildAuthoritativeGoverningBlock(_ass)}\n\n${buildSupportingEvidenceBlock(_ass)}${structuralHintsBlock}`
-    : `DEEP ANALYSIS CONTENT (from ${input.phaseCount} verification phases):\n${phaseContent.slice(0, 60000)}${structuralHintsBlock}`;
-})()}
+${_routeContentSection1576}
 
 STANDARD AI RESPONSE (for reference — your output must be MORE substantive, MORE prompt-grounded, and LESS generic than this):
 ${input.standardOutput.slice(0, 8000)}
@@ -2936,6 +2943,10 @@ ${PRIORITY_ENFORCEMENT}
 ${ANTI_GENERIC_FILTER}
 
 ${SYNTHESIS_QUALITY_ENFORCEMENT}
+${(() => {
+  const _redAss1576 = _resolveAssState(input);
+  return _redAss1576 ? `\n${buildDomainVoiceInstructions(_redAss1576.domain.voiceProfile)}\n` : "";
+})()}
 ${decisionContract}
 ORIGINAL USER QUESTION:
 ${input.originalUserInput}
@@ -3000,9 +3011,9 @@ ${SYNTHESIS_QUALITY_ENFORCEMENT}
 QUESTION: ${input.originalUserInput}
 
 ${(() => {
-  const _ass = _resolveAssState(input);
-  if (_ass) {
-    return `${buildAuthoritativeGoverningBlock(_ass)}\n\n${buildSupportingEvidenceBlock(_ass)}`;
+  const _fbAss1576 = _resolveAssState(input);
+  if (_fbAss1576) {
+    return `${buildDomainVoiceInstructions(_fbAss1576.domain.voiceProfile)}\n\n${buildAuthoritativeGoverningBlock(_fbAss1576)}\n\n${buildSupportingEvidenceBlock(_fbAss1576)}`;
   }
   return `ANALYSIS FINDINGS (selected for highest analytical signal):\n${findings.slice(0, 12000) || "No substantive analysis findings survived filtering. Answer from first principles using your own knowledge, maintaining the same decisive voice."}`;
 })()}
@@ -6833,7 +6844,8 @@ async function applyFinalIntentGuard(
   systemPrompt: string,
   standardOutput: string = "",
   routeProfile?: string,
-  sessionId?: number | null
+  sessionId?: number | null,
+  assGoverningBlock?: string,
 ): Promise<SynthesisResult> {
   const factual = isFactualLookup(userInput);
 
@@ -7038,7 +7050,8 @@ async function applyFinalIntentGuard(
     const guardResult = await applyDecisionQualityGuards(
       currentResult.synthesizedOutput,
       userInput,
-      systemPrompt
+      systemPrompt,
+      assGoverningBlock,
     );
     if (guardResult.antiWeaknessTriggered || guardResult.confidenceCalibrationTriggered || guardResult.insightFloorTriggered) {
       currentResult = {
@@ -7901,8 +7914,21 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
   // The recorder is gated internally on `PERF_INSTRUMENTATION_1267=1`
   // (no work when the flag is off). Behavior is unchanged in both branches.
   const __perf1267StartedAt = isPerfInstrumentation1267Enabled() ? Date.now() : 0;
+
+  // Task #1576 CR: Resolve ASS ONCE at dispatch. Flag is read here — never re-read inside builders.
+  // Builders receive a pre-resolved input so _resolveAssState() only checks the field, not the flag.
+  const _assV1Enabled = featureFlags.authoritativeSynthesisStateV1;
+  let _preResolved = _assV1Enabled ? (input.authoritativeSynthesisState ?? null) : null;
+  if (_preResolved != null && !_assHasGoverningFields(_preResolved)) {
+    console.log(`[ASS] Session ${input.sessionId ?? "?"}: ASS has no governing fields — falling back to legacy synthesis path`);
+    _preResolved = null;
+  }
+  const _dispatchInput: SynthesisInput = (_preResolved === input.authoritativeSynthesisState)
+    ? input
+    : { ...input, authoritativeSynthesisState: _preResolved };
+
   try {
-    const result = await _synthesizeFinalAnswerImpl(input);
+    const result = await _synthesizeFinalAnswerImpl(_dispatchInput);
     // Task #1283 — Personal advisory structural quality gate + expansion pass.
     // Fires only for `personal_advisory_reflection` route. When the output is
     // missing conditional reasoning, a decision boundary, or a concrete next
@@ -7944,27 +7970,28 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
     // the output shares ≥ 2 non-trivial tokens with the input. If not, one
     // retry is allowed. Skipped when synthesis took > 90 s (budget guard).
     if (
-      featureFlags.authoritativeSynthesisStateV1 &&
-      input.authoritativeSynthesisState != null &&
+      _dispatchInput.authoritativeSynthesisState != null &&
       gatedResult.synthesizedOutput?.trim()
     ) {
       const synthElapsedMs = Date.now() - __perf1267StartedAt;
       const hasSpecificity = _checkOutputSpecificity(
         gatedResult.synthesizedOutput,
-        input.originalUserInput,
+        _dispatchInput.originalUserInput,
       );
       if (!hasSpecificity && synthElapsedMs < 90_000) {
         try {
-          const retryResult = await _synthesizeFinalAnswerImpl(input);
+          const retryResult = await _synthesizeFinalAnswerImpl(_dispatchInput);
           gatedResult = retryResult;
-          if (!_checkOutputSpecificity(retryResult.synthesizedOutput ?? "", input.originalUserInput)) {
-            console.log(`[ASS] Session ${input.sessionId ?? "?"}: lowSpecificity=true after retry — delivering output unchanged`);
+          if (!_checkOutputSpecificity(retryResult.synthesizedOutput ?? "", _dispatchInput.originalUserInput)) {
+            console.log(`[ASS] Session ${_dispatchInput.sessionId ?? "?"}: lowSpecificity=true after retry — delivering output unchanged`);
+            gatedResult = { ...gatedResult, lowSpecificity: true };
           }
         } catch {
           // Non-fatal — deliver original gatedResult unchanged
         }
       } else if (!hasSpecificity) {
-        console.log(`[ASS] Session ${input.sessionId ?? "?"}: lowSpecificity=true — budget exceeded (${synthElapsedMs}ms), skipping retry`);
+        console.log(`[ASS] Session ${_dispatchInput.sessionId ?? "?"}: lowSpecificity=true — budget exceeded (${synthElapsedMs}ms), skipping retry`);
+        gatedResult = { ...gatedResult, lowSpecificity: true };
       }
     }
 
@@ -8140,6 +8167,12 @@ async function _synthesizeFinalAnswerImpl(input: SynthesisInput): Promise<Synthe
 
   const systemPrompt = SYNTHESIS_SYSTEM_PROMPT;
 
+  // #1576 — pre-compute governing block once for the whole impl; threaded to applyFinalIntentGuard
+  const _assGovBlock1576 = (() => {
+    const _ass = _resolveAssState(input);
+    return _ass ? buildAuthoritativeGoverningBlock(_ass) : undefined;
+  })();
+
   const governorTier: GovernorTier = input.governorTier
     ?? mapLegacyTier(
       (input.routeProfile?.toLowerCase() as "express" | "standard" | "deep") || "standard",
@@ -8222,7 +8255,7 @@ async function _synthesizeFinalAnswerImpl(input: SynthesisInput): Promise<Synthe
           intentCoveragePass: primary.intentMeta.intentCoveragePass,
           intentRepairTriggered: primary.intentMeta.intentRepairTriggered,
         } : {}),
-      }, input.originalUserInput, systemPrompt, input.standardOutput, input.routeProfile, input.sessionId ?? null);
+      }, input.originalUserInput, systemPrompt, input.standardOutput, input.routeProfile, input.sessionId ?? null, _assGovBlock1576);
       // ADES recovery: scenario_split — Scenario A is the primary output; generate Scenario B and combine.
       if (input.adesRecovery?.scenarioSplitRequired && (input.adesRecovery.conflictingOptions?.length ?? 0) >= 2) {
         const [optionA, optionB] = input.adesRecovery.conflictingOptions;
@@ -8365,7 +8398,7 @@ async function _synthesizeFinalAnswerImpl(input: SynthesisInput): Promise<Synthe
         overexpansionTriggered,
         breachTrace: { firstCorruptedLayer, cascade: breachCascade, finalState: "recovered" },
         ...vol,
-      }, input.originalUserInput, systemPrompt, input.standardOutput, input.routeProfile, input.sessionId ?? null);
+      }, input.originalUserInput, systemPrompt, input.standardOutput, input.routeProfile, input.sessionId ?? null, _assGovBlock1576);
       if (input.adesRecovery?.scenarioSplitRequired && (input.adesRecovery.conflictingOptions?.length ?? 0) >= 2) {
         const [optionA, optionB] = input.adesRecovery.conflictingOptions;
         try {
@@ -8430,7 +8463,7 @@ async function _synthesizeFinalAnswerImpl(input: SynthesisInput): Promise<Synthe
         overexpansionTriggered,
         breachTrace: { firstCorruptedLayer, cascade: breachCascade, finalState: "degraded" },
         ...vol,
-      }, input.originalUserInput, systemPrompt, input.standardOutput, input.routeProfile, input.sessionId ?? null);
+      }, input.originalUserInput, systemPrompt, input.standardOutput, input.routeProfile, input.sessionId ?? null, _assGovBlock1576);
       if (input.adesRecovery?.scenarioSplitRequired && (input.adesRecovery.conflictingOptions?.length ?? 0) >= 2) {
         const [optionA, optionB] = input.adesRecovery.conflictingOptions;
         try {
@@ -8492,7 +8525,7 @@ async function _synthesizeFinalAnswerImpl(input: SynthesisInput): Promise<Synthe
         overexpansionTriggered,
         breachTrace: { firstCorruptedLayer, cascade: breachCascade, finalState: "degraded" },
         ...vol,
-      }, input.originalUserInput, systemPrompt, input.standardOutput, input.routeProfile, input.sessionId ?? null);
+      }, input.originalUserInput, systemPrompt, input.standardOutput, input.routeProfile, input.sessionId ?? null, _assGovBlock1576);
       if (input.adesRecovery?.scenarioSplitRequired && (input.adesRecovery.conflictingOptions?.length ?? 0) >= 2) {
         const [optionA, optionB] = input.adesRecovery.conflictingOptions;
         try {
@@ -8569,7 +8602,7 @@ async function _synthesizeFinalAnswerImpl(input: SynthesisInput): Promise<Synthe
         overexpansionTriggered,
         breachTrace: { firstCorruptedLayer, cascade: breachCascade, finalState: "degraded" },
         ...vol,
-      }, input.originalUserInput, systemPrompt, input.standardOutput, input.routeProfile, input.sessionId ?? null);
+      }, input.originalUserInput, systemPrompt, input.standardOutput, input.routeProfile, input.sessionId ?? null, _assGovBlock1576);
       if (input.adesRecovery?.scenarioSplitRequired && (input.adesRecovery.conflictingOptions?.length ?? 0) >= 2) {
         const [optionA, optionB] = input.adesRecovery.conflictingOptions;
         try {

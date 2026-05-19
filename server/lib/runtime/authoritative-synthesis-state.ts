@@ -329,6 +329,25 @@ export function buildAuthoritativeSynthesisState(
     authorityLevel = psLevel ?? "insufficient";
   }
 
+  // If DS existed but all governing fields are null/empty, degrade governing source.
+  // A DecisionState with no usable fields is no better than phase prose.
+  if (governingSource === "decision_state") {
+    const hasAnyGoverningField = !!(
+      governing.finalDecision?.trim() ||
+      governing.dominantConstraint?.trim() ||
+      governing.primaryRisk?.trim() ||
+      governing.recommendedAction?.trim() ||
+      governing.reversalThreshold?.trim()
+    );
+    if (!hasAnyGoverningField) {
+      governingSource = "validated_phase_outputs";
+      authorityLevel = "degraded";
+      if (!cannotCertifyReasons.includes("all_governing_fields_empty")) {
+        cannotCertifyReasons.push("all_governing_fields_empty");
+      }
+    }
+  }
+
   // ── Phase evidence ──────────────────────────────────────────────────────────
 
   const cleanArtifacts = validPhaseArtifacts.filter(p => p.output && p.output.length > 20);
@@ -357,6 +376,15 @@ export function buildAuthoritativeSynthesisState(
       ? ds.overrideAuditTrail[ds.overrideAuditTrail.length - 1].sourcePhase
       : null;
 
+  // Contradiction-role mapping: phases that appear in overrideAuditTrail as sourcePhase
+  // (but are NOT the last/governing override) triggered a contradiction and overrule.
+  const contradictionPhaseIds = new Set<string>(
+    (ds?.overrideAuditTrail ?? [])
+      .slice(0, -1)
+      .map(e => e.sourcePhase)
+      .filter((p): p is string => !!p),
+  );
+
   const MAX_EXCERPTS = 6;
   const EXCERPT_CHAR_LIMIT = 1800;
 
@@ -368,6 +396,8 @@ export function buildAuthoritativeSynthesisState(
       "supporting";
     if (lastOverrideSourcePhase && artifact.phaseId === lastOverrideSourcePhase) {
       role = "governing";
+    } else if (contradictionPhaseIds.has(artifact.phaseId)) {
+      role = "contradiction";
     } else if (/risk|exposure|failure|vulnerability/i.test(artifact.output.slice(0, 200))) {
       role = "risk";
     }
