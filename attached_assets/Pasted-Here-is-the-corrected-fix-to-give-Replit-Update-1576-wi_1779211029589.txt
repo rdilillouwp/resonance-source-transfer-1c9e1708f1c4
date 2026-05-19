@@ -1,0 +1,69 @@
+Here is the corrected fix to give Replit:
+
+Update #1576 with the following corrections and then proceed.
+1. Keep the rollback fuse, but make clear it is internal-only.
+Use:
+AUTHORITATIVE_SYNTHESIS_STATE_V1
+This is not a user-facing toggle and not a product option.
+It exists only so production can instantly fall back to the last stable synthesis path if the rewrite causes regressions. Once buyer-suite and QA validation pass, the new path becomes permanent and the legacy path can be removed in a follow-up cleanup.
+2. Do not globally ban valid public headings.
+Do not add these to ALWAYS_PROHIBITED globally:
+- DECISION:
+- PRIMARY RISK:
+- PRIMARY FAILURE CONDITION:
+- DO NOT:
+Those can be legitimate public output headings.
+Only block them when they appear as internal/scan-layer leakage, duplicated fragments, or mixed with internal layer names.
+Keep blocking:
+- Final Delivery: Comprehensive Analysis Package
+- DECISION STABILITY REPORT
+- Adversarial Pressure Simulation
+- Raw Input Cataloguing Layer
+- Synthesis Preparation Layer
+- All threads are completed
+- session can be closed cleanly
+3. Specificity gate is diagnostic-first.
+The prompt-token overlap check may trigger one synthesis retry.
+But it must never by itself:
+- fail the run
+- withhold the answer
+- change publicationState
+- downgrade certified/advisory
+- block delivery
+It only logs lowSpecificity=true after retry if still weak.
+4. Domain voice must not invent buyer context.
+Use buyerVertical only if it exists in invite/session metadata.
+Otherwise infer conservatively from the prompt.
+If uncertain, use general.
+5. Preserve fallback behavior.
+If AuthoritativeSynthesisState is missing, malformed, empty, or builder throws:
+- log the builder failure
+- fall back to existing synthesis behavior
+- do not fail the run
+- do not change publication state because of builder failure
+6. Raw phase prose stays available only as support.
+Do not hard-delete phase excerpts.
+Use them under SUPPORTING EVIDENCE / selected excerpts.
+They must not be the primary authority when AuthoritativeSynthesisState is active.
+7. No publication or runtime side effects.
+This task must not change:
+- phase execution
+- route selection
+- provider behavior
+- artifact validity gate
+- finalization gate
+- terminal persistence
+- ADES
+- certified/advisory/withheld/failed mapping
+8. Acceptance after implementation:
+- all unit/contract/DOM/full tests pass
+- buyer-persona suite remains 18/18 terminal
+- buyer-persona suite remains 18/18 advisory or better
+- no block marker leakage
+- no “Possibly. Here’s…” starts
+- no “Context and Overview” generic starts
+- no irrelevant “timing and tradeoff misalignment”
+- no hidden reasoning or internal architecture leakage
+- publication states remain stable unless the output quality legitimately changes through existing gates
+
+That is the fix: authoritative synthesis rewrite, with rollback containment and no new runtime/publication side effects.

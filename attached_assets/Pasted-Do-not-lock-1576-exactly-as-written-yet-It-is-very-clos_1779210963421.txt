@@ -1,0 +1,77 @@
+Do not lock #1576 exactly as written yet.
+
+It is very close, but these are the final required fixes:
+
+FINAL CORRECTIONS BEFORE LOCKING #1576
+1. Remove global prohibition of valid public headings
+Do NOT globally add these to ALWAYS_PROHIBITED:
+/^DECISION:\s*/gim
+/^PRIMARY RISK:\s*/gim
+/^PRIMARY FAILURE CONDITION:\s*/gim
+/^DO NOT:\s*/gim
+Those can be valid canonical public headings.
+Instead, prohibit them only when:
+- duplicated,
+- mixed with internal layer names,
+- appearing inside scan-layer/debug sections,
+- or followed by obvious internal/protocol residue.
+Keep these prohibited:
+- Final Delivery: Comprehensive Analysis Package
+- DECISION STABILITY REPORT
+- Adversarial Pressure Simulation
+- Raw Input Cataloguing Layer
+- Synthesis Preparation Layer
+- All threads are completed
+- session can be closed cleanly
+2. Add feature flag
+Add:
+AUTHORITATIVE_SYNTHESIS_STATE_V1
+Default should be OFF or rollout-gated unless you intentionally want immediate activation.
+If OFF:
+- existing synthesis behavior remains unchanged.
+If ON:
+- AuthoritativeSynthesisState becomes primary synthesis authority.
+3. Specificity gate must be diagnostic, not publication-blocking
+The ≥2 prompt-token overlap check may retry once.
+But it must never by itself:
+- withhold,
+- fail,
+- downgrade publication,
+- or block delivery.
+It should only log:
+lowSpecificity: true
+and optionally retry once.
+4. Domain voice must not invent buyer context
+Use buyerVertical only if available from invite/session metadata.
+Otherwise infer conservatively from the prompt.
+If uncertain, use:
+general
+5. Preserve fallback behavior
+If AuthoritativeSynthesisState is missing, malformed, empty, or builder throws:
+- log the failure,
+- fall back to existing synthesis behavior,
+- do not fail the run.
+6. Raw phase prose must remain available as secondary evidence
+Do not delete phase outputs from the prompt entirely.
+Use them only under SUPPORTING EVIDENCE / selected excerpts.
+7. No publication-state effects
+This task must not change:
+- certified/advisory/withheld/failed mapping,
+- terminal outcome logic,
+- finalization gate,
+- ADES,
+- provider routing,
+- artifact validity gate.
+8. Add before/after buyer-suite comparison
+Use the uploaded 18-prompt buyer suite as baseline.
+Compare:
+- generic phrase count,
+- domain noun overlap,
+- output length,
+- publicationState,
+- finalStatus,
+- demoRisk,
+- block leakage.
+Baseline was 18/18 terminal, 18/18 advisory-or-better, zero block leakage. Keep that stability.
+
+After those corrections, #1576 is lockable.
