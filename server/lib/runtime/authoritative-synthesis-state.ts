@@ -240,7 +240,12 @@ function inferVoiceProfile(
   // 3. detectedDomain from caller's detectPromptDomain()
   const fromDomain = mapDetectedDomainToVoice(detectedDomain);
   if (fromDomain) return fromDomain;
-  // 4. Conservative keyword inference from prompt text
+  // 4. Lexical fallback: covers legal/financial vocabulary not surfaced by detectPromptDomain()'s
+  //    decision/compliance/startup taxonomy. detectPromptDomain emits "compliance" and "ethics"
+  //    but does NOT emit "legal" or "financial_compliance" directly. Without this step, prompts
+  //    containing attorney/non-compete/fiduciary/FINRA keywords would fall through to "general".
+  //    This step is intentional and conservative — no domain is invented; only explicit lexical
+  //    matches trigger a non-general voice.
   return inferVoiceProfileFromPrompt(userInput);
 }
 
@@ -276,13 +281,29 @@ export function buildAuthoritativeSynthesisState(
     validPhaseArtifacts,
     userInput,
     routeFamily,
-    preSynthesisDecisionType,
     buyerVertical,
     publicationSignals,
   } = params;
 
   const cannotCertifyReasons: string[] = [...(publicationSignals?.cannotCertifyReasons ?? [])];
   const advisoryCauses: string[] = [...(publicationSignals?.advisoryCauses ?? [])];
+
+  // ── preSynthesisDecisionType: derive internally from DS when not provided by caller ─────────
+  // Callers that have this signal available (e.g. post-validation stability verdict) may pass it
+  // explicitly. When not provided, we derive conservatively from the DecisionState's stability
+  // fields so authority-level fidelity is preserved without threading requirements at every call site.
+  let preSynthesisDecisionType = params.preSynthesisDecisionType ?? null;
+  if (!preSynthesisDecisionType && ds) {
+    const stabVerdict = ds.stability?.stabilityVerdict;
+    const volatility = ds.stability?.volatilityLevel;
+    const confScore = typeof ds.stability?.confidenceScore === "number" ? ds.stability.confidenceScore : 1;
+    if (stabVerdict === "unstable" || confScore < 0.4) {
+      preSynthesisDecisionType = "underdetermined";
+    } else if (volatility === "high" || confScore < 0.65) {
+      preSynthesisDecisionType = "conditional";
+    }
+    // else: remains null → preSynthesisTypeToLevel returns null → no authority downgrade
+  }
 
   // ── Governing fields ──────────────────────────────────────────────────────
 

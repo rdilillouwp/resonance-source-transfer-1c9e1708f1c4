@@ -2259,14 +2259,19 @@ async function applyDecisionQualityGuards(
 
 // ─── Task #1576: Authoritative Synthesis State prompt helpers ─────────────────
 
-function _assHasGoverningFields(ass: AuthoritativeSynthesisState): boolean {
-  const { governing } = ass;
+function _assHasGoverningFields(ass: unknown): ass is AuthoritativeSynthesisState {
+  // Structural guard: if a malformed object enters synthesizeFinalAnswer (e.g. partial
+  // serialization from a broken builder), this must return false (fallback) rather than throw.
+  if (!ass || typeof ass !== "object") return false;
+  const a = ass as Record<string, unknown>;
+  if (!a.governing || typeof a.governing !== "object") return false;
+  const g = a.governing as Record<string, unknown>;
   return !!(
-    governing.finalDecision?.trim() ||
-    governing.dominantConstraint?.trim() ||
-    governing.primaryRisk?.trim() ||
-    governing.reversalThreshold?.trim() ||
-    governing.recommendedAction?.trim()
+    (typeof g.finalDecision === "string" && g.finalDecision.trim()) ||
+    (typeof g.dominantConstraint === "string" && g.dominantConstraint.trim()) ||
+    (typeof g.primaryRisk === "string" && g.primaryRisk.trim()) ||
+    (typeof g.reversalThreshold === "string" && g.reversalThreshold.trim()) ||
+    (typeof g.recommendedAction === "string" && g.recommendedAction.trim())
   );
 }
 
