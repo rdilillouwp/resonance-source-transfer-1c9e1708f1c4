@@ -216,6 +216,40 @@ describe("buildAuthoritativeSynthesisState (#1576)", () => {
       result.evidence.weakestSupport![0].length,
     );
   });
+
+  it("contradiction-role mapping: overrideAuditTrail non-final phases get contradiction role, final gets governing", () => {
+    // overrideAuditTrail with 2 entries: phase_1 triggered contradiction/override,
+    // phase_2 is the final/governing override source.
+    const dsWithOverrides = makeDecisionState({
+      overrideAuditTrail: [
+        { sourcePhase: "phase_1", reason: "contradiction detected", triggeredAt: "phase_2" } as DecisionState["overrideAuditTrail"][number],
+        { sourcePhase: "phase_2", reason: "governing override", triggeredAt: "phase_3" } as DecisionState["overrideAuditTrail"][number],
+      ],
+    });
+    const result = buildAuthoritativeSynthesisState(
+      makeParams({
+        decisionState: dsWithOverrides,
+        validPhaseArtifacts: [
+          { phaseId: "phase_1", output: "Phase 1 output: the constraint is the timeline pressure and delivery risk." },
+          { phaseId: "phase_2", output: "Phase 2 governing override: the dominant constraint is irreversible capital commitment." },
+          { phaseId: "phase_3", output: "Phase 3 supporting evidence: risk assessment confirms Q3 shortfall." },
+        ],
+      }),
+    );
+    const excerpts = result.support.selectedPhaseExcerpts;
+    const phase1Excerpt = excerpts.find(e => e.phaseId === "phase_1");
+    const phase2Excerpt = excerpts.find(e => e.phaseId === "phase_2");
+    const phase3Excerpt = excerpts.find(e => e.phaseId === "phase_3");
+    // phase_1 is a non-final override source → contradiction role
+    expect(phase1Excerpt).toBeDefined();
+    expect(phase1Excerpt!.role).toBe("contradiction");
+    // phase_2 is the final override source → governing role
+    expect(phase2Excerpt).toBeDefined();
+    expect(phase2Excerpt!.role).toBe("governing");
+    // phase_3 is not in overrideAuditTrail → supporting or risk role
+    expect(phase3Excerpt).toBeDefined();
+    expect(["supporting", "risk"]).toContain(phase3Excerpt!.role);
+  });
 });
 
 describe("isGenericConstraint (#1576)", () => {

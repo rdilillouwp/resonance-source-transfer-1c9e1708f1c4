@@ -2915,6 +2915,12 @@ Return ONLY the question text, nothing else.`,
           try {
             const { buildAuthoritativeSynthesisState } = await import("./authoritative-synthesis-state");
             const { detectPromptDomain } = await import("./final-answer-synthesizer");
+            // NOTE: publicationSignals (cannotCertifyReasons / advisoryCauses)
+            // and buyerVertical are not available at this call site without an
+            // additional DB query.  Threading them is deferred to a follow-up
+            // task; omitting them here is safe — the ASS builder defaults to
+            // no cannotCertify reasons and derives voice from routeFamily /
+            // detectedDomain / prompt keywords instead of buyerVertical.
             _synthASSState = buildAuthoritativeSynthesisState({
               sessionId,
               decisionState: synthProgressiveState ?? null,
