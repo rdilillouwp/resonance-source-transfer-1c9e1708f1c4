@@ -1,0 +1,86 @@
+This one is fine.
+
+This is the kind of task that SHOULD exist before #1576 lands because it removes ambiguity instead of introducing new architecture.
+
+But tighten it slightly so it cannot accidentally mutate runtime semantics.
+
+The danger is subtle:
+
+If someone “fixes” this by lowering the runtime minimum from 1000 → 500 just to satisfy the test, they may unintentionally:
+
+* increase false timeout churn
+* destabilize queue fairness
+* alter production retry cadence
+* change watchdog interaction timing
+* reintroduce starvation under load
+
+That would be catastrophic because it would masquerade as:
+
+“the synthesis rewrite caused instability”
+
+when the real cause was:
+
+“a test fix silently changed concurrency semantics.”
+
+So the task should explicitly forbid changing runtime behavior unless proven necessary.
+
+The correct fix is almost certainly:
+
+* raise the test timeout value
+* preserve the production minimum floor
+
+because:
+
+* 500ms is unrealistically low for queue timeout behavior anyway
+* the runtime already standardized on ≥1000ms
+* infrastructure determinism matters more than preserving an old test constant
+
+The task should therefore become:
+
+⸻
+
+1579 - Fix pre-existing concurrency throttle unit test failure
+
+Additional invariant
+
+This is a test-alignment repair, not a runtime concurrency behavior change.
+
+The production throttle semantics, queue starvation protections, fairness guarantees, and timeout floors must remain unchanged unless direct evidence proves the current minimum enforcement is itself incorrect.
+
+Explicit protections
+
+* Do NOT lower the runtime minimum timeout floor solely to satisfy the test.
+* Do NOT change queue scheduling semantics.
+* Do NOT change retry cadence or starvation behavior.
+* Do NOT modify concurrency slot accounting.
+* Do NOT weaken overload protection behavior.
+
+Preferred fix order
+
+1. Update the failing test fixture/configuration to comply with the enforced minimum timeout floor.
+2. Only if direct runtime evidence proves the minimum floor itself is invalid may the runtime minimum be reconsidered.
+3. Any runtime change requires:
+    * targeted regression tests
+    * starvation verification
+    * fairness verification
+    * queue timeout verification
+
+Additional verification
+
+After fix:
+
+* run the isolated throttle suite
+* run full unit suite
+* confirm no timing-sensitive tests newly flap
+* confirm no concurrency snapshot drift
+
+Why this matters
+
+This task exists to restore suite determinism before the AuthoritativeSynthesisState rewrite. It must not silently alter production concurrency behavior under the guise of a test repair.
+
+⸻
+
+That version is safe.
+
+Your instinct earlier was correct:
+you do NOT want “tiny cleanup fixes” silently mutating infrastructure behavior while you’re trying to stabilize synthesis authority.

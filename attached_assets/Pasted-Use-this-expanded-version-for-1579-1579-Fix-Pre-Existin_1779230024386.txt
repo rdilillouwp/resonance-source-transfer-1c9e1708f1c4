@@ -1,0 +1,264 @@
+Use this expanded version for #1579:
+
+#1579 - Fix Pre-Existing Concurrency Throttle Unit Test Failure Without Runtime Drift
+## What & Why
+The unit suite currently has one known pre-existing failure:
+tests/unit/concurrency-throttle-1358.test.ts
+The failing test hardcodes:
+THROTTLE_QUEUE_TIMEOUT_MS = 500
+But the runtime now enforces a minimum throttle queue timeout floor of 1000ms.
+That mismatch causes one unit failure in the full suite:
+4016 passing / 4017 total
+This must be fixed before #1576 because #1576 changes synthesis authority. If the unit suite is already red before #1576 lands, any later failure attribution becomes muddy:
+- did #1576 break the unit suite?
+- was the suite already broken?
+- did a concurrency timing change affect synthesis tests?
+- did a test fixture mutate shared throttle state?
+- did the failure come from infrastructure, not synthesis?
+The purpose of this task is to restore test determinism without changing runtime behavior.
+This is a test-alignment repair, not a concurrency redesign.
+## Core Principle
+Do not change production throttle semantics to satisfy a stale test fixture.
+The test should be updated to match the current runtime contract unless there is direct evidence that the runtime contract is wrong.
+## Done Looks Like
+- tests/unit/concurrency-throttle-1358.test.ts passes cleanly
+- full unit suite passes 4017/4017
+- no runtime throttle behavior changes unless explicitly proven necessary
+- minimum queue timeout floor remains intact
+- no queue fairness behavior changes
+- no retry cadence changes
+- no concurrency slot accounting changes
+- no new test flakiness
+- no hidden env leakage between tests
+- no lingering timers/intervals after test completion
+## Out of Scope
+Do not change:
+- synthesis logic
+- final-answer resolver
+- phase execution
+- publication state mapping
+- provider failover
+- watchdog behavior
+- route selection
+- baseline runner
+- ADES
+- authoritative synthesis work
+- performance tuning
+- production queue semantics
+Do not use this task to “clean up” the throttle implementation unless required for the failing test.
+## Relevant Files
+Primary:
+- tests/unit/concurrency-throttle-1358.test.ts
+Secondary only if required:
+- server/lib/runtime/concurrency-throttle.ts
+Do not touch unrelated files.
+## Known Failure
+The test sets or expects:
+THROTTLE_QUEUE_TIMEOUT_MS = 500
+But runtime enforces:
+minimum timeout floor >= 1000ms
+Therefore the test either:
+- expects a timeout at 500ms that can no longer occur, or
+- constructs the throttle under an invalid config and asserts old behavior.
+The stale assumption is in the test unless proven otherwise.
+## Required Fix Strategy
+### Step 1 — Confirm the exact failing assertion
+Run the isolated test:
+npx vitest run tests/unit/concurrency-throttle-1358.test.ts
+Identify:
+- the test name
+- expected value
+- actual value
+- whether failure is from timeout duration, env parsing, fake timers, or queue behavior
+Do not modify code until the exact assertion is known.
+### Step 2 — Preserve runtime minimum floor
+Do not lower the production minimum from 1000ms to 500ms merely to satisfy the test.
+The 1000ms minimum exists to prevent unrealistic queue timeout churn and false starvation behavior.
+Allowed runtime changes only if direct evidence proves:
+- the 1000ms floor was accidentally introduced,
+- the floor breaks production behavior,
+- or the implementation contradicts documented runtime contract.
+Otherwise runtime remains unchanged.
+### Step 3 — Update the test fixture
+Preferred fix:
+Change the test value from:
+THROTTLE_QUEUE_TIMEOUT_MS = 500
+to:
+THROTTLE_QUEUE_TIMEOUT_MS = 1000
+or higher.
+Recommended:
+THROTTLE_QUEUE_TIMEOUT_MS = 1100
+Why 1100?
+It avoids edge timing ambiguity around exactly 1000ms and makes fake-timer assertions less brittle.
+If the test asserts “times out after configured queue timeout,” update expected timing accordingly.
+### Step 4 — Check fake timers
+If the test uses fake timers:
+- verify timers are advanced past the configured timeout plus a small buffer
+- flush pending promises/microtasks after advancing timers
+- restore real timers in afterEach
+- clear all mocks after each test
+Required protections:
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+  delete process.env.THROTTLE_QUEUE_TIMEOUT_MS;
+  delete process.env.MAX_AI_CONCURRENT_SESSIONS;
+});
+If the repo uses a shared helper for env reset, use that instead.
+### Step 5 — Check environment leakage
+Because concurrency throttle config may be read at module initialization, confirm whether the test mutates env before or after importing the throttle module.
+If config is loaded at module import time:
+- set env before importing module
+- use vi.resetModules() between tests
+- import dynamically inside the test after env setup
+Example pattern:
+vi.resetModules();
+process.env.THROTTLE_QUEUE_TIMEOUT_MS = "1100";
+const { createConcurrencyThrottle } = await import("../../server/lib/runtime/concurrency-throttle");
+If config is read at function construction time, module reset may not be needed.
+Do not leave env mutated across tests.
+### Step 6 — Check singleton/shared throttle state
+If concurrency-throttle.ts exports a singleton throttle, the test may be contaminating later tests.
+Ensure the test either:
+- creates an isolated throttle instance, or
+- resets the singleton state through an existing test helper, or
+- uses vi.resetModules() to force a fresh module instance.
+Do not add production-only reset APIs unless necessary.
+If a test-only reset export is needed, it must be clearly marked and not used in runtime code.
+### Step 7 — Check active queue cleanup
+If the failing test enqueues jobs that time out:
+- ensure timed-out jobs are removed from queue
+- ensure abandoned promises settle
+- ensure no unhandled rejection remains
+- ensure queue length returns to zero
+- ensure active slot count returns to zero
+Add assertions if missing:
+- activeCount === 0
+- queuedCount === 0
+- no pending waiters
+- no dangling timeout handles
+Do not change implementation unless the test reveals an actual cleanup bug.
+### Step 8 — Check queue fairness is not altered
+Do not change ordering from FIFO to anything else.
+If the test failure tempts a scheduling change, stop.
+This task cannot change:
+- queue order
+- slot accounting
+- starvation rules
+- acquisition semantics
+- release semantics
+### Step 9 — Check timeout-floor behavior explicitly
+Add or preserve a targeted unit assertion:
+If THROTTLE_QUEUE_TIMEOUT_MS is below minimum floor, runtime uses the floor.
+Example:
+input env = 500
+effective timeout = 1000
+This makes the current contract explicit and prevents the same failure returning later.
+### Step 10 — Check invalid env parsing
+If not already covered, add assertions for:
+- THROTTLE_QUEUE_TIMEOUT_MS = "abc" falls back to default
+- THROTTLE_QUEUE_TIMEOUT_MS = "-1" falls back or clamps
+- THROTTLE_QUEUE_TIMEOUT_MS = "0" falls back or clamps
+- THROTTLE_QUEUE_TIMEOUT_MS = "999" clamps to 1000
+- THROTTLE_QUEUE_TIMEOUT_MS = "1000" accepted
+- THROTTLE_QUEUE_TIMEOUT_MS = "5000" accepted
+Only add these if the throttle config already exposes a testable resolver.
+Do not over-expand production code.
+## Prohibited Fixes
+Do not fix by:
+- lowering runtime minimum timeout to 500
+- deleting the minimum floor
+- increasing global test timeout only
+- skipping the failing test
+- marking the test flaky
+- weakening assertions without replacing them
+- changing queue behavior
+- changing slot accounting
+- changing provider retry behavior
+- changing watchdog behavior
+- adding sleeps to the test
+- relying on real time when fake timers can be used deterministically
+## Proactive Bug Coverage
+This task should prevent these downstream bugs:
+### Bug A — Hidden runtime drift
+A test fix accidentally changes production queue behavior.
+Prevention:
+- only test fixture changes unless proven otherwise
+- preserve minimum floor
+- add explicit assertion for timeout floor
+### Bug B — Env leakage
+One test mutates THROTTLE_QUEUE_TIMEOUT_MS and contaminates later tests.
+Prevention:
+- clear env in afterEach
+- reset modules if config is import-time
+### Bug C — Singleton state leakage
+One test leaves active throttle queue state behind.
+Prevention:
+- use isolated throttle instance or reset module
+- assert active/queued counts after test
+### Bug D — Fake timer leakage
+Fake timers remain active and break unrelated tests.
+Prevention:
+- vi.useRealTimers() in afterEach
+- flush microtasks after advancing timers
+### Bug E — Dangling timeout handles
+Timed-out queue entries leave active timers open.
+Prevention:
+- assert queue cleanup
+- ensure promises settle
+- run isolated suite with open handle detection if available
+### Bug F — Boundary flake at exactly 1000ms
+Test advances fake timers to exactly the threshold and intermittently fails.
+Prevention:
+- use 1100ms fixture
+- advance timers by timeout + buffer
+- flush microtasks
+### Bug G — Queue fairness regression
+Changing implementation to satisfy one test alters FIFO behavior.
+Prevention:
+- no scheduling changes
+- preserve existing fairness tests
+### Bug H — False attribution during #1576
+Pre-existing failing test makes synthesis rewrite look broken.
+Prevention:
+- land #1579 first
+- confirm clean unit suite before #1576 merge
+## Acceptance Criteria
+This task is complete only when:
+- isolated concurrency throttle test passes
+- full unit suite passes 4017/4017
+- runtime minimum queue timeout remains >=1000ms
+- no production throttle behavior changes unless separately justified
+- no env leakage remains
+- no fake timer leakage remains
+- no singleton throttle leakage remains
+- no skipped tests
+- no weakened assertions without replacement
+- no unrelated files changed
+- #1576 can start from a clean test baseline
+## Verification Commands
+Run in this order:
+1. Isolated failing test:
+npx vitest run tests/unit/concurrency-throttle-1358.test.ts
+2. Related throttle tests if any:
+npx vitest run tests/unit/*throttle*.test.ts
+3. Full unit suite:
+npx vitest run --config vitest.unit.config.ts
+4. Typecheck:
+npm run check
+If the repo’s canonical test commands differ, use the existing project scripts.
+## Expected Implementation
+Most likely final diff:
+- tests/unit/concurrency-throttle-1358.test.ts
+  - change hardcoded 500ms to 1000ms or 1100ms
+  - update timer advancement
+  - update expected assertion
+  - add env cleanup if missing
+Optional only if already exposed:
+- add/adjust test asserting minimum floor behavior
+No runtime file changes expected.
+## Rollback Rule
+If the fix requires changing server/lib/runtime/concurrency-throttle.ts behavior, stop and explain why.
+Runtime changes are not allowed unless the failing test exposes a real implementation bug rather than a stale fixture.
+## One-Line Summary
+Fix the stale concurrency throttle test to match the current 1000ms minimum queue-timeout contract, without changing production throttle behavior.
