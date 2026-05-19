@@ -2902,6 +2902,14 @@ Return ONLY the question text, nothing else.`,
 
         // Task #1576: Build AuthoritativeSynthesisState when flag is ON.
         // Catches any builder error and falls back to null (legacy path).
+        //
+        // Intentional dual flag-read: the flag is read here (phase-controller)
+        // to decide whether to BUILD the ASS — avoids running the builder at
+        // all when the flag is OFF (wasted work, unnecessary serialization).
+        // The flag is also read in synthesizeFinalAnswer dispatch as a defense-
+        // in-depth gate: ensures the ASS path cannot activate if the flag was
+        // toggled OFF between session start and synthesis. The two reads are
+        // complementary, not redundant.
         let _synthASSState: import("./authoritative-synthesis-state").AuthoritativeSynthesisState | null = null;
         if (featureFlags.authoritativeSynthesisStateV1) {
           try {

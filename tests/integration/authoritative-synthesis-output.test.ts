@@ -322,4 +322,47 @@ describe("Authoritative Synthesis Output — integration (#1576)", () => {
     expect(block).not.toMatch(/DecisionState|SynthesisInput|phase_controller|_synthesize|PACKAGING_PHASE/i);
     expect(block).not.toMatch(/\bphase_\d+\b.*\bphase_\d+\b/); // no multiple raw phase IDs
   });
+
+  // 19. End-to-end prompt injection: ASS governing content surfaces in the
+  //     assembled synthesis prompt when authoritativeSynthesisState is set.
+  //     Exercises the full prompt-builder path (selectAndBuildSynthesisPrompt)
+  //     without live LLM calls — validates that the governing block is injected
+  //     as primary authority before supporting excerpts.
+  it("E2E: governing block content appears in assembled synthesis prompt when ASS is present", async () => {
+    const { selectAndBuildSynthesisPrompt } = await import("../../server/lib/runtime/final-answer-synthesizer");
+    const ass = makeAss();
+
+    // Minimal SynthesisInput that covers the required fields; authoritativeSynthesisState
+    // must pass _assHasGoverningFields (governing + domain object + support with array).
+    const input = {
+      originalUserInput: "Should we proceed with Plan A given the irreversible capital commitment?",
+      phaseOutputs: [
+        { phaseId: "phase_1", output: "BOTTOM LINE: The evidence supports Plan A. The dominant constraint is the irreversible capital commitment." },
+        { phaseId: "phase_2", output: "Risk assessment confirms the liquidity shortfall in Q3 is manageable within the decision window." },
+      ],
+      standardOutput: "Standard AI baseline output for the test.",
+      routeProfile: "full",
+      integrityScore: 80,
+      totalRetries: 0,
+      completionStatus: "completed",
+      phaseCount: 2,
+      authoritativeSynthesisState: ass,
+    };
+
+    const prompt = selectAndBuildSynthesisPrompt(input as Parameters<typeof selectAndBuildSynthesisPrompt>[0]);
+
+    // Governing block injects structured authority markers with the actual values.
+    expect(prompt).toContain("[FINAL DECISION]: Proceed with Plan A");
+    expect(prompt).toContain("[DOMINANT CONSTRAINT]: Irreversible capital commitment");
+    expect(prompt).toContain("=== AUTHORITATIVE GOVERNING STATE ===");
+    // Supporting evidence section follows the governing block.
+    expect(prompt).toContain("SUPPORTING EVIDENCE");
+    const govIdx = prompt.indexOf("=== AUTHORITATIVE GOVERNING STATE ===");
+    const supIdx = prompt.indexOf("SUPPORTING EVIDENCE");
+    expect(govIdx).toBeGreaterThan(-1);
+    expect(supIdx).toBeGreaterThan(-1);
+    expect(govIdx).toBeLessThan(supIdx); // governing block precedes supporting excerpts
+    // No internal protocol leak strings in the final prompt.
+    expect(prompt).not.toMatch(/DecisionState|SynthesisInput|phase_controller|_synthesize|PACKAGING_PHASE/i);
+  });
 });

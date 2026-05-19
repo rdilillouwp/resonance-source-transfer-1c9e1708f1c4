@@ -8043,7 +8043,10 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
             gatedResult = { ...gatedResult, lowSpecificity: true };
           }
         } catch {
-          // Non-fatal — deliver original gatedResult unchanged
+          // Non-fatal — retry threw; set lowSpecificity so the observability
+          // signal is consistent with the budget-exceeded path above.
+          console.log(`[ASS] Session ${_dispatchInput.sessionId ?? "?"}: lowSpecificity=true — retry threw, delivering original output`);
+          gatedResult = { ...gatedResult, lowSpecificity: true };
         }
       } else if (!hasSpecificity) {
         console.log(`[ASS] Session ${_dispatchInput.sessionId ?? "?"}: lowSpecificity=true — budget exceeded (${synthElapsedMs}ms), skipping retry`);
