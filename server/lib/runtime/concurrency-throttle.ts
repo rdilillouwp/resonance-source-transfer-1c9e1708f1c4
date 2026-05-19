@@ -2,13 +2,37 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { isRuntimeAttributionEnabled } from "./feature-flags";
 import type { AttributionFrame } from "./attribution-context";
 
+// Tracks variable names for which a below-floor clamp warning has already
+// been emitted. Prevents log spam when called more than once (e.g. in tests).
+const _clampWarnedNames = new Set<string>();
+
 function readEnvInt(name: string, defaultValue: number, min = 1, max?: number): number {
   const raw = process.env[name];
   if (raw === undefined || raw === "") return defaultValue;
-  const parsed = parseInt(raw, 10);
-  if (!Number.isFinite(parsed) || parsed < min) {
-    console.warn(`[concurrency-throttle] Invalid value for ${name} ("${raw}") — below min ${min}; using default ${defaultValue}`);
+  const trimmed = raw.trim();
+  // Only plain decimal integers are accepted: optional leading minus, then
+  // digits only. This rejects floats ("500.5"), scientific notation ("1e9"),
+  // hex ("0x10"), "Infinity", "NaN", and similar — all are operator errors
+  // and fall back to the safe default, NOT the floor.
+  if (!/^-?\d+$/.test(trimmed)) {
+    console.warn(
+      `[concurrency-throttle] Invalid value for ${name} ("${raw}") — not a valid integer; using default ${defaultValue}`,
+    );
     return defaultValue;
+  }
+  const parsed = parseInt(trimmed, 10);
+  if (parsed < min) {
+    // Numeric-but-below-floor: the operator set a real number that is below
+    // the enforced minimum. Clamp upward to min rather than falling back to
+    // the large default — this preserves the operator's intent (short timeout)
+    // as closely as possible while staying within safe bounds.
+    if (!_clampWarnedNames.has(name)) {
+      _clampWarnedNames.add(name);
+      console.warn(
+        `[concurrency-throttle] Value for ${name} ("${raw}") is below minimum ${min}; clamping to ${min}`,
+      );
+    }
+    return min;
   }
   if (max !== undefined && parsed > max) {
     console.warn(`[concurrency-throttle] Value for ${name} ("${raw}") exceeds max ${max} — clamping to ${max}`);
@@ -45,6 +69,11 @@ const MAX_CONCURRENT = _resolveMaxConcurrent();
 // Task #1554 — default raised from 120 000 ms → 180 000 ms so legitimate
 // long-running sessions can wait for a slot without premature failure.
 // Upper bound ensures the queue still expires and rejects under overload.
+// Task #1583 — readEnvInt now clamps numeric-below-floor values to min
+// (1000 ms) rather than falling back to the large default. A deployment that
+// previously had e.g. THROTTLE_QUEUE_TIMEOUT_MS=500 was silently running at
+// 180 000 ms; it now correctly runs at 1000 ms. A boot-time warning is emitted
+// once. Non-integer strings ("abc", "1e9", "0x10") still fall back to default.
 const QUEUE_TIMEOUT_MS = readEnvInt("THROTTLE_QUEUE_TIMEOUT_MS", 180000, 1000, QUEUE_TIMEOUT_UPPER_BOUND);
 
 console.log(

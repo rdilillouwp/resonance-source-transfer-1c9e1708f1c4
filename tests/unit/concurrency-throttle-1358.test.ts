@@ -131,17 +131,24 @@ describe("withConcurrencyThrottle — queue cap (MAX_CONCURRENT=2)", () => {
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Env-parsing boundary coverage (Task #1580, step 7)
+// Env-parsing boundary coverage (Task #1580 step 7, extended by Task #1583)
 //
 // Verifies observable acceptance/rejection of boundary env values without
 // inspecting readEnvInt internals. Each case uses a fresh module instance.
+//
+// Two distinct paths (Task #1583):
+//   INVALID (non-integer strings)      → defaultValue (180 000 ms)
+//   NUMERIC-BELOW-FLOOR (plain ints)   → min (1 000 ms), NOT default
 // ─────────────────────────────────────────────────────────────────────────────
 describe("THROTTLE_QUEUE_TIMEOUT_MS env parsing — boundary values", () => {
   afterEach(() => {
     delete process.env.THROTTLE_QUEUE_TIMEOUT_MS;
     delete process.env.MAX_CONCURRENT_AI_CALLS;
     vi.resetModules();
+    vi.restoreAllMocks();
   });
+
+  // ── Valid values ────────────────────────────────────────────────────────────
 
   it("value '1000' (at floor) is accepted — timeout fires and rejects queued caller", async () => {
     process.env.MAX_CONCURRENT_AI_CALLS = "2";
@@ -163,25 +170,6 @@ describe("THROTTLE_QUEUE_TIMEOUT_MS env parsing — boundary values", () => {
     await Promise.allSettled([h1, h2]);
   }, 10_000);
 
-  it("non-numeric value 'abc' falls back to default — queued caller admitted at 600 ms", async () => {
-    process.env.MAX_CONCURRENT_AI_CALLS = "2";
-    process.env.THROTTLE_QUEUE_TIMEOUT_MS = "abc";
-    vi.resetModules();
-    const { withConcurrencyThrottle: t } = await import(
-      "../../server/lib/runtime/concurrency-throttle"
-    );
-
-    // With default fallback (180 000 ms), a caller queued for 600 ms should
-    // be admitted once slots free — it must NOT timeout.
-    const h1 = t(async () => { await new Promise(r => setTimeout(r, 600)); });
-    const h2 = t(async () => { await new Promise(r => setTimeout(r, 600)); });
-    let admitted = false;
-    const p3 = t(async () => { admitted = true; });
-
-    await Promise.all([h1, h2, p3]);
-    expect(admitted).toBe(true);
-  });
-
   it("value '5000' is accepted — queued caller admitted quickly, not timed out", async () => {
     process.env.MAX_CONCURRENT_AI_CALLS = "2";
     process.env.THROTTLE_QUEUE_TIMEOUT_MS = "5000";
@@ -192,6 +180,158 @@ describe("THROTTLE_QUEUE_TIMEOUT_MS env parsing — boundary values", () => {
 
     // Slots held for 200 ms (well within 5000 ms). The queued caller should
     // be admitted — verifying 5000 ms was accepted as a valid timeout.
+    const h1 = t(async () => { await new Promise(r => setTimeout(r, 200)); });
+    const h2 = t(async () => { await new Promise(r => setTimeout(r, 200)); });
+    let admitted = false;
+    const p3 = t(async () => { admitted = true; });
+
+    await Promise.all([h1, h2, p3]);
+    expect(admitted).toBe(true);
+  });
+
+  // ── Numeric-below-floor: CLAMP to min (Task #1583) ──────────────────────────
+  // These are valid plain integers set intentionally low. They must clamp to
+  // the 1000 ms floor, NOT fall back to the 180 000 ms default. The behavioral
+  // proof: slot-holders at 1200 ms cause the queued caller to be REJECTED,
+  // which would not happen if the effective timeout were 180 000 ms.
+
+  it("value '500' (below floor) clamps to 1000 ms — queued caller rejected at ~1000 ms", async () => {
+    process.env.MAX_CONCURRENT_AI_CALLS = "2";
+    process.env.THROTTLE_QUEUE_TIMEOUT_MS = "500";
+    vi.resetModules();
+    const warnSpy = vi.spyOn(console, "warn");
+    const { withConcurrencyThrottle: t } = await import(
+      "../../server/lib/runtime/concurrency-throttle"
+    );
+
+    // Confirm warning mentions clamping (not "not a valid integer" / not default).
+    expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining("clamping to"));
+    expect(warnSpy).not.toHaveBeenCalledWith(expect.stringContaining("not a valid integer"));
+
+    // Behavioral proof: effective timeout is 1000 ms (clamped), not 180 000 ms.
+    const h1 = t(async () => { await new Promise(r => setTimeout(r, 1200)); });
+    const h2 = t(async () => { await new Promise(r => setTimeout(r, 1200)); });
+
+    await expect(
+      t(async () => { return "should_not_resolve"; }),
+    ).rejects.toThrow(/Throttle queue wait timed out/);
+
+    await Promise.allSettled([h1, h2]);
+  }, 10_000);
+
+  it("value '999' (one below floor) clamps to 1000 ms — queued caller rejected", async () => {
+    process.env.MAX_CONCURRENT_AI_CALLS = "2";
+    process.env.THROTTLE_QUEUE_TIMEOUT_MS = "999";
+    vi.resetModules();
+    const { withConcurrencyThrottle: t } = await import(
+      "../../server/lib/runtime/concurrency-throttle"
+    );
+
+    const h1 = t(async () => { await new Promise(r => setTimeout(r, 1200)); });
+    const h2 = t(async () => { await new Promise(r => setTimeout(r, 1200)); });
+
+    await expect(
+      t(async () => { return "should_not_resolve"; }),
+    ).rejects.toThrow(/Throttle queue wait timed out/);
+
+    await Promise.allSettled([h1, h2]);
+  }, 10_000);
+
+  it("value '0' (below floor) clamps to 1000 ms — queued caller rejected", async () => {
+    process.env.MAX_CONCURRENT_AI_CALLS = "2";
+    process.env.THROTTLE_QUEUE_TIMEOUT_MS = "0";
+    vi.resetModules();
+    const { withConcurrencyThrottle: t } = await import(
+      "../../server/lib/runtime/concurrency-throttle"
+    );
+
+    const h1 = t(async () => { await new Promise(r => setTimeout(r, 1200)); });
+    const h2 = t(async () => { await new Promise(r => setTimeout(r, 1200)); });
+
+    await expect(
+      t(async () => { return "should_not_resolve"; }),
+    ).rejects.toThrow(/Throttle queue wait timed out/);
+
+    await Promise.allSettled([h1, h2]);
+  }, 10_000);
+
+  it("value '-1' (negative, below floor) clamps to 1000 ms — queued caller rejected", async () => {
+    process.env.MAX_CONCURRENT_AI_CALLS = "2";
+    process.env.THROTTLE_QUEUE_TIMEOUT_MS = "-1";
+    vi.resetModules();
+    const { withConcurrencyThrottle: t } = await import(
+      "../../server/lib/runtime/concurrency-throttle"
+    );
+
+    const h1 = t(async () => { await new Promise(r => setTimeout(r, 1200)); });
+    const h2 = t(async () => { await new Promise(r => setTimeout(r, 1200)); });
+
+    await expect(
+      t(async () => { return "should_not_resolve"; }),
+    ).rejects.toThrow(/Throttle queue wait timed out/);
+
+    await Promise.allSettled([h1, h2]);
+  }, 10_000);
+
+  // ── Invalid (non-integer strings): fall back to DEFAULT (Task #1583) ────────
+  // These are not valid integers at all. They must fall back to defaultValue
+  // (180 000 ms), NOT clamp to the floor. Behavioral proof: with a 180 000 ms
+  // timeout, slot-holders at 600 ms release before timeout and the queued
+  // caller is admitted (not rejected).
+
+  it("non-integer 'abc' falls back to default — queued caller admitted within 600 ms", async () => {
+    process.env.MAX_CONCURRENT_AI_CALLS = "2";
+    process.env.THROTTLE_QUEUE_TIMEOUT_MS = "abc";
+    vi.resetModules();
+    const warnSpy = vi.spyOn(console, "warn");
+    const { withConcurrencyThrottle: t } = await import(
+      "../../server/lib/runtime/concurrency-throttle"
+    );
+
+    // Confirm warning mentions "not a valid integer" (not "clamping to").
+    expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining("not a valid integer"));
+    expect(warnSpy).not.toHaveBeenCalledWith(expect.stringContaining("clamping to"));
+
+    const h1 = t(async () => { await new Promise(r => setTimeout(r, 600)); });
+    const h2 = t(async () => { await new Promise(r => setTimeout(r, 600)); });
+    let admitted = false;
+    const p3 = t(async () => { admitted = true; });
+
+    await Promise.all([h1, h2, p3]);
+    expect(admitted).toBe(true);
+  });
+
+  it("float '500.5' falls back to default (not integer) — queued caller admitted within 600 ms", async () => {
+    process.env.MAX_CONCURRENT_AI_CALLS = "2";
+    process.env.THROTTLE_QUEUE_TIMEOUT_MS = "500.5";
+    vi.resetModules();
+    const warnSpy = vi.spyOn(console, "warn");
+    const { withConcurrencyThrottle: t } = await import(
+      "../../server/lib/runtime/concurrency-throttle"
+    );
+
+    expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining("not a valid integer"));
+
+    const h1 = t(async () => { await new Promise(r => setTimeout(r, 600)); });
+    const h2 = t(async () => { await new Promise(r => setTimeout(r, 600)); });
+    let admitted = false;
+    const p3 = t(async () => { admitted = true; });
+
+    await Promise.all([h1, h2, p3]);
+    expect(admitted).toBe(true);
+  });
+
+  it("scientific notation '1e9' falls back to default (not integer) — queued caller admitted", async () => {
+    process.env.MAX_CONCURRENT_AI_CALLS = "2";
+    process.env.THROTTLE_QUEUE_TIMEOUT_MS = "1e9";
+    vi.resetModules();
+    const warnSpy = vi.spyOn(console, "warn");
+    const { withConcurrencyThrottle: t } = await import(
+      "../../server/lib/runtime/concurrency-throttle"
+    );
+
+    expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining("not a valid integer"));
+
     const h1 = t(async () => { await new Promise(r => setTimeout(r, 200)); });
     const h2 = t(async () => { await new Promise(r => setTimeout(r, 200)); });
     let admitted = false;
