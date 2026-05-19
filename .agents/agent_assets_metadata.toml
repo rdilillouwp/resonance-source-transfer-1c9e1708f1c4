@@ -2652,3 +2652,15 @@ id = "XOxQgedwD-qljm2wVDor6"
 uri = "file://.local/qa/buyer-persona-safe/2026-05-19T01-40-26-982Z/all-results.json"
 type = "unspecified"
 title = "all-results.json (18 runs)"
+
+[[outputs]]
+id = "fW6UC03gPCgN5dr3anqVR"
+uri = "file://.local/qa/buyer-persona-safe/2026-05-19T02-23-36-704Z/BUYER-PERSONA-SUMMARY.md"
+type = "text"
+title = "BUYER-PERSONA-SUMMARY.md — 18/18 advisory or better, 6/6 verticals demo-safe"
+
+[[outputs]]
+id = "mMx9NWzfFi7w1f_2gb5Oi"
+uri = "file://.local/qa/buyer-persona-safe/2026-05-19T02-23-36-704Z/all-results.json"
+type = "unspecified"
+title = "all-results.json — full session data for all 18 prompts"

@@ -25,9 +25,7 @@ import { fileURLToPath } from "node:url";
 const __filename = fileURLToPath(import.meta.url);
 const __dirname  = dirname(__filename);
 
-const ADMIN_AUTH_TOKEN =
-  process.env.ADMIN_AUTH_TOKEN ??
-  "a9bfbd94afe42f78a0cda092a0560dd41617802175bfd3abb202b2df2bf77356";
+const ADMIN_AUTH_TOKEN = process.env.ADMIN_AUTH_TOKEN ?? "";
 const BASE_URL      = process.env.BASE_URL ?? "http://localhost:5000";
 const SUBMIT_GAP_MS = process.env.SUBMIT_GAP_MS ?? "4000";
 
@@ -36,24 +34,24 @@ const SUBMIT_GAP_MS = process.env.SUBMIT_GAP_MS ?? "4000";
 const PREFAB_INVITE_CODES =
   process.env.PREFAB_INVITE_CODES ??
   JSON.stringify([
-    {"id":"LEGAL-1","code":"BPQPRELEGAL1","inviteId":6171},
-    {"id":"LEGAL-2","code":"BPQPRELEGAL2","inviteId":6172},
-    {"id":"LEGAL-3","code":"BPQPRELEGAL3","inviteId":6173},
-    {"id":"RIA-1","code":"BPQPRERIA1","inviteId":6174},
-    {"id":"RIA-2","code":"BPQPRERIA2","inviteId":6175},
-    {"id":"RIA-3","code":"BPQPRERIA3","inviteId":6176},
-    {"id":"AIGOV-1","code":"BPQPREAIGOV1","inviteId":6177},
-    {"id":"AIGOV-2","code":"BPQPREAIGOV2","inviteId":6178},
-    {"id":"AIGOV-3","code":"BPQPREAIGOV3","inviteId":6179},
-    {"id":"REGTECH-1","code":"BPQPREREGTECH1","inviteId":6180},
-    {"id":"REGTECH-2","code":"BPQPREREGTECH2","inviteId":6181},
-    {"id":"REGTECH-3","code":"BPQPREREGTECH3","inviteId":6182},
-    {"id":"LEGALOPS-1","code":"BPQPRELEGALOPS1","inviteId":6183},
-    {"id":"LEGALOPS-2","code":"BPQPRELEGALOPS2","inviteId":6184},
-    {"id":"LEGALOPS-3","code":"BPQPRELEGALOPS3","inviteId":6185},
-    {"id":"MEDIA-1","code":"BPQPREMEDIA1","inviteId":6186},
-    {"id":"MEDIA-2","code":"BPQPREMEDIA2","inviteId":6187},
-    {"id":"MEDIA-3","code":"BPQPREMEDIA3","inviteId":6188},
+    {"id":"LEGAL-1","code":"BPQPR3LEGAL1","inviteId":6207},
+    {"id":"LEGAL-2","code":"BPQPR3LEGAL2","inviteId":6208},
+    {"id":"LEGAL-3","code":"BPQPR3LEGAL3","inviteId":6209},
+    {"id":"RIA-1","code":"BPQPR3RIA1","inviteId":6210},
+    {"id":"RIA-2","code":"BPQPR3RIA2","inviteId":6211},
+    {"id":"RIA-3","code":"BPQPR3RIA3","inviteId":6212},
+    {"id":"AIGOV-1","code":"BPQPR3AIGOV1","inviteId":6213},
+    {"id":"AIGOV-2","code":"BPQPR3AIGOV2","inviteId":6214},
+    {"id":"AIGOV-3","code":"BPQPR3AIGOV3","inviteId":6215},
+    {"id":"REGTECH-1","code":"BPQPR3REGTECH1","inviteId":6216},
+    {"id":"REGTECH-2","code":"BPQPR3REGTECH2","inviteId":6217},
+    {"id":"REGTECH-3","code":"BPQPR3REGTECH3","inviteId":6218},
+    {"id":"LEGALOPS-1","code":"BPQPR3LEGALOPS1","inviteId":6219},
+    {"id":"LEGALOPS-2","code":"BPQPR3LEGALOPS2","inviteId":6220},
+    {"id":"LEGALOPS-3","code":"BPQPR3LEGALOPS3","inviteId":6221},
+    {"id":"MEDIA-1","code":"BPQPR3MEDIA1","inviteId":6222},
+    {"id":"MEDIA-2","code":"BPQPR3MEDIA2","inviteId":6223},
+    {"id":"MEDIA-3","code":"BPQPR3MEDIA3","inviteId":6224},
   ]);
 
 const safePath = join(__dirname, "run-buyer-persona-safe.ts");
