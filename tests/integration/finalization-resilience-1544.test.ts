@@ -151,6 +151,17 @@ describe("Task #1544 — finalization resilience on degraded / long-route sessio
     // directly to the synthesis / budget-guard section under test.
     await bypassClarificationPause(sessionId);
 
+    // Bypass the ghost-session watchdog: the watchdog marks any in_progress
+    // session without hasUserInput=true as 'failed' (no_input_recorded) after
+    // 30 s.  Test sessions are seeded directly without going through the normal
+    // HTTP intake path, so hasUserInput is never set.  Setting it here prevents
+    // the watchdog from racing with finalizeSession() and causing an illegal
+    // 'failed' → 'finalizing' state-machine transition.
+    await db
+      .update(sessions)
+      .set({ hasUserInput: true })
+      .where(eq(sessions.id, sessionId));
+
     return sessionId;
   }
 
