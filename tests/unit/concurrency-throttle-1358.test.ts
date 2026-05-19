@@ -340,4 +340,27 @@ describe("THROTTLE_QUEUE_TIMEOUT_MS env parsing — boundary values", () => {
     await Promise.all([h1, h2, p3]);
     expect(admitted).toBe(true);
   });
+
+  it("env var unset (undefined) falls back to default — queued caller admitted within 600 ms", async () => {
+    process.env.MAX_CONCURRENT_AI_CALLS = "2";
+    delete process.env.THROTTLE_QUEUE_TIMEOUT_MS;
+    vi.resetModules();
+    const warnSpy = vi.spyOn(console, "warn");
+    const { withConcurrencyThrottle: t } = await import(
+      "../../server/lib/runtime/concurrency-throttle"
+    );
+
+    // Undefined → defaultValue (180 000 ms). No warning should be emitted.
+    expect(warnSpy).not.toHaveBeenCalledWith(expect.stringContaining("not a valid integer"));
+    expect(warnSpy).not.toHaveBeenCalledWith(expect.stringContaining("clamping to"));
+
+    // With default timeout (180 000 ms), slots freed at 600 ms admit p3 before timeout.
+    const h1 = t(async () => { await new Promise(r => setTimeout(r, 600)); });
+    const h2 = t(async () => { await new Promise(r => setTimeout(r, 600)); });
+    let admitted = false;
+    const p3 = t(async () => { admitted = true; });
+
+    await Promise.all([h1, h2, p3]);
+    expect(admitted).toBe(true);
+  });
 });
