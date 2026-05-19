@@ -26,7 +26,7 @@ function makeDecisionState(overrides: Partial<DecisionState> = {}): DecisionStat
     baselineContrastLine: null,
     assumptionStatus: { assumptions: [] },
     stability: {
-      confidenceScore: 0.8,
+      confidenceScore: 80,
       stabilityVerdict: "stable",
       volatilityLevel: "low",
       reversalThreshold: "Revenue drops below $500k",
@@ -109,7 +109,7 @@ describe("buildAuthoritativeSynthesisState (#1576)", () => {
     expect(result.governing.primaryRisk).toBe("Liquidity shortfall in Q3");
     expect(result.governing.recommendedAction).toBe("Sign the contract");
     expect(result.governing.reversalThreshold).toBe("Revenue drops below $500k");
-    expect(result.governing.confidenceScore).toBe(0.8);
+    expect(result.governing.confidenceScore).toBe(80);
     expect(result.governing.confidenceLabel).toBe("high");
     expect(result.governing.stabilityVerdict).toBe("stable");
   });

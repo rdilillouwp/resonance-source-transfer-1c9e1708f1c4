@@ -114,9 +114,11 @@ function mapConfidenceLabel(
   score: number | null | undefined,
 ): "high" | "medium" | "low" | "insufficient" | null {
   if (score == null) return null;
-  if (score >= 0.75) return "high";
-  if (score >= 0.5) return "medium";
-  if (score >= 0.25) return "low";
+  // decisionState.stability.confidenceScore is on a 0–100 scale, matching
+  // decision-state.ts (e.g. default 100, capScore in 0..100 range).
+  if (score >= 75) return "high";
+  if (score >= 50) return "medium";
+  if (score >= 25) return "low";
   return "insufficient";
 }
 
@@ -296,10 +298,12 @@ export function buildAuthoritativeSynthesisState(
   if (!preSynthesisDecisionType && ds) {
     const stabVerdict = ds.stability?.stabilityVerdict;
     const volatility = ds.stability?.volatilityLevel;
-    const confScore = typeof ds.stability?.confidenceScore === "number" ? ds.stability.confidenceScore : 1;
-    if (stabVerdict === "unstable" || confScore < 0.4) {
+    // confidenceScore is 0–100; default to 100 (maximum confidence) when absent
+    // so the derivation does not incorrectly downgrade authority on missing data.
+    const confScore = typeof ds.stability?.confidenceScore === "number" ? ds.stability.confidenceScore : 100;
+    if (stabVerdict === "unstable" || confScore < 40) {
       preSynthesisDecisionType = "underdetermined";
-    } else if (volatility === "high" || confScore < 0.65) {
+    } else if (volatility === "high" || confScore < 65) {
       preSynthesisDecisionType = "conditional";
     }
     // else: remains null → preSynthesisTypeToLevel returns null → no authority downgrade
