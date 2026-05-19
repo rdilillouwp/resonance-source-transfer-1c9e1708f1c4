@@ -2277,7 +2277,7 @@ function _resolveAssState(input: SynthesisInput): AuthoritativeSynthesisState | 
   return ass;
 }
 
-function buildAuthoritativeGoverningBlock(ass: AuthoritativeSynthesisState): string {
+export function buildAuthoritativeGoverningBlock(ass: AuthoritativeSynthesisState): string {
   const { governing, synthesisAuthority } = ass;
   const lines: string[] = [];
   if (governing.finalDecision?.trim()) {
@@ -2316,7 +2316,7 @@ These governing fields were established by a multi-phase authority system during
 ===`;
 }
 
-function buildSupportingEvidenceBlock(ass: AuthoritativeSynthesisState): string {
+export function buildSupportingEvidenceBlock(ass: AuthoritativeSynthesisState): string {
   const excerpts = ass.support.selectedPhaseExcerpts;
   if (excerpts.length === 0) return "";
   const lines = excerpts.map(e => `[${e.role.toUpperCase()} EVIDENCE]\n${e.excerpt}`);
@@ -2333,7 +2333,7 @@ function _buildAssGoverningPreamble1576(input: SynthesisInput): string {
   return block ? `${block}\n\n` : "";
 }
 
-function buildDomainVoiceInstructions(voiceProfile: string): string {
+export function buildDomainVoiceInstructions(voiceProfile: string): string {
   const UNIVERSAL =
     `Write like a domain expert giving the shortest defensible answer, not like a general AI explaining the topic. No filler opening. No generic overview. No educational preamble. No invented certainty. No unsupported legal or financial advice. Sharper expert tone must not convert advisory uncertainty into false certainty. If the answer is genuinely conditional, state the condition explicitly: "[specific condition]; the defensible move is [specific action]." Never use "Possibly." as a standalone sentence.`;
   const profileInstructions: Record<string, string> = {

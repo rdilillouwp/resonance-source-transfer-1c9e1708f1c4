@@ -99,7 +99,7 @@ const GENERIC_CONSTRAINT_PATTERNS: RegExp[] = [
   /timing and tradeoff misalignment/i,
   /high-stakes governance/i,
   /key variables remain unresolved/i,
-  /^the decision tradeoff$/i,
+  /the decision tradeoff/i,
   /^generic constraint$/i,
 ];
 
