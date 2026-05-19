@@ -6682,7 +6682,7 @@ async function runSessionToCompletionInner(
       const result = await advanceSession(
         sessionId, protocol, userInput, provider, userApiKey, inputContentType,
         undefined, undefined, undefined, undefined, undefined, undefined,
-        phaseIdx, true,
+        phaseIdx, true, _effectiveGroupStart,
       );
       const llmCallsAfter = getActiveLlmCallCount();
       return {
@@ -7049,6 +7049,15 @@ export async function advanceSession(
    * entire parallel group. Must never be set by external callers.
    */
   _internalSkipLock?: boolean,
+  /**
+   * Task #1573 — internal-only: the route index of the first phase in the
+   * current parallel group. When set, the prerequisite check in
+   * advanceSessionInner only scans phases BEFORE this index, skipping
+   * co-group members that are being dispatched simultaneously. Safety is
+   * guaranteed by computeParallelGroups + commutativeWith validation.
+   * Must never be set by external callers.
+   */
+  _internalGroupStartIndex?: number,
 ): Promise<PhaseControllerResult> {
   if (!_internalSkipLock) {
     const lockAcquired = await storage.tryAcquireSessionLock(sessionId);
@@ -7073,7 +7082,7 @@ export async function advanceSession(
     // their patches via Object.assign (existing pattern at L5733).
     const initialSnapshot = await getCachedSession(sessionId);
     return await runWithPhaseContext(sessionId, initialSnapshot ?? null, () =>
-      advanceSessionInner(sessionId, protocol, userInput, provider, userApiKey, inputContentType, imageData, analysisType, signal, modelOverride, attachmentDocumentId, rawUserPrompt, _internalGroupPhaseIndex),
+      advanceSessionInner(sessionId, protocol, userInput, provider, userApiKey, inputContentType, imageData, analysisType, signal, modelOverride, attachmentDocumentId, rawUserPrompt, _internalGroupPhaseIndex, _internalGroupStartIndex),
     );
   } finally {
     decrementActiveSessions(sessionId);
@@ -7100,6 +7109,13 @@ async function advanceSessionInner(
   rawUserPrompt?: string,
   /** Task #1403 — explicit phase index override for parallel group dispatch. */
   _internalGroupPhaseIndex?: number,
+  /**
+   * Task #1573 — route index of the first phase in the current parallel group.
+   * The prerequisite check loops only up to this index instead of currentPhaseIndex,
+   * so co-group members dispatched simultaneously are not treated as missing prerequisites.
+   * Safety guaranteed by computeParallelGroups + commutativeWith validation.
+   */
+  _internalGroupStartIndex?: number,
 ): Promise<PhaseControllerResult> {
   // Task #1186 (T001): use the per-phase snapshot primed by `advanceSession`
   // when present — eliminates the duplicate read-on-entry. Falls back to a
@@ -7459,7 +7475,13 @@ async function advanceSessionInner(
       .filter(Boolean)
   );
 
-  for (let i = 0; i < currentPhaseIndex; i++) {
+  // Task #1573: when dispatched as part of a parallel group, only check phases
+  // BEFORE the group start index. Co-group members at or above _internalGroupStartIndex
+  // are being dispatched simultaneously — they are never in passedPhaseIds yet, but
+  // they are safe to co-execute (guaranteed by computeParallelGroups + commutativeWith).
+  // For serial dispatch (_internalGroupStartIndex undefined), the full range is checked.
+  const _prereqScanLimit = _internalGroupStartIndex ?? currentPhaseIndex;
+  for (let i = 0; i < _prereqScanLimit; i++) {
     const priorPhase = phases[i];
     if (!passedPhaseIds.has(priorPhase.id)) {
       const blockSignal: PhaseCompletionSignal = {

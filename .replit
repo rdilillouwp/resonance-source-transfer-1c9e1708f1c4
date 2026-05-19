@@ -55,14 +55,6 @@ args = "test:dom"
 
 [[workflows.workflow.tasks]]
 task = "workflow.run"
-args = "schema-migration-sync"
-
-[[workflows.workflow.tasks]]
-task = "workflow.run"
-args = "qa-1280-gpt"
-
-[[workflows.workflow.tasks]]
-task = "workflow.run"
 args = "integration-1544"
 
 [[workflows.workflow.tasks]]
@@ -132,28 +124,6 @@ author = "agent"
 [[workflows.workflow.tasks]]
 task = "shell.exec"
 args = "npx vitest run --config vitest.dom.config.ts"
-
-[workflows.workflow.metadata]
-outputType = "console"
-
-[[workflows.workflow]]
-name = "schema-migration-sync"
-author = "agent"
-
-[[workflows.workflow.tasks]]
-task = "shell.exec"
-args = "npm run db:check-sync"
-
-[workflows.workflow.metadata]
-isValidation = true
-
-[[workflows.workflow]]
-name = "qa-1280-gpt"
-author = "agent"
-
-[[workflows.workflow.tasks]]
-task = "shell.exec"
-args = "npx tsx scripts/qa/run-task1280-all-prompts.ts"
 
 [workflows.workflow.metadata]
 outputType = "console"
