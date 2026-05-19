@@ -2682,3 +2682,9 @@ id = "KkuwlYtuNg_rQT1_pYmU3"
 uri = "file://.local/qa/diagnosis-2026-05-19/COMBINED.md"
 type = "text"
 title = "Output-Quality Diagnostic Dump — Synthesis Internals + 3 Sample Outputs"
+
+[[outputs]]
+id = "7jSFJUiaHF-1aW3R807EN"
+uri = "file://audit-report-2026-05-19.md"
+type = "text"
+title = "Production-Readiness Integrity Audit — 2026-05-19"
