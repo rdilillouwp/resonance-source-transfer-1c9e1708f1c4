@@ -7933,7 +7933,7 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
   const _assV1Enabled = featureFlags.authoritativeSynthesisStateV1;
   let _preResolved = _assV1Enabled ? (input.authoritativeSynthesisState ?? null) : null;
   if (_preResolved != null && !_assHasGoverningFields(_preResolved)) {
-    console.log(`[ASS] Session ${input.sessionId ?? "?"}: ASS has no governing fields — falling back to legacy synthesis path`);
+    console.log(`[ASS] builder failed or returned empty — falling back to legacy synthesis path`);
     _preResolved = null;
   }
   const _dispatchInput: SynthesisInput = (_preResolved === input.authoritativeSynthesisState)
@@ -7994,8 +7994,30 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
       if (!hasSpecificity && synthElapsedMs < 90_000) {
         try {
           const retryResult = await _synthesizeFinalAnswerImpl(_dispatchInput);
-          gatedResult = retryResult;
-          if (!_checkOutputSpecificity(retryResult.synthesizedOutput ?? "", _dispatchInput.originalUserInput)) {
+          // Task #1576 CR3 — Re-apply personal-advisory structural post-pass on the retry
+          // result to avoid quality regression on that route when specificity retry fires.
+          // Mirrors the primary path (lines ~7951-7979) so the same gate runs in both cases.
+          let _retryGated = retryResult;
+          if (retryResult.synthesizedOutput?.trim()) {
+            const lockedId = (_dispatchInput.lockedRouteFamily || "").toLowerCase();
+            const routeProfileId = (_dispatchInput.routeProfile || "").toLowerCase();
+            const isAdvisoryRoute =
+              lockedId === "personal_advisory_reflection" ||
+              (lockedId === "" && routeProfileId === "personal_advisory_reflection");
+            if (isAdvisoryRoute) {
+              const retryGateOutcome = await runPersonalAdvisoryQualityGate(
+                retryResult.synthesizedOutput,
+                _dispatchInput.originalUserInput,
+                "personal_advisory_reflection",
+                _dispatchInput.sessionId,
+              );
+              if (retryGateOutcome.expansionAttempted) {
+                _retryGated = { ...retryResult, synthesizedOutput: retryGateOutcome.output };
+              }
+            }
+          }
+          gatedResult = _retryGated;
+          if (!_checkOutputSpecificity(_retryGated.synthesizedOutput ?? "", _dispatchInput.originalUserInput)) {
             console.log(`[ASS] Session ${_dispatchInput.sessionId ?? "?"}: lowSpecificity=true after retry — delivering output unchanged`);
             gatedResult = { ...gatedResult, lowSpecificity: true };
           }

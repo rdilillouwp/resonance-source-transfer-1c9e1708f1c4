@@ -2917,7 +2917,7 @@ Return ONLY the question text, nothing else.`,
             });
           } catch (assErr) {
             console.log(
-              `[ASS] Session ${sessionId}: builder failed — falling back to legacy synthesis path`,
+              `[ASS] builder failed or returned empty — falling back to legacy synthesis path`,
               assErr instanceof Error ? assErr.message : String(assErr),
             );
           }

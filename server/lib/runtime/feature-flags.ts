@@ -184,7 +184,9 @@ export const featureFlags = {
    * switch at runtime without a process restart.
    */
   get authoritativeSynthesisStateV1(): boolean {
-    return readBoolEnv("AUTHORITATIVE_SYNTHESIS_STATE_V1", false);
+    // Task #1576: exact-match only — "1"/"on"/"yes" must not activate this flag.
+    // Operator must set AUTHORITATIVE_SYNTHESIS_STATE_V1=true explicitly.
+    return process.env.AUTHORITATIVE_SYNTHESIS_STATE_V1 === "true";
   },
   /**
    * RUNTIME_ATTRIBUTION_ENABLED — Task #1026 diagnostic-only flag.
