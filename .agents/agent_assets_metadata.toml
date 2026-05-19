@@ -2664,3 +2664,15 @@ id = "mMx9NWzfFi7w1f_2gb5Oi"
 uri = "file://.local/qa/buyer-persona-safe/2026-05-19T02-23-36-704Z/all-results.json"
 type = "unspecified"
 title = "all-results.json — full session data for all 18 prompts"
+
+[[outputs]]
+id = "goXfULoUvbh0yEV2s6z12"
+uri = "file://.local/qa/buyer-persona-safe/2026-05-19T04-51-47-452Z/BUYER-PERSONA-SUMMARY.md"
+type = "text"
+title = "BUYER-PERSONA-SUMMARY.md — Run 9 (all 5 criteria PASS)"
+
+[[outputs]]
+id = "TK75veUiYuu0rkIAkJRR5"
+uri = "file://.local/qa/buyer-persona-safe/2026-05-19T04-51-47-452Z/all-results.json"
+type = "unspecified"
+title = "all-results.json — 18 sessions, Run 9"

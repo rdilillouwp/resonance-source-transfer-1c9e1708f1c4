@@ -571,7 +571,9 @@ export async function persistCanonicalTerminalState(
       // Fix: sanitize synth with sanitizePublicOutput before the substantive
       // check and before passing to the resolver — the banned-token filter then
       // sees clean prose and the session is correctly published as "advisory".
-      const _synthSanitized = synth ? sanitizePublicOutput(synth) : null;
+      // Task #1571 Fix-B: declared as `let` so the collapse-rescue branch below
+      // can rebind it to the FOQG-repaired body read from DB.
+      let _synthSanitized = synth ? sanitizePublicOutput(synth) : null;
       // Task #1431: mutable post-recovery body. When the synthesis recovery
       // ladder succeeds (BREACH_OUTPUT_COLLAPSE path), the recovered body is
       // written to DB but _synthSanitized remains the pre-recovery (collapsed)
@@ -591,7 +593,21 @@ export async function persistCanonicalTerminalState(
       // The previous guard also required `_synthSanitized` to be truthy, which
       // silently skipped marker-only synth bodies. Drop that check so the spec
       // invariant holds for all cases where sanitization altered the content.
-      if (synth && synth !== _synthSanitized) {
+      //
+      // Task #1571 Fix-B: Guard against writing a collapsed canned-envelope back
+      // over a FOQG-repaired body. When the original synth was marker-heavy and
+      // sanitizePublicOutput strips all markers (leaving only the 201-char "I can't
+      // release" canned message), the writeback would overwrite the repaired body that
+      // FOQG (Fix-A) already wrote to DB. Gate: skip the writeback when the sanitized
+      // result is ≤ 300 chars AND the original synth was substantive (> 300 chars) —
+      // this is the marker-dominated collapse signature. The resolver receives
+      // _synthSanitized in memory (still stripped clean) while the DB retains the
+      // already-repaired body written by Fix-A.
+      const _synthSanitizedIsCollapsed =
+        synth !== null &&
+        synth.length > 300 &&
+        (_synthSanitized ?? "").length <= 300;
+      if (synth && synth !== _synthSanitized && !_synthSanitizedIsCollapsed) {
         await storage.updateSessionSynthesizedOutput(sessionId, _synthSanitized ?? "");
         console.log(
           `[BLOCK-MARKER-WRITEBACK] Session ${sessionId}: synthesizedOutput had BLOCK_* markers — persisted sanitized version (${synth.length} → ${(_synthSanitized ?? "").length} chars)`,
@@ -604,6 +620,33 @@ export async function persistCanonicalTerminalState(
           writebackPerformed: true,
           field: "synthesizedOutput",
         });
+      } else if (_synthSanitizedIsCollapsed) {
+        // Task #1571 Fix-B continued: Re-read the DB to get the FOQG-repaired body
+        // (written by Fix-A in phase-controller). The in-memory `_synthSanitized` is the
+        // collapsed canned-envelope; the DB now holds the substantive repaired body.
+        // Re-reading and reassigning `_synthSanitized` (now a `let`) gives the resolver
+        // the correct content instead of the 201-char collapsed envelope.
+        try {
+          const _refreshedSession = await storage.getSession(sessionId);
+          const _refreshedSynth = _refreshedSession?.synthesizedOutput ?? null;
+          if (_refreshedSynth && _refreshedSynth.length > (_synthSanitized ?? "").length) {
+            const _refreshedSanitized = sanitizePublicOutput(_refreshedSynth);
+            if (_refreshedSanitized.length > 300) {
+              _synthSanitized = _refreshedSanitized;
+              console.log(
+                `[BLOCK-MARKER-WRITEBACK] Session ${sessionId}: re-read DB after collapse — upgraded _synthSanitized to ${_refreshedSanitized.length} chars from FOQG-repaired body`,
+              );
+            }
+          }
+        } catch (_refreshErr: unknown) {
+          console.warn(
+            `[BLOCK-MARKER-WRITEBACK] Session ${sessionId}: DB re-read after collapse failed (non-blocking): ` +
+            `${_refreshErr instanceof Error ? _refreshErr.message : String(_refreshErr)}`,
+          );
+        }
+        console.log(
+          `[BLOCK-MARKER-WRITEBACK] Session ${sessionId}: sanitized result was collapsed — skipping writeback, _synthSanitized now ${(_synthSanitized ?? "").length} chars`,
+        );
       }
       // Task #1306 Bug-I (P12 non-hard-fail ADES path): for decision-type sessions
       // where ADES ran to completion (no hard-fail) and produced a substantive

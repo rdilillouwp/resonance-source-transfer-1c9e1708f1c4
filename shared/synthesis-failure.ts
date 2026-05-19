@@ -126,6 +126,21 @@ export const ROUTE_PROMPT_SHAPE_SIGNALS: Partial<Record<SynthesisRouteFamily, re
     "family", "friend", "friends", "lonely", "longing", "ache", "aching",
     "grief", "mourning", "depressed", "depression", "anxious", "anxiety",
     "interpret", "interpretation", "appears to express",
+    // Professional / organizational advisory signals — professional advisory
+    // prompts (e.g. "how should we implement X policy") share the personal-advisory
+    // framing of seeking guidance for a specific situation without being a research
+    // comparison or an ethics dilemma. These signals ensure prompts that contain
+    // zero personal-emotional vocabulary but are still advisory in nature don't
+    // erroneously trigger route_prompt_mismatch.
+    "what are", "what should", "how should", "how do we", "how to",
+    "our team", "our department", "our organization", "our firm",
+    "we need", "we are", "we have", "we want", "we must",
+    "implement", "implementing", "implementation", "policy", "policies",
+    "governance", "legal", "counsel", "attorney", "lawyer",
+    "practice", "practitioner", "professional", "department", "organization",
+    "recommend", "recommendation", "guide", "guidance", "approach",
+    "best practice", "obligation", "obligations", "responsibility",
+    "compliance", "compliant", "procedure", "procedures",
   ],
   decision_ethics_tradeoff: [
     "should", "ought", "must", "right", "wrong", "ethical", "ethics",
@@ -174,6 +189,21 @@ export const ROUTE_PROMPT_SHAPE_SIGNALS: Partial<Record<SynthesisRouteFamily, re
     "claim", "claims", "evaluate", "evaluation", "synthesize",
     "synthesis", "rebut", "rebuttal", "counterargument",
     "objection", "objections", "support", "refute", "establish",
+    // Legal / compliance / professional domain signals
+    // These appear in professional advisory prompts that the route classifier
+    // correctly maps to research_analysis_evidence (legal analysis, regulatory
+    // compliance, technical due-diligence) but whose vocabulary is professional
+    // rather than academic.
+    "legal", "law", "lawyer", "attorney", "counsel", "court",
+    "contract", "agreement", "clause", "liability", "indemnif",
+    "compliance", "comply", "compliant", "regulation", "regulatory",
+    "requirement", "requirements", "documentation", "document",
+    "due diligence", "fiduciary", "obligation", "obligations",
+    "exposure", "risk", "risks", "assess", "assessment",
+    "policy", "policies", "procedure", "procedures", "standard",
+    "standards", "audit", "auditing", "oversight", "governance",
+    "vendor", "client", "disclosure", "enforce", "enforcement",
+    "jurisdiction", "applicable", "provision", "provisions",
   ],
 };
 

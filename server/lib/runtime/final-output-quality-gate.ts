@@ -769,14 +769,23 @@ async function gateOneOutput(
     }
   }
 
-  // Re-check markup in repaired output
-  if (containsAnyMarkup(repairedOutput)) {
-    const reSanitized = stripRawMarkup(repairedOutput);
-    if (containsAnyMarkup(reSanitized) || reSanitized.length === 0) {
-      console.error(`${tag}: WITHHOLD — repaired output still contains markup`);
-      return { output: workingOutput, wasRepaired, failedChecks, withholdReason: "markup_in_repaired_output" };
-    }
-    repairedOutput = reSanitized;
+  // Re-check markup in repaired output (also strip PHASE STATUS: BLOCKED sections via
+  // full sanitizePublicOutput — the LLM repair may echo blocked-section prose from the
+  // context it was given, which containsAnyMarkup does not catch but sanitizePublicOutput
+  // will strip, and which would otherwise survive into the finalization gate and collapse
+  // the body back to the canned 201-char withhold envelope).
+  const _repairedStripped = stripRawMarkup(repairedOutput);
+  if (_repairedStripped.length === 0) {
+    console.error(`${tag}: WITHHOLD — repaired output collapsed to empty after full sanitize`);
+    return { output: workingOutput, wasRepaired, failedChecks, withholdReason: "markup_in_repaired_output" };
+  }
+  if (containsAnyMarkup(_repairedStripped)) {
+    console.error(`${tag}: WITHHOLD — repaired output still contains markup after sanitize`);
+    return { output: workingOutput, wasRepaired, failedChecks, withholdReason: "markup_in_repaired_output" };
+  }
+  if (_repairedStripped !== repairedOutput) {
+    console.log(`${tag}: repaired output sanitized (${repairedOutput.length} → ${_repairedStripped.length} chars)`);
+    repairedOutput = _repairedStripped;
   }
 
   // Re-check refusal

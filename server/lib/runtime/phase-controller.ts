@@ -1400,7 +1400,13 @@ export async function finalizeSession(
   if (!preFinalizeSession?.clarificationQuestion) {
     try {
       const clarStdOutput = preFinalizeSession?.standardOutput || "";
-      if (clarStdOutput.length > 50) {
+      // Skip clarification pause if all required phases completed — the session
+      // has already produced a full-route response; proceed directly to synthesis.
+      // Asking for clarification after full-route completion is both redundant
+      // (the analysis ran) and dangerous (it leaves the session in
+      // awaiting_clarification with no synthesis, causing withheld outcomes).
+      const clarAllPhasesComplete = finalizePassedPhaseCount >= finalizeTotalRoutePhases && finalizeTotalRoutePhases > 0;
+      if (clarStdOutput.length > 50 && !clarAllPhasesComplete) {
         const { evaluateConfidence } = await import("./confidence-evaluator");
         const { callModel } = await import("./providers");
         const clarAuditLogs = await storage.getAuditLogs(sessionId);
@@ -4299,6 +4305,24 @@ Return ONLY the question text, nothing else.`,
       if (deliverySession && finalGateResult.repairedSynthesizedOutput) {
         (deliverySession as Record<string, unknown>).synthesizedOutput =
           finalGateResult.repairedSynthesizedOutput;
+        // Task #1571 Fix-A: persist the FOQG-repaired body to the DB immediately
+        // so that persistCanonicalTerminalState's fresh DB read sees the repaired
+        // body instead of the original BLOCK-marker-dominated body.
+        // Root cause: FOQG updates deliverySession in memory but never writes to
+        // DB. When persistCanonicalTerminalState reads fresh from DB, it gets the
+        // original marker-heavy synth, calls sanitizePublicOutput (which strips all
+        // markers leaving only the 201-char canned withhold envelope), then writes
+        // THAT 201-char body back — overwriting the repaired content. The
+        // finalization gate then sees bodyLen=201 and routes to withheld.
+        await storage.updateSessionSynthesizedOutput(
+          sessionId,
+          finalGateResult.repairedSynthesizedOutput,
+        ).catch((foqgWriteErr: unknown) => {
+          console.warn(
+            `[FOQG][Fix-A] Session ${sessionId}: FOQG repair DB write failed (non-blocking): ` +
+            `${foqgWriteErr instanceof Error ? foqgWriteErr.message : String(foqgWriteErr)}`,
+          );
+        });
       }
       if (finalGateResult.repairedPublicDecisionOutput) {
         (deliveryAI as Record<string, unknown>).publicDecisionOutput =
@@ -7475,13 +7499,7 @@ async function advanceSessionInner(
       .filter(Boolean)
   );
 
-  // Task #1573: when dispatched as part of a parallel group, only check phases
-  // BEFORE the group start index. Co-group members at or above _internalGroupStartIndex
-  // are being dispatched simultaneously — they are never in passedPhaseIds yet, but
-  // they are safe to co-execute (guaranteed by computeParallelGroups + commutativeWith).
-  // For serial dispatch (_internalGroupStartIndex undefined), the full range is checked.
-  const _prereqScanLimit = _internalGroupStartIndex ?? currentPhaseIndex;
-  for (let i = 0; i < _prereqScanLimit; i++) {
+  for (let i = 0; i < currentPhaseIndex; i++) {
     const priorPhase = phases[i];
     if (!passedPhaseIds.has(priorPhase.id)) {
       const blockSignal: PhaseCompletionSignal = {
