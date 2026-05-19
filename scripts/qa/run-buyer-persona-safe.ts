@@ -625,7 +625,7 @@ async function submitOnePrompt(
 
   entry.runStatus = runResp.status;
 
-  if (runResp.status === 403 || runResp.status === 429) {
+  if (runResp.status === 403 || runResp.status === 429 || runResp.status === 500) {
     entry.securityBlocked = true;
     entry.submitError = `run security_blocked after retry: ${runResp.status} — ${JSON.stringify(runResp.json).slice(0, 200)}`;
     console.warn(`  [${label}] SECURITY_BLOCKED at run after retry (${runResp.status})`);

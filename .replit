@@ -143,12 +143,12 @@ isValidation = true
 name = "qa-buyer-persona"
 author = "agent"
 
-[[workflows.workflow.tasks]]
-task = "shell.exec"
-args = "node --max-old-space-size=2048 node_modules/.bin/tsx scripts/qa/run-buyer-persona-direct.ts"
-
 [workflows.workflow.metadata]
 outputType = "console"
+
+[[workflows.workflow.tasks]]
+task = "shell.exec"
+args = "bash scripts/qa/launch-bp-safe-local.sh"
 
 [agent]
 integrations = ["javascript_openai_ai_integrations:2.0.0"]

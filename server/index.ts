@@ -104,7 +104,16 @@ console.log(
 // When a client disconnects mid-flight (network drop, browser navigation away,
 // proxy timeout), Node emits a "close" event on the request before the response
 // is finished. We log this so orphaned long-running AI tasks become visible in
-// operator logs, and we destroy the underlying socket to release file descriptors.
+// operator logs.
+//
+// IMPORTANT — do NOT call req.socket.destroy() here.
+// In Node.js 20+ the IncomingMessage "close" event fires as soon as the request
+// body has been fully consumed by body-parser (express.json), even when the TCP
+// connection is still perfectly alive and the handler is mid-flight on its first
+// async DB await.  Destroying the socket at that point kills every POST route
+// that performs any async work before sending a response (login, invite-redeem,
+// run submission, …).  Genuinely stalled connections are cleaned up by the
+// HTTP-level requestTimeout (600 s) configured above.
 httpServer.on("request", (req, res) => {
   // Timeout: requestTimeout fired — the socket is still alive but the request
   // stalled. Node will auto-destroy the socket; we log for observability.
@@ -114,18 +123,14 @@ httpServer.on("request", (req, res) => {
     );
   });
 
-  // Abort: client disconnected before the response completed.
-  // `res.writableEnded` guards against spurious close events that fire after a
-  // normal completed response.
+  // Observability only: log when the response was not completed before the
+  // request stream closed.  Socket teardown is intentionally omitted — see
+  // the note above.
   req.once("close", () => {
     if (!res.writableEnded) {
       console.warn(
         `[http-abort] client_disconnected method=${req.method} url=${req.url ?? "?"} — response was not completed; orphaned work may still be running`,
       );
-      // Ensure the socket is torn down so kernel file descriptors are released.
-      if (req.socket && !req.socket.destroyed) {
-        req.socket.destroy();
-      }
     }
   });
 });

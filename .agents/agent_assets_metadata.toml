@@ -2640,3 +2640,15 @@ id = "VHKwm8SEruUWPvMONg_Hj"
 uri = "file://.local/qa/buyer-persona-direct/2026-05-18T22-35-55-562Z/CREATIVE-2.json"
 type = "unspecified"
 title = "CREATIVE-2 — Audio AI right-of-publicity / Lanham Act"
+
+[[outputs]]
+id = "3jQIX-mzrr60yYil4zFxR"
+uri = "file://.local/qa/buyer-persona-safe/2026-05-19T01-40-26-982Z/BUYER-PERSONA-SUMMARY.md"
+type = "text"
+title = "BUYER-PERSONA-SUMMARY.md"
+
+[[outputs]]
+id = "XOxQgedwD-qljm2wVDor6"
+uri = "file://.local/qa/buyer-persona-safe/2026-05-19T01-40-26-982Z/all-results.json"
+type = "unspecified"
+title = "all-results.json (18 runs)"
