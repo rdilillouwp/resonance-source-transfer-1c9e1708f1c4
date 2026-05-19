@@ -1,0 +1,419 @@
+/**
+ * Task #1576 — Authoritative Synthesis State
+ *
+ * Bridges the DecisionState authority graph to the synthesis layer.
+ * Instead of synthesis consuming a flat pile of phase prose, this module
+ * produces a compact authority object that encodes:
+ *   - what became governing (finalDecision, dominantConstraint, primaryRisk, …)
+ *   - what supports it (selected phase excerpts by role)
+ *   - what is uncertain or missing (cannotCertifyReasons)
+ *   - what domain voice is appropriate (voiceProfile)
+ *
+ * Feature-gated by AUTHORITATIVE_SYNTHESIS_STATE_V1=true.
+ * When the flag is OFF this module is never called and synthesis is unchanged.
+ *
+ * Fallback contract: if buildAuthoritativeSynthesisState() throws, the caller
+ * catches and passes null to synthesizeFinalAnswer — existing behavior is
+ * preserved automatically.
+ */
+
+import type { DecisionState, Assumption } from "./decision-state";
+import { REQUIRED_CANONICAL_SECTIONS } from "./synthesis-quality-utils";
+
+// ─── Public types ─────────────────────────────────────────────────────────────
+
+export type VoiceProfile =
+  | "legal"
+  | "financial_compliance"
+  | "ai_governance"
+  | "regtech"
+  | "legal_ops"
+  | "media_skeptic"
+  | "general";
+
+export type AuthoritativeSynthesisState = {
+  sessionId: number;
+  routeFamily: string | null;
+  userQuestion: string;
+  governing: {
+    finalDecision?: string | null;
+    dominantConstraint?: string | null;
+    primaryRisk?: string | null;
+    recommendedAction?: string | null;
+    reversalThreshold?: string | null;
+    confidenceScore?: number | null;
+    confidenceLabel?: "high" | "medium" | "low" | "insufficient" | null;
+    stabilityVerdict?: string | null;
+  };
+  evidence: {
+    strongestSupport?: string[];
+    weakestSupport?: string[];
+    unresolvedAssumptions?: string[];
+    contradictionOutcome?: string | null;
+    groundingStatus?: string | null;
+  };
+  synthesisAuthority: {
+    governingSource: "decision_state" | "validated_phase_outputs" | "recovery" | "fallback";
+    authorityLevel: "complete" | "partial" | "degraded" | "insufficient";
+    advisoryCauses: string[];
+    cannotCertifyReasons: string[];
+  };
+  domain: {
+    buyerVertical?: string | null;
+    voiceProfile: VoiceProfile;
+    forbiddenTone: string[];
+    requiredEmphasis: string[];
+  };
+  support: {
+    selectedPhaseExcerpts: Array<{
+      phaseId: string;
+      role: "governing" | "supporting" | "contradiction" | "risk" | "action" | "uncertainty";
+      excerpt: string;
+    }>;
+    excludedSignals: Array<{
+      phaseId: string;
+      reason: string;
+    }>;
+  };
+};
+
+export interface BuildAuthoritativeSynthesisStateParams {
+  sessionId: number;
+  decisionState: DecisionState | null | undefined;
+  validPhaseArtifacts: Array<{ phaseId: string; output: string }>;
+  userInput: string;
+  routeFamily: string | null;
+  preSynthesisDecisionType?: "deterministic" | "conditional" | "underdetermined" | null;
+  buyerVertical?: string | null;
+  publicationSignals?: {
+    advisoryCauses?: string[];
+    cannotCertifyReasons?: string[];
+  } | null;
+}
+
+// ─── Generic constraint patterns ──────────────────────────────────────────────
+
+const GENERIC_CONSTRAINT_PATTERNS: RegExp[] = [
+  /timing and tradeoff misalignment/i,
+  /high-stakes governance/i,
+  /key variables remain unresolved/i,
+  /^the decision tradeoff$/i,
+  /^generic constraint$/i,
+];
+
+export function isGenericConstraint(s: string | null | undefined): boolean {
+  if (!s?.trim()) return false;
+  return GENERIC_CONSTRAINT_PATTERNS.some(p => p.test(s.trim()));
+}
+
+// ─── Confidence score → label ─────────────────────────────────────────────────
+
+function mapConfidenceLabel(
+  score: number | null | undefined,
+): "high" | "medium" | "low" | "insufficient" | null {
+  if (score == null) return null;
+  if (score >= 0.75) return "high";
+  if (score >= 0.5) return "medium";
+  if (score >= 0.25) return "low";
+  return "insufficient";
+}
+
+// ─── Authority level ordinal (lower = more conservative) ─────────────────────
+
+const AUTH_LEVEL_ORDINAL: Record<string, number> = {
+  complete: 3,
+  partial: 2,
+  degraded: 1,
+  insufficient: 0,
+};
+
+function lowerAuthorityLevel(
+  a: "complete" | "partial" | "degraded" | "insufficient",
+  b: "complete" | "partial" | "degraded" | "insufficient",
+): "complete" | "partial" | "degraded" | "insufficient" {
+  return AUTH_LEVEL_ORDINAL[a] <= AUTH_LEVEL_ORDINAL[b] ? a : b;
+}
+
+// ─── Phase output scoring ────────────────────────────────────────────────────
+
+function scorePhaseOutput(output: string): number {
+  let score = output.length;
+  for (const section of REQUIRED_CANONICAL_SECTIONS) {
+    if (output.includes(section)) score += 1000;
+  }
+  return score;
+}
+
+// ─── Domain voice profiles ────────────────────────────────────────────────────
+
+interface VoiceConfig {
+  forbiddenTone: string[];
+  requiredEmphasis: string[];
+}
+
+const VOICE_CONFIGS: Record<VoiceProfile, VoiceConfig> = {
+  legal: {
+    forbiddenTone: ["generic disclaimer", "consult an attorney", "classroom summary", "broad legal explainer"],
+    requiredEmphasis: ["exposure", "documentation", "adversarial risk"],
+  },
+  financial_compliance: {
+    forbiddenTone: ["investment certainty", "autonomous trade framing", "generic financial education"],
+    requiredEmphasis: ["fiduciary duty", "human oversight", "audit trail", "supervision"],
+  },
+  ai_governance: {
+    forbiddenTone: ["AI hype", "vague ethics language", "generic governance lists"],
+    requiredEmphasis: ["control", "documentation", "risk prioritization"],
+  },
+  regtech: {
+    forbiddenTone: ["generic compliance summary", "unsupported legal certainty"],
+    requiredEmphasis: ["procedural", "recordkeeping", "defensibility"],
+  },
+  legal_ops: {
+    forbiddenTone: ["vendor marketing language", "AI productivity claims"],
+    requiredEmphasis: ["operational", "privilege", "due diligence"],
+  },
+  media_skeptic: {
+    forbiddenTone: ["self-congratulatory", "fake certainty", "revealing internals"],
+    requiredEmphasis: ["falsifiability", "evidence burden", "verification limits"],
+  },
+  general: {
+    forbiddenTone: [],
+    requiredEmphasis: [],
+  },
+};
+
+// ─── Voice profile inference ─────────────────────────────────────────────────
+// Conservative: no buyer context invented. Priority order:
+//   1. explicit buyerVertical from session metadata
+//   2. conservative keyword inference from prompt text
+//   3. general (default)
+
+function inferVoiceProfileFromPrompt(userInput: string): VoiceProfile {
+  const lower = userInput.toLowerCase();
+  if (/\b(non.?compete|attorney|counsel|privilege|litigation|indemnif|liability|legal\s+exposure|breach\s+of\s+contract)\b/.test(lower)) return "legal";
+  if (/\b(fiduciary|ria\b|investment\s+advis[eo]r?|aml|kyc|\bsec\b|\bfinra\b|suitability|supervision\s+review)\b/.test(lower)) return "financial_compliance";
+  if (/\b(ai\s+governance|model\s+card|nist\s+ai|responsible\s+ai|ai\s+risk\s+frame|eu\s+ai\s+act|high.?risk\s+ai)\b/.test(lower)) return "ai_governance";
+  if (/\b(regtech|recordkeeping\s+rule|regulator(y)?\s+report|audit\s+trail\s+require|sdn\s+screen|continuous\s+screen)\b/.test(lower)) return "regtech";
+  if (/\b(legal\s+ops|legal\s+operations|legal\s+department|e.?discovery|matter\s+management|legal\s+tech)\b/.test(lower)) return "legal_ops";
+  if (/\b(falsifiab|media\s+bias|misinformation|disinformation|fact.?check|journalism\s+standard)\b/.test(lower)) return "media_skeptic";
+  return "general";
+}
+
+function inferVoiceProfile(
+  buyerVertical: string | null | undefined,
+  _routeFamily: string | null,
+  userInput: string,
+): VoiceProfile {
+  if (buyerVertical?.trim()) {
+    const v = buyerVertical.toLowerCase();
+    if (v.includes("legal_ops") || v.includes("legal ops")) return "legal_ops";
+    if (v.includes("legal")) return "legal";
+    if (v.includes("compliance") || v.includes("ria") || v.includes("financial")) return "financial_compliance";
+    if (v.includes("ai_gov") || v.includes("ai governance")) return "ai_governance";
+    if (v.includes("regtech")) return "regtech";
+    if (v.includes("media")) return "media_skeptic";
+  }
+  return inferVoiceProfileFromPrompt(userInput);
+}
+
+// ─── Authority level derivation ──────────────────────────────────────────────
+
+function deriveAuthorityLevelFromDS(
+  ds: DecisionState,
+): "complete" | "partial" | "degraded" {
+  const governingFields = [ds.finalDecision, ds.dominantConstraint, ds.primaryRisk];
+  const populated = governingFields.filter(f => f?.trim()).length;
+  if (populated === 3) return "complete";
+  if (populated >= 1) return "partial";
+  return "degraded";
+}
+
+function preSynthesisTypeToLevel(
+  t: "deterministic" | "conditional" | "underdetermined" | null | undefined,
+): "complete" | "partial" | "degraded" | null {
+  if (t === "deterministic") return "complete";
+  if (t === "conditional") return "partial";
+  if (t === "underdetermined") return "degraded";
+  return null;
+}
+
+// ─── Main builder ────────────────────────────────────────────────────────────
+
+export function buildAuthoritativeSynthesisState(
+  params: BuildAuthoritativeSynthesisStateParams,
+): AuthoritativeSynthesisState {
+  const {
+    sessionId,
+    decisionState: ds,
+    validPhaseArtifacts,
+    userInput,
+    routeFamily,
+    preSynthesisDecisionType,
+    buyerVertical,
+    publicationSignals,
+  } = params;
+
+  const cannotCertifyReasons: string[] = [...(publicationSignals?.cannotCertifyReasons ?? [])];
+  const advisoryCauses: string[] = [...(publicationSignals?.advisoryCauses ?? [])];
+
+  // ── Governing fields ──────────────────────────────────────────────────────
+
+  const governing: AuthoritativeSynthesisState["governing"] = {};
+  let governingSource: AuthoritativeSynthesisState["synthesisAuthority"]["governingSource"] = "validated_phase_outputs";
+  let authorityLevel: "complete" | "partial" | "degraded" | "insufficient" = "insufficient";
+
+  if (ds) {
+    governingSource = "decision_state";
+
+    // finalDecision
+    if (ds.finalDecision?.trim()) {
+      governing.finalDecision = ds.finalDecision;
+    } else {
+      cannotCertifyReasons.push("missing_final_decision");
+    }
+
+    // dominantConstraint — attempt generic repair first
+    const rawDC = ds.dominantConstraint?.trim() ?? null;
+    if (rawDC) {
+      const isGeneric = isGenericConstraint(rawDC);
+      if (isGeneric) {
+        const repaired = ds.constraintSelection?.dominant?.trim();
+        if (repaired && !isGenericConstraint(repaired)) {
+          governing.dominantConstraint = repaired;
+        } else {
+          // Keep original but mark as low confidence
+          governing.dominantConstraint = rawDC;
+          if (!cannotCertifyReasons.includes("generic_dominant_constraint")) {
+            cannotCertifyReasons.push("generic_dominant_constraint");
+          }
+        }
+      } else {
+        governing.dominantConstraint = rawDC;
+      }
+    } else {
+      cannotCertifyReasons.push("missing_dominant_constraint");
+    }
+
+    // primaryRisk
+    if (ds.primaryRisk?.trim()) {
+      governing.primaryRisk = ds.primaryRisk;
+    } else {
+      cannotCertifyReasons.push("missing_primary_risk");
+    }
+
+    // recommendedAction
+    const recAction =
+      ds.execution.doThisNow?.trim() ?? ds.execution.doThisNext?.trim() ?? null;
+    if (recAction) governing.recommendedAction = recAction;
+
+    // reversalThreshold
+    const reversalThreshold =
+      ds.stability.reversalThreshold?.trim() ??
+      ds.pressure.breakpoint?.trim() ??
+      ds.pressure.criticalFailureMode?.trim() ??
+      null;
+    if (reversalThreshold) governing.reversalThreshold = reversalThreshold;
+
+    // confidence
+    governing.confidenceScore = ds.stability.confidenceScore;
+    governing.confidenceLabel = mapConfidenceLabel(ds.stability.confidenceScore);
+    governing.stabilityVerdict = ds.stability.stabilityVerdict;
+
+    // authority level — take the more conservative of DS-derived and preSynthesisType
+    const dsLevel = deriveAuthorityLevelFromDS(ds);
+    const psLevel = preSynthesisTypeToLevel(preSynthesisDecisionType);
+    authorityLevel = psLevel ? lowerAuthorityLevel(dsLevel, psLevel) : dsLevel;
+  } else {
+    cannotCertifyReasons.push("no_decision_state");
+    const psLevel = preSynthesisTypeToLevel(preSynthesisDecisionType);
+    authorityLevel = psLevel ?? "insufficient";
+  }
+
+  // ── Phase evidence ──────────────────────────────────────────────────────────
+
+  const cleanArtifacts = validPhaseArtifacts.filter(p => p.output && p.output.length > 20);
+  const scoredArtifacts = cleanArtifacts
+    .map(p => ({ ...p, score: scorePhaseOutput(p.output) }))
+    .sort((a, b) => b.score - a.score);
+
+  const strongestSupport = scoredArtifacts.slice(0, 2).map(p => p.output.slice(0, 500));
+  const weakestSupport = scoredArtifacts.slice(-2).map(p => p.output.slice(0, 200));
+
+  const unresolvedAssumptions = (ds?.assumptionStatus?.assumptions ?? [])
+    .filter((a: Assumption) =>
+      a.confidence === "low" || (a.confidence as string).toLowerCase() === "low",
+    )
+    .map((a: Assumption) => a.text);
+
+  const contradictionOutcome =
+    ds && ds.stability.contradictionCount > 0
+      ? `${ds.stability.contradictionCount} contradiction(s) detected during analysis`
+      : null;
+
+  // ── Phase excerpt selection ─────────────────────────────────────────────────
+
+  const lastOverrideSourcePhase =
+    ds?.overrideAuditTrail?.length
+      ? ds.overrideAuditTrail[ds.overrideAuditTrail.length - 1].sourcePhase
+      : null;
+
+  const MAX_EXCERPTS = 6;
+  const EXCERPT_CHAR_LIMIT = 1800;
+
+  const selectedPhaseExcerpts: AuthoritativeSynthesisState["support"]["selectedPhaseExcerpts"] = [];
+  const excludedSignals: AuthoritativeSynthesisState["support"]["excludedSignals"] = [];
+
+  for (const artifact of scoredArtifacts.slice(0, MAX_EXCERPTS)) {
+    let role: "governing" | "supporting" | "contradiction" | "risk" | "action" | "uncertainty" =
+      "supporting";
+    if (lastOverrideSourcePhase && artifact.phaseId === lastOverrideSourcePhase) {
+      role = "governing";
+    } else if (/risk|exposure|failure|vulnerability/i.test(artifact.output.slice(0, 200))) {
+      role = "risk";
+    }
+    selectedPhaseExcerpts.push({
+      phaseId: artifact.phaseId,
+      role,
+      excerpt: artifact.output.slice(0, EXCERPT_CHAR_LIMIT),
+    });
+  }
+
+  for (const artifact of scoredArtifacts.slice(MAX_EXCERPTS)) {
+    excludedSignals.push({ phaseId: artifact.phaseId, reason: "below_excerpt_rank" });
+  }
+
+  // ── Voice profile ───────────────────────────────────────────────────────────
+
+  const voiceProfile = inferVoiceProfile(buyerVertical, routeFamily, userInput);
+  const voiceConfig = VOICE_CONFIGS[voiceProfile];
+
+  return {
+    sessionId,
+    routeFamily,
+    userQuestion: userInput,
+    governing,
+    evidence: {
+      strongestSupport,
+      weakestSupport,
+      unresolvedAssumptions,
+      contradictionOutcome,
+      groundingStatus: ds?.stability.stabilityVerdict ?? null,
+    },
+    synthesisAuthority: {
+      governingSource,
+      authorityLevel,
+      advisoryCauses,
+      cannotCertifyReasons,
+    },
+    domain: {
+      buyerVertical: buyerVertical ?? null,
+      voiceProfile,
+      forbiddenTone: voiceConfig.forbiddenTone,
+      requiredEmphasis: voiceConfig.requiredEmphasis,
+    },
+    support: {
+      selectedPhaseExcerpts,
+      excludedSignals,
+    },
+  };
+}

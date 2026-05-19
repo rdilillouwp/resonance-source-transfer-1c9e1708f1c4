@@ -75,6 +75,7 @@ import {
   updateSynthesisStepProgress as _updateStep,
 } from "./synthesis-progress";
 import { runPersonalAdvisoryQualityGate } from "./personal-advisory-quality-gate";
+import type { AuthoritativeSynthesisState } from "./authoritative-synthesis-state";
 
 function errMsg(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
@@ -137,6 +138,14 @@ export interface SynthesisInput {
     sourceLength: number;
     contextSnippet: string;
   }>;
+  /**
+   * Task #1576: Authoritative synthesis state built from DecisionState.
+   * When non-null and AUTHORITATIVE_SYNTHESIS_STATE_V1 flag is ON, prompt
+   * builders replace raw phase content with a compact governing-state block
+   * + role-tagged phase excerpts. When null (or flag OFF) behavior is
+   * unchanged.
+   */
+  authoritativeSynthesisState?: AuthoritativeSynthesisState | null;
 }
 
 export interface BreachTrace {
@@ -594,6 +603,13 @@ const ALWAYS_PROHIBITED = [
   /session\s+closure\s+readiness/gi,
   /compiled?\s+(and\s+)?structur/gi,
   /misalignment\s+check/gi,
+  /Final Delivery:\s*Comprehensive Analysis Package/gi,
+  /DECISION STABILITY REPORT/gi,
+  /Adversarial Pressure Simulation/gi,
+  /Raw Input Cataloguing Layer/gi,
+  /Synthesis Preparation Layer/gi,
+  /All threads are completed/gi,
+  /session can be closed cleanly/gi,
 ];
 
 const CONTEXT_SENSITIVE_PATTERNS = [
@@ -2237,6 +2253,113 @@ async function applyDecisionQualityGuards(
   };
 }
 
+// ─── Task #1576: Authoritative Synthesis State prompt helpers ─────────────────
+
+function _assHasGoverningFields(ass: AuthoritativeSynthesisState): boolean {
+  const { governing } = ass;
+  return !!(
+    governing.finalDecision?.trim() ||
+    governing.dominantConstraint?.trim() ||
+    governing.primaryRisk?.trim() ||
+    governing.reversalThreshold?.trim() ||
+    governing.recommendedAction?.trim()
+  );
+}
+
+function _resolveAssState(input: SynthesisInput): AuthoritativeSynthesisState | null {
+  if (!featureFlags.authoritativeSynthesisStateV1) return null;
+  const ass = input.authoritativeSynthesisState ?? null;
+  if (!ass) return null;
+  if (!_assHasGoverningFields(ass)) return null;
+  return ass;
+}
+
+function buildAuthoritativeGoverningBlock(ass: AuthoritativeSynthesisState): string {
+  const { governing, synthesisAuthority } = ass;
+  const lines: string[] = [];
+  if (governing.finalDecision?.trim()) {
+    lines.push(`[FINAL DECISION]: ${governing.finalDecision}`);
+  }
+  if (governing.dominantConstraint?.trim()) {
+    const isLowConf = synthesisAuthority.cannotCertifyReasons.includes("generic_dominant_constraint");
+    lines.push(
+      isLowConf
+        ? `[DOMINANT CONSTRAINT — LOW CONFIDENCE]: ${governing.dominantConstraint}`
+        : `[DOMINANT CONSTRAINT]: ${governing.dominantConstraint}`,
+    );
+  }
+  if (governing.primaryRisk?.trim()) {
+    lines.push(`[PRIMARY RISK]: ${governing.primaryRisk}`);
+  }
+  if (governing.reversalThreshold?.trim()) {
+    lines.push(`[REVERSAL THRESHOLD]: ${governing.reversalThreshold}`);
+  }
+  if (governing.stabilityVerdict) {
+    const scoreStr = governing.confidenceScore != null ? ` (confidence: ${governing.confidenceScore})` : "";
+    lines.push(`[STABILITY]: ${governing.stabilityVerdict}${scoreStr}`);
+  }
+  if (governing.recommendedAction?.trim()) {
+    lines.push(`[RECOMMENDED ACTION]: ${governing.recommendedAction}`);
+  }
+  if (lines.length === 0) return "";
+  const gapStr = synthesisAuthority.cannotCertifyReasons.length > 0
+    ? `\n[GAPS]: ${synthesisAuthority.cannotCertifyReasons.join(", ")}`
+    : "";
+  return `=== AUTHORITATIVE GOVERNING STATE ===
+${lines.join("\n")}
+[AUTHORITY]: ${synthesisAuthority.governingSource} / ${synthesisAuthority.authorityLevel}${gapStr}
+
+These governing fields were established by a multi-phase authority system during execution. They are NOT suggestions. Treat them as anchors. Phase prose below provides supporting evidence and depth. When supporting excerpts conflict with an anchor, the anchor wins.
+===`;
+}
+
+function buildSupportingEvidenceBlock(ass: AuthoritativeSynthesisState): string {
+  const excerpts = ass.support.selectedPhaseExcerpts;
+  if (excerpts.length === 0) return "";
+  const lines = excerpts.map(e => `[${e.role.toUpperCase()} EVIDENCE]\n${e.excerpt}`);
+  return `SUPPORTING EVIDENCE (selected excerpts — secondary context; do not treat as primary authority):\n\n${lines.join("\n\n---\n\n")}`;
+}
+
+function buildDomainVoiceInstructions(voiceProfile: string): string {
+  const UNIVERSAL =
+    `Write like a domain expert giving the shortest defensible answer, not like a general AI explaining the topic. No filler opening. No generic overview. No educational preamble. No invented certainty. No unsupported legal or financial advice. Sharper expert tone must not convert advisory uncertainty into false certainty. If the answer is genuinely conditional, state the condition explicitly: "[specific condition]; the defensible move is [specific action]." Never use "Possibly." as a standalone sentence.`;
+  const profileInstructions: Record<string, string> = {
+    legal: `DOMAIN VOICE — LEGAL: Output must be exposure-centered, adversarially aware, documentation-focused, and cautious without being weak. Reference specific legal risks and documentation requirements. Avoid: generic "consult an attorney" disclaimers, broad legal explainer tone, classroom summaries.`,
+    financial_compliance: `DOMAIN VOICE — FINANCIAL COMPLIANCE: Output must be fiduciary-duty centered, supervision and documentation focused, audit-trail aware, and explicit about human oversight requirements. Avoid: investment recommendation certainty, autonomous trade framing, generic financial education.`,
+    ai_governance: `DOMAIN VOICE — AI GOVERNANCE: Output must be control-oriented, documentation-specific, risk-prioritized, and implementation-aware. Reference specific frameworks, controls, and documentation artifacts. Avoid: AI hype language, vague ethics commentary, generic governance lists.`,
+    regtech: `DOMAIN VOICE — REGTECH: Output must be procedural, recordkeeping-specific, regulator-facing, and defensibility-centered. State what must be documented, retained, and demonstrable. Avoid: generic compliance summaries, unsupported legal certainty.`,
+    legal_ops: `DOMAIN VOICE — LEGAL OPS: Output must be operational, process-specific, privilege-aware, and procurement/due-diligence oriented. Avoid: vendor-marketing language, fluffy AI productivity claims.`,
+    media_skeptic: `DOMAIN VOICE — MEDIA SKEPTIC: Output must be falsifiability-centered, evidence-burden explicit, transparent about verification limits, and skeptical of marketing claims. Avoid: self-congratulatory system claims, revealing internal details, fake certainty.`,
+  };
+  const specific = profileInstructions[voiceProfile];
+  return specific ? `${specific}\n\nEXPERT COMPRESSION: ${UNIVERSAL}` : `EXPERT COMPRESSION: ${UNIVERSAL}`;
+}
+
+// Token-overlap specificity check (Task #1576 — diagnostic only).
+// Returns true when the output shares ≥ 2 non-trivial content tokens with
+// the user input. Never withholds output, fails runs, or changes publication
+// state — it is purely a signal for the optional one-shot retry gate.
+const _ASS_SPEC_STOPWORDS = new Set([
+  "the","and","or","but","in","on","at","to","for","of","with","by","from","that","this",
+  "it","is","are","was","were","be","been","have","has","had","do","does","did","will",
+  "would","could","should","may","might","not","an","a","as","if","then","than","when",
+  "where","how","what","which","who","whom",
+]);
+function _checkOutputSpecificity(output: string, userInput: string): boolean {
+  const extractTokens = (text: string): Set<string> => {
+    const tokens = new Set<string>();
+    const words = text.toLowerCase().match(/\b[a-z]{4,}\b/g) ?? [];
+    for (const w of words) { if (!_ASS_SPEC_STOPWORDS.has(w)) tokens.add(w); }
+    return tokens;
+  };
+  const inputTokens = extractTokens(userInput);
+  if (inputTokens.size === 0) return true;
+  const outputTokens = extractTokens(output);
+  let overlap = 0;
+  for (const t of inputTokens) { if (outputTokens.has(t)) overlap++; }
+  return overlap >= 2;
+}
+
 function buildSynthesisPrompt(input: SynthesisInput): string {
   const phaseContent = input.phaseOutputs
     .map(p => p.output)
@@ -2296,6 +2419,15 @@ function buildSynthesisPrompt(input: SynthesisInput): string {
   // See `buildDocumentStructureAnchor` for full rationale.
   const documentStructureAnchor = buildDocumentStructureAnchor(input);
 
+  // Task #1576: Authoritative Synthesis State injection
+  const _activeAss1576 = _resolveAssState(input);
+  const _domainVoice1576 = _activeAss1576
+    ? `\n${buildDomainVoiceInstructions(_activeAss1576.domain.voiceProfile)}\n`
+    : "";
+  const _contentSection1576 = _activeAss1576
+    ? `${buildAuthoritativeGoverningBlock(_activeAss1576)}\n\n${buildSupportingEvidenceBlock(_activeAss1576)}${structuralHintsBlock}`
+    : `DEEP ANALYSIS CONTENT (from ${input.phaseCount} verification phases):\n${phaseContent.slice(0, 60000)}${structuralHintsBlock}`;
+
   return `${documentStructureAnchor}${FIDELITY_CORE}
 
 ${QUESTION_SHAPE_RULES}
@@ -2306,13 +2438,12 @@ ${PRIORITY_ENFORCEMENT}
 
 ${ANTI_GENERIC_FILTER}
 
-${SYNTHESIS_QUALITY_ENFORCEMENT}
+${SYNTHESIS_QUALITY_ENFORCEMENT}${_domainVoice1576}
 ${decisionContract}${domainBoundary}
 ORIGINAL USER QUESTION:
 ${input.originalUserInput}
 
-DEEP ANALYSIS CONTENT (from ${input.phaseCount} verification phases):
-${phaseContent.slice(0, 60000)}${structuralHintsBlock}
+${_contentSection1576}
 
 STANDARD AI RESPONSE (for reference — your output must be MORE decisive, MORE prioritized, and LESS generic than this):
 ${input.standardOutput.slice(0, 8000)}
@@ -2498,8 +2629,12 @@ ${domainBoundary}
 ORIGINAL USER QUESTION:
 ${input.originalUserInput}
 
-DEEP ANALYSIS CONTENT (from ${input.phaseCount} verification phases):
-${phaseContent.slice(0, 60000)}${structuralHintsBlock}
+${(() => {
+  const _ass = _resolveAssState(input);
+  return _ass
+    ? `${buildAuthoritativeGoverningBlock(_ass)}\n\n${buildSupportingEvidenceBlock(_ass)}${structuralHintsBlock}`
+    : `DEEP ANALYSIS CONTENT (from ${input.phaseCount} verification phases):\n${phaseContent.slice(0, 60000)}${structuralHintsBlock}`;
+})()}
 
 STANDARD AI RESPONSE (for reference — your output must be MORE substantive, MORE prompt-grounded, and LESS generic than this):
 ${input.standardOutput.slice(0, 8000)}
@@ -2805,8 +2940,12 @@ ${decisionContract}
 ORIGINAL USER QUESTION:
 ${input.originalUserInput}
 
-KEY ANALYSIS FINDINGS:
-${phaseContent.slice(0, 20000)}
+${(() => {
+  const _ass = _resolveAssState(input);
+  return _ass
+    ? `${buildAuthoritativeGoverningBlock(_ass)}\n\n${buildSupportingEvidenceBlock(_ass)}`
+    : `KEY ANALYSIS FINDINGS:\n${phaseContent.slice(0, 20000)}`;
+})()}
 
 STANDARD AI RESPONSE (for reference):
 ${input.standardOutput.slice(0, 4000)}
@@ -2860,8 +2999,13 @@ ${SYNTHESIS_QUALITY_ENFORCEMENT}
 
 QUESTION: ${input.originalUserInput}
 
-ANALYSIS FINDINGS (selected for highest analytical signal):
-${findings.slice(0, 12000) || "No substantive analysis findings survived filtering. Answer from first principles using your own knowledge, maintaining the same decisive voice."}
+${(() => {
+  const _ass = _resolveAssState(input);
+  if (_ass) {
+    return `${buildAuthoritativeGoverningBlock(_ass)}\n\n${buildSupportingEvidenceBlock(_ass)}`;
+  }
+  return `ANALYSIS FINDINGS (selected for highest analytical signal):\n${findings.slice(0, 12000) || "No substantive analysis findings survived filtering. Answer from first principles using your own knowledge, maintaining the same decisive voice."}`;
+})()}
 ${interactionBlock}
 ${buildRouteSpecificContractTail(input.routeProfile)}
 FALLBACK-SPECIFIC INSTRUCTIONS:
@@ -7795,6 +7939,35 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
         }
       }
     }
+    // Task #1576: Specificity gate (diagnostic only — never blocks output or
+    // changes publication state). Fires only when ASS is active. Checks if
+    // the output shares ≥ 2 non-trivial tokens with the input. If not, one
+    // retry is allowed. Skipped when synthesis took > 90 s (budget guard).
+    if (
+      featureFlags.authoritativeSynthesisStateV1 &&
+      input.authoritativeSynthesisState != null &&
+      gatedResult.synthesizedOutput?.trim()
+    ) {
+      const synthElapsedMs = Date.now() - __perf1267StartedAt;
+      const hasSpecificity = _checkOutputSpecificity(
+        gatedResult.synthesizedOutput,
+        input.originalUserInput,
+      );
+      if (!hasSpecificity && synthElapsedMs < 90_000) {
+        try {
+          const retryResult = await _synthesizeFinalAnswerImpl(input);
+          gatedResult = retryResult;
+          if (!_checkOutputSpecificity(retryResult.synthesizedOutput ?? "", input.originalUserInput)) {
+            console.log(`[ASS] Session ${input.sessionId ?? "?"}: lowSpecificity=true after retry — delivering output unchanged`);
+          }
+        } catch {
+          // Non-fatal — deliver original gatedResult unchanged
+        }
+      } else if (!hasSpecificity) {
+        console.log(`[ASS] Session ${input.sessionId ?? "?"}: lowSpecificity=true — budget exceeded (${synthElapsedMs}ms), skipping retry`);
+      }
+    }
+
     const finalResult = applySynthesisCandidateContract(gatedResult, input);
     if (isPerfInstrumentation1267Enabled()) {
       recordSynthSummary({

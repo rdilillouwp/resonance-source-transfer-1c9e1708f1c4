@@ -169,6 +169,24 @@ export const featureFlags = {
     return readBoolEnv("PIPELINE_PRESERVE_V1", true);
   },
   /**
+   * AUTHORITATIVE_SYNTHESIS_STATE_V1 — Task #1576 kill switch.
+   *
+   * Gates the authoritative synthesis state rewrite. When ON, the
+   * synthesis layer is driven from a compact `AuthoritativeSynthesisState`
+   * built from DecisionState (governing fields, phase excerpts by role,
+   * voice profile) rather than concatenated raw phase prose. Default OFF.
+   *
+   * Fallback contract: if the builder throws or produces an empty
+   * governing state, the call site catches and passes null — synthesis
+   * falls back to the existing path automatically.
+   *
+   * Non-cached: re-read on every access so an operator can flip the kill
+   * switch at runtime without a process restart.
+   */
+  get authoritativeSynthesisStateV1(): boolean {
+    return readBoolEnv("AUTHORITATIVE_SYNTHESIS_STATE_V1", false);
+  },
+  /**
    * RUNTIME_ATTRIBUTION_ENABLED — Task #1026 diagnostic-only flag.
    *
    * Gates the per-run attribution recorder (governor tier evidence,

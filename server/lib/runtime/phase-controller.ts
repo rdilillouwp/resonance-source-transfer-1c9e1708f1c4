@@ -2899,12 +2899,35 @@ Return ONLY the question text, nothing else.`,
           (typeof synthCurrentAI.lockedRouteFamily === "string" && synthCurrentAI.lockedRouteFamily.length > 0)
             ? (synthCurrentAI.lockedRouteFamily as string)
             : null;
+
+        // Task #1576: Build AuthoritativeSynthesisState when flag is ON.
+        // Catches any builder error and falls back to null (legacy path).
+        let _synthASSState: import("./authoritative-synthesis-state").AuthoritativeSynthesisState | null = null;
+        if (featureFlags.authoritativeSynthesisStateV1) {
+          try {
+            const { buildAuthoritativeSynthesisState } = await import("./authoritative-synthesis-state");
+            _synthASSState = buildAuthoritativeSynthesisState({
+              sessionId,
+              decisionState: synthProgressiveState ?? null,
+              validPhaseArtifacts: synthPhaseOutputsWithDiscard,
+              userInput: synthOriginalInput,
+              routeFamily: synthLockedRouteFamily,
+            });
+          } catch (assErr) {
+            console.log(
+              `[ASS] Session ${sessionId}: builder failed — falling back to legacy synthesis path`,
+              assErr instanceof Error ? assErr.message : String(assErr),
+            );
+          }
+        }
+
         const collected = await withSynthesisReceiptCollection(() => synthesizeFinalAnswer({
           originalUserInput: synthOriginalInput,
           phaseOutputs: synthPhaseOutputsWithDiscard,
           standardOutput: synthStandard,
           routeProfile: synthRouteProfile,
           lockedRouteFamily: synthLockedRouteFamily,
+          authoritativeSynthesisState: _synthASSState,
           integrityScore: 0,
           totalRetries: 0,
           completionStatus: "completed",

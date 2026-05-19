@@ -114,6 +114,12 @@ export const TEMPLATE_RESIDUE_PHRASES: ReadonlyArray<RegExp> = [
   /\bdecision tradeoff creates a real constraint\b/i,
   /\bapparently define it outcome\b/i,
   /\bconstraint that must be resolved\b/i,
+  /\bThere are several factors to consider\b/i,
+  /\bIn today'?s rapidly evolving landscape\b/i,
+  /\bAI offers profound enhancements?\b/i,
+  /\bPossibly\.\s+Here'?s?\s+a\s+structured\b/i,
+  /\bContext and Overview\b/i,
+  /\bThis is a complex issue\b/i,
 ];
 
 /**
