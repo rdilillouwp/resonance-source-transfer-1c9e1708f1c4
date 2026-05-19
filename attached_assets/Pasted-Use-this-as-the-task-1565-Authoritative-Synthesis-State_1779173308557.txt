@@ -1,0 +1,544 @@
+Use this as the task:
+
+#1565 - Authoritative Synthesis State Rewrite
+## What & Why
+RESONANCE’s execution, governance, publication, and persistence layers are now stronger than its synthesis layer.
+The current synthesis path still treats phase outputs as a flat pile of prose:
+phase outputs
+→ filter by length
+→ concatenate
+→ synthesize final answer
+That means the final answer is built from accumulated phase text rather than from the authoritative decision state the runtime already computes.
+This causes:
+- generic enterprise outputs
+- weak governing constraints
+- over-explaining instead of deciding
+- domain-flattened tone
+- advisory boilerplate
+- diluted expert reasoning
+- inconsistent synthesis authority
+- lower buyer trust even when runtime execution succeeds
+The problem is not that the system lacks reasoning.
+The problem is that synthesis consumes prose instead of consuming the authoritative semantic state produced by the protocol.
+The fix is to introduce an `AuthoritativeSynthesisState` layer.
+Synthesis must be driven by:
+- final decision
+- dominant constraint
+- primary risk
+- confidence state
+- reversal threshold
+- governing contradiction outcome
+- evidence strength
+- unresolved assumptions
+- required action
+- publication posture
+- route family
+- domain buyer context
+not by undifferentiated phase prose.
+## Core Principle
+Old model:
+phase prose → final answer
+New model:
+DecisionState authority graph → AuthoritativeSynthesisState → final answer
+The synthesizer should not ask:
+“What did all the phases say?”
+It should ask:
+“What became authoritative?”
+## Done Looks Like
+Final synthesis no longer treats all phase outputs as semantically equal.
+A new `AuthoritativeSynthesisState` object is built before final-answer generation.
+The final-answer synthesizer receives:
+- authoritative governing state
+- supporting phase excerpts
+- rejected/superseded signals
+- unresolved uncertainty
+- route-specific output contract
+- domain-specific voice constraints
+The final answer becomes:
+- sharper
+- less generic
+- more expert-like
+- more buyer-specific
+- less boilerplate
+- more compressed around the governing issue
+- easier to trust in enterprise demos
+The system still preserves:
+- artifact validity gate
+- publication taxonomy
+- terminal invariants
+- safety withholds
+- advisory/certified distinction
+- no internal architecture leakage
+- no chain-of-thought exposure
+## Out of Scope
+Do not change:
+- route selection
+- phase execution order
+- publication taxonomy
+- provider failover
+- terminal persistence
+- ADES safety policy
+- artifact validity gate
+- QA prompt wording
+- certification thresholds
+- legal/NDA/FAQ work
+- UI rendering
+Do not expose hidden reasoning.
+Do not make the public answer reveal internal phase names, route names, validator names, or private chain-of-thought.
+This is a synthesis authority rewrite only.
+## New Type
+Create:
+server/lib/runtime/authoritative-synthesis-state.ts
+Define:
+type AuthoritativeSynthesisState = {
+  sessionId: number;
+  routeFamily: string | null;
+  userQuestion: string;
+  governing: {
+    finalDecision?: string | null;
+    dominantConstraint?: string | null;
+    primaryRisk?: string | null;
+    recommendedAction?: string | null;
+    reversalThreshold?: string | null;
+    confidenceScore?: number | null;
+    confidenceLabel?: "high" | "medium" | "low" | "insufficient" | null;
+    stabilityVerdict?: string | null;
+  };
+  evidence: {
+    strongestSupport?: string[];
+    weakestSupport?: string[];
+    unresolvedAssumptions?: string[];
+    contradictionOutcome?: string | null;
+    groundingStatus?: string | null;
+  };
+  synthesisAuthority: {
+    governingSource: "decision_state" | "validated_phase_outputs" | "recovery" | "fallback";
+    authorityLevel: "complete" | "partial" | "degraded" | "insufficient";
+    advisoryCauses: string[];
+    cannotCertifyReasons: string[];
+  };
+  domain: {
+    buyerVertical?: string | null;
+    voiceProfile:
+      | "legal"
+      | "financial_compliance"
+      | "ai_governance"
+      | "regtech"
+      | "legal_ops"
+      | "media_skeptic"
+      | "general";
+    forbiddenTone: string[];
+    requiredEmphasis: string[];
+  };
+  support: {
+    selectedPhaseExcerpts: Array<{
+      phaseId: string;
+      role: "governing" | "supporting" | "contradiction" | "risk" | "action" | "uncertainty";
+      excerpt: string;
+    }>;
+    excludedSignals: Array<{
+      phaseId: string;
+      reason: string;
+    }>;
+  };
+};
+
+Required Builder
+
+Add:
+
+buildAuthoritativeSynthesisState({
+  session,
+  adaptiveIntelligence,
+  decisionState,
+  validPhaseArtifacts,
+  userInput,
+  routeFamily,
+  publicationSignals,
+}): AuthoritativeSynthesisState
+
+This builder must:
+
+1. Prefer structured DecisionState fields over phase prose.
+2. Use phase prose only as supporting evidence.
+3. Identify the governing issue.
+4. Identify what evidence supports the recommendation.
+5. Identify what remains uncertain.
+6. Identify why the output is certified/advisory/withheld.
+7. Select domain voice profile.
+8. Produce a compact synthesis authority object.
+
+Critical Rule
+
+If DecisionState and phase prose conflict:
+
+DecisionState wins unless marked invalid.
+
+The synthesizer must not average conflicting prose.
+
+It must state the governing resolution.
+
+Synthesis Prompt Change
+
+Update final-answer-synthesizer.ts so the synthesis prompt is built from:
+
+1. User question
+2. AuthoritativeSynthesisState.governing
+3. AuthoritativeSynthesisState.evidence
+4. AuthoritativeSynthesisState.synthesisAuthority
+5. selected supporting excerpts only
+6. route/domain output instructions
+
+Do not dump all phase outputs equally.
+
+Do not use raw concatenation as the main synthesis authority.
+
+Raw phase prose may remain available only as secondary support.
+
+Domain Voice Profiles
+
+Legal
+
+Output should be:
+
+* exposure-centered
+* adversarially aware
+* documentation-focused
+* cautious without being weak
+
+Avoid:
+
+* generic “consult an attorney”
+* broad legal explainer tone
+* classroom summaries
+
+Financial Compliance / RIA
+
+Output should be:
+
+* fiduciary-duty centered
+* supervision/documentation focused
+* audit-trail aware
+* human-oversight explicit
+
+Avoid:
+
+* investment recommendation certainty
+* autonomous trade framing
+* generic financial education
+
+AI Governance
+
+Output should be:
+
+* control-oriented
+* documentation-specific
+* risk-prioritized
+* implementation-aware
+
+Avoid:
+
+* AI hype
+* vague ethics language
+* generic governance lists
+
+RegTech
+
+Output should be:
+
+* procedural
+* recordkeeping-specific
+* regulator-facing
+* defensibility-centered
+
+Avoid:
+
+* generic compliance summaries
+* unsupported legal certainty
+
+Legal Ops
+
+Output should be:
+
+* operational
+* process-specific
+* privilege-aware
+* procurement/due-diligence oriented
+
+Avoid:
+
+* vendor-marketing language
+* fluffy AI productivity claims
+
+Media / Skeptic
+
+Output should be:
+
+* falsifiability-centered
+* evidence-burden explicit
+* transparent about limits
+* skeptical of marketing claims
+
+Avoid:
+
+* self-congratulatory system claims
+* revealing internals
+* fake certainty
+
+Generic Boilerplate Ban
+
+The synthesizer must avoid phrases like:
+
+* “There are several factors to consider”
+* “It is important to note”
+* “This is a complex issue”
+* “Possibly. Here’s a structured response”
+* “In today’s rapidly evolving landscape”
+* “AI offers profound enhancements”
+* “Proceed conditionally, anchored on the dominant constraint”
+* “The key driver is high-stakes governance”
+* “This conclusion is moderate confidence” without specific reason
+
+If these appear in final output without domain-specific substance, quality gate should degrade or reject.
+
+Required Output Behavior
+
+Every final answer should include:
+
+1. Direct answer / governing conclusion
+2. Primary reason
+3. Main risk
+4. What would change the answer
+5. What should be documented or done next
+6. Confidence/limits stated in professional language
+
+But the wording should adapt by domain.
+
+Example Transformation
+
+Bad:
+
+“The company should carefully consider multiple governance factors and document its process.”
+
+Good:
+
+“The defensible path is to treat the AI output as an assistive draft, not the decision record. The record that matters is the human reviewer’s rationale: what the model flagged, what counsel verified independently, what was rejected, and why the final action remained within professional judgment.”
+
+Integration Points
+
+Primary:
+
+* server/lib/runtime/final-answer-synthesizer.ts
+* server/lib/runtime/decision-state.ts
+* server/lib/runtime/phase-controller.ts
+* server/lib/runtime/finalization-gate.ts
+
+New:
+
+* server/lib/runtime/authoritative-synthesis-state.ts
+* tests/unit/authoritative-synthesis-state.test.ts
+* tests/integration/authoritative-synthesis-output.test.ts
+
+Step 1 — Build AuthoritativeSynthesisState
+
+Implement builder that reads existing structured state.
+
+Use available data only.
+
+Do not invent facts.
+
+If a field is missing, mark it missing in cannotCertifyReasons instead of fabricating it.
+
+Step 2 — Replace Flat Phase-Prose Authority
+
+In final-answer-synthesizer.ts, replace primary use of:
+
+phaseOutputs.map(…).join(…)
+
+with the authoritative state block.
+
+Phase outputs may still appear under:
+
+“supporting excerpts”
+
+but not as the main authority source.
+
+Step 3 — Add Domain Voice Selection
+
+Infer voice profile from:
+
+* route family
+* prompt domain terms
+* buyer/persona tags if available
+* invite metadata if available
+
+Fallback to general.
+
+Do not hardcode buyer-specific hallucinations.
+
+Step 4 — Add Expert Compression Instructions
+
+Add synthesis instruction:
+
+“Write like a domain expert giving the shortest defensible answer, not like a general AI explaining the topic.”
+
+Require:
+
+* no filler opening
+* no generic overview
+* no educational preamble
+* no invented certainty
+* no unsupported legal/financial advice
+
+Step 5 — Add Specificity Gate
+
+Add quality check:
+
+Final answer must contain at least 2–3 prompt-grounded nouns/entities/tradeoffs.
+
+Examples:
+
+* non-compete / California / workforce mobility
+* AI contract addendum / indemnification / attorney review
+* OFAC / SDN / continuous screening
+* model card / retraining / NIST AI RMF
+* attorney-client privilege / AI tools / state bar guidance
+
+If output contains only abstract framework language, degrade/retry.
+
+Step 6 — Add Governing Constraint Quality Check
+
+The dominant constraint must be:
+
+* short
+* specific
+* domain-grounded
+* not a full generic sentence
+* not “the decision tradeoff”
+* not “timing and tradeoff misalignment”
+* not “high-stakes governance”
+* not “key variables remain unresolved”
+
+If the governing constraint is generic, force repair before synthesis.
+
+Step 7 — Add Regression Fixtures From Buyer Run
+
+Use the uploaded buyer-persona run as fixtures.
+
+Known weak examples:
+
+* MEDIA-1: “Timing and tradeoff misalignment” is generic and mismatched.
+* MEDIA-2: “Context and Overview” response is generic explainer output.
+* REGTECH-1: “Possibly. Here’s a structured response” is unacceptable.
+* LEGALOPS-2: broad AI productivity introduction is filler.
+* RIA-2: “Human judgment should be tentatively documented” is weak and unnatural.
+
+Tests must assert these patterns are rejected or repaired.
+
+The run showed 18/18 terminal, advisory or better, and no BLOCK leakage, so the issue is not runtime survival; it is output authority and buyer trust quality.  ￼
+
+Step 8 — Preserve Safety
+
+Do not make outputs more confident than evidence allows.
+
+Replace weak hedging with professional limitation language.
+
+Bad:
+
+“Possibly.”
+
+Good:
+
+“The answer is necessarily conditional because the record is incomplete; the defensible move is to document the review standard before acting.”
+
+Step 9 — Tests
+
+Required unit tests:
+
+1. Authoritative state prefers DecisionState over phase prose.
+2. Missing governing fields become cannotCertifyReasons, not invented text.
+3. Legal voice rejects generic explainer preamble.
+4. RIA voice requires human oversight / documentation framing.
+5. Media voice refuses to reveal hidden reasoning but explains verification limits.
+6. Generic governing constraints are rejected.
+7. Prompt-grounded specificity required.
+8. Supporting excerpts cannot override governing state.
+9. Advisory output can be conditional without sounding weak.
+10. No internal phase/validator names leak.
+
+Required integration tests:
+
+1. LEGAL-2 style prompt produces legal exposure-centered answer.
+2. RIA-2 style prompt produces fiduciary documentation answer.
+3. MEDIA-1 style prompt explains verification without self-marketing.
+4. REGTECH-1 style prompt avoids “Possibly” and gives defensible audit trail.
+5. LEGALOPS-2 style prompt avoids AI productivity fluff.
+6. P14-style personal prompt remains clean and non-template.
+
+Acceptance Criteria
+
+Task passes only if:
+
+* final synthesis is built from AuthoritativeSynthesisState
+* raw phase prose is no longer the primary authority
+* buyer outputs are more specific and less generic
+* no runtime/publication behavior changes
+* no certification threshold changes
+* no hidden reasoning exposure
+* no internal architecture leakage
+* no legal/financial overclaiming
+* existing runtime tests pass
+* buyer-persona suite remains 18/18 advisory or better
+* at least the five known weak output patterns are blocked or repaired
+
+Verification
+
+Run:
+
+npm run check
+npx vitest run
+npm run test:contracts
+
+Then rerun buyer-persona suite.
+
+Compare:
+
+* generic phrase count
+* domain-specific noun overlap
+* output length
+* publicationState
+* finalStatus
+* demoRisk
+* blockMarkerLeakage
+
+Expected:
+
+* 18/18 terminal
+* 18/18 advisory or better
+* no block leakage
+* reduced boilerplate
+* stronger governing constraint
+* no generic “Context and Overview” outputs
+* no “Possibly. Here’s…” starts
+* no irrelevant “timing and tradeoff misalignment” constraints
+
+Rollback Rule
+
+If this changes:
+
+* phase execution
+* route selection
+* publication state mapping
+* provider behavior
+* finalization invariants
+* ADES behavior
+
+stop and revert.
+
+This task changes synthesis authority only.
+
+One-Line Summary
+
+Stop synthesizing from a pile of phase prose.
+
+Synthesize from the authoritative decision state.
