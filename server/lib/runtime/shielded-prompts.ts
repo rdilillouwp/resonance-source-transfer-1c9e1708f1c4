@@ -1201,11 +1201,11 @@ function buildShieldedUserPrompt(
     "",
     "REQUIRED OUTPUT STRUCTURE:",
     "(Your response must include ALL of the following sections, fully developed:)",
-    ...phase.requiredHeadings.map((_, i) => `- Section ${i + 1}`),
+    ...(Array.isArray(phase.requiredHeadings) ? phase.requiredHeadings : []).map((_, i) => `- Section ${i + 1}`),
     "",
   ];
 
-  if (phase.requiredOutputs.length > 0) {
+  if (Array.isArray(phase.requiredOutputs) && phase.requiredOutputs.length > 0) {
     lines.push("ADDITIONAL CONTENT REQUIREMENTS:");
     lines.push(...phase.requiredOutputs.map(o => `- ${sanitizeShieldedText(o)}`));
     lines.push("");

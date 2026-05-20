@@ -40,11 +40,11 @@ function validateHeadings(
   analysisType?: AnalysisTypeSelection
 ): ValidationRuleResult {
   const missingHeadings: string[] = [];
-  const outputUpper = output.toUpperCase();
+  const outputUpper = (typeof output === "string" ? output : "").toUpperCase();
 
   const effectiveHeadings = analysisType && analysisType.categoryId !== "full-protocol"
-    ? getDomainHeadings(analysisType.categoryId, phase.id, phase.requiredHeadings)
-    : phase.requiredHeadings;
+    ? getDomainHeadings(analysisType.categoryId, phase.id, Array.isArray(phase.requiredHeadings) ? phase.requiredHeadings : [])
+    : (Array.isArray(phase.requiredHeadings) ? phase.requiredHeadings : []);
 
   for (const heading of effectiveHeadings) {
     const headingUpper = heading.toUpperCase();
@@ -81,9 +81,9 @@ function validateForbiddenPatterns(
   inputContentType: InputContentType = "factual"
 ): ValidationRuleResult {
   const detected: string[] = [];
-  const outputLower = output.toLowerCase();
+  const outputLower = (typeof output === "string" ? output : "").toLowerCase();
 
-  for (const pattern of phase.forbiddenPatterns) {
+  for (const pattern of (Array.isArray(phase.forbiddenPatterns) ? phase.forbiddenPatterns : [])) {
     const patternLower = pattern.toLowerCase();
     // Skip overly generic words regardless of content type
     if (GENERIC_WORDS_SKIP.has(patternLower)) continue;
@@ -101,7 +101,7 @@ function validateForbiddenPatterns(
   const section0HeadingPatterns = ["summary:"];
 
   for (const pattern of section0PhrasePatterns) {
-    if (phase.forbiddenPatterns.includes(pattern)) continue;
+    if ((Array.isArray(phase.forbiddenPatterns) ? phase.forbiddenPatterns : []).includes(pattern)) continue;
     const escaped = pattern.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const sentenceOpenerRegex = new RegExp(`(?:^|[.!?]\\s*)${escaped}`, "im");
     if (sentenceOpenerRegex.test(outputLower)) {
@@ -110,9 +110,9 @@ function validateForbiddenPatterns(
   }
 
   for (const pattern of section0HeadingPatterns) {
-    if (phase.forbiddenPatterns.includes(pattern)) continue;
+    if ((Array.isArray(phase.forbiddenPatterns) ? phase.forbiddenPatterns : []).includes(pattern)) continue;
     const headingWord = pattern.replace(/:$/, "");
-    const phaseAllowsHeading = (phase.requiredHeadings || []).some(
+    const phaseAllowsHeading = (Array.isArray(phase.requiredHeadings) ? phase.requiredHeadings : []).some(
       (h: string) => h.toLowerCase().includes(headingWord)
     );
     if (phaseAllowsHeading) continue;
@@ -141,7 +141,7 @@ function validateCompleteness(
   phase: PhaseDefinition,
   minimumWords: number = 100
 ): ValidationRuleResult {
-  const wordCount = output.split(/\s+/).filter(w => w.length > 0).length;
+  const wordCount = (typeof output === "string" ? output : "").split(/\s+/).filter(w => w.length > 0).length;
 
   return {
     ruleId: "completeness_validator",
