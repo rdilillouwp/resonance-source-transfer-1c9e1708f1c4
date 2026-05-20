@@ -1,0 +1,86 @@
+Create one file:
+
+.local/forensics/synthesis-authority-code-dump/COMBINED_CODE_DUMP.md
+
+It must include the actual code, not summaries, for:
+
+1. final-answer-synthesizer.ts
+- SynthesisInput
+- synthesizeFinalAnswer
+- all prompt builders
+- reduced/fallback builders
+- ALWAYS_PROHIBITED
+- stripProtocolLanguage
+- detectPromptDomain
+- low-specificity retry
+- boilerplate cleanup
+
+2. authoritative-synthesis-state.ts
+- full file
+
+3. synthesis-quality-utils.ts
+- full boilerplate/template/specificity detectors
+
+4. sanitize-public-output.ts
+- full file
+
+5. phase-controller.ts
+- finalizeSession synthesis section only:
+  phase output collection, artifact filtering, synthesis call, retry/recovery, final handoff
+
+6. decision-recovery.ts
+- advisory recovery builders
+- pickDecisionDrivers
+- pickLean
+- pickBottomLine
+- fallback phrase/template logic
+
+7. final-answer-resolver.ts
+- candidate selection
+- advisory recovery
+- normalization
+- provisional fallback
+- finalPublicAnswerSource assignment
+
+8. output-contract-gate.ts
+- canned advisory checks
+- generic/listicle/template checks
+- repair logic
+
+Also include:
+
+9. Full leaked P7 output
+- prompt
+- session id
+- routeFamily
+- publicationState
+- finalPublicAnswerSource
+- full public output
+- full synthesized output if available
+
+10. Full coaching-template injection output
+- prompt
+- session id
+- routeFamily
+- publicationState
+- finalPublicAnswerSource
+- full public output
+- full synthesized output if available
+
+11. Grep results:
+grep -R "Final Delivery: Comprehensive Analysis Package" -n server shared
+grep -R "Context and Overview" -n server shared
+grep -R "Possibly.*structured" -n server shared
+grep -R "Adversarial Pressure Simulation" -n server shared
+grep -R "Raw Input Cataloguing Layer" -n server shared
+grep -R "Synthesis Preparation Layer" -n server shared
+grep -R "PHASE STATUS" -n server shared
+grep -R "BLOCK_EXECUTIVE_BRIEF" -n server shared
+grep -R "Proceed conditionally" -n server shared
+grep -R "anchored on the dominant constraint" -n server shared
+
+Do not summarize.
+Do not replace code with explanations.
+Do not omit code because it is long.
+Do not diagnose.
+Just write the dump file and return its path.

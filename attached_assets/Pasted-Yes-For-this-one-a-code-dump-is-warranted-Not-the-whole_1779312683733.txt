@@ -1,0 +1,106 @@
+Yes. For this one, a code dump is warranted.
+
+Not the whole repo. But enough to stop guessing.
+
+Ask Replit for one combined dump with these exact sections:
+
+CODE DUMP FOR SYNTHESIS AUTHORITY / LEAK / TEMPLATE CONTAMINATION
+Include full relevant functions, not summaries.
+1. server/lib/runtime/final-answer-synthesizer.ts
+- SynthesisInput type
+- synthesizeFinalAnswer()
+- buildSynthesisPrompt()
+- buildPersonalAdvisoryReflectionPrompt()
+- buildDecisionEthicsTradeoffPrompt()
+- buildResearchAnalysisEvidencePrompt()
+- buildReducedSynthesisPrompt()
+- fallback/retry synthesis builders
+- ALWAYS_PROHIBITED
+- stripProtocolLanguage()
+- detectPromptDomain()
+- any low-specificity retry logic
+- any boilerplate/template cleanup logic
+2. server/lib/runtime/authoritative-synthesis-state.ts
+- full file if it exists
+- builder function
+- generic constraint repair
+- domain voice selection
+- selected excerpt logic
+3. server/lib/runtime/synthesis-quality-utils.ts
+- TEMPLATE_RESIDUE_PHRASES
+- detectBoilerplate()
+- any generic-output detector
+- any template-residue detector
+- any specificity/domain overlap detector
+4. shared/sanitize-public-output.ts
+- full sanitizer pipeline
+- block marker stripping
+- protocol/internal marker stripping
+- final public cleanup
+5. server/lib/runtime/phase-controller.ts
+ONLY finalizeSession synthesis section:
+- phase output collection
+- artifact validity filtering
+- synthesis call
+- reduced/fallback synthesis path
+- synthesis retry/recovery path
+- final answer handoff to finalization
+6. server/lib/runtime/decision-recovery.ts
+- advisory recovery builders
+- pickDecisionDrivers()
+- pickLean()
+- pickBottomLine()
+- any generic fallback phrases
+- any coaching/self-help fallback templates
+7. server/lib/runtime/final-answer-resolver.ts
+- candidate selection paths
+- advisory recovery path
+- plain text / normalization path
+- fallback/provisional baseline path
+- finalPublicAnswerSource assignment
+8. shared/output-contract-gate.ts
+- checks for canned advisory
+- checks for generic/listicle/template output
+- repair logic that appends/changes final body
+9. One real leaked output
+- full P7 output that dumped protocol machinery
+- full prompt
+- session id
+- finalPublicAnswerSource
+- publicationState
+- routeFamily
+- which synthesis path produced it if known
+10. One coaching-template injection output
+- full prompt
+- full output
+- session id
+- finalPublicAnswerSource
+- routeFamily
+- publicationState
+11. Search results
+Run and include output from:
+grep -R "Final Delivery: Comprehensive Analysis Package" -n server shared
+grep -R "Context and Overview" -n server shared
+grep -R "Possibly.*structured" -n server shared
+grep -R "Adversarial Pressure Simulation" -n server shared
+grep -R "Raw Input Cataloguing Layer" -n server shared
+grep -R "Synthesis Preparation Layer" -n server shared
+grep -R "PHASE STATUS" -n server shared
+grep -R "BLOCK_EXECUTIVE_BRIEF" -n server shared
+grep -R "Proceed conditionally" -n server shared
+grep -R "anchored on the dominant constraint" -n server shared
+
+Tell them:
+
+Do not summarize.
+Do not diagnose.
+Do not omit because “already fixed.”
+I need the actual code and the two real bad outputs.
+
+That dump is enough to diagnose:
+
+* which synthesis path leaked,
+* whether #1576 actually owns all builders,
+* whether sanitizer is bypassed,
+* whether recovery builders still inject coaching templates,
+* whether final resolver can still select unsafe fallback bodies.
