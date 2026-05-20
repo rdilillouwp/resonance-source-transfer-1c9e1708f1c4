@@ -382,6 +382,12 @@ function extractRequiredIntentChecks(userInput: string): RequiredIntentCheck[] {
  *
  * Exported only for the regression test; not part of the runtime API.
  */
+/**
+ * Hard cap for the combined Decision Stack output (all 5 phases concatenated).
+ * Exported for regression testing — do not use in production logic outside this file.
+ */
+export const DECISION_STACK_MAX_OUTPUT_CHARS = 60_000;
+
 export const INTENT_COVERAGE_TRIGGERS: Readonly<Record<string, ReadonlyArray<string>>> = {
   decision: [
     // Clause 1 alternatives
@@ -3265,6 +3271,16 @@ async function callSynthesis(prompt: string, systemPrompt: string, maxTokens: nu
     openaiCallSignal.dispose();
   }
 }
+
+/**
+ * Test seam for applyIntegratedDecisionStack — allows vitest to intercept
+ * the four Decision Stack phase calls without making real LLM calls.
+ * Replace `callSynthesis` on this object in tests only. Never mutate in production.
+ * Exported only for regression tests; not part of the runtime API.
+ */
+export const __INTERNAL_decisionStackHooks: {
+  callSynthesis: typeof callSynthesis;
+} = { callSynthesis };
 
 // Task #1103 — Per-rung lease+heartbeat+abort wrapper.
 //
@@ -7535,7 +7551,7 @@ Output ONLY the restructured content in the required format above. No meta-comme
   }
 }
 
-async function applyIntegratedDecisionStack(
+export async function applyIntegratedDecisionStack(
   result: SynthesisResult,
   userInput: string,
   lockedCtx: LockedConstraintContext,
@@ -7616,7 +7632,7 @@ CRITICAL RULES FOR THIS EXECUTION:
 
 BEGIN.`;
 
-    const stabilityResult = await callSynthesis(
+    const stabilityResult = await __INTERNAL_decisionStackHooks.callSynthesis(
       stabilityPrompt,
       "You are a decision stability diagnostic engine. You test existing decisions for structural integrity, assumption validity, and failure propagation. You produce diagnostic reports, not analysis essays. You are strict, quantitative, and precise.",
       5000,
@@ -7690,7 +7706,7 @@ PHASE 2 RESULTS (from prior layer):
 ${ADVERSARIAL_PRESSURE_LAYER}
 
 DECISION OUTPUT TO PRESSURE TEST:
-${currentResult.synthesizedOutput}
+${output}
 
 USER'S ORIGINAL QUESTION:
 ${userInput}
@@ -7704,7 +7720,7 @@ ${state.userInstructionFlags.noOptions ? "- Do NOT introduce alternative paths o
 
 BEGIN.`;
 
-    const pressureResult = await callSynthesis(
+    const pressureResult = await __INTERNAL_decisionStackHooks.callSynthesis(
       pressurePrompt,
       "You are an adversarial pressure simulation engine. You apply hostile conditions, competitive forces, resource shocks, and execution failures to test whether decisions survive. You produce war-game simulations, not consultant reports. You are ruthless, realistic, and precise. When a decision fails under pressure, you state the failure clearly without defensive language.",
       5000,
@@ -7785,7 +7801,7 @@ PHASE 3 RESULTS:
 ${DECISION_COMMITMENT_LAYER}
 
 DECISION OUTPUT TO BIND:
-${currentResult.synthesizedOutput}
+${output}
 
 USER'S ORIGINAL QUESTION:
 ${userInput}
@@ -7801,7 +7817,7 @@ ${state.userInstructionFlags.noOptions ? "- Do NOT introduce hybrid paths, backu
 
 BEGIN.`;
 
-    const commitmentResult = await callSynthesis(
+    const commitmentResult = await __INTERNAL_decisionStackHooks.callSynthesis(
       commitmentPrompt,
       "You are an execution enforcement engine. You convert decisions into irreversible commitments, measurable actions, and accountability structures. You produce command systems, not advice. You are concrete, binary, and uncompromising. Every action must require real sacrifice of time, money, or priority.",
       5000,
@@ -7878,8 +7894,8 @@ PHASE 4 RESULTS:
 
 ${DECISION_MONITORING_LAYER}
 
-FULL SYSTEM OUTPUT (including all prior phase reports):
-${currentResult.synthesizedOutput}
+ORIGINAL DECISION OUTPUT:
+${output}
 
 USER'S ORIGINAL QUESTION:
 ${userInput}
@@ -7893,7 +7909,7 @@ CRITICAL RULES FOR THIS EXECUTION:
 
 BEGIN.`;
 
-    const monitoringResult = await callSynthesis(
+    const monitoringResult = await __INTERNAL_decisionStackHooks.callSynthesis(
       monitoringPrompt,
       "You are a continuous decision monitoring engine. You track decision validity against reality, detect assumption drift, and classify system state. You produce live operational dashboards, not reports. You are real-time, measurable, and alert-driven. All signals must be threshold-based with specific numbers.",
       5000,
@@ -7959,6 +7975,19 @@ BEGIN.`;
   console.log(`[DECISION-STACK] COMPLETE — gates=[${state.phaseGateLog.join(", ")}], validationErrors=${state.validationErrors.length > 0 ? state.validationErrors.join("; ") : "none"}`);
 
   _completeStep(sessionId ?? null, "decision_stack", { count: { current: decisionPhasesDone, total: DECISION_PHASE_TOTAL } });
+
+  // Hard output cap: prevent runaway concatenation from producing bloated outputs.
+  // Each phase appends its own report; the combined result should never exceed ~60KB
+  // under normal conditions. If it does, truncate and log — this is a safety net, not
+  // normal operation.
+  if (currentResult.synthesizedOutput.length > DECISION_STACK_MAX_OUTPUT_CHARS) {
+    console.error(`[DECISION-STACK] OUTPUT INFLATION DETECTED: ${currentResult.synthesizedOutput.length} chars exceeds ${DECISION_STACK_MAX_OUTPUT_CHARS} cap — truncating`);
+    currentResult = {
+      ...currentResult,
+      synthesizedOutput: currentResult.synthesizedOutput.slice(0, DECISION_STACK_MAX_OUTPUT_CHARS)
+        + "\n\n[OUTPUT CAP REACHED — full report truncated at safety limit]",
+    };
+  }
 
   return {
     ...currentResult,
