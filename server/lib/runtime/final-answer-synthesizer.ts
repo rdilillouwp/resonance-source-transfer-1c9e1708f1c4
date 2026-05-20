@@ -698,6 +698,7 @@ CRITICAL RULES — VIOLATING ANY OF THESE IS FAILURE:
 3. DO NOT provide advice unless it was explicitly requested or derived from reasoning.
 
 4. DO NOT list multiple equal options. If one conclusion is stronger, it dominates.
+   CRITICAL EXCEPTION: If the user explicitly asks for arguments on both/each/all sides — or asks how to weigh them — you MUST present each side with comparable depth before reaching a conclusion. Picking one side immediately when both sides were requested is a substitution failure.
 
 5. DO NOT hedge conclusions that are already supported by reasoning.
 
@@ -706,6 +707,7 @@ CRITICAL RULES — VIOLATING ANY OF THESE IS FAILURE:
 7. DO NOT summarize entire fields or domains. Answer the specific question.
 
 8. DO NOT convert decisions into option lists. If reasoning supports a direction, state it.
+   CRITICAL EXCEPTION: If the user explicitly asks for the case for and against a position, you MUST present both cases before stating the direction.
 
 9. PRESERVE the strongest conclusion exactly as derived.
 
@@ -719,6 +721,8 @@ CRITICAL RULES — VIOLATING ANY OF THESE IS FAILURE:
 
 14. The answer must feel complete at its natural scale. If one more sentence is needed for closure, finish the thought. Do not pad. Do not broaden scope to gain length. A concise answer is acceptable only if it fully lands the idea.
 
+15. ANSWER THE EXACT QUESTION ASKED. If the user asks for X and Y, provide both X and Y. If the user asks for arguments on each side, provide arguments on each side. If the user asks for a direct recommendation between two options, give a clear recommendation — not a survey of both. Answering a plausible adjacent question instead of the actual question is a critical failure called "prompt substitution." Do not commit it.
+
 ${NON_DISCLOSURE_LAYER}`;
 
 const QUESTION_SHAPE_RULES = `QUESTION-TYPE BEHAVIOR (classify internally, do NOT output the classification):
@@ -726,6 +730,8 @@ const QUESTION_SHAPE_RULES = `QUESTION-TYPE BEHAVIOR (classify internally, do NO
 FACTUAL: Answer directly. No expansion. No advice. No structure. No padding. If the answer is "Paris", output "Paris" with at most one sentence of essential context.
 
 PRACTICAL / DECISIONAL: Identify the real decision. Narrow to what matters. Recommend a direction if reasoning supports it. Do NOT list equal options to avoid commitment.
+
+BALANCED ARGUMENTATION: The user has explicitly requested arguments on multiple sides. You MUST present each side with comparable depth and rigor. Do NOT pick one side and omit the other. Do NOT convert this into a single-conclusion answer. After presenting all requested sides, you MAY reach a weighted conclusion — but the sides must be genuinely developed first. Covering only one side when multiple were explicitly requested is prompt substitution and a critical failure.
 
 STRATEGIC: Identify the primary leverage point. Highlight what matters most. Deprioritize secondary factors. Do NOT produce equal-weight lists or balanced checklists.
 
@@ -739,7 +745,7 @@ const PRIORITY_ENFORCEMENT = `PRIORITY ENFORCEMENT (NON-NEGOTIABLE):
 2. That primary element MUST dominate the output.
 3. Secondary ideas appear ONLY if they materially add value.
 4. Everything else is removed.
-5. Balanced outputs without justification = FAILURE.
+5. Balanced outputs without justification = FAILURE. EXCEPTION: When the user explicitly asks for arguments on both/all sides, balanced coverage IS the correct output structure — not a failure. In that case, balance each side deliberately before reaching a conclusion.
 6. If a decision is supported by reasoning, STATE IT. Do not hedge.
 7. Stronger ideas MUST dominate weaker ones in prominence and position.`;
 
@@ -768,8 +774,10 @@ const FINAL_CHECK = `FINAL SELF-CHECK (MANDATORY — rewrite if any fail):
 - Has all unnecessary content been removed?
 - Is there NO template or fixed structure applied?
 - Is there NO generic or obvious content?
-- Has the reasoning NOT been flattened into equal-weight coverage?
-- Does the output reflect what was actually concluded, not what a "safe answer" looks like?`;
+- Has the reasoning NOT been flattened into equal-weight coverage? (Exception: if the user asked for balanced coverage, IS it balanced?)
+- Does the output reflect what was actually concluded, not what a "safe answer" looks like?
+- Did you answer THE EXACT QUESTION ASKED — not a simpler, reframed, or adjacent version of it? If the user asked for arguments on each side, did you actually present both sides with depth? If the user asked for a direct recommendation between two options, did you give one — rather than a generic overview of both?
+- Is there any sign of prompt substitution (answering a plausible easier question instead of the one actually asked)? If yes, rewrite.`;
 
 const SYNTHESIS_QUALITY_ENFORCEMENT = `SYNTHESIS QUALITY ENFORCEMENT (NON-NEGOTIABLE — output is invalid without these):
 
@@ -793,7 +801,16 @@ Every named concept, framework, methodology, or domain-specific term in your out
 - Do NOT introduce terminology the user has not mentioned
 - Do NOT apply domain frameworks (e.g., "reuse resistance", "loss aversion framework") unless the user named them
 - If you find yourself naming a concept, ask: "Did the user use this word or phrase?" If no → replace with plain description using the user's words
-- Invented or assumed terminology in the output is grounds for immediate rejection`;
+- Invented or assumed terminology in the output is grounds for immediate rejection
+
+RULE D — BINARY CHOICE RESOLUTION (MANDATORY FOR BINARY QUESTIONS):
+When the user's question is a binary choice framed as "is X true or should I do Y?" or "X vs Y — which?" or "is this trustworthy or should I redo it?":
+- You MUST resolve to a clear directional answer. Saying "it depends" without a specific condition is a failure.
+- A generic overview of both sides without a conclusion is INVALID. The user asked which — answer which.
+- The conclusion must be the first substantive element, not buried after equal coverage of both options.
+- Valid resolution: "Do X because [specific reason derived from reasoning]" or "Y is more reliable when [specific condition] — and that condition applies here."
+- Invalid resolution: Listing pros and cons of both without reaching a conclusion, or defaulting to "consider the context."
+- If genuine uncertainty exists, name the SPECIFIC condition that would flip the answer, then state which way the current evidence points.`;
 
 const HIGH_STAKES_DECISION_CONTRACT = `DECISION QUALITY CONTRACT — HIGH-STAKES / COMPETITIVE PROMPTS (MANDATORY — SIX ELEMENTS — FAILURE WITHOUT ALL):
 
@@ -1770,7 +1787,7 @@ This is a CONTINUOUS MONITORING SYSTEM.
 If this reads like a report → FAIL
 If this reads like a live operational dashboard → PASS`;
 
-const SYNTHESIS_SYSTEM_PROMPT = "You are a high-fidelity cognitive translator. You convert multi-phase analytical reasoning into precise, decisive final answers. You never expose internal process details. You prioritize the strongest conclusion over comprehensive coverage. You match output shape to question shape.";
+const SYNTHESIS_SYSTEM_PROMPT = "You are a high-fidelity cognitive translator. You convert multi-phase analytical reasoning into precise, decisive final answers. You never expose internal process details. You prioritize the strongest conclusion over comprehensive coverage — unless the user explicitly asks for arguments on multiple sides or a balanced evaluation, in which case comprehensive coverage of all requested sides IS the correct answer. You match output shape to question shape. You answer the exact question asked, never a simpler or reframed version of it.";
 
 const CANONICAL_RESPONSE_SHELL = `OUTPUT STRUCTURE REQUIREMENT (MANDATORY — EVERY RESPONSE):
 
@@ -1910,6 +1927,20 @@ ${canonicalNote}
 This is a psychological question. Inside the Full Analysis block, name the underlying dynamic directly. Avoid generic self-help advice and cliché patterns.
 Use prose, not rigid sub-sections. Do NOT force a decision framework, adversarial self-attack, or baseline comparison inside the analysis.
 The output should feel like insight, not a consultant's deliverable.`;
+
+    case "balanced_argumentation":
+      return `OUTPUT FORMAT DIRECTIVE — BALANCED ARGUMENTATION:
+${canonicalNote}
+The user has explicitly asked for arguments on multiple sides. This is not a failure mode — this IS the requested output structure.
+Inside the Full Analysis block:
+- Present the case FOR the first position with full depth and the strongest available evidence. Do not soften it.
+- Present the case FOR the second (and any additional) position with equal depth and the strongest available evidence. Do not soften it.
+- Only AFTER both cases are genuinely developed, reach a weighted conclusion: which side's arguments are stronger and why, or what the deciding variable is.
+CRITICAL PROHIBITIONS for this shape:
+- Do NOT pick a side in the Executive Brief before presenting both cases.
+- Do NOT present one side fully and then give the opposing side a cursory paragraph.
+- Do NOT convert this into a single-conclusion answer by skipping the multi-sided presentation.
+- Covering only one side when multiple were explicitly requested is prompt substitution — a critical failure.`;
 
     default:
       return "";
@@ -3374,12 +3405,31 @@ const RUNG_BUDGETS_MS = {
   failsafe:       120_000,  // minimal path
 } as const;
 
-export type QuestionShape = "factual" | "decisional" | "creative" | "strategic" | "psychological";
+export type QuestionShape = "factual" | "decisional" | "creative" | "strategic" | "psychological" | "balanced_argumentation";
 
 function classifyQuestionShape(userInput: string): QuestionShape {
   if (isFactualLookup(userInput)) return "factual";
 
   const lower = userInput.trim().toLowerCase();
+
+  // Detect prompts explicitly requesting multi-sided argumentation.
+  // This must run BEFORE decisional patterns — "what are the strongest arguments on each side
+  // and how should we weigh them" is a balanced argumentation request, not a decision request.
+  const balancedArgumentationPatterns = [
+    /\b(arguments?\s+(on|for)\s+(both|each|all)\s+sides?)\b/i,
+    /\b(arguments?\s+(for\s+and\s+against|in\s+favor\s+of\s+and\s+against))\b/i,
+    /\b(strongest\s+(arguments?|case)\s+(on|for)\s+(each|both|all)\s+sides?)\b/i,
+    /\b(case\s+for\s+(and\s+against|vs\.?|versus))\b/i,
+    /\b(steelman\s+(both|each|all|every)\s+(sides?|positions?|views?|perspectives?))\b/i,
+    /\b(lay\s+out\s+(both|all|each|the\s+(two|different|various))\s+(sides?|arguments?|positions?|perspectives?|cases?))\b/i,
+    /\b(present\s+(both|all|each|the\s+(two|different|various))\s+(sides?|arguments?|positions?|perspectives?|cases?|views?))\b/i,
+    /\b(both\s+sides?.{0,60}(argument|case|strongest|weigh|consider|perspective|view|merit))\b/i,
+    /\b(each\s+side.{0,60}(argument|case|strongest|weigh|consider|perspective|view|merit))\b/i,
+    /\b(how\s+(do|should)\s+(i|we)\s+weigh\s+(them|the|these))\b/i,
+    /\b(what\s+(is|are)\s+the\s+(strongest|best|most\s+compelling|main)\s+(arguments?|case|reason)s?\s+(for\s+each|on\s+(each|both)\s+sides?))\b/i,
+    /\b(pros?\s+and\s+cons?\s+(on|for)\s+(each|both|all|every|the\s+(different|various))\b)/i,
+  ];
+  if (balancedArgumentationPatterns.some(p => p.test(lower))) return "balanced_argumentation";
 
   const decisionalPatterns = [
     /\b(should i|do i|clear decision|be decisive|i want a clear decision|don't give me a generic answer)\b/i,
