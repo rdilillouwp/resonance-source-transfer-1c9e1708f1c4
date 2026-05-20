@@ -2073,12 +2073,26 @@ Return ONLY the question text, nothing else.`,
         // Synthesising from the remaining partial set would produce garbage.
         // Persist structural withhold and return early.
         // Protection 1 (task spec): finalization is NOT allowed to override
-        // this outcome to advisory based on baseline or recovery text.
+        // this outcome to advisory based on baseline or recovery text. The
+        // Task #1282 conditional advisory template is NOT baseline or recovery
+        // text — it is a deterministic fresh template — so Protection 1 does
+        // not block it.
         const _artifactGateWithholdCode = "WITHHELD_REQUIRED_PHASE_ARTIFACT_INVALID";
         const _artifactGateWithholdDetail =
           `Required governing phase artifact(s) rejected by validity gate: ` +
           `[${_synthCoverage.governingRequiredMissing.join(", ")}] — ` +
           `codes=[${_synthCoverage.rejectedArtifacts.filter(r => r.required).map(r => r.rejectionCode).join(", ")}]`;
+        // Task #1588 — Phase timeouts (TIMED_OUT_ARTIFACT) are infrastructure
+        // events, not safety or content-policy blocks. Setting isHardWithheld=true
+        // for timeouts incorrectly prevents the Task #1282 advisory fallback from
+        // firing on answerable prompts, causing unnecessary full withholds on
+        // routine business questions (e.g., vendor-selection, employee-promotion,
+        // AI-evaluation prompts) when phases happen to time out under load.
+        // Only set isHardWithheld=true when the rejection is caused by something
+        // other than timeouts (e.g., BLOCKED_ARTIFACT, PROVIDER_ERROR_ARTIFACT).
+        const _rejectedRequiredArtifacts = _synthCoverage.rejectedArtifacts.filter(r => r.required);
+        const _allRejectedAreTimeouts = _rejectedRequiredArtifacts.length > 0 &&
+          _rejectedRequiredArtifacts.every(r => r.rejectionCode === "TIMED_OUT_ARTIFACT");
         const v2OwnsArtifactGateAI = legacyTerminalWriteShouldBypass();
         await patchAdaptiveIntelligence(sessionId, {
           outputStatus: "withheld",
@@ -2086,7 +2100,8 @@ Return ONLY the question text, nothing else.`,
           withholdReasonCode: _artifactGateWithholdCode,
           withholdReasonDetail: _artifactGateWithholdDetail,
           withheldAt: Date.now(),
-          isHardWithheld: true,
+          isHardWithheld: !_allRejectedAreTimeouts,
+          artifactGateTimeoutCausedWithhold: _allRejectedAreTimeouts,
           passedPhaseCount: finalizePassedPhaseCount,
           totalRoutePhases: finalizeTotalRoutePhases,
           synthesisMs: 0,

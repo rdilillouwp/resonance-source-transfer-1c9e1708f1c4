@@ -985,8 +985,16 @@ export async function persistCanonicalTerminalState(
         // surface here. Use `"empty_or_invalid_output"` to match the
         // resolver's analogous Section 5 branch (resolve-terminal-outcome.ts L702),
         // which is the canonical cause for "synth body unusable".
+        //
+        // Task #1588 — When the structural withhold was caused exclusively by
+        // phase timeouts (TIMED_OUT_ARTIFACT), `ai.artifactGateTimeoutCausedWithhold`
+        // is set to true by phase-controller. In that case, skip forcedTerminalWithhold
+        // so the Task #1282 advisory fallback can fire for answerable prompts.
+        // Phase timeouts are infrastructure events; hard-withholding answerable
+        // business questions because phases timed out produces unnecessary full
+        // withholds on routine prompts (e.g., vendor-selection, employee-promotion).
         forcedTerminalWithhold:
-          v2Pub === "withheld" && callerReason === "hard_withhold" && !(_synthIsSubstantive || _stdIsSubstantive || _pdoIsSubstantive)
+          v2Pub === "withheld" && callerReason === "hard_withhold" && !(_synthIsSubstantive || _stdIsSubstantive || _pdoIsSubstantive) && !ai.artifactGateTimeoutCausedWithhold
             ? {
                 reason: "hard_withhold",
                 cause: "empty_or_invalid_output",
