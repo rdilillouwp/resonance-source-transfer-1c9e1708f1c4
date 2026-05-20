@@ -2688,3 +2688,9 @@ id = "7jSFJUiaHF-1aW3R807EN"
 uri = "file://audit-report-2026-05-19.md"
 type = "text"
 title = "Production-Readiness Integrity Audit — 2026-05-19"
+
+[[outputs]]
+id = "tbyPBBjOmiNLbO6Je0QrO"
+uri = "file://.local/forensics/synthesis-authority-code-dump/COMBINED_CODE_DUMP.md"
+type = "text"
+title = "Synthesis Authority Code Dump"
