@@ -924,6 +924,9 @@ export async function finalizeSession(
         } catch (reentryErr) {
           console.error(`[TASK1062] Session ${sessionId}: re-entry canonical status re-assert failed —`,
             reentryErr instanceof Error ? reentryErr.message : String(reentryErr));
+          // Task #1610: writeCanonicalTerminalStatus threw — attempt canonical closure as fallback.
+          const { ensureCanonicalTerminalClosure: _ensureClose } = await import("./terminal-closure");
+          await _ensureClose({ sessionId, reason: "canonical_write_failed", source: "phase_gate_reentry_catch", originalError: reentryErr }).catch(() => {});
         }
         if (_finalizationHeartbeatInterval !== null) clearInterval(_finalizationHeartbeatInterval);
         return { ecpeSummary: null };
@@ -1118,6 +1121,9 @@ export async function finalizeSession(
         } catch (canonStatusErr) {
           console.error(`[TASK1062] Session ${sessionId}: phase-gate advisory canonical-status write failed —`,
             canonStatusErr instanceof Error ? canonStatusErr.message : String(canonStatusErr));
+          // Task #1610: writeCanonicalTerminalStatus threw — attempt canonical closure as fallback.
+          const { ensureCanonicalTerminalClosure: _ensureClose } = await import("./terminal-closure");
+          await _ensureClose({ sessionId, reason: "canonical_write_failed", source: "phase_gate_advisory_catch", originalError: canonStatusErr }).catch(() => {});
         }
         if (_finalizationHeartbeatInterval !== null) clearInterval(_finalizationHeartbeatInterval);
         return { ecpeSummary: null };
@@ -1328,6 +1334,9 @@ export async function finalizeSession(
         } catch (canonStatusErr) {
           console.error(`[TASK1062] Session ${sessionId}: cap-exhausted canonical-status write failed —`,
             canonStatusErr instanceof Error ? canonStatusErr.message : String(canonStatusErr));
+          // Task #1610: writeCanonicalTerminalStatus threw — attempt canonical closure as fallback.
+          const { ensureCanonicalTerminalClosure: _ensureClose } = await import("./terminal-closure");
+          await _ensureClose({ sessionId, reason: "canonical_write_failed", source: "phase_gate_cap_exhausted_catch", originalError: canonStatusErr }).catch(() => {});
         }
         if (_finalizationHeartbeatInterval !== null) clearInterval(_finalizationHeartbeatInterval);
         return { ecpeSummary: null };

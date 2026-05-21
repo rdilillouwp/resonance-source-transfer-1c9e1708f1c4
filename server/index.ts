@@ -942,6 +942,72 @@ app.use((req, res, next) => {
         runOnStart: true,
         task: startupIntegrityScanSweep,
       });
+
+      // Task #1610 — Post-V2 null-publication-state startup scanner.
+      // Detection only: emits POST_V2_TERMINAL_NULL_PUBLICATION_STATE with
+      // count and session IDs. Does NOT mutate any data. This gives operators
+      // visibility into any sessions that ended with status=terminal but
+      // publication_state=null after the V2 cutover.
+      registerWorker({
+        name: "post-v2-null-publication-scanner",
+        intervalMs: 60 * 60_000,
+        runOnStart: true,
+        task: async () => {
+          try {
+            const { sql: _sql, and: _and, inArray: _inArray, isNull: _isNull, gte: _gte } = await import("drizzle-orm");
+            const { db: _db } = await import("./db");
+            const { sessions: _sessions } = await import("@shared/schema");
+            // V2_PUBLICATION_CUTOVER_ISO is the date from which V2 became the canonical
+            // writer. Sessions created after this date with a terminal status must have
+            // a non-null publication_state. Override via V2_PUBLICATION_CUTOVER_ISO env var.
+            const cutoverIso =
+              process.env.V2_PUBLICATION_CUTOVER_ISO ?? "2024-11-01T00:00:00.000Z";
+            const cutoverDate = new Date(cutoverIso);
+            if (isNaN(cutoverDate.getTime())) {
+              console.warn("[POST-V2-SCANNER] Invalid V2_PUBLICATION_CUTOVER_ISO — skipping scan");
+              return;
+            }
+            const TERMINAL_STATUSES_FOR_SCAN = ["failed", "completed", "completed_with_errors", "knowledge_gap", "hardlocked", "hardlocked_reviewable"] as const;
+            const rows = await _db
+              .select({ id: _sessions.id, status: _sessions.status, createdAt: _sessions.createdAt })
+              .from(_sessions)
+              .where(
+                _and(
+                  _inArray(_sessions.status, TERMINAL_STATUSES_FOR_SCAN as unknown as string[]),
+                  _isNull(_sessions.publicationState),
+                  _gte(_sessions.createdAt, cutoverDate),
+                ),
+              )
+              .limit(50);
+            if (rows.length === 0) {
+              console.log("[POST-V2-SCANNER] No post-V2 sessions with null publication_state detected.");
+              return;
+            }
+            const sessionIds = rows.map(r => r.id);
+            console.error(
+              `[POST-V2-SCANNER][POST_V2_TERMINAL_NULL_PUBLICATION_STATE] ` +
+                `count=${rows.length} sessionIds=${sessionIds.join(",")} ` +
+                `cutover=${cutoverIso} (detection only — no mutation)`,
+            );
+            // Emit one audit log per affected session for structured visibility
+            for (const row of rows.slice(0, 10)) {
+              await storage.createAuditLog({
+                sessionId: row.id,
+                action: "POST_V2_TERMINAL_NULL_PUBLICATION_STATE",
+                details: {
+                  sessionStatus: row.status,
+                  createdAt: row.createdAt ? new Date(row.createdAt).toISOString() : null,
+                  cutover: cutoverIso,
+                  detectedAt: new Date().toISOString(),
+                  detectionOnly: true,
+                },
+              }).catch(() => {});
+            }
+          } catch (scanErr) {
+            console.warn("[POST-V2-SCANNER] Scan failed (non-critical):", scanErr instanceof Error ? scanErr.message : String(scanErr));
+          }
+        },
+      });
     }, 30_000).unref?.();
 
     // Task #1547 — Periodic provider health reprobe (every 10 minutes).

@@ -64,6 +64,7 @@ import {
   mapColumnToCanonicalPublicationState,
   type TerminalOutcomePublicationState,
 } from "./lib/runtime/terminal-outcome";
+import { ensureCanonicalTerminalClosure } from "./lib/runtime/terminal-closure";
 import { getConcurrencyStats, runWithPartialBatchReservation } from "./lib/runtime/concurrency-throttle";
 import { classifyGhostInProgress } from "./lib/runtime/session-state-guards";
 import { getHardWithholdState } from "./lib/runtime/hard-withhold-utils";
@@ -3190,10 +3191,19 @@ export async function registerRoutes(
         console.log(`[startup] Detected ${interrupted.length} restart-interrupted session(s).`);
         for (const s of interrupted) {
           if (s.synthesizedOutput) {
-            await db.update(sessions)
-              .set({ status: "completed_with_errors", updatedAt: new Date() })
-              .where(eq(sessions.id, s.id));
-            console.log(`[startup] Session ${s.id}: Interrupted session has synthesis output — rescued as completed_with_errors`);
+            // Task #1610: Route through canonical terminal writer so both status=completed_with_errors
+            // AND publication_state=advisory are set atomically. Direct db.update was a pre-#1610
+            // bypass that left publication_state=null.
+            const { writeCanonicalTerminalStatus: _startupCanonWrite1 } = await import("./lib/runtime/four-layer-contract");
+            await _startupCanonWrite1({
+              sessionId: s.id,
+              reason: "certification_block",
+              inputs: { hasDeliverable: true, hardWithheld: false, certificationBlocked: true, infrastructureFailed: false },
+              storage,
+            }).catch((writeErr: unknown) => {
+              console.error(`[startup] Session ${s.id}: Canonical interrupted rescue write failed — session may remain stuck:`, writeErr instanceof Error ? writeErr.message : String(writeErr));
+            });
+            console.log(`[startup] Session ${s.id}: Interrupted session has synthesis output — rescued as completed_with_errors (canonical)`);
             await storage.createAuditLog({
               sessionId: s.id,
               action: "session_rescued_after_restart",
@@ -3253,18 +3263,26 @@ export async function registerRoutes(
         }
 
         // Synthesis rescue: session crashed during finalization but output already written.
-        // Use conditional write (WHERE status IN ...) — idempotent if already transitioned.
+        // Task #1610: Route through canonical terminal writer so both status=completed_with_errors
+        // AND publication_state=advisory are set atomically. Idempotency: re-read current status
+        // before writing to skip sessions already processed by a concurrent sweep.
         if (orphan.synthesizedOutput) {
-          const rescued = await db.update(sessions)
-            .set({ status: "completed_with_errors", updatedAt: new Date() })
-            .where(and(eq(sessions.id, orphan.id), sql`status IN ('in_progress', 'running')`))
-            .returning({ id: sessions.id });
-          if (rescued.length === 0) {
+          const orphanCurrent = await storage.getSession(orphan.id).catch(() => null);
+          if (!orphanCurrent || !["in_progress", "running"].includes(orphanCurrent.status ?? "")) {
             console.log(`[startup] Session ${orphan.id}: Already processed by prior sweep (synthesis rescue skipped)`);
             sessionsAlreadyProcessed++;
             continue;
           }
-          console.log(`[startup] Session ${orphan.id}: Synthesis already complete — rescued as completed_with_errors`);
+          const { writeCanonicalTerminalStatus: _startupCanonWrite2 } = await import("./lib/runtime/four-layer-contract");
+          await _startupCanonWrite2({
+            sessionId: orphan.id,
+            reason: "certification_block",
+            inputs: { hasDeliverable: true, hardWithheld: false, certificationBlocked: true, infrastructureFailed: false },
+            storage,
+          }).catch((writeErr: unknown) => {
+            console.error(`[startup] Session ${orphan.id}: Canonical orphan synthesis rescue write failed:`, writeErr instanceof Error ? writeErr.message : String(writeErr));
+          });
+          console.log(`[startup] Session ${orphan.id}: Synthesis already complete — rescued as completed_with_errors (canonical)`);
           await storage.createAuditLog({
             sessionId: orphan.id,
             action: "session_rescued_after_restart",
@@ -3920,7 +3938,12 @@ export async function registerRoutes(
             }
 
             if (!restartSucceeded) {
-              await failSession(s.id, s.currentPhaseIndex ?? 0, "Routes terminal write (route_failed)");
+              await ensureCanonicalTerminalClosure({
+                sessionId: s.id,
+                reason: "watchdog_timeout",
+                source: "stuck_session_watchdog",
+                phaseIndex: s.currentPhaseIndex ?? 0,
+              }).catch(closureErr => console.error(`[WATCHDOG] ensureCanonicalTerminalClosure failed for session ${s.id}:`, closureErr));
               await storage.createAuditLog({
                 sessionId: s.id,
                 action: "stuck_session_auto_failed",
@@ -3957,7 +3980,12 @@ export async function registerRoutes(
               console.warn(`[WATCHDOG] Session ${s.id} has active loop but stuck for ${Math.round(stuckDuration / 60000)}min — force-failing`);
               const loopAbort = sessionAbortControllers.get(s.id);
               if (loopAbort) loopAbort.abort();
-              await failSession(s.id, s.currentPhaseIndex ?? 0, "Routes terminal write (route_failed)");
+              await ensureCanonicalTerminalClosure({
+                sessionId: s.id,
+                reason: "watchdog_timeout",
+                source: "stuck_session_watchdog_escalation",
+                phaseIndex: s.currentPhaseIndex ?? 0,
+              }).catch(closureErr => console.error(`[WATCHDOG] ensureCanonicalTerminalClosure failed for session ${s.id} (escalation):`, closureErr));
               await storage.createAuditLog({
                 sessionId: s.id,
                 action: "stuck_session_escalated_fail",
@@ -5623,7 +5651,9 @@ export async function registerRoutes(
             // Coerce non-terminal states to failed so the session never stays stuck in in_progress.
             const isTerminal = retryFinalStatus === "failed" || retryFinalStatus === "interrupted" || retryFinalStatus === "hardlocked";
             if (!isTerminal) {
-              await failSession(sessionId, session.currentPhaseIndex ?? -1, "Routes terminal write (route_failed)").catch(() => {});
+              await failSession(sessionId, session.currentPhaseIndex ?? -1, "Routes terminal write (route_failed)").catch((failErr: unknown) => {
+                ensureCanonicalTerminalClosure({ sessionId, reason: "finalize_session_catch", source: "synthesis_retry_non_terminal_coerce", originalError: failErr }).catch(() => {});
+              });
             }
           }
         } catch (retryErr: unknown) {
@@ -5634,8 +5664,10 @@ export async function registerRoutes(
             action: "synthesis_retry_failed",
             details: { error: retryErrMsg.slice(0, 1000), timestamp: Date.now() },
           }).catch(() => {});
-          // Return to failed if finalization throws.
-          await failSession(sessionId, session.currentPhaseIndex ?? -1, "Routes terminal write (route_failed)").catch(() => {});
+          // Return to canonical failed closure if finalization throws.
+          await failSession(sessionId, session.currentPhaseIndex ?? -1, "Routes terminal write (route_failed)").catch((failErr: unknown) => {
+            ensureCanonicalTerminalClosure({ sessionId, reason: "finalize_session_catch", source: "admin_synthesis_retry_catch", originalError: failErr }).catch(() => {});
+          });
           await storage.updateSessionStandardError(sessionId, `RETRY_SYNTHESIS_FAILURE: ${retryErrMsg.slice(0, 500)}`).catch(() => {});
         }
       })();
@@ -5733,7 +5765,9 @@ export async function registerRoutes(
             // Coerce non-terminal states to failed so session never stays in in_progress.
             const ownerIsTerminal = ownerFinalStatus === "failed" || ownerFinalStatus === "interrupted" || ownerFinalStatus === "hardlocked";
             if (!ownerIsTerminal) {
-              await failSession(sessionId, session.currentPhaseIndex ?? -1, "Routes terminal write (route_failed)").catch(() => {});
+              await failSession(sessionId, session.currentPhaseIndex ?? -1, "Routes terminal write (route_failed)").catch((failErr: unknown) => {
+                ensureCanonicalTerminalClosure({ sessionId, reason: "finalize_session_catch", source: "owner_synthesis_retry_non_terminal_coerce", originalError: failErr }).catch(() => {});
+              });
             }
           }
         } catch (retryErr: unknown) {
@@ -5744,7 +5778,9 @@ export async function registerRoutes(
             action: "synthesis_retry_failed",
             details: { error: retryErrMsg.slice(0, 1000), timestamp: Date.now() },
           }).catch(() => {});
-          await failSession(sessionId, session.currentPhaseIndex ?? -1, "Routes terminal write (route_failed)").catch(() => {});
+          await failSession(sessionId, session.currentPhaseIndex ?? -1, "Routes terminal write (route_failed)").catch((failErr: unknown) => {
+            ensureCanonicalTerminalClosure({ sessionId, reason: "finalize_session_catch", source: "owner_synthesis_retry_catch", originalError: failErr }).catch(() => {});
+          });
           await storage.updateSessionStandardError(sessionId, `RETRY_SYNTHESIS_FAILURE: ${retryErrMsg.slice(0, 500)}`).catch(() => {});
         }
       })();
@@ -6111,13 +6147,17 @@ export async function registerRoutes(
           if (!clarSucceeded) {
             const isTerminal = ["failed", "interrupted", "hardlocked"].includes(postClarSession?.status ?? "");
             if (!isTerminal) {
-              await failSession(sessionId, session.currentPhaseIndex ?? -1, "Routes terminal write (route_failed)").catch(() => {});
+              await failSession(sessionId, session.currentPhaseIndex ?? -1, "Routes terminal write (route_failed)").catch((failErr: unknown) => {
+                ensureCanonicalTerminalClosure({ sessionId, reason: "finalize_session_catch", source: "clarification_resume_non_terminal_coerce", originalError: failErr }).catch(() => {});
+              });
             }
           }
         } catch (clarFinalErr: unknown) {
           const clarFinalErrMsg = clarFinalErr instanceof Error ? clarFinalErr.message : String(clarFinalErr);
           console.error(`[CLARIFY] Session ${sessionId}: Resume finalization failed:`, clarFinalErrMsg);
-          await failSession(sessionId, session.currentPhaseIndex ?? -1, "Routes terminal write (route_failed)").catch(() => {});
+          await failSession(sessionId, session.currentPhaseIndex ?? -1, "Routes terminal write (route_failed)").catch((failErr: unknown) => {
+            ensureCanonicalTerminalClosure({ sessionId, reason: "finalize_session_catch", source: "clarification_resume_catch", originalError: failErr ?? clarFinalErr }).catch(() => {});
+          });
         }
       })();
 
@@ -14240,11 +14280,19 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
             return; // safety net handled it
           }
 
-          // Failed-status path: helper already persisted the
-          // adaptiveIntelligence.infraFailure attribution + audit log.
-          // Run the existing failSession + refund + email side-effects.
-          await failSession(session.id, lastPhaseIndex, "Routes terminal write (route_failed)").catch(statusErr =>
-            console.error(`[PUBLIC RUN] Failed to update session ${session.id} status to failed:`, statusErr),
+          // Failed-status path: the safety net infra branch already called
+          // ensureCanonicalTerminalClosure (Task #1610), which routes through
+          // canonical terminal persistence and sets publication_state. This
+          // call is idempotent — it re-reads the session and skips if already
+          // closed, so it is safe to invoke again as a belt-and-suspenders guard
+          // in case the safety net's closure attempt was skipped or failed.
+          await ensureCanonicalTerminalClosure({
+            sessionId: session.id,
+            reason: "phase_loop_safety_net",
+            source: "public_run_iife_infra_branch",
+            phaseIndex: lastPhaseIndex,
+          }).catch(statusErr =>
+            console.error(`[PUBLIC RUN] ensureCanonicalTerminalClosure failed for session ${session.id}:`, statusErr),
           );
 
           const _failedPhaseId = liveRoute[lastPhaseIndex] ?? "";
@@ -14273,7 +14321,19 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
             }
           }
         }
-      })().catch(err => console.error(`[PUBLIC RUN] Unhandled error in background IIFE for session ${session.id}:`, err));
+      })().catch(async err => {
+        // Task #1610 — Integration Point 3: outer IIFE catch must attempt
+        // canonical terminal closure instead of silently swallowing the error.
+        // ensureCanonicalTerminalClosure never throws; the inner .catch(() => {})
+        // is a belt-and-suspenders guard against any dynamic-import failure.
+        console.error(`[PUBLIC RUN] Unhandled error in background IIFE for session ${session.id}:`, err);
+        await ensureCanonicalTerminalClosure({
+          sessionId: session.id,
+          reason: "uncaught_iife_error",
+          source: "public_run_iife_catch",
+          originalError: err,
+        }).catch(() => {});
+      });
 
       setTimeout(async () => {
         if (!executionPipelinePhaseStarted) {
@@ -14281,7 +14341,14 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
           try {
             const currentSess = await storage.getSession(session.id);
             if (currentSess && currentSess.status === "in_progress") {
-              await failSession(session.id, 0, "Routes terminal write (route_failed)");
+              // Task #1610 — Integration Point: fast-fail gate routes through canonical
+              // terminal closure so publication_state is set (not just status=failed).
+              await ensureCanonicalTerminalClosure({
+                sessionId: session.id,
+                reason: "early_phase_stall",
+                source: "fast_fail_execution_pipeline_not_started",
+                phaseIndex: 0,
+              }).catch(closureErr => console.error(`[FAST-FAIL] ensureCanonicalTerminalClosure failed for session ${session.id}:`, closureErr));
               await storage.createAuditLog({
                 sessionId: session.id,
                 action: "execution_pipeline_not_started",

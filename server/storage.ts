@@ -1265,6 +1265,63 @@ export class DatabaseStorage implements IStorage {
   }
 
   async updateSessionStatus(id: number, status: string, phaseIndex?: number, adminOverride: boolean = false, expectedStatus?: string): Promise<Session> {
+    // Task #1610 — Terminal write guard (HARD enforcement).
+    // When V2 terminal persistence is active, no live runtime path should call
+    // updateSessionStatus with a terminal status directly. The canonical path is
+    // writeCanonicalTerminalStatus → persistCanonicalTerminalState → persistTerminalTruthAtomic
+    // (which never calls updateSessionStatus).
+    // Allowed bypass: adminOverride=true — restricted to migration scripts, test fixtures,
+    // session-state-transitions.ts V2-off paths, and legacy-fallback.ts callers
+    // explicitly gated on !isTerminalOutcomeV2Enabled().
+    // Live runtime code MUST NOT pass adminOverride=true. Route through
+    // ensureCanonicalTerminalClosure() or writeCanonicalTerminalStatus() instead.
+    const _TERMINAL_GUARD_STATUSES = new Set(["failed", "completed", "completed_with_errors", "knowledge_gap", "hardlocked", "hardlocked_reviewable"]);
+    if (_TERMINAL_GUARD_STATUSES.has(status) && !adminOverride) {
+      let _v2GuardOn = false;
+      try {
+        // Lazy require to avoid circular dependency at module load time
+        // eslint-disable-next-line @typescript-eslint/no-var-requires
+        _v2GuardOn = require("./lib/runtime/terminal-outcome/feature-flag").isTerminalOutcomeV2Enabled();
+      } catch {
+        _v2GuardOn = false;
+      }
+      if (_v2GuardOn) {
+        // Task #1610 — HARD enforcement gate.
+        //
+        // When V2 terminal persistence is active, updateSessionStatus MUST NOT be
+        // called with a terminal status from live runtime code. The canonical path
+        // is writeCanonicalTerminalStatus → persistCanonicalTerminalState
+        // → persistTerminalTruthAtomic (which never goes through updateSessionStatus).
+        //
+        // Allowlisted bypass: pass adminOverride=true. Allowlist is restricted to:
+        //   - Migration scripts and one-time repair scripts (db/migrations/, scripts/)
+        //   - Test fixtures (tests/)
+        //   - Legacy V2-off fallback files (terminal-outcome/legacy-fallback.ts)
+        //   - session-state-transitions.ts (gated on !isTerminalOutcomeV2Enabled())
+        //
+        // Live runtime code MUST NOT pass adminOverride=true. If you are adding
+        // a new terminal write, route it through ensureCanonicalTerminalClosure()
+        // or writeCanonicalTerminalStatus() instead. Task #1610.
+        const _guardMsg =
+          `[STORAGE-GUARD][P0] updateSessionStatus(id=${id}, status="${status}") called without canonical V2 terminal writer ` +
+          `(adminOverride=false, TERMINAL_OUTCOME_V2=on). ` +
+          `Every terminal write must route through writeCanonicalTerminalStatus → persistTerminalTruthAtomic. ` +
+          `This write is being rejected to prevent publication_state=null. Task #1610.`;
+        console.error(_guardMsg);
+        // Environment-sensitive enforcement:
+        //   - In production: log P0 + refuse the write (return without updating DB) to
+        //     avoid cascading failures from unexpected runtime callers while still surfacing the bug.
+        //   - In development/test: throw hard so the bypass surfaces immediately in CI.
+        if (process.env.NODE_ENV === "production") {
+          // Refuse write: return a minimal session-like object so callers that ignore
+          // the result don't crash. The write is NOT applied to the DB.
+          // MONITORING: this path should never fire in a healthy production deployment.
+          // If it does, a concurrent ensureCanonicalTerminalClosure call will close the session.
+          return { id, status } as any;
+        }
+        throw new Error(_guardMsg);
+      }
+    }
     return retryQuery(async () => {
       // Single source of truth: tests/contracts/canonical-state-machine.test.ts pins this.
       // Task #834: completed_with_errors is semantically a terminal status (per the

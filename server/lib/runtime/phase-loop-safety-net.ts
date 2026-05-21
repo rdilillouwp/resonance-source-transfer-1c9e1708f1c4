@@ -204,6 +204,30 @@ export async function handlePhaseLoopFailure(inputs: SafetyNetInputs): Promise<S
     })
     .catch(() => {});
 
+  // Task #1610 — Canonical terminal closure guarantee.
+  // The infra branch must route through canonical terminal persistence so
+  // publication_state is never left null. ensureCanonicalTerminalClosure
+  // re-reads the session, skips if already closed, and falls back to a
+  // failure envelope if the primary writeCanonicalTerminalStatus throws.
+  // It never throws — any inner failure is audit-logged and swallowed.
+  try {
+    const { ensureCanonicalTerminalClosure } = await import("./terminal-closure");
+    await ensureCanonicalTerminalClosure({
+      sessionId,
+      reason: "phase_loop_safety_net",
+      source,
+      phaseIndex: lastPhaseIndex,
+    });
+  } catch (closureErr) {
+    // Belt-and-suspenders: ensureCanonicalTerminalClosure should never throw,
+    // but if the dynamic import itself fails, log and continue so the caller
+    // still receives the action token and can run its own side-effects.
+    console.error(
+      `[PHASE-LOOP-SAFETY-NET] Session ${sessionId}: ensureCanonicalTerminalClosure import/call failed:`,
+      closureErr instanceof Error ? closureErr.message : String(closureErr),
+    );
+  }
+
   return { classification, action: "failed_status", stackPreview: previewStack(stack) };
 }
 
