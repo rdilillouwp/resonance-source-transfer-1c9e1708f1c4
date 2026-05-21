@@ -21,6 +21,7 @@
 // ═══════════════════════════════════════════════════════════════════════════
 
 import { validateLockedFormat, runLockedOutputGates, LOCKED_FAILURE_RESPONSE } from "./decision-serializers";
+import { detectBoilerplate } from "./synthesis-quality-utils";
 import {
   tagArtifact,
   buildWithholdArtifact,
@@ -894,6 +895,25 @@ function _resolveFinalPublicAnswerImpl(
 
       // Advisory artifact accepted — render and return as user_final_answer.
       const body = renderAdvisoryArtifactAsUserAnswer(outcome.artifact);
+      // Task #1597 — template-residue gate on advisory recovery bodies.
+      // Recovery paths bypass canonical-shell parsing but must pass the same
+      // template-residue check as primary synthesis. A flagged body falls through
+      // so the caller's normal withhold path fires with the established strict code.
+      const _1597AdvisoryBoilerplate = detectBoilerplate(body);
+      if (_1597AdvisoryBoilerplate.flagged) {
+        emitResolverEvent("FINAL_PUBLIC_ANSWER_CANDIDATE_REJECTED", {
+          sessionId,
+          candidate: "advisory_recovery",
+          reason: `template_residue_gate: ${_1597AdvisoryBoilerplate.codes.join(", ")}`,
+          recoveryReason: reason,
+        });
+        return {
+          delivered: null,
+          establishedStrictCode: null,
+          establishedDetail: `advisory body failed template-residue gate: ${_1597AdvisoryBoilerplate.codes.join(", ")}`,
+          recoveryLog,
+        };
+      }
       _advisoryRecoveryDeliveredTotal++;
       _sourceDistribution.advisory_recovery++;
       emitResolverEvent("FINAL_PUBLIC_ANSWER_RESOLVED", {
@@ -972,6 +992,17 @@ function _resolveFinalPublicAnswerImpl(
             });
             if (retryOutcome.kind === "advisory") {
               const body = renderAdvisoryArtifactAsUserAnswer(retryOutcome.artifact);
+              // Task #1597 — template-residue gate on retry advisory body.
+              const _1597RetryBoilerplate = detectBoilerplate(body);
+              if (_1597RetryBoilerplate.flagged) {
+                emitResolverEvent("FINAL_PUBLIC_ANSWER_CANDIDATE_REJECTED", {
+                  sessionId,
+                  candidate: "advisory_recovery_retry",
+                  reason: `template_residue_gate: ${_1597RetryBoilerplate.codes.join(", ")}`,
+                  recoveryReason: reason,
+                });
+                // Fall through — let the retry's withhold path handle it below.
+              } else {
               _advisoryRecoveryDeliveredTotal++;
               _sourceDistribution.advisory_recovery++;
               const artifact = tagArtifact(body, "user_final_answer", "advisory_recovery");
@@ -1006,6 +1037,7 @@ function _resolveFinalPublicAnswerImpl(
                 establishedDetail: null,
                 recoveryLog: retryRecoveryLog,
               };
+              } // end else (!_1597RetryBoilerplate.flagged)
             }
             // Retry produced a strict-code withhold — surface it (with log).
             const retryWithholdLog = buildDecisionRecoveryLog({
@@ -1188,6 +1220,19 @@ function _resolveFinalPublicAnswerImpl(
       return null;
     }
     const baselineText = (standardOutput as string).trim();
+    // Task #1597 — template-residue gate on provisional baseline text. The
+    // standard-AI first-pass (standardOutput) may contain coaching boilerplate
+    // if the model used a template structure. Returning null here causes the
+    // resolver to fall through to the advisory interceptor or strict-code withhold.
+    const _1597BaselineBoilerplate = detectBoilerplate(baselineText);
+    if (_1597BaselineBoilerplate.flagged) {
+      emitResolverEvent("FINAL_PUBLIC_ANSWER_CANDIDATE_REJECTED", {
+        sessionId,
+        candidate: "provisional_baseline_fallback",
+        reason: `template_residue_gate: ${_1597BaselineBoilerplate.codes.join(", ")}`,
+      });
+      return null;
+    }
     const wrapped = PROVISIONAL_PREAMBLE + baselineText;
     _sourceDistribution.provisional_baseline_fallback++;
     emitResolverEvent("FINAL_PUBLIC_ANSWER_RESOLVED", {

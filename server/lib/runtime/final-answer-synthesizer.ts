@@ -196,6 +196,14 @@ export interface SynthesisResult {
   /** Task #1576 — set true when specificity-gate retry still fails (diagnostic only; never affects publication state). */
   lowSpecificity?: boolean;
   /**
+   * Task #1597 — set true when the specificity gate fires on BOTH the primary
+   * output AND the retry, indicating the model may have substituted a different
+   * domain or entity than the one requested. Stored in session telemetry via
+   * `patchAdaptiveIntelligence`; never affects publication state directly
+   * (the output is still delivered with `lowSpecificity: true`).
+   */
+  substitutionSuspected?: boolean;
+  /**
    * Task #989 — frozen snapshot of the first synthesis output that
    * satisfied the "usable decision" contract (clear conclusion + clear
    * action + coherent rationale tied to the action). Once present, the
@@ -387,6 +395,15 @@ function extractRequiredIntentChecks(userInput: string): RequiredIntentCheck[] {
  * Exported for regression testing — do not use in production logic outside this file.
  */
 export const DECISION_STACK_MAX_OUTPUT_CHARS = 60_000;
+
+/**
+ * Task #1597 — monitoring threshold for total phase-prose context fed into a
+ * synthesis prompt. Exceeding this limit emits a structured audit event so
+ * context-size inflation is observable before it causes prompt-budget failures.
+ * Synthesis context is NOT silently truncated at this boundary — that would
+ * degrade output quality. Use the structured event to detect runaway growth.
+ */
+export const SYNTHESIS_CONTEXT_MAX_CHARS = 120_000;
 
 export const INTENT_COVERAGE_TRIGGERS: Readonly<Record<string, ReadonlyArray<string>>> = {
   decision: [
@@ -618,6 +635,12 @@ const ALWAYS_PROHIBITED = [
   /Synthesis Preparation Layer/gi,
   /All threads are completed/gi,
   /session can be closed cleanly/gi,
+  // Task #1597 — additional protocol-internal strings that must never
+  // appear in public synthesis output. These are protocol telemetry markers,
+  // thread-tracking formats, and phase-status headers.
+  /Confirmed\.\s*Proceeding\./gi,
+  /\bPart\s+\d+\s+of\s+∞/gi,
+  /\bPHASE\s+STATUS\s*:/gi,
 ];
 
 const CONTEXT_SENSITIVE_PATTERNS = [
@@ -2436,6 +2459,22 @@ function buildSynthesisPrompt(input: SynthesisInput): string {
     .map(p => p.output)
     .filter(o => o && o.length > 20)
     .join("\n\n---\n\n");
+
+  // Task #1597 — synthesis context size guard. Emits a structured audit event
+  // when the total phase-prose context exceeds SYNTHESIS_CONTEXT_MAX_CHARS so
+  // that context-size inflation is observable before prompt-budget failures occur.
+  // Context is NOT silently truncated here — truncating input would degrade quality.
+  if (phaseContent.length > SYNTHESIS_CONTEXT_MAX_CHARS) {
+    console.warn(JSON.stringify({
+      event: "synthesis_context_size_exceeded",
+      sessionId: input.sessionId ?? null,
+      contextChars: phaseContent.length,
+      threshold: SYNTHESIS_CONTEXT_MAX_CHARS,
+      excessChars: phaseContent.length - SYNTHESIS_CONTEXT_MAX_CHARS,
+      phaseCount: input.phaseOutputs.length,
+      action: "logged_no_truncation",
+    }));
+  }
 
   // Task #905: append a deterministic STRUCTURAL HINTS advisory block built
   // from warm-start artefacts that have already been verified fresh against
@@ -7978,14 +8017,23 @@ BEGIN.`;
 
   // Hard output cap: prevent runaway concatenation from producing bloated outputs.
   // Each phase appends its own report; the combined result should never exceed ~60KB
-  // under normal conditions. If it does, truncate and log — this is a safety net, not
-  // normal operation.
+  // under normal conditions. If it does, truncate and emit a structured audit event.
+  // Task #1597: the previous "[OUTPUT CAP REACHED]" trailer has been removed — it was
+  // an internal protocol string that would leak into public output. The structured
+  // JSON event below replaces the silent console.error with a machine-readable record.
   if (currentResult.synthesizedOutput.length > DECISION_STACK_MAX_OUTPUT_CHARS) {
-    console.error(`[DECISION-STACK] OUTPUT INFLATION DETECTED: ${currentResult.synthesizedOutput.length} chars exceeds ${DECISION_STACK_MAX_OUTPUT_CHARS} cap — truncating`);
+    const _inflationEvent = {
+      event: "decision_stack_output_inflation",
+      sessionId: sessionId ?? null,
+      chars: currentResult.synthesizedOutput.length,
+      cap: DECISION_STACK_MAX_OUTPUT_CHARS,
+      excessChars: currentResult.synthesizedOutput.length - DECISION_STACK_MAX_OUTPUT_CHARS,
+      action: "truncated_at_cap",
+    };
+    console.error(`[DECISION-STACK] ${JSON.stringify(_inflationEvent)}`);
     currentResult = {
       ...currentResult,
-      synthesizedOutput: currentResult.synthesizedOutput.slice(0, DECISION_STACK_MAX_OUTPUT_CHARS)
-        + "\n\n[OUTPUT CAP REACHED — full report truncated at safety limit]",
+      synthesizedOutput: currentResult.synthesizedOutput.slice(0, DECISION_STACK_MAX_OUTPUT_CHARS),
     };
   }
 
@@ -8119,7 +8167,9 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
           gatedResult = _retryGated;
           if (!_checkOutputSpecificity(_retryGated.synthesizedOutput ?? "", _dispatchInput.originalUserInput)) {
             console.log(`[ASS] Session ${_dispatchInput.sessionId ?? "?"}: lowSpecificity=true after retry — delivering output unchanged`);
-            gatedResult = { ...gatedResult, lowSpecificity: true };
+            // Task #1597: both primary and retry failed the entity/domain-noun overlap
+            // check — mark substitution_suspected so the caller can store it in telemetry.
+            gatedResult = { ...gatedResult, lowSpecificity: true, substitutionSuspected: true };
           }
         } catch {
           // Non-fatal — retry threw; set lowSpecificity so the observability

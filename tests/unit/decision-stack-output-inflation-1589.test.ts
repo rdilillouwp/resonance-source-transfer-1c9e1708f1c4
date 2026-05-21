@@ -350,12 +350,15 @@ describe("Decision Stack output inflation guard (Task #1589)", () => {
       );
 
       // Four phases each adding ~20KB on top of a ~500B Phase 1 = ~80KB total
-      // The cap must have fired and the output must not exceed the limit + marker length
-      const CAP_MARKER = "[OUTPUT CAP REACHED — full report truncated at safety limit]";
-      expect(result.synthesizedOutput.length).toBeLessThanOrEqual(
-        DECISION_STACK_MAX_OUTPUT_CHARS + CAP_MARKER.length + 4
-      );
-      expect(result.synthesizedOutput).toContain(CAP_MARKER);
+      // The cap must have fired and the output must not exceed the hard limit.
+      // Task #1597: the old "[OUTPUT CAP REACHED]" trailer was an internal protocol
+      // string that could leak into public output. It has been replaced by a
+      // structured JSON audit event emitted to console.error. The truncated output
+      // is now a clean slice at DECISION_STACK_MAX_OUTPUT_CHARS with no embedded marker.
+      expect(result.synthesizedOutput.length).toBeLessThanOrEqual(DECISION_STACK_MAX_OUTPUT_CHARS);
+      // Confirm no internal cap marker leaks into the public-facing synthesized output.
+      expect(result.synthesizedOutput).not.toContain("[OUTPUT CAP REACHED");
+      expect(result.synthesizedOutput).not.toContain("OUTPUT CAP REACHED");
     });
 
     it("normal output (five phases, ~1–3KB each) is NOT truncated", async () => {
@@ -373,7 +376,7 @@ describe("Decision Stack output inflation guard (Task #1589)", () => {
         null
       );
 
-      // Normal output should be well under the cap and must NOT contain the truncation marker
+      // Normal output should be well under the cap and must NOT contain any cap marker.
       expect(result.synthesizedOutput).not.toContain("[OUTPUT CAP REACHED");
       expect(result.synthesizedOutput.length).toBeLessThan(DECISION_STACK_MAX_OUTPUT_CHARS);
     });

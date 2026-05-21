@@ -3168,6 +3168,27 @@ Return ONLY the question text, nothing else.`,
           e instanceof Error ? e.message : String(e),
         ));
       }
+      // Task #1597 — store substitution_suspected flag. Set only when both the primary
+      // output AND the specificity retry failed the entity/domain-noun overlap check,
+      // indicating possible domain substitution in the model's response. The output is
+      // still delivered (with lowSpecificity: true); this flag is observability-only.
+      if (synthResult.substitutionSuspected) {
+        await patchAdaptiveIntelligence(sessionId, {
+          substitutionSuspected: true,
+          substitutionSuspectedAt: Date.now(),
+        }).catch((e: unknown) => console.warn(
+          `[TASK1597] Session ${sessionId}: substitutionSuspected write failed:`,
+          e instanceof Error ? e.message : String(e),
+        ));
+        storage.createAuditLog({
+          sessionId,
+          action: "substitution_suspected",
+          details: {
+            reason: "specificity_gate_failed_on_primary_and_retry",
+            lowSpecificity: true,
+          },
+        }).catch(() => { /* audit write failure is non-fatal */ });
+      }
       await storage.createAuditLog({
         sessionId,
         action: "synthesis_triggered",

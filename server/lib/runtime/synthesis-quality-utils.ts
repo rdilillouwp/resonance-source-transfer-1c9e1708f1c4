@@ -120,6 +120,14 @@ export const TEMPLATE_RESIDUE_PHRASES: ReadonlyArray<RegExp> = [
   /\bPossibly\.\s+Here'?s?\s+a\s+structured\b/i,
   /\bContext and Overview\b/i,
   /\bThis is a complex issue\b/i,
+  // Task #1597 — patterns from GENERIC_CONSTRAINT_PATTERNS that can also
+  // appear in synthesized output when ASS filtering is bypassed. Added here
+  // so all output paths (primary synthesis, advisory recovery, provisional
+  // baseline, verified-phase rescue) pass the same residue gate.
+  /\btiming and tradeoff misalignment\b/i,
+  /\bhigh-stakes governance\b/i,
+  /\bkey variables remain unresolved\b/i,
+  /\bthe decision tradeoff\b/i,
 ];
 
 /**
