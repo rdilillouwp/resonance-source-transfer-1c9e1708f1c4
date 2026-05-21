@@ -7437,6 +7437,9 @@ async function applyFinalIntentGuard(
       [/\bAI model\b/gi, "AI"],
       [/\bunderying model\b/gi, "underlying analysis"],
       [/\bmodel architecture\b/gi, "analysis approach"],
+      // Strip DST report headers and any qualifier on the same line (e.g. "(Phase 2)", "(step)").
+      // Must run BEFORE the phase→step replacement below so no "(Phase N)" → "(step)" residue survives.
+      [/DECISION STABILITY REPORT[^\n]*/gi, ""],
       [/\bphase [0-9]+\b/gi, "step"],
     ];
 

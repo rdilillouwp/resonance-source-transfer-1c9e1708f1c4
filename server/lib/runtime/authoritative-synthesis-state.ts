@@ -356,21 +356,21 @@ export function buildAuthoritativeSynthesisState(
 
     // recommendedAction
     const recAction =
-      ds.execution.doThisNow?.trim() ?? ds.execution.doThisNext?.trim() ?? null;
+      ds.execution?.doThisNow?.trim() ?? ds.execution?.doThisNext?.trim() ?? null;
     if (recAction) governing.recommendedAction = recAction;
 
     // reversalThreshold
     const reversalThreshold =
-      ds.stability.reversalThreshold?.trim() ??
-      ds.pressure.breakpoint?.trim() ??
-      ds.pressure.criticalFailureMode?.trim() ??
+      ds.stability?.reversalThreshold?.trim() ??
+      ds.pressure?.breakpoint?.trim() ??
+      ds.pressure?.criticalFailureMode?.trim() ??
       null;
     if (reversalThreshold) governing.reversalThreshold = reversalThreshold;
 
     // confidence
-    governing.confidenceScore = ds.stability.confidenceScore;
-    governing.confidenceLabel = mapConfidenceLabel(ds.stability.confidenceScore);
-    governing.stabilityVerdict = ds.stability.stabilityVerdict;
+    governing.confidenceScore = ds.stability?.confidenceScore;
+    governing.confidenceLabel = mapConfidenceLabel(ds.stability?.confidenceScore);
+    governing.stabilityVerdict = ds.stability?.stabilityVerdict;
 
     // authority level — take the more conservative of DS-derived and preSynthesisType
     const dsLevel = deriveAuthorityLevelFromDS(ds);
