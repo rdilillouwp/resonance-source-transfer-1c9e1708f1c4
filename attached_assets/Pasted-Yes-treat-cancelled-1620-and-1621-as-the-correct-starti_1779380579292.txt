@@ -1,0 +1,143 @@
+Yes — treat cancelled #1620 and #1621 as the correct starting point.
+
+And this is exactly why I was pushing back against the suggested tasks.
+
+You already merged what appears to be the logic fix (#1610), but you cancelled the two things that would prove the fix is actually structurally true under runtime conditions:
+
+* rescue-path enforcement
+* end-to-end invariant verification
+
+That means the system currently has:
+
+A claimed fix without proof that all runtime paths obey it.
+
+That is not enough for a system whose entire architecture depends on:
+
+single authoritative terminal state
+
+The dangerous misunderstanding here is this:
+
+You are treating “publication_state bug fixed in code” as equivalent to:
+
+all execution paths now terminate canonically
+
+Those are NOT the same thing.
+
+The data you surfaced earlier proves why:
+
+55.81%  null publication_state + failed
+20.45%  null publication_state + completed
+
+That is not a cosmetic bug.
+
+That is evidence of:
+
+* bypass paths
+* crash exits
+* watchdog exits
+* startup rescue exits
+* async finalization divergence
+* persistence race conditions
+* non-authoritative terminal writes
+* uncaught promise chains
+* partial transaction completion
+* terminal-state ordering violations
+
+So here’s the correct framing.
+
+#1610 was probably:
+
+* a repair to canonical terminal persistence logic
+
+But #1620 and #1621 were the actual safety proof.
+
+Those should never have been cancelled.
+
+The proper sequencing now is:
+
+Phase 1 — KEEP
+#1610 Terminal Publication Closure Guarantee
+(status: merged)
+Phase 2 — RESTORE
+#1620 Fix startup rescue paths bypassing canonical terminal persistence
+Phase 3 — RESTORE
+#1621 End-to-end null-zombie invariant verification
+Phase 4 — NEW
+Production distribution re-audit AFTER deployment
+Phase 5 — ONLY THEN
+resume drift detector / confidence-rule / metadata polish tasks
+
+And I want to push even harder on something else:
+
+The metrics you posted strongly suggest the original tests were testing functional success, not state invariants.
+
+That is the real architectural failure.
+
+Your suite likely verified things like:
+
+* “response returned”
+* “phase completed”
+* “API status 200”
+* “output exists”
+* “validator passed”
+
+But it did NOT enforce:
+
+Invariant:
+Every terminal session MUST have exactly one canonical publication_state.
+Invariant:
+No completed session may exist without publication_state.
+Invariant:
+No failed session may bypass canonical terminal persistence.
+Invariant:
+All rescue/watchdog/recovery flows must route through the same terminal authority.
+Invariant:
+publication_state assignment must be transactionally coupled to terminal status.
+
+That is why 4,000+ tests passing gave false confidence.
+
+The suite tested behavior.
+
+It did not test authority guarantees.
+
+That distinction matters enormously.
+
+So my recommendation is:
+
+Do NOT create random new tasks yet.
+
+Instead:
+
+1. Restore #1620
+2. Restore #1621
+3. Expand #1621 scope aggressively
+4. Add invariant-focused runtime tests
+5. Re-run production distribution audit AFTER deployment
+6. Compare before/after ratios
+
+And #1621 should NOT be a lightweight smoke test.
+
+It should become a brutal invariant-enforcement suite that intentionally attacks:
+
+* startup recovery
+* watchdog rescue
+* synthesis hangs
+* provider exhaustion
+* partial failures
+* timeout exits
+* advisory recovery
+* withhold paths
+* degraded paths
+* concurrent finalization
+* retry storms
+* server restarts mid-run
+* DB transaction interruption
+* async cancellation
+* race conditions between persistence + publication writes
+
+Because your current data implies one thing very clearly:
+
+The happy path works.
+The non-happy paths are escaping authority enforcement.
+
+And in production systems, non-happy paths ARE the system.
