@@ -496,11 +496,42 @@ describe("INV-10 — WATCHDOG_CANONICAL_FAILURE_CLOSURE: audit event emitted by 
     const cleanupBlock = extractFunctionBlock(storageSrc, "cleanupStaleSessions");
     expect(cleanupBlock).toContain("source:");
   });
+
+  it("the audit event includes a priorPublicationState field (cleanupStaleSessions)", () => {
+    const cleanupBlock = extractFunctionBlock(storageSrc, "cleanupStaleSessions");
+    expect(
+      cleanupBlock,
+      "cleanupStaleSessions WATCHDOG_CANONICAL_FAILURE_CLOSURE audit must include priorPublicationState",
+    ).toContain("priorPublicationState:");
+  });
+
+  it("routes.ts orchestration-cap, max-runtime, and synthesis-stall audits all include priorPublicationState", () => {
+    const routesSrc = readFileSync(
+      resolve(__dirname, "../../server/routes.ts"),
+      "utf8",
+    );
+    const AUDIT_SOURCES = [
+      "runSequentialLoop.orchestration_cap_fallback",
+      "runSequentialLoop.max_runtime",
+      "stuck_session_watchdog.synthesis_lease_reap",
+    ] as const;
+    for (const source of AUDIT_SOURCES) {
+      const idx = routesSrc.indexOf(source);
+      expect(idx, `source "${source}" not found in routes.ts`).toBeGreaterThan(-1);
+      const window = routesSrc.slice(Math.max(0, idx - 100), idx + 500);
+      expect(
+        window,
+        `routes.ts audit for "${source}" must include priorPublicationState`,
+      ).toContain("priorPublicationState");
+    }
+  });
 });
 
 // ─── INV-11 — Watchdog-specific static guard ─────────────────────────────
 
 describe("INV-11 — watchdog-specific static guard: detects raw failed write without canonical delegation", () => {
+  // ── Helper correctness (synthetic) ────────────────────────────────────────
+
   it("detectRawStatusFailedWithoutCanonicalDelegation flags raw db.update with status=failed", () => {
     const syntheticBadCode = `
       async function fakeWatchdog(id: number) {
@@ -539,6 +570,71 @@ describe("INV-11 — watchdog-specific static guard: detects raw failed write wi
       .set({ status: "failed" }) // mirrored field
     `;
     expect(detectRawStatusFailedWithoutCanonicalDelegation(mixedCode)).toBe(false);
+  });
+
+  // ── Real file scans: background worker files ───────────────────────────────
+  // These files must never contain raw db.update(sessions).set(status:"failed")
+  // that bypasses the canonical delegation path.
+
+  it("background/failure-alarm.ts: no raw session failed write without canonical delegation", () => {
+    const src = readFileSync(
+      resolve(__dirname, "../../server/lib/background/failure-alarm.ts"),
+      "utf8",
+    );
+    expect(
+      detectRawStatusFailedWithoutCanonicalDelegation(src),
+      "failure-alarm.ts must not contain raw db.update(sessions) with status=failed",
+    ).toBe(false);
+  });
+
+  it("background/session-watchdog-alarms.ts: no raw session failed write without canonical delegation", () => {
+    const src = readFileSync(
+      resolve(__dirname, "../../server/lib/background/session-watchdog-alarms.ts"),
+      "utf8",
+    );
+    expect(
+      detectRawStatusFailedWithoutCanonicalDelegation(src),
+      "session-watchdog-alarms.ts must not contain raw db.update(sessions) with status=failed",
+    ).toBe(false);
+  });
+
+  it("background/lifecycle.ts: no raw session failed write without canonical delegation", () => {
+    const src = readFileSync(
+      resolve(__dirname, "../../server/lib/background/lifecycle.ts"),
+      "utf8",
+    );
+    expect(
+      detectRawStatusFailedWithoutCanonicalDelegation(src),
+      "background/lifecycle.ts must not contain raw db.update(sessions) with status=failed",
+    ).toBe(false);
+  });
+
+  it("background/index.ts: no raw session failed write without canonical delegation", () => {
+    const src = readFileSync(
+      resolve(__dirname, "../../server/lib/background/index.ts"),
+      "utf8",
+    );
+    expect(
+      detectRawStatusFailedWithoutCanonicalDelegation(src),
+      "background/index.ts must not contain raw db.update(sessions) with status=failed",
+    ).toBe(false);
+  });
+
+  // ── Real file scan: cleanupStaleSessions function block ────────────────────
+  // The cleanup function must delegate through markSessionFailedWithRetry, not
+  // write directly to the sessions table with status="failed".
+
+  it("cleanupStaleSessions function block: no raw session failed write without canonical delegation", () => {
+    const storageSrc = readFileSync(
+      resolve(__dirname, "../../server/storage.ts"),
+      "utf8",
+    );
+    const cleanupBlock = extractFunctionBlock(storageSrc, "cleanupStaleSessions");
+    expect(cleanupBlock.length, "cleanupStaleSessions function body must not be empty").toBeGreaterThan(0);
+    expect(
+      detectRawStatusFailedWithoutCanonicalDelegation(cleanupBlock),
+      "cleanupStaleSessions must delegate through markSessionFailedWithRetry, not write raw status=failed",
+    ).toBe(false);
   });
 });
 

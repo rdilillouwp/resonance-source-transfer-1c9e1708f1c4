@@ -2505,6 +2505,7 @@ export class DatabaseStorage implements IStorage {
           reason: "Session stuck — cleaned up by watchdog",
           source: "cleanupStaleSessions",
           priorStatus: "in_progress",
+          priorPublicationState: null,
         },
       }).catch(() => {});
       await this.restoreSessionCredits(id);

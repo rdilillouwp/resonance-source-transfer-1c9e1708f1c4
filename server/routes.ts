@@ -818,7 +818,8 @@ async function runSequentialLoop(
             details: {
               reason: `Session exceeded orchestration cap of ${capMinutes} minutes`,
               source: "runSequentialLoop.orchestration_cap_fallback",
-              priorStatus: "in_progress",
+              priorStatus: current?.status ?? "in_progress",
+              priorPublicationState: current?.publicationState ?? null,
             },
           }).catch(() => {});
         }
@@ -848,7 +849,8 @@ async function runSequentialLoop(
           details: {
             reason: `Session exceeded maximum runtime of ${maxMinutes} minutes`,
             source: "runSequentialLoop.max_runtime",
-            priorStatus: "in_progress",
+            priorStatus: current?.status ?? "in_progress",
+            priorPublicationState: current?.publicationState ?? null,
           },
         }).catch(() => {});
         await storage.restoreSessionCredits(sessionId);
@@ -3893,6 +3895,7 @@ export async function registerRoutes(
                     reason: `Synthesis stalled at rung "${att.ladderStep}"`,
                     source: "stuck_session_watchdog.synthesis_lease_reap",
                     priorStatus: owning.status,
+                    priorPublicationState: owning.publicationState ?? null,
                   },
                 }).catch(() => {});
               }
