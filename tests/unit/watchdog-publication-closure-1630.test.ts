@@ -32,6 +32,7 @@
 
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "fs";
+import { execSync } from "child_process";
 import { resolve } from "path";
 
 // ─── Pure field-builder (mirrors markSessionFailedWithRetry internals) ────
@@ -71,21 +72,33 @@ function coalescePublicationState(
   return currentValue ?? fallback;
 }
 
-// ─── Pure helper: models the watchdog-specific static guard ───────────────
-// Task #1631 INV-11 — returns true if the code fragment contains a raw
-// db.update(sessions) / .set({ status: "failed" }) call that does NOT
-// delegate through the canonical helpers (markSessionFailedWithRetry or
-// ensureCanonicalTerminalClosure).
+// ─── Pure helper: strict watchdog static guard (Task #1631 INV-11) ───────
+// Returns true (VIOLATION) if the code fragment contains either:
+//   (a) db.update(sessions).set({ ..., status: "failed", ... })
+//       — a direct sessions-table write with a literal status value.
+//       Excludes phaseExecutions and other tables (requires `sessions`).
+//       Excludes .set(variable) calls (requires literal `{` with status key).
+//   (b) updateSessionStatus(id, "failed", ...) — utility call with literal
+//       "failed" as the status argument.
+//
+// IMPORTANT: there is NO co-location exemption. Detecting `markSessionFailedWithRetry`
+// or `ensureCanonicalTerminalClosure` elsewhere in the same code block does NOT
+// whitelist a raw write — co-location exemptions produce false negatives when the
+// two patterns appear in the same file at independent call sites. The canonical
+// functions themselves avoid triggering this helper: markSessionFailedWithRetry
+// uses `.set(failureFields)` (no literal `{status:"failed"}`), and
+// ensureCanonicalTerminalClosure delegates to persistCanonicalTerminalState.
 
-function detectRawStatusFailedWithoutCanonicalDelegation(code: string): boolean {
-  const hasRawWrite =
-    /db\.update\([^)]*sessions[^)]*\)[^;]*status\s*:\s*["']failed["']/.test(code) ||
-    /\.set\(\s*\{[^}]*status\s*:\s*["']failed["']/.test(code);
-  if (!hasRawWrite) return false;
-  const hasCanonicalDelegation =
-    code.includes("markSessionFailedWithRetry") ||
-    code.includes("ensureCanonicalTerminalClosure");
-  return !hasCanonicalDelegation;
+function detectRawSessionsStatusFailedWrite(code: string): boolean {
+  // (a) Direct sessions-table write with literal status:"failed" in .set({...}).
+  if (/db\.update\(\s*sessions\s*\)[\s\S]{0,400}?\.set\(\s*\{[^}]{0,300}?status\s*:\s*["']failed["']/.test(code)) {
+    return true;
+  }
+  // (b) updateSessionStatus utility called with "failed" as the status argument.
+  if (/updateSessionStatus\s*\([^)]{0,120}["']failed["']/.test(code)) {
+    return true;
+  }
+  return false;
 }
 
 // ─── Simulated repair pass ────────────────────────────────────────────────
@@ -530,119 +543,137 @@ describe("INV-10 — WATCHDOG_CANONICAL_FAILURE_CLOSURE: audit event emitted by 
 // ─── INV-11 — Watchdog-specific static guard ─────────────────────────────
 
 describe("INV-11 — watchdog-specific static guard: detects raw failed write without canonical delegation", () => {
-  // ── Helper correctness (synthetic) ────────────────────────────────────────
+  // ── Helper correctness: true-positive cases ──────────────────────────────
 
-  it("detectRawStatusFailedWithoutCanonicalDelegation flags raw db.update with status=failed", () => {
-    const syntheticBadCode = `
+  it("strict guard flags direct db.update(sessions) with literal status=failed in .set()", () => {
+    const badCode = `
       async function fakeWatchdog(id: number) {
         await db.update(sessions).set({ status: "failed", updatedAt: new Date() });
       }
     `;
-    expect(detectRawStatusFailedWithoutCanonicalDelegation(syntheticBadCode)).toBe(true);
+    expect(detectRawSessionsStatusFailedWrite(badCode)).toBe(true);
   });
 
-  it("guard passes code that delegates through markSessionFailedWithRetry", () => {
-    const syntheticGoodCode = `
+  it("strict guard flags updateSessionStatus(id, 'failed', ...) utility call", () => {
+    const badCode = `await storage.updateSessionStatus(sessionId, "failed", i);`;
+    expect(detectRawSessionsStatusFailedWrite(badCode)).toBe(true);
+  });
+
+  // ── Helper correctness: true-negative cases ───────────────────────────────
+
+  it("strict guard passes code that calls markSessionFailedWithRetry with no raw write", () => {
+    const goodCode = `
       async function fakeWatchdog(id: number) {
         await storage.markSessionFailedWithRetry(id, -1, "Session stuck");
       }
     `;
-    expect(detectRawStatusFailedWithoutCanonicalDelegation(syntheticGoodCode)).toBe(false);
+    expect(detectRawSessionsStatusFailedWrite(goodCode)).toBe(false);
   });
 
-  it("guard passes code that uses ensureCanonicalTerminalClosure", () => {
-    const syntheticGoodCode = `
+  it("strict guard passes code that uses ensureCanonicalTerminalClosure", () => {
+    const goodCode = `
       async function fakeWatchdog(id: number) {
-        await ensureCanonicalTerminalClosure({ sessionId: id, reason: "watchdog_timeout", source: "stuck_session_watchdog" });
+        await ensureCanonicalTerminalClosure({ sessionId: id, reason: "watchdog_timeout" });
       }
     `;
-    expect(detectRawStatusFailedWithoutCanonicalDelegation(syntheticGoodCode)).toBe(false);
+    expect(detectRawSessionsStatusFailedWrite(goodCode)).toBe(false);
   });
 
-  it("guard flags bare .set({ status: 'failed' }) without canonical delegation", () => {
-    const badCode = `.set({ status: "failed", updatedAt: now })`;
-    expect(detectRawStatusFailedWithoutCanonicalDelegation(badCode)).toBe(true);
+  it("strict guard passes db.update(phaseExecutions) with status=failed (not sessions table)", () => {
+    const goodCode = `await db.update(phaseExecutions).set({ status: "failed", updatedAt: now });`;
+    expect(detectRawSessionsStatusFailedWrite(goodCode)).toBe(false);
   });
 
-  it("guard does not flag .set({ status: 'failed' }) that co-locates markSessionFailedWithRetry", () => {
-    const mixedCode = `
-      // markSessionFailedWithRetry does the real write
-      .set({ status: "failed" }) // mirrored field
+  it("strict guard passes markSessionFailedWithRetry itself: uses .set(failureFields), not literal .set({status:'failed'})", () => {
+    const canonicalFnCode = `
+      async markSessionFailedWithRetry(sessionId, phaseIndex, errorMessage) {
+        const failureFields = { status: "failed", publicationState: sql\`COALESCE(publication_state, 'failed')\` };
+        await db.update(sessions).set(failureFields).where(eq(sessions.id, sessionId));
+      }
     `;
-    expect(detectRawStatusFailedWithoutCanonicalDelegation(mixedCode)).toBe(false);
+    expect(detectRawSessionsStatusFailedWrite(canonicalFnCode)).toBe(false);
   });
 
-  // ── Real file scans: background worker files ───────────────────────────────
-  // These files must never contain raw db.update(sessions).set(status:"failed")
-  // that bypasses the canonical delegation path.
+  // ── Real file scans: background worker files ──────────────────────────────
 
-  it("background/failure-alarm.ts: no raw session failed write without canonical delegation", () => {
-    const src = readFileSync(
-      resolve(__dirname, "../../server/lib/background/failure-alarm.ts"),
-      "utf8",
-    );
+  it("background/failure-alarm.ts: no raw session failed write", () => {
+    const src = readFileSync(resolve(__dirname, "../../server/lib/background/failure-alarm.ts"), "utf8");
+    expect(detectRawSessionsStatusFailedWrite(src)).toBe(false);
+  });
+
+  it("background/session-watchdog-alarms.ts: no raw session failed write", () => {
+    const src = readFileSync(resolve(__dirname, "../../server/lib/background/session-watchdog-alarms.ts"), "utf8");
+    expect(detectRawSessionsStatusFailedWrite(src)).toBe(false);
+  });
+
+  it("background/lifecycle.ts: no raw session failed write", () => {
+    const src = readFileSync(resolve(__dirname, "../../server/lib/background/lifecycle.ts"), "utf8");
+    expect(detectRawSessionsStatusFailedWrite(src)).toBe(false);
+  });
+
+  it("background/index.ts: no raw session failed write", () => {
+    const src = readFileSync(resolve(__dirname, "../../server/lib/background/index.ts"), "utf8");
+    expect(detectRawSessionsStatusFailedWrite(src)).toBe(false);
+  });
+
+  // ── Real file scans: watchdog/orchestration function blocks ───────────────
+
+  it("cleanupStaleSessions block: no raw session failed write", () => {
+    const storageSrc = readFileSync(resolve(__dirname, "../../server/storage.ts"), "utf8");
+    const block = extractFunctionBlock(storageSrc, "cleanupStaleSessions");
+    expect(block.length, "cleanupStaleSessions function block must not be empty").toBeGreaterThan(0);
     expect(
-      detectRawStatusFailedWithoutCanonicalDelegation(src),
-      "failure-alarm.ts must not contain raw db.update(sessions) with status=failed",
+      detectRawSessionsStatusFailedWrite(block),
+      "cleanupStaleSessions must delegate through markSessionFailedWithRetry",
     ).toBe(false);
   });
 
-  it("background/session-watchdog-alarms.ts: no raw session failed write without canonical delegation", () => {
-    const src = readFileSync(
-      resolve(__dirname, "../../server/lib/background/session-watchdog-alarms.ts"),
-      "utf8",
-    );
+  it("runSequentialLoop block (routes.ts): no raw session failed write", () => {
+    const routesSrc = readFileSync(resolve(__dirname, "../../server/routes.ts"), "utf8");
+    const block = extractFunctionBlock(routesSrc, "runSequentialLoop");
+    expect(block.length, "runSequentialLoop function block must not be empty").toBeGreaterThan(0);
     expect(
-      detectRawStatusFailedWithoutCanonicalDelegation(src),
-      "session-watchdog-alarms.ts must not contain raw db.update(sessions) with status=failed",
+      detectRawSessionsStatusFailedWrite(block),
+      "runSequentialLoop must use markSessionFailedWithRetry, not write raw sessions status=failed",
     ).toBe(false);
   });
 
-  it("background/lifecycle.ts: no raw session failed write without canonical delegation", () => {
-    const src = readFileSync(
-      resolve(__dirname, "../../server/lib/background/lifecycle.ts"),
-      "utf8",
-    );
+  it("stuck-session watchdog interval block (routes.ts): no raw session failed write", () => {
+    const routesSrc = readFileSync(resolve(__dirname, "../../server/routes.ts"), "utf8");
+    const MARKER = "PERIODIC: consolidated stuck session watchdog";
+    const idx = routesSrc.indexOf(MARKER);
+    expect(idx, `Watchdog marker "${MARKER}" must exist in routes.ts`).toBeGreaterThan(-1);
+    const block = routesSrc.slice(idx, idx + 20000);
     expect(
-      detectRawStatusFailedWithoutCanonicalDelegation(src),
-      "background/lifecycle.ts must not contain raw db.update(sessions) with status=failed",
+      detectRawSessionsStatusFailedWrite(block),
+      "stuck-session watchdog interval must delegate through canonical helpers",
     ).toBe(false);
   });
 
-  it("background/index.ts: no raw session failed write without canonical delegation", () => {
-    const src = readFileSync(
-      resolve(__dirname, "../../server/lib/background/index.ts"),
-      "utf8",
-    );
-    expect(
-      detectRawStatusFailedWithoutCanonicalDelegation(src),
-      "background/index.ts must not contain raw db.update(sessions) with status=failed",
-    ).toBe(false);
-  });
+  // ── Standalone script: comprehensive multi-file scan ─────────────────────
+  // scripts/check-watchdog-raw-writes.ts does function-block extraction and
+  // scans all target surfaces with the same strict detector.
 
-  // ── Real file scan: cleanupStaleSessions function block ────────────────────
-  // The cleanup function must delegate through markSessionFailedWithRetry, not
-  // write directly to the sessions table with status="failed".
-
-  it("cleanupStaleSessions function block: no raw session failed write without canonical delegation", () => {
-    const storageSrc = readFileSync(
-      resolve(__dirname, "../../server/storage.ts"),
-      "utf8",
-    );
-    const cleanupBlock = extractFunctionBlock(storageSrc, "cleanupStaleSessions");
-    expect(cleanupBlock.length, "cleanupStaleSessions function body must not be empty").toBeGreaterThan(0);
-    expect(
-      detectRawStatusFailedWithoutCanonicalDelegation(cleanupBlock),
-      "cleanupStaleSessions must delegate through markSessionFailedWithRetry, not write raw status=failed",
-    ).toBe(false);
+  it("check-watchdog-raw-writes.ts script exits 0: no violations in any target file", () => {
+    expect(() => {
+      execSync("npx tsx scripts/check-watchdog-raw-writes.ts", {
+        cwd: resolve(__dirname, "../.."),
+        stdio: "pipe",
+      });
+    }, "scripts/check-watchdog-raw-writes.ts must exit 0 — no raw session failed writes detected").not.toThrow();
   });
 });
 
 // ─── Utility: extract function body block from source ─────────────────────
 
 function extractFunctionBlock(src: string, fnName: string): string {
-  const startIdx = src.indexOf(`async ${fnName}(`);
-  if (startIdx === -1) return "";
+  // Match both `async function fnName(` (standalone) and `async fnName(` (method shorthand).
+  const candidates = [
+    src.indexOf(`async function ${fnName}(`),
+    src.indexOf(`async ${fnName}(`),
+  ].filter(i => i !== -1);
+  if (candidates.length === 0) return "";
+  const startIdx = Math.min(...candidates);
   let depth = 0;
   let inBlock = false;
   let end = startIdx;
