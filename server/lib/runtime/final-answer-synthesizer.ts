@@ -641,6 +641,17 @@ const ALWAYS_PROHIBITED = [
   /Confirmed\.\s*Proceeding\./gi,
   /\bPart\s+\d+\s+of\s+∞/gi,
   /\bPHASE\s+STATUS\s*:/gi,
+  // Task #1576 Phase 6 — Template residue, scan-layer leakage, and structural preamble patterns.
+  // Conservative scope: phrase-level structural failures only. Normal analytical language is NOT blocked.
+  // "Possibly. Here's…" — the weak-hedge + explanation pivot formula that signals AI hedging, not expertise.
+  /Possibly\.\s+Here's/gi,
+  // "This is a complex issue/topic/question" — the generic AI stall opener.
+  /This\s+is\s+a\s+complex(?:ed)?\s+(?:issue|topic|question|matter)/gi,
+  // Scan-layer internal component names that must never appear in public synthesis output.
+  /Evidence\s+Grounding\s+Layer/gi,
+  /Spine\s+Integrity\s+Enforcement/gi,
+  /Deterministic\s+Cognition\s+Enforcement/gi,
+  /\bINTERNAL\s+SCAN\s+LAYER\b/gi,
 ];
 
 const CONTEXT_SENSITIVE_PATTERNS = [
@@ -706,6 +717,11 @@ function stripProtocolLanguage(text: string, userInput: string = ""): string {
     .replace(/^[-*]\s*(Evaluated conclusion|Assembled final package|Below is the assembled)[^\n]*/gim, "")
     .replace(/^[-*]\s*(Block \d+|Section \d+|Phase [IVXLCDM]+)[^\n]*/gim, "")
     .replace(/^(#{1,4}\s*)?(Analytical [Jj]ourney|Thread [Cc]losure|Scope [Vv]erification|Steps? [Cc]overage)[^\n]*/gim, "")
+    // Task #1576 Phase 6 — Synthetic report headers and generic AI opener preambles.
+    // Only matches at line start (^) to avoid over-blocking legitimate mid-text usage.
+    .replace(/^(#{1,4}\s*)?(Context\s+and\s+Overview|Overview\s+and\s+Context|Executive\s+Overview)\s*$/gim, "")
+    .replace(/^(Certainly|Of course|Sure|Absolutely)[!,]\s+/gim, "")
+    .replace(/^(Great|Good)\s+question[!,.]?\s*/gim, "")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
   return cleaned;
