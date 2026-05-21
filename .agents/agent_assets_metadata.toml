@@ -2706,3 +2706,9 @@ id = "x2mFNJHe9sIlKl5IXhYsS"
 uri = "file://.local/parity/parity-report-2026-05-21.md"
 type = "text"
 title = "Dev/Prod Parity Report — 2026-05-21"
+
+[[outputs]]
+id = "yTAOjzwXupltiylM4LhSn"
+uri = "file://reports/task-1628-production-distribution-re-audit.md"
+type = "text"
+title = "Production Distribution Re-Audit — Task #1628"

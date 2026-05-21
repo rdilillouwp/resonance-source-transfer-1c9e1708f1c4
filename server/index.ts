@@ -991,7 +991,11 @@ app.use((req, res, next) => {
                   _gte(_sessions.createdAt, cutoverDate),
                 ),
               )
-              .limit(50);
+              // Task #1630: raised from 50 to 200 so all null-zombie rows
+              // (including the 24 post-fix watchdog-terminated sessions) are
+              // repaired in a single scanner pass rather than requiring 3+
+              // hourly runs.
+              .limit(200);
             if (rows.length === 0) {
               console.log("[POST-V2-SCANNER] No post-V2 sessions with null publication_state detected.");
               return;
