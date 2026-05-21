@@ -61,6 +61,10 @@ args = "integration-1544"
 task = "workflow.run"
 args = "qa-buyer-persona"
 
+[[workflows.workflow.tasks]]
+task = "workflow.run"
+args = "integration-1627"
+
 [[workflows.workflow]]
 name = "Start application"
 author = "agent"
@@ -149,6 +153,17 @@ outputType = "console"
 [[workflows.workflow.tasks]]
 task = "shell.exec"
 args = "bash scripts/qa/launch-bp-safe-local.sh"
+
+[[workflows.workflow]]
+name = "integration-1627"
+author = "agent"
+
+[[workflows.workflow.tasks]]
+task = "shell.exec"
+args = "npx vitest run --config vitest.integration.config.ts tests/integration/runtime-invariant-enforcement-1627.test.ts"
+
+[workflows.workflow.metadata]
+outputType = "console"
 
 [agent]
 integrations = ["javascript_openai_ai_integrations:2.0.0"]
