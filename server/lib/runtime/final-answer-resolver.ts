@@ -993,6 +993,10 @@ function _resolveFinalPublicAnswerImpl(
             if (retryOutcome.kind === "advisory") {
               const body = renderAdvisoryArtifactAsUserAnswer(retryOutcome.artifact);
               // Task #1597 — template-residue gate on retry advisory body.
+              // IMPORTANT: when flagged we MUST return from within this branch — we cannot
+              // "fall through" to the withhold path below because that path assumes
+              // retryOutcome.kind === "withhold" and accesses .reasonCode / .reasonDetail
+              // (fields that do not exist on advisory outcomes, so they would be undefined).
               const _1597RetryBoilerplate = detectBoilerplate(body);
               if (_1597RetryBoilerplate.flagged) {
                 emitResolverEvent("FINAL_PUBLIC_ANSWER_CANDIDATE_REJECTED", {
@@ -1001,8 +1005,20 @@ function _resolveFinalPublicAnswerImpl(
                   reason: `template_residue_gate: ${_1597RetryBoilerplate.codes.join(", ")}`,
                   recoveryReason: reason,
                 });
-                // Fall through — let the retry's withhold path handle it below.
-              } else {
+                const boilerplateWithholdLog = buildDecisionRecoveryLog({
+                  shape: detectedShape ?? null,
+                  recoveryAttempted: true,
+                  outcome: retryOutcome,
+                  confidenceBand: confidenceBand ?? "LOW",
+                  assumptionsCount: retryOutcome.artifact.assumptions?.length ?? 0,
+                });
+                return {
+                  delivered: null,
+                  establishedStrictCode: null,
+                  establishedDetail: `advisory_recovery_retry body failed template-residue gate: ${_1597RetryBoilerplate.codes.join(", ")}`,
+                  recoveryLog: boilerplateWithholdLog,
+                };
+              }
               _advisoryRecoveryDeliveredTotal++;
               _sourceDistribution.advisory_recovery++;
               const artifact = tagArtifact(body, "user_final_answer", "advisory_recovery");
@@ -1037,7 +1053,6 @@ function _resolveFinalPublicAnswerImpl(
                 establishedDetail: null,
                 recoveryLog: retryRecoveryLog,
               };
-              } // end else (!_1597RetryBoilerplate.flagged)
             }
             // Retry produced a strict-code withhold — surface it (with log).
             const retryWithholdLog = buildDecisionRecoveryLog({
