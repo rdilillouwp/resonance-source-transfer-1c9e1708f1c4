@@ -2700,3 +2700,9 @@ id = "meTLOXB5Gs-jUIENhksjy"
 uri = "file://.local/forensics/terminal-publication-authority-dump-2026-05-21.md"
 type = "text"
 title = "Terminal Publication Authority — Forensic Dump 2026-05-21"
+
+[[outputs]]
+id = "x2mFNJHe9sIlKl5IXhYsS"
+uri = "file://.local/parity/parity-report-2026-05-21.md"
+type = "text"
+title = "Dev/Prod Parity Report — 2026-05-21"
