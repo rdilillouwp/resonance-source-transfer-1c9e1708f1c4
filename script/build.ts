@@ -1,6 +1,7 @@
 import { build as esbuild } from "esbuild";
 import { build as viteBuild } from "vite";
 import { rm, readFile } from "fs/promises";
+import { execSync } from "child_process";
 
 // server deps to bundle to reduce openat(2) syscalls
 // which helps cold start times
@@ -34,6 +35,20 @@ const allowlist = [
 
 async function buildAll() {
   await rm("dist", { recursive: true, force: true });
+
+  // Write server/build-info.json before the vite/esbuild steps so the deployed
+  // artifact always carries the correct release SHA and build timestamp.
+  // server/build-info.json is gitignored — no dirty-tree risk.
+  console.log("writing build fingerprint...");
+  try {
+    execSync("npx tsx scripts/write-build-info.ts", {
+      stdio: "inherit",
+      env: { ...process.env, OUT_PATH: "server/build-info.json" },
+    });
+  } catch (err) {
+    console.error("[build] write-build-info.ts failed — server will return gitSha=unknown");
+    // Non-fatal: build continues but parity gate will fail at diagnostics time.
+  }
 
   console.log("building client...");
   await viteBuild();

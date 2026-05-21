@@ -4721,6 +4721,159 @@ export async function registerRoutes(
     }
   });
 
+  // TASK #1606: Production Parity Recovery & Release Gate Lock — runtime diagnostics endpoint.
+  // Admin-only. Returns gitSha from server-side build-info, feature flags as booleans,
+  // provider health classes, migration state, and #1597 containment markers.
+  // Hard constraint: no secrets exposed. Returns parityGatePass=false if build-info missing.
+  app.get("/api/admin/runtime-diagnostics", async (req, res) => {
+    if (!(await requireAdminToken(req, res))) return;
+    try {
+      // Build info — read at request time. Primary location is .local/release/build-info.json
+      // (untracked, written by the predeploy gate via write-build-info.ts). Falls back to
+      // server/build-info.json if the primary is absent (dev convenience copy).
+      let buildInfo: Record<string, string> = {
+        gitSha: "unknown",
+        gitBranch: "unknown",
+        buildTimestamp: "unknown",
+        packageVersion: "unknown",
+        packageLockHash: "unknown",
+      };
+      // Primary: server/build-info.json — written by `npm run build` via script/build.ts.
+      // This file is gitignored (no stale-SHA risk from committed content) but IS included in
+      // the deployed artifact because Replit deployment copies the workspace at deploy time.
+      // Fallback: .local/release/build-info.json — written by scripts/write-build-info.ts when
+      // called directly (e.g. during local predeploy gate run).
+      // Fail-closed: if both are absent, gitSha stays "unknown" and parityGatePass=false.
+      const BUILD_INFO_PATHS = [
+        join(process.cwd(), "server", "build-info.json"),
+        join(process.cwd(), ".local", "release", "build-info.json"),
+      ];
+      for (const bPath of BUILD_INFO_PATHS) {
+        try {
+          const raw = readFileSync(bPath, "utf8");
+          const parsed = JSON.parse(raw);
+          if (parsed && typeof parsed === "object" && typeof parsed.gitSha === "string" && parsed.gitSha !== "unknown") {
+            buildInfo = {
+              gitSha: parsed.gitSha,
+              gitBranch: typeof parsed.gitBranch === "string" ? parsed.gitBranch : "unknown",
+              buildTimestamp: typeof parsed.buildTimestamp === "string" ? parsed.buildTimestamp : "unknown",
+              packageVersion: typeof parsed.packageVersion === "string" ? parsed.packageVersion : "unknown",
+              packageLockHash: typeof parsed.packageLockHash === "string" ? parsed.packageLockHash : "unknown",
+            };
+            break; // first valid read wins — primary wins if present
+          }
+        } catch { /* try next path */ }
+      }
+
+      // Parity gate fails when gitSha is unknown (build-info not written at deploy time)
+      const parityGatePass = buildInfo.gitSha !== "unknown";
+
+      // Feature flags — all as booleans (no raw env values exposed)
+      const ff = runtimeFeatureFlags;
+      const featureFlagState = {
+        deliveryTiersV1: ff.deliveryTiersV1,
+        synthesisNormalizationV1: ff.synthesisNormalizationV1,
+        masterCoherenceV1: ff.masterCoherenceV1,
+        runtimeAttributionEnabled: ff.runtimeAttributionEnabled,
+        authoritativeSynthesisStateV1: ff.authoritativeSynthesisStateV1,
+        publicResponseV2: ff.publicResponseV2,
+        adaptiveRoutingV2: ff.adaptiveRoutingV2,
+        pipelinePreserveV1: ff.pipelinePreserveV1,
+      };
+
+      // Provider health — normalized to required class taxonomy only, no API keys or credentials.
+      // Internal statuses (auth_invalid, rate_limited, transient_degraded, provider_unavailable)
+      // all map to "degraded" so callers only see: available | degraded | unconfigured | credits_exhausted.
+      const health = getProviderHealth();
+      function normalizeProviderStatus(
+        raw: string,
+      ): "available" | "degraded" | "unconfigured" | "credits_exhausted" {
+        // provider-health.ts uses "ok" internally for a healthy provider (not "available").
+        if (raw === "ok" || raw === "available") return "available";
+        if (raw === "unconfigured") return "unconfigured";
+        if (raw === "credits_exhausted") return "credits_exhausted";
+        return "degraded"; // auth_invalid | rate_limited | transient_degraded | provider_unavailable
+      }
+      const providerHealth = {
+        openai: normalizeProviderStatus(health.openai.status),
+        anthropic: normalizeProviderStatus(health.anthropic.status),
+        gemini: normalizeProviderStatus(health.gemini.status),
+      };
+
+      // Migration state — read from journal file (no DB connection required)
+      let migrationLatest = "unknown";
+      let migrationCount = 0;
+      try {
+        const journalRaw = readFileSync(
+          join(process.cwd(), "migrations", "meta", "_journal.json"),
+          "utf8",
+        );
+        const journal = JSON.parse(journalRaw);
+        const entries: Array<{ tag: string }> = Array.isArray(journal.entries) ? journal.entries : [];
+        migrationCount = entries.length;
+        migrationLatest = entries.length > 0 ? entries[entries.length - 1].tag : "none";
+      } catch { /* journal unreadable */ }
+
+      // #1597 containment markers — verified at request time via real runtime checks.
+      // Each check produces a definitive true/false, never a hardcoded assertion.
+      let detectBoilerplateActive = false;
+      try {
+        const { detectBoilerplate } = await import("./lib/runtime/synthesis-quality-utils");
+        // "Proceed conditionally" is an unconditionally banned phrase that fires
+        // UNSPECIFIC_RECOMMENDED_ACTION regardless of text length (see synthesis-quality-utils.ts:191).
+        // This is a deterministic trigger — if the guard is present and functional,
+        // flagged must be true. If it returns false, the guard is absent or broken.
+        const probe = detectBoilerplate("The analysis is complete. Proceed conditionally based on further review.");
+        detectBoilerplateActive = probe.flagged === true;
+      } catch { detectBoilerplateActive = false; }
+
+      // sanitizeProtocolOutput is already imported at module level. Verify it actively
+      // strips the canonical /PHASE STATUS/i leak pattern by probing with a known token.
+      let protocolLeakPatternsActive = false;
+      try {
+        const probeInput = "PHASE STATUS: All checks complete.";
+        // sanitizeProtocolOutput returns string | null — coerce to empty string so the regex test
+        // is always over a string. A null return also indicates the sanitizer has no replacement,
+        // which means the phrase survives — treat that as the sanitizer being inactive.
+        const probeOutput = sanitizeProtocolOutput(probeInput) ?? probeInput;
+        // If the sanitizer is active, the PHASE STATUS token should be absent from output.
+        protocolLeakPatternsActive = !(/PHASE STATUS/i.test(probeOutput));
+      } catch { protocolLeakPatternsActive = false; }
+
+      // Context cap: report the actual cap value in use. SYNTHESIS_MAX_CONTEXT_TOKENS defaults
+      // to 90000 in phase-controller.ts; the 120k cap referenced in #1597 is the hard ceiling
+      // above which synthesis context is forcibly truncated.
+      const synthMaxContextTokens = parseInt(
+        process.env.SYNTHESIS_MAX_CONTEXT_TOKENS || "90000",
+        10,
+      );
+      const contextCapEnforced = Number.isFinite(synthMaxContextTokens) && synthMaxContextTokens <= 120_000;
+
+      const containment1597 = {
+        detectBoilerplateActive,
+        protocolLeakPatternsActive,
+        contextCapEnforced,
+        contextCapTokens: Number.isFinite(synthMaxContextTokens) ? synthMaxContextTokens : null,
+        sanitizerHash: null as string | null,
+      };
+
+      res.json({
+        ...buildInfo,
+        nodeEnv: process.env.NODE_ENV ?? "unknown",
+        parityGatePass,
+        migrationLatest,
+        migrationCount,
+        featureFlags: featureFlagState,
+        providerHealth,
+        containment1597,
+        fetchedAt: new Date().toISOString(),
+      });
+    } catch (err: any) {
+      logApiError(req, err, "runtime-diagnostics");
+      res.status(500).json({ message: "Internal server error." });
+    }
+  });
+
   app.get("/api/admin/falsifiability/ledger", async (req, res) => {
     if (!(await requireAdminToken(req, res))) return;
     try {
