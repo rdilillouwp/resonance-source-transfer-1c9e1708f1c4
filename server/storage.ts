@@ -251,6 +251,8 @@ export interface IStorage {
   touchLastPhaseCompleted(id: number): Promise<void>;
   restoreSessionCredits(sessionId: number): Promise<boolean>;
   markSessionFailedWithRetry(sessionId: number, phaseIndex: number, errorMessage?: string, maxRetries?: number): Promise<boolean>;
+  // Task #1611: batch-repair null publication_state on terminal sessions.
+  repairNullPublicationStates(repairs: Array<{ id: number; targetPublicationState: string }>): Promise<number>;
 
   createPhaseExecution(execution: Omit<PhaseExecution, "id" | "createdAt" | "updatedAt">): Promise<PhaseExecution>;
   updatePhaseExecution(id: number, status: string, retries: number, externalConstraintRetries?: number, stepHash?: string, stepHashTimestamp?: string, phaseInputHash?: string, phaseOutputHash?: string, proofVersion?: number, providerUsed?: string, infrastructureRetries?: number, coherenceScore?: number, semanticVerdict?: string): Promise<PhaseExecution>;
@@ -1824,6 +1826,14 @@ export class DatabaseStorage implements IStorage {
           outputStatus: "failed",
           finalStatus: "failed",
           failureReason: errorMessage || "Session failed",
+          // Task #1611: ensure publication_state is never left null when a session
+          // is hard-failed for infrastructure reasons. Without this, the V2
+          // post-v2-null-publication-scanner detects these as "null zombie" rows.
+          // Only write when not already set — guarded below via publicationState
+          // always being null at this stage (session is in_progress/running when
+          // markSessionFailedWithRetry is called). Idempotent: "failed" → "failed"
+          // is a no-op in practice.
+          publicationState: "failed" as const,
           ...(phaseIndex >= 0 ? { currentPhaseIndex: phaseIndex } : {}),
           ...(errorMessage ? { standardError: errorMessage } : {}),
         };
@@ -1842,6 +1852,33 @@ export class DatabaseStorage implements IStorage {
     }
     console.error(`[CRITICAL] Failed to mark session ${sessionId} as failed after ${effectiveMaxRetries} attempts`);
     return false;
+  }
+
+  // Task #1611 — Batch-repair null publication_state on terminal sessions.
+  // Called exclusively by the post-v2-null-publication-scanner background
+  // worker. Each repair is guarded by `publication_state IS NULL` in the
+  // WHERE clause so concurrent canonical writes are never overwritten.
+  // Returns the count of rows actually updated.
+  async repairNullPublicationStates(
+    repairs: Array<{ id: number; targetPublicationState: string }>,
+  ): Promise<number> {
+    let repairedCount = 0;
+    for (const { id, targetPublicationState } of repairs) {
+      try {
+        const result = await db
+          .update(sessions)
+          .set({ publicationState: targetPublicationState, updatedAt: sql`CURRENT_TIMESTAMP` })
+          .where(and(eq(sessions.id, id), isNull(sessions.publicationState)))
+          .returning({ id: sessions.id });
+        if (result.length > 0) repairedCount++;
+      } catch (err) {
+        console.warn(
+          `[repairNullPublicationStates] Session ${id} repair failed (non-critical):`,
+          err instanceof Error ? err.message : String(err),
+        );
+      }
+    }
+    return repairedCount;
   }
 
   async createPhaseExecution(execution: Omit<PhaseExecution, "id" | "createdAt" | "updatedAt">): Promise<PhaseExecution> {

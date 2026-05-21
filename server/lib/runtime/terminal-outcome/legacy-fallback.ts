@@ -105,6 +105,11 @@ export async function legacyOrphanRecoveryFailedColumns(
       outputStatus: "failed",
       finalStatus: "failed",
       failureReason: reason,
+      // Task #1611: ensure publication_state is never left null for orphaned
+      // sessions on the V1-only startup cleanup path. Under V2 this branch is
+      // bypassed (legacyTerminalWriteShouldBypass() → true), but the guard is
+      // kept so V1 rollback does not regress.
+      publicationState: "failed",
       updatedAt: new Date(),
     })
     .where(and(eq(sessions.id, sessionId), sql`status IN ('in_progress', 'running')`))

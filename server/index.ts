@@ -943,23 +943,27 @@ app.use((req, res, next) => {
         task: startupIntegrityScanSweep,
       });
 
-      // Task #1610 — Post-V2 null-publication-state startup scanner.
-      // Detection only: emits POST_V2_TERMINAL_NULL_PUBLICATION_STATE with
-      // count and session IDs. Does NOT mutate any data. This gives operators
-      // visibility into any sessions that ended with status=terminal but
-      // publication_state=null after the V2 cutover.
+      // Task #1610 / Task #1611 — Post-V2 null-publication-state scanner + repair.
+      // Detects sessions with status=terminal but publication_state=null created
+      // after the V2 cutover. Task #1611 adds a status-aware repair pass so these
+      // rows are not permanently stuck in a null-publication state.
+      //
+      // Repair mapping (deterministic, reversible):
+      //   completed             → certified
+      //   completed_with_errors → advisory
+      //   failed                → failed
+      //   hardlocked            → withheld
+      //   hardlocked_reviewable → withheld
+      //   knowledge_gap         → withheld
       registerWorker({
         name: "post-v2-null-publication-scanner",
         intervalMs: 60 * 60_000,
         runOnStart: true,
         task: async () => {
           try {
-            const { sql: _sql, and: _and, inArray: _inArray, isNull: _isNull, gte: _gte } = await import("drizzle-orm");
+            const { and: _and, inArray: _inArray, isNull: _isNull, gte: _gte } = await import("drizzle-orm");
             const { db: _db } = await import("./db");
             const { sessions: _sessions } = await import("@shared/schema");
-            // V2_PUBLICATION_CUTOVER_ISO is the date from which V2 became the canonical
-            // writer. Sessions created after this date with a terminal status must have
-            // a non-null publication_state. Override via V2_PUBLICATION_CUTOVER_ISO env var.
             const cutoverIso =
               process.env.V2_PUBLICATION_CUTOVER_ISO ?? "2024-11-01T00:00:00.000Z";
             const cutoverDate = new Date(cutoverIso);
@@ -968,6 +972,15 @@ app.use((req, res, next) => {
               return;
             }
             const TERMINAL_STATUSES_FOR_SCAN = ["failed", "completed", "completed_with_errors", "knowledge_gap", "hardlocked", "hardlocked_reviewable"] as const;
+            // Task #1611: deterministic status → publication_state repair mapping.
+            const STATUS_TO_PUBLICATION_STATE: Record<string, string> = {
+              completed:             "certified",
+              completed_with_errors: "advisory",
+              failed:                "failed",
+              hardlocked:            "withheld",
+              hardlocked_reviewable: "withheld",
+              knowledge_gap:         "withheld",
+            };
             const rows = await _db
               .select({ id: _sessions.id, status: _sessions.status, createdAt: _sessions.createdAt })
               .from(_sessions)
@@ -987,19 +1000,28 @@ app.use((req, res, next) => {
             console.error(
               `[POST-V2-SCANNER][POST_V2_TERMINAL_NULL_PUBLICATION_STATE] ` +
                 `count=${rows.length} sessionIds=${sessionIds.join(",")} ` +
-                `cutover=${cutoverIso} (detection only — no mutation)`,
+                `cutover=${cutoverIso} — initiating status-aware repair`,
             );
-            // Emit one audit log per affected session for structured visibility
+            // Task #1611: repair each null-publication session via the storage
+            // method (which lives inside ALLOWED_PREFIXES and guards with
+            // publication_state IS NULL to prevent overwriting canonical writes).
+            const repairPayload = rows.map(row => ({
+              id: row.id,
+              targetPublicationState: STATUS_TO_PUBLICATION_STATE[row.status ?? ""] ?? "failed",
+            }));
+            const repairedCount = await storage.repairNullPublicationStates(repairPayload);
+            if (repairedCount > 0) {
+              console.log(`[POST-V2-SCANNER] Repaired ${repairedCount}/${rows.length} null-publication sessions.`);
+            }
             for (const row of rows.slice(0, 10)) {
               await storage.createAuditLog({
                 sessionId: row.id,
-                action: "POST_V2_TERMINAL_NULL_PUBLICATION_STATE",
+                action: "TERMINAL_PUBLICATION_STATE_REPAIRED",
                 details: {
                   sessionStatus: row.status,
-                  createdAt: row.createdAt ? new Date(row.createdAt).toISOString() : null,
-                  cutover: cutoverIso,
-                  detectedAt: new Date().toISOString(),
-                  detectionOnly: true,
+                  repairedPublicationState: STATUS_TO_PUBLICATION_STATE[row.status ?? ""] ?? "failed",
+                  repairedAt: new Date().toISOString(),
+                  source: "post-v2-null-publication-scanner",
                 },
               }).catch(() => {});
             }
