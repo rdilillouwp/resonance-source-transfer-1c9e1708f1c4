@@ -202,13 +202,121 @@ function sleep(ms: number): Promise<void> {
 }
 
 // ---------------------------------------------------------------------------
+// CSRF token acquisition — must be called before any state-changing POST
+// ---------------------------------------------------------------------------
+
+/**
+ * Acquire and verify a non-empty CSRF token for `jar` using native fetch.
+ * Tries GET /api/health first, falls back to GET /, and fails fast with a
+ * clear error if the token is still absent or shorter than 32 characters
+ * after both attempts (the server generates 64-char hex tokens).
+ */
+async function acquireCsrfToken(jar: CookieJar, label: string): Promise<string> {
+  await request(jar, "GET", "/api/health").catch((err: unknown) => {
+    console.warn(`[${label}] CSRF-seed GET /api/health failed: ${err}`);
+  });
+
+  let token = jar.get("resonance_csrf");
+  if (!token) {
+    await request(jar, "GET", "/").catch((err: unknown) => {
+      console.warn(`[${label}] CSRF-seed GET / failed: ${err}`);
+    });
+    token = jar.get("resonance_csrf");
+  }
+
+  if (!token || token.length < 32) {
+    const msg =
+      `[HARNESS_CSRF_ERROR] [${label}] CSRF token acquisition failed — ` +
+      `resonance_csrf cookie is ${token === undefined ? "absent" : `too short (${token.length} chars)`} ` +
+      `after seeding GETs. Cannot proceed to POST.`;
+    console.error(msg);
+    process.exit(1);
+  }
+
+  console.log(`[${label}] CSRF token acquired (${token.length} chars, prefix=${token.slice(0, 8)})`);
+  return token;
+}
+
+/**
+ * Hard guard: asserts that `jar` already holds a valid CSRF token.
+ * Call this immediately before every state-changing POST.
+ */
+function assertCsrfToken(jar: CookieJar, context: string): void {
+  const token = jar.get("resonance_csrf");
+  if (!token || token.length < 32) {
+    const msg =
+      `[HARNESS_CSRF_ASSERT] Pre-POST assertion failed in ${context} — ` +
+      `resonance_csrf is ${token === undefined ? "absent" : `"${token}" (${token.length} chars)`}. ` +
+      `A blank-token POST would be rejected by the server. Aborting.`;
+    console.error(msg);
+    process.exit(1);
+  }
+}
+
+/**
+ * Regression assertions — run deterministically at startup (no network).
+ *
+ * 1. Verifies that a jar with no CSRF token is correctly absent.
+ * 2. Verifies that CookieJar.ingest correctly extracts a resonance_csrf value
+ *    from a fixture Set-Cookie string (the same format the server emits).
+ * 3. Verifies that a short/malformed token fails the length guard.
+ *
+ * All assertions call process.exit(2) on failure so a regression is
+ * immediately visible as a non-zero exit before any network call is made.
+ */
+function runCsrfRegressionAssertions(): void {
+  // 1. Empty jar — token must be absent
+  {
+    const emptyJar = new CookieJar();
+    const token = emptyJar.get("resonance_csrf");
+    if (token !== undefined) {
+      console.error("[CSRF-REGRESSION] FAIL: empty jar unexpectedly has resonance_csrf");
+      process.exit(2);
+    }
+    if (token && (token as string).length >= 32) {
+      console.error("[CSRF-REGRESSION] FAIL: empty-jar token passes length check");
+      process.exit(2);
+    }
+  }
+
+  // 2. Fixture extraction — ingest a realistic server Set-Cookie header
+  {
+    const fixtureToken = "b".repeat(64); // 64-char hex-like value
+    const fixtureCookie = `resonance_csrf=${fixtureToken}; Path=/; SameSite=Lax`;
+    const jar = new CookieJar();
+    jar.ingest([fixtureCookie]);
+    const extracted = jar.get("resonance_csrf");
+    if (extracted !== fixtureToken) {
+      console.error(`[CSRF-REGRESSION] FAIL: fixture extraction returned ${JSON.stringify(extracted)}, expected ${fixtureToken.slice(0, 8)}...`);
+      process.exit(2);
+    }
+    if (!extracted || extracted.length < 32) {
+      console.error("[CSRF-REGRESSION] FAIL: extracted fixture token fails length guard");
+      process.exit(2);
+    }
+  }
+
+  // 3. Short token — must fail the 32-char length guard
+  {
+    const shortJar = new CookieJar();
+    shortJar.ingest([`resonance_csrf=tooshort; Path=/`]);
+    const token = shortJar.get("resonance_csrf");
+    if (token && token.length >= 32) {
+      console.error("[CSRF-REGRESSION] FAIL: short token passes 32-char guard");
+      process.exit(2);
+    }
+  }
+
+  console.log("[CSRF-REGRESSION] All assertions passed.");
+}
+
+// ---------------------------------------------------------------------------
 // Admin setup
 // ---------------------------------------------------------------------------
 async function loginAdmin(): Promise<CookieJar> {
   const jar = new CookieJar();
-  // Seed CSRF
-  await request(jar, "GET", "/api/health").catch(() => {});
-  if (!jar.get("resonance_csrf")) await request(jar, "GET", "/").catch(() => {});
+  await acquireCsrfToken(jar, "admin-login");
+  assertCsrfToken(jar, "admin-login POST /api/auth/login");
   const resp = await request(jar, "POST", "/api/auth/login", {
     email: ADMIN_EMAIL,
     password: ADMIN_PASSWORD,
@@ -223,6 +331,7 @@ async function loginAdmin(): Promise<CookieJar> {
 async function mintInvite(adminJar: CookieJar, label: string): Promise<{ code: string; id: number }> {
   const suffix = Date.now().toString(36).toUpperCase().slice(-6);
   const customCode = `T1572${suffix}`;
+  assertCsrfToken(adminJar, `mintInvite(${label})`);
   const resp = await request(adminJar, "POST", "/api/admin/invites", {
     label,
     maxUses: 1,
@@ -243,11 +352,10 @@ async function submitPrompt(
   promptBody: string,
 ): Promise<{ sessionId: number | null; error: string | null; userJar: CookieJar }> {
   const userJar = new CookieJar();
-  // Seed CSRF
-  await request(userJar, "GET", "/api/health").catch(() => {});
-  if (!userJar.get("resonance_csrf")) await request(userJar, "GET", "/").catch(() => {});
+  await acquireCsrfToken(userJar, `submitPrompt(${code})`);
 
   // Redeem invite
+  assertCsrfToken(userJar, `submitPrompt.redeem(${code})`);
   const redeemResp = await request(userJar, "POST", "/api/public/invite/redeem", {
     code,
     termsAccepted: true,
@@ -261,6 +369,7 @@ async function submitPrompt(
   }
 
   // Submit run (GPT only, ANALYZE mode for deep analysis)
+  assertCsrfToken(userJar, `submitPrompt.run(${code})`);
   const runResp = await request(userJar, "POST", "/api/public/run", {
     input: promptBody,
     provider: "openai",
@@ -403,6 +512,8 @@ interface PromptRecord {
 }
 
 async function main() {
+  runCsrfRegressionAssertions();
+
   await fs.mkdir(OUT_DIR, { recursive: true });
   console.log(`\n[Task #1572 QA] Output: ${OUT_DIR}`);
   console.log(`[Task #1572 QA] Base: ${BASE}`);
