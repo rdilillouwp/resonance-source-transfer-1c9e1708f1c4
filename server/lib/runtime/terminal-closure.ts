@@ -31,7 +31,11 @@ export type TerminalClosureReason =
   | "synthesis_crash"
   // Task #1610: fallback when writeCanonicalTerminalStatus itself throws inside a catch block
   // (phase-controller.ts phase-gate advisory/reentry/cap-exhausted paths).
-  | "canonical_write_failed";
+  | "canonical_write_failed"
+  // Task #1626: startup orphan paths — session had progress but no recoverable input,
+  // or auto-resume setup/execution failed with no further processing scheduled.
+  | "startup_orphan_no_input"
+  | "startup_resume_failed";
 
 export type ClosureAttempt = "primary" | "failure_envelope";
 

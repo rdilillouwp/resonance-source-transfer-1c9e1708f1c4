@@ -3226,7 +3226,27 @@ export async function registerRoutes(
               console.log(`[startup] Session ${s.id}: Collected for auto-resume from phase ${s.currentPhaseIndex}`);
               continue;
             } else {
-              console.warn(`[startup] Session ${s.id}: Has progress but no recoverable input — falling back to interrupted + refund`);
+              console.warn(`[startup] Session ${s.id}: Has progress but no recoverable input — closing canonically`);
+            }
+          }
+          // Task #1626: session is in `interrupted` status (set by detectAndMarkInterruptedSessions).
+          // ensureCanonicalTerminalClosure won't act on `interrupted` status, so use
+          // writeCanonicalTerminalStatus directly after a re-read idempotency guard.
+          {
+            const currentSess = await storage.getSession(s.id).catch(() => null);
+            const alreadyClosed = currentSess &&
+              typeof currentSess.publicationState === "string" &&
+              currentSess.publicationState.length > 0;
+            if (!alreadyClosed) {
+              const { writeCanonicalTerminalStatus: _startupCanonWriteInterrupted } = await import("./lib/runtime/four-layer-contract");
+              await _startupCanonWriteInterrupted({
+                sessionId: s.id,
+                reason: "infrastructure_failure",
+                inputs: { hasDeliverable: false, hardWithheld: false, certificationBlocked: false, infrastructureFailed: true },
+                storage,
+              }).catch((writeErr: unknown) => {
+                console.error(`[startup] Session ${s.id}: Interrupted-session canonical closure failed:`, writeErr instanceof Error ? writeErr.message : String(writeErr));
+              });
             }
           }
           if (!refundedSessionIds.has(s.id)) {
@@ -3316,13 +3336,30 @@ export async function registerRoutes(
             sessionsActedOn++;
             continue;
           } else {
-            console.warn(`[startup] Session ${orphan.id}: Has progress but no recoverable input — falling back to interrupted + refund`);
-            const transitioned = await db.update(sessions)
-              .set({ status: "interrupted", updatedAt: new Date() })
-              .where(and(eq(sessions.id, orphan.id), sql`status IN ('in_progress', 'running')`))
-              .returning({ id: sessions.id });
-            if (transitioned.length === 0) {
-              console.log(`[startup] Session ${orphan.id}: Already processed by prior sweep (interrupt skipped)`);
+            // Task #1626: session has progress but no recoverable input — cannot auto-resume.
+            // Close canonically so publication_state is always set. ensureCanonicalTerminalClosure
+            // has its own idempotency re-read guard, so a concurrent sweep closing this session
+            // first results in a clean skip rather than a double-write.
+            console.warn(`[startup] Session ${orphan.id}: Has progress but no recoverable input — closing canonically`);
+            const closureResult = await ensureCanonicalTerminalClosure({
+              sessionId: orphan.id,
+              reason: "startup_orphan_no_input",
+              source: "startup_orphan_has_progress_no_input",
+              phaseIndex: orphan.currentPhaseIndex ?? 0,
+            }).catch(ce => ({ skipped: true, skipReason: String(ce), persisted: false, attempted: false, publicationState: undefined }));
+            // Any skip reason means we did not act on this session — do not fall through to
+            // refund/audit (which should only run when a state transition was actually made).
+            // Distinguish "already closed by prior sweep" (clean) from other skip reasons (warning).
+            if (closureResult.skipped) {
+              const alreadyClosed =
+                closureResult.skipReason === "publication_state_non_null" ||
+                closureResult.skipReason === "terminal_state_locked" ||
+                closureResult.skipReason === "v2_terminal_outcome_in_ai";
+              if (alreadyClosed) {
+                console.log(`[startup] Session ${orphan.id}: Already processed by prior sweep (publication_state set)`);
+              } else {
+                console.warn(`[startup] Session ${orphan.id}: Canonical closure skipped unexpectedly (${closureResult.skipReason}) — session may remain in limbo`);
+              }
               sessionsAlreadyProcessed++;
               continue;
             }
@@ -3436,8 +3473,27 @@ export async function registerRoutes(
         console.log(`[startup] Auto-resuming ${sessionsToAutoResume.length} session(s) with progress...`);
         const protocols = await storage.getProtocols();
         if (!protocols.length) {
-          console.error(`[startup] No protocols found — cannot auto-resume. Falling back to interrupted + refund for all ${sessionsToAutoResume.length} session(s).`);
+          console.error(`[startup] No protocols found — cannot auto-resume. Closing canonically for all ${sessionsToAutoResume.length} session(s).`);
+          // Task #1626: sessions were already transitioned to `interrupted` (the transient marker at
+          // lines 3305-3308). ensureCanonicalTerminalClosure won't act on `interrupted` status, so
+          // use writeCanonicalTerminalStatus directly after a re-read idempotency guard to avoid
+          // overwriting sessions that were already closed by a concurrent sweep.
+          const { writeCanonicalTerminalStatus: _startupCanonWriteNoProto } = await import("./lib/runtime/four-layer-contract");
           for (const { session: s } of sessionsToAutoResume) {
+            const currentSession = await storage.getSession(s.id).catch(() => null);
+            const alreadyClosed = currentSession &&
+              typeof currentSession.publicationState === "string" &&
+              currentSession.publicationState.length > 0;
+            if (!alreadyClosed) {
+              await _startupCanonWriteNoProto({
+                sessionId: s.id,
+                reason: "infrastructure_failure",
+                inputs: { hasDeliverable: false, hardWithheld: false, certificationBlocked: false, infrastructureFailed: true },
+                storage,
+              }).catch((writeErr: unknown) => {
+                console.error(`[startup] Session ${s.id}: No-protocol canonical closure failed:`, writeErr instanceof Error ? writeErr.message : String(writeErr));
+              });
+            }
             if (!refundedSessionIds.has(s.id)) {
               await storage.restoreSessionCredits(s.id);
               refundedSessionIds.add(s.id);
@@ -3494,10 +3550,18 @@ export async function registerRoutes(
 
             runSequentialLoop(s.id, input, provider, undefined, protocolDef!, "interpretive").catch(async (err) => {
               console.error(`[startup] Auto-resume failed for session ${s.id}:`, err);
+              // Task #1626: replace raw db.update(interrupted) with canonical terminal closure so
+              // publication_state is always set. Session is in_progress (set above) when this fires,
+              // so ensureCanonicalTerminalClosure will act on it. If the session was already closed
+              // by a concurrent path, the idempotency re-read inside the closure function skips safely.
               try {
-                await db.update(sessions)
-                  .set({ status: "interrupted", updatedAt: new Date() })
-                  .where(eq(sessions.id, s.id));
+                await ensureCanonicalTerminalClosure({
+                  sessionId: s.id,
+                  reason: "startup_resume_failed",
+                  source: "startup_auto_resume_loop_catch",
+                  originalError: err instanceof Error ? err : new Error(String(err)),
+                  phaseIndex: s.currentPhaseIndex ?? 0,
+                }).catch(ce => console.error(`[startup] ensureCanonicalTerminalClosure failed for session ${s.id}:`, ce));
                 if (!refundedSessionIds.has(s.id)) {
                   await storage.restoreSessionCredits(s.id);
                   refundedSessionIds.add(s.id);
@@ -3513,9 +3577,41 @@ export async function registerRoutes(
             });
           } catch (resumeErr) {
             console.error(`[startup] Failed to set up auto-resume for session ${s.id}:`, resumeErr);
-            await db.update(sessions)
-              .set({ status: "interrupted", updatedAt: new Date() })
-              .where(eq(sessions.id, s.id));
+            // Task #1626: replace raw db.update(interrupted) with canonical terminal closure. The
+            // session may be in_progress (if the status write at line 3489 succeeded) or interrupted
+            // (if that write itself failed). ensureCanonicalTerminalClosure handles in_progress; for
+            // the interrupted edge case we fall back to writeCanonicalTerminalStatus after a
+            // re-read idempotency guard so publication_state is always written.
+            const closureResult = await ensureCanonicalTerminalClosure({
+              sessionId: s.id,
+              reason: "startup_resume_failed",
+              source: "startup_auto_resume_setup_catch",
+              originalError: resumeErr instanceof Error ? resumeErr : new Error(String(resumeErr)),
+              phaseIndex: s.currentPhaseIndex ?? 0,
+            }).catch(ce => {
+              console.error(`[startup] ensureCanonicalTerminalClosure failed for session ${s.id}:`, ce);
+              return { skipped: true, skipReason: "closure_threw", persisted: false, attempted: false, publicationState: undefined };
+            });
+            // Belt-and-suspenders: if the session was in `interrupted` status (the in_progress
+            // write failed), ensureCanonicalTerminalClosure skips with non_intervening_status.
+            // Use writeCanonicalTerminalStatus directly after re-read guard in that case.
+            if (closureResult.skipped && closureResult.skipReason === "non_intervening_status") {
+              const currentSess = await storage.getSession(s.id).catch(() => null);
+              const alreadyClosed = currentSess &&
+                typeof currentSess.publicationState === "string" &&
+                currentSess.publicationState.length > 0;
+              if (!alreadyClosed) {
+                const { writeCanonicalTerminalStatus: _startupCanonWriteSetupFail } = await import("./lib/runtime/four-layer-contract");
+                await _startupCanonWriteSetupFail({
+                  sessionId: s.id,
+                  reason: "infrastructure_failure",
+                  inputs: { hasDeliverable: false, hardWithheld: false, certificationBlocked: false, infrastructureFailed: true },
+                  storage,
+                }).catch((writeErr: unknown) => {
+                  console.error(`[startup] Session ${s.id}: Setup-fail fallback canonical write failed:`, writeErr instanceof Error ? writeErr.message : String(writeErr));
+                });
+              }
+            }
             if (!refundedSessionIds.has(s.id)) {
               await storage.restoreSessionCredits(s.id);
               refundedSessionIds.add(s.id);
@@ -3530,6 +3626,45 @@ export async function registerRoutes(
       }
     } catch (err) {
       console.error("[startup] Interrupted session detection error:", err);
+      // Task #1626: fail-safe for sessions that were marked `interrupted` (transient marker,
+      // lines 3305-3308) and queued in sessionsToAutoResume but never reached their
+      // runSequentialLoop launch because the outer try block threw (e.g. loadProtocolDefinition
+      // or getProtocols throwing). These sessions would otherwise sit as interrupted with
+      // publication_state=null indefinitely.
+      if (sessionsToAutoResume.length > 0) {
+        console.error(`[startup] Outer catch: closing ${sessionsToAutoResume.length} queued-but-unlaunched session(s) canonically`);
+        const { writeCanonicalTerminalStatus: _startupCanonWriteOuterCatch } = await import("./lib/runtime/four-layer-contract").catch(() => null) ?? { writeCanonicalTerminalStatus: null };
+        for (const { session: s } of sessionsToAutoResume) {
+          try {
+            // Re-read before writing: skip if already closed by a concurrent path.
+            const currentSess = await storage.getSession(s.id).catch(() => null);
+            const alreadyClosed = currentSess &&
+              typeof currentSess.publicationState === "string" &&
+              currentSess.publicationState.length > 0;
+            if (alreadyClosed) continue;
+            if (_startupCanonWriteOuterCatch) {
+              await _startupCanonWriteOuterCatch({
+                sessionId: s.id,
+                reason: "infrastructure_failure",
+                inputs: { hasDeliverable: false, hardWithheld: false, certificationBlocked: false, infrastructureFailed: true },
+                storage,
+              });
+            }
+            if (!refundedSessionIds.has(s.id)) {
+              await storage.restoreSessionCredits(s.id);
+              refundedSessionIds.add(s.id);
+            }
+            await storage.createAuditLog({
+              sessionId: s.id,
+              action: "session_interrupted_by_restart",
+              details: { sessionId: s.id, lastPhaseIndex: s.currentPhaseIndex, autoResumeFailed: true, error: "Startup outer catch — session queued but never launched" },
+            });
+            console.error(`[startup] Outer catch: session ${s.id} closed canonically (was queued for auto-resume)`);
+          } catch (outerCatchFallbackErr) {
+            console.error(`[startup] Outer catch: canonical closure failed for session ${s.id}:`, outerCatchFallbackErr);
+          }
+        }
+      }
     }
   })().then(async () => {
     try {
