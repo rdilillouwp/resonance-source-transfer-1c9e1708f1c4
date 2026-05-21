@@ -1,0 +1,45 @@
+#1622 is directionally right, but I would tighten two things before handing it over:
+
+Required corrections to #1622 before implementation:
+1. Do not add new publication reason codes unless they already exist in the closed allowlist.
+The system has a closed publication reason-code vocabulary. Before using:
+WITHHELD_GOVERNING_STATE_DRIFT
+ADVISORY_GOVERNING_STATE_DRIFT
+first verify they exist in shared/terminal-outcome.ts.
+If they do not exist, either:
+- add them to the correct per-state allowlists and update all self-checks/tests, OR
+- use existing compatible reason codes and store the specific drift reason in terminal_assessment.governingStateDrift.
+Do not create reason-code drift.
+2. Do not force high drift directly to withheld unless the existing publication pipeline supports that cleanly.
+Safer rule:
+- high drift: certified is forbidden; advisory is allowed only if contradiction is explainable and body remains useful; otherwise withheld.
+- medium drift: certified → advisory.
+- low drift: metadata only.
+Reason:
+Some high drift cases may be repairable as advisory if the answer still contains usable guidance but overclaims certainty. Withholding all high drift could create avoidable withhold spikes.
+3. Contextual ALWAYS_PROHIBITED phrases should not live in the global unconditional sanitizer.
+The phrases:
+- full consensus
+- no material risk
+- clearly safe to proceed
+- unquestionably
+must be enforced inside governing-state-drift.ts, not global ALWAYS_PROHIBITED, unless the sanitizer already supports contextual access to confidence/contradiction state.
+Do not globally strip normal English phrases.
+4. Add one repair attempt before enforcement only if existing synthesis retry infrastructure can do it safely.
+Preferred:
+- detect high/medium drift
+- if retry budget available, retry synthesis once with a drift-specific correction note
+- then re-run detector
+- enforce only if drift persists
+If adding retry risks recursion or side effects, skip repair and enforce.
+5. Metadata persistence must be attached to existing terminal_assessment write path only.
+No DB schema change.
+No parallel persistence.
+No direct session patch outside canonical terminal path.
+6. Exemptions must include AuthoritativeSynthesisState missing/null.
+If ASS is off, missing, or fallback path used:
+- detector should no-op.
+- no downgrade.
+- no withhold.
+
+Then the task is good. The big one is reason-code discipline. Your system has already been burned by publicationReasonCode mismatches; don’t recreate that.
