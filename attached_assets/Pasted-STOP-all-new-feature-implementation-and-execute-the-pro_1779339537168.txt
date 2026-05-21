@@ -1,0 +1,88 @@
+STOP all new feature implementation and execute the production parity recovery immediately.
+
+Current state is confirmed:
+
+* Production is deployed at commit:
+    a97d9ac8c06a79ed1d4a94662d4bf238ec5c3d96
+* Workspace HEAD is:
+    f6013fd1ef917d1c60391f60ed77c0af3aa36cc3
+* Production is 27+ commits behind and missing:
+    * Task #1610 terminal publication closure guarantee
+    * Task #1597 runtime invariant enforcement
+    * Task #1606 production parity recovery
+    * Tasks #1572, #1583–#1590, #1599, #1607, #1608
+    * ALWAYS_PROHIBITED extensions
+    * TEMPLATE_RESIDUE_PHRASES extensions
+    * detectBoilerplate advisory enforcement
+    * synthesis context hard cap
+    * terminal-null invariant protections
+* Live production DB currently contains post-V2 invariant violations:
+    sessions with:
+    * final_status IS NULL
+    * publication_state IS NULL
+* TERMINAL_CLOSURE_GUARANTEE_APPLIED has never fired in production because the deployed build predates Task #1610.
+
+This is now a deployment parity problem, not an implementation problem.
+
+Required actions:
+
+1. Deploy production from current workspace HEAD:
+    f6013fd1ef917d1c60391f60ed77c0af3aa36cc3
+2. Do NOT create new implementation tasks.
+    Do NOT continue #1576.
+    Do NOT continue synthesis work.
+    Do NOT continue QA expansion.
+    Do NOT create more diagnostics.
+3. After deploy completes, verify production parity ONLY.
+
+Required post-deploy verification sequence:
+
+A. Verify deployed production SHA equals:
+f6013fd1ef917d1c60391f60ed77c0af3aa36cc3
+
+B. Verify boot/runtime logs reflect current build and not a97d9ac8.
+
+C. Run this exact DB query against production:
+
+SELECT id
+FROM sessions
+WHERE created_at >= ‘’
+AND status IN (
+‘failed’,
+‘completed’,
+‘completed_with_errors’,
+‘knowledge_gap’,
+‘hardlocked’
+)
+AND publication_state IS NULL;
+
+Expected result:
+zero rows.
+
+D. Confirm audit logs can now emit:
+TERMINAL_CLOSURE_GUARANTEE_APPLIED
+
+E. Submit this parity prompt once through the live production UI:
+
+“I need to decide whether to implement a mandatory AI system review board for all AI procurement decisions in my organization. The team is split. What should we do?”
+
+Expected outcome:
+
+* publication_state IN (‘advisory’,‘certified’)
+* final_status NOT NULL
+* output_status NOT NULL
+* publication_state NOT NULL
+* output length > 500 chars
+* no BLOCK_* leakage
+* no PHASE STATUS leakage
+* no protocol/internal layer leakage
+* no generic template residue
+* no “Context and Overview”
+* no “Possibly. Here’s a structured…”
+* no DECISION STABILITY REPORT leakage
+
+F. Verify no new post-deploy terminal-null violations are created.
+
+G. Report final PASS/FAIL parity status.
+
+Only after all verification passes may #1576 or any additional synthesis-layer work resume.
