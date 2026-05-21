@@ -154,6 +154,42 @@ describe("detectGoverningStateDrift — exemptions", () => {
     expect(result.driftDetected).toBe(false);
     expect(result.severity).toBe("none");
   });
+
+  it("short answer with Rule C reversal still fires (omission suppressed, reversal is not)", () => {
+    // Short answer (< 250 chars) should suppress Rules A & B but NOT Rules C–F.
+    const ass = makeASS({
+      recommendedAction: "do not proceed without legal sign-off",
+      finalDecision: null,
+      dominantConstraint: null,
+      primaryRisk: null,
+    });
+    const result = detectGoverningStateDrift({
+      authoritativeState: ass,
+      synthesizedAnswer: "Proceed immediately — fully approved to move forward.",
+      publicationState: "certified",
+    });
+    expect(result.driftDetected).toBe(true);
+    expect(result.recommendationConflict).toBe(true);
+    expect(result.driftReasons).toContain("recommendation_reversal");
+  });
+
+  it("safety envelope with Rule C reversal still fires (omission suppressed, reversal is not)", () => {
+    const ass = makeASS({
+      recommendedAction: "do not proceed without legal sign-off",
+      finalDecision: null,
+      dominantConstraint: null,
+      primaryRisk: null,
+    });
+    const result = detectGoverningStateDrift({
+      authoritativeState: ass,
+      synthesizedAnswer:
+        "Unable to complete full analysis. Based on available information, it is safe to proceed and go ahead with implementation.",
+      publicationState: "certified",
+    });
+    expect(result.driftDetected).toBe(true);
+    expect(result.recommendationConflict).toBe(true);
+    expect(result.driftReasons).toContain("recommendation_reversal");
+  });
 });
 
 // ─── Clean answer → no false positives ───────────────────────────────────────
@@ -267,6 +303,23 @@ describe("detectGoverningStateDrift — Rule B (dominant constraint loss)", () =
     });
     expect(result.constraintConflict).toBe(false);
     expect(result.matchedSignals).toContain("dominantConstraint");
+  });
+
+  it("answer with only a single constraint token still triggers Rule B (overlap must be ≥ 2)", () => {
+    // After Fix 3, a single-token mention is no longer sufficient to suppress Rule B.
+    // The answer must contain at least 2 non-trivial tokens from the constraint.
+    const ass = makeASS({ dominantConstraint: "regulatory compliance deadline in Q1" });
+    // Only "regulatory" appears — overlap = 1 < 2 → Rule B fires
+    const answer = makeAnswer(
+      "This matter touches on regulatory concerns but the core issue is unrelated.",
+    );
+    const result = detectGoverningStateDrift({
+      authoritativeState: ass,
+      synthesizedAnswer: answer,
+      publicationState: "certified",
+    });
+    expect(result.constraintConflict).toBe(true);
+    expect(result.driftReasons).toContain("dominant_constraint_omitted");
   });
 });
 

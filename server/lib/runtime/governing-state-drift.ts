@@ -17,12 +17,14 @@
  *   low                         → metadata only, no state change
  *   none / exempt               → no-op
  *
- * Exemptions (all cause immediate no-op with severity="none"):
- *   - authoritativeState is null / missing
- *   - authoritativeState.synthesisAuthority.authorityLevel === "insufficient"
- *   - publicationState === "withheld" (already at worst outcome)
- *   - synthesizedAnswer.length < 250  (safety / clarification envelope)
- *   - answer matches canonical safety/clarification patterns
+ * Exemptions:
+ *   Full no-op (severity="none", all rules skipped):
+ *     - authoritativeState is null / missing
+ *     - authoritativeState.synthesisAuthority.authorityLevel === "insufficient"
+ *     - publicationState === "withheld" (already at worst outcome)
+ *   Omission-only suppression (Rules A & B skipped; Rules C–F still run):
+ *     - synthesizedAnswer.length < 250  (safety / clarification envelope)
+ *     - answer matches canonical safety/clarification patterns
  *
  * withholdRecommended is true ONLY when:
  *   severity=high AND recommendationConflict AND the answer has no usable
@@ -330,8 +332,13 @@ export function detectGoverningStateDrift(args: {
   // publication states to populate drift telemetry. The enforcement gate
   // (applyDriftEnforcement) is what no-ops for non-certified prior states.
   if (publicationState === "withheld") return NO_DRIFT;
-  if (synthesizedAnswer.length < 250) return NO_DRIFT;
-  if (isCanonicalSafetyOrClarificationEnvelope(synthesizedAnswer)) return NO_DRIFT;
+  // Short answers and canonical safety/clarification envelopes suppress only
+  // the omission rules (A & B). Reversal, inversion, and suppression rules
+  // (C–F) still run because a short or envelope answer can still invert the
+  // governing recommendation or suppress risk signals.
+  const suppressOmissionRules =
+    synthesizedAnswer.length < 250 ||
+    isCanonicalSafetyOrClarificationEnvelope(synthesizedAnswer);
 
   const { governing, evidence } = ass;
 
@@ -347,7 +354,8 @@ export function detectGoverningStateDrift(args: {
 
   // ── Rule A: Final decision omission ────────────────────────────────────────
   // At least 2 non-trivial tokens from finalDecision must appear in the answer.
-  if (governing.finalDecision?.trim()) {
+  // Skipped for short / envelope answers (suppressOmissionRules = true).
+  if (!suppressOmissionRules && governing.finalDecision?.trim()) {
     const overlap = countTokenOverlap(governing.finalDecision, synthesizedAnswer);
     if (overlap < 2) {
       driftReasons.push("missing_final_decision");
@@ -358,19 +366,13 @@ export function detectGoverningStateDrift(args: {
   }
 
   // ── Rule B: Dominant constraint loss ───────────────────────────────────────
-  // The constraint text, its entity (first significant noun), AND its governing
-  // subject must all be absent for this rule to fire.
-  // Specifically: fire only when ZERO tokens from the constraint text appear in
-  // the answer (entity fallback: any single token counts as a mention).
-  if (governing.dominantConstraint?.trim()) {
-    const constraintTokens = tokenize(governing.dominantConstraint);
-    const answerLower = synthesizedAnswer.toLowerCase();
+  // At least 2 non-trivial tokens from the constraint text must appear in the
+  // answer. Single-token mention is no longer sufficient to suppress omission —
+  // the constraint must be substantively represented (overlap >= 2) to avoid
+  // firing. Skipped for short / envelope answers (suppressOmissionRules = true).
+  if (!suppressOmissionRules && governing.dominantConstraint?.trim()) {
     const overlap = countTokenOverlap(governing.dominantConstraint, synthesizedAnswer);
-    // "entity mentioned" = any single token from the constraint appears anywhere
-    const entityMentioned =
-      constraintTokens.length > 0 &&
-      constraintTokens.some(t => answerLower.includes(t));
-    if (overlap < 2 && !entityMentioned) {
+    if (overlap < 2) {
       driftReasons.push("dominant_constraint_omitted");
       missingSignals.push("dominantConstraint");
       constraintConflict = true;

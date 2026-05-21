@@ -15873,12 +15873,19 @@ Be specific about content differences, not process details. Do not mention inter
                 synthesizedOutput: session.synthesizedOutput || null,
                 standardOutput: session.standardOutput || null,
               });
+              // Task #1622: merge governingStateDrift from adaptiveIntelligence
+              // into the canonical terminalAssessment write so downstream
+              // consumers find drift metadata at terminal_assessment.governingStateDrift.
+              const _ta1622DriftMeta = (ai?.governingStateDrift as Record<string, unknown> | null | undefined) ?? null;
+              const computedWithDrift = _ta1622DriftMeta
+                ? { ...computed, governingStateDrift: _ta1622DriftMeta }
+                : computed;
               if (isCompletedForAssessment(status)) {
                 void storage
-                  .updateSessionTerminalAssessment(session.id, computed)
+                  .updateSessionTerminalAssessment(session.id, computedWithDrift)
                   .catch((e) => console.warn(`[terminalAssessment] persist failed for session ${session.id}:`, e));
               }
-              return computed;
+              return computedWithDrift;
             })()
           : null,
         proof: truthRuleProof,
@@ -17011,12 +17018,18 @@ Be specific about content differences, not process details. Do not mention inter
                 synthesizedOutput: session.synthesizedOutput || null,
                 standardOutput: session.standardOutput || null,
               });
+              // Task #1622: merge governingStateDrift from adaptiveIntelligence
+              // into the canonical terminalAssessment write.
+              const _taView1622DriftMeta = (aiData?.governingStateDrift as Record<string, unknown> | null | undefined) ?? null;
+              const computedWithDrift = _taView1622DriftMeta
+                ? { ...computed, governingStateDrift: _taView1622DriftMeta }
+                : computed;
               if (isCompletedForAssessment(normalizedStatus)) {
                 void storage
-                  .updateSessionTerminalAssessment(session.id, computed)
+                  .updateSessionTerminalAssessment(session.id, computedWithDrift)
                   .catch((e) => console.warn(`[terminalAssessment] persist failed for session ${session.id}:`, e));
               }
-              return computed;
+              return computedWithDrift;
             })()
           : null,
         phaseCompletionRatio: (aiData.phaseCompletionRatio as number | null) ?? null,

@@ -120,6 +120,10 @@ export interface TerminalAssessment {
    *  FAILED bucket). Null/undefined for safety-refused withholds and for
    *  successful certified/advisory runs. */
   technical_failure_code?: string | null;
+  /** Task #1622 — Governing-State Drift metadata, merged in by the
+   *  canonical terminal-assessment write in routes.ts.
+   *  Null/undefined when no drift was detected or enforcement did not run. */
+  governingStateDrift?: Record<string, unknown> | null;
 }
 
 /** @deprecated Task #993 — alias of `TerminalStateBanner`. */
