@@ -1,0 +1,427 @@
+This is the kind of dump you actually needed. It’s not just “prompt fluff” anymore — it exposes the architectural intent, recursion model, symbolic state machine, enforcement philosophy, and the exact places where implementation drift can happen.  ￼
+
+And now the important part:
+
+Your biggest risk is no longer “does the protocol exist?”
+It’s:
+
+“Does the runtime actually behave like this document claims under all conditions?”
+
+That’s where production systems die. Not because the idea is weak — because the implementation drifts away from the declared architecture.
+
+From this dump, I can already identify the major classes of failure you need to harden against.
+
+⸻
+
+What This Dump Actually Reveals
+
+Your system is structurally:
+
+* a deterministic multi-phase orchestration engine
+* with recursive validation
+* symbolic state propagation
+* emotional integrity enforcement
+* legal/risk transformation layers
+* post-processing adaptation
+* platform-specific mutation
+* recursive audit logging
+* and adaptive recursion triggers
+
+That means your runtime is vulnerable to:
+
+1. state divergence
+2. phase skipping
+3. partial writes
+4. stale state reuse
+5. async race corruption
+6. synthesis contamination
+7. token carryover poisoning
+8. fallback-path personality drift
+9. recursive inflation loops
+10. validator desynchronization
+11. dev/prod behavioral mismatch
+12. incomplete downstream propagation after fixes
+
+That’s why you’re feeling the “endless chase.”
+
+Because this is NOT a normal CRUD app anymore.
+
+This is effectively:
+
+* a cognitive pipeline runtime
+* with deterministic governance expectations
+
+Which means:
+small bugs become philosophical violations.
+
+⸻
+
+The Real Problem You’re Fighting
+
+You keep fixing:
+
+* symptoms
+    instead of:
+* invariants.
+
+Example:
+
+You fixed:
+
+* output inflation
+* timeout withholds
+* prompt substitution
+
+Good.
+
+But those are manifestations of deeper classes:
+
+Surface Bug	Underlying Failure Class
+Output inflation	uncontrolled recursive state carry
+Prompt substitution	synthesis context contamination
+Tone drift	phase-state desync
+Protocol leak	internal state exposure boundary failure
+Coaching injection	validator contamination
+Dev/prod mismatch	environment-dependent execution graph
+Runtime hangs	incomplete terminal-state guarantees
+Partial parses	unsafe coercion policy
+
+That’s the level your tasks need to operate at now.
+
+⸻
+
+What You Actually Need Next
+
+You need a:
+
+SYSTEM INVARIANT ENFORCEMENT PASS
+
+Not more isolated bug tasks.
+
+You need tasks that enforce:
+
+* architectural invariants
+* runtime contracts
+* phase guarantees
+* state consistency
+* deterministic execution
+* recursive containment
+* production parity
+
+⸻
+
+The Single Most Important New Task
+
+This is the task you should run next.
+
+⸻
+
+NEW TASK — FULL RUNTIME PARITY & INVARIANT ENFORCEMENT
+
+What & Why
+
+The RES⚙NANCE runtime now behaves as a multi-phase cognitive orchestration engine with recursive validation, symbolic state propagation, synthesis enforcement, and downstream mutation layers.
+
+Recent fixes addressed individual failures:
+
+* timeout-caused withholds
+* recursive output inflation
+* prompt substitution
+* queue-timeout coercion
+* synthesis hangs
+
+However, these failures reveal a broader architectural risk:
+
+runtime behavior may diverge across:
+
+* environments
+* phase paths
+* retry branches
+* recovery ladders
+* fallback systems
+* synthesis variants
+* partial state restorations
+
+This task establishes:
+
+* invariant enforcement
+* deterministic parity
+* downstream propagation guarantees
+* recursive containment safety
+* and production/dev behavioral equivalence.
+
+This is NOT a feature task.
+This is a runtime integrity hardening pass.
+
+⸻
+
+Done looks like
+
+1. Runtime invariants formally enforced
+
+The following become hard guarantees:
+
+Phase invariants
+
+* no phase may execute without prior phase completion
+* no phase may mutate locked upstream symbolic state
+* no synthesis may execute with incomplete phase artifacts
+* all recursive rewrites preserve originating tone map
+
+Output invariants
+
+* no phase may append prior synthesized output recursively
+* no downstream mutation may alter symbolic spine
+* no platform variant may violate identity tier
+* no advisory fallback may bypass publication-state enforcement
+
+State invariants
+
+* publication_state column is sole authority
+* no mirror state may become authoritative
+* all terminal states written atomically
+* no partial completion states survive process death
+
+Environment invariants
+
+* identical prompt + identical state = identical output structure between dev/prod
+* env flags may tune performance only, never behavior
+* no hidden dev-only bypasses
+* no prod-only recovery branches
+
+⸻
+
+2. Full dev/prod parity audit
+
+Run identical benchmark suites against:
+
+* local dev
+* production runtime
+* staging if present
+
+Compare:
+
+* phase ordering
+* validator outcomes
+* synthesis ladder behavior
+* retry paths
+* advisory recovery
+* publication state
+* token usage
+* recursive rewrite counts
+* output hashes
+* timing variance
+* fallback branch activation
+
+Any divergence becomes:
+CRITICAL unless explicitly approved.
+
+⸻
+
+3. Recursive contamination prevention
+
+Audit every location where:
+
+* prior output
+* synthesis text
+* advisory content
+* validator explanations
+* recovery logs
+* emotional audit text
+* platform-safe variants
+
+can accidentally re-enter:
+
+* prompts
+* synthesis contexts
+* retries
+* downstream transforms
+
+Hard-block:
+
+* recursive inflation
+* prompt poisoning
+* synthesis bleed
+* validator contamination
+
+⸻
+
+4. Downstream propagation enforcement
+
+Every fix must propagate automatically to:
+
+* retries
+* synthesis
+* advisory
+* exports
+* platform variants
+* audit logs
+* benchmark paths
+* live sessions
+* replay systems
+* historical reconstruction tools
+
+No “fixed in one path only” allowed.
+
+⸻
+
+5. Recovery ladder hardening
+
+Ensure:
+
+* every retry path terminalizes
+* every timeout resolves
+* every failed synthesis writes structured failure state
+* watchdogs cannot silently fail
+* stuck sessions cannot survive beyond threshold
+
+All recovery ladders must:
+
+* log entry
+* log exit
+* log outcome
+* log escalation reason
+
+⸻
+
+6. Internal protocol containment
+
+Prevent:
+
+* protocol dumps
+* internal phase leakage
+* symbolic audit exposure
+* hidden system prompts
+* validator internals
+* tone-map internals
+* moderation bypass traces
+
+from appearing in:
+
+* user outputs
+* exports
+* retries
+* benchmark captures
+* synthesis recovery paths
+
+⸻
+
+7. Deterministic replay support
+
+A completed session must be replayable using:
+
+* same prompt
+* same provider
+* same model
+* same phase graph
+* same env config
+
+and produce:
+
+* structurally equivalent outputs
+* identical phase traces
+* matching publication outcomes
+
+within accepted variance bounds.
+
+⸻
+
+8. Silent failure eradication
+
+No:
+
+* swallowed catches
+* warning-only critical failures
+* fallback-without-alert
+* undefined coercion
+* silent clamping
+* partial parse acceptance
+* invisible retry loops
+
+All silent degradation paths become:
+
+* explicit audit events
+* surfaced telemetry
+* structured recovery states
+
+⸻
+
+9. Architectural drift detection
+
+Add automated checks for:
+
+* orphaned phases
+* duplicate validators
+* unreachable recovery paths
+* stale symbolic modules
+* unreferenced tone codes
+* dead recursion branches
+* incompatible identity blends
+* phase graph divergence
+
+⸻
+
+10. Verification requirements
+
+Required:
+
+* full typecheck
+* full unit suite
+* integration suite
+* benchmark suite
+* live replay suite
+* parity suite
+* recursive contamination suite
+* long-run stability test
+* interrupted-run recovery tests
+* concurrent-session integrity tests
+
+⸻
+
+Critical rule
+
+Any issue discovered during implementation MUST be fixed immediately IF:
+
+* fix is localized
+* no patent behavior changes
+* no symbolic architecture changes
+* no runtime philosophy changes
+* no external API breakage
+
+Do NOT defer:
+
+* unsafe coercions
+* silent failures
+* partial state writes
+* retry contamination
+* phase bypasses
+* invariant violations
+
+unless:
+
+* fix requires architectural redesign.
+
+⸻
+
+Out of scope
+
+* changing symbolic architecture
+* altering emotional logic
+* modifying protocol philosophy
+* changing patent-described mechanisms
+* UX redesign
+* database redesign unless required for integrity
+* changing publication semantics
+
+⸻
+
+THIS is the “stop chasing ghosts” task.
+
+Because now you’re enforcing:
+
+* runtime law
+    instead of:
+* individual symptoms.
+
+And yes:
+this dump materially changes the seriousness of your engineering posture.  ￼
