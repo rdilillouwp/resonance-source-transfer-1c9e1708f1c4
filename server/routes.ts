@@ -811,6 +811,16 @@ async function runSequentialLoop(
         } catch (capErr) {
           console.error(`[SEQ-CAP] Session ${sessionId}: V2 withheld write failed (${(capErr as Error).message}) — falling back to markSessionFailedWithRetry`);
           await storage.markSessionFailedWithRetry(sessionId, i, `Session exceeded orchestration cap of ${capMinutes} minutes`);
+          // Task #1631: audit trail for every orchestration-cap canonical closure.
+          storage.createAuditLog({
+            sessionId,
+            action: "WATCHDOG_CANONICAL_FAILURE_CLOSURE",
+            details: {
+              reason: `Session exceeded orchestration cap of ${capMinutes} minutes`,
+              source: "runSequentialLoop.orchestration_cap_fallback",
+              priorStatus: "in_progress",
+            },
+          }).catch(() => {});
         }
         await storage.restoreSessionCredits(sessionId);
         break;
@@ -831,6 +841,16 @@ async function runSequentialLoop(
           },
         });
         await storage.markSessionFailedWithRetry(sessionId, i, `Session exceeded maximum runtime of ${maxMinutes} minutes`);
+        // Task #1631: audit trail for every max-runtime canonical closure.
+        storage.createAuditLog({
+          sessionId,
+          action: "WATCHDOG_CANONICAL_FAILURE_CLOSURE",
+          details: {
+            reason: `Session exceeded maximum runtime of ${maxMinutes} minutes`,
+            source: "runSequentialLoop.max_runtime",
+            priorStatus: "in_progress",
+          },
+        }).catch(() => {});
         await storage.restoreSessionCredits(sessionId);
         break;
       }
@@ -3865,6 +3885,16 @@ export async function registerRoutes(
                   owning.currentPhaseIndex ?? -1,
                   `Synthesis stalled at rung "${att.ladderStep}" — no heartbeat for ${Math.round((Date.now() - new Date(att.lastHeartbeatAt).getTime()) / 1000)}s (budget=${Math.round(att.expectedTimeoutMs / 1000)}s + 60s grace). Watchdog reaped attempt ${att.attemptId}.`,
                 ).catch(err => console.error(`[WATCHDOG] Failed to escalate stalled synthesis for session ${att.sessionId}:`, err));
+                // Task #1631: audit trail for every synthesis-stall canonical closure.
+                storage.createAuditLog({
+                  sessionId: att.sessionId,
+                  action: "WATCHDOG_CANONICAL_FAILURE_CLOSURE",
+                  details: {
+                    reason: `Synthesis stalled at rung "${att.ladderStep}"`,
+                    source: "stuck_session_watchdog.synthesis_lease_reap",
+                    priorStatus: owning.status,
+                  },
+                }).catch(() => {});
               }
             } catch (escErr) {
               console.error(`[WATCHDOG] Stalled-synthesis escalation failed for session ${att.sessionId}:`, escErr instanceof Error ? escErr.message : String(escErr));

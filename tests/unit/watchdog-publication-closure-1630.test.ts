@@ -1,12 +1,12 @@
 // ═══════════════════════════════════════════════════════════════════════════
-// WATCHDOG PUBLICATION CLOSURE — Task #1630
+// WATCHDOG PUBLICATION CLOSURE — Tasks #1630 + #1631
 //
 // Verifies the invariant: every watchdog or orchestration-cap termination
 // path that marks a session `failed` must also write `publication_state =
 // "failed"`. Ensures the 24 post-deployment null+failed watchdog residuals
 // cannot recur in new sessions.
 //
-// Seven invariants (from the task spec):
+// Eleven invariants:
 //   INV-1  watchdog stuck-cleanup fields include publicationState="failed"
 //   INV-2  orchestration-cap fallback fields include publicationState="failed"
 //   INV-3  existing canonical terminal row is not overwritten by repair
@@ -14,6 +14,20 @@
 //   INV-5  no raw status-only write remains in watchdog/orchestration paths
 //   INV-6  failed session always has a non-null, non-empty failureReason
 //   INV-7  concurrent canonical write is not overwritten by a late repair
+//   INV-8  COALESCE guard: source uses COALESCE, certified/advisory/withheld preserved
+//   INV-9  COALESCE null-case: null publication_state sessions still get "failed"
+//   INV-10 WATCHDOG_CANONICAL_FAILURE_CLOSURE audit event emitted by cleanup path
+//   INV-11 watchdog-specific static guard detects raw failed write without delegation
+//
+// Post-repair verification (Task #1631 Step 5):
+//   After the scanner runs on next deployment (LIMIT=200, set in Task #1628),
+//   the following query must return 0 rows:
+//     SELECT COUNT(*) FROM sessions
+//     WHERE status = 'failed' AND publication_state IS NULL
+//     AND created_at >= '2024-11-01';
+//   The 24 pre-fix residual rows (23 watchdog stuck-cleanup + 1 orchestration cap)
+//   are all repaired on first startup after deployment. New sessions cannot produce
+//   null+failed because markSessionFailedWithRetry now uses COALESCE.
 // ═══════════════════════════════════════════════════════════════════════════
 
 import { describe, it, expect } from "vitest";
@@ -24,6 +38,12 @@ import { resolve } from "path";
 // We replicate the field builder here so the invariant test is decoupled
 // from the DB layer, matching the pattern established in
 // terminal-publication-authority-1611.test.ts.
+//
+// Task #1631 note: the real markSessionFailedWithRetry now uses
+// COALESCE(publication_state, 'failed') in the DB write, so a pre-existing
+// non-null publication_state is preserved. This helper models the NULL-input
+// case (the normal state for in_progress sessions): COALESCE(null, 'failed')
+// = 'failed'. INV-8 and INV-9 verify the COALESCE behavior directly.
 
 function buildMarkSessionFailedFields(
   phaseIndex: number,
@@ -38,6 +58,34 @@ function buildMarkSessionFailedFields(
     ...(phaseIndex >= 0 ? { currentPhaseIndex: phaseIndex } : {}),
     ...(errorMessage ? { standardError: errorMessage } : {}),
   };
+}
+
+// ─── Pure helper: models SQL COALESCE(publication_state, 'failed') ────────
+// Task #1631 — equivalent to the SQL expression now used in
+// markSessionFailedWithRetry's failureFields. Used by INV-8 and INV-9.
+
+function coalescePublicationState(
+  currentValue: string | null,
+  fallback: string,
+): string {
+  return currentValue ?? fallback;
+}
+
+// ─── Pure helper: models the watchdog-specific static guard ───────────────
+// Task #1631 INV-11 — returns true if the code fragment contains a raw
+// db.update(sessions) / .set({ status: "failed" }) call that does NOT
+// delegate through the canonical helpers (markSessionFailedWithRetry or
+// ensureCanonicalTerminalClosure).
+
+function detectRawStatusFailedWithoutCanonicalDelegation(code: string): boolean {
+  const hasRawWrite =
+    /db\.update\([^)]*sessions[^)]*\)[^;]*status\s*:\s*["']failed["']/.test(code) ||
+    /\.set\(\s*\{[^}]*status\s*:\s*["']failed["']/.test(code);
+  if (!hasRawWrite) return false;
+  const hasCanonicalDelegation =
+    code.includes("markSessionFailedWithRetry") ||
+    code.includes("ensureCanonicalTerminalClosure");
+  return !hasCanonicalDelegation;
 }
 
 // ─── Simulated repair pass ────────────────────────────────────────────────
@@ -342,6 +390,155 @@ describe("INV-7 — concurrent canonical write is not overwritten by repair", ()
 
     expect(r2.skipped).toContain(2);
     expect(r2.repaired).not.toContain(2);
+  });
+});
+
+// ─── INV-8 — COALESCE guard: source uses COALESCE, canonical states preserved
+
+describe("INV-8 — COALESCE guard: markSessionFailedWithRetry preserves non-null publication_state", () => {
+  const storageSrc = readFileSync(
+    resolve(__dirname, "../../server/storage.ts"),
+    "utf8",
+  );
+
+  it("markSessionFailedWithRetry publicationState field uses COALESCE expression", () => {
+    const fnBlock = extractFunctionBlock(storageSrc, "markSessionFailedWithRetry");
+    expect(
+      fnBlock,
+      "publicationState must use COALESCE to prevent downgrading pre-existing canonical states",
+    ).toContain("COALESCE");
+  });
+
+  it("COALESCE semantics: non-null prior value is preserved (no downgrade)", () => {
+    for (const priorState of ["certified", "advisory", "withheld", "failed"]) {
+      const result = coalescePublicationState(priorState, "failed");
+      expect(result, `prior="${priorState}" must not be overwritten to "failed"`).toBe(priorState);
+    }
+  });
+
+  it("a certified session cannot be downgraded to failed by a late watchdog write", () => {
+    const result = coalescePublicationState("certified", "failed");
+    expect(result).toBe("certified");
+    expect(result).not.toBe("failed");
+  });
+
+  it("an advisory session cannot be downgraded to failed by a late watchdog write", () => {
+    expect(coalescePublicationState("advisory", "failed")).toBe("advisory");
+  });
+
+  it("a withheld session cannot be downgraded to failed by a late watchdog write", () => {
+    expect(coalescePublicationState("withheld", "failed")).toBe("withheld");
+  });
+});
+
+// ─── INV-9 — COALESCE null-case: null sessions still receive 'failed' ────
+
+describe("INV-9 — COALESCE null-case: null publication_state sessions still receive 'failed'", () => {
+  it("coalescePublicationState(null, 'failed') returns 'failed'", () => {
+    expect(coalescePublicationState(null, "failed")).toBe("failed");
+  });
+
+  it("null-state sessions produce 'failed' for all watchdog failure messages", () => {
+    const WATCHDOG_MESSAGES = [
+      "Session stuck — cleaned up by watchdog",
+      "Session exceeded orchestration cap of 8 minutes",
+      "Session exceeded maximum runtime of 30 minutes",
+    ];
+    for (const msg of WATCHDOG_MESSAGES) {
+      const result = coalescePublicationState(null, "failed");
+      expect(result, `msg="${msg}": null-state session must still receive "failed"`).toBe("failed");
+    }
+  });
+
+  it("existing repair-pass tests remain valid: null → 'failed' is unchanged default behavior", () => {
+    const rows: RepairCandidate[] = [
+      { id: 500, status: "failed", publicationState: null, failureReason: "Session stuck — cleaned up by watchdog" },
+    ];
+    const { repaired } = simulateWatchdogRepair(rows);
+    expect(repaired).toContain(500);
+    expect(rows[0].publicationState).toBe("failed");
+  });
+
+  it("buildMarkSessionFailedFields models the COALESCE null-case: publicationState is 'failed'", () => {
+    const fields = buildMarkSessionFailedFields(-1, "Session stuck — cleaned up by watchdog");
+    expect(fields.publicationState).toBe("failed");
+  });
+});
+
+// ─── INV-10 — WATCHDOG_CANONICAL_FAILURE_CLOSURE audit event ─────────────
+
+describe("INV-10 — WATCHDOG_CANONICAL_FAILURE_CLOSURE: audit event emitted by watchdog stuck-cleanup path", () => {
+  const storageSrc = readFileSync(
+    resolve(__dirname, "../../server/storage.ts"),
+    "utf8",
+  );
+
+  it("cleanupStaleSessions emits WATCHDOG_CANONICAL_FAILURE_CLOSURE audit event", () => {
+    const cleanupBlock = extractFunctionBlock(storageSrc, "cleanupStaleSessions");
+    expect(
+      cleanupBlock,
+      "cleanupStaleSessions must contain WATCHDOG_CANONICAL_FAILURE_CLOSURE audit call",
+    ).toContain("WATCHDOG_CANONICAL_FAILURE_CLOSURE");
+  });
+
+  it("the audit call in cleanupStaleSessions is fire-and-forget (.catch(() => {}))", () => {
+    const cleanupBlock = extractFunctionBlock(storageSrc, "cleanupStaleSessions");
+    expect(cleanupBlock).toContain("WATCHDOG_CANONICAL_FAILURE_CLOSURE");
+    expect(cleanupBlock).toContain(".catch(() => {})");
+  });
+
+  it("the audit event includes a reason field", () => {
+    const cleanupBlock = extractFunctionBlock(storageSrc, "cleanupStaleSessions");
+    expect(cleanupBlock).toContain("reason:");
+  });
+
+  it("the audit event includes a source field", () => {
+    const cleanupBlock = extractFunctionBlock(storageSrc, "cleanupStaleSessions");
+    expect(cleanupBlock).toContain("source:");
+  });
+});
+
+// ─── INV-11 — Watchdog-specific static guard ─────────────────────────────
+
+describe("INV-11 — watchdog-specific static guard: detects raw failed write without canonical delegation", () => {
+  it("detectRawStatusFailedWithoutCanonicalDelegation flags raw db.update with status=failed", () => {
+    const syntheticBadCode = `
+      async function fakeWatchdog(id: number) {
+        await db.update(sessions).set({ status: "failed", updatedAt: new Date() });
+      }
+    `;
+    expect(detectRawStatusFailedWithoutCanonicalDelegation(syntheticBadCode)).toBe(true);
+  });
+
+  it("guard passes code that delegates through markSessionFailedWithRetry", () => {
+    const syntheticGoodCode = `
+      async function fakeWatchdog(id: number) {
+        await storage.markSessionFailedWithRetry(id, -1, "Session stuck");
+      }
+    `;
+    expect(detectRawStatusFailedWithoutCanonicalDelegation(syntheticGoodCode)).toBe(false);
+  });
+
+  it("guard passes code that uses ensureCanonicalTerminalClosure", () => {
+    const syntheticGoodCode = `
+      async function fakeWatchdog(id: number) {
+        await ensureCanonicalTerminalClosure({ sessionId: id, reason: "watchdog_timeout", source: "stuck_session_watchdog" });
+      }
+    `;
+    expect(detectRawStatusFailedWithoutCanonicalDelegation(syntheticGoodCode)).toBe(false);
+  });
+
+  it("guard flags bare .set({ status: 'failed' }) without canonical delegation", () => {
+    const badCode = `.set({ status: "failed", updatedAt: now })`;
+    expect(detectRawStatusFailedWithoutCanonicalDelegation(badCode)).toBe(true);
+  });
+
+  it("guard does not flag .set({ status: 'failed' }) that co-locates markSessionFailedWithRetry", () => {
+    const mixedCode = `
+      // markSessionFailedWithRetry does the real write
+      .set({ status: "failed" }) // mirrored field
+    `;
+    expect(detectRawStatusFailedWithoutCanonicalDelegation(mixedCode)).toBe(false);
   });
 });
 

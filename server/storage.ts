@@ -1827,13 +1827,14 @@ export class DatabaseStorage implements IStorage {
           finalStatus: "failed",
           failureReason: errorMessage || "Session failed",
           // Task #1611: ensure publication_state is never left null when a session
-          // is hard-failed for infrastructure reasons. Without this, the V2
-          // post-v2-null-publication-scanner detects these as "null zombie" rows.
-          // Only write when not already set — guarded below via publicationState
-          // always being null at this stage (session is in_progress/running when
-          // markSessionFailedWithRetry is called). Idempotent: "failed" → "failed"
-          // is a no-op in practice.
-          publicationState: "failed" as const,
+          // is hard-failed for infrastructure reasons.
+          // Task #1631: COALESCE guard — if a concurrent canonical writer (finalization
+          // gate) already set publication_state="certified"/"advisory"/"withheld" in
+          // a race window before the watchdog fires, preserve that value. Only fall
+          // through to "failed" when publication_state is currently NULL. This prevents
+          // a late watchdog or orchestration-cap write from downgrading a session that
+          // was successfully closed by the finalization pipeline.
+          publicationState: sql`COALESCE(publication_state, 'failed')`,
           ...(phaseIndex >= 0 ? { currentPhaseIndex: phaseIndex } : {}),
           ...(errorMessage ? { standardError: errorMessage } : {}),
         };
@@ -2495,6 +2496,17 @@ export class DatabaseStorage implements IStorage {
 
     for (const { id } of staleSessions) {
       await this.markSessionFailedWithRetry(id, -1, "Session stuck — cleaned up by watchdog");
+      // Task #1631: fire-and-forget audit event so every stale-cleanup termination
+      // leaves an observable trail for incident forensics. Must not block cleanup.
+      this.createAuditLog({
+        sessionId: id,
+        action: "WATCHDOG_CANONICAL_FAILURE_CLOSURE",
+        details: {
+          reason: "Session stuck — cleaned up by watchdog",
+          source: "cleanupStaleSessions",
+          priorStatus: "in_progress",
+        },
+      }).catch(() => {});
       await this.restoreSessionCredits(id);
       console.log(`[stale-cleanup] Cleaned up stuck session ${id}`);
     }
