@@ -664,6 +664,12 @@ export async function finalizeSession(
   // ──────────────────────────────────────────────────────────────────────────
 
   let ecpeSummary: Record<string, unknown> | null = null;
+  // Task #1622 — Governing-State Drift: declared at function scope so both
+  // the synthesis block (which assigns them) and the post-synthesis
+  // enforcement block (which reads them) share the same binding regardless
+  // of whether synthesis ran.
+  let _synthDriftResult: import("./governing-state-drift").GoverningStateDriftResult | null = null;
+  let _driftMeta: Record<string, unknown> | null = null;
 
   // Task #1026 — universal tier-evidence capture so every finalized run
   // emits a `runtime_attribution_records` row when the flag is ON,
@@ -2812,11 +2818,14 @@ Return ONLY the question text, nothing else.`,
           },
         }).catch((e: unknown) => console.warn(`[SYNTH-HEARTBEAT] audit log failed for session ${sessionId}:`, (e instanceof Error ? e.message : String(e))));
       }, 60_000);
-      // Task #1622 — Governing-State Drift: capture ASS and drift result across
-      // the synthesis try-finally boundary. Both declared before the try block
-      // so they survive into the post-synthesis scope where detection runs.
+      // Task #1622 — Governing-State Drift: _synthDriftResult and _driftMeta
+      // are declared at function scope (see declaration below canonicalDecision)
+      // so they survive into the post-synthesis enforcement block. Only
+      // _synthASSForDrift is local to the synthesis block.
       let _synthASSForDrift: import("./authoritative-synthesis-state").AuthoritativeSynthesisState | null = null;
-      let _synthDriftResult: import("./governing-state-drift").GoverningStateDriftResult | null = null;
+      // Assign (not declare) the outer-scope variables so enforcement can read them.
+      _synthDriftResult = null;
+      _driftMeta = null;
       let synthResult;
       // Task #856: capture provider receipts emitted by every callSynthesis
       // invocation inside synthesizeFinalAnswer (and any nested helpers).
@@ -5295,22 +5304,28 @@ Return ONLY the question text, nothing else.`,
   }
 
   // ── Task #1622 — Governing-State Drift Enforcement ────────────────────────
-  // Post-canonical-decision enforcement gate. Applies ONLY when:
-  //   1. A drift result was produced by the detector (non-null, driftDetected=true)
-  //   2. The canonical resolver issued "certified" (no-op if already advisory/withheld)
-  // Enforcement only overrides the canonical decision object in-place —
-  // the rest of the persistence pipeline (tuple write, patchAdaptiveIntelligence)
-  // reads from canonicalDecision and will see the corrected state.
-  // This block persists drift metadata via patchAdaptiveIntelligence regardless
-  // of whether an override occurred, so admin telemetry is always populated.
+  // Post-canonical-decision enforcement gate. Uses applyDriftEnforcement from
+  // governing-state-drift.ts — the same pure function exercised by integration
+  // tests, so there is no simulation divergence.
+  //
+  // When drift is detected:
+  //   1. applyDriftEnforcement determines the correct enforced state.
+  //   2. The canonical decision object is mutated in-place so that the
+  //      downstream persistence pipeline (tuple write, patchAdaptiveIntelligence)
+  //      sees the corrected state automatically.
+  //   3. Drift metadata is accumulated in _driftMeta and merged into the
+  //      existing canonical patchAdaptiveIntelligence write — no separate patch.
   if (_synthDriftResult?.driftDetected && canonicalDecision) {
     const _driftForce = _synthDriftResult;
     const _priorState = canonicalDecision.decision.state;
 
-    if (_priorState === "certified") {
-      if (_driftForce.withholdRecommended) {
-        // High severity + recommendation reversal: the answer contradicts the
-        // governing action — cannot deliver in any form. Force withheld.
+    const { applyDriftEnforcement } = await import("./governing-state-drift");
+    const _enforcement = applyDriftEnforcement(_driftForce, _priorState);
+
+    if (_enforcement.overrideApplied) {
+      if (_enforcement.enforcedState === "withheld") {
+        // High severity + no usable remainder: full recommendation reversal.
+        // Cannot deliver in any form.
         console.warn(
           `[DRIFT][1622] Session ${sessionId}: enforcing certified→withheld` +
             ` (withholdRecommended, severity=${_driftForce.severity},` +
@@ -5329,13 +5344,10 @@ Return ONLY the question text, nothing else.`,
         (canonicalDecision as Record<string, unknown>).withholdReason =
           "structural_validation_failed";
         (canonicalDecision as Record<string, unknown>).advisoryReason = null;
-      } else if (
-        _driftForce.severity === "high" ||
-        _driftForce.severity === "medium"
-      ) {
-        // High/medium severity without recommendation reversal: the answer
-        // overclaims certainty or omits governing constraints. Advisory delivery
-        // is appropriate — body still carries usable guidance, just degraded.
+      } else {
+        // High/medium severity with usable remainder OR medium constraint drift:
+        // answer overclaims or omits governing constraints but still carries
+        // usable guidance — degrade to advisory.
         console.warn(
           `[DRIFT][1622] Session ${sessionId}: enforcing certified→advisory` +
             ` (severity=${_driftForce.severity},` +
@@ -5353,38 +5365,28 @@ Return ONLY the question text, nothing else.`,
           "structural_validation_only";
         (canonicalDecision as Record<string, unknown>).withholdReason = null;
       }
-      // low severity: metadata-only — no state override.
     }
+    // low severity: metadata-only — no state override.
 
-    // Persist drift metadata to adaptiveIntelligence regardless of whether
-    // an override occurred, so admin telemetry always has a trace entry.
-    await patchAdaptiveIntelligence(sessionId, {
-      governingStateDrift: {
-        driftDetected: _driftForce.driftDetected,
-        severity: _driftForce.severity,
-        driftReasons: _driftForce.driftReasons,
-        matchedSignals: _driftForce.matchedSignals,
-        missingSignals: _driftForce.missingSignals,
-        contradictorySignals: _driftForce.contradictorySignals,
-        recommendationConflict: _driftForce.recommendationConflict,
-        confidenceConflict: _driftForce.confidenceConflict,
-        constraintConflict: _driftForce.constraintConflict,
-        riskConflict: _driftForce.riskConflict,
-        overrideApplied: _priorState === "certified" &&
-          (_driftForce.withholdRecommended ||
-            _driftForce.severity === "high" ||
-            _driftForce.severity === "medium"),
-        priorPublicationState: _priorState,
-        enforcedPublicationState: canonicalDecision.decision.state,
-      },
-    }).catch((driftPatchErr: unknown) => {
-      console.warn(
-        `[DRIFT][1622] Session ${sessionId}: governingStateDrift metadata patch failed (non-fatal) —`,
-        driftPatchErr instanceof Error
-          ? driftPatchErr.message
-          : String(driftPatchErr),
-      );
-    });
+    // Accumulate drift metadata to be merged into the canonical terminal write.
+    // NOT written here — merged into the existing patchAdaptiveIntelligence call
+    // in the canonical publication state write block below (no separate DB patch).
+    _driftMeta = {
+      driftDetected: _driftForce.driftDetected,
+      severity: _driftForce.severity,
+      driftReasons: _driftForce.driftReasons,
+      matchedSignals: _driftForce.matchedSignals,
+      missingSignals: _driftForce.missingSignals,
+      contradictorySignals: _driftForce.contradictorySignals,
+      recommendationConflict: _driftForce.recommendationConflict,
+      confidenceConflict: _driftForce.confidenceConflict,
+      constraintConflict: _driftForce.constraintConflict,
+      riskConflict: _driftForce.riskConflict,
+      withholdRecommended: _driftForce.withholdRecommended,
+      overrideApplied: _enforcement.overrideApplied,
+      priorPublicationState: _priorState,
+      enforcedPublicationState: canonicalDecision.decision.state,
+    };
   }
 
   // Write the canonical (finalStatus, outputStatus) tuple. ONE write
@@ -5434,6 +5436,8 @@ Return ONLY the question text, nothing else.`,
                 synthesisFailureDetail: failClosedAttribution.synthesisFailureDetail,
               }
             : {}),
+          // Task #1622 — merge drift metadata into the canonical terminal write
+          ...(_driftMeta ? { governingStateDrift: _driftMeta } : {}),
         });
       } catch (failClosedErr) {
         console.error(
@@ -5514,6 +5518,8 @@ Return ONLY the question text, nothing else.`,
                 synthesisFailureDetail: certifiedPathAttribution.synthesisFailureDetail,
               }
             : {}),
+          // Task #1622 — merge drift metadata into the canonical terminal write
+          ...(_driftMeta ? { governingStateDrift: _driftMeta } : {}),
         });
       }
       if (

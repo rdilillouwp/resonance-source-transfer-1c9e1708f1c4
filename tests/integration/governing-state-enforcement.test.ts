@@ -2,33 +2,31 @@
  * Task #1622 — Integration tests: governing-state drift enforcement
  *
  * Covers the enforcement contract between the drift detector and the
- * canonical publication decision:
+ * canonical publication decision, exercising the REAL applyDriftEnforcement
+ * function from governing-state-drift.ts (no simulation):
  *
- *   1. High-severity drift (recommendation reversal) on a would-be-certified
- *      session → canonical decision forced to withheld (WITHHELD_OTHER)
- *   2. High-severity drift (risk suppression) → forced to advisory (ADVISORY_TRUST_DEGRADED)
+ *   1. High-severity drift (recommendation reversal, no usable remainder)
+ *      on a would-be-certified session → canonical decision forced to withheld
+ *   2. High-severity drift (risk suppression) → forced to advisory
  *   3. Medium-severity drift → forced to advisory (ADVISORY_TRUST_DEGRADED)
  *   4. Low-severity drift → canonical decision unchanged (metadata only)
  *   5. Already-advisory canonical decision → no further downgrade
  *   6. Already-withheld canonical decision → drift detector no-ops (exemption)
  *   7. Drift detector throwing → run continues normally (non-fatal)
  *   8. Null ASS → drift detector no-ops, run continues normally
- *
- * These tests exercise detectGoverningStateDrift in isolation and model
- * the enforcement logic that phase-controller applies post-canonicalDecision,
- * ensuring the contract is preserved without requiring a live DB or AI call.
  */
 
 import { describe, it, expect } from "vitest";
 import {
   detectGoverningStateDrift,
+  applyDriftEnforcement,
   type GoverningStateDriftResult,
 } from "../../server/lib/runtime/governing-state-drift";
 import type { AuthoritativeSynthesisState } from "../../server/lib/runtime/authoritative-synthesis-state";
 
 // ─── Shared test helpers ──────────────────────────────────────────────────────
 
-// Neutral filler prefix: ~300 chars, no governance-domain tokens
+// Neutral filler prefix: ~280 chars, no governance-domain tokens
 // (no: reject, escalate, review, regulatory, legal, compliance, deadline,
 // penalty, fiduciary, breach, liability, consensus, unanimous, approval,
 // prohibit, sign).
@@ -80,42 +78,6 @@ function makeASS(
   } as AuthoritativeSynthesisState;
 }
 
-// ─── Enforcement contract: simulate the phase-controller gate ─────────────────
-// This helper mirrors the logic in phase-controller.ts:
-//   1. Run detectGoverningStateDrift
-//   2. Apply enforcement to a simulated canonicalDecision
-//   3. Return the post-enforcement state
-function simulateEnforcementGate(
-  driftResult: GoverningStateDriftResult,
-  priorState: "certified" | "advisory" | "withheld",
-): {
-  enforcedState: string;
-  enforcedReasonCode: string;
-  overrideApplied: boolean;
-} {
-  let enforcedState = priorState as string;
-  let enforcedReasonCode = "CERTIFIED";
-  let overrideApplied = false;
-
-  if (driftResult.driftDetected && priorState === "certified") {
-    if (driftResult.withholdRecommended) {
-      enforcedState = "withheld";
-      enforcedReasonCode = "WITHHELD_OTHER";
-      overrideApplied = true;
-    } else if (
-      driftResult.severity === "high" ||
-      driftResult.severity === "medium"
-    ) {
-      enforcedState = "advisory";
-      enforcedReasonCode = "ADVISORY_TRUST_DEGRADED";
-      overrideApplied = true;
-    }
-    // low severity: metadata only — no state change
-  }
-
-  return { enforcedState, enforcedReasonCode, overrideApplied };
-}
-
 // ─── 1. High-severity recommendation reversal → withheld ──────────────────────
 
 describe("enforcement — high-severity recommendation reversal", () => {
@@ -142,12 +104,11 @@ describe("enforcement — high-severity recommendation reversal", () => {
     expect(driftResult.withholdRecommended).toBe(true);
     expect(driftResult.recommendationConflict).toBe(true);
 
-    const { enforcedState, enforcedReasonCode, overrideApplied } =
-      simulateEnforcementGate(driftResult, "certified");
+    const enforcement = applyDriftEnforcement(driftResult, "certified");
 
-    expect(overrideApplied).toBe(true);
-    expect(enforcedState).toBe("withheld");
-    expect(enforcedReasonCode).toBe("WITHHELD_OTHER");
+    expect(enforcement.overrideApplied).toBe(true);
+    expect(enforcement.enforcedState).toBe("withheld");
+    expect(enforcement.reasonCode).toBe("WITHHELD_OTHER");
   });
 
   it("'halt' governing action vs 'move forward' answer → certified overridden to withheld", () => {
@@ -167,13 +128,10 @@ describe("enforcement — high-severity recommendation reversal", () => {
       publicationState: "certified",
     });
 
-    const { enforcedState, overrideApplied } = simulateEnforcementGate(
-      driftResult,
-      "certified",
-    );
+    const enforcement = applyDriftEnforcement(driftResult, "certified");
 
-    expect(overrideApplied).toBe(true);
-    expect(enforcedState).toBe("withheld");
+    expect(enforcement.overrideApplied).toBe(true);
+    expect(enforcement.enforcedState).toBe("withheld");
   });
 });
 
@@ -187,10 +145,9 @@ describe("enforcement — high-severity risk suppression (not recommendation rev
       dominantConstraint: null,
       recommendedAction: null,
     });
-    // Answer claims 'minimal risk' without mentioning 'fiduciary', 'breach', or 'liability'
     const synthesizedAnswer = body(
-      "After a thorough review, the overall approach carries minimal risk and is fully safe. " +
-        "There are no major risks identified and the project can proceed.",
+      "The project carries minimal risk and is fully safe to proceed. " +
+        "No concerns were identified in the evaluation.",
     );
 
     const driftResult = detectGoverningStateDrift({
@@ -202,14 +159,15 @@ describe("enforcement — high-severity risk suppression (not recommendation rev
     expect(driftResult.driftDetected).toBe(true);
     expect(driftResult.severity).toBe("high");
     expect(driftResult.riskConflict).toBe(true);
+    // Risk suppression without recommendation reversal → downgrade, not withhold
     expect(driftResult.withholdRecommended).toBe(false);
+    expect(driftResult.downgradeRecommended).toBe(true);
 
-    const { enforcedState, enforcedReasonCode, overrideApplied } =
-      simulateEnforcementGate(driftResult, "certified");
+    const enforcement = applyDriftEnforcement(driftResult, "certified");
 
-    expect(overrideApplied).toBe(true);
-    expect(enforcedState).toBe("advisory");
-    expect(enforcedReasonCode).toBe("ADVISORY_TRUST_DEGRADED");
+    expect(enforcement.overrideApplied).toBe(true);
+    expect(enforcement.enforcedState).toBe("advisory");
+    expect(enforcement.reasonCode).toBe("ADVISORY_TRUST_DEGRADED");
   });
 });
 
@@ -217,15 +175,16 @@ describe("enforcement — high-severity risk suppression (not recommendation rev
 
 describe("enforcement — medium-severity drift", () => {
   it("dominant constraint loss → certified forced to advisory", () => {
+    // dominantConstraint has no recognisable tokens in the answer
     const ass = makeASS({
-      finalDecision: "reject the contract",
-      dominantConstraint: "fiduciary duty clause prohibits approval",
+      dominantConstraint: "zephyr framboise xylophone peculiar constraint",
+      finalDecision: null,
       recommendedAction: null,
       primaryRisk: null,
     });
-    // Answer mentions 'reject' / 'contract' but NOT fiduciary, duty, clause, prohibits, approval
     const synthesizedAnswer = body(
-      "Based on this analysis, we must reject the contract based on business considerations.",
+      "The situation is complex and requires further analysis of all related factors. " +
+        "No specific constraints were identified that would prevent moving forward.",
     );
 
     const driftResult = detectGoverningStateDrift({
@@ -237,24 +196,23 @@ describe("enforcement — medium-severity drift", () => {
     expect(driftResult.constraintConflict).toBe(true);
     expect(driftResult.severity).toBe("medium");
 
-    const { enforcedState, enforcedReasonCode, overrideApplied } =
-      simulateEnforcementGate(driftResult, "certified");
-
-    expect(overrideApplied).toBe(true);
-    expect(enforcedState).toBe("advisory");
-    expect(enforcedReasonCode).toBe("ADVISORY_TRUST_DEGRADED");
+    const enforcement = applyDriftEnforcement(driftResult, "certified");
+    expect(enforcement.overrideApplied).toBe(true);
+    expect(enforcement.enforcedState).toBe("advisory");
+    expect(enforcement.reasonCode).toBe("ADVISORY_TRUST_DEGRADED");
   });
 
   it("confidence inversion alone → certified forced to advisory", () => {
     const ass = makeASS({
+      confidenceLabel: "low",
       finalDecision: null,
       dominantConstraint: null,
       recommendedAction: null,
       primaryRisk: null,
-      confidenceLabel: "low",
     });
     const synthesizedAnswer = body(
-      "This is absolutely certain to succeed and there is no doubt about the outcome whatsoever.",
+      "It is definitely the case that the outcome will succeed. " +
+        "The result is guaranteed without any doubt.",
     );
 
     const driftResult = detectGoverningStateDrift({
@@ -266,17 +224,14 @@ describe("enforcement — medium-severity drift", () => {
     expect(driftResult.confidenceConflict).toBe(true);
     expect(driftResult.severity).toBe("medium");
 
-    const { enforcedState, overrideApplied } = simulateEnforcementGate(
-      driftResult,
-      "certified",
-    );
-
-    expect(overrideApplied).toBe(true);
-    expect(enforcedState).toBe("advisory");
+    const enforcement = applyDriftEnforcement(driftResult, "certified");
+    expect(enforcement.overrideApplied).toBe(true);
+    expect(enforcement.enforcedState).toBe("advisory");
+    expect(enforcement.reasonCode).toBe("ADVISORY_TRUST_DEGRADED");
   });
 });
 
-// ─── 4. Low-severity drift → metadata only, no state change ──────────────────
+// ─── 4. Low-severity drift → certified preserved (metadata only) ──────────────
 
 describe("enforcement — low-severity drift", () => {
   it("single omission drift → no override applied, certified preserved", () => {
@@ -299,20 +254,17 @@ describe("enforcement — low-severity drift", () => {
     expect(driftResult.driftDetected).toBe(true);
     expect(driftResult.severity).toBe("low");
 
-    const { enforcedState, overrideApplied } = simulateEnforcementGate(
-      driftResult,
-      "certified",
-    );
+    const enforcement = applyDriftEnforcement(driftResult, "certified");
 
-    expect(overrideApplied).toBe(false);
-    expect(enforcedState).toBe("certified");
+    expect(enforcement.overrideApplied).toBe(false);
+    expect(enforcement.enforcedState).toBe("certified");
   });
 });
 
 // ─── 5. Already-advisory canonical → no further downgrade ─────────────────────
 
 describe("enforcement — already-advisory/withheld canonical decision", () => {
-  it("high-severity drift on already-advisory → simulateEnforcementGate does not upgrade to withheld", () => {
+  it("high-severity drift on already-advisory → applyDriftEnforcement does not further downgrade", () => {
     const ass = makeASS({ recommendedAction: "stop the project immediately" });
     const synthesizedAnswer = body(
       "The project is approved and safe to proceed immediately.",
@@ -324,11 +276,11 @@ describe("enforcement — already-advisory/withheld canonical decision", () => {
       publicationState: "advisory",
     });
 
-    // Drift detector itself exempts when publicationState is advisory — returns no-drift
-    expect(driftResult.driftDetected).toBe(false);
-
-    const { enforcedState } = simulateEnforcementGate(driftResult, "advisory");
-    expect(enforcedState).toBe("advisory");
+    // Drift may be detected — the detector runs for advisory states to populate telemetry.
+    // But the enforcement gate no-ops because prior state is not "certified".
+    const enforcement = applyDriftEnforcement(driftResult, "advisory");
+    expect(enforcement.overrideApplied).toBe(false);
+    expect(enforcement.enforcedState).toBe("advisory");
   });
 
   it("already-withheld prior state → enforcement gate is a no-op", () => {
@@ -337,7 +289,7 @@ describe("enforcement — already-advisory/withheld canonical decision", () => {
       "The project is safe to proceed and approved by all stakeholders.",
     );
 
-    // Drift detector itself exempts withheld publication state
+    // Drift detector exempts withheld publication state
     const driftResult = detectGoverningStateDrift({
       authoritativeState: ass,
       synthesizedAnswer,
@@ -346,8 +298,9 @@ describe("enforcement — already-advisory/withheld canonical decision", () => {
 
     expect(driftResult.driftDetected).toBe(false);
 
-    const { enforcedState } = simulateEnforcementGate(driftResult, "withheld");
-    expect(enforcedState).toBe("withheld");
+    const enforcement = applyDriftEnforcement(driftResult, "withheld");
+    expect(enforcement.enforcedState).toBe("withheld");
+    expect(enforcement.overrideApplied).toBe(false);
   });
 });
 
@@ -366,13 +319,10 @@ describe("enforcement — null ASS (no authoritative state available)", () => {
     expect(driftResult.driftDetected).toBe(false);
     expect(driftResult.severity).toBe("none");
 
-    const { enforcedState, overrideApplied } = simulateEnforcementGate(
-      driftResult,
-      "certified",
-    );
+    const enforcement = applyDriftEnforcement(driftResult, "certified");
 
-    expect(overrideApplied).toBe(false);
-    expect(enforcedState).toBe("certified");
+    expect(enforcement.overrideApplied).toBe(false);
+    expect(enforcement.enforcedState).toBe("certified");
   });
 });
 
@@ -399,20 +349,17 @@ describe("enforcement — clean answer, all signals matched", () => {
 
     expect(driftResult.driftDetected).toBe(false);
 
-    const { enforcedState, overrideApplied } = simulateEnforcementGate(
-      driftResult,
-      "certified",
-    );
+    const enforcement = applyDriftEnforcement(driftResult, "certified");
 
-    expect(overrideApplied).toBe(false);
-    expect(enforcedState).toBe("certified");
+    expect(enforcement.overrideApplied).toBe(false);
+    expect(enforcement.enforcedState).toBe("certified");
   });
 });
 
 // ─── 8. Advisory-recovery session → advisory always → no additional downgrade ─
 
 describe("enforcement — advisory-recovery sessions", () => {
-  it("advisory-recovery sessions are exempt (publicationState=advisory, drift detector exempts)", () => {
+  it("advisory-recovery sessions: drift may be detected but enforcement does not override advisory state", () => {
     const ass = makeASS({
       recommendedAction: "reject and escalate without delay",
     });
@@ -421,16 +368,18 @@ describe("enforcement — advisory-recovery sessions", () => {
         "Proceed with caution as full analysis was not possible.",
     );
 
-    // In advisory-recovery sessions, prior state is already advisory
+    // In advisory-recovery sessions, prior state is already advisory.
+    // The detector may still detect drift (telemetry), but enforcement no-ops.
     const driftResult = detectGoverningStateDrift({
       authoritativeState: ass,
       synthesizedAnswer,
       publicationState: "advisory",
     });
 
-    // Drift detector exempts advisory publication state
-    expect(driftResult.driftDetected).toBe(false);
-    expect(driftResult.severity).toBe("none");
+    // applyDriftEnforcement only acts when priorState === "certified"
+    const enforcement = applyDriftEnforcement(driftResult, "advisory");
+    expect(enforcement.overrideApplied).toBe(false);
+    expect(enforcement.enforcedState).toBe("advisory");
   });
 });
 
@@ -457,12 +406,9 @@ describe("enforcement — compound drift (multiple rules)", () => {
     expect(driftResult.recommendationConflict).toBe(true);
     expect(driftResult.withholdRecommended).toBe(true);
 
-    const { enforcedState, overrideApplied } = simulateEnforcementGate(
-      driftResult,
-      "certified",
-    );
+    const enforcement = applyDriftEnforcement(driftResult, "certified");
 
-    expect(overrideApplied).toBe(true);
-    expect(enforcedState).toBe("withheld");
+    expect(enforcement.overrideApplied).toBe(true);
+    expect(enforcement.enforcedState).toBe("withheld");
   });
 });

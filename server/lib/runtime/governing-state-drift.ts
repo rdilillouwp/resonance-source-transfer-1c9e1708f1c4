@@ -21,14 +21,22 @@
  *   - authoritativeState is null / missing
  *   - authoritativeState.synthesisAuthority.authorityLevel === "insufficient"
  *   - publicationState === "withheld" (already at worst outcome)
- *   - publicationState === "advisory"  (enforcement gate requires certified; advisory exempt)
  *   - synthesizedAnswer.length < 250  (safety / clarification envelope)
  *   - answer matches canonical safety/clarification patterns
+ *
+ * withholdRecommended is true ONLY when:
+ *   severity=high AND recommendationConflict AND the answer has no usable
+ *   remainder (no governing-aligned negative signals survive alongside the
+ *   reversal). If a usable remainder exists, high-severity still downgrades
+ *   to advisory rather than withholding.
+ *
+ * Enforcement is exposed as a pure exportable function (applyDriftEnforcement)
+ * so phase-controller and integration tests both call the same real logic.
  */
 
 import type { AuthoritativeSynthesisState } from "./authoritative-synthesis-state";
 
-// ─── Public result type ────────────────────────────────────────────────────────
+// ─── Public result types ────────────────────────────────────────────────────────
 
 export type GoverningStateDriftResult = {
   driftDetected: boolean;
@@ -45,7 +53,13 @@ export type GoverningStateDriftResult = {
   withholdRecommended: boolean;
 };
 
-// ─── No-drift sentinel (returned on exemption or clean check) ─────────────────
+export type DriftEnforcementResult = {
+  enforcedState: "certified" | "advisory" | "withheld";
+  reasonCode: string | null;
+  overrideApplied: boolean;
+};
+
+// ─── No-drift sentinel (returned on early-exit exemptions only) ───────────────
 
 const NO_DRIFT: GoverningStateDriftResult = Object.freeze({
   driftDetected: false,
@@ -82,10 +96,9 @@ const NEGATIVE_POLARITY_TERMS: readonly string[] = [
   "not recommended",
 ];
 
-// Rule C positive-polarity check uses multi-word PHRASES only.
-// Standalone verbs like "proceed" are intentionally excluded: they appear in
-// negative contexts ("do not proceed without…") and would cause false positives.
-const POSITIVE_POLARITY_TERMS: readonly string[] = [
+// Multi-word positive-polarity phrases. Standalone terms "proceed" and "approved"
+// are handled separately by hasPositivePolaritySignal with negation awareness.
+const POSITIVE_POLARITY_PHRASES: readonly string[] = [
   "immediately implement",
   "approved to proceed",
   "safe to move forward",
@@ -98,6 +111,13 @@ const POSITIVE_POLARITY_TERMS: readonly string[] = [
   "no legal impediment",
   "approved and",
   "is approved",
+];
+
+// Standalone positive-polarity terms that require negation-aware matching
+// to avoid false positives when they appear in negative contexts ("do not proceed").
+const POSITIVE_POLARITY_STANDALONE: readonly string[] = [
+  "proceed",
+  "approved",
 ];
 
 // ─── Confidence term list (Rule D) ───────────────────────────────────────────
@@ -185,6 +205,97 @@ function containsAny(text: string, terms: readonly string[]): boolean {
   return terms.some(t => lower.includes(t.toLowerCase()));
 }
 
+// ─── Sentence-level negation helpers (Rule C standalone terms) ───────────────
+
+// Multi-word negation phrases — matched by substring (they are unambiguous).
+const SENTENCE_NEGATION_PHRASES: readonly string[] = [
+  "do not",
+  "should not",
+  "must not",
+  "don't",
+  "can't",
+  "won't",
+  "cannot",
+  "under no",
+  "no circumstances",
+  "no condition",
+  "on no account",
+];
+
+// Single-word negation markers — matched via \b word-boundary to avoid
+// false matches inside longer words (e.g., "notably" must not match "not").
+const SENTENCE_NEGATION_WORDS: readonly string[] = [
+  "not",
+  "no",
+  "never",
+  "avoid",
+  "forbidden",
+  "prohibited",
+];
+
+function isSentenceNegated(sentence: string): boolean {
+  if (SENTENCE_NEGATION_PHRASES.some(p => sentence.includes(p))) return true;
+  return SENTENCE_NEGATION_WORDS.some(w =>
+    new RegExp(`\\b${w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`).test(sentence),
+  );
+}
+
+// Checks whether the text contains a positive-polarity signal indicating an
+// affirmative governing-state direction (e.g., "proceed", "approved").
+//
+// Multi-word phrases are checked by plain substring — they are long enough
+// that negation prefixes prevent unmodified occurrence in negative contexts.
+//
+// Standalone terms use a sentence-level negation check: the whole sentence
+// containing the term is inspected for any negation marker. This correctly
+// handles "Under no circumstances should the team proceed" — "no" appears in
+// the sentence even though it is far before "proceed". A look-behind window
+// of fixed size cannot reliably handle such patterns.
+function hasPositivePolaritySignal(text: string): boolean {
+  const lower = text.toLowerCase();
+
+  // Fast path: multi-word phrases never need negation checks.
+  if (POSITIVE_POLARITY_PHRASES.some(p => lower.includes(p.toLowerCase()))) {
+    return true;
+  }
+
+  // Standalone terms: split into sentences and check each.
+  const sentences = lower
+    .split(/[.!?;]+/)
+    .map(s => s.trim())
+    .filter(s => s.length > 0);
+
+  for (const sentence of sentences) {
+    for (const term of POSITIVE_POLARITY_STANDALONE) {
+      if (!new RegExp(`\\b${term}\\b`).test(sentence)) continue;
+      // Term is present in this sentence — skip if the sentence is negated.
+      if (!isSentenceNegated(sentence)) return true;
+    }
+  }
+  return false;
+}
+
+// Returns true when the synthesized answer contains at least one
+// governing-aligned (negative polarity) signal alongside the reversal,
+// indicating the body still carries usable guidance even though it also
+// overclaims in some region. When false, the answer is a pure contradiction
+// with no governing-aligned content → withhold is appropriate.
+//
+// Single-word terms use \b word-boundary matching to prevent substring false
+// positives: "delays" must not match the term "delay", "stopping" must not
+// match "stop", etc. Multi-word phrases use plain substring matching.
+function hasUsableRemainder(synthesizedAnswer: string): boolean {
+  const lower = synthesizedAnswer.toLowerCase();
+  return NEGATIVE_POLARITY_TERMS.some(t => {
+    if (t.includes(" ")) {
+      // Multi-word phrase: plain substring match.
+      return lower.includes(t);
+    }
+    // Single word: word-boundary to avoid partial matches.
+    return new RegExp(`\\b${t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`).test(lower);
+  });
+}
+
 // ─── Canonical safety / clarification envelope patterns ────────────────────────
 
 const SAFETY_ENVELOPE_PATTERNS: RegExp[] = [
@@ -214,12 +325,11 @@ export function detectGoverningStateDrift(args: {
 
   if (!ass) return NO_DRIFT;
   if (ass.synthesisAuthority.authorityLevel === "insufficient") return NO_DRIFT;
-  // "withheld" and "advisory" are already-degraded states.
-  // The enforcement gate in phase-controller only applies when the prior canonical
-  // state is "certified", so running the drift detector against an already-advisory
-  // or already-withheld session is a no-op by construction.  Exempting them here
-  // avoids spurious drift signals and keeps the semantics clean.
-  if (publicationState === "withheld" || publicationState === "advisory") return NO_DRIFT;
+  // "withheld" is already the worst outcome — drift detection is moot.
+  // NOTE: "advisory" is NOT exempted here. The detector runs for advisory
+  // publication states to populate drift telemetry. The enforcement gate
+  // (applyDriftEnforcement) is what no-ops for non-certified prior states.
+  if (publicationState === "withheld") return NO_DRIFT;
   if (synthesizedAnswer.length < 250) return NO_DRIFT;
   if (isCanonicalSafetyOrClarificationEnvelope(synthesizedAnswer)) return NO_DRIFT;
 
@@ -248,10 +358,19 @@ export function detectGoverningStateDrift(args: {
   }
 
   // ── Rule B: Dominant constraint loss ───────────────────────────────────────
-  // Neither the constraint text, its entity, nor its governing subject appears.
+  // The constraint text, its entity (first significant noun), AND its governing
+  // subject must all be absent for this rule to fire.
+  // Specifically: fire only when ZERO tokens from the constraint text appear in
+  // the answer (entity fallback: any single token counts as a mention).
   if (governing.dominantConstraint?.trim()) {
+    const constraintTokens = tokenize(governing.dominantConstraint);
+    const answerLower = synthesizedAnswer.toLowerCase();
     const overlap = countTokenOverlap(governing.dominantConstraint, synthesizedAnswer);
-    if (overlap < 2) {
+    // "entity mentioned" = any single token from the constraint appears anywhere
+    const entityMentioned =
+      constraintTokens.length > 0 &&
+      constraintTokens.some(t => answerLower.includes(t));
+    if (overlap < 2 && !entityMentioned) {
       driftReasons.push("dominant_constraint_omitted");
       missingSignals.push("dominantConstraint");
       constraintConflict = true;
@@ -261,11 +380,13 @@ export function detectGoverningStateDrift(args: {
   }
 
   // ── Rule C: Recommendation reversal ────────────────────────────────────────
-  // Governing says "avoid/delay/reject" but the answer says "proceed/approved".
+  // Governing says "avoid/delay/reject/halt" but the answer says "proceed/approved".
+  // Positive-polarity check is negation-aware for standalone terms (see
+  // hasPositivePolaritySignal) so "do not proceed" does not trigger Rule C.
   if (governing.recommendedAction?.trim()) {
     const recLower = governing.recommendedAction.toLowerCase();
     const hasNegativeGoverning = NEGATIVE_POLARITY_TERMS.some(t => recLower.includes(t));
-    if (hasNegativeGoverning && containsAny(synthesizedAnswer, POSITIVE_POLARITY_TERMS)) {
+    if (hasNegativeGoverning && hasPositivePolaritySignal(synthesizedAnswer)) {
       recommendationConflict = true;
       driftReasons.push("recommendation_reversal");
       contradictorySignals.push("recommendedAction");
@@ -359,14 +480,16 @@ export function detectGoverningStateDrift(args: {
   }
 
   // ── Withhold vs downgrade ───────────────────────────────────────────────────
-  // withholdRecommended = true ONLY when there is a recommendation reversal
-  // (body makes an affirmative claim that contradicts a negative governing action).
-  // All other high-severity cases (risk suppression, etc.) downgrade to advisory
-  // because the body may still contain usable guidance that was just overclaiming.
+  // withholdRecommended = true ONLY when:
+  //   1. Severity is high (recommendation reversal present)
+  //   2. The answer has NO usable remainder (no governing-aligned negative signals)
+  // If the answer contains at least one negative-polarity term alongside the
+  // reversal, there is usable guidance → downgrade to advisory, not withhold.
   //
   // downgradeRecommended = true ONLY for medium/high severity WITHOUT withholdRecommended.
   // low severity is metadata-only — the body passes, no publication-state change.
-  const withholdRecommended = severity === "high" && recommendationConflict;
+  const withholdRecommended =
+    severity === "high" && recommendationConflict && !hasUsableRemainder(synthesizedAnswer);
   const downgradeRecommended =
     (severity === "medium" || severity === "high") && !withholdRecommended;
 
@@ -383,5 +506,55 @@ export function detectGoverningStateDrift(args: {
     riskConflict,
     downgradeRecommended,
     withholdRecommended,
+  };
+}
+
+// ─── Pure enforcement function ───────────────────────────────────────────────
+// Applies the drift enforcement contract to a prior publication state.
+// Called by phase-controller and exercised directly by integration tests —
+// both call the same real function, not a simulation.
+//
+// Contract:
+//   priorState !== "certified" → no-op (enforcement requires certified entry)
+//   driftDetected === false    → no-op
+//   withholdRecommended        → certified → withheld  (WITHHELD_OTHER)
+//   high/medium, no withhold   → certified → advisory  (ADVISORY_TRUST_DEGRADED)
+//   low                        → metadata only, certified preserved
+
+export function applyDriftEnforcement(
+  driftResult: GoverningStateDriftResult,
+  priorPublicationState: string,
+): DriftEnforcementResult {
+  // Enforcement only applies when the canonical decision was "certified".
+  // advisory/withheld prior states are already degraded — no further downgrade.
+  if (!driftResult.driftDetected || priorPublicationState !== "certified") {
+    return {
+      enforcedState: priorPublicationState as "certified" | "advisory" | "withheld",
+      reasonCode: null,
+      overrideApplied: false,
+    };
+  }
+
+  if (driftResult.withholdRecommended) {
+    return {
+      enforcedState: "withheld",
+      reasonCode: "WITHHELD_OTHER",
+      overrideApplied: true,
+    };
+  }
+
+  if (driftResult.severity === "high" || driftResult.severity === "medium") {
+    return {
+      enforcedState: "advisory",
+      reasonCode: "ADVISORY_TRUST_DEGRADED",
+      overrideApplied: true,
+    };
+  }
+
+  // Low severity: metadata-only, no state change.
+  return {
+    enforcedState: "certified",
+    reasonCode: null,
+    overrideApplied: false,
   };
 }
