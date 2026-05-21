@@ -79,3 +79,6 @@ test-output/artifact-quality/
 # system gitignore is not enforced (e.g. forks, mirrors, CI images).
 .local/task1223/
 
+
+# Generated at build time — contains git SHA and timestamps. Not committed.
+server/build-info.json
