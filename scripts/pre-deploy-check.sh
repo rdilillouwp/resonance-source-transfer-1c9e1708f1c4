@@ -21,6 +21,26 @@
 # Usage:
 #   bash scripts/pre-deploy-check.sh
 #   E2E_TEST_INVITE_CODE=abc123 bash scripts/pre-deploy-check.sh
+#
+# ── Benchmark diff gate status (Task #1608) ─────────────────────────────────
+# Benchmark diff (scripts/benchmarks/diff-reports.ts and structural-comparator.ts)
+# is NON-BLOCKING for deploys. This predeploy gate does NOT invoke benchmark diff.
+#
+# Confirmed exit-code behaviour (verified 2026-05-21):
+#   - All 6 per-run baseline records (benchmarks/baseline/runs/*.json) have
+#     capture_status="captured" — no scaffold run records exist.
+#   - `tsx scripts/benchmarks/diff-reports.ts benchmarks/baseline benchmarks/baseline`
+#     exits 0 with "OK — 0 tolerated/info difference(s), no strict failures".
+#   - benchmarks/baseline/aggregate.json has capture_status="scaffold_pending_regeneration"
+#     but neither diff tool reads the aggregate file, only the per-run files.
+#   - No benchmark command is invoked by this script, so benchmark state cannot
+#     block a deploy regardless of aggregate status.
+#
+# To add benchmark diff as a blocking gate: invoke diff-reports.ts here with two
+# distinct captured report directories (baseline vs. a fresh candidate run).
+# Do not compare baseline against itself — that is only useful for exit-code
+# confirmation. A meaningful diff requires a candidate captured from a live server.
+# ─────────────────────────────────────────────────────────────────────────────
 
 set -e
 
