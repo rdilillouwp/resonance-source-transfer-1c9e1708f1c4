@@ -2694,3 +2694,9 @@ id = "tbyPBBjOmiNLbO6Je0QrO"
 uri = "file://.local/forensics/synthesis-authority-code-dump/COMBINED_CODE_DUMP.md"
 type = "text"
 title = "Synthesis Authority Code Dump"
+
+[[outputs]]
+id = "meTLOXB5Gs-jUIENhksjy"
+uri = "file://.local/forensics/terminal-publication-authority-dump-2026-05-21.md"
+type = "text"
+title = "Terminal Publication Authority — Forensic Dump 2026-05-21"

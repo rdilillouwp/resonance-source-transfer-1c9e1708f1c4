@@ -1,0 +1,362 @@
+Ask for this exact terminal publication authority code dump:
+
+CODE DUMP REQUEST — TERMINAL PUBLICATION AUTHORITY
+Purpose:
+Find every runtime path that can produce:
+- status = failed with publication_state null
+- status = completed with publication_state null
+- any terminal status written without canonical publication persistence
+- any finalization/persistence throw that leaves partial terminal state
+Do not summarize.
+Do not diagnose.
+Do not omit because it is long.
+Include actual code, exact grep output, and query results.
+============================================================
+SECTION 1 — DATABASE SHAPE / COLUMN NAMES
+============================================================
+Include schema definitions and migrations touching session terminal/publication fields.
+Need actual definitions for:
+- sessions.status
+- sessions.publication_state
+- publicationState if camel-case exists anywhere
+- publication_reason_code
+- withholdReasonCode
+- advisoryReason
+- withholdReason
+- finalPublicAnswerSource
+- synthesisFailureClass
+- finalStatus
+- outputStatus
+- synthValidationState
+- completedAt
+- updatedAt
+Run and include exact output:
+grep -R "publication_state" -n shared server migrations
+grep -R "publicationState" -n shared server migrations
+grep -R "publication_reason" -n shared server migrations
+grep -R "finalPublicAnswerSource" -n shared server migrations
+grep -R "synthesisFailureClass" -n shared server migrations
+grep -R "finalStatus" -n shared server migrations
+grep -R "outputStatus" -n shared server migrations
+grep -R "synthValidationState" -n shared server migrations
+============================================================
+SECTION 2 — ALL DIRECT SESSION STATUS WRITES
+============================================================
+Run and include exact output:
+grep -R "status.*completed" -n server shared
+grep -R "status.*completed_with_errors" -n server shared
+grep -R "status.*failed" -n server shared
+grep -R "status.*knowledge_gap" -n server shared
+grep -R "status.*finalizing" -n server shared
+grep -R "status.*hardlocked" -n server shared
+grep -R "updateSession.*status" -n server
+grep -R "update.*sessions.*status" -n server
+grep -R "set({.*status" -n server
+grep -R "\.set({[^}]*status" -n server
+grep -R "currentPhaseIndex.*-1" -n server
+grep -R "completedAt" -n server
+For each relevant match, include the full function containing it.
+Need especially:
+- direct completed writes
+- direct failed writes
+- direct completed_with_errors writes
+- watchdog failure writes
+- recovery failure writes
+- any path that updates status without publication_state
+- any path that sets completedAt without publication_state
+============================================================
+SECTION 3 — ALL PUBLICATION STATE WRITES
+============================================================
+Run and include exact output:
+grep -R "publication_state" -n server
+grep -R "publicationState" -n server
+grep -R "updateSessionPublicationState" -n server
+grep -R "persistTerminalOutcome" -n server
+grep -R "persistCanonicalTerminalState" -n server
+grep -R "persistTerminalTruthAtomic" -n server
+grep -R "writeCanonicalTerminalStatus" -n server
+grep -R "publicationReasonCode" -n server
+grep -R "withholdReasonCode" -n server
+grep -R "advisoryReason" -n server
+grep -R "synthValidationState" -n server
+For each writer, include:
+- full function
+- caller context
+- whether it writes status and publication_state together
+- whether it can throw
+- whether failures are caught upstream
+============================================================
+SECTION 4 — STORAGE LAYER FUNCTIONS
+============================================================
+Include full code for storage methods that write session terminal fields.
+Need:
+server/storage.ts:
+- updateSession
+- updateSessionStatus
+- updateSessionPublicationState
+- updateSessionAdaptiveIntelligence
+- any method that writes sessions.status
+- any method that writes sessions.publication_state
+- any method that writes finalStatus/outputStatus/finalPublicAnswerSource/synthesisFailureClass
+- any transaction wrapper used by terminal/finalization paths
+- any watchdog/recovery method that marks failed/completed
+Also run and include exact output:
+grep -R "class.*Storage" -n server
+grep -R "updateSession(" -n server
+grep -R "mark.*failed" -n server
+grep -R "mark.*completed" -n server
+grep -R "terminal" -n server/storage.ts server/lib
+============================================================
+SECTION 5 — FINALIZATION PIPELINE
+============================================================
+Include full code for these files/functions if they exist:
+server/lib/runtime/finalization-gate.ts:
+- applyFinalizationGate
+- persistCanonicalTerminalState
+- defaultColumnFieldsFor
+- any finalStatus/publicationState resolver
+- any catch/fallback around persistence
+server/lib/runtime/terminal-outcome/resolve-terminal-outcome.ts:
+- resolveTerminalOutcome
+- deriveSubstantivePublicationRoute
+- truth-integrity handling
+- withhold/advisory/certified/failed route construction
+server/lib/runtime/terminal-outcome/persist-terminal-outcome.ts:
+- persistTerminalOutcome
+- checkPublicationStateInvariants
+- assertValidPublicationOutcome
+- publicationStateToSessionStatus
+- publicationStateToFinalStatus
+- any atomic write path
+- any output-contract repair path
+- any catch/fallback
+Also include if present:
+server/lib/finalization/sessionFinalizationPipeline.ts
+server/lib/finalization/*
+server/lib/publication/*
+============================================================
+SECTION 6 — PHASE CONTROLLER TERMINALIZATION
+============================================================
+Include full code around these in server/lib/runtime/phase-controller.ts:
+- advanceSessionInner
+- finalizeSession
+- currentPhaseIndex >= phases.length path
+- synthesis skipped/minimal-context path
+- synthesis recovery path
+- applyFinalizationGate call
+- any catch around finalizeSession/applyFinalizationGate
+- any place session.status is set
+- public-run IIFE catch
+- PHASE-LOOP-SAFETY-NET
+- watchdog handoff
+Run and include exact output:
+grep -n "applyFinalizationGate" server/lib/runtime/phase-controller.ts
+grep -n "finalizeSession" server/lib/runtime/phase-controller.ts
+grep -n "PHASE-LOOP-SAFETY-NET" server/lib/runtime/phase-controller.ts
+grep -n "advanceSession THREW" server/lib/runtime/phase-controller.ts
+grep -n "completed_with_errors" server/lib/runtime/phase-controller.ts
+grep -n "knowledge_gap" server/lib/runtime/phase-controller.ts
+grep -n "failed" server/lib/runtime/phase-controller.ts
+============================================================
+SECTION 7 — WATCHDOG / RECOVERY / TIMEOUT TERMINALIZATION
+============================================================
+Include full functions for all watchdog/recovery paths that can mark sessions terminal.
+Run and include exact output:
+grep -R "watchdog" -n server
+grep -R "stuck" -n server
+grep -R "timeout" -n server/lib server/routes.ts
+grep -R "recovery" -n server/lib server/routes.ts
+grep -R "rescue" -n server/lib server/routes.ts
+grep -R "mark.*failed" -n server/lib server/routes.ts
+grep -R "completed_with_errors" -n server/lib server/routes.ts
+grep -R "knowledge_gap" -n server/lib server/routes.ts
+Need code for:
+- stuck-session watchdog
+- timeout handlers
+- queue timeout handlers
+- recovery ladder terminalization
+- verified-phase rescue terminalization
+- synthesis recovery terminalization
+- baseline failure terminalization
+- provider failure terminalization
+============================================================
+SECTION 8 — ROUTES THAT START / COMPLETE RUNS
+============================================================
+Include relevant full code from server/routes.ts for:
+- public run creation
+- run-comparison
+- phase advancement endpoint
+- session status polling
+- any IIFE async runner
+- any catch that marks session failed
+- any finalization endpoint
+- retry synthesis endpoint
+- baseline runner endpoint
+- admin override endpoint if it writes terminal state
+Run and include exact output:
+grep -n "run-comparison" server/routes.ts
+grep -n "public/run" server/routes.ts
+grep -n "advanceSession" server/routes.ts
+grep -n "finaliz" server/routes.ts
+grep -n "completed_with_errors" server/routes.ts
+grep -n "knowledge_gap" server/routes.ts
+grep -n "publicationState" server/routes.ts
+grep -n "publication_state" server/routes.ts
+grep -n "failed" server/routes.ts
+============================================================
+SECTION 9 — NULL PUBLICATION STATE DATA QUERIES
+============================================================
+Run production-safe aggregate queries only. Do not include raw prompts or secrets.
+Include exact SQL and results for:
+1. publication_state/status distribution:
+select
+  coalesce(publication_state, '(null)') as publication_state,
+  status,
+  count(*) as count
+from sessions
+group by 1, 2
+order by count desc;
+2. null publication_state by created date:
+select
+  date_trunc('day', created_at) as day,
+  status,
+  count(*) as count
+from sessions
+where publication_state is null
+group by 1, 2
+order by day desc, count desc;
+3. null publication_state by provider:
+select
+  provider,
+  status,
+  count(*) as count
+from sessions
+where publication_state is null
+group by 1, 2
+order by count desc;
+4. null publication_state by last phase/currentPhaseIndex:
+select
+  current_phase_index,
+  status,
+  count(*) as count
+from sessions
+where publication_state is null
+group by 1, 2
+order by count desc;
+5. null publication_state with final answer/source fields:
+select
+  status,
+  final_public_answer_source,
+  synthesis_failure_class,
+  count(*) as count
+from sessions
+where publication_state is null
+group by 1, 2, 3
+order by count desc;
+6. recent examples only by IDs, no prompt text:
+select
+  id,
+  status,
+  current_phase_index,
+  provider,
+  final_public_answer_source,
+  synthesis_failure_class,
+  created_at,
+  updated_at,
+  completed_at
+from sessions
+where publication_state is null
+order by id desc
+limit 50;
+============================================================
+SECTION 10 — AUDIT LOG CORRELATION FOR NULL PUBLICATION SESSIONS
+============================================================
+For 5 recent examples each of:
+- publication_state null + status failed
+- publication_state null + status completed
+Include audit log action timeline only. No prompt text.
+SQL shape:
+select
+  session_id,
+  created_at,
+  action,
+  phase,
+  details
+from audit_logs
+where session_id in (...)
+order by session_id, created_at;
+Also aggregate:
+select
+  action,
+  count(*) as count
+from audit_logs
+where session_id in (
+  select id from sessions where publication_state is null
+)
+group by action
+order by count desc;
+Need to see whether null-state sessions reached:
+- synthesis_complete
+- applyFinalizationGate
+- persistTerminalOutcome
+- terminal write
+- watchdog
+- phase_loop_safety_net
+- provider error
+- timeout
+- recovery
+============================================================
+SECTION 11 — CATCH BLOCKS AROUND TERMINAL/PERSISTENCE
+============================================================
+Run and include exact output:
+grep -R "catch" -n server/lib/runtime/finalization-gate.ts server/lib/runtime/terminal-outcome server/lib/runtime/phase-controller.ts server/routes.ts server/storage.ts
+grep -R "catch.*=>" -n server/lib/runtime server/routes.ts
+grep -R "\.catch" -n server/lib/runtime server/routes.ts
+grep -R "console.error" -n server/lib/runtime/finalization-gate.ts server/lib/runtime/terminal-outcome server/lib/runtime/phase-controller.ts server/routes.ts
+grep -R "logger.*error" -n server/lib/runtime/finalization-gate.ts server/lib/runtime/terminal-outcome server/lib/runtime/phase-controller.ts server/routes.ts
+For each catch near terminal/finalization/persistence, include full surrounding function.
+Need to identify:
+- swallowed persistence errors
+- log-and-continue
+- fallback status writes after failed publication write
+- async IIFE catch that writes failed without publication_state
+============================================================
+SECTION 12 — TESTS COVERING TERMINAL PUBLICATION AUTHORITY
+============================================================
+Include existing tests around:
+- persistTerminalOutcome
+- finalizationGate
+- publication invariants
+- terminal state
+- failed/advisory/withheld/certified mapping
+- watchdog failure terminalization
+- recovery terminalization
+Run and include exact output:
+grep -R "persistTerminalOutcome" -n tests
+grep -R "publication_state" -n tests
+grep -R "publicationState" -n tests
+grep -R "completed_with_errors" -n tests
+grep -R "knowledge_gap" -n tests
+grep -R "WITHHELD" -n tests
+grep -R "CERTIFIED" -n tests
+grep -R "ADVISORY" -n tests
+grep -R "terminal" -n tests/unit tests/integration tests/contracts
+============================================================
+SECTION 13 — FINAL REQUIRED SUMMARY TABLE
+============================================================
+At the end of the dump, include a table with every discovered terminal writer:
+columns:
+- file
+- function
+- writes status?
+- writes publication_state?
+- atomic with status?
+- can throw?
+- catch behavior
+- likely contributor to null+failed?
+- likely contributor to null+completed?
+- notes
+Again:
+Do not diagnose beyond the table.
+Do not propose fixes.
+Just provide the evidence dump.

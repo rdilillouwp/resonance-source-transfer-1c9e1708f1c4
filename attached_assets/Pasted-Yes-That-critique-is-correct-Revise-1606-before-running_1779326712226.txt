@@ -1,0 +1,64 @@
+Yes. That critique is correct. Revise #1606 before running it.
+
+Use this response:
+
+Yes — revise #1606 with those fixes and cancel #1604/#1605 as standalone tasks because #1606 absorbs them.
+Required changes:
+1. AUTHORITATIVE_SYNTHESIS_STATE_V1 must be set to:
+   AUTHORITATIVE_SYNTHESIS_STATE_V1=true
+Not =1. Document that this flag uses strict string comparison while the others accept 1/truthy values.
+2. Reorder the task:
+Step 1 — freeze release candidate
+Step 2 — build diagnostics endpoint in dev
+Step 3 — build predeploy gate script in dev
+Step 4 — HUMAN ACTION: deploy exact commit from Replit console
+Step 5 — AGENT ACTION: verify production SHA via diagnostics endpoint
+Step 6 — verify prod env flags
+Step 7 — verify prod migrations using existing verify-migrations.ts against production DATABASE_URL
+Step 8 — run structural parity prompt
+Step 9 — produce parity recovery report
+3. Explicitly mark deployment as human-only.
+The task agent cannot click Replit deploy. It may only:
+- prepare the code,
+- provide the release SHA,
+- wait for human deploy,
+- verify after deploy.
+4. Add production DB credential handling.
+Use existing verify-migrations.ts.
+Do not print or store production DATABASE_URL.
+The human must provide it through the secure Replit deployment secret / one-time shell env override.
+The report should say VERIFIED or ACCESS GAP, never expose the secret.
+5. Cancel #1604 and #1605.
+They are redundant because #1606 now includes:
+- runtime diagnostics endpoint
+- predeploy env/checklist gate
+6. Add separate blocker task for QA CSRF harness bug.
+QA cannot be trusted if the buyer-persona workflow submits blank CSRF tokens.
+Create:
+#1607 - Fix QA buyer-persona CSRF token acquisition
+Done:
+- curl invite creation obtains valid CSRF token
+- x-csrf-token and resonance_csrf are non-empty
+- workflow fails fast if token missing
+- no blank-token request is sent
+7. Decide benchmark baseline policy before predeploy gate.
+Add explicit rule:
+If benchmark scaffold/diff failures return non-zero exit code, predeploy gate blocks until baseline is regenerated.
+If they only log warnings with zero exit code, report them as WARN but do not block deploy.
+Create follow-up if needed:
+#1608 - Regenerate stale benchmark baseline and remove scaffold records
+8. Add hard no-secrets rule.
+Diagnostics endpoint may expose:
+- booleans
+- hashes
+- counts
+- version labels
+- provider status classes
+It must not expose:
+- DATABASE_URL
+- API keys
+- invite codes
+- tokens
+- raw secret env values
+
+That version closes the real downstream traps. The biggest must-fixes are strict true flag, manual deploy split, diagnostic endpoint before deploy, and QA CSRF as a separate blocker.

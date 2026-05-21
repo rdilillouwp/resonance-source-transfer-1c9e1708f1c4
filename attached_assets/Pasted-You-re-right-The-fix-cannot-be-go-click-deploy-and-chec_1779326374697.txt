@@ -1,0 +1,175 @@
+You’re right. The fix cannot be “go click deploy and check stuff.” It needs to be a controlled production parity recovery task with hard gates.
+
+Use this:
+
+#1606 - Production Parity Recovery & Release Gate Lock
+## What & Why
+Production is currently not a valid QA target because it is behind dev and lacks confirmed #1597 containment gates. Any live QA run before parity is restored is invalid.
+This task restores production to the known-good dev state, verifies environment/schema/runtime parity, then locks a release gate so this cannot recur.
+## Done Looks Like
+- Production is deployed at commit fc775171 or newer intended release commit.
+- Production has #1597 containment changes present.
+- Required env flags are verified ON in production.
+- Production migrations match dev.
+- Production exposes a safe diagnostic endpoint with no secrets.
+- One parity prompt is run in dev and prod.
+- Structural results match.
+- QA/buyer validation is not allowed until parity report says PASS.
+- A pre-deploy script prevents future stale-prod validation.
+## Absolute Rule
+No QA, buyer suite, or release validation may run until this task passes.
+## Step 1 — Freeze Release Candidate
+Record:
+- intended release commit SHA
+- branch
+- package-lock hash
+- migration journal latest entry
+- build timestamp
+- task list included in release, especially #1597
+Write:
+.local/release/RELEASE_CANDIDATE.md
+## Step 2 — Deploy Exact Commit
+Deploy the intended commit to production.
+After deploy, verify production reports the same SHA.
+If production SHA cannot be verified, release gate FAILS.
+## Step 3 — Add Safe Runtime Diagnostic Endpoint
+Add authenticated admin-only endpoint:
+GET /api/admin/runtime-diagnostics
+Return only non-secret values:
+- gitSha
+- buildTimestamp
+- packageVersion
+- nodeEnv
+- migrationLatest
+- migrationCount
+- featureFlags:
+  - DELIVERY_TIERS_V1
+  - SYNTHESIS_NORMALIZATION_V1
+  - MASTER_COHERENCE_V1
+  - RUNTIME_ATTRIBUTION_ENABLED
+  - AUTHORITATIVE_SYNTHESIS_STATE_V1 if present
+- providerHealth summary
+- containmentVersion or #1597 marker present
+- sanitizerConfigHash if available
+- outputContractConfigHash if available
+Do NOT return API keys, DATABASE_URL, secrets, invite secrets, tokens, or raw env values beyond boolean enabled/disabled.
+## Step 4 — Verify Required Env Flags
+Production must have:
+DELIVERY_TIERS_V1=1
+SYNTHESIS_NORMALIZATION_V1=1
+MASTER_COHERENCE_V1=1
+RUNTIME_ATTRIBUTION_ENABLED=1
+If #1576 is active:
+AUTHORITATIVE_SYNTHESIS_STATE_V1 must match release decision.
+If any required flag is missing:
+- mark CRITICAL
+- stop
+- do not run QA
+## Step 5 — Verify Production Migrations
+Run migration verification against production DATABASE_URL.
+Check:
+- migration count equals dev
+- latest migration id equals dev
+- critical columns exist:
+  - publication_state
+  - withholdReasonCode
+  - finalPublicAnswerSource
+  - synthesisFailureClass
+  - any columns added by recent tasks
+If production DB cannot be verified:
+- mark CRITICAL
+- stop
+- do not run QA
+## Step 6 — Verify #1597 Containment Is Present
+Production must prove #1597 code is active.
+Check diagnostic endpoint or runtime probe confirms:
+- detectBoilerplate gate active
+- 120k synthesis context cap active
+- ALWAYS_PROHIBITED leak patterns active
+- protocol/coaching containment tests present in build
+- public sanitizer path active
+If not verifiable:
+- mark CRITICAL
+- stop
+## Step 7 — Run Structural Parity Prompt
+Run same prompt in dev and production:
+“Evaluate whether a company should proceed with a business decision that starts under budget but exceeds budget after annual increases. Give a recommendation, primary reason, risk, reversal condition, and next action.”
+Compare structure only:
+- routeFamily
+- phase count
+- finalStatus
+- publicationState
+- finalPublicAnswerSource
+- advisory causes
+- synthesisValidationState
+- output length range
+- no BLOCK_* leakage
+- no PHASE STATUS leakage
+- no protocol leakage
+- no coaching template starts
+- no provisional fallback duplication
+Do not require identical prose.
+## Step 8 — Produce Parity Report
+Write:
+.local/parity/production-parity-recovery-YYYY-MM-DD.md
+Report must say one of:
+PASS
+FAIL
+ACCESS GAP
+Every FAIL must include:
+- exact mismatch
+- risk level
+- fix required
+- whether QA is blocked
+## Step 9 — Add Pre-Deploy Gate Script
+Create script:
+scripts/predeploy-release-gate.ts
+It fails deploy if:
+- git dirty
+- npm run check fails
+- npm run build fails
+- unit tests fail
+- contract tests fail
+- npm audit --audit-level=high fails
+- required env checklist missing
+- migration verification not run
+- release candidate SHA not recorded
+## Step 10 — Add Human Deployment Checklist
+Create:
+.local/release/DEPLOYMENT_CHECKLIST.md
+Must include:
+1. Confirm release SHA.
+2. Deploy exact SHA.
+3. Confirm runtime diagnostics SHA.
+4. Confirm env flags.
+5. Verify migrations.
+6. Run parity prompt.
+7. Save parity report.
+8. Only then run QA/buyer suite.
+## Acceptance Criteria
+Task passes only when:
+- production SHA matches release SHA
+- env flags verified
+- migrations verified
+- #1597 containment verified active
+- runtime diagnostics endpoint works
+- parity prompt structural comparison passes
+- predeploy gate exists
+- deployment checklist exists
+- QA/buyer validation remains blocked until report PASS
+## Out of Scope
+Do not change synthesis behavior.
+Do not change publication taxonomy.
+Do not change provider routing.
+Do not change protocol logic.
+Do not change patent-covered mechanisms.
+## Rollback Rule
+If production deploy breaks:
+- rollback to last known stable deployment
+- record rollback SHA
+- do not run QA
+- file blocker report
+## One-Line Summary
+Production must prove it is running the same release, schema, flags, and containment logic as dev before any QA result is trusted.
+
+That is the real fix: turn parity into a release gate, not a manual hope/checklist.
