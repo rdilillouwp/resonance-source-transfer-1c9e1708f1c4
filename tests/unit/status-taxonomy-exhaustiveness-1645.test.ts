@@ -82,8 +82,8 @@ describe("Status Taxonomy Exhaustiveness Gate (Task #1645)", () => {
     }
   });
 
-  it("completed_with_errors is excluded from PROTECTED_TERMINAL_STATUS_SET (intentional asymmetry)", () => {
-    expect(PROTECTED_TERMINAL_STATUS_SET.has("completed_with_errors")).toBe(false);
+  it("completed_with_errors is included in PROTECTED_TERMINAL_STATUS_SET (Task #1639: advisory outcome must not be downgraded by failed)", () => {
+    expect(PROTECTED_TERMINAL_STATUS_SET.has("completed_with_errors")).toBe(true);
   });
 
   it("completed_with_errors is included in TERMINAL_GUARD_STATUS_SET and REPAIR_TERMINAL_STATUS_SET", () => {
