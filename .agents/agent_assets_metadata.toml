@@ -2760,3 +2760,9 @@ id = "ebGARhPpkt0Sngt0QgKQD"
 uri = "file://reports/smoke-test-15-prompt-COMBINED.md"
 type = "text"
 title = "Task #1684 — Smoke Test COMBINED Report (15 prompts, OpenAI, production)"
+
+[[outputs]]
+id = "msqU9dolagnjW3iWnFgTs"
+uri = "file://.local/forensics/smoke-test-failure-2502-2516/SMOKE_FAILURE_DUMP.md"
+type = "text"
+title = "SMOKE_FAILURE_DUMP.md — Sessions 2502–2516 Forensics"

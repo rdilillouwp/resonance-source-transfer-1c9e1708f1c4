@@ -1,0 +1,341 @@
+Ask for this targeted dump. It is not full-codebase; it is exactly what’s needed to classify and fix the 15/15 smoke failure.
+
+TARGETED CODE + DATA DUMP — LIVE SMOKE TEST FAILURE 2502–2516
+Purpose:
+Stop guessing. The 15-prompt LIVE production smoke test failed with:
+- 15/15 terminalized
+- reported publication_state = NULL
+- admin content endpoint HTTP 500 for all 15
+- output length = 0
+- summary table may be misreporting status as publication
+Need exact evidence to decide whether this is:
+A) real DB invariant failure
+B) harness field-mapping bug
+C) admin content endpoint bug
+D) stale deploy / wrong production build
+E) output persistence bug
+F) mixed failure
+Do not summarize.
+Do not diagnose.
+Do not omit because long.
+Do not include prompts, user content, API keys, secrets, or final answer bodies.
+Include code, SQL output, API response/status, stack traces, and grep output.
+Write to:
+.local/forensics/smoke-test-failure-2502-2516/SMOKE_FAILURE_DUMP.md
+============================================================
+SECTION 1 — EXACT SMOKE TEST RESULT FILE
+============================================================
+Include full file:
+smoke-test-15-prompt-COMBINED.md
+Also include:
+- script name that generated it
+- command used to run it
+- env vars relevant to target URL/provider, with secrets redacted
+- whether it used LIVE production URL or local/dev
+============================================================
+SECTION 2 — PRODUCTION SESSION ROWS 2502–2516
+============================================================
+Run against LIVE production DB.
+Do NOT include prompt text or final answer body.
+SELECT
+  id,
+  status,
+  publication_state,
+  publication_reason_code,
+  final_status,
+  output_status,
+  final_public_answer_source,
+  failure_reason,
+  withhold_reason,
+  advisory_reason,
+  synth_validation_state,
+  synthesis_failure_class,
+  created_at,
+  updated_at,
+  completed_at,
+  LENGTH(COALESCE(final_answer, '')) AS final_answer_len,
+  LENGTH(COALESCE(standard_output, '')) AS standard_output_len,
+  LENGTH(COALESCE(advisory_recovery_output, '')) AS advisory_recovery_len,
+  LENGTH(COALESCE(synthesized_output, '')) AS synthesized_output_len,
+  LENGTH(COALESCE(validated_output, '')) AS validated_output_len
+FROM sessions
+WHERE id BETWEEN 2502 AND 2516
+ORDER BY id;
+Also:
+SELECT
+  status,
+  publication_state,
+  final_status,
+  output_status,
+  final_public_answer_source,
+  COUNT(*) AS count
+FROM sessions
+WHERE id BETWEEN 2502 AND 2516
+GROUP BY status, publication_state, final_status, output_status, final_public_answer_source
+ORDER BY count DESC;
+If any output column does not exist, include the exact SQL error and then run:
+SELECT column_name, data_type
+FROM information_schema.columns
+WHERE table_name = 'sessions'
+  AND (
+    column_name ILIKE '%answer%'
+    OR column_name ILIKE '%output%'
+    OR column_name ILIKE '%final%'
+    OR column_name ILIKE '%publication%'
+    OR column_name ILIKE '%synth%'
+  )
+ORDER BY column_name;
+============================================================
+SECTION 3 — PRODUCTION INVARIANT CHECK
+============================================================
+Run against LIVE production DB:
+SELECT
+  COUNT(*) AS terminal_null_count
+FROM sessions
+WHERE status IN (
+  'failed',
+  'completed',
+  'completed_with_errors',
+  'knowledge_gap',
+  'hardlocked',
+  'hardlocked_reviewable'
+)
+AND publication_state IS NULL;
+Recent:
+SELECT
+  id,
+  status,
+  publication_state,
+  failure_reason,
+  created_at,
+  updated_at
+FROM sessions
+WHERE created_at >= NOW() - INTERVAL '2 hours'
+  AND status IN (
+    'failed',
+    'completed',
+    'completed_with_errors',
+    'knowledge_gap',
+    'hardlocked',
+    'hardlocked_reviewable'
+  )
+  AND publication_state IS NULL
+ORDER BY created_at DESC;
+Constraint state:
+SELECT
+  conname,
+  convalidated,
+  pg_get_constraintdef(oid) AS definition
+FROM pg_constraint
+WHERE conname = 'sessions_terminal_publication_state_not_null';
+============================================================
+SECTION 4 — AUDIT LOGS FOR 2502–2516
+============================================================
+Run against LIVE production DB.
+Do not include output bodies.
+SELECT
+  session_id,
+  action,
+  output IS NULL AS output_is_null,
+  LENGTH(COALESCE(output, '')) AS output_len,
+  details,
+  created_at
+FROM audit_logs
+WHERE session_id BETWEEN 2502 AND 2516
+ORDER BY session_id, created_at;
+Also terminal action counts:
+SELECT
+  session_id,
+  action,
+  COUNT(*) AS count,
+  MIN(created_at) AS first_seen,
+  MAX(created_at) AS last_seen
+FROM audit_logs
+WHERE session_id BETWEEN 2502 AND 2516
+  AND action IN (
+    'phase_started',
+    'phase_passed',
+    'phase_failed',
+    'synthesis_started',
+    'synthesis_completed',
+    'finalization_started',
+    'finalization_gate_applied',
+    'v2_terminal_outcome_dispatched',
+    'PUBLICATION_STATE_TRANSITION',
+    'TERMINAL_STATE_TRANSITION_APPLIED',
+    'advisory_recovery_completed',
+    'final_answer_persisted'
+  )
+GROUP BY session_id, action
+ORDER BY session_id, action;
+============================================================
+SECTION 5 — ADMIN CONTENT ENDPOINT 500
+============================================================
+For sessions 2502 and 2505, replay the exact admin content request used by the smoke script.
+Include:
+- URL path
+- method
+- status code
+- response body
+- response headers minus cookies/secrets
+- server log stack trace for the 500
+Do not include prompt/output content.
+Find and include full route handler code for the endpoint returning 500.
+Run:
+grep -R "admin.*content" -n server/routes.ts server
+grep -R "finalPublicAnswer" -n server/routes.ts server shared
+grep -R "final_public_answer" -n server/routes.ts server shared
+grep -R "final_answer" -n server/routes.ts server shared
+grep -R "getSession.*content" -n server/routes.ts server
+grep -R "publication_state" -n server/routes.ts server shared | head -200
+Include any stack trace line references.
+============================================================
+SECTION 6 — SMOKE TEST HARNESS FIELD MAPPING
+============================================================
+Include full code for the smoke-test script that generated the combined report.
+Likely files to search:
+scripts/qa
+scripts
+tests
+reports
+Run:
+grep -R "smoke-test-15" -n scripts tests reports .
+grep -R "Output Length" -n scripts tests reports .
+grep -R "Admin Content HTTP" -n scripts tests reports .
+grep -R "publication_state" -n scripts tests reports .
+grep -R "publicationState" -n scripts tests reports .
+grep -R "finalPublicAnswerSource" -n scripts tests reports .
+grep -R "completed_with_errors" -n scripts tests reports .
+grep -R "advisory or certified" -n scripts tests reports .
+For the harness, show:
+- where it fetches status
+- where it fetches publication_state
+- where it fetches admin content
+- where it computes output length
+- where it classifies advisory/certified
+- where it prints the summary table
+============================================================
+SECTION 7 — API RESPONSE SHAPE FOR SESSION STATUS
+============================================================
+Replay the API call the harness uses to poll session status for session 2502.
+Include:
+- URL path
+- status code
+- JSON response with prompt/output bodies redacted
+- all keys present in response
+Also include route handler code for that endpoint.
+Search:
+grep -R "sessions/:id" -n server/routes.ts server
+grep -R "session.*status" -n server/routes.ts server | head -200
+grep -R "publicationState" -n server/routes.ts server shared | head -200
+grep -R "publication_state" -n server/routes.ts server shared | head -200
+============================================================
+SECTION 8 — OUTPUT STORAGE / PUBLIC VIEW PATHS
+============================================================
+Include code for:
+- public view endpoint
+- admin content endpoint
+- session status endpoint
+- final answer resolver/persistence function
+- any function mapping DB session row to API JSON
+Search:
+grep -R "final_answer" -n server shared client | head -300
+grep -R "finalAnswer" -n server shared client | head -300
+grep -R "publicAnswer" -n server shared client | head -300
+grep -R "finalPublicAnswerSource" -n server shared client | head -300
+grep -R "advisoryRecovery" -n server shared client | head -200
+grep -R "synthesizedOutput" -n server shared client | head -200
+grep -R "validatedOutput" -n server shared client | head -200
+============================================================
+SECTION 9 — DEPLOY / DIAGNOSTICS / BUILD IDENTITY
+============================================================
+Hit LIVE production diagnostics endpoint.
+Include exact response:
+GET /api/admin/runtime-diagnostics
+Redact secrets.
+Must include:
+- gitSha
+- buildTimestamp
+- constraint0057Validated
+- terminalOutcomeMode
+- provider health
+- authoritative synthesis flag raw/active
+- database fingerprint if available
+If endpoint fails:
+- include status/body
+- include route handler code
+Run:
+grep -R "runtime-diagnostics" -n server
+grep -R "constraint0057Validated" -n server shared client
+grep -R "version-info" -n server shared client
+grep -R "gitSha" -n server shared client
+grep -R "buildTimestamp" -n server shared client
+============================================================
+SECTION 10 — RECENT SERVER LOGS
+============================================================
+Include server logs from LIVE production around smoke test window.
+Time window:
+from first session 2502 created_at - 2 minutes
+to last session 2516 completed_at + 2 minutes
+Include:
+- uncaught exceptions
+- endpoint 500 stack traces
+- finalization errors
+- publication invariant errors
+- DB constraint violations
+- provider errors
+- admin endpoint errors
+- output persistence errors
+Redact:
+- prompts
+- outputs
+- API keys
+- cookies
+- auth tokens
+Search logs for:
+- session IDs 2502–2516
+- "HTTP 500"
+- "admin content"
+- "publication_state"
+- "constraint"
+- "final_answer"
+- "undefined"
+- "Cannot read"
+- "Cannot destructure"
+- "TypeError"
+- "FinalizationGateFailure"
+============================================================
+SECTION 11 — CLASSIFICATION MATRIX
+============================================================
+At the end, fill this table with evidence:
+Hypothesis | Evidence for | Evidence against | Verdict
+A. Real DB invariant failure: rows actually have publication_state NULL
+B. Harness mapping bug: rows correct but report reads wrong field
+C. Admin content endpoint bug: endpoint 500s despite row/output existing
+D. Stale deploy: production missing latest fixes/constraint
+E. Output persistence bug: publication_state correct but final answer missing
+F. Provider/generation failure: model produced no usable output
+G. Mixed failure
+============================================================
+SECTION 12 — FINAL INDEX
+============================================================
+End with:
+Problem | Evidence section | relevant code path | likely fix file | confidence
+Problems:
+- publication_state reported NULL
+- Admin Content HTTP 500
+- Output Length 0
+- 0/15 advisory/certified
+- possible harness field mismatch
+- possible production stale deploy
+- possible output persistence failure
+
+That dump is enough. It targets only:
+
+* the 15 bad sessions,
+* the endpoints reading them,
+* the harness that reported them,
+* the DB truth,
+* the server logs.
+
+No full repo dump unless this still comes back ambiguous.
