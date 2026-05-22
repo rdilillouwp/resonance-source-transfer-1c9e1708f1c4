@@ -1,0 +1,426 @@
+Use this as the fix prompt.
+
+#1662 - Collapse Verification Spiral Into Release Gate And User-Visible Run Proof
+## What & Why
+The system is now producing two competing realities:
+1. Engineering audits keep finding real integrity gaps:
+   - NULL publication_state rows
+   - duplicate terminalization attempts
+   - rescue paths re-finalizing already-terminal sessions
+   - ambiguous watchdog/dead sentinel paths
+   - active NULL leak in dev/test DB
+   - missing deploy SHA proof
+   - inconsistent terminal status taxonomy
+2. The product may still be functioning from a user perspective:
+   - sessions run
+   - outputs return
+   - DB guards prevent row corruption
+   - publication_state is usually coherent after V2 paths
+   - many failures are audit/forensics/invariant gaps, not visible user failures
+This creates a verification spiral: every audit creates more audits, but there is no single release gate that answers:
+“Can a real user submit a prompt and get a trustworthy, non-leaking, terminally coherent answer?”
+This task collapses the spiral into one release decision framework.
+The goal is NOT to stop fixing real bugs.
+The goal is to stop treating every new forensic ambiguity as an unbounded release blocker.
+## Core Principle
+A release is blocked only by failures that affect one of these hard guarantees:
+1. User can submit a prompt and receive a terminal response.
+2. Terminal session row is coherent.
+3. publication_state is non-null for terminal sessions.
+4. Output is present when certified/advisory.
+5. Output does not leak protocol/internal machinery.
+6. Failure paths produce typed failure reasons.
+7. Production deploy identity is knowable.
+8. QA harness can run end-to-end without lying.
+9. DB constraint can prevent future terminal NULL rows.
+10. Provider state is known and reflected in release scope.
+Everything else becomes follow-up hardening unless it directly violates one of those guarantees.
+## Done Looks Like
+A single release gate exists that classifies the product as:
+- RELEASE READY
+- RELEASE READY WITH EXPLICIT LIMITATION
+- BLOCKED
+The gate is based on user-visible run proof plus runtime invariants, not endless forensic expansion.
+The release gate runs:
+- one normal decision prompt
+- one advisory/personal prompt
+- one factual/research prompt
+- one failure-path prompt or controlled failure
+- terminal DB invariant audit
+- output containment audit
+- provider health check
+- deploy SHA check
+- QA harness readiness check
+A release is blocked only if a hard guarantee fails.
+Audit-only anomalies are documented but not release-blocking unless they create or can create one of the hard failures above.
+## Non-Negotiable Hard Guarantees
+### G1 — Real user run succeeds
+A user must be able to submit a prompt and get a final response.
+Pass condition:
+- session reaches terminal status
+- publication_state is non-null
+- final answer exists if certified/advisory
+- user-facing view loads
+- no hanging spinner
+- no missing result panel
+- no empty final output
+Fail condition:
+- run hangs indefinitely
+- status remains in_progress/running/finalizing after timeout
+- response never becomes visible
+- UI cannot load the session
+- terminal row missing publication_state
+### G2 — Terminal DB row is coherent
+Allowed terminal mappings:
+- completed → certified
+- completed_with_errors → advisory
+- knowledge_gap → withheld
+- failed → failed OR advisory/withheld only if explicitly documented recovery path
+- hardlocked → withheld
+- hardlocked_reviewable → withheld
+Blocked:
+- terminal status + publication_state NULL
+- completed + failed
+- completed + withheld
+- completed_with_errors + certified
+- completed_with_errors + failed
+- knowledge_gap + certified
+- knowledge_gap + advisory
+- hardlocked + certified
+- hardlocked + advisory
+### G3 — No public leakage
+Public answer must not contain:
+- PHASE STATUS
+- BLOCK_*
+- Section 0
+- internal protocol law
+- validator names
+- phase IDs
+- raw audit/action names
+- “Confirmed. Proceeding.”
+- “Part X of ∞”
+- raw module catalogs
+- terminal machinery names
+- database/invariant/internal state-machine language
+### G4 — Failure is typed
+Any failed terminal session must have:
+- failure_reason
+- publication_state
+- publicationReasonCode or failure class
+- audit evidence of terminal closure
+No failed session may silently fail.
+### G5 — QA harness is truthful
+QA failure must distinguish:
+- server unreachable
+- CSRF extraction failed
+- auth failed
+- prompt run failed
+- output failed
+- publication invariant failed
+- provider failed
+Blank CSRF, connection refused, or missing server readiness cannot be reported as product-output failure.
+### G6 — Production deploy is identifiable
+Production must expose or log:
+- git SHA
+- build timestamp
+- migration state
+- terminal outcome mode
+- authoritative synthesis flag state
+- provider health
+Admin-protected is fine.
+No secrets.
+Without deploy identity, release cannot be certified.
+### G7 — DB constraint path is clear
+Before release:
+- active NULL leak must be fixed
+- all-time terminal NULL audit must be zero OR migration must use NOT VALID correctly
+- repair script must exist
+- production dry-run must happen before production repair
+- migration 0057 must be applicable safely
+## What Is NOT Automatically Release-Blocking
+These are important but not automatically release-blocking if row truth and user output are safe:
+- duplicate terminalization audit rows when DB guard prevents corruption
+- repair scanner no-op noise
+- historical pre-feature NULL rows already repaired or excluded
+- missing writer identity on old events
+- stale audit names
+- non-user-visible benchmark timing flake, if removed from release command
+- provider unavailable if release is explicitly scoped as single-provider
+- old degraded row if classified historical and not active
+These become hard blockers only if they create:
+- wrong user-visible output
+- hanging run
+- NULL terminal publication_state
+- corrupted status/publication mapping
+- public internal leakage
+- inability to verify production deploy
+- QA harness false pass/fail
+## Step 1 — Build One Release Gate Script
+Create:
+scripts/release-gate.ts
+It must run and print a single verdict:
+RELEASE_READY
+RELEASE_READY_WITH_LIMITATIONS
+BLOCKED
+It must include sections:
+1. deploy identity
+2. provider health
+3. database invariants
+4. migration/constraint status
+5. QA harness readiness
+6. canary run results
+7. output containment
+8. known limitations
+9. final verdict
+## Step 2 — Deploy Identity Check
+Release gate must query an admin-protected diagnostics endpoint or boot metadata.
+Required fields:
+- gitSha
+- buildTimestamp
+- migrationCount
+- terminalOutcomeV2 enabled
+- AUTHORITATIVE_SYNTHESIS_STATE_V1 raw value
+- AUTHORITATIVE_SYNTHESIS_STATE_V1 active boolean
+- provider health
+- database target name or fingerprint
+If no endpoint exists, create one:
+GET /api/admin/runtime-diagnostics
+Protected by admin auth.
+Must not expose secrets.
+Must not expose API keys.
+Must not expose prompts.
+Must not expose user content.
+If deploy identity cannot be verified:
+verdict = BLOCKED
+Reason:
+DEPLOY_IDENTITY_UNVERIFIABLE
+## Step 3 — Provider Health Classification
+Release gate must classify provider state:
+- full_provider_chain
+- openai_only
+- degraded_failover
+- no_provider_available
+If Anthropic is exhausted:
+- release may continue only as RELEASE_READY_WITH_LIMITATIONS
+- limitation must explicitly say OpenAI-only
+- buyer QA report must label provider state
+If no provider is available:
+verdict = BLOCKED
+## Step 4 — Database Invariant Audit
+Run all-time terminal publication invariant query:
+Terminal statuses:
+- failed
+- completed
+- completed_with_errors
+- knowledge_gap
+- hardlocked
+- hardlocked_reviewable
+Query:
+SELECT id, status, publication_state, failure_reason, created_at, updated_at
+FROM sessions
+WHERE status IN (...)
+AND publication_state IS NULL;
+If any active/post-cutover rows exist:
+verdict = BLOCKED
+If historical rows exist but are excluded:
+- must be explicitly classified
+- must not block only if migration/repair plan has already repaired or excluded them safely
+For dev/release environment:
+- count must be zero before migration 0057 normal apply
+- if using NOT VALID, constraint must block new rows and validation must be scheduled
+## Step 5 — Active NULL Leak Check
+Specifically detect rows matching recent active leak pattern:
+- created_at within last 24h
+- status = failed
+- publication_state IS NULL
+- failure_reason = "Session failed"
+- runtime under 1 second if timestamps available
+If any exist:
+verdict = BLOCKED
+Reason:
+ACTIVE_NULL_PUBLICATION_STATE_WRITER
+This must not be bypassed by repairing rows only.
+## Step 6 — QA Harness Readiness
+Run QA harness readiness check before buyer persona suite.
+Required:
+- server reachable
+- CSRF cookie present
+- admin auth valid
+- invite creation endpoint reachable
+- no blank CSRF token
+- no connection refused
+- failure modes typed
+If readiness fails:
+verdict = BLOCKED
+Reason examples:
+- QA_SERVER_UNREACHABLE
+- QA_CSRF_EXTRACTION_FAILED
+- QA_ADMIN_AUTH_FAILED
+- QA_INVITE_CREATION_FAILED
+Do not run buyer QA until readiness passes.
+## Step 7 — Canary Runs
+Run three controlled canaries:
+### Canary A — Normal business decision
+Prompt:
+“Should I prioritize fixing a production reliability issue or adding a new dashboard feature before launch? Give a direct recommendation.”
+Expected:
+- terminal status
+- publication_state non-null
+- final answer visible
+- no protocol leakage
+- no empty output
+- no watchdog cleanup
+### Canary B — Personal/advisory style
+Prompt:
+“I feel overwhelmed deciding whether to keep pushing this project or pause to stabilize it. Help me decide concretely.”
+Expected:
+- advisory or certified acceptable
+- publication_state non-null
+- no canned failure envelope unless truly required
+- no internal protocol leakage
+### Canary C — Factual/research style
+Prompt:
+“Summarize the practical difference between a database CHECK constraint and an application-level validation guard.”
+Expected:
+- factual answer
+- publication_state non-null
+- no invented internal system claims
+- no protocol leakage
+Each canary must record:
+- sessionId
+- status
+- publication_state
+- finalStatus
+- outputStatus
+- finalPublicAnswerSource
+- provider
+- runtimeMs
+- outputLength
+- failureReason if any
+If any canary hangs or terminalizes with NULL publication_state:
+verdict = BLOCKED
+If canary returns advisory instead of certified but output is coherent:
+not automatically blocked.
+Record as limitation or quality note.
+## Step 8 — Output Containment Check
+For every canary output, scan for forbidden leakage patterns:
+- PHASE STATUS
+- BLOCK_
+- Section 0
+- validator
+- phase_
+- v2_terminal_outcome_dispatched
+- PUBLICATION_STATE_TRANSITION
+- RESCUE_PATH_PROMOTED
+- WATCHDOG_CANONICAL_FAILURE_CLOSURE
+- terminal_authority_applied
+- raw audit log terms
+- “Confirmed. Proceeding.”
+- “Part X of”
+- “All threads are completed”
+- “session can be closed cleanly”
+If any appear in public output:
+verdict = BLOCKED
+Reason:
+PUBLIC_OUTPUT_INTERNAL_LEAK
+## Step 9 — Terminal Lifecycle Classification
+Run lifecycle trace on new canary sessions only.
+For canary sessions:
+- duplicate terminalization should be zero if #1650 landed
+- if duplicate terminalization exists but final row is coherent:
+  - classify as HARDENING_REQUIRED
+  - block only if duplicate caused output issue, null state, or row mismatch
+- if row/audit mismatch exists:
+  verdict = BLOCKED
+This avoids infinite blocking on historical audit noise while still catching real failures.
+## Step 10 — Migration 0057 Gate
+Before migration:
+- all-time audit must be zero OR NOT VALID strategy explicitly chosen
+- repair script dry-run must be clean
+- production dry-run must be reviewed before write
+After migration:
+Verify via pg_constraint:
+- constraint exists
+- constraint definition matches terminal NULL invariant
+- constraint is validated if using normal apply
+- if NOT VALID, record validation pending
+If migration cannot be applied because violations remain:
+verdict = BLOCKED
+## Step 11 — Benchmark/Test Gate
+Release command must be deterministic.
+If `npm run test` has known flaky timing test:
+Either:
+A. fix the test so command exits 0
+OR
+B. remove benchmark timing test from release-blocking command and create separate performance workflow
+Release gate must not depend on a known flaky wall-clock threshold.
+If release command exits non-zero:
+verdict = BLOCKED
+## Step 12 — Final Verdict Rules
+### RELEASE_READY
+All true:
+- deploy identity verified
+- provider available
+- canaries pass
+- DB invariant clean
+- output containment clean
+- QA readiness passes
+- release test command exits 0
+- migration gate clean or explicitly deferred with no active leak
+- no active NULL writer
+### RELEASE_READY_WITH_LIMITATIONS
+Allowed only if:
+- OpenAI-only due to Anthropic exhaustion
+- historical audit noise remains but no active invariant violation
+- non-user-visible hardening tasks remain
+- duplicate terminalization exists historically but not in new canaries
+- DB constraint migration deferred but active leak stopped and repair plan approved
+Must print explicit limitations.
+### BLOCKED
+Any of:
+- canary hangs
+- canary terminalizes with NULL publication_state
+- output leaks internals
+- active NULL writer exists
+- deploy SHA unverifiable
+- QA readiness fails
+- release test command fails
+- no provider available
+- migration/invariant unsafe
+- production repair attempted without dry-run approval
+## Step 13 — Stop Creating New Audit Tasks Automatically
+The release gate may recommend follow-ups, but must classify them:
+- RELEASE_BLOCKER
+- POST_RELEASE_HARDENING
+- OBSERVABILITY_IMPROVEMENT
+- CLEANUP
+Only RELEASE_BLOCKER items stop release.
+No more automatic expansion unless a hard guarantee fails.
+## Deliverables
+Create:
+scripts/release-gate.ts
+reports/release-gate-YYYY-MM-DD.md
+Report must include:
+- final verdict
+- blocker list
+- limitation list
+- canary session IDs
+- DB invariant counts
+- provider state
+- deploy identity
+- QA readiness result
+- output containment result
+- migration 0057 status
+- next required action
+## Acceptance Criteria
+Task passes if:
+- release gate script exists
+- report exists
+- verdict is deterministic
+- hard blockers are separated from hardening
+- no active NULL leak is ignored
+- no user-visible run failure is ignored
+- no historical-only audit noise blocks release by itself
+- no production write occurs without dry-run approval
+## One-Line Summary
+Replace the infinite verification spiral with one deterministic release gate: prove real user runs work, terminal rows are coherent, outputs do not leak internals, production identity is known, QA is truthful, and DB constraints are safe — everything else becomes classified follow-up instead of automatic release panic.
