@@ -1,5 +1,6 @@
 #!/usr/bin/env tsx
 // Task #1637 — Post-deploy NULL terminal audit script.
+// Task #1661 — Added --all-time flag + scope labels for migration precheck.
 //
 // Deterministically checks for terminal sessions where publication_state is NULL.
 // Run pre-deploy with --baseline to snapshot counts + session IDs; run post-deploy
@@ -19,6 +20,7 @@
 // Usage:
 //   npx tsx scripts/post-deploy-null-terminal-audit.ts
 //   npx tsx scripts/post-deploy-null-terminal-audit.ts --since 2026-01-01T00:00:00Z
+//   npx tsx scripts/post-deploy-null-terminal-audit.ts --all-time
 //   npx tsx scripts/post-deploy-null-terminal-audit.ts --baseline
 //
 // Exit 0 = clean (no new terminal NULL sessions attributable to this release).
@@ -45,6 +47,7 @@ const BASELINE_FILE = join(LOCAL_DIR, "null-terminal-baseline.json");
 // Parse CLI flags
 const args = process.argv.slice(2);
 const isBaseline = args.includes("--baseline");
+const isAllTime = args.includes("--all-time");
 const sinceIdx = args.indexOf("--since");
 const explicitSince = sinceIdx !== -1 && args[sinceIdx + 1] ? args[sinceIdx + 1] : null;
 
@@ -68,15 +71,28 @@ interface BaselineSnapshot {
   sessionIds: number[];
 }
 
+// Derive the effective `since` date (null = all-time).
+function effectiveSince(fallback: Date): Date | null {
+  if (isAllTime) return null;
+  if (explicitSince) return new Date(explicitSince);
+  return fallback;
+}
+
+// Human-readable scope label printed in the audit header.
+function scopeLabel(since: Date | null): string {
+  if (since === null) return "[SCOPE: all-time]";
+  return `[SCOPE: last 24h]`;
+}
+
 async function main() {
   if (isBaseline) {
     // ── Baseline (pre-deploy snapshot) mode ─────────────────────────────────
-    // Use explicit --since or default to 24h ago. Record the `since` timestamp
-    // so verify mode can replay the exact same window.
-    const since = explicitSince ? new Date(explicitSince) : new Date(Date.now() - 24 * 60 * 60 * 1000);
+    const since = effectiveSince(new Date(Date.now() - 24 * 60 * 60 * 1000));
+    const label = scopeLabel(since);
 
     console.log(`  Mode:    BASELINE (pre-deploy snapshot)`);
-    console.log(`  Since:   ${since.toISOString()}\n`);
+    console.log(`  ${label}`);
+    console.log(`  Since:   ${since ? since.toISOString() : "all-time"}\n`);
 
     let result, sessionIds: number[];
     try {
@@ -136,26 +152,33 @@ async function main() {
     }
   }
 
-  // Use baseline `since` for deterministic window (unless caller explicitly overrides)
-  let since: Date;
-  if (explicitSince) {
+  let since: Date | null;
+  let label: string;
+
+  if (isAllTime) {
+    since = null;
+    label = "[SCOPE: all-time]";
+    console.log(`  Mode:    VERIFY (all-time scope — migration precheck)`);
+    console.log(`  ${label}`);
+    console.log(`  Since:   all-time (no date filter)\n`);
+  } else if (explicitSince) {
     since = new Date(explicitSince);
-  } else if (baselineSnapshot?.since) {
-    since = new Date(baselineSnapshot.since);
+    label = `[SCOPE: since ${explicitSince}]`;
     console.log(`  Mode:    VERIFY (post-deploy check)`);
+    console.log(`  ${label}`);
+    console.log(`  Since:   ${since.toISOString()} (explicit --since overrides baseline)\n`);
+  } else if (baselineSnapshot?.since && baselineSnapshot.since !== "all-time") {
+    since = new Date(baselineSnapshot.since);
+    label = "[SCOPE: last 24h]";
+    console.log(`  Mode:    VERIFY (post-deploy check)`);
+    console.log(`  ${label}`);
     console.log(`  Since:   ${since.toISOString()} (reused from baseline snapshot)\n`);
   } else {
     since = new Date(Date.now() - 24 * 60 * 60 * 1000);
+    label = "[SCOPE: last 24h]";
     console.log(`  Mode:    VERIFY (post-deploy check — no baseline)`);
+    console.log(`  ${label}`);
     console.log(`  Since:   ${since.toISOString()} (default 24h ago)\n`);
-  }
-
-  if (explicitSince && baselineSnapshot) {
-    console.log(`  Mode:    VERIFY (post-deploy check)`);
-    console.log(`  Since:   ${since.toISOString()} (explicit --since overrides baseline)\n`);
-  } else if (!baselineSnapshot) {
-    console.log(`  Mode:    VERIFY (post-deploy check — no baseline)`);
-    console.log(`  Since:   ${since.toISOString()}\n`);
   }
 
   let result, currentSessionIds: number[];
@@ -172,14 +195,29 @@ async function main() {
   const { violationCount, rows } = result;
 
   if (violationCount === 0) {
-    console.log(`${GREEN}[PASS]${RESET} No terminal NULL sessions since ${since.toISOString()}.`);
+    const sinceStr = since ? since.toISOString() : "all-time";
+    console.log(`${GREEN}[PASS]${RESET} ${label} No terminal NULL sessions since ${sinceStr}.`);
     console.log();
     process.exit(0);
   }
 
+  // --all-time mode: no baseline diff — report absolute count
+  if (isAllTime) {
+    console.error(`${RED}[FAIL]${RESET} ${label} ${violationCount} terminal NULL session(s) detected (all-time, no baseline diff):`);
+    console.error();
+    for (const r of rows) {
+      console.error(`  • status=${r.status}  publication_state=${r.publicationState ?? "NULL"}  count=${r.cnt}`);
+    }
+    console.error();
+    console.error(`  Run repair script before applying migration 0057.`);
+    console.error(`  Reference: npx tsx scripts/repair-null-publication-state.ts --dry-run --all-time`);
+    console.error();
+    process.exit(1);
+  }
+
   if (!baselineSnapshot) {
     // No baseline — report all violations as unattributed
-    console.error(`${RED}[FAIL]${RESET} ${violationCount} terminal NULL session(s) detected (no baseline to diff against):`);
+    console.error(`${RED}[FAIL]${RESET} ${label} ${violationCount} terminal NULL session(s) detected (no baseline to diff against):`);
     console.error();
     for (const r of rows) {
       console.error(`  • status=${r.status}  publication_state=${r.publicationState ?? "NULL"}  count=${r.cnt}`);
@@ -199,14 +237,14 @@ async function main() {
   const newViolatingIds = currentSessionIds.filter(id => !baselineIdSet.has(id));
 
   if (newViolatingIds.length === 0) {
-    console.log(`${GREEN}[PASS]${RESET} ${violationCount} terminal NULL session(s) found, but all are pre-existing.`);
+    console.log(`${GREEN}[PASS]${RESET} ${label} ${violationCount} terminal NULL session(s) found, but all are pre-existing.`);
     console.log(`  ${currentSessionIds.length} session(s) in window; all IDs match baseline — no new violations attributable to this release.`);
     console.log();
     process.exit(0);
   }
 
   const resolvedCount = baselineSnapshot.sessionIds.filter(id => !new Set(currentSessionIds).has(id)).length;
-  console.error(`${RED}[FAIL]${RESET} ${newViolatingIds.length} new terminal NULL session(s) introduced by this release:`);
+  console.error(`${RED}[FAIL]${RESET} ${label} ${newViolatingIds.length} new terminal NULL session(s) introduced by this release:`);
   console.error();
   console.error(`  New session IDs: [${newViolatingIds.slice(0, 20).join(", ")}${newViolatingIds.length > 20 ? `, …+${newViolatingIds.length - 20}` : ""}]`);
   if (resolvedCount > 0) {

@@ -43,6 +43,10 @@ export interface MinimalTerminalClosureStorage {
   getSession(id: number): Promise<{ status?: string | null; publicationState?: string | null; adaptiveIntelligence?: unknown } | null | undefined>;
   createAuditLog(entry: { sessionId: number; action: string; details?: Record<string, unknown> | null }): Promise<unknown>;
   updateSessionStatus(id: number, status: string, phaseIndex?: number): Promise<unknown>;
+  // Task #1661: Optional — when present, used instead of updateSessionStatus in V1 failure
+  // paths to ensure publication_state = COALESCE(publication_state, 'failed') is written.
+  // The real storage always provides this. Injected test storages must provide it too.
+  markSessionFailedWithRetry?(sessionId: number, phaseIndex: number, errorMessage?: string): Promise<unknown>;
 }
 
 export interface EnsureCanonicalTerminalClosureInput {
@@ -229,7 +233,15 @@ export async function ensureCanonicalTerminalClosure(
         phaseIndex,
       });
     } else {
-      await storageImpl.updateSessionStatus(sessionId, "failed", phaseIndex);
+      // Task #1661: Use markSessionFailedWithRetry (COALESCE guard) when available
+      // so publication_state = COALESCE(publication_state, 'failed') is always written.
+      // Falls back to updateSessionStatus only for legacy injected-storage test fixtures
+      // that have not yet been updated to expose markSessionFailedWithRetry.
+      if (typeof storageImpl.markSessionFailedWithRetry === "function") {
+        await storageImpl.markSessionFailedWithRetry(sessionId, phaseIndex);
+      } else {
+        await storageImpl.updateSessionStatus(sessionId, "failed", phaseIndex);
+      }
     }
 
     await auditLog("TERMINAL_CLOSURE_GUARANTEE_APPLIED", {
@@ -314,7 +326,12 @@ export async function ensureCanonicalTerminalClosure(
         });
         await persistTerminalOutcome(fullStorage.storage as never, envelope);
       } else {
-        await storageImpl.updateSessionStatus(sessionId, "failed", phaseIndex);
+        // Task #1661: Use markSessionFailedWithRetry (COALESCE guard) when available.
+        if (typeof storageImpl.markSessionFailedWithRetry === "function") {
+          await storageImpl.markSessionFailedWithRetry(sessionId, phaseIndex);
+        } else {
+          await storageImpl.updateSessionStatus(sessionId, "failed", phaseIndex);
+        }
       }
 
       await auditLog("TERMINAL_CLOSURE_GUARANTEE_APPLIED", {

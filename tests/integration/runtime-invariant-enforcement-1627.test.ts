@@ -922,15 +922,16 @@ describe("Step 9 — Async cancellation and race conditions [INV-A, INV-B]", () 
   it("(9b) Failure envelope: when primary write throws, fallback closure applies and session is coherent", async () => {
     // INV-A + INV-C: simulates a DB transaction failure inside the primary
     // closure path. The failure envelope (second attempt) must still close the
-    // session.
+    // session with both status=failed AND publication_state=failed.
     //
-    // INJECTION STRATEGY:
+    // INJECTION STRATEGY (Task #1661 updated):
     // With V2 mode enabled (default), the primary path calls writeCanonicalTerminalStatus
     // → persistCanonicalTerminalState → persistTerminalOutcome, bypassing
-    // storageImpl.updateSessionStatus entirely. To make _storage.updateSessionStatus
-    // injection credibly intercept the primary write, we temporarily force V1 mode.
-    // In V1 mode: primary path calls storageImpl.updateSessionStatus directly,
-    // and the failure envelope also calls storageImpl.updateSessionStatus (second call).
+    // storageImpl.markSessionFailedWithRetry entirely. To make _storage injection
+    // credibly intercept the primary write, we temporarily force V1 mode.
+    // In V1 mode (Task #1661): primary path calls storageImpl.markSessionFailedWithRetry
+    // (which has the COALESCE guard ensuring publication_state is written). The injection
+    // throws on call=1 (primary), and proxies to realStorage on call=2 (failure envelope).
     //
     // This is the design documented in __setTerminalOutcomeV2FlagForTests: it exists
     // specifically to allow integration tests to exercise V1 code paths.
@@ -939,7 +940,7 @@ describe("Step 9 — Async cancellation and race conditions [INV-A, INV-B]", () 
       status: "in_progress",
     });
 
-    // Force V1 mode so _storage.updateSessionStatus is the primary write path
+    // Force V1 mode so _storage.markSessionFailedWithRetry is the primary write path
     __setTerminalOutcomeV2FlagForTests(false);
 
     let callCount = 0;
@@ -952,13 +953,18 @@ describe("Step 9 — Async cancellation and race conditions [INV-A, INV-B]", () 
         return realStorage.createAuditLog(entry);
       },
       async updateSessionStatus(id: number, status: string, phaseIndex?: number) {
+        return realStorage.updateSessionStatus(id, status, phaseIndex);
+      },
+      // Task #1661: inject markSessionFailedWithRetry (has COALESCE guard) so
+      // publication_state = COALESCE(publication_state, 'failed') is always written.
+      async markSessionFailedWithRetry(id: number, phaseIndex: number, errorMessage?: string) {
         callCount++;
         if (callCount === 1) {
           // Primary closure write fails — simulates DB transaction rollback
           throw new Error("INJECTED_9b: simulated DB transaction rollback on primary V1 write (call=1)");
         }
-        // Failure envelope write succeeds (call=2)
-        return realStorage.updateSessionStatus(id, status, phaseIndex);
+        // Failure envelope write succeeds (call=2) — writes publication_state via COALESCE
+        return realStorage.markSessionFailedWithRetry(id, phaseIndex, errorMessage);
       },
     };
 
@@ -979,8 +985,8 @@ describe("Step 9 — Async cancellation and race conditions [INV-A, INV-B]", () 
     expect(result.attempted, "closure must be attempted").toBe(true);
 
     // The injection must have been called at least once — proves V1 primary
-    // path routes through storageImpl.updateSessionStatus as expected.
-    expect(callCount, "V1 updateSessionStatus must have been called at least once").toBeGreaterThanOrEqual(1);
+    // path routes through storageImpl.markSessionFailedWithRetry as expected.
+    expect(callCount, "V1 markSessionFailedWithRetry must have been called at least once").toBeGreaterThanOrEqual(1);
 
     // TERMINAL_CLOSURE_PRIMARY_FAILED must appear in the audit log for this
     // session — this is the authoritative signal that the injection worked:
@@ -1000,13 +1006,6 @@ describe("Step 9 — Async cancellation and race conditions [INV-A, INV-B]", () 
     // After the primary failure, one of two paths must fire:
     //   (a) Failure envelope succeeded → TERMINAL_CLOSURE_GUARANTEE_APPLIED with viaFailureEnvelope
     //   (b) Failure envelope also failed → TERMINAL_CLOSURE_FAILED_UNRECOVERABLE
-    //
-    // NOTE on V1 publication_state: in V1 mode, updateSessionStatus does NOT
-    // write the publication_state column — that is a V2-only capability. The
-    // failure envelope in V1 mode sets status='failed' but leaves publication_state
-    // null. This test verifies the EXECUTION PATH (failure-envelope invocation)
-    // not the V1 publication_state invariant. V2 mode is the production path
-    // and is fully tested by every other test in this suite.
     const envelopeAppliedRows = await db
       .select()
       .from(auditLogs)
@@ -1029,9 +1028,12 @@ describe("Step 9 — Async cancellation and race conditions [INV-A, INV-B]", () 
       `Got: envelope_applied=${envelopeAppliedRows.length} unrecoverable=${unrecoverableRows.length}`,
     ).toBe(true);
 
-    // The session status must be 'failed' — V1 updateSessionStatus does set status
+    // Task #1661: INV-A must hold — publication_state must be non-null after the
+    // failure envelope fires. markSessionFailedWithRetry writes COALESCE(publication_state,'failed').
     const row = await getSessionRow(sessionId);
     expect(row?.status, "session status must be 'failed' after V1 failure-envelope path").toBe("failed");
+    expect(row?.publicationState, "INV-A: publication_state must be non-null after failure-envelope (Task #1661)").not.toBeNull();
+    expect(row?.publicationState, "INV-D: publication_state must be 'failed' for status='failed'").toBe("failed");
   }, 30_000);
 });
 

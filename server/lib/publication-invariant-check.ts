@@ -6,6 +6,9 @@
 //
 // Groups by (status, publication_state) as required by spec.
 // Returns: { pass, violationCount, rows, since, queriedAt }
+//
+// Task #1661: Added all-time mode (since=null) for migration precheck
+// and repair script. Passing null omits the created_at filter.
 
 import { db } from "../db";
 import { sql } from "drizzle-orm";
@@ -39,21 +42,24 @@ export function violationRowKey(row: PublicationInvariantViolationRow): string {
 }
 
 // Core grouped-count check. Used by admin API endpoint and script for summary stats.
+// since=null → all-time (no created_at filter); required for migration precheck (Task #1661).
 export async function runPublicationInvariantCheck(
-  since: Date,
+  since: Date | null,
 ): Promise<PublicationInvariantResult> {
   const queriedAt = new Date().toISOString();
-  const sinceIso = since.toISOString();
+  const sinceIso = since ? since.toISOString() : "all-time";
 
   const statusList = TERMINAL_STATUSES_FOR_INVARIANT_CHECK.map(s => `'${s}'`).join(", ");
+
+  const whereClause = since
+    ? `WHERE created_at >= '${since.toISOString()}' AND status IN (${statusList}) AND publication_state IS NULL`
+    : `WHERE status IN (${statusList}) AND publication_state IS NULL`;
 
   const result = await db.execute<{ status: string; publication_state: string | null; cnt: string }>(
     sql.raw(`
       SELECT status, publication_state, COUNT(*) AS cnt
       FROM sessions
-      WHERE created_at >= '${sinceIso}'
-        AND status IN (${statusList})
-        AND publication_state IS NULL
+      ${whereClause}
       GROUP BY status, publication_state
       ORDER BY cnt DESC
     `)
@@ -80,17 +86,19 @@ export async function runPublicationInvariantCheck(
 // Used by the post-deploy audit script to detect new violations by session ID set
 // comparison rather than aggregate count, preventing false negatives when violations
 // are repaired and re-introduced at the same aggregate count.
-export async function getViolatingSessionIds(since: Date): Promise<number[]> {
-  const sinceIso = since.toISOString();
+// since=null → all-time (Task #1661).
+export async function getViolatingSessionIds(since: Date | null): Promise<number[]> {
   const statusList = TERMINAL_STATUSES_FOR_INVARIANT_CHECK.map(s => `'${s}'`).join(", ");
+
+  const whereClause = since
+    ? `WHERE created_at >= '${since.toISOString()}' AND status IN (${statusList}) AND publication_state IS NULL`
+    : `WHERE status IN (${statusList}) AND publication_state IS NULL`;
 
   const result = await db.execute<{ id: number }>(
     sql.raw(`
       SELECT id
       FROM sessions
-      WHERE created_at >= '${sinceIso}'
-        AND status IN (${statusList})
-        AND publication_state IS NULL
+      ${whereClause}
       ORDER BY id
     `)
   );
