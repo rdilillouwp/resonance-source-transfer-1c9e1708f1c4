@@ -26,6 +26,7 @@ export interface VersionInfo {
   migrationVersion: string;
   terminalOutcomeMode: string;
   synthesisFlags: Record<string, string>;
+  constraint0057Validated: boolean | "pending" | "unavailable";
 }
 
 function readGitSha(): string {
@@ -63,6 +64,7 @@ const _info: VersionInfo = {
   // the runtime writer gate, storage layer, and terminal-outcome dispatcher.
   terminalOutcomeMode: isTerminalOutcomeV2Enabled() ? "V2" : "V1",
   synthesisFlags: readSynthesisFlags(),
+  constraint0057Validated: "pending",
 };
 
 /**
@@ -83,15 +85,36 @@ export async function hydrateVersionInfo(): Promise<void> {
   try {
     const { db } = await import("../../db");
     const { sql } = await import("drizzle-orm");
+
+    // Migration version from drizzle journal
     const result = await db.execute(
       sql`SELECT hash FROM drizzle.__drizzle_migrations ORDER BY created_at DESC LIMIT 1`,
     );
     const rows = result.rows as Array<{ hash: string }>;
     const hash = rows[0]?.hash ?? "";
     _info.migrationVersion = hash.length >= 8 ? hash.slice(0, 16) : hash || "none";
+
+    // Constraint 0057 validation status — convalidated=true means VALIDATE CONSTRAINT
+    // has been run and all rows (including historical) satisfy the check.
+    // convalidated=false means NOT VALID — new writes are blocked but existing rows
+    // have not been formally validated. false until the repair script + VALIDATE runs.
+    try {
+      const constraintResult = await db.execute(
+        sql`SELECT convalidated FROM pg_constraint WHERE conname = 'sessions_terminal_publication_state_not_null' AND conrelid = 'sessions'::regclass LIMIT 1`,
+      );
+      const constraintRows = constraintResult.rows as Array<{ convalidated: boolean }>;
+      if (constraintRows.length === 0) {
+        _info.constraint0057Validated = false; // constraint not installed
+      } else {
+        _info.constraint0057Validated = constraintRows[0].convalidated === true;
+      }
+    } catch {
+      _info.constraint0057Validated = "unavailable";
+    }
   } catch {
     // Log details server-side only; return a stable sentinel to callers
     // so no internal error text leaks into API responses or the UI.
     _info.migrationVersion = "unavailable";
+    _info.constraint0057Validated = "unavailable";
   }
 }

@@ -1,0 +1,363 @@
+Your pushback is correct. Here’s the tightened master plan with the weak spots removed and the real blockers isolated.
+
+# MASTER FIX — Release Closure & Constraint Finalization (REVISED)
+## Core Principle
+This is no longer an architecture-discovery project.
+The forensics dump proved:
+- the DB constraint works
+- V2 terminal flow mostly works
+- guards mostly work
+- migrations mostly work
+- the remaining issue is a narrow active writer leak + stale tests + deployment observability gaps
+This task closes those remaining gaps cleanly and permanently.
+No more broad audit passes after this.
+============================================================
+PHASE 0 — PRE-DEPLOY BASELINE SNAPSHOT
+============================================================
+Before any deploy or repair work:
+Run:
+npx tsx scripts/post-deploy-null-terminal-audit.ts --baseline
+Purpose:
+Capture the exact violating row set BEFORE deploy/repair so post-deploy analysis can distinguish:
+- pre-existing rows
+vs
+- rows introduced after the fix
+Store:
+- session IDs
+- counts by status
+- counts by failure_reason
+- timestamp of baseline
+Hard rule:
+No post-deploy audit may compare against "current state only." Baseline diffing is mandatory.
+============================================================
+PHASE 1 — IDENTIFY AND STOP ACTIVE NULL WRITER
+============================================================
+## Critical Observation
+The active violations:
+- fail within ~0.3s–0.8s
+- never meaningfully run phases
+- all carry:
+  failure_reason = "Session failed"
+This strongly implies:
+- a fast failure path
+- startup/orphan/test harness path
+- pre-phase runtime failure
+- or swallowed DB write error
+The investigation must start from runtime evidence, NOT grep-first archaeology.
+------------------------------------------------------------
+STEP 1A — AUDIT LOG TRACE FIRST
+------------------------------------------------------------
+Before searching code:
+Run for one active violating session (example: 20291):
+SELECT *
+FROM audit_logs
+WHERE session_id = 20291
+ORDER BY created_at ASC;
+Goal:
+Identify the exact terminal writer sequence.
+This single query should reveal:
+- which action fired first
+- whether markSessionFailedWithRetry ran
+- whether a canonical terminal path ran
+- whether publication assignment failed
+- whether a DB error/retry path executed
+- whether a repair path attempted closure
+Only after this trace should code searching begin.
+------------------------------------------------------------
+STEP 1B — TRACE EXACT WRITER
+------------------------------------------------------------
+Then inspect:
+- markSessionFailedWithRetry
+- failSession
+- updateSessionStatus(... failed)
+- startup orphan cleanup
+- cleanupStaleSessions
+- SEQ crash paths
+- integration harnesses using real DATABASE_URL
+- raw db.update(sessions)
+- legacy fallback terminal writers
+- swallowed DB exceptions
+Search:
+- "Session failed"
+- failureReason ?? "Session failed"
+- markSessionFailedWithRetry(
+- updateSessionStatus(... "failed"
+- db.update(sessions)
+- publication_state
+- publicationState
+------------------------------------------------------------
+STEP 1C — FIX RULE
+------------------------------------------------------------
+Every terminal failure path must either:
+- route through canonical terminal persistence
+OR
+- explicitly write:
+    publication_state = COALESCE(publication_state, 'failed')
+No terminal writer may:
+- write failed with NULL publication_state
+- bypass canonical persistence
+- swallow constraint errors silently
+------------------------------------------------------------
+STEP 1D — REGRESSION TEST
+------------------------------------------------------------
+Add a regression test covering the identified writer path specifically.
+The test must:
+- reproduce the original failure path
+- assert publication_state IS NOT NULL
+- assert migration 0057 accepts the write
+- assert verify-publication-invariant remains clean afterward
+============================================================
+PHASE 2 — REPAIR ALL-TIME NULL BACKLOG
+============================================================
+## Scope Clarification
+This is NOT a 12-row repair.
+The forensics dump identified:
+- 4,810 all-time NULL publication_state violations
+This includes:
+- failed
+- completed
+- completed_with_errors
+- knowledge_gap
+- hardlocked
+- hardlocked_reviewable
+Most historical rows are pre-V2/pre-feature-era rows.
+All must be repaired before VALIDATE CONSTRAINT.
+------------------------------------------------------------
+STEP 2A — FINALIZE REPAIR SCRIPT
+------------------------------------------------------------
+Create/finalize:
+scripts/repair-null-publication-state.ts
+Flags:
+- --dry-run (default)
+- --apply
+- --all-time
+- --since ISO
+- --limit N
+------------------------------------------------------------
+STEP 2B — DETERMINISTIC MAPPING
+------------------------------------------------------------
+failed                → failed
+completed             → certified
+completed_with_errors → advisory
+knowledge_gap         → withheld
+hardlocked            → withheld
+hardlocked_reviewable → withheld
+Unknown status:
+- print ERROR_UNKNOWN_TERMINAL_STATUS
+- skip row
+- exit 1 after scan completes
+------------------------------------------------------------
+STEP 2C — UPDATE RULES
+------------------------------------------------------------
+Every UPDATE must include:
+WHERE id = $id
+AND publication_state IS NULL
+Hard rules:
+- no deletes
+- no status changes
+- no failure_reason changes
+- no overwrite of non-null publication_state
+------------------------------------------------------------
+STEP 2D — ACCEPTANCE
+------------------------------------------------------------
+Dry-run:
+- prints every affected row
+- id
+- status
+- mapped publication_state
+- failure_reason
+- created_at
+- updated_at
+Apply:
+- repairs all valid rows
+- reports repaired/skipped/errors
+- exits non-zero on unknown status
+Final:
+- all-time audit returns 0 violations
+============================================================
+PHASE 3 — VALIDATE MIGRATION 0057
+============================================================
+## Important Clarification
+NOT VALID means:
+- old rows are grandfathered
+- NEW writes are still enforced immediately
+The constraint is already protecting new writes.
+------------------------------------------------------------
+STEP 3A — PRECONDITION
+------------------------------------------------------------
+Do NOT run VALIDATE CONSTRAINT until:
+npx tsx scripts/post-deploy-null-terminal-audit.ts --all-time
+returns:
+0 violations
+If any rows remain:
+- abort validation
+- print remaining IDs/statuses
+- do not partially validate
+------------------------------------------------------------
+STEP 3B — VALIDATE
+------------------------------------------------------------
+Run:
+ALTER TABLE sessions
+VALIDATE CONSTRAINT <constraint_name>;
+------------------------------------------------------------
+STEP 3C — VERIFY
+------------------------------------------------------------
+Verify:
+SELECT
+  conname,
+  convalidated,
+  pg_get_constraintdef(oid)
+FROM pg_constraint
+WHERE conname ILIKE '%publication%'
+   OR conname ILIKE '%terminal%';
+Acceptance:
+- constraint exists
+- convalidated = true
+- definition matches invariant
+============================================================
+PHASE 4 — FIX integration-1627
+============================================================
+## Root Cause
+The test attempts to create a terminal NULL row after 0057 exists.
+This is invalid under PostgreSQL semantics because:
+NOT VALID still enforces new writes.
+------------------------------------------------------------
+ONLY ACCEPTED FIX STRATEGY
+------------------------------------------------------------
+Inside the test only:
+try {
+  ALTER TABLE ... DROP CONSTRAINT ...
+  seed zombie row
+  ALTER TABLE ... ADD CONSTRAINT ... NOT VALID
+} finally {
+  ensure original constraint state restored
+}
+No mocks.
+No weakened production constraint.
+No fake repair path.
+The test must continue validating the real repair behavior.
+Acceptance:
+integration-1627 passes against real PostgreSQL semantics.
+============================================================
+PHASE 5 — RESTORE ALL VERIFICATION COMMANDS
+============================================================
+Must pass:
+npm run check
+npm run build
+npm run test
+npm run test:unit
+npm run test:contracts
+npm run test:dom
+npm run verify-migrations
+npm run verify-publication-invariant
+integration-1544
+integration-1627
+No "pre-existing" carveout allowed for verify-publication-invariant.
+============================================================
+PHASE 6 — DEPLOY IDENTITY / DIAGNOSTICS GAP FILL
+============================================================
+## Clarification
+This is NOT a build-from-scratch endpoint.
+version-info.ts already exposes:
+- gitSha
+- buildTimestamp
+- terminalOutcomeMode
+- synthesisFlags
+The task is to ensure the diagnostics/admin endpoint exposes the missing release-critical fields.
+------------------------------------------------------------
+REQUIRED FIELDS
+------------------------------------------------------------
+- git SHA
+- build timestamp
+- migration status/count
+- 0057 validated boolean
+- provider health
+- terminal outcome mode
+- AUTHORITATIVE_SYNTHESIS_STATE_V1 raw + active
+- no secrets
+Acceptance:
+Production deploy identity is no longer an ACCESS GAP.
+============================================================
+PHASE 7 — QA HARNESS READINESS
+============================================================
+## First Hypothesis (must be checked first)
+The forensics dump strongly suggests:
+curl requests lack Origin header.
+CSRF middleware likely requires Origin unless:
+CSRF_ALLOW_MISSING_ORIGIN=1
+------------------------------------------------------------
+STEP 7A — VERIFY FIRST
+------------------------------------------------------------
+Check:
+scripts/qa/launch-bp-safe-local.sh
+If missing:
+add:
+CSRF_ALLOW_MISSING_ORIGIN=1
+before deeper debugging.
+------------------------------------------------------------
+STEP 7B — QA ACCEPTANCE
+------------------------------------------------------------
+QA harness must prove:
+- server reachable
+- CSRF cookie extracted
+- admin auth works
+- invite creation works
+- typed failure modes emitted
+If CSRF extraction fails:
+emit:
+CSRF_EXTRACTION_FAILED
+If server not warm:
+retry before failing.
+Acceptance:
+Harness reaches first real prompt execution step.
+============================================================
+PHASE 8 — PRODUCTION ROLLOUT
+============================================================
+Order:
+0. baseline snapshot (--baseline)
+1. deploy code
+2. verify deploy SHA
+3. production dry-run repair
+4. explicit human approval
+5. production apply repair
+6. all-time production invariant audit
+7. VALIDATE CONSTRAINT in production
+8. verify convalidated = true
+9. run one controlled production session
+10. verify terminal publication_state non-null
+No production UPDATE without human review of dry-run output.
+============================================================
+PHASE 9 — REMOVED FROM THIS TASK
+============================================================
+The 15-prompt smoke test is intentionally split out.
+Reason:
+- expensive
+- provider-dependent
+- runtime-heavy
+- content-quality-related
+- unrelated to DB constraint closure
+A failed smoke test should not rollback:
+- repaired DB state
+- validated constraint
+- deploy diagnostics
+- invariant enforcement
+Smoke testing becomes a separate follow-on release validation task after this task closes green.
+============================================================
+FINAL ACCEPTANCE
+============================================================
+This task is complete only when:
+- active NULL writer identified and fixed
+- regression test added
+- all 4,810 historical NULL rows repaired
+- all-time invariant audit returns 0
+- migration 0057 validated
+- integration-1627 passes
+- verify-publication-invariant passes
+- deploy SHA exposed
+- QA readiness passes
+- production rollout completed cleanly
+- production constraint validated
+============================================================
+ONE-LINE SUMMARY
+============================================================
+Stop the active terminal NULL writer, repair all historical violations, validate the DB constraint, fix the stale PostgreSQL test, close deploy/QA observability gaps, and permanently enforce terminal publication integrity at the database layer.

@@ -1,0 +1,48 @@
+Accept those three changes. They are real implementation-safety gaps, not nitpicks.
+
+Add this final patch to the plan:
+
+FINAL PATCHES BEFORE RUNNING MASTER FIX
+1. Phase 4 — integration-1627 constraint drop/readd must be serialized
+Because the test temporarily drops the sessions terminal publication CHECK constraint, it must not run concurrently with any other test touching sessions.
+Add requirement:
+- Mark the specific test/file as non-concurrent/serial.
+- Ensure Vitest does not run another sessions-table integration test while the constraint is absent.
+- Use try/finally to restore the constraint even if the test fails.
+- If the integration runner cannot guarantee serialization, split this test into its own command/workflow.
+Hard rule:
+No concurrent test worker may touch sessions while migration 0057 constraint is dropped.
+2. Phase 6 — provider health must use cached status only
+Diagnostics endpoint must not perform live provider probes on request.
+Provider health field must be one of:
+- existing cached/in-memory provider-health state
+- last-known provider health snapshot
+- omitted with explicit note: PROVIDER_HEALTH_UNAVAILABLE
+Do not add live OpenAI/Anthropic/Gemini calls to the diagnostics endpoint.
+Reason:
+A diagnostics request must be fast, deterministic, and side-effect free.
+3. Phase 8 — production DB access path must be explicit
+Production DB operations must be executed against the actual production database only through the approved Replit production DB access path.
+Required:
+- dry-run repair uses production DB connection/query interface
+- VALIDATE CONSTRAINT runs against production DB
+- pg_constraint verification runs against production DB
+- dev DATABASE_URL must not be reused accidentally
+- script output must print environment label: DEV / PRODUCTION before any dry-run/apply
+Hard rule:
+No production repair or constraint validation can run unless the script confirms:
+TARGET_DATABASE=production
+and prints the production DB identifier/fingerprint without exposing secrets.
+
+Then the overall verdict is:
+
+Run it.
+This is finally scoped correctly:
+- no broad audit expansion
+- no smoke test bundled into repair
+- no hidden production write
+- no stale test workaround
+- no live provider probe
+- no concurrent constraint hole
+
+This is the task that should close the infrastructure loop.

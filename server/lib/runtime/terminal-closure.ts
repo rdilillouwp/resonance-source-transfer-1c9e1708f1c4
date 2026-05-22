@@ -238,7 +238,12 @@ export async function ensureCanonicalTerminalClosure(
       // Falls back to updateSessionStatus only for legacy injected-storage test fixtures
       // that have not yet been updated to expose markSessionFailedWithRetry.
       if (typeof storageImpl.markSessionFailedWithRetry === "function") {
-        await storageImpl.markSessionFailedWithRetry(sessionId, phaseIndex);
+        const didPersist = await storageImpl.markSessionFailedWithRetry(sessionId, phaseIndex);
+        if (didPersist === false) {
+          // All retries exhausted without a committed write — throw so the
+          // failure envelope path fires instead of falsely reporting success.
+          throw new Error("markSessionFailedWithRetry returned false: all retries exhausted without persisting canonical closure");
+        }
       } else {
         await storageImpl.updateSessionStatus(sessionId, "failed", phaseIndex);
       }
@@ -328,7 +333,13 @@ export async function ensureCanonicalTerminalClosure(
       } else {
         // Task #1661: Use markSessionFailedWithRetry (COALESCE guard) when available.
         if (typeof storageImpl.markSessionFailedWithRetry === "function") {
-          await storageImpl.markSessionFailedWithRetry(sessionId, phaseIndex);
+          const envelopePersisted = await storageImpl.markSessionFailedWithRetry(sessionId, phaseIndex);
+          if (envelopePersisted === false) {
+            // Failure envelope write also exhausted all retries — throw so the
+            // outer catch emits TERMINAL_CLOSURE_FAILED_UNRECOVERABLE instead of
+            // falsely logging GUARANTEE_APPLIED with persisted=true.
+            throw new Error("failure_envelope markSessionFailedWithRetry returned false: all retries exhausted");
+          }
         } else {
           await storageImpl.updateSessionStatus(sessionId, "failed", phaseIndex);
         }

@@ -5084,6 +5084,15 @@ export async function registerRoutes(
         .digest("hex")
         .slice(0, 12);
 
+      // Constraint 0057 validation status — cached only, no live DB probe on
+      // every request. Reads from the version-info singleton which was hydrated
+      // at boot time. Fast, deterministic, side-effect free.
+      let constraint0057Validated: boolean | "pending" | "unavailable" = "unavailable";
+      try {
+        const { getVersionInfo } = await import("./lib/boot/version-info");
+        constraint0057Validated = getVersionInfo().constraint0057Validated;
+      } catch { /* non-blocking */ }
+
       res.json({
         ...buildInfo,
         nodeEnv: process.env.NODE_ENV ?? "unknown",
@@ -5097,6 +5106,7 @@ export async function registerRoutes(
         authoritativeSynthesisStateV1Raw,
         authoritativeSynthesisStateV1Active,
         databaseFingerprint: dbFingerprint,
+        constraint0057Validated,
         fetchedAt: new Date().toISOString(),
       });
     } catch (err: any) {

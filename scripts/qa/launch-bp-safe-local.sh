@@ -41,4 +41,5 @@ exec env \
   ADMIN_AUTH_TOKEN="$ADMIN_AUTH_TOKEN" \
   SESSION_TIMEOUT_S="${SESSION_TIMEOUT_S:-1200}" \
   HEADLESS="${HEADLESS:-true}" \
+  CSRF_ALLOW_MISSING_ORIGIN="1" \
   node --max-old-space-size=2048 node_modules/.bin/tsx scripts/qa/run-task1572-playwright-ui.ts

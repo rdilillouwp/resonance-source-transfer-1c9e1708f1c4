@@ -1196,11 +1196,27 @@ describe("Cross-cutting: null-zombie scanner repair [INV-A, INV-D]", () => {
     });
 
     // Force a null-zombie state directly (bypassing guards) — this simulates
-    // a pre-fix session row that escaped the canonical writer
-    await db.update(sessions).set({
-      status: "completed",
-      publicationState: null,
-    } as Parameters<typeof db.update>[0]).where(eq(sessions.id, sessionId));
+    // a pre-fix session row that escaped the canonical writer.
+    // The 0057 CHECK constraint blocks (terminal_status, NULL publication_state) on
+    // new writes, so we temporarily drop it to seed the zombie row, then restore
+    // it in `finally` regardless of test outcome (serialization is guaranteed
+    // because integration-1627 runs as a single-file isolated workflow).
+    try {
+      await db.execute(
+        sql`ALTER TABLE sessions DROP CONSTRAINT IF EXISTS sessions_terminal_publication_state_not_null`,
+      );
+      await db.update(sessions).set({
+        status: "completed",
+        publicationState: null,
+      } as Parameters<typeof db.update>[0]).where(eq(sessions.id, sessionId));
+    } finally {
+      // Restore the constraint — idempotent, ignore if already present
+      await db.execute(
+        sql`ALTER TABLE sessions ADD CONSTRAINT sessions_terminal_publication_state_not_null CHECK (status NOT IN ('failed','completed','completed_with_errors','knowledge_gap','hardlocked','hardlocked_reviewable') OR publication_state IS NOT NULL) NOT VALID`,
+      ).catch(() => {
+        // Constraint already exists — no action needed
+      });
+    }
 
     // Verify the row is in the broken state
     const before = await getSessionRow(sessionId);

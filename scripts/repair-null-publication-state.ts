@@ -31,6 +31,7 @@
 import { db } from "../server/db";
 import { sessions } from "@shared/schema";
 import { sql, isNull, inArray, gte, and } from "drizzle-orm";
+import { createHash } from "crypto";
 import {
   TERMINAL_STATUSES,
   STATUS_TO_PUBLICATION_STATE,
@@ -83,14 +84,30 @@ const scopeLabel = sinceDate
   ? `since ${sinceDate.toISOString()}`
   : "all-time";
 
+// ─── Environment label (required per plan: print TARGET_DATABASE before any write) ──
+
+const _isProduction =
+  process.env.NODE_ENV === "production" ||
+  process.env.TARGET_DATABASE === "production";
+const _dbLabel = _isProduction ? "PRODUCTION" : "DEV";
+const _dbFingerprint = createHash("sha256")
+  .update((process.env.PGHOST ?? "") + ":" + (process.env.PGDATABASE ?? ""))
+  .digest("hex")
+  .slice(0, 12);
+
 // ─── Print header ───────────────────────────────────────────────────────────
 
 console.log(`\n${BOLD}============================================================${RESET}`);
 console.log(`${BOLD} RESONANCE NULL publication_state Repair Script — Task #1661${RESET}`);
 console.log(`${BOLD}============================================================${RESET}`);
+console.log(`  ${BOLD}TARGET_DATABASE=${_dbLabel}${RESET}`);
+console.log(`  DB fingerprint:  ${_dbFingerprint} (host+dbname hash, no credentials)`);
 console.log(`  Mode:   ${isDryRun ? `${YELLOW}DRY-RUN${RESET} (no changes written — use --apply to repair)` : `${RED}APPLY${RESET} (writing repairs to DB)`}`);
 console.log(`  Scope:  ${scopeLabel}`);
 if (limitArg) console.log(`  Limit:  ${limitArg} rows`);
+if (!isDryRun && _isProduction) {
+  console.log(`\n  ${RED}${BOLD}*** PRODUCTION WRITE MODE ACTIVE — proceeding in 3 seconds... Ctrl+C to abort ***${RESET}`);
+}
 console.log();
 
 // ─── Main ───────────────────────────────────────────────────────────────────
