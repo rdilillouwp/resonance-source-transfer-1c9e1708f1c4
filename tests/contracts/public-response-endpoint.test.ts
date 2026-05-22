@@ -163,6 +163,9 @@ beforeAll(async () => {
       protocolId,
       provider: "openai",
       status: "completed",
+      // Migration 0057: terminal sessions must have non-null publication_state.
+      // This fixture is a knowledge-gap / withheld outcome.
+      publicationState: "withheld",
       currentPhaseIndex: 0,
       userSessionId: ownerUserSession.id,
       adaptiveIntelligence: HONEST_AI,
@@ -189,6 +192,9 @@ beforeAll(async () => {
       protocolId,
       provider: "openai",
       status: "completed",
+      // Migration 0057: terminal sessions must have non-null publication_state.
+      // This fixture is a qualified / delivered outcome.
+      publicationState: "certified",
       currentPhaseIndex: 0,
       userSessionId: ownerUserSession.id,
       adaptiveIntelligence: QUALIFIED_AI,

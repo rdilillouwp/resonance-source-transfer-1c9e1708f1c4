@@ -1,6 +1,8 @@
 -- Task #1527: DB-level immutability for nda_versions core content fields once acceptances exist.
 -- Once any acceptance record references a version, the content_text, content_hash, and
 -- version_number fields are evidentiary and must not be modified.
+-- Trigger uses DROP IF EXISTS + CREATE for idempotency (CREATE OR REPLACE TRIGGER
+-- is only available in PG14+; DROP/CREATE is safe and universally compatible).
 
 CREATE OR REPLACE FUNCTION nda_version_content_immutable()
 RETURNS TRIGGER AS $$
@@ -22,6 +24,7 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;
 
+DROP TRIGGER IF EXISTS nda_version_content_no_mutate ON "nda_versions";
 CREATE TRIGGER nda_version_content_no_mutate
   BEFORE UPDATE ON "nda_versions"
   FOR EACH ROW EXECUTE FUNCTION nda_version_content_immutable();

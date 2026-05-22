@@ -1930,9 +1930,24 @@ export class DatabaseStorage implements IStorage {
           ...(errorMessage ? { standardError: errorMessage } : {}),
         };
 
+        // Task #1675 downgrade-protection: if a concurrent canonical writer (finalization gate)
+        // already set a successful terminal status (completed/completed_with_errors/knowledge_gap/
+        // hardlocked/hardlocked_reviewable) WITH a non-null publication_state, this late
+        // infrastructure write must not overwrite the status fields and create an inconsistent
+        // terminal tuple (e.g. status=failed vs publication_state=certified). The COALESCE on
+        // publication_state already preserves the value; this WHERE clause prevents the status
+        // columns from being downgraded. Only skip when BOTH conditions hold: already in a
+        // successful terminal state AND publication_state is already set. If publication_state
+        // is still NULL the write proceeds so the session doesn't remain publication-orphaned.
         await db.update(sessions)
           .set(failureFields)
-          .where(eq(sessions.id, sessionId));
+          .where(and(
+            eq(sessions.id, sessionId),
+            sql`NOT (
+              status IN ('completed','completed_with_errors','knowledge_gap','hardlocked','hardlocked_reviewable')
+              AND publication_state IS NOT NULL
+            )`,
+          ));
 
         // Task #1648 — emit terminal transition event fire-and-forget.
         // nextPublicationState reflects COALESCE logic: preserve existing if set.

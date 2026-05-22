@@ -149,6 +149,9 @@ async function seedSession(opts: {
     protocolId,
     provider: "openai",
     status: "completed",
+    // Migration 0057 enforces: terminal sessions must have non-null publication_state.
+    // These fixture rows are completed stubs; "certified" is the safe sentinel value.
+    publicationState: "certified",
     currentPhaseIndex: 0,
     userSessionId: ownerUserSessionId,
     hasUserInput: true,
