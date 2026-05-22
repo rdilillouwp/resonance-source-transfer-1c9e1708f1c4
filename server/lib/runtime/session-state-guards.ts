@@ -6,46 +6,22 @@
  * can cover them in milliseconds without a database.
  */
 
+import { PROTECTED_TERMINAL_STATUS_SET, TERMINAL_GUARD_STATUS_SET } from "./status-taxonomy";
+
 /**
  * Canonical, authoritative set of every terminal session status.
- *
- * This is the SINGLE source of truth referenced by:
- *   - storage.ts _TERMINAL_GUARD_STATUSES  (V2 enforcement gate)
- *   - storage.ts tryUpdateSessionStatus    (atomic status-update guard)
- *   - server/index.ts TERMINAL_STATUSES_FOR_SCAN (post-V2 null-publication scanner)
- *
- * `completed_with_errors` maps to publication_state = "advisory" and is a
- * fully terminal status. It must not be downgraded by infrastructure paths
- * (watchdogs, repair scans). The finalization-gate upgrade path
- * (completed_with_errors → delivered/certified) is canonical finalization
- * that bypasses evaluateTerminalGuard via persistCanonicalTerminalState
- * (V2 path) or legacyWriteSessionStatusColumns (legacy path), so adding
- * completed_with_errors to PROTECTED_TERMINAL_STATUSES does not block it.
+ * Source of truth: server/lib/runtime/status-taxonomy.ts — Tasks #1639, #1645.
+ * Exported as CANONICAL_TERMINAL_STATUSES for backward compatibility with callers
+ * introduced in Task #1639; backed by TERMINAL_GUARD_STATUS_SET from the taxonomy.
  */
-export const CANONICAL_TERMINAL_STATUSES = new Set<string>([
-  "failed",
-  "completed",
-  "completed_with_errors",
-  "knowledge_gap",
-  "hardlocked",
-  "hardlocked_reviewable",
-]);
+export const CANONICAL_TERMINAL_STATUSES: Set<string> = TERMINAL_GUARD_STATUS_SET;
 
 // Statuses that must NEVER be overwritten by a non-admin status update.
 // Mirrors the SQL guard in storage.updateSessionStatus().
-//
-// `completed_with_errors` is included because it is a fully terminal advisory
-// state. Infrastructure paths (watchdog, repair scripts) must not downgrade it
-// to `failed`. The finalization-gate upgrade to `completed` bypasses this guard
-// via canonical finalization functions (see CANONICAL_TERMINAL_STATUSES docs).
-export const PROTECTED_TERMINAL_STATUSES = new Set<string>([
-  "failed",
-  "completed",
-  "completed_with_errors",
-  "hardlocked",
-  "hardlocked_reviewable",
-  "knowledge_gap",
-]);
+// `completed_with_errors` is intentionally excluded — it MAY be overwritten by
+// a subsequent `failed` transition. See status-taxonomy.ts for full rationale.
+// Source of truth: server/lib/runtime/status-taxonomy.ts — Task #1645.
+export const PROTECTED_TERMINAL_STATUSES: Set<string> = PROTECTED_TERMINAL_STATUS_SET;
 
 // Targets that should never overwrite an existing terminal status without
 // an admin override. Matches the runtime guard sets in storage.ts.

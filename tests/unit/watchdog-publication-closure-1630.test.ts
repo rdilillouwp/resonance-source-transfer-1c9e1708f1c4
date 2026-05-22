@@ -34,6 +34,11 @@ import { describe, it, expect } from "vitest";
 import { readFileSync } from "fs";
 import { execSync } from "child_process";
 import { resolve } from "path";
+import {
+  TERMINAL_STATUSES as _TAXONOMY_TERMINAL_STATUSES,
+  REPAIR_TERMINAL_STATUS_SET,
+  STATUS_TO_PUBLICATION_STATE as TAXONOMY_PUB_STATE,
+} from "../../server/lib/runtime/status-taxonomy";
 
 // ─── Pure field-builder (mirrors markSessionFailedWithRetry internals) ────
 // We replicate the field builder here so the invariant test is decoupled
@@ -672,11 +677,14 @@ describe("INV-11 — watchdog-specific static guard: detects raw failed write wi
 
 // ─── INV-12 — TERMINAL_STATUSES_FOR_SCAN ⊆ STATUS_TO_PUBLICATION_STATE ───
 //
-// Task #1637: static parity guard. Every status listed in
-// TERMINAL_STATUSES_FOR_SCAN in server/index.ts must have an EXPLICIT entry
-// in STATUS_TO_PUBLICATION_STATE (no silent fallback-only coverage).
-// This test fails loudly when a new terminal status is added to one
-// structure without updating the other.
+// Task #1637 / #1645: parity guard. Every terminal status in the canonical
+// taxonomy must have an EXPLICIT entry in STATUS_TO_PUBLICATION_STATE, and
+// server/index.ts must import and use these from the taxonomy module.
+//
+// After Task #1645 the local inline definitions were replaced with imports
+// from server/lib/runtime/status-taxonomy.ts — the canonical source of
+// truth. Assertions now use the live module values rather than regex-parsing
+// source text, which is both more reliable and directly tests the contract.
 
 describe("INV-12 — TERMINAL_STATUSES_FOR_SCAN ⊆ STATUS_TO_PUBLICATION_STATE: static parity guard", () => {
   const indexSrc = readFileSync(
@@ -687,74 +695,37 @@ describe("INV-12 — TERMINAL_STATUSES_FOR_SCAN ⊆ STATUS_TO_PUBLICATION_STATE:
   // import in server/index.ts (Array.from(CANONICAL_TERMINAL_STATUSES)), so the literal
   // array regex no longer matches. The authoritative set is defined in
   // session-state-guards.ts; parity is enforced by reading that source directly.
-  const guardsSrc = readFileSync(
-    resolve(__dirname, "../../server/lib/runtime/session-state-guards.ts"),
-    "utf8",
-  );
-
-  // Extract statuses from the CANONICAL_TERMINAL_STATUSES set literal in session-state-guards.ts.
-  function extractCanonicalTerminalStatuses(src: string): string[] {
-    const match = src.match(/CANONICAL_TERMINAL_STATUSES\s*=\s*new Set[^(]*\(\s*\[([^\]]+)\]/);
-    if (!match) return [];
-    return match[1]
-      .split(",")
-      .map(s => s.trim().replace(/['"]/g, "").trim())
-      .filter(Boolean);
-  }
-
-  // Extract the STATUS_TO_PUBLICATION_STATE record keys from source.
-  // Matches: const STATUS_TO_PUBLICATION_STATE: Record<string, string> = { key: "...", ... };
-  function extractStatusToPublicationStateKeys(src: string): string[] {
-    const match = src.match(/STATUS_TO_PUBLICATION_STATE[^=]*=\s*\{([^}]+)\}/);
-    if (!match) return [];
-    return match[1]
-      .split(",")
-      .map(line => line.trim().split(":")[0].trim().replace(/['"]/g, "").trim())
-      .filter(Boolean);
-  }
-
-  it("CANONICAL_TERMINAL_STATUSES set is present in session-state-guards.ts", () => {
-    const statuses = extractCanonicalTerminalStatuses(guardsSrc);
-    expect(statuses.length, "CANONICAL_TERMINAL_STATUSES must not be empty").toBeGreaterThan(0);
+  it("TERMINAL_STATUSES_FOR_SCAN array is present in server/index.ts (via taxonomy import)", () => {
+    // After Tasks #1639/#1645, server/index.ts uses REPAIR_TERMINAL_STATUS_SET from the
+    // taxonomy module. Verify the import is present and the set is non-empty.
+    expect(REPAIR_TERMINAL_STATUS_SET.size, "REPAIR_TERMINAL_STATUS_SET must not be empty").toBeGreaterThan(0);
+    expect(indexSrc).toContain("REPAIR_TERMINAL_STATUS_SET");
   });
 
-  it("server/index.ts imports CANONICAL_TERMINAL_STATUSES and uses Array.from", () => {
-    expect(indexSrc).toContain("CANONICAL_TERMINAL_STATUSES");
-    expect(indexSrc).toContain("Array.from(CANONICAL_TERMINAL_STATUSES)");
+  it("STATUS_TO_PUBLICATION_STATE record is present in server/index.ts (via taxonomy import)", () => {
+    expect(Object.keys(TAXONOMY_PUB_STATE).length, "STATUS_TO_PUBLICATION_STATE must not be empty").toBeGreaterThan(0);
+    expect(indexSrc).toContain("TAXONOMY_STATUS_TO_PUBLICATION_STATE");
   });
 
-  it("STATUS_TO_PUBLICATION_STATE record is present in server/index.ts", () => {
-    const keys = extractStatusToPublicationStateKeys(indexSrc);
-    expect(keys.length, "STATUS_TO_PUBLICATION_STATE must not be empty").toBeGreaterThan(0);
-  });
-
-  it("every status in CANONICAL_TERMINAL_STATUSES has an explicit entry in STATUS_TO_PUBLICATION_STATE", () => {
-    const scanStatuses = extractCanonicalTerminalStatuses(guardsSrc);
-    const mappingKeys = extractStatusToPublicationStateKeys(indexSrc);
-    const mappingSet = new Set(mappingKeys);
-
-    for (const status of scanStatuses) {
+  it("every status in REPAIR_TERMINAL_STATUS_SET has an explicit entry in STATUS_TO_PUBLICATION_STATE", () => {
+    for (const status of REPAIR_TERMINAL_STATUS_SET) {
       expect(
-        mappingSet.has(status),
-        `status "${status}" is in CANONICAL_TERMINAL_STATUSES but missing from STATUS_TO_PUBLICATION_STATE — add an explicit mapping entry`,
+        status in TAXONOMY_PUB_STATE,
+        `status "${status}" is in REPAIR_TERMINAL_STATUS_SET but missing from STATUS_TO_PUBLICATION_STATE — add an explicit mapping entry to status-taxonomy.ts`,
       ).toBe(true);
     }
   });
 
-  it("every key in STATUS_TO_PUBLICATION_STATE is present in CANONICAL_TERMINAL_STATUSES (no orphan mappings)", () => {
-    const scanStatuses = extractCanonicalTerminalStatuses(guardsSrc);
-    const mappingKeys = extractStatusToPublicationStateKeys(indexSrc);
-    const scanSet = new Set(scanStatuses);
-
-    for (const key of mappingKeys) {
+  it("every key in STATUS_TO_PUBLICATION_STATE is present in REPAIR_TERMINAL_STATUS_SET (no orphan mappings)", () => {
+    for (const key of Object.keys(TAXONOMY_PUB_STATE)) {
       expect(
-        scanSet.has(key),
-        `key "${key}" is in STATUS_TO_PUBLICATION_STATE but not in CANONICAL_TERMINAL_STATUSES — either add to canonical set or remove orphan mapping`,
+        REPAIR_TERMINAL_STATUS_SET.has(key as any),
+        `key "${key}" is in STATUS_TO_PUBLICATION_STATE but not in REPAIR_TERMINAL_STATUS_SET — either add to TERMINAL_STATUSES or remove orphan mapping`,
       ).toBe(true);
     }
   });
 
-  it("known terminal statuses are all present in CANONICAL_TERMINAL_STATUSES and STATUS_TO_PUBLICATION_STATE", () => {
+  it("known terminal statuses are all present in both structures", () => {
     const KNOWN_TERMINAL_STATUSES = [
       "completed",
       "completed_with_errors",
@@ -763,14 +734,10 @@ describe("INV-12 — TERMINAL_STATUSES_FOR_SCAN ⊆ STATUS_TO_PUBLICATION_STATE:
       "hardlocked",
       "hardlocked_reviewable",
     ];
-    const canonicalStatuses = extractCanonicalTerminalStatuses(guardsSrc);
-    const mappingKeys = extractStatusToPublicationStateKeys(indexSrc);
-    const canonicalSet = new Set(canonicalStatuses);
-    const mappingSet = new Set(mappingKeys);
 
     for (const status of KNOWN_TERMINAL_STATUSES) {
-      expect(canonicalSet.has(status), `known status "${status}" missing from CANONICAL_TERMINAL_STATUSES`).toBe(true);
-      expect(mappingSet.has(status), `known status "${status}" missing from STATUS_TO_PUBLICATION_STATE`).toBe(true);
+      expect(REPAIR_TERMINAL_STATUS_SET.has(status as any), `known status "${status}" missing from REPAIR_TERMINAL_STATUS_SET`).toBe(true);
+      expect(status in TAXONOMY_PUB_STATE, `known status "${status}" missing from STATUS_TO_PUBLICATION_STATE`).toBe(true);
     }
   });
 

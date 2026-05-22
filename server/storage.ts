@@ -1,5 +1,4 @@
 import { db, retryQuery } from "./db";
-import { CANONICAL_TERMINAL_STATUSES } from "./lib/runtime/session-state-guards";
 import { normalizeLoopBound } from "./lib/util/normalize-loop-bound";
 import { stripInternalCritique, containsInternalArtifacts } from "./lib/output-sanitizer";
 import { cleanOutputTail } from "./lib/runtime/output-tail-cleanup";
@@ -121,6 +120,7 @@ import {
   isTerminalOutcomePublicationState,
 } from "@shared/terminal-outcome";
 import { PROTECTED_TERMINAL_STATUSES, NON_TERMINAL_TARGETS, validateCompletionInvariants } from "./lib/runtime/session-state-guards";
+import { TERMINAL_GUARD_STATUS_SET, PROTECTED_TERMINAL_STATUS_SET } from "./lib/runtime/status-taxonomy";
 import { checkExecutionCoverageOverwrite, checkV1MirrorLegacyWriter } from "./lib/runtime/adaptive-intelligence-guards";
 import {
   deriveTerminalAssessmentFromSession,
@@ -1278,9 +1278,8 @@ export class DatabaseStorage implements IStorage {
     // explicitly gated on !isTerminalOutcomeV2Enabled().
     // Live runtime code MUST NOT pass adminOverride=true. Route through
     // ensureCanonicalTerminalClosure() or writeCanonicalTerminalStatus() instead.
-    // Task #1639: CANONICAL_TERMINAL_STATUSES is the single authoritative set
-    // imported from session-state-guards.ts. Local _TERMINAL_GUARD_STATUSES removed.
-    if (CANONICAL_TERMINAL_STATUSES.has(status) && !adminOverride) {
+    // Source of truth: server/lib/runtime/status-taxonomy.ts — Tasks #1639, #1645.
+    if (TERMINAL_GUARD_STATUS_SET.has(status as any) && !adminOverride) {
       let _v2GuardOn = false;
       try {
         // Lazy require to avoid circular dependency at module load time
@@ -1335,7 +1334,12 @@ export class DatabaseStorage implements IStorage {
       // for it, otherwise assertCanonicalCombination below rejects the write.
       // Task #844 covers the same concern by routing already-degraded sessions
       // through degradeSession(), which relies on the auto-fill below.
-      const isTerminalTransition = PROTECTED_TERMINAL_STATUSES.has(status as any) || status === "completed_with_errors";
+      // TERMINAL_GUARD_STATUS_SET includes completed_with_errors — see status-taxonomy.ts.
+      // Task #834, #1645: completed_with_errors is intentionally excluded from
+      // PROTECTED_TERMINAL_STATUS_SET (can be overwritten by failed) but IS in
+      // TERMINAL_GUARD_STATUS_SET, making this expression equivalent to the former
+      // `PROTECTED_TERMINAL_STATUSES.has(status) || status === "completed_with_errors"`.
+      const isTerminalTransition = TERMINAL_GUARD_STATUS_SET.has(status as any);
 
       let terminalFields: Record<string, unknown> = {};
       if (isTerminalTransition) {
@@ -1550,10 +1554,18 @@ export class DatabaseStorage implements IStorage {
     if (!current) {
       throw new Error(`Session ${id} not found during tryUpdateSessionStatus`);
     }
-    // Task #1639: Use CANONICAL_TERMINAL_STATUSES as the authoritative protected set.
-    // `degraded` removed: it is not a valid session status and was a historical artifact.
-    // `failed` added: an already-failed session must not be re-targeted by infrastructure writes.
-    if (CANONICAL_TERMINAL_STATUSES.has(current.status)) {
+    // Source of truth: server/lib/runtime/status-taxonomy.ts — Tasks #1639, #1645.
+    // PROTECTED_TERMINAL_STATUS_SET covers: completed, failed, hardlocked,
+    // hardlocked_reviewable, knowledge_gap.
+    // completed_with_errors is intentionally excluded from the protected set
+    // (may be overwritten by failed) but is guarded here explicitly.
+    // "degraded" is NOT a canonical session.status — it is an outputStatus/finalStatus
+    // value only. Retained as a defensive catch for pre-v2 data anomalies.
+    const isProtected =
+      PROTECTED_TERMINAL_STATUS_SET.has(current.status as any) ||
+      current.status === "completed_with_errors" ||
+      current.status === "degraded"; // legacy anomaly guard — see Task #1645
+    if (isProtected) {
       return { updated: false, session: current, reason: "protected_terminal" };
     }
     const updated = await this.updateSessionStatus(id, status, phaseIndex, false, expectedStatus);
