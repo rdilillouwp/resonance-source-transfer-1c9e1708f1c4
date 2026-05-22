@@ -2730,3 +2730,9 @@ id = "8qLLfdoriim2wBxvyIDuD"
 uri = "file://reports/task-1643-lifecycle-trace-validation.md"
 type = "text"
 title = "Task #1647 — Production Terminal Lifecycle Trace Validation Report"
+
+[[outputs]]
+id = "IRLIeD4MsZVvSy1u8MDBp"
+uri = "file://reports/task-1661-null-publication-evidence-dump.md"
+type = "text"
+title = "Task #1661 Evidence Dump — NULL Publication Repair + DB Constraint"
