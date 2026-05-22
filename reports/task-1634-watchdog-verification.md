@@ -268,6 +268,15 @@ the fix has not been deployed, or because it was deployed after all production t
 
 **Q6 verdict: CANNOT EVALUATE — fix sentinel absent**
 
+**Task #1669 amendment:** The `ORCHESTRATION_CAP_CANONICAL_FAILURE_CLOSURE` action was never
+emitted in any build prior to Task #1669 because it was only in a `catch` block that was
+unreachable in practice (0 of 16 production cap-hit sessions triggered it). Task #1669 added
+this sentinel to the active V2 happy path. For future re-runs of Q6, query both
+`ORCHESTRATION_CAP_CANONICAL_FAILURE_CLOSURE` (orchestration-cap) and
+`WATCHDOG_CANONICAL_FAILURE_CLOSURE` (cleanupStaleSessions / synthesis-stall / max-runtime).
+See `reports/task-1644-controlled-watchdog-verification.md` → "Task #1669 Resolution" for the
+full call-graph and updated SQL.
+
 ---
 
 ## Q7 — Full Status/Publication Distribution
@@ -371,7 +380,10 @@ watchdog-triggering session has been recorded (or 24 hours of general traffic ha
 - `server/storage.ts:1280,1336,1551` — three competing terminal-status sets
 - `server/lib/runtime/session-state-guards.ts:11-17` — `PROTECTED_TERMINAL_STATUSES`
 - `server/index.ts:974-983` — `TERMINAL_STATUSES_FOR_SCAN`, `STATUS_TO_PUBLICATION_STATE`
-- `server/routes.ts:813-820` — orchestration cap failure reason (human-readable string, fragile)
+- `server/routes.ts:813-820` — orchestration cap catch fallback (**Task #1669**: block retained
+  as error-handling fallback; now emits `ORCHESTRATION_CAP_CANONICAL_FAILURE_CLOSURE` instead
+  of the previously incorrect `WATCHDOG_CANONICAL_FAILURE_CLOSURE`; active V2 path now also
+  emits `ORCHESTRATION_CAP_CANONICAL_FAILURE_CLOSURE` unconditionally after success)
 
 ---
 

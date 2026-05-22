@@ -808,15 +808,38 @@ async function runSequentialLoop(
               publicationReasonCodeOverride: "WITHHELD_ORCHESTRATION_TIMEOUT",
             },
           );
+          // Task #1669: ORCHESTRATION_CAP_CANONICAL_FAILURE_CLOSURE is emitted here on the
+          // active V2 happy path so every orchestration-cap termination leaves an observable
+          // sentinel in audit_logs — regardless of whether the fallback catch block runs.
+          // Previously this sentinel was only in the catch block (routes.ts fallback), which
+          // made it unreachable in practice because persistCanonicalTerminalState never throws.
+          // Production data confirms the V2 path fires for 100% of cap hits (16/16 sessions
+          // emitted session_wallclock_cap_exceeded but 0/16 reached the catch block).
+          storage.createAuditLog({
+            sessionId,
+            action: "ORCHESTRATION_CAP_CANONICAL_FAILURE_CLOSURE",
+            details: {
+              reason: "ORCHESTRATION_CAP_EXCEEDED",
+              humanReason: `Session exceeded orchestration cap of ${capMinutes} minutes`,
+              source: "runSequentialLoop.orchestration_cap_v2_path",
+              priorStatus: current?.status ?? "in_progress",
+              priorPublicationState: current?.publicationState ?? null,
+            },
+          }).catch(() => {});
         } catch (capErr) {
           console.error(`[SEQ-CAP] Session ${sessionId}: V2 withheld write failed (${(capErr as Error).message}) — falling back to markSessionFailedWithRetry`);
           // Task #1639: machine-readable failure code written to sessions row;
           // human-readable text recorded in audit log details only.
           await storage.markSessionFailedWithRetry(sessionId, i, "ORCHESTRATION_CAP_EXCEEDED");
-          // Task #1631: audit trail for every orchestration-cap canonical closure.
+          // Task #1669: emit ORCHESTRATION_CAP_CANONICAL_FAILURE_CLOSURE (not the generic
+          // WATCHDOG_CANONICAL_FAILURE_CLOSURE) so the catch-fallback sentinel is consistent
+          // with the action name used on the happy V2 path above. WATCHDOG_CANONICAL_FAILURE_CLOSURE
+          // is reserved for three other paths only: cleanupStaleSessions (storage.ts:~2645),
+          // synthesis-stall watchdog (routes.ts:~3896), and the 30-min max-runtime hard stop
+          // (routes.ts below, SESSION_MAX_RUNTIME_MS) — not for orchestration-cap closures.
           storage.createAuditLog({
             sessionId,
-            action: "WATCHDOG_CANONICAL_FAILURE_CLOSURE",
+            action: "ORCHESTRATION_CAP_CANONICAL_FAILURE_CLOSURE",
             details: {
               reason: "ORCHESTRATION_CAP_EXCEEDED",
               humanReason: `Session exceeded orchestration cap of ${capMinutes} minutes`,

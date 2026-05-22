@@ -113,6 +113,12 @@ though the cap fired: the V2 dispatch path supersedes it.
 **Timestamp ordering (session 2501):** `session.created_at (15:16:46) < v2_terminal_outcome
 (15:26:29) < session.updated_at (15:27:06)` — consistent with a live runtime closure.
 
+**Resolution (Task #1669):** See "Task #1669 Resolution" section at end of this report.
+The active sentinel to query for future orchestration-cap verifications is
+`ORCHESTRATION_CAP_CANONICAL_FAILURE_CLOSURE` (now emitted on the V2 happy path), not
+`WATCHDOG_CANONICAL_FAILURE_CLOSURE` (which remains reserved for cleanupStaleSessions and
+synthesis-stall watchdog closures only).
+
 ---
 
 ## Step 6 — Re-run Task #1634 Queries (Q0–Q8)
@@ -183,9 +189,16 @@ All-time failed NULL distribution unchanged (30 watchdog/orch-cap rows, all pre-
 ### Q6 — Repair Event Audit
 
 `WATCHDOG_CANONICAL_FAILURE_CLOSURE`: 0 rows (unchanged).
+`ORCHESTRATION_CAP_CANONICAL_FAILURE_CLOSURE`: 0 rows (as of this report date; post-#1669
+deployments will populate this action for every cap-hit session via the V2 happy path).
 
-**Q6 verdict: CANNOT EVALUATE** — cleanupStaleSessions path untested; orchestration cap uses
-V2 dispatch path which does not emit this sentinel.
+**Q6 verdict: CANNOT EVALUATE (pre-#1669)** — cleanupStaleSessions path untested; orchestration
+cap uses V2 dispatch path which did not emit a queryable sentinel prior to Task #1669.
+
+**Post-#1669 re-run criteria:** Query `ORCHESTRATION_CAP_CANONICAL_FAILURE_CLOSURE` (not
+`WATCHDOG_CANONICAL_FAILURE_CLOSURE`) for orchestration-cap verification. Every future
+cap-hit session must produce one `ORCHESTRATION_CAP_CANONICAL_FAILURE_CLOSURE` row paired
+with a `session_wallclock_cap_exceeded` row for the same sessionId.
 
 ### Q7 — Full Status/Publication Distribution
 
@@ -236,7 +249,7 @@ new detection entries (2026-05-22 UTC) — all `detectionOnly: true`, no repairs
 | Q3 Watchdog-specific | CANNOT EVALUATE | No stuck sessions post-deploy |
 | Q4 Failed coverage | PASS (new sessions) | Session 2501 ✓; watchdog path untested |
 | Q5 Canonical overwrite | PASS | 0 mutations |
-| Q6 Repair events | CANNOT EVALUATE | WATCHDOG_CANONICAL_FAILURE_CLOSURE = 0 |
+| Q6 Repair events | CANNOT EVALUATE (pre-#1669) | WATCHDOG_CANONICAL_FAILURE_CLOSURE = 0; ORCHESTRATION_CAP_CANONICAL_FAILURE_CLOSURE = 0 — sentinel now on V2 path per Task #1669 |
 | Q7 NULL ratio post-deploy | PASS | Session 2501 in correct bucket |
 | Q8 Scanner idempotency | PASS | No leakage |
 
@@ -253,10 +266,12 @@ new detection entries (2026-05-22 UTC) — all `detectionOnly: true`, no repairs
 1. Deploy SHA is unverifiable (no git hash in logs or endpoints).
 2. `cleanupStaleSessions` watchdog path (`WATCHDOG_CANONICAL_FAILURE_CLOSURE`) is untested —
    this requires a session that is `in_progress` with no phase activity for ≥15 minutes.
-3. The orchestration cap code at `routes.ts:813–820` that should emit
-   `WATCHDOG_CANONICAL_FAILURE_CLOSURE` appears to be **superseded by V2 terminal outcome
-   dispatch** in the current build — this path may no longer execute. This needs a follow-up
-   investigation to confirm whether routes.ts:813–820 is dead code or merely non-triggered.
+3. ~~The orchestration cap code at `routes.ts:813–820`~~ **RESOLVED by Task #1669** — the
+   `routes.ts:813–820` catch block is a legitimate error-handling fallback (not dead code), but
+   was proven unreachable in practice because `persistCanonicalTerminalState` always succeeds.
+   `ORCHESTRATION_CAP_CANONICAL_FAILURE_CLOSURE` is now emitted on the V2 happy path. Future
+   verifications should query `ORCHESTRATION_CAP_CANONICAL_FAILURE_CLOSURE`, not
+   `WATCHDOG_CANONICAL_FAILURE_CLOSURE`, for orchestration-cap sessions.
 4. The 30 historical NULL watchdog rows (sessions with `failure_reason='Session stuck —
    cleaned up by watchdog'`) remain unrepaired. These are all pre-deploy residuals.
 
@@ -267,12 +282,20 @@ new detection entries (2026-05-22 UTC) — all `detectionOnly: true`, no repairs
 Session 2501's termination sequence reveals a V2 terminal outcome dispatch path that
 supersedes the explicit orchestration-cap block at `routes.ts:813–820`. The V2 path:
 - Sets `publication_state='failed'` correctly ✓
-- Does **NOT** emit `WATCHDOG_CANONICAL_FAILURE_CLOSURE` ✗
+- Did **NOT** emit `WATCHDOG_CANONICAL_FAILURE_CLOSURE` ✗ (prior to Task #1669)
 
-This means the `WATCHDOG_CANONICAL_FAILURE_CLOSURE` sentinel is now only reachable via
-`cleanupStaleSessions` (stuck `in_progress` sessions, 15-min threshold). A session stuck
-at 15+ minutes would need to occur in production, and the `stuck-session-recovery` worker
-would need to fire, to generate the first `WATCHDOG_CANONICAL_FAILURE_CLOSURE` row.
+**Task #1669 resolution:** `ORCHESTRATION_CAP_CANONICAL_FAILURE_CLOSURE` is now emitted
+on the V2 happy path (after `persistCanonicalTerminalState` succeeds). The `routes.ts:813–820`
+catch block has been corrected to also emit `ORCHESTRATION_CAP_CANONICAL_FAILURE_CLOSURE`
+(replacing the semantically incorrect `WATCHDOG_CANONICAL_FAILURE_CLOSURE`) for consistency
+with the active V2 path. `WATCHDOG_CANONICAL_FAILURE_CLOSURE` is reserved exclusively for:
+- `storage.ts:cleanupStaleSessions` (stuck-in-progress watchdog)
+- `routes.ts:~3896` (synthesis-stall watchdog)
+- `routes.ts:~851` (max-runtime 30-min hard stop)
+
+This means `WATCHDOG_CANONICAL_FAILURE_CLOSURE` is now reachable only via those three paths,
+while `ORCHESTRATION_CAP_CANONICAL_FAILURE_CLOSURE` is the correct sentinel for the
+orchestration wall-clock cap path (every cap-hit session will emit it).
 
 ---
 
@@ -298,9 +321,10 @@ was not reproduced; its root cause is not attributable to a schema mismatch.
 
 ## Recommended Follow-Up Tasks
 
-1. **Investigate whether routes.ts:813–820 is dead code** — if V2 terminal outcome dispatch
-   always fires first, the `WATCHDOG_CANONICAL_FAILURE_CLOSURE` sentinel in that block never
-   executes. Clarify the conditions under which each path fires.
+1. ~~**Investigate whether routes.ts:813–820 is dead code**~~ **RESOLVED by Task #1669** —
+   the block is a legitimate catch fallback (not dead code) but was proven unreachable because
+   `persistCanonicalTerminalState` never throws. `ORCHESTRATION_CAP_CANONICAL_FAILURE_CLOSURE`
+   is now emitted on the active V2 path.
 2. **Create a genuine stuck session** — engineer a session that intentionally stalls for 15+
    minutes (e.g., disable the OpenAI key temporarily or use a test provider that returns 429s)
    to trigger `cleanupStaleSessions` and verify `WATCHDOG_CANONICAL_FAILURE_CLOSURE` + 
@@ -309,6 +333,61 @@ was not reproduced; its root cause is not attributable to a schema mismatch.
    deployed git commit hash, enabling future deploy-boundary verification.
 4. **Repair historical NULL rows** — the 30 pre-deploy NULL watchdog rows remain. Consider
    running a targeted repair via the admin API or a one-shot script.
+
+---
+
+## Task #1669 Resolution — Orchestration-Cap Terminal Path / Dead Sentinel Ambiguity
+
+**Resolved: 2026-05-22**
+
+### Sentinel Call-Graph (all four events)
+
+| Event | Emission Site(s) | Condition |
+|---|---|---|
+| `session_wallclock_cap_exceeded` | `routes.ts:789` | Always fires when orchestration wall-clock cap is hit |
+| `ORCHESTRATION_CAP_CANONICAL_FAILURE_CLOSURE` | `routes.ts` (V2 happy path, after `persistCanonicalTerminalState` succeeds) | Every cap-hit session — V2 path is the active path (100% of production cap hits) |
+| `ORCHESTRATION_CAP_CANONICAL_FAILURE_CLOSURE` | `routes.ts` (catch fallback block) | Only if `persistCanonicalTerminalState` throws — unreachable in practice (0 production triggers) |
+| `WATCHDOG_CANONICAL_FAILURE_CLOSURE` | `storage.ts:2645` (`cleanupStaleSessions`) | Session `in_progress` with no activity ≥15 min |
+| `WATCHDOG_CANONICAL_FAILURE_CLOSURE` | `routes.ts:851` | Session exceeds 30-min hard maximum runtime |
+| `WATCHDOG_CANONICAL_FAILURE_CLOSURE` | `routes.ts:3896` | Synthesis-stall watchdog (synthesis lease expired, no heartbeat) |
+| `v2_terminal_outcome_dispatched` | terminal-outcome module (inside `persistCanonicalTerminalState`) | Every V2 terminal write — fired on the cap path, watchdog path (if V2), and normal completions |
+
+### Reachability of routes.ts:813–820
+
+The block at lines 813–820 (now ~837–852 after insertion) is inside a `catch(capErr)` clause
+wrapping `persistCanonicalTerminalState`. It is reachable only if that function throws. In
+production, this has never happened: 16 of 16 cap-hit sessions used the V2 path, 0 triggered
+the catch block. The block is **not dead code** — it is a legitimate error-handling fallback —
+but it was **unreachable in practice** and emitted the semantically wrong sentinel.
+
+### Resolution Applied (Option B)
+
+`ORCHESTRATION_CAP_CANONICAL_FAILURE_CLOSURE` is now emitted **unconditionally** on the V2
+happy path (fire-and-forget, after `persistCanonicalTerminalState` succeeds). The catch block
+was also corrected to emit `ORCHESTRATION_CAP_CANONICAL_FAILURE_CLOSURE` instead of
+`WATCHDOG_CANONICAL_FAILURE_CLOSURE` so that the sentinel is consistent regardless of which
+branch executes. The `routes.ts` source field distinguishes the two:
+- Happy path: `source: "runSequentialLoop.orchestration_cap_v2_path"`
+- Fallback:   `source: "runSequentialLoop.orchestration_cap_fallback"`
+
+### Updated Q6 Verification Criteria (post-#1669)
+
+For future verifications of the orchestration-cap path, use:
+
+```sql
+SELECT action, COUNT(*) AS cnt, MIN(created_at), MAX(created_at)
+FROM audit_logs
+WHERE action IN (
+  'ORCHESTRATION_CAP_CANONICAL_FAILURE_CLOSURE',   -- orchestration wall-clock cap (active path)
+  'WATCHDOG_CANONICAL_FAILURE_CLOSURE',             -- stuck-session / synthesis-stall / max-runtime
+  'TERMINAL_PUBLICATION_STATE_REPAIRED',
+  'NULL_PUBLICATION_STATE_REPAIRED'
+)
+GROUP BY action;
+```
+
+A healthy cap-hit session must produce both `session_wallclock_cap_exceeded` AND
+`ORCHESTRATION_CAP_CANONICAL_FAILURE_CLOSURE` for the same `sessionId`.
 
 ---
 
