@@ -20,10 +20,18 @@
 --   is wrapped in a defensive DO-block that only runs when the column is physically present
 --   (i.e. in dev and production after `db:push`). On the fresh-apply fixture it is a no-op.
 --
+-- NOT VALID RATIONALE (updated from original strict apply):
+--   Production has legacy terminal rows with NULL publication_state that pre-date the V2
+--   publication path. Without NOT VALID, ALTER TABLE validates all existing rows and fails
+--   on any pre-existing violation, crashing the server on boot. NOT VALID adds the constraint
+--   immediately — blocking ALL new bad writes — while deferring validation of existing rows
+--   to the hourly post-v2-null-publication-scanner, which repairs the backlog automatically.
+--   Run `VALIDATE CONSTRAINT sessions_terminal_publication_state_not_null` after the scanner
+--   reports zero violations to complete the formal validation.
+--
 -- PRE-CONDITION (production):
---   Run `npx tsx scripts/post-deploy-null-terminal-audit.ts` and confirm exit 0 before applying.
---   If the script exits non-zero, stop — do NOT apply this migration until all violations are
---   resolved. Task #1634 (POST-V2-SCANNER) must report PASS before applying to production.
+--   None required for NOT VALID application. For VALIDATE CONSTRAINT: run
+--   `npx tsx scripts/post-deploy-null-terminal-audit.ts --all-time` and confirm exit 0.
 
 DO $$
 BEGIN
@@ -46,7 +54,7 @@ BEGIN
             'knowledge_gap', 'hardlocked', 'hardlocked_reviewable'
           )
           OR publication_state IS NOT NULL
-        );
+        ) NOT VALID;
     END IF;
   END IF;
 END
