@@ -1,0 +1,325 @@
+Yes. Ask for one consolidated dump so we stop chasing fragments.
+
+CODE DUMP REQUEST — FULL RELEASE BLOCKER / RUNTIME FAILURE BUNDLE
+Purpose:
+Stop guessing. Provide the complete evidence needed to fix all remaining release blockers:
+- active failed/NULL publication_state leak
+- verify-publication-invariant failure
+- migration 0057 constraint impact
+- integration-1627 failure after constraint
+- QA CSRF readiness failure
+- watchdog/orchestration/finalization failure paths
+- duplicate terminalization/idempotency risks
+- deploy SHA / diagnostics gap
+Do not summarize.
+Do not omit because it is long.
+Include exact code, grep output, SQL output, command output, and failing logs.
+============================================================
+SECTION 1 — CURRENT FAILING COMMANDS
+============================================================
+Run and include exact output:
+npm run check
+npm run build
+npm run test
+npm run test:unit
+npm run test:contracts
+npm run test:dom
+npm run verify-migrations
+npm run verify-publication-invariant
+npx vitest run --config vitest.integration.config.ts tests/integration/runtime-invariant-enforcement-1627.test.ts
+npm run qa-buyer-persona
+If any command is unavailable, state NOT FOUND / COMMAND MISSING.
+============================================================
+SECTION 2 — CURRENT NULL publication_state VIOLATIONS
+============================================================
+Run dev SQL and include exact output:
+SELECT
+  id,
+  status,
+  publication_state,
+  failure_reason,
+  final_status,
+  output_status,
+  final_public_answer_source,
+  synthesis_failure_class,
+  created_at,
+  updated_at,
+  completed_at
+FROM sessions
+WHERE publication_state IS NULL
+  AND status IN (
+    'failed',
+    'completed',
+    'completed_with_errors',
+    'knowledge_gap',
+    'hardlocked',
+    'hardlocked_reviewable'
+  )
+ORDER BY created_at DESC, id DESC;
+Also:
+SELECT
+  status,
+  failure_reason,
+  COUNT(*) AS count,
+  MIN(created_at) AS first_seen,
+  MAX(created_at) AS last_seen
+FROM sessions
+WHERE publication_state IS NULL
+  AND status IN (
+    'failed',
+    'completed',
+    'completed_with_errors',
+    'knowledge_gap',
+    'hardlocked',
+    'hardlocked_reviewable'
+  )
+GROUP BY status, failure_reason
+ORDER BY count DESC;
+Also run the same with last 24h filter:
+WHERE created_at >= NOW() - INTERVAL '24 hours'
+============================================================
+SECTION 3 — ACTIVE WRITER SEARCH
+============================================================
+Run and include exact output:
+grep -R "Session failed" -n server shared scripts tests
+grep -R "failureReason.*Session failed" -n server shared scripts tests
+grep -R "markSessionFailedWithRetry" -n server shared scripts tests
+grep -R "updateSessionStatus.*failed" -n server shared scripts tests
+grep -R "status.*failed" -n server shared scripts tests
+grep -R "failSession" -n server shared scripts tests
+grep -R "degradeSession" -n server shared scripts tests
+grep -R "hardlockSession" -n server shared scripts tests
+grep -R "db.update(sessions)" -n server shared scripts tests
+grep -R "publication_state.*NULL" -n server shared scripts tests migrations
+grep -R "publicationState.*null" -n server shared scripts tests migrations
+For every result that can write terminal status, include the full surrounding function.
+============================================================
+SECTION 4 — STORAGE / TERMINAL WRITERS
+============================================================
+Include full code for:
+server/storage.ts:
+- markSessionFailedWithRetry
+- updateSessionStatus
+- updateSessionPublicationState
+- repairNullPublicationStates
+- persistTerminalTruthAtomic
+- any raw db.update(sessions) touching status/publication/final fields
+server/lib/runtime/session-state-transitions.ts:
+- failSession
+- degradeSession
+- markSessionCompleted
+- hardlockSession
+- any helper that writes terminal status
+server/lib/runtime/terminal-closure.ts:
+- ensureCanonicalTerminalClosure
+- fallback failure paths
+server/lib/runtime/terminal-outcome/persist-terminal-outcome.ts:
+- persistTerminalOutcome
+- publication mapping helpers
+server/lib/runtime/finalization-gate.ts:
+- persistCanonicalTerminalState
+- any terminal persistence callsite
+============================================================
+SECTION 5 — WATCHDOG / ORCHESTRATION / FINALIZATION PATHS
+============================================================
+Include full code for:
+server/index.ts:
+- cleanupStaleSessions / stuck-session-recovery worker
+- post-v2-null-publication-scanner
+- finalization-stall watchdog
+- startup recovery sweeps
+server/routes.ts around:
+- orchestration cap
+- runSequentialLoop failure handling
+- session creation/failure paths
+- routes.ts:780-860
+Run and include:
+grep -R "WATCHDOG_CANONICAL_FAILURE_CLOSURE" -n server shared tests scripts
+grep -R "ORCHESTRATION_CAP_CANONICAL_FAILURE_CLOSURE" -n server shared tests scripts
+grep -R "session_wallclock_cap_exceeded" -n server shared tests scripts
+grep -R "cleanupStaleSessions" -n server shared tests scripts
+grep -R "stuck-session" -n server shared tests scripts
+grep -R "orchestration cap" -n server shared tests scripts
+grep -R "FinalizationGateFailure" -n server shared tests scripts
+============================================================
+SECTION 6 — MIGRATION 0057 / DB CONSTRAINT
+============================================================
+Include full contents:
+migrations/0057_sessions_terminal_publication_state_not_null.sql
+migrations/_journal.json
+Run:
+grep -R "0057" -n migrations server scripts tests
+grep -R "terminal_publication_state" -n migrations server scripts tests
+grep -R "publication_state" -n migrations/0057_sessions_terminal_publication_state_not_null.sql
+Run DB constraint check:
+SELECT
+  conname,
+  convalidated,
+  pg_get_constraintdef(oid) AS definition
+FROM pg_constraint
+WHERE conname ILIKE '%publication%'
+   OR conname ILIKE '%terminal%';
+============================================================
+SECTION 7 — REPAIR / AUDIT SCRIPTS
+============================================================
+Include full code:
+scripts/post-deploy-null-terminal-audit.ts
+scripts/repair-null-publication-state.ts
+server/lib/publication-invariant-check.ts
+If missing, state NOT FOUND.
+Run:
+grep -R "post-deploy-null-terminal-audit" -n scripts server tests
+grep -R "repair-null-publication-state" -n scripts server tests
+grep -R "verify-publication-invariant" -n scripts server tests package.json
+grep -R "publication-invariant" -n scripts server tests
+============================================================
+SECTION 8 — FAILING integration-1627
+============================================================
+Include full code:
+tests/integration/runtime-invariant-enforcement-1627.test.ts
+Include exact failure output.
+Run:
+grep -R "repairNullPublicationStates" -n tests/integration tests/unit
+grep -R "publicationState.*null" -n tests/integration tests/unit
+grep -R "publication_state.*NULL" -n tests/integration tests/unit
+============================================================
+SECTION 9 — QA CSRF FAILURE
+============================================================
+Include full code:
+scripts/qa/run-task1572-playwright-ui.ts
+server/lib/csrf.ts
+server/routes.ts admin invite creation route
+server/lib/validation/campaign-runner.ts
+Run and include:
+grep -R "resonance_csrf" -n server scripts tests
+grep -R "CSRF_EXTRACTION_FAILED" -n server scripts tests
+grep -R "cookieJar" -n scripts server tests
+grep -R "x-csrf-token" -n scripts server tests
+grep -R "adminPost" -n scripts server tests
+grep -R "qa-buyer-persona" -n package.json scripts .github .replit
+Include failing qa-buyer-persona log.
+============================================================
+SECTION 10 — DUPLICATE TERMINALIZATION / IDEMPOTENCY
+============================================================
+Include code for paths emitting:
+v2_terminal_outcome_dispatched
+PUBLICATION_STATE_TRANSITION
+RESCUE_PATH_PROMOTED
+REPAIR_PASS_APPLIED
+terminal_authority_applied
+Run:
+grep -R "v2_terminal_outcome_dispatched" -n server shared scripts tests
+grep -R "PUBLICATION_STATE_TRANSITION" -n server shared scripts tests
+grep -R "RESCUE_PATH_PROMOTED" -n server shared scripts tests
+grep -R "REPAIR_PASS_APPLIED" -n server shared scripts tests
+grep -R "terminal_authority_applied" -n server shared scripts tests
+grep -R "already.*terminal" -ni server shared scripts tests
+grep -R "terminalStateLocked" -n server shared scripts tests
+grep -R "isTerminallyClosed" -n server shared scripts tests
+grep -R "isCanonicallyTerminal" -n server shared scripts tests
+Include any idempotency helper code.
+============================================================
+SECTION 11 — DEPLOY SHA / DIAGNOSTICS
+============================================================
+Include full code for:
+/api/admin/runtime-diagnostics
+any /api/version or /health endpoint
+build script that injects git SHA
+package.json scripts related to build/deploy
+Run:
+grep -R "runtime-diagnostics" -n server client scripts tests
+grep -R "gitSha" -n server client scripts tests
+grep -R "GIT_SHA" -n server client scripts tests package.json
+grep -R "buildTimestamp" -n server client scripts tests
+grep -R "health" -n server/routes.ts server/index.ts
+============================================================
+SECTION 12 — STATUS TAXONOMY
+============================================================
+Include full code:
+server/lib/runtime/status-taxonomy.ts
+server/lib/runtime/session-state-guards.ts
+all terminal status constants in server/index.ts and storage.ts
+Run:
+grep -R "TERMINAL_STATUSES" -n server shared tests scripts
+grep -R "PROTECTED_TERMINAL_STATUSES" -n server shared tests scripts
+grep -R "STATUS_TO_PUBLICATION_STATE" -n server shared tests scripts
+grep -R "completed_with_errors" -n server shared tests scripts | head -200
+grep -R "hardlocked_reviewable" -n server shared tests scripts | head -200
+grep -R "degraded" -n server shared tests scripts | head -200
+============================================================
+SECTION 13 — PRODUCTION SAFE SNAPSHOT
+============================================================
+If production DB access is available, run read-only queries only:
+SELECT
+  status,
+  publication_state,
+  COUNT(*) AS count
+FROM sessions
+WHERE status IN (
+  'failed',
+  'completed',
+  'completed_with_errors',
+  'knowledge_gap',
+  'hardlocked',
+  'hardlocked_reviewable'
+)
+GROUP BY status, publication_state
+ORDER BY count DESC;
+SELECT
+  id,
+  status,
+  publication_state,
+  failure_reason,
+  created_at,
+  updated_at
+FROM sessions
+WHERE publication_state IS NULL
+  AND status IN (
+    'failed',
+    'completed',
+    'completed_with_errors',
+    'knowledge_gap',
+    'hardlocked',
+    'hardlocked_reviewable'
+  )
+ORDER BY created_at DESC
+LIMIT 200;
+SELECT
+  action,
+  COUNT(*) AS count,
+  MIN(created_at) AS first_seen,
+  MAX(created_at) AS last_seen
+FROM audit_logs
+WHERE action IN (
+  'WATCHDOG_CANONICAL_FAILURE_CLOSURE',
+  'v2_terminal_outcome_dispatched',
+  'PUBLICATION_STATE_TRANSITION',
+  'RESCUE_PATH_PROMOTED',
+  'REPAIR_PASS_APPLIED',
+  'TERMINAL_STATE_TRANSITION_APPLIED'
+)
+GROUP BY action
+ORDER BY count DESC;
+If unavailable, state ACCESS GAP.
+============================================================
+SECTION 14 — FINAL INDEX
+============================================================
+End with a table:
+Problem | Evidence file/section | suspected writer/path | fixed? yes/no | test covering it | remaining blocker
+Problems:
+- active failed/NULL leak
+- all-time NULL backlog
+- migration 0057 application
+- integration-1627 failure
+- QA CSRF failure
+- duplicate terminalization
+- watchdog path ambiguity
+- deploy SHA gap
+
+Ask for it as one local markdown file, not pasted chat, if possible:
+
+Write the dump to:
+.local/forensics/full-release-blocker-code-dump/FULL_CODE_DUMP.md
+Do not store secrets.
+Do not include prompts/user content.
+Then tell me the file path only.

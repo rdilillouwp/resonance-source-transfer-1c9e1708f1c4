@@ -2748,3 +2748,9 @@ id = "nNoW1kH_ASqVXQTGXuQGN"
 uri = "file://reports/task-1635-concurrent-finalization-race.md"
 type = "text"
 title = "Task #1635 — Concurrent Finalization Race Report"
+
+[[outputs]]
+id = "2-mXLCPYyu_OaNrQKUsij"
+uri = "file://.local/forensics/full-release-blocker-code-dump/FULL_CODE_DUMP.md"
+type = "text"
+title = "RESONANCE Full Release-Blocker Forensics Dump"
