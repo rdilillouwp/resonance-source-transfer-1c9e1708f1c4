@@ -1939,7 +1939,9 @@ export class DatabaseStorage implements IStorage {
         // columns from being downgraded. Only skip when BOTH conditions hold: already in a
         // successful terminal state AND publication_state is already set. If publication_state
         // is still NULL the write proceeds so the session doesn't remain publication-orphaned.
-        await db.update(sessions)
+        // .returning({ id: sessions.id }) lets us detect the 0-row no-op (WHERE guard fired)
+        // so we can skip side-effect emissions that would produce misleading audit noise.
+        const _msfwr_updatedRows = await db.update(sessions)
           .set(failureFields)
           .where(and(
             eq(sessions.id, sessionId),
@@ -1947,7 +1949,18 @@ export class DatabaseStorage implements IStorage {
               status IN ('completed','completed_with_errors','knowledge_gap','hardlocked','hardlocked_reviewable')
               AND publication_state IS NOT NULL
             )`,
-          ));
+          ))
+          .returning({ id: sessions.id });
+
+        if (_msfwr_updatedRows.length === 0) {
+          // The WHERE guard fired: the session is already in a successful terminal state with
+          // a non-null publication_state. No write occurred, so no state transition happened —
+          // suppress all side-effect emissions to avoid misleading audit/transition noise.
+          console.log(
+            `[markSessionFailedWithRetry] Session ${sessionId}: skipped (already in successful terminal state with non-null publication_state; no downgrade applied)`,
+          );
+          return true;
+        }
 
         // Task #1648 — emit terminal transition event fire-and-forget.
         // nextPublicationState reflects COALESCE logic: preserve existing if set.

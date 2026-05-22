@@ -24,11 +24,21 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 // We intercept the `db` re-exports by mocking the source module. storage.ts
 // imports `db` from "./db" which is "server/db.ts" relative to repo root.
+//
+// Chain shape (Task #1675 update): markSessionFailedWithRetry now uses
+// .returning({ id }) on the sessions update to detect 0-row no-ops and
+// suppress side-effect emissions when the WHERE downgrade-guard fires.
+// The mock chain must expose .returning() after .where() and resolve to
+// a non-empty array so the happy path (>0 rows) proceeds normally.
 const updateMock = vi.fn();
 const setMock = vi.fn();
 const whereMock = vi.fn();
+const returningMock = vi.fn();
 const updateChain = { set: setMock };
 const setChain = { where: whereMock };
+// whereChain is a sync object (Drizzle builder pattern), not a Promise.
+// .returning() is called synchronously; the await is on the entire expression.
+const whereChain = { returning: returningMock };
 
 vi.mock("../../server/db", () => {
   // Reset the chain on every module instantiation. The chain returns
@@ -36,7 +46,11 @@ vi.mock("../../server/db", () => {
   // happy path returns true.
   setMock.mockReturnValue(setChain);
   updateMock.mockReturnValue(updateChain);
-  whereMock.mockResolvedValue(undefined);
+  // .where() returns a builder object (not a promise) so .returning() can chain.
+  whereMock.mockReturnValue(whereChain);
+  // .returning() resolves to a non-empty array → simulates ≥1 row updated,
+  // so the happy-path (>0 rows) branch fires and emitTerminalStateTransition runs.
+  returningMock.mockResolvedValue([{ id: 1 }]);
   return {
     db: { update: updateMock, select: vi.fn(), insert: vi.fn() },
     retryQuery: async <T>(fn: () => Promise<T>) => fn(),
@@ -72,9 +86,13 @@ describe("markSessionFailedWithRetry — invalid bounds still attempt once (Task
     updateMock.mockClear();
     setMock.mockClear();
     whereMock.mockClear();
+    returningMock.mockClear();
     setMock.mockReturnValue(setChain);
     updateMock.mockReturnValue(updateChain);
-    whereMock.mockResolvedValue(undefined);
+    // .where() returns a builder object (not a Promise) so .returning() can chain.
+    whereMock.mockReturnValue(whereChain);
+    // .returning() resolves to a non-empty array → ≥1 row updated → happy path.
+    returningMock.mockResolvedValue([{ id: 1 }]);
   });
 
   afterEach(() => {
@@ -139,7 +157,9 @@ describe("markSessionFailedWithRetry — invalid bounds still attempt once (Task
     // Simulate persistent DB failure. The method should still attempt once
     // (because we normalized to safeMin=1) and then return false from the
     // terminal path — NOT silently return false from a zero-iteration loop.
-    whereMock.mockRejectedValue(new Error("connection refused"));
+    // Task #1675: the failure point is now at .returning() (the sessions update),
+    // not at .where() — so we reject on returningMock to simulate the DB error.
+    returningMock.mockRejectedValue(new Error("connection refused"));
     const { storage } = await import("../../server/storage");
     const result = await storage.markSessionFailedWithRetry(
       12560,
