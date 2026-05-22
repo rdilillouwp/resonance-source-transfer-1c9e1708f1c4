@@ -1,0 +1,140 @@
+Yes. #1661 must be rewritten. The old version is obsolete.
+
+Use this:
+
+#1661 - Stop Active NULL publication_state Leak, Repair All Violations, Then Apply DB Constraint
+## What Changed
+The issue is not 12 rows.
+The evidence dump proves:
+- 5,822 total terminal rows violate publication_state invariant
+- 12 recent rows were created in the last 24h
+- the recent rows prove an active writer still exists
+- repair script does not exist yet
+- migration 0057 will fail because PostgreSQL validates all existing rows
+- boot scanner alone is not enough
+## Correct Order
+1. Identify and stop the active writer creating recent failed/NULL rows
+2. Write targeted dry-run/apply repair script
+3. Repair all 5,822 violating rows, not just 12
+4. Re-run invariant audit with all-time scope
+5. Apply migration 0057 in dev
+6. Verify DB constraint exists and validates
+7. Repeat audit/repair/migration safely in production
+## Hard Blocker
+Do not repair first and call it done.
+If the active leak is not stopped, the table will refill and migration 0057 will either fail or become a fragile patch.
+## Required Active Leak Investigation
+The 12 recent rows all show:
+status = failed
+publication_state = NULL
+failure_reason = "Session failed"
+This strongly indicates a path calling failure handling without passing a specific reason, likely:
+- test harness
+- task-agent integration run
+- markSessionFailedWithRetry default path
+- route-level failSession fallback
+- storage.updateSessionStatus fallback
+- legacy terminal closure path
+- integration tests hitting real dev DB
+Find the exact writer before repair.
+Search and inspect:
+- `"Session failed"`
+- `failureReason ?? "Session failed"`
+- `markSessionFailedWithRetry(`
+- `updateSessionStatus(... "failed"`
+- `failSession(`
+- `status: "failed"`
+- `.set({ status: "failed"`
+- test setup creating failed sessions
+- integration tests using real DATABASE_URL
+Acceptance:
+- exact code path identified
+- fixed so failed terminal writes always include publication_state="failed"
+- regression test added
+- recent 24h audit no longer produces new failed/NULL rows after fix
+## Required Repair Script
+Create:
+scripts/repair-null-publication-state.ts
+Must support:
+--dry-run
+--apply
+--all-time
+--since ISO_TIMESTAMP optional
+--limit optional
+Default mode must be dry-run.
+Dry-run prints every affected row:
+- id
+- status
+- current publication_state
+- mapped publication_state
+- failure_reason
+- created_at
+- updated_at
+Apply mode updates only with:
+WHERE id = $id
+AND publication_state IS NULL
+No deletes.
+No status changes.
+No overwriting non-null publication_state.
+## Required Mapping
+failed                → failed
+completed             → certified
+completed_with_errors → advisory
+knowledge_gap         → withheld
+hardlocked            → withheld
+hardlocked_reviewable → withheld
+Unknown status:
+- print ERROR_UNKNOWN_TERMINAL_STATUS
+- do not repair row
+- exit 1
+## Batch Strategy
+Because there are 5,822 rows, row-by-row repair is acceptable only if audited clearly, but batched SQL is preferred.
+Preferred grouped update:
+UPDATE sessions
+SET publication_state = 'failed'
+WHERE publication_state IS NULL
+AND status = 'failed';
+Repeat for each mapped status.
+But dry-run must print exact IDs before applying.
+## Migration 0057 Strategy
+Option A — strict:
+- repair all rows first
+- audit returns 0
+- apply 0057 normally
+Option B — safer rollout:
+- apply CHECK constraint NOT VALID to block new violations
+- repair old rows
+- VALIDATE CONSTRAINT after repair
+Recommendation: use NOT VALID if migration framework supports it, because it blocks new bad writes without waiting for historical cleanup.
+But do not change migration strategy silently. If switching to NOT VALID, update migration 0057 explicitly and document why.
+## Required Verification
+Before migration:
+npx tsx scripts/post-deploy-null-terminal-audit.ts --all-time
+Must return 0.
+Then apply migration 0057.
+Then verify constraint via pg_constraint, not destructive inserts.
+If testing invalid insert/update, wrap in:
+BEGIN;
+-- invalid terminal NULL write, expect constraint failure
+ROLLBACK;
+## Production Rules
+Production flow must be:
+1. dry-run
+2. print exact rows/counts
+3. human approval
+4. apply repair
+5. audit all-time = 0
+6. apply migration
+7. verify constraint
+No production UPDATE without dry-run.
+## Done Looks Like
+- active writer fixed
+- repair script exists
+- all 5,822 dev rows repaired
+- all-time audit exits 0
+- migration 0057 applies cleanly
+- constraint verified
+- production dry-run completed
+- production repair/migration only after explicit approval
+
+The key change: this is now two tasks in one unless they split it — active leak fix plus historical repair. Do not let the agent repair 5,822 rows while leaving the writer alive.
