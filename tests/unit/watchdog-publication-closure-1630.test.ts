@@ -664,6 +664,106 @@ describe("INV-11 — watchdog-specific static guard: detects raw failed write wi
   });
 });
 
+// ─── INV-12 — TERMINAL_STATUSES_FOR_SCAN ⊆ STATUS_TO_PUBLICATION_STATE ───
+//
+// Task #1637: static parity guard. Every status listed in
+// TERMINAL_STATUSES_FOR_SCAN in server/index.ts must have an EXPLICIT entry
+// in STATUS_TO_PUBLICATION_STATE (no silent fallback-only coverage).
+// This test fails loudly when a new terminal status is added to one
+// structure without updating the other.
+
+describe("INV-12 — TERMINAL_STATUSES_FOR_SCAN ⊆ STATUS_TO_PUBLICATION_STATE: static parity guard", () => {
+  const indexSrc = readFileSync(
+    resolve(__dirname, "../../server/index.ts"),
+    "utf8",
+  );
+
+  // Extract the TERMINAL_STATUSES_FOR_SCAN array literal from source.
+  // Matches: const TERMINAL_STATUSES_FOR_SCAN = ["...", "..."] as const;
+  function extractTerminalStatusesForScan(src: string): string[] {
+    const match = src.match(/TERMINAL_STATUSES_FOR_SCAN\s*=\s*\[([^\]]+)\]/);
+    if (!match) return [];
+    return match[1]
+      .split(",")
+      .map(s => s.trim().replace(/['"]/g, "").trim())
+      .filter(Boolean);
+  }
+
+  // Extract the STATUS_TO_PUBLICATION_STATE record keys from source.
+  // Matches: const STATUS_TO_PUBLICATION_STATE: Record<string, string> = { key: "...", ... };
+  function extractStatusToPublicationStateKeys(src: string): string[] {
+    const match = src.match(/STATUS_TO_PUBLICATION_STATE[^=]*=\s*\{([^}]+)\}/);
+    if (!match) return [];
+    return match[1]
+      .split(",")
+      .map(line => line.trim().split(":")[0].trim().replace(/['"]/g, "").trim())
+      .filter(Boolean);
+  }
+
+  it("TERMINAL_STATUSES_FOR_SCAN array is present in server/index.ts", () => {
+    const statuses = extractTerminalStatusesForScan(indexSrc);
+    expect(statuses.length, "TERMINAL_STATUSES_FOR_SCAN must not be empty").toBeGreaterThan(0);
+  });
+
+  it("STATUS_TO_PUBLICATION_STATE record is present in server/index.ts", () => {
+    const keys = extractStatusToPublicationStateKeys(indexSrc);
+    expect(keys.length, "STATUS_TO_PUBLICATION_STATE must not be empty").toBeGreaterThan(0);
+  });
+
+  it("every status in TERMINAL_STATUSES_FOR_SCAN has an explicit entry in STATUS_TO_PUBLICATION_STATE", () => {
+    const scanStatuses = extractTerminalStatusesForScan(indexSrc);
+    const mappingKeys = extractStatusToPublicationStateKeys(indexSrc);
+    const mappingSet = new Set(mappingKeys);
+
+    for (const status of scanStatuses) {
+      expect(
+        mappingSet.has(status),
+        `status "${status}" is in TERMINAL_STATUSES_FOR_SCAN but missing from STATUS_TO_PUBLICATION_STATE — add an explicit mapping entry`,
+      ).toBe(true);
+    }
+  });
+
+  it("every key in STATUS_TO_PUBLICATION_STATE is present in TERMINAL_STATUSES_FOR_SCAN (no orphan mappings)", () => {
+    const scanStatuses = extractTerminalStatusesForScan(indexSrc);
+    const mappingKeys = extractStatusToPublicationStateKeys(indexSrc);
+    const scanSet = new Set(scanStatuses);
+
+    for (const key of mappingKeys) {
+      expect(
+        scanSet.has(key),
+        `key "${key}" is in STATUS_TO_PUBLICATION_STATE but not in TERMINAL_STATUSES_FOR_SCAN — either add to scan list or remove orphan mapping`,
+      ).toBe(true);
+    }
+  });
+
+  it("known terminal statuses are all present in both structures", () => {
+    const KNOWN_TERMINAL_STATUSES = [
+      "completed",
+      "completed_with_errors",
+      "knowledge_gap",
+      "failed",
+      "hardlocked",
+      "hardlocked_reviewable",
+    ];
+    const scanStatuses = extractTerminalStatusesForScan(indexSrc);
+    const mappingKeys = extractStatusToPublicationStateKeys(indexSrc);
+    const scanSet = new Set(scanStatuses);
+    const mappingSet = new Set(mappingKeys);
+
+    for (const status of KNOWN_TERMINAL_STATUSES) {
+      expect(scanSet.has(status), `known status "${status}" missing from TERMINAL_STATUSES_FOR_SCAN`).toBe(true);
+      expect(mappingSet.has(status), `known status "${status}" missing from STATUS_TO_PUBLICATION_STATE`).toBe(true);
+    }
+  });
+
+  it("the fallback ?? 'failed' exists in the scanner block (safety net present)", () => {
+    expect(
+      indexSrc,
+      'server/index.ts scanner must contain a ?? "failed" fallback for unknown statuses',
+    ).toContain(`?? "failed"`);
+  });
+});
+
 // ─── Utility: extract function body block from source ─────────────────────
 
 function extractFunctionBlock(src: string, fnName: string): string {

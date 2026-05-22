@@ -5331,19 +5331,19 @@ Return ONLY the question text, nothing else.`,
             ` (withholdRecommended, severity=${_driftForce.severity},` +
             ` reasons=${_driftForce.driftReasons.join(",")})`,
         );
-        (canonicalDecision.decision as Record<string, unknown>).state =
+        (canonicalDecision.decision as unknown as Record<string, unknown>).state =
           "withheld";
         // Use template literal to satisfy Task #1250 rule-5 audit
         // (which scans for double/single-quoted "WITHHELD_OTHER" literal).
-        (canonicalDecision.decision as Record<string, unknown>).reasonCode =
+        (canonicalDecision.decision as unknown as Record<string, unknown>).reasonCode =
           `WITHHELD_OTHER`;
-        (canonicalDecision.decision as Record<string, unknown>).advisoryEligible =
+        (canonicalDecision.decision as unknown as Record<string, unknown>).advisoryEligible =
           false;
-        (canonicalDecision as Record<string, unknown>).finalStatus = "degraded";
-        (canonicalDecision as Record<string, unknown>).outputStatus = "withheld";
-        (canonicalDecision as Record<string, unknown>).withholdReason =
+        (canonicalDecision as unknown as Record<string, unknown>).finalStatus = "degraded";
+        (canonicalDecision as unknown as Record<string, unknown>).outputStatus = "withheld";
+        (canonicalDecision as unknown as Record<string, unknown>).withholdReason =
           "structural_validation_failed";
-        (canonicalDecision as Record<string, unknown>).advisoryReason = null;
+        (canonicalDecision as unknown as Record<string, unknown>).advisoryReason = null;
       } else {
         // High/medium severity with usable remainder OR medium constraint drift:
         // answer overclaims or omits governing constraints but still carries
@@ -5353,17 +5353,17 @@ Return ONLY the question text, nothing else.`,
             ` (severity=${_driftForce.severity},` +
             ` reasons=${_driftForce.driftReasons.join(",")})`,
         );
-        (canonicalDecision.decision as Record<string, unknown>).state =
+        (canonicalDecision.decision as unknown as Record<string, unknown>).state =
           "advisory";
-        (canonicalDecision.decision as Record<string, unknown>).reasonCode =
+        (canonicalDecision.decision as unknown as Record<string, unknown>).reasonCode =
           "ADVISORY_TRUST_DEGRADED";
-        (canonicalDecision.decision as Record<string, unknown>).advisoryEligible =
+        (canonicalDecision.decision as unknown as Record<string, unknown>).advisoryEligible =
           true;
-        (canonicalDecision as Record<string, unknown>).finalStatus = "degraded";
-        (canonicalDecision as Record<string, unknown>).outputStatus = "advisory";
-        (canonicalDecision as Record<string, unknown>).advisoryReason =
+        (canonicalDecision as unknown as Record<string, unknown>).finalStatus = "degraded";
+        (canonicalDecision as unknown as Record<string, unknown>).outputStatus = "advisory";
+        (canonicalDecision as unknown as Record<string, unknown>).advisoryReason =
           "structural_validation_only";
-        (canonicalDecision as Record<string, unknown>).withholdReason = null;
+        (canonicalDecision as unknown as Record<string, unknown>).withholdReason = null;
       }
     }
     // low severity: metadata-only — no state override.

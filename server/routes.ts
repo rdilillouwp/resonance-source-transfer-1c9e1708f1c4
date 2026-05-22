@@ -6497,6 +6497,32 @@ export async function registerRoutes(
     res.json({ authenticated: true });
   });
 
+  // Task #1637 — Publication invariant check: terminal sessions with NULL publication_state.
+  // Run immediately after deploy to detect new violations introduced by the release.
+  // Optional ?since=<ISO> query param (defaults to 24h ago).
+  app.get("/api/admin/publication-invariant-check", async (req, res) => {
+    if (!(await requireAdminToken(req, res))) return;
+    try {
+      const sinceParam = req.query.since as string | undefined;
+      let since: Date;
+      if (sinceParam) {
+        since = new Date(sinceParam);
+        if (isNaN(since.getTime())) {
+          res.status(400).json({ error: "Invalid ?since value — must be ISO 8601 timestamp" });
+          return;
+        }
+      } else {
+        since = new Date(Date.now() - 24 * 60 * 60 * 1000);
+      }
+      const { runPublicationInvariantCheck } = await import("./lib/publication-invariant-check");
+      const result = await runPublicationInvariantCheck(since);
+      res.json(result);
+    } catch (err: any) {
+      logApiError(req, err, "publication-invariant-check");
+      res.status(500).json({ error: "Publication invariant check failed" });
+    }
+  });
+
   app.get("/api/admin/search", async (req, res) => {
     if (!(await requireAdminToken(req, res))) return;
     const q = (req.query.q as string || "").trim();

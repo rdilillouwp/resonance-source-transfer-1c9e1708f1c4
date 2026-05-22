@@ -102,6 +102,16 @@ The application features a two-tier role system (User and Admin) and comprises P
     - **Decision Recovery**: Implements mandatory advisory recovery for safe decision-shaped prompts, preventing hardlocks as `INSUFFICIENT` except for specific canonical codes.
     - **Verified-phase Rescue**: A defense-in-depth rescue mechanism that promotes the last `phase_passed` audit-log body if synthesized output is empty and other conditions are met, ensuring an advisory output.
 
+## Deployment Checklist (Post-Deploy)
+
+After every production deployment, run the publication invariant check to detect any new terminal sessions with NULL `publication_state`:
+
+- **Via workflow**: Run the `verify-publication-invariant` workflow (wraps `npx tsx scripts/post-deploy-null-terminal-audit.ts`)
+- **Via API**: `GET /api/admin/publication-invariant-check` (admin-authenticated; optional `?since=<ISO>`)
+- **Pre/post diff**: Run `npx tsx scripts/post-deploy-null-terminal-audit.ts --baseline` before deploying, then run without `--baseline` after to isolate new violations.
+
+A `[PASS]` result confirms no new terminal NULL sessions were introduced by the release.
+
 ## External Dependencies
 - **Database**: PostgreSQL
 - **AI Providers**: OpenAI GPT, Anthropic Claude, Google Gemini
