@@ -50,6 +50,10 @@ import {
   emitInvariantViolationCaught,
 } from "../publication-lifecycle-audit";
 import { featureFlags } from "../feature-flags";
+import {
+  emitTerminalStateTransition,
+  isTerminalStatusForAudit,
+} from "../terminal-state-transition-audit";
 
 // ─── Task #1334 — formal publication-state invariants (enforcement) ──────
 // Validates the four formal invariants at the persistence boundary.
@@ -469,6 +473,46 @@ export async function persistTerminalOutcome(
   outcome: TerminalOutcome,
 ): Promise<PersistTerminalOutcomeResult> {
   assertTerminalOutcomeV2Enabled("persistTerminalOutcome");
+
+  // Task #1648 — capture pre-write session state for the terminal transition
+  // audit event emitted at each return point below. Fire-and-forget read;
+  // never throws into the write path.
+  let _preWriteStatus: string | null = null;
+  let _preWritePublicationState: string | null = null;
+  try {
+    const _preWriteSession = await storage.getSession(outcome.sessionId);
+    _preWriteStatus = (_preWriteSession?.status as string | null | undefined) ?? null;
+    _preWritePublicationState = (_preWriteSession?.publicationState as string | null | undefined) ?? null;
+  } catch {
+    // non-blocking — audit event will record null for previous state fields
+  }
+
+  // Task #1648 — closure helper that emits the transition event. Uses the
+  // pre-write state captured above. Called before every return point.
+  const _emitTransition = (
+    nextPublicationState: string,
+    nextStatus: string,
+    writerPath: string,
+    closureReason: string | null = null,
+  ): void => {
+    emitTerminalStateTransition(storage, {
+      sessionId: outcome.sessionId,
+      previousStatus: _preWriteStatus,
+      nextStatus,
+      previousPublicationState: _preWritePublicationState,
+      nextPublicationState,
+      writerPath,
+      sourceSubsystem: "finalization",
+      closureReason,
+      publicationReasonCode: outcome.publicationReasonCode ?? null,
+      v2Enabled: true,
+      terminalStateLocked: isTerminalStatusForAudit(_preWriteStatus),
+      watchdogInvolved: false,
+      repairInvolved: false,
+      orchestrationCapInvolved: false,
+      timestamp: new Date().toISOString(),
+    });
+  };
 
   // Defense-in-depth sanitize every user-facing string in the outcome.
   // The resolver already sanitized the body, but a hand-built outcome
@@ -928,6 +972,12 @@ export async function persistTerminalOutcome(
               terminalState: _repairInvResult.payload.finalStatus as string,
               publicationState: _repairInvResult.correctedState,
             });
+            _emitTransition(
+              _repairInvResult.correctedState,
+              String(_repairInvResult.payload.targetStatus),
+              "finalization.repair_invariant_reroute",
+              "invariant_violation_rerouted_after_gate_repair",
+            );
             return { sessionId: outcome.sessionId, publicationState: _repairInvResult.correctedState };
           }
         }
@@ -956,6 +1006,12 @@ export async function persistTerminalOutcome(
           terminalState: finalStatus,
           publicationState: outcome.publicationState,
         });
+        _emitTransition(
+          outcome.publicationState,
+          targetStatus,
+          "finalization.gate_repair_pass",
+          "output_contract_gate_repair_succeeded",
+        );
         return { sessionId: outcome.sessionId, publicationState: outcome.publicationState };
       }
 
@@ -1033,6 +1089,12 @@ export async function persistTerminalOutcome(
         terminalState: "knowledge_gap",
         publicationState: "withheld",
       });
+      _emitTransition(
+        "withheld",
+        "knowledge_gap",
+        "finalization.gate_force_withhold",
+        "output_contract_gate_repair_failed",
+      );
       return { sessionId: outcome.sessionId, publicationState: "withheld" };
     }
   }
@@ -1092,6 +1154,12 @@ export async function persistTerminalOutcome(
         terminalState: _cleanInvResult.payload.finalStatus as string,
         publicationState: _cleanInvResult.correctedState,
       });
+      _emitTransition(
+        _cleanInvResult.correctedState,
+        String(_cleanInvResult.payload.targetStatus),
+        "finalization.invariant_reroute",
+        "invariant_violation_rerouted_at_persist_boundary",
+      );
       return { sessionId: outcome.sessionId, publicationState: _cleanInvResult.correctedState };
     }
   }
@@ -1126,6 +1194,13 @@ export async function persistTerminalOutcome(
     terminalState: finalStatus,
     publicationState: outcome.publicationState,
   });
+
+  _emitTransition(
+    outcome.publicationState,
+    targetStatus,
+    "finalization.gate",
+    null,
+  );
 
   return {
     sessionId: outcome.sessionId,

@@ -121,6 +121,8 @@ import {
 } from "@shared/terminal-outcome";
 import { PROTECTED_TERMINAL_STATUSES, NON_TERMINAL_TARGETS, validateCompletionInvariants } from "./lib/runtime/session-state-guards";
 import { TERMINAL_GUARD_STATUS_SET, PROTECTED_TERMINAL_STATUS_SET } from "./lib/runtime/status-taxonomy";
+import { emitTerminalStateTransition, isTerminalStatusForAudit } from "./lib/runtime/terminal-state-transition-audit";
+import { isTerminalOutcomeV2Enabled } from "./lib/runtime/terminal-outcome/feature-flag";
 import { checkExecutionCoverageOverwrite, checkV1MirrorLegacyWriter } from "./lib/runtime/adaptive-intelligence-guards";
 import {
   deriveTerminalAssessmentFromSession,
@@ -1599,6 +1601,10 @@ export class DatabaseStorage implements IStorage {
       return { success: false, session: current, reason: `Session status is '${current.status}', not 'finalizing'` };
     }
 
+    // Task #1648 — capture pre-write state from the current row (already read above).
+    const _afs_prevStatus = (current.status as string | null | undefined) ?? null;
+    const _afs_prevPubState = ((current as { publicationState?: string | null }).publicationState as string | null | undefined) ?? null;
+
     if (!current.synthesizedOutput || current.synthesizedOutput.trim().length === 0) {
       await db.update(sessions)
         .set({
@@ -1609,6 +1615,24 @@ export class DatabaseStorage implements IStorage {
           updatedAt: new Date(),
         })
         .where(eq(sessions.id, id));
+      // Task #1648 — emit terminal transition for synthesized-output-missing failure.
+      emitTerminalStateTransition(this, {
+        sessionId: id,
+        previousStatus: _afs_prevStatus,
+        nextStatus: "failed",
+        previousPublicationState: _afs_prevPubState,
+        nextPublicationState: _afs_prevPubState ?? "failed",
+        writerPath: "finalization.atomic.synthesized_output_missing",
+        sourceSubsystem: "finalization",
+        closureReason: "synthesizedOutput_null_or_empty",
+        publicationReasonCode: null,
+        v2Enabled: isTerminalOutcomeV2Enabled(),
+        terminalStateLocked: isTerminalStatusForAudit(_afs_prevStatus),
+        watchdogInvolved: false,
+        repairInvolved: false,
+        orchestrationCapInvolved: false,
+        timestamp: new Date().toISOString(),
+      });
       const [failedSession] = await db.select().from(sessions).where(eq(sessions.id, id));
       return { success: false, session: failedSession, reason: "synthesizedOutput is NULL or empty" };
     }
@@ -1630,6 +1654,24 @@ export class DatabaseStorage implements IStorage {
           updatedAt: new Date(),
         })
         .where(eq(sessions.id, id));
+      // Task #1648 — emit terminal transition for baseline-missing downgrade.
+      emitTerminalStateTransition(this, {
+        sessionId: id,
+        previousStatus: _afs_prevStatus,
+        nextStatus: "degraded",
+        previousPublicationState: _afs_prevPubState,
+        nextPublicationState: _afs_prevPubState ?? "advisory",
+        writerPath: "finalization.atomic.baseline_missing",
+        sourceSubsystem: "finalization",
+        closureReason: "baseline_missing_at_completion",
+        publicationReasonCode: null,
+        v2Enabled: isTerminalOutcomeV2Enabled(),
+        terminalStateLocked: isTerminalStatusForAudit(_afs_prevStatus),
+        watchdogInvolved: false,
+        repairInvolved: false,
+        orchestrationCapInvolved: false,
+        timestamp: new Date().toISOString(),
+      });
       const [degraded] = await db.select().from(sessions).where(eq(sessions.id, id));
       return { success: false, session: degraded, reason: "baseline_missing_at_completion" };
     }
@@ -1716,6 +1758,24 @@ export class DatabaseStorage implements IStorage {
       .returning();
 
     if (updated) {
+      // Task #1648 — emit terminal transition for successful atomic finalization.
+      emitTerminalStateTransition(this, {
+        sessionId: id,
+        previousStatus: _afs_prevStatus,
+        nextStatus: updated.status,
+        previousPublicationState: _afs_prevPubState,
+        nextPublicationState: ((updated as { publicationState?: string | null }).publicationState as string | null | undefined) ?? _afs_prevPubState ?? null,
+        writerPath: "finalization.atomic.success",
+        sourceSubsystem: "finalization",
+        closureReason: null,
+        publicationReasonCode: ((updated as { publicationReasonCode?: string | null }).publicationReasonCode as string | null | undefined) ?? null,
+        v2Enabled: isTerminalOutcomeV2Enabled(),
+        terminalStateLocked: isTerminalStatusForAudit(_afs_prevStatus),
+        watchdogInvolved: false,
+        repairInvolved: false,
+        orchestrationCapInvolved: false,
+        timestamp: new Date().toISOString(),
+      });
       return { success: true, session: updated };
     }
 
@@ -1830,6 +1890,21 @@ export class DatabaseStorage implements IStorage {
       );
     }
     const effectiveMaxRetries = bound.normalized;
+
+    // Task #1648 — capture pre-write state once before any retry attempt.
+    let _msfwr_prevStatus: string | null = null;
+    let _msfwr_prevPubState: string | null = null;
+    try {
+      const _msfwr_session = await this.getSession(sessionId);
+      _msfwr_prevStatus = (_msfwr_session?.status as string | null | undefined) ?? null;
+      _msfwr_prevPubState = (_msfwr_session?.publicationState as string | null | undefined) ?? null;
+    } catch {
+      // non-blocking — pre-state fields will be null in the audit event
+    }
+    const _msfwr_errorMsg = errorMessage ?? null;
+    const _msfwr_watchdog = typeof _msfwr_errorMsg === "string" && /watchdog/i.test(_msfwr_errorMsg);
+    const _msfwr_orchCap = typeof _msfwr_errorMsg === "string" && /orchestration/i.test(_msfwr_errorMsg);
+
     for (let attempt = 0; attempt < effectiveMaxRetries; attempt++) {
       try {
         await db.update(phaseExecutions)
@@ -1859,6 +1934,27 @@ export class DatabaseStorage implements IStorage {
           .set(failureFields)
           .where(eq(sessions.id, sessionId));
 
+        // Task #1648 — emit terminal transition event fire-and-forget.
+        // nextPublicationState reflects COALESCE logic: preserve existing if set.
+        const _msfwr_nextPubState = _msfwr_prevPubState ?? "failed";
+        emitTerminalStateTransition(this, {
+          sessionId,
+          previousStatus: _msfwr_prevStatus,
+          nextStatus: "failed",
+          previousPublicationState: _msfwr_prevPubState,
+          nextPublicationState: _msfwr_nextPubState,
+          writerPath: "storage.markSessionFailedWithRetry",
+          sourceSubsystem: "infrastructure",
+          closureReason: _msfwr_errorMsg,
+          publicationReasonCode: null,
+          v2Enabled: isTerminalOutcomeV2Enabled(),
+          terminalStateLocked: isTerminalStatusForAudit(_msfwr_prevStatus),
+          watchdogInvolved: _msfwr_watchdog,
+          repairInvolved: false,
+          orchestrationCapInvolved: _msfwr_orchCap,
+          timestamp: new Date().toISOString(),
+        });
+
         return true;
       } catch (err) {
         console.error(`[markSessionFailedWithRetry] Session ${sessionId} attempt ${attempt + 1}/${effectiveMaxRetries} failed:`, err);
@@ -1881,13 +1977,41 @@ export class DatabaseStorage implements IStorage {
   ): Promise<number> {
     let repairedCount = 0;
     for (const { id, targetPublicationState } of repairs) {
+      // Task #1648 — capture prev status before write; pub state guaranteed null by WHERE.
+      let _rnps_prevStatus: string | null = null;
+      try {
+        const _rnps_session = await this.getSession(id);
+        _rnps_prevStatus = (_rnps_session?.status as string | null | undefined) ?? null;
+      } catch {
+        // non-blocking
+      }
       try {
         const result = await db
           .update(sessions)
           .set({ publicationState: targetPublicationState, updatedAt: sql`CURRENT_TIMESTAMP` })
           .where(and(eq(sessions.id, id), isNull(sessions.publicationState)))
           .returning({ id: sessions.id });
-        if (result.length > 0) repairedCount++;
+        if (result.length > 0) {
+          repairedCount++;
+          // Task #1648 — emit terminal transition event for each repaired session.
+          emitTerminalStateTransition(this, {
+            sessionId: id,
+            previousStatus: _rnps_prevStatus,
+            nextStatus: _rnps_prevStatus ?? "failed",
+            previousPublicationState: null,
+            nextPublicationState: targetPublicationState,
+            writerPath: "repair_scanner.repairNullPublicationStates",
+            sourceSubsystem: "repair_scanner",
+            closureReason: "null_publication_state_repair",
+            publicationReasonCode: null,
+            v2Enabled: isTerminalOutcomeV2Enabled(),
+            terminalStateLocked: isTerminalStatusForAudit(_rnps_prevStatus),
+            watchdogInvolved: false,
+            repairInvolved: true,
+            orchestrationCapInvolved: false,
+            timestamp: new Date().toISOString(),
+          });
+        }
       } catch (err) {
         console.warn(
           `[repairNullPublicationStates] Session ${id} repair failed (non-critical):`,
