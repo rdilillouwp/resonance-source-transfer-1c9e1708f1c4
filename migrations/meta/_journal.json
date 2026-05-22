@@ -421,6 +421,13 @@
       "when": 1747785600000,
       "tag": "0056_sessions_hot_path_indexes",
       "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "7",
+      "when": 1748000000000,
+      "tag": "0057_sessions_terminal_publication_state_not_null",
+      "breakpoints": true
     }
   ]
 }

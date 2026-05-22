@@ -112,6 +112,8 @@ After every production deployment, run the publication invariant check to detect
 
 A `[PASS]` result confirms no new terminal NULL sessions were introduced by the release.
 
+- **Migration `sessions_terminal_publication_state_not_null`** must be applied to production only after `verify-publication-invariant` exits 0. This CHECK constraint (migration `0057_sessions_terminal_publication_state_not_null.sql`) enforces at the DB level that terminal sessions (`failed`, `completed`, `completed_with_errors`, `knowledge_gap`, `hardlocked`, `hardlocked_reviewable`) cannot have NULL `publication_state`. If `verify-publication-invariant` exits non-zero, abort — do NOT apply the migration until all violations are resolved.
+
 ## External Dependencies
 - **Database**: PostgreSQL
 - **AI Providers**: OpenAI GPT, Anthropic Claude, Google Gemini

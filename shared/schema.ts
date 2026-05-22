@@ -1,4 +1,4 @@
-import { pgTable, text, serial, integer, timestamp, json, jsonb, boolean, bigint, numeric, uniqueIndex, index, real } from "drizzle-orm/pg-core";
+import { pgTable, text, serial, integer, timestamp, json, jsonb, boolean, bigint, numeric, uniqueIndex, index, real, check } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
@@ -206,6 +206,13 @@ export const sessions = pgTable("sessions", {
   createdAtIdx: index("idx_sessions_created_at").on(table.createdAt),
   inviteCodeIdIdx: index("idx_sessions_invite_code_id").on(table.inviteCodeId),
   userSessionIdIdx: index("idx_sessions_user_session_id").on(table.userSessionId),
+  // Task #1638: DB-level safety net — terminal sessions cannot have NULL publication_state.
+  // Non-terminal statuses (running, in_progress, finalizing, interrupted, queued, pending)
+  // are excluded and may legally have NULL. See migration 0057_sessions_terminal_publication_state_not_null.sql.
+  terminalPublicationStateNotNull: check(
+    "sessions_terminal_publication_state_not_null",
+    sql`status NOT IN ('failed', 'completed', 'completed_with_errors', 'knowledge_gap', 'hardlocked', 'hardlocked_reviewable') OR publication_state IS NOT NULL`,
+  ),
 }));
 
 export const phaseExecutions = pgTable("phase_executions", {
