@@ -1,0 +1,59 @@
+This is much better than the earlier broad audit. But I would not accept the “PASS” wording cleanly because the report itself contains blockers/conditions that matter.
+
+My read:
+
+Verdict should be: CONDITIONAL PASS / RELEASE BLOCKED UNTIL FOLLOW-UP VERIFICATION
+Not clean PASS.
+
+Why:
+
+1. Unit suite is not actually green.
+It says 1 failing test remains:
+commutative-phase-benchmark.test.ts
+Even if flaky, “npm run test” is not clean.
+2. Scanner is still repairing 200 legacy sessions per boot.
+That may be historical, but until proven fully pre-V2, it is not safe to call low risk.
+3. V2 being enabled is a condition, not a guarantee.
+If TERMINAL_OUTCOME_V2 off means legacy null-state paths reactivate, release depends on a flag being permanently correct.
+4. Anthropic is still exhausted.
+That means QA is OpenAI-only and should be labeled as such.
+5. QA CSRF is improved, but not proven fully working.
+It now fails clearly, but server readiness/connectivity issue remains.
+
+What I’d tell the agent:
+
+Revise the report verdict from PASS to CONDITIONAL PASS.
+Release is blocked until:
+- #1634 post-deploy terminal-null verification passes
+- #1635 DB-level concurrent race verification passes
+- FT-001 proves all scanner-repaired null rows are pre-V2 legacy, or repairs the active writer
+- QA buyer persona harness successfully runs after CSRF fix and server readiness wait
+- commutative benchmark flaky test is either fixed or formally removed from release-blocking command
+
+Also push back on this line:
+
+"Overall residual risk: LOW for production correctness under V2-enabled deployment."
+
+I would change it to:
+
+"Residual risk is MODERATE until post-deploy null-state verification and DB race verification pass."
+
+The audit found no new obvious broad disaster. Good.
+
+But it did not prove the system is release-ready yet. It proved the remaining risk is now concentrated into:
+
+- V2 flag dependence
+- legacy/null repair backlog
+- watchdog/race verification
+- QA harness readiness
+- provider availability
+- flaky release test command
+
+So next move:
+
+1. Run #1634
+2. Run #1635
+3. Run FT-001
+4. Fix/decide benchmark flaky test
+5. Run buyer QA after server readiness is fixed
+6. Then reassess release

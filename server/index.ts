@@ -414,6 +414,12 @@ app.use((req, res, next) => {
     console.log(
       `[BOOT] Output flags (Task #1404): ${JSON.stringify(flagStates)} — all active: ${allActive}`,
     );
+    // AUTHORITATIVE_SYNTHESIS_STATE_V1 uses strict === "true" parsing (not readBoolEnv).
+    // Setting it to "1"/"on"/"yes" will NOT activate it — only the exact string "true" does.
+    // Logged separately so operators can verify the actual env value at boot time.
+    console.log(
+      `[BOOT] AUTHORITATIVE_SYNTHESIS_STATE_V1=${process.env.AUTHORITATIVE_SYNTHESIS_STATE_V1 ?? "(unset)"} — active: ${process.env.AUTHORITATIVE_SYNTHESIS_STATE_V1 === "true"} (requires exact "true"; "1"/"on"/"yes" do NOT activate)`,
+    );
   }
 
   app.use((err: any, _req: Request, res: Response, next: NextFunction) => {

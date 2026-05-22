@@ -141,6 +141,14 @@ async function adminPost(url: string, body: unknown): Promise<{ status: number; 
     if (match) csrfToken = match[1];
   } catch { /* ignore */ }
 
+  if (!csrfToken) {
+    throw new Error(
+      `CSRF_EXTRACTION_FAILED: resonance_csrf cookie not found in jar from ${BASE_URL}/api/health. ` +
+      `Server may not be reachable or CSRF middleware may not be active. ` +
+      `Check that the server is running and the CSRF cookie is being set on first contact.`,
+    );
+  }
+
   const { stdout } = await execFileAsync("curl", [
     "-s", "-w", "\n%{http_code}",
     "-X", "POST",

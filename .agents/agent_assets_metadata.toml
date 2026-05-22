@@ -2712,3 +2712,9 @@ id = "yTAOjzwXupltiylM4LhSn"
 uri = "file://reports/task-1628-production-distribution-re-audit.md"
 type = "text"
 title = "Production Distribution Re-Audit — Task #1628"
+
+[[outputs]]
+id = "IgUii52mMZtPxXTELlVom"
+uri = "file://docs/audit/RELEASE_BLOCKING_AUDIT.md"
+type = "text"
+title = "RELEASE_BLOCKING_AUDIT.md — final (CONDITIONAL PASS — RELEASE BLOCKED)"
