@@ -18,8 +18,11 @@ import {
 
 describe("Contract: canonical state machine", () => {
   it("the protected terminal set is the single source of truth", () => {
+    // Task #1639: completed_with_errors added — it is a fully terminal advisory
+    // state that must not be downgraded by infrastructure paths.
     expect([...PROTECTED_TERMINAL_STATUSES].sort()).toEqual([
       "completed",
+      "completed_with_errors",
       "failed",
       "hardlocked",
       "hardlocked_reviewable",

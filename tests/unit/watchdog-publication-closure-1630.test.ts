@@ -105,9 +105,11 @@ function detectRawSessionsStatusFailedWrite(code: string): boolean {
 // Mirrors repairNullPublicationStates behaviour: only mutates rows that have
 // publication_state=null; skips rows that already have a non-null value.
 
+// Task #1639: machine-readable codes used as failure_reason in the sessions row.
+// Human-readable text is recorded in audit log details only.
 const WATCHDOG_FAILURE_REASONS = new Set([
-  "Session stuck — cleaned up by watchdog",
-  "Session exceeded orchestration cap of 8 minutes",
+  "WATCHDOG_STUCK_SESSION",
+  "ORCHESTRATION_CAP_EXCEEDED",
 ]);
 
 type RepairCandidate = {
@@ -137,14 +139,15 @@ function simulateWatchdogRepair(rows: RepairCandidate[]): {
 // ─── INV-1 — Watchdog stuck-cleanup fields ────────────────────────────────
 
 describe("INV-1 — watchdog stuck cleanup: failure fields include publicationState", () => {
-  const WATCHDOG_MSG = "Session stuck — cleaned up by watchdog";
+  // Task #1639: machine-readable code used as failure_reason in sessions row.
+  const WATCHDOG_MSG = "WATCHDOG_STUCK_SESSION";
 
-  it("publicationState is 'failed' for watchdog stuck-cleanup message", () => {
+  it("publicationState is 'failed' for watchdog stuck-cleanup code", () => {
     const fields = buildMarkSessionFailedFields(-1, WATCHDOG_MSG);
     expect(fields.publicationState).toBe("failed");
   });
 
-  it("status is 'failed' for watchdog stuck-cleanup message", () => {
+  it("status is 'failed' for watchdog stuck-cleanup code", () => {
     const fields = buildMarkSessionFailedFields(-1, WATCHDOG_MSG);
     expect(fields.status).toBe("failed");
   });
@@ -155,9 +158,9 @@ describe("INV-1 — watchdog stuck cleanup: failure fields include publicationSt
     expect(fields.finalStatus).toBe("failed");
   });
 
-  it("failureReason is set to the watchdog message", () => {
+  it("failureReason is set to the machine code WATCHDOG_STUCK_SESSION", () => {
     const fields = buildMarkSessionFailedFields(-1, WATCHDOG_MSG);
-    expect(fields.failureReason).toBe(WATCHDOG_MSG);
+    expect(fields.failureReason).toBe("WATCHDOG_STUCK_SESSION");
   });
 
   it("publicationState is never null or empty", () => {
@@ -176,36 +179,36 @@ describe("INV-1 — watchdog stuck cleanup: failure fields include publicationSt
 // ─── INV-2 — Orchestration-cap fallback fields ────────────────────────────
 
 describe("INV-2 — orchestration-cap fallback: failure fields include publicationState", () => {
-  const CAP_MSG_TEMPLATE = (capMinutes: number) =>
-    `Session exceeded orchestration cap of ${capMinutes} minutes`;
+  // Task #1639: machine-readable code used as failure_reason in sessions row.
+  // Human-readable text (`Session exceeded orchestration cap of N minutes`) is
+  // written to the WATCHDOG_CANONICAL_FAILURE_CLOSURE audit log details only.
+  const CAP_CODE = "ORCHESTRATION_CAP_EXCEEDED";
 
-  it("publicationState is 'failed' for 8-minute cap message", () => {
-    const fields = buildMarkSessionFailedFields(3, CAP_MSG_TEMPLATE(8));
+  it("publicationState is 'failed' for orchestration-cap code", () => {
+    const fields = buildMarkSessionFailedFields(3, CAP_CODE);
     expect(fields.publicationState).toBe("failed");
   });
 
-  it("publicationState is 'failed' for any cap duration message", () => {
-    for (const mins of [5, 8, 10, 15, 30]) {
-      const fields = buildMarkSessionFailedFields(0, CAP_MSG_TEMPLATE(mins));
-      expect(fields.publicationState, `cap=${mins}min`).toBe("failed");
+  it("publicationState is 'failed' regardless of phaseIndex", () => {
+    for (const idx of [-1, 0, 1, 5, 10]) {
+      const fields = buildMarkSessionFailedFields(idx, CAP_CODE);
+      expect(fields.publicationState, `phaseIndex=${idx}`).toBe("failed");
     }
   });
 
-  it("failureReason captures the cap message including minutes", () => {
-    const msg = CAP_MSG_TEMPLATE(8);
-    const fields = buildMarkSessionFailedFields(3, msg);
-    expect(fields.failureReason).toBe(msg);
-    expect(String(fields.failureReason)).toContain("8 minutes");
+  it("failureReason is the machine code ORCHESTRATION_CAP_EXCEEDED", () => {
+    const fields = buildMarkSessionFailedFields(3, CAP_CODE);
+    expect(fields.failureReason).toBe("ORCHESTRATION_CAP_EXCEEDED");
   });
 
   it("currentPhaseIndex is included when phaseIndex >= 0", () => {
-    const fields = buildMarkSessionFailedFields(3, CAP_MSG_TEMPLATE(8));
+    const fields = buildMarkSessionFailedFields(3, CAP_CODE);
     expect(fields.currentPhaseIndex).toBe(3);
   });
 
   it("publicationState is never null for any phaseIndex", () => {
     for (const idx of [-1, 0, 1, 5, 10]) {
-      const fields = buildMarkSessionFailedFields(idx, CAP_MSG_TEMPLATE(8));
+      const fields = buildMarkSessionFailedFields(idx, CAP_CODE);
       expect(fields.publicationState, `phaseIndex=${idx}`).toBe("failed");
     }
   });
@@ -249,13 +252,13 @@ describe("INV-3 — repair pass: does not overwrite non-null publication_state",
 // ─── INV-4 — Repair pass fills null watchdog rows ─────────────────────────
 
 describe("INV-4 — repair pass: fills null publication_state for watchdog sessions", () => {
-  it("repairs a null+failed watchdog session", () => {
+  it("repairs a null+failed watchdog session (machine code)", () => {
     const rows: RepairCandidate[] = [
       {
         id: 100,
         status: "failed",
         publicationState: null,
-        failureReason: "Session stuck — cleaned up by watchdog",
+        failureReason: "WATCHDOG_STUCK_SESSION",
       },
     ];
     const { repaired, skipped } = simulateWatchdogRepair(rows);
@@ -264,13 +267,13 @@ describe("INV-4 — repair pass: fills null publication_state for watchdog sessi
     expect(rows[0].publicationState).toBe("failed");
   });
 
-  it("repairs a null+failed orchestration-cap session", () => {
+  it("repairs a null+failed orchestration-cap session (machine code)", () => {
     const rows: RepairCandidate[] = [
       {
         id: 101,
         status: "failed",
         publicationState: null,
-        failureReason: "Session exceeded orchestration cap of 8 minutes",
+        failureReason: "ORCHESTRATION_CAP_EXCEEDED",
       },
     ];
     const { repaired } = simulateWatchdogRepair(rows);
@@ -280,9 +283,9 @@ describe("INV-4 — repair pass: fills null publication_state for watchdog sessi
 
   it("mixes: repairs null rows, skips non-null rows", () => {
     const rows: RepairCandidate[] = [
-      { id: 200, status: "failed", publicationState: null, failureReason: "Session stuck — cleaned up by watchdog" },
+      { id: 200, status: "failed", publicationState: null, failureReason: "WATCHDOG_STUCK_SESSION" },
       { id: 201, status: "failed", publicationState: "failed" },
-      { id: 202, status: "failed", publicationState: null, failureReason: "Session exceeded orchestration cap of 8 minutes" },
+      { id: 202, status: "failed", publicationState: null, failureReason: "ORCHESTRATION_CAP_EXCEEDED" },
     ];
     const { repaired, skipped } = simulateWatchdogRepair(rows);
     expect(repaired.sort()).toEqual([200, 202]);
@@ -294,7 +297,7 @@ describe("INV-4 — repair pass: fills null publication_state for watchdog sessi
 
   it("is idempotent: running twice produces no second repair", () => {
     const rows: RepairCandidate[] = [
-      { id: 300, status: "failed", publicationState: null, failureReason: "Session stuck — cleaned up by watchdog" },
+      { id: 300, status: "failed", publicationState: null, failureReason: "WATCHDOG_STUCK_SESSION" },
     ];
     const first = simulateWatchdogRepair(rows);
     expect(first.repaired).toContain(300);
@@ -306,9 +309,9 @@ describe("INV-4 — repair pass: fills null publication_state for watchdog sessi
     expect(rows[0].publicationState).toBe("failed");
   });
 
-  it("WATCHDOG_FAILURE_REASONS set covers both known watchdog failure messages", () => {
-    expect(WATCHDOG_FAILURE_REASONS.has("Session stuck — cleaned up by watchdog")).toBe(true);
-    expect(WATCHDOG_FAILURE_REASONS.has("Session exceeded orchestration cap of 8 minutes")).toBe(true);
+  it("WATCHDOG_FAILURE_REASONS set covers both machine codes (Task #1639)", () => {
+    expect(WATCHDOG_FAILURE_REASONS.has("WATCHDOG_STUCK_SESSION")).toBe(true);
+    expect(WATCHDOG_FAILURE_REASONS.has("ORCHESTRATION_CAP_EXCEEDED")).toBe(true);
   });
 });
 
@@ -346,9 +349,10 @@ describe("INV-5 — static guard: no raw status-only terminal write in watchdog 
 // ─── INV-6 — Failed session always has a non-null failureReason ───────────
 
 describe("INV-6 — failed session always has a non-null, non-empty failureReason", () => {
+  // Task #1639: machine-readable codes used as failure_reason in sessions row.
   const WATCHDOG_MESSAGES = [
-    "Session stuck — cleaned up by watchdog",
-    "Session exceeded orchestration cap of 8 minutes",
+    "WATCHDOG_STUCK_SESSION",
+    "ORCHESTRATION_CAP_EXCEEDED",
     "Session exceeded maximum runtime of 30 minutes",
   ];
 
@@ -451,10 +455,11 @@ describe("INV-9 — COALESCE null-case: null publication_state sessions still re
     expect(coalescePublicationState(null, "failed")).toBe("failed");
   });
 
-  it("null-state sessions produce 'failed' for all watchdog failure messages", () => {
+  it("null-state sessions produce 'failed' for all watchdog failure codes", () => {
+    // Task #1639: machine-readable codes used as failure_reason in sessions row.
     const WATCHDOG_MESSAGES = [
-      "Session stuck — cleaned up by watchdog",
-      "Session exceeded orchestration cap of 8 minutes",
+      "WATCHDOG_STUCK_SESSION",
+      "ORCHESTRATION_CAP_EXCEEDED",
       "Session exceeded maximum runtime of 30 minutes",
     ];
     for (const msg of WATCHDOG_MESSAGES) {
@@ -473,7 +478,8 @@ describe("INV-9 — COALESCE null-case: null publication_state sessions still re
   });
 
   it("buildMarkSessionFailedFields models the COALESCE null-case: publicationState is 'failed'", () => {
-    const fields = buildMarkSessionFailedFields(-1, "Session stuck — cleaned up by watchdog");
+    // Task #1639: uses machine code as failure_reason
+    const fields = buildMarkSessionFailedFields(-1, "WATCHDOG_STUCK_SESSION");
     expect(fields.publicationState).toBe("failed");
   });
 });
@@ -677,11 +683,18 @@ describe("INV-12 — TERMINAL_STATUSES_FOR_SCAN ⊆ STATUS_TO_PUBLICATION_STATE:
     resolve(__dirname, "../../server/index.ts"),
     "utf8",
   );
+  // Task #1639: TERMINAL_STATUSES_FOR_SCAN is now derived from CANONICAL_TERMINAL_STATUSES
+  // import in server/index.ts (Array.from(CANONICAL_TERMINAL_STATUSES)), so the literal
+  // array regex no longer matches. The authoritative set is defined in
+  // session-state-guards.ts; parity is enforced by reading that source directly.
+  const guardsSrc = readFileSync(
+    resolve(__dirname, "../../server/lib/runtime/session-state-guards.ts"),
+    "utf8",
+  );
 
-  // Extract the TERMINAL_STATUSES_FOR_SCAN array literal from source.
-  // Matches: const TERMINAL_STATUSES_FOR_SCAN = ["...", "..."] as const;
-  function extractTerminalStatusesForScan(src: string): string[] {
-    const match = src.match(/TERMINAL_STATUSES_FOR_SCAN\s*=\s*\[([^\]]+)\]/);
+  // Extract statuses from the CANONICAL_TERMINAL_STATUSES set literal in session-state-guards.ts.
+  function extractCanonicalTerminalStatuses(src: string): string[] {
+    const match = src.match(/CANONICAL_TERMINAL_STATUSES\s*=\s*new Set[^(]*\(\s*\[([^\]]+)\]/);
     if (!match) return [];
     return match[1]
       .split(",")
@@ -700,9 +713,14 @@ describe("INV-12 — TERMINAL_STATUSES_FOR_SCAN ⊆ STATUS_TO_PUBLICATION_STATE:
       .filter(Boolean);
   }
 
-  it("TERMINAL_STATUSES_FOR_SCAN array is present in server/index.ts", () => {
-    const statuses = extractTerminalStatusesForScan(indexSrc);
-    expect(statuses.length, "TERMINAL_STATUSES_FOR_SCAN must not be empty").toBeGreaterThan(0);
+  it("CANONICAL_TERMINAL_STATUSES set is present in session-state-guards.ts", () => {
+    const statuses = extractCanonicalTerminalStatuses(guardsSrc);
+    expect(statuses.length, "CANONICAL_TERMINAL_STATUSES must not be empty").toBeGreaterThan(0);
+  });
+
+  it("server/index.ts imports CANONICAL_TERMINAL_STATUSES and uses Array.from", () => {
+    expect(indexSrc).toContain("CANONICAL_TERMINAL_STATUSES");
+    expect(indexSrc).toContain("Array.from(CANONICAL_TERMINAL_STATUSES)");
   });
 
   it("STATUS_TO_PUBLICATION_STATE record is present in server/index.ts", () => {
@@ -710,33 +728,33 @@ describe("INV-12 — TERMINAL_STATUSES_FOR_SCAN ⊆ STATUS_TO_PUBLICATION_STATE:
     expect(keys.length, "STATUS_TO_PUBLICATION_STATE must not be empty").toBeGreaterThan(0);
   });
 
-  it("every status in TERMINAL_STATUSES_FOR_SCAN has an explicit entry in STATUS_TO_PUBLICATION_STATE", () => {
-    const scanStatuses = extractTerminalStatusesForScan(indexSrc);
+  it("every status in CANONICAL_TERMINAL_STATUSES has an explicit entry in STATUS_TO_PUBLICATION_STATE", () => {
+    const scanStatuses = extractCanonicalTerminalStatuses(guardsSrc);
     const mappingKeys = extractStatusToPublicationStateKeys(indexSrc);
     const mappingSet = new Set(mappingKeys);
 
     for (const status of scanStatuses) {
       expect(
         mappingSet.has(status),
-        `status "${status}" is in TERMINAL_STATUSES_FOR_SCAN but missing from STATUS_TO_PUBLICATION_STATE — add an explicit mapping entry`,
+        `status "${status}" is in CANONICAL_TERMINAL_STATUSES but missing from STATUS_TO_PUBLICATION_STATE — add an explicit mapping entry`,
       ).toBe(true);
     }
   });
 
-  it("every key in STATUS_TO_PUBLICATION_STATE is present in TERMINAL_STATUSES_FOR_SCAN (no orphan mappings)", () => {
-    const scanStatuses = extractTerminalStatusesForScan(indexSrc);
+  it("every key in STATUS_TO_PUBLICATION_STATE is present in CANONICAL_TERMINAL_STATUSES (no orphan mappings)", () => {
+    const scanStatuses = extractCanonicalTerminalStatuses(guardsSrc);
     const mappingKeys = extractStatusToPublicationStateKeys(indexSrc);
     const scanSet = new Set(scanStatuses);
 
     for (const key of mappingKeys) {
       expect(
         scanSet.has(key),
-        `key "${key}" is in STATUS_TO_PUBLICATION_STATE but not in TERMINAL_STATUSES_FOR_SCAN — either add to scan list or remove orphan mapping`,
+        `key "${key}" is in STATUS_TO_PUBLICATION_STATE but not in CANONICAL_TERMINAL_STATUSES — either add to canonical set or remove orphan mapping`,
       ).toBe(true);
     }
   });
 
-  it("known terminal statuses are all present in both structures", () => {
+  it("known terminal statuses are all present in CANONICAL_TERMINAL_STATUSES and STATUS_TO_PUBLICATION_STATE", () => {
     const KNOWN_TERMINAL_STATUSES = [
       "completed",
       "completed_with_errors",
@@ -745,13 +763,13 @@ describe("INV-12 — TERMINAL_STATUSES_FOR_SCAN ⊆ STATUS_TO_PUBLICATION_STATE:
       "hardlocked",
       "hardlocked_reviewable",
     ];
-    const scanStatuses = extractTerminalStatusesForScan(indexSrc);
+    const canonicalStatuses = extractCanonicalTerminalStatuses(guardsSrc);
     const mappingKeys = extractStatusToPublicationStateKeys(indexSrc);
-    const scanSet = new Set(scanStatuses);
+    const canonicalSet = new Set(canonicalStatuses);
     const mappingSet = new Set(mappingKeys);
 
     for (const status of KNOWN_TERMINAL_STATUSES) {
-      expect(scanSet.has(status), `known status "${status}" missing from TERMINAL_STATUSES_FOR_SCAN`).toBe(true);
+      expect(canonicalSet.has(status), `known status "${status}" missing from CANONICAL_TERMINAL_STATUSES`).toBe(true);
       expect(mappingSet.has(status), `known status "${status}" missing from STATUS_TO_PUBLICATION_STATE`).toBe(true);
     }
   });

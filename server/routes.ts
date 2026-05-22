@@ -810,13 +810,16 @@ async function runSequentialLoop(
           );
         } catch (capErr) {
           console.error(`[SEQ-CAP] Session ${sessionId}: V2 withheld write failed (${(capErr as Error).message}) — falling back to markSessionFailedWithRetry`);
-          await storage.markSessionFailedWithRetry(sessionId, i, `Session exceeded orchestration cap of ${capMinutes} minutes`);
+          // Task #1639: machine-readable failure code written to sessions row;
+          // human-readable text recorded in audit log details only.
+          await storage.markSessionFailedWithRetry(sessionId, i, "ORCHESTRATION_CAP_EXCEEDED");
           // Task #1631: audit trail for every orchestration-cap canonical closure.
           storage.createAuditLog({
             sessionId,
             action: "WATCHDOG_CANONICAL_FAILURE_CLOSURE",
             details: {
-              reason: `Session exceeded orchestration cap of ${capMinutes} minutes`,
+              reason: "ORCHESTRATION_CAP_EXCEEDED",
+              humanReason: `Session exceeded orchestration cap of ${capMinutes} minutes`,
               source: "runSequentialLoop.orchestration_cap_fallback",
               priorStatus: current?.status ?? "in_progress",
               priorPublicationState: current?.publicationState ?? null,

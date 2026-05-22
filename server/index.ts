@@ -12,6 +12,7 @@ import { csrfProtection } from "./lib/csrf";
 import { isEmailConfigured } from "./lib/email-service";
 import type { Socket } from "net";
 import { HTTP_TIMEOUT_CONFIG, WATCHDOG_CONFIG } from "./lib/config/infra-timeouts";
+import { CANONICAL_TERMINAL_STATUSES } from "./lib/runtime/session-state-guards";
 
 // Task #1554 — all HTTP timeout and watchdog values resolved from env-configurable
 // helpers in server/lib/config/infra-timeouts.ts (exported, unit-tested).
@@ -977,7 +978,8 @@ app.use((req, res, next) => {
               console.warn("[POST-V2-SCANNER] Invalid V2_PUBLICATION_CUTOVER_ISO — skipping scan");
               return;
             }
-            const TERMINAL_STATUSES_FOR_SCAN = ["failed", "completed", "completed_with_errors", "knowledge_gap", "hardlocked", "hardlocked_reviewable"] as const;
+            // Task #1639: imported from CANONICAL_TERMINAL_STATUSES (single source of truth).
+            const TERMINAL_STATUSES_FOR_SCAN = Array.from(CANONICAL_TERMINAL_STATUSES);
             // Task #1611: deterministic status → publication_state repair mapping.
             const STATUS_TO_PUBLICATION_STATE: Record<string, string> = {
               completed:             "certified",

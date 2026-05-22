@@ -39,8 +39,11 @@ describe("Terminal-state guard (Task #764 critical path)", () => {
   });
 
   it("PROTECTED_TERMINAL_STATUSES is the canonical, frozen set", () => {
+    // Task #1639: completed_with_errors added — it is a fully terminal advisory
+    // state that must not be downgraded by infrastructure paths.
     expect([...PROTECTED_TERMINAL_STATUSES].sort()).toEqual([
       "completed",
+      "completed_with_errors",
       "failed",
       "hardlocked",
       "hardlocked_reviewable",

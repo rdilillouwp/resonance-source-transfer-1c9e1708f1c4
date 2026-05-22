@@ -6,11 +6,42 @@
  * can cover them in milliseconds without a database.
  */
 
+/**
+ * Canonical, authoritative set of every terminal session status.
+ *
+ * This is the SINGLE source of truth referenced by:
+ *   - storage.ts _TERMINAL_GUARD_STATUSES  (V2 enforcement gate)
+ *   - storage.ts tryUpdateSessionStatus    (atomic status-update guard)
+ *   - server/index.ts TERMINAL_STATUSES_FOR_SCAN (post-V2 null-publication scanner)
+ *
+ * `completed_with_errors` maps to publication_state = "advisory" and is a
+ * fully terminal status. It must not be downgraded by infrastructure paths
+ * (watchdogs, repair scans). The finalization-gate upgrade path
+ * (completed_with_errors → delivered/certified) is canonical finalization
+ * that bypasses evaluateTerminalGuard via persistCanonicalTerminalState
+ * (V2 path) or legacyWriteSessionStatusColumns (legacy path), so adding
+ * completed_with_errors to PROTECTED_TERMINAL_STATUSES does not block it.
+ */
+export const CANONICAL_TERMINAL_STATUSES = new Set<string>([
+  "failed",
+  "completed",
+  "completed_with_errors",
+  "knowledge_gap",
+  "hardlocked",
+  "hardlocked_reviewable",
+]);
+
 // Statuses that must NEVER be overwritten by a non-admin status update.
 // Mirrors the SQL guard in storage.updateSessionStatus().
+//
+// `completed_with_errors` is included because it is a fully terminal advisory
+// state. Infrastructure paths (watchdog, repair scripts) must not downgrade it
+// to `failed`. The finalization-gate upgrade to `completed` bypasses this guard
+// via canonical finalization functions (see CANONICAL_TERMINAL_STATUSES docs).
 export const PROTECTED_TERMINAL_STATUSES = new Set<string>([
   "failed",
   "completed",
+  "completed_with_errors",
   "hardlocked",
   "hardlocked_reviewable",
   "knowledge_gap",

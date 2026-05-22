@@ -1,4 +1,5 @@
 import { db, retryQuery } from "./db";
+import { CANONICAL_TERMINAL_STATUSES } from "./lib/runtime/session-state-guards";
 import { normalizeLoopBound } from "./lib/util/normalize-loop-bound";
 import { stripInternalCritique, containsInternalArtifacts } from "./lib/output-sanitizer";
 import { cleanOutputTail } from "./lib/runtime/output-tail-cleanup";
@@ -1277,8 +1278,9 @@ export class DatabaseStorage implements IStorage {
     // explicitly gated on !isTerminalOutcomeV2Enabled().
     // Live runtime code MUST NOT pass adminOverride=true. Route through
     // ensureCanonicalTerminalClosure() or writeCanonicalTerminalStatus() instead.
-    const _TERMINAL_GUARD_STATUSES = new Set(["failed", "completed", "completed_with_errors", "knowledge_gap", "hardlocked", "hardlocked_reviewable"]);
-    if (_TERMINAL_GUARD_STATUSES.has(status) && !adminOverride) {
+    // Task #1639: CANONICAL_TERMINAL_STATUSES is the single authoritative set
+    // imported from session-state-guards.ts. Local _TERMINAL_GUARD_STATUSES removed.
+    if (CANONICAL_TERMINAL_STATUSES.has(status) && !adminOverride) {
       let _v2GuardOn = false;
       try {
         // Lazy require to avoid circular dependency at module load time
@@ -1548,8 +1550,10 @@ export class DatabaseStorage implements IStorage {
     if (!current) {
       throw new Error(`Session ${id} not found during tryUpdateSessionStatus`);
     }
-    const protectedTerminal = new Set(["completed", "completed_with_errors", "hardlocked", "hardlocked_reviewable", "knowledge_gap", "degraded"]);
-    if (protectedTerminal.has(current.status)) {
+    // Task #1639: Use CANONICAL_TERMINAL_STATUSES as the authoritative protected set.
+    // `degraded` removed: it is not a valid session status and was a historical artifact.
+    // `failed` added: an already-failed session must not be re-targeted by infrastructure writes.
+    if (CANONICAL_TERMINAL_STATUSES.has(current.status)) {
       return { updated: false, session: current, reason: "protected_terminal" };
     }
     const updated = await this.updateSessionStatus(id, status, phaseIndex, false, expectedStatus);
@@ -2495,14 +2499,17 @@ export class DatabaseStorage implements IStorage {
       .map(id => ({ id }));
 
     for (const { id } of staleSessions) {
-      await this.markSessionFailedWithRetry(id, -1, "Session stuck — cleaned up by watchdog");
+      // Task #1639: machine-readable failure code written to sessions row;
+      // human-readable text recorded in audit log details only.
+      await this.markSessionFailedWithRetry(id, -1, "WATCHDOG_STUCK_SESSION");
       // Task #1631: fire-and-forget audit event so every stale-cleanup termination
       // leaves an observable trail for incident forensics. Must not block cleanup.
       this.createAuditLog({
         sessionId: id,
         action: "WATCHDOG_CANONICAL_FAILURE_CLOSURE",
         details: {
-          reason: "Session stuck — cleaned up by watchdog",
+          reason: "WATCHDOG_STUCK_SESSION",
+          humanReason: "Session stuck — cleaned up by watchdog",
           source: "cleanupStaleSessions",
           priorStatus: "in_progress",
           priorPublicationState: null,
