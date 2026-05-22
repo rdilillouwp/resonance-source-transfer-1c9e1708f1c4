@@ -1,0 +1,77 @@
+Yes — file all five exactly in that shape.
+
+The final lock should be:
+
+#1642 — Deploy Boundary + Controlled Watchdog Verification
+- Must verify deployed SHA.
+- Must create a controlled stuck session after deploy.
+- Must leave it stuck for ≥ 4 minutes with no phase progress.
+- Must be terminated by the real production watchdog sweep, not restart cleanup or manual DB mutation.
+- Must prove:
+  session.created_at < WATCHDOG_CANONICAL_FAILURE_CLOSURE.created_at < session.updated_at
+- Must end with:
+  status='failed'
+  publication_state='failed'
+  failure_reason present
+  sentinel audit row present
+Nothing unblocks until this returns PASS.
+#1639 — Terminal Status Set Reconciliation
+- Create one canonical typed status taxonomy module.
+- Use discriminated union / const enum style typing.
+- Replace competing definitions in:
+  server/storage.ts
+  session-state-guards.ts
+  server/index.ts
+- Resolve completed_with_errors protection explicitly.
+- Resolve degraded as historical anomaly or valid status.
+- Add CI exhaustiveness gate:
+  adding a new terminal status must require repair map, publication map, guard set, and tests.
+#1640 — Null Publication Backlog Provenance
+- Classify every NULL publication_state terminal row.
+- Include explicit completed_with_errors/NULL investigation.
+- Classify each as:
+  pre-feature schema era
+  V1 runtime path
+  watchdog path
+  orchestration-cap path
+  startup recovery path
+  unknown
+- If any post-V2 row exists, identify writer or mark release blocked.
+#1643 — Production Terminal Lifecycle Trace Validation
+- Sample at least last 500 sessions or last 30 days, whichever is larger/available.
+- Reconstruct lifecycle from audit logs + session rows.
+- Detect:
+  illegal transitions
+  double terminalization
+  status regression
+  publication_state mutation after closure
+  repair after canonical success
+  row truth vs audit truth mismatch
+- Fail if terminal row state and audit timeline disagree.
+#1644 — Instrument TERMINAL_STATE_TRANSITION_APPLIED
+- Add structured audit event at every canonical terminal mutation point.
+- Capture:
+  sessionId
+  previousStatus
+  nextStatus
+  previousPublicationState
+  nextPublicationState
+  writerPath
+  sourceSubsystem
+  closureReason
+  publicationReasonCode
+  v2Enabled
+  terminalStateLocked
+  watchdogInvolved
+  repairInvolved
+  orchestrationCapInvolved
+  timestamp
+- No secrets, prompts, or user content.
+- Future audits should use this event instead of reconstructing from scattered logs.
+
+And the block stays:
+
+Release: BLOCKED
+Buyer QA: BLOCKED
+Drift/admin/Rule G: BLOCKED
+Only #1642 PASS can begin unblocking.

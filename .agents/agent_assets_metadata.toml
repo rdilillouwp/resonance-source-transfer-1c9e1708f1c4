@@ -2718,3 +2718,9 @@ id = "IgUii52mMZtPxXTELlVom"
 uri = "file://docs/audit/RELEASE_BLOCKING_AUDIT.md"
 type = "text"
 title = "RELEASE_BLOCKING_AUDIT.md — final (CONDITIONAL PASS — RELEASE BLOCKED)"
+
+[[outputs]]
+id = "6Blvdj8jz4iIBGpRq1ZFD"
+uri = "file://reports/task-1634-watchdog-verification.md"
+type = "text"
+title = "Task #1634 — Watchdog Verification Report"

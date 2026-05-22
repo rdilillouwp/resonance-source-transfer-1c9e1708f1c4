@@ -1,0 +1,100 @@
+This report is not a pass. It is a useful failure report.
+
+The important conclusion:
+
+#1631/#1630 cannot be verified in production because production has no post-fix traffic and no sentinel evidence.
+The last real production sessions still show the old watchdog NULL publication_state bug.
+
+So the next move is not more analysis. It is:
+
+1. Confirm/deploy the fix.
+2. Generate controlled post-deploy traffic.
+3. Force or simulate one watchdog/orchestration termination.
+4. Re-run #1634.
+
+The 6 most recent sessions are especially important:
+
+IDs 2487–2496 still failed with:
+status=failed
+publication_state=NULL
+failure_reason='Session stuck — cleaned up by watchdog'
+
+That means either:
+
+A) the fix was not deployed when they ran,
+OR
+B) the fix was deployed but did not touch the actual watchdog path.
+
+Right now you cannot distinguish those because the deploy boundary is missing.
+
+What I would require next:
+
+#1642 - Deploy Boundary + Controlled Watchdog Verification
+What & Why
+#1634 could not verify #1630/#1631 because production had no post-fix sessions and no sentinel audit events. The most recent production sessions still show the old watchdog NULL publication_state bug.
+This task creates proof.
+Done Looks Like
+- Production runtime diagnostics confirms deployed SHA includes #1630/#1631.
+- A controlled test session is created after deployment.
+- One normal run terminalizes with non-null publication_state.
+- One controlled watchdog/orchestration timeout path is triggered or safely simulated.
+- The watchdog-terminated session ends with:
+  status='failed'
+  publication_state='failed'
+  failure_reason present
+  WATCHDOG_CANONICAL_FAILURE_CLOSURE audit event present
+- #1634 re-run returns PASS or a real FAIL.
+Steps
+1. Confirm deployment SHA from runtime diagnostics.
+2. Confirm boot log includes #1630/#1631 sentinel code path.
+3. Create a normal short production test session.
+4. Create or simulate a stuck session eligible for watchdog cleanup.
+5. Wait for watchdog sweep.
+6. Query that session:
+   - status
+   - publication_state
+   - failure_reason
+   - finalStatus
+   - outputStatus
+   - updated_at
+7. Query audit_logs for:
+   - WATCHDOG_CANONICAL_FAILURE_CLOSURE
+   - NULL_PUBLICATION_STATE_REPAIRED
+8. Re-run #1634.
+Acceptance
+PASS only if the controlled watchdog session has publication_state='failed'.
+FAIL if watchdog still writes status failed with NULL publication_state.
+ACCESS GAP if controlled watchdog traffic cannot be generated.
+
+Also, the report found two extra things that should become tasks:
+
+#1639 - Terminal Status Set Reconciliation
+Fix/resolve drift across:
+- server/storage.ts protectedTerminal sets
+- session-state-guards.ts PROTECTED_TERMINAL_STATUSES
+- server/index.ts TERMINAL_STATUSES_FOR_SCAN
+- STATUS_TO_PUBLICATION_STATE
+Specifically resolve:
+- degraded appears once as sessions.status
+- completed_with_errors protection asymmetry
+- scan/map parity
+#1640 - Null Publication Backlog Provenance
+Prove every scanner-repaired null row is historical/pre-V2.
+Required:
+- created_at distribution
+- updated_at distribution
+- failure_reason distribution
+- status distribution
+- audit timeline for newest null rows
+If any post-V2 row exists, identify writer.
+
+And do not unblock anything yet.
+
+Current state:
+
+#1634 = ACCESS GAP
+Release = BLOCKED
+Buyer QA = BLOCKED
+Drift/admin/Rule G = BLOCKED
+
+The reason is simple: production has not proven the watchdog fix is live.
