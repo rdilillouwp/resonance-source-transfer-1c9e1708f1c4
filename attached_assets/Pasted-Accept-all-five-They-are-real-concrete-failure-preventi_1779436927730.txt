@@ -1,0 +1,50 @@
+Accept all five. They are real, concrete failure-prevention improvements.
+
+I would answer the agent like this:
+
+Yes — incorporate all five. None of these are cosmetic.
+1. completed_with_errors protection asymmetry
+Do not leave this implicit.
+Add a required decision point:
+Either:
+A) document completed_with_errors as intentionally overwritable/degradable, with the exact reason,
+OR
+B) add completed_with_errors to PROTECTED_TERMINAL_STATUSES.
+My default recommendation: add it to PROTECTED_TERMINAL_STATUSES unless there is a proven runtime reason it must remain overwritable.
+Reason:
+completed_with_errors maps to publication_state=advisory and is treated as terminal by the scanner. A terminal advisory outcome should not be casually overwritten by watchdog/recovery paths.
+2. Replace orchestration cap human string dependency with machine code
+Do not rely on:
+"Session exceeded orchestration cap of 8 minutes"
+for audits or repair classification.
+Add/use a machine-readable failure code:
+ORCHESTRATION_CAP_EXCEEDED
+Keep human duration in metadata/details.
+Queries should key off failure_code / failure_class / details.code, not the human sentence.
+If no failure_code column exists, store the machine code in the existing failure_reason while moving the human text into audit details, or add a structured details field if already available.
+3. Enforce scan/map parity
+Add a unit test that proves every status in TERMINAL_STATUSES_FOR_SCAN has an explicit mapping in STATUS_TO_PUBLICATION_STATE.
+No fallback to "failed" for unknown terminal statuses unless the test explicitly fails and forces a code decision.
+The fallback masks drift.
+4. Add pre-deploy baseline snapshot
+Run terminal-null audit twice:
+A) pre-deploy baseline
+B) post-deploy verification
+The report must diff them.
+Any new row after deploy is attributable to the new release.
+Do not rely only on created_at >= deploy time without a pre snapshot.
+5. Resolve degraded status ambiguity before #1634
+Add Q0 pre-flight query:
+SELECT status, COUNT(*)
+FROM sessions
+GROUP BY status
+ORDER BY COUNT(*) DESC;
+If status='degraded' exists in production, classify it.
+If degraded is not a real session status, document:
+degraded is finalStatus/output quality metadata, not sessions.status.
+Then remove it from terminal session status criteria.
+If degraded rows exist, file/fix a migration/repair task before declaring terminal scan complete.
+
+The strongest correction is #1.
+
+If completed_with_errors means advisory terminal output, then it should be protected. Otherwise watchdog/recovery can overwrite an advisory terminal outcome after the system already reached a valid publication state. That is exactly the kind of “secondary path corrupts canonical state” bug you’ve been fighting.

@@ -1,0 +1,570 @@
+Below is the expanded version I would give the agent. It separates production proof from database race proof and keeps both release-blocking until they pass.
+
+⸻
+
+#1631 - Production Verification of Canonical Failure Closure
+## What & Why
+Task #1630 fixed the remaining known null-publication-state escape path: watchdog/orchestration timeout termination writing `status='failed'` without assigning `publication_state='failed'`.
+The post-deployment audit from Task #1628 showed the core finalization paths were repaired, but 24 post-fix sessions still remained:
+status = failed
+publication_state = NULL
+All 24 were caused by infrastructure termination paths:
+- "Session stuck — cleaned up by watchdog" = 23
+- "Session exceeded orchestration cap of 8 minutes" = 1
+Task #1630 claims to close that gap. This task proves it in production.
+This is not optional. The original defect escaped thousands of passing tests, so production verification is mandatory before drift, confidence, admin-visibility, or buyer QA tasks are unblocked.
+## Core Invariant
+No terminal session may persist with NULL publication_state.
+Terminal statuses include:
+- completed
+- completed_with_errors
+- degraded
+- knowledge_gap
+- failed
+- hardlocked
+- hardlocked_reviewable
+Allowed non-terminal statuses with NULL publication_state:
+- queued
+- running
+- in_progress
+- finalizing
+- interrupted only if explicitly non-terminal in current runtime semantics
+If `interrupted` is terminal in the current system, it must be included in the terminal check and receive a publication_state.
+## Done Looks Like
+- The historical 24 watchdog/orchestration NULL rows are repaired.
+- No new post-deploy watchdog-created NULL rows appear.
+- No new post-deploy orchestration-cap NULL rows appear.
+- No completed/completed_with_errors/hardlocked NULL rows regress.
+- No canonical certified/advisory/withheld rows are overwritten by watchdog repair.
+- Scanner repair count trends to zero after deployment.
+- Production null-terminal ratio is below the release gate threshold.
+- Deferred tasks remain blocked until this report is PASS.
+## Out of Scope
+Do not change code in this task unless the verification script itself needs a harmless read-only query fix.
+Do not change:
+- publication taxonomy
+- synthesis behavior
+- provider routing
+- route selection
+- DB schema
+- patent/protocol behavior
+- watchdog logic
+- scanner logic
+This is verification only.
+## Inputs Required
+- Deployed commit containing #1630
+- Deployment timestamp
+- Production DATABASE_URL or read-only replica access
+- Access to audit_logs table
+- Access to sessions table
+No secrets may be printed or written to the report.
+## Step 1 — Record Deployment Boundary
+Identify and record:
+- deployed git SHA
+- deploy timestamp
+- first startup timestamp after deployment
+- first audit event proving #1630 code is active if available
+- exact production database queried
+- query timestamp
+Write these at top of report.
+If deployed SHA cannot be verified:
+status = ACCESS GAP
+Do not claim PASS.
+## Step 2 — Historical Residual Repair Check
+Verify whether the 24 known residual rows are cleared.
+Query:
+```sql
+SELECT
+  status,
+  publication_state,
+  failure_reason,
+  COUNT(*) AS cnt
+FROM sessions
+WHERE publication_state IS NULL
+  AND status = 'failed'
+  AND failure_reason IN (
+    'Session stuck — cleaned up by watchdog',
+    'Session exceeded orchestration cap of 8 minutes'
+  )
+GROUP BY status, publication_state, failure_reason
+ORDER BY cnt DESC;
+
+Expected:
+
+0 rows
+
+If rows remain, classify:
+
+CRITICAL if they were created after #1630 deploy
+HIGH if they are historical but scanner/repair did not run yet
+
+Step 3 — Post-Deploy Terminal NULL Audit
+
+Run for sessions created after deployment timestamp:
+
+SELECT
+  status,
+  publication_state,
+  COUNT(*) AS cnt
+FROM sessions
+WHERE created_at >= :deploy_timestamp
+  AND status IN (
+    'completed',
+    'completed_with_errors',
+    'degraded',
+    'knowledge_gap',
+    'failed',
+    'hardlocked',
+    'hardlocked_reviewable'
+  )
+  AND publication_state IS NULL
+GROUP BY status, publication_state
+ORDER BY cnt DESC;
+
+Expected:
+
+0 rows
+
+Any row is CRITICAL.
+
+Step 4 — Watchdog-Specific Post-Deploy Audit
+
+SELECT
+  failure_reason,
+  COUNT(*) AS cnt
+FROM sessions
+WHERE created_at >= :deploy_timestamp
+  AND status = 'failed'
+  AND publication_state IS NULL
+  AND (
+    failure_reason ILIKE '%watchdog%'
+    OR failure_reason ILIKE '%stuck%'
+    OR failure_reason ILIKE '%orchestration cap%'
+    OR failure_reason ILIKE '%max runtime%'
+  )
+GROUP BY failure_reason
+ORDER BY cnt DESC;
+
+Expected:
+
+0 rows
+
+Any row means #1630 failed.
+
+Step 5 — All Failed Sessions Publication Coverage
+
+SELECT
+  publication_state,
+  failure_reason,
+  COUNT(*) AS cnt
+FROM sessions
+WHERE created_at >= :deploy_timestamp
+  AND status = 'failed'
+GROUP BY publication_state, failure_reason
+ORDER BY cnt DESC;
+
+Expected:
+
+Every failed row has publication_state = ‘failed’, ‘withheld’, or another explicitly approved non-null state.
+
+NULL is not allowed.
+
+Step 6 — Canonical Overwrite Audit
+
+Check whether watchdog/orchestration paths overwrote legitimate terminal outcomes.
+
+Query candidate rows where a canonical state existed but later failure cleanup touched the session.
+
+SELECT
+  s.id,
+  s.status,
+  s.publication_state,
+  s.failure_reason,
+  s.updated_at,
+  s.completed_at
+FROM sessions s
+WHERE s.created_at >= :deploy_timestamp
+  AND s.publication_state IN ('certified', 'advisory', 'withheld')
+  AND (
+    s.failure_reason ILIKE '%watchdog%'
+    OR s.failure_reason ILIKE '%stuck%'
+    OR s.failure_reason ILIKE '%orchestration cap%'
+    OR s.failure_reason ILIKE '%max runtime%'
+  )
+ORDER BY s.updated_at DESC
+LIMIT 100;
+
+Review any rows.
+
+Expected:
+
+No certified/advisory/withheld row should have been downgraded or mutated by watchdog cleanup.
+
+If there are rows, correlate audit logs before declaring failure.
+
+Step 7 — Repair Event Audit
+
+If #1630 emits repair/closure events, query them.
+
+Example:
+
+SELECT
+  action,
+  COUNT(*) AS cnt,
+  MIN(created_at) AS first_seen,
+  MAX(created_at) AS last_seen
+FROM audit_logs
+WHERE created_at >= :deploy_timestamp
+  AND action IN (
+    'WATCHDOG_CANONICAL_FAILURE_CLOSURE',
+    'NULL_PUBLICATION_STATE_REPAIRED',
+    'ORCHESTRATION_CAP_CANONICAL_FAILURE_CLOSURE'
+  )
+GROUP BY action
+ORDER BY cnt DESC;
+
+Expected:
+
+* closure events may appear when watchdog legitimately kills stuck sessions
+* repair events should decline/stabilize
+* repeated repair events indicate continuing leakage
+
+Step 8 — Distribution Comparison
+
+Run the same distribution query as #1628 for post-deploy sessions only.
+
+SELECT
+  status,
+  publication_state,
+  COUNT(*) AS cnt,
+  ROUND(COUNT(*) * 100.0 / SUM(COUNT(*)) OVER (), 2) AS pct_of_total
+FROM sessions
+WHERE created_at >= :deploy_timestamp
+GROUP BY status, publication_state
+ORDER BY cnt DESC;
+
+Expected:
+
+No terminal NULL rows.
+
+Step 9 — Check Scanner/Repair Idempotency
+
+If scanner repair ran, verify it did not repeatedly repair the same class.
+
+SELECT
+  DATE_TRUNC('hour', created_at) AS hour,
+  action,
+  COUNT(*) AS cnt
+FROM audit_logs
+WHERE created_at >= :deploy_timestamp
+  AND action ILIKE '%REPAIR%'
+GROUP BY hour, action
+ORDER BY hour DESC, cnt DESC;
+
+Expected:
+
+* initial repair burst acceptable
+* continuing repair bursts after deployment indicate leakage still exists
+
+Step 10 — Report Verdict
+
+Write:
+
+reports/task-1631-watchdog-verification.md
+
+Verdict must be one of:
+
+PASS
+FAIL
+ACCESS GAP
+
+PASS requires:
+
+* post-deploy terminal NULL count = 0
+* post-deploy watchdog NULL count = 0
+* post-deploy orchestration-cap NULL count = 0
+* no completed/completed_with_errors/hardlocked regression
+* no canonical state overwrite
+* historical residual rows repaired or explicitly scheduled and not new
+* all queries included in report
+
+FAIL if:
+
+* any new terminal NULL row appears post-deploy
+* any watchdog/orchestration NULL row appears
+* any canonical state is overwritten
+* scanner repeatedly repairs new rows
+* deployment timestamp cannot be isolated but rows still appear suspiciously post-fix
+
+ACCESS GAP if:
+
+* production DB unavailable
+* deployment timestamp unknown
+* audit_logs unavailable
+* production SHA unverifiable
+
+Release Gate
+
+Deferred tasks remain blocked until PASS:
+
+* drift stemming
+* admin drift metadata
+* Rule G confidence mismatch
+* buyer QA
+* release validation
+
+Acceptance Criteria
+
+* report exists
+* all SQL included
+* all results included
+* verdict explicit
+* no raw prompts or secrets included
+* PASS only if invariant holds in production
+
+---
+```txt id="yx8gi2"
+#1632 - DB-Level Concurrent Finalization Race Verification
+## What & Why
+Recent fixes rely on guarded writes to prevent infrastructure cleanup, scanner repair, startup rescue, and finalization paths from corrupting canonical terminal state.
+Unit tests verify logical behavior, but they do not prove database-level race safety.
+The production failure class involved concurrent or external terminalization paths. Therefore the database write semantics must be tested directly.
+This task proves that concurrent terminal writers cannot:
+- overwrite canonical publication_state
+- downgrade certified/advisory/withheld to failed
+- reintroduce NULL publication_state
+- produce split-brain terminal rows
+- lose reason codes
+- create non-idempotent audit spam
+## Core Invariant
+First canonical terminal authority wins.
+Repair paths may only fill NULL publication_state.
+Infrastructure failure paths may not overwrite non-null publication_state.
+## Done Looks Like
+Concurrent attempts involving:
+- normal certified completion
+- advisory completion
+- withheld completion
+- watchdog failed closure
+- orchestration-cap failed closure
+- scanner repair
+- startup rescue repair
+- duplicate finalization
+all converge to a coherent row with non-null publication_state.
+## Out of Scope
+Do not change production code unless a race test exposes a real defect and the fix is local.
+Do not change:
+- publication taxonomy
+- synthesis behavior
+- provider routing
+- route selection
+- DB schema
+- patent/protocol behavior
+## Required Test File
+Create:
+tests/integration/terminal-publication-race-1632.test.ts
+If integration test framework has a different convention, use that convention but keep the file clearly named.
+## Test Setup Requirements
+Use real database write behavior where possible.
+Preferred:
+- test Postgres database
+- transaction rollback per test
+- actual storage methods
+- actual canonical helper
+Avoid pure mocks for the core race tests.
+If real Postgres is unavailable:
+- document limitation
+- still add storage-level tests
+- mark DB-level verification as ACCESS GAP, not PASS
+## Race Scenario 1 — Certified Completion vs Watchdog Failure
+Simulate:
+Writer A:
+canonical finalization writes:
+- status = completed
+- publication_state = certified
+Writer B:
+watchdog writes:
+- status = failed
+- publication_state = failed
+Run concurrently with Promise.all or equivalent.
+Expected final row:
+publication_state = certified
+or whichever writer legitimately wins under current canonical design, but NEVER:
+- NULL
+- downgraded from certified after certified already committed
+- failed if certified committed first and guard should protect it
+If the system uses first-writer-wins, assert first writer wins.
+If system uses terminalStateLocked sentinel, assert sentinel prevents second write.
+## Race Scenario 2 — Advisory Completion vs Watchdog Failure
+Expected:
+advisory cannot be overwritten by watchdog failure after advisory terminal closure commits.
+Final row coherent:
+- status matches advisory mapping
+- publication_state = advisory
+- finalStatus/outputStatus consistent
+## Race Scenario 3 — Withheld Completion vs Watchdog Failure
+Expected:
+withheld cannot be overwritten by watchdog failure after withheld terminal closure commits.
+Final row coherent:
+- status = knowledge_gap or equivalent
+- publication_state = withheld
+## Race Scenario 4 — Scanner Repair vs Normal Finalization
+Starting row:
+status = completed
+publication_state = NULL
+Run concurrently:
+Writer A:
+scanner repair attempts to infer:
+completed → certified
+Writer B:
+canonical finalization writes actual publication state.
+Expected:
+- if canonical writes first, scanner does not overwrite
+- if scanner writes first, result is non-null and coherent
+- no NULL remains
+- no split-brain fields
+If scanner inference is only for historical/zombie cleanup, assert it is guarded and does not override canonical non-null state.
+## Race Scenario 5 — Startup Rescue vs Normal Completion
+Starting row:
+status = running/finalizing
+publication_state = NULL
+Run concurrently:
+Writer A:
+startup rescue tries failed/withheld recovery
+Writer B:
+normal completion finalizes certified/advisory/withheld
+Expected:
+- non-null publication_state
+- no downgrade after canonical completion
+- no missing reason code
+- no terminal NULL
+## Race Scenario 6 — Orchestration Timeout vs Late Successful Finalization
+This is high-risk.
+Simulate timeout firing while finalization completes late.
+Expected:
+- one terminal state wins
+- publication_state non-null
+- no partial status-only failure
+- no certified/advisory row overwritten by timeout after terminal lock
+## Race Scenario 7 — Duplicate Watchdog Sweeps
+Run two watchdog failure closures concurrently on same session.
+Expected:
+- idempotent result
+- publication_state = failed
+- reason preserved
+- audit event emitted once or deduplicated if system supports it
+- no exception causing partial row
+## Race Scenario 8 — Duplicate Repair Sweeps
+Run two scanner repairs concurrently on same NULL terminal row.
+Expected:
+- one repair applies
+- second no-ops
+- publication_state non-null
+- no duplicate destructive update
+- no throw
+## Race Scenario 9 — Failed Closure With Existing Certified Row
+Starting row:
+status = completed
+publication_state = certified
+Run watchdog failed closure.
+Expected:
+- row unchanged or watchdog skipped
+- no downgrade to failed
+- audit logs skipped/already-terminal if available
+## Race Scenario 10 — Failed Closure With Existing Advisory Row
+Starting row:
+status = completed_with_errors
+publication_state = advisory
+Run watchdog failed closure.
+Expected:
+- no downgrade
+- row remains advisory
+## Race Scenario 11 — Failed Closure With Existing Withheld Row
+Starting row:
+status = knowledge_gap
+publication_state = withheld
+Run watchdog failed closure.
+Expected:
+- no downgrade
+- row remains withheld
+## Required Assertions For Every Scenario
+Assert:
+- publication_state is not NULL
+- status/publication_state pair is valid
+- finalStatus/outputStatus coherent if present
+- reason code/failure reason populated when failed
+- completedAt/updatedAt convention obeyed
+- no canonical state overwritten
+- no split-brain:
+  - status completed + publication_state failed
+  - status failed + publication_state certified
+  - status knowledge_gap + publication_state certified
+  - status completed_with_errors + publication_state failed
+- no uncaught exception leaves partial update
+## Static Guard
+Add a test/script check:
+Search watchdog/session-cleanup files for raw failed writes.
+Block patterns:
+- updateSessionStatus(..., "failed")
+- status: "failed" without publication_state in same write
+- .set({ status: "failed" }) without publication_state
+- raw db.update(sessions).set({ status: "failed" })
+Allowed patterns:
+- markSessionFailedWithRetry
+- closeSessionAsFailedCanonical
+- direct update containing both status and publication_state
+- explicit waiver comment:
+  TERMINAL_STATUS_ONLY_ALLOWED_NON_TERMINAL
+  only if the path is proven non-terminal
+## Deliverable
+Write:
+reports/task-1632-concurrent-finalization-race.md
+Include:
+- scenarios tested
+- DB used
+- limitations
+- pass/fail table
+- any race discovered
+- exact remediation if needed
+## Verification Commands
+Run:
+- targeted integration test
+- terminal publication authority unit tests
+- runtime invariant tests
+- full unit suite
+- typecheck
+## Acceptance Criteria
+PASS only if:
+- all required race scenarios pass
+- no terminal NULL state possible in tested races
+- no downgrade of canonical state possible
+- repair paths are idempotent
+- static guard passes
+- report written
+ACCESS GAP if:
+- real DB race testing cannot run
+FAIL if:
+- any race produces NULL publication_state
+- any race overwrites certified/advisory/withheld incorrectly
+- any race produces split-brain status/publication_state pair
+
+⸻
+
+What to do with the suggested tasks
+
+Run them in this order:
+
+1. #1631 Production Verification Of Canonical Failure Closure
+2. #1632 DB-Level Concurrent Finalization Race Verification
+
+Do not run these yet:
+
+- drift detector stemming
+- admin drift metadata
+- Rule G confidence mismatch
+
+Those become reasonable only after #1631 and #1632 pass.
+
+The rule now is simple:
+
+No quality/governance polish while terminal authority can still be unproven.

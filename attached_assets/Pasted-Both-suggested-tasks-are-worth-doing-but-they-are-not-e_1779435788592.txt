@@ -1,0 +1,194 @@
+Both suggested tasks are worth doing, but they are not equal priority.
+
+1. “Verify the 24 null+failed rows are fully cleared after next deployment”
+
+Do this first.
+This is not optional verification fluff — it is the actual proof that #1630 worked in production under real runtime conditions.
+
+Right now you have:
+
+* unit tests passing
+* invariant tests passing
+* static reasoning passing
+
+…but the failure class originally escaped all of those.
+
+So production re-verification is mandatory.
+
+However, expand it. The current suggestion is too weak. It should become:
+
+#1631 - Production Verification Of Canonical Failure Closure
+What & Why
+Task #1630 sealed the watchdog/orchestration failure bypass that allowed
+terminal failed sessions to persist with NULL publication_state.
+Because the original defect escaped thousands of passing tests,
+production verification is required before downstream governance,
+drift, or confidence tasks are unblocked.
+This task proves the invariant now holds under real runtime conditions.
+Core Invariant
+No terminal session may persist with:
+- status IN terminal states
+- publication_state IS NULL
+including infrastructure termination paths.
+Done Looks Like
+- Historical 24 residual watchdog/orchestration rows repaired
+- No new post-deploy watchdog-created NULL publication_state rows
+- No new orchestration-cap NULL publication_state rows
+- No concurrent-finalization overwrite occurred
+- Scanner repair count trends to zero
+- Deferred governance tasks are formally unblocked only if gate passes
+Verification Window
+Monitor production for:
+- 24h
+- 72h
+- 7d
+Queries must be run at each checkpoint.
+Required Queries
+1. Terminal NULL audit
+2. Post-deploy-only NULL audit
+3. Watchdog-only NULL audit
+4. Orchestration-cap NULL audit
+5. Canonical overwrite audit
+6. Repair-event audit counts
+7. Publication-state distribution drift
+Gate
+FAIL if:
+- any new watchdog-created NULL rows appear
+- any completed/completed_with_errors/hardlocked regress
+- canonical rows overwritten
+- NULL ratio > 0.25%
+PASS only if:
+- post-deploy watchdog NULL count = 0
+- no regressions
+- repair counts stabilize
+Deliverable
+Structured timestamped audit artifact:
+reports/task-1631-watchdog-verification.md
+
+That is the real production proof task.
+
+⸻
+
+2. “Add DB-level integration test proving COALESCE guard survives a concurrent finalization race”
+
+This is also a good task, and honestly it is smart that it was suggested.
+
+Because right now your fixes rely on assumptions like:
+
+* watchdog races
+* startup rescue races
+* scanner repair races
+* concurrent finalizers
+* stale runtime recovery
+
+…not corrupting canonical publication authority.
+
+Your current unit tests simulate this logically.
+
+They do not prove it at the database write layer.
+
+That matters.
+
+Because the entire architecture now depends on:
+
+publication_state = COALESCE(existing_value, new_value)
+
+or equivalent guarded semantics.
+
+If concurrency breaks that, you can silently reintroduce zombie states or overwrite certified rows.
+
+So yes:
+run this task too.
+
+But expand it heavily before running.
+
+⸻
+
+Stronger version
+
+#1632 - DB-Level Concurrent Finalization Race Verification
+What & Why
+Recent publication authority fixes rely on guarded writes preventing
+concurrent infrastructure paths from corrupting canonical terminal state.
+Unit tests prove logical invariants, but they do not prove database-level
+race safety under concurrent writes.
+This task validates that concurrent finalization paths cannot:
+- overwrite canonical publication_state
+- downgrade certified/advisory/withheld
+- reintroduce NULL publication_state
+- produce split-brain terminal rows
+Core Invariant
+First canonical terminal writer wins.
+Subsequent infrastructure recovery/watcher/scanner paths may repair NULL
+state only, but may never overwrite established canonical publication
+authority.
+Done Looks Like
+Concurrent writes attempting:
+- watchdog failure closure
+- startup rescue repair
+- scanner repair
+- synthesis completion
+- advisory completion
+- orchestration-cap timeout
+cannot corrupt canonical publication state.
+Regression tests prove:
+- certified cannot become failed
+- advisory cannot become failed
+- withheld cannot become failed
+- non-null publication_state is immutable
+- repair paths only touch NULL rows
+- concurrent NULL repair converges deterministically
+- duplicate finalization attempts remain idempotent
+Required Race Scenarios
+1. certified vs watchdog failure
+2. advisory vs watchdog failure
+3. withheld vs watchdog failure
+4. scanner repair vs synthesis finalization
+5. startup rescue vs normal completion
+6. orchestration timeout vs successful late finalization
+7. duplicate watchdog sweeps
+8. duplicate repair sweeps
+Required Assertions
+- publication_state final value correct
+- no NULL terminal state
+- no downgrade
+- no split-brain row
+- audit events emitted once
+- idempotent retries safe
+Implementation Guidance
+Prefer real DB transaction tests over mocked storage tests.
+If SQLite/in-memory differs from production Postgres semantics,
+document limitations explicitly.
+Use actual concurrent Promise.all finalization attempts where feasible.
+Verification
+- targeted integration suite
+- terminal invariant suite
+- full unit suite
+- full contracts suite if touched
+Deliverable
+Race-condition verification artifact:
+reports/task-1632-concurrent-finalization-race.md
+
+⸻
+
+Important strategic point
+
+These two tasks are more important than the drift detector/admin metadata tasks.
+
+Because right now your system’s biggest existential risk is not:
+
+* wording drift
+* confidence mismatch
+* stemming behavior
+
+It is:
+
+* canonical authority corruption
+* terminal state inconsistency
+* invisible publication bypasses
+
+Those are system-integrity problems.
+
+The others are governance-quality problems.
+
+Integrity first.

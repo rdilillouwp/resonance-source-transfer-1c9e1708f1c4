@@ -1,0 +1,355 @@
+#1636 - Release-Blocking Runtime Audit & Safe Fix Pass
+
+## What & Why
+
+The system has had repeated production failures where tests passed but runtime authority broke:
+
+- null publication_state terminal sessions
+- watchdog and orchestration timeout bypasses
+- stale production deployments
+- QA CSRF harness failure
+- provider exhaustion
+- synthesis containment leakage
+- finalization/race inconsistencies
+- production/dev parity uncertainty
+
+A full-codebase audit is useful only if it is constrained to release-blocking correctness. This task audits the whole codebase for things that can stop successful runs, corrupt terminal state, leak internal protocol machinery, break QA validity, or make production unverifiable.
+
+This is not a cleanup task.
+
+## Critical Rule
+
+Do not fix ugly code.
+Do not rename things.
+Do not reorganize files.
+Do not change architecture.
+Do not change publication taxonomy.
+Do not change certification thresholds.
+Do not change provider priority.
+Do not change synthesis behavior unless fixing a verified containment/public-output leak.
+Do not modify patent-covered protocol behavior.
+Do not add features.
+
+## Done Looks Like
+
+A report is written:
+
+.local/audit/RELEASE_BLOCKING_AUDIT.md
+
+It includes findings grouped by:
+
+- CRITICAL
+- HIGH
+- MEDIUM
+- LOW / DEFERRED
+
+Each finding includes:
+
+- file
+- line
+- severity
+- evidence
+- why it can block release or corrupt runtime truth
+- whether fixed
+- exact fix if applied
+- follow-up task if not fixed
+
+Safe fixes may be applied only when they are:
+
+- local
+- unambiguous
+- testable
+- non-architectural
+- non-schema-changing unless already required
+- not changing protocol/patent behavior
+- not changing publication taxonomy
+- not changing user-visible behavior except correcting a bug
+
+## Release-Blocking Audit Areas
+
+### 1. Terminal Publication Authority
+
+Inspect:
+
+- all terminal status writers
+- all publication_state writers
+- finalization gate
+- terminal outcome resolver
+- terminal outcome persistence
+- storage terminal helpers
+- watchdog/session cleanup
+- startup rescue
+- scanner repair
+- orchestration cap timeout
+- max runtime timeout
+
+Find:
+
+- any terminal status write without publication_state
+- any failed terminal row without reason
+- any direct raw status write bypassing canonical helper
+- any publication_state overwrite risk
+- any race where watchdog can downgrade certified/advisory/withheld
+- any catch block that swallows terminal persistence failure
+
+Required invariant:
+
+No terminal session may persist with publication_state NULL.
+
+Terminal statuses:
+
+- failed
+- completed
+- completed_with_errors
+- degraded if terminal in code
+- knowledge_gap
+- hardlocked
+- hardlocked_reviewable
+
+Do not include interrupted if current code treats it as recovery-transit.
+
+### 2. Timeout / Watchdog / Queue Failure Paths
+
+Inspect:
+
+- session watchdog
+- stuck-session cleanup
+- orchestration cap
+- max runtime exceeded
+- queue timeout
+- provider timeout
+- synthesis timeout
+- phase timeout
+- shutdown interruption
+- startup resume
+
+Find:
+
+- timeout paths that mark failed directly
+- watchdog paths that bypass canonical closure
+- queue failures that leave session running/finalizing
+- shutdown paths that create zombie state
+- retry exhaustion without terminal reason
+- max-runtime kills without publication_state
+
+### 3. Provider / Failover / Baseline Integrity
+
+Inspect:
+
+- provider failover
+- provider health state
+- credit exhaustion classification
+- retry manager
+- baseline runner
+- baseline completion/finalization coordination
+
+Find:
+
+- provider failure creating terminal NULL
+- provider failure hidden as completed
+- baseline still running after session completed
+- Anthropic exhausted but QA not labeled OpenAI-only
+- failover chain skipped
+- provider attribution missing
+- retry exhaustion not typed
+
+### 4. Synthesis / Resolver / Public Output Containment
+
+Inspect:
+
+- final-answer-synthesizer
+- final-answer-resolver
+- decision-recovery
+- authoritative-synthesis-state
+- sanitize-public-output
+- output-contract-gate
+- synthesis-quality-utils
+
+Find:
+
+- protocol leakage
+- Section 0 leakage
+- “Confirmed. Proceeding.” leakage
+- “Part X of ∞” leakage
+- PHASE STATUS leakage
+- BLOCK_* leakage
+- recovery/fallback bypassing sanitizer
+- coaching template leakage
+- raw phase prose used as primary authority when authoritative state exists
+- provisional baseline duplication
+- reduced/fallback builder bypasses
+- public output not passing containment before persistence/export/benchmark capture
+
+### 5. Security / Auth / QA Validity
+
+Inspect:
+
+- CSRF handling
+- buyer QA harness
+- invite creation
+- admin routes
+- diagnostics endpoint
+- public status endpoints
+- BYOK handling
+- API key handling
+
+Find:
+
+- blank CSRF token sent by QA
+- CSRF bypass
+- admin endpoint exposed publicly
+- diagnostics exposing secrets
+- BYOK keys stored server-side
+- public routes leaking audit internals
+- invite or session endpoints lacking validation
+- QA harness reporting app failure when auth failed
+
+### 6. Schema / Storage / API Contract Consistency
+
+Inspect:
+
+- shared/schema.ts
+- migrations
+- storage insert/update/select methods
+- frontend API types
+- route response shapes
+
+Find:
+
+- nullable fields treated as required
+- required fields missing from insert/update
+- camelCase/snake_case mismatch
+- publication_state/publicationState drift
+- finalStatus/outputStatus mismatch
+- migration drift
+- frontend expecting fields backend does not return
+- backend returning null where frontend assumes string/object
+
+### 7. Deployment / Parity / Release Gate
+
+Inspect:
+
+- build fingerprint
+- runtime diagnostics
+- env flag parsing
+- predeploy gate
+- migration verification
+- package audit/security
+- production parity report logic
+
+Find:
+
+- server cannot report git SHA
+- AUTHORITATIVE_SYNTHESIS_STATE_V1 incorrectly treated as =1 instead of true
+- feature flags unverifiable
+- migration verification not enforced
+- predeploy gate missing release blockers
+- benchmark baseline ambiguity blocking or weakening deploy gate
+- production can run stale code without detection
+
+## Safe Fix Policy
+
+Allowed fixes:
+
+- add missing publication_state to terminal failure writer
+- route direct failed writer through canonical helper
+- add missing reason/failure class
+- add null guard
+- add audit event
+- add CSRF fail-fast in QA harness
+- prevent secret exposure in diagnostics
+- fix incorrect env flag parsing if clearly wrong
+- fix obvious schema/API type mismatch
+- fix swallowed error in touched release-blocking path
+- add invariant test for discovered release blocker
+
+Not allowed:
+
+- broad refactor
+- feature addition
+- UI redesign
+- DB schema redesign
+- protocol behavior change
+- publication taxonomy change
+- certification threshold change
+- provider priority change
+- synthesis style rewrite unless fixing verified containment leak
+
+## Required Static Searches
+
+Include grep/search results for:
+
+- status failed/completed/completed_with_errors/knowledge_gap/hardlocked writes
+- publication_state/publicationState writes
+- updateSessionStatus callers
+- raw db.update(sessions).set terminal writes
+- catch blocks in finalization/storage/watchdog/routes
+- provider failure handlers
+- timeout/watchdog/orchestration cap handlers
+- CSRF token handling
+- admin route definitions
+- diagnostics endpoint
+- BYOK/API key references
+- protocol leak sentinel strings
+- fallback/recovery synthesis builders
+- env flag parsing
+
+## Required Verification Commands
+
+Run and include results:
+
+npm run check
+npm run build
+npx vitest run --config vitest.unit.config.ts
+npx vitest run --config vitest.contracts.config.ts
+npx vitest run --config vitest.dom.config.ts
+npm audit --audit-level=high
+
+If any command cannot run, report why and mark ACCESS GAP.
+
+## Report Format
+
+Write:
+
+.local/audit/RELEASE_BLOCKING_AUDIT.md
+
+Report sections:
+
+1. Executive verdict:
+   PASS / FAIL / ACCESS GAP
+
+2. Critical release blockers
+
+3. High-risk findings
+
+4. Medium findings
+
+5. Low/deferred findings
+
+6. Fixes applied
+
+7. Fixes intentionally not applied
+
+8. Follow-up tasks required
+
+9. Test/verification results
+
+10. Residual risk
+
+## Acceptance Criteria
+
+Task passes only if:
+
+- report exists
+- all release-blocking areas inspected
+- all safe critical fixes applied
+- risky fixes deferred with task refs
+- tests pass after fixes
+- no architecture drift introduced
+- no patent/protocol behavior changed
+- no publication taxonomy changed
+- no broad cleanup performed
+
+## One-Line Summary
+
+Audit the whole codebase only for things that can stop successful runs, corrupt terminal authority, leak internals, break QA, or make production unverifiable — fix only the safe local blockers.
