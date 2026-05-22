@@ -18,9 +18,10 @@ export const CANONICAL_TERMINAL_STATUSES: Set<string> = TERMINAL_GUARD_STATUS_SE
 
 // Statuses that must NEVER be overwritten by a non-admin status update.
 // Mirrors the SQL guard in storage.updateSessionStatus().
-// `completed_with_errors` is intentionally excluded — it MAY be overwritten by
-// a subsequent `failed` transition. See status-taxonomy.ts for full rationale.
-// Source of truth: server/lib/runtime/status-taxonomy.ts — Task #1645.
+// `completed_with_errors` IS included — Task #1639 superseded the prior
+// exclusion (Tasks #834, #1645). A canonically committed advisory outcome
+// must not be downgraded by watchdog or infrastructure paths.
+// Source of truth: server/lib/runtime/status-taxonomy.ts — Tasks #1639, #1645.
 export const PROTECTED_TERMINAL_STATUSES: Set<string> = PROTECTED_TERMINAL_STATUS_SET;
 
 // Targets that should never overwrite an existing terminal status without

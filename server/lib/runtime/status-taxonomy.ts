@@ -49,12 +49,16 @@ export type TerminalStatus = (typeof TERMINAL_STATUSES)[number];
 
 /**
  * Statuses that are PROTECTED from overwrite by non-admin status transitions.
- * `completed_with_errors` is intentionally excluded — see module header.
+ * Task #1639: `completed_with_errors` added — it is a fully terminal advisory
+ * state that must not be downgraded by infrastructure paths. The previous
+ * exclusion (Tasks #834, #1645) is superseded; failed must not overwrite an
+ * advisory outcome that has already been canonically committed.
  * This mirrors the SQL guard in storage.updateSessionStatus().
  */
 export const PROTECTED_TERMINAL_STATUS_SET = new Set<TerminalStatus>([
   "failed",
   "completed",
+  "completed_with_errors",
   "hardlocked",
   "hardlocked_reviewable",
   "knowledge_gap",

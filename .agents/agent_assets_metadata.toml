@@ -2742,3 +2742,9 @@ id = "eRGuZSreDlRIlLbXPL4qD"
 uri = "file://reports/task-1644-controlled-watchdog-verification.md"
 type = "text"
 title = "Task #1644 — Controlled Watchdog Verification Report"
+
+[[outputs]]
+id = "nNoW1kH_ASqVXQTGXuQGN"
+uri = "file://reports/task-1635-concurrent-finalization-race.md"
+type = "text"
+title = "Task #1635 — Concurrent Finalization Race Report"
