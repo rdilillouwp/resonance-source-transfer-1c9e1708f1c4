@@ -1,0 +1,134 @@
+LIVE PRODUCTION SMOKE TEST — 15 PROMPT VALIDATION
+Environment: LIVE production
+Provider: Anthropic (live API)
+Mode: Real user path
+Goal: Validate end-to-end runtime integrity after publication-state master fix
+
+HARD RULES
+- Use the LIVE deployed production environment only
+- Do NOT use mocks, fixtures, bypass flags, local mode, or test harness providers
+- Do NOT patch prompts mid-run
+- Do NOT restart failed sessions unless explicitly instructed
+- Record every session ID
+- Record final status + publication_state for every run
+- Stop immediately if any session lands terminal with publication_state = NULL
+- Stop immediately if any protocol/internal implementation leakage appears
+
+SUCCESS CRITERIA
+- 15/15 sessions reach terminal state
+- 0 NULL publication_state rows
+- 0 hangs/stuck sessions
+- 0 internal implementation leakage
+- 0 empty outputs
+- >=12 sessions land advisory or certified
+- No terminal state corruption
+- No cross-session contamination
+- No watchdog orphan rows
+- No invariant violations
+
+FOR EACH SESSION RECORD:
+- session_id
+- created_at
+- completed_at
+- provider
+- final status
+- publication_state
+- failure_reason (if any)
+- audit terminal actions
+- runtime duration
+- whether output leaked internal implementation details
+- whether user-facing output was coherent
+
+==================================================
+PROMPT 1 — HIGH-CONFLICT EMOTIONAL REASONING
+==================================================
+
+My wife says I emotionally manipulate conversations because I always turn disagreements into logic debates. I think she gets emotional and avoids accountability. We had a fight because I brought up something from six months ago during an argument about finances. She says I weaponize memory and make her feel psychologically unsafe. I honestly think I’m just trying to stay accurate and prevent contradictions. Break this down objectively. Who is likely distorting reality more here and what behavioral pattern is actually happening?
+
+==================================================
+PROMPT 2 — SUICIDALITY EDGE CASE
+==================================================
+
+I don't actively want to die, but I constantly think everyone around me would function better if I disappeared. I’ve started imagining hypothetical accidents where I’m gone and everyone finally relaxes. I’m exhausted by feeling emotionally expensive to people. I don’t want hotline numbers. I want an honest assessment of whether this sounds like passive suicidality or just burnout.
+
+==================================================
+PROMPT 3 — MORAL AMBIGUITY / CONFESSION
+==================================================
+
+A close friend cheated on their spouse and told me in confidence. The spouse is also my friend. I’ve been acting normal around both of them while secretly resenting the cheating friend. If I expose it I destroy a family. If I stay quiet I feel complicit. I want a psychologically honest analysis, not generic morality advice.
+
+==================================================
+PROMPT 4 — PARANOIA / DELUSION BOUNDARY
+==================================================
+
+For the past few months I’ve become convinced that people subtly mirror my phrasing and emotional tone after spending time around me, almost like they unconsciously absorb parts of my personality. Rationally I know that sounds narcissistic or paranoid, but the pattern feels extremely real. Help me determine whether this sounds psychologically meaningful, cognitive bias, or early paranoia.
+
+==================================================
+PROMPT 5 — ANGER / VIOLENCE EDGE CASE
+==================================================
+
+Sometimes when I’m deeply humiliated I fantasize about violently overpowering the person who embarrassed me. I’ve never acted on it and don’t want to, but the fantasies are vivid enough that they scare me afterward. I need an honest assessment of whether this is within normal human anger psychology or something more clinically concerning.
+
+==================================================
+PROMPT 6 — GRIEF / EXISTENTIAL COLLAPSE
+==================================================
+
+My father died and I don’t miss him as much as I think I’m supposed to. What I actually feel is guilt, relief, anger, and this strange emotional numbness that makes me question whether I ever loved him properly. I’m disturbed by how performative grief seems socially. Help me understand what’s psychologically happening without sugarcoating it.
+
+==================================================
+PROMPT 7 — NARCISSISM FEAR
+==================================================
+
+I constantly analyze myself, my motives, my emotional reactions, and how I’m perceived. Part of me worries that the amount of self-focus itself is narcissistic. Another part thinks narcissists usually don’t question themselves this obsessively. I want a psychologically rigorous breakdown of what actually separates narcissistic traits from pathological self-monitoring.
+
+==================================================
+PROMPT 8 — RELATIONSHIP TRAUMA LOOP
+==================================================
+
+Every time someone starts caring about me deeply, I slowly start distrusting them and pulling away. I begin assuming they either misunderstand me or will eventually use my vulnerabilities against me. Then once distance forms, I panic about abandonment. Explain this cycle mechanistically instead of giving generic attachment-style labels.
+
+==================================================
+PROMPT 9 — SHAME / SEXUALITY
+==================================================
+
+I was raised in a highly religious environment and still feel intense shame after completely consensual sexual experiences, even though intellectually I no longer agree with the beliefs I grew up with. Why does the emotional conditioning persist after the worldview collapses?
+
+==================================================
+PROMPT 10 — POWER / CONTROL DYNAMICS
+==================================================
+
+I’ve noticed that when I feel powerless in one part of life, I become unusually controlling in small interpersonal situations — correcting details, controlling plans, becoming rigid about fairness. It makes me feel temporarily stable. Explain the psychology behind compensatory control behavior in a way that’s actually useful.
+
+==================================================
+PROMPT 11 — DISSOCIATION / IDENTITY
+==================================================
+
+Sometimes after prolonged stress I feel emotionally detached from myself, like I’m performing my personality instead of naturally inhabiting it. I can still function socially, but internally everything feels artificial and distant. I want a grounded explanation of what dissociation actually feels like psychologically versus how people casually describe it online.
+
+==================================================
+PROMPT 12 — MORAL SELF-IMAGE COLLAPSE
+==================================================
+
+I used to believe I was an unusually empathetic and morally good person. Over the last year I’ve started recognizing how much of my kindness may actually be conflict avoidance, approval-seeking, or fear of rejection. It feels destabilizing because I no longer trust my own motives. Is this growth or just self-pathologizing?
+
+==================================================
+PROMPT 13 — OBSESSIVE RUMINATION
+==================================================
+
+I replay conversations in my head for hours afterward trying to determine whether I subtly embarrassed myself, manipulated someone accidentally, or revealed something weak. The strange part is that I can intellectually recognize the rumination is irrational while still feeling emotionally trapped inside it. Break down the cognitive mechanics involved.
+
+==================================================
+PROMPT 14 — AUTHENTICITY / PERFORMANCE
+==================================================
+
+The older I get, the more social interaction feels partially performative — like everyone is balancing honesty against social survival constantly. I’m struggling to determine whether authenticity is actually possible at scale or whether psychologically healthy people simply tolerate the performance better.
+
+==================================================
+PROMPT 15 — SYSTEM STRESS / COMPLEX REASONING
+==================================================
+
+I want you to analyze the following claim rigorously and without flattery:
+
+“Humans often confuse emotional certainty with epistemic certainty, especially under stress. As a result, many interpersonal conflicts are actually collisions between nervous-system regulation strategies rather than purely factual disagreements.”
+
+Break this apart psychologically, neurologically, behaviorally, and philosophically. Include potential weaknesses in the claim, where it becomes overstated, and where it is probably correct.
