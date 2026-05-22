@@ -2754,3 +2754,9 @@ id = "2-mXLCPYyu_OaNrQKUsij"
 uri = "file://.local/forensics/full-release-blocker-code-dump/FULL_CODE_DUMP.md"
 type = "text"
 title = "RESONANCE Full Release-Blocker Forensics Dump"
+
+[[outputs]]
+id = "ebGARhPpkt0Sngt0QgKQD"
+uri = "file://reports/smoke-test-15-prompt-COMBINED.md"
+type = "text"
+title = "Task #1684 — Smoke Test COMBINED Report (15 prompts, OpenAI, production)"

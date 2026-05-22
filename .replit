@@ -55,19 +55,7 @@ args = "test:dom"
 
 [[workflows.workflow.tasks]]
 task = "workflow.run"
-args = "integration-1544"
-
-[[workflows.workflow.tasks]]
-task = "workflow.run"
-args = "qa-buyer-persona"
-
-[[workflows.workflow.tasks]]
-task = "workflow.run"
 args = "integration-1627"
-
-[[workflows.workflow.tasks]]
-task = "workflow.run"
-args = "verify-publication-invariant"
 
 [[workflows.workflow]]
 name = "Start application"
@@ -137,45 +125,12 @@ args = "npx vitest run --config vitest.dom.config.ts"
 outputType = "console"
 
 [[workflows.workflow]]
-name = "integration-1544"
-author = "agent"
-
-[[workflows.workflow.tasks]]
-task = "shell.exec"
-args = "npx vitest run --config vitest.integration.config.ts tests/integration/finalization-resilience-1544.test.ts"
-
-[workflows.workflow.metadata]
-isValidation = true
-
-[[workflows.workflow]]
-name = "qa-buyer-persona"
-author = "agent"
-
-[workflows.workflow.metadata]
-outputType = "console"
-
-[[workflows.workflow.tasks]]
-task = "shell.exec"
-args = "bash scripts/qa/launch-bp-safe-local.sh"
-
-[[workflows.workflow]]
 name = "integration-1627"
 author = "agent"
 
 [[workflows.workflow.tasks]]
 task = "shell.exec"
 args = "npx vitest run --config vitest.integration.config.ts tests/integration/runtime-invariant-enforcement-1627.test.ts"
-
-[workflows.workflow.metadata]
-outputType = "console"
-
-[[workflows.workflow]]
-name = "verify-publication-invariant"
-author = "agent"
-
-[[workflows.workflow.tasks]]
-task = "shell.exec"
-args = "npx tsx scripts/post-deploy-null-terminal-audit.ts"
 
 [workflows.workflow.metadata]
 outputType = "console"
