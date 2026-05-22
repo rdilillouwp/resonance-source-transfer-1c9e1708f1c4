@@ -2736,3 +2736,9 @@ id = "IRLIeD4MsZVvSy1u8MDBp"
 uri = "file://reports/task-1661-null-publication-evidence-dump.md"
 type = "text"
 title = "Task #1661 Evidence Dump — NULL Publication Repair + DB Constraint"
+
+[[outputs]]
+id = "eRGuZSreDlRIlLbXPL4qD"
+uri = "file://reports/task-1644-controlled-watchdog-verification.md"
+type = "text"
+title = "Task #1644 — Controlled Watchdog Verification Report"
