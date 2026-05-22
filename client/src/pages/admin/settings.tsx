@@ -5,7 +5,16 @@ import { useQuery, useMutation } from "@tanstack/react-query";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
-import { KeyRound, DollarSign, Server, Database, Globe, Shield, ShieldCheck, Droplets } from "lucide-react";
+import { KeyRound, DollarSign, Server, Database, Globe, Shield, ShieldCheck, Droplets, GitCommit, ChevronDown, ChevronUp } from "lucide-react";
+
+interface VersionInfo {
+  gitSha: string;
+  buildTimestamp: string;
+  migrationVersion: string;
+  terminalOutcomeMode: string;
+  synthesisFlags: Record<string, string>;
+  fetchedAt?: string;
+}
 
 export default function AdminSettings({ embedded }: { embedded?: boolean } = {}) {
   const { toast } = useToast();
@@ -13,6 +22,12 @@ export default function AdminSettings({ embedded }: { embedded?: boolean } = {})
   const [inputRate, setInputRate] = useState("");
   const [outputRate, setOutputRate] = useState("");
   const [waterRate, setWaterRate] = useState("");
+  const [showVersionDetail, setShowVersionDetail] = useState(false);
+
+  const { data: versionData, isLoading: versionLoading } = useQuery<VersionInfo>({
+    queryKey: ["/api/diagnostics/version"],
+    staleTime: 120_000,
+  });
 
   const { data: pricingData } = useQuery<{ inputPer1m: number; outputPer1m: number; waterLitersPer1m: number }>({
     queryKey: ["/api/admin/settings/pricing"],
@@ -179,10 +194,10 @@ export default function AdminSettings({ embedded }: { embedded?: boolean } = {})
           </div>
           <div>
             <h3 className="text-sm font-mono font-bold text-white/70">System Information</h3>
-            <p className="text-xs font-mono text-white/55">Runtime environment and status</p>
+            <p className="text-xs font-mono text-white/55">Runtime environment and deploy identity</p>
           </div>
         </div>
-        <div className="p-5">
+        <div className="p-5 space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div className="bg-black/20 rounded-lg border border-white/5 p-3" data-testid="info-version">
               <div className="flex items-center gap-2 mb-1.5">
@@ -211,6 +226,88 @@ export default function AdminSettings({ embedded }: { embedded?: boolean } = {})
               </div>
               <p className="text-xs font-mono text-white/50 mt-0.5">PostgreSQL</p>
             </div>
+          </div>
+
+          {/* Task #1670 — Deploy identity badge */}
+          <div className="bg-black/20 rounded-lg border border-white/5 p-3" data-testid="panel-deploy-identity">
+            <div className="flex items-center justify-between mb-2">
+              <div className="flex items-center gap-2">
+                <GitCommit className="w-3.5 h-3.5 text-cyan-400/70" />
+                <span className="text-xs font-mono text-white/50 uppercase tracking-wider">Deploy Identity</span>
+              </div>
+              <button
+                data-testid="button-toggle-version-detail"
+                onClick={() => setShowVersionDetail(v => !v)}
+                className="text-xs font-mono text-cyan-400/60 hover:text-cyan-400/90 flex items-center gap-1 transition-colors"
+                title={showVersionDetail ? "Collapse" : "Show full details"}
+              >
+                {showVersionDetail ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
+                {showVersionDetail ? "Collapse" : "Details"}
+              </button>
+            </div>
+
+            {versionLoading ? (
+              <div className="text-xs font-mono text-white/30 animate-pulse" data-testid="version-loading">Loading…</div>
+            ) : versionData ? (
+              <div className="space-y-2">
+                <div className="flex flex-wrap gap-x-6 gap-y-1.5">
+                  <div data-testid="info-git-sha">
+                    <span className="text-xs font-mono text-white/35 uppercase tracking-wider">SHA </span>
+                    <span className="text-xs font-mono text-cyan-300/80 select-all" title={versionData.gitSha}>
+                      {versionData.gitSha === "unknown" ? "unknown" : versionData.gitSha.slice(0, 8)}
+                    </span>
+                  </div>
+                  <div data-testid="info-migration-version">
+                    <span className="text-xs font-mono text-white/35 uppercase tracking-wider">Migration </span>
+                    <span className="text-xs font-mono text-cyan-300/80">
+                      {versionData.migrationVersion}
+                    </span>
+                  </div>
+                  <div data-testid="info-terminal-outcome-mode">
+                    <span className="text-xs font-mono text-white/35 uppercase tracking-wider">Dispatch </span>
+                    <span className="text-xs font-mono text-cyan-300/80">{versionData.terminalOutcomeMode}</span>
+                  </div>
+                </div>
+
+                {showVersionDetail && (
+                  <div className="mt-2 pt-2 border-t border-white/5 space-y-1.5" data-testid="panel-version-detail">
+                    <div className="text-xs font-mono text-white/35 uppercase tracking-wider mb-1">Build Details</div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                      <div>
+                        <span className="text-xs font-mono text-white/35">Full SHA: </span>
+                        <span className="text-xs font-mono text-white/60 select-all break-all" data-testid="text-full-git-sha">{versionData.gitSha}</span>
+                      </div>
+                      <div>
+                        <span className="text-xs font-mono text-white/35">Built at: </span>
+                        <span className="text-xs font-mono text-white/60" data-testid="text-build-timestamp">
+                          {new Date(versionData.buildTimestamp).toLocaleString()}
+                        </span>
+                      </div>
+                    </div>
+                    <div className="mt-2">
+                      <div className="text-xs font-mono text-white/35 uppercase tracking-wider mb-1">Synthesis Flags</div>
+                      <div className="flex flex-wrap gap-1.5" data-testid="list-synthesis-flags">
+                        {Object.entries(versionData.synthesisFlags).map(([key, val]) => {
+                          const active = ["1", "true", "on", "yes"].includes(String(val).trim().toLowerCase());
+                          return (
+                            <span
+                              key={key}
+                              data-testid={`flag-${key.toLowerCase()}`}
+                              className={`text-xs font-mono px-2 py-0.5 rounded border ${active ? "bg-emerald-500/10 text-emerald-400/80 border-emerald-500/20" : "bg-white/5 text-white/30 border-white/10"}`}
+                            >
+                              {key.replace(/_/g, " ")}
+                              {active ? " ✓" : ""}
+                            </span>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div className="text-xs font-mono text-white/30" data-testid="version-unavailable">Unable to fetch deploy identity.</div>
+            )}
           </div>
         </div>
       </div>

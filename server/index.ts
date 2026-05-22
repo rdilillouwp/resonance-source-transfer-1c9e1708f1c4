@@ -423,6 +423,19 @@ app.use((req, res, next) => {
     );
   }
 
+  // Task #1670 — Boot-time version capture + structured [BOOT] audit entry.
+  // Hydrate the migration version from the DB (migrations ran successfully above,
+  // so the table is guaranteed to be reachable at this point), then emit a single
+  // structured log line that contains all verifiable deploy-identity fields.
+  {
+    const { hydrateVersionInfo, getVersionInfo } = await import("./lib/boot/version-info");
+    await hydrateVersionInfo();
+    const versionInfo = getVersionInfo();
+    console.log(
+      `[BOOT] deploy-identity gitSha=${versionInfo.gitSha} buildTimestamp=${versionInfo.buildTimestamp} migrationVersion=${versionInfo.migrationVersion} terminalOutcomeMode=${versionInfo.terminalOutcomeMode} synthesisFlags=${JSON.stringify(versionInfo.synthesisFlags)}`,
+    );
+  }
+
   app.use((err: any, _req: Request, res: Response, next: NextFunction) => {
     const status = err.status || err.statusCode || 500;
     const message = err.message || "Internal Server Error";

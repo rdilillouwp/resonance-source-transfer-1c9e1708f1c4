@@ -6759,6 +6759,26 @@ export async function registerRoutes(
     res.json({ ...getFinalAnswerMetrics(), fetchedAt: new Date().toISOString() });
   });
 
+  // Task #1670 — Deploy-identity diagnostics endpoint (admin-only).
+  // Returns the deploy SHA, build timestamp, migration version, terminal-outcome
+  // dispatch mode, and active synthesis flags for the running build. No secrets,
+  // no internal keys, no PII are included.
+  app.get("/api/diagnostics/version", async (req, res) => {
+    if (!(await requireAdminToken(req, res))) return;
+    try {
+      const { getVersionInfo, hydrateVersionInfo } = await import("./lib/boot/version-info");
+      await hydrateVersionInfo();
+      const info = getVersionInfo();
+      return res.json({
+        ...info,
+        fetchedAt: new Date().toISOString(),
+      });
+    } catch (err) {
+      console.error("[diagnostics/version] Failed to fetch version info:", err);
+      return res.status(500).json({ message: "Failed to fetch version info" });
+    }
+  });
+
   // TASK #1518: Reset all in-process resolver telemetry counters on demand.
   app.post("/api/admin/resolver-metrics/reset", async (req, res) => {
     if (!(await requireAdminToken(req, res))) return;
