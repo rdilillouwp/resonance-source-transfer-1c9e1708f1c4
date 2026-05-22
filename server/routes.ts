@@ -5079,6 +5079,16 @@ export async function registerRoutes(
         sanitizerHash: null as string | null,
       };
 
+      // Task #1671: Additional fields required by release-gate.ts
+      const terminalOutcomeV2Enabled = isTerminalOutcomeV2Enabled();
+      const authoritativeSynthesisStateV1Raw = process.env.AUTHORITATIVE_SYNTHESIS_STATE_V1 ?? "(unset)";
+      const authoritativeSynthesisStateV1Active = process.env.AUTHORITATIVE_SYNTHESIS_STATE_V1 === "true";
+      // Database fingerprint: hash of host+db name (no credentials exposed)
+      const dbFingerprint = createHash("sha256")
+        .update((process.env.PGHOST ?? "") + ":" + (process.env.PGDATABASE ?? ""))
+        .digest("hex")
+        .slice(0, 12);
+
       res.json({
         ...buildInfo,
         nodeEnv: process.env.NODE_ENV ?? "unknown",
@@ -5088,6 +5098,10 @@ export async function registerRoutes(
         featureFlags: featureFlagState,
         providerHealth,
         containment1597,
+        terminalOutcomeV2Enabled,
+        authoritativeSynthesisStateV1Raw,
+        authoritativeSynthesisStateV1Active,
+        databaseFingerprint: dbFingerprint,
         fetchedAt: new Date().toISOString(),
       });
     } catch (err: any) {
