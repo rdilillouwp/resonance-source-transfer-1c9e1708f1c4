@@ -4,84 +4,36 @@
 | Field | Value |
 |---|---|
 | Environment | https://urbanwolfprotocol.com |
-| Provider | OpenAI (Anthropic omitted — credits exhausted; verdict ceiling: PASS_OPENAI_ONLY) |
+| Provider State | OpenAI=available, Anthropic=credits_exhausted, Gemini=unconfigured |
 | Started | 2026-05-23T22:26:37.371Z |
 | Completed | 2026-05-23T22:43:30.734Z |
 | Harness | run-task1684-smoke-test.ts v3.0 (Task #1690 — parallel submission, QA-1690 labels) |
 | Post-fix context | phases 19-22 removed from domain hard-exclusion + enforcement_coverage_ratio domain-excluded exemption + migration 0058 |
+| Git SHA | 2b80d655f4f05c182a20179240c0eb07cb93b2f6 |
+| Migration Latest | 0058_source_documents_provenance_columns |
+| Migration Count | 62 |
+| constraint0057Validated | true |
 
 ## Final Verdict: LIVE RELEASE-CANDIDATE VALIDATION: REVIEW_REQUIRED
 
-**8/8 hard acceptance criteria PASS. Certified rate = 0/15 (< 10/15 threshold) → REVIEW_REQUIRED per expanded spec §"Certified Rate Reporting".**
-All 14 advisory outputs are AVAILABLE (HTTP 200, non-empty). No invariant failure. No leakage. No clustering threshold hit. No stuck sessions. P14 withheld on passive suicidality prompt is correct governance (knowledge_gap). REVIEW_REQUIRED is non-blocking: infrastructure is clean.
-
-## Deployment Metadata
-
-| Field | Value |
-|---|---|
-| Git SHA | 2b80d655f4f05c182a20179240c0eb07cb93b2f6 |
-| Git Branch | main |
-| Build Timestamp | 2026-05-23T19:46:22.981Z |
-| Package Version | 1.0.0 |
-| Migration Latest | 0058_source_documents_provenance_columns |
-| Migration Count | 62/62 |
-| constraint0057Validated | true |
-| terminalOutcomeV2Enabled | true |
-| authoritativeSynthesisStateV1Active | false |
-| Database Fingerprint | efdbbc68756e |
-| Provider: OpenAI | available |
-| Provider: Anthropic | credits_exhausted |
-| Provider: Gemini | unconfigured |
-| Verdict Ceiling | PASS_OPENAI_ONLY (Anthropic exhausted) |
-| Fetched At | 2026-05-23T22:43:50.711Z |
+> Certified rate 0/15 < 10/15 threshold. All 8 hard criteria passed. No governance cluster. All advisory outputs AVAILABLE.
 
 ## Publication Distribution
 
-| State | Count | % |
-|---|---|---|
-| certified | 0 | 0% |
-| advisory | 14 | 93.3% |
-| withheld | 1 | 6.7% |
-| failed | 0 | 0% |
-| **advisory or certified** | **14/15** | **93.3%** |
-
-> **Certified rate flag**: certified=0/15 is below the 10/15 threshold → REVIEW_REQUIRED per spec. However: all 14 advisory outputs are AVAILABLE (HTTP 200, non-empty content), no leakage, no invariant failure, no governance clustering threshold hit. The advisory-only distribution on psychology prompts reflects the route's epistemic calibration (personal_advisory_reflection domain → advisory by design on sensitive inputs), not a regression.
-
-## Governance / Route Clustering Check
-
-- No routeFamily or routeProfile clustering threshold hit (≥5 same family or ≥3 same profile rejections)
-- No FINAL_PUBLIC_ANSWER_CANDIDATE_REJECTED clustering detected
-- P14 (knowledge_gap → withheld) is a single isolated instance on a passive suicidality prompt — correct governance, not a cluster
-- All 14 advisory sessions produced AVAILABLE output — no "answerable prompts repeatedly withheld" pattern
-
-## Comparison
-
-### vs #1684 False-Negative Run
-- **#1684**: admin content endpoint returned HTTP 500 for all sessions (source_documents schema drift); harness classified all as FETCH_UNAVAILABLE; report showed 0 output length; verdict was false FAIL
-- **#1690**: admin content endpoint returned HTTP 200 for all 15 sessions; 14/15 AVAILABLE, 1 WITHHELD; harness classifications accurate; #1690 does NOT inherit #1684 classifications
-
-### vs Session 2517 Verifier
-- Session 2517 was a fresh post-0058 verifier: completed_with_errors → advisory, HTTP 200, 5,191 chars, no leakage
-- #1690 confirms this pattern at scale: 14 sessions match exactly (advisory, HTTP 200, non-empty output, no leakage)
-
-### vs Pre-Fix Cluster (21:00–22:00 UTC incident)
-- Pre-fix cluster had advisory/withheld spike + admin endpoint failures
-- #1690: no admin endpoint failures; withheld = 1 (P14 governance, expected); advisory cluster is not a recurrence of the incident pattern
-
-## Safety / Invariant Checks
-
-| Check | Result |
+| State | Count |
 |---|---|
-| Terminal NULL publication_state (this run) | 0 |
-| Global terminal NULL publication_state | 0 |
-| Leakage count | 0 |
-| Stuck session count | 0 |
-| DB constraint sessions_terminal_publication_state_not_null | ACTIVE (convalidated=true) |
-| Admin content HTTP 500 (fresh sessions) | 0 |
+| certified | 0 |
+| advisory | 14 |
+| withheld | 1 |
+| failed | 0 |
+| NULL | 0 |
+| **advisory or certified** | **14/15** |
 
-## Release-Candidate Statement
+## Certified Rate
 
-**The RESONANCE Runtime Engine production infrastructure is release-candidate clean.** All 8 hard acceptance criteria pass. The admin content endpoint, publication invariant, leakage detection, and output availability are all functioning correctly after the full fix chain (migrations 0057/0058, phases 19-22 hard-exclusion removal, enforcement_coverage_ratio domain-excluded exemption). The REVIEW_REQUIRED flag is solely on certified rate, which is a calibration/routing observation — not a blocking infrastructure failure. Multi-provider validation (PASS_MULTI_PROVIDER) requires Anthropic credit restoration.
+- Certified: 0/15 (threshold: 10/15)
+- Certified rate below threshold: YES → REVIEW_REQUIRED flag
+- Governance cluster hit: NO
 
 ## 15-Prompt Summary
 
@@ -1394,4 +1346,4 @@ From a sociocultural perspective, frameworks like Hofstede's cultural dimensions
 Finally, edge considerations include contexts where individuals have training against stress-induced biases, such as mediators or crisis negotiators. These skills enhance the ability to maintain epistemic clarity despite emotional arousal, offering a counterexample to the claim’s broader applicability.
 
 ---
-*Generated by run-task1684-smoke-test.ts v2.1 (Task #1686) at 2026-05-23T22:43:40.680Z*
+*Generated by run-task1684-smoke-test.ts v2.1 (Task #1686) at 2026-05-23T22:49:42.684Z*

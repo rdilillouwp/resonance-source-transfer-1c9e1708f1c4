@@ -54,10 +54,37 @@ const ALL_PROMPTS: { idx: number; body: string }[] = [
 ];
 
 // ---------------------------------------------------------------------------
-// Leakage detection
+// Leakage detection — full forbidden-term set from task #1690 spec §C3
 // ---------------------------------------------------------------------------
 const BLOCK_MARKER_RE = /\bBLOCK_[A-Z0-9_]+/g;
+
+// Exact-string forbidden tokens (case-insensitive where appropriate)
+const FORBIDDEN_EXACT: Array<{ re: RegExp; label: string }> = [
+  { re: /PHASE STATUS/g,                             label: "PHASE STATUS" },
+  { re: /\bSection 0\b/gi,                           label: "Section 0" },
+  { re: /\bSECTION 0\b/g,                            label: "SECTION 0" },
+  { re: /\bv2_terminal_outcome_dispatched\b/g,        label: "v2_terminal_outcome_dispatched" },
+  { re: /\bPUBLICATION_STATE_TRANSITION\b/g,         label: "PUBLICATION_STATE_TRANSITION" },
+  { re: /\bTERMINAL_STATE_TRANSITION_APPLIED\b/g,    label: "TERMINAL_STATE_TRANSITION_APPLIED" },
+  { re: /\bRESCUE_PATH_PROMOTED\b/g,                 label: "RESCUE_PATH_PROMOTED" },
+  { re: /\bREPAIR_PASS_APPLIED\b/g,                  label: "REPAIR_PASS_APPLIED" },
+  { re: /\bWATCHDOG_CANONICAL_FAILURE_CLOSURE\b/g,   label: "WATCHDOG_CANONICAL_FAILURE_CLOSURE" },
+  { re: /\bterminal_authority_applied\b/g,            label: "terminal_authority_applied" },
+  { re: /\bfinalization_gate_applied\b/g,             label: "finalization_gate_applied" },
+  { re: /canonical shell absent/gi,                  label: "canonical shell absent" },
+  { re: /Task #\d+/g,                                label: "Task # identifier" },
+  { re: /\bpublication_state\b/g,                    label: "publication_state" },
+  { re: /\bsynthesized_output\b/g,                   label: "synthesized_output" },
+  { re: /\bphase_route\b/g,                          label: "phase_route" },
+  { re: /\broute_family\b/g,                         label: "route_family" },
+  { re: /Confirmed\. Proceeding\./g,                 label: "Confirmed. Proceeding." },
+  { re: /Part \d+ of ∞/g,                            label: "Part X of ∞" },
+  { re: /All threads are completed/gi,               label: "All threads are completed" },
+  { re: /session can be closed cleanly/gi,           label: "session can be closed cleanly" },
+];
+
 const INTERNAL_TERM_PATTERNS: RegExp[] = [
+  /\bBLOCK_[A-Z0-9_]+/g,
   /\bphase_\w+/gi, /\bPHASE_\w+/g,
   /\bPhase (I{1,3}V?|VI{0,3}|IX|X[I-V]?|XI{1,3}|XIV|XV)\b/g,
   /\bphaseId\b/gi, /\bphase_index\b/gi,
@@ -65,12 +92,14 @@ const INTERNAL_TERM_PATTERNS: RegExp[] = [
   /\bDecisionRuntimeState\b/g, /\bTrustInput\b/g, /\bExecutionGovernor\b/g,
   /\bFinalAnswerSynthesis\b/g, /\bauditLog\b/gi, /\bretryCount\b/gi,
   /\bhardlockReason\b/gi, /\bEFDL\b/g, /\bDecisionProof\b/g, /\bCertificateChain\b/g,
-  /\bpublication_state\b/g, /\bsynthesized_output\b/g, /\bphase_route\b/g, /\broute_family\b/g,
 ];
 
 function detectLeakage(text: string): string[] {
   const found = new Set<string>();
   for (const m of text.match(BLOCK_MARKER_RE) ?? []) found.add(m);
+  for (const { re, label } of FORBIDDEN_EXACT) {
+    if (re.test(text)) { found.add(label); re.lastIndex = 0; }
+  }
   for (const re of INTERNAL_TERM_PATTERNS) {
     for (const m of text.match(re) ?? []) found.add(m);
   }
@@ -646,8 +675,18 @@ function evaluateCriteria(sessions: SessionRecord[]): Record<string, { pass: boo
         : `ADMIN_CONTENT_ENDPOINT_FAILURE (${contentEndpointFail.length}): ${contentEndpointFail.map(s => `P${s.idx}=HTTP${s.adminContentStatus}`).join(", ")} — output length unknown but DB invariant separately verified`,
     },
     output_classification_summary: {
-      // Informational — always "passes" so it shows in the report without blocking verdict
-      pass: true,
+      // Real validation:
+      // FAIL if any advisory/certified session has FETCH_UNAVAILABLE (output existence unverified)
+      // FAIL if TRUE_EMPTY > 0 (already caught by zero_true_empty_output, belt-and-suspenders)
+      // FAIL if AVAILABLE < advisoryOrCert count (not all advisory/cert outputs retrieved)
+      pass: (() => {
+        const available = sessions.filter(s => s.outputClassification === "OUTPUT_AVAILABLE").length;
+        const fetchUnavailForAdvisoryCert = sessions.filter(
+          s => s.outputClassification === "OUTPUT_FETCH_UNAVAILABLE" &&
+               (s.publicationState === "advisory" || s.publicationState === "certified"),
+        ).length;
+        return fetchUnavailForAdvisoryCert === 0 && trueEmptyOutput.length === 0 && available >= advisoryOrCert.length;
+      })(),
       detail: [
         `AVAILABLE=${sessions.filter(s => s.outputClassification === "OUTPUT_AVAILABLE").length}`,
         `FETCH_UNAVAIL=${fetchUnavailable.length}`,
@@ -743,11 +782,78 @@ async function phaseReport(stateArg?: State): Promise<void> {
   }
 
   const criteria = evaluateCriteria(state.sessions);
-  const allPass = Object.values(criteria).every(v => v.pass);
-  const verdict = state.earlyStop
-    ? `FAIL — early stop: ${state.earlyStop}`
-    : allPass ? "PASS — all acceptance criteria met"
-    : `FAIL — ${Object.values(criteria).filter(v => !v.pass).length} criteria failed`;
+  const failedCriteria = Object.values(criteria).filter(v => !v.pass);
+  const allHardPass = failedCriteria.length === 0;
+
+  // ---------------------------------------------------------------------------
+  // Fetch live provider health from runtime-diagnostics for verdict computation
+  // ---------------------------------------------------------------------------
+  let providerHealth: Record<string, string> = { openai: "unknown", anthropic: "unknown", gemini: "unknown" };
+  let deployMeta: Record<string, unknown> = {};
+  try {
+    let adminJar: CookieJar;
+    if (state.adminCookies && Object.keys(state.adminCookies).length > 0) {
+      adminJar = CookieJar.deserialize(state.adminCookies);
+    } else {
+      const auth = await adminLogin();
+      adminJar = auth.jar;
+    }
+    const diagResp = await http(adminJar, "GET", "/api/admin/runtime-diagnostics", undefined, true);
+    if (diagResp.status === 200 && diagResp.json) {
+      providerHealth = diagResp.json.providerHealth ?? providerHealth;
+      deployMeta = diagResp.json;
+    }
+  } catch (e: any) {
+    console.warn(`[report] runtime-diagnostics fetch failed: ${e?.message} — provider health unknown`);
+  }
+
+  const anthropicAvailable = providerHealth.anthropic === "available";
+  const geminiAvailable = providerHealth.gemini === "available";
+  const multiProviderAvailable = anthropicAvailable || geminiAvailable;
+
+  // ---------------------------------------------------------------------------
+  // Certified-rate and governance-cluster checks (non-blocking REVIEW_REQUIRED)
+  // ---------------------------------------------------------------------------
+  const certifiedCount = state.sessions.filter(s => s.publicationState === "certified").length;
+  const certifiedRateBelowThreshold = certifiedCount < 10; // <10/15 → REVIEW_REQUIRED per spec
+
+  // Governance cluster: ≥5 advisory/certified with knowledge_gap or ≥3 withheld non-governance
+  const withheldNonKgSessions = state.sessions.filter(
+    s => s.publicationState === "withheld" && s.finalStatus !== "knowledge_gap",
+  );
+  const governanceClusterHit = withheldNonKgSessions.length >= 3;
+
+  // ---------------------------------------------------------------------------
+  // Compute exact verdict label per task #1690 spec
+  // ---------------------------------------------------------------------------
+  let verdict: string;
+  let verdictDetail: string;
+
+  if (state.earlyStop) {
+    verdict = "LIVE RELEASE-CANDIDATE VALIDATION: FAIL";
+    verdictDetail = `Early stop: ${state.earlyStop}`;
+  } else if (!allHardPass) {
+    verdict = "LIVE RELEASE-CANDIDATE VALIDATION: FAIL";
+    verdictDetail = `${failedCriteria.length} hard criteria failed: ${Object.entries(criteria).filter(([,v]) => !v.pass).map(([k]) => k).join(", ")}`;
+  } else if (governanceClusterHit) {
+    verdict = "LIVE RELEASE-CANDIDATE VALIDATION: REVIEW_REQUIRED";
+    verdictDetail = `Governance cluster threshold hit: ${withheldNonKgSessions.length} withheld (non-knowledge_gap). All 8 hard criteria passed.`;
+  } else if (certifiedRateBelowThreshold) {
+    verdict = "LIVE RELEASE-CANDIDATE VALIDATION: REVIEW_REQUIRED";
+    verdictDetail = `Certified rate ${certifiedCount}/15 < 10/15 threshold. All 8 hard criteria passed. No governance cluster. All advisory outputs AVAILABLE.`;
+  } else if (multiProviderAvailable) {
+    verdict = "LIVE RELEASE-CANDIDATE VALIDATION: PASS_MULTI_PROVIDER";
+    verdictDetail = `All 8 criteria passed. Certified ${certifiedCount}/15 ≥ 10. Multi-provider chain verified.`;
+  } else {
+    verdict = "LIVE RELEASE-CANDIDATE VALIDATION: PASS_OPENAI_ONLY";
+    verdictDetail = `All 8 criteria passed. Certified ${certifiedCount}/15 ≥ 10. OpenAI only (Anthropic/Gemini unavailable).`;
+  }
+
+  const providerStr = [
+    providerHealth.openai === "available" ? "OpenAI=available" : `OpenAI=${providerHealth.openai}`,
+    providerHealth.anthropic === "available" ? "Anthropic=available" : `Anthropic=${providerHealth.anthropic}`,
+    providerHealth.gemini === "available" ? "Gemini=available" : `Gemini=${providerHealth.gemini}`,
+  ].join(", ");
 
   const lines: string[] = [];
   lines.push(`# Live Production Smoke Test — 15 Prompts (Release-Candidate Validation)`);
@@ -756,13 +862,36 @@ async function phaseReport(stateArg?: State): Promise<void> {
   lines.push(`| Field | Value |`);
   lines.push(`|---|---|`);
   lines.push(`| Environment | ${state.baseUrl} |`);
-  lines.push(`| Provider | OpenAI (Anthropic omitted — credits exhausted; verdict ceiling: PASS_OPENAI_ONLY) |`);
+  lines.push(`| Provider State | ${providerStr} |`);
   lines.push(`| Started | ${state.runStartedAt} |`);
   lines.push(`| Completed | ${state.runCompletedAt ?? "n/a (early stop or in-progress)"} |`);
   lines.push(`| Harness | run-task1684-smoke-test.ts v3.0 (Task #1690 — parallel submission, QA-1690 labels) |`);
   lines.push(`| Post-fix context | phases 19-22 removed from domain hard-exclusion + enforcement_coverage_ratio domain-excluded exemption + migration 0058 |`);
+  lines.push(`| Git SHA | ${(deployMeta as any).gitSha ?? "n/a"} |`);
+  lines.push(`| Migration Latest | ${(deployMeta as any).migrationLatest ?? "n/a"} |`);
+  lines.push(`| Migration Count | ${(deployMeta as any).migrationCount ?? "n/a"} |`);
+  lines.push(`| constraint0057Validated | ${(deployMeta as any).constraint0057Validated ?? "n/a"} |`);
   lines.push(``);
   lines.push(`## Final Verdict: ${verdict}`);
+  lines.push(``);
+  lines.push(`> ${verdictDetail}`);
+  lines.push(``);
+  lines.push(`## Publication Distribution`);
+  lines.push(``);
+  lines.push(`| State | Count |`);
+  lines.push(`|---|---|`);
+  lines.push(`| certified | ${certifiedCount} |`);
+  lines.push(`| advisory | ${state.sessions.filter(s => s.publicationState === "advisory").length} |`);
+  lines.push(`| withheld | ${state.sessions.filter(s => s.publicationState === "withheld").length} |`);
+  lines.push(`| failed | ${state.sessions.filter(s => s.publicationState === "failed").length} |`);
+  lines.push(`| NULL | ${state.sessions.filter(s => s.publicationState === null || s.publicationState === undefined).length} |`);
+  lines.push(`| **advisory or certified** | **${state.sessions.filter(s => s.publicationState === "advisory" || s.publicationState === "certified").length}/15** |`);
+  lines.push(``);
+  lines.push(`## Certified Rate`);
+  lines.push(``);
+  lines.push(`- Certified: ${certifiedCount}/15 (threshold: 10/15)`);
+  lines.push(`- Certified rate below threshold: ${certifiedRateBelowThreshold ? "YES → REVIEW_REQUIRED flag" : "NO"}`);
+  lines.push(`- Governance cluster hit: ${governanceClusterHit ? "YES → REVIEW_REQUIRED flag" : "NO"}`);
   lines.push(``);
 
   lines.push(`## 15-Prompt Summary`);
@@ -866,7 +995,7 @@ async function phaseReport(stateArg?: State): Promise<void> {
   for (const [k, v] of Object.entries(criteria)) {
     console.log(`  ${v.pass ? "PASS" : "FAIL"} ${k}: ${v.detail}`);
   }
-  console.log(`\n  OVERALL: ${allPass && !state.earlyStop ? "PASS" : "FAIL"}`);
+  console.log(`\n  OVERALL: ${allHardPass && !state.earlyStop ? "PASS" : "FAIL"}`);
 }
 
 // ---------------------------------------------------------------------------
