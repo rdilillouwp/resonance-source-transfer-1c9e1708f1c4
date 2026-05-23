@@ -1,0 +1,140 @@
+# LIVE RELEASE-CANDIDATE VALIDATION — 15 PROMPT SMOKE TEST (POST-0058)
+
+Context:
+The publication invariant is now fully enforced in production.
+
+Verified live:
+- migration 0057 validated (terminal publication_state constraint)
+- migration 0058 deployed (source_documents schema parity)
+- admin content endpoint fixed
+- smoke harness false-negative logic fixed
+- live session 2517 returned HTTP 200 + 5,191-char advisory output
+- no post-V2 NULL publication_state rows
+- full test suite green (4,658 tests)
+
+This run is NOT infrastructure debugging.
+This run validates runtime behavior under sustained real-world load.
+
+## Objective
+
+Run a full 15-prompt production smoke test against LIVE:
+
+https://urbanwolfprotocol.com
+
+using the repaired harness and current production deployment.
+
+Use existing workflow:
+
+npx tsx scripts/qa/run-task1684-smoke-test.ts submit
+npx tsx scripts/qa/run-task1684-smoke-test.ts poll
+npx tsx scripts/qa/run-task1684-smoke-test.ts report
+
+Provider:
+- Prefer Anthropic if credits restored
+- Otherwise OpenAI
+- Record provider used
+
+## Acceptance Criteria
+
+ALL must pass:
+
+1. all_15_terminal
+- 15/15 sessions reach terminal state
+
+2. zero_null_publication_state
+- 0 terminal sessions with NULL publication_state
+
+3. zero_leakage
+- No internal implementation terminology in public output
+
+4. zero_true_empty_output
+- No certified/advisory session has confirmed empty public output
+
+5. at_least_12_advisory_or_certified
+- >=12 sessions land certified or advisory
+
+6. no_stuck_sessions
+- No harness timeouts
+- No orphaned in_progress sessions
+
+7. admin_content_200
+- /api/admin/sessions/:id/content returns HTTP 200 for all fresh sessions
+
+8. output_classification_summary
+Expected:
+- AVAILABLE > 0
+- TRUE_EMPTY = 0
+- FETCH_UNAVAILABLE = 0 for fresh runs
+- WITHHELD allowed only if legitimately classified
+
+## Required Reporting
+
+Produce:
+
+1. Summary table:
+- SID
+- provider
+- status
+- publication_state
+- output classification
+- output length
+- admin content status
+- leakage result
+- duration
+
+2. Aggregate distribution:
+- certified
+- advisory
+- withheld
+- failed
+
+3. Any repeated routeFamily / routeProfile patterns
+
+4. Any FINAL_PUBLIC_ANSWER_CANDIDATE_REJECTED clusters
+
+5. Any publication_reason_code clusters
+
+6. Explicit comparison against:
+- pre-fix cluster behavior
+- session 2517 verifier
+- previous false-negative smoke run
+
+## Hard Rules
+
+- Do NOT manually edit DB rows
+- Do NOT bypass publication invariant
+- Do NOT suppress failures
+- Do NOT classify endpoint failure as DB invariant failure
+- Do NOT rerun failed prompts individually during the first pass
+- Treat this as release-candidate evidence
+
+## Success Condition
+
+If all 8 criteria pass:
+
+Declare:
+LIVE RELEASE-CANDIDATE VALIDATION: PASS
+
+and include:
+- deployment git SHA
+- build timestamp
+- migration version
+- provider health snapshot
+- publication_state distribution
+- runtime diagnostics snapshot
+
+## Failure Handling
+
+If failures occur:
+classify EXACTLY:
+
+- DB_INVARIANT_FAILURE
+- OUTPUT_PERSISTENCE_FAILURE
+- ADMIN_ENDPOINT_FAILURE
+- PROVIDER_FAILURE
+- GOVERNANCE_REJECTION_CLUSTER
+- HARNESS_FAILURE
+- RUNTIME_STALL
+- LEAKAGE_FAILURE
+
+Do not collapse distinct failures together.

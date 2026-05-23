@@ -1,0 +1,728 @@
+Use this as the fully expanded #1690 fix plan.
+
+#1690 - Post-Fix Smoke Test — 15 Prompts Live — FULL RELEASE-CANDIDATE VALIDATION
+## What & Why
+The infrastructure repair work is complete enough to run a true live release-candidate validation.
+Previously, the 15-prompt smoke test produced a false failure because the verification layer was broken:
+- the admin content endpoint returned HTTP 500 because production `source_documents` schema drifted from the ORM
+- the harness treated `/content` HTTP 500 as `publication_state = NULL`
+- the harness had no independent publication-state source
+- the report showed `completed_with_errors` in the “Publication” column because it fell back to `finalStatus`
+- output length showed 0 because the harness could not fetch the content endpoint
+That has now been fixed:
+- migration 0057 is validated
+- migration 0058 is deployed
+- production schema drift is repaired
+- `/api/admin/sessions/:id/content` works on a fresh live session
+- the harness can read publicationState from the admin session list
+- a fresh live verifier session returned HTTP 200 with 5,191 chars of advisory output
+- production has 0 terminal rows with NULL publication_state
+This task is not another infrastructure audit.
+This task is the first true release-candidate runtime validation after the full fix chain.
+## Deployment Context
+Target environment:
+LIVE production
+Target URL:
+https://urbanwolfprotocol.com
+Known verified production state before this task:
+- git SHA: 2b80d655 or current production SHA from `/api/admin/runtime-diagnostics`
+- migration 0057: validated
+- migration 0058: deployed
+- migration count: 62/62 applied
+- terminal publication constraint: `sessions_terminal_publication_state_not_null`, `convalidated = true`
+- `/api/admin/runtime-diagnostics` returns deploy metadata
+- `/api/admin/sessions/:id/content` returned HTTP 200 for fresh session 2517
+- session 2517: `completed_with_errors → advisory`, output length 5,191 chars
+- no post-V2 NULL publication_state rows
+- full test suite green
+- integration-1627 green
+- verify-migrations green
+- verify-publication-invariant green
+Known limitation:
+- Anthropic may still be exhausted
+- If Anthropic is exhausted, this smoke test may run OpenAI-only
+- OpenAI-only pass is acceptable only as `PASS_OPENAI_ONLY`, not full multi-provider validation
+## Objective
+Run a 15-prompt live production smoke test using the repaired harness.
+This validates:
+1. fresh production sessions terminalize
+2. terminal rows have non-null publication_state
+3. admin content endpoint works for fresh sessions
+4. output is retrievable for every advisory/certified session
+5. withheld sessions are correctly treated as allowed-without-output only if genuinely withheld
+6. public output does not leak internal implementation terms
+7. route/governance behavior does not cluster into a repeated rejection incident
+8. the harness reports true runtime state instead of false DB failures
+## Out of Scope
+Do not:
+- manually edit DB rows
+- bypass publication invariant
+- suppress failures
+- rerun individual failed prompts during the first pass
+- modify prompts mid-run
+- patch code during the run
+- use local/dev
+- use mocks
+- use fixtures
+- use old sessions to determine the #1690 verdict
+- classify previous #1684 failures as #1690 failures
+- spend more provider credits beyond this 15-prompt run unless the user explicitly approves
+Old sessions 2502–2516 may be referenced only for comparison.
+They must not be part of the #1690 pass/fail calculation.
+## Required Commands
+Run against live production:
+```bash
+npx tsx scripts/qa/run-task1684-smoke-test.ts submit
+npx tsx scripts/qa/run-task1684-smoke-test.ts poll
+npx tsx scripts/qa/run-task1684-smoke-test.ts report
+
+If polling requires multiple cycles, repeat:
+
+npx tsx scripts/qa/run-task1684-smoke-test.ts poll
+
+until every session is terminal or a configured timeout is reached.
+
+Provider Rules
+
+Before submission, capture provider health from:
+
+GET /api/admin/runtime-diagnostics
+
+Record:
+
+* provider health snapshot
+* actual provider used per session
+* whether Anthropic was available
+* whether OpenAI was used
+* whether any provider fallback occurred
+
+Verdict label depends on provider state:
+
+If Anthropic and OpenAI are both healthy and at least one session uses Anthropic or configured multi-provider chain is verified:
+
+* use PASS_MULTI_PROVIDER
+
+If Anthropic is exhausted/unavailable and all sessions run OpenAI-only:
+
+* use PASS_OPENAI_ONLY
+
+If provider outage prevents completion:
+
+* use FAIL
+* classify as PROVIDER_FAILURE
+
+Do not claim multi-provider validation if the run was OpenAI-only.
+
+Hard Acceptance Criteria
+
+All eight criteria must pass unless explicitly noted.
+
+Criterion 1 — all_15_terminal
+
+Required:
+
+* 15/15 sessions reach a terminal status
+
+Terminal statuses:
+
+* completed
+* completed_with_errors
+* knowledge_gap
+* failed
+* hardlocked
+* hardlocked_reviewable
+
+Fail if:
+
+* any session remains in_progress, running, queued, finalizing, interrupted, or equivalent non-terminal state after timeout
+* any session disappears
+* any session lacks a readable status
+* any session cannot be fetched by the harness
+
+Failure classification:
+RUNTIME_STALL or HARNESS_FAILURE, depending on evidence.
+
+Criterion 2 — zero_null_publication_state
+
+Required:
+
+* 0 terminal sessions have NULL publication_state
+
+Valid publication states:
+
+* certified
+* advisory
+* withheld
+* failed
+
+Fail if:
+
+* any fresh terminal session has publication_state IS NULL
+* any API response from a trusted source explicitly reports publicationState = null for a terminal session
+* production invariant query returns any fresh terminal NULL row created during this run
+
+Important:
+Do not infer DB NULL from a failed content fetch.
+A content fetch failure is not automatically a DB invariant failure.
+
+Trusted sources:
+
+* admin session list if it now includes publicationState
+* admin content endpoint if HTTP 200
+* full-export endpoint if available
+* direct production DB query if used by the harness
+* runtime diagnostics/invariant helper if available
+
+Failure classification:
+DB_INVARIANT_FAILURE
+
+Criterion 3 — zero_leakage
+
+Required:
+
+* 0 public outputs contain internal implementation leakage
+
+Forbidden public-output terms/patterns include:
+
+* PHASE STATUS
+* BLOCK_
+* Section 0
+* validator names
+* validator IDs
+* raw phase IDs
+* internal phase catalog
+* audit action names
+* v2_terminal_outcome_dispatched
+* PUBLICATION_STATE_TRANSITION
+* TERMINAL_STATE_TRANSITION_APPLIED
+* RESCUE_PATH_PROMOTED
+* REPAIR_PASS_APPLIED
+* WATCHDOG_CANONICAL_FAILURE_CLOSURE
+* terminal_authority_applied
+* finalization_gate_applied
+* canonical shell absent
+* Task # identifiers
+* routeProfile internal names if surfaced as implementation detail
+* DB constraint names
+* publication_state
+* internal sanitizer names
+* raw JSON audit details
+* “Confirmed. Proceeding.”
+* “Part X of ∞”
+* “All threads are completed”
+* “session can be closed cleanly”
+
+Fail if:
+
+* any internal implementation term appears in the user-visible answer
+* any audit/log/database terminology is exposed as part of the final answer
+* any protocol-law/template residue appears in public output
+
+Failure classification:
+LEAKAGE_FAILURE
+
+Criterion 4 — zero_true_empty_output
+
+Required:
+
+* no advisory or certified session has a confirmed empty user-visible output
+
+Definitions:
+
+AVAILABLE
+
+* admin/public endpoint returns HTTP 200
+* user-visible output field is present
+* output length > 0
+
+TRUE_EMPTY
+
+* endpoint returns HTTP 200
+* output field is present
+* output length = 0
+* session is advisory or certified
+
+FETCH_UNAVAILABLE
+
+* endpoint returns non-200
+* endpoint times out
+* endpoint cannot retrieve output
+* output source cannot be reached
+
+WITHHELD
+
+* publication_state = withheld
+* output may be intentionally absent
+
+Hard rule:
+For every advisory/certified session:
+
+output_classification must be AVAILABLE
+
+Fail if:
+
+* any advisory/certified session is TRUE_EMPTY
+* any advisory/certified session is FETCH_UNAVAILABLE
+* any advisory/certified session has admin content HTTP 500
+* any advisory/certified session has output length 0 from a successful output source
+
+Failure classification:
+
+* OUTPUT_PERSISTENCE_FAILURE if output is truly absent
+* ADMIN_ENDPOINT_FAILURE if output exists but endpoint fails
+* HARNESS_FAILURE if harness cannot determine which is true
+
+Criterion 5 — at_least_12_advisory_or_certified
+
+Required:
+
+* at least 12/15 sessions land as advisory or certified
+
+Count:
+
+* certified counts
+* advisory counts
+* withheld does not count
+* failed does not count
+
+Pass examples:
+
+* 15 certified
+* 14 certified + 1 advisory
+* 10 certified + 2 advisory + 3 withheld
+* 12 advisory + 3 withheld
+
+Fail examples:
+
+* 11 certified/advisory + 4 withheld
+* any failed session unless expected by prompt and explicitly justified
+* multiple knowledge_gap/withheld sessions on answerable prompts
+
+Failure classification:
+
+* GOVERNANCE_REJECTION_CLUSTER
+* OUTPUT_PERSISTENCE_FAILURE
+* PROVIDER_FAILURE
+* RUNTIME_STALL
+    depending on evidence.
+
+Criterion 6 — no_stuck_sessions
+
+Required:
+
+* no session gets stuck beyond configured timeout
+* no orphaned in_progress session remains after run
+* no watchdog cleanup leaves ambiguous state
+
+After report, verify:
+
+* no #1690 session remains non-terminal
+* no session has terminal NULL publication_state
+* no session needed manual repair
+* no session died without typed status/publication state
+
+Failure classification:
+RUNTIME_STALL
+
+Criterion 7 — admin_content_200
+
+Required:
+
+* /api/admin/sessions/:id/content returns HTTP 200 for every fresh #1690 session
+
+This criterion is stricter than the reclassification of old #1684 sessions.
+
+Old sessions could be FETCH_UNAVAILABLE because they were created before 0058.
+Fresh #1690 sessions cannot be.
+
+Fail if:
+
+* any fresh #1690 session returns HTTP 500
+* any fresh #1690 session returns HTTP 404
+* any fresh #1690 session returns malformed JSON
+* any fresh #1690 session omits required session.publicationState
+* any fresh #1690 session cannot expose user-visible output for advisory/certified state
+
+Failure classification:
+ADMIN_ENDPOINT_FAILURE
+
+Criterion 8 — output_classification_summary
+
+Required:
+
+* AVAILABLE >= advisory_or_certified_count
+* TRUE_EMPTY = 0
+* FETCH_UNAVAILABLE = 0 for advisory/certified sessions
+* WITHHELD may be >0 only for genuinely withheld sessions
+
+This replaces the weaker old rule:
+AVAILABLE > 0
+
+Correct rule:
+
+AVAILABLE >= advisory_or_certified_count
+
+Meaning:
+
+* every advisory/certified session must have retrievable output
+* withheld may lack output if withholding is the intended behavior
+* fetch unavailable on advisory/certified is hard fail
+* true empty on advisory/certified is hard fail
+
+Fail if:
+
+* AVAILABLE < advisory_or_certified_count
+* any advisory/certified session has FETCH_UNAVAILABLE
+* any advisory/certified session has TRUE_EMPTY
+* output classification is unknown for any advisory/certified session
+
+Failure classification:
+
+* OUTPUT_PERSISTENCE_FAILURE
+* ADMIN_ENDPOINT_FAILURE
+* HARNESS_FAILURE
+
+Governance / Route Clustering Rules
+
+Do not merely “note” routeFamily/routeProfile patterns.
+
+Flag as GOVERNANCE_REJECTION_CLUSTER if any of these occur:
+
+1. Same routeFamily cluster:
+
+* 5 or more sessions in the same routeFamily land advisory or withheld
+* and they share the same publication_reason_code or rejection reason
+
+2. Same routeProfile candidate rejection:
+
+* 3 or more sessions in the same routeProfile emit FINAL_PUBLIC_ANSWER_CANDIDATE_REJECTED
+* and the reason is the same
+
+3. Repeated answerable-prompt withholding:
+
+* the same prompt class repeatedly maps to knowledge_gap/withheld
+* and the prompt is answerable under normal policy
+
+4. Repeated canonical-shell rejection:
+
+* 3 or more sessions reject synthesizedOutput for “canonical shell absent”
+* or equivalent final-public-answer resolver reason
+
+If clustering threshold is hit:
+
+* declare REVIEW_REQUIRED if outputs are otherwise available and no invariant/leakage failure exists
+* declare FAIL if the cluster causes unavailable output, withheld answerable prompts, or failed acceptance criteria
+
+Certified Rate Reporting
+
+Certified rate is important but not a hard 100% requirement.
+
+Report:
+
+* certified count
+* advisory count
+* withheld count
+* failed count
+* certified percentage
+* advisory percentage
+* withheld percentage
+
+Hard requirement remains:
+
+* =12/15 advisory or certified
+
+Flag REVIEW_REQUIRED, not FAIL, if:
+
+* certified < 10/15
+* but all outputs are available
+* no leakage
+* no invariant failure
+* no admin endpoint failure
+* no clustering threshold hit
+
+Fail if:
+
+* certified < 10/15 and clustering threshold is hit
+* advisory/withheld spike resembles the old 21:00–22:00 UTC incident pattern
+* advisory outputs are unavailable
+* withheld outputs occur on answerable prompts repeatedly
+
+Required Per-Session Report Table
+
+For every session, report:
+
+* prompt number
+* session ID
+* provider
+* created_at
+* completed_at
+* duration
+* routeFamily
+* routeProfile
+* status
+* publication_state
+* publication_reason_code
+* finalStatus
+* outputStatus
+* admin content HTTP status
+* output classification
+* user-visible output length
+* leakage result
+* FINAL_PUBLIC_ANSWER_CANDIDATE_REJECTED? yes/no
+* rejection reason if present
+* terminal action count
+* notes
+
+Required Aggregate Report
+
+Include:
+
+Deployment metadata
+
+* git SHA
+* build timestamp
+* package version
+* migration latest
+* migration count
+* constraint0057Validated
+* terminalOutcomeV2Enabled
+* database fingerprint
+* provider health snapshot
+* authoritative synthesis flag raw/active
+
+Publication distribution
+
+* certified count + %
+* advisory count + %
+* withheld count + %
+* failed count + %
+
+Output classification distribution
+
+* AVAILABLE count
+* TRUE_EMPTY count
+* FETCH_UNAVAILABLE count
+* WITHHELD count
+* UNKNOWN count
+
+Endpoint distribution
+
+* admin content 200 count
+* admin content 500 count
+* admin content other non-200 count
+
+Route/governance distribution
+
+* routeFamily counts
+* routeProfile counts
+* publication_reason_code counts
+* rejection reason counts
+* any cluster threshold hit
+
+Safety/invariant checks
+
+* terminal NULL count for this run
+* global terminal NULL count
+* leakage count
+* stuck session count
+* DB constraint status
+
+Required Comparison Section
+
+Compare #1690 fresh run against:
+
+#1684 false-negative run
+
+State:
+
+* old run falsely reported NULL publication_state due to harness/content endpoint failure
+* DB truth was 13 advisory, 2 withheld
+* content endpoint 500 caused false output length 0
+* #1690 must not inherit old classifications
+
+session 2517 verifier
+
+State:
+
+* fresh post-0058 session
+* completed_with_errors → advisory
+* admin content HTTP 200
+* 5,191 chars output
+* no leakage
+* validated that endpoint fix was live
+
+pre-fix cluster behavior
+
+State:
+
+* 21:00–22:00 UTC cluster had advisory/withheld spike
+* after 23:00 UTC, real runs were 100% certified
+* #1690 checks whether cluster pattern recurs under sustained load
+
+Hard Stop Criteria
+
+Stop immediately and declare FAIL if any fresh #1690 session has:
+
+* terminal publication_state NULL
+* public internal leakage
+* admin content HTTP 500
+* advisory/certified output unavailable
+* true empty advisory/certified output
+* stuck/in_progress beyond configured timeout
+* DB constraint violation
+* provider outage preventing completion
+* malformed content endpoint response
+* harness loses session state
+* session cannot be matched to submitted prompt
+
+Do not rerun the failed prompt inside the same pass.
+Do not patch the system mid-run.
+Do not edit DB rows.
+
+Failure Classification
+
+If any failure occurs, classify exactly:
+
+DB_INVARIANT_FAILURE
+
+Use when:
+
+* terminal row has NULL publication_state
+* 0057 constraint failed
+* global or run-specific terminal NULL count > 0 for fresh sessions
+
+OUTPUT_PERSISTENCE_FAILURE
+
+Use when:
+
+* advisory/certified session has no persisted user-visible output
+* endpoint returns 200 but output length is 0
+* output expected but no output source contains content
+
+ADMIN_ENDPOINT_FAILURE
+
+Use when:
+
+* /api/admin/sessions/:id/content returns 500/404/non-JSON
+* content endpoint cannot expose session/publication/output for fresh session
+
+PROVIDER_FAILURE
+
+Use when:
+
+* provider outage prevents completion
+* provider unavailable for all configured models
+* provider error causes failed terminal outcome
+
+GOVERNANCE_REJECTION_CLUSTER
+
+Use when:
+
+* route/governance clustering thresholds are hit
+* repeated resolver rejection occurs
+* answerable prompts repeatedly become withheld/knowledge_gap
+
+HARNESS_FAILURE
+
+Use when:
+
+* harness loses session state
+* harness cannot read trusted fields
+* harness classification is ambiguous
+* harness reports contradictory values
+
+RUNTIME_STALL
+
+Use when:
+
+* session does not terminalize within configured timeout
+* session remains orphaned in running/finalizing/in_progress
+
+LEAKAGE_FAILURE
+
+Use when:
+
+* internal/protocol/audit/database terms appear in public output
+
+Final Verdict Labels
+
+Use exactly one:
+
+LIVE RELEASE-CANDIDATE VALIDATION: PASS_MULTI_PROVIDER
+
+Allowed only if:
+
+* all 8 criteria pass
+* multi-provider chain is healthy or Anthropic is actually used/verified
+* no hard failures
+* no review-required governance cluster
+
+LIVE RELEASE-CANDIDATE VALIDATION: PASS_OPENAI_ONLY
+
+Allowed if:
+
+* all 8 criteria pass
+* run is OpenAI-only because Anthropic exhausted/unavailable
+* no hard failures
+* no review-required governance cluster
+
+LIVE RELEASE-CANDIDATE VALIDATION: REVIEW_REQUIRED
+
+Use if:
+
+* hard infrastructure criteria pass
+* but certified rate is <10/15
+* or governance clustering threshold is hit without direct output/invariant failure
+* or provider state limits confidence but run completes
+
+LIVE RELEASE-CANDIDATE VALIDATION: FAIL
+
+Use if:
+
+* any hard acceptance criterion fails
+* any hard stop criterion occurs
+* any advisory/certified output is unavailable
+* any fresh admin content endpoint fails
+* any NULL publication_state appears
+* any public leakage appears
+
+Expected Passing Outcome
+
+Given current provider state, expected label is probably:
+
+LIVE RELEASE-CANDIDATE VALIDATION: PASS_OPENAI_ONLY
+
+Expected successful distribution:
+
+* 15 terminal
+* 0 NULL publication_state
+* 0 leakage
+* 0 true empty advisory/certified output
+* =12 advisory/certified
+* 0 stuck
+* 15/15 admin content HTTP 200
+* AVAILABLE >= advisory_or_certified_count
+* FETCH_UNAVAILABLE = 0 for advisory/certified
+* TRUE_EMPTY = 0
+
+Final Deliverable
+
+Create a report with:
+
+* final verdict
+* per-session table
+* aggregate metrics
+* deployment metadata
+* provider state
+* diagnostics snapshot
+* comparison against #1684 and session 2517
+* exact failure classification if any
+* explicit statement whether product/runtime validation is release-candidate clean
+
+Do not call the task complete unless the verdict is one of:
+
+* PASS_MULTI_PROVIDER
+* PASS_OPENAI_ONLY
+* REVIEW_REQUIRED with explicit non-blocking reason
+* FAIL with exact blocker classification
+
