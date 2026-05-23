@@ -241,26 +241,44 @@ export function computeExecutionCoverage(
    * clean runs from degraded-coverage runs.
    */
   degradedPhaseIds: string[] = [],
+  /**
+   * Phase IDs that were legitimately suppressed by domain hard-exclusion for the active
+   * route family (e.g. phase_15b / phase_17 excluded for research or diagnostic domains).
+   * These phases are intentionally not running — they are domain-contaminating for the
+   * matched family — so they must NOT be counted against the enforcement_coverage_ratio.
+   * Exempting them keeps certification achievable on fully-correct non-symbolic routes.
+   *
+   * Only REQUIRED_ENFORCEMENT_PHASE phases with skip reason "domain_hard_exclusion"
+   * (and trustImpact "domain_contamination_suppressed") should be passed here.
+   * Pre-route skips (trustImpact contains "pre-route") are handled separately via
+   * preRouteSkippedPhaseIds and are NOT exempt from the ratio penalty.
+   */
+  domainExcludedPhaseIds: string[] = [],
 ): ExecutionCoverage {
   const executedSet = new Set(executedPhaseIds);
   const enforcementFailedSet = new Set(enforcementFailedPhaseIds);
+  const domainExcludedSet = new Set(domainExcludedPhaseIds);
   const effectivelyExecutedSet = new Set(
     executedPhaseIds.filter(id => !enforcementFailedSet.has(id))
   );
 
   const skippedPhaseIds = expectedPhaseIds.filter(id => !effectivelyExecutedSet.has(id));
 
-  const skippedRequired = skippedPhaseIds.filter(id => isRequiredPhase(id));
+  // Domain-excluded required phases are exempt: they did not run because they are
+  // legitimately contaminating for the active domain family, not because of a fault.
+  const skippedRequired = skippedPhaseIds.filter(id => isRequiredPhase(id) && !domainExcludedSet.has(id));
   const skippedOptional = skippedPhaseIds.filter(id => !isRequiredPhase(id));
 
   const allExpectedIncludingPreRoute = expectedPhaseIds.length + preRouteSkippedPhaseIds.length;
   const totalEffective = effectivelyExecutedSet.size;
   const allRequiredIncludingPreRoute = [
-    ...expectedPhaseIds.filter(id => isRequiredPhase(id)),
-    ...preRouteSkippedPhaseIds.filter(id => isRequiredPhase(id)),
+    ...expectedPhaseIds.filter(id => isRequiredPhase(id) && !domainExcludedSet.has(id)),
+    ...preRouteSkippedPhaseIds.filter(id => isRequiredPhase(id) && !domainExcludedSet.has(id)),
   ];
   const totalRequired = allRequiredIncludingPreRoute.length;
-  const requiredEffective = expectedPhaseIds.filter(id => isRequiredPhase(id) && effectivelyExecutedSet.has(id)).length;
+  const requiredEffective = expectedPhaseIds.filter(
+    id => isRequiredPhase(id) && !domainExcludedSet.has(id) && effectivelyExecutedSet.has(id)
+  ).length;
 
   return {
     total_expected_phases: allExpectedIncludingPreRoute,
@@ -272,7 +290,7 @@ export function computeExecutionCoverage(
     coverage_ratio: allExpectedIncludingPreRoute > 0 ? totalEffective / allExpectedIncludingPreRoute : 0,
     enforcement_coverage_ratio: totalRequired > 0 ? requiredEffective / totalRequired : 1,
     skip_records: skipRecords,
-    route_required_enforcement_skipped: skippedRequired.length > 0 || preRouteSkippedPhaseIds.some(id => isRequiredPhase(id)),
+    route_required_enforcement_skipped: skippedRequired.length > 0 || preRouteSkippedPhaseIds.some(id => isRequiredPhase(id) && !domainExcludedSet.has(id)),
     degraded_phase_ids: degradedPhaseIds.filter(id => expectedPhaseIds.includes(id) || executedPhaseIds.includes(id)),
   };
 }

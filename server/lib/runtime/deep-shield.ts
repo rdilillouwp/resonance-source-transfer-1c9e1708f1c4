@@ -808,10 +808,13 @@ const PERSONAL_ADVISORY_SIGNALS: RegExp[] = [
   /\b(process(ing)?\s+(grief|loss|trauma|it)|trying\s+to\s+(find\s+something|process|cope|heal))\b/i,
 ];
 
-// Packaging phases that are symbolic-platform-specific; suppress for non-symbolic domains
-// phase_17–phase_22 are distribution/packaging phases that don't apply to ethics/research/advisory.
-// Ethics route has its own phase_23 (structural limit) and phase_24 (ethics delivery package).
-export const PACKAGING_PHASE_SUPPRESSED_FOR_ETHICS = ["phase_17", "phase_18", "phase_19", "phase_20", "phase_21", "phase_22"];
+// Domain-specific phases to suppress for non-symbolic/non-personal routes.
+// phase_17 (personal/trauma analysis) and phase_18 (creative packaging) are domain-specific
+// and should not run for ethics/research/diagnostic routes.
+// NOTE: phases 19, 20, 21, 22 were previously listed here but are REQUIRED_ENFORCEMENT_PHASE
+// closing-sequence phases that must run on every analysis/creative route — they are NOT
+// domain-contaminating and must never be hard-excluded for any route family.
+export const PACKAGING_PHASE_SUPPRESSED_FOR_ETHICS = ["phase_17", "phase_18"];
 
 /**
  * ROUTE_FAMILIES: canonical per-family configuration object.
@@ -840,17 +843,27 @@ export const ROUTE_FAMILIES: Record<DomainRouteFamily, {
   diagnostic_software_architecture: {
     label: "Diagnostic / Software Architecture",
     allowedPhaseCategories: ["universal", "analysis", "research"],
-    hardExcludedPhaseIds: ["phase_7", "phase_12", "phase_15b", "phase_18", "phase_17", "phase_19", "phase_20", "phase_21", "phase_22"],
+    // phase_15b (behavioral archetype) and phase_17 (personal/trauma) are domain-specific and
+    // contaminating for software/research contexts. phase_18 is creative packaging.
+    // phases 19-22 are REQUIRED_ENFORCEMENT_PHASE closing-sequence phases — never excluded.
+    hardExcludedPhaseIds: ["phase_7", "phase_12", "phase_15b", "phase_17", "phase_18"],
   },
   research_analysis_evidence: {
     label: "Research / Analysis / Evidence",
     allowedPhaseCategories: ["universal", "analysis", "research"],
-    hardExcludedPhaseIds: ["phase_7", "phase_12", "phase_15b", "phase_18", "phase_17", "phase_19", "phase_20", "phase_21", "phase_22"],
+    // phase_15b (behavioral archetype) and phase_17 (personal/trauma) are domain-specific and
+    // contaminating for research contexts. phase_18 is creative packaging.
+    // phases 19-22 are REQUIRED_ENFORCEMENT_PHASE closing-sequence phases — never excluded.
+    hardExcludedPhaseIds: ["phase_7", "phase_12", "phase_15b", "phase_17", "phase_18"],
   },
   personal_advisory_reflection: {
     label: "Personal Advisory / Self-Reflection",
     allowedPhaseCategories: ["universal", "advisory", "psych"],
-    hardExcludedPhaseIds: ["phase_7", "phase_12", "phase_15b", "phase_18", "phase_17", "phase_19", "phase_20", "phase_21", "phase_22"],
+    // phase_15b (behavioral archetype) is symbolic-platform-specific and contaminating here.
+    // phase_18 is creative packaging. phase_17 (personal/trauma) IS relevant to this domain
+    // so it is NOT excluded here.
+    // phases 19-22 are REQUIRED_ENFORCEMENT_PHASE closing-sequence phases — never excluded.
+    hardExcludedPhaseIds: ["phase_7", "phase_12", "phase_15b", "phase_18"],
   },
 };
 

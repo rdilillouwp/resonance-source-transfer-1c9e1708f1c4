@@ -2043,6 +2043,19 @@ export async function computeAndPersistExecutionCoverage(
       .map((r) => r.phaseId)
       .filter((pid) => !phaseRoute.includes(pid));
 
+    // Domain-excluded required phases: legitimately suppressed by domain hard-exclusion
+    // for the active route family (e.g. phase_15b / phase_17 for research/diagnostic).
+    // Must NOT be counted against enforcement_coverage_ratio — they are not a fault.
+    // Pre-route skips use trustImpact "pre-route ..." and are handled separately above.
+    const domainExcludedRequiredPhaseIds = skipRecords
+      .filter(
+        (r) =>
+          r.reason === "domain_hard_exclusion" &&
+          r.classification === "REQUIRED_ENFORCEMENT_PHASE" &&
+          !r.trustImpact?.includes("pre-route"),
+      )
+      .map((r) => r.phaseId);
+
     const coverage = computeExecutionCoverage(
       phaseRoute,
       executedPhaseIds,
@@ -2050,6 +2063,7 @@ export async function computeAndPersistExecutionCoverage(
       enforcementGateFailures,
       preRouteSkipIds,
       degradedGroundingPhaseIds,
+      domainExcludedRequiredPhaseIds,
     );
 
     await storage.updateSessionAdaptiveIntelligence(sessionId, {
@@ -2286,6 +2300,16 @@ export async function computeFinalizationGate(sessionId: number): Promise<Finali
   // resolver, audit-log payloads) see the same value. Falls back to a local
   // recomputation if the helper returns null (storage read failure) — the
   // legacy behavior — so this function never returns without a coverage map.
+  // Domain-excluded required phases for this session — exempt from enforcement ratio penalty.
+  const fallbackDomainExcludedRequiredIds = skipRecords
+    .filter(
+      (r) =>
+        r.reason === "domain_hard_exclusion" &&
+        r.classification === "REQUIRED_ENFORCEMENT_PHASE" &&
+        !r.trustImpact?.includes("pre-route"),
+    )
+    .map((r) => r.phaseId);
+
   const executionCoverage =
     (await computeAndPersistExecutionCoverage(sessionId, {
       session,
@@ -2299,6 +2323,7 @@ export async function computeFinalizationGate(sessionId: number): Promise<Finali
       enforcementGateFailures,
       preRouteSkipIds,
       (ai.degradedGroundingPhaseIds as string[] | undefined) ?? [],
+      fallbackDomainExcludedRequiredIds,
     );
   const trustInputs = extractTrustInputsFromAI(ai);
 
