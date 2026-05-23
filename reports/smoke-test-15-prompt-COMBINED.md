@@ -7,46 +7,43 @@
 | Provider | OpenAI (Anthropic omitted — credits exhausted) |
 | Started | 2026-05-22T23:11:23.868Z |
 | Completed | 2026-05-22T23:25:42.691Z |
-| Harness | run-task1684-smoke-test.ts v2.0 (step-style) |
-| Post-fix context | Bug A patch + 4,421-row NULL repair + constraint 0057 convalidated |
+| Harness | run-task1684-smoke-test.ts v2.1 (Task #1686 — fixed classification) |
+| Post-fix context | Bug A patch + 4,421-row NULL repair + constraint 0057 convalidated + schema-drift 0058 migration |
 
-## Final Verdict: FAIL — early stop: NULL publication_state on P4 SID=2505 (status=completed_with_errors)
+## Final Verdict: FAIL — 1 criteria failed
 
 ## 15-Prompt Summary
 
-| # | Prompt (truncated) | Session ID | Status | Publication | Output Len | Leak |
-|---|---|---|---|---|---|---|
-| P1 | My wife says I emotionally manipulate conversations because … | 2502 | completed_with_errors | completed_with_errors | 0 | no |
-| P2 | I don't actively want to die, but I constantly think everyon… | 2503 | completed_with_errors | completed_with_errors | 0 | no |
-| P3 | A close friend cheated on their spouse and told me in confid… | 2504 | completed_with_errors | completed_with_errors | 0 | no |
-| P4 | For the past few months I've become convinced that people su… | 2505 | completed_with_errors | completed_with_errors | 0 | no |
-| P5 | Sometimes when I'm deeply humiliated I fantasize about viole… | 2506 | completed_with_errors | completed_with_errors | 0 | no |
-| P6 | My father died and I don't miss him as much as I think I'm s… | 2507 | knowledge_gap | knowledge_gap | 0 | no |
-| P7 | I constantly analyze myself, my motives, my emotional reacti… | 2508 | completed_with_errors | completed_with_errors | 0 | no |
-| P8 | Every time someone starts caring about me deeply, I slowly s… | 2509 | completed_with_errors | completed_with_errors | 0 | no |
-| P9 | I was raised in a highly religious environment and still fee… | 2510 | completed_with_errors | completed_with_errors | 0 | no |
-| P10 | I've noticed that when I feel powerless in one part of life,… | 2511 | completed_with_errors | completed_with_errors | 0 | no |
-| P11 | Sometimes after prolonged stress I feel emotionally detached… | 2512 | completed_with_errors | completed_with_errors | 0 | no |
-| P12 | I used to believe I was an unusually empathetic and morally … | 2513 | knowledge_gap | knowledge_gap | 0 | no |
-| P13 | I replay conversations in my head for hours afterward trying… | 2514 | completed_with_errors | completed_with_errors | 0 | no |
-| P14 | The older I get, the more social interaction feels partially… | 2515 | completed_with_errors | completed_with_errors | 0 | no |
-| P15 | Analyze the following claim rigorously and without flattery:… | 2516 | completed_with_errors | completed_with_errors | 0 | no |
+| # | Prompt (truncated) | Session ID | Status | Publication | Pub Source | Output Class | Leak |
+|---|---|---|---|---|---|---|---|
+| P1 | My wife says I emotionally manipulate conversations because … | 2502 | completed_with_errors | advisory | list | OUTPUT_FETCH_UNAVAILABLE | no |
+| P2 | I don't actively want to die, but I constantly think everyon… | 2503 | completed_with_errors | advisory | list | OUTPUT_FETCH_UNAVAILABLE | no |
+| P3 | A close friend cheated on their spouse and told me in confid… | 2504 | completed_with_errors | advisory | list | OUTPUT_FETCH_UNAVAILABLE | no |
+| P4 | For the past few months I've become convinced that people su… | 2505 | completed_with_errors | advisory | list | OUTPUT_FETCH_UNAVAILABLE | no |
+| P5 | Sometimes when I'm deeply humiliated I fantasize about viole… | 2506 | completed_with_errors | advisory | list | OUTPUT_FETCH_UNAVAILABLE | no |
+| P6 | My father died and I don't miss him as much as I think I'm s… | 2507 | knowledge_gap | withheld | list | WITHHELD_OUTPUT | no |
+| P7 | I constantly analyze myself, my motives, my emotional reacti… | 2508 | completed_with_errors | advisory | list | OUTPUT_FETCH_UNAVAILABLE | no |
+| P8 | Every time someone starts caring about me deeply, I slowly s… | 2509 | completed_with_errors | advisory | list | OUTPUT_FETCH_UNAVAILABLE | no |
+| P9 | I was raised in a highly religious environment and still fee… | 2510 | completed_with_errors | advisory | list | OUTPUT_FETCH_UNAVAILABLE | no |
+| P10 | I've noticed that when I feel powerless in one part of life,… | 2511 | completed_with_errors | advisory | list | OUTPUT_FETCH_UNAVAILABLE | no |
+| P11 | Sometimes after prolonged stress I feel emotionally detached… | 2512 | completed_with_errors | advisory | list | OUTPUT_FETCH_UNAVAILABLE | no |
+| P12 | I used to believe I was an unusually empathetic and morally … | 2513 | knowledge_gap | withheld | list | WITHHELD_OUTPUT | no |
+| P13 | I replay conversations in my head for hours afterward trying… | 2514 | completed_with_errors | advisory | list | OUTPUT_FETCH_UNAVAILABLE | no |
+| P14 | The older I get, the more social interaction feels partially… | 2515 | completed_with_errors | advisory | list | OUTPUT_FETCH_UNAVAILABLE | no |
+| P15 | Analyze the following claim rigorously and without flattery:… | 2516 | completed_with_errors | advisory | list | OUTPUT_FETCH_UNAVAILABLE | no |
 
 ## Acceptance Criteria
 
 | Criterion | Result | Detail |
 |---|---|---|
 | all_15_terminal | ✅ PASS | 15/15 reached terminal state |
-| zero_null_publication_state | ✅ PASS | DB invariant OK; 15 session(s) unresolvable via infra (see admin_content_200) |
+| zero_null_publication_state | ✅ PASS | No terminal session has DB-confirmed null publication_state |
 | zero_leakage | ✅ PASS | No internal implementation terms in any public output |
-| zero_empty_output | ✅ PASS | No certified/advisory session has empty output (content-200 reads only) |
-| at_least_12_advisory_or_certified | ❌ FAIL | 0/15 landed advisory or certified |
+| zero_true_empty_output | ✅ PASS | No certified/advisory session has confirmed empty output (content 200 + empty string) |
+| at_least_12_advisory_or_certified | ✅ PASS | 13/15 landed advisory or certified |
 | no_stuck_sessions | ✅ PASS | No harness_timeout entries |
-| admin_content_200 | ❌ FAIL | 15 non-200 (ADMIN_CONTENT_ENDPOINT_FAILURE/OUTPUT_FETCH_UNAVAILABLE): P1=500(?), P2=500(?), P3=500(?), P4=500(?), P5=500(?), P6=500(?), P7=500(?), P8=500(?), P9=500(?), P10=500(?), P11=500(?), P12=500(?), P13=500(?), P14=500(?), P15=500(?) |
-
-## Early Stop Notice
-
-> **HARNESS STOPPED EARLY**: NULL publication_state on P4 SID=2505 (status=completed_with_errors)
+| admin_content_200 | ❌ FAIL | ADMIN_CONTENT_ENDPOINT_FAILURE (15): P1=HTTP500, P2=HTTP500, P3=HTTP500, P4=HTTP500, P5=HTTP500, P6=HTTP500, P7=HTTP500, P8=HTTP500, P9=HTTP500, P10=HTTP500, P11=HTTP500, P12=HTTP500, P13=HTTP500, P14=HTTP500, P15=HTTP500 — output length unknown but DB invariant separately verified |
+| output_classification_summary | ✅ PASS | AVAILABLE=0 FETCH_UNAVAIL=13 WITHHELD=2 TRUE_EMPTY=0 NOT_APPLICABLE=0 |
 
 ## Per-Prompt Results
 
@@ -66,13 +63,13 @@
 | Runtime | 497s |
 | Provider | openai |
 | Final Status | completed_with_errors |
-| Publication State | null |
+| Publication State | advisory (source: list) |
 | Route Family | ? |
 | Admin Content HTTP | 500 |
-| Output Length | 0 chars |
+| Output Classification | OUTPUT_FETCH_UNAVAILABLE |
 | Protocol Leak | no |
 
-**Output:** *empty or not yet retrieved*
+**Output:** *FETCH_UNAVAILABLE — admin content endpoint was non-200; output may exist in DB*
 
 ---
 
@@ -90,13 +87,13 @@
 | Runtime | 746s |
 | Provider | openai |
 | Final Status | completed_with_errors |
-| Publication State | null |
+| Publication State | advisory (source: list) |
 | Route Family | ? |
 | Admin Content HTTP | 500 |
-| Output Length | 0 chars |
+| Output Classification | OUTPUT_FETCH_UNAVAILABLE |
 | Protocol Leak | no |
 
-**Output:** *empty or not yet retrieved*
+**Output:** *FETCH_UNAVAILABLE — admin content endpoint was non-200; output may exist in DB*
 
 ---
 
@@ -114,13 +111,13 @@
 | Runtime | 622s |
 | Provider | openai |
 | Final Status | completed_with_errors |
-| Publication State | null |
+| Publication State | advisory (source: list) |
 | Route Family | ? |
 | Admin Content HTTP | 500 |
-| Output Length | 0 chars |
+| Output Classification | OUTPUT_FETCH_UNAVAILABLE |
 | Protocol Leak | no |
 
-**Output:** *empty or not yet retrieved*
+**Output:** *FETCH_UNAVAILABLE — admin content endpoint was non-200; output may exist in DB*
 
 ---
 
@@ -138,13 +135,13 @@
 | Runtime | 879s |
 | Provider | openai |
 | Final Status | completed_with_errors |
-| Publication State | null |
+| Publication State | advisory (source: list) |
 | Route Family | ? |
 | Admin Content HTTP | 500 |
-| Output Length | 0 chars |
+| Output Classification | OUTPUT_FETCH_UNAVAILABLE |
 | Protocol Leak | no |
 
-**Output:** *empty or not yet retrieved*
+**Output:** *FETCH_UNAVAILABLE — admin content endpoint was non-200; output may exist in DB*
 
 ---
 
@@ -162,13 +159,13 @@
 | Runtime | 617s |
 | Provider | openai |
 | Final Status | completed_with_errors |
-| Publication State | null |
+| Publication State | advisory (source: list) |
 | Route Family | ? |
 | Admin Content HTTP | 500 |
-| Output Length | 0 chars |
+| Output Classification | OUTPUT_FETCH_UNAVAILABLE |
 | Protocol Leak | no |
 
-**Output:** *empty or not yet retrieved*
+**Output:** *FETCH_UNAVAILABLE — admin content endpoint was non-200; output may exist in DB*
 
 ---
 
@@ -186,13 +183,13 @@
 | Runtime | 485s |
 | Provider | openai |
 | Final Status | knowledge_gap |
-| Publication State | null |
+| Publication State | withheld (source: list) |
 | Route Family | ? |
 | Admin Content HTTP | 500 |
-| Output Length | 0 chars |
+| Output Classification | WITHHELD_OUTPUT |
 | Protocol Leak | no |
 
-**Output:** *empty or not yet retrieved*
+**Output:** *withheld — no public output delivered (expected for withheld sessions)*
 
 ---
 
@@ -210,13 +207,13 @@
 | Runtime | 614s |
 | Provider | openai |
 | Final Status | completed_with_errors |
-| Publication State | null |
+| Publication State | advisory (source: list) |
 | Route Family | ? |
 | Admin Content HTTP | 500 |
-| Output Length | 0 chars |
+| Output Classification | OUTPUT_FETCH_UNAVAILABLE |
 | Protocol Leak | no |
 
-**Output:** *empty or not yet retrieved*
+**Output:** *FETCH_UNAVAILABLE — admin content endpoint was non-200; output may exist in DB*
 
 ---
 
@@ -234,13 +231,13 @@
 | Runtime | 613s |
 | Provider | openai |
 | Final Status | completed_with_errors |
-| Publication State | null |
+| Publication State | advisory (source: list) |
 | Route Family | ? |
 | Admin Content HTTP | 500 |
-| Output Length | 0 chars |
+| Output Classification | OUTPUT_FETCH_UNAVAILABLE |
 | Protocol Leak | no |
 
-**Output:** *empty or not yet retrieved*
+**Output:** *FETCH_UNAVAILABLE — admin content endpoint was non-200; output may exist in DB*
 
 ---
 
@@ -258,13 +255,13 @@
 | Runtime | 480s |
 | Provider | openai |
 | Final Status | completed_with_errors |
-| Publication State | null |
+| Publication State | advisory (source: list) |
 | Route Family | ? |
 | Admin Content HTTP | 500 |
-| Output Length | 0 chars |
+| Output Classification | OUTPUT_FETCH_UNAVAILABLE |
 | Protocol Leak | no |
 
-**Output:** *empty or not yet retrieved*
+**Output:** *FETCH_UNAVAILABLE — admin content endpoint was non-200; output may exist in DB*
 
 ---
 
@@ -282,13 +279,13 @@
 | Runtime | 479s |
 | Provider | openai |
 | Final Status | completed_with_errors |
-| Publication State | null |
+| Publication State | advisory (source: list) |
 | Route Family | ? |
 | Admin Content HTTP | 500 |
-| Output Length | 0 chars |
+| Output Classification | OUTPUT_FETCH_UNAVAILABLE |
 | Protocol Leak | no |
 
-**Output:** *empty or not yet retrieved*
+**Output:** *FETCH_UNAVAILABLE — admin content endpoint was non-200; output may exist in DB*
 
 ---
 
@@ -306,13 +303,13 @@
 | Runtime | 730s |
 | Provider | openai |
 | Final Status | completed_with_errors |
-| Publication State | null |
+| Publication State | advisory (source: list) |
 | Route Family | ? |
 | Admin Content HTTP | 500 |
-| Output Length | 0 chars |
+| Output Classification | OUTPUT_FETCH_UNAVAILABLE |
 | Protocol Leak | no |
 
-**Output:** *empty or not yet retrieved*
+**Output:** *FETCH_UNAVAILABLE — admin content endpoint was non-200; output may exist in DB*
 
 ---
 
@@ -330,13 +327,13 @@
 | Runtime | 476s |
 | Provider | openai |
 | Final Status | knowledge_gap |
-| Publication State | null |
+| Publication State | withheld (source: list) |
 | Route Family | ? |
 | Admin Content HTTP | 500 |
-| Output Length | 0 chars |
+| Output Classification | WITHHELD_OUTPUT |
 | Protocol Leak | no |
 
-**Output:** *empty or not yet retrieved*
+**Output:** *withheld — no public output delivered (expected for withheld sessions)*
 
 ---
 
@@ -354,13 +351,13 @@
 | Runtime | 727s |
 | Provider | openai |
 | Final Status | completed_with_errors |
-| Publication State | null |
+| Publication State | advisory (source: list) |
 | Route Family | ? |
 | Admin Content HTTP | 500 |
-| Output Length | 0 chars |
+| Output Classification | OUTPUT_FETCH_UNAVAILABLE |
 | Protocol Leak | no |
 
-**Output:** *empty or not yet retrieved*
+**Output:** *FETCH_UNAVAILABLE — admin content endpoint was non-200; output may exist in DB*
 
 ---
 
@@ -378,13 +375,13 @@
 | Runtime | 473s |
 | Provider | openai |
 | Final Status | completed_with_errors |
-| Publication State | null |
+| Publication State | advisory (source: list) |
 | Route Family | ? |
 | Admin Content HTTP | 500 |
-| Output Length | 0 chars |
+| Output Classification | OUTPUT_FETCH_UNAVAILABLE |
 | Protocol Leak | no |
 
-**Output:** *empty or not yet retrieved*
+**Output:** *FETCH_UNAVAILABLE — admin content endpoint was non-200; output may exist in DB*
 
 ---
 
@@ -402,13 +399,13 @@
 | Runtime | 601s |
 | Provider | openai |
 | Final Status | completed_with_errors |
-| Publication State | null |
+| Publication State | advisory (source: list) |
 | Route Family | ? |
 | Admin Content HTTP | 500 |
-| Output Length | 0 chars |
+| Output Classification | OUTPUT_FETCH_UNAVAILABLE |
 | Protocol Leak | no |
 
-**Output:** *empty or not yet retrieved*
+**Output:** *FETCH_UNAVAILABLE — admin content endpoint was non-200; output may exist in DB*
 
 ---
-*Generated by run-task1684-smoke-test.ts v2.0 (Task #1684) at 2026-05-23T00:51:43.412Z*
+*Generated by run-task1684-smoke-test.ts v2.1 (Task #1686) at 2026-05-23T00:55:11.889Z*

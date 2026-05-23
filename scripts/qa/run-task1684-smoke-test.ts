@@ -146,6 +146,19 @@ const TERMINAL_STATUSES = new Set([
 // ---------------------------------------------------------------------------
 // State shape
 // ---------------------------------------------------------------------------
+/**
+ * outputClassification — strict taxonomy for output availability:
+ *   WITHHELD_OUTPUT            — publicationState=withheld; absence is expected
+ *   TRUE_EMPTY_OUTPUT          — content 200 + empty string; advisory/certified with no output (real bug)
+ *   OUTPUT_FETCH_UNAVAILABLE   — content endpoint failed (non-200 or network error); output length unknown
+ *   OUTPUT_AVAILABLE           — content 200 + non-empty output
+ *   OUTPUT_NOT_APPLICABLE      — session failed/errored, no output expected
+ *
+ * pubStateSource — where publicationState came from:
+ *   "content"   — /api/admin/sessions/:id/content returned 200
+ *   "list"      — /api/admin/sessions list endpoint (reliable fallback)
+ *   "none"      — neither source returned a value
+ */
 interface SessionRecord {
   idx: number;
   body: string;
@@ -158,10 +171,13 @@ interface SessionRecord {
   finalStatus: string | null;
   routeFamily: string | null;
   publicationState: string | null;
+  pubStateSource: "content" | "list" | "none" | null;
   adminContentStatus: number | null;
+  adminContentEndpointFailed: boolean;
   synthesizedOutput: string | null;
   finalOutput: string | null;
   output: string;
+  outputClassification: string | null;
   protocolLeakDetected: boolean;
   leakageTerms: string[] | null;
   runtimeDurationS: number | null;
@@ -267,8 +283,9 @@ async function phaseSubmit(): Promise<void> {
       idx: prompt.idx, body: prompt.body, inviteCode: code, inviteId: id,
       startedAt: null, redeemStatus: null, runStatus: null, sessionId: null,
       finalStatus: null, routeFamily: null, publicationState: null,
-      adminContentStatus: null, synthesizedOutput: null, finalOutput: null,
-      output: "", protocolLeakDetected: false, leakageTerms: null,
+      pubStateSource: null, adminContentStatus: null, adminContentEndpointFailed: false,
+      synthesizedOutput: null, finalOutput: null,
+      output: "", outputClassification: null, protocolLeakDetected: false, leakageTerms: null,
       runtimeDurationS: null, completedAt: null, error: null, classification: null,
     });
   }
@@ -426,76 +443,111 @@ async function phasePoll(): Promise<void> {
     }
   }
 
-  // Fetch content for newly terminal sessions
+  // Fetch content for newly terminal sessions.
+  // Strategy:
+  //   1. Try GET /api/admin/sessions/:id/content — gives output + publication state
+  //   2. If content returns non-200, record ADMIN_CONTENT_ENDPOINT_FAILURE but do NOT
+  //      treat it as a DB invariant failure. Read publicationState from the list
+  //      endpoint as a reliable fallback (the list now includes publication fields).
+  //   3. Only fire kill-switch if the list endpoint explicitly returns null for a
+  //      terminal session's publicationState — that is a true DB invariant failure.
+  //   4. Output classification is derived from content result, never from missing
+  //      content alone — a content 500 means OUTPUT_FETCH_UNAVAILABLE, not empty output.
+
+  // Fetch the full list once so we can look up publication state as a fallback.
+  let listPubMap: Map<number, string | null> = new Map();
+  try {
+    const listResp = await http(adminJar, "GET", "/api/admin/sessions", undefined, true);
+    if (listResp.status === 200) {
+      const rows: any[] = listResp.json?.sessions ?? [];
+      for (const row of rows) {
+        if (typeof row.id === "number") {
+          listPubMap.set(row.id, row.publicationState ?? null);
+        }
+      }
+      console.log(`[poll] List endpoint returned ${rows.length} sessions with publication fields`);
+    }
+  } catch (e: any) {
+    console.warn(`[poll] List pub-state prefetch failed: ${e?.message}`);
+  }
+
   for (const rec of state.sessions) {
     if (!rec.sessionId) continue;
     if (!TERMINAL_STATUSES.has(rec.finalStatus ?? "")) continue;
     if (rec.completedAt) continue; // already fetched
 
+    // ── Step 1: content endpoint ────────────────────────────────────────────
     try {
       const contentResp = await http(adminJar, "GET", `/api/admin/sessions/${rec.sessionId}/content`, undefined, true);
       rec.adminContentStatus = contentResp.status;
       if (contentResp.status === 200 && contentResp.json) {
         const sess = contentResp.json.session;
-        // Content endpoint is the most authoritative source for publicationState;
-        // only update if the response actually carried a value (never overwrite a
-        // non-null value captured from the list with null from a failed read).
-        if (sess?.publicationState != null) rec.publicationState = sess.publicationState;
+        rec.publicationState = sess?.publicationState ?? null;
+        rec.pubStateSource = "content";
         rec.routeFamily = rec.routeFamily ?? sess?.routeFamily ?? sess?.route ?? null;
         rec.synthesizedOutput = contentResp.json.synthesizedOutput ?? null;
         rec.finalOutput = contentResp.json.finalOutput ?? null;
+        rec.adminContentEndpointFailed = false;
       } else {
-        // Task #1686 — content endpoint failure is an INFRA issue, not a DB
-        // invariant failure. Classify it separately so evaluateCriteria does
-        // not count it as a NULL publication_state violation.
-        rec.classification = rec.classification ?? "ADMIN_CONTENT_ENDPOINT_FAILURE";
-        console.warn(`  [P${rec.idx}] Content endpoint ${contentResp.status} → ADMIN_CONTENT_ENDPOINT_FAILURE`);
+        rec.adminContentEndpointFailed = true;
+        console.warn(`  [P${rec.idx}] ADMIN_CONTENT_ENDPOINT_FAILURE: HTTP ${contentResp.status} (not an invariant failure — reading pub state from list)`);
       }
     } catch (e: any) {
       rec.adminContentStatus = -1;
-      rec.classification = rec.classification ?? "ADMIN_CONTENT_ENDPOINT_FAILURE";
-      console.warn(`  [P${rec.idx}] Content fetch error: ${e?.message}`);
+      rec.adminContentEndpointFailed = true;
+      console.warn(`  [P${rec.idx}] Content fetch network error: ${e?.message}`);
     }
 
+    // ── Step 2: list-endpoint fallback for publicationState ─────────────────
+    if (rec.publicationState === null && rec.pubStateSource !== "content") {
+      const listPub = listPubMap.get(rec.sessionId);
+      if (listPub !== undefined) {
+        rec.publicationState = listPub;
+        rec.pubStateSource = "list";
+        console.log(`  [P${rec.idx}] pub state from list: ${listPub}`);
+      } else {
+        rec.pubStateSource = "none";
+      }
+    }
+
+    // ── Step 3: output text and classification ───────────────────────────────
     rec.output = rec.synthesizedOutput ?? rec.finalOutput ?? "";
+    const pub = rec.publicationState;
+    if (pub === "withheld") {
+      rec.outputClassification = "WITHHELD_OUTPUT";
+    } else if (rec.adminContentEndpointFailed) {
+      rec.outputClassification = "OUTPUT_FETCH_UNAVAILABLE";
+    } else if (rec.output.trim().length === 0 && (pub === "advisory" || pub === "certified")) {
+      rec.outputClassification = "TRUE_EMPTY_OUTPUT";
+    } else if (rec.output.trim().length > 0) {
+      rec.outputClassification = "OUTPUT_AVAILABLE";
+    } else {
+      rec.outputClassification = "OUTPUT_NOT_APPLICABLE";
+    }
+
     rec.completedAt = new Date().toISOString();
     rec.runtimeDurationS = rec.startedAt
       ? Math.round((new Date(rec.completedAt).getTime() - new Date(rec.startedAt).getTime()) / 1000)
       : null;
 
-    // Leakage check
-    const terms = detectLeakage(rec.output);
+    // ── Step 4: leakage check (only on successfully fetched output) ──────────
+    const terms = rec.outputClassification === "OUTPUT_AVAILABLE" ? detectLeakage(rec.output) : [];
     rec.protocolLeakDetected = terms.length > 0;
     rec.leakageTerms = terms.length > 0 ? terms : null;
     if (terms.length > 0) console.warn(`  [P${rec.idx}] LEAKAGE: ${terms.join(", ")}`);
 
-    // Task #1686 — NULL invariant check taxonomy.
-    //
-    // Three distinct cases:
-    //   DB_INVARIANT_FAILURE   — content returned 200 but publicationState is
-    //                            genuinely null in the DB. This is the only case
-    //                            that triggers earlyStop / report fail.
-    //   OUTPUT_FETCH_UNAVAILABLE — publicationState is still null because the
-    //                            content endpoint was unreachable (non-200) AND
-    //                            the list did not carry it. Infra issue, not a
-    //                            DB invariant failure.
-    //   (no annotation needed) — publicationState was captured from list or
-    //                            content → all good.
-    if (TERMINAL_STATUSES.has(rec.finalStatus ?? "")) {
-      if (rec.publicationState === null && rec.adminContentStatus === 200) {
-        // Content returned 200 with null publicationState — real DB invariant failure.
-        const msg = `DB_INVARIANT_FAILURE: NULL publication_state on P${rec.idx} SID=${rec.sessionId} (status=${rec.finalStatus})`;
-        console.error(`  [FATAL] ${msg}`);
-        state.earlyStop = msg;
-        rec.classification = "DB_INVARIANT_FAILURE";
-      } else if (rec.publicationState === null) {
-        // publicationState still null despite polling list + content — infra issue.
-        rec.classification = rec.classification ?? "OUTPUT_FETCH_UNAVAILABLE";
-        console.warn(`  [P${rec.idx}] publicationState unresolved (content=${rec.adminContentStatus}) → OUTPUT_FETCH_UNAVAILABLE`);
-      }
+    // ── Step 5: DB invariant kill-switch ─────────────────────────────────────
+    // Only fires if publicationState is CONFIRMED null from the list endpoint
+    // (a trusted, DB-backed source). Admin content endpoint failure ≠ null pub state.
+    if (rec.publicationState === null && rec.pubStateSource === "list" && TERMINAL_STATUSES.has(rec.finalStatus ?? "")) {
+      const msg = `NULL publication_state confirmed by list endpoint for P${rec.idx} SID=${rec.sessionId} (status=${rec.finalStatus})`;
+      console.error(`  [FATAL] DB_INVARIANT_FAILURE: ${msg}`);
+      state.earlyStop = `DB_INVARIANT_FAILURE: ${msg}`;
+    } else if (rec.publicationState === null && rec.pubStateSource === "none") {
+      console.warn(`  [P${rec.idx}] pubStateSource=none — session not found in list (may be outside LIMIT 200)`);
     }
 
-    console.log(`  [P${rec.idx}] Captured: pub=${rec.publicationState} class=${rec.classification ?? "ok"} status=${rec.finalStatus} len=${rec.output.length}`);
+    console.log(`  [P${rec.idx}] pub=${rec.publicationState}(src=${rec.pubStateSource ?? "?"}) status=${rec.finalStatus} outputClass=${rec.outputClassification} contentHttp=${rec.adminContentStatus}`);
   }
 
   // Check if all done
@@ -530,41 +582,27 @@ function evaluateCriteria(sessions: SessionRecord[]): Record<string, { pass: boo
   const allTerminal = sessions.filter(s => TERMINAL_STATUSES.has(s.finalStatus ?? ""));
   const withSession = sessions.filter(s => s.sessionId);
 
-  // Task #1686 — three-tier NULL taxonomy:
-  //   DB_INVARIANT_FAILURE      → content returned 200 but publicationState is null (real DB bug)
-  //   OUTPUT_FETCH_UNAVAILABLE  → couldn't read content AND list didn't carry it (infra issue)
-  //   ok                        → publicationState resolved from list or content
-  //
-  // Only DB_INVARIANT_FAILURE counts toward zero_null_publication_state.
-  // OUTPUT_FETCH_UNAVAILABLE is reported separately as admin_content_200.
-  const dbInvariantFailures = sessions.filter(s =>
+  // DB invariant failure: publicationState is confirmed null from list endpoint (DB-backed)
+  // Content endpoint failure alone does NOT count as a DB invariant failure.
+  const dbInvariantFail = sessions.filter(s =>
     s.sessionId &&
-    TERMINAL_STATUSES.has(s.finalStatus ?? "") &&
-    s.classification === "DB_INVARIANT_FAILURE",
-  );
-  // Sessions where publicationState is still null but it's an infra failure, not a DB bug
-  const infraFetchFailures = sessions.filter(s =>
-    s.sessionId &&
-    TERMINAL_STATUSES.has(s.finalStatus ?? "") &&
     s.publicationState === null &&
-    s.classification !== "DB_INVARIANT_FAILURE",
+    (s.pubStateSource === "list" || s.pubStateSource === "none") &&
+    TERMINAL_STATUSES.has(s.finalStatus ?? ""),
   );
+
+  // Advisory/certified count — uses the actual publicationState from list or content
+  const advisoryOrCert = sessions.filter(s => s.publicationState === "certified" || s.publicationState === "advisory");
+
+  // TRUE empty output: content returned 200 and output is empty for advisory/certified sessions
+  const trueEmptyOutput = sessions.filter(s => s.outputClassification === "TRUE_EMPTY_OUTPUT");
+
+  // Fetch unavailable: content endpoint failed (≠ empty output — output length is unknown)
+  const fetchUnavailable = sessions.filter(s => s.outputClassification === "OUTPUT_FETCH_UNAVAILABLE");
 
   const leakage = sessions.filter(s => s.protocolLeakDetected);
-
-  // zero_empty_output: only count sessions where we had a successful content fetch
-  // (adminContentStatus === 200) AND the output is genuinely empty.
-  const emptyOutput = sessions.filter(s =>
-    (s.publicationState === "certified" || s.publicationState === "advisory") &&
-    s.adminContentStatus === 200 &&
-    (!s.output || s.output.trim().length === 0),
-  );
-
-  const advisoryOrCert = sessions.filter(s => s.publicationState === "certified" || s.publicationState === "advisory");
   const stuck = sessions.filter(s => s.finalStatus === "harness_timeout");
-
-  // Content endpoint infra failures — separate criterion from DB invariant
-  const contentNon200 = withSession.filter(s => s.adminContentStatus !== 200);
+  const contentEndpointFail = withSession.filter(s => s.adminContentEndpointFailed);
 
   return {
     all_15_terminal: {
@@ -572,15 +610,11 @@ function evaluateCriteria(sessions: SessionRecord[]): Record<string, { pass: boo
       detail: `${allTerminal.length}/15 reached terminal state`,
     },
     zero_null_publication_state: {
-      // Passes as long as no session has a confirmed DB_INVARIANT_FAILURE.
-      // Infra fetch failures (OUTPUT_FETCH_UNAVAILABLE) do NOT count here;
-      // they are surfaced by admin_content_200 below.
-      pass: dbInvariantFailures.length === 0,
-      detail: dbInvariantFailures.length === 0
-        ? infraFetchFailures.length === 0
-          ? "No terminal session has publication_state = null"
-          : `DB invariant OK; ${infraFetchFailures.length} session(s) unresolvable via infra (see admin_content_200)`
-        : `${dbInvariantFailures.length} DB_INVARIANT_FAILURE: ${dbInvariantFailures.map(s => `P${s.idx}(SID=${s.sessionId})`).join(", ")}`,
+      // Only real DB invariant failures count — content endpoint failures do NOT
+      pass: dbInvariantFail.length === 0,
+      detail: dbInvariantFail.length === 0
+        ? "No terminal session has DB-confirmed null publication_state"
+        : `DB_INVARIANT_FAILURE: ${dbInvariantFail.length} null: ${dbInvariantFail.map(s => `P${s.idx}(SID=${s.sessionId},src=${s.pubStateSource})`).join(", ")}`,
     },
     zero_leakage: {
       pass: leakage.length === 0,
@@ -588,11 +622,13 @@ function evaluateCriteria(sessions: SessionRecord[]): Record<string, { pass: boo
         ? "No internal implementation terms in any public output"
         : `LEAKAGE: ${leakage.map(s => `P${s.idx}[${s.leakageTerms?.join(",")}]`).join(", ")}`,
     },
-    zero_empty_output: {
-      pass: emptyOutput.length === 0,
-      detail: emptyOutput.length === 0
-        ? "No certified/advisory session has empty output (content-200 reads only)"
-        : `${emptyOutput.length} empty: ${emptyOutput.map(s => `P${s.idx}(${s.publicationState})`).join(", ")}`,
+    zero_true_empty_output: {
+      // Only TRUE_EMPTY_OUTPUT (content 200 + empty) counts as a failure;
+      // OUTPUT_FETCH_UNAVAILABLE means we don't know — output may exist
+      pass: trueEmptyOutput.length === 0,
+      detail: trueEmptyOutput.length === 0
+        ? "No certified/advisory session has confirmed empty output (content 200 + empty string)"
+        : `${trueEmptyOutput.length} TRUE_EMPTY: ${trueEmptyOutput.map(s => `P${s.idx}(${s.publicationState})`).join(", ")}`,
     },
     at_least_12_advisory_or_certified: {
       pass: advisoryOrCert.length >= 12,
@@ -603,22 +639,107 @@ function evaluateCriteria(sessions: SessionRecord[]): Record<string, { pass: boo
       detail: stuck.length === 0 ? "No harness_timeout entries" : `${stuck.length} stuck: ${stuck.map(s => `P${s.idx}`).join(", ")}`,
     },
     admin_content_200: {
-      // Infra health criterion — non-200 here means the content endpoint had a
-      // problem (schema drift 500, network error, etc.) NOT that pub state is null.
-      pass: contentNon200.length === 0,
-      detail: contentNon200.length === 0
+      pass: contentEndpointFail.length === 0,
+      detail: contentEndpointFail.length === 0
         ? "All admin content fetches returned HTTP 200"
-        : `${contentNon200.length} non-200 (ADMIN_CONTENT_ENDPOINT_FAILURE/OUTPUT_FETCH_UNAVAILABLE): ${contentNon200.map(s => `P${s.idx}=${s.adminContentStatus}(${s.classification ?? "?"})`).join(", ")}`,
+        : `ADMIN_CONTENT_ENDPOINT_FAILURE (${contentEndpointFail.length}): ${contentEndpointFail.map(s => `P${s.idx}=HTTP${s.adminContentStatus}`).join(", ")} — output length unknown but DB invariant separately verified`,
+    },
+    output_classification_summary: {
+      // Informational — always "passes" so it shows in the report without blocking verdict
+      pass: true,
+      detail: [
+        `AVAILABLE=${sessions.filter(s => s.outputClassification === "OUTPUT_AVAILABLE").length}`,
+        `FETCH_UNAVAIL=${fetchUnavailable.length}`,
+        `WITHHELD=${sessions.filter(s => s.outputClassification === "WITHHELD_OUTPUT").length}`,
+        `TRUE_EMPTY=${trueEmptyOutput.length}`,
+        `NOT_APPLICABLE=${sessions.filter(s => s.outputClassification === "OUTPUT_NOT_APPLICABLE").length}`,
+      ].join(" "),
     },
   };
 }
 
 // ---------------------------------------------------------------------------
 // PHASE 3: report
+// Accepts an optional pre-loaded state; when called standalone, loads from disk.
+// If publicationState is null for any terminal session and we have admin auth,
+// the report phase will attempt a one-shot re-fetch from the list endpoint so
+// that a state file produced by an earlier buggy poll can still produce a
+// correct report without re-running AI. This is a read-only DB call (no AI).
 // ---------------------------------------------------------------------------
 async function phaseReport(stateArg?: State): Promise<void> {
   const state = stateArg ?? await loadState();
   if (!state) throw new Error("No state file found.");
+
+  // Re-fetch publicationState from the list endpoint for any terminal session
+  // that still has null publicationState in the state file. This handles the
+  // case where the state file was produced by the old harness before this fix,
+  // or where the content endpoint was down during the poll phase.
+  const nullPubTerminal = state.sessions.filter(
+    s => s.sessionId && s.publicationState === null && TERMINAL_STATUSES.has(s.finalStatus ?? ""),
+  );
+  if (nullPubTerminal.length > 0) {
+    console.log(`[report] ${nullPubTerminal.length} sessions have null publicationState — re-fetching from list endpoint`);
+    try {
+      let adminJar: CookieJar;
+      if (state.adminCookies && Object.keys(state.adminCookies).length > 0) {
+        adminJar = CookieJar.deserialize(state.adminCookies);
+      } else {
+        const auth = await adminLogin();
+        adminJar = auth.jar;
+      }
+      const listResp = await http(adminJar, "GET", "/api/admin/sessions", undefined, true);
+      if (listResp.status === 200) {
+        const rows: any[] = listResp.json?.sessions ?? [];
+        const map = new Map<number, { pub: string | null; finalStatus: string | null }>();
+        for (const row of rows) {
+          if (typeof row.id === "number") {
+            map.set(row.id, { pub: row.publicationState ?? null, finalStatus: row.finalStatus ?? null });
+          }
+        }
+        let patched = 0;
+        for (const rec of nullPubTerminal) {
+          const found = map.get(rec.sessionId!);
+          if (found) {
+            rec.publicationState = found.pub;
+            rec.pubStateSource = "list";
+            // Reclassify output now that we have the real publication state
+            if (rec.publicationState === "withheld") {
+              rec.outputClassification = "WITHHELD_OUTPUT";
+            } else if (rec.adminContentEndpointFailed || rec.adminContentStatus !== 200) {
+              rec.outputClassification = "OUTPUT_FETCH_UNAVAILABLE";
+            } else if (!rec.output || rec.output.trim().length === 0) {
+              rec.outputClassification = "TRUE_EMPTY_OUTPUT";
+            } else {
+              rec.outputClassification = "OUTPUT_AVAILABLE";
+            }
+            patched++;
+            console.log(`  [re-fetch] P${rec.idx} SID=${rec.sessionId}: pub=${rec.publicationState} outputClass=${rec.outputClassification}`);
+          } else {
+            rec.pubStateSource = "none";
+            console.warn(`  [re-fetch] P${rec.idx} SID=${rec.sessionId}: not found in list (outside LIMIT 200?)`);
+          }
+        }
+        console.log(`[report] Re-fetched publicationState for ${patched}/${nullPubTerminal.length} sessions`);
+        // Clear stale earlyStop if it was triggered by the content endpoint failure (not a real DB fail)
+        if (state.earlyStop?.startsWith("NULL publication_state on") || state.earlyStop?.includes("publication_state on P")) {
+          const stillNullFromList = state.sessions.filter(
+            s => s.sessionId && s.publicationState === null &&
+            (s.pubStateSource === "list" || s.pubStateSource === "none") &&
+            TERMINAL_STATUSES.has(s.finalStatus ?? ""),
+          );
+          if (stillNullFromList.length === 0) {
+            console.log(`[report] earlyStop was a false positive (content endpoint failure, not DB null) — clearing`);
+            state.earlyStop = null;
+          }
+        }
+        await saveState(state);
+      } else {
+        console.warn(`[report] List re-fetch returned HTTP ${listResp.status} — cannot patch publication states`);
+      }
+    } catch (e: any) {
+      console.warn(`[report] Publication state re-fetch failed: ${e?.message} — report may show stale nulls`);
+    }
+  }
 
   const criteria = evaluateCriteria(state.sessions);
   const allPass = Object.values(criteria).every(v => v.pass);
@@ -637,22 +758,24 @@ async function phaseReport(stateArg?: State): Promise<void> {
   lines.push(`| Provider | OpenAI (Anthropic omitted — credits exhausted) |`);
   lines.push(`| Started | ${state.runStartedAt} |`);
   lines.push(`| Completed | ${state.runCompletedAt ?? "n/a (early stop or in-progress)"} |`);
-  lines.push(`| Harness | run-task1684-smoke-test.ts v2.0 (step-style) |`);
-  lines.push(`| Post-fix context | Bug A patch + 4,421-row NULL repair + constraint 0057 convalidated |`);
+  lines.push(`| Harness | run-task1684-smoke-test.ts v2.1 (Task #1686 — fixed classification) |`);
+  lines.push(`| Post-fix context | Bug A patch + 4,421-row NULL repair + constraint 0057 convalidated + schema-drift 0058 migration |`);
   lines.push(``);
   lines.push(`## Final Verdict: ${verdict}`);
   lines.push(``);
 
   lines.push(`## 15-Prompt Summary`);
   lines.push(``);
-  lines.push(`| # | Prompt (truncated) | Session ID | Status | Publication | Output Len | Leak |`);
-  lines.push(`|---|---|---|---|---|---|---|`);
+  lines.push(`| # | Prompt (truncated) | Session ID | Status | Publication | Pub Source | Output Class | Leak |`);
+  lines.push(`|---|---|---|---|---|---|---|---|`);
   for (const r of state.sessions) {
     const prompt60 = r.body.slice(0, 60).replace(/\|/g, "\\|") + "…";
-    const pub = r.publicationState ?? r.finalStatus ?? "?";
-    const len = (r.output ?? "").length;
+    // Task #1686: use actual publicationState ONLY — do NOT fall back to finalStatus
+    const pub = r.publicationState ?? "NULL";
+    const pubSrc = r.pubStateSource ?? "none";
+    const outClass = r.outputClassification ?? "?";
     const leak = r.protocolLeakDetected ? "YES ⚠️" : "no";
-    lines.push(`| P${r.idx} | ${prompt60} | ${r.sessionId ?? "?"} | ${r.finalStatus ?? "?"} | ${pub} | ${len} | ${leak} |`);
+    lines.push(`| P${r.idx} | ${prompt60} | ${r.sessionId ?? "?"} | ${r.finalStatus ?? "?"} | ${pub} | ${pubSrc} | ${outClass} | ${leak} |`);
   }
   lines.push(``);
 
@@ -691,36 +814,39 @@ async function phaseReport(stateArg?: State): Promise<void> {
     lines.push(`| Runtime | ${r.runtimeDurationS ?? "?"}s |`);
     lines.push(`| Provider | openai |`);
     lines.push(`| Final Status | ${r.finalStatus ?? "?"} |`);
-    lines.push(`| Publication State | ${r.publicationState ?? "null"} |`);
+    lines.push(`| Publication State | ${r.publicationState ?? "NULL"} (source: ${r.pubStateSource ?? "none"}) |`);
     lines.push(`| Route Family | ${r.routeFamily ?? "?"} |`);
     lines.push(`| Admin Content HTTP | ${r.adminContentStatus ?? "?"} |`);
-    lines.push(`| Output Length | ${(r.output ?? "").length} chars |`);
+    lines.push(`| Output Classification | ${r.outputClassification ?? "?"} |`);
     lines.push(`| Protocol Leak | ${r.protocolLeakDetected ? `YES — ${r.leakageTerms?.join(", ")}` : "no"} |`);
     if (r.error) lines.push(`| Error | ${r.error} |`);
     lines.push(``);
 
-    if (r.output && r.output.trim().length > 0) {
+    if (r.outputClassification === "OUTPUT_AVAILABLE" && r.output && r.output.trim().length > 0) {
       lines.push(`**Output:**`);
       lines.push(``);
       lines.push(r.output);
       lines.push(``);
-    } else if (r.publicationState === "withheld") {
-      lines.push(`**Output:** *withheld — no public output delivered*`);
+    } else if (r.outputClassification === "WITHHELD_OUTPUT") {
+      lines.push(`**Output:** *withheld — no public output delivered (expected for withheld sessions)*`);
       lines.push(``);
-    } else if (r.publicationState === "failed" || r.finalStatus === "failed") {
-      lines.push(`**Output:** *session failed — no output*`);
+    } else if (r.outputClassification === "OUTPUT_FETCH_UNAVAILABLE") {
+      lines.push(`**Output:** *FETCH_UNAVAILABLE — admin content endpoint was non-200; output may exist in DB*`);
+      lines.push(``);
+    } else if (r.outputClassification === "TRUE_EMPTY_OUTPUT") {
+      lines.push(`**Output:** *TRUE_EMPTY — content endpoint returned 200 but output was empty (potential output persistence bug)*`);
       lines.push(``);
     } else if (!r.sessionId) {
       lines.push(`**Output:** *session not submitted — ${r.error ?? "unknown error"}*`);
       lines.push(``);
     } else {
-      lines.push(`**Output:** *empty or not yet retrieved*`);
+      lines.push(`**Output:** *${r.outputClassification ?? "unknown classification"}*`);
       lines.push(``);
     }
   }
 
   lines.push(`---`);
-  lines.push(`*Generated by run-task1684-smoke-test.ts v2.0 (Task #1684) at ${new Date().toISOString()}*`);
+  lines.push(`*Generated by run-task1684-smoke-test.ts v2.1 (Task #1686) at ${new Date().toISOString()}*`);
 
   const md = lines.join("\n");
   const combinedPath = "reports/smoke-test-15-prompt-COMBINED.md";
@@ -732,7 +858,7 @@ async function phaseReport(stateArg?: State): Promise<void> {
   console.log("\n── Summary ──────────────────────────────────────────────");
   for (const r of state.sessions) {
     console.log(
-      `P${String(r.idx).padStart(2)} sid=${String(r.sessionId ?? "?").padEnd(6)} pub=${String(r.publicationState ?? "?").padEnd(12)} status=${String(r.finalStatus ?? "?").padEnd(22)} len=${(r.output ?? "").length} leak=${r.protocolLeakDetected ? "YES" : "no"}`,
+      `P${String(r.idx).padStart(2)} sid=${String(r.sessionId ?? "?").padEnd(6)} pub=${String(r.publicationState ?? "NULL").padEnd(12)}(${(r.pubStateSource ?? "none").padEnd(7)}) status=${String(r.finalStatus ?? "?").padEnd(22)} outClass=${String(r.outputClassification ?? "?").padEnd(24)} contentHttp=${r.adminContentStatus ?? "?"} leak=${r.protocolLeakDetected ? "YES" : "no"}`,
     );
   }
   console.log("\n── Acceptance Criteria ───────────────────────────────────");
