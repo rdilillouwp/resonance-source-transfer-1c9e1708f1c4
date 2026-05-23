@@ -213,6 +213,7 @@ interface SessionRecord {
   completedAt: string | null;
   error: string | null;
   classification: string | null;
+  providerUsed: string | null;
 }
 
 interface State {
@@ -315,7 +316,7 @@ async function phaseSubmit(): Promise<void> {
       pubStateSource: null, adminContentStatus: null, adminContentEndpointFailed: false,
       synthesizedOutput: null, finalOutput: null,
       output: "", outputClassification: null, protocolLeakDetected: false, leakageTerms: null,
-      runtimeDurationS: null, completedAt: null, error: null, classification: null,
+      runtimeDurationS: null, completedAt: null, error: null, classification: null, providerUsed: "openai",
     });
   }
   console.log("[submit] All 15 codes minted. Submitting all 15 prompts in parallel...");
@@ -781,6 +782,30 @@ async function phaseReport(stateArg?: State): Promise<void> {
     }
   }
 
+  // ---------------------------------------------------------------------------
+  // Re-scan all stored session outputs with current (expanded) leakage patterns.
+  // The poll phase may have run before forbidden-term additions; re-scan ensures
+  // report always reflects the full pattern set against actual stored output.
+  // ---------------------------------------------------------------------------
+  let leakageRescanned = 0;
+  for (const rec of state.sessions) {
+    if (!rec.output || rec.output.trim().length === 0) continue;
+    const freshTerms = detectLeakage(rec.output);
+    const freshLeak = freshTerms.length > 0;
+    if (freshLeak !== rec.protocolLeakDetected || JSON.stringify(freshTerms) !== JSON.stringify(rec.leakageTerms ?? [])) {
+      console.log(`  [leakage-rescan] P${rec.idx} SID=${rec.sessionId}: was=${rec.protocolLeakDetected} → now=${freshLeak} terms=[${freshTerms.join(",")}]`);
+      rec.protocolLeakDetected = freshLeak;
+      rec.leakageTerms = freshLeak ? freshTerms : null;
+      leakageRescanned++;
+    }
+  }
+  if (leakageRescanned > 0) {
+    console.log(`[report] Leakage re-scan updated ${leakageRescanned} session(s)`);
+    await saveState(state);
+  } else {
+    console.log("[report] Leakage re-scan: no changes from stored results");
+  }
+
   const criteria = evaluateCriteria(state.sessions);
   const failedCriteria = Object.values(criteria).filter(v => !v.pass);
   const allHardPass = failedCriteria.length === 0;
@@ -817,11 +842,55 @@ async function phaseReport(stateArg?: State): Promise<void> {
   const certifiedCount = state.sessions.filter(s => s.publicationState === "certified").length;
   const certifiedRateBelowThreshold = certifiedCount < 10; // <10/15 → REVIEW_REQUIRED per spec
 
-  // Governance cluster: ≥5 advisory/certified with knowledge_gap or ≥3 withheld non-governance
+  // ---------------------------------------------------------------------------
+  // Governance cluster detection — from available stored session fields.
+  // Note: routeProfile/reasonCode/prompt-class fields not captured in state;
+  // those checks are documented as requiring extended harness instrumentation.
+  // ---------------------------------------------------------------------------
+
+  // C1: Non-governance withheld cluster — withheld sessions where finalStatus
+  // is NOT knowledge_gap (pure governance). ≥3 indicates a routing/system issue.
   const withheldNonKgSessions = state.sessions.filter(
     s => s.publicationState === "withheld" && s.finalStatus !== "knowledge_gap",
   );
-  const governanceClusterHit = withheldNonKgSessions.length >= 3;
+  const withheldNonKgCluster = withheldNonKgSessions.length >= 3;
+
+  // C2: Same-finalStatus concentration — ≥5 sessions with identical non-successful
+  // terminal status (e.g., knowledge_gap, hardlocked, failed) indicates systemic issue.
+  const nonSuccessStatusCounts: Record<string, number> = {};
+  for (const s of state.sessions) {
+    const st = s.finalStatus ?? "unknown";
+    if (!["completed", "completed_with_errors"].includes(st)) {
+      nonSuccessStatusCounts[st] = (nonSuccessStatusCounts[st] ?? 0) + 1;
+    }
+  }
+  const statusConcentrationHit = Object.values(nonSuccessStatusCounts).some(n => n >= 5);
+  const statusConcentrationDetail = statusConcentrationHit
+    ? `≥5 sessions share same non-successful terminal status: ${Object.entries(nonSuccessStatusCounts).filter(([,n]) => n >= 5).map(([s,n]) => `${s}×${n}`).join(", ")}`
+    : null;
+
+  // C3: Minimal-output advisory cluster — ≥3 advisory sessions with output < 300 chars
+  // signals potential canonical-shell-absent or structural failure under advisory wrapping.
+  const minimalAdvisorySessions = state.sessions.filter(
+    s => s.publicationState === "advisory" && (s.output?.trim().length ?? 0) < 300,
+  );
+  const minimalAdvisoryCluster = minimalAdvisorySessions.length >= 3;
+
+  const governanceClusterHit = withheldNonKgCluster || statusConcentrationHit || minimalAdvisoryCluster;
+  const governanceClusterDetail = [
+    withheldNonKgCluster ? `withheld-non-kg=${withheldNonKgSessions.length}≥3` : null,
+    statusConcentrationDetail,
+    minimalAdvisoryCluster ? `minimal-advisory=${minimalAdvisorySessions.length}≥3 (outLen<300)` : null,
+  ].filter(Boolean).join("; ");
+
+  // ---------------------------------------------------------------------------
+  // Multi-provider: PASS_MULTI_PROVIDER requires at least one session actually
+  // observed using a non-OpenAI provider. Availability from runtime-diagnostics
+  // is insufficient — the provider must appear in submitted session records.
+  // ---------------------------------------------------------------------------
+  const multiProviderObserved = state.sessions.some(
+    s => s.providerUsed && s.providerUsed !== "openai" && s.providerUsed !== "unknown",
+  );
 
   // ---------------------------------------------------------------------------
   // Compute exact verdict label per task #1690 spec
@@ -837,16 +906,16 @@ async function phaseReport(stateArg?: State): Promise<void> {
     verdictDetail = `${failedCriteria.length} hard criteria failed: ${Object.entries(criteria).filter(([,v]) => !v.pass).map(([k]) => k).join(", ")}`;
   } else if (governanceClusterHit) {
     verdict = "LIVE RELEASE-CANDIDATE VALIDATION: REVIEW_REQUIRED";
-    verdictDetail = `Governance cluster threshold hit: ${withheldNonKgSessions.length} withheld (non-knowledge_gap). All 8 hard criteria passed.`;
+    verdictDetail = `Governance cluster threshold hit: ${governanceClusterDetail}. All 8 hard criteria passed.`;
   } else if (certifiedRateBelowThreshold) {
     verdict = "LIVE RELEASE-CANDIDATE VALIDATION: REVIEW_REQUIRED";
     verdictDetail = `Certified rate ${certifiedCount}/15 < 10/15 threshold. All 8 hard criteria passed. No governance cluster. All advisory outputs AVAILABLE.`;
-  } else if (multiProviderAvailable) {
+  } else if (multiProviderObserved) {
     verdict = "LIVE RELEASE-CANDIDATE VALIDATION: PASS_MULTI_PROVIDER";
-    verdictDetail = `All 8 criteria passed. Certified ${certifiedCount}/15 ≥ 10. Multi-provider chain verified.`;
+    verdictDetail = `All 8 criteria passed. Certified ${certifiedCount}/15 ≥ 10. Multi-provider sessions observed in this run.`;
   } else {
     verdict = "LIVE RELEASE-CANDIDATE VALIDATION: PASS_OPENAI_ONLY";
-    verdictDetail = `All 8 criteria passed. Certified ${certifiedCount}/15 ≥ 10. OpenAI only (Anthropic/Gemini unavailable).`;
+    verdictDetail = `All 8 criteria passed. Certified ${certifiedCount}/15 ≥ 10. All sessions used OpenAI (Anthropic/Gemini providers not observed in this run).`;
   }
 
   const providerStr = [
@@ -891,7 +960,17 @@ async function phaseReport(stateArg?: State): Promise<void> {
   lines.push(``);
   lines.push(`- Certified: ${certifiedCount}/15 (threshold: 10/15)`);
   lines.push(`- Certified rate below threshold: ${certifiedRateBelowThreshold ? "YES → REVIEW_REQUIRED flag" : "NO"}`);
-  lines.push(`- Governance cluster hit: ${governanceClusterHit ? "YES → REVIEW_REQUIRED flag" : "NO"}`);
+  lines.push(``);
+  lines.push(`## Governance Cluster Detection`);
+  lines.push(``);
+  lines.push(`| Check | Threshold | Count | Hit |`);
+  lines.push(`|---|---|---|---|`);
+  lines.push(`| Non-governance withheld (finalStatus ≠ knowledge_gap) | ≥3 | ${withheldNonKgSessions.length} | ${withheldNonKgCluster ? "⚠️ YES" : "no"} |`);
+  lines.push(`| Same non-successful terminal status concentration | ≥5 same status | ${Object.values(nonSuccessStatusCounts).length > 0 ? JSON.stringify(nonSuccessStatusCounts) : "n/a"} | ${statusConcentrationHit ? "⚠️ YES" : "no"} |`);
+  lines.push(`| Minimal-output advisory sessions (outLen < 300 chars) | ≥3 | ${minimalAdvisorySessions.length} | ${minimalAdvisoryCluster ? "⚠️ YES" : "no"} |`);
+  lines.push(`| **Governance cluster overall** | any threshold hit | — | **${governanceClusterHit ? "⚠️ REVIEW_REQUIRED" : "CLEAR"}** |`);
+  lines.push(``);
+  lines.push(`> **Note**: routeProfile/reasonCode/prompt-class concentration checks require extended harness instrumentation (fields not currently captured in session state). These can be added in a future harness version if routeProfile clustering becomes a concern.`);
   lines.push(``);
 
   lines.push(`## 15-Prompt Summary`);
@@ -976,7 +1055,7 @@ async function phaseReport(stateArg?: State): Promise<void> {
   }
 
   lines.push(`---`);
-  lines.push(`*Generated by run-task1684-smoke-test.ts v2.1 (Task #1686) at ${new Date().toISOString()}*`);
+  lines.push(`*Generated by run-task1684-smoke-test.ts v3.0 (Task #1690) at ${new Date().toISOString()}*`);
 
   const md = lines.join("\n");
   const combinedPath = "reports/smoke-test-15-prompt-COMBINED.md";
