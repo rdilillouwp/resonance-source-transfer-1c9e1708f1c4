@@ -6520,7 +6520,13 @@ export async function registerRoutes(
             ELSE NULL
           END AS duration,
           ic.code AS "userCode",
-          s.standard_error AS "standardError"
+          s.standard_error AS "standardError",
+          s.publication_state AS "publicationState",
+          s.publication_reason_code AS "publicationReasonCode",
+          s.final_status AS "finalStatus",
+          s.output_status AS "outputStatus",
+          s.synth_validation_state AS "synthValidationState",
+          s.failure_reason AS "failureReason"
         FROM sessions s
         LEFT JOIN invite_codes ic ON ic.id = s.invite_code_id
         ORDER BY s.created_at DESC
@@ -6902,8 +6908,19 @@ export async function registerRoutes(
       //   42P01 — undefined_table  ("relation X does not exist")
       //   42703 — undefined_column ("column X does not exist")
       // All other errors are re-thrown; the outer catch still returns 500.
+      //
+      // Task #1686 — Drizzle wraps the raw PG driver error in its own class so
+      // the error code lives on err.cause (or deeper) rather than on err itself.
+      // We walk the cause chain up to 5 levels so the guard catches 42703/42P01
+      // regardless of how many wrapper layers the ORM adds.
+      const extractPgCode = (e: unknown, depth = 0): string | undefined => {
+        if (!e || typeof e !== "object" || depth > 5) return undefined;
+        const code = (e as { code?: string }).code;
+        if (code) return code;
+        return extractPgCode((e as { cause?: unknown }).cause, depth + 1);
+      };
       const tolerateSchemaMismatch = <T>(fallback: T, callSite: string) => (err: unknown): T => {
-        const code = (err as { code?: string }).code;
+        const code = extractPgCode(err);
         if (code === "42P01" || code === "42703") {
           logApiError(req, err, `admin/sessions/content/${callSite}`);
           return fallback;

@@ -403,6 +403,13 @@ async function phasePoll(): Promise<void> {
         const status: string = sess.status ?? "";
         if (!rec.routeFamily && (sess.routeFamily || sess.route))
           rec.routeFamily = sess.routeFamily ?? sess.route;
+        // Task #1686 — admin session list now includes publicationState and
+        // finalStatus. Capture them here so we have a trusted source even if
+        // the content endpoint later returns a non-200.
+        if (rec.publicationState === null && sess.publicationState != null)
+          rec.publicationState = sess.publicationState;
+        if (!rec.finalStatus && typeof sess.finalStatus === "string")
+          rec.finalStatus = sess.finalStatus;
         if (pollCount % 2 === 0 || TERMINAL_STATUSES.has(status)) {
           const cc = sess.completedCount ?? 0;
           const total = sess.routePhaseCount ?? 0;
@@ -430,13 +437,23 @@ async function phasePoll(): Promise<void> {
       rec.adminContentStatus = contentResp.status;
       if (contentResp.status === 200 && contentResp.json) {
         const sess = contentResp.json.session;
-        rec.publicationState = sess?.publicationState ?? null;
+        // Content endpoint is the most authoritative source for publicationState;
+        // only update if the response actually carried a value (never overwrite a
+        // non-null value captured from the list with null from a failed read).
+        if (sess?.publicationState != null) rec.publicationState = sess.publicationState;
         rec.routeFamily = rec.routeFamily ?? sess?.routeFamily ?? sess?.route ?? null;
         rec.synthesizedOutput = contentResp.json.synthesizedOutput ?? null;
         rec.finalOutput = contentResp.json.finalOutput ?? null;
+      } else {
+        // Task #1686 — content endpoint failure is an INFRA issue, not a DB
+        // invariant failure. Classify it separately so evaluateCriteria does
+        // not count it as a NULL publication_state violation.
+        rec.classification = rec.classification ?? "ADMIN_CONTENT_ENDPOINT_FAILURE";
+        console.warn(`  [P${rec.idx}] Content endpoint ${contentResp.status} → ADMIN_CONTENT_ENDPOINT_FAILURE`);
       }
     } catch (e: any) {
       rec.adminContentStatus = -1;
+      rec.classification = rec.classification ?? "ADMIN_CONTENT_ENDPOINT_FAILURE";
       console.warn(`  [P${rec.idx}] Content fetch error: ${e?.message}`);
     }
 
@@ -452,14 +469,33 @@ async function phasePoll(): Promise<void> {
     rec.leakageTerms = terms.length > 0 ? terms : null;
     if (terms.length > 0) console.warn(`  [P${rec.idx}] LEAKAGE: ${terms.join(", ")}`);
 
-    // NULL check
-    if (rec.publicationState === null && TERMINAL_STATUSES.has(rec.finalStatus ?? "")) {
-      const msg = `NULL publication_state on P${rec.idx} SID=${rec.sessionId} (status=${rec.finalStatus})`;
-      console.error(`  [FATAL] ${msg}`);
-      state.earlyStop = msg;
+    // Task #1686 — NULL invariant check taxonomy.
+    //
+    // Three distinct cases:
+    //   DB_INVARIANT_FAILURE   — content returned 200 but publicationState is
+    //                            genuinely null in the DB. This is the only case
+    //                            that triggers earlyStop / report fail.
+    //   OUTPUT_FETCH_UNAVAILABLE — publicationState is still null because the
+    //                            content endpoint was unreachable (non-200) AND
+    //                            the list did not carry it. Infra issue, not a
+    //                            DB invariant failure.
+    //   (no annotation needed) — publicationState was captured from list or
+    //                            content → all good.
+    if (TERMINAL_STATUSES.has(rec.finalStatus ?? "")) {
+      if (rec.publicationState === null && rec.adminContentStatus === 200) {
+        // Content returned 200 with null publicationState — real DB invariant failure.
+        const msg = `DB_INVARIANT_FAILURE: NULL publication_state on P${rec.idx} SID=${rec.sessionId} (status=${rec.finalStatus})`;
+        console.error(`  [FATAL] ${msg}`);
+        state.earlyStop = msg;
+        rec.classification = "DB_INVARIANT_FAILURE";
+      } else if (rec.publicationState === null) {
+        // publicationState still null despite polling list + content — infra issue.
+        rec.classification = rec.classification ?? "OUTPUT_FETCH_UNAVAILABLE";
+        console.warn(`  [P${rec.idx}] publicationState unresolved (content=${rec.adminContentStatus}) → OUTPUT_FETCH_UNAVAILABLE`);
+      }
     }
 
-    console.log(`  [P${rec.idx}] Captured: pub=${rec.publicationState} status=${rec.finalStatus} len=${rec.output.length}`);
+    console.log(`  [P${rec.idx}] Captured: pub=${rec.publicationState} class=${rec.classification ?? "ok"} status=${rec.finalStatus} len=${rec.output.length}`);
   }
 
   // Check if all done
@@ -492,15 +528,43 @@ async function phasePoll(): Promise<void> {
 // ---------------------------------------------------------------------------
 function evaluateCriteria(sessions: SessionRecord[]): Record<string, { pass: boolean; detail: string }> {
   const allTerminal = sessions.filter(s => TERMINAL_STATUSES.has(s.finalStatus ?? ""));
-  const nullAtTerminal = sessions.filter(s => s.sessionId && s.publicationState === null && TERMINAL_STATUSES.has(s.finalStatus ?? ""));
+  const withSession = sessions.filter(s => s.sessionId);
+
+  // Task #1686 — three-tier NULL taxonomy:
+  //   DB_INVARIANT_FAILURE      → content returned 200 but publicationState is null (real DB bug)
+  //   OUTPUT_FETCH_UNAVAILABLE  → couldn't read content AND list didn't carry it (infra issue)
+  //   ok                        → publicationState resolved from list or content
+  //
+  // Only DB_INVARIANT_FAILURE counts toward zero_null_publication_state.
+  // OUTPUT_FETCH_UNAVAILABLE is reported separately as admin_content_200.
+  const dbInvariantFailures = sessions.filter(s =>
+    s.sessionId &&
+    TERMINAL_STATUSES.has(s.finalStatus ?? "") &&
+    s.classification === "DB_INVARIANT_FAILURE",
+  );
+  // Sessions where publicationState is still null but it's an infra failure, not a DB bug
+  const infraFetchFailures = sessions.filter(s =>
+    s.sessionId &&
+    TERMINAL_STATUSES.has(s.finalStatus ?? "") &&
+    s.publicationState === null &&
+    s.classification !== "DB_INVARIANT_FAILURE",
+  );
+
   const leakage = sessions.filter(s => s.protocolLeakDetected);
+
+  // zero_empty_output: only count sessions where we had a successful content fetch
+  // (adminContentStatus === 200) AND the output is genuinely empty.
   const emptyOutput = sessions.filter(s =>
     (s.publicationState === "certified" || s.publicationState === "advisory") &&
-    (!s.output || s.output.trim().length === 0)
+    s.adminContentStatus === 200 &&
+    (!s.output || s.output.trim().length === 0),
   );
+
   const advisoryOrCert = sessions.filter(s => s.publicationState === "certified" || s.publicationState === "advisory");
   const stuck = sessions.filter(s => s.finalStatus === "harness_timeout");
-  const withSession = sessions.filter(s => s.sessionId);
+
+  // Content endpoint infra failures — separate criterion from DB invariant
+  const contentNon200 = withSession.filter(s => s.adminContentStatus !== 200);
 
   return {
     all_15_terminal: {
@@ -508,10 +572,15 @@ function evaluateCriteria(sessions: SessionRecord[]): Record<string, { pass: boo
       detail: `${allTerminal.length}/15 reached terminal state`,
     },
     zero_null_publication_state: {
-      pass: nullAtTerminal.length === 0,
-      detail: nullAtTerminal.length === 0
-        ? "No terminal session has publication_state = null"
-        : `${nullAtTerminal.length} NULL: ${nullAtTerminal.map(s => `P${s.idx}(SID=${s.sessionId})`).join(", ")}`,
+      // Passes as long as no session has a confirmed DB_INVARIANT_FAILURE.
+      // Infra fetch failures (OUTPUT_FETCH_UNAVAILABLE) do NOT count here;
+      // they are surfaced by admin_content_200 below.
+      pass: dbInvariantFailures.length === 0,
+      detail: dbInvariantFailures.length === 0
+        ? infraFetchFailures.length === 0
+          ? "No terminal session has publication_state = null"
+          : `DB invariant OK; ${infraFetchFailures.length} session(s) unresolvable via infra (see admin_content_200)`
+        : `${dbInvariantFailures.length} DB_INVARIANT_FAILURE: ${dbInvariantFailures.map(s => `P${s.idx}(SID=${s.sessionId})`).join(", ")}`,
     },
     zero_leakage: {
       pass: leakage.length === 0,
@@ -522,7 +591,7 @@ function evaluateCriteria(sessions: SessionRecord[]): Record<string, { pass: boo
     zero_empty_output: {
       pass: emptyOutput.length === 0,
       detail: emptyOutput.length === 0
-        ? "No certified/advisory session has empty output"
+        ? "No certified/advisory session has empty output (content-200 reads only)"
         : `${emptyOutput.length} empty: ${emptyOutput.map(s => `P${s.idx}(${s.publicationState})`).join(", ")}`,
     },
     at_least_12_advisory_or_certified: {
@@ -534,10 +603,12 @@ function evaluateCriteria(sessions: SessionRecord[]): Record<string, { pass: boo
       detail: stuck.length === 0 ? "No harness_timeout entries" : `${stuck.length} stuck: ${stuck.map(s => `P${s.idx}`).join(", ")}`,
     },
     admin_content_200: {
-      pass: withSession.every(s => s.adminContentStatus === 200),
-      detail: withSession.every(s => s.adminContentStatus === 200)
+      // Infra health criterion — non-200 here means the content endpoint had a
+      // problem (schema drift 500, network error, etc.) NOT that pub state is null.
+      pass: contentNon200.length === 0,
+      detail: contentNon200.length === 0
         ? "All admin content fetches returned HTTP 200"
-        : `Non-200: ${withSession.filter(s => s.adminContentStatus !== 200).map(s => `P${s.idx}=${s.adminContentStatus}`).join(", ")}`,
+        : `${contentNon200.length} non-200 (ADMIN_CONTENT_ENDPOINT_FAILURE/OUTPUT_FETCH_UNAVAILABLE): ${contentNon200.map(s => `P${s.idx}=${s.adminContentStatus}(${s.classification ?? "?"})`).join(", ")}`,
     },
   };
 }

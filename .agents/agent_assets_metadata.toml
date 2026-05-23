@@ -2759,7 +2759,7 @@ title = "RESONANCE Full Release-Blocker Forensics Dump"
 id = "ebGARhPpkt0Sngt0QgKQD"
 uri = "file://reports/smoke-test-15-prompt-COMBINED.md"
 type = "text"
-title = "Task #1684 — Smoke Test COMBINED Report (15 prompts, OpenAI, production)"
+title = "Smoke Test — 15 Prompts (Post-Fix Harness, Sessions 2502–2516)"
 
 [[outputs]]
 id = "msqU9dolagnjW3iWnFgTs"
