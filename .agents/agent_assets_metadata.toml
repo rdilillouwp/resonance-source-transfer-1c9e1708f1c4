@@ -2759,10 +2759,16 @@ title = "RESONANCE Full Release-Blocker Forensics Dump"
 id = "ebGARhPpkt0Sngt0QgKQD"
 uri = "file://reports/smoke-test-15-prompt-COMBINED.md"
 type = "text"
-title = "Smoke Test — 15 Prompts (Post-Fix Harness, Sessions 2502–2516)"
+title = "Task #1690 — Smoke Test Report (COMBINED.md)"
 
 [[outputs]]
 id = "msqU9dolagnjW3iWnFgTs"
 uri = "file://.local/forensics/smoke-test-failure-2502-2516/SMOKE_FAILURE_DUMP.md"
 type = "text"
 title = "SMOKE_FAILURE_DUMP.md — Sessions 2502–2516 Forensics"
+
+[[outputs]]
+id = "cIIor5WEqdW0EZSMoeW7B"
+uri = "file://.local/qa/task1690-smoke-test/run/_state.json"
+type = "unspecified"
+title = "Task #1690 — Raw Session State (_state.json)"

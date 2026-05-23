@@ -262,14 +262,14 @@ async function phaseSubmit(): Promise<void> {
 
   const { jar: adminJar, bypass } = await adminLogin();
 
-  // Mint 15 per-prompt invite codes
+  // Mint 15 per-prompt invite codes (sequential — uses shared admin jar)
   const sessions: SessionRecord[] = [];
   console.log("[submit] Minting 15 per-prompt invite codes (maxUses=2 each)...");
   for (const prompt of ALL_PROMPTS) {
     const suffix = Date.now().toString(36).toUpperCase().slice(-5);
-    const customCode = `QA1684P${String(prompt.idx).padStart(2, "0")}${suffix}`;
+    const customCode = `QA1690P${String(prompt.idx).padStart(2, "0")}${suffix}`;
     const inviteResp = await http(adminJar, "POST", "/api/admin/invites", {
-      label: `QA-1684-SMK-P${prompt.idx}`,
+      label: `QA-1690-SMK-P${prompt.idx}`,
       maxUses: 2,
       customCode,
       adaptiveCalibrationEnabled: true,
@@ -289,10 +289,11 @@ async function phaseSubmit(): Promise<void> {
       runtimeDurationS: null, completedAt: null, error: null, classification: null,
     });
   }
-  console.log("[submit] All 15 codes minted. Submitting prompts...");
+  console.log("[submit] All 15 codes minted. Submitting all 15 prompts in parallel...");
 
-  // Submit all 15 — fresh user jar per prompt
-  for (const rec of sessions) {
+  // Submit all 15 in parallel — each prompt gets its own independent user jar
+  // (real-user simulation: redeem invite code → submit run, exactly like a real user)
+  await Promise.all(sessions.map(async (rec) => {
     const userJar = new CookieJar();
     await http(userJar, "GET", "/api/health").catch(() => {});
     await http(userJar, "GET", "/");
@@ -307,7 +308,7 @@ async function phaseSubmit(): Promise<void> {
       rec.error = `redeem failed: ${redeemResp.status} — ${JSON.stringify(redeemResp.json).slice(0, 200)}`;
       rec.classification = (redeemResp.status === 403 || redeemResp.status === 429) ? "SECURITY_BLOCKED" : "REDEEM_ERROR";
       console.warn(`  [P${rec.idx}] Redeem error: ${rec.redeemStatus}`);
-      continue;
+      return;
     }
 
     // Submit run
@@ -319,17 +320,17 @@ async function phaseSubmit(): Promise<void> {
       rec.error = `run security_blocked: ${runResp.status} — ${JSON.stringify(runResp.json).slice(0, 200)}`;
       rec.classification = "SECURITY_BLOCKED";
       console.warn(`  [P${rec.idx}] SECURITY_BLOCKED at run (${runResp.status})`);
-      continue;
+      return;
     }
 
     const rawSid = runResp.json?.sessionId ?? runResp.json?.session_id ?? runResp.json?.id;
     rec.sessionId = rawSid ? Number(rawSid) : null;
     if (!rec.sessionId) {
       rec.error = `no sessionId: ${runResp.status} ${JSON.stringify(runResp.json).slice(0, 200)}`;
-      continue;
+      return;
     }
     console.log(`  [P${rec.idx}] Submitted → sid=${rec.sessionId}`);
-  }
+  }));
 
   const state: State = {
     phase: "polling",
@@ -749,17 +750,17 @@ async function phaseReport(stateArg?: State): Promise<void> {
     : `FAIL — ${Object.values(criteria).filter(v => !v.pass).length} criteria failed`;
 
   const lines: string[] = [];
-  lines.push(`# Live Production Smoke Test — 15 Prompts (OpenAI)`);
-  lines.push(`## Task #1684`);
+  lines.push(`# Live Production Smoke Test — 15 Prompts (Release-Candidate Validation)`);
+  lines.push(`## Task #1690 — Post-Fix Smoke Test`);
   lines.push(``);
   lines.push(`| Field | Value |`);
   lines.push(`|---|---|`);
   lines.push(`| Environment | ${state.baseUrl} |`);
-  lines.push(`| Provider | OpenAI (Anthropic omitted — credits exhausted) |`);
+  lines.push(`| Provider | OpenAI (Anthropic omitted — credits exhausted; verdict ceiling: PASS_OPENAI_ONLY) |`);
   lines.push(`| Started | ${state.runStartedAt} |`);
   lines.push(`| Completed | ${state.runCompletedAt ?? "n/a (early stop or in-progress)"} |`);
-  lines.push(`| Harness | run-task1684-smoke-test.ts v2.1 (Task #1686 — fixed classification) |`);
-  lines.push(`| Post-fix context | Bug A patch + 4,421-row NULL repair + constraint 0057 convalidated + schema-drift 0058 migration |`);
+  lines.push(`| Harness | run-task1684-smoke-test.ts v3.0 (Task #1690 — parallel submission, QA-1690 labels) |`);
+  lines.push(`| Post-fix context | phases 19-22 removed from domain hard-exclusion + enforcement_coverage_ratio domain-excluded exemption + migration 0058 |`);
   lines.push(``);
   lines.push(`## Final Verdict: ${verdict}`);
   lines.push(``);
