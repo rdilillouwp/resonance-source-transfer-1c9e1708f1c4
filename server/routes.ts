@@ -87,7 +87,7 @@ import { hasPersistedV2TerminalOutcome } from "./lib/runtime/baseline-quarantine
 import { injectRetrospectiveFailure, precomputeInjectionSignatures, type FailureCode } from "./lib/runtime/failure-hardening-engine";
 import { createHash, createHmac, randomUUID } from "crypto";
 import { sanitizeProtocolOutput } from "./lib/output-sanitizer";
-import { sanitizePublicOutput } from "@shared/sanitize-public-output";
+import { sanitizePublicOutput, containsDecisionScaffold } from "@shared/sanitize-public-output";
 import { sanitizeRouteProfile, sanitizeRecoveryReason, sanitizeSelfCorrectionReport, sanitizeSessionForPublic, sanitizePhaseId, sanitizeDisplayMode, sanitizeNarrationEntries } from "@shared/public-mappings";
 import { buildNarrationEntries, recordRuntimeNarration } from "./lib/runtime/narration-builder";
 import { adminCacheHeaders, publicErrorNormalization, publicResponseLeakGuard } from "./lib/admin-access-control/middleware";
@@ -6990,6 +6990,17 @@ export async function registerRoutes(
       // yet cleaned by the finalization-gate write-back path.
       if (finalOutput) {
         finalOutput = sanitizePublicOutput(finalOutput);
+      }
+
+      // Task #1694: post-sanitize scaffold rejection guard. If the output came
+      // from a phase_passed audit log fallback (auditLogReconstruction=true) and
+      // still contains Decision Stability diagnostic scaffold after full
+      // sanitization, null it out rather than returning contaminated content.
+      // This is defense-in-depth: the source fix (not appending scaffold to
+      // synthesizedOutput in final-answer-synthesizer.ts) is the primary guard.
+      if (finalOutput && auditLogReconstruction && containsDecisionScaffold(finalOutput)) {
+        console.warn(`[ADMIN-CONTENT] Session ${sessionId}: phase_passed fallback rejected post-sanitize — scaffold detected`);
+        finalOutput = null;
       }
 
       const standardOutput = session?.standardOutput ?? null;
@@ -15366,7 +15377,14 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
           const lastPassedLog = passedLogs[0];
           if (lastPassedLog?.output) {
             const candidateOutput = sanitizeProtocolOutput(lastPassedLog.output.slice(0, 50000));
-            if (candidateOutput && status === "running") {
+            // Task #1694: reject scaffold-bearing phase_passed fallback candidates.
+            // This is defense-in-depth: the source fix in final-answer-synthesizer.ts
+            // prevents scaffold from entering synthesizedOutput; this guard catches
+            // any residual scaffold in older phase_passed log entries.
+            if (candidateOutput && containsDecisionScaffold(candidateOutput)) {
+              console.warn(`[STATUS-POLL] Session ${session.id}: phase_passed fallback rejected — scaffold detected post-sanitize`);
+              protocolOutput = null;
+            } else if (candidateOutput && status === "running") {
               const refusalCheck = detectRefusal(candidateOutput);
               if (refusalCheck.isRefusal) {
                 console.log(`[STATUS-POLL] Session ${session.id}: live protocolOutput suppressed — refusal detected in phase log (patterns: ${refusalCheck.matchedPatterns.slice(0, 2).join(", ")})`);

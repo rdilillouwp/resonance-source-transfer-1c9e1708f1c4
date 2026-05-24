@@ -16,6 +16,7 @@
 
 import { describe, it, expect } from "vitest";
 import { sanitizeProtocolOutput } from "../../server/lib/output-sanitizer";
+import { containsDecisionScaffold } from "../../shared/sanitize-public-output";
 
 describe("sanitizeProtocolOutput — no-FOP marker (Claude/Gemini) path", () => {
   describe("Regression: analytical section terms that appeared in INTERNAL_SECTION_PATTERNS must be preserved", () => {
@@ -450,6 +451,165 @@ describe("sanitizeProtocolOutput — no-FOP marker (Claude/Gemini) path", () => 
       expect(result).toContain("Preamble");
       expect(result).toContain("Section 1");
       expect(result).toContain("Definitions");
+    });
+  });
+
+  // ─────────────────────────────────────────────────────────────────────────
+  // Task #1694: source fix — Phase 2 scaffold section headers must be stripped
+  // by the conservative pass (CONSERVATIVE_INTERNAL_PATTERNS), and
+  // containsDecisionScaffold must correctly classify scaffold-bearing strings.
+  // ─────────────────────────────────────────────────────────────────────────
+
+  describe("Task #1694: conservative strip of Decision Stability scaffold section headers", () => {
+    it("strips a DECISION STABILITY DIAGNOSTIC REPORT header line", () => {
+      // lightStripInternalArtifacts removes the matching line; subsequent
+      // content lines are preserved (block-drop only happens in the FOP path
+      // via stripInternalSections). The two-signal anchor from #1693 provides
+      // full block truncation when the ════ divider is also present.
+      const raw = [
+        "The recommended decision is to proceed with option A.",
+        "DECISION STABILITY DIAGNOSTIC REPORT",
+        "Internal continuation line.",
+      ].join("\n");
+
+      const result = sanitizeProtocolOutput(raw);
+      expect(result).not.toBeNull();
+      expect(result).toContain("proceed with option A");
+      expect(result).not.toContain("DECISION STABILITY DIAGNOSTIC REPORT");
+    });
+
+    it("strips ### SECTION 0 — CONSTRAINT CONTEXT CHECK header line", () => {
+      // Only the section header line is removed; content lines after it are
+      // preserved by the conservative strip (line-by-line, not block-drop).
+      const raw = [
+        "The decision is to accept the offer.",
+        "### SECTION 0 — CONSTRAINT CONTEXT CHECK",
+        "DOMINANT CONSTRAINT: Ethical (family: legal)",
+      ].join("\n");
+
+      const result = sanitizeProtocolOutput(raw);
+      expect(result).not.toBeNull();
+      expect(result).toContain("accept the offer");
+      expect(result).not.toContain("CONSTRAINT CONTEXT CHECK");
+    });
+
+    it("strips SECTION 2 — ASSUMPTION MAPPING header line", () => {
+      const raw = [
+        "Primary recommendation: invest in the new market segment.",
+        "SECTION 2 — ASSUMPTION MAPPING",
+        "CORE ASSUMPTIONS: financial, market, execution",
+      ].join("\n");
+
+      const result = sanitizeProtocolOutput(raw);
+      expect(result).not.toBeNull();
+      expect(result).toContain("Primary recommendation");
+      expect(result).not.toContain("ASSUMPTION MAPPING");
+    });
+
+    it("strips SECTION 7 — DECISION STABILITY VERDICT header line", () => {
+      const raw = [
+        "Analysis complete. Proceed with confidence.",
+        "SECTION 7 — DECISION STABILITY VERDICT",
+        "VERDICT: STABLE",
+      ].join("\n");
+
+      const result = sanitizeProtocolOutput(raw);
+      expect(result).not.toBeNull();
+      expect(result).toContain("Proceed with confidence");
+      expect(result).not.toContain("DECISION STABILITY VERDICT");
+    });
+
+    it("does NOT strip 'Section 0 — Preamble' (legitimate titled section)", () => {
+      const raw = [
+        "CONTRACT ANALYSIS",
+        "Section 0 — Preamble",
+        "This section establishes foundational terms.",
+        "Section 1 — Parties",
+        "The parties to this agreement are identified below.",
+      ].join("\n");
+
+      const result = sanitizeProtocolOutput(raw);
+      expect(result).not.toBeNull();
+      expect(result).toContain("Section 0 — Preamble");
+      expect(result).toContain("foundational terms");
+      expect(result).toContain("Section 1 — Parties");
+    });
+
+    it("does NOT strip prose that mentions 'constraint context' without the section header format", () => {
+      const raw = [
+        "The analysis was performed within a specific constraint context for this organisation.",
+        "The assumption mapping exercise identified three key unknowns.",
+        "Failure propagation through dependent systems requires ongoing monitoring.",
+      ].join("\n");
+
+      const result = sanitizeProtocolOutput(raw);
+      expect(result).not.toBeNull();
+      expect(result).toContain("constraint context");
+      expect(result).toContain("assumption mapping");
+      expect(result).toContain("Failure propagation");
+    });
+  });
+
+  describe("Task #1694: containsDecisionScaffold detects scaffold markers accurately", () => {
+    const DIVIDER = "\u2550".repeat(40);
+
+    it("returns true for the two-signal anchor (divider + DIAGNOSTIC REPORT)", () => {
+      const text =
+        "Substantive content.\n" +
+        `${DIVIDER}\n` +
+        "### DIAGNOSTIC REPORT\n\n" +
+        "### SECTION 0 — CONSTRAINT CONTEXT CHECK\n";
+      expect(containsDecisionScaffold(text)).toBe(true);
+    });
+
+    it("returns true for DECISION STABILITY DIAGNOSTIC REPORT title alone", () => {
+      const text =
+        "Decision: proceed.\n" +
+        "DECISION STABILITY DIAGNOSTIC REPORT\n" +
+        "Internal content.";
+      expect(containsDecisionScaffold(text)).toBe(true);
+    });
+
+    it("returns true for SECTION N — CONSTRAINT CONTEXT CHECK header", () => {
+      expect(containsDecisionScaffold("SECTION 0 — CONSTRAINT CONTEXT CHECK")).toBe(true);
+    });
+
+    it("returns true for SECTION N — ASSUMPTION MAPPING header", () => {
+      expect(containsDecisionScaffold("SECTION 2 — ASSUMPTION MAPPING")).toBe(true);
+    });
+
+    it("returns true for SECTION N — DECISION STABILITY VERDICT header", () => {
+      expect(containsDecisionScaffold("SECTION 7 — DECISION STABILITY VERDICT")).toBe(true);
+    });
+
+    it("returns false for a ════ divider NOT followed by DIAGNOSTIC REPORT", () => {
+      const text =
+        `STRATEGIC ANALYSIS\n${DIVIDER}\nKEY FINDINGS\nThree risk factors identified.\n` +
+        `${DIVIDER}\nCONCLUSION\nProceed with option B.`;
+      expect(containsDecisionScaffold(text)).toBe(false);
+    });
+
+    it("returns false for 'Diagnostic Report' in legitimate prose (no divider or scaffold title)", () => {
+      const text =
+        "CLINICAL ASSESSMENT\n\n" +
+        "The subject presents with elevated inflammatory markers.\n\n" +
+        "# Diagnostic Report\n\n" +
+        "Lab results indicate a WBC count of 12.4.\n\n" +
+        "TREATMENT RECOMMENDATION\n\n" +
+        "Prescribe a 7-day course of antibiotics.";
+      expect(containsDecisionScaffold(text)).toBe(false);
+    });
+
+    it("returns false for 'Section 0 — Preamble' (legitimate section, not scaffold)", () => {
+      expect(containsDecisionScaffold("Section 0 — Preamble\n\nThis establishes terms.")).toBe(false);
+    });
+
+    it("returns false for null input", () => {
+      expect(containsDecisionScaffold(null)).toBe(false);
+    });
+
+    it("returns false for empty string", () => {
+      expect(containsDecisionScaffold("")).toBe(false);
     });
   });
 });

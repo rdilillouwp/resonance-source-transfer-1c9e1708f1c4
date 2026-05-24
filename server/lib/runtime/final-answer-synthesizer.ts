@@ -7711,8 +7711,16 @@ BEGIN.`;
 
       console.log(`[DECISION-STACK] Phase 2 complete: confidence=${p2.confidenceScore ?? "unknown"}, verdict=${p2.stabilityVerdict ?? "unknown"}, reversal=${p2.reversalThreshold ? "present" : "MISSING"}, volatility=${p2.volatilityLevel ?? "unknown"}`);
 
-      const separator = "\n\n════════════════════════════════════════\nDECISION STABILITY REPORT (Phase 2)\n════════════════════════════════════════\n\n";
-      currentResult.synthesizedOutput += separator + stabilityResult.output;
+      // Task #1694 — Phase 2 diagnostic scaffold is internal metadata only.
+      // state.phase2 already carries every structured field (confidenceScore,
+      // stabilityVerdict, reversalThreshold, volatilityLevel) consumed by
+      // Phases 3–5. The raw scaffold body — SECTION 0 — CONSTRAINT CONTEXT
+      // CHECK, ASSUMPTION MAPPING, FAILURE PROPAGATION, etc. — is not
+      // user-facing content and MUST NOT be appended to
+      // currentResult.synthesizedOutput. Appending it caused P2/SID=2526
+      // public leakage when synthesizedOutput was later null and the admin
+      // content endpoint fell back to the phase_passed audit log that
+      // carried the unstripped scaffold (root cause documented in ROOT_CAUSE_DUMP.md).
       state.phaseGateLog.push("phase2:SUCCESS");
       _completeStep(sessionId ?? null, "decision_stability", { verdict: state.phase2?.stabilityVerdict ?? "ready" });
       advanceDecisionStack();
@@ -7721,29 +7729,23 @@ BEGIN.`;
       state.phaseGateLog.push("phase2:FAILED:output_too_short");
       _failStep(sessionId ?? null, "decision_stability", { sanitizedSummary: "Stability check did not return enough detail" });
       advanceDecisionStack();
-
-      const failBlock = "\n\n════════════════════════════════════════\nDECISION STABILITY REPORT (Phase 2)\n════════════════════════════════════════\n\nPHASE STATUS: FAILED\nREASON: Stability analysis output was insufficient (below minimum threshold)\n";
-      currentResult.synthesizedOutput += failBlock;
+      // Task #1694 — do not append internal Phase 2 diagnostic status to public output candidate.
     }
   } catch (err: unknown) {
     console.error(`[DECISION-STACK] Phase 2 execution error: ${errMsg(err)}`);
     state.phaseGateLog.push(`phase2:ERROR:${errMsg(err)}`);
     _failStep(sessionId ?? null, "decision_stability");
-
-    const failBlock = "\n\n════════════════════════════════════════\nDECISION STABILITY REPORT (Phase 2)\n════════════════════════════════════════\n\nPHASE STATUS: BLOCKED\nREASON: Phase 2 execution failed — " + errMsg(err) + "\n";
-    currentResult.synthesizedOutput += failBlock;
+    // Task #1694 — do not append internal Phase 2 diagnostic error block to public output candidate.
   }
 
   const phase2Ready = state.phase2 && state.phase2.confidenceScore !== null && state.phase2.stabilityVerdict !== null;
   if (!phase2Ready) {
     console.log(`[DECISION-STACK] GATE: Phase 2 missing required fields (confidence=${state.phase2?.confidenceScore}, verdict=${state.phase2?.stabilityVerdict}) — blocking Phases 3-5`);
     state.validationErrors.push("phase2_missing_required_fields");
-
-    const blockMsg = "\n\n════════════════════════════════════════\nADVERSARIAL PRESSURE SIMULATION (Phase 3)\n════════════════════════════════════════\n\nPHASE STATUS: BLOCKED\nREASON: Phase 2 did not produce required confidenceScore and stabilityVerdict\n"
-      + "\n\n════════════════════════════════════════\nDECISION COMMITMENT & ACTION BINDING (Phase 4)\n════════════════════════════════════════\n\nPHASE STATUS: BLOCKED\nREASON: Phase 2 dependency not met\n"
-      + "\n\n════════════════════════════════════════\nDECISION MONITORING DASHBOARD (Phase 5)\n════════════════════════════════════════\n\nPHASE STATUS: BLOCKED\nREASON: Phase 2 dependency not met\n";
-    currentResult.synthesizedOutput += blockMsg;
-
+    // Task #1694 — do not append internal phase-name BLOCKED messages (which contain
+    // protocol-internal names: ADVERSARIAL PRESSURE SIMULATION, DECISION COMMITMENT &
+    // ACTION BINDING, DECISION MONITORING DASHBOARD) to the public output candidate.
+    // Return Phase 1 content cleanly without any diagnostic trailer.
     return {
       ...currentResult,
       tokenUsage: { prompt: result.tokenUsage.prompt + totalPromptTokens, completion: result.tokenUsage.completion + totalCompletionTokens },

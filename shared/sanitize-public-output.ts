@@ -127,6 +127,26 @@ export function sanitizePublicOutput(input: string | null | undefined): string {
   return out.trim();
 }
 
+/** Task #1694 — Detects Decision Stability diagnostic scaffold content in a
+ *  string. Used by the admin content endpoint and the status-poll fallback to
+ *  reject phase_passed audit log candidates that still contain scaffold after
+ *  sanitization (defense-in-depth against future sanitizer regressions).
+ *
+ *  Three signals are checked independently:
+ *  1. Two-signal anchor: ═{6,} divider followed within ≤4 lines by a
+ *     DIAGNOSTIC REPORT header — the canonical P2/SID=2526 pattern.
+ *  2. Explicit "DECISION STABILITY DIAGNOSTIC REPORT" title (no divider needed).
+ *  3. Specific scaffold section headers emitted by DECISION_STABILITY_LAYER
+ *     (SECTION N — CONSTRAINT CONTEXT CHECK, ASSUMPTION MAPPING, etc.).
+ */
+export function containsDecisionScaffold(text: string | null | undefined): boolean {
+  if (typeof text !== "string" || text.length === 0) return false;
+  if (/\u2550{6,}(?:\n[^\n]*){0,4}\n#{0,6}\s*DIAGNOSTIC\s+REPORT\b/i.test(text)) return true;
+  if (/DECISION\s+STABILITY\s+DIAGNOSTIC\s+REPORT\b/i.test(text)) return true;
+  if (/SECTION\s+\d+[AB]*\s*[—–\-]\s*(CONSTRAINT\s+CONTEXT\s+CHECK|ASSUMPTION\s+MAPPING|FAILURE\s+PROPAGATION|DECISION\s+VOLATILITY|DECISION\s+REVERSAL\s+THRESHOLD|TIME\s+DECAY\s+TEST|DECISION\s+STABILITY\s+VERDICT|OPERATOR\s+SIGNAL|SYSTEM\s+STATE\s+VERDICT|DECISION\s+STATE\s+LOCK)\b/i.test(text)) return true;
+  return false;
+}
+
 /** True ⇔ the input contains at least one BLOCK_* marker. Used by the
  *  hard-stop verifier and by the build-time uniqueness check to assert
  *  zero leakage on any sampled output. */
