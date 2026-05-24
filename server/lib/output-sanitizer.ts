@@ -91,10 +91,6 @@ const CONSERVATIVE_INTERNAL_PATTERNS = [
   /^[-\s]*suppression_overrides\b/,
   /^[-\s]*platform_risk_map\b/,
   /^[-\s]*FINAL\s+OUTPUT\s+PACKAGE\b/i,
-  // Task #1693 — decision-route diagnostic scaffold headers (root cause: P2/SID=2526)
-  /^[#\s]*DIAGNOSTIC\s+REPORT\b/i,
-  /^[#\s]*SECTION\s+0\b/i,
-  /^[#\s]*CONSTRAINT\s+CONTEXT\s+CHECK\b/i,
 ];
 
 function isConservativeInternalLine(line: string): boolean {

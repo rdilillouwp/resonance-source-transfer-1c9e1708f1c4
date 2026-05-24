@@ -410,30 +410,46 @@ describe("sanitizeProtocolOutput — no-FOP marker (Claude/Gemini) path", () => 
       expect(result).toContain("option B");
     });
 
-    it("SECTION 0 header is treated as a conservative-internal line and removed", () => {
+    it("preserves legitimate 'Diagnostic Report' section content when no ════ divider precedes it", () => {
+      // A legitimate advisory output may contain a "Diagnostic Report" section
+      // (e.g. a medical or technical document analysis). Without the ════ divider
+      // two-signal anchor, this must NOT be stripped — the two-signal truncation
+      // only fires when a ═{6,} divider is immediately followed by DIAGNOSTIC REPORT.
       const raw =
-        "Analysis of the situation follows.\n\n" +
-        "### SECTION 0\n\n" +
-        "This should not appear in the output.\n\n" +
-        "More analysis content that should not be suppressed.";
+        "CLINICAL ASSESSMENT\n\n" +
+        "The subject presents with elevated inflammatory markers.\n\n" +
+        "# Diagnostic Report\n\n" +
+        "Lab results indicate a WBC count of 12.4 and CRP of 8.2.\n\n" +
+        "TREATMENT RECOMMENDATION\n\n" +
+        "Prescribe a 7-day course of antibiotics and schedule a follow-up.\n";
 
       const result = sanitizeProtocolOutput(raw);
 
       expect(result).not.toBeNull();
-      expect(result).not.toContain("SECTION 0");
+      expect(result).toContain("Diagnostic Report");
+      expect(result).toContain("Lab results indicate");
+      expect(result).toContain("TREATMENT RECOMMENDATION");
+      expect(result).toContain("7-day course of antibiotics");
     });
 
-    it("DIAGNOSTIC REPORT header is treated as a conservative-internal line and removed", () => {
+    it("preserves 'Section 0' content in legitimate outputs without a ════ divider anchor", () => {
+      // "Section 0" appearing in user-facing content (e.g. a legal document analysis)
+      // must not be stripped — only the full two-signal (divider + DIAGNOSTIC REPORT)
+      // pattern triggers truncation.
       const raw =
-        "Primary output content.\n\n" +
-        "### DIAGNOSTIC REPORT\n\n" +
-        "Internal diagnostic content.\n\n" +
-        "Trailing analysis.";
+        "LEGAL DOCUMENT ANALYSIS\n\n" +
+        "Section 0 — Preamble\n\n" +
+        "This section establishes the foundational terms of the agreement.\n\n" +
+        "Section 1 — Definitions\n\n" +
+        "Key terms are defined for purposes of this contract.\n";
 
       const result = sanitizeProtocolOutput(raw);
 
       expect(result).not.toBeNull();
-      expect(result).not.toContain("DIAGNOSTIC REPORT");
+      expect(result).toContain("Section 0");
+      expect(result).toContain("Preamble");
+      expect(result).toContain("Section 1");
+      expect(result).toContain("Definitions");
     });
   });
 });
