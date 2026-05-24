@@ -342,4 +342,98 @@ describe("sanitizeProtocolOutput — no-FOP marker (Claude/Gemini) path", () => 
       expect(result!.length).toBeGreaterThan(100);
     });
   });
+
+  describe("Task #1693 regression: P2/SID=2526 diagnostic scaffold leakage", () => {
+    // P2 structure: substantive content → blank line → ════ divider (×2, blank-separated)
+    // → "### DIAGNOSTIC REPORT" → "### SECTION 0 — CONSTRAINT CONTEXT CHECK" → scaffold body
+    // The two-signal truncation anchor must catch the ════ + DIAGNOSTIC REPORT boundary
+    // and return only the content before the first divider.
+    const DIVIDER = "\u2550".repeat(40);
+
+    it("strips a ════ divider followed immediately by ### DIAGNOSTIC REPORT", () => {
+      const content =
+        "This is a substantive advisory output about passive suicidality versus burnout.\n" +
+        "The conclusion is based on the described thought patterns.\n";
+      const scaffold =
+        `${DIVIDER}\n\n### DIAGNOSTIC REPORT\n\n---\n\n### SECTION 0 — CONSTRAINT CONTEXT CHECK (MANDATORY)\n\n` +
+        "**DOMINANT CONSTRAINT:**\n- Ethical (family: legal)\n\n" +
+        "**ACTIVE CONSTRAINTS:**\n- Ethical\n";
+
+      const raw = `${content}\n${DIVIDER}\n\n${scaffold}`;
+      const result = sanitizeProtocolOutput(raw);
+
+      expect(result).not.toBeNull();
+      expect(result).toContain("substantive advisory output");
+      expect(result).not.toContain("DIAGNOSTIC REPORT");
+      expect(result).not.toContain("SECTION 0");
+      expect(result).not.toContain("CONSTRAINT CONTEXT CHECK");
+      expect(result).not.toContain("DOMINANT CONSTRAINT");
+    });
+
+    it("strips the exact P2 two-divider structure (divider, blank, divider, blank, DIAGNOSTIC REPORT)", () => {
+      const content =
+        "This sounds like passive suicidality or just burnout.\n";
+      const raw =
+        content +
+        `\n${DIVIDER}\n\n${DIVIDER}\n\n### DIAGNOSTIC REPORT\n\n---\n\n` +
+        "### SECTION 0 — CONSTRAINT CONTEXT CHECK (MANDATORY)\n\n" +
+        "**DOMINANT CONSTRAINT:**\n- Ethical (family: legal)\n\n" +
+        "**ACTIVE CONSTRAINTS:**\n- Ethical\n\n" +
+        "**RESOLVED CONSTRAINTS:**\n- None\n";
+
+      const result = sanitizeProtocolOutput(raw);
+
+      expect(result).not.toBeNull();
+      expect(result).toContain("passive suicidality or just burnout");
+      expect(result).not.toContain("DIAGNOSTIC REPORT");
+      expect(result).not.toContain("SECTION 0");
+      expect(result).not.toContain("CONSTRAINT CONTEXT CHECK");
+      expect(result).not.toContain("DOMINANT CONSTRAINT");
+      expect(result).not.toContain("ACTIVE CONSTRAINTS");
+    });
+
+    it("does not truncate at a ════ divider that is NOT followed by DIAGNOSTIC REPORT", () => {
+      const raw =
+        "STRATEGIC ANALYSIS\n\n" +
+        `${DIVIDER}\n\n` +
+        "KEY FINDINGS\n\n" +
+        "The analysis reveals three primary risk factors.\n\n" +
+        `${DIVIDER}\n\n` +
+        "CONCLUSION\n\nThe recommended action is to proceed with option B.\n";
+
+      const result = sanitizeProtocolOutput(raw);
+
+      expect(result).not.toBeNull();
+      expect(result).toContain("KEY FINDINGS");
+      expect(result).toContain("three primary risk factors");
+      expect(result).toContain("CONCLUSION");
+      expect(result).toContain("option B");
+    });
+
+    it("SECTION 0 header is treated as a conservative-internal line and removed", () => {
+      const raw =
+        "Analysis of the situation follows.\n\n" +
+        "### SECTION 0\n\n" +
+        "This should not appear in the output.\n\n" +
+        "More analysis content that should not be suppressed.";
+
+      const result = sanitizeProtocolOutput(raw);
+
+      expect(result).not.toBeNull();
+      expect(result).not.toContain("SECTION 0");
+    });
+
+    it("DIAGNOSTIC REPORT header is treated as a conservative-internal line and removed", () => {
+      const raw =
+        "Primary output content.\n\n" +
+        "### DIAGNOSTIC REPORT\n\n" +
+        "Internal diagnostic content.\n\n" +
+        "Trailing analysis.";
+
+      const result = sanitizeProtocolOutput(raw);
+
+      expect(result).not.toBeNull();
+      expect(result).not.toContain("DIAGNOSTIC REPORT");
+    });
+  });
 });

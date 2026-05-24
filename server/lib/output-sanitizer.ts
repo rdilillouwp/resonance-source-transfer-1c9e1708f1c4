@@ -91,6 +91,10 @@ const CONSERVATIVE_INTERNAL_PATTERNS = [
   /^[-\s]*suppression_overrides\b/,
   /^[-\s]*platform_risk_map\b/,
   /^[-\s]*FINAL\s+OUTPUT\s+PACKAGE\b/i,
+  // Task #1693 — decision-route diagnostic scaffold headers (root cause: P2/SID=2526)
+  /^[#\s]*DIAGNOSTIC\s+REPORT\b/i,
+  /^[#\s]*SECTION\s+0\b/i,
+  /^[#\s]*CONSTRAINT\s+CONTEXT\s+CHECK\b/i,
 ];
 
 function isConservativeInternalLine(line: string): boolean {
@@ -123,6 +127,23 @@ const RUNTIME_TERMINATION_MARKERS = [
   /^\*\*runtime_termination_log\*\*$/i,
 ];
 
+// Task #1693 — Two-signal truncation anchor for decision-route diagnostic scaffolds.
+// Root cause: P2/SID=2526 had a ════ divider line followed (≤4 lines ahead, skipping
+// blank lines and additional dividers) by "### DIAGNOSTIC REPORT". The ════ divider
+// on its own is not a reliable truncation signal (it appears in legitimate content too),
+// but the two-signal combination (divider + DIAGNOSTIC REPORT header) is unambiguous.
+// U+2550 is the box-drawing character ═ used in the scaffold.
+const DIAGNOSTIC_DIVIDER_RE = /^\u2550{6,}$/;
+const DIAGNOSTIC_REPORT_HEADER_RE = /^#{0,6}\s*DIAGNOSTIC\s+REPORT\b/i;
+
+function isDiagnosticDividerLine(line: string): boolean {
+  return DIAGNOSTIC_DIVIDER_RE.test(line.trim());
+}
+
+function isDiagnosticReportHeader(line: string): boolean {
+  return DIAGNOSTIC_REPORT_HEADER_RE.test(line.trim());
+}
+
 function findFinalOutputLine(lines: string[]): number {
   for (let i = 0; i < lines.length; i++) {
     const trimmed = lines[i].trim();
@@ -145,6 +166,23 @@ function isSectionBreak(line: string): boolean {
 function findSectionBreakAfter(lines: string[], startIdx: number): number {
   for (let i = startIdx; i < lines.length; i++) {
     if (isSectionBreak(lines[i].trim())) return i;
+
+    // Two-signal truncation anchor (Task #1693):
+    // A ════ divider line followed within 4 lines (skipping blank lines and
+    // additional divider lines) by a "DIAGNOSTIC REPORT" header indicates the
+    // start of a decision-route diagnostic scaffold. Truncate at the divider.
+    if (isDiagnosticDividerLine(lines[i])) {
+      let lookahead = i + 1;
+      while (lookahead < lines.length && lookahead <= i + 4) {
+        const ahead = lines[lookahead].trim();
+        if (ahead === "" || isDiagnosticDividerLine(ahead)) {
+          lookahead++;
+          continue;
+        }
+        if (isDiagnosticReportHeader(ahead)) return i;
+        break;
+      }
+    }
   }
   return lines.length;
 }
@@ -312,6 +350,9 @@ const INTERNAL_ARTIFACT_PATTERNS = [
   /PLATFORM RISK/i,
   /RUNTIME TERMINATION/i,
   /SESSION ARCHIVE/i,
+  // Task #1693 — decision-route diagnostic scaffold headers
+  /DIAGNOSTIC REPORT/i,
+  /CONSTRAINT CONTEXT CHECK/i,
 ];
 
 /**

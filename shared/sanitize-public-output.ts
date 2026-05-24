@@ -54,6 +54,27 @@ const BLOCK_MARKER_RE = /<!--\s*\/?[A-Z][A-Z0-9_]*\s*-->/g;
 const BLOCKED_PHASE_SECTION_RE =
   /\n*\u2550{20,}\n[^\n]+\n\u2550{20,}\n\nPHASE STATUS: BLOCKED\nREASON:[^\n]*(?:\n[ \t]+[^\n]*)*/g;
 
+/** Task #1693 — Defense-in-depth strip of decision-route diagnostic scaffold
+ *  blocks. Root cause: P2/SID=2526 leaked `DIAGNOSTIC REPORT / SECTION 0 —
+ *  CONSTRAINT CONTEXT CHECK` scaffold into public advisory output because
+ *  `sanitizeProtocolOutput` lacked the two-signal (════ + DIAGNOSTIC REPORT)
+ *  truncation anchor. This regex is the shared-sanitizer safety net that
+ *  catches any scaffold fragments that survive the output-sanitizer layer.
+ *
+ *  Pattern matches (from the first ═-divider line that is immediately followed
+ *  within ≤2 blank/divider lines by a DIAGNOSTIC REPORT header) through the
+ *  end of the string. The leading `\n*` absorbs the blank lines before the
+ *  divider. The `[\s\S]*` tail grabs all remaining content (scaffold body).
+ *
+ *  Uses the two-signal idiom: a ═{6,}-only line AND a DIAGNOSTIC REPORT
+ *  header within 4 lines. The regex is anchored to eat everything from the
+ *  first divider to end-of-string so any trailing scaffold is fully excised.
+ *
+ *  Global flag ensures multiple occurrences are stripped in one pass.
+ *  lastIndex is reset before each use (defensive practice for /g regexes). */
+const DIAGNOSTIC_SCAFFOLD_RE =
+  /\n*\u2550{6,}(?:\n\u2550{6,}|\n)*\n#{0,6}\s*DIAGNOSTIC\s+REPORT\b[\s\S]*/gi;
+
 /** Matches malformed / partial SCREAMING_SNAKE comment openers that are
  *  missing their closing `-->`. These are left behind when the synthesis
  *  pipeline emits an unclosed opener such as `<!-- BLOCK_` without a
@@ -93,6 +114,11 @@ export function sanitizePublicOutput(input: string | null | undefined): string {
   // appear in public-facing output.
   BLOCKED_PHASE_SECTION_RE.lastIndex = 0;
   out = out.replace(BLOCKED_PHASE_SECTION_RE, "");
+  // Pass 1d — Task #1693: strip decision-route DIAGNOSTIC REPORT scaffold
+  // blocks. Defense-in-depth layer — primary enforcement is in output-sanitizer
+  // (two-signal truncation anchor), this catches any fragments that survive.
+  DIAGNOSTIC_SCAFFOLD_RE.lastIndex = 0;
+  out = out.replace(DIAGNOSTIC_SCAFFOLD_RE, "");
   // Pass 2 — collapse the runs of blank lines that the strip leaves behind.
   out = out.replace(/[\t ]+\n/g, "\n");
   out = out.replace(/\n{3,}/g, "\n\n");
