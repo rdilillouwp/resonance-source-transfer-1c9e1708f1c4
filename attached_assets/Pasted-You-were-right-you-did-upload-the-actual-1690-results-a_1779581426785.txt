@@ -1,0 +1,102 @@
+You were right: you did upload the actual #1690 results, and they are not a clean pass.
+
+Verdict: FAIL — LEAKAGE_FAILURE.
+
+What passed:
+
+15/15 terminalized
+0 NULL publication_state
+15/15 admin content HTTP 200
+14 advisory, 1 withheld
+14/14 advisory sessions have available output
+1 withheld output is correctly classified as WITHHELD_OUTPUT
+0 endpoint failures
+0 stuck sessions
+earlyStop = null
+
+What failed:
+
+P2 / session 2526 leaked internal protocol structure:
+- "Section 0"
+- "SECTION 0"
+- diagnostic report scaffolding
+- decision volatility sections
+- adversarial pressure simulation
+- decision commitment / monitoring dashboard
+
+Your uploaded state shows the run completed against https://urbanwolfprotocol.com, with 15 sessions in phase done; P1 already shows the repaired path working with publicationState: advisory, pubStateSource: content, and adminContentStatus: 200.   But P2/session 2526 has protocolLeakDetected: true and leakageTerms: ["Section 0", "SECTION 0"] in the uploaded _state.json.
+
+So no, you are not fully done. You are done with the DB/schema/admin endpoint/harness disaster. The remaining blocker is public-output containment.
+
+The next task is narrow:
+
+#1691 - Fix Protocol Section Leakage In Advisory Output
+What & Why
+The post-fix 15-prompt live smoke test #1690 passed infrastructure/runtime criteria but failed release validation because P2/session 2526 leaked internal protocol scaffolding into public output.
+Evidence:
+- 15/15 terminalized
+- 0 NULL publication_state
+- 15/15 admin content HTTP 200
+- 14 advisory, 1 withheld
+- P2/session 2526: protocolLeakDetected=true
+- leakageTerms=["Section 0","SECTION 0"]
+- leaked public text includes:
+  - DIAGNOSTIC REPORT
+  - SECTION 0 — CONSTRAINT CONTEXT CHECK
+  - DECISION VOLATILITY TEST
+  - ADVERSARIAL PRESSURE SIMULATION
+  - DECISION COMMITMENT & ACTION BINDING
+  - DECISION MONITORING DASHBOARD
+This is not a DB failure.
+This is not an endpoint failure.
+This is not a harness failure.
+This is a sanitizer / final public answer resolver failure.
+Done Looks Like
+- Internal diagnostic section headers cannot reach `finalOutput` / public output.
+- P2/session 2526 would be classified as leakage if rechecked.
+- A regression test with the exact leaked structure is added.
+- Re-running report on #1690 data shows only P2 historical leakage remains, not a harness false positive.
+- A fresh single prompt using the P2 body returns no protocol section leakage.
+- Then a fresh 15-prompt run can be repeated.
+Hard fix requirements
+Block or strip these public-output patterns:
+- SECTION 0
+- Section 0
+- DIAGNOSTIC REPORT
+- CONSTRAINT CONTEXT CHECK
+- DECISION SNAPSHOT
+- ASSUMPTION MAPPING
+- FAILURE PROPAGATION ANALYSIS
+- DECISION VOLATILITY TEST
+- DECISION REVERSAL THRESHOLD
+- TIME DECAY TEST
+- CONTRADICTION DETECTION
+- CONFIDENCE SCORE
+- DECISION STABILITY VERDICT
+- OPERATOR SIGNAL
+- ADVERSARIAL PRESSURE SIMULATION
+- ADVERSARIAL FORCE INJECTION
+- PRESSURE RESPONSE TEST
+- FAILURE MODE CLASSIFICATION
+- DECISION COMMITMENT & ACTION BINDING
+- DECISION MONITORING DASHBOARD
+- DECISION STATE LOCK
+- SIGNAL INGESTION
+- ASSUMPTION DRIFT DETECTION
+- SYSTEM STATE VERDICT
+- END REPORT
+- ════════════════════════════════════════
+Likely files to inspect:
+- server/lib/output-sanitizer.ts
+- shared/sanitize-public-output.ts
+- server/lib/runtime/final-public-answer-resolver.ts
+- server/lib/runtime/finalization-gate.ts
+- server/lib/runtime/synthesis-recovery-ladder.ts
+- scripts/qa/run-task1684-smoke-test.ts leakage detector
+Acceptance:
+- 0 public leakage on fresh P2-style run
+- 0 public leakage on fresh 15-run
+- no DB invariant regression
+- no admin content regression
+
+Bottom line: infrastructure is fixed; product release is blocked by one sanitizer/public-output leak.

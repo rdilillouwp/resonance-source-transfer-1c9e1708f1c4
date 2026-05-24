@@ -1,0 +1,74 @@
+Yes — all four suggestions should be incorporated. My prior answer covered them unevenly.
+
+Use this full correction:
+
+#1693 Required Revisions Before Implementation
+1. Do NOT use DIAGNOSTIC REPORT alone as an anchor
+Risk:
+A legitimate user-facing answer may be titled “Diagnostic Report.”
+Required fix:
+Only truncate when both signals appear together:
+- a box-drawing divider line containing ═════
+- followed immediately or near-immediately by DIAGNOSTIC REPORT
+This is the safe anchor.
+2. Do NOT present stripping as a complete fallback
+Risk:
+Line stripping removes headers only. It does not remove the body beneath them.
+Required fix:
+State explicitly:
+“Header stripping is defense-in-depth only. It is not sufficient to remove P2-style leakage. Block-level truncation is the only complete sanitizer fix.”
+3. Do NOT add broad generic terms to containsInternalArtifacts
+Risk:
+Terms like these can appear in normal user-facing analysis:
+- CONFIDENCE SCORE
+- OPERATOR SIGNAL
+- SIGNAL INGESTION
+- TIME DECAY TEST
+- ASSUMPTION MAPPING
+- CONTRADICTION DETECTION
+- DECISION SNAPSHOT
+Required fix:
+Only add terms that are clearly protocol-internal, such as:
+- SECTION 0 — CONSTRAINT CONTEXT CHECK
+- DECISION MONITORING DASHBOARD
+- DECISION STATE LOCK
+- END REPORT when inside detected diagnostic block
+- DIAGNOSTIC REPORT only when paired with the divider
+4. Add source-contamination tracing
+Risk:
+Sanitizer fix contains the leak, but does not explain how internal scaffold got concatenated into public output.
+Required fix:
+The task must inspect P2/session 2526 provenance and identify which path produced the contaminated output:
+- synthesis path
+- advisory recovery path
+- final public answer resolver
+- fallback output selection
+- phase output substitution
+- output bundle assembly
+Completion note must include:
+“Contamination source identified as: ____.”
+If the source cannot be safely fixed in #1693, document a follow-up. But containment still ships.
+5. Add anti-overstrip regression test
+Required test:
+A user-facing answer that legitimately says:
+“Diagnostic Report on team decision-making”
+with no ═════ divider must survive unchanged.
+6. Add exact P2 regression test
+Required test input:
+legitimate advisory content
++ ═════ divider
++ DIAGNOSTIC REPORT
++ SECTION 0 — CONSTRAINT CONTEXT CHECK
++ scaffold body
+Expected:
+Only legitimate advisory content remains.
+7. Fresh validation order
+After implementation:
+- run sanitizer unit tests
+- run full unit tests
+- run report on historical #1690 state and confirm P2 still shows historical leakage
+- run fresh P2-style prompt once
+- confirm leak=no
+- only then rerun full 15-prompt smoke
+
+So your suggestions are not side notes — they are required corrections to #1693.
