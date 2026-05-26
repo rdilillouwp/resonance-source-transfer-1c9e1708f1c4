@@ -7645,17 +7645,23 @@ export function splitDecisionStackOutput(synthesizedOutput: string): {
     stackDetail = "";
   }
 
-  // Defense-in-depth: strip any remaining internal phase markers.
-  // These should not appear in Phase 1+2 content, but guard edge cases.
+  // Task #1696 — defense-in-depth: strip any remaining internal phase markers
+  // from the public portion. These should not appear in Phase 1+2 content, but
+  // this guard catches any edge case where a marker leaks before the separator.
   publicOutput = publicOutput
     .replace(/^PHASE STATUS:[^\n]*/gim, "")
+    // Inline PHASE STATUS variants (e.g. "PHASE STATUS: FAILED — reason")
+    .replace(/\bPHASE STATUS:\s*\w+[^\n]*/gi, "")
     .replace(/^USER INPUT REQUIRED[^\n]*/gim, "")
     .replace(/^CANNOT ASSESS[^\n]*/gim, "")
+    // Inline CANNOT ASSESS variants (e.g. "CANNOT ASSESS / USER INPUT REQUIRED: ...")
+    .replace(/\bCANNOT ASSESS\b[^\n]*/gi, "")
     .replace(/^DECISION MONITORING DASHBOARD[^\n]*/gim, "")
     .replace(/^ADVERSARIAL PRESSURE SIMULATION[^\n]*/gim, "")
     .replace(/^DECISION COMMITMENT & ACTION BINDING[^\n]*/gim, "")
     // Strip "inferred estimate: " — internal audit label from repairNakedEstimates,
-    // not appropriate for conversational public output.
+    // not appropriate for conversational public output. Defense-in-depth on top
+    // of the synthesis correction layer strip in formatOutput.
     .replace(/\binferred estimate:\s*/gi, "")
     // Collapse any blank lines created by the removals above.
     .replace(/\n{3,}/g, "\n\n")
@@ -7896,8 +7902,15 @@ BEGIN.`;
       + "\n\n════════════════════════════════════════\nDECISION MONITORING DASHBOARD (Phase 5)\n════════════════════════════════════════\n\nPHASE STATUS: BLOCKED\nREASON: Phase 3 dependency not met\n";
     currentResult.synthesizedOutput += blockMsg;
 
+    // Task #1696 — apply public/admin split on this early-return path so
+    // Phase 3–5 scaffold (════ headers + PHASE STATUS: BLOCKED) never reaches
+    // the public synthesizedOutput even when the decision stack exits early.
+    const { publicOutput: _p3FailPublic, stackDetail: _p3FailDetail } =
+      splitDecisionStackOutput(currentResult.synthesizedOutput);
     return {
       ...currentResult,
+      synthesizedOutput: _p3FailPublic,
+      decisionStackDetail: _p3FailDetail || undefined,
       tokenUsage: { prompt: result.tokenUsage.prompt + totalPromptTokens, completion: result.tokenUsage.completion + totalCompletionTokens },
     };
   }
@@ -7986,8 +7999,15 @@ BEGIN.`;
     const blockMsg = "\n\n════════════════════════════════════════\nDECISION MONITORING DASHBOARD (Phase 5)\n════════════════════════════════════════\n\nPHASE STATUS: BLOCKED\nREASON: Phase 4 did not complete successfully\n";
     currentResult.synthesizedOutput += blockMsg;
 
+    // Task #1696 — apply public/admin split on this early-return path so
+    // Phase 4–5 scaffold (════ header + PHASE STATUS: BLOCKED) never reaches
+    // the public synthesizedOutput even when the decision stack exits early.
+    const { publicOutput: _p4FailPublic, stackDetail: _p4FailDetail } =
+      splitDecisionStackOutput(currentResult.synthesizedOutput);
     return {
       ...currentResult,
+      synthesizedOutput: _p4FailPublic,
+      decisionStackDetail: _p4FailDetail || undefined,
       tokenUsage: { prompt: result.tokenUsage.prompt + totalPromptTokens, completion: result.tokenUsage.completion + totalCompletionTokens },
     };
   }

@@ -3089,7 +3089,12 @@ function formatOutput(fields: CorrectedOutput, baselineContrastLine?: string | n
     lines.push(baselineContrastLine.trim(), "");
   }
   lines.push(p1, "", p2, "", p3, "", p4, "", conf);
-  return lines.join("\n");
+  const raw = lines.join("\n");
+  // Task #1696 — strip the "inferred estimate: " audit label injected by
+  // repairNakedEstimates before the output reaches users. The bare numeric
+  // value is preserved. Idempotent: already-stripped strings pass through
+  // unchanged. Applies to all fields assembled by this formatter.
+  return raw.replace(/\binferred estimate:\s*/gi, "");
 }
 
 function buildDeterministicReversal(state: DecisionState): string {

@@ -7091,6 +7091,13 @@ export async function registerRoutes(
       const ai = (session?.adaptiveIntelligence as Record<string, unknown>) || {};
       const ds = ai.decisionState as Record<string, unknown> | undefined;
       const constraintSelection = ds?.constraintSelection ?? null;
+      // Task #1696 — expose decision stack detail (Phases 3–5 output) to admins.
+      // This field is stripped from the public synthesizedOutput by splitDecisionStackOutput
+      // and stored in adaptiveIntelligence.synthesisMetadata during the synthesis stamp.
+      // Non-null only for decision-route sessions that completed Phases 3–5.
+      const decisionStackDetail = (typeof ai.decisionStackDetail === "string" && ai.decisionStackDetail.length > 0)
+        ? ai.decisionStackDetail
+        : null;
 
       // Task #1244 — narrow `session` sub-object exposing the columns the
       // publish-matrix harness (`scripts/qa/run-publish-matrix.ts`) needs to
@@ -7121,7 +7128,7 @@ export async function registerRoutes(
         uploadedAt: sourceDoc.uploadedAt,
       } : null;
 
-      res.json({ userInput, finalOutput, sanitizedOutput, standardOutput, outputBundle, symbolExtractions, perspectiveAnalysis, compressionAudit, constraintSelection, auditLogReconstruction, runtimeCandidate, sourceDocumentMeta, session: sessionObservability });
+      res.json({ userInput, finalOutput, sanitizedOutput, standardOutput, outputBundle, symbolExtractions, perspectiveAnalysis, compressionAudit, constraintSelection, decisionStackDetail, auditLogReconstruction, runtimeCandidate, sourceDocumentMeta, session: sessionObservability });
     } catch (err: any) {
       logApiError(req, err);
       res.status(500).json({ message: "Internal server error." });

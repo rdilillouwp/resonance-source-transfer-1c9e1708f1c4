@@ -607,6 +607,34 @@ function deriveTensionConstraint(decision: string, context: string): { shortForm
   return { shortForm: constraintLabel };
 }
 
+// Task #1696 — Banned WHY template phrases.
+// These are verbatim or near-verbatim fragments from the buildDomainAwareWhyTemplate
+// career/general path. When the LLM echoes them, the output is not genuine LLM
+// reasoning — it is template contamination that should fall through to the template
+// path rather than be passed through as clean LLM copy.
+const WHY_BANNED_TEMPLATE_PHRASES = [
+  /\bthis decision has a timing dimension that matters\b/i,
+  /\bdelay compresses the available options\b/i,
+  /\bacting wrong is recoverable;\s*acting too late\b/i,
+  /\bacting wrong is recoverable;\s*running out of time\b/i,
+  /\bthat asymmetry drives this call\b/i,
+  /\bis the deciding variable in this call\b/i,
+  /\boptions that exist today may not exist in 90 days\b/i,
+  /\bthe current path addresses it before alternatives narrow\b/i,
+  /\bgrief doesn'?t move on schedule\b/i,
+  /\bthe tension here is real and not resolvable by choosing correctly\b/i,
+  /\bthe math matters more than the feeling here\b/i,
+];
+
+// Returns true when the LLM WHY contains a verbatim fragment from our own
+// buildDomainAwareWhyTemplate output, indicating template contamination.
+function containsTemplateInjection(why: string): boolean {
+  return WHY_BANNED_TEMPLATE_PHRASES.some(p => {
+    p.lastIndex = 0;
+    return p.test(why);
+  });
+}
+
 // Build WHY from a pre-resolved effective constraint — bypasses the sanitizer.
 // Builds the WHY section with semantic substance.
 // Primary path: pass through LLM WHY if it is clean and has ≥ 3 sentences.
@@ -630,11 +658,15 @@ function buildSemanticWhy(
   // "ultimately depends on your values"). These are rejected and replaced with a
   // domain-aware rewrite that takes a committed position.
   const hasCadence = containsLlmCadence(llmWhy);
+  // Task #1696 — banned template phrase check: LLM output that echoes our own template
+  // sentences is not genuine LLM reasoning. Reject it so the domain-aware template
+  // path produces the appropriate framing rather than recycling template scaffolding.
+  const hasTemplatePhrases = containsTemplateInjection(llmWhy);
 
-  // Pass through if: clean + not echoing + no LLM-default cadence + (≥2 sentences at 150 chars,
-  // OR 1 very long sentence at 250 chars).
+  // Pass through if: clean + not echoing + no LLM-default cadence + no template phrases
+  // + (≥2 sentences at 150 chars, OR 1 very long sentence at 250 chars).
   const passesLength = (sentences >= 2 && llmWhy.length > 150) || (sentences >= 1 && llmWhy.length > 250);
-  if (!contaminated && !echoesConstraint && !hasCadence && passesLength) {
+  if (!contaminated && !echoesConstraint && !hasCadence && !hasTemplatePhrases && passesLength) {
     console.log(`[LOCKED-BUILDER] WHY: LLM output passes quality check (${sentences} sentences, ${llmWhy.length} chars, domain=${domain}) — using LLM copy`);
     return llmWhy;
   }
@@ -645,6 +677,8 @@ function buildSemanticWhy(
     ? "echoes constraint verbatim"
     : hasCadence
     ? "LLM-default cadence detected (balanced-perspective non-answer)"
+    : hasTemplatePhrases
+    ? "banned template phrases detected (template contamination)"
     : `thin LLM output (${sentences} sentence(s), ${llmWhy.length} chars — min 2 sentences / 150 chars, or 1 sentence / 250 chars)`;
   console.log(`[LOCKED-BUILDER] WHY: LLM output rejected (${reason}, domain=${domain}) — building domain-aware template`);
 
@@ -2236,6 +2270,9 @@ export const _test = {
   // Task #1376 Fix-D regression test hook: expose deriveTensionConstraint so tests can
   // assert the zero-signal fallback is a noun phrase that slots cleanly into templates.
   deriveTensionConstraint,
+  // Task #1696 — expose containsTemplateInjection for unit testing the banned
+  // template phrase detection that gates LLM WHY pass-through in buildSemanticWhy.
+  containsTemplateInjection,
 };
 
 export function serializeAuditArtifact(
