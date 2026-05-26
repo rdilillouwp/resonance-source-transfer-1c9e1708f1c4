@@ -124,19 +124,11 @@ function classifyHttpProbeStatus(statusCode: number, body: string): ProviderHeal
 
 async function probeOpenAI(): Promise<ProviderHealthResult> {
   const model = PROVIDER_DEFAULT_MODELS.openai;
-  // Task #1321 — OpenAI is served via Replit's managed AI integration first,
-  // with a raw OPENAI_API_KEY / OpenAI env var as fallback. Check both.
   const replitApiKey = process.env.AI_INTEGRATIONS_OPENAI_API_KEY;
   const replitBaseURL = process.env.AI_INTEGRATIONS_OPENAI_BASE_URL;
   const directKey = process.env.OpenAI ?? process.env.OPENAI_API_KEY;
-  const apiKey = replitApiKey ?? directKey;
-  const baseURL = replitApiKey ? (replitBaseURL ?? "https://api.openai.com/v1") : "https://api.openai.com/v1";
 
-  if (!apiKey) {
-    // Task #1321 — consistent with Anthropic/Gemini: "unconfigured" when no
-    // credentials are present (not "degraded", which implies credentials exist
-    // but the provider is failing). OpenAI without any key is an operator
-    // configuration gap, not an outage.
+  if (!replitApiKey && !directKey) {
     return {
       status: "unconfigured",
       model,
@@ -145,49 +137,70 @@ async function probeOpenAI(): Promise<ProviderHealthResult> {
       error: "No OpenAI API key configured (neither AI_INTEGRATIONS_OPENAI_API_KEY nor OpenAI/OPENAI_API_KEY found)",
     };
   }
-  const t0 = Date.now();
-  try {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 15_000);
-    let response: Response;
+
+  async function probeWithKey(apiKey: string, baseURL: string): Promise<ProviderHealthResult> {
+    const t0 = Date.now();
     try {
-      response = await fetch(`${baseURL}/chat/completions`, {
-        method: "POST",
-        headers: {
-          "Authorization": `Bearer ${apiKey}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 15_000);
+      let response: Response;
+      try {
+        response = await fetch(`${baseURL}/chat/completions`, {
+          method: "POST",
+          headers: {
+            "Authorization": `Bearer ${apiKey}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            model,
+            max_tokens: 1,
+            messages: [{ role: "user", content: "ping" }],
+          }),
+          signal: controller.signal,
+        });
+      } finally {
+        clearTimeout(timer);
+      }
+      const latencyMs = Date.now() - t0;
+      if (!response.ok) {
+        const body = await response.text().catch(() => "");
+        return {
+          status: classifyHttpProbeStatus(response.status, body),
           model,
-          max_tokens: 1,
-          messages: [{ role: "user", content: "ping" }],
-        }),
-        signal: controller.signal,
-      });
-    } finally {
-      clearTimeout(timer);
-    }
-    const latencyMs = Date.now() - t0;
-    if (!response.ok) {
-      const body = await response.text().catch(() => "");
+          checkedAt: new Date().toISOString(),
+          latencyMs,
+          error: `HTTP ${response.status}: ${body.slice(0, 200)}`,
+        };
+      }
+      return { status: "ok", model, checkedAt: new Date().toISOString(), latencyMs, error: null };
+    } catch (err) {
       return {
-        status: classifyHttpProbeStatus(response.status, body),
+        status: "provider_unavailable",
         model,
         checkedAt: new Date().toISOString(),
-        latencyMs,
-        error: `HTTP ${response.status}: ${body.slice(0, 200)}`,
+        latencyMs: Date.now() - t0,
+        error: err instanceof Error ? err.message : String(err),
       };
     }
-    return { status: "ok", model, checkedAt: new Date().toISOString(), latencyMs, error: null };
-  } catch (err) {
-    return {
-      status: "provider_unavailable",
-      model,
-      checkedAt: new Date().toISOString(),
-      latencyMs: Date.now() - t0,
-      error: err instanceof Error ? err.message : String(err),
-    };
   }
+
+  // Mirror the same fallback chain as callOpenAI at runtime:
+  // try the Replit managed integration first, then fall through to the direct
+  // key on any non-ok result — so the health probe accurately reflects what
+  // the runtime will actually do when a session starts.
+  if (replitApiKey) {
+    const replitBaseUrl = replitBaseURL ?? "https://api.openai.com/v1";
+    const result = await probeWithKey(replitApiKey, replitBaseUrl);
+    if (result.status === "ok") return result;
+    // Fall through to direct key if available and different
+    if (directKey && directKey !== replitApiKey) {
+      console.log(`[provider-health] OpenAI managed key ${result.status} — probing direct key fallback`);
+      return await probeWithKey(directKey, "https://api.openai.com/v1");
+    }
+    return result;
+  }
+
+  return await probeWithKey(directKey!, "https://api.openai.com/v1");
 }
 
 // Task #1321 — ordered list of Anthropic model candidates, from highest
