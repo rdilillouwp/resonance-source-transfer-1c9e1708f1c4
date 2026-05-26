@@ -272,6 +272,12 @@ function sanitizeConstraintForTemplate(constraint: string): string {
     .replace(/^hold\b/i, "holding")
     .trim();
 
+  // Step 3b — Strip parenthetical content before word-capping.
+  // Constraints like "Disruption of current growth trajectory (inferred estimate: 12%)" contain
+  // parentheticals that survive the word cap as unclosed fragments, then break template sentences.
+  // Strip all parenthetical groups (open or closed) before any further processing.
+  s = s.replace(/\s*\([^)]*\)?\s*/g, " ").trim();
+
   // Step 4 — Smart cap so the phrase slots naturally into templates.
   // For modal/infinitive forms ("the need to [verb]", "the desire to [verb]", "choosing to [verb]"),
   // cut at "to [verb]" so we don't produce awkward mid-prepositional phrases.
