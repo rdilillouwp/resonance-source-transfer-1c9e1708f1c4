@@ -93,6 +93,7 @@ import { buildNarrationEntries, recordRuntimeNarration } from "./lib/runtime/nar
 import { adminCacheHeaders, publicErrorNormalization, publicResponseLeakGuard } from "./lib/admin-access-control/middleware";
 import { getLastHealthResult, checkSchemaHealth } from "./lib/schema-health";
 import { compressOutput, detectDisplayMode, isValidDisplayMode, type DisplayMode } from "./lib/runtime/output-compression-engine";
+import { detectCognitiveMode, serializeCognitiveModeForStorage, COGNITIVE_MODE_METADATA_KEY } from "./lib/runtime/cognitive-mode-detector";
 import { computeObjectiveScores } from "./objective-scoring";
 import { isMetaInput, META_RESPONSE } from "./lib/runtime/meta-detector";
 import { runSelfCorrection, logSelfCorrectionEvent, type SelfCorrectionResult } from "./lib/runtime/self-correction-engine";
@@ -5429,6 +5430,12 @@ export async function registerRoutes(
 
       await storage.recordSessionInput(session.id, trimmedInput, { inputLength: trimmedInput.length, provider: session.provider, source: "admin_dialog", isDecisionSession: dialogIsDecisionSession });
 
+      // T007: Detect and persist cognitive mode
+      const cognitiveModeResult = detectCognitiveMode(trimmedInput);
+      storage.updateSessionAdaptiveIntelligence(session.id, {
+        [COGNITIVE_MODE_METADATA_KEY]: serializeCognitiveModeForStorage(cognitiveModeResult),
+      }).catch(err => console.error(`[COGNITIVE-MODE] Failed to persist for admin session ${session.id}:`, err));
+
       const protocolDef = {
         id: protocol.id,
         name: protocol.name,
@@ -8441,6 +8448,12 @@ export async function registerRoutes(
       lookupIpIntelligence(getClientIp(req)).catch(err => console.error("[IP] IP intelligence lookup failed:", err));
 
       await storage.recordSessionInput(session.id, input, { inputLength: input.length, provider, routeProfile: seqRouteProfile, isDecisionSession: seqDRA.isDecisionSession });
+
+      // T007: Detect and persist cognitive mode
+      const seqCognitiveModeResult = detectCognitiveMode(input);
+      storage.updateSessionAdaptiveIntelligence(session.id, {
+        [COGNITIVE_MODE_METADATA_KEY]: serializeCognitiveModeForStorage(seqCognitiveModeResult),
+      }).catch(err => console.error(`[COGNITIVE-MODE] Failed to persist for seq session ${session.id}:`, err));
 
       runSequentialLoop(session.id, input, provider, resolvedApiKey, protocolDef, inputContentType as "interpretive" | "factual").catch(err => {
         console.error("[SEQ] Unhandled error from runSequentialLoop:", err);

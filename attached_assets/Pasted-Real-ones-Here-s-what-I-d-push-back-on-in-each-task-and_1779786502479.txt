@@ -1,0 +1,19 @@
+Real ones. Here's what I'd push back on in each task and what's still missing downstream:
+
+#1697 — The repair prompt approach adds latency you can't afford
+
+The plan says: if a structural element is missing, trigger a targeted repair prompt. That's another LLM call on a system that already runs 3–8 minutes. If Phase 1+2 output is missing two elements, you've added two more calls before the user sees anything. Fix: use deterministic text manipulation first (surface the decision to the top, append a missing element from what the engine already computed). LLM repair only as absolute last resort, not the primary mechanism.
+
+#1699 — The benchmark methodology isn't solved yet
+
+Who scores the 60 outputs? If it's you, it's not blind — you know your own system's output. If it's an LLM judge, Claude will favor Claude-style outputs, GPT will favor GPT-style outputs. If it's a contractor, they need a rubric that doesn't require domain expertise. This is a methodological problem that the task description glosses over. It needs to be answered before the task runs, not during. Recommendation: two-track scoring — automated LLM judge for rapid iteration and regression detection, human scoring reserved for the investor-facing version with explicit blinding protocol.
+
+Also: 15 prompts across 8+ domains is ~2 per domain. That's not enough to make domain-level claims. Either reduce to 4–5 domains and go deeper (4 prompts per domain), or accept that the report is directional only and label it as such.
+
+#1700 — Trusting LLM output first doesn't solve LLM-native template smell
+
+The fix "trust LLM WHY output first, use fallback only when empty" is correct for removing RESONANCE's career-template bleed. But GPT-4.1 has its own default cadence — it also produces template smell, just a different template. If you pass LLM output through without breaking its default rhetorical pattern, you've replaced RESONANCE's template smell with OpenAI's. The domain-aware prompting needs to explicitly instruct against the LLM's own default structure, not just "trust what it returns."
+
+#1701 — Adversarial and Philosophical modes can't be reliably auto-detected
+
+"User wants assumptions challenged" — how do you detect that from input signals? A user asking a business question might want strategic analysis OR might want their plan demolished. The same prompt reads differently depending on intent. Auto-detection works well for grief (emotional signals), clinical (health/legal keywords), decisive (clear decision framing). It breaks for adversarial and philosophical where the intent is in the subtext, not the content. Fix: for

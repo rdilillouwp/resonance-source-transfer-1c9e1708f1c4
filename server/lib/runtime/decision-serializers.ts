@@ -306,6 +306,207 @@ function sanitizeConstraintForTemplate(constraint: string): string {
   return s;
 }
 
+// ── Tasks #1697 + #1700 — Domain-aware output shaping ────────────────────────────────────────────
+//
+// Inline domain classifier for decision output structure and rhetorical shaping.
+// Kept separate from final-answer-synthesizer.ts to avoid circular dependency.
+// Covers the domains that have structural impact on decision output:
+//   - grief_loss:    acknowledgment-first, no obligation framing, no urgency
+//   - relationship:  psychologically observant, holds complexity
+//   - health_values: tension-aware, does not resolve prematurely
+//   - career:        decisive, tradeoff-focused
+//   - financial:     math-grounded, tradeoff-focused
+//   - startup:       operationally compressed, constraint-driven
+//   - general:       standard 4-element template (existing behavior)
+//
+// Anti-cadence detection (#1700): detects LLM-native rhetorical defaults
+// ("on one hand / on the other hand", "ultimately depends on your values",
+//  "both sides") and forces a domain-aware rewrite rather than passing through.
+type DecisionOutputDomain =
+  | "grief_loss"
+  | "relationship"
+  | "health_values"
+  | "career"
+  | "financial"
+  | "startup"
+  | "general";
+
+// @internal — exported for unit testing only
+export function classifyDecisionOutputDomain(userInput: string): DecisionOutputDomain {
+  const lower = (userInput || "").toLowerCase();
+  // grief/loss must come first — highest structural impact on framing
+  if (/\b(died|death|dying|passed away|lost (my|our|a)\b|miscarriage|bereavement|grieving|grief|funeral|widow|widower|mourn\w*|bereave\w*|suicide\b|suicidal)\b/i.test(lower)) {
+    return "grief_loss";
+  }
+  // Relationship / interpersonal
+  if (/\b(partner|spouse|husband|wife|marriage|divorce|breakup|break[ -]up|boyfriend|girlfriend|dating|ex[ -]|cheating|infidelity|affair|friendship|friend of)\b/i.test(lower)) {
+    return "relationship";
+  }
+  // Health / ethics / values
+  if (/\b(diagnosis|therapist|psychiatrist|medication|treatment|medical|hospital|cancer|disability|mental health|dementia|alzheimer|chronic|terminal|ethics|moral\w*|conscience|whistleblow\w*|cover.?up)\b/i.test(lower)) {
+    return "health_values";
+  }
+  // Career
+  if (/\b(job|career|promotion|salary|manager|boss|quit|resign|workplace|fired|layoff|employer|performance review|passed over)\b/i.test(lower)) {
+    return "career";
+  }
+  // Financial
+  if (/\b(debt|savings|invest\w*|money|loan|mortgage|financial|afford\w*|budget|income|expense|credit card|interest rate|down payment)\b/i.test(lower)) {
+    return "financial";
+  }
+  // Startup
+  if (/\b(startup|founder|runway|b2b|saas|investor|venture|series [a-d]|co-?founder|bootstrap|arr|burn rate)\b/i.test(lower)) {
+    return "startup";
+  }
+  return "general";
+}
+
+/**
+ * Task #1700 — Anti-cadence detection.
+ * Returns true when the LLM WHY contains recognizable LLM-native rhetorical defaults:
+ *   - "on one hand / on the other hand" balancing
+ *   - "ultimately depends on your values / situation"
+ *   - "both sides" non-resolution
+ *   - "it's important to consider both" framing
+ * These patterns indicate the LLM produced a balanced-perspective non-answer
+ * rather than a committed position, even if the output passes length checks.
+ */
+// @internal — exported for unit testing only
+export function containsLlmCadence(why: string): boolean {
+  const w = why.toLowerCase();
+  return (
+    /on one hand\b.*\bon the other hand\b/s.test(w) ||
+    /\bultimately (it )?depends on (your|the) (values?|situation|priorities?|circumstances?|personal|individual)\b/.test(w) ||
+    /\bboth sides\b/.test(w) ||
+    /\bit'?s important to (consider|weigh|balance) (both|all|every)\b/.test(w) ||
+    /\bon one hand\b/.test(w) ||
+    /\bon the other hand\b/.test(w)
+  );
+}
+
+/**
+ * Task #1697/#1700 — Domain-aware WHY template.
+ * Returns a domain-specific WHY body when the LLM output fails quality checks
+ * or contains LLM-native cadence patterns. Replaces the generic 4-element template
+ * for grief/loss, relationship, and health/values domains where the generic
+ * career-shaped template ("timing dimension", "cost of delay") is inappropriate.
+ */
+function buildDomainAwareWhyTemplate(
+  effectiveConstraint: string,
+  reversalHint: string,
+  domain: DecisionOutputDomain,
+): string {
+  const cap = effectiveConstraint
+    ? effectiveConstraint[0].toUpperCase() + effectiveConstraint.slice(1)
+    : "";
+
+  // Reversal condition — extract from reversal hint if available
+  let reversalPhrase = "the pressure resolves or a materially better path opens up";
+  if (reversalHint && reversalHint.trim().length > 10) {
+    const firstSeg = reversalHint.split(/[.;]|\bor\b|\band\b/i)[0]
+      .trim()
+      .toLowerCase()
+      .replace(/^if\s+/i, "")
+      .replace(/[.!?]+$/, "");
+    if (firstSeg.length > 8 && firstSeg.length < 90) {
+      reversalPhrase = firstSeg;
+    }
+  }
+
+  switch (domain) {
+    case "grief_loss":
+      // Acknowledgment-first. No urgency. No timing. No "cost of delay". No action obligations.
+      if (!cap) {
+        return (
+          "There is no timeline on grief and no wrong way to move through it. " +
+          "What you're carrying doesn't need to be resolved — it needs to be held. " +
+          "That shifts if how you're coping stops being sustainable, or if the weight starts interfering with things you can't set aside."
+        );
+      }
+      return (
+        `${cap} is what makes this genuinely hard — not a problem to fix, but a weight to carry. ` +
+        `Grief doesn't move on schedule, and what you're feeling doesn't need to be explained or defended. ` +
+        `That changes if ${reversalPhrase}.`
+      );
+
+    case "relationship":
+      // Psychologically observant. Holds complexity without collapsing it.
+      if (!cap) {
+        return (
+          "Relationships hold more than one true thing at a time. " +
+          "The difficulty here is real and not resolvable by logic alone — " +
+          "that complexity is the situation being seen clearly, not a sign of confusion. " +
+          "That changes if the core conditions shift."
+        );
+      }
+      return (
+        `${cap} is the real tension here — not a failure of logic, but a genuine structural conflict. ` +
+        `Relationships hold more than one true thing at a time, and this is one of those situations where both things are true simultaneously. ` +
+        `That changes if ${reversalPhrase}.`
+      );
+
+    case "health_values":
+      // Tension-aware. Does not resolve prematurely. Holds the weight of both sides.
+      if (!cap) {
+        return (
+          "The tension here is real and not resolvable by choosing correctly. " +
+          "Both paths carry costs, and the stakes run in both directions. " +
+          "The question is which cost is more recoverable — not which path is clean. " +
+          "That shifts if the circumstances change materially."
+        );
+      }
+      return (
+        `${cap} is the governing pressure, and the stakes run in both directions. ` +
+        `This is a situation where the right answer carries a real cost — the question is which cost is more recoverable. ` +
+        `That changes if ${reversalPhrase}.`
+      );
+
+    case "financial":
+      // Math-grounded. No emotional hedging. Tradeoff-focused.
+      if (!cap) {
+        return (
+          "The math matters more than the feeling here. " +
+          "Delay compounds costs in both directions — not acting is still a choice with a cost. " +
+          "The asymmetry between recoverable and unrecoverable outcomes drives this call. " +
+          "That changes if the underlying numbers shift."
+        );
+      }
+      return (
+        `${cap} is the deciding variable — the math changes faster than most people account for when the cost of delay is factored in. ` +
+        `The asymmetry between recoverable and unrecoverable outcomes drives this call. ` +
+        `That changes if ${reversalPhrase}.`
+      );
+
+    case "startup":
+      // Operationally compressed. Constraint-driven. No emotional hedging.
+      if (!cap) {
+        return (
+          "Options that look open today may not be in 90 days. " +
+          "The constraint is real, and the current path addresses it before alternatives narrow. " +
+          "Acting wrong is recoverable; running out of time often is not. " +
+          "That changes if the core constraint resolves first."
+        );
+      }
+      return (
+        `${cap} is the operational constraint — the current path addresses it before alternatives narrow. ` +
+        `Options that exist today may not exist in 90 days. ` +
+        `That changes if ${reversalPhrase}.`
+      );
+
+    default:
+      // Standard 4-element template (career / general) — existing behavior
+      if (!cap) {
+        return "This decision has a timing dimension that matters. Delay compresses the available options and raises the cost of every move made afterward. Acting wrong is recoverable; acting too late often is not — and that asymmetry drives this call. That changes if a materially better path emerges or the underlying pressure resolves on its own.";
+      }
+      return (
+        `${cap} is the deciding variable in this call. ` +
+        `Delay here is costly — the current path cuts through the pressure before options narrow and recovery becomes harder. ` +
+        `Acting wrong is recoverable; letting ${cap.toLowerCase()} stay unresolved compounds into something that is not. ` +
+        `That changes if ${reversalPhrase}.`
+      );
+  }
+}
+
 // Derive a real constraint from the decision tension when the sanitizer returns a placeholder.
 // Identifies the highest-signal tension axis (growth, pressure, financial, flexibility, commitment)
 // and constructs "[ConstraintLabel] creates a [near-term/long-term] constraint that outweighs [OverrideLabel]".
@@ -417,19 +618,24 @@ function buildSemanticWhy(
   llmWhy: string,
   effectiveConstraint: string,
   reversalHint: string,
+  domain: DecisionOutputDomain = "general",
 ): string {
   // ── Try to pass through LLM WHY if it has substantive content ───────────────────────────────
   // Minimum bar: 2 sentences AND 150 characters — anything below is treated as thin content.
   const contaminated = isWhyContaminatedWithRisk(llmWhy) || isWhyFirstPersonEcho(llmWhy);
   const echoesConstraint = isWhyEchoingConstraint(llmWhy, effectiveConstraint);
   const sentences = countSentences(llmWhy);
+  // Task #1700 — anti-cadence check: LLM output may pass length checks but still contain
+  // LLM-native balanced-perspective defaults ("on one hand / on the other hand",
+  // "ultimately depends on your values"). These are rejected and replaced with a
+  // domain-aware rewrite that takes a committed position.
+  const hasCadence = containsLlmCadence(llmWhy);
 
-  // Pass through if: clean + not echoing + (≥2 sentences at 150 chars, OR 1 very long sentence at 250 chars).
-  // A single substantive sentence (250+ chars) is legitimate — the 2-sentence floor was causing
-  // good LLM WHY content to be discarded and replaced with a generic template.
+  // Pass through if: clean + not echoing + no LLM-default cadence + (≥2 sentences at 150 chars,
+  // OR 1 very long sentence at 250 chars).
   const passesLength = (sentences >= 2 && llmWhy.length > 150) || (sentences >= 1 && llmWhy.length > 250);
-  if (!contaminated && !echoesConstraint && passesLength) {
-    console.log(`[LOCKED-BUILDER] WHY: LLM output passes quality check (${sentences} sentences, ${llmWhy.length} chars) — using LLM copy`);
+  if (!contaminated && !echoesConstraint && !hasCadence && passesLength) {
+    console.log(`[LOCKED-BUILDER] WHY: LLM output passes quality check (${sentences} sentences, ${llmWhy.length} chars, domain=${domain}) — using LLM copy`);
     return llmWhy;
   }
 
@@ -437,47 +643,17 @@ function buildSemanticWhy(
     ? "contaminated (risk framing or first-person)"
     : echoesConstraint
     ? "echoes constraint verbatim"
+    : hasCadence
+    ? "LLM-default cadence detected (balanced-perspective non-answer)"
     : `thin LLM output (${sentences} sentence(s), ${llmWhy.length} chars — min 2 sentences / 150 chars, or 1 sentence / 250 chars)`;
-  console.log(`[LOCKED-BUILDER] WHY: LLM output rejected (${reason}) — building semantic template`);
+  console.log(`[LOCKED-BUILDER] WHY: LLM output rejected (${reason}, domain=${domain}) — building domain-aware template`);
 
-  // ── Template path: 4 semantic elements (minimum-content guarantee) ──────────────────────────
-  // Element 1: the core tradeoff (deciding variable)
-  // Element 2: why the chosen path wins NOW (timing and cost of delay)
-  // Element 3: asymmetric consequence of the wrong choice
-  // Element 4: what overturns the answer (reversal condition)
-  if (!effectiveConstraint || effectiveConstraint.length < 5) {
-    return "This decision has a timing dimension that matters. Delay compresses the available options and raises the cost of every move made afterward. Acting wrong is recoverable; acting too late often is not — and that asymmetry drives this call. That changes if a materially better path emerges or the underlying pressure resolves on its own.";
-  }
-
-  const cap = effectiveConstraint[0].toUpperCase() + effectiveConstraint.slice(1);
-
-  // Element 1: Name the core tradeoff — the deciding variable
-  const tradeoffSentence = `${cap} is the deciding variable in this call.`;
-
-  // Element 2: Why this path wins NOW — timing and cost of delay (decisive, no passive constructions)
-  const nowSentence = `Delay here is costly — the current path cuts through the pressure before options narrow and recovery becomes harder.`;
-
-  // Element 3: Asymmetric consequence — decisive framing, no passive opener
-  const asymmetrySentence = `Acting wrong is recoverable; letting ${cap.toLowerCase()} stay unresolved compounds into something that is not.`;
-
-  // Element 4: What would overturn the answer — extracted from reversal hint if available
-  let reversalSentence: string;
-  if (reversalHint && reversalHint.trim().length > 10) {
-    const firstSegment = reversalHint.split(/[.;]|\bor\b|\band\b/i)[0]
-      .trim()
-      .toLowerCase()
-      .replace(/^if\s+/i, "")
-      .replace(/[.!?]+$/, "");
-    if (firstSegment.length > 8 && firstSegment.length < 90) {
-      reversalSentence = `That changes if ${firstSegment}.`;
-    } else {
-      reversalSentence = `That changes if the pressure resolves on its own or a stronger alternative emerges.`;
-    }
-  } else {
-    reversalSentence = `That changes if the pressure resolves or a materially better path opens up.`;
-  }
-
-  return `${tradeoffSentence} ${nowSentence} ${asymmetrySentence} ${reversalSentence}`;
+  // ── Template path: domain-aware semantic content guarantee ──────────────────────────────────
+  // Task #1697/#1700 — Route to domain-specific template instead of the generic career-shaped
+  // 4-element template. The career/general template is preserved inside buildDomainAwareWhyTemplate
+  // as the default case, maintaining backward compatibility while enabling grief/loss/relationship/
+  // health domain framing that does not inherit career rhetorical defaults.
+  return buildDomainAwareWhyTemplate(effectiveConstraint, reversalHint, domain);
 }
 
 // Legacy alias — kept for the banned-phrase guard call site (line 798).
@@ -756,6 +932,7 @@ function assembleLockedOutput(
   trustLine: string,
   confidence: string,
   preProcessedBullets?: string[],
+  domain: DecisionOutputDomain = "general",
 ): string {
   // Use pre-processed bullets when available (avoids re-splitting on " or " in template phrases).
   const bullets = preProcessedBullets && preProcessedBullets.length >= 2
@@ -767,6 +944,21 @@ function assembleLockedOutput(
   // apply safe pronoun substitution in lower-priority sections. No meaning is added.
   const microFlow = applyMicroFlowCheck(cleanDecision, cleanWhy, cleanRisk, cleanAction, trustLine);
 
+  // Task #1697 — Domain-aware section labels.
+  // Grief/loss and relationship domains suppress the "What to do next" obligation label
+  // and use contextually appropriate alternative labels that do not frame a next step
+  // as an action requirement.
+  const whyLabel = (domain === "grief_loss" || domain === "relationship" || domain === "health_values")
+    ? `Why this lands the way it does`
+    : `Why this is the right call`;
+  const actionLabel = domain === "grief_loss"
+    ? `What this points to`
+    : domain === "relationship"
+    ? `What to hold onto`
+    : domain === "health_values"
+    ? `Where to focus first`
+    : `What to do next`;
+
   const lines: string[] = [
     `Status strip`,
     buildStatusStripText(confidence, cleanDecision),
@@ -774,7 +966,7 @@ function assembleLockedOutput(
     `Decision`,
     cleanDecision.endsWith(".") || cleanDecision.endsWith("!") || cleanDecision.endsWith("?") ? cleanDecision : `${cleanDecision}.`,
     "",
-    `Why this is the right call`,
+    whyLabel,
     microFlow.why.endsWith(".") ? microFlow.why : `${microFlow.why}.`,
     "",
     `Main risk`,
@@ -783,7 +975,7 @@ function assembleLockedOutput(
     `What would change the answer`,
     ...bulletLines,
     "",
-    `What to do next`,
+    actionLabel,
     microFlow.action.endsWith(".") || microFlow.action.endsWith("!") ? microFlow.action : `${microFlow.action}.`,
     "",
     `Trust line`,
@@ -992,22 +1184,29 @@ export function buildLockedPublicResponse(fields: LockedResponseFields, userInpu
     console.log(`[LOCKED-BUILDER] effective constraint: sanitized → "${effectiveConstraint}"`);
   }
 
+  // Task #1697/#1700 — Classify domain from userInput for domain-aware WHY and output shaping.
+  const outputDomain = userInput ? classifyDecisionOutputDomain(userInput) : "general";
+  if (outputDomain !== "general") {
+    console.log(`[LOCKED-BUILDER] domain classified: "${outputDomain}" — domain-aware WHY and section labels active`);
+  }
+
   // ── WHY: semantic content enforcement ──────────────────────────────────────────────────────────
   // Save the raw LLM WHY before any rebuild — buildSemanticWhy will use it if substantive.
   const llmWhy = cleanWhy;
-  // Build (or pass through) WHY with 4-element semantic requirement:
-  // (1) the core tradeoff, (2) why the chosen path wins now, (3) asymmetric consequence,
-  // (4) what overturns the answer.
-  // LLM WHY is used directly when ≥ 2 sentences + 150 chars, not contaminated, not echoing constraint.
+  // Build (or pass through) WHY with domain-aware semantic content:
+  // (1) the core tradeoff, (2) why the chosen path wins (or what it means for grief/relationship),
+  // (3) asymmetric consequence or complexity holding, (4) what overturns the answer.
+  // LLM WHY is used directly when ≥ 2 sentences + 150 chars, not contaminated, not echoing constraint,
+  // and not containing LLM-native cadence patterns (task #1700).
   // cleanReversal provides the reversal-condition hint for element (4) of the template path.
-  cleanWhy = buildSemanticWhy(llmWhy, effectiveConstraint, cleanReversal);
-  // Post-synthesis WHY minimum: if still under 150 chars, force the 4-element template regardless.
+  cleanWhy = buildSemanticWhy(llmWhy, effectiveConstraint, cleanReversal, outputDomain);
+  // Post-synthesis WHY minimum: if still under 150 chars, force the domain-aware template regardless.
   if (cleanWhy.length < 150) {
-    console.log(`[LOCKED-BUILDER] WHY: post-synthesis check failed (${cleanWhy.length} chars < 150) — forcing 4-element template`);
-    cleanWhy = buildSemanticWhy("", effectiveConstraint, cleanReversal);
-    repairs.push("why: post-synthesis minimum enforced — forced 4-element template (< 150 chars)");
+    console.log(`[LOCKED-BUILDER] WHY: post-synthesis check failed (${cleanWhy.length} chars < 150) — forcing domain-aware template (domain=${outputDomain})`);
+    cleanWhy = buildSemanticWhy("", effectiveConstraint, cleanReversal, outputDomain);
+    repairs.push(`why: post-synthesis minimum enforced — forced domain-aware template (domain=${outputDomain}, < 150 chars)`);
   } else {
-    repairs.push("why: semantic content enforcement (LLM pass-through or 4-element template)");
+    repairs.push(`why: semantic content enforcement (LLM pass-through or domain-aware template, domain=${outputDomain})`);
   }
 
   // ── RISK: always-on canonical reconstruction ────────────────────────────────────────────────
@@ -1125,6 +1324,39 @@ export function buildLockedPublicResponse(fields: LockedResponseFields, userInpu
     repairs.push("nextAction: post-reorientation sentence guard fired");
   }
 
+  // ── Task #1697 — Domain-aware nextAction framing ──────────────────────────────────────────────
+  // Grief/loss and relationship domains must not frame the next step as an obligation or
+  // prescriptive action requirement. Strip imperative obligation openers and replace with
+  // language appropriate to the emotional register of the domain.
+  if (outputDomain === "grief_loss") {
+    // Strip hard obligation openers: "You should...", "You must...", "You need to..."
+    const obligationStrip = /^(you should|you must|you need to|make sure|ensure|you have to|you ought to|take action|act now|immediately)\s*/i;
+    if (obligationStrip.test(cleanAction)) {
+      cleanAction = cleanAction.replace(obligationStrip, "").trim();
+      // Re-capitalize after strip
+      if (cleanAction.length > 0) {
+        cleanAction = cleanAction[0].toUpperCase() + cleanAction.slice(1);
+      }
+      repairs.push("nextAction: grief domain — stripped obligation opener");
+      console.log(`[LOCKED-BUILDER] nextAction: grief domain obligation strip applied`);
+    }
+    // Truncate back to single sentence if strip created a fragment
+    if (countSentences(cleanAction) > 1) {
+      cleanAction = truncateToFirstSentence(cleanAction).replace(/\.?\s*$/, "");
+      repairs.push("nextAction: grief domain post-strip sentence guard");
+    }
+  } else if (outputDomain === "relationship") {
+    const obligationStrip = /^(you should|you must|you need to|make sure|you have to)\s*/i;
+    if (obligationStrip.test(cleanAction)) {
+      cleanAction = cleanAction.replace(obligationStrip, "").trim();
+      if (cleanAction.length > 0) {
+        cleanAction = cleanAction[0].toUpperCase() + cleanAction.slice(1);
+      }
+      repairs.push("nextAction: relationship domain — stripped obligation opener");
+      console.log(`[LOCKED-BUILDER] nextAction: relationship domain obligation strip applied`);
+    }
+  }
+
   // ── Strip stray confidence labels ────────────────────────────────────────────────────────────
   const nonStripText = [cleanDecision, cleanWhy, cleanRisk, augmentedReversal, cleanAction].join(" ");
   if (/\bconfidence:\s*(?:high|medium|low)\b/i.test(nonStripText)) {
@@ -1213,7 +1445,7 @@ export function buildLockedPublicResponse(fields: LockedResponseFields, userInpu
     return null;
   }
 
-  return assembleLockedOutput(cleanDecision, cleanWhy, cleanRisk, augmentedReversal, cleanAction, resolvedTrustLine, confidence, finalBullets);
+  return assembleLockedOutput(cleanDecision, cleanWhy, cleanRisk, augmentedReversal, cleanAction, resolvedTrustLine, confidence, finalBullets, outputDomain);
 }
 
 export function extractLockedFieldsFromCorrected(

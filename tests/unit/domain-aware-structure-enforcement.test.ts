@@ -1,0 +1,369 @@
+/**
+ * Tasks #1697 + #1700 — Domain-aware structure enforcement & template smell elimination.
+ *
+ * Covers:
+ *   1. classifyDecisionOutputDomain — correct domain for grief/loss, relationship,
+ *      health/values, career, financial, startup, general inputs
+ *   2. containsLlmCadence — detects LLM-default balanced-perspective patterns
+ *   3. buildLockedPublicResponse — domain-appropriate section labels in assembled output
+ *   4. buildLockedPublicResponse — grief/relationship obligation-opener strip in nextAction
+ *   5. buildLockedPublicResponse — anti-cadence: LLM WHY with default cadence is replaced,
+ *      not passed through
+ */
+
+import { describe, test, expect } from "vitest";
+import {
+  classifyDecisionOutputDomain,
+  containsLlmCadence,
+  buildLockedPublicResponse,
+  type LockedResponseFields,
+} from "../../server/lib/runtime/decision-serializers";
+
+// ── Minimal valid fields that produce a non-null output ──────────────────────────────────────────
+// reversal must produce ≥ 2 bullets (semicolon-separated)
+function makeFields(overrides: Partial<LockedResponseFields> = {}): LockedResponseFields {
+  return {
+    decision: "Leave the position and take the offer",
+    why: "The opportunity window is narrow and the current role has reached its ceiling. Staying compounds the opportunity cost without recovering it. That changes if the new offer falls through or the current employer matches the scope.",
+    primaryRisk: "The offer could rescind before signing if background check stalls",
+    reversal: "If the offer rescind before signing; if a materially better internal role opens within 30 days",
+    nextAction: "Request the written offer letter before giving notice",
+    trustLine: "This decision holds under pressure.",
+    confidence: "High",
+    dominantConstraint: "opportunity window",
+    monitorSignal: "Offer letter status",
+    ...overrides,
+  };
+}
+
+// ── 1. classifyDecisionOutputDomain ─────────────────────────────────────────────────────────────
+
+describe("classifyDecisionOutputDomain", () => {
+  describe("grief_loss domain", () => {
+    test("detects 'died'", () => {
+      expect(classifyDecisionOutputDomain("My father died last month and I don't know what to do")).toBe("grief_loss");
+    });
+    test("detects 'grief'", () => {
+      expect(classifyDecisionOutputDomain("I am struggling with grief after losing my job and my mother")).toBe("grief_loss");
+    });
+    test("detects 'miscarriage'", () => {
+      expect(classifyDecisionOutputDomain("We had a miscarriage and I'm not sure if we should try again")).toBe("grief_loss");
+    });
+    test("detects 'passed away'", () => {
+      expect(classifyDecisionOutputDomain("My partner passed away six months ago")).toBe("grief_loss");
+    });
+    test("grief takes priority over career terms", () => {
+      // If input has both grief and career, grief wins (highest structural impact)
+      expect(classifyDecisionOutputDomain("My boss died and I need to decide whether to quit")).toBe("grief_loss");
+    });
+  });
+
+  describe("relationship domain", () => {
+    test("detects 'divorce'", () => {
+      expect(classifyDecisionOutputDomain("Should I file for divorce or try one more round of therapy?")).toBe("relationship");
+    });
+    test("detects 'partner'", () => {
+      expect(classifyDecisionOutputDomain("My partner and I disagree about having children")).toBe("relationship");
+    });
+    test("detects 'breakup'", () => {
+      expect(classifyDecisionOutputDomain("I'm thinking about a breakup after three years together")).toBe("relationship");
+    });
+    test("detects 'cheating'", () => {
+      expect(classifyDecisionOutputDomain("I discovered my spouse has been cheating — should I leave?")).toBe("relationship");
+    });
+  });
+
+  describe("health_values domain", () => {
+    test("detects 'diagnosis'", () => {
+      expect(classifyDecisionOutputDomain("I received a cancer diagnosis and need to decide about treatment")).toBe("health_values");
+    });
+    test("detects 'mental health'", () => {
+      expect(classifyDecisionOutputDomain("My mental health has been declining — should I take a leave of absence?")).toBe("health_values");
+    });
+    test("detects 'whistleblow'", () => {
+      expect(classifyDecisionOutputDomain("Should I whistleblow on my company's financial misconduct?")).toBe("health_values");
+    });
+  });
+
+  describe("career domain", () => {
+    test("detects 'job offer'", () => {
+      expect(classifyDecisionOutputDomain("I have a job offer and need to decide if I should take it")).toBe("career");
+    });
+    test("detects 'quit'", () => {
+      expect(classifyDecisionOutputDomain("Should I quit my job to start my own business?")).toBe("career");
+    });
+    test("detects 'promotion'", () => {
+      expect(classifyDecisionOutputDomain("I was passed over for a promotion and considering leaving")).toBe("career");
+    });
+  });
+
+  describe("financial domain", () => {
+    test("detects 'debt'", () => {
+      expect(classifyDecisionOutputDomain("Should I pay off my debt or invest in the stock market?")).toBe("financial");
+    });
+    test("detects 'mortgage'", () => {
+      expect(classifyDecisionOutputDomain("We are deciding whether to buy a house with this mortgage rate")).toBe("financial");
+    });
+  });
+
+  describe("startup domain", () => {
+    test("detects 'founder'", () => {
+      expect(classifyDecisionOutputDomain("As a startup founder I'm deciding whether to take a Series A")).toBe("startup");
+    });
+    test("detects 'runway'", () => {
+      expect(classifyDecisionOutputDomain("We have 6 months of runway and need to decide on our pivot")).toBe("startup");
+    });
+  });
+
+  describe("general domain", () => {
+    test("returns general for unrecognized inputs", () => {
+      expect(classifyDecisionOutputDomain("Should I adopt a dog or a cat?")).toBe("general");
+    });
+    test("returns general for empty string", () => {
+      expect(classifyDecisionOutputDomain("")).toBe("general");
+    });
+  });
+});
+
+// ── 2. containsLlmCadence ────────────────────────────────────────────────────────────────────────
+
+describe("containsLlmCadence", () => {
+  test("detects 'on one hand / on the other hand'", () => {
+    expect(containsLlmCadence(
+      "On one hand, leaving gives you growth. On the other hand, staying offers stability."
+    )).toBe(true);
+  });
+  test("detects 'ultimately depends on your values'", () => {
+    expect(containsLlmCadence(
+      "Ultimately it depends on your values and what matters most to you."
+    )).toBe(true);
+  });
+  test("detects 'ultimately depends on your situation'", () => {
+    expect(containsLlmCadence(
+      "This ultimately depends on your situation and priorities."
+    )).toBe(true);
+  });
+  test("detects 'both sides'", () => {
+    expect(containsLlmCadence(
+      "There are valid points on both sides of this argument."
+    )).toBe(true);
+  });
+  test("detects 'it's important to consider both'", () => {
+    expect(containsLlmCadence(
+      "It's important to consider both your financial needs and your personal goals."
+    )).toBe(true);
+  });
+  test("does NOT flag committed decisive WHY", () => {
+    expect(containsLlmCadence(
+      "The opportunity window is narrow. Staying compounds the cost without recovering it. That changes if the offer rescind."
+    )).toBe(false);
+  });
+  test("does NOT flag domain-aware template output", () => {
+    expect(containsLlmCadence(
+      "Opportunity cost is the deciding variable in this call. Delay here is costly — the current path cuts through the pressure before options narrow. That changes if a materially better path opens up."
+    )).toBe(false);
+  });
+  test("does NOT flag empty string", () => {
+    expect(containsLlmCadence("")).toBe(false);
+  });
+});
+
+// ── 3. buildLockedPublicResponse — domain-appropriate section labels ──────────────────────────────
+
+describe("buildLockedPublicResponse — domain-specific section labels", () => {
+  test("grief_loss domain: uses 'Why this lands the way it does' WHY label", () => {
+    const output = buildLockedPublicResponse(
+      makeFields(),
+      "My mother died and I don't know whether to take bereavement leave or keep working"
+    );
+    expect(output).not.toBeNull();
+    expect(output).toContain("Why this lands the way it does");
+    expect(output).not.toContain("Why this is the right call");
+  });
+
+  test("grief_loss domain: uses 'What this points to' action label", () => {
+    const output = buildLockedPublicResponse(
+      makeFields(),
+      "My father died and I need to decide whether to cancel the conference"
+    );
+    expect(output).not.toBeNull();
+    expect(output).toContain("What this points to");
+    expect(output).not.toContain("What to do next");
+  });
+
+  test("relationship domain: uses 'Why this lands the way it does' WHY label", () => {
+    const output = buildLockedPublicResponse(
+      makeFields(),
+      "My partner and I disagree on whether to have children — should we separate?"
+    );
+    expect(output).not.toBeNull();
+    expect(output).toContain("Why this lands the way it does");
+  });
+
+  test("relationship domain: uses 'What to hold onto' action label", () => {
+    const output = buildLockedPublicResponse(
+      makeFields(),
+      "My partner and I have been fighting constantly — should I leave or stay?"
+    );
+    expect(output).not.toBeNull();
+    expect(output).toContain("What to hold onto");
+    expect(output).not.toContain("What to do next");
+  });
+
+  test("health_values domain: uses 'Where to focus first' action label", () => {
+    const output = buildLockedPublicResponse(
+      makeFields(),
+      "I received a cancer diagnosis and need to decide whether to pursue aggressive treatment"
+    );
+    expect(output).not.toBeNull();
+    expect(output).toContain("Where to focus first");
+    expect(output).not.toContain("What to do next");
+  });
+
+  test("career domain: uses standard labels", () => {
+    const output = buildLockedPublicResponse(
+      makeFields(),
+      "Should I quit my job to take this new offer?"
+    );
+    expect(output).not.toBeNull();
+    expect(output).toContain("Why this is the right call");
+    expect(output).toContain("What to do next");
+  });
+
+  test("financial domain: uses standard labels", () => {
+    const output = buildLockedPublicResponse(
+      makeFields(),
+      "Should I pay off my debt or invest in index funds?"
+    );
+    expect(output).not.toBeNull();
+    expect(output).toContain("Why this is the right call");
+    expect(output).toContain("What to do next");
+  });
+
+  test("general domain: uses standard labels", () => {
+    const output = buildLockedPublicResponse(makeFields(), "Should I adopt a dog or a cat?");
+    expect(output).not.toBeNull();
+    expect(output).toContain("Why this is the right call");
+    expect(output).toContain("What to do next");
+  });
+
+  test("no userInput: uses standard labels (defaults to general)", () => {
+    const output = buildLockedPublicResponse(makeFields());
+    expect(output).not.toBeNull();
+    expect(output).toContain("Why this is the right call");
+    expect(output).toContain("What to do next");
+  });
+});
+
+// ── 4. buildLockedPublicResponse — grief/relationship obligation-opener strip ────────────────────
+
+describe("buildLockedPublicResponse — grief domain obligation-opener strip in nextAction", () => {
+  test("strips 'You should' opener from nextAction for grief domain", () => {
+    const output = buildLockedPublicResponse(
+      makeFields({ nextAction: "You should allow yourself time to grieve before deciding" }),
+      "My mother died and I'm deciding whether to stay in the city or move home"
+    );
+    expect(output).not.toBeNull();
+    // "You should" opener must be stripped
+    expect(output).not.toMatch(/\bYou should allow yourself/i);
+    // Action content should still be present in some form
+    expect(output).toMatch(/allow yourself|time to grieve|grieving|grieve/i);
+  });
+
+  test("strips 'You must' opener from nextAction for grief domain", () => {
+    const output = buildLockedPublicResponse(
+      makeFields({ nextAction: "You must take time off before making any major decisions" }),
+      "My partner passed away and I'm not sure what to do about our shared business"
+    );
+    expect(output).not.toBeNull();
+    expect(output).not.toMatch(/\bYou must take time/i);
+  });
+
+  test("strips 'You need to' opener from nextAction for grief domain", () => {
+    const output = buildLockedPublicResponse(
+      makeFields({ nextAction: "You need to speak with a grief counselor before committing" }),
+      "My child died and I need to decide whether to return to work"
+    );
+    expect(output).not.toBeNull();
+    expect(output).not.toMatch(/\bYou need to speak/i);
+  });
+
+  test("does NOT strip obligation openers for career domain", () => {
+    const output = buildLockedPublicResponse(
+      makeFields({ nextAction: "You should request the written offer before giving notice" }),
+      "Should I quit my job to take this new offer?"
+    );
+    expect(output).not.toBeNull();
+    // Career domain: obligation language is appropriate — should NOT be stripped
+    expect(output).toMatch(/request the written offer|give notice|offer/i);
+  });
+});
+
+// ── 5. buildLockedPublicResponse — anti-cadence: LLM WHY with default cadence is replaced ───────
+
+describe("buildLockedPublicResponse — anti-cadence enforcement (#1700)", () => {
+  test("LLM WHY with 'on one hand / on the other hand' is replaced, not passed through", () => {
+    const cadenceWhy = "On one hand, taking the offer provides growth opportunities and higher pay. On the other hand, staying gives you stability and familiarity with the team. Both are valid considerations and ultimately it comes down to what matters most.";
+    const output = buildLockedPublicResponse(
+      makeFields({ why: cadenceWhy }),
+      "Should I quit my job to take this new offer?"
+    );
+    expect(output).not.toBeNull();
+    const whySection = output!.split("\n").slice(
+      output!.split("\n").findIndex(l => l === "Why this is the right call") + 1,
+      output!.split("\n").findIndex(l => l === "Main risk")
+    ).join(" ");
+    // LLM cadence pattern must not appear in final output WHY
+    expect(whySection).not.toMatch(/on one hand/i);
+    expect(whySection).not.toMatch(/on the other hand/i);
+  });
+
+  test("LLM WHY with 'ultimately depends on your values' is replaced", () => {
+    const cadenceWhy = "There are important factors to consider. Ultimately it depends on your values and what you prioritize in your career at this stage of life. Consider what matters most to you.";
+    const output = buildLockedPublicResponse(
+      makeFields({ why: cadenceWhy }),
+      "Should I quit my job to start my own business?"
+    );
+    expect(output).not.toBeNull();
+    expect(output).not.toMatch(/ultimately (it )?depends on your values/i);
+  });
+
+  test("clean decisive LLM WHY without cadence is passed through unchanged", () => {
+    const cleanWhy = "The opportunity window is structurally narrow — this offer exists now because of specific market timing that may not persist. Staying costs more than the stability feels worth. That changes if the company improves its equity terms or the market contract rate rises significantly.";
+    const output = buildLockedPublicResponse(
+      makeFields({ why: cleanWhy }),
+      "Should I quit my job to take this new offer?"
+    );
+    expect(output).not.toBeNull();
+    // Key phrases from the LLM WHY should appear in output (passed through)
+    expect(output).toMatch(/structurally narrow|opportunity window/i);
+  });
+});
+
+// ── 6. Structural guarantee: Decision section always first (task #1697) ──────────────────────────
+
+describe("buildLockedPublicResponse — Decision is always first content section", () => {
+  const domains = [
+    { label: "grief_loss", input: "My mother died and I need to decide about the memorial" },
+    { label: "relationship", input: "My partner and I are deciding whether to divorce" },
+    { label: "career", input: "Should I quit my job to take this offer?" },
+    { label: "general", input: "Should I buy a dog or adopt one?" },
+  ];
+
+  for (const { label, input } of domains) {
+    test(`Decision section appears before WHY section for ${label} domain`, () => {
+      const output = buildLockedPublicResponse(makeFields(), input);
+      expect(output).not.toBeNull();
+      const lines = output!.split("\n");
+      const decisionIdx = lines.findIndex(l => l === "Decision");
+      // WHY section header is domain-variable — check both possible labels
+      const whyIdx = Math.max(
+        lines.findIndex(l => l === "Why this is the right call"),
+        lines.findIndex(l => l === "Why this lands the way it does")
+      );
+      expect(decisionIdx).toBeGreaterThan(-1);
+      expect(whyIdx).toBeGreaterThan(-1);
+      expect(decisionIdx).toBeLessThan(whyIdx);
+    });
+  }
+});

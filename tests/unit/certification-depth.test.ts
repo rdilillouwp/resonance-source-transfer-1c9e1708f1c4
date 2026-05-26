@@ -12,6 +12,7 @@ const certifiedReleased: ReportStateFields = {
   runStatus: "completed",
   structuralIntegrity: "pass",
   answerQuality: "pass",
+  publicAnswerQuality: "pass",
   certificationStatus: "certified",
   releaseStatus: "released",
 };
@@ -20,6 +21,7 @@ const uncertifiedReleased: ReportStateFields = {
   ...certifiedReleased,
   certificationStatus: "uncertified",
   answerQuality: "fail",
+  publicAnswerQuality: "fail",
 };
 
 const withheld: ReportStateFields = {

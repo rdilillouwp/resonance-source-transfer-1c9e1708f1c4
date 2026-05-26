@@ -1,0 +1,303 @@
+#!/usr/bin/env tsx
+/**
+ * Task #1699 — Competitive Benchmark Suite: Track 1 automated scoring.
+ *
+ * Scores all collected outputs using a CONSENSUS of two neutral LLM judges:
+ *   Judge A: GPT-4o-mini   (different model family from GPT-4.1 being evaluated)
+ *   Judge B: Gemini Flash   (same family as Gemini 2.0 Flash but different model)
+ *
+ * Note on judge neutrality: GPT-4.1 is evaluated but we use GPT-4o-mini as judge
+ * (a distinct model optimized differently). Gemini 2.0 Flash is evaluated but we
+ * use Gemini 1.5 Flash as judge. This is the best achievable neutrality given API
+ * availability — the consensus average reduces single-model bias.
+ *
+ * Usage:
+ *   tsx scripts/benchmarks/competitive/score-track1.ts \
+ *     --inputs benchmarks/competitive/outputs \
+ *     --output benchmarks/competitive/scores \
+ *     [--fixture biz-01,biz-02]
+ *     [--model resonance,gpt-4.1]
+ *     [--judge-a gpt-4o-mini]          # override judge A model
+ *     [--judge-b gemini-1.5-flash]     # override judge B model
+ *
+ * Required env vars:
+ *   OPENAI_API_KEY    — for judge A
+ *   GEMINI_API_KEY    — for judge B
+ */
+
+import * as fs from "fs";
+import * as path from "path";
+import * as https from "https";
+import { COMPETITIVE_FIXTURES } from "./fixtures";
+import { buildJudgeSystemPrompt, buildJudgeUserPrompt, computeTotal } from "./rubric";
+import type { ModelId, ModelOutput, Track1Score, RubricScoresWithTotal } from "./types";
+import { COMPETITIVE_SCHEMA_VERSION } from "./types";
+
+// ── CLI args ──────────────────────────────────────────────────────────────
+
+const args = process.argv.slice(2);
+function getArg(flag: string): string | undefined {
+  const idx = args.indexOf(flag);
+  return idx !== -1 ? args[idx + 1] : undefined;
+}
+function hasFlag(flag: string): boolean { return args.includes(flag); }
+
+const INPUTS_DIR = getArg("--inputs") ?? "benchmarks/competitive/outputs";
+const OUTPUT_DIR = getArg("--output") ?? "benchmarks/competitive/scores";
+const ONLY_FIXTURES = getArg("--fixture")?.split(",").map((s) => s.trim());
+const ONLY_MODELS = getArg("--model")?.split(",").map((s) => s.trim()) as ModelId[] | undefined;
+const JUDGE_A_MODEL = getArg("--judge-a") ?? "gpt-4o-mini";
+const JUDGE_B_MODEL = getArg("--judge-b") ?? "gemini-1.5-flash";
+const OVERWRITE = hasFlag("--overwrite");
+
+// ── HTTP helper ───────────────────────────────────────────────────────────
+
+async function httpPost(url: string, body: object, headers: Record<string, string>): Promise<unknown> {
+  return new Promise((resolve, reject) => {
+    const bodyStr = JSON.stringify(body);
+    const urlObj = new URL(url);
+    const options = {
+      hostname: urlObj.hostname,
+      port: urlObj.port || (urlObj.protocol === "https:" ? 443 : 80),
+      path: urlObj.pathname + urlObj.search,
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Content-Length": Buffer.byteLength(bodyStr),
+        ...headers,
+      },
+    };
+    const req = https.request(options, (res) => {
+      let data = "";
+      res.on("data", (chunk: Buffer) => { data += chunk.toString(); });
+      res.on("end", () => {
+        try { resolve(JSON.parse(data)); }
+        catch { reject(new Error(`Non-JSON (${res.statusCode}): ${data.slice(0, 300)}`)); }
+      });
+    });
+    req.on("error", reject);
+    req.write(bodyStr);
+    req.end();
+  });
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((r) => setTimeout(r, ms));
+}
+
+// ── Scoring helpers ───────────────────────────────────────────────────────
+
+function parseScorerJson(raw: string): RubricScoresWithTotal {
+  const cleaned = raw.replace(/```json\n?/g, "").replace(/```/g, "").trim();
+  const obj = JSON.parse(cleaned);
+  const required = ["usefulness", "trustworthiness", "specificity", "emotional_intelligence",
+    "actionability", "decisiveness", "nuance", "after_effect"];
+  for (const key of required) {
+    if (typeof obj[key] !== "number" || obj[key] < 1 || obj[key] > 5) {
+      throw new Error(`Invalid score for "${key}": ${obj[key]}`);
+    }
+  }
+  return {
+    ...obj,
+    total: computeTotal(obj),
+  };
+}
+
+function averageScores(a: RubricScoresWithTotal, b: RubricScoresWithTotal): RubricScoresWithTotal {
+  const dims = ["usefulness", "trustworthiness", "specificity", "emotional_intelligence",
+    "actionability", "decisiveness", "nuance", "after_effect"] as const;
+  const avg: Record<string, number> = {};
+  for (const d of dims) {
+    avg[d] = Math.round(((a[d] + b[d]) / 2) * 10) / 10;
+  }
+  return {
+    usefulness: avg.usefulness as any,
+    trustworthiness: avg.trustworthiness as any,
+    specificity: avg.specificity as any,
+    emotional_intelligence: avg.emotional_intelligence as any,
+    actionability: avg.actionability as any,
+    decisiveness: avg.decisiveness as any,
+    nuance: avg.nuance as any,
+    after_effect: avg.after_effect as any,
+    total: computeTotal(avg),
+    judge_reasoning: `Consensus of ${JUDGE_A_MODEL} and ${JUDGE_B_MODEL}.`,
+  };
+}
+
+// ── Judge A: GPT-4o-mini ──────────────────────────────────────────────────
+
+async function judgeWithOpenAI(
+  systemPrompt: string,
+  userPrompt: string,
+  modelId: string
+): Promise<RubricScoresWithTotal> {
+  const apiKey = process.env.OPENAI_API_KEY;
+  if (!apiKey) throw new Error("OPENAI_API_KEY not set");
+
+  const resp = await httpPost("https://api.openai.com/v1/chat/completions", {
+    model: modelId,
+    messages: [
+      { role: "system", content: systemPrompt },
+      { role: "user", content: userPrompt },
+    ],
+    max_tokens: 600,
+    temperature: 0.2,
+    response_format: { type: "json_object" },
+  }, { Authorization: `Bearer ${apiKey}` }) as any;
+
+  const content = resp?.choices?.[0]?.message?.content ?? "";
+  return parseScorerJson(content);
+}
+
+// ── Judge B: Gemini 1.5 Flash ─────────────────────────────────────────────
+
+async function judgeWithGemini(
+  systemPrompt: string,
+  userPrompt: string,
+  modelId: string
+): Promise<RubricScoresWithTotal> {
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) throw new Error("GEMINI_API_KEY not set");
+
+  const resp = await httpPost(
+    `https://generativelanguage.googleapis.com/v1beta/models/${modelId}:generateContent?key=${apiKey}`,
+    {
+      contents: [{ parts: [{ text: userPrompt }] }],
+      systemInstruction: { parts: [{ text: systemPrompt }] },
+      generationConfig: {
+        maxOutputTokens: 600,
+        temperature: 0.2,
+        responseMimeType: "application/json",
+      },
+    },
+    {}
+  ) as any;
+
+  const content = resp?.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
+  return parseScorerJson(content);
+}
+
+// ── Score one output ──────────────────────────────────────────────────────
+
+async function scoreOutput(fixturePrompt: string, output: ModelOutput): Promise<Track1Score> {
+  const system = buildJudgeSystemPrompt();
+  const user = buildJudgeUserPrompt(fixturePrompt, output.output);
+
+  let scores_a: RubricScoresWithTotal;
+  let scores_b: RubricScoresWithTotal;
+  let error: string | undefined;
+
+  try {
+    [scores_a, scores_b] = await Promise.all([
+      judgeWithOpenAI(system, user, JUDGE_A_MODEL),
+      judgeWithGemini(system, user, JUDGE_B_MODEL),
+    ]);
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : String(err);
+    console.error(`    [JUDGE-FAIL] ${msg}`);
+    // Provide a zero placeholder so the report can still be generated
+    const zero: RubricScoresWithTotal = {
+      usefulness: 1, trustworthiness: 1, specificity: 1, emotional_intelligence: 1,
+      actionability: 1, decisiveness: 1, nuance: 1, after_effect: 1,
+      total: 1, judge_reasoning: `ERROR: ${msg}`,
+    };
+    scores_a = zero;
+    scores_b = { ...zero };
+    error = msg;
+  }
+
+  return {
+    fixture_id: output.fixture_id,
+    model: output.model,
+    judge_model_a: JUDGE_A_MODEL,
+    judge_model_b: JUDGE_B_MODEL,
+    scores_a,
+    scores_b,
+    consensus: averageScores(scores_a, scores_b),
+    scored_at_iso: new Date().toISOString(),
+    ...(error ? { scoring_error: error } : {}),
+  };
+}
+
+// ── Main ──────────────────────────────────────────────────────────────────
+
+function ensureDir(dir: string): void {
+  if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+}
+
+function scorePath(model: ModelId, fixtureId: string): string {
+  return path.join(OUTPUT_DIR, `score--${model}--${fixtureId}.json`);
+}
+
+async function main(): Promise<void> {
+  ensureDir(OUTPUT_DIR);
+
+  const fixtures = ONLY_FIXTURES
+    ? COMPETITIVE_FIXTURES.filter((f) => ONLY_FIXTURES.includes(f.id))
+    : COMPETITIVE_FIXTURES;
+
+  console.log(`\n═══ RESONANCE Competitive Benchmark — Track 1 Scoring ═══`);
+  console.log(`Judge A: ${JUDGE_A_MODEL}`);
+  console.log(`Judge B: ${JUDGE_B_MODEL}`);
+  console.log(`Inputs: ${INPUTS_DIR}`);
+  console.log(`Output: ${OUTPUT_DIR}\n`);
+
+  let scored = 0;
+  let skipped = 0;
+  let errors = 0;
+
+  for (const fixture of fixtures) {
+    const outputFiles = fs.readdirSync(INPUTS_DIR).filter((f) =>
+      f.endsWith(`--${fixture.id}.json`)
+    );
+
+    for (const file of outputFiles) {
+      const modelOutput: ModelOutput = JSON.parse(
+        fs.readFileSync(path.join(INPUTS_DIR, file), "utf8")
+      );
+
+      if (ONLY_MODELS && !ONLY_MODELS.includes(modelOutput.model)) continue;
+      if (modelOutput.error || !modelOutput.output) {
+        console.log(`  [SKIP] ${modelOutput.model} × ${fixture.id} — no output (error: ${modelOutput.error})`);
+        skipped++;
+        continue;
+      }
+
+      const sp = scorePath(modelOutput.model, fixture.id);
+      if (!OVERWRITE && fs.existsSync(sp)) {
+        console.log(`  [SKIP] ${modelOutput.model} × ${fixture.id} — already scored`);
+        skipped++;
+        continue;
+      }
+
+      console.log(`  [SCORE] ${modelOutput.model} × ${fixture.id}...`);
+      const score = await scoreOutput(fixture.prompt, modelOutput);
+
+      if (score.scoring_error) {
+        errors++;
+        console.error(`    [ERR] ${score.scoring_error}`);
+      } else {
+        const { consensus } = score;
+        console.log(`    [OK] total=${consensus.total} (U:${consensus.usefulness} T:${consensus.trustworthiness} Sp:${consensus.specificity} EI:${consensus.emotional_intelligence} A:${consensus.actionability} D:${consensus.decisiveness} N:${consensus.nuance} AE:${consensus.after_effect})`);
+        scored++;
+      }
+
+      fs.writeFileSync(sp, JSON.stringify(score, null, 2));
+
+      // Rate limit between judge calls
+      await sleep(500);
+    }
+  }
+
+  console.log(`\n═══ Scoring complete ═══`);
+  console.log(`  Scored:  ${scored}`);
+  console.log(`  Skipped: ${skipped}`);
+  console.log(`  Errors:  ${errors}`);
+
+  if (errors > 0) process.exit(1);
+}
+
+main().catch((err) => {
+  console.error("Fatal error:", err);
+  process.exit(1);
+});

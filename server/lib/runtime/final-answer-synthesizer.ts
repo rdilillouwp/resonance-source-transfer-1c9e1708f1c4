@@ -238,6 +238,12 @@ export interface SynthesisResult {
    * never user-facing.
    */
   synthesisFailureDetail?: string | null;
+  /**
+   * Task #1696 — admin-only decision stack detail (Phases 3–5 output).
+   * Stripped from the public synthesizedOutput field; preserved here for
+   * admin session review. Never surfaces in public API responses.
+   */
+  decisionStackDetail?: string;
 }
 
 interface QualityCheckResult {
@@ -7609,6 +7615,55 @@ Output ONLY the restructured content in the required format above. No meta-comme
   }
 }
 
+/**
+ * Task #1696 — splits decision-stack phase output from the clean public output.
+ *
+ * Phases 3–5 in applyIntegratedDecisionStack each append their full report to
+ * synthesizedOutput using ════ section separators. This function strips those
+ * sections so the public output contains only Phase 1+2 content, while
+ * preserving the full stack detail for admin access via decisionStackDetail.
+ *
+ * Additionally sanitizes a set of known internal markers that must not reach
+ * the public API surface ("PHASE STATUS:", "USER INPUT REQUIRED", etc.) and
+ * strips the "inferred estimate: " prefix injected by repairNakedEstimates.
+ */
+export function splitDecisionStackOutput(synthesizedOutput: string): {
+  publicOutput: string;
+  stackDetail: string;
+} {
+  const SEPARATOR_RE = /[═]{4,}/;
+  const match = SEPARATOR_RE.exec(synthesizedOutput);
+
+  let publicOutput: string;
+  let stackDetail: string;
+
+  if (match) {
+    publicOutput = synthesizedOutput.slice(0, match.index).trimEnd();
+    stackDetail = synthesizedOutput.slice(match.index);
+  } else {
+    publicOutput = synthesizedOutput;
+    stackDetail = "";
+  }
+
+  // Defense-in-depth: strip any remaining internal phase markers.
+  // These should not appear in Phase 1+2 content, but guard edge cases.
+  publicOutput = publicOutput
+    .replace(/^PHASE STATUS:[^\n]*/gim, "")
+    .replace(/^USER INPUT REQUIRED[^\n]*/gim, "")
+    .replace(/^CANNOT ASSESS[^\n]*/gim, "")
+    .replace(/^DECISION MONITORING DASHBOARD[^\n]*/gim, "")
+    .replace(/^ADVERSARIAL PRESSURE SIMULATION[^\n]*/gim, "")
+    .replace(/^DECISION COMMITMENT & ACTION BINDING[^\n]*/gim, "")
+    // Strip "inferred estimate: " — internal audit label from repairNakedEstimates,
+    // not appropriate for conversational public output.
+    .replace(/\binferred estimate:\s*/gi, "")
+    // Collapse any blank lines created by the removals above.
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+
+  return { publicOutput, stackDetail };
+}
+
 export async function applyIntegratedDecisionStack(
   result: SynthesisResult,
   userInput: string,
@@ -8058,8 +8113,25 @@ BEGIN.`;
     };
   }
 
+  // Task #1696 — split Phase 3–5 sections from public output.
+  // The decision stack phases each appended their report to synthesizedOutput
+  // via ════ separators. Strip those sections before returning so the public
+  // synthesizedOutput contains only Phase 1+2 content. The full stack detail
+  // is preserved in decisionStackDetail for admin access.
+  const { publicOutput: _1696PublicOutput, stackDetail: _1696StackDetail } =
+    splitDecisionStackOutput(currentResult.synthesizedOutput);
+
+  if (_1696StackDetail.length > 0) {
+    console.log(
+      `[DECISION-STACK][1696] Stripped ${currentResult.synthesizedOutput.length - _1696PublicOutput.length} chars of phase 3–5 detail from public output` +
+      ` (public=${_1696PublicOutput.length} chars, stackDetail=${_1696StackDetail.length} chars)`
+    );
+  }
+
   return {
     ...currentResult,
+    synthesizedOutput: _1696PublicOutput,
+    decisionStackDetail: _1696StackDetail || undefined,
     tokenUsage: {
       prompt: result.tokenUsage.prompt + totalPromptTokens,
       completion: result.tokenUsage.completion + totalCompletionTokens,

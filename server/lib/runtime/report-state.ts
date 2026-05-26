@@ -58,6 +58,18 @@ export interface ReportStateFields {
   runStatus: RunStatus;
   structuralIntegrity: "pass" | "degraded" | "fail";
   answerQuality: AnswerQuality;
+  /**
+   * Task #1698 — Public answer quality: derived from the actual content of the
+   * synthesized output shown to users, NOT from internal execution mechanics.
+   *
+   * Recoverable internal mechanics (retries, phase failures that self-healed,
+   * sharpening modifications, serializer repairs) do NOT degrade this field.
+   * Only genuine output quality failures do: absent output, empty output,
+   * known fallback/error response text, or hardlocked sessions without content.
+   *
+   * When synthesizedOutput is not available at computation time, falls back to answerQuality.
+   */
+  publicAnswerQuality: AnswerQuality;
   certificationStatus: CertificationStatus;
   releaseStatus: ReleaseStatus;
 }
@@ -124,6 +136,69 @@ export function deriveAnswerQuality(
   return "fail";
 }
 
+// ── Task #1698 — Known failure message patterns ────────────────────────────────────────────────
+// These patterns match known fallback/error messages that should result in "fail" public quality.
+// They indicate the engine could not produce a real answer and returned a system-level message.
+const PUBLIC_FAILURE_MESSAGE_PATTERNS = [
+  /we couldn't produce a verified decision/i,
+  /we couldn't produce a verified answer/i,
+  /try resubmitting with more specific details/i,
+  /this question requires factual verification we can't complete/i,
+  /we couldn't complete this analysis/i,
+  /this analysis was halted/i,
+  /this question could not be safely answered/i,
+];
+
+/**
+ * Task #1698 — Derive public answer quality from the actual synthesized output content.
+ *
+ * This evaluates what the user actually SEES, not whether internal mechanics succeeded.
+ * Recoverable internal failures (retries, sharpening modifications, serializer repairs,
+ * phase self-healing) do NOT affect this score — only output content quality does.
+ *
+ * Rules:
+ *   - "fail"        : output absent/empty, output length < 50 chars, or output matches
+ *                     a known failure/fallback message pattern
+ *   - "provisional" : output present but short (< 300 chars), or contains advisory markers
+ *   - "pass"        : output present, ≥ 300 chars, no failure pattern match
+ *
+ * When synthesizedOutput is undefined (backward compat), falls back to answerQuality.
+ */
+export function derivePublicAnswerQuality(
+  synthesizedOutput: string | null | undefined,
+  fallbackAnswerQuality?: AnswerQuality,
+): AnswerQuality {
+  // No output available at computation time — fall back to the internal answerQuality
+  if (synthesizedOutput === undefined) {
+    return fallbackAnswerQuality ?? "provisional";
+  }
+
+  // Null or empty output → genuine quality failure
+  if (!synthesizedOutput || synthesizedOutput.trim().length === 0) {
+    return "fail";
+  }
+
+  const trimmed = synthesizedOutput.trim();
+
+  // Very short output → effectively absent
+  if (trimmed.length < 50) {
+    return "fail";
+  }
+
+  // Known failure/fallback message → genuine quality failure
+  if (PUBLIC_FAILURE_MESSAGE_PATTERNS.some(p => p.test(trimmed))) {
+    return "fail";
+  }
+
+  // Output present but short — provisional
+  if (trimmed.length < 300) {
+    return "provisional";
+  }
+
+  // Substantial output with no failure markers → pass
+  return "pass";
+}
+
 /**
  * Compute the five separated report state fields.
  * Enforces cross-field truth rules before returning (enforceReportTruth).
@@ -133,6 +208,9 @@ export function deriveAnswerQuality(
  * @param outputStatus   - raw session.outputStatus from DB (may be "certified" for old sessions)
  * @param integrityScore - computed integrity score (0–100)
  * @param adaptiveIntelligence - session adaptiveIntelligence JSON
+ * @param synthesizedOutput  - (task #1698) the actual public output shown to users;
+ *   when provided, publicAnswerQuality is derived from output content rather than
+ *   internal mechanics. Omit for backward compat (falls back to answerQuality).
  */
 export function computeReportState(
   sessionStatus: string,
@@ -140,6 +218,7 @@ export function computeReportState(
   outputStatus: string | null | undefined,
   integrityScore: number,
   adaptiveIntelligence: Record<string, unknown> | null | undefined,
+  synthesizedOutput?: string | null,
 ): ReportStateFields {
   // ── runStatus ─────────────────────────────────────────────────────────────
   // Maps DB session.status values to the canonical five RunStatus values.
@@ -273,10 +352,17 @@ export function computeReportState(
     releaseStatus = "released";
   }
 
+  // ── publicAnswerQuality (task #1698) ──────────────────────────────────────
+  // Derived from actual output content when synthesizedOutput is provided.
+  // When not provided (backward compat), falls back to answerQuality so the field
+  // is always present and never undefined.
+  const publicAnswerQuality = derivePublicAnswerQuality(synthesizedOutput, answerQuality);
+
   const fields: ReportStateFields = {
     runStatus,
     structuralIntegrity,
     answerQuality,
+    publicAnswerQuality,
     certificationStatus,
     releaseStatus,
   };
@@ -304,7 +390,7 @@ export function computeReportState(
  *       (enforced in deriveVerdictLabel)
  */
 export function enforceReportTruth(fields: ReportStateFields): ReportStateFields {
-  let { runStatus, structuralIntegrity, answerQuality, certificationStatus, releaseStatus } = fields;
+  let { runStatus, structuralIntegrity, answerQuality, publicAnswerQuality, certificationStatus, releaseStatus } = fields;
 
   // Rule (a): fail quality → always uncertified
   if (answerQuality === "fail") {
@@ -332,7 +418,17 @@ export function enforceReportTruth(fields: ReportStateFields): ReportStateFields
     answerQuality = "provisional";
   }
 
-  return { runStatus, structuralIntegrity, answerQuality, certificationStatus, releaseStatus };
+  // Task #1698 — publicAnswerQuality withheld-state rule:
+  // Same as rule (g): if output is withheld, publicAnswerQuality may not be "pass".
+  // This prevents showing a "pass" public quality badge when the session is withheld.
+  if (!publicAnswerQuality) {
+    publicAnswerQuality = answerQuality;
+  }
+  if (releaseStatus === "withheld" && publicAnswerQuality === "pass") {
+    publicAnswerQuality = "provisional";
+  }
+
+  return { runStatus, structuralIntegrity, answerQuality, publicAnswerQuality, certificationStatus, releaseStatus };
 }
 
 /**
@@ -617,7 +713,10 @@ export function extractReportStateFromSnapshot(
   const certificationStatus = ((snapshot.certificationStatus as CertificationStatus | undefined) ?? "uncertified") as CertificationStatus;
   const releaseStatus = ((snapshot.releaseStatus as ReleaseStatus | undefined) ?? "withheld") as ReleaseStatus;
 
-  return enforceReportTruth({ runStatus, structuralIntegrity, answerQuality, certificationStatus, releaseStatus });
+  // publicAnswerQuality: read from snapshot if present; otherwise fall back to answerQuality
+  const publicAnswerQuality = ((snapshot.publicAnswerQuality as AnswerQuality | undefined) ?? answerQuality) as AnswerQuality;
+
+  return enforceReportTruth({ runStatus, structuralIntegrity, answerQuality, publicAnswerQuality, certificationStatus, releaseStatus });
 }
 
 /**
@@ -655,6 +754,7 @@ export function computeReportStateSnapshotFirst(
       runStatus: "completed",
       structuralIntegrity: "degraded",
       answerQuality: "provisional",
+      publicAnswerQuality: "provisional",
       certificationStatus: "uncertified",
       releaseStatus: "withheld",
     });
@@ -665,6 +765,7 @@ export function computeReportStateSnapshotFirst(
       runStatus: "completed",
       structuralIntegrity: "fail",
       answerQuality: "fail",
+      publicAnswerQuality: "fail",
       certificationStatus: "uncertified",
       releaseStatus: "withheld",
     });

@@ -57,6 +57,7 @@ describe("Fallback-vs-success — degraded never reads as certified", () => {
       runStatus: "completed",
       structuralIntegrity: "pass",
       answerQuality: "pass",
+      publicAnswerQuality: "pass",
       certificationStatus: "certified",
       releaseStatus: "released",
     };
@@ -64,6 +65,7 @@ describe("Fallback-vs-success — degraded never reads as certified", () => {
       runStatus: "completed",
       structuralIntegrity: "degraded",
       answerQuality: "provisional",
+      publicAnswerQuality: "provisional",
       certificationStatus: "uncertified",
       releaseStatus: "advisory_only",
     };

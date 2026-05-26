@@ -3125,6 +3125,11 @@ Return ONLY the question text, nothing else.`,
         synthesisOutputChars: synthResult.synthesizedOutput.length,
         synthesisProvider: synthProviderReceipts.length > 0 ? synthProviderReceipts[0] : null,
         synthesisStatus: "succeeded",
+        // Task #1696 — admin-only decision stack detail (Phases 3–5).
+        // Stripped from the public synthesizedOutput; stored here for admin session review.
+        ...(synthResult.decisionStackDetail
+          ? { decisionStackDetail: synthResult.decisionStackDetail }
+          : {}),
       }).catch((stampErr: unknown) => {
         const stampErrMsg = stampErr instanceof Error ? stampErr.message : String(stampErr);
         console.error(

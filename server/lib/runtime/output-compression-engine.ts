@@ -1,6 +1,147 @@
 
 export type DisplayMode = "QUICK" | "STANDARD" | "DEEP";
 
+// ── T006: Deterministic artifact phrase removal ───────────────────────────────────────────────────
+
+/**
+ * LLM-cadence filler phrases that add no signal and inflate word count.
+ * Applied deterministically before any structural compression.
+ */
+const ARTIFACT_PHRASES: Array<{ pattern: RegExp; replacement: string }> = [
+  // Throat-clearing openers
+  { pattern: /\bIt(?:'s| is) (?:worth noting|important to note|worth mentioning) that\b[,.]?\s*/gi, replacement: "" },
+  { pattern: /\bIt (?:should|must|needs? to) be noted that\b[,.]?\s*/gi, replacement: "" },
+  { pattern: /\bI(?:'d| would) like to (?:note|point out|highlight) that\b[,.]?\s*/gi, replacement: "" },
+  { pattern: /\bAs (?:I )?(?:previously )?mentioned(?: above| earlier| before)?[,.]?\s*/gi, replacement: "" },
+  { pattern: /\bAs (?:previously )?(?:discussed|noted|stated|outlined)(?: above| earlier| before)?[,.]?\s*/gi, replacement: "" },
+  // Filler transitions
+  { pattern: /\bThat being said[,.]?\s*/gi, replacement: "" },
+  { pattern: /\bHaving said that[,.]?\s*/gi, replacement: "" },
+  { pattern: /\bWith that (?:in mind|said)[,.]?\s*/gi, replacement: "" },
+  { pattern: /\bAt the end of the day[,.]?\s*/gi, replacement: "" },
+  { pattern: /\bIt goes without saying that\s*/gi, replacement: "" },
+  { pattern: /\bNeedless to say[,.]?\s*/gi, replacement: "" },
+  // Weak intensifiers (sentence-start only — avoid removing mid-sentence uses)
+  { pattern: /^Of course[,.]?\s+/gim, replacement: "" },
+  { pattern: /^Obviously[,.]?\s+/gim, replacement: "" },
+  { pattern: /^Certainly[,.]?\s+/gim, replacement: "" },
+  { pattern: /^Absolutely[,.]?\s+/gim, replacement: "" },
+  { pattern: /^Undeniably[,.]?\s+/gim, replacement: "" },
+  // Summary openers (when leading a line — headings handle this via section parsing)
+  { pattern: /^In (?:conclusion|summary|closing)[,.]?\s*/gim, replacement: "" },
+  { pattern: /^To summarize[,.]?\s*/gim, replacement: "" },
+  { pattern: /^To conclude[,.]?\s*/gim, replacement: "" },
+  // Padding rephrases
+  { pattern: /\bIn other words[,.]?\s*/gi, replacement: "" },
+  { pattern: /\bTo put it (?:simply|differently|another way)[,.]?\s*/gi, replacement: "" },
+  { pattern: /\bSo to speak[,.]?\s*/gi, replacement: "" },
+];
+
+export interface CompressToTargetResult {
+  text: string;
+  wordCount: number;
+  compressed: boolean;
+  structuralElementsPreserved: boolean;
+}
+
+/**
+ * Strips deterministic LLM-cadence filler phrases from text.
+ * Safe to run on any output — does not alter structural sections or bullets.
+ */
+export function removeArtifactPhrases(text: string): string {
+  if (!text) return text;
+  let result = text;
+  for (const { pattern, replacement } of ARTIFACT_PHRASES) {
+    pattern.lastIndex = 0;
+    result = result.replace(pattern, replacement);
+  }
+  // Clean up artifacts of removal: multiple spaces, dangling punctuation, orphan sentence starts
+  result = result
+    .replace(/[ \t]{2,}/g, " ")                    // collapse internal whitespace
+    .replace(/^\s+$/gm, "")                         // collapse blank-only lines
+    .replace(/\n{3,}/g, "\n\n")                     // max one blank line
+    .replace(/\. ([a-z])/g, (_, c: string) => `. ${c.toUpperCase()}`) // capitalise sentence starts
+    .trim();
+  return result;
+}
+
+function _countWordsInternal(text: string): number {
+  return text.trim().split(/\s+/).filter(w => w.length > 0).length;
+}
+
+/**
+ * Compresses text to fit within a word-count target band using a purely deterministic
+ * two-pass approach:
+ *   1. Artifact phrase removal
+ *   2. Progressive section condensation (first-sentence retention per paragraph)
+ *
+ * Structural anchor elements (first two sections, all bullets) are always preserved.
+ * If the input is already within [targetMin, targetMax], it is returned unchanged.
+ * If below targetMin, it is returned unchanged (expansion is not performed here).
+ */
+export function compressToWordTarget(
+  text: string,
+  targetMin: number = 200,
+  targetMax: number = 450,
+): CompressToTargetResult {
+  if (!text) return { text, wordCount: 0, compressed: false, structuralElementsPreserved: true };
+
+  const initial = _countWordsInternal(text);
+
+  if (initial >= targetMin && initial <= targetMax) {
+    return { text, wordCount: initial, compressed: false, structuralElementsPreserved: true };
+  }
+  if (initial < targetMin) {
+    // Below minimum — do not compress further; return as-is
+    return { text, wordCount: initial, compressed: false, structuralElementsPreserved: true };
+  }
+
+  // Pass 1: strip artifact phrases
+  let result = removeArtifactPhrases(text);
+  const afterPass1 = _countWordsInternal(result);
+  if (afterPass1 <= targetMax) {
+    return { text: result, wordCount: afterPass1, compressed: true, structuralElementsPreserved: true };
+  }
+
+  // Pass 2: progressive section condensation
+  const sections = parseSections(result);
+
+  const condensed = sections.map((section, i) => {
+    // Always preserve structural anchors: first 2 sections, all internal sections
+    if (i < 2 || section.isInternal) return section;
+
+    const lines = section.content.split("\n");
+    const keptLines: string[] = [];
+    for (const line of lines) {
+      const trimmed = line.trim();
+      if (!trimmed) { keptLines.push(""); continue; }
+      const isBullet = /^[-•*]\s/.test(trimmed) || /^\d+[.)]\s/.test(trimmed);
+      if (isBullet) {
+        keptLines.push(line); // always keep bullets verbatim
+      } else {
+        // Keep only the first sentence of prose paragraphs
+        const firstSentence = trimmed.match(/^[^.!?]+[.!?]/)?.[0] ?? trimmed;
+        keptLines.push(firstSentence);
+      }
+    }
+    return { ...section, content: keptLines.join("\n") };
+  });
+
+  const rebuilt = condensed
+    .filter(s => !s.isInternal)
+    .map(s => [s.heading ? `**${s.heading}**` : "", s.content].filter(Boolean).join("\n"))
+    .join("\n\n")
+    .trim();
+
+  const finalCount = _countWordsInternal(rebuilt);
+  return {
+    text: rebuilt,
+    wordCount: finalCount,
+    compressed: true,
+    structuralElementsPreserved: true,
+  };
+}
+
 export interface DecisiveReasoningElement {
   type: "conclusion" | "tradeoff" | "assumption" | "causal_chain" | "conflict" | "recommendation";
   content: string;
@@ -31,7 +172,12 @@ const DEEP_REQUEST_PATTERNS = [
   /\bexhaustive\b/i,
 ];
 
-const SECTION_HEADING_PATTERN = /^#{1,4}\s+(.+)|^\*\*([A-Z][A-Z\s&]+)\*\*$|^([A-Z][A-Z\s_&]{3,}[A-Z])$/;
+// Matches:
+//   ## Markdown headings
+//   **Bold title-case headings** (e.g. "**Decision**", "**Why this is the right call**")
+//   **BOLD ALL-CAPS HEADINGS**
+//   PLAIN ALL-CAPS HEADINGS
+const SECTION_HEADING_PATTERN = /^#{1,4}\s+(.+)|^\*\*([A-Za-z][^*\n]{0,80})\*\*$|^([A-Z][A-Z\s_&]{3,}[A-Z])$/;
 
 interface ParsedSection {
   heading: string;
@@ -325,9 +471,9 @@ export function compressOutput(
   mode: DisplayMode,
   _auditData?: Record<string, unknown>
 ): CompressionResult {
-  const sourceText = sanitizedOutput || fullProtocolOutput;
+  const rawSourceText = sanitizedOutput || fullProtocolOutput;
 
-  if (!sourceText) {
+  if (!rawSourceText) {
     return {
       renderedOutput: null,
       displayMode: mode,
@@ -338,6 +484,9 @@ export function compressOutput(
       compressedSections: [],
     };
   }
+
+  // T006: Deterministic artifact phrase removal pass — runs before structural rendering
+  const sourceText = removeArtifactPhrases(rawSourceText);
 
   const decisive = extractDecisiveElements(sourceText);
 
