@@ -76,7 +76,7 @@ import {
 } from "./synthesis-progress";
 import { runPersonalAdvisoryQualityGate } from "./personal-advisory-quality-gate";
 import type { AuthoritativeSynthesisState } from "./authoritative-synthesis-state";
-import { enforceDecisionOpensFirst, classifyDecisionOutputDomain } from "./decision-serializers";
+import { enforceDecisionOpensFirst, classifyDecisionOutputDomain, getDomainWhyGuidance } from "./decision-serializers";
 
 function errMsg(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
@@ -2536,6 +2536,11 @@ function buildSynthesisPrompt(input: SynthesisInput): string {
     ? `\nDOMAIN BOUNDARY: This prompt belongs to the "${synthDomain}" domain. Your output must use ONLY terminology, risks, and scenarios relevant to "${synthDomain}". Do NOT introduce concepts from unrelated domains (e.g., startup terminology in a compliance context, or regulatory language in a career context). Cross-domain contamination is a synthesis failure.\n`
     : "";
 
+  // Task #1700: Domain-aware anti-cadence instructions — injected BEFORE generation so the LLM
+  // avoids default balanced-perspective rhetoric in the first place (not just post-hoc detection).
+  const _1700Domain = classifyDecisionOutputDomain(input.originalUserInput);
+  const domainWhyGuidance = `\n${getDomainWhyGuidance(_1700Domain)}\n`;
+
   const questionShape = classifyQuestionShape(input.originalUserInput);
   const formatDirective = buildFormatDirective(questionShape);
 
@@ -2573,7 +2578,7 @@ ${PRIORITY_ENFORCEMENT}
 ${ANTI_GENERIC_FILTER}
 
 ${SYNTHESIS_QUALITY_ENFORCEMENT}${_domainVoice1576}
-${decisionContract}${domainBoundary}
+${decisionContract}${domainBoundary}${domainWhyGuidance}
 ORIGINAL USER QUESTION:
 ${input.originalUserInput}
 
@@ -2745,6 +2750,10 @@ function buildRoutePromptHeader(input: SynthesisInput, phaseContent: string, str
     ? `\nDOMAIN BOUNDARY: This prompt belongs to the "${synthDomain}" domain. Use ONLY terminology, risks, and scenarios relevant to "${synthDomain}". Do NOT introduce concepts from unrelated domains.\n`
     : "";
 
+  // Task #1700: Domain-aware anti-cadence instructions — injected BEFORE generation.
+  const _1700RouteDomain = classifyDecisionOutputDomain(input.originalUserInput);
+  const routeDomainWhyGuidance = `\n${getDomainWhyGuidance(_1700RouteDomain)}\n`;
+
   const questionShape = classifyQuestionShape(input.originalUserInput);
   const formatDirective = buildFormatDirective(questionShape);
 
@@ -2768,7 +2777,7 @@ ${PRIORITY_ENFORCEMENT}
 ${ANTI_GENERIC_FILTER}
 
 ${SYNTHESIS_QUALITY_ENFORCEMENT}${_routeDomainVoice1576}
-${domainBoundary}
+${domainBoundary}${routeDomainWhyGuidance}
 ORIGINAL USER QUESTION:
 ${input.originalUserInput}
 

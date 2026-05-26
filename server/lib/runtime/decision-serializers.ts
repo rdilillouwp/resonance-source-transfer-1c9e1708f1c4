@@ -385,6 +385,109 @@ export function containsLlmCadence(why: string): boolean {
 }
 
 /**
+ * Task #1700 — Domain-aware WHY prompt guidance.
+ *
+ * Returns domain-specific anti-cadence and rhetorical instructions for injection
+ * into the synthesis prompt BEFORE the LLM generates the WHY field. This prevents
+ * the LLM from producing its default balanced-perspective, structured-essay cadence
+ * ("on one hand / on the other hand", "ultimately depends on your values") in the
+ * first place — rather than relying solely on post-generation detection and replacement.
+ *
+ * Instructions explicitly NAME the forbidden patterns so the LLM recognizes and
+ * avoids them, not just "be natural" or "be direct."
+ *
+ * @internal — exported for unit testing and prompt injection
+ */
+export function getDomainWhyGuidance(domain: DecisionOutputDomain): string {
+  switch (domain) {
+    case "grief_loss":
+      return `
+WHY FIELD — GRIEF/LOSS DOMAIN (NON-NEGOTIABLE):
+- Acknowledgment of emotional weight PRECEDES any analysis. Do NOT open with action items, timelines, or tradeoff cost analysis.
+- FORBIDDEN PATTERNS — do not produce these under any circumstances:
+  · "On one hand... on the other hand" — this is a grief situation, not a pros/cons comparison
+  · "Ultimately it depends on your values" — the situation has weight, not undecided values
+  · "The timing dimension matters" / "cost of delay" — grief has no optimal schedule
+  · "Acting wrong is recoverable; acting too late" — do not impose urgency where none exists
+  · "What to do next" obligation framing — no mandatory action roadmaps
+- Pacing: slow, grounded, specific. No structured-essay intro/body/conclusion rhythm.
+- Tone: weight without resolution pressure. Do not try to "fix" grief with strategy.
+`.trim();
+
+    case "relationship":
+      return `
+WHY FIELD — RELATIONSHIP DOMAIN (NON-NEGOTIABLE):
+- Psychologically observant. Hold the complexity without collapsing it into a verdict.
+- FORBIDDEN PATTERNS — do not produce these under any circumstances:
+  · "On one hand... on the other hand" — relationships are not pros/cons lists
+  · "Ultimately it depends on your values/priorities" — the situation has a real shape; name it
+  · "Both sides have valid points" / "both are valid considerations" — this is a non-answer
+  · "It's important to consider both" framing
+  · Career-domain language: "opportunity cost", "timing window", "cost of delay", "acting too late"
+  · Generic relationship advice ("communication", "boundaries") unless the user named those
+- Pacing: holds tension rather than resolving it prematurely. Two true things can coexist.
+- Tone: observant and specific to the relational dynamic described, not generic.
+`.trim();
+
+    case "health_values":
+      return `
+WHY FIELD — HEALTH/ETHICS/VALUES DOMAIN (NON-NEGOTIABLE):
+- Tension-aware. Both paths carry real costs; acknowledge this before analysis.
+- FORBIDDEN PATTERNS — do not produce these under any circumstances:
+  · "On one hand... on the other hand" — name the tension directly, don't balance-sheet it
+  · "Ultimately it depends on your values" — describe what the values conflict actually is
+  · "The timing dimension matters" — medical and ethical decisions are not opportunity windows
+  · "Cost of delay" framing applied to medical or ethical choices
+  · Business/career/startup language imposed on medical or ethical situations
+  · Premature resolution that papers over genuine moral or clinical weight
+- Pacing: deliberate. Resolution should feel earned, not compressed.
+- Tone: sober, stakes-aware, specific to the actual situation. Not moralistic.
+`.trim();
+
+    case "financial":
+      return `
+WHY FIELD — FINANCIAL DOMAIN (NON-NEGOTIABLE):
+- Math-grounded. The numbers and asymmetries drive the analysis, not emotional hedging.
+- FORBIDDEN PATTERNS — do not produce these under any circumstances:
+  · "On one hand... on the other hand" balanced framing — show the math asymmetry instead
+  · "Ultimately it depends on your values" — financial decisions have calculable consequences
+  · "Consider both options carefully" without a directional conclusion
+  · Emotional language imported from non-financial contexts
+  · Generic financial advice not grounded in the specific numbers or structure named
+- Pacing: direct, compressed, asymmetry-first. Name the specific recoverable vs unrecoverable gap.
+- Tone: precise, tradeoff-focused. No hedging padded with balanced framing.
+`.trim();
+
+    case "startup":
+      return `
+WHY FIELD — STARTUP DOMAIN (NON-NEGOTIABLE):
+- Operationally compressed. Constraint-driven. Urgency is real; name the constraint directly.
+- FORBIDDEN PATTERNS — do not produce these under any circumstances:
+  · "On one hand... on the other hand" — operators make calls, not balance sheets
+  · "Ultimately it depends on your situation/priorities" — startup windows are time-bounded; name them
+  · "Consider both paths carefully" without a conclusion
+  · Generic business advice not grounded in the specific operational constraint
+  · Structured-essay paragraph rhythm (intro → balanced body → hedged conclusion)
+- Pacing: short sentences. Operational urgency. No philosophical hedging.
+- Tone: compressed, specific, constraint-first.
+`.trim();
+
+    default:
+      return `
+WHY FIELD — DECISION DOMAIN (NON-NEGOTIABLE):
+- FORBIDDEN PATTERNS — do not produce these under any circumstances:
+  · "On one hand... on the other hand" balancing — take a position, name the deciding variable
+  · "Ultimately it depends on your values/situation/priorities" — this is a non-answer; resolve it
+  · "Both options have merit" without reaching a conclusion
+  · "It's important to consider both" framing
+  · Structured-essay paragraph rhythm: intro → equal coverage of both sides → hedged conclusion
+- The WHY must open with the deciding variable — the single factor that makes this call correct NOW.
+- Pacing: committed, direct. Reasoning should feel compressed and specific, not surveyed.
+`.trim();
+  }
+}
+
+/**
  * Task #1697/#1700 — Domain-aware WHY template.
  * Returns a domain-specific WHY body when the LLM output fails quality checks
  * or contains LLM-native cadence patterns. Replaces the generic 4-element template
