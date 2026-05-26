@@ -309,24 +309,29 @@ function deriveTensionConstraint(decision: string, context: string): { shortForm
   const text = (decision + " " + context).toLowerCase();
   const isStaying = /\b(?:stay|remain|keep|decline|hold|avoid|pass on|pass up)\b/i.test(decision);
 
+  // Labels are intentionally neutral so they read correctly across all decision types
+  // (career, business, personal finance, etc.) without requiring domain detection.
+  // Career-specific phrases like "current role" and "new role" were removed because
+  // this function is a universal fallback — injecting career copy into a business or
+  // personal-finance decision produces nonsensical output.
   const axes = [
     {
       name: "growth",
       score: (text.match(/\b(?:stable|stability|manageable|current role|stagnant|stagnation|plateau|comfort zone|not growing|limited growth)\b/g) || []).length
            + (text.match(/\b(?:grow|growing|growth|advance|advancement|career|forward|progress|trajectory|potential|opportunity)\b/g) || []).length,
-      forwardConstraint: "Limited growth in the current role",
-      stayConstraint:    "Career risk in the alternative path",
+      forwardConstraint: "The long-term upside ceiling of the current path",
+      stayConstraint:    "The execution risk of the alternative path",
       forwardOverride:   "short-term stability",
-      stayOverride:      "potential career advancement",
+      stayOverride:      "the potential upside of moving forward",
       horizon:           "long-term",
     },
     {
       name: "pressure",
       score: (text.match(/\b(?:pressure|demanding|demands|stress|burnout|intense|overload|workload|exhaustion|overwhelm)\b/g) || []).length
            + (text.match(/\b(?:balance|flexibility|manageable|recovery|sustainable|lighter)\b/g) || []).length,
-      forwardConstraint: "Increased pressure in the new role",
-      stayConstraint:    "Sustained pressure in the current role",
-      forwardOverride:   "career acceleration",
+      forwardConstraint: "The compounding cost of sustained pressure",
+      stayConstraint:    "The operational load of the alternative path",
+      forwardOverride:   "near-term resource availability",
       stayOverride:      "near-term stability",
       horizon:           "near-term",
     },
@@ -334,20 +339,20 @@ function deriveTensionConstraint(decision: string, context: string): { shortForm
       name: "financial",
       score: (text.match(/\b(?:lower pay|underpaid|pay gap|compensation gap|salary cut|pay cut|current income)\b/g) || []).length
            + (text.match(/\b(?:higher pay|higher-paying|salary|compensation|income|earnings|bonus|raise|financial)\b/g) || []).length,
-      forwardConstraint: "Lower compensation in the current role",
-      stayConstraint:    "Financial risk of the new role",
-      forwardOverride:   "near-term security",
-      stayOverride:      "higher earnings potential",
+      forwardConstraint: "The financial exposure of the chosen path",
+      stayConstraint:    "The financial risk of the alternative approach",
+      forwardOverride:   "near-term financial stability",
+      stayOverride:      "the higher upside of moving forward",
       horizon:           "long-term",
     },
     {
       name: "flexibility",
       score: (text.match(/\b(?:inflexible|rigid|demanding schedule|long hours|time demands|commute|travel requirement)\b/g) || []).length
            + (text.match(/\b(?:freedom|flexibility|flexible|autonomy|work-life|remote|hybrid|schedule)\b/g) || []).length,
-      forwardConstraint: "Reduced flexibility in the new role",
-      stayConstraint:    "Lack of flexibility in the current role",
-      forwardOverride:   "career momentum",
-      stayOverride:      "schedule freedom",
+      forwardConstraint: "The constraint on available options",
+      stayConstraint:    "The rigidity of the current path",
+      forwardOverride:   "current operational capacity",
+      stayOverride:      "strategic agility",
       horizon:           "near-term",
     },
     {
