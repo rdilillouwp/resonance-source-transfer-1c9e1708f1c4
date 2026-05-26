@@ -99,8 +99,8 @@ describe("classifyCompressionMode", () => {
     ],
     [
       "I'm a whistleblower and need to decide whether to report misconduct at my company",
-      "clinical",
-      "ethics/whistleblower → clinical",
+      "reflective",
+      "ethics/whistleblower → reflective",
     ],
     [
       "Our startup has 4 months of runway and we need to decide whether to raise a Series A now",
@@ -129,8 +129,8 @@ describe("classifyCompressionMode", () => {
     ],
     [
       "Tell me about the history of the Roman Empire.",
-      "general",
-      "no domain match → general",
+      "decisive",
+      "no domain match → decisive (cognitive-mode default)",
     ],
   ];
 
@@ -140,8 +140,8 @@ describe("classifyCompressionMode", () => {
     });
   }
 
-  test("empty input classifies to general", () => {
-    expect(classifyCompressionMode("")).toBe("general");
+  test("empty input classifies to decisive (cognitive-mode delegation default)", () => {
+    expect(classifyCompressionMode("")).toBe("decisive");
   });
 });
 

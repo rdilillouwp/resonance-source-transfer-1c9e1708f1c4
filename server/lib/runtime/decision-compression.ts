@@ -26,6 +26,7 @@
 
 import { callOpenAI } from "./providers/openai";
 import { LOCKED_SECTION_TITLES, validateLockedFormat } from "./decision-serializers";
+import { detectCognitiveMode as _detectCognitiveMode1701 } from "./cognitive-mode";
 
 // ── Compression modes ────────────────────────────────────────────────────────────────────────────
 
@@ -44,43 +45,39 @@ export type CompressionMode =
   | "general";      // Default fallback
 
 /**
- * Simple lexical classifier for compression mode.
- * Task #1701 (Cognitive modes) will override this with its richer classifier.
+ * Classifies the compression mode for a user input.
+ *
+ * Task #1701 (Cognitive modes) — now delegates to `detectCognitiveMode` from
+ * the richer cognitive-mode classifier, mapping the 7-mode result to the 6
+ * compression-mode vocabulary. This eliminates the previous duplicate lexical
+ * detector and ensures compression targets stay consistent with delivery mode.
+ *
+ * Mapping:
+ *   compassionate → compassionate
+ *   reflective    → reflective
+ *   clinical      → clinical
+ *   strategic     → strategic
+ *   decisive      → decisive
+ *   adversarial   → decisive (adversarial prompts are structurally decision-shaped)
+ *   philosophical → reflective (philosophical prompts need lighter compression)
  */
 export function classifyCompressionMode(userInput: string): CompressionMode {
-  const lower = (userInput || "").toLowerCase();
-
-  // Grief/loss — lightest compression (emotional resonance needs space)
-  if (/\b(died|death|dying|passed away|lost (my|our|a)\b|miscarriage|bereavement|grieving|grief|widow|widower|mourn\w*|bereave\w*|suicide\b|suicidal)\b/i.test(lower)) {
-    return "compassionate";
+  try {
+    const { mode } = _detectCognitiveMode1701(userInput);
+    switch (mode) {
+      case "compassionate": return "compassionate";
+      case "reflective":    return "reflective";
+      case "clinical":      return "clinical";
+      case "strategic":     return "strategic";
+      case "decisive":      return "decisive";
+      case "adversarial":   return "decisive";
+      case "philosophical": return "reflective";
+      default:              return "general";
+    }
+  } catch {
+    // Defensive fallback — should never fire unless cognitive-mode is broken.
+    return "general";
   }
-
-  // Relationship — compassionate register
-  if (/\b(partner|spouse|husband|wife|marriage|divorce|breakup|break[ -]up|boyfriend|girlfriend|cheating|infidelity|affair)\b/i.test(lower)) {
-    return "compassionate";
-  }
-
-  // Philosophical / introspective — reflective register
-  if (/\b(meaning|purpose|identity|who am i|existential|life satisfaction|values|fulfillment|authentic|worth living|regret)\b/i.test(lower)) {
-    return "reflective";
-  }
-
-  // Health / ethics / clinical
-  if (/\b(diagnosis|treatment|medical|hospital|cancer|disability|mental health|dementia|alzheimer|chronic|terminal|ethics|moral\w*|conscience|whistleblow\w*)\b/i.test(lower)) {
-    return "clinical";
-  }
-
-  // Startup / strategic
-  if (/\b(startup|founder|runway|b2b|saas|investor|venture|series [a-d]|co-?founder|bootstrap|arr|burn rate|strategic (decision|direction|choice|pivot)|go.?to.?market)\b/i.test(lower)) {
-    return "strategic";
-  }
-
-  // Decisive — binary decisions, career, financial
-  if (/\b(should i|do i|job|career|salary|quit|resign|debt|savings|invest\w*|money|loan|mortgage)\b/i.test(lower)) {
-    return "decisive";
-  }
-
-  return "general";
 }
 
 /**

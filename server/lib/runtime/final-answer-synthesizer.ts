@@ -77,6 +77,7 @@ import {
 import { runPersonalAdvisoryQualityGate } from "./personal-advisory-quality-gate";
 import type { AuthoritativeSynthesisState } from "./authoritative-synthesis-state";
 import { enforceDecisionOpensFirst, classifyDecisionOutputDomain, getDomainWhyGuidance } from "./decision-serializers";
+import { type CognitiveMode, getCognitiveModeDeliveryProfile } from "./cognitive-mode";
 
 function errMsg(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
@@ -147,6 +148,13 @@ export interface SynthesisInput {
    * unchanged.
    */
   authoritativeSynthesisState?: AuthoritativeSynthesisState | null;
+  /**
+   * Task #1701: Detected cognitive mode for this synthesis run.
+   * Injected into both buildSynthesisPrompt and buildRoutePromptHeader as
+   * mode-specific delivery instructions before the LLM call.
+   * When null/absent, no cognitive-mode block is injected (pre-v1 behavior).
+   */
+  cognitiveMode?: CognitiveMode | null;
 }
 
 export interface BreachTrace {
@@ -2541,6 +2549,13 @@ function buildSynthesisPrompt(input: SynthesisInput): string {
   const _1700Domain = classifyDecisionOutputDomain(input.originalUserInput);
   const domainWhyGuidance = `\n${getDomainWhyGuidance(_1700Domain)}\n`;
 
+  // Task #1701: Cognitive mode delivery profile — injected after domain guidance.
+  // Shapes cognitive framing and register for the full synthesis call.
+  // Empty string when cognitiveMode is absent (pre-v1 call sites).
+  const _1701CognitiveModeBlock = input.cognitiveMode
+    ? `\n${getCognitiveModeDeliveryProfile(input.cognitiveMode)}\n`
+    : "";
+
   const questionShape = classifyQuestionShape(input.originalUserInput);
   const formatDirective = buildFormatDirective(questionShape);
 
@@ -2578,7 +2593,7 @@ ${PRIORITY_ENFORCEMENT}
 ${ANTI_GENERIC_FILTER}
 
 ${SYNTHESIS_QUALITY_ENFORCEMENT}${_domainVoice1576}
-${decisionContract}${domainBoundary}${domainWhyGuidance}
+${decisionContract}${domainBoundary}${domainWhyGuidance}${_1701CognitiveModeBlock}
 ORIGINAL USER QUESTION:
 ${input.originalUserInput}
 
@@ -2754,6 +2769,11 @@ function buildRoutePromptHeader(input: SynthesisInput, phaseContent: string, str
   const _1700RouteDomain = classifyDecisionOutputDomain(input.originalUserInput);
   const routeDomainWhyGuidance = `\n${getDomainWhyGuidance(_1700RouteDomain)}\n`;
 
+  // Task #1701: Cognitive mode delivery profile for route-specific prompt builders.
+  const _1701RouteCognitiveModeBlock = input.cognitiveMode
+    ? `\n${getCognitiveModeDeliveryProfile(input.cognitiveMode)}\n`
+    : "";
+
   const questionShape = classifyQuestionShape(input.originalUserInput);
   const formatDirective = buildFormatDirective(questionShape);
 
@@ -2777,7 +2797,7 @@ ${PRIORITY_ENFORCEMENT}
 ${ANTI_GENERIC_FILTER}
 
 ${SYNTHESIS_QUALITY_ENFORCEMENT}${_routeDomainVoice1576}
-${domainBoundary}${routeDomainWhyGuidance}
+${domainBoundary}${routeDomainWhyGuidance}${_1701RouteCognitiveModeBlock}
 ORIGINAL USER QUESTION:
 ${input.originalUserInput}
 

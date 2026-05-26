@@ -2975,13 +2975,35 @@ Return ONLY the question text, nothing else.`,
           }
         }
 
+        // Task #1701 — Cognitive mode detection.
+        // Runs before synthesis; errors are swallowed so mode detection cannot
+        // break finalization. Prefix-stripped input is used for synthesis when
+        // "challenge:" (adversarial) or "explore:" (philosophical) is present.
+        let _1701CognitiveMode: import("./cognitive-mode").CognitiveMode | null = null;
+        let _1701SynthInput = synthOriginalInput;
+        try {
+          const { detectCognitiveMode: _detectMode1701 } = await import("./cognitive-mode");
+          const _detected1701 = _detectMode1701(
+            synthOriginalInput,
+            synthLockedRouteFamily ?? synthRouteProfile,
+          );
+          _1701CognitiveMode = _detected1701.mode;
+          _1701SynthInput = _detected1701.synthesisInput;
+        } catch (_cmErr1701) {
+          console.warn(
+            `[COGNITIVE-MODE][1701] Session ${sessionId}: mode detection failed (non-fatal) —`,
+            _cmErr1701 instanceof Error ? _cmErr1701.message : String(_cmErr1701),
+          );
+        }
+
         const collected = await withSynthesisReceiptCollection(() => synthesizeFinalAnswer({
-          originalUserInput: synthOriginalInput,
+          originalUserInput: _1701SynthInput,
           phaseOutputs: synthPhaseOutputsWithDiscard,
           standardOutput: synthStandard,
           routeProfile: synthRouteProfile,
           lockedRouteFamily: synthLockedRouteFamily,
           authoritativeSynthesisState: _synthASSState,
+          cognitiveMode: _1701CognitiveMode,
           integrityScore: 0,
           totalRetries: 0,
           completionStatus: "completed",
@@ -3125,6 +3147,8 @@ Return ONLY the question text, nothing else.`,
         synthesisOutputChars: synthResult.synthesizedOutput.length,
         synthesisProvider: synthProviderReceipts.length > 0 ? synthProviderReceipts[0] : null,
         synthesisStatus: "succeeded",
+        // Task #1701 — cognitive mode stored for admin review and accuracy auditing.
+        ...(_1701CognitiveMode ? { cognitiveMode: _1701CognitiveMode } : {}),
         // Task #1696 — admin-only decision stack detail (Phases 3–5).
         // Stripped from the public synthesizedOutput; stored here for admin session review.
         ...(synthResult.decisionStackDetail
