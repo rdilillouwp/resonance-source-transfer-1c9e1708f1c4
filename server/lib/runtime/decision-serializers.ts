@@ -291,7 +291,7 @@ function sanitizeConstraintForTemplate(constraint: string): string {
   //   (a) Positive guard — phrase must open with article, gerund, or common noun-starter.
   //   (b) Negative guard — phrase must NOT open with a bare present-tense verb.
   const ARTICLE_GERUND_NOUN_START =
-    /^(?:the\s|a\s|an\s|[\w]+ing\s|[\w]+ness\b|[\w]+tion\b|[\w]+ity\b|[\w]+ment\b|[A-Z]{2,}|financial|parental|professional|personal|physical|emotional|legal|medical|structural|time|lack|absence|risk|pressure|trade|cost|debt|cash|income|career|family|health|market|resource|schedule|contract|current|prior|ongoing|available)/;
+    /^(?:the\s|a\s|an\s|[\w]+ing\s|[\w]+ed\s|[\w]+ness\b|[\w]+tion\b|[\w]+ity\b|[\w]+ment\b|[A-Z]{2,}|financial|parental|professional|personal|physical|emotional|legal|medical|structural|time|lack|absence|risk|pressure|trade|cost|debt|cash|income|career|family|health|market|resource|schedule|contract|current|prior|ongoing|available)/;
   const startsWithBareVerb = /^(?:need|want|have|keep|stay|leave|take|start|stop|remain|continue|accept|decline|commit|pursue|reject|hold|choose|decide|go|do|make|get|give|put|set|run|let|come|see|try|use|find|know|think|feel|become|show|hear|help|talk|work|move|pay|meet|include|believe|allow|lead|understand|watch|follow|develop|create|provide|consider|appear|suggest|require|build|bring|establish|offer|expect|serve|turn|grow|add|change|reduce|increase|support|apply|enable)\b/i;
   if (!s || s.length < 4 || !ARTICLE_GERUND_NOUN_START.test(s) || startsWithBareVerb.test(s)) {
     return "the binding constraint";
@@ -418,7 +418,11 @@ function buildSemanticWhy(
   const echoesConstraint = isWhyEchoingConstraint(llmWhy, effectiveConstraint);
   const sentences = countSentences(llmWhy);
 
-  if (!contaminated && !echoesConstraint && sentences >= 2 && llmWhy.length > 150) {
+  // Pass through if: clean + not echoing + (≥2 sentences at 150 chars, OR 1 very long sentence at 250 chars).
+  // A single substantive sentence (250+ chars) is legitimate — the 2-sentence floor was causing
+  // good LLM WHY content to be discarded and replaced with a generic template.
+  const passesLength = (sentences >= 2 && llmWhy.length > 150) || (sentences >= 1 && llmWhy.length > 250);
+  if (!contaminated && !echoesConstraint && passesLength) {
     console.log(`[LOCKED-BUILDER] WHY: LLM output passes quality check (${sentences} sentences, ${llmWhy.length} chars) — using LLM copy`);
     return llmWhy;
   }
@@ -427,7 +431,7 @@ function buildSemanticWhy(
     ? "contaminated (risk framing or first-person)"
     : echoesConstraint
     ? "echoes constraint verbatim"
-    : `thin LLM output (${sentences} sentence(s), ${llmWhy.length} chars — min 2 sentences / 150 chars)`;
+    : `thin LLM output (${sentences} sentence(s), ${llmWhy.length} chars — min 2 sentences / 150 chars, or 1 sentence / 250 chars)`;
   console.log(`[LOCKED-BUILDER] WHY: LLM output rejected (${reason}) — building semantic template`);
 
   // ── Template path: 4 semantic elements (minimum-content guarantee) ──────────────────────────
