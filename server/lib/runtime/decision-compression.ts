@@ -95,7 +95,7 @@ export function getCompressionTarget(mode: CompressionMode): { minWords: number;
     case "strategic":   return { minWords: 220, maxWords: 370 };
     case "clinical":    return { minWords: 250, maxWords: 420 };
     case "reflective":  return { minWords: 280, maxWords: 450 };
-    case "compassionate": return { minWords: 300, maxWords: 480 };
+    case "compassionate": return { minWords: 300, maxWords: 450 };
     case "general":     return { minWords: 230, maxWords: 400 };
   }
 }

@@ -225,6 +225,20 @@ export const featureFlags = {
   get baselineMaxRetries(): number {
     return Math.min(readIntEnv("BASELINE_MAX_RETRIES", 1), 10);
   },
+  /**
+   * DECISION_COMPRESSION_V1 — Task #1702 kill switch.
+   *
+   * Gates the post-synthesis LLM compression call that reduces clean decision
+   * output from 800–1200 words to 200–450 words. When OFF, deterministic
+   * artifact removal still runs (zero-latency, always safe) but the LLM
+   * compression call is skipped.
+   *
+   * Default OFF. Enable with `DECISION_COMPRESSION_V1=1`. Non-cached so
+   * operators can disable a live regression without a process restart.
+   */
+  get decisionCompressionV1(): boolean {
+    return readBoolEnv("DECISION_COMPRESSION_V1", false);
+  },
 };
 
 /**
@@ -301,21 +315,6 @@ export const benchKillSwitches = {
    */
   get retryBackoffDisabled(): boolean {
     return readBoolEnv("BENCH_DISABLE_RETRY_BACKOFF", false);
-  },
-  /**
-   * DECISION_COMPRESSION_V1 — Task #1702 kill switch.
-   *
-   * Gates the post-synthesis decision compression pass that reduces clean
-   * decision output from 800–1200 words to 200–450 words via a two-pass
-   * approach: deterministic artifact removal + targeted LLM compression.
-   *
-   * Default OFF. Enable with `DECISION_COMPRESSION_V1=1`. Non-cached so
-   * operators can disable a live regression without a process restart.
-   * When OFF, artifact removal still runs (zero-latency, always safe) but
-   * the LLM compression call is skipped.
-   */
-  get decisionCompressionV1(): boolean {
-    return readBoolEnv("DECISION_COMPRESSION_V1", false);
   },
 };
 
