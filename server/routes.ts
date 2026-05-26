@@ -16126,17 +16126,22 @@ Be specific about content differences, not process details. Do not mention inter
           // Task #1698: drive user-facing certificationTier from publicAnswerQuality (content-based),
           // not from internal answerQuality (mechanics-based). Recoverable internal errors that do not
           // degrade the actual public output no longer downgrade the user-visible certification tier.
+          // Use protocolOutput (canonical user-visible answer) as the quality source, not raw
+          // session.synthesizedOutput, so resolver-selected outputs are evaluated correctly.
           const statusPublicAnswerQuality = derivePublicAnswerQuality(
-            typeof session.synthesizedOutput === "string" ? session.synthesizedOutput : null,
+            typeof protocolOutput === "string" ? protocolOutput : null,
             statusReportState.answerQuality,
           );
-          return getCertificationTier(status, integrityScore, statusPublicAnswerQuality === "pass");
+          // Normalize completed_with_errors → "completed" before getCertificationTier so recoverable
+          // internal errors don't force review_required on an otherwise good public answer.
+          const normalizedStatusForTier = status === "completed_with_errors" ? "completed" : status;
+          return getCertificationTier(normalizedStatusForTier, integrityScore, statusPublicAnswerQuality === "pass");
         })(),
         qualityGatePassed: (() => {
           // Task #1698: qualityGatePassed exposed to the user reflects public answer quality
-          // (derived from actual output content), not internal execution health.
+          // (derived from actual output content, via protocolOutput), not internal execution health.
           const statusPublicAnswerQuality = derivePublicAnswerQuality(
-            typeof session.synthesizedOutput === "string" ? session.synthesizedOutput : null,
+            typeof protocolOutput === "string" ? protocolOutput : null,
             statusReportState.answerQuality,
           );
           return statusPublicAnswerQuality === "pass";
@@ -17137,9 +17142,11 @@ Be specific about content differences, not process details. Do not mention inter
       if (aiData.qualityGate) {
         // Task #1698: override qualityGatePassed with content-based publicAnswerQuality so
         // the user-facing trust signal reflects what the user actually reads, not internal mechanics.
+        // Use protocolOutput (canonical user-visible answer from the resolver) not raw
+        // session.synthesizedOutput, so resolver-selected and backfill outputs are evaluated correctly.
         // The raw aiData.qualityGate.passed is preserved for admin-only contexts via reportState.answerQuality.
         const viewPublicAnswerQuality = derivePublicAnswerQuality(
-          typeof session.synthesizedOutput === "string" ? session.synthesizedOutput : null,
+          typeof protocolOutput === "string" ? protocolOutput : null,
           aiData.qualityGate.passed ? "pass" : "fail",
         );
         trustSignals.qualityGatePassed = viewPublicAnswerQuality === "pass";
