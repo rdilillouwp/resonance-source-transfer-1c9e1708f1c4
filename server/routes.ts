@@ -162,7 +162,7 @@ import { verifyWebhookSignature, isPaypalConfigured, verifyPaypalConfiguration, 
 import { registerAuthRoutes, getAuthenticatedAccount, requireAdminAccount, checkIsAdmin, deleteAuthSession } from "./auth-routes";
 import { serializeBundleForPublic, serializeSessionViewForPublic, serializeSessionStatusForPublic, serializeObjectiveScoresForPublic, serializeReportForPublic, serializeProofPayloadForPublic, serializeComparativeAnalysisForPublic, serializeAiSummaryForPublic } from "./lib/admin-access-control/public-serializers";
 import { detectMultipleQuestions, MULTI_QUESTION_REJECTION_MESSAGE } from "./lib/system-boundary";
-import { computeReportState, computeReportStateSnapshotFirst, extractReportStateFromSnapshot, deriveAnswerQuality, deriveVerdictLabel, deriveReportSummary, deriveCertificationDepth, normalizeOutputStatus, normalizeOutputStatusSnapshotFirst, type ReportStateFields } from "./lib/runtime/report-state";
+import { computeReportState, computeReportStateSnapshotFirst, extractReportStateFromSnapshot, deriveAnswerQuality, derivePublicAnswerQuality, deriveVerdictLabel, deriveReportSummary, deriveCertificationDepth, normalizeOutputStatus, normalizeOutputStatusSnapshotFirst, type ReportStateFields } from "./lib/runtime/report-state";
 import { assessDeliveryTier, coerceTerminalAssessment, type TerminalAssessment } from "../shared/delivery-tier";
 import {
   derivePublicOutcomeForSession,
@@ -16123,11 +16123,24 @@ Be specific about content differences, not process details. Do not mention inter
         timeline: isAdmin ? timeline : userTimeline,
         integrityScore,
         certificationTier: (() => {
-          // Task #602: use answerQuality from reportState for consistency
-          const qgVal = statusReportState.answerQuality === "pass";
-          return getCertificationTier(status, integrityScore, qgVal);
+          // Task #1698: drive user-facing certificationTier from publicAnswerQuality (content-based),
+          // not from internal answerQuality (mechanics-based). Recoverable internal errors that do not
+          // degrade the actual public output no longer downgrade the user-visible certification tier.
+          const statusPublicAnswerQuality = derivePublicAnswerQuality(
+            typeof session.synthesizedOutput === "string" ? session.synthesizedOutput : null,
+            statusReportState.answerQuality,
+          );
+          return getCertificationTier(status, integrityScore, statusPublicAnswerQuality === "pass");
         })(),
-        qualityGatePassed: statusReportState.answerQuality === "pass",
+        qualityGatePassed: (() => {
+          // Task #1698: qualityGatePassed exposed to the user reflects public answer quality
+          // (derived from actual output content), not internal execution health.
+          const statusPublicAnswerQuality = derivePublicAnswerQuality(
+            typeof session.synthesizedOutput === "string" ? session.synthesizedOutput : null,
+            statusReportState.answerQuality,
+          );
+          return statusPublicAnswerQuality === "pass";
+        })(),
         // Task #602: five separated report state fields with truth rules enforced
         reportState: statusReportState,
         reportSummary: deriveReportSummary(statusReportState),
@@ -17122,7 +17135,14 @@ Be specific about content differences, not process details. Do not mention inter
         trustSignals.uncertaintyAnalysis = aiData.uncertaintyAnalysis;
       }
       if (aiData.qualityGate) {
-        trustSignals.qualityGatePassed = aiData.qualityGate.passed;
+        // Task #1698: override qualityGatePassed with content-based publicAnswerQuality so
+        // the user-facing trust signal reflects what the user actually reads, not internal mechanics.
+        // The raw aiData.qualityGate.passed is preserved for admin-only contexts via reportState.answerQuality.
+        const viewPublicAnswerQuality = derivePublicAnswerQuality(
+          typeof session.synthesizedOutput === "string" ? session.synthesizedOutput : null,
+          aiData.qualityGate.passed ? "pass" : "fail",
+        );
+        trustSignals.qualityGatePassed = viewPublicAnswerQuality === "pass";
       }
       if (aiData.simulatedMemoryNote) {
         trustSignals.simulatedMemoryNote = aiData.simulatedMemoryNote;

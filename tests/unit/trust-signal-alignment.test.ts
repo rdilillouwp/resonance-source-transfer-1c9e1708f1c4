@@ -239,3 +239,67 @@ describe("publicAnswerQuality independence from recoverable internal mechanics",
     expect(state.publicAnswerQuality).toBe("fail");
   });
 });
+
+// ── 5. Invariants: admin-visible internal health is unchanged; genuine failures still degrade ───
+
+describe("Task #1698 invariants — separation of internal vs public signals", () => {
+  const GOOD_OUTPUT = "Decision\nStay in the role for now.\n\nWhy this is the right call\nThe current role has structured learning opportunities that are not replaceable. Leaving now forecloses options that would be open in 18 months. The exit opportunity is real but not structurally time-limited in the way the internal opportunity is.\n\nMain risk\nIf the role stagnates faster than expected.\n\nWhat would change the answer\n• If a directly comparable exit opens with shorter window.\n• If internal trajectory signals plateau before 12 months.\n\nWhat to do next\nSet a 6-month structured review with explicit criteria.\n\nTrust line\nThis holds under moderate pressure.";
+
+  test("admin answerQuality is preserved even when publicAnswerQuality differs", () => {
+    // Simulate: internal quality gate failed (e.g., sharpening triggered), but output is substantive
+    const aiWithFailedInternalGate = { qualityGate: { passed: false, issues: ["retry_count_exceeded"] } };
+    const state = computeReportState("completed", "certified", "delivered", 85, aiWithFailedInternalGate, GOOD_OUTPUT);
+    // Admin sees the internal truth — quality gate failed
+    expect(state.answerQuality).toBe("fail");
+    // User-facing signal reflects what they actually read — output is good
+    expect(state.publicAnswerQuality).toBe("pass");
+    // The two signals are genuinely different (separation working)
+    expect(state.answerQuality).not.toBe(state.publicAnswerQuality);
+  });
+
+  test("good internal mechanics + good output → both signals agree (no false divergence)", () => {
+    const aiWithPassedGate = { qualityGate: { passed: true } };
+    const state = computeReportState("completed", "certified", "delivered", 90, aiWithPassedGate, GOOD_OUTPUT);
+    expect(state.answerQuality).toBe("pass");
+    expect(state.publicAnswerQuality).toBe("pass");
+  });
+
+  test("genuinely empty output → publicAnswerQuality='fail' even when internal mechanics pass", () => {
+    // A session where internal quality gate somehow passed but no output was produced
+    const aiWithPassedGate = { qualityGate: { passed: true } };
+    const state = computeReportState("completed", "certified", "delivered", 95, aiWithPassedGate, "");
+    // Internal quality says pass (gates fired correctly by their own logic)
+    expect(state.answerQuality).toBe("pass");
+    // Public quality must still fail — the user received nothing
+    expect(state.publicAnswerQuality).toBe("fail");
+  });
+
+  test("genuine failure-message output → publicAnswerQuality='fail' regardless of internal state", () => {
+    const aiWithPassedGate = { qualityGate: { passed: true } };
+    const failureMessage =
+      "We couldn't produce a verified decision for this input.\n\n" +
+      "Try resubmitting with more specific details about your situation.";
+    const state = computeReportState("completed", "certified", "delivered", 95, aiWithPassedGate, failureMessage);
+    expect(state.answerQuality).toBe("pass");
+    expect(state.publicAnswerQuality).toBe("fail");
+  });
+
+  test("low integrityScore run with complete output — publicAnswerQuality unaffected by score", () => {
+    // Simulate: many retries happened (score=45) but synthesis produced a complete, clean answer
+    const aiNoGate = null;
+    const state = computeReportState("completed_with_errors", "degraded", "delivered", 45, aiNoGate, GOOD_OUTPUT);
+    // Internal: degraded due to retries
+    expect(state.answerQuality).toBe("fail");
+    expect(state.runStatus).toBe("completed");
+    // Public: output is substantive — no degradation visible to user
+    expect(state.publicAnswerQuality).toBe("pass");
+  });
+
+  test("reportState always has both fields present (no undefined fields)", () => {
+    const state = computeReportState("completed", "certified", "delivered", 90, { qualityGate: { passed: true } }, GOOD_OUTPUT);
+    expect(state.answerQuality).toBeDefined();
+    expect(state.publicAnswerQuality).toBeDefined();
+    expect(["pass", "provisional", "fail"]).toContain(state.answerQuality);
+    expect(["pass", "provisional", "fail"]).toContain(state.publicAnswerQuality);
+  });
+});
