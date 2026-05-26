@@ -367,3 +367,162 @@ describe("buildLockedPublicResponse — Decision is always first content section
     });
   }
 });
+
+// ── 7. Invariant: decision content within first 200 characters (task #1697) ──────────────────────
+// The decision text (not just the "Decision" header) must appear within the first
+// 200 characters of the assembled output, across all domains and inputs. This locks
+// the assembleLockedOutput ordering so no future restructuring can bury the decision.
+
+describe("buildLockedPublicResponse — decision content within first 200 characters", () => {
+  const DECISION_TEXT = "Leave the position and take the offer";
+
+  const testCases: Array<{ label: string; input: string | undefined }> = [
+    { label: "grief_loss", input: "My mother died and I need to decide about the memorial" },
+    { label: "relationship", input: "My partner and I are deciding whether to divorce" },
+    { label: "career", input: "Should I quit my job to take this offer?" },
+    { label: "financial", input: "Should I pay off my debt or invest in index funds?" },
+    { label: "startup", input: "We have 6 months of runway and need to decide whether to pivot" },
+    { label: "health_values", input: "I received a cancer diagnosis and need to decide about treatment" },
+    { label: "general", input: "Should I buy a dog or adopt one?" },
+    { label: "no userInput (general default)", input: undefined },
+  ];
+
+  for (const { label, input } of testCases) {
+    test(`decision text appears within first 200 characters for ${label} domain`, () => {
+      const output = buildLockedPublicResponse(makeFields({ decision: DECISION_TEXT }), input);
+      expect(output).not.toBeNull();
+      // The decision text must START within the first 200 characters of the output.
+      // assembleLockedOutput puts "Status strip\n[~100 chars]\n\nDecision\n[decision]" —
+      // decision content begins at roughly char 120-135, well inside the 200-char window.
+      const decisionStartIdx = output!.indexOf(DECISION_TEXT);
+      expect(decisionStartIdx).toBeGreaterThan(-1);
+      expect(decisionStartIdx).toBeLessThan(200);
+    });
+  }
+
+  test("decision content within 200 chars even with a long (near 50-word) decision sentence", () => {
+    // 50-word ceiling is enforced by buildLockedPublicResponse; even at max length the
+    // decision must still appear before char 200.
+    const longDecision = "Take the offer — the compensation, scope, and timing align with the trajectory the current role cannot deliver within any realistic horizon given the structural ceiling already reached at this level";
+    const output = buildLockedPublicResponse(
+      makeFields({ decision: longDecision }),
+      "Should I quit my job to take this new offer?",
+    );
+    expect(output).not.toBeNull();
+    // Even if the full decision is word-truncated, the first 30 chars of it must appear before 200
+    const decisionStartIdx = output!.indexOf(longDecision.slice(0, 30));
+    expect(decisionStartIdx).toBeGreaterThan(-1);
+    expect(decisionStartIdx).toBeLessThan(200);
+  });
+});
+
+// ── 8. Invariant: all structural elements present per domain (task #1697) ─────────────────────────
+// Every domain must produce output containing all required structural sections.
+// Emotional domains (grief, relationship, health_values) get domain-appropriate
+// action labels instead of the generic "What to do next" obligation phrase.
+// Career, financial, startup, and general domains use the standard labels.
+
+describe("buildLockedPublicResponse — all structural elements present per domain", () => {
+  const SHARED_REQUIRED = [
+    "Decision",
+    "Main risk",
+    "What would change the answer",
+    "Status strip",
+    "Trust line",
+  ] as const;
+
+  const domainCases: Array<{
+    label: string;
+    input: string;
+    expectedWhyLabel: string;
+    expectedActionLabel: string;
+    forbiddenActionLabel?: string;
+  }> = [
+    {
+      label: "grief_loss",
+      input: "My father died and I need to decide whether to cancel the conference",
+      expectedWhyLabel: "Why this lands the way it does",
+      expectedActionLabel: "What this points to",
+      forbiddenActionLabel: "What to do next",
+    },
+    {
+      label: "relationship",
+      input: "My partner and I are deciding whether to divorce after three years",
+      expectedWhyLabel: "Why this lands the way it does",
+      expectedActionLabel: "What to hold onto",
+      forbiddenActionLabel: "What to do next",
+    },
+    {
+      label: "health_values",
+      input: "I received a cancer diagnosis and need to decide about treatment",
+      expectedWhyLabel: "Why this lands the way it does",
+      expectedActionLabel: "Where to focus first",
+      forbiddenActionLabel: "What to do next",
+    },
+    {
+      label: "career",
+      input: "Should I quit my job to take this new offer?",
+      expectedWhyLabel: "Why this is the right call",
+      expectedActionLabel: "What to do next",
+    },
+    {
+      label: "financial",
+      input: "Should I pay off my debt or invest in index funds?",
+      expectedWhyLabel: "Why this is the right call",
+      expectedActionLabel: "What to do next",
+    },
+    {
+      label: "startup",
+      input: "We have 6 months of runway — should we pivot or stay the course?",
+      expectedWhyLabel: "Why this is the right call",
+      expectedActionLabel: "What to do next",
+    },
+    {
+      label: "general",
+      input: "Should I adopt a dog or a cat?",
+      expectedWhyLabel: "Why this is the right call",
+      expectedActionLabel: "What to do next",
+    },
+  ];
+
+  for (const { label, input, expectedWhyLabel, expectedActionLabel, forbiddenActionLabel } of domainCases) {
+    test(`all structural elements present for ${label} domain`, () => {
+      const output = buildLockedPublicResponse(makeFields(), input);
+      expect(output).not.toBeNull();
+
+      // Shared required elements — must appear in every domain
+      for (const element of SHARED_REQUIRED) {
+        expect(output, `missing element "${element}" in ${label} domain`).toContain(element);
+      }
+
+      // Domain-specific WHY label
+      expect(output, `wrong WHY label in ${label} domain`).toContain(expectedWhyLabel);
+
+      // Domain-specific action label
+      expect(output, `missing action label "${expectedActionLabel}" in ${label} domain`).toContain(expectedActionLabel);
+
+      // Emotional domains must NOT use the generic obligation label
+      if (forbiddenActionLabel) {
+        expect(output, `forbidden action label "${forbiddenActionLabel}" present in ${label} domain`).not.toContain(forbiddenActionLabel);
+      }
+
+      // Reversal bullets: at least one bullet marker must be present
+      expect(output, `no reversal bullet found in ${label} domain`).toMatch(/•\s+\S/);
+    });
+  }
+
+  test("reversal section contains at least 2 bullets across all domains", () => {
+    const domainInputs = [
+      "My father died and I need to decide about the memorial",
+      "Should I quit my job to take this new offer?",
+      "Should I pay off my debt or invest?",
+      "Should I adopt a dog or a cat?",
+    ];
+    for (const input of domainInputs) {
+      const output = buildLockedPublicResponse(makeFields(), input);
+      expect(output).not.toBeNull();
+      const bulletMatches = output!.match(/•\s+\S/g) || [];
+      expect(bulletMatches.length, `expected ≥ 2 reversal bullets for input: "${input.slice(0, 40)}"`).toBeGreaterThanOrEqual(2);
+    }
+  });
+});
