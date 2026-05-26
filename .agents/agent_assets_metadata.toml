@@ -2778,3 +2778,9 @@ id = "DTKLgch0hRGMqmi1rTYsn"
 uri = "file://.local/forensics/decision-route-scaffold-root-cause/ROOT_CAUSE_DUMP.md"
 type = "text"
 title = "ROOT_CAUSE_DUMP.md — Decision-Route Scaffold Leakage Forensic Report"
+
+[[outputs]]
+id = "xKN_N9OFGzDtRZAXYwu5H"
+uri = "file://attached_assets/RESONANCE-Product-Roadmap.md"
+type = "text"
+title = "RESONANCE Product Differentiation Roadmap — All 6 Tasks"

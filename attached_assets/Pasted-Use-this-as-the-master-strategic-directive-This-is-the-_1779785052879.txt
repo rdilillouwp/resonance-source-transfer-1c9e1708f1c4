@@ -1,0 +1,492 @@
+Use this as the master strategic directive. This is the “we stop thinking like a validator experiment and start thinking like a category-defining product” document.
+
+⸻
+
+MASTER PRODUCT EVOLUTION DIRECTIVE — POST-VALIDATION PHASE
+
+SYSTEM STATE
+The protocol/runtime architecture is now stable.
+Core validation chain completed successfully:
+- #1265 resolved publication-state contradictions
+- #1268 resolved scaffold injection on self-contained prompts
+- #1274 resolved advisory_recovery missing-cause path
+- #1277 resolved silent synthValidationState=FAILED collapse
+- #1269 r6 achieved PASS 10/10
+This means:
+- the runtime works
+- publication invariants hold
+- silent failure modes are closed
+- outputs reliably deliver
+- regression coverage exists
+The project is now exiting “stability/debugging mode” and entering:
+PRODUCT DIFFERENTIATION MODE
+The goal is no longer:
+“make it not fail”
+The goal is now:
+“make it feel more intelligent, trustworthy, useful, emotionally calibrated, and decision-capable than standard frontier models.”
+The next phase of work must optimize:
+- trust
+- clarity
+- usefulness
+- psychological coherence
+- decisiveness
+- perceived intelligence
+- insight density
+- user confidence
+- differentiated value
+NOT:
+- additional visible machinery
+- validator verbosity
+- protocol exposure
+- more internal scaffolding in public UX
+============================================================
+FOUNDATIONAL PRODUCT PRINCIPLE
+============================================================
+The internal runtime is allowed to be extremely sophisticated.
+The public output must feel:
+- calm
+- coherent
+- intelligent
+- natural
+- emotionally aware
+- decisive
+- useful
+Users should NEVER feel like they are reading:
+- middleware
+- validator graphs
+- phase systems
+- protocol internals
+- orchestration artifacts
+The user experience target is:
+“It feels like something genuinely thought deeply about my problem.”
+NOT:
+“It ran a lot of phases.”
+============================================================
+CRITICAL PRODUCT REALIZATION
+============================================================
+The current system’s greatest risk is no longer correctness failure.
+The greatest risk is:
+OVER-VISIBLE MACHINERY
+Examples:
+- PHASE STATUS: FAILED
+- USER INPUT REQUIRED
+- DECISION MONITORING DASHBOARD
+- ADVERSARIAL PRESSURE SIMULATION
+- inferred estimate: X%
+- visible runtime scaffolding
+- visible serialization structure
+- obvious template cadence
+- over-structured prose
+- “AI system” smell
+These destroy:
+- trust
+- emotional connection
+- perceived intelligence
+- perceived confidence
+- product credibility
+The system must now evolve from:
+“validator architecture”
+into:
+“experience architecture”
+============================================================
+STRATEGIC PRODUCT PRIORITIES
+============================================================
+PRIORITY 1 — CLEAN PUBLIC OUTPUT (#1696)
+============================================================
+Goal:
+Separate internal reasoning/runtime content from public delivery.
+This is NOT cosmetic.
+This is NOT frontend polish.
+This is:
+PUBLIC TRUST INFRASTRUCTURE
+Public users must only see:
+- the decision
+- the WHY
+- key tradeoffs
+- reversal conditions
+- concrete action
+Public users must NEVER see:
+- phase headers
+- protocol labels
+- scaffolding
+- audit markers
+- raw runtime internals
+The system should feel:
+- confident
+- composed
+- intentional
+- human-readable
+NOT:
+- assembled
+- debug-oriented
+- procedural
+- middleware-heavy
+MANDATORY ARCHITECTURAL PRINCIPLE:
+internal cognition
+→ synthesis
+→ human communication layer
+→ public output
+NOT:
+internal cognition = public output
+The system needs:
+- answer_for_machine
+- answer_for_human
+as separate concepts.
+------------------------------------------------------------
+ADDITIONAL REQUIREMENTS FOR #1696
+------------------------------------------------------------
+1. Do NOT delete internal detail globally.
+Admin/runtime diagnostics must remain intact.
+2. Public/internal separation must be enforced at the persistence boundary.
+3. Do NOT rely solely on ════ separators.
+Add explicit sanitization guards for:
+- PHASE STATUS:
+- USER INPUT REQUIRED
+- ADVERSARIAL PRESSURE SIMULATION
+- DECISION MONITORING DASHBOARD
+- inferred estimate:
+- DECISION COMMITMENT & ACTION BINDING
+4. Add invariant tests:
+No public synthesizedOutput may contain:
+- runtime headers
+- separators
+- audit markers
+- internal placeholders
+5. Add admin-retention tests:
+Removed detail must still be retrievable.
+6. Add before/after fixtures using contaminated real outputs.
+7. Add live smoke validation using a real decision prompt.
+============================================================
+PRIORITY 2 — OUTPUT STRUCTURE ENFORCEMENT (GAP 1)
+============================================================
+PROBLEM:
+Even after cleanup, the answer structure is inconsistent.
+The runtime PROMPTS for:
+- decision
+- why
+- what changes it
+- next step
+But does not ENFORCE the structure post-generation.
+This creates:
+- inconsistency
+- cognitive friction
+- reduced trust
+- weaker perceived intelligence
+Users subconsciously trust systems that have:
+STABLE COGNITIVE DELIVERY
+The structure should feel:
+predictable without feeling templated.
+TARGET STRUCTURE:
+1. Core decision
+2. WHY reasoning
+3. Primary risk / uncertainty
+4. What would change the recommendation
+5. Concrete next action
+This must feel:
+natural
+not serialized
+------------------------------------------------------------
+REQUIRED APPROACH
+------------------------------------------------------------
+DO NOT:
+- hard-template the output
+- inject rigid headers everywhere
+- destroy prose quality
+Instead:
+- enforce semantic section presence
+- enforce semantic ordering
+- preserve rhetorical flexibility
+The user should feel:
+“I know how to read this system.”
+without feeling:
+“This is a form.”
+------------------------------------------------------------
+SUCCESS CONDITION
+------------------------------------------------------------
+Across decision prompts:
+- outputs consistently feel organized
+- reasoning order is stable
+- actionability is obvious
+- trust increases through structure
+============================================================
+PRIORITY 3 — TRUST SIGNAL ALIGNMENT (GAP 3)
+============================================================
+THIS IS EXTREMELY IMPORTANT.
+Current issue:
+Internal runtime degradation leaks into public trust perception.
+Example:
+A strong answer receives:
+- advisory
+- completed_with_errors
+- degraded certification
+because internal validator mechanics experienced recoverable issues.
+Users interpret this as:
+“The answer is unreliable.”
+even when:
+the public answer itself is excellent.
+THIS IS A CATEGORY-LEVEL PRODUCT PROBLEM.
+------------------------------------------------------------
+CORE PRINCIPLE
+------------------------------------------------------------
+Internal runtime confidence
+≠
+Public trust signal
+Users care about:
+- usefulness
+- coherence
+- trustworthiness
+- decisiveness
+NOT:
+- whether Phase 4 retried twice
+The certification layer must evolve from:
+“internal runtime status”
+toward:
+“public answer quality confidence”
+------------------------------------------------------------
+REQUIRED DIRECTION
+------------------------------------------------------------
+Separate:
+- internal execution health
+from:
+- public answer confidence
+Public trust signals should reflect:
+- substantive answer quality
+- coherence
+- safety
+- reasoning integrity
+- usefulness
+NOT:
+- recoverable internal phase mechanics
+------------------------------------------------------------
+DO NOT:
+------------------------------------------------------------
+- fake certainty
+- suppress real failures
+- inflate confidence dishonestly
+The goal is:
+CALIBRATED CONFIDENCE
+The system should feel:
+honest but decisive
+NOT:
+- overconfident
+- cowardly
+- hedge-heavy
+- bureaucratic
+============================================================
+PRIORITY 4 — COMPETITIVE BENCHMARK SUITE (GAP 4)
+============================================================
+CRITICAL:
+You currently have no objective proof of superiority.
+Hand-picked comparisons do not scale.
+You need:
+A FIXED BENCHMARK SUITE
+Purpose:
+Measure RESONANCE against:
+- GPT
+- Claude
+- Gemini
+using:
+- identical prompts
+- identical conditions
+- blind scoring
+------------------------------------------------------------
+BENCHMARK PHILOSOPHY
+------------------------------------------------------------
+DO NOT optimize for:
+- verbosity
+- eloquence
+- sounding philosophical
+Optimize for:
+- usefulness
+- judgment
+- trustworthiness
+- emotional calibration
+- decision clarity
+- actionability
+- insight density
+Your differentiator is NOT:
+“more words”
+Your differentiator is:
+BETTER JUDGMENT ARCHITECTURE
+------------------------------------------------------------
+BENCHMARK REQUIREMENTS
+------------------------------------------------------------
+Create:
+10–15 stable prompts across:
+- life decisions
+- career
+- relationships
+- grief/loss
+- ethics
+- ambiguity
+- uncertainty
+- strategic tradeoffs
+- personal growth
+- practical decisions
+For every model:
+- collect outputs
+- blind-score outputs
+- score:
+  - usefulness
+  - trustworthiness
+  - specificity
+  - emotional intelligence
+  - actionability
+  - decisiveness
+  - nuance
+------------------------------------------------------------
+OUTPUT OF THIS WORK
+------------------------------------------------------------
+This becomes:
+- investor material
+- product positioning
+- internal truth signal
+- UX tuning guidance
+- quality benchmark suite
+============================================================
+PRIORITY 5 — DOMAIN GENERALIZATION (GAP 2)
+============================================================
+Current weakness:
+WHY generation contains domain-shaped fallback logic.
+This creates:
+- career-flavored reasoning
+- repeated structures
+- awkward cross-domain drift
+Potentially affected:
+- relationships
+- grief
+- health
+- finance
+- identity decisions
+------------------------------------------------------------
+GOAL
+------------------------------------------------------------
+WHY generation should:
+adapt semantically to the domain.
+NOT:
+reuse the same rhetorical skeleton.
+------------------------------------------------------------
+CRITICAL REQUIREMENT
+------------------------------------------------------------
+Eliminate:
+TEMPLATE SMELL
+This is one of the biggest hidden AI weaknesses.
+The user should NEVER feel:
+“I’ve seen this exact reasoning cadence before.”
+Need:
+SEMANTIC VARIABILITY
+NOT RANDOMNESS
+Meaning:
+- same rigor
+- different rhetorical form
+- different pacing
+- different emotional cadence
+============================================================
+LONGER-TERM DIFFERENTIATORS
+============================================================
+1. CALIBRATED CONFIDENCE
+------------------------------------------------------------
+Avoid:
+- fake certainty
+- defensive hedging
+Target:
+“Here’s what I think.
+Here’s why.
+Here’s where uncertainty actually matters.”
+============================================================
+2. DECISION COMPRESSION
+------------------------------------------------------------
+After deep reasoning:
+compress to:
+- core truth
+- primary risk
+- next action
+- why it matters
+Users love:
+high insight density.
+============================================================
+3. COGNITIVE MODES
+------------------------------------------------------------
+Potential future modes:
+- Strategic
+- Reflective
+- Clinical
+- Compassionate
+- Operational
+- Adversarial
+- Philosophical
+Same reasoning engine.
+Different delivery layer.
+============================================================
+4. MEMORY-COHERENT IDENTITY
+------------------------------------------------------------
+Long-term opportunity:
+Become:
+advisor
+not chatbot
+Capabilities:
+- continuity
+- psychological tracking
+- contradiction awareness
+- evolving guidance
+============================================================
+WHAT NOT TO DO
+============================================================
+DO NOT:
+- rewrite the runtime architecture
+- destroy patent-aligned mechanisms
+- remove publication gating
+- remove validation enforcement
+- expose more protocol internals
+- over-engineer visible structure
+- optimize for “AI sophistication theater”
+============================================================
+PATENT-SAFE STRATEGIC ZONE
+============================================================
+SAFE TO IMPROVE:
+- output quality
+- delivery style
+- emotional calibration
+- public/internal separation
+- trust signaling
+- confidence calibration
+- compression
+- cognitive modes
+- UX
+- formatting
+- memory UX
+CAUTION ZONE:
+- publication-state architecture
+- authoritative-state semantics
+- enforcement logic
+- orchestration structure
+- validation semantics
+- adaptive runtime flow
+============================================================
+MASTER PRODUCT PRINCIPLE
+============================================================
+Protect the invention.
+Aggressively improve the human experience layer.
+The future-winning systems will not feel:
+more robotic.
+They will feel:
+more deeply understanding.
+============================================================
+RECOMMENDED EXECUTION ORDER
+============================================================
+1. #1696 clean public output
+2. Gap 3 trust-signal alignment
+3. Gap 4 benchmark suite
+4. Gap 1 structure enforcement
+5. Gap 2 domain generalization
+6. confidence calibration layer
+7. decision compression
+8. cognitive modes
+9. memory coherence
+10. latency optimization LAST
+FINAL PRINCIPLE:
+Users forgive latency.
+Users do NOT forgive:
+genericity,
+visible machinery,
+or lack of trust.
