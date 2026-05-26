@@ -76,6 +76,7 @@ import {
 } from "./synthesis-progress";
 import { runPersonalAdvisoryQualityGate } from "./personal-advisory-quality-gate";
 import type { AuthoritativeSynthesisState } from "./authoritative-synthesis-state";
+import { enforceDecisionOpensFirst, classifyDecisionOutputDomain } from "./decision-serializers";
 
 function errMsg(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
@@ -8148,9 +8149,23 @@ BEGIN.`;
     );
   }
 
+  // Task #1697 — Deterministic decision-first enforcement.
+  // After splitting the stack detail, ensure the decision sentence from state
+  // appears within the first 200 characters of the public prose output.
+  // enforceDecisionOpensFirst is a pure deterministic function (no LLM calls):
+  // it no-ops if the decision is already near the top, extracts-and-prepends if
+  // buried, or prepends if absent. classifyDecisionOutputDomain provides the
+  // domain for logging context.
+  const _1697Domain = classifyDecisionOutputDomain(userInput);
+  const _1697EnforcedOutput = enforceDecisionOpensFirst(
+    _1696PublicOutput,
+    state.decision,
+    _1697Domain,
+  );
+
   return {
     ...currentResult,
-    synthesizedOutput: _1696PublicOutput,
+    synthesizedOutput: _1697EnforcedOutput,
     decisionStackDetail: _1696StackDetail || undefined,
     tokenUsage: {
       prompt: result.tokenUsage.prompt + totalPromptTokens,

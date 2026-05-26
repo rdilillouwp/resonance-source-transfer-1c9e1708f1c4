@@ -9,6 +9,10 @@
  *   4. buildLockedPublicResponse — grief/relationship obligation-opener strip in nextAction
  *   5. buildLockedPublicResponse — anti-cadence: LLM WHY with default cadence is replaced,
  *      not passed through
+ *   6. buildLockedPublicResponse — Decision section always first (section order)
+ *   7. buildLockedPublicResponse — decision content within first 200 characters (char position)
+ *   8. buildLockedPublicResponse — all structural elements present per domain
+ *   9. enforceDecisionOpensFirst — deterministic prose decision-first enforcement (#1697)
  */
 
 import { describe, test, expect } from "vitest";
@@ -16,6 +20,7 @@ import {
   classifyDecisionOutputDomain,
   containsLlmCadence,
   buildLockedPublicResponse,
+  enforceDecisionOpensFirst,
   type LockedResponseFields,
 } from "../../server/lib/runtime/decision-serializers";
 
@@ -524,5 +529,134 @@ describe("buildLockedPublicResponse — all structural elements present per doma
       const bulletMatches = output!.match(/•\s+\S/g) || [];
       expect(bulletMatches.length, `expected ≥ 2 reversal bullets for input: "${input.slice(0, 40)}"`).toBeGreaterThanOrEqual(2);
     }
+  });
+});
+
+// ── 9. enforceDecisionOpensFirst — deterministic prose decision-first enforcement ─────────────────
+// These tests validate the pure function that is wired into applyIntegratedDecisionStack
+// after splitDecisionStackOutput. It operates on synthesized prose (not the locked builder
+// structured output) and must work without any LLM calls.
+
+describe("enforceDecisionOpensFirst — deterministic prose enforcement (#1697)", () => {
+  const DECISION = "Leave the position and take the offer";
+  const SHORT_OUTPUT = `${DECISION}. The opportunity window is narrow and the current role has reached its ceiling.`;
+
+  // ── no-op cases ──────────────────────────────────────────────────────────────────────────────
+
+  test("no-op: decision text already in first 200 chars (exact match)", () => {
+    const output = enforceDecisionOpensFirst(SHORT_OUTPUT, DECISION);
+    expect(output).toBe(SHORT_OUTPUT);
+  });
+
+  test("no-op: decision text at char 0 (starts the output)", () => {
+    const output = enforceDecisionOpensFirst(DECISION + ". Some reasoning follows.", DECISION);
+    expect(output).toContain(DECISION);
+    expect(output.indexOf(DECISION)).toBe(0);
+  });
+
+  test("no-op: DECISION: label appears within 200 chars (structured LLM output format)", () => {
+    const structuredOutput = `DECISION: ${DECISION}\n\nSome analysis follows here with detailed reasoning about the choice.`;
+    const result = enforceDecisionOpensFirst(structuredOutput, DECISION);
+    expect(result).toBe(structuredOutput);
+  });
+
+  test("no-op: leading words of decision appear within 200 chars (slight LLM rephrasing)", () => {
+    // LLM may rephrase "Leave the position" → "Leave the position at the company"
+    const rephrasedOutput = `Leave the position at the company and take the new offer. Detailed analysis follows.`;
+    const result = enforceDecisionOpensFirst(rephrasedOutput, DECISION);
+    expect(result).toBe(rephrasedOutput);
+  });
+
+  test("no-op: empty output returns empty", () => {
+    expect(enforceDecisionOpensFirst("", DECISION)).toBe("");
+  });
+
+  test("no-op: empty decision sentence returns output unchanged", () => {
+    const prose = "Some prose output with detailed analysis.";
+    expect(enforceDecisionOpensFirst(prose, "")).toBe(prose);
+  });
+
+  test("no-op: very short decision sentence (< 5 chars) returns output unchanged", () => {
+    const prose = "Some prose output.";
+    expect(enforceDecisionOpensFirst(prose, "Go")).toBe(prose);
+  });
+
+  // ── extraction cases (decision buried past char 200) ─────────────────────────────────────────
+
+  test("extraction: decision buried past 200 chars is moved to front", () => {
+    const preamble = "A".repeat(210);
+    const buriedOutput = `${preamble} ${DECISION}. Further analysis follows.`;
+    const result = enforceDecisionOpensFirst(buriedOutput, DECISION, "career");
+    expect(result.indexOf(DECISION)).toBeGreaterThan(-1);
+    expect(result.indexOf(DECISION)).toBeLessThan(200);
+  });
+
+  test("extraction: remainder text is preserved after extraction", () => {
+    const preamble = "B".repeat(210);
+    const followText = "Further analysis follows with additional context.";
+    const buriedOutput = `${preamble} ${DECISION}. ${followText}`;
+    const result = enforceDecisionOpensFirst(buriedOutput, DECISION);
+    expect(result).toContain(followText);
+  });
+
+  test("extraction: output starts with the decision sentence after extraction", () => {
+    const preamble = "C".repeat(220);
+    const buriedOutput = `${preamble} ${DECISION}. Aftermath.`;
+    const result = enforceDecisionOpensFirst(buriedOutput, DECISION);
+    expect(result.startsWith(DECISION)).toBe(true);
+  });
+
+  test("extraction: period is added to decision if not present", () => {
+    const preamble = "D".repeat(210);
+    const buriedOutput = `${preamble} ${DECISION}. Some text.`;
+    const result = enforceDecisionOpensFirst(buriedOutput, DECISION);
+    // After extraction, the decision should end with a period
+    const decisionInResult = result.slice(0, DECISION.length + 1);
+    expect(decisionInResult).toBe(`${DECISION}.`);
+  });
+
+  // ── prepend cases (decision not found at all) ─────────────────────────────────────────────────
+
+  test("prepend: decision not in output at all — prepended to front", () => {
+    const unrelatedOutput = "This is a long analysis that does not contain the decision sentence anywhere in its text.";
+    const result = enforceDecisionOpensFirst(unrelatedOutput, DECISION, "general");
+    expect(result.indexOf(DECISION)).toBe(0);
+    expect(result).toContain(unrelatedOutput);
+  });
+
+  test("prepend: original output is preserved after prepend", () => {
+    const originalOutput = "Detailed analysis content that is unrelated to the decision phrasing.";
+    const result = enforceDecisionOpensFirst(originalOutput, DECISION);
+    expect(result).toContain(originalOutput);
+    expect(result).toContain(DECISION);
+    expect(result.indexOf(DECISION)).toBeLessThan(result.indexOf(originalOutput));
+  });
+
+  test("prepend: period added to decision sentence if missing", () => {
+    const originalOutput = "Some analysis text here.";
+    const result = enforceDecisionOpensFirst(originalOutput, DECISION);
+    expect(result.startsWith(`${DECISION}.`)).toBe(true);
+  });
+
+  test("prepend: decision already ends with period — not double-punctuated", () => {
+    const decisionWithPeriod = `${DECISION}.`;
+    const originalOutput = "Some analysis text here.";
+    const result = enforceDecisionOpensFirst(originalOutput, decisionWithPeriod);
+    expect(result.startsWith(decisionWithPeriod)).toBe(true);
+    expect(result).not.toMatch(new RegExp(`${DECISION.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\.\\.`));
+  });
+
+  // ── domain context does not affect behavior ───────────────────────────────────────────────────
+
+  test("domain parameter does not change enforcement behavior — grief domain", () => {
+    const unrelatedOutput = "Analysis without the decision sentence in it.";
+    const result = enforceDecisionOpensFirst(unrelatedOutput, DECISION, "grief_loss");
+    expect(result.indexOf(DECISION)).toBe(0);
+  });
+
+  test("domain parameter does not change enforcement behavior — relationship domain", () => {
+    const unrelatedOutput = "Analysis without the decision sentence in it.";
+    const result = enforceDecisionOpensFirst(unrelatedOutput, DECISION, "relationship");
+    expect(result.indexOf(DECISION)).toBe(0);
   });
 });

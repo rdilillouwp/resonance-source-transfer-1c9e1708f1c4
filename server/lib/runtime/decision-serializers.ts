@@ -322,7 +322,7 @@ function sanitizeConstraintForTemplate(constraint: string): string {
 // Anti-cadence detection (#1700): detects LLM-native rhetorical defaults
 // ("on one hand / on the other hand", "ultimately depends on your values",
 //  "both sides") and forces a domain-aware rewrite rather than passing through.
-type DecisionOutputDomain =
+export type DecisionOutputDomain =
   | "grief_loss"
   | "relationship"
   | "health_values"
@@ -2274,6 +2274,78 @@ export const _test = {
   // template phrase detection that gates LLM WHY pass-through in buildSemanticWhy.
   containsTemplateInjection,
 };
+
+/**
+ * Task #1697 — Deterministic decision-first enforcement for synthesized prose.
+ *
+ * Ensures the decision sentence appears within the first 200 characters of the
+ * synthesized output. Works deterministically (no LLM calls):
+ *   1. Exact match within 200 chars → no-op, return as-is.
+ *   2. "DECISION:" label within 200 chars → no-op (structured LLM output already correct).
+ *   3. Leading-words partial match within 200 chars → no-op.
+ *   4. Exact match past 200 chars → extract, prepend, collapse remainder.
+ *   5. Not found at all → prepend the decision sentence cleanly.
+ *
+ * Called by applyIntegratedDecisionStack after splitDecisionStackOutput so the
+ * enforcement applies only to the public-facing portion of the synthesis.
+ *
+ * @internal — exported for unit testing only
+ */
+export function enforceDecisionOpensFirst(
+  output: string,
+  decisionSentence: string,
+  domain: DecisionOutputDomain = "general",
+): string {
+  if (!output.trim() || !decisionSentence.trim()) return output;
+
+  const cleanDecision = decisionSentence.trim().replace(/\.?\s*$/, "");
+  if (cleanDecision.length < 5) return output;
+
+  // Check 1: exact match already within 200 chars — no-op
+  const exactIdx = output.indexOf(cleanDecision);
+  if (exactIdx !== -1 && exactIdx < 200) {
+    return output;
+  }
+
+  // Check 2: "DECISION:" structured label within 200 chars — no-op
+  // The LLM sometimes emits "DECISION: [text]" as the first line; this is already correct.
+  const decisionLabelMatch = output.match(/^DECISION:\s*/m);
+  if (decisionLabelMatch && (decisionLabelMatch.index ?? Infinity) < 200) {
+    return output;
+  }
+
+  // Check 3: leading-words partial match within 200 chars — no-op
+  // Uses the first 3 words of the decision for rephrase-tolerant matching.
+  // 3 words are enough to confirm the output opens with the same decision
+  // without being so long that minor LLM rephrasing (inserting "at the company",
+  // "now", "today", etc.) causes a miss.
+  const leadingWordList = cleanDecision.split(/\s+/).slice(0, 3);
+  if (leadingWordList.length >= 3) {
+    const escapedWords = leadingWordList.map(w => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+    const leadingRx = new RegExp(escapedWords.join("\\s+"), "i");
+    const leadingMatch = output.match(leadingRx);
+    if (leadingMatch && (leadingMatch.index ?? Infinity) < 200) {
+      return output;
+    }
+  }
+
+  const prefix = cleanDecision.endsWith(".") || cleanDecision.endsWith("!") || cleanDecision.endsWith("?")
+    ? cleanDecision
+    : `${cleanDecision}.`;
+
+  // Check 4: exact match found but buried past 200 chars — extract and prepend
+  if (exactIdx !== -1 && exactIdx >= 200) {
+    const before = output.slice(0, exactIdx).replace(/\s+$/, "");
+    const after = output.slice(exactIdx + cleanDecision.length).replace(/^[.!?]?\s*/, "");
+    console.log(`[DECISION-FIRST] Moved buried decision from char ${exactIdx} to front (domain=${domain})`);
+    const remainder = [before, after].filter(s => s.trim()).join(" ").replace(/\s{2,}/g, " ").trim();
+    return remainder ? `${prefix}\n\n${remainder}` : prefix;
+  }
+
+  // Check 5: not found at all — prepend the decision sentence
+  console.log(`[DECISION-FIRST] Decision not found in synthesized output — prepending (domain=${domain})`);
+  return `${prefix}\n\n${output}`;
+}
 
 export function serializeAuditArtifact(
   decisionState: DecisionState,
