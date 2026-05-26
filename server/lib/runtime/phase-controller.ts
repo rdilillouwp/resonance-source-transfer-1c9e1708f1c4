@@ -3500,6 +3500,23 @@ Return ONLY the question text, nothing else.`,
           ? postPublicOutput
           : postPublicOutput;
 
+        // Task #1702 — Decision compression: reduce verbose output to 200–450 words.
+        // Deterministic artifact removal always runs (zero-latency). LLM compression
+        // runs only when DECISION_COMPRESSION_V1=1 and output exceeds the target range.
+        // All errors are swallowed — compression cannot break session finalization.
+        if (postPublicOutput && postPublicOutput !== LOCKED_FAILURE_RESPONSE) {
+          try {
+            const { featureFlags: _ff1702 } = await import("./feature-flags");
+            const { compressDecisionOutput: _compress1702 } = await import("./decision-compression");
+            postPublicOutput = await _compress1702(postPublicOutput, userInput || "", {
+              sessionId,
+              skipLlm: !_ff1702.decisionCompressionV1,
+            });
+          } catch (comprErr: unknown) {
+            console.warn(`[DECISION-COMPRESSION] Session ${sessionId}: compression error — using uncompressed output: ${comprErr instanceof Error ? comprErr.message : String(comprErr)}`);
+          }
+        }
+
         await patchAdaptiveIntelligence(sessionId, {
           decisionState: postValidationState,
           publicDecisionOutput: postPublicOutput,
