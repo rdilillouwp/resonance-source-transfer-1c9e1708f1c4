@@ -9019,6 +9019,16 @@ async function advanceSessionInner(
   // All failures are non-blocking — Phase 1 runs regardless.
   if (featureFlags.realtimeRetrievalV1 && currentPhaseIndex === 0) {
     try {
+      // Express sessions are excluded from real-time retrieval — the express
+      // route is a 2-phase fast path where retrieval latency is unacceptable
+      // and grounding depth is not a design goal. getCachedSession is cheap
+      // (in-memory cache); routeProfile is set at session creation.
+      const _retrievalSnap = await getCachedSession(sessionId);
+      const _retrievalRouteProfile = (_retrievalSnap?.routeProfile as string | null) ?? null;
+      if (_retrievalRouteProfile === "express") {
+        console.log(`[RETRIEVAL] Session ${sessionId}: skipping real-time grounding — express route excluded`);
+      } else {
+
       // Always call detectExternalEvidenceRequirement fresh — cogAI is
       // declared inside a prior try block and is NOT in scope here. The
       // classify call is synchronous and cheap (regex pattern matching only).
@@ -9132,6 +9142,7 @@ async function advanceSessionInner(
       } else {
         console.log(`[RETRIEVAL] Session ${sessionId}: skipping grounding (promptClass=${_promptClass} — not empirical/mixed)`);
       }
+      } // end: not-express branch
     } catch (_retrievalErr) {
       console.warn(`[RETRIEVAL] Session ${sessionId}: grounding injection failed (non-blocking):`, _retrievalErr);
     }

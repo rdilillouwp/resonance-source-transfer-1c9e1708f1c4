@@ -1,9 +1,10 @@
 // Task #1712 — Real-time web retrieval for Phase 1 grounding.
 //
-// Primary: DuckDuckGo Instant Answer API — free, no key, no signup.
-// Upgrade: If EXA_API_KEY or AI_INTEGRATIONS_EXA_API_KEY is set, uses Exa
-//          instead (higher-quality results). DuckDuckGo is the default that
-//          always works out of the box.
+// Uses Exa /search with highlights:true when EXA_API_KEY or
+// AI_INTEGRATIONS_EXA_API_KEY is configured. When no key is present,
+// web retrieval is silently skipped (returns skipped:true). Academic
+// retrieval (Semantic Scholar, OpenAlex, PubMed, CrossRef, PLOS) always
+// runs independently of Exa key status.
 //
 // Never throws. Hard timeout: 5 seconds. Content capped at 4,000 characters.
 
@@ -162,14 +163,14 @@ function buildResult(sources: ExaWebSource[], retrievedAt: string): ExaRetrieval
 export async function runExaRetrieval(userInput: string): Promise<ExaRetrievalResult> {
   const exaKey = process.env.AI_INTEGRATIONS_EXA_API_KEY ?? process.env.EXA_API_KEY ?? null;
 
-  try {
-    if (exaKey) {
-      console.info("[WEB-RETRIEVAL] Using Exa (key configured).");
-      return await runExaSearch(userInput, exaKey);
-    }
+  if (!exaKey) {
+    console.info("[WEB-RETRIEVAL] No Exa API key configured — skipping web grounding.");
+    return { sources: [], formattedBlock: "", charCount: 0, skipped: true, skipReason: "exa_key_absent" };
+  }
 
-    console.info("[WEB-RETRIEVAL] Using DuckDuckGo (no key required).");
-    return await runDuckDuckGoRetrieval(userInput);
+  try {
+    console.info("[WEB-RETRIEVAL] Using Exa.");
+    return await runExaSearch(userInput, exaKey);
   } catch (err) {
     const reason = err instanceof Error ? err.message : String(err);
     const isTimeout = reason.includes("abort") || reason.includes("timeout");
