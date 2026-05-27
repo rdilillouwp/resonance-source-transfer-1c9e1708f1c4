@@ -288,46 +288,75 @@ app.use((req, res, next) => {
 });
 
 (async () => {
+  async function withStartupRetry<T>(
+    label: string,
+    fn: () => Promise<T>,
+    maxAttempts = 3,
+    delayMs = 2000,
+  ): Promise<T> {
+    let lastErr: unknown;
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      try {
+        return await fn();
+      } catch (err) {
+        lastErr = err;
+        const msg = err instanceof Error ? err.message : String(err);
+        if (attempt < maxAttempts) {
+          console.warn(`[BOOT] ${label} failed (attempt ${attempt}/${maxAttempts}) — retrying in ${delayMs}ms: ${msg}`);
+          await new Promise<void>(r => setTimeout(r, delayMs));
+        } else {
+          console.error(`[BOOT] ${label} failed after ${maxAttempts} attempts — refusing to start: ${msg}`);
+        }
+      }
+    }
+    throw lastErr;
+  }
+
   // Task #1461: Run pending migrations before anything else so the DB schema
   // is up-to-date before schema-health checks, seeds, or route registration.
   // drizzle-orm's migrate() is idempotent — it reads drizzle.__drizzle_migrations
   // and only applies entries not yet recorded. Safe to run on every boot.
   const { runMigrations } = await import("./lib/boot/run-migrations");
   const migStart = Date.now();
-  const migResult = await runMigrations();
-  if (!migResult.applied) {
-    console.error(`[MIGRATIONS] Failed to apply migrations: ${migResult.error}`);
+  // runMigrations() catches its own errors and returns { applied: false, error } instead
+  // of throwing. Wrap it so withStartupRetry can actually retry transient DB failures.
+  await withStartupRetry("runMigrations", async () => {
+    const result = await runMigrations();
+    if (!result.applied) {
+      throw new Error(result.error ?? "unknown migration failure");
+    }
+  }).catch((err) => {
+    console.error(`[MIGRATIONS] Failed to apply migrations after retries: ${err instanceof Error ? err.message : String(err)}`);
     process.exit(1);
-  }
+  });
   console.log(`[MIGRATIONS] Migration check completed in ${Date.now() - migStart}ms`);
 
   const { checkSchemaHealth } = await import("./lib/schema-health");
-  try {
-    const health = await checkSchemaHealth();
-    if (!health.valid) {
-      console.error("[SCHEMA-HEALTH] Schema validation FAILED — refusing to start.");
-      if (health.missingTables.length > 0) {
-        console.error(`[SCHEMA-HEALTH] Missing tables: ${health.missingTables.join(", ")}`);
-      }
-      if (health.missingColumns.length > 0) {
-        console.error(`[SCHEMA-HEALTH] Missing columns: ${health.missingColumns.map(c => `${c.table}.${c.column}`).join(", ")}`);
-      }
-      console.error("[SCHEMA-HEALTH] Run 'npx drizzle-kit generate' to author a migration for the schema drift, then 'npm run db:migrate' to apply it.");
-      process.exit(1);
+  const health = await withStartupRetry("checkSchemaHealth", checkSchemaHealth).catch((err) => {
+    console.error(`[SCHEMA-HEALTH] Schema health check failed after retries — refusing to start: ${err instanceof Error ? err.message : String(err)}`);
+    process.exit(1);
+    return null as never;
+  });
+  if (!health.valid) {
+    console.error("[SCHEMA-HEALTH] Schema validation FAILED — refusing to start.");
+    if (health.missingTables.length > 0) {
+      console.error(`[SCHEMA-HEALTH] Missing tables: ${health.missingTables.join(", ")}`);
     }
-    console.log(`[SCHEMA-HEALTH] Schema validation passed at ${health.checkedAt}`);
-  } catch (err) {
-    console.error("[SCHEMA-HEALTH] Schema health check failed:", err);
+    if (health.missingColumns.length > 0) {
+      console.error(`[SCHEMA-HEALTH] Missing columns: ${health.missingColumns.map((c: { table: string; column: string }) => `${c.table}.${c.column}`).join(", ")}`);
+    }
     process.exit(1);
   }
+  console.log(`[SCHEMA-HEALTH] Schema validation passed at ${health.checkedAt}`);
 
-  try {
+  await withStartupRetry("[SECURITY] clear legacy admin sessions", async () => {
     const { db } = await import("./db");
     const { sql } = await import("drizzle-orm");
     await db.execute(sql`UPDATE user_sessions SET is_admin = false WHERE is_admin = true`);
-  } catch (err) {
-    console.error("[SECURITY] Failed to clear legacy admin sessions:", err);
-  }
+  }, 3, 2000).catch((err) => {
+    console.error("[SECURITY] FATAL: Could not clear legacy admin sessions after 3 attempts — refusing to start:", err);
+    process.exit(1);
+  });
 
   if (isEmailConfigured()) {
     console.log("[EMAIL] SMTP is configured — completion emails will be sent.");
@@ -472,31 +501,67 @@ app.use((req, res, next) => {
   // It is the only port that is not firewalled.
   const port = parseInt(process.env.PORT || "5000", 10);
 
-  // Preflight: attempt to kill any stale process holding the port before binding.
-  // This covers the common Replit restart-without-clean-shutdown case.
-  try {
+  // Preflight: kill any stale process holding the port.
+  // Strategy: SIGTERM → active poll (up to 3s) → SIGKILL → active poll (up to 2s).
+  // Two kill tools tried in order so this works regardless of container image.
+  async function killPortHolder(p: number): Promise<void> {
     const { execSync } = await import("child_process");
-    const result = execSync(`fuser ${port}/tcp 2>/dev/null || true`, { encoding: "utf8" }).trim();
-    if (result) {
-      console.warn(`[STARTUP] Port ${port} held by PID(s) ${result} — sending SIGTERM to clear stale listener`);
-      try {
-        execSync(`fuser -k -TERM ${port}/tcp 2>/dev/null || true`);
-        // Give the old process a moment to release the port
-        await new Promise<void>(r => setTimeout(r, 500));
-      } catch {
-        // Non-fatal: SIGTERM may fail if process already exited; binding will proceed normally
+    const net = await import("net");
+
+    function isPortFree(): Promise<boolean> {
+      return new Promise(resolve => {
+        const tester = net.createConnection({ port: p, host: "127.0.0.1" });
+        tester.once("connect", () => { tester.destroy(); resolve(false); });
+        tester.once("error", () => resolve(true));
+      });
+    }
+
+    async function pollUntilFree(maxMs: number): Promise<boolean> {
+      const deadline = Date.now() + maxMs;
+      while (Date.now() < deadline) {
+        if (await isPortFree()) return true;
+        await new Promise<void>(r => setTimeout(r, 200));
+      }
+      return false;
+    }
+
+    function trySendSignal(sig: "TERM" | "KILL"): void {
+      // Do NOT append `|| true` — we need execSync to throw when the tool is
+      // absent or errors, so the loop falls through to the lsof fallback.
+      const cmds = [
+        `fuser -k -${sig} ${p}/tcp 2>/dev/null`,
+        `lsof -ti tcp:${p} 2>/dev/null | xargs -r kill -${sig} 2>/dev/null`,
+      ];
+      for (const cmd of cmds) {
+        try { execSync(cmd, { timeout: 3000 }); return; } catch { /* try next */ }
       }
     }
-  } catch {
-    // fuser not available on all systems — proceed without preflight
+
+    if (await isPortFree()) return;
+    console.warn(`[STARTUP] Port ${p} occupied — sending SIGTERM`);
+    trySendSignal("TERM");
+    if (await pollUntilFree(3000)) {
+      console.log(`[STARTUP] Port ${p} released after SIGTERM`);
+      return;
+    }
+    console.warn(`[STARTUP] Port ${p} still occupied after SIGTERM — escalating to SIGKILL`);
+    trySendSignal("KILL");
+    if (await pollUntilFree(2000)) {
+      console.log(`[STARTUP] Port ${p} released after SIGKILL`);
+      return;
+    }
+    console.error(`[STARTUP] Port ${p} could not be cleared — binding anyway (reusePort)`);
   }
 
+  await killPortHolder(port);
+
   const startServer = (retriesLeft: number) => {
-    const onError = (err: NodeJS.ErrnoException) => {
+    const onError = async (err: NodeJS.ErrnoException) => {
       if (err.code === "EADDRINUSE" && retriesLeft > 0) {
-        console.warn(`[STARTUP] Port ${port} in use — retrying in 2s (${retriesLeft} retries left)`);
-        httpServer.close(() => {
-          setTimeout(() => startServer(retriesLeft - 1), 2000);
+        console.warn(`[STARTUP] Port ${port} still in use after preflight — SIGKILL retry ${6 - retriesLeft}/5`);
+        httpServer.close(async () => {
+          await killPortHolder(port);
+          setTimeout(() => startServer(retriesLeft - 1), 500);
         });
       } else {
         console.error(`[STARTUP] Failed to bind port ${port}:`, err.message);
@@ -528,7 +593,7 @@ app.use((req, res, next) => {
   // Was a one-shot post-bind IIFE that fired immediately at boot, which
   // (a) made cold-start logs noisy and (b) meant a session that got
   // stuck mid-day waited until the next process restart to be swept.
-  // Now scheduled as a recurring background worker: first run 30 s
+  // Now scheduled as a recurring background worker: first run 5 s
   // after bind, then hourly. Behavior of each sweep is unchanged.
   const stuckSessionRecoverySweep = async () => {
     console.log("[BOOT-BG] starting: stuck-session recovery sweep");
@@ -797,7 +862,7 @@ app.use((req, res, next) => {
 
   // Task #1052 step 5 (#778): startup integrity scan — task #762.
   // Same restructure as the stuck-session sweep: was a one-shot post-bind
-  // IIFE, now scheduled as a recurring background worker (first run 30 s
+  // IIFE, now scheduled as a recurring background worker (first run 5 s
   // after bind, then hourly). Verifies progressive state and baseline
   // integrity for active sessions; targets running/finalizing sessions
   // (primary) and recent completed sessions (baseline check).
@@ -939,8 +1004,8 @@ app.use((req, res, next) => {
     });
 
     // Task #1052 step 5 (#778): boot-time integrity sweeps as scheduled
-    // workers. Wait 30 s after bind so cold-start logs stay quiet, then
-    // run the first sweep and repeat hourly via registerWorker (which
+    // workers. Wait 5 s after bind, then run the first sweep and repeat
+    // hourly via registerWorker (which
     // gives us overlap protection and shutdown coordination for free).
     // Task #1459 (#777) / Task #1554: finalization-stall watchdog — converted
     // from raw IIFE to registerWorker. Interval is now env-configurable via
@@ -1059,10 +1124,10 @@ app.use((req, res, next) => {
           }
         },
       });
-    }, 30_000).unref?.();
+    }, 5_000).unref?.();
 
     // Task #1547 — Periodic provider health reprobe (every 10 minutes).
-    // Runs after the startup probe has completed (60s delay) so the first
+    // Runs after the startup probe has completed (10s delay) so the first
     // reprobe doesn't race with the startup probe. When a reprobe detects
     // that a previously-exhausted provider has been topped up (e.g. Anthropic
     // credits refilled), clearProviderCreditExhausted() removes it from the
@@ -1106,7 +1171,7 @@ app.use((req, res, next) => {
           }
         },
       });
-    }, 60_000).unref?.();
+    }, 10_000).unref?.();
   });
 
   // Background-recurring (post-bind, [BOOT-BG]): Gemini receipt-body archive — task #868.
@@ -1132,18 +1197,19 @@ app.use((req, res, next) => {
     isShuttingDown = true;
     console.log(`[SHUTDOWN] Received ${signal} at ${new Date().toISOString()}`);
 
-    // Hard-exit timer starts IMMEDIATELY on signal receipt.
-    // Replit workflow manager sends SIGKILL after ~30s; we must exit before that
-    // to allow clean port release. 22s gives us 8s of margin.
-    const HARD_EXIT_MS = signal === "SIGINT" ? 5000 : 22000;
+    // Destroy connections FIRST — releases the port immediately so the next
+    // process can bind even if SIGKILL arrives during the rest of shutdown.
+    destroyActiveConnections();
+
+    // Hard-exit failsafe. 8s for SIGTERM (Replit's actual window is shorter
+    // than the previously assumed 30s). 5s for SIGINT.
+    const HARD_EXIT_MS = signal === "SIGINT" ? 5000 : 8000;
     const hardTimer = setTimeout(() => {
-      console.log(`[SHUTDOWN] Hard exit after ${HARD_EXIT_MS / 1000}s — destroying connections and exiting.`);
-      destroyActiveConnections();
+      console.log(`[SHUTDOWN] Hard exit after ${HARD_EXIT_MS / 1000}s`);
       process.exit(0);
     }, HARD_EXIT_MS);
     hardTimer.unref();
 
-    // Task #1519: Flush resolver counters to DB before draining sessions.
     try {
       const { flushResolverCounters, stopResolverCounterFlusher } = await import("./lib/runtime/final-answer-resolver");
       stopResolverCounterFlusher();
@@ -1152,7 +1218,6 @@ app.use((req, res, next) => {
       console.error("[SHUTDOWN] Resolver counter flush failed (non-fatal):", flushErr);
     }
 
-    // Task #758: stop background workers first so they don't queue work mid-drain.
     stopAllWorkers();
 
     // Stop db.ts pool intervals — they are not registered with the worker system.
@@ -1169,33 +1234,26 @@ app.use((req, res, next) => {
     console.log(`[SHUTDOWN] Draining mode activated. No new sessions will be accepted.`);
 
     const activeCount = getActiveSessionCount();
-    // Drain timeout is 15s so the remaining cleanup steps still fit inside HARD_EXIT_MS.
-    const DRAIN_TIMEOUT_MS = 15000;
+    const DRAIN_TIMEOUT_MS = 4000;
     if (activeCount > 0) {
-      console.log(`[SHUTDOWN] ${activeCount} active session(s) detected. Waiting up to ${DRAIN_TIMEOUT_MS / 1000}s for completion...`);
+      console.log(`[SHUTDOWN] ${activeCount} active session(s) — waiting up to ${DRAIN_TIMEOUT_MS / 1000}s`);
       const drained = await waitForActiveSessions(DRAIN_TIMEOUT_MS);
-      if (drained) {
-        console.log(`[SHUTDOWN] All sessions completed gracefully.`);
-      } else {
-        console.log(`[SHUTDOWN] Drain timeout reached. ${getActiveSessionCount()} session(s) will be interrupted and recovered on next startup.`);
+      if (!drained) {
+        console.log(`[SHUTDOWN] Drain timeout. ${getActiveSessionCount()} session(s) interrupted — will recover on next start.`);
       }
     } else {
       console.log(`[SHUTDOWN] No active sessions. Clean shutdown.`);
     }
-
-    // Destroy all active connections so httpServer.close() completes immediately.
-    destroyActiveConnections();
 
     clearTimeout(hardTimer);
     httpServer.close(() => {
       console.log(`[SHUTDOWN] HTTP server closed. Exiting.`);
       process.exit(0);
     });
-    // Secondary failsafe: if httpServer.close() callback never fires, exit after 3s.
     setTimeout(() => {
       console.log(`[SHUTDOWN] httpServer.close() timeout — forcing exit.`);
       process.exit(0);
-    }, 3000).unref();
+    }, 2000).unref();
   };
   process.on("SIGTERM", () => shutdown("SIGTERM"));
   process.on("SIGINT", () => shutdown("SIGINT"));
