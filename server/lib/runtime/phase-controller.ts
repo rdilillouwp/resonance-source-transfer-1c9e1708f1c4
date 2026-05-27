@@ -160,7 +160,7 @@ import { buildProblemModel, formatProblemModelForContext, type ProblemModel } fr
 import { generateHypotheses, formatHypothesesForContext, type HypothesisGenerationResult } from "./hypothesis-generator";
 import { runAdversarialChallenge, formatAdversarialResultForContext, type AdversarialChallengeResult } from "./adversarial-challenge";
 import { buildUncertaintyMap, formatUncertaintyMapForContext, type UncertaintyMap } from "./uncertainty-map";
-import { runFullEvidenceGrounding, formatGroundingSummaryForOutput, type ClaimRegistry, type EvidenceGroundingGateResult } from "./evidence-grounding";
+import { runFullEvidenceGrounding, formatGroundingSummaryForOutput, detectExternalEvidenceRequirement, type ClaimRegistry, type EvidenceGroundingGateResult } from "./evidence-grounding";
 import { computeKnowledgeConfidence, formatKnowledgeConfidenceForOutput, type KnowledgeConfidence } from "./knowledge-confidence";
 import { generateConsequenceSimulation, formatConsequenceSimulationForOutput, type ConsequenceSimulationResult } from "./consequence-simulation";
 import {
@@ -9001,6 +9001,111 @@ async function advanceSessionInner(
   } catch (err) {
     console.error(`[MEMORY] Failed to inject memory context for session ${sessionId}:`, err);
   }
+
+  // ── Task #1712 — Real-time grounding injection (Phase 1 only) ────────────────
+  // Fires web (Exa) + academic (Semantic Scholar, OpenAlex, PubMed, CrossRef,
+  // PLOS) retrieval only when:
+  //   1. REALTIME_RETRIEVAL_V1 feature flag is ON
+  //   2. This is the first phase of the run (currentPhaseIndex === 0)
+  //   3. The prompt is classified as empirical or mixed by the evidence layer
+  // Both retrievals run in parallel and are silently skipped on failure.
+  // Total injected context is capped at 6,000 chars to stay within the
+  // synthesis token budget guard at line 2886.
+  if (featureFlags.realtimeRetrievalV1 && currentPhaseIndex === 0) {
+    try {
+      // Prefer the pre-computed prompt_class from the epistemic grounding pipeline.
+      // Fall back to a fresh classify if not yet available (edge case: very fast
+      // sessions that skip the pre-cognitive pipeline).
+      const _retrievalCogAI = cogAI; // already read above at line 8909
+      const _epistemicData = _retrievalCogAI.epistemicGrounding as Record<string, unknown> | undefined;
+      const _storedPromptClass = _epistemicData?.promptClass as string | undefined;
+      const _promptClass: string = _storedPromptClass
+        ?? detectExternalEvidenceRequirement(userInput, null).prompt_class;
+
+      if (_promptClass === "empirical" || _promptClass === "mixed") {
+        const _t0Retrieval = Date.now();
+        console.log(`[RETRIEVAL] Session ${sessionId}: triggering real-time grounding (promptClass=${_promptClass})`);
+
+        const [_exaSettled, _academicSettled] = await Promise.allSettled([
+          (async () => {
+            const { runExaRetrieval } = await import("./retrieval/exa-retrieval");
+            return runExaRetrieval(userInput);
+          })(),
+          (async () => {
+            const { queryAcademicResearchFromUserInput } = await import("../../intelligence/research-data-service");
+            return queryAcademicResearchFromUserInput(userInput, sessionId);
+          })(),
+        ]);
+
+        const _exaResult = _exaSettled.status === "fulfilled" ? _exaSettled.value : null;
+        const _academicCitations = _academicSettled.status === "fulfilled" ? _academicSettled.value : [];
+
+        const _blocks: string[] = [];
+        let _totalChars = 0;
+        const _MAX_COMBINED_CHARS = 6000;
+        const _WEB_MAX = 4000;
+        const _ACADEMIC_MAX = 2000;
+
+        // Web block (Exa)
+        if (_exaResult && !_exaResult.skipped && _exaResult.formattedBlock && _totalChars < _MAX_COMBINED_CHARS) {
+          const _webBlock = _exaResult.formattedBlock.slice(0, _WEB_MAX);
+          _blocks.push(_webBlock);
+          _totalChars += _webBlock.length;
+        }
+
+        // Academic block
+        if (_academicCitations.length > 0 && _totalChars < _MAX_COMBINED_CHARS) {
+          const _academicLines: string[] = [`[ACADEMIC SOURCES — retrieved ${new Date().toISOString()}]`];
+          let _academicChars = _academicLines[0].length;
+          for (const cit of _academicCitations) {
+            const _doiLink = cit.doi ? ` — doi:${cit.doi}` : "";
+            const _year = cit.year ? ` (${cit.year})` : "";
+            const _authors = Array.isArray(cit.authors) && cit.authors.length > 0
+              ? ` — ${(cit.authors as string[]).slice(0, 3).join(", ")}`
+              : "";
+            const _abstract = cit.abstractExcerpt ? `\n  ${String(cit.abstractExcerpt).slice(0, 200)}` : "";
+            const _entry = `• ${cit.paperTitle}${_year}${_authors}${_doiLink}${_abstract}\n`;
+            if (_academicChars + _entry.length > _ACADEMIC_MAX) break;
+            _academicLines.push(_entry);
+            _academicChars += _entry.length;
+          }
+          if (_academicLines.length > 1) {
+            const _academicBlock = _academicLines.join("\n");
+            _blocks.push(_academicBlock);
+            _totalChars += _academicBlock.length;
+          }
+        }
+
+        if (_blocks.length > 0) {
+          augmentedPriorOutputs["__realtime_grounding"] =
+            "REAL-TIME GROUNDING — Use these current sources when reasoning. Cite them where applicable.\n\n" +
+            _blocks.join("\n\n");
+        }
+
+        const _retrievalDurationMs = Date.now() - _t0Retrieval;
+        // Write audit trail — non-blocking
+        logSessionEvent(sessionId, "retrieval_grounding", {
+          promptClass: _promptClass,
+          phaseId: currentPhase.id,
+          exaSkipped: _exaResult?.skipped ?? true,
+          exaSkipReason: _exaResult?.skipReason ?? undefined,
+          exaSourceCount: _exaResult?.sources?.length ?? 0,
+          exaCharCount: _exaResult?.charCount ?? 0,
+          academicCitationCount: _academicCitations.length,
+          academicApiFailed: _academicSettled.status === "rejected",
+          totalInjectedChars: _totalChars,
+          retrievalDurationMs: _retrievalDurationMs,
+        }).catch(() => {});
+
+        console.log(`[RETRIEVAL] Session ${sessionId}: grounding complete in ${_retrievalDurationMs}ms — exaSources=${_exaResult?.sources?.length ?? 0}, academicCitations=${_academicCitations.length}, injectedChars=${_totalChars}`);
+      } else {
+        console.log(`[RETRIEVAL] Session ${sessionId}: skipping grounding (promptClass=${_promptClass} — not empirical/mixed)`);
+      }
+    } catch (_retrievalErr) {
+      console.warn(`[RETRIEVAL] Session ${sessionId}: grounding injection failed (non-blocking):`, _retrievalErr);
+    }
+  }
+  // ─────────────────────────────────────────────────────────────────────────────
 
   const shielded = true;
   try {

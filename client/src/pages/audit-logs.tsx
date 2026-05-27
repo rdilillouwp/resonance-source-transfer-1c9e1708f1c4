@@ -17,7 +17,7 @@ import {
   Check, RefreshCw, X, Activity, ArrowLeft, AlertTriangle,
   Cpu, Zap, Terminal, FileText, Layers, Package, Hash, Scale,
   Type, Eye, Bot, DollarSign, Droplets, ShieldCheck, UserCheck,
-  Download, Clock
+  Download, Clock, Globe, BookOpen
 } from "lucide-react";
 import { format } from "date-fns";
 import { Link, useSearch, useLocation } from "wouter";
@@ -1065,6 +1065,31 @@ export default function AuditLogs({ embedded }: { embedded?: boolean } = {}) {
     enabled: selectedSessionId !== null,
   });
 
+  const { data: groundingSources } = useQuery<{
+    sessionId: number;
+    retrievalEvents: Array<{ id: number; createdAt: string | null; details: unknown }>;
+    citations: Array<{
+      id: number;
+      paperTitle: string;
+      authors: unknown;
+      year: number | null;
+      doi: string | null;
+      sourceApi: string | null;
+      abstractExcerpt: string | null;
+      relevanceScore: number;
+      queryTerms: unknown;
+      createdAt: string | null;
+    }>;
+  }>({
+    queryKey: ["/api/admin/sessions", selectedSessionId, "grounding-sources"],
+    queryFn: async () => {
+      const res = await adminFetch(`/api/admin/sessions/${selectedSessionId}/grounding-sources`);
+      if (!res.ok) return { sessionId: selectedSessionId!, retrievalEvents: [], citations: [] };
+      return res.json();
+    },
+    enabled: selectedSessionId !== null,
+  });
+
   const sessionLogCounts = useMemo(() => {
     const map = new Map<number, { retries: number; hardlocks: number; passed: number }>();
     if (!sessions) return map;
@@ -1519,6 +1544,95 @@ export default function AuditLogs({ embedded }: { embedded?: boolean } = {}) {
                 <p className="text-xs text-muted-foreground/30 italic">No symbol extractions recorded for this session.</p>
               )}
             </SessionOutputSection>
+
+            {/* Grounding Sources */}
+            {(() => {
+              const hasGrounding =
+                (groundingSources?.retrievalEvents?.length ?? 0) > 0 ||
+                (groundingSources?.citations?.length ?? 0) > 0;
+              const eventDetails = groundingSources?.retrievalEvents?.[0]?.details as Record<string, unknown> | undefined;
+              const webCount = (eventDetails?.exaSourceCount as number | undefined) ?? 0;
+              const academicCount = groundingSources?.citations?.length ?? 0;
+              const badge = hasGrounding
+                ? <span className="text-xs font-mono text-teal-400/60">{webCount} web · {academicCount} academic</span>
+                : <span className="text-xs font-mono text-muted-foreground/20">not triggered</span>;
+              return (
+                <SessionOutputSection
+                  testId="toggle-grounding-sources"
+                  icon={Globe}
+                  iconColor="text-teal-400/50"
+                  label="Grounding Sources"
+                  description="Real-time web and academic sources retrieved and injected into Phase 1 for empirical/mixed prompts"
+                  badge={badge}
+                >
+                  {hasGrounding ? (
+                    <div className="space-y-4">
+                      {/* Retrieval event metadata */}
+                      {eventDetails && (
+                        <div className="flex flex-wrap gap-3 text-xs font-mono text-muted-foreground/50 bg-black/20 rounded p-3 border border-teal-900/20">
+                          <span>promptClass: <span className="text-teal-400/70">{String(eventDetails.promptClass ?? "—")}</span></span>
+                          <span>durationMs: <span className="text-teal-400/70">{String(eventDetails.retrievalDurationMs ?? "—")}</span></span>
+                          <span>injectedChars: <span className="text-teal-400/70">{String(eventDetails.totalInjectedChars ?? "—")}</span></span>
+                          {eventDetails.exaSkipped && (
+                            <span className="text-amber-400/50">Exa skipped: {String(eventDetails.exaSkipReason ?? "no key")}</span>
+                          )}
+                        </div>
+                      )}
+
+                      {/* Web sources (Exa) */}
+                      {webCount > 0 && eventDetails && (
+                        <div>
+                          <div className="flex items-center gap-1.5 mb-2">
+                            <Globe className="w-3 h-3 text-teal-400/60" />
+                            <span className="text-xs font-mono uppercase tracking-widest text-teal-400/50">Web Sources ({webCount})</span>
+                          </div>
+                          <p className="text-xs text-muted-foreground/40 italic">
+                            Web source titles are embedded in the injected grounding block — see the retrieval_grounding audit event for the full block.
+                          </p>
+                        </div>
+                      )}
+
+                      {/* Academic citations */}
+                      {(groundingSources?.citations?.length ?? 0) > 0 && (
+                        <div>
+                          <div className="flex items-center gap-1.5 mb-2">
+                            <BookOpen className="w-3 h-3 text-indigo-400/60" />
+                            <span className="text-xs font-mono uppercase tracking-widest text-indigo-400/50">Academic Sources ({groundingSources!.citations.length})</span>
+                          </div>
+                          <div className="space-y-2">
+                            {groundingSources!.citations.map(cit => {
+                              const authorsArr = Array.isArray(cit.authors) ? (cit.authors as string[]) : [];
+                              const authorStr = authorsArr.slice(0, 3).join(", ") + (authorsArr.length > 3 ? " et al." : "");
+                              return (
+                                <div key={cit.id} className="bg-black/20 rounded p-2.5 border border-indigo-900/20 text-xs" data-testid={`grounding-citation-${cit.id}`}>
+                                  <div className="font-mono text-foreground/70 mb-1">{cit.paperTitle}</div>
+                                  {authorStr && <div className="text-muted-foreground/40">{authorStr}{cit.year ? ` (${cit.year})` : ""}</div>}
+                                  {cit.doi && (
+                                    <div className="text-indigo-400/50 mt-0.5">
+                                      DOI: <a href={`https://doi.org/${cit.doi}`} target="_blank" rel="noopener noreferrer" className="hover:text-indigo-300/70 underline underline-offset-2">{cit.doi}</a>
+                                    </div>
+                                  )}
+                                  {cit.sourceApi && <div className="text-muted-foreground/30 mt-0.5">via {cit.sourceApi}</div>}
+                                  {cit.abstractExcerpt && (
+                                    <div className="text-muted-foreground/40 mt-1 leading-relaxed">{String(cit.abstractExcerpt).slice(0, 300)}{String(cit.abstractExcerpt).length > 300 ? "…" : ""}</div>
+                                  )}
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  ) : (
+                    <p className="text-xs text-muted-foreground/30 italic">
+                      {selectedSession?.status === "in_progress"
+                        ? "Session still running — grounding sources may not yet be persisted."
+                        : "No grounding sources were retrieved for this session. Grounding only fires on empirical/mixed prompts when REALTIME_RETRIEVAL_V1 is enabled."}
+                    </p>
+                  )}
+                </SessionOutputSection>
+              );
+            })()}
 
             {/* Phase grid */}
             <div className="px-4 py-4 border-b border-border/20 bg-black/10">

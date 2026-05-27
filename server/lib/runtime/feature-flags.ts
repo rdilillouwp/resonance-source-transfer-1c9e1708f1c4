@@ -239,6 +239,25 @@ export const featureFlags = {
   get decisionCompressionV1(): boolean {
     return readBoolEnv("DECISION_COMPRESSION_V1", false);
   },
+  /**
+   * REALTIME_RETRIEVAL_V1 — Task #1712 kill switch.
+   *
+   * Gates real-time web and academic retrieval grounding injected into Phase 1.
+   * When ON: before Phase 1 executes on empirical/mixed prompts, Exa web search
+   * and academic APIs (Semantic Scholar, OpenAlex, PubMed, CrossRef, PLOS) are
+   * queried and their results injected as labeled context blocks in the Phase 1
+   * system prompt. When OFF (default), zero retrieval runs and behavior is
+   * identical to today.
+   *
+   * Exa requires EXA_API_KEY env var — gracefully skipped when absent.
+   * Academic APIs are free/keyless and always attempted when flag is ON.
+   *
+   * Non-cached: re-read on every access so operators can flip the kill
+   * switch at runtime without a process restart.
+   */
+  get realtimeRetrievalV1(): boolean {
+    return readBoolEnv("REALTIME_RETRIEVAL_V1", false);
+  },
 };
 
 /**

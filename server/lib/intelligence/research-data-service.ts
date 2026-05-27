@@ -55,15 +55,15 @@ async function fetchWithTimeout(url: string, timeoutMs: number = 4000): Promise<
   }
 }
 
-async function querySemanticScholar(terms: string[]): Promise<ResearchPaper[]> {
+async function querySemanticScholar(terms: string[], overrideQuery?: string): Promise<ResearchPaper[]> {
   if (!checkRateLimit("semantic_scholar", 10)) return [];
-  const query = terms.slice(0, 3).join(" ");
+  const query = overrideQuery ?? (terms.slice(0, 3).join(" ") + " behavioral psychology");
   const cacheKey = getCacheKey("semantic_scholar", query);
   const cached = apiCache.get(cacheKey);
   if (cached && Date.now() - cached.timestamp < CACHE_TTL_MS) return cached.data;
 
   try {
-    const url = `https://api.semanticscholar.org/graph/v1/paper/search?query=${encodeURIComponent(query + " behavioral psychology")}&limit=5&fields=title,authors,year,externalIds,abstract`;
+    const url = `https://api.semanticscholar.org/graph/v1/paper/search?query=${encodeURIComponent(query)}&limit=5&fields=title,authors,year,externalIds,abstract`;
     const res = await fetchWithTimeout(url);
     if (!res.ok) return [];
     const json = await res.json();
@@ -84,15 +84,15 @@ async function querySemanticScholar(terms: string[]): Promise<ResearchPaper[]> {
   }
 }
 
-async function queryOpenAlex(terms: string[]): Promise<ResearchPaper[]> {
+async function queryOpenAlex(terms: string[], overrideQuery?: string): Promise<ResearchPaper[]> {
   if (!checkRateLimit("openalex", 10)) return [];
-  const query = terms.slice(0, 3).join(" ");
+  const query = overrideQuery ?? (terms.slice(0, 3).join(" ") + " emotion behavior");
   const cacheKey = getCacheKey("openalex", query);
   const cached = apiCache.get(cacheKey);
   if (cached && Date.now() - cached.timestamp < CACHE_TTL_MS) return cached.data;
 
   try {
-    const url = `https://api.openalex.org/works?search=${encodeURIComponent(query + " emotion behavior")}&per_page=5&select=title,authorships,publication_year,doi,abstract_inverted_index`;
+    const url = `https://api.openalex.org/works?search=${encodeURIComponent(query)}&per_page=5&select=title,authorships,publication_year,doi,abstract_inverted_index`;
     const res = await fetchWithTimeout(url);
     if (!res.ok) return [];
     const json = await res.json();
@@ -127,15 +127,15 @@ async function queryOpenAlex(terms: string[]): Promise<ResearchPaper[]> {
   }
 }
 
-async function queryPubMed(terms: string[]): Promise<ResearchPaper[]> {
+async function queryPubMed(terms: string[], overrideQuery?: string): Promise<ResearchPaper[]> {
   if (!checkRateLimit("pubmed", 3)) return [];
-  const query = terms.slice(0, 3).join("+");
-  const cacheKey = getCacheKey("pubmed", query);
+  const baseQuery = overrideQuery ?? (terms.slice(0, 3).join("+") + " behavioral psychology");
+  const cacheKey = getCacheKey("pubmed", baseQuery);
   const cached = apiCache.get(cacheKey);
   if (cached && Date.now() - cached.timestamp < CACHE_TTL_MS) return cached.data;
 
   try {
-    const searchUrl = `https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi?db=pubmed&term=${encodeURIComponent(query + " behavioral psychology")}&retmax=5&retmode=json`;
+    const searchUrl = `https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi?db=pubmed&term=${encodeURIComponent(baseQuery)}&retmax=5&retmode=json`;
     const searchRes = await fetchWithTimeout(searchUrl);
     if (!searchRes.ok) return [];
     const searchJson = await searchRes.json();
@@ -169,15 +169,15 @@ async function queryPubMed(terms: string[]): Promise<ResearchPaper[]> {
   }
 }
 
-async function queryCrossRef(terms: string[]): Promise<ResearchPaper[]> {
+async function queryCrossRef(terms: string[], overrideQuery?: string): Promise<ResearchPaper[]> {
   if (!checkRateLimit("crossref", 10)) return [];
-  const query = terms.slice(0, 3).join(" ");
+  const query = overrideQuery ?? (terms.slice(0, 3).join(" ") + " behavioral");
   const cacheKey = getCacheKey("crossref", query);
   const cached = apiCache.get(cacheKey);
   if (cached && Date.now() - cached.timestamp < CACHE_TTL_MS) return cached.data;
 
   try {
-    const url = `https://api.crossref.org/works?query=${encodeURIComponent(query + " behavioral")}&rows=5&select=title,author,published-print,DOI,abstract`;
+    const url = `https://api.crossref.org/works?query=${encodeURIComponent(query)}&rows=5&select=title,author,published-print,DOI,abstract`;
     const res = await fetchWithTimeout(url);
     if (!res.ok) return [];
     const json = await res.json();
@@ -198,15 +198,15 @@ async function queryCrossRef(terms: string[]): Promise<ResearchPaper[]> {
   }
 }
 
-async function queryPLOS(terms: string[]): Promise<ResearchPaper[]> {
+async function queryPLOS(terms: string[], overrideQuery?: string): Promise<ResearchPaper[]> {
   if (!checkRateLimit("plos", 5)) return [];
-  const query = terms.slice(0, 3).join(" ");
+  const query = overrideQuery ?? (terms.slice(0, 3).join(" ") + " behavior");
   const cacheKey = getCacheKey("plos", query);
   const cached = apiCache.get(cacheKey);
   if (cached && Date.now() - cached.timestamp < CACHE_TTL_MS) return cached.data;
 
   try {
-    const url = `https://api.plos.org/search?q=${encodeURIComponent(query + " behavior")}&rows=5&wt=json&fl=title_display,author_display,publication_date,id,abstract`;
+    const url = `https://api.plos.org/search?q=${encodeURIComponent(query)}&rows=5&wt=json&fl=title_display,author_display,publication_date,id,abstract`;
     const res = await fetchWithTimeout(url);
     if (!res.ok) return [];
     const json = await res.json();
@@ -284,6 +284,110 @@ export async function queryAcademicResearch(
 
   return citations;
 }
+
+// ── Task #1712 — General-purpose retrieval term extraction ────────────────────
+// Extracts meaningful nouns and domain phrases directly from raw user input
+// for use in academic retrieval grounding. Does NOT append behavioral
+// psychology suffixes — those are only appropriate for music/psych analysis.
+// This function is the correct extraction path for general Phase 1 grounding.
+// Do NOT use for Phase 15b / symbolic music analysis — use extractSymbolicTermsFromSession.
+const RETRIEVAL_STOPWORDS = new Set([
+  "the", "a", "an", "is", "are", "was", "were", "be", "been", "being",
+  "have", "has", "had", "do", "does", "did", "will", "would", "could",
+  "should", "may", "might", "shall", "can", "that", "this", "these",
+  "those", "and", "or", "but", "in", "on", "at", "to", "for", "of",
+  "with", "by", "from", "up", "about", "into", "through", "during",
+  "how", "what", "when", "where", "who", "why", "which", "not", "no",
+  "nor", "so", "yet", "both", "either", "its", "it", "if", "than",
+  "then", "as", "i", "me", "my", "you", "your", "we", "our", "they",
+  "their", "he", "she", "his", "her", "more", "some", "any", "all",
+  "each", "most", "other", "such", "just", "also", "very", "much",
+  "like", "make", "made", "get", "got", "use", "used", "need",
+]);
+
+export function extractRetrievalTerms(userInput: string): string[] {
+  const words = userInput
+    .toLowerCase()
+    .replace(/[^a-z0-9\s-]/g, " ")
+    .split(/\s+/)
+    .filter(w => w.length >= 4 && !RETRIEVAL_STOPWORDS.has(w));
+
+  const uniqueWords = Array.from(new Set(words));
+
+  // Also extract meaningful 2-word phrases (bigrams) for better precision
+  const inputLower = userInput.toLowerCase().replace(/[^a-z0-9\s]/g, " ");
+  const wordList = inputLower.split(/\s+/).filter(w => w.length >= 3 && !RETRIEVAL_STOPWORDS.has(w));
+  const bigrams: string[] = [];
+  for (let i = 0; i < wordList.length - 1; i++) {
+    if (!RETRIEVAL_STOPWORDS.has(wordList[i]) && !RETRIEVAL_STOPWORDS.has(wordList[i + 1])) {
+      bigrams.push(`${wordList[i]} ${wordList[i + 1]}`);
+    }
+  }
+
+  // Combine: unique single words first (up to 6), then fill with bigrams
+  const terms = [...uniqueWords.slice(0, 6), ...bigrams.slice(0, 2)];
+  return Array.from(new Set(terms)).slice(0, 8);
+}
+
+export async function queryAcademicResearchFromUserInput(
+  userInput: string,
+  sessionId: number,
+): Promise<ResearchCitation[]> {
+  const terms = extractRetrievalTerms(userInput);
+  if (terms.length === 0) return [];
+
+  const rawQuery = terms.slice(0, 4).join(" ");
+  const uniqueTerms = terms;
+
+  const [semanticResults, openAlexResults, pubmedResults, crossrefResults, plosResults] = await Promise.allSettled([
+    querySemanticScholar(uniqueTerms, rawQuery),
+    queryOpenAlex(uniqueTerms, rawQuery),
+    queryPubMed(uniqueTerms, rawQuery),
+    queryCrossRef(uniqueTerms, rawQuery),
+    queryPLOS(uniqueTerms, rawQuery),
+  ]);
+
+  const allPapers: ResearchPaper[] = [];
+  for (const result of [semanticResults, openAlexResults, pubmedResults, crossrefResults, plosResults]) {
+    if (result.status === "fulfilled") {
+      allPapers.push(...result.value);
+    }
+  }
+
+  const seen = new Set<string>();
+  const deduped = allPapers.filter(p => {
+    const key = p.title.toLowerCase().trim();
+    if (!key || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+
+  deduped.sort((a, b) => b.relevanceScore - a.relevanceScore);
+  const topPapers = deduped.slice(0, 8);
+
+  const citations: ResearchCitation[] = [];
+  for (const paper of topPapers) {
+    try {
+      const citation = await storage.createResearchCitation({
+        sessionId,
+        paperTitle: paper.title,
+        authors: paper.authors,
+        year: paper.year,
+        doi: paper.doi,
+        sourceApi: paper.source,
+        abstractExcerpt: paper.abstract,
+        relevanceScore: paper.relevanceScore,
+        queryTerms: uniqueTerms,
+      });
+      citations.push(citation);
+    } catch (e) {
+      console.warn("[research-data] General citation build skipped:", e);
+    }
+  }
+
+  return citations;
+}
+// ─────────────────────────────────────────────────────────────────────────────
 
 export function extractSymbolicTermsFromSession(
   symbolStack: string[],

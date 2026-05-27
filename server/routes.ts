@@ -5241,6 +5241,48 @@ export async function registerRoutes(
     }
   });
 
+  // Task #1712 — Grounding sources for a session (admin-only)
+  // Returns: retrieval_grounding audit events + research_citations rows.
+  app.get("/api/admin/sessions/:id/grounding-sources", async (req, res) => {
+    if (!(await requireAdminToken(req, res))) return;
+    try {
+      const sessionId = Number(req.params.id);
+      if (!Number.isFinite(sessionId)) {
+        return res.status(400).json({ message: "Invalid session id" });
+      }
+      const [persistedLogs, citations] = await Promise.all([
+        storage.getAuditLogs(sessionId),
+        storage.getResearchCitationsBySession(sessionId),
+      ]);
+      const retrievalEvents = persistedLogs
+        .filter(l => l.action === "retrieval_grounding")
+        .map(l => ({
+          id: l.id,
+          createdAt: l.createdAt,
+          details: l.details,
+        }));
+      res.json({
+        sessionId,
+        retrievalEvents,
+        citations: citations.map(c => ({
+          id: c.id,
+          paperTitle: c.paperTitle,
+          authors: c.authors,
+          year: c.year,
+          doi: c.doi,
+          sourceApi: c.sourceApi,
+          abstractExcerpt: c.abstractExcerpt,
+          relevanceScore: c.relevanceScore,
+          queryTerms: c.queryTerms,
+          createdAt: c.createdAt,
+        })),
+      });
+    } catch (err: any) {
+      logApiError(req, err);
+      res.status(500).json({ message: "Internal server error." });
+    }
+  });
+
   app.get("/api/admin/ades-monitor", async (req, res) => {
     if (!(await requireAdminToken(req, res))) return;
     try {
