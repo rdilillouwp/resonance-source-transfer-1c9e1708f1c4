@@ -128,7 +128,7 @@ export default function PrivacyPolicyPage() {
               <li><span className="text-white/70 font-bold">Security</span>: Protecting against unauthorized access and abuse.</li>
             </ul>
             <p className="mt-3">
-              We do not use third-party advertising or tracking cookies. Session data stored in your browser (such as BYOK API keys) remains local to your device and is never transmitted to our servers.
+              We do not use third-party advertising or tracking cookies. When you use the Bring Your Own Key (BYOK) feature, your API key is transmitted to our server solely to make a single API call to the selected provider on your behalf. The key is used in-memory for that request only and is never written to our database or logs. BYOK keys entered for the current session are stored in your browser's <code className="text-white/60">sessionStorage</code> and are cleared when the tab is closed. Saved comparison keys are stored in your browser's <code className="text-white/60">localStorage</code> and persist until you clear them or clear your browser data.
             </p>
           </section>
 

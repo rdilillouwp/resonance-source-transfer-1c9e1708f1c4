@@ -169,7 +169,7 @@ export function ProviderPanel({
             Enter {editTarget.toUpperCase()} API Key
           </div>
           <div className="text-[11px] text-white/50 mb-1">
-            Your key is used only in this browser session and is never stored on our servers.
+            Your key is saved in your browser and sent to our server only to make the API call on your behalf. It is never written to our database or logs.
           </div>
           {editTarget === "anthropic" && (
             <div className="text-[11px] mb-2" style={{ color: "rgba(168,130,255,0.88)" }}>
