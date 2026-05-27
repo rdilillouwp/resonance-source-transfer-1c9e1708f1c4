@@ -7778,6 +7778,23 @@ export async function registerRoutes(
         },
       }).catch(err => console.error(`[DECISION-ROUTE-AUTHORITY] Failed to persist for admin session ${session.id}:`, err));
 
+      // Stamp lockedRouteFamily so TerminalizationGuard's routeFamily invariant is satisfied.
+      // Normal user sessions run the route-family classifier inside the governor block and always
+      // stamp lockedRouteFamily (falling back to SAFE_FALLBACK_ROUTE when confidence is low).
+      // Admin test-run sessions skip that governor block, so we explicitly stamp the safe fallback
+      // here. Without this the guard fires FAIL-CLOSED on every terminal write for admin sessions.
+      import("./lib/runtime/route-families").then(({ SAFE_FALLBACK_ROUTE }) => {
+        storage.updateSessionAdaptiveIntelligence(session.id, {
+          lockedRouteFamily: SAFE_FALLBACK_ROUTE,
+          lockedRouteFamilyFallback: true,
+          lockedRouteFamilyConfidence: 0,
+          lockedRouteFamilySignals: [],
+        }).catch((e: unknown) => console.warn(
+          `[ADMIN-ROUTE] lockedRouteFamily stamp failed for session ${session.id}:`,
+          e instanceof Error ? e.message : String(e),
+        ));
+      }).catch((e: unknown) => console.error("[ADMIN-ROUTE] Failed to import route-families for lockedRouteFamily stamp:", e));
+
       logDRAAdmin(session.id, adminDecisionRouteAuth).catch(err =>
         console.error(`[DECISION-ROUTE-AUTHORITY] Failed to log event for admin session ${session.id}:`, err)
       );
