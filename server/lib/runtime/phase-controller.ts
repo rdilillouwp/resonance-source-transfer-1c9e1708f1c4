@@ -9086,7 +9086,12 @@ async function advanceSessionInner(
         }
 
         if (_blocks.length > 0) {
-          augmentedPriorOutputs["__realtime_grounding"] =
+          // IMPORTANT: key must NOT start with "__" — every prompt builder
+          // (buildDeepShieldPrompt, shielded-prompts, phase-executor) strips
+          // all "__"-prefixed keys before building the LLM message. Using a
+          // plain key ensures the grounding block lands in the model's
+          // "Context from prior observations" section as intended.
+          augmentedPriorOutputs["realtime_grounding"] =
             "REAL-TIME GROUNDING — Use these current sources when reasoning. Cite them where applicable.\n\n" +
             _blocks.join("\n\n");
         }
