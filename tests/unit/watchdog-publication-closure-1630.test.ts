@@ -332,16 +332,20 @@ describe("INV-5 — static guard: no raw status-only terminal write in watchdog 
     "utf8",
   );
 
-  it("cleanupStaleSessions calls markSessionFailedWithRetry, not a raw db.update", () => {
+  it("cleanupStaleSessions uses a db.transaction wrapping the status update and audit log (Task #1716)", () => {
+    // Task #1716: cleanupStaleSessions now inlines the failure marking + audit log inside a
+    // db.transaction so both writes are atomic. markSessionFailedWithRetry is NOT called
+    // from inside cleanupStaleSessions because nested transactions require savepoints and
+    // the canonical failure marking is reproduced inline. The tx.update must include
+    // publicationState (COALESCE guard) so the session is never left publication-orphaned.
     const cleanupBlock = extractFunctionBlock(storageSrc, "cleanupStaleSessions");
-    expect(cleanupBlock, "cleanupStaleSessions must call markSessionFailedWithRetry").toContain(
-      "markSessionFailedWithRetry",
+    expect(cleanupBlock, "cleanupStaleSessions must wrap failure marking in db.transaction").toContain(
+      "db.transaction",
     );
-    const rawUpdateWithStatusFailed = /db\.update\(sessions\)[^;]*status.*?['"]failed['"][^;]*\}/s;
     expect(
-      rawUpdateWithStatusFailed.test(cleanupBlock),
-      "cleanupStaleSessions must NOT contain a raw db.update with status=failed",
-    ).toBe(false);
+      cleanupBlock,
+      "cleanupStaleSessions transactional update must include publicationState",
+    ).toContain("publicationState");
   });
 
   it("markSessionFailedWithRetry includes publicationState='failed' in its field set", () => {
@@ -505,10 +509,20 @@ describe("INV-10 — WATCHDOG_CANONICAL_FAILURE_CLOSURE: audit event emitted by 
     ).toContain("WATCHDOG_CANONICAL_FAILURE_CLOSURE");
   });
 
-  it("the audit call in cleanupStaleSessions is fire-and-forget (.catch(() => {}))", () => {
+  it("the audit call in cleanupStaleSessions is written inside the db.transaction, not fire-and-forget (Task #1716)", () => {
+    // Task #1716: the WATCHDOG_CANONICAL_FAILURE_CLOSURE audit log is now written inside the
+    // db.transaction alongside the status update — either both commit or both roll back.
+    // The old .catch(() => {}) fire-and-forget pattern is replaced with structured error logging.
     const cleanupBlock = extractFunctionBlock(storageSrc, "cleanupStaleSessions");
     expect(cleanupBlock).toContain("WATCHDOG_CANONICAL_FAILURE_CLOSURE");
-    expect(cleanupBlock).toContain(".catch(() => {})");
+    expect(
+      cleanupBlock,
+      "cleanupStaleSessions audit must be inside db.transaction, not fire-and-forget",
+    ).toContain("db.transaction");
+    expect(
+      cleanupBlock,
+      "cleanupStaleSessions must not use silent .catch(() => {}) on audit log",
+    ).not.toContain(".catch(() => {})");
   });
 
   it("the audit event includes a reason field", () => {

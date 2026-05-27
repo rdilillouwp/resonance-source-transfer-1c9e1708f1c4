@@ -1697,7 +1697,12 @@ export class DatabaseStorage implements IStorage {
             finalPhaseRouteLength: finalPhaseRoute.length,
             violationDetectedAt: "atomicFinalizeSession",
           },
-        }).catch(() => {});
+        }).catch((auditErr: unknown) => {
+          console.error(
+            `[storage] createAuditLog failed for action="phase_route_invariant_violation" sessionId=${id}:`,
+            auditErr instanceof Error ? auditErr.message : String(auditErr),
+          );
+        });
       }
     }
 
@@ -2663,24 +2668,48 @@ export class DatabaseStorage implements IStorage {
       .map(id => ({ id }));
 
     for (const { id } of staleSessions) {
-      // Task #1639: machine-readable failure code written to sessions row;
-      // human-readable text recorded in audit log details only.
-      await this.markSessionFailedWithRetry(id, -1, "WATCHDOG_STUCK_SESSION");
-      // Task #1631: fire-and-forget audit event so every stale-cleanup termination
-      // leaves an observable trail for incident forensics. Must not block cleanup.
-      this.createAuditLog({
-        sessionId: id,
-        action: "WATCHDOG_CANONICAL_FAILURE_CLOSURE",
-        details: {
-          reason: "WATCHDOG_STUCK_SESSION",
-          humanReason: "Session stuck — cleaned up by watchdog",
-          source: "cleanupStaleSessions",
-          priorStatus: "in_progress",
-          priorPublicationState: null,
-        },
-      }).catch(() => {});
-      await this.restoreSessionCredits(id);
-      console.log(`[stale-cleanup] Cleaned up stuck session ${id}`);
+      try {
+        await db.transaction(async (tx) => {
+          // Mark session failed inside the transaction.
+          await tx.update(sessions)
+            .set({
+              status: "failed",
+              standardError: "WATCHDOG_STUCK_SESSION",
+              publicationState: sql`COALESCE(publication_state, 'failed')`,
+              updatedAt: new Date(),
+            })
+            .where(and(
+              eq(sessions.id, id),
+              sql`NOT (
+                status IN ('completed','completed_with_errors','knowledge_gap','hardlocked','hardlocked_reviewable')
+                AND publication_state IS NOT NULL
+              )`,
+            ));
+
+          // Write audit log inside the same transaction — either both commit or both roll back.
+          await tx.insert(auditLogs).values({
+            sessionId: id,
+            action: "WATCHDOG_CANONICAL_FAILURE_CLOSURE",
+            details: {
+              reason: "WATCHDOG_STUCK_SESSION",
+              humanReason: "Session stuck — cleaned up by watchdog",
+              source: "cleanupStaleSessions",
+              priorStatus: "in_progress",
+              priorPublicationState: null,
+            },
+          });
+        });
+
+        // Credit restore runs after the transaction commits — it's a separate
+        // concern and should not roll back the failure marking if it fails.
+        await this.restoreSessionCredits(id).catch((creditErr: unknown) => {
+          console.error(`[stale-cleanup] Failed to restore credits for session ${id}:`, creditErr instanceof Error ? creditErr.message : String(creditErr));
+        });
+
+        console.log(`[stale-cleanup] Cleaned up stuck session ${id}`);
+      } catch (cleanupErr) {
+        console.error(`[stale-cleanup] Failed to clean up session ${id}:`, cleanupErr instanceof Error ? cleanupErr.message : String(cleanupErr));
+      }
     }
 
     // 2. Fix phase_executions stuck in retrying/executing for already-terminal sessions
@@ -2728,7 +2757,10 @@ export class DatabaseStorage implements IStorage {
       .where(and(
         sql`status IN ('in_progress', 'running')`,
         sql`route_profile NOT IN ('sequential_test', 'test_mode')`
-      ));
+      ))
+      .orderBy(asc(sessions.createdAt))
+      .limit(500);
+    if (inProgressSessions.length === 500) console.warn("[RECOVERY] detectAndMarkInterruptedSessions hit 500-row limit — oldest sessions processed first, run again to sweep remainder");
 
     const interrupted: Session[] = [];
     for (const s of inProgressSessions) {
@@ -3446,7 +3478,7 @@ export class DatabaseStorage implements IStorage {
           outputLength: output.length,
           severity: "error",
         },
-      }).catch(() => {});
+      }).catch((e: unknown) => console.warn(`[STORAGE] Audit log write failed for display_source_mismatch (session ${sessionId}):`, e instanceof Error ? e.message : String(e)));
     }
 
     // Task #660: persist baselineSourceType so the UI can label displayed content honestly,
@@ -5924,7 +5956,12 @@ export class DatabaseStorage implements IStorage {
             attempted: decision.attempted,
           },
         });
-      } catch { /* non-fatal */ }
+      } catch (auditErr: unknown) {
+        console.error(
+          `[storage] createAuditLog failed for action="v1_mirror_legacy_writer_blocked" sessionId=${sessionId}:`,
+          auditErr instanceof Error ? auditErr.message : String(auditErr),
+        );
+      }
       throw new Error(
         `[storage:updateSessionAdaptiveIntelligence] V1 mirror legacy writer blocked for session ${sessionId}: ` +
           `field='${decision.field}' persisted='${decision.persisted ?? "<null>"}' incoming='${decision.attempted ?? "<null>"}'`,
@@ -5957,7 +5994,12 @@ export class DatabaseStorage implements IStorage {
             action: "publication_state_mirror_drift_blocked",
             details: violation,
           });
-        } catch { /* non-fatal */ }
+        } catch (auditErr: unknown) {
+          console.error(
+            `[storage] createAuditLog failed for action="publication_state_mirror_drift_blocked" sessionId=${sessionId}:`,
+            auditErr instanceof Error ? auditErr.message : String(auditErr),
+          );
+        }
         // Task #1033 — page on-call. Lazy-required to avoid a circular
         // import (alerts → email-service → storage). Fire-and-forget.
         try {
@@ -6172,20 +6214,27 @@ export class DatabaseStorage implements IStorage {
         );
       }
     }
-    const [session] = await db.select().from(sessions).where(eq(sessions.id, sessionId));
+  // Atomic: read + merge + write inside a single transaction with a row lock.
+  // FOR UPDATE locks the row so no concurrent write can clobber our merge.
+  await db.transaction(async (tx) => {
+    const [session] = await tx
+      .select({ adaptiveIntelligence: sessions.adaptiveIntelligence })
+      .from(sessions)
+      .where(eq(sessions.id, sessionId))
+      .for("update");
     if (!session) return;
     const existing = (session.adaptiveIntelligence && typeof session.adaptiveIntelligence === "object")
       ? session.adaptiveIntelligence as Record<string, unknown>
       : {};
     const merged = { ...existing, ...aiPatch };
-    await db.transaction(async (tx) => {
-      await tx.update(sessions)
-        .set({ synthesizedOutput: withheldContent })
-        .where(eq(sessions.id, sessionId));
-      await tx.update(sessions)
-        .set({ adaptiveIntelligence: merged, updatedAt: new Date() })
-        .where(eq(sessions.id, sessionId));
-    });
+    await tx.update(sessions)
+      .set({
+        synthesizedOutput: withheldContent,
+        adaptiveIntelligence: merged,
+        updatedAt: new Date(),
+      })
+      .where(eq(sessions.id, sessionId));
+  });
   }
 
   /**
@@ -6251,19 +6300,15 @@ export class DatabaseStorage implements IStorage {
   }
 
   async upsertMemoryProfile(inviteCodeId: number, updates: Partial<InsertUserMemoryProfile>): Promise<UserMemoryProfile> {
-    const existing = await this.getMemoryProfile(inviteCodeId);
-    if (existing) {
-      const [updated] = await db.update(userMemoryProfiles)
-        .set({ ...updates, updatedAt: new Date() })
-        .where(eq(userMemoryProfiles.inviteCodeId, inviteCodeId))
-        .returning();
-      return updated;
-    }
-    const [created] = await db.insert(userMemoryProfiles).values({
-      inviteCodeId,
-      ...updates,
-    }).returning();
-    return created;
+    const [row] = await db
+      .insert(userMemoryProfiles)
+      .values({ inviteCodeId, ...updates })
+      .onConflictDoUpdate({
+        target: userMemoryProfiles.inviteCodeId,
+        set: { ...updates, updatedAt: new Date() },
+      })
+      .returning();
+    return row;
   }
 
   async createMemoryEntry(data: InsertMemoryEntry): Promise<MemoryEntry> {

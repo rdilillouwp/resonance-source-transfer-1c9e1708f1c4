@@ -206,6 +206,7 @@ export const sessions = pgTable("sessions", {
   createdAtIdx: index("idx_sessions_created_at").on(table.createdAt),
   inviteCodeIdIdx: index("idx_sessions_invite_code_id").on(table.inviteCodeId),
   userSessionIdIdx: index("idx_sessions_user_session_id").on(table.userSessionId),
+  clientIpIdx: index("idx_sessions_client_ip").on(table.clientIp),
   // Task #1638: DB-level safety net — terminal sessions cannot have NULL publication_state.
   // Non-terminal statuses (running, in_progress, finalizing, interrupted, queued, pending)
   // are excluded and may legally have NULL. See migration 0057_sessions_terminal_publication_state_not_null.sql.
@@ -255,7 +256,10 @@ export const auditLogs = pgTable("audit_logs", {
   // NULL on all pre-1325D rows (additive, backward-compatible).
   eventCategory: text("event_category"),
   createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
-});
+}, (table) => ({
+  sessionIdIdx: index("idx_audit_logs_session_id").on(table.sessionId),
+  actionIdx: index("idx_audit_logs_action").on(table.action),
+}));
 
 export const feedback = pgTable("feedback", {
   id: serial("id").primaryKey(),

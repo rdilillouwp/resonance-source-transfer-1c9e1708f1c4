@@ -825,7 +825,7 @@ async function runSequentialLoop(
               priorStatus: current?.status ?? "in_progress",
               priorPublicationState: current?.publicationState ?? null,
             },
-          }).catch(() => {});
+          }).catch((e: unknown) => console.warn(`[SEQ-CAP] Audit log write failed for WATCHDOG_CANONICAL_FAILURE_CLOSURE (session ${sessionId}):`, e instanceof Error ? e.message : String(e)));
         } catch (capErr) {
           console.error(`[SEQ-CAP] Session ${sessionId}: V2 withheld write failed (${(capErr as Error).message}) — falling back to markSessionFailedWithRetry`);
           // Task #1639: machine-readable failure code written to sessions row;
@@ -843,7 +843,7 @@ async function runSequentialLoop(
               priorStatus: current?.status ?? "in_progress",
               priorPublicationState: current?.publicationState ?? null,
             },
-          }).catch(() => {});
+          }).catch((e: unknown) => console.warn(`[SEQ-CAP] Audit log write failed for WATCHDOG_CANONICAL_FAILURE_CLOSURE fallback (session ${sessionId}):`, e instanceof Error ? e.message : String(e)));
         }
         await storage.restoreSessionCredits(sessionId);
         break;
@@ -874,7 +874,7 @@ async function runSequentialLoop(
             priorStatus: current?.status ?? "in_progress",
             priorPublicationState: current?.publicationState ?? null,
           },
-        }).catch(() => {});
+        }).catch((e: unknown) => console.warn(`[SEQ] Audit log write failed for WATCHDOG_CANONICAL_FAILURE_CLOSURE max_runtime (session ${sessionId}):`, e instanceof Error ? e.message : String(e)));
         await storage.restoreSessionCredits(sessionId);
         break;
       }
@@ -1463,7 +1463,7 @@ async function runSequentialLoop(
                   domainFamily: (loopAIAdapt.routeFamily as string | null) ?? null,
                   routeCompatibility: "suppressed",
                 },
-              }).catch(() => {});
+              }).catch((e: unknown) => console.warn(`[GOVERNOR] Audit log write failed for route_contamination_summary (session ${sessionId}):`, e instanceof Error ? e.message : String(e)));
             }
           } else {
             console.log(`[GOVERNOR] Session ${sessionId}: Route adaptation REJECTED — ${govAdapt.reason}`);
@@ -3919,7 +3919,7 @@ export async function registerRoutes(
                     priorStatus: owning.status,
                     priorPublicationState: owning.publicationState ?? null,
                   },
-                }).catch(() => {});
+                }).catch((e: unknown) => console.warn(`[WATCHDOG] Audit log write failed for WATCHDOG_CANONICAL_FAILURE_CLOSURE synthesis_lease_reap (session ${att.sessionId}):`, e instanceof Error ? e.message : String(e)));
               }
             } catch (escErr) {
               console.error(`[WATCHDOG] Stalled-synthesis escalation failed for session ${att.sessionId}:`, escErr instanceof Error ? escErr.message : String(escErr));
@@ -4052,7 +4052,7 @@ export async function registerRoutes(
                 sessionStatus: s.status,
                 verdict: "session_alive_within_stage_threshold",
               },
-            }).catch(() => {});
+            }).catch((e: unknown) => console.warn(`[WATCHDOG] Audit log write failed for active_stage_not_stuck (session ${s.id}):`, e instanceof Error ? e.message : String(e)));
             continue;
           }
 
@@ -5930,7 +5930,7 @@ export async function registerRoutes(
             sessionId,
             action: "synthesis_retry_failed",
             details: { error: retryErrMsg.slice(0, 1000), timestamp: Date.now() },
-          }).catch(() => {});
+          }).catch((e: unknown) => console.warn(`[RETRY-SYNTHESIS] Audit log write failed for synthesis_retry_failed (session ${sessionId}):`, e instanceof Error ? e.message : String(e)));
           // Return to canonical failed closure if finalization throws.
           await failSession(sessionId, session.currentPhaseIndex ?? -1, "Routes terminal write (route_failed)").catch((failErr: unknown) => {
             ensureCanonicalTerminalClosure({ sessionId, reason: "finalize_session_catch", source: "admin_synthesis_retry_catch", originalError: failErr }).catch(() => {});
@@ -6044,7 +6044,7 @@ export async function registerRoutes(
             sessionId,
             action: "synthesis_retry_failed",
             details: { error: retryErrMsg.slice(0, 1000), timestamp: Date.now() },
-          }).catch(() => {});
+          }).catch((e: unknown) => console.warn(`[RETRY-SYNTHESIS] Audit log write failed for synthesis_retry_failed owner (session ${sessionId}):`, e instanceof Error ? e.message : String(e)));
           await failSession(sessionId, session.currentPhaseIndex ?? -1, "Routes terminal write (route_failed)").catch((failErr: unknown) => {
             ensureCanonicalTerminalClosure({ sessionId, reason: "finalize_session_catch", source: "owner_synthesis_retry_catch", originalError: failErr }).catch(() => {});
           });
@@ -12640,7 +12640,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
               documentId: doc.id,
               errorReason: chunkErr instanceof Error ? chunkErr.message : String(chunkErr),
             },
-          }).catch(() => {});
+          }).catch((e: unknown) => console.warn(`[upload-document] Audit log write failed for attachment_ingestion_failed (doc ${doc.id}):`, e instanceof Error ? e.message : String(e)));
           storage.updateSourceDocumentIngestion(doc.id, 0, "failed").catch(() => {});
         }
       })();
@@ -12893,7 +12893,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
             sessionId: -1,
             action: "preflight_provider_substitution",
             details: { requestedProvider: provider, substitutedProvider: substituted, reason: "exhausted_or_unhealthy" },
-          }).catch(() => {});
+          }).catch((e: unknown) => console.warn(`[PREFLIGHT] Audit log write failed for preflight_provider_substitution (${provider}→${substituted}):`, e instanceof Error ? e.message : String(e)));
           provider = substituted;
         }
       }
@@ -13404,7 +13404,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
             fallbackUsed: _classifierResult.fallbackUsed,
             safeFallbackRoute: SAFE_FALLBACK_ROUTE,
             matchedSignals: _classifierResult.matchedSignals,
-          }).catch(() => {});
+          }).catch((e: unknown) => console.warn(`[ROUTE-AUDIT] Audit log write failed for route_family_low_confidence (session ${session.id}):`, e instanceof Error ? e.message : String(e)));
         }
 
         console.log(`[ROUTE-AUDIT] Session ${session.id}: route family locked — family=${_lockedRouteFamily}, confidence=${_classifierResult?.confidenceScore?.toFixed(3) ?? "n/a"}, fallback=${_classifierResult?.fallbackUsed ?? true}`);
@@ -14178,7 +14178,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
                       sessionId: session.id,
                       action: "phase_heartbeat",
                       details: { phaseIndex: i, phaseIds: _firstGroup, stage: "pre_parallel_dispatch" },
-                    }).catch(() => {});
+                    }).catch((e: unknown) => console.warn(`[IIFE] Audit log write failed for phase_heartbeat pre_parallel_dispatch (session ${session.id}):`, e instanceof Error ? e.message : String(e)));
                     let _parallelHandled = false;
                     let _parallelShouldBreak = false;
                     const _groupDispatchStart = Date.now();
@@ -14326,7 +14326,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
               sessionId: session.id,
               action: "phase_heartbeat",
               details: { phaseIndex: i, phaseId: liveRoute[i], stage: "pre_throttle_admission" },
-            }).catch(() => {});
+            }).catch((e: unknown) => console.warn(`[IIFE] Audit log write failed for phase_heartbeat pre_throttle_admission (session ${session.id}):`, e instanceof Error ? e.message : String(e)));
             console.log(`[IIFE-TRACE] Session ${session.id}: Starting advanceSession for phase index ${i} (${liveRoute[i]})`);
             let advResult: Awaited<ReturnType<typeof advanceSession>>;
             try {
@@ -14421,7 +14421,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
                           domainFamily: govDomainFamily,
                           routeCompatibility: "suppressed",
                         },
-                      }).catch(() => {});
+                      }).catch((e: unknown) => console.warn(`[GOVERNOR] Audit log write failed for route_contamination_summary main (session ${session.id}):`, e instanceof Error ? e.message : String(e)));
                     }
                   } else {
                     console.log(`[GOVERNOR] Session ${session.id}: Route adaptation REJECTED — ${govAdapt.reason}`);
@@ -14452,7 +14452,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
                     sessionId: session.id,
                     action: "phase_route_stale_detected",
                     details: { passedCount: postLoopPassedCount, storedRouteLength: postLoopStoredRoute.length },
-                  }).catch(() => {});
+                  }).catch((e: unknown) => console.warn(`[FINALIZE-INVARIANT] Audit log write failed for phase_route_stale_detected (session ${session.id}):`, e instanceof Error ? e.message : String(e)));
                 }
               } catch (invErr) {
                 console.error(
@@ -14758,7 +14758,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
           sessionId: _sessionRef.id,
           action: "session_setup_failed",
           details: { error: String(err?.message || err).slice(0, 500), stage: "post_creation_setup" },
-        }).catch(() => {});
+        }).catch((e: unknown) => console.warn(`[PUBLIC RUN] Audit log write failed for session_setup_failed (session ${_sessionRef.id}):`, e instanceof Error ? e.message : String(e)));
       }
       res.status(500).json({ message: "Internal server error." });
     }
@@ -15303,7 +15303,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
                             routeCompatibility: "suppressed",
                             sessionType: "comparison",
                           },
-                        }).catch(() => {});
+                        }).catch((e: unknown) => console.warn(`[GOVERNOR] Audit log write failed for route_contamination_summary comparison (session ${currentSid}):`, e instanceof Error ? e.message : String(e)));
                       }
                     } else {
                       console.log(`[GOVERNOR] Session ${currentSid}: Comp route adaptation REJECTED — ${govAdapt.reason}`);
@@ -16717,7 +16717,12 @@ Be specific about content differences, not process details. Do not mention inter
               envelopePublicationState: envelopePub,
             },
           });
-        } catch { /* non-fatal */ }
+        } catch (auditErr: unknown) {
+          console.error(
+            `[storage] createAuditLog failed for action="publication_state_view_drift_observed" sessionId=${sessionId}:`,
+            auditErr instanceof Error ? auditErr.message : String(auditErr),
+          );
+        }
         // Task #1033 — page on-call. Fire-and-forget; alert helper is
         // dedup'd per (session, kind) so a chatty viewer cannot flood ops.
         // Task #1069: ESM dynamic imports (require() is undefined under tsx).
@@ -16757,7 +16762,9 @@ Be specific about content differences, not process details. Do not mention inter
               withholdReason: viewWithholdReason,
             },
           });
-        } catch { /* non-fatal */ }
+        } catch (auditErr: unknown) {
+          console.warn(`[PUBLIC-VIEW] Audit log write failed for public_view_withheld (session ${sessionId}):`, auditErr instanceof Error ? auditErr.message : String(auditErr));
+        }
         // Task #940: emit the structured withhold reason and its sanitized
         // user-facing line so the public session-view surface can render
         // the matching "why we held this back" copy under the badge.
@@ -18192,7 +18199,7 @@ Be specific about content differences, not process details. Do not mention inter
           changedBy: isAdminAcct ? "admin" : authAccount?.id ? "account" : "user_session",
           at: Date.now(),
         },
-      }).catch(() => { /* non-fatal */ });
+      }).catch((e: unknown) => console.warn(`[VISIBILITY] Audit log write failed for session_visibility_changed (session ${sessionId}):`, e instanceof Error ? e.message : String(e)));
       const updated = await storage.getSession(sessionId);
       return res.json({
         sessionId,
