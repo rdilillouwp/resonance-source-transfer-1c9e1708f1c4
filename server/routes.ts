@@ -1478,11 +1478,18 @@ async function runSequentialLoop(
             for (const reason of govAdapt.adaptation.reasons) {
               console.log(`[SEQ] Session ${sessionId} route adaptation: ${reason}`);
             }
+            // Task #1721: when a closing phase (e.g. phase_24) triggers route adaptation,
+            // label the audit trigger as post_synthesis_recovery so it is distinguishable
+            // from a mid-route adaptation triggered by an analysis phase.
+            const adaptationTrigger =
+              currentPhaseId && CLOSING_SEQUENCE.includes(currentPhaseId) && govAdapt.adaptation.added.length > 0
+                ? "post_synthesis_recovery"
+                : currentPhaseId;
             await storage.createAuditLog({
               sessionId,
               action: "route_adaptation",
               details: {
-                trigger: currentPhaseId,
+                trigger: adaptationTrigger,
                 added: govAdapt.adaptation.added,
                 removed: govAdapt.adaptation.removed,
                 reasons: govAdapt.adaptation.reasons,
@@ -1527,10 +1534,24 @@ async function runSequentialLoop(
                 const RECOVERY_ELIGIBLE = new Set(["completed", "completed_with_errors", "finalizing"]);
                 if (recoverySession?.status && RECOVERY_ELIGIBLE.has(recoverySession.status)) {
                   const priorStatus = recoverySession.status;
+                  const routeBefore = [...routePhases];
+
+                  // Task #1721 — Critical: phase_24 is in completedPhaseIds so applyRouteAdaptation
+                  // placed it in the executed prefix (route becomes [phase_1, phase_24, phase_2, ...]).
+                  // Remove it from completedPhaseIds so canonical re-ordering places it at the tail,
+                  // giving the correct execution order: analysis phases → phase_23 → phase_24.
+                  completedPhaseIds.delete(currentPhaseId);
+                  const recoveredRoute = applyRouteAdaptation(
+                    routePhases,
+                    { added: [], removed: [], reasons: ["recovery: re-queue closing phase at canonical tail"] },
+                    completedPhaseIds,
+                  );
+                  routePhases = recoveredRoute;
+                  await storage.updateSessionPhaseRoute(sessionId, routePhases);
+
                   console.log(
                     `[SEQ] Session ${sessionId}: Closing-phase escalation recovery — ` +
-                    `resetting ${priorStatus} → in_progress; ` +
-                    `${govAdapt.adaptation.added.length} phase(s) injected by ${currentPhaseId}`,
+                    `resetting ${priorStatus} → in_progress; route ${JSON.stringify(routeBefore)} → ${JSON.stringify(routePhases)}`,
                   );
                   await storage.updateSessionStatus(sessionId, "in_progress", i + 1);
                   const { clearFinalizationDedup } = await import("./lib/runtime/phase-controller");
@@ -1543,10 +1564,16 @@ async function runSequentialLoop(
                       triggeringPhase: currentPhaseId,
                       priorStatus,
                       injectedPhases: govAdapt.adaptation.added,
-                      newRoute: routePhases,
+                      routeBefore,
+                      routeAfter: routePhases,
                       escalationReasons: govAdapt.adaptation.reasons,
                     },
                   });
+                  // Re-enter the loop at the first injected analysis phase.
+                  // i-- here + for-loop i++ = same i value, so routePhases[i] resolves to
+                  // the first analysis phase now sitting at this index position.
+                  i--;
+                  continue;
                 }
               } else {
                 console.log(`[SEQ] Session ${sessionId}: Escalation recovery already attempted — skipping repeat for ${currentPhaseId}`);
