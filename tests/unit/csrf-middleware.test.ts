@@ -13,7 +13,7 @@ function buildApp() {
   app.get("/api/ping", (_req, res) => res.json({ ok: true }));
   app.post("/api/echo", (req, res) => res.json({ body: req.body }));
   app.post("/api/admin/do-thing", (_req, res) => res.json({ ok: true }));
-  app.post("/v1/external", (_req, res) => res.json({ ok: true }));
+  app.post("/v1/parses", (_req, res) => res.json({ ok: true }));
   app.post("/api/public/evaluate/abc", (_req, res) => res.json({ ok: true }));
   return app;
 }
@@ -137,7 +137,7 @@ describe("CSRF middleware", () => {
   });
 
   it("exempts /v1/* from CSRF (external API surface)", async () => {
-    const res = await supertest(app).post("/v1/external").send({ x: 1 });
+    const res = await supertest(app).post("/v1/parses").send({ x: 1 });
     expect(res.status).toBe(200);
   });
 

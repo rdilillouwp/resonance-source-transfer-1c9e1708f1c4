@@ -58,8 +58,8 @@ describe("phase-token-budget", () => {
     const overshot = getContinuationTokenBudget("phase_1", ceiling + 5_000);
     expect(fresh).toBeGreaterThan(0);
     expect(fresh).toBeLessThanOrEqual(__test_only.DEFAULT_CONTINUATION_TOKENS);
-    expect(consumed).toBeGreaterThanOrEqual(2_000);
-    expect(overshot).toBe(2_000);
+    expect(consumed).toBeGreaterThanOrEqual(500);
+    expect(overshot).toBe(500);
   });
 
   it("kill switch reverts continuation to legacy 16 000", () => {

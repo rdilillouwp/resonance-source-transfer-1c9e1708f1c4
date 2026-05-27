@@ -93,15 +93,16 @@ describe("setAnthropicFailoverEnabled(false)", () => {
 });
 
 // ---------------------------------------------------------------------------
-// Default chain: Anthropic must NOT appear even with flag=true and key present
+// Default chain: Anthropic IS included when flag=true and key present
 // ---------------------------------------------------------------------------
 
 describe("default failover chain (no FAILOVER_PROVIDER_PRIORITY set)", () => {
-  it("does not include Anthropic even when flag=true and key is configured", () => {
+  it("includes Anthropic when flag=true and key is configured", () => {
     setAnthropicFailoverEnabled(true);
-    // No FAILOVER_PROVIDER_PRIORITY set — Anthropic is emergency-only by default
+    // Default chain is ["openai", "gemini", "anthropic"] — Anthropic is last-resort
+    // but included by default so sessions are not abandoned when primary fails.
     const providers = getFailoverProviders("openai");
-    expect(providers).not.toContain("anthropic");
+    expect(providers).toContain("anthropic");
   });
 });
 

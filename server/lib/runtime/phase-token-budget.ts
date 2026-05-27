@@ -53,7 +53,7 @@ export function getPhaseMaxTokenBudget(phaseId: string): number {
 /**
  * Continuation token budget. We size each continuation to the remaining
  * headroom of the original budget, capped at DEFAULT_CONTINUATION_TOKENS
- * and floored at 2 000 so a continuation always has enough room to finish
+ * and floored at 500 so a continuation always has enough room to finish
  * a partial section.
  *
  * `completionTokensSoFar` is the total `completion_tokens` accumulated for

@@ -19,44 +19,44 @@ import {
 // ---------------------------------------------------------------------------
 
 describe("resolveCognitiveTimeoutFromInputLength — step table", () => {
-  it("returns 25 000 ms for an empty input", () => {
-    expect(resolveCognitiveTimeoutFromInputLength(0)).toBe(25_000);
+  it("returns 45 000 ms for an empty input", () => {
+    expect(resolveCognitiveTimeoutFromInputLength(0)).toBe(45_000);
   });
 
-  it("returns 25 000 ms just below the 5k threshold", () => {
-    expect(resolveCognitiveTimeoutFromInputLength(4_999)).toBe(25_000);
+  it("returns 45 000 ms just below the 5k threshold", () => {
+    expect(resolveCognitiveTimeoutFromInputLength(4_999)).toBe(45_000);
   });
 
-  it("returns 45 000 ms at exactly 5 000 chars", () => {
-    expect(resolveCognitiveTimeoutFromInputLength(5_000)).toBe(45_000);
+  it("returns 60 000 ms at exactly 5 000 chars", () => {
+    expect(resolveCognitiveTimeoutFromInputLength(5_000)).toBe(60_000);
   });
 
-  it("returns 45 000 ms between 5k and 10k chars", () => {
-    expect(resolveCognitiveTimeoutFromInputLength(7_500)).toBe(45_000);
+  it("returns 60 000 ms between 5k and 10k chars", () => {
+    expect(resolveCognitiveTimeoutFromInputLength(7_500)).toBe(60_000);
   });
 
-  it("returns 45 000 ms just below the 10k threshold", () => {
-    expect(resolveCognitiveTimeoutFromInputLength(9_999)).toBe(45_000);
+  it("returns 60 000 ms just below the 10k threshold", () => {
+    expect(resolveCognitiveTimeoutFromInputLength(9_999)).toBe(60_000);
   });
 
-  it("returns 60 000 ms at exactly 10 000 chars", () => {
-    expect(resolveCognitiveTimeoutFromInputLength(10_000)).toBe(60_000);
+  it("returns 90 000 ms at exactly 10 000 chars", () => {
+    expect(resolveCognitiveTimeoutFromInputLength(10_000)).toBe(90_000);
   });
 
-  it("returns 60 000 ms between 10k and 20k chars", () => {
-    expect(resolveCognitiveTimeoutFromInputLength(15_000)).toBe(60_000);
+  it("returns 90 000 ms between 10k and 20k chars", () => {
+    expect(resolveCognitiveTimeoutFromInputLength(15_000)).toBe(90_000);
   });
 
-  it("returns 60 000 ms just below the 20k threshold", () => {
-    expect(resolveCognitiveTimeoutFromInputLength(19_999)).toBe(60_000);
+  it("returns 90 000 ms just below the 20k threshold", () => {
+    expect(resolveCognitiveTimeoutFromInputLength(19_999)).toBe(90_000);
   });
 
-  it("returns 90 000 ms at exactly 20 000 chars", () => {
-    expect(resolveCognitiveTimeoutFromInputLength(20_000)).toBe(90_000);
+  it("returns 120 000 ms at exactly 20 000 chars", () => {
+    expect(resolveCognitiveTimeoutFromInputLength(20_000)).toBe(120_000);
   });
 
-  it("returns 90 000 ms well above 20k chars", () => {
-    expect(resolveCognitiveTimeoutFromInputLength(100_000)).toBe(90_000);
+  it("returns 120 000 ms well above 20k chars", () => {
+    expect(resolveCognitiveTimeoutFromInputLength(100_000)).toBe(120_000);
   });
 });
 

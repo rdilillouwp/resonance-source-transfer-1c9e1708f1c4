@@ -178,6 +178,8 @@ describe("runBaselineWithLifecycle — auto-retry success", () => {
 
 describe("runBaselineWithLifecycle — auto-retry failure → manual-retry-eligible", () => {
   it("two retryable errors → failed with retryAvailable=true and failureReason=transient", async () => {
+    const prevPriority = process.env.FAILOVER_PROVIDER_PRIORITY;
+    process.env.FAILOVER_PROVIDER_PRIORITY = "openai";
     const fiveOhThree = Object.assign(new Error("upstream 503 try again"), { status: 503 });
     callModelMock
       .mockRejectedValueOnce(fiveOhThree)
@@ -219,6 +221,9 @@ describe("runBaselineWithLifecycle — auto-retry failure → manual-retry-eligi
     const actions = createAuditLogMock.mock.calls.map(c => c[0].action);
     expect(actions).toContain("baseline_auto_retry");
     expect(actions).toContain("baseline_failed");
+
+    if (prevPriority === undefined) delete process.env.FAILOVER_PROVIDER_PRIORITY;
+    else process.env.FAILOVER_PROVIDER_PRIORITY = prevPriority;
   }, 10_000);
 });
 
