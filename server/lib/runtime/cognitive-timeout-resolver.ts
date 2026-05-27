@@ -6,16 +6,16 @@
 /**
  * No-attachment path: step table keyed on userInput char count.
  *
- *   < 5 000 chars  → 25 000 ms  (original baseline)
- *   < 10 000 chars → 45 000 ms
- *   < 20 000 chars → 60 000 ms
- *   ≥ 20 000 chars → 90 000 ms
+ *   < 5 000 chars  → 45 000 ms  (raised from 25s — GPT API latency + pipeline overhead)
+ *   < 10 000 chars → 60 000 ms
+ *   < 20 000 chars → 90 000 ms
+ *   ≥ 20 000 chars → 120 000 ms
  */
 export function resolveCognitiveTimeoutFromInputLength(inputCharCount: number): number {
-  if (inputCharCount >= 20_000) return 90_000;
-  if (inputCharCount >= 10_000) return 60_000;
-  if (inputCharCount >= 5_000) return 45_000;
-  return 25_000;
+  if (inputCharCount >= 20_000) return 120_000;
+  if (inputCharCount >= 10_000) return 90_000;
+  if (inputCharCount >= 5_000) return 60_000;
+  return 45_000;
 }
 
 /**

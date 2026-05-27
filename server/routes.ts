@@ -7734,16 +7734,21 @@ export async function registerRoutes(
       }
 
       const allProtocolPhases = protocolJson.phases;
-      const routedPhaseSet = new Set(phaseRoute);
-      const filteredPhases = useFullProtocol
-        ? allProtocolPhases
-        : allProtocolPhases.filter((p: any) => routedPhaseSet.has(p.id));
 
+      // Fix: always pass the FULL protocol phase registry to protocolDef regardless of
+      // the initial route. The initial route may be a 2-phase express route, but
+      // advanceSessionInner builds allPhasesById from protocolDef.definition.phases.
+      // If protocolDef only contains the initial route's phases, any mid-run route
+      // escalation (e.g. express → standard adding phase_2, phase_3, phase_5, phase_6,
+      // phase_23) causes those new phase IDs to be filtered out by .filter(Boolean),
+      // leaving phases.length = 2 with phases[1] = phase_24. Synthesis then runs in
+      // place of phase_2, isComplete fires at nextPhaseIndex=2, finalizeSession is called
+      // with only 2/7 phases passed, and PHASE-GATE fails the session immediately.
       const protocolDef = {
         id: protocol.id,
         name: protocol.name,
         version: protocol.version,
-        definition: { phases: filteredPhases },
+        definition: { phases: allProtocolPhases },
       };
       const session = await storage.createSession({
         protocolId: protocol.id,
@@ -7935,6 +7940,17 @@ export async function registerRoutes(
         })();
 
         try {
+          // Stamp promptHash before loop starts so TERMINALIZATION_GUARD's
+          // promptHash-on-positive-outcome check (finalization-gate.ts) does not
+          // fail-close the session. Admin test-run sessions bypass the normal
+          // intake path that stamps this field, so it must be written here.
+          const _adminPromptHash = createHash("sha256").update(input || "").digest("hex");
+          await storage.updateSessionAdaptiveIntelligence(session.id, {
+            promptHash: _adminPromptHash,
+          }).catch((e: unknown) => console.warn(
+            `[ADMIN TEST RUN] Failed to stamp promptHash for session ${session.id}:`,
+            e instanceof Error ? e.message : String(e),
+          ));
           await runSequentialLoop(session.id, input, provider, resolvedApiKey, protocolDef, detectInputContentType(input));
           console.log(`[ADMIN TEST RUN] Session ${session.id}: runSequentialLoop completed`);
         } catch (err: any) {

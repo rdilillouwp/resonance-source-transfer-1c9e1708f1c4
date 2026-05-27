@@ -8484,6 +8484,10 @@ async function advanceSessionInner(
               elapsedMs: COGNITIVE_TIMEOUT_MS,
               executedAt: Date.now(),
             },
+            // Finalization guard requires routeFamily OR routeFamilyUnavailableReason on
+            // every terminal write. Cognitive timeout means route-family classification
+            // was never completed — stamp the reason so the guard does not fail-close.
+            routeFamilyUnavailableReason: "cognitive_timeout",
           });
           await storage.createAuditLog({
             sessionId,

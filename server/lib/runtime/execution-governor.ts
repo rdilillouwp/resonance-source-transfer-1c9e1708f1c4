@@ -115,7 +115,7 @@ export const TIER_BUDGETS: Record<GovernorTier, ExecutionBudget> = {
   HIGH: { maxCalls: 36, maxTimeMs: 1_800_000 },
 };
 
-export const EXPRESS_BUDGET_OVERRIDE: ExecutionBudget = { maxCalls: 8, maxTimeMs: 20_000 };
+export const EXPRESS_BUDGET_OVERRIDE: ExecutionBudget = { maxCalls: 8, maxTimeMs: 120_000 };
 
 export type SynthesisPolicy = "single_shot" | "bounded_retry" | "full_ladder";
 

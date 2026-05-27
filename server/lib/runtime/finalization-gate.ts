@@ -443,7 +443,7 @@ export async function persistCanonicalTerminalState(
           // and stamp explicit evidence rather than silently accepting an anomaly.
           const _guardPromptHash =
             typeof _guardAi.promptHash === "string" ? _guardAi.promptHash : null;
-          if (_positiveOutcome && !_guardPromptHash) {
+          if (_positiveOutcome && !_guardPromptHash && _effectiveOutputStatus !== "withheld") {
             const _promptHashEvidence = {
               errorClass: "TerminalizationGuardPromptHashMissing",
               errorPhase: String(_guardSession.currentPhaseIndex ?? "unknown"),
