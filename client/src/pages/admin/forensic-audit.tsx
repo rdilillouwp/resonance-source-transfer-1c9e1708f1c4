@@ -236,7 +236,7 @@ export default function ForensicAudit({ embedded }: { embedded?: boolean } = {})
 
       <Card className="bg-zinc-900 border-zinc-800">
         <CardContent className="pt-6">
-          <div className="flex items-end gap-4">
+          <div className="flex flex-wrap items-end gap-4">
             <div className="flex-1">
               <label className="text-sm text-zinc-400 mb-1 block">Run A (Session ID)</label>
               <Input

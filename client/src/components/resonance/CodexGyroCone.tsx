@@ -175,7 +175,7 @@ export function CodexGyroCone({
   onTiersChange,
   onRegisterFocusTier,
 }: CodexGyroConeProps) {
-  const isThumbnail = isThumbnailProp ?? size <= 110;
+  const isThumbnail = isThumbnailProp ?? size <= 60;
 
   const { TOTAL, getState, activePhaseNum } = useWheelState(phaseTimeline, runState, completedCount);
 

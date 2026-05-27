@@ -1255,7 +1255,7 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
     <div className="animate-fade-up space-y-3">
       {showSection("results") && (
         <>
-          <div className="lg:hidden flex rounded-lg overflow-hidden mb-2" role="tablist" aria-label="Analysis view" style={{ border: "1px solid rgba(255,255,255,0.08)" }}>
+          <div className="md:hidden flex rounded-lg overflow-hidden mb-2" role="tablist" aria-label="Analysis view" style={{ border: "1px solid rgba(255,255,255,0.08)" }}>
             <button
               data-testid="tab-baseline"
               role="tab"
@@ -1287,12 +1287,12 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
             </button>
           </div>
 
-          <div className="hidden lg:grid lg:grid-cols-2 gap-3" style={{ alignItems: "stretch" }}>
+          <div className="hidden md:grid md:grid-cols-2 gap-3" style={{ alignItems: "stretch" }}>
             {baselinePanel}
             {protocolPanel}
           </div>
 
-          <div className="lg:hidden">
+          <div className="md:hidden">
             {mobileTab === "baseline" ? baselinePanel : protocolPanel}
           </div>
         </>

@@ -150,7 +150,7 @@ export default function AdminAnalytics({ embedded }: { embedded?: boolean } = {}
 
   return (
     <div className="space-y-8 animate-in fade-in duration-500">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <div>
           {!embedded && <WolfPageHeader title="Analytics" subtitle="How your runs are performing: trends, models, and quality" icon={BarChart3} />}
           <SectionHelper text="Track run volume, completion rates, model performance, and user activity over time" />
@@ -191,7 +191,7 @@ export default function AdminAnalytics({ embedded }: { embedded?: boolean } = {}
               </button>
             ))}
           </div>
-          <div className="flex items-center gap-1 ml-auto">
+          <div className="flex items-center gap-1 lg:ml-auto">
             <input
               type="date"
               value={customFrom}

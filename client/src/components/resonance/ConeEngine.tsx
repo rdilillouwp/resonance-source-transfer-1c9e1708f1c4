@@ -114,7 +114,7 @@ export function ConeEngine({
   phaseTimeline, runState, completedCount, size = 480, onCenterClick,
   synthesizing = false, elapsedSeconds, etaSecs, onTiersChange, onRegisterFocusTier,
 }: CircularProtocolEngineProps) {
-  const isThumbnail = size <= 120;
+  const isThumbnail = size <= 60;
 
   const { TOTAL, getState, activePhaseNum } = useWheelState(phaseTimeline, runState, completedCount);
 
