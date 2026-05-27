@@ -130,6 +130,7 @@ import {
   getCertificationTier,
 } from "./lib/route-governance";
 import { runDepthCalibration, evaluateExpansionGate, evaluateFailSafeEscalation } from "./lib/depth-calibration";
+import { CLOSING_SEQUENCE, UNIVERSAL_PHASES, STANDARD_CLOSING, applyRouteAdaptation } from "./lib/runtime/route-detection";
 import {
   classifyInput as governorClassifyInput,
   logClassificationTelemetry,
@@ -769,6 +770,7 @@ async function runSequentialLoop(
 
   try {
     let coreFailed = false;
+    let lastSuccessfulPhaseOutput = "";
 
     for (let i = startIndex; i < routePhases.length; i++) {
       const current = await storage.getSession(sessionId);
@@ -1007,6 +1009,45 @@ async function runSequentialLoop(
           console.log(`[SEQ] Session ${sessionId}: Loop state reset on reroute — cleared: ${clearedAccumulators.join(", ")}`);
           i = -1;
           continue;
+        }
+      }
+
+      // Task #1721 — Pre-synthesis escalation gate (prevention layer).
+      // On short (express-like) routes (≤3 phases), evaluate the fail-safe
+      // escalation signal against the last completed phase's output BEFORE
+      // running a closing synthesis phase.  If the signal fires and recovery
+      // has not already been attempted, inject the missing analysis phases
+      // into the route NOW.  advanceSession will then receive a route whose
+      // length exceeds its completedPhaseIds count, so isComplete=false — the
+      // early internal finalizeSession call that causes the sequencing bug is
+      // suppressed entirely on this execution path.
+      if (currentPhaseId && CLOSING_SEQUENCE.includes(currentPhaseId) && routePhases.length <= 3) {
+        const preSynthAI = (current?.adaptiveIntelligence as Record<string, unknown>) || {};
+        if (!preSynthAI.escalation_recovery_attempted) {
+          const preSynthGate = evaluateFailSafeEscalation(lastSuccessfulPhaseOutput, input);
+          if (preSynthGate.shouldEscalate) {
+            const toInject = [...UNIVERSAL_PHASES, ...STANDARD_CLOSING].filter(
+              pid => !completedPhaseIds.has(pid) && !routePhases.includes(pid),
+            );
+            if (toInject.length > 0) {
+              const fakeAdapt = { added: toInject, removed: [], reasons: [`Pre-synthesis fail-safe gate: ${preSynthGate.reason}`] };
+              routePhases = applyRouteAdaptation(routePhases, fakeAdapt, completedPhaseIds);
+              await storage.updateSessionPhaseRoute(sessionId, routePhases);
+              await storage.createAuditLog({
+                sessionId,
+                action: "pre_synthesis_escalation_gate",
+                details: {
+                  triggeringPhase: currentPhaseId,
+                  injectedPhases: toInject,
+                  reason: preSynthGate.reason,
+                  newRoute: routePhases,
+                },
+              });
+              console.log(`[SEQ] Session ${sessionId}: Pre-synthesis escalation gate fired before ${currentPhaseId} — injected ${toInject.length} phase(s)`);
+              i--;
+              continue;
+            }
+          }
         }
       }
 
@@ -1410,6 +1451,7 @@ async function runSequentialLoop(
       }
 
       if (phaseResult.success && phaseResult.result?.output && currentPhaseId) {
+        lastSuccessfulPhaseOutput = phaseResult.result.output;
         const loopAIAdapt = (current?.adaptiveIntelligence as Record<string, unknown>) || {};
         const govAdapt = governorAdaptRoute(governorTier, currentPhaseId, phaseResult.result.output, routePhases, completedPhaseIds, undefined, { originalInput: input, isDecisionSession: !!loopAIAdapt.isDecisionSession, domainFamily: (loopAIAdapt.routeFamily as string | null) ?? null });
         if (govAdapt.preSkipRecords && govAdapt.preSkipRecords.length > 0) {
@@ -1464,6 +1506,51 @@ async function runSequentialLoop(
                   routeCompatibility: "suppressed",
                 },
               }).catch((e: unknown) => console.warn(`[GOVERNOR] Audit log write failed for route_contamination_summary (session ${sessionId}):`, e instanceof Error ? e.message : String(e)));
+            }
+
+            // Task #1721 — Closing-phase escalation recovery (in-loop handler).
+            // When a closing synthesis phase (e.g. phase_24 on an express route) runs
+            // last, advanceSession sees isComplete=true and calls finalizeSession
+            // internally — writing a terminal status (completed_with_errors / finalizing /
+            // completed) to the DB BEFORE this adaptation block runs.  The loop's
+            // top-of-iteration status guard (line 779) would then break the loop on the
+            // next iteration, discarding all newly injected analysis phases.
+            //
+            // Recovery: if the triggering phase is a closing phase AND adaptation added
+            // phases AND the session is already in a terminal status, reset the session to
+            // in_progress so the injected phases can execute.  The anti-loop guard
+            // (escalation_recovery_attempted) prevents repeated recovery and infinite loops.
+            if (currentPhaseId && CLOSING_SEQUENCE.includes(currentPhaseId) && govAdapt.adaptation.added.length > 0) {
+              const recoveryAI = (current?.adaptiveIntelligence as Record<string, unknown>) || {};
+              if (!recoveryAI.escalation_recovery_attempted) {
+                const recoverySession = await storage.getSession(sessionId);
+                const RECOVERY_ELIGIBLE = new Set(["completed", "completed_with_errors", "finalizing"]);
+                if (recoverySession?.status && RECOVERY_ELIGIBLE.has(recoverySession.status)) {
+                  const priorStatus = recoverySession.status;
+                  console.log(
+                    `[SEQ] Session ${sessionId}: Closing-phase escalation recovery — ` +
+                    `resetting ${priorStatus} → in_progress; ` +
+                    `${govAdapt.adaptation.added.length} phase(s) injected by ${currentPhaseId}`,
+                  );
+                  await storage.updateSessionStatus(sessionId, "in_progress", i + 1);
+                  const { clearFinalizationDedup } = await import("./lib/runtime/phase-controller");
+                  clearFinalizationDedup(sessionId);
+                  await storage.updateSessionAdaptiveIntelligence(sessionId, { escalation_recovery_attempted: true });
+                  await storage.createAuditLog({
+                    sessionId,
+                    action: "closing_phase_escalation_recovery",
+                    details: {
+                      triggeringPhase: currentPhaseId,
+                      priorStatus,
+                      injectedPhases: govAdapt.adaptation.added,
+                      newRoute: routePhases,
+                      escalationReasons: govAdapt.adaptation.reasons,
+                    },
+                  });
+                }
+              } else {
+                console.log(`[SEQ] Session ${sessionId}: Escalation recovery already attempted — skipping repeat for ${currentPhaseId}`);
+              }
             }
           } else {
             console.log(`[GOVERNOR] Session ${sessionId}: Route adaptation REJECTED — ${govAdapt.reason}`);

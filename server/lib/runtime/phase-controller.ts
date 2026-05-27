@@ -427,6 +427,14 @@ function setCachedPhaseResult(hash: string, output: string): void {
 // once for the same session (e.g., race between routes / post-loop recovery path).
 const _postDeliveryIifeStarted = new Set<number>();
 
+// Task #1721: Allows the escalation recovery handler in runSequentialLoop to clear
+// the dedup guard so that the second synthesis phase (phase_23) that runs after
+// recovery can invoke finalizeSession fully — rather than being short-circuited by
+// the guard left behind by the closing phase that triggered the escalation.
+export function clearFinalizationDedup(sessionId: number): void {
+  _postDeliveryIifeStarted.delete(sessionId);
+}
+
 // TASK #582: In-memory store for SLFL pre-run hardening context blocks, keyed by sessionId.
 // Written at phase-0 by the pre-run injector; read immediately when building the phase ctx
 // so phase-0 itself receives the rules without needing to reload the session from DB.
