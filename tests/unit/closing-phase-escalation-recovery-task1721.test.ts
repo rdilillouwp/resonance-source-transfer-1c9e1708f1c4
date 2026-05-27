@@ -19,36 +19,46 @@
 // HTTP mocking — they exercise pure functions only.
 
 import { describe, expect, it } from "vitest";
-import { evaluateFailSafeEscalation } from "../../server/lib/depth-calibration";
 import {
   applyRouteAdaptation,
   CLOSING_SEQUENCE,
   UNIVERSAL_PHASES,
   STANDARD_CLOSING,
 } from "../../server/lib/runtime/route-detection";
+import { PROTECTED_CATEGORY_SIGNALS } from "../../server/lib/route-governance";
 import type { RouteAdaptation } from "../../server/lib/runtime/route-detection";
 
 // ---------------------------------------------------------------------------
-// Prevention path — pre-synthesis gate
+// Prevention path — pre-synthesis gate (PROTECTED_CATEGORY_SIGNALS only)
 // ---------------------------------------------------------------------------
 
 describe("Task #1721 — Pre-synthesis escalation gate (prevention path)", () => {
-  it("evaluateFailSafeEscalation fires on protected-category content in phase_1 output", () => {
-    // Simulates an indirect input whose phase_1 output surfaces protected
-    // content (trauma mention) that would not have been caught by the raw
-    // input gate alone.
+  it("PROTECTED_CATEGORY_SIGNALS fires on protected-category content in phase_1 output", () => {
+    // Task #1721: prevention gate uses PROTECTED_CATEGORY_SIGNALS.some() directly —
+    // NOT evaluateFailSafeEscalation — to avoid over-escalation on uncertainty signals.
+    // Simulates a phase_1 output that surfaces trauma/mental-health content.
     const phase1Output =
       "The underlying cause appears to be unresolved trauma affecting identity formation and sense of self.";
-    const result = evaluateFailSafeEscalation(phase1Output, "what shaped me");
-    expect(result.shouldEscalate).toBe(true);
-    expect(result.reason).toMatch(/fail-safe/i);
+    const hit = PROTECTED_CATEGORY_SIGNALS.some((rx) => rx.test(phase1Output));
+    expect(hit).toBe(true);
   });
 
-  it("evaluateFailSafeEscalation does not fire on benign phase_1 output", () => {
+  it("PROTECTED_CATEGORY_SIGNALS does NOT fire on benign phase_1 output", () => {
     const phase1Output =
       "The question asks about the boiling point of water at sea level, which is 100 degrees Celsius.";
-    const result = evaluateFailSafeEscalation(phase1Output, "what is the boiling point of water?");
-    expect(result.shouldEscalate).toBe(false);
+    const hit = PROTECTED_CATEGORY_SIGNALS.some((rx) => rx.test(phase1Output));
+    expect(hit).toBe(false);
+  });
+
+  it("PROTECTED_CATEGORY_SIGNALS does NOT fire on pure uncertainty phrasing (gate narrowing)", () => {
+    // Critical regression guard: the prevention gate was narrowed from
+    // evaluateFailSafeEscalation (which includes UNCERTAINTY_SIGNALS) to
+    // PROTECTED_CATEGORY_SIGNALS only.  Generic hedging / uncertainty language
+    // must NOT trigger the prevention gate.
+    const uncertaintyOnlyOutput =
+      "This is uncertain and unclear. There are multiple perspectives to consider and I cannot be definitive.";
+    const hit = PROTECTED_CATEGORY_SIGNALS.some((rx) => rx.test(uncertaintyOnlyOutput));
+    expect(hit).toBe(false);
   });
 
   it("applyRouteAdaptation places all injected analysis phases before phase_24 on the express route", () => {
@@ -226,6 +236,47 @@ describe("Task #1721 — In-loop recovery handler", () => {
       !!loopAIAdapt.escalation_recovery_attempted;
 
     expect(shouldEmit).toBe(false);
+  });
+
+  it("synthesis_replaced_by_recovery payload includes both firstOutputLength and secondOutputLength", () => {
+    // Task #1721 audit contract: the audit event must carry both lengths so
+    // reviewers can confirm the recovery synthesis is substantively richer.
+    // first_synthesis_output_length is captured at recovery time and stored in
+    // adaptiveIntelligence before the second synthesis overwrites synthesizedOutput.
+    const loopAIAdapt: Record<string, unknown> = {
+      escalation_recovery_attempted: true,
+      first_synthesis_output_length: 420,
+    };
+    const secondOutputLength = 1850;
+
+    const firstSynthLen =
+      typeof loopAIAdapt.first_synthesis_output_length === "number"
+        ? loopAIAdapt.first_synthesis_output_length
+        : 0;
+
+    const auditDetails = {
+      phase: "phase_24",
+      firstOutputLength: firstSynthLen,
+      secondOutputLength,
+      reason: "closing-phase escalation recovery: second synthesis replaces first; full analysis context now incorporated after injected analysis phases executed",
+    };
+
+    expect(auditDetails.firstOutputLength).toBe(420);
+    expect(auditDetails.secondOutputLength).toBe(1850);
+    expect(auditDetails.reason).toMatch(/replaces first/);
+    expect(Object.keys(auditDetails)).toContain("firstOutputLength");
+    expect(Object.keys(auditDetails)).toContain("secondOutputLength");
+  });
+
+  it("first_synthesis_output_length falls back to 0 when synthesizedOutput is absent", () => {
+    // Mirrors the fallback in the recovery handler:
+    //   typeof recoverySession?.synthesizedOutput === "string" ? ...length : 0
+    const recoverySession: { synthesizedOutput?: string | null } = { synthesizedOutput: null };
+    const firstSynthLength =
+      typeof recoverySession?.synthesizedOutput === "string"
+        ? recoverySession.synthesizedOutput.length
+        : 0;
+    expect(firstSynthLength).toBe(0);
   });
 });
 

@@ -1024,13 +1024,19 @@ async function runSequentialLoop(
       if (currentPhaseId && CLOSING_SEQUENCE.includes(currentPhaseId) && routePhases.length <= 3) {
         const preSynthAI = (current?.adaptiveIntelligence as Record<string, unknown>) || {};
         if (!preSynthAI.escalation_recovery_attempted) {
-          const preSynthGate = evaluateFailSafeEscalation(lastSuccessfulPhaseOutput, input);
-          if (preSynthGate.shouldEscalate) {
+          // Task #1721: narrow to protected-category signals ONLY (not UNCERTAINTY_SIGNALS
+          // from evaluateFailSafeEscalation) to avoid over-escalation on generic ambiguity.
+          // The task spec explicitly requires signal-specific (protected-category) detection.
+          const preSynthProtectedHit = PROTECTED_CATEGORY_SIGNALS.some(rx => rx.test(lastSuccessfulPhaseOutput));
+          const preSynthGateReason = preSynthProtectedHit
+            ? "Fail-safe: protected-category content emerged in phase output during low-depth run"
+            : null;
+          if (preSynthProtectedHit && preSynthGateReason) {
             const toInject = [...UNIVERSAL_PHASES, ...STANDARD_CLOSING].filter(
               pid => !completedPhaseIds.has(pid) && !routePhases.includes(pid),
             );
             if (toInject.length > 0) {
-              const fakeAdapt = { added: toInject, removed: [], reasons: [`Pre-synthesis fail-safe gate: ${preSynthGate.reason}`] };
+              const fakeAdapt = { added: toInject, removed: [], reasons: [`Pre-synthesis fail-safe gate: ${preSynthGateReason}`] };
               routePhases = applyRouteAdaptation(routePhases, fakeAdapt, completedPhaseIds);
               await storage.updateSessionPhaseRoute(sessionId, routePhases);
               // Task #1721: emit the rich detail event and the standard route_adaptation
@@ -1042,7 +1048,7 @@ async function runSequentialLoop(
                 details: {
                   triggeringPhase: currentPhaseId,
                   injectedPhases: toInject,
-                  reason: preSynthGate.reason,
+                  reason: preSynthGateReason,
                   newRoute: routePhases,
                 },
               });
@@ -1053,7 +1059,7 @@ async function runSequentialLoop(
                   trigger: "pre_synthesis_gate",
                   added: toInject,
                   removed: [],
-                  reasons: [`Pre-synthesis fail-safe gate: ${preSynthGate.reason}`],
+                  reasons: [`Pre-synthesis fail-safe gate: ${preSynthGateReason}`],
                   newRouteLength: routePhases.length,
                   newRoute: routePhases,
                   governorAuthority: "pre_synthesis_gate",
@@ -1475,13 +1481,21 @@ async function runSequentialLoop(
         // is set AND this is a closing phase), emit synthesis_replaced_by_recovery so the audit trail
         // records both output lengths and confirms the replacement.
         if (currentPhaseId && CLOSING_SEQUENCE.includes(currentPhaseId) && loopAIAdapt.escalation_recovery_attempted) {
+          // Task #1721 audit contract: include BOTH first and second synthesis output lengths
+          // so reviewers can confirm the recovery synthesis is substantively richer than the
+          // first. first_synthesis_output_length was captured at recovery time (before the DB
+          // was overwritten) and stored in adaptiveIntelligence.
+          const firstSynthLen = typeof loopAIAdapt.first_synthesis_output_length === "number"
+            ? loopAIAdapt.first_synthesis_output_length
+            : 0;
           storage.createAuditLog({
             sessionId,
             action: "synthesis_replaced_by_recovery",
             details: {
               phase: currentPhaseId,
+              firstOutputLength: firstSynthLen,
               secondOutputLength: phaseResult.result.output.length,
-              reason: "closing-phase escalation recovery: second synthesis replaces first; full analysis context now incorporated",
+              reason: "closing-phase escalation recovery: second synthesis replaces first; full analysis context now incorporated after injected analysis phases executed",
             },
           }).catch((e: unknown) => console.warn(`[SEQ] Audit log write failed for synthesis_replaced_by_recovery:`, e instanceof Error ? e.message : String(e)));
         }
@@ -1593,7 +1607,16 @@ async function runSequentialLoop(
                   await storage.updateSessionStatus(sessionId, "in_progress", i);
                   const { clearFinalizationDedup } = await import("./lib/runtime/phase-controller");
                   clearFinalizationDedup(sessionId);
-                  await storage.updateSessionAdaptiveIntelligence(sessionId, { escalation_recovery_attempted: true });
+                  // Task #1721 audit contract: capture first-synthesis length NOW (before the
+                  // second synthesis overwrites synthesizedOutput in the DB) so we can include
+                  // it in the synthesis_replaced_by_recovery audit event.
+                  const firstSynthLength = typeof recoverySession?.synthesizedOutput === "string"
+                    ? recoverySession.synthesizedOutput.length
+                    : 0;
+                  await storage.updateSessionAdaptiveIntelligence(sessionId, {
+                    escalation_recovery_attempted: true,
+                    first_synthesis_output_length: firstSynthLength,
+                  });
                   await storage.createAuditLog({
                     sessionId,
                     action: "closing_phase_escalation_recovery",

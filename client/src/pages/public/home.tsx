@@ -1051,11 +1051,13 @@ export default function PublicHome() {
             if (runStartRef.current !== null) setElapsedSeconds(Math.floor((Date.now() - runStartRef.current) / 1000));
           }, 1000);
         }
-        else if (data.status === "in_progress" && runState === "completed") {
+        else if (data.status === "running" && runState === "completed") {
           // Task #1721: closing-phase escalation recovery reset the session from terminal
-          // (completed_with_errors) back to in_progress. If a poll fires in the narrow
-          // window between the terminal write and the recovery reset, reconcile the UI
-          // back to the running state so progress display resumes correctly.
+          // (completed_with_errors) back to in_progress. The session status API normalizes
+          // DB `in_progress` to the "running" token, so we key off "running" here.
+          // If a poll fires in the narrow window between the terminal write and the
+          // recovery reset, reconcile the UI back to the running state and dismiss any
+          // review-form / terminal UI so progress display resumes correctly.
           setRunState("running");
           setCompletedWithWarning(false);
         }
