@@ -525,15 +525,59 @@ app.use((req, res, next) => {
       return false;
     }
 
+    function findPidsHoldingPort(targetPort: number): number[] {
+      // Pure /proc approach — works when fuser/lsof are absent (Replit containers).
+      // 1. Read /proc/net/tcp (IPv4) and /proc/net/tcp6 (IPv6) to find the inode
+      //    for the listening socket on targetPort.
+      // 2. Walk /proc/<pid>/fd to find which process owns that inode.
+      const fs = require("fs") as typeof import("fs");
+      const hexPort = targetPort.toString(16).toUpperCase().padStart(4, "0");
+      const inodes = new Set<string>();
+
+      for (const netFile of ["/proc/net/tcp", "/proc/net/tcp6"]) {
+        try {
+          const lines = fs.readFileSync(netFile, "utf8").split("\n").slice(1);
+          for (const line of lines) {
+            const cols = line.trim().split(/\s+/);
+            if (!cols[1] || !cols[9]) continue;
+            const localPort = cols[1].split(":")[1]?.toUpperCase();
+            const state = cols[3];
+            // state 0A = TCP_LISTEN
+            if (state === "0A" && localPort === hexPort) {
+              inodes.add(cols[9]);
+            }
+          }
+        } catch { /* file may not exist */ }
+      }
+
+      if (inodes.size === 0) return [];
+
+      const pids: number[] = [];
+      try {
+        for (const pidDir of fs.readdirSync("/proc")) {
+          const pid = parseInt(pidDir, 10);
+          if (isNaN(pid)) continue;
+          try {
+            const fdDir = `/proc/${pid}/fd`;
+            for (const fd of fs.readdirSync(fdDir)) {
+              try {
+                const link = fs.readlinkSync(`${fdDir}/${fd}`);
+                const m = link.match(/socket:\[(\d+)\]/);
+                if (m && inodes.has(m[1])) { pids.push(pid); break; }
+              } catch { /* fd may have closed */ }
+            }
+          } catch { /* pid may have exited */ }
+        }
+      } catch { /* /proc unavailable */ }
+      return pids;
+    }
+
     function trySendSignal(sig: "TERM" | "KILL"): void {
-      // Do NOT append `|| true` — we need execSync to throw when the tool is
-      // absent or errors, so the loop falls through to the lsof fallback.
-      const cmds = [
-        `fuser -k -${sig} ${p}/tcp 2>/dev/null`,
-        `lsof -ti tcp:${p} 2>/dev/null | xargs -r kill -${sig} 2>/dev/null`,
-      ];
-      for (const cmd of cmds) {
-        try { execSync(cmd, { timeout: 3000 }); return; } catch { /* try next */ }
+      const pids = findPidsHoldingPort(p);
+      if (pids.length === 0) return;
+      const sigName = sig === "TERM" ? "SIGTERM" : "SIGKILL";
+      for (const pid of pids) {
+        try { process.kill(pid, sigName); } catch { /* already dead */ }
       }
     }
 
