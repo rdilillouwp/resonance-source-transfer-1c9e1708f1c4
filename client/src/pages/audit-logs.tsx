@@ -1569,12 +1569,26 @@ export default function AuditLogs({ embedded }: { embedded?: boolean } = {}) {
                     <div className="space-y-4">
                       {/* Retrieval event metadata */}
                       {eventDetails && (
-                        <div className="flex flex-wrap gap-3 text-xs font-mono text-muted-foreground/50 bg-black/20 rounded p-3 border border-teal-900/20">
-                          <span>promptClass: <span className="text-teal-400/70">{String(eventDetails.promptClass ?? "—")}</span></span>
-                          <span>durationMs: <span className="text-teal-400/70">{String(eventDetails.retrievalDurationMs ?? "—")}</span></span>
-                          <span>injectedChars: <span className="text-teal-400/70">{String(eventDetails.totalInjectedChars ?? "—")}</span></span>
-                          {eventDetails.exaSkipped && (
-                            <span className="text-amber-400/50">Exa skipped: {String(eventDetails.exaSkipReason ?? "no key")}</span>
+                        <div className="space-y-2">
+                          <div className="flex flex-wrap gap-3 text-xs font-mono text-muted-foreground/50 bg-black/20 rounded p-3 border border-teal-900/20">
+                            <span>promptClass: <span className="text-teal-400/70">{String(eventDetails.promptClass ?? "—")}</span></span>
+                            <span>durationMs: <span className="text-teal-400/70">{String(eventDetails.retrievalDurationMs ?? "—")}</span></span>
+                            <span>injectedChars: <span className="text-teal-400/70">{String(eventDetails.totalInjectedChars ?? "—")}</span></span>
+                            {eventDetails.exaSkipped && (
+                              <span className="text-amber-400/50">Exa: {String(eventDetails.exaSkipReason ?? "skipped")}</span>
+                            )}
+                            {eventDetails.academicTimedOut && (
+                              <span className="text-red-400/50">Academic: timed out</span>
+                            )}
+                          </div>
+                          {eventDetails.academicApiStatuses && typeof eventDetails.academicApiStatuses === 'object' && (
+                            <div className="flex flex-wrap gap-2 text-xs font-mono">
+                              {Object.entries(eventDetails.academicApiStatuses as Record<string, string>).map(([api, status]) => (
+                                <span key={api} className={status === "ok" ? "text-emerald-400/60" : "text-red-400/40"}>
+                                  {api}: {status}
+                                </span>
+                              ))}
+                            </div>
                           )}
                         </div>
                       )}
@@ -1586,9 +1600,19 @@ export default function AuditLogs({ embedded }: { embedded?: boolean } = {}) {
                             <Globe className="w-3 h-3 text-teal-400/60" />
                             <span className="text-xs font-mono uppercase tracking-widest text-teal-400/50">Web Sources ({webCount})</span>
                           </div>
-                          <p className="text-xs text-muted-foreground/40 italic">
-                            Web source titles are embedded in the injected grounding block — see the retrieval_grounding audit event for the full block.
-                          </p>
+                          {Array.isArray(eventDetails.exaWebSources) && (eventDetails.exaWebSources as Array<{ url: string; title: string; retrievedAt: string }>).length > 0 ? (
+                            <div className="space-y-2">
+                              {(eventDetails.exaWebSources as Array<{ url: string; title: string; retrievedAt: string }>).map((src, idx) => (
+                                <div key={idx} className="bg-black/20 rounded p-2.5 border border-teal-900/20 text-xs" data-testid={`grounding-web-source-${idx}`}>
+                                  <div className="font-mono text-foreground/70 mb-0.5">{src.title || src.url}</div>
+                                  <a href={src.url} target="_blank" rel="noopener noreferrer" className="text-teal-400/60 hover:text-teal-300/80 underline underline-offset-2 break-all">{src.url}</a>
+                                  {src.retrievedAt && <div className="text-muted-foreground/30 mt-0.5">Retrieved: {new Date(src.retrievedAt).toLocaleString()}</div>}
+                                </div>
+                              ))}
+                            </div>
+                          ) : (
+                            <p className="text-xs text-muted-foreground/40 italic">Web source details recorded in the retrieval_grounding audit event.</p>
+                          )}
                         </div>
                       )}
 

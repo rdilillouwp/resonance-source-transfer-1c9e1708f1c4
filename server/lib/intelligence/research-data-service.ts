@@ -329,12 +329,30 @@ export function extractRetrievalTerms(userInput: string): string[] {
   return Array.from(new Set(terms)).slice(0, 8);
 }
 
+export interface AcademicRetrievalResult {
+  citations: ResearchCitation[];
+  apiStatuses: {
+    semanticScholar: "ok" | "failed";
+    openAlex: "ok" | "failed";
+    pubMed: "ok" | "failed";
+    crossRef: "ok" | "failed";
+    plos: "ok" | "failed";
+  };
+  queryTerms: string[];
+}
+
 export async function queryAcademicResearchFromUserInput(
   userInput: string,
   sessionId: number,
-): Promise<ResearchCitation[]> {
+): Promise<AcademicRetrievalResult> {
   const terms = extractRetrievalTerms(userInput);
-  if (terms.length === 0) return [];
+  if (terms.length === 0) {
+    return {
+      citations: [],
+      apiStatuses: { semanticScholar: "failed", openAlex: "failed", pubMed: "failed", crossRef: "failed", plos: "failed" },
+      queryTerms: [],
+    };
+  }
 
   const rawQuery = terms.slice(0, 4).join(" ");
   const uniqueTerms = terms;
@@ -346,6 +364,14 @@ export async function queryAcademicResearchFromUserInput(
     queryCrossRef(uniqueTerms, rawQuery),
     queryPLOS(uniqueTerms, rawQuery),
   ]);
+
+  const apiStatuses: AcademicRetrievalResult["apiStatuses"] = {
+    semanticScholar: semanticResults.status === "fulfilled" ? "ok" : "failed",
+    openAlex: openAlexResults.status === "fulfilled" ? "ok" : "failed",
+    pubMed: pubmedResults.status === "fulfilled" ? "ok" : "failed",
+    crossRef: crossrefResults.status === "fulfilled" ? "ok" : "failed",
+    plos: plosResults.status === "fulfilled" ? "ok" : "failed",
+  };
 
   const allPapers: ResearchPaper[] = [];
   for (const result of [semanticResults, openAlexResults, pubmedResults, crossrefResults, plosResults]) {
@@ -385,7 +411,7 @@ export async function queryAcademicResearchFromUserInput(
     }
   }
 
-  return citations;
+  return { citations, apiStatuses, queryTerms: uniqueTerms };
 }
 // ─────────────────────────────────────────────────────────────────────────────
 

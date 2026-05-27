@@ -9003,42 +9003,51 @@ async function advanceSessionInner(
   }
 
   // ── Task #1712 — Real-time grounding injection (Phase 1 only) ────────────────
-  // Fires web (Exa) + academic (Semantic Scholar, OpenAlex, PubMed, CrossRef,
-  // PLOS) retrieval only when:
+  // Fires web (Exa, BYOK) + academic (Semantic Scholar, OpenAlex, PubMed,
+  // CrossRef, PLOS — all free, no key) retrieval when:
   //   1. REALTIME_RETRIEVAL_V1 feature flag is ON
-  //   2. This is the first phase of the run (currentPhaseIndex === 0)
-  //   3. The prompt is classified as empirical or mixed by the evidence layer
-  // Both retrievals run in parallel and are silently skipped on failure.
-  // Total injected context is capped at 6,000 chars to stay within the
-  // synthesis token budget guard at line 2886.
+  //   2. currentPhaseIndex === 0 (first phase of this run only)
+  //   3. detectExternalEvidenceRequirement classifies the prompt as
+  //      "empirical" or "mixed"
+  // Both branches run in parallel via Promise.allSettled. Academic branch has
+  // an independent 5-second hard cap. Exa branch has its own 5-second timeout
+  // inside exa-retrieval.ts. Total injected context is capped at 6,000 chars.
+  // All failures are non-blocking — Phase 1 runs regardless.
   if (featureFlags.realtimeRetrievalV1 && currentPhaseIndex === 0) {
     try {
-      // Prefer the pre-computed prompt_class from the epistemic grounding pipeline.
-      // Fall back to a fresh classify if not yet available (edge case: very fast
-      // sessions that skip the pre-cognitive pipeline).
-      const _retrievalCogAI = cogAI; // already read above at line 8909
-      const _epistemicData = _retrievalCogAI.epistemicGrounding as Record<string, unknown> | undefined;
-      const _storedPromptClass = _epistemicData?.promptClass as string | undefined;
-      const _promptClass: string = _storedPromptClass
-        ?? detectExternalEvidenceRequirement(userInput, null).prompt_class;
+      // Always call detectExternalEvidenceRequirement fresh — cogAI is
+      // declared inside a prior try block and is NOT in scope here. The
+      // classify call is synchronous and cheap (regex pattern matching only).
+      const _promptClass = detectExternalEvidenceRequirement(userInput, null).prompt_class;
 
       if (_promptClass === "empirical" || _promptClass === "mixed") {
         const _t0Retrieval = Date.now();
         console.log(`[RETRIEVAL] Session ${sessionId}: triggering real-time grounding (promptClass=${_promptClass})`);
 
+        const _ACADEMIC_TIMEOUT_MS = 5000;
+
         const [_exaSettled, _academicSettled] = await Promise.allSettled([
+          // Exa: BYOK via EXA_API_KEY; gracefully skipped when key absent.
+          // Academic retrieval always fires regardless of Exa status.
           (async () => {
             const { runExaRetrieval } = await import("./retrieval/exa-retrieval");
             return runExaRetrieval(userInput);
           })(),
-          (async () => {
-            const { queryAcademicResearchFromUserInput } = await import("../../intelligence/research-data-service");
-            return queryAcademicResearchFromUserInput(userInput, sessionId);
-          })(),
+          // Academic: 5-second hard cap across all 5 API fan-out calls.
+          Promise.race([
+            (async () => {
+              const { queryAcademicResearchFromUserInput } = await import("../../intelligence/research-data-service");
+              return queryAcademicResearchFromUserInput(userInput, sessionId);
+            })(),
+            new Promise<never>((_, reject) =>
+              setTimeout(() => reject(new Error("Academic retrieval timeout (5s)")), _ACADEMIC_TIMEOUT_MS)
+            ),
+          ]),
         ]);
 
         const _exaResult = _exaSettled.status === "fulfilled" ? _exaSettled.value : null;
-        const _academicCitations = _academicSettled.status === "fulfilled" ? _academicSettled.value : [];
+        const _academicResult = _academicSettled.status === "fulfilled" ? _academicSettled.value : null;
+        const _academicCitations = _academicResult?.citations ?? [];
 
         const _blocks: string[] = [];
         let _totalChars = 0;
@@ -9047,7 +9056,7 @@ async function advanceSessionInner(
         const _ACADEMIC_MAX = 2000;
 
         // Web block (Exa)
-        if (_exaResult && !_exaResult.skipped && _exaResult.formattedBlock && _totalChars < _MAX_COMBINED_CHARS) {
+        if (_exaResult && !_exaResult.skipped && _exaResult.formattedBlock) {
           const _webBlock = _exaResult.formattedBlock.slice(0, _WEB_MAX);
           _blocks.push(_webBlock);
           _totalChars += _webBlock.length;
@@ -9083,16 +9092,29 @@ async function advanceSessionInner(
         }
 
         const _retrievalDurationMs = Date.now() - _t0Retrieval;
-        // Write audit trail — non-blocking
+
+        // Structured audit record — includes per-source web entries and
+        // per-API academic statuses for full admin traceability.
+        const _exaWebSources = (_exaResult?.sources ?? []).map(s => ({
+          url: s.url,
+          title: s.title,
+          retrievedAt: s.retrievedAt,
+        }));
+
         logSessionEvent(sessionId, "retrieval_grounding", {
           promptClass: _promptClass,
           phaseId: currentPhase.id,
+          // Web (Exa)
           exaSkipped: _exaResult?.skipped ?? true,
           exaSkipReason: _exaResult?.skipReason ?? undefined,
           exaSourceCount: _exaResult?.sources?.length ?? 0,
           exaCharCount: _exaResult?.charCount ?? 0,
+          exaWebSources: _exaWebSources,
+          // Academic
           academicCitationCount: _academicCitations.length,
-          academicApiFailed: _academicSettled.status === "rejected",
+          academicTimedOut: _academicSettled.status === "rejected",
+          academicApiStatuses: _academicResult?.apiStatuses ?? null,
+          // Combined
           totalInjectedChars: _totalChars,
           retrievalDurationMs: _retrievalDurationMs,
         }).catch(() => {});

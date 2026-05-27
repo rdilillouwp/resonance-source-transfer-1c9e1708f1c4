@@ -44,7 +44,10 @@ async function fetchWithTimeout(url: string, init: RequestInit, timeoutMs: numbe
 export async function runExaRetrieval(userInput: string): Promise<ExaRetrievalResult> {
   const apiKey = process.env.EXA_API_KEY;
   if (!apiKey) {
-    return { sources: [], formattedBlock: "", charCount: 0, skipped: true, skipReason: "EXA_API_KEY not configured" };
+    // Exa web retrieval requires EXA_API_KEY. Academic retrieval still runs.
+    // Set EXA_API_KEY to enable web source grounding for empirical/mixed prompts.
+    console.info("[EXA-RETRIEVAL] EXA_API_KEY not configured — web grounding degraded to academic-only. Academic sources will still be retrieved.");
+    return { sources: [], formattedBlock: "", charCount: 0, skipped: true, skipReason: "EXA_API_KEY not configured — academic sources still active" };
   }
 
   const query = userInput.slice(0, 500);
