@@ -163,6 +163,7 @@ export default function Sessions({ embedded }: { embedded?: boolean } = {}) {
     queryKey: [api.admin.sessions.stuck.path],
     queryFn: () => adminFetch(api.admin.sessions.stuck.path).then(r => r.json()),
     refetchInterval: 30000,
+    refetchIntervalInBackground: false,
     staleTime: 15000,
   });
 

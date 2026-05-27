@@ -69,11 +69,13 @@ export function getContinuationTokenBudget(
   }
   const ceiling = getPhaseMaxTokenBudget(phaseId);
   const remaining = ceiling - completionTokensSoFar;
-  const sized = Math.max(2_000, Math.min(DEFAULT_CONTINUATION_TOKENS, remaining));
-  // If `remaining` underflows the floor (i.e., we've already produced more
-  // than the original budget) we still return the floor — the model needs
-  // *some* room to produce a completion.
-  return Math.max(sized, 2_000);
+  if (remaining <= 0) {
+    console.warn(
+      `[token-budget] ${phaseId}: budget exhausted (ceiling=${ceiling}, used=${completionTokensSoFar}, overage=${-remaining}) — granting minimum 500 tokens`,
+    );
+    return 500;
+  }
+  return Math.max(500, Math.min(DEFAULT_CONTINUATION_TOKENS, remaining));
 }
 
 export const __test_only = {

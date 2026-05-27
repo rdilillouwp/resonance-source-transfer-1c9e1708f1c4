@@ -157,6 +157,36 @@ function isQuotaOrAuthError(error: unknown): boolean {
   return status === 429 || status === 401;
 }
 
+async function doCallWithRetry(
+  client: OpenAI,
+  messages: ModelMessage[],
+  model: string,
+  maxTokens: number,
+  signal: AbortSignal,
+  attempts: number,
+  baseDelayMs: number,
+): Promise<ModelCallResult> {
+  let lastErr: unknown;
+  for (let attempt = 0; attempt < attempts; attempt++) {
+    try {
+      return await doCall(client, messages, model, maxTokens, signal);
+    } catch (err) {
+      if (signal.aborted || (err instanceof Error && err.name === "AbortError")) throw err;
+      lastErr = err;
+      if (isRateLimitError(err) || isInfrastructureError(err)) {
+        if (attempt < attempts - 1) {
+          const delay = baseDelayMs * Math.pow(2, attempt);
+          console.warn(`[AI] fallback direct-key transient error (attempt ${attempt + 1}/${attempts}) — retrying in ${delay}ms`);
+          await sleep(delay);
+          continue;
+        }
+      }
+      throw err;
+    }
+  }
+  throw lastErr;
+}
+
 export async function callOpenAI(
   messages: ModelMessage[],
   model: string = "gpt-5.1",
@@ -216,13 +246,13 @@ export async function callOpenAI(
               }
               if (fallbackClient) {
                 console.warn(`[AI] Replit integration error (${getErrStatus(err)}) — falling back to direct key`);
-                return await doCall(fallbackClient, messages, model, maxTokens, controller.signal);
+                return await doCallWithRetry(fallbackClient, messages, model, maxTokens, controller.signal, REPLIT_RETRY_ATTEMPTS, REPLIT_RETRY_BASE_DELAY_MS);
               }
             }
 
             if (isQuotaOrAuthError(err) && fallbackClient) {
               console.warn(`[AI] Replit integration error (${getErrStatus(err)}) — falling back to direct key`);
-              return await doCall(fallbackClient, messages, model, maxTokens, controller.signal);
+              return await doCallWithRetry(fallbackClient, messages, model, maxTokens, controller.signal, REPLIT_RETRY_ATTEMPTS, REPLIT_RETRY_BASE_DELAY_MS);
             }
 
             throw err;
@@ -232,7 +262,7 @@ export async function callOpenAI(
       } else {
         if (fallbackClient) {
           console.log(`[AI] Replit integration in cooldown (${Math.round((replitCooldownUntil - Date.now()) / 1000)}s remaining) — using direct key`);
-          return await doCall(fallbackClient, messages, model, maxTokens, controller.signal);
+          return await doCallWithRetry(fallbackClient, messages, model, maxTokens, controller.signal, REPLIT_RETRY_ATTEMPTS, REPLIT_RETRY_BASE_DELAY_MS);
         }
         console.log(`[AI] Replit integration in cooldown but no fallback — attempting Replit anyway`);
         return await doCall(replitClient, messages, model, maxTokens, controller.signal);
@@ -240,7 +270,7 @@ export async function callOpenAI(
     }
 
     if (fallbackClient) {
-      return await doCall(fallbackClient, messages, model, maxTokens, controller.signal);
+      return await doCallWithRetry(fallbackClient, messages, model, maxTokens, controller.signal, REPLIT_RETRY_ATTEMPTS, REPLIT_RETRY_BASE_DELAY_MS);
     }
 
     throw new Error("No OpenAI client available - configure AI_INTEGRATIONS_OPENAI_API_KEY or OpenAI env var");

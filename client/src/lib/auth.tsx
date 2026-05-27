@@ -34,7 +34,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     queryKey: ["/api/auth/me"],
     queryFn: getQueryFn({ on401: "returnNull" }),
     staleTime: 5 * 60 * 1000,
-    retry: false,
+    retry: (failureCount, error) => {
+      if (error instanceof Error && error.message.includes("401")) return false;
+      return failureCount < 2;
+    },
   });
 
   const login = useCallback(async (email: string, password: string, totpCode?: string): Promise<{ requires2FA?: boolean; error?: string }> => {

@@ -15,11 +15,11 @@ export function usePublicResponse(sessionId: number | null | undefined) {
       if (sessionId == null || Number.isNaN(sessionId)) return null;
       const res = await fetch(`/api/sessions/${sessionId}/public-response`);
       if (res.status === 404) return null;
-      if (!res.ok) return null;
+      if (!res.ok) throw new Error(`public-response fetch failed: ${res.status}`);
       return res.json();
     },
     enabled: sessionId != null && !Number.isNaN(sessionId),
-    retry: false,
+    retry: 2,
     staleTime: 30_000,
   });
 }

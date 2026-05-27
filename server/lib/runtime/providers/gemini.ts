@@ -78,7 +78,7 @@ export async function callGemini(
   // Task #1104 — bounded single-attempt retry on transient errors.
   // Caller-driven aborts and 4xx auth/validation errors do NOT trigger
   // a retry. See callAnthropic for matching pattern.
-  const ATTEMPTS = 2;
+  const ATTEMPTS = 3;
   let lastError: unknown = null;
   for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
     const localController = new AbortController();

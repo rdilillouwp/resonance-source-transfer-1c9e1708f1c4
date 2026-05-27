@@ -84,6 +84,7 @@ col auth_sessions.account_id type=integer/int4 null=NO default=
 col auth_sessions.created_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
 col auth_sessions.expires_at type=timestamp without time zone/timestamp null=NO default=
 col auth_sessions.id type=integer/int4 null=NO default=nextval('auth_sessions_id_seq'::regclass)
+col auth_sessions.last_active_at type=timestamp with time zone/timestamptz null=YES default=now()
 col auth_sessions.token type=text/text null=NO default=
 col behavioral_events.created_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
 col behavioral_events.element_id type=text/text null=YES default=

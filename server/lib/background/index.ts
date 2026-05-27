@@ -13,6 +13,7 @@ interface RegisterWorkerOptions {
   task: () => Promise<void> | void;
   runOnStart?: boolean;
   unref?: boolean;
+  timeoutMs?: number;
 }
 
 const workers = new Map<string, WorkerHandle>();
@@ -50,7 +51,19 @@ export function registerWorker(opts: RegisterWorkerOptions): WorkerHandle {
     }
     inFlight = true;
     try {
-      await task();
+      if (opts.timeoutMs) {
+        await Promise.race([
+          task(),
+          new Promise<never>((_, reject) =>
+            setTimeout(
+              () => reject(new Error(`Worker "${name}" timed out after ${opts.timeoutMs}ms`)),
+              opts.timeoutMs,
+            ).unref(),
+          ),
+        ]);
+      } else {
+        await task();
+      }
     } catch (err) {
       logRoute("error", "Worker task threw", {
         worker: name,

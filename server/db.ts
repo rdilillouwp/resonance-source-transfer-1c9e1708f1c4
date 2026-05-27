@@ -160,3 +160,17 @@ export function startPoolMetricsLogging(intervalMs: number = 5 * 60 * 1000): voi
     metricsInterval.unref();
   }
 }
+
+export function stopPoolHealthCheck(): void {
+  if (healthCheckInterval) {
+    clearInterval(healthCheckInterval);
+    healthCheckInterval = null;
+  }
+}
+
+export function stopPoolMetricsLogging(): void {
+  if (metricsInterval) {
+    clearInterval(metricsInterval);
+    metricsInterval = null;
+  }
+}

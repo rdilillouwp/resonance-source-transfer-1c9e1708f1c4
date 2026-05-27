@@ -618,15 +618,21 @@ export async function flushResolverCounters(): Promise<void> {
 }
 
 let _counterFlusherHandle: ReturnType<typeof setInterval> | null = null;
+let _counterFlusherInFlight = false;
 
 /**
  * startResolverCounterFlusher — starts a periodic 5-minute flush worker.
- * Call once after server startup.
+ * Call once after server startup. Overlap-protected: a slow flush that runs
+ * past the next tick is skipped rather than allowed to run concurrently.
  */
 export function startResolverCounterFlusher(): void {
   if (_counterFlusherHandle) return;
   _counterFlusherHandle = setInterval(() => {
-    flushResolverCounters().catch(() => {});
+    if (_counterFlusherInFlight) return;
+    _counterFlusherInFlight = true;
+    flushResolverCounters()
+      .catch(() => {})
+      .finally(() => { _counterFlusherInFlight = false; });
   }, 5 * 60_000);
   _counterFlusherHandle.unref?.();
   console.log("[RESOLVER-COUNTERS] Periodic flush scheduled every 5 minutes.");

@@ -36,6 +36,9 @@ const LOGIN_MAX_ATTEMPTS = 5;
 const LOGIN_WINDOW_MS = 15 * 60 * 1000;
 const EMAIL_ACTION_MAX_ATTEMPTS = 5;
 const EMAIL_ACTION_WINDOW_MS = 15 * 60 * 1000;
+// Tighter per-email limit for password reset: max 5 emails per hour per address.
+const EMAIL_RESET_PER_EMAIL_MAX_ATTEMPTS = 5;
+const EMAIL_RESET_PER_EMAIL_WINDOW_MS = 60 * 60 * 1000;
 async function checkLoginRateLimit(key: string): Promise<{ allowed: boolean; retryAfterMs?: number }> {
   const result = await storage.checkAndIncrementRateLimit(key, LOGIN_MAX_ATTEMPTS, LOGIN_WINDOW_MS);
   if (!result.allowed) {
@@ -46,6 +49,14 @@ async function checkLoginRateLimit(key: string): Promise<{ allowed: boolean; ret
 }
 async function checkEmailActionRateLimit(key: string): Promise<{ allowed: boolean; retryAfterMs?: number }> {
   const result = await storage.checkAndIncrementRateLimit(key, EMAIL_ACTION_MAX_ATTEMPTS, EMAIL_ACTION_WINDOW_MS);
+  if (!result.allowed) {
+    const retryAfterMs = Math.max(0, result.resetAt.getTime() - Date.now());
+    return { allowed: false, retryAfterMs };
+  }
+  return { allowed: true };
+}
+async function checkEmailResetPerEmailRateLimit(key: string): Promise<{ allowed: boolean; retryAfterMs?: number }> {
+  const result = await storage.checkAndIncrementRateLimit(key, EMAIL_RESET_PER_EMAIL_MAX_ATTEMPTS, EMAIL_RESET_PER_EMAIL_WINDOW_MS);
   if (!result.allowed) {
     const retryAfterMs = Math.max(0, result.resetAt.getTime() - Date.now());
     return { allowed: false, retryAfterMs };
@@ -85,10 +96,25 @@ export async function deleteAuthSession(token: string): Promise<void> {
   await db.execute(sql`DELETE FROM auth_sessions WHERE token = ${token}`);
 }
 
+const SESSION_IDLE_EXPIRY_MS = 7 * 24 * 60 * 60 * 1000; // 7 days idle = expired
+
 async function getSessionAccountId(token: string): Promise<number | null> {
-  const result = await db.execute(sql`SELECT account_id FROM auth_sessions WHERE token = ${token} AND expires_at > NOW()`);
-  const rows = result.rows as { account_id: number }[];
+  const result = await db.execute(
+    sql`SELECT account_id, last_active_at FROM auth_sessions WHERE token = ${token} AND expires_at > NOW()`
+  );
+  const rows = result.rows as { account_id: number; last_active_at: string | null }[];
   if (!rows.length) return null;
+
+  const lastActive = rows[0].last_active_at ? new Date(rows[0].last_active_at).getTime() : 0;
+  if (lastActive > 0 && Date.now() - lastActive > SESSION_IDLE_EXPIRY_MS) {
+    return null;
+  }
+
+  db.execute(sql`UPDATE auth_sessions SET last_active_at = NOW() WHERE token = ${token}`)
+    .catch((err: unknown) => {
+      console.error("[auth] Failed to update last_active_at:", err instanceof Error ? err.message : String(err));
+    });
+
   return rows[0].account_id;
 }
 
@@ -579,11 +605,20 @@ export async function registerAuthRoutes(app: Express): Promise<void> {
     }
 
     const ip = req.ip || req.socket.remoteAddress || "unknown";
-    const rateLimitKey = `forgot-pw:${ip}`;
-    const rateCheck = await checkEmailActionRateLimit(rateLimitKey);
-    if (!rateCheck.allowed) {
-      const retryMinutes = Math.ceil((rateCheck.retryAfterMs || 0) / 60000);
+    const ipRateLimitKey = `forgot-pw:ip:${ip}`;
+    const ipRateCheck = await checkEmailActionRateLimit(ipRateLimitKey);
+    if (!ipRateCheck.allowed) {
+      const retryMinutes = Math.ceil((ipRateCheck.retryAfterMs || 0) / 60000);
       return res.status(429).json({ message: `Too many requests. Please try again in ${retryMinutes} ${retryMinutes === 1 ? "minute" : "minutes"}.` });
+    }
+
+    if (email && typeof email === "string") {
+      const emailRateLimitKey = `forgot-pw:email:${email.toLowerCase().trim()}`;
+      const emailRateCheck = await checkEmailResetPerEmailRateLimit(emailRateLimitKey);
+      if (!emailRateCheck.allowed) {
+        const retryMinutes = Math.ceil((emailRateCheck.retryAfterMs || 0) / 60000);
+        return res.status(429).json({ message: `Too many requests. Please try again in ${retryMinutes} ${retryMinutes === 1 ? "minute" : "minutes"}.` });
+      }
     }
 
     const account = await storage.getAccountByEmail(email.toLowerCase());

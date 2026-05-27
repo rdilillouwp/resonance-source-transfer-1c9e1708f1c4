@@ -4641,8 +4641,13 @@ export async function registerRoutes(
       }
     };
 
-    setTimeout(_runWatchdog, 8000);
-    setInterval(_runWatchdog, WATCHDOG_INTERVAL_MS);
+    registerWorker({
+      name: "stuck-session-recovery-watchdog",
+      intervalMs: WATCHDOG_INTERVAL_MS,
+      runOnStart: true,
+      timeoutMs: 60_000,
+      task: _runWatchdog,
+    });
   });
   // ── END Task #1358: STUCK-SESSION WATCHDOG ───────────────────────────────
 

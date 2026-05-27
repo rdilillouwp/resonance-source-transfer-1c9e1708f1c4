@@ -15,7 +15,19 @@ const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
  * the synchronizer-token check below. See `docs/csrf.md`.
  */
 export const CSRF_EXEMPT_PREFIXES = [
-  "/v1/",
+  // POST /v1/parses — requires HMAC-signed API key via Authorization Bearer header
+  // (apiKeyAuth in v1-routes.ts). No browser session cookie involved; not CSRF-vulnerable.
+  "/v1/parses",
+  // POST /v1/verify — public, unauthenticated proof-verification endpoint.
+  // No session cookie used; no state mutation on user accounts. Not CSRF-vulnerable.
+  "/v1/verify",
+  // GET /v1/* routes (health, manifest, usage, audit) are safe-method GETs;
+  // CSRF middleware already short-circuits on SAFE_METHODS before this check.
+  // Listed here for clarity, not functional necessity.
+  "/v1/health",
+  "/v1/system-manifest",
+  "/v1/usage",
+  "/v1/audit",
   "/api/public/evaluate/",
 ];
 
@@ -152,7 +164,8 @@ export function csrfProtection(opts: CsrfMiddlewareOptions = {}): RequestHandler
       return next();
     }
 
-    if (!req.path.startsWith("/api")) {
+    const isCsrfScope = req.path.startsWith("/api") || req.path.startsWith("/v1/");
+    if (!isCsrfScope) {
       return next();
     }
 

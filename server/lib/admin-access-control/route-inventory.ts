@@ -317,3 +317,26 @@ export function getUnmappedRoutes(registeredRoutes: Array<{ method: string; path
     return policy === null;
   });
 }
+
+export function auditAdminRouteInventory(app: import("express").Application): void {
+  const inventoryKeys = new Set(
+    ROUTE_INVENTORY.map((e) => `${e.method}:${e.path}`)
+  );
+
+  const router = (app as any)._router;
+  if (!router?.stack) return;
+
+  const adminMethods = ["GET", "POST", "PUT", "PATCH", "DELETE"];
+  for (const layer of router.stack) {
+    if (!layer.route) continue;
+    const routePath: string = layer.route.path;
+    if (!routePath.startsWith("/api/admin") && !routePath.startsWith("/api/sessions")) continue;
+    for (const method of adminMethods) {
+      if (!layer.route.methods[method.toLowerCase()]) continue;
+      const key = `${method}:${routePath}`;
+      if (!inventoryKeys.has(key)) {
+        console.warn(`[BOOT] Admin route not in inventory: ${method} ${routePath} — add to route-inventory.ts to enable LeakGuard coverage`);
+      }
+    }
+  }
+}

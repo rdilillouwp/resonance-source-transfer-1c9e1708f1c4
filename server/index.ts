@@ -359,6 +359,13 @@ app.use((req, res, next) => {
 
   await registerRoutes(httpServer, app);
 
+  // Boot-time admin route inventory parity check — warns for any /api/admin
+  // route registered on the Express app but missing from ROUTE_INVENTORY.
+  {
+    const { auditAdminRouteInventory } = await import("./lib/admin-access-control/route-inventory");
+    auditAdminRouteInventory(app);
+  }
+
   // BOOT HYGIENE (task #762):
   // Await all required seeds BEFORE binding the HTTP listener so a request hitting
   // /billing/tiers (or any seed-dependent route) between bind and seed-completion
@@ -946,6 +953,7 @@ app.use((req, res, next) => {
       name: "finalization-stall-watchdog",
       intervalMs: WATCHDOG_INTERVAL_MS,
       runOnStart: true,
+      timeoutMs: 60_000,
       task: finalizationStallSweep,
     });
 
@@ -954,12 +962,14 @@ app.use((req, res, next) => {
         name: "stuck-session-recovery",
         intervalMs: 60 * 60_000,
         runOnStart: true,
+        timeoutMs: 120_000,
         task: stuckSessionRecoverySweep,
       });
       registerWorker({
         name: "startup-integrity-scan",
         intervalMs: 60 * 60_000,
         runOnStart: true,
+        timeoutMs: 60_000,
         task: startupIntegrityScanSweep,
       });
 
@@ -979,6 +989,7 @@ app.use((req, res, next) => {
         name: "post-v2-null-publication-scanner",
         intervalMs: 60 * 60_000,
         runOnStart: true,
+        timeoutMs: 60_000,
         task: async () => {
           try {
             const { and: _and, inArray: _inArray, isNull: _isNull, gte: _gte } = await import("drizzle-orm");
@@ -1143,6 +1154,15 @@ app.use((req, res, next) => {
 
     // Task #758: stop background workers first so they don't queue work mid-drain.
     stopAllWorkers();
+
+    // Stop db.ts pool intervals — they are not registered with the worker system.
+    try {
+      const { stopPoolHealthCheck, stopPoolMetricsLogging } = await import("./db");
+      stopPoolHealthCheck();
+      stopPoolMetricsLogging();
+    } catch (dbStopErr) {
+      console.error("[SHUTDOWN] Failed to stop DB pool intervals (non-fatal):", dbStopErr);
+    }
 
     const { waitForActiveSessions, getActiveSessionCount, setDrainingMode } = await import("./lib/runtime/session-tracker");
     setDrainingMode();

@@ -165,6 +165,7 @@ export default function Dashboard() {
   const { data: bans, isLoading: isLoadingBans } = useQuery<IpBan[]>({
     queryKey: ["/api/admin/bans"],
     refetchInterval: 30000,
+    refetchIntervalInBackground: false,
   });
   const { data: patternSummary } = useQuery<{ candidates: number; recurring: number; canonGrade: number; driftWarnings: number }>({
     queryKey: ["/api/admin/cross-run-patterns/summary"],

@@ -1468,6 +1468,7 @@ export const authSessions = pgTable("auth_sessions", {
   accountId: integer("account_id").references(() => accounts.id).notNull(),
   expiresAt: timestamp("expires_at").notNull(),
   createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  lastActiveAt: timestamp("last_active_at").default(sql`CURRENT_TIMESTAMP`),
 });
 
 export const insertAccountSchema = createInsertSchema(accounts).omit({ id: true, createdAt: true, updatedAt: true });
