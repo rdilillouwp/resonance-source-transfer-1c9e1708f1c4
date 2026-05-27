@@ -1033,6 +1033,9 @@ async function runSequentialLoop(
               const fakeAdapt = { added: toInject, removed: [], reasons: [`Pre-synthesis fail-safe gate: ${preSynthGate.reason}`] };
               routePhases = applyRouteAdaptation(routePhases, fakeAdapt, completedPhaseIds);
               await storage.updateSessionPhaseRoute(sessionId, routePhases);
+              // Task #1721: emit the rich detail event and the standard route_adaptation
+              // contract event so tooling querying route_adaptation audit records can
+              // distinguish prevention-path injections from mid-route governor adaptations.
               await storage.createAuditLog({
                 sessionId,
                 action: "pre_synthesis_escalation_gate",
@@ -1041,6 +1044,20 @@ async function runSequentialLoop(
                   injectedPhases: toInject,
                   reason: preSynthGate.reason,
                   newRoute: routePhases,
+                },
+              });
+              await storage.createAuditLog({
+                sessionId,
+                action: "route_adaptation",
+                details: {
+                  trigger: "pre_synthesis_gate",
+                  added: toInject,
+                  removed: [],
+                  reasons: [`Pre-synthesis fail-safe gate: ${preSynthGate.reason}`],
+                  newRouteLength: routePhases.length,
+                  newRoute: routePhases,
+                  governorAuthority: "pre_synthesis_gate",
+                  governorApproval: "Pre-synthesis escalation gate injected analysis phases before closing phase",
                 },
               });
               console.log(`[SEQ] Session ${sessionId}: Pre-synthesis escalation gate fired before ${currentPhaseId} — injected ${toInject.length} phase(s)`);
@@ -1453,6 +1470,22 @@ async function runSequentialLoop(
       if (phaseResult.success && phaseResult.result?.output && currentPhaseId) {
         lastSuccessfulPhaseOutput = phaseResult.result.output;
         const loopAIAdapt = (current?.adaptiveIntelligence as Record<string, unknown>) || {};
+
+        // Task #1721: when the second synthesis completes during recovery (escalation_recovery_attempted
+        // is set AND this is a closing phase), emit synthesis_replaced_by_recovery so the audit trail
+        // records both output lengths and confirms the replacement.
+        if (currentPhaseId && CLOSING_SEQUENCE.includes(currentPhaseId) && loopAIAdapt.escalation_recovery_attempted) {
+          storage.createAuditLog({
+            sessionId,
+            action: "synthesis_replaced_by_recovery",
+            details: {
+              phase: currentPhaseId,
+              secondOutputLength: phaseResult.result.output.length,
+              reason: "closing-phase escalation recovery: second synthesis replaces first; full analysis context now incorporated",
+            },
+          }).catch((e: unknown) => console.warn(`[SEQ] Audit log write failed for synthesis_replaced_by_recovery:`, e instanceof Error ? e.message : String(e)));
+        }
+
         const govAdapt = governorAdaptRoute(governorTier, currentPhaseId, phaseResult.result.output, routePhases, completedPhaseIds, undefined, { originalInput: input, isDecisionSession: !!loopAIAdapt.isDecisionSession, domainFamily: (loopAIAdapt.routeFamily as string | null) ?? null });
         if (govAdapt.preSkipRecords && govAdapt.preSkipRecords.length > 0) {
           try {
@@ -1553,7 +1586,11 @@ async function runSequentialLoop(
                     `[SEQ] Session ${sessionId}: Closing-phase escalation recovery — ` +
                     `resetting ${priorStatus} → in_progress; route ${JSON.stringify(routeBefore)} → ${JSON.stringify(routePhases)}`,
                   );
-                  await storage.updateSessionStatus(sessionId, "in_progress", i + 1);
+                  // Use `i` (not i+1): after `i--; continue` the loop's own i++
+                  // brings us back to the same index, which now points to the first
+                  // injected analysis phase in the re-ordered route.  Persisting `i`
+                  // ensures a crash/restart resumes at the correct phase.
+                  await storage.updateSessionStatus(sessionId, "in_progress", i);
                   const { clearFinalizationDedup } = await import("./lib/runtime/phase-controller");
                   clearFinalizationDedup(sessionId);
                   await storage.updateSessionAdaptiveIntelligence(sessionId, { escalation_recovery_attempted: true });
@@ -1577,6 +1614,14 @@ async function runSequentialLoop(
                 }
               } else {
                 console.log(`[SEQ] Session ${sessionId}: Escalation recovery already attempted — skipping repeat for ${currentPhaseId}`);
+                storage.createAuditLog({
+                  sessionId,
+                  action: "recovery_skipped_already_attempted",
+                  details: {
+                    triggeringPhase: currentPhaseId,
+                    reason: "escalation_recovery_attempted flag is set — anti-loop guard blocked repeat recovery",
+                  },
+                }).catch((e: unknown) => console.warn(`[SEQ] Audit log write failed for recovery_skipped_already_attempted:`, e instanceof Error ? e.message : String(e)));
               }
             }
           } else {
