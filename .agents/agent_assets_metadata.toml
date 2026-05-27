@@ -2784,3 +2784,9 @@ id = "xKN_N9OFGzDtRZAXYwu5H"
 uri = "file://attached_assets/RESONANCE-Product-Roadmap.md"
 type = "text"
 title = "RESONANCE Product Differentiation Roadmap — All 6 Tasks"
+
+[[outputs]]
+id = "YNs4nd-5uVci7uwtT6ekY"
+uri = "file://docs/audit/FEATURE_INTEGRITY_AUDIT_2026-05-27.md"
+type = "text"
+title = "Feature Integrity Audit 2026-05-27"
