@@ -258,6 +258,31 @@ export const featureFlags = {
   get realtimeRetrievalV1(): boolean {
     return readBoolEnv("REALTIME_RETRIEVAL_V1", false);
   },
+  /**
+   * PRE_PUBLICATION_EVIDENCE_ALIGNMENT_V1 — Task #1730 (Item 3) kill switch.
+   *
+   * When ON, the decision-to-evidence alignment gate runs BEFORE
+   * `writeCanonicalTerminalStatus` for decision sessions. A verdict of
+   * `invalid_alignment` with a candidate `certified` state downgrades the
+   * publication to `advisory`. The existing post-delivery IIFE gate call is
+   * skipped while this flag is active to prevent double-invocation.
+   *
+   * `evidenceAlignmentVersion: 1` is stamped onto every session that passes
+   * through the pre-publication gate (pass or fail) so audit queries can
+   * identify which sessions were evaluated under this path.
+   *
+   * Default ON (`true` second arg is intentional). The pre-publication gate is
+   * a defense-in-depth safety net for certified/advisory outcomes and should be
+   * active unless an operator explicitly opts out. Set
+   * `PRE_PUBLICATION_EVIDENCE_ALIGNMENT_V1=0` to revert to the post-delivery-only
+   * gate (prior behavior).
+   *
+   * Non-cached: re-read on every access so operators can flip the kill
+   * switch at runtime without a process restart.
+   */
+  get prePublicationEvidenceAlignmentV1(): boolean {
+    return readBoolEnv("PRE_PUBLICATION_EVIDENCE_ALIGNMENT_V1", true);
+  },
 };
 
 /**

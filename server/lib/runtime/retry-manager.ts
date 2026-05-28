@@ -467,6 +467,46 @@ export async function executeWithRetry(
     // Tone is advisory — never block phase execution.
   }
 
+  // Task #1730 (Item 2): inputContentType → Phase 1 LLM directive.
+  // Runs on the INITIAL call only. The sentinel string prevents re-injection
+  // when the retry loop rebuilds messages for a rehydrate_then_repair retry.
+  if (phase.id === "phase_1") {
+    try {
+      const p1Session = await storage.getSession(ctx.sessionId);
+      const p1AI = (p1Session?.adaptiveIntelligence as Record<string, unknown> | null) ?? {};
+      const sessionInputContentType = p1AI.inputContentType as string | undefined;
+      const DIRECTIVE_SENTINEL = "[CONTENT-TYPE-DIRECTIVE]";
+      const hasDirective = currentMessages.some(
+        m => typeof m.content === "string" && (m.content as string).includes(DIRECTIVE_SENTINEL),
+      );
+      if (!hasDirective && (sessionInputContentType === "factual" || sessionInputContentType === "interpretive")) {
+        // Exact directive wording per Task #1730 (Item 2) spec — do not paraphrase.
+        const directiveText =
+          sessionInputContentType === "factual"
+            ? `${DIRECTIVE_SENTINEL} Input classification: FACTUAL. Treat the user input as a factual/decision/evidence-oriented request. Avoid symbolic, metaphorical, archetypal, or emotionally interpretive framing unless the user explicitly asks for it. Prioritize concrete claims, evidence, uncertainty boundaries, and direct answerability.`
+            : `${DIRECTIVE_SENTINEL} Input classification: INTERPRETIVE. Treat the user input as allowing symbolic, emotional, conceptual, or meaning-centered analysis. Preserve factual accuracy where relevant, but do not force the answer into a purely factual frame when the user is asking for interpretation.`;
+        currentMessages = currentMessages.map(msg => {
+          if (msg.role === "system" && typeof msg.content === "string") {
+            return { ...msg, content: msg.content + "\n\n" + directiveText };
+          }
+          return msg;
+        });
+        // Determine source: user_override if stored explicitly, detected_fallback if auto-detected.
+        const directiveSource = (p1AI.inputContentTypeSource as string | undefined) === "user_override"
+          ? "user_override"
+          : "detected_fallback";
+        logSessionEvent(ctx.sessionId, "input_content_type_prompt_directive_applied", {
+          phaseId: phase.id,
+          phaseIndex: 0,
+          inputContentType: sessionInputContentType,
+          source: directiveSource,
+        }).catch(() => {});
+      }
+    } catch {
+      // Directive is advisory — never block phase execution.
+    }
+  }
+
   let lastOutput = "";
   let lastValidation = null;
   let retries = 0;

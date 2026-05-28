@@ -1226,6 +1226,15 @@ export default function PublicHome() {
         setRunState("idle");
         return;
       }
+      if (data.dedupedFromSessionId) {
+        // Task #1730 (Item 1): server identified an identical recent submission —
+        // point to the existing terminal session. The credit debit was restored
+        // server-side, so refreshTokenInfo reflects the correct balance.
+        setSessionId(data.sessionId);
+        startPolling(data.sessionId, accessToken ?? undefined);
+        refreshTokenInfo();
+        return;
+      }
       if (data.complexityWarning) {
         setComplexityWarning(data.complexityWarning);
       }

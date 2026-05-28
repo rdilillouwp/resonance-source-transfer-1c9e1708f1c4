@@ -1,6 +1,6 @@
 import express, { type Request, Response, NextFunction } from "express";
 import compression from "compression";
-import { registerRoutes, seedDatabase } from "./routes";
+import { registerRoutes, seedDatabase, autoResumeInterruptedSessions } from "./routes";
 import { legacyWriteSessionStatusColumns } from "./lib/runtime/terminal-outcome/legacy-fallback";
 import { seedEfRegistry } from "./lib/runtime/seed-ef-registry";
 import { seedProtocolTiers, seedSubscriptionPlans, seedCreditPacks } from "./v1-routes";
@@ -639,8 +639,9 @@ app.use((req, res, next) => {
   // stuck mid-day waited until the next process restart to be swept.
   // Now scheduled as a recurring background worker: first run 5 s
   // after bind, then hourly. Behavior of each sweep is unchanged.
-  const stuckSessionRecoverySweep = async () => {
+  const stuckSessionRecoverySweep = async (): Promise<number[]> => {
     console.log("[BOOT-BG] starting: stuck-session recovery sweep");
+    const transitionedToInterruptedIds: number[] = [];
     try {
       const stuckSessions = await storage.detectStuckSessions(5);
       if (stuckSessions.length > 0) {
@@ -711,6 +712,7 @@ app.use((req, res, next) => {
             const passedCount = phaseExecs.filter(pe => pe.status === "passed").length;
             if (passedCount > 0 || s.currentPhaseIndex > 0) {
               await storage.updateSessionStatus(s.id, "interrupted", s.currentPhaseIndex);
+              transitionedToInterruptedIds.push(s.id);
               console.log(`[RECOVERY] Session ${s.id}: Had progress (${passedCount} phases passed, index ${s.currentPhaseIndex}) — marked interrupted`);
               await storage.createAuditLog({
                 sessionId: s.id,
@@ -737,6 +739,7 @@ app.use((req, res, next) => {
     } catch (err) {
       console.error("[RECOVERY] Startup session recovery failed:", err);
     }
+    return transitionedToInterruptedIds;
   };
 
   // ── Task #834 / Task #1459 (#777): periodic finalization-stall watchdog ──
@@ -1066,13 +1069,25 @@ app.use((req, res, next) => {
       task: finalizationStallSweep,
     });
 
-    setTimeout(() => {
+    setTimeout(async () => {
+      // Task #1730 (NW-4): Run the stuck-session sweep manually first (awaited) so that
+      // the exact set of IDs it transitions to `interrupted` can be passed to auto-resume.
+      // This eliminates the race where auto-resume would run concurrently with the sweep.
+      let _sweepTransitionedIds: number[] = [];
+      try {
+        _sweepTransitionedIds = await stuckSessionRecoverySweep();
+      } catch (_sweepErr) {
+        console.error("[BOOT-BG] stuckSessionRecoverySweep threw during startup run (non-fatal):", _sweepErr);
+      }
+
+      // Register for future hourly intervals — runOnStart: false because we just ran it.
+      // Wrap to discard the number[] return value; task type requires () => void | Promise<void>.
       registerWorker({
         name: "stuck-session-recovery",
         intervalMs: 60 * 60_000,
-        runOnStart: true,
+        runOnStart: false,
         timeoutMs: 120_000,
-        task: stuckSessionRecoverySweep,
+        task: async () => { await stuckSessionRecoverySweep(); },
       });
       registerWorker({
         name: "startup-integrity-scan",
@@ -1080,6 +1095,13 @@ app.use((req, res, next) => {
         runOnStart: true,
         timeoutMs: 60_000,
         task: startupIntegrityScanSweep,
+      });
+
+      // Task #1730 (Item 4): One-shot startup auto-resume for interrupted sessions.
+      // Runs after the sweep completes, consuming the exact IDs it just transitioned.
+      // Gated by AUTO_RESUME_INTERRUPTED_SESSIONS_ON_STARTUP env var (default false).
+      autoResumeInterruptedSessions(_sweepTransitionedIds).catch(err => {
+        console.error("[AUTO-RESUME] Startup auto-resume failed (non-fatal):", err);
       });
 
       // Task #1610 / Task #1611 — Post-V2 null-publication-state scanner + repair.

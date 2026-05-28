@@ -367,14 +367,87 @@ export async function writeCanonicalTerminalStatus(params: {
   // against the strict V2 reason-code whitelist + bucket.
   publicationReasonCodeOverride?: string;
 }): Promise<CanonicalSessionStatus> {
-  const status = normalizeTerminalSessionStatus(params.inputs);
+  // NW-3 all-paths enforcement: pre-publication evidence gate as a single chokepoint.
+  // Runs for certified/advisory-capable outcomes on decision sessions when the flag is ON,
+  // unless the primary finalization path already ran it (guard: evidenceAlignmentPrePublicationRan).
+  // This covers ALL writeCanonicalTerminalStatus call sites — rescue, recovery, fallback, etc.
+  let effectiveInputs = params.inputs;
+  const _wouldCertify = !effectiveInputs.certificationBlocked && !effectiveInputs.hardWithheld
+    && !effectiveInputs.infrastructureFailed && effectiveInputs.hasDeliverable;
+  const _wouldAdvise = effectiveInputs.certificationBlocked && effectiveInputs.hasDeliverable
+    && !effectiveInputs.hardWithheld && !effectiveInputs.infrastructureFailed;
+  if (_wouldCertify || _wouldAdvise) {
+    try {
+      const { featureFlags: _ff } = await import("./feature-flags");
+      if (_ff.prePublicationEvidenceAlignmentV1) {
+        const { storage: _stor } = await import("../../storage");
+        const _sess = await _stor.getSession(params.sessionId);
+        const _ai = (_sess?.adaptiveIntelligence ?? {}) as Record<string, unknown>;
+        // Skip if the primary finalization path already ran the gate.
+        if (!_ai.evidenceAlignmentPrePublicationRan) {
+          const _hasDecisionOutput = typeof _ai.publicDecisionOutput === "string"
+            && (_ai.publicDecisionOutput as string).length > 0;
+          if (_hasDecisionOutput) {
+            const { runEvidenceAlignmentGate } = await import("./evidence-alignment-gate");
+            const { patchAdaptiveIntelligence: _patch } = await import("./execution-context");
+            const _phaseLogs = await _stor.getAuditLogs(params.sessionId);
+            const _phaseOutputs = (_phaseLogs as Array<{ action: string; output?: string | null }>)
+              .filter(l => l.action === "phase_passed" && l.output)
+              .map(l => l.output || "")
+              .join("\n---\n");
+            const _userInput = (_ai.userInput as string | undefined) ?? "";
+            const _gateResult = await runEvidenceAlignmentGate(
+              params.sessionId,
+              _ai.publicDecisionOutput as string,
+              _phaseOutputs,
+              _userInput,
+            );
+            const _downgrade = _gateResult.verdict === "invalid_alignment" && _wouldCertify;
+            await _patch(params.sessionId, {
+              evidenceAlignmentVersion: 1,
+              evidenceAlignmentPrePublicationVerdict: _gateResult.verdict,
+              evidenceAlignmentPrePublicationRan: true,
+              ...(_downgrade ? { evidenceAlignmentPrePublicationDowngrade: true } : {}),
+            });
+            const _gateAction = _downgrade
+              ? "evidence_alignment_gate_downgraded_publication_state"
+              : "evidence_alignment_gate_passed_pre_publication";
+            await _stor.createAuditLog({
+              sessionId: params.sessionId,
+              action: _gateAction,
+              details: {
+                priorCandidateState: _wouldCertify ? "certified" : "advisory_or_degraded",
+                finalPublicationState: _downgrade ? "advisory" : (_wouldCertify ? "certified" : "advisory_or_degraded"),
+                verdict: _gateResult.verdict,
+                isDecisionSession: true,
+                calledFrom: "writeCanonicalTerminalStatus_all_paths_chokepoint",
+              },
+            });
+            if (_downgrade) {
+              effectiveInputs = { ...effectiveInputs, certificationBlocked: true };
+              console.warn(
+                `[EVIDENCE-GATE-ALL-PATHS] Session ${params.sessionId}: invalid_alignment → downgrading certified→advisory`,
+              );
+            }
+          }
+        }
+      }
+    } catch (_gateErr) {
+      console.error(
+        `[EVIDENCE-GATE-ALL-PATHS] Session ${params.sessionId}: non-fatal gate error:`,
+        _gateErr instanceof Error ? _gateErr.message : String(_gateErr),
+      );
+    }
+  }
+
+  const status = normalizeTerminalSessionStatus(effectiveInputs);
   const idx = typeof params.phaseIndex === "number" ? params.phaseIndex : -1;
   const log = params.logger || ((line: string) => console.log(line));
   log(
     `[FOUR-LAYER-ENFORCEMENT][TERMINAL-STATUS] Session ${params.sessionId}: ` +
     `reason=${params.reason} normalized=${status} ` +
-    `(infra=${params.inputs.infrastructureFailed}, hardWithheld=${params.inputs.hardWithheld}, ` +
-    `certBlocked=${params.inputs.certificationBlocked}, hasDeliverable=${params.inputs.hasDeliverable})`
+    `(infra=${effectiveInputs.infrastructureFailed}, hardWithheld=${effectiveInputs.hardWithheld}, ` +
+    `certBlocked=${effectiveInputs.certificationBlocked}, hasDeliverable=${effectiveInputs.hasDeliverable})`
   );
   const { isTerminalOutcomeV2Enabled } = await import("./terminal-outcome");
   if (isTerminalOutcomeV2Enabled()) {

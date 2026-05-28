@@ -3214,6 +3214,234 @@ export async function runClarificationWatchdogTick(): Promise<{ processed: numbe
   return { processed, skipped };
 }
 
+// Task #1730 (Item 4): Shared interrupted-session resume primitive.
+// Defined at module level so it can be called from both the admin /resume endpoint
+// (inside registerRoutes) and the exported autoResumeInterruptedSessions sweep.
+// All dependencies (storage, runSequentialLoop, activeSequentialLoops, loadProtocolDefinition)
+// are module-level and available here.
+async function resumeInterruptedSessionCore(sessionId: number): Promise<{ ok: boolean; reason?: string }> {
+  const session = await storage.getSession(sessionId);
+  if (!session) return { ok: false, reason: "session_not_found" };
+
+  // Gate: reject already-terminal and already-active sessions.
+  // NOTE: this shared primitive is used by BOTH admin endpoints AND startup auto-resume.
+  // Startup-auto-resume applies its own stricter eligibility pre-filter before calling here.
+  const TERMINAL_RESUME_STATUSES = new Set([
+    "hardlocked", "hardlocked_reviewable", "completed", "completed_with_errors",
+    "knowledge_gap", "failed",
+  ]);
+  if (TERMINAL_RESUME_STATUSES.has(session.status)) {
+    return { ok: false, reason: `session_already_terminal:${session.status}` };
+  }
+
+  if (activeSequentialLoops.has(sessionId)) {
+    return { ok: true, reason: "loop_already_active" };
+  }
+
+  const protocols = await storage.getProtocols();
+  if (!protocols.length) return { ok: false, reason: "no_protocol" };
+  const protocol = protocols[0];
+  const protocolJson = loadProtocolDefinition();
+  const protocolDef = {
+    id: protocol.id,
+    name: protocol.name,
+    version: protocol.version,
+    definition: { phases: protocolJson.phases },
+  };
+
+  const logs = await storage.getAuditLogs(sessionId, 200);
+  const inputLog = logs.find((l: { action: string; prompt?: string | null }) => l.action === "session_input");
+  if (!inputLog?.prompt) return { ok: false, reason: "no_input_log" };
+
+  // Synthesis state guard: if the session was interrupted mid-synthesis (a closing
+  // phase), back up to the last non-closing phase to avoid re-entering a
+  // partially-assembled synthesis with stale state from the interrupted run.
+  // We use the canonical CLOSING_SEQUENCE (imported from route-detection.ts) rather
+  // than a local hardcoded set so the logic automatically tracks taxonomy changes.
+  // We walk backward rather than simply decrementing by one because the session may
+  // have been interrupted deep inside the closing sequence (e.g., phase_22). A naive
+  // (currentIndex - 1) would land on phase_21, which is still a closing phase —
+  // exactly the malformed re-entry the guard is meant to prevent.
+  const closingSet = new Set(CLOSING_SEQUENCE);
+  const phaseRoute = (session.phaseRoute as string[] | null) ?? [];
+  const currentIndex = session.currentPhaseIndex ?? 0;
+  const currentPhaseId = phaseRoute[currentIndex];
+  let resumeIndex = currentIndex;
+  if (currentPhaseId && closingSet.has(currentPhaseId) && currentIndex > 0) {
+    let backIdx = currentIndex - 1;
+    while (backIdx > 0 && closingSet.has(phaseRoute[backIdx])) {
+      backIdx--;
+    }
+    resumeIndex = backIdx;
+    console.log(
+      `[RESUME-CORE] Session ${sessionId}: currentPhase=${currentPhaseId} is in CLOSING_SEQUENCE — backing to index ${resumeIndex} (phase=${phaseRoute[resumeIndex]}) and clearing partial synthesis state`,
+    );
+    // Clear partial synthesis fields so the resumed loop re-enters cleanly.
+    // spec: "clear synthesizedOutput and publicDecisionOutput in adaptiveIntelligence"
+    const _currentAI = (session.adaptiveIntelligence ?? {}) as Record<string, unknown>;
+    const _cleanedAI = { ..._currentAI };
+    delete _cleanedAI.synthesizedOutput;
+    delete _cleanedAI.publicDecisionOutput;
+    await storage.updateSessionAdaptiveIntelligence(sessionId, _cleanedAI).catch(err =>
+      console.error(`[RESUME-CORE] Session ${sessionId}: failed to clear synthesis state:`, err?.message ?? err),
+    );
+  }
+
+  await storage.updateSessionStatus(sessionId, "in_progress", resumeIndex);
+
+  const provider = (session.provider as string) || "openai";
+  runSequentialLoop(sessionId, inputLog.prompt, provider, undefined, protocolDef, "interpretive").catch(err => {
+    console.error(`[RESUME-CORE] Loop error for session ${sessionId}:`, err);
+  });
+
+  return { ok: true };
+}
+
+/**
+ * Task #1730 (Item 4): Startup auto-resume for interrupted sessions.
+ *
+ * Exported and called by server/index.ts after the initial background-worker
+ * sweep. Controlled by AUTO_RESUME_INTERRUPTED_SESSIONS_ON_STARTUP env var
+ * (default false). Respects AUTO_RESUME_STARTUP_CONCURRENCY (default 2, max 10)
+ * and AUTO_RESUME_STARTUP_MAX_SESSIONS (default 10, max 50).
+ */
+/**
+ * @param preTransitionedIds Optional list of session IDs that stuckSessionRecoverySweep
+ *   just transitioned to `interrupted`. When provided, only those sessions are candidates.
+ *   When omitted, the function queries the DB for all interrupted sessions (periodic use).
+ */
+export async function autoResumeInterruptedSessions(preTransitionedIds?: number[]): Promise<void> {
+  // Default policy: ON in development/test environments (safe to auto-resume), OFF in
+  // production (conservative default — operators must opt in explicitly).
+  // Override via AUTO_RESUME_INTERRUPTED_SESSIONS_ON_STARTUP=1|0.
+  const _envOverride = process.env.AUTO_RESUME_INTERRUPTED_SESSIONS_ON_STARTUP;
+  let enabled: boolean;
+  if (_envOverride !== undefined && _envOverride !== "") {
+    enabled = _envOverride === "1" || _envOverride.toLowerCase() === "true";
+  } else {
+    const _nodeEnv = (process.env.NODE_ENV ?? "production").toLowerCase();
+    enabled = _nodeEnv === "development" || _nodeEnv === "test";
+  }
+  if (!enabled) return;
+
+  // Task #1730 (Item 4 — Issue 1): startup mode with an empty transition list is a
+  // deliberate no-op. The sweep just ran and found nothing to transition, so there
+  // are no newly interrupted sessions for this startup cycle. Never fall back to
+  // querying ALL interrupted sessions from the DB — that scope exceeds what the
+  // stuckSessionRecoverySweep just processed.
+  if (preTransitionedIds !== undefined && preTransitionedIds.length === 0) {
+    console.log(`[AUTO-RESUME] Startup mode: sweep transitioned 0 sessions — no-op`);
+    return;
+  }
+
+  const concurrency = Math.max(1, Math.min(Number(process.env.AUTO_RESUME_STARTUP_CONCURRENCY) || 2, 10));
+  const maxSessions = Math.max(1, Math.min(Number(process.env.AUTO_RESUME_STARTUP_MAX_SESSIONS) || 10, 50));
+
+  console.log(`[AUTO-RESUME] Starting startup auto-resume sweep (concurrency=${concurrency}, max=${maxSessions})`);
+
+  let candidates: import("@shared/schema").Session[];
+  try {
+    if (preTransitionedIds && preTransitionedIds.length > 0) {
+      // Consume the exact IDs the recovery sweep just transitioned to `interrupted`.
+      const loaded = await Promise.all(preTransitionedIds.map(id => storage.getSession(id)));
+      candidates = loaded.filter((s): s is NonNullable<typeof s> => s?.status === "interrupted");
+    } else {
+      candidates = (await storage.getSessionsByStatuses(["interrupted"])).slice(0, maxSessions);
+    }
+  } catch (err) {
+    console.error(`[AUTO-RESUME] Failed to fetch interrupted sessions (non-fatal):`, err);
+    return;
+  }
+
+  // Eligibility pre-filter (NW-4 spec): skip sessions missing required stamps or
+  // with a blocking publication_state. Ineligible sessions get a skip audit event.
+  const _BLOCKING_PUB = new Set(["certified", "failed", "withheld"]);
+  const eligible: typeof candidates = [];
+  const ineligible: Array<{ session: import("@shared/schema").Session; reason: string }> = [];
+  for (const s of candidates) {
+    const _ai = (s.adaptiveIntelligence ?? {}) as Record<string, unknown>;
+    const _route = (s.phaseRoute as string[] | null) ?? [];
+    const _phaseIdx = s.currentPhaseIndex ?? 0;
+    let skipReason: string | null = null;
+    if (s.publicationState && _BLOCKING_PUB.has(s.publicationState)) {
+      skipReason = `publication_state_blocking:${s.publicationState}`;
+    } else if (!_ai.promptHash) {
+      skipReason = "missing_stamp:promptHash";
+    } else if (!_ai.lockedRouteFamily && !_ai.routeFamily) {
+      skipReason = "missing_stamp:routeFamily";
+    } else if (_route.length === 0) {
+      skipReason = "missing_phase_route";
+    } else if (_phaseIdx < 0 || _phaseIdx >= _route.length) {
+      skipReason = `invalid_phase_index:${_phaseIdx}`;
+    }
+    if (skipReason) {
+      ineligible.push({ session: s, reason: skipReason });
+    } else {
+      eligible.push(s);
+    }
+  }
+
+  // Log skipped sessions
+  for (const { session: s, reason } of ineligible) {
+    console.log(`[AUTO-RESUME] Session ${s.id}: skipped (${reason})`);
+    storage.createAuditLog({
+      sessionId: s.id,
+      action: "startup_auto_resume_skipped",
+      details: { skipReason: reason, startedAt: new Date().toISOString() },
+    }).catch(() => {});
+  }
+
+  const limited = eligible.slice(0, maxSessions);
+
+  if (limited.length === 0) {
+    console.log(`[AUTO-RESUME] No eligible interrupted sessions found`);
+    return;
+  }
+
+  console.log(`[AUTO-RESUME] Found ${limited.length} eligible interrupted session(s) — resuming`);
+
+  for (let i = 0; i < limited.length; i += concurrency) {
+    const chunk = limited.slice(i, i + concurrency);
+    await Promise.allSettled(
+      chunk.map(async (s) => {
+        try {
+          const result = await resumeInterruptedSessionCore(s.id);
+          // "loop_already_active" means the session loop is running — treat as
+          // a skip, not a success, per canonical audit semantics (NW-4 spec).
+          const _isSkip = !result.ok || result.reason === "loop_already_active";
+          console.log(
+            `[AUTO-RESUME] Session ${s.id}: ${_isSkip ? `skipped (${result.reason})` : "resumed"}`,
+          );
+          // Canonical audit event names per Task #1730 (Item 4) spec.
+          const _auditAction = _isSkip
+            ? "startup_auto_resume_skipped"
+            : "startup_auto_resume_started";
+          storage.createAuditLog({
+            sessionId: s.id,
+            action: _auditAction,
+            details: {
+              skipReason: _isSkip ? (result.reason ?? "unknown") : null,
+              concurrency,
+              startedAt: new Date().toISOString(),
+            },
+          }).catch(() => {});
+        } catch (err: any) {
+          console.error(`[AUTO-RESUME] Session ${s.id}: resume failed:`, err?.message || err);
+          storage.createAuditLog({
+            sessionId: s.id,
+            action: "startup_auto_resume_failed",
+            details: {
+              error: err?.message ?? String(err),
+              concurrency,
+              failedAt: new Date().toISOString(),
+            },
+          }).catch(() => {});
+        }
+      }),
+    );
+  }
+}
+
 export async function registerRoutes(
   httpServer: Server,
   app: Express
@@ -9157,35 +9385,20 @@ Respond with valid JSON only. Be concise and specific.`,
       if (session.status === "hardlocked" || session.status === "hardlocked_reviewable" || session.status === "completed" || session.status === "knowledge_gap") {
         return res.status(400).json({ message: `Session is already ${session.status}` });
       }
-      if (activeSequentialLoops.has(sessionId)) {
+
+      const _adminResumeResult = await resumeInterruptedSessionCore(sessionId);
+      if (!_adminResumeResult.ok) {
+        if (_adminResumeResult.reason === "no_protocol") {
+          return res.status(503).json({ message: "No protocol available" });
+        }
+        if (_adminResumeResult.reason === "no_input_log") {
+          return res.status(400).json({ message: "No input log found for this session. Cannot resume." });
+        }
+        return res.status(500).json({ message: `Resume failed: ${_adminResumeResult.reason}` });
+      }
+      if (_adminResumeResult.reason === "loop_already_active") {
         return res.json({ ok: true, message: "Loop already active. No action needed." });
       }
-
-      const protocols = await storage.getProtocols();
-      if (!protocols.length) return res.status(503).json({ message: "No protocol available" });
-      const protocol = protocols[0];
-      const protocolJson = loadProtocolDefinition();
-      const protocolDef = {
-        id: protocol.id,
-        name: protocol.name,
-        version: protocol.version,
-        definition: { phases: protocolJson.phases },
-      };
-
-      const logs = await storage.getAuditLogs(sessionId, 200);
-      const inputLog = logs.find(l => l.action === "session_input");
-      if (!inputLog?.prompt) {
-        return res.status(400).json({ message: "No input log found for this session. Cannot resume." });
-      }
-
-      if (session.status === "failed" || session.status === "in_progress") {
-        await storage.updateSessionStatus(sessionId, "in_progress", session.currentPhaseIndex ?? 0);
-      }
-
-      const provider = (session.provider as string) || "openai";
-      runSequentialLoop(sessionId, inputLog.prompt, provider, undefined, protocolDef, "interpretive").catch(err => {
-        console.error(`[SEQ] Resume error for session ${sessionId}:`, err);
-      });
 
       res.json({ ok: true, sessionId, message: "Sequential loop resumed" });
     } catch (err: any) {
@@ -13299,6 +13512,36 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
       if (runUserSession && !isAdminSession) {
         const existingActive = await storage.findActiveSessionByUserSession(runUserSession.id);
         if (existingActive) {
+          // Task #1730 (Item 1): before returning 409, check whether the new request
+          // has the same promptHash as the active session. If it does, return HTTP 200
+          // dedup response (same_prompt_hash_active_session) so the client can simply
+          // poll the existing session rather than receiving a hard conflict error.
+          try {
+            const _activeInputHash = createHash("sha256").update(input).digest("hex");
+            const _activeAI = (existingActive.adaptiveIntelligence ?? {}) as Record<string, unknown>;
+            if (_activeAI.promptHash === _activeInputHash) {
+              storage.createAuditLog({
+                sessionId: existingActive.id,
+                action: "prompt_hash_dedup_hit",
+                details: {
+                  promptHash: _activeInputHash,
+                  dedupReason: "same_prompt_hash_active_session",
+                  reusedSessionId: existingActive.id,
+                  userSessionId: runUserSession.id,
+                  newSubmitIp: clientIp ?? null,
+                  dedupedAt: new Date().toISOString(),
+                },
+              }).catch(() => {});
+              return res.status(200).json({
+                sessionId: existingActive.id,
+                dedupedFromSessionId: existingActive.id,
+                dedupReason: "same_prompt_hash_active_session",
+                routePhaseCount: ((existingActive.phaseRoute as string[] | null) ?? []).length,
+              });
+            }
+          } catch (_activeHashErr) {
+            // Non-fatal: fall through to the standard 409 below.
+          }
           return res.status(409).json({
             message: "A run is already in progress. Please wait for it to complete.",
             activeSessionId: existingActive.id,
@@ -13422,6 +13665,62 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         _guardPublicRoute(phaseRoute, "public route construction");
       }
 
+      // Task #1730 (Item 1): promptHash duplicate-submission dedup guard.
+      // Hash: createHash("sha256").update(input).digest("hex") — canonical, no normalization.
+      // Eligibility: terminal with certified/advisory publication_state → same_prompt_hash_recent_session
+      //              active (in_progress/running/finalizing)            → same_prompt_hash_active_session
+      //              failed/hardlocked/knowledge_gap/withheld           → no dedup (allow fresh run)
+      let _promptHashForSession: string | null = null;
+      if (runUserSession?.id && !isAdminSession) {
+        try {
+          _promptHashForSession = createHash("sha256").update(input).digest("hex");
+          const _dedupWindowHours = Math.max(1, Number(process.env.PROMPT_HASH_DEDUP_WINDOW_HOURS) || 24);
+          const _dedupCandidate = await storage.findRecentSessionByPromptHashForUser(
+            runUserSession.id,
+            _promptHashForSession,
+            _dedupWindowHours,
+          );
+          if (_dedupCandidate) {
+            const _activeStatuses = new Set(["in_progress", "running", "finalizing"]);
+            const _usablePublicationStates = new Set(["certified", "advisory"]);
+            const isActive = _activeStatuses.has(_dedupCandidate.status);
+            const isTerminalUsable = _usablePublicationStates.has(_dedupCandidate.publicationState ?? "");
+            const _dedupReason: string | null = isActive
+              ? "same_prompt_hash_active_session"
+              : isTerminalUsable
+              ? "same_prompt_hash_recent_session"
+              : null;
+
+            if (_dedupReason) {
+              storage.createAuditLog({
+                sessionId: _dedupCandidate.id,
+                action: "prompt_hash_dedup_hit",
+                details: {
+                  promptHash: _promptHashForSession,
+                  dedupReason: _dedupReason,
+                  windowHours: _dedupWindowHours,
+                  reusedSessionId: _dedupCandidate.id,
+                  userSessionId: runUserSession.id,
+                  newSubmitIp: clientIp ?? null,
+                  dedupedAt: new Date().toISOString(),
+                },
+              }).catch(() => {});
+              await restoreRunDebit("dedup_hit", "no_artifact");
+              return res.status(200).json({
+                sessionId: _dedupCandidate.id,
+                dedupedFromSessionId: _dedupCandidate.id,
+                dedupReason: _dedupReason,
+                inputContentType,
+                routePhaseCount: ((_dedupCandidate.phaseRoute as string[] | null) ?? []).length,
+              });
+            }
+            // failed/hardlocked/knowledge_gap/withheld → no dedup; allow fresh run.
+          }
+        } catch (_dedupErr: any) {
+          console.warn(`[DEDUP] Prompt hash dedup check failed (non-fatal):`, _dedupErr?.message || _dedupErr);
+        }
+      }
+
       try {
         // Task #766: respect account-wide default for public visibility on new sessions.
         const accountDefaultPublic = authAccount?.id
@@ -13480,6 +13779,14 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         return res.status(500).json({ message: "Failed to initialize session." });
       }
       const session = _sessionRef;
+
+      // Task #1730 (Item 1 + 2): persist inputContentType and promptHash into the session's
+      // adaptiveIntelligence blob. inputContentType drives Phase 1 directive injection
+      // (Item 2), and promptHash enables dedup lookups on future identical submissions.
+      storage.updateSessionAdaptiveIntelligence(session.id, {
+        ...(inputContentType ? { inputContentType } : {}),
+        ...(_promptHashForSession ? { promptHash: _promptHashForSession } : {}),
+      }).catch(err => console.error(`[PUBLIC RUN] Failed to persist inputContentType/promptHash for session ${session.id}:`, err));
 
       // Task #1527 — Log NDA acceptance event linkage for replayable proof chain.
       // The acceptance event predates session creation (NDA is accepted before any run),
@@ -13543,6 +13850,18 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         "promptHash",
         createHash("sha256").update(input).digest("hex"),
       ).catch(err => console.error(`[PROMPT-HASH] Failed to stamp promptHash for session ${session.id}:`, err));
+
+      // Task #1730 (Item 2): await inputContentType using the same atomic jsonb_set path
+      // so Phase 1 directive injection (retry-manager.ts) reads a committed value.
+      // The fire-and-forget at line ~13766 may not have committed before the execution
+      // loop starts; this awaited write guarantees the field is durable before Phase 1.
+      if (inputContentType) {
+        await storage.updateSessionAdaptiveIntelligenceField(
+          session.id,
+          "inputContentType",
+          inputContentType,
+        ).catch(err => console.error(`[INPUT-CONTENT-TYPE] Failed to stamp inputContentType for session ${session.id}:`, err));
+      }
 
       // Task #756: Persist live-input pre-submission flags so the run's narration
       // can echo "we submitted with these N known gaps".

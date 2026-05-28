@@ -361,6 +361,7 @@ export interface IStorage {
   findRecentInterruptedSessionByInviteCode(inviteCodeId: number): Promise<Session | undefined>;
   findActiveSessionByUserSession(userSessionId: number): Promise<Session | undefined>;
   findRecentSessionByUserSession(userSessionId: number): Promise<Session | undefined>;
+  findRecentSessionByPromptHashForUser(userSessionId: number, promptHash: string, windowHours: number): Promise<Session | undefined>;
 
   getSessionByVerificationId(verificationId: string): Promise<Session | undefined>;
   setSessionVerificationId(sessionId: number, verificationId: string): Promise<void>;
@@ -2870,6 +2871,24 @@ export class DatabaseStorage implements IStorage {
     const [row] = await db.select().from(sessions)
       .where(and(
         eq(sessions.userSessionId, userSessionId),
+        gte(sessions.createdAt, cutoff),
+      ))
+      .orderBy(desc(sessions.createdAt))
+      .limit(1);
+    return row;
+  }
+
+  async findRecentSessionByPromptHashForUser(userSessionId: number, promptHash: string, windowHours: number): Promise<Session | undefined> {
+    // Returns the most recent session (any status) matching the prompt hash within the window.
+    // Caller is responsible for eligibility determination:
+    //   - terminal + publication_state in (certified, advisory) → dedup with same_prompt_hash_recent_session
+    //   - active (in_progress/running/finalizing)               → dedup with same_prompt_hash_active_session
+    //   - failed/hardlocked/knowledge_gap/withheld              → no dedup (allow fresh run)
+    const cutoff = new Date(Date.now() - windowHours * 60 * 60 * 1000);
+    const [row] = await db.select().from(sessions)
+      .where(and(
+        eq(sessions.userSessionId, userSessionId),
+        sql`${sessions.adaptiveIntelligence} ->> 'promptHash' = ${promptHash}`,
         gte(sessions.createdAt, cutoff),
       ))
       .orderBy(desc(sessions.createdAt))

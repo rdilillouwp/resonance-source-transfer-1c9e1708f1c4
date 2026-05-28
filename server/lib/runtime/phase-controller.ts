@@ -5680,7 +5680,77 @@ Return ONLY the question text, nothing else.`,
   const forceDegradedForDowngrade = trustInputsForDowngrade
     ? shouldForceDegraded(trustInputsForDowngrade)
     : { force: false, reasons: [] };
-  const certificationBlockedNow = forceDegradedForDowngrade.force;
+
+  // Task #1730 (Item 3): Pre-publication evidence alignment gate.
+  // Runs BEFORE writeCanonicalTerminalStatus so an invalid_alignment verdict
+  // can downgrade a would-be `certified` result to `advisory` before the
+  // terminal status is written. When the flag is OFF the existing post-delivery
+  // IIFE gate remains the sole evaluation point (no behavioural change).
+  let certificationBlockedByEvidenceGate = false;
+  if (featureFlags.prePublicationEvidenceAlignmentV1) {
+    try {
+      const preGateAI = normalizerAI ?? {};
+      const isDecisionForPreGate = preGateAI.isDecisionSession === true;
+      if (isDecisionForPreGate && preGateAI.publicDecisionOutput) {
+        const { runEvidenceAlignmentGate } = await import("./evidence-alignment-gate");
+        const preGatePhaseLogs = await storage.getAuditLogs(sessionId);
+        const preGatePhaseOutputs = preGatePhaseLogs
+          .filter(l => l.action === "phase_passed" && l.output)
+          .map(l => l.output || "")
+          .join("\n---\n");
+        const preGateResult = await runEvidenceAlignmentGate(
+          sessionId,
+          preGateAI.publicDecisionOutput as string,
+          preGatePhaseOutputs,
+          userInput,
+        );
+        const wouldBeCertified = !forceDegradedForDowngrade.force;
+        if (preGateResult.verdict === "invalid_alignment" && wouldBeCertified) {
+          certificationBlockedByEvidenceGate = true;
+          console.warn(
+            `[EVIDENCE-GATE-PRE] Session ${sessionId}: invalid_alignment → downgrading certified→advisory`,
+          );
+        }
+        // Stamp evidenceAlignmentVersion: 1 on decision sessions only (per spec).
+        // Non-decision sessions are never stamped (out of scope for the evidence gate).
+        await patchAdaptiveIntelligence(sessionId, {
+          evidenceAlignmentVersion: 1,
+          evidenceAlignmentPrePublicationVerdict: preGateResult.verdict,
+          evidenceAlignmentPrePublicationRan: true,
+          ...(certificationBlockedByEvidenceGate ? { evidenceAlignmentPrePublicationDowngrade: true } : {}),
+        });
+        // Canonical audit event names per Task #1730 (Item 3) spec:
+        //   pass  → evidence_alignment_gate_passed_pre_publication
+        //   downgrade → evidence_alignment_gate_downgraded_publication_state
+        const _gateAuditAction = certificationBlockedByEvidenceGate
+          ? "evidence_alignment_gate_downgraded_publication_state"
+          : "evidence_alignment_gate_passed_pre_publication";
+        await storage.createAuditLog({
+          sessionId,
+          action: _gateAuditAction,
+          details: {
+            priorCandidateState: wouldBeCertified ? "certified" : "advisory_or_degraded",
+            finalPublicationState: certificationBlockedByEvidenceGate ? "advisory" : (wouldBeCertified ? "certified" : "advisory_or_degraded"),
+            verdict: preGateResult.verdict,
+            missingEvidence: preGateResult.missingEvidence,
+            weakFields: preGateResult.weakFields,
+            repairAttempted: preGateResult.repairAttempted,
+            repairSucceeded: preGateResult.repairSucceeded,
+            certificationBlockedByGate: certificationBlockedByEvidenceGate,
+            isDecisionSession: true,
+            evaluationPoint: "pre_publication_before_writeCanonicalTerminalStatus",
+          },
+        });
+      }
+    } catch (preGateErr) {
+      console.error(
+        `[EVIDENCE-GATE-PRE] Session ${sessionId}: pre-publication evidence gate failed (non-fatal):`,
+        preGateErr instanceof Error ? preGateErr.message : String(preGateErr),
+      );
+    }
+  }
+
+  const certificationBlockedNow = forceDegradedForDowngrade.force || certificationBlockedByEvidenceGate;
   // Task #995: advisory_recovery is a delivered output, never a hard withhold.
   const isHardWithheldNow = (resolverFiredIntegrityGate
     || resolvedAnswer.finalPublicAnswerSource === "withhold_message")
@@ -6024,79 +6094,83 @@ Return ONLY the question text, nothing else.`,
         console.error(`[VALUE] Session ${sessionId}: Post-synthesis VPR recomputation failed:`, vprErr);
       }
 
-      // Evidence alignment repair
-      // IMPORTANT: MUST NOT mutate publicDecisionOutput after delivery is frozen.
-      // Only writes to evidenceAlignmentResult metadata; does NOT patch publicDecisionOutput.
-      try {
-        const evidenceGateSession = await getCachedSession(sessionId);
-        const evidenceGateAI = (evidenceGateSession?.adaptiveIntelligence as Record<string, unknown>) || {};
-        const isDecisionSessionForEvidence = evidenceGateAI.isDecisionSession === true;
+      // Evidence alignment repair (post-delivery metadata only).
+      // Task #1730 (Item 3): Skipped when PRE_PUBLICATION_EVIDENCE_ALIGNMENT_V1 is ON
+      // because the gate already ran pre-publication and ran the downgrade path if needed.
+      // Prevents double-invocation while preserving the legacy post-delivery path when the
+      // flag is OFF. MUST NOT mutate publicDecisionOutput after delivery is frozen.
+      if (!featureFlags.prePublicationEvidenceAlignmentV1) {
+        try {
+          const evidenceGateSession = await getCachedSession(sessionId);
+          const evidenceGateAI = (evidenceGateSession?.adaptiveIntelligence as Record<string, unknown>) || {};
+          const isDecisionSessionForEvidence = evidenceGateAI.isDecisionSession === true;
 
-        if (isDecisionSessionForEvidence && evidenceGateAI.publicDecisionOutput) {
-          try {
-            const { runEvidenceAlignmentGate } = await import("./evidence-alignment-gate");
-            const evidencePhaseOutputs = (await storage.getAuditLogs(sessionId))
-              .filter(l => l.action === "phase_passed" && l.output)
-              .map(l => l.output || "")
-              .join("\n---\n");
-            const evidenceResult = await runEvidenceAlignmentGate(
-              sessionId,
-              evidenceGateAI.publicDecisionOutput as string,
-              evidencePhaseOutputs,
-              userInput,
-            );
+          if (isDecisionSessionForEvidence && evidenceGateAI.publicDecisionOutput) {
+            try {
+              const { runEvidenceAlignmentGate } = await import("./evidence-alignment-gate");
+              const evidencePhaseOutputs = (await storage.getAuditLogs(sessionId))
+                .filter(l => l.action === "phase_passed" && l.output)
+                .map(l => l.output || "")
+                .join("\n---\n");
+              const evidenceResult = await runEvidenceAlignmentGate(
+                sessionId,
+                evidenceGateAI.publicDecisionOutput as string,
+                evidencePhaseOutputs,
+                userInput,
+              );
 
-            // NOTE: Per Task #521, evidence repair MUST NOT mutate publicDecisionOutput post-delivery.
-            // Repair data is logged for diagnostics only.
-            await storage.createAuditLog({
-              sessionId,
-              action: "evidence_alignment_gate",
-              details: {
-                verdict: evidenceResult.verdict,
-                missingEvidence: evidenceResult.missingEvidence,
-                weakFields: evidenceResult.weakFields,
-                repairAttempted: evidenceResult.repairAttempted,
-                repairSucceeded: evidenceResult.repairSucceeded,
-                repairedFieldNames: Object.keys(evidenceResult.repairedFields),
-                reason: evidenceResult.reason,
-                note: "Post-delivery: repair applied to metadata only, publicDecisionOutput frozen",
-              },
-            });
+              // NOTE: Per Task #521, evidence repair MUST NOT mutate publicDecisionOutput post-delivery.
+              // Repair data is logged for diagnostics only.
+              await storage.createAuditLog({
+                sessionId,
+                action: "evidence_alignment_gate",
+                details: {
+                  verdict: evidenceResult.verdict,
+                  missingEvidence: evidenceResult.missingEvidence,
+                  weakFields: evidenceResult.weakFields,
+                  repairAttempted: evidenceResult.repairAttempted,
+                  repairSucceeded: evidenceResult.repairSucceeded,
+                  repairedFieldNames: Object.keys(evidenceResult.repairedFields),
+                  reason: evidenceResult.reason,
+                  note: "Post-delivery: repair applied to metadata only, publicDecisionOutput frozen",
+                },
+              });
 
-            await patchAdaptiveIntelligence(sessionId, {
-              evidenceAlignmentResult: {
-                verdict: evidenceResult.verdict,
-                missingEvidence: evidenceResult.missingEvidence,
-                weakFields: evidenceResult.weakFields,
-                repairAttempted: evidenceResult.repairAttempted,
-                repairSucceeded: evidenceResult.repairSucceeded,
-                repairedFields: Object.keys(evidenceResult.repairedFields),
-              },
-            });
+              await patchAdaptiveIntelligence(sessionId, {
+                evidenceAlignmentResult: {
+                  verdict: evidenceResult.verdict,
+                  missingEvidence: evidenceResult.missingEvidence,
+                  weakFields: evidenceResult.weakFields,
+                  repairAttempted: evidenceResult.repairAttempted,
+                  repairSucceeded: evidenceResult.repairSucceeded,
+                  repairedFields: Object.keys(evidenceResult.repairedFields),
+                },
+              });
 
-            if (evidenceResult.verdict !== "pass") {
-              console.warn(`[EVIDENCE-ALIGNMENT] Session ${sessionId}: verdict=${evidenceResult.verdict} (post-delivery, metadata only — no output mutation)`);
-            } else {
-              console.log(`[EVIDENCE-ALIGNMENT] Session ${sessionId}: verdict=pass (post-delivery metadata logged)`);
+              if (evidenceResult.verdict !== "pass") {
+                console.warn(`[EVIDENCE-ALIGNMENT] Session ${sessionId}: verdict=${evidenceResult.verdict} (post-delivery, metadata only — no output mutation)`);
+              } else {
+                console.log(`[EVIDENCE-ALIGNMENT] Session ${sessionId}: verdict=pass (post-delivery metadata logged)`);
+              }
+            } catch (eaErr: unknown) {
+              const eaErrMsg = eaErr instanceof Error ? eaErr.message : String(eaErr);
+              console.warn(`[EVIDENCE-ALIGNMENT] Session ${sessionId}: Gate error (post-delivery, non-fatal) — ${eaErrMsg.slice(0, 200)}`);
+              await patchAdaptiveIntelligence(sessionId, {
+                evidenceAlignmentResult: {
+                  verdict: "repairable",
+                  missingEvidence: [],
+                  weakFields: [],
+                  repairAttempted: false,
+                  repairSucceeded: false,
+                  reason: `Gate error (post-delivery): ${eaErrMsg.slice(0, 100)}`,
+                },
+              });
             }
-          } catch (eaErr: unknown) {
-            const eaErrMsg = eaErr instanceof Error ? eaErr.message : String(eaErr);
-            console.warn(`[EVIDENCE-ALIGNMENT] Session ${sessionId}: Gate error (post-delivery, non-fatal) — ${eaErrMsg.slice(0, 200)}`);
-            await patchAdaptiveIntelligence(sessionId, {
-              evidenceAlignmentResult: {
-                verdict: "repairable",
-                missingEvidence: [],
-                weakFields: [],
-                repairAttempted: false,
-                repairSucceeded: false,
-                reason: `Gate error (post-delivery): ${eaErrMsg.slice(0, 100)}`,
-              },
-            });
           }
+        } catch (evidenceGateErr: unknown) {
+          const evidenceGateErrMsg = evidenceGateErr instanceof Error ? evidenceGateErr.message : String(evidenceGateErr);
+          console.error(`[EVIDENCE-ALIGNMENT] Session ${sessionId}: Evidence gate outer error (post-delivery):`, evidenceGateErrMsg);
         }
-      } catch (evidenceGateErr: unknown) {
-        const evidenceGateErrMsg = evidenceGateErr instanceof Error ? evidenceGateErr.message : String(evidenceGateErr);
-        console.error(`[EVIDENCE-ALIGNMENT] Session ${sessionId}: Evidence gate outer error (post-delivery):`, evidenceGateErrMsg);
       }
 
       // Terminal convergence (advisory post-delivery — cannot block or suppress delivered output)

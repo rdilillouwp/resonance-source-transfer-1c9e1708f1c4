@@ -463,6 +463,13 @@
       "when": 1780358400000,
       "tag": "0062_idx_audit_logs_action",
       "breakpoints": true
+    },
+    {
+      "idx": 66,
+      "version": "7",
+      "when": 1780444800000,
+      "tag": "0063_idx_sessions_prompt_hash_user",
+      "breakpoints": true
     }
   ]
 }

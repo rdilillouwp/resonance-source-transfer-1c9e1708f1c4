@@ -1676,6 +1676,7 @@ idx sessions.idx_sessions_advisory_reason: CREATE INDEX idx_sessions_advisory_re
 idx sessions.idx_sessions_client_ip: CREATE INDEX idx_sessions_client_ip ON public.sessions USING btree (client_ip)
 idx sessions.idx_sessions_created_at: CREATE INDEX idx_sessions_created_at ON public.sessions USING btree (created_at DESC)
 idx sessions.idx_sessions_invite_code_id: CREATE INDEX idx_sessions_invite_code_id ON public.sessions USING btree (invite_code_id)
+idx sessions.idx_sessions_prompt_hash_user: CREATE INDEX idx_sessions_prompt_hash_user ON public.sessions USING btree (user_session_id, ((adaptive_intelligence ->> 'promptHash'::text))) WHERE (status = ANY (ARRAY['completed'::text, 'completed_with_errors'::text, 'hardlocked'::text, 'hardlocked_reviewable'::text, 'knowledge_gap'::text, 'failed'::text]))
 idx sessions.idx_sessions_status: CREATE INDEX idx_sessions_status ON public.sessions USING btree (status)
 idx sessions.idx_sessions_user_session_id: CREATE INDEX idx_sessions_user_session_id ON public.sessions USING btree (user_session_id)
 idx sessions.idx_sessions_withhold_reason: CREATE INDEX idx_sessions_withhold_reason ON public.sessions USING btree (withhold_reason) WHERE (withhold_reason IS NOT NULL)
