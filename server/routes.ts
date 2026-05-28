@@ -15032,7 +15032,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
 
           try {
             const postLoopSession = await storage.getSession(session.id);
-            if (postLoopSession?.status === "completed" && !postLoopSession.objectiveScores) {
+            if (postLoopSession?.status === "completed" && !postLoopSession.objectiveScores && postLoopSession.executionMode !== "admin") {
               let stdOut = postLoopSession.standardOutput;
               if (!stdOut) {
                 for (let wait = 0; wait < 6; wait++) {
@@ -15852,7 +15852,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
               }
               try {
                 const postLoopSess = await storage.getSession(currentSid);
-                if (postLoopSess?.status === "completed" && !postLoopSess.objectiveScores) {
+                if (postLoopSess?.status === "completed" && !postLoopSess.objectiveScores && postLoopSess.executionMode !== "admin") {
                   let stdOut = postLoopSess.standardOutput;
                   if (!stdOut) {
                     for (let w = 0; w < 6; w++) {
