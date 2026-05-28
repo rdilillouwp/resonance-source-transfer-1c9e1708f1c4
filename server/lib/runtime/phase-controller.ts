@@ -2934,6 +2934,10 @@ Return ONLY the question text, nothing else.`,
         .then(d => !!d)
         .catch(() => false);
       const _t905SynthStart = Date.now();
+      // Task #1701 — declared outside the synthesis try-block so the variable
+      // is in scope for the post-synthesis metadata stamp at the write site
+      // below (patchAdaptiveIntelligence call after the try/finally).
+      let _1701CognitiveMode: import("./cognitive-mode").CognitiveMode | null = null;
       try {
         const { withSynthesisReceiptCollection } = await import("./final-answer-synthesizer");
         // Task #1237: pass the session's lockedRouteFamily so the synthesis
@@ -2987,7 +2991,8 @@ Return ONLY the question text, nothing else.`,
         // Runs before synthesis; errors are swallowed so mode detection cannot
         // break finalization. Prefix-stripped input is used for synthesis when
         // "challenge:" (adversarial) or "explore:" (philosophical) is present.
-        let _1701CognitiveMode: import("./cognitive-mode").CognitiveMode | null = null;
+        // NOTE: _1701CognitiveMode is declared above the try-block so it stays
+        // in scope for the post-synthesis patchAdaptiveIntelligence call.
         let _1701SynthInput = synthOriginalInput;
         try {
           const { detectCognitiveMode: _detectMode1701 } = await import("./cognitive-mode");
