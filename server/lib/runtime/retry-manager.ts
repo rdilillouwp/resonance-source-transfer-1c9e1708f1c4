@@ -475,16 +475,19 @@ export async function executeWithRetry(
       const p1Session = await storage.getSession(ctx.sessionId);
       const p1AI = (p1Session?.adaptiveIntelligence as Record<string, unknown> | null) ?? {};
       const sessionInputContentType = p1AI.inputContentType as string | undefined;
-      const DIRECTIVE_SENTINEL = "[CONTENT-TYPE-DIRECTIVE]";
+      // Dedup detection uses the directive phrases themselves — no sentinel string
+      // is included in outbound messages so LLM providers never see internal labels.
       const hasDirective = currentMessages.some(
-        m => typeof m.content === "string" && (m.content as string).includes(DIRECTIVE_SENTINEL),
+        m => typeof m.content === "string" && (
+          (m.content as string).includes("Input classification: FACTUAL") ||
+          (m.content as string).includes("Input classification: INTERPRETIVE")
+        ),
       );
       if (!hasDirective && (sessionInputContentType === "factual" || sessionInputContentType === "interpretive")) {
-        // Exact directive wording per Task #1730 (Item 2) spec — do not paraphrase.
         const directiveText =
           sessionInputContentType === "factual"
-            ? `${DIRECTIVE_SENTINEL} Input classification: FACTUAL. Treat the user input as a factual/decision/evidence-oriented request. Avoid symbolic, metaphorical, archetypal, or emotionally interpretive framing unless the user explicitly asks for it. Prioritize concrete claims, evidence, uncertainty boundaries, and direct answerability.`
-            : `${DIRECTIVE_SENTINEL} Input classification: INTERPRETIVE. Treat the user input as allowing symbolic, emotional, conceptual, or meaning-centered analysis. Preserve factual accuracy where relevant, but do not force the answer into a purely factual frame when the user is asking for interpretation.`;
+            ? `Input classification: FACTUAL. Treat the user input as a factual/decision/evidence-oriented request. Avoid symbolic, metaphorical, archetypal, or emotionally interpretive framing unless the user explicitly asks for it. Prioritize concrete claims, evidence, uncertainty boundaries, and direct answerability.`
+            : `Input classification: INTERPRETIVE. Treat the user input as allowing symbolic, emotional, conceptual, or meaning-centered analysis. Preserve factual accuracy where relevant, but do not force the answer into a purely factual frame when the user is asking for interpretation.`;
         currentMessages = currentMessages.map(msg => {
           if (msg.role === "system" && typeof msg.content === "string") {
             return { ...msg, content: msg.content + "\n\n" + directiveText };

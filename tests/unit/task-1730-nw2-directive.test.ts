@@ -201,8 +201,8 @@ describe("NW-2: Phase 1 directive injection — factual classification", () => {
     expect(firstCall).toBeDefined();
     const messages: Array<{ role: string; content: string }> = firstCall[0].messages ?? firstCall[1] ?? firstCall[0];
     const systemMsg = messages.find((m: { role: string }) => m.role === "system");
-    expect(systemMsg?.content).toContain("[CONTENT-TYPE-DIRECTIVE]");
-    expect(systemMsg?.content).toContain("FACTUAL");
+    expect(systemMsg?.content).not.toContain("[CONTENT-TYPE-DIRECTIVE]");
+    expect(systemMsg?.content).toContain("Input classification: FACTUAL");
   });
 });
 
