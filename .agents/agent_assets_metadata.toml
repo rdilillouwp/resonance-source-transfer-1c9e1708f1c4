@@ -2790,3 +2790,9 @@ id = "YNs4nd-5uVci7uwtT6ekY"
 uri = "file://docs/audit/FEATURE_INTEGRITY_AUDIT_2026-05-27.md"
 type = "text"
 title = "Feature Integrity Audit 2026-05-27"
+
+[[outputs]]
+id = "IdBam0TW3gXT4JLvNgctW"
+uri = "file://FEATURE_INTEGRITY_AUDIT_2026-05-27.md"
+type = "text"
+title = "Feature Integrity Audit 2026-05-27"
