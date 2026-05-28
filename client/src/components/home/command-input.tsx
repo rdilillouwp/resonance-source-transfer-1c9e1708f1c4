@@ -13,7 +13,7 @@ import { useToast } from "@/hooks/use-toast";
 import { type SelectedAnalysisType } from "@/lib/analysis-types";
 import {
   type RunState, type ProviderName, type ExecutionMode,
-  CONTENT_TYPE_OPTIONS, ACCEPTED_FILE_TYPES, PROVIDER_LIST, INPUT_LIMIT,
+  ACCEPTED_FILE_TYPES, PROVIDER_LIST, INPUT_LIMIT,
   DEMO_PROMPTS, type DemoPrompt,
   CALIBRATION_PROMPTS, type CalibrationPrompt,
 } from "./types";
@@ -49,7 +49,6 @@ export function CommandInput({ input, setInput, onRun, runState, selectedProvide
   autoSuggestedMode?: ExecutionMode | null;
 }) {
   const isRunning = runState === "running";
-  const selectedOption = CONTENT_TYPE_OPTIONS.find(o => o.value === contentType)!;
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [uploadedFileName, setUploadedFileName] = useState<string | null>(null);
   const [uploadedCharCount, setUploadedCharCount] = useState<number | null>(null);
@@ -436,7 +435,7 @@ export function CommandInput({ input, setInput, onRun, runState, selectedProvide
           </span>
           {!advancedOpen && (
             <span className="text-[11px] font-mono" style={{ color: "rgba(229,233,240,0.35)" }}>
-              Content type, email notification, memory settings
+              Email notification, memory settings
             </span>
           )}
         </button>
@@ -444,34 +443,6 @@ export function CommandInput({ input, setInput, onRun, runState, selectedProvide
 
       {advancedOpen && (
         <>
-          <div className="px-3 sm:px-5 py-2.5 border-t border-white/5 flex items-center gap-2 sm:gap-3 flex-wrap">
-            <span className="text-sm text-white/55 uppercase tracking-wider shrink-0">Content Type</span>
-            <HelpIcon testId="help-content-type" text="Auto-Detect figures out your content type automatically. Factual is for news, research, and documents. Interpretive/Art is for poetry, fiction, dreams, and creative writing." />
-            <div className="flex items-center gap-1 flex-wrap" data-testid="toggle-content-type">
-              {CONTENT_TYPE_OPTIONS.map(opt => (
-                <button
-                  key={opt.value}
-                  data-testid={`content-type-${opt.value}`}
-                  onClick={() => !isRunning && setContentType(opt.value)}
-                  disabled={isRunning}
-                  aria-label={`Content type: ${opt.label}`}
-                  aria-pressed={contentType === opt.value}
-                  className={`px-3 sm:px-3 py-2 min-h-[44px] rounded text-[12px] sm:text-[12px] font-mono tracking-wide transition-all ${
-                    contentType === opt.value
-                      ? "border"
-                      : "text-white/60 border border-white/8 hover:text-white/70 hover:border-white/15"
-                  }`}
-                  style={contentType === opt.value ? { background: "rgba(74,222,128,0.15)", color: "rgba(74,222,128,0.95)", borderColor: "rgba(74,222,128,0.88)" } : undefined}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
-            <span className="text-[12px] font-mono text-white/55 ml-1 hidden sm:inline">{selectedOption.desc}</span>
-          </div>
-          {selectedOption.desc && (
-            <p className="sm:hidden mt-1.5 text-[11px] font-mono text-white/40 leading-relaxed" data-testid="text-content-type-desc-mobile">{selectedOption.desc}</p>
-          )}
           {!isRunning && emailCapable && (
             <div className="px-3 sm:px-5 py-2 border-t border-white/5 flex items-center gap-2">
               <Mail className="w-3.5 h-3.5 shrink-0" style={{ color: "rgba(74,222,128,0.45)" }} />

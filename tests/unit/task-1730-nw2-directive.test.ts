@@ -207,7 +207,7 @@ describe("NW-2: Phase 1 directive injection — factual classification", () => {
 });
 
 describe("NW-2: Phase 1 directive injection — interpretive classification", () => {
-  it("appends [CONTENT-TYPE-DIRECTIVE] sentinel with INTERPRETIVE label for phase_1 + interpretive", async () => {
+  it("appends INTERPRETIVE directive for phase_1 + interpretive (no sentinel in outbound message)", async () => {
     mockGetSession.mockResolvedValue({ id: 1, adaptiveIntelligence: { inputContentType: "interpretive" } } as never);
 
     await executeWithRetry(makeCtx("phase_1"), 1);
@@ -216,8 +216,8 @@ describe("NW-2: Phase 1 directive injection — interpretive classification", ()
     expect(firstCall).toBeDefined();
     const messages: Array<{ role: string; content: string }> = firstCall[0].messages ?? firstCall[1] ?? firstCall[0];
     const systemMsg = messages.find((m: { role: string }) => m.role === "system");
-    expect(systemMsg?.content).toContain("[CONTENT-TYPE-DIRECTIVE]");
-    expect(systemMsg?.content).toContain("INTERPRETIVE");
+    expect(systemMsg?.content).not.toContain("[CONTENT-TYPE-DIRECTIVE]");
+    expect(systemMsg?.content).toContain("Input classification: INTERPRETIVE");
   });
 });
 
