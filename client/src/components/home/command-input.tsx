@@ -6,7 +6,7 @@ import { Popover, PopoverTrigger, PopoverContent } from "@/components/ui/popover
 import {
   Loader2, Zap, Shield, FileText, Terminal, Clock,
   Upload, XCircle, Mail, ChevronDown, ChevronRight,
-  Gauge, Microscope, AlertTriangle, Lightbulb, Sparkles,
+  Gauge, Microscope, AlertTriangle, Lightbulb, Sparkles, CheckCircle2,
 } from "lucide-react";
 import { useRuntimeStats } from "@/hooks/use-runtime-stats";
 import { useToast } from "@/hooks/use-toast";
@@ -49,6 +49,26 @@ export function CommandInput({ input, setInput, onRun, runState, selectedProvide
   autoSuggestedMode?: ExecutionMode | null;
 }) {
   const isRunning = runState === "running";
+  const [runEmailSubmitted, setRunEmailSubmitted] = useState(false);
+  useEffect(() => { if (isRunning) setRunEmailSubmitted(false); }, [isRunning]);
+
+  async function handleSubmitRunEmail() {
+    const email = notifyEmail.trim();
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return;
+    try {
+      const res = await fetch("/api/public/active-session/notify-email", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ email }),
+      });
+      if (!res.ok) throw new Error("Failed to save email");
+      setRunEmailSubmitted(true);
+    } catch {
+      toast({ title: "Couldn't save email", description: "Try again in a moment.", variant: "destructive" });
+    }
+  }
+
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [uploadedFileName, setUploadedFileName] = useState<string | null>(null);
   const [uploadedCharCount, setUploadedCharCount] = useState<number | null>(null);
@@ -345,15 +365,6 @@ export function CommandInput({ input, setInput, onRun, runState, selectedProvide
           </span>
         </div>
       )}
-      <div className="px-3 sm:px-5 py-2.5 border-b border-white/5 flex items-center gap-2 sm:gap-3 min-w-0">
-        <span className="text-sm font-semibold uppercase tracking-wider shrink-0" style={{ color: "rgba(74,222,128,0.65)" }}>Focus Area</span>
-        <HelpIcon testId="help-analysis" text="Choose a specific focus area for targeted analysis depth, or leave on Auto for general analysis. Deeper modes take longer but uncover more." />
-        <AnalysisTypeSelector
-          analysisType={analysisType}
-          setAnalysisType={handleSetAnalysisType}
-          disabled={isRunning}
-        />
-      </div>
       <div className="px-3 sm:px-5 py-2 border-b border-white/5 flex items-center gap-2 flex-wrap">
         <input
           ref={fileInputRef}
@@ -435,7 +446,7 @@ export function CommandInput({ input, setInput, onRun, runState, selectedProvide
           </span>
           {!advancedOpen && (
             <span className="text-[11px] font-mono" style={{ color: "rgba(229,233,240,0.35)" }}>
-              Email notification, memory settings
+              Focus area, memory settings
             </span>
           )}
         </button>
@@ -443,37 +454,15 @@ export function CommandInput({ input, setInput, onRun, runState, selectedProvide
 
       {advancedOpen && (
         <>
-          {!isRunning && emailCapable && (
-            <div className="px-3 sm:px-5 py-2 border-t border-white/5 flex items-center gap-2">
-              <Mail className="w-3.5 h-3.5 shrink-0" style={{ color: "rgba(74,222,128,0.45)" }} />
-              <input
-                type="text"
-                inputMode="email"
-                autoComplete="email"
-                autoCorrect="off"
-                autoCapitalize="none"
-                spellCheck={false}
-                data-testid="input-notify-email"
-                placeholder="Email for notification when done (optional)"
-                value={notifyEmail}
-                onChange={e => setNotifyEmail(e.target.value)}
-                onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); if (!isRunning) onRun(); } }}
-                className="flex-1 bg-transparent text-xs font-mono text-white/70 placeholder:text-white/30 outline-none border-none"
-                style={{ fontSize: "16px", lineHeight: "1.5" }}
-              />
-              {notifyEmail.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(notifyEmail.trim()) && (
-                <span className="text-[10px] font-mono text-red-400/60 shrink-0">Invalid email</span>
-              )}
-            </div>
-          )}
-          {!isRunning && !emailCapable && (
-            <div className="px-3 sm:px-5 py-2 border-t border-white/5 flex items-center gap-2" data-testid="text-email-unavailable">
-              <Mail className="w-3.5 h-3.5 shrink-0" style={{ color: "rgba(229,233,240,0.20)" }} />
-              <span className="text-[12px] font-mono" style={{ color: "rgba(229,233,240,0.35)" }}>
-                Email notifications not available on this deployment
-              </span>
-            </div>
-          )}
+          <div className="px-3 sm:px-5 py-2.5 border-t border-white/5 flex items-center gap-2 sm:gap-3 min-w-0">
+            <span className="text-sm font-semibold uppercase tracking-wider shrink-0" style={{ color: "rgba(74,222,128,0.65)" }}>Focus Area</span>
+            <HelpIcon testId="help-analysis" text="Choose a specific focus area for targeted analysis depth, or leave on Auto for general analysis. Deeper modes take longer but uncover more." />
+            <AnalysisTypeSelector
+              analysisType={analysisType}
+              setAnalysisType={handleSetAnalysisType}
+              disabled={isRunning}
+            />
+          </div>
         </>
       )}
       {executionMode && onExecutionModeChange && (
@@ -544,18 +533,46 @@ export function CommandInput({ input, setInput, onRun, runState, selectedProvide
         </Button>
       </div>
       {isRunning && (
-        <div className="px-3 sm:px-5 py-2 border-t border-white/[0.03] space-y-1" data-testid="background-run-notice">
+        <div className="px-3 sm:px-5 py-2 border-t border-white/[0.03] space-y-2" data-testid="background-run-notice">
           <div className="flex items-center justify-center gap-2 text-[12px] font-mono" style={{ color: "rgba(74,222,128,0.65)" }}>
             <Shield className="w-3 h-3 shrink-0" />
             <span>Running server-side. You can safely close this tab and return later to view results.</span>
           </div>
-          <div className="flex items-center justify-center gap-2 text-[12px] font-mono" style={{ color: "rgba(229,233,240,0.65)" }}>
-            <span data-testid="text-email-notification-info">
-            {notifyEmail.trim() && /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(notifyEmail.trim())
-              ? `Notification will be sent to ${notifyEmail.trim()} when complete.`
-              : "Email notification will be sent when your analysis completes (if configured)."}
-          </span>
-          </div>
+          {emailCapable && !runEmailSubmitted && (
+            <div className="flex items-center gap-2 rounded-md px-2.5 py-1.5 border" style={{ borderColor: "rgba(74,222,128,0.15)", background: "rgba(74,222,128,0.04)" }}>
+              <Mail className="w-3.5 h-3.5 shrink-0" style={{ color: "rgba(74,222,128,0.45)" }} />
+              <input
+                type="text"
+                inputMode="email"
+                autoComplete="email"
+                autoCorrect="off"
+                autoCapitalize="none"
+                spellCheck={false}
+                data-testid="input-notify-email"
+                placeholder="Email me when it's done (optional)"
+                value={notifyEmail}
+                onChange={e => setNotifyEmail(e.target.value)}
+                onKeyDown={e => { if (e.key === "Enter") handleSubmitRunEmail(); }}
+                className="flex-1 bg-transparent text-[12px] font-mono text-white/70 placeholder:text-white/35 outline-none border-none min-w-0"
+                style={{ fontSize: "16px" }}
+              />
+              <button
+                onClick={handleSubmitRunEmail}
+                disabled={!notifyEmail.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(notifyEmail.trim())}
+                data-testid="button-submit-run-email"
+                className="px-2 py-0.5 text-[11px] font-mono rounded transition-all disabled:opacity-30 shrink-0"
+                style={{ background: "rgba(74,222,128,0.15)", color: "rgba(74,222,128,0.90)", border: "1px solid rgba(74,222,128,0.30)" }}
+              >
+                Notify me
+              </button>
+            </div>
+          )}
+          {emailCapable && runEmailSubmitted && (
+            <div className="flex items-center justify-center gap-2 text-[12px] font-mono" style={{ color: "rgba(74,222,128,0.70)" }}>
+              <CheckCircle2 className="w-3 h-3 shrink-0" />
+              <span data-testid="text-email-notification-info">We'll email {notifyEmail.trim()} when it's done.</span>
+            </div>
+          )}
         </div>
       )}
       {!isRunning && (
@@ -571,7 +588,7 @@ export function CommandInput({ input, setInput, onRun, runState, selectedProvide
                 <span>Do not refresh</span>
               </>
             ) : (
-              <span>Select a focus area above · {tierTimes.analysis.min}–{tierTimes.full.max} min range · Do not refresh</span>
+              <span>{tierTimes.analysis.min}–{tierTimes.full.max} min range · Do not refresh</span>
             )}
           </div>
           <div className="text-[12px] sm:text-[12px] font-mono text-center" style={{ color: "rgba(229,233,240,0.62)" }}>
