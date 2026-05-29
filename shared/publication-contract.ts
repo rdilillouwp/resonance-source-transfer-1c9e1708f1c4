@@ -75,25 +75,28 @@ export type SynthValidationState =
 // ─── Locked user-facing trust copy (Task #854 §13) ─────────────────────────
 // Hard-coded constants. Banned: error, failed, malformed, invalid, system,
 // pipeline, schema, validator, precondition (case-insensitive whole words).
+//
+// Task #1736 — labels and lines updated to lead with utility, not classification.
+// Internal code values (certified/advisory/withheld) are unchanged.
 
 export const PUBLICATION_TRUST_COPY = {
   certified: {
-    badge: "Verified analysis",
-    line: "This analysis met every check before release.",
+    badge: "Strongly Supported",
+    line: "Available evidence strongly favors a specific conclusion.",
   },
   advisory: {
-    badge: "Released as guidance",
+    badge: "Decision Support",
     line:
-      "We're sharing this as guidance rather than a verified call. The reasoning is intact, but a final cross-check could not confirm every supporting field, so please weigh it accordingly.",
+      "The reasoning is strong. The outcome depends on factors that cannot be determined in advance.",
     header:
-      "Guidance — not a fully verified call. The reasoning below is the model's best read; a final cross-check could not confirm every supporting field.",
+      "Decision Support — reasoning is strong but more than one outcome remains possible.",
     footer:
-      "Treat this as guidance. If you want a verified call, ask a follow-up with the missing context.",
+      "Use this as decision support. Add more context to strengthen the conclusion.",
   },
   withheld: {
     badge: "Held back",
     line:
-      "We chose not to publish a recommendation here. The available reasoning did not clear the bar we set for a confident call. You can rephrase or add context and try again.",
+      "More context would help reach a reliable conclusion. This reflects the situation, not the question.",
   },
 } as const;
 

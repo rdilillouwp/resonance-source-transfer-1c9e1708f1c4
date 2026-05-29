@@ -4,6 +4,13 @@
 // Renders for `advisory` and `withheld` runs; the certified path uses the
 // existing certified seal in comparison-panels.tsx.
 //
+// Task #1736 — Result State Reframe:
+//   - Advisory band → indigo/slate (Info icon)
+//   - Withheld soft → warm-gray band, "More Information Needed" label
+//   - Withheld serious → red band (unchanged), "Insufficient Basis" label
+//   - Slot 3 header "Why this run did not clear" removed for advisory;
+//     renamed to "What happened" for withheld/failed.
+//
 // FAIL-CLOSED: if publicState is missing/unknown or the contract lookup
 // returns null, falls back to FAIL_CLOSED_CONTRACT_ROW (withheld with no
 // optional blocks).
@@ -12,7 +19,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { AlertTriangle, Lock, Download, RotateCcw, Send } from "lucide-react";
+import { AlertTriangle, Info, Lock, Download, RotateCcw, Send } from "lucide-react";
 import {
   FAIL_CLOSED_CONTRACT_ROW,
   lookupContractRow,
@@ -69,10 +76,30 @@ function resolveContractRow(status: Partial<PublicStatus>): HardlockPublicContra
   return lookupContractRow(internal, deliverableType) ?? FAIL_CLOSED_CONTRACT_ROW;
 }
 
+// ─── Withheld variant (Task #1736) ─────────────────────────────────────────
+
+const SOFT_WITHHELD_CODES: ReadonlySet<string> = new Set([
+  "WITHHELD_CLARIFICATION_REQUEST",
+  "WITHHELD_EMPTY_OR_INVALID",
+  "WITHHELD_MISSING_CORE_OUTPUT",
+]);
+
+type WithheldVariant = "soft" | "serious";
+
+function resolveWithheldVariant(code: string | null | undefined): WithheldVariant {
+  if (code && SOFT_WITHHELD_CODES.has(code)) return "soft";
+  return "serious";
+}
+
+// ─── Band styles ────────────────────────────────────────────────────────────
+
 const BAND_STYLES = {
-  cyan: { border: "border-cyan-500/30", bg: "bg-cyan-500/5", text: "text-cyan-400" },
-  amber: { border: "border-amber-500/30", bg: "bg-amber-500/5", text: "text-amber-400" },
-  red: { border: "border-red-500/30", bg: "bg-red-500/5", text: "text-red-400" },
+  cyan:   { border: "border-cyan-500/30",   bg: "bg-cyan-500/5",   text: "text-cyan-400" },
+  // Task #1736 — advisory uses indigo/slate (was amber)
+  amber:  { border: "border-indigo-400/30", bg: "bg-indigo-500/5", text: "text-indigo-300" },
+  red:    { border: "border-red-500/30",    bg: "bg-red-500/5",    text: "text-red-400" },
+  // warm-gray for soft withheld
+  stone:  { border: "border-stone-500/25",  bg: "bg-stone-500/5",  text: "text-stone-300" },
 } as const;
 
 function downloadBlob(content: string, filename: string, mime: string) {
@@ -97,18 +124,41 @@ export interface RunOutcomeCardProps {
 
 export function RunOutcomeCard({ status, userInput, sessionId, onRetry, onSendReport }: RunOutcomeCardProps) {
   // Fail-closed: an absent status object resolves to the withheld-safe row.
-  // We treat the input as Partial<PublicStatus> because every consumer below
-  // already type-guards each field individually, and the contract row picker
-  // accepts a partial public payload.
   const safeStatus: Partial<PublicStatus> = status ?? {};
   const row = resolveContractRow(safeStatus);
-  const band = BAND_STYLES[row.bandColor];
   const integrity = typeof safeStatus.integrityScore === "number" ? safeStatus.integrityScore : null;
   const confidence = typeof safeStatus.confidenceScore === "number" ? safeStatus.confidenceScore : null;
 
+  // ─── Withheld variant derivation (Task #1736) ─────────────────────────────
+  const isAdvisory = row.publicState === "advisory";
+  const isWithheld = row.publicState === "withheld";
+  const withheldVariant: WithheldVariant = isWithheld
+    ? resolveWithheldVariant(safeStatus.withholdReasonCode)
+    : "serious";
+
+  // Override chipLabel for withheld variants (trust copy only has one
+  // withheld entry "Held back"; soft/serious split is display-only).
+  const displayChipLabel = isWithheld
+    ? withheldVariant === "soft"
+      ? "More Information Needed"
+      : "Insufficient Basis"
+    : row.chipLabel;
+
+  // Override band based on derived variant.
+  // advisory → amber (mapped to indigo/slate above), withheld soft → stone, withheld serious → red
+  const rawBandColor = row.bandColor as keyof typeof BAND_STYLES;
+  const effectiveBandKey: keyof typeof BAND_STYLES = isWithheld && withheldVariant === "soft"
+    ? "stone"
+    : rawBandColor in BAND_STYLES
+    ? rawBandColor
+    : "red";
+  const band = BAND_STYLES[effectiveBandKey];
+
+  // Icon: advisory → Info, withheld → Lock, other → AlertTriangle
+  const Icon = isAdvisory ? Info : isWithheld ? Lock : AlertTriangle;
+
   // Every user-rendered string is run through the same forbidden-token
-  // scrubber the Incident Receipt uses. A leak in either surface fails
-  // the red-team test.
+  // scrubber the Incident Receipt uses.
   const scrub = (s: string | null | undefined): string => sanitizeString(s).value;
   const scrubList = (xs: unknown): string[] =>
     Array.isArray(xs)
@@ -118,7 +168,6 @@ export function RunOutcomeCard({ status, userInput, sessionId, onRetry, onSendRe
           .map((r) => r.value)
       : [];
 
-  // Only render slot contents when the contract row allows it AND data exists.
   const rawFailureSummary =
     typeof safeStatus.failureSummary === "string" && safeStatus.failureSummary.length > 0
       ? safeStatus.failureSummary
@@ -176,9 +225,6 @@ export function RunOutcomeCard({ status, userInput, sessionId, onRetry, onSendRe
     }
   };
 
-  const isWithheld = row.publicState === "withheld";
-  const Icon = isWithheld ? Lock : AlertTriangle;
-
   return (
     <Card
       className={`${band.border} ${band.bg} border`}
@@ -194,7 +240,7 @@ export function RunOutcomeCard({ status, userInput, sessionId, onRetry, onSendRe
             className={`h-6 px-2.5 text-xs font-mono font-bold border ${band.border} ${band.text}`}
             data-testid="badge-public-state"
           >
-            {row.chipLabel}
+            {displayChipLabel}
           </Badge>
         </div>
 
@@ -203,13 +249,18 @@ export function RunOutcomeCard({ status, userInput, sessionId, onRetry, onSendRe
           {row.subline}
         </p>
 
-        {/* Slot 3: failure summary */}
-        <div className="space-y-1" data-testid="block-failure-summary">
-          <div className="text-[11px] font-mono uppercase tracking-widest text-white/45">
-            Why this run did not clear
+        {/* Slot 3: failure summary.
+            Advisory rows: this block is suppressed — advisory IS a result,
+            not a failure. "Why this run did not clear" was a forbidden phrase
+            that wrongly framed advisory as broken. (Task #1736) */}
+        {!isAdvisory && (
+          <div className="space-y-1" data-testid="block-failure-summary">
+            <div className="text-[11px] font-mono uppercase tracking-widest text-white/45">
+              What happened
+            </div>
+            <p className="text-sm text-white/85 leading-relaxed">{failureSummary}</p>
           </div>
-          <p className="text-sm text-white/85 leading-relaxed">{failureSummary}</p>
-        </div>
+        )}
 
         {/* Slot 4: failure reasons (bullets) */}
         {failureReasons.length > 0 && (
@@ -272,43 +323,43 @@ export function RunOutcomeCard({ status, userInput, sessionId, onRetry, onSendRe
 
         {/* Slot 8: confidence + integrity chip + action row */}
         <div className="flex items-center justify-between flex-wrap gap-3 pt-2 border-t border-white/5">
-            <div className="flex items-center gap-3 text-[11px] font-mono text-white/55">
-              {integrity != null && (
-                <Popover>
-                  <PopoverTrigger asChild>
-                    <button
-                      type="button"
-                      data-testid="chip-integrity"
-                      className="cursor-help underline-offset-2 underline decoration-dotted decoration-white/25 text-[11px] font-mono text-white/55"
-                    >
-                      Integrity: {integrity}%
-                    </button>
-                  </PopoverTrigger>
-                  <PopoverContent side="top" className="max-w-[260px] text-xs px-3 py-2 border-cyan-500/20 bg-[#0b1018] text-cyan-200/70">
-                    Integrity measures how well each step of the analysis is grounded in the prior step's evidence. Higher means stronger end-to-end traceability.
-                  </PopoverContent>
-                </Popover>
-              )}
-              {confidence != null && (
-                <Popover>
-                  <PopoverTrigger asChild>
-                    <button
-                      type="button"
-                      data-testid="chip-confidence"
-                      className="cursor-help underline-offset-2 underline decoration-dotted decoration-white/25 text-[11px] font-mono text-white/55"
-                    >
-                      Confidence: {confidence}%
-                    </button>
-                  </PopoverTrigger>
-                  <PopoverContent side="top" className="max-w-[260px] text-xs px-3 py-2 border-cyan-500/20 bg-[#0b1018] text-cyan-200/70">
-                    Confidence reflects how strongly the model's own consistency checks support a single, coherent conclusion. Higher means fewer internal contradictions.
-                  </PopoverContent>
-                </Popover>
-              )}
-              {safeStatus.runId && (
-                <span data-testid="chip-run-id">Run: {safeStatus.runId}</span>
-              )}
-            </div>
+          <div className="flex items-center gap-3 text-[11px] font-mono text-white/55">
+            {integrity != null && (
+              <Popover>
+                <PopoverTrigger asChild>
+                  <button
+                    type="button"
+                    data-testid="chip-integrity"
+                    className="cursor-help underline-offset-2 underline decoration-dotted decoration-white/25 text-[11px] font-mono text-white/55"
+                  >
+                    Integrity: {integrity}%
+                  </button>
+                </PopoverTrigger>
+                <PopoverContent side="top" className="max-w-[260px] text-xs px-3 py-2 border-cyan-500/20 bg-[#0b1018] text-cyan-200/70">
+                  Integrity measures how well each step of the analysis is grounded in the prior step's evidence. Higher means stronger end-to-end traceability.
+                </PopoverContent>
+              </Popover>
+            )}
+            {confidence != null && (
+              <Popover>
+                <PopoverTrigger asChild>
+                  <button
+                    type="button"
+                    data-testid="chip-confidence"
+                    className="cursor-help underline-offset-2 underline decoration-dotted decoration-white/25 text-[11px] font-mono text-white/55"
+                  >
+                    Confidence: {confidence}%
+                  </button>
+                </PopoverTrigger>
+                <PopoverContent side="top" className="max-w-[260px] text-xs px-3 py-2 border-cyan-500/20 bg-[#0b1018] text-cyan-200/70">
+                  Confidence reflects how strongly the model's own consistency checks support a single, coherent conclusion. Higher means fewer internal contradictions.
+                </PopoverContent>
+              </Popover>
+            )}
+            {safeStatus.runId && (
+              <span data-testid="chip-run-id">Run: {safeStatus.runId}</span>
+            )}
+          </div>
           <div className="flex items-center gap-2">
             {row.actionRowVariant === "withheld_with_retry_only" && onRetry && (
               <Button
@@ -349,10 +400,6 @@ export function RunOutcomeCard({ status, userInput, sessionId, onRetry, onSendRe
                       onSendReport();
                       return;
                     }
-                    // Default: open the user's mail client with the
-                    // Incident Receipt body. No internal IDs are
-                    // included beyond what already lives in the
-                    // receipt itself.
                     try {
                       const receipt = buildIncidentReceipt(safeStatus, userInput, sessionId);
                       const body = encodeURIComponent(buildIncidentReceiptTxt(receipt));

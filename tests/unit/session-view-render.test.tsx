@@ -294,15 +294,13 @@ describe("SessionView — publication-state banner CTA interaction (Task #1086 h
     );
     expect(expander).toBeInTheDocument();
     expect(
-      within(expander).getByTestId("publication-state-banner-reason-missing"),
+      within(expander).getByTestId("publication-state-banner-grounded"),
     ).toBeInTheDocument();
     expect(
-      within(expander).getByTestId(
-        "publication-state-banner-reason-would-certify",
-      ),
+      within(expander).getByTestId("publication-state-banner-would-strengthen"),
     ).toBeInTheDocument();
     expect(
-      within(expander).getByTestId("publication-state-banner-reason-still-use"),
+      within(expander).getByTestId("publication-state-banner-how-to-use"),
     ).toBeInTheDocument();
     expect(
       within(expander).getByTestId("publication-state-banner-reason-code"),

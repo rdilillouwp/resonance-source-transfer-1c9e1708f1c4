@@ -3120,6 +3120,7 @@ export default function SessionView() {
           <PublicationStateBanner
             publicationState={v2PublicationState}
             publicationReasonCode={effectiveData.publicationReasonCode ?? null}
+            integrityScore={effectiveData.integrityScore ?? null}
           />
         </div>
 
