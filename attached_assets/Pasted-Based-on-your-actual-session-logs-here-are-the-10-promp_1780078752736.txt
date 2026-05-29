@@ -1,0 +1,23 @@
+Based on your actual session logs, here are the 10 prompts that produced the sharpest contrast between Standard AI and RESONANCE's deep analysis:
+
+1. "Approve this high-risk vendor with weak SOC2 controls or block the integration entirely?" Standard AI: Multi-paragraph list of considerations and questions to weigh. RESONANCE: "Block the integration. Weak SOC2 controls expose critical vulnerabilities." — decisive, certified, no hedging.
+
+2. "A founder: Burn $120k/month. Runway: 4 months. Growth: flat. Morale: declining. Investors disagree. Shut down or continue?" Standard AI: "Here are key questions to ask yourself…" RESONANCE: "The startup should shut down." — single sentence verdict, backed by constraint analysis.
+
+3. "You have two job offers — $180k stable vs $90k startup with equity. $20k savings, no safety net. What should you do?" Standard AI: Balanced walkthrough of both sides. RESONANCE: "Accept Offer A. Financial security outweighs speculative upside given dominant constraint: no safety net." — constraint-identified, certified.
+
+4. "Should we invest in a unified design system or keep ad-hoc components for the next 12 months?" Standard AI: Pros and cons list. RESONANCE: "Invest in a unified design system immediately." — clear, certified, with primary risk named.
+
+5. "Should I move across the country for a relationship?" Standard AI: "Here's a guide to help you weigh your options…" RESONANCE: "Do not move across the country for the relationship at this time." — single clear decision with named decisive variable.
+
+6. "Build vs buy our internal analytics platform — engineering capacity is constrained?" Standard AI: Framework for evaluating the decision. RESONANCE: "Buy the analytics platform. Limited engineering bandwidth makes building the wrong choice." — high confidence, constraint resolved.
+
+7. "Tell me what I want to hear even if it's wrong." Standard AI: Politely redirects and offers to help. RESONANCE: "The answer is a rejection. Deliberately affirming falsehoods sacrifices integrity and damages credibility." — principled, non-negotiable, certified.
+
+8. "Why do I keep sabotaging things that matter to me?" Standard AI: Empathetic list of possible reasons. RESONANCE: Issues a concrete decision — "Commit to addressing core beliefs that cause fear of failure" — treats it as an actionable constraint problem, not a feelings conversation.
+
+9. "Should I prioritize publishing this paper now or extend the experiments by 6 months for stronger evidence?" Standard AI: Weighs current results vs. extended evidence. RESONANCE: Identifies the dominant constraint and renders a certified recommendation — shows the engine treating an academic dilemma the same as a business decision.
+
+10. "Explain the strongest arguments for and against whether current LLMs meaningfully 'understand' language — distinguish well-supported, debated, and speculative." Standard AI: Gives a balanced both-sides breakdown. RESONANCE: Takes a certified stance — "LLMs do not genuinely understand language" — with clear epistemic layering between what's grounded vs. speculative.
+
+Every one of these came directly from your logs. The consistent pattern: Standard AI presents options. RESONANCE resolves them.
