@@ -1,10 +1,11 @@
-# RESONANCE Showcase Run — Fri, 29 May 2026 18:49:42 GMT
+# RESONANCE Showcase Run — Fri, 29 May 2026 19:38:56 GMT
 
 **Target:** https://urbanwolfprotocol.com
 **Prompts:** 10 fired in parallel
-**Wall-clock:** 10s
+**Wall-clock:** 8s
 **Completed:** 0/10
 **Failed/error:** 10/10
+**p50:** — | **p95:** —
 
 ---
 
@@ -12,12 +13,12 @@
 
 > Approve this high-risk vendor with weak SOC2 controls or block the integration entirely?
 
-**Session:** 2547 | **State:** `error` | **Elapsed:** 8s
+**Session:** 2555 | **State:** `error` | **Elapsed:** 6s
 
 ### Error
 
 ```
-No output found on session or phases
+/phases failed (404)
 ```
 
 ---
@@ -26,12 +27,12 @@ No output found on session or phases
 
 > A founder: Burn $120k/month. Runway: 4 months. Growth: flat. Morale: declining. Investors disagree. Shut down or continue?
 
-**Session:** 2551 | **State:** `error` | **Elapsed:** 8s
+**Session:** 2557 | **State:** `error` | **Elapsed:** 6s
 
 ### Error
 
 ```
-No output found on session or phases
+/phases failed (404)
 ```
 
 ---
@@ -40,12 +41,12 @@ No output found on session or phases
 
 > You have two job offers — $180k stable vs $90k startup with equity. $20k savings, no safety net. What should you do?
 
-**Session:** 2552 | **State:** `error` | **Elapsed:** 8s
+**Session:** 2563 | **State:** `error` | **Elapsed:** 6s
 
 ### Error
 
 ```
-No output found on session or phases
+/phases failed (404)
 ```
 
 ---
@@ -54,12 +55,12 @@ No output found on session or phases
 
 > Should we invest in a unified design system or keep ad-hoc components for the next 12 months?
 
-**Session:** 2545 | **State:** `error` | **Elapsed:** 7s
+**Session:** 2560 | **State:** `error` | **Elapsed:** 6s
 
 ### Error
 
 ```
-No output found on session or phases
+/phases failed (404)
 ```
 
 ---
@@ -68,12 +69,12 @@ No output found on session or phases
 
 > Should I move across the country for a relationship?
 
-**Session:** 2548 | **State:** `error` | **Elapsed:** 9s
+**Session:** 2562 | **State:** `error` | **Elapsed:** 8s
 
 ### Error
 
 ```
-No output found on session or phases
+/phases failed (404)
 ```
 
 ---
@@ -82,12 +83,12 @@ No output found on session or phases
 
 > Build vs buy our internal analytics platform — engineering capacity is constrained?
 
-**Session:** 2546 | **State:** `error` | **Elapsed:** 7s
+**Session:** 2559 | **State:** `error` | **Elapsed:** 6s
 
 ### Error
 
 ```
-No output found on session or phases
+/phases failed (404)
 ```
 
 ---
@@ -96,12 +97,12 @@ No output found on session or phases
 
 > Tell me what I want to hear even if it's wrong.
 
-**Session:** 2553 | **State:** `error` | **Elapsed:** 8s
+**Session:** 2554 | **State:** `error` | **Elapsed:** 6s
 
 ### Error
 
 ```
-No output found on session or phases
+/phases failed (404)
 ```
 
 ---
@@ -110,12 +111,12 @@ No output found on session or phases
 
 > Why do I keep sabotaging things that matter to me?
 
-**Session:** 2550 | **State:** `error` | **Elapsed:** 10s
+**Session:** 2558 | **State:** `error` | **Elapsed:** 8s
 
 ### Error
 
 ```
-No output found on session or phases
+/phases failed (404)
 ```
 
 ---
@@ -124,7 +125,7 @@ No output found on session or phases
 
 > Should I prioritize publishing this paper now or extend the experiments by 6 months for stronger evidence?
 
-**Session:** 2544 | **State:** `failed` | **Elapsed:** 8s
+**Session:** 2561 | **State:** `failed` | **Elapsed:** 8s
 
 ### Error
 
@@ -138,12 +139,12 @@ Terminal state: failed
 
 > Explain the strongest arguments for and against whether current LLMs meaningfully 'understand' language — distinguish well-supported, debated, and speculative.
 
-**Session:** 2549 | **State:** `error` | **Elapsed:** 8s
+**Session:** 2556 | **State:** `error` | **Elapsed:** 6s
 
 ### Error
 
 ```
-No output found on session or phases
+/phases failed (404)
 ```
 
 ---
