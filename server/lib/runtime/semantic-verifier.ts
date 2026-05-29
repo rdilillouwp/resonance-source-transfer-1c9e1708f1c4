@@ -113,6 +113,7 @@ export async function runInterPhaseSemanticVerification(
 
   const verificationPromise = _runVerification(sessionId, currentPhaseId, currentOutput, priorOutputsSummary, userInput, userApiKey);
   _verificationCache.set(idempotencyKey, verificationPromise);
+  verificationPromise.finally(() => _verificationCache.delete(idempotencyKey));
   return verificationPromise;
 }
 

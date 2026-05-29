@@ -255,6 +255,16 @@ interface SelfCorrectionAuditDetails {
 // Standard output is ALSO persisted to sessions.standardOutput so it survives server restarts.
 const sessionStore = new Map<number, { output: string; loading: boolean; error?: string; baselineFailureReason?: "missing_key" | "transient" | "unknown"; input: string }>();
 
+// Periodic sweep: remove any settled (loading: false) entries that were not deleted inline.
+// This is a secondary safeguard — primary deletion happens at each terminal set() call site.
+setInterval(() => {
+  for (const [id, entry] of sessionStore.entries()) {
+    if (!entry.loading) {
+      sessionStore.delete(id);
+    }
+  }
+}, 10 * 60 * 1000).unref();
+
 // ADMIN ACCESS CONTROL
 // All admin-only routes must call requireAdminToken (or requireAdminAccount from auth-routes.ts)
 // as the FIRST check in the handler. These functions verify account.role === "admin" server-side.
@@ -8250,6 +8260,7 @@ export async function registerRoutes(
             });
             await failSession(session.id, 0, "Routes terminal write (route_failed)");
             sessionStore.set(session.id, { output: "", loading: false, input, error: `Decision override failed: ${adminOverrideResult.overrideFailureReason}` });
+            sessionStore.delete(session.id);
             res.json({ sessionId: session.id });
             return;
           } else {
@@ -14108,6 +14119,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
             });
             await failSession(session.id, 0, "Routes terminal write (route_failed)");
             sessionStore.set(session.id, { output: "", loading: false, input, error: `Decision override failed: ${overrideResult.overrideFailureReason}` });
+            sessionStore.delete(session.id);
             res.json({ sessionId: session.id, inputContentType, routePhaseCount: phaseRoute.length });
             return;
           } else {
@@ -14237,6 +14249,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         if (selfCorrectionResult.executionPath === "BLOCKED_UNRECOVERABLE") {
           const blockMsg = selfCorrectionResult.blockReason || "Input could not be recovered for analysis.";
           sessionStore.set(session.id, { output: "", loading: false, input, error: blockMsg });
+          sessionStore.delete(session.id);
           await storage.updateSessionExecutionPath(session.id, "BLOCKED_UNRECOVERABLE");
           hardlockSession(session.id, 0, "Routes terminal write (route_hardlock)").catch(err => console.error(`[SC] Failed to mark session ${session.id} hardlocked:`, err));
           storage.updateSessionStandardError(session.id, blockMsg).catch(err => console.error(`[SC] Failed to save error for session ${session.id}:`, err));
@@ -14433,6 +14446,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
 
       if (isMetaInput(input)) {
         sessionStore.set(session.id, { output: META_RESPONSE, loading: false, input });
+        sessionStore.delete(session.id);
         storage.updateSessionStandardOutput(session.id, META_RESPONSE, "formatted").catch(err => console.error(`[SPINE] Failed to save meta output for session ${session.id}:`, err));
         markSessionCompleted(session.id, 0).catch(err => console.error(`[SPINE] Failed to mark session ${session.id} completed:`, err));
         storage.createAuditLog({
@@ -14475,9 +14489,11 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
           standardOutputConfig: buildBaselineConfig({ provider: pubBaselineProvider, input, hasImage: !!imageData, messageCount: 1 }),
           onSuccess: (output) => {
             sessionStore.set(session.id, { output, loading: false, input });
+            sessionStore.delete(session.id);
           },
           onFailure: (finalError, baselineFailureReason) => {
             sessionStore.set(session.id, { output: "", loading: false, error: finalError, baselineFailureReason, input });
+            sessionStore.delete(session.id);
           },
         });
       })().catch(err => console.error(`[PUBLIC RUN] Unhandled error in baseline lifecycle helper for session ${session.id}:`, err));
@@ -15652,6 +15668,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         if (compScResult.executionPath === "BLOCKED_UNRECOVERABLE") {
           const compBlockMsg = compScResult.blockReason || "Input could not be recovered for analysis.";
           sessionStore.set(session.id, { output: "", loading: false, input, error: compBlockMsg });
+          sessionStore.delete(session.id);
           await storage.updateSessionExecutionPath(session.id, "BLOCKED_UNRECOVERABLE");
           hardlockSession(session.id, 0, "Routes terminal write (route_hardlock)").catch(err => console.error(`[SC] Failed to mark comparison session ${session.id} hardlocked:`, err));
           storage.updateSessionStandardError(session.id, compBlockMsg).catch(err => console.error(`[SC] Failed to save error for comparison session ${session.id}:`, err));
@@ -15724,6 +15741,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
 
         if (isMetaInput(input)) {
           sessionStore.set(session.id, { output: META_RESPONSE, loading: false, input });
+          sessionStore.delete(session.id);
           storage.updateSessionStandardOutput(session.id, META_RESPONSE, "formatted").catch(err => console.error(`[SPINE] Failed to save meta output for session ${session.id}:`, err));
           markSessionCompleted(session.id, 0).catch(err => console.error(`[SPINE] Failed to mark session ${session.id} completed:`, err));
           continue;
@@ -15752,9 +15770,11 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
             standardOutputConfig: buildBaselineConfig({ provider: compBaselineProvider, input, hasImage: !!imageData, messageCount: 1 }),
             onSuccess: (output) => {
               sessionStore.set(sid, { output, loading: false, input });
+              sessionStore.delete(sid);
             },
             onFailure: (finalError, baselineFailureReason) => {
               sessionStore.set(sid, { output: "", loading: false, error: finalError, baselineFailureReason, input });
+              sessionStore.delete(sid);
             },
           });
         })().catch(err => console.error(`[COMPARISON RUN] Unhandled error in baseline lifecycle helper for session ${sid}:`, err));
