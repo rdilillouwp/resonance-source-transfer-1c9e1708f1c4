@@ -1,7 +1,8 @@
 import type { Express, Request, Response, NextFunction } from "express";
 import { createHmac, randomBytes } from "crypto";
 import { storage } from "./storage";
-import { pool } from "./db";
+import { pool, db } from "./db";
+import { sql } from "drizzle-orm";
 import { type ApiKey, type Organization, type Entitlement } from "@shared/schema";
 import type { DecisionProofObject } from "./lib/runtime/proof/decision-proof";
 
@@ -141,16 +142,50 @@ async function apiKeyAuth(req: Request, res: Response, next: NextFunction) {
 }
 
 export async function seedProtocolTiers(): Promise<void> {
-  const legacySlugs = ["lite", "standard", "full", "verification"];
-  await storage.deleteProtocolTiersBySlugs(legacySlugs);
   const tiers = [
     { slug: "focused", name: "Focused", phaseRange: "1-12", creditCost: 2, description: "Best for targeted questions and focused decisions. Fast, clear, and direct." },
     { slug: "full_protocol", name: "Full Protocol", phaseRange: "1-24", creditCost: 6, description: "Best for complex, high-stakes decisions. Deep multi-phase analysis." },
   ];
+
+  // Upsert current tiers FIRST so their IDs exist before the entitlement migration runs.
   for (const tier of tiers) {
     await storage.upsertProtocolTier(tier as Parameters<typeof storage.upsertProtocolTier>[0]);
   }
+
+  // Migrate any entitlement rows still pointing at legacy tier IDs before deleting those tiers.
+  // This must run AFTER upserting current tiers (so their IDs are known) and BEFORE deleting
+  // legacy tiers (so we can read credit_cost to determine the correct target tier).
+  const focusedTier = await storage.getProtocolTierBySlug("focused");
+  const fullProtocolTier = await storage.getProtocolTierBySlug("full_protocol");
+  if (focusedTier && fullProtocolTier) {
+    await _migrateStaleEntitlementTiers(focusedTier.id, fullProtocolTier.id);
+  }
+
+  // Delete legacy tiers after entitlements have been repaired.
+  const legacySlugs = ["lite", "standard", "full", "verification"];
+  await storage.deleteProtocolTiersBySlugs(legacySlugs);
+
   console.log("[BILLING] Protocol tiers seeded/updated.");
+}
+
+async function _migrateStaleEntitlementTiers(focusedId: number, fullProtocolId: number): Promise<void> {
+  try {
+    const rows = await db.execute(sql`
+      SELECT e.id, COALESCE(pt.credit_cost, 0) AS credit_cost
+      FROM entitlements e
+      LEFT JOIN protocol_tiers pt ON pt.id = e.tier_id
+      WHERE e.tier_id != ${focusedId} AND e.tier_id != ${fullProtocolId}
+    `);
+    const stale = rows.rows as Array<{ id: number; credit_cost: number }>;
+    if (stale.length === 0) return;
+    for (const row of stale) {
+      const targetId = Number(row.credit_cost) >= 6 ? fullProtocolId : focusedId;
+      await db.execute(sql`UPDATE entitlements SET tier_id = ${targetId} WHERE id = ${row.id}`);
+    }
+    console.log(`[BILLING] Migrated ${stale.length} stale entitlement tier reference(s) to current tiers.`);
+  } catch (err: unknown) {
+    console.error("[BILLING] _migrateStaleEntitlementTiers failed:", err instanceof Error ? err.message : String(err));
+  }
 }
 
 export async function seedCreditPacks(): Promise<void> {
@@ -171,13 +206,13 @@ export async function seedSubscriptionPlans(): Promise<void> {
       name: "Spark",
       slug: "spark",
       monthlyCredits: 5,
-      allowedTiers: ["lite", "standard"],
+      allowedTiers: ["focused"],
       rateLimitPerMinute: 5,
       maxConcurrency: 1,
       overageRate: "1.5000",
       monthlyPrice: "9.99",
       description: "Perfect for getting started with basic analysis needs",
-      features: ["5 monthly credits", "Lite + Standard tiers", "5 req/min rate limit", "1 concurrent run", "Email support"],
+      features: ["5 monthly credits", "Focused tier", "5 req/min rate limit", "1 concurrent run", "Email support"],
       isActive: true,
       displayOrder: 1,
     },
@@ -185,13 +220,13 @@ export async function seedSubscriptionPlans(): Promise<void> {
       name: "Arc",
       slug: "arc",
       monthlyCredits: 50,
-      allowedTiers: ["lite", "standard", "full"],
+      allowedTiers: ["focused", "full_protocol"],
       rateLimitPerMinute: 15,
       maxConcurrency: 3,
       overageRate: "1.2000",
       monthlyPrice: "49.99",
       description: "For professionals who need deeper analysis capabilities",
-      features: ["50 monthly credits", "Lite + Standard + Full tiers", "15 req/min rate limit", "3 concurrent runs", "Priority support", "Discounted overage rate"],
+      features: ["50 monthly credits", "Focused + Full Protocol tiers", "15 req/min rate limit", "3 concurrent runs", "Priority support", "Discounted overage rate"],
       isActive: true,
       displayOrder: 2,
     },
@@ -199,13 +234,13 @@ export async function seedSubscriptionPlans(): Promise<void> {
       name: "Resonance",
       slug: "resonance",
       monthlyCredits: 200,
-      allowedTiers: ["lite", "standard", "full", "verification"],
+      allowedTiers: ["focused", "full_protocol"],
       rateLimitPerMinute: 30,
       maxConcurrency: 5,
       overageRate: "0.8000",
       monthlyPrice: "149.99",
       description: "Full access for power users and organizations requiring verification",
-      features: ["200 monthly credits", "All tiers incl. Verification", "30 req/min rate limit", "5 concurrent runs", "Dedicated support", "Best overage rate", "Priority processing"],
+      features: ["200 monthly credits", "All tiers", "30 req/min rate limit", "5 concurrent runs", "Dedicated support", "Best overage rate", "Priority processing"],
       isActive: true,
       displayOrder: 3,
     },

@@ -297,11 +297,20 @@ const EMPTY_IDENTITY: IdentityStatus = { tier: 0, confidence: "", rationale: "",
 const EMPTY_LEGAL: LegalTier = { tier: 0, rationale: "", warnings: [], routingFlags: [] };
 
 export async function assembleOutputBundle(sessionId: number): Promise<void> {
-  const existing = await storage.getOutputBundleBySession(sessionId);
-  if (existing) return;
+  await storage.deleteOutputBundleBySession(sessionId);
 
   const session = await storage.getSession(sessionId);
-  if (!session) return;
+  if (!session) {
+    console.error(`[output-bundle] assembleOutputBundle: session ${sessionId} not found — bundle assembly aborted`);
+    // Use sessionId: null to avoid an FK violation (audit_logs.session_id is nullable);
+    // include the missing id in details so the record remains traceable.
+    storage.createAuditLog({
+      sessionId: null,
+      action: "output_bundle_assembly_failed",
+      details: { reason: "session_not_found", missingSessionId: sessionId },
+    }).catch((e: unknown) => console.warn(`[output-bundle] audit log failed for missing session ${sessionId}:`, (e instanceof Error ? e.message : String(e))));
+    return;
+  }
 
   // Stage-scoped liveness: "export" channel.
   // Heartbeat every 30s keeps lastPhaseCompletedAt alive and emits export_heartbeat

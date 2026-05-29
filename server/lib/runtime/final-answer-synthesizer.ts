@@ -8233,17 +8233,34 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
   // The specificity-gate budget guard (90s) must work even when perf is OFF.
   const _synthStartedAt = Date.now();
 
+  // Strip any [MODEL ERROR]: sentinel strings injected by the retry manager
+  // when a phase exhausts all attempts. These are placeholder strings, not
+  // real phase content — passing them to the prompt builder causes the literal
+  // error text to appear in synthesized output or breaks structured parsing.
+  let _hadModelError = false;
+  const _filteredPhaseOutputs = input.phaseOutputs.map(p => {
+    if (typeof p.output === "string" && /^\[MODEL ERROR\]:/.test(p.output)) {
+      console.log(`[SYNTHESIZER] Stripped model-error placeholder for session ${input.sessionId ?? "unknown"}, phase ${p.phaseId}`);
+      _hadModelError = true;
+      return { ...p, output: "" };
+    }
+    return p;
+  });
+  const _inputWithCleanPhases: SynthesisInput = _hadModelError
+    ? { ...input, phaseOutputs: _filteredPhaseOutputs }
+    : input;
+
   // Task #1576 CR: Resolve ASS ONCE at dispatch. Flag is read here — never re-read inside builders.
   // Builders receive a pre-resolved input so _resolveAssState() only checks the field, not the flag.
   const _assV1Enabled = featureFlags.authoritativeSynthesisStateV1;
-  let _preResolved = _assV1Enabled ? (input.authoritativeSynthesisState ?? null) : null;
+  let _preResolved = _assV1Enabled ? (_inputWithCleanPhases.authoritativeSynthesisState ?? null) : null;
   if (_preResolved != null && !_assHasGoverningFields(_preResolved)) {
     console.log(`[ASS] builder failed or returned empty — falling back to legacy synthesis path`);
     _preResolved = null;
   }
-  const _dispatchInput: SynthesisInput = (_preResolved === input.authoritativeSynthesisState)
-    ? input
-    : { ...input, authoritativeSynthesisState: _preResolved };
+  const _dispatchInput: SynthesisInput = (_preResolved === _inputWithCleanPhases.authoritativeSynthesisState)
+    ? _inputWithCleanPhases
+    : { ..._inputWithCleanPhases, authoritativeSynthesisState: _preResolved };
 
   try {
     const result = await _synthesizeFinalAnswerImpl(_dispatchInput);
