@@ -389,6 +389,9 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
   const [generatedImage, setGeneratedImage] = useState<{ imageBase64: string; prompt: string } | null>(null);
   const [showIpModal, setShowIpModal] = useState(false);
   const [ipDocument, setIpDocument] = useState<string | null>(null);
+  const [innerWorkingsOpen, setInnerWorkingsOpen] = useState(false);
+  const [innerWorkingsTrace, setInnerWorkingsTrace] = useState<string | null>(null);
+  const [innerWorkingsLoading, setInnerWorkingsLoading] = useState(false);
   const [mobileTab, setMobileTab] = useState<"baseline" | "protocol">("baseline");
   const [baselineExpanded, setBaselineExpanded] = useState(false);
   const [exportingFullPdf, setExportingFullPdf] = useState(false);
@@ -1496,6 +1499,69 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
 
       {showSection("certification") && isTerminal && status?.phaseTimeline && (
         <PhaseBreakdownSection phaseTimeline={status.phaseTimeline} isAdmin={!!isAdmin} />
+      )}
+
+      {isAdmin && runState === "completed" && sessionId && (
+        <div className="glass-panel rounded-xl overflow-hidden" style={{ border: "1px solid rgba(255,165,0,0.12)" }}>
+          <button
+            onClick={async () => {
+              const next = !innerWorkingsOpen;
+              setInnerWorkingsOpen(next);
+              if (next && !innerWorkingsTrace && !innerWorkingsLoading) {
+                setInnerWorkingsLoading(true);
+                try {
+                  const res = await fetch(`/api/public/session/${sessionId}/view`, { credentials: "include" });
+                  if (res.ok) {
+                    const json = await res.json();
+                    setInnerWorkingsTrace(json.adminRawOutput || null);
+                  }
+                } catch {
+                  setInnerWorkingsTrace(null);
+                } finally {
+                  setInnerWorkingsLoading(false);
+                }
+              }
+            }}
+            className="w-full flex items-center justify-between px-4 py-3 transition-opacity hover:opacity-80"
+            style={{ background: "none", border: "none", cursor: "pointer" }}
+            data-testid="toggle-admin-inner-workings"
+          >
+            <div className="flex items-center gap-2">
+              <Microscope className="w-3.5 h-3.5" style={{ color: "rgba(255,165,0,0.60)" }} />
+              <span className="text-[11px] font-mono" style={{ color: "rgba(255,165,0,0.70)" }}>Inner workings</span>
+            </div>
+            {innerWorkingsOpen
+              ? <ChevronDown className="w-3.5 h-3.5" style={{ color: "rgba(255,165,0,0.40)" }} />
+              : <ChevronRight className="w-3.5 h-3.5" style={{ color: "rgba(255,165,0,0.40)" }} />}
+          </button>
+          {innerWorkingsOpen && (
+            <div className="px-4 pb-4 border-t" style={{ borderColor: "rgba(255,165,0,0.08)" }}>
+              {innerWorkingsLoading ? (
+                <div className="flex items-center gap-2 pt-3" style={{ color: "rgba(255,255,255,0.35)" }}>
+                  <Loader2 className="w-3 h-3 animate-spin" />
+                  <span className="text-[11px] font-mono">Loading trace…</span>
+                </div>
+              ) : innerWorkingsTrace ? (
+                <pre
+                  className="text-[11px] font-mono leading-relaxed mt-3 overflow-auto"
+                  style={{
+                    color: "rgba(255,255,255,0.52)",
+                    maxHeight: "520px",
+                    whiteSpace: "pre-wrap",
+                    wordBreak: "break-word",
+                  }}
+                  data-testid="admin-inner-workings-trace"
+                >
+                  {innerWorkingsTrace}
+                </pre>
+              ) : (
+                <div className="pt-3 text-[11px] font-mono" style={{ color: "rgba(255,255,255,0.30)" }}>
+                  No raw trace available for this session.
+                </div>
+              )}
+            </div>
+          )}
+        </div>
       )}
 
       {showSection("actions") && isAdmin && runState === "completed" && sessionId && (

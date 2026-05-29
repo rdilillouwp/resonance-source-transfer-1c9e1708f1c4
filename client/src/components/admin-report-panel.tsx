@@ -260,19 +260,51 @@ function AdminSection({
   );
 }
 
-function Section1FinalDecision({ data }: { data: AdminSessionData }) {
-  const output = data.protocolOutput || data.adminRawOutput || null;
-
+function RawTraceToggle({ adminRawOutput }: { adminRawOutput?: string | null }) {
+  const [open, setOpen] = useState(false);
+  if (!adminRawOutput) return null;
   return (
-    <AdminSection icon={FileText} title="Final Decision Output" subtitle="Full structured protocol output" testId="admin-section-1-decision" defaultOpen>
+    <div className="mt-3">
+      <button
+        onClick={() => setOpen(v => !v)}
+        className="flex items-center gap-1.5 transition-opacity hover:opacity-70"
+        style={{ color: "rgba(255,165,0,0.55)", background: "none", border: "none", cursor: "pointer", fontFamily: "ui-monospace, monospace", fontSize: "10px", letterSpacing: "0.05em" }}
+        data-testid="toggle-raw-trace"
+      >
+        {open ? <ChevronDown className="w-3 h-3" /> : <ChevronRight className="w-3 h-3" />}
+        Raw phase trace
+      </button>
+      {open && (
+        <pre
+          className="text-xs font-mono leading-relaxed rounded-lg p-4 overflow-auto mt-2"
+          style={{
+            background: "rgba(255,165,0,0.025)",
+            color: "rgba(255,255,255,0.52)",
+            border: "1px solid rgba(255,165,0,0.09)",
+            maxHeight: "520px",
+            whiteSpace: "pre-wrap",
+            wordBreak: "break-word",
+          }}
+          data-testid="admin-raw-trace-text"
+        >
+          {adminRawOutput}
+        </pre>
+      )}
+    </div>
+  );
+}
+
+function Section1FinalDecision({ data }: { data: AdminSessionData }) {
+  return (
+    <AdminSection icon={FileText} title="Final Decision Output" subtitle="User-facing answer — identical to what the public sees" testId="admin-section-1-decision" defaultOpen>
       <AdminField label="Session Status" value={data.status} />
       <AdminField label="Output Status" value={data.outputStatus ?? "N/A"} />
       <AdminField label="Display Mode" value={data.displayMode} />
       <AdminField label="Rendered Compression Level" value={data.renderedCompressionLevel} />
-      {output ? (
+      {data.protocolOutput ? (
         <div>
           <span className="text-[10px] uppercase tracking-widest font-medium block mb-2" style={{ color: "rgba(0,229,255,0.40)" }}>
-            Protocol Output (Uncompressed)
+            Final Answer
           </span>
           <pre
             className="text-xs font-mono leading-relaxed rounded-lg p-4 overflow-auto"
@@ -286,12 +318,16 @@ function Section1FinalDecision({ data }: { data: AdminSessionData }) {
             }}
             data-testid="admin-protocol-output-text"
           >
-            {output}
+            {data.protocolOutput}
           </pre>
+          <RawTraceToggle adminRawOutput={data.adminRawOutput} />
         </div>
       ) : (
-        <div className="text-sm font-mono" style={{ color: "rgba(255,255,255,0.35)" }}>
-          No protocol output available for this session.
+        <div className="space-y-2">
+          <div className="text-sm font-mono" style={{ color: "rgba(255,255,255,0.35)" }}>
+            No protocol output available for this session.
+          </div>
+          <RawTraceToggle adminRawOutput={data.adminRawOutput} />
         </div>
       )}
     </AdminSection>
