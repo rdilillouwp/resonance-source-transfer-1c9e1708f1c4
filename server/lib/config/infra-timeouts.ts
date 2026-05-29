@@ -125,3 +125,26 @@ export const POOL_CONFIG = {
   max:              readPoolInt("PG_POOL_MAX",              20,     1,    PG_POOL_MAX_UPPER),
   idleTimeoutMs:    readPoolInt("PG_POOL_IDLE_TIMEOUT_MS", 30_000, 1000, PG_POOL_IDLE_UPPER),
 } as const;
+
+// ─── SSE socket-timeout helper ────────────────────────────────────────────────
+
+/**
+ * Task #1735 — Exempt a long-lived SSE stream from Node.js per-request timeout.
+ *
+ * `httpServer.requestTimeout` (currently 600 s) applies to every HTTP request,
+ * including SSE streams that are intentionally kept open for the duration of a
+ * multi-phase AI run (which can exceed 10 minutes).  Calling
+ * `req.socket?.setTimeout(0)` disables the per-socket read timeout for *this
+ * specific connection only*, leaving the global requestTimeout intact for all
+ * normal non-streaming routes.
+ *
+ * IMPORTANT: This MUST be called immediately after `res.flushHeaders()` on
+ * every SSE-emitting route.  The `: keep-alive` comment ping (every 30 s) is
+ * still needed for proxy-layer idle timeouts and should remain in place — this
+ * helper only addresses Node's own per-request kill.
+ *
+ * @param req  The Express / Node IncomingMessage for the SSE route.
+ */
+export function exemptStreamFromRequestTimeout(req: { socket?: { setTimeout?: (ms: number) => void } | null }): void {
+  req.socket?.setTimeout?.(0);
+}

@@ -51,6 +51,7 @@ import {
   WATCHDOG_THRESHOLD_MAX,
   PG_POOL_MAX_UPPER,
   PG_POOL_IDLE_UPPER,
+  exemptStreamFromRequestTimeout,
 } from "../../server/lib/config/infra-timeouts";
 
 import { decideStuckFinalizationAction } from "../../server/lib/runtime/output-tail-cleanup";
@@ -489,5 +490,52 @@ describe("getMaxConcurrent — live concurrency-throttle module", () => {
     if (!process.env.MAX_AI_CONCURRENT_SESSIONS && !process.env.MAX_CONCURRENT_AI_CALLS) {
       expect(val).toBe(8);
     }
+  });
+});
+
+// ─── 11: exemptStreamFromRequestTimeout — Task #1735 ─────────────────────────
+
+describe("exemptStreamFromRequestTimeout — SSE socket-timeout exemption helper", () => {
+  it("calls socket.setTimeout(0) on the request socket", () => {
+    const mockSetTimeout = vi.fn();
+    const req = { socket: { setTimeout: mockSetTimeout } };
+    exemptStreamFromRequestTimeout(req);
+    expect(mockSetTimeout).toHaveBeenCalledOnce();
+    expect(mockSetTimeout).toHaveBeenCalledWith(0);
+  });
+
+  it("does not throw when socket is null", () => {
+    const req = { socket: null };
+    expect(() => exemptStreamFromRequestTimeout(req)).not.toThrow();
+  });
+
+  it("does not throw when socket is undefined", () => {
+    const req = {};
+    expect(() => exemptStreamFromRequestTimeout(req)).not.toThrow();
+  });
+
+  it("does not throw when socket.setTimeout is missing", () => {
+    const req = { socket: {} };
+    expect(() => exemptStreamFromRequestTimeout(req)).not.toThrow();
+  });
+
+  it("passes 0 — not any other value — to disable the timeout", () => {
+    const calls: number[] = [];
+    const req = { socket: { setTimeout: (ms: number) => calls.push(ms) } };
+    exemptStreamFromRequestTimeout(req);
+    expect(calls).toEqual([0]);
+  });
+
+  it("session-stream route source includes the exemptStreamFromRequestTimeout call after flushHeaders", async () => {
+    // Grep-based: verify the actual source text of routes.ts includes the call
+    // in the correct position relative to flushHeaders() on the SSE route.
+    const fs = await import("fs");
+    const src = fs.readFileSync("server/routes.ts", "utf8");
+    const flushIdx = src.indexOf("res.flushHeaders();\n    // Task #1735");
+    const exemptIdx = src.indexOf("exemptStreamFromRequestTimeout(req)");
+    expect(flushIdx).toBeGreaterThan(-1);
+    expect(exemptIdx).toBeGreaterThan(-1);
+    // The exempt call must come after flushHeaders in the file
+    expect(exemptIdx).toBeGreaterThan(flushIdx);
   });
 });

@@ -86,6 +86,10 @@ export function registerChatRoutes(app: Express): void {
       res.setHeader("Content-Type", "text/event-stream");
       res.setHeader("Cache-Control", "no-cache");
       res.setHeader("Connection", "keep-alive");
+      res.flushHeaders();
+      // Task #1735 — disable Node's per-request timeout for this SSE connection.
+      const { exemptStreamFromRequestTimeout } = await import("../../lib/config/infra-timeouts");
+      exemptStreamFromRequestTimeout(req);
 
       // Stream response from OpenAI
       const stream = await openai.chat.completions.create({

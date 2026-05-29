@@ -98,6 +98,10 @@ export function registerAudioRoutes(app: Express): void {
       res.setHeader("Content-Type", "text/event-stream");
       res.setHeader("Cache-Control", "no-cache");
       res.setHeader("Connection", "keep-alive");
+      res.flushHeaders();
+      // Task #1735 — disable Node's per-request timeout for this SSE connection.
+      const { exemptStreamFromRequestTimeout } = await import("../../lib/config/infra-timeouts");
+      exemptStreamFromRequestTimeout(req);
 
       res.write(`data: ${JSON.stringify({ type: "user_transcript", data: userTranscript })}\n\n`);
 

@@ -6654,6 +6654,11 @@ export async function registerRoutes(
     res.setHeader("Connection", "keep-alive");
     res.setHeader("X-Accel-Buffering", "no");
     res.flushHeaders();
+    // Task #1735 — disable Node's per-request timeout for this SSE connection.
+    // requestTimeout (600 s) would kill the stream after 10 min; setting the
+    // socket timeout to 0 exempts only this socket without touching any other route.
+    const { exemptStreamFromRequestTimeout } = await import("./lib/config/infra-timeouts");
+    exemptStreamFromRequestTimeout(req);
 
     // Send the current snapshot so a fresh connection can immediately
     // reconcile without waiting for the next state transition.

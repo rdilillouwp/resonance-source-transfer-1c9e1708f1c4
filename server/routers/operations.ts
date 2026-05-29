@@ -375,6 +375,9 @@ router.post("/api/admin/evaluation/run", async (req, res) => {
     res.setHeader("Connection", "keep-alive");
     res.setHeader("X-Accel-Buffering", "no");
     res.flushHeaders();
+    // Task #1735 — disable Node's per-request timeout for this SSE connection.
+    const { exemptStreamFromRequestTimeout } = await import("../lib/config/infra-timeouts");
+    exemptStreamFromRequestTimeout(req);
 
     const baseUrl = `http://127.0.0.1:${process.env.PORT || 5000}`;
 
