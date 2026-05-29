@@ -134,10 +134,11 @@ function StrengthBar({
   testId,
 }: {
   label: string;
-  level: StrengthLevel;
+  level: StrengthLevel | null;
   barColor: string;
   testId: string;
 }) {
+  if (!level) return null;
   return (
     <div className="flex items-center gap-3" data-testid={testId}>
       <span
@@ -320,6 +321,18 @@ export function PublicationStateBanner(props: PublicationStateBannerProps) {
         >
           {view.summaryMicrocopy}
         </p>
+
+        {/* 3b. Withheld caption — "never blame the user" framing for soft;
+                primary explanation for serious is carried by summaryMicrocopy */}
+        {view.captionText && (
+          <p
+            className="text-sm leading-relaxed"
+            style={{ color: visual.captionFg, opacity: 0.78 }}
+            data-testid={`${testId}-withheld-caption`}
+          >
+            {view.captionText}
+          </p>
+        )}
 
         {/* 4 + 5. Strength bars + legend — advisory only */}
         {view.strengthBars && (

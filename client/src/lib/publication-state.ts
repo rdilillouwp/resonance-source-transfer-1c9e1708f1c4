@@ -30,8 +30,10 @@ export type WithheldVariant = "soft" | "serious";
 export type StrengthLevel = "High" | "Moderate" | "Limited";
 
 export interface StrengthBars {
-  reasoningStrength: StrengthLevel;
-  realWorldPredictability: StrengthLevel;
+  /** null when confidenceScore was not provided — bar is suppressed. */
+  reasoningStrength: StrengthLevel | null;
+  /** null when integrityScore was not provided — bar is suppressed. */
+  realWorldPredictability: StrengthLevel | null;
 }
 
 export interface PublicationStateInput {
@@ -68,6 +70,13 @@ export interface PublicationStateBannerData {
   resultSummaryHeader: string;
   /** One-sentence microcopy always visible directly under the badge. */
   summaryMicrocopy: string;
+  /**
+   * Additional caption for withheld states shown below summaryMicrocopy.
+   * Soft: "never blame the user" framing sentence.
+   * Serious: the primary explanation (summaryMicrocopy is empty-ish).
+   * Null for non-withheld.
+   */
+  captionText: string | null;
   /** High/Moderate/Limited bars from score thresholds. Only populated for advisory. */
   strengthBars: StrengthBars | null;
   /** Expandable detail. Only populated for advisory. */
@@ -125,8 +134,9 @@ function deriveStrengthBars(input: PublicationStateInput): StrengthBars | null {
   const predictability = scoreToLevel(input.integrityScore);
   if (!reasoning && !predictability) return null;
   return {
-    reasoningStrength: reasoning ?? "Moderate",
-    realWorldPredictability: predictability ?? "Moderate",
+    // null means "score not available" — bar is suppressed in the UI.
+    reasoningStrength: reasoning,
+    realWorldPredictability: predictability,
   };
 }
 
@@ -182,10 +192,22 @@ function deriveMicrocopy(
     case "withheld":
       return variant === "soft"
         ? "Some important factors about this situation remain unknown."
-        : "The available information does not support a reliable conclusion.";
+        : "The system could not produce a result it could stand behind for this question.";
     case "failed":
       return "This run did not produce an analysis.";
   }
+}
+
+// ─── Withheld caption ────────────────────────────────────────────────────
+
+function deriveCaption(
+  state: PublicationStateView,
+  variant: WithheldVariant | null,
+): string | null {
+  if (state !== "withheld") return null;
+  return variant === "soft"
+    ? "The available information does not yet support a reliable conclusion. This is about the situation, not the question."
+    : null;
 }
 
 // ─── Recommended next step ────────────────────────────────────────────────
@@ -346,6 +368,7 @@ export function derivePublicationStateView(
     label: deriveLabel(state, withheldVariant),
     resultSummaryHeader: deriveSummaryHeader(state, withheldVariant),
     summaryMicrocopy: deriveMicrocopy(state, withheldVariant),
+    captionText: deriveCaption(state, withheldVariant),
     strengthBars: state === "advisory" ? deriveStrengthBars(input) : null,
     advisoryReason: state === "advisory" ? resolveAdvisoryReason(input) : null,
     recommendedNextStep: deriveRecommendedNextStep(state, withheldVariant),

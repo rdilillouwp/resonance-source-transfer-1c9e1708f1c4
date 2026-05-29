@@ -122,6 +122,13 @@ export interface RunOutcomeCardProps {
   onSendReport?: () => void;
 }
 
+function scoreToLabel(score: number | null): "High" | "Moderate" | "Limited" | null {
+  if (score == null) return null;
+  if (score >= 70) return "High";
+  if (score >= 40) return "Moderate";
+  return "Limited";
+}
+
 export function RunOutcomeCard({ status, userInput, sessionId, onRetry, onSendReport }: RunOutcomeCardProps) {
   // Fail-closed: an absent status object resolves to the withheld-safe row.
   const safeStatus: Partial<PublicStatus> = status ?? {};
@@ -324,7 +331,7 @@ export function RunOutcomeCard({ status, userInput, sessionId, onRetry, onSendRe
         {/* Slot 8: confidence + integrity chip + action row */}
         <div className="flex items-center justify-between flex-wrap gap-3 pt-2 border-t border-white/5">
           <div className="flex items-center gap-3 text-[11px] font-mono text-white/55">
-            {integrity != null && (
+            {integrity != null && scoreToLabel(integrity) != null && (
               <Popover>
                 <PopoverTrigger asChild>
                   <button
@@ -332,15 +339,15 @@ export function RunOutcomeCard({ status, userInput, sessionId, onRetry, onSendRe
                     data-testid="chip-integrity"
                     className="cursor-help underline-offset-2 underline decoration-dotted decoration-white/25 text-[11px] font-mono text-white/55"
                   >
-                    Integrity: {integrity}%
+                    Predictability: {scoreToLabel(integrity)}
                   </button>
                 </PopoverTrigger>
                 <PopoverContent side="top" className="max-w-[260px] text-xs px-3 py-2 border-cyan-500/20 bg-[#0b1018] text-cyan-200/70">
-                  Integrity measures how well each step of the analysis is grounded in the prior step's evidence. Higher means stronger end-to-end traceability.
+                  How consistently the analysis holds up across all steps. High means the reasoning is stable end-to-end.
                 </PopoverContent>
               </Popover>
             )}
-            {confidence != null && (
+            {confidence != null && scoreToLabel(confidence) != null && (
               <Popover>
                 <PopoverTrigger asChild>
                   <button
@@ -348,11 +355,11 @@ export function RunOutcomeCard({ status, userInput, sessionId, onRetry, onSendRe
                     data-testid="chip-confidence"
                     className="cursor-help underline-offset-2 underline decoration-dotted decoration-white/25 text-[11px] font-mono text-white/55"
                   >
-                    Confidence: {confidence}%
+                    Reasoning: {scoreToLabel(confidence)}
                   </button>
                 </PopoverTrigger>
                 <PopoverContent side="top" className="max-w-[260px] text-xs px-3 py-2 border-cyan-500/20 bg-[#0b1018] text-cyan-200/70">
-                  Confidence reflects how strongly the model's own consistency checks support a single, coherent conclusion. Higher means fewer internal contradictions.
+                  How strongly the analysis's own internal checks support a single, coherent conclusion. High means fewer contradictions.
                 </PopoverContent>
               </Popover>
             )}
