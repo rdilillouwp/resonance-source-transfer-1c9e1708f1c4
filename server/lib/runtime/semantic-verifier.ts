@@ -1,6 +1,7 @@
 import { createHash } from "crypto";
 import { callModel } from "./providers";
 import { recordPhaseDegradation } from "./phase-degradation-tracker";
+import { featureFlags } from "./feature-flags";
 import type { PhaseDegradation } from "@shared/canonical-types";
 
 export type SemanticVerdict = "pass" | "repairable" | "major_failure" | "skip";
@@ -71,6 +72,11 @@ export async function runInterPhaseSemanticVerification(
   priorOutputsSummary: string,
   userInput: string,
   totalPhasesInRoute: number,
+  // Task #1752 — optional BYOK OpenAI key. Only forwarded when the session
+  // provider is "openai" AND featureFlags.semanticVerifierUsesByok is ON.
+  // Anthropic/Gemini BYOK keys must NOT be passed here — they cannot
+  // authenticate against the OpenAI API.
+  userApiKey?: string,
 ): Promise<SemanticVerificationResult> {
   if (totalPhasesInRoute <= MIN_PHASES_FOR_VERIFICATION - 1) {
     return {
@@ -105,7 +111,7 @@ export async function runInterPhaseSemanticVerification(
     return inflight;
   }
 
-  const verificationPromise = _runVerification(sessionId, currentPhaseId, currentOutput, priorOutputsSummary, userInput);
+  const verificationPromise = _runVerification(sessionId, currentPhaseId, currentOutput, priorOutputsSummary, userInput, userApiKey);
   _verificationCache.set(idempotencyKey, verificationPromise);
   return verificationPromise;
 }
@@ -116,13 +122,14 @@ async function _runVerification(
   currentOutput: string,
   priorOutputsSummary: string,
   userInput: string,
+  userApiKey?: string,
 ): Promise<SemanticVerificationResult> {
   const truncatedPrior = priorOutputsSummary.slice(0, 4000);
   const truncatedCurrent = currentOutput.slice(0, 3000);
   const truncatedInput = userInput.slice(0, 1000);
 
   try {
-    const firstResult = await callWithTimeout(truncatedInput, truncatedPrior, truncatedCurrent, currentPhaseId);
+    const firstResult = await callWithTimeout(truncatedInput, truncatedPrior, truncatedCurrent, currentPhaseId, undefined, userApiKey);
 
     if (firstResult.verdict === "pass") {
       console.log(`[SEMANTIC-VERIFY] Session ${sessionId} phase ${currentPhaseId}: coherence=${firstResult.coherenceScore}/10, verdict=pass`);
@@ -139,6 +146,7 @@ async function _runVerification(
           truncatedCurrent,
           currentPhaseId,
           firstResult.reason,
+          userApiKey,
         );
 
         console.log(`[SEMANTIC-VERIFY] Session ${sessionId} phase ${currentPhaseId}: retry coherence=${retryResult.coherenceScore}/10, verdict=${retryResult.verdict}`);
@@ -215,10 +223,22 @@ async function callWithTimeout(
   truncatedCurrent: string,
   currentPhaseId: string,
   failureContext?: string,
+  // Task #1752 — user OpenAI key for BYOK sessions (openai provider only).
+  // When set AND featureFlags.semanticVerifierUsesByok is ON, this key is
+  // forwarded to callModel so the call is billed to the user rather than the
+  // operator. Anthropic/Gemini keys must never reach this parameter.
+  userApiKey?: string,
 ): Promise<SemanticVerificationResult> {
   const userContent = failureContext
     ? `RETRY — previous verification found: ${failureContext}\n\nRe-evaluate with this context.\n\nUSER INPUT:\n${truncatedInput}\n\nPRIOR PHASE OUTPUTS (summary):\n${truncatedPrior}\n\nCURRENT PHASE OUTPUT (${currentPhaseId}):\n${truncatedCurrent}`
     : `USER INPUT:\n${truncatedInput}\n\nPRIOR PHASE OUTPUTS (summary):\n${truncatedPrior}\n\nCURRENT PHASE OUTPUT (${currentPhaseId}):\n${truncatedCurrent}`;
+
+  // Task #1752 — use BYOK key only when flag is ON and a key was supplied.
+  // We set openAiUserApiKey (NOT userApiKey) so dispatchProviderCall forwards
+  // it safely to callOpenAI without risking cross-provider key contamination
+  // in failover paths. userApiKey carries the session's primary provider key
+  // which may be an Anthropic/Gemini key — it must never reach callOpenAI.
+  const effectiveOpenAiUserApiKey = featureFlags.semanticVerifierUsesByok ? userApiKey : undefined;
 
   const modelCallPromise = callModel({
     provider: "openai",
@@ -229,6 +249,7 @@ async function callWithTimeout(
     ],
     maxTokens: SEMANTIC_VERIFICATION_MAX_TOKENS,
     skipInspection: true,
+    ...(effectiveOpenAiUserApiKey ? { openAiUserApiKey: effectiveOpenAiUserApiKey } : {}),
   });
 
   const timeoutPromise = new Promise<never>((_, reject) => {

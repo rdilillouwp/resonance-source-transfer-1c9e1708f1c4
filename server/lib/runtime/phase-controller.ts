@@ -10263,6 +10263,9 @@ async function advanceSessionInner(
           });
         } else {
           // Not a durable duplicate — run verification normally (in-process cache also applies).
+          // Task #1752 — pass userApiKey only when the session provider is "openai" so
+          // BYOK OpenAI sessions are billed to the user key. Anthropic/Gemini BYOK keys
+          // cannot authenticate against OpenAI and must not be forwarded here.
           semanticResult = await runInterPhaseSemanticVerification(
             sessionId,
             currentPhase.id,
@@ -10270,6 +10273,7 @@ async function advanceSessionInner(
             priorOutputSummary,
             userInput,
             totalPhasesInRoute,
+            provider === "openai" ? userApiKey : undefined,
           );
         }
 
@@ -10290,6 +10294,7 @@ async function advanceSessionInner(
             const retryResult = await executePhase(semanticRetryCtx);
 
             if (retryResult.status === "passed" && retryResult.output) {
+              // Task #1752 — same BYOK key routing as the first call above.
               const retryVerification = await runInterPhaseSemanticVerification(
                 sessionId,
                 currentPhase.id,
@@ -10297,6 +10302,7 @@ async function advanceSessionInner(
                 priorOutputSummary,
                 userInput,
                 totalPhasesInRoute,
+                provider === "openai" ? userApiKey : undefined,
               );
 
               if (retryVerification.verdict === "pass" || retryVerification.coherenceScore > semanticResult.coherenceScore) {

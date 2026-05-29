@@ -197,7 +197,47 @@ export async function callOpenAI(
   // source aborts the underlying request. Existing callers that pass no
   // signal rely solely on the configured timeout ceiling.
   externalSignal?: AbortSignal,
+  // Task #1752 — optional BYOK OpenAI key. When provided, a per-call client
+  // is created with this key and used directly, bypassing the operator
+  // integration/fallback routing. Only passed when the session provider is
+  // "openai" and the user supplied their own key via BYOK.
+  userApiKey?: string,
 ): Promise<ModelCallResult> {
+  // Task #1752 — BYOK fast path: if the caller supplied a user OpenAI key,
+  // create a per-call client and use it directly. This bypasses the operator
+  // integration/fallback routing entirely so the call is billed to the user,
+  // not the operator. The same abort/timeout wiring applies.
+  if (userApiKey) {
+    const CALL_TIMEOUT_MS = resolveProviderCallTimeoutMs();
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), CALL_TIMEOUT_MS);
+    let detachExternalByok: (() => void) | null = null;
+    if (externalSignal) {
+      if (externalSignal.aborted) {
+        controller.abort();
+      } else {
+        const onAbort = () => controller.abort();
+        externalSignal.addEventListener("abort", onAbort, { once: true });
+        detachExternalByok = () => externalSignal.removeEventListener("abort", onAbort);
+      }
+    }
+    const byokClient = new OpenAI({ apiKey: userApiKey, maxRetries: 0, timeout: CALL_TIMEOUT_MS });
+    try {
+      return await doCallWithRetry(byokClient, messages, model, maxTokens, controller.signal, REPLIT_RETRY_ATTEMPTS, REPLIT_RETRY_BASE_DELAY_MS);
+    } catch (error: unknown) {
+      if (controller.signal.aborted || (error instanceof Error && error.name === "AbortError")) {
+        if (externalSignal?.aborted) {
+          throw new Error("Provider call cancelled by caller (synthesis rung wall-clock kill or watchdog reap)");
+        }
+        throw new Error(`Phase execution timed out after ${CALL_TIMEOUT_MS / 1000}s`);
+      }
+      throw error;
+    } finally {
+      clearTimeout(timeoutId);
+      if (detachExternalByok) detachExternalByok();
+    }
+  }
+
   // Task #1543 — read fresh per-call so a runtime PROVIDER_CALL_TIMEOUT_MS
   // env change takes effect without a process restart.
   const CALL_TIMEOUT_MS = resolveProviderCallTimeoutMs();

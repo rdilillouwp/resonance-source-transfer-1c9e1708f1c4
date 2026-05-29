@@ -269,6 +269,21 @@ export interface ProviderCallOptions {
    * source aborts the fetch.
    */
   signal?: AbortSignal;
+  /**
+   * Task #1752 — explicit BYOK OpenAI user API key for call sites that
+   * always target OpenAI and need to bill the user rather than the operator
+   * (e.g. the inter-phase semantic verifier).
+   *
+   * IMPORTANT: This field is intentionally separate from `userApiKey`.
+   * `userApiKey` carries the session's primary provider key, which may be
+   * an Anthropic or Gemini key. Forwarding that key to callOpenAI during
+   * provider failover would cause authentication failures. `openAiUserApiKey`
+   * is only set by call sites that (a) always use provider="openai" and (b)
+   * have already confirmed the key belongs to OpenAI (e.g. BYOK provider is
+   * "openai"). dispatchProviderCall passes this field — and only this field —
+   * to callOpenAI as the BYOK key. Retry/failover paths must never set this.
+   */
+  openAiUserApiKey?: string;
 }
 
 // Task #907 — `effectiveModel` is the single source of truth: callers may
@@ -282,12 +297,17 @@ async function dispatchProviderCall(
   options: ProviderCallOptions,
   effectiveModel: string,
 ): Promise<ModelCallResult> {
-  const { provider, messages, maxTokens, userApiKey, signal } = options;
+  const { provider, messages, maxTokens, userApiKey, signal, openAiUserApiKey } = options;
   switch (provider) {
     case "openai":
       // Task #1104 — callOpenAI's externalSignal is the 4th parameter.
       // Threading `signal` here lets a synthesizer rung kill the fetch.
-      return callOpenAI(messages, effectiveModel, maxTokens, signal);
+      // Task #1752 — pass openAiUserApiKey (5th param, NOT userApiKey) so
+      // only explicitly OpenAI-targeted BYOK calls use the user key. The
+      // generic `userApiKey` field carries the session's primary provider
+      // key (Anthropic/Gemini for non-OpenAI BYOK sessions) and must never
+      // be forwarded to callOpenAI — that would break failover auth.
+      return callOpenAI(messages, effectiveModel, maxTokens, signal, openAiUserApiKey);
     case "anthropic": {
       const apiKey = resolveServerApiKey(provider) ?? userApiKey;
       if (!apiKey) throw new Error("Anthropic is not available: no server API key is configured and no user API key was provided.");
@@ -304,7 +324,7 @@ async function dispatchProviderCall(
 }
 
 export async function callModel(options: ProviderCallOptions): Promise<ModelCallResult> {
-  const { provider, messages, model, maxTokens, userApiKey, skipInspection, phaseId, subcallType, attempt, noCoalesce } = options;
+  const { provider, messages, model, maxTokens, userApiKey, skipInspection, phaseId, subcallType, attempt, noCoalesce, openAiUserApiKey } = options;
 
   if (!skipInspection) {
     inspectOutgoingPrompt(messages);
@@ -325,11 +345,16 @@ export async function callModel(options: ProviderCallOptions): Promise<ModelCall
   // different fingerprints and therefore distinct upstream executions —
   // preventing any cross-tenant request collapse. Credential material
   // is hashed (sha256), never stored or logged in raw form.
+  //
+  // Task #1752 — when openAiUserApiKey is set (semantic verifier BYOK path),
+  // derive the credential scope from the user key rather than the operator
+  // key so calls from different BYOK users with the same prompt do not
+  // coalesce. effectiveServerKey is bypassed in this case.
   const effectiveServerKey = resolveServerApiKey(provider);
-  const credentialScope = deriveCredentialScope(
-    provider,
-    effectiveServerKey ?? userApiKey,
-  );
+  const credentialKeyForScope = (provider === "openai" && openAiUserApiKey)
+    ? openAiUserApiKey
+    : (effectiveServerKey ?? userApiKey);
+  const credentialScope = deriveCredentialScope(provider, credentialKeyForScope);
   // Single-source-of-truth model resolution — used by BOTH the
   // fingerprint and the dispatcher so they cannot disagree.
   const effectiveModel = model ?? getDefaultModelForProvider(provider);

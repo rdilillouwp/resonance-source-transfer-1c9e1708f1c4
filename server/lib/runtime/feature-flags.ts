@@ -283,6 +283,25 @@ export const featureFlags = {
   get prePublicationEvidenceAlignmentV1(): boolean {
     return readBoolEnv("PRE_PUBLICATION_EVIDENCE_ALIGNMENT_V1", true);
   },
+  /**
+   * SEMANTIC_VERIFIER_USES_BYOK — Task #1752 BYOK cost-isolation fix.
+   *
+   * When ON (default), BYOK sessions whose provider is `openai` will use the
+   * user-supplied OpenAI API key for inter-phase semantic verification calls,
+   * correctly attributing those costs to the user rather than the operator.
+   * BYOK sessions using Anthropic or Gemini continue to use the operator key
+   * for verification (those keys cannot authenticate against the OpenAI API).
+   * Server-key sessions are unaffected — they always use the operator key.
+   *
+   * Set `SEMANTIC_VERIFIER_USES_BYOK=0` to revert to the prior behavior where
+   * the operator key is always used for verification regardless of BYOK state.
+   *
+   * Non-cached: re-read on every access so operators can toggle at runtime
+   * without a process restart.
+   */
+  get semanticVerifierUsesByok(): boolean {
+    return readBoolEnv("SEMANTIC_VERIFIER_USES_BYOK", true);
+  },
 };
 
 /**
