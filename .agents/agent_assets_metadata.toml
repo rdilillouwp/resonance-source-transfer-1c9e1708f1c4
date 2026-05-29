@@ -2796,3 +2796,9 @@ id = "IdBam0TW3gXT4JLvNgctW"
 uri = "file://FEATURE_INTEGRITY_AUDIT_2026-05-27.md"
 type = "text"
 title = "Feature Integrity Audit 2026-05-27"
+
+[[outputs]]
+id = "AM-w5CG-13O0n9nsPkJcd"
+uri = "file://load-test-results/SHOWCASE_COMBINED.md"
+type = "text"
+title = "RESONANCE Showcase Run — 10 Parallel Sessions"

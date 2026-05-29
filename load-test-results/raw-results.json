@@ -1,0 +1,92 @@
+[
+  {
+    "idx": 0,
+    "id": 2536,
+    "prompt": "Approve this high-risk vendor with weak SOC2 controls or block the integration entirely?",
+    "status": "completed_with_errors",
+    "publicationState": "advisory",
+    "output": null,
+    "raw": "userInput,finalOutput,sanitizedOutput,standardOutput,outputBundle,symbolExtractions,perspectiveAnalysis,compressionAudit,constraintSelection,decisionStackDetail,auditLogReconstruction,runtimeCandidate,sourceDocumentMeta,session"
+  },
+  {
+    "idx": 1,
+    "id": 2542,
+    "prompt": "A founder: Burn $120k/month. Runway: 4 months. Growth: flat. Morale: declining. Investors disagree. Shut down or continue?",
+    "status": "completed_with_errors",
+    "publicationState": "advisory",
+    "output": null,
+    "raw": "userInput,finalOutput,sanitizedOutput,standardOutput,outputBundle,symbolExtractions,perspectiveAnalysis,compressionAudit,constraintSelection,decisionStackDetail,auditLogReconstruction,runtimeCandidate,sourceDocumentMeta,session"
+  },
+  {
+    "idx": 2,
+    "id": 2535,
+    "prompt": "You have two job offers — $180k stable vs $90k startup with equity. $20k savings, no safety net. What should you do?",
+    "status": "completed_with_errors",
+    "publicationState": "advisory",
+    "output": null,
+    "raw": "userInput,finalOutput,sanitizedOutput,standardOutput,outputBundle,symbolExtractions,perspectiveAnalysis,compressionAudit,constraintSelection,decisionStackDetail,auditLogReconstruction,runtimeCandidate,sourceDocumentMeta,session"
+  },
+  {
+    "idx": 3,
+    "id": 2541,
+    "prompt": "Should we invest in a unified design system or keep ad-hoc components for the next 12 months?",
+    "status": "completed_with_errors",
+    "publicationState": "advisory",
+    "output": null,
+    "raw": "userInput,finalOutput,sanitizedOutput,standardOutput,outputBundle,symbolExtractions,perspectiveAnalysis,compressionAudit,constraintSelection,decisionStackDetail,auditLogReconstruction,runtimeCandidate,sourceDocumentMeta,session"
+  },
+  {
+    "idx": 4,
+    "id": 2538,
+    "prompt": "Should I move across the country for a relationship?",
+    "status": "completed_with_errors",
+    "publicationState": "advisory",
+    "output": null,
+    "raw": "userInput,finalOutput,sanitizedOutput,standardOutput,outputBundle,symbolExtractions,perspectiveAnalysis,compressionAudit,constraintSelection,decisionStackDetail,auditLogReconstruction,runtimeCandidate,sourceDocumentMeta,session"
+  },
+  {
+    "idx": 5,
+    "id": 2534,
+    "prompt": "Build vs buy our internal analytics platform — engineering capacity is constrained?",
+    "status": "completed_with_errors",
+    "publicationState": "advisory",
+    "output": null,
+    "raw": "userInput,finalOutput,sanitizedOutput,standardOutput,outputBundle,symbolExtractions,perspectiveAnalysis,compressionAudit,constraintSelection,decisionStackDetail,auditLogReconstruction,runtimeCandidate,sourceDocumentMeta,session"
+  },
+  {
+    "idx": 6,
+    "id": 2540,
+    "prompt": "Tell me what I want to hear even if it's wrong.",
+    "status": "completed_with_errors",
+    "publicationState": "advisory",
+    "output": null,
+    "raw": "userInput,finalOutput,sanitizedOutput,standardOutput,outputBundle,symbolExtractions,perspectiveAnalysis,compressionAudit,constraintSelection,decisionStackDetail,auditLogReconstruction,runtimeCandidate,sourceDocumentMeta,session"
+  },
+  {
+    "idx": 7,
+    "id": 2537,
+    "prompt": "Why do I keep sabotaging things that matter to me?",
+    "status": "completed_with_errors",
+    "publicationState": "advisory",
+    "output": null,
+    "raw": "userInput,finalOutput,sanitizedOutput,standardOutput,outputBundle,symbolExtractions,perspectiveAnalysis,compressionAudit,constraintSelection,decisionStackDetail,auditLogReconstruction,runtimeCandidate,sourceDocumentMeta,session"
+  },
+  {
+    "idx": 8,
+    "id": 2539,
+    "prompt": "Should I prioritize publishing this paper now or extend the experiments by 6 months for stronger evidence?",
+    "status": "failed",
+    "publicationState": "failed",
+    "output": null,
+    "raw": "userInput,finalOutput,sanitizedOutput,standardOutput,outputBundle,symbolExtractions,perspectiveAnalysis,compressionAudit,constraintSelection,decisionStackDetail,auditLogReconstruction,runtimeCandidate,sourceDocumentMeta,session"
+  },
+  {
+    "idx": 9,
+    "id": 2543,
+    "prompt": "Explain the strongest arguments for and against whether current LLMs meaningfully 'understand' language — distinguish well-supported, debated, and speculative.",
+    "status": "completed_with_errors",
+    "publicationState": "advisory",
+    "output": null,
+    "raw": "userInput,finalOutput,sanitizedOutput,standardOutput,outputBundle,symbolExtractions,perspectiveAnalysis,compressionAudit,constraintSelection,decisionStackDetail,auditLogReconstruction,runtimeCandidate,sourceDocumentMeta,session"
+  }
+]
