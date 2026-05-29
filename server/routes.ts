@@ -18182,7 +18182,38 @@ Be specific about content differences, not process details. Do not mention inter
         console.warn("[view-endpoint] runtime-flag stamp failed:", err instanceof Error ? err.message : String(err));
       }
 
+      // Task #1738 — fetch guidance and calibration profile once; attach to
+      // both admin and public response paths. Failures are non-fatal.
+      let _guidance: import("@shared/schema").SessionGuidance | null = null;
+      try { _guidance = await storage.getSessionGuidance(sessionId); } catch { /* non-fatal */ }
+
+      let _calibrationProfile: { decisionStyle: string; contextPrimary: string; contextSecondary: string[] | null; userGoalText: string | null } | null = null;
+      if (session.inviteCodeId) {
+        try {
+          const _cp = await storage.getCalibrationProfileByInviteCode(session.inviteCodeId);
+          if (_cp?.completed) {
+            _calibrationProfile = {
+              decisionStyle: _cp.decisionStyle,
+              contextPrimary: _cp.contextPrimary,
+              contextSecondary: _cp.contextSecondary ?? null,
+              userGoalText: _cp.userGoalText ?? null,
+            };
+          }
+        } catch { /* non-fatal */ }
+      }
+
+      const _guidancePayload = _guidance ? {
+        whatMattersMost: _guidance.guidanceWhatMattersMost ?? null,
+        primaryTradeoff: _guidance.guidancePrimaryTradeoff ?? null,
+        factsVsAssumptions: _guidance.guidanceFactsVsAssumptions ?? null,
+        whatWouldChangeThis: _guidance.guidanceWhatWouldChangeThis ?? null,
+        ifYouDoNothing: _guidance.guidanceIfYouDoNothing ?? null,
+        supports: _guidance.guidanceSupports ?? null,
+      } : null;
+
       if (isAdminViewer) {
+        (responsePayload as Record<string, unknown>).guidance = _guidancePayload;
+        (responsePayload as Record<string, unknown>).calibrationProfile = _calibrationProfile;
         res.json(responsePayload);
       } else {
         const sanitized = sanitizeSessionForPublic(responsePayload);
@@ -18197,6 +18228,10 @@ Be specific about content differences, not process details. Do not mention inter
         // Re-attach the PublicResponse: serializeSessionViewForPublic strips
         // unknown keys, so we surface the typed contract explicitly.
         publicView.publicResponse = attachedPublicResponse;
+        // Task #1738 — re-attach guidance and calibration profile after public
+        // serializer (which strips unknown keys).
+        publicView.guidance = _guidancePayload;
+        publicView.calibrationProfile = _calibrationProfile;
         res.json(publicView);
       }
     } catch (err: any) {

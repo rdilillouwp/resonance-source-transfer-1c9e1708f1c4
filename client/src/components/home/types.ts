@@ -385,6 +385,7 @@ export interface PublicStatus {
   // pre-#889 runs may have any subset null/empty. The Run Outcome card
   // gracefully hides any block whose source data is missing.
   publicState?: "certified" | "advisory" | "withheld" | null;
+  publicationReasonCode?: string | null;
   confidenceScore?: number | null;
   failureSummary?: string | null;
   failureReasons?: string[] | null;
@@ -403,6 +404,20 @@ export interface PublicStatus {
   nextSteps?: string[] | null;
   runId?: string | null;
   verificationId?: string | null;
+  guidance?: {
+    whatMattersMost: string | null;
+    primaryTradeoff: string | null;
+    factsVsAssumptions: { facts: string[]; assumptions: string[] } | null;
+    whatWouldChangeThis: string[] | null;
+    ifYouDoNothing: string | null;
+    supports: "acting" | "waiting" | "gathering" | null;
+  } | null;
+  calibrationProfile?: {
+    decisionStyle: string;
+    contextPrimary: string;
+    contextSecondary: string[] | null;
+    userGoalText: string | null;
+  } | null;
 }
 
 export interface ComparisonSessionResult {

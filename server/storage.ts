@@ -110,6 +110,8 @@ benchmarks, benchmarkRuns, benchmarkResults,
   type NdaAgreement, type InsertNdaAgreement,
   type NdaVersion, type InsertNdaVersion,
   type NdaAcceptanceEvent, type InsertNdaAcceptanceEvent,
+  sessionGuidance,
+  type SessionGuidance, type InsertSessionGuidance,
 } from "@shared/schema";
 import { eq, desc, asc, and, or, gte, gt, count, lt, lte, sql, isNotNull, ne, isNull, sum } from "drizzle-orm";
 import { randomBytes, randomUUID, createHash } from "crypto";
@@ -425,6 +427,9 @@ export interface IStorage {
   createSymbolExtraction(data: InsertSymbolExtraction): Promise<SymbolExtraction>;
   getSymbolExtractionsBySession(sessionId: number): Promise<SymbolExtraction[]>;
   getSymbolFrequency(): Promise<{ symbol: string; count: number; sessions: number }[]>;
+
+  getSessionGuidance(sessionId: number): Promise<SessionGuidance | null>;
+  upsertSessionGuidance(sessionId: number, data: Partial<InsertSessionGuidance>): Promise<void>;
   getAllCreatorInsights(): Promise<{ inviteCodeId: number; code: string; label: string | null; sessionCount: number; dominantSymbols: string[]; lensProfile: Record<string, number>; lastActive: string | null }[]>;
 
   updateSessionStandardOutput(sessionId: number, output: string, sourceType?: string, request?: Record<string, unknown>): Promise<void>;
@@ -7683,6 +7688,31 @@ export class DatabaseStorage implements IStorage {
   async deletePatentChangeLog(id: number): Promise<void> {
     const { patentChangeLogs } = await import("@shared/schema");
     await db.delete(patentChangeLogs).where(eq(patentChangeLogs.id, id));
+  }
+
+  async getSessionGuidance(sessionId: number): Promise<SessionGuidance | null> {
+    const [row] = await db.select().from(sessionGuidance)
+      .where(eq(sessionGuidance.sessionId, sessionId))
+      .limit(1);
+    return row ?? null;
+  }
+
+  async upsertSessionGuidance(sessionId: number, data: Partial<InsertSessionGuidance>): Promise<void> {
+    await db.insert(sessionGuidance)
+      .values({ sessionId, ...data })
+      .onConflictDoUpdate({
+        target: sessionGuidance.sessionId,
+        set: {
+          guidanceWhatMattersMost: data.guidanceWhatMattersMost ?? null,
+          guidancePrimaryTradeoff: data.guidancePrimaryTradeoff ?? null,
+          guidanceFactsVsAssumptions: data.guidanceFactsVsAssumptions ?? null,
+          guidanceWhatWouldChangeThis: data.guidanceWhatWouldChangeThis ?? null,
+          guidanceIfYouDoNothing: data.guidanceIfYouDoNothing ?? null,
+          guidanceSupports: data.guidanceSupports ?? null,
+          generationError: data.generationError ?? null,
+          generatedAt: new Date(),
+        },
+      });
   }
 }
 

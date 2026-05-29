@@ -13,6 +13,7 @@ import { exportFullRunPdf } from "@/lib/exportFullRunPdf";
 import { PhaseBreakdownSection } from "./phase-components";
 import { StructureStreamPanel } from "./live-structure-stream";
 import { RunOutcomeCard } from "./run-outcome-card";
+import { DecisionGuidancePanel } from "./decision-guidance-panel";
 import { BaselineUnvalidatedWarning, shouldShowBaselineWarning } from "@/components/baseline-warning";
 import type { PublicStatus, RunState, PhaseTimelineEntry, ResultTab, StructureInteractionSignal } from "./types";
 import { TOTAL_PHASES, isTerminalRunState } from "./types";
@@ -1381,6 +1382,16 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
         <p className="text-[11px] text-center italic leading-relaxed px-4" style={{ color: "rgba(255,255,255,0.35)" }} data-testid="text-ai-disclaimer-home">
           This system is built for high-confidence decisions. As with all AI systems, rare imperfections are possible, but checks are in place to surface them before you act.
         </p>
+      )}
+
+      {showSection("results") && (
+        <DecisionGuidancePanel
+          guidance={status?.guidance}
+          calibrationProfile={status?.calibrationProfile}
+          publicationState={status?.publicState}
+          publicationReasonCode={status?.publicationReasonCode}
+          isTerminal={isTerminal}
+        />
       )}
 
       {showSection("analysis") && runState === "completed" && status?.standardOutput && status?.protocolOutput && (() => {

@@ -1202,6 +1202,29 @@ export async function persistTerminalOutcome(
     null,
   );
 
+  // Task #1738 — fire-and-forget guidance generation for sessions that
+  // receive a guidance-eligible publication state. Never throws into the
+  // finalization path — failures are logged only.
+  const _guidanceFinalText = _effectiveFinalAnswer.length > 0 ? _effectiveFinalAnswer : null;
+  if (_guidanceFinalText) {
+    import("../decision-guidance-generator").then(({ generateAndPersistGuidance }) => {
+      generateAndPersistGuidance({
+        sessionId: outcome.sessionId,
+        synthesizedOutput: _guidanceFinalText,
+        publicationState: outcome.publicationState,
+        publicationReasonCode: outcome.publicationReasonCode ?? null,
+        storage,
+      }).catch((err: unknown) => {
+        console.warn(
+          `[GUIDANCE] Session ${outcome.sessionId}: background generation failed:`,
+          err instanceof Error ? err.message : String(err),
+        );
+      });
+    }).catch((err: unknown) => {
+      console.warn(`[GUIDANCE] Session ${outcome.sessionId}: generator import failed:`, err instanceof Error ? err.message : String(err));
+    });
+  }
+
   return {
     sessionId: outcome.sessionId,
     publicationState: outcome.publicationState,
