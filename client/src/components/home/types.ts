@@ -529,7 +529,7 @@ export const HOW_IT_WORKS = [
   {
     step: "03",
     title: "Certified Output Delivered",
-    desc: "You receive the original baseline response alongside the verified version. An execution proof records exactly what happened and what the integrity score was.",
+    desc: "You receive the original baseline response alongside the verified version. An execution proof records exactly what happened and the quality level of the verification.",
   },
 ];
 

@@ -3121,6 +3121,12 @@ export default function SessionView() {
             publicationState={v2PublicationState}
             publicationReasonCode={effectiveData.publicationReasonCode ?? null}
             integrityScore={effectiveData.integrityScore ?? null}
+            confidenceScore={
+              effectiveData.trustSignals?.confidenceLevel?.toUpperCase() === "HIGH" ? 85 :
+              effectiveData.trustSignals?.confidenceLevel?.toUpperCase() === "MEDIUM" ? 55 :
+              effectiveData.trustSignals?.confidenceLevel?.toUpperCase() === "LOW" ? 25 :
+              null
+            }
           />
         </div>
 

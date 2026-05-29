@@ -2214,7 +2214,7 @@ export default function SessionRunner() {
                                     </div>
                                     <div>
                                       <div className="flex items-center justify-between mb-1.5">
-                                        <p className="text-xs font-mono text-muted-foreground uppercase">Confidence score</p>
+                                        <p className="text-xs font-mono text-muted-foreground uppercase">Reasoning strength</p>
                                         <span className="text-xs font-mono text-muted-foreground">{scoreLabel} · {score}/100</span>
                                       </div>
                                       <div className="h-2 bg-black/40 rounded-full border border-border/30 overflow-hidden">

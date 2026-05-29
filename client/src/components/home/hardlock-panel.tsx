@@ -38,7 +38,7 @@ export function HardlockPanel({ hardlockReason, isAdmin }: { hardlockReason: str
       {expanded && (
         <div className="px-3 pb-3 space-y-2 border-t" style={{ borderColor: "rgba(239,68,68,0.06)" }}>
           <p className="text-[12px] text-white/55 leading-relaxed pt-2">
-            {hardlockReason ?? "The quality review could not certify this output. The standard AI response is shown above instead."}
+            {hardlockReason ?? "The quality review did not pass for this output. The standard AI response is shown above instead."}
           </p>
           <p className="text-[12px] text-white/55 leading-relaxed">
             <span className="text-white/55 font-medium">What does this mean?</span> The multi-layer review could not clear this content for certified output. The response above comes directly from the AI model without multi-layer validation.

@@ -318,6 +318,42 @@ describe("SessionView — publication-state banner CTA interaction (Task #1086 h
 });
 
 // ════════════════════════════════════════════════════════════════════════
+// Task #1736 — advisory banner renders both strength bars when both
+// scores are present.
+//
+// Regression guard: the banner must show a Reasoning Strength bar
+// (derived from confidenceScore via trustSignals.confidenceLevel) AND a
+// Real-World Predictability bar (derived from integrityScore) for
+// advisory sessions where both inputs are available. Before this fix
+// only the predictability bar was wired at the session-view call site.
+// ════════════════════════════════════════════════════════════════════════
+describe("SessionView — advisory strength bars (Task #1736)", () => {
+  it("renders both Reasoning Strength and Real-World Predictability bars when both scores are present", () => {
+    __mockViewData = makeViewData({
+      publicationState: "advisory",
+      publicationReasonCode: "ADVISORY_AMBIGUITY_ROUTED",
+      integrityScore: 80,
+      trustSignals: { confidenceLevel: "HIGH" },
+    });
+
+    renderSessionView();
+
+    const banner = screen.getByTestId("publication-state-banner");
+    const bars = within(banner).getByTestId("publication-state-banner-strength-bars");
+    expect(bars).toBeInTheDocument();
+
+    // Both bars must be present — reasoningStrength comes from
+    // confidenceLevel → proxy numeric, predictability from integrityScore.
+    expect(
+      within(bars).getByTestId("publication-state-banner-bar-reasoning"),
+    ).toBeInTheDocument();
+    expect(
+      within(bars).getByTestId("publication-state-banner-bar-predictability"),
+    ).toBeInTheDocument();
+  });
+});
+
+// ════════════════════════════════════════════════════════════════════════
 // Task #1089 — result-page trust-UX invariants
 //
 // Narrower, behavior-driven complement to the four-state matrix above.
