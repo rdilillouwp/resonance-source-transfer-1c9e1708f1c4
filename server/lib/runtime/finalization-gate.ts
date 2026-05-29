@@ -2642,15 +2642,6 @@ export async function computeFinalizationGate(sessionId: number): Promise<Finali
   const postGateSynthesized = (await storage.getSession(sessionId))?.synthesizedOutput || "";
   const finalOutputText = postGateSynthesized || publicDecisionOutputText || synthesizedOutputText || "";
 
-  if (isCognitionGradeRun(ai) && finalOutputText.length > 50) {
-    const sectionValidation = validateFourLayerOutputSections(finalOutputText);
-    if (!sectionValidation.passed) {
-      certForbidden.forbidden = true;
-      certForbidden.reasons.push(`Missing required output sections: ${sectionValidation.missingSections.join(", ")}`);
-      forceDegraded.force = true;
-      forceDegraded.reasons.push(`Four-layer output section validation failed: missing ${sectionValidation.missingSections.join(", ")}`);
-    }
-  }
 
   // Task #601: Ethics answer contract enforcement — runs only for decision_ethics_tradeoff sessions.
   // Validates 6-section order + quality flags. Failure blocks certification, forces degraded.
