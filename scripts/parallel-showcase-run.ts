@@ -42,7 +42,7 @@ const PROMPTS = [
   "Explain the strongest arguments for and against whether current LLMs meaningfully 'understand' language — distinguish well-supported, debated, and speculative.",
 ];
 
-const TERMINAL = new Set(["completed", "hardlocked", "hardlocked_reviewable", "knowledge_gap", "failed", "cancelled"]);
+const TERMINAL = new Set(["completed", "completed_with_errors", "hardlocked", "hardlocked_reviewable", "knowledge_gap", "failed", "cancelled"]);
 
 class CookieJar {
   private store = new Map<string, string>();
@@ -177,15 +177,22 @@ async function pollUntilTerminal(jar: CookieJar, sessionId: number): Promise<str
 }
 
 async function fetchOutput(jar: CookieJar, sessionId: number): Promise<string> {
+  // Primary: session synthesizedOutput (the final RESONANCE answer)
+  const sessionResp = await http(jar, "GET", `/api/public/sessions/${sessionId}/auto-run-status`);
+  const synthesized: string | null = sessionResp.json?.synthesizedOutput ?? sessionResp.json?.output ?? null;
+  if (synthesized && synthesized.trim().length > 0) return synthesized.trim();
+
+  // Fallback: phase outputs
   const resp = await http(jar, "GET", `/api/public/sessions/${sessionId}/phases`);
   if (resp.status !== 200) throw new Error(`/phases failed (${resp.status})`);
   const phases = resp.json?.phaseOutputs as Array<{ output?: string | null }> | undefined;
-  if (!Array.isArray(phases) || phases.length === 0) throw new Error("No phase outputs");
-  const parts = phases
-    .filter(p => typeof p.output === "string" && p.output.trim().length > 0)
-    .map(p => (p.output as string).trim());
-  if (parts.length === 0) throw new Error("All phase outputs empty");
-  return parts.join("\n\n---\n\n");
+  if (Array.isArray(phases) && phases.length > 0) {
+    const parts = phases
+      .filter(p => typeof p.output === "string" && p.output.trim().length > 0)
+      .map(p => (p.output as string).trim());
+    if (parts.length > 0) return parts[parts.length - 1]; // last completed phase
+  }
+  throw new Error("No output found on session or phases");
 }
 
 interface RunResult {
