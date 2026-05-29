@@ -157,7 +157,14 @@ async function loginAdmin(): Promise<CookieJar> {
 // ---------------------------------------------------------------------------
 
 async function startRun(jar: CookieJar, input: string): Promise<number> {
-  const resp = await http(jar, "POST", "/api/public/run", { input });
+  // /api/public/run creates the session AND starts execution automatically.
+  // Do NOT call triggerAutoRun afterwards — that starts a competing loop which
+  // causes illegal state-machine transitions and canned-envelope synthesis.
+  const resp = await http(jar, "POST", "/api/public/run", {
+    input,
+    executionMode: "analyze",   // full protocol, not express
+    provider: "openai",
+  });
   const j = resp.json;
   const sessionId =
     j && typeof j === "object"
@@ -169,24 +176,16 @@ async function startRun(jar: CookieJar, input: string): Promise<number> {
   return Number(sessionId);
 }
 
-async function triggerAutoRun(jar: CookieJar, sessionId: number): Promise<void> {
-  const resp = await http(jar, "POST", `/api/public/sessions/${sessionId}/auto-run`, {});
-  if (!resp.status.toString().startsWith("2")) {
-    const j = resp.json;
-    if (resp.status === 400 && (j?.completed === true || j?.knowledgeGap === true)) return;
-    throw new Error(`auto-run failed (${resp.status}): ${JSON.stringify(j)}`);
-  }
-}
-
 async function pollUntilTerminal(jar: CookieJar, sessionId: number): Promise<string> {
   const start = Date.now();
-  let interval = 4000;
+  let interval = 5000;
   while (Date.now() - start < POLL_TIMEOUT_MS) {
     await sleep(interval);
-    interval = Math.min(interval * 1.3, 20000);
+    interval = Math.min(interval * 1.25, 20000);
     try {
-      const resp = await http(jar, "GET", `/api/public/sessions/${sessionId}/auto-run-status`);
-      const status = resp.json?.status ?? resp.json?.sessionStatus ?? "";
+      // Use admin session endpoint — always accessible, returns current status
+      const resp = await http(jar, "GET", `/api/sessions/${sessionId}`);
+      const status: string = resp.json?.status ?? "";
       if (TERMINAL.has(status)) return status;
     } catch { /**/ }
   }
@@ -255,7 +254,7 @@ async function runOnePrompt(adminJar: CookieJar, idx: number): Promise<RunResult
     sessionId = await startRun(jar, prompt);
     console.log(`  [${idx + 1}/10] session ${sessionId} started`);
 
-    await triggerAutoRun(jar, sessionId);
+    // /api/public/run already started the execution loop — just poll.
     const state = await pollUntilTerminal(jar, sessionId);
     const elapsed = Date.now() - start;
     console.log(
