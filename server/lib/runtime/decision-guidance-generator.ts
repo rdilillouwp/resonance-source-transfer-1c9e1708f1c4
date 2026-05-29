@@ -254,43 +254,10 @@ async function deriveFactsVsAssumptions(
       }
     }
   } catch {
-    // fall through to LLM
+    // evidence claims unavailable
   }
 
-  // LLM fallback: extract facts vs assumptions from synthesis text
-  const result = await callModel({
-    provider: "openai",
-    model: "gpt-4.1-mini",
-    messages: [
-      {
-        role: "system",
-        content: `You split the analysis into facts (things drawn from concrete inputs the user provided) versus assumptions (inferences the system had to make where information was absent).
-
-Respond ONLY with valid JSON:
-{"facts": ["...", "...", "..."], "assumptions": ["...", "...", "..."]}
-
-Include 2-5 items per bucket. Each item is a short phrase. No preamble, no markdown wrapper.`,
-      },
-      {
-        role: "user",
-        content: `Extract facts vs assumptions from this analysis:\n\n${synth.slice(0, 4000)}`,
-      },
-    ],
-    maxTokens: 350,
-    skipInspection: true,
-  });
-  try {
-    const raw = result.output?.replace(/```json\n?|```/g, "").trim() ?? "";
-    const parsed = JSON.parse(raw) as { facts?: unknown; assumptions?: unknown };
-    const f = Array.isArray(parsed.facts)
-      ? (parsed.facts as unknown[]).filter((s): s is string => typeof s === "string" && s.trim().length > 3).slice(0, 5)
-      : [];
-    const a = Array.isArray(parsed.assumptions)
-      ? (parsed.assumptions as unknown[]).filter((s): s is string => typeof s === "string" && s.trim().length > 3).slice(0, 5)
-      : [];
-    if (f.length >= 1 && a.length >= 1) return { facts: f, assumptions: a };
-    return null;
-  } catch {
-    return null;
-  }
+  // No LLM fallback — factsVsAssumptions is derived solely from grounding
+  // artifacts. If insufficient data is available, the block is omitted.
+  return null;
 }

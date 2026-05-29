@@ -1391,6 +1391,7 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
           publicationState={status?.publicState}
           publicationReasonCode={status?.publicationReasonCode}
           isTerminal={isTerminal}
+          sessionId={sessionId}
         />
       )}
 

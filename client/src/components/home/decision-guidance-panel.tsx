@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { ChevronDown, ChevronRight, Target, ArrowLeftRight, CheckCircle2, HelpCircle, GitFork, Clock, Zap } from "lucide-react";
 import { normalizeRawProtocolText } from "@/lib/normalize-sections";
 import type { PublicStatus } from "./types";
@@ -12,6 +13,7 @@ interface DecisionGuidancePanelProps {
   publicationState: string | null | undefined;
   publicationReasonCode: string | null | undefined;
   isTerminal: boolean;
+  sessionId: number | null | undefined;
 }
 
 const SOFT_WITHHELD_CODES = new Set([
@@ -111,14 +113,61 @@ function SupportsLabel({ supports }: { supports: "acting" | "waiting" | "gatheri
 }
 
 export function DecisionGuidancePanel({
-  guidance,
+  guidance: guidanceProp,
   calibrationProfile,
   publicationState,
   publicationReasonCode,
   isTerminal,
+  sessionId,
 }: DecisionGuidancePanelProps) {
   const isAdvisory = publicationState === "advisory";
+
+  // Track whether the user has manually toggled to prevent overriding their choice.
+  const [userToggled, setUserToggled] = useState(false);
   const [expanded, setExpanded] = useState(isAdvisory);
+
+  // Reactively auto-expand when publicationState resolves to "advisory"
+  // (live runs transition state after polling) — but respect manual collapse.
+  useEffect(() => {
+    if (!userToggled && publicationState === "advisory") {
+      setExpanded(true);
+    }
+  }, [publicationState, userToggled]);
+
+  // Polled guidance: for terminal sessions where guidance has not yet arrived
+  // (fire-and-forget generation can lag a few seconds behind finalization),
+  // poll the view endpoint until guidance appears or the window expires.
+  const [polledGuidance, setPolledGuidance] = useState<GuidanceData | null>(null);
+
+  const needsGuidancePoll =
+    isTerminal &&
+    !!sessionId &&
+    !guidanceProp &&
+    !polledGuidance &&
+    !isWithheldSerious(publicationState, publicationReasonCode);
+
+  useQuery<GuidanceData | null>({
+    queryKey: ["/api/public/session", sessionId, "guidance-poll"],
+    queryFn: async () => {
+      const res = await fetch(`/api/public/session/${sessionId}/view`, { credentials: "include" });
+      if (!res.ok) return null;
+      const data = await res.json() as { guidance?: GuidanceData | null };
+      const g = data.guidance ?? null;
+      if (g) setPolledGuidance(g);
+      return g;
+    },
+    enabled: needsGuidancePoll,
+    refetchInterval: (query) => {
+      if (query.state.data) return false;
+      return 3000;
+    },
+    refetchIntervalInBackground: false,
+    retry: 0,
+    staleTime: 0,
+    gcTime: 0,
+  });
+
+  const guidance = polledGuidance ?? guidanceProp;
 
   if (!isTerminal) return null;
   if (isWithheldSerious(publicationState, publicationReasonCode)) return null;
@@ -141,7 +190,7 @@ export function DecisionGuidancePanel({
       data-testid="section-decision-guidance"
     >
       <button
-        onClick={() => setExpanded(v => !v)}
+        onClick={() => { setExpanded(v => !v); setUserToggled(true); }}
         className="w-full flex items-center justify-between px-4 py-3 text-left transition-colors"
         style={{ background: "rgba(0,229,255,0.04)", borderBottom: expanded ? "1px solid rgba(0,229,255,0.12)" : "none" }}
         data-testid="toggle-decision-guidance"

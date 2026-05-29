@@ -1065,6 +1065,16 @@ col runtime_attribution_records.total_duration_ms type=integer/int4 null=NO defa
 col runtime_attribution_records.total_lock_wait_ms type=integer/int4 null=NO default=0
 col runtime_attribution_records.total_retries type=integer/int4 null=NO default=0
 col runtime_attribution_records.total_validator_failures type=integer/int4 null=NO default=0
+col session_guidance.generated_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col session_guidance.generation_error type=text/text null=YES default=
+col session_guidance.guidance_facts_vs_assumptions type=jsonb/jsonb null=YES default=
+col session_guidance.guidance_if_you_do_nothing type=text/text null=YES default=
+col session_guidance.guidance_primary_tradeoff type=text/text null=YES default=
+col session_guidance.guidance_supports type=text/text null=YES default=
+col session_guidance.guidance_what_matters_most type=text/text null=YES default=
+col session_guidance.guidance_what_would_change_this type=jsonb/jsonb null=YES default=
+col session_guidance.id type=integer/int4 null=NO default=nextval('session_guidance_id_seq'::regclass)
+col session_guidance.session_id type=integer/int4 null=NO default=
 col session_snapshot_corrections.chain_depth type=integer/int4 null=NO default=0
 col session_snapshot_corrections.corrected_at type=bigint/int8 null=NO default=
 col session_snapshot_corrections.corrected_by type=text/text null=NO default=
@@ -1486,6 +1496,8 @@ con run_hardening_logs p run_hardening_logs_pkey: PRIMARY KEY (id)
 con run_hardening_logs f run_hardening_logs_session_id_fkey: FOREIGN KEY (session_id) REFERENCES sessions(id)
 con runtime_attribution_records p runtime_attribution_records_pkey: PRIMARY KEY (id)
 con runtime_attribution_records f runtime_attribution_records_session_id_fkey: FOREIGN KEY (session_id) REFERENCES sessions(id)
+con session_guidance p session_guidance_pkey: PRIMARY KEY (id)
+con session_guidance f session_guidance_session_id_fkey: FOREIGN KEY (session_id) REFERENCES sessions(id) ON DELETE CASCADE
 con session_snapshot_corrections p session_snapshot_corrections_pkey: PRIMARY KEY (id)
 con session_snapshot_corrections f session_snapshot_corrections_session_id_fkey: FOREIGN KEY (session_id) REFERENCES sessions(id) ON DELETE CASCADE
 con sessions c chk_completed_has_output: CHECK (((status <> 'completed'::text) OR ((synthesized_output IS NOT NULL) AND (length(TRIM(BOTH FROM synthesized_output)) > 0))))
@@ -1669,6 +1681,8 @@ idx run_hardening_logs.run_hardening_logs_pkey: CREATE UNIQUE INDEX run_hardenin
 idx runtime_attribution_records.runtime_attribution_created_at_idx: CREATE INDEX runtime_attribution_created_at_idx ON public.runtime_attribution_records USING btree (created_at)
 idx runtime_attribution_records.runtime_attribution_records_pkey: CREATE UNIQUE INDEX runtime_attribution_records_pkey ON public.runtime_attribution_records USING btree (id)
 idx runtime_attribution_records.runtime_attribution_session_idx: CREATE INDEX runtime_attribution_session_idx ON public.runtime_attribution_records USING btree (session_id)
+idx session_guidance.idx_session_guidance_session_id: CREATE UNIQUE INDEX idx_session_guidance_session_id ON public.session_guidance USING btree (session_id)
+idx session_guidance.session_guidance_pkey: CREATE UNIQUE INDEX session_guidance_pkey ON public.session_guidance USING btree (id)
 idx session_snapshot_corrections.session_snapshot_corrections_corrected_at_idx: CREATE INDEX session_snapshot_corrections_corrected_at_idx ON public.session_snapshot_corrections USING btree (corrected_at DESC)
 idx session_snapshot_corrections.session_snapshot_corrections_pkey: CREATE UNIQUE INDEX session_snapshot_corrections_pkey ON public.session_snapshot_corrections USING btree (id)
 idx session_snapshot_corrections.session_snapshot_corrections_session_id_idx: CREATE INDEX session_snapshot_corrections_session_id_idx ON public.session_snapshot_corrections USING btree (session_id)

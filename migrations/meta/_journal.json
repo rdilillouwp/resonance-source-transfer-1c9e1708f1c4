@@ -470,6 +470,13 @@
       "when": 1780444800000,
       "tag": "0063_idx_sessions_prompt_hash_user",
       "breakpoints": true
+    },
+    {
+      "idx": 67,
+      "version": "7",
+      "when": 1780531200000,
+      "tag": "0064_session_guidance",
+      "breakpoints": true
     }
   ]
 }
