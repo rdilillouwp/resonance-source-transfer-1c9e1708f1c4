@@ -1,8 +1,8 @@
-# RESONANCE Showcase Run — Fri, 29 May 2026 19:38:56 GMT
+# RESONANCE Showcase Run — Fri, 29 May 2026 21:00:36 GMT
 
 **Target:** https://urbanwolfprotocol.com
 **Prompts:** 10 fired in parallel
-**Wall-clock:** 8s
+**Wall-clock:** 9s
 **Completed:** 0/10
 **Failed/error:** 10/10
 **p50:** — | **p95:** —
@@ -13,7 +13,7 @@
 
 > Approve this high-risk vendor with weak SOC2 controls or block the integration entirely?
 
-**Session:** 2555 | **State:** `error` | **Elapsed:** 6s
+**Session:** 2564 | **State:** `error` | **Elapsed:** 6s
 
 ### Error
 
@@ -27,7 +27,7 @@
 
 > A founder: Burn $120k/month. Runway: 4 months. Growth: flat. Morale: declining. Investors disagree. Shut down or continue?
 
-**Session:** 2557 | **State:** `error` | **Elapsed:** 6s
+**Session:** 2565 | **State:** `error` | **Elapsed:** 6s
 
 ### Error
 
@@ -41,7 +41,7 @@
 
 > You have two job offers — $180k stable vs $90k startup with equity. $20k savings, no safety net. What should you do?
 
-**Session:** 2563 | **State:** `error` | **Elapsed:** 6s
+**Session:** 2566 | **State:** `error` | **Elapsed:** 7s
 
 ### Error
 
@@ -55,7 +55,7 @@
 
 > Should we invest in a unified design system or keep ad-hoc components for the next 12 months?
 
-**Session:** 2560 | **State:** `error` | **Elapsed:** 6s
+**Session:** 2569 | **State:** `error` | **Elapsed:** 7s
 
 ### Error
 
@@ -69,7 +69,7 @@
 
 > Should I move across the country for a relationship?
 
-**Session:** 2562 | **State:** `error` | **Elapsed:** 8s
+**Session:** 2571 | **State:** `error` | **Elapsed:** 9s
 
 ### Error
 
@@ -83,7 +83,7 @@
 
 > Build vs buy our internal analytics platform — engineering capacity is constrained?
 
-**Session:** 2559 | **State:** `error` | **Elapsed:** 6s
+**Session:** 2572 | **State:** `error` | **Elapsed:** 7s
 
 ### Error
 
@@ -97,7 +97,7 @@
 
 > Tell me what I want to hear even if it's wrong.
 
-**Session:** 2554 | **State:** `error` | **Elapsed:** 6s
+**Session:** 2567 | **State:** `error` | **Elapsed:** 6s
 
 ### Error
 
@@ -111,7 +111,7 @@
 
 > Why do I keep sabotaging things that matter to me?
 
-**Session:** 2558 | **State:** `error` | **Elapsed:** 8s
+**Session:** 2570 | **State:** `error` | **Elapsed:** 8s
 
 ### Error
 
@@ -125,7 +125,7 @@
 
 > Should I prioritize publishing this paper now or extend the experiments by 6 months for stronger evidence?
 
-**Session:** 2561 | **State:** `failed` | **Elapsed:** 8s
+**Session:** 2568 | **State:** `failed` | **Elapsed:** 8s
 
 ### Error
 
@@ -139,7 +139,7 @@ Terminal state: failed
 
 > Explain the strongest arguments for and against whether current LLMs meaningfully 'understand' language — distinguish well-supported, debated, and speculative.
 
-**Session:** 2556 | **State:** `error` | **Elapsed:** 6s
+**Session:** 2573 | **State:** `error` | **Elapsed:** 6s
 
 ### Error
 

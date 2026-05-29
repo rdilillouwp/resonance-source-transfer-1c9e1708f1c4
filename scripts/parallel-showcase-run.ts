@@ -194,31 +194,37 @@ async function pollUntilTerminal(jar: CookieJar, sessionId: number): Promise<str
 }
 
 /**
- * Mirrors fetchSessionOutput from server/lib/evaluation/runner.ts:
- * fetch /phases, collect ALL non-empty phase outputs, join with separator.
+ * Fetch session output.
+ * Primary: synthesizedOutput from the admin session endpoint.
+ * Fallback: concatenate non-empty phase outputs from admin /phases endpoint.
  */
 async function fetchOutput(jar: CookieJar, sessionId: number): Promise<string> {
-  const resp = await http(jar, "GET", `/api/public/sessions/${sessionId}/phases`);
-  if (resp.status !== 200) {
-    throw new Error(`/phases failed (${resp.status})`);
+  // Primary — synthesizedOutput on the session record
+  const sessionResp = await http(jar, "GET", `/api/sessions/${sessionId}`);
+  if (sessionResp.status === 200) {
+    const synth: string | null | undefined = sessionResp.json?.synthesizedOutput;
+    const initErr = "initialization issue";
+    if (typeof synth === "string" && synth.trim().length > 100 && !synth.includes(initErr)) {
+      return synth.trim();
+    }
   }
-  const phaseOutputs = resp.json?.phaseOutputs as
-    | Array<{ phaseId?: string; output?: string | null }>
-    | undefined;
 
-  if (!Array.isArray(phaseOutputs) || phaseOutputs.length === 0) {
-    throw new Error(`Session ${sessionId} has no phase outputs`);
+  // Fallback — concatenate phase outputs (admin endpoint returns flat array)
+  const phasesResp = await http(jar, "GET", `/api/sessions/${sessionId}/phases`);
+  if (phasesResp.status !== 200) {
+    throw new Error(`/phases failed (${phasesResp.status})`);
   }
+  const phases = Array.isArray(phasesResp.json) ? phasesResp.json : [];
 
   const parts: string[] = [];
-  for (const phase of phaseOutputs) {
+  for (const phase of phases as Array<{ phaseId?: string; output?: string | null }>) {
     if (typeof phase.output === "string" && phase.output.trim().length > 0) {
       parts.push(phase.output.trim());
     }
   }
 
   if (parts.length === 0) {
-    throw new Error(`Session ${sessionId} phase outputs are all empty`);
+    throw new Error(`Session ${sessionId} has no usable output (synth empty, phases empty)`);
   }
 
   return parts.join("\n\n---\n\n");
