@@ -14,6 +14,7 @@ import { PhaseBreakdownSection } from "./phase-components";
 import { StructureStreamPanel } from "./live-structure-stream";
 import { RunOutcomeCard } from "./run-outcome-card";
 import { DecisionGuidancePanel } from "./decision-guidance-panel";
+import { VerificationDisclosurePanel } from "./verification-disclosure-panel";
 import { BaselineUnvalidatedWarning, shouldShowBaselineWarning } from "@/components/baseline-warning";
 import type { PublicStatus, RunState, PhaseTimelineEntry, ResultTab, StructureInteractionSignal } from "./types";
 import { TOTAL_PHASES, isTerminalRunState } from "./types";
@@ -107,6 +108,8 @@ function ReproduceBaselineSection({
   originalStandardOutput,
   comparisonFormattingNote,
   isTerminal,
+  forceOpen,
+  wrapperRef,
 }: {
   sessionId: number | null;
   baselineConfig: Record<string, unknown> | null;
@@ -118,8 +121,11 @@ function ReproduceBaselineSection({
     deepSide: { systemPrompt: string; phases: number };
   } | null;
   isTerminal: boolean;
+  forceOpen?: boolean;
+  wrapperRef?: React.RefObject<HTMLDivElement>;
 }) {
   const [open, setOpen] = useState(false);
+  useEffect(() => { if (forceOpen) setOpen(true); }, [forceOpen]);
   const [apiKey, setApiKey] = useState("");
   const [running, setRunning] = useState(false);
   const [result, setResult] = useState<{
@@ -168,7 +174,7 @@ function ReproduceBaselineSection({
   };
 
   return (
-    <div className="px-3 pb-3 pt-1" data-testid="section-reproduce-baseline">
+    <div ref={wrapperRef} className="px-3 pb-3 pt-1" data-testid="section-reproduce-baseline">
       <button
         onClick={() => setOpen(v => !v)}
         className="w-full flex items-center justify-between gap-2 px-2 py-1.5 rounded text-[11px] font-mono uppercase tracking-wider transition-colors"
@@ -386,6 +392,8 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
   const [mobileTab, setMobileTab] = useState<"baseline" | "protocol">("baseline");
   const [baselineExpanded, setBaselineExpanded] = useState(false);
   const [exportingFullPdf, setExportingFullPdf] = useState(false);
+  const [reproduceForceOpen, setReproduceForceOpen] = useState(false);
+  const reproduceRef = useRef<HTMLDivElement>(null);
   const { toast } = useToast();
 
   const generateVisualMutation = useMutation({
@@ -686,6 +694,8 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
             originalStandardOutput={revealedStandardOutput}
             comparisonFormattingNote={status?.comparisonFormattingNote ?? null}
             isTerminal={isTerminal}
+            forceOpen={reproduceForceOpen}
+            wrapperRef={reproduceRef}
           />
         </>
       )}
@@ -1392,6 +1402,27 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
           publicationReasonCode={status?.publicationReasonCode}
           isTerminal={isTerminal}
           sessionId={sessionId}
+        />
+      )}
+
+      {showSection("results") && isTerminal && (status?.publicState === "certified" || status?.publicState === "advisory") && (
+        <VerificationDisclosurePanel
+          sessionId={sessionId}
+          runId={status?.proof?.runId ?? status?.runId}
+          verificationHash={status?.proof?.executionHash ?? status?.proof?.hashChain?.rootHash}
+          completedStepCount={
+            status?.phaseTimeline
+              ? status.phaseTimeline.filter(p => p.state === "complete" || p.state === "retry").length
+              : (status?.completedCount ?? 0)
+          }
+          publicState={status?.publicState}
+          calibrationProfile={status?.calibrationProfile}
+          onReproduce={() => {
+            setReproduceForceOpen(true);
+            setTimeout(() => {
+              reproduceRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+            }, 80);
+          }}
         />
       )}
 
