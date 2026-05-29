@@ -9137,7 +9137,7 @@ async function advanceSessionInner(
           // Academic: 5-second hard cap across all 5 API fan-out calls.
           Promise.race([
             (async () => {
-              const { queryAcademicResearchFromUserInput } = await import("../../intelligence/research-data-service");
+              const { queryAcademicResearchFromUserInput } = await import("../intelligence/research-data-service");
               return queryAcademicResearchFromUserInput(userInput, sessionId);
             })(),
             new Promise<never>((_, reject) =>
