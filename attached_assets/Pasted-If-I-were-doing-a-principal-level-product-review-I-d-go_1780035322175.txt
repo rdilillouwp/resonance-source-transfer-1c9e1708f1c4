@@ -1,0 +1,284 @@
+If I were doing a principal-level product review, I’d go beyond wording and attack the mental model.
+
+Right now the UI still assumes users care about your state machine.
+
+They don’t.
+
+They care about:
+
+“Can I use this answer?”
+
+Everything should orient around that.
+
+⸻
+
+1. Stop Leading With The State
+
+Current concept:
+
+Decision Support
+Reasoning Strength: High
+Real-World Predictability: Moderate
+
+Better:
+
+USEFUL FOR DECISION-MAKING
+Reasoning Strength: High
+Real-World Predictability: Moderate
+
+Then show Decision Support underneath.
+
+Users scan.
+
+The first thing they should see is:
+
+“This is useful.”
+
+not:
+
+“This is a classification.”
+
+⸻
+
+2. Give Advisory a Positive Identity
+
+Right now you’re fixing:
+
+Advisory ≠ Failure
+
+Good.
+
+But you should also define what it IS.
+
+Example:
+
+Decision Support
+Best used when:
+• Multiple outcomes are possible
+• Human judgment still matters
+• The future depends on variables outside anyone's control
+
+Now the state has a purpose.
+
+⸻
+
+3. Show What The System Actually Knows
+
+Humans trust specificity.
+
+Instead of:
+
+What's grounded
+
+Show:
+
+The analysis is strongly supported by:
+• X
+• Y
+• Z
+
+That’s dramatically stronger psychologically.
+
+⸻
+
+4. Show Uncertainty As External
+
+This is huge.
+
+Most AI products accidentally communicate:
+
+The AI is uncertain.
+
+What you want:
+
+Reality is uncertain.
+
+Example:
+
+Bad:
+
+Predictability: Moderate
+
+Better:
+
+Future variables remain unresolved.
+
+Or:
+
+The analysis is strong.
+The outcome depends on factors that cannot yet be observed.
+
+Massive difference.
+
+⸻
+
+5. Give Users A Next Step
+
+Every advisory should answer:
+
+What do I do with this?
+
+Example:
+
+Recommended use
+Treat this result as a framework for evaluating your options, not a forecast of what will happen.
+
+Or:
+
+Use this analysis to compare choices, identify tradeoffs, and clarify priorities.
+
+This increases trust enormously.
+
+⸻
+
+6. Create A Distinction Between “Known” and “Unknown”
+
+Visually.
+
+Example:
+
+Well Supported
+
+* A
+* B
+* C
+
+Still Variable
+
+* D
+* E
+* F
+
+People understand that instantly.
+
+No protocol explanation needed.
+
+⸻
+
+7. Add State-Specific Microcopy
+
+Strongly Supported
+
+Available evidence strongly supports a specific conclusion.
+
+Decision Support
+
+The reasoning is strong, but multiple outcomes remain plausible.
+
+Insufficient Basis
+
+The available information does not support a reliable conclusion.
+
+This teaches the system in three sentences.
+
+⸻
+
+8. Make Certified Less Dangerous
+
+I actually think “Strongly Supported” still needs:
+
+No analysis eliminates all uncertainty.
+
+Somewhere near it.
+
+Otherwise users will convert it into:
+
+guaranteed correct
+
+which creates liability and expectation problems.
+
+⸻
+
+9. Hide Internal Mechanics Completely
+
+I would aggressively remove:
+
+* certification
+* advisory
+* publication
+* cleared
+* withheld
+* protocol
+* confidence score
+* integrity score
+
+from public UI.
+
+Users should never feel like they’re reading a QA report.
+
+They should feel like they’re reading the outcome of a professional assessment.
+
+⸻
+
+10. Add A Tiny Comparison Table
+
+This is probably the highest-impact UX improvement.
+
+When users click “About this result”:
+
+Result Type	What It Means
+Strongly Supported	Evidence strongly favors one conclusion
+Decision Support	Reasoning is strong but multiple outcomes remain possible
+Insufficient Basis	More information is needed before a reliable conclusion can be reached
+
+One time exposure.
+
+Lifetime understanding.
+
+⸻
+
+11. Change The Emotional Shape
+
+Right now the flow is:
+
+State
+↓
+Caveat
+↓
+Explanation
+
+That’s defensive.
+
+Instead:
+
+Value
+↓
+Reasoning
+↓
+Uncertainty
+↓
+Guidance
+
+That’s how experts communicate.
+
+⸻
+
+12. The Biggest Miss In The Entire Task
+
+You are redesigning the badge.
+
+You are not redesigning the moment of receiving a result.
+
+I’d add:
+
+Result Summary Header
+
+For advisory:
+
+Decision Support
+The reasoning is strong.
+The outcome remains dependent on factors that cannot be known in advance.
+
+For certified:
+
+Strongly Supported
+Available evidence strongly favors a specific conclusion.
+
+For insufficient basis:
+
+More Information Needed
+The available information does not support a reliable conclusion yet.
+
+That single summary block will do more for trust than every icon and color change combined.
+
+If this were my product, that is the change I’d fight hardest to get into #1736. It changes the user’s interpretation of the entire system within the first two seconds.

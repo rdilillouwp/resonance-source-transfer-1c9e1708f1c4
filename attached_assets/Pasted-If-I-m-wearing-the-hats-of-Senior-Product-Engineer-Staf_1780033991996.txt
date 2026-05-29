@@ -1,0 +1,340 @@
+If I’m wearing the hats of:
+
+* Senior Product Engineer
+* Staff UX Architect
+* Trust & Safety Lead
+* Conversion Optimizer
+* Enterprise SaaS Designer
+* Behavioral Psychologist
+* Information Architect
+
+then I’d tell you the advisory state has a much deeper problem than colors and copy.
+
+Right now you’re exposing internal protocol confidence.
+
+Users care about actionability confidence.
+
+Those are not the same thing.
+
+⸻
+
+The Core Problem
+
+Users think:
+
+Certified
+
+means
+
+“This answer is right.”
+
+Advisory
+
+means
+
+“This answer isn’t right.”
+
+That is not what your system means.
+
+Your system means:
+
+Certified
+
+Evidence sufficiently supports a specific conclusion.
+
+Advisory
+
+Reasoning is sound but reality contains unresolved variables.
+
+Those are radically different.
+
+The UI currently fails to teach that distinction.
+
+⸻
+
+What Users Actually Need
+
+Instead of:
+
+* Certified
+* Advisory
+* Withheld
+
+I would present:
+
+Internal State	User State
+Certified	Strong Recommendation
+Advisory	Decision Support
+Withheld	Insufficient Basis
+
+The protocol can keep its internal labels.
+
+Users never need to see them.
+
+⸻
+
+The Advisory Card Should Feel Like This
+
+Not:
+
+⚠ Advisory
+
+But:
+
+ℹ Decision Support
+
+⸻
+
+Example:
+
+Decision Support
+
+This analysis completed successfully.
+
+The reasoning is strong, but the outcome depends on variables that cannot be known with certainty today.
+
+Use this result to evaluate your options rather than treat it as a guaranteed prediction.
+
+That instantly changes emotional interpretation.
+
+⸻
+
+Add A Confidence Spectrum
+
+Don’t make advisory look binary.
+
+Use:
+
+Decision Support
+━━━━━━━━━━●━━━━━━
+Reasoning Strength
+
+Instead of:
+
+Certified
+Advisory
+Failed
+
+Humans understand gradients.
+
+Humans hate pass/fail.
+
+⸻
+
+Remove “Could Not Certify”
+
+Delete it.
+
+Completely.
+
+Forever.
+
+That phrase destroys trust.
+
+Because users read:
+
+Could not certify
+
+as
+
+Could not answer
+
+Those are not the same thing.
+
+⸻
+
+Show What Is Solid First
+
+Current:
+
+“What was missing”
+
+Current emotional interpretation:
+
+Here’s why we failed.
+
+Instead:
+
+What’s grounded
+
+* X
+* Y
+* Z
+
+What’s uncertain
+
+* A
+* B
+
+What would improve confidence
+
+* C
+
+Order matters enormously.
+
+⸻
+
+Separate Outcome Risk From Analysis Quality
+
+This is huge.
+
+You currently mix:
+
+* quality of analysis
+* uncertainty of reality
+
+into one badge.
+
+Those are different dimensions.
+
+Example:
+
+Quit Job?
+
+The analysis may be excellent.
+
+The future is still uncertain.
+
+Your UI should display:
+
+Analysis Quality
+
+High
+
+Outcome Predictability
+
+Moderate
+
+That teaches users the system isn’t confused.
+
+Reality is.
+
+⸻
+
+Add A One Sentence Mental Model
+
+Under every advisory state:
+
+Some questions involve variables no system can know in advance. This result reflects the strongest supportable reasoning available from the evidence provided.
+
+That single sentence solves 80% of the trust issue.
+
+⸻
+
+Certified Needs Improvement Too
+
+This is going to sound weird.
+
+Certified is also dangerous.
+
+People read:
+
+Certified
+
+as
+
+Guaranteed
+
+You don’t mean that either.
+
+You mean:
+
+Sufficiently supported.
+
+I’d actually rename:
+
+Certified
+
+to
+
+Strongly Supported
+
+or
+
+High Confidence Analysis
+
+Internally keep Certified.
+
+Externally change it.
+
+⸻
+
+Withheld Is Also Wrong
+
+Withheld sounds punitive.
+
+Like:
+
+We refused.
+
+What users hear:
+
+The AI won’t answer me.
+
+What actually happened:
+
+Evidence insufficient.
+
+Better:
+
+Insufficient Basis
+
+or
+
+More Information Needed
+
+⸻
+
+Biggest UI Improvement I’d Make
+
+Right now you show:
+
+Badge
+↓
+Explanation
+
+I would show:
+
+ANALYSIS COMPLETE
+Decision Support
+Reasoning Strength: High
+Outcome Predictability: Moderate
+This question involves real-world uncertainty.
+The reasoning is grounded.
+The future remains variable.
+
+Then expandable sections.
+
+The user instantly understands.
+
+No protocol knowledge required.
+
+⸻
+
+If This Were My Product
+
+I’d ship:
+
+Certified
+
+✅ Strongly Supported
+
+Advisory
+
+ℹ Decision Support
+
+Withheld
+
+◌ More Information Needed
+
+And I’d completely remove:
+
+* warning triangles
+* amber colors
+* “could not certify”
+* “did not clear”
+* “what would certify it”
+
+because every one of those phrases makes a successful advisory result feel like a failure.
+
+And based on everything you’ve shown me, advisory is not a failure state. It’s probably the most common legitimate state for real-world decision questions. The UI should treat it that way.

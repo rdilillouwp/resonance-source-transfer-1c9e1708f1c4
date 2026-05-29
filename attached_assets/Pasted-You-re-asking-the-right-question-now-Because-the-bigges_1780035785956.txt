@@ -1,0 +1,411 @@
+You’re asking the right question now.
+
+Because the biggest gains are no longer in the result state.
+
+They’re in the moments before and after the result.
+
+If I were doing a true principal/staff-level product review, these are the things I’d start obsessing over.
+
+⸻
+
+63. The Empty State Is Probably Wrong
+
+What does the user see before they run?
+
+Probably something like:
+
+Ask your question.
+
+That’s weak.
+
+The user is actually wondering:
+
+What kinds of things is this good at?
+
+Show examples by category:
+
+* Major life decisions
+* Career choices
+* Business strategy
+* Research questions
+* Conflicting viewpoints
+* High-uncertainty situations
+
+The first screen teaches the product.
+
+⸻
+
+64. Users Don’t Know When NOT To Use It
+
+This is huge.
+
+Tell them.
+
+Example:
+
+Best for
+
+* evaluating options
+* weighing tradeoffs
+* reasoning through uncertainty
+
+Less useful for
+
+* simple factual lookups
+* calculations
+* questions with a single known answer
+
+Trust increases when you explain limits.
+
+⸻
+
+65. The Waiting Experience Is Probably Wasted
+
+Most AI products show:
+
+Analyzing...
+
+for 2–10 minutes.
+
+You have an opportunity.
+
+Show:
+
+What the system is doing
+
+* identifying assumptions
+* evaluating evidence
+* testing alternative explanations
+* checking for contradictions
+
+Not fake progress bars.
+
+Real reasoning stages.
+
+⸻
+
+66. Show What Was Considered
+
+After completion:
+
+Factors considered
+
+* Financial risk
+* Career growth
+* Time horizon
+* Personal priorities
+
+Users trust visible reasoning dimensions.
+
+⸻
+
+67. Separate Facts From Assumptions
+
+One of the strongest possible trust features.
+
+Based on facts
+
+* X
+* Y
+* Z
+
+Based on assumptions
+
+* A
+* B
+* C
+
+Now users know where uncertainty lives.
+
+⸻
+
+68. Create a “Hidden Assumptions” Section
+
+Every decision contains them.
+
+Example:
+
+This conclusion assumes:
+• The job market remains stable
+• Compensation remains unchanged
+• Your priorities remain consistent
+
+Feels incredibly sophisticated.
+
+⸻
+
+69. Explain Why The Opposite Conclusion Exists
+
+This is massive.
+
+Example:
+
+Why someone might disagree
+
+* Different risk tolerance
+* Different goals
+* Different assumptions
+
+Trust goes way up.
+
+⸻
+
+70. Add Decision Archetypes
+
+Not psychographics.
+
+Decision styles.
+
+Example:
+
+Conservative Perspective
+
+Balanced Perspective
+
+Aggressive Perspective
+
+Users instantly see themselves.
+
+⸻
+
+71. Create “Most Likely Failure Point”
+
+Every recommendation has one.
+
+Example:
+
+Most likely failure point:
+The expected opportunity may not materialize.
+
+Feels like expert consulting.
+
+⸻
+
+72. Add Regret Analysis
+
+This is incredibly powerful.
+
+Example:
+
+If you choose Option A
+
+Potential regret:
+Missing future upside.
+
+If you choose Option B
+
+Potential regret:
+Accepting short-term instability.
+
+Humans naturally think in regret.
+
+⸻
+
+73. Explain Recommendation Strength
+
+Not confidence.
+
+Recommendation strength.
+
+Example:
+
+Strong recommendation
+Moderate recommendation
+Weak recommendation
+
+More intuitive.
+
+⸻
+
+74. Show Which Variable Dominates
+
+Every decision usually has one.
+
+Example:
+
+Most influential factor:
+Financial flexibility.
+
+Users love this.
+
+⸻
+
+75. Create a “What We Cannot Know” Section
+
+One of the strongest trust features imaginable.
+
+Example:
+
+No analysis can reliably know:
+• Future market conditions
+• Future human behavior
+• Future emotional reactions
+
+Extremely powerful.
+
+⸻
+
+76. Add a Second-Order Effects View
+
+Most AI never does this.
+
+Example:
+
+Immediate impact
+
+Long-term impact
+
+Makes the product feel dramatically smarter.
+
+⸻
+
+77. Build a Tradeoff Visual
+
+Not text.
+
+Actually visual.
+
+Stability  ████████░░
+Growth     ██████████
+Flexibility██████░░░░
+
+People absorb tradeoffs instantly.
+
+⸻
+
+78. Create a “What Would Make This Easy?” Prompt
+
+For hard decisions.
+
+Example:
+
+If one variable became certain, which one would matter most?
+
+Users often discover the answer themselves.
+
+⸻
+
+79. Introduce Decision Confidence Decay
+
+Advanced.
+
+Some conclusions remain stable.
+
+Others expire quickly.
+
+Example:
+
+Review this conclusion again if:
+
+* compensation changes
+* timeline changes
+* new information emerges
+
+Makes the advice feel alive.
+
+⸻
+
+80. Add a “Why This Took Time” Section
+
+Your system is not ChatGPT.
+
+Explain that.
+
+Example:
+
+This analysis evaluated:
+• Alternative outcomes
+• Conflicting evidence
+• Assumptions
+• Missing information
+
+Suddenly users understand why it wasn’t instant.
+
+⸻
+
+81. Build a Trust Dashboard
+
+Not scores.
+
+Concepts.
+
+Considered:
+
+✓ Alternatives
+
+✓ Contradictions
+
+✓ Missing information
+
+✓ Tradeoffs
+
+Users care more about process than numbers.
+
+⸻
+
+82. Show What Surprised The System
+
+This is fascinating.
+
+Example:
+
+Unexpected factor:
+The financial upside was less influential than the career trajectory.
+
+Feels intelligent.
+
+⸻
+
+83. Add Decision Momentum
+
+Example:
+
+Current evidence points toward:
+
+Option A
+
+But only moderately.
+
+That wording is powerful.
+
+⸻
+
+84. Create a “Sleep On It” Signal
+
+For certain decisions.
+
+Example:
+
+This appears to be a high-emotion decision.
+Waiting 48 hours before acting may improve decision quality.
+
+Incredibly valuable.
+
+⸻
+
+85. The Biggest Miss Remaining
+
+You have built a system obsessed with:
+
+Is the conclusion justified?
+
+Users are obsessed with:
+
+What should I pay attention to?
+
+Every future UX improvement should move toward:
+
+* key variables
+* tradeoffs
+* uncertainty sources
+* alternative paths
+* next actions
+
+and away from:
+
+* states
+* scores
+* certification
+* internal process terminology
+
+That’s where the next major leap in perceived intelligence will come from.
