@@ -13689,7 +13689,10 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
             const _activeStatuses = new Set(["in_progress", "running", "finalizing"]);
             const _usablePublicationStates = new Set(["certified", "advisory"]);
             const isActive = _activeStatuses.has(_dedupCandidate.status);
-            const isTerminalUsable = _usablePublicationStates.has(_dedupCandidate.publicationState ?? "");
+            // Degraded sessions (finalStatus='degraded') produced initialization-failure
+            // placeholder output — exclude them from dedup so users can run fresh.
+            const isTerminalUsable = _usablePublicationStates.has(_dedupCandidate.publicationState ?? "")
+              && _dedupCandidate.finalStatus !== "degraded";
             const _dedupReason: string | null = isActive
               ? "same_prompt_hash_active_session"
               : isTerminalUsable

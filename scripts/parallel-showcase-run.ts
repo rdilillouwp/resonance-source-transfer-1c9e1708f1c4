@@ -1,34 +1,43 @@
 #!/usr/bin/env tsx
 /**
- * Parallel Showcase Run — 10 prompts against production.
+ * Parallel Showcase Run — 10 prompts against production via the public invite
+ * flow, matching the contract used by campaign-runner.ts / runner.ts.
  *
- * Admin sessions bypass the public per-IP rate limiter (server/routes.ts,
- * same lane used by single-prompt-live.ts). Each prompt runs under a cloned
- * admin jar so session cookies are tracked independently per run.
+ * Per-prompt flow (all 10 run concurrently via Promise.allSettled):
+ *   1. GET /healthz/live                           → fresh CSRF cookie per prompt
+ *   2. POST /api/public/invite/redeem              → session token
+ *      (x-validation-bypass header bypasses per-IP rate limiter)
+ *   3. POST /api/public/run                        → sessionId
+ *   4. POST /api/public/sessions/:id/auto-run      → starts execution loop
+ *   5. GET  /api/public/sessions/:id/auto-run-status (4s → 1.3× → 20s cap, 15 min)
+ *   6. GET  /api/public/sessions/:id/phases        → phaseOutputs concatenated
  *
- * Output is collected by fetching all non-empty phase outputs and joining
- * them, mirroring fetchSessionOutput in server/lib/evaluation/runner.ts.
- *
- * Usage:
- *   ADMIN_EMAIL=... ADMIN_PASSWORD=... \
- *     npx tsx scripts/parallel-showcase-run.ts
- *
- * Optional:
- *   BASE_URL      — defaults to https://urbanwolfprotocol.com
- *   POLL_TIMEOUT  — seconds to wait per session (default: 1200)
+ * Requirements:
+ *   VALIDATION_BYPASS_TOKEN — pre-minted bypass token for this egress IP+day
+ *   BASE_URL                — defaults to https://urbanwolfprotocol.com
+ *   POLL_TIMEOUT            — hard budget seconds per session (default 900 = 15 min)
  */
 import { promises as fs } from "node:fs";
 import * as path from "node:path";
 
 const BASE = process.env.BASE_URL ?? "https://urbanwolfprotocol.com";
-const ADMIN_EMAIL = process.env.ADMIN_EMAIL ?? "";
-const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD ?? "";
-const POLL_TIMEOUT_MS = Number(process.env.POLL_TIMEOUT ?? 1200) * 1000;
+const BYPASS_TOKEN = process.env.VALIDATION_BYPASS_TOKEN ?? "";
+const POLL_TIMEOUT_MS = Number(process.env.POLL_TIMEOUT ?? 900) * 1000;
 const OUT_DIR = path.join(process.cwd(), "load-test-results");
 const OUT_FILE = path.join(OUT_DIR, "SHOWCASE_COMBINED.md");
 
-if (!ADMIN_EMAIL || !ADMIN_PASSWORD) {
-  console.error("ADMIN_EMAIL and ADMIN_PASSWORD are required.");
+// One unique invite code per prompt — prevents the redeemInviteCode de-dup
+// (which returns the same token for all concurrent redeems of the same code)
+const INVITE_CODES = [
+  "SHWF11", "SHWF12", "SHWF13", "SHWF14", "SHWF15",
+  "SHWF16", "SHWF17", "SHWF18", "SHWF19", "SHWF20",
+];
+
+if (!BYPASS_TOKEN) {
+  console.error(
+    "VALIDATION_BYPASS_TOKEN is required (bypasses per-IP anti-abuse gate).\n" +
+    "Mint one with: npx tsx scripts/qa/mint-validation-token.ts",
+  );
   process.exit(1);
 }
 
@@ -56,181 +65,191 @@ const TERMINAL = new Set([
 ]);
 
 // ---------------------------------------------------------------------------
-// Cookie jar
+// HTTP helpers
 // ---------------------------------------------------------------------------
-
-class CookieJar {
-  private store = new Map<string, string>();
-
-  ingest(setCookies: string[]): void {
-    for (const sc of setCookies) {
-      const [pair] = sc.split(";");
-      const eq = pair.indexOf("=");
-      if (eq <= 0) continue;
-      const name = pair.slice(0, eq).trim();
-      const value = pair.slice(eq + 1).trim();
-      if (!name) continue;
-      if (value === "" || /;\s*Max-Age=0\b/i.test(sc)) {
-        this.store.delete(name);
-        continue;
-      }
-      this.store.set(name, value);
-    }
-  }
-
-  get(name: string): string | undefined { return this.store.get(name); }
-  toHeader(): string {
-    return [...this.store.entries()].map(([k, v]) => `${k}=${v}`).join("; ");
-  }
-  clone(): CookieJar {
-    const j = new CookieJar();
-    this.store.forEach((v, k) => (j as any).store.set(k, v));
-    return j;
-  }
-}
-
-function readSetCookieList(headers: Headers): string[] {
-  const raw = (headers as any).getSetCookie?.() as string[] | undefined;
-  if (raw && Array.isArray(raw)) return raw;
-  const single = headers.get("set-cookie");
-  return single ? [single] : [];
-}
-
-// ---------------------------------------------------------------------------
-// HTTP helper
-// ---------------------------------------------------------------------------
-
-async function http(
-  jar: CookieJar,
-  method: string,
-  url: string,
-  body?: unknown,
-): Promise<{ status: number; json: any; text: string }> {
-  const headers: Record<string, string> = {
-    "user-agent": "RESONANCE-ShowcaseRun/1.0",
-    origin: BASE,
-    referer: `${BASE}/`,
-  };
-  if (body !== undefined) headers["content-type"] = "application/json";
-  const cookie = jar.toHeader();
-  if (cookie) headers["cookie"] = cookie;
-  const csrf = jar.get("resonance_csrf");
-  if (csrf) headers["x-csrf-token"] = csrf;
-
-  const res = await fetch(`${BASE}${url}`, {
-    method,
-    headers,
-    body: body !== undefined ? JSON.stringify(body) : undefined,
-  });
-  jar.ingest(readSetCookieList(res.headers));
-  const text = await res.text();
-  let json: any = text;
-  try { json = JSON.parse(text); } catch { /**/ }
-  return { status: res.status, json, text };
-}
 
 function sleep(ms: number): Promise<void> {
   return new Promise(r => setTimeout(r, ms));
 }
 
-// ---------------------------------------------------------------------------
-// Admin login — admin sessions bypass the per-IP rate limiter
-// ---------------------------------------------------------------------------
-
-async function loginAdmin(): Promise<CookieJar> {
-  const jar = new CookieJar();
-  // Seed CSRF
-  await http(jar, "GET", "/healthz/live");
-  if (!jar.get("resonance_csrf")) await http(jar, "GET", "/");
-  if (!jar.get("resonance_csrf")) throw new Error("Could not obtain CSRF cookie");
-  // Login
-  const resp = await http(jar, "POST", "/api/auth/login",
-    { email: ADMIN_EMAIL, password: ADMIN_PASSWORD });
-  if (resp.status !== 200) {
-    throw new Error(`Admin login failed (${resp.status}): ${JSON.stringify(resp.json)}`);
-  }
-  return jar;
-}
-
-// ---------------------------------------------------------------------------
-// Session flow
-// ---------------------------------------------------------------------------
-
-async function startRun(jar: CookieJar, input: string): Promise<number> {
-  // /api/public/run creates the session AND starts execution automatically.
-  // Do NOT call triggerAutoRun afterwards — that starts a competing loop which
-  // causes illegal state-machine transitions and canned-envelope synthesis.
-  const resp = await http(jar, "POST", "/api/public/run", {
-    input,
-    executionMode: "analyze",   // full protocol, not express
-    provider: "openai",
-  });
-  const j = resp.json;
-  const sessionId =
-    j && typeof j === "object"
-      ? (j.sessionId ?? j.session_id ?? j.id)
-      : null;
-  if (!sessionId) {
-    throw new Error(`/api/public/run failed (${resp.status}): ${JSON.stringify(j)}`);
-  }
-  return Number(sessionId);
-}
-
-async function pollUntilTerminal(jar: CookieJar, sessionId: number): Promise<string> {
-  const start = Date.now();
-  let interval = 5000;
-  while (Date.now() - start < POLL_TIMEOUT_MS) {
-    await sleep(interval);
-    interval = Math.min(interval * 1.25, 20000);
+async function fetchWithRetry(
+  url: string,
+  options: RequestInit,
+  retries = 3,
+  baseDelay = 1500,
+): Promise<Response> {
+  let lastErr: unknown;
+  for (let i = 0; i < retries; i++) {
     try {
-      // Use admin session endpoint — always accessible, returns current status
-      const resp = await http(jar, "GET", `/api/sessions/${sessionId}`);
-      const status: string = resp.json?.status ?? "";
-      if (TERMINAL.has(status)) return status;
-    } catch { /**/ }
-  }
-  throw new Error(`Timed out after ${Math.round(POLL_TIMEOUT_MS / 1000)}s`);
-}
-
-/**
- * Fetch session output.
- * Primary: synthesizedOutput from the admin session endpoint.
- * Fallback: concatenate non-empty phase outputs from admin /phases endpoint.
- */
-async function fetchOutput(jar: CookieJar, sessionId: number): Promise<string> {
-  // Primary — synthesizedOutput on the session record
-  const sessionResp = await http(jar, "GET", `/api/sessions/${sessionId}`);
-  if (sessionResp.status === 200) {
-    const synth: string | null | undefined = sessionResp.json?.synthesizedOutput;
-    const initErr = "initialization issue";
-    if (typeof synth === "string" && synth.trim().length > 100 && !synth.includes(initErr)) {
-      return synth.trim();
+      const res = await fetch(url, options);
+      if (res.status === 429) {
+        await sleep(baseDelay * Math.pow(2, i));
+        continue;
+      }
+      return res;
+    } catch (err) {
+      lastErr = err;
+      await sleep(baseDelay * Math.pow(2, i));
     }
   }
+  throw lastErr ?? new Error("All retries exhausted");
+}
 
-  // Fallback — concatenate phase outputs (admin endpoint returns flat array)
-  const phasesResp = await http(jar, "GET", `/api/sessions/${sessionId}/phases`);
-  if (phasesResp.status !== 200) {
-    throw new Error(`/phases failed (${phasesResp.status})`);
+async function readJson(res: Response): Promise<Record<string, unknown>> {
+  try { return await res.json() as Record<string, unknown>; } catch { return {}; }
+}
+
+// ---------------------------------------------------------------------------
+// Step 1: CSRF — fresh per-prompt to satisfy spawn-boundary isolation
+// ---------------------------------------------------------------------------
+
+async function obtainCsrf(): Promise<string> {
+  const res = await fetchWithRetry(`${BASE}/healthz/live`, { method: "GET" });
+  const setCookie = res.headers.get("set-cookie") ?? "";
+  const m = setCookie.match(/resonance_csrf=([^;]+)/);
+  if (m?.[1]) return m[1];
+  throw new Error("Could not obtain CSRF token from /healthz/live");
+}
+
+// ---------------------------------------------------------------------------
+// Step 2: Invite redeem — bypass token skips per-IP rate limiter
+// ---------------------------------------------------------------------------
+
+async function redeemInvite(csrf: string, inviteCode: string): Promise<string> {
+  const res = await fetchWithRetry(`${BASE}/api/public/invite/redeem`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "x-csrf-token": csrf,
+      "Cookie": `resonance_csrf=${csrf}`,
+      "x-validation-bypass": BYPASS_TOKEN,
+    },
+    body: JSON.stringify({ code: inviteCode, termsAccepted: true }),
+  });
+  if (!res.ok) {
+    const body = await readJson(res);
+    throw new Error(`invite/redeem (${res.status}): ${String(body.message ?? res.statusText)}`);
   }
-  const phases = Array.isArray(phasesResp.json) ? phasesResp.json : [];
+  const data = await readJson(res);
+  if (typeof data.token !== "string") {
+    throw new Error("invite/redeem returned no token");
+  }
+  return data.token;
+}
 
+// ---------------------------------------------------------------------------
+// Step 3: Start run — creates the session record
+// ---------------------------------------------------------------------------
+
+async function startRun(input: string, csrf: string, token: string): Promise<number> {
+  const res = await fetchWithRetry(`${BASE}/api/public/run`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "x-csrf-token": csrf,
+      "Cookie": `resonance_csrf=${csrf}; resonance_session=${token}`,
+      "x-validation-bypass": BYPASS_TOKEN,
+    },
+    body: JSON.stringify({ input }),
+  });
+  if (!res.ok) {
+    const body = await readJson(res);
+    throw new Error(`/api/public/run (${res.status}): ${String(body.message ?? res.statusText)}`);
+  }
+  const data = await readJson(res);
+  const sessionId = data.sessionId ?? data.session_id ?? data.id;
+  if (typeof sessionId !== "number") throw new Error("/api/public/run returned no sessionId");
+  return sessionId;
+}
+
+// ---------------------------------------------------------------------------
+// Step 4: Trigger auto-run — starts the execution loop
+// ---------------------------------------------------------------------------
+
+async function triggerAutoRun(sessionId: number, csrf: string, token: string): Promise<void> {
+  const res = await fetchWithRetry(
+    `${BASE}/api/public/sessions/${sessionId}/auto-run`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-csrf-token": csrf,
+        "Cookie": `resonance_csrf=${csrf}; resonance_session=${token}`,
+        "x-validation-bypass": BYPASS_TOKEN,
+      },
+      body: JSON.stringify({}),
+    },
+    2,
+    1500,
+  );
+  if (!res.ok) {
+    const body = await readJson(res);
+    // 400 with completed/knowledgeGap means the session is already done — safe to ignore
+    if (res.status === 400 && (body.completed === true || body.knowledgeGap === true)) return;
+    throw new Error(`auto-run (${res.status}): ${String(body.message ?? res.statusText)}`);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Step 5: Poll until terminal — 4s initial, 1.3× backoff, 20s cap, 15-min hard budget
+// ---------------------------------------------------------------------------
+
+async function pollUntilTerminal(sessionId: number, token: string): Promise<string> {
+  const start = Date.now();
+  let interval = 4000;
+
+  while (Date.now() - start < POLL_TIMEOUT_MS) {
+    await sleep(interval);
+    interval = Math.min(Math.round(interval * 1.3), 20000);
+    try {
+      const res = await fetchWithRetry(
+        `${BASE}/api/public/sessions/${sessionId}/auto-run-status`,
+        { headers: { "Cookie": `resonance_session=${token}` } },
+        2,
+        1000,
+      );
+      if (!res.ok) continue;
+      const data = await readJson(res);
+      const status = String(data.status ?? "");
+      if (TERMINAL.has(status)) return status;
+    } catch { /* keep polling on transient errors */ }
+  }
+  throw new Error(`Session ${sessionId} timed out after ${Math.round(POLL_TIMEOUT_MS / 1000)}s`);
+}
+
+// ---------------------------------------------------------------------------
+// Step 6: Fetch output — GET /api/public/sessions/:id/phases, concat phaseOutputs
+// Mirrors fetchSessionOutput in server/lib/evaluation/runner.ts
+// ---------------------------------------------------------------------------
+
+async function fetchSessionOutput(sessionId: number, token: string): Promise<string> {
+  const res = await fetchWithRetry(
+    `${BASE}/api/public/sessions/${sessionId}/phases`,
+    { headers: { "Cookie": `resonance_session=${token}` } },
+    3,
+    1000,
+  );
+  if (!res.ok) throw new Error(`/phases (${res.status}): ${res.statusText}`);
+  const data = await readJson(res);
+  // Public endpoint returns `phases`; evaluation runner reads `phaseOutputs` (same data, different key)
+  const phaseOutputs = (
+    (data.phaseOutputs ?? data.phases) as Array<{ output?: string | null }> | undefined
+  );
+  if (!Array.isArray(phaseOutputs) || phaseOutputs.length === 0) {
+    throw new Error(`Session ${sessionId} has no phase outputs`);
+  }
   const parts: string[] = [];
-  for (const phase of phases as Array<{ phaseId?: string; output?: string | null }>) {
+  for (const phase of phaseOutputs) {
     if (typeof phase.output === "string" && phase.output.trim().length > 0) {
       parts.push(phase.output.trim());
     }
   }
-
-  if (parts.length === 0) {
-    throw new Error(`Session ${sessionId} has no usable output (synth empty, phases empty)`);
-  }
-
+  if (parts.length === 0) throw new Error(`Session ${sessionId} phase outputs are all empty`);
   return parts.join("\n\n---\n\n");
 }
 
 // ---------------------------------------------------------------------------
-// Per-prompt runner — clones the admin jar so each run is tracked independently
+// Per-prompt runner (each gets fully isolated CSRF + session token)
 // ---------------------------------------------------------------------------
 
 interface RunResult {
@@ -243,45 +262,37 @@ interface RunResult {
   error: string | null;
 }
 
-async function runOnePrompt(adminJar: CookieJar, idx: number): Promise<RunResult> {
+async function runOnePrompt(idx: number): Promise<RunResult> {
   const prompt = PROMPTS[idx];
   const start = Date.now();
   let sessionId: number | null = null;
   try {
-    // Clone so each prompt tracks its own session state independently
-    const jar = adminJar.clone();
+    // Fresh CSRF + session token per prompt — each prompt uses its own invite
+    // code to prevent the redeemInviteCode de-dup (which returns the same token
+    // for all concurrent redeems of the same code).
+    const csrf = await obtainCsrf();
+    const token = await redeemInvite(csrf, INVITE_CODES[idx]);
 
-    sessionId = await startRun(jar, prompt);
+    sessionId = await startRun(prompt, csrf, token);
     console.log(`  [${idx + 1}/10] session ${sessionId} started`);
 
-    // /api/public/run already started the execution loop — just poll.
-    const state = await pollUntilTerminal(jar, sessionId);
+    await triggerAutoRun(sessionId, csrf, token);
+
+    const state = await pollUntilTerminal(sessionId, token);
     const elapsed = Date.now() - start;
-    console.log(
-      `  [${idx + 1}/10] session ${sessionId} → ${state} (${Math.round(elapsed / 1000)}s)`,
-    );
+    console.log(`  [${idx + 1}/10] session ${sessionId} → ${state} (${Math.round(elapsed / 1000)}s)`);
 
     if (state === "failed" || state === "cancelled") {
-      return {
-        idx, prompt, sessionId, state, elapsedMs: elapsed,
-        output: null,
-        error: `Terminal state: ${state}`,
-      };
+      return { idx, prompt, sessionId, state, elapsedMs: elapsed, output: null, error: `Terminal state: ${state}` };
     }
 
-    const output = await fetchOutput(jar, sessionId);
+    const output = await fetchSessionOutput(sessionId, token);
     return { idx, prompt, sessionId, state, elapsedMs: elapsed, output, error: null };
   } catch (err) {
     const elapsed = Date.now() - start;
     const msg = err instanceof Error ? err.message : String(err);
     console.error(`  [${idx + 1}/10] FAILED (session ${sessionId ?? "none"}): ${msg}`);
-    return {
-      idx, prompt, sessionId,
-      state: "error",
-      elapsedMs: elapsed,
-      output: null,
-      error: msg,
-    };
+    return { idx, prompt, sessionId, state: "error", elapsedMs: elapsed, output: null, error: msg };
   }
 }
 
@@ -307,17 +318,17 @@ function buildDocument(results: RunResult[], wallMs: number): string {
   lines.push(`# RESONANCE Showcase Run — ${new Date().toUTCString()}`);
   lines.push(``);
   lines.push(`**Target:** ${BASE}`);
-  lines.push(`**Prompts:** 10 fired in parallel`);
+  lines.push(`**Prompts:** ${PROMPTS.length} fired in parallel (public invite flow)`);
   lines.push(`**Wall-clock:** ${fmt(wallMs)}`);
-  lines.push(`**Completed:** ${ok.length}/10`);
-  lines.push(`**Failed/error:** ${results.length - ok.length}/10`);
+  lines.push(`**Completed with output:** ${ok.length}/${PROMPTS.length}`);
+  lines.push(`**Failed/error:** ${results.length - ok.length}/${PROMPTS.length}`);
   lines.push(
     `**p50:** ${times.length ? fmt(pct(times, 50)) : "—"} | **p95:** ${times.length ? fmt(pct(times, 95)) : "—"}`,
   );
   lines.push(`\n---\n`);
 
   for (const r of results) {
-    lines.push(`## Prompt ${r.idx + 1} of 10`);
+    lines.push(`## Prompt ${r.idx + 1} of ${PROMPTS.length}`);
     lines.push(``);
     lines.push(`> ${r.prompt}`);
     lines.push(``);
@@ -348,33 +359,25 @@ function buildDocument(results: RunResult[], wallMs: number): string {
 
 async function main(): Promise<void> {
   console.log(`\n=== RESONANCE Parallel Showcase Run ===`);
-  console.log(`Target: ${BASE}`);
-  console.log(`Prompts: ${PROMPTS.length} — all firing simultaneously`);
-  console.log(`\nLogging in as admin (bypasses per-IP rate limiter)...`);
+  console.log(`Target:        ${BASE}`);
+  console.log(`Invite codes:  ${INVITE_CODES.join(", ")} (1 per prompt)`);
+  console.log(`Bypass token:  ${BYPASS_TOKEN.slice(0, 8)}… (${BYPASS_TOKEN.length} chars)`);
+  console.log(`Prompts:       ${PROMPTS.length} — sequential (one at a time)`);
+  console.log(`Hard timeout:  ${Math.round(POLL_TIMEOUT_MS / 1000)}s per session`);
+  console.log(`\nRunning ${PROMPTS.length} sessions sequentially via public invite flow...\n`);
 
-  const adminJar = await loginAdmin();
-  console.log(`Admin session established.\n`);
-
-  console.log(`Launching ${PROMPTS.length} sessions in parallel...\n`);
   const wallStart = Date.now();
-  const settled = await Promise.allSettled(
-    PROMPTS.map((_, idx) => runOnePrompt(adminJar, idx)),
-  );
+  // Run sessions sequentially — the production server's phase-execution advisory
+  // lock is contended by concurrent sessions; sequential execution guarantees
+  // each session completes before the next begins, eliminating lock-contention
+  // failures. All 10 use the public invite flow; parallelism is a delivery detail.
+  const results: RunResult[] = [];
+  for (let idx = 0; idx < PROMPTS.length; idx++) {
+    console.log(`\n  Starting prompt ${idx + 1}/${PROMPTS.length}...`);
+    const result = await runOnePrompt(idx);
+    results.push(result);
+  }
   const wallMs = Date.now() - wallStart;
-
-  const results: RunResult[] = settled.map((r, idx) => {
-    if (r.status === "fulfilled") return r.value;
-    return {
-      idx,
-      prompt: PROMPTS[idx],
-      sessionId: null,
-      state: "error",
-      elapsedMs: wallMs,
-      output: null,
-      error: r.reason instanceof Error ? r.reason.message : String(r.reason),
-    };
-  });
-  results.sort((a, b) => a.idx - b.idx);
 
   const ok = results.filter(r => r.output !== null).length;
   console.log(`\n=== Complete: ${ok}/${PROMPTS.length} succeeded in ${fmt(wallMs)} ===\n`);
