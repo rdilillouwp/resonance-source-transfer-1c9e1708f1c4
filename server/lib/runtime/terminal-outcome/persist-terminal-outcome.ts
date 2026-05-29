@@ -527,9 +527,21 @@ export async function persistTerminalOutcome(
   const sanitizedFailureCause = outcome.failureCause
     ? sanitizePublicOutput(outcome.failureCause)
     : null;
-  const sanitizedAdvisoryCauses = outcome.advisoryCauses.map((c) =>
+  const _rawSanitizedAdvisoryCauses = outcome.advisoryCauses.map((c) =>
     sanitizePublicOutput(c),
   );
+  // Task #1274-ext: advisory-cause chokepoint fallback.
+  // callers like v2RouteTerminal / finalization-rescue force
+  // publicationState="advisory" but copy advisoryCauses:[] from a
+  // withheld/failed resolver outcome. assertValidPublicationOutcome then
+  // throws ADVISORY_WITHOUT_CAUSE. Normalize at the sole chokepoint so
+  // ALL callers are protected regardless of whether they applied the
+  // per-caller fix in finalization-gate.ts.
+  const sanitizedAdvisoryCauses =
+    outcome.publicationState === "advisory" &&
+    !_rawSanitizedAdvisoryCauses.some((c) => c.trim().length > 0)
+      ? ["A supporting check did not fully pass."]
+      : _rawSanitizedAdvisoryCauses;
   const sanitizedWithheldCauses = outcome.withheldCauses.map((c) =>
     sanitizePublicOutput(c),
   );
