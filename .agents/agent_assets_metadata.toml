@@ -2838,3 +2838,9 @@ id = "kfv0h_PaTeWlLHjDbtC4x"
 uri = "file://load-test-results/task1765-session-outputs.md"
 type = "text"
 title = "Task #1765 — All 10 Session Outputs (Baseline vs Deep Analysis)"
+
+[[outputs]]
+id = "iSfGZRRJmeekz4SLrRqOK"
+uri = "file://INFLUENCE_GRAPH.md"
+type = "text"
+title = "INFLUENCE_GRAPH.md — Runtime Signal Audit"
