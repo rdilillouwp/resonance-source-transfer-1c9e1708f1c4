@@ -136,7 +136,12 @@ export const ROUTE_FAMILIES: Record<RouteFamilyId, RouteFamilyDefinition> = {
       /\b(poem|poetry|novel|story|narrative|fiction|character|plot|symbolism|metaphor)\b/i,
       /\b(art|painting|film|movie|cinema|visual|aesthetic|creative\s+work)\b/i,
       /\b(etsy|handcraft|craft|sell\s+on|listing|shop|product\s+description)\b/i,
-      /\b(resonance|emotional\s+depth|archetype|mytholog|symbol)\b/i,
+      // "symbolism" and "metaphor" are already captured by the pattern above
+      // (poem|poetry|...symbolism|metaphor). This pattern adds the verb forms
+      // (symbolize/symbolizes/symbolized/symbolizing/symbolization) that are NOT
+      // covered by that pattern, so that prompts like "What does X symbolize?"
+      // fire a symbolic_creative signal without double-counting "symbolism".
+      /\b(resonance|emotional\s+depth|archetype|mytholog|symbol|symbolize[ds]?|symboliz(e|es|ing|ation))\b/i,
       // Task #1237: removed standalone /\b(grief|loss|mourning|memorial|tribute)\b/.
       // The bare grief-keyword set was over-claiming personal-processing prompts
       // (e.g. grounded prompt #1) into the symbolic_creative route. Personal
@@ -145,6 +150,13 @@ export const ROUTE_FAMILIES: Record<RouteFamilyId, RouteFamilyDefinition> = {
       // sculpture", "mourning poem") is still captured because the broader
       // creative-medium signals fire alongside.
       /\b(brand\s+voice|creative\s+brief|content\s+strategy|marketing\s+copy)\b/i,
+      // ── Task #1770: compound symbolize + music-entity signal ──
+      // "symbolize/symbolism" alone can surface in research/philosophy prompts.
+      // The compound pattern anchors it to a music/artist context so that
+      // album-artist symbolism prompts correctly reach this route instead
+      // of drifting to personal_advisory_reflection.
+      /\b(symbolize[sd]?|symboliz(e|es|ing|ation)|symbolism|symbolic\s+(meaning|value|weight|resonance))\b.{0,120}\b(album|artist|record|track|song|band|musician|songwriter|discography)\b/i,
+      /\b(album|artist|record|track|song|band|musician|songwriter|discography)\b.{0,120}\b(symbolize[sd]?|symboliz(e|es|ing|ation)|symbolism|symbolic\s+(meaning|value|weight|resonance))\b/i,
     ],
     allowedPhaseCategories: [
       "symbolic_interpretation",
@@ -328,6 +340,15 @@ export const ROUTE_FAMILIES: Record<RouteFamilyId, RouteFamilyDefinition> = {
       /\b(arguments?\s+for\s+and\s+against|for\s+and\s+against\b|strongest\s+arguments?\s+(for|against|on\s+(either|both)\s+sides?))\b/i,
       /\b(well[\s-]?supported\s+claims?|actively\s+debated|speculative\s+claims?|distinguish\s+(between\s+)?(well[\s-]?supported|claims?|positions?))\b/i,
       /\b(understand(s|ing)?\s+language|language\s+(understanding|comprehension)|meaningfully\s+understand)\b/i,
+      // ── Task #1770: cognitive performance / sleep / neuroscience research signals ──
+      // "cognitive" + "performance" was false-positive firing software-architecture
+      // signals via the bare /performance/ pattern. Anchoring these compound
+      // patterns to research_analysis_evidence ensures sleep-performance and
+      // neuroscience prompts score higher in this family than in
+      // diagnostic_software_architecture.
+      /\b(neuroscience|neuroscientific|neurological|neurocognitive|cognitive\s+(performance|function|functioning|impairment|decline|enhancement|load|processing|ability|health)|brain\s+(function|performance|health|activity|plasticity)|mental\s+(performance|function|acuity|clarity|sharpness))\b/i,
+      /\b(sleep\s+(research|science|study|studies|quality|deprivation|optimization|patterns?|stages?|architecture|health|medicine|disorder|hygiene)|circadian\s+(rhythm|cycle|clock|disruption)|REM\s+sleep|deep\s+sleep|slow[\s-]wave\s+sleep|sleep[\s-]wake\s+cycle|sleep\s+and\s+(cognitive|memory|learning|performance|health))\b/i,
+      /\b(psycholog(y|ical|ist)|psychiatr(y|ic|ist)|behavioral\s+science|behavioral\s+research|cognitive\s+science|cognitive\s+psychology|neuropsycholog)\b/i,
     ],
     allowedPhaseCategories: [
       "decision",
@@ -387,6 +408,16 @@ export const ROUTE_FAMILIES: Record<RouteFamilyId, RouteFamilyDefinition> = {
       /\bwhy\s+can'?t\s+i\s+(seem\s+to\s+)?(stop|start|finish|commit|follow\s+through)\b/i,
       /\bmy\s+own\s+worst\s+enemy\b|\bgetting\s+in\s+my\s+own\s+way\b/i,
       /\b(tell\s+me\s+(what|only\s+what)\s+i\s+want|what\s+i\s+want\s+to\s+hear|even\s+if\s+it'?s?\s+wrong)\b/i,
+      // ── Task #1770: consumer product purchase signals ──
+      // "choose between X and Y" / "which should I buy" consumer framing
+      // pattern-matched decision_ethics signals ("whether to buy") despite
+      // being personal purchase decisions with no ethical/tradeoff dimension.
+      // These compound patterns anchor consumer product comparisons firmly in
+      // personal_advisory_reflection so they score above the decision family.
+      /\b(which\s+(laptop|phone|smartphone|computer|tablet|device|headphones?|camera|tv|television|appliance|car|vehicle|model|brand)\s+should\s+I\s+(buy|get|choose|pick|go\s+with|purchase))\b/i,
+      /\b(should\s+I\s+(buy|get|purchase)\s+(the\s+|a\s+)?(laptop|phone|smartphone|computer|tablet|device|headphones?|camera|MacBook|iPhone|iPad|Android|Galaxy|ThinkPad|Surface|Chromebook|Pixel))\b/i,
+      /\b(MacBook|ThinkPad|Dell\s+XPS|Surface\s+Pro|Chromebook|Galaxy\s+S|Pixel\s+\d|iPhone\s+\d|iPad\s+(Pro|Air|mini))\b.{0,100}\b(should\s+I|which\s+(should|one)|recommend|better\s+for|help\s+me\s+(choose|decide|pick))\b/i,
+      /\b(I'?m\s+(trying|looking)\s+to\s+(choose|decide|pick)\s+between|can'?t\s+decide\s+between|torn\s+between\s+(the\s+)?(\w+\s+){0,3}(and|or)\s+(the\s+)?(\w+\s+){0,3}(laptop|phone|computer|tablet|device|model))\b/i,
     ],
     allowedPhaseCategories: [
       "decision",
@@ -533,6 +564,96 @@ export function classifyRouteFamily(
     bestScore = personalScore;
     scores.personal_advisory_reflection.matchedSignals.push(
       `precedence_personal_over_symbolic(symbolic=${symbolicScore.toFixed(3)},personal=${personalScore.toFixed(3)})`,
+    );
+  }
+
+  // ── Task #1770: bereavement / estate context overrides decision_ethics_tradeoff ──
+  // When decision_ethics wins but the prompt contains bereavement / death / estate
+  // language, the user's intent is personal navigation of loss — not principled
+  // ethical analysis. Generic decision words ("should I", "delay", "decisions",
+  // "tradeoffs") that co-occur with grief/death context must not pull the session
+  // into the ethics analysis pipeline.
+  // Pattern is intentionally broad across death-related phrasing (died, passed,
+  // estate, grief, bereavement, death of my X, etc.) because the override is
+  // gated on decision_ethics already being the winner — a prompt must first
+  // outscore all other families to reach this clause. This prevents it from
+  // incorrectly capturing ethics prompts about trauma aestheticization or
+  // content moderation, which do not contain personal death/loss language.
+  // The personal_advisory score gate is intentionally omitted: with the 0.8
+  // weight and only 1–2 matched signals, personal_advisory may score 0.24–0.336,
+  // below the 0.25 threshold, even though the prompt is unambiguously personal.
+  const BEREAVEMENT_ESTATE_HINT =
+    /\b(estate|probate|inheritance|inherited|bereaved?|bereavement|executor|will\s+and\s+testament|next\s+of\s+kin|passed\s+away|grieving|grief|mourning|in\s+mourning|loss\s+of\s+(my|our|a|the)\s+\w+|died(\s+recently)?|recently\s+died|has\s+(just\s+)?died|my\s+(mother|father|parent|spouse|partner|husband|wife|son|daughter|sibling|brother|sister|loved\s+one)'?s?\s+(death|passing|dying|died|estate)|after\s+(she|he|they|my\s+\w+)\s+(died|passed|passed\s+away)|since\s+(she|he|they|my\s+\w+)\s+(died|passed)|death\s+of\s+(my|a|our|the)\s+\w+)\b/i;
+  if (
+    bestFamily === "decision_ethics_tradeoff" &&
+    BEREAVEMENT_ESTATE_HINT.test(input)
+  ) {
+    const prevScore = bestScore;
+    const personalScore = scores.personal_advisory_reflection.score;
+    bestFamily = "personal_advisory_reflection";
+    // Guarantee the result clears the confidence threshold even when
+    // personal_advisory's raw signal score is sub-threshold (e.g. 0.24 from
+    // a single "should I" match). The bereavement context is conclusive.
+    bestScore = Math.max(personalScore, ROUTE_FAMILY_CONFIDENCE_THRESHOLD + 0.01);
+    scores.personal_advisory_reflection.matchedSignals.push(
+      `precedence_personal_over_decision_ethics_bereavement(ethics=${prevScore.toFixed(3)},personal=${personalScore.toFixed(3)})`,
+    );
+  }
+
+  // ── Task #1770: consumer product purchase context overrides decision_ethics_tradeoff ──
+  // "whether to buy" / "choose between" consumer product framing fires
+  // decision_ethics patterns but these are personal purchase decisions, not
+  // ethical dilemmas. When decision_ethics wins and the prompt is clearly a
+  // consumer electronics / product comparison, prefer personal_advisory.
+  //
+  // Two detection paths:
+  // (A) Compound phrase: device-word appears immediately with "which/should I buy" in
+  //     the same clause (e.g. "which laptop should I buy").
+  // (B) Generic "which should I buy/get" + device term anywhere in the input.
+  //     This captures prompts like "I'm choosing between a MacBook Pro and a Dell XPS.
+  //     Which should I buy?" where the device words appear before the buy clause.
+  //
+  // The score gate is omitted for the same reason as the bereavement override:
+  // personal_advisory may score 0.24–0.336 (sub-threshold) yet the consumer
+  // framing is conclusive. The override is gated on decision_ethics having
+  // already won, providing equivalent safety.
+  const CONSUMER_PURCHASE_HINT_COMPOUND =
+    /\b(which\s+(laptop|phone|smartphone|computer|tablet|device|headphones?|camera|tv|television|appliance|model|brand)\s+should\s+I\s+(buy|get|choose|pick|go\s+with|purchase)|should\s+I\s+(buy|get|purchase)\s+(the\s+|a\s+)?(laptop|phone|smartphone|computer|tablet|device|headphones?|camera|MacBook|iPhone|iPad|Android|Galaxy|ThinkPad|Surface|Chromebook|Pixel)|I'?m\s+(trying|looking)\s+to\s+(choose|decide|pick)\s+between\b.{0,80}\b(laptop|phone|smartphone|computer|tablet|device|model))\b/i;
+  const CONSUMER_GENERIC_BUY_PHRASE =
+    /\bwhich\s+(one\s+)?(should\s+I|would\s+you\s+recommend\s+I|do\s+I)\s+(buy|get|choose|pick|go\s+with|purchase)\b/i;
+  const CONSUMER_DEVICE_PRESENT =
+    /\b(laptop|phone|smartphone|computer|tablet|device|headphones?|camera|MacBook|ThinkPad|Dell\s+XPS|Dell\s+XPS\s*\d*|Surface\s+(Pro|Laptop|Go)|Chromebook|Galaxy\s+S|Pixel|iPhone|iPad|Android\s+(phone|device)|Windows\s+(laptop|computer|device))\b/i;
+  const consumerPurchaseMatch =
+    CONSUMER_PURCHASE_HINT_COMPOUND.test(input) ||
+    (CONSUMER_GENERIC_BUY_PHRASE.test(input) && CONSUMER_DEVICE_PRESENT.test(input));
+  if (bestFamily === "decision_ethics_tradeoff" && consumerPurchaseMatch) {
+    const prevScore = bestScore;
+    const personalScore = scores.personal_advisory_reflection.score;
+    bestFamily = "personal_advisory_reflection";
+    bestScore = Math.max(personalScore, ROUTE_FAMILY_CONFIDENCE_THRESHOLD + 0.01);
+    scores.personal_advisory_reflection.matchedSignals.push(
+      `precedence_personal_over_decision_ethics_consumer(ethics=${prevScore.toFixed(3)},personal=${personalScore.toFixed(3)})`,
+    );
+  }
+
+  // ── Task #1770: cognitive / sleep / neuroscience context overrides diagnostic_software_architecture ──
+  // The bare /performance/ signal in diagnostic_software_architecture fires on
+  // "cognitive performance" and "sleep performance" despite these being
+  // research/health topics with no software content. When software-arch wins
+  // and the prompt contains cognitive-neuroscience or sleep-science language
+  // alongside research-family signals, route to research_analysis_evidence.
+  const COGNITIVE_RESEARCH_HINT =
+    /\b(cognitive\s+(performance|function|functioning|impairment|decline|enhancement|load|processing|ability|health)|sleep\s+(science|research|quality|deprivation|optimization|study|studies|health|medicine)|neuroscience|neuroscientific|neurological|circadian|REM\s+sleep|deep\s+sleep|slow[\s-]wave\s+sleep|brain\s+(function|performance|health|activity)|behavioral\s+(science|research)|cognitive\s+(science|psychology))\b/i;
+  if (
+    bestFamily === "diagnostic_software_architecture" &&
+    scores.research_analysis_evidence.score >= ROUTE_FAMILY_CONFIDENCE_THRESHOLD &&
+    COGNITIVE_RESEARCH_HINT.test(input)
+  ) {
+    const prevScore = bestScore;
+    bestFamily = "research_analysis_evidence";
+    bestScore = scores.research_analysis_evidence.score;
+    scores.research_analysis_evidence.matchedSignals.push(
+      `precedence_research_over_software_arch_cognitive(softarch=${prevScore.toFixed(3)},research=${bestScore.toFixed(3)})`,
     );
   }
 
