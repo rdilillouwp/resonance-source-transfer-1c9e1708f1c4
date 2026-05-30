@@ -1,0 +1,297 @@
+This changes the situation dramatically.
+
+The most important finding is not route classification.
+
+The most important finding is:
+
+0 of 8 sessions reached synthesizeFinalAnswer().
+
+Everything else is secondary.
+
+⸻
+
+What I thought the problem was
+
+Before this report, the working theory was:
+
+Wrong Route
+↓
+Prompt Overconstraint
+↓
+Truth Gate Rejection
+
+Meaning:
+
+The protocol was generating answers and then either constraining or rejecting them.
+
+⸻
+
+What this report actually says
+
+The protocol isn’t even getting that far.
+
+You have:
+
+User Prompt
+↓
+Route Selection
+↓
+Something
+↓
+ADVISORY_OUTPUT_COLLAPSE
+↓
+414-char recovery template
+
+And that’s it.
+
+No synthesis.
+
+No ASS.
+
+No dominant constraint.
+
+No symbolic state.
+
+No prompt manifest.
+
+No arbitration trace.
+
+Nothing.
+
+⸻
+
+This is a much bigger problem than I expected
+
+Look at Part E.
+
+Sessions that reached synthesizeFinalAnswer: 0/8
+ASS dominant constraint populated: 0/8
+symbolic.isGoverning populated: 0/8
+
+That’s not a symbolic bug.
+
+That’s not a route bug.
+
+That’s not a coherence bug.
+
+That’s a pipeline interruption.
+
+⸻
+
+The route findings are real, but they are not the main fire
+
+The report confirms:
+
+4/8 misclassified
+
+Which is bad.
+
+But fixing those four routes will not suddenly produce good outputs because:
+
+7/8 sessions died before synthesis.
+
+Even if every route were perfect:
+
+Prompt
+↓
+Correct Route
+↓
+ADVISORY_OUTPUT_COLLAPSE
+↓
+Recovery Template
+
+still happens.
+
+⸻
+
+The report proves something very important
+
+Remember all the discussion about:
+
+Channel 2
+Prompt overconstraint
+Channel 3
+Gate overrejection
+
+The report says:
+
+INDETERMINATE
+
+because there are:
+
+0 manifests
+0 traces
+
+That means we literally do not know whether prompt construction is bad.
+
+We literally do not know whether truth integrity is too strict.
+
+Because neither system is being reached.
+
+⸻
+
+My interpretation
+
+The current hierarchy is:
+
+Fire #1
+
+ADVISORY_OUTPUT_COLLAPSE
+
+Fire #2
+
+Route misclassification
+
+Fire #3
+
+Everything else
+
+Not:
+
+Route
+Prompt
+Gate
+
+But:
+
+Collapse
+Route
+Prompt
+Gate
+
+⸻
+
+Why this matters
+
+You were worried about:
+
+Is RESONANCE suppressing interpretive intelligence?
+
+The answer from this report is:
+
+We don’t know yet.
+
+Not because the diagnostics failed.
+
+Because the runtime never reached the part of the system where suppression could occur.
+
+The report is actually successful.
+
+It proved the investigation was pointed at the wrong layer.
+
+⸻
+
+The strongest line in the entire report
+
+This:
+
+“The 414-char output on all failed sessions is a recovery template — not synthesized content.”
+
+That’s the smoking gun.
+
+It means a huge amount of what you’ve been evaluating recently may not be protocol output at all.
+
+It may be recovery-path output.
+
+Those are completely different things.
+
+⸻
+
+What I would do next
+
+Not theoretically.
+
+Literally.
+
+Stop all symbolic discussions.
+
+Stop all coherence discussions.
+
+Stop all truth-integrity discussions.
+
+For now.
+
+Because none of them can be measured until:
+
+ADVISORY_OUTPUT_COLLAPSE
+
+is fixed.
+
+⸻
+
+The actual priority order now
+
+Priority 1
+
+Task #1771
+
+Find:
+
+Where ADVISORY_OUTPUT_COLLAPSE fires
+Why it fires
+What invariant is failing
+Why the invariant is failing on 7/8 sessions
+
+This is now the entire project.
+
+⸻
+
+Priority 2
+
+Task #1770
+
+Fix the four confirmed route-family bugs.
+
+Those are straightforward and well-supported by evidence.
+
+⸻
+
+Priority 3
+
+Re-run diagnostics.
+
+Only after:
+
+sessions reach synthesizeFinalAnswer
+
+⸻
+
+Priority 4
+
+Then evaluate:
+
+Channel 2
+Prompt Overconstraint
+Channel 3
+Gate Overrejection
+
+with real manifest and arbitration data.
+
+⸻
+
+My overall assessment
+
+This report is actually very good news.
+
+Why?
+
+Because it disproved a lot of speculation.
+
+You now have hard evidence that:
+
+* route classification has specific, identifiable failures
+* instrumentation works
+* convergence rename is done
+* prompt manifests are implemented
+* arbitration traces are implemented
+* the real blocker is upstream of synthesis
+
+That is a much narrower problem than:
+
+“The entire protocol philosophy is drifting.”
+
+Right now, the evidence says:
+
+The protocol isn’t getting to the philosophy layers at all.
+
+And that is a much easier engineering problem to solve than the existential architectural concerns we were debating earlier.
