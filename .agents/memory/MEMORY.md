@@ -1,0 +1,2 @@
+- [Rescue path bypasses synthesizeFinalAnswer](rescue-path-emit-coverage.md) — RESCUE_PATH_PROMOTED skips synthesizeFinalAnswer entirely; fire-and-forget emits inside it have zero coverage for infra-fail sessions
+- [classifyRouteFamily = live route for all sessions](route-classifier-authority.md) — static classifier output is authoritative; no runtime override exists; all route fixes must target classifyRouteFamily directly

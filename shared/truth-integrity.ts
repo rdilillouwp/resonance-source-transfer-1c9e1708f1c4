@@ -1536,3 +1536,27 @@ export function formatTruthIntegrityLogLine(
 
 // Re-export the canned lead for downstream consumers.
 export { CANNED_NO_USABLE_ANSWER_LEAD };
+
+// ── Task #1769: Synthesis-loss accounting ────────────────────────────────────
+
+/** Emitted to audit_logs as `synthesis_arbitration_trace` after every
+ *  truth-integrity gate run in the public-response path.
+ *  Fire-and-forget — must not add latency to the critical path.
+ *  None of these fields ever appear in the public API response.
+ *  Pure type definition only; no I/O here. */
+export interface SynthesisArbitrationTrace {
+  sessionId: number;
+  lockedRouteFamily: string | null;
+  synthCandidatePresent: boolean;
+  synthCandidateLength: number;
+  selectedCandidateType: CandidateType;
+  publicState: string | null;
+  withholdReasonCode: WithholdReasonCode | null;
+  coherenceScore: number;
+  claimOverlapScore: number;
+  synthRejected: boolean;
+  synthRejectionReason: string | null;
+  recoverySelectedReason: string | null;
+  canonicalFinalAnswerOverrideApplied: boolean;
+  humanEvaluationRequired: boolean;
+}

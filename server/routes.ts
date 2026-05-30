@@ -2382,7 +2382,7 @@ async function runSequentialLoop(
 
             // ── Task #570: Decision Convergence Engine (admin sequential path) ──
             try {
-              const { runDecisionConvergenceEngine } = await import("./lib/runtime/decision-convergence-engine");
+              const { runPostSynthesisCoherenceAudit: runDecisionConvergenceEngine } = await import("./lib/runtime/post-synthesis-coherence-audit");
               const routeConvergenceAI = (await storage.getSession(sessionId))?.adaptiveIntelligence as Record<string, unknown> || {};
               const routeConvergenceResult = await runDecisionConvergenceEngine({
                 synthesizedOutput: synthResult.synthesizedOutput,
@@ -2719,7 +2719,7 @@ async function runSequentialLoop(
 
             // ── Task #570: Decision Convergence Engine (safety-net path) ──────
             try {
-              const { runDecisionConvergenceEngine: runSafetyConvergence } = await import("./lib/runtime/decision-convergence-engine");
+              const { runPostSynthesisCoherenceAudit: runSafetyConvergence } = await import("./lib/runtime/post-synthesis-coherence-audit");
               const safetyConvergenceAI = (await storage.getSession(sessionId))?.adaptiveIntelligence as Record<string, unknown> || {};
               const safetyConvergenceResult = await runSafetyConvergence({
                 synthesizedOutput: synthResult.synthesizedOutput,

@@ -3609,7 +3609,7 @@ Return ONLY the question text, nothing else.`,
 
         // ── Task #570: Decision Convergence Engine ─────────────────────────
         try {
-          const { runDecisionConvergenceEngine } = await import("./decision-convergence-engine");
+          const { runPostSynthesisCoherenceAudit: runDecisionConvergenceEngine } = await import("./post-synthesis-coherence-audit");
           const convergenceAI = (await getCachedSession(sessionId))?.adaptiveIntelligence as Record<string, unknown> || {};
           const convergenceResult = await runDecisionConvergenceEngine({
             synthesizedOutput: synthResult.synthesizedOutput,

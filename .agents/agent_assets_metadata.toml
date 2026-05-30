@@ -2844,3 +2844,15 @@ id = "iSfGZRRJmeekz4SLrRqOK"
 uri = "file://INFLUENCE_GRAPH.md"
 type = "text"
 title = "INFLUENCE_GRAPH.md — Runtime Signal Audit"
+
+[[outputs]]
+id = "q_Jvwljj9kGoL2G0bSEMI"
+uri = "file://.local/diag-1769/phase-a-baseline.md"
+type = "text"
+title = "Task #1769 — Phase A Baseline Table"
+
+[[outputs]]
+id = "fk-_DoeB2QWvcx0Wpbhid"
+uri = "file://.local/diag-1769/phase-c-comparison.md"
+type = "text"
+title = "Task #1769 — Phase C Comparison + Channel Diagnosis"

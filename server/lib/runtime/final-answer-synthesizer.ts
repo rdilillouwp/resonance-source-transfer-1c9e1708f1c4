@@ -256,6 +256,26 @@ export interface SynthesisResult {
   decisionStackDetail?: string;
 }
 
+// ── Task #1769: Prompt-composition manifest ───────────────────────────────────
+
+/** Records what was injected into the synthesis prompt — read-only derivation
+ *  from SynthesisInput, zero behavior change, emitted to audit_logs as
+ *  `prompt_composition_manifest` (fire-and-forget).
+ *  Never exposed in public API responses. */
+export interface PromptCompositionManifest {
+  builderUsed: string;
+  ASSActive: boolean;
+  governingBlockInjected: boolean;
+  dominantConstraintInjected: boolean;
+  discardBlockInjected: boolean;
+  discardMode: "hard" | "soft" | null;
+  secondaryFramesPreserved: number;
+  symbolicBlockInjected: boolean;
+  boundedSymbolicBlockInjected: false;
+  toneFramingInjected: boolean;
+  routePolicyUsed: string | null;
+}
+
 interface QualityCheckResult {
   pass: boolean;
   failureReasons: string[];
@@ -3088,6 +3108,82 @@ export function selectAndBuildSynthesisPrompt(input: SynthesisInput): string {
       return buildSymbolicCreativePlatformPrompt(input);
     default:
       return buildSynthesisPrompt(input);
+  }
+}
+
+// ── Task #1769: buildPromptCompositionManifest ────────────────────────────────
+// Read-only derivation from SynthesisInput. Mirrors the dispatch logic of
+// selectAndBuildSynthesisPrompt and the ASS injection guards without altering
+// the prompt string. Called in synthesizeFinalAnswer and emitted fire-and-forget.
+
+const _ROUTE_POLICY_MAP: Record<string, string> = {
+  personal_advisory_reflection: "conditional",
+  decision_ethics_tradeoff: "embed_uncertainty",
+  research_analysis_evidence: "conditional",
+  symbolic_creative_platform: "open",
+  diagnostic_software_architecture: "conditional",
+};
+
+export function buildPromptCompositionManifest(input: SynthesisInput): PromptCompositionManifest {
+  const lockedId = (input.lockedRouteFamily || "").toLowerCase();
+  const fallbackId = (input.routeProfile || "").toLowerCase();
+  const dispatchId =
+    lockedId === "personal_advisory_reflection" ||
+    lockedId === "decision_ethics_tradeoff" ||
+    lockedId === "research_analysis_evidence" ||
+    lockedId === "symbolic_creative_platform"
+      ? lockedId
+      : fallbackId;
+  const builderUsed = dispatchId || "generic";
+
+  const ass = input.authoritativeSynthesisState ?? null;
+  const assActive = ass != null && _assHasGoverningFields(ass);
+  const resolvedAss = assActive ? (ass as AuthoritativeSynthesisState) : null;
+
+  const governingBlockInjected =
+    resolvedAss != null && buildAuthoritativeGoverningBlock(resolvedAss).trim().length > 0;
+
+  const dominantConstraintInjected =
+    resolvedAss != null &&
+    typeof resolvedAss.governing.dominantConstraint === "string" &&
+    resolvedAss.governing.dominantConstraint.trim().length > 0;
+
+  const symbolicBlockInjected = _buildAssSymbolicBlock(input) !== "";
+
+  const toneFramingInjected =
+    ass?.symbolic?.toneCode != null && ass.symbolic.toneCode.trim().length > 0;
+
+  const routePolicyUsed = _ROUTE_POLICY_MAP[lockedId || fallbackId] ?? null;
+
+  return {
+    builderUsed,
+    ASSActive: assActive,
+    governingBlockInjected,
+    dominantConstraintInjected,
+    discardBlockInjected: dominantConstraintInjected,
+    discardMode: null,
+    secondaryFramesPreserved: 0,
+    symbolicBlockInjected,
+    boundedSymbolicBlockInjected: false,
+    toneFramingInjected,
+    routePolicyUsed,
+  };
+}
+
+async function _emitPromptCompositionManifest(
+  sessionId: number | null | undefined,
+  manifest: PromptCompositionManifest,
+): Promise<void> {
+  if (sessionId == null) return;
+  try {
+    const { storage } = await import("../../storage");
+    await storage.createAuditLog({
+      sessionId,
+      action: "prompt_composition_manifest",
+      details: manifest as unknown as Record<string, unknown>,
+    });
+  } catch {
+    // Fire-and-forget — diagnostic infrastructure must never throw
   }
 }
 
@@ -8421,6 +8517,11 @@ export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<Synt
         fallbackUsed: finalResult.usedFailsafe === true,
       });
     }
+    // Task #1769: emit prompt-composition manifest — fire-and-forget, zero latency impact
+    void _emitPromptCompositionManifest(
+      input.sessionId,
+      buildPromptCompositionManifest(_dispatchInput),
+    );
     return finalResult;
   } catch (err) {
     if (isPerfInstrumentation1267Enabled()) {

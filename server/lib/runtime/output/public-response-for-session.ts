@@ -43,6 +43,7 @@ import {
 import {
   truthIntegrityGate,
   formatTruthIntegrityLogLine,
+  type SynthesisArbitrationTrace,
 } from "@shared/truth-integrity";
 import { repairNakedEstimates } from "./banned-language-filter";
 import { containsBannedLanguage } from "./banned-language-filter";
@@ -56,6 +57,22 @@ import type {
   ConfidenceResolutionResult,
 } from "@shared/confidence-resolution";
 import type { CertificateRequiredFieldKey } from "@shared/publication-contract";
+
+// ── Task #1769: Synthesis-loss accounting trace ───────────────────────────────
+// Fire-and-forget emit after every truth-integrity gate run. Zero latency
+// impact; all fields are already computed by the time this is called.
+
+async function _emitSynthesisArbitrationTrace(trace: SynthesisArbitrationTrace): Promise<void> {
+  try {
+    await storage.createAuditLog({
+      sessionId: trace.sessionId,
+      action: "synthesis_arbitration_trace",
+      details: trace as unknown as Record<string, unknown>,
+    });
+  } catch {
+    // Fire-and-forget — diagnostic infrastructure must never throw
+  }
+}
 
 /** Per-session admin diagnostic cache for Task #1253. Bounded LRU.
  *  Captures the canonical body alongside the formatter result so the
@@ -451,6 +468,30 @@ export async function buildPublicResponseForSession(
     rawSynthesis: synthesized ?? "",
     parsedSnapshot: bestDecisionPayload,
     finalRendered: finalResponse?.answer ?? "",
+  });
+
+  // Task #1769: emit synthesis-loss accounting trace — fire-and-forget
+  void _emitSynthesisArbitrationTrace({
+    sessionId,
+    lockedRouteFamily: typeof ai.lockedRouteFamily === "string" ? ai.lockedRouteFamily : null,
+    synthCandidatePresent: typeof synthesized === "string" && synthesized.trim().length > 0,
+    synthCandidateLength: synthesized?.length ?? 0,
+    selectedCandidateType: tiMeta.chosenSource,
+    publicState: canonicalState ?? null,
+    withholdReasonCode: tiMeta.withholdReasonCode,
+    coherenceScore: tiMeta.coherenceScore,
+    claimOverlapScore: tiMeta.consensusScore,
+    synthRejected:
+      tiMeta.chosenSource !== "synth" &&
+      typeof synthesized === "string" &&
+      synthesized.trim().length > 0,
+    synthRejectionReason: tiMeta.publicFallback?.synth?.reason ?? null,
+    recoverySelectedReason: tiMeta.chosenSource === "recovery" ? "synth_not_viable" : null,
+    canonicalFinalAnswerOverrideApplied:
+      typeof canonicalFinalAnswer === "string" &&
+      canonicalFinalAnswer.length > 0 &&
+      canonicalFinalAnswer !== (gateResult.body ?? ""),
+    humanEvaluationRequired: tiMeta.withheld || tiMeta.chosenSource === "recovery",
   });
 
   return finalResponse;
