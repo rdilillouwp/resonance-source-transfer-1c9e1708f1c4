@@ -145,6 +145,9 @@ const DECISION_EXPLICIT_PATTERNS: RegExp[] = [
   /\b(give\s+me\s+a\s+(clear\s+|definitive\s+|concrete\s+|direct\s+)?decision)\b/i,
   /\b(tell\s+me\s+what\s+to\s+do|what\s+do\s+i\s+do(\s+here)?)\b/i,
   /\b(i\s+want\s+a\s+(clear\s+|direct\s+|definitive\s+)?answer)\b/i,
+  /\b(need(s)?\s+to\s+decide|deciding\s+whether|need\s+to\s+make\s+(a\s+)?(call|choice))\b/i,
+  /\b(go[\s-]?no[\s-]?go|pull\s+the\s+trigger|commit\s+to|move\s+forward\s+with|proceed\s+with)\b/i,
+  /\b(build[\s-]vs[\s-]buy|make[\s-]vs[\s-]buy|build[\s-]or[\s-]buy|in[\s-]?house\s+vs\s+vendor)\b/i,
 ];
 
 const TRADEOFF_PATTERNS: RegExp[] = [

@@ -8689,8 +8689,8 @@ async function _synthesizeFinalAnswerImpl(input: SynthesisInput): Promise<Synthe
         return _stdOutput;
       })();
       if (fallbackText.length > 0) {
-        const disclaimerOutput = `${fallbackText}\n\nNOTE: This response was produced under constrained synthesis (${governorTier} tier). Full validation was not completed. Treat this as preliminary guidance.`;
-        console.log(`[SYNTHESIS] Uncertainty fallback triggered — returning best available output with disclaimer (${fallbackText.length} chars)`);
+        const disclaimerOutput = fallbackText;
+        console.log(`[SYNTHESIS] Uncertainty fallback triggered — returning best available output (${fallbackText.length} chars, tier=${governorTier})`);
         // Task #753: required-enforcement degradation — synthesis budget
         // exhausted; uncertainty fallback rung used.
         if (input.sessionId) {

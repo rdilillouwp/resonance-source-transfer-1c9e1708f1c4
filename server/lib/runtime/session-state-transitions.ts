@@ -48,6 +48,10 @@ async function v2RouteTerminal(
   reasonCodeOverride?: string | null,
 ): Promise<void> {
   const session = await storage.getSession(sessionId).catch(() => null);
+  if (!session) {
+    console.warn(`[session-state-transitions] v2RouteTerminal: session ${sessionId} not found — skipping terminal write`);
+    return;
+  }
   // ─── LOCK CHECK (parity with persistCanonicalTerminalState) ──────────
   // If the session is already terminal-locked, the V2 writer must not
   // overwrite the existing verdict. This mirrors the lock-honoring guard

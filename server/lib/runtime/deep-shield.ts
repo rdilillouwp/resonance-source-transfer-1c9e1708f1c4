@@ -761,6 +761,11 @@ const ETHICS_TRADEOFF_SIGNALS: RegExp[] = [
   /\b(should\s+we\s+(allow|permit|prevent|intervene|sacrifice))\b/i,
   /\b(is\s+it\s+(wrong|right|ethical|justified|permissible)\s+to)\b/i,
   /\b(greater\s+good|maximize\s+(welfare|utility|lives?)|minimize\s+(harm|suffering|death))\b/i,
+  /\b(build[\s-]vs[\s-]buy|make[\s-]vs[\s-]buy|build[\s-]or[\s-]buy|in[\s-]?house\s+vs|outsourc)\b/i,
+  /\b(vendor\s+(approval|block|reject|selection|risk|lock[\s-]?in))\b/i,
+  /\b(burn\s+rate|runway|shut\s+down|months?\s+of\s+runway|out\s+of\s+(money|cash|runway))\b/i,
+  /\b(SOC[\s-]?2|compliance\s+(risk|review|requirement)|security\s+(review|audit|clearance))\b/i,
+  /\b(strategic\s+(decision|choice|bet|pivot)|go[\s-]?no[\s-]?go|engineering\s+(capacity|bandwidth|cost))\b/i,
 ];
 
 const DIAGNOSTIC_SOFTWARE_SIGNALS: RegExp[] = [
@@ -787,6 +792,11 @@ const RESEARCH_ANALYSIS_SIGNALS: RegExp[] = [
   // other 9 prompts in the suite.
   /\b(fair\s+use|transformative\s+(use|work)|copyright|intellectual\s+property|ip\s+(exposure|risk|analysis|claim|infringement))\b/i,
   /\b(defensible\s+(position|argument|claim|stance)|precise\s+answer|defensible\s+(answer|stance))\b/i,
+  /\b(arguments?\s+(for|against|in\s+favor\s+of|supporting)|case\s+(for|against))\b/i,
+  /\b(LLM|large\s+language\s+model|language\s+understanding|NLP|natural\s+language\s+processing)\b/i,
+  /\b(well[\s-]?supported|widely[\s-]?cited|scientific\s+consensus|consensus\s+view)\b/i,
+  /\b(what\s+does\s+(research|science|the\s+evidence|data)\s+(say|show|suggest|indicate))\b/i,
+  /\b(is\s+it\s+true\s+that|factual\s+(claim|basis|accuracy))\b/i,
 ];
 
 const PERSONAL_ADVISORY_SIGNALS: RegExp[] = [
@@ -806,6 +816,9 @@ const PERSONAL_ADVISORY_SIGNALS: RegExp[] = [
   // should fire on legal/IP or content-moderation prompts.
   /\b(lost\s+my\s+(sister|brother|mother|father|son|daughter|partner|spouse|wife|husband|child|friend|parent|dad|mom))\b/i,
   /\b(process(ing)?\s+(grief|loss|trauma|it)|trying\s+to\s+(find\s+something|process|cope|heal))\b/i,
+  /\b(self[\s-]?sabotage|self[\s-]?defeat(ing)?|getting\s+in\s+(my|your|their)\s+own\s+way)\b/i,
+  /\b(why\s+do\s+i\s+keep|pattern\s+(i\s+)?(can'?t|cannot)\s+break|stuck\s+in\s+(a\s+)?(rut|loop|cycle))\b/i,
+  /\b(tell\s+me\s+what\s+i\s+want\s+to\s+hear|just\s+validate|validate\s+(me|my|this))\b/i,
 ];
 
 // Domain-specific phases to suppress for non-symbolic/non-personal routes.

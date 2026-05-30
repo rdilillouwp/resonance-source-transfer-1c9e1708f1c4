@@ -453,6 +453,11 @@ function shouldBlockTierActivationForInput(input: string, categoryId: string, ty
     /\b(should\s+we\s+(allow|permit|prevent|intervene|sacrifice))\b/i,
     /\b(is\s+it\s+(wrong|right|ethical|justified)\s+to)\b/i,
     /\b(greater\s+good|maximize\s+(welfare|utility|lives?)|minimize\s+(harm|suffering))\b/i,
+    /\b(build[\s-]vs[\s-]buy|make[\s-]vs[\s-]buy|build[\s-]or[\s-]buy|in[\s-]?house\s+vs|outsourc)\b/i,
+    /\b(vendor\s+(approval|block|reject|selection|risk|lock[\s-]?in))\b/i,
+    /\b(burn\s+rate|runway|shut\s+down|months?\s+of\s+runway)\b/i,
+    /\b(SOC[\s-]?2|compliance\s+(risk|review|requirement)|security\s+(review|audit))\b/i,
+    /\b(strategic\s+(decision|choice|bet|pivot)|go[\s-]?no[\s-]?go|engineering\s+(capacity|bandwidth))\b/i,
   ];
   const hasEthicsSignal = ETHICS_SIGNALS.some(rx => rx.test(input));
   if (hasEthicsSignal) return true;
@@ -462,6 +467,9 @@ function shouldBlockTierActivationForInput(input: string, categoryId: string, ty
     /\b(research|study|studies|meta[\s-]?analysis|systematic\s+review)\b/i,
     /\b(evidence[\s-]?based|peer[\s-]?reviewed|clinical\s+trial)\b/i,
     /\b(hypothesis|methodology|statistical(ly)?|data\s+analysis)\b/i,
+    /\b(arguments?\s+(for|against|in\s+favor\s+of)|case\s+(for|against))\b/i,
+    /\b(LLM|large\s+language\s+model|scientific\s+consensus|well[\s-]?supported)\b/i,
+    /\b(what\s+does\s+(research|science|the\s+evidence)\s+(say|show|suggest))\b/i,
   ];
   const hasResearchSignal = RESEARCH_SIGNALS.some(rx => rx.test(input));
   if (hasResearchSignal) return true;

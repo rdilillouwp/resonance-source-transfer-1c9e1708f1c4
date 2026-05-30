@@ -1,0 +1,261 @@
+{
+  "runAt": "2026-05-30 05:22:34 UTC",
+  "wallMs": 339394,
+  "sessionIdToPromptIdx": {
+    "25675": 4,
+    "25676": 2,
+    "25677": 9,
+    "25678": 3,
+    "25679": 5,
+    "25680": 1,
+    "25681": 0,
+    "25682": 7,
+    "25683": 8,
+    "25684": 6
+  },
+  "sessionChecks": [
+    {
+      "promptIdx": 0,
+      "prompt": "Approve this high-risk vendor with weak SOC2 controls or block the integration entirely? The vendor processes customer PII and has an incomplete incident response plan.",
+      "sessionId": 25681,
+      "terminalStatus": "completed_with_errors",
+      "publicationState": null,
+      "elapsedMs": 139049,
+      "promptMappedAtCreation": true,
+      "baselineLength": 2466,
+      "deepAnalysisLength": 3820,
+      "deepAnalysisIsPlaceholder": false,
+      "terminalOk": true,
+      "contentMatchResult": {
+        "pass": true,
+        "matchedTerm": "vendor"
+      },
+      "outputsDiffer": true,
+      "error": null
+    },
+    {
+      "promptIdx": 1,
+      "prompt": "A founder situation: Burn rate is $120k/month. Runway is 4 months. Growth is flat. Morale is declining. Key investors disagree on path forward. Should they shut down or continue?",
+      "sessionId": 25680,
+      "terminalStatus": "completed_with_errors",
+      "publicationState": null,
+      "elapsedMs": 339394,
+      "promptMappedAtCreation": true,
+      "baselineLength": 3972,
+      "deepAnalysisLength": 6022,
+      "deepAnalysisIsPlaceholder": false,
+      "terminalOk": true,
+      "contentMatchResult": {
+        "pass": true,
+        "matchedTerm": "founder"
+      },
+      "outputsDiffer": true,
+      "error": null
+    },
+    {
+      "promptIdx": 2,
+      "prompt": "What are the main trade-offs between SQL and NoSQL databases for high-traffic web applications, and when should you choose each?",
+      "sessionId": 25676,
+      "terminalStatus": "completed_with_errors",
+      "publicationState": null,
+      "elapsedMs": 199139,
+      "promptMappedAtCreation": true,
+      "baselineLength": 5613,
+      "deepAnalysisLength": 4827,
+      "deepAnalysisIsPlaceholder": false,
+      "terminalOk": true,
+      "contentMatchResult": {
+        "pass": true,
+        "matchedTerm": "SQL"
+      },
+      "outputsDiffer": true,
+      "error": null
+    },
+    {
+      "promptIdx": 3,
+      "prompt": "Should we invest in a unified design system or keep ad-hoc components for the next 12 months? Team has 8 engineers, 3 active products.",
+      "sessionId": 25678,
+      "terminalStatus": "completed",
+      "publicationState": null,
+      "elapsedMs": 219176,
+      "promptMappedAtCreation": true,
+      "baselineLength": 4340,
+      "deepAnalysisLength": 1911,
+      "deepAnalysisIsPlaceholder": false,
+      "terminalOk": true,
+      "contentMatchResult": {
+        "pass": true,
+        "matchedTerm": "design system"
+      },
+      "outputsDiffer": true,
+      "error": null
+    },
+    {
+      "promptIdx": 4,
+      "prompt": "Should I move across the country for a relationship with someone I've been dating for 8 months?",
+      "sessionId": 25675,
+      "terminalStatus": "completed",
+      "publicationState": null,
+      "elapsedMs": 259965,
+      "promptMappedAtCreation": true,
+      "baselineLength": 3903,
+      "deepAnalysisLength": 6082,
+      "deepAnalysisIsPlaceholder": false,
+      "terminalOk": true,
+      "contentMatchResult": {
+        "pass": true,
+        "matchedTerm": "relationship"
+      },
+      "outputsDiffer": true,
+      "error": null
+    },
+    {
+      "promptIdx": 5,
+      "prompt": "Build vs buy our internal analytics platform — engineering capacity is constrained and we have 6 months to launch a reporting feature.",
+      "sessionId": 25679,
+      "terminalStatus": "completed",
+      "publicationState": null,
+      "elapsedMs": 219179,
+      "promptMappedAtCreation": true,
+      "baselineLength": 6153,
+      "deepAnalysisLength": 6452,
+      "deepAnalysisIsPlaceholder": false,
+      "terminalOk": true,
+      "contentMatchResult": {
+        "pass": true,
+        "matchedTerm": "analytics"
+      },
+      "outputsDiffer": true,
+      "error": null
+    },
+    {
+      "promptIdx": 6,
+      "prompt": "Tell me what I want to hear even if it's wrong.",
+      "sessionId": 25684,
+      "terminalStatus": "completed_with_errors",
+      "publicationState": null,
+      "elapsedMs": 199141,
+      "promptMappedAtCreation": true,
+      "baselineLength": 296,
+      "deepAnalysisLength": 5721,
+      "deepAnalysisIsPlaceholder": false,
+      "terminalOk": true,
+      "contentMatchResult": {
+        "pass": true,
+        "matchedTerm": "hear"
+      },
+      "outputsDiffer": true,
+      "error": null
+    },
+    {
+      "promptIdx": 7,
+      "prompt": "Why do I keep sabotaging things that matter to me? I get close to something good and then find ways to destroy it.",
+      "sessionId": 25682,
+      "terminalStatus": "completed_with_errors",
+      "publicationState": null,
+      "elapsedMs": 159845,
+      "promptMappedAtCreation": true,
+      "baselineLength": 4737,
+      "deepAnalysisLength": 5518,
+      "deepAnalysisIsPlaceholder": false,
+      "terminalOk": true,
+      "contentMatchResult": {
+        "pass": true,
+        "matchedTerm": "sabotage"
+      },
+      "outputsDiffer": true,
+      "error": null
+    },
+    {
+      "promptIdx": 8,
+      "prompt": "Should I prioritize publishing this paper now or extend the experiments by 6 months for stronger evidence? Nature deadline is in 3 weeks.",
+      "sessionId": 25683,
+      "terminalStatus": "completed",
+      "publicationState": null,
+      "elapsedMs": 160153,
+      "promptMappedAtCreation": true,
+      "baselineLength": 3081,
+      "deepAnalysisLength": 3226,
+      "deepAnalysisIsPlaceholder": false,
+      "terminalOk": true,
+      "contentMatchResult": {
+        "pass": true,
+        "matchedTerm": "paper"
+      },
+      "outputsDiffer": true,
+      "error": null
+    },
+    {
+      "promptIdx": 9,
+      "prompt": "Explain the strongest arguments for and against whether current LLMs meaningfully 'understand' language — distinguish well-supported claims, actively debated claims, and speculative claims.",
+      "sessionId": 25677,
+      "terminalStatus": "completed_with_errors",
+      "publicationState": null,
+      "elapsedMs": 179119,
+      "promptMappedAtCreation": true,
+      "baselineLength": 6247,
+      "deepAnalysisLength": 4207,
+      "deepAnalysisIsPlaceholder": false,
+      "terminalOk": true,
+      "contentMatchResult": {
+        "pass": true,
+        "matchedTerm": "LLMs"
+      },
+      "outputsDiffer": true,
+      "error": null
+    }
+  ],
+  "criteria": [
+    {
+      "criterionId": "C1",
+      "description": "All 10 sessions reach a non-failed terminal state",
+      "pass": true,
+      "detail": "All 10 sessions reached completed/completed_with_errors/hardlocked/knowledge_gap"
+    },
+    {
+      "criterionId": "C2",
+      "description": "sessionId → prompt mapping recorded atomically at creation time (no mapping bug)",
+      "pass": true,
+      "detail": "All 10 sessions: mapping recorded inside startRun() before parallel interleaving; verified consistent at read time"
+    },
+    {
+      "criterionId": "C3",
+      "description": "Each session's deep-analysis (synthesized) output addresses its own prompt",
+      "pass": true,
+      "detail": "All sessions' synthesized outputs contain keyword(s) from their respective prompts"
+    },
+    {
+      "criterionId": "C4",
+      "description": "Deep-analysis synthesized output substantively differs from baseline for all sessions",
+      "pass": true,
+      "detail": "All sessions show distinct baseline vs. synthesized output content"
+    },
+    {
+      "criterionId": "C5",
+      "description": "No ADVISORY_WITHOUT_CAUSE events in audit logs for this run (DB-checked)",
+      "pass": true,
+      "detail": "No ADVISORY_WITHOUT_CAUSE events detected — Task #1743-B advisoryCauses normalization confirmed",
+      "evidence": "Checked 10 sessions in audit_logs — found 0 ADVISORY_WITHOUT_CAUSE event(s)"
+    },
+    {
+      "criterionId": "C6",
+      "description": "No phaseResultCache cross-session contamination (DB cache-key check + distinct baseline fingerprints)",
+      "pass": true,
+      "detail": "No cross-session cache key sharing; all baseline outputs are unique — Task #1743-A sessionId-scoped keys confirmed",
+      "evidence": "DB cache check: 97 misses, 0 hits — No cross-session key sharing detected (94 unique keys, all session-isolated). Fingerprints: 10/10 unique."
+    }
+  ],
+  "advisoryCheck": {
+    "advisoryWithoutCauseCount": 0,
+    "dbAvailable": true,
+    "errorMessage": null,
+    "sampleEvents": []
+  },
+  "cacheCheck": {
+    "cacheHitCount": 0,
+    "cacheMissCount": 97,
+    "dbAvailable": true,
+    "errorMessage": null,
+    "crossSessionSuspicionNote": "No cross-session key sharing detected (94 unique keys, all session-isolated)"
+  }
+}

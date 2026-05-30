@@ -7016,7 +7016,15 @@ async function runSessionToCompletionInner(
     _cumulativePhaseCount = _groupCumulativeEnd;
 
     const currentSession = await getCachedSession(sessionId);
-    if (!currentSession || currentSession.status === "hardlocked" || currentSession.status === "completed") {
+    if (
+      !currentSession ||
+      currentSession.status === "hardlocked" ||
+      currentSession.status === "hardlocked_reviewable" ||
+      currentSession.status === "completed" ||
+      currentSession.status === "completed_with_errors" ||
+      currentSession.status === "failed" ||
+      currentSession.status === "knowledge_gap"
+    ) {
       break;
     }
 

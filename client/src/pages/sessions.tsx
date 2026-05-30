@@ -180,6 +180,7 @@ export default function Sessions({ embedded }: { embedded?: boolean } = {}) {
     onSuccess: (_, sessionId) => {
       toast({ title: "Session resumed", description: `Session #${sessionId} has been force-resumed.` });
       queryClient.invalidateQueries({ queryKey: ["/api/sessions"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/sessions", sessionId] });
       queryClient.invalidateQueries({ queryKey: [api.admin.sessions.stuck.path] });
     },
     onError: (err: Error) => {
@@ -196,6 +197,7 @@ export default function Sessions({ embedded }: { embedded?: boolean } = {}) {
     onSuccess: (_, sessionId) => {
       toast({ title: "Session failed", description: `Session #${sessionId} has been marked as failed.` });
       queryClient.invalidateQueries({ queryKey: ["/api/sessions"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/sessions", sessionId] });
       queryClient.invalidateQueries({ queryKey: [api.admin.sessions.stuck.path] });
     },
     onError: (err: Error) => {

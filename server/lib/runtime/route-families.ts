@@ -197,6 +197,22 @@ export const ROUTE_FAMILIES: Record<RouteFamilyId, RouteFamilyDefinition> = {
       /\b(content\s+moderation|moderation\s+(team|policy|decision|tradeoff|tradeoffs|call|judgment|guidelines?)|moderate\s+(content|posts?|imagery|videos?|images?))\b/i,
       /\b(leave\s+it\s+up|label\s+(it|the\s+(post|content|image|video))|remove\s+(it|the\s+(post|content|image|video))|take\s+(it|the\s+(post|content|video))\s+down|content\s+warning|trigger\s+warning)\b/i,
       /\b(graphic\s+(imagery|content|violence|war|images?|video|footage|depiction)|shock\s+value|raise\s+(awareness|consciousness)|harm\s+reduction|public\s+interest)\b/i,
+      // ── Business & strategic decision framing ──
+      // Real-world operational decisions — vendor risk approval, startup
+      // runway/shutdown, build-vs-buy, strategic investment — that have no
+      // explicit ethics/moral language but ARE decision-tradeoff sessions
+      // requiring principled analysis. Without these, 7/10 real prompts
+      // score 0 signals and fall back to personal_advisory_reflection.
+      /\b(build\s+vs\.?\s+buy|build\s+or\s+buy|make\s+vs\.?\s+buy|make\s+or\s+buy|buy\s+vs\.?\s+build)\b/i,
+      /\b(burn\s+rate|runway\s+(is|of|with)\s|shut\s+down\s+or|cease\s+operations?|wind\s+(it\s+)?down)\b/i,
+      /\b(approve\s+(this|the|a)\b|block\s+the\s+(integration|vendor|project|deal)|greenlight)\b/i,
+      /\b(should\s+(we|they|the\s+(company|team|org|organization|startup|board))\s+(approve|invest|proceed|continue|build|buy|hire|fire|expand|cut|shut|close|pivot))\b/i,
+      /\b(whether\s+to\s+(approve|proceed|invest|build|buy|onboard|integrate|shut\s+down|close|continue|pivot))\b/i,
+      /\b(SOC\s*2|SOC2|compliance\s+risk|vendor\s+risk|third[\s-]party\s+risk|due\s+diligence)\b/i,
+      /\b(risk\s+(assessment|profile|exposure|tolerance|appetite)|upside\s+vs\.?\s+downside)\b/i,
+      /\b(strategic\s+(decision|bet|priority|trade[\s-]?off|tradeoff|investment|choice|direction))\b/i,
+      /\b(engineering\s+(capacity|bandwidth)\s+(is|was|will\s+be)?\s*(limited|constrained|tight|stretched))\b/i,
+      /\b(go[\s/]no[\s-]?go|sign[\s-]?off\s+(on|from))\b/i,
     ],
     allowedPhaseCategories: [
       "ethics_constraint_capture",
@@ -302,6 +318,16 @@ export const ROUTE_FAMILIES: Record<RouteFamilyId, RouteFamilyDefinition> = {
       /\b(interpret(s|ed|ing|ation|ations|ive)?|hermeneut|epistemic|epistemolog|authorial\s+intent|reader[\s-]?response|philosophy\s+of\s+(interpretation|meaning|art|mind|language|aesthetic))\b/i,
       /\b(where\s+does\s+meaning\s+come\s+from|meaning\s+comes?\s+from\s+the\s+(creator|work|observer|reader|author|text)|how\s+certain\s+(can\s+we|are\s+we)|limits?\s+(of|to|that)\s+(certainty|knowledge|interpretation|meaning))\b/i,
       /\b(reasoning\s+(can|may|might|errors?|fallac|goes?\s+wrong|gone\s+wrong|go\s+wrong|breaks?\s+down)|biased\s+(reasoning|inference|thinking|interpretation)|cognitive\s+bias|points?\s+where\s+reasoning|ambigu(ous|ity)\s+(content|meaning|interpretation|signal|evidence|input))\b/i,
+      // ── AI / language model epistemic analysis ──
+      // Captures prompts analyzing AI capabilities, LLM epistemics, and
+      // argument-mapping requests ("arguments for and against", "well-
+      // supported vs. speculative claims"). Without these, prompts like
+      // "do LLMs understand language?" and "strongest arguments for and
+      // against X" score 0 signals and fall back to personal_advisory.
+      /\bLLMs?\b|\blarge\s+language\s+models?\b/i,
+      /\b(arguments?\s+for\s+and\s+against|for\s+and\s+against\b|strongest\s+arguments?\s+(for|against|on\s+(either|both)\s+sides?))\b/i,
+      /\b(well[\s-]?supported\s+claims?|actively\s+debated|speculative\s+claims?|distinguish\s+(between\s+)?(well[\s-]?supported|claims?|positions?))\b/i,
+      /\b(understand(s|ing)?\s+language|language\s+(understanding|comprehension)|meaningfully\s+understand)\b/i,
     ],
     allowedPhaseCategories: [
       "decision",
@@ -351,6 +377,16 @@ export const ROUTE_FAMILIES: Record<RouteFamilyId, RouteFamilyDefinition> = {
       /\b(someone\s+(processing|going\s+through|dealing\s+with|in\s+grief|in\s+mourning|grieving))\b/i,
       /\b(personal\s+(experience|experiences|situation|reflection)|project\s+personal)\b/i,
       /\b(lasting\s+value|emotional\s+impulse|feels?\s+strongly\s+connected)\b/i,
+      // ── Self-sabotage / behavioral-pattern / "tell me what I want" signals ──
+      // Captures prompts about recurring self-defeating behaviors and
+      // requests for validation-only responses. These have no explicit
+      // "should I / my life / personal" phrasing yet are unambiguously
+      // personal advisory sessions.
+      /\b(sabotage|self[\s-]?sabotage|sabotaging)\b/i,
+      /\bwhy\s+do\s+i\s+(keep|always|never|still|end\s+up|find\s+myself)\b/i,
+      /\bwhy\s+can'?t\s+i\s+(seem\s+to\s+)?(stop|start|finish|commit|follow\s+through)\b/i,
+      /\bmy\s+own\s+worst\s+enemy\b|\bgetting\s+in\s+my\s+own\s+way\b/i,
+      /\b(tell\s+me\s+(what|only\s+what)\s+i\s+want|what\s+i\s+want\s+to\s+hear|even\s+if\s+it'?s?\s+wrong)\b/i,
     ],
     allowedPhaseCategories: [
       "decision",

@@ -2820,3 +2820,21 @@ id = "iJ7enJH2dPqJWWCBDKy3j"
 uri = "file://external-review-resonance-code-bundle.tar.gz"
 type = "unspecified"
 title = "external-review-resonance-code-bundle.tar.gz — FULLY VERIFIED: 176 files, 0 phantoms"
+
+[[outputs]]
+id = "ugDk_4el3m4fJc1sxVC--"
+uri = "file://load-test-results/task1765-verification-report.md"
+type = "text"
+title = "Task #1765 Verification — Report (6/6 PASS)"
+
+[[outputs]]
+id = "lHIk7aC4cGbua3aE145i2"
+uri = "file://load-test-results/task1765-verification.json"
+type = "unspecified"
+title = "Task #1765 Verification — Raw JSON (6/6 PASS)"
+
+[[outputs]]
+id = "kfv0h_PaTeWlLHjDbtC4x"
+uri = "file://load-test-results/task1765-session-outputs.md"
+type = "text"
+title = "Task #1765 — All 10 Session Outputs (Baseline vs Deep Analysis)"

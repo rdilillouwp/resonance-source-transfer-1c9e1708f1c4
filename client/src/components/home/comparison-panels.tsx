@@ -408,6 +408,9 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
     onSuccess: (data) => {
       setGeneratedImage({ imageBase64: data.imageBase64, prompt: data.prompt });
     },
+    onError: (err: Error) => {
+      toast({ title: "Visual generation failed", description: err.message, variant: "destructive" });
+    },
   });
 
   const ipProtectionMutation = useMutation({
