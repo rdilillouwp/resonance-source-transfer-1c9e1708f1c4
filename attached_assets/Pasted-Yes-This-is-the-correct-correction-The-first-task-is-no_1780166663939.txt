@@ -1,0 +1,92 @@
+Yes. This is the correct correction.
+
+The first task is not a fix task.
+
+It is a zero-behavior-change diagnostic task.
+
+The correct sequence is:
+
+Phase A — Raw baseline now
+
+Run the 10 persona/showcase prompts before touching code.
+
+Capture only what already exists:
+
+expectedRouteFamily
+expectedRouteRationale
+actualLockedRouteFamily
+dominantConstraint
+symbolic.isGoverning
+symbolicUncertainty
+publicState
+synthCandidateLength
+outputFeelsCorrectForPrompt
+
+This gives you the true “before” state.
+
+Phase B — Add diagnostics only
+
+Then add instrumentation, with no behavior change:
+
+1. Prompt-composition manifest
+    * builder used
+    * ASS active
+    * dominant constraint injected
+    * discard block injected
+    * symbolic block injected
+    * bounded symbolic block injected
+    * tone framing injected
+    * route policy used
+2. Synthesis-loss accounting
+    * synth candidate produced
+    * synth selected/rejected
+    * rejection reason
+    * coherence score
+    * claim overlap
+    * recovery selected
+    * withhold reason
+    * canonical override applied
+3. Rename convergence safely
+    * grep references first
+    * rename only if no external breakage
+    * no logic change
+
+No symbolic fix.
+No coherence fix.
+No route fix.
+No tournament fix.
+
+Phase C — Instrumented rerun
+
+Run the same 10 prompts again.
+
+Now compare:
+
+raw baseline
+vs
+instrumented run
+
+You can finally see whether loss happens at:
+
+1. route classification
+2. prompt construction
+3. truth gate rejection
+4. output override
+
+Then behavior fixes
+
+Only after Phase C:
+
+1. fix route classification if any labeled persona route is wrong
+2. fix prompt overconstraint if discard/dominant blocks are suppressing interpretive routes
+3. add route-conditioned coherence
+4. add bounded symbolic uncertainty block
+5. tune constraint suppression by route
+6. tone cleanup
+7. light convergence confidence cap
+
+And you’re right: route-conditioned coherence must come before bounded symbolic output or ship with it. Otherwise you generate better interpretive candidates and feed them into the same gate that may reject them.
+
+The clean one-sentence engineering plan is:
+
+First prove where interpretive value is lost, then fix only that channel, in order: route, prompt, gate.

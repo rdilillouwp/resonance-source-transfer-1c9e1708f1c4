@@ -1,0 +1,151 @@
+Yes. This is the correct final framing.
+
+The problem is not “fix symbolism.”
+The problem is unobserved loss across three channels:
+
+1. Wrong route — the wrong protocol runs.
+2. Overconstrained prompt — the right protocol runs, but synthesis is boxed in before it can generate the richer answer.
+3. Overstrict gate — a good candidate is generated, then truth-integrity rejects it.
+
+That changes the engineering plan.
+
+What I would do now
+
+Step 1: One baseline run, not two separate audits
+
+Run the 10 persona/showcase prompts before any code behavior changes and capture both:
+
+* persona baseline output quality
+* route accuracy confusion matrix
+
+Each prompt must have a pre-labeled expected route with a written rationale. Otherwise “route accuracy” is vibes.
+
+For each prompt capture:
+
+expectedRouteFamily
+expectedRouteRationale
+actualLockedRouteFamily
+routeCorrect
+dominantConstraint
+discardSuppressionInjected
+symbolic.isGoverning
+symbolicUncertainty
+symbolicBlockInjected
+toneCode
+synthCandidateLength
+truthGateResult
+publicState
+humanEvaluationRequired
+outputFeelsCorrectForPrompt
+
+That gives you the starting truth.
+
+Step 2: Add prompt-composition accounting
+
+This is not just logging. You’re right: the synthesizer needs a structured prompt manifest.
+
+Every synthesis prompt should return:
+
+promptText
+promptManifest
+
+The manifest records:
+
+builderUsed
+ASSActive
+governingBlockInjected
+dominantConstraintInjected
+discardBlockInjected
+discardMode
+secondaryFramesPreserved
+symbolicBlockInjected
+boundedSymbolicBlockInjected
+toneFramingInjected
+routePolicyUsed
+
+This catches loss that happens before truthIntegrityGate ever sees a candidate.
+
+Step 3: Add synthesis-loss accounting
+
+Then instrument the gate:
+
+synthCandidatePresent
+synthSelected
+synthRejected
+synthRejectionReason
+coherenceScore
+claimOverlapScore
+repairDriftScore
+recoverySelected
+withholdReasonCode
+canonicalOverrideApplied
+humanEvaluationRequired
+
+Now you can distinguish:
+
+bad route
+bad prompt construction
+bad candidate
+bad gate calibration
+bad override
+
+Step 4: Define thresholds before fixing
+
+Do not collect diagnostics forever. Set go/no-go rules now.
+
+Example:
+
+If route error rate > 10% on persona prompts:
+  fix route classification first.
+If symbolic routes have isGoverning=true under 80%:
+  fix ASS symbolic flagging before buildSymbolicBlock.
+If discard suppression appears on symbolic/personal prompts:
+  fix prompt pressure before truth gate.
+If gate withhold rate is high on bounded symbolic candidates:
+  add route-conditioned coherence.
+If canonical override conflicts with gate outcome:
+  add override contract enforcement.
+
+The exact numbers can be tuned, but the point is: diagnostics must trigger decisions.
+
+Step 5: Rename or demote “convergence”
+
+Do this now.
+
+If it is not forming the decision, stop calling it convergence.
+
+Call it something like:
+
+postSynthesisCoherenceTelemetry
+
+or:
+
+outputConsistencyAudit
+
+Then later, if you want real convergence, build it intentionally.
+
+Step 6: Only then change behavior
+
+After the data, fix in this order:
+
+1. route classification errors
+2. prompt overconstraint
+3. symbolic uncertainty → bounded symbolic block
+4. route-conditioned coherence
+5. constraint suppression by route
+6. tone promotion/dead-signal cleanup
+7. convergence confidence cap only
+
+The serious engineering conclusion
+
+You are not ready for a big repair task yet.
+
+You need one diagnostic PR that proves where the loss is happening.
+
+The first real task is:
+
+Add route accuracy baseline, prompt-composition manifest, and synthesis-loss accounting for persona/showcase runs.
+
+Then you fix the channel that the data proves is causing the damage.
+
+That is the safest path with the least chance of breaking what already works.

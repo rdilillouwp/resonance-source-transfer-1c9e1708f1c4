@@ -1,0 +1,275 @@
+Yes. This is the right correction.
+
+The fix plan needs to change from:
+
+“repair symbolic influence”
+
+to:
+
+“prove where interpretive intelligence is being lost: route classification, prompt construction, or truth-gate rejection.”
+
+Those are three different failure points.
+
+The actual issue stack
+
+1. Route misclassification is the highest-risk failure
+
+If a grief / identity / philosophy prompt gets routed as decision_ethics_tradeoff, the rest of the system can behave perfectly and still produce the wrong answer.
+
+That is more dangerous than buildSymbolicBlock().
+
+Because the symbolic block may never matter if the route is wrong.
+
+So the first real audit is:
+
+Prompt → expected route → actual lockedRouteFamily → correct/incorrect
+
+For persona prompts, this must be reviewed before any runtime fix.
+
+⸻
+
+2. Prompt-layer suppression is invisible right now
+
+This is the missing category.
+
+A flat answer can happen even when truthIntegrityGate approves it.
+
+That means the gate did not destroy the insight.
+
+The prompt may have prevented insight from being generated.
+
+So synthesis loss accounting alone is not enough.
+
+You need prompt pressure accounting too:
+
+Was dominantConstraint injected?
+Were discarded constraints suppressed?
+Was symbolic block injected?
+Was symbolic uncertainty block injected?
+Was route builder decision-oriented or interpretive?
+Was the prompt allowed to preserve alternate frames?
+
+Without that, you only see gate rejection, not prompt overconstraint.
+
+⸻
+
+3. Gate rejection still matters, but it is only half the loss
+
+There are two loss channels:
+
+A. Prompt-layer loss:
+The model never generates the richer answer.
+B. Gate-layer loss:
+The model generates it, then truthIntegrity rejects it.
+
+Your observability needs to distinguish those.
+
+That is the big missing piece.
+
+⸻
+
+Revised senior-engineer repair sequence
+
+Pass 0 — Persona baseline before code changes
+
+Run the persona battery now.
+
+For each prompt record:
+
+expectedRouteFamily
+actualLockedRouteFamily
+routeCorrect
+constraintMode implied
+dominantConstraint
+discardSuppressionUsed
+symbolic.isGoverning
+symbolicUncertainty
+symbolicBlockInjected
+toneCode
+synthCandidateLength
+truthGateResult
+publicState
+humanReviewFlag
+
+Also add a human judgment column:
+
+outputFeelsCorrectForPrompt: yes/no/unclear
+
+This is not subjective fluff. It is the only way to judge interpretive prompts.
+
+⸻
+
+Pass 1 — Route classification accuracy audit
+
+Before fixing symbolism, verify the prompt reaches the correct universe.
+
+You need a confusion matrix:
+
+expected symbolic_creative_platform → actual ?
+expected personal_advisory_reflection → actual ?
+expected decision_ethics_tradeoff → actual ?
+expected factual_retrieval_grounded → actual ?
+
+If route classification is wrong, fix that first.
+
+Everything downstream depends on it.
+
+⸻
+
+Pass 2 — Prompt pressure accounting
+
+Add logging that captures whether synthesis was overconstrained before generation.
+
+Record:
+
+route builder used
+dominantConstraint injected
+discard block injected
+discard block mode
+secondary frames preserved
+symbolic block injected
+bounded uncertainty block injected
+tone framing injected
+ASS path active
+legacy path active
+
+This tells you whether the prompt itself flattened the answer.
+
+⸻
+
+Pass 3 — Synthesis loss accounting
+
+Then add the gate-level trace:
+
+synth produced
+synth selected
+synth rejected
+rejection reason
+coherence score
+claim overlap score
+repair drift
+recovery selected
+withhold reason
+canonical override applied
+
+Now you can distinguish:
+
+bad route
+bad prompt
+bad synthesis
+bad gate
+bad override
+
+That is the real debugging map.
+
+⸻
+
+Pass 4 — Fix buildSymbolicBlock()
+
+Only after the above instrumentation, change:
+
+symbolicUncertainty=true
+
+from:
+
+hide symbolic context
+
+to:
+
+bounded interpretation required
+
+This is still the first behavior fix, but not the first engineering step.
+
+⸻
+
+Pass 5 — Route-conditioned coherence
+
+TruthIntegrity needs different calibration by route.
+
+Not weaker.
+
+Correctly tuned.
+
+Interpretive routes should not be punished for honest hedging.
+
+So:
+
+decision/factual → strict coherence
+symbolic/personal/philosophy → bounded interpretive coherence
+
+The gate should detect whether the answer is disciplined, not whether it sounds like a declarative factual proof.
+
+⸻
+
+Pass 6 — Constraint behavior by route
+
+Do not rewrite the tournament yet.
+
+First change the synthesis prompt behavior:
+
+decision route:
+discard losers
+symbolic/personal/philosophy route:
+preserve alternate frames unless contradicted
+
+If later evidence shows the tournament itself is poisoning the route, then bypass it for plural interpretive routes.
+
+But do not start there.
+
+⸻
+
+Pass 7 — Convergence: confidence cap only
+
+For now:
+
+low convergence → cap confidence
+
+Nothing more.
+
+No repair loop.
+No second gate.
+No certification blocker yet.
+
+And if that becomes permanent, rename it. Do not call it convergence if it is actually post-synthesis coherence telemetry.
+
+⸻
+
+The real final diagnosis
+
+The system can lose value in three places:
+
+1. Wrong route:
+The wrong kind of protocol runs.
+2. Overconstrained prompt:
+The right protocol runs, but the prompt prevents richness.
+3. Overstrict gate:
+A good bounded answer is produced, then rejected.
+
+Your previous specs mostly focused on #3.
+
+The actual danger is that #1 and #2 may be just as serious or worse.
+
+My recommendation
+
+Do not implement a big repair yet.
+
+Implement the diagnostic layer first:
+
+Persona baseline
+Route accuracy audit
+Prompt pressure accounting
+Synthesis loss accounting
+
+Then fix in this order:
+
+route errors
+prompt overconstraint
+symbolic uncertainty
+route-conditioned coherence
+constraint suppression
+
+That is the safe senior-engineer path.
+
+The goal is not to make RESONANCE less strict.
+
+The goal is to make sure the right protocol runs, the prompt is allowed to generate the right kind of answer, and the gate judges that answer using the correct standard for its route.

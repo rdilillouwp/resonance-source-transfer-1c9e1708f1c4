@@ -1,0 +1,275 @@
+Here is what I would do as the senior engineer.
+
+The core diagnosis
+
+Your system is not failing because it lacks architecture.
+
+It is failing because the strongest parts of the architecture are currently the rejection, constraint, and publication-control systems, while the parts meant to create richer cognition are either weaker, downstream, audit-only, or tuned for the wrong kind of output.
+
+So the fix is not “add more protocol.”
+
+The fix is:
+
+measure what is being lost, then retune the governing machinery so it preserves valid bounded interpretation instead of flattening or rejecting it.
+
+The exact repair order
+
+1. Build synthesis-loss accounting first
+
+Before changing behavior, add logging that answers:
+
+What did synthesis produce?
+Was it selected?
+If not, why was it rejected?
+Was recovery used?
+Was the answer withheld?
+Did v2 output authority override it?
+Which route family was affected?
+
+This is the first fix because right now you are flying blind.
+
+You need a report per run showing:
+
+routeFamily
+synthCandidateLength
+selectedCandidateType
+coherenceScore
+claimOverlapScore
+agreementType
+withholdReasonCode
+repairDriftScore
+synthRejected
+synthRejectionReason
+publicState
+canonicalOverrideApplied
+
+This does not change user behavior. It gives you the truth.
+
+2. Fix symbolic uncertainty so it becomes bounded, not invisible
+
+This line is dangerous:
+
+if (!ass?.symbolic?.isGoverning || ass.symbolic.symbolicUncertainty) return "";
+
+That means:
+
+symbolic uncertainty = no symbolic reasoning shown
+
+That is wrong for RESONANCE.
+
+It should be:
+
+symbolic uncertainty = bounded interpretive answer
+
+So when symbolic uncertainty is true, the synthesizer should still get a block saying:
+
+This symbolic reading is uncertain.
+Separate observation from interpretation.
+Say what it may support.
+Say what cannot be concluded.
+Do not claim certainty.
+
+This is small, isolated, and aligned with the protocol.
+
+3. Audit upstream symbolic flags
+
+Before assuming the symbolic block fix worked, measure:
+
+For symbolic_creative_platform:
+how often is ass.symbolic.isGoverning=true?
+For personal_advisory_reflection:
+how often is ass.symbolic.isGoverning=true?
+How often is symbolicUncertainty=true?
+Why?
+
+If isGoverning is false too often, the real bug is upstream in the ASS builder, route classification, or symbol extraction. Fix that before doing anything bigger.
+
+4. Add route-conditioned truth-integrity thresholds
+
+This is probably the most important runtime behavior fix.
+
+A factual answer and an interpretive answer should not be judged by exactly the same coherence model.
+
+A factual answer says:
+
+X caused Y.
+The answer is Z.
+
+A bounded interpretive answer says:
+
+This may suggest X.
+It cannot prove Y.
+Another reading is Z.
+
+That kind of answer is honest but less token-overlap-friendly.
+
+So truthIntegrityGate needs route-conditioned parameters.
+
+Not weaker globally.
+
+Just different by route.
+
+For example:
+
+factual / decision route:
+coherence floor = strict
+symbolic / personal / philosophy route:
+coherence floor = interpretive
+hedged claims are allowed
+uncertainty language is not penalized
+
+Otherwise the gate will keep killing the exact kind of answers you need.
+
+5. Stop forcing plural prompts through single-dominant logic
+
+The dominant constraint tournament is excellent for business decisions.
+
+It is wrong for grief, identity, philosophy, symbolic interpretation, and meaning.
+
+For those routes, do not ask:
+
+Which constraint wins?
+
+Ask:
+
+Which frames are valid enough to preserve?
+
+So I would add route modes:
+
+single_dominant
+dominant_with_secondary
+plural_interpretive
+
+But I would implement this gently first.
+
+Do not rewrite the tournament yet.
+
+First, change the discard prompt behavior:
+
+decision routes:
+discard losers aggressively
+symbolic/personal/philosophy routes:
+treat non-winning constraints as alternate frames unless contradicted
+
+That alone may restore a lot of the original depth.
+
+6. Make convergence a confidence cap only
+
+Do not make convergence a second truth gate yet.
+
+That creates double-jeopardy.
+
+Use it lightly:
+
+if convergenceScore is low:
+  cap confidence at medium
+  add advisory cause
+
+Do not trigger repair loops.
+Do not block publication by itself.
+Do not overcomplicate it.
+
+Move it from audit-only to influence, but cautiously.
+
+7. Promote tone only where it matters
+
+Tone does not need to control truth.
+
+But in symbolic/personal routes, tone should control framing.
+
+So:
+
+symbolic/personal:
+toneCode = contributing signal
+factual/diagnostic:
+toneCode = mostly neutral
+decision:
+toneCode = sensitivity layer only
+
+And if phaseWeightDeltas are dead, delete or deprecate them. Dead signals rot architecture.
+
+8. Contract-test v2 output authority
+
+Anything that can override the truth-integrity body is dangerous.
+
+Add tests proving:
+
+canonicalFinalAnswer cannot override hard safety withhold
+cannot publish corrupt text
+cannot publish template abstain
+must respect terminal publication state
+must be recorded when it overrides
+
+This may already be fine, but it needs to be pinned.
+
+The real engineering principle
+
+Do not make the system “less strict.”
+
+Make it strict in the right way for the route.
+
+Right now it sounds like the runtime is applying decision-grade reduction and factual-grade coherence to interpretive problems.
+
+That is the real bug.
+
+The build sequence I would actually run
+
+Pass 1 — Observability
+
+Add synthesis-loss accounting.
+
+No behavior changes.
+
+Pass 2 — Small symbolic repair
+
+Change symbolic uncertainty from invisible to bounded.
+
+Audit isGoverning rates.
+
+Pass 3 — Gate calibration
+
+Add route-conditioned coherence behavior.
+
+Pass 4 — Constraint balance
+
+Change discarded-constraint treatment by route.
+
+Pass 5 — Convergence + tone cleanup
+
+Confidence cap only.
+Tone contributes only where route permits.
+Remove/deprecate dead deltas.
+
+Pass 6 — QA
+
+Run the persona prompts again and compare:
+
+Grieving Sister
+Hallucination Skeptic
+Philosopher
+Pragmatic Buyer
+Hostile Critic
+IP Counsel
+acquisition decision
+simple factual
+relationship move
+founder trust
+
+My blunt recommendation
+
+Do not let Replit do one giant repair.
+
+Split this into sequential pull requests:
+
+1. Synthesis Loss Accounting
+2. Bounded Symbolic Uncertainty
+3. Route-Conditioned Truth Integrity
+4. Route-Aware Constraint Suppression
+5. Light Convergence Confidence Cap
+6. Tone Cleanup + Override Tests
+
+That gives you control. It also prevents a “fix” from breaking the parts that already work.
+
+The product does not need more intelligence first.
+
+It needs to stop destroying or suppressing valid interpretive intelligence before the user sees it.
