@@ -19,6 +19,8 @@
 
 import type { DecisionState, Assumption } from "./decision-state";
 import { REQUIRED_CANONICAL_SECTIONS } from "./synthesis-quality-utils";
+import { TONE_CODE_LABELS, type ToneClassificationResult } from "./tone-classifier/tone-types";
+import { LENS_HEADINGS, extractSymbolsFromSection } from "./symbol-extractor";
 
 // ─── Public types ─────────────────────────────────────────────────────────────
 
@@ -75,6 +77,22 @@ export type AuthoritativeSynthesisState = {
       reason: string;
     }>;
   };
+  symbolic: {
+    /** Symbol tokens detected in phase 2 output via LENS_HEADINGS extraction. */
+    symbols: string[];
+    /** The first LENS_HEADINGS lens that contained extractable content (e.g. "grief", "protest"). */
+    emotionalFrame: string | null;
+    /** Human-readable label from TONE_CODE_LABELS (e.g. "emotional_expressive"). Null when no tone classification available. */
+    toneCode: string | null;
+    /** First capitalized noun phrase from any lens section, used as archetype signal. */
+    archetype: string | null;
+    /** Raw section text excerpts (≤400 chars each) that sourced the symbols. */
+    symbolicBasis: string[];
+    /** True when extraction found no usable symbolic material — bounded advisory path must NOT activate. */
+    symbolicUncertainty: boolean;
+    /** True only for symbolic_creative_platform and personal_advisory_reflection route families. */
+    isGoverning: boolean;
+  } | null;
 };
 
 export interface BuildAuthoritativeSynthesisStateParams {
@@ -87,6 +105,18 @@ export interface BuildAuthoritativeSynthesisStateParams {
   buyerVertical?: string | null;
   /** Conservative domain hint from caller's detectPromptDomain() call — used as step 3 in voice selection. */
   detectedDomain?: string | null;
+  /**
+   * Tone classification result for the session ingress input.
+   * Populated from adaptiveIntelligence.toneClassification at synthesis time.
+   * When absent, symbolic.toneCode is null.
+   */
+  toneClassification?: ToneClassificationResult | null;
+  /**
+   * Raw output string of phase 2 (symbolic/creative lens phase).
+   * Used for inline extraction via LENS_HEADINGS — does NOT call the async DB writer.
+   * When absent, symbolic extraction is skipped and symbolicUncertainty=true.
+   */
+  phase2Output?: string | null;
   publicationSignals?: {
     advisoryCauses?: string[];
     cannotCertifyReasons?: string[];
@@ -474,6 +504,71 @@ export function buildAuthoritativeSynthesisState(
   const voiceProfile = inferVoiceProfile(buyerVertical, routeFamily, userInput, params.detectedDomain);
   const voiceConfig = VOICE_CONFIGS[voiceProfile];
 
+  // ── Symbolic section ───────────────────────────────────────────────────────
+  const SYMBOLIC_GOVERNING_ROUTES = new Set(["symbolic_creative_platform", "personal_advisory_reflection"]);
+  const isSymbolicGoverning = routeFamily != null && SYMBOLIC_GOVERNING_ROUTES.has(routeFamily);
+
+  let _symbolic: AuthoritativeSynthesisState["symbolic"] = null;
+
+  if (isSymbolicGoverning) {
+    const allSymbols: string[] = [];
+    const allBasis: string[] = [];
+    let emotionalFrame: string | null = null;
+    let archetype: string | null = null;
+
+    if (params.phase2Output && params.phase2Output.trim().length > 0) {
+      for (const [lens, headings] of Object.entries(LENS_HEADINGS)) {
+        const upper = params.phase2Output.toUpperCase();
+        let startIdx = -1;
+        let matchedHeading = "";
+        for (const h of headings) {
+          const idx = upper.indexOf(h);
+          if (idx !== -1 && (startIdx === -1 || idx < startIdx)) {
+            startIdx = idx;
+            matchedHeading = h;
+          }
+        }
+        if (startIdx === -1) continue;
+        const afterHeading = startIdx + matchedHeading.length;
+        const allH = Object.values(LENS_HEADINGS).flat();
+        let endIdx = params.phase2Output.length;
+        const upperAfter = upper.slice(afterHeading);
+        for (const h of allH) {
+          if (h === matchedHeading) continue;
+          const ni = upperAfter.indexOf(h);
+          if (ni !== -1 && ni + afterHeading < endIdx) endIdx = ni + afterHeading;
+        }
+        const section = params.phase2Output.slice(afterHeading, endIdx).trim().slice(0, 3000);
+        if (!section) continue;
+
+        const extracted = extractSymbolsFromSection(section);
+        if (extracted.length > 0) {
+          for (const s of extracted) { if (!allSymbols.includes(s)) allSymbols.push(s); }
+          allBasis.push(section.slice(0, 400));
+          if (!emotionalFrame) emotionalFrame = lens;
+          if (!archetype) {
+            const phraseMatch = section.match(/\b([A-Z][a-z]+(?:\s+[A-Z][a-z]+){0,2})\b/);
+            if (phraseMatch) archetype = phraseMatch[1];
+          }
+        }
+      }
+    }
+
+    const toneCodeLabel = params.toneClassification
+      ? (TONE_CODE_LABELS[params.toneClassification.toneCode] ?? null)
+      : null;
+
+    _symbolic = {
+      symbols: allSymbols.slice(0, 30),
+      emotionalFrame,
+      toneCode: toneCodeLabel,
+      archetype,
+      symbolicBasis: allBasis.slice(0, 3),
+      symbolicUncertainty: allSymbols.length === 0,
+      isGoverning: true,
+    };
+  }
+
   return {
     sessionId,
     routeFamily,
@@ -502,5 +597,6 @@ export function buildAuthoritativeSynthesisState(
       selectedPhaseExcerpts,
       excludedSignals,
     },
+    symbolic: _symbolic,
   };
 }

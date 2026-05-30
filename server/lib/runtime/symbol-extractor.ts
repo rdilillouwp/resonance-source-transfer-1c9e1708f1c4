@@ -1,6 +1,6 @@
 import { storage } from "../../storage";
 
-const LENS_HEADINGS: Record<string, string[]> = {
+export const LENS_HEADINGS: Record<string, string[]> = {
   irony:      ["IRONY AND CONTRADICTION", "IRONY", "CONTRADICTION"],
   nostalgia:  ["NOSTALGIA AND MEMORY", "NOSTALGIA", "MEMORY"],
   identity:   ["IDENTITY SUBTEXT", "IDENTITY"],
@@ -51,7 +51,7 @@ function extractSection(output: string, headings: string[]): string | null {
   return output.slice(afterHeading, endIdx).trim().slice(0, 3000);
 }
 
-function extractSymbolsFromSection(section: string): string[] {
+export function extractSymbolsFromSection(section: string): string[] {
   const found = new Set<string>();
 
   // 1. Match known symbols

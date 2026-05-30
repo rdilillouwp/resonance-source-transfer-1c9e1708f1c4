@@ -3,6 +3,7 @@ import { callOpenAI } from "./providers/openai";
 import type { ModelCallResult } from "./providers/openai";
 import { callAnthropic } from "./providers/anthropic";
 import { containsInvalidPhaseArtifactText } from "./phase-artifact-validity";
+import { truthIntegrityGate } from "@shared/truth-integrity";
 
 // Task #856: AsyncLocalStorage-backed receipt aggregator. Every callSynthesis
 // invocation pushes its providerRequestId into the active context's array,
@@ -2445,6 +2446,29 @@ function _buildAssGoverningPreamble1576(input: SynthesisInput): string {
   return block ? `${block}\n\n` : "";
 }
 
+/**
+ * Builds the symbolic signal context block for synthesis prompts on
+ * symbolic_creative_platform and personal_advisory_reflection routes.
+ * Returns "" when the ASS has no symbolic section or isGoverning is false.
+ * CONSTRAINT: this block is interpretive context only — it must NOT override
+ * factual evidence, safety gates, or publication authority.
+ */
+function _buildAssSymbolicBlock(input: SynthesisInput): string {
+  // Bypass the governing-fields gate (_resolveAssState) because symbolic routes legitimately
+  // have no decision state governing fields — the symbolic section is the signal authority here.
+  const ass = input.authoritativeSynthesisState ?? null;
+  if (!ass?.symbolic?.isGoverning || ass.symbolic.symbolicUncertainty) return "";
+  const { symbols, emotionalFrame, toneCode, archetype, symbolicBasis } = ass.symbolic;
+  const lines: string[] = ["SYMBOLIC SIGNAL CONTEXT (interpretive context — does not override evidence or gates):"];
+  if (toneCode) lines.push(`- Tone register: ${toneCode}`);
+  if (emotionalFrame) lines.push(`- Emotional frame: ${emotionalFrame}`);
+  if (symbols.length > 0) lines.push(`- Detected signals: ${symbols.slice(0, 10).join(", ")}`);
+  if (archetype) lines.push(`- Archetype: ${archetype}`);
+  if (symbolicBasis.length > 0) lines.push(`- Source excerpt: ${symbolicBasis[0].slice(0, 300)}`);
+  lines.push("These signals inform voice and interpretive resonance. They must NOT alter factual conclusions, override safety gates, or substitute for evidence-grounded reasoning.");
+  return `${lines.join("\n")}\n\n`;
+}
+
 export function buildDomainVoiceInstructions(voiceProfile: string): string {
   const UNIVERSAL =
     `Write like a domain expert giving the shortest defensible answer, not like a general AI explaining the topic. No filler opening. No generic overview. No educational preamble. No invented certainty. No unsupported legal or financial advice. Sharper expert tone must not convert advisory uncertainty into false certainty. If the answer is genuinely conditional, state the condition explicitly: "[specific condition]; the defensible move is [specific action]." Never use "Possibly." as a standalone sentence.`;
@@ -2888,7 +2912,7 @@ function buildPersonalAdvisoryReflectionPrompt(input: SynthesisInput): string {
   // Task #1354 — apply the same document-heavy structural scaffold as buildSynthesisPrompt.
   const documentStructureAnchor = buildDocumentStructureAnchor(input);
 
-  return `${documentStructureAnchor}${_buildAssGoverningPreamble1576(input)}${header}
+  return `${documentStructureAnchor}${_buildAssGoverningPreamble1576(input)}${_buildAssSymbolicBlock(input)}${header}
 ROUTE-SPECIFIC CONTRACT — PERSONAL ADVISORY & REFLECTION:
 ${sharedBullets}
 - ROUTE-SPECIFIC FLAVOR: For grief / breakup / loss / personal-meaning prompts, speak to what someone in that emotional state might recognize in the artifact, why that recognition occurs, and how it might be sat with — not how it should be "treated" or "resolved". Use plain reflective language; do NOT use clinical / diagnostic terminology unless the prompt asks for it.
@@ -2899,6 +2923,32 @@ ${CANONICAL_RESPONSE_SHELL}
 
 YOUR TASK:
 Write the substantive interpretive / advisory response. Use the canonical five-block structure above. Let the reflective shape of the question determine voice — quiet, direct, grounded.
+
+${FINAL_CHECK}
+
+No phase references. No internal labels. No process commentary.`;
+}
+
+function buildSymbolicCreativePlatformPrompt(input: SynthesisInput): string {
+  const { phaseContent, structuralHintsBlock } = collectPhaseContentForRoutePrompt(input);
+  const header = buildRoutePromptHeader(input, phaseContent, structuralHintsBlock);
+  const documentStructureAnchor = buildDocumentStructureAnchor(input);
+
+  return `${documentStructureAnchor}${_buildAssGoverningPreamble1576(input)}${_buildAssSymbolicBlock(input)}${header}
+ROUTE-SPECIFIC CONTRACT — SYMBOLIC & CREATIVE ANALYSIS:
+- DIRECT ANSWER: Deliver a specific interpretive reading of the symbolic, aesthetic, or creative content. Do not defer with "it depends" or "it's subjective."
+- PROMPT GROUNDING: Reference the specific objects, names, phrases, or images named in the prompt. No generic symbolic taxonomy.
+- REASONING LINKS: Connect symbols to interpretive conclusions with explicit causal language ("this suggests…", "because…", "which implies…").
+- UNCERTAINTY BOUNDARY: Acknowledge interpretive plurality in ONE bounded clause. Do not collapse the entire output into "many readings are possible."
+- ACTIONABLE PAYOFF: Leave the reader with a substantive interpretive stance — what the work is doing, what it means, what it asks of the reader.
+- ROUTE-SPECIFIC FLAVOR: Symbolic and creative analysis must engage the material directly. Name the symbols, commit to a reading, and state what would change your interpretation.
+
+${ROUTE_CANDIDATE_CONTRACT_NOTE()}
+
+${CANONICAL_RESPONSE_SHELL}
+
+YOUR TASK:
+Write the substantive symbolic/creative interpretive response. Use the canonical five-block structure above. Be specific about the symbols and their function — do not produce aesthetic appreciation without interpretive content.
 
 ${FINAL_CHECK}
 
@@ -3023,7 +3073,8 @@ export function selectAndBuildSynthesisPrompt(input: SynthesisInput): string {
   const dispatchId =
     lockedId === "personal_advisory_reflection" ||
     lockedId === "decision_ethics_tradeoff" ||
-    lockedId === "research_analysis_evidence"
+    lockedId === "research_analysis_evidence" ||
+    lockedId === "symbolic_creative_platform"
       ? lockedId
       : fallbackId;
   switch (dispatchId) {
@@ -3033,6 +3084,8 @@ export function selectAndBuildSynthesisPrompt(input: SynthesisInput): string {
       return buildDecisionEthicsTradeoffPrompt(input);
     case "research_analysis_evidence":
       return buildResearchAnalysisEvidencePrompt(input);
+    case "symbolic_creative_platform":
+      return buildSymbolicCreativePlatformPrompt(input);
     default:
       return buildSynthesisPrompt(input);
   }
@@ -8588,19 +8641,60 @@ async function _synthesizeFinalAnswerImpl(input: SynthesisInput): Promise<Synthe
     // silent (logging `synthesis_stalled_no_heartbeat`).
     const primary = await runLadderRung(input.sessionId, "primary", RUNG_BUDGETS_MS.primary, () => attemptPrimarySynthesis(input, systemPrompt));
     if (primary) lengthRecords.push({ attemptNumber: attemptCount, modeUsed: "primary", outputLength: primary.output.trim().length });
-    if (primary && primary.output.trim().length >= getMinOutputLength(input.originalUserInput) && primary.qualityPass) {
+    // Bounded symbolic advisory recovery — computed before the canonical gate call.
+    // Reads input.authoritativeSynthesisState directly (bypasses _resolveAssState's
+    // governing-field gate which rejects ASS objects lacking decision-state fields —
+    // the normal case for symbolic routes with no decision component in the input).
+    // Only populated for symbolic/personal routes where symbolic signal is governing
+    // and the primary synth is short; null for all other routes.
+    const _symAss = input.authoritativeSynthesisState ?? null;
+    const _isSymbolicRoute =
+      input.lockedRouteFamily === "symbolic_creative_platform" ||
+      input.lockedRouteFamily === "personal_advisory_reflection";
+    const _hasSymbolicSignal =
+      _symAss?.symbolic?.isGoverning === true &&
+      _symAss.symbolic.symbolicUncertainty === false;
+    const _primaryOutputLen = primary?.output?.trim().length ?? 0;
+    let _boundedSymbolicRecovery: string | null = null;
+    if (primary && _isSymbolicRoute && _hasSymbolicSignal && _primaryOutputLen < 300) {
+      const _sym = _symAss!.symbolic!;
+      _boundedSymbolicRecovery = [
+        `**Observed basis:** ${_sym.emotionalFrame ? `The material carries a ${_sym.emotionalFrame} register` : "The material contains interpretable symbolic content"}${_sym.symbols.length > 0 ? `, with signals including: ${_sym.symbols.slice(0, 5).join(", ")}` : ""}.`,
+        `**Interpretive possibilities:** ${_sym.toneCode ? `The ${_sym.toneCode} tone suggests` : "The available signals suggest"} ${_sym.archetype ? `an archetype of ${_sym.archetype}, which` : "content that"} may be read as ${_sym.emotionalFrame ?? "personally meaningful"} in register.`,
+        `**What cannot be concluded:** The interpretation depends on context not provided. Symbolic readings are not singular — other valid readings exist.`,
+        `**Useful reading:** Engaging with the ${_sym.emotionalFrame ?? "symbolic"} register of this material directly — rather than seeking a definitive conclusion — is the most honest and productive approach.`,
+      ].join("\n\n");
+      console.log(`[SYNTHESIS] Symbolic advisory recovery built for gate — route=${input.lockedRouteFamily}, primaryLen=${_primaryOutputLen}, recoveryLen=${_boundedSymbolicRecovery.length}`);
+    }
+    // Canonical truth-integrity gate arbitrates between the primary synth and the
+    // bounded advisory recovery (when present). The gate is the sole authority for
+    // which candidate wins: synth when substantive, recovery when synth is not viable
+    // but recovery is, none (withheld) otherwise. advisoryRecovery is null for all
+    // non-symbolic routes so the gate behaves identically to the pre-task baseline
+    // on those routes. Importing and calling the same gate used by the public-response
+    // path ensures semantic consistency across the pipeline.
+    const _tiGate = primary
+      ? truthIntegrityGate({ synth: primary.output, advisoryRecovery: _boundedSymbolicRecovery })
+      : null;
+    const _tiGateBody = _tiGate?.body ?? "";
+    const _tiGateSource = _tiGate?.metadata.chosenSource ?? "none";
+    const _tiGatePass = _tiGate !== null &&
+      !_tiGate.metadata.withheld &&
+      _tiGateBody.trim().length >= getMinOutputLength(input.originalUserInput) &&
+      (primary!.qualityPass || _tiGateSource === "recovery");
+    if (primary && _tiGatePass) {
       totalPrompt += primary.tokens.prompt;
       totalCompletion += primary.tokens.completion;
-      console.log(`[SYNTHESIS] Step 1/5: SUCCESS (${primary.output.length} chars, quality=true)`);
+      console.log(`[SYNTHESIS] Step 1/5: SUCCESS (${_tiGateBody.length} chars, quality=true, source=${_tiGateSource})`);
       _completeStep(input.sessionId, "synth_primary");
       const vol = computeVolatility(lengthRecords);
       if (vol.unstableOutput) console.log(`[SYNTHESIS] Volatility flag: ratio=${vol.volatilityRatio.toFixed(2)}, spread=${vol.lengthSpread}`);
       console.log = origLog;
       const step1Result = applyFinalIntentGuard({
-        synthesizedOutput: primary.output,
+        synthesizedOutput: _tiGateBody,
         tokenUsage: { prompt: totalPrompt, completion: totalCompletion },
         qualityPass: true,
-        resynthesized: primary.resynthesized,
+        resynthesized: primary.resynthesized || _tiGateSource === "recovery",
         synthesisModeUsed: "primary",
         synthesisAttemptCount: attemptCount,
         synthesisFailureReason: null,
@@ -8618,21 +8712,21 @@ async function _synthesizeFinalAnswerImpl(input: SynthesisInput): Promise<Synthe
           intentRepairTriggered: primary.intentMeta.intentRepairTriggered,
         } : {}),
       }, input.originalUserInput, systemPrompt, input.standardOutput, input.routeProfile, input.sessionId ?? null, _assGovBlock1576);
-      // ADES recovery: scenario_split — Scenario A is the primary output; generate Scenario B and combine.
+      // ADES recovery: scenario_split — Scenario A is the gate-chosen output; generate Scenario B and combine.
       if (input.adesRecovery?.scenarioSplitRequired && (input.adesRecovery.conflictingOptions?.length ?? 0) >= 2) {
         const [optionA, optionB] = input.adesRecovery.conflictingOptions;
         console.log(`[SYNTHESIS] ADES recovery scenario_split: generating Scenario B for "${optionB}"`);
         try {
           const scenarioBOutput = await synthesizeRecoveryScenario({
             originalUserInput: input.originalUserInput,
-            scenarioAOutput: primary.output,
+            scenarioAOutput: _tiGateBody,
             scenarioAOption: optionA,
             scenarioBOption: optionB,
           });
           const combinedOutput = [
             `## Scenario A: ${optionA}`,
             "",
-            primary.output.trim(),
+            _tiGateBody.trim(),
             "",
             `## Scenario B: ${optionB}`,
             "",

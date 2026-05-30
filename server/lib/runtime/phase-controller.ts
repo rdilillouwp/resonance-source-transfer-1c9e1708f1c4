@@ -2971,6 +2971,14 @@ Return ONLY the question text, nothing else.`,
             // task; omitting them here is safe — the ASS builder defaults to
             // no cannotCertify reasons and derives voice from routeFamily /
             // detectedDomain / prompt keywords instead of buyerVertical.
+            // Read tone classification stored at ingress (before phases ran).
+            const _synthToneClassification =
+              (synthCurrentAI.toneClassification as import("./tone-classifier/tone-types").ToneClassificationResult | undefined) ?? null;
+
+            // Find phase 2 output for inline symbolic extraction (no DB write, just the string).
+            const _synthPhase2Output =
+              synthPhaseOutputsWithDiscard.find(p => p.phaseId === "phase_2")?.output ?? null;
+
             _synthASSState = buildAuthoritativeSynthesisState({
               sessionId,
               decisionState: synthProgressiveState ?? null,
@@ -2978,6 +2986,8 @@ Return ONLY the question text, nothing else.`,
               userInput: synthOriginalInput,
               routeFamily: synthLockedRouteFamily,
               detectedDomain: detectPromptDomain(synthOriginalInput),
+              toneClassification: _synthToneClassification,
+              phase2Output: _synthPhase2Output,
             });
           } catch (assErr) {
             console.log(

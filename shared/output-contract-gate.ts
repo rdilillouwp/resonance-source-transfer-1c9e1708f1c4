@@ -400,6 +400,12 @@ export const GATE_FAILURE_WITHHOLD_REASON =
  * modes without inventing substance. A repaired body that still fails the
  * gate results in withhold rather than a silent bad publish.
  */
+/**
+ * Re-export for test and downstream consumers that import from this module.
+ * The canonical implementation lives in shared/source-precedence.ts.
+ */
+export { isCannedNoUsableAnswerEnvelope } from "./source-precedence";
+
 export function attemptOutputContractRepair(
   body: string | null | undefined,
   failedAssertions: string[],
