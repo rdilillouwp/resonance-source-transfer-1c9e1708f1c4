@@ -1013,6 +1013,7 @@ import {
   PROOF_VERSION_CANONICAL,
   PROOF_VERSION_PROVIDER_AWARE,
   PROOF_VERSION_LOGICAL_PHASE,
+  CURRENT_PROOF_VERSION,
 } from "./lib/runtime/proof/step-hash";
 
 export function computeStepHash(prevHash: string, phaseId: string, outputHash: string, timestamp: number): string {
@@ -1040,7 +1041,7 @@ export function buildProofChain(
       provider: s.provider,
     }));
     const result = buildLogicalPhaseProofChain(logicalSteps);
-    return { ...result, proofVersion: PROOF_VERSION_LOGICAL_PHASE };
+    return { ...result, proofVersion: CURRENT_PROOF_VERSION };
   }
 
   const hasCanonical = steps.length > 0 && steps.every(s => (s.proofVersion ?? 0) >= PROOF_VERSION_CANONICAL && s.phaseInputHash && s.phaseOutputHash);

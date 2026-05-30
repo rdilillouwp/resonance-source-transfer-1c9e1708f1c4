@@ -42,7 +42,7 @@ function stripMusicVocabularyFromPrompt(prompt: string): string {
   result = result.replace(/\bFor EACH song\/artist\/piece provided,.*$/gm, "For EACH content element provided, observe and catalogue:");
   return result;
 }
-import { computeCanonicalStepHash, computeLogicalPhaseHash, hashText, hashStructuredData, genesisHash, CURRENT_PROOF_VERSION, PROOF_VERSION_LOGICAL_PHASE, PROOF_VERSION_PROVIDER_AWARE } from "../proof/step-hash";
+import { computeCanonicalStepHash, computeCanonicalStepHashLegacy, computeLogicalPhaseHash, hashText, hashStructuredData, genesisHash, CURRENT_PROOF_VERSION, PROOF_VERSION_LOGICAL_PHASE, PROOF_VERSION_PROVIDER_AWARE } from "../proof/step-hash";
 import { CURRENT_EXECUTION_VERSION, CURRENT_PROTOCOL_VERSION, isLegacySession } from "../types";
 
 export function computeStepHash(previousStepHash: string, phaseId: string, phaseInput: string, phaseOutput: string, timestamp: number): string {
@@ -731,9 +731,11 @@ export async function executePhase(
         timestamp,
         provider: result.provider,
       });
-      proofVersion = PROOF_VERSION_LOGICAL_PHASE;
+      proofVersion = CURRENT_PROOF_VERSION;
     } else {
-      stepHash = computeCanonicalStepHash(previousHash, phase.id, inputHashValue, outputHashValue, timestamp, result.provider);
+      // Legacy sessions (no protocolVersion/executionVersion): use timestamp-inclusive
+      // hash so the proofVersion stamp (v3) and the hash algorithm stay consistent.
+      stepHash = computeCanonicalStepHashLegacy(previousHash, phase.id, inputHashValue, outputHashValue, timestamp, result.provider);
       proofVersion = PROOF_VERSION_PROVIDER_AWARE;
     }
     stepHashTimestamp = String(timestamp);

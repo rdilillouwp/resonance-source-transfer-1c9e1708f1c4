@@ -4,7 +4,8 @@ export const PROOF_VERSION_LEGACY = 1;
 export const PROOF_VERSION_CANONICAL = 2;
 export const PROOF_VERSION_PROVIDER_AWARE = 3;
 export const PROOF_VERSION_LOGICAL_PHASE = 4;
-export const CURRENT_PROOF_VERSION = PROOF_VERSION_LOGICAL_PHASE;
+export const PROOF_VERSION_DETERMINISTIC = 5;
+export const CURRENT_PROOF_VERSION = PROOF_VERSION_DETERMINISTIC;
 
 export function hashText(text: string): string {
   return createHash("sha256").update(text).digest("hex");
@@ -39,7 +40,32 @@ export interface LogicalPhaseHashInput {
   provider?: string;
 }
 
+/**
+ * v5+ deterministic hash — timestamp is intentionally excluded so that
+ * two reproduced executions of the same session produce an identical chain.
+ * The timestamp field is accepted in the input struct for caller convenience
+ * but is NOT included in the hash computation.
+ */
 export function computeLogicalPhaseHash(input: LogicalPhaseHashInput): string {
+  const parts = [
+    input.previousPhaseHash,
+    input.phaseId,
+    input.structuredInputHash,
+    input.structuredOutputHash,
+    input.protocolVersion,
+    input.executionVersion,
+  ];
+  if (input.provider) {
+    parts.push(input.provider);
+  }
+  return createHash("sha256").update(parts.join("|")).digest("hex");
+}
+
+/**
+ * Backward-compat variant for verifying existing v4 proof chains that were
+ * computed with timestamp included. Never used for new proof generation.
+ */
+function computeLogicalPhaseHashV4Legacy(input: LogicalPhaseHashInput): string {
   const parts = [
     input.previousPhaseHash,
     input.phaseId,
@@ -55,7 +81,31 @@ export function computeLogicalPhaseHash(input: LogicalPhaseHashInput): string {
   return createHash("sha256").update(parts.join("|")).digest("hex");
 }
 
+/**
+ * v5+ deterministic hash — timestamp excluded.
+ * The timestamp parameter is kept in the signature so callers don't need
+ * to change their call sites, but it is NOT included in the hash.
+ */
 export function computeCanonicalStepHash(
+  previousStepHash: string,
+  phaseId: string,
+  phaseInputHash: string,
+  phaseOutputHash: string,
+  timestamp: number,
+  provider?: string
+): string {
+  const baseParts = `${previousStepHash}|${phaseId}|${phaseInputHash}|${phaseOutputHash}`;
+  const data = provider ? `${baseParts}|${provider}` : baseParts;
+  return createHash("sha256").update(data).digest("hex");
+}
+
+/**
+ * Backward-compat function for existing v2/v3 proof chains that were computed
+ * with timestamp included. Used for verification of old chains and for building
+ * new step hashes in legacy sessions (no protocolVersion/executionVersion) so
+ * that the hash algorithm stays consistent with the proofVersion stamp.
+ */
+export function computeCanonicalStepHashLegacy(
   previousStepHash: string,
   phaseId: string,
   phaseInputHash: string,
@@ -113,7 +163,9 @@ export function buildCanonicalProofChain(
   let prevHash = "0".repeat(64);
 
   for (const step of steps) {
-    const hash = computeCanonicalStepHash(
+    // Use the legacy (timestamp-inclusive) hash: this builder is only called for
+    // v2/v3 sessions whose chains were originally produced with timestamp.
+    const hash = computeCanonicalStepHashLegacy(
       prevHash,
       step.phaseId,
       step.phaseInputHash,
@@ -188,7 +240,8 @@ export function verifyCanonicalProofChain(
     const step = steps[i];
     let expectedHash: string;
 
-    if (version >= PROOF_VERSION_LOGICAL_PHASE && step.protocolVersion && step.executionVersion) {
+    if (version >= PROOF_VERSION_DETERMINISTIC && step.protocolVersion && step.executionVersion) {
+      // v5+: deterministic — timestamp excluded from hash
       expectedHash = computeLogicalPhaseHash({
         phaseId: step.phaseId,
         structuredInputHash: step.phaseInputHash,
@@ -199,9 +252,22 @@ export function verifyCanonicalProofChain(
         timestamp: step.timestamp,
         provider: step.provider,
       });
+    } else if (version >= PROOF_VERSION_LOGICAL_PHASE && step.protocolVersion && step.executionVersion) {
+      // v4: logical-phase hash with timestamp (backward compat)
+      expectedHash = computeLogicalPhaseHashV4Legacy({
+        phaseId: step.phaseId,
+        structuredInputHash: step.phaseInputHash,
+        structuredOutputHash: step.phaseOutputHash,
+        previousPhaseHash: prevHash,
+        protocolVersion: step.protocolVersion,
+        executionVersion: step.executionVersion,
+        timestamp: step.timestamp,
+        provider: step.provider,
+      });
     } else {
+      // v2/v3: canonical step hash with timestamp (backward compat)
       const providerForHash = version >= PROOF_VERSION_PROVIDER_AWARE ? step.provider : undefined;
-      expectedHash = computeCanonicalStepHash(
+      expectedHash = computeCanonicalStepHashLegacy(
         prevHash,
         step.phaseId,
         step.phaseInputHash,
