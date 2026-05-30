@@ -2856,3 +2856,9 @@ id = "fk-_DoeB2QWvcx0Wpbhid"
 uri = "file://.local/diag-1769/phase-c-comparison.md"
 type = "text"
 title = "Task #1769 — Phase C Comparison + Channel Diagnosis"
+
+[[outputs]]
+id = "YcrLvZhHa--rN8k-GsOwo"
+uri = "file://.local/diag-1769/COMBINED.md"
+type = "text"
+title = "Task #1769 — Diagnostic Report: Runtime Loss Channel Analysis"
