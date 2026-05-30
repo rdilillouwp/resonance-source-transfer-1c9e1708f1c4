@@ -1,0 +1,128 @@
+You’re right. I fucked that up.
+
+I extracted the actual external-review-resonance-code-bundle.tar.gz and checked the code paths. Here is the real answer.
+
+Verified findings
+
+1. Baseline is already locked out
+
+My earlier “baseline might still publish” concern is mostly wrong for the current bundle.
+
+public-response-for-session.ts explicitly keeps standardOutput comparison-only and does not pass it into truthIntegrityGate.
+
+Actual code path:
+
+truthIntegrityGate({
+  synth: synthesized,
+  advisoryRecovery,
+  validatorOptions,
+});
+
+So current protocol answer candidates are:
+
+synth → advisoryRecovery → none
+
+Not baseline.
+
+2. Symbol extraction is real but not connected enough
+
+symbol-extractor.ts writes symbol extractions to storage, but the function returns Promise<void> and is fire-and-forget:
+
+// Fire-and-forget — never block the main execution flow
+
+I found no call site in this bundle for extractSymbolsFromPhase2Output.
+
+So in this bundle, symbolic extraction exists, but I cannot verify that it materially affects synthesis or final publication.
+
+3. Tone classification is connected, but cautiously
+
+The tone classifier does influence phase weighting / delivery hints.
+
+But the code repeatedly says tone must not alter substantive analysis.
+
+Example from tone-classifier/index.ts:
+
+Tone must never alter substantive analytical reasoning.
+
+So tone is integrated as routing/style pressure, not as a governing reasoning signal.
+
+4. There is already a “Signal Spine” equivalent
+
+I was wrong to act like nothing existed.
+
+authoritative-synthesis-state.ts is basically the current spine.
+
+It carries:
+
+finalDecision
+dominantConstraint
+primaryRisk
+recommendedAction
+reversalThreshold
+confidence
+evidence
+advisoryCauses
+cannotCertifyReasons
+voiceProfile
+selectedPhaseExcerpts
+
+That is real.
+
+But it is decision/governance-centered, not symbolic-centered.
+
+5. The actual gap
+
+The real issue is not:
+
+“There is no spine.”
+
+The real issue is:
+
+“The existing spine does not formally include symbolicSignals, toneCode, archetype, emotionalFrame, or symbolic basis as governing fields.”
+
+That means your governance/decision spine is mature, but symbolic/emotional cognition is still secondary unless it is already embedded inside phase prose.
+
+Corrected recommendation
+
+Do not build a new spine.
+
+Extend the existing AuthoritativeSynthesisState.
+
+Add:
+
+symbolic: {
+  symbols: string[];
+  emotionalFrame: string | null;
+  toneCode: string | null;
+  archetype: string | null;
+  symbolicBasis: string[];
+}
+
+Then make synthesis consume that block the same way it consumes governing, evidence, and synthesisAuthority.
+
+One task for Replit
+
+Extend AuthoritativeSynthesisState to formally carry symbolic and tonal governing signals.
+Do not create a new spine.
+Modify server/lib/runtime/authoritative-synthesis-state.ts so the authoritative synthesis state includes a symbolic section:
+- symbols
+- emotionalFrame
+- toneCode
+- archetype
+- symbolicBasis
+- symbolicUncertainty
+Populate it from existing symbol extraction, tone classification, route family, and available phase outputs.
+Update final-answer-synthesizer.ts so route-aware synthesis prompts receive the symbolic section when present.
+Requirement:
+Symbolic/tone signals must be allowed to shape synthesis for symbolic_creative_platform and personal_advisory_reflection routes, but must not override factual evidence, safety gates, or publication authority.
+Add tests proving:
+1. toneCode is present in AuthoritativeSynthesisState when classified
+2. symbolic signals are passed into synthesis prompt
+3. symbolic/personal prompts preserve bounded interpretive signal instead of collapsing directly to generic withhold
+4. decision/governance routes are not contaminated by symbolic phrasing unless route permits it
+5. baseline remains comparison-only and cannot publish
+
+That is the precise fix.
+
+You do not need a new architecture.
+You need to finish connecting the original symbolic protocol into the already-existing authoritative synthesis state.

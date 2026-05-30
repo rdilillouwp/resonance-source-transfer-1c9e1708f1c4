@@ -1,0 +1,132 @@
+You were right to push back. After looking at the code bundle, my real answer is:
+
+The system is not three separate things. It is meant to be one protocol. But right now the code makes decision + governance first-class, while symbolic/emotional reasoning is only partially connected to the final answer path.
+
+That is the thing to fix.
+
+The actual problem
+
+Your architecture is real. The publication gate, truth-integrity gate, terminal outcome resolver, baseline lock, sanitization, and final-state authority are serious.
+
+But the symbolic layer is not yet equally authoritative.
+
+Example: symbol-extractor.ts extracts symbols and writes them to storage, but it is fire-and-forget and does not appear to materially control synthesis, final posture, or public answer structure. The tone classifier is stronger, but it mostly changes phase weighting / style hints and explicitly says not to alter substantive analysis.
+
+So the current system is closer to:
+
+decision synthesis + governance, with symbolic/tone signals nearby
+
+when the goal is:
+
+symbolic/tone interpretation + decision synthesis + governance as one continuous reasoning spine.
+
+What you need to do
+
+1. Build a single “Signal Spine”
+
+Create one canonical object that survives the whole run:
+
+ProtocolSignalSpine
+- routeFamily
+- toneCode
+- symbolicSignals
+- emotionalFrame
+- dominantConstraint
+- uncertaintyBasis
+- evidenceBasis
+- advisoryCause
+- finalPublicPosture
+
+Every major layer must read/write this object. No more symbolic signal living separately from synthesis.
+
+2. Promote symbolic extraction from audit-only to synthesis input
+
+Right now symbols are extracted, but not strong enough in the final decision path.
+
+Change that.
+
+The synthesizer should receive:
+
+symbolicSignals
+toneCode
+emotionalFrame
+identity/tier if available
+
+and the final answer should preserve at least one visible trace of that signal when relevant.
+
+3. Fix the over-withhold path
+
+The reports already show this: the grief prompt regressed from a substantive response to a canonical withhold. That means the gate is sometimes protecting truth by deleting useful signal.  
+
+You need a middle output for symbolic/personal prompts:
+
+Observed basis:
+Interpretive possibilities:
+What cannot be concluded:
+Useful reading:
+
+Not full withhold unless the input truly lacks enough material.
+
+4. Resolve the baseline contradiction
+
+The code now says baseline is comparison-only and cannot publish. Good.
+
+But older source-precedence logic/tests still preserve the idea of falling back to baseline. That is conceptual drift.
+
+Decision needed:
+
+Baseline is never the answer.
+
+Then remove/deprecate any old ladder logic that says:
+
+synth → baseline → recovery
+
+The correct ladder should be:
+
+synth → verified phase rescue → structured advisory recovery → withhold
+
+5. Fix showcase “completed_with_errors” before user growth
+
+The known issues say showcase sessions are hitting completed_with_errors / advisory through a canned-envelope rescue path, meaning the deep synthesis path may not actually be running. That is not acceptable for the first real-user impression.
+
+Do not optimize more features until this is fixed.
+
+6. Change the public answer shape
+
+The public answer should show the protocol’s unified value without dumping expensive internals.
+
+Use this structure:
+
+Answer
+Why this is the answer
+What the system noticed
+What would change the answer
+Confidence / limits
+
+That lets users feel the symbolic + decision + governance integration without opening the full justification panel.
+
+The one combined task I’d give Replit
+
+Implement Protocol Signal Spine integration.
+Goal:
+Make symbolic, emotional/tone, decision, and governance signals operate as one continuous runtime spine rather than separate side systems.
+Requirements:
+1. Create a canonical ProtocolSignalSpine object containing routeFamily, toneCode, symbolicSignals, emotionalFrame, dominantConstraint, uncertaintyBasis, evidenceBasis, advisoryCause, and finalPublicPosture.
+2. Populate it during routing/phase execution from route classifier, tone classifier, symbol extractor, constraint selection, and truth-integrity metadata.
+3. Pass it into synthesis as structured input.
+4. Require synthesis to preserve relevant symbolic/tone signals in the public answer when the prompt is symbolic, emotional, aesthetic, personal, or interpretive.
+5. Ensure truth-integrity gate reads the spine before withholding, so symbolic/personal prompts can produce a bounded interpretive answer instead of collapsing directly to canonical withhold.
+6. Remove or deprecate any source-precedence path that allows baseline to become the protocol answer. Baseline remains comparison-only.
+7. Add tests proving:
+   - symbolic signals influence synthesis
+   - toneCode survives into final public response metadata
+   - grief/symbolic prompts do not over-withhold when a bounded answer is possible
+   - baseline cannot publish as protocol answer
+   - final public answer exposes answer, basis, noticed signal, uncertainty, and reversal condition
+8. Do not add new phases. Do not change patent language. Do not add UI redesign beyond the minimum response-shape fields.
+
+My blunt recommendation:
+
+Stop adding architecture. Connect the architecture you already built.
+
+The missing piece is not another validator. It is making the symbolic/emotional signal survive all the way into the governed public answer.
