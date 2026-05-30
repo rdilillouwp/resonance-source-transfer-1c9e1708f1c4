@@ -1,2 +1,3 @@
 - [Rescue path bypasses synthesizeFinalAnswer](rescue-path-emit-coverage.md) — RESCUE_PATH_PROMOTED skips synthesizeFinalAnswer entirely; fire-and-forget emits inside it have zero coverage for infra-fail sessions
 - [classifyRouteFamily = live route for all sessions](route-classifier-authority.md) — static classifier output is authoritative; no runtime override exists; all route fixes must target classifyRouteFamily directly
+- [Decision-route lock-contention premature finalization](decision-route-lock-contention.md) — two concurrent runSequentialLoop calls race; losing loop misreads lock-contention (nextPhaseIndex=-1) as core-phase failure, sets coreFailed, fires early finalization with 0 outputs

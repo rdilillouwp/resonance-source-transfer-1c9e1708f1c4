@@ -766,7 +766,7 @@ async function runSequentialLoop(
   const corePhaseIds = new Set(["phase_1","phase_2","phase_3","phase_4","phase_5","phase_6","phase_7","phase_8","phase_9","phase_9b","phase_10","phase_11","phase_12","phase_13","phase_14","phase_15","phase_15b","phase_16"]);
   const essentialCorePhaseIds = new Set(["phase_1","phase_2","phase_3","phase_4","phase_5","phase_6"]);
   const packagingPhaseIds = new Set(["phase_17","phase_18","phase_19","phase_20","phase_21","phase_22","phase_23","phase_24"]);
-  const synthesisPhaseIds = new Set(["phase_23","phase_24"]);
+  const synthesisPhaseIds = new Set(["phase_19","phase_23","phase_24"]);
   const completedPhaseIds = new Set<string>();
 
   const startIndex = session?.currentPhaseIndex ?? 0;
@@ -785,6 +785,7 @@ async function runSequentialLoop(
 
   try {
     let coreFailed = false;
+    let hadLockContention = false;
     let lastSuccessfulPhaseOutput = "";
 
     for (let i = startIndex; i < routePhases.length; i++) {
@@ -1430,7 +1431,17 @@ async function runSequentialLoop(
         );
       }
 
-      if (!phaseResult.success && !phaseResult.sessionComplete) {
+      // nextPhaseIndex === -1 is the lock-contention sentinel (advanceSession could not acquire
+      // the per-session lock because another concurrent loop — e.g. the auto_run — already holds it).
+      // Lock contention is NOT a phase failure: the other loop is handling execution correctly.
+      // Setting coreFailed here would trigger premature finalization before any phases have run.
+      const isLockContention = phaseResult.nextPhaseIndex === -1
+        && !phaseResult.dependencyViolation
+        && !phaseResult.hardlocked;
+      if (isLockContention) {
+        hadLockContention = true;
+      }
+      if (!phaseResult.success && !phaseResult.sessionComplete && !isLockContention) {
         if (currentPhaseId && essentialCorePhaseIds.has(currentPhaseId)) {
           coreFailed = true;
           governorValidationFailures++;
@@ -1706,7 +1717,14 @@ async function runSequentialLoop(
 
     const finalSession = await storage.getSession(sessionId);
     if (finalSession && finalSession.status === "in_progress") {
-      if (coreFailed) {
+      // If this loop instance acquired no locks at all (every advanceSession call returned the
+      // lock-contention sentinel) and completed zero phases, a concurrent loop — e.g. the
+      // auto_run — owns execution.  Finalising here would race with that loop and produce
+      // an advisory result from zero phase outputs.  Skip; the owning loop handles completion.
+      const deferredToAutoRun = hadLockContention && completedPhaseIds.size === 0 && !coreFailed;
+      if (deferredToAutoRun) {
+        console.log(`[SEQ] Session ${sessionId}: deferring finalization — lock contention with 0 phases completed, auto_run owns execution`);
+      } else if (coreFailed) {
         console.log(`[SEQ] Session ${sessionId} completed with core phase failures — marking as completed_with_errors`);
         await degradeSession(sessionId, routePhases.length, "Routes terminal write (route_degraded)");
       } else {
