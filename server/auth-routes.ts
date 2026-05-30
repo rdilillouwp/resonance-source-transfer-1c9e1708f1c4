@@ -7,6 +7,7 @@ import bcrypt from "bcrypt";
 import { randomUUID, randomBytes } from "crypto";
 import { TOTP, Secret } from "otpauth";
 import QRCode from "qrcode";
+import { encryptTotpSecret, decryptTotpSecret } from "./lib/crypto/totp-encryption";
 import { getTransporter, getFromAddress } from "./lib/email-service";
 import { sendMailWithTimeout } from "./lib/email-send-with-timeout";
 import { fetchWithTimeout } from "./lib/runtime/fetch-with-timeout";
@@ -454,7 +455,7 @@ export async function registerAuthRoutes(app: Express): Promise<void> {
           algorithm: "SHA1",
           digits: 6,
           period: 30,
-          secret: Secret.fromBase32(account.totpSecret),
+          secret: Secret.fromBase32(decryptTotpSecret(account.totpSecret)),
         });
 
         const delta = totp.validate({ token: totpCode, window: 1 });
@@ -971,7 +972,7 @@ export async function registerAuthRoutes(app: Express): Promise<void> {
       const qrCode = await QRCode.toDataURL(uri);
 
       await storage.updateAccount(account.id, {
-        totpSecret: secret.base32,
+        totpSecret: encryptTotpSecret(secret.base32),
       });
 
       res.json({
@@ -1006,7 +1007,7 @@ export async function registerAuthRoutes(app: Express): Promise<void> {
         algorithm: "SHA1",
         digits: 6,
         period: 30,
-        secret: Secret.fromBase32(fullAccount.totpSecret),
+        secret: Secret.fromBase32(decryptTotpSecret(fullAccount.totpSecret)),
       });
 
       const delta = totp.validate({ token: code, window: 1 });
@@ -1051,7 +1052,7 @@ export async function registerAuthRoutes(app: Express): Promise<void> {
         algorithm: "SHA1",
         digits: 6,
         period: 30,
-        secret: Secret.fromBase32(fullAccount.totpSecret),
+        secret: Secret.fromBase32(decryptTotpSecret(fullAccount.totpSecret)),
       });
 
       const delta = totp.validate({ token: code, window: 1 });

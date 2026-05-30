@@ -358,6 +358,17 @@ app.use((req, res, next) => {
     process.exit(1);
   });
 
+  // TOTP encryption key — required in all environments, not just production.
+  // If unset, the server cannot safely read or write 2FA secrets and must refuse to start.
+  try {
+    const { assertTotpEncryptionKeyConfigured } = await import("./lib/crypto/totp-encryption");
+    assertTotpEncryptionKeyConfigured();
+    console.log("[SECURITY] TOTP_ENCRYPTION_KEY is configured — TOTP secrets will be encrypted at rest.");
+  } catch (err) {
+    console.error(`[SECURITY] FATAL: ${err instanceof Error ? err.message : String(err)}`);
+    process.exit(1);
+  }
+
   if (isEmailConfigured()) {
     console.log("[EMAIL] SMTP is configured — completion emails will be sent.");
   } else {
