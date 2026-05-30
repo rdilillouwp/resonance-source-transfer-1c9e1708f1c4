@@ -1236,6 +1236,9 @@ export async function persistCanonicalTerminalState(
         validationResult: legacyDefaultsEffective.synthValidationState as ReturnType<typeof v2ValidationFor>,
         advisoryCauses: alignedAdvisoryCausesEffective,
         withheldCauses: alignedWithheldCauses,
+        // Thread WHY logic contradiction flag from session AI data so
+        // persistTerminalOutcome can cap certified → advisory when set.
+        whyLogicContradicted: Boolean(ai.whyLogicContradicted) || undefined,
       };
       void v2ValidationFor; // retained for symmetry; legacy synthValidationState wins
 

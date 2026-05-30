@@ -6693,6 +6693,13 @@ async function runTerminalConvergence(
         console.log(`[TERMINAL-CONVERGENCE] Session ${sessionId}: Confidence score reconciled ${currentScore} → ${strictResult.reconciledConfidenceScore}`);
       }
     }
+
+    if (strictResult.whyLogicContradicted) {
+      await patchAdaptiveIntelligence(sessionId, {
+        whyLogicContradicted: true,
+      });
+      console.warn(`[TERMINAL-CONVERGENCE] Session ${sessionId}: WHY logic contradiction confirmed — stored whyLogicContradicted=true in session AI data`);
+    }
   }
 
   const outputForTruth = strictResult?.output || publicOutput;

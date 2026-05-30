@@ -226,6 +226,10 @@ export interface TerminalOutcome {
   /** Raw user input — used by A2 to determine prompt answerability. When
    *  absent the gate uses sourceAnswerType as a proxy. */
   userInput?: string | null;
+  /** Set when synthesis-correction-layer's enforceWhyLogicCorrectness exhausted
+   *  all correction passes with valid=false. When true, persistTerminalOutcome
+   *  caps the outcome at advisory — certified is not permitted. */
+  whyLogicContradicted?: boolean;
 }
 
 // ─── Deterministic mappings (publicationState is the source of truth) ────

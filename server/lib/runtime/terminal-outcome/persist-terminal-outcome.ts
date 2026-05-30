@@ -474,6 +474,30 @@ export async function persistTerminalOutcome(
 ): Promise<PersistTerminalOutcomeResult> {
   assertTerminalOutcomeV2Enabled("persistTerminalOutcome");
 
+  // WHY logic contradiction downgrade gate.
+  // When enforceWhyLogicCorrectness exhausted all correction passes with valid=false,
+  // the synthesis-correction-layer sets whyLogicContradicted=true. A confirmed
+  // unresolvable WHY logic contradiction means the reasoning field cannot be
+  // certified as sound — cap the outcome at advisory rather than silently certifying
+  // a session with contradictory reasoning.
+  if (outcome.whyLogicContradicted === true && outcome.publicationState === "certified") {
+    console.warn(
+      `[persistTerminalOutcome] WHY_LOGIC_CONTRADICTION_DOWNGRADE: session=${outcome.sessionId} — ` +
+      `certified downgraded to advisory (confirmed unresolvable WHY logic contradiction)`,
+    );
+    outcome = {
+      ...outcome,
+      publicationState: "advisory",
+      status: "completed_with_errors",
+      publicationReasonCode: "ADVISORY_VALIDATOR_DOWNGRADED",
+      validationResult: "ADVISORY",
+      advisoryCauses: [
+        ...(Array.isArray(outcome.advisoryCauses) ? outcome.advisoryCauses : []),
+        "WHY logic contradiction detected after exhausting correction passes",
+      ],
+    };
+  }
+
   // Task #1648 — capture pre-write session state for the terminal transition
   // audit event emitted at each return point below. Fire-and-forget read;
   // never throws into the write path.

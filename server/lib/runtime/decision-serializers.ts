@@ -18,6 +18,11 @@ export interface StrictSerializationResult {
   reconciledConfidenceScore: number | null;
   failureReason: string | null;
   lockedBuilderUsed: boolean;
+  /** Forwarded from CorrectionResult — true when enforceWhyLogicCorrectness
+   *  exhausted all passes with valid=false (confirmed WHY contradiction).
+   *  Phase controller stores this in session AI data; finalization gate reads it
+   *  and sets it on TerminalOutcome so persistTerminalOutcome can cap certified → advisory. */
+  whyLogicContradicted?: boolean;
 }
 
 export interface PublicDecisionOutput {
@@ -2135,6 +2140,7 @@ export function serializePublicDecisionOutputStrict(
           reconciledConfidenceScore: correctionResult.reconciledConfidenceScore ?? null,
           failureReason: null,
           lockedBuilderUsed: true,
+          whyLogicContradicted: correctionResult.whyLogicContradicted ?? false,
         };
       }
       // Layer 3: if the ONLY gate failures are action sentence errors, attempt string-level self-repair
@@ -2162,6 +2168,7 @@ export function serializePublicDecisionOutputStrict(
                 reconciledConfidenceScore: correctionResult.reconciledConfidenceScore ?? null,
                 failureReason: null,
                 lockedBuilderUsed: true,
+                whyLogicContradicted: correctionResult.whyLogicContradicted ?? false,
               };
             }
             console.error(`[STRICT-SERIALIZER] Self-repair attempt also failed gates: ${repairedGateResult.errors.join("; ")}`);
@@ -2199,6 +2206,7 @@ export function serializePublicDecisionOutputStrict(
           reconciledConfidenceScore: correctionResult.reconciledConfidenceScore ?? null,
           failureReason: null,
           lockedBuilderUsed: false,
+          whyLogicContradicted: correctionResult.whyLogicContradicted ?? false,
         };
       }
       console.error(`[STRICT-SERIALIZER] Fallback output also failed gates: ${fallbackGateResult.errors.join("; ")}`);

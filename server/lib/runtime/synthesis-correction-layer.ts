@@ -35,6 +35,10 @@ export interface CorrectionResult {
   validationFlags?: ValidationFlags;
   reconciledConfidenceScore?: number | null;
   semanticHardeningAudit?: SemanticHardeningAudit;
+  /** True when enforceWhyLogicCorrectness exhausted all correction passes with
+   *  valid=false — indicates a confirmed unresolvable WHY logic contradiction.
+   *  Callers should cap the outcome at advisory; certified is not safe. */
+  whyLogicContradicted?: boolean;
 }
 
 interface ValidationFlags {
@@ -3064,7 +3068,9 @@ function enforceWhyLogicCorrectness(
     valid: false,
     correctedWhy: currentWhy,
     corrections,
-    hardFail: false,
+    // Exhausted all correction passes and the WHY field is still invalid —
+    // confirmed unresolvable contradiction. Callers must cap the outcome at advisory.
+    hardFail: true,
   };
 }
 
@@ -3390,9 +3396,14 @@ export function applySynthesisCorrectionLayer(inputState: DecisionState, options
   }
 
   const logicResult = enforceWhyLogicCorrectness(current, state);
+  let whyLogicContradicted = false;
   if (logicResult.corrections.length > 0) {
     allCorrections.push(...logicResult.corrections);
     current.why = logicResult.correctedWhy;
+  }
+  if (logicResult.hardFail) {
+    whyLogicContradicted = true;
+    allCorrections.push("WHY-LOGIC-HARD-FAIL: confirmed unresolvable WHY logic contradiction after all passes — outcome capped at advisory");
   }
 
   const actionStateCheck = validateActionChangesState(current.doThisNext);
@@ -3543,6 +3554,7 @@ export function applySynthesisCorrectionLayer(inputState: DecisionState, options
         validationFlags: vFlags,
         reconciledConfidenceScore: reconciledScore,
         semanticHardeningAudit: lastSemanticAudit,
+        whyLogicContradicted,
       };
     }
 
@@ -3558,6 +3570,7 @@ export function applySynthesisCorrectionLayer(inputState: DecisionState, options
       terminalState: DecisionTerminalState.SHARPENING_VALIDATION_EXHAUSTED,
       validationFlags: vFlags,
       semanticHardeningAudit: lastSemanticAudit,
+      whyLogicContradicted,
     };
   }
 
@@ -3578,6 +3591,7 @@ export function applySynthesisCorrectionLayer(inputState: DecisionState, options
         hardFailReason: vFlags.finalBlockReason,
         validationFlags: vFlags,
         semanticHardeningAudit: lastSemanticAudit,
+        whyLogicContradicted,
       };
     }
 
@@ -3609,6 +3623,7 @@ export function applySynthesisCorrectionLayer(inputState: DecisionState, options
     validationFlags: vFlags,
     reconciledConfidenceScore: reconciledScore,
     semanticHardeningAudit: lastSemanticAudit,
+    whyLogicContradicted,
   };
 }
 

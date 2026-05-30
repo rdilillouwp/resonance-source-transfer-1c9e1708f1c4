@@ -24,6 +24,7 @@ import {
   publicationStateToDeliveryState,
   publicationStateToValidationResult,
   TERMINAL_OUTCOME_BANNERS,
+  TERMINAL_OUTCOME_REASON_CODES,
   type TerminalOutcome,
   type TerminalOutcomePublicationState,
   type ValidationResult,
@@ -86,6 +87,40 @@ export interface PublicViewPayload {
 
 // ─── Helpers ─────────────────────────────────────────────────────────────
 
+/**
+ * Sanitize `publicationReasonCode` at the read/projection boundary so internal
+ * breach type strings (written by triggerHardlock via buildFailureEnvelopeOutcome)
+ * never reach public-facing API surfaces.
+ *
+ * Rules (defense-in-depth — applied to both the legacy and V2 projection paths):
+ *   1. Values already in the canonical TerminalOutcomeReasonCode union → pass through.
+ *   2. Known internal breach types and Hardlock:* patterns → map to public-safe equivalents.
+ *   3. Anything else (unrecognized freeform string) → strip to "" rather than surface it.
+ */
+function sanitizePublicationReasonCode(raw: string): string {
+  if (!raw) return "";
+
+  // Already a canonical V2 reason code — safe to surface.
+  if ((TERMINAL_OUTCOME_REASON_CODES as readonly string[]).includes(raw)) {
+    return raw;
+  }
+
+  // Map known internal breach type strings (raw or with Hardlock: prefix) to
+  // public-safe generic equivalents.
+  const normalized = raw.startsWith("Hardlock:") ? raw.slice("Hardlock:".length) : raw;
+  switch (normalized) {
+    case "SYMBOLIC_CONTAMINATION":
+    case "HARDLOCK_CONDITION_MET":
+      return "content_policy";
+    case "SECTION_0_VIOLATION":
+    case "LEGAL_SAFETY_FAILURE":
+      return "safety_policy";
+    default:
+      // Any other unrecognized value (including freeform error classes) — strip.
+      return "";
+  }
+}
+
 function decodeTerminalOutcomeFromEnvelope(
   ai: Record<string, unknown> | null | undefined,
 ): TerminalOutcome | null {
@@ -136,7 +171,7 @@ function projectFromLegacy(
     sessionId: input.sessionId,
     status: input.status,
     publicationState: pub,
-    publicationReasonCode: input.publicationReasonCode ?? "",
+    publicationReasonCode: sanitizePublicationReasonCode(input.publicationReasonCode ?? ""),
     validationResult,
     publicOutcome: { kind: deliveryKind, title: banner.title },
     publicResponse: {
@@ -204,8 +239,9 @@ export function projectTerminalOutcomeForView(
     sessionId: input.sessionId,
     status: input.status,
     publicationState: pub,
-    publicationReasonCode:
+    publicationReasonCode: sanitizePublicationReasonCode(
       envelope.publicationReasonCode ?? input.publicationReasonCode ?? "",
+    ),
     validationResult,
     publicOutcome: { kind: deliveryKind, title: banner.title },
     publicResponse: {
