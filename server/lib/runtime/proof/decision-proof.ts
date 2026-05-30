@@ -1,6 +1,12 @@
 import { createHash, createHmac } from "crypto";
 
-const PROOF_HMAC_SECRET = process.env.PROOF_HMAC_SECRET || process.env.API_KEY_HMAC_SECRET || "decision-proof-default-secret";
+const PROOF_HMAC_SECRET = (() => {
+  const secret = process.env.PROOF_HMAC_SECRET;
+  if (!secret) {
+    throw new Error("[FATAL] PROOF_HMAC_SECRET environment variable is required but not set. Set this secret before starting the server.");
+  }
+  return secret;
+})();
 
 export interface DecisionProofObject {
   proofVersion: number;
@@ -52,6 +58,25 @@ export function computeReasoningFingerprint(reasoning: string): string {
 }
 
 export function computeExecutionHash(proof: Omit<DecisionProofObject, "executionHash">): string {
+  const fields = [
+    proof.proofVersion.toString(),
+    proof.protocolVersion,
+    proof.executionVersion,
+    proof.inputHash,
+    proof.decision,
+    proof.primaryRisk,
+    proof.reasoningFingerprint,
+    JSON.stringify(sortKeys(proof.constraintMap)),
+    proof.confidence.toString(),
+    proof.sessionId.toString(),
+    JSON.stringify(proof.replay.executionPath),
+    JSON.stringify(sortKeys(proof.replay.modelParameters)),
+    JSON.stringify(sortKeys(proof.replay.decisionStateSnapshot)),
+  ];
+  return createHash("sha256").update(fields.join("|")).digest("hex");
+}
+
+export function computeExecutionHashLegacy(proof: Omit<DecisionProofObject, "executionHash">): string {
   const fields = [
     proof.proofVersion.toString(),
     proof.protocolVersion,
@@ -132,6 +157,7 @@ export interface VerifyDecisionProofResult {
   mismatches: string[];
   verifiedAt: string;
   proofVersion: number;
+  legacyHashMatch?: boolean;
 }
 
 export function verifyDecisionProof(proof: DecisionProofObject): VerifyDecisionProofResult {
@@ -141,8 +167,14 @@ export function verifyDecisionProof(proof: DecisionProofObject): VerifyDecisionP
   const { executionHash, signature, ...rest } = proof;
   const recomputedHash = computeExecutionHash(rest as Omit<DecisionProofObject, "executionHash">);
 
+  let legacyHashMatch = false;
   if (recomputedHash !== executionHash) {
-    mismatches.push(`execution_hash: expected ${recomputedHash.slice(0, 16)}..., got ${executionHash.slice(0, 16)}...`);
+    const legacyHash = computeExecutionHashLegacy(rest as Omit<DecisionProofObject, "executionHash">);
+    if (legacyHash === executionHash) {
+      legacyHashMatch = true;
+    } else {
+      mismatches.push(`execution_hash: expected ${recomputedHash.slice(0, 16)}..., got ${executionHash.slice(0, 16)}...`);
+    }
   }
 
   if (signature) {
@@ -170,11 +202,17 @@ export function verifyDecisionProof(proof: DecisionProofObject): VerifyDecisionP
     mismatches.push(`timestamp: invalid (${proof.timestamp})`);
   }
 
-  return {
+  const result: VerifyDecisionProofResult = {
     valid: mismatches.length === 0,
     status: mismatches.length === 0 ? "VALID" : "INVALID",
     mismatches,
     verifiedAt,
     proofVersion: proof.proofVersion,
   };
+
+  if (legacyHashMatch) {
+    result.legacyHashMatch = true;
+  }
+
+  return result;
 }

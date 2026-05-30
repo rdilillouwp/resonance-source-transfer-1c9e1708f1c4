@@ -375,11 +375,24 @@ app.use((req, res, next) => {
     console.warn("[EMAIL] WARNING: SMTP is NOT configured (SMTP_HOST, SMTP_USER, or SMTP_PASS missing). Completion emails will not be sent.");
   }
 
+  if (!process.env.PROOF_HMAC_SECRET) {
+    console.error("[FATAL] PROOF_HMAC_SECRET environment variable is required but not set. Set this secret before starting the server.");
+    process.exit(1);
+  }
+  if (process.env.PROOF_HMAC_SECRET === process.env.API_KEY_HMAC_SECRET) {
+    console.error("[FATAL] PROOF_HMAC_SECRET must be distinct from API_KEY_HMAC_SECRET. Using the same key for both domains compromises both on any single key exposure.");
+    process.exit(1);
+  }
+
   if (process.env.NODE_ENV === "production") {
     const requiredProductionSecrets: { key: string; description: string }[] = [
       {
         key: "PAYPAL_WEBHOOK_ID",
         description: "Required for PayPal webhook signature verification. Without it, all incoming PayPal webhook events are rejected and billing lifecycle updates will not be processed.",
+      },
+      {
+        key: "PROOF_HMAC_SECRET",
+        description: "Required for HMAC signing of proof chain objects. Must be distinct from API_KEY_HMAC_SECRET. Compromise allows proof forgery.",
       },
     ];
     let missingCount = 0;

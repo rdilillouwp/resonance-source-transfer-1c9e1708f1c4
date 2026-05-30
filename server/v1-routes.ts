@@ -861,10 +861,17 @@ export function registerV1Routes(app: Express, requireAdmin: (req: any, res: any
 
         const storedProof = await storage.getDecisionProofObject(proof.sessionId);
         if (storedProof) {
-          if (storedProof.executionHash !== proof.executionHash) {
-            result.valid = false;
-            result.status = "INVALID";
-            result.mismatches.push(`stored execution_hash mismatch: stored=${storedProof.executionHash.slice(0, 16)}..., provided=${proof.executionHash.slice(0, 16)}...`);
+          const executionHashMatches = storedProof.executionHash === proof.executionHash;
+          if (!executionHashMatches) {
+            const { computeExecutionHash: computeNewHash } = await import("./lib/runtime/proof/decision-proof");
+            const { executionHash: _eh, signature: _sig, ...storedRest } = storedProof as DecisionProofObject;
+            const newHashFromStored = computeNewHash(storedRest as Parameters<typeof computeNewHash>[0]);
+            const legacyMigrationMatch = newHashFromStored === proof.executionHash;
+            if (!legacyMigrationMatch) {
+              result.valid = false;
+              result.status = "INVALID";
+              result.mismatches.push(`stored execution_hash mismatch: stored=${storedProof.executionHash.slice(0, 16)}..., provided=${proof.executionHash.slice(0, 16)}...`);
+            }
           }
           if (storedProof.inputHash !== proof.inputHash) {
             result.valid = false;
