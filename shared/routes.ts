@@ -260,7 +260,7 @@ export const api = {
       method: 'POST' as const,
       path: '/api/sessions' as const,
       input: insertSessionSchema.extend({
-        subjectInput: z.string().min(1, "Subject input is required"),
+        subjectInput: z.string().min(1, "Subject input is required").max(100_000, "Input exceeds maximum length of 100,000 characters"),
       }),
       responses: {
         201: z.custom<typeof sessions.$inferSelect>(),

@@ -1585,6 +1585,12 @@ export class DatabaseStorage implements IStorage {
   }
 
   async recordSessionInput(sessionId: number, prompt: string, details: Record<string, unknown>): Promise<void> {
+    const MAX_INPUT_CHARS = 100_000;
+    let safePrompt = prompt;
+    if (prompt.length > MAX_INPUT_CHARS) {
+      console.warn(`[recordSessionInput] Session ${sessionId}: prompt length ${prompt.length} exceeds ${MAX_INPUT_CHARS} — truncating (defense-in-depth)`);
+      safePrompt = prompt.slice(0, MAX_INPUT_CHARS);
+    }
     await db.transaction(async (tx) => {
       await tx.update(sessions)
         .set({ hasUserInput: true, updatedAt: new Date() })
@@ -1592,7 +1598,7 @@ export class DatabaseStorage implements IStorage {
       await tx.insert(auditLogs).values({
         sessionId,
         action: "session_input",
-        prompt,
+        prompt: safePrompt,
         details,
       });
     });

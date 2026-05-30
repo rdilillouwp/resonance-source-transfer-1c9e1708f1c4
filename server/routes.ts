@@ -176,6 +176,11 @@ import { hasRequiredPhaseDegradation, getRequiredFallenBackLayers, summarizeDegr
 
 import type { Request, Response } from "express";
 
+/** Maximum character length for session subject input — enforced at the Zod layer
+ *  (shared/routes.ts) and again as a defense-in-depth truncation in storage and
+ *  the retry-synthesis path. Both paths must stay in sync with this value. */
+const MAX_SESSION_INPUT_CHARS = 100_000;
+
 // Task #972: Admin-facing serializer for persisted explanation rows. Includes
 // metadata fields the UI needs to render visibility/regenerate controls but
 // omits storage internals (createdAt vs updatedAt distinction etc).
@@ -6289,7 +6294,7 @@ export async function registerRoutes(
 
       // Get the user input from audit log.
       const inputLog = retrySynthLogs.find(l => l.action === "session_input");
-      const userInput = (inputLog?.prompt || inputLog?.output || "").slice(0, 50000);
+      const userInput = (inputLog?.prompt || inputLog?.output || "").slice(0, MAX_SESSION_INPUT_CHARS);
       if (!userInput) {
         return res.status(400).json({ message: "Cannot determine user input for session. Retry not possible." });
       }
@@ -6408,7 +6413,7 @@ export async function registerRoutes(
       }
 
       const userInputLog = userRetryLogs.find(l => l.action === "session_input");
-      const retryUserInput = (userInputLog?.prompt || userInputLog?.output || "").slice(0, 50000);
+      const retryUserInput = (userInputLog?.prompt || userInputLog?.output || "").slice(0, MAX_SESSION_INPUT_CHARS);
       if (!retryUserInput) {
         return res.status(400).json({ message: "Cannot determine user input for session. Retry not possible." });
       }
@@ -6538,7 +6543,7 @@ export async function registerRoutes(
       // — same pattern as /retry-synthesis above.
       const baselineLogs = await storage.getAuditLogs(sessionId);
       const inputLog = baselineLogs.find(l => l.action === "session_input");
-      const userInput = (inputLog?.prompt || inputLog?.output || "").slice(0, 50000);
+      const userInput = (inputLog?.prompt || inputLog?.output || "").slice(0, MAX_SESSION_INPUT_CHARS);
       if (!userInput) {
         return res.status(400).json({ message: "Cannot determine original user input. Manual retry not possible." });
       }

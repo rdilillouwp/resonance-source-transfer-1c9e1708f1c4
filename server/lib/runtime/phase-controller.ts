@@ -6532,6 +6532,10 @@ Return ONLY the question text, nothing else.`,
     // / `advanceSession` finalize call on the same session is a no-op.
     // No-op when RUNTIME_ATTRIBUTION_ENABLED is OFF.
     await __attribFinalize(sessionId).catch(() => { /* never break execution */ });
+    // Guarantee sessionTransitionLogs is released for this session on all exit paths
+    // (success, error, emergency). Explicit cleanup sites in success/hardlock paths remain;
+    // this is the universal fallback so exception paths cannot leak the entry.
+    clearSessionTransitionLogs(sessionId);
   }
 }
 
