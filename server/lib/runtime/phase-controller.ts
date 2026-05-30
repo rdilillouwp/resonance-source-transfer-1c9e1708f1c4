@@ -400,8 +400,8 @@ const phaseResultCache = new Map<string, { output: string; timestamp: number }>(
 const CACHE_TTL_MS = 30 * 60 * 1000;
 const CACHE_MAX_SIZE = 200;
 
-function getPhaseInputHash(phaseId: string, input: string, priorContext: string): string {
-  return createHash("sha256").update(`${phaseId}:${input}:${priorContext}`).digest("hex").slice(0, 32);
+function getPhaseInputHash(sessionId: number, phaseId: string, input: string, priorContext: string): string {
+  return createHash("sha256").update(`${sessionId}:${phaseId}:${input}:${priorContext}`).digest("hex").slice(0, 32);
 }
 
 function getCachedPhaseResult(hash: string): string | null {
@@ -9792,7 +9792,7 @@ async function advanceSessionInner(
   // Task #906 reuse cache below is the production path; this weak Map
   // remains only for `executionMode === "benchmark"` parity.
   const priorContextForHash = Object.values(augmentedPriorOutputs).join("");
-  const phaseInputHash = getPhaseInputHash(currentPhase.id, processedInput, priorContextForHash);
+  const phaseInputHash = getPhaseInputHash(sessionId, currentPhase.id, processedInput, priorContextForHash);
   const cachingDisabled = benchKillSwitches.cachingDisabled;
   const cachedOutput = cachingDisabled ? null : getCachedPhaseResult(phaseInputHash);
 

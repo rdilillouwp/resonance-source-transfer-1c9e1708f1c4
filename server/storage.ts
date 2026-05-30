@@ -1502,8 +1502,11 @@ export class DatabaseStorage implements IStorage {
         if (!updated) {
           const [current] = await db.select().from(sessions).where(eq(sessions.id, id));
           if (current) {
-            console.warn(`[STORAGE] Blocked status transition ${current.status} → ${status} for session ${id} (atomic guard — terminal state is immutable)`);
-            return current;
+            throw new Error(
+              `[STORAGE] ILLEGAL_TRANSITION: Blocked status transition ${current.status} → ${status} for session ${id} ` +
+              `(atomic guard — terminal state is immutable). ` +
+              `Re-initiating a terminal session is forbidden; aborting execution.`,
+            );
           }
           throw new Error(`Session ${id} not found during atomic status update`);
         }

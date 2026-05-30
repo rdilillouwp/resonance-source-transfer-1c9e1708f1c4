@@ -8666,6 +8666,7 @@ export async function registerRoutes(
           hardlocked: "Session is hardlocked. Cannot auto-run.",
           hardlocked_reviewable: "Session is hardlocked (reviewable gate). Cannot auto-run.",
           completed: "Session is already completed.",
+          completed_with_errors: "Session has already completed (with advisory outcome). Cannot auto-run.",
           knowledge_gap: "Session ended with a knowledge gap.",
           failed: "Session has failed. Cannot auto-run.",
           cancelled: "Session was cancelled. Cannot auto-run.",
@@ -9896,8 +9897,7 @@ Rules:
       } else if (!compAnalysisIsAdmin) {
         protocolOutput = "";
       } else {
-        const passedLogs = logs.filter(l => l.action === "phase_passed" && l.output);
-        protocolOutput = passedLogs[0]?.output || "";
+        protocolOutput = session.synthesizedOutput || "";
       }
       const standardOutput = session.standardOutput || sessionStore.get(sessionId)?.output || "";
 
@@ -10039,9 +10039,8 @@ Rules:
         protocolOutput = scoringAiData.publicDecisionOutput;
         scoringSourceLabel = "product";
       } else {
-        // No publicDecisionOutput (non-decision session): fall back to first phase-passed log for both.
-        const passedLogs = logs.filter(l => l.action === "phase_passed" && l.output);
-        protocolOutput = passedLogs[0]?.output || "";
+        // No publicDecisionOutput (non-decision session): use synthesized deep-analysis output.
+        protocolOutput = session.synthesizedOutput || "";
         scoringSourceLabel = "product";
       }
 
@@ -19215,9 +19214,8 @@ Be specific about content differences, not process details. Do not mention inter
         // Both admin and non-admin use the same canonical product-truth source.
         protocolOutput = pubScoringAiData.publicDecisionOutput;
       } else {
-        // Non-decision session: first phase_passed log output for both.
-        const passedLogs = logs.filter(l => l.action === "phase_passed" && l.output);
-        protocolOutput = passedLogs[0]?.output || "";
+        // Non-decision session: use synthesized deep-analysis output.
+        protocolOutput = session.synthesizedOutput || "";
       }
       const standardOutput = session.standardOutput || sessionStore.get(sessionId)?.output || "";
 

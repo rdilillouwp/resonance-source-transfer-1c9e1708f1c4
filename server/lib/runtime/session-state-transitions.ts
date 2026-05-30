@@ -115,6 +115,20 @@ async function v2RouteTerminal(
   // RUNTIME_FAILURE bucket. The override must be in TERMINAL_OUTCOME_REASON_CODES
   // (enforced by assertTerminalOutcomeReasonCodeForWrite at the chokepoint).
   const effectiveReasonCode = reasonCodeOverride ?? defaultReasonCodeFor(pubState);
+  // Task #1743 — ADVISORY_WITHOUT_CAUSE upstream fix.
+  // When pubState="advisory" but the resolver returned a non-advisory outcome
+  // (e.g. "withheld" / "certified"), the spread below copies
+  // `outcome.advisoryCauses` which is `[]` on those paths. This produces an
+  // advisory row with no cause, triggering ADVISORY_WITHOUT_CAUSE at
+  // assertValidPublicationOutcome. Ensure at least one non-empty cause string
+  // is present when overriding to advisory so the persist-layer invariant is
+  // always satisfied at the source, complementing the chokepoint fallback in
+  // persistTerminalOutcome (Task #1274-ext).
+  const _resolvedAdvisoryCauses: string[] =
+    Array.isArray(outcome.advisoryCauses) &&
+    outcome.advisoryCauses.some((c) => typeof c === "string" && c.trim().length > 0)
+      ? outcome.advisoryCauses
+      : [reason || "Output produced with advisory confidence level."];
   const aligned =
     outcome.publicationState === pubState && !reasonCodeOverride
       ? outcome
@@ -124,6 +138,8 @@ async function v2RouteTerminal(
           status: publicationStateToStatus(pubState),
           publicationReasonCode: effectiveReasonCode,
           validationResult: publicationStateToValidationResult(pubState),
+          // Always carry a non-empty cause when overriding to advisory.
+          advisoryCauses: pubState === "advisory" ? _resolvedAdvisoryCauses : outcome.advisoryCauses,
         };
   await persistTerminalOutcome(storage, aligned);
 }
