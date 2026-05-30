@@ -1,6 +1,6 @@
 import { db, retryQuery } from "./db";
 import { normalizeLoopBound } from "./lib/util/normalize-loop-bound";
-import { stripInternalCritique, containsInternalArtifacts } from "./lib/output-sanitizer";
+import { stripInternalCritique, containsInternalArtifacts, sanitizeProtocolOutput } from "./lib/output-sanitizer";
 import { cleanOutputTail } from "./lib/runtime/output-tail-cleanup";
 import { isRuntimeAttributionEnabled as __isAttribOn } from "./lib/runtime/feature-flags";
 import { 
@@ -3512,10 +3512,24 @@ export class DatabaseStorage implements IStorage {
       }).catch((e: unknown) => console.warn(`[STORAGE] Audit log write failed for display_source_mismatch (session ${sessionId}):`, e instanceof Error ? e.message : String(e)));
     }
 
+    // Sanitize at the write boundary — defense-in-depth so all read paths are safe
+    // regardless of whether the route handler sanitizes. Mirrors the pattern in
+    // updateSessionSynthesizedOutput. If the sanitizer returns null (< 20 chars after
+    // stripping zero-width chars and internal headers), log a warning and write an
+    // empty string rather than the raw value.
+    const sanitized = sanitizeProtocolOutput(output);
+    let outputToWrite: string;
+    if (sanitized === null) {
+      console.warn(`[BASELINE-CONTRACT] Session ${sessionId}: sanitizeProtocolOutput returned null for standardOutput (raw length=${output.length}) — writing empty string`);
+      outputToWrite = "";
+    } else {
+      outputToWrite = sanitized;
+    }
+
     // Task #660: persist baselineSourceType so the UI can label displayed content honestly,
     // and baselineRequest so operators can audit the exact outbound call.
     const updatePayload: { standardOutput: string; baselineSourceType: string; baselineRequest?: Record<string, unknown> } = {
-      standardOutput: output,
+      standardOutput: outputToWrite,
       baselineSourceType: sourceType,
     };
     if (request) updatePayload.baselineRequest = request;
@@ -3523,21 +3537,21 @@ export class DatabaseStorage implements IStorage {
     await db.update(sessions)
       .set(updatePayload)
       .where(eq(sessions.id, sessionId));
-    // Write-then-read validation: confirm raw baseline persisted correctly.
+    // Write-then-read validation: confirm sanitized baseline persisted correctly.
     // standardOutput is the persistence contract anchor — mismatch here breaks the entire
     // downstream integrity chain (synthesis input, report assembly, display source binding).
     try {
       const [readback] = await db.select({ standardOutput: sessions.standardOutput })
         .from(sessions).where(eq(sessions.id, sessionId));
       const stored = readback?.standardOutput ?? "";
-      if (stored !== output) {
-        console.error(`[BASELINE-CONTRACT] Session ${sessionId}: standardOutput write-then-read mismatch — written ${output.length} chars, stored ${stored.length} chars`);
+      if (stored !== outputToWrite) {
+        console.error(`[BASELINE-CONTRACT] Session ${sessionId}: standardOutput write-then-read mismatch — written ${outputToWrite.length} chars, stored ${stored.length} chars`);
         await this.createAuditLog({
           sessionId,
           action: "state_write_readback_failure",
           details: {
             field: "standardOutput",
-            writtenLength: output.length,
+            writtenLength: outputToWrite.length,
             storedLength: stored.length,
             severity: "error",
           },

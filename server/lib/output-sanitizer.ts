@@ -285,7 +285,16 @@ const MIN_FOP_RATIO = 0.4;
 export function sanitizeProtocolOutput(raw: string | null): string | null {
   if (!raw) return null;
 
-  const lines = raw.split("\n");
+  // Strip zero-width and invisible Unicode characters before pattern matching.
+  // These characters (soft hyphen, zero-width space/non-joiner/joiner, word joiner,
+  // BOM) are semantically invisible but break regex matches — e.g. "G\u200BPT FAILURE"
+  // is invisible to a human but defeats /GPT FAILURE/i. NFC normalization ensures
+  // composed characters are in canonical form so patterns apply uniformly.
+  const normalized = raw
+    .replace(/[\u00AD\u200B-\u200D\u2060\uFEFF]/g, "")
+    .normalize("NFC");
+
+  const lines = normalized.split("\n");
   const fopLine = findFinalOutputLine(lines);
 
   if (fopLine === -1) {
@@ -301,8 +310,8 @@ export function sanitizeProtocolOutput(raw: string | null): string | null {
     return cleaned && cleaned.length >= 20 ? cleaned : null;
   }
 
-  const fopContent = extractFinalOutputContent(raw);
-  const preFopContent = extractPreFopContent(raw);
+  const fopContent = extractFinalOutputContent(normalized);
+  const preFopContent = extractPreFopContent(normalized);
 
   const fopLen = fopContent?.length || 0;
   const preFopLen = preFopContent?.length || 0;
