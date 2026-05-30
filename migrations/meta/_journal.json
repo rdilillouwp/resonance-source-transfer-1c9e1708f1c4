@@ -484,6 +484,20 @@
       "when": 1780617600000,
       "tag": "0065_drop_prompt_hash_expression_index",
       "breakpoints": true
+    },
+    {
+      "idx": 69,
+      "version": "7",
+      "when": 1780704000000,
+      "tag": "0066_session_fk_cascade",
+      "breakpoints": true
+    },
+    {
+      "idx": 70,
+      "version": "7",
+      "when": 1780790400000,
+      "tag": "0067_sessions_adaptive_prompt_hash_index",
+      "breakpoints": true
     }
   ]
 }

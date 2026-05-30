@@ -218,7 +218,7 @@ export const sessions = pgTable("sessions", {
 
 export const phaseExecutions = pgTable("phase_executions", {
   id: serial("id").primaryKey(),
-  sessionId: integer("session_id").references(() => sessions.id).notNull(),
+  sessionId: integer("session_id").references(() => sessions.id, { onDelete: "cascade" }).notNull(),
   phaseId: text("phase_id").notNull(),
   status: text("status").notNull(),
   retries: integer("retries").notNull().default(0),
@@ -242,7 +242,7 @@ export const phaseExecutions = pgTable("phase_executions", {
 
 export const auditLogs = pgTable("audit_logs", {
   id: serial("id").primaryKey(),
-  sessionId: integer("session_id").references(() => sessions.id),
+  sessionId: integer("session_id").references(() => sessions.id, { onDelete: "cascade" }),
   phaseExecutionId: integer("phase_execution_id").references(() => phaseExecutions.id),
   action: text("action").notNull(),
   prompt: text("prompt"),
@@ -263,7 +263,7 @@ export const auditLogs = pgTable("audit_logs", {
 
 export const feedback = pgTable("feedback", {
   id: serial("id").primaryKey(),
-  sessionId: integer("session_id").references(() => sessions.id),
+  sessionId: integer("session_id").references(() => sessions.id, { onDelete: "cascade" }),
   rating: integer("rating").notNull(),
   comment: text("comment"),
   createdAt: timestamp("created_at").defaultNow(),
@@ -354,7 +354,7 @@ export const adminAuthAttempts = pgTable("admin_auth_attempts", {
 
 export const symbolExtractions = pgTable("symbol_extractions", {
   id: serial("id").primaryKey(),
-  sessionId: integer("session_id").references(() => sessions.id).notNull(),
+  sessionId: integer("session_id").references(() => sessions.id, { onDelete: "cascade" }).notNull(),
   lens: text("lens").notNull(),
   symbols: text("symbols").array().notNull(),
   rawSection: text("raw_section"),
@@ -363,7 +363,7 @@ export const symbolExtractions = pgTable("symbol_extractions", {
 
 export const generatedAssets = pgTable("generated_assets", {
   id: serial("id").primaryKey(),
-  sessionId: integer("session_id").references(() => sessions.id).notNull(),
+  sessionId: integer("session_id").references(() => sessions.id, { onDelete: "cascade" }).notNull(),
   imageBase64: text("image_base64").notNull(),
   prompt: text("prompt").notNull(),
   size: text("size").notNull().default("1024x1024"),
@@ -1013,7 +1013,7 @@ export type InsertPatternEvolutionLog = z.infer<typeof insertPatternEvolutionLog
 
 export const evidenceItems = pgTable("evidence_items", {
   id: serial("id").primaryKey(),
-  sessionId: integer("session_id").references(() => sessions.id).notNull(),
+  sessionId: integer("session_id").references(() => sessions.id, { onDelete: "cascade" }).notNull(),
   evidenceItemId: text("evidence_item_id").notNull(),
   rawText: text("raw_text").notNull(),
   sourceName: text("source_name"),
@@ -1197,7 +1197,7 @@ export type MemoryEffect = "none" | "quarantine" | "downgrade" | "block";
 
 export const evidenceObjects = pgTable("evidence_objects", {
   id: serial("id").primaryKey(),
-  sessionId: integer("session_id").references(() => sessions.id),
+  sessionId: integer("session_id").references(() => sessions.id, { onDelete: "cascade" }),
   runId: text("run_id").notNull(),
   sourceType: text("source_type").notNull(),
   evidenceType: text("evidence_type").notNull(),

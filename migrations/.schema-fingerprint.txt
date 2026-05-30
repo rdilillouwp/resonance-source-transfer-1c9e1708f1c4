@@ -1286,7 +1286,7 @@ con api_keys p api_keys_pkey: PRIMARY KEY (id)
 con app_settings p app_settings_pkey: PRIMARY KEY (key)
 con audit_logs f audit_logs_phase_execution_id_phase_executions_id_fk: FOREIGN KEY (phase_execution_id) REFERENCES phase_executions(id)
 con audit_logs p audit_logs_pkey: PRIMARY KEY (id)
-con audit_logs f audit_logs_session_id_sessions_id_fk: FOREIGN KEY (session_id) REFERENCES sessions(id)
+con audit_logs f audit_logs_session_id_sessions_id_fk: FOREIGN KEY (session_id) REFERENCES sessions(id) ON DELETE CASCADE
 con auth_sessions f auth_sessions_account_id_accounts_id_fk: FOREIGN KEY (account_id) REFERENCES accounts(id)
 con auth_sessions p auth_sessions_pkey: PRIMARY KEY (id)
 con auth_sessions u auth_sessions_token_unique: UNIQUE (token)
@@ -1389,9 +1389,9 @@ con evidence_decision_outcomes f evidence_decision_outcomes_evidence_item_id_evi
 con evidence_decision_outcomes p evidence_decision_outcomes_pkey: PRIMARY KEY (id)
 con evidence_decision_outcomes f evidence_decision_outcomes_session_id_sessions_id_fk: FOREIGN KEY (session_id) REFERENCES sessions(id)
 con evidence_items p evidence_items_pkey: PRIMARY KEY (id)
-con evidence_items f evidence_items_session_id_sessions_id_fk: FOREIGN KEY (session_id) REFERENCES sessions(id)
+con evidence_items f evidence_items_session_id_sessions_id_fk: FOREIGN KEY (session_id) REFERENCES sessions(id) ON DELETE CASCADE
 con evidence_objects p evidence_objects_pkey: PRIMARY KEY (id)
-con evidence_objects f evidence_objects_session_id_sessions_id_fk: FOREIGN KEY (session_id) REFERENCES sessions(id)
+con evidence_objects f evidence_objects_session_id_sessions_id_fk: FOREIGN KEY (session_id) REFERENCES sessions(id) ON DELETE CASCADE
 con evidence_quarantine f evidence_quarantine_claim_id_evidence_claims_id_fk: FOREIGN KEY (claim_id) REFERENCES evidence_claims(id) ON DELETE CASCADE
 con evidence_quarantine f evidence_quarantine_evidence_item_id_evidence_items_id_fk: FOREIGN KEY (evidence_item_id) REFERENCES evidence_items(id) ON DELETE CASCADE
 con evidence_quarantine p evidence_quarantine_pkey: PRIMARY KEY (id)
@@ -1405,9 +1405,9 @@ con failure_promotion_records u failure_promotion_records_structural_signature_k
 con falsifiability_records p falsifiability_records_pkey: PRIMARY KEY (id)
 con falsifiability_records f falsifiability_records_run_id_fkey: FOREIGN KEY (run_id) REFERENCES sessions(id)
 con feedback p feedback_pkey: PRIMARY KEY (id)
-con feedback f feedback_session_id_sessions_id_fk: FOREIGN KEY (session_id) REFERENCES sessions(id)
+con feedback f feedback_session_id_sessions_id_fk: FOREIGN KEY (session_id) REFERENCES sessions(id) ON DELETE CASCADE
 con generated_assets p generated_assets_pkey: PRIMARY KEY (id)
-con generated_assets f generated_assets_session_id_sessions_id_fk: FOREIGN KEY (session_id) REFERENCES sessions(id)
+con generated_assets f generated_assets_session_id_sessions_id_fk: FOREIGN KEY (session_id) REFERENCES sessions(id) ON DELETE CASCADE
 con goal_validation_results p goal_validation_results_pkey: PRIMARY KEY (id)
 con goal_validation_results f goal_validation_results_session_id_sessions_id_fk: FOREIGN KEY (session_id) REFERENCES sessions(id)
 con hardening_memory_entries f hardening_memory_entries_last_seen_session_id_fkey: FOREIGN KEY (last_seen_session_id) REFERENCES sessions(id)
@@ -1473,7 +1473,7 @@ con personalized_invites f personalized_invites_invite_code_id_invite_codes_id_f
 con personalized_invites u personalized_invites_invite_code_id_unique: UNIQUE (invite_code_id)
 con personalized_invites p personalized_invites_pkey: PRIMARY KEY (id)
 con phase_executions p phase_executions_pkey: PRIMARY KEY (id)
-con phase_executions f phase_executions_session_id_sessions_id_fk: FOREIGN KEY (session_id) REFERENCES sessions(id)
+con phase_executions f phase_executions_session_id_sessions_id_fk: FOREIGN KEY (session_id) REFERENCES sessions(id) ON DELETE CASCADE
 con protocol_tiers p protocol_tiers_pkey: PRIMARY KEY (id)
 con protocol_tiers u protocol_tiers_slug_unique: UNIQUE (slug)
 con protocols p protocols_pkey: PRIMARY KEY (id)
@@ -1511,7 +1511,7 @@ con source_documents f source_documents_user_session_id_fkey: FOREIGN KEY (user_
 con subscription_plans p subscription_plans_pkey: PRIMARY KEY (id)
 con subscription_plans u subscription_plans_slug_unique: UNIQUE (slug)
 con symbol_extractions p symbol_extractions_pkey: PRIMARY KEY (id)
-con symbol_extractions f symbol_extractions_session_id_sessions_id_fk: FOREIGN KEY (session_id) REFERENCES sessions(id)
+con symbol_extractions f symbol_extractions_session_id_sessions_id_fk: FOREIGN KEY (session_id) REFERENCES sessions(id) ON DELETE CASCADE
 con synthesis_attempts p synthesis_attempts_pkey: PRIMARY KEY (id)
 con synthesis_attempts f synthesis_attempts_session_id_fkey: FOREIGN KEY (session_id) REFERENCES sessions(id)
 con user_memory_profiles f user_memory_profiles_invite_code_id_invite_codes_id_fk: FOREIGN KEY (invite_code_id) REFERENCES invite_codes(id)
@@ -1686,6 +1686,7 @@ idx session_guidance.session_guidance_pkey: CREATE UNIQUE INDEX session_guidance
 idx session_snapshot_corrections.session_snapshot_corrections_corrected_at_idx: CREATE INDEX session_snapshot_corrections_corrected_at_idx ON public.session_snapshot_corrections USING btree (corrected_at DESC)
 idx session_snapshot_corrections.session_snapshot_corrections_pkey: CREATE UNIQUE INDEX session_snapshot_corrections_pkey ON public.session_snapshot_corrections USING btree (id)
 idx session_snapshot_corrections.session_snapshot_corrections_session_id_idx: CREATE INDEX session_snapshot_corrections_session_id_idx ON public.session_snapshot_corrections USING btree (session_id)
+idx sessions.idx_sessions_adaptive_prompt_hash: CREATE INDEX idx_sessions_adaptive_prompt_hash ON public.sessions USING btree (((adaptive_intelligence ->> 'promptHash'::text)))
 idx sessions.idx_sessions_advisory_reason: CREATE INDEX idx_sessions_advisory_reason ON public.sessions USING btree (advisory_reason) WHERE (advisory_reason IS NOT NULL)
 idx sessions.idx_sessions_client_ip: CREATE INDEX idx_sessions_client_ip ON public.sessions USING btree (client_ip)
 idx sessions.idx_sessions_created_at: CREATE INDEX idx_sessions_created_at ON public.sessions USING btree (created_at DESC)

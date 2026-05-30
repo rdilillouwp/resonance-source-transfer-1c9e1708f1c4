@@ -224,7 +224,7 @@ export interface IStorage {
   getSessions(): Promise<Session[]>;
   getRecentSessions(limit: number): Promise<Session[]>;
   getActiveInProgressSessions(): Promise<Session[]>;
-  getSessionsByStatuses(statuses: string[]): Promise<Session[]>;
+  getSessionsByStatuses(statuses: string[], limit?: number): Promise<Session[]>;
   getSession(id: number): Promise<Session | undefined>;
   createSession(session: InsertSession & { executionMode?: string; displayMode?: string }): Promise<Session>;
   createSessionWithAuditLogs(
@@ -1197,10 +1197,11 @@ export class DatabaseStorage implements IStorage {
       .where(sql`${sessions.status} IN ('in_progress', 'running')`);
   }
 
-  async getSessionsByStatuses(statuses: string[]): Promise<Session[]> {
+  async getSessionsByStatuses(statuses: string[], limit?: number): Promise<Session[]> {
     if (statuses.length === 0) return [];
     return await db.select().from(sessions)
-      .where(sql`${sessions.status} IN (${sql.join(statuses.map(s => sql`${s}`), sql`, `)})`);
+      .where(sql`${sessions.status} IN (${sql.join(statuses.map(s => sql`${s}`), sql`, `)})`)
+      .limit(limit ?? 200);
   }
 
   async getSession(id: number): Promise<Session | undefined> {

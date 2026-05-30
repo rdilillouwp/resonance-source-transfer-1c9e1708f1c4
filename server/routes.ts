@@ -3356,7 +3356,7 @@ export async function autoResumeInterruptedSessions(preTransitionedIds?: number[
       const loaded = await Promise.all(preTransitionedIds.map(id => storage.getSession(id)));
       candidates = loaded.filter((s): s is NonNullable<typeof s> => s?.status === "interrupted");
     } else {
-      candidates = (await storage.getSessionsByStatuses(["interrupted"])).slice(0, maxSessions);
+      candidates = await storage.getSessionsByStatuses(["interrupted"], maxSessions);
     }
   } catch (err) {
     console.error(`[AUTO-RESUME] Failed to fetch interrupted sessions (non-fatal):`, err);

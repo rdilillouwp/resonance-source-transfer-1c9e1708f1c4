@@ -236,7 +236,7 @@ describe("NW-4: startup auto-resume — undefined (periodic mode) queries the DB
 
     await autoResumeInterruptedSessions(undefined);
 
-    expect(mockStorage.getSessionsByStatuses).toHaveBeenCalledWith(["interrupted"]);
+    expect(mockStorage.getSessionsByStatuses).toHaveBeenCalledWith(["interrupted"], 10);
   });
 });
 
