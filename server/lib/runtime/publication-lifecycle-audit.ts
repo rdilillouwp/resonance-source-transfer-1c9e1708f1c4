@@ -192,3 +192,46 @@ export function emitRepairPassApplied(
     // fire-and-forget — never throw into caller
   }
 }
+
+/**
+ * Task #1769 — rescue-path manifest coverage.
+ *
+ * Emits a degenerate `prompt_composition_manifest` audit log entry for sessions
+ * that reached a terminal state via a rescue path (Bug-B, Bug-C, PDO,
+ * withheld→advisory) rather than through the normal `synthesizeFinalAnswer`
+ * path. This ensures every terminal session produces a manifest entry
+ * regardless of which finalization branch executed, enabling complete
+ * channel-diagnostic coverage across all sessions.
+ *
+ * All boolean injection flags are false and numeric fields are zero/null
+ * because the rescue path does not execute the synthesis prompt builder.
+ * `builderUsed: "rescue_path"` is the sentinel value that distinguishes
+ * these entries from normal synthesis manifests.
+ */
+export function emitRescuePathManifest(
+  storage: AuditLogWritable,
+  sessionId: number,
+): void {
+  try {
+    storage.createAuditLog({
+      sessionId,
+      action: "prompt_composition_manifest",
+      details: {
+        builderUsed: "rescue_path",
+        ASSActive: false,
+        governingBlockInjected: false,
+        dominantConstraintInjected: false,
+        discardBlockInjected: false,
+        discardMode: null,
+        secondaryFramesPreserved: 0,
+        symbolicBlockInjected: false,
+        boundedSymbolicBlockInjected: false,
+        toneFramingInjected: false,
+        routePolicyUsed: null,
+        sessionId,
+      },
+    }).catch(() => {});
+  } catch {
+    // fire-and-forget — never throw into caller
+  }
+}

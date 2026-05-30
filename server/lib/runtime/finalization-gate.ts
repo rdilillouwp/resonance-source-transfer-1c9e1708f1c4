@@ -76,6 +76,7 @@ import type { AuditLog } from "../../../shared/schema";
 import {
   emitPublicationStateTransition,
   emitRescuePathPromoted,
+  emitRescuePathManifest,
   emitSanitizerApplied,
   emitInvariantViolationCaught,
 } from "./publication-lifecycle-audit";
@@ -770,6 +771,9 @@ export async function persistCanonicalTerminalState(
           sessionId,
           detail: `substantive content found: synth=${_synthIsSubstantive} std=${_stdIsSubstantive} pdo=${_pdoOnlySubstantive} auditLogRescue=${_auditLogRescueIsSubstantive}`,
         });
+        // Task #1769 — ensure rescue-path sessions always produce a manifest entry
+        // so channel-diagnostic coverage is not gapped by bypassed synthesizeFinalAnswer.
+        emitRescuePathManifest(storage, sessionId);
       }
       // ─── Task #1358: OUTPUT INTEGRITY GATE — runtime enforcement ──────
       // Before routing to the resolver, check BREACH_OUTPUT_COLLAPSE for any
@@ -1178,6 +1182,8 @@ export async function persistCanonicalTerminalState(
           sessionId,
           detail: `resolverReturned=${outcome.publicationState} resolverReturnedCertified=${_resolverReturnedCertified}`,
         });
+        // Task #1769 — ensure rescue-path sessions always produce a manifest entry.
+        emitRescuePathManifest(storage, sessionId);
       }
 
       // When reclassifying withheld → advisory, recompute the column defaults

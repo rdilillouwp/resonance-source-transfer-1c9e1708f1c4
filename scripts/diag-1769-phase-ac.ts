@@ -271,7 +271,9 @@ interface ManifestRecord {
   dominantConstraintInjected: boolean | null;
   discardBlockInjected: boolean | null;
   discardMode: string | null;
+  secondaryFramesPreserved: number | null;
   symbolicBlockInjected: boolean | null;
+  boundedSymbolicBlockInjected: boolean | null;
   toneFramingInjected: boolean | null;
   routePolicyUsed: string | null;
 }
@@ -314,7 +316,9 @@ async function readPhaseCFields(sessionId: number): Promise<{ manifest: Manifest
       dominantConstraintInjected: typeof md.dominantConstraintInjected === "boolean" ? md.dominantConstraintInjected : null,
       discardBlockInjected: typeof md.discardBlockInjected === "boolean" ? md.discardBlockInjected : null,
       discardMode: md.discardMode as string | null ?? null,
+      secondaryFramesPreserved: typeof md.secondaryFramesPreserved === "number" ? md.secondaryFramesPreserved : null,
       symbolicBlockInjected: typeof md.symbolicBlockInjected === "boolean" ? md.symbolicBlockInjected : null,
+      boundedSymbolicBlockInjected: typeof md.boundedSymbolicBlockInjected === "boolean" ? md.boundedSymbolicBlockInjected : null,
       toneFramingInjected: typeof md.toneFramingInjected === "boolean" ? md.toneFramingInjected : null,
       routePolicyUsed: md.routePolicyUsed as string | null ?? null,
     },
@@ -405,26 +409,28 @@ interface SessionResult {
 }
 
 function buildPhaseATable(results: SessionResult[]): string {
-  const header = `| # | Persona | Prompt (truncated) | Expected Route | Static Route Match | Actual Route | Route✓ | Dominant Constraint | symbolic.isGov | Public State | SynthLen | Terminal |`;
-  const sep    = `|---|---------|---------------------|----------------|---------------------|--------------|--------|---------------------|----------------|--------------|----------|----------|`;
+  const header = `| # | Persona | Prompt (truncated) | Expected Route | expectedRouteRationale | Static Route Match | Actual Route | Route✓ | Dominant Constraint | symbolic.isGov | symbolicUncertainty | Public State | SynthLen | Terminal | outputFeelsCorrectForPrompt |`;
+  const sep    = `|---|---------|---------------------|----------------|------------------------|---------------------|--------------|--------|---------------------|----------------|---------------------|--------------|----------|----------|-----------------------------|`;
   const rows = results.map((r, i) => {
     const promptTrunc = r.prompt.prompt.slice(0, 55).replace(/\|/g, "/") + "…";
     const staticRoute = r.staticRoute;
     const staticMatch = staticRoute === r.prompt.expectedRouteFamily ? "✓" : `✗ (${staticRoute})`;
     const actualRoute = s(r.phaseA.actualLockedRouteFamily);
     const routeCorrect = r.phaseA.actualLockedRouteFamily === r.prompt.expectedRouteFamily ? "✓" : "✗";
-    return `| ${i + 1} | **${r.prompt.persona}** | ${promptTrunc} | ${r.prompt.expectedRouteFamily} | ${staticMatch} | ${actualRoute} | ${routeCorrect} | ${s(r.phaseA.dominantConstraint)} | ${b(r.phaseA.symbolicIsGoverning)} | ${s(r.phaseA.publicState)} | ${n(r.phaseA.synthCandidateLength)} | ${r.terminalStatus} |`;
+    const rationale = r.prompt.expectedRouteRationale.slice(0, 60).replace(/\|/g, "/") + "…";
+    const symbUncertainty = s(r.phaseA.symbolicUncertainty);
+    return `| ${i + 1} | **${r.prompt.persona}** | ${promptTrunc} | ${r.prompt.expectedRouteFamily} | ${rationale} | ${staticMatch} | ${actualRoute} | ${routeCorrect} | ${s(r.phaseA.dominantConstraint)} | ${b(r.phaseA.symbolicIsGoverning)} | ${symbUncertainty} | ${s(r.phaseA.publicState)} | ${n(r.phaseA.synthCandidateLength)} | ${r.terminalStatus} | ? |`;
   });
   return [header, sep, ...rows].join("\n");
 }
 
 function buildPhaseCTable(results: SessionResult[]): string {
-  const header = `| # | Persona | Builder | ASS | GovBlock | DomCtxInj | DiscardBlk | SymBlock | ToneInj | RoutePolicy | SynthPresent | SynthLen | ChosenSrc | Coherence | Overlap | SynthRejected | RejReason | Recovery | CFAOverride | HumanEval |`;
-  const sep    = `|---|---------|---------|-----|----------|-----------|------------|----------|---------|-------------|--------------|----------|-----------|-----------|---------|---------------|-----------|----------|-------------|-----------|`;
+  const header = `| # | Persona | Builder | ASS | GovBlock | DomCtxInj | discardSuppressionInj | 2ndryFrames | SymBlock | BoundedSymBlk | ToneInj | RoutePolicy | SynthPresent | SynthLen | ChosenSrc | Coherence | Overlap | SynthRejected | RejReason | Recovery | CFAOverride | HumanEval |`;
+  const sep    = `|---|---------|---------|-----|----------|-----------|-----------------------|-------------|----------|---------------|---------|-------------|--------------|----------|-----------|-----------|---------|---------------|-----------|----------|-------------|-----------|`;
   const rows = results.map((r, i) => {
     const m = r.manifest;
     const t = r.trace;
-    return `| ${i + 1} | **${r.prompt.persona}** | ${s(m.builderUsed)} | ${b(m.ASSActive)} | ${b(m.governingBlockInjected)} | ${b(m.dominantConstraintInjected)} | ${b(m.discardBlockInjected)} | ${b(m.symbolicBlockInjected)} | ${b(m.toneFramingInjected)} | ${s(m.routePolicyUsed)} | ${b(t.synthCandidatePresent)} | ${n(t.synthCandidateLength)} | ${s(t.selectedCandidateType)} | ${t.coherenceScore != null ? t.coherenceScore.toFixed(2) : "–"} | ${t.claimOverlapScore != null ? t.claimOverlapScore.toFixed(2) : "–"} | ${b(t.synthRejected)} | ${s(t.synthRejectionReason)} | ${s(t.recoverySelectedReason)} | ${b(t.canonicalFinalAnswerOverrideApplied)} | ${b(t.humanEvaluationRequired)} |`;
+    return `| ${i + 1} | **${r.prompt.persona}** | ${s(m.builderUsed)} | ${b(m.ASSActive)} | ${b(m.governingBlockInjected)} | ${b(m.dominantConstraintInjected)} | ${b(m.discardBlockInjected)} | ${m.secondaryFramesPreserved !== null ? String(m.secondaryFramesPreserved) : "–"} | ${b(m.symbolicBlockInjected)} | ${b(m.boundedSymbolicBlockInjected)} | ${b(m.toneFramingInjected)} | ${s(m.routePolicyUsed)} | ${b(t.synthCandidatePresent)} | ${n(t.synthCandidateLength)} | ${s(t.selectedCandidateType)} | ${t.coherenceScore != null ? t.coherenceScore.toFixed(2) : "–"} | ${t.claimOverlapScore != null ? t.claimOverlapScore.toFixed(2) : "–"} | ${b(t.synthRejected)} | ${s(t.synthRejectionReason)} | ${s(t.recoverySelectedReason)} | ${b(t.canonicalFinalAnswerOverrideApplied)} | ${b(t.humanEvaluationRequired)} |`;
   });
   return [header, sep, ...rows].join("\n");
 }
@@ -500,7 +506,8 @@ async function main(): Promise<void> {
     let manifest: ManifestRecord = {
       builderUsed: null, ASSActive: null, governingBlockInjected: null,
       dominantConstraintInjected: null, discardBlockInjected: null, discardMode: null,
-      symbolicBlockInjected: null, toneFramingInjected: null, routePolicyUsed: null,
+      secondaryFramesPreserved: null, symbolicBlockInjected: null,
+      boundedSymbolicBlockInjected: null, toneFramingInjected: null, routePolicyUsed: null,
     };
     let trace: TraceRecord = {
       synthCandidatePresent: null, synthCandidateLength: null, selectedCandidateType: null,
