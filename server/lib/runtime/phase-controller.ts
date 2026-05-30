@@ -3609,9 +3609,9 @@ Return ONLY the question text, nothing else.`,
 
         // ── Task #570: Decision Convergence Engine ─────────────────────────
         try {
-          const { runPostSynthesisCoherenceAudit: runDecisionConvergenceEngine } = await import("./post-synthesis-coherence-audit");
+          const { runPostSynthesisCoherenceAudit } = await import("./post-synthesis-coherence-audit");
           const convergenceAI = (await getCachedSession(sessionId))?.adaptiveIntelligence as Record<string, unknown> || {};
-          const convergenceResult = await runDecisionConvergenceEngine({
+          const convergenceResult = await runPostSynthesisCoherenceAudit({
             synthesizedOutput: synthResult.synthesizedOutput,
             decisionState: postValidationState,
             aiRaw: convergenceAI,

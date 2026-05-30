@@ -2382,9 +2382,9 @@ async function runSequentialLoop(
 
             // ── Task #570: Decision Convergence Engine (admin sequential path) ──
             try {
-              const { runPostSynthesisCoherenceAudit: runDecisionConvergenceEngine } = await import("./lib/runtime/post-synthesis-coherence-audit");
+              const { runPostSynthesisCoherenceAudit } = await import("./lib/runtime/post-synthesis-coherence-audit");
               const routeConvergenceAI = (await storage.getSession(sessionId))?.adaptiveIntelligence as Record<string, unknown> || {};
-              const routeConvergenceResult = await runDecisionConvergenceEngine({
+              const routeConvergenceResult = await runPostSynthesisCoherenceAudit({
                 synthesizedOutput: synthResult.synthesizedOutput,
                 decisionState: routePostState,
                 aiRaw: routeConvergenceAI,

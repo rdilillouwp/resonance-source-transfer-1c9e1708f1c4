@@ -62,7 +62,10 @@ import type { CertificateRequiredFieldKey } from "@shared/publication-contract";
 // Fire-and-forget emit after every truth-integrity gate run. Zero latency
 // impact; all fields are already computed by the time this is called.
 
-async function _emitSynthesisArbitrationTrace(trace: SynthesisArbitrationTrace): Promise<void> {
+/** Exported for unit testing. Writes a synthesis-loss accounting trace to
+ *  audit_logs. The action name is the stable contract: "synthesis_arbitration_trace".
+ *  Fire-and-forget — must never throw; must never add latency to the critical path. */
+export async function emitSynthesisArbitrationTrace(trace: SynthesisArbitrationTrace): Promise<void> {
   try {
     await storage.createAuditLog({
       sessionId: trace.sessionId,
@@ -471,7 +474,7 @@ export async function buildPublicResponseForSession(
   });
 
   // Task #1769: emit synthesis-loss accounting trace — fire-and-forget
-  void _emitSynthesisArbitrationTrace({
+  void emitSynthesisArbitrationTrace({
     sessionId,
     lockedRouteFamily: typeof ai.lockedRouteFamily === "string" ? ai.lockedRouteFamily : null,
     synthCandidatePresent: typeof synthesized === "string" && synthesized.trim().length > 0,

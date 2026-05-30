@@ -3116,17 +3116,28 @@ export function selectAndBuildSynthesisPrompt(input: SynthesisInput): string {
 // selectAndBuildSynthesisPrompt and the ASS injection guards without altering
 // the prompt string. Called in synthesizeFinalAnswer and emitted fire-and-forget.
 
+// Builders that selectAndBuildSynthesisPrompt dispatches to by route family.
+// Any lockedRouteFamily NOT in this set falls through to buildSynthesisPrompt (→ "generic").
+// Must stay in sync with the switch statement in selectAndBuildSynthesisPrompt above.
+const _DISPATCH_BUILDERS = new Set([
+  "personal_advisory_reflection",
+  "decision_ethics_tradeoff",
+  "research_analysis_evidence",
+  "symbolic_creative_platform",
+]);
+
 const _ROUTE_POLICY_MAP: Record<string, string> = {
   personal_advisory_reflection: "conditional",
   decision_ethics_tradeoff: "embed_uncertainty",
   research_analysis_evidence: "conditional",
   symbolic_creative_platform: "open",
-  diagnostic_software_architecture: "conditional",
 };
 
 export function buildPromptCompositionManifest(input: SynthesisInput): PromptCompositionManifest {
   const lockedId = (input.lockedRouteFamily || "").toLowerCase();
   const fallbackId = (input.routeProfile || "").toLowerCase();
+  // Mirror selectAndBuildSynthesisPrompt dispatch: prefer lockedId if it resolves to
+  // a known route-specific builder; otherwise fall back to fallbackId (legacy tier).
   const dispatchId =
     lockedId === "personal_advisory_reflection" ||
     lockedId === "decision_ethics_tradeoff" ||
@@ -3134,7 +3145,9 @@ export function buildPromptCompositionManifest(input: SynthesisInput): PromptCom
     lockedId === "symbolic_creative_platform"
       ? lockedId
       : fallbackId;
-  const builderUsed = dispatchId || "generic";
+  // Report the actual builder name only when it maps to a registered route-specific builder;
+  // otherwise "generic" — matches the default branch of selectAndBuildSynthesisPrompt.
+  const builderUsed = _DISPATCH_BUILDERS.has(dispatchId) ? dispatchId : "generic";
 
   const ass = input.authoritativeSynthesisState ?? null;
   const assActive = ass != null && _assHasGoverningFields(ass);
@@ -3153,14 +3166,19 @@ export function buildPromptCompositionManifest(input: SynthesisInput): PromptCom
   const toneFramingInjected =
     ass?.symbolic?.toneCode != null && ass.symbolic.toneCode.trim().length > 0;
 
-  const routePolicyUsed = _ROUTE_POLICY_MAP[lockedId || fallbackId] ?? null;
+  // routePolicyUsed is keyed by the recognized builder name (never by a legacy tier string).
+  const routePolicyUsed = _ROUTE_POLICY_MAP[builderUsed] ?? null;
 
   return {
     builderUsed,
     ASSActive: assActive,
     governingBlockInjected,
     dominantConstraintInjected,
-    discardBlockInjected: dominantConstraintInjected,
+    // discardBlockInjected: no discard-block injection logic exists in the current
+    // synthesizer path. Always false until that layer ships (bounded symbolic block
+    // suppression, Task #1770+). Setting it to dominantConstraintInjected would create
+    // false positives in the channel-2 (prompt overconstraint) diagnosis.
+    discardBlockInjected: false,
     discardMode: null,
     secondaryFramesPreserved: 0,
     symbolicBlockInjected,
