@@ -2802,3 +2802,21 @@ id = "AM-w5CG-13O0n9nsPkJcd"
 uri = "file://load-test-results/SHOWCASE_COMBINED.md"
 type = "text"
 title = "SHOWCASE_COMBINED.md — 10 Live Production Sessions"
+
+[[outputs]]
+id = "5kxMDqiooBiXbJhV3j-Ed"
+uri = "file://.local/tasks/RESONANCE_Patent_Dossier.md"
+type = "text"
+title = "RESONANCE Patent Dossier — For IP Counsel"
+
+[[outputs]]
+id = "q_YD9T8g2R_ryBEo0HCPQ"
+uri = "file://.local/tasks/prior-art-report.md"
+type = "text"
+title = "RESONANCE — Deep Prior Art Analysis Report"
+
+[[outputs]]
+id = "iJ7enJH2dPqJWWCBDKy3j"
+uri = "file://external-review-resonance-code-bundle.tar.gz"
+type = "unspecified"
+title = "external-review-resonance-code-bundle.tar.gz — 157 files, read-only architectural review bundle"
