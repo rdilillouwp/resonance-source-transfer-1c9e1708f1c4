@@ -4,7 +4,8 @@ export type SelectionMode =
   | "single_hypothesis_selected"
   | "meta_conclusion_selected"
   | "multi_outcome_unresolved"
-  | "selection_failed";
+  | "selection_failed"
+  | "best_available_conditional";
 
 export type PhaseSkipReason =
   | "content_type_mismatch"

@@ -27,7 +27,18 @@ export interface AdversarialResult {
   unsupported_assumption: boolean;
   inferior_explanation: boolean;
   scenario_failure: boolean;
-  verdict: "pass" | "partial" | "fail";
+  verdict: "pass" | "conditional" | "fail";
+  fragilitySignals: string[];
+}
+
+/**
+ * Structured adversarial outcome used by downstream consumers that need
+ * the full verdict context (verdict + fragility signals + contradiction flag).
+ */
+export interface AdversarialOutcome {
+  verdict: "pass" | "conditional" | "fail";
+  fragilitySignals: string[];
+  contradictionDetected: boolean;
 }
 
 export interface Hypothesis {
@@ -54,7 +65,8 @@ export type SelectionMode =
   | "single_hypothesis_selected"
   | "meta_conclusion_selected"
   | "multi_outcome_unresolved"
-  | "selection_failed";
+  | "selection_failed"
+  | "best_available_conditional";
 
 export interface SelectionState {
   selected_hypothesis_id: string | null;
@@ -67,7 +79,7 @@ export interface SelectionState {
   meta_conclusion?: string;
 }
 
-export type CognitionOutputStatus = "certified" | "degraded";
+export type CognitionOutputStatus = "certified" | "advisory" | "degraded";
 
 export type TrustState = "trusted" | "tentative" | "untrusted";
 
@@ -120,44 +132,123 @@ export function computeCompositeScore(scores: HypothesisScores): number {
   );
 }
 
-export function determineAdversarialVerdict(result: Omit<AdversarialResult, "verdict">): AdversarialResult["verdict"] {
-  if (result.contradiction || result.inferior_explanation || result.scenario_failure) {
-    return "fail";
+/**
+ * DETERMINISTIC RULE: An assumption is critical if its removal causes the hypothesis
+ * to reverse, collapse, or become non-actionable.
+ *
+ * Implementation: A hypothesis's assumption is critical when the hypothesis has ZERO
+ * supporting evidence. With no independent evidence base, the entire hypothesis rests on
+ * the assumption; removing it leaves nothing standing. When any supporting evidence
+ * exists, the hypothesis has an independent foundation and survives the removal of the
+ * assumption (weakened but not collapsed → conditional rather than fatal).
+ *
+ * Why: This is deterministic and auditable — no LLM judgment required. The evidence
+ * array is the ground truth for "does this hypothesis have a foundation independent
+ * of the assumption?".
+ */
+export function isCriticalAssumption(hypothesis: Pick<Hypothesis, "supporting_evidence">): boolean {
+  return hypothesis.supporting_evidence.length === 0;
+}
+
+/**
+ * Generate human-readable fragility signals from adversarial flags and hypothesis context.
+ * These describe WHY the hypothesis is conditional (not a hard failure) so downstream
+ * consumers can surface them as transparency notes rather than blocking verdicts.
+ * Returns empty array for "pass" and "fail" verdicts — signals only apply to "conditional".
+ */
+export function computeFragilitySignals(
+  result: Pick<AdversarialResult, "contradiction" | "unsupported_assumption" | "inferior_explanation" | "scenario_failure">,
+  verdict: AdversarialResult["verdict"],
+  hypothesis: Pick<Hypothesis, "risk" | "assumptions">,
+): string[] {
+  if (verdict !== "conditional") return [];
+
+  const signals: string[] = [];
+  if (result.scenario_failure) {
+    signals.push(hypothesis.risk
+      ? `Scenario fragility: ${hypothesis.risk}`
+      : "This hypothesis may fail under adversarial real-world conditions");
   }
   if (result.unsupported_assumption) {
-    return "fail";
+    if (hypothesis.assumptions.length > 0) {
+      signals.push(`Assumption fragility: relies on "${hypothesis.assumptions[0]}" without verified evidence`);
+    } else {
+      signals.push("Assumption fragility: relies on an assumption without verified evidence");
+    }
   }
+  return signals;
+}
+
+/**
+ * Determine the adversarial verdict for a hypothesis.
+ *
+ * PASS/CONDITIONAL/FAIL semantics (v2):
+ * - FAIL: structural invalidity — contradiction detected, or a clearly inferior explanation
+ *   exists, or the hypothesis relies on a CRITICAL assumption with no evidence base at all.
+ * - CONDITIONAL: hypothesis is viable but fragile — it may fail under real-world pressure
+ *   (scenario_failure) or relies on a non-critical unsupported assumption (one where some
+ *   independent evidence still supports the hypothesis even without the assumption).
+ * - PASS: no disqualifying flags.
+ *
+ * @param hypothesis — optional; needed for critical-assumption classification.
+ *   When omitted, any unsupported_assumption is treated as critical (safe default).
+ */
+export function determineAdversarialVerdict(
+  result: Pick<AdversarialResult, "contradiction" | "unsupported_assumption" | "inferior_explanation" | "scenario_failure">,
+  hypothesis?: Pick<Hypothesis, "supporting_evidence">,
+): AdversarialResult["verdict"] {
+  // Hard disqualifiers: structural invalidity that cannot be conditionally accepted
+  if (result.contradiction) return "fail";
+  if (result.inferior_explanation) return "fail";
+
+  // Critical-assumption check: only a hard fail when no independent evidence supports
+  // the hypothesis. Non-critical unsupported assumptions weaken to "conditional".
+  if (result.unsupported_assumption) {
+    if (!hypothesis || isCriticalAssumption(hypothesis)) return "fail";
+  }
+
+  // Fragility signals: hypothesis is viable but conditional under real-world pressure
+  if (result.scenario_failure || result.unsupported_assumption) return "conditional";
+
   return "pass";
 }
 
 export function runDeterministicSelection(hypotheses: Hypothesis[]): SelectionState {
   const sorted = [...hypotheses].sort((a, b) => b.composite_score - a.composite_score);
 
-  const nonFailed = sorted.filter(h => h.adversarial_result.verdict !== "fail");
+  const passHypotheses = sorted.filter(h => h.adversarial_result.verdict === "pass");
+  const conditionalHypotheses = sorted.filter(h => h.adversarial_result.verdict === "conditional");
 
-  if (nonFailed.length === 0) {
-    const allFailed = sorted.every(h => h.adversarial_result.verdict === "fail");
+  // True selection failure: no viable hypothesis at any tier
+  if (passHypotheses.length === 0 && conditionalHypotheses.length === 0) {
     return {
       selected_hypothesis_id: null,
       competing_hypothesis_ids: sorted.map(h => h.id),
-      selection_reason: "All hypotheses failed adversarial evaluation — forced multi-outcome",
-      forced_multi_outcome: true,
-      selection_mode: allFailed ? "selection_failed" : "multi_outcome_unresolved",
+      selection_reason: "All hypotheses failed adversarial evaluation — no viable hypothesis exists",
+      forced_multi_outcome: false,
+      selection_mode: "selection_failed",
       selected_object_type: "none",
       selection_blockers: ["all_hypotheses_failed_adversarial"],
     };
   }
 
-  const top = nonFailed[0];
+  // Prefer PASS hypotheses. Fall back to CONDITIONAL only when no PASS hypotheses exist.
+  const viableHypotheses = passHypotheses.length > 0 ? passHypotheses : conditionalHypotheses;
+  const isBestAvailableConditional = passHypotheses.length === 0;
 
-  if (nonFailed.length > 1) {
-    const second = nonFailed[1];
+  const top = viableHypotheses[0];
+
+  // Gap check for meta-conclusion applies ONLY to PASS hypotheses. When we are in
+  // best_available_conditional mode we always select the top-scoring viable hypothesis —
+  // forcing a meta-conclusion when no PASS exists would produce an unhelpful stalemate.
+  if (!isBestAvailableConditional && viableHypotheses.length > 1) {
+    const second = viableHypotheses[1];
     const gap = top.composite_score - second.composite_score;
     if (gap < 1.0) {
-      const metaConclusion = `Evidence is insufficient to select a single hypothesis. ${nonFailed.length} hypotheses remain viable with score gap ${gap.toFixed(2)}. Remaining: ${nonFailed.map(h => `${h.id} (${h.composite_score.toFixed(2)})`).join(", ")}`;
+      const metaConclusion = `Evidence is insufficient to select a single hypothesis. ${viableHypotheses.length} hypotheses remain viable with score gap ${gap.toFixed(2)}. Remaining: ${viableHypotheses.map(h => `${h.id} (${h.composite_score.toFixed(2)})`).join(", ")}`;
       return {
         selected_hypothesis_id: null,
-        competing_hypothesis_ids: nonFailed.map(h => h.id),
+        competing_hypothesis_ids: viableHypotheses.map(h => h.id),
         selection_reason: `Score gap ${gap.toFixed(2)} < 1.0 between top hypotheses — meta-conclusion selected`,
         forced_multi_outcome: true,
         selection_mode: "meta_conclusion_selected",
@@ -170,10 +261,12 @@ export function runDeterministicSelection(hypotheses: Hypothesis[]): SelectionSt
 
   return {
     selected_hypothesis_id: top.id,
-    competing_hypothesis_ids: nonFailed.filter(h => h.id !== top.id).map(h => h.id),
-    selection_reason: `Hypothesis ${top.id} selected with composite score ${top.composite_score.toFixed(2)}`,
+    competing_hypothesis_ids: viableHypotheses.filter(h => h.id !== top.id).map(h => h.id),
+    selection_reason: isBestAvailableConditional
+      ? `Hypothesis ${top.id} selected as best available conditional (score: ${top.composite_score.toFixed(2)}) — all hypotheses had conditional adversarial verdicts`
+      : `Hypothesis ${top.id} selected with composite score ${top.composite_score.toFixed(2)}`,
     forced_multi_outcome: false,
-    selection_mode: "single_hypothesis_selected",
+    selection_mode: isBestAvailableConditional ? "best_available_conditional" : "single_hypothesis_selected",
     selected_object_type: "hypothesis",
     selection_blockers: [],
   };
@@ -187,12 +280,24 @@ export function computeConfidenceLevel(
     return "low";
   }
 
+  if (selectionState.selection_mode === "selection_failed") {
+    return "low";
+  }
+
   if (!selectionState.selected_hypothesis_id) {
     return "low";
   }
 
   const selected = hypotheses.find(h => h.id === selectionState.selected_hypothesis_id);
   if (!selected) return "low";
+
+  // best_available_conditional: ceiling is "medium" — the hypothesis survived adversarial
+  // evaluation but is fragile; we cap confidence to avoid overclaiming certainty.
+  if (selectionState.selection_mode === "best_available_conditional") {
+    const fragility = selected.scores.assumption_fragility;
+    if (fragility >= 7) return "low";
+    return "medium";
+  }
 
   const fragility = selected.scores.assumption_fragility;
   if (fragility >= 7) return "low";
@@ -210,9 +315,10 @@ export function computeTrustState(
   const fragility_score = selected ? selected.scores.assumption_fragility : 10;
 
   if (selectionState.forced_multi_outcome) degradation_reasons.push("forced_multi_outcome");
-  if (!selected) degradation_reasons.push("no_selected_hypothesis");
+  if (selectionState.selection_mode === "selection_failed") degradation_reasons.push("selection_failed");
+  if (!selected && selectionState.selection_mode !== "selection_failed") degradation_reasons.push("no_selected_hypothesis");
   if (selected && selected.adversarial_result.verdict === "fail") degradation_reasons.push("adversarial_fail");
-  if (selected && selected.adversarial_result.verdict === "partial") degradation_reasons.push("adversarial_partial");
+  if (selected && selected.adversarial_result.verdict === "conditional") degradation_reasons.push("adversarial_conditional");
   if (uncertaintyMap.confidence_level === "low") degradation_reasons.push("low_confidence");
   if (fragility_score >= 7) degradation_reasons.push("high_fragility");
 
@@ -234,8 +340,14 @@ export function computeOutputStatus(
 ): CognitionOutputStatus {
   if (selectionState.forced_multi_outcome) return "degraded";
 
+  if (selectionState.selection_mode === "selection_failed") return "degraded";
+
   const selected = hypotheses.find(h => h.id === selectionState.selected_hypothesis_id);
   if (!selected) return "degraded";
+
+  // best_available_conditional: hypothesis was selected despite conditional verdict —
+  // output is advisory (not certified, not degraded) because a viable selection was made
+  if (selectionState.selection_mode === "best_available_conditional") return "advisory";
 
   if (selected.scores.assumption_fragility >= 7) return "degraded";
   if (selected.adversarial_result.verdict !== "pass") return "degraded";
@@ -424,7 +536,7 @@ async function step2GenerateHypotheses(
     risk: h.risk || "",
     disconfirmers: Array.isArray(h.disconfirmers) ? h.disconfirmers : [],
     scores: { evidence_support: 0, assumption_fragility: 0, explanatory_power: 0, constraint_fit: 0 },
-    adversarial_result: { contradiction: false, unsupported_assumption: false, inferior_explanation: false, scenario_failure: false, verdict: "pass" as const },
+    adversarial_result: { contradiction: false, unsupported_assumption: false, inferior_explanation: false, scenario_failure: false, verdict: "pass" as const, fragilitySignals: [] },
     composite_score: 0,
   }));
 
@@ -519,9 +631,12 @@ async function step4RunAdversarial(
         inferior_explanation: !!a.inferior_explanation,
         scenario_failure: !!a.scenario_failure,
       };
+      const verdict = determineAdversarialVerdict(rawResult, h);
+      const fragilitySignals = computeFragilitySignals(rawResult, verdict, h);
       h.adversarial_result = {
         ...rawResult,
-        verdict: determineAdversarialVerdict(rawResult),
+        verdict,
+        fragilitySignals,
       };
     }
     return h;
@@ -623,6 +738,12 @@ function step9ConstructFinalOutput(
     }
     lines.push("");
     lines.push(`Reason: ${selectionState.selection_reason}`);
+  } else if (selectionState.selection_mode === "selection_failed") {
+    lines.push(`[NO VIABLE HYPOTHESIS — ${outputStatus.toUpperCase()}]`);
+    lines.push("");
+    lines.push("All hypotheses failed adversarial evaluation. No viable hypothesis can be selected.");
+    lines.push("");
+    lines.push(`Reason: ${selectionState.selection_reason}`);
   } else {
     const selected = hypotheses.find(h => h.id === selectionState.selected_hypothesis_id);
     if (selected) {
@@ -633,6 +754,13 @@ function step9ConstructFinalOutput(
       lines.push(`Composite Score: ${selected.composite_score.toFixed(2)}`);
       lines.push(`Adversarial Verdict: ${selected.adversarial_result.verdict}`);
       lines.push(`Primary Risk: ${selected.risk}`);
+      if (selectionState.selection_mode === "best_available_conditional" && selected.adversarial_result.fragilitySignals.length > 0) {
+        lines.push("");
+        lines.push("Fragility Conditions:");
+        for (const signal of selected.adversarial_result.fragilitySignals) {
+          lines.push(`- ${signal}`);
+        }
+      }
     }
   }
 
@@ -738,7 +866,12 @@ export async function runDeterministicCognitionPipeline(
 
     state.execution_step_log.push(4);
     state.hypotheses = await step4RunAdversarial(userInput, state.problem_model, state.hypotheses);
-    await logSessionEvent(sessionId, "deterministic_cognition_step", { step: 4, name: "adversarial_evaluation", results: state.hypotheses.map(h => ({ id: h.id, verdict: h.adversarial_result.verdict, flags: h.adversarial_result })) });
+    const step4Counts = {
+      pass: state.hypotheses.filter(h => h.adversarial_result.verdict === "pass").length,
+      conditional: state.hypotheses.filter(h => h.adversarial_result.verdict === "conditional").length,
+      fail: state.hypotheses.filter(h => h.adversarial_result.verdict === "fail").length,
+    };
+    await logSessionEvent(sessionId, "deterministic_cognition_step", { step: 4, name: "adversarial_evaluation", verdictCounts: step4Counts, deterministicCognitionVersion: "v2", results: state.hypotheses.map(h => ({ id: h.id, verdict: h.adversarial_result.verdict, fragilitySignals: h.adversarial_result.fragilitySignals })) });
 
     state.execution_step_log.push(5);
     state.hypotheses = step5UpdateScoresAfterAdversarial(state.hypotheses);
@@ -813,11 +946,16 @@ export async function runDeterministicCognitionPipeline(
       session_valid: state.session_valid,
       output_status: state.output_status,
       selected_hypothesis: state.selection_state.selected_hypothesis_id,
+      selection_mode: state.selection_state.selection_mode,
       forced_multi_outcome: state.selection_state.forced_multi_outcome,
       confidence: state.uncertainty_map.confidence_level,
       step_count: state.execution_step_log.length,
       revision_used: state.revision_used,
       failure_reason: state.failure_reason,
+      deterministicCognitionVersion: "v2",
+      adversarial_pass_count: state.hypotheses.filter(h => h.adversarial_result.verdict === "pass").length,
+      adversarial_conditional_count: state.hypotheses.filter(h => h.adversarial_result.verdict === "conditional").length,
+      adversarial_fail_count: state.hypotheses.filter(h => h.adversarial_result.verdict === "fail").length,
     });
 
     return {
@@ -877,6 +1015,10 @@ function createEmptyState(): DeterministicCognitionState {
 }
 
 async function persistCognitionState(sessionId: number, state: DeterministicCognitionState): Promise<void> {
+  const passCount = state.hypotheses.filter(h => h.adversarial_result.verdict === "pass").length;
+  const conditionalCount = state.hypotheses.filter(h => h.adversarial_result.verdict === "conditional").length;
+  const failCount = state.hypotheses.filter(h => h.adversarial_result.verdict === "fail").length;
+  const totalFragilitySignals = state.hypotheses.reduce((n, h) => n + h.adversarial_result.fragilitySignals.length, 0);
   try {
     await storage.updateSessionAdaptiveIntelligence(sessionId, {
       deterministicCognition: {
@@ -894,6 +1036,11 @@ async function persistCognitionState(sessionId: number, state: DeterministicCogn
         selection_mode: state.selection_state.selection_mode,
         selected_object_type: state.selection_state.selected_object_type,
         meta_conclusion: state.selection_state.meta_conclusion || null,
+        deterministicCognitionVersion: "v2",
+        adversarial_pass_count: passCount,
+        adversarial_conditional_count: conditionalCount,
+        adversarial_fail_count: failCount,
+        total_fragility_signals: totalFragilitySignals,
       },
       selectionRecord: {
         selection_mode: state.selection_state.selection_mode,
@@ -927,9 +1074,8 @@ export function validateCognitionStateIntegrity(state: DeterministicCognitionSta
     if (h.composite_score === 0 && h.scores.evidence_support === 0 && h.scores.explanatory_power === 0) {
       errors.push(`hypothesis ${h.id} has all-zero scores — scoring was skipped`);
     }
-    if (h.adversarial_result.verdict === "pass" && !h.adversarial_result.contradiction && !h.adversarial_result.unsupported_assumption && !h.adversarial_result.inferior_explanation && !h.adversarial_result.scenario_failure) {
-    } else {
-      const expectedVerdict = determineAdversarialVerdict(h.adversarial_result);
+    {
+      const expectedVerdict = determineAdversarialVerdict(h.adversarial_result, h);
       if (h.adversarial_result.verdict !== expectedVerdict) {
         errors.push(`hypothesis ${h.id} verdict mismatch: expected ${expectedVerdict} got ${h.adversarial_result.verdict}`);
       }
@@ -950,8 +1096,10 @@ export function validateCognitionStateIntegrity(state: DeterministicCognitionSta
   if (!state.selection_state) {
     errors.push("selection_state is missing");
   } else {
-    if (!state.selection_state.forced_multi_outcome && !state.selection_state.selected_hypothesis_id) {
-      errors.push("selection_state has no selected hypothesis and is not multi-outcome");
+    if (!state.selection_state.forced_multi_outcome
+        && !state.selection_state.selected_hypothesis_id
+        && state.selection_state.selection_mode !== "selection_failed") {
+      errors.push("selection_state has no selected hypothesis, is not multi-outcome, and is not selection_failed");
     }
   }
 
