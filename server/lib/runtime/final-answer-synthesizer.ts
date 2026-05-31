@@ -7405,6 +7405,7 @@ async function applyFinalIntentGuard(
     currentResult.synthesizedOutput &&
     routeProfile !== "express" &&
     routeProfile !== "decision_ethics_tradeoff" &&
+    (lockedRouteFamily == null || lockedRouteFamily === "decision_ethics_tradeoff") &&
     isDecisionalOrStrategicShape(questionShape) &&
     requiresDecisionQualityContract(userInput)
   ) {

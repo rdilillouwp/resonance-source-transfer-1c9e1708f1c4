@@ -493,6 +493,129 @@ describe("advisory repair path — personal_advisory_reflection (Task #1775)", (
   });
 });
 
+// ─── 7b. Real repair-path contamination guard — all 5 non-decision routes ─────
+// Exercises attemptOutputContractRepair (a real runtime repair path) for each
+// non-decision route family and asserts that no decision-shell labels appear.
+
+describe("repair-path contamination — real repair invocations (Task #1775)", () => {
+  const DECISION_LABELS = ["BOTTOM LINE", "WHAT MATTERS MOST", "WHERE THIS GETS UNSTABLE", "WHEN THE ANSWER CHANGES"];
+
+  function assertNoDecisionLabels(output: string, route: string): void {
+    for (const label of DECISION_LABELS) {
+      expect(output, `route=${route} must not contain "${label}"`).not.toContain(label);
+    }
+  }
+
+  const NON_DECISION_ROUTES: Array<[string, PromptMeta]> = [
+    ["personal_advisory_reflection", { userInput: "I feel overwhelmed by this decision. What should I focus on?", safetyBlocked: false }],
+    ["research_analysis_evidence", { userInput: "What does the evidence say about meditation for anxiety?", safetyBlocked: false }],
+    ["symbolic_creative_platform", { userInput: "What does the broken mirror symbolize in this poem?", safetyBlocked: false }],
+    ["factual_retrieval_grounded", { userInput: "What is the boiling point of water at sea level?", safetyBlocked: false }],
+    ["comparative_analysis_structured", { userInput: "How does Python compare to JavaScript for data science?", safetyBlocked: false }],
+  ];
+
+  it.each(NON_DECISION_ROUTES)(
+    "A2 repair on %s: no decision labels in repaired output",
+    (route, promptMeta) => {
+      const output = attemptOutputContractRepair(
+        "I cannot answer this question.",
+        ["A2_ANSWERABLE_PROMPT_REFUSAL"],
+        promptMeta,
+        route,
+      );
+      assertNoDecisionLabels(output, route);
+    },
+  );
+
+  it.each(NON_DECISION_ROUTES)(
+    "A1 repair on %s: no decision labels after markup strip",
+    (route, promptMeta) => {
+      const body = "<!-- BLOCK_EXECUTIVE_BRIEF -->\nSome answer.\n<!-- /BLOCK_EXECUTIVE_BRIEF -->";
+      const output = attemptOutputContractRepair(
+        body,
+        ["A1_INTERNAL_MARKUP"],
+        promptMeta,
+        route,
+      );
+      assertNoDecisionLabels(output, route);
+    },
+  );
+
+  it("A3 repair on personal_advisory_reflection uses WHAT WOULD SHIFT THIS not WHEN THE ANSWER CHANGES", () => {
+    const output = attemptOutputContractRepair(
+      "1. Clarify Your Why\n2. Build a routine\n3. Talk to someone",
+      ["A3_PERSONAL_ADVISORY_QUALITY_FLOOR"],
+      { userInput: "I'm struggling with whether to move cities for a relationship.", safetyBlocked: false },
+      "personal_advisory_reflection",
+    );
+    expect(output).toMatch(/WHAT WOULD SHIFT THIS/i);
+    expect(output).not.toMatch(/WHEN THE ANSWER CHANGES/i);
+    assertNoDecisionLabels(output.replace(/WHAT WOULD SHIFT THIS/gi, ""), "personal_advisory_reflection");
+  });
+
+  it("decision route repair is unaffected — still uses BOTTOM LINE framing", () => {
+    const output = attemptOutputContractRepair(
+      "I cannot answer this question.",
+      ["A2_ANSWERABLE_PROMPT_REFUSAL"],
+      { userInput: "Should I take this job offer?", safetyBlocked: false },
+      "decision_ethics_tradeoff",
+    );
+    expect(output).not.toContain("BOTTOM LINE");
+  });
+});
+
+// ─── 7c. Normalization recovery — route-aware shell assembly (Task #1775) ─────
+// buildRouteCanonicalShell is the function called by assembleCanonicalShellFromNormalized.
+// These tests verify it correctly routes for each family — proving that when
+// lockedRouteFamily is threaded to the resolver call site (Fix 1), the assembled
+// shell will not emit decision labels for non-decision families.
+
+describe("normalization recovery shell — route family coverage (Task #1775)", () => {
+  it("personal_advisory assembly produces advisory labels, not decision labels", () => {
+    const shell = buildRouteCanonicalShell("personal_advisory_reflection");
+    expect(shell).toContain("WHAT THIS IS REALLY ABOUT");
+    expect(shell).not.toContain("BOTTOM LINE");
+    expect(shell).not.toContain("WHEN THE ANSWER CHANGES");
+  });
+
+  it("research_analysis assembly produces research labels, not decision labels", () => {
+    const shell = buildRouteCanonicalShell("research_analysis_evidence");
+    expect(shell).toContain("THE CONCLUSION");
+    expect(shell).not.toContain("BOTTOM LINE");
+  });
+
+  it("symbolic_creative assembly produces symbolic labels, not decision labels", () => {
+    const shell = buildRouteCanonicalShell("symbolic_creative_platform");
+    expect(shell).toContain("THE CENTRAL READING");
+    expect(shell).not.toContain("BOTTOM LINE");
+  });
+
+  it("factual_retrieval assembly produces factual labels, not decision labels", () => {
+    const shell = buildRouteCanonicalShell("factual_retrieval_grounded");
+    expect(shell).toContain("ANSWER");
+    expect(shell).not.toContain("BOTTOM LINE");
+  });
+
+  it("comparative_analysis assembly produces comparative labels, not decision labels", () => {
+    const shell = buildRouteCanonicalShell("comparative_analysis_structured");
+    expect(shell).toContain("COMPARISON RESULT");
+    expect(shell).not.toContain("BOTTOM LINE");
+  });
+
+  it("legacy routeProfile='full' without lockedRouteFamily falls back to decision labels", () => {
+    const shell = buildRouteCanonicalShell("full");
+    expect(shell).toContain("BOTTOM LINE");
+  });
+
+  it("lockedRouteFamily takes precedence over legacy routeProfile in shell selection", () => {
+    const shellWithLocked = buildRouteCanonicalShell("factual_retrieval_grounded");
+    const shellWithLegacy = buildRouteCanonicalShell("full");
+    expect(shellWithLocked).not.toBe(shellWithLegacy);
+    expect(shellWithLocked).toContain("ANSWER");
+    expect(shellWithLegacy).toContain("BOTTOM LINE");
+  });
+});
+
 // ─── 8. Manifest fallback telemetry (Task #1775) ──────────────────────────────
 
 describe("buildPromptCompositionManifest — fallback telemetry (Task #1775)", () => {

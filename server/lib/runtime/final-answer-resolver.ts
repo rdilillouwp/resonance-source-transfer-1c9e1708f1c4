@@ -707,6 +707,13 @@ export interface ResolveFinalPublicAnswerParams {
   standardOutput?: string | null;
   userInput?: string;
   routeProfile?: string | null;
+  /**
+   * Task #1775 — Authoritative route-family key from the pre-execution
+   * classifier. When present and matching a registered route-shell family,
+   * the normalization recovery assembly uses it INSTEAD of `routeProfile`
+   * (which carries a depth-tier label, not a route-family id).
+   */
+  lockedRouteFamily?: string | null;
   isLegacyContext?: boolean;
   integrityScore?: number | null;
   passedPhaseCount?: number | null;
@@ -804,6 +811,7 @@ function _resolveFinalPublicAnswerImpl(
     standardOutput,
     userInput = "",
     routeProfile,
+    lockedRouteFamily,
     isLegacyContext = false,
     integrityScore,
     passedPhaseCount,
@@ -1718,7 +1726,7 @@ function _resolveFinalPublicAnswerImpl(
               withhold_recovery_attempted: true,
             });
           } else {
-            const assembled = assembleCanonicalShellFromNormalized(co, routeProfile);
+            const assembled = assembleCanonicalShellFromNormalized(co, lockedRouteFamily ?? routeProfile);
             return returnDelivered(assembled, "canonical_synthesized_output", "synthesis normalization recovery (Task #910) — structured field validation + ADES + refusal checks passed");
           }
         }
