@@ -77,7 +77,7 @@ const CONCRETE_ACTION_PATTERNS: RegExp[] = [
   /\b(run\s+a\s+test|pick\s+a\s+single|choose\s+one)\b/i,
   /\bopen\s+(a\s+document|your\s+notes|a\s+new\s+page)\b/i,
   // Canonical shell primary conclusion field — present in all canonical shell outputs.
-  // The route-specific field1 label (e.g. BOTTOM LINE, WHAT THIS IS REALLY ABOUT, THE CONCLUSION)
+  // The route-specific field1 label (e.g. WHAT THIS IS REALLY ABOUT, THE CONCLUSION, BOTTOM LINE)
   // IS the concrete payoff.
   /\bBOTTOM\s+LINE\b/i,
   /\bWHAT\s+THIS\s+IS\s+REALLY\s+ABOUT\b/i,

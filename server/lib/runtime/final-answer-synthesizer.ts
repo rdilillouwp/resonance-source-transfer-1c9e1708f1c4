@@ -278,6 +278,10 @@ export interface PromptCompositionManifest {
   routeShellFamily: string | null;
   coreReadLabels: [string, string, string, string] | null;
   usedGenericShell: boolean;
+  /** true when the input route family was unrecognized and the generic decision shell was used */
+  routeShellFallbackUsed: boolean;
+  /** "unknown_route_family" when routeShellFallbackUsed; null otherwise */
+  routeShellFallbackReason: "unknown_route_family" | null;
 }
 
 interface QualityCheckResult {
@@ -3186,6 +3190,8 @@ export function buildPromptCompositionManifest(input: SynthesisInput): PromptCom
       ? [routeLabels.field1, routeLabels.field2, routeLabels.field3, routeLabels.field4]
       : null,
     usedGenericShell: !knownShell,
+    routeShellFallbackUsed: !knownShell,
+    routeShellFallbackReason: !knownShell ? "unknown_route_family" : null,
   };
 }
 
@@ -7526,11 +7532,13 @@ async function applyFinalIntentGuard(
         const wmBulletLines = whatMattersMost!.match(/^\s*[-•*]\s+/gm);
         const wmBullets = wmBulletLines ? wmBulletLines.length : whatMattersMost!.split("\n").filter(l => l.trim().length > 0).length;
         const structureFailures: string[] = [];
-        // Step 1 (Task #1398): Widen BOTTOM LINE acceptance — a rich single sentence (>80 chars
+        // Step 1 (Task #1398): Widen field1 acceptance — a rich single sentence (>80 chars
         // with compound structure markers: semicolon, colon, em-dash, or comma+conjunction)
         // passes without requiring the 2-sentence minimum.
         // isBottomLineRichSingle and isBottomLineNearMissRich are imported from
         // synthesis-quality-utils — single source of truth for both synthesizer and tests.
+        // The variable names below use the decision-route field names for clarity; the logic
+        // applies positionally to field1/field2 regardless of route (Task #1775).
         const bottomLineIsRichSingle = isBottomLineRichSingle(bottomLine!);
         // "Near-miss rich": >80 chars but no compound markers — eligible for Step 2 advisory
         // degradation. Thin sentences (≤80 chars) never qualify; they hard-fail.
@@ -7538,14 +7546,14 @@ async function applyFinalIntentGuard(
         if (bottomLineSentences > 0 && bottomLineSentences < 2) {
           if (bottomLineIsRichSingle) {
             console.warn(
-              `[CANONICAL-SHELL] BOTTOM LINE is a single rich sentence (${bottomLine!.length} chars, compound markers present) — accepted under rich-single-sentence rule`,
+              `[CANONICAL-SHELL] ${routeLabels.field1} is a single rich sentence (${bottomLine!.length} chars, compound markers present) — accepted under rich-single-sentence rule`,
             );
           } else {
-            structureFailures.push(`BOTTOM LINE: ${bottomLineSentences} sentence (spec requires 2-4)`);
+            structureFailures.push(`${routeLabels.field1}: ${bottomLineSentences} sentence (spec requires 2-4)`);
           }
         }
         if (wmBullets > 0 && wmBullets < 3) {
-          structureFailures.push(`WHAT MATTERS MOST: ${wmBullets} items (spec requires 3-5)`);
+          structureFailures.push(`${routeLabels.field2}: ${wmBullets} items (spec requires 3-5)`);
         }
         if (structureFailures.length > 0) {
           console.log(`[CANONICAL-SHELL] STRUCTURE VALIDATION FAILURE — Core Read spec not met: ${structureFailures.join("; ")}`);
@@ -7561,9 +7569,9 @@ async function applyFinalIntentGuard(
           const onlySentenceCountFailures = structureFailures.every(f => f.includes("sentence"));
           // Advisory degradation (Step 2, Task #1398) is ONLY eligible when:
           //   1. All failures are sentence-count only (no bullet/section failures)
-          //   2. The BOTTOM LINE sentence was "near-miss rich" (>80 chars, no compound
+          //   2. The field1 sentence was "near-miss rich" (>80 chars, no compound
           //      markers) — i.e. substantive but lacking compound structure.
-          //   3. Thin BOTTOM LINE sentences (≤80 chars) are NOT eligible — they must
+          //   3. Thin field1 sentences (≤80 chars) are NOT eligible — they must
           //      always hard-fail regardless of synthesized output length.
           // bottomLineIsNearMissRich is computed above from synthesis-quality-utils.
           const sentenceCountAdvisoryEligible = onlySentenceCountFailures && bottomLineIsNearMissRich;
@@ -7581,7 +7589,7 @@ async function applyFinalIntentGuard(
             // Set synthesisFailureClass to the explicit token so the finalization-gate
             // Step 3 safety-net can precisely identify this path if needed.
             console.warn(
-              `[CANONICAL-SHELL] Near-miss-rich single BOTTOM LINE (${bottomLine!.length} chars, no compound markers) with substantive output (${synthesizedLen} chars) — degrading to advisory; qualityPass preserved. structureFailures=${structureFailures.join("; ")}`,
+              `[CANONICAL-SHELL] Near-miss-rich single ${routeLabels.field1} (${bottomLine!.length} chars, no compound markers) with substantive output (${synthesizedLen} chars) — degrading to advisory; qualityPass preserved. structureFailures=${structureFailures.join("; ")}`,
             );
             currentResult = {
               ...currentResult,

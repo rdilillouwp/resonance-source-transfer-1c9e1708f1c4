@@ -17855,6 +17855,10 @@ Be specific about content differences, not process details. Do not mention inter
         ...(isAdminViewer ? { provider: session.provider } : {}),
         createdAt: session.createdAt,
         routeProfile: isAdminViewer ? (session.routeProfile || "full") : routeDepthLabel,
+        // Task #1775: lockedRouteFamily is the authoritative route-family ID used by the
+        // client-side canonical shell parser to select route-specific Core Read labels.
+        // Exposed to all viewers (admin and public) because parsing depends on it.
+        lockedRouteFamily: session.routeFamily ?? null,
         routeDepthLabel,
         standardOutput: compressedStandardOutput || session.standardOutput || null,
         userInput,

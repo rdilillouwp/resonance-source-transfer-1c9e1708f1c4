@@ -1,7 +1,9 @@
+import { getCoreFieldLabels } from "../../../shared/route-shell-labels";
+
 /**
  * Task #1398 — Synthesis Quality Gate Utilities
  *
- * Deterministic BOTTOM LINE sentence-quality helpers used by:
+ * Deterministic field1 sentence-quality helpers used by:
  *   - `final-answer-synthesizer.ts` (Steps 1 & 2 quality gate)
  *   - `finalization-gate.ts`         (Step 3 safety-net guard)
  *   - Unit tests                     (import real production logic, no copies)
@@ -11,7 +13,7 @@
  */
 
 /**
- * Compound structural markers that make a single-sentence BOTTOM LINE
+ * Compound structural markers that make a single-sentence field1
  * "rich" enough to pass the sentence-count spec without a 2-sentence minimum.
  *
  * Covers: semicolon, colon, spaced em-dash, unspaced em-dash,
@@ -20,15 +22,21 @@
 export const COMPOUND_MARKERS_RE = /[;:]| — |—|,\s*(and|but|or|yet|so|nor)\b/i;
 
 /**
- * Required canonical section headings that must appear in every synthesized
- * output. Used by the Step 3 finalization-gate guard to confirm the
- * synthesized text is genuine structured output, not just a long string.
+ * Decision-route Core Read section headings used by the Step 3 finalization-gate
+ * guard to score phase outputs and confirm structural presence.
+ * These are the decision_ethics_tradeoff field labels (Task #1775) — used here
+ * as a generic scoring heuristic because the phase-scoring path has no route
+ * context. Non-decision routes will not match these headings; their outputs
+ * are scored by length only (no +1000 bonus), which is acceptable.
+ * Task #1775: do NOT expand this list with other route's labels — keep it
+ * scoped to the decision shell as an explicit generic-fallback heuristic.
  */
+const _decisionLabels = getCoreFieldLabels("decision_ethics_tradeoff");
 export const REQUIRED_CANONICAL_SECTIONS = [
-  "BOTTOM LINE",
-  "WHAT MATTERS MOST",
-  "WHERE THIS GETS UNSTABLE",
-  "WHEN THE ANSWER CHANGES",
+  _decisionLabels.field1,
+  _decisionLabels.field2,
+  _decisionLabels.field3,
+  _decisionLabels.field4,
 ] as const;
 
 /** Count the number of terminal sentences in `text`. */
@@ -37,8 +45,10 @@ export function countBottomLineSentences(text: string): number {
 }
 
 /**
- * A "rich single" BOTTOM LINE passes the sentence-count spec without needing
+ * A "rich single" field1 passes the sentence-count spec without needing
  * the 2-sentence minimum: exactly 1 sentence, >80 chars, AND ≥1 compound marker.
+ * Named "BottomLine" for historical reasons; applies positionally to field1 of
+ * any route (Task #1775).
  *
  * Step 1 in the synthesizer accepts these as structurally valid (no failure added).
  */
@@ -48,9 +58,11 @@ export function isBottomLineRichSingle(text: string): boolean {
 }
 
 /**
- * A "near-miss rich" BOTTOM LINE fails Step 1 but is substantive enough to
+ * A "near-miss rich" field1 fails Step 1 but is substantive enough to
  * qualify for advisory degradation in Step 2 (rather than a hard quality fail):
  * exactly 1 sentence, >80 chars, but NO compound markers.
+ * Named "BottomLine" for historical reasons; applies positionally to field1 of
+ * any route (Task #1775).
  *
  * Thin sentences (≤80 chars) are NOT near-miss rich — they must hard-fail.
  */
@@ -60,9 +72,9 @@ export function isBottomLineNearMissRich(text: string): boolean {
 }
 
 /**
- * A "thin" BOTTOM LINE: exactly 1 sentence AND ≤80 chars.
- * These always hard-fail quality regardless of how large the synthesized output is.
- * The Step 2 advisory degradation must never fire for thin BOTTOM LINEs.
+ * A "thin" field1: exactly 1 sentence AND ≤80 chars.
+ * Named "BottomLine" for historical reasons; applies positionally to field1 of
+ * any route (Task #1775). Always hard-fails quality regardless of synthesized output size.
  */
 export function isBottomLineThin(text: string): boolean {
   const sentences = countBottomLineSentences(text);
@@ -70,10 +82,12 @@ export function isBottomLineThin(text: string): boolean {
 }
 
 /**
- * Returns true when the synthesized output contains all four required canonical
- * section headings. Used by the Step 3 finalization-gate guard as an additional
- * structural check: the override only fires if the output is genuine structured
- * content, not just a long unformatted blob.
+ * Returns true when the synthesized output contains all four decision-route Core Read
+ * headings. Used by the Step 3 finalization-gate guard as a structural heuristic:
+ * the override only fires if the output is genuine structured content (not a blob).
+ * Non-decision routes will not match; their outputs are accepted on length alone.
+ * Task #1775: headings sourced from getCoreFieldLabels("decision_ethics_tradeoff") —
+ * see REQUIRED_CANONICAL_SECTIONS above.
  */
 export function hasAllRequiredSections(synthesizedText: string): boolean {
   return REQUIRED_CANONICAL_SECTIONS.every((section) =>

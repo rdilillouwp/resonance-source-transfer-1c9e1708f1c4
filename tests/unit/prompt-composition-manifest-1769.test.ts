@@ -245,6 +245,8 @@ describe("buildPromptCompositionManifest — Task #1769", () => {
         "governingBlockInjected",
         "routePolicyUsed",
         "routeShellFamily",
+        "routeShellFallbackReason",
+        "routeShellFallbackUsed",
         "secondaryFramesPreserved",
         "symbolicBlockInjected",
         "toneFramingInjected",

@@ -105,6 +105,8 @@ interface PublicSessionViewData {
   provider?: string;
   createdAt: string;
   routeProfile: string;
+  // Task #1775: authoritative route-family ID for route-specific Core Read label parsing.
+  lockedRouteFamily?: string | null;
   standardOutput: string | null;
   // Task #1100: classifies what is actually stored in standardOutput so the UI
   // can suppress the unvalidated warning on honestly-labeled non-raw surfaces
@@ -2872,7 +2874,12 @@ export default function SessionView() {
       : data;
 
   const briefData = parseProtocolBrief(effectiveData?.protocolOutput ?? null);
-  const canonicalShell = parseCanonicalShell(effectiveData?.protocolOutput ?? null, effectiveData?.routeProfile ?? null);
+  // Task #1775: prefer lockedRouteFamily (canonical route-family ID) over routeProfile
+  // (display label like "full"/"express") so the parser selects correct Core Read labels.
+  const canonicalShell = parseCanonicalShell(
+    effectiveData?.protocolOutput ?? null,
+    effectiveData?.lockedRouteFamily ?? effectiveData?.routeProfile ?? null,
+  );
 
   // isHardWithheld is server-authoritative (computed in routes.ts); no client re-derivation needed.
   const isHardWithheld = !!effectiveData.isHardWithheld;
