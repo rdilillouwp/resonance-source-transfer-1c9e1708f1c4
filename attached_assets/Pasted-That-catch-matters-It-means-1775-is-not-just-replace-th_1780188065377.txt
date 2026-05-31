@@ -1,0 +1,55 @@
+That catch matters. It means #1775 is not just “replace the shell and validator.” It also has to clean every repair/injection path that can write old CORE READ headings after synthesis.
+
+The updated task should add these requirements:
+
+1. Shared route-shell contract
+    Put the label map and helpers in shared/, for example:
+
+getCoreFieldLabels(routeFamily)
+buildRouteCanonicalShell(routeFamily)
+isKnownRouteShellFamily(routeFamily)
+
+    Backend prompt builder, backend validator, advisory repair, output contract gate, and client parser must all import the same source of truth.
+2. Validator rules are positional, not literal
+    The old rules for BOTTOM LINE and WHAT MATTERS MOST must become:
+
+field1 = rich single / 2–4 sentence rule
+field2 = 3–5 bullet rule
+field3 = instability/weakness/complication rule
+field4 = reversal/change condition rule
+
+    So personal advisory validates WHAT THIS IS REALLY ABOUT as field1, not as a special exception.
+3. Fix advisory repair path
+    shared/output-contract-gate.ts line ~454 cannot hardcode:
+
+WHEN THE ANSWER CHANGES:
+
+    It must use getCoreFieldLabels(routeFamily).field4.
+    For personal_advisory_reflection, repair must inject:
+
+WHAT WOULD SHIFT THIS:
+
+    not the old decision label.
+4. Global literal-heading audit
+    Grep all code for:
+
+BOTTOM LINE
+WHAT MATTERS MOST
+WHERE THIS GETS UNSTABLE
+WHEN THE ANSWER CHANGES
+
+    Every remaining occurrence must be one of:
+    * shared route-shell map
+    * decision-route fixture/test
+    * migration/backcompat parser
+    * explicit generic fallback
+    Nothing else should hardcode those strings.
+5. Repair path tests
+    Add a regression test where advisory repair runs on personal_advisory_reflection and proves it does not inject WHEN THE ANSWER CHANGES.
+    Also test symbolic/research/factual equivalents.
+
+This is the important principle:
+
+Route-aware shells must apply to generation, validation, repair, parsing, export, and display.
+
+If even one repair path still hardcodes the old decision labels, the user will see mixed shells and assume the protocol is incoherent.

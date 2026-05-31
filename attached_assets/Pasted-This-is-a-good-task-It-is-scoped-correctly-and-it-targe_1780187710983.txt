@@ -1,0 +1,42 @@
+This is a good task. It is scoped correctly, and it targets the real issue: the route intelligence exists, but the universal shell is flattening it at the last mile.
+
+I would approve this with a few additions.
+
+What is right
+
+The scope is clean:
+
+* no phase changes
+* no truth-integrity changes
+* no publication-state changes
+* no certification changes
+* no delimiter changes
+
+That is exactly right. This should be a presentation/synthesis-shell correction, not a runtime-governance refactor.
+
+The validator update is also mandatory. If the validator still hardchecks BOTTOM LINE, the route-specific shells will fail or get coerced back into the old shape.
+
+The client parser update is also correct. Otherwise the backend emits the right route shell but the public page silently misreads it.
+
+Add these safeguards
+
+1. Centralize the label map once.
+    Do not duplicate route labels separately in backend validator, synthesizer, and frontend if you can avoid it. Use a shared constant/helper if your build setup allows it. Duplication will create drift.
+2. Test fallback paths hard.
+    You already noted buildFallbackPrompt should be route-aware and buildFailsafePrompt should stay generic. Good. Add explicit tests for both.
+3. Do not say each route “does NOT produce decision-shell headings” for decision route.
+    That test wording needs route exception logic. Decision route should produce decision-shell headings; all non-decision routes should not.
+4. Watch abbreviations in parser aliases.
+    Keeping internal aliases like bottomLine is fine short-term, but make sure display labels come from the route map. Otherwise the UI can still visually imply the old shell.
+5. Add one live-output smoke test per route.
+    Not just unit tests of helper functions. Run actual prompt-builder output and assert the full prompt contains the correct route shell and does not contain the wrong one.
+
+My only concern
+
+Adding two new route builders for factual and comparative is slightly larger than the minimum fix. It may be right, but if those routes currently fall through generic behavior safely, adding builders could introduce new behavior. I would still do it, but test tightly.
+
+Verdict
+
+Yes — this is the right implementation task.
+
+This is likely a major response-quality fix with low architectural risk. It explains why correctly routed grief/symbolic/research prompts still sounded like corporate decision memos.

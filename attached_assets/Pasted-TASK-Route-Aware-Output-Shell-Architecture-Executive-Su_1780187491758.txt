@@ -1,0 +1,365 @@
+TASK — Route-Aware Output Shell Architecture
+
+Executive Summary
+
+A root cause has been identified for a significant portion of perceived response-quality degradation.
+
+The system currently contains two successful classification layers:
+
+1. Route Family Classification
+    * personal_advisory_reflection
+    * research_analysis_evidence
+    * symbolic_creative_platform
+    * decision_ethics_tradeoff
+    * factual_retrieval_grounded
+    * comparative_analysis_structured
+    * etc.
+2. Question Shape Classification
+    * psychological
+    * strategic
+    * creative
+    * analytical
+    * reflective
+    * advisory
+    * etc.
+
+These classifications are functioning and are already influencing:
+
+* phase selection
+* synthesis builder selection
+* validator selection
+* symbolic routing
+* quality gates
+
+However:
+
+All route families ultimately terminate into the same CANONICAL_RESPONSE_SHELL.
+
+The shell currently hardcodes decision-oriented language:
+
+* BOTTOM LINE
+* WHAT MATTERS MOST
+* WHERE THIS GETS UNSTABLE
+* WHEN THE ANSWER CHANGES
+
+The shell explicitly overrides route-specific formatting directives.
+
+As a result:
+
+A grief prompt can correctly route through personal_advisory_reflection.
+
+A symbolic prompt can correctly route through symbolic_creative_platform.
+
+A research prompt can correctly route through research_analysis_evidence.
+
+But all three are forced into the linguistic structure of a decision memorandum.
+
+This is producing:
+
+* consultant voice
+* corporate memo feel
+* flattened emotional register
+* reduced perceived intelligence
+* reduced route differentiation
+* outputs that feel structurally identical despite different cognition paths
+
+The issue is not route classification.
+
+The issue is not synthesis quality.
+
+The issue is not truth integrity.
+
+The issue is output-shell authority.
+
+⸻
+
+Required Architectural Change
+
+Do NOT change:
+
+* phase execution
+* route family assignment
+* question shape assignment
+* synthesis logic
+* truthIntegrityGate
+* publication authority
+* certification logic
+* HTML block container structure
+* confidence logic
+* advisory logic
+* withheld logic
+* canonical output delimiters
+
+Only change:
+
+The route-specific shell injected into CORE READ.
+
+The existing 5-block architecture remains authoritative.
+
+Example:
+
+EXECUTIVE BRIEF
+CORE READ
+FULL ANALYSIS
+CONFIDENCE
+DEEP VIEW
+
+remain unchanged.
+
+Only the headings and instructions inside CORE READ become route-aware.
+
+⸻
+
+Route-Specific Shell Mapping
+
+decision_ethics_tradeoff
+
+Keep existing shell.
+
+CORE READ:
+
+* BOTTOM LINE
+* WHAT MATTERS MOST
+* WHERE THIS GETS UNSTABLE
+* WHEN THE ANSWER CHANGES
+
+Reason:
+
+This route is explicitly decision-oriented.
+
+Current shell is correct.
+
+⸻
+
+personal_advisory_reflection
+
+Replace with:
+
+* WHAT THIS IS REALLY ABOUT
+* WHAT DESERVES YOUR ATTENTION
+* WHERE THIS GETS COMPLICATED
+* WHAT WOULD SHIFT THIS
+
+Intent:
+
+Should feel like insight and reflection.
+
+Must not feel like consulting output.
+
+Must not force recommendation language unless user explicitly asked for a decision.
+
+⸻
+
+research_analysis_evidence
+
+Replace with:
+
+* THE CONCLUSION
+* WHAT THE EVIDENCE SHOWS
+* WHERE THE EVIDENCE IS WEAKEST
+* WHAT WOULD CHANGE THE CONCLUSION
+
+Intent:
+
+Evidence-driven.
+
+Academic / analytical posture.
+
+No unnecessary advisory language.
+
+⸻
+
+symbolic_creative_platform
+
+Replace with:
+
+* THE CENTRAL READING
+* WHAT MAKES THIS READING WORK
+* WHERE THIS READING BREAKS
+* WHAT WOULD CHANGE THIS READING
+
+Intent:
+
+Interpretive.
+
+Symbolic.
+
+Creative.
+
+Must preserve uncertainty.
+
+Must not masquerade as factual determination.
+
+⸻
+
+factual_retrieval_grounded
+
+Replace with:
+
+* ANSWER
+* KEY FACTS
+* WHERE UNCERTAINTY REMAINS
+* WHAT WOULD CHANGE THIS
+
+Intent:
+
+Direct.
+
+Grounded.
+
+No symbolic language.
+
+No advisory language.
+
+⸻
+
+comparative_analysis_structured
+
+Replace with:
+
+* COMPARISON RESULT
+* WHAT DRIVES THE DIFFERENCE
+* WHERE THE TRADEOFFS SHIFT
+* WHAT WOULD CHANGE THE RANKING
+
+Intent:
+
+Comparison-oriented.
+
+Not recommendation-oriented unless ranking is requested.
+
+⸻
+
+Validator Refactor
+
+Current validator behavior:
+
+Checks for:
+
+* BOTTOM LINE
+* WHAT MATTERS MOST
+* WHERE THIS GETS UNSTABLE
+* WHEN THE ANSWER CHANGES
+
+for all routes.
+
+This is now incorrect.
+
+Required change:
+
+Validator becomes route-aware.
+
+Pseudo-logic:
+
+routeFamily
+→ expected shell definition
+→ validate required headings for that route
+
+Validation remains strict.
+
+Only heading expectations become route-specific.
+
+⸻
+
+Output Authority Rules
+
+The route-specific shell must become authoritative.
+
+Question shape may influence wording inside sections.
+
+Route family determines section identity.
+
+The canonical shell may no longer overwrite route-family section labels.
+
+Current hierarchy:
+
+Question Shape
+↓
+Route Family
+↓
+CANONICAL_RESPONSE_SHELL (overrides everything)
+
+Required hierarchy:
+
+Question Shape
+↓
+Route Family
+↓
+Route-Specific Shell
+↓
+Canonical Container
+
+Route-specific shell wins.
+
+Canonical container only provides structure.
+
+⸻
+
+Required Regression Testing
+
+Run all existing tests.
+
+Add route-shell tests.
+
+Verify:
+
+Personal Advisory
+
+Must not contain:
+
+* BOTTOM LINE
+* WHAT MATTERS MOST
+
+Must contain:
+
+* WHAT THIS IS REALLY ABOUT
+* WHAT DESERVES YOUR ATTENTION
+
+Symbolic
+
+Must contain:
+
+* THE CENTRAL READING
+
+Must not collapse into recommendation language.
+
+Research
+
+Must contain:
+
+* THE CONCLUSION
+* WHAT THE EVIDENCE SHOWS
+
+Factual
+
+Must contain:
+
+* ANSWER
+* KEY FACTS
+
+Decision
+
+Must retain:
+
+* BOTTOM LINE
+* WHAT MATTERS MOST
+
+No regression allowed.
+
+⸻
+
+Acceptance Criteria
+
+A grief prompt should visibly look different from a procurement decision.
+
+A symbolic interpretation should visibly look different from a research review.
+
+A factual answer should visibly look different from a personal reflection.
+
+Route differentiation must be observable from the first screen of output.
+
+The same protocol can still govern all outputs.
+
+But users should immediately feel that different routes are producing different kinds of reasoning.
+
+Success is achieved when route family is visible in the public answer structure rather than being flattened into a universal decision-memo shell.

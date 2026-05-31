@@ -1,0 +1,105 @@
+A few more things I’d add before shipping #1775:
+
+1. Add a route-shell fallback warning
+
+If lockedRouteFamily is missing or unknown, generic shell is fine, but log it.
+
+Because unknown route silently falling back to decision shell can recreate the exact flattening bug.
+
+Add safe metadata like:
+
+routeShellFallbackUsed: true
+routeShellFallbackReason: unknown_route_family
+
+2. Make route shell part of the prompt manifest
+
+Since you already added prompt-composition diagnostics, include:
+
+routeShellFamily
+coreReadLabels
+usedGenericShell
+
+This lets you prove the fix actually happened during real runs.
+
+3. Ensure recovery/advisory output uses same labels
+
+You already included buildFallbackPrompt, good.
+
+But also check any advisory-recovery or canned-envelope path that writes CORE READ-like content. If it outputs old labels, users will still see mixed formats.
+
+4. Add export/parsing tests
+
+Not just session-view.
+
+Anything that renders/export parses the public answer may assume the old headings:
+
+* public view
+* PDF/text export
+* share view
+* verification view
+* admin view
+
+Search for literal strings:
+
+BOTTOM LINE
+WHAT MATTERS MOST
+WHERE THIS GETS UNSTABLE
+WHEN THE ANSWER CHANGES
+
+Every occurrence should be either route-map data, test fixture, or decision-route-only.
+
+5. Keep block names stable, labels flexible
+
+The HTML delimiters should stay:
+
+BLOCK_CORE_READ
+
+But inside it, labels vary.
+
+That is the right separation:
+
+machine structure = stable
+human section language = route-aware
+
+Make sure no parser treats the human label as the machine boundary.
+
+6. Add snapshot examples
+
+Create one expected output fixture per route:
+
+* decision
+* personal
+* symbolic
+* research
+* factual
+* comparative
+
+This will stop future regressions where someone “simplifies” back to one shell.
+
+7. Don’t overdo the labels
+
+The mapping is good. I would not add 20 route variants yet.
+
+Six shells is enough.
+
+Too many shells becomes another system to maintain.
+
+8. Rerun the exact ugly cases
+
+After implementation, test specifically:
+
+* grief prompt
+* philosopher meaning prompt
+* hallucination-skeptic prompt
+* pragmatic buyer prompt
+* IP counsel prompt
+* simple factual prompt
+* normal decision prompt
+
+You want to verify two things:
+
+correct route shell
++
+answer actually feels different
+
+The biggest extra: grep every old heading globally. That will reveal hidden parsers, exports, validators, and tests still assuming the decision shell.
