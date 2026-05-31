@@ -7207,6 +7207,7 @@ async function applyFinalIntentGuard(
   routeProfile?: string,
   sessionId?: number | null,
   assGoverningBlock?: string,
+  lockedRouteFamily?: string | null,
 ): Promise<SynthesisResult> {
   const factual = isFactualLookup(userInput);
 
@@ -7474,7 +7475,7 @@ async function applyFinalIntentGuard(
       const coreReadMatch = output.match(/<!--\s*BLOCK_CORE_READ\s*-->([\s\S]*?)<!--\s*\/BLOCK_CORE_READ\s*-->/);
       const coreRaw = coreReadMatch ? coreReadMatch[1].trim() : "";
 
-      const routeLabels = getCoreFieldLabels(routeProfile ?? "");
+      const routeLabels = getCoreFieldLabels(lockedRouteFamily ?? routeProfile ?? "");
       const CORE_FIELD_LABELS = [routeLabels.field1, routeLabels.field2, routeLabels.field3, routeLabels.field4];
       function extractCoreField(label: string, rawText: string): string | null {
         const lines = rawText.split("\n");
@@ -7686,7 +7687,7 @@ async function applyFinalIntentGuard(
       const sharpening = applyFinalLanguageSharpening({
         output: currentResult.synthesizedOutput,
         routeProfile,
-        lockedRouteFamily: routeProfile ?? null,
+        lockedRouteFamily: lockedRouteFamily ?? routeProfile ?? null,
         sessionId: sessionId ?? null,
         isHighStakesPrompt: requiresDecisionQualityContract(userInput),
       });
@@ -8838,7 +8839,7 @@ async function _synthesizeFinalAnswerImpl(input: SynthesisInput): Promise<Synthe
           intentCoveragePass: primary.intentMeta.intentCoveragePass,
           intentRepairTriggered: primary.intentMeta.intentRepairTriggered,
         } : {}),
-      }, input.originalUserInput, systemPrompt, input.standardOutput, input.routeProfile, input.sessionId ?? null, _assGovBlock1576);
+      }, input.originalUserInput, systemPrompt, input.standardOutput, input.routeProfile, input.sessionId ?? null, _assGovBlock1576, input.lockedRouteFamily);
       // ADES recovery: scenario_split — Scenario A is the gate-chosen output; generate Scenario B and combine.
       if (input.adesRecovery?.scenarioSplitRequired && (input.adesRecovery.conflictingOptions?.length ?? 0) >= 2) {
         const [optionA, optionB] = input.adesRecovery.conflictingOptions;
@@ -8981,7 +8982,7 @@ async function _synthesizeFinalAnswerImpl(input: SynthesisInput): Promise<Synthe
         overexpansionTriggered,
         breachTrace: { firstCorruptedLayer, cascade: breachCascade, finalState: "recovered" },
         ...vol,
-      }, input.originalUserInput, systemPrompt, input.standardOutput, input.routeProfile, input.sessionId ?? null, _assGovBlock1576);
+      }, input.originalUserInput, systemPrompt, input.standardOutput, input.routeProfile, input.sessionId ?? null, _assGovBlock1576, input.lockedRouteFamily);
       if (input.adesRecovery?.scenarioSplitRequired && (input.adesRecovery.conflictingOptions?.length ?? 0) >= 2) {
         const [optionA, optionB] = input.adesRecovery.conflictingOptions;
         try {
@@ -9046,7 +9047,7 @@ async function _synthesizeFinalAnswerImpl(input: SynthesisInput): Promise<Synthe
         overexpansionTriggered,
         breachTrace: { firstCorruptedLayer, cascade: breachCascade, finalState: "degraded" },
         ...vol,
-      }, input.originalUserInput, systemPrompt, input.standardOutput, input.routeProfile, input.sessionId ?? null, _assGovBlock1576);
+      }, input.originalUserInput, systemPrompt, input.standardOutput, input.routeProfile, input.sessionId ?? null, _assGovBlock1576, input.lockedRouteFamily);
       if (input.adesRecovery?.scenarioSplitRequired && (input.adesRecovery.conflictingOptions?.length ?? 0) >= 2) {
         const [optionA, optionB] = input.adesRecovery.conflictingOptions;
         try {
@@ -9108,7 +9109,7 @@ async function _synthesizeFinalAnswerImpl(input: SynthesisInput): Promise<Synthe
         overexpansionTriggered,
         breachTrace: { firstCorruptedLayer, cascade: breachCascade, finalState: "degraded" },
         ...vol,
-      }, input.originalUserInput, systemPrompt, input.standardOutput, input.routeProfile, input.sessionId ?? null, _assGovBlock1576);
+      }, input.originalUserInput, systemPrompt, input.standardOutput, input.routeProfile, input.sessionId ?? null, _assGovBlock1576, input.lockedRouteFamily);
       if (input.adesRecovery?.scenarioSplitRequired && (input.adesRecovery.conflictingOptions?.length ?? 0) >= 2) {
         const [optionA, optionB] = input.adesRecovery.conflictingOptions;
         try {
@@ -9185,7 +9186,7 @@ async function _synthesizeFinalAnswerImpl(input: SynthesisInput): Promise<Synthe
         overexpansionTriggered,
         breachTrace: { firstCorruptedLayer, cascade: breachCascade, finalState: "degraded" },
         ...vol,
-      }, input.originalUserInput, systemPrompt, input.standardOutput, input.routeProfile, input.sessionId ?? null, _assGovBlock1576);
+      }, input.originalUserInput, systemPrompt, input.standardOutput, input.routeProfile, input.sessionId ?? null, _assGovBlock1576, input.lockedRouteFamily);
       if (input.adesRecovery?.scenarioSplitRequired && (input.adesRecovery.conflictingOptions?.length ?? 0) >= 2) {
         const [optionA, optionB] = input.adesRecovery.conflictingOptions;
         try {

@@ -33,6 +33,7 @@ import type { TerminalAssessment } from "@shared/delivery-tier";
 import { PublicResponseCard } from "@/components/PublicResponseCard";
 import { usePublicResponse } from "@/lib/use-public-response";
 import { withholdReasonLine } from "@shared/publication-contract";
+import { getCoreFieldLabels } from "@shared/route-shell-labels";
 import { PublicationStateBanner } from "@/components/shared/publication-state-banner";
 import { ToneAdapter } from "@/components/shared/tone-adapter";
 
@@ -426,14 +427,15 @@ function parseDepthPreview(text: string | null): { cleanOutput: string; depthBul
 // ─── CANONICAL SHELL PARSING ─────────────────────────────────────────────────
 
 interface CanonicalCoreRead {
-  bottomLine: string | null;
-  whatMattersMost: string | null;
-  whereUnstable: string | null;
-  whenChanges: string | null;
+  field1: string | null;
+  field2: string | null;
+  field3: string | null;
+  field4: string | null;
 }
 
 interface CanonicalShell {
   hasCoreRead: boolean;
+  fieldLabels: [string, string, string, string];
   executiveBrief: string | null;
   coreRead: CanonicalCoreRead;
   fullAnalysis: string | null;
@@ -442,7 +444,7 @@ interface CanonicalShell {
   rawOutput: string;
 }
 
-function parseCanonicalShell(text: string | null): CanonicalShell | null {
+function parseCanonicalShell(text: string | null, routeFamily?: string | null): CanonicalShell | null {
   if (!text) return null;
 
   const executiveBriefMatch = text.match(/<!--\s*BLOCK_EXECUTIVE_BRIEF\s*-->([\s\S]*?)<!--\s*\/BLOCK_EXECUTIVE_BRIEF\s*-->/);
@@ -454,12 +456,13 @@ function parseCanonicalShell(text: string | null): CanonicalShell | null {
   if (!coreReadMatch || !fullAnalysisMatch || !confidenceMatch || !deepViewMatch) return null;
 
   const coreRaw = coreReadMatch[1].trim();
+  const routeLabels = getCoreFieldLabels(routeFamily);
+  const extractionLabels = [routeLabels.field1, routeLabels.field2, routeLabels.field3, routeLabels.field4];
 
   function extractField(label: string, rawText: string): string | null {
     const lines = rawText.split("\n");
     let found = false;
     const collected: string[] = [];
-    const fieldLabels = ["BOTTOM LINE", "WHAT MATTERS MOST", "WHERE THIS GETS UNSTABLE", "WHEN THE ANSWER CHANGES"];
     for (let i = 0; i < lines.length; i++) {
       const trimmed = lines[i].trim().toUpperCase();
       if (trimmed === label.toUpperCase() || trimmed === label.toUpperCase() + ":") {
@@ -467,7 +470,7 @@ function parseCanonicalShell(text: string | null): CanonicalShell | null {
         continue;
       }
       if (found) {
-        if (fieldLabels.some(fl => trimmed === fl || trimmed === fl + ":")) break;
+        if (extractionLabels.some(fl => trimmed === fl.toUpperCase() || trimmed === fl.toUpperCase() + ":")) break;
         collected.push(lines[i]);
       }
     }
@@ -476,12 +479,12 @@ function parseCanonicalShell(text: string | null): CanonicalShell | null {
     return cleaned.length > 0 ? cleaned : null;
   }
 
-  const bottomLine = extractField("BOTTOM LINE", coreRaw);
-  const whatMattersMost = extractField("WHAT MATTERS MOST", coreRaw);
-  const whereUnstable = extractField("WHERE THIS GETS UNSTABLE", coreRaw);
-  const whenChanges = extractField("WHEN THE ANSWER CHANGES", coreRaw);
+  const field1 = extractField(routeLabels.field1, coreRaw);
+  const field2 = extractField(routeLabels.field2, coreRaw);
+  const field3 = extractField(routeLabels.field3, coreRaw);
+  const field4 = extractField(routeLabels.field4, coreRaw);
 
-  if (!bottomLine || !whatMattersMost || !whereUnstable || !whenChanges) return null;
+  if (!field1 || !field2 || !field3 || !field4) return null;
 
   const fullAnalysisContent = fullAnalysisMatch[1].trim();
   const confidenceContent = confidenceMatch[1].trim();
@@ -490,8 +493,9 @@ function parseCanonicalShell(text: string | null): CanonicalShell | null {
 
   return {
     hasCoreRead: true,
+    fieldLabels: [routeLabels.field1, routeLabels.field2, routeLabels.field3, routeLabels.field4],
     executiveBrief: executiveBriefMatch ? executiveBriefMatch[1].trim() || null : null,
-    coreRead: { bottomLine, whatMattersMost, whereUnstable, whenChanges },
+    coreRead: { field1, field2, field3, field4 },
     fullAnalysis: fullAnalysisContent,
     confidence: confidenceContent,
     deepView: deepViewMatch ? deepViewMatch[1].trim() || null : null,
@@ -533,13 +537,18 @@ function ExecutiveBriefBlock({ brief }: { brief: string }) {
 }
 
 function CoreReadBlock({ shell }: { shell: CanonicalShell }) {
-  const { coreRead } = shell;
-  const fields: { label: string; value: string | null; testId: string; accent: string }[] = [
-    { label: "Bottom Line", value: coreRead.bottomLine, testId: "core-bottom-line", accent: "#00e5ff" },
-    { label: "What Matters Most", value: coreRead.whatMattersMost, testId: "core-what-matters", accent: "rgba(0,229,255,0.75)" },
-    { label: "Where This Gets Unstable", value: coreRead.whereUnstable, testId: "core-unstable", accent: "rgba(255,191,0,0.85)" },
-    { label: "When the Answer Changes", value: coreRead.whenChanges, testId: "core-when-changes", accent: "rgba(239,68,68,0.8)" },
-  ];
+  const { coreRead, fieldLabels } = shell;
+  const accents = ["#00e5ff", "rgba(0,229,255,0.75)", "rgba(255,191,0,0.85)", "rgba(239,68,68,0.8)"];
+  const testIds = ["core-field-1", "core-field-2", "core-field-3", "core-field-4"];
+  const coreValues = [coreRead.field1, coreRead.field2, coreRead.field3, coreRead.field4];
+  const fields: { label: string; value: string | null; testId: string; accent: string }[] = fieldLabels.map(
+    (lbl, i) => ({
+      label: lbl.split(" ").map(w => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()).join(" "),
+      value: coreValues[i],
+      testId: testIds[i],
+      accent: accents[i],
+    }),
+  );
 
   return (
     <div
@@ -2863,7 +2872,7 @@ export default function SessionView() {
       : data;
 
   const briefData = parseProtocolBrief(effectiveData?.protocolOutput ?? null);
-  const canonicalShell = parseCanonicalShell(effectiveData?.protocolOutput ?? null);
+  const canonicalShell = parseCanonicalShell(effectiveData?.protocolOutput ?? null, effectiveData?.routeProfile ?? null);
 
   // isHardWithheld is server-authoritative (computed in routes.ts); no client re-derivation needed.
   const isHardWithheld = !!effectiveData.isHardWithheld;
