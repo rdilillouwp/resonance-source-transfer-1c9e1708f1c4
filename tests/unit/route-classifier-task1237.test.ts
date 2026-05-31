@@ -92,6 +92,32 @@ describe("Task #1237 — other grounded prompts keep their prior classification"
     8: "research_analysis_evidence",   // FIXED by Task #1239 (was symbolic_creative_platform)
     9: "research_analysis_evidence",   // FIXED by Task #1239 (was advisory fallback)
     10: "personal_advisory_reflection", // safe fallback — fixture intent already advisory
+    // Task #1772 expansion — prompts 11–35 added to the fixture
+    11: "personal_advisory_reflection", // career promotion — personal signals dominate
+    12: "personal_advisory_reflection", // estate/bereavement — bereavement override
+    13: "personal_advisory_reflection", // consumer phone — consumer product override
+    14: "personal_advisory_reflection", // relationship/partner decision
+    15: "personal_advisory_reflection", // personal health decision
+    16: "personal_advisory_reflection", // relocation — my life/family signals
+    17: "personal_advisory_reflection", // consumer appliance — consumer product override
+    18: "decision_ethics_tradeoff",     // business build-vs-buy
+    19: "decision_ethics_tradeoff",     // layoff ethics
+    20: "decision_ethics_tradeoff",     // environmental vs economic obligations
+    21: "decision_ethics_tradeoff",     // data privacy ethics decision
+    22: "decision_ethics_tradeoff",     // algorithmic hiring bias ethics
+    23: "research_analysis_evidence",   // gut microbiome research
+    24: "research_analysis_evidence",   // climate science evidence
+    25: "research_analysis_evidence",   // melatonin/sleep research
+    26: "research_analysis_evidence",   // exercise and mental health research
+    27: "research_analysis_evidence",   // economic inequality empirical evidence
+    28: "research_analysis_evidence",   // vaccine efficacy epidemiology
+    29: "symbolic_creative_platform",   // Pink Floyd album symbolism
+    30: "symbolic_creative_platform",   // The Road novel literary themes
+    31: "symbolic_creative_platform",   // 2001: A Space Odyssey film symbolism
+    32: "symbolic_creative_platform",   // T.S. Eliot poetry symbolism
+    33: "diagnostic_software_architecture", // PostgreSQL performance regression
+    34: "diagnostic_software_architecture", // API gateway latency spikes
+    35: "diagnostic_software_architecture", // Node.js memory leak
   };
 
   for (const p of GROUNDED_PROMPTS) {

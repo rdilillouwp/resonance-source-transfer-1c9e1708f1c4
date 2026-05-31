@@ -258,11 +258,14 @@ describe("Task #1227 — validateSynthesisCandidate failure-class coverage", () 
 // ─────────────────────────────────────────────────────────────────────────
 
 describe("Task #1227 — validator passes substantive candidates for every grounded prompt", () => {
-  it("validates exactly 10 grounded prompts", () => {
-    expect(GROUNDED_PROMPTS).toHaveLength(10);
+  it("fixture has 35 grounded prompts (10 original + 25 added in Task #1772)", () => {
+    expect(GROUNDED_PROMPTS).toHaveLength(35);
   });
 
-  for (const p of GROUNDED_PROMPTS) {
+  // Candidate-level contract validation is only defined for the original 10 prompts
+  // (GOOD_CANDIDATE_BY_PROMPT covers indices 1–10). The 25 new prompts added in
+  // Task #1772 are covered by route-classifier-task1772.test.ts.
+  for (const p of GROUNDED_PROMPTS.filter(q => q.idx <= 10)) {
     it(`prompt ${p.idx} (${p.expectedRouteFamily}) — substantive candidate passes contract`, () => {
       const candidate = GOOD_CANDIDATE_BY_PROMPT[p.idx];
       expect(candidate, `missing GOOD_CANDIDATE_BY_PROMPT[${p.idx}]`).toBeTruthy();
@@ -286,7 +289,11 @@ describe("Task #1227 — validator passes substantive candidates for every groun
 // ─────────────────────────────────────────────────────────────────────────
 
 describe("Task #1227 — selectAndBuildSynthesisPrompt selects the correct per-route builder", () => {
-  for (const p of GROUNDED_PROMPTS) {
+  // Scoped to original 10 prompts: the switch below only covers the three
+  // builders present in the original fixture; symbolic and diagnostic builders
+  // are not tested here. Task #1772 prompts (11–35) are covered by the new
+  // route-classifier regression suite.
+  for (const p of GROUNDED_PROMPTS.filter(q => q.idx <= 10)) {
     it(`prompt ${p.idx} → routeProfile=${p.expectedRouteFamily} renders the route-specific contract`, () => {
       const built = selectAndBuildSynthesisPrompt(makeSynthesisInput(p));
 

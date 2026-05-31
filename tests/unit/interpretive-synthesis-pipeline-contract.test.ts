@@ -194,11 +194,14 @@ function makeBaseResult(
 // ─────────────────────────────────────────────────────────────────────────
 
 describe("Task #1227 — pipeline contract: 10 grounded prompts × 4 outcomes", () => {
-  it("validates exactly 10 grounded prompts in the shared fixture", () => {
-    expect(GROUNDED_PROMPTS).toHaveLength(10);
+  it("fixture has 35 grounded prompts (10 original + 25 added in Task #1772)", () => {
+    expect(GROUNDED_PROMPTS).toHaveLength(35);
   });
 
-  for (const p of GROUNDED_PROMPTS) {
+  // Scoped to the original 10 prompts: SUBSTANTIVE_CANDIDATE_BY_PROMPT is only
+  // defined for indices 1–10. The 25 new prompts are covered by the route-
+  // classifier regression suite (route-classifier-task1772.test.ts).
+  for (const p of GROUNDED_PROMPTS.filter(q => q.idx <= 10)) {
     describe(`prompt ${p.idx} (${p.expectedRouteFamily})`, () => {
       const input = makeSynthesisInput(p);
 
@@ -324,7 +327,8 @@ describe("Task #1227 — pipeline contract aggregate invariants", () => {
 
   it("every grounded prompt produces a substantive candidate that the gate publishes", () => {
     let publishedCount = 0;
-    for (const p of GROUNDED_PROMPTS) {
+    // Filter to original 10: SUBSTANTIVE_CANDIDATE_BY_PROMPT is only defined for idx 1–10.
+    for (const p of GROUNDED_PROMPTS.filter(q => q.idx <= 10)) {
       const candidate = SUBSTANTIVE_CANDIDATE_BY_PROMPT[p.idx];
       const out = applySynthesisCandidateContract(
         makeBaseResult(candidate),
@@ -519,7 +523,10 @@ describe("Task #1227 — pipeline contract aggregate invariants", () => {
 // ─────────────────────────────────────────────────────────────────────────
 
 describe("Task #1227 — end-to-end pipeline: contract gate → resolveFinalPublicAnswer", () => {
-  for (const p of GROUNDED_PROMPTS) {
+  // Scoped to original 10 prompts: SUBSTANTIVE_CANDIDATE_BY_PROMPT is only defined
+  // for indices 1–10. The 25 new Task #1772 prompts are covered by the route-
+  // classifier regression suite (route-classifier-task1772.test.ts).
+  for (const p of GROUNDED_PROMPTS.filter(q => q.idx <= 10)) {
     describe(`prompt ${p.idx} (${p.expectedRouteFamily})`, () => {
       const input = makeSynthesisInput(p);
 
@@ -687,7 +694,8 @@ describe("Task #1227 — end-to-end pipeline: contract gate → resolveFinalPubl
     });
   }
 
-  // Aggregate end-to-end invariants over all 10 prompts × 4 scenarios.
+  // Aggregate end-to-end invariants over the original 10 prompts × 4 scenarios.
+  // (The 25 new Task #1772 prompts are covered by route-classifier-task1772.test.ts.)
   it("aggregate: 10 substantive prompts publish; 30 failure scenarios propagate synthesisFailureClass through the resolver; zero baseline-fallback short-circuits", () => {
     let publishedSubstantive = 0;
     let baselineFallbacks = 0;
@@ -695,7 +703,7 @@ describe("Task #1227 — end-to-end pipeline: contract gate → resolveFinalPubl
     let synthesisClassPropagatedCount = 0;
     let nonCanonicalWithholds = 0;
 
-    for (const p of GROUNDED_PROMPTS) {
+    for (const p of GROUNDED_PROMPTS.filter(q => q.idx <= 10)) {
       const input = makeSynthesisInput(p);
       const candidates: Array<{ kind: string; build: () => SynthesisResult }> = [
         { kind: "substantive", build: () => makeBaseResult(wrapInCanonicalShell(SUBSTANTIVE_CANDIDATE_BY_PROMPT[p.idx]!)) },
