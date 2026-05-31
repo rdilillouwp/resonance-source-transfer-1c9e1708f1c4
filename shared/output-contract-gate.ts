@@ -1,3 +1,5 @@
+import { getCoreFieldLabels } from "./route-shell-labels";
+
 // ═══════════════════════════════════════════════════════════════════════════
 // FINAL OUTPUT QUALITY GATE — Task #1284
 //
@@ -450,8 +452,9 @@ export function attemptOutputContractRepair(
     routeFamily === "personal_advisory_reflection"
   ) {
     if (!CONDITIONAL_REASONING_RX.test(repaired)) {
+      const field4Label = getCoreFieldLabels("personal_advisory_reflection").field4;
       repaired +=
-        "\n\nWHAT WOULD SHIFT THIS: This framing applies in the current context. " +
+        `\n\n${field4Label}: This framing applies in the current context. ` +
         "If circumstances shift materially — including external pressure, new information, " +
         "or a change in priorities — revisit this reasoning with the updated constraints.";
     }

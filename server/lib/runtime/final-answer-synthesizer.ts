@@ -68,7 +68,7 @@ import {
   type SynthesisRouteFamily,
 } from "../../../shared/synthesis-failure";
 import { applyFinalLanguageSharpening } from "./final-language-sharpening";
-import { getCoreFieldLabels } from "../../../shared/route-shell-labels";
+import { getCoreFieldLabels, buildRouteCanonicalShell, isKnownRouteShellFamily } from "../../../shared/route-shell-labels";
 import { COMPOUND_MARKERS_RE, isBottomLineRichSingle, isBottomLineNearMissRich } from "./synthesis-quality-utils";
 import {
   beginSynthesisStep as _beginStep,
@@ -275,6 +275,9 @@ export interface PromptCompositionManifest {
   boundedSymbolicBlockInjected: false;
   toneFramingInjected: boolean;
   routePolicyUsed: string | null;
+  routeShellFamily: string | null;
+  coreReadLabels: [string, string, string, string] | null;
+  usedGenericShell: boolean;
 }
 
 interface QualityCheckResult {
@@ -1876,87 +1879,9 @@ const SYNTHESIS_SYSTEM_PROMPT = "You are a high-fidelity cognitive translator. Y
 // headings tailored to the given routeFamily. Falls back to decision labels
 // for unknown or empty families.
 function buildCanonicalResponseShell(routeFamily: string): string {
-  const { field1, field1Desc, field2, field2Desc, field3, field3Desc, field4, field4Desc } = getCoreFieldLabels(routeFamily);
-  return `OUTPUT STRUCTURE REQUIREMENT (MANDATORY — EVERY RESPONSE):
-
-Structure your final output using EXACTLY these five delimiter-marked blocks. All delimiters must appear on their own line. No exceptions.
-
-<!-- BLOCK_EXECUTIVE_BRIEF -->
-[2–3 plain-English sentences written for a first-time non-technical reader — an executive who has no prior knowledge of this system. This block must state: (1) the verdict — what the answer is, stated plainly; (2) the main driver — the primary reason behind it; (3) the confidence posture — whether this conclusion is decisive, high-confidence, probabilistic, or limited by incomplete input. Write in calm, direct prose. No internal protocol terms. No uppercase-only headings. No jargon. No hype. No brand-poetic language. No stacked abstractions. The confidence posture must accurately reflect the actual conclusion strength — do NOT upgrade a probabilistic or input-limited conclusion into a definitive-sounding statement.]
-<!-- /BLOCK_EXECUTIVE_BRIEF -->
-
-<!-- BLOCK_CORE_READ -->
-${field1}
-[${field1Desc}]
-
-${field2}
-[${field2Desc}]
-
-${field3}
-[${field3Desc}]
-
-${field4}
-[${field4Desc}]
-<!-- /BLOCK_CORE_READ -->
-
-<!-- BLOCK_FULL_ANALYSIS -->
-[Full analytical content here — substantive reasoning, depth appropriate to question complexity.
- This section must NOT repeat what was in Core Read.
- This section is non-redundant: no paraphrasing of the Core Read conclusions.
- Route-aware: for decisional questions include decision logic and risk analysis; for factual questions be concise; for strategic questions address the leverage point; for creative/psychological use appropriate voice.
- Minimum 4 substantive sentences of real analysis if this is a decisional or strategic question.
- No section headers that repeat BLOCK_CORE_READ fields.]
-<!-- /BLOCK_FULL_ANALYSIS -->
-
-<!-- BLOCK_CONFIDENCE -->
-[Plain-language confidence and fragility statement.
- State what the analysis can be trusted on, and where it is most fragile.
- No technical terminology. No jargon. Write as if explaining to the person making the decision.
- 2-4 sentences maximum.]
-<!-- /BLOCK_CONFIDENCE -->
-
-<!-- BLOCK_DEEP_VIEW -->
-[Extended depth content: supporting evidence, additional context, edge cases, cross-implications.
- This is the deepest layer — include everything that adds value but isn't essential to the Core Read or Full Analysis.
- This block will be collapsed by default in the UI — write accordingly: it should reward readers who want maximum depth, not repeat what's already above.
- No minimum length requirement — can be empty if nothing substantive to add.]
-<!-- /BLOCK_DEEP_VIEW -->
-
-ABSOLUTE REQUIREMENTS FOR CANONICAL SHELL:
-- All five block markers MUST appear in every output, in order
-- BLOCK_EXECUTIVE_BRIEF must always appear first — it is a 2–3 sentence plain-English summary written for a non-technical executive reader
-- BLOCK_CORE_READ must always appear second
-- ${field1}, ${field2}, ${field3}, and ${field4} must all appear inside BLOCK_CORE_READ
-- BLOCK_FULL_ANALYSIS must not repeat or paraphrase BLOCK_CORE_READ — it extends and deepens
-- BLOCK_CONFIDENCE uses plain human language — no analytical jargon
-- BLOCK_DEEP_VIEW is for extended depth only — not a summary
-
-BANNED CHATBOT PHRASES (never use in any block):
-- "Based on the information provided"
-- "Based on your input"
-- "It appears that"
-- "In conclusion"
-- "To summarize"
-- "I hope this helps"
-- "As an AI"
-- "It's worth noting that"
-- "It is important to note"
-- "There are several factors"
-- "Generally speaking"
-- "In today's world"
-
-BANNED INTERNAL LANGUAGE (never use in any block):
-- enforcement, contradiction scan, quality gate, route family, pipeline
-- ADES, CDL, synthesis layer, phase output, decision engine
-- "the system", "the protocol", "analysis process", "our analysis"
-
-GROUNDING REQUIREMENT (mandatory for all sections):
-- Reference named facts, entities, constraints, or tradeoffs from the original input
-- Avoid generic decision-theory labels ("reversibility", "time sensitivity", "dominant constraint") unless grounded in the user's specific context
-- Do not use abstract framework phrases as standalone section content
-- Do not pad missing evidence with universal advice or filler
-- If the available signal is insufficient to make a section specific, say so briefly instead of inventing or using generic filler`;
+  return buildRouteCanonicalShell(routeFamily);
 }
+
 
 
 function buildInteractionWeighting(signal: string | null | undefined): string {
@@ -3029,6 +2954,56 @@ ${FINAL_CHECK}
 No phase references. No internal labels. No process commentary.`;
 }
 
+function buildFactualRetrievalGroundedPrompt(input: SynthesisInput): string {
+  const { phaseContent, structuralHintsBlock } = collectPhaseContentForRoutePrompt(input);
+  const header = buildRoutePromptHeader(input, phaseContent, structuralHintsBlock);
+  const documentStructureAnchor = buildDocumentStructureAnchor(input);
+
+  return `${documentStructureAnchor}${_buildAssGoverningPreamble1576(input)}${header}
+ROUTE-SPECIFIC CONTRACT — FACTUAL RETRIEVAL & GROUNDED RESPONSE:
+- DIRECT ANSWER: State the factual answer clearly and without unnecessary preamble.
+- GROUNDING: Every factual claim must be grounded in the source material or established knowledge. No speculation presented as fact.
+- PRECISION: Where uncertainty exists, state it explicitly and bound it — do not smooth over it.
+- SCOPE: Answer what was asked. Do not expand into tangential analysis unless it directly illuminates the core fact.
+- ROUTE-SPECIFIC FLAVOR: For factual lookups, the user wants the fact — not a framework for thinking about the fact. Lead with the answer, then support it.
+
+${ROUTE_CANDIDATE_CONTRACT_NOTE()}
+
+${buildCanonicalResponseShell("factual_retrieval_grounded")}
+
+YOUR TASK:
+Write the substantive factual response. Use the canonical five-block structure above. Lead with the direct answer — the reader should know the fact in the first sentence of Core Read.
+
+${FINAL_CHECK}
+
+No phase references. No internal labels. No process commentary.`;
+}
+
+function buildComparativeAnalysisStructuredPrompt(input: SynthesisInput): string {
+  const { phaseContent, structuralHintsBlock } = collectPhaseContentForRoutePrompt(input);
+  const header = buildRoutePromptHeader(input, phaseContent, structuralHintsBlock);
+  const documentStructureAnchor = buildDocumentStructureAnchor(input);
+
+  return `${documentStructureAnchor}${_buildAssGoverningPreamble1576(input)}${header}
+ROUTE-SPECIFIC CONTRACT — COMPARATIVE ANALYSIS:
+- VERDICT FIRST: State which option, approach, or item comes out ahead and the primary reason why.
+- FACTOR-BY-FACTOR: Identify the specific factors that drive the difference. Name each factor and explain why it matters to the comparison.
+- TRADEOFF CLARITY: Where the result is context-dependent, name the conditions explicitly — do not hedge without specifying the condition.
+- SPECIFICITY: Compare the actual options presented. Do not abstract into generic "pros and cons" without grounding them in the specific comparison at hand.
+- ROUTE-SPECIFIC FLAVOR: Comparative analysis must produce a result — not a balanced summary. Commit to a comparison outcome and state what would flip it.
+
+${ROUTE_CANDIDATE_CONTRACT_NOTE()}
+
+${buildCanonicalResponseShell("comparative_analysis_structured")}
+
+YOUR TASK:
+Write the substantive comparative analysis. Use the canonical five-block structure above. Deliver a clear comparison outcome — the reader should know which option wins and why from the Core Read.
+
+${FINAL_CHECK}
+
+No phase references. No internal labels. No process commentary.`;
+}
+
 function collectPhaseContentForRoutePrompt(input: SynthesisInput): { phaseContent: string; structuralHintsBlock: string } {
   // Task #1564 — Defense-in-depth: reject obvious invalid artifacts even if
   // the upstream gate in finalizeSession() missed them (old logs, direct test
@@ -3100,7 +3075,9 @@ export function selectAndBuildSynthesisPrompt(input: SynthesisInput): string {
     lockedId === "personal_advisory_reflection" ||
     lockedId === "decision_ethics_tradeoff" ||
     lockedId === "research_analysis_evidence" ||
-    lockedId === "symbolic_creative_platform"
+    lockedId === "symbolic_creative_platform" ||
+    lockedId === "factual_retrieval_grounded" ||
+    lockedId === "comparative_analysis_structured"
       ? lockedId
       : fallbackId;
   switch (dispatchId) {
@@ -3112,6 +3089,10 @@ export function selectAndBuildSynthesisPrompt(input: SynthesisInput): string {
       return buildResearchAnalysisEvidencePrompt(input);
     case "symbolic_creative_platform":
       return buildSymbolicCreativePlatformPrompt(input);
+    case "factual_retrieval_grounded":
+      return buildFactualRetrievalGroundedPrompt(input);
+    case "comparative_analysis_structured":
+      return buildComparativeAnalysisStructuredPrompt(input);
     default:
       return buildSynthesisPrompt(input);
   }
@@ -3130,6 +3111,8 @@ const _DISPATCH_BUILDERS = new Set([
   "decision_ethics_tradeoff",
   "research_analysis_evidence",
   "symbolic_creative_platform",
+  "factual_retrieval_grounded",
+  "comparative_analysis_structured",
 ]);
 
 const _ROUTE_POLICY_MAP: Record<string, string> = {
@@ -3137,6 +3120,8 @@ const _ROUTE_POLICY_MAP: Record<string, string> = {
   decision_ethics_tradeoff: "embed_uncertainty",
   research_analysis_evidence: "conditional",
   symbolic_creative_platform: "open",
+  factual_retrieval_grounded: "direct",
+  comparative_analysis_structured: "verdict_first",
 };
 
 export function buildPromptCompositionManifest(input: SynthesisInput): PromptCompositionManifest {
@@ -3148,7 +3133,9 @@ export function buildPromptCompositionManifest(input: SynthesisInput): PromptCom
     lockedId === "personal_advisory_reflection" ||
     lockedId === "decision_ethics_tradeoff" ||
     lockedId === "research_analysis_evidence" ||
-    lockedId === "symbolic_creative_platform"
+    lockedId === "symbolic_creative_platform" ||
+    lockedId === "factual_retrieval_grounded" ||
+    lockedId === "comparative_analysis_structured"
       ? lockedId
       : fallbackId;
   // Report the actual builder name only when it maps to a registered route-specific builder;
@@ -3175,6 +3162,9 @@ export function buildPromptCompositionManifest(input: SynthesisInput): PromptCom
   // routePolicyUsed is keyed by the recognized builder name (never by a legacy tier string).
   const routePolicyUsed = _ROUTE_POLICY_MAP[builderUsed] ?? null;
 
+  const knownShell = isKnownRouteShellFamily(builderUsed);
+  const routeLabels = knownShell ? getCoreFieldLabels(builderUsed) : null;
+
   return {
     builderUsed,
     ASSActive: assActive,
@@ -3191,6 +3181,11 @@ export function buildPromptCompositionManifest(input: SynthesisInput): PromptCom
     boundedSymbolicBlockInjected: false,
     toneFramingInjected,
     routePolicyUsed,
+    routeShellFamily: knownShell ? builderUsed : null,
+    coreReadLabels: routeLabels
+      ? [routeLabels.field1, routeLabels.field2, routeLabels.field3, routeLabels.field4]
+      : null,
+    usedGenericShell: !knownShell,
   };
 }
 

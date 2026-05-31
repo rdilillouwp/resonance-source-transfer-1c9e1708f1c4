@@ -102,7 +102,7 @@ export function checkPersonalAdvisoryStructure(
 ): PersonalAdvisoryStructureResult {
   // Canonical shell outputs are structurally compliant by construction.
   // The shell enforces BOTTOM LINE, WHAT MATTERS MOST, WHERE THIS GETS
-  // UNSTABLE, and WHEN THE ANSWER CHANGES — satisfying all three required
+  // UNSTABLE, and WHAT WOULD SHIFT THIS — satisfying all three required
   // elements. Skip pattern checks to prevent false failures and unnecessary
   // expansion passes on well-structured synthesis output.
   if (CANONICAL_SHELL_MARKER.test(output)) {

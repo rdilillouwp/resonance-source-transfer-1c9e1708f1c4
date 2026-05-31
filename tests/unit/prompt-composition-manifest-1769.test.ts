@@ -238,14 +238,17 @@ describe("buildPromptCompositionManifest — Task #1769", () => {
         "ASSActive",
         "boundedSymbolicBlockInjected",
         "builderUsed",
+        "coreReadLabels",
         "discardBlockInjected",
         "discardMode",
         "dominantConstraintInjected",
         "governingBlockInjected",
         "routePolicyUsed",
+        "routeShellFamily",
         "secondaryFramesPreserved",
         "symbolicBlockInjected",
         "toneFramingInjected",
+        "usedGenericShell",
       ];
       expect(keys).toEqual(expected.sort());
     });

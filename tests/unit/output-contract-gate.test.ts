@@ -574,7 +574,8 @@ describe("attemptOutputContractRepair", () => {
       ANSWERABLE_PROMPT,
       "personal_advisory_reflection",
     );
-    expect(repaired).toMatch(/WHEN THE ANSWER CHANGES|when the answer changes|WHAT WOULD SHIFT THIS|what would shift this/i);
+    expect(repaired).toMatch(/WHAT WOULD SHIFT THIS/i);
+    expect(repaired).not.toMatch(/WHEN THE ANSWER CHANGES/i);
     expect(repaired).toMatch(/if .{5,}→|if .{5,}; if not/i);
   });
 
