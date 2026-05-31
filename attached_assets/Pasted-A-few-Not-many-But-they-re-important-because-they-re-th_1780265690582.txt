@@ -1,0 +1,201 @@
+A few. Not many. But they’re important because they’re the kinds of things that bite you 3 months later and make you wonder why the behavior drifted.
+
+1. You’re changing a core semantic contract — version it
+
+Right now you’re replacing:
+
+PASS / FAIL
+
+with:
+
+PASS / CONDITIONAL / FAIL
+
+That’s a protocol contract change.
+
+I’d add:
+
+deterministicCognitionVersion = "v2"
+
+or equivalent metadata somewhere in the audit trail.
+
+Not because the code needs it.
+
+Because six months from now you’ll be comparing old runs and new runs and wondering:
+
+Why did session 18274 fail?
+Why did session 26401 advisory?
+
+You need to know which semantics were active.
+
+⸻
+
+2. Define tie-breaking for conditional selection
+
+Step 4 says:
+
+Select highest-scoring CONDITIONAL hypothesis
+
+Good.
+
+But what if:
+
+H1 = 7.05
+H2 = 7.05
+
+The task doesn’t say.
+
+Add:
+
+Tie-breaking behavior must remain deterministic and reproducible.
+Use existing hypothesis ordering if scores are equal.
+
+Otherwise you’ll get run-to-run drift.
+
+⸻
+
+3. Protect against conditional inflation
+
+This is the biggest thing I’d add.
+
+Right now:
+
+scenario_failure
+→ conditional
+
+Good.
+
+But what stops future developers from turning everything into conditional?
+
+Nothing.
+
+Add an instrumentation assertion:
+
+FAIL outcome rate must not collapse toward zero.
+Contradiction-driven FAIL outcomes
+and inferior-explanation-driven FAIL outcomes
+must remain materially present after deployment.
+
+Not a hard percentage.
+
+Just explicit monitoring.
+
+Otherwise people celebrate:
+
+Publication rate up 40%
+
+while accidentally neutering adversarial review.
+
+⸻
+
+4. Make fragilitySignals auditable
+
+Right now:
+
+fragilitySignals: string[]
+
+Good.
+
+But add:
+
+If verdict=conditional,
+fragilitySignals must be persisted in audit data.
+
+Not just propagated.
+
+Persisted.
+
+Otherwise debugging future publication behavior becomes impossible.
+
+⸻
+
+5. Define interaction with confidence caps
+
+You currently say:
+
+CONDITIONAL
+→ medium ceiling
+
+Good.
+
+But add:
+
+Medium ceiling means:
+the adversarial layer may not elevate confidence above medium.
+Other downstream systems remain free to lower confidence further.
+
+This prevents somebody later interpreting:
+
+conditional = exactly medium
+
+which is not what you want.
+
+⸻
+
+6. Add a synthetic test that mirrors the real bug
+
+The regression sessions are good.
+
+But I’d add one explicit fixture:
+
+scenario_failure=true
+contradiction=false
+inferior_explanation=false
+unsupported_assumption=false
+composite_score=7.05
+
+Expected:
+
+conditional
+selected
+advisory
+not degraded
+
+Because that is literally the failure pattern that triggered the investigation.
+
+⸻
+
+7. One wording change in Step 7
+
+Current:
+
+CONDITIONAL → certification capped at advisory
+
+I’d make it:
+
+CONDITIONAL → may not exceed advisory solely on the basis of adversarial evaluation.
+
+Why?
+
+Because if you later add stronger evidence synthesis, cross-phase convergence, source-backed factual verification, etc., you’ve left yourself room.
+
+Hard-coding:
+
+conditional can NEVER certify
+
+might be too rigid.
+
+I don’t know your intended publication philosophy, but I would think carefully about freezing that forever.
+
+⸻
+
+My overall assessment
+
+Originally this task was maybe:
+
+70% diagnosis
+30% implementation
+
+Now it’s:
+
+95% implementation-ready
+
+The remaining improvements are mostly:
+
+* future-proofing
+* auditability
+* determinism
+* preventing future semantic drift
+
+Not fixing the current bug.
+
+The current bug is very clearly specified now. The remaining suggestions are there to make sure nobody accidentally “fixes” it again in the opposite direction a year from now.

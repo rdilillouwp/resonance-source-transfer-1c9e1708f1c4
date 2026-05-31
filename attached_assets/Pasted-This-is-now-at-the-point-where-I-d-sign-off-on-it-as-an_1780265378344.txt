@@ -1,0 +1,100 @@
+This is now at the point where I’d sign off on it as an engineering task.
+
+The only thing I would still add—and this is important because of your patent boundary—is a Non-Regression Invariant Section.
+
+Right now the task explains what to change. It does not explicitly define what must remain true after the change.
+
+That leaves room for a future engineer to “fix” the bug by weakening enforcement.
+
+Add this section:
+
+12. Non-Regression Invariants (Patent-Critical)
+
+The purpose of this task is to correct adversarial verdict semantics.
+
+The purpose is NOT to weaken challenge, validation, governance, certification, or publication controls.
+
+The following invariants are mandatory and must remain true after implementation:
+
+Adversarial Evaluation Remains Mandatory
+
+Every hypothesis must still undergo adversarial review.
+
+No hypothesis may bypass adversarial evaluation.
+
+Contradictions Remain Disqualifying
+
+A contradictory hypothesis must continue to produce FAIL.
+
+This task must not create any path where contradiction becomes CONDITIONAL or PASS.
+
+Inferior Explanations Remain Disqualifying
+
+A hypothesis that is clearly dominated by a superior explanation must continue to produce FAIL.
+
+Null Selection Still Exists
+
+The protocol must retain the ability to produce:
+
+selected_hypothesis_id = null
+
+when no viable hypothesis exists.
+
+This task only changes when that state is reached.
+
+It must not eliminate it.
+
+Certification Controls Remain Intact
+
+This task must not allow conditional hypotheses to bypass existing publication, certification, or governance controls.
+
+Conditional hypotheses become advisory-capable.
+
+They do not become automatically certifiable.
+
+Publication Controls Remain Intact
+
+TruthIntegrityGate, publication authority, finalization gates, and output authority remain authoritative.
+
+No publication control may be bypassed by this task.
+
+Fragility Remains Visible
+
+Conditional hypotheses must retain visible fragility information.
+
+The protocol must not hide reversal conditions merely to increase publication rates.
+
+Instrumentation Must Demonstrate Semantic Correction
+
+Success is not measured by higher publication rates alone.
+
+Success is measured by:
+
+* Conditional outcomes increasing where scenario_failure previously produced FAIL
+* Contradiction outcomes remaining unchanged
+* Null-selection rates decreasing only where conditional hypotheses were incorrectly discarded
+* No increase in contradiction-based publication
+
+Any implementation that increases publication rates by weakening contradiction enforcement is incorrect.
+
+Why I would add that:
+
+Because the task is now changing a foundational cognitive classification layer.
+
+The risk is not that somebody implements it incorrectly.
+
+The risk is that six months from now somebody reads the task and decides:
+
+“Oh, this was the task where we loosened the adversarial system.”
+
+That is not what you’re doing.
+
+You’re correcting a category error:
+
+could fail
+≠
+is invalid
+
+That distinction is entirely consistent with the architecture you’ve described for months and does not require weakening any of the challenge/governance concepts.
+
+With that invariant section added, I’d call #1778 implementation-ready. It is specific enough that two senior engineers should produce substantially the same behavior, and it is constrained enough that it shouldn’t drift into a patent-affecting redesign.
