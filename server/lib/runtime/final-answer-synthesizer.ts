@@ -68,6 +68,7 @@ import {
   type SynthesisRouteFamily,
 } from "../../../shared/synthesis-failure";
 import { applyFinalLanguageSharpening } from "./final-language-sharpening";
+import { getCoreFieldLabels } from "../../../shared/route-shell-labels";
 import { COMPOUND_MARKERS_RE, isBottomLineRichSingle, isBottomLineNearMissRich } from "./synthesis-quality-utils";
 import {
   beginSynthesisStep as _beginStep,
@@ -1870,7 +1871,13 @@ If this reads like a live operational dashboard → PASS`;
 
 const SYNTHESIS_SYSTEM_PROMPT = "You are a high-fidelity cognitive translator. You convert multi-phase analytical reasoning into precise, decisive final answers. You never expose internal process details. You prioritize the strongest conclusion over comprehensive coverage — unless the user explicitly asks for arguments on multiple sides or a balanced evaluation, in which case comprehensive coverage of all requested sides IS the correct answer. You match output shape to question shape. You answer the exact question asked, never a simpler or reframed version of it.";
 
-const CANONICAL_RESPONSE_SHELL = `OUTPUT STRUCTURE REQUIREMENT (MANDATORY — EVERY RESPONSE):
+// Task #1775 — Route-aware canonical shell builder.
+// Returns the canonical output structure requirement with BLOCK_CORE_READ
+// headings tailored to the given routeFamily. Falls back to decision labels
+// for unknown or empty families.
+function buildCanonicalResponseShell(routeFamily: string): string {
+  const { field1, field1Desc, field2, field2Desc, field3, field3Desc, field4, field4Desc } = getCoreFieldLabels(routeFamily);
+  return `OUTPUT STRUCTURE REQUIREMENT (MANDATORY — EVERY RESPONSE):
 
 Structure your final output using EXACTLY these five delimiter-marked blocks. All delimiters must appear on their own line. No exceptions.
 
@@ -1879,19 +1886,17 @@ Structure your final output using EXACTLY these five delimiter-marked blocks. Al
 <!-- /BLOCK_EXECUTIVE_BRIEF -->
 
 <!-- BLOCK_CORE_READ -->
-BOTTOM LINE
-[The core conclusion in 2–4 sentences. State the answer directly. Include the primary reason it is correct. Include the main consequence of acting on it. No hedging, no softening, no conditional framing unless the condition is the core of the answer.]
+${field1}
+[${field1Desc}]
 
-WHAT MATTERS MOST
-[3–5 decision-driver bullets — the factors that actually determine the outcome. Each bullet names one specific factor and states why it matters. Use "- " prefix for each bullet. Do NOT use prose paragraphs here. Example:
-- [Factor]: [Why it determines the outcome]
-- [Factor]: [Why it determines the outcome]]
+${field2}
+[${field2Desc}]
 
-WHERE THIS GETS UNSTABLE
-[The specific condition or assumption under which this analysis breaks or becomes unreliable. 1–3 sentences. Name the condition exactly — do not speak in generalities.]
+${field3}
+[${field3Desc}]
 
-WHEN THE ANSWER CHANGES
-[The exact trigger — a specific event, data point, or threshold — that would reverse or materially shift the conclusion. 1–3 sentences. Be specific about what would have to be true for the answer to differ.]
+${field4}
+[${field4Desc}]
 <!-- /BLOCK_CORE_READ -->
 
 <!-- BLOCK_FULL_ANALYSIS -->
@@ -1921,7 +1926,7 @@ ABSOLUTE REQUIREMENTS FOR CANONICAL SHELL:
 - All five block markers MUST appear in every output, in order
 - BLOCK_EXECUTIVE_BRIEF must always appear first — it is a 2–3 sentence plain-English summary written for a non-technical executive reader
 - BLOCK_CORE_READ must always appear second
-- BOTTOM LINE, WHAT MATTERS MOST, WHERE THIS GETS UNSTABLE, and WHEN THE ANSWER CHANGES must all appear inside BLOCK_CORE_READ
+- ${field1}, ${field2}, ${field3}, and ${field4} must all appear inside BLOCK_CORE_READ
 - BLOCK_FULL_ANALYSIS must not repeat or paraphrase BLOCK_CORE_READ — it extends and deepens
 - BLOCK_CONFIDENCE uses plain human language — no analytical jargon
 - BLOCK_DEEP_VIEW is for extended depth only — not a summary
@@ -1951,6 +1956,7 @@ GROUNDING REQUIREMENT (mandatory for all sections):
 - Do not use abstract framework phrases as standalone section content
 - Do not pad missing evidence with universal advice or filler
 - If the available signal is insufficient to make a section specific, say so briefly instead of inventing or using generic filler`;
+}
 
 
 function buildInteractionWeighting(signal: string | null | undefined): string {
@@ -2679,7 +2685,7 @@ Detect narrative bias: "miss the window", "now or never", "this is how winners t
 RULE 8 — FINAL INTEGRITY:
 Before returning: verify (1) DECISION aligns with top constraint, (2) not driven by opportunity bias, (3) PRIMARY RISK matches constraint, (4) no contradiction between reasoning and decision. If any fail → regenerate.
 
-${CANONICAL_RESPONSE_SHELL}
+${buildCanonicalResponseShell(input.lockedRouteFamily || input.routeProfile || "")}
 
 YOUR TASK:
 Extract the strongest conclusions from the deep analysis. Use the canonical five-block structure above (Executive Brief first, then Core Read, Full Analysis, Confidence & Fragility, Deep View). Let the shape of the question determine the depth and voice — the structure is mandatory, the content adapts.
@@ -2939,7 +2945,7 @@ ${sharedBullets}
 
 ${ROUTE_CANDIDATE_CONTRACT_NOTE()}
 
-${CANONICAL_RESPONSE_SHELL}
+${buildCanonicalResponseShell("personal_advisory_reflection")}
 
 YOUR TASK:
 Write the substantive interpretive / advisory response. Use the canonical five-block structure above. Let the reflective shape of the question determine voice — quiet, direct, grounded.
@@ -2965,7 +2971,7 @@ ROUTE-SPECIFIC CONTRACT — SYMBOLIC & CREATIVE ANALYSIS:
 
 ${ROUTE_CANDIDATE_CONTRACT_NOTE()}
 
-${CANONICAL_RESPONSE_SHELL}
+${buildCanonicalResponseShell("symbolic_creative_platform")}
 
 YOUR TASK:
 Write the substantive symbolic/creative interpretive response. Use the canonical five-block structure above. Be specific about the symbols and their function — do not produce aesthetic appreciation without interpretive content.
@@ -2989,7 +2995,7 @@ ${sharedBullets}
 
 ${ROUTE_CANDIDATE_CONTRACT_NOTE()}
 
-${CANONICAL_RESPONSE_SHELL}
+${buildCanonicalResponseShell("decision_ethics_tradeoff")}
 
 YOUR TASK:
 Write the substantive ethical / decision response. Use the canonical five-block structure above. Be explicit about the values in tension and the recommended framing.
@@ -3013,7 +3019,7 @@ ${sharedBullets}
 
 ${ROUTE_CANDIDATE_CONTRACT_NOTE()}
 
-${CANONICAL_RESPONSE_SHELL}
+${buildCanonicalResponseShell("research_analysis_evidence")}
 
 YOUR TASK:
 Write the substantive analytical response. Use the canonical five-block structure above. Land a defensible conclusion, not a survey.
@@ -3287,7 +3293,7 @@ STANDARD AI RESPONSE (for reference):
 ${input.standardOutput.slice(0, 4000)}
 ${interactionBlock}
 ${buildRouteSpecificContractTail(input.routeProfile)}
-${CANONICAL_RESPONSE_SHELL}
+${buildCanonicalResponseShell(input.lockedRouteFamily || input.routeProfile || "")}
 
 Extract the strongest conclusions. Use the canonical five-block structure (Executive Brief first, then Core Read, Full Analysis, Confidence & Fragility, Deep View). Let question shape determine depth and voice.
 
@@ -3352,7 +3358,7 @@ FALLBACK-SPECIFIC INSTRUCTIONS:
 - Do NOT acknowledge that this is a fallback or that context is limited. The user sees only your output.
 - Maintain the same analytical voice as a full synthesis — no shift toward generic summarization.
 
-${CANONICAL_RESPONSE_SHELL}
+${buildCanonicalResponseShell(input.lockedRouteFamily || input.routeProfile || "")}
 
 Use the canonical five-block structure above (Executive Brief first, then Core Read, Full Analysis, Confidence & Fragility, Deep View). Prioritize the strongest conclusion. Match depth to what the question actually needs.
 
@@ -3401,7 +3407,7 @@ FAILSAFE-SPECIFIC INSTRUCTIONS:
 - Avoid AI-isms: do not say "it's important to note", "there are several factors", "it depends on context", or similar hedging phrases.
 - Your answer must feel like it was written by someone who deeply analyzed the question — because the analysis was done, only the prior synthesis failed.
 
-${CANONICAL_RESPONSE_SHELL}
+${buildCanonicalResponseShell("")}
 
 Identify the most important thing to say. Put it in the Core Read block. Extend and deepen it in the Full Analysis block. Be plain in the Confidence block. Add depth in Deep View if warranted.
 
@@ -7468,7 +7474,8 @@ async function applyFinalIntentGuard(
       const coreReadMatch = output.match(/<!--\s*BLOCK_CORE_READ\s*-->([\s\S]*?)<!--\s*\/BLOCK_CORE_READ\s*-->/);
       const coreRaw = coreReadMatch ? coreReadMatch[1].trim() : "";
 
-      const CORE_FIELD_LABELS = ["BOTTOM LINE", "WHAT MATTERS MOST", "WHERE THIS GETS UNSTABLE", "WHEN THE ANSWER CHANGES"];
+      const routeLabels = getCoreFieldLabels(routeProfile ?? "");
+      const CORE_FIELD_LABELS = [routeLabels.field1, routeLabels.field2, routeLabels.field3, routeLabels.field4];
       function extractCoreField(label: string, rawText: string): string | null {
         const lines = rawText.split("\n");
         let found = false;
@@ -7489,18 +7496,18 @@ async function applyFinalIntentGuard(
         return cleaned.length > 0 ? cleaned : null;
       }
 
-      const bottomLine = extractCoreField("BOTTOM LINE", coreRaw);
-      const whatMattersMost = extractCoreField("WHAT MATTERS MOST", coreRaw);
-      const whereUnstable = extractCoreField("WHERE THIS GETS UNSTABLE", coreRaw);
-      const whenChanges = extractCoreField("WHEN THE ANSWER CHANGES", coreRaw);
+      const bottomLine = extractCoreField(routeLabels.field1, coreRaw);
+      const whatMattersMost = extractCoreField(routeLabels.field2, coreRaw);
+      const whereUnstable = extractCoreField(routeLabels.field3, coreRaw);
+      const whenChanges = extractCoreField(routeLabels.field4, coreRaw);
       const allFieldsPresent = Boolean(bottomLine && whatMattersMost && whereUnstable && whenChanges);
 
       if (!allFieldsPresent) {
         const missingFields = [
-          !bottomLine ? "BOTTOM LINE" : null,
-          !whatMattersMost ? "WHAT MATTERS MOST" : null,
-          !whereUnstable ? "WHERE THIS GETS UNSTABLE" : null,
-          !whenChanges ? "WHEN THE ANSWER CHANGES" : null,
+          !bottomLine ? routeLabels.field1 : null,
+          !whatMattersMost ? routeLabels.field2 : null,
+          !whereUnstable ? routeLabels.field3 : null,
+          !whenChanges ? routeLabels.field4 : null,
         ].filter(Boolean).join(", ");
         console.log(`[CANONICAL-SHELL] VALIDATION FAILURE — BLOCK_CORE_READ missing required fields: ${missingFields}`);
         if (haveSnapshot) {
@@ -7679,6 +7686,7 @@ async function applyFinalIntentGuard(
       const sharpening = applyFinalLanguageSharpening({
         output: currentResult.synthesizedOutput,
         routeProfile,
+        lockedRouteFamily: routeProfile ?? null,
         sessionId: sessionId ?? null,
         isHighStakesPrompt: requiresDecisionQualityContract(userInput),
       });

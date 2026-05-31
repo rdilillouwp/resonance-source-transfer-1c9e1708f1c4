@@ -23,11 +23,13 @@ type CallModelFn = typeof callModel;
 // ─── Canonical shell fast-pass ────────────────────────────────────────────────
 //
 // Synthesis outputs built with CANONICAL_RESPONSE_SHELL already contain
-// BOTTOM LINE, WHAT MATTERS MOST, WHERE THIS GETS UNSTABLE, and WHEN THE
-// ANSWER CHANGES — structural equivalents to all three required elements.
-// Applying advisory structural checks on top produces false failures and
-// triggers unnecessary expansion passes. When both canonical block markers
-// are present the structure check passes unconditionally.
+// route-specific Core Read fields (e.g. WHAT THIS IS REALLY ABOUT,
+// WHAT DESERVES YOUR ATTENTION, WHERE THIS GETS COMPLICATED, WHAT WOULD
+// SHIFT THIS for personal_advisory_reflection) that are structural
+// equivalents to all three required elements. Applying advisory structural
+// checks on top produces false failures and triggers unnecessary expansion
+// passes. When both canonical block markers are present the structure check
+// passes unconditionally.
 const CANONICAL_SHELL_MARKER =
   /<!--\s*BLOCK_EXECUTIVE_BRIEF\s*-->|<!--\s*BLOCK_CORE_READ\s*-->/;
 
@@ -74,9 +76,15 @@ const CONCRETE_ACTION_PATTERNS: RegExp[] = [
   /\bstart\s+(small|with\s+the\s+smallest)\b/i,
   /\b(run\s+a\s+test|pick\s+a\s+single|choose\s+one)\b/i,
   /\bopen\s+(a\s+document|your\s+notes|a\s+new\s+page)\b/i,
-  // Canonical shell BOTTOM LINE section — present in all CANONICAL_RESPONSE_SHELL outputs.
-  // A direct "BOTTOM LINE" verdict IS the concrete payoff.
+  // Canonical shell primary conclusion field — present in all canonical shell outputs.
+  // The route-specific field1 label (e.g. BOTTOM LINE, WHAT THIS IS REALLY ABOUT, THE CONCLUSION)
+  // IS the concrete payoff.
   /\bBOTTOM\s+LINE\b/i,
+  /\bWHAT\s+THIS\s+IS\s+REALLY\s+ABOUT\b/i,
+  /\bTHE\s+CONCLUSION\b/i,
+  /\bTHE\s+CENTRAL\s+READING\b/i,
+  /\bCOMPARISON\s+RESULT\b/i,
+  /\bANSWER\b/i,
   // Decisive recommendation verbs following a verdict label
   /\b(recommended?\s+(course|path|action|approach|choice|decision)|the\s+(right|best|clear)\s+(move|call|choice|decision))\b/i,
 ];

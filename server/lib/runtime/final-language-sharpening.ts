@@ -13,6 +13,8 @@
 // Disable via env: DISABLE_FINAL_LANGUAGE_SHARPENING=1 (used in tests).
 // ═══════════════════════════════════════════════════════════════════════════
 
+import { getCoreFieldLabels } from "../../../shared/route-shell-labels";
+
 export type SharpeningRouteFamily =
   | "decision"
   | "ethics_tradeoff"
@@ -492,19 +494,21 @@ function replaceInsideBlock(text: string, blockName: string, mutator: (inner: st
 }
 
 // Front-loads a decisive recommendation already present in the body into
-// BLOCK_CORE_READ as a "BOTTOM LINE:" line, if no front-loaded recommendation
-// already exists.
-function injectFrontLoadedRecommendation(text: string, triggered: string[]): string {
+// BLOCK_CORE_READ as a field1-label line, if no front-loaded recommendation
+// already exists. Uses route-specific field1 label (Task #1775).
+function injectFrontLoadedRecommendation(text: string, triggered: string[], routeFamily: string = ""): string {
   if (anyMatch(text.slice(0, 400), DECISIVE_RECOMMENDATION_PATTERNS)) return text;
   const candidate =
     findFirstSentence(findInsideBlock(text, "FULL_ANALYSIS"), s => IMPERATIVE_VERB_HEAD.test(s)) ||
     findFirstSentence(findInsideBlock(text, "CORE_READ"), s => IMPERATIVE_VERB_HEAD.test(s)) ||
     findFirstSentence(text, s => IMPERATIVE_VERB_HEAD.test(s));
   if (!candidate) return text;
+  const field1Label = getCoreFieldLabels(routeFamily).field1;
+  const field1Rx = new RegExp("^" + field1Label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i");
   if (/<!--\s*BLOCK_CORE_READ\s*-->/.test(text)) {
     const updated = replaceInsideBlock(text, "CORE_READ", inner => {
-      if (/^BOTTOM LINE/i.test(inner)) return inner;
-      return `BOTTOM LINE: ${candidate}\n\n${inner}`;
+      if (field1Rx.test(inner)) return inner;
+      return `${field1Label}: ${candidate}\n\n${inner}`;
     });
     if (updated !== text) {
       triggered.push("inject_front_loaded_recommendation");
@@ -740,6 +744,7 @@ function emitLog(
 export interface ApplySharpeningParams {
   output: string;
   routeProfile?: string | null;
+  lockedRouteFamily?: string | null;
   sessionId?: number | null;
   isHighStakesPrompt?: boolean;
   disabled?: boolean;
@@ -748,7 +753,7 @@ export interface ApplySharpeningParams {
 export function applyFinalLanguageSharpening(
   params: ApplySharpeningParams,
 ): SharpeningResult {
-  const { output, routeProfile, sessionId = null, isHighStakesPrompt } = params;
+  const { output, routeProfile, lockedRouteFamily, sessionId = null, isHighStakesPrompt } = params;
   const disabled = params.disabled ?? (process.env.DISABLE_FINAL_LANGUAGE_SHARPENING === "1");
   const family = resolveRouteFamily(routeProfile);
 
@@ -806,7 +811,7 @@ export function applyFinalLanguageSharpening(
   // missing required signals become detectable. Skips when the source body
   // doesn't contain a usable sentence (then FAIL is logged downstream).
   if (effectiveHighStakes) {
-    rewritten = injectFrontLoadedRecommendation(rewritten, triggered);
+    rewritten = injectFrontLoadedRecommendation(rewritten, triggered, lockedRouteFamily ?? "");
     rewritten = injectDominantDriver(rewritten, triggered);
     rewritten = injectInsight(rewritten, triggered);
     rewritten = enforceExactOneInsight(rewritten, triggered);
@@ -856,7 +861,7 @@ export function applyFinalLanguageSharpening(
       return tidyWhitespace(r);
     });
     if (effectiveHighStakes) {
-      rewritten = injectFrontLoadedRecommendation(rewritten, triggered);
+      rewritten = injectFrontLoadedRecommendation(rewritten, triggered, lockedRouteFamily ?? "");
       rewritten = injectDominantDriver(rewritten, triggered);
       rewritten = injectInsight(rewritten, triggered);
       rewritten = enforceExactOneInsight(rewritten, triggered);

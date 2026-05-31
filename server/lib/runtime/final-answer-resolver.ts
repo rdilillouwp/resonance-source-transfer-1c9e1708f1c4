@@ -31,6 +31,7 @@ import {
 } from "./ades-containment";
 import { getHardWithholdState } from "./hard-withhold-utils";
 import { REFUSAL_PATTERNS } from "../../../shared/refusal-patterns";
+import { getCoreFieldLabels } from "../../../shared/route-shell-labels";
 import { featureFlags } from "./feature-flags";
 import {
   normalizeSynthesisOutput,
@@ -284,17 +285,20 @@ const UNCERTAINTY_EMBEDDED_PATTERNS: RegExp[] = [
 // canonical synthesis output. Used by the synthesis normalization recovery
 // path so substantively valid answers that drifted in formatting are
 // delivered in the structure downstream consumers expect.
-function assembleCanonicalShellFromNormalized(o: CanonicalSynthesisOutput): string {
+// routeFamily is optional — when provided, Core Read field labels are
+// route-specific (Task #1775); defaults to decision shell labels.
+function assembleCanonicalShellFromNormalized(o: CanonicalSynthesisOutput, routeFamily?: string | null): string {
   const confidencePct = Math.round(o.confidence * 100);
+  const { field1, field2, field3, field4 } = getCoreFieldLabels(routeFamily);
   const blocks = [
     `<!-- BLOCK_CORE_READ -->`,
-    `BOTTOM LINE: ${o.decision}`,
+    `${field1}: ${o.decision}`,
     ``,
-    `WHAT MATTERS MOST: ${o.reasoning}`,
+    `${field2}: ${o.reasoning}`,
     ``,
-    `WHERE THIS GETS UNSTABLE: ${o.primary_risk}`,
+    `${field3}: ${o.primary_risk}`,
     ``,
-    `WHEN THE ANSWER CHANGES: ${o.reversal_condition}`,
+    `${field4}: ${o.reversal_condition}`,
     `<!-- /BLOCK_CORE_READ -->`,
     ``,
     `<!-- BLOCK_FULL_ANALYSIS -->`,
@@ -1714,7 +1718,7 @@ function _resolveFinalPublicAnswerImpl(
               withhold_recovery_attempted: true,
             });
           } else {
-            const assembled = assembleCanonicalShellFromNormalized(co);
+            const assembled = assembleCanonicalShellFromNormalized(co, routeProfile);
             return returnDelivered(assembled, "canonical_synthesized_output", "synthesis normalization recovery (Task #910) — structured field validation + ADES + refusal checks passed");
           }
         }

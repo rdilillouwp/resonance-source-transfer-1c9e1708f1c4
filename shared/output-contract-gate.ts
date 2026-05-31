@@ -451,7 +451,7 @@ export function attemptOutputContractRepair(
   ) {
     if (!CONDITIONAL_REASONING_RX.test(repaired)) {
       repaired +=
-        "\n\nWHEN THE ANSWER CHANGES: This framing applies in the current context. " +
+        "\n\nWHAT WOULD SHIFT THIS: This framing applies in the current context. " +
         "If circumstances shift materially — including external pressure, new information, " +
         "or a change in priorities — revisit this reasoning with the updated constraints.";
     }
