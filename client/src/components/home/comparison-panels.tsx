@@ -83,6 +83,37 @@ function ProtocolMarkdown({ text, textColor = "rgba(255,255,255,0.75)", fontSize
   );
 }
 
+function BaselineMarkdown({ text, testId }: { text: string; testId?: string }) {
+  return (
+    <div
+      className="flex-1 leading-relaxed break-words"
+      style={{ color: "rgba(255,255,255,0.48)", fontSize: "12px" }}
+      data-testid={testId}
+    >
+      <ReactMarkdown
+        allowedElements={["p", "strong", "em", "ul", "ol", "li", "code", "pre", "h1", "h2", "h3", "h4"]}
+        unwrapDisallowed={true}
+        components={{
+          p: ({ children }) => <p className="mb-2 last:mb-0 leading-relaxed">{children}</p>,
+          strong: ({ children }) => <strong className="font-medium" style={{ color: "rgba(255,255,255,0.62)" }}>{children}</strong>,
+          em: ({ children }) => <em className="italic" style={{ color: "rgba(255,255,255,0.52)" }}>{children}</em>,
+          h1: ({ children }) => <h1 className="text-[13px] font-semibold mb-2 mt-4 first:mt-0 pb-1" style={{ color: "rgba(255,255,255,0.52)", borderBottom: "1px solid rgba(255,255,255,0.06)" }}>{children}</h1>,
+          h2: ({ children }) => <h2 className="text-[12.5px] font-semibold mb-1.5 mt-3 first:mt-0" style={{ color: "rgba(255,255,255,0.50)" }}>{children}</h2>,
+          h3: ({ children }) => <h3 className="text-xs font-semibold mb-1 mt-2.5 first:mt-0" style={{ color: "rgba(255,255,255,0.46)" }}>{children}</h3>,
+          h4: ({ children }) => <h4 className="text-xs font-medium mb-1 mt-2 first:mt-0" style={{ color: "rgba(255,255,255,0.42)" }}>{children}</h4>,
+          ul: ({ children }) => <ul className="pl-3.5 mb-2 space-y-0.5" style={{ listStyleType: "disc" }}>{children}</ul>,
+          ol: ({ children }) => <ol className="pl-3.5 mb-2 space-y-0.5" style={{ listStyleType: "decimal" }}>{children}</ol>,
+          li: ({ children }) => <li className="leading-relaxed">{children}</li>,
+          code: ({ children }) => <code className="font-mono text-[11px] px-1 rounded" style={{ background: "rgba(255,255,255,0.05)", color: "rgba(255,255,255,0.42)" }}>{children}</code>,
+          pre: ({ children }) => <pre className="font-mono text-[11px] p-2 rounded mb-2 overflow-x-auto" style={{ background: "rgba(0,0,0,0.20)", border: "1px solid rgba(255,255,255,0.05)" }}>{children}</pre>,
+        }}
+      >
+        {text}
+      </ReactMarkdown>
+    </div>
+  );
+}
+
 function parseDepthPreview(text: string | null | undefined): { cleanOutput: string; depthBullets: string[] } {
   if (!text) return { cleanOutput: "", depthBullets: [] };
   const startMarker = "<!-- DEPTH_PREVIEW -->";
@@ -476,6 +507,14 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sessionId]);
 
+  // Auto-expand the baseline panel when the run is terminal and output is available,
+  // so users see the comparison without having to manually click "Expand".
+  useEffect(() => {
+    if (isTerminalRunState(runState) && !!status?.standardOutput) {
+      setBaselineExpanded(true);
+    }
+  }, [runState, status?.standardOutput]);
+
   // Task #1426 — diagnostic log guard: emit once per sessionId per mount.
   const loggedSessionRef = useRef<number | null>(null);
 
@@ -585,8 +624,8 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
       role="region"
       aria-label="Unvalidated model output — comparison only."
       style={{
-        background: "rgba(10,12,18,0.65)",
-        border: `1px solid ${baselineHeaderBorder}`,
+        background: "rgba(20,17,14,0.75)",
+        border: "1px solid rgba(255,255,255,0.08)",
         boxShadow: "none",
       }}
       data-testid="panel-standard-ai">
@@ -663,9 +702,7 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
               </div>
             ) : revealedStandardOutput ? (
               <>
-                <pre className="text-[12px] font-mono text-white/70 whitespace-pre-wrap break-words leading-relaxed flex-1">
-                  {revealedStandardOutput}
-                </pre>
+                <BaselineMarkdown text={revealedStandardOutput} testId="baseline-output-text" />
               </>
             ) : runState === "running" ? (
               <div className="flex flex-col items-center justify-center flex-1 gap-2">
@@ -725,7 +762,7 @@ export function ComparisonPanels({ status, runState, elapsedSeconds, sessionId, 
           <div className="flex items-center gap-2">
             <Shield className="w-3 h-3" style={{ color: runState === "hardlocked" ? "rgba(239,68,68,0.65)" : runState === "knowledge_gap" ? "rgba(245,158,11,0.65)" : "rgba(0,229,255,0.88)" }} />
             <span className="font-orbitron text-sm tracking-wider" style={{ color: runState === "hardlocked" ? "rgba(239,68,68,0.7)" : runState === "knowledge_gap" ? "rgba(245,158,11,0.7)" : "rgba(0,229,255,0.88)" }}>
-              {!isAdmin && status?.protocolComplete ? "Protocol Complete" : "Deep Analysis"}
+              {!isAdmin && status?.protocolComplete ? "Validated Analysis" : "Deep Analysis"}
             </span>
           </div>
           <div className="flex items-center gap-1.5">
