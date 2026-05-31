@@ -897,6 +897,39 @@ export async function runDeterministicCognitionPipeline(
       revision_used: state.revision_used,
     });
 
+    // Step 8 propagation guard: a conditional hypothesis must carry at least one
+    // fragilitySignal by the time synthesis runs. An empty fragilitySignals array on a
+    // conditional verdict indicates a defect in computeFragilitySignals or adversarial
+    // result construction — not a session data error.
+    //
+    // "Pipeline error:" prefix causes classifyDeterministicCognitionFailure to treat this
+    // as an infrastructure fault (graceful bypass), allowing the phase pipeline to continue
+    // while surfacing the gap in audit logs and session_valid for post-hoc investigation.
+    if (
+      state.selection_state.selection_mode === "best_available_conditional" &&
+      state.selection_state.selected_hypothesis_id
+    ) {
+      const _selectedConditional = state.hypotheses.find(
+        h => h.id === state.selection_state.selected_hypothesis_id
+      );
+      if (
+        _selectedConditional &&
+        _selectedConditional.adversarial_result.verdict === "conditional" &&
+        _selectedConditional.adversarial_result.fragilitySignals.length === 0
+      ) {
+        state.session_valid = false;
+        state.failure_reason =
+          `Pipeline error: fragility signal propagation failure — hypothesis ` +
+          `${_selectedConditional.id} carries verdict=conditional but has no fragilitySignals; ` +
+          `this indicates a defect in computeFragilitySignals or adversarial result construction`;
+        await logSessionEvent(sessionId, "deterministic_cognition_fragility_propagation_failure", {
+          hypothesis_id: _selectedConditional.id,
+          verdict: _selectedConditional.adversarial_result.verdict,
+          fragilitySignals: [],
+        }).catch(() => {});
+      }
+    }
+
     state.execution_step_log.push(8);
     state.uncertainty_map = step8BuildUncertaintyMap(state.selection_state, state.hypotheses, state.problem_model);
     state.output_status = computeOutputStatus(state.selection_state, state.hypotheses);
