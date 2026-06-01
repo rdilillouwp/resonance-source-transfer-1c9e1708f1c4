@@ -69,6 +69,10 @@ export interface ProviderHealthResult {
   checkedAt: string | null;
   latencyMs: number | null;
   error: string | null;
+  /** true when the probe completed successfully (status === "ok"); false for every non-ok or sentinel result. */
+  reachable: boolean;
+  /** Populated only when the probe promise itself rejected unexpectedly (allSettled "rejected" arm). null otherwise. */
+  failureReason: string | null;
 }
 
 export interface AllProviderHealth {
@@ -83,6 +87,8 @@ const PENDING: ProviderHealthResult = {
   checkedAt: null,
   latencyMs: null,
   error: null,
+  reachable: false,
+  failureReason: null,
 };
 
 let _health: AllProviderHealth = {
@@ -135,6 +141,8 @@ async function probeOpenAI(): Promise<ProviderHealthResult> {
       checkedAt: new Date().toISOString(),
       latencyMs: null,
       error: "No OpenAI API key configured (neither AI_INTEGRATIONS_OPENAI_API_KEY nor OpenAI/OPENAI_API_KEY found)",
+      reachable: false,
+      failureReason: null,
     };
   }
 
@@ -170,9 +178,11 @@ async function probeOpenAI(): Promise<ProviderHealthResult> {
           checkedAt: new Date().toISOString(),
           latencyMs,
           error: `HTTP ${response.status}: ${body.slice(0, 200)}`,
+          reachable: false,
+          failureReason: null,
         };
       }
-      return { status: "ok", model, checkedAt: new Date().toISOString(), latencyMs, error: null };
+      return { status: "ok", model, checkedAt: new Date().toISOString(), latencyMs, error: null, reachable: true, failureReason: null };
     } catch (err) {
       return {
         status: "provider_unavailable",
@@ -180,6 +190,8 @@ async function probeOpenAI(): Promise<ProviderHealthResult> {
         checkedAt: new Date().toISOString(),
         latencyMs: Date.now() - t0,
         error: err instanceof Error ? err.message : String(err),
+        reachable: false,
+        failureReason: null,
       };
     }
   }
@@ -348,6 +360,8 @@ async function probeAnthropic(): Promise<ProviderHealthResult> {
       checkedAt: new Date().toISOString(),
       latencyMs: null,
       error: "No server API key configured (BYOK-only mode)",
+      reachable: false,
+      failureReason: null,
     };
   }
 
@@ -397,6 +411,8 @@ async function probeAnthropic(): Promise<ProviderHealthResult> {
         checkedAt: new Date().toISOString(),
         latencyMs: probe.latencyMs,
         error: null,
+        reachable: true,
+        failureReason: null,
       };
     }
     lastError = probe.error;
@@ -438,6 +454,8 @@ async function probeAnthropic(): Promise<ProviderHealthResult> {
     checkedAt: new Date().toISOString(),
     latencyMs: null,
     error: diagError,
+    reachable: false,
+    failureReason: null,
   };
 }
 
@@ -445,7 +463,7 @@ async function probeGemini(): Promise<ProviderHealthResult> {
   const model = PROVIDER_DEFAULT_MODELS.gemini;
   const apiKey = resolveServerApiKey("gemini");
   if (!apiKey) {
-    return { status: "unconfigured", model, checkedAt: new Date().toISOString(), latencyMs: null, error: "No server API key configured (BYOK-only mode)" };
+    return { status: "unconfigured", model, checkedAt: new Date().toISOString(), latencyMs: null, error: "No server API key configured (BYOK-only mode)", reachable: false, failureReason: null };
   }
   const t0 = Date.now();
   try {
@@ -477,9 +495,11 @@ async function probeGemini(): Promise<ProviderHealthResult> {
         checkedAt: new Date().toISOString(),
         latencyMs,
         error: `HTTP ${response.status}: ${body.slice(0, 200)}`,
+        reachable: false,
+        failureReason: null,
       };
     }
-    return { status: "ok", model, checkedAt: new Date().toISOString(), latencyMs, error: null };
+    return { status: "ok", model, checkedAt: new Date().toISOString(), latencyMs, error: null, reachable: true, failureReason: null };
   } catch (err) {
     return {
       status: "provider_unavailable",
@@ -487,6 +507,8 @@ async function probeGemini(): Promise<ProviderHealthResult> {
       checkedAt: new Date().toISOString(),
       latencyMs: Date.now() - t0,
       error: err instanceof Error ? err.message : String(err),
+      reachable: false,
+      failureReason: null,
     };
   }
 }
@@ -499,29 +521,40 @@ async function probeGemini(): Promise<ProviderHealthResult> {
  */
 export async function runProviderHealthChecks(): Promise<AllProviderHealth> {
   console.log("[provider-health] Running provider health probes...");
-  const [openai, anthropic, gemini] = await Promise.all([
-    probeOpenAI().catch((err): ProviderHealthResult => ({
-      status: "degraded",
-      model: PROVIDER_DEFAULT_MODELS.openai,
-      checkedAt: new Date().toISOString(),
-      latencyMs: null,
-      error: err instanceof Error ? err.message : String(err),
-    })),
-    probeAnthropic().catch((err): ProviderHealthResult => ({
-      status: "degraded",
-      model: PROVIDER_DEFAULT_MODELS.anthropic,
-      checkedAt: new Date().toISOString(),
-      latencyMs: null,
-      error: err instanceof Error ? err.message : String(err),
-    })),
-    probeGemini().catch((err): ProviderHealthResult => ({
-      status: "degraded",
-      model: PROVIDER_DEFAULT_MODELS.gemini,
-      checkedAt: new Date().toISOString(),
-      latencyMs: null,
-      error: err instanceof Error ? err.message : String(err),
-    })),
+
+  // Promise.allSettled ensures one provider timing out or throwing unexpectedly
+  // never suppresses health data for the other two providers.  Each settled
+  // result is either fulfilled (use the value as-is) or rejected (construct a
+  // degraded sentinel with reachable: false so consumers can distinguish a
+  // genuine probe result from an infrastructure failure).
+  const settled = await Promise.allSettled([
+    probeOpenAI(),
+    probeAnthropic(),
+    probeGemini(),
   ]);
+
+  function toResult(
+    settled: PromiseSettledResult<ProviderHealthResult>,
+    fallbackModel: string,
+  ): ProviderHealthResult {
+    if (settled.status === "fulfilled") return settled.value;
+    const reason = settled.reason instanceof Error ? settled.reason.message : String(settled.reason);
+    return {
+      status: "degraded",
+      model: fallbackModel,
+      checkedAt: new Date().toISOString(),
+      latencyMs: null,
+      error: reason,
+      reachable: false,
+      failureReason: reason,
+    };
+  }
+
+  const [openai, anthropic, gemini] = [
+    toResult(settled[0], PROVIDER_DEFAULT_MODELS.openai),
+    toResult(settled[1], PROVIDER_DEFAULT_MODELS.anthropic),
+    toResult(settled[2], PROVIDER_DEFAULT_MODELS.gemini),
+  ];
 
   _health = { openai, anthropic, gemini };
 
