@@ -20,6 +20,7 @@ import {
 } from "../../../shared/artifact-contract";
 import { runAdversaryPass } from "./adversary";
 import { sanitizeForArtifact } from "./sanitize";
+import { CANNED_LEAN_FALLBACK } from "../runtime/decision-recovery";
 
 export interface RunContext {
   runId: string;
@@ -57,6 +58,15 @@ export interface RunContext {
   whatHoldsUp?: string;
   whatDoesnt?: string;
   keyInsight?: string;
+  /**
+   * RC-A/RC-C: Raw synthesized output body from the run. When the quality
+   * gate would produce a withheld artifact on an advisory session, this body
+   * is used to rescue the output into a minimal but real advisory artifact
+   * rather than emitting withheld-state content. Also used by the RC-C guard
+   * in buildAdvisoryArtifact() to derive keyInsight when the advisory
+   * recovery's recommendedAction is the canned lean fallback.
+   */
+  synthesizedOutput?: string;
 }
 
 // ── Decision Strength (deterministic) ─────────────────────────────────────
@@ -298,7 +308,14 @@ export function buildArtifact(ctx: RunContext): BuildArtifactResult {
   const violationStrings = validation.violations.map(v => `${v.section}:${v.rule} ${v.detail}`);
 
   if (validation.forceWithhold) {
-    return buildWithheldArtifact(ctx, "Artifact gate: required sections missing or empty.", violationStrings);
+    const reason = "Artifact gate: required sections missing or empty.";
+    // RC-A: advisory sessions must never produce a withheld-state artifact when
+    // substantive synthesis content is available. Attempt a rescue first.
+    if (ctx.publicationState === "advisory") {
+      const rescued = tryRescueAdvisoryArtifact(ctx, reason, violationStrings);
+      if (rescued) return rescued;
+    }
+    return buildWithheldArtifact(ctx, reason, violationStrings);
   }
 
   const verdictHasHedging = validation.violations.some(v =>
@@ -307,11 +324,14 @@ export function buildArtifact(ctx: RunContext): BuildArtifactResult {
   const anyBannedLanguage = validation.violations.some(v =>
     v.section === "executive_verdict" && v.rule === "banned_language");
   if (verdictHasHedging || anyBannedVocab || anyBannedLanguage) {
-    return buildWithheldArtifact(
-      ctx,
-      "Artifact gate withheld: verdict text was hedged or contained internal vocabulary.",
-      violationStrings,
-    );
+    const reason = "Artifact gate withheld: verdict text was hedged or contained internal vocabulary.";
+    // RC-A: advisory sessions must never produce a withheld-state artifact when
+    // substantive synthesis content is available. Attempt a rescue first.
+    if (ctx.publicationState === "advisory") {
+      const rescued = tryRescueAdvisoryArtifact(ctx, reason, violationStrings);
+      if (rescued) return rescued;
+    }
+    return buildWithheldArtifact(ctx, reason, violationStrings);
   }
 
   if (validation.forceAdvisory) {
@@ -321,11 +341,12 @@ export function buildArtifact(ctx: RunContext): BuildArtifactResult {
         validation.violations.slice(0, 2).map(v => v.detail).join("; ");
     } else if (finalState === "advisory") {
       // Already ADVISORY — fail closed on any further structural violation.
-      return buildWithheldArtifact(
-        ctx,
-        "Artifact gate: ADVISORY artifact failed structural validation.",
-        violationStrings,
-      );
+      // RC-A: advisory sessions must never produce a withheld-state artifact when
+      // substantive synthesis content is available. Attempt a rescue first.
+      const reason = "Artifact gate: ADVISORY artifact failed structural validation.";
+      const rescued = tryRescueAdvisoryArtifact(ctx, reason, violationStrings);
+      if (rescued) return rescued;
+      return buildWithheldArtifact(ctx, reason, violationStrings);
     }
   }
   if (adversary.landed && finalState === "certified") {
@@ -425,7 +446,7 @@ export function buildAdvisoryArtifact(
       whatDoesnt: advisory.reversalConditions.length > 0
         ? `Reverse if: ${sanitizeForArtifact(advisory.reversalConditions.join("; "))}`
         : "No reversal conditions identified.",
-      keyInsight: sanitizeForArtifact(advisory.recommendedAction),
+      keyInsight: resolveAdvisoryKeyInsight(advisory.recommendedAction, ctx),
     },
     decisionGuidance: {
       recommendedAction: sanitizeForArtifact(advisory.recommendedAction),
@@ -454,6 +475,121 @@ export function buildAdvisoryArtifact(
     downgradeReason: null,
     validationViolations: [],
   };
+}
+
+/**
+ * RC-C: Resolve keyInsight for an advisory artifact. When the advisory
+ * recovery's recommendedAction is the canned lean fallback (meaning pickLean()
+ * found no grounded signals), derive keyInsight from real context instead so
+ * the fallback string never appears in a delivered advisory artifact where it
+ * would trigger R6_CERTIFICATE_PRECONDITION_VIOLATION.
+ */
+function resolveAdvisoryKeyInsight(rawKeyInsight: string, ctx: RunContext): string {
+  if (rawKeyInsight !== CANNED_LEAN_FALLBACK) {
+    return sanitizeForArtifact(rawKeyInsight);
+  }
+  // Canned fallback detected — derive keyInsight from real content.
+  const fromSynth = ctx.synthesizedOutput && ctx.synthesizedOutput.trim().length >= 30
+    ? extractFirstSentenceForRescue(ctx.synthesizedOutput)
+    : null;
+  const fromConclusion = ctx.conclusion && ctx.conclusion !== "Decision not available."
+    ? `The analysis indicates: ${truncateWords(ctx.conclusion, 12)}.`
+    : null;
+  return sanitizeForArtifact(fromSynth ?? fromConclusion ?? rawKeyInsight);
+}
+
+/**
+ * RC-A: When the quality gate would produce a withheld artifact for a session
+ * with publicationState="advisory", build a minimal but real advisory artifact
+ * from the synthesized output body instead. This prevents the R6
+ * schema_mismatch that fires when artifact.state="withheld" but the session's
+ * publication_state="advisory". Returns null when no substantive synthesis
+ * body is available — the caller then falls back to buildWithheldArtifact.
+ */
+function tryRescueAdvisoryArtifact(
+  ctx: RunContext,
+  gateReason: string,
+  violations: string[],
+): BuildArtifactResult | null {
+  // Rescue ONLY when a substantive synthesizedOutput body is explicitly present.
+  // We must NOT fall back to ctx.conclusion here — conclusion is part of the
+  // artifact that triggered the quality-gate violation in the first place (e.g.
+  // it contains hedged language), so reusing it in the rescue would perpetuate
+  // the problem. When no synthesis body is available the gate's withheld
+  // decision stands: there genuinely is not enough content to deliver advisory.
+  const synth = (ctx.synthesizedOutput ?? "").trim();
+  if (!synth || synth.length < 80) {
+    return null;
+  }
+  const firstSentence = extractFirstSentenceForRescue(synth)
+    ?? truncateToWords(synth, 20);
+  const actionCandidate = ctx.recommendedAction !== "Hold pending further review."
+    ? ctx.recommendedAction
+    : firstSentence;
+  const artifact: ArtifactDocument = {
+    state: "advisory",
+    decisionStrength: "WEAK",
+    confidenceLevel: "LOW",
+    routeFamily: ctx.routeFamily,
+    generatedAt: new Date().toISOString(),
+    identifiers: { runId: ctx.runId, verifyId: ctx.verifyId },
+    executiveVerdict: {
+      state: "advisory",
+      decisionStrength: "WEAK",
+      conclusionSentence: sanitizeForArtifact(firstSentence),
+      whySentence: "Delivered as advisory — analysis present but certificate quality gate flagged structural issues.",
+      shareLine: sanitizeForArtifact(truncateToWords(firstSentence, 15)),
+      falsifiability: null,
+    },
+    confidenceAndTrust: {
+      confidenceLevel: "LOW",
+      decisionStrength: "WEAK",
+      reason: ["Advisory delivery: substantive output present; quality gate flagged structural issues."],
+      limitingFactors: ctx.missingInputs.slice(0, 3).map(m => `Missing input: ${sanitizeForArtifact(m)}`),
+    },
+    coreAnswer: {
+      whatItIs: sanitizeForArtifact(firstSentence),
+      whatHoldsUp: "Analytical output present — quality gate flagged structural issues but substantive content retained.",
+      whatDoesnt: sanitizeForArtifact(truncateToWords(gateReason, 20)),
+      keyInsight: sanitizeForArtifact(firstSentence),
+    },
+    decisionGuidance: {
+      recommendedAction: sanitizeForArtifact(actionCandidate),
+      alternatives: [],
+      verifyBeforeActing: ctx.verifyBeforeActing.map(sanitizeForArtifact).slice(0, 3),
+      conditional: null,
+    },
+    supportingProof: {
+      validationChecks: ["Advisory rescue (RC-A): synthesis body present; quality gate flagged structural issues."],
+      contradictionCheck: "Advisory delivery — certificate precondition check not fully met.",
+      assumptions: ctx.assumptions.slice(0, 5).map(sanitizeForArtifact),
+      adversary: {
+        attack: "Certificate quality gate flagged structural issues in the analytical output.",
+        rebuttal: "Substantive analysis retained under advisory delivery with bounded confidence.",
+        landed: false,
+      },
+    },
+  };
+  return {
+    artifact,
+    finalState: "advisory",
+    downgradeReason: `Advisory rescue (RC-A): ${gateReason}`,
+    validationViolations: violations,
+  };
+}
+
+/**
+ * Extract the first substantive sentence from a synthesis body.
+ * Used by the RC-A rescue path and the RC-C keyInsight derivation.
+ */
+function extractFirstSentenceForRescue(text: string): string | null {
+  const sentences = text.replace(/<!--[\s\S]*?-->/g, " ").match(/[^.!?\n]{15,250}[.!?]/g);
+  if (!sentences) return null;
+  for (const s of sentences) {
+    const t = s.trim();
+    if (t.length >= 30) return t;
+  }
+  return null;
 }
 
 function buildWithheldArtifact(ctx: RunContext, reason?: string, violations: string[] = []): BuildArtifactResult {

@@ -180,6 +180,10 @@ export async function buildArtifactDocumentForSession(
     futureDependent: !!(ai as Record<string, unknown>).futureDependent,
     falsifiabilityCondition: asString((ai as Record<string, unknown>).falsifiabilityCondition) ?? undefined,
     falsifiabilityTimeframe: asString((ai as Record<string, unknown>).falsifiabilityTimeframe) ?? undefined,
+    // RC-A/RC-C: pass the canonical synthesis body so the artifact builder can
+    // rescue advisory sessions that the quality gate would otherwise withhold,
+    // and derive keyInsight from real content rather than the canned fallback.
+    synthesizedOutput: finalAnswer ?? undefined,
   };
 
   let document: ArtifactDocument | null = null;

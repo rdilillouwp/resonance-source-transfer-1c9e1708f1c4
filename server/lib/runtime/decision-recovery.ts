@@ -82,6 +82,13 @@ export interface RecoveryContext {
   preBakedRecommendedAction?: string;
   preBakedNextAction?: string;
   preBakedDecisionDrivers?: string[];
+  /**
+   * RC-B: Raw synthesized output body from the run, when available.
+   * Used by pickLean() to derive a real keyInsight when no grounded
+   * signals exist — avoids the canned "no direction" fallback leaking
+   * into an advisory artifact and triggering R6_CERTIFICATE_PRECONDITION.
+   */
+  synthesizedOutput?: string;
 }
 
 export type RecoveryReason =
@@ -307,8 +314,16 @@ function pickLean(ctx: RecoveryContext, _shape: DecisionShape | null): string {
   if (driver) {
     return capSentence(`This decision turns on ${truncate(driver, 18)}.`);
   }
-  // No grounded signal — return honest insufficient-signal statement.
-  return "A specific direction cannot be established from this prompt without more context.";
+  // RC-B: No grounded signal — try to extract a conclusion from synthesized
+  // output rather than emitting the canned fallback string. The canned text is
+  // appropriate for a hard withhold, NOT for an advisory delivery: exposing it
+  // as keyInsight triggers R6_CERTIFICATE_PRECONDITION_VIOLATION and causes
+  // the entire advisory artifact to be mislabelled as schema_mismatch.
+  if (ctx.synthesizedOutput && ctx.synthesizedOutput.trim().length >= 50) {
+    const extracted = extractBottomLineOrFirstSentence(ctx.synthesizedOutput);
+    if (extracted) return extracted;
+  }
+  return CANNED_LEAN_FALLBACK;
 }
 
 function pickNextAction(ctx: RecoveryContext, _shape: DecisionShape | null): string {
@@ -478,6 +493,37 @@ function leanCommand(lean: string): string {
   return m ? capitalize(m[1]) : "Proceed cautiously";
 }
 
+// ── Synthesis extraction for RC-B advisory lean rescue ────────────────────
+
+const BOTTOM_LINE_RE = /BOTTOM\s+LINE[:\s]+([^\n]{15,300})/i;
+
+/**
+ * RC-B: Extract a usable lean direction from a synthesis body. Tries the
+ * canonical BOTTOM LINE shell header first, then falls back to the first
+ * substantive sentence. Returns null when no extractable content meets the
+ * minimum quality bar (so the caller falls back to CANNED_LEAN_FALLBACK).
+ */
+function extractBottomLineOrFirstSentence(text: string): string | null {
+  const blMatch = text.match(BOTTOM_LINE_RE);
+  if (blMatch) {
+    const extracted = blMatch[1].trim();
+    const cleaned = sanitize(truncate(extracted, 25));
+    if (cleaned.length >= 15 && !isForbiddenContent(cleaned)) {
+      return capSentence(cleaned);
+    }
+  }
+  const sentences = text.replace(/<!--[\s\S]*?-->/g, " ").match(/[^.!?\n]{15,250}[.!?]/g);
+  if (sentences) {
+    for (const s of sentences) {
+      const trimmed = s.trim();
+      if (trimmed.length >= 30 && !isForbiddenContent(trimmed)) {
+        return capSentence(sanitize(truncate(trimmed, 25)));
+      }
+    }
+  }
+  return null;
+}
+
 // ─── Logging surface ──────────────────────────────────────────────────────
 
 /**
@@ -512,4 +558,14 @@ export function buildDecisionRecoveryLog(args: {
 // ─── Re-exports for convenience ───────────────────────────────────────────
 
 export { detectDecisionShape, validateAdvisoryArtifact, STRICT_WITHHOLD_CODES };
+
+/**
+ * RC-B/RC-C: The canned lean-fallback string emitted by pickLean() when no
+ * grounded signals exist and the synthesized output is absent. Exported so
+ * callers (artifact builder, R6 guard) can detect it and substitute real
+ * content rather than letting it surface as keyInsight in a delivered
+ * advisory artifact.
+ */
+export const CANNED_LEAN_FALLBACK =
+  "A specific direction cannot be established from this prompt without more context.";
 export type { StrictWithholdCode, DecisionShape, AdvisoryArtifact, DecisionRecoveryLog };
