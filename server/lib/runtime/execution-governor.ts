@@ -99,7 +99,7 @@ export interface TierThresholds {
 }
 
 export const DEFAULT_TIER_THRESHOLDS: TierThresholds = {
-  lowCeiling: parseEnvFloat("GOVERNOR_LOW_CEILING", 0.25),
+  lowCeiling: parseEnvFloat("GOVERNOR_LOW_CEILING", 0.08),
   highFloor: parseEnvFloat("GOVERNOR_HIGH_FLOOR", 0.55),
   version: GOVERNOR_CONFIG_VERSION,
 };

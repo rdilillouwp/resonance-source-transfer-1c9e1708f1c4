@@ -2,3 +2,4 @@
 - [classifyRouteFamily = live route for all sessions](route-classifier-authority.md) — static classifier output is authoritative; no runtime override exists; all route fixes must target classifyRouteFamily directly
 - [Decision-route lock-contention premature finalization](decision-route-lock-contention.md) — two concurrent runSequentialLoop calls race; losing loop misreads lock-contention (nextPhaseIndex=-1) as core-phase failure, sets coreFailed, fires early finalization with 0 outputs
 - [Adversarial verdict PASS/CONDITIONAL/FAIL semantics](adversarial-verdict-semantics.md) — scenario_failure alone must yield "conditional" not "fail"; finalization gate reads verdict===fail for hasAdversarialFailure; wrong verdict causes universal degradation
+- [Governor LOW ceiling and artifact fallback patterns](output-quality-pipeline.md) — lowCeiling=0.08 is correct; V2 advisory artifact fallback; R6 certificate field fallback chains

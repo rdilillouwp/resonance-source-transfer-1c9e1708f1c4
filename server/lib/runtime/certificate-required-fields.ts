@@ -126,14 +126,34 @@ export function projectCertificateRequiredFields(
       ? state.execution.criticalActions[0]
       : null;
 
+  const alertConditionFirst =
+    Array.isArray(state.monitoring?.alertConditions) && state.monitoring.alertConditions.length > 0
+      ? state.monitoring.alertConditions[0]
+      : null;
+
   const map: CertificateRequiredFieldsMap = {
     decision: firstNonEmpty(state.finalDecision),
-    primary_risk: firstNonEmpty(state.primaryRisk),
+    // primary_risk extended fallback chain (Task #1780 Bug-A):
+    //   1. state.primaryRisk — canonical field
+    //   2. state.dominantConstraintLock?.failureConsequence — consequence of dominant constraint
+    //      failing is semantically the primary risk when primaryRisk is unpopulated
+    //   3. state.monitoring.alertConditions[0] — an active alert condition as proxy
+    primary_risk: firstNonEmpty(
+      state.primaryRisk,
+      state.lockedDominantConstraint?.failureConsequence,
+      alertConditionFirst,
+    ),
     why: firstNonEmpty(state.dominantConstraint, state.why),
+    // reversal_condition extended fallback chain (Task #1780 Bug-A):
+    //   Adds state.monitoring.nextCheckpoint and state.execution.checkpoint as
+    //   checkpoints represent the exact future condition under which the decision
+    //   should be revisited — semantically equivalent to a reversal condition.
     reversal_condition: firstNonEmpty(
       state.stability?.reversalThreshold,
       state.pressure?.criticalFailureMode,
       state.pressure?.breakpoint,
+      state.monitoring?.nextCheckpoint,
+      state.execution?.checkpoint,
     ),
     next_action: firstNonEmpty(
       state.execution?.doThisNow,

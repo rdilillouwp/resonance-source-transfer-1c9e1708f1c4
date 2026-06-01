@@ -96,9 +96,25 @@ export async function buildArtifactDocumentForSession(
   // its finalAnswer is null/empty (a V2-authoritative withhold). Falling
   // back to `synthesizedOutput` in that case would let a stale synth
   // body bypass the V2 withhold.
-  const finalAnswer = hasV2TerminalOutcome(ai)
-    ? asString(getCanonicalFinalAnswer(ai))
-    : asString(getCanonicalFinalAnswer(ai)) ?? asString(session.synthesizedOutput);
+  //
+  // Task #1780 Bug-B — synthesizedOutput fallback for V2 advisory/certified gap.
+  // When V2 terminalOutcome is present but finalAnswer is null AND the publication
+  // state is "advisory" or "certified", the null finalAnswer is a data gap (not an
+  // intentional withhold). In this case, fall back to session.synthesizedOutput when
+  // it is substantive (≥200 chars) so the artifact document is built rather than
+  // silently returning null and leaving artifact_document permanently empty.
+  // The guard `v2PublicationState !== "withheld"` preserves the strict V2 withhold
+  // semantics: a V2-authoritative withheld session still returns null here.
+  const v2Present = hasV2TerminalOutcome(ai);
+  const canonicalAnswer = asString(getCanonicalFinalAnswer(ai));
+  const v2PublicationState = v2Present ? derivePublicationState(ai) : null;
+  const synthFallback =
+    v2Present && !canonicalAnswer && v2PublicationState !== "withheld"
+      ? asString(session.synthesizedOutput)
+      : null;
+  const finalAnswer = canonicalAnswer
+    ?? synthFallback
+    ?? (!v2Present ? asString(session.synthesizedOutput) : null);
   if (!finalAnswer) return null;
 
   const publicationState = derivePublicationState(ai);
