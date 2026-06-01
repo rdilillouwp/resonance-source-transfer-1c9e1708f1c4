@@ -305,7 +305,8 @@ export async function vacuumAuditLogs(): Promise<VacuumAuditLogsResult> {
       // must not mask the vacuum result.
       try {
         await client.query("RESET statement_timeout");
-      } catch {
+      } catch (err: unknown) {
+        console.warn('[AUDIT-LOGGER] non-fatal operation failed:', err instanceof Error ? err.message : String(err));
         // ignore
       }
     }
@@ -412,7 +413,8 @@ async function getToneAttachment(sessionId: number) {
       _toneAttachmentCache.set(sessionId, att);
       return att;
     }
-  } catch {
+  } catch (err: unknown) {
+    console.warn('[AUDIT-LOGGER] non-fatal operation failed:', err instanceof Error ? err.message : String(err));
     // fall through — tone is advisory, never block audit
   }
   _toneAttachmentCache.set(sessionId, null);
@@ -672,7 +674,7 @@ export async function logRetry(
       attempt: attemptNumber,
       meta: { retryType },
     });
-  } catch { /* non-fatal */ }
+  } catch (err: unknown) { console.warn('[AUDIT-LOGGER] non-fatal operation failed:', err instanceof Error ? err.message : String(err)); }
 }
 
 export interface SubmittedLiveInputFlags {
@@ -767,7 +769,8 @@ export async function logSessionEvent(
       const status = typeof details.status === "string" ? (details.status as string) : undefined;
       progressStream.emit_(sessionId, eventType, { phaseId, phaseName, attempt, status });
     }
-  } catch {
+  } catch (err: unknown) {
+    console.warn('[AUDIT-LOGGER] non-fatal operation failed:', err instanceof Error ? err.message : String(err));
     // best-effort
   }
 }

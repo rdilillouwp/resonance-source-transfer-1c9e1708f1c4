@@ -100,6 +100,6 @@ export async function runMigrations(): Promise<{ applied: boolean; error?: strin
     const message = err instanceof Error ? err.message : String(err);
     return { applied: false, error: message };
   } finally {
-    await client.end().catch(() => {});
+    await client.end().catch((err: unknown) => console.warn('[MIGRATIONS] client.end failed (non-fatal):', err instanceof Error ? err.message : String(err)));
   }
 }

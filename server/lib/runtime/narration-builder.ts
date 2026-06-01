@@ -18,7 +18,8 @@ function ts(d: Date | string | number | null | undefined, fallback: string): str
   if (!d) return fallback;
   try {
     return new Date(d).toISOString();
-  } catch {
+  } catch (err: unknown) {
+    console.warn('[NARRATION-BUILDER] operation failed (non-fatal):', err instanceof Error ? err.message : String(err));
     return fallback;
   }
 }

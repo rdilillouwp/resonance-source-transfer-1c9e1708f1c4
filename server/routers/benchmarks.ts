@@ -150,7 +150,8 @@ router.get("/api/admin/benchmarks", async (req, res) => {
           if (!sess) continue;
           const t = deriveSessionDeliveryTier(sess);
           if (t) sessionTierById.set(sid, t.delivery_tier);
-        } catch {
+        } catch (err: unknown) {
+          console.warn('[BENCHMARKS] non-fatal operation failed:', err instanceof Error ? err.message : String(err));
           // best-effort enrichment; missing tier becomes UNRATED downstream
         }
       }
@@ -208,7 +209,7 @@ router.get("/api/admin/benchmarks/aggregate", async (req, res) => {
           if (!sess) continue;
           const t = deriveSessionDeliveryTier(sess);
           if (t) sessionTierById.set(sid, t.delivery_tier);
-        } catch { /* best-effort */ }
+        } catch (err: unknown) { console.warn('[BENCHMARKS] non-fatal operation failed:', err instanceof Error ? err.message : String(err)); }
       }
     }
     const tierFor = (r: { pipelineSessionId: number | null }): string => {

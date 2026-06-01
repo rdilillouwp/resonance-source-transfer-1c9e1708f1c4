@@ -67,7 +67,7 @@ verifyRouter.get("/verify/:verificationId", async (req, res) => {
             withholdReason,
           },
         });
-      } catch { /* non-fatal */ }
+      } catch (err: unknown) { console.warn('[VERIFY] non-fatal operation failed:', err instanceof Error ? err.message : String(err)); }
       // Task #940: emit the structured withhold reason and its sanitized
       // user-facing line so the public verify page can render the matching
       // "why we held this back" copy under the badge. The reason value is

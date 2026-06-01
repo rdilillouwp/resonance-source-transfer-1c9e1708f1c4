@@ -522,7 +522,8 @@ router.post("/api/admin/slfl/inject-failure", async (req, res) => {
       scenarioText = inputLog.prompt;
       inputSource = "stored_session_input";
     }
-  } catch {
+  } catch (err: unknown) {
+    console.warn('[OPERATIONS] non-fatal operation failed:', err instanceof Error ? err.message : String(err));
     // Fall through to provided scenarioText
   }
 
@@ -535,7 +536,7 @@ router.post("/api/admin/slfl/inject-failure", async (req, res) => {
     inputSource,
     failureCodes,
     scenarioTextLength: scenarioText.length,
-  }).catch(() => {});
+  }).catch((err: unknown) => console.warn('[OPERATIONS] non-fatal operation failed:', err instanceof Error ? err.message : String(err)));
 
   // Validate that all triggerReasons keys belong to failureCodes (spec 2.3)
   if (triggerReasons) {

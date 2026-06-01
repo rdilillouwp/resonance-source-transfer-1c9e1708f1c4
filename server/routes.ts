@@ -1007,7 +1007,7 @@ async function runSequentialLoop(
               failureReasonCode: "constraint_extraction_failed",
               failureReasonHuman: `Decision route hard restart aborted: progressive state reset failed — ${dsResetErr?.message || "unknown"}`,
               triggeringPhase: currentPhaseId || `phase_${i}`,
-            }).catch(() => {});
+            }).catch((err: unknown) => console.warn('[ROUTES] audit log write failed (non-fatal):', err instanceof Error ? err.message : String(err)));
             break;
           }
 
@@ -1193,7 +1193,7 @@ async function runSequentialLoop(
       if ("timedOut" in advResult && advResult.timedOut) {
         const ABANDON_GRACE_MS = 5_000;
         await Promise.race([
-          advancePromise.catch(() => {}),
+          advancePromise.catch((err: unknown) => console.warn('[ROUTES] audit log write failed (non-fatal):', err instanceof Error ? err.message : String(err))),
           new Promise<void>(resolve => setTimeout(resolve, ABANDON_GRACE_MS)),
         ]);
         advancePromise.catch((err) => {
@@ -1254,7 +1254,7 @@ async function runSequentialLoop(
                 phaseId: lastAbortPhaseId,
                 outputSnippet: `Completed ${completedPhaseIds.size} of ${routePhases.length} phases before abort`,
               } : null,
-            }).catch(() => {});
+            }).catch((err: unknown) => console.warn('[ROUTES] audit log write failed (non-fatal):', err instanceof Error ? err.message : String(err)));
 
             if (completedPhaseIds.size >= 3) {
               try {
@@ -1348,7 +1348,7 @@ async function runSequentialLoop(
               phaseId: lastCompletedPhaseId,
               outputSnippet: `Completed ${completedPhaseIds.size} of ${routePhases.length} phases before timeout`,
             } : null,
-          }).catch(() => {});
+          }).catch((err: unknown) => console.warn('[ROUTES] audit log write failed (non-fatal):', err instanceof Error ? err.message : String(err)));
 
           if (completedPhaseIds.size >= 3) {
             try {
@@ -2419,7 +2419,7 @@ async function runSequentialLoop(
               console.error(`[CONVERGENCE] Session ${sessionId} (concurrent): threw:`, convErrMsg);
               await storage.updateSessionAdaptiveIntelligence(sessionId, {
                 decisionConvergence: { status: "failed", reason: convErrMsg.slice(0, 500) },
-              }).catch(() => {});
+              }).catch((err: unknown) => console.warn('[ROUTES] audit log write failed (non-fatal):', err instanceof Error ? err.message : String(err)));
             }
             // ── End Task #570 ──────────────────────────────────────────────────
 
@@ -2500,7 +2500,7 @@ async function runSequentialLoop(
                 phaseId: synthPhaseOutputs[synthPhaseOutputs.length - 1].phaseId,
                 outputSnippet: (synthPhaseOutputs[synthPhaseOutputs.length - 1].output || "").slice(0, 500),
               } : null,
-            }).catch(() => {});
+            }).catch((err: unknown) => console.warn('[ROUTES] audit log write failed (non-fatal):', err instanceof Error ? err.message : String(err)));
           }
         } else {
           console.warn(`[SYNTHESIS] Session ${sessionId}: No phase outputs or standard output available for fallback synthesis`);
@@ -2520,7 +2520,7 @@ async function runSequentialLoop(
           failureReasonCode: "synthesis_failed",
           failureReasonHuman: `Sequential loop fallback synthesis failed: ${synthErr?.message || "Unknown"}`,
           triggeringPhase: "synthesis_fallback",
-        }).catch(() => {});
+        }).catch((err: unknown) => console.warn('[ROUTES] audit log write failed (non-fatal):', err instanceof Error ? err.message : String(err)));
       }
     } else if (preSynthSession?.synthesizedOutput) {
       console.log(`[SYNTHESIS] Session ${sessionId}: synthesizedOutput already present (${preSynthSession.synthesizedOutput.length} chars) — skipping fallback`);
@@ -2756,7 +2756,7 @@ async function runSequentialLoop(
               console.error(`[CONVERGENCE] Session ${sessionId} (safety-net): threw:`, convErrMsg);
               await storage.updateSessionAdaptiveIntelligence(sessionId, {
                 decisionConvergence: { status: "failed", reason: convErrMsg.slice(0, 500) },
-              }).catch(() => {});
+              }).catch((err: unknown) => console.warn('[ROUTES] audit log write failed (non-fatal):', err instanceof Error ? err.message : String(err)));
             }
             // ── End Task #570 ─────────────────────────────────────────────────
 
@@ -2770,7 +2770,7 @@ async function runSequentialLoop(
                 phaseId: safetyPhaseOutputs[safetyPhaseOutputs.length - 1].phaseId,
                 outputSnippet: (safetyPhaseOutputs[safetyPhaseOutputs.length - 1].output || "").slice(0, 500),
               } : null,
-            }).catch(() => {});
+            }).catch((err: unknown) => console.warn('[ROUTES] audit log write failed (non-fatal):', err instanceof Error ? err.message : String(err)));
           }
         }
       } catch (synthErr: any) {
@@ -2784,7 +2784,7 @@ async function runSequentialLoop(
           failureReasonCode: "synthesis_failed",
           failureReasonHuman: `Safety net synthesis failed: ${synthErr?.message || "Unknown"}`,
           triggeringPhase: "safety_net_synthesis",
-        }).catch(() => {});
+        }).catch((err: unknown) => console.warn('[ROUTES] audit log write failed (non-fatal):', err instanceof Error ? err.message : String(err)));
       }
     }
 
@@ -3229,13 +3229,13 @@ export async function runClarificationWatchdogTick(): Promise<{ processed: numbe
           const { finalizeSession } = await import("./lib/runtime/phase-controller");
           await finalizeSession(sid, input);
           const post = await storage.getSession(sid);
-          storage.setSessionClarification(sid, null, null).catch(() => {});
+          storage.setSessionClarification(sid, null, null).catch((err: unknown) => console.warn('[ROUTES] storage write failed (non-fatal):', err instanceof Error ? err.message : String(err)));
           if (!["completed", "failed", "interrupted", "hardlocked"].includes(post?.status ?? "")) {
-            await failSession(sid, phaseIdx, "Routes terminal write (route_failed)").catch(() => {});
+            await failSession(sid, phaseIdx, "Routes terminal write (route_failed)").catch((err: unknown) => console.warn('[ROUTES] audit log write failed (non-fatal):', err instanceof Error ? err.message : String(err)));
           }
         } catch (clarResumeErr: unknown) {
           console.error(`[CLARIFICATION-WATCHDOG] Session ${sid}: auto-resume finalization failed:`, clarResumeErr);
-          await failSession(sid, phaseIdx, "Routes terminal write (route_failed)").catch(() => {});
+          await failSession(sid, phaseIdx, "Routes terminal write (route_failed)").catch((err: unknown) => console.warn('[ROUTES] audit log write failed (non-fatal):', err instanceof Error ? err.message : String(err)));
         }
       })(clarSession.id, clarUserInput, clarSession.currentPhaseIndex ?? -1);
 
@@ -3421,7 +3421,7 @@ export async function autoResumeInterruptedSessions(preTransitionedIds?: number[
       sessionId: s.id,
       action: "startup_auto_resume_skipped",
       details: { skipReason: reason, startedAt: new Date().toISOString() },
-    }).catch(() => {});
+    }).catch((err: unknown) => console.warn('[ROUTES] audit log write failed (non-fatal):', err instanceof Error ? err.message : String(err)));
   }
 
   const limited = eligible.slice(0, maxSessions);
@@ -3457,7 +3457,7 @@ export async function autoResumeInterruptedSessions(preTransitionedIds?: number[
               concurrency,
               startedAt: new Date().toISOString(),
             },
-          }).catch(() => {});
+          }).catch((err: unknown) => console.warn('[ROUTES] audit log write failed (non-fatal):', err instanceof Error ? err.message : String(err)));
         } catch (err: any) {
           console.error(`[AUTO-RESUME] Session ${s.id}: resume failed:`, err?.message || err);
           storage.createAuditLog({
@@ -3468,7 +3468,7 @@ export async function autoResumeInterruptedSessions(preTransitionedIds?: number[
               concurrency,
               failedAt: new Date().toISOString(),
             },
-          }).catch(() => {});
+          }).catch((err: unknown) => console.warn('[ROUTES] audit log write failed (non-fatal):', err instanceof Error ? err.message : String(err)));
         }
       }),
     );
@@ -4929,7 +4929,7 @@ export async function registerRoutes(
               reason: `Session found in status=unknown with age=${Math.round(ageMs / 1000)}s — not a valid terminal state; bypassed normal execution path.`,
               userVisibleImpact: "Analysis could not be completed. The session has been marked as failed for diagnostic review.",
             });
-            await storage.updateSessionAdaptiveIntelligence(s.id, { watchdogRecoveryEvent: recoveryEvent }).catch(() => {});
+            await storage.updateSessionAdaptiveIntelligence(s.id, { watchdogRecoveryEvent: recoveryEvent }).catch((err: unknown) => console.warn('[ROUTES] storage write failed (non-fatal):', err instanceof Error ? err.message : String(err)));
             await storage.createAuditLog({
               sessionId: s.id,
               action: "watchdog_unknown_status_recovered",
@@ -4959,7 +4959,7 @@ export async function registerRoutes(
                 reason: `Session remained in status=queued for ${Math.round(ageMs / 60000)} min without being dequeued — executor may have crashed during dispatch.`,
                 userVisibleImpact: "Analysis could not start. Please retry.",
               });
-              await storage.updateSessionAdaptiveIntelligence(s.id, { watchdogRecoveryEvent: recoveryEvent }).catch(() => {});
+              await storage.updateSessionAdaptiveIntelligence(s.id, { watchdogRecoveryEvent: recoveryEvent }).catch((err: unknown) => console.warn('[ROUTES] storage write failed (non-fatal):', err instanceof Error ? err.message : String(err)));
               await storage.createAuditLog({
                 sessionId: s.id,
                 action: "watchdog_queued_timeout_recovered",
@@ -4991,7 +4991,7 @@ export async function registerRoutes(
                 reason: `Session has been in_progress with currentPhaseIndex=0 for ${Math.round(_phaseHeartbeatAge / 60000)} min (heartbeat age) — phase 0 never completed.`,
                 userVisibleImpact: "Analysis stalled before the first step could complete. Please retry.",
               });
-              await storage.updateSessionAdaptiveIntelligence(s.id, { watchdogRecoveryEvent: { ...recoveryEvent, heartbeat_ts: new Date(_phaseHeartbeatTs).toISOString() } }).catch(() => {});
+              await storage.updateSessionAdaptiveIntelligence(s.id, { watchdogRecoveryEvent: { ...recoveryEvent, heartbeat_ts: new Date(_phaseHeartbeatTs).toISOString() } }).catch((err: unknown) => console.warn('[ROUTES] storage write failed (non-fatal):', err instanceof Error ? err.message : String(err)));
               await storage.createAuditLog({
                 sessionId: s.id,
                 action: "watchdog_no_phase_progress_recovered",
@@ -5014,7 +5014,7 @@ export async function registerRoutes(
                 reason: `Session has been in_progress for ${Math.round(ageMs / 60000)} min without reaching a terminal state — exceeds maximum expected wall-clock time.`,
                 userVisibleImpact: "Analysis took too long and could not complete. Please retry.",
               });
-              await storage.updateSessionAdaptiveIntelligence(s.id, { watchdogRecoveryEvent: recoveryEvent }).catch(() => {});
+              await storage.updateSessionAdaptiveIntelligence(s.id, { watchdogRecoveryEvent: recoveryEvent }).catch((err: unknown) => console.warn('[ROUTES] storage write failed (non-fatal):', err instanceof Error ? err.message : String(err)));
               await storage.createAuditLog({
                 sessionId: s.id,
                 action: "watchdog_long_running_stuck_recovered",
@@ -5038,7 +5038,7 @@ export async function registerRoutes(
                 reason: `Session has synthesizedOutput (${synthLen} chars) but remained in_progress for ${Math.round(ageMs / 60000)} min — finalization gate did not execute.`,
                 userVisibleImpact: "Analysis completed synthesis but could not be finalized. Please retry if the output is not visible.",
               });
-              await storage.updateSessionAdaptiveIntelligence(s.id, { watchdogRecoveryEvent: { ...recoveryEvent, synthesized_output_len: synthLen } }).catch(() => {});
+              await storage.updateSessionAdaptiveIntelligence(s.id, { watchdogRecoveryEvent: { ...recoveryEvent, synthesized_output_len: synthLen } }).catch((err: unknown) => console.warn('[ROUTES] storage write failed (non-fatal):', err instanceof Error ? err.message : String(err)));
               await storage.createAuditLog({
                 sessionId: s.id,
                 action: "watchdog_synthesis_complete_not_finalized_recovered",
@@ -5067,7 +5067,7 @@ export async function registerRoutes(
                 reason: `Session has standardOutput (${stdLen} chars) but synthesizedOutput is absent after ${Math.round(ageMs / 60000)} min — synthesis phase did not run or failed silently.`,
                 userVisibleImpact: "Analysis baseline completed but deep synthesis did not run. Please retry.",
               });
-              await storage.updateSessionAdaptiveIntelligence(s.id, { watchdogRecoveryEvent: { ...recoveryEvent, standard_output_len: stdLen } }).catch(() => {});
+              await storage.updateSessionAdaptiveIntelligence(s.id, { watchdogRecoveryEvent: { ...recoveryEvent, standard_output_len: stdLen } }).catch((err: unknown) => console.warn('[ROUTES] storage write failed (non-fatal):', err instanceof Error ? err.message : String(err)));
               await storage.createAuditLog({
                 sessionId: s.id,
                 action: "watchdog_validated_complete_synthesis_missing_recovered",
@@ -5428,7 +5428,7 @@ export async function registerRoutes(
             };
             break; // first valid read wins — primary wins if present
           }
-        } catch { /* try next path */ }
+        } catch (err: unknown) { console.warn('[ROUTES] build-info file read failed (non-fatal):', err instanceof Error ? err.message : String(err)); }
       }
 
       // Parity gate fails when gitSha is unknown (build-info not written at deploy time)
@@ -5478,7 +5478,7 @@ export async function registerRoutes(
         const entries: Array<{ tag: string }> = Array.isArray(journal.entries) ? journal.entries : [];
         migrationCount = entries.length;
         migrationLatest = entries.length > 0 ? entries[entries.length - 1].tag : "none";
-      } catch { /* journal unreadable */ }
+      } catch (err: unknown) { console.warn('[ROUTES] migration journal parse failed (non-fatal):', err instanceof Error ? err.message : String(err)); }
 
       // #1597 containment markers — verified at request time via real runtime checks.
       // Each check produces a definitive true/false, never a hardcoded assertion.
@@ -5491,7 +5491,7 @@ export async function registerRoutes(
         // flagged must be true. If it returns false, the guard is absent or broken.
         const probe = detectBoilerplate("The analysis is complete. Proceed conditionally based on further review.");
         detectBoilerplateActive = probe.flagged === true;
-      } catch { detectBoilerplateActive = false; }
+      } catch (err: unknown) { console.warn('[ROUTES] detectBoilerplate probe failed (non-fatal):', err instanceof Error ? err.message : String(err)); detectBoilerplateActive = false; }
 
       // sanitizeProtocolOutput is already imported at module level. Verify it actively
       // strips the canonical /PHASE STATUS/i leak pattern by probing with a known token.
@@ -5504,7 +5504,7 @@ export async function registerRoutes(
         const probeOutput = sanitizeProtocolOutput(probeInput) ?? probeInput;
         // If the sanitizer is active, the PHASE STATUS token should be absent from output.
         protocolLeakPatternsActive = !(/PHASE STATUS/i.test(probeOutput));
-      } catch { protocolLeakPatternsActive = false; }
+      } catch (err: unknown) { console.warn('[ROUTES] protocolLeak probe failed (non-fatal):', err instanceof Error ? err.message : String(err)); protocolLeakPatternsActive = false; }
 
       // Context cap: report the actual cap value in use. SYNTHESIS_MAX_CONTEXT_TOKENS defaults
       // to 90000 in phase-controller.ts; the 120k cap referenced in #1597 is the hard ceiling
@@ -5540,7 +5540,7 @@ export async function registerRoutes(
       try {
         const { getVersionInfo } = await import("./lib/boot/version-info");
         constraint0057Validated = getVersionInfo().constraint0057Validated;
-      } catch { /* non-blocking */ }
+      } catch (err: unknown) { console.warn('[ROUTES] non-blocking operation failed (non-fatal):', err instanceof Error ? err.message : String(err)); }
 
       res.json({
         ...buildInfo,
@@ -6362,7 +6362,7 @@ export async function registerRoutes(
             const isTerminal = retryFinalStatus === "failed" || retryFinalStatus === "interrupted" || retryFinalStatus === "hardlocked";
             if (!isTerminal) {
               await failSession(sessionId, session.currentPhaseIndex ?? -1, "Routes terminal write (route_failed)").catch((failErr: unknown) => {
-                ensureCanonicalTerminalClosure({ sessionId, reason: "finalize_session_catch", source: "synthesis_retry_non_terminal_coerce", originalError: failErr }).catch(() => {});
+                ensureCanonicalTerminalClosure({ sessionId, reason: "finalize_session_catch", source: "synthesis_retry_non_terminal_coerce", originalError: failErr }).catch((err: unknown) => console.warn('[ROUTES] ensureCanonicalTerminalClosure failed (non-fatal):', err instanceof Error ? err.message : String(err)));
               });
             }
           }
@@ -6376,9 +6376,9 @@ export async function registerRoutes(
           }).catch((e: unknown) => console.warn(`[RETRY-SYNTHESIS] Audit log write failed for synthesis_retry_failed (session ${sessionId}):`, e instanceof Error ? e.message : String(e)));
           // Return to canonical failed closure if finalization throws.
           await failSession(sessionId, session.currentPhaseIndex ?? -1, "Routes terminal write (route_failed)").catch((failErr: unknown) => {
-            ensureCanonicalTerminalClosure({ sessionId, reason: "finalize_session_catch", source: "admin_synthesis_retry_catch", originalError: failErr }).catch(() => {});
+            ensureCanonicalTerminalClosure({ sessionId, reason: "finalize_session_catch", source: "admin_synthesis_retry_catch", originalError: failErr }).catch((err: unknown) => console.warn('[ROUTES] ensureCanonicalTerminalClosure failed (non-fatal):', err instanceof Error ? err.message : String(err)));
           });
-          await storage.updateSessionStandardError(sessionId, `RETRY_SYNTHESIS_FAILURE: ${retryErrMsg.slice(0, 500)}`).catch(() => {});
+          await storage.updateSessionStandardError(sessionId, `RETRY_SYNTHESIS_FAILURE: ${retryErrMsg.slice(0, 500)}`).catch((err: unknown) => console.warn('[ROUTES] storage write failed (non-fatal):', err instanceof Error ? err.message : String(err)));
         }
       })();
 
@@ -6476,7 +6476,7 @@ export async function registerRoutes(
             const ownerIsTerminal = ownerFinalStatus === "failed" || ownerFinalStatus === "interrupted" || ownerFinalStatus === "hardlocked";
             if (!ownerIsTerminal) {
               await failSession(sessionId, session.currentPhaseIndex ?? -1, "Routes terminal write (route_failed)").catch((failErr: unknown) => {
-                ensureCanonicalTerminalClosure({ sessionId, reason: "finalize_session_catch", source: "owner_synthesis_retry_non_terminal_coerce", originalError: failErr }).catch(() => {});
+                ensureCanonicalTerminalClosure({ sessionId, reason: "finalize_session_catch", source: "owner_synthesis_retry_non_terminal_coerce", originalError: failErr }).catch((err: unknown) => console.warn('[ROUTES] ensureCanonicalTerminalClosure failed (non-fatal):', err instanceof Error ? err.message : String(err)));
               });
             }
           }
@@ -6489,9 +6489,9 @@ export async function registerRoutes(
             details: { error: retryErrMsg.slice(0, 1000), timestamp: Date.now() },
           }).catch((e: unknown) => console.warn(`[RETRY-SYNTHESIS] Audit log write failed for synthesis_retry_failed owner (session ${sessionId}):`, e instanceof Error ? e.message : String(e)));
           await failSession(sessionId, session.currentPhaseIndex ?? -1, "Routes terminal write (route_failed)").catch((failErr: unknown) => {
-            ensureCanonicalTerminalClosure({ sessionId, reason: "finalize_session_catch", source: "owner_synthesis_retry_catch", originalError: failErr }).catch(() => {});
+            ensureCanonicalTerminalClosure({ sessionId, reason: "finalize_session_catch", source: "owner_synthesis_retry_catch", originalError: failErr }).catch((err: unknown) => console.warn('[ROUTES] ensureCanonicalTerminalClosure failed (non-fatal):', err instanceof Error ? err.message : String(err)));
           });
-          await storage.updateSessionStandardError(sessionId, `RETRY_SYNTHESIS_FAILURE: ${retryErrMsg.slice(0, 500)}`).catch(() => {});
+          await storage.updateSessionStandardError(sessionId, `RETRY_SYNTHESIS_FAILURE: ${retryErrMsg.slice(0, 500)}`).catch((err: unknown) => console.warn('[ROUTES] storage write failed (non-fatal):', err instanceof Error ? err.message : String(err)));
         }
       })();
 
@@ -6726,14 +6726,14 @@ export async function registerRoutes(
     // never carry payload and never trigger a refetch.
     const keepAlive = setInterval(() => {
       if (res.writableEnded) return;
-      try { res.write(": keep-alive\n\n"); } catch { /* ignore */ }
+      try { res.write(": keep-alive\n\n"); } catch (err: unknown) { console.warn('[ROUTES] SSE write failed (stream may be closed):', err instanceof Error ? err.message : String(err)); }
     }, 30_000);
 
     const cleanup = () => {
       clearInterval(keepAlive);
       unsubscribe();
       if (!res.writableEnded) {
-        try { res.end(); } catch { /* ignore */ }
+        try { res.end(); } catch (err: unknown) { console.warn('[ROUTES] SSE end failed (stream may be closed):', err instanceof Error ? err.message : String(err)); }
       }
     };
 
@@ -6853,7 +6853,7 @@ export async function registerRoutes(
           const postClarSession = await storage.getSession(sessionId);
           const clarSucceeded = postClarSession?.status === "completed";
           // Clear clarification fields now that resume is complete — audit_logs holds the history
-          storage.setSessionClarification(sessionId, null, null).catch(() => {});
+          storage.setSessionClarification(sessionId, null, null).catch((err: unknown) => console.warn('[ROUTES] storage write failed (non-fatal):', err instanceof Error ? err.message : String(err)));
           await storage.createAuditLog({
             sessionId,
             action: clarSucceeded ? "clarification_resume_completed" : "clarification_resume_failed",
@@ -6863,7 +6863,7 @@ export async function registerRoutes(
             const isTerminal = ["failed", "interrupted", "hardlocked"].includes(postClarSession?.status ?? "");
             if (!isTerminal) {
               await failSession(sessionId, session.currentPhaseIndex ?? -1, "Routes terminal write (route_failed)").catch((failErr: unknown) => {
-                ensureCanonicalTerminalClosure({ sessionId, reason: "finalize_session_catch", source: "clarification_resume_non_terminal_coerce", originalError: failErr }).catch(() => {});
+                ensureCanonicalTerminalClosure({ sessionId, reason: "finalize_session_catch", source: "clarification_resume_non_terminal_coerce", originalError: failErr }).catch((err: unknown) => console.warn('[ROUTES] ensureCanonicalTerminalClosure failed (non-fatal):', err instanceof Error ? err.message : String(err)));
               });
             }
           }
@@ -6871,7 +6871,7 @@ export async function registerRoutes(
           const clarFinalErrMsg = clarFinalErr instanceof Error ? clarFinalErr.message : String(clarFinalErr);
           console.error(`[CLARIFY] Session ${sessionId}: Resume finalization failed:`, clarFinalErrMsg);
           await failSession(sessionId, session.currentPhaseIndex ?? -1, "Routes terminal write (route_failed)").catch((failErr: unknown) => {
-            ensureCanonicalTerminalClosure({ sessionId, reason: "finalize_session_catch", source: "clarification_resume_catch", originalError: failErr ?? clarFinalErr }).catch(() => {});
+            ensureCanonicalTerminalClosure({ sessionId, reason: "finalize_session_catch", source: "clarification_resume_catch", originalError: failErr ?? clarFinalErr }).catch((err: unknown) => console.warn('[ROUTES] ensureCanonicalTerminalClosure failed (non-fatal):', err instanceof Error ? err.message : String(err)));
           });
         }
       })();
@@ -8421,7 +8421,7 @@ export async function registerRoutes(
           console.log(`[ADMIN TEST RUN] Session ${session.id}: runSequentialLoop completed`);
         } catch (err: any) {
           console.error(`[ADMIN TEST RUN] runSequentialLoop error for session ${session.id}:`, err?.message || err);
-          await failSession(session.id, -1, "Routes terminal write (route_failed)").catch(() => {});
+          await failSession(session.id, -1, "Routes terminal write (route_failed)").catch((err: unknown) => console.warn('[ROUTES] audit log write failed (non-fatal):', err instanceof Error ? err.message : String(err)));
         } finally {
           activeAdminTestRuns.delete(adminKey);
         }
@@ -13107,7 +13107,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
               errorReason: chunkErr instanceof Error ? chunkErr.message : String(chunkErr),
             },
           }).catch((e: unknown) => console.warn(`[upload-document] Audit log write failed for attachment_ingestion_failed (doc ${doc.id}):`, e instanceof Error ? e.message : String(e)));
-          storage.updateSourceDocumentIngestion(doc.id, 0, "failed").catch(() => {});
+          storage.updateSourceDocumentIngestion(doc.id, 0, "failed").catch((err: unknown) => console.warn('[ROUTES] storage write failed (non-fatal):', err instanceof Error ? err.message : String(err)));
         }
       })();
 
@@ -13398,7 +13398,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
           const { SAFE_FALLBACK_ROUTE: _SAFE_ROUTE_FALLBACK } = await import("./lib/runtime/route-families");
           _lockedRouteFamily = _SAFE_ROUTE_FALLBACK;
           console.error(`[ROUTE-FAMILY] Pre-execution classifier failed — forced to safe fallback route: ${_SAFE_ROUTE_FALLBACK}`, _classifyErr);
-        } catch {
+        } catch (err: unknown) {
           console.error("[ROUTE-FAMILY] Pre-execution classifier and fallback import both failed:", _classifyErr);
         }
       }
@@ -13569,7 +13569,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
                   newSubmitIp: clientIp ?? null,
                   dedupedAt: new Date().toISOString(),
                 },
-              }).catch(() => {});
+              }).catch((err: unknown) => console.warn('[ROUTES] audit log write failed (non-fatal):', err instanceof Error ? err.message : String(err)));
               return res.status(200).json({
                 sessionId: existingActive.id,
                 dedupedFromSessionId: existingActive.id,
@@ -13745,7 +13745,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
                   newSubmitIp: clientIp ?? null,
                   dedupedAt: new Date().toISOString(),
                 },
-              }).catch(() => {});
+              }).catch((err: unknown) => console.warn('[ROUTES] audit log write failed (non-fatal):', err instanceof Error ? err.message : String(err)));
               await restoreRunDebit("dedup_hit", "no_artifact");
               return res.status(200).json({
                 sessionId: _dedupCandidate.id,
@@ -14221,7 +14221,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
           }
           resolvedAttachmentDocumentId = sourceDoc.id;
           // Link the document to this session so admin views can show it.
-          storage.linkSourceDocumentToSession(sourceDoc.id, session.id).catch(() => {});
+          storage.linkSourceDocumentToSession(sourceDoc.id, session.id).catch((err: unknown) => console.warn('[ROUTES] storage write failed (non-fatal):', err instanceof Error ? err.message : String(err)));
         } catch (docErr: unknown) {
           console.error(`[run] Failed to load source document ${documentId}:`, (docErr instanceof Error ? docErr.message : String(docErr)));
           return res.status(500).json({ message: "Failed to load attached document. Please re-upload and try again." });
@@ -15266,7 +15266,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
           reason: "uncaught_iife_error",
           source: "public_run_iife_catch",
           originalError: err,
-        }).catch(() => {});
+        }).catch((err: unknown) => console.warn('[ROUTES] audit log write failed (non-fatal):', err instanceof Error ? err.message : String(err)));
       });
 
       setTimeout(async () => {
@@ -15550,8 +15550,8 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         const { classifyRouteFamily: _compClassify, SAFE_FALLBACK_ROUTE: _compSafeFallback } = await import("./lib/runtime/route-families");
         const _compClassifyResult = _compClassify(input);
         _compLockedRouteFamily = _compClassifyResult.routeFamily || _compSafeFallback;
-      } catch {
-        // Non-fatal in comparison path
+      } catch (err: unknown) {
+        console.warn('[ROUTES] route classifier comparison failed (non-fatal):', err instanceof Error ? err.message : String(err));
       }
       if (govDomainFamily === "decision_ethics_tradeoff" || _compLockedRouteFamily === "decision_ethics_tradeoff") {
         routeProfile = "decision_ethics_tradeoff" as typeof routeProfile;
@@ -17133,7 +17133,8 @@ Be specific about content differences, not process details. Do not mention inter
             // would silently resolve to undefined and force every certified
             // run into the fail-closed withheld-safe Run Outcome card.
             return translateToPublic(internal).publicationState;
-          } catch {
+          } catch (err: unknown) {
+            console.warn('[ROUTES] non-fatal operation failed:', err instanceof Error ? err.message : String(err));
             return null;
           }
         })(),
@@ -17324,7 +17325,7 @@ Be specific about content differences, not process details. Do not mention inter
             },
             { storage, sendOpsAlert },
           );
-        } catch { /* non-fatal */ }
+        } catch (err: unknown) { console.warn('[ROUTES] non-fatal operation failed:', err instanceof Error ? err.message : String(err)); }
       }
       if (explicitPublicationState === "withheld") {
         // Task #933: public body carries ONLY plain-language user copy from
@@ -18048,7 +18049,7 @@ Be specific about content differences, not process details. Do not mention inter
             const doc = await storage.getSourceDocumentBySession(sessionId);
             if (!doc) return null;
             return { id: doc.id, filename: doc.filename, charCount: doc.charCount, wasTruncated: doc.wasTruncated, mimeType: doc.mimeType, uploadedAt: doc.uploadedAt };
-          } catch { return null; }
+          } catch (err: unknown) { console.warn('[ROUTES] publication state read failed (non-fatal):', err instanceof Error ? err.message : String(err)); return null; }
         })(),
       };
 
@@ -18234,7 +18235,7 @@ Be specific about content differences, not process details. Do not mention inter
       // Task #1738 — fetch guidance and calibration profile once; attach to
       // both admin and public response paths. Failures are non-fatal.
       let _guidance: import("@shared/schema").SessionGuidance | null = null;
-      try { _guidance = await storage.getSessionGuidance(sessionId); } catch { /* non-fatal */ }
+      try { _guidance = await storage.getSessionGuidance(sessionId); } catch (err: unknown) { console.warn('[ROUTES] getSessionGuidance failed (non-fatal):', err instanceof Error ? err.message : String(err)); }
 
       let _calibrationProfile: { decisionStyle: string; contextPrimary: string; contextSecondary: string[] | null; userGoalText: string | null } | null = null;
       if (session.inviteCodeId) {
@@ -18248,7 +18249,7 @@ Be specific about content differences, not process details. Do not mention inter
               userGoalText: _cp.userGoalText ?? null,
             };
           }
-        } catch { /* non-fatal */ }
+        } catch (err: unknown) { console.warn('[ROUTES] non-fatal operation failed:', err instanceof Error ? err.message : String(err)); }
       }
 
       const _guidancePayload = _guidance ? {
@@ -18680,7 +18681,7 @@ Be specific about content differences, not process details. Do not mention inter
       try {
         const cert = await storage.getDecisionCertificateBySession(sessionId);
         if (cert?.certificateHash) certificateHash = cert.certificateHash;
-      } catch { /* non-fatal */ }
+      } catch (err: unknown) { console.warn('[ROUTES] non-fatal operation failed:', err instanceof Error ? err.message : String(err)); }
 
       // Baseline reproduce-config — strip any provider keys; only keep
       // model, parameters, and the public input. The reproduce flow is BYOK
@@ -19610,7 +19611,7 @@ Rules:
           size = stat.size;
           exists = true;
           modifiedAt = stat.mtime.toISOString();
-        } catch { /* file not present */ }
+        } catch (err: unknown) { console.warn('[ROUTES] file read failed (non-fatal):', err instanceof Error ? err.message : String(err)); }
         return { ...f, exists, size, modifiedAt };
       }).filter(f => f.exists);
 

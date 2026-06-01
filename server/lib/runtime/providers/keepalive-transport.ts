@@ -154,7 +154,8 @@ export function initKeepAliveTransport(): void {
       },
     });
     setGlobalDispatcher(_agent);
-  } catch {
+  } catch (err: unknown) {
+    console.warn('[KEEPALIVE-TRANSPORT] operation failed (non-fatal):', err instanceof Error ? err.message : String(err));
     // Defensive: if undici Agent construction or dispatcher install fails
     // (e.g. test env resource constraints, mocked undici, or parallel
     // worker thread contention), fall back to defaults rather than

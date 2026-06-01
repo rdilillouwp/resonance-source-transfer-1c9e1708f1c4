@@ -101,7 +101,8 @@ function emitCallTelemetry(record: {
   if (!shouldEmitTelemetry()) return;
   try {
     console.log(JSON.stringify({ tag: "provider_coalescer_call", ...record }));
-  } catch {
+  } catch (err: unknown) {
+    console.warn('[COALESCER] operation failed (non-fatal):', err instanceof Error ? err.message : String(err));
     /* logging must never throw */
   }
 }
@@ -235,7 +236,7 @@ export async function coalesceInFlight(
   // Always evict on settle so future calls do not join a stale execution.
   promise.finally(() => {
     if (inFlight.get(key) === entry) inFlight.delete(key);
-  }).catch(() => {});
+  }).catch((err: unknown) => console.warn('[COALESCER] non-fatal operation failed:', err instanceof Error ? err.message : String(err)));
 
   try {
     const result = await promise;

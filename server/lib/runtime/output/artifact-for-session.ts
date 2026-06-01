@@ -185,7 +185,8 @@ export async function buildArtifactDocumentForSession(
   let document: ArtifactDocument | null = null;
   try {
     document = buildArtifact(ctx).artifact;
-  } catch {
+  } catch (err: unknown) {
+    console.warn('[ARTIFACT-FOR-SESSION] operation failed (non-fatal):', err instanceof Error ? err.message : String(err));
     // Fail-closed: never throw out of this builder; callers treat null as
     // "use the legacy renderer".
     return null;
@@ -203,7 +204,8 @@ export async function buildArtifactDocumentForSession(
       timeframe: f?.timeframe ?? null,
       conclusionId: f?.conclusionId ?? null,
     });
-  } catch {
+  } catch (err: unknown) {
+    console.warn('[ARTIFACT-FOR-SESSION] operation failed (non-fatal):', err instanceof Error ? err.message : String(err));
     // ignore — the document is still returned to the caller
   }
 
@@ -236,7 +238,8 @@ export async function buildArtifactDocumentForSession(
         });
       }
     }
-  } catch {
+  } catch (err: unknown) {
+    console.warn('[ARTIFACT-FOR-SESSION] operation failed (non-fatal):', err instanceof Error ? err.message : String(err));
     // ignore — publication never blocks on the accuracy ledger
   }
 

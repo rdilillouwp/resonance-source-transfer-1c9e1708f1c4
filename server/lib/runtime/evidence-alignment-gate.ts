@@ -286,7 +286,8 @@ async function revalidateAfterRepair(
       return parsed.verdict;
     }
     return "repairable";
-  } catch {
+  } catch (err: unknown) {
+    console.warn('[EVIDENCE-ALIGNMENT-GATE] operation failed (non-fatal):', err instanceof Error ? err.message : String(err));
     return "repairable";
   }
 }

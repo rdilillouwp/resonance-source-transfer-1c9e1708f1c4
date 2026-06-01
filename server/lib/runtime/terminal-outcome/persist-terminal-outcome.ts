@@ -507,7 +507,8 @@ export async function persistTerminalOutcome(
     const _preWriteSession = await storage.getSession(outcome.sessionId);
     _preWriteStatus = (_preWriteSession?.status as string | null | undefined) ?? null;
     _preWritePublicationState = (_preWriteSession?.publicationState as string | null | undefined) ?? null;
-  } catch {
+  } catch (err: unknown) {
+    console.warn('[PERSIST-TERMINAL-OUTCOME] operation failed (non-fatal):', err instanceof Error ? err.message : String(err));
     // non-blocking — audit event will record null for previous state fields
   }
 

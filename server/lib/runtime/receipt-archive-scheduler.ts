@@ -513,7 +513,8 @@ export function startReceiptArchiveScheduler(): void {
     task: async () => {
       try {
         await runReceiptArchiveOnce();
-      } catch {
+      } catch (err: unknown) {
+        console.warn('[RECEIPT-ARCHIVE-SCHEDULER] operation failed (non-fatal):', err instanceof Error ? err.message : String(err));
         // Already logged + recorded inside runReceiptArchiveOnce; swallow so
         // the recurring loop continues for the next tick.
       }

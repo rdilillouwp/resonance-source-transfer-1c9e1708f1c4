@@ -1324,7 +1324,8 @@ export async function extractConstraints(
         ? "HIGH_STAKES_CONSTRAINED_DECISION"
         : "STANDARD",
     };
-  } catch {
+  } catch (err: unknown) {
+    console.warn('[ABSOLUTE-DECISION-ENFORCER] constraint parse failed (non-fatal):', err instanceof Error ? err.message : String(err));
     return {
       constraints: [],
       dominantConstraint: null,
@@ -1405,7 +1406,8 @@ export async function testCausalDominance(
       operative: parsed.operative === true,
       reasoning: parsed.reasoning || "No reasoning provided",
     };
-  } catch {
+  } catch (err: unknown) {
+    console.warn('[ABSOLUTE-DECISION-ENFORCER] causal dominance eval failed (non-fatal):', err instanceof Error ? err.message : String(err));
     return { operative: false, reasoning: "Causal dominance test evaluator failed — treating constraint as non-operative (fail-safe-closed)" };
   }
 }
@@ -1490,7 +1492,8 @@ async function runValidityChecks(
     }
 
     return { checks, structuredOutput: parsedStructuredOutput };
-  } catch {
+  } catch (err: unknown) {
+    console.warn('[ABSOLUTE-DECISION-ENFORCER] validity check failed (non-fatal):', err instanceof Error ? err.message : String(err));
     return {
       checks: [
         { check: "ADES Gate", passed: false, reason: "Validity check call failed — gate treating as fail for safety", failureCode: "ADES_EVAL_FAIL" },
@@ -1556,7 +1559,8 @@ async function repairOutput(
       return result.output;
     }
     return output;
-  } catch {
+  } catch (err: unknown) {
+    console.warn('[ABSOLUTE-DECISION-ENFORCER] contradiction recovery failed (non-fatal):', err instanceof Error ? err.message : String(err));
     return output;
   }
 }
@@ -1716,7 +1720,7 @@ export async function runAdesEnforcement(
         reason: "user_input_outside_launch_decision_ontology",
         decisionSpaceVersion: DECISION_SPACE_VERSION,
         normalizationVersion: NORMALIZATION_VERSION,
-      }).catch(() => {});
+      }).catch((err: unknown) => console.warn('[ABSOLUTE-DECISION-ENFORCER] audit log write failed (non-fatal):', err instanceof Error ? err.message : String(err)));
     }
     console.log(`[ADES] Session ${sessionId}: bypass — user input outside launch-decision ontology (fail-open)`);
     return {
@@ -1817,7 +1821,7 @@ export async function runAdesEnforcement(
     await logSessionEvent(sessionId, "ades_decision_space_medium_confidence", {
       availableOptions: decisionSpace.availableOptions,
       decisionScopeType: decisionSpace.decisionScopeType,
-    }).catch(() => {});
+    }).catch((err: unknown) => console.warn('[ABSOLUTE-DECISION-ENFORCER] audit log write failed (non-fatal):', err instanceof Error ? err.message : String(err)));
   }
 
   // Contradiction check: use validateDecisionSpaceConsistency for structured reason codes
@@ -1851,7 +1855,7 @@ export async function runAdesEnforcement(
             contradictionCodes: contradictionResult.contradictionCodes,
             conflictingOptions: recoveryCheck.conflictingOptions,
             recovery: "scenario_split",
-          }).catch(() => {});
+          }).catch((err: unknown) => console.warn('[ABSOLUTE-DECISION-ENFORCER] audit log write failed (non-fatal):', err instanceof Error ? err.message : String(err)));
         }
 
         // Continue to main enforcement loop with adesRecovery attached.
@@ -1925,7 +1929,7 @@ export async function runAdesEnforcement(
             contradictionCodes: contradictionResult.contradictionCodes,
             hardFailReason: "DECISION_SPACE_CONTRADICTION",
             hardFailPayload,
-          }).catch(() => {});
+          }).catch((err: unknown) => console.warn('[ABSOLUTE-DECISION-ENFORCER] audit log write failed (non-fatal):', err instanceof Error ? err.message : String(err)));
         }
 
         return { output: contradictionOutput, enforcement };
@@ -1988,7 +1992,7 @@ export async function runAdesEnforcement(
         fallbackParserUsed: true,
         passThrough: true,
         reason: "LOW_CONFIDENCE_NO_ENFORCEABLE_ENVELOPE",
-      }).catch(() => {});
+      }).catch((err: unknown) => console.warn('[ABSOLUTE-DECISION-ENFORCER] audit log write failed (non-fatal):', err instanceof Error ? err.message : String(err)));
     }
 
     // Return original output unchanged — ADES does not modify pass-through outputs.
@@ -2014,7 +2018,7 @@ export async function runAdesEnforcement(
       normalizedImplicitlyProhibitedActions: decisionSpace.normalizedImplicitlyProhibitedActions,
       effectiveSpaceApplied: effectiveDecisionSpace !== null,
       fallbackParserUsed,
-    }).catch(() => {});
+    }).catch((err: unknown) => console.warn('[ABSOLUTE-DECISION-ENFORCER] audit log write failed (non-fatal):', err instanceof Error ? err.message : String(err)));
   }
 
   while (attempts < ADES_HARD_FAIL_CAP) {
@@ -2143,7 +2147,7 @@ export async function runAdesEnforcement(
             normalizedDecision: null,
             hardFailReason: "COMMITTED_DECISION_NOT_EXTRACTABLE",
             hardFailPayload,
-          }).catch(() => {});
+          }).catch((err: unknown) => console.warn('[ABSOLUTE-DECISION-ENFORCER] audit log write failed (non-fatal):', err instanceof Error ? err.message : String(err)));
         }
 
         return { output: "ADES HARD FAIL — COMMITTED DECISION NOT EXTRACTABLE", enforcement: enforcementResult };
@@ -2208,7 +2212,7 @@ export async function runAdesEnforcement(
             normalizedDecision: "unknown",
             hardFailReason: "DECISION_NORMALIZATION_UNKNOWN",
             hardFailPayload,
-          }).catch(() => {});
+          }).catch((err: unknown) => console.warn('[ABSOLUTE-DECISION-ENFORCER] audit log write failed (non-fatal):', err instanceof Error ? err.message : String(err)));
         }
 
         return { output: "ADES HARD FAIL — DECISION NORMALIZATION UNKNOWN", enforcement: enforcementResult };
@@ -2276,7 +2280,7 @@ export async function runAdesEnforcement(
           reason: check.reason,
           failureCode: check.failureCode ?? null,
           userInputHash,
-        }).catch(() => {});
+        }).catch((err: unknown) => console.warn('[ABSOLUTE-DECISION-ENFORCER] audit log write failed (non-fatal):', err instanceof Error ? err.message : String(err)));
       }
     }
 
@@ -2328,7 +2332,7 @@ export async function runAdesEnforcement(
           normalizedDecision: passedNormalizedDecision,
           attempts,
           structuredOutput,
-        }).catch(() => {});
+        }).catch((err: unknown) => console.warn('[ABSOLUTE-DECISION-ENFORCER] audit log write failed (non-fatal):', err instanceof Error ? err.message : String(err)));
       }
 
       return { output: finalOutput, enforcement };
@@ -2427,7 +2431,7 @@ export async function runAdesEnforcement(
       rejectionReason,
       hardFailReason: hardFailPayload.reason,
       hardFailPayload,
-    }).catch(() => {});
+    }).catch((err: unknown) => console.warn('[ABSOLUTE-DECISION-ENFORCER] audit log write failed (non-fatal):', err instanceof Error ? err.message : String(err)));
   }
 
   return { output: hardFailOutput, enforcement };

@@ -5,7 +5,7 @@ import { pool, db } from "./db";
 import { sql } from "drizzle-orm";
 import { type ApiKey, type Organization, type Entitlement } from "@shared/schema";
 import type { DecisionProofObject } from "./lib/runtime/proof/decision-proof";
-import { ALL_PHASE_IDS } from "@shared/constants";
+
 
 declare global {
   namespace Express {
@@ -1137,7 +1137,7 @@ async function dispatchParseRun(parseRunId: number, input: string, tier: any, mo
     const phasesPath = join(process.cwd(), "protocol/generated/protocol.phases.json");
     const phasesData = JSON.parse(readFileSync(phasesPath, "utf-8"));
 
-    const phaseIds: string[] = [...ALL_PHASE_IDS];
+    const phaseIds: string[] = phasesData.phases.map((p: { id: string }) => p.id);
 
     const session = await storage.createSession({
       protocolId: protocol.id,

@@ -926,7 +926,7 @@ export async function runDeterministicCognitionPipeline(
           hypothesis_id: _selectedConditional.id,
           verdict: _selectedConditional.adversarial_result.verdict,
           fragilitySignals: [],
-        }).catch(() => {});
+        }).catch((err: unknown) => console.warn('[DETERMINISTIC-COGNITION] audit log write failed (non-fatal):', err instanceof Error ? err.message : String(err)));
       }
     }
 
@@ -1004,7 +1004,7 @@ export async function runDeterministicCognitionPipeline(
     await logSessionEvent(sessionId, "deterministic_cognition_error", {
       error: errMsg,
       steps_completed: state.execution_step_log,
-    }).catch(() => {});
+    }).catch((err: unknown) => console.warn('[DETERMINISTIC-COGNITION] audit log write failed (non-fatal):', err instanceof Error ? err.message : String(err)));
 
     await persistCognitionState(sessionId, state).catch(err => {
       console.warn(`[DETERMINISTIC-COGNITION] Session ${sessionId}: persistCognitionState failed in error handler (phase=pipeline_error) — state may not be persisted:`, err instanceof Error ? err.message : String(err));

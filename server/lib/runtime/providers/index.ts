@@ -456,7 +456,8 @@ function isProviderAvailableAsFailover(provider: ProviderName): boolean {
       probedStatus === "credits_exhausted" ||
       probedStatus === "provider_unavailable"
     ) return false;
-  } catch {
+  } catch (err: unknown) {
+    console.warn('[PROVIDERS] operation failed (non-fatal):', err instanceof Error ? err.message : String(err));
     // provider-health module not available (e.g. test environment) — ignore
   }
 
@@ -497,7 +498,8 @@ export function getFailoverProviders(
       ) {
         _primaryExcluded = true;
       }
-    } catch {
+    } catch (err: unknown) {
+      console.warn('[PROVIDERS] operation failed (non-fatal):', err instanceof Error ? err.message : String(err));
       // provider-health not available (test env) — treat primary as healthy
     }
   }

@@ -138,8 +138,8 @@ export function emitTerminalStateTransition(
         orchestrationCapInvolved: payload.orchestrationCapInvolved,
         timestamp: payload.timestamp,
       },
-    }).catch(() => {});
-  } catch {
-    // fire-and-forget — never throw into caller
+    }).catch((err: unknown) => console.warn('[TERMINAL-STATE-TRANSITION-AUDIT] createAuditLog failed (non-fatal):', err instanceof Error ? err.message : String(err)));
+  } catch (err: unknown) {
+    console.warn('[TERMINAL-STATE-TRANSITION-AUDIT] emit failed synchronously (non-fatal):', err instanceof Error ? err.message : String(err));
   }
 }

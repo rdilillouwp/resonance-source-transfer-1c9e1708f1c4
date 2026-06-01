@@ -92,7 +92,8 @@ async function fetchWithRetry(url: string, options: RequestInit, retries = 3, ba
 async function readJson(res: Response): Promise<Record<string, unknown>> {
   try {
     return (await res.json()) as Record<string, unknown>;
-  } catch {
+  } catch (err: unknown) {
+    console.warn('[CAMPAIGN-RUNNER] non-fatal operation failed:', err instanceof Error ? err.message : String(err));
     return {};
   }
 }
@@ -823,7 +824,8 @@ export async function runCampaign(opts: RunCampaignOptions): Promise<CampaignSum
         counts: summary.counts,
       },
     });
-  } catch {
+  } catch (err: unknown) {
+    console.warn('[CAMPAIGN-RUNNER] non-fatal operation failed:', err instanceof Error ? err.message : String(err));
     /* non-fatal */
   }
 

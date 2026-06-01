@@ -184,12 +184,14 @@ function parseJsonResponse<T>(content: string, fallback: T): T {
   try {
     const cleaned = content.replace(/```json\s*/gi, "").replace(/```\s*/g, "").trim();
     return JSON.parse(cleaned) as T;
-  } catch {
+  } catch (err: unknown) {
+    console.warn('[PRE-SCAN-SERVICE] operation failed (non-fatal):', err instanceof Error ? err.message : String(err));
     const arrayMatch = content.match(/\[[\s\S]*\]/);
     if (arrayMatch) {
       try {
         return JSON.parse(arrayMatch[0]) as T;
-      } catch {
+      } catch (err: unknown) {
+        console.warn('[PRE-SCAN-SERVICE] operation failed (non-fatal):', err instanceof Error ? err.message : String(err));
         return fallback;
       }
     }

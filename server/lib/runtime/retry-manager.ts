@@ -282,7 +282,7 @@ export async function executeWithRetry(
           : (rawRetryLimit ?? null),
       originalRetryLimitType: typeof rawRetryLimit,
       normalizedRetryLimit,
-    }).catch(() => { /* advisory */ });
+    }).catch((err: unknown) => console.warn(`[RETRY-MANAGER] Session ${ctx.sessionId}: logSessionEvent failed (non-fatal):`, err instanceof Error ? err.message : String(err)));
   }
 
   // Task #1488 — transient-error retry floor.
@@ -460,11 +460,12 @@ export async function executeWithRetry(
         return msg;
       });
       for (const a of appendices) {
-        logSessionEvent(ctx.sessionId, a.kind, { phaseId: phase.id, ...a.meta }).catch(() => {});
+        logSessionEvent(ctx.sessionId, a.kind, { phaseId: phase.id, ...a.meta }).catch((err: unknown) => console.warn(`[RETRY-MANAGER] Session ${ctx.sessionId}: logSessionEvent failed (non-fatal):`, err instanceof Error ? err.message : String(err)));
       }
     }
-  } catch {
+  } catch (err: unknown) {
     // Tone is advisory — never block phase execution.
+    console.warn(`[RETRY-MANAGER] Session ${ctx.sessionId}: tone classification failed (non-fatal):`, err instanceof Error ? err.message : String(err));
   }
 
   // Task #1730 (Item 2): inputContentType → Phase 1 LLM directive.
@@ -503,10 +504,11 @@ export async function executeWithRetry(
           phaseIndex: 0,
           inputContentType: sessionInputContentType,
           source: directiveSource,
-        }).catch(() => {});
+        }).catch((err: unknown) => console.warn(`[RETRY-MANAGER] Session ${ctx.sessionId}: input_content_type_directive audit failed (non-fatal):`, err instanceof Error ? err.message : String(err)));
       }
-    } catch {
+    } catch (err: unknown) {
       // Directive is advisory — never block phase execution.
+      console.warn(`[RETRY-MANAGER] Session ${ctx.sessionId}: input content type directive failed (non-fatal):`, err instanceof Error ? err.message : String(err));
     }
   }
 
@@ -550,7 +552,7 @@ export async function executeWithRetry(
       fromProvider: activeProvider,
       toProvider: preSkipTarget,
       timestamp: Date.now(),
-    }).catch(() => {});
+    }).catch((err: unknown) => console.warn(`[RETRY-MANAGER] Session ${ctx.sessionId}: provider_primary_skipped_exhausted audit failed (non-fatal):`, err instanceof Error ? err.message : String(err)));
     activeProvider = preSkipTarget;
   }
 
@@ -786,14 +788,14 @@ export async function executeWithRetry(
             attempt,
             phrasesStripped: phraseOnlyFixForAttempt.detectedPhrases,
             outputLength: strippedFallback.length,
-          }).catch(() => { /* advisory */ });
+          }).catch((err: unknown) => console.warn(`[RETRY-MANAGER] Session ${ctx.sessionId}: logSessionEvent failed (non-fatal):`, err instanceof Error ? err.message : String(err)));
         } else {
           logSessionEvent(ctx.sessionId, "deterministic_phrase_strip_rejected", {
             phaseId: phase.id,
             attempt,
             phrasesStripped: phraseOnlyFixForAttempt.detectedPhrases,
             stillFailing: detValidation.corrections.slice(0, 3),
-          }).catch(() => { /* advisory */ });
+          }).catch((err: unknown) => console.warn(`[RETRY-MANAGER] Session ${ctx.sessionId}: logSessionEvent failed (non-fatal):`, err instanceof Error ? err.message : String(err)));
         }
       }
     }
@@ -872,7 +874,7 @@ export async function executeWithRetry(
           reasonClass,
           continuationTokenBudget: continuationBudget,
           completionTokensSoFar: completionTokens,
-        }).catch(() => { /* advisory */ });
+        }).catch((err: unknown) => console.warn(`[RETRY-MANAGER] Session ${ctx.sessionId}: logSessionEvent failed (non-fatal):`, err instanceof Error ? err.message : String(err)));
         const cont = await withCallTimeout(
           callModel({
             provider: activeProvider,
@@ -917,7 +919,7 @@ export async function executeWithRetry(
           continuations,
           finishReason: lastFinishReason,
           completionTokensTotal: completionTokens,
-        }).catch(() => { /* advisory */ });
+        }).catch((err: unknown) => console.warn(`[RETRY-MANAGER] Session ${ctx.sessionId}: logSessionEvent failed (non-fatal):`, err instanceof Error ? err.message : String(err)));
         throw new Error(
           `Phase ${phase.id} exceeded continuation cap (${MAX_CONTINUATIONS}) ` +
           `with finish_reason=${lastFinishReason}; refusing to emit truncated output.`
@@ -992,7 +994,7 @@ export async function executeWithRetry(
           fallbackAttemptCount: 0,
           fallbackOutcome: "pending",
           primaryProvider: ctx.provider,
-        }).catch(() => {});
+        }).catch((err: unknown) => console.warn(`[RETRY-MANAGER] Session ${ctx.sessionId}: logSessionEvent failed (non-fatal):`, err instanceof Error ? err.message : String(err)));
         console.log(`[PROVIDER-FALLBACK] Session ${ctx.sessionId} phase=${phase.id} eligible=true primary=${activeProvider} error="${errorMessage}"`);
 
         for (let fi = currentIdx + 1; fi < failoverProviders.length; fi++) {
@@ -1045,7 +1047,7 @@ export async function executeWithRetry(
               fallbackAttemptCount: fi - currentIdx,
               fallbackOutcome: "success",
               validatedProvider: fallbackProvider,
-            }).catch(() => {});
+            }).catch((err: unknown) => console.warn(`[RETRY-MANAGER] Session ${ctx.sessionId}: logSessionEvent failed (non-fatal):`, err instanceof Error ? err.message : String(err)));
 
             logSessionEvent(ctx.sessionId, "provider_failover_success", {
               phaseId: phase.id,
@@ -1085,7 +1087,7 @@ export async function executeWithRetry(
                 continuationTokenBudget: continuationBudget,
                 completionTokensSoFar: completionTokens,
                 viaFailover: true,
-              }).catch(() => { /* advisory */ });
+              }).catch((err: unknown) => console.warn(`[RETRY-MANAGER] Session ${ctx.sessionId}: logSessionEvent failed (non-fatal):`, err instanceof Error ? err.message : String(err)));
               const cont = await withCallTimeout(
                 callModel({
                   provider: activeProvider,
@@ -1120,7 +1122,7 @@ export async function executeWithRetry(
                 finishReason: lastFinishReason,
                 completionTokensTotal: completionTokens,
                 viaFailover: true,
-              }).catch(() => { /* advisory */ });
+              }).catch((err: unknown) => console.warn(`[RETRY-MANAGER] Session ${ctx.sessionId}: logSessionEvent failed (non-fatal):`, err instanceof Error ? err.message : String(err)));
               throw new Error(
                 `Phase ${phase.id} exceeded continuation cap (${MAX_CONTINUATIONS}) ` +
                 `via failover with finish_reason=${lastFinishReason}; refusing to emit truncated output.`
@@ -1197,7 +1199,7 @@ export async function executeWithRetry(
               transientFloor: TRANSIENT_RETRY_FLOOR,
               path: "failover_exhausted",
               errorMessage,
-            }).catch(() => { /* advisory */ });
+            }).catch((err: unknown) => console.warn(`[RETRY-MANAGER] Session ${ctx.sessionId}: logSessionEvent failed (non-fatal):`, err instanceof Error ? err.message : String(err)));
           }
           if (error instanceof PhaseTimeoutError) {
             logTelemetryEvent(ctx.sessionId, {
@@ -1232,7 +1234,7 @@ export async function executeWithRetry(
               attempt,
               delayMs: backoffMs,
               path: "failover_exhausted",
-            }).catch(() => { /* advisory */ });
+            }).catch((err: unknown) => console.warn(`[RETRY-MANAGER] Session ${ctx.sessionId}: logSessionEvent failed (non-fatal):`, err instanceof Error ? err.message : String(err)));
             await sleepMs(backoffMs);
           }
         }
@@ -1247,7 +1249,7 @@ export async function executeWithRetry(
             fallbackEligible: false,
             fallbackTriggered: false,
             fallbackOutcome: "FALLBACK_NOT_TRIGGERED",
-          }).catch(() => {});
+          }).catch((err: unknown) => console.warn(`[RETRY-MANAGER] Session ${ctx.sessionId}: logSessionEvent failed (non-fatal):`, err instanceof Error ? err.message : String(err)));
           // Task #1488 — transient-error floor (no-failover / single-provider path).
           // When the raw retryLimit was missing/invalid (not an explicit non-negative
           // integer), elevate effectiveRetryLimit to TRANSIENT_RETRY_FLOOR so the
@@ -1262,7 +1264,7 @@ export async function executeWithRetry(
               transientFloor: TRANSIENT_RETRY_FLOOR,
               path: "no_failover",
               errorMessage,
-            }).catch(() => { /* advisory */ });
+            }).catch((err: unknown) => console.warn(`[RETRY-MANAGER] Session ${ctx.sessionId}: logSessionEvent failed (non-fatal):`, err instanceof Error ? err.message : String(err)));
           }
           // Task #1491 — exponential back-off: delay before next attempt so
           // the provider rate-limit window can reset between infrastructure retries.
@@ -1274,7 +1276,7 @@ export async function executeWithRetry(
               attempt,
               delayMs: backoffMs,
               path: "no_failover",
-            }).catch(() => { /* advisory */ });
+            }).catch((err: unknown) => console.warn(`[RETRY-MANAGER] Session ${ctx.sessionId}: logSessionEvent failed (non-fatal):`, err instanceof Error ? err.message : String(err)));
             await sleepMs(backoffMs);
           }
         }
@@ -1326,7 +1328,7 @@ export async function executeWithRetry(
         previousOutputLength: sanitizedLastOutputForRetry.length,
         thresholdMultiplier: PHRASE_FIX_LENGTH_INFLATION_THRESHOLD,
         fallbackLength: fallback.length,
-      }).catch(() => { /* advisory */ });
+      }).catch((err: unknown) => console.warn(`[RETRY-MANAGER] Session ${ctx.sessionId}: logSessionEvent failed (non-fatal):`, err instanceof Error ? err.message : String(err)));
       output = fallback;
       finishReasonForValidation = "stop";
     }
@@ -1414,7 +1416,7 @@ export async function executeWithRetry(
         phaseId: phase.id,
         attempt,
       });
-    } catch { /* progress event is advisory */ }
+    } catch (err: unknown) { console.warn(`[RETRY-MANAGER] Session ${ctx.sessionId}: validation progress event failed (non-fatal):`, err instanceof Error ? err.message : String(err)); }
 
     // ─── Task #909: deterministic format / truncation fast-paths ──────────
     //
@@ -1491,7 +1493,7 @@ export async function executeWithRetry(
         ? fastPathResult.savedValidatorWorkEstimateMs
         : 0,
       kill_switch_active: fastPathDisabled,
-    }).catch(() => { /* advisory */ });
+    }).catch((err: unknown) => console.warn(`[RETRY-MANAGER] Session ${ctx.sessionId}: logSessionEvent failed (non-fatal):`, err instanceof Error ? err.message : String(err)));
 
     lastValidation = validation;
 
@@ -1706,9 +1708,7 @@ export async function executeWithRetry(
     hasLastValidation: lastValidation !== null,
     hasLastOutput: typeof lastOutput === "string" && lastOutput.length > 0,
   };
-  await logSessionEvent(ctx.sessionId, "phase_skipped_no_attempts", skipDetails).catch(() => {
-    /* advisory — never block the diagnostic return on the audit write */
-  });
+  await logSessionEvent(ctx.sessionId, "phase_skipped_no_attempts", skipDetails).catch((err: unknown) => console.warn(`[RETRY-MANAGER] Session ${ctx.sessionId}: phase_skipped_no_attempts audit failed (non-fatal):`, err instanceof Error ? err.message : String(err)));
   const prompt = currentMessages.map(m => typeof m.content === "string" ? m.content : "[MULTIMODAL]").join("\n");
   const diagnosticOutput =
     `[PHASE SKIPPED — NO ATTEMPTS]: executeWithRetry for ${phase.id} ` +

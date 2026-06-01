@@ -111,7 +111,7 @@ export async function runFinalizationRescueTick(
             // count this audit-log payload as a column write.
             outcomeState: outcome.publicationState,
           },
-        }).catch(() => {});
+        }).catch((err: unknown) => console.warn('[FINALIZATION-RESCUE] audit log write failed (non-fatal):', err instanceof Error ? err.message : String(err)));
         result.rescued += 1;
         console.log(
           `[FINALIZATION-RESCUE] Session ${s.id}: rescued via V2 chokepoint after ${Math.round(ageMs / 60000)} min — publicationState='${outcome.publicationState}'`,
@@ -141,7 +141,7 @@ export async function runFinalizationRescueTick(
             recoveredAt: new Date().toISOString(),
             source: "finalization-rescue-watchdog",
           },
-        }).catch(() => {});
+        }).catch((err: unknown) => console.warn('[FINALIZATION-RESCUE] audit log write failed (non-fatal):', err instanceof Error ? err.message : String(err)));
         result.rescued += 1;
         console.log(
           `[FINALIZATION-RESCUE] Session ${s.id}: rescued from finalizing after ${Math.round(ageMs / 60000)} min — atomically marked completed`,

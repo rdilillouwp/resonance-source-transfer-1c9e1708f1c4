@@ -62,7 +62,8 @@ export async function readPersistedCampaign(campaignId: string): Promise<Campaig
     const raw = await fs.readFile(file, "utf8");
     const parsed = JSON.parse(raw);
     return parsed.summary as CampaignSummary;
-  } catch {
+  } catch (err: unknown) {
+    console.warn('[VALIDATION-REGISTRY] operation failed (non-fatal):', err instanceof Error ? err.message : String(err));
     return null;
   }
 }
@@ -110,7 +111,8 @@ export async function listAllCampaigns(): Promise<CampaignSummary[]> {
   let entries: string[] = [];
   try {
     entries = await fs.readdir(VALIDATION_RUNS_ROOT);
-  } catch {
+  } catch (err: unknown) {
+    console.warn('[VALIDATION-REGISTRY] operation failed (non-fatal):', err instanceof Error ? err.message : String(err));
     return Array.from(liveCampaigns.values()).sort((a, b) => b.started_at.localeCompare(a.started_at));
   }
   const out: CampaignSummary[] = [];
@@ -131,7 +133,8 @@ export async function loadSummaryFromDisk(campaignId: string): Promise<unknown |
     const file = path.join(campaignDir(campaignId), "validation_summary.json");
     const raw = await fs.readFile(file, "utf8");
     return JSON.parse(raw);
-  } catch {
+  } catch (err: unknown) {
+    console.warn('[VALIDATION-REGISTRY] operation failed (non-fatal):', err instanceof Error ? err.message : String(err));
     return null;
   }
 }

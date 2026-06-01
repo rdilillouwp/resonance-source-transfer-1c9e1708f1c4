@@ -153,7 +153,8 @@ function getErrorMessage(e: unknown): string {
   }
   try {
     return String(e);
-  } catch {
+  } catch (err: unknown) {
+    console.warn('[PHASE-LOOP-ERROR-CLASSIFIER] operation failed (non-fatal):', err instanceof Error ? err.message : String(err));
     return "";
   }
 }

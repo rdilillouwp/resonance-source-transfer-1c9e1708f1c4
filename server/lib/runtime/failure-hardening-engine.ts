@@ -459,7 +459,7 @@ async function reinforceSuccess(
         failureCode,
         scenarioSignature: scenarioSignature.slice(0, 16),
         successReinforcements: existing.successReinforcements + 1,
-      }).catch(() => {});
+      }).catch((err: unknown) => console.warn('[FAILURE-HARDENING-ENGINE] audit log write failed (non-fatal):', err instanceof Error ? err.message : String(err)));
     }
   } catch (err) {
     console.error("[SLFL][M-SLF8] Failed to reinforce success:", err);
@@ -592,7 +592,7 @@ export async function injectRetrospectiveFailure(
             scenarioSignature,
             outputSignature: outputSig,
             source: "retrospective_admin_injection",
-          }).catch(() => {});
+          }).catch((err: unknown) => console.warn('[FAILURE-HARDENING-ENGINE] audit log write failed (non-fatal):', err instanceof Error ? err.message : String(err)));
         }
         return { created: false, updated: false, recurrenceCount: existing?.recurrenceCount ?? 1, deduped: true };
       }
@@ -632,7 +632,7 @@ export async function injectRetrospectiveFailure(
       recurrenceCount,
       created: isFirstOccurrence,
       source: "retrospective_admin_injection",
-    }).catch(() => {});
+    }).catch((err: unknown) => console.warn('[FAILURE-HARDENING-ENGINE] audit log write failed (non-fatal):', err instanceof Error ? err.message : String(err)));
   }
 
   console.log(`[SLFL][RETRO] Injected ${failureCode} (sessionId=${sessionId ?? "none"}, created=${isFirstOccurrence}, recurrence=${recurrenceCount})`);
@@ -709,7 +709,7 @@ export async function runPostRunHardening(
               failureCode: primaryFailureCode,
               recurrenceCount: updatedCount,
               threshold: updatedCount >= THRESHOLD_D ? "D" : updatedCount >= THRESHOLD_C ? "C" : "B",
-            }).catch(() => {});
+            }).catch((err: unknown) => console.warn('[FAILURE-HARDENING-ENGINE] audit log write failed (non-fatal):', err instanceof Error ? err.message : String(err)));
           }
 
           await checkRootPatternEscalation(primaryFailureCode, updatedCount, sessionId);
@@ -737,7 +737,7 @@ export async function runPostRunHardening(
       severityScore,
       adesAttempts: adesResult.attempts,
       hardFailCap: adesResult.hardFailCap,
-    }).catch(() => {});
+    }).catch((err: unknown) => console.warn('[FAILURE-HARDENING-ENGINE] audit log write failed (non-fatal):', err instanceof Error ? err.message : String(err)));
 
     return log;
   } catch (err) {

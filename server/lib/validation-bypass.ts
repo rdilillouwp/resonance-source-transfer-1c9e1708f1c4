@@ -94,7 +94,8 @@ export function verifyValidationBypass(
       Buffer.from(token, "utf8"),
       Buffer.from(expected, "utf8"),
     );
-  } catch {
+  } catch (err: unknown) {
+    console.warn('[VALIDATION-BYPASS] non-fatal operation failed:', err instanceof Error ? err.message : String(err));
     return FAIL;
   }
   if (!equal) return FAIL;

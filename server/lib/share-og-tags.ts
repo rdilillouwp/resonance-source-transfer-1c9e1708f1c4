@@ -7,7 +7,8 @@ async function getQuestionForSession(sessionId: number): Promise<string | null> 
     const inputLog = logs.find(l => l.action === "session_input");
     const raw = (inputLog?.prompt || "").trim();
     return raw ? raw : null;
-  } catch {
+  } catch (err: unknown) {
+    console.warn('[SHARE-OG-TAGS] operation failed (non-fatal):', err instanceof Error ? err.message : String(err));
     return null;
   }
 }
@@ -40,7 +41,8 @@ export async function buildShareOgMetaForVerificationId(
   let session;
   try {
     session = await storage.getSessionByVerificationId(verificationId);
-  } catch {
+  } catch (err: unknown) {
+    console.warn('[SHARE-OG-TAGS] operation failed (non-fatal):', err instanceof Error ? err.message : String(err));
     return { metaHtml: "", robotsHtml: robotsDeny };
   }
   if (!session) return { metaHtml: "", robotsHtml: robotsDeny };

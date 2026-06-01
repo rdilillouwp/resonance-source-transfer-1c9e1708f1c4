@@ -305,7 +305,8 @@ export async function ensureCanonicalTerminalClosure(
       let preEnvelopeSess: Awaited<ReturnType<typeof storageImpl.getSession>>;
       try {
         preEnvelopeSess = await storageImpl.getSession(sessionId);
-      } catch {
+      } catch (err: unknown) {
+        console.warn('[TERMINAL-CLOSURE] getSession failed (non-fatal):', err instanceof Error ? err.message : String(err));
         preEnvelopeSess = null;
       }
       if (preEnvelopeSess) {
@@ -383,7 +384,7 @@ export async function ensureCanonicalTerminalClosure(
         reason,
         primaryError: primaryErrMessage.slice(0, 500),
         fallbackError: fallbackErrMessage.slice(0, 500),
-      }).catch(() => {});
+      }).catch((err: unknown) => console.warn('[TERMINAL-CLOSURE] audit log write failed (non-fatal):', err instanceof Error ? err.message : String(err)));
 
       return { skipped: false, persisted: false, attempted: true };
     }

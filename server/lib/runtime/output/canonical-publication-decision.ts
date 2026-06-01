@@ -227,7 +227,8 @@ export function resolveCanonicalPublication(
       | ExecutionCoverage
       | null
       | undefined;
-  } catch {
+  } catch (err: unknown) {
+    console.warn('[CANONICAL-PUBLICATION-DECISION] operation failed (non-fatal):', err instanceof Error ? err.message : String(err));
     persistedCoverage = undefined;
   }
   const suppliedCoverage = inputs.executionCoverage ?? null;

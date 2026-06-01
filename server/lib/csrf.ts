@@ -57,7 +57,8 @@ function safeStringEq(a: string, b: string): boolean {
   if (a.length !== b.length) return false;
   try {
     return timingSafeEqual(Buffer.from(a, "utf8"), Buffer.from(b, "utf8"));
-  } catch {
+  } catch (err: unknown) {
+    console.warn('[CSRF] non-fatal operation failed:', err instanceof Error ? err.message : String(err));
     return false;
   }
 }
@@ -77,7 +78,8 @@ function extractOrigin(headerValue: string | undefined): string | null {
     const url = new URL(trimmed);
     if (url.protocol !== "http:" && url.protocol !== "https:") return null;
     return `${url.protocol}//${url.host.toLowerCase()}`;
-  } catch {
+  } catch (err: unknown) {
+    console.warn('[CSRF] non-fatal operation failed:', err instanceof Error ? err.message : String(err));
     return null;
   }
 }

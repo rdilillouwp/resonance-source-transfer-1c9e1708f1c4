@@ -89,7 +89,8 @@ export async function listSuites(): Promise<Array<{ suite_id: string; version: s
   let entries: string[] = [];
   try {
     entries = await fs.readdir(SUITES_ROOT);
-  } catch {
+  } catch (err: unknown) {
+    console.warn('[VALIDATION-SUITE-LOADER] operation failed (non-fatal):', err instanceof Error ? err.message : String(err));
     return [];
   }
   const out = [];
@@ -100,7 +101,8 @@ export async function listSuites(): Promise<Array<{ suite_id: string; version: s
       const s = JSON.parse(raw) as ValidationSuite;
       const hash = await recordAndVerifyDurable(s);
       out.push({ suite_id: s.suite_id, version: s.version, description: s.description, promptCount: s.prompts.length, hash });
-    } catch {
+    } catch (err: unknown) {
+      console.warn('[VALIDATION-SUITE-LOADER] operation failed (non-fatal):', err instanceof Error ? err.message : String(err));
       /* skip malformed */
     }
   }
@@ -113,7 +115,8 @@ export async function loadSuite(suiteId: string, version?: string): Promise<Vali
   let entries: string[] = [];
   try {
     entries = await fs.readdir(SUITES_ROOT);
-  } catch {
+  } catch (err: unknown) {
+    console.warn('[VALIDATION-SUITE-LOADER] operation failed (non-fatal):', err instanceof Error ? err.message : String(err));
     return null;
   }
   const candidates: ValidationSuite[] = [];
@@ -126,7 +129,8 @@ export async function loadSuite(suiteId: string, version?: string): Promise<Vali
       if (version && s.version !== version) continue;
       await recordAndVerifyDurable(s);
       candidates.push(s);
-    } catch {
+    } catch (err: unknown) {
+      console.warn('[VALIDATION-SUITE-LOADER] operation failed (non-fatal):', err instanceof Error ? err.message : String(err));
       /* skip */
     }
   }

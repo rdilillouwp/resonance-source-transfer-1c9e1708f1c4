@@ -182,6 +182,13 @@ import {
 // read-modify-write on decisionState so no delta is lost.
 const _dsWriteQueues = new Map<number, Promise<void>>();
 
+// ── Silent-catch observability helper ────────────────────────────────────────
+// Used for every fire-and-forget logSessionEvent call in this file so that
+// audit-log write failures produce a single greppable warn line instead of
+// being silently discarded.  Never calls logSessionEvent (infinite-loop risk).
+const logNonFatal = (sessionId: number, op: string) => (err: unknown) =>
+  console.warn(`[AUDIT] Session ${sessionId}: ${op} failed (non-fatal):`, err instanceof Error ? err.message : String(err));
+
 async function _withDecisionStateLock<T>(sessionId: number, fn: () => Promise<T>): Promise<T> {
   const prev = _dsWriteQueues.get(sessionId) ?? Promise.resolve();
   let release!: () => void;
@@ -370,8 +377,8 @@ export function resolveCanonicalFinalPublicAnswer(params: {
             finalPublicAnswerSource: "validated_public_decision_output",
           };
         }
-      } catch {
-        // Gate check failure — fall through to withhold
+      } catch (err: unknown) {
+        console.warn('[PHASE-CONTROLLER] PDO gate check failed (non-fatal, falling through to withhold):', err instanceof Error ? err.message : String(err));
       }
     }
   }
@@ -719,7 +726,7 @@ export async function finalizeSession(
         detectedComplexity: __persistedTier,
       });
     }
-  } catch { /* attribution must never break execution */ }
+  } catch (err: unknown) { console.warn(`[PHASE-CONTROLLER] Session ${sessionId}: attribution stamp failed (non-fatal):`, err instanceof Error ? err.message : String(err)); }
 
   // Task #521: Emit "processing" state at finalization entry point (first authoritative
   // delivery lifecycle state — marks that synthesis is about to begin).
@@ -940,7 +947,7 @@ export async function finalizeSession(
             reentryErr instanceof Error ? reentryErr.message : String(reentryErr));
           // Task #1610: writeCanonicalTerminalStatus threw — attempt canonical closure as fallback.
           const { ensureCanonicalTerminalClosure: _ensureClose } = await import("./terminal-closure");
-          await _ensureClose({ sessionId, reason: "canonical_write_failed", source: "phase_gate_reentry_catch", originalError: reentryErr }).catch(() => {});
+          await _ensureClose({ sessionId, reason: "canonical_write_failed", source: "phase_gate_reentry_catch", originalError: reentryErr }).catch((err: unknown) => console.warn(`[PHASE-CONTROLLER] Session ${sessionId}: ensureClose fallback failed (non-fatal):`, err instanceof Error ? err.message : String(err)));
         }
         if (_finalizationHeartbeatInterval !== null) clearInterval(_finalizationHeartbeatInterval);
         return { ecpeSummary: null };
@@ -1137,7 +1144,7 @@ export async function finalizeSession(
             canonStatusErr instanceof Error ? canonStatusErr.message : String(canonStatusErr));
           // Task #1610: writeCanonicalTerminalStatus threw — attempt canonical closure as fallback.
           const { ensureCanonicalTerminalClosure: _ensureClose } = await import("./terminal-closure");
-          await _ensureClose({ sessionId, reason: "canonical_write_failed", source: "phase_gate_advisory_catch", originalError: canonStatusErr }).catch(() => {});
+          await _ensureClose({ sessionId, reason: "canonical_write_failed", source: "phase_gate_advisory_catch", originalError: canonStatusErr }).catch((err: unknown) => console.warn(`[PHASE-CONTROLLER] Session ${sessionId}: ensureClose fallback failed (non-fatal):`, err instanceof Error ? err.message : String(err)));
         }
         if (_finalizationHeartbeatInterval !== null) clearInterval(_finalizationHeartbeatInterval);
         return { ecpeSummary: null };
@@ -1350,7 +1357,7 @@ export async function finalizeSession(
             canonStatusErr instanceof Error ? canonStatusErr.message : String(canonStatusErr));
           // Task #1610: writeCanonicalTerminalStatus threw — attempt canonical closure as fallback.
           const { ensureCanonicalTerminalClosure: _ensureClose } = await import("./terminal-closure");
-          await _ensureClose({ sessionId, reason: "canonical_write_failed", source: "phase_gate_cap_exhausted_catch", originalError: canonStatusErr }).catch(() => {});
+          await _ensureClose({ sessionId, reason: "canonical_write_failed", source: "phase_gate_cap_exhausted_catch", originalError: canonStatusErr }).catch((err: unknown) => console.warn(`[PHASE-CONTROLLER] Session ${sessionId}: ensureClose fallback failed (non-fatal):`, err instanceof Error ? err.message : String(err)));
         }
         if (_finalizationHeartbeatInterval !== null) clearInterval(_finalizationHeartbeatInterval);
         return { ecpeSummary: null };
@@ -1811,7 +1818,7 @@ Return ONLY the question text, nothing else.`,
             missingLayers: terminalContract.missingForCertification.map(e => e.layerLabel),
             evaluations: terminalContract.evaluations.map(e => ({ layer: e.layer, expectation: e.expectation, status: e.status })),
           },
-        }).catch(() => {});
+        }).catch((err: unknown) => console.warn(`[PHASE-CONTROLLER] Session ${sessionId}: audit log write failed (non-fatal):`, err instanceof Error ? err.message : String(err)));
 
         await patchAdaptiveIntelligence(sessionId, {
           terminalCertificationContract: {
@@ -2073,7 +2080,7 @@ Return ONLY the question text, nothing else.`,
           synthesisMode: _synthCoverage.synthesisMode,
           severity: _synthCoverage.synthesisMode === "withhold_structural" ? "critical" : "warning",
         },
-      }).catch(() => {});
+      }).catch((err: unknown) => console.warn(`[PHASE-CONTROLLER] Session ${sessionId}: audit log write failed (non-fatal):`, err instanceof Error ? err.message : String(err)));
       // Task #1544 audit row: write a dedicated synthesis_timedout_phases_excluded entry
       // whenever the gate excluded at least one TIMED_OUT_ARTIFACT. This is separate from
       // synthesis_artifact_gate_applied (which covers all rejection codes) so downstream
@@ -2088,7 +2095,7 @@ Return ONLY the question text, nothing else.`,
             remainingCount: _synthEligible.length,
             excludedPhaseIds: _synthTimedOutOutputs.map(e => e.phaseId),
           },
-        }).catch(() => {});
+        }).catch((err: unknown) => console.warn(`[PHASE-CONTROLLER] Session ${sessionId}: audit log write failed (non-fatal):`, err instanceof Error ? err.message : String(err)));
       }
 
       if (_synthCoverage.synthesisMode === "withhold_structural") {
@@ -2159,7 +2166,7 @@ Return ONLY the question text, nothing else.`,
               severity: "warning",
               rescueRungWillAttempt: false,
             },
-          }).catch(() => {});
+          }).catch((err: unknown) => console.warn(`[PHASE-CONTROLLER] Session ${sessionId}: audit log write failed (non-fatal):`, err instanceof Error ? err.message : String(err)));
         }
         await writeCanonicalTerminalStatus({
           sessionId,
@@ -2189,7 +2196,7 @@ Return ONLY the question text, nothing else.`,
           stage: "synthesis_input",
           severity: "warning",
         },
-      }).catch(() => {});
+      }).catch((err: unknown) => console.warn(`[PHASE-CONTROLLER] Session ${sessionId}: audit log write failed (non-fatal):`, err instanceof Error ? err.message : String(err)));
     }
     const synthRouteProfile = (synthSession?.routeProfile as string) || "standard";
     const synthPhaseRoute = synthSession?.phaseRoute || [];
@@ -2466,7 +2473,7 @@ Return ONLY the question text, nothing else.`,
           inferredCandidatePreview: inferredCandidate.slice(0, 120),
           severity: "warning",
         },
-      }).catch(() => {});
+      }).catch((err: unknown) => console.warn(`[PHASE-CONTROLLER] Session ${sessionId}: audit log write failed (non-fatal):`, err instanceof Error ? err.message : String(err)));
     }
     if (synthProgressiveState && synthProgressiveState.sessionId) {
       const { evaluateSufficiency } = await import("./sufficiency-gate");
@@ -2607,7 +2614,7 @@ Return ONLY the question text, nothing else.`,
           severity: "warning",
           rescueRungWillAttempt: true,
         },
-      }).catch(() => {});
+      }).catch((err: unknown) => console.warn(`[PHASE-CONTROLLER] Session ${sessionId}: audit log write failed (non-fatal):`, err instanceof Error ? err.message : String(err)));
       // synthesisMs: 0 is required so the terminalization guard does not treat this as
       // a "synthesis never ran" session and fail-close to `failed`. `synthesisMs=0` means
       // "synthesis completed in 0ms by skipping the LLM call" — a truthful description.
@@ -2615,7 +2622,7 @@ Return ONLY the question text, nothing else.`,
         synthesisStatus: "skipped_with_reason",
         synthesisSkippedReason: _skipReason,
         synthesisMs: 0,
-      }).catch(() => {});
+      }).catch((err: unknown) => console.warn(`[PHASE-CONTROLLER] Session ${sessionId}: patchAdaptiveIntelligence failed (non-fatal):`, err instanceof Error ? err.message : String(err)));
     }
 
     // Task #1565: Skip synthesis when synthesizedOutput is already present on the session.
@@ -2631,7 +2638,7 @@ Return ONLY the question text, nothing else.`,
           synthesisStatus: "skipped_with_reason",
           synthesisSkippedReason: "synthesized_output_already_present",
           synthesisMs: 0,
-        }).catch(() => {});
+        }).catch((err: unknown) => console.warn(`[PHASE-CONTROLLER] Session ${sessionId}: patchAdaptiveIntelligence failed (non-fatal):`, err instanceof Error ? err.message : String(err)));
       }
     }
 
@@ -2884,7 +2891,7 @@ Return ONLY the question text, nothing else.`,
           a.runtimeVersion === currentRuntimeVersion &&
           liveHashByPhase.get(a.phaseId) === a.sourceHash,
         );
-      } catch { /* warm-start advisory only */ }
+      } catch (err: unknown) { console.warn(`[PHASE-CONTROLLER] Session ${sessionId}: warm-start artifact lookup failed (non-fatal):`, err instanceof Error ? err.message : String(err)); }
       // Task #1544 — long-route token budget guard.
       // For sessions with 15+ phases the assembled synthesis context can exceed a safe LLM
       // token window (~90k tokens by default). An oversized prompt causes the LLM call to
@@ -2924,7 +2931,7 @@ Return ONLY the question text, nothing else.`,
             maxContextChars: _synthMaxContextChars,
             severity: "warning",
           },
-        }).catch(() => {});
+        }).catch((err: unknown) => console.warn(`[PHASE-CONTROLLER] Session ${sessionId}: audit log write failed (non-fatal):`, err instanceof Error ? err.message : String(err)));
         synthPhaseOutputsWithDiscard = _budgetTruncated;
       }
       // Task #1352: resolve source-document presence before entering the synthesis
@@ -3055,7 +3062,7 @@ Return ONLY the question text, nothing else.`,
         try {
           const { progressStream } = await import("./progress-stream");
           progressStream.recordFinalSynthesisDuration(sessionId, Date.now() - _t905SynthStart);
-        } catch { /* non-fatal */ }
+        } catch (err: unknown) { console.warn(`[PHASE-CONTROLLER] Session ${sessionId}: synthesis duration record failed (non-fatal):`, err instanceof Error ? err.message : String(err)); }
       }
 
       _synthSucceeded = true;
@@ -3194,7 +3201,7 @@ Return ONLY the question text, nothing else.`,
             synthesisFinishedAt: new Date(_synthFinishedAt).toISOString(),
             note: "synthesisMs not persisted; terminalization guard will override session to failed/failed",
           },
-        }).catch(() => { /* audit write failure is non-fatal */ });
+        }).catch((err: unknown) => console.warn(`[PHASE-CONTROLLER] Session ${sessionId}: audit log write failed (non-fatal):`, err instanceof Error ? err.message : String(err)));
       });
       // Task #1243 — invalidate the AsyncLocalStorage phase snapshot so the
       // delivery-gate read (and every other downstream getCachedSession)
@@ -3307,7 +3314,7 @@ Return ONLY the question text, nothing else.`,
             reason: "specificity_gate_failed_on_primary_and_retry",
             lowSpecificity: true,
           },
-        }).catch(() => { /* audit write failure is non-fatal */ });
+        }).catch((err: unknown) => console.warn(`[PHASE-CONTROLLER] Session ${sessionId}: audit log write failed (non-fatal):`, err instanceof Error ? err.message : String(err)));
       }
       await storage.createAuditLog({
         sessionId,
@@ -4824,7 +4831,7 @@ Return ONLY the question text, nothing else.`,
             withholdReasonField = cd.withholdReason;
             r6OutcomeReasonField = cd.r6OutcomeReason;
           }
-        } catch { /* resolver path failure — fall back to legacy fields */ }
+        } catch (err: unknown) { console.warn(`[PHASE-CONTROLLER] Session ${sessionId}: publication decision resolver failed (non-fatal, falling back to legacy fields):`, err instanceof Error ? err.message : String(err)); }
         // V2: skip the legacy column write; chokepoint will mirror atomically.
         if (legacyTerminalWriteShouldBypass()) {
           publicationColumnReceipt = null;
@@ -5719,7 +5726,7 @@ Return ONLY the question text, nothing else.`,
       sessionId,
       action: "snapshot_pending_write_failed",
       details: { errorMessage: errMsg, timestamp: Date.now(), recoveryNote: "Session delivered but snapshotStatus could not be marked pending. Admin must manually trigger snapshot creation." },
-    }).catch(() => {});
+    }).catch((err: unknown) => console.warn(`[PHASE-CONTROLLER] Session ${sessionId}: audit log write failed (non-fatal):`, err instanceof Error ? err.message : String(err)));
     // Do NOT abort delivery — payload is already written. Session must reach completed state.
   }
 
@@ -6450,7 +6457,7 @@ Return ONLY the question text, nothing else.`,
             sessionId,
             action: "snapshot_creation_failed",
             details: { errorMessage: snapErrMsg, timestamp: Date.now(), recoveryNote: "Snapshot persistence failed at IIFE final write. Admin must manually trigger snapshot creation via correction endpoint.", sessionStatus: "completed" },
-          }).catch(() => {});
+          }).catch((err: unknown) => console.warn(`[PHASE-CONTROLLER] Session ${sessionId}: audit log write failed (non-fatal):`, err instanceof Error ? err.message : String(err)));
         }
       } else {
         // Synchronous build failed and no ForbiddenState — use IIFE fallback.
@@ -6473,7 +6480,7 @@ Return ONLY the question text, nothing else.`,
             sessionId,
             action: "snapshot_creation_failed",
             details: { errorMessage: snapErrMsg, timestamp: Date.now(), recoveryNote: "terminalTruthSnapshot creation failed after delivery. Admin must manually trigger snapshot creation via correction endpoint.", sessionStatus: "completed" },
-          }).catch(() => {});
+          }).catch((err: unknown) => console.warn(`[PHASE-CONTROLLER] Session ${sessionId}: audit log write failed (non-fatal):`, err instanceof Error ? err.message : String(err)));
         }
       }
     } catch (bgErr: unknown) {
@@ -6521,7 +6528,7 @@ Return ONLY the question text, nothing else.`,
           timestamp: new Date().toISOString(),
         },
       });
-    } catch { /* audit write failure is non-fatal here */ }
+    } catch (err: unknown) { console.warn(`[PHASE-CONTROLLER] Session ${sessionId}: finalization unhandled exception audit write failed (non-fatal):`, err instanceof Error ? err.message : String(err)); }
     try {
       await patchAdaptiveIntelligence(sessionId, {
         synthesisStatus: "skipped_with_reason",
@@ -6533,7 +6540,7 @@ Return ONLY the question text, nothing else.`,
         finalizationFatalException: _fatalErrMsg.slice(0, 200),
         finalizationFatalAt: new Date().toISOString(),
       });
-    } catch { /* best-effort metadata stamp */ }
+    } catch (err: unknown) { console.warn(`[PHASE-CONTROLLER] Session ${sessionId}: best-effort metadata stamp failed (non-fatal):`, err instanceof Error ? err.message : String(err)); }
     try {
       const _rescueSession = await storage.getSession(sessionId).catch(() => null);
       // Task #1544: ALWAYS attempt the finalization gate first, regardless of
@@ -6587,7 +6594,7 @@ Return ONLY the question text, nothing else.`,
     // idempotent (`finalized` flag), so a downstream `runSessionToCompletion`
     // / `advanceSession` finalize call on the same session is a no-op.
     // No-op when RUNTIME_ATTRIBUTION_ENABLED is OFF.
-    await __attribFinalize(sessionId).catch(() => { /* never break execution */ });
+    await __attribFinalize(sessionId).catch((err: unknown) => console.warn(`[PHASE-CONTROLLER] Session ${sessionId}: attribution finalize failed (non-fatal):`, err instanceof Error ? err.message : String(err)));
     // Guarantee sessionTransitionLogs is released for this session on all exit paths
     // (success, error, emergency). Explicit cleanup sites in success/hardlock paths remain;
     // this is the universal fallback so exception paths cannot leak the entry.
@@ -6838,7 +6845,7 @@ async function runTerminalConvergence(
     progressStream.emit_(sessionId, "final_validation_started", {
       meta: { stage: "decision_completion_truth" },
     });
-  } catch { /* progress event is advisory */ }
+  } catch (err: unknown) { console.warn(`[PHASE-CONTROLLER] Session ${sessionId}: progress event emit failed (non-fatal):`, err instanceof Error ? err.message : String(err)); }
   const completionTruth = validateDecisionCompletionTruth(
     strictResult,
     outputForTruth,
@@ -7473,7 +7480,7 @@ async function runSessionToCompletionInner(
     console.error(`[RUN-TO-COMPLETION] Session ${sessionId}: Finalization gate failed:`, fgMsg);
   }
   // Task #1026 — diagnostic-only attribution finalize. No-op when flag OFF.
-  await __attribFinalize(sessionId).catch(() => { /* never break execution */ });
+  await __attribFinalize(sessionId).catch((err: unknown) => console.warn(`[PHASE-CONTROLLER] Session ${sessionId}: attribution finalize failed (non-fatal):`, err instanceof Error ? err.message : String(err)));
 
   return {
     finalized: true,
@@ -7831,7 +7838,7 @@ async function advanceSessionInner(
       console.error(`[FINALIZATION-GATE] Session ${sessionId}: Failed (early complete path):`, fgMsg);
     }
     // Task #1026 — diagnostic-only attribution finalize. No-op when flag OFF.
-    await __attribFinalize(sessionId).catch(() => { /* never break execution */ });
+    await __attribFinalize(sessionId).catch((err: unknown) => console.warn(`[PHASE-CONTROLLER] Session ${sessionId}: attribution finalize failed (non-fatal):`, err instanceof Error ? err.message : String(err)));
     return {
       success: true,
       hardlocked: false,
@@ -8013,7 +8020,7 @@ async function advanceSessionInner(
         detectedComplexity: governorTier,
       });
     }
-  } catch { /* instrumentation must never break execution */ }
+  } catch (err: unknown) { console.warn(`[PHASE-CONTROLLER] Session ${sessionId}: session layer classification failed (non-fatal):`, err instanceof Error ? err.message : String(err)); }
 
   const cognitiveResultMissing = !sessionAI.cognitiveModelingResult;
   const cognitiveRequired = governorTier === "MEDIUM" || governorTier === "HIGH";
@@ -8059,7 +8066,7 @@ async function advanceSessionInner(
         originalTier: cognitiveRouting.cognitiveTier,
         elevatedTier,
         classifierVersion: TONE_CLASSIFIER_VERSION,
-      }).catch(() => {});
+      }).catch(logNonFatal(sessionId, "tone_forced_ades_prereq_elevation"));
     }
     try {
       const baseBypassCheck = shouldBypassCognitiveLayer(governorTier, decisionInevitableActive, userInput);
@@ -8076,7 +8083,7 @@ async function advanceSessionInner(
         // Heartbeat: emitted before any provider call so the client sees activity immediately.
         logSessionEvent(sessionId, "cognitive_modeling_started",
           buildCognitiveHeartbeatPayload(currentPhase.id, cognitiveRouting.cognitiveTier))
-          .catch(() => {});
+          .catch(logNonFatal(sessionId, "cognitive_modeling_started"));
 
         // Hard timeout: if the full cognitive pipeline (hypothesis → adversarial →
         // consequence sim → knowledge confidence) does not complete within the ceiling,
@@ -8130,7 +8137,7 @@ async function advanceSessionInner(
                   resolvedTimeoutMs: resolved,
                   scalingBasis: "document_char_count",
                 },
-              }).catch(() => { /* non-fatal — console log already recorded */ });
+              }).catch(logNonFatal(sessionId, "cognitive_timeout_resolved"));
               return resolved;
             } catch {
               // Storage lookup failed — use a safe large-document default.
@@ -8202,7 +8209,7 @@ async function advanceSessionInner(
             toneCode: sessionAI.toneCodeSelected,
             originalCognitiveTier: cognitiveRouting.cognitiveTier,
             classifierVersion: TONE_CLASSIFIER_VERSION,
-          }).catch(() => {});
+          }).catch(logNonFatal(sessionId, "tone_forced_adversarial_gate"));
         }
         const requireAdversarialNow =
           cognitiveRouting.requiresAdversarialChallenge || toneForcedAdversarial;
@@ -8661,14 +8668,14 @@ async function advanceSessionInner(
             phaseId: currentPhase.id,
             timeoutMs: COGNITIVE_TIMEOUT_MS,
             tier: cognitiveRouting.cognitiveTier,
-          }).catch(() => {});
+          }).catch(logNonFatal(sessionId, "cognitive_modeling_timed_out"));
           // Permanently discard the late result — it must not write to state.
-          cognitiveWork.catch(() => {});
+          cognitiveWork.catch((err: unknown) => console.warn('[COGNITIVE-PIPELINE] Session', sessionId, ': background cognitive work failed (non-fatal):', err instanceof Error ? err.message : String(err)));
         } else {
           logSessionEvent(sessionId, "cognitive_modeling_completed", {
             phaseId: currentPhase.id,
             tier: cognitiveRouting.cognitiveTier,
-          }).catch(() => {});
+          }).catch(logNonFatal(sessionId, "cognitive_modeling_completed"));
         }
 
       } else {
@@ -8757,7 +8764,7 @@ async function advanceSessionInner(
     try {
       logSessionEvent(sessionId, "deterministic_cognition_started",
         buildDeterministicCognitionHeartbeatPayload(sessionId, governorTier))
-        .catch(() => {});
+        .catch(logNonFatal(sessionId, "deterministic_cognition_started"));
       const cognitionResult = await runDeterministicCognitionPipeline(sessionId, userInput, governorTier);
       if (!cognitionResult.bypassed) {
         const integrityCheck = validateCognitionStateIntegrity(cognitionResult.state);
@@ -8779,7 +8786,7 @@ async function advanceSessionInner(
               degradation_mode: "graceful_bypass",
               reason: "Infrastructure failure in pre-phase cognition tool; main phase pipeline continues",
               steps_completed: cognitionResult.state.execution_step_log,
-            }).catch(() => {});
+            }).catch(logNonFatal(sessionId, "deterministic_cognition_degraded"));
             // Fall through — do NOT hardlock. The main phase pipeline below will run phase_1.
           } else {
             console.error(`[DETERMINISTIC-COGNITION] Session ${sessionId}: Session marked INVALID — ${failReason}`);
@@ -8818,7 +8825,7 @@ async function advanceSessionInner(
     } catch (cognitionErr: unknown) {
       const cognitionErrMsg = cognitionErr instanceof Error ? cognitionErr.message : String(cognitionErr);
       console.error(`[DETERMINISTIC-COGNITION] Session ${sessionId}: Pipeline failed:`, cognitionErrMsg);
-      await logSessionEvent(sessionId, "deterministic_cognition_pipeline_error", { error: cognitionErrMsg.slice(0, 500) }).catch(() => {});
+      await logSessionEvent(sessionId, "deterministic_cognition_pipeline_error", { error: cognitionErrMsg.slice(0, 500) }).catch(logNonFatal(sessionId, "deterministic_cognition_pipeline_error"));
     }
   }
 
@@ -9299,7 +9306,7 @@ async function advanceSessionInner(
           // Combined
           totalInjectedChars: _totalChars,
           retrievalDurationMs: _retrievalDurationMs,
-        }).catch(() => {});
+        }).catch((err: unknown) => console.warn(`[PHASE-CONTROLLER] Session ${sessionId}: audit log write failed (non-fatal):`, err instanceof Error ? err.message : String(err)));
 
         console.log(`[RETRIEVAL] Session ${sessionId}: grounding complete in ${_retrievalDurationMs}ms — exaSources=${_exaResult?.sources?.length ?? 0}, academicCitations=${_academicCitations.length}, injectedChars=${_totalChars}`);
       } else {
@@ -9375,7 +9382,7 @@ async function advanceSessionInner(
           documentId: retrieval.documentId,
           errorReason: retrieval.error,
           note: "Phase will execute with user prompt only — no attachment context injected",
-        }).catch(() => {});
+        }).catch(logNonFatal(sessionId, "RETRIEVAL_FAILURE"));
       } else {
         logSessionEvent(sessionId, "RETRIEVAL_DECISION", {
           phaseId: currentPhase.id,
@@ -9392,7 +9399,7 @@ async function advanceSessionInner(
           // excludedChunkRefs — overflow chunks sorted most-relevant-first.
           selectedChunkRefs: retrieval.selectedChunkRefs,
           excludedChunkRefs: retrieval.excludedChunkRefs,
-        }).catch(() => {});
+        }).catch(logNonFatal(sessionId, "RETRIEVAL_DECISION"));
         phaseAttachedChunks = retrieval.chunks;
       }
     } catch (retrievalErr: unknown) {
@@ -9402,7 +9409,7 @@ async function advanceSessionInner(
         documentId: String(attachmentDocumentId),
         errorReason: `Retrieval threw: ${errMsg}`,
         note: "Phase will execute with user prompt only — no attachment context injected",
-      }).catch(() => {});
+      }).catch(logNonFatal(sessionId, "RETRIEVAL_FAILURE"));
     }
   }
 
@@ -9477,7 +9484,7 @@ async function advanceSessionInner(
       domainFamily: ctxDomainFamily,
       suppressionReason,
       routeCompatibility: "suppressed",
-    }).catch(() => {});
+    }).catch(logNonFatal(sessionId, "route_contamination_blocked"));
     // Write a phase-skip record with domain_hard_exclusion reason + route relevance fields
     const classificationForExcluded = getPhaseClassification(currentPhase.id);
     const skipRecordForExclusion: PhaseSkipRecord = {
@@ -9549,7 +9556,7 @@ async function advanceSessionInner(
         reuse_enabled: featureFlags.phaseReuseV1,
         note: "phase_9b uses a dedicated executor with no processedInput; full reuse wiring tracked in follow-up #944",
       },
-    }).catch(() => { /* instrumentation must never break execution */ });
+    }).catch((err: unknown) => console.warn(`[PHASE-CONTROLLER] Session ${sessionId}: audit log write failed (non-fatal):`, err instanceof Error ? err.message : String(err)));
     const phaseExec = await storage.createPhaseExecution({
       sessionId,
       phaseId: "phase_9b",
@@ -9747,7 +9754,7 @@ async function advanceSessionInner(
         reuse_enabled: featureFlags.phaseReuseV1,
         note: "phase_15b uses a dedicated executor with no processedInput; full reuse wiring tracked in follow-up #944",
       },
-    }).catch(() => { /* instrumentation must never break execution */ });
+    }).catch((err: unknown) => console.warn(`[PHASE-CONTROLLER] Session ${sessionId}: audit log write failed (non-fatal):`, err instanceof Error ? err.message : String(err)));
     const phaseExec = await storage.createPhaseExecution({
       sessionId,
       phaseId: "phase_15b",
@@ -9943,7 +9950,7 @@ async function advanceSessionInner(
           resumed_from_phase: currentPhaseIndex > 0,
           dependency_match: true,
         },
-      }).catch(() => { /* instrumentation must never break execution */ });
+      }).catch((err: unknown) => console.warn(`[PHASE-CONTROLLER] Session ${sessionId}: audit log write failed (non-fatal):`, err instanceof Error ? err.message : String(err)));
       // Task #1026 — observation-only phase wallclock + attribution frame.
       result = await __runPhaseWithAttribution(sessionId, currentPhase.id, () => executePhase(ctx));
     } else {
@@ -9997,7 +10004,7 @@ async function advanceSessionInner(
           : true,
         reuse_enabled: reuseEnabled,
       },
-    }).catch(() => { /* instrumentation must never break execution */ });
+    }).catch((err: unknown) => console.warn(`[PHASE-CONTROLLER] Session ${sessionId}: audit log write failed (non-fatal):`, err instanceof Error ? err.message : String(err)));
     // Task #1026 — observation-only phase wallclock + attribution frame.
     result = await __runPhaseWithAttribution(sessionId, currentPhase.id, () => executePhase(ctx));
   }
@@ -10531,7 +10538,7 @@ async function advanceSessionInner(
           ...((((await getCachedSession(sessionId))?.adaptiveIntelligence as Record<string, unknown>)?.enforcementGateFailures as string[]) || []),
           currentPhase.id,
         ],
-      }).catch(() => {});
+      }).catch((err: unknown) => console.warn(`[PHASE-CONTROLLER] Session ${sessionId}: patchAdaptiveIntelligence failed (non-fatal):`, err instanceof Error ? err.message : String(err)));
     } else {
       const pdAI = (session?.adaptiveIntelligence as Record<string, unknown>) || {};
       const pdIsDecision = pdAI.isDecisionSession === true;
@@ -10575,7 +10582,7 @@ async function advanceSessionInner(
             phaseIncludedInStored: phaseIncluded,
             storedPhases,
             severity: "error",
-          }).catch(() => {});
+          }).catch(logNonFatal(sessionId, "progressive_state_validation_failed"));
         }
       }
       const postMergeState = postMergeAI.decisionState as DecisionState | undefined;
@@ -10855,7 +10862,7 @@ async function advanceSessionInner(
       console.error(`[FINALIZATION-GATE] Session ${sessionId}: Failed to apply finalization gate:`, fgMsg);
     }
     // Task #1026 — diagnostic-only attribution finalize. No-op when flag OFF.
-    await __attribFinalize(sessionId).catch(() => { /* never break execution */ });
+    await __attribFinalize(sessionId).catch((err: unknown) => console.warn(`[PHASE-CONTROLLER] Session ${sessionId}: attribution finalize failed (non-fatal):`, err instanceof Error ? err.message : String(err)));
   }
 
   return {

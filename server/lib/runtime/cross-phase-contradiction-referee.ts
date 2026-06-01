@@ -1340,7 +1340,8 @@ export async function recordRefereeOutcome(
         dispositive: f.dispositive,
         skipCode: f.skipCode,
       } as unknown as Record<string, unknown>);
-    } catch {
+    } catch (err: unknown) {
+      console.warn('[CROSS-PHASE-CONTRADICTION-REFEREE] operation failed (non-fatal):', err instanceof Error ? err.message : String(err));
       /* non-fatal */
     }
   }
@@ -1357,7 +1358,8 @@ export async function recordRefereeOutcome(
       perRuleCounts: metrics.perRuleCounts,
       totals: metrics.totals,
     } as unknown as Record<string, unknown>);
-  } catch {
+  } catch (err: unknown) {
+    console.warn('[CROSS-PHASE-CONTRADICTION-REFEREE] operation failed (non-fatal):', err instanceof Error ? err.message : String(err));
     /* non-fatal */
   }
 
@@ -1378,7 +1380,8 @@ export async function recordRefereeOutcome(
         dispositiveRule: metrics.dispositiveRule,
       },
     });
-  } catch {
+  } catch (err: unknown) {
+    console.warn('[CROSS-PHASE-CONTRADICTION-REFEREE] operation failed (non-fatal):', err instanceof Error ? err.message : String(err));
     /* non-fatal */
   }
 }

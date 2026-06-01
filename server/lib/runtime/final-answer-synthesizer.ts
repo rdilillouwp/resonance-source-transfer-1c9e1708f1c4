@@ -3207,7 +3207,8 @@ async function _emitPromptCompositionManifest(
       action: "prompt_composition_manifest",
       details: manifest as unknown as Record<string, unknown>,
     });
-  } catch {
+  } catch (err: unknown) {
+    console.warn('[FINAL-ANSWER-SYNTHESIZER] operation failed (non-fatal):', err instanceof Error ? err.message : String(err));
     // Fire-and-forget — diagnostic infrastructure must never throw
   }
 }

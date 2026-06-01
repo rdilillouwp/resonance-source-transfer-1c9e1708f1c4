@@ -72,7 +72,8 @@ export async function emitSynthesisArbitrationTrace(trace: SynthesisArbitrationT
       action: "synthesis_arbitration_trace",
       details: trace as unknown as Record<string, unknown>,
     });
-  } catch {
+  } catch (err: unknown) {
+    console.warn('[PUBLIC-RESPONSE-FOR-SESSION] operation failed (non-fatal):', err instanceof Error ? err.message : String(err));
     // Fire-and-forget — diagnostic infrastructure must never throw
   }
 }

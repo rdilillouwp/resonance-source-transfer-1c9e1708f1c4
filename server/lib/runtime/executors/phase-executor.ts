@@ -619,12 +619,12 @@ export async function executePhase(
         timingBudgetMs: timingBudget,
         healthVerdict: "stage_timed_out_graceful_degradation",
         severity: "warning",
-      }).catch(() => {});
+      }).catch((err: unknown) => console.warn('[PHASE-EXECUTOR] non-fatal operation failed:', err instanceof Error ? err.message : String(err)));
       logSessionEvent(ctx.sessionId, "phase_timed_out", {
         phaseId: phase.id,
         timingBudgetMs: timingBudget,
         severity: "warning",
-      }).catch(() => {});
+      }).catch((err: unknown) => console.warn('[PHASE-EXECUTOR] non-fatal operation failed:', err instanceof Error ? err.message : String(err)));
       result = {
         phaseId: phase.id,
         phaseName: phase.name,
@@ -705,7 +705,8 @@ export async function executePhase(
       status: finalStatus,
       durationMs,
     });
-  } catch {
+  } catch (err: unknown) {
+    console.warn('[PHASE-EXECUTOR] operation failed (non-fatal):', err instanceof Error ? err.message : String(err));
     // Non-fatal — timing record failure should not affect session
   }
 

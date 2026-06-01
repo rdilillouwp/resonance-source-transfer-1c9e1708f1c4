@@ -635,7 +635,7 @@ export function startResolverCounterFlusher(): void {
     if (_counterFlusherInFlight) return;
     _counterFlusherInFlight = true;
     flushResolverCounters()
-      .catch(() => {})
+      .catch((err: unknown) => console.warn('[FINAL-ANSWER-RESOLVER] non-fatal operation failed:', err instanceof Error ? err.message : String(err)))
       .finally(() => { _counterFlusherInFlight = false; });
   }, 5 * 60_000);
   _counterFlusherHandle.unref?.();
@@ -1544,7 +1544,8 @@ function _resolveFinalPublicAnswerImpl(
           } else {
             rejectCandidate("publicDecisionOutput", `locked format or gate check failed (format=${formatCheck.valid}, gates=${gateCheck.passed})`);
           }
-        } catch {
+        } catch (err: unknown) {
+          console.warn('[FINAL-ANSWER-RESOLVER] non-fatal operation failed:', err instanceof Error ? err.message : String(err));
           rejectCandidate("publicDecisionOutput", "gate check threw exception");
         }
       }
@@ -1557,7 +1558,8 @@ function _resolveFinalPublicAnswerImpl(
         } else {
           rejectCandidate("publicDecisionOutput", `locked format or gate check failed (format=${formatCheck.valid}, gates=${gateCheck.passed})`);
         }
-      } catch {
+      } catch (err: unknown) {
+        console.warn('[FINAL-ANSWER-RESOLVER] non-fatal operation failed:', err instanceof Error ? err.message : String(err));
         rejectCandidate("publicDecisionOutput", "gate check threw exception");
       }
     }

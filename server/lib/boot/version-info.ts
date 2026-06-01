@@ -34,7 +34,8 @@ function readGitSha(): string {
   if (envSha.length >= 7) return envSha;
   try {
     return execSync("git rev-parse HEAD", { encoding: "utf8", timeout: 3000 }).trim();
-  } catch {
+  } catch (err: unknown) {
+    console.warn('[VERSION-INFO] non-fatal operation failed:', err instanceof Error ? err.message : String(err));
     return "unknown";
   }
 }
@@ -108,10 +109,12 @@ export async function hydrateVersionInfo(): Promise<void> {
       } else {
         _info.constraint0057Validated = constraintRows[0].convalidated === true;
       }
-    } catch {
+    } catch (err: unknown) {
+      console.warn('[VERSION-INFO] non-fatal operation failed:', err instanceof Error ? err.message : String(err));
       _info.constraint0057Validated = "unavailable";
     }
-  } catch {
+  } catch (err: unknown) {
+    console.warn('[VERSION-INFO] non-fatal operation failed:', err instanceof Error ? err.message : String(err));
     // Log details server-side only; return a stable sentinel to callers
     // so no internal error text leaks into API responses or the UI.
     _info.migrationVersion = "unavailable";

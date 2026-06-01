@@ -134,7 +134,7 @@ export async function handlePhaseLoopFailure(inputs: SafetyNetInputs): Promise<S
             source,
           },
         })
-        .catch(() => {});
+        .catch((err: unknown) => console.warn('[PHASE-LOOP-SAFETY-NET] audit log write failed (non-fatal):', err instanceof Error ? err.message : String(err)));
       return { classification, action: "route_withhold", stackPreview: previewStack(stack) };
     } catch (canonErr) {
       // Canonical-withhold write itself failed — that IS infra. Reclassify
@@ -202,7 +202,7 @@ export async function handlePhaseLoopFailure(inputs: SafetyNetInputs): Promise<S
         source,
       },
     })
-    .catch(() => {});
+    .catch((err: unknown) => console.warn('[PHASE-LOOP-SAFETY-NET] audit log write failed (non-fatal):', err instanceof Error ? err.message : String(err)));
 
   // Task #1610 — Canonical terminal closure guarantee.
   // The infra branch must route through canonical terminal persistence so

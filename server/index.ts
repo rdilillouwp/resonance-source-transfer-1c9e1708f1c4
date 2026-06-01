@@ -571,7 +571,7 @@ app.use((req, res, next) => {
               inodes.add(cols[9]);
             }
           }
-        } catch { /* file may not exist */ }
+        } catch (err: unknown) { console.warn('[SERVER] file read failed (non-fatal):', err instanceof Error ? err.message : String(err)); }
       }
 
       if (inodes.size === 0) return [];
@@ -588,11 +588,11 @@ app.use((req, res, next) => {
                 const link = fs.readlinkSync(`${fdDir}/${fd}`);
                 const m = link.match(/socket:\[(\d+)\]/);
                 if (m && inodes.has(m[1])) { pids.push(pid); break; }
-              } catch { /* fd may have closed */ }
+              } catch (err: unknown) { console.warn('[SERVER] fd read failed (non-fatal):', err instanceof Error ? err.message : String(err)); }
             }
-          } catch { /* pid may have exited */ }
+          } catch (err: unknown) { console.warn('[SERVER] process kill failed (non-fatal):', err instanceof Error ? err.message : String(err)); }
         }
-      } catch { /* /proc unavailable */ }
+      } catch (err: unknown) { console.warn('[SERVER] /proc read failed (non-fatal):', err instanceof Error ? err.message : String(err)); }
       return pids;
     }
 
@@ -601,7 +601,7 @@ app.use((req, res, next) => {
       if (pids.length === 0) return;
       const sigName = sig === "TERM" ? "SIGTERM" : "SIGKILL";
       for (const pid of pids) {
-        try { process.kill(pid, sigName); } catch { /* already dead */ }
+        try { process.kill(pid, sigName); } catch (err: unknown) { console.warn('[SERVER] process.kill failed (non-fatal):', err instanceof Error ? err.message : String(err)); }
       }
     }
 
@@ -839,7 +839,7 @@ app.use((req, res, next) => {
                   v2: true,
                   publicationState: outcome.publicationState,
                 },
-              }).catch(() => {});
+              }).catch((err: unknown) => console.warn('[SERVER] audit log write failed (non-fatal):', err instanceof Error ? err.message : String(err)));
               continue;
             }
             const finalizeResult = await storage.atomicFinalizeSession(
@@ -863,7 +863,7 @@ app.use((req, res, next) => {
                   msSinceLastActivity: now - lastActivity,
                   recoveredAt: new Date().toISOString(),
                 },
-              }).catch(() => {});
+              }).catch((err: unknown) => console.warn('[SERVER] audit log write failed (non-fatal):', err instanceof Error ? err.message : String(err)));
             } else {
               await storage.createAuditLog({
                 sessionId: s.id,
@@ -874,7 +874,7 @@ app.use((req, res, next) => {
                   reason: finalizeResult.reason || "atomicFinalizeSession returned !success",
                   recoveredAt: new Date().toISOString(),
                 },
-              }).catch(() => {});
+              }).catch((err: unknown) => console.warn('[SERVER] audit log write failed (non-fatal):', err instanceof Error ? err.message : String(err)));
             }
           } catch (rescueErr) {
             console.error(`[FINALIZATION-WATCHDOG] Session ${s.id}: rescue threw:`, rescueErr);
@@ -901,14 +901,14 @@ app.use((req, res, next) => {
                   via: "persistTerminalOutcome",
                   v2: true,
                 },
-              }).catch(() => {});
+              }).catch((err: unknown) => console.warn('[SERVER] audit log write failed (non-fatal):', err instanceof Error ? err.message : String(err)));
               continue;
             }
             await legacyWriteSessionStatusColumns(s.id, "failed", s.currentPhaseIndex);
             await storage.updateSessionStandardError(
               s.id,
               `finalization_stall: stuck in finalizing for ${Math.round((now - lastActivity) / 1000)}s with no synthesized output`,
-            ).catch(() => {});
+            ).catch((err: unknown) => console.warn('[SERVER] audit log write failed (non-fatal):', err instanceof Error ? err.message : String(err)));
             await storage.createAuditLog({
               sessionId: s.id,
               action: "session_recovery_failed",
@@ -920,7 +920,7 @@ app.use((req, res, next) => {
                 recoveredAt: new Date().toISOString(),
                 severity: "critical",
               },
-            }).catch(() => {});
+            }).catch((err: unknown) => console.warn('[SERVER] audit log write failed (non-fatal):', err instanceof Error ? err.message : String(err)));
           } catch (forceErr) {
             console.error(`[FINALIZATION-WATCHDOG] Session ${s.id}: force-failed threw:`, forceErr);
           }
@@ -1207,7 +1207,7 @@ app.use((req, res, next) => {
                   repairedAt: new Date().toISOString(),
                   source: "post-v2-null-publication-scanner",
                 },
-              }).catch(() => {});
+              }).catch((err: unknown) => console.warn('[SERVER] audit log write failed (non-fatal):', err instanceof Error ? err.message : String(err)));
             }
           } catch (scanErr) {
             console.warn("[POST-V2-SCANNER] Scan failed (non-critical):", scanErr instanceof Error ? scanErr.message : String(scanErr));

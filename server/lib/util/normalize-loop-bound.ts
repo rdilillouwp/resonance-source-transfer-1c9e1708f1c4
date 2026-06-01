@@ -90,7 +90,8 @@ function serializeOriginal(value: unknown): string {
   if (typeof value === "boolean") return String(value);
   try {
     return JSON.stringify(value);
-  } catch {
+  } catch (err: unknown) {
+    console.warn('[NORMALIZE-LOOP-BOUND] non-fatal operation failed:', err instanceof Error ? err.message : String(err));
     return Object.prototype.toString.call(value);
   }
 }

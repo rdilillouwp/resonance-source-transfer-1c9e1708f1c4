@@ -332,7 +332,8 @@ async function listAnthropicModels(apiKey: string): Promise<string[]> {
       .map(m => m.id);
     console.log(`[provider-health] Anthropic /v1/models returned ${models.length} model(s): ${models.slice(0, 5).join(", ")}${models.length > 5 ? "..." : ""}`);
     return models;
-  } catch {
+  } catch (err: unknown) {
+    console.warn('[PROVIDER-HEALTH] non-fatal operation failed:', err instanceof Error ? err.message : String(err));
     clearTimeout(timer);
     return [];
   }

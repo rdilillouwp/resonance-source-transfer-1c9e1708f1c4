@@ -89,8 +89,8 @@ export async function convertToWav(audioBuffer: Buffer): Promise<Buffer> {
     return await readFile(outputPath);
   } finally {
     // Clean up temp files
-    await unlink(inputPath).catch(() => {});
-    await unlink(outputPath).catch(() => {});
+    await unlink(inputPath).catch((err: unknown) => console.warn('[AUDIO-CLIENT] temp file cleanup failed (non-fatal):', err instanceof Error ? err.message : String(err)));
+    await unlink(outputPath).catch((err: unknown) => console.warn('[AUDIO-CLIENT] temp file cleanup failed (non-fatal):', err instanceof Error ? err.message : String(err)));
   }
 }
 

@@ -74,7 +74,8 @@ export function classifyCompressionMode(userInput: string): CompressionMode {
       case "philosophical": return "reflective";
       default:              return "general";
     }
-  } catch {
+  } catch (err: unknown) {
+    console.warn('[DECISION-COMPRESSION] operation failed (non-fatal):', err instanceof Error ? err.message : String(err));
     // Defensive fallback — should never fire unless cognitive-mode is broken.
     return "general";
   }

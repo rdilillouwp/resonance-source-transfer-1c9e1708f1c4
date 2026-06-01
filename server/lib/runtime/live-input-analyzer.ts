@@ -91,7 +91,8 @@ function parseJson<T>(content: string, fallback: T): T {
   try {
     const cleaned = content.replace(/```json\s*/gi, "").replace(/```\s*/g, "").trim();
     return JSON.parse(cleaned) as T;
-  } catch {
+  } catch (err: unknown) {
+    console.warn('[LIVE-INPUT-ANALYZER] operation failed (non-fatal):', err instanceof Error ? err.message : String(err));
     const match = content.match(/\{[\s\S]*\}/);
     if (match) {
       try { return JSON.parse(match[0]) as T; } catch { return fallback; }

@@ -126,7 +126,7 @@ async function persistFailure(
     lastError: finalError,
     bumpAttemptAt: true,
   });
-  await storage.updateSessionStandardOutput(sessionId, "", "unavailable").catch(() => {});
+  await storage.updateSessionStandardOutput(sessionId, "", "unavailable").catch((err: unknown) => console.warn('[BASELINE-RUNNER] non-fatal operation failed:', err instanceof Error ? err.message : String(err)));
   await storage.updateSessionStandardError(sessionId, finalError).catch(err2 =>
     console.error(`[baseline-runner] Failed to save error for session ${sessionId}:`, err2),
   );
@@ -134,7 +134,7 @@ async function persistFailure(
     sessionId,
     action: "baseline_failed",
     details: { reason, retryAvailable, retryCount, finalError: finalError.slice(0, 500) },
-  }).catch(() => {});
+  }).catch((err: unknown) => console.warn('[BASELINE-RUNNER] non-fatal operation failed:', err instanceof Error ? err.message : String(err)));
   return { retryAvailable };
 }
 
@@ -154,7 +154,7 @@ async function persistSuccess(opts: BaselineRunOptions, output: string, retryCou
     sessionId: opts.sessionId,
     action: "baseline_succeeded",
     details: { retryCount, callSite: opts.callSite, outputLen: output.length },
-  }).catch(() => {});
+  }).catch((err: unknown) => console.warn('[BASELINE-RUNNER] non-fatal operation failed:', err instanceof Error ? err.message : String(err)));
   try {
     opts.onSuccess?.(output);
   } catch (hookErr) {
@@ -190,7 +190,7 @@ export async function runBaselineWithLifecycle(opts: BaselineRunOptions): Promis
     sessionId: opts.sessionId,
     action: "baseline_started",
     details: { provider: opts.provider, model: opts.model, callSite: opts.callSite },
-  }).catch(() => {});
+  }).catch((err: unknown) => console.warn('[BASELINE-RUNNER] non-fatal operation failed:', err instanceof Error ? err.message : String(err)));
 
   // Task #1547 — Build provider failover chain. The primary provider is always
   // first. Failover candidates are appended in priority order and filtered by
@@ -241,7 +241,7 @@ export async function runBaselineWithLifecycle(opts: BaselineRunOptions): Promis
           lastError: lastErrMsg.slice(0, 500),
           callSite: opts.callSite,
         },
-      }).catch(() => {});
+      }).catch((err: unknown) => console.warn('[BASELINE-RUNNER] non-fatal operation failed:', err instanceof Error ? err.message : String(err)));
     }
 
     // --- Per-provider attempt loop ---
@@ -272,7 +272,7 @@ export async function runBaselineWithLifecycle(opts: BaselineRunOptions): Promis
     if (clsFirst.isMissingKey) {
       const finalError = "Baseline unavailable — API key not configured.";
       const { retryAvailable } = await persistFailure(opts.sessionId, finalError, "missing_key", globalRetryCount);
-      try { opts.onFailure?.(finalError, "missing_key"); } catch {}
+      try { opts.onFailure?.(finalError, "missing_key"); } catch (err: unknown) { console.warn('[BASELINE-RUNNER] onFailure callback threw (non-fatal):', err instanceof Error ? err.message : String(err)); }
       return { ok: false, error: finalError, failureReason: "missing_key", retryAvailable, retryCount: globalRetryCount };
     }
 
@@ -296,7 +296,7 @@ export async function runBaselineWithLifecycle(opts: BaselineRunOptions): Promis
       // Last provider in chain — fail permanently.
       const finalError = "Baseline unavailable.";
       const { retryAvailable } = await persistFailure(opts.sessionId, finalError, "unknown", globalRetryCount);
-      try { opts.onFailure?.(finalError, "unknown"); } catch {}
+      try { opts.onFailure?.(finalError, "unknown"); } catch (err: unknown) { console.warn('[BASELINE-RUNNER] onFailure callback threw (non-fatal):', err instanceof Error ? err.message : String(err)); }
       return { ok: false, error: finalError, failureReason: "unknown", retryAvailable, retryCount: globalRetryCount };
     }
 
@@ -325,7 +325,7 @@ export async function runBaselineWithLifecycle(opts: BaselineRunOptions): Promis
           lastError: lastRetryMsg.slice(0, 500),
           callSite: opts.callSite,
         },
-      }).catch(() => {});
+      }).catch((err: unknown) => console.warn('[BASELINE-RUNNER] non-fatal operation failed:', err instanceof Error ? err.message : String(err)));
 
       const backoffMs = benchKillSwitches.retryBackoffDisabled
         ? 0
@@ -341,7 +341,7 @@ export async function runBaselineWithLifecycle(opts: BaselineRunOptions): Promis
           maxRetries,
           disabled: benchKillSwitches.retryBackoffDisabled,
         },
-      }).catch(() => {});
+      }).catch((err: unknown) => console.warn('[BASELINE-RUNNER] non-fatal operation failed:', err instanceof Error ? err.message : String(err)));
       if (backoffMs > 0) {
         await new Promise<void>(resolve => setTimeout(resolve, backoffMs));
       }
@@ -357,7 +357,7 @@ export async function runBaselineWithLifecycle(opts: BaselineRunOptions): Promis
         if (retryErrCls.isMissingKey) {
           const finalError = "Baseline unavailable — API key not configured.";
           const { retryAvailable } = await persistFailure(opts.sessionId, finalError, "missing_key", globalRetryCount);
-          try { opts.onFailure?.(finalError, "missing_key"); } catch {}
+          try { opts.onFailure?.(finalError, "missing_key"); } catch (err: unknown) { console.warn('[BASELINE-RUNNER] onFailure callback threw (non-fatal):', err instanceof Error ? err.message : String(err)); }
           return { ok: false, error: finalError, failureReason: "missing_key", retryAvailable, retryCount: globalRetryCount };
         }
         // Credit exhaustion on retry — mark provider and advance to next.
@@ -385,6 +385,6 @@ export async function runBaselineWithLifecycle(opts: BaselineRunOptions): Promis
   // All providers in the chain are exhausted.
   const finalError = "Baseline unavailable — temporary error, please retry.";
   const { retryAvailable } = await persistFailure(opts.sessionId, finalError, lastFailureReason, globalRetryCount);
-  try { opts.onFailure?.(finalError, lastFailureReason); } catch {}
+  try { opts.onFailure?.(finalError, lastFailureReason); } catch (err: unknown) { console.warn('[BASELINE-RUNNER] onFailure callback threw (non-fatal):', err instanceof Error ? err.message : String(err)); }
   return { ok: false, error: finalError, failureReason: lastFailureReason, retryAvailable, retryCount: globalRetryCount };
 }

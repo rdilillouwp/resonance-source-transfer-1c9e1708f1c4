@@ -160,7 +160,8 @@ async function generateWhatWouldChangeThis(
       .filter((s): s is string => typeof s === "string" && s.trim().length > 5)
       .slice(0, 3);
     return items.length >= 2 ? items : null;
-  } catch {
+  } catch (err: unknown) {
+    console.warn('[DECISION-GUIDANCE-GENERATOR] operation failed (non-fatal):', err instanceof Error ? err.message : String(err));
     return null;
   }
 }
@@ -253,7 +254,8 @@ async function deriveFactsVsAssumptions(
         return { facts: topFacts, assumptions: topAssumptions };
       }
     }
-  } catch {
+  } catch (err: unknown) {
+    console.warn('[DECISION-GUIDANCE-GENERATOR] operation failed (non-fatal):', err instanceof Error ? err.message : String(err));
     // evidence claims unavailable
   }
 

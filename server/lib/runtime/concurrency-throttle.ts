@@ -118,8 +118,8 @@ interface AcquireResult {
 // the hot path. Import is deferred to avoid circular dependency.
 function _writeQueueTelemetry(sessionId: number, fields: Record<string, unknown>): void {
   import("../../storage").then(({ storage }) => {
-    storage.updateSessionAdaptiveIntelligence(sessionId, fields).catch(() => {});
-  }).catch(() => {});
+    storage.updateSessionAdaptiveIntelligence(sessionId, fields).catch((err: unknown) => console.warn('[CONCURRENCY-THROTTLE] adaptive intelligence write failed (non-fatal):', err instanceof Error ? err.message : String(err)));
+  }).catch((err: unknown) => console.warn('[CONCURRENCY-THROTTLE] deferred import failed (non-fatal):', err instanceof Error ? err.message : String(err)));
 }
 
 async function acquire(sessionId?: number): Promise<AcquireResult> {
@@ -229,9 +229,9 @@ async function acquire(sessionId?: number): Promise<AcquireResult> {
                           userVisibleImpact: "Analysis could not start due to high system load. Please retry in a moment.",
                         },
                       );
-                    }).catch(() => {}),
-                  ).catch(() => {}),
-              ).catch(() => {});
+                    }).catch((err: unknown) => console.warn('[CONCURRENCY-THROTTLE] audit log write failed (non-fatal):', err instanceof Error ? err.message : String(err))),
+                  ).catch((err: unknown) => console.warn('[CONCURRENCY-THROTTLE] audit log write failed (non-fatal):', err instanceof Error ? err.message : String(err))),
+              ).catch((err: unknown) => console.warn('[CONCURRENCY-THROTTLE] audit log write failed (non-fatal):', err instanceof Error ? err.message : String(err)));
           }, 5000);
         }
         reject(err);
@@ -500,7 +500,7 @@ export async function withConcurrencyThrottle<T>(fn: () => Promise<T>, meta?: { 
       ]);
       __getAttributionFrame = acMod.getAttributionFrame;
       __recordLockWait = arMod.recordLockWait;
-    } catch { /* instrumentation must never block execution */ }
+    } catch (err: unknown) { console.warn('[CONCURRENCY-THROTTLE] attribution import failed (non-fatal):', err instanceof Error ? err.message : String(err)); }
   }
 
   const { waitMs, activeAtAdmission } = await acquire(meta?.sessionId);
@@ -511,7 +511,7 @@ export async function withConcurrencyThrottle<T>(fn: () => Promise<T>, meta?: { 
       try {
         const frame = __getAttributionFrame();
         if (frame) __recordLockWait(frame.sessionId, frame.phaseId, __waitMs);
-      } catch { /* instrumentation must never break execution */ }
+      } catch (err: unknown) { console.warn('[CONCURRENCY-THROTTLE] recordLockWait failed (non-fatal):', err instanceof Error ? err.message : String(err)); }
     }
     // Suppress unused-variable warning — activeAtAdmission is logged in acquire().
     void activeAtAdmission;

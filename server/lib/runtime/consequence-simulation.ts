@@ -230,7 +230,8 @@ async function simulateForHypothesis(
   try {
     const cleaned = result.output.replace(/```json\n?|```/g, "").trim();
     parsed = JSON.parse(cleaned) as RawConsequenceResponse;
-  } catch {
+  } catch (err: unknown) {
+    console.warn('[CONSEQUENCE-SIMULATION] operation failed (non-fatal):', err instanceof Error ? err.message : String(err));
     // Task #856: a real upstream call already executed — preserve its
     // receipt on the degraded fallback so attestation is not lost.
     return createDegradedSimulation(hypothesis, result.providerRequestId ?? null);
@@ -311,7 +312,8 @@ async function simulateForMetaConclusion(
   try {
     const cleaned = result.output.replace(/```json\n?|```/g, "").trim();
     parsed = JSON.parse(cleaned) as RawConsequenceResponse;
-  } catch {
+  } catch (err: unknown) {
+    console.warn('[CONSEQUENCE-SIMULATION] operation failed (non-fatal):', err instanceof Error ? err.message : String(err));
     /* non-fatal: JSON parse failed on meta-conclusion consequence call — returns inline degraded fallback */
     return {
       target_id: "meta_conclusion",

@@ -1196,7 +1196,8 @@ export async function persistCanonicalTerminalState(
           try {
             assertTerminalOutcomeReasonCodeForWrite(v2PubEffective, callerOverride);
             resolvedReasonCodeEffective = callerOverride;
-          } catch {
+          } catch (err: unknown) {
+            console.warn('[FINALIZATION-GATE] operation failed (non-fatal):', err instanceof Error ? err.message : String(err));
             resolvedReasonCodeEffective = legacyDefaultsEffective.publicationReasonCode;
           }
         } else {
@@ -1307,7 +1308,7 @@ export async function persistCanonicalTerminalState(
       if (extra && Object.keys(extra).length > 0) {
         try {
           await storage.updateSessionAdaptiveIntelligence(sessionId, { ...extra });
-        } catch { /* non-fatal */ }
+        } catch (err: unknown) { console.warn('[FINALIZATION-GATE] non-fatal operation failed:', err instanceof Error ? err.message : String(err)); }
       }
       try {
         await storage.createAuditLog({
@@ -1329,7 +1330,7 @@ export async function persistCanonicalTerminalState(
             via: "persistCanonicalTerminalState",
           },
         });
-      } catch { /* non-fatal */ }
+      } catch (err: unknown) { console.warn('[FINALIZATION-GATE] non-fatal operation failed:', err instanceof Error ? err.message : String(err)); }
       return {
         terminalState: v2Internal,
         publicationState: _actualPersistedPub,
@@ -1396,7 +1397,7 @@ export async function persistCanonicalTerminalState(
                 violations: lockedValidation.violations,
               },
             });
-          } catch { /* non-fatal */ }
+          } catch (err: unknown) { console.warn('[FINALIZATION-GATE] non-fatal operation failed:', err instanceof Error ? err.message : String(err)); }
         }
         return { terminalState: existingTerminal, publicationState: existingPublic };
       }
@@ -1415,7 +1416,7 @@ export async function persistCanonicalTerminalState(
             attemptedOutputStatus: outputStatus,
           },
         });
-      } catch { /* non-fatal */ }
+      } catch (err: unknown) { console.warn('[FINALIZATION-GATE] non-fatal operation failed:', err instanceof Error ? err.message : String(err)); }
       return { terminalState: existingTerminal ?? null, publicationState: existingPublic };
     }
   } catch (e) {
@@ -1516,7 +1517,7 @@ export async function persistCanonicalTerminalState(
             branch: "hardlock_fail_closed",
           },
         });
-      } catch { /* non-fatal */ }
+      } catch (err: unknown) { console.warn('[FINALIZATION-GATE] non-fatal operation failed:', err instanceof Error ? err.message : String(err)); }
       // Task #1036 — page on-call. The column-write failure means the
       // canonical fail-closed terminal state could not be persisted.
       try {
@@ -1551,7 +1552,7 @@ export async function persistCanonicalTerminalState(
           },
           { storage, sendOpsAlert },
         );
-      } catch { /* non-fatal */ }
+      } catch (err: unknown) { console.warn('[FINALIZATION-GATE] non-fatal operation failed:', err instanceof Error ? err.message : String(err)); }
       return { terminalState: null, publicationState: null };
     }
     await storage.updateSessionAdaptiveIntelligence(sessionId, {
@@ -1639,7 +1640,7 @@ export async function persistCanonicalTerminalState(
             branch: "success_terminal_stamp",
           },
         });
-      } catch { /* non-fatal */ }
+      } catch (err: unknown) { console.warn('[FINALIZATION-GATE] non-fatal operation failed:', err instanceof Error ? err.message : String(err)); }
       // Task #1036 — page on-call. The success-terminal-stamp branch could
       // not persist the canonical publication state via the column-first path.
       try {
@@ -1674,7 +1675,7 @@ export async function persistCanonicalTerminalState(
           },
           { storage, sendOpsAlert },
         );
-      } catch { /* non-fatal */ }
+      } catch (err: unknown) { console.warn('[FINALIZATION-GATE] non-fatal operation failed:', err instanceof Error ? err.message : String(err)); }
       return { terminalState: null, publicationState: null };
     }
   }
@@ -2279,7 +2280,7 @@ export async function computeFinalizationGate(sessionId: number): Promise<Finali
     for (const _pid of phaseRoute) {
       let _excluded = _domainList.includes(_pid);
       if (!_excluded && _isEthicsFamily) {
-        try { _excluded = isLegacyPhaseBlockedForEthics(_pid); } catch { /* ignore */ }
+        try { _excluded = isLegacyPhaseBlockedForEthics(_pid); } catch (err: unknown) { console.warn('[FINALIZATION-GATE] non-fatal operation failed:', err instanceof Error ? err.message : String(err)); }
       }
       if (!_excluded) {
         try {
@@ -2287,7 +2288,7 @@ export async function computeFinalizationGate(sessionId: number): Promise<Finali
           if (_cat && isHardExcludedPhaseCategory(_cat, _sessionDomainFamilyForExclusion as RouteFamilyId)) {
             _excluded = true;
           }
-        } catch { /* ignore */ }
+        } catch (err: unknown) { console.warn('[FINALIZATION-GATE] non-fatal operation failed:', err instanceof Error ? err.message : String(err)); }
       }
       if (_excluded) _hardExcludedRoutePhases.add(_pid);
     }

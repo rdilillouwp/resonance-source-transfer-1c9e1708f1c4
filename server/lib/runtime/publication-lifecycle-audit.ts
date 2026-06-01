@@ -97,9 +97,9 @@ export function emitPublicationStateTransition(
         sessionId: event.sessionId,
         via: event.via ?? null,
       },
-    }).catch(() => {});
-  } catch {
-    // fire-and-forget — never throw into caller
+    }).catch((err: unknown) => console.warn('[PUBLICATION-LIFECYCLE-AUDIT] createAuditLog failed (non-fatal):', err instanceof Error ? err.message : String(err)));
+  } catch (err: unknown) {
+    console.warn('[PUBLICATION-LIFECYCLE-AUDIT] emit failed synchronously (non-fatal):', err instanceof Error ? err.message : String(err));
   }
 }
 
@@ -120,9 +120,9 @@ export function emitInvariantViolationCaught(
         sessionId: event.sessionId,
         failureType: "PRODUCT_FAILURE",
       },
-    }).catch(() => {});
-  } catch {
-    // fire-and-forget — never throw into caller
+    }).catch((err: unknown) => console.warn('[PUBLICATION-LIFECYCLE-AUDIT] createAuditLog failed (non-fatal):', err instanceof Error ? err.message : String(err)));
+  } catch (err: unknown) {
+    console.warn('[PUBLICATION-LIFECYCLE-AUDIT] emit failed synchronously (non-fatal):', err instanceof Error ? err.message : String(err));
   }
 }
 
@@ -142,9 +142,9 @@ export function emitRescuePathPromoted(
         sessionId: event.sessionId,
         detail: event.detail ?? null,
       },
-    }).catch(() => {});
-  } catch {
-    // fire-and-forget — never throw into caller
+    }).catch((err: unknown) => console.warn('[PUBLICATION-LIFECYCLE-AUDIT] createAuditLog failed (non-fatal):', err instanceof Error ? err.message : String(err)));
+  } catch (err: unknown) {
+    console.warn('[PUBLICATION-LIFECYCLE-AUDIT] emit failed synchronously (non-fatal):', err instanceof Error ? err.message : String(err));
   }
 }
 
@@ -163,9 +163,9 @@ export function emitSanitizerApplied(
         field: event.field ?? "synthesizedOutput",
         sessionId: event.sessionId,
       },
-    }).catch(() => {});
-  } catch {
-    // fire-and-forget — never throw into caller
+    }).catch((err: unknown) => console.warn('[PUBLICATION-LIFECYCLE-AUDIT] createAuditLog failed (non-fatal):', err instanceof Error ? err.message : String(err)));
+  } catch (err: unknown) {
+    console.warn('[PUBLICATION-LIFECYCLE-AUDIT] emit failed synchronously (non-fatal):', err instanceof Error ? err.message : String(err));
   }
 }
 
@@ -187,9 +187,9 @@ export function emitRepairPassApplied(
         bodyLenAfter: event.bodyLenAfter ?? null,
         sessionId: event.sessionId,
       },
-    }).catch(() => {});
-  } catch {
-    // fire-and-forget — never throw into caller
+    }).catch((err: unknown) => console.warn('[PUBLICATION-LIFECYCLE-AUDIT] createAuditLog failed (non-fatal):', err instanceof Error ? err.message : String(err)));
+  } catch (err: unknown) {
+    console.warn('[PUBLICATION-LIFECYCLE-AUDIT] emit failed synchronously (non-fatal):', err instanceof Error ? err.message : String(err));
   }
 }
 
@@ -230,8 +230,8 @@ export function emitRescuePathManifest(
         routePolicyUsed: null,
         sessionId,
       },
-    }).catch(() => {});
-  } catch {
-    // fire-and-forget — never throw into caller
+    }).catch((err: unknown) => console.warn('[PUBLICATION-LIFECYCLE-AUDIT] createAuditLog failed (non-fatal):', err instanceof Error ? err.message : String(err)));
+  } catch (err: unknown) {
+    console.warn('[PUBLICATION-LIFECYCLE-AUDIT] emit failed synchronously (non-fatal):', err instanceof Error ? err.message : String(err));
   }
 }

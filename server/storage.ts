@@ -1294,7 +1294,8 @@ export class DatabaseStorage implements IStorage {
         // Lazy require to avoid circular dependency at module load time
         // eslint-disable-next-line @typescript-eslint/no-var-requires
         _v2GuardOn = require("./lib/runtime/terminal-outcome/feature-flag").isTerminalOutcomeV2Enabled();
-      } catch {
+      } catch (err: unknown) {
+        console.warn('[STORAGE] non-fatal operation failed:', err instanceof Error ? err.message : String(err));
         _v2GuardOn = false;
       }
       if (_v2GuardOn) {
@@ -1547,7 +1548,7 @@ export class DatabaseStorage implements IStorage {
       try {
         const { publishSessionChange } = await import("./lib/runtime/session-events");
         publishSessionChange(updated.id, updated.status, updated.currentPhaseIndex);
-      } catch { /* swallow — publish is observability-only */ }
+      } catch (err: unknown) { console.warn('[STORAGE] publish observability write failed (non-fatal):', err instanceof Error ? err.message : String(err)); }
       return updated;
     }, 3, `updateSessionStatus(${id}, ${status})`);
   }
@@ -1919,7 +1920,8 @@ export class DatabaseStorage implements IStorage {
       const _msfwr_session = await this.getSession(sessionId);
       _msfwr_prevStatus = (_msfwr_session?.status as string | null | undefined) ?? null;
       _msfwr_prevPubState = (_msfwr_session?.publicationState as string | null | undefined) ?? null;
-    } catch {
+    } catch (err: unknown) {
+      console.warn('[STORAGE] non-fatal operation failed:', err instanceof Error ? err.message : String(err));
       // non-blocking — pre-state fields will be null in the audit event
     }
     const _msfwr_errorMsg = errorMessage ?? null;
@@ -2031,7 +2033,8 @@ export class DatabaseStorage implements IStorage {
       try {
         const _rnps_session = await this.getSession(id);
         _rnps_prevStatus = (_rnps_session?.status as string | null | undefined) ?? null;
-      } catch {
+      } catch (err: unknown) {
+        console.warn('[STORAGE] non-fatal operation failed:', err instanceof Error ? err.message : String(err));
         // non-blocking
       }
       try {
@@ -6063,7 +6066,7 @@ export class DatabaseStorage implements IStorage {
             },
             { storage: this, sendOpsAlert },
           );
-        } catch { /* non-fatal */ }
+        } catch (err: unknown) { console.warn('[STORAGE] non-fatal operation failed:', err instanceof Error ? err.message : String(err)); }
         throw new Error(
           `[storage:updateSessionAdaptiveIntelligence] publication-state mirror rejected for session ${sessionId}: ` +
             `column='${columnPub ?? "<null>"}' incoming='${incoming.publicationState}'`,
@@ -6127,7 +6130,7 @@ export class DatabaseStorage implements IStorage {
           },
           { storage: this, sendOpsAlert },
         );
-      } catch { /* non-fatal */ }
+      } catch (err: unknown) { console.warn('[STORAGE] non-fatal operation failed:', err instanceof Error ? err.message : String(err)); }
       delete incoming.lockedRouteFamily;
     }
 
@@ -6240,7 +6243,7 @@ export class DatabaseStorage implements IStorage {
           },
           { storage: this, sendOpsAlert },
         );
-      } catch { /* non-fatal */ }
+      } catch (err: unknown) { console.warn('[STORAGE] non-fatal operation failed:', err instanceof Error ? err.message : String(err)); }
     }
   }
 
@@ -7784,7 +7787,7 @@ function __wrapSessionWriter<
         if (mod && typeof mod.recordStateWrite === "function" && typeof sessionId === "number") {
           mod.recordStateWrite(sessionId, name, Date.now() - t0);
         }
-      } catch { /* recorder failures never propagate */ }
+      } catch (err: unknown) { console.warn('[STORAGE] recorder write failed (non-fatal):', err instanceof Error ? err.message : String(err)); }
     }
   };
 }
