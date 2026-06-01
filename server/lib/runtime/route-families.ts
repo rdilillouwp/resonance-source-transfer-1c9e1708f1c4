@@ -225,6 +225,23 @@ export const ROUTE_FAMILIES: Record<RouteFamilyId, RouteFamilyDefinition> = {
       /\b(strategic\s+(decision|bet|priority|trade[\s-]?off|tradeoff|investment|choice|direction))\b/i,
       /\b(engineering\s+(capacity|bandwidth)\s+(is|was|will\s+be)?\s*(limited|constrained|tight|stretched))\b/i,
       /\b(go[\s/]no[\s-]?go|sign[\s-]?off\s+(on|from))\b/i,
+      // ── M&A / corporate acquisition signals (Task #1794) ──────────────────
+      // P06-type prompts ("board is split, do we proceed with the $80M
+      // acquisition?") score 0 across all families and fall back to
+      // personal_advisory_reflection, triggering the A3 personal advisory gate
+      // which demands "start today" / "WHEN THIS CHANGES" structures that don't
+      // fit board-level strategic output. Patterns require explicit
+      // corporate/deal scope — acquisition target, board authority, deal
+      // closure, deal valuation, deal financing — to avoid consumer-product or
+      // personal-finance contamination.
+      /\b(acquir(e|es|ed|ing)\s+(a\s+)?(competitor|rival|company|business|startup|firm))\b/i,
+      /\b(acquisition\s+of\s+(a\s+)?(competitor|rival|company|business|startup|firm)|acqui[\s-]?hire)\b/i,
+      /\b(M\s*&\s*A\b|mergers?\s+and\s+acquisitions?|hostile\s+takeover|change\s+of\s+control)\b/i,
+      /\b(board\s+(is\s+split|voted|approved|blocked|rejected|is\s+divided|has\s+(approved|blocked|rejected))|the\s+board\s+(split|divided))\b/i,
+      /\b(deal\s+(closes?|closing|terms?|structure|falls?\s+through)|seller\s+walks?|close\s+the\s+deal|deal\s+price|asking\s+price)\b/i,
+      /\b(letter\s+of\s+intent\b|LOI\b|definitive\s+agreement|term\s+sheet)\b/i,
+      /\b(\d+(\.\d+)?x\s+ARR|\d+(\.\d+)?x\s+(revenue|EBITDA)|revenue\s+multiple|EBITDA\s+multiple|acquisition\s+premium)\b/i,
+      /\b(debt\s+(financing|to\s+fund|facility|raise|tranche)|raise\s+debt|leveraged?\s+(buyout|acquisition)|deal\s+financing)\b/i,
     ],
     allowedPhaseCategories: [
       "ethics_constraint_capture",
@@ -452,7 +469,7 @@ export interface RouteFamilyClassification {
   fallbackUsed: boolean;
 }
 
-export const ROUTE_FAMILY_CLASSIFIER_VERSION = "1.0.0";
+export const ROUTE_FAMILY_CLASSIFIER_VERSION = "1.1.0"; // Task #1794: M&A / corporate acquisition signal expansion
 export const ROUTE_FAMILY_CONFIDENCE_THRESHOLD = 0.25;
 export const SAFE_FALLBACK_ROUTE: RouteFamilyId = "personal_advisory_reflection";
 
