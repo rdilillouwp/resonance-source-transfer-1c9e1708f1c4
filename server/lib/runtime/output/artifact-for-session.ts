@@ -108,9 +108,17 @@ export async function buildArtifactDocumentForSession(
   const v2Present = hasV2TerminalOutcome(ai);
   const canonicalAnswer = asString(getCanonicalFinalAnswer(ai));
   const v2PublicationState = v2Present ? derivePublicationState(ai) : null;
+  // Substantive-threshold guard: a synthesizedOutput fallback is only eligible
+  // when the body is ≥ 200 chars (same floor as PUBLICATION_MIN_SUBSTANTIVE_OUTPUT_LEN).
+  // Short or empty synth bodies are not reliable artifact sources and must not
+  // bypass the null-finalAnswer guard.
+  const rawSynth = typeof session.synthesizedOutput === "string"
+    ? session.synthesizedOutput.trim()
+    : null;
+  const synthIsSubstantive = rawSynth !== null && rawSynth.length >= 200;
   const synthFallback =
-    v2Present && !canonicalAnswer && v2PublicationState !== "withheld"
-      ? asString(session.synthesizedOutput)
+    v2Present && !canonicalAnswer && v2PublicationState !== "withheld" && synthIsSubstantive
+      ? rawSynth
       : null;
   const finalAnswer = canonicalAnswer
     ?? synthFallback

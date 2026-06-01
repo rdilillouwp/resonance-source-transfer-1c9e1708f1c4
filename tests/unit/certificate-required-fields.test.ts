@@ -160,9 +160,12 @@ describe("Task #849 — projectCertificateRequiredFields", () => {
     expect(projectCertificateRequiredFields(s).decision).toBe("");
   });
 
-  it("confidence is OMITTED (not null, not 0) when confidenceScore is null", () => {
+  it("confidence is OMITTED (not null, not 0) when the entire fallback chain is exhausted", () => {
+    // Must null out confidenceScore AND stabilityVerdict AND resilienceScore to exhaust
+    // the extended fallback chain (stabilityVerdict → resilienceScore → omit).
     const s = baseState({
-      stability: { ...baseState().stability, confidenceScore: null },
+      stability: { ...baseState().stability, confidenceScore: null, stabilityVerdict: null },
+      pressure: { ...baseState().pressure, resilienceScore: null },
     });
     const m = projectCertificateRequiredFields(s);
     expect("confidence" in m).toBe(false);
@@ -173,16 +176,45 @@ describe("Task #849 — projectCertificateRequiredFields", () => {
     expect(r.ok).toBe(false);
   });
 
-  it("confidence is OMITTED when confidenceScore is non-finite", () => {
+  it("confidence is OMITTED when confidenceScore is non-finite and all fallbacks are null", () => {
+    // Non-finite score falls through to verdict/resilience; must also null those to omit.
+    const noFallbacks = {
+      stability: { ...baseState().stability, stabilityVerdict: null as unknown as "stable" },
+      pressure: { ...baseState().pressure, resilienceScore: null },
+    };
     const s = baseState({
-      stability: { ...baseState().stability, confidenceScore: Number.POSITIVE_INFINITY },
+      ...noFallbacks,
+      stability: { ...noFallbacks.stability, confidenceScore: Number.POSITIVE_INFINITY },
     });
     expect("confidence" in projectCertificateRequiredFields(s)).toBe(false);
 
     const s2 = baseState({
-      stability: { ...baseState().stability, confidenceScore: Number.NaN },
+      ...noFallbacks,
+      stability: { ...noFallbacks.stability, confidenceScore: Number.NaN },
     });
     expect("confidence" in projectCertificateRequiredFields(s2)).toBe(false);
+  });
+
+  it("confidence falls back to stabilityVerdict when confidenceScore is null", () => {
+    // When confidenceScore is null but stabilityVerdict is set, the verdict tier
+    // supplies the confidence value: stable→0.80, conditional→0.50, unstable→0.25.
+    const stable = baseState({
+      stability: { ...baseState().stability, confidenceScore: null, stabilityVerdict: "stable" },
+      pressure: { ...baseState().pressure, resilienceScore: null },
+    });
+    expect(projectCertificateRequiredFields(stable).confidence).toBeCloseTo(0.80);
+
+    const conditional = baseState({
+      stability: { ...baseState().stability, confidenceScore: null, stabilityVerdict: "conditional" },
+      pressure: { ...baseState().pressure, resilienceScore: null },
+    });
+    expect(projectCertificateRequiredFields(conditional).confidence).toBeCloseTo(0.50);
+
+    const unstable = baseState({
+      stability: { ...baseState().stability, confidenceScore: null, stabilityVerdict: "unstable" },
+      pressure: { ...baseState().pressure, resilienceScore: null },
+    });
+    expect(projectCertificateRequiredFields(unstable).confidence).toBeCloseTo(0.25);
   });
 
   it("null/undefined DecisionState yields empty canonical map (R6 fails strictly)", () => {
@@ -282,8 +314,11 @@ describe("Task #895 — confidence scale normalization", () => {
   });
 
   it("out-of-range confidenceScore is OMITTED so R6 fails strictly (no silent default)", () => {
+    // Out-of-range score falls through to stabilityVerdict/resilienceScore; must null those
+    // too so the entire chain is exhausted and confidence is strictly omitted.
     const s = baseState({
-      stability: { ...baseState().stability, confidenceScore: 250 },
+      stability: { ...baseState().stability, confidenceScore: 250, stabilityVerdict: null },
+      pressure: { ...baseState().pressure, resilienceScore: null },
     });
     const m = projectCertificateRequiredFields(s);
     expect("confidence" in m).toBe(false);

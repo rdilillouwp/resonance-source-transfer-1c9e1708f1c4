@@ -162,13 +162,55 @@ export function projectCertificateRequiredFields(
     ),
   };
 
+  // confidence extended fallback chain:
+  //   1. state.stability.confidenceScore — canonical (0-100 percentage scale,
+  //      normalized to [0,1] by normalizeConfidenceToFraction)
+  //   2. Derived from state.stability.stabilityVerdict when confidenceScore is null.
+  //      The stability verdict is the semantic equivalent of a confidence tier:
+  //      "stable" → 80  "conditional" → 50  "unstable" → 25  (same 0-100 scale)
+  //      This closes the advisory leakage for sessions where the LLM set a
+  //      stabilityVerdict but left confidenceScore null.
+  //   3. state.pressure.resilienceScore — resilience as a proxy for decision confidence
+  //      when both confidenceScore and stabilityVerdict are absent.
+  //   If the entire chain yields null, omit confidence so R6 fails strictly with
+  //   the canonical "got undefined" reason.
   const conf = state.stability?.confidenceScore;
-  const normalized = normalizeConfidenceToFraction(conf);
-  if (normalized !== null) {
-    map.confidence = normalized;
+  const normalizedFromScore = normalizeConfidenceToFraction(conf);
+  if (normalizedFromScore !== null) {
+    map.confidence = normalizedFromScore;
+  } else {
+    const verdictScore = stabilityVerdictToScore(state.stability?.stabilityVerdict);
+    const verdictNormalized = normalizeConfidenceToFraction(verdictScore);
+    if (verdictNormalized !== null) {
+      map.confidence = verdictNormalized;
+    } else {
+      const resilienceNormalized = normalizeConfidenceToFraction(state.pressure?.resilienceScore);
+      if (resilienceNormalized !== null) {
+        map.confidence = resilienceNormalized;
+      }
+    }
   }
 
   return map;
+}
+
+/**
+ * Map a stability verdict string to a numeric confidence score on the 0-100
+ * percentage scale used by `DecisionState.stability.confidenceScore`. Returns
+ * null when the verdict is null or unrecognized so the caller can continue
+ * down the fallback chain rather than defaulting silently.
+ *
+ * Scale rationale: mirrors `confidenceLabelToScore` in decision-state.ts
+ * (High=85, Medium=55, Low=25) so the tier mapping is consistent.
+ *   "stable"      → 80  (High-confidence tier)
+ *   "conditional" → 50  (Medium-confidence tier)
+ *   "unstable"    → 25  (Low-confidence tier)
+ */
+function stabilityVerdictToScore(verdict: string | null | undefined): number | null {
+  if (verdict === "stable") return 80;
+  if (verdict === "conditional") return 50;
+  if (verdict === "unstable") return 25;
+  return null;
 }
 
 /**
