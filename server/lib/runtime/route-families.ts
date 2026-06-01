@@ -238,7 +238,7 @@ export const ROUTE_FAMILIES: Record<RouteFamilyId, RouteFamilyDefinition> = {
       /\b(acquisition\s+of\s+(a\s+)?(competitor|rival|company|business|startup|firm)|acqui[\s-]?hire)\b/i,
       /\b(M\s*&\s*A\b|mergers?\s+and\s+acquisitions?|hostile\s+takeover|change\s+of\s+control)\b/i,
       /\b(board\s+(is\s+split|voted|approved|blocked|rejected|is\s+divided|has\s+(approved|blocked|rejected))|the\s+board\s+(split|divided))\b/i,
-      /\b(deal\s+(closes?|closing|terms?|structure|falls?\s+through)|seller\s+walks?|close\s+the\s+deal|deal\s+price|asking\s+price)\b/i,
+      /\b(deal\s+(closes?|closing|terms?|structure|falls?\s+through)|seller\s+walks?|close\s+the\s+deal|deal\s+price)\b/i,
       /\b(letter\s+of\s+intent\b|LOI\b|definitive\s+agreement|term\s+sheet)\b/i,
       /\b(\d+(\.\d+)?x\s+ARR|\d+(\.\d+)?x\s+(revenue|EBITDA)|revenue\s+multiple|EBITDA\s+multiple|acquisition\s+premium)\b/i,
       /\b(debt\s+(financing|to\s+fund|facility|raise|tranche)|raise\s+debt|leveraged?\s+(buyout|acquisition)|deal\s+financing)\b/i,

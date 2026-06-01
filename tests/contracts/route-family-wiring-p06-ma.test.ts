@@ -40,10 +40,11 @@ const P06_MINIMAL_PROMPT =
   "Our company is considering acquiring a competitor. The board voted to explore the " +
   "deal and we need to decide whether to submit a letter of intent.";
 
-// A prompt with partial M&A vocabulary but personal context — must NOT misroute.
-const PERSONAL_DEBT_PROMPT =
-  "I'm considering taking on a significant amount of debt to buy a house. My partner " +
-  "and I are split on whether it's the right time. Should I proceed with the mortgage?";
+// A personal home-buying prompt mentioning deal vocabulary — must NOT misroute via M&A patterns.
+const HOME_BUYING_PROMPT =
+  "We found a great house and want to make an offer. The sellers are asking $850k but " +
+  "comparable homes in the area sold for less. We are nervous the deal might fall through " +
+  "if we lowball. What's a reasonable offer strategy?";
 
 // Consumer purchase prompt — must NOT be pulled by M&A deal closure language.
 const CONSUMER_LAPTOP_PROMPT =
@@ -103,8 +104,8 @@ describe("Task #1794 — minimal M&A prompt routes to decision_ethics_tradeoff",
 // ─── Suite 3: Anti-regression — consumer and personal prompts not pulled in ──
 
 describe("Task #1794 — anti-regression: M&A signals do not contaminate personal / consumer prompts", () => {
-  it("personal debt / mortgage prompt routes to personal_advisory_reflection, not decision_ethics_tradeoff", () => {
-    const result = classifyRouteFamily(PERSONAL_DEBT_PROMPT);
+  it("personal home-buying prompt with deal vocabulary routes to personal_advisory_reflection, not decision_ethics_tradeoff", () => {
+    const result = classifyRouteFamily(HOME_BUYING_PROMPT);
     expect(result.routeFamily).toBe("personal_advisory_reflection");
     expect(result.routeFamily).not.toBe("decision_ethics_tradeoff");
   });
