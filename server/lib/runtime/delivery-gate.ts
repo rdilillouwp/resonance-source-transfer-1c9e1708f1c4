@@ -315,16 +315,44 @@ export function runDeliveryGate(params: {
   // Task #835: cross-phase referee hold short-circuits delivery before the
   // structural checks below. The gate consumes the structured outcome
   // rather than being bypassed by callers.
-  if (params.crossPhaseRefereeHold &&
-      (params.crossPhaseRefereeHold.actionKind === "withhold" ||
-       params.crossPhaseRefereeHold.actionKind === "escalate")) {
-    const ids = params.crossPhaseRefereeHold.blockingRuleIds.join(", ") || "unspecified";
-    return {
-      passed: false,
-      deliveryState: "failed_structural",
-      structuralFailureReason: `cross-phase contradiction (${ids}) — ${params.crossPhaseRefereeHold.skipCode ?? "CROSS_PHASE_CONTRADICTION_WITHHOLD"}`,
-      warnings,
-    };
+  //
+  // All four actionKind values are handled explicitly so future additions
+  // cannot accidentally alter rerun or proceed semantics via fallthrough.
+  if (params.crossPhaseRefereeHold) {
+    const { actionKind, blockingRuleIds, skipCode } = params.crossPhaseRefereeHold;
+
+    if (actionKind === "withhold" || actionKind === "escalate") {
+      // These actions mandate that the referee holds delivery. Block immediately.
+      const ids = blockingRuleIds.join(", ") || "unspecified";
+      return {
+        passed: false,
+        deliveryState: "failed_structural",
+        structuralFailureReason: `cross-phase contradiction (${ids}) — ${skipCode ?? "CROSS_PHASE_CONTRADICTION_WITHHOLD"}`,
+        warnings,
+      };
+    } else if (actionKind === "rerun") {
+      // EXPLICIT RERUN POLICY (Task #1786):
+      // A rerun is a fresh execution producing entirely new output. Its output
+      // must pass the same structural delivery checks as any first-run session —
+      // the certification state of the original run is irrelevant to whether
+      // this run's output is structurally sound. We therefore fall through to
+      // the standard structural checks below, identical to actionKind === "proceed".
+      //
+      // WHY NOT "always advisory"? The rerun was initiated precisely to produce
+      // a certifiable result. Forcing advisory regardless of output quality would
+      // punish a successful rerun and break the caller's expectation that a clean
+      // rerun can achieve full certification.
+      //
+      // WHY NOT "require admin re-approval"? No such approval workflow exists in
+      // the current system; blocking delivery here would strand the session with
+      // no recovery path.
+      //
+      // ← fall through to standard structural checks below
+    } else if (actionKind === "proceed") {
+      // Explicit proceed: referee cleared the session for normal delivery.
+      // ← fall through to standard structural checks below
+    }
+    // (No default/else: the actionKind union is exhaustive. TypeScript enforces this.)
   }
 
   if (params.isHardlocked) {
