@@ -20204,6 +20204,256 @@ Rules:
   // GET  /api/system/status     — extracted to server/routers/system-health.ts (#758)
   // POST /v1/webhooks/paypal    — extracted to server/routers/webhooks.ts (#758)
 
+  // ── Human Evaluation Tool ─────────────────────────────────────────────────
+  // Admin: manage evaluation sets and view aggregate stats.
+  // Public: blind evaluator UI — token-in-URL is the sole auth mechanism.
+
+  app.get("/api/admin/evaluations", async (req, res) => {
+    if (!await requireAdminToken(req, res)) return;
+    try {
+      const sets = await storage.listEvaluationSets();
+      const augmented = await Promise.all(
+        sets.map(async (s) => ({
+          ...s,
+          responseCount: await storage.getEvaluationResponseCount(s.id),
+        }))
+      );
+      res.json(augmented);
+    } catch (err) {
+      logApiError(req, err, "admin/evaluations:list");
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.post("/api/admin/evaluations/create", async (req, res) => {
+    if (!await requireAdminToken(req, res)) return;
+    try {
+      const body = req.body as Record<string, unknown>;
+      let { inputText, outputA, outputB, outputASource, outputBSource, category } = body as {
+        inputText: string; outputA: string; outputB: string;
+        outputASource: string; outputBSource: string; category?: string;
+      };
+      if (!inputText || !outputA || !outputB || !outputASource || !outputBSource) {
+        return res.status(400).json({ message: "inputText, outputA, outputB, outputASource, outputBSource are required" });
+      }
+      const shouldSwap = Math.random() < 0.5;
+      if (shouldSwap) {
+        [outputA, outputB] = [outputB, outputA];
+        [outputASource, outputBSource] = [outputBSource, outputASource];
+      }
+      const { randomBytes } = await import("crypto");
+      const evaluationToken = randomBytes(16).toString("hex");
+      const set = await storage.createEvaluationSet({
+        inputText, outputA, outputB, outputASource, outputBSource,
+        category: category || null,
+        evaluationToken,
+        sourceSessionId: null,
+      });
+      res.json(set);
+    } catch (err) {
+      logApiError(req, err, "admin/evaluations:create");
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.delete("/api/admin/evaluations/:id", async (req, res) => {
+    if (!await requireAdminToken(req, res)) return;
+    try {
+      const id = parseInt(req.params.id, 10);
+      if (!Number.isInteger(id) || id <= 0) {
+        return res.status(400).json({ message: "Invalid evaluation set id" });
+      }
+      await storage.deleteEvaluationSet(id);
+      res.json({ success: true });
+    } catch (err) {
+      logApiError(req, err, "admin/evaluations:delete");
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.get("/api/admin/evaluations/aggregate", async (req, res) => {
+    if (!await requireAdminToken(req, res)) return;
+    try {
+      const sets = await storage.listEvaluationSets();
+      const allResponses = await storage.getAllEvaluationResponses();
+
+      if (allResponses.length === 0) {
+        return res.json({
+          totalSets: sets.length,
+          totalResponses: 0,
+          uniqueEvaluators: 0,
+          winRates: { outputA: 0, outputB: 0, tie: 0 },
+          unblindedWinRates: { pipeline: 0, singlePass: 0, tie: 0 },
+          metricAverages: { depth: 0, accuracy: 0, specificity: 0, actionability: 0 },
+          pipelineMetrics: null,
+          singlePassMetrics: null,
+          categoryBreakdown: {},
+        });
+      }
+
+      const setMap = new Map(sets.map((s) => [s.id, s]));
+
+      const aWins = allResponses.filter((r) => r.winner === "a").length;
+      const bWins = allResponses.filter((r) => r.winner === "b").length;
+      const ties = allResponses.filter((r) => r.winner === "tie").length;
+      const total = allResponses.length;
+      const pct = (n: number) => Math.round((n / total) * 1000) / 10;
+
+      let pipelineWinsUnblinded = 0;
+      let singlePassWinsUnblinded = 0;
+      let tiesUnblinded = 0;
+
+      const pipelineDepths: number[] = [];
+      const pipelineAccuracies: number[] = [];
+      const pipelineSpecificities: number[] = [];
+      const pipelineActionabilities: number[] = [];
+      const singlePassDepths: number[] = [];
+      const singlePassAccuracies: number[] = [];
+      const singlePassSpecificities: number[] = [];
+      const singlePassActionabilities: number[] = [];
+
+      const categoryMap: Record<string, { pipelineWins: number; singlePassWins: number; ties: number; total: number }> = {};
+
+      for (const r of allResponses) {
+        const s = setMap.get(r.evaluationSetId);
+        if (!s) continue;
+
+        const winnerSource = r.winner === "a" ? s.outputASource : r.winner === "b" ? s.outputBSource : "tie";
+        if (winnerSource === "pipeline") pipelineWinsUnblinded++;
+        else if (winnerSource === "single_pass") singlePassWinsUnblinded++;
+        else tiesUnblinded++;
+
+        if (s.outputASource === "pipeline") {
+          pipelineDepths.push(r.depthA); pipelineAccuracies.push(r.accuracyA);
+          pipelineSpecificities.push(r.specificityA); pipelineActionabilities.push(r.actionabilityA);
+        } else {
+          singlePassDepths.push(r.depthA); singlePassAccuracies.push(r.accuracyA);
+          singlePassSpecificities.push(r.specificityA); singlePassActionabilities.push(r.actionabilityA);
+        }
+        if (s.outputBSource === "pipeline") {
+          pipelineDepths.push(r.depthB); pipelineAccuracies.push(r.accuracyB);
+          pipelineSpecificities.push(r.specificityB); pipelineActionabilities.push(r.actionabilityB);
+        } else {
+          singlePassDepths.push(r.depthB); singlePassAccuracies.push(r.accuracyB);
+          singlePassSpecificities.push(r.specificityB); singlePassActionabilities.push(r.actionabilityB);
+        }
+
+        if (s.category) {
+          if (!categoryMap[s.category]) categoryMap[s.category] = { pipelineWins: 0, singlePassWins: 0, ties: 0, total: 0 };
+          categoryMap[s.category].total++;
+          if (winnerSource === "pipeline") categoryMap[s.category].pipelineWins++;
+          else if (winnerSource === "single_pass") categoryMap[s.category].singlePassWins++;
+          else categoryMap[s.category].ties++;
+        }
+      }
+
+      const avg = (arr: number[]) => arr.length > 0 ? Math.round((arr.reduce((a, b) => a + b, 0) / arr.length) * 10) / 10 : 0;
+
+      const allDepths = allResponses.flatMap((r) => [r.depthA, r.depthB]);
+      const allAccuracies = allResponses.flatMap((r) => [r.accuracyA, r.accuracyB]);
+      const allSpecificities = allResponses.flatMap((r) => [r.specificityA, r.specificityB]);
+      const allActionabilities = allResponses.flatMap((r) => [r.actionabilityA, r.actionabilityB]);
+
+      res.json({
+        totalSets: sets.length,
+        totalResponses: total,
+        uniqueEvaluators: new Set(allResponses.map((r) => r.evaluatorId)).size,
+        winRates: { outputA: pct(aWins), outputB: pct(bWins), tie: pct(ties) },
+        unblindedWinRates: {
+          pipeline: pct(pipelineWinsUnblinded),
+          singlePass: pct(singlePassWinsUnblinded),
+          tie: pct(tiesUnblinded),
+        },
+        metricAverages: {
+          depth: avg(allDepths),
+          accuracy: avg(allAccuracies),
+          specificity: avg(allSpecificities),
+          actionability: avg(allActionabilities),
+        },
+        pipelineMetrics: pipelineDepths.length > 0 ? {
+          depth: avg(pipelineDepths), accuracy: avg(pipelineAccuracies),
+          specificity: avg(pipelineSpecificities), actionability: avg(pipelineActionabilities),
+        } : null,
+        singlePassMetrics: singlePassDepths.length > 0 ? {
+          depth: avg(singlePassDepths), accuracy: avg(singlePassAccuracies),
+          specificity: avg(singlePassSpecificities), actionability: avg(singlePassActionabilities),
+        } : null,
+        categoryBreakdown: categoryMap,
+      });
+    } catch (err) {
+      logApiError(req, err, "admin/evaluations:aggregate");
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.get("/api/public/evaluate/:token", async (req, res) => {
+    try {
+      const set = await storage.getEvaluationSetByToken(req.params.token);
+      if (!set) return res.status(404).json({ message: "Evaluation not found" });
+      res.json({
+        id: set.id,
+        inputText: set.inputText,
+        outputA: set.outputA,
+        outputB: set.outputB,
+        category: set.category,
+      });
+    } catch (err) {
+      logApiError(req, err, "public/evaluate:get");
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.post("/api/public/evaluate/:token", async (req, res) => {
+    try {
+      const body = req.body as Record<string, unknown>;
+      const {
+        evaluatorId, depthA, depthB, accuracyA, accuracyB,
+        specificityA, specificityB, actionabilityA, actionabilityB,
+        winner, notes,
+      } = body as {
+        evaluatorId: string; depthA: number; depthB: number;
+        accuracyA: number; accuracyB: number; specificityA: number;
+        specificityB: number; actionabilityA: number; actionabilityB: number;
+        winner: string; notes?: string;
+      };
+
+      if (!evaluatorId || typeof evaluatorId !== "string" || !evaluatorId.trim()) {
+        return res.status(400).json({ message: "evaluatorId is required" });
+      }
+      const scoreFields = [depthA, depthB, accuracyA, accuracyB, specificityA, specificityB, actionabilityA, actionabilityB];
+      if (scoreFields.some((v) => !Number.isInteger(v) || v < 1 || v > 5)) {
+        return res.status(400).json({ message: "All metric scores must be integers between 1 and 5" });
+      }
+      if (!["a", "b", "tie"].includes(winner)) {
+        return res.status(400).json({ message: "winner must be 'a', 'b', or 'tie'" });
+      }
+
+      const set = await storage.getEvaluationSetByToken(req.params.token);
+      if (!set) return res.status(404).json({ message: "Evaluation not found" });
+
+      const existing = await storage.getEvaluationResponsesBySet(set.id);
+      if (existing.some((r) => r.evaluatorId === evaluatorId.trim())) {
+        return res.status(409).json({ message: "You have already submitted a response for this evaluation." });
+      }
+
+      await storage.createEvaluationResponse({
+        evaluationSetId: set.id,
+        evaluatorId: evaluatorId.trim(),
+        depthA, depthB, accuracyA, accuracyB,
+        specificityA, specificityB, actionabilityA, actionabilityB,
+        winner,
+        notes: notes ?? null,
+      });
+
+      res.json({ success: true });
+    } catch (err) {
+      logApiError(req, err, "public/evaluate:post");
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  // ── End Human Evaluation Tool ──────────────────────────────────────────────
+
   registerV1Routes(app, requireAdminToken);
 
   // GET /api/validation/*  — extracted to server/routers/evolution.ts
