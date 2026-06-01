@@ -24,6 +24,7 @@ const REQUIRED_TABLES = [
   "feedback",
   "invite_codes",
   "app_settings",
+  "pending_payment_orders",
 ];
 
 const REQUIRED_COLUMNS: ColumnCheck[] = [

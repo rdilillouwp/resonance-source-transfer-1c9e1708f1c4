@@ -68,6 +68,26 @@ async function baselineIfNeeded(client: pg.Client): Promise<{ baselined: boolean
   return { baselined: true, entries: journal.entries.length };
 }
 
+async function auditMigrationCoverage(client: pg.Client): Promise<void> {
+  const journalPath = path.join(MIGRATIONS_FOLDER, "meta", "_journal.json");
+  const journal = JSON.parse(fs.readFileSync(journalPath).toString()) as Journal;
+  const journalCount = journal.entries.length;
+
+  const dbResult = await client.query(`SELECT COUNT(*)::int AS c FROM "drizzle"."__drizzle_migrations"`);
+  const dbCount: number = dbResult.rows?.[0]?.c ?? 0;
+
+  if (dbCount !== journalCount) {
+    const delta = dbCount - journalCount;
+    const direction = delta > 0
+      ? `${delta} extra row(s) in DB (possible duplicate entries)`
+      : `${Math.abs(delta)} migration(s) may have been silently skipped (e.g. out-of-order timestamps)`;
+    console.warn(
+      `[MIGRATIONS] WARNING: journal has ${journalCount} entries but __drizzle_migrations has ${dbCount} rows — ${direction}. ` +
+      `Run the migration audit script to diagnose.`,
+    );
+  }
+}
+
 export async function runMigrations(): Promise<{ applied: boolean; error?: string }> {
   if (!process.env.DATABASE_URL) {
     return { applied: false, error: "DATABASE_URL is not set" };
@@ -88,6 +108,8 @@ export async function runMigrations(): Promise<{ applied: boolean; error?: strin
 
     const db = drizzle(client);
     await migrate(db, { migrationsFolder: MIGRATIONS_FOLDER });
+
+    await auditMigrationCoverage(client);
 
     const unlockResult = await client.query(`SELECT pg_advisory_unlock(${ADVISORY_LOCK_ID})`);
     const unlocked = unlockResult.rows?.[0]?.pg_advisory_unlock;
