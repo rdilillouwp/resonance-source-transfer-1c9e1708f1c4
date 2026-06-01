@@ -5,6 +5,7 @@ import { pool, db } from "./db";
 import { sql } from "drizzle-orm";
 import { type ApiKey, type Organization, type Entitlement } from "@shared/schema";
 import type { DecisionProofObject } from "./lib/runtime/proof/decision-proof";
+import { ALL_PHASE_IDS } from "@shared/constants";
 
 declare global {
   namespace Express {
@@ -1160,6 +1161,13 @@ async function dispatchParseRun(parseRunId: number, input: string, tier: any, mo
       inviteCodeId: null,
     });
 
+    await storage.recordSessionInput(session.id, input, {
+      inputLength: input.length,
+      routeProfile: `api_${tier.slug}`,
+      provider: "openai",
+      source: "v1_api",
+    });
+
     if (modelOutput) {
       await storage.createAuditLog({
         sessionId: session.id,
@@ -1174,17 +1182,6 @@ async function dispatchParseRun(parseRunId: number, input: string, tier: any, mo
     }
 
     const sessionRoute = session.phaseRoute ?? phaseIds;
-
-    await storage.createAuditLog({
-      sessionId: session.id,
-      action: "session_input",
-      details: {
-        inputLength: input.length,
-        routeProfile: `api_${tier.slug}`,
-        provider: "openai",
-        source: "v1_api",
-      },
-    });
 
     await storage.updateParseRun(parseRunId, { sessionId: session.id });
 
