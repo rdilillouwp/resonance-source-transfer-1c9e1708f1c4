@@ -11391,16 +11391,13 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
     orgId?: number;
     planSlug?: string;
   };
-  const pendingOrders = new Map<string, PendingOrder>();
-
   bindGate.then(() => registerWorker({
     name: "pending-orders-cleanup",
     intervalMs: 5 * 60 * 1000,
-    task: () => {
-      const cutoff = Date.now() - 30 * 60 * 1000;
-      for (const [orderId, order] of pendingOrders) {
-        if (order.createdAt < cutoff) pendingOrders.delete(orderId);
-      }
+    task: async () => {
+      await storage.deleteExpiredPendingOrders(30 * 60 * 1000).catch(err =>
+        console.error("[pending-orders-cleanup] deleteExpiredPendingOrders error:", err),
+      );
     },
   }));
 
@@ -11447,7 +11444,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
       }
 
       const createOrderAuthAccount = await getAuthenticatedAccount(req);
-      pendingOrders.set(order.id, {
+      await storage.createPendingOrder(order.id, {
         tier: parsed.data.tier,
         credits: tier.credits,
         price: tier.price,
@@ -11486,7 +11483,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         return res.status(400).json({ error: "Invalid request." });
       }
 
-      const pendingOrder = pendingOrders.get(parsed.data.orderId);
+      const pendingOrder = await storage.getPendingOrder(parsed.data.orderId);
       if (!pendingOrder) {
         return res.status(400).json({ error: "Unknown or expired order." });
       }
@@ -11532,11 +11529,11 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
             timestamp: new Date().toISOString(),
           },
         });
-        pendingOrders.delete(parsed.data.orderId);
+        await storage.deletePendingOrder(parsed.data.orderId);
         return res.status(400).json({ error: "Payment amount verification failed. Please contact support." });
       }
 
-      pendingOrders.delete(parsed.data.orderId);
+      await storage.deletePendingOrder(parsed.data.orderId);
 
       const credits = pendingOrder.credits;
 

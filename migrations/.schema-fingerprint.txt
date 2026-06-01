@@ -919,6 +919,9 @@ col paypal_webhook_events.event_id type=text/text null=NO default=
 col paypal_webhook_events.event_type type=text/text null=NO default=
 col paypal_webhook_events.id type=integer/int4 null=NO default=nextval('paypal_webhook_events_id_seq'::regclass)
 col paypal_webhook_events.processed type=boolean/bool null=NO default=false
+col pending_payment_orders.created_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col pending_payment_orders.id type=text/text null=NO default=
+col pending_payment_orders.payload type=jsonb/jsonb null=NO default=
 col personalized_invites.age type=integer/int4 null=YES default=
 col personalized_invites.created_at type=timestamp without time zone/timestamp null=YES default=now()
 col personalized_invites.generated_pitch type=text/text null=NO default=
@@ -1469,6 +1472,7 @@ con paypal_customers u paypal_customers_paypal_payer_id_unique: UNIQUE (paypal_p
 con paypal_customers p paypal_customers_pkey: PRIMARY KEY (id)
 con paypal_webhook_events u paypal_webhook_events_event_id_unique: UNIQUE (event_id)
 con paypal_webhook_events p paypal_webhook_events_pkey: PRIMARY KEY (id)
+con pending_payment_orders p pending_payment_orders_pkey: PRIMARY KEY (id)
 con personalized_invites f personalized_invites_invite_code_id_invite_codes_id_fk: FOREIGN KEY (invite_code_id) REFERENCES invite_codes(id)
 con personalized_invites u personalized_invites_invite_code_id_unique: UNIQUE (invite_code_id)
 con personalized_invites p personalized_invites_pkey: PRIMARY KEY (id)
@@ -1659,6 +1663,7 @@ idx paypal_customers.paypal_customers_paypal_payer_id_unique: CREATE UNIQUE INDE
 idx paypal_customers.paypal_customers_pkey: CREATE UNIQUE INDEX paypal_customers_pkey ON public.paypal_customers USING btree (id)
 idx paypal_webhook_events.paypal_webhook_events_event_id_unique: CREATE UNIQUE INDEX paypal_webhook_events_event_id_unique ON public.paypal_webhook_events USING btree (event_id)
 idx paypal_webhook_events.paypal_webhook_events_pkey: CREATE UNIQUE INDEX paypal_webhook_events_pkey ON public.paypal_webhook_events USING btree (id)
+idx pending_payment_orders.pending_payment_orders_pkey: CREATE UNIQUE INDEX pending_payment_orders_pkey ON public.pending_payment_orders USING btree (id)
 idx personalized_invites.personalized_invites_invite_code_id_unique: CREATE UNIQUE INDEX personalized_invites_invite_code_id_unique ON public.personalized_invites USING btree (invite_code_id)
 idx personalized_invites.personalized_invites_pkey: CREATE UNIQUE INDEX personalized_invites_pkey ON public.personalized_invites USING btree (id)
 idx phase_executions.phase_executions_pkey: CREATE UNIQUE INDEX phase_executions_pkey ON public.phase_executions USING btree (id)

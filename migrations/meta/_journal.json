@@ -505,6 +505,13 @@
       "when": 1780876800000,
       "tag": "0068_evaluation_tables",
       "breakpoints": true
+    },
+    {
+      "idx": 72,
+      "version": "7",
+      "when": 1748736000000,
+      "tag": "0069_pending_payment_orders",
+      "breakpoints": true
     }
   ]
 }

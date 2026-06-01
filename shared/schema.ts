@@ -2673,6 +2673,25 @@ export const insertSessionGuidanceSchema = createInsertSchema(sessionGuidance).o
 export type SessionGuidance = typeof sessionGuidance.$inferSelect;
 export type InsertSessionGuidance = z.infer<typeof insertSessionGuidanceSchema>;
 
+export interface PendingOrderPayload {
+  tier: string;
+  credits: number;
+  price: string;
+  inviteCodeId: number;
+  accountId?: number | null;
+  createdAt: number;
+  isSubscription?: boolean;
+  orgId?: number;
+  planSlug?: string;
+}
+
+export const pendingPaymentOrders = pgTable("pending_payment_orders", {
+  id: text("id").primaryKey(),
+  payload: jsonb("payload").$type<PendingOrderPayload>().notNull(),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+});
+export type PendingPaymentOrder = typeof pendingPaymentOrders.$inferSelect;
+
 // Access tier vocabulary — controls what the user may do after acceptance.
 // Values are checked server-side; the schema stores the tier as a text column.
 export const NDA_ACCESS_TIERS = [

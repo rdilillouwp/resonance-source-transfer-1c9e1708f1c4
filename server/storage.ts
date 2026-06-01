@@ -112,6 +112,8 @@ benchmarks, benchmarkRuns, benchmarkResults,
   type NdaAcceptanceEvent, type InsertNdaAcceptanceEvent,
   sessionGuidance,
   type SessionGuidance, type InsertSessionGuidance,
+  pendingPaymentOrders,
+  type PendingOrderPayload,
 } from "@shared/schema";
 import { eq, desc, asc, and, or, gte, gt, count, lt, lte, sql, isNotNull, ne, isNull, sum } from "drizzle-orm";
 import { randomBytes, randomUUID, createHash } from "crypto";
@@ -430,6 +432,11 @@ export interface IStorage {
 
   getSessionGuidance(sessionId: number): Promise<SessionGuidance | null>;
   upsertSessionGuidance(sessionId: number, data: Partial<InsertSessionGuidance>): Promise<void>;
+
+  createPendingOrder(id: string, payload: PendingOrderPayload): Promise<void>;
+  getPendingOrder(id: string): Promise<PendingOrderPayload | null>;
+  deletePendingOrder(id: string): Promise<void>;
+  deleteExpiredPendingOrders(olderThanMs: number): Promise<void>;
   getAllCreatorInsights(): Promise<{ inviteCodeId: number; code: string; label: string | null; sessionCount: number; dominantSymbols: string[]; lensProfile: Record<string, number>; lastActive: string | null }[]>;
 
   updateSessionStandardOutput(sessionId: number, output: string, sourceType?: string, request?: Record<string, unknown>): Promise<void>;
@@ -7740,6 +7747,32 @@ export class DatabaseStorage implements IStorage {
           generatedAt: new Date(),
         },
       });
+  }
+
+  async createPendingOrder(id: string, payload: PendingOrderPayload): Promise<void> {
+    await db.insert(pendingPaymentOrders)
+      .values({ id, payload })
+      .onConflictDoUpdate({
+        target: pendingPaymentOrders.id,
+        set: { payload, createdAt: new Date() },
+      });
+  }
+
+  async getPendingOrder(id: string): Promise<PendingOrderPayload | null> {
+    const [row] = await db.select()
+      .from(pendingPaymentOrders)
+      .where(eq(pendingPaymentOrders.id, id))
+      .limit(1);
+    return row ? row.payload : null;
+  }
+
+  async deletePendingOrder(id: string): Promise<void> {
+    await db.delete(pendingPaymentOrders).where(eq(pendingPaymentOrders.id, id));
+  }
+
+  async deleteExpiredPendingOrders(olderThanMs: number): Promise<void> {
+    const cutoff = new Date(Date.now() - olderThanMs);
+    await db.delete(pendingPaymentOrders).where(lt(pendingPaymentOrders.createdAt, cutoff));
   }
 }
 

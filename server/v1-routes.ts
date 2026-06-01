@@ -6,7 +6,6 @@ import { sql } from "drizzle-orm";
 import { type ApiKey, type Organization, type Entitlement } from "@shared/schema";
 import type { DecisionProofObject } from "./lib/runtime/proof/decision-proof";
 
-
 declare global {
   namespace Express {
     interface Request {
