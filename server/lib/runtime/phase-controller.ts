@@ -7702,7 +7702,7 @@ async function advanceSessionInner(
       const existingValidation = await storage.getGoalValidationResult(sessionId);
       if (!existingValidation) {
         const validation = await runGoalValidation(sessionId, userInput);
-        if (validation.mutationTriggered && validation.refinedGoal) {
+        if (validation?.mutationTriggered && validation.refinedGoal) {
           userInput = validation.refinedGoal;
           console.log(`[phase-controller] Session ${sessionId}: Phase 0 mutation applied (${validation.mutationType})`);
         }
@@ -8403,6 +8403,7 @@ async function advanceSessionInner(
             console.log(`[EPISTEMIC-GROUNDING] Session ${sessionId}: verdict=${evidenceGroundingResult.groundingGateResult.verdict}, passed=${evidenceGroundingResult.epistemicGroundingPassed}, claims=${evidenceGroundingResult.groundingCoverage.total_decision_relevant_claims}, coverage=${evidenceGroundingResult.groundingCoverage.grounding_coverage_ratio}, blockers=${evidenceGroundingResult.groundingGateResult.blockers.length}, externalRequired=${evidenceGroundingResult.externalEvidenceRequirement.required}`);
           }
         } catch (egErr: unknown) {
+          evidenceGroundingResult = null;
           const egErrMsg = egErr instanceof Error ? egErr.message : String(egErr);
           console.error(`[EPISTEMIC-GROUNDING] Session ${sessionId}: Evidence grounding failed — buffering conservative state for commit:`, egErrMsg);
           // Buffer error state in memory — written only if pipelineWon

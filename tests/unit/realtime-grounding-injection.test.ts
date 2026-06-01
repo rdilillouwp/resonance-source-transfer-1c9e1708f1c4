@@ -61,10 +61,65 @@ vi.mock("../../server/lib/runtime/evidence-grounding", () => ({
     missing_domains: [],
     reasons: [],
   })),
-  runFullEvidenceGrounding: vi.fn().mockResolvedValue({
-    verdict: "pass",
-    claimRegistry: {},
-    gateResult: { verdict: "pass" },
+  runFullEvidenceGrounding: vi.fn().mockReturnValue({
+    claimRegistry: {
+      claims: [],
+      generatedAt: Date.now(),
+      sourceSessionInput: true,
+      sourceProblemModel: false,
+      sourceHypotheses: false,
+      sourceAdversarial: false,
+    },
+    groundingCoverage: {
+      total_decision_relevant_claims: 0,
+      verified_claims: 0,
+      user_stated_claims: 0,
+      inferred_claims: 0,
+      assumed_claims: 0,
+      unknown_claims: 0,
+      critical_verified_claims: 0,
+      critical_unverified_claims: 0,
+      verification_failures: 0,
+      grounding_coverage_ratio: 0,
+      strong_grounding_ratio: 0,
+    },
+    externalEvidenceRequirement: {
+      required: false,
+      reasons: [],
+      missing_evidence_domains: [],
+      prompt_class: "empirical" as const,
+    },
+    groundingGateResult: {
+      verdict: "grounded" as const,
+      passed: true,
+      certification_eligible: true,
+      degraded_required: false,
+      blockers: [],
+      warnings: [],
+      grounding_coverage: {
+        total_decision_relevant_claims: 0,
+        verified_claims: 0,
+        user_stated_claims: 0,
+        inferred_claims: 0,
+        assumed_claims: 0,
+        unknown_claims: 0,
+        critical_verified_claims: 0,
+        critical_unverified_claims: 0,
+        verification_failures: 0,
+        grounding_coverage_ratio: 0,
+        strong_grounding_ratio: 0,
+      },
+      external_evidence: {
+        required: false,
+        reasons: [],
+        missing_evidence_domains: [],
+        prompt_class: "empirical" as const,
+      },
+      framing_adjustments: [],
+      evaluatedAt: Date.now(),
+    },
+    outputFramingGuidance: [],
+    epistemicGroundingPassed: true,
   }),
   formatGroundingSummaryForOutput: vi.fn().mockReturnValue(""),
   EvidenceGroundingVerdicts: { PASS: "pass" },
@@ -257,6 +312,16 @@ vi.mock("../../server/lib/runtime/decision-recovery", () => ({
 vi.mock("../../server/lib/attachment/retriever", () => ({
   retrieveChunksForPhase: vi.fn().mockResolvedValue({ error: "no doc" }),
   isRetrievalFailure: vi.fn().mockReturnValue(true),
+}));
+
+vi.mock("../../server/lib/runtime/cognitive-model-builder", () => ({
+  buildProblemModel: vi.fn().mockResolvedValue(null),
+  formatProblemModelForContext: vi.fn().mockReturnValue(""),
+}));
+
+vi.mock("../../server/lib/runtime/deterministic-cognition", () => ({
+  runDeterministicCognitionPipeline: vi.fn().mockResolvedValue({ bypassed: true }),
+  validateCognitionStateIntegrity: vi.fn().mockReturnValue({ valid: true, errors: [] }),
 }));
 
 // ── Import real advanceSession AFTER all mocks ────────────────────────────────
