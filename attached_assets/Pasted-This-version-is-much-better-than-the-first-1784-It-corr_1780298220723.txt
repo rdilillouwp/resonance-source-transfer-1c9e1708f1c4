@@ -1,0 +1,60 @@
+This version is much better than the first #1784. It correctly separates the immediate timeout cause from the broader cleanup.
+
+I would approve it with four important changes:
+
+1. Change “no behavior changes” wording
+
+This line is still not true:
+
+“All fixes are defensive null guards or test mock corrections — no behavior changes”
+
+Groups D and E contain real behavior changes:
+
+* Promise.all → Promise.allSettled
+* malformed webhook JSON now returns 400
+* rerun delivery now blocks
+* feature flag empty string behavior changes
+* terminal truth audit sequencing changes
+* pending order state issue if touched
+
+Replace with:
+
+Most fixes are defensive guards or test mock corrections. Any behavior-changing fix must be explicitly identified, tested, and limited to the confirmed defect.
+
+2. Group A is excellent — keep it surgical
+
+A1/A2/A3 are now specific and evidence-backed. That is the right immediate unblock path.
+
+Especially A1: resetting evidenceGroundingResult = null in the catch is more precise than just adding optional chaining everywhere. It fixes the stale truthy object leak.
+
+3. Don’t include the multi-node pendingOrders fix here
+
+This item:
+
+routes.ts:11394/11450 — in-memory pendingOrders Map breaks multi-node
+
+is real, but it is not a crash/null fix. It is a distributed state/payment correctness fix.
+
+Keep it listed as discovered, but move it out of #1784 unless you are ready for a dedicated tested payment-state task.
+
+4. Add a final “stop after Group A if tests still fail” rule
+
+Because A3 touches mocks and cognitive background behavior, you want a hard control point:
+
+After Group A, run only realtime-grounding-injection.test.ts first.
+If R3/R6 still time out, stop and diagnose. Do not proceed to Groups B–F.
+
+That prevents 60 more changes from burying the real blocker.
+
+My verdict
+
+Yes, run this, but with those edits.
+
+This is no longer a panic “fix everything” task. It is now:
+
+1. unblock failing tests,
+2. fix confirmed crash hazards,
+3. separately identify behavior-changing items,
+4. keep broad logic changes from hiding the root cause.
+
+That is the right shape.

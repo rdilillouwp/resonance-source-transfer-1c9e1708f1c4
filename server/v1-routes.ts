@@ -1137,20 +1137,7 @@ async function dispatchParseRun(parseRunId: number, input: string, tier: any, mo
     const phasesPath = join(process.cwd(), "protocol/generated/protocol.phases.json");
     const phasesData = JSON.parse(readFileSync(phasesPath, "utf-8"));
 
-    let phaseIds: string[];
-    if (tier.phaseRoute && Array.isArray(tier.phaseRoute)) {
-      phaseIds = tier.phaseRoute;
-    } else {
-      const phaseRangeStr = tier.phaseRange as string;
-      if (phaseRangeStr.includes("+verify")) {
-        const base = phaseRangeStr.replace("+verify", "");
-        const [start, end] = base.split("-").map(Number);
-        phaseIds = Array.from({ length: end - start + 1 }, (_, i) => `phase_${start + i}`);
-      } else {
-        const [start, end] = phaseRangeStr.split("-").map(Number);
-        phaseIds = Array.from({ length: end - start + 1 }, (_, i) => `phase_${start + i}`);
-      }
-    }
+    const phaseIds: string[] = [...ALL_PHASE_IDS];
 
     const session = await storage.createSession({
       protocolId: protocol.id,
