@@ -8,6 +8,10 @@ export default defineConfig({
   test: {
     globals: true,
     environment: "node",
+    // Force NODE_ENV=test regardless of how this workflow is triggered, so that
+    // the beforeAll guard in tests/setup-integration.ts can reject execution
+    // against any non-test database context.
+    env: { NODE_ENV: "test" },
     include: ["tests/integration/**/*.test.ts"],
     exclude: ["**/node_modules/**"],
     testTimeout: 60_000,

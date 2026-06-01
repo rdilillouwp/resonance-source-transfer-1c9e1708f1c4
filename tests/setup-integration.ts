@@ -135,10 +135,15 @@ async function _deleteRegisteredProtocols(ids: number[]): Promise<void> {
 // ─── Vitest hooks ────────────────────────────────────────────────────────────
 
 beforeAll(async () => {
-  if (process.env.NODE_ENV === "production") {
+  // Hard isolation guard: integration tests MUST run under NODE_ENV=test.
+  // vitest.integration.config.ts sets env.NODE_ENV="test" unconditionally, so
+  // any bypass of the Vitest runner (e.g., direct node execution or a
+  // misconfigured workflow) is caught here and the suite is aborted before any
+  // DB writes occur.
+  if (process.env.NODE_ENV !== "test") {
     throw new Error(
-      "SAFETY: Refusing to run tests in production environment. " +
-        "Set NODE_ENV to 'development' or 'test'."
+      `[test-isolation] Integration tests refused: NODE_ENV is '${process.env.NODE_ENV}' ` +
+        `but must be 'test'. Run via: npx vitest run --config vitest.integration.config.ts`
     );
   }
 

@@ -5605,7 +5605,7 @@ export async function registerRoutes(
       const assessments: Record<number, ReturnType<typeof deriveSessionDeliveryTier>> = {};
       for (const s of all) {
         // Exclude integration-test artifact sessions seeded with known fixture baselines.
-        if (s.standardOutput?.startsWith("Standard AI baseline output for Task #")) continue;
+        if (s.standardOutput?.startsWith("Standard AI baseline")) continue;
         const a = deriveSessionDeliveryTier(s);
         if (a) assessments[s.id] = a;
       }
@@ -5624,7 +5624,7 @@ export async function registerRoutes(
         .filter(s =>
           (s.status === "failed" || s.status === "hardlocked" || s.status === "hardlocked_reviewable") &&
           // Exclude integration-test artifact sessions seeded with known fixture baselines.
-          !(s.standardOutput?.startsWith("Standard AI baseline output for Task #"))
+          !(s.standardOutput?.startsWith("Standard AI baseline"))
         )
         .map(s => s.id);
       const reasons = await storage.getSessionFailureReasons(failedSessionIds);
@@ -7039,7 +7039,7 @@ export async function registerRoutes(
         LEFT JOIN invite_codes ic ON ic.id = s.invite_code_id
         WHERE (
           s.standard_output IS NULL
-          OR s.standard_output NOT LIKE 'Standard AI baseline output for Task #%'
+          OR s.standard_output NOT LIKE 'Standard AI baseline%'
         )
         ORDER BY s.created_at DESC
         LIMIT 200
