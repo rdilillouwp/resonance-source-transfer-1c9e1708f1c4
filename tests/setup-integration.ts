@@ -12,8 +12,10 @@ import { storage } from "../server/storage";
 const _testSessionIds: Set<number> = new Set();
 const _testProtocolIds: Set<number> = new Set();
 
-// Patch storage.createSession — runs before any test file, so the patched
-// version is the one every test file receives via the shared module cache.
+// ── Patch storage.createSession ──────────────────────────────────────────────
+// Runs before any test file (setupFiles runs first), so the patched version is
+// the one every test file receives via the shared module cache
+// (vitest pool:forks + singleFork:true → all test files share one process).
 const _origCreateSession = storage.createSession.bind(storage);
 (storage as any).createSession = async function (
   ...args: Parameters<typeof storage.createSession>
@@ -23,7 +25,21 @@ const _origCreateSession = storage.createSession.bind(storage);
   return session;
 };
 
-// Patch storage.createProtocol so fixture protocols are cleaned up too.
+// ── Patch storage.createSessionWithAuditLogs ─────────────────────────────────
+// Integration tests that drive the HTTP stack (supertest → /v1/parses) create
+// sessions via this method instead of createSession.  Must also be tracked.
+const _origCreateSessionWithAuditLogs =
+  storage.createSessionWithAuditLogs.bind(storage);
+(storage as any).createSessionWithAuditLogs = async function (
+  ...args: Parameters<typeof storage.createSessionWithAuditLogs>
+): ReturnType<typeof storage.createSessionWithAuditLogs> {
+  const session = await _origCreateSessionWithAuditLogs(...args);
+  _testSessionIds.add(session.id);
+  return session;
+};
+
+// ── Patch storage.createProtocol ─────────────────────────────────────────────
+// Fixture protocols are cleaned up too.
 const _origCreateProtocol = storage.createProtocol.bind(storage);
 (storage as any).createProtocol = async function (
   ...args: Parameters<typeof storage.createProtocol>
@@ -34,11 +50,12 @@ const _origCreateProtocol = storage.createProtocol.bind(storage);
 };
 
 // ─── Cleanup helper ──────────────────────────────────────────────────────────
-// Deletes all registered test sessions.  Uses information_schema to
-// dynamically discover every FK table that references sessions WITHOUT an
-// ON DELETE CASCADE rule, deletes from those tables first, then deletes the
-// session rows (which cascades audit_logs, phase_executions, synthesis_attempts,
-// and every other cascade-linked table automatically).
+// Deletes all registered test sessions.  Uses information_schema to dynamically
+// discover every FK table referencing sessions WITHOUT an ON DELETE CASCADE rule
+// (all FKs are NO ACTION at the DB level — migrations never applied cascade),
+// deletes from those tables first, then deletes the session rows.
+//
+// Throws on failure — silent cleanup failures would cause ongoing contamination.
 async function _deleteRegisteredSessions(ids: number[]): Promise<void> {
   if (ids.length === 0) return;
 
@@ -46,8 +63,8 @@ async function _deleteRegisteredSessions(ids: number[]): Promise<void> {
   try {
     await client.query("BEGIN");
 
-    // Discover non-cascade FK tables referencing sessions at runtime.
-    // This stays correct as the schema evolves.
+    // Discover non-cascade FK tables referencing sessions at runtime so the
+    // cleanup stays correct as the schema evolves.
     const { rows: nonCascade } = await client.query<{
       table_name: string;
       column_name: string;
@@ -74,7 +91,8 @@ async function _deleteRegisteredSessions(ids: number[]): Promise<void> {
       );
     }
 
-    // Delete sessions — ON DELETE CASCADE handles the rest.
+    // Delete sessions — ON DELETE CASCADE would handle the rest if it existed;
+    // since all FKs are NO ACTION, the explicit child deletes above are required.
     await client.query(
       "DELETE FROM sessions WHERE id = ANY($1::int[])",
       [ids],
@@ -82,14 +100,16 @@ async function _deleteRegisteredSessions(ids: number[]): Promise<void> {
 
     await client.query("COMMIT");
   } catch (err) {
-    await client.query("ROLLBACK");
-    console.warn(
-      `[test-cleanup] Failed to delete ${ids.length} test sessions:`,
-      err,
-    );
-  } finally {
+    await client.query("ROLLBACK").catch(() => {});
     client.release();
+    // Hard-fail: silently tolerating cleanup failure causes ongoing DB contamination.
+    throw new Error(
+      `[test-cleanup] Failed to delete ${ids.length} test sessions — ` +
+        `DB may be contaminated. Fix the cleanup error before proceeding. ` +
+        `Cause: ${err instanceof Error ? err.message : String(err)}`,
+    );
   }
+  client.release();
 }
 
 async function _deleteRegisteredProtocols(ids: number[]): Promise<void> {
@@ -102,7 +122,7 @@ async function _deleteRegisteredProtocols(ids: number[]): Promise<void> {
       [ids],
     );
   } catch (err) {
-    // Non-fatal — a dangling protocol row does not affect analytics.
+    // Non-fatal: dangling protocol rows do not appear in analytics.
     console.warn(
       `[test-cleanup] Could not delete ${ids.length} test protocols (non-fatal):`,
       err,
@@ -139,6 +159,7 @@ afterAll(async () => {
   const sessionIds = Array.from(_testSessionIds);
   const protocolIds = Array.from(_testProtocolIds);
 
+  // Hard-fail on cleanup errors — contamination must not be silently tolerated.
   await _deleteRegisteredSessions(sessionIds);
   await _deleteRegisteredProtocols(protocolIds);
 
