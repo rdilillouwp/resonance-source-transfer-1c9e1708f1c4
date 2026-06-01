@@ -2862,3 +2862,9 @@ id = "YcrLvZhHa--rN8k-GsOwo"
 uri = "file://.local/diag-1769/COMBINED.md"
 type = "text"
 title = "Task #1769 — Diagnostic Report: Runtime Loss Channel Analysis"
+
+[[outputs]]
+id = "JfGqvWYfORsJdwawBfskT"
+uri = "file://.local/tasks/prior-art-report-complete.md"
+type = "text"
+title = "RESONANCE — Complete Prior Art Analysis (Full System)"

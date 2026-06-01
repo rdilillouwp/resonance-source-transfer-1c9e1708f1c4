@@ -1,0 +1,1161 @@
+You should fix it — but not as one giant unreviewable blob.
+
+Here is the complete version I would use.
+
+#1784 — Full Runtime Crash Audit: Stabilize Null Safety, Race Handling, Silent Failures, and Logic Crashes
+
+What & Why
+
+A full line-by-line audit of all server TypeScript files found 60+ confirmed runtime hazards:
+
+* null/undefined dereferences
+* broken optional chains
+* unsafe array access
+* division by zero
+* unguarded regex matches
+* swallowed async errors
+* unhandled promise races
+* unsafe provider-health aggregation
+* shutdown/notification races
+* feature-flag parsing bugs
+* delivery-gate logic bugs
+* multi-node state bugs
+
+Two of these are currently test-blocking:
+
+* realtime-grounding-injection.test.ts R3
+* realtime-grounding-injection.test.ts R6
+
+These time out because phase-controller.ts can crash or swallow cognitive pipeline failures instead of emitting completion/error state.
+
+This task fixes the confirmed defects without changing intended product behavior.
+
+Non-Negotiable Principle
+
+This is a stability repair, not a feature pass.
+
+Every fix must fall into one of these categories:
+
+1. Prevent a crash.
+2. Prevent silent failure.
+3. Prevent unhandled rejection.
+4. Prevent invalid arithmetic.
+5. Preserve auditability.
+6. Preserve deterministic behavior.
+7. Preserve existing publication/validation semantics.
+
+If a change modifies business behavior, publication behavior, payment behavior, provider behavior, or delivery semantics, it must include a dedicated regression test and be explicitly marked as a behavioral fix.
+
+No hidden refactors.
+
+No broad rewrites.
+
+No test timeout changes.
+
+No assertion weakening.
+
+No feature work.
+
+⸻
+
+Execution Strategy
+
+This must be implemented in controlled passes.
+
+Pass 1 — Test-Blocking Runtime Crashes
+
+Fix first. Do not touch unrelated files until this pass is green.
+
+A1 — phase-controller.ts grounding optional chain
+
+Bug:
+
+evidenceGroundingResult?.groundingGateResult.verdict
+
+This still dereferences groundingGateResult when it is undefined.
+
+Fix:
+
+evidenceGroundingResult?.groundingGateResult?.verdict
+
+Also audit every .groundingGateResult. access in the file and make each access null-safe.
+
+Acceptance:
+
+* R3/R6 no longer time out due to this null dereference.
+* No new logic behavior is introduced.
+
+⸻
+
+A2 — phase-controller.ts null access around evidenceGroundingResult and cognitiveRouting
+
+These variables are initialized as nullable:
+
+let evidenceGroundingResult = null;
+let cognitiveRouting = null;
+
+But later code accesses:
+
+.epistemicGroundingPassed
+.cognitiveTier
+.reason
+
+without guards.
+
+Fix every listed access:
+
+* 8458
+* 8469
+* 8531
+* 8532
+* 8563
+* 8564
+* 8636
+* 8637
+* 8657
+* 8660
+* 8662
+* 8668
+* 8669
+* 8697
+* 8700
+* 8713
+
+Use explicit null checks where behavior branches depend on value.
+
+Use optional chaining only where absence means “not available.”
+
+Do not convert absence into “pass.”
+
+Do not convert absence into “fail” unless existing semantics already require that.
+
+Acceptance:
+
+* Missing grounding/cognitive result is handled explicitly.
+* No Cannot read properties of null/undefined from these paths.
+* R3/R6 complete deterministically.
+
+⸻
+
+A3 — phase-controller.ts swallowed cognitive pipeline errors
+
+Bug:
+
+cognitiveWork.catch(() => {})
+
+This hides cognitive failures and can leave tests/runs waiting forever.
+
+Fix:
+
+At minimum:
+
+cognitiveWork.catch((err) => {
+  console.error("[COGNITIVE_PIPELINE_ERROR]", {
+    sessionId,
+    phaseId,
+    error: err instanceof Error ? err.message : String(err),
+    stack: err instanceof Error ? err.stack : undefined,
+  });
+});
+
+If the surrounding architecture has a structured session event logger, also emit a non-fatal diagnostic event.
+
+Do not rethrow unless the caller is designed to handle it.
+
+Acceptance:
+
+* Cognitive failures are visible.
+* Tests do not hang silently.
+* Errors include session ID context.
+
+⸻
+
+Pass 1 Required Validation
+
+Run:
+
+npm test -- realtime-grounding-injection.test.ts
+npm run test:unit
+npm test
+
+Expected:
+
+* R3 passes.
+* R6 passes.
+* No timeout failures.
+* No test timeout changes.
+* No assertion weakening.
+
+If Pass 1 fails, stop. Do not continue to the broader sweep.
+
+⸻
+
+Pass 2 — Mechanical Null-Safety / Crash-Safety Sweep
+
+This pass fixes pure crash hazards.
+
+Allowed changes:
+
+* optional chaining
+* null guards
+* length guards
+* Array.isArray checks
+* regex match guards
+* divide-by-zero guards
+* malformed JSON try/catch
+* fallback defaults where absence already means “empty”
+* explicit errors where absence is impossible and indicates corrupted state
+
+Disallowed in Pass 2:
+
+* new product behavior
+* route changes
+* publication-state changes
+* certification logic changes
+* new retry systems
+* provider routing changes
+* payment-state changes
+* database schema changes
+
+⸻
+
+Group B — Core Runtime Null Dereferences
+
+B1 — final-answer-synthesizer.ts:396–398
+
+Bug:
+
+const dqMatch = dqPat.exec(userInput);
+dqMatch[1]
+
+exec() can return null.
+
+Fix:
+
+const dqMatch = dqPat.exec(userInput);
+if (dqMatch?.[1]) { ... }
+
+Same for sqPat.
+
+Test:
+
+* input with no quoted text does not crash.
+* input with quoted text still extracts correctly.
+
+⸻
+
+B2 — authoritative-synthesis-state.ts:463
+
+Bug:
+
+ds.overrideAuditTrail[ds.overrideAuditTrail.length - 1]
+
+Crashes when array is empty.
+
+Fix:
+
+const lastOverride =
+  ds.overrideAuditTrail.length > 0
+    ? ds.overrideAuditTrail[ds.overrideAuditTrail.length - 1]
+    : null;
+
+Test:
+
+* empty override audit trail does not crash.
+
+⸻
+
+B3 — authoritative-synthesis-state.ts:450
+
+Bug:
+
+(a.confidence as string).toLowerCase()
+
+Fix:
+
+String(a.confidence ?? "").toLowerCase()
+
+or guard explicitly.
+
+Test:
+
+* null confidence does not crash.
+
+⸻
+
+B4 — authoritative-synthesis-state.ts:542
+
+Bug:
+
+ds?.stability.stabilityVerdict
+
+Fix:
+
+ds?.stability?.stabilityVerdict
+
+⸻
+
+B5 — final-answer-synthesizer.ts:312–313
+
+Bug:
+
+dominanceResult.constraintSet?.constraints.find(...)
+
+Fix:
+
+dominanceResult.constraintSet?.constraints?.find(...)
+
+⸻
+
+B6 — deterministic-cognition.ts:240–248
+
+Bug:
+
+Unsafe:
+
+viableHypotheses[0]
+viableHypotheses[1]
+gap.toFixed()
+
+Fix:
+
+* Guard length before accessing [0] and [1].
+* Only compute gap if both scores are finite numbers.
+* Only call toFixed() when Number.isFinite(gap).
+
+Acceptance:
+
+* zero viable hypotheses does not crash.
+* one viable hypothesis does not produce NaN output.
+* two viable hypotheses still compute gap.
+
+⸻
+
+B7 — deterministic-cognition.ts:315
+
+Bug:
+
+selected.scores.assumption_fragility
+
+after only checking selected.
+
+Fix:
+
+selected?.scores?.assumption_fragility
+
+or explicit error if scores are required.
+
+⸻
+
+B8 — adversarial-challenge.ts:251,267
+
+Bug:
+
+aggregatedReceipts.push(...leadingAttacks.providerReceipts)
+
+crashes if providerReceipts undefined.
+
+Fix:
+
+if (Array.isArray(leadingAttacks.providerReceipts)) {
+  aggregatedReceipts.push(...leadingAttacks.providerReceipts);
+}
+
+Same for competitor attacks.
+
+⸻
+
+B9 — adversarial-challenge.ts:362
+
+Bug:
+
+Division by zero when one token set is empty.
+
+Fix:
+
+const denom = Math.min(tokensA.size, tokensB.size);
+if (denom === 0) return 0;
+return overlap / denom;
+
+⸻
+
+B10 — corruption-detector.ts:60,144,148
+
+Bug:
+
+.match() result used without null check.
+
+Fix:
+
+const matches = inputLower.match(pattern) ?? [];
+
+Same for output/input matches.
+
+⸻
+
+B11 — falsifiability/evaluator.ts:203
+
+Bug:
+
+const match = results.find(...);
+return match.score;
+
+Fix:
+
+If missing result is valid:
+
+return defaultScore;
+
+If impossible:
+
+throw new Error(`Missing falsifiability result for ${targetId}`);
+
+Choose based on existing semantics. Do not silently invent a high score.
+
+⸻
+
+B12 — certificate-generator.ts:212
+
+Bug:
+
+results.filter(r => r.valid)[0]
+
+Fix:
+
+const firstValid = results.find(r => r.valid);
+if (!firstValid) { ... }
+
+If certificate cannot be generated without a valid result, return a structured failure rather than crash.
+
+⸻
+
+B13 — attachment/chunker.ts:112
+
+Bug:
+
+chunks[chunks.length - 1]
+
+Fix:
+
+Guard chunks.length > 0.
+
+⸻
+
+B14 — phase-controller.ts:620
+
+Bug:
+
+passedLogs[0].output
+
+Fix:
+
+passedLogs[0]?.output ?? null
+
+⸻
+
+B15 — phase-controller.ts:9244
+
+Bug:
+
+_academicLines[0].length
+
+Fix:
+
+const firstLineLength = _academicLines.length > 0 ? _academicLines[0].length : 0;
+
+⸻
+
+B16 — phase-controller.ts:4687,4814
+
+Bug:
+
+publicationDecisionRefereeBlockers[0] === ...
+
+Fix:
+
+publicationDecisionRefereeBlockers.length > 0 &&
+publicationDecisionRefereeBlockers[0] === ...
+
+⸻
+
+B17 — routes.ts:webhooks:42
+
+Bug:
+
+JSON.parse(bodyStr) without try/catch.
+
+Fix:
+
+try {
+  parsed = JSON.parse(bodyStr);
+} catch {
+  return res.status(400).json({ error: "Malformed JSON" });
+}
+
+Do not continue processing malformed webhook payloads.
+
+⸻
+
+B18 — routes.ts:10053
+
+Bug:
+
+passedLogs[0]?.output typed string but can be undefined.
+
+Fix:
+
+passedLogs[0]?.output ?? ""
+
+⸻
+
+B19 — intelligence/research-data-service.ts:151–160
+
+Bug:
+
+doc can be undefined.
+
+Fix:
+
+const doc = summaryJson.result?.[id];
+if (!doc) continue;
+
+before accessing .title, .authors, etc.
+
+⸻
+
+B20 — phase-9b-executor.ts:74
+
+Bug:
+
+SOURCE_TYPE_MAP[cls]
+
+without key existence check.
+
+Fix:
+
+const sourceType = cls in SOURCE_TYPE_MAP ? SOURCE_TYPE_MAP[cls] : "unknown";
+
+⸻
+
+B21 — phase-9b-executor.ts:211
+
+Bug:
+
+match[1] without null check.
+
+Fix:
+
+if (!match?.[1]) continue;
+
+or structured failure depending on context.
+
+⸻
+
+B22 — decision-alignment-gate.ts:48
+
+Bug:
+
+division by zero:
+
+evidenceHits / claimWords.length
+
+Fix:
+
+if (claimWords.length === 0) return 0;
+
+⸻
+
+B23 — cross-phase-contradiction-referee.ts:450–451
+
+Bug:
+
+idxA.get(a)!
+
+Fix:
+
+const aIdx = idxA.get(a);
+if (aIdx === undefined) continue;
+
+Same for b.
+
+⸻
+
+B24 — intelligence/behavioral-aggregator.ts:127–128
+
+Bug:
+
+.createdAt.toISOString() on nullable date.
+
+Fix:
+
+createdAt: row.createdAt ? row.createdAt.toISOString() : null
+
+⸻
+
+B25 — intelligence/risk-scorer.ts:136
+
+Bug:
+
+behavior.relatedIps.join()
+
+Fix:
+
+Array.isArray(behavior.relatedIps) ? behavior.relatedIps.join(",") : ""
+
+⸻
+
+Group C — Benchmark Unsafe Access
+
+C1 — benchmark/runner.ts:81
+
+Bug:
+
+protocolRows[0] without length check.
+
+Fix:
+
+if (!protocolRows.length) throw new Error("No protocol found");
+
+⸻
+
+C2 — benchmark/runner.ts:168
+
+Bug:
+
+results[0] without length check.
+
+Fix:
+
+Guard and return structured empty result or throw, depending on benchmark semantics.
+
+⸻
+
+C3 — adjacency family keys
+
+Files:
+
+* benchmark/adjacency-runner.ts:58
+* benchmark/benchmark-service.ts:145
+* pre-deploy-gate.ts:96
+
+Bug:
+
+cast to string[] without validating array.
+
+Fix:
+
+const keys = Array.isArray(family.adjacencyFamilyKeys)
+  ? family.adjacencyFamilyKeys as string[]
+  : [];
+
+⸻
+
+C4 — benchmark/family-aggregator.ts:131–132
+
+Bug:
+
+parseFloat(String(null)) → NaN.
+
+Fix:
+
+const raw = result.severityAdjustedPenalty;
+const penalty = raw == null ? 0 : Number(raw);
+
+Guard Number.isFinite.
+
+⸻
+
+C5 — benchmark/failure-promoter.ts:102–103
+
+Bug:
+
+String(null).split("|")
+
+Fix:
+
+const signature = family.structuralSignature;
+const parts = typeof signature === "string" ? signature.split("|") : [];
+
+⸻
+
+Pass 2 Validation
+
+Run:
+
+npm run check
+npm run test:unit
+npm test
+
+Expected:
+
+* zero type errors
+* zero unit failures
+* zero runtime null crashes in touched paths
+
+⸻
+
+Pass 3 — Behavior/Race/Logic Fixes
+
+These are real fixes, but they are not all “null guards.” They must be implemented with explicit tests.
+
+Group D — Provider and Infrastructure Races
+
+D1 — provider-health.ts:42
+
+Bug:
+
+Promise.all makes one provider outage fail the entire health check.
+
+Fix:
+
+Use Promise.allSettled.
+
+Acceptance:
+
+* one provider timeout reports that provider unhealthy.
+* other providers still report accurately.
+* health endpoint does not collapse all providers because one failed.
+
+Test:
+
+* mock one rejection and two successes.
+
+⸻
+
+D2 — terminal-truth-snapshot.ts:182
+
+Bug:
+
+Promise.all([updateSession, logSessionEvent])
+
+If updateSession succeeds and logSessionEvent fails, terminal truth is persisted with no audit trail, and the error handling is ambiguous.
+
+Fix:
+
+await updateSession(...);
+try {
+  await logSessionEvent(...);
+} catch (err) {
+  console.error("[TERMINAL_TRUTH_AUDIT_LOG_FAILED]", ...);
+}
+
+Do not roll back terminal truth because audit logging failed unless existing architecture explicitly requires atomic audit+write.
+
+Acceptance:
+
+* terminal state persists.
+* audit failure is visible.
+* no unhandled rejection.
+
+⸻
+
+D3 — background/failure-alarm.ts:156
+
+Bug:
+
+missing await notifyAdmins.
+
+Fix:
+
+await notifyAdmins(...)
+
+Acceptance:
+
+* alarm task does not report completion before notification attempt resolves.
+
+⸻
+
+D4 — background/lifecycle.ts
+
+Bug:
+
+shutdown does not await watchdog alarm cleanup.
+
+Fix:
+
+Ensure shutdown awaits active watchdog alarm cleanup promises.
+
+Acceptance:
+
+* graceful shutdown waits for cleanup.
+* no dangling watchdog promises.
+
+⸻
+
+D5 — intelligence-pipeline-trigger.ts:61
+
+Bug:
+
+blind 3-second wait for bundle existence.
+
+Fix:
+
+Replace with retry/backoff:
+
+for attempts:
+  check bundle
+  if exists return
+  wait increasing delay
+throw/return structured timeout
+
+Acceptance:
+
+* fast bundle succeeds immediately.
+* slow bundle succeeds within budget.
+* missing bundle produces structured timeout, not silent failure.
+
+⸻
+
+D6 — cross-run-pattern-engine.ts:654
+
+Bug:
+
+unique constraint violation in drift-warning loop.
+
+Fix:
+
+Use upsert or existence check before createCrossRunPattern.
+
+Acceptance:
+
+* duplicate drift signature does not crash loop.
+* existing pattern is updated or skipped deterministically.
+
+⸻
+
+Group E — Logic Errors
+
+E1 — terminal-authority.ts:134
+
+Bug:
+
+missing g flag removes only first BLOCK_EXECUTIVE_BRIEF.
+
+Fix:
+
+Add global flag.
+
+Test:
+
+* multiple executive brief blocks are all removed.
+
+⸻
+
+E2 — terminal-outcome/feature-flag.ts:110
+
+Bug:
+
+empty string treated as set flag.
+
+Fix:
+
+const hasRawSpec = typeof rawSpec === "string" && rawSpec.length > 0;
+
+Acceptance:
+
+* empty spec falls back to short flag.
+* non-empty spec still wins.
+
+⸻
+
+E3 — terminal-outcome/legacy-fallback.ts:76
+
+Bug:
+
+sync ZodError thrown inside async function path.
+
+Fix:
+
+Wrap parse:
+
+try {
+  PhaseProgressStatusSchema.parse(currentStatus);
+} catch (err) {
+  return Promise.reject(err);
+}
+
+or throw inside async function consistently so callers get rejected Promise.
+
+Acceptance:
+
+* invalid status produces rejected Promise, not uncaught sync throw.
+
+⸻
+
+E4 — delivery-gate.ts:318–320
+
+Bug:
+
+actionKind === "rerun" falls through and may deliver.
+
+Fix:
+
+if (crossPhaseRefereeHold.actionKind === "rerun") {
+  return blockDelivery(...);
+}
+
+Acceptance:
+
+* rerun hold blocks delivery.
+* withhold hold still blocks.
+* allowed action still delivers.
+
+⸻
+
+E5 — status-taxonomy.ts:105
+
+Bug:
+
+in checks prototype chain.
+
+Fix:
+
+Object.prototype.hasOwnProperty.call(STATUS_TO_PUBLICATION_STATE, s)
+
+⸻
+
+E6 — simulated-memory-detector.ts:55
+
+Bug:
+
+non-global regex strips only first memory pattern.
+
+Fix:
+
+add g.
+
+Test:
+
+* two memory references both removed.
+
+⸻
+
+E7 — simulated-memory-detector.ts:58
+
+Bug:
+
+lookbehind may fail on older Node.
+
+Fix:
+
+replace with forward-compatible split logic.
+
+Test under target Node version.
+
+⸻
+
+E8 — publication-invariant-check.ts:77
+
+Bug:
+
+timestamp raw string comparison false alerts.
+
+Fix:
+
+Normalize to UTC ISO or compare Date.getTime().
+
+⸻
+
+E9 — system-health.ts
+
+Bug:
+
+nullable createdAt.
+
+Fix:
+
+r.createdAt ? (r.createdAt as Date).toISOString() : null
+
+⸻
+
+E10 — routes.ts:11394/11450
+
+Bug:
+
+in-memory pendingOrders Map breaks multi-node.
+
+This is not a mechanical bug. It is a distributed-state bug.
+
+Do not silently patch in this task unless tests and DB schema support exist.
+
+Create subtask:
+
+Move pendingOrders to persistent storage with create/capture idempotency.
+
+If implemented here, required acceptance:
+
+* create-order writes pending order to DB.
+* capture-order reads pending order from DB.
+* create and capture work across separate server instances.
+* duplicate capture is idempotent.
+* expired pending order fails safely.
+
+⸻
+
+E11 — decision-state.ts:613
+
+Bug:
+
+shallow copy of assumptions shares object references.
+
+Fix:
+
+[
+  ...state.assumptionStatus.assumptions.map(a => ({ ...a })),
+  ...delta.assumptionStatus.assumptions.map(a => ({ ...a })),
+]
+
+Acceptance:
+
+* mutating merged assumptions does not mutate historical state.
+
+⸻
+
+Group F — Silent Catch Cleanup
+
+Silent catches are not harmless. They hide runtime failures and make diagnostics impossible.
+
+F1 — phase-controller.ts empty catches
+
+Audit all empty catches:
+
+* 1814
+* 2076
+* 2091
+* 2162
+* 2192
+* 2469
+* 2610
+* 2618
+* 2634
+* 2927
+* 5722
+* 6453
+* 6476
+* 8062
+* 8079
+* 8205
+* 8663
+* 8670
+* 8759
+* 8781
+* 9301
+* 9377
+* 9394
+* 9404
+* 9479
+* 10533
+* 10577
+
+Each catch must at least log:
+
+console.warn("[NON_FATAL_RUNTIME_ERROR]", {
+  sessionId,
+  phaseId,
+  location: "...",
+  error: err instanceof Error ? err.message : String(err),
+});
+
+For known harmless best-effort audit writes, use console.warn.
+
+For core cognitive execution failures, use console.error.
+
+Do not rethrow unless caller expects it.
+
+⸻
+
+F2 — audit-log catches
+
+Files:
+
+* publication-lifecycle-audit.ts
+* adaptive-routing.ts
+
+Add session-aware warnings.
+
+Acceptance:
+
+* audit write failure is visible.
+* main flow remains non-blocking if intended.
+
+⸻
+
+Pass 3 Validation
+
+Run:
+
+npm run check
+npm run test:unit
+npm test
+npm run test:contracts
+
+Also run any provider-health/background/benchmark tests if separate.
+
+Expected:
+
+* zero failures
+* no timeout tests
+* no unhandled rejections
+* no hidden promise rejections in logs
+
+⸻
+
+Final Required Audit
+
+After all passes, run a global search for the following anti-patterns:
+
+.catch(() => {})
+[0].
+[0]?
+JSON.parse(
+Promise.all([
+.toISOString()
+.toLowerCase()
+.match(
+.exec(
+/(?<=
+String(null)
+parseFloat(String(
+/ in STATUS_TO_PUBLICATION_STATE
+
+Each remaining occurrence must be classified as:
+
+* safe by construction
+* guarded nearby
+* test fixture
+* intentionally left with explanation
+
+If not classified, it is not done.
+
+⸻
+
+Final Deliverables
+
+Do not write repo documentation files unless project rules allow it.
+
+Provide in the completion message:
+
+1. Files changed.
+2. Bugs fixed by group.
+3. Tests run.
+4. Remaining intentionally deferred items.
+5. Confirmation that R3/R6 pass.
+6. Confirmation that no test timeout was changed.
+7. Confirmation that no assertion was weakened.
+8. Any behavior-changing fixes called out separately.
+
+⸻
+
+Final Acceptance Criteria
+
+This task is complete only when:
+
+* R3 and R6 pass.
+* test and test:unit pass with zero failures.
+* npm run check passes.
+* No empty cognitive-pipeline catches remain.
+* No confirmed null dereference from this audit remains unfixed.
+* Behavior-changing items are either separately tested or explicitly deferred.
+* No test timeout or assertion was changed to mask failure.
+
+Short version: yes, fix the fucking thing — but fix it like a production system, not a panic patch.
