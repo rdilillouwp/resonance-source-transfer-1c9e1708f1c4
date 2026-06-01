@@ -128,12 +128,12 @@ outputType = "console"
 name = "integration-1627"
 author = "agent"
 
-[[workflows.workflow.tasks]]
-task = "shell.exec"
-args = "npx vitest run --config vitest.integration.config.ts tests/integration/runtime-invariant-enforcement-1627.test.ts"
-
 [workflows.workflow.metadata]
 outputType = "console"
+
+[[workflows.workflow.tasks]]
+task = "shell.exec"
+args = "NODE_ENV=test npx vitest run --config vitest.integration.config.ts tests/integration/runtime-invariant-enforcement-1627.test.ts"
 
 [agent]
 integrations = ["javascript_openai_ai_integrations:2.0.0"]
