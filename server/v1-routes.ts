@@ -1175,6 +1175,17 @@ async function dispatchParseRun(parseRunId: number, input: string, tier: any, mo
 
     const sessionRoute = session.phaseRoute ?? phaseIds;
 
+    await storage.createAuditLog({
+      sessionId: session.id,
+      action: "session_input",
+      details: {
+        inputLength: input.length,
+        routeProfile: `api_${tier.slug}`,
+        provider: "openai",
+        source: "v1_api",
+      },
+    });
+
     await storage.updateParseRun(parseRunId, { sessionId: session.id });
 
     const protocolDef = {
