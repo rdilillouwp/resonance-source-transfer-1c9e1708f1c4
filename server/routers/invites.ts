@@ -14,7 +14,7 @@ router.get("/api/admin/bans", async (req, res) => {
     if (!(await requireAdminToken(req, res))) return;
     const bans = await storage.listIpBans();
     res.json(bans);
-  } catch (err: any) {
+  } catch (err: unknown) {
     logApiError(req, err);
     res.status(500).json({ message: "Internal server error." });
   }
@@ -27,7 +27,7 @@ router.delete("/api/admin/bans/:ip", async (req, res) => {
     await storage.removeIpBan(ip);
     await storage.createAuditLog({ sessionId: null, action: "admin_ip_unbanned", details: { ip, timestamp: new Date().toISOString() } });
     res.json({ success: true });
-  } catch (err: any) {
+  } catch (err: unknown) {
     logApiError(req, err);
     res.status(500).json({ message: "Internal server error." });
   }
@@ -56,7 +56,7 @@ router.get("/api/admin/qa/bypass-token", async (req, res) => {
       `[validation-bypass:mint] route=/api/admin/qa/bypass-token ip=${ip} day=${day} tokenIdPrefix=${token.slice(0, 8)} timestamp=${new Date().toISOString()}`,
     );
     res.json({ token, ip, day });
-  } catch (err: any) {
+  } catch (err: unknown) {
     logApiError(req, err);
     res.status(500).json({ message: "Internal server error." });
   }
@@ -74,7 +74,7 @@ router.get("/api/admin/invites", async (req, res) => {
       return { ...code, isExpired, isFullyUsed };
     });
     res.json(enriched);
-  } catch (err: any) {
+  } catch (err: unknown) {
     logApiError(req, err);
     res.status(500).json({ message: "Internal server error." });
   }
@@ -102,8 +102,8 @@ router.post("/api/admin/invites", async (req, res) => {
     const code = await storage.createInviteCode(label || undefined, uses, trimmedCustom || undefined, calibrationEnabled, null, resolvedCreditGrant);
     await storage.createAuditLog({ sessionId: null, action: "admin_invite_created", details: { code: code.code, label: code.label, maxUses: code.maxUses, custom: !!trimmedCustom, adaptiveCalibrationEnabled: calibrationEnabled, creditGrant: resolvedCreditGrant, timestamp: new Date().toISOString() } });
     res.status(201).json(code);
-  } catch (err: any) {
-    if (err.message?.includes("duplicate key") || err.message?.includes("unique constraint") || err.code === "23505") {
+  } catch (err: unknown) {
+    if ((err instanceof Error && (err.message.includes("duplicate key") || err.message.includes("unique constraint"))) || (err as any).code === "23505") {
       return res.status(409).json({ message: "That code already exists. Please choose a different one." });
     }
     logRoute("error", "[admin/invites] Error creating invite code:" + " " + (err instanceof Error ? err.message : String(err)));
@@ -142,7 +142,7 @@ router.patch("/api/admin/invites/:id", async (req, res) => {
 
     if (!updated) return res.status(400).json({ message: "No valid fields to update." });
     res.json(updated);
-  } catch (err: any) {
+  } catch (err: unknown) {
     logApiError(req, err);
     res.status(500).json({ message: "Internal server error." });
   }
@@ -177,7 +177,7 @@ router.get("/api/admin/invites/:id/sessions", async (req, res) => {
       };
     }));
     res.json(result);
-  } catch (err: any) {
+  } catch (err: unknown) {
     logApiError(req, err);
     res.status(500).json({ message: "Internal server error." });
   }
@@ -190,7 +190,7 @@ router.delete("/api/admin/invites/:id", async (req, res) => {
     await storage.deleteInviteCode(id);
     await storage.createAuditLog({ sessionId: null, action: "admin_invite_deleted", details: { inviteId: id, timestamp: new Date().toISOString() } });
     res.json({ success: true });
-  } catch (err: any) {
+  } catch (err: unknown) {
     logApiError(req, err);
     res.status(500).json({ message: "Internal server error." });
   }
@@ -249,7 +249,7 @@ Write a personalized pitch (2-3 paragraphs) explaining how the protocol can spec
     });
 
     res.json({ pitch: result.output });
-  } catch (err: any) {
+  } catch (err: unknown) {
     logRoute("error", "[admin/invites] Error generating pitch:" + " " + (err instanceof Error ? err.message : String(err)));
     res.status(500).json({ message: "Failed to generate personalized pitch." });
   }
@@ -301,7 +301,7 @@ router.post("/api/admin/invites/:id/personalization", async (req, res) => {
     });
     await storage.createAuditLog({ sessionId: null, action: "admin_personalized_invite_created", details: { inviteCodeId, recipientName: recipientName.trim(), timestamp: new Date().toISOString() } });
     res.status(201).json(personalization);
-  } catch (err: any) {
+  } catch (err: unknown) {
     logRoute("error", "[admin/invites] Error saving personalization:" + " " + (err instanceof Error ? err.message : String(err)));
     res.status(500).json({ message: "Failed to save personalization." });
   }
@@ -316,7 +316,7 @@ router.get("/api/admin/invites/:id/personalization", async (req, res) => {
       return res.status(404).json({ message: "No personalization found." });
     }
     res.json(personalization);
-  } catch (err: any) {
+  } catch (err: unknown) {
     logApiError(req, err);
     res.status(500).json({ message: "Internal server error." });
   }
@@ -329,7 +329,7 @@ router.get("/api/admin/access-requests", async (req, res) => {
     const status = req.query.status as string | undefined;
     const requests = await storage.getAccessRequests(status || undefined);
     res.json(requests);
-  } catch (err: any) {
+  } catch (err: unknown) {
     logApiError(req, err);
     res.status(500).json({ message: "Internal server error." });
   }
@@ -341,7 +341,7 @@ router.get("/api/admin/access-requests/:id", async (req, res) => {
     const request = await storage.getAccessRequest(Number(req.params.id));
     if (!request) return res.status(404).json({ message: "Request not found" });
     res.json(request);
-  } catch (err: any) {
+  } catch (err: unknown) {
     logApiError(req, err);
     res.status(500).json({ message: "Internal server error." });
   }
@@ -386,7 +386,7 @@ router.post("/api/admin/access-requests/:id/approve", async (req, res) => {
     }
 
     res.json({ request: updated, inviteCode: inviteCode.code });
-  } catch (err: any) {
+  } catch (err: unknown) {
     logRoute("error", "POST /api/admin/access-requests/:id/approve error:" + " " + (err instanceof Error ? err.message : String(err)));
     res.status(500).json({ message: "Internal server error." });
   }
@@ -414,7 +414,7 @@ router.post("/api/admin/access-requests/:id/reject", async (req, res) => {
     });
 
     res.json({ request: updated });
-  } catch (err: any) {
+  } catch (err: unknown) {
     logApiError(req, err);
     res.status(500).json({ message: "Internal server error." });
   }

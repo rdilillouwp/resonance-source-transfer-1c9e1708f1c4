@@ -20,7 +20,7 @@ router.get("/api/admin/emergence/functions", async (req, res) => {
       detectionClass: detectionClass as string,
     });
     res.json(functions);
-  } catch (err: any) {
+  } catch (err: unknown) {
     logApiError(req, err);
     res.status(500).json({ message: "Internal server error." });
   }
@@ -32,7 +32,7 @@ router.get("/api/admin/emergence/functions/:efId", async (req, res) => {
     const ef = await storage.getEmergentFunction(req.params.efId);
     if (!ef) return res.status(404).json({ message: "Emergent function not found" });
     res.json(ef);
-  } catch (err: any) {
+  } catch (err: unknown) {
     logApiError(req, err);
     res.status(500).json({ message: "Internal server error." });
   }
@@ -59,7 +59,7 @@ router.patch("/api/admin/emergence/functions/:efId/status", async (req, res) => 
     });
 
     res.json(updated);
-  } catch (err: any) {
+  } catch (err: unknown) {
     logApiError(req, err);
     res.status(500).json({ message: "Internal server error." });
   }
@@ -109,7 +109,7 @@ router.post("/api/admin/emergence/functions/:efId/promote", async (req, res) => 
     });
 
     res.json(updated);
-  } catch (err: any) {
+  } catch (err: unknown) {
     logApiError(req, err);
     res.status(500).json({ message: "Internal server error." });
   }
@@ -120,7 +120,7 @@ router.get("/api/admin/emergence/stats", async (req, res) => {
     if (!(await requireAdminToken(req, res))) return;
     const stats = await storage.getEmergentFunctionStats();
     res.json(stats);
-  } catch (err: any) {
+  } catch (err: unknown) {
     logApiError(req, err);
     res.status(500).json({ message: "Internal server error." });
   }
@@ -226,7 +226,7 @@ router.get("/api/admin/emergence/diagnostics", async (req, res) => {
       events,
       pipelineHealthChecks
     });
-  } catch (err: any) {
+  } catch (err: unknown) {
     logApiError(req, err);
     res.status(500).json({ message: "Internal server error." });
   }
@@ -278,7 +278,7 @@ router.get("/api/admin/emergence/stress-test/latest", async (req, res) => {
     if (!(await requireAdminToken(req, res))) return;
     const latest = await storage.getLatestStressRun();
     res.json(latest || { runId: null });
-  } catch (err: any) {
+  } catch (err: unknown) {
     logApiError(req, err);
     res.status(500).json({ message: "Internal server error." });
   }
@@ -290,7 +290,7 @@ router.get("/api/admin/emergence/stress-test/:runId", async (req, res) => {
     const run = await storage.getStressRun(req.params.runId);
     if (!run) return res.status(404).json({ message: "Stress run not found" });
     res.json(run);
-  } catch (err: any) {
+  } catch (err: unknown) {
     logApiError(req, err);
     res.status(500).json({ message: "Internal server error." });
   }
@@ -305,7 +305,7 @@ router.post("/api/admin/emergence/stress-test/:runId/stop", async (req, res) => 
     
     active.aborted = true;
     res.json({ message: "stop signal sent" });
-  } catch (err: any) {
+  } catch (err: unknown) {
     logApiError(req, err);
     res.status(500).json({ message: "Internal server error." });
   }
@@ -330,9 +330,9 @@ router.post("/api/admin/intelligence/backfill", async (req, res) => {
         try {
           await runBackfillForSession(session.id);
           successCount++;
-        } catch (err: any) {
+        } catch (err: unknown) {
           errorCount++;
-          logRoute("error", `[backfill] Session ${session.id} failed:`, err?.message || String(err));
+          logRoute("error", `[backfill] Session ${session.id} failed: ${err instanceof Error ? err.message : String(err)}`);
         }
       }
       logRoute("info", `[backfill] Complete: ${successCount} succeeded, ${errorCount} failed out of ${sessionsToBackfill.length} sessions`);
@@ -342,7 +342,7 @@ router.post("/api/admin/intelligence/backfill", async (req, res) => {
         details: { totalSessions: sessionsToBackfill.length, successCount, errorCount },
       });
     })().catch(err => logRoute("error", "[backfill] Unhandled error in backfill IIFE:", err));
-  } catch (err: any) {
+  } catch (err: unknown) {
     logApiError(req, err);
     res.status(500).json({ message: "Internal server error." });
   }
@@ -359,7 +359,7 @@ router.post("/api/admin/intelligence/backfill/:sessionId", async (req, res) => {
 
     const result = await runBackfillForSession(sessionId);
     res.json({ sessionId, ...result });
-  } catch (err: any) {
+  } catch (err: unknown) {
     logApiError(req, err);
     res.status(500).json({ message: "Internal server error." });
   }
@@ -473,7 +473,7 @@ router.post("/api/admin/final-answer/backfill", async (req, res) => {
         details: { totalCandidates: candidates.length, successCount, withheldCount, errorCount },
       });
     })().catch(err => logRoute("error", "[final-answer-backfill] Unhandled error:", err));
-  } catch (err: any) {
+  } catch (err: unknown) {
     logApiError(req, err);
     res.status(500).json({ message: "Internal server error." });
   }

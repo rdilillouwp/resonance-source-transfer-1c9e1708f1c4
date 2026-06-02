@@ -217,7 +217,7 @@ router.get("/api/admin/operations/summary", async (req, res) => {
       avgSavingsPerSession: Math.round(avgSavingsPerSession * 10000) / 10000,
       routeProfiles,
     });
-  } catch (err: any) {
+  } catch (err: unknown) {
     logRoute("error", "[operations] summary error:" + " " + (err instanceof Error ? err.message : String(err)));
     res.status(500).json({ message: "Failed to load operations summary" });
   }
@@ -298,7 +298,7 @@ router.get("/api/admin/operations/sessions", async (req, res) => {
     });
 
     res.json(rows);
-  } catch (err: any) {
+  } catch (err: unknown) {
     logRoute("error", "[operations] sessions error:" + " " + (err instanceof Error ? err.message : String(err)));
     res.status(500).json({ message: "Failed to load session details" });
   }
@@ -343,7 +343,7 @@ router.get("/api/admin/operations/models", async (req, res) => {
     });
 
     res.json(rows);
-  } catch (err: any) {
+  } catch (err: unknown) {
     logRoute("error", "[operations] models error:" + " " + (err instanceof Error ? err.message : String(err)));
     res.status(500).json({ message: "Failed to load model usage" });
   }
@@ -420,7 +420,7 @@ router.get("/api/admin/operations/trends", async (req, res) => {
     });
 
     res.json(rows);
-  } catch (err: any) {
+  } catch (err: unknown) {
     logRoute("error", "[operations] trends error:" + " " + (err instanceof Error ? err.message : String(err)));
     res.status(500).json({ message: "Failed to load trend data" });
   }
@@ -474,10 +474,10 @@ router.post("/api/admin/evaluation/run", async (req, res) => {
     }
 
     res.end();
-  } catch (err: any) {
+  } catch (err: unknown) {
     logRoute("error", "[EVAL] Error in evaluation run:" + " " + (err instanceof Error ? err.message : String(err)));
     try {
-      res.write(`data: ${JSON.stringify({ type: "error", message: err?.message || "Internal server error" })}\n\n`);
+      res.write(`data: ${JSON.stringify({ type: "error", message: err instanceof Error ? err.message : "Internal server error" })}\n\n`);
       res.end();
     } catch (writeErr) {
       logRoute("error", "[EVAL] Failed to write error event:" + " " + (writeErr instanceof Error ? writeErr.message : String(writeErr)));
@@ -659,7 +659,7 @@ router.get("/api/admin/reports/count", async (req, res) => {
   try {
     const counts = await storage.countUserReportsByStatus();
     return res.json(counts);
-  } catch (err: any) {
+  } catch (err: unknown) {
     logRoute("error", "[REPORTS] GET /api/admin/reports/count error:" + " " + (err instanceof Error ? err.message : String(err)));
     return res.status(500).json({ error: "Internal server error." });
   }
@@ -674,7 +674,7 @@ router.get("/api/admin/reports", async (req, res) => {
     const offset = parseInt((req.query.offset as string) || "0", 10);
     const result = await storage.listUserReports({ status, category, limit, offset });
     return res.json(result);
-  } catch (err: any) {
+  } catch (err: unknown) {
     logRoute("error", "[REPORTS] GET /api/admin/reports error:" + " " + (err instanceof Error ? err.message : String(err)));
     return res.status(500).json({ error: "Internal server error." });
   }
@@ -695,7 +695,7 @@ router.patch("/api/admin/reports/:id", async (req, res) => {
     if (parsed.data.status === "resolved") updateData.resolvedAt = new Date();
     const updated = await storage.updateUserReport(id, parsed.data);
     return res.json(updated);
-  } catch (err: any) {
+  } catch (err: unknown) {
     logRoute("error", "[REPORTS] PATCH /api/admin/reports/:id error:" + " " + (err instanceof Error ? err.message : String(err)));
     return res.status(500).json({ error: "Internal server error." });
   }

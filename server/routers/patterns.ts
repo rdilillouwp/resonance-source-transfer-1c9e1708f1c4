@@ -23,7 +23,7 @@ router.get("/api/admin/cross-run-patterns", async (req, res) => {
     if (req.query.runId) filters.runId = Number(req.query.runId);
     const patterns = await storage.getCrossRunPatterns(filters);
     res.json(patterns);
-  } catch (err: any) {
+  } catch (err: unknown) {
     logApiError(req, err);
     res.status(500).json({ message: "Internal server error." });
   }
@@ -34,7 +34,7 @@ router.get("/api/admin/cross-run-patterns/summary", async (req, res) => {
   try {
     const summary = await storage.getCrossRunPatternSummary();
     res.json(summary);
-  } catch (err: any) {
+  } catch (err: unknown) {
     logApiError(req, err);
     res.status(500).json({ message: "Internal server error." });
   }
@@ -46,7 +46,7 @@ router.get("/api/admin/cross-run-patterns/:id", async (req, res) => {
     const pattern = await storage.getCrossRunPattern(Number(req.params.id));
     if (!pattern) return res.status(404).json({ message: "Pattern not found" });
     res.json(pattern);
-  } catch (err: any) {
+  } catch (err: unknown) {
     logApiError(req, err);
     res.status(500).json({ message: "Internal server error." });
   }
@@ -85,7 +85,7 @@ router.patch("/api/admin/cross-run-patterns/:id", async (req, res) => {
 
     const updated = await storage.updateCrossRunPattern(id, updates);
     res.json(updated);
-  } catch (err: any) {
+  } catch (err: unknown) {
     logApiError(req, err);
     res.status(500).json({ message: "Internal server error." });
   }
@@ -114,7 +114,7 @@ router.get("/api/admin/sessions/:id/cross-run-notes", async (req, res) => {
       canonizationRecommendations: canonRecommendations,
       driftWarnings: driftPatterns,
     });
-  } catch (err: any) {
+  } catch (err: unknown) {
     logApiError(req, err);
     res.status(500).json({ message: "Internal server error." });
   }
@@ -132,7 +132,7 @@ router.post("/api/admin/sessions/:id/run-pattern-scan", async (req, res) => {
     await runCrossRunPatternDetection(sessionId);
     const patterns = await storage.getCrossRunPatternsBySession(sessionId);
     res.json({ message: "Pattern scan complete", patternsFound: patterns.length });
-  } catch (err: any) {
+  } catch (err: unknown) {
     logApiError(req, err);
     res.status(500).json({ message: "Internal server error." });
   }
@@ -202,8 +202,8 @@ router.post("/api/admin/analysis/backfill", async (req, res) => {
           await runEmergenceDetection(session.id);
           await storage.createAuditLog({ sessionId: session.id, action: "analysis_pipeline_completed", details: { engine: "emergence_detection", trigger: "backfill" } });
           enginesRun.push("emergence_detection");
-        } catch (err: any) {
-          logRoute("error", `[BACKFILL] Emergence detection error for session ${session.id}:` + " " + (err?.message instanceof Error ? err?.message.message : String(err?.message)));
+        } catch (err: unknown) {
+          logRoute("error", `[BACKFILL] Emergence detection error for session ${session.id}:` + " " + (err instanceof Error ? err.message : String(err)));
           enginesFailed.push("emergence_detection");
         }
       }
@@ -213,8 +213,8 @@ router.post("/api/admin/analysis/backfill", async (req, res) => {
           await runCrossRunPatternDetection(session.id);
           await storage.createAuditLog({ sessionId: session.id, action: "analysis_pipeline_completed", details: { engine: "cross_run_pattern_detection", trigger: "backfill" } });
           enginesRun.push("cross_run_pattern_detection");
-        } catch (err: any) {
-          logRoute("error", `[BACKFILL] Cross-run pattern detection error for session ${session.id}:` + " " + (err?.message instanceof Error ? err?.message.message : String(err?.message)));
+        } catch (err: unknown) {
+          logRoute("error", `[BACKFILL] Cross-run pattern detection error for session ${session.id}:` + " " + (err instanceof Error ? err.message : String(err)));
           enginesFailed.push("cross_run_pattern_detection");
         }
       }
@@ -224,8 +224,8 @@ router.post("/api/admin/analysis/backfill", async (req, res) => {
           await postRunPatternExtraction(session.id);
           await storage.createAuditLog({ sessionId: session.id, action: "analysis_pipeline_completed", details: { engine: "resonance_pattern_extraction", trigger: "backfill" } });
           enginesRun.push("resonance_pattern_extraction");
-        } catch (err: any) {
-          logRoute("error", `[BACKFILL] Resonance pattern extraction error for session ${session.id}:` + " " + (err?.message instanceof Error ? err?.message.message : String(err?.message)));
+        } catch (err: unknown) {
+          logRoute("error", `[BACKFILL] Resonance pattern extraction error for session ${session.id}:` + " " + (err instanceof Error ? err.message : String(err)));
           enginesFailed.push("resonance_pattern_extraction");
         }
       }
@@ -254,7 +254,7 @@ router.post("/api/admin/analysis/backfill", async (req, res) => {
       errors,
       results,
     });
-  } catch (err: any) {
+  } catch (err: unknown) {
     logApiError(req, err);
     res.status(500).json({ message: "Internal server error." });
   }
@@ -279,7 +279,7 @@ router.post("/api/admin/sessions/:id/behavioral-events", async (req, res) => {
     }));
     const created = await storage.createBehavioralEvents(insertData);
     res.json({ count: created.length });
-  } catch (err: any) {
+  } catch (err: unknown) {
     logApiError(req, err);
     res.status(500).json({ message: "Internal server error." });
   }
@@ -291,7 +291,7 @@ router.get("/api/admin/sessions/:id/behavioral-events", async (req, res) => {
     const sessionId = parseInt(req.params.id as string);
     const events = await storage.getBehavioralEventsBySession(sessionId);
     res.json(events);
-  } catch (err: any) {
+  } catch (err: unknown) {
     logApiError(req, err);
     res.status(500).json({ message: "Internal server error." });
   }
@@ -305,7 +305,7 @@ router.get("/api/admin/sessions/:id/behavioral-resonance", async (req, res) => {
     const citations = await storage.getResearchCitationsBySession(sessionId);
     const events = await storage.getBehavioralEventsBySession(sessionId);
     res.json({ score: score || null, citations, eventCount: events.length });
-  } catch (err: any) {
+  } catch (err: unknown) {
     logApiError(req, err);
     res.status(500).json({ message: "Internal server error." });
   }
@@ -337,7 +337,7 @@ router.post("/api/admin/sessions/:id/run-phase-15b", async (req, res) => {
     const { executePhase15B } = await import("../lib/runtime/executors/phase-15b-executor");
     const result = await executePhase15B({ sessionId, symbolStack: symbols, toneCodes, archetypes });
     res.json(result);
-  } catch (err: any) {
+  } catch (err: unknown) {
     logApiError(req, err);
     res.status(500).json({ message: "Internal server error." });
   }
@@ -470,7 +470,7 @@ router.get("/api/admin/sessions/:id/evidence-credibility", async (req, res) => {
       dimensions: transformedDimensions,
       conflicts: transformedConflicts,
     });
-  } catch (err: any) {
+  } catch (err: unknown) {
     logApiError(req, err);
     res.status(500).json({ message: "Internal server error." });
   }
@@ -483,7 +483,7 @@ router.post("/api/admin/sessions/:id/run-phase-9b", async (req, res) => {
     const { executePhase9B } = await import("../lib/runtime/executors/phase-9b-executor");
     const result = await executePhase9B({ sessionId });
     res.json(result);
-  } catch (err: any) {
+  } catch (err: unknown) {
     logApiError(req, err);
     res.status(500).json({ message: "Internal server error." });
   }
@@ -494,7 +494,7 @@ router.get("/api/admin/behavioral-resonance/summary", async (req, res) => {
   try {
     const summary = await storage.getBehavioralResonanceSummary();
     res.json(summary);
-  } catch (err: any) {
+  } catch (err: unknown) {
     logApiError(req, err);
     res.status(500).json({ message: "Internal server error." });
   }
@@ -505,7 +505,7 @@ router.get("/api/admin/behavioral-resonance/scores", async (req, res) => {
   try {
     const scores = await storage.getAllBehavioralResonanceScores();
     res.json(scores);
-  } catch (err: any) {
+  } catch (err: unknown) {
     logApiError(req, err);
     res.status(500).json({ message: "Internal server error." });
   }
@@ -517,7 +517,7 @@ router.get("/api/admin/behavioral-resonance/patterns", async (req, res) => {
     const emergentOnly = req.query.emergent === "true";
     const patterns = await storage.getBehavioralPatterns({ emergentOnly });
     res.json(patterns);
-  } catch (err: any) {
+  } catch (err: unknown) {
     logApiError(req, err);
     res.status(500).json({ message: "Internal server error." });
   }
@@ -529,7 +529,7 @@ router.get("/api/admin/behavioral-resonance/citations", async (req, res) => {
     const limit = parseInt(req.query.limit as string) || 50;
     const citations = await storage.getRecentResearchCitations(limit);
     res.json(citations);
-  } catch (err: any) {
+  } catch (err: unknown) {
     logApiError(req, err);
     res.status(500).json({ message: "Internal server error." });
   }
@@ -541,7 +541,7 @@ router.get("/api/admin/behavioral-resonance/correlations", async (req, res) => {
     const { getSymbolBehaviorCorrelations } = await import("../lib/intelligence/symbol-behavior-correlator");
     const correlations = await getSymbolBehaviorCorrelations();
     res.json(correlations);
-  } catch (err: any) {
+  } catch (err: unknown) {
     logApiError(req, err);
     res.status(500).json({ message: "Internal server error." });
   }
@@ -594,7 +594,7 @@ router.get("/api/admin/behavioral-resonance/feedback-loop-status", async (req, r
     }));
     const relevantStatuses = statuses.filter(s => s.phase15Completed || s.behavioralEventCount > 0);
     res.json(relevantStatuses);
-  } catch (err: any) {
+  } catch (err: unknown) {
     logApiError(req, err);
     res.status(500).json({ message: "Internal server error." });
   }
@@ -610,7 +610,7 @@ router.get("/api/admin/resonance-patterns", async (req, res) => {
     if (req.query.minOccurrences) filters.minOccurrences = Number(req.query.minOccurrences);
     const patterns = await storage.getResonancePatterns(filters);
     res.json(patterns);
-  } catch (err: any) {
+  } catch (err: unknown) {
     logApiError(req, err);
     res.status(500).json({ message: "Internal server error." });
   }
@@ -622,7 +622,7 @@ router.get("/api/admin/resonance-patterns/summary", async (req, res) => {
     const { getResonancePatternSummary } = await import("../lib/runtime/resonance-pattern-registry");
     const summary = await getResonancePatternSummary();
     res.json(summary);
-  } catch (err: any) {
+  } catch (err: unknown) {
     logApiError(req, err);
     res.status(500).json({ message: "Internal server error." });
   }
@@ -633,7 +633,7 @@ router.get("/api/admin/resonance-patterns/emergent", async (req, res) => {
   try {
     const emergent = await storage.getEmergentResonanceStructures();
     res.json(emergent);
-  } catch (err: any) {
+  } catch (err: unknown) {
     logApiError(req, err);
     res.status(500).json({ message: "Internal server error." });
   }
@@ -645,7 +645,7 @@ router.get("/api/admin/resonance-patterns/:id", async (req, res) => {
     const pattern = await storage.getResonancePattern(Number(req.params.id));
     if (!pattern) return res.status(404).json({ message: "Pattern not found" });
     res.json(pattern);
-  } catch (err: any) {
+  } catch (err: unknown) {
     logApiError(req, err);
     res.status(500).json({ message: "Internal server error." });
   }
@@ -656,7 +656,7 @@ router.get("/api/admin/resonance-patterns/:id/evolution", async (req, res) => {
   try {
     const logs = await storage.getPatternEvolutionLogs(Number(req.params.id));
     res.json(logs);
-  } catch (err: any) {
+  } catch (err: unknown) {
     logApiError(req, err);
     res.status(500).json({ message: "Internal server error." });
   }
@@ -668,7 +668,7 @@ router.get("/api/admin/pattern-evolution-logs", async (req, res) => {
     const limit = req.query.limit ? Number(req.query.limit) : 100;
     const logs = await storage.getAllPatternEvolutionLogs(limit);
     res.json(logs);
-  } catch (err: any) {
+  } catch (err: unknown) {
     logApiError(req, err);
     res.status(500).json({ message: "Internal server error." });
   }

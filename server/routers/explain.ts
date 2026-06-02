@@ -30,7 +30,7 @@ router.post("/api/memory/pattern/store", async (req, res) => {
       return res.status(422).json(result);
     }
     res.status(201).json(result);
-  } catch (err: any) {
+  } catch (err: unknown) {
     logApiError(req, err);
     res.status(500).json({ message: "Internal server error." });
   }
@@ -42,7 +42,7 @@ router.get("/api/admin/evidence", async (req, res) => {
     const limit = req.query.limit ? Number(req.query.limit) : 100;
     const evidence = await storage.listEvidenceObjects(limit);
     res.json(evidence);
-  } catch (err: any) {
+  } catch (err: unknown) {
     logApiError(req, err);
     res.status(500).json({ message: "Internal server error." });
   }
@@ -60,7 +60,7 @@ router.get("/api/admin/evidence/:id", async (req, res) => {
       return { ...claim, credibilityScore: credScore, reasoningWeight: rWeight };
     }));
     res.json({ evidence, claims: claimsWithScores });
-  } catch (err: any) {
+  } catch (err: unknown) {
     logApiError(req, err);
     res.status(500).json({ message: "Internal server error." });
   }
@@ -73,7 +73,7 @@ router.post("/api/admin/evidence/:id/quarantine", async (req, res) => {
     if (!reason) return res.status(400).json({ message: "Missing required field: reason" });
     const evidence = await storage.quarantineEvidence(Number(req.params.id), reason);
     res.json(evidence);
-  } catch (err: any) {
+  } catch (err: unknown) {
     logApiError(req, err);
     res.status(500).json({ message: "Internal server error." });
   }
@@ -84,7 +84,7 @@ router.post("/api/admin/evidence/:id/flag-adversarial", async (req, res) => {
   try {
     const evidence = await storage.flagAdversarialEvidence(Number(req.params.id));
     res.json(evidence);
-  } catch (err: any) {
+  } catch (err: unknown) {
     logApiError(req, err);
     res.status(500).json({ message: "Internal server error." });
   }
@@ -102,7 +102,7 @@ router.post("/api/admin/evidence/claims/:claimId/override", async (req, res) => 
       { score: Number(score), reason, adminUser: adminUser || "admin" }
     );
     res.json(result);
-  } catch (err: any) {
+  } catch (err: unknown) {
     logApiError(req, err);
     res.status(500).json({ message: "Internal server error." });
   }
@@ -115,7 +115,7 @@ router.post("/api/admin/ecpe-memory/:id/remove", async (req, res) => {
     if (!reason) return res.status(400).json({ message: "Missing required field: reason" });
     await storage.removeCorruptedPattern(Number(req.params.id), reason);
     res.json({ success: true });
-  } catch (err: any) {
+  } catch (err: unknown) {
     logApiError(req, err);
     res.status(500).json({ message: "Internal server error." });
   }
@@ -127,7 +127,7 @@ router.get("/api/admin/ecpe-memory", async (req, res) => {
     const limit = req.query.limit ? Number(req.query.limit) : 100;
     const memory = await storage.listEcpePatternMemory(limit);
     res.json(memory);
-  } catch (err: any) {
+  } catch (err: unknown) {
     logApiError(req, err);
     res.status(500).json({ message: "Internal server error." });
   }
@@ -171,7 +171,7 @@ router.get("/api/admin/ecpe-contradictions", async (req, res) => {
     }
 
     res.json({ nodes, edges });
-  } catch (err: any) {
+  } catch (err: unknown) {
     logApiError(req, err);
     res.status(500).json({ message: "Internal server error." });
   }
@@ -191,7 +191,7 @@ router.post("/api/admin/conflict/detect", async (req, res) => {
     const { detectConflictPair } = await import("../lib/runtime/ecre/conflict-engine");
     const result = await detectConflictPair(sessionId, claimIdA, claimIdB);
     res.json(result);
-  } catch (err: any) {
+  } catch (err: unknown) {
     logApiError(req, err);
     res.status(500).json({ message: "Internal server error." });
   }
@@ -209,7 +209,7 @@ router.post("/api/admin/conflict/resolve", async (req, res) => {
     const { resolveConflictPair } = await import("../lib/runtime/ecre/conflict-engine");
     const result = await resolveConflictPair(sessionId, claimIdA, claimIdB);
     res.json(result);
-  } catch (err: any) {
+  } catch (err: unknown) {
     logApiError(req, err);
     res.status(500).json({ message: "Internal server error." });
   }
@@ -226,7 +226,7 @@ router.post("/api/admin/conflict/batch-resolve", async (req, res) => {
     const { runConflictDetection } = await import("../lib/runtime/ecre/conflict-engine");
     const report = await runConflictDetection(sessionId);
     res.json(report);
-  } catch (err: any) {
+  } catch (err: unknown) {
     logApiError(req, err);
     res.status(500).json({ message: "Internal server error." });
   }
@@ -246,7 +246,7 @@ router.get("/api/admin/sessions/:id/conflict-report", async (req, res) => {
       storage.getPatternSafetyChecksBySession(sessionId),
     ]);
     res.json({ conflicts, weightAdjustments: weightAdj, quarantined, patternSafety });
-  } catch (err: any) {
+  } catch (err: unknown) {
     logApiError(req, err);
     res.status(500).json({ message: "Internal server error." });
   }
@@ -412,7 +412,7 @@ Write like you're a friend explaining it over coffee. Keep it casual, clear, and
     });
 
     res.json(serializeExplanationForAdmin(resolution));
-  } catch (err: any) {
+  } catch (err: unknown) {
     logRoute("error", "[explain] Session explanation error:" + " " + (err instanceof Error ? err.message : String(err)));
     res.status(500).json({ message: "Failed to generate session explanation. Please try again." });
   }
@@ -508,7 +508,7 @@ Write like you're a trusted advisor giving a friendly status update. Keep it con
     });
 
     res.json(serializeExplanationForAdmin(resolution));
-  } catch (err: any) {
+  } catch (err: unknown) {
     logRoute("error", "[explain] System overview error:" + " " + (err instanceof Error ? err.message : String(err)));
     res.status(500).json({ message: "Failed to generate system overview. Please try again." });
   }
@@ -534,7 +534,7 @@ router.patch("/api/admin/explanations/:id/visibility", async (req, res) => {
     // immediately and the visibility label/button flips without a refetch
     // round-trip.
     return res.json(serializeExplanationForAdmin({ explanation: updated, reused: true, regenerated: false }));
-  } catch (err: any) {
+  } catch (err: unknown) {
     logRoute("error", "[explain] Visibility update error:" + " " + (err instanceof Error ? err.message : String(err)));
     return res.status(500).json({ message: "Failed to update visibility" });
   }
@@ -553,7 +553,7 @@ router.get("/api/admin/explanations/:targetType/:targetId", async (req, res) => 
     const row = await storage.getLatestExplanation(targetType, targetId);
     if (!row) return res.status(404).json({ message: "No explanation found" });
     return res.json(serializeExplanationForAdmin({ explanation: row, reused: true, regenerated: false }));
-  } catch (err: any) {
+  } catch (err: unknown) {
     logRoute("error", "[explain] Lookup error:" + " " + (err instanceof Error ? err.message : String(err)));
     return res.status(500).json({ message: "Failed to load explanation" });
   }
@@ -876,7 +876,7 @@ router.post("/api/admin/forensic-audit", async (req, res) => {
         },
       },
     });
-  } catch (err: any) {
+  } catch (err: unknown) {
     logRoute("error", "[forensic-audit] Error:" + " " + (err instanceof Error ? err.message : String(err)));
     res.status(500).json({ message: "Internal server error." });
   }
@@ -891,7 +891,7 @@ router.get("/api/admin/sessions/:id/goal-validation", async (req, res) => {
     if (isNaN(sessionId)) return res.status(400).json({ message: "Invalid session ID" });
     const result = await storage.getGoalValidationResult(sessionId);
     res.json(result || null);
-  } catch (err: any) {
+  } catch (err: unknown) {
     logApiError(req, err);
     res.status(500).json({ message: "Internal server error." });
   }
@@ -909,7 +909,7 @@ router.get("/api/admin/sessions/:id/adaptive-intelligence", async (req, res) => 
       telemetry: session.adaptiveIntelligence || {},
       goalValidation: goalValidation || null,
     });
-  } catch (err: any) {
+  } catch (err: unknown) {
     logApiError(req, err);
     res.status(500).json({ message: "Internal server error." });
   }

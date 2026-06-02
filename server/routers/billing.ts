@@ -28,7 +28,7 @@ router.get("/api/admin/paypal/customers", async (req, res) => {
   try {
     const customers = await storage.listPaypalCustomers();
     res.json(customers);
-  } catch (err: any) {
+  } catch (err: unknown) {
     logApiError(req, err);
     res.status(500).json({ message: "Internal server error." });
   }
@@ -40,7 +40,7 @@ router.get("/api/admin/billing/orgs", async (req, res) => {
     if (!(await requireAdminToken(req, res))) return;
     const orgs = await storage.listBillingOrgs();
     res.json(orgs);
-  } catch (err: any) {
+  } catch (err: unknown) {
     logApiError(req, err);
     res.status(500).json({ message: "Internal server error." });
   }
@@ -72,7 +72,7 @@ router.post("/api/admin/paypal/customers", async (req, res) => {
     });
 
     res.json(customer);
-  } catch (err: any) {
+  } catch (err: unknown) {
     logApiError(req, err);
     res.status(500).json({ message: "Internal server error." });
   }
@@ -95,7 +95,7 @@ router.delete("/api/admin/paypal/customers/:id", async (req, res) => {
     });
 
     res.json({ success: true });
-  } catch (err: any) {
+  } catch (err: unknown) {
     logApiError(req, err);
     res.status(500).json({ message: "Internal server error." });
   }
@@ -113,7 +113,7 @@ router.get("/api/admin/billing/orgs/:id", async (req, res) => {
     const events = await storage.listBillingEvents(org.id, 50);
     const ledger = await storage.listCreditsLedger(org.id, 50);
     res.json({ org, keys, events, ledger });
-  } catch (err: any) {
+  } catch (err: unknown) {
     logApiError(req, err);
     res.status(500).json({ message: "Internal server error." });
   }
@@ -142,8 +142,8 @@ router.post("/api/admin/billing/orgs", async (req, res) => {
       notes: notes || null,
     });
     res.json(org);
-  } catch (err: any) {
-    if (err.message?.includes("unique") || err.message?.includes("duplicate")) {
+  } catch (err: unknown) {
+    if (err instanceof Error && (err.message.includes("unique") || err.message.includes("duplicate"))) {
       return res.status(409).json({ message: "An organization with this slug already exists" });
     }
     logApiError(req, err, "billing-orgs");
@@ -170,7 +170,7 @@ router.patch("/api/admin/billing/orgs/:id", async (req, res) => {
     }
     const org = await storage.updateBillingOrg(id, updates);
     res.json(org);
-  } catch (err: any) {
+  } catch (err: unknown) {
     logApiError(req, err);
     res.status(500).json({ message: "Internal server error." });
   }
@@ -192,7 +192,7 @@ router.get("/api/admin/billing/keys", async (req, res) => {
     }
     const keys = await storage.listBillingApiKeys(orgId);
     res.json(keys.map(stripKeyHash));
-  } catch (err: any) {
+  } catch (err: unknown) {
     logApiError(req, err);
     res.status(500).json({ message: "Internal server error." });
   }
@@ -209,7 +209,7 @@ router.post("/api/admin/billing/keys", async (req, res) => {
     if (!org) return res.status(404).json({ message: "Organization not found" });
     const result = await storage.createBillingApiKey(orgId, label, scopes);
     res.json({ key: stripKeyHash(result.key), plaintext: result.plaintext });
-  } catch (err: any) {
+  } catch (err: unknown) {
     logApiError(req, err);
     res.status(500).json({ message: "Internal server error." });
   }
@@ -225,7 +225,7 @@ router.post("/api/admin/billing/keys/:id/revoke", async (req, res) => {
     const key = await storage.revokeBillingApiKey(id);
     if (!key) return res.status(404).json({ message: "Key not found" });
     res.json(stripKeyHash(key));
-  } catch (err: any) {
+  } catch (err: unknown) {
     logApiError(req, err);
     res.status(500).json({ message: "Internal server error." });
   }
@@ -251,7 +251,7 @@ router.post("/api/admin/billing/orgs/:id/credits", async (req, res) => {
     if (!org) return res.status(404).json({ message: "Organization not found" });
     const entry = await storage.addCredits(orgId, parsedAmount.toFixed(4), reason.trim());
     res.json(entry);
-  } catch (err: any) {
+  } catch (err: unknown) {
     logApiError(req, err);
     res.status(500).json({ message: "Internal server error." });
   }
@@ -265,7 +265,7 @@ router.get("/api/admin/billing/events", async (req, res) => {
     if (orgId !== undefined && !Number.isFinite(orgId)) return res.status(400).json({ message: "Invalid orgId" });
     const events = await storage.listBillingEvents(orgId, 200);
     res.json(events);
-  } catch (err: any) {
+  } catch (err: unknown) {
     logApiError(req, err);
     res.status(500).json({ message: "Internal server error." });
   }
@@ -277,7 +277,7 @@ router.get("/api/admin/billing/tiers", async (req, res) => {
     if (!(await requireAdminToken(req, res))) return;
     const tiers = await storage.listProtocolTiers();
     res.json(tiers);
-  } catch (err: any) {
+  } catch (err: unknown) {
     logApiError(req, err);
     res.status(500).json({ message: "Internal server error." });
   }
@@ -299,7 +299,7 @@ router.post("/api/admin/billing/tiers", async (req, res) => {
       creditCost: parseInt(String(creditCost ?? "1"), 10) || 1,
     });
     res.json(tier);
-  } catch (err: any) {
+  } catch (err: unknown) {
     logApiError(req, err);
     res.status(500).json({ message: "Internal server error." });
   }
@@ -310,7 +310,7 @@ router.get("/api/admin/billing/credit-packs", async (req, res) => {
     if (!(await requireAdminToken(req, res))) return;
     const packs = await storage.listCreditPacks();
     res.json(packs);
-  } catch (err: any) {
+  } catch (err: unknown) {
     logApiError(req, err);
     res.status(500).json({ message: "Internal server error." });
   }
@@ -332,7 +332,7 @@ router.post("/api/admin/billing/credit-packs", async (req, res) => {
       displayOrder: parseInt(String(displayOrder ?? "0"), 10),
     });
     res.json(pack);
-  } catch (err: any) {
+  } catch (err: unknown) {
     logApiError(req, err);
     res.status(500).json({ message: "Internal server error." });
   }
@@ -352,7 +352,7 @@ router.patch("/api/admin/billing/credit-packs/:id", async (req, res) => {
     if (displayOrder !== undefined) updates.displayOrder = parseInt(String(displayOrder), 10);
     const pack = await storage.updateCreditPack(id, updates);
     res.json(pack);
-  } catch (err: any) {
+  } catch (err: unknown) {
     logApiError(req, err);
     res.status(500).json({ error: "Internal server error." });
   }
@@ -365,7 +365,7 @@ router.delete("/api/admin/billing/credit-packs/:id", async (req, res) => {
     if (isNaN(id)) return res.status(400).json({ message: "Invalid ID" });
     await storage.deleteCreditPack(id);
     res.json({ ok: true });
-  } catch (err: any) {
+  } catch (err: unknown) {
     logApiError(req, err);
     res.status(500).json({ message: "Internal server error." });
   }
@@ -422,7 +422,7 @@ router.get("/api/admin/billing/tier-costs", async (req, res) => {
     });
 
     res.json({ tierCosts, inputRate, outputRate });
-  } catch (err: any) {
+  } catch (err: unknown) {
     logApiError(req, err);
     res.status(500).json({ message: "Internal server error." });
   }
@@ -449,7 +449,7 @@ router.get("/api/public/paypal-health", async (_req, res) => {
   try {
     const health = await checkPaypalHealth();
     res.json(health);
-  } catch (err: any) {
+  } catch (err: unknown) {
     logRoute("error", "[PUBLIC] Error checking PayPal health:" + " " + (err instanceof Error ? err.message : String(err)));
     res.json({ configured: false, apiReachable: false, webhookConfigured: false });
   }
@@ -459,7 +459,7 @@ router.get("/api/public/subscription-plans", async (_req, res) => {
   try {
     const plans = await storage.listSubscriptionPlans(true);
     res.json(plans);
-  } catch (err: any) {
+  } catch (err: unknown) {
     logRoute("error", "[PUBLIC] Error fetching subscription plans:" + " " + (err instanceof Error ? err.message : String(err)));
     res.status(500).json({ message: "Internal server error." });
   }
@@ -529,7 +529,7 @@ router.post("/api/public/accept-terms", async (req, res) => {
       details: { userSessionId: userSession.id, acceptedAt: new Date().toISOString() },
     });
     res.json({ success: true, acceptedAt: new Date().toISOString() });
-  } catch (err: any) {
+  } catch (err: unknown) {
     logRoute("error", "[PUBLIC] Error accepting terms:" + " " + (err instanceof Error ? err.message : String(err)));
     res.status(500).json({ message: "Internal server error." });
   }
@@ -556,7 +556,7 @@ router.get("/api/public/terms-status", async (req, res) => {
       accepted: !!termsLog,
       acceptedAt: termsLog ? termsLog.details?.acceptedAt || termsLog.createdAt?.toISOString() : null,
     });
-  } catch (err: any) {
+  } catch (err: unknown) {
     logRoute("error", "[PUBLIC] Error checking terms status:" + " " + (err instanceof Error ? err.message : String(err)));
     res.status(500).json({ message: "Internal server error." });
   }
@@ -640,9 +640,9 @@ router.post("/api/public/subscribe", async (req, res) => {
     }
     const result = await activateSubscription(org.id, planSlug);
     res.json({ success: true, orgId: org.id, ...result });
-  } catch (err: any) {
+  } catch (err: unknown) {
     logRoute("error", "POST /api/public/subscribe error:" + " " + (err instanceof Error ? err.message : String(err)));
-    res.status(500).json({ message: err.message?.includes("account upgrade") ? err.message : "Internal server error." });
+    res.status(500).json({ message: (err instanceof Error && err.message.includes("account upgrade")) ? err.message : "Internal server error." });
   }
 });
 
@@ -703,9 +703,9 @@ router.post("/api/public/subscribe/capture", async (req, res) => {
     pendingOrders.delete(parsed.data.orderId);
     const result = await activateSubscription(pending.orgId, pending.planSlug, parsed.data.orderId);
     res.json({ success: true, orgId: pending.orgId, ...result });
-  } catch (err: any) {
+  } catch (err: unknown) {
     logRoute("error", "POST /api/public/subscribe/capture error:" + " " + (err instanceof Error ? err.message : String(err)));
-    res.status(500).json({ message: err.message?.includes("account upgrade") ? err.message : "Internal server error." });
+    res.status(500).json({ message: (err instanceof Error && err.message.includes("account upgrade")) ? err.message : "Internal server error." });
   }
 });
 
@@ -727,7 +727,7 @@ router.get("/api/public/my-subscription", async (req, res) => {
       return res.json({ subscribed: false });
     }
     return res.json({ subscribed: true, ...status });
-  } catch (err: any) {
+  } catch (err: unknown) {
     logRoute("error", "[PUBLIC] Error fetching subscription:" + " " + (err instanceof Error ? err.message : String(err)));
     res.status(500).json({ message: "Internal server error." });
   }
@@ -794,7 +794,7 @@ router.post("/api/billing/subscribe", async (req, res) => {
     }
     const result = await activateSubscription(orgId, planSlug);
     res.json({ success: true, ...result });
-  } catch (err: any) {
+  } catch (err: unknown) {
     logRoute("error", "POST /api/billing/subscribe error:" + " " + (err instanceof Error ? err.message : String(err)));
     res.status(500).json({ message: "Internal server error." });
   }
@@ -834,9 +834,9 @@ router.post("/api/billing/subscribe/capture", async (req, res) => {
     pendingOrders.delete(parsed.data.orderId);
     const result = await activateSubscription(pending.orgId, pending.planSlug, parsed.data.orderId);
     res.json({ success: true, ...result });
-  } catch (err: any) {
+  } catch (err: unknown) {
     logRoute("error", "POST /api/billing/subscribe/capture error:" + " " + (err instanceof Error ? err.message : String(err)));
-    res.status(500).json({ message: err.message?.includes("account upgrade") ? err.message : "Internal server error." });
+    res.status(500).json({ message: (err instanceof Error && err.message.includes("account upgrade")) ? err.message : "Internal server error." });
   }
 });
 
@@ -861,7 +861,7 @@ router.post("/api/billing/accept-terms", async (req, res) => {
       details: { orgId: parsed.data.orgId, acceptedAt: new Date().toISOString() },
     });
     res.json({ success: true, org: updated });
-  } catch (err: any) {
+  } catch (err: unknown) {
     logApiError(req, err);
     res.status(500).json({ message: "Internal server error." });
   }
@@ -875,7 +875,7 @@ router.get("/api/billing/subscription-status/:orgId", async (req, res) => {
     const status = await storage.getOrganizationSubscriptionStatus(orgId);
     if (!status) return res.status(404).json({ message: "Organization not found." });
     res.json(status);
-  } catch (err: any) {
+  } catch (err: unknown) {
     logApiError(req, err);
     res.status(500).json({ message: "Internal server error." });
   }
@@ -906,7 +906,7 @@ router.get("/api/admin/billing/org-subscriptions", async (req, res) => {
         })
     );
     res.json(withPlans);
-  } catch (err: any) {
+  } catch (err: unknown) {
     logApiError(req, err);
     res.status(500).json({ message: "Internal server error." });
   }
@@ -917,7 +917,7 @@ router.get("/api/admin/billing/subscription-plans", async (req, res) => {
     if (!(await requireAdminToken(req, res))) return;
     const plans = await storage.listSubscriptionPlans();
     res.json(plans);
-  } catch (err: any) {
+  } catch (err: unknown) {
     logApiError(req, err);
     res.status(500).json({ message: "Internal server error." });
   }
@@ -949,9 +949,9 @@ router.post("/api/admin/billing/subscription-plans", async (req, res) => {
     }
     const plan = await storage.createSubscriptionPlan(parsed.data);
     res.status(201).json(plan);
-  } catch (err: any) {
+  } catch (err: unknown) {
     logApiError(req, err, "billing-plans");
-    if (err.code === "23505") return res.status(409).json({ message: "A plan with that slug already exists." });
+    if ((err as any).code === "23505") return res.status(409).json({ message: "A plan with that slug already exists." });
     res.status(500).json({ message: "Internal server error." });
   }
 });
@@ -969,7 +969,7 @@ router.patch("/api/admin/billing/subscription-plans/:id", async (req, res) => {
     }
     const updated = await storage.updateSubscriptionPlan(id, parsed.data);
     res.json(updated);
-  } catch (err: any) {
+  } catch (err: unknown) {
     logApiError(req, err);
     res.status(500).json({ message: "Internal server error." });
   }

@@ -26,7 +26,7 @@ router.post("/api/admin/benchmarks/seed", async (req, res) => {
       created.push(b);
     }
     res.json({ message: "Seed data loaded", count: created.length });
-  } catch (err: any) {
+  } catch (err: unknown) {
     logRoute("error", "[BENCHMARK] Seed error:" + " " + (err instanceof Error ? err.message : String(err)));
     res.status(500).json({ message: "Internal server error." });
   }
@@ -118,7 +118,7 @@ router.post("/api/admin/benchmarks/:id/run", async (req, res) => {
         }).catch((e: unknown) => logRoute("info", `[BENCHMARK] updateBenchmarkResult failed: ${e instanceof Error ? e.message : String(e)}`));
       }
     })();
-  } catch (err: any) {
+  } catch (err: unknown) {
     logRoute("error", "[BENCHMARK] Run error:" + " " + (err instanceof Error ? err.message : String(err)));
     res.status(500).json({ message: "Internal server error." });
   }
@@ -177,7 +177,7 @@ router.get("/api/admin/benchmarks", async (req, res) => {
       results: resultsByBenchmark.get(b.id) || [],
     }));
     res.json(data);
-  } catch (err: any) {
+  } catch (err: unknown) {
     logRoute("error", "[BENCHMARK] List error:" + " " + (err instanceof Error ? err.message : String(err)));
     res.status(500).json({ message: "Internal server error." });
   }
@@ -286,7 +286,7 @@ router.get("/api/admin/benchmarks/aggregate", async (req, res) => {
       deliveryTiersEnabled: tiersOn,
       appliedTierFilter: (tiersOn && tierFilter && validTiers.has(tierFilter)) ? tierFilter : null,
     });
-  } catch (err: any) {
+  } catch (err: unknown) {
     logRoute("error", "[BENCHMARK] Aggregate error:" + " " + (err instanceof Error ? err.message : String(err)));
     res.status(500).json({ message: "Internal server error." });
   }
@@ -330,7 +330,7 @@ router.get("/api/admin/benchmarks/export", async (req, res) => {
     res.setHeader("Content-Type", "application/json");
     res.setHeader("Content-Disposition", `attachment; filename=benchmark-results-${new Date().toISOString().slice(0, 10)}.json`);
     res.json(exportData);
-  } catch (err: any) {
+  } catch (err: unknown) {
     logRoute("error", "[BENCHMARK] Export error:" + " " + (err instanceof Error ? err.message : String(err)));
     res.status(500).json({ message: "Internal server error." });
   }
@@ -341,7 +341,7 @@ router.get("/api/admin/benchmarks/models", async (req, res) => {
     if (!(await requireAdminToken(req, res))) return;
     const { AVAILABLE_MODELS } = await import("../lib/benchmark/runner");
     res.json(AVAILABLE_MODELS);
-  } catch (err: any) {
+  } catch (err: unknown) {
     logRoute("error", "[BENCHMARK] Models list error:" + " " + (err instanceof Error ? err.message : String(err)));
     res.status(500).json({ message: "Internal server error." });
   }
@@ -352,7 +352,7 @@ router.get("/api/admin/benchmarks/runs", async (req, res) => {
     if (!(await requireAdminToken(req, res))) return;
     const runs = await storage.listBenchmarkRuns();
     res.json(runs);
-  } catch (err: any) {
+  } catch (err: unknown) {
     logRoute("error", "[BENCHMARK] List runs error:" + " " + (err instanceof Error ? err.message : String(err)));
     res.status(500).json({ message: "Internal server error." });
   }
@@ -374,7 +374,7 @@ router.get("/api/admin/benchmarks/runs/:id", async (req, res) => {
       category: benchmarkMap.get(r.benchmarkId)?.category || "",
     }));
     res.json({ ...run, results: enrichedResults });
-  } catch (err: any) {
+  } catch (err: unknown) {
     logRoute("error", "[BENCHMARK] Get run error:" + " " + (err instanceof Error ? err.message : String(err)));
     res.status(500).json({ message: "Internal server error." });
   }
@@ -491,13 +491,13 @@ router.post("/api/admin/benchmarks/run-batch", async (req, res) => {
             baselineWins: bWins,
             ties: tieCount,
           });
-        } catch (err: any) {
+        } catch (err: unknown) {
           logRoute("error", `[BENCHMARK-BATCH] Run ${runRow.id}: Benchmark ${benchmark.id} failed:` + " " + (err instanceof Error ? err.message : String(err)));
           await storage.createBenchmarkResult({
             benchmarkId: benchmark.id, runId: runRow.id, status: "failed",
             baselineModel: bModel, pipelineModel: pModel,
             singlePassOutput: "", pipelineOutput: "",
-            errorMessage: err.message || String(err),
+            errorMessage: err instanceof Error ? err.message : String(err),
           });
           failedCount++;
           await storage.updateBenchmarkRun(runRow.id, { completedScenarios: completedCount, failedScenarios: failedCount });
@@ -518,7 +518,7 @@ router.post("/api/admin/benchmarks/run-batch", async (req, res) => {
       logRoute("error", `[BENCHMARK-BATCH] Run ${runRow.id} crashed:` + " " + (err instanceof Error ? err.message : String(err)));
       storage.updateBenchmarkRun(runRow.id, { status: "failed", completedAt: new Date() }).catch((e: unknown) => logRoute("info", `[BENCHMARK-BATCH] updateBenchmarkRun failed for run ${runRow.id}: ${e instanceof Error ? e.message : String(e)}`));
     });
-  } catch (err: any) {
+  } catch (err: unknown) {
     logRoute("error", "[BENCHMARK-BATCH] Batch run error:" + " " + (err instanceof Error ? err.message : String(err)));
     if (!res.headersSent) {
       res.status(500).json({ message: "Internal server error." });
@@ -533,7 +533,7 @@ router.get("/api/admin/benchmark-cases", async (req, res) => {
     if (!(await requireAdminToken(req, res))) return;
     const cases = await storage.listBenchmarkCases();
     res.json(cases);
-  } catch (err: any) {
+  } catch (err: unknown) {
     logRoute("error", "[BENCHMARK-CASES] List error:" + " " + (err instanceof Error ? err.message : String(err)));
     res.status(500).json({ message: "Internal server error." });
   }
@@ -547,7 +547,7 @@ router.post("/api/admin/benchmark-cases", async (req, res) => {
     if (!parsed.success) return res.status(400).json({ message: "Invalid data", errors: parsed.error.flatten() });
     const created = await storage.createBenchmarkCase(parsed.data);
     res.json(created);
-  } catch (err: any) {
+  } catch (err: unknown) {
     logRoute("error", "[BENCHMARK-CASES] Create error:" + " " + (err instanceof Error ? err.message : String(err)));
     res.status(500).json({ message: "Internal server error." });
   }
@@ -583,7 +583,7 @@ router.put("/api/admin/benchmark-cases/:id", async (req, res) => {
     if (sanitized.sourceType && !validSourceTypes.includes(String(sanitized.sourceType))) return res.status(400).json({ message: "Invalid source type" });
     const updated = await storage.updateBenchmarkCase(id, sanitized);
     res.json(updated);
-  } catch (err: any) {
+  } catch (err: unknown) {
     logRoute("error", "[BENCHMARK-CASES] Update error:" + " " + (err instanceof Error ? err.message : String(err)));
     res.status(500).json({ message: "Internal server error." });
   }
@@ -596,7 +596,7 @@ router.post("/api/admin/benchmark-cases/:id/approve", async (req, res) => {
     if (isNaN(id)) return res.status(400).json({ message: "Invalid ID" });
     const updated = await storage.updateBenchmarkCase(id, { approved: true });
     res.json(updated);
-  } catch (err: any) {
+  } catch (err: unknown) {
     logApiError(req, err);
     res.status(500).json({ message: "Internal server error." });
   }
@@ -609,7 +609,7 @@ router.post("/api/admin/benchmark-cases/:id/reject", async (req, res) => {
     if (isNaN(id)) return res.status(400).json({ message: "Invalid ID" });
     const updated = await storage.updateBenchmarkCase(id, { approved: false });
     res.json(updated);
-  } catch (err: any) {
+  } catch (err: unknown) {
     logApiError(req, err);
     res.status(500).json({ message: "Internal server error." });
   }
@@ -622,7 +622,7 @@ router.post("/api/admin/benchmark-cases/:id/feature", async (req, res) => {
     if (isNaN(id)) return res.status(400).json({ message: "Invalid ID" });
     const updated = await storage.updateBenchmarkCase(id, { featured: true });
     res.json(updated);
-  } catch (err: any) {
+  } catch (err: unknown) {
     logApiError(req, err);
     res.status(500).json({ message: "Internal server error." });
   }
@@ -635,7 +635,7 @@ router.post("/api/admin/benchmark-cases/:id/unfeature", async (req, res) => {
     if (isNaN(id)) return res.status(400).json({ message: "Invalid ID" });
     const updated = await storage.updateBenchmarkCase(id, { featured: false });
     res.json(updated);
-  } catch (err: any) {
+  } catch (err: unknown) {
     logApiError(req, err);
     res.status(500).json({ message: "Internal server error." });
   }
@@ -648,7 +648,7 @@ router.post("/api/admin/benchmark-cases/:id/archive", async (req, res) => {
     if (isNaN(id)) return res.status(400).json({ message: "Invalid ID" });
     const updated = await storage.updateBenchmarkCase(id, { archived: true });
     res.json(updated);
-  } catch (err: any) {
+  } catch (err: unknown) {
     logApiError(req, err);
     res.status(500).json({ message: "Internal server error." });
   }
@@ -661,7 +661,7 @@ router.post("/api/admin/benchmark-cases/:id/unarchive", async (req, res) => {
     if (isNaN(id)) return res.status(400).json({ message: "Invalid ID" });
     const updated = await storage.updateBenchmarkCase(id, { archived: false });
     res.json(updated);
-  } catch (err: any) {
+  } catch (err: unknown) {
     logApiError(req, err);
     res.status(500).json({ message: "Internal server error." });
   }
@@ -698,7 +698,7 @@ router.post("/api/admin/benchmark-cases/:id/duplicate", async (req, res) => {
     };
     const duplicate = await storage.createBenchmarkCase(duplicateData);
     res.json(duplicate);
-  } catch (err: any) {
+  } catch (err: unknown) {
     logApiError(req, err);
     res.status(500).json({ message: "Internal server error." });
   }
@@ -711,7 +711,7 @@ router.delete("/api/admin/benchmark-cases/:id", async (req, res) => {
     if (isNaN(id)) return res.status(400).json({ message: "Invalid ID" });
     await storage.deleteBenchmarkCase(id);
     res.json({ success: true });
-  } catch (err: any) {
+  } catch (err: unknown) {
     logApiError(req, err);
     res.status(500).json({ message: "Internal server error." });
   }
@@ -724,7 +724,7 @@ router.post("/api/admin/benchmark-cases/:id/hide", async (req, res) => {
     if (isNaN(id)) return res.status(400).json({ message: "Invalid ID" });
     const updated = await storage.updateBenchmarkCase(id, { approved: false, featured: false });
     res.json(updated);
-  } catch (err: any) {
+  } catch (err: unknown) {
     logApiError(req, err);
     res.status(500).json({ message: "Internal server error." });
   }
@@ -737,7 +737,7 @@ router.post("/api/admin/benchmark-cases/:id/unhide", async (req, res) => {
     if (isNaN(id)) return res.status(400).json({ message: "Invalid ID" });
     const updated = await storage.updateBenchmarkCase(id, { approved: true });
     res.json(updated);
-  } catch (err: any) {
+  } catch (err: unknown) {
     logApiError(req, err);
     res.status(500).json({ message: "Internal server error." });
   }
@@ -771,7 +771,7 @@ router.get("/api/admin/benchmark-cases/:id/preview", async (req, res) => {
       featured: existing.featured,
     };
     res.json({ preview, isPublished: existing.approved && !existing.archived });
-  } catch (err: any) {
+  } catch (err: unknown) {
     logApiError(req, err);
     res.status(500).json({ message: "Internal server error." });
   }
@@ -811,7 +811,7 @@ router.post("/api/admin/benchmark-cases/convert-session", async (req, res) => {
     };
     const created = await storage.createBenchmarkCase(caseData);
     res.json(created);
-  } catch (err: any) {
+  } catch (err: unknown) {
     logRoute("error", "[BENCHMARK-CASES] Convert session error:" + " " + (err instanceof Error ? err.message : String(err)));
     res.status(500).json({ message: "Internal server error." });
   }
@@ -831,7 +831,7 @@ router.post("/api/admin/benchmark-cases/seed", async (req, res) => {
       count++;
     }
     res.json({ message: `Seeded ${count} benchmark cases`, count });
-  } catch (err: any) {
+  } catch (err: unknown) {
     logRoute("error", "[BENCHMARK-CASES] Seed error:" + " " + (err instanceof Error ? err.message : String(err)));
     res.status(500).json({ message: "Internal server error." });
   }
@@ -863,7 +863,7 @@ router.get("/api/public/benchmark-cases", async (_req, res) => {
       featured: c.featured,
     }));
     res.json(publicCases);
-  } catch (err: any) {
+  } catch (err: unknown) {
     logRoute("error", "[PUBLIC] Error fetching benchmark cases:" + " " + (err instanceof Error ? err.message : String(err)));
     res.status(500).json({ message: "Internal server error." });
   }
@@ -980,7 +980,7 @@ router.get("/api/admin/analytics/trends", async (req, res) => {
       routeProfiles: routeProfileResult.rows,
       dateRange: { from: fromDate.toISOString(), to: new Date().toISOString(), daysBack },
     });
-  } catch (err: any) {
+  } catch (err: unknown) {
     logRoute("error", "[ANALYTICS] Trends query error:" + " " + (err instanceof Error ? err.message : String(err)));
     res.status(500).json({ message: "Internal server error." });
   }
@@ -1010,7 +1010,7 @@ router.post("/api/admin/evaluations/create", async (req, res) => {
       evaluationToken,
     });
     res.json(evalSet);
-  } catch (err: any) {
+  } catch (err: unknown) {
     logRoute("error", "POST /api/admin/evaluations/create error:" + " " + (err instanceof Error ? err.message : String(err)));
     res.status(500).json({ message: "Internal server error" });
   }
@@ -1042,7 +1042,7 @@ router.post("/api/admin/evaluations/create-batch", async (req, res) => {
       results.push(evalSet);
     }
     res.json({ created: results.length, items: results });
-  } catch (err: any) {
+  } catch (err: unknown) {
     logRoute("error", "POST /api/admin/evaluations/create-batch error:" + " " + (err instanceof Error ? err.message : String(err)));
     res.status(500).json({ message: "Internal server error" });
   }
@@ -1059,7 +1059,7 @@ router.get("/api/admin/evaluations", async (req, res) => {
       })
     );
     res.json(setsWithCounts);
-  } catch (err: any) {
+  } catch (err: unknown) {
     logRoute("error", "GET /api/admin/evaluations error:" + " " + (err instanceof Error ? err.message : String(err)));
     res.status(500).json({ message: "Internal server error" });
   }
@@ -1174,7 +1174,7 @@ router.get("/api/admin/evaluations/aggregate", async (req, res) => {
       } : null,
       categoryBreakdown,
     });
-  } catch (err: any) {
+  } catch (err: unknown) {
     logRoute("error", "GET /api/admin/evaluations/aggregate error:" + " " + (err instanceof Error ? err.message : String(err)));
     res.status(500).json({ message: "Internal server error" });
   }
@@ -1187,7 +1187,7 @@ router.get("/api/admin/evaluations/:id/responses", async (req, res) => {
     if (isNaN(id)) return res.status(400).json({ message: "Invalid evaluation set ID" });
     const responses = await storage.getEvaluationResponsesBySet(id);
     res.json(responses);
-  } catch (err: any) {
+  } catch (err: unknown) {
     logRoute("error", "GET /api/admin/evaluations/:id/responses error:" + " " + (err instanceof Error ? err.message : String(err)));
     res.status(500).json({ message: "Internal server error" });
   }
@@ -1200,7 +1200,7 @@ router.delete("/api/admin/evaluations/:id", async (req, res) => {
     if (isNaN(id)) return res.status(400).json({ message: "Invalid evaluation set ID" });
     await storage.deleteEvaluationSet(id);
     res.json({ success: true });
-  } catch (err: any) {
+  } catch (err: unknown) {
     logRoute("error", "DELETE /api/admin/evaluations/:id error:" + " " + (err instanceof Error ? err.message : String(err)));
     res.status(500).json({ message: "Internal server error" });
   }
@@ -1218,7 +1218,7 @@ router.get("/api/public/evaluate/:token", async (req, res) => {
       outputB: evalSet.outputB,
       category: evalSet.category,
     });
-  } catch (err: any) {
+  } catch (err: unknown) {
     logRoute("error", "GET /api/public/evaluate/:token error:" + " " + (err instanceof Error ? err.message : String(err)));
     res.status(500).json({ message: "Internal server error" });
   }
@@ -1271,7 +1271,7 @@ router.post("/api/public/evaluate/:token", async (req, res) => {
       notes: notes || null,
     });
     res.json(response);
-  } catch (err: any) {
+  } catch (err: unknown) {
     logRoute("error", "POST /api/public/evaluate/:token error:" + " " + (err instanceof Error ? err.message : String(err)));
     res.status(500).json({ message: "Internal server error" });
   }
@@ -1338,7 +1338,7 @@ router.get("/api/public/benchmark-stats", async (_req, res) => {
       metrics,
       humanEvalStats: null,
     });
-  } catch (err: any) {
+  } catch (err: unknown) {
     logRoute("error", "[PUBLIC] Error fetching benchmark stats:" + " " + (err instanceof Error ? err.message : String(err)));
     res.status(500).json({ message: "Internal server error." });
   }
@@ -1355,9 +1355,9 @@ router.get("/api/benchmark-harness/families", async (req, res) => {
     await ensureBenchmarkDataSeeded();
     const families = await storage.getBenchmarkFamilies();
     res.json({ families });
-  } catch (err: any) {
+  } catch (err: unknown) {
     logRoute("error", "[benchmark-harness] GET /families error:" + " " + (err instanceof Error ? err.message : String(err)));
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
   }
 });
 
@@ -1368,8 +1368,8 @@ router.get("/api/benchmark-harness/families/:key", async (req, res) => {
     if (!family) return res.status(404).json({ error: "Family not found" });
     const cases = await storage.getBenchmarkCaseItemsByFamilyId(family.id);
     res.json({ family, cases });
-  } catch (err: any) {
-    res.status(500).json({ error: err.message });
+  } catch (err: unknown) {
+    res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
   }
 });
 
@@ -1378,8 +1378,8 @@ router.get("/api/benchmark-harness/cases", async (req, res) => {
   try {
     const cases = await storage.getBenchmarkCaseItems();
     res.json({ cases });
-  } catch (err: any) {
-    res.status(500).json({ error: err.message });
+  } catch (err: unknown) {
+    res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
   }
 });
 
@@ -1399,8 +1399,8 @@ router.post("/api/benchmark-harness/cases/promote", async (req, res) => {
       sourceRunId: sourceRunId ?? null,
     });
     res.json({ result });
-  } catch (err: any) {
-    res.status(500).json({ error: err.message });
+  } catch (err: unknown) {
+    res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
   }
 });
 
@@ -1410,8 +1410,8 @@ router.get("/api/benchmark-harness/runs", async (req, res) => {
     const limit = parseInt(req.query.limit as string) || 20;
     const runs = await storage.listRegressionBenchmarkRuns(limit);
     res.json({ runs });
-  } catch (err: any) {
-    res.status(500).json({ error: err.message });
+  } catch (err: unknown) {
+    res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
   }
 });
 
@@ -1425,8 +1425,8 @@ router.get("/api/benchmark-harness/runs/:id", async (req, res) => {
     const caseResults = await storage.getBenchmarkCaseResultsByRun(id);
     const report = await storage.getPatchImpactReportByRun(id);
     res.json({ run, familyResults, caseResults, report });
-  } catch (err: any) {
-    res.status(500).json({ error: err.message });
+  } catch (err: unknown) {
+    res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
   }
 });
 
@@ -1443,9 +1443,9 @@ router.post("/api/benchmark-harness/runs", async (req, res) => {
       runAllFamilies: runAllFamilies ?? false,
     });
     res.json({ result });
-  } catch (err: any) {
+  } catch (err: unknown) {
     logRoute("error", "[benchmark-harness] POST /runs error:" + " " + (err instanceof Error ? err.message : String(err)));
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
   }
 });
 
@@ -1455,8 +1455,8 @@ router.get("/api/benchmark-harness/reports", async (req, res) => {
     const limit = parseInt(req.query.limit as string) || 20;
     const reports = await storage.listPatchImpactReports(limit);
     res.json({ reports });
-  } catch (err: any) {
-    res.status(500).json({ error: err.message });
+  } catch (err: unknown) {
+    res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
   }
 });
 
@@ -1467,8 +1467,8 @@ router.get("/api/benchmark-harness/reports/:id", async (req, res) => {
     const report = await storage.getPatchImpactReport(id);
     if (!report) return res.status(404).json({ error: "Report not found" });
     res.json({ report });
-  } catch (err: any) {
-    res.status(500).json({ error: err.message });
+  } catch (err: unknown) {
+    res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
   }
 });
 
@@ -1478,8 +1478,8 @@ router.get("/api/benchmark-harness/promotions", async (req, res) => {
     const limit = parseInt(req.query.limit as string) || 50;
     const records = await storage.listFailurePromotionRecords(limit);
     res.json({ records });
-  } catch (err: any) {
-    res.status(500).json({ error: err.message });
+  } catch (err: unknown) {
+    res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
   }
 });
 
@@ -1490,8 +1490,8 @@ router.get("/api/benchmark-harness/longitudinal/:familyKey", async (req, res) =>
     const lastN = parseInt(req.query.lastN as string) || 10;
     const metrics = await storage.getLongitudinalMetricsByFamily(familyKey, lastN);
     res.json({ metrics });
-  } catch (err: any) {
-    res.status(500).json({ error: err.message });
+  } catch (err: unknown) {
+    res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
   }
 });
 
@@ -1833,8 +1833,8 @@ router.get("/api/report/waste-pdf", async (_req, res) => {
       );
 
     doc.end();
-  } catch (err: any) {
-    logRoute("error", "[waste-pdf] PDF generation failed:" + " " + (err.message instanceof Error ? err.message.message : String(err.message)));
+  } catch (err: unknown) {
+    logRoute("error", "[waste-pdf] PDF generation failed:" + " " + (err instanceof Error ? err.message : String(err)));
     if (!res.headersSent) {
       res.status(500).json({ error: "PDF generation failed" });
     }
