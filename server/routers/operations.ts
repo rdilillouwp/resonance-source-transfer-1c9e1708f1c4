@@ -11,6 +11,72 @@ import { injectRetrospectiveFailure, precomputeInjectionSignatures, type Failure
 
 const router = Router();
 
+// ── Per-query row interfaces for raw SQL results ───────────────────────────
+
+interface ModelCostRow {
+  model: unknown;
+  prompt_tokens: unknown;
+  completion_tokens: unknown;
+}
+
+interface LatencySummaryRow {
+  duration_seconds: unknown;
+}
+
+interface PhaseSkipRow {
+  session_id: unknown;
+  route_profile: unknown;
+  route_length: unknown;
+}
+
+interface RouteRow {
+  route_profile: unknown;
+  session_count: unknown;
+  sessions_with_data: unknown;
+  total_prompt_tokens: unknown;
+  total_completion_tokens: unknown;
+}
+
+interface PhaseAggRow {
+  phaseId: unknown;
+  phaseName: unknown;
+  model: unknown;
+  provider: unknown;
+  promptTokens: unknown;
+  completionTokens: unknown;
+  retries: unknown;
+  status: unknown;
+  createdAt: unknown;
+}
+
+interface SessionRow {
+  id: unknown;
+  status: unknown;
+  provider: unknown;
+  route_profile: unknown;
+  created_at: unknown;
+  updated_at: unknown;
+  duration_seconds: unknown;
+  route_length: unknown;
+  phases: unknown;
+}
+
+interface ModelUsageRow {
+  model: unknown;
+  provider: unknown;
+  call_count: unknown;
+  total_prompt_tokens: unknown;
+  total_completion_tokens: unknown;
+}
+
+interface TrendRow {
+  day: unknown;
+  session_count: unknown;
+  total_prompt_tokens: unknown;
+  total_completion_tokens: unknown;
+  phase_calls: unknown;
+}
+
 // ── Operations Dashboard (Cost & Speed) ────────────────────────────────────
 router.get("/api/admin/operations/summary", async (req, res) => {
   if (!(await requireAdminToken(req, res))) return;
@@ -81,28 +147,28 @@ router.get("/api/admin/operations/summary", async (req, res) => {
         AND a.details->>'promptTokens' IS NOT NULL
       GROUP BY COALESCE(a.details->>'model', 'gpt-4o')
     `);
-    const modelCostRows = (modelCostResult as { rows: Record<string, unknown>[] }).rows || [];
-    const totalCost = modelCostRows.reduce((sum: number, r: any) => {
-      return sum + estimateCost(parseInt(r.prompt_tokens || "0", 10), parseInt(r.completion_tokens || "0", 10), r.model);
+    const modelCostRows = (modelCostResult as unknown as { rows: ModelCostRow[] }).rows || [];
+    const totalCost = modelCostRows.reduce((sum: number, r: ModelCostRow) => {
+      return sum + estimateCost(parseInt(String(r.prompt_tokens ?? "0"), 10), parseInt(String(r.completion_tokens ?? "0"), 10), String(r.model ?? "gpt-4o"));
     }, 0);
     const avgCostPerSession = totalSessions > 0 ? totalCost / totalSessions : 0;
 
-    const latencyRows = (latencyResult as { rows: Record<string, unknown>[] }).rows || [];
-    const validLatencies = latencyRows.filter((r: any) => parseFloat(r.duration_seconds) > 0 && parseFloat(r.duration_seconds) < 7200);
+    const latencyRows = (latencyResult as unknown as { rows: LatencySummaryRow[] }).rows || [];
+    const validLatencies = latencyRows.filter((r: LatencySummaryRow) => parseFloat(String(r.duration_seconds ?? "0")) > 0 && parseFloat(String(r.duration_seconds ?? "0")) < 7200);
     const avgLatencySeconds = validLatencies.length > 0
-      ? validLatencies.reduce((sum: number, r: any) => sum + parseFloat(r.duration_seconds), 0) / validLatencies.length
+      ? validLatencies.reduce((sum: number, r: LatencySummaryRow) => sum + parseFloat(String(r.duration_seconds ?? "0")), 0) / validLatencies.length
       : 0;
 
     const protocolDef = loadProtocolDefinition();
-    const totalAllPhases = protocolDef.phases.filter((p: any) => p.order != null && p.id).length;
-    const skipRows = (phaseSkipResult as { rows: Record<string, unknown>[] }).rows || [];
+    const totalAllPhases = protocolDef.phases.filter((p: { order?: number | null; id?: string | null }) => p.order != null && p.id).length;
+    const skipRows = (phaseSkipResult as unknown as { rows: PhaseSkipRow[] }).rows || [];
     const avgRouteLength = skipRows.length > 0
-      ? skipRows.reduce((sum: number, r: any) => sum + parseInt(r.route_length || "0", 10), 0) / skipRows.length
+      ? skipRows.reduce((sum: number, r: PhaseSkipRow) => sum + parseInt(String(r.route_length ?? "0"), 10), 0) / skipRows.length
       : totalAllPhases;
     const avgSkippedPhases = totalAllPhases - avgRouteLength;
     const skipRate = totalAllPhases > 0 ? avgSkippedPhases / totalAllPhases : 0;
 
-    const routeRows = (routeResult as { rows: Record<string, unknown>[] }).rows || [];
+    const routeRows = (routeResult as unknown as { rows: RouteRow[] }).rows || [];
     const routeCostResult = await db.execute(sql`
       SELECT
         s.route_profile,
@@ -123,16 +189,16 @@ router.get("/api/admin/operations/summary", async (req, res) => {
       const cost = estimateCost(parseInt(String(r.prompt_tokens ?? "0"), 10), parseInt(String(r.completion_tokens ?? "0"), 10), String(r.model ?? "gpt-4o"));
       routeCostMap.set(rp, (routeCostMap.get(rp) || 0) + cost);
     }
-    const routeProfiles = routeRows.map((r: any) => {
-      const rp = r.route_profile || "unknown";
-      const sessionCount = parseInt(r.session_count || "0", 10);
-      const sessionsWithData = parseInt(r.sessions_with_data || "0", 10);
+    const routeProfiles = routeRows.map((r: RouteRow) => {
+      const rp = String(r.route_profile ?? "unknown");
+      const sessionCount = parseInt(String(r.session_count ?? "0"), 10);
+      const sessionsWithData = parseInt(String(r.sessions_with_data ?? "0"), 10);
       const totalCostForRoute = routeCostMap.get(rp) || 0;
       return {
         routeProfile: rp,
         sessionCount,
-        totalPromptTokens: parseInt(r.total_prompt_tokens || "0", 10),
-        totalCompletionTokens: parseInt(r.total_completion_tokens || "0", 10),
+        totalPromptTokens: parseInt(String(r.total_prompt_tokens ?? "0"), 10),
+        totalCompletionTokens: parseInt(String(r.total_completion_tokens ?? "0"), 10),
         avgCost: sessionsWithData > 0 ? totalCostForRoute / sessionsWithData : 0,
       };
     });
@@ -198,8 +264,8 @@ router.get("/api/admin/operations/sessions", async (req, res) => {
 
     const { estimateCost } = await import("../lib/pricing-lookup");
 
-    const rows = ((result as { rows: Record<string, unknown>[] }).rows || []).map((r: any) => {
-      const phases = (r.phases || []).map((p: any) => {
+    const rows = ((result as unknown as { rows: SessionRow[] }).rows || []).map((r: SessionRow) => {
+      const phases = (Array.isArray(r.phases) ? (r.phases as PhaseAggRow[]) : []).map((p: PhaseAggRow) => {
         const pt = typeof p.promptTokens === "number" ? p.promptTokens : 0;
         const ct = typeof p.completionTokens === "number" ? p.completionTokens : 0;
         return {
@@ -207,13 +273,13 @@ router.get("/api/admin/operations/sessions", async (req, res) => {
           promptTokens: pt,
           completionTokens: ct,
           estimatedCost: (pt > 0 || ct > 0)
-            ? estimateCost(pt, ct, p.model || "gpt-4o")
+            ? estimateCost(pt, ct, String(p.model ?? "gpt-4o"))
             : 0,
         };
       });
-      const totalPrompt = phases.reduce((s: number, p: any) => s + (p.promptTokens || 0), 0);
-      const totalCompletion = phases.reduce((s: number, p: any) => s + (p.completionTokens || 0), 0);
-      const totalCost = phases.reduce((s: number, p: any) => s + (p.estimatedCost || 0), 0);
+      const totalPrompt = phases.reduce((s: number, p) => s + (typeof p.promptTokens === "number" ? p.promptTokens : 0), 0);
+      const totalCompletion = phases.reduce((s: number, p) => s + (typeof p.completionTokens === "number" ? p.completionTokens : 0), 0);
+      const totalCost = phases.reduce((s: number, p) => s + (typeof p.estimatedCost === "number" ? p.estimatedCost : 0), 0);
 
       return {
         id: r.id,
@@ -222,8 +288,8 @@ router.get("/api/admin/operations/sessions", async (req, res) => {
         routeProfile: r.route_profile,
         createdAt: r.created_at,
         updatedAt: r.updated_at,
-        durationSeconds: parseFloat(r.duration_seconds || "0"),
-        routeLength: parseInt(r.route_length || "0", 10),
+        durationSeconds: parseFloat(String(r.duration_seconds ?? "0")),
+        routeLength: parseInt(String(r.route_length ?? "0"), 10),
         totalPromptTokens: totalPrompt,
         totalCompletionTokens: totalCompletion,
         totalCost,
@@ -257,16 +323,16 @@ router.get("/api/admin/operations/models", async (req, res) => {
 
     const { estimateCost, getModelPricing } = await import("../lib/pricing-lookup");
 
-    const rows = ((result as { rows: Record<string, unknown>[] }).rows || []).map((r: any) => {
-      const promptTokens = parseInt(r.total_prompt_tokens || "0", 10);
-      const completionTokens = parseInt(r.total_completion_tokens || "0", 10);
-      const modelName = r.model || "unknown";
+    const rows = ((result as unknown as { rows: ModelUsageRow[] }).rows || []).map((r: ModelUsageRow) => {
+      const promptTokens = parseInt(String(r.total_prompt_tokens ?? "0"), 10);
+      const completionTokens = parseInt(String(r.total_completion_tokens ?? "0"), 10);
+      const modelName = String(r.model ?? "unknown");
       const pricing = getModelPricing(modelName);
       return {
         model: modelName,
         displayName: pricing.displayName,
-        provider: r.provider || pricing.provider,
-        callCount: parseInt(r.call_count || "0", 10),
+        provider: r.provider != null ? String(r.provider) : pricing.provider,
+        callCount: parseInt(String(r.call_count ?? "0"), 10),
         totalPromptTokens: promptTokens,
         totalCompletionTokens: completionTokens,
         totalTokens: promptTokens + completionTokens,
@@ -340,14 +406,14 @@ router.get("/api/admin/operations/trends", async (req, res) => {
       dayCostMap.set(dayStr, (dayCostMap.get(dayStr) || 0) + cost);
     }
 
-    const rows = ((sessionCountResult as { rows: Record<string, unknown>[] }).rows || []).map((r: any) => {
+    const rows = ((sessionCountResult as unknown as { rows: TrendRow[] }).rows || []).map((r: TrendRow) => {
       const dayStr = r.day instanceof Date ? r.day.toISOString().split("T")[0] : String(r.day);
       return {
         day: dayStr,
-        sessionCount: parseInt(r.session_count || "0", 10),
-        totalPromptTokens: parseInt(r.total_prompt_tokens || "0", 10),
-        totalCompletionTokens: parseInt(r.total_completion_tokens || "0", 10),
-        phaseCalls: parseInt(r.phase_calls || "0", 10),
+        sessionCount: parseInt(String(r.session_count ?? "0"), 10),
+        totalPromptTokens: parseInt(String(r.total_prompt_tokens ?? "0"), 10),
+        totalCompletionTokens: parseInt(String(r.total_completion_tokens ?? "0"), 10),
+        phaseCalls: parseInt(String(r.phase_calls ?? "0"), 10),
         estimatedCost: dayCostMap.get(dayStr) || 0,
         avgLatencySeconds: latencyMap.get(dayStr) ?? null,
       };
