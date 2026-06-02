@@ -49,7 +49,7 @@ export function RecentSessionsPopover({ accessToken, maxUses }: RecentSessionsPo
   const isMultiUseInvite = maxUses !== null && maxUses > 1;
   const showRecent = isAccountAuth || (accessToken && isMultiUseInvite);
 
-  const { data: sessions } = useQuery<{ sessions: RecentSession[] }>({
+  const { data: sessions, isLoading: isSessionsLoading } = useQuery<{ sessions: RecentSession[] }>({
     queryKey: ["/api/public/session-history"],
     enabled: !!showRecent && (!!accessToken || isAccountAuth),
     staleTime: 30000,
@@ -58,7 +58,7 @@ export function RecentSessionsPopover({ accessToken, maxUses }: RecentSessionsPo
   if (!showRecent) return null;
 
   const recentSessions = sessions?.sessions?.slice(0, 8) ?? [];
-  if (recentSessions.length === 0) return null;
+  const hasResolved = !isSessionsLoading && sessions !== undefined;
 
   return (
     <div className="relative">
@@ -116,6 +116,17 @@ export function RecentSessionsPopover({ accessToken, maxUses }: RecentSessionsPo
               </span>
             </div>
             <div className="overflow-y-auto" style={{ maxHeight: "270px" }}>
+              {hasResolved && recentSessions.length === 0 && (
+                <div
+                  className="flex flex-col items-center justify-center py-8 px-4 text-center"
+                  data-testid="text-no-recent-sessions"
+                >
+                  <Clock className="w-5 h-5 mb-2" style={{ color: "rgba(0,229,255,0.25)" }} />
+                  <p className="text-[11px] font-mono" style={{ color: "rgba(229,233,240,0.35)" }}>
+                    No recent sessions
+                  </p>
+                </div>
+              )}
               {recentSessions.map(session => (
                 <button
                   key={session.id}

@@ -97,6 +97,7 @@ export default function LoginPage() {
                   <Input
                     data-testid="input-login-password"
                     type={showPassword ? "text" : "password"}
+                    autoComplete="current-password"
                     placeholder="Your password"
                     value={password}
                     onChange={e => setPassword(e.target.value)}

@@ -3,10 +3,10 @@ import { useRuntimeStats } from "@/hooks/use-runtime-stats";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
-import { Shield, CheckCheck, CheckCircle2 } from "lucide-react";
+import { Shield, CheckCheck, CheckCircle2, Loader2, AlertCircle } from "lucide-react";
 
 export function TermsModal({ onAccept }: { onAccept: () => void }) {
-  const { tierTimes } = useRuntimeStats();
+  const { tierTimes, isLoading: isStatsLoading, isError: isStatsError } = useRuntimeStats();
 
   return (
     <div
@@ -36,24 +36,38 @@ export function TermsModal({ onAccept }: { onAccept: () => void }) {
           <p className="text-[12px] sm:text-xs text-white/65 leading-relaxed">
             This tool uses an automated review process to analyse and structure your content. All submissions are processed, logged, and reviewed for quality and compliance.
           </p>
-          <div className="rounded-lg px-2.5 py-2 sm:px-3 sm:py-2.5 space-y-2 sm:space-y-2.5" style={{ border: "1px solid rgba(0,229,255,0.10)", background: "rgba(0,229,255,0.03)" }}>
+          <div className="rounded-lg px-2.5 py-2 sm:px-3 sm:py-2.5 space-y-2 sm:space-y-2.5" style={{ border: "1px solid rgba(0,229,255,0.10)", background: "rgba(0,229,255,0.03)" }} data-testid="terms-runtime-stats">
             <p className="text-[12px] sm:text-xs text-white/70 leading-relaxed">
               Each submission is thoroughly analyzed before output is released. Expected runtime depends on which analysis type you select:
             </p>
-            <div className="space-y-1.5">
-              <div className="flex items-center justify-between text-[12px] font-mono">
-                <span className="text-white/55">Psychology / Personal</span>
-                <span className="font-bold" style={{ color: "rgba(0,229,255,0.88)" }}>{tierTimes.psych.min}–{tierTimes.psych.max} min</span>
+            {isStatsLoading ? (
+              <div className="flex items-center justify-center py-3 gap-2" data-testid="terms-stats-loading">
+                <Loader2 className="w-3.5 h-3.5 animate-spin" style={{ color: "rgba(0,229,255,0.5)" }} />
+                <span className="text-[11px] font-mono" style={{ color: "rgba(229,233,240,0.35)" }}>Loading estimates…</span>
               </div>
-              <div className="flex items-center justify-between text-[12px] font-mono">
-                <span className="text-white/55">Creative / Symbolic</span>
-                <span className="text-amber-400 font-bold">{tierTimes.creative.min}–{tierTimes.creative.max} min</span>
+            ) : isStatsError ? (
+              <div className="flex items-center gap-2 py-2" data-testid="terms-stats-error">
+                <AlertCircle className="w-3.5 h-3.5 shrink-0" style={{ color: "rgba(239,68,68,0.6)" }} />
+                <span className="text-[11px] font-mono" style={{ color: "rgba(239,68,68,0.6)" }}>
+                  Runtime estimates unavailable — typical range is 3–8 minutes.
+                </span>
               </div>
-              <div className="flex items-center justify-between text-[12px] font-mono">
-                <span className="text-white/55">Full / Investigative</span>
-                <span className="font-bold" style={{ color: "#00e5ff" }}>{tierTimes.full.min}–{tierTimes.full.max} min</span>
+            ) : (
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between text-[12px] font-mono">
+                  <span className="text-white/55">Psychology / Personal</span>
+                  <span className="font-bold" style={{ color: "rgba(0,229,255,0.88)" }}>{tierTimes.psych.min}–{tierTimes.psych.max} min</span>
+                </div>
+                <div className="flex items-center justify-between text-[12px] font-mono">
+                  <span className="text-white/55">Creative / Symbolic</span>
+                  <span className="text-amber-400 font-bold">{tierTimes.creative.min}–{tierTimes.creative.max} min</span>
+                </div>
+                <div className="flex items-center justify-between text-[12px] font-mono">
+                  <span className="text-white/55">Full / Investigative</span>
+                  <span className="font-bold" style={{ color: "#00e5ff" }}>{tierTimes.full.min}–{tierTimes.full.max} min</span>
+                </div>
               </div>
-            </div>
+            )}
             <p className="text-[12px] font-mono text-white/55 leading-relaxed">
               Complex content pushes runtime toward the upper end.
             </p>

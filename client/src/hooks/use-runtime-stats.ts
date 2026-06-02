@@ -32,7 +32,7 @@ const DEFAULT_TIMES: Record<RouteTier, { min: number; max: number }> = {
 };
 
 export function useRuntimeStats() {
-  const { data: stats } = useQuery<RuntimeStatsResponse>({
+  const { data: stats, isLoading, isError } = useQuery<RuntimeStatsResponse>({
     queryKey: ["/api/runtime-stats"],
     staleTime: 5 * 60 * 1000,
     refetchOnWindowFocus: false,
@@ -69,5 +69,5 @@ export function useRuntimeStats() {
     };
   });
 
-  return { categories, tierTimes };
+  return { categories, tierTimes, isLoading, isError };
 }

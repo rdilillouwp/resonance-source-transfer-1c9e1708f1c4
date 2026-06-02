@@ -231,10 +231,10 @@ export default function SessionRunner() {
     }
   }, [sessionId]);
 
-  const { data: session, isLoading: isSessionLoading, dataUpdatedAt: sessionUpdatedAt } = useSession(sessionId);
+  const { data: session, isLoading: isSessionLoading, error: sessionError, refetch: refetchSession, dataUpdatedAt: sessionUpdatedAt } = useSession(sessionId);
   const { data: protocol, isLoading: isProtocolLoading } = useProtocol(session?.protocolId || 0);
   const { data: logs, isLoading: isLogsLoading } = useLogs(sessionId);
-  const { data: phaseExecutions } = usePhaseExecutions(sessionId);
+  const { data: phaseExecutions, error: phaseExecutionsError, refetch: refetchPhaseExecutions } = usePhaseExecutions(sessionId);
   const { data: telemetryData, isLoading: isTelemetryLoading } = useQuery<AdminSequentialRunTelemetryResponse>({
     queryKey: [api.admin.sequentialRun.telemetry.path, sessionId],
     queryFn: async () => {
@@ -613,6 +613,27 @@ export default function SessionRunner() {
           {Array.from({ length: 4 }).map((_, i) => (
             <Skeleton key={i} className="h-12 w-full rounded-lg" />
           ))}
+        </div>
+      </div>
+    );
+  }
+
+  if (sessionError) {
+    return (
+      <div className="flex flex-col items-center justify-center min-h-[400px] text-center space-y-4 p-6" data-testid="card-session-error">
+        <AlertCircle className="w-12 h-12 text-destructive" />
+        <div className="space-y-1">
+          <h2 className="text-xl font-bold">Failed to Load Session</h2>
+          <p className="text-sm text-muted-foreground font-mono">
+            {sessionError instanceof Error ? sessionError.message : "An unexpected error occurred while loading this session."}
+          </p>
+        </div>
+        <div className="flex items-center gap-3">
+          <Button variant="outline" onClick={() => refetchSession()} data-testid="button-retry-session">
+            <RefreshCw className="w-4 h-4 mr-2" />
+            Retry
+          </Button>
+          <Link href="/sessions"><Button variant="ghost">Back to Sessions</Button></Link>
         </div>
       </div>
     );
@@ -1829,6 +1850,25 @@ export default function SessionRunner() {
               baselineSourceType={(session as { baselineSourceType?: string | null }).baselineSourceType ?? null}
             />
           </div>
+        )}
+
+        {/* Phase executions fetch error */}
+        {phaseExecutionsError && (
+          <Card className="glass-panel border-amber-500/30 bg-amber-950/10" data-testid="card-phase-executions-error">
+            <CardContent className="p-4 flex items-center justify-between gap-4">
+              <div className="flex items-center gap-3 min-w-0">
+                <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
+                <p className="text-xs font-mono text-amber-300/80">
+                  Phase data failed to load.{" "}
+                  {phaseExecutionsError instanceof Error ? phaseExecutionsError.message : "An error occurred."}
+                </p>
+              </div>
+              <Button variant="outline" size="sm" className="shrink-0 text-xs border-amber-500/30 text-amber-300/80 hover:bg-amber-950/20" onClick={() => refetchPhaseExecutions()} data-testid="button-retry-phase-executions">
+                <RefreshCw className="w-3 h-3 mr-1.5" />
+                Retry
+              </Button>
+            </CardContent>
+          </Card>
         )}
 
         {/* All phase outputs - collapsible */}

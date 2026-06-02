@@ -113,6 +113,7 @@ export default function RegisterPage() {
               <Input
                 data-testid="input-register-password"
                 type={showPassword ? "text" : "password"}
+                autoComplete="new-password"
                 placeholder="Min. 8 characters"
                 value={password}
                 onChange={e => setPassword(e.target.value)}
