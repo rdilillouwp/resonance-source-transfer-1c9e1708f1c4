@@ -870,6 +870,7 @@ function _resolveFinalPublicAnswerImpl(
         assumptions: assumptions ?? [],
         confidenceBand: confidenceBand ?? "LOW",
         preBakedDecisionFrame: options.preBakedFromSynth ?? undefined,
+        synthesizedOutput: synthesizedOutput ?? undefined,
       });
 
       // Task #995 — single-shared-helper contract: recovery-log assembly
@@ -1007,6 +1008,7 @@ function _resolveFinalPublicAnswerImpl(
                 : ["The decision frame as stated is the operative one"],
               confidenceBand: confidenceBand ?? "LOW",
               preBakedDecisionFrame: options.preBakedFromSynth ?? undefined,
+              synthesizedOutput: synthesizedOutput ?? undefined,
             });
             if (retryOutcome.kind === "advisory") {
               const body = renderAdvisoryArtifactAsUserAnswer(retryOutcome.artifact);

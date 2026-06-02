@@ -993,6 +993,7 @@ export async function finalizeSession(
                 : subjectMissingAtGate
                   ? "SUBJECT_MATTER_MISSING_BEYOND_RECOVERY"
                   : null,
+            synthesizedOutput: preFinalizeSession?.synthesizedOutput ?? undefined,
           });
           // Task #995 — phase-gate path now persists the same shared
           // DecisionRecoveryLog telemetry the resolver path emits, so
@@ -4900,6 +4901,7 @@ Return ONLY the question text, nothing else.`,
             structurallyIncoherent: false,
             subjectMissingBeyondRecovery: false,
             strictWithholdReasonCode: null,
+            synthesizedOutput: deliverySession?.synthesizedOutput ?? undefined,
           });
           gateFailRecoveryLog = buildDecisionRecoveryLog({
             shape,

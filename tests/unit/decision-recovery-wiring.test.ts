@@ -23,7 +23,10 @@ import {
   type AdvisoryArtifact,
 } from "../../shared/decision-recovery-contract";
 import { evaluateAnswerability } from "../../server/lib/runtime/output/answerability-evaluator";
-import { recoverDecisionUnderUncertainty } from "../../server/lib/runtime/decision-recovery";
+import {
+  recoverDecisionUnderUncertainty,
+  CANNED_LEAN_FALLBACK,
+} from "../../server/lib/runtime/decision-recovery";
 
 // LITERAL #994 hardlock prompt texts (from
 // reports/archive/stress-tests/STRESS_8PROMPTS_REPORT.md). Acceptance is
@@ -624,6 +627,81 @@ describe("Task #995 — decision-recovery wiring", () => {
         detectDecisionShape("Our microservices keep cascading. Fix it.")?.kind,
       ).toBe("remediation");
       expect(detectDecisionShape("the capital of germany")).toBeNull();
+    });
+  });
+
+  // ─────────────────────────────────────────────────────────────────────
+  // RC-B wiring — Task #1806
+  //
+  // Confirms that when synthesizedOutput is substantive and support signals
+  // are empty, pickLean() derives a sentence from the synthesized body
+  // rather than emitting CANNED_LEAN_FALLBACK. This exercises the RC-B
+  // path added by Task #1796 now that all 4 call sites pass the field.
+  // ─────────────────────────────────────────────────────────────────────
+  describe("RC-B wiring — synthesizedOutput drives pickLean when signals are empty", () => {
+    const SUBSTANTIVE_SYNTH =
+      "Bottom line: proceed with the conditional offer. The financial projections " +
+      "are sound and the integration risk is manageable given the current runway. " +
+      "The acquisition target presents no pending litigation and cash-flow is strong.";
+
+    it("recommendedAction is NOT CANNED_LEAN_FALLBACK when synthesizedOutput is substantive and signals are empty", () => {
+      const outcome = recoverDecisionUnderUncertainty({
+        promptText: "Should I proceed with the acquisition offer?",
+        confidenceBand: "LOW",
+        missingInputs: [],
+        supportSignals: [],
+        weaknessSignals: [],
+        synthesizedOutput: SUBSTANTIVE_SYNTH,
+      });
+      expect(outcome.kind).toBe("advisory");
+      if (outcome.kind === "advisory") {
+        expect(outcome.artifact.recommendedAction).not.toBe(CANNED_LEAN_FALLBACK);
+        expect(outcome.artifact.recommendedAction.length).toBeGreaterThan(10);
+      }
+    });
+
+    it("recommendedAction IS CANNED_LEAN_FALLBACK when synthesizedOutput is absent and signals are empty", () => {
+      const outcome = recoverDecisionUnderUncertainty({
+        promptText: "Should I proceed with the acquisition offer?",
+        confidenceBand: "LOW",
+        missingInputs: [],
+        supportSignals: [],
+        weaknessSignals: [],
+      });
+      expect(outcome.kind).toBe("advisory");
+      if (outcome.kind === "advisory") {
+        expect(outcome.artifact.recommendedAction).toBe(CANNED_LEAN_FALLBACK);
+      }
+    });
+
+    it("recommendedAction is NOT CANNED_LEAN_FALLBACK when synthesizedOutput is substantive even without preBaked fields", () => {
+      const outcome = recoverDecisionUnderUncertainty({
+        promptText: "We have two acquisition offers on the table — which should we take?",
+        confidenceBand: "LOW",
+        missingInputs: ["valuation multiples", "integration complexity"],
+        supportSignals: [],
+        weaknessSignals: [],
+        synthesizedOutput: SUBSTANTIVE_SYNTH,
+      });
+      expect(outcome.kind).toBe("advisory");
+      if (outcome.kind === "advisory") {
+        expect(outcome.artifact.recommendedAction).not.toBe(CANNED_LEAN_FALLBACK);
+      }
+    });
+
+    it("synthesizedOutput shorter than 50 chars still falls back to CANNED_LEAN_FALLBACK", () => {
+      const outcome = recoverDecisionUnderUncertainty({
+        promptText: "Should I proceed with the acquisition offer?",
+        confidenceBand: "LOW",
+        missingInputs: [],
+        supportSignals: [],
+        weaknessSignals: [],
+        synthesizedOutput: "Too short.",
+      });
+      expect(outcome.kind).toBe("advisory");
+      if (outcome.kind === "advisory") {
+        expect(outcome.artifact.recommendedAction).toBe(CANNED_LEAN_FALLBACK);
+      }
     });
   });
 });
