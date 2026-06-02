@@ -2,7 +2,14 @@ import { Router } from "express";
 import { logRoute } from "../lib/logging/route-logger";
 import { storage } from "../storage";
 import { requireAdminToken, logApiError } from "../lib/http/helpers";
-import type { CrossRunPattern } from "@shared/schema";
+import type { CrossRunPattern, Session } from "@shared/schema";
+
+interface RawBehavioralEventInput {
+  signalType?: unknown;
+  signalValue?: unknown;
+  elementId?: unknown;
+  metadata?: unknown;
+}
 
 const router = Router();
 
@@ -135,7 +142,7 @@ router.post("/api/admin/analysis/backfill", async (req, res) => {
   if (!(await requireAdminToken(req, res))) return;
   try {
     const allSessions = await storage.getSessions();
-    const completedSessions = allSessions.filter((s: any) => s.status === "completed");
+    const completedSessions = allSessions.filter((s: Session) => s.status === "completed");
 
     const existingAuditLogs = await storage.getAuditLogs();
     const allEngines = ["emergence_detection", "cross_run_pattern_detection", "resonance_pattern_extraction"];
@@ -148,7 +155,7 @@ router.post("/api/admin/analysis/backfill", async (req, res) => {
       }
     }
 
-    const needsWork = completedSessions.filter((s: any) => {
+    const needsWork = completedSessions.filter((s: Session) => {
       const done = sessionEngineMap.get(s.id);
       return !done || allEngines.some(e => !done.has(e));
     });
@@ -263,12 +270,12 @@ router.post("/api/admin/sessions/:id/behavioral-events", async (req, res) => {
     if (!Array.isArray(events) || events.length === 0) {
       return res.status(400).json({ message: "events array required" });
     }
-    const insertData = events.slice(0, 100).map((e: any) => ({
+    const insertData = (events as RawBehavioralEventInput[]).slice(0, 100).map((e) => ({
       sessionId,
       signalType: String(e.signalType || ""),
       signalValue: e.signalValue != null ? String(e.signalValue) : undefined,
-      elementId: e.elementId || undefined,
-      metadata: e.metadata || undefined,
+      elementId: e.elementId != null ? String(e.elementId) : undefined,
+      metadata: e.metadata != null ? e.metadata : undefined,
     }));
     const created = await storage.createBehavioralEvents(insertData);
     res.json({ count: created.length });

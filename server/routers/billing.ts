@@ -4,7 +4,7 @@ import { z } from "zod";
 import { storage } from "../storage";
 import { db } from "../db";
 import { sql, eq } from "drizzle-orm";
-import { auditLogs, creditsLedger, organizations, type InsertCreditPack } from "@shared/schema";
+import { auditLogs, creditsLedger, organizations, type InsertCreditPack, type BillingApiKey, type Organization } from "@shared/schema";
 import { requireAdminToken, requireSessionToken, logApiError, getSessionToken } from "../lib/http/helpers";
 import { isPaypalConfigured, createOrder, captureOrder, checkPaypalHealth, validateCapturedAmount } from "../lib/paypal-service";
 
@@ -109,7 +109,7 @@ router.get("/api/admin/billing/orgs/:id", async (req, res) => {
     const org = await storage.getBillingOrg(id);
     if (!org) return res.status(404).json({ message: "Organization not found" });
     const rawKeys = await storage.listBillingApiKeys(org.id);
-    const keys = rawKeys.map((k: any) => { const { keyHash, ...safe } = k; return safe; });
+    const keys = rawKeys.map((k: BillingApiKey) => { const { keyHash, ...safe } = k; return safe; });
     const events = await storage.listBillingEvents(org.id, 50);
     const ledger = await storage.listCreditsLedger(org.id, 50);
     res.json({ org, keys, events, ledger });
@@ -887,8 +887,8 @@ router.get("/api/admin/billing/org-subscriptions", async (req, res) => {
     const orgs = await storage.listOrganizations();
     const withPlans = await Promise.all(
       orgs
-        .filter((o: any) => o.subscriptionPlanSlug)
-        .map(async (o: any) => {
+        .filter((o: Organization) => o.subscriptionPlanSlug)
+        .map(async (o: Organization) => {
           const plan = await storage.getSubscriptionPlanBySlug(o.subscriptionPlanSlug!);
           const balance = await storage.getApiCreditsBalance(o.id);
           return {

@@ -9,7 +9,7 @@ import { compressOutput, DisplayMode } from "../lib/runtime/output-compression-e
 import { sanitizeProtocolOutput } from "../lib/output-sanitizer";
 import { bindGate } from "../lib/background/lifecycle";
 import { ALL_PHASE_IDS } from "@shared/constants";
-import type { AuditLog, PhaseExecution } from "@shared/schema";
+import type { AuditLog, PhaseExecution, EmergentFunction, CrossRunPattern, Session } from "@shared/schema";
 
 const router = Router();
 
@@ -333,7 +333,7 @@ router.post("/api/admin/explain/session/:id", async (req, res) => {
     const phaseExecs = await storage.getPhaseExecutions(sessionId).catch(err => { logRoute("error", `[SPINE] Failed to get phase executions:`, err); return []; });
     const auditLogs = await storage.getAuditLogs(sessionId, 100).catch(err => { logRoute("error", `[SPINE] Failed to get audit logs:`, err); return []; });
     const emergentFns = await storage.getEmergentFunctions().catch(err => { logRoute("error", `[SPINE] Failed to get emergent functions:`, err); return []; });
-    const sessionEfs = emergentFns.filter((e: any) => e.firstSeenSessionId === sessionId || e.lastSeenSessionId === sessionId);
+    const sessionEfs = emergentFns.filter((e: EmergentFunction) => e.firstSeenSessionId === sessionId || e.lastSeenSessionId === sessionId);
 
     const forceRegenerate = req.query.regenerate === "1" || req.query.regenerate === "true" || req.body?.regenerate === true;
     const accountForAudit = await getAuthenticatedAccount(req).catch(() => null);
@@ -352,17 +352,16 @@ router.post("/api/admin/explain/session/:id", async (req, res) => {
       conversionScore: session.conversionScore,
       resonanceRating: session.resonanceRating,
       createdAt: session.createdAt,
-      phaseExecutions: phaseExecs.map((p: any) => ({
+      phaseExecutions: phaseExecs.map((p: PhaseExecution) => ({
         phaseId: p.phaseId,
         status: p.status,
         retries: p.retries,
-        output: typeof p.output === "string" ? p.output.slice(0, 300) : p.output,
       })),
-      auditLogSummary: auditLogs.slice(0, 30).map((l: any) => ({
+      auditLogSummary: auditLogs.slice(0, 30).map((l: AuditLog) => ({
         action: l.action,
-        details: typeof l.details === "string" ? l.details.slice(0, 200) : JSON.stringify(l.details).slice(0, 200),
+        details: JSON.stringify(l.details ?? null).slice(0, 200),
       })),
-      emergentFunctions: sessionEfs.map((e: any) => ({
+      emergentFunctions: sessionEfs.map((e: EmergentFunction) => ({
         efId: e.efId,
         detectionClass: e.detectionClass,
         registryBucket: e.registryBucket,
@@ -440,7 +439,7 @@ router.post("/api/admin/explain/system", async (req, res) => {
     const dataForAI = {
       totalSessions: allSessions.length,
       statusBreakdown: statusCounts,
-      recentSessions: recentSessions.map((s: any) => ({
+      recentSessions: recentSessions.map((s: Session) => ({
         id: s.id,
         status: s.status,
         provider: s.provider,
@@ -449,7 +448,7 @@ router.post("/api/admin/explain/system", async (req, res) => {
         engagementScore: s.engagementScore,
         resonanceRating: s.resonanceRating,
       })),
-      emergentFunctions: emergentFns.slice(0, 15).map((e: any) => ({
+      emergentFunctions: emergentFns.slice(0, 15).map((e: EmergentFunction) => ({
         efId: e.efId,
         detectionClass: e.detectionClass,
         registryBucket: e.registryBucket,
@@ -457,13 +456,13 @@ router.post("/api/admin/explain/system", async (req, res) => {
         behaviorSummary: e.behaviorSummary,
         emergenceConfidenceScore: e.emergenceConfidenceScore,
       })),
-      crossRunPatterns: crossRunPatterns.slice(0, 10).map((p: any) => ({
+      crossRunPatterns: crossRunPatterns.slice(0, 10).map((p: CrossRunPattern) => ({
         patternType: p.patternType,
-        status: p.status,
-        description: p.description,
-        sessionCount: p.sessionCount,
+        canonizationStatus: p.canonizationStatus,
+        notes: p.notes,
+        occurrenceCount: p.occurrenceCount,
       })),
-      recentAuditActions: recentLogs.slice(0, 20).map((l: any) => l.action),
+      recentAuditActions: recentLogs.slice(0, 20).map((l: AuditLog) => l.action),
     };
 
     const prompt = `You are explaining the overall state of a creative AI analysis platform to its non-technical founder. They built this system but don't fully understand the internal terminology.

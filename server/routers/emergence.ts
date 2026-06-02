@@ -2,6 +2,7 @@ import { Router } from "express";
 import { logRoute } from "../lib/logging/route-logger";
 import { storage } from "../storage";
 import { requireAdminToken, logApiError } from "../lib/http/helpers";
+import type { Session } from "@shared/schema";
 import { runStressTest, stressRunStore, DEFAULT_LIMITS } from "../lib/runtime/efdl-stress-test";
 import { getCanonicalFinalAnswer } from "@shared/v2-output-authority";
 import { resolveFinalPublicAnswer as resolveFinalPublicAnswerV2 } from "../lib/runtime/final-answer-resolver";
@@ -316,7 +317,7 @@ router.post("/api/admin/intelligence/backfill", async (req, res) => {
     if (!(await requireAdminToken(req, res))) return;
     const { runBackfillForSession } = await import("../lib/runtime/intelligence-pipeline-trigger");
     const allSessions = await storage.getSessions();
-    const completedSessions = allSessions.filter((s: any) => s.status === "completed");
+    const completedSessions = allSessions.filter((s: Session) => s.status === "completed");
     const limit = Math.min(completedSessions.length, parseInt(req.query.limit as string) || completedSessions.length);
     const sessionsToBackfill = completedSessions.slice(0, limit);
 
