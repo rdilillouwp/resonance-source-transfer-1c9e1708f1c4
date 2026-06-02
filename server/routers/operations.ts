@@ -64,10 +64,10 @@ router.get("/api/admin/operations/summary", async (req, res) => {
       LIMIT 500
     `);
 
-    const row = (result as any).rows?.[0] || {};
-    const totalSessions = parseInt(row.total_sessions || "0", 10);
-    const totalPromptTokens = parseInt(row.total_prompt_tokens || "0", 10);
-    const totalCompletionTokens = parseInt(row.total_completion_tokens || "0", 10);
+    const row = (result as { rows: Record<string, unknown>[] }).rows?.[0] || {};
+    const totalSessions = parseInt(String(row.total_sessions ?? "0"), 10);
+    const totalPromptTokens = parseInt(String(row.total_prompt_tokens ?? "0"), 10);
+    const totalCompletionTokens = parseInt(String(row.total_completion_tokens ?? "0"), 10);
 
     const { estimateCost } = await import("../lib/pricing-lookup");
 
@@ -81,13 +81,13 @@ router.get("/api/admin/operations/summary", async (req, res) => {
         AND a.details->>'promptTokens' IS NOT NULL
       GROUP BY COALESCE(a.details->>'model', 'gpt-4o')
     `);
-    const modelCostRows = (modelCostResult as any).rows || [];
+    const modelCostRows = (modelCostResult as { rows: Record<string, unknown>[] }).rows || [];
     const totalCost = modelCostRows.reduce((sum: number, r: any) => {
       return sum + estimateCost(parseInt(r.prompt_tokens || "0", 10), parseInt(r.completion_tokens || "0", 10), r.model);
     }, 0);
     const avgCostPerSession = totalSessions > 0 ? totalCost / totalSessions : 0;
 
-    const latencyRows = (latencyResult as any).rows || [];
+    const latencyRows = (latencyResult as { rows: Record<string, unknown>[] }).rows || [];
     const validLatencies = latencyRows.filter((r: any) => parseFloat(r.duration_seconds) > 0 && parseFloat(r.duration_seconds) < 7200);
     const avgLatencySeconds = validLatencies.length > 0
       ? validLatencies.reduce((sum: number, r: any) => sum + parseFloat(r.duration_seconds), 0) / validLatencies.length
@@ -95,14 +95,14 @@ router.get("/api/admin/operations/summary", async (req, res) => {
 
     const protocolDef = loadProtocolDefinition();
     const totalAllPhases = protocolDef.phases.filter((p: any) => p.order != null && p.id).length;
-    const skipRows = (phaseSkipResult as any).rows || [];
+    const skipRows = (phaseSkipResult as { rows: Record<string, unknown>[] }).rows || [];
     const avgRouteLength = skipRows.length > 0
       ? skipRows.reduce((sum: number, r: any) => sum + parseInt(r.route_length || "0", 10), 0) / skipRows.length
       : totalAllPhases;
     const avgSkippedPhases = totalAllPhases - avgRouteLength;
     const skipRate = totalAllPhases > 0 ? avgSkippedPhases / totalAllPhases : 0;
 
-    const routeRows = (routeResult as any).rows || [];
+    const routeRows = (routeResult as { rows: Record<string, unknown>[] }).rows || [];
     const routeCostResult = await db.execute(sql`
       SELECT
         s.route_profile,
@@ -116,11 +116,11 @@ router.get("/api/admin/operations/summary", async (req, res) => {
       WHERE s.status IN ('completed', 'hardlocked', 'hardlocked_reviewable', 'running', 'in_progress')
       GROUP BY s.route_profile, COALESCE(a.details->>'model', 'gpt-4o')
     `);
-    const routeCostRows = (routeCostResult as any).rows || [];
+    const routeCostRows = (routeCostResult as { rows: Record<string, unknown>[] }).rows || [];
     const routeCostMap = new Map<string, number>();
     for (const r of routeCostRows) {
-      const rp = r.route_profile || "unknown";
-      const cost = estimateCost(parseInt(r.prompt_tokens || "0", 10), parseInt(r.completion_tokens || "0", 10), r.model);
+      const rp = String(r.route_profile ?? "unknown");
+      const cost = estimateCost(parseInt(String(r.prompt_tokens ?? "0"), 10), parseInt(String(r.completion_tokens ?? "0"), 10), String(r.model ?? "gpt-4o"));
       routeCostMap.set(rp, (routeCostMap.get(rp) || 0) + cost);
     }
     const routeProfiles = routeRows.map((r: any) => {
@@ -198,7 +198,7 @@ router.get("/api/admin/operations/sessions", async (req, res) => {
 
     const { estimateCost } = await import("../lib/pricing-lookup");
 
-    const rows = ((result as any).rows || []).map((r: any) => {
+    const rows = ((result as { rows: Record<string, unknown>[] }).rows || []).map((r: any) => {
       const phases = (r.phases || []).map((p: any) => {
         const pt = typeof p.promptTokens === "number" ? p.promptTokens : 0;
         const ct = typeof p.completionTokens === "number" ? p.completionTokens : 0;
@@ -257,7 +257,7 @@ router.get("/api/admin/operations/models", async (req, res) => {
 
     const { estimateCost, getModelPricing } = await import("../lib/pricing-lookup");
 
-    const rows = ((result as any).rows || []).map((r: any) => {
+    const rows = ((result as { rows: Record<string, unknown>[] }).rows || []).map((r: any) => {
       const promptTokens = parseInt(r.total_prompt_tokens || "0", 10);
       const completionTokens = parseInt(r.total_completion_tokens || "0", 10);
       const modelName = r.model || "unknown";
@@ -328,19 +328,19 @@ router.get("/api/admin/operations/trends", async (req, res) => {
     const { estimateCost } = await import("../lib/pricing-lookup");
 
     const latencyMap = new Map<string, number>();
-    for (const r of ((latencyResult as any).rows || [])) {
+    for (const r of ((latencyResult as { rows: Record<string, unknown>[] }).rows || [])) {
       const dayKey = r.day instanceof Date ? r.day.toISOString().split("T")[0] : String(r.day);
-      latencyMap.set(dayKey, parseFloat(r.avg_latency_seconds || "0"));
+      latencyMap.set(dayKey, parseFloat(String(r.avg_latency_seconds ?? "0")));
     }
 
     const dayCostMap = new Map<string, number>();
-    for (const r of ((modelCostByDayResult as any).rows || [])) {
+    for (const r of ((modelCostByDayResult as { rows: Record<string, unknown>[] }).rows || [])) {
       const dayStr = r.day instanceof Date ? r.day.toISOString().split("T")[0] : String(r.day);
-      const cost = estimateCost(parseInt(r.prompt_tokens || "0", 10), parseInt(r.completion_tokens || "0", 10), r.model);
+      const cost = estimateCost(parseInt(String(r.prompt_tokens ?? "0"), 10), parseInt(String(r.completion_tokens ?? "0"), 10), String(r.model ?? "gpt-4o"));
       dayCostMap.set(dayStr, (dayCostMap.get(dayStr) || 0) + cost);
     }
 
-    const rows = ((sessionCountResult as any).rows || []).map((r: any) => {
+    const rows = ((sessionCountResult as { rows: Record<string, unknown>[] }).rows || []).map((r: any) => {
       const dayStr = r.day instanceof Date ? r.day.toISOString().split("T")[0] : String(r.day);
       return {
         day: dayStr,

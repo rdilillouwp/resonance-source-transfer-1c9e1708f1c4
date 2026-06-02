@@ -323,7 +323,13 @@ export function auditAdminRouteInventory(app: import("express").Application): vo
     ROUTE_INVENTORY.map((e) => `${e.method}:${e.path}`)
   );
 
-  const router = (app as any)._router;
+  // Express 5 (^5.0.1 in package.json) exposes `app.router` publicly; Express 4
+  // used undocumented `app._router`. Prefer the public property where available,
+  // falling back to the internal property for Express 4 / transition period.
+  type RouterLayer = { route?: { path: string; methods: Record<string, boolean> } };
+  type InternalRouter = { stack?: RouterLayer[] };
+  const appRecord = app as unknown as Record<string, InternalRouter | undefined>;
+  const router = appRecord.router ?? appRecord._router;
   if (!router?.stack) return;
 
   const adminMethods = ["GET", "POST", "PUT", "PATCH", "DELETE"];

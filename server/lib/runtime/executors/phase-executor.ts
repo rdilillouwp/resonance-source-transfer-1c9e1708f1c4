@@ -700,7 +700,7 @@ export async function executePhase(
   // Always record phase timing — parseRunId is nullable so protocol sessions record too
   try {
     await storage.createParsePhaseEvent({
-      parseRunId: (ctx as any).parseRunId ?? null,
+      parseRunId: ctx.parseRunId ?? null,
       phaseId: phase.id,
       status: finalStatus,
       durationMs,

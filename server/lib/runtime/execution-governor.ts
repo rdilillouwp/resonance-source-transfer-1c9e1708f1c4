@@ -327,8 +327,8 @@ export function mapLegacyTier(
           normalizedTier,
           reason:
             "legacy tier not in {express, standard, deep}; clamped to safe default (Task #1078)",
-        }).catch(() => {
-          /* advisory only */
+        }).catch((err: unknown) => {
+          console.warn("[execution-governor] advisory path failed:", err instanceof Error ? err.message : String(err));
         });
       }
 
@@ -385,8 +385,8 @@ export function mapToLegacyTier(
           normalizedTier: normalizedLegacyTier,
           reason:
             "governor tier not in {LOW, MEDIUM, HIGH}; clamped to safe default (Task #1078)",
-        }).catch(() => {
-          /* advisory only */
+        }).catch((err: unknown) => {
+          console.warn("[execution-governor] advisory path failed:", err instanceof Error ? err.message : String(err));
         });
       }
 
@@ -1209,8 +1209,8 @@ function normalizeExecutionTier(
       normalizedMaxTimeMs: fallback.maxTimeMs,
       reason:
         "tier not in TIER_BUDGETS; clamped to safe default (Task #1076)",
-    }).catch(() => {
-      /* advisory only */
+    }).catch((err: unknown) => {
+      console.warn("[execution-governor] advisory path failed:", err instanceof Error ? err.message : String(err));
     });
   }
 
@@ -1305,8 +1305,8 @@ export function getSynthesisBudget(
       normalizedPolicy: fallback.policy,
       reason:
         "tier not in TIER_SYNTHESIS_BUDGETS; clamped to safe default (Task #1075)",
-    }).catch(() => {
-      /* advisory only */
+    }).catch((err: unknown) => {
+      console.warn("[execution-governor] advisory path failed:", err instanceof Error ? err.message : String(err));
     });
   }
 

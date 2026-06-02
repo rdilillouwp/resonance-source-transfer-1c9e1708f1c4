@@ -126,8 +126,8 @@ export function mapComplexityToTier(
           normalizedTier,
           reason:
             "complexity not in {simple, moderate, heavy}; clamped to safe default (Task #1079)",
-        }).catch(() => {
-          /* advisory only */
+        }).catch((err: unknown) => {
+          console.warn("[adaptive-routing] advisory path failed:", err instanceof Error ? err.message : String(err));
         });
       }
 

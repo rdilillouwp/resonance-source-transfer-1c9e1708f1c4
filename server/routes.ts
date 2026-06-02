@@ -15345,7 +15345,7 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
           sessionId: _sessionRef.id,
           action: "session_setup_failed",
           details: { error: String(err?.message || err).slice(0, 500), stage: "post_creation_setup" },
-        }).catch((e: unknown) => console.warn(`[PUBLIC RUN] Audit log write failed for session_setup_failed (session ${_sessionRef.id}):`, e instanceof Error ? e.message : String(e)));
+        }).catch((e: unknown) => console.warn(`[PUBLIC RUN] Audit log write failed for session_setup_failed (session ${_sessionRef!.id}):`, e instanceof Error ? e.message : String(e)));
       }
       res.status(500).json({ message: "Internal server error." });
     }

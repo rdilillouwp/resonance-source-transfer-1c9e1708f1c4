@@ -63,6 +63,7 @@ export interface PhaseExecutionContext {
    * Phases without attachments leave this undefined.
    */
   contextAssembly?: import("../../../shared/types/context-assembly").ContextAssembly;
+  parseRunId?: number | null;
 }
 
 export interface PhaseExecutionResult {

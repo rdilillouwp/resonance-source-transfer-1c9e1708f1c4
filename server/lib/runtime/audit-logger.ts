@@ -598,9 +598,9 @@ export async function logPhaseExecution(
 
   // Fire-and-forget: assemble output bundle after Phase 24 passes
   if (result.phaseId === "phase_24" && result.status === "passed") {
-    assembleOutputBundle(sessionId).catch(async (err: any) => {
+    assembleOutputBundle(sessionId).catch(async (err: unknown) => {
       try {
-        await storage.createAuditLog({ sessionId, action: "bundle_assembly_failed", details: { error: err?.message ?? String(err) } });
+        await storage.createAuditLog({ sessionId, action: "bundle_assembly_failed", details: { error: err instanceof Error ? err.message : String(err) } });
       } catch (innerErr) { console.error(`[audit-logger] Failed to log bundle assembly failure for session ${sessionId}:`, innerErr); }
     });
     // Analysis pipeline (emergence, cross-run, resonance) is now triggered by the sequencer

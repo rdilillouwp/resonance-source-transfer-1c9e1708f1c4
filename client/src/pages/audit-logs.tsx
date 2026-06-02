@@ -1574,14 +1574,14 @@ export default function AuditLogs({ embedded }: { embedded?: boolean } = {}) {
                             <span>promptClass: <span className="text-teal-400/70">{String(eventDetails.promptClass ?? "—")}</span></span>
                             <span>durationMs: <span className="text-teal-400/70">{String(eventDetails.retrievalDurationMs ?? "—")}</span></span>
                             <span>injectedChars: <span className="text-teal-400/70">{String(eventDetails.totalInjectedChars ?? "—")}</span></span>
-                            {eventDetails.exaSkipped && (
+                            {!!eventDetails.exaSkipped && (
                               <span className="text-amber-400/50">Exa: {String(eventDetails.exaSkipReason ?? "skipped")}</span>
                             )}
-                            {eventDetails.academicTimedOut && (
+                            {!!eventDetails.academicTimedOut && (
                               <span className="text-red-400/50">Academic: timed out</span>
                             )}
                           </div>
-                          {eventDetails.academicApiStatuses && typeof eventDetails.academicApiStatuses === 'object' && (
+                          {!!eventDetails.academicApiStatuses && typeof eventDetails.academicApiStatuses === 'object' && (
                             <div className="flex flex-wrap gap-2 text-xs font-mono">
                               {Object.entries(eventDetails.academicApiStatuses as Record<string, string>).map(([api, status]) => (
                                 <span key={api} className={status === "ok" ? "text-emerald-400/60" : "text-red-400/40"}>

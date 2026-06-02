@@ -4,7 +4,7 @@ import { z } from "zod";
 import { storage } from "../storage";
 import { db } from "../db";
 import { sql, eq } from "drizzle-orm";
-import { auditLogs, creditsLedger, organizations } from "@shared/schema";
+import { auditLogs, creditsLedger, organizations, type InsertCreditPack } from "@shared/schema";
 import { requireAdminToken, requireSessionToken, logApiError, getSessionToken } from "../lib/http/helpers";
 import { isPaypalConfigured, createOrder, captureOrder, checkPaypalHealth, validateCapturedAmount } from "../lib/paypal-service";
 
@@ -344,13 +344,13 @@ router.patch("/api/admin/billing/credit-packs/:id", async (req, res) => {
     const id = parseInt(req.params.id, 10);
     if (isNaN(id)) return res.status(400).json({ error: "Invalid ID" });
     const { name, credits, priceCents, isActive, displayOrder } = req.body;
-    const updates: Record<string, unknown> = {};
+    const updates: Partial<InsertCreditPack> = {};
     if (name !== undefined) updates.name = String(name).trim();
     if (credits !== undefined) updates.credits = parseInt(String(credits), 10);
     if (priceCents !== undefined) updates.priceCents = parseInt(String(priceCents), 10);
     if (isActive !== undefined) updates.isActive = Boolean(isActive);
     if (displayOrder !== undefined) updates.displayOrder = parseInt(String(displayOrder), 10);
-    const pack = await storage.updateCreditPack(id, updates as any);
+    const pack = await storage.updateCreditPack(id, updates);
     res.json(pack);
   } catch (err: any) {
     logApiError(req, err);

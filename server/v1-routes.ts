@@ -864,7 +864,7 @@ export function registerV1Routes(app: Express, requireAdmin: (req: any, res: any
           const executionHashMatches = storedProof.executionHash === proof.executionHash;
           if (!executionHashMatches) {
             const { computeExecutionHash: computeNewHash } = await import("./lib/runtime/proof/decision-proof");
-            const { executionHash: _eh, signature: _sig, ...storedRest } = storedProof as DecisionProofObject;
+            const { executionHash: _eh, signature: _sig, ...storedRest } = storedProof as unknown as DecisionProofObject;
             const newHashFromStored = computeNewHash(storedRest as Parameters<typeof computeNewHash>[0]);
             const legacyMigrationMatch = newHashFromStored === proof.executionHash;
             if (!legacyMigrationMatch) {
