@@ -49,7 +49,7 @@ export function RecentSessionsPopover({ accessToken, maxUses }: RecentSessionsPo
   const isMultiUseInvite = maxUses !== null && maxUses > 1;
   const showRecent = isAccountAuth || (accessToken && isMultiUseInvite);
 
-  const { data: sessions, isLoading: isSessionsLoading } = useQuery<{ sessions: RecentSession[] }>({
+  const { data: sessions, isLoading: isSessionsLoading, error: sessionsError } = useQuery<{ sessions: RecentSession[] }>({
     queryKey: ["/api/public/session-history"],
     enabled: !!showRecent && (!!accessToken || isAccountAuth),
     staleTime: 30000,
@@ -116,7 +116,18 @@ export function RecentSessionsPopover({ accessToken, maxUses }: RecentSessionsPo
               </span>
             </div>
             <div className="overflow-y-auto" style={{ maxHeight: "270px" }}>
-              {hasResolved && recentSessions.length === 0 && (
+              {sessionsError && (
+                <div
+                  className="flex flex-col items-center justify-center py-8 px-4 text-center"
+                  data-testid="text-sessions-load-error"
+                >
+                  <AlertTriangle className="w-5 h-5 mb-2" style={{ color: "rgba(239,68,68,0.5)" }} />
+                  <p className="text-[11px] font-mono" style={{ color: "rgba(239,68,68,0.6)" }}>
+                    Failed to load sessions
+                  </p>
+                </div>
+              )}
+              {!sessionsError && hasResolved && recentSessions.length === 0 && (
                 <div
                   className="flex flex-col items-center justify-center py-8 px-4 text-center"
                   data-testid="text-no-recent-sessions"
