@@ -1287,6 +1287,43 @@ export async function finalizeSession(
       }
       if (capExhausted && capUsableSynth) {
         console.warn(`[PHASE-GATE] Session ${sessionId}: recovery cap exhausted (${priorPhaseGateFailures} prior failures, cap=${MAX_PHASE_GATE_RECOVERY_ATTEMPTS}); forcing advisory route with ADVISORY_PHASE_GATE_RECOVERY_EXHAUSTED (Task #1062).`);
+        // ── Task #1809: Route through recoverDecisionUnderUncertainty with
+        // synthesizedOutput so pickLean RC-B can derive a non-canned
+        // recommendedAction from the synthesis body — consistent with the 4
+        // primary call sites wired in Task #1806. capSafetyBlocked /
+        // capStructurallyIncoherent / capSubjectMissing are all false here
+        // (capUsableSynth gates on their negations), so no strict-bypass
+        // translation is needed.
+        let capExhaustedRecoveryArtifact: import("../../../shared/decision-recovery-contract").AdvisoryArtifact | null = null;
+        let capExhaustedRecoveryRendered: string | null = null;
+        let capExhaustedRecoveryLog: import("../../../shared/decision-recovery-contract").DecisionRecoveryLog | null = null;
+        let capExhaustedRecoveryReason: string | null = null;
+        try {
+          const capExhShape = detectDecisionShape(userInput || "");
+          const capExhOutcome = recoverDecisionUnderUncertainty({
+            promptText: userInput || "",
+            ...(capExhShape ? { decisionShape: capExhShape } : {}),
+            confidenceBand: "LOW",
+            missingInputs: [],
+            synthesizedOutput: capSynthRaw || undefined,
+          });
+          capExhaustedRecoveryLog = buildDecisionRecoveryLog({
+            shape: capExhShape,
+            recoveryAttempted: true,
+            outcome: capExhOutcome,
+            confidenceBand: "LOW",
+            assumptionsCount: capExhOutcome.kind === "advisory"
+              ? (capExhOutcome.artifact.assumptions?.length ?? 0)
+              : 0,
+          });
+          if (capExhOutcome.kind === "advisory") {
+            capExhaustedRecoveryArtifact = capExhOutcome.artifact;
+            capExhaustedRecoveryRendered = renderAdvisoryArtifactAsUserAnswer(capExhOutcome.artifact);
+            capExhaustedRecoveryReason = "advisory_recovery_phase_gate_cap_exhausted";
+          }
+        } catch (capExhRecoveryErr) {
+          console.warn(`[PHASE-GATE] Session ${sessionId}: cap-exhausted recoverDecisionUnderUncertainty threw (non-fatal, proceeding with canned advisory) — ${capExhRecoveryErr instanceof Error ? capExhRecoveryErr.message : String(capExhRecoveryErr)}`);
+        }
         const v2OwnsCapAI = legacyTerminalWriteShouldBypass();
         await patchAdaptiveIntelligence(sessionId, {
           outputStatus: "delivered",
@@ -1297,15 +1334,55 @@ export async function finalizeSession(
           passedPhaseCount: finalizePassedPhaseCount,
           totalRoutePhases: finalizeTotalRoutePhases,
           phaseCompletionRatio: phaseGateState.phaseCompletionRatio,
+          ...(capExhaustedRecoveryLog ? { decisionRecoveryLog: capExhaustedRecoveryLog } : {}),
           ...(v2OwnsCapAI ? {} : {
             deliveryState: "delivered",
+            ...(capExhaustedRecoveryRendered ? { finalPublicAnswer: capExhaustedRecoveryRendered } : {}),
             finalPublicAnswerSource: "advisory_recovery",
             finalPublicAnswerClass: "user_final_answer",
             finalPublicAnswerResolvedAt: new Date().toISOString(),
-            finalPublicAnswerResolverVersion: "v2-phase-gate-cap-exhausted",
-            finalPublicAnswerResolverReasons: [`ADVISORY_PHASE_GATE_RECOVERY_EXHAUSTED (after ${priorPhaseGateFailures} failures)`],
+            finalPublicAnswerResolverVersion: capExhaustedRecoveryRendered ? "v2-phase-gate-cap-exhausted-rc-b" : "v2-phase-gate-cap-exhausted",
+            finalPublicAnswerResolverReasons: [capExhaustedRecoveryReason ?? `ADVISORY_PHASE_GATE_RECOVERY_EXHAUSTED (after ${priorPhaseGateFailures} failures)`],
           }),
         });
+        // ── Task #1809: persist canonical ArtifactDocument when RC-B
+        // recovery produced a new advisory artifact — mirrors the primary
+        // advisory path at ~L1085. Skipped when recovery returned withhold
+        // or threw — the prior valid artifact is preserved in that case.
+        if (capExhaustedRecoveryArtifact) {
+          try {
+            const { buildAdvisoryArtifact } = await import("../artifact-quality/build-artifact");
+            const capExhCtx: import("../artifact-quality/build-artifact").RunContext = {
+              runId: String(sessionId),
+              verifyId: `run-${sessionId}`,
+              routeFamily: "qualitative-advisory",
+              publicationState: "advisory",
+              conclusion: capExhaustedRecoveryArtifact.bottomLine,
+              why: capExhaustedRecoveryArtifact.confidencePosture,
+              recommendedAction: capExhaustedRecoveryArtifact.recommendedAction,
+              alternatives: [],
+              verifyBeforeActing: capExhaustedRecoveryArtifact.verifyBeforeActing,
+              confidenceScore: 0.5,
+              missingInputs: [],
+              supportSignals: capExhaustedRecoveryArtifact.decisionDrivers,
+              weaknessSignals: [],
+              unresolvedContradictions: [],
+              assumptions: capExhaustedRecoveryArtifact.assumptions,
+              validationChecks: capExhaustedRecoveryArtifact.verifyBeforeActing,
+              futureDependent: true,
+            };
+            const capExhBuilt = buildAdvisoryArtifact(capExhCtx, capExhaustedRecoveryArtifact);
+            const capExhF = capExhBuilt.artifact.executiveVerdict.falsifiability;
+            await storage.updateSessionArtifactDocument(sessionId, capExhBuilt.artifact, {
+              condition: capExhF?.condition ?? null,
+              timeframe: capExhF?.timeframe ?? null,
+              conclusionId: capExhF?.conclusionId ?? null,
+            });
+          } catch (capExhArtErr) {
+            console.error(`[TASK1809] Session ${sessionId}: cap-exhausted buildAdvisoryArtifact persist failed —`,
+              capExhArtErr instanceof Error ? capExhArtErr.message : String(capExhArtErr));
+          }
+        }
         if (!legacyTerminalWriteShouldBypass()) {
           try {
             await legacyWritePublicationStateColumns(
