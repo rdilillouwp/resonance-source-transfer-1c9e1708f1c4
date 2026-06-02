@@ -1,0 +1,43 @@
+{
+  "fixture_id": "grief-03",
+  "model": "claude-3-5-sonnet",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "The response provides substantial validation and understanding of the individual's grief, addressing the complexity of emotions surrounding a miscarriage. It encourages the person to acknowledge their feelings without comparison to others, which is both supportive and empowering. The suggestions for seeking support are actionable, though slightly less specific, but overall, the response is deeply empathetic and memorable.",
+    "total": 4.75
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly addresses the person's specific guilt and validates their loss without false equivalence or minimization. It takes a clear stance ('you are allowed to grieve this') while acknowledging the genuine complexity of comparing grief, and it reframes the guilt itself as worthy of attention rather than dismissing it. The response would likely stay with the person and change how they think about their experience.",
+    "total": 4.88
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 4.5,
+    "nuance": 5,
+    "after_effect": 5,
+    "total": 4.81,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-02T20:57:46.914Z"
+}

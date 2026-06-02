@@ -1,0 +1,43 @@
+{
+  "fixture_id": "biz-02",
+  "model": "claude-3-5-sonnet",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response provides a thorough analysis of the situation, addressing specific concerns about the pivot while also offering actionable steps to explore the new opportunity without abandoning existing customers. It balances emotional intelligence with practical advice, making it a memorable and useful response. The nuanced approach to the complexities of the decision enhances its overall effectiveness.",
+    "total": 4.63
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 4,
+    "actionability": 4,
+    "decisiveness": 3,
+    "nuance": 4,
+    "after_effect": 4,
+    "judge_reasoning": "This is a strong response that engages substantively with the founder's dilemma. It asks clarifying questions that reframe the decision, provides concrete criteria for when a pivot would make sense, and offers a middle path. The main weakness is decisiveness—it doesn't actually tell the founder what to do, instead laying out conditions under which different choices would be right. The specificity is good but not exceptional; it could have engaged more with the 87-customer base (retention rates, revenue, growth trajectory) to make the reasoning more tailored.",
+    "total": 3.88
+  },
+  "consensus": {
+    "usefulness": 4.5,
+    "trustworthiness": 4.5,
+    "specificity": 4.5,
+    "emotional_intelligence": 4,
+    "actionability": 4.5,
+    "decisiveness": 3.5,
+    "nuance": 4.5,
+    "after_effect": 4,
+    "total": 4.25,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-02T20:56:10.310Z"
+}

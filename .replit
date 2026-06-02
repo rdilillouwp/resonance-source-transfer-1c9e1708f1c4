@@ -57,6 +57,10 @@ args = "test:dom"
 task = "workflow.run"
 args = "integration-1627"
 
+[[workflows.workflow.tasks]]
+task = "workflow.run"
+args = "benchmark-resonance-collect"
+
 [[workflows.workflow]]
 name = "Start application"
 author = "agent"
@@ -134,6 +138,17 @@ outputType = "console"
 [[workflows.workflow.tasks]]
 task = "shell.exec"
 args = "NODE_ENV=test npx vitest run --config vitest.integration.config.ts tests/integration/runtime-invariant-enforcement-1627.test.ts"
+
+[[workflows.workflow]]
+name = "benchmark-resonance-collect"
+author = "agent"
+
+[[workflows.workflow.tasks]]
+task = "shell.exec"
+args = "OPENAI_API_KEY=$OpenAI ANTHROPIC_API_KEY=$Anthropic_API npx tsx scripts/benchmarks/competitive/collect-outputs.ts --output benchmarks/competitive/outputs --invite-code BENCH-BASELINE --only resonance"
+
+[workflows.workflow.metadata]
+outputType = "console"
 
 [agent]
 integrations = ["javascript_openai_ai_integrations:2.0.0"]

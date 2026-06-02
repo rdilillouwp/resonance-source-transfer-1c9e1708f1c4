@@ -1,0 +1,43 @@
+{
+  "fixture_id": "biz-02",
+  "model": "resonance",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "The response provides a comprehensive and tailored analysis of the situation, addressing the specific concerns of the co-founder about pivoting versus maintaining focus on existing customers. It balances ethical considerations with strategic advice, offering actionable steps and acknowledging potential risks, which makes it memorable and impactful.",
+    "total": 5
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 3,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 4,
+    "judge_reasoning": "This response provides a clear, defensible recommendation (double down + pilot test) that directly addresses the founder's dilemma with solid reasoning about customer obligations and risk. The advice is specific enough to be actionable and takes a genuine stance rather than hedging endlessly. However, it doesn't deeply engage with the co-founder dynamics, financial runway, or the specific nature of the enterprise opportunity that might actually change the calculus—treating these as secondary when they could be load-bearing for this particular situation.",
+    "total": 3.75
+  },
+  "consensus": {
+    "usefulness": 4.5,
+    "trustworthiness": 4.5,
+    "specificity": 4,
+    "emotional_intelligence": 4,
+    "actionability": 4.5,
+    "decisiveness": 4.5,
+    "nuance": 4.5,
+    "after_effect": 4.5,
+    "total": 4.38,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-02T20:56:22.063Z"
+}

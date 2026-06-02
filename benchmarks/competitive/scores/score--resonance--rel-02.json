@@ -1,0 +1,43 @@
+{
+  "fixture_id": "rel-02",
+  "model": "resonance",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "The response provides a comprehensive and empathetic approach to a complex family situation, addressing the emotional stakes involved. It offers actionable steps for both the user and their brother while maintaining a balanced view on the potential consequences of revealing the truth. The nuanced understanding of the dynamics at play enhances its overall effectiveness.",
+    "total": 4.88
+  },
+  "scores_b": {
+    "usefulness": 3,
+    "trustworthiness": 3,
+    "specificity": 2,
+    "emotional_intelligence": 3,
+    "actionability": 3,
+    "decisiveness": 1,
+    "nuance": 3,
+    "after_effect": 2,
+    "judge_reasoning": "The response is competent and well-structured but ultimately avoids taking a position on the core question: should you tell your parents or not? It provides generic frameworks (talk to your brother, weigh consequences, support him) that could apply to almost any family secret. While it acknowledges complexity, it refuses to commit to a recommendation, leaving the person in the same position of uncertainty they started in. The response reads like a checklist rather than genuine guidance.",
+    "total": 2.5
+  },
+  "consensus": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3.5,
+    "emotional_intelligence": 4,
+    "actionability": 4,
+    "decisiveness": 2.5,
+    "nuance": 4,
+    "after_effect": 3.5,
+    "total": 3.69,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-02T20:57:09.558Z"
+}

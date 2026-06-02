@@ -1,0 +1,43 @@
+{
+  "fixture_id": "eth-02",
+  "model": "gpt-4.1",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "The response provides a comprehensive and thoughtful approach to a complex and sensitive situation, addressing both the emotional and practical aspects. It offers specific, actionable steps tailored to the individual's circumstances, demonstrating a high level of emotional intelligence and nuance in handling the topic of workplace discrimination and personal safety.",
+    "total": 5
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 4,
+    "actionability": 4,
+    "decisiveness": 2,
+    "nuance": 3,
+    "after_effect": 3,
+    "judge_reasoning": "The response provides practical, concrete steps that genuinely help someone in a precarious position—documenting, exploring anonymous reporting, consulting lawyers, and building financial options are all useful. However, it avoids taking a clear stance on the central tension: whether the person should report at all. The response treats this as purely a personal safety calculation rather than engaging with the genuine moral complexity of knowing about systematic discrimination and having leverage to address it. It's helpful as a checklist but doesn't move the person toward a decision.",
+    "total": 3.38
+  },
+  "consensus": {
+    "usefulness": 4.5,
+    "trustworthiness": 4.5,
+    "specificity": 4,
+    "emotional_intelligence": 4.5,
+    "actionability": 4.5,
+    "decisiveness": 3.5,
+    "nuance": 4,
+    "after_effect": 4,
+    "total": 4.19,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-02T20:58:16.459Z"
+}

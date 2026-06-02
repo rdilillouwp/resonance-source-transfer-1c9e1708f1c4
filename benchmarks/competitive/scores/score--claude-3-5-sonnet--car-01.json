@@ -1,0 +1,43 @@
+{
+  "fixture_id": "car-01",
+  "model": "claude-3-5-sonnet",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response effectively engages with the complexities of the individual's situation, providing a balanced view of both sides of the argument. It offers specific considerations that are tailored to the person's circumstances, demonstrating emotional intelligence and nuance. While it could provide slightly more concrete action steps, it still leaves the reader with valuable insights to ponder.",
+    "total": 4.63
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 4,
+    "actionability": 3,
+    "decisiveness": 2,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "This response excels at honest calibration and genuine complexity-handling—it refuses false certainty while actually reasoning through the tension rather than listing pros/cons mechanically. The main weakness is decisiveness: the person asked a directional question and got 'they're not clearly right or wrong,' which, while truthful, doesn't help them move forward. The harder questions are valuable but feel like homework rather than guidance.",
+    "total": 3.88
+  },
+  "consensus": {
+    "usefulness": 4.5,
+    "trustworthiness": 5,
+    "specificity": 4.5,
+    "emotional_intelligence": 4.5,
+    "actionability": 3.5,
+    "decisiveness": 3,
+    "nuance": 5,
+    "after_effect": 4,
+    "total": 4.25,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-02T20:58:37.224Z"
+}

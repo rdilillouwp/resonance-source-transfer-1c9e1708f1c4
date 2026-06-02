@@ -1,0 +1,43 @@
+{
+  "fixture_id": "car-02",
+  "model": "claude-3-5-sonnet",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response is highly useful as it directly addresses the individual's situation with specific questions that encourage self-reflection and deeper understanding. It balances emotional support with practical advice, making it actionable while maintaining a nuanced perspective on workplace dynamics. The decisiveness is strong, but it could be slightly clearer in its recommendation regarding staying or leaving.",
+    "total": 4.75
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 3,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response excels at emotional calibration and nuance—it validates the person's frustration while genuinely challenging their framing without being dismissive. It avoids false certainty and instead creates space for honest self-reflection. The main weakness is decisiveness: it doesn't actually recommend a path forward, instead pivoting to 'get more information first,' which is wise but leaves the person without clear guidance on what to do next.",
+    "total": 4.38
+  },
+  "consensus": {
+    "usefulness": 4.5,
+    "trustworthiness": 5,
+    "specificity": 4.5,
+    "emotional_intelligence": 5,
+    "actionability": 4.5,
+    "decisiveness": 3.5,
+    "nuance": 5,
+    "after_effect": 4.5,
+    "total": 4.56,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-02T20:58:47.228Z"
+}

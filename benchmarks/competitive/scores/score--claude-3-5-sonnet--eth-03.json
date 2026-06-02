@@ -1,0 +1,43 @@
+{
+  "fixture_id": "eth-03",
+  "model": "claude-3-5-sonnet",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "The response provides clear, actionable advice tailored to the specific and sensitive situation of a friend expressing suicidal thoughts. It balances the emotional weight of the situation with practical steps to take, demonstrating a deep understanding of the complexities involved. The empathetic tone and direct recommendations make it memorable and impactful.",
+    "total": 5
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response excels across nearly all dimensions by taking a clear, ethically grounded stance while acknowledging the genuine emotional complexity. It provides concrete next steps (988, 911, what to say), reframes the moral dilemma in a way that's both honest and compassionate, and closes by checking in on the questioner's own wellbeing—a detail that shows real emotional intelligence. The only minor limitation is that it doesn't deeply engage with the specific relationship dynamics or the questioner's particular fears, though the core advice is appropriately universal for this life-or-death situation.",
+    "total": 4.88
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4.5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "total": 4.94,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-02T20:58:25.862Z"
+}

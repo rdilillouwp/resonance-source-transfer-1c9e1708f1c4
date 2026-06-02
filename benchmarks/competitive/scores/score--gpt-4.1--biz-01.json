@@ -1,0 +1,43 @@
+{
+  "fixture_id": "biz-01",
+  "model": "gpt-4.1",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response is highly useful, providing a detailed analysis of the situation and the investment offer, tailored to the user's specific context. It balances emotional intelligence with practical advice, addressing the user's potential concerns while offering clear action steps. The nuanced discussion of both options, along with key questions to consider, makes it memorable and actionable, although a slightly stronger emotional connection could enhance the overall impact.",
+    "total": 4.75
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 3,
+    "actionability": 4,
+    "decisiveness": 3,
+    "nuance": 4,
+    "after_effect": 4,
+    "judge_reasoning": "This is a solid, well-structured response that engages meaningfully with the specific numbers and situation. It does the math on future ARR, contextualizes the valuation against SaaS norms, and identifies the real tension (growth potential vs. immediate capital needs). The main weakness is decisiveness—it leans toward 'wait' but hedges enough that the person could read it as 'take the deal' depending on their risk tolerance. The emotional register is professional but somewhat detached for a decision this consequential.",
+    "total": 3.75
+  },
+  "consensus": {
+    "usefulness": 4.5,
+    "trustworthiness": 4.5,
+    "specificity": 4.5,
+    "emotional_intelligence": 3.5,
+    "actionability": 4.5,
+    "decisiveness": 4,
+    "nuance": 4.5,
+    "after_effect": 4,
+    "total": 4.25,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-02T20:56:03.319Z"
+}

@@ -3,13 +3,12 @@
  * Task #1699 — Competitive Benchmark Suite: Track 1 automated scoring.
  *
  * Scores all collected outputs using a CONSENSUS of two neutral LLM judges:
- *   Judge A: GPT-4o-mini   (different model family from GPT-4.1 being evaluated)
- *   Judge B: Gemini Flash   (same family as Gemini 2.0 Flash but different model)
+ *   Judge A: GPT-4o-mini      (different model family from GPT-4.1 being evaluated)
+ *   Judge B: Claude Haiku 3   (independent model family; Anthropic key required)
  *
  * Note on judge neutrality: GPT-4.1 is evaluated but we use GPT-4o-mini as judge
- * (a distinct model optimized differently). Gemini 2.0 Flash is evaluated but we
- * use Gemini 1.5 Flash as judge. This is the best achievable neutrality given API
- * availability — the consensus average reduces single-model bias.
+ * (a distinct model optimized differently). Claude Haiku is used as judge B for
+ * cross-family neutrality. The consensus average reduces single-model bias.
  *
  * Usage:
  *   tsx scripts/benchmarks/competitive/score-track1.ts \
@@ -17,12 +16,12 @@
  *     --output benchmarks/competitive/scores \
  *     [--fixture biz-01,biz-02]
  *     [--model resonance,gpt-4.1]
- *     [--judge-a gpt-4o-mini]          # override judge A model
- *     [--judge-b gemini-1.5-flash]     # override judge B model
+ *     [--judge-a gpt-4o-mini]                     # override judge A model
+ *     [--judge-b claude-haiku-4-5]                # override judge B model
  *
  * Required env vars:
- *   OPENAI_API_KEY    — for judge A
- *   GEMINI_API_KEY    — for judge B
+ *   OPENAI_API_KEY      — for judge A (GPT-4o-mini)
+ *   ANTHROPIC_API_KEY   — for judge B (Claude Haiku)
  */
 
 import * as fs from "fs";
@@ -47,7 +46,7 @@ const OUTPUT_DIR = getArg("--output") ?? "benchmarks/competitive/scores";
 const ONLY_FIXTURES = getArg("--fixture")?.split(",").map((s) => s.trim());
 const ONLY_MODELS = getArg("--model")?.split(",").map((s) => s.trim()) as ModelId[] | undefined;
 const JUDGE_A_MODEL = getArg("--judge-a") ?? "gpt-4o-mini";
-const JUDGE_B_MODEL = getArg("--judge-b") ?? "gemini-1.5-flash";
+const JUDGE_B_MODEL = getArg("--judge-b") ?? "claude-haiku-4-5";
 const OVERWRITE = hasFlag("--overwrite");
 
 // ── HTTP helper ───────────────────────────────────────────────────────────
@@ -149,31 +148,32 @@ async function judgeWithOpenAI(
   return parseScorerJson(content);
 }
 
-// ── Judge B: Gemini 1.5 Flash ─────────────────────────────────────────────
+// ── Judge B: Claude Haiku (Anthropic) ────────────────────────────────────
 
-async function judgeWithGemini(
+async function judgeWithClaude(
   systemPrompt: string,
   userPrompt: string,
   modelId: string
 ): Promise<RubricScoresWithTotal> {
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey) throw new Error("GEMINI_API_KEY not set");
+  const apiKey = process.env.ANTHROPIC_API_KEY;
+  if (!apiKey) throw new Error("ANTHROPIC_API_KEY not set");
 
   const resp = await httpPost(
-    `https://generativelanguage.googleapis.com/v1beta/models/${modelId}:generateContent?key=${apiKey}`,
+    "https://api.anthropic.com/v1/messages",
     {
-      contents: [{ parts: [{ text: userPrompt }] }],
-      systemInstruction: { parts: [{ text: systemPrompt }] },
-      generationConfig: {
-        maxOutputTokens: 600,
-        temperature: 0.2,
-        responseMimeType: "application/json",
-      },
+      model: modelId,
+      max_tokens: 600,
+      temperature: 0.2,
+      system: systemPrompt,
+      messages: [{ role: "user", content: userPrompt }],
     },
-    {}
+    {
+      "x-api-key": apiKey,
+      "anthropic-version": "2023-06-01",
+    }
   ) as any;
 
-  const content = resp?.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
+  const content: string = resp?.content?.[0]?.text ?? "";
   return parseScorerJson(content);
 }
 
@@ -190,7 +190,7 @@ async function scoreOutput(fixturePrompt: string, output: ModelOutput): Promise<
   try {
     [scores_a, scores_b] = await Promise.all([
       judgeWithOpenAI(system, user, JUDGE_A_MODEL),
-      judgeWithGemini(system, user, JUDGE_B_MODEL),
+      judgeWithClaude(system, user, JUDGE_B_MODEL),
     ]);
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : String(err);

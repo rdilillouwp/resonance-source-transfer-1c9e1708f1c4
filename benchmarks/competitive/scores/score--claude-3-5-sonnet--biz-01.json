@@ -1,0 +1,43 @@
+{
+  "fixture_id": "biz-01",
+  "model": "claude-3-5-sonnet",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response provides a comprehensive framework that directly addresses the user's specific situation, helping them weigh the pros and cons of taking investment versus bootstrapping. It balances mathematical analysis with strategic questions, showing a high level of specificity and nuance. While it could have included a bit more empathy regarding the emotional weight of the decision, it remains actionable and memorable.",
+    "total": 4.63
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 4,
+    "actionability": 4,
+    "decisiveness": 3,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "This response avoids false certainty while providing a genuinely useful framework tailored to the founder's specific numbers and situation. It refuses to give a simple yes/no but instead identifies the load-bearing questions that should actually drive the decision, demonstrating real thinking rather than generic advice. The main weakness is that it stops short of taking a position on what the response actually recommends, though the honest take about bootstrapping through revenue growth hints at skepticism toward the deal.",
+    "total": 4.13
+  },
+  "consensus": {
+    "usefulness": 4.5,
+    "trustworthiness": 5,
+    "specificity": 4.5,
+    "emotional_intelligence": 4,
+    "actionability": 4.5,
+    "decisiveness": 3.5,
+    "nuance": 5,
+    "after_effect": 4,
+    "total": 4.38,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-02T20:55:58.478Z"
+}

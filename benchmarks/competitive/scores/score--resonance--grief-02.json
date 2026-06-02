@@ -1,0 +1,43 @@
+{
+  "fixture_id": "grief-02",
+  "model": "resonance",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response is highly effective as it directly addresses the individual's emotional struggle while providing a deep understanding of the complexities involved in letting go of a toxic relationship. It offers actionable steps for healing, acknowledges the emotional nuances, and maintains a trustworthy tone throughout. The thoroughness and specificity of the analysis make it memorable and impactful, likely to resonate with the individual long after reading it.",
+    "total": 5
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 4,
+    "actionability": 4,
+    "decisiveness": 3,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "This response excels at naming the genuine psychological complexity of post-breakup grief after toxic relationships—particularly the insight about attachment operating independently from rational judgment and the concept of trauma bonding. It provides solid actionable steps (reaffirming the rational basis, journaling, therapy) and maintains appropriate emotional calibration. However, it occasionally hedges when it could be more direct, and while it references the person's specific situation, the core framework would apply broadly to anyone in this position. The nuance around competing emotional and rational processes is genuinely sophisticated.",
+    "total": 3.88
+  },
+  "consensus": {
+    "usefulness": 4.5,
+    "trustworthiness": 4.5,
+    "specificity": 4,
+    "emotional_intelligence": 4.5,
+    "actionability": 4.5,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 4.5,
+    "total": 4.44,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-02T20:57:43.044Z"
+}

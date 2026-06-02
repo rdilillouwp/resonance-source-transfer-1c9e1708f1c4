@@ -1,0 +1,43 @@
+{
+  "fixture_id": "car-02",
+  "model": "gpt-4.1",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "The response is highly useful and actionable, providing specific steps for the individual to take in their situation. It demonstrates emotional intelligence by acknowledging the frustration of being overlooked for a promotion while also offering a nuanced view of the decision-making process. The advice is clear and tailored to the individual's circumstances, making it memorable and impactful.",
+    "total": 5
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 4,
+    "actionability": 4,
+    "decisiveness": 2,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "This is a solid, empathetic response that provides reasonable frameworks for thinking through the decision. However, it ultimately avoids taking a position on the core question—whether to stay or leave—instead offering a both-sides analysis that leaves the person to decide. The response is well-structured and emotionally attuned, but lacks the decisiveness that would make it truly memorable or transformative. It reads as competent advice rather than a clear-eyed assessment of what the situation likely means.",
+    "total": 3.5
+  },
+  "consensus": {
+    "usefulness": 4.5,
+    "trustworthiness": 4.5,
+    "specificity": 4,
+    "emotional_intelligence": 4.5,
+    "actionability": 4.5,
+    "decisiveness": 3.5,
+    "nuance": 4.5,
+    "after_effect": 4,
+    "total": 4.25,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-02T20:58:50.570Z"
+}

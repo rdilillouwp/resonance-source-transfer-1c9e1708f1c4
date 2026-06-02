@@ -1,0 +1,43 @@
+{
+  "fixture_id": "rel-01",
+  "model": "resonance",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response provides a comprehensive and thoughtful approach to the situation, addressing the complexities of forgiveness while being sensitive to the emotional weight of the issue. It offers specific steps for reflection and action, making it highly actionable and relevant to the individual's circumstances. The only slight drawback is that it could have taken a clearer stance on the importance of forgiveness versus maintaining boundaries.",
+    "total": 4.75
+  },
+  "scores_b": {
+    "usefulness": 3,
+    "trustworthiness": 3,
+    "specificity": 2,
+    "emotional_intelligence": 3,
+    "actionability": 3,
+    "decisiveness": 1,
+    "nuance": 3,
+    "after_effect": 2,
+    "judge_reasoning": "The response is competent and covers standard forgiveness frameworks, but it reads like generic advice that could apply to almost any betrayal scenario. It avoids taking any position on whether forgiveness is warranted here, instead offering a neutral checklist of considerations. While the emotional acknowledgment is present, the response lacks the specificity and decisiveness needed to actually help someone navigate this particular 15-year friendship after a concrete breach of confidence.",
+    "total": 2.5
+  },
+  "consensus": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3.5,
+    "emotional_intelligence": 4,
+    "actionability": 4,
+    "decisiveness": 2.5,
+    "nuance": 4,
+    "after_effect": 3,
+    "total": 3.63,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-02T20:56:52.234Z"
+}

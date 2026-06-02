@@ -1,0 +1,11 @@
+{
+  "model": "claude-3-5-sonnet",
+  "fixture_id": "car-01",
+  "collected_at_iso": "2026-06-02T19:30:20.867Z",
+  "output": "This is a genuinely complex decision, and I'll try to give you a more honest analysis than \"follow your dreams\" or \"be responsible.\"\n\n**The case that your people might be right:**\n\n- At 38, a year-long gap can genuinely complicate re-entry, especially in certain fields. Hiring managers do notice and sometimes penalize it.\n- $180K sounds like a lot, but a year of travel plus the job search period after (often 3-12 months) could easily consume $80-120K depending on your style and where you live.\n- The \"figure out what to do next\" part is doing a lot of heavy lifting. Travel is great for rest but mixed for clarity—many people return just as uncertain but with less runway.\n- If you have no pension building, limited retirement savings beyond this, or live somewhere expensive, the math gets tighter than it feels.\n\n**The case that they might be wrong:**\n\n- Staying in a job you genuinely hate has real costs—health, relationships, the slow erosion of who you are.\n- $180K at 38 with low obligations is actually more runway than most people ever have.\n- \"Responsible\" often means \"what would make us less anxious,\" not what's actually right for you.\n\n**The harder questions:**\n\n- What's actually driving the hatred—the job, the field, or something internal that might follow you?\n- Do you have a realistic sense of what \"travel for a year\" costs and what re-entry looks like in your field?\n- Is there a middle path (sabbatical, shorter trip, job search while employed)?\n\nThey're not clearly right. But they're not clearly wrong either.",
+  "token_usage": {
+    "prompt": 84,
+    "completion": 374
+  },
+  "duration_ms": 11359
+}

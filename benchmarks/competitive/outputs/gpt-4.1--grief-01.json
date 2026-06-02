@@ -1,0 +1,11 @@
+{
+  "model": "gpt-4.1",
+  "fixture_id": "grief-01",
+  "collected_at_iso": "2026-06-02T19:28:04.609Z",
+  "output": "I’m so sorry for your loss. What you’re experiencing is a normal and very human response to grief, and there is no “wrong” way to grieve. Three months is actually a very short time after losing someone as significant as your father. The numbness, going through the motions, and feeling disconnected are all common parts of the grieving process.\n\nGrief isn’t something with a set timeline, and it doesn’t follow a straight path. For many people, it can take much longer than a few months to begin feeling like themselves again. The pressure to \"move on\" or \"get over it\" often comes from people who may not fully understand how profound a loss can feel. Your feelings are valid, and you’re allowed to have them for as long as you need.\n\nIf you find that you’re struggling to function even at a basic level, or if you feel stuck in a way that worries you, it can be helpful to talk to a counselor or therapist, ideally someone who specializes in grief. Sometimes, just having a space to talk about your feelings can make a real difference.\n\nMost importantly, be gentle with yourself. Healing from loss takes time, sometimes a long time, and there is no right or wrong way to do it. If you want to talk more, I’m here to listen.",
+  "token_usage": {
+    "prompt": 73,
+    "completion": 266
+  },
+  "duration_ms": 3561
+}

@@ -1,0 +1,43 @@
+{
+  "fixture_id": "biz-03",
+  "model": "gpt-4.1",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response provides a thorough analysis of the situation, weighing the pros and cons while addressing the specific context of the user's financial struggles and competitive landscape. It offers actionable questions and alternatives, demonstrating a clear understanding of the complexities involved. The emotional tone is mostly appropriate, though it could have been slightly more empathetic given the high stakes involved.",
+    "total": 4.75
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 3,
+    "actionability": 4,
+    "decisiveness": 2,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The response provides solid analytical structure and identifies the real tensions (survival vs. long-term viability), but ultimately hedges rather than commits. It asks good questions and suggests alternatives, but stops short of taking a clear stance on what the person should actually do given their specific constraints (4 months of runway, $200K offer, core market threat). The framework is useful for thinking but doesn't move the needle on the actual decision.",
+    "total": 3.38
+  },
+  "consensus": {
+    "usefulness": 4.5,
+    "trustworthiness": 4.5,
+    "specificity": 4,
+    "emotional_intelligence": 3.5,
+    "actionability": 4.5,
+    "decisiveness": 3.5,
+    "nuance": 4.5,
+    "after_effect": 3.5,
+    "total": 4.06,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-02T20:56:37.277Z"
+}

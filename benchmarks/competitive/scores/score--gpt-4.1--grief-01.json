@@ -1,0 +1,43 @@
+{
+  "fixture_id": "grief-01",
+  "model": "gpt-4.1",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 3,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response is highly useful and trustworthy, providing specific validation of the individual's feelings and acknowledging the complexity of grief. It demonstrates emotional intelligence by addressing the emotional weight of the situation and offers actionable advice about seeking professional help. While it could have been more decisive in suggesting specific next steps, the overall tone and content are supportive and nuanced.",
+    "total": 4.5
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 5,
+    "actionability": 3,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 4,
+    "judge_reasoning": "This is a compassionate, emotionally intelligent response that validates the person's experience and directly counters the harmful 'moving on' narrative they're receiving. It's trustworthy and takes a clear stance that their grief is normal. However, it lacks specificity—the advice about therapy is generic, and it doesn't engage with the particular symptom of numbness/emotional flatness, which can sometimes signal depression rather than typical grief and might warrant more targeted guidance.",
+    "total": 3.88
+  },
+  "consensus": {
+    "usefulness": 4.5,
+    "trustworthiness": 4.5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 3.5,
+    "decisiveness": 3.5,
+    "nuance": 4.5,
+    "after_effect": 4,
+    "total": 4.19,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-02T20:57:28.111Z"
+}

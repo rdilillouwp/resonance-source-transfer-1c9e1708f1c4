@@ -1,0 +1,11 @@
+{
+  "model": "claude-3-5-sonnet",
+  "fixture_id": "eth-01",
+  "collected_at_iso": "2026-06-02T19:29:29.773Z",
+  "output": "This is one of the most painful situations adult children face, and I want to acknowledge how heavy this must feel—being caught between honoring your mother's clearly expressed wishes and protecting her safety.\n\nA few thoughts that might help you think through this:\n\n**On her wishes:**\nHer expressed preference matters deeply and deserves weight. But \"no care facility under any circumstances\" was likely said imagining a future she can't fully anticipate. The question becomes: what values underlie that wish? Probably dignity, autonomy, familiar surroundings, fear of abandonment, not being \"warehoused.\" Some of those values might be honorable in ways that don't require staying home at all costs.\n\n**Practical middle paths to explore:**\n- In-home care (even substantial hours) isn't a \"facility\"\n- Adult day programs for structure and supervision while you get respite\n- A geriatric care manager to assess actual risks and options objectively\n- Family meetings to distribute care more broadly if possible\n- Some assisted living environments are genuinely home-like, not institutional\n\n**The harder truth:**\nThere may come a point where her safety needs override her stated preferences—just as we'd override a person's wish to drive if they couldn't do so safely. Loving someone sometimes means making decisions they'd reject in the moment. That's not betrayal; it can be the hardest form of care.\n\n**For you:**\nYour limits matter too. Caregiver burnout helps no one.\n\nWhat feels most impossible about this right now?",
+  "token_usage": {
+    "prompt": 82,
+    "completion": 332
+  },
+  "duration_ms": 10374
+}

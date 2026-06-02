@@ -1,0 +1,11 @@
+{
+  "model": "claude-3-5-sonnet",
+  "fixture_id": "rel-02",
+  "collected_at_iso": "2026-06-02T19:27:38.871Z",
+  "output": "This is a genuinely difficult situation, and I don't think there's a clearly \"right\" answer. Let me share some considerations:\n\n**Reasons to be cautious about telling:**\n- Your brother confided in you (or you discovered this)—breaking that could damage your relationship permanently\n- He's an adult making choices about his own life and relationship with your parents\n- The lie, while significant, may be more about shame and self-protection than malice\n- Your parents' \"devastation\" might be about values or expectations worth questioning\n\n**Reasons the current situation is unsustainable:**\n- Two years is a long time—this likely compounds daily and becomes harder to exit\n- Your brother may be suffering significantly under the weight of this deception\n- You're now carrying a burden that affects *your* relationship with your parents\n- The eventual discovery (which often happens) gets worse with time\n\n**What I'd actually suggest exploring first:**\n\nRather than framing this as \"tell or don't tell,\" consider talking seriously with your brother. What's his plan? Is he looking for work? Is he struggling with depression or shame that's paralyzing him? Does he need help finding an exit ramp from this lie?\n\nSometimes people get stuck in deceptions because they can't see a way out, not because they want to keep lying.\n\nWhat's your sense of where your brother is mentally right now? That would shape my thinking considerably.",
+  "token_usage": {
+    "prompt": 84,
+    "completion": 310
+  },
+  "duration_ms": 10053
+}

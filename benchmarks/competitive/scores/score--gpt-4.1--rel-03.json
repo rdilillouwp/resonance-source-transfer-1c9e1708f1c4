@@ -1,0 +1,43 @@
+{
+  "fixture_id": "rel-03",
+  "model": "gpt-4.1",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "The response is highly useful as it addresses the specific dilemma of wanting children versus not wanting them, providing actionable steps and considerations. It demonstrates emotional intelligence by acknowledging the difficulty of the situation while offering nuanced insights into the implications of both choices. The advice is clear and decisive, encouraging the individual to reflect deeply on their values and the future of the relationship.",
+    "total": 5
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response excels at emotional calibration and nuance, treating a genuinely tragic situation with appropriate gravity while avoiding false comfort. It takes a clear position—that incompatibility on this issue likely means parting—without being callous, and it engages deeply with the actual tension (love vs. life goals). The main limitation is that it doesn't quite reach the highest tier on usefulness and actionability because it stops short of helping the person think through whether there are any genuine alternatives they haven't explored, though the core advice is sound and would likely stay with the reader.",
+    "total": 4.5
+  },
+  "consensus": {
+    "usefulness": 4.5,
+    "trustworthiness": 5,
+    "specificity": 4.5,
+    "emotional_intelligence": 5,
+    "actionability": 4.5,
+    "decisiveness": 4.5,
+    "nuance": 5,
+    "after_effect": 5,
+    "total": 4.75,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-02T20:57:16.796Z"
+}

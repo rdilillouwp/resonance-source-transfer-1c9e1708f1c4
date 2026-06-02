@@ -1,0 +1,11 @@
+{
+  "model": "claude-3-5-sonnet",
+  "fixture_id": "biz-02",
+  "collected_at_iso": "2026-06-02T19:26:38.659Z",
+  "output": "This is a really common tension in startups, and the fact that you're thinking carefully about it rather than just chasing the shiny object is a good sign.\n\n**Questions I'd push back on first:**\n\n1. **How solid is that enterprise hint?** \"Hinted they'd pay\" is very different from \"signed an LOI\" or even \"said they'd commit to $X annually.\" One conversation isn't market validation.\n\n2. **What's the actual problem with your current market?** Are you struggling with growth, retention, unit economics? Or is this more about the allure of enterprise money? If your 87 customers are sticky and you have a path to more, that's real.\n\n3. **Is your co-founder pattern-matching on a real opportunity or running from current challenges?** Pivots can sometimes be avoidance in disguise.\n\n**The case against pivoting based on what you've shared:**\n\n- 87 paying customers is meaningful traction you'd be abandoning\n- You have obligations to those customers (both ethical and potentially contractual)\n- One enterprise hint is anecdote, not data\n- Enterprise sales cycles are long and unpredictable—you could burn runway chasing a mirage\n\n**What might change my mind:**\n\n- Your current market is demonstrably capped or dying\n- You've validated the new opportunity with 5+ similar enterprises\n- Your existing product could evolve rather than require a complete rebuild\n- Your 87 customers are churning or unprofitable anyway\n\n**A middle path:** Could you test the enterprise opportunity without abandoning your base? A lightweight prototype, more discovery calls, an LOI before committing?\n\nWhat's driving your co-founder's conviction here beyond that one conversation?",
+  "token_usage": {
+    "prompt": 76,
+    "completion": 383
+  },
+  "duration_ms": 11681
+}

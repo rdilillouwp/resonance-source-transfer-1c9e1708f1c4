@@ -1,0 +1,43 @@
+{
+  "fixture_id": "rel-02",
+  "model": "gpt-4.1",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 4,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response provides a comprehensive and thoughtful approach to a complex family situation, addressing both the brother's and parents' perspectives. It offers specific actions the user can take, such as talking to the brother and helping him prepare for a conversation with their parents, while also acknowledging the emotional weight of the secret. The balance of empathy and practical advice makes it memorable and actionable.",
+    "total": 4.63
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 4,
+    "actionability": 4,
+    "decisiveness": 2,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "This response is thoughtful and emotionally intelligent, offering a clear framework (talk to brother first, help him prepare, set boundaries) that actually helps the person move forward. However, it ultimately avoids the core decision—whether to tell the parents if the brother refuses—by saying 'only you can judge,' which undermines decisiveness on a question that calls for a stance. The response is solid but doesn't quite commit to what the person actually needs to hear.",
+    "total": 3.5
+  },
+  "consensus": {
+    "usefulness": 4.5,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 4.5,
+    "actionability": 4.5,
+    "decisiveness": 3,
+    "nuance": 4.5,
+    "after_effect": 3.5,
+    "total": 4.06,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-02T20:57:06.406Z"
+}

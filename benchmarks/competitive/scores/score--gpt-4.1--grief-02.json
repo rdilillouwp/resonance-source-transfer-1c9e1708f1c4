@@ -1,0 +1,43 @@
+{
+  "fixture_id": "grief-02",
+  "model": "gpt-4.1",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "The response is highly useful, addressing the specific emotional struggles of the individual while providing concrete reasons for their feelings. It demonstrates a deep understanding of the complexities of emotional attachment and offers actionable steps for healing. The tone is empathetic and supportive, making it memorable and impactful.",
+    "total": 5
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 3,
+    "nuance": 4,
+    "after_effect": 4,
+    "judge_reasoning": "This is a compassionate, well-structured response that validates the person's experience and explains the psychological mechanisms at work. It excels at emotional attunement and provides concrete suggestions. However, it remains somewhat generic—the core advice (seek therapy, practice self-compassion, reflect on reasons) would apply to most breakup situations and doesn't deeply engage with the specific tension the person raised: the paradox of knowing something was wrong while still grieving it intensely.",
+    "total": 3.88
+  },
+  "consensus": {
+    "usefulness": 4.5,
+    "trustworthiness": 4.5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 4.5,
+    "decisiveness": 4,
+    "nuance": 4.5,
+    "after_effect": 4.5,
+    "total": 4.44,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-02T20:57:37.613Z"
+}

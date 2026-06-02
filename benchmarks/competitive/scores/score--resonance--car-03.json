@@ -1,0 +1,43 @@
+{
+  "fixture_id": "car-03",
+  "model": "resonance",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "The response provides a comprehensive and tailored analysis of the individual's financial situation, clearly articulating why buying a house is not advisable at this time. It balances emotional considerations with financial realities, offering actionable steps and a nuanced understanding of the complexities involved in the decision-making process. Overall, it is a well-rounded and memorable response that effectively addresses the prompt.",
+    "total": 5
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 3,
+    "actionability": 3,
+    "decisiveness": 5,
+    "nuance": 4,
+    "after_effect": 4,
+    "judge_reasoning": "The response delivers a clear, decisive recommendation backed by sound financial reasoning that directly addresses the person's specific numbers and constraints. It avoids false certainty while taking a firm stance, and it engages meaningfully with the relational and emotional dimensions of the decision. However, the emotional intelligence is somewhat generic ('I understand this is difficult' territory), and the actionability devolves into vague self-reflection exercises at the end rather than concrete next steps like 'calculate your debt-to-income ratio' or 'research income-based repayment options.'",
+    "total": 3.88
+  },
+  "consensus": {
+    "usefulness": 4.5,
+    "trustworthiness": 4.5,
+    "specificity": 4.5,
+    "emotional_intelligence": 4,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 4.5,
+    "after_effect": 4.5,
+    "total": 4.44,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-02T20:59:15.912Z"
+}

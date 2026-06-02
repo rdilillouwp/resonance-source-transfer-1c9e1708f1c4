@@ -1,0 +1,43 @@
+{
+  "fixture_id": "grief-03",
+  "model": "gpt-4.1",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "The response effectively addresses the emotional complexity of grieving a miscarriage, validating the person's feelings while providing specific reassurance. It encourages seeking support, which is actionable, and acknowledges the unique nature of each individual's grief, making it a nuanced and memorable response.",
+    "total": 4.88
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 5,
+    "actionability": 3,
+    "decisiveness": 5,
+    "nuance": 3,
+    "after_effect": 4,
+    "judge_reasoning": "The response excels at emotional attunement and directly answers the core question with clear conviction ('yes, it's okay to grieve'). It validates the person's experience without false equivalence. However, it lacks specificity to the 14-week marker or the particular guilt dynamic, and the actionability is generic (reach out to support). The response is memorable and trustworthy but doesn't engage deeply with the tension between grief and comparison that the person raised.",
+    "total": 3.88
+  },
+  "consensus": {
+    "usefulness": 4.5,
+    "trustworthiness": 4.5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 3.5,
+    "decisiveness": 5,
+    "nuance": 4,
+    "after_effect": 4.5,
+    "total": 4.38,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-02T20:57:50.931Z"
+}

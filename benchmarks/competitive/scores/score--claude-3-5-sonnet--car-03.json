@@ -1,0 +1,43 @@
+{
+  "fixture_id": "car-03",
+  "model": "claude-3-5-sonnet",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response is highly useful and trustworthy, providing specific financial reasoning tailored to the individual's situation. It offers actionable steps to address their debt and prepare for future homeownership while acknowledging the emotional complexities of buying a house with a partner. The nuanced discussion of the pros and cons of renting versus buying adds depth, making it memorable and impactful.",
+    "total": 4.75
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly contradicts the person's social pressure with clear math-based reasoning tied to their specific numbers. It takes a decisive stance while acknowledging genuine complexity (the rent vs. mortgage interest framing), provides concrete next steps, and raises a critical non-financial issue most responses miss. The only minor weakness is that it could have slightly more warmth given the emotional weight of being told 'everyone says' something different.",
+    "total": 4.88
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4.5,
+    "total": 4.81,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-02T20:58:56.516Z"
+}

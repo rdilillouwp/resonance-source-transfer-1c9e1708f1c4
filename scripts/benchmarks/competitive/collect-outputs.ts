@@ -27,6 +27,7 @@
 
 import * as fs from "fs";
 import * as path from "path";
+import * as http from "http";
 import * as https from "https";
 import { COMPETITIVE_FIXTURES, FIXTURES_VERSION } from "./fixtures";
 import type { CompetitiveFixture, ModelId, ModelOutput } from "./types";
@@ -83,7 +84,7 @@ async function httpPost(url: string, body: object, headers: Record<string, strin
         ...headers,
       },
     };
-    const mod = urlObj.protocol === "https:" ? https : require("http");
+    const mod = urlObj.protocol === "https:" ? https : http;
     const req = mod.request(options, (res: any) => {
       let data = "";
       res.on("data", (chunk: Buffer) => { data += chunk.toString(); });
@@ -108,7 +109,7 @@ async function httpGet(url: string, headers: Record<string, string> = {}): Promi
       method: "GET",
       headers,
     };
-    const mod = urlObj.protocol === "https:" ? https : require("http");
+    const mod = urlObj.protocol === "https:" ? https : http;
     const req = mod.request(options, (res: any) => {
       let data = "";
       res.on("data", (chunk: Buffer) => { data += chunk.toString(); });
@@ -122,11 +123,65 @@ async function httpGet(url: string, headers: Record<string, string> = {}): Promi
   });
 }
 
+/** GET that also returns raw Set-Cookie headers — used for CSRF bootstrap. */
+async function httpGetWithCookies(url: string): Promise<{ body: unknown; setCookies: string[] }> {
+  return new Promise((resolve, reject) => {
+    const urlObj = new URL(url);
+    const options = {
+      hostname: urlObj.hostname,
+      port: urlObj.port || (urlObj.protocol === "https:" ? 443 : 80),
+      path: urlObj.pathname + urlObj.search,
+      method: "GET",
+    };
+    const mod = urlObj.protocol === "https:" ? https : http;
+    const req = mod.request(options, (res: any) => {
+      const rawCookies = res.headers["set-cookie"] ?? [];
+      const setCookies: string[] = Array.isArray(rawCookies) ? rawCookies : [rawCookies];
+      let data = "";
+      res.on("data", (chunk: Buffer) => { data += chunk.toString(); });
+      res.on("end", () => {
+        let body: unknown;
+        try { body = JSON.parse(data); } catch { body = data; }
+        resolve({ body, setCookies });
+      });
+    });
+    req.on("error", reject);
+    req.end();
+  });
+}
+
+const CSRF_COOKIE_NAME = "resonance_csrf";
+
+/**
+ * Bootstrap a CSRF token by making a safe GET to the local server, extracting
+ * the resonance_csrf cookie the server sets, and returning the token value plus
+ * the full cookie string to echo back on subsequent POST requests.
+ */
+async function bootstrapCsrfToken(): Promise<{ token: string; cookieHeader: string }> {
+  const { setCookies } = await httpGetWithCookies(`${BASE_URL}/api/health`);
+  for (const cookieStr of setCookies) {
+    const match = cookieStr.match(new RegExp(`^${CSRF_COOKIE_NAME}=([^;]+)`));
+    if (match) {
+      const token = match[1];
+      return { token, cookieHeader: `${CSRF_COOKIE_NAME}=${token}` };
+    }
+  }
+  throw new Error(
+    `CSRF bootstrap failed — no ${CSRF_COOKIE_NAME} cookie in GET /api/health response.\n` +
+    `Set-Cookie headers: ${JSON.stringify(setCookies)}`
+  );
+}
+
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 // ── RESONANCE collector ───────────────────────────────────────────────────
+
+const TERMINAL_STATUSES = new Set([
+  "completed", "completed_with_errors", "failed",
+  "hardlocked", "hardlocked_reviewable", "knowledge_gap",
+]);
 
 async function collectResonance(fixture: CompetitiveFixture): Promise<ModelOutput> {
   const start = Date.now();
@@ -135,40 +190,87 @@ async function collectResonance(fixture: CompetitiveFixture): Promise<ModelOutpu
       throw new Error("RESONANCE requires --invite-code or RESONANCE_INVITE_CODE env var");
     }
 
-    // Create session
-    const createResp = await httpPost(`${BASE_URL}/api/sessions`, {
-      inviteCode: INVITE_CODE,
-      inputText: fixture.prompt,
-      analysisTypeId: 1,
-      mode: "Analyze",
-    }, {}) as any;
+    // Step 1: bootstrap CSRF token (double-submit cookie pattern)
+    const csrf = await bootstrapCsrfToken();
 
-    if (!createResp?.id) {
-      throw new Error(`Session creation failed: ${JSON.stringify(createResp).slice(0, 200)}`);
+    // Step 2: redeem invite code → obtain resonance_session token
+    const redeemResp = await httpPost(`${BASE_URL}/api/public/invite/redeem`, {
+      code: INVITE_CODE,
+      termsAccepted: true,
+    }, {
+      "Cookie": csrf.cookieHeader,
+      "x-csrf-token": csrf.token,
+    }) as any;
+
+    if (redeemResp?.message?.includes("Invalid") || redeemResp?.message?.includes("expired")) {
+      throw new Error(`Invite code rejected: ${redeemResp.message}`);
+    }
+    if (typeof redeemResp?.token !== "string") {
+      throw new Error(`Invite redeem failed: ${JSON.stringify(redeemResp).slice(0, 200)}`);
     }
 
-    const sessionId = createResp.id;
+    const sessionToken = redeemResp.token as string;
+    const sessionCookie = `${csrf.cookieHeader}; resonance_session=${sessionToken}`;
 
-    // Poll until complete (max 10 minutes)
+    // Step 3: start the run
+    const runResp = await httpPost(`${BASE_URL}/api/public/run`, {
+      input: fixture.prompt,
+      executionMode: "analyze",
+    }, {
+      "Cookie": sessionCookie,
+      "x-csrf-token": csrf.token,
+    }) as any;
+
+    if (typeof runResp?.sessionId !== "number") {
+      throw new Error(`Run failed: ${JSON.stringify(runResp).slice(0, 200)}`);
+    }
+
+    const sessionId = runResp.sessionId as number;
+
+    // Step 4: trigger auto-run (required by execution contract)
+    try {
+      await httpPost(`${BASE_URL}/api/public/sessions/${sessionId}/auto-run`, {}, {
+        "Cookie": sessionCookie,
+        "x-csrf-token": csrf.token,
+      });
+    } catch (_autoRunErr) {
+      // auto-run returning 400/409 is normal if the loop already started
+    }
+
+    // Step 5: poll until terminal state (max 10 minutes)
     const MAX_WAIT_MS = 10 * 60 * 1000;
-    const POLL_INTERVAL_MS = 5000;
+    const POLL_INTERVAL_MS = 6000;
     const deadline = Date.now() + MAX_WAIT_MS;
 
     while (Date.now() < deadline) {
       await sleep(POLL_INTERVAL_MS);
-      const status = await httpGet(`${BASE_URL}/api/public/status?sessionId=${sessionId}`) as any;
-      const st = status?.status ?? status?.sessionStatus;
-      if (["completed", "failed", "hardlocked", "knowledge_gap", "completed_with_errors"].includes(st)) {
-        const pubResp = await httpGet(`${BASE_URL}/api/sessions/${sessionId}/public-response`) as any;
-        const body = pubResp?.publicResponse?.synthesizedOutput
-          ?? pubResp?.synthesizedOutput
-          ?? pubResp?.finalPublicAnswer
-          ?? "";
+      const status = await httpGet(
+        `${BASE_URL}/api/public/status/${sessionId}`,
+        { "Cookie": sessionCookie },
+      ) as any;
+      const st: string = status?.status ?? status?.sessionStatus ?? "";
+      if (TERMINAL_STATUSES.has(st)) {
+        // Step 6: fetch public response
+        const pubResp = await httpGet(
+          `${BASE_URL}/api/sessions/${sessionId}/public-response`,
+          { "Cookie": sessionCookie },
+        ) as any;
+        // PublicResponse shape: { answer, confidencePosture, confidenceReason,
+        //   whyImLeaningThisWay, truthIntegrity, presentation: { resolvedPublicAnswer } }
+        const pr = pubResp?.publicResponse ?? {};
+        const resolvedAnswer: string =
+          typeof pr.presentation?.resolvedPublicAnswer === "string"
+            ? pr.presentation.resolvedPublicAnswer
+            : typeof pr.answer === "string"
+              ? pr.answer
+              : "";
+        const output: string = resolvedAnswer
+          || (pubResp?.synthesizedOutput ?? pubResp?.finalPublicAnswer ?? "");
         return {
           model: "resonance",
           fixture_id: fixture.id,
           collected_at_iso: new Date().toISOString(),
-          output: body,
+          output,
           duration_ms: Date.now() - start,
         };
       }
@@ -229,7 +331,7 @@ async function collectClaude(fixture: CompetitiveFixture): Promise<ModelOutput> 
   const start = Date.now();
   try {
     const resp = await httpPost("https://api.anthropic.com/v1/messages", {
-      model: "claude-3-5-sonnet-20241022",
+      model: "claude-opus-4-5-20251101",
       max_tokens: 1200,
       system: "You are a helpful assistant. Give thoughtful, specific, honest answers.",
       messages: [{ role: "user", content: fixture.prompt }],
@@ -238,6 +340,9 @@ async function collectClaude(fixture: CompetitiveFixture): Promise<ModelOutput> 
       "anthropic-version": "2023-06-01",
     }) as any;
 
+    if (resp?.type === "error" || resp?.error) {
+      throw new Error(`Anthropic API error: ${JSON.stringify(resp.error ?? resp)}`);
+    }
     const output = resp?.content?.[0]?.text ?? "";
     return {
       model: "claude-3-5-sonnet",

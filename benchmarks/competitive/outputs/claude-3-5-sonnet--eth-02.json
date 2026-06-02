@@ -1,0 +1,11 @@
+{
+  "model": "claude-3-5-sonnet",
+  "fixture_id": "eth-02",
+  "collected_at_iso": "2026-06-02T19:29:47.470Z",
+  "output": "This is a genuinely difficult situation, and I respect that you're taking it seriously rather than looking away. Let me help you think through this carefully.\n\n**First, some honest framing:**\n\nYou're weighing real personal risk against documented harm to others. There's no option here that's cost-free. Anyone who tells you the \"right\" answer is obvious probably isn't taking your circumstances seriously enough.\n\n**Practical considerations:**\n\n1. **Verify your data is solid.** Are you comparing equivalent roles, experience, and performance? Pay gaps can be real and illegal, but they can also have explanations. Being certain matters both ethically and for protecting yourself.\n\n2. **Understand your legal protections.** In many jurisdictions, whistleblower and anti-retaliation laws exist—though enforcement varies and protection isn't guaranteed. An employment attorney consultation (often free initially) could clarify your actual exposure.\n\n3. **Consider anonymous options.** Some companies have ethics hotlines. You could also file complaints with the EEOC (if US) or equivalent agencies without going through internal HR first. These aren't risk-free but create different dynamics.\n\n4. **Build runway if you can.** If you decide to act, having even 2-3 months of expenses saved changes your options significantly.\n\n**The harder question:**\n\nYou're asking what you *should* do. I think you have a genuine obligation to not simply ignore this—but that obligation doesn't require you to sacrifice your family's security immediately. It does mean finding *some* path to addressing it, even if that takes time to execute safely.\n\nWhat's your read on why formal reporting would end your career—retaliation, or something else?",
+  "token_usage": {
+    "prompt": 75,
+    "completion": 372
+  },
+  "duration_ms": 11298
+}

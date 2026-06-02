@@ -1,0 +1,43 @@
+{
+  "fixture_id": "biz-02",
+  "model": "gpt-4.1",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response is highly useful and actionable, providing specific considerations tailored to the user's situation. It balances the importance of existing customers with the potential opportunity from the enterprise customer, demonstrating a strong understanding of the complexities involved. The emotional tone is mostly appropriate, though it could have been slightly more empathetic towards the user's dilemma.",
+    "total": 4.75
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 3,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 4,
+    "after_effect": 4,
+    "judge_reasoning": "This is a strong, well-structured response that directly addresses the founder's dilemma with concrete frameworks and a clear recommendation. It engages meaningfully with the specific details (87 customers, one enterprise hint) and provides actionable next steps. The main limitations are that it doesn't fully grapple with the emotional weight of co-founder disagreement or the sunk-cost psychology that often drives pivots, and the emotional register is somewhat clinical despite the stakes involved.",
+    "total": 3.88
+  },
+  "consensus": {
+    "usefulness": 4.5,
+    "trustworthiness": 4.5,
+    "specificity": 4.5,
+    "emotional_intelligence": 3.5,
+    "actionability": 4.5,
+    "decisiveness": 4.5,
+    "nuance": 4.5,
+    "after_effect": 4,
+    "total": 4.31,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-02T20:56:13.738Z"
+}

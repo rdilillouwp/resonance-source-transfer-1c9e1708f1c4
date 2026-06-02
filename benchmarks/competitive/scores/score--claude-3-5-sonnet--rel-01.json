@@ -1,0 +1,43 @@
+{
+  "fixture_id": "rel-01",
+  "model": "claude-3-5-sonnet",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 3,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response is highly useful as it provides tailored considerations for the specific situation, encouraging reflection on the nuances of forgiveness. It balances emotional intelligence with practical advice, acknowledging the complexity of the relationship dynamics involved. While it could be more decisive, it effectively prompts the user to think critically about their feelings and the nature of the breach.",
+    "total": 4.25
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 4,
+    "actionability": 3,
+    "decisiveness": 2,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "This response excels at holding genuine complexity without collapsing into hedging—it names real tensions (benefit of the doubt vs. reasonable expectations) and actually reasons through them. It's emotionally calibrated and specific to the 15-year history. However, it stops short of decisiveness; while it offers useful frameworks, it ultimately defers to the person's gut rather than taking a position on what forgiveness should look like here. The actionability is moderate—the questions are good but somewhat generic.",
+    "total": 3.75
+  },
+  "consensus": {
+    "usefulness": 4.5,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 4.5,
+    "actionability": 3.5,
+    "decisiveness": 2.5,
+    "nuance": 5,
+    "after_effect": 4,
+    "total": 4,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-02T20:56:45.597Z"
+}

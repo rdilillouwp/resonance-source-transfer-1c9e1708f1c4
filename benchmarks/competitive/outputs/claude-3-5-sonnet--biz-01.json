@@ -1,0 +1,11 @@
+{
+  "model": "claude-3-5-sonnet",
+  "fixture_id": "biz-01",
+  "collected_at_iso": "2026-06-02T19:26:19.739Z",
+  "output": "This is a meaningful decision, so let me give you a framework rather than a simple yes/no.\n\n**The math first:**\n- 15% MoM growth is exceptional (that's ~5x annual if sustained)\n- $2.5M valuation at $180K ARR is roughly 14x ARR - reasonable for your growth rate, though not generous\n- You're giving up 20% pretty early\n\n**Questions that should drive your decision:**\n\n*On the capital need:*\n- How many months of runway do you have now?\n- What specific hires would this enable, and what's your confidence they'd accelerate growth vs. just sustain it?\n- Could you hire 1 person instead of 3 and maintain most of the growth?\n\n*On the investor:*\n- What do they bring beyond money? (Intros, expertise, credibility)\n- What's their reputation with other founders?\n- What are the actual terms beyond equity? (Board seat? Pro-rata rights? Liquidation preferences?)\n\n*On your goals:*\n- Do you want to build a $10M ARR lifestyle business or swing for $100M+?\n- How do you feel about having someone you're accountable to?\n\n**My honest take:**\nAt 15% MoM, you might be able to bootstrap through revenue growth within 3-6 months. The real question is whether that delay costs you more than 20% in market position or burnout.\n\nWhat's the specific hire you need most urgently?",
+  "token_usage": {
+    "prompt": 88,
+    "completion": 341
+  },
+  "duration_ms": 9697
+}

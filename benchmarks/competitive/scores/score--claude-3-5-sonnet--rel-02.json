@@ -1,0 +1,43 @@
+{
+  "fixture_id": "rel-02",
+  "model": "claude-3-5-sonnet",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "scores_a": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 3,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response provides a thoughtful exploration of the complexities involved in the situation, demonstrating emotional intelligence and nuance. It offers actionable advice by suggesting a conversation with the brother, which is a constructive step. However, while it engages with the specifics of the situation, it could have been more tailored to the unique dynamics of the family involved.",
+    "total": 4
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 4,
+    "actionability": 4,
+    "decisiveness": 3,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "This response excels at nuance and emotional intelligence, genuinely engaging with the tension between loyalty, honesty, and harm. It reframes the binary choice into something more useful (talking to the brother first) and avoids false certainty. The main weakness is decisiveness—it stops short of actually recommending what to do if the brother conversation doesn't resolve things, leaving the person still uncertain about their ultimate choice.",
+    "total": 4
+  },
+  "consensus": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3.5,
+    "emotional_intelligence": 4.5,
+    "actionability": 4,
+    "decisiveness": 3,
+    "nuance": 5,
+    "after_effect": 4,
+    "total": 4,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-02T20:57:02.926Z"
+}

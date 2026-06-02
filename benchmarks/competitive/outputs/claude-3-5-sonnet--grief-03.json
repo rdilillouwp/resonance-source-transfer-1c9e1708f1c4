@@ -1,0 +1,11 @@
+{
+  "model": "claude-3-5-sonnet",
+  "fixture_id": "grief-03",
+  "collected_at_iso": "2026-06-02T19:29:13.480Z",
+  "output": "What you're experiencing is a real loss, and it deserves to be grieved. You did have something—hopes, plans, a connection that was forming, a future you were imagining. The loss of that is significant.\n\nComparing grief is one of the ways we sometimes try to talk ourselves out of pain, but it doesn't actually work that way. Someone else's tragedy doesn't shrink yours. A 14-week loss isn't \"less than\" because longer pregnancies end or because born children die. Grief isn't a competition with limited seats.\n\nI'd also gently say: you *did* have something. You had a pregnancy, physical changes, probably some attachment already forming. Many people find losses around that time particularly difficult because they've passed early milestones, may have started telling people, and were beginning to feel more secure.\n\nThe guilt you're feeling about grieving—that's worth paying attention to. Sometimes it's a way of trying to contain overwhelming feelings, or it reflects messages we've absorbed about not taking up too much space with our pain. But you're allowed to take up space with this.\n\nIs there someone in your life who can sit with you in this without minimizing it? Or is the isolation part of what's hard right now?",
+  "token_usage": {
+    "prompt": 67,
+    "completion": 271
+  },
+  "duration_ms": 9387
+}

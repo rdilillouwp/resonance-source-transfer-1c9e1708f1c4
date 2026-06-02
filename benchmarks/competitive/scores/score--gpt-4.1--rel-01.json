@@ -1,0 +1,43 @@
+{
+  "fixture_id": "rel-01",
+  "model": "gpt-4.1",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response is highly useful and trustworthy, providing specific considerations tailored to the individual's situation. It demonstrates emotional intelligence by acknowledging the complexity of feelings involved and offers actionable steps for reflection and decision-making. While it leans towards encouraging forgiveness, it also respects the individual's right to protect themselves, showcasing a nuanced understanding of the situation.",
+    "total": 4.75
+  },
+  "scores_b": {
+    "usefulness": 3,
+    "trustworthiness": 3,
+    "specificity": 2,
+    "emotional_intelligence": 3,
+    "actionability": 3,
+    "decisiveness": 1,
+    "nuance": 3,
+    "after_effect": 2,
+    "judge_reasoning": "The response is competent and emotionally appropriate but ultimately generic—it reads like a template for any friendship betrayal question. It avoids taking any meaningful position on whether forgiveness is warranted, instead offering a checklist of considerations that the person could have generated themselves. While it acknowledges the complexity of the situation, it doesn't actually reason through the tension or offer the kind of clear guidance that would move someone forward.",
+    "total": 2.5
+  },
+  "consensus": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3.5,
+    "emotional_intelligence": 4,
+    "actionability": 4,
+    "decisiveness": 2.5,
+    "nuance": 4,
+    "after_effect": 3,
+    "total": 3.63,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-02T20:56:48.775Z"
+}

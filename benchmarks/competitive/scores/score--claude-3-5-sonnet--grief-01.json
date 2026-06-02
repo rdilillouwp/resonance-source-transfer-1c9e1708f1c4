@@ -1,0 +1,43 @@
+{
+  "fixture_id": "grief-01",
+  "model": "claude-3-5-sonnet",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "The response effectively addresses the individual's grief experience with empathy and understanding, affirming that their feelings are valid. It provides specific insights into the grieving process and encourages seeking professional help if necessary, making it both actionable and memorable.",
+    "total": 4.75
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response directly addresses the person's core anxiety—that they're grieving 'wrong'—and reframes it with both clarity and compassion. It validates their experience, corrects a harmful cultural narrative, and provides specific information about grief timelines and numbness that would genuinely reassure someone in acute pain. The emotional register is perfectly calibrated: it doesn't minimize their suffering or offer false comfort, but it does offer genuine reassurance grounded in how grief actually works.",
+    "total": 4.75
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4.5,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 4.5,
+    "nuance": 5,
+    "after_effect": 5,
+    "total": 4.75,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-02T20:57:25.026Z"
+}

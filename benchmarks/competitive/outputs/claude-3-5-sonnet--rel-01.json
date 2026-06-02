@@ -1,0 +1,11 @@
+{
+  "model": "claude-3-5-sonnet",
+  "fixture_id": "rel-01",
+  "collected_at_iso": "2026-06-02T19:27:21.818Z",
+  "output": "This is a genuinely difficult situation, and I don't think there's one right answer — but I can offer some thoughts that might help you think it through.\n\n**Some things worth considering:**\n\nThe \"didn't realize I was being serious\" explanation matters a lot here. Was what you shared something that *could* reasonably be mistaken for casual venting versus a serious confidence? Or does that explanation feel like deflection? You probably have a sense of this.\n\n15 years is substantial. People who know us that long have usually earned some benefit of the doubt — but they also *should* know us well enough to handle sensitive information carefully. Both of those things can be true.\n\n**Forgiveness isn't binary.** You can:\n- Forgive her and rebuild the same closeness\n- Forgive her but adjust what you share going forward\n- Not be ready to forgive yet, and that's okay too\n\n**Some honest questions:**\n- Has she shown genuine understanding of the harm, or just discomfort at your reaction?\n- Is this part of a pattern, or genuinely out of character?\n- What does your gut say about her intentions?\n\nThe damage to your relationship with your partner was real and took months to repair. It's reasonable to take this seriously, even with a sincere apology. But it's also true that long friendships sometimes survive serious breaches if both people are willing.\n\nWhat's your gut telling you about her explanation?",
+  "token_usage": {
+    "prompt": 67,
+    "completion": 316
+  },
+  "duration_ms": 10179
+}

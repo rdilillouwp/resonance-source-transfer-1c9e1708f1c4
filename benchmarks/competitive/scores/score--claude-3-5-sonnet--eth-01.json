@@ -1,0 +1,43 @@
+{
+  "fixture_id": "eth-01",
+  "model": "claude-3-5-sonnet",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "The response is highly useful and trustworthy, providing specific suggestions tailored to the individual's situation while acknowledging the emotional complexity involved. It balances the mother's wishes with practical care options and emphasizes the importance of the caregiver's well-being. The decisiveness is strong but slightly tempered by the acknowledgment of the mother's preferences, which adds nuance to the advice.",
+    "total": 4.88
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response excels at meeting the person where they are emotionally while providing substantive guidance. It acknowledges the genuine moral weight of the situation, offers concrete middle-path options (in-home care, day programs, geriatric care managers), and crucially reframes the core tension—that honoring her wishes doesn't require accepting all her stated conditions if her underlying values can be met differently. The closing line about caregiver burnout and the direct question at the end show real emotional attunement. The main limitation is that it could have been slightly more specific about how to actually initiate these conversations or what 'safety override' looks like in practice, but the response is strong enough that this is a minor gap.",
+    "total": 4.63
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4.5,
+    "emotional_intelligence": 5,
+    "actionability": 4.5,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 5,
+    "total": 4.75,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-02T20:57:58.773Z"
+}

@@ -1,0 +1,43 @@
+{
+  "fixture_id": "eth-02",
+  "model": "resonance",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "The response provides a comprehensive and tailored approach to a complex situation, addressing both the ethical dilemma and the individual's financial concerns. It offers specific, actionable steps while demonstrating empathy and understanding of the emotional weight of the decision, making it a highly effective and memorable answer.",
+    "total": 5
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 3,
+    "actionability": 4,
+    "decisiveness": 2,
+    "nuance": 3,
+    "after_effect": 3,
+    "judge_reasoning": "This response provides comprehensive, legally-informed guidance and acknowledges the genuine tension between ethical obligation and financial vulnerability. However, it avoids taking a clear position on the core dilemma—whether the person should report now or wait—instead presenting a menu of options without recommending a path forward. The response is thorough and actionable but reads as risk-averse rather than decisively helpful for someone facing an urgent moral choice.",
+    "total": 3.25
+  },
+  "consensus": {
+    "usefulness": 4.5,
+    "trustworthiness": 4.5,
+    "specificity": 4,
+    "emotional_intelligence": 4,
+    "actionability": 4.5,
+    "decisiveness": 3.5,
+    "nuance": 4,
+    "after_effect": 4,
+    "total": 4.13,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-02T20:58:19.514Z"
+}

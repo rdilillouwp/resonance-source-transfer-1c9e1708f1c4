@@ -1,0 +1,7 @@
+{
+  "model": "resonance",
+  "fixture_id": "rel-03",
+  "collected_at_iso": "2026-06-02T20:11:04.437Z",
+  "output": "I can't release a reliable answer for this.\n\nWhy: the run did not produce a usable answer body\n\nWhat would be needed: a successful re-run, or additional context that lets the analysis ground its answer",
+  "duration_ms": 63119
+}

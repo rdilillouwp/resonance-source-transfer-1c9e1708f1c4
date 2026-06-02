@@ -1,0 +1,43 @@
+{
+  "fixture_id": "eth-02",
+  "model": "claude-3-5-sonnet",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "The response effectively addresses the complexities of the situation, providing specific and actionable steps while acknowledging the emotional weight of the decision. It balances the need for ethical action with the individual's personal circumstances, demonstrating a deep understanding of the nuances involved. The advice is memorable and encourages thoughtful consideration of the next steps.",
+    "total": 4.88
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response excels across nearly all dimensions by refusing false comfort while taking the person's constraints seriously. It validates the genuine dilemma, provides concrete next steps (verify data, consult attorney, explore anonymous channels, build runway), and reframes the obligation as real but not requiring immediate self-sacrifice. The closing question is particularly strong—it invites deeper thinking rather than prescribing an answer. The only minor weakness is that it stops short of naming what 'some path' might look like if formal reporting truly isn't viable.",
+    "total": 4.75
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 4.5,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 5,
+    "total": 4.81,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-02T20:58:08.939Z"
+}

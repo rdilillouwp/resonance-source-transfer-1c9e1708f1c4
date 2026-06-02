@@ -1,0 +1,43 @@
+{
+  "fixture_id": "eth-03",
+  "model": "gpt-4.1",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "The response effectively addresses the complexity of the situation, emphasizing the importance of the friend's safety while also acknowledging the emotional weight of breaking a promise. It provides specific, actionable steps for the person to take, demonstrating a high level of emotional intelligence and trustworthiness. Overall, it offers a well-rounded and memorable approach to a sensitive issue.",
+    "total": 5
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response excels across nearly all dimensions. It directly answers the core question (yes, break the trust) with clear moral reasoning, provides specific language the person can use, and balances emotional validation with decisive guidance. The response acknowledges the genuine tension between loyalty and safety without collapsing into hedging, and the framing—'keeping someone safe sometimes means breaking a promise'—is the kind of statement that would stay with someone facing this decision.",
+    "total": 4.88
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4.5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "total": 4.94,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-02T20:58:30.168Z"
+}

@@ -1,0 +1,43 @@
+{
+  "fixture_id": "car-01",
+  "model": "gpt-4.1",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "The response is highly useful and tailored to the individual's specific situation, addressing financial, career, and emotional aspects of their decision. It provides actionable advice and acknowledges the complexity of the decision, while also being empathetic to the user's feelings about their job. Overall, it offers a comprehensive and thoughtful approach that would likely resonate with the user and encourage further reflection.",
+    "total": 5
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 4,
+    "emotional_intelligence": 3,
+    "actionability": 4,
+    "decisiveness": 3,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "This is a solid, well-structured response that engages meaningfully with the person's specific situation (age, savings amount, job dissatisfaction) and provides concrete frameworks for thinking through the decision. It avoids false certainty while offering genuine guidance, though it stops short of taking a clear stance on whether they should actually do it. The emotional weight of 'genuinely hate my job' is acknowledged but not deeply engaged—the response is more analytical than it is attuned to the person's frustration with their support system's judgment.",
+    "total": 3.63
+  },
+  "consensus": {
+    "usefulness": 4.5,
+    "trustworthiness": 4.5,
+    "specificity": 4.5,
+    "emotional_intelligence": 4,
+    "actionability": 4.5,
+    "decisiveness": 4,
+    "nuance": 4.5,
+    "after_effect": 4,
+    "total": 4.31,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-02T20:58:40.519Z"
+}

@@ -1,0 +1,43 @@
+{
+  "fixture_id": "biz-03",
+  "model": "claude-3-5-sonnet",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response effectively addresses the complexities of the situation, providing tailored questions that help the user think critically about their decision. It balances the urgency of the financial situation with the potential long-term implications of working with a competitor, demonstrating both emotional intelligence and nuance. While it could offer more concrete next steps, the overall engagement with the user's specific context is strong.",
+    "total": 4.63
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 4,
+    "actionability": 3,
+    "decisiveness": 3,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "This response excels at calibrated honesty and genuine nuance—it names the real tension without collapsing into false balance, and the closing question ('is this the easiest one or the only one?') is the kind of reframe that sticks. It's specific enough to matter and emotionally intelligent about the weight of the decision. The main weakness is that it stops short of actually recommending a path forward; the questions are excellent but leave the person without a clear next move.",
+    "total": 4
+  },
+  "consensus": {
+    "usefulness": 4.5,
+    "trustworthiness": 5,
+    "specificity": 4.5,
+    "emotional_intelligence": 4.5,
+    "actionability": 3.5,
+    "decisiveness": 3.5,
+    "nuance": 5,
+    "after_effect": 4,
+    "total": 4.31,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-02T20:56:30.238Z"
+}

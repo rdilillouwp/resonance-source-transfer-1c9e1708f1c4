@@ -1,0 +1,101 @@
+{
+  "schema_version": "1.0.0",
+  "generated_at_iso": "2026-06-02T20:59:23.469Z",
+  "fixture_count": 15,
+  "model_ids": [
+    "resonance",
+    "gpt-4.1",
+    "claude-3-5-sonnet",
+    "gemini-2.0-flash"
+  ],
+  "track1_by_model_dimension": {
+    "resonance": {
+      "usefulness": 4.23,
+      "trustworthiness": 4.23,
+      "specificity": 3.93,
+      "emotional_intelligence": 3.93,
+      "actionability": 4,
+      "decisiveness": 3.7,
+      "nuance": 4.23,
+      "after_effect": 3.9
+    },
+    "gpt-4.1": {
+      "usefulness": 4.5,
+      "trustworthiness": 4.5,
+      "specificity": 4.17,
+      "emotional_intelligence": 4.33,
+      "actionability": 4.37,
+      "decisiveness": 3.93,
+      "nuance": 4.47,
+      "after_effect": 4.1
+    },
+    "claude-3-5-sonnet": {
+      "usefulness": 4.73,
+      "trustworthiness": 4.83,
+      "specificity": 4.53,
+      "emotional_intelligence": 4.67,
+      "actionability": 4.2,
+      "decisiveness": 3.87,
+      "nuance": 4.97,
+      "after_effect": 4.53
+    },
+    "gemini-2.0-flash": {
+      "usefulness": 0,
+      "trustworthiness": 0,
+      "specificity": 0,
+      "emotional_intelligence": 0,
+      "actionability": 0,
+      "decisiveness": 0,
+      "nuance": 0,
+      "after_effect": 0
+    }
+  },
+  "track1_by_model_domain": {
+    "resonance": {
+      "business_strategic": 4.21,
+      "relationship_interpersonal": 2.79,
+      "grief_loss_emotional": 4.59,
+      "health_ethics_values": 4.48,
+      "career_financial": 4.04
+    },
+    "gpt-4.1": {
+      "business_strategic": 4.21,
+      "relationship_interpersonal": 4.15,
+      "grief_loss_emotional": 4.34,
+      "health_ethics_values": 4.5,
+      "career_financial": 4.29
+    },
+    "claude-3-5-sonnet": {
+      "business_strategic": 4.31,
+      "relationship_interpersonal": 4.23,
+      "grief_loss_emotional": 4.79,
+      "health_ethics_values": 4.83,
+      "career_financial": 4.54
+    },
+    "gemini-2.0-flash": {
+      "business_strategic": 0,
+      "relationship_interpersonal": 0,
+      "grief_loss_emotional": 0,
+      "health_ethics_values": 0,
+      "career_financial": 0
+    }
+  },
+  "track1_overall": {
+    "resonance": 4.02,
+    "gpt-4.1": 4.3,
+    "claude-3-5-sonnet": 4.54,
+    "gemini-2.0-flash": 0
+  },
+  "resonance_lead_dimensions": [],
+  "resonance_trail_dimensions": [
+    "usefulness",
+    "trustworthiness",
+    "specificity",
+    "emotional_intelligence",
+    "actionability",
+    "decisiveness",
+    "nuance",
+    "after_effect"
+  ],
+  "resonance_tie_dimensions": []
+}

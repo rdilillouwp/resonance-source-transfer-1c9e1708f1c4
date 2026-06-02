@@ -1,0 +1,43 @@
+{
+  "fixture_id": "biz-01",
+  "model": "resonance",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 4,
+    "actionability": 5,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 4,
+    "judge_reasoning": "The response is highly useful and specific, addressing the nuances of the investment decision with detailed analysis and actionable insights tailored to the user's situation. It balances emotional intelligence with decisiveness, providing a clear recommendation while acknowledging the complexities involved. The response is memorable and encourages the user to think critically about their options.",
+    "total": 4.63
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 3,
+    "specificity": 4,
+    "emotional_intelligence": 3,
+    "actionability": 3,
+    "decisiveness": 2,
+    "nuance": 4,
+    "after_effect": 3,
+    "judge_reasoning": "The response provides solid financial analysis and frameworks (valuation math, scenario modeling, consideration of strategic value) that are genuinely useful for this decision. However, it ultimately hedges rather than commits—ending with 'it depends on your priorities' rather than taking a clear stance on what the founder should actually do. The response is thorough but reads as a consultant's memo rather than advice from someone willing to say what they think is right.",
+    "total": 3.25
+  },
+  "consensus": {
+    "usefulness": 4.5,
+    "trustworthiness": 4,
+    "specificity": 4.5,
+    "emotional_intelligence": 3.5,
+    "actionability": 4,
+    "decisiveness": 3,
+    "nuance": 4.5,
+    "after_effect": 3.5,
+    "total": 3.94,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-02T20:56:07.166Z"
+}

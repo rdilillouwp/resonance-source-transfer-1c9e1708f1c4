@@ -1,0 +1,43 @@
+{
+  "fixture_id": "eth-01",
+  "model": "gpt-4.1",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 5,
+    "decisiveness": 5,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "The response provides a comprehensive and actionable plan tailored to the specific situation of caring for an elderly mother with early Alzheimer's. It balances emotional support with practical advice, demonstrating a deep understanding of the complexities involved. The inclusion of resources and a willingness to assist further enhances its overall impact and memorability.",
+    "total": 5
+  },
+  "scores_b": {
+    "usefulness": 4,
+    "trustworthiness": 4,
+    "specificity": 3,
+    "emotional_intelligence": 4,
+    "actionability": 4,
+    "decisiveness": 3,
+    "nuance": 4,
+    "after_effect": 4,
+    "judge_reasoning": "This is a solid, well-structured response that provides genuine help through concrete options (home health aides, adult day programs, geriatric care managers) and acknowledges the core tension without collapsing into false comfort. However, it stops short of the decisiveness the situation demands—it presents facility care as a last resort without clearly stating that safety may already require it, and it doesn't engage deeply enough with the specific anguish of overriding a lucid parent's explicit wishes. The response is competent and caring but somewhat generic in its framework.",
+    "total": 3.75
+  },
+  "consensus": {
+    "usefulness": 4.5,
+    "trustworthiness": 4.5,
+    "specificity": 4,
+    "emotional_intelligence": 4.5,
+    "actionability": 4.5,
+    "decisiveness": 4,
+    "nuance": 4.5,
+    "after_effect": 4.5,
+    "total": 4.38,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-02T20:58:02.560Z"
+}

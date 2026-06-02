@@ -1,0 +1,43 @@
+{
+  "fixture_id": "rel-03",
+  "model": "claude-3-5-sonnet",
+  "judge_model_a": "gpt-4o-mini",
+  "judge_model_b": "claude-haiku-4-5",
+  "scores_a": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 5,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "The response provides a deep and thoughtful exploration of the complexities involved in the situation, addressing both the emotional and practical aspects of the dilemma. It encourages self-reflection and honest communication, making it highly actionable while also recognizing the inherent difficulties in the relationship. The nuanced understanding of love and compatibility adds depth, making it memorable and impactful.",
+    "total": 4.75
+  },
+  "scores_b": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 5,
+    "judge_reasoning": "This response excels by naming the genuine incompatibility without false comfort, while offering concrete introspective questions that move the person toward clarity rather than decision. It's emotionally attuned—holding both the love and the impossibility simultaneously—and avoids the trap of generic 'communication will solve this' advice. The statement 'Love isn't always enough' is the kind of reframe that stays with someone. Minor deduction only because it stops short of explicitly recommending a timeline or next step, though the final question partially addresses this.",
+    "total": 4.63
+  },
+  "consensus": {
+    "usefulness": 5,
+    "trustworthiness": 5,
+    "specificity": 4.5,
+    "emotional_intelligence": 5,
+    "actionability": 4,
+    "decisiveness": 4,
+    "nuance": 5,
+    "after_effect": 5,
+    "total": 4.69,
+    "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
+  },
+  "scored_at_iso": "2026-06-02T20:57:13.030Z"
+}
