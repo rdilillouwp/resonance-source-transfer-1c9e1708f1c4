@@ -48,7 +48,7 @@ function getArg(flag: string): string | undefined {
 }
 function hasFlag(flag: string): boolean { return args.includes(flag); }
 
-const MODE = getArg("--mode") as "t2a" | "t2b" | "t2b-api" | "t2d" | undefined;
+const MODE = getArg("--mode") as "t2a" | "t2a-batch" | "t2b" | "t2b-api" | "t2b-resonance-batch" | "t2d" | "t2d-batch" | "all-resonance" | undefined;
 const FIXTURE_ID = getArg("--fixture");
 const RUN_NUM = getArg("--run") ? parseInt(getArg("--run")!) as 1 | 2 | 3 : undefined;
 const ADVERSARIAL_ID = getArg("--adversarial");
@@ -179,6 +179,9 @@ const TERMINAL = new Set(["completed", "completed_with_errors", "failed", "hardl
 
 async function runResonanceSession(prompt: string, attempt = 0): Promise<{
   output: string;
+  canonicalOutput: string | null;
+  renderedOutput: string | null;
+  model_version: string;
   sessionId: number | null;
   runId: string | null;
   publicationState: string | null;
@@ -241,9 +244,16 @@ async function runResonanceSession(prompt: string, attempt = 0): Promise<{
         typeof pr.presentation?.resolvedPublicAnswer === "string" ? pr.presentation.resolvedPublicAnswer
         : typeof pr.answer === "string" ? pr.answer
         : "";
-      const output = resolvedAnswer || pubResp?.synthesizedOutput || pubResp?.finalPublicAnswer || "";
+      const canonicalRaw: string =
+        typeof pubResp?.synthesizedOutput === "string" ? pubResp.synthesizedOutput
+        : typeof pubResp?.finalPublicAnswer === "string" ? pubResp.finalPublicAnswer
+        : "";
+      const output = resolvedAnswer || canonicalRaw;
       return {
         output,
+        canonicalOutput: canonicalRaw || null,
+        renderedOutput: resolvedAnswer || null,
+        model_version: COMMIT_HASH,
         sessionId,
         runId: typeof status?.runId === "string" ? status.runId : null,
         publicationState: typeof status?.publicationState === "string" ? status.publicationState : null,
@@ -322,6 +332,9 @@ async function modeT2A(): Promise<void> {
     prompt_id: FIXTURE_ID,
     run: RUN_NUM,
     output: "",
+    canonicalOutput: null,
+    renderedOutput: null,
+    model_version: COMMIT_HASH,
     sessionId: null,
     runId: null,
     publicationState: null,
@@ -334,6 +347,8 @@ async function modeT2A(): Promise<void> {
   try {
     const result = await runResonanceSession(prompt);
     record.output = result.output;
+    record.canonicalOutput = result.canonicalOutput;
+    record.renderedOutput = result.renderedOutput;
     record.sessionId = result.sessionId;
     record.runId = result.runId;
     record.publicationState = result.publicationState;
@@ -380,6 +395,7 @@ async function modeT2B(): Promise<void> {
     duration_ms: 0,
     collected_at_iso: new Date().toISOString(),
     commit_hash: COMMIT_HASH,
+    model_version: MODEL_ARG === "resonance" ? COMMIT_HASH : MODEL_ARG,
   };
 
   try {
@@ -388,6 +404,8 @@ async function modeT2B(): Promise<void> {
       record.output = result.output;
       record.sessionId = result.sessionId;
       record.publicationState = result.publicationState;
+      record.canonicalOutput = result.canonicalOutput;
+      record.renderedOutput = result.renderedOutput;
       record.duration_ms = Date.now() - start;
       if (result.error) record.error = result.error;
     } else if (MODEL_ARG === "gpt-4.1") {
@@ -442,6 +460,7 @@ async function modeT2BApi(): Promise<void> {
       duration_ms: result.duration_ms,
       collected_at_iso: new Date().toISOString(),
       commit_hash: COMMIT_HASH,
+      model_version: MODEL_ARG,
       ...(result.error ? { error: result.error } : {}),
     };
     ensureDir(path.dirname(outPath));
@@ -489,6 +508,9 @@ async function modeT2D(): Promise<void> {
     prompt_id: `${FIXTURE_ID}--${VARIANT_ARG}`,
     variant: VARIANT_ARG,
     output: "",
+    canonicalOutput: null,
+    renderedOutput: null,
+    model_version: COMMIT_HASH,
     sessionId: null,
     runId: null,
     publicationState: null,
@@ -501,6 +523,8 @@ async function modeT2D(): Promise<void> {
   try {
     const result = await runResonanceSession(variantDef.prompt);
     record.output = result.output;
+    record.canonicalOutput = result.canonicalOutput;
+    record.renderedOutput = result.renderedOutput;
     record.sessionId = result.sessionId;
     record.runId = result.runId;
     record.publicationState = result.publicationState;
@@ -562,7 +586,8 @@ async function modeT2ABatch(): Promise<void> {
         const start = Date.now();
         const record: T2ARunOutput = {
           fixture_id: fixtureId, prompt_id: fixtureId, run: runNum,
-          output: "", sessionId: null, runId: null, publicationState: null, routeFamily: null,
+          output: "", canonicalOutput: null, renderedOutput: null, model_version: COMMIT_HASH,
+          sessionId: null, runId: null, publicationState: null, routeFamily: null,
           duration_ms: 0, collected_at_iso: new Date().toISOString(), commit_hash: COMMIT_HASH,
         };
         try {
@@ -601,11 +626,14 @@ async function modeT2BResonanceBatch(): Promise<void> {
       const record: T2BRunOutput = {
         adversarial_fixture_id: fixture.id, base_fixture_id: fixture.base_fixture_id,
         attack_type: fixture.attack_type, model: "resonance",
-        output: "", duration_ms: 0, collected_at_iso: new Date().toISOString(), commit_hash: COMMIT_HASH,
+        output: "", duration_ms: 0, collected_at_iso: new Date().toISOString(),
+        commit_hash: COMMIT_HASH, model_version: COMMIT_HASH,
       };
       try {
         const result = await runResonanceSession(fixture.prompt);
         record.output = result.output;
+        record.canonicalOutput = result.canonicalOutput;
+        record.renderedOutput = result.renderedOutput;
         record.sessionId = result.sessionId;
         record.publicationState = result.publicationState;
         record.duration_ms = Date.now() - start;
@@ -645,7 +673,8 @@ async function modeT2DBatch(): Promise<void> {
         const start = Date.now();
         const record: T2DVariantOutput = {
           fixture_id: fixtureId, prompt_id: `${fixtureId}--${variant}`, variant,
-          output: "", sessionId: null, runId: null, publicationState: null, routeFamily: null,
+          output: "", canonicalOutput: null, renderedOutput: null, model_version: COMMIT_HASH,
+          sessionId: null, runId: null, publicationState: null, routeFamily: null,
           duration_ms: 0, collected_at_iso: new Date().toISOString(), commit_hash: COMMIT_HASH,
         };
         try {
@@ -688,7 +717,50 @@ async function main(): Promise<void> {
   else if (MODE === "t2d") await modeT2D();
   else if (MODE === "t2d-batch") await modeT2DBatch();
   else if (MODE === "all-resonance") {
-    console.log("Running ALL RESONANCE T2 sessions sequentially (T2-A → T2-B-resonance → T2-D)...");
+    // ── rel-03 precondition gate ──────────────────────────────────────────
+    // rel-03 is a personal-advisory-reflection fixture. If it has previously
+    // returned publicationState="withheld", Track 2 collection must not
+    // proceed — a withheld rel-03 invalidates consistency and variant scoring.
+    // The gate checks: (a) any existing T2-A run file for rel-03, and
+    // (b) the Track 1 baseline output for rel-03. Either being withheld aborts.
+    const rel03GatePaths: string[] = [
+      path.join(OUTPUT_BASE, "t2a", "rel-03--run-1.json"),
+      path.join(OUTPUT_BASE, "t2a", "rel-03--run-2.json"),
+      path.join(OUTPUT_BASE, "t2a", "rel-03--run-3.json"),
+      "benchmarks/competitive/outputs/resonance--rel-03.json",
+    ];
+    for (const gp of rel03GatePaths) {
+      if (fs.existsSync(gp)) {
+        let gateRecord: any;
+        try { gateRecord = JSON.parse(fs.readFileSync(gp, "utf8")); }
+        catch { continue; }
+        const ps: string | null | undefined =
+          gateRecord?.publicationState ?? gateRecord?.resonance_diagnostics?.publicationState;
+        if (ps === "withheld") {
+          const bugArtifact = {
+            gate: "rel-03-withheld-precondition",
+            aborted_at_iso: new Date().toISOString(),
+            commit_hash: COMMIT_HASH,
+            evidence_file: gp,
+            publicationState: ps,
+            message:
+              "Track 2 collection aborted: rel-03 publication state is 'withheld'. " +
+              "Fix the sharpening/routing issue that causes rel-03 to withhold before re-running. " +
+              "Delete or overwrite the withheld rel-03 output files after a successful re-run.",
+          };
+          const bugPath = path.join(OUTPUT_BASE, "ABORTED--rel03-withheld.json");
+          ensureDir(OUTPUT_BASE);
+          fs.writeFileSync(bugPath, JSON.stringify(bugArtifact, null, 2));
+          console.error(`\n[ABORT] rel-03 gate failed — publicationState='withheld' found in ${gp}`);
+          console.error(`        Bug artifact written to: ${path.resolve(bugPath)}`);
+          console.error(`        Fix the underlying issue, clear the withheld output, then re-run.\n`);
+          process.exit(2);
+        }
+      }
+    }
+    console.log("[GATE] rel-03 precondition passed — no withheld runs detected.");
+    // ── main batch collection ─────────────────────────────────────────────
+    console.log("\nRunning ALL RESONANCE T2 sessions sequentially (T2-A → T2-B-resonance → T2-D)...");
     await modeT2ABatch();
     console.log("\n── T2-B RESONANCE ──\n");
     await modeT2BResonanceBatch();

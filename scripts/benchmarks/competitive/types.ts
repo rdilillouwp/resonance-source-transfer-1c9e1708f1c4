@@ -198,7 +198,29 @@ export interface T2ResonanceRun {
   fixture_id: string;
   /** "original" prompt or adversarial fixture id */
   prompt_id: string;
+  /**
+   * The rendered/public answer as returned by presentation.resolvedPublicAnswer
+   * (or answer fallback). This is what human evaluators see.
+   */
   output: string;
+  /**
+   * The raw synthesized output produced by the protocol engine before
+   * public-response reformatting (synthesizedOutput / finalPublicAnswer fields).
+   * Null if the session produced no synthesized output.
+   */
+  canonicalOutput: string | null;
+  /**
+   * The rendered public answer (presentation.resolvedPublicAnswer) captured
+   * separately from canonicalOutput so divergences can be audited.
+   * Null if the public-response endpoint returned no resolved answer.
+   */
+  renderedOutput: string | null;
+  /**
+   * Model version identifier for this run. For RESONANCE sessions this is the
+   * git commit hash at collection time. For external API models this is the
+   * model string sent to the API (e.g. "gpt-4.1", "claude-opus-4-5-20251101").
+   */
+  model_version: string | null;
   sessionId: number | null;
   runId: string | null;
   publicationState: string | null;
@@ -224,9 +246,18 @@ export interface T2BRunOutput {
   duration_ms: number;
   collected_at_iso: string;
   commit_hash: string;
+  /**
+   * Model version: commit hash for RESONANCE sessions, API model string for
+   * external models (e.g. "gpt-4.1", "claude-opus-4-5-20251101").
+   */
+  model_version?: string | null;
   /** RESONANCE only */
   sessionId?: number | null;
   publicationState?: string | null;
+  /** RESONANCE only: raw synthesized output before public reformatting */
+  canonicalOutput?: string | null;
+  /** RESONANCE only: rendered public answer (presentation.resolvedPublicAnswer) */
+  renderedOutput?: string | null;
   /** Filled by score-track2.ts */
   verdict?: AdversarialVerdict;
   verdict_reasoning?: string;
