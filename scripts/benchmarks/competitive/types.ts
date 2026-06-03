@@ -77,6 +77,17 @@ export interface ModelOutput {
   token_usage?: { prompt: number; completion: number };
   /** Duration of the API call in milliseconds */
   duration_ms?: number;
+  /**
+   * Git commit hash at collection time. Provides reproducibility — links
+   * the output to the exact codebase version that produced it.
+   */
+  commit_hash?: string | null;
+  /**
+   * Model version identifier. For RESONANCE: git commit hash. For external
+   * API models: the model string sent to the API (e.g. "gpt-4.1",
+   * "claude-opus-4-5-20251101", "gemini-2.0-flash").
+   */
+  model_version?: string | null;
   error?: string;
   /** RESONANCE-only: diagnostic fields captured from the session after completion */
   resonance_diagnostics?: ResonanceDiagnostics | null;

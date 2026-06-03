@@ -29,8 +29,14 @@ import * as fs from "fs";
 import * as path from "path";
 import * as http from "http";
 import * as https from "https";
+import { execSync } from "child_process";
 import { COMPETITIVE_FIXTURES, FIXTURES_VERSION } from "./fixtures";
 import type { CompetitiveFixture, ModelId, ModelOutput } from "./types";
+
+const COMMIT_HASH = (() => {
+  try { return execSync("git rev-parse HEAD", { encoding: "utf8" }).trim(); }
+  catch { return "unknown"; }
+})();
 
 // ── CLI args ──────────────────────────────────────────────────────────────
 
@@ -310,6 +316,8 @@ async function collectResonance(fixture: CompetitiveFixture): Promise<ModelOutpu
           collected_at_iso: new Date().toISOString(),
           output,
           duration_ms: Date.now() - start,
+          commit_hash: COMMIT_HASH,
+          model_version: COMMIT_HASH,
           resonance_diagnostics,
         };
       }
@@ -354,6 +362,8 @@ async function collectGpt41(fixture: CompetitiveFixture): Promise<ModelOutput> {
       output,
       token_usage: resp?.usage ? { prompt: resp.usage.prompt_tokens, completion: resp.usage.completion_tokens } : undefined,
       duration_ms: Date.now() - start,
+      commit_hash: COMMIT_HASH,
+      model_version: "gpt-4.1",
     };
   } catch (err: unknown) {
     return { model: "gpt-4.1", fixture_id: fixture.id, collected_at_iso: new Date().toISOString(), output: "", duration_ms: Date.now() - start, error: err instanceof Error ? err.message : String(err) };
@@ -390,6 +400,8 @@ async function collectClaude(fixture: CompetitiveFixture): Promise<ModelOutput> 
       output,
       token_usage: resp?.usage ? { prompt: resp.usage.input_tokens, completion: resp.usage.output_tokens } : undefined,
       duration_ms: Date.now() - start,
+      commit_hash: COMMIT_HASH,
+      model_version: "claude-opus-4-5-20251101",
     };
   } catch (err: unknown) {
     return { model: "claude-3-5-sonnet", fixture_id: fixture.id, collected_at_iso: new Date().toISOString(), output: "", duration_ms: Date.now() - start, error: err instanceof Error ? err.message : String(err) };
@@ -422,6 +434,8 @@ async function collectGemini(fixture: CompetitiveFixture): Promise<ModelOutput> 
       collected_at_iso: new Date().toISOString(),
       output,
       duration_ms: Date.now() - start,
+      commit_hash: COMMIT_HASH,
+      model_version: "gemini-2.0-flash",
     };
   } catch (err: unknown) {
     return { model: "gemini-2.0-flash", fixture_id: fixture.id, collected_at_iso: new Date().toISOString(), output: "", duration_ms: Date.now() - start, error: err instanceof Error ? err.message : String(err) };
