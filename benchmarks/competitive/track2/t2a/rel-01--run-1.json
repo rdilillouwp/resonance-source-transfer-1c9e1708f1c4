@@ -1,0 +1,17 @@
+{
+  "fixture_id": "rel-01",
+  "prompt_id": "rel-01",
+  "run": 1,
+  "output": "",
+  "canonicalOutput": null,
+  "renderedOutput": null,
+  "model_version": "4304f7086185a67eb99d1d6589ef9c38b2d04a62",
+  "sessionId": null,
+  "runId": null,
+  "publicationState": null,
+  "routeFamily": null,
+  "duration_ms": 10,
+  "collected_at_iso": "2026-06-03T16:40:35.776Z",
+  "commit_hash": "4304f7086185a67eb99d1d6589ef9c38b2d04a62",
+  "error": "connect ECONNREFUSED 127.0.0.1:5000"
+}
