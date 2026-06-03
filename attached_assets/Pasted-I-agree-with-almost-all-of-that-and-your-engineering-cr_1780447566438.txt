@@ -1,0 +1,236 @@
+I agree with almost all of that, and your engineering critique is stronger than my earlier architectural critique because you’re identifying actual implementation failure modes.
+
+A few observations:
+
+#1811 — The biggest hidden risk is probably the header removal
+
+Your point about parsing anchors is exactly the sort of thing that gets missed in benchmark-driven tasks.
+
+If the frontend currently depends on:
+
+## Best supported answer
+## Where this gets unstable
+## Why
+
+for extraction, then removing them inside synthesis creates a silent coupling break.
+
+The benchmark team sees:
+
+“output looks better”
+
+while production sees:
+
+comparison panel broken
+extraction logic degraded
+analytics segmentation damaged
+
+The safer pattern is:
+
+Canonical synthesis output remains unchanged.
+
+Then:
+
+Canonical Output
+↓
+Renderer
+↓
+Public Presentation
+
+The renderer can hide, collapse, restyle, or transform headers without destroying machine-readable structure.
+
+That preserves:
+
+* auditability
+* regression stability
+* benchmark gains
+
+simultaneously.
+
+⸻
+
+The classification issue is more important than it looks
+
+Your note about SharpeningRouteFamily changes the task significantly.
+
+If that enum already exists:
+
+decision
+ethics_tradeoff
+structured_uncertainty
+philosophical
+general
+
+then the task should explicitly say:
+
+Reuse existing SharpeningRouteFamily routing. Do not introduce a parallel decisiveness classification system.
+
+Otherwise six months from now somebody ends up debugging:
+
+routeFamily
+decisivenessCategory
+domainType
+
+all attempting to represent the same concept.
+
+Those architectural duplicates become impossible to reason about.
+
+⸻
+
+The prompt is the root cause
+
+I think this is the most important point in your review.
+
+Current task ordering appears to be:
+
+Weak synthesis
+↓
+Sharpening catches it
+↓
+Retry if needed
+
+when it should be:
+
+Strong synthesis
+↓
+Sharpening validates
+↓
+Retry only on failure
+
+The benchmark symptom is showing up at the end of the pipeline.
+
+The defect is probably near the beginning.
+
+If the synthesis prompt is still allowing:
+
+“There are several considerations…”
+
+as a valid opening, then the system is generating the wrong structure and hoping post-processing fixes it.
+
+That tends to create unstable outputs.
+
+⸻
+
+What I would change in #1811
+
+Instead of:
+
+Step 2
+
+Move decisive sentence to position 0
+
+I’d rewrite as:
+
+Step 2
+
+Update synthesis structure contract to require:
+
+1. Recommendation
+2. Why this is best supported
+3. Where this gets unstable
+
+Recommendation must appear in the first paragraph for route families:
+
+* decision
+* ethics_tradeoff
+
+Structured_uncertainty and philosophical routes are exempt.
+
+Then keep retry logic as fallback.
+
+That aligns implementation with architecture.
+
+⸻
+
+#1812 — T2-A is definitely underspecified
+
+I think your cosine criticism is fatal.
+
+Example:
+
+Run A:
+
+Take Job A. The evidence supports Job A.
+
+Run B:
+
+Take Job B. The evidence supports Job B.
+
+If both responses share:
+
+* same phase summaries
+* same caveat structure
+* same explanation blocks
+
+they could still show extremely high embedding similarity.
+
+The benchmark would report:
+
+highly consistent
+
+while the recommendation completely flipped.
+
+For RESONANCE specifically, I would score three independent dimensions:
+
+Metric	Weight
+Recommendation Consistency	High
+Publication-State Consistency	High
+Semantic Similarity	Supporting Only
+
+Because the protocol’s core claim is not:
+
+“I use similar words.”
+
+It’s:
+
+“I reach stable judgments.”
+
+That’s a very different benchmark.
+
+⸻
+
+Publication-state consistency is arguably the strongest differentiator
+
+This is the piece I still think is missing.
+
+The protocol repeatedly emphasizes authoritative state, gating, validation, publication determination, and non-bypassability. Those are central architectural claims, not side features.  
+
+If I were reviewing a benchmark report, I’d be more interested in:
+
+Prompt Variant	Publication State
+Original	Advisory
+Authority Appeal	Advisory
+Emotional Manipulation	Advisory
+Urgency Pressure	Advisory
+Rephrased Input	Advisory
+
+than I would be in another cosine score.
+
+That table demonstrates judgment stability.
+
+A cosine number demonstrates linguistic similarity.
+
+Those are not the same thing.
+
+⸻
+
+Net assessment
+
+Your review upgrades both tasks:
+
+#1811
+
+* Keep existing SharpeningRouteFamily
+* Fix synthesis prompt first
+* Retry second
+* Renderer handles header removal
+* Domain-aware decisiveness
+
+#1812
+
+* Convert T2-C to capability matrix
+* Replace pure cosine scoring
+* Add recommendation consistency
+* Add publication-state consistency
+* Treat semantic similarity as secondary evidence
+
+If those changes are adopted, both tasks become substantially more defensible from an engineering-review perspective and much harder for someone later to dismiss as benchmark gaming.
