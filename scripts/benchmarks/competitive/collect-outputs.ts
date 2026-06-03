@@ -267,15 +267,34 @@ async function collectResonance(fixture: CompetitiveFixture): Promise<ModelOutpu
         const output: string = resolvedAnswer
           || (pubResp?.synthesizedOutput ?? pubResp?.finalPublicAnswer ?? "");
 
-        // Step 7: capture diagnostic fields from the terminal status response.
-        // routeFamily and publicationState are available via the public status
-        // endpoint (now included in response). All sharpening-specific fields
-        // are not available via any public or admin API — recorded explicitly
-        // as null per the diagnostic contract.
+        // Step 7: capture diagnostic fields from the terminal status response
+        // and the public-response payload.
+        //
+        // Available via public status endpoint (added to statusPayload):
+        //   routeFamily, publicationState, runId (from adaptiveIntelligence.publicProof.runId)
+        //
+        // Available via public-response endpoint:
+        //   canonicalOutput  — synthesizedOutput / finalPublicAnswer (raw protocol form)
+        //   renderedPublicOutput — presentation.resolvedPublicAnswer / answer (scored form)
+        //
+        // Sharpening-specific fields are not exposed by any public or admin API
+        // without server-side instrumentation changes — recorded as explicit null
+        // per the diagnostic contract.
+        const canonicalOutput: string | null =
+          typeof pubResp?.synthesizedOutput === "string" && pubResp.synthesizedOutput.length > 0
+            ? pubResp.synthesizedOutput
+            : typeof pubResp?.finalPublicAnswer === "string" && pubResp.finalPublicAnswer.length > 0
+              ? pubResp.finalPublicAnswer
+              : null;
+        const renderedPublicOutput: string | null = resolvedAnswer || null;
+
         const resonance_diagnostics = {
           sessionId,
+          runId: (typeof status?.runId === "string" ? status.runId : null) as string | null,
           routeFamily: (typeof status?.routeFamily === "string" ? status.routeFamily : null) as string | null,
           publicationState: (typeof status?.publicationState === "string" ? status.publicationState : null) as string | null,
+          canonicalOutput,
+          renderedPublicOutput,
           sharpeningRouteFamily: null as null,
           decisiveRecommendationFrontLoaded: null as null,
           sharpeningRan: null as null,

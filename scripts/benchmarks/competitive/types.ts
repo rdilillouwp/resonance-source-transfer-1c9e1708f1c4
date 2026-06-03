@@ -36,8 +36,22 @@ export interface CompetitiveFixture {
 
 export interface ResonanceDiagnostics {
   sessionId: number | null;
+  /** RUN-NNNNN identifier from adaptiveIntelligence.publicProof.runId; null if proof absent */
+  runId: string | null;
   routeFamily: string | null;
   publicationState: string | null;
+  /**
+   * The raw synthesized output produced by the protocol engine (canonical form,
+   * before public-response reformatting). Sourced from public-response endpoint
+   * synthesizedOutput / finalPublicAnswer fields.
+   */
+  canonicalOutput: string | null;
+  /**
+   * The rendered/public answer as returned by the public-response endpoint's
+   * presentation.resolvedPublicAnswer (or answer fallback). This is what scoring
+   * rubrics evaluate. Matches ModelOutput.output.
+   */
+  renderedPublicOutput: string | null;
   /** Not available via API — null for all collected runs */
   sharpeningRouteFamily: null;
   /** Not available via API — null for all collected runs */
