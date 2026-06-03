@@ -16717,6 +16717,8 @@ Be specific about content differences, not process details. Do not mention inter
       const statusPayload: Record<string, any> = {
         status,
         provider: session.provider,
+        routeFamily: session.routeFamily ?? null,
+        publicationState: session.publicationState ?? null,
         completedCount: completedCount,
         currentPhaseIndex: currentPhase,
         routePhaseCount: totalPhases,

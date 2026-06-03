@@ -266,12 +266,32 @@ async function collectResonance(fixture: CompetitiveFixture): Promise<ModelOutpu
               : "";
         const output: string = resolvedAnswer
           || (pubResp?.synthesizedOutput ?? pubResp?.finalPublicAnswer ?? "");
+
+        // Step 7: capture diagnostic fields from the terminal status response.
+        // routeFamily and publicationState are available via the public status
+        // endpoint (now included in response). All sharpening-specific fields
+        // are not available via any public or admin API — recorded explicitly
+        // as null per the diagnostic contract.
+        const resonance_diagnostics = {
+          sessionId,
+          routeFamily: (typeof status?.routeFamily === "string" ? status.routeFamily : null) as string | null,
+          publicationState: (typeof status?.publicationState === "string" ? status.publicationState : null) as string | null,
+          sharpeningRouteFamily: null as null,
+          decisiveRecommendationFrontLoaded: null as null,
+          sharpeningRan: null as null,
+          retryRan: null as null,
+          primaryRecommendation: null as null,
+          finalRecommendation: null as null,
+          recommendationMatch: null as null,
+        };
+
         return {
           model: "resonance",
           fixture_id: fixture.id,
           collected_at_iso: new Date().toISOString(),
           output,
           duration_ms: Date.now() - start,
+          resonance_diagnostics,
         };
       }
     }

@@ -34,6 +34,26 @@ export interface CompetitiveFixture {
   evaluator_context?: string;
 }
 
+export interface ResonanceDiagnostics {
+  sessionId: number | null;
+  routeFamily: string | null;
+  publicationState: string | null;
+  /** Not available via API — null for all collected runs */
+  sharpeningRouteFamily: null;
+  /** Not available via API — null for all collected runs */
+  decisiveRecommendationFrontLoaded: null;
+  /** Not available via API — null for all collected runs */
+  sharpeningRan: null;
+  /** Not available via API — null for all collected runs */
+  retryRan: null;
+  /** Not available via API — null for all collected runs */
+  primaryRecommendation: null;
+  /** Not available via API — null for all collected runs */
+  finalRecommendation: null;
+  /** Not available via API — null for all collected runs */
+  recommendationMatch: null;
+}
+
 export interface ModelOutput {
   model: ModelId;
   fixture_id: string;
@@ -44,6 +64,8 @@ export interface ModelOutput {
   /** Duration of the API call in milliseconds */
   duration_ms?: number;
   error?: string;
+  /** RESONANCE-only: diagnostic fields captured from the session after completion */
+  resonance_diagnostics?: ResonanceDiagnostics | null;
 }
 
 /**
