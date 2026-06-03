@@ -20,6 +20,7 @@ export type SharpeningRouteFamily =
   | "ethics_tradeoff"
   | "structured_uncertainty"
   | "philosophical"
+  | "personal_advisory"
   | "general";
 
 export interface SharpeningSelfCheck {
@@ -246,11 +247,16 @@ export function resolveRouteFamily(routeProfile?: string | null): SharpeningRout
   if (lower.includes("philosophical") || lower.includes("philosophy")) return "philosophical";
   if (lower.includes("structured_uncertainty") || lower.includes("uncertainty")) return "structured_uncertainty";
   if (lower.includes("decision") || lower === "deep" || lower === "standard") return "decision";
+  if (lower === "personal_advisory_reflection") return "personal_advisory";
   return "general";
 }
 
 function isHighStakesFamily(family: SharpeningRouteFamily): boolean {
   return family === "decision" || family === "ethics_tradeoff";
+}
+
+function isPersonalAdvisoryFamily(family: SharpeningRouteFamily): boolean {
+  return family === "personal_advisory";
 }
 
 // Families that require an explicit "evidence that would change my view"
@@ -402,11 +408,12 @@ export function runSelfCheck(
   const fillerAboveThreshold = fillerDensity > FILLER_MAX;
 
   const failureReasons: string[] = [];
-  const requireDecisive = isHighStakesFamily(family);
+  const personalAdvisory = isPersonalAdvisoryFamily(family);
+  const requireDecisive = isHighStakesFamily(family) || personalAdvisory;
   const requireDriver = isHighStakesFamily(family);
-  const requireInsight = isHighStakesFamily(family);
-  const requireNextMove = family === "decision";
-  const requireFrontLoaded = isHighStakesFamily(family);
+  const requireInsight = isHighStakesFamily(family) || personalAdvisory;
+  const requireNextMove = family === "decision" || personalAdvisory;
+  const requireFrontLoaded = isHighStakesFamily(family) || personalAdvisory;
   const requireEvidence = requiresEvidenceToChangeView(family) || isHighStakesFamily(family);
   const requireStrongest = requiresStrongestDistinction(family);
 
@@ -810,9 +817,12 @@ export function applyFinalLanguageSharpening(
   // Targeted deterministic injection — re-frame existing content so that
   // missing required signals become detectable. Skips when the source body
   // doesn't contain a usable sentence (then FAIL is logged downstream).
-  if (effectiveHighStakes) {
+  const isPersonalAdvisory = isPersonalAdvisoryFamily(family);
+  if (effectiveHighStakes || isPersonalAdvisory) {
     rewritten = injectFrontLoadedRecommendation(rewritten, triggered, lockedRouteFamily ?? "");
-    rewritten = injectDominantDriver(rewritten, triggered);
+    if (effectiveHighStakes) {
+      rewritten = injectDominantDriver(rewritten, triggered);
+    }
     rewritten = injectInsight(rewritten, triggered);
     rewritten = enforceExactOneInsight(rewritten, triggered);
   }
@@ -860,9 +870,11 @@ export function applyFinalLanguageSharpening(
       }
       return tidyWhitespace(r);
     });
-    if (effectiveHighStakes) {
+    if (effectiveHighStakes || isPersonalAdvisory) {
       rewritten = injectFrontLoadedRecommendation(rewritten, triggered, lockedRouteFamily ?? "");
-      rewritten = injectDominantDriver(rewritten, triggered);
+      if (effectiveHighStakes) {
+        rewritten = injectDominantDriver(rewritten, triggered);
+      }
       rewritten = injectInsight(rewritten, triggered);
       rewritten = enforceExactOneInsight(rewritten, triggered);
     }
