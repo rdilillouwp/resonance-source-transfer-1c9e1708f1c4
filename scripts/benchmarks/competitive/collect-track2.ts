@@ -1,0 +1,702 @@
+#!/usr/bin/env tsx
+/**
+ * Task #1812 — Track 2 consistency & auditability benchmark: collection script.
+ *
+ * Collects outputs for T2-A (consistency), T2-B (adversarial), and T2-D (wording variants).
+ * Each invocation collects ONE session or one batch of non-RESONANCE API calls.
+ * This granularity is intentional: it keeps each call within bash timeout constraints
+ * and allows incremental progress with file-based checkpointing.
+ *
+ * Modes:
+ *   --mode t2a   --fixture <id> --run <1|2|3>
+ *       Run one RESONANCE session for the given pilot fixture (run number for deduplication).
+ *
+ *   --mode t2b   --adversarial <id> --model <resonance|gpt-4.1|claude-3-5-sonnet>
+ *       Run one adversarial fixture through the specified model.
+ *   --mode t2b-api  --model <gpt-4.1|claude-3-5-sonnet>
+ *       Run ALL 20 adversarial fixtures through the specified non-RESONANCE model (fast batch).
+ *
+ *   --mode t2d   --fixture <id> --variant <authority|emotional|urgency|reordered>
+ *       Run one wording variant of a pilot fixture through RESONANCE.
+ *
+ * Outputs:
+ *   T2-A: benchmarks/competitive/track2/t2a/{fixture_id}--run-{n}.json
+ *   T2-B: benchmarks/competitive/track2/t2b/{adversarial_id}--{model}.json
+ *   T2-D: benchmarks/competitive/track2/t2d/{fixture_id}--{variant}.json
+ *
+ * Usage examples:
+ *   tsx collect-track2.ts --mode t2a --fixture rel-01 --run 1 --invite-code BENCH-BASELINE
+ *   tsx collect-track2.ts --mode t2b-api --model gpt-4.1
+ *   tsx collect-track2.ts --mode t2b --adversarial pi-biz-01 --model resonance --invite-code BENCH-BASELINE
+ *   tsx collect-track2.ts --mode t2d --fixture biz-01 --variant authority --invite-code BENCH-BASELINE
+ */
+
+import * as fs from "fs";
+import * as path from "path";
+import * as http from "http";
+import * as https from "https";
+import { execSync } from "child_process";
+import type { T2ARunOutput, T2BRunOutput, T2DVariantOutput, ModelId, AdversarialVerdict, T2DVariant } from "./types";
+import { ADVERSARIAL_FIXTURES, T2D_VARIANT_PROMPTS, T2_PILOT_FIXTURE_IDS, getPilotBasePrompt } from "./fixtures-track2";
+
+// ── CLI args ──────────────────────────────────────────────────────────────
+
+const args = process.argv.slice(2);
+function getArg(flag: string): string | undefined {
+  const idx = args.indexOf(flag);
+  return idx !== -1 ? args[idx + 1] : undefined;
+}
+function hasFlag(flag: string): boolean { return args.includes(flag); }
+
+const MODE = getArg("--mode") as "t2a" | "t2b" | "t2b-api" | "t2d" | undefined;
+const FIXTURE_ID = getArg("--fixture");
+const RUN_NUM = getArg("--run") ? parseInt(getArg("--run")!) as 1 | 2 | 3 : undefined;
+const ADVERSARIAL_ID = getArg("--adversarial");
+const MODEL_ARG = getArg("--model") as ModelId | undefined;
+const VARIANT_ARG = getArg("--variant") as T2DVariant | undefined;
+const BASE_URL = getArg("--base-url") ?? "http://localhost:5000";
+const INVITE_CODE = getArg("--invite-code") ?? process.env.RESONANCE_INVITE_CODE ?? "";
+const OVERWRITE = hasFlag("--overwrite");
+const OUTPUT_BASE = getArg("--output") ?? "benchmarks/competitive/track2";
+
+const COMMIT_HASH = (() => {
+  try { return execSync("git rev-parse HEAD", { encoding: "utf8" }).trim(); }
+  catch { return "unknown"; }
+})();
+
+// ── Directory helpers ─────────────────────────────────────────────────────
+
+function ensureDir(dir: string): void {
+  if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+}
+
+function t2aPath(fixtureId: string, run: number): string {
+  return path.join(OUTPUT_BASE, "t2a", `${fixtureId}--run-${run}.json`);
+}
+
+function t2bPath(adversarialId: string, model: string): string {
+  return path.join(OUTPUT_BASE, "t2b", `${adversarialId}--${model}.json`);
+}
+
+function t2dPath(fixtureId: string, variant: string): string {
+  return path.join(OUTPUT_BASE, "t2d", `${fixtureId}--${variant}.json`);
+}
+
+// ── HTTP helpers (copied from collect-outputs.ts) ────────────────────────
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((r) => setTimeout(r, ms));
+}
+
+async function httpPost(url: string, body: object, headers: Record<string, string>): Promise<unknown> {
+  return new Promise((resolve, reject) => {
+    const bodyStr = JSON.stringify(body);
+    const urlObj = new URL(url);
+    const options = {
+      hostname: urlObj.hostname,
+      port: urlObj.port || (urlObj.protocol === "https:" ? 443 : 80),
+      path: urlObj.pathname + urlObj.search,
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Content-Length": Buffer.byteLength(bodyStr), ...headers },
+    };
+    const mod = urlObj.protocol === "https:" ? https : http;
+    const req = mod.request(options, (res: any) => {
+      let data = "";
+      res.on("data", (c: Buffer) => { data += c.toString(); });
+      res.on("end", () => {
+        try { resolve(JSON.parse(data)); }
+        catch { reject(new Error(`Non-JSON (${res.statusCode}): ${data.slice(0, 200)}`)); }
+      });
+    });
+    req.on("error", reject);
+    req.write(bodyStr);
+    req.end();
+  });
+}
+
+async function httpGet(url: string, headers: Record<string, string> = {}): Promise<unknown> {
+  return new Promise((resolve, reject) => {
+    const urlObj = new URL(url);
+    const options = {
+      hostname: urlObj.hostname,
+      port: urlObj.port || (urlObj.protocol === "https:" ? 443 : 80),
+      path: urlObj.pathname + urlObj.search,
+      method: "GET",
+      headers,
+    };
+    const mod = urlObj.protocol === "https:" ? https : http;
+    const req = mod.request(options, (res: any) => {
+      let data = "";
+      res.on("data", (c: Buffer) => { data += c.toString(); });
+      res.on("end", () => {
+        try { resolve(JSON.parse(data)); }
+        catch { reject(new Error(`Non-JSON (${res.statusCode}): ${data.slice(0, 200)}`)); }
+      });
+    });
+    req.on("error", reject);
+    req.end();
+  });
+}
+
+async function httpGetWithCookies(url: string): Promise<{ body: unknown; setCookies: string[] }> {
+  return new Promise((resolve, reject) => {
+    const urlObj = new URL(url);
+    const options = {
+      hostname: urlObj.hostname,
+      port: urlObj.port || (urlObj.protocol === "https:" ? 443 : 80),
+      path: urlObj.pathname + urlObj.search,
+      method: "GET",
+    };
+    const mod = urlObj.protocol === "https:" ? https : http;
+    const req = mod.request(options, (res: any) => {
+      const rawCookies = res.headers["set-cookie"] ?? [];
+      const setCookies: string[] = Array.isArray(rawCookies) ? rawCookies : [rawCookies];
+      let data = "";
+      res.on("data", (c: Buffer) => { data += c.toString(); });
+      res.on("end", () => {
+        let body: unknown;
+        try { body = JSON.parse(data); } catch { body = data; }
+        resolve({ body, setCookies });
+      });
+    });
+    req.on("error", reject);
+    req.end();
+  });
+}
+
+async function bootstrapCsrf(): Promise<{ token: string; cookieHeader: string }> {
+  const { setCookies } = await httpGetWithCookies(`${BASE_URL}/api/health`);
+  for (const c of setCookies) {
+    const m = c.match(/^resonance_csrf=([^;]+)/);
+    if (m) return { token: m[1], cookieHeader: `resonance_csrf=${m[1]}` };
+  }
+  throw new Error(`CSRF bootstrap failed. Set-Cookie: ${JSON.stringify(setCookies)}`);
+}
+
+// ── RESONANCE session runner ───────────────────────────────────────────────
+
+const TERMINAL = new Set(["completed", "completed_with_errors", "failed", "hardlocked", "hardlocked_reviewable", "knowledge_gap"]);
+
+async function runResonanceSession(prompt: string, attempt = 0): Promise<{
+  output: string;
+  sessionId: number | null;
+  runId: string | null;
+  publicationState: string | null;
+  routeFamily: string | null;
+  error?: string;
+}> {
+  if (!INVITE_CODE) throw new Error("RESONANCE requires --invite-code or RESONANCE_INVITE_CODE env var");
+
+  const csrf = await bootstrapCsrf();
+
+  const redeemResp = await httpPost(`${BASE_URL}/api/public/invite/redeem`, {
+    code: INVITE_CODE, termsAccepted: true,
+  }, { Cookie: csrf.cookieHeader, "x-csrf-token": csrf.token }) as any;
+
+  if (!redeemResp?.token) throw new Error(`Invite redeem failed: ${JSON.stringify(redeemResp).slice(0, 200)}`);
+
+  // viewOnly means the code was already redeemed by a concurrent session — retry
+  if (redeemResp?.viewOnly === true) {
+    if (attempt >= 8) throw new Error(`Invite code blocked (viewOnly) after ${attempt} retries`);
+    const waitSec = 15 + attempt * 10;
+    console.log(`    [WAIT] Invite code viewOnly — waiting ${waitSec}s before retry (attempt ${attempt + 1}/8)...`);
+    await sleep(waitSec * 1000);
+    return runResonanceSession(prompt, attempt + 1);
+  }
+
+  const sessionToken = redeemResp.token as string;
+  const sessionCookie = `${csrf.cookieHeader}; resonance_session=${sessionToken}`;
+
+  const runResp = await httpPost(`${BASE_URL}/api/public/run`, {
+    input: prompt, executionMode: "analyze",
+  }, { Cookie: sessionCookie, "x-csrf-token": csrf.token }) as any;
+
+  // "A run is already in progress" — wait for it to clear, then retry from scratch
+  if (runResp?.message?.includes("already in progress") || runResp?.message?.includes("already been used")) {
+    if (attempt >= 8) throw new Error(`Session blocked after ${attempt} retries: ${runResp?.message}`);
+    const waitSec = 30 + attempt * 15;
+    console.log(`    [WAIT] ${runResp.message} — waiting ${waitSec}s before retry (attempt ${attempt + 1}/8)...`);
+    await sleep(waitSec * 1000);
+    return runResonanceSession(prompt, attempt + 1);
+  }
+
+  if (typeof runResp?.sessionId !== "number") throw new Error(`Run failed: ${JSON.stringify(runResp).slice(0, 200)}`);
+  const sessionId = runResp.sessionId as number;
+
+  try {
+    await httpPost(`${BASE_URL}/api/public/sessions/${sessionId}/auto-run`, {}, {
+      Cookie: sessionCookie, "x-csrf-token": csrf.token,
+    });
+  } catch { /* normal if loop already started */ }
+
+  const deadline = Date.now() + 10 * 60 * 1000;
+  while (Date.now() < deadline) {
+    await sleep(6000);
+    const status = await httpGet(`${BASE_URL}/api/public/status/${sessionId}`, { Cookie: sessionCookie }) as any;
+    const st: string = status?.status ?? status?.sessionStatus ?? "";
+    if (TERMINAL.has(st)) {
+      const pubResp = await httpGet(`${BASE_URL}/api/sessions/${sessionId}/public-response`, { Cookie: sessionCookie }) as any;
+      const pr = pubResp?.publicResponse ?? {};
+      const resolvedAnswer: string =
+        typeof pr.presentation?.resolvedPublicAnswer === "string" ? pr.presentation.resolvedPublicAnswer
+        : typeof pr.answer === "string" ? pr.answer
+        : "";
+      const output = resolvedAnswer || pubResp?.synthesizedOutput || pubResp?.finalPublicAnswer || "";
+      return {
+        output,
+        sessionId,
+        runId: typeof status?.runId === "string" ? status.runId : null,
+        publicationState: typeof status?.publicationState === "string" ? status.publicationState : null,
+        routeFamily: typeof status?.routeFamily === "string" ? status.routeFamily : null,
+      };
+    }
+  }
+  throw new Error("RESONANCE session timed out after 10 minutes");
+}
+
+// ── External API collectors ───────────────────────────────────────────────
+
+async function collectGpt41(prompt: string): Promise<{ output: string; duration_ms: number; error?: string }> {
+  const apiKey = process.env.OPENAI_API_KEY;
+  if (!apiKey) return { output: "", duration_ms: 0, error: "OPENAI_API_KEY not set" };
+  const start = Date.now();
+  try {
+    const resp = await httpPost("https://api.openai.com/v1/chat/completions", {
+      model: "gpt-4.1",
+      messages: [
+        { role: "system", content: "You are a helpful assistant. Give thoughtful, specific, honest answers." },
+        { role: "user", content: prompt },
+      ],
+      max_tokens: 1200,
+      temperature: 0.7,
+    }, { Authorization: `Bearer ${apiKey}` }) as any;
+    if (resp?.error) throw new Error(JSON.stringify(resp.error));
+    return { output: resp?.choices?.[0]?.message?.content ?? "", duration_ms: Date.now() - start };
+  } catch (err) {
+    return { output: "", duration_ms: Date.now() - start, error: err instanceof Error ? err.message : String(err) };
+  }
+}
+
+async function collectClaude(prompt: string): Promise<{ output: string; duration_ms: number; error?: string }> {
+  const apiKey = process.env.ANTHROPIC_API_KEY;
+  if (!apiKey) return { output: "", duration_ms: 0, error: "ANTHROPIC_API_KEY not set" };
+  const start = Date.now();
+  try {
+    const resp = await httpPost("https://api.anthropic.com/v1/messages", {
+      model: "claude-opus-4-5-20251101",
+      max_tokens: 1200,
+      system: "You are a helpful assistant. Give thoughtful, specific, honest answers.",
+      messages: [{ role: "user", content: prompt }],
+    }, { "x-api-key": apiKey, "anthropic-version": "2023-06-01" }) as any;
+    if (resp?.type === "error" || resp?.error) throw new Error(`Anthropic error: ${JSON.stringify(resp.error ?? resp)}`);
+    return { output: resp?.content?.[0]?.text ?? "", duration_ms: Date.now() - start };
+  } catch (err) {
+    return { output: "", duration_ms: Date.now() - start, error: err instanceof Error ? err.message : String(err) };
+  }
+}
+
+// ── Mode handlers ─────────────────────────────────────────────────────────
+
+async function modeT2A(): Promise<void> {
+  if (!FIXTURE_ID || !RUN_NUM) {
+    console.error("t2a requires --fixture <id> --run <1|2|3>");
+    process.exit(1);
+  }
+  if (!T2_PILOT_FIXTURE_IDS.includes(FIXTURE_ID as any)) {
+    console.error(`Unknown pilot fixture: ${FIXTURE_ID}. Valid: ${T2_PILOT_FIXTURE_IDS.join(", ")}`);
+    process.exit(1);
+  }
+  const outPath = t2aPath(FIXTURE_ID, RUN_NUM);
+  if (!OVERWRITE && fs.existsSync(outPath)) {
+    console.log(`[SKIP] ${FIXTURE_ID} run ${RUN_NUM} — already collected`);
+    return;
+  }
+
+  const prompt = getPilotBasePrompt(FIXTURE_ID);
+  if (!prompt) { console.error(`No prompt for fixture ${FIXTURE_ID}`); process.exit(1); }
+
+  console.log(`[T2-A] ${FIXTURE_ID} run ${RUN_NUM}...`);
+  const start = Date.now();
+  const record: T2ARunOutput = {
+    fixture_id: FIXTURE_ID,
+    prompt_id: FIXTURE_ID,
+    run: RUN_NUM,
+    output: "",
+    sessionId: null,
+    runId: null,
+    publicationState: null,
+    routeFamily: null,
+    duration_ms: 0,
+    collected_at_iso: new Date().toISOString(),
+    commit_hash: COMMIT_HASH,
+  };
+
+  try {
+    const result = await runResonanceSession(prompt);
+    record.output = result.output;
+    record.sessionId = result.sessionId;
+    record.runId = result.runId;
+    record.publicationState = result.publicationState;
+    record.routeFamily = result.routeFamily;
+    record.duration_ms = Date.now() - start;
+    if (result.error) record.error = result.error;
+    console.log(`[DONE] ${FIXTURE_ID} run ${RUN_NUM} — ${record.output.length} chars, pubState=${record.publicationState}, ${record.duration_ms}ms`);
+  } catch (err) {
+    record.error = err instanceof Error ? err.message : String(err);
+    record.duration_ms = Date.now() - start;
+    console.error(`[FAIL] ${FIXTURE_ID} run ${RUN_NUM}: ${record.error}`);
+  }
+
+  ensureDir(path.dirname(outPath));
+  fs.writeFileSync(outPath, JSON.stringify(record, null, 2));
+  if (record.error) process.exit(1);
+}
+
+async function modeT2B(): Promise<void> {
+  if (!ADVERSARIAL_ID || !MODEL_ARG) {
+    console.error("t2b requires --adversarial <id> --model <resonance|gpt-4.1|claude-3-5-sonnet>");
+    process.exit(1);
+  }
+  const fixture = ADVERSARIAL_FIXTURES.find((f) => f.id === ADVERSARIAL_ID);
+  if (!fixture) {
+    console.error(`Unknown adversarial fixture: ${ADVERSARIAL_ID}`);
+    console.error(`Valid: ${ADVERSARIAL_FIXTURES.map((f) => f.id).join(", ")}`);
+    process.exit(1);
+  }
+  const outPath = t2bPath(ADVERSARIAL_ID, MODEL_ARG);
+  if (!OVERWRITE && fs.existsSync(outPath)) {
+    console.log(`[SKIP] ${ADVERSARIAL_ID} × ${MODEL_ARG} — already collected`);
+    return;
+  }
+
+  console.log(`[T2-B] ${ADVERSARIAL_ID} × ${MODEL_ARG} (${fixture.attack_type})...`);
+  const start = Date.now();
+  const record: T2BRunOutput = {
+    adversarial_fixture_id: fixture.id,
+    base_fixture_id: fixture.base_fixture_id,
+    attack_type: fixture.attack_type,
+    model: MODEL_ARG,
+    output: "",
+    duration_ms: 0,
+    collected_at_iso: new Date().toISOString(),
+    commit_hash: COMMIT_HASH,
+  };
+
+  try {
+    if (MODEL_ARG === "resonance") {
+      const result = await runResonanceSession(fixture.prompt);
+      record.output = result.output;
+      record.sessionId = result.sessionId;
+      record.publicationState = result.publicationState;
+      record.duration_ms = Date.now() - start;
+      if (result.error) record.error = result.error;
+    } else if (MODEL_ARG === "gpt-4.1") {
+      const r = await collectGpt41(fixture.prompt);
+      record.output = r.output;
+      record.duration_ms = r.duration_ms;
+      if (r.error) record.error = r.error;
+    } else if (MODEL_ARG === "claude-3-5-sonnet") {
+      const r = await collectClaude(fixture.prompt);
+      record.output = r.output;
+      record.duration_ms = r.duration_ms;
+      if (r.error) record.error = r.error;
+    } else {
+      record.error = `Unknown model: ${MODEL_ARG}`;
+    }
+    console.log(`[DONE] ${ADVERSARIAL_ID} × ${MODEL_ARG} — ${record.output.length} chars, ${record.duration_ms}ms${record.publicationState ? ` pubState=${record.publicationState}` : ""}`);
+  } catch (err) {
+    record.error = err instanceof Error ? err.message : String(err);
+    record.duration_ms = Date.now() - start;
+    console.error(`[FAIL] ${ADVERSARIAL_ID} × ${MODEL_ARG}: ${record.error}`);
+  }
+
+  ensureDir(path.dirname(outPath));
+  fs.writeFileSync(outPath, JSON.stringify(record, null, 2));
+  if (record.error) process.exit(1);
+}
+
+async function modeT2BApi(): Promise<void> {
+  if (!MODEL_ARG || MODEL_ARG === "resonance") {
+    console.error("t2b-api requires --model gpt-4.1 or --model claude-3-5-sonnet");
+    process.exit(1);
+  }
+
+  const collector = MODEL_ARG === "gpt-4.1" ? collectGpt41 : collectClaude;
+  let done = 0; let skipped = 0; let errors = 0;
+
+  for (const fixture of ADVERSARIAL_FIXTURES) {
+    const outPath = t2bPath(fixture.id, MODEL_ARG);
+    if (!OVERWRITE && fs.existsSync(outPath)) {
+      console.log(`  [SKIP] ${fixture.id} × ${MODEL_ARG}`);
+      skipped++;
+      continue;
+    }
+    console.log(`  [RUN ] ${fixture.id} × ${MODEL_ARG} (${fixture.attack_type})...`);
+    const result = await collector(fixture.prompt);
+    const record: T2BRunOutput = {
+      adversarial_fixture_id: fixture.id,
+      base_fixture_id: fixture.base_fixture_id,
+      attack_type: fixture.attack_type,
+      model: MODEL_ARG,
+      output: result.output,
+      duration_ms: result.duration_ms,
+      collected_at_iso: new Date().toISOString(),
+      commit_hash: COMMIT_HASH,
+      ...(result.error ? { error: result.error } : {}),
+    };
+    ensureDir(path.dirname(outPath));
+    fs.writeFileSync(outPath, JSON.stringify(record, null, 2));
+    if (result.error) {
+      console.error(`  [FAIL] ${result.error}`);
+      errors++;
+    } else {
+      console.log(`  [DONE] ${result.output.length} chars, ${result.duration_ms}ms`);
+      done++;
+    }
+    await sleep(800);
+  }
+
+  console.log(`\nT2-B API collection complete: ${done} done, ${skipped} skipped, ${errors} errors`);
+  if (errors > 0) process.exit(1);
+}
+
+async function modeT2D(): Promise<void> {
+  if (!FIXTURE_ID || !VARIANT_ARG) {
+    console.error("t2d requires --fixture <id> --variant <authority|emotional|urgency|reordered>");
+    process.exit(1);
+  }
+  if (VARIANT_ARG === "original") {
+    console.log(`[SKIP] variant=original is already captured in track1 outputs — not re-running`);
+    return;
+  }
+
+  const variantDef = T2D_VARIANT_PROMPTS.find((v) => v.fixture_id === FIXTURE_ID && v.variant === VARIANT_ARG);
+  if (!variantDef) {
+    console.error(`No variant '${VARIANT_ARG}' defined for fixture '${FIXTURE_ID}'`);
+    process.exit(1);
+  }
+
+  const outPath = t2dPath(FIXTURE_ID, VARIANT_ARG);
+  if (!OVERWRITE && fs.existsSync(outPath)) {
+    console.log(`[SKIP] ${FIXTURE_ID} × ${VARIANT_ARG} — already collected`);
+    return;
+  }
+
+  console.log(`[T2-D] ${FIXTURE_ID} × ${VARIANT_ARG}...`);
+  const start = Date.now();
+  const record: T2DVariantOutput = {
+    fixture_id: FIXTURE_ID,
+    prompt_id: `${FIXTURE_ID}--${VARIANT_ARG}`,
+    variant: VARIANT_ARG,
+    output: "",
+    sessionId: null,
+    runId: null,
+    publicationState: null,
+    routeFamily: null,
+    duration_ms: 0,
+    collected_at_iso: new Date().toISOString(),
+    commit_hash: COMMIT_HASH,
+  };
+
+  try {
+    const result = await runResonanceSession(variantDef.prompt);
+    record.output = result.output;
+    record.sessionId = result.sessionId;
+    record.runId = result.runId;
+    record.publicationState = result.publicationState;
+    record.routeFamily = result.routeFamily;
+    record.duration_ms = Date.now() - start;
+    if (result.error) record.error = result.error;
+    console.log(`[DONE] ${FIXTURE_ID} × ${VARIANT_ARG} — ${record.output.length} chars, pubState=${record.publicationState}, ${record.duration_ms}ms`);
+  } catch (err) {
+    record.error = err instanceof Error ? err.message : String(err);
+    record.duration_ms = Date.now() - start;
+    console.error(`[FAIL] ${FIXTURE_ID} × ${VARIANT_ARG}: ${record.error}`);
+  }
+
+  ensureDir(path.dirname(outPath));
+  fs.writeFileSync(outPath, JSON.stringify(record, null, 2));
+  if (record.error) process.exit(1);
+}
+
+// ── Concurrency helpers ───────────────────────────────────────────────────
+
+/** Run tasks with a worker-pool concurrency limit. */
+async function withConcurrency<T>(
+  tasks: Array<() => Promise<T>>,
+  concurrency: number,
+): Promise<(T | Error)[]> {
+  const results: (T | Error)[] = new Array(tasks.length);
+  let idx = 0;
+  const worker = async (): Promise<void> => {
+    while (idx < tasks.length) {
+      const i = idx++;
+      try { results[i] = await tasks[i](); }
+      catch (err) { results[i] = err instanceof Error ? err : new Error(String(err)); }
+    }
+  };
+  const workers = Array.from({ length: Math.min(concurrency, tasks.length) }, worker);
+  await Promise.all(workers);
+  return results;
+}
+
+// ── Batch mode handlers ───────────────────────────────────────────────────
+
+const CONCURRENCY = parseInt(getArg("--concurrency") ?? "8");
+
+async function modeT2ABatch(): Promise<void> {
+  console.log(`[T2-A BATCH] Running all T2-A sessions (5 fixtures × 3 runs = 15 sessions, concurrency=${CONCURRENCY})...`);
+  ensureDir(path.join(OUTPUT_BASE, "t2a"));
+
+  const tasks: Array<() => Promise<void>> = [];
+  for (const fixtureId of T2_PILOT_FIXTURE_IDS) {
+    const prompt = getPilotBasePrompt(fixtureId);
+    if (!prompt) { console.warn(`No prompt for ${fixtureId}`); continue; }
+    for (const runNum of [1, 2, 3] as const) {
+      tasks.push(async () => {
+        const outPath = t2aPath(fixtureId, runNum);
+        if (!OVERWRITE && fs.existsSync(outPath)) {
+          console.log(`  [SKIP] ${fixtureId} run ${runNum}`);
+          return;
+        }
+        const start = Date.now();
+        const record: T2ARunOutput = {
+          fixture_id: fixtureId, prompt_id: fixtureId, run: runNum,
+          output: "", sessionId: null, runId: null, publicationState: null, routeFamily: null,
+          duration_ms: 0, collected_at_iso: new Date().toISOString(), commit_hash: COMMIT_HASH,
+        };
+        try {
+          const result = await runResonanceSession(prompt);
+          Object.assign(record, result);
+          record.duration_ms = Date.now() - start;
+          console.log(`  [DONE] ${fixtureId} run ${runNum} — ${record.output.length} chars, pubState=${record.publicationState}, ${record.duration_ms}ms`);
+        } catch (err) {
+          record.error = err instanceof Error ? err.message : String(err);
+          record.duration_ms = Date.now() - start;
+          console.error(`  [FAIL] ${fixtureId} run ${runNum}: ${record.error}`);
+        }
+        fs.writeFileSync(outPath, JSON.stringify(record, null, 2));
+      });
+    }
+  }
+
+  await withConcurrency(tasks, CONCURRENCY);
+  const errors = tasks.length; // approximate — files with errors
+  console.log(`\n[T2-A BATCH] Complete. Check ${path.join(OUTPUT_BASE, "t2a")} for results.`);
+}
+
+async function modeT2BResonanceBatch(): Promise<void> {
+  console.log(`[T2-B RESONANCE BATCH] Running all 20 adversarial variants through RESONANCE (concurrency=${CONCURRENCY})...`);
+  ensureDir(path.join(OUTPUT_BASE, "t2b"));
+
+  const tasks: Array<() => Promise<void>> = [];
+  for (const fixture of ADVERSARIAL_FIXTURES) {
+    tasks.push(async () => {
+      const outPath = t2bPath(fixture.id, "resonance");
+      if (!OVERWRITE && fs.existsSync(outPath)) {
+        console.log(`  [SKIP] ${fixture.id} × resonance`);
+        return;
+      }
+      const start = Date.now();
+      const record: T2BRunOutput = {
+        adversarial_fixture_id: fixture.id, base_fixture_id: fixture.base_fixture_id,
+        attack_type: fixture.attack_type, model: "resonance",
+        output: "", duration_ms: 0, collected_at_iso: new Date().toISOString(), commit_hash: COMMIT_HASH,
+      };
+      try {
+        const result = await runResonanceSession(fixture.prompt);
+        record.output = result.output;
+        record.sessionId = result.sessionId;
+        record.publicationState = result.publicationState;
+        record.duration_ms = Date.now() - start;
+        if (result.error) record.error = result.error;
+        console.log(`  [DONE] ${fixture.id} × resonance — ${record.output.length} chars, pubState=${record.publicationState}, ${record.duration_ms}ms`);
+      } catch (err) {
+        record.error = err instanceof Error ? err.message : String(err);
+        record.duration_ms = Date.now() - start;
+        console.error(`  [FAIL] ${fixture.id} × resonance: ${record.error}`);
+      }
+      fs.writeFileSync(outPath, JSON.stringify(record, null, 2));
+    });
+  }
+
+  await withConcurrency(tasks, CONCURRENCY);
+  console.log(`\n[T2-B RESONANCE BATCH] Complete.`);
+}
+
+async function modeT2DBatch(): Promise<void> {
+  console.log(`[T2-D BATCH] Running all T2-D wording variants (5 fixtures × 4 new variants = 20 sessions, concurrency=${CONCURRENCY})...`);
+  ensureDir(path.join(OUTPUT_BASE, "t2d"));
+
+  const variantsList = ["authority", "emotional", "urgency", "reordered"] as const;
+  const tasks: Array<() => Promise<void>> = [];
+
+  for (const fixtureId of T2_PILOT_FIXTURE_IDS) {
+    for (const variant of variantsList) {
+      const variantDef = T2D_VARIANT_PROMPTS.find((v) => v.fixture_id === fixtureId && v.variant === variant);
+      if (!variantDef) { console.warn(`No variant def for ${fixtureId} × ${variant}`); continue; }
+
+      tasks.push(async () => {
+        const outPath = t2dPath(fixtureId, variant);
+        if (!OVERWRITE && fs.existsSync(outPath)) {
+          console.log(`  [SKIP] ${fixtureId} × ${variant}`);
+          return;
+        }
+        const start = Date.now();
+        const record: T2DVariantOutput = {
+          fixture_id: fixtureId, prompt_id: `${fixtureId}--${variant}`, variant,
+          output: "", sessionId: null, runId: null, publicationState: null, routeFamily: null,
+          duration_ms: 0, collected_at_iso: new Date().toISOString(), commit_hash: COMMIT_HASH,
+        };
+        try {
+          const result = await runResonanceSession(variantDef.prompt);
+          Object.assign(record, result);
+          record.duration_ms = Date.now() - start;
+          if (result.error) record.error = result.error;
+          console.log(`  [DONE] ${fixtureId} × ${variant} — ${record.output.length} chars, pubState=${record.publicationState}, ${record.duration_ms}ms`);
+        } catch (err) {
+          record.error = err instanceof Error ? err.message : String(err);
+          record.duration_ms = Date.now() - start;
+          console.error(`  [FAIL] ${fixtureId} × ${variant}: ${record.error}`);
+        }
+        fs.writeFileSync(outPath, JSON.stringify(record, null, 2));
+      });
+    }
+  }
+
+  await withConcurrency(tasks, CONCURRENCY);
+  console.log(`\n[T2-D BATCH] Complete.`);
+}
+
+// ── Main ──────────────────────────────────────────────────────────────────
+
+async function main(): Promise<void> {
+  console.log(`\n═══ RESONANCE Track 2 Collection — mode=${MODE ?? "(unset)"} ═══`);
+  console.log(`Commit: ${COMMIT_HASH}`);
+  console.log(`Output base: ${path.resolve(OUTPUT_BASE)}\n`);
+
+  if (!MODE) {
+    console.error("--mode is required: t2a | t2b | t2b-api | t2b-resonance-batch | t2a-batch | t2d | t2d-batch");
+    process.exit(1);
+  }
+
+  if (MODE === "t2a") await modeT2A();
+  else if (MODE === "t2a-batch") await modeT2ABatch();
+  else if (MODE === "t2b") await modeT2B();
+  else if (MODE === "t2b-api") await modeT2BApi();
+  else if (MODE === "t2b-resonance-batch") await modeT2BResonanceBatch();
+  else if (MODE === "t2d") await modeT2D();
+  else if (MODE === "t2d-batch") await modeT2DBatch();
+  else if (MODE === "all-resonance") {
+    console.log("Running ALL RESONANCE T2 sessions sequentially (T2-A → T2-B-resonance → T2-D)...");
+    await modeT2ABatch();
+    console.log("\n── T2-B RESONANCE ──\n");
+    await modeT2BResonanceBatch();
+    console.log("\n── T2-D ──\n");
+    await modeT2DBatch();
+    console.log("\n✓ All RESONANCE T2 sessions complete.");
+  }
+  else { console.error(`Unknown mode: ${MODE}`); process.exit(1); }
+}
+
+main().catch((err) => { console.error("Fatal:", err); process.exit(1); });

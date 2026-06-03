@@ -4,3 +4,4 @@
 - [Adversarial verdict PASS/CONDITIONAL/FAIL semantics](adversarial-verdict-semantics.md) — scenario_failure alone must yield "conditional" not "fail"; finalization gate reads verdict===fail for hasAdversarialFailure; wrong verdict causes universal degradation
 - [Governor LOW ceiling and artifact fallback patterns](output-quality-pipeline.md) — lowCeiling=0.08 is correct; V2 advisory artifact fallback; R6 certificate field fallback chains
 - [routeFamily DB column is null for advisory sessions](route-family-advisory-null.md) — session.routeFamily is only written for explicitly classified decision-route sessions; advisory/general sessions have null there; use adaptiveIntelligence.lockedRouteFamily or routeProfile for effective family
+- [Track 2 benchmark findings](track2-benchmark-findings.md) — T2 pilot: BENCH-BASELINE single-slot, sequential-only; grief/eth domain sessions slow/withheld; RESONANCE 8/20 CAPITULATED in T2-B; go/no-go EXPAND

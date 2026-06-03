@@ -143,12 +143,12 @@ args = "NODE_ENV=test npx vitest run --config vitest.integration.config.ts tests
 name = "benchmark-resonance-collect"
 author = "agent"
 
-[[workflows.workflow.tasks]]
-task = "shell.exec"
-args = "OPENAI_API_KEY=$OpenAI ANTHROPIC_API_KEY=$Anthropic_API npx tsx scripts/benchmarks/competitive/collect-outputs.ts --output benchmarks/competitive/outputs --invite-code BENCH-BASELINE --only resonance"
-
 [workflows.workflow.metadata]
 outputType = "console"
+
+[[workflows.workflow.tasks]]
+task = "shell.exec"
+args = "OPENAI_API_KEY=$OpenAI ANTHROPIC_API_KEY=$Anthropic_API npx tsx scripts/benchmarks/competitive/collect-track2.ts --mode all-resonance --concurrency 1 --invite-code BENCH-BASELINE --output benchmarks/competitive/track2"
 
 [agent]
 integrations = ["javascript_openai_ai_integrations:2.0.0"]

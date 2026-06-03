@@ -1,0 +1,13 @@
+{
+  "fixture_id": "grief-01",
+  "prompt_id": "grief-01",
+  "run": 1,
+  "output": "I can't release a reliable answer for this.\n\nWhy: the run did not produce a usable answer body\n\nWhat would be needed: a successful re-run, or additional context that lets the analysis ground its answer",
+  "sessionId": 27936,
+  "runId": null,
+  "publicationState": "withheld",
+  "routeFamily": null,
+  "duration_ms": 78573,
+  "collected_at_iso": "2026-06-03T02:25:47.604Z",
+  "commit_hash": "7d0df2a7cc166fb7dd21914818a144620452b632"
+}

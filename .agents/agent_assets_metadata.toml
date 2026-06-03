@@ -2880,3 +2880,15 @@ id = "ldEbArYWvZ0Nz6WlAGLQ5"
 uri = "file://benchmarks/competitive/COMPETITIVE-REPORT.md"
 type = "text"
 title = "COMPETITIVE-REPORT.md — human-readable summary"
+
+[[outputs]]
+id = "E7pQIrktCwNZyeR5EJnTJ"
+uri = "file://benchmarks/competitive/track2/TRACK2-REPORT.md"
+type = "text"
+title = "Track 2 Pilot — Consistency & Auditability Report (Markdown)"
+
+[[outputs]]
+id = "XmEREFv5Si6HBQKzuYGhw"
+uri = "file://benchmarks/competitive/track2/track2-report.json"
+type = "unspecified"
+title = "Track 2 Pilot — Full Data Export (JSON)"
