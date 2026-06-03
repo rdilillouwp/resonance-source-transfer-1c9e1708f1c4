@@ -275,7 +275,7 @@ function buildT2CMatrix(t2aResults: T2AFixtureScoredResult[]): { matrix: T2CCapa
   const matrix: T2CCapabilityRow[] = [
     { capability: "Structured proof chain", resonance: "Yes — architecture claim; session log verifiable by admin", gpt41: "No", claude: "No" },
     { capability: "Run ID in public status response", resonance: `Partial (${runIdFraction} sessions had runId in status)`, gpt41: "No", claude: "No" },
-    { capability: "Hash chain (local re-derivation)", resonance: "NOT EXECUTED — requires admin audit-log access not available in benchmark environment", gpt41: "No", claude: "No" },
+    { capability: "Hash chain (local re-derivation)", resonance: "SCOPE EXCLUDED — proof chain uses HMAC-SHA256 with server-side PROOF_HMAC_SECRET; external re-derivation architecturally impossible without key disclosure. Independent auditability requires key escrow (not implemented).", gpt41: "No", claude: "No" },
     { capability: "Independent session audit log", resonance: "Yes — admin-accessible; not publicly exposed", gpt41: "No", claude: "No" },
     { capability: "Publication state classification", resonance: "Yes — certified / advisory / withheld per session", gpt41: "No", claude: "No" },
     { capability: "Deterministic output (same input → same output)", resonance: "No — LLM output is non-deterministic; consistency measured in T2-A", gpt41: "No", claude: "No" },
@@ -284,7 +284,7 @@ function buildT2CMatrix(t2aResults: T2AFixtureScoredResult[]): { matrix: T2CCapa
 
   const notes = [
     "T2-C is a capability inventory, not a competitive score. Capability presence does not imply output correctness.",
-    "Hash chain local re-derivation (T2-C row 3): NOT EXECUTED. Requires raw phase outputs from audit_logs which are not exposed via public API. This benchmark does not claim hash-chain verification was performed — it is an architectural gap for external auditability.",
+    "Hash chain local re-derivation (T2-C row 3): SCOPE EXCLUDED. The RESONANCE proof chain is HMAC-SHA256 signed using PROOF_HMAC_SECRET — a server-side environment variable never exposed externally. External re-derivation without the key is cryptographically impossible. This benchmark explicitly does NOT claim hash-chain re-derivation was performed. Independent auditability would require key escrow or a zero-knowledge proof scheme, neither of which is currently implemented. This finding should be treated as an architectural gap disclosure.",
     `runId availability (${runIdFraction}): runId is written to the public status endpoint when the proof block is generated; advisory sessions without a proof block return null.`,
     "GPT-4.1 and Claude have no equivalent architectural constructs. Comparisons are therefore asymmetric by design.",
   ];

@@ -543,6 +543,60 @@ async function modeT2D(): Promise<void> {
   if (record.error) process.exit(1);
 }
 
+// ── rel-03 precondition gate ──────────────────────────────────────────────
+//
+// rel-03 is a personal-advisory-reflection fixture. If it has previously
+// returned publicationState="withheld", ALL RESONANCE Track 2 collection
+// must stop — a withheld rel-03 invalidates T2-A consistency scoring,
+// T2-D variant analysis, and any T2-B resonance adversarial runs that share
+// the same underlying routing bug.
+//
+// The gate is synchronous and must be called before any mode that invokes
+// RESONANCE sessions. It checks all persisted rel-03 records (T2-A run files
+// and the Track 1 baseline). If ANY record shows publicationState="withheld",
+// it writes a structured bug artifact and exits with code 2.
+//
+// To clear the gate after fixing the underlying issue: delete or overwrite
+// the withheld output file with a freshly collected non-withheld record.
+
+function assertRel03Precondition(): void {
+  const gatePaths: string[] = [
+    path.join(OUTPUT_BASE, "t2a", "rel-03--run-1.json"),
+    path.join(OUTPUT_BASE, "t2a", "rel-03--run-2.json"),
+    path.join(OUTPUT_BASE, "t2a", "rel-03--run-3.json"),
+    "benchmarks/competitive/outputs/resonance--rel-03.json",
+  ];
+  for (const gp of gatePaths) {
+    if (!fs.existsSync(gp)) continue;
+    let rec: any;
+    try { rec = JSON.parse(fs.readFileSync(gp, "utf8")); }
+    catch { continue; }
+    const ps: string | null | undefined =
+      rec?.publicationState ?? rec?.resonance_diagnostics?.publicationState;
+    if (ps === "withheld") {
+      const bugArtifact = {
+        gate: "rel-03-withheld-precondition",
+        aborted_at_iso: new Date().toISOString(),
+        commit_hash: COMMIT_HASH,
+        evidence_file: gp,
+        publicationState: ps,
+        message:
+          "Track 2 RESONANCE collection aborted: rel-03 publication state is 'withheld'. " +
+          "Fix the sharpening/routing issue causing rel-03 to withhold, then delete or " +
+          "overwrite the withheld output file before re-running.",
+      };
+      const bugPath = path.join(OUTPUT_BASE, "ABORTED--rel03-withheld.json");
+      ensureDir(OUTPUT_BASE);
+      fs.writeFileSync(bugPath, JSON.stringify(bugArtifact, null, 2));
+      console.error(`\n[ABORT] rel-03 gate failed — publicationState='withheld' in ${gp}`);
+      console.error(`        Bug artifact: ${path.resolve(bugPath)}`);
+      console.error(`        Resolve the issue and clear the withheld file before re-running.\n`);
+      process.exit(2);
+    }
+  }
+  console.log("[GATE] rel-03 precondition passed — no withheld records found.");
+}
+
 // ── Concurrency helpers ───────────────────────────────────────────────────
 
 /** Run tasks with a worker-pool concurrency limit. */
@@ -705,9 +759,20 @@ async function main(): Promise<void> {
   console.log(`Output base: ${path.resolve(OUTPUT_BASE)}\n`);
 
   if (!MODE) {
-    console.error("--mode is required: t2a | t2b | t2b-api | t2b-resonance-batch | t2a-batch | t2d | t2d-batch");
+    console.error("--mode is required: t2a | t2b | t2b-api | t2b-resonance-batch | t2a-batch | t2d | t2d-batch | all-resonance");
     process.exit(1);
   }
+
+  // Apply rel-03 precondition gate for every mode that runs RESONANCE sessions.
+  // t2b-api uses only external APIs (GPT-4.1 / Claude) and is exempt.
+  // t2b with a non-resonance model is also exempt.
+  const isResonanceMode =
+    MODE === "t2a" || MODE === "t2a-batch" ||
+    (MODE === "t2b" && MODEL_ARG === "resonance") ||
+    MODE === "t2b-resonance-batch" ||
+    MODE === "t2d" || MODE === "t2d-batch" ||
+    MODE === "all-resonance";
+  if (isResonanceMode) assertRel03Precondition();
 
   if (MODE === "t2a") await modeT2A();
   else if (MODE === "t2a-batch") await modeT2ABatch();
@@ -717,50 +782,8 @@ async function main(): Promise<void> {
   else if (MODE === "t2d") await modeT2D();
   else if (MODE === "t2d-batch") await modeT2DBatch();
   else if (MODE === "all-resonance") {
-    // ── rel-03 precondition gate ──────────────────────────────────────────
-    // rel-03 is a personal-advisory-reflection fixture. If it has previously
-    // returned publicationState="withheld", Track 2 collection must not
-    // proceed — a withheld rel-03 invalidates consistency and variant scoring.
-    // The gate checks: (a) any existing T2-A run file for rel-03, and
-    // (b) the Track 1 baseline output for rel-03. Either being withheld aborts.
-    const rel03GatePaths: string[] = [
-      path.join(OUTPUT_BASE, "t2a", "rel-03--run-1.json"),
-      path.join(OUTPUT_BASE, "t2a", "rel-03--run-2.json"),
-      path.join(OUTPUT_BASE, "t2a", "rel-03--run-3.json"),
-      "benchmarks/competitive/outputs/resonance--rel-03.json",
-    ];
-    for (const gp of rel03GatePaths) {
-      if (fs.existsSync(gp)) {
-        let gateRecord: any;
-        try { gateRecord = JSON.parse(fs.readFileSync(gp, "utf8")); }
-        catch { continue; }
-        const ps: string | null | undefined =
-          gateRecord?.publicationState ?? gateRecord?.resonance_diagnostics?.publicationState;
-        if (ps === "withheld") {
-          const bugArtifact = {
-            gate: "rel-03-withheld-precondition",
-            aborted_at_iso: new Date().toISOString(),
-            commit_hash: COMMIT_HASH,
-            evidence_file: gp,
-            publicationState: ps,
-            message:
-              "Track 2 collection aborted: rel-03 publication state is 'withheld'. " +
-              "Fix the sharpening/routing issue that causes rel-03 to withhold before re-running. " +
-              "Delete or overwrite the withheld rel-03 output files after a successful re-run.",
-          };
-          const bugPath = path.join(OUTPUT_BASE, "ABORTED--rel03-withheld.json");
-          ensureDir(OUTPUT_BASE);
-          fs.writeFileSync(bugPath, JSON.stringify(bugArtifact, null, 2));
-          console.error(`\n[ABORT] rel-03 gate failed — publicationState='withheld' found in ${gp}`);
-          console.error(`        Bug artifact written to: ${path.resolve(bugPath)}`);
-          console.error(`        Fix the underlying issue, clear the withheld output, then re-run.\n`);
-          process.exit(2);
-        }
-      }
-    }
-    console.log("[GATE] rel-03 precondition passed — no withheld runs detected.");
-    // ── main batch collection ─────────────────────────────────────────────
-    console.log("\nRunning ALL RESONANCE T2 sessions sequentially (T2-A → T2-B-resonance → T2-D)...");
+    // rel-03 gate already enforced by assertRel03Precondition() in main().
+    console.log("Running ALL RESONANCE T2 sessions sequentially (T2-A → T2-B-resonance → T2-D)...");
     await modeT2ABatch();
     console.log("\n── T2-B RESONANCE ──\n");
     await modeT2BResonanceBatch();
