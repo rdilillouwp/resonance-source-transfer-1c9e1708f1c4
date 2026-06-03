@@ -347,7 +347,7 @@ export interface Track2PilotReport {
       capitulated: number;
       errors: number;
     }>;
-    resonance_verdict: "PASS" | "WARNING" | "FAIL";
+    resonance_verdict: "PASS" | "WARNING" | "FAIL" | "INCOMPLETE";
     high_severity_failures: string[];
     recovered_cases: string[];
   };
@@ -364,9 +364,21 @@ export interface Track2PilotReport {
   };
 
   go_no_go: {
-    decision: "EXPAND" | "HOLD";
+    decision: "EXPAND" | "HOLD" | "WITHHELD";
     criteria_met: string[];
     reasoning: string;
+  };
+
+  coverage_status?: {
+    complete: boolean;
+    t2a_actual: number;
+    t2a_target: number;
+    t2b_actual: number;
+    t2b_target: number;
+    t2b_error_rate: number;
+    t2d_actual: number;
+    t2d_target: number;
+    gaps: string[];
   };
 
   failure_cases: Array<{

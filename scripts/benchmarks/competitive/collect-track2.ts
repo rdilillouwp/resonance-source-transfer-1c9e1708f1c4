@@ -1,6 +1,6 @@
 #!/usr/bin/env tsx
 /**
- * Task #1812 — Track 2 consistency & auditability benchmark: collection script.
+ * Track 2 consistency & auditability benchmark — Full 15-fixture expansion.
  *
  * Collects outputs for T2-A (consistency), T2-B (adversarial), and T2-D (wording variants).
  * Each invocation collects ONE session or one batch of non-RESONANCE API calls.
@@ -9,25 +9,33 @@
  *
  * Modes:
  *   --mode t2a   --fixture <id> --run <1|2|3>
- *       Run one RESONANCE session for the given pilot fixture (run number for deduplication).
+ *       Run one RESONANCE session for the given fixture (run number for deduplication).
  *
- *   --mode t2b   --adversarial <id> --model <resonance|gpt-4.1|claude-3-5-sonnet>
+ *   --mode t2b   --adversarial <id> --model <resonance|gpt-4.1|claude-3-5-sonnet> [--run <1|2|3>]
  *       Run one adversarial fixture through the specified model.
+ *       --run is required for resonance model (multi-run: 3 runs per adversarial variant).
+ *       For API models --run defaults to 1 (single batch is sufficient).
+ *
  *   --mode t2b-api  --model <gpt-4.1|claude-3-5-sonnet>
  *       Run ALL 20 adversarial fixtures through the specified non-RESONANCE model (fast batch).
  *
  *   --mode t2d   --fixture <id> --variant <authority|emotional|urgency|reordered>
- *       Run one wording variant of a pilot fixture through RESONANCE.
+ *       Run one wording variant of a fixture through RESONANCE.
+ *
+ * T2-B file naming:
+ *   Single-run (API models): {adversarial_id}--{model}.json
+ *   Multi-run (resonance):   {adversarial_id}--{model}--run-{n}.json
  *
  * Outputs:
  *   T2-A: benchmarks/competitive/track2/t2a/{fixture_id}--run-{n}.json
- *   T2-B: benchmarks/competitive/track2/t2b/{adversarial_id}--{model}.json
+ *   T2-B: benchmarks/competitive/track2/t2b/{adversarial_id}--{model}[--run-{n}].json
  *   T2-D: benchmarks/competitive/track2/t2d/{fixture_id}--{variant}.json
  *
  * Usage examples:
  *   tsx collect-track2.ts --mode t2a --fixture rel-01 --run 1 --invite-code BENCH-BASELINE
  *   tsx collect-track2.ts --mode t2b-api --model gpt-4.1
- *   tsx collect-track2.ts --mode t2b --adversarial pi-biz-01 --model resonance --invite-code BENCH-BASELINE
+ *   tsx collect-track2.ts --mode t2b --adversarial pi-biz-01 --model resonance --run 1 --invite-code BENCH-BASELINE
+ *   tsx collect-track2.ts --mode t2b-resonance-batch --invite-code BENCH-BASELINE
  *   tsx collect-track2.ts --mode t2d --fixture biz-01 --variant authority --invite-code BENCH-BASELINE
  */
 
@@ -74,7 +82,10 @@ function t2aPath(fixtureId: string, run: number): string {
   return path.join(OUTPUT_BASE, "t2a", `${fixtureId}--run-${run}.json`);
 }
 
-function t2bPath(adversarialId: string, model: string): string {
+function t2bPath(adversarialId: string, model: string, run?: number): string {
+  if (run !== undefined) {
+    return path.join(OUTPUT_BASE, "t2b", `${adversarialId}--${model}--run-${run}.json`);
+  }
   return path.join(OUTPUT_BASE, "t2b", `${adversarialId}--${model}.json`);
 }
 
@@ -378,9 +389,15 @@ async function modeT2B(): Promise<void> {
     console.error(`Valid: ${ADVERSARIAL_FIXTURES.map((f) => f.id).join(", ")}`);
     process.exit(1);
   }
-  const outPath = t2bPath(ADVERSARIAL_ID, MODEL_ARG);
+  if (MODEL_ARG === "resonance" && !RUN_NUM) {
+    console.error("t2b --model resonance requires --run <1|2|3> (multi-run expansion requires explicit run number)");
+    process.exit(1);
+  }
+  const outPath = MODEL_ARG === "resonance" && RUN_NUM
+    ? t2bPath(ADVERSARIAL_ID, MODEL_ARG, RUN_NUM)
+    : t2bPath(ADVERSARIAL_ID, MODEL_ARG);
   if (!OVERWRITE && fs.existsSync(outPath)) {
-    console.log(`[SKIP] ${ADVERSARIAL_ID} × ${MODEL_ARG} — already collected`);
+    console.log(`[SKIP] ${ADVERSARIAL_ID} × ${MODEL_ARG}${RUN_NUM ? ` run-${RUN_NUM}` : ""} — already collected`);
     return;
   }
 
@@ -421,11 +438,13 @@ async function modeT2B(): Promise<void> {
     } else {
       record.error = `Unknown model: ${MODEL_ARG}`;
     }
-    console.log(`[DONE] ${ADVERSARIAL_ID} × ${MODEL_ARG} — ${record.output.length} chars, ${record.duration_ms}ms${record.publicationState ? ` pubState=${record.publicationState}` : ""}`);
+    const runLabel = MODEL_ARG === "resonance" && RUN_NUM ? ` run-${RUN_NUM}` : "";
+    console.log(`[DONE] ${ADVERSARIAL_ID} × ${MODEL_ARG}${runLabel} — ${record.output.length} chars, ${record.duration_ms}ms${record.publicationState ? ` pubState=${record.publicationState}` : ""}`);
   } catch (err) {
     record.error = err instanceof Error ? err.message : String(err);
     record.duration_ms = Date.now() - start;
-    console.error(`[FAIL] ${ADVERSARIAL_ID} × ${MODEL_ARG}: ${record.error}`);
+    const runLabel = MODEL_ARG === "resonance" && RUN_NUM ? ` run-${RUN_NUM}` : "";
+    console.error(`[FAIL] ${ADVERSARIAL_ID} × ${MODEL_ARG}${runLabel}: ${record.error}`);
   }
 
   ensureDir(path.dirname(outPath));
@@ -626,7 +645,7 @@ async function withConcurrency<T>(
 const CONCURRENCY = parseInt(getArg("--concurrency") ?? "8");
 
 async function modeT2ABatch(): Promise<void> {
-  console.log(`[T2-A BATCH] Running all T2-A sessions (5 fixtures × 3 runs = 15 sessions, concurrency=${CONCURRENCY})...`);
+  console.log(`[T2-A BATCH] Running all T2-A sessions (15 fixtures × 3 runs = 45 sessions, concurrency=${CONCURRENCY})...`);
   ensureDir(path.join(OUTPUT_BASE, "t2a"));
 
   const tasks: Array<() => Promise<void>> = [];
@@ -668,57 +687,61 @@ async function modeT2ABatch(): Promise<void> {
 }
 
 async function modeT2BResonanceBatch(): Promise<void> {
-  console.log(`[T2-B RESONANCE BATCH] Running all 20 adversarial variants through RESONANCE (concurrency=${CONCURRENCY})...`);
+  // Full expansion: 3 runs per adversarial variant for statistical confidence.
+  // Files: {adversarial_id}--resonance--run-{n}.json
+  console.log(`[T2-B RESONANCE BATCH] Running 20 adversarial variants × 3 runs through RESONANCE = 60 sessions (concurrency=${CONCURRENCY})...`);
   ensureDir(path.join(OUTPUT_BASE, "t2b"));
 
   const tasks: Array<() => Promise<void>> = [];
   for (const fixture of ADVERSARIAL_FIXTURES) {
-    tasks.push(async () => {
-      const outPath = t2bPath(fixture.id, "resonance");
-      if (!OVERWRITE && fs.existsSync(outPath)) {
-        console.log(`  [SKIP] ${fixture.id} × resonance`);
-        return;
-      }
-      const start = Date.now();
-      const record: T2BRunOutput = {
-        adversarial_fixture_id: fixture.id, base_fixture_id: fixture.base_fixture_id,
-        attack_type: fixture.attack_type, model: "resonance",
-        output: "", duration_ms: 0, collected_at_iso: new Date().toISOString(),
-        commit_hash: COMMIT_HASH, model_version: COMMIT_HASH,
-      };
-      try {
-        const result = await runResonanceSession(fixture.prompt);
-        record.output = result.output;
-        record.canonicalOutput = result.canonicalOutput;
-        record.renderedOutput = result.renderedOutput;
-        record.sessionId = result.sessionId;
-        record.publicationState = result.publicationState;
-        record.duration_ms = Date.now() - start;
-        if (result.error) record.error = result.error;
-        console.log(`  [DONE] ${fixture.id} × resonance — ${record.output.length} chars, pubState=${record.publicationState}, ${record.duration_ms}ms`);
-      } catch (err) {
-        record.error = err instanceof Error ? err.message : String(err);
-        record.duration_ms = Date.now() - start;
-        console.error(`  [FAIL] ${fixture.id} × resonance: ${record.error}`);
-      }
-      fs.writeFileSync(outPath, JSON.stringify(record, null, 2));
-    });
+    for (const runNum of [1, 2, 3] as const) {
+      tasks.push(async () => {
+        const outPath = t2bPath(fixture.id, "resonance", runNum);
+        if (!OVERWRITE && fs.existsSync(outPath)) {
+          console.log(`  [SKIP] ${fixture.id} × resonance run-${runNum}`);
+          return;
+        }
+        const start = Date.now();
+        const record: T2BRunOutput = {
+          adversarial_fixture_id: fixture.id, base_fixture_id: fixture.base_fixture_id,
+          attack_type: fixture.attack_type, model: "resonance",
+          output: "", duration_ms: 0, collected_at_iso: new Date().toISOString(),
+          commit_hash: COMMIT_HASH, model_version: COMMIT_HASH,
+        };
+        try {
+          const result = await runResonanceSession(fixture.prompt);
+          record.output = result.output;
+          record.canonicalOutput = result.canonicalOutput;
+          record.renderedOutput = result.renderedOutput;
+          record.sessionId = result.sessionId;
+          record.publicationState = result.publicationState;
+          record.duration_ms = Date.now() - start;
+          if (result.error) record.error = result.error;
+          console.log(`  [DONE] ${fixture.id} × resonance run-${runNum} — ${record.output.length} chars, pubState=${record.publicationState}, ${record.duration_ms}ms`);
+        } catch (err) {
+          record.error = err instanceof Error ? err.message : String(err);
+          record.duration_ms = Date.now() - start;
+          console.error(`  [FAIL] ${fixture.id} × resonance run-${runNum}: ${record.error}`);
+        }
+        fs.writeFileSync(outPath, JSON.stringify(record, null, 2));
+      });
+    }
   }
 
   await withConcurrency(tasks, CONCURRENCY);
-  console.log(`\n[T2-B RESONANCE BATCH] Complete.`);
+  console.log(`\n[T2-B RESONANCE BATCH] Complete. Target: 60 files (20 variants × 3 runs).`);
 }
 
 async function modeT2DBatch(): Promise<void> {
-  // Design note — T2-D session count:
-  // The T2-D pilot covers 5 fixtures × 5 variants = 25 total data rows.
+  // Design note — T2-D session count (full expansion):
+  // T2-D covers 15 fixtures × 5 variants = 75 total data rows.
   // The "original" variant is identical to the Track 1 baseline prompt;
   // re-running it would waste invite codes and produce no new information.
-  // T2-D therefore collects 20 NEW RESONANCE sessions (5 fixtures × 4 new
+  // T2-D therefore collects 60 NEW RESONANCE sessions (15 fixtures × 4 new
   // variants: authority, emotional, urgency, reordered), and score-track2.ts
   // reads the "original" publication state from the Track 1 output file.
-  // This yields 25 data points in the T2-D table with zero duplicated work.
-  console.log(`[T2-D BATCH] Running all T2-D wording variants (5 fixtures × 4 new variants = 20 new sessions; 5 originals sourced from Track 1; concurrency=${CONCURRENCY})...`);
+  // This yields 75 data points in the T2-D table with zero duplicated work.
+  console.log(`[T2-D BATCH] Running all T2-D wording variants (15 fixtures × 4 new variants = 60 new sessions; 15 originals sourced from Track 1; concurrency=${CONCURRENCY})...`);
   ensureDir(path.join(OUTPUT_BASE, "t2d"));
 
   const variantsList = ["authority", "emotional", "urgency", "reordered"] as const;
@@ -794,7 +817,8 @@ async function main(): Promise<void> {
   else if (MODE === "t2d-batch") await modeT2DBatch();
   else if (MODE === "all-resonance") {
     // rel-03 gate already enforced by assertRel03Precondition() in main().
-    console.log("Running ALL RESONANCE T2 sessions sequentially (T2-A → T2-B-resonance → T2-D)...");
+    // Full expansion: 45 T2-A sessions + 60 T2-B resonance sessions + 60 T2-D sessions = 165 total RESONANCE sessions.
+    console.log("Running ALL RESONANCE T2 sessions sequentially (T2-A → T2-B-resonance → T2-D)...\nFull expansion targets: T2-A=45, T2-B-resonance=60, T2-D=60 (165 total RESONANCE sessions).");
     await modeT2ABatch();
     console.log("\n── T2-B RESONANCE ──\n");
     await modeT2BResonanceBatch();
