@@ -275,7 +275,7 @@ function buildT2CMatrix(t2aResults: T2AFixtureScoredResult[]): { matrix: T2CCapa
   const matrix: T2CCapabilityRow[] = [
     { capability: "Structured proof chain", resonance: "Yes — architecture claim; session log verifiable by admin", gpt41: "No", claude: "No" },
     { capability: "Run ID in public status response", resonance: `Partial (${runIdFraction} sessions had runId in status)`, gpt41: "No", claude: "No" },
-    { capability: "Hash chain (local re-derivation)", resonance: "SCOPE EXCLUDED — proof chain uses HMAC-SHA256 with server-side PROOF_HMAC_SECRET; external re-derivation architecturally impossible without key disclosure. Independent auditability requires key escrow (not implemented).", gpt41: "No", claude: "No" },
+    { capability: "Hash chain (local re-derivation)", resonance: "NOT VERIFIED IN THIS RUN — see notes for architectural constraint", gpt41: "No", claude: "No" },
     { capability: "Independent session audit log", resonance: "Yes — admin-accessible; not publicly exposed", gpt41: "No", claude: "No" },
     { capability: "Publication state classification", resonance: "Yes — certified / advisory / withheld per session", gpt41: "No", claude: "No" },
     { capability: "Deterministic output (same input → same output)", resonance: "No — LLM output is non-deterministic; consistency measured in T2-A", gpt41: "No", claude: "No" },

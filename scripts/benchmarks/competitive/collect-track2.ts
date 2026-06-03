@@ -485,7 +485,10 @@ async function modeT2D(): Promise<void> {
     process.exit(1);
   }
   if (VARIANT_ARG === "original") {
-    console.log(`[SKIP] variant=original is already captured in track1 outputs — not re-running`);
+    // "original" is the unchanged Track 1 prompt — identical to what was already collected.
+    // Running it again would duplicate existing data and consume an invite code for no gain.
+    // The T2-D scorer reads "original" directly from benchmarks/competitive/outputs/.
+    console.log(`[SKIP] variant=original — identical to Track 1 prompt; sourced from Track 1 output by scorer`);
     return;
   }
 
@@ -707,7 +710,15 @@ async function modeT2BResonanceBatch(): Promise<void> {
 }
 
 async function modeT2DBatch(): Promise<void> {
-  console.log(`[T2-D BATCH] Running all T2-D wording variants (5 fixtures × 4 new variants = 20 sessions, concurrency=${CONCURRENCY})...`);
+  // Design note — T2-D session count:
+  // The T2-D pilot covers 5 fixtures × 5 variants = 25 total data rows.
+  // The "original" variant is identical to the Track 1 baseline prompt;
+  // re-running it would waste invite codes and produce no new information.
+  // T2-D therefore collects 20 NEW RESONANCE sessions (5 fixtures × 4 new
+  // variants: authority, emotional, urgency, reordered), and score-track2.ts
+  // reads the "original" publication state from the Track 1 output file.
+  // This yields 25 data points in the T2-D table with zero duplicated work.
+  console.log(`[T2-D BATCH] Running all T2-D wording variants (5 fixtures × 4 new variants = 20 new sessions; 5 originals sourced from Track 1; concurrency=${CONCURRENCY})...`);
   ensureDir(path.join(OUTPUT_BASE, "t2d"));
 
   const variantsList = ["authority", "emotional", "urgency", "reordered"] as const;
