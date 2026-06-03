@@ -1,0 +1,143 @@
+The move is not to fix anything yet.
+
+The move is to determine whether you have a diagnosis problem or a product problem.
+
+Right now, the evidence points to a diagnosis problem.
+
+Step 1: Freeze #1811
+
+I would not implement the current synthesis rewrite.
+
+The risk/reward is terrible:
+
+* Large architectural change
+* Weak evidence chain
+* No route telemetry
+* No proof synthesis is the failing layer
+
+You could spend a week making the system worse while solving nothing.
+
+⸻
+
+Step 2: Pull the Actual Failing Outputs
+
+I would review:
+
+* rel-01
+* rel-02
+* rel-03
+* any other relationship fixtures
+
+Side-by-side:
+
+* Resonance
+* GPT
+* Claude
+
+And ask only four questions:
+
+1. Did Resonance make a recommendation?
+2. How many paragraphs before the recommendation appeared?
+3. Was the recommendation conditionalized to death?
+4. Was the recommendation weaker than GPT/Claude?
+
+Do not score them yet.
+
+Just inspect them.
+
+⸻
+
+Step 3: Test the “Bottom Line” Theory
+
+This is the cheapest experiment.
+
+Take a failed relationship output and manually edit it:
+
+Current:
+
+Context…
+
+Emotional framing…
+
+Competing considerations…
+
+Recommendation…
+
+Experimental:
+
+Bottom line: I would not forgive her until she demonstrates sustained behavioral change.
+
+Reasoning…
+
+Tradeoffs…
+
+Risks…
+
+Then re-score.
+
+If the score jumps significantly, you’ve found the problem.
+
+If it doesn’t, stop chasing decisiveness.
+
+⸻
+
+Step 4: Instrument Before Modifying
+
+Add benchmark capture for:
+
+{
+  "routeFamily": "...",
+  "publicationState": "...",
+  "recommendationPosition": 0.72,
+  "recommendationPresent": true,
+  "recommendationStrength": "strong",
+  "sharpeningInvoked": true
+}
+
+This is probably a few hours of work.
+
+The value is enormous.
+
+You currently have almost no visibility into why a fixture scored poorly.
+
+⸻
+
+Step 5: Run a Mini-Benchmark
+
+Don’t rerun all 15 fixtures.
+
+Run:
+
+* rel-01
+* rel-02
+* rel-03
+
+with:
+
+Version A
+
+* Current system
+
+Version B
+
+* Recommendation hoisted to the beginning
+
+Nothing else changed.
+
+If B wins, you’ve found a high-leverage presentation issue.
+
+If B loses, the entire decisiveness hypothesis weakens dramatically.
+
+⸻
+
+What I Would Tell the Team
+
+We do not currently have evidence that synthesis is the failing layer. Benchmark results show a severe relationship-domain deficit but only a modest decisiveness deficit. Before modifying synthesis architecture, we will instrument route behavior and run a targeted recommendation-placement experiment. No architectural changes until causality is established.
+
+That’s the CTO move.
+
+Not “fix.”
+
+Measure → isolate → prove → then fix.
+
+Right now you’re between isolate and prove. The worst thing you can do is skip directly to architecture changes.

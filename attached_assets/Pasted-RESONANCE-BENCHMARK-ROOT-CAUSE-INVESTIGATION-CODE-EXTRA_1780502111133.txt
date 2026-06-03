@@ -1,0 +1,209 @@
+RESONANCE BENCHMARK ROOT-CAUSE INVESTIGATION
+
+CODE EXTRACTION REQUEST
+
+Do NOT summarize the code.
+
+Do NOT explain the code.
+
+Do NOT provide architectural descriptions.
+
+Provide the actual source code.
+
+The purpose of this request is to trace the complete execution path that produces benchmark outputs so we can determine whether the benchmark deficit originates in:
+
+* route selection
+* synthesis
+* sharpening
+* publication-state assignment
+* output rendering
+* benchmark collection
+* benchmark scoring
+
+We are specifically investigating:
+
+* rel-01
+* rel-02
+* rel-03
+* car-01
+
+and determining whether the benchmark diagnosis behind Task #1811 is correct.
+
+════════════════════════════════════
+PRIORITY 1 — FULL FILES
+════════════════════════════════════
+
+Provide COMPLETE source for:
+
+server/lib/runtime/final-answer-synthesizer.ts
+
+server/lib/runtime/final-language-sharpening.ts
+
+server/lib/runtime/synthesis-quality-utils.ts
+
+server/lib/runtime/output/public-response-assembler.ts
+
+Do not truncate.
+
+Do not omit helper functions.
+
+Do not omit imports.
+
+Do not paraphrase.
+
+If a file exceeds output limits, split it into multiple chunks and continue until complete.
+
+════════════════════════════════════
+PRIORITY 2 — ROUTING + CLASSIFICATION
+════════════════════════════════════
+
+Locate and provide the code responsible for:
+
+* routeFamily assignment
+* SharpeningRouteFamily enum definition
+* decision route classification
+* ethics_tradeoff route classification
+* structured_uncertainty route classification
+* philosophical route classification
+* general route classification
+
+For each:
+
+Provide:
+
+1. file path
+2. complete relevant code block
+3. caller chain if obvious
+
+Goal:
+
+Determine exactly how relationship prompts are routed.
+
+════════════════════════════════════
+PRIORITY 3 — PUBLICATION STATE
+════════════════════════════════════
+
+Locate and provide code responsible for:
+
+* certified assignment
+* advisory assignment
+* withheld assignment
+
+Show:
+
+* where publication state is created
+* where publication state can change
+* where publication state becomes immutable
+
+Goal:
+
+Determine whether sharpening can influence publication state.
+
+════════════════════════════════════
+PRIORITY 4 — SHARPENING EXECUTION FLOW
+════════════════════════════════════
+
+Trace and provide code for:
+
+* decisiveRecommendationFrontLoaded
+* recommendation extraction
+* recommendation promotion
+* retry logic
+* sharpening self-checks
+* any output reordering logic
+
+Goal:
+
+Determine whether a Bottom Line hoist already exists or whether similar functionality already fires.
+
+════════════════════════════════════
+PRIORITY 5 — OUTPUT ASSEMBLY
+════════════════════════════════════
+
+Provide code showing:
+
+Canonical synthesis output
+↓
+Sharpening
+↓
+Public output
+↓
+Stored output
+↓
+Benchmark output
+
+Include any transformations.
+
+Goal:
+
+Determine whether benchmarks are evaluating canonical output or rendered output.
+
+════════════════════════════════════
+PRIORITY 6 — BENCHMARK PIPELINE
+════════════════════════════════════
+
+Provide complete source for:
+
+scripts/benchmarks/competitive/collect-outputs.ts
+
+scripts/benchmarks/competitive/score-track1.ts
+
+scripts/benchmarks/competitive/report.ts
+
+and any helper files they call.
+
+Goal:
+
+Identify exactly which fields are collected.
+
+Verify whether benchmark outputs currently contain:
+
+* routeFamily
+* publicationState
+* sessionId
+* runId
+* sharpening diagnostics
+* recommendation position
+
+════════════════════════════════════
+PRIORITY 7 — RELATIONSHIP FIXTURE TRACE
+════════════════════════════════════
+
+For rel-01, rel-02, rel-03:
+
+Trace the execution path.
+
+Show:
+
+prompt
+→ route classification
+→ synthesis
+→ sharpening
+→ publication state
+→ rendered output
+→ benchmark capture
+
+Goal:
+
+Identify the actual layer responsible for relationship benchmark underperformance.
+
+════════════════════════════════════
+OUTPUT RULES
+════════════════════════════════════
+
+Do not provide conclusions.
+
+Do not provide recommendations.
+
+Do not propose fixes.
+
+Do not speculate.
+
+Only provide:
+
+* source code
+* file paths
+* execution paths
+* call chains
+
+We are performing root-cause analysis and need evidence before changing architecture.
