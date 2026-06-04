@@ -80,7 +80,35 @@ export async function runFinalizationRescueTick(
 
     const hasSynth = !!(s.synthesizedOutput && s.synthesizedOutput.trim().length > 0);
     if (!hasSynth) {
-      result.skippedNoSynth += 1;
+      // BUG-22: Sessions stuck in `finalizing` with no synthesizedOutput are intentionally
+      // skipped at the short stale threshold so we don't race an active synthesis call.
+      // However, after a hard-stuck threshold (30 min), these sessions will never produce
+      // output and must be resolved as failed to prevent permanent stuck sessions.
+      const HARD_STUCK_THRESHOLD_MS = 30 * 60 * 1000;
+      if (ageMs >= HARD_STUCK_THRESHOLD_MS && isTerminalOutcomeV2Enabled()) {
+        try {
+          const hardStuckOutcome = resolveTerminalOutcome({
+            sessionId: s.id,
+            userInput: ((s as Record<string, unknown>).userInput as string | undefined) ?? "",
+            standardOutput: s.standardOutput || null,
+            synthesizedOutput: null,
+            routeFamily: s.routeFamily ?? null,
+          });
+          await persistTerminalOutcome(storage, hardStuckOutcome);
+          result.rescued += 1;
+          console.warn(
+            `[FINALIZATION-RESCUE] Session ${s.id}: hard-stuck (${Math.round(ageMs / 60000)} min, no synthesizedOutput) — force-resolved to '${hardStuckOutcome.publicationState}'`,
+          );
+        } catch (hardStuckErr: unknown) {
+          console.warn(
+            "[FINALIZATION-RESCUE] hard-stuck force-resolve failed:",
+            hardStuckErr instanceof Error ? hardStuckErr.message : String(hardStuckErr),
+          );
+          result.errors += 1;
+        }
+      } else {
+        result.skippedNoSynth += 1;
+      }
       continue;
     }
 

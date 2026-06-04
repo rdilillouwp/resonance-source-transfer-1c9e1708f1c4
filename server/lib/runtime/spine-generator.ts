@@ -171,7 +171,7 @@ function detectUnsupportedConcreteEntities(spineText: string, userInput: string)
     "sensitivity analysis", "resilience threshold",
   ]);
 
-  const multiCapRe = /\b([A-Z][a-zA-Z]{4,}(?:\s+[A-Z][a-zA-Z]{4,})+)\b/g;
+  const multiCapRe = /\b([A-Z][a-zA-Z]{4,}(?: [A-Z][a-zA-Z]{4,})+)\b/g;
   while ((m = multiCapRe.exec(spineText)) !== null) {
     const seq = m[0].toLowerCase();
     if (!ANALYSIS_PHRASE_ALLOWLIST.has(seq) && !inputLower.includes(seq)) return true;
@@ -201,7 +201,14 @@ export function validateSpineIntegrity(
   if (inputEntities.size > 0 && spineEntities.size > 0) {
     let matched = 0;
     for (const entity of inputEntities) {
-      if (spineEntities.has(entity)) matched++;
+      // BUG-35: Exact-string matching on lowercase tokens misses common morphological
+      // variants (plurals, common suffixes) — e.g. input "bond" vs spine "bonds", or
+      // input "treasury" vs spine "treasuries". Add simple singular/plural variant checks
+      // to prevent false grounding failures on semantically-equivalent forms.
+      const hasExact = spineEntities.has(entity);
+      const hasPlural = !hasExact && spineEntities.has(entity + "s");
+      const hasSingular = !hasExact && !hasPlural && entity.endsWith("s") && entity.length > 4 && spineEntities.has(entity.slice(0, -1));
+      if (hasExact || hasPlural || hasSingular) matched++;
     }
     entityOverlapRatio = inputEntities.size > 0 ? matched / inputEntities.size : 0;
   } else if (spineEntities.size === 0) {

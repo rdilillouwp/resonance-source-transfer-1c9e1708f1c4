@@ -4,7 +4,7 @@ import { db } from "./db";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
 import bcrypt from "bcrypt";
-import { randomUUID, randomBytes } from "crypto";
+import { randomUUID, randomBytes, createHash } from "crypto";
 import { TOTP, Secret } from "otpauth";
 import QRCode from "qrcode";
 import { encryptTotpSecret, decryptTotpSecret } from "./lib/crypto/totp-encryption";
@@ -229,6 +229,10 @@ function generateRecoveryCodes(): string[] {
     codes.push(randomBytes(4).toString("hex").toUpperCase());
   }
   return codes;
+}
+
+function hashRecoveryCode(code: string): string {
+  return createHash("sha256").update(code.toUpperCase()).digest("hex");
 }
 
 export async function ensureAccountTables(): Promise<void> {
@@ -461,7 +465,12 @@ export async function registerAuthRoutes(app: Express): Promise<void> {
         const delta = totp.validate({ token: totpCode, window: 1 });
         if (delta === null) {
           const recoveryCodes: string[] = (account.recoveryCodes as string[]) || [];
-          const codeIndex = recoveryCodes.indexOf(totpCode.toUpperCase());
+          const hashedInput = hashRecoveryCode(totpCode);
+          let codeIndex = recoveryCodes.indexOf(hashedInput);
+          if (codeIndex === -1) {
+            // Legacy: try plain-text comparison for codes stored before hashing was introduced
+            codeIndex = recoveryCodes.indexOf(totpCode.toUpperCase());
+          }
           if (codeIndex === -1) {
             return res.status(401).json({ message: "Invalid 2FA code." });
           }
@@ -825,6 +834,11 @@ export async function registerAuthRoutes(app: Express): Promise<void> {
       if (!account) {
         account = await storage.getAccountByEmail(userData.email.toLowerCase());
         if (account) {
+          if (account.passwordHash) {
+            // A password-protected account already owns this email. Refuse auto-linking
+            // without explicit authentication to prevent account takeover.
+            return res.redirect("/login?error=oauth_email_conflict");
+          }
           await storage.updateAccount(account.id, {
             oauthProvider: "google",
             oauthProviderId: userData.id,
@@ -916,6 +930,11 @@ export async function registerAuthRoutes(app: Express): Promise<void> {
       if (!account) {
         account = await storage.getAccountByEmail(email.toLowerCase());
         if (account) {
+          if (account.passwordHash) {
+            // A password-protected account already owns this email. Refuse auto-linking
+            // without explicit authentication to prevent account takeover.
+            return res.redirect("/login?error=oauth_email_conflict");
+          }
           await storage.updateAccount(account.id, {
             oauthProvider: "github",
             oauthProviderId: String(userData.id),
@@ -996,6 +1015,11 @@ export async function registerAuthRoutes(app: Express): Promise<void> {
     }
 
     try {
+      const rl2faKey = `2fa-verify:${account.id}`;
+      const rl2faResult = await storage.checkAndIncrementRateLimit(rl2faKey, 5, 15 * 60 * 1000);
+      if (!rl2faResult.allowed) {
+        return res.status(429).json({ message: "Too many attempts. Please wait before retrying." });
+      }
       const fullAccount = await storage.getAccountById(account.id);
       if (!fullAccount?.totpSecret) {
         return res.status(400).json({ message: "2FA setup not initiated. Please set up first." });
@@ -1015,15 +1039,16 @@ export async function registerAuthRoutes(app: Express): Promise<void> {
         return res.status(400).json({ message: "Invalid TOTP code." });
       }
 
-      const recoveryCodes = generateRecoveryCodes();
+      const plainCodes = generateRecoveryCodes();
+      const hashedCodes = plainCodes.map(hashRecoveryCode);
       await storage.updateAccount(account.id, {
         totpEnabled: true,
-        recoveryCodes,
+        recoveryCodes: hashedCodes,
       });
 
       res.json({
         enabled: true,
-        recoveryCodes,
+        recoveryCodes: plainCodes,
       });
     } catch (err: any) {
       console.error("[auth] 2FA verify error:", err);
@@ -1041,6 +1066,11 @@ export async function registerAuthRoutes(app: Express): Promise<void> {
     }
 
     try {
+      const rl2faDisableKey = `2fa-disable:${account.id}`;
+      const rl2faDisableResult = await storage.checkAndIncrementRateLimit(rl2faDisableKey, 5, 15 * 60 * 1000);
+      if (!rl2faDisableResult.allowed) {
+        return res.status(429).json({ message: "Too many attempts. Please wait before retrying." });
+      }
       const fullAccount = await storage.getAccountById(account.id);
       if (!fullAccount?.totpEnabled || !fullAccount.totpSecret) {
         return res.status(400).json({ message: "2FA is not enabled." });
@@ -1058,7 +1088,11 @@ export async function registerAuthRoutes(app: Express): Promise<void> {
       const delta = totp.validate({ token: code, window: 1 });
       if (delta === null) {
         const recoveryCodes: string[] = (fullAccount.recoveryCodes as string[]) || [];
-        if (!recoveryCodes.includes(code.toUpperCase())) {
+        const hashedInput = hashRecoveryCode(code);
+        const foundHashed = recoveryCodes.includes(hashedInput);
+        // Legacy: also try plain-text comparison for pre-migration codes
+        const foundPlain = recoveryCodes.includes(code.toUpperCase());
+        if (!foundHashed && !foundPlain) {
           return res.status(401).json({ message: "Invalid code." });
         }
       }

@@ -737,7 +737,32 @@ export async function persistCanonicalTerminalState(
             if (_lastBody) {
               const _rescued = sanitizePublicOutput(_lastBody);
               if (_rescued.length >= 500 && containsNonDeliverableArtifact(_rescued) === null) {
-                _auditLogRescueBody = _rescued;
+                // BUG-16 / BUG-20: The rescue path promotes the last phase_passed body directly,
+                // bypassing synthesizeFinalAnswer and the four-layer quality contract entirely.
+                // Apply language sharpening here so rescue-path outputs meet the same tone and
+                // language quality bar as synthesised outputs. Sharpening is non-blocking — if it
+                // fails or produces an empty result the original sanitised body is preserved.
+                let _sharpenedRescueBody = _rescued;
+                try {
+                  const { applyFinalLanguageSharpening } = await import("./final-language-sharpening");
+                  const _rescueLockedFamily = (ai.lockedRouteFamily as string | null)
+                    ?? (ai.routeProfile as string | null)
+                    ?? null;
+                  const _sharpenResult = applyFinalLanguageSharpening({
+                    output: _rescued,
+                    lockedRouteFamily: _rescueLockedFamily,
+                    sessionId,
+                  });
+                  if (_sharpenResult.output && _sharpenResult.output.trim().length >= 500) {
+                    _sharpenedRescueBody = _sharpenResult.output;
+                  }
+                } catch (_rescueSharpenErr) {
+                  console.warn(
+                    `[TASK1478-AUDIT-LOG-RESCUE] Session ${sessionId}: sharpening failed (non-fatal, using unsharpen body):`,
+                    _rescueSharpenErr instanceof Error ? _rescueSharpenErr.message : String(_rescueSharpenErr),
+                  );
+                }
+                _auditLogRescueBody = _sharpenedRescueBody;
                 _auditLogRescueIsSubstantive = true;
                 console.log(
                   `[TASK1478-AUDIT-LOG-RESCUE] Session ${sessionId}: rescued ${_rescued.length}-char body ` +

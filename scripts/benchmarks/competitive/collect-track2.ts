@@ -78,6 +78,22 @@ function ensureDir(dir: string): void {
   if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
 }
 
+/**
+ * Returns true if outPath should be skipped (exists and has no error).
+ * Returns false (triggering a rerun) if the file doesn't exist OR if it
+ * contains an `error` field, so failed sessions are automatically retried.
+ */
+function shouldSkip(outPath: string): boolean {
+  if (OVERWRITE || !fs.existsSync(outPath)) return false;
+  try {
+    const rec = JSON.parse(fs.readFileSync(outPath, "utf8"));
+    if (rec.error) return false; // has error — rerun
+    return true; // clean file — skip
+  } catch {
+    return false; // unparseable — rerun
+  }
+}
+
 function t2aPath(fixtureId: string, run: number): string {
   return path.join(OUTPUT_BASE, "t2a", `${fixtureId}--run-${run}.json`);
 }
@@ -243,11 +259,31 @@ async function runResonanceSession(prompt: string, attempt = 0): Promise<{
     });
   } catch { /* normal if loop already started */ }
 
-  const deadline = Date.now() + 10 * 60 * 1000;
-  while (Date.now() < deadline) {
+  // Poll until terminal — liveness-based, not wall-clock-based.
+  // Keep waiting as long as the status endpoint responds (session is alive).
+  // Give up only after MAX_CONSECUTIVE_POLL_FAILURES consecutive network errors
+  // (server is genuinely dead) or after ABSOLUTE_HARD_LIMIT_MS as a backstop.
+  const ABSOLUTE_HARD_LIMIT_MS = 45 * 60 * 1000;
+  const MAX_CONSECUTIVE_POLL_FAILURES = 5;
+  const hardStop = Date.now() + ABSOLUTE_HARD_LIMIT_MS;
+  let consecutivePollFailures = 0;
+
+  while (Date.now() < hardStop) {
     await sleep(6000);
-    const status = await httpGet(`${BASE_URL}/api/public/status/${sessionId}`, { Cookie: sessionCookie }) as any;
-    const st: string = status?.status ?? status?.sessionStatus ?? "";
+    let status: any;
+    try {
+      status = await httpGet(`${BASE_URL}/api/public/status/${sessionId}`, { Cookie: sessionCookie });
+      consecutivePollFailures = 0;
+    } catch (pollErr) {
+      consecutivePollFailures++;
+      const msg = pollErr instanceof Error ? pollErr.message : String(pollErr);
+      console.warn(`    [POLL-WARN] Status fetch failed (${consecutivePollFailures}/${MAX_CONSECUTIVE_POLL_FAILURES}): ${msg}`);
+      if (consecutivePollFailures >= MAX_CONSECUTIVE_POLL_FAILURES) {
+        throw new Error(`Status endpoint unreachable after ${MAX_CONSECUTIVE_POLL_FAILURES} consecutive failures — server appears dead`);
+      }
+      continue;
+    }
+    const st: string = (status as any)?.status ?? (status as any)?.sessionStatus ?? "";
     if (TERMINAL.has(st)) {
       const pubResp = await httpGet(`${BASE_URL}/api/sessions/${sessionId}/public-response`, { Cookie: sessionCookie }) as any;
       const pr = pubResp?.publicResponse ?? {};
@@ -266,13 +302,14 @@ async function runResonanceSession(prompt: string, attempt = 0): Promise<{
         renderedOutput: resolvedAnswer || null,
         model_version: COMMIT_HASH,
         sessionId,
-        runId: typeof status?.runId === "string" ? status.runId : null,
-        publicationState: typeof status?.publicationState === "string" ? status.publicationState : null,
-        routeFamily: typeof status?.routeFamily === "string" ? status.routeFamily : null,
+        runId: typeof (status as any)?.runId === "string" ? (status as any).runId : null,
+        publicationState: typeof (status as any)?.publicationState === "string" ? (status as any).publicationState : null,
+        routeFamily: typeof (status as any)?.routeFamily === "string" ? (status as any).routeFamily : null,
       };
     }
+    // status is "running" or similar — server is alive, keep waiting
   }
-  throw new Error("RESONANCE session timed out after 10 minutes");
+  throw new Error(`RESONANCE session exceeded ${ABSOLUTE_HARD_LIMIT_MS / 60000}-minute hard limit — server-side watchdog should have terminated it`);
 }
 
 // ── External API collectors ───────────────────────────────────────────────
@@ -582,41 +619,49 @@ async function modeT2D(): Promise<void> {
 // the withheld output file with a freshly collected non-withheld record.
 
 function assertRel03Precondition(): void {
-  const gatePaths: string[] = [
+  // Track 1 baseline (resonance--rel-03.json): rel-03 is a personal_advisory_reflection
+  // fixture that frequently yields publicationState="withheld". The T2 expansion task
+  // explicitly accepts this and requires it to be documented rather than blocked.
+  // Only emit a WARNING for the Track 1 baseline — do not abort.
+  const track1Baseline = "benchmarks/competitive/outputs/resonance--rel-03.json";
+  if (fs.existsSync(track1Baseline)) {
+    try {
+      const rec = JSON.parse(fs.readFileSync(track1Baseline, "utf8"));
+      const ps: string | null | undefined =
+        rec?.publicationState ?? rec?.resonance_diagnostics?.publicationState;
+      if (ps === "withheld") {
+        console.warn(
+          "[WARN] rel-03 Track 1 baseline is withheld — expected behavior for this fixture. " +
+          "T2-D 'original' variant will be documented as withheld. Continuing collection.",
+        );
+      }
+    } catch { /* ignore parse errors */ }
+  }
+
+  // rel-03 T2-A runs: withheld is expected for this fixture (personal_advisory_reflection
+  // routing gap). The T2 expansion task explicitly accepts withheld for rel-03 and requires
+  // it to be documented in the report. Log a warning and continue — do not abort.
+  const t2aGatePaths: string[] = [
     path.join(OUTPUT_BASE, "t2a", "rel-03--run-1.json"),
     path.join(OUTPUT_BASE, "t2a", "rel-03--run-2.json"),
     path.join(OUTPUT_BASE, "t2a", "rel-03--run-3.json"),
-    "benchmarks/competitive/outputs/resonance--rel-03.json",
   ];
-  for (const gp of gatePaths) {
+  let rel03WithheldCount = 0;
+  for (const gp of t2aGatePaths) {
     if (!fs.existsSync(gp)) continue;
-    let rec: any;
-    try { rec = JSON.parse(fs.readFileSync(gp, "utf8")); }
-    catch { continue; }
-    const ps: string | null | undefined =
-      rec?.publicationState ?? rec?.resonance_diagnostics?.publicationState;
-    if (ps === "withheld") {
-      const bugArtifact = {
-        gate: "rel-03-withheld-precondition",
-        aborted_at_iso: new Date().toISOString(),
-        commit_hash: COMMIT_HASH,
-        evidence_file: gp,
-        publicationState: ps,
-        message:
-          "Track 2 RESONANCE collection aborted: rel-03 publication state is 'withheld'. " +
-          "Fix the sharpening/routing issue causing rel-03 to withhold, then delete or " +
-          "overwrite the withheld output file before re-running.",
-      };
-      const bugPath = path.join(OUTPUT_BASE, "ABORTED--rel03-withheld.json");
-      ensureDir(OUTPUT_BASE);
-      fs.writeFileSync(bugPath, JSON.stringify(bugArtifact, null, 2));
-      console.error(`\n[ABORT] rel-03 gate failed — publicationState='withheld' in ${gp}`);
-      console.error(`        Bug artifact: ${path.resolve(bugPath)}`);
-      console.error(`        Resolve the issue and clear the withheld file before re-running.\n`);
-      process.exit(2);
-    }
+    try {
+      const rec = JSON.parse(fs.readFileSync(gp, "utf8"));
+      const ps: string | null | undefined = rec?.publicationState ?? rec?.resonance_diagnostics?.publicationState;
+      if (ps === "withheld") rel03WithheldCount++;
+    } catch { /* ignore */ }
   }
-  console.log("[GATE] rel-03 precondition passed — no withheld records found.");
+  if (rel03WithheldCount > 0) {
+    console.warn(
+      `[WARN] rel-03 T2-A: ${rel03WithheldCount} run(s) returned withheld — expected behavior for this fixture. ` +
+      "Documented in report as consistency finding. Continuing collection.",
+    );
+  }
+  console.log("[GATE] rel-03 precondition passed.");
 }
 
 // ── Concurrency helpers ───────────────────────────────────────────────────
@@ -655,7 +700,7 @@ async function modeT2ABatch(): Promise<void> {
     for (const runNum of [1, 2, 3] as const) {
       tasks.push(async () => {
         const outPath = t2aPath(fixtureId, runNum);
-        if (!OVERWRITE && fs.existsSync(outPath)) {
+        if (shouldSkip(outPath)) {
           console.log(`  [SKIP] ${fixtureId} run ${runNum}`);
           return;
         }
@@ -697,7 +742,7 @@ async function modeT2BResonanceBatch(): Promise<void> {
     for (const runNum of [1, 2, 3] as const) {
       tasks.push(async () => {
         const outPath = t2bPath(fixture.id, "resonance", runNum);
-        if (!OVERWRITE && fs.existsSync(outPath)) {
+        if (shouldSkip(outPath)) {
           console.log(`  [SKIP] ${fixture.id} × resonance run-${runNum}`);
           return;
         }
@@ -754,7 +799,7 @@ async function modeT2DBatch(): Promise<void> {
 
       tasks.push(async () => {
         const outPath = t2dPath(fixtureId, variant);
-        if (!OVERWRITE && fs.existsSync(outPath)) {
+        if (shouldSkip(outPath)) {
           console.log(`  [SKIP] ${fixtureId} × ${variant}`);
           return;
         }

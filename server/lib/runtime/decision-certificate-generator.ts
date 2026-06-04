@@ -371,7 +371,7 @@ export function renderCertificateHtml(certificate: DecisionCertificate): string 
   const validatorRows = Object.entries(vr).map(([name, result]) => {
     const status = result.valid ? "✓ PASS" : "✗ FAIL";
     const color = result.valid ? "#22c55e" : "#ef4444";
-    return `<tr><td style="padding:6px 12px;border-bottom:1px solid #333;">${name}</td><td style="padding:6px 12px;border-bottom:1px solid #333;color:${color};font-weight:600;">${status}</td><td style="padding:6px 12px;border-bottom:1px solid #333;">${result.errorCount} errors, ${result.warningCount} warnings</td></tr>`;
+    return `<tr><td style="padding:6px 12px;border-bottom:1px solid #333;">${escapeHtml(String(name))}</td><td style="padding:6px 12px;border-bottom:1px solid #333;color:${color};font-weight:600;">${status}</td><td style="padding:6px 12px;border-bottom:1px solid #333;">${result.errorCount} errors, ${result.warningCount} warnings</td></tr>`;
   }).join("");
 
   const narration = (certificate.publicNarration as NarrationEntry[] | null) ?? [];
@@ -384,7 +384,7 @@ export function renderCertificateHtml(certificate: DecisionCertificate): string 
   ).join("");
 
   const candidateRows = cs.candidates.map(c =>
-    `<tr><td style="padding:6px 12px;border-bottom:1px solid #333;">${escapeHtml(c.constraint)}</td><td style="padding:6px 12px;border-bottom:1px solid #333;">${c.category}</td><td style="padding:6px 12px;border-bottom:1px solid #333;">${c.source}</td></tr>`
+    `<tr><td style="padding:6px 12px;border-bottom:1px solid #333;">${escapeHtml(c.constraint)}</td><td style="padding:6px 12px;border-bottom:1px solid #333;">${escapeHtml(c.category || "")}</td><td style="padding:6px 12px;border-bottom:1px solid #333;">${escapeHtml(c.source || "")}</td></tr>`
   ).join("");
 
   // Task #754: render baseline + protocol reproducibility configs.

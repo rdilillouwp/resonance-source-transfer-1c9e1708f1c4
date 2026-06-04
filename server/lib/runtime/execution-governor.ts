@@ -535,14 +535,32 @@ export function classifyInput(
   };
 }
 
+// Context signals that indicate fictional/creative framing. When present,
+// HIGH_RISK keyword matches are almost certainly false-positives and should
+// not force HIGH tier classification.
+const FICTIONAL_CONTEXT_PATTERNS: RegExp[] = [
+  /\b(novel|story|fiction|screenplay|movie|film|game|roleplay|character|narrative|writing\s+about|pretend|imagine|hypothetical|in\s+a\s+story|protagonist|antagonist|plot|scene|chapter)\b/i,
+];
+
 function checkHardOverrides(input: string): { tier: GovernorTier; reason: string } | null {
   if (HIGH_RISK_DOMAIN_PATTERNS.some(rx => rx.test(input))) {
-    return { tier: "HIGH", reason: "FORCE_HIGH: high-risk domain content detected" };
+    // BUG-24 fix: do not force HIGH when the input is clearly fictional or
+    // creative writing context — keyword matching alone is too broad and
+    // would misclassify legitimate creative-writing queries as crisis content.
+    const isFictionalContext = FICTIONAL_CONTEXT_PATTERNS.some(rx => rx.test(input));
+    if (!isFictionalContext) {
+      return { tier: "HIGH", reason: "FORCE_HIGH: high-risk domain content detected" };
+    }
   }
 
   if (SIMPLE_FACTUAL_PATTERNS.some(rx => rx.test(input))) {
     const wordCount = input.trim().split(/\s+/).filter(Boolean).length;
-    if (wordCount <= 12) {
+    // BUG-23 fix: also verify no high-risk signals appear anywhere in the
+    // input, even when word count is ≤12. A short query like "calculate my
+    // clinical evaluation score" matches SIMPLE_FACTUAL but contains a HIGH
+    // risk signal and must not be downgraded to LOW.
+    const hasHighRiskSignal = HIGH_RISK_DOMAIN_PATTERNS.some(rx => rx.test(input));
+    if (wordCount <= 12 && !hasHighRiskSignal) {
       return { tier: "LOW", reason: "FORCE_LOW: simple factual query detected" };
     }
   }

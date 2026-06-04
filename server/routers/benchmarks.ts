@@ -295,8 +295,13 @@ router.get("/api/admin/benchmarks/aggregate", async (req, res) => {
 router.get("/api/admin/benchmarks/export", async (req, res) => {
   try {
     if (!(await requireAdminToken(req, res))) return;
-    const allBenchmarks = await storage.listBenchmarks();
-    const allResults = await storage.listBenchmarkResults();
+    const limit = Math.min(parseInt(req.query.limit as string, 10) || 100, 500);
+    const offset = Math.max(parseInt(req.query.offset as string, 10) || 0, 0);
+    const allBenchmarksRaw = await storage.listBenchmarks();
+    const allBenchmarks = allBenchmarksRaw.slice(offset, offset + limit);
+    const benchmarkIds = new Set(allBenchmarks.map(b => b.id));
+    const allResultsRaw = await storage.listBenchmarkResults();
+    const allResults = allResultsRaw.filter(r => benchmarkIds.has(r.benchmarkId));
 
     const exportData = allBenchmarks.map(b => ({
       id: b.id,
@@ -329,7 +334,7 @@ router.get("/api/admin/benchmarks/export", async (req, res) => {
 
     res.setHeader("Content-Type", "application/json");
     res.setHeader("Content-Disposition", `attachment; filename=benchmark-results-${new Date().toISOString().slice(0, 10)}.json`);
-    res.json(exportData);
+    res.json({ data: exportData, pagination: { limit, offset, count: exportData.length, total: allBenchmarksRaw.length } });
   } catch (err: unknown) {
     logRoute("error", "[BENCHMARK] Export error:" + " " + (err instanceof Error ? err.message : String(err)));
     res.status(500).json({ message: "Internal server error." });

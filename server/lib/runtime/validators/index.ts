@@ -98,7 +98,12 @@ function validateForbiddenPatterns(
     "to summarize", "in summary", "in brief", "in short",
     "in conclusion", "to wrap up", "tldr",
   ];
-  const section0HeadingPatterns = ["summary:"];
+  // BUG-37: "summary:" was in section0HeadingPatterns, but a legitimate structural
+  // heading (e.g. "## Summary:") in analytical output is not a Section 0 violation.
+  // The phrase patterns above already catch filler openers ("In summary, ...").
+  // Keeping the standalone "summary:" heading pattern causes false-positive hardlocks
+  // on valid outputs. Removed it; the phrase-pattern check is sufficient.
+  const section0HeadingPatterns: string[] = [];
 
   for (const pattern of section0PhrasePatterns) {
     if ((Array.isArray(phase.forbiddenPatterns) ? phase.forbiddenPatterns : []).includes(pattern)) continue;

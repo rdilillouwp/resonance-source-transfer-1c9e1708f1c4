@@ -47,6 +47,9 @@ export interface PhaseCacheKey {
   handoff_version: string;
   provider_key: string;
   route_type: string;
+  /** Temperature override encoded in the key — different temperatures produce
+   *  different outputs and must not share a cache entry. "default" when unset. */
+  temperature_key: string;
 }
 
 export interface PhaseCacheEntry {
@@ -123,6 +126,7 @@ export interface ComputeKeyParams {
   priorOutputs: Record<string, string>;
   provider: string;
   model?: string;
+  temperature?: number;
   routeProfile?: string;
   attachedContent?: string;
 }
@@ -139,6 +143,7 @@ export function computePhaseCacheKey(p: ComputeKeyParams): PhaseCacheKey {
     handoff_version: HANDOFF_VERSION,
     provider_key: `${p.provider}/${p.model ?? "default"}`,
     route_type: p.routeProfile || "standard",
+    temperature_key: p.temperature !== undefined ? String(p.temperature) : "default",
   };
 }
 

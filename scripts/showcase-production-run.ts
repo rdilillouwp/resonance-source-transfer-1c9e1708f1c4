@@ -19,7 +19,8 @@ import * as path from "node:path";
 
 const BASE = process.env.BASE_URL ?? "https://urbanwolfprotocol.com";
 const ADMIN_EMAIL = process.env.ADMIN_EMAIL ?? "Rdilillo@me.com";
-const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD ?? "Russ311DiL!110";
+const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD;
+if (!ADMIN_PASSWORD) throw new Error("ADMIN_PASSWORD environment variable must be set");
 const POLL_TIMEOUT_MS = Number(process.env.POLL_TIMEOUT ?? 900) * 1000;
 const OUT_DIR = path.join(process.cwd(), "load-test-results");
 const OUT_FILE = path.join(OUT_DIR, "SHOWCASE_COMBINED.md");

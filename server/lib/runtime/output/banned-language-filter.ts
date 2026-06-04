@@ -46,6 +46,19 @@ const BANNED_INTERNAL_TOKENS: string[] = [
   "answerability-evaluator", "challenge-detector",
   "prompt-complexity-classifier", "honest-failure-generator",
   "qualified-answer-generator", "strong-answer-generator",
+  // Route family names — must not appear in public output
+  "decision_ethics_tradeoff", "research_analysis_evidence",
+  "symbolic_creative_platform", "factual_retrieval_grounded",
+  "comparative_analysis_structured", "diagnostic_software_architecture",
+  "personal_advisory_reflection", "structured_uncertainty",
+  // Internal terminal/status codes
+  "withheld_unspecified", "cross_phase_contradiction", "validator_blocking",
+  "WITHHELD_MISSING_CORE_OUTPUT", "RESCUE_PATH_PROMOTED",
+  "SYNTHESIS_NORMALIZATION_V1", "MASTER_COHERENCE_V1",
+  // Internal layer/subsystem names
+  "final-language-sharpening", "output-bundle-assembler",
+  "constraint-selection-engine", "decision-route-authority",
+  "finalization-gate", "inter-phase-packer",
 ];
 
 export interface BannedLanguageHit {

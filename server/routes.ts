@@ -13164,7 +13164,11 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
       const { input, provider: _reqProvider = "openai", userApiKey, inputContentType: userContentType, imageData, analysisType: rawAnalysisType, deviceInfo: rawDeviceInfo, executionMode: rawExecutionMode, interactionSignal: rawInteractionSignal, byokProvider: rawByokProvider, byokApiKey: rawByokApiKey, liveInputFlags: rawLiveInputFlags, documentId: rawDocumentId } = req.body;
       // Task #1547 — mutable so the preflight can silently substitute an exhausted
       // primary with the first viable fallback before any session row is created.
-      let provider: string = _reqProvider;
+      // BUG-45: Validate provider against the allowed set. Unknown provider
+      // values are silently replaced with "openai" rather than being passed
+      // downstream where they could cause downstream errors or unexpected routing.
+      const ALLOWED_PROVIDERS_MAIN = ["openai", "anthropic", "gemini"];
+      let provider: string = ALLOWED_PROVIDERS_MAIN.includes(_reqProvider) ? _reqProvider : "openai";
 
       // Live-input pre-submission flags carried from the client analyzer (Task #756).
       // These are guidance, not gates — they're persisted as an audit event so the run's
@@ -13209,10 +13213,20 @@ Respond ONLY with valid JSON. No markdown, no code blocks.`;
         return res.status(400).json({ error: "Input must be a string" });
       }
 
-      const analysisType = rawAnalysisType && typeof rawAnalysisType === "object"
-        && typeof rawAnalysisType.categoryId === "string" && typeof rawAnalysisType.typeId === "string"
-        ? { categoryId: rawAnalysisType.categoryId, typeId: rawAnalysisType.typeId }
-        : undefined;
+      // BUG-28: validate analysisType structure and bound field lengths to
+      // prevent injection of oversized or malformed category/type values.
+      const MAX_ANALYSIS_TYPE_LENGTH = 100;
+      const ALLOWED_ANALYSIS_TYPE_CHARS = /^[a-zA-Z0-9_\-\s]+$/;
+      const analysisType = (() => {
+        if (!rawAnalysisType || typeof rawAnalysisType !== "object") return undefined;
+        const raw = rawAnalysisType as Record<string, unknown>;
+        const categoryId = typeof raw.categoryId === "string" ? raw.categoryId.trim() : null;
+        const typeId = typeof raw.typeId === "string" ? raw.typeId.trim() : null;
+        if (!categoryId || !typeId) return undefined;
+        if (categoryId.length > MAX_ANALYSIS_TYPE_LENGTH || typeId.length > MAX_ANALYSIS_TYPE_LENGTH) return undefined;
+        if (!ALLOWED_ANALYSIS_TYPE_CHARS.test(categoryId) || !ALLOWED_ANALYSIS_TYPE_CHARS.test(typeId)) return undefined;
+        return { categoryId, typeId };
+      })();
 
       const runToken = getSessionToken(req) as string | undefined;
       const runUserSession = runToken ? await storage.getUserSessionByToken(runToken) : undefined;

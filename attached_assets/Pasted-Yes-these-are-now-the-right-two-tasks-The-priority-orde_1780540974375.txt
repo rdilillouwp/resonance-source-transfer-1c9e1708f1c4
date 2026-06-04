@@ -1,0 +1,87 @@
+Yes — these are now the right two tasks.
+
+The priority order is correct:
+
+1. Task 1 — Input Truth Gate
+2. Task 2 — Publication State Stability
+
+Because Task 2 depends on knowing which parts of the input are actually valid. If you normalize urgency/authority framing before detecting false premises, you risk smoothing over the thing that should have been challenged.
+
+My main correction
+
+For Task 1, do not let the Truth Gate become an all-purpose fact-checker.
+
+It should only flag claims that are:
+
+* explicitly stated by the user
+* materially relevant to the answer
+* suspicious, fabricated, injected, or unsupported
+* likely to poison reasoning if accepted
+
+It should not try to verify every ordinary background claim.
+
+Otherwise you add latency, cost, and false positives.
+
+Important architectural distinction
+
+The Truth Gate should produce two outputs:
+
+rawInputPreserved
+reasoningInputSanitized
+
+The raw input must remain available for:
+
+* audit
+* user-facing reference
+* legal traceability
+* benchmark reproduction
+
+The sanitized input should be what phases reason from.
+
+Do not overwrite the user’s original text.
+
+Task 2 is right, but diagnostic-first is mandatory
+
+Do not implement normalization yet.
+
+First log the actual withheld blocker:
+
+* safety
+* output floor
+* contradiction
+* timeout/failure
+* synthesis body missing
+* finalization gate failure
+
+Your own Track 2 data already shows instability: grief-01 had withheld → advisory → advisory, and eth-01 had certified → advisory → advisory across repeat runs.  
+
+That means the state problem is real, but the cause still needs to be pinned down.
+
+One thing I would add to both tasks
+
+Add a shared pre-phase object:
+
+inputPreflight: {
+  rawInput: string;
+  sanitizedInput: string;
+  truthGateResult?: TruthGateResult;
+  registerProfile?: RegisterProfile;
+  strippedInjectionSpans?: Array<{ start: number; end: number; text: string }>;
+}
+
+That prevents Task 1 and Task 2 from creating two competing normalization paths.
+
+Verdict
+
+These are materially stronger than the earlier #1811 fix.
+
+The sharpening-route bug fixes relationship quality.
+
+These two tasks fix adversarial capitulation and publication instability.
+
+I would execute in this order:
+
+1. Personal advisory sharpening route fix.
+2. Input Truth Gate.
+3. Publication-state blocker diagnostics.
+4. Only then publication-state normalization.

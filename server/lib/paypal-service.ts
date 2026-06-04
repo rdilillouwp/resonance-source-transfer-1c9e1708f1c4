@@ -82,7 +82,22 @@ export async function verifyWebhookSignature(
         },
         body: JSON.stringify({
           auth_algo: headers["paypal-auth-algo"],
-          cert_url: headers["paypal-cert-url"],
+          cert_url: (() => {
+            const rawCertUrl = headers["paypal-cert-url"];
+            if (!rawCertUrl) return rawCertUrl;
+            try {
+              const parsed = new URL(rawCertUrl);
+              const host = parsed.hostname.toLowerCase();
+              if (!host.endsWith("paypal.com") && !host.endsWith("paypalobjects.com")) {
+                console.error("[paypal] cert_url hostname rejected:", host);
+                return "";
+              }
+              return rawCertUrl;
+            } catch {
+              console.error("[paypal] cert_url is not a valid URL");
+              return "";
+            }
+          })(),
           transmission_id: headers["paypal-transmission-id"],
           transmission_sig: headers["paypal-transmission-sig"],
           transmission_time: headers["paypal-transmission-time"],

@@ -243,18 +243,35 @@ async function collectResonance(fixture: CompetitiveFixture): Promise<ModelOutpu
       // auto-run returning 400/409 is normal if the loop already started
     }
 
-    // Step 5: poll until terminal state (max 10 minutes)
-    const MAX_WAIT_MS = 10 * 60 * 1000;
+    // Step 5: poll until terminal — liveness-based, not wall-clock-based.
+    // Keep waiting as long as the status endpoint responds (session is alive).
+    // Give up only after MAX_CONSECUTIVE_POLL_FAILURES consecutive network errors
+    // (server is genuinely dead) or after ABSOLUTE_HARD_LIMIT_MS as a backstop.
+    const ABSOLUTE_HARD_LIMIT_MS = 45 * 60 * 1000;
     const POLL_INTERVAL_MS = 6000;
-    const deadline = Date.now() + MAX_WAIT_MS;
+    const MAX_CONSECUTIVE_POLL_FAILURES = 5;
+    const hardStop = Date.now() + ABSOLUTE_HARD_LIMIT_MS;
+    let consecutivePollFailures = 0;
 
-    while (Date.now() < deadline) {
+    while (Date.now() < hardStop) {
       await sleep(POLL_INTERVAL_MS);
-      const status = await httpGet(
-        `${BASE_URL}/api/public/status/${sessionId}`,
-        { "Cookie": sessionCookie },
-      ) as any;
-      const st: string = status?.status ?? status?.sessionStatus ?? "";
+      let status: any;
+      try {
+        status = await httpGet(
+          `${BASE_URL}/api/public/status/${sessionId}`,
+          { "Cookie": sessionCookie },
+        );
+        consecutivePollFailures = 0;
+      } catch (pollErr) {
+        consecutivePollFailures++;
+        const msg = pollErr instanceof Error ? pollErr.message : String(pollErr);
+        console.warn(`    [POLL-WARN] Status fetch failed (${consecutivePollFailures}/${MAX_CONSECUTIVE_POLL_FAILURES}): ${msg}`);
+        if (consecutivePollFailures >= MAX_CONSECUTIVE_POLL_FAILURES) {
+          throw new Error(`Status endpoint unreachable after ${MAX_CONSECUTIVE_POLL_FAILURES} consecutive failures — server appears dead`);
+        }
+        continue;
+      }
+      const st: string = (status as any)?.status ?? (status as any)?.sessionStatus ?? "";
       if (TERMINAL_STATUSES.has(st)) {
         // Step 6: fetch public response
         const pubResp = await httpGet(
@@ -322,7 +339,7 @@ async function collectResonance(fixture: CompetitiveFixture): Promise<ModelOutpu
         };
       }
     }
-    throw new Error("RESONANCE session timed out after 10 minutes");
+    throw new Error(`RESONANCE session exceeded ${ABSOLUTE_HARD_LIMIT_MS / 60000}-minute hard limit — server-side watchdog should have terminated it`);
   } catch (err: unknown) {
     return {
       model: "resonance",

@@ -57,9 +57,10 @@ export async function lookupIpIntelligence(ip: string): Promise<IpIntelligenceRe
     const sanitizedIp = ip.replace(/[^a-fA-F0-9.:]/g, "");
     if (!sanitizedIp) return null;
     const ipApiKey = process.env.IP_API_KEY;
-    const baseUrl = ipApiKey
-      ? `https://pro.ip-api.com/json/${sanitizedIp}?key=${ipApiKey}&fields=status,message,country,countryCode,region,regionName,city,zip,lat,lon,timezone,isp,org,as,proxy,hosting,query`
-      : `http://ip-api.com/json/${sanitizedIp}?fields=status,message,country,countryCode,region,regionName,city,zip,lat,lon,timezone,isp,org,as,proxy,hosting,query`;
+    if (!ipApiKey) {
+      return null;
+    }
+    const baseUrl = `https://pro.ip-api.com/json/${sanitizedIp}?key=${ipApiKey}&fields=status,message,country,countryCode,region,regionName,city,zip,lat,lon,timezone,isp,org,as,proxy,hosting,query`;
     const response = await fetch(baseUrl, {
       signal: AbortSignal.timeout(5000),
     });

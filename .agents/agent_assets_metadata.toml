@@ -2885,10 +2885,28 @@ title = "COMPETITIVE-REPORT.md — human-readable summary"
 id = "E7pQIrktCwNZyeR5EJnTJ"
 uri = "file://benchmarks/competitive/track2/TRACK2-REPORT.md"
 type = "text"
-title = "Track 2 Pilot — Consistency & Auditability Report (Markdown)"
+title = "Track 2 Expansion Report — Full 15-Fixture (Markdown)"
 
 [[outputs]]
 id = "XmEREFv5Si6HBQKzuYGhw"
 uri = "file://benchmarks/competitive/track2/track2-report.json"
 type = "unspecified"
-title = "Track 2 Pilot — Full Data Export (JSON)"
+title = "Track 2 Structured Report — Full Data Export (JSON)"
+
+[[outputs]]
+id = "E6KLZW7O76mGZwz2KjuEK"
+uri = "file://benchmarks/competitive/track2/track2-scored.json"
+type = "unspecified"
+title = "Track 2 Scorecard — All Scored Outputs (JSON)"
+
+[[outputs]]
+id = "LMCL4ZdzDAk59jYdnvttQ"
+uri = "file://RESONANCE_FULL_EXECUTION_PATH_DUMP.md"
+type = "text"
+title = "RESONANCE Full Execution-Path Code Dump — 126,731 lines, 5.9MB"
+
+[[outputs]]
+id = "UXysm4KhmfAow2tM-pDio"
+uri = "file://.local/RESONANCE-bug-report-full.md"
+type = "text"
+title = "RESONANCE — Complete Bug Report (46 bugs, 7 rounds)"

@@ -136,10 +136,12 @@ verifyRouter.get("/verify/:verificationId", async (req, res) => {
     const proofSummary = {
       phasesVerified: completedCount,
       totalPhases: routePhaseCount,
-      phases: sessionPhaseRoute.map((phaseId: string) => {
+      // BUG-09: Internal phase IDs (phase_1, phase_2, …) must not be exposed
+      // on the public /verify endpoint. Map to generic "Step N" labels instead.
+      phases: sessionPhaseRoute.map((phaseId: string, index: number) => {
         const exec = phaseExecutions.find((pe) => pe.phaseId === phaseId);
         return {
-          phaseId,
+          step: `Step ${index + 1}`,
           status: exec ? (exec.status === "passed" ? "pass" : "fail") : "skip",
         };
       }),

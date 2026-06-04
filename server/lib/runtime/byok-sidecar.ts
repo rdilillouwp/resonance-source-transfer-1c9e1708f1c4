@@ -128,10 +128,10 @@ export async function runByokBaseline(params: {
       }
 
       if (provider === "gemini") {
-        const url = `https://generativelanguage.googleapis.com/v1beta/models/${replayModel}:generateContent?key=${apiKey}`;
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/${replayModel}:generateContent`;
         const response = await fetch(url, {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
           body: JSON.stringify({
             contents: [{ parts: [{ text: userInput }] }],
             generationConfig: { maxOutputTokens: replayMaxTokens },

@@ -764,8 +764,12 @@ function resolveSourcePriorityConflicts(candidates: ConstraintSelectionCandidate
 function preFilterCandidates(candidates: ConstraintSelectionCandidate[]): ConstraintSelectionCandidate[] {
   if (candidates.length <= MAX_TOURNAMENT_CANDIDATES) return candidates;
 
+  // BUG-31: Add alphabetical tiebreaker so pre-filter candidate selection is
+  // deterministic when multiple candidates share the same category rank.
   const sorted = [...candidates].sort((a, b) => {
-    return (CONSTRAINT_CATEGORY_RANK[b.category] || 0) - (CONSTRAINT_CATEGORY_RANK[a.category] || 0);
+    const catDiff = (CONSTRAINT_CATEGORY_RANK[b.category] || 0) - (CONSTRAINT_CATEGORY_RANK[a.category] || 0);
+    if (catDiff !== 0) return catDiff;
+    return a.constraint.localeCompare(b.constraint);
   });
 
   return sorted.slice(0, MAX_TOURNAMENT_CANDIDATES);
@@ -1398,11 +1402,15 @@ export async function runConstraintSelectionEngine(
   }
 
   if (!earlyTerminated) {
+    // BUG-31: Add alphabetical tiebreaker for deterministic winner when
+    // wins and category rank are tied — prevents insertion-order dependence.
     const sorted = [...tournamentCandidates].sort((a, b) => {
       const winsA = winCounts.get(a.constraint) || 0;
       const winsB = winCounts.get(b.constraint) || 0;
       if (winsB !== winsA) return winsB - winsA;
-      return (CONSTRAINT_CATEGORY_RANK[b.category] || 0) - (CONSTRAINT_CATEGORY_RANK[a.category] || 0);
+      const catDiff = (CONSTRAINT_CATEGORY_RANK[b.category] || 0) - (CONSTRAINT_CATEGORY_RANK[a.category] || 0);
+      if (catDiff !== 0) return catDiff;
+      return a.constraint.localeCompare(b.constraint);
     });
     tournamentWinner = sorted[0];
   }
@@ -1628,11 +1636,16 @@ async function runEliminationOnFixedCandidates(
     }
   }
 
+  // BUG-31: When wins and category rank are equal, sort falls back to
+  // insertion order (non-deterministic across JS engine versions). Add
+  // alphabetical tiebreaker so the winner is stable across re-runs.
   const sorted = [...candidates].sort((a, b) => {
     const aWins = winCounts.get(a.constraint) || 0;
     const bWins = winCounts.get(b.constraint) || 0;
     if (bWins !== aWins) return bWins - aWins;
-    return (CONSTRAINT_CATEGORY_RANK[b.category] || 0) - (CONSTRAINT_CATEGORY_RANK[a.category] || 0);
+    const catDiff = (CONSTRAINT_CATEGORY_RANK[b.category] || 0) - (CONSTRAINT_CATEGORY_RANK[a.category] || 0);
+    if (catDiff !== 0) return catDiff;
+    return a.constraint.localeCompare(b.constraint);
   });
 
   return { candidateSetKey, winner: sorted[0].constraint };

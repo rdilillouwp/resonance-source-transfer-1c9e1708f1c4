@@ -263,7 +263,11 @@ function assemblePsychologicalProfile(
 ): PsychologicalProfile {
   const getOutput = (phaseId: string): string => {
     const log = passedLogs.find(l => getPhaseIdFromDetails(l.details) === phaseId);
-    return log?.output ?? "";
+    // BUG-42: Empty string causes downstream parsers to produce empty objects
+    // for non-psych sessions, silently embedding no-data placeholders instead
+    // of clearly indicating inapplicability. Use an explicit marker string so
+    // consumers can distinguish "not run" from "ran but produced no output".
+    return log?.output ?? "[Not applicable for this analysis type]";
   };
   return {
     literalObservation: parsePsychSection(getOutput("psych_1")),

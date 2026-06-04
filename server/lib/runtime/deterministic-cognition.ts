@@ -557,7 +557,10 @@ async function step3ScoreHypotheses(
       { role: "system", content: SCORING_PROMPT },
       {
         role: "user",
-        content: `PROBLEM CONSTRAINTS: ${problemModel.constraints.join("; ")}\nKNOWN FACTS: ${problemModel.known_facts.join("; ")}\n\nHYPOTHESES:\n${context}\n\nORIGINAL INPUT:\n${userInput}`,
+        // BUG-39: Guard against empty arrays producing blank sections. When a field
+        // is absent the LLM must see "[NONE]" so it does not hallucinate constraints
+        // or known-facts to fill the gap.
+        content: `PROBLEM CONSTRAINTS: ${(problemModel.constraints ?? []).length > 0 ? (problemModel.constraints ?? []).join("; ") : "[NONE]"}\nKNOWN FACTS: ${(problemModel.known_facts ?? []).length > 0 ? (problemModel.known_facts ?? []).join("; ") : "[NONE]"}\n\nHYPOTHESES:\n${context}\n\nORIGINAL INPUT:\n${userInput}`,
       },
     ],
     maxTokens: 1000,
@@ -605,7 +608,9 @@ async function step4RunAdversarial(
       { role: "system", content: ADVERSARIAL_PROMPT },
       {
         role: "user",
-        content: `PROBLEM CONSTRAINTS: ${problemModel.constraints.join("; ")}\nKNOWN FACTS: ${problemModel.known_facts.join("; ")}\nFAILURE MODES: ${problemModel.failure_modes.join("; ")}\n\nHYPOTHESES:\n${context}\n\nORIGINAL INPUT:\n${userInput}`,
+        // BUG-39: Guard against empty arrays producing blank sections (same fix as step3).
+        // Also adds ?. null-safety in case state reconstruction produces a null problemModel.
+        content: `PROBLEM CONSTRAINTS: ${(problemModel?.constraints ?? []).length > 0 ? (problemModel.constraints ?? []).join("; ") : "[NONE]"}\nKNOWN FACTS: ${(problemModel?.known_facts ?? []).length > 0 ? (problemModel.known_facts ?? []).join("; ") : "[NONE]"}\nFAILURE MODES: ${(problemModel?.failure_modes ?? []).length > 0 ? (problemModel.failure_modes ?? []).join("; ") : "[NONE]"}\n\nHYPOTHESES:\n${context}\n\nORIGINAL INPUT:\n${userInput}`,
       },
     ],
     maxTokens: 1000,

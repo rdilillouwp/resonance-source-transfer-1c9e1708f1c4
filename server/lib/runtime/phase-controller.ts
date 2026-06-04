@@ -407,8 +407,12 @@ const phaseResultCache = new Map<string, { output: string; timestamp: number }>(
 const CACHE_TTL_MS = 30 * 60 * 1000;
 const CACHE_MAX_SIZE = 200;
 
-function getPhaseInputHash(sessionId: number, phaseId: string, input: string, priorContext: string): string {
-  return createHash("sha256").update(`${sessionId}:${phaseId}:${input}:${priorContext}`).digest("hex").slice(0, 32);
+// BUG-33: Original hash omitted model/provider, causing cache hits across
+// different model configurations and returning stale outputs for benchmark runs.
+function getPhaseInputHash(sessionId: number, phaseId: string, input: string, priorContext: string, model?: string | null, provider?: string | null): string {
+  const modelKey = model || "default";
+  const providerKey = provider || "openai";
+  return createHash("sha256").update(`${sessionId}:${phaseId}:${modelKey}:${providerKey}:${input}:${priorContext}`).digest("hex").slice(0, 32);
 }
 
 function getCachedPhaseResult(hash: string): string | null {
@@ -5890,8 +5894,13 @@ Return ONLY the question text, nothing else.`,
         });
       }
     } catch (preGateErr) {
+      // BUG-27: When the evidence alignment gate throws unexpectedly, the session must
+      // NOT proceed as if the gate passed. Setting certificationBlockedByEvidenceGate=true
+      // here ensures fail-closed behaviour — certification is blocked when the gate cannot
+      // evaluate the output, preventing an unguarded certified publication.
+      certificationBlockedByEvidenceGate = true;
       console.error(
-        `[EVIDENCE-GATE-PRE] Session ${sessionId}: pre-publication evidence gate failed (non-fatal):`,
+        `[EVIDENCE-GATE-PRE] Session ${sessionId}: pre-publication evidence gate failed — blocking certification (fail-closed):`,
         preGateErr instanceof Error ? preGateErr.message : String(preGateErr),
       );
     }
@@ -7513,6 +7522,7 @@ async function runSessionToCompletionInner(
         llmCalls: r.llmCalls,
       });
       if (r.hardlocked) {
+        clearSessionCache(sessionId);
         return {
           finalized: false,
           hardlocked: true,
@@ -8123,10 +8133,15 @@ async function advanceSessionInner(
     // bypassed them. We elevate at most to "lightweight" so we don't pull
     // in uncertainty-map / consequence-sim work that isn't required for ADES.
     if (sessionAI.toneAdversarialGateRequested === true) {
+      // BUG-38: Capture the original cognitive tier BEFORE mutating cognitiveRouting.
+      // Previously, `originalTier` in the log event was read from `cognitiveRouting.cognitiveTier`
+      // AFTER the spread-reassignment, so it always logged the elevated tier rather than the
+      // true pre-elevation tier — masking whether TC5 actually changed routing behavior.
+      const _preToneElevationTier = cognitiveRouting.cognitiveTier;
       const elevatedTier =
-        cognitiveRouting.cognitiveTier === "bypass"
+        _preToneElevationTier === "bypass"
           ? "lightweight"
-          : cognitiveRouting.cognitiveTier;
+          : _preToneElevationTier;
       cognitiveRouting = {
         ...cognitiveRouting,
         cognitiveTier: elevatedTier,
@@ -8142,7 +8157,7 @@ async function advanceSessionInner(
         phaseId: currentPhase.id,
         phaseFamily: "symbolic_interpretation",
         toneCode: sessionAI.toneCodeSelected,
-        originalTier: cognitiveRouting.cognitiveTier,
+        originalTier: _preToneElevationTier,
         elevatedTier,
         classifierVersion: TONE_CLASSIFIER_VERSION,
       }).catch(logNonFatal(sessionId, "tone_forced_ades_prereq_elevation"));
@@ -9943,7 +9958,8 @@ async function advanceSessionInner(
   // Task #906 reuse cache below is the production path; this weak Map
   // remains only for `executionMode === "benchmark"` parity.
   const priorContextForHash = Object.values(augmentedPriorOutputs).join("");
-  const phaseInputHash = getPhaseInputHash(sessionId, currentPhase.id, processedInput, priorContextForHash);
+  // BUG-33: Pass model and provider so different model configs don't share cache entries.
+  const phaseInputHash = getPhaseInputHash(sessionId, currentPhase.id, processedInput, priorContextForHash, modelOverride, provider);
   const cachingDisabled = benchKillSwitches.cachingDisabled;
   const cachedOutput = cachingDisabled ? null : getCachedPhaseResult(phaseInputHash);
 
@@ -10214,6 +10230,19 @@ async function advanceSessionInner(
             passedCount: ecpeResult.gatedClaims.filter(c => c.gatePass).length,
             rejectedCount,
           } as unknown as Record<string, unknown>);
+
+          // BUG-19: ecpeResult.quarantined was logged in the output string but never surfaced
+          // to adaptiveIntelligence, so downstream synthesis/publication logic had no signal
+          // about quarantined evidence. Patch the session now so the finalization gate can
+          // read this and cap publication state if needed.
+          if (ecpeResult.quarantined) {
+            await patchAdaptiveIntelligence(sessionId, {
+              ecpeQuarantineDetected: true,
+              ecpeQuarantinePhaseId: currentPhase.id,
+              ecpeQuarantineEvidenceId: ecpeResult.evidenceId,
+            }).catch(err => console.warn(`[ECPE] Session ${sessionId}: Failed to patch quarantine state:`, err));
+            console.warn(`[ECPE] Session ${sessionId}: Evidence quarantined at phase ${currentPhase.id} — patched adaptiveIntelligence`);
+          }
         }
       } else {
         const { intakeEvidenceOnly } = await import("./ecpe/pipeline-hook");
@@ -10235,6 +10264,16 @@ async function advanceSessionInner(
       outputLength: typeof result.output === "string" ? result.output.trim().length : 0,
       classification: "REQUIRED_ENFORCEMENT_PHASE",
     });
+  } else if (result.status === "passed" && !isRequiredPhase(currentPhase.id) && (!result.output || (typeof result.output === "string" && result.output.trim().length < 20))) {
+    // BUG-18: Optional phases with empty output were silently ignored — no log entry, no
+    // signal to operators. Add a non-fatal warning so empty optional phases are visible
+    // in the audit trail without blocking execution.
+    console.warn(`[ENFORCEMENT-GATE] Session ${sessionId} phase ${currentPhase.id}: Optional phase produced empty/insufficient output (${typeof result.output === "string" ? result.output.trim().length : 0} chars) — non-fatal, continuing`);
+    await logSessionEvent(sessionId, "optional_phase_empty_output", {
+      phaseId: currentPhase.id,
+      outputLength: typeof result.output === "string" ? result.output.trim().length : 0,
+      classification: "OPTIONAL_ENHANCEMENT_PHASE",
+    }).catch(err => console.warn(`[ENFORCEMENT-GATE] Session ${sessionId}: Failed to log optional_phase_empty_output:`, err));
   }
 
   // Skip spine extraction for timed-out phases — timeout messages have no analytical content.

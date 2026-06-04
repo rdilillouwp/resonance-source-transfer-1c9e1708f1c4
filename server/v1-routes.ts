@@ -610,7 +610,7 @@ export function registerV1Routes(app: Express, requireAdmin: (req: any, res: any
       const requests = await storage.getApiAccessRequests(status);
       return res.json(requests);
     } catch (err: any) {
-      return res.status(500).json({ error: err.message });
+      return res.status(500).json({ error: "Internal server error." });
     }
   });
 
@@ -655,7 +655,7 @@ export function registerV1Routes(app: Express, requireAdmin: (req: any, res: any
 
       return res.json({ request, userIntel });
     } catch (err: any) {
-      return res.status(500).json({ error: err.message });
+      return res.status(500).json({ error: "Internal server error." });
     }
   });
 
@@ -733,7 +733,7 @@ export function registerV1Routes(app: Express, requireAdmin: (req: any, res: any
       }
     } catch (err: any) {
       console.error("[V1] Approve error:", err);
-      return res.status(500).json({ error: err.message });
+      return res.status(500).json({ error: "Internal server error." });
     }
   });
 
@@ -758,7 +758,7 @@ export function registerV1Routes(app: Express, requireAdmin: (req: any, res: any
 
       return res.json({ status: "rejected" });
     } catch (err: any) {
-      return res.status(500).json({ error: err.message });
+      return res.status(500).json({ error: "Internal server error." });
     }
   });
 
@@ -768,7 +768,7 @@ export function registerV1Routes(app: Express, requireAdmin: (req: any, res: any
       const tiers = await storage.getApiProtocolTiers();
       return res.json(tiers);
     } catch (err: any) {
-      return res.status(500).json({ error: err.message });
+      return res.status(500).json({ error: "Internal server error." });
     }
   });
 
@@ -936,6 +936,15 @@ export function registerV1Routes(app: Express, requireAdmin: (req: any, res: any
       const session = await storage.getSession(sessionId);
       if (!session) {
         return res.status(404).json({ error: "Session not found." });
+      }
+
+      // IDOR guard: verify the session was created by this org's API key
+      const orgId = req.apiKey!.orgId;
+      const ownerCheck = await db.execute(
+        sql`SELECT id FROM parse_runs WHERE session_id = ${sessionId} AND org_id = ${orgId} LIMIT 1`
+      );
+      if (!ownerCheck.rows || ownerCheck.rows.length === 0) {
+        return res.status(403).json({ error: "Access denied." });
       }
 
       const enterpriseEntries = await storage.getEnterpriseAuditEntries(sessionId);

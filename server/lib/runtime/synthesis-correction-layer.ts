@@ -558,8 +558,17 @@ function removeHedgingFromDecision(decision: string): string {
 function validateWhyIsSingleDriver(why: string): { valid: boolean; reasons: string[] } {
   const reasons: string[] = [];
 
-  const hasConditionConsequence = /\b(outweigh|overrid|takes?\s+priority|more\s+important|aligns?\s+with|because|since|which\s+means|given\s+that|creates?\s+(?:a\s+)?risk|carries?\s+(?:unacceptable|greater))\b/i.test(why);
-  if (hasConditionConsequence) return { valid: true, reasons };
+  // Count causal connectors — a single connector indicates a genuine
+  // condition→consequence structure and exempts the clause-list checks.
+  // Multiple "because / since / given that" in the same sentence indicates
+  // several independent causal drivers chained together, which must NOT be
+  // exempted even though each branch contains a condition-consequence marker.
+  const causalConnectorRe = /\b(outweigh|overrid|takes?\s+priority|more\s+important|aligns?\s+with|because|since|which\s+means|given\s+that|creates?\s+(?:a\s+)?risk|carries?\s+(?:unacceptable|greater))\b/gi;
+  const causalMatches = why.match(causalConnectorRe) || [];
+  const hasSingleCausalChain = causalMatches.length === 1;
+  // Only short-circuit when there is exactly one causal connector — multiple
+  // connectors mean multiple drivers which the checks below should still catch.
+  if (hasSingleCausalChain) return { valid: true, reasons };
 
   if (CONJUNCTION_LIST_PATTERN.test(why)) {
     reasons.push("conjunction creates list in WHY");
@@ -589,6 +598,10 @@ function validateFieldBannedLanguage(
       }
     }
     for (const advisory of ADVISORY_LANGUAGE_PATTERNS) {
+      // BUG-25: WHY fields may legitimately express reasoning connectors that
+      // overlap with advisory patterns (e.g. "wise to" as part of "the wiser
+      // trade-off"). Enforce zero-tolerance only on DECISION and RISK fields.
+      if (fieldName === "why" || fieldName === "whatWouldMakeThisWrong") continue;
       if (lower.includes(advisory)) {
         reasons.push(`zero-tolerance advisory language in ${fieldName}: '${advisory}'`);
       }
@@ -2248,7 +2261,12 @@ function runAllValidators(fields: CorrectedOutput, state: DecisionState, options
         corrected[field] = corrected[field].replace(new RegExp(`\\b${hedge}\\b`, "gi"), "").replace(/\s{2,}/g, " ").trim();
       }
       for (const advisory of ADVISORY_LANGUAGE_PATTERNS) {
-        corrected[field] = corrected[field].replace(new RegExp(advisory.replace(/\s+/g, "\\s+"), "gi"), "").replace(/\s{2,}/g, " ").trim();
+        // BUG-12: escape all special regex chars before replacing spaces — prevents
+        // ReDoS and incorrect compilation if an advisory phrase ever contains metacharacters.
+        const escapedAdvisory = advisory
+          .replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+          .replace(/\s+/g, "\\s+");
+        corrected[field] = corrected[field].replace(new RegExp(escapedAdvisory, "gi"), "").replace(/\s{2,}/g, " ").trim();
       }
       corrections.push(`${field}: removed banned language (${bannedCheck.reasons.join("; ")})`);
     }

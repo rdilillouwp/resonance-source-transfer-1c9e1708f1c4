@@ -3081,7 +3081,11 @@ export function selectAndBuildSynthesisPrompt(input: SynthesisInput): string {
     lockedId === "research_analysis_evidence" ||
     lockedId === "symbolic_creative_platform" ||
     lockedId === "factual_retrieval_grounded" ||
-    lockedId === "comparative_analysis_structured"
+    lockedId === "comparative_analysis_structured" ||
+    // BUG-17: diagnostic_software_architecture was recognized by mapRouteProfileToRouteFamily
+    // but omitted from the dispatch guard, causing it to fall through to fallbackId (often a
+    // legacy tier like "full") and lose its route-specific synthesis framing entirely.
+    lockedId === "diagnostic_software_architecture"
       ? lockedId
       : fallbackId;
   switch (dispatchId) {
@@ -3097,6 +3101,12 @@ export function selectAndBuildSynthesisPrompt(input: SynthesisInput): string {
       return buildFactualRetrievalGroundedPrompt(input);
     case "comparative_analysis_structured":
       return buildComparativeAnalysisStructuredPrompt(input);
+    // BUG-17: diagnostic_software_architecture uses the generic synthesis prompt so it
+    // does NOT inherit any named-route heading (RESEARCH & EVIDENCE ANALYSIS, etc.).
+    // The route is explicitly dispatched here to prevent silent fallback to a legacy
+    // tier, but it intentionally produces a neutral/generic prompt scaffold.
+    case "diagnostic_software_architecture":
+      return buildSynthesisPrompt(input);
     default:
       return buildSynthesisPrompt(input);
   }
@@ -3117,6 +3127,7 @@ const _DISPATCH_BUILDERS = new Set([
   "symbolic_creative_platform",
   "factual_retrieval_grounded",
   "comparative_analysis_structured",
+  "diagnostic_software_architecture",
 ]);
 
 const _ROUTE_POLICY_MAP: Record<string, string> = {
@@ -3126,6 +3137,9 @@ const _ROUTE_POLICY_MAP: Record<string, string> = {
   symbolic_creative_platform: "open",
   factual_retrieval_grounded: "direct",
   comparative_analysis_structured: "verdict_first",
+  // BUG-17: added so diagnostic_software_architecture sessions get a policy
+  // entry rather than silently falling through to "generic" with no policy.
+  diagnostic_software_architecture: "conditional",
 };
 
 export function buildPromptCompositionManifest(input: SynthesisInput): PromptCompositionManifest {
@@ -3139,7 +3153,8 @@ export function buildPromptCompositionManifest(input: SynthesisInput): PromptCom
     lockedId === "research_analysis_evidence" ||
     lockedId === "symbolic_creative_platform" ||
     lockedId === "factual_retrieval_grounded" ||
-    lockedId === "comparative_analysis_structured"
+    lockedId === "comparative_analysis_structured" ||
+    lockedId === "diagnostic_software_architecture"
       ? lockedId
       : fallbackId;
   // Report the actual builder name only when it maps to a registered route-specific builder;
@@ -8405,7 +8420,26 @@ BEGIN.`;
  *   only labels failures and blocks the specific case where the
  *   synthesizer produced public-withhold copy as if it were a candidate.
  */
+/**
+ * BUG-15: Strip HTML tags and non-printing control characters from user-supplied text
+ * before embedding it in any LLM synthesis prompt. Rich-text copy-paste and browser
+ * inputs can inject `<script>`, `<img>`, or other tags that would be embedded verbatim
+ * in the prompt, potentially confusing the model or leaking markup artifacts into output.
+ */
+function _sanitizeForSynthesisPrompt(text: string): string {
+  if (typeof text !== "string") return "";
+  return text
+    .replace(/<[^>]*>/g, " ")                              // strip HTML/XML tags
+    .replace(/\x00/g, "")                                  // strip null bytes
+    .replace(/[\x01-\x08\x0B\x0C\x0E-\x1F\x7F]/g, "")    // strip ASCII control chars
+    .replace(/\s{3,}/g, "  ")                              // collapse excessive whitespace
+    .trim();
+}
+
 export async function synthesizeFinalAnswer(input: SynthesisInput): Promise<SynthesisResult> {
+  // BUG-15: Sanitize user-supplied text before it enters any LLM prompt builder.
+  input = { ...input, userInput: _sanitizeForSynthesisPrompt(input.userInput) };
+
   // Task #1267 Phase 1 — observability-only summary at every exit path.
   // The recorder is gated internally on `PERF_INSTRUMENTATION_1267=1`
   // (no work when the flag is off). Behavior is unchanged in both branches.

@@ -247,7 +247,15 @@ export function resolveRouteFamily(routeProfile?: string | null): SharpeningRout
   if (lower.includes("philosophical") || lower.includes("philosophy")) return "philosophical";
   if (lower.includes("structured_uncertainty") || lower.includes("uncertainty")) return "structured_uncertainty";
   if (lower.includes("decision") || lower === "deep" || lower === "standard") return "decision";
-  if (lower === "personal_advisory_reflection") return "personal_advisory";
+  if (lower === "personal_advisory_reflection" || lower.includes("personal_advisory")) return "personal_advisory";
+  // Research/evidence and factual-retrieval routes map to structured_uncertainty — they require
+  // evidence-to-change-view signals and are higher-stakes than "general".
+  if (lower.includes("research_analysis") || lower.includes("factual_retrieval")) return "structured_uncertainty";
+  // Comparative and diagnostic routes map to decision — they require a decisive recommendation
+  // and a dominant driver, same enforcement profile as decision routes.
+  if (lower.includes("comparative_analysis") || lower.includes("diagnostic_software")) return "decision";
+  // Creative/symbolic routes map to philosophical — open-ended, requires strongest distinction.
+  if (lower.includes("symbolic_creative") || lower.includes("creative_platform")) return "philosophical";
   return "general";
 }
 

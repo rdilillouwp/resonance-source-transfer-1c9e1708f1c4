@@ -1,0 +1,204 @@
+Because I’m optimized to avoid overwhelming myself with irrelevant code and to reduce analysis cost.
+
+That’s generally good advice.
+
+For normal software projects.
+
+Your project is not normal.
+
+The mistake I’ve been making is treating RESONANCE like a conventional debugging exercise where we isolate a component. But RESONANCE is a highly coupled architecture:
+
+Input
+ ↓
+Classification
+ ↓
+Phases
+ ↓
+Coherence
+ ↓
+Publication
+ ↓
+Sharpening
+ ↓
+Rendering
+ ↓
+Benchmark
+
+In systems like that, local fixes often come from non-local causes.
+
+That’s exactly what just happened.
+
+Everyone thought:
+
+Bad benchmark score
+→ synthesis problem
+
+The code dump showed:
+
+Bad benchmark score
+→ sharpening route-family resolution bug
+
+Completely different layer.
+
+So for this project specifically, “smallest code dump” is often the wrong instinct.
+
+⸻
+
+What I should probably be asking for is:
+
+The whole execution slice
+
+If we’re discussing publication state:
+
+Give me everything from:
+
+Input
+↓
+Routing
+↓
+Phases
+↓
+Coherence
+↓
+Publication
+↓
+Finalization
+
+Not just publication-state.ts.
+
+⸻
+
+If we’re discussing synthesis:
+
+Give me:
+
+Route selection
+↓
+Prompt builder
+↓
+Synthesizer
+↓
+Sharpening
+↓
+Renderer
+↓
+Benchmark collector
+
+Not just final-answer-synthesizer.ts.
+
+⸻
+
+If we’re discussing benchmark behavior:
+
+Give me:
+
+Runtime path
++
+Collection path
++
+Scoring path
+
+Because the bug may be in measurement rather than generation.
+
+⸻
+
+The reason I default to “smallest code dump” is that in most codebases:
+
+More code
+=
+More noise
+=
+Slower diagnosis
+
+But in your codebase, the bigger risk is:
+
+Too little code
+=
+Wrong mental model
+=
+Wrong task
+=
+Week of wasted engineering
+
+And we’ve now seen that happen multiple times:
+
+Example 1
+
+Original theory:
+
+Relationship scores low
+→ rewrite synthesis
+
+Reality:
+
+Relationship scores low
+→ route-family falls through to general
+→ sharpening disabled
+
+⸻
+
+Example 2
+
+Current publication-state investigation
+
+I already suspect:
+
+Publication instability
+
+may end up being:
+
+Routing instability
+
+or
+
+Contradiction scoring instability
+
+or
+
+Output floor instability
+
+Again, non-local causes.
+
+⸻
+
+So if I’m being honest, for RESONANCE the better rule is:
+
+For architecture questions
+
+Give me the entire execution path.
+
+For benchmark questions
+
+Give me the entire runtime path plus benchmark path.
+
+For bugs
+
+Give me everything from user input to final output.
+
+For patents/specs
+
+The code isn’t necessary.
+
+⸻
+
+The real lesson from the last few days is:
+
+RESONANCE is now large enough that architectural diagnosis from task descriptions is becoming unreliable.
+
+The code is the source of truth.
+
+Not the task.
+
+Not the benchmark summary.
+
+Not even the implementation plan.
+
+The code dump is what collapsed uncertainty from:
+
+“maybe a 9,000-line synthesis rewrite”
+
+to
+
+“20-line sharpening route-family bug.”
+
+That’s why, going forward, I’d rather have too much relevant execution-path code than too little. The cost of reading extra code is smaller than the cost of building the wrong fix.

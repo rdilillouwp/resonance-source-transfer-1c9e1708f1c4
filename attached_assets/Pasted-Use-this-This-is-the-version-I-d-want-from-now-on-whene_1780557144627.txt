@@ -1,0 +1,384 @@
+Use this. This is the version I’d want from now on whenever we’re diagnosing a benchmark failure, runtime behavior, publication-state issue, routing issue, synthesis issue, or anything where the implementation matters more than the task description.
+
+RESONANCE FULL EXECUTION-PATH CODE DUMP
+
+ROOT-CAUSE INVESTIGATION PACKAGE
+
+Do NOT summarize.
+
+Do NOT explain.
+
+Do NOT provide architecture descriptions.
+
+Do NOT provide opinions.
+
+Do NOT provide implementation recommendations.
+
+Provide source code and execution traces only.
+
+The goal is to reconstruct the complete runtime path from:
+
+User Input
+→ Classification
+→ Runtime State
+→ Phase Execution
+→ Coherence
+→ Publication
+→ Synthesis
+→ Sharpening
+→ Rendering
+→ Benchmark Collection
+→ Benchmark Scoring
+
+We are explicitly trying to avoid architectural speculation.
+
+Code is the source of truth.
+
+════════════════════════════════════════════════════════════
+SECTION 1 — EXECUTION MAP
+════════════════════════════════════════════════════════════
+
+Provide a high-level call chain showing:
+
+User Input
+↓
+Entry Point
+↓
+Route Classification
+↓
+Phase Controller
+↓
+Phase Execution
+↓
+Coherence Resolution
+↓
+Publication State
+↓
+Final Synthesis
+↓
+Language Sharpening
+↓
+Public Response Assembly
+↓
+Persistence
+↓
+Benchmark Collection
+↓
+Benchmark Scoring
+
+For each step provide:
+
+* file path
+* function name
+* caller
+* callee
+
+No descriptions.
+
+Just trace.
+
+════════════════════════════════════════════════════════════
+SECTION 2 — ROUTING & CLASSIFICATION
+════════════════════════════════════════════════════════════
+
+Provide COMPLETE source for every file involved in:
+
+* route family classification
+* route selection
+* decision classification
+* ethics classification
+* uncertainty classification
+* philosophical classification
+* personal advisory classification
+* publication routing
+
+Include:
+
+* enums
+* types
+* interfaces
+* helper functions
+* classifiers
+* signal matchers
+
+Do not truncate.
+
+════════════════════════════════════════════════════════════
+SECTION 3 — PHASE CONTROLLER
+════════════════════════════════════════════════════════════
+
+Provide COMPLETE source for:
+
+phase-controller.ts
+
+including:
+
+* tone classification
+* goal validation
+* runtime state creation
+* phase dispatch
+* session advancement
+* phase progression
+* publication-state interaction
+* synthesis invocation
+
+If file exceeds limits:
+
+Split into numbered chunks.
+
+Continue until complete.
+
+════════════════════════════════════════════════════════════
+SECTION 4 — RUNTIME STATE
+════════════════════════════════════════════════════════════
+
+Provide COMPLETE definitions for:
+
+* DecisionRuntimeState
+* session state
+* coherence state
+* publication state
+* synthesis state
+* any state object shared across phases
+
+Include:
+
+* interfaces
+* types
+* validators
+* constructors
+* serialization logic
+
+════════════════════════════════════════════════════════════
+SECTION 5 — PHASE EXECUTION
+════════════════════════════════════════════════════════════
+
+Provide COMPLETE source for:
+
+* phase execution engine
+* phase runners
+* phase prompt builders
+* phase orchestration
+* phase output storage
+
+Show the exact execution path from:
+
+user input
+→ phase prompt
+→ model call
+→ phase result
+
+════════════════════════════════════════════════════════════
+SECTION 6 — COHERENCE & VALIDATION
+════════════════════════════════════════════════════════════
+
+Provide COMPLETE source for:
+
+* coherence-resolver.ts
+* contradiction detection
+* validation layers
+* blocker creation
+* coherence scoring
+* advisory escalation
+* withholding escalation
+
+Include all helpers.
+
+════════════════════════════════════════════════════════════
+SECTION 7 — PUBLICATION STATE
+════════════════════════════════════════════════════════════
+
+Provide COMPLETE source for:
+
+* publication-state.ts
+* finalization-gate.ts
+* publication transitions
+* certified logic
+* advisory logic
+* withheld logic
+* blocker precedence
+* recovery paths
+
+Include all helpers.
+
+════════════════════════════════════════════════════════════
+SECTION 8 — SYNTHESIS
+════════════════════════════════════════════════════════════
+
+Provide COMPLETE source for:
+
+* final-answer-synthesizer.ts
+
+Include:
+
+* route-specific builders
+* synthesis prompts
+* route contracts
+* synthesis quality logic
+* final answer generation
+* recommendation generation
+
+Do not omit helper functions.
+
+════════════════════════════════════════════════════════════
+SECTION 9 — SHARPENING
+════════════════════════════════════════════════════════════
+
+Provide COMPLETE source for:
+
+* final-language-sharpening.ts
+* synthesis-quality-utils.ts
+
+Include:
+
+* route-family resolution
+* quality requirements
+* front-loading logic
+* recommendation extraction
+* recommendation promotion
+* skip conditions
+* retry logic
+* diagnostics
+
+════════════════════════════════════════════════════════════
+SECTION 10 — OUTPUT ASSEMBLY
+════════════════════════════════════════════════════════════
+
+Provide COMPLETE source for:
+
+* public-response-assembler.ts
+* response formatting
+* header handling
+* canonical output generation
+* rendered output generation
+
+Show:
+
+canonical output
+↓
+rendered output
+
+════════════════════════════════════════════════════════════
+SECTION 11 — PERSISTENCE
+════════════════════════════════════════════════════════════
+
+Provide source for:
+
+* session persistence
+* audit persistence
+* publication persistence
+* benchmark persistence
+
+Show where:
+
+* routeFamily
+* publicationState
+* synthesis output
+* sharpening output
+
+are stored.
+
+════════════════════════════════════════════════════════════
+SECTION 12 — BENCHMARK COLLECTION
+════════════════════════════════════════════════════════════
+
+Provide COMPLETE source for:
+
+scripts/benchmarks/competitive/*
+
+including:
+
+* collect-outputs.ts
+* score-track1.ts
+* score-track2.ts
+* report.ts
+* rubric.ts
+* helpers
+
+Show:
+
+runtime output
+↓
+collected output
+↓
+stored benchmark artifact
+↓
+scoring
+
+════════════════════════════════════════════════════════════
+SECTION 13 — FAILING FIXTURE TRACE
+════════════════════════════════════════════════════════════
+
+For each requested fixture:
+
+rel-01
+rel-02
+rel-03
+car-01
+
+Provide the actual execution trace:
+
+input
+↓
+routeFamily
+↓
+phase outputs
+↓
+coherence result
+↓
+publication state
+↓
+synthesis route
+↓
+sharpening route
+↓
+final output
+↓
+benchmark artifact
+
+Include actual values where available.
+
+════════════════════════════════════════════════════════════
+SECTION 14 — KNOWN EXTENSION POINTS
+════════════════════════════════════════════════════════════
+
+Identify every location where:
+
+* input can be modified
+* route can change
+* publication state can change
+* synthesis can change
+* sharpening can change
+* benchmark collection can change
+
+Provide:
+
+* file
+* function
+* line range if known
+
+No commentary.
+
+════════════════════════════════════════════════════════════
+OUTPUT RULES
+════════════════════════════════════════════════════════════
+
+Do not summarize.
+
+Do not recommend fixes.
+
+Do not diagnose.
+
+Do not speculate.
+
+Only provide:
+
+* source code
+* file paths
+* call chains
+* execution traces
+* state transitions
+
+The objective is complete architectural visibility so diagnosis is based on implementation evidence rather than benchmark interpretation.
+
+This is the “stop guessing and show me the system” prompt. For RESONANCE, I’d use something like this before approving any major runtime task.

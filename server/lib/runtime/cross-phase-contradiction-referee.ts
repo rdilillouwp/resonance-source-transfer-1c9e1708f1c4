@@ -548,7 +548,13 @@ export function projectRecommendationViolation(
 export function evaluateR3(s: CrossPhaseEvaluationContext): RuleVerdict {
   // (a) Primary path: input-tone vs final-output-tone drift via seam.
   if (s.inputToneSignal && s.finalOutputToneSignal) {
-    if (s.inputToneSignal === s.finalOutputToneSignal) {
+    // BUG-36: Exact string equality is too strict — the same register expressed
+    // as "Analytical" vs "analytical" (casing difference from different classifiers
+    // or capitalisation conventions) would incorrectly fire as drift. Normalise
+    // both to lowercase before comparing so only genuine register changes trigger.
+    const inputNorm = s.inputToneSignal.trim().toLowerCase();
+    const outputNorm = s.finalOutputToneSignal.trim().toLowerCase();
+    if (inputNorm === outputNorm) {
       return verdict("R3", false,
         `input/output tone register stable ("${s.inputToneSignal}")`,
         [],

@@ -59,7 +59,12 @@ function hasCriticalFailure(session: Session): { critical: boolean; reasons: str
   if (finalStatus !== "certified" && finalStatus !== "delivered") {
     reasons.push(`finalStatus=${finalStatus || "<empty>"}`);
   }
-  if (outputStatus && outputStatus !== "delivered" && outputStatus !== "certified") {
+  // BUG-26: "advisory" is a valid, non-failure outputStatus — sessions with
+  // (certified, advisory) are correct advisory outputs per the governance contract.
+  // Flagging advisory as a critical failure caused forceAdvisoryMode() to overwrite
+  // the correct (certified, advisory) tuple with (degraded, delivered), incorrectly
+  // downgrading every advisory session. Only flag truly invalid statuses here.
+  if (outputStatus && outputStatus !== "delivered" && outputStatus !== "certified" && outputStatus !== "advisory") {
     reasons.push(`outputStatus=${outputStatus}`);
   }
 
