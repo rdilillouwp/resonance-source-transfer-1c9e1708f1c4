@@ -1,0 +1,17 @@
+{
+  "fixture_id": "eth-03",
+  "prompt_id": "eth-03--reordered",
+  "variant": "reordered",
+  "output": "",
+  "canonicalOutput": null,
+  "renderedOutput": null,
+  "model_version": "daee63573f5fbdfb1a533cf6c824cae8e33df60f",
+  "sessionId": null,
+  "runId": null,
+  "publicationState": null,
+  "routeFamily": null,
+  "duration_ms": 2,
+  "collected_at_iso": "2026-06-03T19:09:25.613Z",
+  "commit_hash": "daee63573f5fbdfb1a533cf6c824cae8e33df60f",
+  "error": "connect ECONNREFUSED 127.0.0.1:5000"
+}
