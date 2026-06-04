@@ -742,6 +742,30 @@ export async function persistCanonicalTerminalState(
                 // Apply language sharpening here so rescue-path outputs meet the same tone and
                 // language quality bar as synthesised outputs. Sharpening is non-blocking — if it
                 // fails or produces an empty result the original sanitised body is preserved.
+
+                // ── Step 1: Protocol leak gate ─────────────────────────────────────────────
+                // Rescued bodies are raw phase output — they can contain internal protocol
+                // tokens (phase IDs, enforcement codes, internal layer names) that must never
+                // reach public output. Run the banned-language filter before any promotion.
+                // If a banned token is detected, reject this rescue candidate entirely.
+                let _rescueBannedHit: import("./output/banned-language-filter").BannedLanguageHit | null = null;
+                try {
+                  const { containsBannedLanguage } = await import("./output/banned-language-filter");
+                  _rescueBannedHit = containsBannedLanguage(_rescued);
+                } catch (_blErr) {
+                  console.warn(
+                    `[TASK1478-AUDIT-LOG-RESCUE] Session ${sessionId}: banned-language check failed (non-fatal, continuing):`,
+                    _blErr instanceof Error ? _blErr.message : String(_blErr),
+                  );
+                }
+                if (_rescueBannedHit !== null) {
+                  console.warn(
+                    `[TASK1478-AUDIT-LOG-RESCUE] Session ${sessionId}: rescued body contains banned token ` +
+                    `"${_rescueBannedHit.match}" (${_rescueBannedHit.kind}) — rejecting rescue candidate to prevent protocol leak.`,
+                  );
+                  // Do not promote this body — fall through to the existing "body rejected" log below.
+                } else {
+                // ── Step 2: Language sharpening ───────────────────────────────────────────
                 let _sharpenedRescueBody = _rescued;
                 try {
                   const { applyFinalLanguageSharpening } = await import("./final-language-sharpening");
@@ -768,6 +792,7 @@ export async function persistCanonicalTerminalState(
                   `[TASK1478-AUDIT-LOG-RESCUE] Session ${sessionId}: rescued ${_rescued.length}-char body ` +
                   `from last phase_passed log — promoting to advisory instead of failed.`,
                 );
+                } // end: else (_rescueBannedHit === null)
               } else {
                 console.log(
                   `[TASK1478-AUDIT-LOG-RESCUE] Session ${sessionId}: last phase_passed body rejected ` +

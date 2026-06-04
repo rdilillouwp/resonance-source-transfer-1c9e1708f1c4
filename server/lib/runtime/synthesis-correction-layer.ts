@@ -2914,13 +2914,30 @@ function checkContradictions(why: string, decision: string, primaryRisk: string)
   return { valid: true, reason: "" };
 }
 
+/**
+ * Detects certainty statements that are NOT backed by evidence and NOT framed
+ * as a risk. A sentence is considered evidence-backed when it contains an
+ * explicit causal or evidential connector ("because", "given", "as shown by",
+ * "evidence shows", "data shows", "analysis shows", "the [analysis/data/evidence]
+ * indicates", etc.) adjacent to the certainty phrase. Such sentences must not be
+ * reframed — doing so would corrupt correct, well-reasoned output.
+ *
+ * A sentence is safe if EITHER:
+ *   (a) it is already framed as a risk/conditional, OR
+ *   (b) it contains evidence backing for the certainty claim.
+ */
 function checkUnverifiedAssertions(why: string): { valid: boolean; reason: string; pattern: string } {
   for (const pattern of UNVERIFIED_ASSERTION_PATTERNS) {
     if (pattern.test(why)) {
       const match = why.match(pattern);
       const sentence = why.split(/(?<=[.!?])\s+/).find(s => pattern.test(s)) || "";
       const framedAsRisk = /\b(risk\s+(?:of|that)|if|when|could|might|may|potential|possible|likely)\b/i.test(sentence);
-      if (!framedAsRisk) {
+      // Evidence-backed certainty: the certainty claim is justified by explicit
+      // causal, evidential, or logical connectors. Reframing these would destroy
+      // correct reasoning (e.g. "this will certainly fail because [evidence]"
+      // is a valid, grounded claim — not an unverified assertion).
+      const evidenceBacked = /\b(because|given\s+that|given\s+the|as\s+shown\s+by|evidence\s+(?:shows?|indicates?|confirms?|demonstrates?)|data\s+(?:shows?|indicates?)|analysis\s+(?:shows?|indicates?|confirms?|demonstrates?)|the\s+(?:analysis|data|evidence|assessment|evaluation|review)\s+(?:shows?|indicates?|confirms?|demonstrates?|suggests?))\b/i.test(sentence);
+      if (!framedAsRisk && !evidenceBacked) {
         return { valid: false, reason: `unverified assertion: "${match?.[0]}" stated as certainty, not framed as risk`, pattern: match?.[0] || "" };
       }
     }

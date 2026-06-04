@@ -10207,6 +10207,12 @@ async function advanceSessionInner(
   let progressiveMergeAttempted = false;
   let progressiveMergeExpectedCount = 0;
 
+  // Tracks whether the ECPE pipeline threw on phase_8 (the credibility gate phase).
+  // Used below when phaseEnforcementFailed is initialized — must be declared before
+  // the ECPE block so the catch handler can set it, and before phaseEnforcementFailed
+  // so its value feeds directly into the enforcement-gate initialization.
+  let ecpePipelineExceptionOnGatePhase = false;
+
   const ECPE_INTAKE_PHASES = ["phase_1", "phase_2", "phase_3", "phase_4", "phase_5", "phase_6", "phase_7", "phase_8"];
   // Skip ECPE intake for timed-out phases — timeout message is not meaningful evidence.
   if (!shouldSkipEcpeIntake(inevitableMode) && result.status === "passed" && result.output && result.output.length > 50 && ECPE_INTAKE_PHASES.includes(currentPhase.id)) {
@@ -10249,14 +10255,67 @@ async function advanceSessionInner(
         await intakeEvidenceOnly(sessionId, result.output, currentPhase.id);
       }
     } catch (err) {
+      // ECPE pipeline exception — surface the failure to adaptiveIntelligence so
+      // the finalization gate can see it and cap publication state accordingly.
+      // For phase_8 (the full credibility-gate phase) this is a hard signal;
+      // for intake-only phases it is advisory. Either way, the exception must not
+      // silently disappear — record it so operators can diagnose it.
       console.error(`[ECPE] Pipeline error after ${currentPhase.id}:`, err);
+      const ecpeErrMsg = err instanceof Error ? err.message : String(err);
+      // For phase_8 (the full ECPE credibility gate), a pipeline exception means the
+      // evidence-integrity check could not complete. Gate phase failures must not
+      // continue to `phase_passed` — set the sentinel that feeds into phaseEnforcementFailed
+      // initialization below, which prevents phase_passed from being emitted.
+      if (currentPhase.id === "phase_8") {
+        ecpePipelineExceptionOnGatePhase = true;
+        console.error(`[ECPE] Session ${sessionId}: ECPE gate phase exception — ecpePipelineExceptionOnGatePhase set; phase_passed will be blocked.`);
+      }
+      patchAdaptiveIntelligence(sessionId, {
+        ecpePipelineError: true,
+        ecpePipelineErrorPhaseId: currentPhase.id,
+        ecpePipelineErrorMessage: ecpeErrMsg.slice(0, 300),
+        ecpePipelineErrorAt: new Date().toISOString(),
+      }).catch(patchErr => console.warn(`[ECPE] Session ${sessionId}: Failed to patch ecpe error state:`, patchErr));
+      logSessionEvent(sessionId, "ecpe_pipeline_exception", {
+        phaseId: currentPhase.id,
+        errorMessage: ecpeErrMsg.slice(0, 300),
+        isGatePhase: currentPhase.id === "phase_8",
+      }).catch(logErr => console.warn(`[ECPE] Session ${sessionId}: Failed to log ecpe exception:`, logErr));
     }
   }
 
-  let phaseEnforcementFailed = false;
+  // Initialize the enforcement gate flag. Sources that can trigger enforcement failure:
+  // (a) ECPE gate phase (phase_8) exception — cannot safely mark evidence integrity as passed.
+  // (b) Null output assertion (below).
+  // (c) Required-phase short-output check (below).
+  let phaseEnforcementFailed = ecpePipelineExceptionOnGatePhase;
+  if (ecpePipelineExceptionOnGatePhase) {
+    console.error(`[ENFORCEMENT-GATE] Session ${sessionId} phase ${currentPhase.id}: ECPE gate exception pre-set phaseEnforcementFailed — phase_passed will not be emitted.`);
+  }
+
+  // Invariant assertion: a phase that claims "passed" MUST have a non-null output.
+  // A null output combined with a "passed" status is a contradiction that indicates
+  // a bug in the executor or a provider returning a null body without an error code.
+  // Treat this as an enforcement failure for ALL phases (required and optional alike)
+  // rather than silently recording a phase_passed event with no body, which would
+  // corrupt the reuse cache and mislead downstream synthesis and finalization logic.
+  //
+  // Critically: we also mutate result.status to "failed" so that ALL downstream
+  // status-driven logic (completionStatus, success, shouldAdvance, phase_passed guard)
+  // observes a non-pass outcome. Setting phaseEnforcementFailed alone is not enough
+  // because several checks after this block read result.status directly.
+  if (result.status === "passed" && result.output === null) {
+    phaseEnforcementFailed = true;
+    (result as { status: string }).status = "failed";
+    console.error(`[ENFORCEMENT-GATE] Session ${sessionId} phase ${currentPhase.id}: Phase claimed passed with null output — result.status overridden to "failed"; phase_passed blocked.`);
+    await logSessionEvent(sessionId, "phase_null_output_enforcement_failure", {
+      phaseId: currentPhase.id,
+      classification: isRequiredPhase(currentPhase.id) ? "REQUIRED_ENFORCEMENT_PHASE" : "OPTIONAL_ENHANCEMENT_PHASE",
+    }).catch((err: unknown) => console.warn(`[ENFORCEMENT-GATE] Session ${sessionId}: audit log write failed (non-fatal):`, err instanceof Error ? err.message : String(err)));
+  }
 
   // Enforcement gate: only applies to fully-passed phases — timed-out phases always produce the timeout message.
-  if (result.status === "passed" && isRequiredPhase(currentPhase.id) && (!result.output || (typeof result.output === "string" && result.output.trim().length < 20))) {
+  if (!phaseEnforcementFailed && result.status === "passed" && isRequiredPhase(currentPhase.id) && (!result.output || (typeof result.output === "string" && result.output.trim().length < 20))) {
     phaseEnforcementFailed = true;
     console.error(`[ENFORCEMENT-GATE] Session ${sessionId} phase ${currentPhase.id}: Required phase produced empty/insufficient output (${typeof result.output === "string" ? result.output.trim().length : 0} chars) — treating as enforcement skip`);
     await logSessionEvent(sessionId, "required_phase_empty_output", {

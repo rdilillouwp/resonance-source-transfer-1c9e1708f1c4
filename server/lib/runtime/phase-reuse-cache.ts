@@ -66,6 +66,24 @@ export interface PhaseCacheEntry {
   reuseCount: number;
 }
 
+/**
+ * Maximum number of phase entries retained per session cache. When this
+ * limit is exceeded, the oldest entry (by createdAt) is evicted before a
+ * new one is inserted. Caps per-session memory to O(MAX_ENTRIES_PER_SESSION)
+ * entries regardless of session length or resume frequency, preventing
+ * unbounded growth in long-running processes.
+ */
+const MAX_ENTRIES_PER_SESSION = 50;
+
+/**
+ * Maximum age (ms) of a phase cache entry. Entries older than this are
+ * treated as stale and evicted on the next access, regardless of whether
+ * the formal key components still match. A 4-hour TTL covers the expected
+ * maximum duration of any single session while preventing entries from
+ * accumulating across process restarts that reuse a previously-seen sessionId.
+ */
+const CACHE_ENTRY_TTL_MS = 4 * 60 * 60 * 1000;
+
 interface SessionCache {
   entries: Map<string, PhaseCacheEntry>;
   invalidations: Map<string, string>;
@@ -83,6 +101,28 @@ function ensureSession(sessionId: number): SessionCache {
     sessionCaches.set(sessionId, s);
   }
   return s;
+}
+
+/**
+ * Evict the oldest entry from a session cache when the entry count reaches
+ * MAX_ENTRIES_PER_SESSION. Oldest is determined by `createdAt` timestamp.
+ * This is an O(n) scan over at most MAX_ENTRIES_PER_SESSION entries and runs
+ * only on cache writes — never on reads — so the hot path is unaffected.
+ */
+function evictOldestIfAtCapacity(s: SessionCache): void {
+  if (s.entries.size < MAX_ENTRIES_PER_SESSION) return;
+  let oldestKey: string | null = null;
+  let oldestTs = Infinity;
+  for (const [k, e] of s.entries) {
+    if (e.createdAt < oldestTs) {
+      oldestTs = e.createdAt;
+      oldestKey = k;
+    }
+  }
+  if (oldestKey !== null) {
+    s.entries.delete(oldestKey);
+    s.invalidations.set(oldestKey, "lru_eviction");
+  }
 }
 
 function sha256(input: string): string {
@@ -189,6 +229,13 @@ export function tryLoadFromCache(sessionId: number, phaseId: string, key: PhaseC
       return { hit: false, invalidationReason: f };
     }
   }
+  // TTL: reject entries that are older than CACHE_ENTRY_TTL_MS.
+  if (Date.now() - existing.createdAt > CACHE_ENTRY_TTL_MS) {
+    s.entries.delete(phaseId);
+    s.invalidations.set(phaseId, "ttl_expired");
+    s.totalMisses++;
+    return { hit: false, invalidationReason: "ttl_expired" };
+  }
   // Sanity: detect output corruption between store and read.
   if (sha256(existing.output) !== existing.outputHash) {
     s.entries.delete(phaseId);
@@ -217,6 +264,7 @@ export interface RecordParams {
  */
 export function recordPhaseResult(p: RecordParams): PhaseCacheEntry {
   const s = ensureSession(p.sessionId);
+  evictOldestIfAtCapacity(s);
   const entry: PhaseCacheEntry = {
     key: p.key,
     keyHash: hashCacheKey(p.key),
