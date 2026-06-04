@@ -629,3 +629,105 @@ describe("Governance contract — route-family-aware delivery gate", () => {
     }
   });
 });
+
+// ─── Task #1823A Part 1 — Advisory state vocabulary formal mapping ─────────
+import {
+  OUTPUT_STATUS,
+  PUBLICATION_STATE_TO_OUTPUT_STATUSES,
+  canonicalOutputStatusesFor,
+  isOutputStatusLegalForPublicationState,
+} from "../../shared/session-state-machine";
+
+describe("Part 1 — canonical publication-state → output-status mapping", () => {
+  it("PUBLICATION_STATE_TO_OUTPUT_STATUSES covers all three publication states", () => {
+    expect(Object.keys(PUBLICATION_STATE_TO_OUTPUT_STATUSES).sort()).toEqual([
+      "advisory",
+      "certified",
+      "withheld",
+    ]);
+  });
+
+  it("certified maps to {delivered, certified_legacy} only", () => {
+    const allowed = canonicalOutputStatusesFor("certified");
+    expect(allowed).toContain(OUTPUT_STATUS.DELIVERED);
+    expect(allowed).toContain(OUTPUT_STATUS.CERTIFIED_LEGACY);
+    expect(allowed).not.toContain(OUTPUT_STATUS.DEGRADED);
+    expect(allowed).not.toContain(OUTPUT_STATUS.WITHHELD);
+    expect(allowed).not.toContain(OUTPUT_STATUS.FAILED);
+  });
+
+  it("advisory maps to {delivered, degraded} — both legal per CANONICAL_TERMINAL_COMBINATIONS", () => {
+    const allowed = canonicalOutputStatusesFor("advisory");
+    expect(allowed).toContain(OUTPUT_STATUS.DELIVERED);
+    expect(allowed).toContain(OUTPUT_STATUS.DEGRADED);
+    // advisory does NOT permit delivered certified_legacy, withheld, hardlocked, or failed
+    expect(allowed).not.toContain(OUTPUT_STATUS.CERTIFIED_LEGACY);
+    expect(allowed).not.toContain(OUTPUT_STATUS.WITHHELD);
+    expect(allowed).not.toContain(OUTPUT_STATUS.HARDLOCKED);
+    expect(allowed).not.toContain(OUTPUT_STATUS.FAILED);
+  });
+
+  it("withheld maps to {withheld, hardlocked, failed} — the three non-delivery terminal states", () => {
+    const allowed = canonicalOutputStatusesFor("withheld");
+    expect(allowed).toContain(OUTPUT_STATUS.WITHHELD);
+    expect(allowed).toContain(OUTPUT_STATUS.HARDLOCKED);
+    expect(allowed).toContain(OUTPUT_STATUS.FAILED);
+    // withheld does NOT permit any delivered/degraded form
+    expect(allowed).not.toContain(OUTPUT_STATUS.DELIVERED);
+    expect(allowed).not.toContain(OUTPUT_STATUS.DEGRADED);
+    expect(allowed).not.toContain(OUTPUT_STATUS.CERTIFIED_LEGACY);
+  });
+
+  it("isOutputStatusLegalForPublicationState returns true for all legal combinations", () => {
+    expect(isOutputStatusLegalForPublicationState("certified", "delivered")).toBe(true);
+    // CERTIFIED_LEGACY maps to the string "certified" (backward-compat), not "certified_legacy"
+    expect(isOutputStatusLegalForPublicationState("certified", OUTPUT_STATUS.CERTIFIED_LEGACY)).toBe(true);
+    expect(isOutputStatusLegalForPublicationState("advisory", "delivered")).toBe(true);
+    expect(isOutputStatusLegalForPublicationState("advisory", "degraded")).toBe(true);
+    expect(isOutputStatusLegalForPublicationState("withheld", "withheld")).toBe(true);
+    expect(isOutputStatusLegalForPublicationState("withheld", "hardlocked")).toBe(true);
+    expect(isOutputStatusLegalForPublicationState("withheld", "failed")).toBe(true);
+  });
+
+  it("isOutputStatusLegalForPublicationState rejects all cross-state violations", () => {
+    // certified cannot be degraded, withheld, hardlocked, failed
+    expect(isOutputStatusLegalForPublicationState("certified", "degraded")).toBe(false);
+    expect(isOutputStatusLegalForPublicationState("certified", "withheld")).toBe(false);
+    expect(isOutputStatusLegalForPublicationState("certified", "hardlocked")).toBe(false);
+    expect(isOutputStatusLegalForPublicationState("certified", "failed")).toBe(false);
+    // advisory cannot be certified (legacy), withheld, hardlocked, failed
+    expect(isOutputStatusLegalForPublicationState("advisory", OUTPUT_STATUS.CERTIFIED_LEGACY)).toBe(false);
+    expect(isOutputStatusLegalForPublicationState("advisory", "withheld")).toBe(false);
+    expect(isOutputStatusLegalForPublicationState("advisory", "hardlocked")).toBe(false);
+    expect(isOutputStatusLegalForPublicationState("advisory", "failed")).toBe(false);
+    // withheld cannot be delivered, degraded, or certified (legacy)
+    expect(isOutputStatusLegalForPublicationState("withheld", "delivered")).toBe(false);
+    expect(isOutputStatusLegalForPublicationState("withheld", "degraded")).toBe(false);
+    expect(isOutputStatusLegalForPublicationState("withheld", OUTPUT_STATUS.CERTIFIED_LEGACY)).toBe(false);
+  });
+
+  it("the internal 'advisory' outputStatus value is NOT present in any canonical mapping", () => {
+    // The internal CanonicalPublicationOutcome.outputStatus="advisory" used in
+    // canonical-publication-decision.ts is a private interim signal — it must
+    // NEVER appear as a DB column value. This test asserts it is absent from
+    // all three canonical publication state mappings.
+    const allAllowed = [
+      ...canonicalOutputStatusesFor("certified"),
+      ...canonicalOutputStatusesFor("advisory"),
+      ...canonicalOutputStatusesFor("withheld"),
+    ];
+    expect(allAllowed).not.toContain("advisory" as never);
+  });
+
+  it("every entry in PUBLICATION_STATE_TO_OUTPUT_STATUSES is a non-empty array", () => {
+    for (const [state, statuses] of Object.entries(PUBLICATION_STATE_TO_OUTPUT_STATUSES)) {
+      expect(Array.isArray(statuses)).toBe(true);
+      expect((statuses as string[]).length).toBeGreaterThan(0);
+      // No empty strings or null values
+      for (const s of statuses as string[]) {
+        expect(typeof s).toBe("string");
+        expect(s.length).toBeGreaterThan(0);
+      }
+    }
+  });
+});

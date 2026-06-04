@@ -2952,3 +2952,63 @@ id = "PCe6DCmndGiFNER1_wR87"
 uri = "file://.local/tasks/resonance-verification-round2.md"
 type = "text"
 title = "RESONANCE — Verification Package Round 2 (9 Code Targets)"
+
+[[outputs]]
+id = "kLDx0x8L6wq8QP5hU1D35"
+uri = "file://.local/schema-integrity-audit-2026-06-04.md"
+type = "text"
+title = "Schema Integrity Audit — 2026-06-04"
+
+[[outputs]]
+id = "mVJ4PJSmy70GDSgFKwL3O"
+uri = "file://.local/code-dump-2026-06-04.txt"
+type = "text"
+title = "RESONANCE Code Dump — 7 Sections (2026-06-04)"
+
+[[outputs]]
+id = "nPAj82XvFlPTWomlWXLtr"
+uri = "file://.local/code-dump-2026-06-04-gaps.txt"
+type = "text"
+title = "Code Dump 2 — Proof Chain / State Machine / Rescue Path / Public DTOs / Schema (2026-06-04)"
+
+[[outputs]]
+id = "VsLFZ0PUlDpt_uawyb896"
+uri = "file://.local/report-part1-advisory-vocabulary.txt"
+type = "text"
+title = "Part 1 — Advisory Vocabulary Unification"
+
+[[outputs]]
+id = "4VEDpsQWwGcL4xhVbyQm6"
+uri = "file://.local/report-part2-rescue-enforcement.txt"
+type = "text"
+title = "Part 2 — Rescue Path Enforcement Contract"
+
+[[outputs]]
+id = "QeguE3vxxqXbXU-WS_mJl"
+uri = "file://.local/report-part3-benchmark-instrumentation.txt"
+type = "text"
+title = "Part 3 — Benchmark Diagnostic Payload"
+
+[[outputs]]
+id = "sni6kiXhytiSK4_KFaYzA"
+uri = "file://.local/report-part4-schema-integrity.txt"
+type = "text"
+title = "Part 4 — Schema Integrity Audit"
+
+[[outputs]]
+id = "1JZU9xxGvsS0ipXXNHt3q"
+uri = "file://.local/report-part5-terminal-authority.txt"
+type = "text"
+title = "Part 5 — Terminal Authority Audit"
+
+[[outputs]]
+id = "zufukfZ6bLOUZHOEYwx_Q"
+uri = "file://.local/report-part6-data-quality-gate.txt"
+type = "text"
+title = "Part 6 — Data Quality Gate"
+
+[[outputs]]
+id = "voUOl8pfLotoQ6WbIqRIu"
+uri = "file://.local/report-summary-1823A.txt"
+type = "text"
+title = "Task #1823A — Consolidated Summary (All Six Parts)"

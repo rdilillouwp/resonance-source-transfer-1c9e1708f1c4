@@ -2047,6 +2047,35 @@ export type InsertUserReport = z.infer<typeof insertUserReportSchema>;
 
 // auto_benchmark_cases: auto-harvest version (distinct from curated benchmark_cases)
 // Populated immediately after [TERMINAL-SNAPSHOT-CREATED] for eligible sessions.
+/**
+ * Task #1823A Part 3 — Diagnostic fields extracted from adaptiveIntelligence
+ * at harvest time. Provides structured observability into route classification,
+ * constraint selection, quality-gate outcomes, and rescue-path usage without
+ * requiring a full session reload during benchmark analysis.
+ */
+export interface BenchmarkDiagnosticPayload {
+  routeClassifierScore: number | null;
+  routeSignals: string[] | null;
+  routeFallbackUsed: boolean | null;
+  sharpeningFamily: string | null;
+  dominantConstraint: string | null;
+  constraintCategory: string | null;
+  constraintId: string | null;
+  coherenceResult: string | null;
+  contradictionScore: number | null;
+  publicationReasonCode: string | null;
+  trustInputs: Record<string, unknown> | null;
+  selectionMode: string | null;
+  adversarialOutcome: string | null;
+  fourLayerOutcome: boolean | null;
+  qualityGateOutcome: boolean | null;
+  semanticValidationOutcome: boolean | null;
+  spineIntegrityOutcome: boolean | null;
+  epistemicGroundingOutcome: boolean | null;
+  rescuePromotionUsed: boolean | null;
+  finalPublicAnswerSource: string | null;
+}
+
 export const autoBenchmarkCases = pgTable("auto_benchmark_cases", {
   id: serial("id").primaryKey(),
   sessionId: integer("session_id").notNull().references(() => sessions.id),
@@ -2056,6 +2085,7 @@ export const autoBenchmarkCases = pgTable("auto_benchmark_cases", {
   benchmarkEligible: boolean("benchmark_eligible").notNull().default(true),
   snapshot: jsonb("snapshot").notNull(),
   routeType: text("route_type"),
+  diagnosticPayload: jsonb("diagnostic_payload").$type<BenchmarkDiagnosticPayload>(),
   createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
 }, (table) => [
   uniqueIndex("auto_benchmark_cases_session_idx").on(table.sessionId),

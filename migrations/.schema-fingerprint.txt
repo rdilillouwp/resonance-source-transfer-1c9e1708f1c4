@@ -86,6 +86,16 @@ col auth_sessions.expires_at type=timestamp without time zone/timestamp null=NO 
 col auth_sessions.id type=integer/int4 null=NO default=nextval('auth_sessions_id_seq'::regclass)
 col auth_sessions.last_active_at type=timestamp with time zone/timestamptz null=YES default=now()
 col auth_sessions.token type=text/text null=NO default=
+col auto_benchmark_cases.benchmark_eligible type=boolean/bool null=NO default=true
+col auto_benchmark_cases.created_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col auto_benchmark_cases.diagnostic_payload type=jsonb/jsonb null=YES default=
+col auto_benchmark_cases.final_output type=text/text null=NO default=
+col auto_benchmark_cases.id type=integer/int4 null=NO default=nextval('auto_benchmark_cases_id_seq'::regclass)
+col auto_benchmark_cases.input type=text/text null=NO default=
+col auto_benchmark_cases.route_type type=text/text null=YES default=
+col auto_benchmark_cases.session_id type=integer/int4 null=NO default=
+col auto_benchmark_cases.snapshot type=jsonb/jsonb null=NO default=
+col auto_benchmark_cases.terminal_class type=text/text null=NO default=
 col behavioral_events.created_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
 col behavioral_events.element_id type=text/text null=YES default=
 col behavioral_events.id type=integer/int4 null=NO default=nextval('behavioral_events_id_seq'::regclass)
@@ -1293,6 +1303,7 @@ con audit_logs f audit_logs_session_id_sessions_id_fk: FOREIGN KEY (session_id) 
 con auth_sessions f auth_sessions_account_id_accounts_id_fk: FOREIGN KEY (account_id) REFERENCES accounts(id)
 con auth_sessions p auth_sessions_pkey: PRIMARY KEY (id)
 con auth_sessions u auth_sessions_token_unique: UNIQUE (token)
+con auto_benchmark_cases p auto_benchmark_cases_pkey: PRIMARY KEY (id)
 con behavioral_events p behavioral_events_pkey: PRIMARY KEY (id)
 con behavioral_events f behavioral_events_session_id_sessions_id_fk: FOREIGN KEY (session_id) REFERENCES sessions(id)
 con behavioral_pattern_archive u behavioral_pattern_archive_pattern_id_unique: UNIQUE (pattern_id)
@@ -1551,6 +1562,11 @@ idx audit_logs.idx_audit_logs_action: CREATE INDEX idx_audit_logs_action ON publ
 idx audit_logs.idx_audit_logs_session_id: CREATE INDEX idx_audit_logs_session_id ON public.audit_logs USING btree (session_id)
 idx auth_sessions.auth_sessions_pkey: CREATE UNIQUE INDEX auth_sessions_pkey ON public.auth_sessions USING btree (id)
 idx auth_sessions.auth_sessions_token_unique: CREATE UNIQUE INDEX auth_sessions_token_unique ON public.auth_sessions USING btree (token)
+idx auto_benchmark_cases.auto_benchmark_cases_created_idx: CREATE INDEX auto_benchmark_cases_created_idx ON public.auto_benchmark_cases USING btree (created_at)
+idx auto_benchmark_cases.auto_benchmark_cases_pkey: CREATE UNIQUE INDEX auto_benchmark_cases_pkey ON public.auto_benchmark_cases USING btree (id)
+idx auto_benchmark_cases.auto_benchmark_cases_route_type_idx: CREATE INDEX auto_benchmark_cases_route_type_idx ON public.auto_benchmark_cases USING btree (route_type)
+idx auto_benchmark_cases.auto_benchmark_cases_session_idx: CREATE UNIQUE INDEX auto_benchmark_cases_session_idx ON public.auto_benchmark_cases USING btree (session_id)
+idx auto_benchmark_cases.auto_benchmark_cases_terminal_class_idx: CREATE INDEX auto_benchmark_cases_terminal_class_idx ON public.auto_benchmark_cases USING btree (terminal_class)
 idx behavioral_events.behavioral_events_pkey: CREATE UNIQUE INDEX behavioral_events_pkey ON public.behavioral_events USING btree (id)
 idx behavioral_pattern_archive.behavioral_pattern_archive_pattern_id_unique: CREATE UNIQUE INDEX behavioral_pattern_archive_pattern_id_unique ON public.behavioral_pattern_archive USING btree (pattern_id)
 idx behavioral_pattern_archive.behavioral_pattern_archive_pkey: CREATE UNIQUE INDEX behavioral_pattern_archive_pkey ON public.behavioral_pattern_archive USING btree (id)

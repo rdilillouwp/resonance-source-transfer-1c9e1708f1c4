@@ -1,0 +1,114 @@
+RAW CODE DUMP — FINAL GAPS ONLY
+
+Do not summarize.
+Do not analyze.
+Do not recommend fixes.
+
+Dump raw code only for:
+
+SECTION 1 — PROOF CHAIN / CONSTRAINT ID
+
+Files/functions:
+- step-hash.ts
+- proof-chain generation
+- audit hash generation
+- verification hash generation
+- constraint lock serialization
+- every consumer of DominantConstraintLock.id
+- every consumer of dominant_constraint_ref
+- every reference to attachConstraintId()
+
+Show:
+constraintId
+→ serialized object
+→ hash input
+→ proof/audit output
+
+SECTION 2 — SESSION STATE / OUTPUT STATUS
+
+Files/functions:
+- session-state-machine.ts
+- OUTPUT_STATUS enum
+- assertCanonicalCombination()
+- terminalStateFromFinalStatus()
+- any validator using finalStatus/outputStatus/status
+- DB schema for sessions.status
+- DB schema for sessions.finalStatus
+- DB schema for sessions.outputStatus
+- DB schema for sessions.publicationState
+
+Show:
+publicationState
+→ finalStatus
+→ outputStatus
+→ targetStatus
+→ assertCanonicalCombination()
+→ DB write
+→ DB read
+
+SECTION 3 — RESCUE PATH COMPLETION
+
+Files/functions:
+- finalization-gate.ts from line 1267 to end of rescue/terminal outcome construction
+- code that builds aligned TerminalOutcome
+- code that passes aligned object to persistTerminalOutcome()
+- all branches after RESCUE_PATH_PROMOTED
+- any branch using finalPublicAnswerSource = "verified_phase_output"
+- any branch using sourceAnswerType = "verified_phase_output"
+
+Show:
+RESCUE_PATH_PROMOTED
+→ aligned object
+→ TerminalOutcome
+→ persistTerminalOutcome()
+→ persistTerminalTruthAtomic()
+
+SECTION 4 — PUBLIC STATUS / PUBLIC RESPONSE DTOs
+
+Files/functions:
+- /api/public/status/:sessionId handler
+- /api/sessions/:id/public-response handler
+- /api/public/session/:id/view handler
+- output-bundle endpoint if exists
+- serializer/DTO builders used by those endpoints
+
+Show exactly which fields are exposed:
+routeFamily
+publicationState
+blockerCode
+sharpeningFamily
+constraintSelection
+recommendationPosition
+advisoryRecoveryTriggered
+publicationRecoveryTriggered
+contradictionScore
+coherenceResult
+
+SECTION 5 — MIGRATION RUNNER / SCHEMA STATE
+
+Files/functions:
+- drizzle migration runner
+- migration journal reader
+- __drizzle_migrations reader
+- schema definition for documentChunks
+- schema definition for sourceDocuments
+- any migration verification script
+
+Show:
+migration file
+→ migration registration
+→ migration execution
+→ DB record written
+
+OUTPUT FORMAT
+
+FILE:
+FUNCTION:
+CALLERS:
+CALLEES:
+CODE:
+
+END FILE
+
+Raw code only.
+No prose.

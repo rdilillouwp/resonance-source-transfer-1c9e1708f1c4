@@ -304,3 +304,73 @@ export function isLegalSessionTransition(from: string, to: string): TransitionCh
   }
   return { legal: true };
 }
+
+// ─── Task #1823A Part 1 — Canonical publication-state → output-status mapping ─
+//
+// Option B: formally documents the one-to-many relationship between
+// publicationState and outputStatus so that all runtime translation paths
+// derive from a single authority rather than independently re-deriving it.
+//
+// WHY advisory maps to {delivered, degraded} — BOTH are legal:
+//   status=completed_with_errors → finalStatus=degraded, outputStatus=delivered
+//     (output IS delivered; trust degraded due to a non-critical enforcement gate)
+//   status=degraded → finalStatus=degraded, outputStatus=degraded
+//     (delivery itself was degraded by a storage invariant rejection at completion)
+//
+// WHY withheld maps to {withheld, hardlocked, failed}:
+//   knowledge_gap  → outputStatus=withheld     (deliberate ADES withhold)
+//   hardlocked     → outputStatus=hardlocked   (structural integrity refusal)
+//   failed         → outputStatus=failed       (infrastructure / fatal failure)
+//
+// NOTE: This is the READ-ONLY canonical translation. Writers MUST still route
+// through the state-machine matrix (isCanonicalCombination) and the governance
+// contract chokepoints. This map is for VALIDATION and DOCUMENTATION only.
+//
+// NOTE ON INTERNAL "advisory" outputStatus VALUE:
+//   canonical-publication-decision.ts uses outputStatus="advisory" as an
+//   INTERNAL signal on the CanonicalPublicationOutcome struct. This internal
+//   value is NOT a DB column value and does NOT appear in this map. Internal
+//   consumers must translate "advisory" → one of {delivered, degraded} before
+//   any DB write. The canonical translation is:
+//     ADVISORY_TRUST_DEGRADED reason code → outputStatus=delivered (degraded finalStatus)
+//     All other advisory paths           → outputStatus=delivered (certified finalStatus)
+// ──────────────────────────────────────────────────────────────────────────────
+
+export const PUBLICATION_STATE_TO_OUTPUT_STATUSES: Readonly<
+  Record<"certified" | "advisory" | "withheld", ReadonlyArray<OutputStatus>>
+> = {
+  certified: [OUTPUT_STATUS.DELIVERED, OUTPUT_STATUS.CERTIFIED_LEGACY],
+  advisory:  [OUTPUT_STATUS.DELIVERED, OUTPUT_STATUS.DEGRADED],
+  withheld:  [OUTPUT_STATUS.WITHHELD, OUTPUT_STATUS.HARDLOCKED, OUTPUT_STATUS.FAILED],
+} as const;
+
+/**
+ * Returns the canonical set of permitted outputStatus values for a given
+ * publicationState.
+ *
+ * This is the SOLE authoritative translation for this direction of the mapping.
+ * Do NOT duplicate this logic in callers — import and call this function.
+ * Any future change to the mapping is made here and propagates automatically.
+ *
+ * Callers who need to write to the DB must still pass through the full
+ * canonical-combination matrix (isCanonicalCombination) which cross-checks
+ * the (status, finalStatus, outputStatus) triple — this function is not a
+ * substitute for that validation.
+ */
+export function canonicalOutputStatusesFor(
+  publicationState: "certified" | "advisory" | "withheld",
+): ReadonlyArray<OutputStatus> {
+  return PUBLICATION_STATE_TO_OUTPUT_STATUSES[publicationState];
+}
+
+/**
+ * Returns true when the given outputStatus is a legal value for the given
+ * publicationState per the canonical translation table above.
+ */
+export function isOutputStatusLegalForPublicationState(
+  publicationState: "certified" | "advisory" | "withheld",
+  outputStatus: string,
+): boolean {
+  const allowed = PUBLICATION_STATE_TO_OUTPUT_STATUSES[publicationState];
+  return (allowed as ReadonlyArray<string>).includes(outputStatus);
+}

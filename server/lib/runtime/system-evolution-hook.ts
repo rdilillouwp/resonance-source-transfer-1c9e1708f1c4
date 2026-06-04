@@ -51,7 +51,7 @@ export function registerSystemEvolutionHook(): void {
           (ai.publicDecisionOutput as string) ||
           "";
 
-        await runBenchmarkHarvest(sessionId, snapshot, routeType, input, finalPublicAnswer);
+        await runBenchmarkHarvest(sessionId, snapshot, routeType, input, finalPublicAnswer, ai);
         await runAnomalyClusterUpdate(sessionId, snapshot, routeType);
         await captureSessionReplayData(sessionId, snapshot, input, routeType);
       } catch (err) {
