@@ -2910,3 +2910,15 @@ id = "UXysm4KhmfAow2tM-pDio"
 uri = "file://.local/RESONANCE-bug-report-full.md"
 type = "text"
 title = "RESONANCE — Complete Bug Report (46 bugs, 7 rounds)"
+
+[[outputs]]
+id = "nSAZNCsv1cO5k9RgfPiec"
+uri = "file://RESONANCE-CODE-COMPARISON.md"
+type = "text"
+title = "RESONANCE Code Comparison Package"
+
+[[outputs]]
+id = "w-FV3mvxVieYzEcXu-xZS"
+uri = "file://resonance-fix-package.md"
+type = "text"
+title = "RESONANCE Fix Package — 92329eff → 839c5a82"

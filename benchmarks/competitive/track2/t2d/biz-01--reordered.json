@@ -1,0 +1,17 @@
+{
+  "fixture_id": "biz-01",
+  "prompt_id": "biz-01--reordered",
+  "variant": "reordered",
+  "output": "",
+  "canonicalOutput": null,
+  "renderedOutput": null,
+  "model_version": "839c5a82d890f61a8a26fad0deae42a75c33f317",
+  "sessionId": null,
+  "runId": null,
+  "publicationState": null,
+  "routeFamily": null,
+  "duration_ms": 1,
+  "collected_at_iso": "2026-06-04T13:59:48.478Z",
+  "commit_hash": "839c5a82d890f61a8a26fad0deae42a75c33f317",
+  "error": "connect ECONNREFUSED 127.0.0.1:5000"
+}
