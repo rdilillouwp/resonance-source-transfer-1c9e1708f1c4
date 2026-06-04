@@ -1,0 +1,191 @@
+Fair.
+
+You’re right that I’m still thinking too narrowly.
+
+If the goal is:
+
+“Find the next real problems in RESONANCE”
+
+then I do not want rel-03.
+
+I do not want publication-state.ts.
+
+I do not want one trace.
+
+I want enough of the system to perform a full architectural audit.
+
+Here’s what I would ask for now.
+
+Tier 1 — Entire Runtime Control Surface (mandatory)
+
+Give me COMPLETE source for:
+
+server/lib/runtime/
+
+Including all subdirectories.
+
+Not selected files.
+
+Not excerpts.
+
+Everything.
+
+Why?
+
+Because we’ve already proven multiple times that:
+
+Observed behavior
+≠
+Layer that caused it
+
+I need the whole runtime path.
+
+⸻
+
+Tier 2 — Entire Benchmark System
+
+Give me COMPLETE source for:
+
+scripts/benchmarks/
+
+Entire directory.
+
+Not just collectors.
+
+Not just scorers.
+
+Everything.
+
+Because benchmark artifacts have already misled diagnosis.
+
+I want the entire measurement stack.
+
+⸻
+
+Tier 3 — State & Contracts
+
+Give me COMPLETE source for:
+
+shared/
+
+Especially:
+
+coherence-contract.ts
+types
+state definitions
+publication definitions
+
+Every state machine bug I’ve seen in large systems lives here.
+
+⸻
+
+Tier 4 — Persistence Layer
+
+Give me:
+
+server/db/
+server/storage/
+server/repositories/
+
+or whatever equivalents exist.
+
+I want to know:
+
+* what gets stored
+* what gets dropped
+* what gets mutated
+
+between phases.
+
+⸻
+
+Tier 5 — Config / Flags / Gates
+
+Give me:
+
+config/
+feature-flags/
+runtime-config/
+
+Every environment-controlled execution path.
+
+Half of production bugs live here.
+
+⸻
+
+Tier 6 — Tests
+
+Give me:
+
+tests/
+
+or
+
+__tests__/
+
+Especially:
+
+* publication tests
+* synthesis tests
+* coherence tests
+* benchmark tests
+
+Tests often reveal intended behavior better than docs.
+
+⸻
+
+Tier 7 — Actual Runtime Traces
+
+For:
+
+rel-01
+rel-02
+rel-03
+car-01
+
+and
+
+one:
+
+* false premise failure
+* authority laundering failure
+* prompt injection failure
+* publication instability failure
+
+Complete traces.
+
+⸻
+
+What I’m actually looking for
+
+Not one bug.
+
+Not one task.
+
+I’m looking for:
+
+Architectural mismatches
+State-machine violations
+Silent fail-open paths
+Fail-closed paths that shouldn't be
+Routing gaps
+Publication inconsistencies
+Benchmark contamination
+Determinism issues
+Persistence bugs
+Recovery-path bugs
+Auditability holes
+
+The last code dump found:
+
+* advisory treated as failure
+* evidence gate fail-open
+* route-family enforcement gap
+
+Those were not obvious.
+
+So if we’re doing this properly:
+
+Dump the system, not the symptom.
+
+That’s the code I want. Not because I’m trying to be exhaustive for its own sake, but because the evidence so far says the highest-value bugs are emerging from interactions between layers, not from the individual file everyone is staring at.

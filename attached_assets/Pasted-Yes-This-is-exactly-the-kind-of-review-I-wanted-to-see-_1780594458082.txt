@@ -1,0 +1,196 @@
+Yes.
+
+This is exactly the kind of review I wanted to see because it’s no longer arguing about architecture—it is finding ways the audit itself can fail.
+
+Most importantly, these are not theoretical objections. They are execution blockers.
+
+The strongest findings
+
+1. #1817 Data Quality Gate (critical)
+
+This is the biggest issue across all four tasks.
+
+You correctly identified:
+
+#1817
+↓
+Backfill mostly null
+↓
+#1818
+#1819
+#1820
+↓
+Correlation on garbage data
+↓
+False root causes
+
+That is a real failure mode.
+
+I would add a hard gate:
+
+POST-1817 VALIDATION
+For each required diagnostic field:
+coverage %
+For each session:
+field completeness %
+If:
+  field completeness < 50%
+OR
+  required fields missing
+Then:
+session marked RECOLLECTION_REQUIRED
+Audit tasks may not use those sessions.
+
+Without that gate the audits become statistically meaningless.
+
+⸻
+
+2. Migration Gap Task (critical)
+
+This one is actually more concerning than anything in #1818–#1820.
+
+You have evidence of:
+
+journal: 73
+__drizzle_migrations: 64
+difference: 9
+
+That is not a benchmark issue.
+
+That is:
+
+schema drift
+
+potentially affecting:
+
+* session persistence
+* benchmark fields
+* routeFamily storage
+* publication state storage
+* audit log storage
+
+In other words:
+
+You may be auditing corrupted telemetry.
+
+I would absolutely create a separate task.
+
+And I would run it before the audits.
+
+Not after.
+
+⸻
+
+3. Baseline Regeneration Order (real)
+
+Correct.
+
+Current order:
+
+baseline
+↓
+instrumentation
+
+produces:
+
+uninstrumented baseline
+vs
+instrumented runs
+
+which contaminates comparisons.
+
+Either:
+
+instrument
+↓
+baseline
+
+or:
+
+baseline
+↓
+instrument
+↓
+baseline again
+
+But not the current sequence.
+
+⸻
+
+4. #1820 Hidden Logging Assumption
+
+This is another real execution blocker.
+
+The plan currently assumes:
+
+contradictionScore
+coherenceResult
+
+exist in retrievable telemetry.
+
+But that has not been proven.
+
+The audit should begin with:
+
+Telemetry Availability Check
+
+before attempting causal reconstruction.
+
+Otherwise the task becomes:
+
+Need value
+↓
+Value not logged
+↓
+Audit impossible
+
+⸻
+
+The one thing I’d add
+
+A seventh task.
+
+Not because more tasks are fun.
+
+Because the migration finding changes everything.
+
+#1816.5 (or #1821)
+
+Schema Integrity Audit
+
+Goal:
+
+Determine whether runtime state, benchmark state, audit state, and session state are being persisted against the schema the runtime believes exists.
+
+Done looks like:
+
+* all journal migrations accounted for
+* all missing migrations identified
+* runtime schema version verified
+* benchmark schema version verified
+* no missing columns used by active code
+* report generated before #1817 starts
+
+Because if nine migrations are missing, all of the audit tasks risk producing false conclusions.
+
+⸻
+
+What I would do now
+
+Yes:
+
+1. Revise #1817
+2. Revise #1818
+3. Revise #1819
+4. Revise #1820
+5. Create migration-gap task
+6. Add post-#1817 data-quality gate
+7. Add telemetry-availability checks to #1819/#1820
+
+Those are substantive improvements, not scope creep.
+
+The biggest lesson from the last week is:
+
+An audit that cannot verify its own inputs is just another source of speculation.
+
+These revisions are mostly about making sure the audits themselves are trustworthy before you start drawing conclusions from them.

@@ -2922,3 +2922,33 @@ id = "w-FV3mvxVieYzEcXu-xZS"
 uri = "file://resonance-fix-package.md"
 type = "text"
 title = "RESONANCE Fix Package — 92329eff → 839c5a82"
+
+[[outputs]]
+id = "u1olWzSh2w8IfG_UJ1-ih"
+uri = "file://.local/tasks/resonance-fix-package.md"
+type = "text"
+title = "RESONANCE Fix Package — 92329eff → 839c5a82"
+
+[[outputs]]
+id = "2YuLiicyCrnAER5EKNPGA"
+uri = "file://.local/tasks/resonance-audit-20260604.tar.gz"
+type = "unspecified"
+title = "RESONANCE Architectural Audit Package — 2026-06-04"
+
+[[outputs]]
+id = "E0CLPkIc9TmCqWPS-Giou"
+uri = "file://.local/tasks/resonance-audit-report.md"
+type = "text"
+title = "RESONANCE Full Architectural Audit Report — 26 Findings"
+
+[[outputs]]
+id = "AsKJIyKjD3MonJYIXu95f"
+uri = "file://.local/tasks/resonance-finding-verification.md"
+type = "text"
+title = "RESONANCE — Audit Finding Verification Package (11 Findings)"
+
+[[outputs]]
+id = "PCe6DCmndGiFNER1_wR87"
+uri = "file://.local/tasks/resonance-verification-round2.md"
+type = "text"
+title = "RESONANCE — Verification Package Round 2 (9 Code Targets)"

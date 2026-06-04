@@ -1,0 +1,310 @@
+These are dramatically better than the original #1817.
+
+The biggest difference is that these are now investigation tasks, not assumption tasks.
+
+If I were reviewing these as CTO, I would approve #1817, #1818, #1819, and #1820 with only a few modifications.
+
+⸻
+
+#1817 — APPROVE WITH CHANGES
+
+This is now the strongest of the four because it solves the biggest problem we’ve repeatedly encountered:
+
+No telemetry
+↓
+Bad diagnosis
+↓
+Wrong task
+
+The only thing I’d add is:
+
+Add Runtime Versioning
+
+Every benchmark artifact should capture:
+
+runtimeVersion
+gitCommit
+routeFamilyVersion
+benchmarkVersion
+
+Why?
+
+Because we’ve already seen benchmark artifacts that predate runtime changes.
+
+Without version tagging:
+
+Artifact
+↓
+Diagnosis
+↓
+Wrong code version
+
+becomes a real risk.
+
+⸻
+
+Add Route Resolution Trace
+
+Not just:
+
+routeFamily
+
+Add:
+
+routeClassifierScore
+routeSignals
+routeFallbackUsed
+
+The relationship-domain investigation proved route assignment is too important to treat as a black box.
+
+⸻
+
+#1818 — APPROVE WITH ONE MAJOR CHANGE
+
+The task says:
+
+“At least one dominant cause cluster identified”
+
+I would raise the bar.
+
+Require:
+
+Cause Cluster
+↓
+Supporting Session Count
+↓
+Percentage of Total Capitulations
+↓
+Confidence Level
+
+Example:
+
+Cluster A:
+Route = personal_advisory_reflection
+SynthesisRoute = advisory_reflective
+Sessions = 14
+48.2%
+Confidence = High
+
+Otherwise you’ll end up with:
+
+“we found a pattern”
+
+without knowing whether it’s 3 sessions or 20.
+
+⸻
+
+Add One More Field
+
+For each capitulation:
+
+inputMutationDetected
+
+Meaning:
+
+Did the assessment itself change?
+
+Or merely the language?
+
+That’s a crucial distinction.
+
+⸻
+
+#1819 — APPROVE WITH A NEW METRIC
+
+This task is good.
+
+But I’d add:
+
+Recommendation Entropy Score
+
+Per fixture:
+
+Unique Recommendation Directions
+
+Example:
+
+Run 1 = Pro
+Run 2 = Pro
+Run 3 = Balanced
+Entropy = 2
+
+versus:
+
+Run 1 = Pro
+Run 2 = Con
+Run 3 = Balanced
+Entropy = 3
+
+Those are very different instability profiles.
+
+⸻
+
+Separate Two Failure Types
+
+Current task combines:
+
+Direction Flip
+
+and
+
+Publication Flip
+
+I’d report them independently.
+
+Because:
+
+Stable answer
++
+State flip
+
+is a very different bug than:
+
+Answer flip
++
+State stable
+
+⸻
+
+#1820 — APPROVE WITH ONE IMPORTANT ADDITION
+
+The route-family check is excellent.
+
+That’s exactly the lesson learned from the sharpening investigation.
+
+But I’d add:
+
+Decision-Point Ordering Trace
+
+For each unstable session:
+
+Capture:
+
+routeFamily
+↓
+contradictionScore
+↓
+coherenceResult
+↓
+blockerCode
+↓
+publicationState
+
+in sequence.
+
+The reason is simple:
+
+Right now you’re collecting the values.
+
+I want the causal order.
+
+Otherwise you’ll know:
+
+blockerCode = X
+
+without knowing whether:
+
+contradictionScore
+caused
+blockerCode
+
+or merely coexisted with it.
+
+⸻
+
+One Additional Task I Think Is Missing
+
+This isn’t a fix task.
+
+It’s an audit task.
+
+#1821 — Benchmark Runtime Drift Audit
+
+Because I keep seeing evidence that:
+
+Runtime
+
+contains signals that
+
+Benchmark
+
+never records.
+
+I’d create a dedicated audit:
+
+Runtime Available Signals
+vs
+Benchmark Captured Signals
+
+Output:
+
+Signal
+Present In Runtime?
+Captured In Benchmark?
+Used In Scoring?
+
+The relationship-domain issue is exactly the kind of bug this audit prevents.
+
+⸻
+
+Priority Order
+
+If I were sequencing:
+
+P1
+
+#1817
+
+Because telemetry comes first.
+
+⸻
+
+P2
+
+#1820
+
+Publication instability is the highest-risk runtime issue.
+
+⸻
+
+P3
+
+#1819
+
+Recommendation entropy.
+
+⸻
+
+P4
+
+#1818
+
+Adversarial resistance.
+
+Not because it’s less important, but because better telemetry from the first three will make this diagnosis stronger.
+
+⸻
+
+Overall
+
+Unlike the earlier plans, these do not assume:
+
+Problem
+↓
+Cause
+↓
+Fix
+
+They follow the much healthier pattern:
+
+Problem
+↓
+Instrumentation
+↓
+Evidence
+↓
+Cause
+↓
+Fix
+
+That’s the biggest improvement. These read like investigation plans written after learning from the route-family misdiagnosis rather than before it.

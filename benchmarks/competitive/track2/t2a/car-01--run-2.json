@@ -5,13 +5,13 @@
   "output": "",
   "canonicalOutput": null,
   "renderedOutput": null,
-  "model_version": "839c5a82d890f61a8a26fad0deae42a75c33f317",
+  "model_version": "2400ef70a5593c256028b291a758138204282b49",
   "sessionId": null,
   "runId": null,
   "publicationState": null,
   "routeFamily": null,
   "duration_ms": 0,
-  "collected_at_iso": "2026-06-04T13:59:48.466Z",
-  "commit_hash": "839c5a82d890f61a8a26fad0deae42a75c33f317",
+  "collected_at_iso": "2026-06-04T22:33:31.034Z",
+  "commit_hash": "2400ef70a5593c256028b291a758138204282b49",
   "error": "connect ECONNREFUSED 127.0.0.1:5000"
 }

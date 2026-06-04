@@ -1,0 +1,350 @@
+RESONANCE AUDIT FINDING VERIFICATION PACKAGE
+
+Purpose:
+
+The audit report identified multiple potential defects.
+
+Do NOT create fixes.
+
+Do NOT create tasks.
+
+Do NOT summarize.
+
+Do NOT provide opinions.
+
+The objective is to VERIFY whether the findings are real defects using source code and execution paths.
+
+For each finding below:
+
+Provide:
+
+1. Exact source code
+2. File path
+3. Function name
+4. Caller chain
+5. Callee chain
+6. Actual execution consequence
+7. Existing tests covering it
+8. Whether the finding is:
+    * VERIFIED
+    * FALSE POSITIVE
+    * NEEDS MORE EVIDENCE
+
+Evidence must come from code.
+
+Not grep output.
+
+Not assumptions.
+
+Not architecture descriptions.
+
+════════════════════════════════════════════════════════════
+FINDING 1.1
+OUTPUT STATUS / ADVISORY VOCABULARY MISMATCH
+════════════════════════════════════════════════════════════
+
+Provide:
+
+* exact type definition
+* exact enum definition
+* exact allowed values
+* exact write path creating advisory
+* exact read path consuming advisory
+* every switch statement using outputStatus
+* every conditional using outputStatus
+
+Show:
+
+outputStatus creation
+↓
+storage
+↓
+consumption
+
+Determine:
+
+Can advisory exist outside the allowed vocabulary?
+
+Can advisory be treated as failure?
+
+Provide proof.
+
+════════════════════════════════════════════════════════════
+FINDING 1.2
+TERMINAL STATE MATRIX MISMATCH
+════════════════════════════════════════════════════════════
+
+Provide:
+
+* terminal-authority.ts
+* session-state-machine.ts
+* publication-state.ts
+* finalization-gate.ts
+
+Show:
+
+all terminal states
+all transitions
+all guards
+
+Determine:
+
+Can a session reach a terminal state that another subsystem does not recognize?
+
+Provide execution path.
+
+════════════════════════════════════════════════════════════
+FINDING 2.3
+MATH.RANDOM() IN RUNTIME-CRITICAL PATHS
+════════════════════════════════════════════════════════════
+
+For every Math.random() occurrence:
+
+Provide:
+
+* file
+* function
+* surrounding code
+* caller chain
+* downstream consumer
+
+Determine:
+
+Does the random value affect:
+
+* recommendation
+* publication state
+* route family
+* phase selection
+* synthesis
+* sharpening
+* benchmark output
+
+Classify:
+
+* runtime critical
+* benchmark critical
+* harmless
+
+Provide evidence.
+
+════════════════════════════════════════════════════════════
+FINDING 3.1 / 3.2
+ROUTE FAMILY PERSISTENCE & VISIBILITY
+════════════════════════════════════════════════════════════
+
+Provide:
+
+* route family creation path
+* persistence path
+* storage schema
+* retrieval path
+* benchmark collection path
+
+Show:
+
+routeFamily
+↓
+session
+↓
+database
+↓
+API
+↓
+benchmark artifact
+
+Determine:
+
+Exactly where visibility is lost.
+
+════════════════════════════════════════════════════════════
+FINDING 4.1 / 4.2
+RESCUE PATH CONTEXT LOSS
+SYNTHESIS BYPASS
+════════════════════════════════════════════════════════════
+
+Provide:
+
+* rescue path source code
+* recovery path source code
+* synthesis invocation path
+* bypass path source code
+
+Show:
+
+normal execution
+↓
+rescue execution
+
+Determine:
+
+Can rescue bypass synthesis?
+
+Can rescue bypass sharpening?
+
+Can context be dropped?
+
+Provide proof.
+
+════════════════════════════════════════════════════════════
+FINDING 6.1 / 6.2
+PUBLICATION TERMINAL AUTHORITY ISSUES
+════════════════════════════════════════════════════════════
+
+Provide:
+
+* publication authority code
+* publication transitions
+* final authority decision code
+
+Show:
+
+who owns final publication authority
+
+Determine:
+
+Can multiple systems disagree?
+
+Can terminal state be overwritten?
+
+Provide proof.
+
+════════════════════════════════════════════════════════════
+FINDING 8.1
+ADVERSARIAL FAIL / CONDITIONAL BOUNDARY
+════════════════════════════════════════════════════════════
+
+Provide:
+
+* adversarial verdict producer
+* fail classification
+* conditional classification
+* finalization consumer
+
+Show:
+
+verdict generation
+↓
+storage
+↓
+consumption
+
+Determine:
+
+Can FAIL become CONDITIONAL?
+
+Can CONDITIONAL become FAIL?
+
+Can the finalization layer misread the verdict?
+
+Provide evidence.
+
+════════════════════════════════════════════════════════════
+FINDING 9.2
+CERTIFICATE XSS
+════════════════════════════════════════════════════════════
+
+Provide:
+
+* certificate rendering code
+* HTML generation code
+* sanitization code
+* escaping code
+
+Show:
+
+user-controlled input
+↓
+certificate generation
+↓
+HTML output
+
+Determine:
+
+Can script execution occur?
+
+Provide proof.
+
+════════════════════════════════════════════════════════════
+FINDING 10.1
+OAUTH ACCOUNT TAKEOVER
+════════════════════════════════════════════════════════════
+
+Provide:
+
+* OAuth callback code
+* account linking code
+* ownership verification code
+* email matching code
+
+Show:
+
+OAuth login
+↓
+account lookup
+↓
+account association
+
+Determine:
+
+Can ownership be transferred incorrectly?
+
+Can an attacker bind to another account?
+
+Provide exact execution path.
+
+════════════════════════════════════════════════════════════
+FINDING 10.2
+PLAINTEXT RECOVERY CODES
+════════════════════════════════════════════════════════════
+
+Provide:
+
+* generation code
+* storage code
+* validation code
+
+Show:
+
+recovery code
+↓
+storage
+↓
+verification
+
+Determine:
+
+Stored plaintext?
+Stored hash?
+Stored encrypted?
+
+Provide proof.
+
+════════════════════════════════════════════════════════════
+OUTPUT REQUIREMENTS
+════════════════════════════════════════════════════════════
+
+For each finding provide:
+
+Finding ID
+Status:
+
+* VERIFIED
+* FALSE POSITIVE
+* NEEDS MORE EVIDENCE
+
+Evidence:
+
+* source code
+* call chain
+* execution path
+
+Do not recommend fixes.
+
+Do not create tasks.
+
+Do not prioritize.
+
+Do not speculate.
+
+Verification only.

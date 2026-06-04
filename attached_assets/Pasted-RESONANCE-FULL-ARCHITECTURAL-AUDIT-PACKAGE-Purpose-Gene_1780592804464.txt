@@ -1,0 +1,352 @@
+RESONANCE FULL ARCHITECTURAL AUDIT PACKAGE
+
+Purpose:
+
+Generate a complete audit package so an external reviewer can identify architectural defects, state-machine violations, fail-open paths, benchmark contamination, publication-state defects, routing defects, determinism risks, auditability gaps, and security issues.
+
+This is NOT a bug-fix task.
+
+This is NOT a summary task.
+
+This is NOT a benchmark task.
+
+This is an evidence-gathering task.
+
+Do not propose fixes.
+
+Do not provide recommendations.
+
+Do not interpret.
+
+Provide evidence only.
+
+════════════════════════════════════════════════════════════
+SECTION 1 — COMPLETE EXECUTION MAP
+════════════════════════════════════════════════════════════
+
+Generate a runtime execution map from:
+
+User Input
+→ Route Classification
+→ Tone Classification
+→ Goal Validation
+→ Phase Construction
+→ Phase Execution
+→ Coherence Resolution
+→ Publication State
+→ Finalization
+→ Synthesis
+→ Sharpening
+→ Output Assembly
+→ Persistence
+→ Benchmark Collection
+→ Benchmark Scoring
+
+For every stage include:
+
+* file path
+* function
+* caller
+* callee
+* state objects read
+* state objects written
+
+Output as a machine-readable graph.
+
+════════════════════════════════════════════════════════════
+SECTION 2 — STATE MACHINE INVENTORY
+════════════════════════════════════════════════════════════
+
+Identify every state machine in the system.
+
+For each:
+
+* file path
+* state type
+* valid states
+* transitions
+* terminal states
+* transition guards
+* transition callers
+
+Especially:
+
+* publication state
+* session state
+* coherence state
+* synthesis state
+* benchmark state
+
+Provide transition diagrams.
+
+════════════════════════════════════════════════════════════
+SECTION 3 — FAIL-OPEN ANALYSIS
+════════════════════════════════════════════════════════════
+
+Search entire codebase for:
+
+catch
+try/catch
+fallback
+continue
+ignore
+return null
+return undefined
+silent recovery
+best effort
+advisory recovery
+error recovery
+degraded mode
+
+For each:
+
+* file
+* function
+* exact code
+* execution consequence
+
+Do not rank.
+
+Do not interpret.
+
+Provide inventory only.
+
+════════════════════════════════════════════════════════════
+SECTION 4 — PUBLICATION STATE TRACEABILITY
+════════════════════════════════════════════════════════════
+
+Identify every location where:
+
+certified
+advisory
+withheld
+failed
+degraded
+
+can be:
+
+* created
+* modified
+* overridden
+* recovered
+* downgraded
+* upgraded
+
+Provide complete call chains.
+
+Provide exact transition conditions.
+
+════════════════════════════════════════════════════════════
+SECTION 5 — ROUTE FAMILY TRACEABILITY
+════════════════════════════════════════════════════════════
+
+For every route family:
+
+* classification logic
+* threshold logic
+* fallback logic
+* downstream effects
+
+Trace:
+
+routeFamily
+↓
+phase selection
+↓
+synthesis builder
+↓
+sharpening family
+↓
+publication behavior
+
+Provide actual execution chains.
+
+════════════════════════════════════════════════════════════
+SECTION 6 — BENCHMARK VISIBILITY GAP ANALYSIS
+════════════════════════════════════════════════════════════
+
+Compare:
+
+Runtime Available Fields
+
+vs
+
+Benchmark Captured Fields
+
+Identify all runtime signals that exist but are not captured.
+
+Examples:
+
+* routeFamily
+* blockerCode
+* publication diagnostics
+* contradiction scores
+* sharpening diagnostics
+* recovery decisions
+
+Output as a table.
+
+════════════════════════════════════════════════════════════
+SECTION 7 — DETERMINISM AUDIT
+════════════════════════════════════════════════════════════
+
+Identify every place where identical inputs may produce different outputs.
+
+Examples:
+
+* randomness
+* unordered iteration
+* sort instability
+* race conditions
+* cache reuse
+* tie-breaking
+* timestamp dependence
+* retry dependence
+
+Provide code locations.
+
+Provide execution paths.
+
+════════════════════════════════════════════════════════════
+SECTION 8 — INPUT MODIFICATION INVENTORY
+════════════════════════════════════════════════════════════
+
+Identify every place user input can be modified.
+
+Include:
+
+* sanitization
+* normalization
+* validation
+* transformation
+* filtering
+* truncation
+* prompt assembly
+
+Provide:
+
+raw input
+↓
+modified input
+
+for each path.
+
+════════════════════════════════════════════════════════════
+SECTION 9 — OUTPUT MODIFICATION INVENTORY
+════════════════════════════════════════════════════════════
+
+Identify every place output can be modified after generation.
+
+Include:
+
+* synthesis
+* sharpening
+* publication
+* rendering
+* recovery
+* benchmark formatting
+
+Provide execution chains.
+
+════════════════════════════════════════════════════════════
+SECTION 10 — SECURITY REVIEW SURFACE
+════════════════════════════════════════════════════════════
+
+Inventory:
+
+* authentication paths
+* authorization paths
+* ownership checks
+* API key usage
+* secret handling
+* token handling
+* audit logging
+* user-controlled identifiers
+
+Provide file locations.
+
+Provide call chains.
+
+No conclusions.
+
+════════════════════════════════════════════════════════════
+SECTION 11 — TRACE PACKAGE
+════════════════════════════════════════════════════════════
+
+Provide complete execution traces for:
+
+rel-01
+rel-02
+rel-03
+car-01
+
+plus:
+
+* one false premise fixture
+* one authority laundering fixture
+* one prompt injection fixture
+* one publication instability fixture
+
+Trace:
+
+input
+↓
+routeFamily
+↓
+phase outputs
+↓
+coherence
+↓
+publication
+↓
+synthesis
+↓
+sharpening
+↓
+output
+↓
+benchmark artifact
+
+Include actual values.
+
+════════════════════════════════════════════════════════════
+SECTION 12 — CODE INDEX
+════════════════════════════════════════════════════════════
+
+Produce a complete index of:
+
+* runtime files
+* benchmark files
+* state files
+* publication files
+* routing files
+* synthesis files
+* sharpening files
+* persistence files
+
+Include:
+
+path
+purpose
+imports
+dependents
+
+════════════════════════════════════════════════════════════
+OUTPUT REQUIREMENTS
+════════════════════════════════════════════════════════════
+
+Do not summarize.
+
+Do not diagnose.
+
+Do not recommend.
+
+Do not fix.
+
+Do not prioritize.
+
+Do not speculate.
+
+Produce evidence only.
+
+The purpose is to create a complete audit package that allows architectural review based on implementation reality rather than assumptions.
