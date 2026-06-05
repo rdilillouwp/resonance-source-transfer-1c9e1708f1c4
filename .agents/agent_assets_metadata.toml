@@ -3048,3 +3048,9 @@ id = "BHwAKTuSy91kloAuzgbqe"
 uri = "file://benchmark-runtime-drift-audit.json"
 type = "unspecified"
 title = "Benchmark Runtime Drift Audit — Gap Table + Narrative Report"
+
+[[outputs]]
+id = "TvlyoNO_Q_jIPKKQa5SMB"
+uri = "file://.local/resonance-runtime-audit-2026-06-05.md"
+type = "text"
+title = "RESONANCE Runtime Audit — 2026-06-05 (Full Bug Inventory)"
