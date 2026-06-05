@@ -13,7 +13,7 @@ description: Key bugs found across 7 rounds of 84 parallel behavioral explores o
 
 **PayPal SSRF — paypal-service.ts**: `cert_url` header passed unvalidated into PayPal verification body. Validate domain is `paypal.com` before use.
 
-**Hardcoded admin password fallback — scripts/showcase-production-run.ts line 22**: `?? "Russ311DiL!110"` — must throw if env var missing.
+**Hardcoded admin password fallback — scripts/showcase-production-run.ts line 22**: hardcoded default password used when env var missing — must throw instead.
 
 **TOTP backup codes in plain text — accounts.recovery_codes JSONB**: must be hashed (bcrypt/argon2) before storage.
 

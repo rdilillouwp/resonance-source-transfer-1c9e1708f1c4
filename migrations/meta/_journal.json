@@ -533,6 +533,13 @@
       "when": 1781136000000,
       "tag": "0072_add_benchmark_eligible",
       "breakpoints": true
+    },
+    {
+      "idx": 76,
+      "version": "7",
+      "when": 1748908800000,
+      "tag": "0073_claim_objects_evidence_cascade",
+      "breakpoints": true
     }
   ]
 }

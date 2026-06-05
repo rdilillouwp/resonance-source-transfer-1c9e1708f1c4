@@ -1345,7 +1345,7 @@ con broad_term_definitions f broad_term_definitions_session_id_sessions_id_fk: F
 con calibration_profiles f calibration_profiles_invite_code_id_invite_codes_id_fk: FOREIGN KEY (invite_code_id) REFERENCES invite_codes(id)
 con calibration_profiles u calibration_profiles_invite_code_id_unique: UNIQUE (invite_code_id)
 con calibration_profiles p calibration_profiles_pkey: PRIMARY KEY (id)
-con claim_objects f claim_objects_evidence_id_evidence_objects_id_fk: FOREIGN KEY (evidence_id) REFERENCES evidence_objects(id)
+con claim_objects f claim_objects_evidence_id_evidence_objects_id_fk: FOREIGN KEY (evidence_id) REFERENCES evidence_objects(id) ON DELETE CASCADE
 con claim_objects p claim_objects_pkey: PRIMARY KEY (id)
 con claim_weight_adjustments f claim_weight_adjustments_claim_id_evidence_claims_id_fk: FOREIGN KEY (claim_id) REFERENCES evidence_claims(id) ON DELETE CASCADE
 con claim_weight_adjustments p claim_weight_adjustments_pkey: PRIMARY KEY (id)
