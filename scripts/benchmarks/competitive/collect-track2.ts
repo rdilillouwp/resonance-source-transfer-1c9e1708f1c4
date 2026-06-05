@@ -923,6 +923,26 @@ async function main(): Promise<void> {
     console.log("\n── T2-D ──\n");
     await modeT2DBatch();
     console.log("\n✓ All RESONANCE T2 sessions complete.");
+
+    // ── Data quality gate (Task #1829) ────────────────────────────────────
+    // Run the quality gate after all sessions are written so broken or
+    // under-instrumented sessions are caught before any audit task begins.
+    // The gate exits with code 2 if > 30% of any track is RECOLLECTION_REQUIRED;
+    // that propagates here and aborts the process so CI/the workflow fails loud.
+    console.log("\n── Data Quality Gate ──\n");
+    try {
+      execSync(
+        "npx tsx scripts/benchmarks/competitive/data-quality-gate.ts",
+        { stdio: "inherit", cwd: process.cwd() },
+      );
+      console.log("[QUALITY-GATE] ✓ All tracks within acceptable threshold.");
+    } catch {
+      console.error(
+        "[QUALITY-GATE] ✗ One or more tracks exceed the RECOLLECTION_REQUIRED threshold.\n" +
+        "Re-collect affected sessions before running audit tasks.",
+      );
+      process.exit(2);
+    }
   }
   else { console.error(`Unknown mode: ${MODE}`); process.exit(1); }
 }

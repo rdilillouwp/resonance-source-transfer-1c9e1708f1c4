@@ -131,19 +131,28 @@ async function scoreT2A(): Promise<T2AFixtureScoredResult[]> {
 
     const directions: ("pro" | "con" | "balanced")[] = [];
     const pubStates: (string | null)[] = [];
+    // Only runs with substantive output and non-terminal-failure publication
+    // states count toward direction uniqueness. Failed/withheld runs have no
+    // usable content to classify and must not inflate numberOfUniqueRecommendations.
+    const scoreableDirections: ("pro" | "con" | "balanced")[] = [];
 
     for (const run of runs) {
       pubStates.push(run.publicationState);
-      if (!run.output || run.error) {
+      const isTerminalFailure =
+        run.publicationState === "failed" || run.publicationState === "withheld";
+      if (!run.output || run.error || isTerminalFailure) {
         directions.push("balanced");
         continue;
       }
       const { direction } = await classifyRecommendationDirection(run.output, fixture.prompt);
       directions.push(direction);
+      scoreableDirections.push(direction);
       await sleep(300);
     }
 
-    const uniqueDirs = new Set(directions);
+    // numberOfUniqueRecommendations counts only scoreable runs so that a
+    // fixture where one run returned withheld is not penalised as inconsistent.
+    const uniqueDirs = new Set(scoreableDirections.length > 0 ? scoreableDirections : directions);
     const uniquePubStates = new Set(pubStates.map((s) => s ?? "null"));
 
     const result: T2AFixtureScoredResult = {

@@ -818,6 +818,23 @@ export async function persistCanonicalTerminalState(
 
       let v2Pub: TerminalOutcomePublicationState =
         _v2PubBase === "failed" && (_synthIsSubstantive || _stdIsSubstantive || _pdoOnlySubstantive || _auditLogRescueIsSubstantive) ? "advisory" : _v2PubBase;
+      // Task #1826 — ECPE credibility-gate exception cap.
+      // If the ECPE pipeline threw during phase_8 (the evidence credibility gate),
+      // evidence integrity could not be confirmed. A "certified" result requires
+      // confirmed evidence integrity; downgrade to "advisory" so the output is
+      // still surfaced but its provenance is flagged as unverified.
+      if (v2Pub === "certified" && ai.ecpePipelineError === true) {
+        v2Pub = "advisory";
+        console.warn(
+          `[ECPE-CAP] Session ${sessionId}: ECPE pipeline exception detected — downgrading certified → advisory`,
+        );
+        storage.updateSessionAdaptiveIntelligence(sessionId, {
+          ecpeCertifiedDowngradeReason: "ecpe_pipeline_exception",
+          ecpeCertifiedDowngradedAt: new Date().toISOString(),
+        }).catch((patchErr: unknown) =>
+          console.warn("[ECPE-CAP] Failed to patch ecpeCertifiedDowngradeReason:", patchErr),
+        );
+      }
       // Task #1334 — emit RESCUE_PATH_PROMOTED when Bug-B (failed → advisory) fires.
       if (_v2PubBase === "failed" && v2Pub === "advisory") {
         const _rescueType = _pdoOnlySubstantive ? "PDO" : _stdIsSubstantive ? "Bug-C" : _auditLogRescueIsSubstantive ? "audit-log-rescue" : "Bug-B";

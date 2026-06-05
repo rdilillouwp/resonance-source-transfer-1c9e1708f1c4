@@ -2696,11 +2696,15 @@ export class DatabaseStorage implements IStorage {
     const seqCutoff  = new Date(Date.now() - 8 * 60 * 60 * 1000);  // 8 hr for sequential_test sessions
 
     // 1a. User sessions: no phase/synthesis activity in 15+ min (uses lastPhaseCompletedAt, falls back to createdAt)
+    // benchmark_eligible sessions are excluded — they run via automated scripts that
+    // can take much longer than the 15-min silence window, and killing them destroys
+    // the audit evidence that benchmarks exist to collect (Task #1838).
     const staleUserSessions = await db.select({ id: sessions.id })
       .from(sessions)
       .where(and(
         eq(sessions.status, "in_progress"),
         sql`route_profile NOT IN ('test_mode', 'sequential_test')`,
+        sql`NOT COALESCE(benchmark_eligible, FALSE)`,
         sql`COALESCE(last_phase_completed_at, created_at) < ${progressCutoff.toISOString()}`
       ));
 
@@ -3732,6 +3736,22 @@ export class DatabaseStorage implements IStorage {
         publicationReasonCode: fields.publicationReasonCode,
       },
     );
+    // Task #1846 — guard against illegal (publicationState, status) combinations.
+    // "certified" requires a non-failed session status; writing certified onto a
+    // failed session would produce the exact forbidden tuple this contract forbids.
+    // We check here (before the write) so mis-routed calls throw rather than persist.
+    if (fields.publicationState === "certified") {
+      const [_pre1846] = await db
+        .select({ status: sessions.status })
+        .from(sessions)
+        .where(eq(sessions.id, sessionId));
+      if (_pre1846 && _pre1846.status === "failed") {
+        throw new Error(
+          `[storage:updateSessionPublicationState] ILLEGAL_TUPLE — session ${sessionId} has status=failed; ` +
+          `cannot write publicationState=certified (would produce forbidden certified+failed combination).`,
+        );
+      }
+    }
     await db.update(sessions)
       .set({
         publicationState: fields.publicationState,

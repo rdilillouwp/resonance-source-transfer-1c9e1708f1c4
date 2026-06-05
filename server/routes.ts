@@ -4947,6 +4947,21 @@ export async function registerRoutes(
 
         for (const s of activeSessions) {
           if (TERMINAL_STATUSES.has(s.status)) continue;
+
+          // Task #1830 — concurrent write guard.
+          // persistTerminalOutcome() sets terminalStateLocked in adaptiveIntelligence
+          // before committing a terminal write. If this is set, finalization is already
+          // in flight for this session; the watchdog must not race-write over it.
+          // We check the snapshot already in memory (s.adaptiveIntelligence) as a
+          // first-pass guard — if true, the write would be a concurrent duplicate.
+          const _ai1830 = (s.adaptiveIntelligence as Record<string, unknown> | null) ?? {};
+          if (_ai1830.terminalStateLocked === true) {
+            console.log(
+              `[WATCHDOG-RECOVERY] Session ${s.id}: terminalStateLocked=true — skipping (finalization in flight)`,
+            );
+            continue;
+          }
+
           const ageMs = now - new Date(s.createdAt).getTime();
 
           // (B) queued > 5 min
