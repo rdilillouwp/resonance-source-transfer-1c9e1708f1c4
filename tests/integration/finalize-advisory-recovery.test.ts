@@ -258,12 +258,16 @@ describe("Task #1006 — finalizeSession advisory recovery (E2E)", () => {
 
     // Plant the full AI envelope as the delivery gate / gate-fail advisory
     // recovery helper would have written it after detecting R6 failure:
-    //   - finalPublicAnswerSource: "advisory_recovery" — Fix-1 in
-    //     finalization-gate.ts preserves this in aligned.sourceAnswerType
+    //   - finalPublicAnswerSource: "advisory_recovery" — written by
+    //     phase-controller alongside advisoryRecoveryFlaggedForGate.
+    //   - advisoryRecoveryFlaggedForGate: true — the non-V1 signal that
+    //     finalization-gate reads (instead of finalPublicAnswerSource directly)
+    //     to preserve advisory_recovery in aligned.sourceAnswerType.
     //   - decisionRecoveryLog: canonical shape from buildDecisionRecoveryLog
     await storage.updateSessionAdaptiveIntelligence(sessionId, {
       isDecisionSession: true,
       finalPublicAnswerSource: "advisory_recovery",
+      advisoryRecoveryFlaggedForGate: true,
       decisionRecoveryLog: {
         recovery_attempted: true,
         recovery_result: "advisory",
@@ -395,14 +399,17 @@ describe("Task #1006 — finalizeSession advisory recovery (E2E)", () => {
 
     // Plant the full AI envelope as the delivery gate / advisory recovery
     // helper would have written it.
-    //   - finalPublicAnswerSource: "advisory_recovery" so Fix-1 in
-    //     finalization-gate.ts preserves it in aligned.sourceAnswerType and
-    //     persistTerminalOutcome writes it to the mirror.
+    //   - finalPublicAnswerSource: "advisory_recovery" — written by
+    //     phase-controller alongside advisoryRecoveryFlaggedForGate.
+    //   - advisoryRecoveryFlaggedForGate: true — the non-V1 signal that
+    //     finalization-gate reads to preserve advisory_recovery in
+    //     aligned.sourceAnswerType; persistTerminalOutcome mirrors it to the DB.
     //   - decisionRecoveryLog: what recoverDecisionUnderUncertainty would have
     //     stored after successfully producing an advisory artifact.
     await storage.updateSessionAdaptiveIntelligence(sessionId, {
       isDecisionSession: true,
       finalPublicAnswerSource: "advisory_recovery",
+      advisoryRecoveryFlaggedForGate: true,
       decisionRecoveryLog: {
         recovery_attempted: true,
         recovery_result: "advisory",
