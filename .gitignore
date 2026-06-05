@@ -82,3 +82,8 @@ test-output/artifact-quality/
 
 # Generated at build time — contains git SHA and timestamps. Not committed.
 server/build-info.json
+
+# Transient benchmark run output files (re-generated at collection time)
+benchmarks/competitive/track2/t2a/*.json
+benchmarks/competitive/track2/t2d/*.json
+benchmarks/competitive/track2/t2b/*.json
