@@ -110,6 +110,9 @@ export function extractDiagnosticPayload(
     // persisting V1 mirror fields into benchmark artifacts — this is an
     // approved one-way read for archival/analysis, not a runtime consumer.
     // Final answer source
+    // v1-read-allow: benchmark harvester extracts raw diagnostic fields for audit artifact
+    // production — must read the V1 mirror value directly to capture what was persisted,
+    // not the authority-accessor projection (which may differ for legacy sessions).
     finalPublicAnswerSource: str(ai.finalPublicAnswerSource) ?? str(ai.answerSource),
   };
 }

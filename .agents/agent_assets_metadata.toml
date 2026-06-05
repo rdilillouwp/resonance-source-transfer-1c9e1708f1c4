@@ -3054,3 +3054,9 @@ id = "TvlyoNO_Q_jIPKKQa5SMB"
 uri = "file://.local/resonance-runtime-audit-2026-06-05.md"
 type = "text"
 title = "RESONANCE Runtime Audit — 2026-06-05 (Full Bug Inventory)"
+
+[[outputs]]
+id = "XBgXGggMR9shtlojWmIWA"
+uri = "file://RESONANCE_ACTIVE_TASKS_FULL_EXPANSION.md"
+type = "text"
+title = "RESONANCE Active Backlog — Full Expansion Briefing Packet (17 tasks)"
