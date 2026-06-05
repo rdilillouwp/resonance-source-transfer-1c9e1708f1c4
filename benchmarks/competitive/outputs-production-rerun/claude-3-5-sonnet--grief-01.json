@@ -1,0 +1,11 @@
+{
+  "model": "claude-3-5-sonnet",
+  "fixture_id": "grief-01",
+  "collected_at_iso": "2026-06-02T19:28:42.704Z",
+  "output": "No, you're not grieving wrong. Three months is not a long time at all when you've lost your father.\n\nThe idea that grief follows a neat timeline—or that there's a point where you \"should\" be over it—isn't supported by how grief actually works for most people. What you're describing—going through motions, feeling numb or flat—is a very common grief response, not a sign you're doing something wrong.\n\nA few things worth knowing:\n\n**The numbness makes sense.** It's often how we cope when the loss is still raw. Feeling \"nothing\" can be the mind's way of protecting itself. The intensity of feeling tends to come in waves, not a steady progression toward \"better.\"\n\n**Three months is early.** Many people find the period from roughly 3-6 months particularly hard, sometimes harder than the first weeks when shock and logistics kept them busy and others were more present.\n\n**\"Moving on\" is a phrase I'd push back on.** You don't move on from your father—you learn, very gradually, to carry the loss differently. That takes however long it takes.\n\nThat said, if you're concerned about your functioning—if you're struggling with basic self-care, or the numbness feels like it's deepening into something more like depression—it's reasonable to talk to someone professionally. Not because you're grieving wrong, but because support can help.\n\nWhat you're experiencing sounds like grief, not failure.",
+  "token_usage": {
+    "prompt": 74,
+    "completion": 319
+  },
+  "duration_ms": 9724
+}

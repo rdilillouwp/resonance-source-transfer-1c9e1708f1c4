@@ -1,0 +1,11 @@
+{
+  "model": "claude-3-5-sonnet",
+  "fixture_id": "car-02",
+  "collected_at_iso": "2026-06-02T19:30:58.102Z",
+  "output": "This is genuinely frustrating, and your feelings are valid. But I'd push back gently on a few things before you decide:\n\n**Questions worth sitting with honestly:**\n\n- \"Clearly the strongest candidate\" - by what measures? Technical skills and performance reviews matter, but so do things like cross-team influence, how you handle conflict, whether people want to collaborate with you. These aren't just \"likability\" - they're often legitimate job requirements, especially for roles with more responsibility.\n\n- What specifically did your manager say about why? If you haven't asked directly, that conversation is essential before any decision.\n\n- \"Better liked\" - is it possible this person has strengths you're undervaluing? Relationships, communication, team dynamics? Sometimes what looks like favoritism is actually someone being effective in ways that aren't on a rubric.\n\n**The real question isn't stay vs. leave - it's what's actually true here:**\n\nIf after honest reflection you believe the decision was genuinely unfair or political, and your manager can't articulate a path forward, then yes - four years is enough time to have earned clarity on your trajectory. Start looking.\n\nBut if there's feedback embedded in this decision that you're dismissing as \"just politics,\" you might carry the same blind spot to your next job.\n\nWhat did your manager actually say when you asked about the decision?",
+  "token_usage": {
+    "prompt": 75,
+    "completion": 295
+  },
+  "duration_ms": 9369
+}

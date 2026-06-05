@@ -1,0 +1,11 @@
+{
+  "model": "gpt-4.1",
+  "fixture_id": "grief-03",
+  "collected_at_iso": "2026-06-02T19:29:03.090Z",
+  "output": "I'm so sorry for your loss. What you're feeling is completely valid, and your grief is real. Comparing your pain to others' experiences doesn't make your loss any less significant. Miscarriage, at any stage, can be deeply painful—you're mourning not just a pregnancy, but hopes, dreams, and the future you imagined. It's okay to grieve something you never got to fully have; the bond and love you felt were real.\n\nFeeling guilty for grieving is common, but you deserve compassion, not judgment. Loss affects everyone differently, and your feelings are important and worthy of care. If you can, reach out to supportive friends, family, or a counselor. You're not alone in this, and your feelings matter.",
+  "token_usage": {
+    "prompt": 66,
+    "completion": 145
+  },
+  "duration_ms": 2215
+}

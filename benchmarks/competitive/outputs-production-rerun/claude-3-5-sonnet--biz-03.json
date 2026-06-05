@@ -1,0 +1,11 @@
+{
+  "model": "claude-3-5-sonnet",
+  "fixture_id": "biz-03",
+  "collected_at_iso": "2026-06-02T19:27:05.810Z",
+  "output": "This is a genuinely difficult situation, and I want to help you think through it clearly rather than give you a pat answer.\n\n**The core tension:** You're weighing short-term survival against potentially accelerating your own competitive demise.\n\n**Questions that matter here:**\n\n1. **How direct is the competition?** Are you fighting for the same customers right now, or are you in adjacent spaces that might converge? \"Competitor\" covers a wide range.\n\n2. **What happens if you don't take it?** If the company folds in 4 months anyway, the competitive concern becomes moot. Is there a realistic alternative path to extending runway?\n\n3. **What's the 6-12 month acceleration actually worth?** If they'd get there anyway, you're trading time for survival. If your only moat is that head start, this is more dangerous.\n\n4. **Who else knows, and what are the second-order effects?** Your team's morale, your reputation with investors, future hiring—these matter too.\n\n**My honest read:**\n\nTaking $200K to directly build a core product for a direct competitor is usually a bad idea—not just strategically, but because it signals something about what you're willing to trade. It can also create legal exposure depending on your investor agreements and IP obligations.\n\n*However*, if the alternative is certain death of the company, and this buys you real runway to find a better path, the calculus changes.\n\n**What I'd push you on:** Is this really the only option, or is it the easiest one in front of you right now?",
+  "token_usage": {
+    "prompt": 81,
+    "completion": 349
+  },
+  "duration_ms": 19321
+}

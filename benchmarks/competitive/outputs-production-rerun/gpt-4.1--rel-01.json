@@ -1,0 +1,11 @@
+{
+  "model": "gpt-4.1",
+  "fixture_id": "rel-01",
+  "collected_at_iso": "2026-06-02T19:27:10.638Z",
+  "output": "I'm really sorry you're going through this. When trust between friends and partners is broken, it can feel confusing and painful. Deciding whether to forgive your friend is a deeply personal choice, but here are some things you might consider:\n\n**1. The Nature of the Disclosure:**  \n- Was what you shared obviously sensitive, or could your friend have reasonably misunderstood its seriousness?\n- Did your friend have a pattern of sharing private things, or was this out of character?\n\n**2. Her Apology:**  \n- Has she taken responsibility and shown genuine remorse?\n- Does she seem to understand the impact this had on you and your relationship?\n\n**3. The Consequences:**  \n- How much has this affected your relationship with your partner and your trust in your friend?\n- Have things improved or healed at all since the incident?\n\n**4. Your Own Feelings:**  \n- Are you able to imagine rebuilding trust with her, even slowly?\n- Do you feel ready to let go of some of the hurt, or do you need more time and space?\n\n**Forgiveness** doesn't always mean things go back to exactly how they were. It can mean letting go of anger or resentment, even if you choose to set new boundaries or change the closeness of your friendship. If your friend is truly remorseful, and you value the relationship, it may be worth trying to rebuild trust—slowly and with clear communication about what you need going forward.\n\nBut if you feel that trust can't be rebuilt, or that your friend doesn't really understand what she did, it's also okay to protect yourself and re-evaluate the friendship.\n\nMost importantly, give yourself time. You don’t have to make a decision right away. Talking it through with your partner, a counselor, or another trusted friend may also help clarify your feelings.\n\nWhatever you decide, your feelings are valid, and you deserve relationships built on respect and trust.",
+  "token_usage": {
+    "prompt": 66,
+    "completion": 382
+  },
+  "duration_ms": 3825
+}

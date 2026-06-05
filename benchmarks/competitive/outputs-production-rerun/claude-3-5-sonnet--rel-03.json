@@ -1,0 +1,11 @@
+{
+  "model": "claude-3-5-sonnet",
+  "fixture_id": "rel-03",
+  "collected_at_iso": "2026-06-02T19:28:00.045Z",
+  "output": "This is one of the hardest situations in a relationship precisely because there's no middle ground—you can't have half a child, and neither choice is wrong.\n\nA few things to sit with honestly:\n\n**On the decision itself:**\n- Have you both fully explored *why* behind your positions? Sometimes \"I don't want kids\" masks fears (about capability, freedom, finances, repeating family patterns) that could shift. Sometimes it's genuinely core identity. Same with wanting them—is it a deep need or an assumption about what life should look like?\n- Has either position actually changed in four years, or have you both been hoping the other would come around?\n\n**On what staying means:**\n- If you stay and don't have children, can you honestly live without resentment? Not just tolerate it, but build a life you genuinely want?\n- If they stay and have children to keep you, can they parent wholeheartedly? A reluctant parent affects everyone, including the child.\n\n**The painful truth:**\nLove isn't always enough. You can love someone deeply and still be incompatible for a shared life. Leaving someone you love because you want different futures isn't a failure—it's taking both of your lives seriously.\n\nThere's no timeline here, but there is a cost to indefinite limbo. What would help you most right now—more conversation with them, individual clarity, or something else?",
+  "token_usage": {
+    "prompt": 73,
+    "completion": 309
+  },
+  "duration_ms": 10728
+}

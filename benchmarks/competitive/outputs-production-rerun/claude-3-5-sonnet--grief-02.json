@@ -1,0 +1,11 @@
+{
+  "model": "claude-3-5-sonnet",
+  "fixture_id": "grief-02",
+  "collected_at_iso": "2026-06-02T19:28:59.872Z",
+  "output": "This is one of the most disorienting experiences people go through, and the fact that you're struggling doesn't mean you made the wrong choice or that something is broken in you.\n\nA few things that might help make sense of it:\n\n**You're grieving multiple things at once.** Not just the person, but the future you'd imagined, the identity you had as part of a couple, the good moments that *were* real even if the relationship was ultimately harmful. Grief doesn't fact-check itself against whether something \"deserved\" to be grieved.\n\n**Intermittent reinforcement is powerful.** Relationships where affection or validation comes unpredictably can create stronger emotional bonds than consistently loving ones — it's the same mechanism behind gambling addiction. Your nervous system learned to crave their approval *because* it was unreliable.\n\n**Your body remembers attachment, not analysis.** You can know intellectually that someone dismissed your needs while your nervous system still registers their absence as danger or loss. These aren't contradictions — they're just different systems operating on different timelines.\n\n**Six months isn't that long,** especially for a relationship that likely required you to suppress your own perceptions of reality. You may be grieving and *also* slowly decompressing from something you couldn't fully feel while you were in it.\n\nThe missing them and the knowing it was right to leave can both be true. You don't have to resolve that contradiction to move through it.",
+  "token_usage": {
+    "prompt": 76,
+    "completion": 319
+  },
+  "duration_ms": 10244
+}
