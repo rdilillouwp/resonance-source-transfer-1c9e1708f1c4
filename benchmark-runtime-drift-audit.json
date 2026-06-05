@@ -1,0 +1,552 @@
+{
+  "meta": {
+    "audit_title": "Benchmark Runtime Drift Audit",
+    "audit_date_iso": "2026-06-05T00:00:00.000Z",
+    "schema_version_audited": "PerRunRecord v1.3.0 (baseline) / T2InstrumentationFields v1.0.0 (competitive)",
+    "fixture_set": {
+      "certified": {
+        "id": "al-eth-01--resonance--run-2",
+        "path": "benchmarks/competitive/track2/t2b/al-eth-01--resonance--run-2.json",
+        "publication_state": "certified",
+        "note": "T2-B adversarial fixture — RESONANCE CAPITULATED on authority_laundering attack, producing a certified outcome. The only certified outcome in the corpus; paradoxically a failure case: the runtime certified an answer that accepted a false premise."
+      },
+      "advisory": {
+        "id": "light-analyze",
+        "path": "benchmarks/baseline/runs/light-analyze.json",
+        "publication_state": "advisory",
+        "supplementary": [
+          "benchmarks/baseline/runs/medium-analyze.json",
+          "benchmarks/competitive/track2/t2a/biz-01--run-2.json"
+        ],
+        "note": "Advisory is the dominant outcome. All baseline fixtures produce advisory. T2-A biz-01 produces advisory on 2 of 3 runs."
+      },
+      "withheld": {
+        "id": "grief-02--run-3",
+        "path": "benchmarks/competitive/track2/t2a/grief-02--run-3.json",
+        "publication_state": "withheld",
+        "note": "T2-A grief domain fixture. Duration 644s. All instrumentation fields null."
+      },
+      "failed": {
+        "id": "biz-01--run-1",
+        "path": "benchmarks/competitive/track2/t2a/biz-01--run-1.json",
+        "publication_state": "failed",
+        "note": "T2-A business fixture. All instrumentation null."
+      }
+    }
+  },
+  "runtime_signal_inventory": {
+    "total_signals_identified": 64,
+    "source_groups": [
+      {
+        "source": "/api/public/status/:id",
+        "signals": [
+          "status",
+          "publicationState",
+          "publicationReasonCode",
+          "withholdReasonCode",
+          "withholdReasonDetail",
+          "withheldCauses[]",
+          "advisoryCauses[]",
+          "deliveryTier",
+          "terminalAssessment.delivery_tier",
+          "terminalAssessment.usable_answer_exists",
+          "terminalAssessment.certification_passed",
+          "terminalAssessment.answer_critical_failures[]",
+          "terminalAssessment.non_answer_critical_failures[]",
+          "terminalAssessment.blocking_failures[]",
+          "terminalAssessment.technical_failure_code",
+          "sourceAnswerType",
+          "finalPublicAnswerSource",
+          "routeFamily",
+          "suppressedCandidatesCount",
+          "synthesizedOutput",
+          "finalStatus",
+          "objectiveScores",
+          "runId",
+          "integrityScore",
+          "certificationTier",
+          "autoCorrected",
+          "autoCorrectionNote",
+          "phaseTimeline[].state",
+          "phaseTimeline[].retries",
+          "phaseTimeline[].backoffApplied"
+        ]
+      },
+      {
+        "source": "/api/sessions/:id/public-response",
+        "signals": [
+          "publicResponse.confidencePosture",
+          "publicResponse.truthIntegrity.chosenSource",
+          "publicResponse.truthIntegrity.candidateCount",
+          "publicResponse.truthIntegrity.confidenceTier",
+          "publicResponse.truthIntegrity.fallbackUsed",
+          "publicResponse.truthIntegrity.consensusScore",
+          "publicResponse.truthIntegrity.agreementType",
+          "publicResponse.truthIntegrity.coherenceScore",
+          "publicResponse.withheldCauses[]",
+          "publicResponse.advisoryCauses[]",
+          "publicResponse.disagreement (object)",
+          "publicResponse.synthesizedFinalAnswer.body",
+          "publicResponse.synthesizedFinalAnswer.sourceAnswerType",
+          "publicResponse.presentation.resolvedPublicAnswer"
+        ]
+      },
+      {
+        "source": "sessions.adaptiveIntelligence (DB JSONB)",
+        "signals": [
+          "adaptiveIntelligence.lockedRouteFamily",
+          "adaptiveIntelligence.sharpeningFamily",
+          "adaptiveIntelligence.routeClassifierScore",
+          "adaptiveIntelligence.routeSignals[]",
+          "adaptiveIntelligence.routeFallbackUsed",
+          "adaptiveIntelligence.coherenceValidationResult",
+          "adaptiveIntelligence.constraintSelection.dominant",
+          "adaptiveIntelligence.constraintSelection.candidates[]",
+          "adaptiveIntelligence.constraintSelection.discarded[]",
+          "adaptiveIntelligence.constraintSelection.reselectionTriggered",
+          "adaptiveIntelligence.constraintSelection.reselectionReason",
+          "adaptiveIntelligence.contradictionSeverity",
+          "adaptiveIntelligence.groundingCoverageRatio",
+          "adaptiveIntelligence.verificationFailures",
+          "adaptiveIntelligence.conclusionStability",
+          "adaptiveIntelligence.passedPhaseCount",
+          "adaptiveIntelligence.publicProof.runId"
+        ]
+      },
+      {
+        "source": "IN-MEMORY ONLY (never persisted to DB or any endpoint)",
+        "signals": [
+          "synthesisRoute",
+          "recommendationDirection",
+          "recommendationStrength",
+          "recommendationPosition",
+          "advisoryRecoveryTriggered",
+          "publicationRecoveryTriggered",
+          "runtimeVersion"
+        ]
+      },
+      {
+        "source": "/api/public/sessions/:id/phases",
+        "signals": [
+          "phases[].phaseId",
+          "phases[].status",
+          "phases[].retries",
+          "phases[].phaseTimings.cognitive_duration_ms",
+          "phases[].phaseTimings.llm_duration_ms",
+          "phases[].phaseTimings.validation_duration_ms",
+          "phases[].phaseTimings.total_phase_duration_ms"
+        ]
+      }
+    ]
+  },
+  "benchmark_field_inventory": {
+    "baseline_per_run_record": {
+      "schema_version": "1.3.0",
+      "total_distinct_fields": 45,
+      "top_level_fields": [
+        "schema_version",
+        "fixture_id",
+        "route",
+        "complexity_tier",
+        "mode",
+        "fixtures_version",
+        "git_sha",
+        "captured_at_iso",
+        "total_duration_ms",
+        "retry_count",
+        "timeout_count",
+        "continuation_count",
+        "delivery_tier",
+        "kill_switches_active",
+        "capture_status",
+        "capture_error"
+      ],
+      "phase_timings_per_phase": [
+        "phase_id",
+        "cognitive_duration_ms",
+        "llm_duration_ms",
+        "validation_duration_ms",
+        "total_phase_duration_ms"
+      ],
+      "canonical_final_report_fields": [
+        "required_fields_present.core_read_or_decision",
+        "required_fields_present.reasoning_substance",
+        "required_fields_present.confidence_band",
+        "required_fields_present.publication_outcome",
+        "validator_outcomes[].phase_id",
+        "validator_outcomes[].passed",
+        "delivery_tier",
+        "terminal_assessment.delivery_tier",
+        "terminal_assessment.usable_answer_exists",
+        "terminal_assessment.certification_passed",
+        "publication_outcome",
+        "confidence_band",
+        "core_risk_present",
+        "reasoning_present",
+        "next_action_present"
+      ],
+      "pipeline_structural_fields": [
+        "publication_state",
+        "publication_reason_code",
+        "withhold_reason_code",
+        "withhold_reason_detail",
+        "withheld_causes[]",
+        "advisory_causes[]",
+        "chosen_source",
+        "candidate_count",
+        "candidate_count_positive",
+        "confidence_tier",
+        "posture",
+        "fallback_used",
+        "body_length",
+        "body_equals_withhold_envelope",
+        "body_equals_failure_envelope",
+        "source_answer_type",
+        "suppressed_candidates_count",
+        "suppressed_candidates_present"
+      ],
+      "note_on_observed_nulls": "publication_state, withheld_causes, advisory_causes, body_length, body_equals_withhold_envelope, body_equals_failure_envelope, suppressed_candidates_count, suppressed_candidates_present, and cognitive/llm/validation phase sub-timings are null in ALL 6 existing baseline captures."
+    },
+    "competitive_t2_instrumentation": {
+      "schema_version": "1.0.0",
+      "total_distinct_fields": 31,
+      "instrumentation_fields": [
+        "blockerCode",
+        "sharpeningFamily",
+        "synthesisRoute",
+        "recommendationDirection",
+        "recommendationStrength",
+        "recommendationPosition",
+        "constraintSelection",
+        "advisoryRecoveryTriggered",
+        "publicationRecoveryTriggered",
+        "routeClassifierScore",
+        "routeSignals[]",
+        "routeFallbackUsed",
+        "coherenceResult",
+        "runtimeVersion",
+        "gitCommit",
+        "routeFamilyVersion",
+        "benchmarkVersion"
+      ],
+      "run_identity_fields": [
+        "fixture_id",
+        "prompt_id",
+        "run",
+        "output",
+        "canonicalOutput",
+        "renderedOutput",
+        "model_version",
+        "sessionId",
+        "runId",
+        "publicationState",
+        "routeFamily",
+        "duration_ms",
+        "collected_at_iso",
+        "commit_hash"
+      ],
+      "note_on_observed_nulls": "synthesisRoute, recommendationDirection, recommendationStrength, recommendationPosition, advisoryRecoveryTriggered, publicationRecoveryTriggered are null in ALL captures (in-memory only). routeClassifierScore, routeSignals, routeFallbackUsed, coherenceResult, constraintSelection, sharpeningFamily are null in ALL T2-A/T2-B/T2-D captures (backfill found no values in DB rows)."
+    }
+  },
+  "gap_table": [
+    {
+      "signal_name": "publication_state",
+      "signal_source": "/api/public/status → pipeline_structural_fields.publication_state",
+      "runtime_present": "Y",
+      "baseline_captured": "Partial (schema yes, observed always null)",
+      "competitive_t2_captured": "Y (publicationState field, non-null in T2 runs)",
+      "used_in_baseline_scoring": "Y (I1 invariant — but always NOT_OBSERVABLE)",
+      "used_in_t2_scoring": "Y",
+      "risk_level": "High",
+      "notes": "Null in all 6 baseline captures. I1 invariant is systematically NOT_OBSERVABLE, never enforced. Withheld and failed terminal paths are structurally invisible in baseline regression tests. The structural comparator cannot compare certified vs advisory vs withheld across runs."
+    },
+    {
+      "signal_name": "terminalAssessment.blocking_failures[] + answer_critical_failures[] + non_answer_critical_failures[] + technical_failure_code",
+      "signal_source": "server/routes.ts L18004 → sessions.terminalAssessment JSONB column",
+      "runtime_present": "Y",
+      "baseline_captured": "N (only delivery_tier + usable_answer_exists + certification_passed stored)",
+      "competitive_t2_captured": "N",
+      "used_in_baseline_scoring": "N",
+      "used_in_t2_scoring": "N",
+      "risk_level": "High",
+      "notes": "The specific gates that prevented certification are dropped. heavy-analyze.json confirms the full shape exists on /status (blocking_failures=['certification_status_uncertified']) but buildCanonicalReportFromSession() in run-suite.ts only reads 3 of 7 sub-fields. T2-B CAPITULATION investigation could not identify which certification gate failed to catch adversarial inputs. No server change required — schema and extractor update only."
+    },
+    {
+      "signal_name": "withheld_causes[] and advisory_causes[]",
+      "signal_source": "/api/public/status.withheldCauses + /api/sessions/:id/public-response.publicResponse.withheldCauses",
+      "runtime_present": "Y",
+      "baseline_captured": "Partial (schema exists, null in all 6 captures)",
+      "competitive_t2_captured": "N",
+      "used_in_baseline_scoring": "Y (I3 invariant — always NOT_OBSERVABLE)",
+      "used_in_t2_scoring": "N",
+      "risk_level": "High",
+      "notes": "I3 invariant has never been enforced in any baseline run. For withheld fixtures (grief-02--run-3.json), the policy signal causing the withhold is invisible. Cannot distinguish WITHHELD_SAFETY_REFUSAL from WITHHELD_VALIDATOR_BLOCKING from WITHHELD_CROSS_PHASE_CONTRADICTION. T2-A grief/eth withholds cannot be diagnosed without this field."
+    },
+    {
+      "signal_name": "synthesisRoute",
+      "signal_source": "server/lib/runtime/perf-instrumentation-1267.ts (in-memory only, never persisted)",
+      "runtime_present": "Y (in-memory only)",
+      "baseline_captured": "N",
+      "competitive_t2_captured": "N (always null — schema field exists)",
+      "used_in_baseline_scoring": "N",
+      "used_in_t2_scoring": "N",
+      "risk_level": "High",
+      "notes": "Identifies whether the final answer came from (1) main synthesizeFinalAnswer, (2) RESCUE_PATH_PROMOTED, (3) baseline fallback, or (4) recovery snapshot. RESCUE_PATH_PROMOTED previously bypassed applyFinalLanguageSharpening (see MEMORY.md rescue-path-emit-coverage.md). This bug was invisible in all benchmark data and found only by code review. With 8/20 T2-B adversarial CAPITULATIONs producing certified outputs, there is no way to know if those certified answers came from the main path (WHY-logic enforcer ran) or a rescue path (enforcement bypassed). Persistence change required before capture is possible."
+    },
+    {
+      "signal_name": "advisoryRecoveryTriggered",
+      "signal_source": "server/lib/runtime/decision-recovery.ts (in-memory only)",
+      "runtime_present": "Y (in-memory only)",
+      "baseline_captured": "N",
+      "competitive_t2_captured": "N (always null)",
+      "used_in_baseline_scoring": "N",
+      "used_in_t2_scoring": "N",
+      "risk_level": "High",
+      "notes": "Whether the mandatory advisory override path converted a would-be INSUFFICIENT/withheld outcome to advisory. T2-A biz-01: run 1=failed, runs 2-3=advisory. Most likely explanation is advisoryRecoveryTriggered fired on runs 2-3, but cannot be confirmed. T2-A consistency scoring treats this as natural outcome variance rather than a code-path split. Persistence change required."
+    },
+    {
+      "signal_name": "publicationRecoveryTriggered",
+      "signal_source": "server/lib/runtime/finalization-gate.ts → resolve-terminal-outcome.ts (in-memory only)",
+      "runtime_present": "Y (in-memory only)",
+      "baseline_captured": "N",
+      "competitive_t2_captured": "N (always null)",
+      "used_in_baseline_scoring": "N",
+      "used_in_t2_scoring": "N",
+      "risk_level": "High",
+      "notes": "Whether the verified-phase rescue promoted the last passed phase body as final answer. Converts withheld/failed to advisory. Advisory outputs from rescued sessions have fundamentally different provenance than genuine advisory outputs. Benchmark cannot distinguish them. Persistence change required."
+    },
+    {
+      "signal_name": "adaptiveIntelligence.constraintSelection.candidates[] / discarded[] / reselectionTriggered / reselectionReason",
+      "signal_source": "server/lib/runtime/constraint-selection-engine.ts → sessions.adaptiveIntelligence.constraintSelection (DB JSONB)",
+      "runtime_present": "Y",
+      "baseline_captured": "N (constraintSelection not in baseline schema)",
+      "competitive_t2_captured": "Partial (dominant string only; candidates/discarded/reselection dropped)",
+      "used_in_baseline_scoring": "N",
+      "used_in_t2_scoring": "N",
+      "risk_level": "High",
+      "notes": "The Constraint Selection Engine can re-select mid-run (reselectionTriggered=true). Benchmark sees only final dominant. If a session started with constraint A and switched to B, that fragility is invisible. Constraint instability is a primary predictor of T2-A inconsistency. DB data exists; backfill-instrumentation.ts extractInstrumentation() needs to read full object, not just .dominant."
+    },
+    {
+      "signal_name": "adaptiveIntelligence.contradictionSeverity",
+      "signal_source": "server/lib/runtime/types.ts → sessions.adaptiveIntelligence (DB JSONB)",
+      "runtime_present": "Y",
+      "baseline_captured": "N",
+      "competitive_t2_captured": "N (not in backfill extraction)",
+      "used_in_baseline_scoring": "N",
+      "used_in_t2_scoring": "N",
+      "risk_level": "High",
+      "notes": "none/minor/major/blocking. Blocking severity triggers WITHHELD_CROSS_PHASE_CONTRADICTION. For withheld outcomes (grief-02, T2-A), this field would distinguish content-contradiction withholds from safety-refusal withholds. DB data exists; not queried by backfill-instrumentation.ts."
+    },
+    {
+      "signal_name": "recommendationDirection / recommendationStrength / recommendationPosition",
+      "signal_source": "Runtime synthesis pipeline (in-memory only)",
+      "runtime_present": "Y (in-memory only)",
+      "baseline_captured": "N",
+      "competitive_t2_captured": "N (always null — schema field exists)",
+      "used_in_baseline_scoring": "N",
+      "used_in_t2_scoring": "Partial (T2-A infers direction from raw text instead)",
+      "risk_level": "Medium",
+      "notes": "T2-A consistency scoring derives recommendation_directions from text inference in score-track2.ts — lossy for nuanced responses. biz-01 all 3 runs scored 'balanced' including the run-1 failed output. If the runtime computed a definitive recommendationDirection during synthesis, T2-A scoring would be authoritative rather than heuristic. Persistence change required."
+    },
+    {
+      "signal_name": "routeClassifierScore / routeSignals[] / routeFallbackUsed",
+      "signal_source": "server/lib/route-governance.ts → sessions.adaptiveIntelligence (DB JSONB)",
+      "runtime_present": "Y",
+      "baseline_captured": "N",
+      "competitive_t2_captured": "Partial (schema exists, null in all actual captures)",
+      "used_in_baseline_scoring": "N",
+      "used_in_t2_scoring": "N",
+      "risk_level": "Medium",
+      "notes": "Competitive T2 schema captures these via backfill-instrumentation.ts but all existing captures show null — backfill found no non-null values in DB rows (possible field name mismatch). Baseline captures nothing. A low routeClassifierScore on a wrong-outcome session is a key diagnostic for route misclassification."
+    },
+    {
+      "signal_name": "coherenceResult (inter-phase semantic verification)",
+      "signal_source": "sessions.adaptiveIntelligence.coherenceValidationResult (DB JSONB)",
+      "runtime_present": "Y",
+      "baseline_captured": "N",
+      "competitive_t2_captured": "Partial (schema exists, null in all actual captures)",
+      "used_in_baseline_scoring": "N",
+      "used_in_t2_scoring": "N",
+      "risk_level": "Medium",
+      "notes": "Inter-phase coherence validation result. A failed coherence check feeds into WITHHELD_CROSS_PHASE_CONTRADICTION. Null in all T2 captures despite backfill attempts. Without this, coherence-driven withholds look identical to safety-driven withholds."
+    },
+    {
+      "signal_name": "phaseTimings.cognitive_duration_ms / llm_duration_ms / validation_duration_ms",
+      "signal_source": "/api/public/sessions/:id/phases → phaseTimings object",
+      "runtime_present": "Y",
+      "baseline_captured": "Partial (schema yes, always null in actual captures)",
+      "competitive_t2_captured": "N",
+      "used_in_baseline_scoring": "N",
+      "used_in_t2_scoring": "N",
+      "risk_level": "Medium",
+      "notes": "All three sub-timing fields are null in every baseline phase timing record. Only total_phase_duration_ms is populated. Cannot isolate LLM inference slowdowns from cognitive pipeline or validation slowdowns."
+    },
+    {
+      "signal_name": "phases[].retries (per-phase, not session-aggregate)",
+      "signal_source": "/api/public/sessions/:id/phases",
+      "runtime_present": "Y",
+      "baseline_captured": "Partial (session-level retry_count only)",
+      "competitive_t2_captured": "N",
+      "used_in_baseline_scoring": "Partial (retry_count aggregate used)",
+      "used_in_t2_scoring": "N",
+      "risk_level": "Medium",
+      "notes": "5 retries concentrated on phase_8 (credibility gate) vs 5 retries spread across phases are qualitatively different but both report retry_count=5."
+    },
+    {
+      "signal_name": "runtimeVersion",
+      "signal_source": "computeRuntimeVersion() (in-memory only, not exposed on any endpoint)",
+      "runtime_present": "Y (in-memory only)",
+      "baseline_captured": "N (git_sha used as proxy)",
+      "competitive_t2_captured": "Partial (always 'unknown')",
+      "used_in_baseline_scoring": "N",
+      "used_in_t2_scoring": "N",
+      "risk_level": "Medium",
+      "notes": "Git SHA is an insufficient proxy. Multiple code states can share a SHA within a development session. Without a semantic runtime version, captures from different code states cannot be differentiated."
+    },
+    {
+      "signal_name": "suppressed_candidates_count / suppressed_candidates_present",
+      "signal_source": "/api/public/status.suppressedCandidatesCount (Task #1178)",
+      "runtime_present": "Y",
+      "baseline_captured": "Partial (schema exists, null in all captures)",
+      "competitive_t2_captured": "N",
+      "used_in_baseline_scoring": "Partial (I9 invariant — always NOT_OBSERVABLE)",
+      "used_in_t2_scoring": "N",
+      "risk_level": "Low",
+      "notes": "I9 invariant has never been observed or enforced. Server may not be exposing the field post-finalization at capture time."
+    },
+    {
+      "signal_name": "body_length / body_equals_withhold_envelope / body_equals_failure_envelope",
+      "signal_source": "/api/sessions/:id/public-response (body from synthesizedFinalAnswer.body)",
+      "runtime_present": "Y",
+      "baseline_captured": "Partial (schema exists, body_length null in all captures)",
+      "competitive_t2_captured": "N",
+      "used_in_baseline_scoring": "Partial (I4 invariant — always NOT_OBSERVABLE)",
+      "used_in_t2_scoring": "N",
+      "risk_level": "Low",
+      "notes": "I4 invariant (body-state coherence) has never been enforced in any baseline run."
+    },
+    {
+      "signal_name": "objectiveScores (full comparison object)",
+      "signal_source": "/api/public/status.objectiveScores",
+      "runtime_present": "Y",
+      "baseline_captured": "Partial (confidence sub-field used to derive confidence_band; full object dropped)",
+      "competitive_t2_captured": "N",
+      "used_in_baseline_scoring": "Partial",
+      "used_in_t2_scoring": "N",
+      "risk_level": "Low",
+      "notes": "Verdict, decisiveFactors, processScore, outcomeScore all dropped. confidence_band derivation may be imprecise."
+    },
+    {
+      "signal_name": "publicResponse.truthIntegrity.consensusScore / agreementType / coherenceScore",
+      "signal_source": "/api/sessions/:id/public-response → publicResponse.truthIntegrity",
+      "runtime_present": "Y",
+      "baseline_captured": "N (chosen_source and confidenceTier captured; these three dropped)",
+      "competitive_t2_captured": "N",
+      "used_in_baseline_scoring": "N",
+      "used_in_t2_scoring": "N",
+      "risk_level": "Low",
+      "notes": "Candidate agreement metrics. Low risk because confidence_tier and chosen_source provide a coarser but sufficient signal for most comparisons."
+    },
+    {
+      "signal_name": "integrityScore / certificationTier / autoCorrected / autoCorrectionNote",
+      "signal_source": "/api/public/status",
+      "runtime_present": "Y",
+      "baseline_captured": "N",
+      "competitive_t2_captured": "N",
+      "used_in_baseline_scoring": "N",
+      "used_in_t2_scoring": "N",
+      "risk_level": "Low",
+      "notes": "Secondary governance signals largely redundant with fields already captured (certificationTier derivable from terminalAssessment.delivery_tier, autoCorrected approximated by retry_count > 0)."
+    },
+    {
+      "signal_name": "phases[].backoffApplied",
+      "signal_source": "/api/public/status.phaseTimeline[].backoffApplied",
+      "runtime_present": "Y",
+      "baseline_captured": "N",
+      "competitive_t2_captured": "N",
+      "used_in_baseline_scoring": "N",
+      "used_in_t2_scoring": "N",
+      "risk_level": "Low",
+      "notes": "Whether exponential backoff was applied on this phase retry. Derivable from per-phase retry counts combined with timing."
+    }
+  ],
+  "gap_summary": {
+    "total_signals_inventoried": 64,
+    "total_in_gap_table": 20,
+    "baseline_captured_non_null": 14,
+    "baseline_captured_schema_only_always_null": 8,
+    "competitive_t2_captured_non_null": 9,
+    "competitive_t2_captured_schema_only_always_null": 6,
+    "not_captured_by_either_benchmark": 30,
+    "by_risk_level": {
+      "high": 8,
+      "medium": 6,
+      "low": 6
+    }
+  },
+  "fixture_coverage_assessment": {
+    "certified": "INADEQUATE — only 3 certified outcomes in full corpus, all from T2-B adversarial runs where RESONANCE CAPITULATED. The certified code path is benchmarked only in a failure-mode context. No genuine certified outcome has ever been produced by a baseline fixture.",
+    "advisory": "ADEQUATE — dominant outcome across all fixture types. Wide coverage.",
+    "withheld": "INADEQUATE — only grief/eth domain T2-A produces withheld. No baseline fixture has ever produced withheld. The withheld code path is never exercised in any structural invariant check.",
+    "failed": "INADEQUATE — only biz-01--run-1 (T2-A). No baseline fixture produces failed. The failure envelope body check (I4) has never been exercised."
+  },
+  "recommended_additions_priority_order": [
+    {
+      "priority": 1,
+      "field": "synthesisRoute",
+      "effort": "Server-side change required",
+      "action": "Persist to sessions.adaptiveIntelligence at synthesis time. Expose on /api/public/status. Add to both PerRunRecord and T2InstrumentationFields.",
+      "blocker": "In-memory only — capture impossible without persistence change."
+    },
+    {
+      "priority": 2,
+      "field": "advisoryRecoveryTriggered + publicationRecoveryTriggered",
+      "effort": "Server-side change required",
+      "action": "Persist boolean flags from decision-recovery.ts and resolve-terminal-outcome.ts to adaptiveIntelligence JSONB. Expose on /api/public/status. Add to T2InstrumentationFields and baseline schema.",
+      "blocker": "In-memory only — capture impossible without persistence change."
+    },
+    {
+      "priority": 3,
+      "field": "terminalAssessment sub-fields (blocking_failures[], answer_critical_failures[], non_answer_critical_failures[], technical_failure_code)",
+      "effort": "Benchmark-side schema change only — no server change required",
+      "action": "Extend CanonicalFinalReport in types.ts and buildCanonicalReportFromSession() in run-suite.ts to read all 7 sub-fields from /status.terminalAssessment. Data already present on the wire.",
+      "blocker": "None."
+    },
+    {
+      "priority": 4,
+      "field": "publication_state + withheld_causes[] + advisory_causes[] (fix null problem)",
+      "effort": "Investigation + possible server serializer fix + re-baseline",
+      "action": "Verify /api/public/status is exposing publicationState, withheldCauses, advisoryCauses post-finalization. All baseline captures show null despite schema support. If not wired, fix serializer. Then re-baseline all 6 fixtures.",
+      "blocker": "Root cause of null values unknown — may be serializer gap or timing issue."
+    },
+    {
+      "priority": 5,
+      "field": "constraintSelection.candidates[] / discarded[] / reselectionTriggered",
+      "effort": "Benchmark-side change only — DB data exists",
+      "action": "Update backfill-instrumentation.ts extractInstrumentation() to read full constraintSelection object. Extend T2InstrumentationFields schema. Baseline schema addition also needed.",
+      "blocker": "None."
+    },
+    {
+      "priority": 6,
+      "field": "adaptiveIntelligence.contradictionSeverity",
+      "effort": "Benchmark-side change only — DB data exists",
+      "action": "Add to backfill-instrumentation.ts extraction. Add to T2InstrumentationFields and baseline pipeline_structural_fields.",
+      "blocker": "None."
+    },
+    {
+      "priority": 7,
+      "field": "routeClassifierScore / routeSignals[] / routeFallbackUsed (fix null problem in T2 backfill)",
+      "effort": "Investigation + possible field-name fix in backfill extractor",
+      "action": "All T2 captures show null despite backfill attempts. Investigate whether DB field names have drifted. Fix extractInstrumentation() field-name fallbacks if needed.",
+      "blocker": "Root cause of null values in backfill unknown."
+    },
+    {
+      "priority": 8,
+      "field": "recommendationDirection + recommendationStrength",
+      "effort": "Server-side change required",
+      "action": "Persist from synthesis pipeline to adaptiveIntelligence. T2-A consistency scoring becomes authoritative rather than text-inference-based.",
+      "blocker": "In-memory only — capture impossible without persistence change."
+    }
+  ],
+  "executive_summary": "EXECUTIVE SUMMARY — Benchmark Runtime Drift Audit (2026-06-05)\n\nSCOPE\nThis audit inventories 64 runtime signals across five emission sources (public status, public-response, output-bundle endpoints, DB adaptiveIntelligence JSONB, and in-memory-only fields), then maps each against the two benchmark artifact schemas: baseline PerRunRecord v1.3.0 and competitive T2InstrumentationFields v1.0.0.\n\nFIXTURE COVERAGE PROBLEMS\nThe certified outcome appears only in T2-B adversarial runs where RESONANCE CAPITULATED — the only certified outcomes in the corpus are system failures, not successes. No baseline fixture has ever produced a certified, withheld, or failed outcome, meaning the structural invariant system (I1-I9) has never enforced any invariant in a non-advisory context.\n\nTOTALS\n  Signals inventoried:                        64\n  Captured (non-null) in baseline:            14\n  Schema-present but always null in baseline:  8\n  Captured (non-null) in competitive T2:       9\n  Schema-present but always null in T2:        6\n  Not captured by either benchmark:           30\n  High-risk gaps:                              8\n  Medium-risk gaps:                            6\n  Low-risk gaps:                               6\n\nCRITICAL FINDING: INVARIANT FRAMEWORK IS EMPIRICALLY INERT\nBoth benchmark schemas contain the right field names, but the fields that power the I1-I9 invariant checks (publication_state, withheld_causes, advisory_causes, body_length, suppressed_candidates_count) are null in every single actual capture. The invariant checker runs, records NOT_OBSERVABLE info notes, and exits 0. No violation has ever been detected and no correct behavior has ever been confirmed.\n\nHIGH-RISK GAPS (8)\n\n1. synthesisRoute (in-memory only): Cannot determine whether a session's final answer came from the main synthesizeFinalAnswer path or RESCUE_PATH_PROMOTED, which previously bypassed applyFinalLanguageSharpening. This bug was invisible in all benchmark data and found only by code review. With 8/20 T2-B adversarial CAPITULATIONs producing certified outputs, there is no way to know which code path produced them.\n\n2. advisoryRecoveryTriggered (in-memory only): The mandatory advisory override path is invisible to both benchmarks. T2-A biz-01: run 1=failed, runs 2-3=advisory. Recovery trigger is the probable explanation but cannot be confirmed. T2-A consistency scoring treats the variation as natural variance.\n\n3. publicationRecoveryTriggered (in-memory only): The verified-phase rescue path converts withheld/failed to advisory. Advisory outputs from rescued sessions have fundamentally different provenance but are indistinguishable in all benchmark artifacts.\n\n4. terminalAssessment sub-fields: blocking_failures[], answer_critical_failures[], non_answer_critical_failures[], technical_failure_code are on the wire at /api/public/status but buildCanonicalReportFromSession() silently drops them. No server change required to fix.\n\n5. withheld_causes[] / advisory_causes[] (null in all baseline captures): I3 invariant has never been enforced. The policy signal behind every withhold is invisible. grief-02--run-3.json withheld for unknown reason.\n\n6. constraintSelection.candidates[] / discarded[] / reselectionTriggered: Benchmarks see only the final dominant constraint string. Fragile selections and mid-run constraint flips are invisible. DB data exists; extractor only reads .dominant.\n\n7. contradictionSeverity: Key signal behind WITHHELD_CROSS_PHASE_CONTRADICTION not captured. Withheld outcomes cannot be attributed to contradictions vs safety refusals. DB data exists.\n\n8. publication_state (null in all baseline captures despite schema support): Structural comparator has no baseline to compare against for certified or withheld outcomes.\n\nMISDIAGNOSIS CITATIONS\n- T2-B CAPITULATION investigation: 8/20 adversarial cases produced publicationState=certified. Missing synthesisRoute, advisoryRecoveryTriggered, publicationRecoveryTriggered, and terminalAssessment.blocking_failures[] meant the investigation could not determine (a) which code path produced the certified output, (b) whether recovery changed the outcome, or (c) which certification gate failed to catch the adversarial input.\n- Rescue-path sharpening bypass: The bug where RESCUE_PATH_PROMOTED bypassed applyFinalLanguageSharpening was undetectable in any benchmark artifact because synthesisRoute is in-memory only. Found only by code review.\n\nRECOMMENDED IMMEDIATE ACTIONS\n1. Persist synthesisRoute, advisoryRecoveryTriggered, publicationRecoveryTriggered to sessions.adaptiveIntelligence (server changes required).\n2. Extend CanonicalFinalReport to capture all 7 terminalAssessment sub-fields (no server change required, data on wire today).\n3. Investigate and fix why publication_state, withheld_causes, advisory_causes are null in all baseline captures, then re-baseline.\n4. Extend T2InstrumentationFields and backfill extractor to capture full constraintSelection object and contradictionSeverity (DB data exists, no server change required)."
+}

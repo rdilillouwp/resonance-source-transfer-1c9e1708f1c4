@@ -3042,3 +3042,9 @@ id = "wgLtzr60hkLwgP-APOiX-"
 uri = "file://t2a-recommendation-consistency-audit.txt"
 type = "text"
 title = "T2-A Recommendation Consistency Root-Cause Audit"
+
+[[outputs]]
+id = "BHwAKTuSy91kloAuzgbqe"
+uri = "file://benchmark-runtime-drift-audit.json"
+type = "unspecified"
+title = "Benchmark Runtime Drift Audit — Gap Table + Narrative Report"
