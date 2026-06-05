@@ -526,6 +526,13 @@
       "when": 1781049600000,
       "tag": "0071_rename_has_expandable_bed_view",
       "breakpoints": true
+    },
+    {
+      "idx": 75,
+      "version": "7",
+      "when": 1781136000000,
+      "tag": "0072_add_benchmark_eligible",
+      "breakpoints": true
     }
   ]
 }

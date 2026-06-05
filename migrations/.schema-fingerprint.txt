@@ -1112,6 +1112,7 @@ col sessions.baseline_retry_available type=boolean/bool null=NO default=false
 col sessions.baseline_retry_count type=integer/int4 null=NO default=0
 col sessions.baseline_status type=text/text null=YES default=
 col sessions.behavioral_signals type=json/json null=YES default=
+col sessions.benchmark_eligible type=boolean/bool null=YES default=false
 col sessions.clarification_deadline type=timestamp without time zone/timestamp null=YES default=
 col sessions.clarification_question type=text/text null=YES default=
 col sessions.client_ip type=text/text null=YES default=
