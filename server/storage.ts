@@ -2202,7 +2202,8 @@ export class DatabaseStorage implements IStorage {
       if (sessionId) {
         query = query.where(eq(auditLogs.sessionId, sessionId));
       }
-      return await query as AuditLog[];
+      const rows = await query as AuditLog[];
+      return rows;
     }, 3, `getAuditLogs(${sessionId ?? "all"})`);
   }
 

@@ -1215,7 +1215,7 @@ export const evidenceObjects = pgTable("evidence_objects", {
 
 export const claimObjects = pgTable("claim_objects", {
   id: serial("id").primaryKey(),
-  evidenceId: integer("evidence_id").references(() => evidenceObjects.id).notNull(),
+  evidenceId: integer("evidence_id").references(() => evidenceObjects.id, { onDelete: "cascade" }).notNull(),
   claimText: text("claim_text").notNull(),
   claimType: text("claim_type").notNull(),
   sourceAttribution: text("source_attribution"),

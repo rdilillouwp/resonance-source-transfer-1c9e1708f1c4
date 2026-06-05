@@ -1,5 +1,5 @@
 import type { Express, Request, Response, NextFunction } from "express";
-import { createHmac, randomBytes } from "crypto";
+import { createHmac, randomBytes, createHash } from "crypto";
 import { storage } from "./storage";
 import { pool, db } from "./db";
 import { sql } from "drizzle-orm";
@@ -1155,6 +1155,15 @@ async function dispatchParseRun(parseRunId: number, input: string, tier: any, mo
       clientIp: "api",
       inviteCodeId: null,
     });
+
+    // Stamp promptHash so the TERMINALIZATION_GUARD (finalization-gate.ts) does
+    // not fail-close positive outcomes due to missing input-integrity field.
+    // v1 API sessions bypass the normal web-handler intake path that stamps this.
+    await storage.updateSessionAdaptiveIntelligenceField(
+      session.id,
+      "promptHash",
+      createHash("sha256").update(input).digest("hex"),
+    ).catch(err => console.error(`[PROMPT-HASH] Failed to stamp promptHash for session ${session.id}:`, err));
 
     await storage.recordSessionInput(session.id, input, {
       inputLength: input.length,

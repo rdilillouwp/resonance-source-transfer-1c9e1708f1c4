@@ -43,7 +43,7 @@ import {
 import { isSubstantivePublicationOutput } from "./publication-state";
 import { validateEthicsAnswerContract, DOMAIN_HARD_EXCLUSIONS } from "./deep-shield";
 import { isLegacyPhaseBlockedForEthics } from "./ethics-phase-graph";
-import { isHardExcludedPhaseCategory, type RouteFamilyId } from "./route-families";
+import { ROUTE_FAMILIES, isHardExcludedPhaseCategory, type RouteFamilyId } from "./route-families";
 import { getPhaseClassification } from "./phase-classification";
 import { runEthicsQualityGate } from "./ethics-quality-gate";
 import {
@@ -308,7 +308,23 @@ export async function persistCanonicalTerminalState(
       const _guardRouteFamilyUnavailableReason =
         typeof _guardAi.routeFamilyUnavailableReason === "string" &&
         (_guardAi.routeFamilyUnavailableReason as string).length > 0;
-      const _routeFamilyEffectivelyMissing = !_guardRouteFamily && !_guardRouteFamilyUnavailableReason;
+      // General-analysis sessions that were never classified as a decision route
+      // have lockedRouteFamily=null (the classifier returns "unclassified" and we
+      // don't write that string to AI). When synthesis completed successfully
+      // (synthesisStatus="succeeded" + synthesisMs present), the absence of a
+      // routeFamily does NOT indicate the governor was bypassed — it indicates the
+      // session ran as a general/unclassified route all the way through. Treat this
+      // as an implicit routeFamilyUnavailableReason so the guard does not fail-close
+      // a correctly completed session. The explicit stamp from the cognitive block
+      // may not yet be committed to DB when the guard fires (async write ordering),
+      // so we check the synthesis completion evidence as the reliable signal.
+      const _guardSynthSucceeded =
+        _synthStatusValue === "succeeded" &&
+        _guardSynthMs !== null;
+      const _routeFamilyEffectivelyMissing =
+        !_guardRouteFamily &&
+        !_guardRouteFamilyUnavailableReason &&
+        !_guardSynthSucceeded;
 
       // synthesisMs enforcement applies to ALL terminal outcomes.
       // The ONLY full exemption is synthesisStatus === "skipped_with_reason".
@@ -2540,8 +2556,17 @@ export async function computeFinalizationGate(sessionId: number): Promise<Finali
   // so both call sites produce byte-identical bodies for byte-identical
   // inputs — the property pinned by the parity contract test in
   // `tests/contracts/finalization-gate-baseline-lock.test.ts`.
-  const _routeFamilyForGate =
-    (_sessionDomainFamilyForExclusion as RouteFamilyId | null) ?? null;
+  // Sanitize: only pass a routeFamily to the gate when it is a valid
+  // RouteFamilyId present in ROUTE_FAMILIES. Legacy strings such as
+  // "qualitative-advisory" (written by phase-controller for advisory-recovery
+  // sessions) are not RouteFamilyIds — ROUTE_FAMILIES["qualitative-advisory"]
+  // returns undefined, which causes isDeliverableForRouteFamily to return false
+  // for user_partial_answer, making ADES withhold a substantive output.
+  const _routeFamilyForGate: RouteFamilyId | null =
+    (_sessionDomainFamilyForExclusion != null &&
+     (_sessionDomainFamilyForExclusion in ROUTE_FAMILIES))
+      ? (_sessionDomainFamilyForExclusion as RouteFamilyId)
+      : null;
 
   // Task #1218 — UNCONDITIONAL gate routing. The wrapper is invoked on
   // EVERY finalization pass, including the (null, null) candidate

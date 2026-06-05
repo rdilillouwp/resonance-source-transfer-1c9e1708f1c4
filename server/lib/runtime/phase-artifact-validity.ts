@@ -576,8 +576,18 @@ export function computeSynthesisCoverage(
         auditLogId: e.auditLogId,
       });
       if (isRequired) {
-        requiredRejected++;
-        governingRequiredMissing.push(e.phaseId);
+        // "degrade"-severity rejections (e.g. DEGRADED_NOT_SYNTHESIS_ELIGIBLE from
+        // validator_not_passed_best_available) have real substantive output but failed
+        // their per-phase validation gate. They contribute uncertainty — degrading
+        // synthesis to advisory_partial — but do NOT constitute a structural gap that
+        // warrants withhold_structural. Only "withhold" / "fail" severity rejections
+        // on required phases represent a true structural gap in the evidence chain.
+        if (e.eligibility.severity === "degrade") {
+          optionalRejected++;
+        } else {
+          requiredRejected++;
+          governingRequiredMissing.push(e.phaseId);
+        }
       } else {
         optionalRejected++;
       }

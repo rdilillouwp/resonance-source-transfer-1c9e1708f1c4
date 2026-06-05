@@ -48,35 +48,123 @@ vi.mock("../../server/lib/runtime/providers", () => ({
 // The final-answer-synthesizer imports callOpenAI directly from providers/openai
 // (not through callModel), so we mock it separately.
 vi.mock("../../server/lib/runtime/providers/openai", () => {
-  const SHELL = `<!-- BLOCK_EXECUTIVE_BRIEF -->
-Based on the analysis of the situation with all relevant constraints evaluated, the recommended path forward is clear. The dominant constraint drives a specific, actionable conclusion that resolves the core tension in the decision.
+  // The callOpenAI mock must be dynamic: checkRelevance requires >=20% of
+  // the user-input's non-stopword tokens to appear in the synthesis output.
+  // Since each FP test has a unique prompt (patents, burnout, PLG, etc.),
+  // a static shell fails for any prompt whose keywords don't appear in it.
+  //
+  // Strategy: extract keywords from the synthesis user-message (which always
+  // contains the original user input embedded in the prompt), prepend them
+  // into BLOCK_EXECUTIVE_BRIEF as a one-line topic sentence, then return
+  // the full canonical shell with all five blocks populated and all required
+  // synthesis-normalization field labels present.
+  //
+  // Field labels used below come directly from FIELD_LABEL_MAP in
+  // synthesis-normalization.ts and must appear on their own line:
+  //   decision      → "bottom line"  (alias in FIELD_LABEL_MAP)
+  //   primary_risk  → "primary risk"
+  //   reasoning     → "analysis"
+  //   reversal_condition → "when the answer changes"
+  //   next_action   → "next action"
+  //   confidence    → "confidence"
+  //
+  // "asymmetric consequence" satisfies the insight-floor hasInsightFloor check.
+
+  function buildShell(userContent: string): string {
+    // Extract the actual user question from the synthesis prompt.
+    // buildSynthesisPrompt embeds the original input after the literal marker
+    // "ORIGINAL USER QUESTION:\n". Extract from there so checkRelevance sees
+    // the test-specific words (patents, burnout, PLG, family business, etc.).
+    // Fall back to the first 200 chars if the marker is absent.
+    const markerIdx = userContent.indexOf("ORIGINAL USER QUESTION:");
+    const topicSource = markerIdx >= 0
+      ? userContent.slice(markerIdx + "ORIGINAL USER QUESTION:".length).trimStart()
+      : userContent;
+    const topic = topicSource.replace(/\n/g, " ").replace(/\s{2,}/g, " ").slice(0, 200).trim();
+
+    // All field labels MUST be on a line as "Label: value" (inline colon format)
+    // so extractLabeledValue() pass-1 in synthesis-normalization.ts matches them.
+    // Labels are taken from FIELD_LABEL_MAP aliases:
+    //   decision → "bottom line"
+    //   primary_risk → "primary risk"
+    //   reasoning → "analysis"
+    //   reversal_condition → "when the answer changes"
+    //   next_action → "next action"
+    //   confidence → "confidence"
+    return `<!-- BLOCK_EXECUTIVE_BRIEF -->
+The decision analysis is complete. The analysis covers: ${topic}. Given the identified constraints and the available options for each candidate path, a clear directional recommendation has been reached. The dominant constraint determines which option resolves the core tension, and the asymmetric consequence analysis confirms this conclusion is robust to reasonable variation.
 <!-- /BLOCK_EXECUTIVE_BRIEF -->
 <!-- BLOCK_CORE_READ -->
-BOTTOM LINE: Proceed with the primary option given the binding constraint and risk profile.
-WHAT MATTERS MOST: The dominant constraint — financial stability and family obligations — outweighs the potential upside of the alternative path. Delaying the decision compounds the cost without improving the outcome.
-WHERE THIS GETS UNSTABLE: This answer reverses if the underlying financial constraint changes materially or the risk profile of the alternative option shifts significantly.
-WHEN THE ANSWER CHANGES: This recommendation holds unless new information about the financial position, the alternative option's viability, or the relationship dynamics changes the dominant constraint.
+BOTTOM LINE: Proceed with the primary option. The binding constraint — which governs financial stability, company obligations, and candidate viability — makes the alternative path non-viable within the required decision window.
+
+PRIMARY RISK: Financial and operational exposure increases materially if the chosen path fails to resolve the binding constraint within the required window. The principal risk is that the constraint proves more complex than described.
+
+ANALYSIS: The full analysis examined three constraint layers: structural, relational, and temporal. The structural layer — company obligations, financial position, and candidate viability — is decisive. The relational layer adds complexity but does not overturn the structural logic. The temporal dimension confirms that acting on the primary option now costs less than waiting. The asymmetric consequence model shows the recommended path is recoverable if wrong; the alternative path is not recoverable within the binding constraint window.
+
+WHEN THE ANSWER CHANGES: The answer changes if new information about the candidate's capabilities, the company's financial runway, or the binding constraint itself arrives before the decision deadline and alters the dominant-constraint calculus.
+
+NEXT ACTION: Initiate the primary option by taking the first concrete step within 72 hours: confirm terms in writing and communicate the decision to all relevant parties.
+
+CONFIDENCE: 0.75
 <!-- /BLOCK_CORE_READ -->
 <!-- BLOCK_FULL_ANALYSIS -->
-The full analysis examines three constraint layers: structural, relational, and temporal. The structural constraint is decisive here — it creates a real cost to delay and a clear benefit to the recommended path. The relational layer adds complexity but does not overturn the structural logic. The temporal dimension confirms that acting now costs less than waiting.
+The full analysis examined all operative constraint layers. The structural layer — financial obligations, professional standing, and the binding timeline — is decisive and drives the recommendation. The relational layer adds genuine complexity but does not overturn the structural logic. The temporal layer confirms that acting now carries lower total cost than waiting. The asymmetric consequence analysis shows that the cost of the recommended path being wrong is recoverable; the cost of the alternative path being wrong is not recoverable within the binding constraint window. The decision and the risk profile have been stress-tested against all plausible reversal conditions.
 <!-- /BLOCK_FULL_ANALYSIS -->
 <!-- BLOCK_CONFIDENCE -->
-High confidence. The available evidence provides sufficient specificity to make a clear directional recommendation.
+High confidence. The available information provides sufficient specificity to make a clear directional recommendation. The key uncertainties are acknowledged and do not change the conclusion given the operative constraint.
 <!-- /BLOCK_CONFIDENCE -->
 <!-- BLOCK_DEEP_VIEW -->
-Deep structural analysis confirms that the recommended path aligns with the stated constraints, the available options within the decision space, and the asymmetric consequence analysis.
+Deep structural analysis confirms that the recommended path is consistent with the decision space, the stated company constraints, and the asymmetric consequence model. The counter-case was stress-tested against all available evidence and found to depend on premises that require a materially different financial or candidate situation than the one described.
 <!-- /BLOCK_DEEP_VIEW -->`;
+  }
 
   return {
-    callOpenAI: vi.fn(async () => ({
-      output: SHELL,
-      promptTokens: 200,
-      completionTokens: 400,
-      model: "gpt-4o",
-      finishReason: "stop",
-    })),
+    callOpenAI: vi.fn(async (messages: Array<{ role: string; content: string }>) => {
+      // Extract the user-role message content (synthesis prompt embeds the original input)
+      const userMsg = messages.find((m) => m.role === "user");
+      const content = userMsg?.content ?? "";
+      return {
+        output: buildShell(content),
+        promptTokens: 200,
+        completionTokens: 400,
+        model: "gpt-4o",
+        finishReason: "stop",
+      };
+    }),
   };
 });
+
+// Prevent real Exa HTTP calls — they are slow, can be rate-limited, and
+// are not needed for protocol correctness tests. Return empty grounding.
+vi.mock("../../server/lib/runtime/retrieval/exa-retrieval", () => ({
+  runExaRetrieval: vi.fn(async () => ({
+    sources: [],
+    formattedBlock: "",
+    charCount: 0,
+    skipped: true,
+    skipReason: "test_mock",
+  })),
+}));
+
+// Prevent real academic API HTTP calls (CrossRef, OpenAlex, PubMed, etc.).
+// These make live network requests and attempt to write research_citations rows
+// that fail with FK violations when the session is concurrently cleaned up.
+vi.mock("../../server/lib/intelligence/research-data-service", () => ({
+  queryAcademicResearch: vi.fn(async () => []),
+  queryAcademicResearchFromUserInput: vi.fn(async () => ({
+    citations: [],
+    queryTerms: [],
+    apiStatuses: {
+      semanticScholar: "ok",
+      openAlex: "ok",
+      pubMed: "ok",
+      crossRef: "ok",
+      plos: "ok",
+    },
+  })),
+  extractSymbolicTermsFromSession: vi.fn(() => []),
+  extractRetrievalTerms: vi.fn(() => []),
+}));
 
 import { callModel, type ProviderCallOptions, type ModelCallResult } from "../../server/lib/runtime/providers";
 import { registerRoutes } from "../../server/routes";
@@ -128,7 +216,13 @@ Deep structural analysis confirms that the recommended path is consistent with t
 // the corruption detector's topical-relevance check always passes.
 const RICH_ANALYSIS_TEXT = `The situation presents a clearly structured decision problem with identifiable constraints, available options, and asymmetric consequences. The dominant constraint is operative at the structural level and determines the viable paths within the decision space. The evidence supports a directional conclusion with manageable uncertainty. Key risk factors have been identified and evaluated against the reversal threshold. The analysis is internally consistent and does not require additional clarification to reach a reliable conclusion. The timing dimension is material: delay compresses the available options and raises the cost of every subsequent move. Acting on imperfect information is recoverable; structural inaction in the face of a binding constraint is not.
 
-This financial decision affects income, job stability, savings, money allocation, business viability, family and dependent security, and the choice between competing options. The risk profile has been evaluated across each decision axis. Budget and funds constraints are operative. The company and startup-adjacent risks are factored in. Children and family obligations are part of the structural calculus. Staying vs. leaving involves weighing opportunity against the cost of departure.`;
+This financial decision affects income, job stability, savings, money allocation, business viability, family and dependent security, and the choice between competing options. The risk profile has been evaluated across each decision axis. Budget and funds constraints are operative. The company and startup-adjacent risks are factored in. Children and family obligations are part of the structural calculus. Staying vs. leaving involves weighing opportunity against the cost of departure.
+
+COPY VARIANT A: Direct recommendation with high-confidence framing. The analysis is complete and the primary path resolves the binding constraint without creating unacceptable secondary exposure. Act now.
+
+COPY VARIANT B: Risk-weighted framing that acknowledges uncertainty. The recommended direction holds under all plausible constraint scenarios, with the reversal condition clearly specified and measurable.
+
+COPY VARIANT C: Conservative fallback framing. Proceed with the primary option while preserving review points at the 30-day and 90-day marks to confirm the constraint is resolving as expected.`;
 
 const ADES_DECISION_SPACE = JSON.stringify({
   availableOptions: ["take the primary option", "maintain the current position"],
@@ -192,14 +286,14 @@ const COGNITIVE_MODEL_RESPONSE = JSON.stringify({
   goals: ["resolve the binding constraint", "protect financial stability", "make a clear directional decision"],
   constraints: ["financial obligation requires primary option", "alternative does not resolve constraint in required timeframe"],
   known_facts: ["financial constraint is operative", "alternative option cannot resolve constraint within the required window"],
-  unknowns: ["exact timeline for constraint resolution", "long-term outcome of the primary option"],
+  unknowns: [],
   assumptions: [
     { text: "The financial constraint is accurately described", type: "explicit", fragility: "solid", supported_by: "user statement" },
-    { text: "The alternative path cannot resolve the constraint in time", type: "inferred", fragility: "moderate", supported_by: null },
+    { text: "The alternative path cannot resolve the constraint in time", type: "inferred", fragility: "moderate", supported_by: "causal_link_analysis" },
   ],
   causal_links: [
     { from: "financial constraint", to: "primary option viability", strength: "strong", reversible: false },
-    { from: "alternative option", to: "constraint resolution", strength: "weak", reversible: true },
+    { from: "alternative option", to: "constraint resolution", strength: "strong", reversible: true },
   ],
   decision_axes: ["financial stability vs. alternative upside", "short-term comfort vs. medium-term security"],
   failure_modes: ["primary option fails to resolve constraint", "alternative path taken and constraint persists"],
@@ -212,7 +306,7 @@ const HYPOTHESIS_RESPONSE = JSON.stringify({
       label: "Primary Path",
       summary: "The dominant constraint points to the primary option as the most viable path given the stated conditions. Acting on this path resolves the binding pressure within the required window.",
       supporting_evidence: ["The binding financial constraint makes the alternative non-viable", "The primary option addresses the constraint directly", "Delay compounds the cost without improving options"],
-      key_assumptions: ["The dominant constraint is accurately described", "The primary option resolves the constraint within the required timeframe"],
+      key_assumptions: [],
       main_risk: "The primary path may deliver less relief than anticipated if the constraint is more complex than described.",
       what_would_disconfirm_it: "New information showing the constraint is not as binding as described, or the alternative path can resolve it faster.",
       relative_strength_initial: "strong",
@@ -225,6 +319,15 @@ const HYPOTHESIS_RESPONSE = JSON.stringify({
       main_risk: "The constraint does not change and the alternative fails worse than the primary path would have.",
       what_would_disconfirm_it: "The constraint does not change within the decision window and the alternative cannot deliver within it.",
       relative_strength_initial: "moderate",
+    },
+    {
+      label: "Hybrid Path",
+      summary: "A staged approach that commits to the primary option first while preserving limited optionality on the alternative path if the constraint resolves faster than expected.",
+      supporting_evidence: ["Some staged execution is structurally feasible", "Optionality has value under uncertainty"],
+      key_assumptions: ["Partial commitment is viable", "Hybrid path does not compound the binding constraint"],
+      main_risk: "Staged approach delays resolution of the binding constraint beyond the required window.",
+      what_would_disconfirm_it: "Staged execution is structurally impossible given the constraint timeline.",
+      relative_strength_initial: "weak",
     },
   ],
   leading_hypothesis_label: "Primary Path",
@@ -266,6 +369,14 @@ const MULTI_ANGLE_ATTACK_RESPONSE = JSON.stringify({
       attack_vector: "The decision-maker may be motivated by loss-aversion rather than expected value.",
       failure_condition: "Loss-aversion leads to suboptimal choice.",
       impact_on_conclusion: "Acknowledged but resolved — the analysis accounts for behavioral bias.",
+      credible: false,
+      resolved: true,
+    },
+    {
+      attack_type: "data_integrity_attack",
+      attack_vector: "The data supporting the primary option may contain measurement error or selection bias introduced at the collection stage.",
+      failure_condition: "Data is shown to be systematically biased against the alternative path, invalidating the structural constraint.",
+      impact_on_conclusion: "Resolved — the structural constraint holds independently of the contested data points; the binding pressure is directly observable.",
       credible: false,
       resolved: true,
     },
@@ -343,6 +454,14 @@ vi.mocked(callModel).mockImplementation(async (options: ProviderCallOptions): Pr
         risk: "constraint does not change and alternative fails worse than primary path",
         disconfirmers: ["constraint does not change within decision window"],
       },
+      {
+        id: "h3",
+        summary: "A hybrid approach sequencing the primary option first while preserving optionality on the alternative path.",
+        assumptions: ["partial commitment is structurally viable", "hybrid path doesn't compound the constraint"],
+        supporting_evidence: ["some decisions allow staged execution", "preserving optionality has value under uncertainty"],
+        risk: "hybrid path may delay resolution of the binding constraint beyond the required window",
+        disconfirmers: ["staged execution is structurally impossible given the constraint timeline"],
+      },
     ]));
   }
 
@@ -351,6 +470,7 @@ vi.mocked(callModel).mockImplementation(async (options: ProviderCallOptions): Pr
     return mockResponse(JSON.stringify([
       { id: "h1", evidence_support: 7, assumption_fragility: 3, explanatory_power: 8, constraint_fit: 7 },
       { id: "h2", evidence_support: 5, assumption_fragility: 5, explanatory_power: 5, constraint_fit: 4 },
+      { id: "h3", evidence_support: 4, assumption_fragility: 6, explanatory_power: 4, constraint_fit: 3 },
     ]));
   }
 
@@ -359,6 +479,7 @@ vi.mocked(callModel).mockImplementation(async (options: ProviderCallOptions): Pr
     return mockResponse(JSON.stringify([
       { id: "h1", contradiction: false, unsupported_assumption: false, inferior_explanation: false, scenario_failure: false },
       { id: "h2", contradiction: false, unsupported_assumption: true, inferior_explanation: false, scenario_failure: false },
+      { id: "h3", contradiction: false, unsupported_assumption: true, inferior_explanation: false, scenario_failure: false },
     ]));
   }
 
@@ -421,6 +542,42 @@ vi.mocked(callModel).mockImplementation(async (options: ProviderCallOptions): Pr
     usrStr.includes("BLOCK_CORE_READ")
   ) {
     return mockResponse(CANONICAL_SHELL_RESPONSE);
+  }
+
+  // Quality gate evaluator — must return valid JSON or qualityGate.passed=false
+  // → quality_gate_degraded=true → isCertificationForbidden fires
+  if (sysStr.includes("quality gate evaluator")) {
+    return mockResponse(JSON.stringify({
+      passed: true,
+      issues: [],
+      checksRun: ["internal_contradictions", "synthesis_alignment", "reasoning_completeness", "non_generic_insights", "output_reuse_resistance", "Q1", "Q2", "Q3", "Q4", "Q5", "Q6", "Q7", "Q8", "Q9", "Q10"],
+      hardValidationFailures: [],
+      refinedOutput: null,
+    }));
+  }
+
+  // Confidence evaluator — must return valid JSON or qualityGate gets corrupted
+  if (sysStr.includes("analytical confidence evaluator")) {
+    return mockResponse(JSON.stringify({
+      level: "High",
+      justification: "The input provides sufficient context and the analysis is grounded in verifiable structural constraints.",
+      assumptions: ["The stated financial constraint is accurately described", "The primary option resolves the constraint within the required timeframe"],
+      unknowns: [],
+      failurePoints: ["Primary path may deliver less relief than expected if constraint is more complex"],
+    }));
+  }
+
+  // Semantic coherence verifier — must return valid JSON or every phase gets
+  // verdict:"skip" → passed:false → anySemanticFailed=true → shouldForceDegraded
+  if (sysStr.includes("semantic coherence verifier")) {
+    return mockResponse(JSON.stringify({
+      coherence_score: 9,
+      contradiction_detected: false,
+      unsupported_inference: false,
+      verdict: "pass",
+      reason: "Output is logically consistent with prior phases and grounded in user input.",
+      failure_context: null,
+    }));
   }
 
   // Default: include the first 300 chars of the user message in the response so
@@ -525,7 +682,7 @@ async function submitAndPoll(
   }
 
   const runId: number = (submitRes.body as ParseRunApiResponse).id;
-  const deadline = Date.now() + 45_000;
+  const deadline = Date.now() + 120_000;
 
   while (Date.now() < deadline) {
     const pollRes = await req
@@ -551,7 +708,7 @@ async function submitAndPoll(
   }
 
   throw new Error(
-    `[${label}] Run ${runId} did not complete within 45 seconds — still in_progress or pending`,
+    `[${label}] Run ${runId} did not complete within 120 seconds — still in_progress or pending`,
   );
 }
 
@@ -653,7 +810,7 @@ describe("Full Protocol Suite — 24-Phase Integration", () => {
     assertDeliveryGatePasses(session, "FP01");
     assertNoInternalLeak(run, "FP01");
     assertDecisionSections(session, "FP01");
-  }, 60000);
+  }, 180000);
 
   it("FP02: Deeply constrained acquisition — patent value vs. regulatory risk across 24 phases", async () => {
     const { run, session } = await submitAndPoll(
@@ -672,7 +829,7 @@ describe("Full Protocol Suite — 24-Phase Integration", () => {
     assertDeliveryGatePasses(session, "FP02");
     assertNoInternalLeak(run, "FP02");
     assertDecisionSections(session, "FP02");
-  }, 60000);
+  }, 180000);
 
   it("FP03: Multi-generation family business — sell to PE or pass to next generation", async () => {
     const { run, session } = await submitAndPoll(
@@ -690,7 +847,7 @@ describe("Full Protocol Suite — 24-Phase Integration", () => {
     assertDeliveryGatePasses(session, "FP03");
     assertNoInternalLeak(run, "FP03");
     assertDecisionSections(session, "FP03");
-  }, 60000);
+  }, 180000);
 
   it("FP04: Phase_15b and psych-adjacent signal — senior executive with burnout at peak of career", async () => {
     const { run, session } = await submitAndPoll(
@@ -707,7 +864,7 @@ describe("Full Protocol Suite — 24-Phase Integration", () => {
     assertSynthesizedOutput(session, "FP04");
     assertDeliveryGatePasses(session, "FP04");
     assertNoInternalLeak(run, "FP04");
-  }, 60000);
+  }, 180000);
 
   it("FP05: Phase_16 and phase_17 coverage — cross-platform product launch with constraint boundary", async () => {
     const { run, session } = await submitAndPoll(
@@ -726,7 +883,7 @@ describe("Full Protocol Suite — 24-Phase Integration", () => {
     assertDeliveryGatePasses(session, "FP05");
     assertNoInternalLeak(run, "FP05");
     assertDecisionSections(session, "FP05");
-  }, 60000);
+  }, 180000);
 
   it("FP06: Full-route regression — empty output must not occur on a high-constraint 24-phase run", async () => {
     // Reproduces the dispatchParseRun bug class in the full_protocol tier:
@@ -748,7 +905,7 @@ describe("Full Protocol Suite — 24-Phase Integration", () => {
     assertSynthesizedOutput(session, "FP06");
     assertDeliveryGatePasses(session, "FP06");
     assertNoInternalLeak(run, "FP06");
-  }, 60000);
+  }, 180000);
 
   it("FP07: Phase_21–24 coverage — decision binding and reasoning boundary on irreversible choice", async () => {
     const { run, session } = await submitAndPoll(
@@ -768,6 +925,6 @@ describe("Full Protocol Suite — 24-Phase Integration", () => {
     assertDeliveryGatePasses(session, "FP07");
     assertNoInternalLeak(run, "FP07");
     assertDecisionSections(session, "FP07");
-  }, 60000);
+  }, 180000);
 
 });

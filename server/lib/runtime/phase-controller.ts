@@ -1943,6 +1943,16 @@ Return ONLY the question text, nothing else.`,
         }).catch((err: unknown) => console.warn(`[PHASE-CONTROLLER] Session ${sessionId}: audit log write failed (non-fatal):`, err instanceof Error ? err.message : String(err)));
 
         await patchAdaptiveIntelligence(sessionId, {
+          // When route family resolved to "unclassified" (lockedRouteFamily was never
+          // set because the input was not decision-shaped or the classifier returned
+          // null), stamp routeFamilyUnavailableReason so the TERMINALIZATION_GUARD
+          // in finalization-gate.ts does not fail-close the session. The guard
+          // requires either a non-null routeFamily OR an explicit unavailability
+          // reason; without one of the two it treats the session as having bypassed
+          // the execution governor entirely.
+          ...(terminalRouteFamily === "unclassified" ? {
+            routeFamilyUnavailableReason: "classification_unresolved_general_analysis",
+          } : {}),
           terminalCertificationContract: {
             routeFamily: terminalRouteFamily,
             certificationEligible: terminalContract.certificationEligible,
@@ -5328,7 +5338,15 @@ Return ONLY the question text, nothing else.`,
     const resolverRetries = resolverPhaseExecs.reduce((s, pe) => s + pe.retries, 0);
     const resolverECRetries = resolverPhaseExecs.reduce((s, pe) => s + (pe.externalConstraintRetries ?? 0), 0);
     const resolverInfraRetries = resolverPhaseExecs.reduce((s, pe) => s + (pe.infrastructureRetries ?? 0), 0);
-    const resolverCompletedCount = resolverPhaseExecs.filter(pe => pe.status === "passed").length;
+    const resolverPhaseExecsPassedCount = resolverPhaseExecs.filter(pe => pe.status === "passed").length;
+    // Use the audit-log-based finalizePassedPhaseCount as the numerator when
+    // it is larger — governor-skipped phases (psych/optional) write audit logs
+    // (phase_skipped_psych_irrelevant / phase_skipped_sufficiency) but do NOT
+    // create phase_execution rows. Using phase_executions alone undercount the
+    // numerator against a phaseRoute denominator that includes those phases,
+    // producing an artificially low integrity score that trips FAILED_INTEGRITY_GATE
+    // for sessions whose substantive route actually succeeded.
+    const resolverCompletedCount = Math.max(resolverPhaseExecsPassedCount, finalizePassedPhaseCount);
     // Use the effective denominator (full route minus statically hard-excluded
     // phases) so the integrity gate doesn't penalize a session for phases the
     // runtime was always going to block.
@@ -6019,7 +6037,11 @@ Return ONLY the question text, nothing else.`,
       syncTotalRetries = syncPhaseExecutions.reduce((s, pe) => s + pe.retries, 0);
       syncTotalECRetries = syncPhaseExecutions.reduce((s, pe) => s + (pe.externalConstraintRetries ?? 0), 0);
       syncTotalInfraRetries = syncPhaseExecutions.reduce((s, pe) => s + (pe.infrastructureRetries ?? 0), 0);
-      syncCompletedCount = syncPhaseExecutions.filter(pe => pe.status === "passed").length;
+      const syncPhaseExecsPassedCount = syncPhaseExecutions.filter(pe => pe.status === "passed").length;
+      // Mirror the resolver path: governor-skipped phases write audit logs but
+      // NOT phase_execution rows — use finalizePassedPhaseCount as the floor
+      // so the denominator (phaseRoute) and numerator are computed consistently.
+      syncCompletedCount = Math.max(syncPhaseExecsPassedCount, finalizePassedPhaseCount);
       syncRoutePhaseCount = (deliverySession?.phaseRoute as string[] | null)?.length ?? 0;
       syncIntegrityScore = computeSnapshotIntegrityScoreFn(
         "completed",
@@ -8105,7 +8127,16 @@ async function advanceSessionInner(
       .filter(Boolean)
   );
 
-  for (let i = 0; i < currentPhaseIndex; i++) {
+  // Task #1573 — when running inside a parallel group, _internalGroupStartIndex
+  // holds the route index of the first phase in the group. Co-group members are
+  // dispatched simultaneously via Promise.allSettled, so they have NOT written
+  // their phase_passed audit rows yet when this prereq scan runs. Checking them
+  // would produce a spurious BLOCKED → success:false for every phase after the
+  // first in the group. Limit the scan to phases strictly BEFORE the group start.
+  // When running serially (_internalGroupStartIndex is undefined), fall back to
+  // the full currentPhaseIndex bound — the existing correct behaviour.
+  const prereqScanLimit = _internalGroupStartIndex ?? currentPhaseIndex;
+  for (let i = 0; i < prereqScanLimit; i++) {
     const priorPhase = phases[i];
     if (!passedPhaseIds.has(priorPhase.id)) {
       const blockSignal: PhaseCompletionSignal = {
@@ -8588,7 +8619,7 @@ async function advanceSessionInner(
             framingAdjustments: evidenceGroundingResult.groundingGateResult.framing_adjustments.length,
           };
           if (!cogToken.timedOut) {
-            console.log(`[EPISTEMIC-GROUNDING] Session ${sessionId}: verdict=${evidenceGroundingResult.groundingGateResult.verdict}, passed=${evidenceGroundingResult.epistemicGroundingPassed}, claims=${evidenceGroundingResult.groundingCoverage.total_decision_relevant_claims}, coverage=${evidenceGroundingResult.groundingCoverage.grounding_coverage_ratio}, blockers=${evidenceGroundingResult.groundingGateResult.blockers.length}, externalRequired=${evidenceGroundingResult.externalEvidenceRequirement.required}`);
+            console.log(`[EPISTEMIC-GROUNDING] Session ${sessionId}: verdict=${evidenceGroundingResult.groundingGateResult.verdict}, passed=${evidenceGroundingResult.epistemicGroundingPassed}, claims=${evidenceGroundingResult.groundingCoverage.total_decision_relevant_claims}, coverage=${evidenceGroundingResult.groundingCoverage.grounding_coverage_ratio}, blockers=${evidenceGroundingResult.groundingGateResult.blockers.length}, externalRequired=${evidenceGroundingResult.externalEvidenceRequirement.required}${evidenceGroundingResult.groundingGateResult.blockers.length > 0 ? ` blockerDetail=${JSON.stringify(evidenceGroundingResult.groundingGateResult.blockers)}` : ""}`);
           }
         } catch (egErr: unknown) {
           evidenceGroundingResult = null;
@@ -10161,6 +10192,22 @@ async function advanceSessionInner(
         created_at: e.createdAt,
         reused_at: e.reusedAt,
         reuse_count: e.reuseCount,
+      },
+    });
+    // MUST be awaited — the next phase's prereq scan reads phase_passed rows
+    // from audit_logs immediately after this phase completes. A cache-hit path
+    // bypasses executePhase() and logPhaseExecution(), so no phase_passed row
+    // would otherwise exist, causing every downstream phase to see this phase
+    // as BLOCKED (prerequisite not satisfied).
+    await storage.createAuditLog({
+      sessionId,
+      action: "phase_passed",
+      output: e.output,
+      details: {
+        phaseId: currentPhase.id,
+        phaseName: currentPhase.name,
+        reusedFromCache: true,
+        cache_key_hash: reuseKeyHash,
       },
     });
     console.log(`[PHASE-REUSE] Session ${sessionId}: Reused ${currentPhase.id} from cache (keyHash=${reuseKeyHash.slice(0, 8)}, saved≈${reuseSavedMs}ms)`);

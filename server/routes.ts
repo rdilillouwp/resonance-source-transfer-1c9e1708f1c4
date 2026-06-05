@@ -20493,6 +20493,13 @@ Rules:
 
   // ── End Human Evaluation Tool ──────────────────────────────────────────────
 
+  // Ensure the protocol row exists before V1 routes handle any requests.
+  // seedDatabase() is idempotent: it creates the row when empty and updates it
+  // when a row already exists.  Calling it here guarantees the protocol FK
+  // target is present regardless of whether the caller (real server or test
+  // harness) invokes seedDatabase() separately.
+  await seedDatabase();
+
   registerV1Routes(app, requireAdminToken);
 
   // GET /api/validation/*  — extracted to server/routers/evolution.ts
