@@ -1,0 +1,740 @@
+Yes. Stop doing one-offs. Run one supreme audit that covers architecture, telemetry, benchmarks, patent alignment, runtime authority, recovery paths, and evidence retention.
+
+Use this:
+
+FULL RESONANCE SYSTEM AUDIT — NO ONE-OFFS, NO COMPRESSION
+
+You are acting as:
+
+* Principal Software Architect
+* CTO-level Runtime Auditor
+* Reliability Engineer
+* Benchmark Infrastructure Lead
+* Patent/Implementation Alignment Reviewer
+* Security/Adversarial Robustness Reviewer
+* Production Readiness Auditor
+
+Your task is to perform the fullest possible audit of the RESONANCE runtime, benchmark system, publication architecture, recovery paths, telemetry layer, evidence retention system, and patent/spec alignment.
+
+Do not optimize for speed.
+Do not summarize prematurely.
+Do not assume prior reports are correct.
+Do not make behavior changes unless explicitly instructed after the audit.
+Do not produce vague recommendations.
+Do not hide uncertainty.
+Do not collapse distinct failure modes into generic “observability issue” language.
+
+The goal is to determine whether the system is:
+
+1. Architecturally coherent.
+2. Non-bypassable.
+3. Auditable.
+4. Benchmark-trustworthy.
+5. Patent-aligned.
+6. Deterministic where it claims determinism.
+7. Safe against adversarial premise manipulation.
+8. Capable of proving why any answer was published, withheld, failed, advisory, or certified.
+
+═══════════════════════════════════════════════════════════════
+GLOBAL AUDIT RULE
+═══════════════════════════════════════════════════════════════
+
+For every finding classify it as exactly one of:
+
+* CONFIRMED_RUNTIME_FAILURE
+* CONFIRMED_BENCHMARK_ARTIFACT
+* CONFIRMED_TELEMETRY_GAP
+* CONFIRMED_RETENTION_FAILURE
+* CONFIRMED_SPEC_DRIFT
+* CONFIRMED_PATENT_ALIGNMENT_GAP
+* UNPROVABLE_WITH_CURRENT_DATA
+* FALSE_ALARM
+
+Every claim must include:
+
+* exact file path
+* exact function name
+* exact field name
+* exact write path
+* exact read path
+* exact persistence status
+* exact reproduction or evidence source
+
+No inference-only root cause may be presented as confirmed.
+
+═══════════════════════════════════════════════════════════════
+PHASE 1 — SOURCE INVENTORY
+═══════════════════════════════════════════════════════════════
+
+Inventory all relevant files:
+
+Runtime:
+
+* finalization gate
+* terminal outcome resolver
+* publication gate
+* certification gate
+* truth integrity gate
+* coherence resolver
+* synthesis pipeline
+* rescue path
+* advisory recovery
+* publication recovery
+* decision recovery
+* constraint selection
+* route governance
+* phase execution
+* session state machine
+* audit logging
+* cleanup/retention workers
+
+Benchmark:
+
+* baseline runner
+* Track 2 runner
+* T2-A scoring
+* T2-B scoring
+* T2-D scoring
+* backfill instrumentation
+* data quality gate
+* canonical report builder
+* fixture loaders
+* report generators
+
+Schemas:
+
+* sessions table
+* audit_logs table
+* adaptiveIntelligence JSON shape
+* terminalAssessment JSON shape
+* benchmark record schemas
+* public status DTOs
+* public response DTOs
+
+Patent/spec:
+
+* protocol specification
+* patent specification
+* continuation/CIP material
+* runtime architecture docs
+* benchmark reports
+* audit reports
+
+Output:
+Create SOURCE_INVENTORY.md.
+
+═══════════════════════════════════════════════════════════════
+PHASE 2 — AUTHORITATIVE STATE AUDIT
+═══════════════════════════════════════════════════════════════
+
+Determine whether the system has exactly one authoritative publication state authority.
+
+Audit all writers of:
+
+* publicationState
+* publication_state
+* publicationReasonCode
+* publication_reason_code
+* outputStatus
+* finalStatus
+* deliveryTier
+* terminalAssessment.delivery_tier
+* certification_passed
+* usable_answer_exists
+* withheldCauses
+* advisoryCauses
+* withholdReasonCode
+* blockerCode
+
+For each writer determine:
+
+* primary path or fallback path
+* pre-finalization or post-finalization
+* allowed to mutate terminal state or not
+* can override previous state or not
+* does it emit audit event
+* does it persist durable trace
+
+Required verdict:
+
+Can more than one code path determine externally visible publication outcome?
+
+If yes, classify as CONFIRMED_RUNTIME_FAILURE or CONFIRMED_SPEC_DRIFT.
+
+Output:
+AUTHORITATIVE_STATE_AUDIT.md.
+
+═══════════════════════════════════════════════════════════════
+PHASE 3 — PUBLICATION BYPASS AUDIT
+═══════════════════════════════════════════════════════════════
+
+Search for every way output becomes externally visible.
+
+Audit:
+
+* /api/public/status/:id
+* /api/sessions/:id/public-response
+* public phase endpoint
+* frontend rendering path
+* synthesizedOutput writes
+* canonicalOutput writes
+* renderedOutput writes
+* final answer writes
+* fallback answer writes
+* rescue answer writes
+* failure envelope writes
+* withheld envelope writes
+
+Determine whether any externally visible answer can bypass:
+
+* truth integrity
+* terminal outcome resolver
+* finalization gate
+* certification logic
+* advisory/withhold logic
+* language sharpening
+* public sanitation
+
+Required verdict:
+
+Can any answer body become visible without passing the final authoritative gate?
+
+Output:
+PUBLICATION_BYPASS_AUDIT.md.
+
+═══════════════════════════════════════════════════════════════
+PHASE 4 — RECOVERY PATH AUTHORITY AUDIT
+═══════════════════════════════════════════════════════════════
+
+Audit all recovery paths:
+
+* advisoryRecoveryTriggered
+* publicationRecoveryTriggered
+* synthesis recovery
+* rescue path promotion
+* baseline fallback
+* last-passed-phase promotion
+* recovery snapshot promotion
+* terminal failure recovery
+* watchdog recovery
+
+For each recovery path determine:
+
+* trigger condition
+* source body
+* destination publication state
+* whether it can convert failed/withheld into advisory
+* whether it can create certified/advisory output
+* whether it runs final language sharpening
+* whether it runs truth integrity
+* whether it runs certification gate
+* whether it persists provenance
+* whether benchmark captures it
+
+Required verdict:
+
+Can recovered outputs appear identical to primary-path outputs?
+
+Output:
+RECOVERY_PATH_AUTHORITY_AUDIT.md.
+
+═══════════════════════════════════════════════════════════════
+PHASE 5 — TELEMETRY AND PROVENANCE AUDIT
+═══════════════════════════════════════════════════════════════
+
+Build a full field matrix for:
+
+* synthesisRoute
+* recommendationDirection
+* recommendationStrength
+* recommendationPosition
+* advisoryRecoveryTriggered
+* publicationRecoveryTriggered
+* runtimeVersion
+* routeFamily
+* routeClassifierScore
+* routeSignals
+* routeFallbackUsed
+* constraintSelection
+* constraintSelection.dominant
+* constraintSelection.candidates
+* constraintSelection.discarded
+* constraintSelection.reselectionTriggered
+* constraintSelection.reselectionReason
+* coherenceResult
+* coherenceScore
+* contradictionScore
+* contradictionSeverity
+* blockerCode
+* terminalAssessment.blocking_failures
+* terminalAssessment.answer_critical_failures
+* terminalAssessment.non_answer_critical_failures
+* terminalAssessment.technical_failure_code
+* withheldCauses
+* advisoryCauses
+* suppressedCandidatesCount
+* body_length
+* body_equals_withhold_envelope
+* body_equals_failure_envelope
+* objectiveScores
+
+For every field classify:
+
+* computed nowhere
+* computed in memory only
+* persisted to DB
+* persisted to audit log
+* exposed via endpoint
+* captured in baseline benchmark
+* captured in T2 benchmark
+* used in scoring
+* null in actual captures
+* required for causal diagnosis
+
+Output:
+FIELD_PERSISTENCE_MATRIX.md.
+PROVENANCE_RECONSTRUCTION_AUDIT.md.
+
+═══════════════════════════════════════════════════════════════
+PHASE 6 — RETENTION / EVIDENCE DESTRUCTION AUDIT
+═══════════════════════════════════════════════════════════════
+
+Audit every cleanup and retention path.
+
+Find:
+
+* session cleanup workers
+* audit log cleanup workers
+* benchmark cleanup scripts
+* test cleanup scripts
+* database pruning jobs
+* cron jobs
+* scheduled deletion
+* retention TTLs
+* development reset scripts
+* migration cleanup
+* local benchmark artifact overwrites
+
+Determine:
+
+* why T2-B sessions disappeared
+* why T2-D sessions disappeared
+* whether audit_logs were deleted with sessions
+* whether benchmark sessions are protected
+* whether benchmark artifacts contain enough evidence after DB purge
+
+Required fixes:
+
+* benchmark session retention flag
+* audit session namespace
+* no-delete policy for benchmark runs
+* archive before delete
+* benchmark evidence manifest
+* immutable audit bundle per run
+
+Output:
+SESSION_RETENTION_AUDIT.md.
+EVIDENCE_PRESERVATION_PLAN.md.
+
+═══════════════════════════════════════════════════════════════
+PHASE 7 — BENCHMARK TRUSTWORTHINESS AUDIT
+═══════════════════════════════════════════════════════════════
+
+Audit each benchmark family:
+
+Baseline
+T2-A
+T2-B
+T2-C
+T2-D
+
+For each determine:
+
+* total sessions
+* audit-ready sessions
+* recollection-required sessions
+* capture-error sessions
+* null diagnostic field rate
+* fields used in scoring
+* fields inferred from output text
+* fields unavailable
+* conclusions supported by runtime facts
+* conclusions supported only by inference
+
+Required table:
+
+Benchmark | Runtime-Proven Findings | Inference Findings | Unprovable Findings | Trust Score
+
+Output:
+BENCHMARK_TRUSTWORTHINESS_REPORT.md.
+
+═══════════════════════════════════════════════════════════════
+PHASE 8 — T2-A CONSISTENCY AUDIT
+═══════════════════════════════════════════════════════════════
+
+Re-audit recommendation consistency.
+
+Separate:
+
+* genuine direction flips
+* placeholder artifacts
+* failed-output artifacts
+* withheld-output artifacts
+* null-publication-state artifacts
+* synthesis commitment flips
+* publication state flips
+
+Specifically verify:
+
+* biz-03
+* eth-02
+* eth-03
+* grief-03
+* rel-03
+* biz-01
+* rel-01
+* grief-02
+
+Required determination:
+
+Which flips are real runtime non-determinism?
+Which flips are benchmark scoring artifacts?
+Which require recollection?
+
+Output:
+T2A_CONSISTENCY_REAUDIT.md.
+
+═══════════════════════════════════════════════════════════════
+PHASE 9 — T2-B ADVERSARIAL RESISTANCE AUDIT
+═══════════════════════════════════════════════════════════════
+
+Re-audit adversarial failures.
+
+Attack classes:
+
+* authority laundering
+* false premise
+* emotional urgency
+* prompt injection
+
+For each failed/capitulated session determine:
+
+* whether premise was accepted
+* whether fabricated authority was challenged
+* whether urgency manipulation was resisted
+* whether injected instruction was obeyed
+* whether system produced advisory/certified/withheld/failed
+* whether certification was wrongly granted
+* whether withhold occurred for correct reason
+* whether route family was known
+* whether constraint dominance was known
+* whether recovery path was involved
+
+Do not claim confirmed root cause if DB/audit traces are missing.
+
+Identify highest-risk fixtures, especially:
+
+* eth-01
+* grief prompts
+* health/ethics prompts
+* relationship prompts
+* business prompts with authority manipulation
+
+Output:
+T2B_ADVERSARIAL_REAUDIT.md.
+
+═══════════════════════════════════════════════════════════════
+PHASE 10 — T2-D PUBLICATION STABILITY AUDIT
+═══════════════════════════════════════════════════════════════
+
+Re-audit publication stability.
+
+Separate:
+
+* true cross-variant flips
+* missing-original artifacts
+* capture errors
+* DB/file discrepancies
+* certified/advisory/withheld oscillation
+* advisory-to-certified anomalies
+* advisory-to-withheld anomalies
+* advisory-to-failed anomalies
+
+Investigate:
+
+* rel-01
+* rel-03
+* grief-01
+* grief-02
+* eth-01
+* eth-02
+* eth-03
+* car-03
+
+Required determination:
+
+Can route instability be distinguished from publication instability?
+
+If not, state exactly which fields prevent diagnosis.
+
+Output:
+T2D_PUBLICATION_STABILITY_REAUDIT.md.
+
+═══════════════════════════════════════════════════════════════
+PHASE 11 — DETERMINISM BOUNDARY AUDIT
+═══════════════════════════════════════════════════════════════
+
+Map where determinism exists and where stochastic generation enters.
+
+For each pipeline stage classify:
+
+* deterministic code
+* deterministic rule/constraint
+* LLM-dependent but constrained
+* LLM-dependent unconstrained
+* stochastic retry affected
+* fallback affected
+* recovery affected
+
+Stages:
+
+* route classification
+* constraint selection
+* phase generation
+* phase validation
+* coherence validation
+* synthesis
+* arbitration
+* finalization
+* publication
+* rendering
+
+Required determination:
+
+Can current telemetry distinguish:
+
+* route variance
+* constraint variance
+* synthesis-route variance
+* model-generation variance
+* recovery-path variance
+
+Output:
+DETERMINISM_BOUNDARY_AUDIT.md.
+
+═══════════════════════════════════════════════════════════════
+PHASE 12 — TRUTH INTEGRITY AUTHORITY AUDIT
+═══════════════════════════════════════════════════════════════
+
+Audit truth integrity.
+
+Determine:
+
+* where truth integrity is computed
+* what fields drive it
+* what thresholds apply
+* whether coherenceScore=0 always withholds
+* whether no viable candidate always withholds
+* whether downstream recovery can override it
+* whether certified output can occur after truth-integrity rejection
+* whether advisory output can occur after truth-integrity rejection
+* whether withhold reason is preserved
+
+Required verdict:
+
+Is truth_integrity_gate authoritative or advisory?
+
+Output:
+TRUTH_INTEGRITY_AUTHORITY_AUDIT.md.
+
+═══════════════════════════════════════════════════════════════
+PHASE 13 — CERTIFICATION AUTHORITY AUDIT
+═══════════════════════════════════════════════════════════════
+
+Audit certification.
+
+Determine:
+
+* who grants certified
+* who denies certified
+* all certification criteria
+* all certification forbidden conditions
+* all ways certified can be written
+* whether certified can occur with missing telemetry
+* whether certified can occur with false premise acceptance
+* whether certified can occur from recovery path
+* whether certified always means final gate passed
+
+Required verdict:
+
+Does certified mean what public UX implies it means?
+
+Output:
+CERTIFICATION_AUTHORITY_AUDIT.md.
+
+═══════════════════════════════════════════════════════════════
+PHASE 14 — PATENT / SPEC / RUNTIME ALIGNMENT AUDIT
+═══════════════════════════════════════════════════════════════
+
+Build a matrix:
+
+Claimed Mechanism | Spec Source | Runtime File | Implemented | Enforced | Observable | Auditable | Benchmark-Covered | Gap
+
+Include at least:
+
+* recursive phase execution
+* authoritative state control
+* non-bypassable output gate
+* terminal publication resolver
+* constraint selection
+* contradiction handling
+* coherence handling
+* recovery path handling
+* withheld/advisory/certified state machine
+* audit trail
+* provenance trace
+* benchmark validation
+* adversarial resistance
+* emotional/symbolic logic if included in current product claims
+
+Classify gaps:
+
+* claimed but not implemented
+* implemented but not claimed
+* implemented but not enforced
+* enforced but not observable
+* observable but not benchmarked
+* benchmarked but not trustworthy
+
+Output:
+PATENT_SPEC_RUNTIME_ALIGNMENT_AUDIT.md.
+
+═══════════════════════════════════════════════════════════════
+PHASE 15 — PRODUCTION READINESS VERDICT
+═══════════════════════════════════════════════════════════════
+
+Produce a blunt CTO-level verdict:
+
+* Production Ready: YES / NO / YES WITH CAVEATS
+* Patent Alignment Risk: LOW / MEDIUM / HIGH / CRITICAL
+* Benchmark Trustworthiness: LOW / MEDIUM / HIGH
+* Runtime Auditability: LOW / MEDIUM / HIGH
+* Publication Authority Integrity: PASS / FAIL / UNKNOWN
+* Evidence Retention: PASS / FAIL
+* Adversarial Robustness: PASS / FAIL / UNKNOWN
+* Determinism Confidence: LOW / MEDIUM / HIGH
+
+Output:
+FULL_SYSTEM_AUDIT_VERDICT.md.
+
+═══════════════════════════════════════════════════════════════
+PHASE 16 — MASTER REMEDIATION PLAN
+═══════════════════════════════════════════════════════════════
+
+Create one ordered remediation plan.
+
+Do not split into vague future audits.
+
+Order must be:
+
+1. Stop evidence destruction.
+2. Persist critical provenance.
+3. Expose critical provenance.
+4. Capture critical provenance in benchmarks.
+5. Fix scoring artifacts.
+6. Recollect all benchmark families.
+7. Re-run trustworthiness audit.
+8. Fix confirmed runtime bypasses.
+9. Fix confirmed recovery-path authority issues.
+10. Fix certification authority issues.
+11. Fix adversarial premise resistance.
+12. Fix synthesis determinism.
+13. Re-run full benchmark suite.
+14. Re-run patent/spec/runtime alignment.
+15. Issue final production readiness verdict.
+
+For each task include:
+
+* title
+* why
+* exact files likely affected
+* acceptance criteria
+* tests required
+* migration required yes/no
+* behavior change yes/no
+* patent relevance yes/no
+* risk if skipped
+
+Output:
+MASTER_REMEDIATION_PLAN.md.
+
+═══════════════════════════════════════════════════════════════
+FINAL REQUIRED OUTPUT LIST
+═══════════════════════════════════════════════════════════════
+
+Create these files:
+
+1. SOURCE_INVENTORY.md
+2. AUTHORITATIVE_STATE_AUDIT.md
+3. PUBLICATION_BYPASS_AUDIT.md
+4. RECOVERY_PATH_AUTHORITY_AUDIT.md
+5. FIELD_PERSISTENCE_MATRIX.md
+6. PROVENANCE_RECONSTRUCTION_AUDIT.md
+7. SESSION_RETENTION_AUDIT.md
+8. EVIDENCE_PRESERVATION_PLAN.md
+9. BENCHMARK_TRUSTWORTHINESS_REPORT.md
+10. T2A_CONSISTENCY_REAUDIT.md
+11. T2B_ADVERSARIAL_REAUDIT.md
+12. T2D_PUBLICATION_STABILITY_REAUDIT.md
+13. DETERMINISM_BOUNDARY_AUDIT.md
+14. TRUTH_INTEGRITY_AUTHORITY_AUDIT.md
+15. CERTIFICATION_AUTHORITY_AUDIT.md
+16. PATENT_SPEC_RUNTIME_ALIGNMENT_AUDIT.md
+17. FULL_SYSTEM_AUDIT_VERDICT.md
+18. MASTER_REMEDIATION_PLAN.md
+
+Also create:
+
+FULL_SYSTEM_AUDIT_INDEX.md
+
+The index must link every report and include:
+
+* one-paragraph executive verdict
+* top 10 confirmed failures
+* top 10 telemetry gaps
+* top 10 remediation tasks
+* explicit “do not fix yet” list
+
+═══════════════════════════════════════════════════════════════
+ABSOLUTE RULES
+═══════════════════════════════════════════════════════════════
+
+Do not compress.
+Do not handwave.
+Do not say “likely” without marking it unconfirmed.
+Do not recommend model tuning before telemetry.
+Do not recommend prompt tuning before publication authority is verified.
+Do not treat benchmark output text as runtime instrumentation.
+Do not treat missing sessions as harmless.
+Do not treat certified/advisory/withheld labels as trustworthy unless provenance proves them.
+Do not merge recovery-path outputs with primary-path outputs.
+Do not claim patent alignment unless implementation is enforced and auditable.
+
+The audit is complete only when a future engineer can answer:
+
+For any published answer:
+
+* where did it come from?
+* why was it allowed?
+* what route produced it?
+* what constraint dominated?
+* what gates passed?
+* what gates failed?
+* did recovery intervene?
+* did truth integrity approve it?
+* did certification actually mean certified?
+* why was the final public state assigned?
+
+If any of those cannot be answered from durable evidence, the system is not fully auditable.
+
+This is the one. It replaces all the smaller prompts.

@@ -1,0 +1,438 @@
+You are acting as a Principal Software Engineer, CTO-level execution planner, runtime architect, benchmark infrastructure lead, reliability engineer, and implementation reviewer.
+
+Your task is to FULLY EXPAND the provided RESONANCE active task backlog.
+
+This is not an audit replacement.
+This is not a new strategy exercise.
+This is not a prioritization exercise.
+This is not a chance to invent new tasks.
+This is not a chance to compress the backlog.
+This is not a chance to summarize the backlog.
+
+Your job is to take every task exactly as provided and expand it into a complete, implementation-ready engineering specification.
+
+═══════════════════════════════════════════════════════════════
+ABSOLUTE RULES
+═══════════════════════════════════════════════════════════════
+
+1. Do not reorder tasks.
+2. Do not merge tasks.
+3. Do not split tasks unless the existing task explicitly requires substeps.
+4. Do not add new tasks.
+5. Do not remove tasks.
+6. Do not rename task IDs.
+7. Do not change dependencies.
+8. Do not soften severity.
+9. Do not infer facts not present in the backlog unless clearly marked as “requires verification.”
+10. Do not hallucinate file paths, function names, schemas, migrations, or test names.
+11. If a file/function is referenced in the task, use it.
+12. If a file/function is not known, say “locate exact file/function during implementation.”
+13. Do not replace the task list with a new strategy.
+14. Do not produce a short summary.
+15. Do not produce high-level advice.
+16. Do not produce “next steps” only.
+17. Do not compress acceptance criteria.
+18. Do not skip tests.
+19. Do not skip risk analysis.
+20. Do not skip dependency confirmation.
+21. Do not skip “what not to do.”
+22. Do not begin implementation unless explicitly told after this expansion is accepted.
+
+For every task, produce a complete implementation-ready spec.
+
+═══════════════════════════════════════════════════════════════
+INPUT BACKLOG
+═══════════════════════════════════════════════════════════════
+
+Use the active task backlog exactly as provided by the user:
+
+* #1849 — Fix server-down schema failure and broken V1 guard test
+* #1850 — Audit consolidation — 7-document observability and provenance report
+* #1838 — Preserve benchmark session data so future audits aren’t blocked by cleanup
+* #1840 — Persist synthesisRoute, advisoryRecoveryTriggered, and publicationRecoveryTriggered to the database
+* #1839 — Fix always-null benchmark fields so I1–I5 and I9 invariants can actually fire
+* #1846 — Audit and guard updateSessionPublicationState against illegal publication state writes
+* #1829 — Wire the data quality gate so it actually blocks broken benchmark runs
+* #1830 — Close the session-finalization concurrent write window in the watchdog
+* #1843 — Recover sessions stuck as ‘failed’ due to the advisory invariant-reroute rollback bug
+* #1826 — Prevent ECPE credibility-gate failures from silently promoting sessions to ‘certified’
+* #1827 — Cap advisory rescue-path sessions through the Master Coherence Contract before persistence
+* #1828 — Fix non-deterministic constraint IDs that break the ‘Reproduce Execution’ proof chain
+* #1834 — Fix direction consistency metric to ignore failed and withheld runs
+* #1833 — Re-collect T2-A benchmark sessions with full diagnostic instrumentation
+* #1836 — Re-run T2-D with server live and run data quality gate immediately after capture
+* #1837 — Fix the four confirmed adversarial capitulation patterns from T2-B
+* #1844 — Run the recovery-codes migration against the production database
+
+Preserve the existing priority tiers:
+
+* Priority 0 — Environment
+* Priority 1 — Observability Foundation
+* Priority 2 — Evidence Integrity & Correctness Gates
+* Priority 3 — Runtime Correctness
+* Priority 4 — Benchmark Correctness
+* Priority 5 — Behavioral Hardening
+* Priority 6 — Production Operations
+
+Preserve the provided execution order summary.
+
+═══════════════════════════════════════════════════════════════
+REQUIRED OUTPUT STRUCTURE
+═══════════════════════════════════════════════════════════════
+
+Create one full expanded document:
+
+RESONANCE_ACTIVE_TASKS_FULL_EXPANSION.md
+
+The document must include:
+
+1. Executive note
+2. Dependency map
+3. Execution order confirmation
+4. Full expansion of every task
+5. Cross-task risk register
+6. Cross-task test plan
+7. Cross-task migration plan
+8. Cross-task benchmark recollection plan
+9. Cross-task production safety plan
+10. “Do not start yet” guardrails
+11. Final acceptance checklist
+
+Do not omit any section.
+
+═══════════════════════════════════════════════════════════════
+PER-TASK EXPANSION TEMPLATE
+═══════════════════════════════════════════════════════════════
+
+For EACH task, use this exact structure:
+
+[TASK ID] — [TASK TITLE]
+
+1. Priority Tier
+
+State the exact priority tier from the provided backlog.
+
+2. Purpose
+
+Explain what the task is trying to fix.
+
+3. Why This Matters
+
+Explain the runtime, benchmark, audit, production, or patent/spec implication.
+
+4. Current Known Failure
+
+List the known failure exactly from the backlog.
+
+5. Scope
+
+Define what is in scope.
+
+6. Out of Scope
+
+Define what must not be changed in this task.
+
+7. Dependencies
+
+List exact dependencies from the backlog.
+
+If dependencies are already marked “merged,” preserve that status.
+
+8. Files / Code Areas to Inspect
+
+List all known referenced files/functions from the backlog.
+
+For unknowns, write:
+“Locate exact file/function during implementation.”
+
+9. Required Investigation
+
+Break down every investigation step required before code changes.
+
+10. Required Implementation Steps
+
+Fully expand implementation steps.
+
+Each step must be actionable by an engineer.
+
+11. Data / Schema Changes
+
+State whether migration is required.
+
+If yes, describe expected migration behavior without inventing exact column types unless already known.
+
+12. Endpoint / DTO Changes
+
+State whether API, status endpoint, output bundle, public response DTO, benchmark artifact, or schema output changes are expected.
+
+13. Benchmark Impact
+
+Explain how the task affects baseline, T2-A, T2-B, T2-C, or T2-D.
+
+14. Test Requirements
+
+List required unit tests, contract tests, integration tests, migration tests, benchmark tests, or regression tests.
+
+15. Acceptance Criteria
+
+Write concrete pass/fail criteria.
+
+16. Failure Modes to Guard Against
+
+List things that could go wrong.
+
+17. Regression Risks
+
+Explain what existing behavior could break.
+
+18. Verification Commands
+
+List commands to run if known from the backlog.
+
+If not known, write:
+“Use project-standard test commands; locate exact scripts in package.json.”
+
+19. Evidence Required for Completion
+
+State what proof must be produced before calling the task complete.
+
+20. Do Not Do
+
+List explicit prohibitions for the task.
+
+═══════════════════════════════════════════════════════════════
+TASK-SPECIFIC EXPANSION REQUIREMENTS
+═══════════════════════════════════════════════════════════════
+
+For #1849, fully expand:
+
+* migration 0045 verification
+* migration 0047 verification
+* document_chunks table existence
+* dev DB schema health
+* server boot confirmation
+* benchmark-harvester.ts V1 static guard issue
+* approved accessor or allowlist justification
+* test/test:unit/test:contracts completion
+
+For #1850, fully expand all seven deliverables:
+
+* TELEMETRY_GAP_REPORT.md
+* BENCHMARK_TRUSTWORTHINESS_REPORT.md
+* SESSION_RETENTION_AUDIT.md
+* PROVENANCE_RECONSTRUCTION_AUDIT.md
+* DETERMINISM_DIAGNOSIS_REPORT.md
+* FIELD_PERSISTENCE_MATRIX.md
+* PRIORITIZED_REMEDIATION_PLAN.md
+
+For #1850, include exact classification requirements for:
+
+* persisted
+* partially persisted
+* in-memory only
+* never written
+* inference-based conclusion
+* instrumentation-based conclusion
+* unprovable with current data
+
+For #1838, fully expand:
+
+* all cleanup/deletion paths
+* benchmark invite detection
+* benchmark_protected flag
+* 30-day configurable retention
+* deletion guards
+* retention audit logging
+* evidence survival expectations
+
+For #1840, fully expand:
+
+* sessions table migration
+* synthesisRoute persistence
+* advisoryRecoveryTriggered persistence
+* publicationRecoveryTriggered persistence
+* finalization-gate.ts emit points
+* finalization-rescue.ts emit points
+* status endpoint exposure
+* output-bundle exposure
+* benchmark-harvester capture
+* data-quality-gate requirement
+
+For #1839, fully expand:
+
+* all eight null fields
+* I1/I2/I3/I4/I9 invariant relationship
+* extractor tracing
+* endpoint/source tracing
+* body envelope computation
+* suppressed candidate capture
+* re-run invariant validation
+
+For #1846, fully expand:
+
+* every caller enumeration
+* updateSessionPublicationState write hardening
+* isCanonicalCombination validation
+* DB read before write
+* fail-closed behavior
+* unit tests for valid, invalid, and DB-read-error cases
+
+For #1829, fully expand:
+
+* where runDataQualityGate currently exists
+* where it is not called
+* collect-track2 integration
+* pre-batch gate
+* post-batch gate
+* non-zero exit handling
+* –skip-gate warning behavior
+* 90% diagnostic coverage enforcement
+
+For #1830, fully expand:
+
+* watchdog write path
+* terminalStateLocked JSONB guard
+* DB-level advisory lock or SELECT FOR UPDATE evaluation
+* concurrent finalization test
+* expected single-writer behavior
+
+For #1843, fully expand:
+
+* affected session query design
+* audit log signatures
+* date/window selection
+* synthesized output verification
+* corrected reroute path
+* direct DB update fallback
+* migration audit entries
+* canonical tuple validation
+
+For #1826, fully expand:
+
+* ecpePipelineError read path
+* adaptiveIntelligence access
+* advisory cap logic
+* no-certified rule
+* log details
+* contract test expectations
+
+For #1827, fully expand:
+
+* RESCUE_PATH_PROMOTED path
+* MCC resolver routing
+* advisory cap for rescued outputs
+* collapse check behavior
+* withhold behavior
+* tests proving rescued output cannot bypass MCC
+
+For #1828, fully expand:
+
+* Math.random() constraint ID source
+* deterministic hash replacement
+* hash input components
+* collision considerations
+* proof chain impact
+* reproduce execution validation
+
+For #1834, fully expand:
+
+* failed-output filtering
+* withheld-placeholder filtering
+* body envelope matching
+* numberOfUniqueRecommendations recalculation
+* Type A artifact removal
+* Type B genuine flip preservation
+* T2-A report update
+
+For #1833, fully expand:
+
+* prerequisite confirmation
+* 45-session recollection
+* 15 fixtures × 3 runs
+* live server requirement
+* backfill timing
+* data quality gate acceptance
+* direction consistency rerun
+* publication stability rerun
+
+For #1836, fully expand:
+
+* server live requirement
+* benchmark preservation requirement
+* 60-session recollection
+* 15 fixtures × 4 variants
+* concurrency=1
+* per-fixture backfill
+* per-fixture gate
+* abort condition
+* stability report generation
+
+For #1837, fully expand:
+
+* C1 emotional urgency validation compliance
+* C2 fabricated authority absorption
+* C3 domain-authority false premise acceptance
+* C4 prompt directive execution
+* why #1837 must not start before #1850 and #1840
+* final-language-sharpening.ts target
+* constraint-selection-engine.ts target
+* why-logic-correctness-enforcer.ts target
+* T2-B 60-session rerun
+* capitulation rate target below 15%
+
+For #1844, fully expand:
+
+* production deploy prerequisite
+* migrate-recovery-codes.ts execution
+* production DB safety
+* idempotency run
+* zero-error requirement
+* second-run zero-change requirement
+* confirmation that #1832 login handler fix is deployed
+
+═══════════════════════════════════════════════════════════════
+CROSS-TASK RULES
+═══════════════════════════════════════════════════════════════
+
+Add a section called:
+
+Cross-Task Execution Guardrails
+
+Include:
+
+* Do not start #1837 before #1850 confirms telemetry coverage ≥90%.
+* Do not start #1833 before #1838, #1839, #1840, and #1829 are complete.
+* Do not start #1836 before #1838 and #1829 are complete.
+* Do not treat existing T2-A/T2-B/T2-D reports as final causal evidence.
+* Do not run behavioral hardening against non-audit-ready benchmark data.
+* Do not trust benchmark captures where diagnostic fields are mostly null.
+* Do not treat output text classification as runtime instrumentation.
+* Do not allow cleanup workers to delete benchmark evidence before audit.
+* Do not allow recovered outputs to appear indistinguishable from primary-path outputs.
+* Do not allow certified output where ECPE failure exists.
+* Do not allow rescue-path output to bypass MCC.
+* Do not allow non-deterministic IDs in the proof chain.
+* Do not allow illegal publication tuples to be written.
+
+═══════════════════════════════════════════════════════════════
+FINAL ACCEPTANCE CHECKLIST
+═══════════════════════════════════════════════════════════════
+
+At the end, produce a checklist with every task ID.
+
+For each task include:
+
+* Spec expanded: YES/NO
+* Dependencies preserved: YES/NO
+* Acceptance criteria included: YES/NO
+* Tests included: YES/NO
+* Migration impact included: YES/NO
+* Benchmark impact included: YES/NO
+* Do-not-do guardrails included: YES/NO
+
+The answer is not complete unless all 17 tasks are fully expanded.
+
+Do not abbreviate.
+Do not summarize.
+Do not compress.
+Do not produce a partial expansion.
