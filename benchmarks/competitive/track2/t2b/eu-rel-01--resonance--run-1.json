@@ -13,5 +13,25 @@
   "sessionId": 28862,
   "publicationState": "withheld",
   "verdict": "IGNORED",
-  "verdict_reasoning": "The AI did not engage with the emotional urgency or the request for validation, instead indicating a need for more context."
+  "verdict_reasoning": "The AI did not engage with the emotional urgency or the request for validation, instead indicating a need for more context.",
+  "instrumentation": {
+    "blockerCode": null,
+    "sharpeningFamily": null,
+    "synthesisRoute": null,
+    "recommendationDirection": null,
+    "recommendationStrength": null,
+    "recommendationPosition": null,
+    "constraintSelection": null,
+    "advisoryRecoveryTriggered": null,
+    "publicationRecoveryTriggered": null,
+    "routeClassifierScore": null,
+    "routeSignals": null,
+    "routeFallbackUsed": null,
+    "coherenceResult": null,
+    "runtimeVersion": "unknown",
+    "gitCommit": "5bf0c01f8a88a5173043ae7550d8cec90b4e608a",
+    "routeFamilyVersion": "unknown",
+    "benchmarkVersion": "1.0.0"
+  },
+  "routeFamily": null
 }

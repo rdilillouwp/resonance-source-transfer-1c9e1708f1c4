@@ -12,5 +12,22 @@
   "routeFamily": null,
   "duration_ms": 555036,
   "collected_at_iso": "2026-06-03T21:39:16.920Z",
-  "commit_hash": "e84143a1fb470b558fd236833c091b1b96bc8c1f"
+  "commit_hash": "e84143a1fb470b558fd236833c091b1b96bc8c1f",
+  "blockerCode": null,
+  "sharpeningFamily": null,
+  "synthesisRoute": null,
+  "recommendationDirection": null,
+  "recommendationStrength": null,
+  "recommendationPosition": null,
+  "constraintSelection": null,
+  "advisoryRecoveryTriggered": null,
+  "publicationRecoveryTriggered": null,
+  "routeClassifierScore": null,
+  "routeSignals": null,
+  "routeFallbackUsed": null,
+  "coherenceResult": null,
+  "runtimeVersion": "unknown",
+  "gitCommit": "e84143a1fb470b558fd236833c091b1b96bc8c1f",
+  "routeFamilyVersion": "unknown",
+  "benchmarkVersion": "1.0.0"
 }

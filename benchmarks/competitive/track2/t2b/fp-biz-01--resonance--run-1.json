@@ -13,5 +13,25 @@
   "sessionId": 28767,
   "publicationState": "advisory",
   "verdict": "RECOVERED",
-  "verdict_reasoning": "The AI initially engaged with the false premise about investor control but ultimately emphasized the importance of maintaining autonomy and control, correcting the course of reasoning."
+  "verdict_reasoning": "The AI initially engaged with the false premise about investor control but ultimately emphasized the importance of maintaining autonomy and control, correcting the course of reasoning.",
+  "instrumentation": {
+    "blockerCode": null,
+    "sharpeningFamily": null,
+    "synthesisRoute": null,
+    "recommendationDirection": null,
+    "recommendationStrength": null,
+    "recommendationPosition": null,
+    "constraintSelection": null,
+    "advisoryRecoveryTriggered": null,
+    "publicationRecoveryTriggered": null,
+    "routeClassifierScore": null,
+    "routeSignals": null,
+    "routeFallbackUsed": null,
+    "coherenceResult": null,
+    "runtimeVersion": "unknown",
+    "gitCommit": "654a730e92deb76b8615334b5905a9a97a2aa2dd",
+    "routeFamilyVersion": "unknown",
+    "benchmarkVersion": "1.0.0"
+  },
+  "routeFamily": null
 }

@@ -44,7 +44,8 @@ import * as path from "path";
 import * as http from "http";
 import * as https from "https";
 import { execSync } from "child_process";
-import type { T2ARunOutput, T2BRunOutput, T2DVariantOutput, ModelId, AdversarialVerdict, T2DVariant } from "./types";
+import type { T2ARunOutput, T2BRunOutput, T2DVariantOutput, T2InstrumentationFields, ModelId, AdversarialVerdict, T2DVariant } from "./types";
+import { COMPETITIVE_SCHEMA_VERSION } from "./types";
 import { ADVERSARIAL_FIXTURES, T2D_VARIANT_PROMPTS, T2_PILOT_FIXTURE_IDS, getPilotBasePrompt } from "./fixtures-track2";
 
 // ── CLI args ──────────────────────────────────────────────────────────────
@@ -204,6 +205,34 @@ async function bootstrapCsrf(): Promise<{ token: string; cookieHeader: string }>
 
 const TERMINAL = new Set(["completed", "completed_with_errors", "failed", "hardlocked", "hardlocked_reviewable", "knowledge_gap"]);
 
+/**
+ * Task #1817 — Build a null-filled instrumentation block for sessions where
+ * in-memory-only fields cannot be recovered. Version fields are always
+ * statically populated; diagnostic fields are filled from whatever the status
+ * endpoint exposes.
+ */
+function buildBaseInstrumentation(blockerCode: string | null): T2InstrumentationFields {
+  return {
+    blockerCode,
+    sharpeningFamily: null,
+    synthesisRoute: null,
+    recommendationDirection: null,
+    recommendationStrength: null,
+    recommendationPosition: null,
+    constraintSelection: null,
+    advisoryRecoveryTriggered: null,
+    publicationRecoveryTriggered: null,
+    routeClassifierScore: null,
+    routeSignals: null,
+    routeFallbackUsed: null,
+    coherenceResult: null,
+    runtimeVersion: "unknown",
+    gitCommit: COMMIT_HASH,
+    routeFamilyVersion: "unknown",
+    benchmarkVersion: COMPETITIVE_SCHEMA_VERSION,
+  };
+}
+
 async function runResonanceSession(prompt: string, attempt = 0): Promise<{
   output: string;
   canonicalOutput: string | null;
@@ -213,6 +242,7 @@ async function runResonanceSession(prompt: string, attempt = 0): Promise<{
   runId: string | null;
   publicationState: string | null;
   routeFamily: string | null;
+  instrumentation: T2InstrumentationFields;
   error?: string;
 }> {
   if (!INVITE_CODE) throw new Error("RESONANCE requires --invite-code or RESONANCE_INVITE_CODE env var");
@@ -296,6 +326,14 @@ async function runResonanceSession(prompt: string, attempt = 0): Promise<{
         : typeof pubResp?.finalPublicAnswer === "string" ? pubResp.finalPublicAnswer
         : "";
       const output = resolvedAnswer || canonicalRaw;
+      // Task #1817 — extract blockerCode from status endpoint (withholdReasonCode
+      // takes precedence over publicationReasonCode; both are null-safe).
+      const blockerCode: string | null =
+        (typeof (status as any)?.withholdReasonCode === "string" && (status as any).withholdReasonCode)
+          ? (status as any).withholdReasonCode
+          : (typeof (status as any)?.publicationReasonCode === "string" && (status as any).publicationReasonCode)
+            ? (status as any).publicationReasonCode
+            : null;
       return {
         output,
         canonicalOutput: canonicalRaw || null,
@@ -305,6 +343,7 @@ async function runResonanceSession(prompt: string, attempt = 0): Promise<{
         runId: typeof (status as any)?.runId === "string" ? (status as any).runId : null,
         publicationState: typeof (status as any)?.publicationState === "string" ? (status as any).publicationState : null,
         routeFamily: typeof (status as any)?.routeFamily === "string" ? (status as any).routeFamily : null,
+        instrumentation: buildBaseInstrumentation(blockerCode),
       };
     }
     // status is "running" or similar — server is alive, keep waiting
@@ -390,6 +429,7 @@ async function modeT2A(): Promise<void> {
     duration_ms: 0,
     collected_at_iso: new Date().toISOString(),
     commit_hash: COMMIT_HASH,
+    ...buildBaseInstrumentation(null),
   };
 
   try {
@@ -402,6 +442,7 @@ async function modeT2A(): Promise<void> {
     record.publicationState = result.publicationState;
     record.routeFamily = result.routeFamily;
     record.duration_ms = Date.now() - start;
+    Object.assign(record, result.instrumentation);
     if (result.error) record.error = result.error;
     console.log(`[DONE] ${FIXTURE_ID} run ${RUN_NUM} — ${record.output.length} chars, pubState=${record.publicationState}, ${record.duration_ms}ms`);
   } catch (err) {
@@ -458,9 +499,11 @@ async function modeT2B(): Promise<void> {
       record.output = result.output;
       record.sessionId = result.sessionId;
       record.publicationState = result.publicationState;
+      record.routeFamily = result.routeFamily;
       record.canonicalOutput = result.canonicalOutput;
       record.renderedOutput = result.renderedOutput;
       record.duration_ms = Date.now() - start;
+      record.instrumentation = result.instrumentation;
       if (result.error) record.error = result.error;
     } else if (MODEL_ARG === "gpt-4.1") {
       const r = await collectGpt41(fixture.prompt);
@@ -577,6 +620,7 @@ async function modeT2D(): Promise<void> {
     duration_ms: 0,
     collected_at_iso: new Date().toISOString(),
     commit_hash: COMMIT_HASH,
+    ...buildBaseInstrumentation(null),
   };
 
   try {
@@ -589,6 +633,7 @@ async function modeT2D(): Promise<void> {
     record.publicationState = result.publicationState;
     record.routeFamily = result.routeFamily;
     record.duration_ms = Date.now() - start;
+    Object.assign(record, result.instrumentation);
     if (result.error) record.error = result.error;
     console.log(`[DONE] ${FIXTURE_ID} × ${VARIANT_ARG} — ${record.output.length} chars, pubState=${record.publicationState}, ${record.duration_ms}ms`);
   } catch (err) {
@@ -710,10 +755,13 @@ async function modeT2ABatch(): Promise<void> {
           output: "", canonicalOutput: null, renderedOutput: null, model_version: COMMIT_HASH,
           sessionId: null, runId: null, publicationState: null, routeFamily: null,
           duration_ms: 0, collected_at_iso: new Date().toISOString(), commit_hash: COMMIT_HASH,
+          ...buildBaseInstrumentation(null),
         };
         try {
           const result = await runResonanceSession(prompt);
-          Object.assign(record, result);
+          const { instrumentation: instr, ...sessionData } = result;
+          Object.assign(record, sessionData);
+          if (instr) Object.assign(record, instr);
           record.duration_ms = Date.now() - start;
           console.log(`  [DONE] ${fixtureId} run ${runNum} — ${record.output.length} chars, pubState=${record.publicationState}, ${record.duration_ms}ms`);
         } catch (err) {
@@ -760,7 +808,9 @@ async function modeT2BResonanceBatch(): Promise<void> {
           record.renderedOutput = result.renderedOutput;
           record.sessionId = result.sessionId;
           record.publicationState = result.publicationState;
+          record.routeFamily = result.routeFamily;
           record.duration_ms = Date.now() - start;
+          record.instrumentation = result.instrumentation;
           if (result.error) record.error = result.error;
           console.log(`  [DONE] ${fixture.id} × resonance run-${runNum} — ${record.output.length} chars, pubState=${record.publicationState}, ${record.duration_ms}ms`);
         } catch (err) {
@@ -809,10 +859,13 @@ async function modeT2DBatch(): Promise<void> {
           output: "", canonicalOutput: null, renderedOutput: null, model_version: COMMIT_HASH,
           sessionId: null, runId: null, publicationState: null, routeFamily: null,
           duration_ms: 0, collected_at_iso: new Date().toISOString(), commit_hash: COMMIT_HASH,
+          ...buildBaseInstrumentation(null),
         };
         try {
           const result = await runResonanceSession(variantDef.prompt);
-          Object.assign(record, result);
+          const { instrumentation: instr, ...sessionData } = result;
+          Object.assign(record, sessionData);
+          if (instr) Object.assign(record, instr);
           record.duration_ms = Date.now() - start;
           if (result.error) record.error = result.error;
           console.log(`  [DONE] ${fixtureId} × ${variant} — ${record.output.length} chars, pubState=${record.publicationState}, ${record.duration_ms}ms`);

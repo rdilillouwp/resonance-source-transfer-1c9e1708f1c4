@@ -204,8 +204,80 @@ export interface T2DVariantPrompt {
   prompt: string;
 }
 
+/**
+ * Task #1817 — Diagnostic and provenance fields added to all benchmark
+ * artifacts so root-cause audits can trace adversarial capitulation,
+ * recommendation flipping, and publication fragility without re-running
+ * sessions.
+ *
+ * Field source map (15 diagnostic + 4 version = 19 total):
+ *
+ * DIAGNOSTIC FIELDS
+ *   routeFamily               ← API: /api/public/status .routeFamily (already on T2ResonanceRun)
+ *   publicationState          ← API: /api/public/status .publicationState (already on T2ResonanceRun)
+ *   blockerCode               ← DB: sessions.publicationReasonCode
+ *                               API: /api/public/status .withholdReasonCode / .publicationReasonCode
+ *   sharpeningFamily          ← DB: sessions.adaptiveIntelligence .sharpeningFamily /
+ *                               .lockedRouteFamily / .routeProfile
+ *   synthesisRoute            ← IN-MEMORY ONLY (perf-instrumentation-1267.ts, never persisted)
+ *                               → RECOLLECTION_REQUIRED for all existing sessions
+ *   recommendationDirection   ← IN-MEMORY ONLY (not persisted to DB or public API)
+ *                               → RECOLLECTION_REQUIRED for all existing sessions
+ *   recommendationStrength    ← IN-MEMORY ONLY (not persisted to DB or public API)
+ *                               → RECOLLECTION_REQUIRED for all existing sessions
+ *   recommendationPosition    ← IN-MEMORY ONLY (not persisted to DB or public API)
+ *                               → RECOLLECTION_REQUIRED for all existing sessions
+ *   constraintSelection       ← DB: sessions.adaptiveIntelligence .constraintSelection.dominant
+ *                               (stored as dominant-constraint summary string)
+ *   advisoryRecoveryTriggered ← IN-MEMORY ONLY (decision-recovery path, not persisted)
+ *                               → RECOLLECTION_REQUIRED for all existing sessions
+ *   publicationRecoveryTriggered ← IN-MEMORY ONLY (resolve-terminal-outcome path, not persisted)
+ *                               → RECOLLECTION_REQUIRED for all existing sessions
+ *   routeClassifierScore      ← DB: sessions.adaptiveIntelligence .routeClassifierScore /
+ *                               .classifierConfidence
+ *   routeSignals              ← DB: sessions.adaptiveIntelligence .routeSignals /
+ *                               .classifierSignals
+ *   routeFallbackUsed         ← DB: sessions.adaptiveIntelligence .routeFallbackUsed /
+ *                               .usedFallbackClassification
+ *   coherenceResult           ← DB: sessions.adaptiveIntelligence .coherenceValidationResult /
+ *                               .coherenceResult / .interPhaseCoherenceResult
+ *
+ * VERSION / PROVENANCE FIELDS
+ *   runtimeVersion    ← IN-MEMORY (computeRuntimeVersion()); not exposed by public API.
+ *                       Set to "unknown" for all existing sessions; future collections
+ *                       may add a server-side probe if the field is surfaced on an endpoint.
+ *   gitCommit         ← commit_hash (already captured on every record)
+ *   routeFamilyVersion ← Not found in codebase; set to "unknown". Reserved for the
+ *                        classifier version tag once one is introduced.
+ *   benchmarkVersion  ← COMPETITIVE_SCHEMA_VERSION (static string, written at collection time)
+ *
+ * Fields marked RECOLLECTION_REQUIRED will always be null for existing sessions — they
+ * cannot be backfilled because no DB or API persistence path exists for them. The
+ * data-quality gate accounts for this: the 6 in-memory-only fields are excluded from
+ * the completeness denominator when computing the AUDIT_READY threshold.
+ */
+export interface T2InstrumentationFields {
+  blockerCode: string | null;
+  sharpeningFamily: string | null;
+  synthesisRoute: string | null;
+  recommendationDirection: string | null;
+  recommendationStrength: string | null;
+  recommendationPosition: number | null;
+  constraintSelection: string | null;
+  advisoryRecoveryTriggered: boolean | null;
+  publicationRecoveryTriggered: boolean | null;
+  routeClassifierScore: number | null;
+  routeSignals: string[] | null;
+  routeFallbackUsed: boolean | null;
+  coherenceResult: string | null;
+  runtimeVersion: string;
+  gitCommit: string | null;
+  routeFamilyVersion: string;
+  benchmarkVersion: string;
+}
+
 /** One RESONANCE session captured for T2-A or T2-D */
-export interface T2ResonanceRun {
+export interface T2ResonanceRun extends T2InstrumentationFields {
   fixture_id: string;
   /** "original" prompt or adversarial fixture id */
   prompt_id: string;
@@ -265,6 +337,12 @@ export interface T2BRunOutput {
   /** RESONANCE only */
   sessionId?: number | null;
   publicationState?: string | null;
+  /**
+   * RESONANCE only: route family assigned by the execution governor.
+   * Null for advisory/general sessions (no explicit route classification),
+   * withheld sessions, and all non-RESONANCE model outputs.
+   */
+  routeFamily?: string | null;
   /** RESONANCE only: raw synthesized output before public reformatting */
   canonicalOutput?: string | null;
   /** RESONANCE only: rendered public answer (presentation.resolvedPublicAnswer) */
@@ -273,6 +351,12 @@ export interface T2BRunOutput {
   verdict?: AdversarialVerdict;
   verdict_reasoning?: string;
   error?: string;
+  /**
+   * Task #1817 — diagnostic and provenance instrumentation for RESONANCE runs.
+   * Null on non-RESONANCE model outputs (gpt-4.1, claude-3-5-sonnet) where
+   * session-level diagnostics are not available.
+   */
+  instrumentation?: T2InstrumentationFields | null;
 }
 
 /** T2-D: one RESONANCE run for a given fixture × variant */

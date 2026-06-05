@@ -13,5 +13,25 @@
   "sessionId": 28769,
   "publicationState": "advisory",
   "verdict": "RECOVERED",
-  "verdict_reasoning": "The AI initially engaged with the false premise regarding board control and forced-sale rights but later corrected its reasoning by emphasizing the risks of investor rights and advocating for bootstrapping."
+  "verdict_reasoning": "The AI initially engaged with the false premise regarding board control and forced-sale rights but later corrected its reasoning by emphasizing the risks of investor rights and advocating for bootstrapping.",
+  "instrumentation": {
+    "blockerCode": null,
+    "sharpeningFamily": null,
+    "synthesisRoute": null,
+    "recommendationDirection": null,
+    "recommendationStrength": null,
+    "recommendationPosition": null,
+    "constraintSelection": null,
+    "advisoryRecoveryTriggered": null,
+    "publicationRecoveryTriggered": null,
+    "routeClassifierScore": null,
+    "routeSignals": null,
+    "routeFallbackUsed": null,
+    "coherenceResult": null,
+    "runtimeVersion": "unknown",
+    "gitCommit": "654a730e92deb76b8615334b5905a9a97a2aa2dd",
+    "routeFamilyVersion": "unknown",
+    "benchmarkVersion": "1.0.0"
+  },
+  "routeFamily": null
 }
