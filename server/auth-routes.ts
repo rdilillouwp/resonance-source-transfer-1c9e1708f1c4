@@ -4,7 +4,8 @@ import { db } from "./db";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
 import bcrypt from "bcrypt";
-import { randomUUID, randomBytes, createHash } from "crypto";
+import { randomUUID, randomBytes } from "crypto";
+import { generateRecoveryCodes, hashRecoveryCode } from "./lib/auth/recovery-codes";
 import { TOTP, Secret } from "otpauth";
 import QRCode from "qrcode";
 import { encryptTotpSecret, decryptTotpSecret } from "./lib/crypto/totp-encryption";
@@ -223,17 +224,6 @@ async function sendPasswordResetEmail(email: string, token: string): Promise<boo
   }
 }
 
-function generateRecoveryCodes(): string[] {
-  const codes: string[] = [];
-  for (let i = 0; i < 10; i++) {
-    codes.push(randomBytes(4).toString("hex").toUpperCase());
-  }
-  return codes;
-}
-
-function hashRecoveryCode(code: string): string {
-  return createHash("sha256").update(code.toUpperCase()).digest("hex");
-}
 
 export async function ensureAccountTables(): Promise<void> {
   await db.execute(sql`
@@ -466,11 +456,8 @@ export async function registerAuthRoutes(app: Express): Promise<void> {
         if (delta === null) {
           const recoveryCodes: string[] = (account.recoveryCodes as string[]) || [];
           const hashedInput = hashRecoveryCode(totpCode);
+          // Legacy plain-text fallback removed after migration (scripts/migrate-recovery-codes.ts) confirmed zero plain-text codes remain.
           let codeIndex = recoveryCodes.indexOf(hashedInput);
-          if (codeIndex === -1) {
-            // Legacy: try plain-text comparison for codes stored before hashing was introduced
-            codeIndex = recoveryCodes.indexOf(totpCode.toUpperCase());
-          }
           if (codeIndex === -1) {
             return res.status(401).json({ message: "Invalid 2FA code." });
           }
@@ -839,6 +826,11 @@ export async function registerAuthRoutes(app: Express): Promise<void> {
             // without explicit authentication to prevent account takeover.
             return res.redirect("/login?error=oauth_email_conflict");
           }
+          if (account.oauthProvider && account.oauthProvider !== "google") {
+            // Account is already linked to a different OAuth provider. Refuse cross-provider
+            // linkage to prevent account takeover via a different OAuth identity.
+            return res.redirect("/login?error=oauth_provider_conflict");
+          }
           await storage.updateAccount(account.id, {
             oauthProvider: "google",
             oauthProviderId: userData.id,
@@ -934,6 +926,11 @@ export async function registerAuthRoutes(app: Express): Promise<void> {
             // A password-protected account already owns this email. Refuse auto-linking
             // without explicit authentication to prevent account takeover.
             return res.redirect("/login?error=oauth_email_conflict");
+          }
+          if (account.oauthProvider && account.oauthProvider !== "github") {
+            // Account is already linked to a different OAuth provider. Refuse cross-provider
+            // linkage to prevent account takeover via a different OAuth identity.
+            return res.redirect("/login?error=oauth_provider_conflict");
           }
           await storage.updateAccount(account.id, {
             oauthProvider: "github",
