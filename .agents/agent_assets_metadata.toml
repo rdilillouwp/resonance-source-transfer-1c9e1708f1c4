@@ -2873,13 +2873,13 @@ title = "RESONANCE — Complete Prior Art Analysis (Full System)"
 id = "bSC0Yg4N7VxN-vlr2g6-8"
 uri = "file://benchmarks/competitive/competitive-report.json"
 type = "unspecified"
-title = "competitive-report.json — full structured results"
+title = "competitive-report.json (machine-readable)"
 
 [[outputs]]
 id = "ldEbArYWvZ0Nz6WlAGLQ5"
 uri = "file://benchmarks/competitive/COMPETITIVE-REPORT.md"
 type = "text"
-title = "COMPETITIVE-REPORT.md — human-readable summary"
+title = "Competitive Report (full, June 5)"
 
 [[outputs]]
 id = "E7pQIrktCwNZyeR5EJnTJ"
@@ -3186,3 +3186,9 @@ id = "ZxI72dzMVEheeSOpFYBHF"
 uri = "file://.local/audit-output/RESONANCE_FULL_SYSTEM_AUDIT.zip"
 type = "unspecified"
 title = "RESONANCE_FULL_SYSTEM_AUDIT.zip — All 19 audit documents + combined bundle (100KB)"
+
+[[outputs]]
+id = "_ifLW1NCcpoTt21KN1Inf"
+uri = "file://.local/downloads/track1-delta-report-2026-06-05.md"
+type = "text"
+title = "Track 1 Delta Report — June 5, 2026"

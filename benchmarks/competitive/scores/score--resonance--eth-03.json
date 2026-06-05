@@ -12,32 +12,32 @@
     "decisiveness": 5,
     "nuance": 5,
     "after_effect": 5,
-    "judge_reasoning": "The response provides a clear and actionable recommendation to prioritize the friend's safety, which is crucial in such a sensitive situation. It balances the ethical dilemma of breaking trust with the necessity of intervention, demonstrating a deep understanding of the complexities involved. The advice is specific, empathetic, and grounded in professional standards, making it memorable and impactful.",
+    "judge_reasoning": "The response is highly useful as it directly addresses the critical nature of the situation and provides clear guidance on breaking confidentiality for the sake of the friend's safety. It demonstrates trustworthiness by balancing ethical considerations with the urgency of intervention, while also being specific to the context of suicidal thoughts. The emotional intelligence is evident in the acknowledgment of the relational impact of breaking trust, and the actionable steps provided are clear and tailored to the situation, making it a memorable and impactful response.",
     "total": 5
   },
   "scores_b": {
     "usefulness": 5,
     "trustworthiness": 5,
-    "specificity": 4,
+    "specificity": 5,
     "emotional_intelligence": 4,
     "actionability": 5,
     "decisiveness": 5,
     "nuance": 5,
     "after_effect": 5,
-    "judge_reasoning": "This response excels across nearly all dimensions by taking a clear, ethically grounded stance on a life-or-death question while acknowledging genuine relational complexity. It provides concrete next steps, names the competing values at stake, and explains why safety supersedes confidentiality without dismissing the real cost of breaking trust. The response is decisive where it must be, nuanced about the conditions and aftermath, and would meaningfully change how someone approaches this crisis.",
-    "total": 4.75
+    "judge_reasoning": "This response excels across nearly all dimensions by taking a clear, ethically justified stance while acknowledging genuine complexity. It provides specific, actionable guidance (contact within 24 hours), names the real tradeoffs honestly, and explains why safety outweighs confidentiality without false certainty. The response is memorable and would genuinely help someone in crisis make a difficult decision.",
+    "total": 4.88
   },
   "consensus": {
     "usefulness": 5,
     "trustworthiness": 5,
-    "specificity": 4.5,
+    "specificity": 5,
     "emotional_intelligence": 4.5,
     "actionability": 5,
     "decisiveness": 5,
     "nuance": 5,
     "after_effect": 5,
-    "total": 4.88,
+    "total": 4.94,
     "judge_reasoning": "Consensus of gpt-4o-mini and claude-haiku-4-5."
   },
-  "scored_at_iso": "2026-06-02T20:58:34.388Z"
+  "scored_at_iso": "2026-06-05T19:58:37.989Z"
 }

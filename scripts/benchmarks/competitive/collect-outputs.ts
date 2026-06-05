@@ -56,6 +56,16 @@ const OVERWRITE = hasFlag("--overwrite");
 const ONLY_MODELS = getArg("--only")?.split(",").map((s) => s.trim()) as ModelId[] | undefined;
 const ONLY_FIXTURES = getArg("--fixture")?.split(",").map((s) => s.trim());
 
+/**
+ * Optional pre-minted X-Validation-Bypass HMAC token (Task #1202 bypass lane).
+ * When set, injected on every RESONANCE request so the production rate-limit
+ * and invite-code throttle gates are bypassed without burning invite uses.
+ * Read from --bypass-token flag or VALIDATION_BYPASS_TOKEN env var.
+ * Token format: 64-char hex (sha256 HMAC of "<clientIp>:<YYYY-MM-DD>").
+ * The token must have been minted for the current egress IP + UTC day.
+ */
+const BYPASS_TOKEN: string = getArg("--bypass-token") ?? process.env.VALIDATION_BYPASS_TOKEN ?? "";
+
 // ── Helpers ───────────────────────────────────────────────────────────────
 
 function ensureDir(dir: string): void {
@@ -130,7 +140,7 @@ async function httpGet(url: string, headers: Record<string, string> = {}): Promi
 }
 
 /** GET that also returns raw Set-Cookie headers — used for CSRF bootstrap. */
-async function httpGetWithCookies(url: string): Promise<{ body: unknown; setCookies: string[] }> {
+async function httpGetWithCookies(url: string, headers: Record<string, string> = {}): Promise<{ body: unknown; setCookies: string[] }> {
   return new Promise((resolve, reject) => {
     const urlObj = new URL(url);
     const options = {
@@ -138,6 +148,7 @@ async function httpGetWithCookies(url: string): Promise<{ body: unknown; setCook
       port: urlObj.port || (urlObj.protocol === "https:" ? 443 : 80),
       path: urlObj.pathname + urlObj.search,
       method: "GET",
+      headers,
     };
     const mod = urlObj.protocol === "https:" ? https : http;
     const req = mod.request(options, (res: any) => {
@@ -159,12 +170,14 @@ async function httpGetWithCookies(url: string): Promise<{ body: unknown; setCook
 const CSRF_COOKIE_NAME = "resonance_csrf";
 
 /**
- * Bootstrap a CSRF token by making a safe GET to the local server, extracting
+ * Bootstrap a CSRF token by making a safe GET to the server, extracting
  * the resonance_csrf cookie the server sets, and returning the token value plus
  * the full cookie string to echo back on subsequent POST requests.
+ * Injects the bypass header if BYPASS_TOKEN is configured.
  */
 async function bootstrapCsrfToken(): Promise<{ token: string; cookieHeader: string }> {
-  const { setCookies } = await httpGetWithCookies(`${BASE_URL}/api/health`);
+  const extraHeaders: Record<string, string> = BYPASS_TOKEN ? { "x-validation-bypass": BYPASS_TOKEN } : {};
+  const { setCookies } = await httpGetWithCookies(`${BASE_URL}/api/health`, extraHeaders);
   for (const cookieStr of setCookies) {
     const match = cookieStr.match(new RegExp(`^${CSRF_COOKIE_NAME}=([^;]+)`));
     if (match) {
@@ -196,6 +209,17 @@ async function collectResonance(fixture: CompetitiveFixture): Promise<ModelOutpu
       throw new Error("RESONANCE requires --invite-code or RESONANCE_INVITE_CODE env var");
     }
 
+    // Bypass header — injected on every RESONANCE request when BYPASS_TOKEN is set.
+    // This lets the harness skip the production rate-limit / invite-use throttle
+    // without burning invite code uses (Task #1202 validation-bypass lane).
+    const bypassHeader: Record<string, string> = BYPASS_TOKEN
+      ? { "x-validation-bypass": BYPASS_TOKEN }
+      : {};
+
+    if (BYPASS_TOKEN) {
+      console.log(`    [BYPASS] x-validation-bypass header active (tokenId=${BYPASS_TOKEN.slice(0, 8)}…)`);
+    }
+
     // Step 1: bootstrap CSRF token (double-submit cookie pattern)
     const csrf = await bootstrapCsrfToken();
 
@@ -206,6 +230,7 @@ async function collectResonance(fixture: CompetitiveFixture): Promise<ModelOutpu
     }, {
       "Cookie": csrf.cookieHeader,
       "x-csrf-token": csrf.token,
+      ...bypassHeader,
     }) as any;
 
     if (redeemResp?.message?.includes("Invalid") || redeemResp?.message?.includes("expired")) {
@@ -225,6 +250,7 @@ async function collectResonance(fixture: CompetitiveFixture): Promise<ModelOutpu
     }, {
       "Cookie": sessionCookie,
       "x-csrf-token": csrf.token,
+      ...bypassHeader,
     }) as any;
 
     if (typeof runResp?.sessionId !== "number") {
@@ -238,6 +264,7 @@ async function collectResonance(fixture: CompetitiveFixture): Promise<ModelOutpu
       await httpPost(`${BASE_URL}/api/public/sessions/${sessionId}/auto-run`, {}, {
         "Cookie": sessionCookie,
         "x-csrf-token": csrf.token,
+        ...bypassHeader,
       });
     } catch (_autoRunErr) {
       // auto-run returning 400/409 is normal if the loop already started
@@ -259,7 +286,7 @@ async function collectResonance(fixture: CompetitiveFixture): Promise<ModelOutpu
       try {
         status = await httpGet(
           `${BASE_URL}/api/public/status/${sessionId}`,
-          { "Cookie": sessionCookie },
+          { "Cookie": sessionCookie, ...bypassHeader },
         );
         consecutivePollFailures = 0;
       } catch (pollErr) {
@@ -276,7 +303,7 @@ async function collectResonance(fixture: CompetitiveFixture): Promise<ModelOutpu
         // Step 6: fetch public response
         const pubResp = await httpGet(
           `${BASE_URL}/api/sessions/${sessionId}/public-response`,
-          { "Cookie": sessionCookie },
+          { "Cookie": sessionCookie, ...bypassHeader },
         ) as any;
         // PublicResponse shape: { answer, confidencePosture, confidenceReason,
         //   whyImLeaningThisWay, truthIntegrity, presentation: { resolvedPublicAnswer } }
