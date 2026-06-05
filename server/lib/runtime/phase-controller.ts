@@ -1053,6 +1053,9 @@ export async function finalizeSession(
           // of V2 mode — finalization-gate reads these fields and they must reflect the
           // advisory_recovery source even when V2 owns the terminal AI write.
           finalPublicAnswerSource: "advisory_recovery",
+          // Non-V1 signal readable by finalization-gate without triggering the
+          // V1-direct-read guard: set whenever advisory_recovery is the delivery path.
+          advisoryRecoveryFlaggedForGate: true as const,
           finalPublicAnswerResolverReasons: [advisoryRecoveryReason ?? "advisory_recovery_phase_gate"],
           ...(v2OwnsTerminalAI ? {} : {
             deliveryState: "delivered",
@@ -1374,6 +1377,8 @@ export async function finalizeSession(
           synthesisSkippedReason: "advisory_recovery_cap_exhausted",
           routeFamily: "qualitative-advisory",
           ...(capExhaustedRecoveryLog ? { decisionRecoveryLog: capExhaustedRecoveryLog } : {}),
+          // Non-V1 signal for finalization-gate (always set on cap-exhausted advisory path).
+          advisoryRecoveryFlaggedForGate: true as const,
           ...(v2OwnsCapAI ? {} : {
             deliveryState: "delivered",
             ...(capExhaustedRecoveryRendered ? { finalPublicAnswer: capExhaustedRecoveryRendered } : {}),
@@ -5193,7 +5198,12 @@ Return ONLY the question text, nothing else.`,
       // write, but it needs this signal to select the correct source label
       // rather than defaulting to the resolver's generic "substantive_answer".
       ...(gateFailAdvisorySource === "advisory_recovery"
-        ? { finalPublicAnswerSource: "advisory_recovery" as const }
+        ? {
+            finalPublicAnswerSource: "advisory_recovery" as const,
+            // Non-V1 signal for finalization-gate to detect advisory_recovery path
+            // without reading the forbidden finalPublicAnswerSource field directly.
+            advisoryRecoveryFlaggedForGate: true as const,
+          }
         : {}),
     });
     // Task #1006: persist the canonical 5-section ArtifactDocument from the

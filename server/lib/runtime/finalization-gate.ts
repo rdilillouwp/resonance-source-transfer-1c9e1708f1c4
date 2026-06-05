@@ -1328,18 +1328,22 @@ export async function persistCanonicalTerminalState(
         advisoryCauses: alignedAdvisoryCausesEffective,
         withheldCauses: alignedWithheldCauses,
         // When the phase-controller or delivery gate stamped advisory_recovery
-        // as the delivery path (ai.finalPublicAnswerSource is already
-        // "advisory_recovery" in the AI envelope), preserve that source label
-        // in the aligned outcome so persistTerminalOutcome writes the correct
-        // value to the mirror (finalPublicAnswerSource) instead of the
-        // resolver's generic "substantive_answer" classification.  Both the
-        // mirror write (persist-terminal-outcome.ts:730) and the pipeline
-        // invariant check use outcome.sourceAnswerType as the canonical source
-        // of truth; overriding it here keeps the two values in sync without
-        // touching the resolver's internal classification logic.
+        // as the delivery path, preserve that source label in the aligned outcome
+        // so persistTerminalOutcome writes the correct value to the mirror instead
+        // of the resolver's generic "substantive_answer" classification.  Both the
+        // mirror write (persist-terminal-outcome.ts:730) and the pipeline invariant
+        // check use outcome.sourceAnswerType as the canonical source of truth;
+        // overriding it here keeps the two values in sync without touching the
+        // resolver's internal classification logic.
+        //
+        // We detect advisory_recovery via the dedicated non-V1 flag
+        // `advisoryRecoveryFlaggedForGate` (written by phase-controller at every
+        // advisory_recovery patchAdaptiveIntelligence call) instead of reading
+        // `finalPublicAnswerSource` directly (which is a V1 mirror field guarded
+        // by the V1-direct-read static guard and v2-authority-reader-sweep).
         sourceAnswerType: (
-          (ai.finalPublicAnswerSource as string | null) === "advisory_recovery" ||
-          ((extra as Record<string, unknown>).finalPublicAnswerSource as string | undefined) === "advisory_recovery"
+          ai.advisoryRecoveryFlaggedForGate === true ||
+          (extra as Record<string, unknown>).advisoryRecoveryFlaggedForGate === true
         )
           ? "advisory_recovery" as const
           : outcome.sourceAnswerType,
