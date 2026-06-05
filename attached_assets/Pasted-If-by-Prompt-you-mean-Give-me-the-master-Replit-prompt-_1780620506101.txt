@@ -1,0 +1,263 @@
+If by “Prompt” you mean:
+
+“Give me the master Replit prompt to act on all of these audit findings and produce the complete remediation plan”, then use this:
+
+RESONANCE AUDIT CONSOLIDATION AND REMEDIATION EXECUTION
+
+You are acting as a Principal Systems Engineer, Runtime Architect, Reliability Engineer, and Benchmark Infrastructure Lead.
+
+Your task is NOT to defend the existing implementation.
+
+Your task is to determine whether the benchmark system is capable of proving causal explanations for runtime behavior and to identify every telemetry, persistence, auditability, and observability gap preventing reliable diagnosis.
+
+Read all audit reports completely before producing conclusions.
+
+═══════════════════════════════════════════════════════════════
+PRIMARY OBJECTIVE
+═══════════════════════════════════════════════════════════════
+
+Determine:
+
+1. Which reported failures are genuine runtime failures.
+2. Which reported failures are benchmark artifacts.
+3. Which reported failures cannot currently be diagnosed because telemetry is missing.
+4. Which runtime fields exist only in memory and therefore disappear before audit.
+5. Which benchmark conclusions are unsupported due to missing evidence.
+6. Which persistence gaps prevent causal reconstruction.
+7. Which cleanup, retention, or archival processes destroy forensic evidence.
+8. What minimum instrumentation is required to make future audits trustworthy.
+
+Do not assume existing reports are correct.
+
+Verify them.
+
+═══════════════════════════════════════════════════════════════
+REQUIRED INVESTIGATION
+═══════════════════════════════════════════════════════════════
+
+Perform a complete audit of:
+
+A. Session Persistence
+
+Verify persistence of:
+
+* publicationState
+* outputStatus
+* finalStatus
+* routeFamily
+* synthesisRoute
+* constraintSelection
+* blockerCode
+* coherenceResult
+* contradictionScore
+* contradictionSeverity
+* advisoryRecoveryTriggered
+* publicationRecoveryTriggered
+* routeClassifierScore
+* routeSignals
+* terminalAssessment
+* withheldCauses
+* advisoryCauses
+
+For each field report:
+
+* persisted
+* partially persisted
+* derived
+* reconstructed
+* in-memory only
+* never written
+
+Show exact write locations.
+
+Show exact read locations.
+
+Show every code path capable of dropping the field.
+
+═══════════════════════════════════════════════════════════════
+B. Auditability Review
+═══════════════════════════════════════════════════════════════
+
+For every benchmark family:
+
+T2-A
+T2-B
+T2-C
+T2-D
+
+Determine:
+
+* audit ready percentage
+* recollection required percentage
+* capture error percentage
+* null field percentage
+* benchmark confidence score
+
+Produce a table.
+
+Identify every benchmark conclusion currently based on inference rather than instrumentation.
+
+═══════════════════════════════════════════════════════════════
+C. Session Retention Audit
+═══════════════════════════════════════════════════════════════
+
+Investigate:
+
+* cleanup workers
+* retention jobs
+* archival jobs
+* deletion jobs
+* benchmark cleanup routines
+
+Determine:
+
+* how long benchmark sessions survive
+* how long audit logs survive
+* how long arbitration traces survive
+* how long publication traces survive
+
+Identify every code path capable of deleting benchmark evidence.
+
+List exact files.
+
+List exact functions.
+
+List exact schedules.
+
+Determine whether benchmark evidence is being destroyed before audits complete.
+
+═══════════════════════════════════════════════════════════════
+D. Provenance Reconstruction Audit
+═══════════════════════════════════════════════════════════════
+
+Determine whether any published output can currently prove:
+
+* originating route
+* originating synthesis path
+* recovery path involvement
+* publication recovery involvement
+* advisory recovery involvement
+* finalization gate outcome
+
+If provenance cannot be reconstructed:
+
+Show exactly why.
+
+Show which fields are missing.
+
+Show minimum fixes required.
+
+═══════════════════════════════════════════════════════════════
+E. Consistency Investigation
+═══════════════════════════════════════════════════════════════
+
+Investigate:
+
+Direction flips
+
+Publication flips
+
+Certification flips
+
+Advisory flips
+
+Withhold flips
+
+For every reported flip determine:
+
+REAL FAILURE
+BENCHMARK ARTIFACT
+UNPROVABLE DUE TO TELEMETRY GAP
+
+Provide evidence.
+
+Do not speculate.
+
+═══════════════════════════════════════════════════════════════
+F. Determinism Investigation
+═══════════════════════════════════════════════════════════════
+
+Determine whether the system currently has sufficient telemetry to distinguish:
+
+1. Different route selection
+
+vs
+
+2. Different constraint selection
+
+vs
+
+3. Different synthesis path
+
+vs
+
+4. LLM stochastic variance
+
+If not:
+
+List exactly what telemetry is missing.
+
+═══════════════════════════════════════════════════════════════
+G. Deliverables
+═══════════════════════════════════════════════════════════════
+
+Produce:
+
+1. TELEMETRY_GAP_REPORT.md
+2. BENCHMARK_TRUSTWORTHINESS_REPORT.md
+3. SESSION_RETENTION_AUDIT.md
+4. PROVENANCE_RECONSTRUCTION_AUDIT.md
+5. DETERMINISM_DIAGNOSIS_REPORT.md
+6. FIELD_PERSISTENCE_MATRIX.md
+7. PRIORITIZED_REMEDIATION_PLAN.md
+
+═══════════════════════════════════════════════════════════════
+REMEDIATION PLAN REQUIREMENTS
+═══════════════════════════════════════════════════════════════
+
+Prioritize fixes in this order:
+
+Priority 1:
+Evidence preservation
+
+Priority 2:
+Telemetry persistence
+
+Priority 3:
+Provenance reconstruction
+
+Priority 4:
+Benchmark correctness
+
+Priority 5:
+Runtime determinism
+
+Priority 6:
+Behavioral hardening
+
+Do NOT recommend behavioral tuning before observability is sufficient.
+
+Do NOT recommend model tuning before provenance can be reconstructed.
+
+Do NOT recommend benchmark expansion before telemetry coverage exceeds 90%.
+
+═══════════════════════════════════════════════════════════════
+SUCCESS CRITERIA
+═══════════════════════════════════════════════════════════════
+
+A future auditor must be able to take any published answer and reconstruct:
+
+* why it was published
+* which route produced it
+* which synthesis path produced it
+* which constraints dominated
+* whether recovery logic intervened
+* why certification was granted or denied
+* why advisory was granted or denied
+* why withholding occurred or did not occur
+
+without inference.
+
+The system is not considered diagnosable until that standard is met.
+
+That is the prompt I would hand a senior engineering team before authorizing any additional runtime behavior changes. Right now the reports overwhelmingly indicate an observability and provenance problem before they indicate a reasoning-quality problem.
