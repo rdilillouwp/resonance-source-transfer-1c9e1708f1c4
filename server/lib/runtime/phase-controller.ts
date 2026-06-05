@@ -3237,7 +3237,22 @@ Return ONLY the question text, nothing else.`,
           `[TASK1250][phase-controller] Refusing to persist empty synthesizedOutput at the main synth write site (sessionId=${sessionId}, type=${typeof _task1250SynthBody}, length=${typeof _task1250SynthBody === "string" ? _task1250SynthBody.length : "n/a"}). The upstream synthesizer is contractually required to produce either a substantive body or an explicit failure verdict; an empty body here would silently degrade to a generic withhold without surfacing the synthesizer-side failure.`,
         );
       }
-      await storage.updateSessionSynthesizedOutput(sessionId, synthResult.synthesizedOutput);
+      const _synthWriteResult = await storage.updateSessionSynthesizedOutput(sessionId, synthResult.synthesizedOutput);
+      // Bug-2 fix: detect the silent no-op case where updateSessionSynthesizedOutput
+      // returns { written: false } because post-strip output was < 100 chars. If the
+      // write was dropped, synthesizedOutput remains null and atomicFinalizeSession
+      // will fail with "synthesizedOutput is NULL or empty", routing the session into
+      // the initFailureBody error envelope. Throwing here instead surfaces the failure
+      // at the synthesis boundary, which triggers the synthesis recovery ladder (the
+      // emergency output path further below) and guarantees a substantive advisory body
+      // is written before finalization is attempted.
+      if (!_synthWriteResult.written) {
+        throw new Error(
+          `[SYNTH-WRITE-NOOP] Session ${sessionId}: updateSessionSynthesizedOutput silently ` +
+          `dropped write — post-strip output was < 100 chars (raw body was ${synthResult.synthesizedOutput.length} chars). ` +
+          `Triggering synthesis recovery ladder to produce a substantive fallback body.`,
+        );
+      }
       // Task #1359 — stamp synthesisMs and synthesisStatus so the terminalization
       // guard in finalization-gate.ts can verify that synthesis completed.
       // Without this stamp, the guard fires for ALL terminal writes when

@@ -441,7 +441,7 @@ export interface IStorage {
   getAllCreatorInsights(): Promise<{ inviteCodeId: number; code: string; label: string | null; sessionCount: number; dominantSymbols: string[]; lensProfile: Record<string, number>; lastActive: string | null }[]>;
 
   updateSessionStandardOutput(sessionId: number, output: string, sourceType?: string, request?: Record<string, unknown>): Promise<void>;
-  updateSessionSynthesizedOutput(sessionId: number, output: string): Promise<void>;
+  updateSessionSynthesizedOutput(sessionId: number, output: string): Promise<{ written: boolean }>;
   updateSessionStandardError(sessionId: number, error: string): Promise<void>;
   updateSessionExecutionPath(sessionId: number, executionPath: string): Promise<void>;
   updateSessionRuntimeLayers(sessionId: number, layers: any): Promise<void>;
@@ -3624,7 +3624,7 @@ export class DatabaseStorage implements IStorage {
     }
   }
 
-  async updateSessionSynthesizedOutput(sessionId: number, output: string): Promise<void> {
+  async updateSessionSynthesizedOutput(sessionId: number, output: string): Promise<{ written: boolean }> {
     // Task #834: tail-cleanup at synthesizer→storage boundary. Pure, idempotent,
     // conservative pass that strips stop-token residue (e.g. <|endoftext|>) and
     // trailing assistant-style coda lines ("I hope this helps.", etc.) from the
@@ -3639,11 +3639,11 @@ export class DatabaseStorage implements IStorage {
         standardOutput: sessions.standardOutput,
       }).from(sessions).where(eq(sessions.id, sessionId));
 
-      if (!row) return;
+      if (!row) return { written: false };
 
       if (row.synthesizedOutput !== null && row.synthesizedOutput.trim().length > 0) {
         // Case B: prior good output exists — preserve it, do not overwrite.
-        return;
+        return { written: false };
       }
 
       // Case C / D: synthesized_output is null — attempt standard_output fallback.
@@ -3675,7 +3675,7 @@ export class DatabaseStorage implements IStorage {
       // Case D / Case-blocked: synthesizedOutput stays null. The
       // terminal-outcome resolver (Task #1168) publishes the canonical
       // withhold envelope when both gate slots are empty.
-      return;
+      return { written: false };
     }
     await retryQuery(async () => {
       await db.update(sessions)
@@ -3683,6 +3683,7 @@ export class DatabaseStorage implements IStorage {
         .set({ synthesizedOutput: clean })
         .where(eq(sessions.id, sessionId));
     }, 3, `updateSessionSynthesizedOutput(${sessionId})`);
+    return { written: true };
   }
 
   async updateSessionStandardError(sessionId: number, error: string): Promise<void> {
