@@ -3030,3 +3030,9 @@ id = "Rp2VN4cHQO5X95OvXNjtX"
 uri = "file://t2d-publication-stability-audit-report.json"
 type = "unspecified"
 title = "T2-D Publication Stability Root-Cause Audit Report"
+
+[[outputs]]
+id = "dr3UR87vSaMpK8tE2h_oK"
+uri = "file://t2b-adversarial-audit-report.json"
+type = "unspecified"
+title = "T2-B Adversarial Resistance Root-Cause Audit Report"
