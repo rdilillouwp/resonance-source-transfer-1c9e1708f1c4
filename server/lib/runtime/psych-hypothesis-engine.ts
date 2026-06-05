@@ -781,6 +781,16 @@ export async function processPsychHypotheses(
       `[psych-hypothesis] processPsychHypotheses failed for session=${sessionId} account=${accountId}:`,
       err,
     );
+    // Surface to audit log so the failure is observable without aborting the session.
+    await storage.createAuditLog({
+      sessionId,
+      action: "psych_hypothesis_processing_error",
+      details: {
+        accountId,
+        error: err instanceof Error ? err.message : String(err),
+        stage: "processPsychHypotheses_outer",
+      },
+    }).catch(() => {});
     // Never re-throw — session outcome must not be affected.
   }
 }

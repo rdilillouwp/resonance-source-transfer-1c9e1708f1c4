@@ -323,6 +323,15 @@ export async function writePostRunMemory(
       const accountId = session.accountId ?? null;
       processPsychHypotheses(sessionId, accountId).catch(err => {
         console.error(`[adaptive-memory] Psych hypothesis processing failed for session ${sessionId}:`, err);
+        storage.createAuditLog({
+          sessionId,
+          action: "psych_hypothesis_processing_error",
+          details: {
+            accountId,
+            error: err instanceof Error ? err.message : String(err),
+            stage: "processPsychHypotheses_callsite",
+          },
+        }).catch(() => {});
       });
     }
 
