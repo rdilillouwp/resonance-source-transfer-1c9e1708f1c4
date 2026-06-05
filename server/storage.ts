@@ -194,8 +194,9 @@ function assertCanonicalCombination(
   status: string | null | undefined,
   finalStatus: string | null | undefined,
   outputStatus: string | null | undefined,
+  publicationState?: string | null,
 ): void {
-  const check = isCanonicalCombination(status, finalStatus, outputStatus);
+  const check = isCanonicalCombination(status, finalStatus, outputStatus, publicationState);
   if (!check.valid) {
     throw new Error(`[CANONICAL-STATE-MACHINE][${context}] forbidden combination: ${check.reason}`);
   }
@@ -1935,6 +1936,20 @@ export class DatabaseStorage implements IStorage {
     const _msfwr_watchdog = typeof _msfwr_errorMsg === "string" && /watchdog/i.test(_msfwr_errorMsg);
     const _msfwr_orchCap = typeof _msfwr_errorMsg === "string" && /orchestration/i.test(_msfwr_errorMsg);
 
+    // Task #1842 — Gap B: if the pre-read shows publication_state='certified',
+    // this infrastructure failure path must not write status='failed' at all.
+    // The COALESCE expression preserves 'certified' on the publication_state
+    // column, but the status/finalStatus/outputStatus columns would still be
+    // downgraded to 'failed' — producing an illegal certified+failed tuple.
+    // Guard against this by treating a certified session identically to the
+    // existing successful-terminal skip (return true, no write, no side effects).
+    if (_msfwr_prevPubState === "certified") {
+      console.log(
+        `[markSessionFailedWithRetry] Session ${sessionId}: skipped (publication_state is already 'certified'; refusing failure downgrade — certified state must not be overwritten by infrastructure failure path)`,
+      );
+      return true;
+    }
+
     for (let attempt = 0; attempt < effectiveMaxRetries; attempt++) {
       try {
         await db.update(phaseExecutions)
@@ -2049,6 +2064,32 @@ export class DatabaseStorage implements IStorage {
         // non-blocking
       }
       try {
+        // Task #1842 — Gap C: validate the resulting tuple before writing so a
+        // session with a corrupted finalStatus/outputStatus cannot receive a
+        // publicationState that produces an illegal combination.
+        // We already fetched the session above to capture _rnps_prevStatus; reuse
+        // it here by re-fetching to also obtain finalStatus and outputStatus.
+        let _rnps_finalStatus: string | null = null;
+        let _rnps_outputStatus: string | null = null;
+        try {
+          const _rnps_fullSession = await this.getSession(id);
+          _rnps_finalStatus = (_rnps_fullSession?.finalStatus as string | null | undefined) ?? null;
+          _rnps_outputStatus = (_rnps_fullSession?.outputStatus as string | null | undefined) ?? null;
+        } catch (err: unknown) {
+          console.warn('[STORAGE] non-fatal operation failed:', err instanceof Error ? err.message : String(err));
+        }
+        const _rnps_tupleCheck = isCanonicalCombination(
+          _rnps_prevStatus,
+          _rnps_finalStatus,
+          _rnps_outputStatus,
+          targetPublicationState,
+        );
+        if (!_rnps_tupleCheck.valid) {
+          console.error(
+            `[repairNullPublicationStates] Session ${id}: skipped — resulting tuple (status='${_rnps_prevStatus}', finalStatus='${_rnps_finalStatus}', outputStatus='${_rnps_outputStatus}', publicationState='${targetPublicationState}') failed canonical validation: ${_rnps_tupleCheck.reason}`,
+          );
+          continue;
+        }
         const result = await db
           .update(sessions)
           .set({ publicationState: targetPublicationState, updatedAt: sql`CURRENT_TIMESTAMP` })
@@ -3846,11 +3887,14 @@ export class DatabaseStorage implements IStorage {
       // Re-read inside the tx to validate the tuple now visible after
       // step 3. assertCanonicalCombination throws on illegal tuples
       // → tx rolls back.
+      // Task #1842: also validate publicationState to catch forbidden
+      // combinations like certified+failed before any DB write.
       assertCanonicalCombination(
         ctx,
         payload.targetStatus,
         payload.finalStatus,
         payload.outputStatus,
+        payload.publicationState,
       );
       await tx
         .update(sessions)

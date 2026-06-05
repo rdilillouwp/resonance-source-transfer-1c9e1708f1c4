@@ -1205,8 +1205,14 @@ describe("Cross-cutting: null-zombie scanner repair [INV-A, INV-D]", () => {
       await db.execute(
         sql`ALTER TABLE sessions DROP CONSTRAINT IF EXISTS sessions_terminal_publication_state_not_null`,
       );
+      // Task #1842: also set finalStatus and outputStatus so the tuple passes the
+      // new tuple validation in repairNullPublicationStates. Realistic zombie rows
+      // have all canonical finalization fields set (they came through the finalization
+      // gate) but are missing publicationState due to the pre-fix writer gap.
       await db.update(sessions).set({
         status: "completed",
+        finalStatus: "certified",
+        outputStatus: "delivered",
         publicationState: null,
       } as Parameters<typeof db.update>[0]).where(eq(sessions.id, sessionId));
     } finally {

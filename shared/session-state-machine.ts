@@ -173,10 +173,29 @@ export interface CanonicalCombinationCheck {
   reason?: string;
 }
 
+// ─── Publication-state allowed values per terminal status ──────────────────
+// Single authoritative lookup for the publication-state validation extension
+// added to isCanonicalCombination (Task #1842). Keyed by session status;
+// values are the only publication_state values that may legally appear when a
+// session reaches that terminal status. Non-terminal and INTERRUPTED statuses
+// are absent — they are handled as pass-through in the function below.
+const PUBLICATION_STATE_ALLOWED_FOR_STATUS: Readonly<
+  Partial<Record<string, ReadonlyArray<string>>>
+> = {
+  completed:               ["certified"],
+  completed_with_errors:   ["advisory"],
+  degraded:                ["advisory"],
+  failed:                  ["failed"],
+  hardlocked:              ["withheld", "failed"],
+  hardlocked_reviewable:   ["withheld", "advisory"],
+  knowledge_gap:           ["withheld"],
+};
+
 export function isCanonicalCombination(
   status: string | null | undefined,
   finalStatus: string | null | undefined,
   outputStatus: string | null | undefined,
+  publicationState?: string | null,
 ): CanonicalCombinationCheck {
   if (!status) {
     return { valid: false, reason: "session.status is null" };
@@ -218,6 +237,20 @@ export function isCanonicalCombination(
       valid: false,
       reason: `status='${status}' requires outputStatus in [${expected.outputStatuses.join(", ")}], got '${outputStatus ?? "null"}'`,
     };
+  }
+
+  // Task #1842 — optional publicationState validation.
+  // When publicationState is provided and non-null, validate it against the
+  // allowed set for this terminal status. Callers that do not pass this
+  // parameter get the existing behavior (backward-compatible).
+  if (publicationState != null) {
+    const allowed = PUBLICATION_STATE_ALLOWED_FOR_STATUS[status];
+    if (allowed && !allowed.includes(publicationState)) {
+      return {
+        valid: false,
+        reason: `status='${status}' requires publicationState in [${allowed.join(", ")}], got '${publicationState}'`,
+      };
+    }
   }
 
   return { valid: true };
