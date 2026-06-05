@@ -973,6 +973,22 @@ col protocols.description type=text/text null=YES default=
 col protocols.id type=integer/int4 null=NO default=nextval('protocols_id_seq'::regclass)
 col protocols.name type=text/text null=NO default=
 col protocols.version type=text/text null=NO default=
+col psych_hypotheses.account_id type=integer/int4 null=NO default=
+col psych_hypotheses.confidence type=real/float4 null=NO default=0.5
+col psych_hypotheses.confidence_factors type=jsonb/jsonb null=NO default=
+col psych_hypotheses.contradicting_evidence type=ARRAY/_text null=NO default='{}'::text[]
+col psych_hypotheses.created_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col psych_hypotheses.decay_rate type=real/float4 null=NO default=0.04
+col psych_hypotheses.domain_family type=text/text null=NO default=
+col psych_hypotheses.family_key type=text/text null=NO default=
+col psych_hypotheses.hypothesis_text type=text/text null=NO default=
+col psych_hypotheses.id type=integer/int4 null=NO default=nextval('psych_hypotheses_id_seq'::regclass)
+col psych_hypotheses.last_exercised_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col psych_hypotheses.source_phase type=text/text null=NO default=
+col psych_hypotheses.status type=text/text null=NO default='candidate'::text
+col psych_hypotheses.supporting_evidence type=ARRAY/_text null=NO default='{}'::text[]
+col psych_hypotheses.updated_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
+col psych_hypotheses.version type=integer/int4 null=NO default=1
 col rate_limits.count type=integer/int4 null=NO default=1
 col rate_limits.created_at type=timestamp without time zone/timestamp null=NO default=CURRENT_TIMESTAMP
 col rate_limits.expires_at type=timestamp without time zone/timestamp null=NO default=
@@ -1493,6 +1509,10 @@ con phase_executions f phase_executions_session_id_sessions_id_fk: FOREIGN KEY (
 con protocol_tiers p protocol_tiers_pkey: PRIMARY KEY (id)
 con protocol_tiers u protocol_tiers_slug_unique: UNIQUE (slug)
 con protocols p protocols_pkey: PRIMARY KEY (id)
+con psych_hypotheses f psych_hypotheses_account_id_accounts_id_fk: FOREIGN KEY (account_id) REFERENCES accounts(id) ON DELETE CASCADE
+con psych_hypotheses c psych_hypotheses_domain_family_check: CHECK ((domain_family = ANY (ARRAY['relationship'::text, 'identity'::text, 'grief'::text, 'career'::text, 'ethics'::text, 'self_worth'::text, 'conflict'::text])))
+con psych_hypotheses p psych_hypotheses_pkey: PRIMARY KEY (id)
+con psych_hypotheses c psych_hypotheses_status_check: CHECK ((status = ANY (ARRAY['candidate'::text, 'corroborated'::text, 'contradicted'::text, 'retired'::text])))
 con rate_limits p rate_limits_pkey: PRIMARY KEY (id)
 con reasoning_weights f reasoning_weights_claim_id_claim_objects_id_fk: FOREIGN KEY (claim_id) REFERENCES claim_objects(id)
 con reasoning_weights p reasoning_weights_pkey: PRIMARY KEY (id)
@@ -1688,6 +1708,8 @@ idx phase_executions.phase_executions_session_phase_unique: CREATE UNIQUE INDEX 
 idx protocol_tiers.protocol_tiers_pkey: CREATE UNIQUE INDEX protocol_tiers_pkey ON public.protocol_tiers USING btree (id)
 idx protocol_tiers.protocol_tiers_slug_unique: CREATE UNIQUE INDEX protocol_tiers_slug_unique ON public.protocol_tiers USING btree (slug)
 idx protocols.protocols_pkey: CREATE UNIQUE INDEX protocols_pkey ON public.protocols USING btree (id)
+idx psych_hypotheses.psych_hypotheses_account_family_unique: CREATE UNIQUE INDEX psych_hypotheses_account_family_unique ON public.psych_hypotheses USING btree (account_id, family_key)
+idx psych_hypotheses.psych_hypotheses_pkey: CREATE UNIQUE INDEX psych_hypotheses_pkey ON public.psych_hypotheses USING btree (id)
 idx rate_limits.rate_limits_key_idx: CREATE UNIQUE INDEX rate_limits_key_idx ON public.rate_limits USING btree (key)
 idx rate_limits.rate_limits_pkey: CREATE UNIQUE INDEX rate_limits_pkey ON public.rate_limits USING btree (id)
 idx reasoning_weights.reasoning_weights_pkey: CREATE UNIQUE INDEX reasoning_weights_pkey ON public.reasoning_weights USING btree (id)

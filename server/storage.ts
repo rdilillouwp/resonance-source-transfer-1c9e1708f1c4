@@ -114,6 +114,9 @@ benchmarks, benchmarkRuns, benchmarkResults,
   type SessionGuidance, type InsertSessionGuidance,
   pendingPaymentOrders,
   type PendingOrderPayload,
+  psychHypotheses,
+  type PsychHypothesis, type InsertPsychHypothesis,
+  type PsychConfidenceFactors,
 } from "@shared/schema";
 import { eq, desc, asc, and, or, gte, gt, count, lt, lte, sql, isNotNull, ne, isNull, sum } from "drizzle-orm";
 import { randomBytes, randomUUID, createHash } from "crypto";
@@ -843,6 +846,27 @@ export interface IStorage {
   getAdaptiveMemoryEntry(id: number): Promise<AdaptiveMemoryEntry | undefined>;
   updateAdaptiveMemoryEntry(id: number, updates: Partial<AdaptiveMemoryEntry>): Promise<AdaptiveMemoryEntry>;
   deleteAdaptiveMemoryEntry(id: number): Promise<void>;
+
+  // ── Psych Hypothesis Model ──────────────────────────────────────────────
+  // These are the ONLY write paths for durable psych hypotheses. No direct
+  // inserts or updates outside this storage abstraction are permitted.
+  // upsertPsychHypothesis is INSERT-ONLY (ON CONFLICT DO NOTHING). All updates
+  // to existing rows must go through updatePsychHypothesisIfVersion.
+  upsertPsychHypothesis(data: InsertPsychHypothesis): Promise<PsychHypothesis>;
+  getPsychHypothesesForAccount(accountId: number): Promise<PsychHypothesis[]>;
+  findPsychHypothesisByFamilyKey(accountId: number, familyKey: string): Promise<PsychHypothesis | undefined>;
+  retirePsychHypothesis(id: number): Promise<void>;
+  /**
+   * Optimistic-lock update: applies the given data to the hypothesis only when
+   * the stored version equals expectedVersion. Returns the updated row on success,
+   * or null when the version predicate fails (concurrent write detected). Callers
+   * must handle null by logging and skipping — the next session will re-process.
+   */
+  updatePsychHypothesisIfVersion(
+    id: number,
+    expectedVersion: number,
+    data: Partial<Omit<InsertPsychHypothesis, "accountId" | "familyKey">>,
+  ): Promise<PsychHypothesis | null>;
 
   updateSessionAdaptiveIntelligence(sessionId: number, data: Record<string, unknown>): Promise<void>;
   /**
@@ -6048,6 +6072,80 @@ export class DatabaseStorage implements IStorage {
 
   async deleteAdaptiveMemoryEntry(id: number): Promise<void> {
     await db.delete(adaptiveMemoryEntries).where(eq(adaptiveMemoryEntries.id, id));
+  }
+
+  // ── Psych Hypothesis Model ──────────────────────────────────────────────
+  // upsertPsychHypothesis is INSERT-ONLY. It uses ON CONFLICT DO NOTHING so a
+  // concurrent first-write race never overwrites existing evidence arrays.
+  // All updates to existing rows (corroboration, contradiction, confidence changes)
+  // must go through updatePsychHypothesisIfVersion which uses an optimistic-lock
+  // CAS to safely merge evidence state without clobbering concurrent writes.
+  // Returns the inserted row, or the existing row if already present.
+
+  async upsertPsychHypothesis(data: InsertPsychHypothesis): Promise<PsychHypothesis> {
+    const [inserted] = await db
+      .insert(psychHypotheses)
+      .values({
+        ...data,
+        updatedAt: new Date(),
+      })
+      .onConflictDoNothing({
+        target: [psychHypotheses.accountId, psychHypotheses.familyKey],
+      })
+      .returning();
+
+    if (inserted) return inserted;
+
+    // Row already existed — fetch and return the current row (do not modify it;
+    // callers that need to update must use updatePsychHypothesisIfVersion).
+    const [existing] = await db
+      .select()
+      .from(psychHypotheses)
+      .where(and(
+        eq(psychHypotheses.accountId, data.accountId),
+        eq(psychHypotheses.familyKey, data.familyKey),
+      ));
+    return existing;
+  }
+
+  async getPsychHypothesesForAccount(accountId: number): Promise<PsychHypothesis[]> {
+    return await db
+      .select()
+      .from(psychHypotheses)
+      .where(eq(psychHypotheses.accountId, accountId))
+      .orderBy(desc(psychHypotheses.confidence));
+  }
+
+  async findPsychHypothesisByFamilyKey(accountId: number, familyKey: string): Promise<PsychHypothesis | undefined> {
+    const [row] = await db
+      .select()
+      .from(psychHypotheses)
+      .where(and(eq(psychHypotheses.accountId, accountId), eq(psychHypotheses.familyKey, familyKey)));
+    return row;
+  }
+
+  async retirePsychHypothesis(id: number): Promise<void> {
+    await db
+      .update(psychHypotheses)
+      .set({ status: "retired", updatedAt: new Date(), version: sql`${psychHypotheses.version} + 1` })
+      .where(eq(psychHypotheses.id, id));
+  }
+
+  async updatePsychHypothesisIfVersion(
+    id: number,
+    expectedVersion: number,
+    data: Partial<Omit<InsertPsychHypothesis, "accountId" | "familyKey">>,
+  ): Promise<PsychHypothesis | null> {
+    const rows = await db
+      .update(psychHypotheses)
+      .set({
+        ...data,
+        version: sql`${psychHypotheses.version} + 1`,
+        updatedAt: new Date(),
+      })
+      .where(and(eq(psychHypotheses.id, id), eq(psychHypotheses.version, expectedVersion)))
+      .returning();
+    return rows[0] ?? null;
   }
 
   async updateSessionAdaptiveIntelligence(sessionId: number, data: Record<string, unknown>): Promise<void> {

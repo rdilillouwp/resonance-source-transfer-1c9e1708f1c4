@@ -1,5 +1,7 @@
 import { storage } from "../../storage";
 import type { AdaptiveMemoryEntry, InsertAdaptiveMemoryEntry, OutcomeFeedback } from "@shared/schema";
+import { processPsychHypotheses, assemblePsychHypothesisContext } from "./psych-hypothesis-engine";
+import type { PsychDomainFamily } from "@shared/schema";
 
 const MAX_MEMORY_ENTRIES = 10;
 const DECAY_RATE = 0.05;
@@ -63,9 +65,19 @@ export async function retrieveMemoryForSession(
   try {
     const allEntries = await storage.getAdaptiveMemoryEntries(userSessionId);
 
-    if (allEntries.length === 0) return emptyResult;
+    // PSYCH LEGACY EXCLUSION: never inject psych-derived recurring_structure
+    // entries from adaptive_memory_entries. Those entries remain in the table
+    // for continuity but are excluded from injection so they don't become
+    // unvalidated premises in future sessions.
+    const nonPsychEntries = allEntries.filter(e => !isPsychRecurringStructure(e));
 
-    const scored = allEntries
+    // NOTE: do NOT early-return here when allEntries is empty. Users who have
+    // psych hypotheses but no adaptive memory entries must still reach the
+    // hypothesis injection block below. The hasAnyContent gate at the end of
+    // the function handles the truly-empty case.
+
+
+    const scored = nonPsychEntries
       .filter(e => e.decayScore >= PRUNE_THRESHOLD)
       .sort((a, b) => {
         const scoreA = a.impactWeight * a.confidenceScore * a.decayScore * Math.log2(a.recurrenceCount + 1);
@@ -74,26 +86,59 @@ export async function retrieveMemoryForSession(
       })
       .slice(0, MAX_RETRIEVAL_COUNT);
 
-    if (scored.length === 0) return emptyResult;
-
     const contextLines: string[] = [
       "HISTORICAL SIGNALS (from prior validated runs - read-only context, do not override logic or skip protocol steps):",
       "",
     ];
 
-    for (const entry of scored) {
-      contextLines.push(`- [${entry.patternType.toUpperCase()}] ${entry.description}`);
-      if (entry.triggeringConditions) {
-        contextLines.push(`  Trigger: ${entry.triggeringConditions}`);
+    let hasAnyContent = false;
+
+    if (scored.length > 0) {
+      hasAnyContent = true;
+      for (const entry of scored) {
+        contextLines.push(`- [${entry.patternType.toUpperCase()}] ${entry.description}`);
+        if (entry.triggeringConditions) {
+          contextLines.push(`  Trigger: ${entry.triggeringConditions}`);
+        }
+        if (entry.resolution) {
+          contextLines.push(`  Resolution: ${entry.resolution}`);
+        }
+        contextLines.push(`  Confidence: ${(entry.confidenceScore * 100).toFixed(0)}% | Recurrence: ${entry.recurrenceCount} | Impact: ${(entry.impactWeight * 100).toFixed(0)}%`);
+        contextLines.push("");
       }
-      if (entry.resolution) {
-        contextLines.push(`  Resolution: ${entry.resolution}`);
-      }
-      contextLines.push(`  Confidence: ${(entry.confidenceScore * 100).toFixed(0)}% | Recurrence: ${entry.recurrenceCount} | Impact: ${(entry.impactWeight * 100).toFixed(0)}%`);
-      contextLines.push("");
+      contextLines.push("Use these signals to increase attention to known risks and patterns. Do not use them to bypass validation or skip analysis steps.");
     }
 
-    contextLines.push("Use these signals to increase attention to known risks and patterns. Do not use them to bypass validation or skip analysis steps.");
+    // Inject psych hypotheses for registered-account sessions.
+    try {
+      const userSession = await storage.getUserSessionById(userSessionId);
+      const accountId = userSession?.accountId ?? null;
+      if (accountId !== null) {
+        const hypotheses = await storage.getPsychHypothesesForAccount(accountId);
+        if (hypotheses.length > 0) {
+          // At retrieval time (before session execution) we have no established
+          // current-session domain context. We intentionally pass an empty domain
+          // list so that:
+          //  1. contradicted hypotheses are excluded by the explicit-relevance gate
+          //     (they require sessionDomainFamilies to contain their domain)
+          //  2. domain relevance is 0.4 uniformly for all non-contradicted hypotheses,
+          //     making ordering purely confidence × recency — which is discriminative
+          //     without falsely inflating cross-domain contradicted patterns.
+          const hypothesisBlock = assemblePsychHypothesisContext(
+            hypotheses,
+            [],
+            new Date(),
+          );
+          if (hypothesisBlock) {
+            contextLines.push("");
+            contextLines.push(hypothesisBlock);
+            hasAnyContent = true;
+          }
+        }
+      }
+    } catch (hypErr) {
+      console.error(`[adaptive-memory] Hypothesis injection failed for userSessionId ${userSessionId}:`, hypErr);
+    }
 
     try {
       const outcomeEntries = await getOutcomeDataForSimilarSessions(userSessionId, sessionId);
@@ -115,14 +160,19 @@ export async function retrieveMemoryForSession(
         }
         contextLines.push("");
         contextLines.push("Use outcome data to calibrate confidence levels. Past accuracy informs but does not determine current analysis quality.");
+        hasAnyContent = true;
       }
     } catch (outcomeErr) {
       console.error(`[adaptive-memory] Failed to retrieve outcome data for userSessionId ${userSessionId}:`, outcomeErr);
     }
 
-    const totalInfluence = scored.reduce((sum, e) => {
-      return sum + e.impactWeight * e.confidenceScore * e.decayScore;
-    }, 0) / scored.length;
+    if (!hasAnyContent) return emptyResult;
+
+    const totalInfluence = scored.length > 0
+      ? scored.reduce((sum, e) => {
+          return sum + e.impactWeight * e.confidenceScore * e.decayScore;
+        }, 0) / scored.length
+      : 0;
 
     const memoryInfluenceScore = Math.min(1, totalInfluence);
 
@@ -174,6 +224,27 @@ async function getExistingTelemetry(sessionId: number): Promise<Record<string, u
   return {};
 }
 
+/**
+ * Determine whether an adaptive_memory_entries row is a legacy psych-derived
+ * recurring_structure entry. These rows remain in the table for continuity but
+ * must never be injected into future sessions — the psych_hypotheses table is
+ * the authoritative psych memory path.
+ *
+ * Detection heuristic: patternType === 'recurring_structure' AND description
+ * contains the canonical psych phase route marker phrase. This avoids
+ * classifying non-psych recurring_structure entries (which may legitimately
+ * describe multi-phase general runs) as psych entries.
+ */
+function isPsychRecurringStructure(entry: AdaptiveMemoryEntry): boolean {
+  if (entry.patternType !== "recurring_structure") return false;
+  // Psych route markers — ALL psych phases (psych_1 through psych_7) are covered
+  // because inference phases include psych_4 through psych_7.  Checking
+  // id.startsWith("psych_") via a simple regex is more robust than maintaining
+  // a static allowlist that could miss future psych phases.
+  const text = `${entry.description ?? ""} ${entry.triggeringConditions ?? ""}`.toLowerCase();
+  return /\bpsych_\d+\b/.test(text);
+}
+
 export async function writePostRunMemory(
   sessionId: number,
   userSessionId: number
@@ -187,6 +258,10 @@ export async function writePostRunMemory(
 
     const auditLogs = await storage.getAuditLogs(sessionId);
     const newEntries: InsertAdaptiveMemoryEntry[] = [];
+
+    // Determine if this is a psych route session.
+    const phaseRoute: string[] = Array.isArray(session.phaseRoute) ? session.phaseRoute : [];
+    const isPsychRoute = phaseRoute.some(id => id.startsWith("psych_"));
 
     const corrections = auditLogs.filter(l => l.action === "phase_correction" || l.action === "self_correction_applied");
     for (const correction of corrections.slice(0, 3)) {
@@ -238,8 +313,33 @@ export async function writePostRunMemory(
       }
     }
 
+    // Psych hypothesis post-finalization processing — fire-and-forget.
+    // MUST be initiated HERE, before the passedPhases write guard, so that
+    // hypothesis processing always runs for psych sessions regardless of whether
+    // the write guard throws (which it does — see below). The throw is caught
+    // by the outer try/catch and returns 0, but the promise has already been
+    // dispatched and runs independently.
+    if (isPsychRoute) {
+      const accountId = session.accountId ?? null;
+      processPsychHypotheses(sessionId, accountId).catch(err => {
+        console.error(`[adaptive-memory] Psych hypothesis processing failed for session ${sessionId}:`, err);
+      });
+    }
+
     const passedPhases = auditLogs.filter(l => l.action === "phase_passed");
     if (passedPhases.length >= 5) {
+      // PSYCH WRITE GUARD: psych-route sessions must NEVER write recurring_structure
+      // entries into adaptive_memory_entries. The psych_hypotheses table is the only
+      // durable storage path for psych inferences. Any attempt to write here would
+      // recreate the flat assertion feedback loop this model was built to eliminate.
+      // Throws — the outer catch returns 0 cleanly. The fire-and-forget above
+      // is already dispatched and runs independently.
+      if (isPsychRoute) {
+        throw new Error(
+          `[adaptive-memory] PSYCH_WRITE_GUARD violated: psych-route session ${sessionId} attempted to write a recurring_structure entry. ` +
+          `All psych inferences must flow through processPsychHypotheses → psych_hypotheses table only.`,
+        );
+      }
       newEntries.push({
         userSessionId,
         patternType: "recurring_structure",

@@ -2722,6 +2722,70 @@ export const pendingPaymentOrders = pgTable("pending_payment_orders", {
 });
 export type PendingPaymentOrder = typeof pendingPaymentOrders.$inferSelect;
 
+// ── Psych Hypothesis Model ────────────────────────────────────────────────
+//
+// Replaces the flat recurring_structure psych assertions in adaptive_memory_entries.
+// Each row represents a durable psychological hypothesis for a registered account
+// (NULL accountId = guest; guests never get durable cross-session hypotheses).
+// Unique per (accountId, familyKey). Version increments on every upsert write
+// for optimistic-lock detection. Status is text + CHECK — never a PG enum.
+
+export interface PsychConfidenceFactors {
+  supportingSessions: number;
+  contradictingSessions: number;
+  recencyWeight: number;
+  // Concrete formula: (phases agreeing on this familyKey) / (total psych phases run in session).
+  // null when only one psych phase produced an inference for this familyKey.
+  crossPhaseAgreement: number | null;
+  lastAdjustmentReason: string;
+}
+
+// Stable domain taxonomy — never free-form. New domains require a migration.
+export type PsychDomainFamily =
+  | "relationship"
+  | "identity"
+  | "grief"
+  | "career"
+  | "ethics"
+  | "self_worth"
+  | "conflict";
+
+// Status lifecycle: candidate → corroborated | contradicted | retired
+// Transitions driven by corroboration evaluation in psych-hypothesis-engine.ts.
+export type PsychHypothesisStatus = "candidate" | "corroborated" | "contradicted" | "retired";
+
+export const psychHypotheses = pgTable("psych_hypotheses", {
+  id: serial("id").primaryKey(),
+  // Only registered users (non-null accountId) get durable cross-session hypotheses.
+  // GUEST_HYPOTHESIS_POLICY: guest sessions (null accountId) must never write to this table.
+  accountId: integer("account_id").notNull().references(() => accounts.id, { onDelete: "cascade" }),
+  familyKey: text("family_key").notNull(),
+  hypothesisText: text("hypothesis_text").notNull(),
+  confidence: real("confidence").notNull().default(0.5),
+  confidenceFactors: jsonb("confidence_factors").$type<PsychConfidenceFactors>().notNull(),
+  status: text("status").notNull().default("candidate"),
+  supportingEvidence: text("supporting_evidence").array().notNull().default(sql`'{}'::text[]`),
+  contradictingEvidence: text("contradicting_evidence").array().notNull().default(sql`'{}'::text[]`),
+  domainFamily: text("domain_family").notNull(),
+  sourcePhase: text("source_phase").notNull(),
+  // Decay rate per 30-day cycle — applied lazily on read, not written on every finalization.
+  decayRate: real("decay_rate").notNull().default(0.04),
+  // Optimistic-locking version number: incremented on every write.
+  // Callers that detect a version mismatch must retry their read-modify-write cycle.
+  version: integer("version").notNull().default(1),
+  // Updated only when the relevant domain is actually exercised by a new session.
+  lastExercisedAt: timestamp("last_exercised_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: timestamp("updated_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
+}, (table) => ({
+  accountFamilyUnique: uniqueIndex("psych_hypotheses_account_family_unique").on(table.accountId, table.familyKey),
+  statusCheck: check("psych_hypotheses_status_check", sql`status IN ('candidate', 'corroborated', 'contradicted', 'retired')`),
+}));
+
+export const insertPsychHypothesisSchema = createInsertSchema(psychHypotheses).omit({ id: true, createdAt: true, updatedAt: true });
+export type PsychHypothesis = typeof psychHypotheses.$inferSelect;
+export type InsertPsychHypothesis = z.infer<typeof insertPsychHypothesisSchema>;
+
 // Access tier vocabulary — controls what the user may do after acceptance.
 // Values are checked server-side; the schema stores the tier as a text column.
 export const NDA_ACCESS_TIERS = [
